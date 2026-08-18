@@ -25,7 +25,24 @@ export default function useCrud(endpoint) {
     setPage(1)
   }, [])
 
+  /**
+   * Numero da busca mais recente.
+   *
+   * Duas trocas de filtro em sequencia disparam duas buscas, e nada garante
+   * que as respostas voltem na ordem em que sairam. Sem este contador, a
+   * resposta ATRASADA da primeira sobrescrevia a lista da segunda: em
+   * producao, escolher "(nao informada)" e logo depois "Boleto" deixava o
+   * seletor marcando Boleto e a tabela mostrando os 88 clientes sem forma de
+   * pagamento. A tela dizia estar filtrada por uma coisa e mostrava outra —
+   * pior do que demorar, porque parece pronta.
+   */
+  const buscaAtual = useRef(0)
+
   const fetchItems = useCallback(async () => {
+    const minhaBusca = ++buscaAtual.current
+    // Uma resposta que chega depois de outra busca ter comecado nao vale mais.
+    const ficouParaTras = () => minhaBusca !== buscaAtual.current
+
     setLoading(true)
     try {
       const params = { page, per_page: perPage }
@@ -36,12 +53,15 @@ export default function useCrud(endpoint) {
         if (v) params[k] = v
       })
       const { data } = await api.get(endpoint, { params })
+      if (ficouParaTras()) return
       setItems(data.data || [])
       setMeta(data.meta || null)
     } catch {
-      setItems([])
+      if (!ficouParaTras()) setItems([])
     } finally {
-      setLoading(false)
+      // A busca que ficou para tras nao apaga o "carregando" da que ainda
+      // esta em curso.
+      if (!ficouParaTras()) setLoading(false)
     }
   }, [endpoint, page, perPage, search, filtersKey])
 
