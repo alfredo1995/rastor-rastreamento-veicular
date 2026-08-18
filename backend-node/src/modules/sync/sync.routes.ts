@@ -274,6 +274,32 @@ syncRouter.post('/sync/clients', async (req, res, next) => {
   } catch (e) { next(e) }
 })
 
+/**
+ * Grava a leva inteira de dispositivos numa transacao so.
+ *
+ * Existia apenas dentro do `/sync/execute`, e por isso reimportar os
+ * rastreadores exigia rodar a sincronizacao completa — groups, devices E
+ * posicoes, minutos de varredura — mesmo quando so os dispositivos tinham
+ * mudado. Extraida, serve aos dois casos sem duplicar a regra.
+ */
+export async function gravarDispositivos(
+  brutos: Array<Record<string, unknown>>,
+  tenantId: bigint
+): Promise<Contagem> {
+  const c = contagemZerada()
+  await prisma.$transaction(async (tx) => {
+    for (const d of brutos) await gravarDispositivo(tx, tenantId, d, c)
+  }, {
+    // O padrao do Prisma e 5s. Uma base real tem centenas de dispositivos e
+    // cada um faz varias consultas: com o padrao, a importacao morre no meio
+    // por tempo e nao por dado, e a mensagem ("Transaction already closed")
+    // nao ajuda ninguem a entender.
+    timeout: 120_000,
+    maxWait: 10_000,
+  })
+  return c
+}
+
 // GET /sync/status
 syncRouter.get('/sync/status', async (req, res, next) => {
   try {
@@ -436,20 +462,8 @@ syncRouter.post('/sync/execute', async (req, res, next) => {
     // 2. devices -> vehicles + devices + chips
     const devicesRes = await traccar.getAllDevices()
     if (devicesRes.success && Array.isArray(devicesRes.data)) {
-      const c = contagemZerada()
       try {
-        await prisma.$transaction(async (tx) => {
-          for (const d of devicesRes.data as Array<Record<string, unknown>>) {
-            await gravarDispositivo(tx, tid_bn, d, c)
-          }
-        }, {
-          // O padrao do Prisma e 5s. Uma base real tem centenas de
-          // dispositivos e cada um faz varias consultas: com o padrao, a
-          // importacao morre no meio por tempo e nao por dado, e a mensagem
-          // ("Transaction already closed") nao ajuda ninguem a entender.
-          timeout: 120_000,
-          maxWait: 10_000,
-        })
+        const c = await gravarDispositivos(devicesRes.data as Array<Record<string, unknown>>, tid_bn)
         results.devices = {
           total: (devicesRes.data as unknown[]).length,
           created: c.veiculos_criados, updated: c.veiculos_atualizados,
