@@ -1,0 +1,164 @@
+import { httpRequest, utcIso8601, type HttpClientResult } from '../http-client.js'
+import { env } from '../../config/env.js'
+import { logger } from '../../utils/logger.js'
+
+/**
+ * Cliente Traccar/TrackMax. NUNCA instanciar diretamente:
+ * use TraccarClientFactory.forTenant(tenantId).
+ */
+
+export class TraccarService {
+  private bearerToken: string | null = null
+  private verifyTls: boolean | null = null
+
+  constructor(
+    private readonly baseUrl: string,
+    private readonly basicAuth: string,
+    public readonly version: 'v5' | 'v6' = 'v6'
+  ) {
+    this.baseUrl = baseUrl.replace(/\/$/, '')
+  }
+
+  setBearerToken(token: string): void {
+    this.bearerToken = token
+  }
+  setVerifyTls(verify: boolean | null): void {
+    this.verifyTls = verify
+  }
+
+  private async req(method: string, endpoint: string, data: Record<string, unknown> = {}): Promise<HttpClientResult> {
+    // Trava de somente leitura (TRACKING_SOMENTE_LEITURA). Recusa aqui, no
+    // unico ponto por onde toda chamada passa, e nao em cada rota: assim vale
+    // para caminho novo, automacao e bug igualmente.
+    //
+    // Nao lanca excecao — devolve falha como dado, que e o contrato do resto
+    // do cliente. Quem chama ja sabe tratar `success: false`; uma excecao aqui
+    // derrubaria fluxos que hoje so registram o erro e seguem.
+    if (env.TRACKING_SOMENTE_LEITURA && method.toUpperCase() !== 'GET') {
+      logger.warn(
+        { evento: 'plataforma_escrita_bloqueada', metodo: method, endpoint },
+        'escrita na plataforma bloqueada pela trava de somente leitura'
+      )
+      return {
+        success: false,
+        http_code: 0,
+        data: '',
+        error: `Escrita na plataforma bloqueada: TRACKING_SOMENTE_LEITURA esta ligada (tentativa de ${method.toUpperCase()} ${endpoint}).`,
+      }
+    }
+
+    const headers = ['Content-Type: application/json', 'Accept: application/json']
+    if (this.bearerToken) headers.push('Authorization: Bearer ' + this.bearerToken)
+    else if (this.basicAuth) headers.push('Authorization: Basic ' + this.basicAuth)
+
+    const opts: { verify_tls?: boolean } = {}
+    if (this.verifyTls !== null) opts.verify_tls = this.verifyTls
+
+    return httpRequest(method, this.baseUrl + endpoint, data, headers, 30, opts)
+  }
+
+  /**
+   * Busca a colecao inteira quando quem chama tem permissao para isso.
+   *
+   * A API decide o que devolver pelo dono da credencial: sem parametro, GET
+   * /devices e /groups retornam apenas o que pertence AO USUARIO. Uma conta de
+   * revenda, que normalmente nao tem dispositivo pendurado nela mesma, recebe
+   * uma lista vazia — e o sistema relata "conectado, 0 dispositivos", que se le
+   * como base vazia em vez de consulta errada.
+   *
+   * `all=true` traz tudo, mas so admin/manager pode usar: para os demais a
+   * plataforma responde 400 (documentado como "No permission"). Por isso a
+   * tentativa cai de volta para a consulta sem parametro em vez de tratar o
+   * 400 como falha — assim funciona nos dois tipos de conta.
+   */
+  private async colecao(caminho: string): Promise<HttpClientResult> {
+    const comTudo = await this.req('GET', `${caminho}?all=true`)
+    if (comTudo.success) return comTudo
+    if (comTudo.http_code === 400 || comTudo.http_code === 403) {
+      return this.req('GET', caminho)
+    }
+    return comTudo
+  }
+
+  // DEVICES
+  getDevice(deviceId: string) { return this.req('GET', '/api/devices/' + deviceId) }
+  getAllDevices() { return this.colecao('/api/devices') }
+  createDevice(data: Record<string, unknown>) { return this.req('POST', '/api/devices', data) }
+  updateDevice(deviceId: string, data: Record<string, unknown>) {
+    return this.req('PUT', '/api/devices/' + deviceId, { ...data, id: Number(deviceId) })
+  }
+  deleteDevice(deviceId: string) { return this.req('DELETE', '/api/devices/' + deviceId) }
+
+  /**
+   * GET-merge-PUT para nao sobrescrever atributos concorrentes.
+   * Spec do TrackMax integration guidelines.
+   */
+  async safeUpdateDeviceAttrs(deviceId: string, newAttrs: Record<string, unknown>): Promise<HttpClientResult> {
+    const current = await this.getDevice(deviceId)
+    if (!current.success || !current.data || typeof current.data !== 'object') {
+      return {
+        success: false,
+        http_code: current.http_code,
+        data: '',
+        error: 'Nao foi possivel ler device ' + deviceId + ' antes do update',
+      }
+    }
+    const dev = current.data as Record<string, unknown>
+    const currentAttrs = (dev.attributes && typeof dev.attributes === 'object') ? dev.attributes as Record<string, unknown> : {}
+    const merged = { ...dev, attributes: { ...currentAttrs, ...newAttrs }, id: Number(deviceId) }
+    return this.req('PUT', '/api/devices/' + deviceId, merged)
+  }
+
+  // GROUPS
+  getGroups() { return this.colecao('/api/groups') }
+
+  // POSITIONS
+  /**
+   * Ultima posicao de UM dispositivo.
+   *
+   * A API exige `from` e `to` sempre que `deviceId` e informado — sem eles a
+   * consulta e recusada. Como o que se quer aqui e "a ultima", a janela e
+   * fechada no servidor: do horario pedido (ou 24h atras) ate agora.
+   */
+  getPosition(deviceId: string, desdeIso?: string) {
+    const to = utcIso8601()
+    const from = desdeIso ?? utcIso8601(new Date(Date.now() - 24 * 60 * 60 * 1000))
+    const q = `?deviceId=${encodeURIComponent(deviceId)}&from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`
+    return this.req('GET', '/api/positions' + q)
+  }
+
+  getPositions(deviceIds: Array<string | number> = []) {
+    let query = ''
+    if (deviceIds.length) {
+      query = this.version === 'v6'
+        ? '?' + deviceIds.map((id) => `deviceId=${id}`).join('&')
+        : '?deviceId=' + deviceIds.join(',')
+    }
+    return this.req('GET', '/api/positions' + query)
+  }
+
+  /**
+   * Historico de posicoes em intervalo. Datas em UTC ISO8601.
+   */
+  getPositionsInRange(deviceId: string, fromIso: string, toIso: string) {
+    const q = `?deviceId=${encodeURIComponent(deviceId)}&from=${encodeURIComponent(fromIso)}&to=${encodeURIComponent(toIso)}`
+    return this.req('GET', '/api/reports/route' + q)
+  }
+
+  // COMMANDS
+  sendCommand(deviceId: string, command: string, params: Record<string, unknown> = {}) {
+    const payload: Record<string, unknown> = {
+      deviceId: Number(deviceId),
+      type: command,
+    }
+    if (Object.keys(params).length) payload.attributes = params
+    return this.req('POST', '/api/commands/send', payload)
+  }
+
+  // USERS
+  createUser(data: Record<string, unknown>) { return this.req('POST', '/api/users', data) }
+  enableUser(userId: string) { return this.req('PUT', '/api/users/' + userId, { id: Number(userId), disabled: false }) }
+  disableUser(userId: string) { return this.req('PUT', '/api/users/' + userId, { id: Number(userId), disabled: true }) }
+}
+
+export { utcIso8601 }

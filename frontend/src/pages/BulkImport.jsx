@@ -1,0 +1,594 @@
+import { useState, useEffect } from 'react'
+import api, { carregarTodos } from '../services/api'
+
+const ENTITY_TYPES = [
+  { value: 'vehicles', label: 'Veículos', fields: [
+    { key: 'placa', label: 'Placa', required: true },
+    { key: 'marca', label: 'Marca' },
+    { key: 'modelo', label: 'Modelo' },
+    { key: 'ano_fabricacao', label: 'Ano Fab.' },
+    { key: 'ano_modelo', label: 'Ano Modelo' },
+    { key: 'cor', label: 'Cor' },
+    { key: 'chassi', label: 'Chassi' },
+    { key: 'tipo_veiculo', label: 'Tipo Veículo' },
+    { key: 'combustivel', label: 'Combustível' },
+    { key: 'municipio', label: 'Município' },
+    { key: 'uf', label: 'UF' },
+    { key: 'renavam', label: 'Renavam' },
+    { key: 'status', label: 'Status' },
+  ]},
+  { value: 'clients', label: 'Clientes', fields: [
+    { key: 'nome', label: 'Nome', required: true },
+    { key: 'cpf_cnpj', label: 'CPF/CNPJ' },
+    { key: 'email', label: 'E-mail' },
+    { key: 'telefone', label: 'Telefone' },
+    { key: 'endereco', label: 'Endereço' },
+    { key: 'cidade', label: 'Cidade' },
+    { key: 'estado', label: 'UF' },
+    { key: 'cep', label: 'CEP' },
+  ]},
+  { value: 'devices', label: 'Dispositivos', fields: [
+    { key: 'imei', label: 'IMEI', required: true },
+    { key: 'modelo', label: 'Modelo' },
+    { key: 'numero_serie', label: 'Nº Série' },
+    { key: 'status', label: 'Status' },
+  ]},
+  { value: 'chips', label: 'Chips', fields: [
+    { key: 'iccid', label: 'ICCID', required: true },
+    { key: 'numero', label: 'Número' },
+    { key: 'operadora', label: 'Operadora' },
+    { key: 'apn', label: 'APN' },
+    { key: 'status', label: 'Status' },
+  ]},
+]
+
+function parseCSV(text) {
+  const lines = text.split(/\r?\n/).filter(l => l.trim())
+  if (lines.length < 2) return { headers: [], rows: [] }
+  const firstLine = lines[0]
+  const sep = firstLine.includes('\t') ? '\t' : firstLine.includes(';') ? ';' : ','
+  const headers = lines[0].split(sep).map(h => h.trim().replace(/^["']|["']$/g, ''))
+  const rows = []
+  for (let i = 1; i < lines.length; i++) {
+    const vals = lines[i].split(sep).map(v => v.trim().replace(/^["']|["']$/g, ''))
+    if (vals.some(v => v)) {
+      const row = {}
+      headers.forEach((h, idx) => { row[h] = vals[idx] || '' })
+      rows.push(row)
+    }
+  }
+  return { headers, rows }
+}
+
+function isValidPlaca(placa) {
+  if (!placa || placa.length < 7) return false
+  const clean = placa.replace(/[^A-Za-z0-9]/g, '').toUpperCase()
+  return /^[A-Z]{3}[0-9][A-Z0-9][0-9]{2}$/.test(clean)
+}
+
+export default function BulkImport() {
+  const [tenants, setTenants] = useState([])
+  const [selectedTenant, setSelectedTenant] = useState('')
+  const [entityType, setEntityType] = useState('vehicles')
+  const [file, setFile] = useState(null)
+  const [parsed, setParsed] = useState(null)
+  const [mapping, setMapping] = useState({})
+  const [step, setStep] = useState(1) // 1=upload, 2=mapear, 3=editar, 4=migrar
+  const [editRows, setEditRows] = useState([])
+  const [editingRow, setEditingRow] = useState(null) // index
+  const [editForm, setEditForm] = useState({})
+  const [lookingUp, setLookingUp] = useState({}) // { rowIndex: true }
+  const [importing, setImporting] = useState(false)
+  const [result, setResult] = useState(null)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    // Mesma armadilha da tela de veiculos: per_page=500 e recusado com 422
+    // (teto de 100) e o catch vazio deixava o seletor de empresas em branco.
+    carregarTodos('/admin/tenants').then(setTenants).catch(() => {})
+  }, [])
+
+  const entityConfig = ENTITY_TYPES.find(e => e.value === entityType)
+  const fieldKeys = entityConfig.fields.map(f => f.key)
+
+  function resetAll() {
+    setFile(null)
+    setParsed(null)
+    setMapping({})
+    setEditRows([])
+    setEditingRow(null)
+    setResult(null)
+    setError('')
+    setStep(1)
+  }
+
+  function handleFileChange(e) {
+    const f = e.target.files[0]
+    if (!f) return
+    setFile(f)
+    setParsed(null)
+    setMapping({})
+    setEditRows([])
+    setResult(null)
+    setError('')
+
+    const reader = new FileReader()
+    reader.onload = (ev) => {
+      const text = ev.target.result
+      const data = parseCSV(text)
+      if (data.rows.length === 0) {
+        setError('Nenhum dado encontrado na planilha.')
+        return
+      }
+      setParsed(data)
+      // Auto-map
+      const autoMap = {}
+      data.headers.forEach(h => {
+        const normalized = h.toLowerCase().replace(/[^a-z0-9]/g, '')
+        const match = fieldKeys.find(f => {
+          const nf = f.toLowerCase().replace(/[^a-z0-9]/g, '')
+          return normalized === nf || normalized.includes(nf) || nf.includes(normalized)
+        })
+        if (match) autoMap[h] = match
+      })
+      setMapping(autoMap)
+      setStep(2)
+    }
+    reader.readAsText(f, 'UTF-8')
+  }
+
+  function buildEditRows() {
+    if (!parsed) return
+    const mappedHeaders = Object.entries(mapping).filter(([, v]) => v)
+    if (mappedHeaders.length === 0) {
+      setError('Mapeie pelo menos um campo.')
+      return
+    }
+    const rows = parsed.rows.map((row, idx) => {
+      const mapped = { _index: idx, _status: 'pendente', _errors: [] }
+      mappedHeaders.forEach(([header, field]) => {
+        let val = row[header] || ''
+        // Uppercase para veículos
+        if (entityType === 'vehicles' && typeof val === 'string') {
+          val = val.toUpperCase()
+        }
+        mapped[field] = val
+      })
+      // Validar placa para veículos
+      if (entityType === 'vehicles') {
+        if (!mapped.placa) {
+          mapped._errors.push('Placa obrigatória')
+          mapped._status = 'erro'
+        } else if (!isValidPlaca(mapped.placa)) {
+          mapped._errors.push('Placa inválida')
+          mapped._status = 'erro'
+        } else {
+          mapped.placa = mapped.placa.replace(/[^A-Za-z0-9]/g, '').toUpperCase()
+          mapped._status = 'ok'
+        }
+      } else {
+        const requiredFields = entityConfig.fields.filter(f => f.required)
+        requiredFields.forEach(f => {
+          if (!mapped[f.key]) {
+            mapped._errors.push(`${f.label} obrigatório`)
+            mapped._status = 'erro'
+          }
+        })
+        if (mapped._errors.length === 0) mapped._status = 'ok'
+      }
+      return mapped
+    }).filter(r => Object.keys(r).length > 3) // tem pelo menos 1 campo além de _index, _status, _errors
+    setEditRows(rows)
+    setStep(3)
+    setError('')
+  }
+
+  function openEditRow(idx) {
+    const row = editRows[idx]
+    const form = {}
+    fieldKeys.forEach(k => { form[k] = row[k] || '' })
+    setEditForm(form)
+    setEditingRow(idx)
+  }
+
+  function saveEditRow() {
+    if (editingRow === null) return
+    const updated = [...editRows]
+    const row = { ...updated[editingRow] }
+    fieldKeys.forEach(k => { row[k] = editForm[k] || '' })
+    // Revalidar
+    row._errors = []
+    if (entityType === 'vehicles') {
+      if (!row.placa) { row._errors.push('Placa obrigatória') }
+      else if (!isValidPlaca(row.placa)) { row._errors.push('Placa inválida') }
+      else { row.placa = row.placa.replace(/[^A-Za-z0-9]/g, '').toUpperCase() }
+    } else {
+      entityConfig.fields.filter(f => f.required).forEach(f => {
+        if (!row[f.key]) row._errors.push(`${f.label} obrigatório`)
+      })
+    }
+    row._status = row._errors.length === 0 ? 'ok' : 'erro'
+    updated[editingRow] = row
+    setEditRows(updated)
+    setEditingRow(null)
+  }
+
+  function removeRow(idx) {
+    setEditRows(prev => prev.filter((_, i) => i !== idx))
+  }
+
+  async function lookupPlaca(idx) {
+    const row = editRows[idx]
+    const placa = (row.placa || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase()
+    if (!placa || placa.length < 7) return
+    setLookingUp(prev => ({ ...prev, [idx]: true }))
+    try {
+      const { data } = await api.get('/plates/lookup', { params: { placa } })
+      const fields = data.data?.fields || {}
+      const updated = [...editRows]
+      const r = { ...updated[idx] }
+      if (fields.marca) r.marca = (fields.marca || '').toUpperCase()
+      if (fields.modelo) r.modelo = (fields.modelo || '').toUpperCase()
+      if (fields.ano_fabricacao) r.ano_fabricacao = fields.ano_fabricacao
+      if (fields.ano_modelo) r.ano_modelo = fields.ano_modelo
+      if (fields.cor) r.cor = (fields.cor || '').toUpperCase()
+      if (fields.chassi) r.chassi = (fields.chassi || '').toUpperCase()
+      if (fields.tipo_veiculo) r.tipo_veiculo = (fields.tipo_veiculo || '').toUpperCase()
+      if (fields.combustivel) r.combustivel = (fields.combustivel || '').toUpperCase()
+      if (fields.municipio) r.municipio = (fields.municipio || '').toUpperCase()
+      if (fields.uf) r.uf = (fields.uf || '').toUpperCase()
+      r._status = 'ok'
+      r._errors = []
+      updated[idx] = r
+      setEditRows(updated)
+    } catch {
+      // silenciar erro de consulta
+    } finally {
+      setLookingUp(prev => ({ ...prev, [idx]: false }))
+    }
+  }
+
+  async function lookupAllPlacas() {
+    const validRows = editRows
+      .map((r, i) => ({ idx: i, placa: r.placa }))
+      .filter(r => r.placa && isValidPlaca(r.placa))
+
+    for (const { idx } of validRows) {
+      const row = editRows[idx]
+      // Só consulta se faltam dados
+      if (!row.marca && !row.modelo) {
+        await lookupPlaca(idx)
+        // Pequeno delay entre consultas
+        await new Promise(resolve => setTimeout(resolve, 300))
+      }
+    }
+  }
+
+  async function handleMigrate() {
+    if (!selectedTenant) { setError('Selecione uma empresa.'); return }
+    const validRows = editRows.filter(r => r._status === 'ok')
+    if (validRows.length === 0) { setError('Nenhum registro válido para migrar.'); return }
+
+    if (!confirm(`Migrar ${validRows.length} registro(s) de ${entityConfig.label}?`)) return
+
+    setImporting(true)
+    setError('')
+    setResult(null)
+
+    const rows = validRows.map(r => {
+      const clean = {}
+      fieldKeys.forEach(k => { if (r[k]) clean[k] = r[k] })
+      return clean
+    })
+
+    try {
+      const { data } = await api.post('/admin/bulk-import', {
+        tenant_id: parseInt(selectedTenant),
+        entity: entityType,
+        rows,
+      })
+      setResult(data.data || data)
+      setStep(4)
+    } catch (err) {
+      setError(err.response?.data?.message || 'Erro ao migrar.')
+    } finally {
+      setImporting(false)
+    }
+  }
+
+  const okCount = editRows.filter(r => r._status === 'ok').length
+  const errCount = editRows.filter(r => r._status === 'erro').length
+
+  return (
+    <div>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
+        <h1 className="app-page-title" style={{ marginBottom: 0 }}>Migrações / Sincronismo</h1>
+        {step > 1 && (
+          <button className="ios-btn ios-btn-secondary" onClick={resetAll}>Nova Importação</button>
+        )}
+      </div>
+
+      {/* Stepper */}
+      <div style={{ display: 'flex', gap: 6, marginBottom: 20 }}>
+        {[
+          { n: 1, label: 'Carregar Planilha' },
+          { n: 2, label: 'Mapear Colunas' },
+          { n: 3, label: 'Revisar e Editar' },
+          { n: 4, label: 'Resultado' },
+        ].map(s => (
+          <div key={s.n} style={{
+            flex: 1, padding: '10px 0', textAlign: 'center', borderRadius: 8,
+            background: step === s.n ? 'var(--color-blue)' : step > s.n ? 'rgba(52,199,89,0.15)' : 'var(--color-bg-secondary)',
+            color: step === s.n ? 'white' : step > s.n ? 'var(--color-green)' : 'var(--color-text-secondary)',
+            fontWeight: step === s.n ? 700 : 400, fontSize: 13,
+          }}>
+            {s.n}. {s.label}
+          </div>
+        ))}
+      </div>
+
+      {error && (
+        <div style={{ padding: '12px 16px', marginBottom: 16, background: 'rgba(255,59,48,0.08)', borderRadius: 10, fontSize: 14, color: 'var(--color-red)' }}>
+          {error}
+        </div>
+      )}
+
+      {/* ======== STEP 1: Upload ======== */}
+      {step === 1 && (
+        <div className="ios-card" style={{ padding: 24 }}>
+          <div style={{ padding: '12px 16px', marginBottom: 20, background: 'rgba(0,122,255,0.06)', borderRadius: 10, fontSize: 14, color: 'var(--color-text-secondary)', lineHeight: 1.6 }}>
+            Importe dados a partir de planilhas CSV, TSV ou TXT.<br />
+            <strong>Primeira linha = cabeçalho.</strong> A ferramenta lê, permite mapear, editar cada registro e consultar dados via API antes de migrar.
+          </div>
+
+          <div className="ios-list-header">Empresa e Tipo de Dado</div>
+          <div className="ios-list" style={{ marginBottom: 20 }}>
+            <div className="ios-form-row">
+              <label>Empresa</label>
+              <select value={selectedTenant} onChange={e => setSelectedTenant(e.target.value)}>
+                <option value="">-- Selecione --</option>
+                {tenants.map(t => (
+                  <option key={t.id} value={t.id}>{t.empresa_nome} {t.cnpj ? `(${t.cnpj})` : ''}</option>
+                ))}
+              </select>
+            </div>
+            <div className="ios-form-row">
+              <label>Tipo</label>
+              <select value={entityType} onChange={e => { setEntityType(e.target.value); resetAll() }}>
+                {ENTITY_TYPES.map(t => (
+                  <option key={t.value} value={t.value}>{t.label}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="ios-list-header">Carregar Planilha</div>
+          <div className="ios-list">
+            <div className="ios-form-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
+              <input type="file" accept=".csv,.tsv,.txt" onChange={handleFileChange} style={{ fontSize: 14 }} />
+              {file && (
+                <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
+                  {file.name} ({(file.size / 1024).toFixed(1)} KB)
+                </div>
+              )}
+            </div>
+          </div>
+
+          {entityType === 'vehicles' && (
+            <div style={{ padding: '10px 14px', marginTop: 12, background: 'rgba(255,149,0,0.08)', borderRadius: 8, fontSize: 13, color: 'var(--color-orange)' }}>
+              Para veículos, a placa é obrigatória e deve seguir o padrão (ABC1D23 ou ABC1234). Placas válidas podem ser consultadas na API para preencher dados automaticamente.
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ======== STEP 2: Mapear ======== */}
+      {step === 2 && parsed && (
+        <div className="ios-card" style={{ padding: 24 }}>
+          <div style={{ marginBottom: 16 }}>
+            <div style={{ fontSize: 17, fontWeight: 700 }}>Mapear Colunas</div>
+            <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
+              {parsed.headers.length} colunas encontradas, {parsed.rows.length} linhas de dados
+            </div>
+          </div>
+
+          <div style={{ overflow: 'auto', marginBottom: 20 }}>
+            <table className="ios-table">
+              <thead>
+                <tr>
+                  <th>Coluna da Planilha</th>
+                  <th>Exemplo (1ª linha)</th>
+                  <th>Campo RASTOR</th>
+                </tr>
+              </thead>
+              <tbody>
+                {parsed.headers.map((h, i) => (
+                  <tr key={i}>
+                    <td style={{ fontWeight: 600 }}>{h}</td>
+                    <td style={{ fontSize: 13, color: 'var(--color-text-secondary)', maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {parsed.rows[0]?.[h] || '-'}
+                    </td>
+                    <td>
+                      <select value={mapping[h] || ''} onChange={e => setMapping(prev => ({ ...prev, [h]: e.target.value }))} style={{ minWidth: 150 }}>
+                        <option value="">-- Ignorar --</option>
+                        {entityConfig.fields.map(f => (
+                          <option key={f.key} value={f.key}>{f.label} ({f.key})</option>
+                        ))}
+                      </select>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+            <button className="ios-btn ios-btn-plain" onClick={() => setStep(1)}>Voltar</button>
+            <button className="ios-btn ios-btn-primary" onClick={buildEditRows}>
+              Próximo: Revisar Dados
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ======== STEP 3: Editar ======== */}
+      {step === 3 && (
+        <div>
+          <div className="ios-card" style={{ padding: 16, marginBottom: 16 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+              <div>
+                <span style={{ fontSize: 17, fontWeight: 700 }}>Revisar e Editar</span>
+                <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginTop: 2 }}>
+                  {editRows.length} registros | <span style={{ color: 'var(--color-green)' }}>{okCount} válidos</span>
+                  {errCount > 0 && <> | <span style={{ color: 'var(--color-red)' }}>{errCount} com erro</span></>}
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: 8 }}>
+                {entityType === 'vehicles' && (
+                  <button className="ios-btn ios-btn-secondary" onClick={lookupAllPlacas} style={{ fontSize: 13 }}>
+                    Consultar Placas na API
+                  </button>
+                )}
+                <button className="ios-btn ios-btn-primary" onClick={handleMigrate} disabled={importing || okCount === 0}>
+                  {importing ? 'Migrando...' : `Migrar ${okCount} Registro(s)`}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="ios-card" style={{ overflow: 'auto' }}>
+            <table className="ios-table" style={{ fontSize: 13 }}>
+              <thead>
+                <tr>
+                  <th style={{ width: 40 }}>#</th>
+                  <th style={{ width: 70 }}>Status</th>
+                  {entityConfig.fields.slice(0, 6).map(f => (
+                    <th key={f.key}>{f.label}</th>
+                  ))}
+                  <th style={{ width: 140 }}>Ações</th>
+                </tr>
+              </thead>
+              <tbody>
+                {editRows.map((row, idx) => (
+                  <tr key={idx} style={{ background: row._status === 'erro' ? 'rgba(255,59,48,0.04)' : undefined }}>
+                    <td>{idx + 1}</td>
+                    <td>
+                      {row._status === 'ok' && <span className="ios-badge ios-badge-green">OK</span>}
+                      {row._status === 'erro' && (
+                        <span className="ios-badge ios-badge-red" title={row._errors.join(', ')}>Erro</span>
+                      )}
+                      {row._status === 'pendente' && <span className="ios-badge ios-badge-orange">Pendente</span>}
+                    </td>
+                    {entityConfig.fields.slice(0, 6).map(f => (
+                      <td key={f.key} style={{ maxWidth: 120, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textTransform: entityType === 'vehicles' ? 'uppercase' : undefined }}>
+                        {row[f.key] || '-'}
+                      </td>
+                    ))}
+                    <td>
+                      <div style={{ display: 'flex', gap: 4 }}>
+                        <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={() => openEditRow(idx)}>Editar</button>
+                        {entityType === 'vehicles' && row.placa && isValidPlaca(row.placa) && (
+                          <button
+                            className="ios-btn ios-btn-sm"
+                            style={{ background: 'rgba(0,122,255,0.1)', color: 'var(--color-blue)', border: 'none', borderRadius: 6, fontSize: 12, padding: '4px 8px' }}
+                            onClick={() => lookupPlaca(idx)}
+                            disabled={lookingUp[idx]}
+                          >
+                            {lookingUp[idx] ? '...' : 'API'}
+                          </button>
+                        )}
+                        <button className="ios-btn ios-btn-destructive ios-btn-sm" onClick={() => removeRow(idx)}>X</button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <div style={{ marginTop: 16, display: 'flex', justifyContent: 'space-between' }}>
+            <button className="ios-btn ios-btn-plain" onClick={() => setStep(2)}>Voltar ao Mapeamento</button>
+          </div>
+        </div>
+      )}
+
+      {/* ======== MODAL EDITAR LINHA ======== */}
+      {editingRow !== null && (
+        <div className="ios-modal-overlay" onClick={() => setEditingRow(null)}>
+          <div className="ios-modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 520 }}>
+            <div className="ios-modal-header">
+              <button className="ios-btn ios-btn-plain" onClick={() => setEditingRow(null)}>Cancelar</button>
+              <h2>Editar Registro #{editingRow + 1}</h2>
+              <button className="ios-btn ios-btn-plain" style={{ fontWeight: 600 }} onClick={saveEditRow}>Salvar</button>
+            </div>
+            <div className="ios-modal-body">
+              {editRows[editingRow]?._errors?.length > 0 && (
+                <div style={{ padding: '10px 14px', marginBottom: 16, background: 'rgba(255,59,48,0.08)', borderRadius: 8, fontSize: 13, color: 'var(--color-red)' }}>
+                  {editRows[editingRow]._errors.join(' | ')}
+                </div>
+              )}
+              <div className="ios-list">
+                {entityConfig.fields.map(f => (
+                  <div key={f.key} className="ios-form-row">
+                    <label>
+                      {f.label}
+                      {f.required && <span style={{ color: 'var(--color-red)', marginLeft: 4 }}>*</span>}
+                    </label>
+                    <input
+                      type="text"
+                      placeholder={f.label}
+                      value={editForm[f.key] || ''}
+                      onChange={e => setEditForm(prev => ({
+                        ...prev,
+                        [f.key]: entityType === 'vehicles' ? e.target.value.toUpperCase() : e.target.value
+                      }))}
+                      style={entityType === 'vehicles' ? { textTransform: 'uppercase' } : undefined}
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ======== STEP 4: Resultado ======== */}
+      {step === 4 && result && (
+        <div className="ios-card" style={{ padding: 24 }}>
+          <div style={{ fontSize: 18, fontWeight: 700, color: 'var(--color-green)', marginBottom: 16 }}>
+            Migração Concluída
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 12, marginBottom: 20 }}>
+            <div className="ios-card" style={{ padding: 16, textAlign: 'center' }}>
+              <div style={{ fontSize: 28, fontWeight: 700, color: 'var(--color-green)' }}>{result.imported || 0}</div>
+              <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Importados</div>
+            </div>
+            <div className="ios-card" style={{ padding: 16, textAlign: 'center' }}>
+              <div style={{ fontSize: 28, fontWeight: 700, color: 'var(--color-orange)' }}>{result.skipped || 0}</div>
+              <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Ignorados</div>
+            </div>
+            <div className="ios-card" style={{ padding: 16, textAlign: 'center' }}>
+              <div style={{ fontSize: 28, fontWeight: 700, color: 'var(--color-red)' }}>{result.errors || 0}</div>
+              <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Erros</div>
+            </div>
+          </div>
+
+          {result.error_details && result.error_details.length > 0 && (
+            <div style={{ marginBottom: 16, maxHeight: 200, overflow: 'auto', background: 'rgba(255,59,48,0.04)', borderRadius: 8, padding: 12 }}>
+              <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 8 }}>Detalhes dos erros:</div>
+              {result.error_details.map((e, i) => (
+                <div key={i} style={{ fontSize: 12, color: 'var(--color-red)', padding: '2px 0' }}>
+                  Linha {e.line}: {e.message}
+                </div>
+              ))}
+            </div>
+          )}
+
+          <button className="ios-btn ios-btn-primary" onClick={resetAll} style={{ width: '100%', padding: 14, fontSize: 15 }}>
+            Nova Migração
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}

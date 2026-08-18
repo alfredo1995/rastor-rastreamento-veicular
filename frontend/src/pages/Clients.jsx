@@ -1,0 +1,1099 @@
+import { useState, useRef, useCallback, useEffect } from 'react'
+import PageSizeSelect from '../components/PageSizeSelect'
+import useJanelaVirtual from '../hooks/useJanelaVirtual'
+import useCrud from '../hooks/useCrud'
+import api from '../services/api'
+import PageHeader from '../components/PageHeader'
+import StatusFilterCards from '../components/StatusFilterCards'
+import {
+  removeAccents,
+  formatCpfCnpj,
+  formatPhone,
+  copyToClipboard,
+  MOTIVO_OPTIONS,
+  actionBtnStyle,
+} from '../utils/formatting'
+import { getStatusBadge, Toast } from '../utils/ui'
+
+const DRAFT_KEY = 'rastor_client_draft'
+
+// CPF validation
+function validaCPF(cpf) {
+  cpf = cpf.replace(/\D/g, '')
+  if (cpf.length !== 11 || /^(\d)\1+$/.test(cpf)) return false
+  let sum = 0
+  for (let i = 0; i < 9; i++) sum += parseInt(cpf[i]) * (10 - i)
+  let rest = (sum * 10) % 11
+  if (rest === 10) rest = 0
+  if (rest !== parseInt(cpf[9])) return false
+  sum = 0
+  for (let i = 0; i < 10; i++) sum += parseInt(cpf[i]) * (11 - i)
+  rest = (sum * 10) % 11
+  if (rest === 10) rest = 0
+  return rest === parseInt(cpf[10])
+}
+
+// CNPJ validation
+function validaCNPJ(cnpj) {
+  cnpj = cnpj.replace(/\D/g, '')
+  if (cnpj.length !== 14 || /^(\d)\1+$/.test(cnpj)) return false
+  const calc = (digits, weights) => {
+    let sum = 0
+    for (let i = 0; i < weights.length; i++) sum += parseInt(digits[i]) * weights[i]
+    const rest = sum % 11
+    return rest < 2 ? 0 : 11 - rest
+  }
+  const d1 = calc(cnpj, [5,4,3,2,9,8,7,6,5,4,3,2])
+  if (d1 !== parseInt(cnpj[12])) return false
+  const d2 = calc(cnpj, [6,5,4,3,2,9,8,7,6,5,4,3,2])
+  return d2 === parseInt(cnpj[13])
+}
+
+function validaEmail(email) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+}
+
+export default function Clients() {
+  const crud = useCrud('/clients')
+  const refCorpo = useRef(null)
+  const janela = useJanelaVirtual({ total: crud.items.length, refCorpo })
+  const [showModal, setShowModal] = useState(false)
+  const [modalMode, setModalMode] = useState('create') // create | edit | view | ficticio
+  const [editing, setEditing] = useState(null)
+  const [formData, setFormData] = useState({})
+  const [saving, setSaving] = useState(false)
+  const [formError, setFormError] = useState('')
+  const [fieldErrors, setFieldErrors] = useState({})
+  const [loadingCnpj, setLoadingCnpj] = useState(false)
+  const [loadingCep, setLoadingCep] = useState(false)
+  const searchTimer = useRef(null)
+  const emailTimer = useRef(null)
+  const [toastMsg, setToastMsg] = useState('')
+
+  // Inactivate/Delete confirmation modal
+  const [showActionModal, setShowActionModal] = useState(false)
+  const [actionType, setActionType] = useState('') // inactivate | delete | reactivate
+  const [actionItem, setActionItem] = useState(null)
+  const [motivoTipo, setMotivoTipo] = useState('')
+  const [motivoDetalhe, setMotivoDetalhe] = useState('')
+  const [actionSaving, setActionSaving] = useState(false)
+
+  // Filtros ativos
+  const [activeFilter, setActiveFilter] = useState('todos')
+  const [ficticiosCount, setFicticiosCount] = useState(0)
+
+  // Busca contagem de ficticios
+  const fetchFicticiosCount = useCallback(async () => {
+    try {
+      const { data } = await api.get('/clients', { params: { tipo_cadastro: 'ficticio', per_page: 1 } })
+      setFicticiosCount(data.meta?.total || 0)
+    } catch { setFicticiosCount(0) }
+  }, [])
+
+  useEffect(() => { fetchFicticiosCount() }, [fetchFicticiosCount])
+
+  // Atualiza contagem quando cria/exclui ficticios
+  useEffect(() => { if (!crud.loading) fetchFicticiosCount() }, [crud.loading])
+
+  // Vehicles modal
+  const [showVehiclesModal, setShowVehiclesModal] = useState(false)
+  const [vehiclesData, setVehiclesData] = useState([])
+  const [vehiclesLoading, setVehiclesLoading] = useState(false)
+  const [vehiclesClient, setVehiclesClient] = useState(null)
+
+  // History modal
+  const [showHistoryModal, setShowHistoryModal] = useState(false)
+  const [historyData, setHistoryData] = useState([])
+  const [historyLoading, setHistoryLoading] = useState(false)
+
+  // ─── Helpers ───
+
+  const KEEP_ORIGINAL_FIELDS = ['forma_pagamento', 'periodicidade', 'status', 'tipo_cadastro']
+  const FORCE_LOWERCASE_FIELDS = ['email', 'email_secundario', 'usuario_plataforma']
+
+  function handleField(key, value) {
+    let val = value
+    if (typeof val === 'string') {
+      if (FORCE_LOWERCASE_FIELDS.includes(key)) {
+        val = val.toLowerCase()
+      } else if (!KEEP_ORIGINAL_FIELDS.includes(key)) {
+        val = removeAccents(val).toUpperCase()
+      }
+    }
+    setFormData(prev => ({ ...prev, [key]: val }))
+    setFieldErrors(prev => ({ ...prev, [key]: null }))
+  }
+
+  function clearFormData() {
+    setFormData(modalMode === 'ficticio' ? {} : { pais: 'BRASIL' })
+    setFieldErrors({})
+    setFormError('')
+    clearDraft()
+  }
+
+  function saveDraft() {
+    if (modalMode === 'create' && Object.keys(formData).length > 1) {
+      localStorage.setItem(DRAFT_KEY, JSON.stringify(formData))
+    }
+  }
+
+  function clearDraft() {
+    localStorage.removeItem(DRAFT_KEY)
+  }
+
+  function closeModal() {
+    if (modalMode === 'create') {
+      saveDraft()
+    }
+    setShowModal(false)
+    setEditing(null)
+    setModalMode('create')
+  }
+
+  // ─── Open modals ───
+
+  function openCreate() {
+    setEditing(null)
+    setModalMode('create')
+    setFormError('')
+    setFieldErrors({})
+    // Check for saved draft
+    const draft = localStorage.getItem(DRAFT_KEY)
+    if (draft) {
+      try {
+        setFormData(JSON.parse(draft))
+      } catch {
+        setFormData({ pais: 'BRASIL' })
+      }
+    } else {
+      setFormData({ pais: 'BRASIL' })
+    }
+    setShowModal(true)
+  }
+
+  function openFicticio() {
+    setEditing(null)
+    setModalMode('ficticio')
+    setFormData({})
+    setFormError('')
+    setFieldErrors({})
+    setShowModal(true)
+  }
+
+  function openEdit(item) {
+    setEditing(item)
+    setModalMode('edit')
+    setFormData({ ...item })
+    setFormError('')
+    setFieldErrors({})
+    setShowModal(true)
+  }
+
+  function openView(item) {
+    setEditing(item)
+    setModalMode('view')
+    setFormData({ ...item })
+    setFormError('')
+    setFieldErrors({})
+    setShowModal(true)
+  }
+
+  // ─── CPF/CNPJ ───
+
+  async function checkDuplicate(field, value) {
+    try {
+      const res = await api.get('/clients/check-duplicate', { params: { field, value, exclude_id: editing?.id } })
+      if (res.data.data?.exists) {
+        const msg = field === 'cpf_cnpj' ? 'CPF/CNPJ ja cadastrado nesta empresa' : 'Email ja cadastrado nesta empresa'
+        setFieldErrors(prev => ({ ...prev, [field]: msg }))
+      }
+    } catch { /* silent */ }
+  }
+
+  function handleCpfCnpj(raw) {
+    const formatted = formatCpfCnpj(raw)
+    handleField('cpf_cnpj', formatted)
+    const digits = raw.replace(/\D/g, '')
+
+    if (digits.length === 11) {
+      if (!validaCPF(digits)) {
+        setFieldErrors(prev => ({ ...prev, cpf_cnpj: 'CPF invalido' }))
+      } else {
+        checkDuplicate('cpf_cnpj', digits)
+      }
+    } else if (digits.length === 14) {
+      if (!validaCNPJ(digits)) {
+        setFieldErrors(prev => ({ ...prev, cpf_cnpj: 'CNPJ invalido' }))
+      } else {
+        checkDuplicate('cpf_cnpj', digits)
+        lookupCnpj(digits)
+      }
+    } else if (digits.length > 14) {
+      setFieldErrors(prev => ({ ...prev, cpf_cnpj: 'Documento invalido' }))
+    }
+  }
+
+  function handleEmailBlur(field) {
+    const email = formData[field]
+    if (!email || !validaEmail(email)) return
+    if (field === 'email') {
+      checkDuplicate('email', email)
+    }
+  }
+
+  function handleEmailChange(field, value) {
+    const val = value.toLowerCase()
+    setFormData(prev => {
+      const next = { ...prev, [field]: val }
+      // Verificacao instantanea: email primario vs secundario
+      const errs = {}
+      if (field === 'email' && next.email_secundario && val === next.email_secundario) {
+        errs.email_secundario = 'Emails devem ser diferentes'
+      } else if (field === 'email_secundario' && next.email && val === next.email) {
+        errs.email_secundario = 'Emails devem ser diferentes'
+      }
+      if (field === 'email_secundario' && val && next.email && val !== next.email) {
+        // Limpar erro se corrigiu
+        setFieldErrors(p => ({ ...p, email_secundario: null, ...errs }))
+      } else {
+        setFieldErrors(p => ({ ...p, [field]: null, ...errs }))
+      }
+      return next
+    })
+    if (field === 'email') {
+      clearTimeout(emailTimer.current)
+      emailTimer.current = setTimeout(() => {
+        if (val && validaEmail(val)) {
+          checkDuplicate('email', val)
+        }
+      }, 500)
+    }
+  }
+
+  // ─── CNPJ lookup ───
+
+  async function lookupCnpj(cnpj) {
+    setLoadingCnpj(true)
+    try {
+      const res = await fetch(`https://brasilapi.com.br/api/cnpj/v1/${cnpj}`)
+      if (res.ok) {
+        const data = await res.json()
+        const up = (v) => v ? removeAccents(v).toUpperCase() : ''
+        setFormData(prev => ({
+          ...prev,
+          nome: up(data.razao_social) || prev.nome,
+          nome_fantasia: up(data.nome_fantasia) || prev.nome_fantasia,
+          endereco: up(data.logradouro) || prev.endereco,
+          numero_endereco: data.numero || prev.numero_endereco,
+          complemento: up(data.complemento) || prev.complemento,
+          bairro: up(data.bairro) || prev.bairro,
+          cidade: up(data.municipio) || prev.cidade,
+          estado: up(data.uf) || prev.estado,
+          cep: data.cep ? data.cep.replace(/\D/g, '') : prev.cep,
+          telefone_fixo: data.ddd_telefone_1 ? formatPhone(data.ddd_telefone_1, 10) : prev.telefone_fixo,
+          email: data.email && data.email !== '' ? data.email.toLowerCase() : prev.email,
+        }))
+        // If CEP was found, also do CEP lookup for more address data
+        const cepDigits = data.cep ? data.cep.replace(/\D/g, '') : ''
+        if (cepDigits.length === 8 && !data.logradouro) {
+          lookupCep(cepDigits)
+        }
+      }
+    } catch { /* silently fail */ }
+    setLoadingCnpj(false)
+  }
+
+  // ─── CEP lookup ───
+
+  async function lookupCep(cep) {
+    const digits = cep.replace(/\D/g, '')
+    if (digits.length !== 8) return
+    setLoadingCep(true)
+    try {
+      const res = await fetch(`https://viacep.com.br/ws/${digits}/json/`)
+      if (res.ok) {
+        const data = await res.json()
+        if (!data.erro) {
+          const up = (v) => v ? removeAccents(v).toUpperCase() : ''
+          setFormData(prev => ({
+            ...prev,
+            endereco: up(data.logradouro) || prev.endereco,
+            complemento: up(data.complemento) || prev.complemento,
+            bairro: up(data.bairro) || prev.bairro,
+            cidade: up(data.localidade) || prev.cidade,
+            estado: up(data.uf) || prev.estado,
+          }))
+        }
+      }
+    } catch { /* silently fail */ }
+    setLoadingCep(false)
+  }
+
+  // ─── Validate ───
+
+  function validate() {
+    const errors = {}
+    if (!formData.nome?.trim()) errors.nome = 'Nome obrigatorio'
+
+    const cpfDigits = (formData.cpf_cnpj || '').replace(/\D/g, '')
+    if (cpfDigits.length === 11 && !validaCPF(cpfDigits)) errors.cpf_cnpj = 'CPF invalido'
+    if (cpfDigits.length === 14 && !validaCNPJ(cpfDigits)) errors.cpf_cnpj = 'CNPJ invalido'
+
+    if (formData.email && !validaEmail(formData.email)) errors.email = 'Email invalido'
+    if (formData.email_secundario && !validaEmail(formData.email_secundario)) errors.email_secundario = 'Email invalido'
+    if (formData.email && formData.email_secundario && formData.email === formData.email_secundario) {
+      errors.email_secundario = 'Emails devem ser diferentes'
+    }
+
+    const telEmerg = (formData.telefone_emergencia || '').replace(/\D/g, '')
+    if (formData.contato_emergencia && !telEmerg) errors.telefone_emergencia = 'Telefone de emergencia obrigatorio'
+    if (telEmerg && telEmerg.length < 10) errors.telefone_emergencia = 'Telefone invalido'
+
+    setFieldErrors(errors)
+    return Object.keys(errors).length === 0
+  }
+
+  // ─── Save ───
+
+  // Campos aceitos pelo backend
+  const API_FIELDS = [
+    'nome', 'nome_fantasia', 'cpf_cnpj', 'telefone', 'whatsapp', 'telefone_fixo',
+    'contato_emergencia', 'telefone_emergencia', 'email', 'email_secundario',
+    'endereco', 'numero_endereco', 'complemento', 'bairro', 'cidade', 'estado', 'cep', 'pais',
+    'usuario_plataforma', 'tipo_cadastro', 'forma_pagamento', 'periodicidade',
+    'valor_mensal', 'desconto', 'quant_veiculos', 'vendedor_id', 'modelo_contrato', 'status',
+    'referencia',
+  ]
+
+  // Remove campos vazios e filtra so os aceitos pelo backend
+  function cleanPayload(data) {
+    const clean = {}
+    for (const [k, v] of Object.entries(data)) {
+      if (v !== '' && v !== undefined && v !== null && API_FIELDS.includes(k)) {
+        clean[k] = v
+      }
+    }
+    return clean
+  }
+
+  // Extrai mensagem de erro detalhada do backend
+  function parseApiError(err) {
+    const data = err.response?.data
+    if (!data) return 'Erro ao salvar'
+    let msg = data.message || 'Erro ao salvar'
+    if (data.errors && typeof data.errors === 'object') {
+      const details = Object.entries(data.errors)
+        .map(([field, msgs]) => Array.isArray(msgs) ? msgs.join(', ') : msgs)
+        .join('; ')
+      if (details) msg += ': ' + details
+    }
+    return msg
+  }
+
+  async function handleSave(e) {
+    e.preventDefault()
+
+    if (modalMode === 'ficticio') {
+      if (!formData.nome?.trim()) {
+        setFieldErrors({ nome: 'Nome obrigatorio' })
+        return
+      }
+      setSaving(true)
+      setFormError('')
+      try {
+        const payload = cleanPayload({ ...formData, tipo_cadastro: 'ficticio' })
+        const result = await crud.create(payload)
+        if (result.success) {
+          setShowModal(false)
+          // Muda para filtro Ficticios para mostrar o registro criado
+          applyFilter('ficticios')
+        } else {
+          setFormError(result.message || 'Erro ao salvar')
+        }
+      } catch (err) {
+        setFormError(parseApiError(err))
+      } finally {
+        setSaving(false)
+      }
+      return
+    }
+
+    if (!validate()) return
+    setSaving(true)
+    setFormError('')
+    try {
+      const payload = cleanPayload(formData)
+      const result = editing
+        ? await crud.update(editing.id, payload)
+        : await crud.create(payload)
+      if (result.success) {
+        if (modalMode === 'create') clearDraft()
+        setShowModal(false)
+      } else {
+        setFormError(result.message || 'Erro ao salvar')
+      }
+    } catch (err) {
+      setFormError(parseApiError(err))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  // ─── Search ───
+
+  function handleSearch(value) {
+    clearTimeout(searchTimer.current)
+    searchTimer.current = setTimeout(() => {
+      crud.setPage(1)
+      crud.setSearch(value)
+    }, 400)
+  }
+
+  // ─── Action modal (Inativate/Delete/Reactivate) ───
+
+  function openAction(type, item) {
+    setActionType(type)
+    setActionItem(item)
+    setMotivoTipo('')
+    setMotivoDetalhe('')
+    setShowActionModal(true)
+  }
+
+  async function handleAction() {
+    if ((actionType === 'inactivate' || actionType === 'delete') && !motivoTipo) return
+    setActionSaving(true)
+    try {
+      const novoStatus = actionItem?._novoStatus
+      if (actionType === 'inactivate') {
+        await api.post(`/clients/${actionItem.id}/inactivate`, {
+          motivo_tipo: motivoTipo,
+          motivo_detalhe: motivoDetalhe,
+          status: novoStatus || 'inativo',
+        })
+        // Se veio do modal de editar, atualiza o formData tambem
+        if (novoStatus && showModal) {
+          setFormData(prev => ({ ...prev, status: novoStatus }))
+        }
+      } else if (actionType === 'delete') {
+        await api.delete(`/clients/${actionItem.id}`, { data: { motivo_tipo: motivoTipo, motivo_detalhe: motivoDetalhe } })
+      } else if (actionType === 'reactivate') {
+        await api.post(`/clients/${actionItem.id}/reactivate`)
+      }
+      setShowActionModal(false)
+      crud.fetchItems()
+    } catch (err) {
+      alert(err.response?.data?.message || 'Erro ao executar acao')
+    } finally {
+      setActionSaving(false)
+    }
+  }
+
+  // ─── Vehicles modal ───
+
+  async function openVehicles(item) {
+    setVehiclesClient(item)
+    setVehiclesLoading(true)
+    setVehiclesData([])
+    setShowVehiclesModal(true)
+    try {
+      const res = await api.get(`/clients/${item.id}/vehicles`)
+      setVehiclesData(res.data.data || [])
+    } catch { setVehiclesData([]) }
+    setVehiclesLoading(false)
+  }
+
+  // ─── History modal ───
+
+  async function openHistory(id) {
+    setHistoryLoading(true)
+    setHistoryData([])
+    setShowHistoryModal(true)
+    try {
+      const res = await api.get(`/clients/${id}/history`)
+      setHistoryData(res.data.data || [])
+    } catch { setHistoryData([]) }
+    setHistoryLoading(false)
+  }
+
+  // ─── Render helpers ───
+
+  const isReadOnly = modalMode === 'view'
+
+  function renderInput(key, label, opts = {}) {
+    const { type = 'text', placeholder, required, disabled, onChange, suffix } = opts
+    return (
+      <div className="ios-form-row" key={key}>
+        <label>{label}{required && ' *'}</label>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1 }}>
+          <input
+            type={type}
+            placeholder={placeholder || label}
+            value={formData[key] || ''}
+            onChange={e => onChange ? onChange(e.target.value) : handleField(key, e.target.value)}
+            required={required}
+            disabled={disabled || isReadOnly}
+            style={{ flex: 1 }}
+          />
+          {suffix}
+        </div>
+        {fieldErrors[key] && <div style={{ color: 'var(--color-red)', fontSize: 12, marginTop: 2 }}>{fieldErrors[key]}</div>}
+      </div>
+    )
+  }
+
+  function renderSelect(key, label, options) {
+    return (
+      <div className="ios-form-row" key={key}>
+        <label>{label}</label>
+        <select value={formData[key] || ''} onChange={e => handleField(key, e.target.value)} disabled={isReadOnly}>
+          <option value="">Selecione</option>
+          {options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+        </select>
+      </div>
+    )
+  }
+
+  function renderSectionTitle(title) {
+    return (
+      <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text-secondary)', padding: '12px 0 4px', textTransform: 'uppercase' }}>
+        {title}
+      </div>
+    )
+  }
+
+  // ─── Filtros ───
+
+  function applyFilter(filter) {
+    setActiveFilter(filter)
+    crud.setPage(1)
+    if (filter === 'todos') {
+      crud.setFilters({})
+    } else if (filter === 'ficticios') {
+      crud.setFilters({ tipo_cadastro: 'ficticio' })
+    } else {
+      crud.setFilters({ status: filter })
+    }
+  }
+
+  // ─── Display name ───
+  function displayName(item) {
+    return (
+      <div>
+        <div
+          style={{ cursor: 'pointer', fontWeight: 500 }}
+          title="Clique para copiar"
+          onClick={() => copyToClipboard(item.nome, setToastMsg)}
+        >
+          {item.nome}
+        </div>
+        {item.nome_fantasia && (
+          <div
+            style={{ fontSize: 11, color: 'var(--color-text-secondary)', cursor: 'pointer', whiteSpace: 'nowrap' }}
+            title="Clique para copiar fantasia"
+            onClick={() => copyToClipboard(item.nome_fantasia, setToastMsg)}
+          >
+            {item.nome_fantasia}
+          </div>
+        )}
+      </div>
+    )
+  }
+
+  // ─── RENDER ───
+
+  return (
+    <div>
+      {/* Header */}
+      <PageHeader
+        title="Clientes"
+        icon="C"
+        color="green"
+        right={
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button className="ios-btn ios-btn-secondary" onClick={openFicticio}>Cadastro Ficticio</button>
+            <button className="ios-btn ios-btn-primary" onClick={openCreate}>+ Novo</button>
+          </div>
+        }
+      />
+
+      {/* Search */}
+      <div className="ios-search">
+        <span className="ios-search-icon">Q</span>
+        <input type="text" placeholder="Buscar..." defaultValue={crud.search} onChange={e => handleSearch(e.target.value)} />
+      </div>
+
+      {/* Cards com contadores por status */}
+      <StatusFilterCards
+        filters={[
+          { key: 'todos',        label: 'Todos',         color: '#007AFF' },
+          { key: 'ativo',        label: 'Ativos',        color: '#34C759' },
+          { key: 'inativo',      label: 'Inativos',      color: '#8E8E93' },
+          { key: 'suspenso',     label: 'Suspensos',     color: '#FF9500' },
+          { key: 'cancelado',    label: 'Cancelados',    color: '#FF3B30' },
+          { key: 'inadimplente', label: 'Inadimplentes', color: '#FF2D55' },
+          { key: 'ficticios',    label: 'Ficticios',     color: '#5856D6' },
+        ]}
+        active={activeFilter}
+        counts={{ ...crud.meta?.counts, ficticios: crud.meta?.counts?.ficticio }}
+        onChange={applyFilter}
+      />
+
+      {/* Table */}
+      {crud.loading ? (
+        <div className="ios-loading"><div className="ios-spinner" /></div>
+      ) : crud.items.length === 0 ? (
+        <div className="ios-card">
+          <div className="ios-empty">
+            <div className="ios-empty-icon">0</div>
+            <div className="ios-empty-title">Nenhum registro</div>
+            <div className="ios-empty-text">Clique em "+ Novo" para adicionar</div>
+          </div>
+        </div>
+      ) : (
+        <div className="ios-card">
+          <div className="ios-table-wrapper">
+          <table className="ios-table" style={{ width: '100%', whiteSpace: 'nowrap', tableLayout: 'auto' }}>
+            <thead>
+              <tr>
+                <th>Nome / Razao Social</th>
+                <th>CPF/CNPJ</th>
+                <th>WhatsApp</th>
+                <th>Email</th>
+                <th>Cidade</th>
+                <th>UF</th>
+                <th>Status</th>
+                <th>Acoes</th>
+              </tr>
+            </thead>
+            {/* Object pooling — ver hooks/useJanelaVirtual.js */}
+            <tbody ref={refCorpo}>
+              {janela.alturaAcima > 0 && (
+                <tr aria-hidden="true"><td style={{ height: janela.alturaAcima, padding: 0, border: 0 }} colSpan={8} /></tr>
+              )}
+              {crud.items.slice(janela.inicio, janela.fim).map((item, i) => (
+                <tr key={janela.chaveDoSlot(janela.inicio + i)} data-linha>
+                  <td>{displayName(item)}</td>
+                  <td style={{ cursor: item.cpf_cnpj ? 'pointer' : 'default', whiteSpace: 'nowrap' }} title={item.cpf_cnpj ? 'Clique para copiar' : ''} onClick={() => copyToClipboard(item.cpf_cnpj, setToastMsg)}>{item.cpf_cnpj || '-'}</td>
+                  <td style={{ cursor: item.whatsapp ? 'pointer' : 'default' }} title={item.whatsapp ? 'Clique para copiar' : ''} onClick={() => copyToClipboard(item.whatsapp, setToastMsg)}>{item.whatsapp || '-'}</td>
+                  <td style={{ cursor: item.email ? 'pointer' : 'default' }} title={item.email ? 'Clique para copiar' : ''} onClick={() => copyToClipboard(item.email, setToastMsg)}>{item.email || '-'}</td>
+                  <td style={{ cursor: item.cidade ? 'pointer' : 'default' }} title={item.cidade ? 'Clique para copiar' : ''} onClick={() => copyToClipboard(item.cidade, setToastMsg)}>{item.cidade || '-'}</td>
+                  <td style={{ cursor: item.estado ? 'pointer' : 'default' }} title={item.estado ? 'Clique para copiar' : ''} onClick={() => copyToClipboard(item.estado, setToastMsg)}>{item.estado || '-'}</td>
+                  <td>{getStatusBadge(item.status)}</td>
+                  <td>
+                    <div style={{ display: 'flex', gap: 5 }}>
+                      <button className="crud-action-btn" onClick={() => openView(item)} title="Ver" style={actionBtnStyle('var(--color-blue)')}>V</button>
+                      <button className="crud-action-btn" onClick={() => openEdit(item)} title="Editar" style={actionBtnStyle('var(--color-orange)')}>E</button>
+                      <button className="crud-action-btn" onClick={() => openAction('delete', item)} title="Excluir" style={actionBtnStyle('var(--color-red)')}>X</button>
+                      <button className="crud-action-btn" onClick={() => openVehicles(item)} title="Ver Veiculos" style={actionBtnStyle('var(--color-green)', 11)}>VV</button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+              {janela.alturaAbaixo > 0 && (
+                <tr aria-hidden="true"><td style={{ height: janela.alturaAbaixo, padding: 0, border: 0 }} colSpan={8} /></tr>
+              )}
+            </tbody>
+          </table>
+          </div>
+        </div>
+      )}
+
+      {/* Pagination */}
+      {crud.meta && crud.meta.total > 0 && (
+        <div className="ios-pagination">
+          <span>{crud.meta.from}-{crud.meta.to} de {crud.meta.total}</span>
+          <div className="ios-pagination-buttons">
+            <PageSizeSelect value={crud.perPage} onChange={crud.setPerPage} />
+            {crud.meta.last_page > 1 && (<>
+              <button className="ios-pagination-btn" disabled={crud.meta.current_page <= 1} onClick={() => crud.setPage(crud.meta.current_page - 1)}>Anterior</button>
+              <button className="ios-pagination-btn" disabled={crud.meta.current_page >= crud.meta.last_page} onClick={() => crud.setPage(crud.meta.current_page + 1)}>Proximo</button>
+            </>)}
+          </div>
+        </div>
+      )}
+
+      {/* ════════════════ MAIN MODAL (Create / Edit / View / Ficticio) ════════════════ */}
+      {showModal && (
+        <div className="ios-modal-overlay">
+          <div className="ios-modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 640 }}>
+            <div className="ios-modal-header">
+              <button className="ios-btn ios-btn-plain" onClick={closeModal}>X</button>
+              <h2>
+                {modalMode === 'view' ? 'Visualizar Cliente'
+                  : modalMode === 'ficticio' ? 'Cadastro Ficticio'
+                  : editing ? 'Editar Cliente' : 'Novo Cliente'}
+              </h2>
+              {modalMode === 'view' ? (
+                <button className="ios-btn ios-btn-plain" onClick={() => openHistory(editing.id)}>Historico</button>
+              ) : (
+                <div style={{ display: 'flex', gap: 8 }}>
+                  {!editing && <button className="ios-btn ios-btn-plain" style={{ color: 'var(--color-red)' }} onClick={clearFormData} type="button">Limpar</button>}
+                  <button className="ios-btn ios-btn-plain" style={{ fontWeight: 600 }} onClick={handleSave} disabled={saving}>
+                    {saving ? '...' : 'Salvar'}
+                  </button>
+                </div>
+              )}
+            </div>
+            <div className="ios-modal-body">
+              {formError && (
+                <div style={{ padding: '10px 14px', marginBottom: 16, background: 'rgba(255,59,48,0.08)', borderRadius: 8, fontSize: 14, color: 'var(--color-red)' }}>
+                  {formError}
+                </div>
+              )}
+
+              {/* ── FICTICIO FORM ── */}
+              {modalMode === 'ficticio' ? (
+                <form onSubmit={handleSave}>
+                  <div className="ios-list">
+                    {renderSectionTitle('Cadastro Ficticio')}
+                    {renderInput('nome', 'Nome / Razao Social', { required: true })}
+                    {renderInput('email', 'Email', {
+                      type: 'email',
+                      placeholder: 'email@exemplo.com',
+                      onChange: v => handleEmailChange('email', v),
+                    })}
+                    {renderInput('usuario_plataforma', 'Usuario da Plataforma de Rastreamento', { placeholder: 'usuario@email.com ou login' })}
+                  </div>
+                </form>
+              ) : (
+                /* ── FULL FORM (Create / Edit / View) ── */
+                <form onSubmit={handleSave}>
+                  {/* Identificacao */}
+                  <div className="ios-list">
+                    {renderSectionTitle('Identificacao')}
+                    {renderInput('cpf_cnpj', 'CPF/CNPJ', {
+                      placeholder: '000.000.000-00 ou 00.000.000/0001-00',
+                      onChange: handleCpfCnpj,
+                      suffix: loadingCnpj && <div className="ios-spinner" style={{ width: 18, height: 18 }} />,
+                    })}
+                    {renderInput('nome', 'Nome / Razao Social', { required: true })}
+                    {(formData.cpf_cnpj || '').replace(/\D/g, '').length >= 14 &&
+                      renderInput('nome_fantasia', 'Nome Fantasia', { placeholder: 'Nome fantasia da empresa' })
+                    }
+                    {renderInput('usuario_plataforma', 'Usuario da Plataforma de Rastreamento', { placeholder: 'usuario@email.com ou login' })}
+                  </div>
+
+                  {/* Contato */}
+                  <div className="ios-list">
+                    {renderSectionTitle('Contato')}
+                    {renderInput('whatsapp', 'WhatsApp', {
+                      placeholder: '(00) 00000-0000',
+                      onChange: v => handleField('whatsapp', formatPhone(v, 11)),
+                    })}
+                    {renderInput('telefone_fixo', 'Telefone Fixo', {
+                      placeholder: '(00) 0000-0000',
+                      onChange: v => handleField('telefone_fixo', formatPhone(v, 10)),
+                    })}
+                    {renderInput('telefone', 'Telefone Adicional', {
+                      placeholder: '(00) 00000-0000',
+                      onChange: v => handleField('telefone', formatPhone(v, 11)),
+                    })}
+                  </div>
+
+                  {/* Emergencia */}
+                  <div className="ios-list">
+                    {renderSectionTitle('Contato de Emergencia')}
+                    {renderInput('contato_emergencia', 'Nome do Contato', { placeholder: 'Nome do contato de emergencia' })}
+                    {renderInput('telefone_emergencia', 'Telefone Emergencia', {
+                      placeholder: '(00) 00000-0000',
+                      onChange: v => handleField('telefone_emergencia', formatPhone(v, 11)),
+                    })}
+                  </div>
+
+                  {/* Email */}
+                  <div className="ios-list">
+                    {renderSectionTitle('Email')}
+                    <div className="ios-form-row">
+                      <label>Email Principal</label>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1 }}>
+                        <input
+                          type="email"
+                          placeholder="email@exemplo.com"
+                          value={formData.email || ''}
+                          onChange={e => handleEmailChange('email', e.target.value)}
+                          onBlur={() => handleEmailBlur('email')}
+                          disabled={isReadOnly}
+                          style={{ flex: 1 }}
+                        />
+                      </div>
+                      {fieldErrors.email && <div style={{ color: 'var(--color-red)', fontSize: 12, marginTop: 2 }}>{fieldErrors.email}</div>}
+                    </div>
+                    <div className="ios-form-row">
+                      <label>Email Secundario</label>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1 }}>
+                        <input
+                          type="email"
+                          placeholder="email2@exemplo.com"
+                          value={formData.email_secundario || ''}
+                          onChange={e => handleEmailChange('email_secundario', e.target.value)}
+                          disabled={isReadOnly}
+                          style={{ flex: 1 }}
+                        />
+                      </div>
+                      {fieldErrors.email_secundario && <div style={{ color: 'var(--color-red)', fontSize: 12, marginTop: 2 }}>{fieldErrors.email_secundario}</div>}
+                    </div>
+                  </div>
+
+                  {/* Endereco */}
+                  <div className="ios-list">
+                    {renderSectionTitle('Endereco')}
+                    {renderInput('cep', 'CEP', {
+                      placeholder: '00000-000',
+                      onChange: v => {
+                        const digits = v.replace(/\D/g, '').slice(0, 8)
+                        const formatted = digits.length > 5 ? digits.replace(/(\d{5})(\d{0,3})/, '$1-$2') : digits
+                        handleField('cep', formatted)
+                        if (digits.length === 8) lookupCep(digits)
+                      },
+                      suffix: loadingCep && <div className="ios-spinner" style={{ width: 18, height: 18 }} />,
+                    })}
+                    {renderInput('endereco', 'Logradouro', { placeholder: 'Rua, Avenida...' })}
+                    {renderInput('numero_endereco', 'Numero', { placeholder: 'Numero' })}
+                    {renderInput('complemento', 'Complemento', { placeholder: 'Apto, Sala...' })}
+                    {renderInput('bairro', 'Bairro')}
+                    {renderInput('cidade', 'Cidade')}
+                    {renderInput('estado', 'UF', { placeholder: 'UF' })}
+                    {renderInput('pais', 'Pais', { placeholder: 'BRASIL' })}
+                  </div>
+
+                  {/* Financeiro */}
+                  <div className="ios-list">
+                    {renderSectionTitle('Financeiro')}
+                    {renderSelect('forma_pagamento', 'Forma Pagamento', [
+                      { value: 'boleto', label: 'Boleto' },
+                      { value: 'pix', label: 'PIX' },
+                      { value: 'cartao', label: 'Cartao' },
+                      { value: 'dinheiro', label: 'Dinheiro' },
+                      { value: 'cortesia', label: 'Cortesia' },
+                      { value: 'em_teste', label: 'Em Teste' },
+                    ])}
+                    {renderSelect('periodicidade', 'Periodicidade', [
+                      { value: 'mensal', label: 'Mensal' },
+                      { value: 'bimestral', label: 'Bimestral' },
+                      { value: 'trimestral', label: 'Trimestral' },
+                      { value: 'semestral', label: 'Semestral' },
+                      { value: 'anual', label: 'Anual' },
+                    ])}
+                    {renderInput('desconto', 'Desconto (%)', { type: 'number', placeholder: '0.00' })}
+                    {editing && parseInt(formData.quant_veiculos) > 0 && (
+                      <>
+                        {renderInput('valor_mensal', 'Valor Mensal', { type: 'number', placeholder: '0.00' })}
+                        {renderInput('quant_veiculos', 'Qtd Veiculos', { type: 'number', placeholder: '0', disabled: true })}
+                      </>
+                    )}
+                  </div>
+
+                  {/* Status (somente editar) */}
+                  {editing && modalMode === 'edit' && (
+                    <div className="ios-list">
+                      {renderSectionTitle('Status')}
+                      <div className="ios-form-row">
+                        <label>Status</label>
+                        <select
+                          value={formData.status || 'ativo'}
+                          onChange={e => {
+                            const novoStatus = e.target.value
+                            const statusAtual = formData.status || 'ativo'
+                            // Se esta mudando para inativo/cancelado/inadimplente/suspenso, pede motivo
+                            if (novoStatus !== 'ativo' && novoStatus !== statusAtual) {
+                              setActionType(novoStatus === 'inativo' ? 'inactivate' : 'inactivate')
+                              setActionItem({ ...editing, _novoStatus: novoStatus })
+                              setMotivoTipo('')
+                              setMotivoDetalhe('')
+                              setShowActionModal(true)
+                            } else {
+                              setFormData(prev => ({ ...prev, status: novoStatus }))
+                            }
+                          }}
+                        >
+                          <option value="ativo">ATIVO</option>
+                          <option value="inativo">INATIVO</option>
+                          <option value="suspenso">SUSPENSO</option>
+                          <option value="cancelado">CANCELADO</option>
+                          <option value="inadimplente">INADIMPLENTE</option>
+                        </select>
+                      </div>
+                    </div>
+                  )}
+                </form>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ════════════════ ACTION MODAL (Inactivate / Delete / Reactivate) ════════════════ */}
+      {showActionModal && (
+        <div className="ios-modal-overlay">
+          <div className="ios-modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 440 }}>
+            <div className="ios-modal-header">
+              <button className="ios-btn ios-btn-plain" onClick={() => setShowActionModal(false)}>X</button>
+              <h2>
+                {actionType === 'inactivate'
+                  ? `Alterar Status - ${(actionItem?._novoStatus || 'inativo').toUpperCase()}`
+                  : actionType === 'delete' ? 'Excluir Cliente'
+                  : 'Reativar Cliente'}
+              </h2>
+              <div style={{ width: 44 }} />
+            </div>
+            <div className="ios-modal-body">
+              <div style={{ marginBottom: 16, fontSize: 14, color: 'var(--color-text-secondary)' }}>
+                {actionType === 'reactivate' ? (
+                  <span>Deseja reativar o cliente <strong>{actionItem?.nome}</strong>?</span>
+                ) : (
+                  <span>
+                    {actionType === 'inactivate'
+                      ? `Alterar status de "${actionItem?.nome}" para ${(actionItem?._novoStatus || 'inativo').toUpperCase()}?`
+                      : <>Excluir permanentemente o cliente <strong>{actionItem?.nome}</strong>?</>}
+                    {actionType === 'delete' && <><br /><span style={{ color: 'var(--color-red)', fontWeight: 600 }}>Esta acao nao pode ser desfeita.</span></>}
+                  </span>
+                )}
+              </div>
+
+              {(actionType === 'inactivate' || actionType === 'delete') && (
+                <>
+                  <div style={{ marginBottom: 12 }}>
+                    <label style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text-secondary)', display: 'block', marginBottom: 8 }}>Motivo *</label>
+                    {MOTIVO_OPTIONS.map(opt => (
+                      <label key={opt.value} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 0', cursor: 'pointer', fontSize: 14 }}>
+                        <input
+                          type="radio"
+                          name="motivo_tipo"
+                          value={opt.value}
+                          checked={motivoTipo === opt.value}
+                          onChange={() => setMotivoTipo(opt.value)}
+                        />
+                        {opt.label}
+                      </label>
+                    ))}
+                  </div>
+                  {motivoTipo === 'outros' && (
+                    <div style={{ marginBottom: 12 }}>
+                      <label style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text-secondary)', display: 'block', marginBottom: 4 }}>Detalhe</label>
+                      <textarea
+                        value={motivoDetalhe}
+                        onChange={e => setMotivoDetalhe(removeAccents(e.target.value).toUpperCase())}
+                        placeholder="Descreva o motivo..."
+                        rows={3}
+                        style={{ width: '100%', borderRadius: 8, border: '1px solid var(--color-separator)', padding: 10, fontSize: 14, resize: 'vertical' }}
+                      />
+                    </div>
+                  )}
+                </>
+              )}
+
+              <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 16 }}>
+                <button className="ios-btn ios-btn-secondary" onClick={() => setShowActionModal(false)}>Cancelar</button>
+                {actionType === 'reactivate' ? (
+                  <button className="ios-btn" style={{ background: 'var(--color-green)', color: '#fff' }} onClick={handleAction} disabled={actionSaving}>
+                    {actionSaving ? '...' : 'Reativar'}
+                  </button>
+                ) : actionType === 'delete' ? (
+                  <button className="ios-btn ios-btn-destructive" onClick={handleAction} disabled={actionSaving || !motivoTipo}>
+                    {actionSaving ? '...' : 'Excluir'}
+                  </button>
+                ) : (
+                  <button className="ios-btn" style={{ background: 'var(--color-orange)', color: '#fff' }} onClick={handleAction} disabled={actionSaving || !motivoTipo}>
+                    {actionSaving ? '...' : `Confirmar ${(actionItem?._novoStatus || 'inativo').toUpperCase()}`}
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ════════════════ VEHICLES MODAL ════════════════ */}
+      {showVehiclesModal && (
+        <div className="ios-modal-overlay">
+          <div className="ios-modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 600 }}>
+            <div className="ios-modal-header">
+              <button className="ios-btn ios-btn-plain" onClick={() => setShowVehiclesModal(false)}>X</button>
+              <h2>Veiculos - {vehiclesClient?.nome}</h2>
+              <div style={{ width: 44 }} />
+            </div>
+            <div className="ios-modal-body">
+              {vehiclesLoading ? (
+                <div className="ios-loading"><div className="ios-spinner" /></div>
+              ) : vehiclesData.length === 0 ? (
+                <div className="ios-empty">
+                  <div className="ios-empty-title">Nenhum veiculo vinculado</div>
+                </div>
+              ) : (
+                <table className="ios-table">
+                  <thead>
+                    <tr>
+                      <th>Placa</th>
+                      <th>Modelo</th>
+                      <th>Marca</th>
+                      <th>Cor</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {vehiclesData.map((v, i) => (
+                      <tr key={v.id || i}>
+                        <td>{v.placa || '-'}</td>
+                        <td>{v.modelo || '-'}</td>
+                        <td>{v.marca || '-'}</td>
+                        <td>{v.cor || '-'}</td>
+                        <td>{getStatusBadge(v.status)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ════════════════ HISTORY MODAL ════════════════ */}
+      {showHistoryModal && (
+        <div className="ios-modal-overlay">
+          <div className="ios-modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 600 }}>
+            <div className="ios-modal-header">
+              <button className="ios-btn ios-btn-plain" onClick={() => setShowHistoryModal(false)}>X</button>
+              <h2>Historico do Cliente</h2>
+              <div style={{ width: 44 }} />
+            </div>
+            <div className="ios-modal-body">
+              {historyLoading ? (
+                <div className="ios-loading"><div className="ios-spinner" /></div>
+              ) : historyData.length === 0 ? (
+                <div className="ios-empty">
+                  <div className="ios-empty-title">Nenhum registro de historico</div>
+                </div>
+              ) : (
+                <table className="ios-table">
+                  <thead>
+                    <tr>
+                      <th>Data</th>
+                      <th>Usuario</th>
+                      <th>De</th>
+                      <th>Para</th>
+                      <th>Motivo</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {historyData.map((h, i) => (
+                      <tr key={h.id || i}>
+                        <td style={{ whiteSpace: 'nowrap' }}>{h.created_at ? new Date(h.created_at).toLocaleString('pt-BR') : '-'}</td>
+                        <td>{h.user_nome || '-'}</td>
+                        <td>{getStatusBadge(h.status_anterior)}</td>
+                        <td>{getStatusBadge(h.status_novo)}</td>
+                        <td>{h.motivo || '-'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      <Toast message={toastMsg} />
+    </div>
+  )
+}

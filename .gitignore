@@ -1,0 +1,51 @@
+*.log
+.DS_Store
+.env
+.env.backup
+.env.production
+.phpactor.json
+.phpunit.result.cache
+/.fleet
+/.idea
+/.nova
+/.phpunit.cache
+/.vscode
+/.zed
+/auth.json
+/node_modules
+/public/build
+/public/hot
+/public/storage
+/storage/*.key
+/storage/pail
+/vendor
+Homestead.json
+Homestead.yaml
+Thumbs.db
+/deploy/*.zip
+
+# Claude Code workspace local
+.claude/
+
+# Arquivos de deploy com credenciais reais (gerados localmente)
+/deploy/.env.production
+/deploy/*.zip
+
+# Documentacao Traccar baixada para pesquisa (manter local, nao versionar)
+/RASTOR/
+/Documentacao-*.zip
+/api-sistema-trackmax.json
+/*Traccar*.html
+/*Traccar*_files/
+/traccar_*.html
+/traccar_*_files/
+tools/node_modules/
+
+# Prints do painel (fonte dos assets do site) + binarios de captura
+/PRINT_WEB/
+
+# Backups locais da auditoria (codigo + dump do banco) - nao versionar
+.backups/
+
+# Uploads gerados em teste local (UPLOADS_DIR do vitest.config.ts)
+backend-node/storage/

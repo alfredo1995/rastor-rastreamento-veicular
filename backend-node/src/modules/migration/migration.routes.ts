@@ -1,0 +1,394 @@
+import { Router } from 'express'
+import { z } from 'zod'
+import { prisma } from '../../config/database.js'
+import { requireAuth } from '../../middleware/auth.js'
+import { requireTenant } from '../../middleware/tenant.js'
+import { requireProfile } from '../../middleware/profile.js'
+import { success, errors } from '../../core/response.js'
+import { httpRequest } from '../../services/http-client.js'
+import bcrypt from 'bcrypt'
+
+export const migrationRouter = Router()
+migrationRouter.use('/migration', requireAuth, requireTenant, requireProfile('admin'))
+
+function tid(req: { auth?: { tenantId: number | null } }): number {
+  if (!req.auth?.tenantId) throw errors.forbidden('Tenant nao definido.')
+  return req.auth.tenantId
+}
+
+// ============================================================
+// CATALOGO DE PLATAFORMAS (Traccar v5/v6 + TrackMax)
+// ============================================================
+
+interface PlatformDef {
+  nome: string
+  auth_type: 'session' | 'session_or_token'
+  auth_fields: Array<{ key: string; label: string; type: string; placeholder?: string; required: boolean; hint?: string }>
+  tables: Record<string, { endpoint: string; label: string }>
+}
+
+const PLATFORMS: Record<string, PlatformDef> = {
+  trackmax: {
+    nome: 'TrackMax',
+    auth_type: 'session',
+    auth_fields: [
+      { key: 'url', label: 'URL do Servidor', type: 'url', placeholder: 'http://sistema.trackmax.com.br', required: true, hint: 'Sem /api no final' },
+      { key: 'port', label: 'Porta', type: 'text', placeholder: '8082', required: false, hint: 'Padrao: 8082 (deixe vazio se nao souber)' },
+      { key: 'email', label: 'Email (perfil admin/revenda)', type: 'email', placeholder: 'revenda@exemplo.com', required: true },
+      { key: 'password', label: 'Senha', type: 'password', placeholder: '********', required: true },
+    ],
+    tables: {
+      devices: { endpoint: '/api/devices', label: 'Dispositivos/Veiculos' },
+      groups: { endpoint: '/api/groups', label: 'Grupos (Clientes)' },
+      users: { endpoint: '/api/users', label: 'Usuarios' },
+      positions: { endpoint: '/api/positions', label: 'Ultimas Posicoes' },
+      notifications: { endpoint: '/api/notifications', label: 'Regras de Notificacao' },
+    },
+  },
+  traccar_v5: {
+    nome: 'Traccar v5',
+    auth_type: 'session',
+    auth_fields: [
+      { key: 'url', label: 'URL do Servidor', type: 'url', placeholder: 'https://traccar.exemplo.com', required: true, hint: 'Sem /api no final' },
+      { key: 'port', label: 'Porta', type: 'text', placeholder: '8082', required: false, hint: 'Padrao: 8082 (deixe vazio para porta padrao)' },
+      { key: 'email', label: 'Email (admin/revenda)', type: 'email', placeholder: 'admin@exemplo.com', required: true },
+      { key: 'password', label: 'Senha', type: 'password', placeholder: '********', required: true },
+    ],
+    tables: {
+      devices: { endpoint: '/api/devices', label: 'Dispositivos/Veiculos' },
+      groups: { endpoint: '/api/groups', label: 'Grupos (Clientes)' },
+      users: { endpoint: '/api/users', label: 'Usuarios' },
+      positions: { endpoint: '/api/positions', label: 'Ultimas Posicoes' },
+      geofences: { endpoint: '/api/geofences', label: 'Geocercas' },
+      drivers: { endpoint: '/api/drivers', label: 'Motoristas' },
+      notifications: { endpoint: '/api/notifications', label: 'Regras de Notificacao' },
+      commands: { endpoint: '/api/commands', label: 'Comandos Salvos' },
+    },
+  },
+  traccar_v6: {
+    nome: 'Traccar v6',
+    auth_type: 'session_or_token',
+    auth_fields: [
+      { key: 'url', label: 'URL do Servidor', type: 'url', placeholder: 'https://traccar.exemplo.com', required: true, hint: 'Sem /api no final' },
+      { key: 'port', label: 'Porta', type: 'text', placeholder: '8082', required: false, hint: 'Padrao: 8082 (deixe vazio para porta padrao)' },
+      { key: 'email', label: 'Email (admin/revenda)', type: 'email', placeholder: 'admin@exemplo.com', required: false },
+      { key: 'password', label: 'Senha', type: 'password', placeholder: '********', required: false },
+      { key: 'token', label: 'Token API (alternativo)', type: 'text', placeholder: 'Token gerado no painel Traccar', required: false, hint: 'Use email+senha OU token' },
+    ],
+    tables: {
+      devices: { endpoint: '/api/devices', label: 'Dispositivos/Veiculos' },
+      groups: { endpoint: '/api/groups', label: 'Grupos (Clientes)' },
+      users: { endpoint: '/api/users', label: 'Usuarios' },
+      positions: { endpoint: '/api/positions', label: 'Ultimas Posicoes' },
+      geofences: { endpoint: '/api/geofences', label: 'Geocercas' },
+      drivers: { endpoint: '/api/drivers', label: 'Motoristas' },
+      notifications: { endpoint: '/api/notifications', label: 'Regras de Notificacao' },
+      commands: { endpoint: '/api/commands', label: 'Comandos Salvos' },
+    },
+  },
+}
+
+interface MappingDef {
+  rastor_table: 'vehicles' | 'clients' | 'users' | 'position_history' | 'geofences'
+  fields: Record<string, string>
+}
+
+const DEFAULT_MAPPING: Record<string, MappingDef> = {
+  devices: {
+    rastor_table: 'vehicles',
+    fields: { name: 'modelo', uniqueId: 'placa', phone: 'telefone', model: 'tipo', contact: 'observacao' },
+  },
+  groups: {
+    rastor_table: 'clients',
+    fields: { name: 'nome' },
+  },
+  users: {
+    rastor_table: 'users',
+    fields: { name: 'nome', email: 'email', phone: 'telefone' },
+  },
+  positions: {
+    rastor_table: 'position_history',
+    fields: {
+      latitude: 'latitude', longitude: 'longitude', speed: 'velocidade',
+      course: 'curso', altitude: 'altitude', address: 'endereco', deviceTime: 'data_hora',
+    },
+  },
+  geofences: {
+    rastor_table: 'geofences',
+    fields: { name: 'nome', description: 'tipo', area: 'coordenadas' },
+  },
+}
+
+// ============================================================
+// HELPERS
+// ============================================================
+
+function buildBaseUrl(url: string, port: string): string {
+  let cleaned = (url || '').replace(/\/$/, '')
+  let scheme = 'http'
+  let host = cleaned
+  const m = cleaned.match(/^(https?):\/\/(.+)$/i)
+  if (m) {
+    scheme = m[1]?.toLowerCase() ?? 'http'
+    host = m[2] ?? cleaned
+  }
+  host = host.replace(/:\d+$/, '').split('/')[0] ?? host
+  return port ? `${scheme}://${host}:${port}` : `${scheme}://${host}`
+}
+
+interface AuthCtx {
+  success: boolean
+  method?: 'cookie' | 'bearer'
+  cookie?: string | null
+  token?: string
+  http_code?: number
+  error?: string | null
+}
+
+async function authenticate(platform: PlatformDef, baseUrl: string, body: Record<string, unknown>): Promise<AuthCtx> {
+  if (platform.auth_type === 'session_or_token') {
+    const tk = String(body.token ?? '')
+    if (tk) return { success: true, method: 'bearer', token: tk, http_code: 200 }
+  }
+
+  const email = String(body.email ?? '')
+  const password = String(body.password ?? '')
+
+  const r = await httpRequest(
+    'POST',
+    baseUrl + '/api/session',
+    { email, password },
+    ['Content-Type: application/x-www-form-urlencoded'],
+    15,
+    { form: true, return_headers: true }
+  )
+
+  if (r.error) return { success: false, error: 'Erro de conexao: ' + r.error, http_code: 0 }
+
+  return {
+    success: r.success,
+    method: 'cookie',
+    cookie: r.cookie ?? null,
+    http_code: r.http_code,
+    error: r.success ? null : (r.http_code === 401 ? 'Email ou senha incorretos' : `HTTP ${r.http_code}`),
+  }
+}
+
+async function authedGet(url: string, auth: AuthCtx) {
+  const headers: string[] = []
+  const opts: { cookie?: string } = {}
+  if (auth.method === 'cookie' && auth.cookie) opts.cookie = auth.cookie
+  if (auth.method === 'bearer' && auth.token) headers.push('Authorization: Bearer ' + auth.token)
+  return httpRequest('GET', url, {}, headers, 30, opts)
+}
+
+// ============================================================
+// ROUTES
+// ============================================================
+
+migrationRouter.get('/migration/platforms', async (_req, res, next) => {
+  try {
+    const result = Object.entries(PLATFORMS).map(([key, p]) => ({
+      key,
+      nome: p.nome,
+      auth_type: p.auth_type,
+      auth_fields: p.auth_fields,
+      tables: Object.keys(p.tables),
+    }))
+    success(res, result)
+  } catch (e) { next(e) }
+})
+
+const testConnSchema = z.object({
+  platform: z.string(),
+  url: z.string().optional(),
+  port: z.string().optional(),
+  email: z.string().optional(),
+  password: z.string().optional(),
+  token: z.string().optional(),
+})
+
+migrationRouter.post('/migration/test-connection', async (req, res, next) => {
+  try {
+    const input = testConnSchema.parse(req.body ?? {})
+    const platform = PLATFORMS[input.platform]
+    if (!platform) throw errors.unprocessable('Plataforma nao suportada.')
+
+    const baseUrl = buildBaseUrl(input.url ?? '', input.port ?? '')
+    const auth = await authenticate(platform, baseUrl, input as unknown as Record<string, unknown>)
+
+    if (!auth.success) {
+      success(res, {
+        connected: false,
+        message: 'Falha na autenticacao: ' + (auth.error ?? `HTTP ${auth.http_code ?? '?'}`),
+        http_code: auth.http_code ?? 0,
+      })
+      return
+    }
+
+    const r = await authedGet(baseUrl + '/api/devices', auth)
+    success(res, {
+      connected: r.success,
+      message: r.success
+        ? `Conexao com ${platform.nome} estabelecida! (${Array.isArray(r.data) ? r.data.length : '?'} devices encontrados)`
+        : `Autenticou mas falhou ao ler dados: HTTP ${r.http_code ?? '?'}`,
+      http_code: r.http_code,
+    })
+  } catch (e) { next(e) }
+})
+
+migrationRouter.post('/migration/read-tables', async (req, res, next) => {
+  try {
+    const input = testConnSchema.parse(req.body ?? {})
+    const platform = PLATFORMS[input.platform]
+    if (!platform) throw errors.unprocessable('Plataforma nao suportada.')
+
+    const baseUrl = buildBaseUrl(input.url ?? '', input.port ?? '')
+    const auth = await authenticate(platform, baseUrl, input as unknown as Record<string, unknown>)
+    if (!auth.success) throw errors.unauthorized('Falha na autenticacao: ' + (auth.error ?? 'credenciais invalidas'))
+
+    const tables: Array<{ key: string; label: string; count: number; columns: string[]; preview: unknown[]; data: unknown[] }> = []
+    for (const [key, info] of Object.entries(platform.tables)) {
+      const r = await authedGet(baseUrl + info.endpoint, auth)
+      const data = r.success && Array.isArray(r.data) ? (r.data as unknown[]) : []
+      const count = data.length
+      const columns = count > 0 && typeof data[0] === 'object' && data[0] !== null
+        ? Object.keys(data[0] as Record<string, unknown>)
+        : []
+      tables.push({ key, label: info.label, count, columns, preview: data.slice(0, 5), data })
+    }
+
+    success(res, { platform: platform.nome, tables })
+  } catch (e) { next(e) }
+})
+
+migrationRouter.get('/migration/rastor-tables', async (req, res, next) => {
+  try {
+    const tenantId = tid(req)
+    const tid_bn = BigInt(tenantId)
+
+    const counts = await prisma.$transaction([
+      prisma.clients.count({ where: { tenant_id: tid_bn } }),
+      prisma.vehicles.count({ where: { tenant_id: tid_bn } }),
+      prisma.devices.count({ where: { tenant_id: tid_bn } }),
+      prisma.geofences.count({ where: { tenant_id: tid_bn } }),
+      prisma.position_history.count({ where: { tenant_id: tid_bn } }),
+      prisma.users.count({ where: { tenant_id: tid_bn } }),
+    ])
+
+    success(res, {
+      clients: { label: 'Clientes', columns: ['nome', 'cpf_cnpj', 'email', 'telefone', 'endereco', 'bairro', 'cidade', 'estado', 'cep', 'plano', 'valor', 'status'], count: counts[0] },
+      vehicles: { label: 'Veiculos', columns: ['placa', 'modelo', 'cor', 'ano', 'chassi', 'tipo', 'status', 'client_id'], count: counts[1] },
+      devices: { label: 'Dispositivos', columns: ['imei', 'modelo', 'fabricante', 'status'], count: counts[2] },
+      geofences: { label: 'Geocercas', columns: ['nome', 'tipo', 'coordenadas', 'raio', 'cor', 'alerta_entrada', 'alerta_saida', 'status'], count: counts[3] },
+      position_history: { label: 'Historico de Posicoes', columns: ['vehicle_id', 'latitude', 'longitude', 'velocidade', 'ignicao', 'curso', 'altitude', 'endereco', 'data_hora'], count: counts[4] },
+      users: { label: 'Usuarios', columns: ['nome', 'email', 'telefone', 'perfil', 'status'], count: counts[5] },
+    })
+  } catch (e) { next(e) }
+})
+
+migrationRouter.get('/migration/mapping', async (req, res, next) => {
+  try {
+    const platform = String(req.query.platform ?? '')
+    if (!PLATFORMS[platform]) throw errors.unprocessable('Plataforma nao suportada.')
+
+    const result = Object.entries(DEFAULT_MAPPING).map(([source_table, info]) => ({
+      source_table,
+      rastor_table: info.rastor_table,
+      fields: info.fields,
+    }))
+    success(res, result)
+  } catch (e) { next(e) }
+})
+
+const executeSchema = testConnSchema.extend({
+  tables: z.array(z.string()).min(1, 'Selecione pelo menos uma tabela para migrar.'),
+})
+
+migrationRouter.post('/migration/execute', async (req, res, next) => {
+  try {
+    const tenantId = tid(req)
+    const tid_bn = BigInt(tenantId)
+    const input = executeSchema.parse(req.body ?? {})
+    const platform = PLATFORMS[input.platform]
+    if (!platform) throw errors.unprocessable('Plataforma nao suportada.')
+
+    const baseUrl = buildBaseUrl(input.url ?? '', input.port ?? '')
+    const auth = await authenticate(platform, baseUrl, input as unknown as Record<string, unknown>)
+    if (!auth.success) throw errors.unauthorized('Falha na autenticacao.')
+
+    // Todos os usuarios importados recebem a MESMA senha provisoria, entao o
+    // hash e calculado uma unica vez e reaproveitado. Antes era recalculado
+    // dentro do laco de linhas: com bcrypt cost 12 em ~335ms, importar 1.000
+    // usuarios gastava 5,6 minutos de CPU so refazendo o hash do mesmo texto.
+    // Memoiza a PROMISE, nao o valor: guardando o resultado, chamadas que
+    // cheguem antes da primeira terminar recalculariam o hash em paralelo.
+    let hashSenhaProvisoria: Promise<string> | null = null
+    const senhaProvisoria = (): Promise<string> =>
+      (hashSenhaProvisoria ??= bcrypt.hash('Mudar@123', 12))
+
+    const results: Record<string, unknown> = {}
+    for (const tableKey of input.tables) {
+      const tableInfo = platform.tables[tableKey]
+      const mapping = DEFAULT_MAPPING[tableKey]
+      if (!tableInfo || !mapping) {
+        results[tableKey] = { status: 'skip', message: 'Sem mapeamento definido' }
+        continue
+      }
+
+      const r = await authedGet(baseUrl + tableInfo.endpoint, auth)
+      if (!r.success || !Array.isArray(r.data)) {
+        results[tableKey] = { status: 'error', message: 'Falha ao ler dados', count: 0 }
+        continue
+      }
+
+      const rows = r.data as Array<Record<string, unknown>>
+      let imported = 0, errCount = 0
+
+      for (const row of rows) {
+        // `insertData` e criado dentro do laco e nao escapa da iteracao: cada
+        // volta tem o seu, e o laco e sequencial. Os avisos de race condition
+        // nas atribuicoes apos `await` sao falso-positivo — a regra nao
+        // distingue objeto local de estado compartilhado.
+        /* eslint-disable require-atomic-updates */
+        const insertData: Record<string, unknown> = { tenant_id: tid_bn }
+        for (const [src, dst] of Object.entries(mapping.fields)) {
+          let v = row[src] ?? null
+          if (src === 'speed' && v != null) v = Math.round(Number(v) * 1.852)
+          if (src === 'area' && v != null && typeof v !== 'string') v = JSON.stringify(v)
+          insertData[dst] = v
+        }
+        if (!insertData.status && ['clients', 'vehicles', 'devices', 'geofences', 'users'].includes(mapping.rastor_table)) {
+          insertData.status = 'ativo'
+        }
+        if (mapping.rastor_table === 'users') {
+          insertData.senha = await senhaProvisoria()
+          insertData.perfil = 'vendedor'
+          // A coluna existe desde a v5.5.3 justamente por causa desta senha
+          // fixa, mas nada a preenchia. Marcar aqui deixa os usuarios
+          // importados sinalizados para troca obrigatoria.
+          insertData.must_change_password = 1
+        }
+        insertData.created_at = new Date()
+        insertData.updated_at = new Date()
+        /* eslint-enable require-atomic-updates */
+
+        try {
+          // Inserts dinamicos via $executeRawUnsafe (input vem da plataforma externa do proprio user)
+          // Validamos colunas pelo mapping (whitelist).
+          const cols = Object.keys(insertData)
+          const placeholders = cols.map(() => '?').join(', ')
+          const sql = `INSERT INTO \`${mapping.rastor_table}\` (${cols.map((c) => `\`${c}\``).join(', ')}) VALUES (${placeholders})`
+          await prisma.$executeRawUnsafe(sql, ...cols.map((c) => insertData[c] as never))
+          imported++
+        } catch {
+          errCount++
+        }
+      }
+
+      results[tableKey] = { status: 'done', total: rows.length, imported, errors: errCount, table: mapping.rastor_table }
+    }
+
+    success(res, { message: 'Migracao concluida.', results })
+  } catch (e) { next(e) }
+})

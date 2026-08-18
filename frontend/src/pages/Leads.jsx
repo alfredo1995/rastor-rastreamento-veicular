@@ -1,0 +1,472 @@
+// Funil de Vendas (Pipeline) - kanban visual de leads em 6 estagios.
+//
+// Endpoints:
+//   GET    /leads (lista com filtros)
+//   GET    /leads/funnel (metricas)
+//   POST   /leads
+//   PUT    /leads/:id
+//   POST   /leads/:id/transition  { estagio, motivo_perda?, motivo_detalhe? }
+//   POST   /leads/:id/convert     -> cria client + marca lead ganho
+
+import { useState, useEffect, useCallback } from 'react'
+import api from '../services/api'
+import PageHeader from '../components/PageHeader'
+import T from '../components/Term'
+
+const ESTAGIOS = [
+  { key: 'novo',         label: 'Novos',        color: '#007AFF' },
+  { key: 'qualificado',  label: 'Qualificados', color: '#5856D6' },
+  { key: 'proposta',     label: 'Proposta',     color: '#FF9500' },
+  { key: 'negociacao',   label: 'Negociação',   color: '#FFCC00' },
+  { key: 'ganho',        label: 'Ganhos',       color: '#34C759' },
+  { key: 'perdido',      label: 'Perdidos',     color: '#8E8E93' },
+]
+
+const ORIGENS = ['site', 'whatsapp', 'indicacao', 'instagram', 'google_ads', 'facebook_ads', 'telefone', 'outdoor', 'outros']
+const MOTIVOS_PERDA = [
+  { value: 'preco',           label: 'Preço alto' },
+  { value: 'sem_interesse',   label: 'Sem interesse' },
+  { value: 'concorrente',     label: 'Foi para concorrente' },
+  { value: 'sem_contato',     label: 'Sem contato' },
+  { value: 'plano_nao_serve', label: 'Plano não serve' },
+  { value: 'outros',          label: 'Outros' },
+]
+
+const fmtBRL = (v) => Number(v ?? 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+const fmtNum = (v) => Number(v ?? 0).toLocaleString('pt-BR')
+const daysAgo = (d) => {
+  if (!d) return '-'
+  const ms = Date.now() - new Date(d).getTime()
+  const days = Math.floor(ms / 86400000)
+  if (days === 0) return 'hoje'
+  if (days === 1) return 'ontem'
+  if (days < 30) return `${days}d`
+  return `${Math.floor(days / 30)}mes`
+}
+
+const card = { background: 'var(--color-bg-elevated, #fff)', borderRadius: 12, border: '1px solid var(--color-separator)', padding: '14px 16px' }
+
+function LeadCard({ lead, onClick }) {
+  const proxima = lead.proxima_acao ? new Date(lead.proxima_acao) : null
+  const proximaAtrasada = proxima && proxima < new Date()
+  return (
+    <div onClick={onClick} style={{
+      ...card, padding: 12, cursor: 'pointer', marginBottom: 8,
+      borderLeft: `3px solid ${proximaAtrasada ? '#FF3B30' : 'transparent'}`,
+    }}>
+      <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 4 }}>{lead.nome}</div>
+      <div style={{ fontSize: 11, color: 'var(--color-text-secondary)', display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
+        <span>{lead.cidade || '-'}</span>
+        <span>{daysAgo(lead.created_at)}</span>
+      </div>
+      {Number(lead.valor_estimado) > 0 && (
+        <div style={{ fontSize: 13, fontWeight: 700, color: '#34C759', fontVariantNumeric: 'tabular-nums' }}>
+          {fmtBRL(lead.valor_estimado)}
+        </div>
+      )}
+      {lead.veiculo_modelo && (
+        <div style={{ fontSize: 11, color: 'var(--color-text-secondary)', marginTop: 2 }}>
+          {[lead.veiculo_marca, lead.veiculo_modelo].filter(Boolean).join(' ')}
+          {lead.veiculo_quantidade > 1 ? ` x${lead.veiculo_quantidade}` : ''}
+        </div>
+      )}
+      {lead.origem && (
+        <div style={{ display: 'inline-block', marginTop: 6, padding: '1px 8px', borderRadius: 999, background: 'var(--color-bg-secondary, #f5f5f7)', fontSize: 10, fontWeight: 600, color: 'var(--color-text-secondary)' }}>
+          {lead.origem.replace(/_/g, ' ')}
+        </div>
+      )}
+      {proxima && (
+        <div style={{ fontSize: 10, marginTop: 4, color: proximaAtrasada ? '#FF3B30' : 'var(--color-text-secondary)' }}>
+          {proximaAtrasada ? '⚠ atrasada' : '→'} {new Date(lead.proxima_acao).toLocaleDateString('pt-BR')}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function KpiBox({ label, value, color }) {
+  return (
+    <div style={{ ...card, textAlign: 'center', padding: '14px 16px' }}>
+      <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.5 }}>{label}</div>
+      <div style={{ fontSize: 22, fontWeight: 700, color: color || 'var(--color-text)', marginTop: 4, fontVariantNumeric: 'tabular-nums' }}>{value}</div>
+    </div>
+  )
+}
+
+export default function Leads() {
+  const [items, setItems] = useState([])
+  const [meta, setMeta] = useState({ stageCounts: {}, total: 0 })
+  const [funnel, setFunnel] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [search, setSearch] = useState('')
+  const [origem, setOrigem] = useState('')
+  const [error, setError] = useState('')
+  const [editing, setEditing] = useState(null)
+  const [form, setForm] = useState({})
+  const [saving, setSaving] = useState(false)
+  const [showLost, setShowLost] = useState(null)
+  const [perdaForm, setPerdaForm] = useState({ motivo_perda: '', motivo_detalhe: '' })
+  const [vendedores, setVendedores] = useState([])
+  const [toast, setToast] = useState('')
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    setError('')
+    try {
+      const params = {}
+      if (search) params.search = search
+      if (origem) params.origem = origem
+      const [resList, resFunnel] = await Promise.all([
+        api.get('/leads', { params }),
+        api.get('/leads/funnel', { params: { meses: 3 } }),
+      ])
+      setItems(resList.data.data || [])
+      setMeta(resList.data.meta || { stageCounts: {}, total: 0 })
+      setFunnel(resFunnel.data.data)
+    } catch (err) {
+      setError(err.response?.data?.message || err.message || 'Erro ao carregar')
+    } finally { setLoading(false) }
+  }, [search, origem])
+
+  useEffect(() => { load() }, [load])
+
+  useEffect(() => {
+    api.get('/users').then((r) => {
+      const list = r.data.data || []
+      setVendedores(list.filter((u) => ['vendedor', 'admin', 'supervisor'].includes(u.perfil)))
+    }).catch(() => {})
+  }, [])
+
+  const flash = (msg) => { setToast(msg); setTimeout(() => setToast(''), 1800) }
+
+  function openCreate() {
+    setEditing({ id: null })
+    setForm({
+      nome: '', telefone: '', whatsapp: '', email: '', cidade: '', estado: '',
+      veiculo_modelo: '', veiculo_marca: '', veiculo_quantidade: 1,
+      plano: '', valor_estimado: 0, origem: 'site', estagio: 'novo',
+      observacao: '', proxima_acao: '', vendedor_id: '',
+    })
+  }
+
+  function openEdit(lead) {
+    setEditing(lead)
+    setForm({
+      nome: lead.nome || '',
+      cpf_cnpj: lead.cpf_cnpj || '',
+      telefone: lead.telefone || '',
+      whatsapp: lead.whatsapp || '',
+      email: lead.email || '',
+      cidade: lead.cidade || '',
+      estado: lead.estado || '',
+      cep: lead.cep || '',
+      veiculo_modelo: lead.veiculo_modelo || '',
+      veiculo_marca: lead.veiculo_marca || '',
+      veiculo_ano: lead.veiculo_ano || '',
+      veiculo_quantidade: lead.veiculo_quantidade || 1,
+      plano: lead.plano || '',
+      valor_estimado: lead.valor_estimado || 0,
+      origem: lead.origem || 'site',
+      estagio: lead.estagio || 'novo',
+      observacao: lead.observacao || '',
+      proxima_acao: lead.proxima_acao ? String(lead.proxima_acao).slice(0, 16) : '',
+      vendedor_id: lead.vendedor_id || '',
+    })
+  }
+
+  async function handleSave() {
+    setSaving(true)
+    try {
+      if (editing?.id) await api.put(`/leads/${editing.id}`, form)
+      else await api.post('/leads', form)
+      setEditing(null)
+      flash('Lead salvo')
+      await load()
+    } catch (err) {
+      setError(err.response?.data?.message || 'Erro ao salvar')
+    } finally { setSaving(false) }
+  }
+
+  async function handleTransition(lead, novoEstagio) {
+    if (novoEstagio === 'perdido') {
+      setShowLost(lead)
+      setPerdaForm({ motivo_perda: '', motivo_detalhe: '' })
+      return
+    }
+    try {
+      await api.post(`/leads/${lead.id}/transition`, { estagio: novoEstagio })
+      flash(`Movido para ${novoEstagio}`)
+      await load()
+    } catch (err) {
+      setError(err.response?.data?.message || 'Erro')
+    }
+  }
+
+  async function handleConfirmLost() {
+    if (!showLost) return
+    if (!perdaForm.motivo_perda) { setError('Selecione o motivo'); return }
+    try {
+      await api.post(`/leads/${showLost.id}/transition`, {
+        estagio: 'perdido',
+        motivo_perda: perdaForm.motivo_perda,
+        motivo_detalhe: perdaForm.motivo_detalhe || null,
+      })
+      setShowLost(null)
+      flash('Lead marcado como perdido')
+      await load()
+    } catch (err) {
+      setError(err.response?.data?.message || 'Erro')
+    }
+  }
+
+  async function handleConvert(lead) {
+    if (!confirm(`Converter ${lead.nome} em cliente? Isso criará um cadastro completo.`)) return
+    try {
+      const res = await api.post(`/leads/${lead.id}/convert`)
+      flash('Cliente criado!')
+      await load()
+      if (editing) setEditing(null)
+      console.log('Cliente criado:', res.data.data)
+    } catch (err) {
+      setError(err.response?.data?.message || 'Erro ao converter')
+    }
+  }
+
+  async function handleDelete(lead) {
+    if (!confirm(`Excluir lead ${lead.nome}?`)) return
+    try {
+      await api.delete(`/leads/${lead.id}`)
+      flash('Lead removido')
+      setEditing(null)
+      await load()
+    } catch (err) {
+      setError(err.response?.data?.message || 'Erro')
+    }
+  }
+
+  const itemsByStage = ESTAGIOS.reduce((acc, e) => {
+    acc[e.key] = items.filter((l) => l.estagio === e.key)
+    return acc
+  }, {})
+
+  return (
+    <div>
+      <PageHeader
+        title="Funil de Vendas"
+        subtitle={<><T term="PIPELINE">Pipeline</T> de <T term="LEAD">leads</T> em 6 estágios</>}
+        icon="LD"
+        color="indigo"
+        right={
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+            <input type="text" placeholder="Buscar..." value={search} onChange={(e) => setSearch(e.target.value)}
+              style={{ padding: '8px 12px', borderRadius: 10, border: '1px solid var(--color-separator)', fontSize: 14, minWidth: 160 }} />
+            <select value={origem} onChange={(e) => setOrigem(e.target.value)}
+              style={{ padding: '8px 12px', borderRadius: 10, border: '1px solid var(--color-separator)', fontSize: 14, minWidth: 140 }}>
+              <option value="">Todas origens</option>
+              {ORIGENS.map((o) => <option key={o} value={o}>{o.replace(/_/g, ' ')}</option>)}
+            </select>
+            <button className="ios-btn ios-btn-primary" onClick={openCreate}>+ Novo Lead</button>
+          </div>
+        }
+      />
+
+      {/* KPIs do funil (ultimos 3 meses) */}
+      {funnel && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 12, marginBottom: 16 }}>
+          <KpiBox label="Total (3m)" value={fmtNum(funnel.total_leads)} color="#007AFF" />
+          <KpiBox label="Em andamento" value={fmtNum(funnel.em_andamento)} color="#FF9500" />
+          <KpiBox label="Ganhos" value={fmtNum(funnel.ganhos)} color="#34C759" />
+          <KpiBox label="Perdidos" value={fmtNum(funnel.perdidos)} color="#FF3B30" />
+          <KpiBox label={<T term="WIN_RATE">Win Rate</T>} value={`${funnel.win_rate_pct}%`} color={funnel.win_rate_pct >= 30 ? '#34C759' : '#FF9500'} />
+          <KpiBox label="Conversão Total" value={`${funnel.conversao_total_pct}%`} color="#5856D6" />
+        </div>
+      )}
+
+      {error && (
+        <div style={{ ...card, borderColor: '#FF3B30', background: 'rgba(255,59,48,0.06)', marginBottom: 16, padding: 12 }}>
+          <div style={{ color: '#FF3B30', fontWeight: 600 }}>{error}</div>
+        </div>
+      )}
+
+      {loading ? (
+        <div style={{ ...card, textAlign: 'center', padding: 40 }}>
+          <div className="ios-spinner" style={{ margin: '0 auto 12px' }} />
+          <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Carregando pipeline...</div>
+        </div>
+      ) : (
+        <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}>
+          <div style={{ display: 'flex', gap: 12, paddingBottom: 12, minWidth: 'max-content' }}>
+            {ESTAGIOS.map((e) => {
+              const stage = meta.stageCounts?.[e.key] || { qtd: 0, total: 0 }
+              return (
+                <div key={e.key} style={{ minWidth: 260, maxWidth: 280, flex: '0 0 auto' }}>
+                  <div style={{
+                    ...card, padding: '10px 14px', marginBottom: 8,
+                    borderLeft: `4px solid ${e.color}`,
+                    display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+                  }}>
+                    <div>
+                      <div style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.4, color: e.color }}>{e.label}</div>
+                      <div style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>{fmtBRL(stage.total)}</div>
+                    </div>
+                    <div style={{ fontSize: 18, fontWeight: 700, color: e.color }}>{fmtNum(stage.qtd)}</div>
+                  </div>
+                  <div style={{ minHeight: 200 }}>
+                    {(itemsByStage[e.key] || []).map((lead) => (
+                      <LeadCard key={lead.id} lead={lead} onClick={() => openEdit(lead)} />
+                    ))}
+                    {(itemsByStage[e.key] || []).length === 0 && (
+                      <div style={{ padding: 16, textAlign: 'center', fontSize: 12, color: 'var(--color-text-secondary)' }}>
+                        Vazio
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Origens performance */}
+      {funnel && funnel.por_origem && funnel.por_origem.length > 0 && (
+        <div style={{ ...card, marginTop: 16 }}>
+          <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-text-secondary)', textTransform: 'uppercase', marginBottom: 12 }}>
+            Conversão por Origem (últimos 3 meses)
+          </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            {funnel.por_origem.map((o) => (
+              <div key={o.origem} style={{
+                padding: '8px 14px', borderRadius: 10, background: 'var(--color-bg-secondary, #f5f5f7)',
+                display: 'flex', alignItems: 'center', gap: 10,
+              }}>
+                <span style={{ fontWeight: 600, textTransform: 'capitalize' }}>{o.origem.replace(/_/g, ' ')}</span>
+                <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>{fmtNum(o.qtd)} leads</span>
+                <span style={{
+                  fontSize: 12, fontWeight: 700,
+                  color: o.taxa_conv_pct >= 30 ? '#34C759' : o.taxa_conv_pct >= 15 ? '#FF9500' : '#FF3B30',
+                }}>{o.taxa_conv_pct}%</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* MODAL EDIT/CREATE */}
+      {editing && (
+        <div className="ios-modal-overlay" onClick={() => setEditing(null)}>
+          <div className="ios-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 600 }}>
+            <div className="ios-modal-header">
+              <button className="ios-btn ios-btn-plain" onClick={() => setEditing(null)}>Cancelar</button>
+              <h2>{editing.id ? `Lead #${editing.id}` : 'Novo Lead'}</h2>
+              <button className="ios-btn ios-btn-plain" style={{ fontWeight: 600 }} onClick={handleSave} disabled={saving}>
+                {saving ? '...' : 'Salvar'}
+              </button>
+            </div>
+            <div className="ios-modal-body">
+              {/* Acoes rapidas no edit */}
+              {editing.id && (
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 14, paddingBottom: 14, borderBottom: '1px solid var(--color-separator)' }}>
+                  {ESTAGIOS.filter((e) => e.key !== editing.estagio).map((e) => (
+                    <button key={e.key} type="button"
+                      onClick={() => handleTransition(editing, e.key)}
+                      style={{
+                        padding: '5px 10px', borderRadius: 999, fontSize: 11, fontWeight: 600, cursor: 'pointer',
+                        border: `1px solid ${e.color}`, background: `${e.color}10`, color: e.color,
+                      }}>→ {e.label}</button>
+                  ))}
+                  {editing.estagio !== 'ganho' && (
+                    <button type="button" onClick={() => handleConvert(editing)}
+                      style={{ padding: '5px 10px', borderRadius: 999, fontSize: 11, fontWeight: 700, cursor: 'pointer',
+                        border: 'none', background: '#34C759', color: '#fff', marginLeft: 'auto' }}>
+                      Converter em Cliente
+                    </button>
+                  )}
+                </div>
+              )}
+
+              <div className="ios-list">
+                <div className="ios-form-row"><label>Nome *</label><input value={form.nome || ''} onChange={(e) => setForm({ ...form, nome: e.target.value })} /></div>
+                <div className="ios-form-row"><label>CPF/CNPJ</label><input value={form.cpf_cnpj || ''} onChange={(e) => setForm({ ...form, cpf_cnpj: e.target.value })} /></div>
+                <div className="ios-form-row"><label>Telefone</label><input value={form.telefone || ''} onChange={(e) => setForm({ ...form, telefone: e.target.value })} /></div>
+                <div className="ios-form-row"><label>WhatsApp</label><input value={form.whatsapp || ''} onChange={(e) => setForm({ ...form, whatsapp: e.target.value })} /></div>
+                <div className="ios-form-row"><label>Email</label><input type="email" value={form.email || ''} onChange={(e) => setForm({ ...form, email: e.target.value })} /></div>
+                <div className="ios-form-row"><label>Cidade</label><input value={form.cidade || ''} onChange={(e) => setForm({ ...form, cidade: e.target.value })} /></div>
+                <div className="ios-form-row"><label>UF</label><input maxLength={2} value={form.estado || ''} onChange={(e) => setForm({ ...form, estado: e.target.value.toUpperCase() })} /></div>
+                <div className="ios-form-row"><label>Veículo Marca</label><input value={form.veiculo_marca || ''} onChange={(e) => setForm({ ...form, veiculo_marca: e.target.value })} /></div>
+                <div className="ios-form-row"><label>Veículo Modelo</label><input value={form.veiculo_modelo || ''} onChange={(e) => setForm({ ...form, veiculo_modelo: e.target.value })} /></div>
+                <div className="ios-form-row"><label>Quantidade</label><input type="number" min={1} value={form.veiculo_quantidade || 1} onChange={(e) => setForm({ ...form, veiculo_quantidade: e.target.value })} /></div>
+                <div className="ios-form-row"><label>Plano</label><input value={form.plano || ''} onChange={(e) => setForm({ ...form, plano: e.target.value })} /></div>
+                <div className="ios-form-row"><label>Valor Estimado (R$)</label><input type="number" step="0.01" value={form.valor_estimado || 0} onChange={(e) => setForm({ ...form, valor_estimado: e.target.value })} /></div>
+                <div className="ios-form-row">
+                  <label>Origem</label>
+                  <select value={form.origem || 'site'} onChange={(e) => setForm({ ...form, origem: e.target.value })}>
+                    {ORIGENS.map((o) => <option key={o} value={o}>{o.replace(/_/g, ' ')}</option>)}
+                  </select>
+                </div>
+                <div className="ios-form-row">
+                  <label>Vendedor</label>
+                  <select value={form.vendedor_id || ''} onChange={(e) => setForm({ ...form, vendedor_id: e.target.value })}>
+                    <option value="">-</option>
+                    {vendedores.map((v) => <option key={v.id} value={v.id}>{v.nome}</option>)}
+                  </select>
+                </div>
+                <div className="ios-form-row"><label>Próxima Ação</label><input type="datetime-local" value={form.proxima_acao || ''} onChange={(e) => setForm({ ...form, proxima_acao: e.target.value })} /></div>
+                <div className="ios-form-row"><label>Observação</label><textarea rows={3} value={form.observacao || ''} onChange={(e) => setForm({ ...form, observacao: e.target.value })} /></div>
+              </div>
+
+              {editing.id && (
+                <button type="button" onClick={() => handleDelete(editing)}
+                  style={{ marginTop: 16, padding: '10px', width: '100%', background: 'rgba(255,59,48,0.1)', color: '#FF3B30', border: '1px solid rgba(255,59,48,0.3)', borderRadius: 10, fontWeight: 600, cursor: 'pointer' }}>
+                  Excluir Lead
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL PERDA */}
+      {showLost && (
+        <div className="ios-modal-overlay" onClick={() => setShowLost(null)}>
+          <div className="ios-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 460 }}>
+            <div className="ios-modal-header">
+              <button className="ios-btn ios-btn-plain" onClick={() => setShowLost(null)}>Cancelar</button>
+              <h2>Marcar como Perdido</h2>
+              <span />
+            </div>
+            <div className="ios-modal-body">
+              <div style={{ marginBottom: 12, fontSize: 13, color: 'var(--color-text-secondary)' }}>
+                {showLost.nome}
+              </div>
+              <div style={{ marginBottom: 12 }}>
+                <label style={{ fontSize: 13, fontWeight: 600, marginBottom: 8, display: 'block' }}>Motivo *</label>
+                {MOTIVOS_PERDA.map((m) => (
+                  <label key={m.value} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 0', fontSize: 14 }}>
+                    <input type="radio" name="motivo" value={m.value} checked={perdaForm.motivo_perda === m.value} onChange={() => setPerdaForm({ ...perdaForm, motivo_perda: m.value })} />
+                    {m.label}
+                  </label>
+                ))}
+              </div>
+              <div style={{ marginBottom: 12 }}>
+                <label style={{ fontSize: 13, fontWeight: 600, marginBottom: 4, display: 'block' }}>Detalhe (opcional)</label>
+                <textarea value={perdaForm.motivo_detalhe} onChange={(e) => setPerdaForm({ ...perdaForm, motivo_detalhe: e.target.value })} rows={3}
+                  style={{ width: '100%', padding: 8, borderRadius: 8, border: '1px solid var(--color-separator)', fontSize: 14 }} />
+              </div>
+              <button onClick={handleConfirmLost} disabled={!perdaForm.motivo_perda}
+                style={{ width: '100%', padding: 12, background: '#FF3B30', color: '#fff', border: 'none', borderRadius: 10, fontWeight: 600, cursor: 'pointer', opacity: perdaForm.motivo_perda ? 1 : 0.5 }}>
+                Confirmar Perda
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {toast && (
+        <div style={{ position: 'fixed', bottom: 24, left: '50%', transform: 'translateX(-50%)', background: 'rgba(0,0,0,0.85)', color: '#fff', padding: '10px 18px', borderRadius: 999, fontSize: 13, fontWeight: 500, zIndex: 9999 }}>
+          {toast}
+        </div>
+      )}
+    </div>
+  )
+}

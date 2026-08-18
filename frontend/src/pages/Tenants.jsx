@@ -1,0 +1,816 @@
+import { useState, useEffect, useRef } from 'react'
+import PageSizeSelect from '../components/PageSizeSelect'
+import useJanelaVirtual from '../hooks/useJanelaVirtual'
+import useCrud from '../hooks/useCrud'
+import api from '../services/api'
+import { removeAccents, copyToClipboard, MOTIVO_OPTIONS, actionBtnStyle } from '../utils/formatting'
+import { getStatusBadge, Toast } from '../utils/ui'
+
+const up = (v) => removeAccents(v || '').toUpperCase()
+
+export default function Tenants() {
+  const crud = useCrud('/admin/tenants')
+  const refCorpo = useRef(null)
+  const janela = useJanelaVirtual({ total: crud.items.length, refCorpo })
+  const [showModal, setShowModal] = useState(false)
+  const [editing, setEditing] = useState(null)
+  const [formData, setFormData] = useState({})
+  const [saving, setSaving] = useState(false)
+  const [formError, setFormError] = useState('')
+  const [plans, setPlans] = useState([])
+  const [testingApi, setTestingApi] = useState(false)
+  const [apiTestResult, setApiTestResult] = useState(null)
+  const [generatingToken, setGeneratingToken] = useState(false)
+  const [toastMsg, setToastMsg] = useState('')
+  // Action modal
+  const [showActionModal, setShowActionModal] = useState(false)
+  const [actionType, setActionType] = useState('') // inactivate | activate | delete
+  const [actionItem, setActionItem] = useState(null)
+  const [actionSaving, setActionSaving] = useState(false)
+  const [motivoTipo, setMotivoTipo] = useState('')
+  const [motivoDetalhe, setMotivoDetalhe] = useState('')
+
+  const copy = (text) => copyToClipboard(text, setToastMsg)
+
+  useEffect(() => {
+    api.get('/admin/platform-plans?per_page=100')
+      .then(r => setPlans(r.data.data || []))
+      .catch(() => {})
+  }, [])
+
+  function openCreate() {
+    setEditing(null)
+    setFormData({ modo_operacao: 'manual' })
+    setFormError('')
+    setApiTestResult(null)
+    setShowModal(true)
+  }
+
+  function openEdit(item) {
+    setEditing(item)
+    setFormData({ ...item })
+    setFormError('')
+    setApiTestResult(null)
+    setShowModal(true)
+  }
+
+  async function handleSave(e) {
+    if (e) e.preventDefault()
+    setSaving(true)
+    setFormError('')
+
+    try {
+      const result = editing
+        ? await crud.update(editing.id, formData)
+        : await crud.create(formData)
+
+      if (result.success) {
+        setShowModal(false)
+      } else {
+        setFormError(result.message || 'Erro ao salvar')
+      }
+    } catch (err) {
+      const msg = err.response?.data?.message || 'Erro ao salvar'
+      const errors = err.response?.data?.errors
+      if (errors) {
+        const firstErr = Object.values(errors)[0]
+        setFormError(Array.isArray(firstErr) ? firstErr[0] : firstErr)
+      } else {
+        setFormError(msg)
+      }
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  function openAction(type, item) {
+    setActionType(type)
+    setActionItem(item)
+    setMotivoTipo('')
+    setMotivoDetalhe('')
+    setShowActionModal(true)
+  }
+
+  async function handleAction() {
+    if ((actionType === 'inactivate' || actionType === 'delete') && !motivoTipo) return
+    setActionSaving(true)
+    try {
+      if (actionType === 'inactivate') {
+        await crud.update(actionItem.id, { status: actionItem._novoStatus || 'suspenso' })
+      } else if (actionType === 'reactivate') {
+        await crud.update(actionItem.id, { status: 'ativo' })
+      } else if (actionType === 'delete') {
+        await crud.remove(actionItem.id)
+      }
+      setShowActionModal(false)
+      setShowModal(false)
+    } catch (err) {
+      alert(err.response?.data?.message || 'Erro ao executar acao')
+    } finally {
+      setActionSaving(false)
+    }
+  }
+
+  async function handleTestApi() {
+    setTestingApi(true)
+    setApiTestResult(null)
+    try {
+      // Empresa ja gravada: o servidor testa com a credencial dele mesmo. A
+      // senha nao precisa sair do banco — e, como a tela nao a recebe mais,
+      // mandar o campo daqui enviaria vazio.
+      if (editing?.id && !formData.api_senha) {
+        const { data } = await api.post(`/admin/tenants/${editing.id}/test-connection`)
+        setApiTestResult(data.data)
+        return
+      }
+
+      // Empresa nova, ou senha digitada agora: testa o que esta no formulario,
+      // antes de salvar.
+      if (!formData.api_url || !formData.api_email || !formData.api_senha) {
+        setApiTestResult({ connected: false, message: 'Preencha URL, Email e Senha.' })
+        return
+      }
+      const { data } = await api.post('/migration/test-connection', {
+        platform: formData.api_plataforma || 'trackmax',
+        url: formData.api_url,
+        port: formData.api_porta || '',
+        email: formData.api_email,
+        password: formData.api_senha,
+        token: formData.api_token || '',
+      })
+      setApiTestResult(data.data)
+    } catch (err) {
+      setApiTestResult({ connected: false, message: err.response?.data?.message || 'Erro ao testar.' })
+    } finally {
+      setTestingApi(false)
+    }
+  }
+
+  function handleField(key, value) {
+    setFormData(prev => ({ ...prev, [key]: value }))
+    if (key === 'modo_operacao') setApiTestResult(null)
+  }
+
+  let searchTimer = null
+  function handleSearch(value) {
+    clearTimeout(searchTimer)
+    searchTimer = setTimeout(() => {
+      crud.setPage(1)
+      crud.setSearch(value)
+    }, 400)
+  }
+
+  function getPlanLabel(item) {
+    if (item.plano_nome) return item.plano_nome
+    if (item.plataforma) return `${item.plataforma} - ${item.max_veiculos} placas`
+    return item.plano || '-'
+  }
+
+  function getVehicleUsage(item) {
+    const used = parseInt(item.vehicles_count) || 0
+    const max = parseInt(item.max_veiculos) || 0
+    if (!max) return `${used}`
+    const pct = Math.round((used / max) * 100)
+    return `${used}/${max} (${pct}%)`
+  }
+
+  return (
+    <div>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
+        <h1 className="app-page-title" style={{ marginBottom: 0 }}>Empresas</h1>
+        <button className="ios-btn ios-btn-primary" onClick={openCreate}>
+          + Nova Empresa
+        </button>
+      </div>
+
+      <div className="ios-search">
+        <span className="ios-search-icon">Q</span>
+        <input
+          type="text"
+          placeholder="Buscar empresa..."
+          defaultValue={crud.search}
+          onChange={e => handleSearch(e.target.value)}
+        />
+      </div>
+
+      {crud.loading ? (
+        <div className="ios-loading"><div className="ios-spinner" /></div>
+      ) : crud.items.length === 0 ? (
+        <div className="ios-card">
+          <div className="ios-empty">
+            <div className="ios-empty-icon">0</div>
+            <div className="ios-empty-title">Nenhuma empresa</div>
+            <div className="ios-empty-text">Clique em "+ Nova Empresa" para cadastrar</div>
+          </div>
+        </div>
+      ) : (
+        <div className="ios-card" style={{ overflow: 'visible' }}>
+          <table className="ios-table" style={{ width: '100%', whiteSpace: 'nowrap', tableLayout: 'auto' }}>
+            <thead>
+              <tr>
+                <th>Empresa</th>
+                <th>CNPJ</th>
+                <th>Modo</th>
+                <th>Plataforma</th>
+                <th>Plano</th>
+                <th>Veiculos</th>
+                <th>Status</th>
+                <th>Acoes</th>
+              </tr>
+            </thead>
+            {/* Object pooling — ver hooks/useJanelaVirtual.js */}
+            <tbody ref={refCorpo}>
+              {janela.alturaAcima > 0 && (
+                <tr aria-hidden="true"><td style={{ height: janela.alturaAcima, padding: 0, border: 0 }} colSpan={8} /></tr>
+              )}
+              {crud.items.slice(janela.inicio, janela.fim).map((item, i) => {
+                const used = parseInt(item.vehicles_count) || 0
+                const max = parseInt(item.max_veiculos) || 0
+                const overLimit = max > 0 && used >= max
+                return (
+                  <tr key={janela.chaveDoSlot(janela.inicio + i)} data-linha>
+                    <td style={{ cursor: 'pointer' }} title="Clique para copiar" onClick={() => copy(item.empresa_nome)}>
+                      <div style={{ fontWeight: 500 }}>{item.empresa_nome}</div>
+                      {item.nome_fantasia && (
+                        <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>{item.nome_fantasia}</div>
+                      )}
+                    </td>
+                    <td style={{ cursor: 'pointer' }} title="Clique para copiar" onClick={() => copy(item.cnpj)}>{item.cnpj || '-'}</td>
+                    <td>
+                      <span className={`ios-badge ${item.modo_operacao === 'api' ? 'ios-badge-blue' : 'ios-badge-gray'}`}>
+                        {item.modo_operacao === 'api' ? 'API' : 'Manual'}
+                      </span>
+                    </td>
+                    <td>
+                      {(item.plataforma || item.api_plataforma) ? (
+                        <span className={`ios-badge ${(item.plataforma || item.api_plataforma) === 'trackmax' ? 'ios-badge-blue' : 'ios-badge-green'}`}>
+                          {item.plataforma || item.api_plataforma}
+                        </span>
+                      ) : '-'}
+                    </td>
+                    <td>
+                      <div>{getPlanLabel(item)}</div>
+                      {item.plano_valor && (
+                        <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
+                          R$ {parseFloat(item.plano_valor).toFixed(2)}/mês
+                        </div>
+                      )}
+                    </td>
+                    <td>
+                      <span style={{ color: overLimit ? 'var(--color-red)' : 'inherit', fontWeight: overLimit ? 600 : 400 }}>
+                        {getVehicleUsage(item)}
+                      </span>
+                    </td>
+                    <td>{getStatusBadge(item.status)}</td>
+                    <td>
+                      <div style={{ display: 'flex', gap: 5 }}>
+                        <button onClick={() => openEdit(item)} title="Editar" style={actionBtnStyle('var(--color-orange)')}>E</button>
+                        <button onClick={() => openAction('delete', item)} title="Excluir" style={actionBtnStyle('var(--color-red)')}>X</button>
+                      </div>
+                    </td>
+                  </tr>
+                )
+              })}
+              {janela.alturaAbaixo > 0 && (
+                <tr aria-hidden="true"><td style={{ height: janela.alturaAbaixo, padding: 0, border: 0 }} colSpan={8} /></tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {crud.meta && crud.meta.total > 0 && (
+        <div className="ios-pagination">
+          <span>{crud.meta.from}-{crud.meta.to} de {crud.meta.total}</span>
+          <div className="ios-pagination-buttons">
+            <PageSizeSelect value={crud.perPage} onChange={crud.setPerPage} />
+            {crud.meta.last_page > 1 && (<>
+              <button className="ios-pagination-btn" disabled={crud.meta.current_page <= 1} onClick={() => crud.setPage(crud.meta.current_page - 1)}>Anterior</button>
+              <button className="ios-pagination-btn" disabled={crud.meta.current_page >= crud.meta.last_page} onClick={() => crud.setPage(crud.meta.current_page + 1)}>Próximo</button>
+            </>)}
+          </div>
+        </div>
+      )}
+
+      <Toast message={toastMsg} />
+
+      {/* ════════════════ ACTION MODAL (Inativar / Reativar / Excluir) ════════════════ */}
+      {showActionModal && (
+        <div className="ios-modal-overlay">
+          <div className="ios-modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 440 }}>
+            <div className="ios-modal-header">
+              <button className="ios-btn ios-btn-plain" onClick={() => setShowActionModal(false)}>X</button>
+              <h2>
+                {actionType === 'inactivate' ? `Alterar Status - ${(actionItem?._novoStatus || 'SUSPENSO').toUpperCase()}`
+                  : actionType === 'reactivate' ? 'Reativar Empresa'
+                  : 'Excluir Empresa'}
+              </h2>
+              <div style={{ width: 44 }} />
+            </div>
+            <div className="ios-modal-body">
+              <div style={{ marginBottom: 16, fontSize: 14, color: 'var(--color-text-secondary)' }}>
+                {actionType === 'reactivate' ? (
+                  <span>Deseja reativar <strong>"{actionItem?.empresa_nome}"</strong>?</span>
+                ) : actionType === 'inactivate' ? (
+                  <span>Alterar status de <strong>"{actionItem?.empresa_nome}"</strong> para <strong>{(actionItem?._novoStatus || 'suspenso').toUpperCase()}</strong>?</span>
+                ) : (
+                  <>
+                    <span>Excluir permanentemente <strong>"{actionItem?.empresa_nome}"</strong>?</span>
+                    <br /><span style={{ color: 'var(--color-red)', fontWeight: 600 }}>Esta acao nao pode ser desfeita.</span>
+                  </>
+                )}
+              </div>
+
+              {(actionType === 'inactivate' || actionType === 'delete') && (
+                <>
+                  <div style={{ marginBottom: 12 }}>
+                    <label style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text-secondary)', display: 'block', marginBottom: 8 }}>Motivo *</label>
+                    {MOTIVO_OPTIONS.map(opt => (
+                      <label key={opt.value} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 0', cursor: 'pointer', fontSize: 14 }}>
+                        <input type="radio" name="motivo_tipo_t" value={opt.value} checked={motivoTipo === opt.value} onChange={() => setMotivoTipo(opt.value)} />
+                        {opt.label}
+                      </label>
+                    ))}
+                  </div>
+                  {motivoTipo === 'outros' && (
+                    <div style={{ marginBottom: 12 }}>
+                      <textarea value={motivoDetalhe} onChange={e => setMotivoDetalhe(up(e.target.value))} placeholder="Descreva o motivo..." rows={3}
+                        style={{ width: '100%', borderRadius: 8, border: '1px solid var(--color-separator)', padding: 10, fontSize: 14, resize: 'vertical', textTransform: 'uppercase' }} />
+                    </div>
+                  )}
+                </>
+              )}
+
+              <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 16 }}>
+                <button className="ios-btn ios-btn-secondary" onClick={() => setShowActionModal(false)}>Cancelar</button>
+                {actionType === 'reactivate' ? (
+                  <button className="ios-btn" style={{ background: 'var(--color-green)', color: '#fff' }} onClick={handleAction} disabled={actionSaving}>
+                    {actionSaving ? '...' : 'Reativar'}
+                  </button>
+                ) : actionType === 'delete' ? (
+                  <button className="ios-btn ios-btn-destructive" onClick={handleAction} disabled={actionSaving || !motivoTipo}>
+                    {actionSaving ? '...' : 'Excluir'}
+                  </button>
+                ) : (
+                  <button className="ios-btn" style={{ background: 'var(--color-orange)', color: '#fff' }} onClick={handleAction} disabled={actionSaving || !motivoTipo}>
+                    {actionSaving ? '...' : `Confirmar ${(actionItem?._novoStatus || 'SUSPENSO').toUpperCase()}`}
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showModal && (
+        <div className="ios-modal-overlay">
+          <div className="ios-modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 560 }}>
+            <div className="ios-modal-header">
+              <button className="ios-btn ios-btn-plain" onClick={() => setShowModal(false)}>Cancelar</button>
+              <h2>{editing ? 'Editar Empresa' : 'Nova Empresa'}</h2>
+              <button className="ios-btn ios-btn-plain" style={{ fontWeight: 600 }} onClick={handleSave} disabled={saving}>
+                {saving ? '...' : 'Salvar'}
+              </button>
+            </div>
+            <div className="ios-modal-body">
+              {formError && (
+                <div style={{
+                  padding: '10px 14px', marginBottom: 16,
+                  background: 'rgba(255,59,48,0.08)', borderRadius: 8,
+                  fontSize: 14, color: 'var(--color-red)',
+                }}>
+                  {formError}
+                </div>
+              )}
+
+              {/* Dados da Empresa */}
+              <div className="ios-list-header">Dados da Empresa</div>
+              <div className="ios-list">
+                {[
+                  { key: 'empresa_nome', label: 'Razão Social', required: true, upper: true },
+                  { key: 'nome_fantasia', label: 'Nome Fantasia', upper: true },
+                  { key: 'cnpj', label: 'CNPJ', required: true },
+                  { key: 'email', label: 'Email', type: 'email', required: true },
+                  { key: 'telefone', label: 'Telefone' },
+                  { key: 'cidade', label: 'Cidade', upper: true },
+                  { key: 'estado', label: 'UF', upper: true },
+                  { key: 'site', label: 'Site da Empresa', type: 'url', placeholder: 'https://www.empresa.com.br' },
+                  { key: 'dns_rastor', label: 'DNS para o Rastor', placeholder: 'rastor.empresa.com.br' },
+                ].map(field => (
+                  <div key={field.key} className="ios-form-row">
+                    <label>{field.label}</label>
+                    <input
+                      type={field.type || 'text'}
+                      placeholder={field.placeholder || field.label}
+                      value={formData[field.key] || ''}
+                      onChange={e => handleField(field.key, field.upper ? up(e.target.value) : e.target.value)}
+                      required={field.required}
+                      style={field.upper ? { textTransform: 'uppercase' } : undefined}
+                    />
+                  </div>
+                ))}
+              </div>
+
+              {/* Modo de Operação */}
+              <div className="ios-list-header" style={{ marginTop: 16 }}>Modo de Operação</div>
+              <div className="ios-list">
+                <div className="ios-form-row">
+                  <label>Modo</label>
+                  <select
+                    value={formData.modo_operacao || 'manual'}
+                    onChange={e => handleField('modo_operacao', e.target.value)}
+                  >
+                    <option value="manual">Manual - Cadastros manuais</option>
+                    <option value="api">API - Sincronizar com plataforma</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* Info sobre o modo */}
+              <div style={{
+                padding: '10px 14px', margin: '8px 0 0', borderRadius: 8,
+                background: formData.modo_operacao === 'api' ? 'rgba(0,122,255,0.06)' : 'rgba(52,199,89,0.06)',
+                fontSize: 13, color: 'var(--color-text-secondary)',
+              }}>
+                {formData.modo_operacao === 'api'
+                  ? 'Dados serão sincronizados automaticamente da plataforma de rastreamento (TrackMax/Traccar). Veículos, clientes e posições são atualizados via API.'
+                  : 'Todos os dados (veículos, clientes, dispositivos) serão cadastrados manualmente pelo usuário dentro do sistema.'}
+              </div>
+
+              {/* Campos API (somente modo api) */}
+              {formData.modo_operacao === 'api' && (
+                <>
+                  <div className="ios-list-header" style={{ marginTop: 16 }}>Conexão com Plataforma</div>
+                  <div className="ios-list">
+                    <div className="ios-form-row">
+                      <label>Plataforma</label>
+                      <select
+                        value={formData.api_plataforma || ''}
+                        onChange={e => handleField('api_plataforma', e.target.value)}
+                      >
+                        <option value="">Selecione...</option>
+                        <option value="trackmax">TrackMax</option>
+                        <option value="traccar_v5">Traccar v5</option>
+                        <option value="traccar_v6">Traccar v6</option>
+                      </select>
+                    </div>
+                    <div className="ios-form-row">
+                      <label>URL do Servidor</label>
+                      <input
+                        type="url"
+                        placeholder="http://sistema.trackmax.com.br"
+                        value={formData.api_url || ''}
+                        onChange={e => handleField('api_url', e.target.value)}
+                      />
+                    </div>
+                    <div className="ios-form-row">
+                      <label>Porta</label>
+                      <input
+                        type="text"
+                        placeholder="8082 (deixe vazio para padrão)"
+                        value={formData.api_porta || ''}
+                        onChange={e => handleField('api_porta', e.target.value)}
+                      />
+                    </div>
+                    <div className="ios-form-row">
+                      <label>Email</label>
+                      <input
+                        type="email"
+                        placeholder="admin@plataforma.com"
+                        value={formData.api_email || ''}
+                        onChange={e => handleField('api_email', e.target.value)}
+                      />
+                    </div>
+                    <div className="ios-form-row">
+                      <label>Senha</label>
+                      <input
+                        type="password"
+                        // A senha nunca volta do servidor. Campo vazio ao abrir
+                        // significa "manter a que esta gravada"; digitar troca.
+                        placeholder={formData.api_senha_definido ? 'Gravada — digite para trocar' : 'Senha da plataforma'}
+                        value={formData.api_senha || ''}
+                        onChange={e => handleField('api_senha', e.target.value)}
+                      />
+                    </div>
+                    {formData.api_plataforma === 'traccar_v6' && (
+                      <div className="ios-form-row">
+                        <label>Token API</label>
+                        <input
+                          type="text"
+                          placeholder="Token alternativo (opcional)"
+                          value={formData.api_token || ''}
+                          onChange={e => handleField('api_token', e.target.value)}
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Botão testar conexão */}
+                  <div style={{ marginTop: 12, display: 'flex', gap: 8, alignItems: 'center' }}>
+                    <button
+                      className="ios-btn ios-btn-secondary"
+                      onClick={handleTestApi}
+                      disabled={testingApi}
+                      type="button"
+                    >
+                      {testingApi ? 'Testando...' : 'Testar Conexão'}
+                    </button>
+                    {apiTestResult && (
+                      <span style={{
+                        fontSize: 13, fontWeight: 500,
+                        color: apiTestResult.connected ? 'var(--color-green)' : 'var(--color-red)',
+                      }}>
+                        {apiTestResult.connected ? 'Conectado!' : 'Falhou'} - {apiTestResult.message}
+                      </span>
+                    )}
+                  </div>
+                </>
+              )}
+
+              {/* Plano da Plataforma */}
+              <div className="ios-list-header" style={{ marginTop: 16 }}>Plano da Plataforma</div>
+              <div className="ios-list">
+                <div className="ios-form-row">
+                  <label>Plano</label>
+                  <select
+                    value={formData.platform_plan_id || ''}
+                    onChange={e => handleField('platform_plan_id', e.target.value || null)}
+                  >
+                    <option value="">Selecione um plano...</option>
+                    <optgroup label="TrackMax">
+                      {plans.filter(p => p.plataforma === 'trackmax' && p.status === 'ativo').map(p => (
+                        <option key={p.id} value={p.id}>
+                          {p.nome} - R$ {parseFloat(p.valor).toFixed(2)}/mês ({p.max_veiculos} veículos)
+                        </option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="Traccar">
+                      {plans.filter(p => p.plataforma === 'traccar' && p.status === 'ativo').map(p => (
+                        <option key={p.id} value={p.id}>
+                          {p.nome} - R$ {parseFloat(p.valor).toFixed(2)}/mês ({p.max_veiculos} veículos)
+                        </option>
+                      ))}
+                    </optgroup>
+                  </select>
+                </div>
+                {formData.platform_plan_id && (() => {
+                  const sel = plans.find(p => String(p.id) === String(formData.platform_plan_id))
+                  if (!sel) return null
+                  return (
+                    <div style={{ padding: '10px 14px', fontSize: 13, color: 'var(--color-text-secondary)', borderTop: '1px solid var(--color-separator)' }}>
+                      {sel.plataforma.toUpperCase()} | Até {sel.max_veiculos} veículos | R$ {parseFloat(sel.valor_por_veiculo).toFixed(2)}/veículo
+                    </div>
+                  )
+                })()}
+              </div>
+
+              {/* Integrações */}
+              {editing && (
+                <>
+                  <div className="ios-list-header" style={{ marginTop: 16 }}>Integrações - WhatsApp</div>
+                  <div className="ios-list">
+                    {[
+                      { key: 'integ_whatsapp_url', label: 'URL da API', placeholder: 'https://api.evolution.com' },
+                      { key: 'integ_whatsapp_token', label: 'Token/API Key' },
+                      { key: 'integ_whatsapp_session', label: 'Session ID' },
+                    ].map(field => (
+                      <div key={field.key} className="ios-form-row">
+                        <label>{field.label}</label>
+                        <input type="text" placeholder={field.placeholder || field.label} value={formData[field.key] || ''} onChange={e => handleField(field.key, e.target.value)} />
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="ios-list-header" style={{ marginTop: 16 }}>Integrações - Pagamento</div>
+                  <div className="ios-list">
+                    {[
+                      { key: 'integ_billing_tipo', label: 'Gateway', type: 'select', options: [
+                        { value: '', label: 'Nenhum' },
+                        { value: 'asaas', label: 'Asaas' },
+                        { value: 'mercadopago', label: 'MercadoPago' },
+                        { value: 'paytrackmax', label: 'PayTrackMax' },
+                      ]},
+                      { key: 'integ_billing_url', label: 'URL/Endpoint' },
+                      { key: 'integ_billing_token', label: 'API Key/Token' },
+                    ].map(field => (
+                      <div key={field.key} className="ios-form-row">
+                        <label>{field.label}</label>
+                        {field.type === 'select' ? (
+                          <select value={formData[field.key] || ''} onChange={e => handleField(field.key, e.target.value)}>
+                            {field.options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                          </select>
+                        ) : (
+                          <input
+                            type="text"
+                            placeholder={field.placeholder || field.label}
+                            value={formData[field.key] || ''}
+                            onChange={e => handleField(field.key, e.target.value)}
+                          />
+                        )}
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="ios-list-header" style={{ marginTop: 16 }}>Integrações - Servidor de E-mail (SMTP)</div>
+                  <div className="ios-list">
+                    {[
+                      { key: 'integ_smtp_host', label: 'Host SMTP', placeholder: 'smtp.gmail.com' },
+                      { key: 'integ_smtp_porta', label: 'Porta', placeholder: '587' },
+                      { key: 'integ_smtp_usuario', label: 'Usuário/E-mail', placeholder: 'noreply@empresa.com.br' },
+                      { key: 'integ_smtp_senha', label: 'Senha', inputType: 'password' },
+                      { key: 'integ_smtp_criptografia', label: 'Criptografia', type: 'select', options: [
+                        { value: '', label: 'Nenhuma' },
+                        { value: 'tls', label: 'TLS' },
+                        { value: 'ssl', label: 'SSL' },
+                      ]},
+                      { key: 'integ_smtp_remetente', label: 'Nome Remetente', placeholder: 'Empresa Rastreamento' },
+                    ].map(field => (
+                      <div key={field.key} className="ios-form-row">
+                        <label>{field.label}</label>
+                        {field.type === 'select' ? (
+                          <select value={formData[field.key] || ''} onChange={e => handleField(field.key, e.target.value)}>
+                            {field.options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                          </select>
+                        ) : (
+                          <input
+                            type={field.inputType || 'text'}
+                            placeholder={field.placeholder || field.label}
+                            value={formData[field.key] || ''}
+                            onChange={e => handleField(field.key, e.target.value)}
+                          />
+                        )}
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="ios-list-header" style={{ marginTop: 16 }}>Integrações - Servidor de SMS</div>
+                  <div className="ios-list">
+                    {[
+                      { key: 'integ_sms_provedor', label: 'Provedor', type: 'select', options: [
+                        { value: '', label: 'Nenhum' },
+                        { value: 'twilio', label: 'Twilio' },
+                        { value: 'zenvia', label: 'Zenvia' },
+                        { value: 'totalvoice', label: 'TotalVoice' },
+                        { value: 'infobip', label: 'Infobip' },
+                        { value: 'outro', label: 'Outro' },
+                      ]},
+                      { key: 'integ_sms_url', label: 'URL da API', placeholder: 'https://api.provedor.com' },
+                      { key: 'integ_sms_token', label: 'Token/API Key' },
+                      { key: 'integ_sms_remetente', label: 'Remetente/Número', placeholder: '+5511999999999' },
+                    ].map(field => (
+                      <div key={field.key} className="ios-form-row">
+                        <label>{field.label}</label>
+                        {field.type === 'select' ? (
+                          <select value={formData[field.key] || ''} onChange={e => handleField(field.key, e.target.value)}>
+                            {field.options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                          </select>
+                        ) : (
+                          <input
+                            type="text"
+                            placeholder={field.placeholder || field.label}
+                            value={formData[field.key] || ''}
+                            onChange={e => handleField(field.key, e.target.value)}
+                          />
+                        )}
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="ios-list-header" style={{ marginTop: 16 }}>Portal do Cliente (API App Rastreamento)</div>
+                  <div className="ios-list">
+                    <div className="ios-form-row">
+                      <label>Token da API</label>
+                      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flex: 1 }}>
+                        <input
+                          type="text"
+                          placeholder="Clique em Gerar Token"
+                          value={formData.portal_api_token || ''}
+                          readOnly
+                          style={{ flex: 1, background: 'var(--color-bg-secondary)', fontFamily: 'monospace', fontSize: 12 }}
+                        />
+                        <button
+                          type="button"
+                          className="ios-btn ios-btn-secondary ios-btn-sm"
+                          disabled={generatingToken}
+                          onClick={async () => {
+                            if (formData.portal_api_token && !confirm('Isso irá substituir o token atual. Continuar?')) return
+                            setGeneratingToken(true)
+                            try {
+                              const { data } = await api.post(`/admin/tenants/${editing.id}/generate-portal-token`)
+                              if (data.success) {
+                                handleField('portal_api_token', data.data.portal_api_token)
+                              }
+                            } catch {}
+                            setGeneratingToken(false)
+                          }}
+                        >
+                          {generatingToken ? '...' : formData.portal_api_token ? 'Regerar' : 'Gerar Token'}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                  <div style={{
+                    padding: '10px 14px', margin: '8px 0 0', borderRadius: 8,
+                    background: 'rgba(0,122,255,0.06)', fontSize: 12, color: 'var(--color-text-secondary)',
+                  }}>
+                    Este token permite que o app de rastreamento acesse faturas, cobranças, links de pagamento,
+                    segunda via e histórico de pagamentos dos clientes desta empresa.
+                    <br />
+                    <strong>Headers:</strong> X-Tenant-Token: [token] | X-Client-Doc: [CPF/CNPJ do cliente]
+                  </div>
+                </>
+              )}
+
+              {/* Status (somente ao editar) */}
+              {editing && (
+                <>
+                  <div className="ios-list-header" style={{ marginTop: 16 }}>Status</div>
+                  <div className="ios-list">
+                    <div className="ios-form-row">
+                      <label>Status</label>
+                      <select
+                        value={formData.status || 'ativo'}
+                        onChange={e => {
+                          const novoStatus = e.target.value
+                          const statusAtual = formData.status || 'ativo'
+                          if (novoStatus !== 'ativo' && novoStatus !== statusAtual) {
+                            setActionType('inactivate')
+                            setActionItem({ ...editing, _novoStatus: novoStatus })
+                            setMotivoTipo('')
+                            setMotivoDetalhe('')
+                            setShowActionModal(true)
+                          } else {
+                            setFormData(prev => ({ ...prev, status: novoStatus }))
+                          }
+                        }}
+                      >
+                        <option value="ativo">ATIVO</option>
+                        <option value="inativo">INATIVO</option>
+                        <option value="suspenso">SUSPENSO</option>
+                        <option value="cancelado">CANCELADO</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {editing.status && editing.status !== 'ativo' && (
+                    <div style={{ marginTop: 16 }}>
+                      <button
+                        className="ios-btn"
+                        style={{
+                          width: '100%', padding: '14px', fontSize: 15,
+                          background: 'rgba(52,199,89,0.1)', color: 'var(--color-green)',
+                          border: '1px solid rgba(52,199,89,0.3)', borderRadius: 10, fontWeight: 600,
+                        }}
+                        onClick={() => openAction('reactivate', editing)}
+                        type="button"
+                      >
+                        Reativar Empresa
+                      </button>
+                    </div>
+                  )}
+                </>
+              )}
+
+              {/* Admin (somente ao criar) */}
+              {!editing && (
+                <>
+                  <div className="ios-list-header" style={{ marginTop: 16 }}>Admin da Empresa</div>
+                  <div className="ios-list">
+                    <div className="ios-form-row">
+                      <label>Nome</label>
+                      <input
+                        type="text" placeholder="Nome do admin"
+                        value={formData.admin_nome || ''}
+                        onChange={e => handleField('admin_nome', up(e.target.value))}
+                        required
+                        style={{ textTransform: 'uppercase' }}
+                      />
+                    </div>
+                    <div className="ios-form-row">
+                      <label>Email</label>
+                      <input
+                        type="email" placeholder="email@empresa.com"
+                        value={formData.admin_email || ''}
+                        onChange={e => handleField('admin_email', e.target.value)}
+                        required
+                      />
+                    </div>
+                    <div className="ios-form-row">
+                      <label>Senha</label>
+                      <input
+                        type="password" placeholder="Min. 6 caracteres"
+                        value={formData.admin_senha || ''}
+                        onChange={e => handleField('admin_senha', e.target.value)}
+                        required
+                      />
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

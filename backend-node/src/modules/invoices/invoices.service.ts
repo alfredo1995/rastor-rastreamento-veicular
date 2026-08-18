@@ -1,0 +1,245 @@
+import { Prisma } from '@prisma/client'
+import { prisma, sql, empty } from '../../config/database.js'
+import { errors } from '../../core/response.js'
+import { diasDeAtraso, hojeComoDia } from '../../core/dates.js'
+import { asaasConfigurado, emitirCobranca } from '../../services/billing/asaas-gateway.js'
+import { logger } from '../../utils/logger.js'
+import { statusCounts } from '../../core/status-counts.js'
+
+const FILLABLE = [
+  'client_id', 'valor', 'vencimento', 'provider',
+  'cpf_cliente', 'telefone_cliente', 'recorrente', 'proximo_vencimento',
+] as const
+const UPDATABLE = [...FILLABLE, 'status'] as const
+
+function pick<K extends string>(input: Record<string, unknown>, fields: readonly K[]): Record<K, unknown> {
+  const out = {} as Record<K, unknown>
+  for (const f of fields) if (f in input) out[f] = input[f]
+  return out
+}
+
+function coerceTypes(data: Record<string, unknown>): void {
+  if (data.client_id != null && typeof data.client_id !== 'bigint') data.client_id = BigInt(data.client_id as number | string)
+  if (typeof data.vencimento === 'string') data.vencimento = new Date(data.vencimento)
+  if (typeof data.proximo_vencimento === 'string') data.proximo_vencimento = new Date(data.proximo_vencimento)
+  if ('recorrente' in data) {
+    const r = data.recorrente
+    data.recorrente = r === true || r === 1 || r === '1' ? 1 : 0
+  }
+}
+
+export interface ListParams {
+  tenantId: number
+  page: number
+  per_page: number
+  search?: string
+  status?: string
+  client_id?: number
+  vencimento_de?: string
+  vencimento_ate?: string
+}
+
+export async function list(p: ListParams) {
+  const tid = BigInt(p.tenantId)
+  const search = p.search ? `%${p.search}%` : null
+
+  const filterSearch = search
+    ? sql`AND (c.nome LIKE ${search} OR c.cpf_cnpj LIKE ${search})`
+    : empty
+  const filterStatus = p.status ? sql`AND inv.status = ${p.status}` : empty
+  const filterClient = p.client_id ? sql`AND inv.client_id = ${BigInt(p.client_id)}` : empty
+  const filterDe = p.vencimento_de ? sql`AND inv.vencimento >= ${p.vencimento_de}` : empty
+  const filterAte = p.vencimento_ate ? sql`AND inv.vencimento <= ${p.vencimento_ate}` : empty
+
+  const totalRows = await prisma.$queryRaw<Array<{ total: bigint }>>`
+    SELECT COUNT(*) AS total
+    FROM invoices inv
+    LEFT JOIN clients c ON c.id = inv.client_id
+    WHERE inv.tenant_id = ${tid} ${filterSearch} ${filterStatus} ${filterClient} ${filterDe} ${filterAte}
+  `
+  const total = Number(totalRows[0]?.total ?? 0)
+
+  const [items, counts] = await Promise.all([
+    prisma.$queryRaw`
+      SELECT inv.*, c.nome AS client_nome, c.cpf_cnpj AS client_cpf_cnpj
+      FROM invoices inv
+      LEFT JOIN clients c ON c.id = inv.client_id
+      WHERE inv.tenant_id = ${tid} ${filterSearch} ${filterStatus} ${filterClient} ${filterDe} ${filterAte}
+      ORDER BY inv.vencimento DESC
+      LIMIT ${p.per_page} OFFSET ${(p.page - 1) * p.per_page}
+    `,
+    statusCounts(prisma, 'invoices', p.tenantId, ['pendente', 'pago', 'atrasado', 'cancelado']),
+  ])
+  return { items, total, counts }
+}
+
+export async function findOrFail(id: number, tenantId: number) {
+  const inv = await prisma.invoices.findFirst({
+    where: { id: BigInt(id), tenant_id: BigInt(tenantId) },
+  })
+  if (!inv) throw errors.notFound('Fatura nao encontrada.')
+  return inv
+}
+
+export async function show(id: number, tenantId: number) {
+  const invoice = await findOrFail(id, tenantId)
+  let client = null
+  if (invoice.client_id) {
+    client = await prisma.clients.findFirst({
+      where: { id: invoice.client_id, tenant_id: BigInt(tenantId) },
+      select: { id: true, nome: true, cpf_cnpj: true, telefone: true, email: true },
+    })
+  }
+  const payments = await prisma.payments.findMany({
+    where: { invoice_id: BigInt(id), tenant_id: BigInt(tenantId) },
+  })
+  return { ...invoice, client, payments }
+}
+
+export async function create(input: Record<string, unknown>, tenantId: number) {
+  const data = pick(input, FILLABLE)
+  coerceTypes(data)
+
+  const invoice = await prisma.invoices.create({
+    data: {
+      tenant_id: BigInt(tenantId),
+      status: 'pendente',
+      ...data,
+      client_id: data.client_id as bigint,
+      valor: data.valor as number,
+      created_at: new Date(),
+      updated_at: new Date(),
+    } as Prisma.invoicesUncheckedCreateInput,
+  })
+
+  const asaas = await tryAsaasCharge(invoice, tenantId)
+  return asaas ? { ...invoice, asaas } : invoice
+}
+
+export async function update(id: number, tenantId: number, input: Record<string, unknown>) {
+  await findOrFail(id, tenantId)
+  const data = pick(input, UPDATABLE)
+  coerceTypes(data)
+  return prisma.invoices.update({
+    where: { id: BigInt(id) },
+    data: { ...data, updated_at: new Date() } as Prisma.invoicesUncheckedUpdateInput,
+  })
+}
+
+export async function markAsPaid(id: number, tenantId: number) {
+  await findOrFail(id, tenantId)
+  return prisma.invoices.update({
+    where: { id: BigInt(id) },
+    data: { status: 'pago', updated_at: new Date() },
+  })
+}
+
+export async function softDelete(id: number, tenantId: number) {
+  await findOrFail(id, tenantId)
+  await prisma.invoices.update({
+    where: { id: BigInt(id) },
+    data: { status: 'cancelado', updated_at: new Date() },
+  })
+}
+
+/**
+ * Calcula multa + juros sobre fatura em atraso. Le config de
+ * tenant_settings (multa_atraso, juros_atraso). Default 2% multa,
+ * 1% juros mensal.
+ */
+export async function calculate(id: number, tenantId: number) {
+  const invoice = await findOrFail(id, tenantId)
+  // `vencimento` e coluna DATE. A conta anterior misturava meia-noite local
+  // com o valor ancorado em UTC: o floor mascarava o desvio em fusos a oeste
+  // de UTC, mas errava por um dia a leste. Comparar dias civis remove a
+  // dependencia do fuso do servidor.
+  const diasAtraso = invoice.vencimento ? diasDeAtraso(invoice.vencimento) : 0
+
+  const settings = await prisma.tenant_settings.findFirst({
+    where: { tenant_id: BigInt(tenantId) },
+    select: { multa_atraso: true, juros_atraso: true },
+  })
+  const multaPct = Number(settings?.multa_atraso ?? 2)
+  const jurosPct = Number(settings?.juros_atraso ?? 1)
+  const valor = Number(invoice.valor)
+
+  let multa = 0
+  let juros = 0
+  if (diasAtraso > 0) {
+    multa = Math.round(valor * multaPct) / 100
+    const meses = Math.ceil(diasAtraso / 30)
+    juros = Math.round(valor * jurosPct * meses) / 100
+  }
+
+  return {
+    invoice_id: id,
+    valor_original: valor,
+    vencimento: invoice.vencimento,
+    dias_atraso: diasAtraso,
+    multa: Math.round(multa * 100) / 100,
+    juros: Math.round(juros * 100) / 100,
+    valor_total: Math.round((valor + multa + juros) * 100) / 100,
+    config: { multa_percent: multaPct, juros_percent: jurosPct, juros_tipo: 'mensal' },
+  }
+}
+
+export async function overdue(tenantId: number) {
+  // A aritmetica de data saiu do SQL: `DATEDIFF(CURDATE(), ...)` e `CURDATE()`
+  // sao exclusivos do MySQL, e o corte em CURDATE() usa o fuso do BANCO, que
+  // nao e necessariamente o da operacao. Calculando aqui, o resultado e o
+  // mesmo nos dois bancos e usa a mesma regra de dia civil do resto do sistema
+  // (core/dates.ts), ja coberta por teste.
+  const hoje = hojeComoDia()
+
+  const linhas = await prisma.$queryRaw<Array<Record<string, unknown> & { vencimento: Date | null }>>`
+    SELECT inv.*, c.nome AS client_nome, c.telefone AS client_telefone
+    FROM invoices inv
+    LEFT JOIN clients c ON c.id = inv.client_id
+    WHERE inv.tenant_id = ${BigInt(tenantId)}
+      AND inv.status = 'pendente'
+      AND inv.vencimento < ${hoje}
+    ORDER BY inv.vencimento ASC
+  `
+
+  return linhas.map((inv) => ({
+    ...inv,
+    dias_atraso: inv.vencimento ? diasDeAtraso(inv.vencimento, hoje) : 0,
+  }))
+}
+
+/**
+ * Tenta gerar cobranca Asaas se o tenant tem integracao ativa.
+ * Falha silenciosamente para nao bloquear criacao da fatura.
+ *
+ * A emissao em si vive no gate (`services/billing/asaas-gateway.ts`), que e
+ * o mesmo caminho usado pela rota manual e pela reconciliacao — antes cada
+ * ponto montava a chamada por conta propria e so um deles resolvia o
+ * cadastro do cliente no gateway.
+ */
+async function tryAsaasCharge(
+  invoice: { id: bigint; client_id: bigint | null },
+  tenantId: number
+) {
+  try {
+    if (!(await asaasConfigurado(BigInt(tenantId)))) return null
+    if (!invoice.client_id) return null
+
+    const r = await emitirCobranca(BigInt(tenantId), invoice.id)
+    if (!r.success) {
+      // Fatura criada sem cobranca nao pode passar em silencio: era assim
+      // que o defeito do `customer` errado ficava invisivel. O erro volta no
+      // corpo da resposta e vai para o log.
+      logger.warn({ invoice_id: String(invoice.id), motivo: r.error }, 'cobranca Asaas nao emitida')
+      return { error: r.error ?? 'falha ao emitir cobranca' }
+    }
+    return {
+      charge_id: r.charge_id,
+      status: r.status,
+      bankSlipUrl: r.link_boleto,
+      invoiceUrl: r.link_pagamento,
+    }
+  } catch (err) {
+    logger.warn({ err }, 'Asaas charge failed - nao bloqueia criacao da fatura')
+    return { error: err instanceof Error ? err.message : 'asaas error' }
+  }
+}

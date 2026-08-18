@@ -1,0 +1,84 @@
+import type { ErrorRequestHandler, Request } from 'express'
+import { ZodError } from 'zod'
+import { HttpError } from '../core/response.js'
+import { logger } from '../utils/logger.js'
+import { env } from '../config/env.js'
+
+/**
+ * Status que representam acesso negado e merecem registro proprio.
+ *   401 nao autenticado · 403 sem permissao · 429 limite excedido
+ */
+const STATUS_DE_ACESSO_NEGADO = new Set([401, 403, 429])
+
+/** IP real do cliente, considerando proxy reverso (nginx na frente). */
+function ipDe(req: Request): string {
+  return (req.headers['x-forwarded-for']?.toString().split(',')[0] ?? req.ip ?? 'desconhecido').trim()
+}
+
+/**
+ * Registra tentativa de acesso negado.
+ *
+ * Ate aqui 401 e 403 eram devolvidos em silencio: nao havia como perceber
+ * varredura de ids, forca bruta ou token de um tenant tentando alcancar outro
+ * — o ataque so apareceria se alguem estivesse olhando o trafego no momento.
+ *
+ * O registro sai com nivel `warn` e o marcador `acesso_negado`, para que a
+ * busca em producao seja direta. NAO inclui corpo da requisicao, cabecalho de
+ * autorizacao nem token: o objetivo e detectar o padrao, nao arquivar o
+ * segredo que veio na tentativa.
+ */
+function registrarAcessoNegado(req: Request, status: number, motivo: string): void {
+  logger.warn(
+    {
+      evento: 'acesso_negado',
+      status,
+      motivo,
+      metodo: req.method,
+      rota: req.originalUrl.split('?')[0], // sem query: pode conter documento
+      ip: ipDe(req),
+      // Presentes so quando o token foi valido e o usuario carregado — em 403
+      // dizem QUEM tentou; em 401 costumam estar ausentes, o que ja e o sinal.
+      usuario_id: req.auth?.userId ?? null,
+      tenant_id: req.auth?.tenantId ?? null,
+      perfil: req.auth?.perfil ?? null,
+      user_agent: req.headers['user-agent'] ?? null,
+    },
+    'tentativa de acesso negado'
+  )
+}
+
+export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
+  if (err instanceof HttpError) {
+    if (STATUS_DE_ACESSO_NEGADO.has(err.status)) {
+      registrarAcessoNegado(req, err.status, err.message)
+    }
+    res.status(err.status).json({
+      success: false,
+      message: err.message,
+      ...(err.details ? { errors: err.details } : {}),
+    })
+    return
+  }
+
+  if (err instanceof ZodError) {
+    res.status(422).json({
+      success: false,
+      message: 'Dados invalidos.',
+      errors: err.flatten().fieldErrors,
+    })
+    return
+  }
+
+  logger.error({ err }, 'Unhandled error')
+  res.status(500).json({
+    success: false,
+    message: 'Erro interno do servidor.',
+    ...(env.NODE_ENV === 'development' ? { error: err instanceof Error ? err.message : String(err) } : {}),
+  })
+}
+
+export function notFoundHandler(): import('express').RequestHandler {
+  return (_req, res) => {
+    res.status(404).json({ success: false, message: 'Rota nao encontrada.' })
+  }
+}

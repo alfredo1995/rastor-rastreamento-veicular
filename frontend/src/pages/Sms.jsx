@@ -1,0 +1,303 @@
+// Gateway de SMS - saldo de creditos, envio individual, envio em lote e
+// historico com consulta de entrega (DLR) junto a operadora.
+//
+// A configuracao do gateway (token) vive em Integracoes, tipo "sms". Esta
+// tela so consome; quando nao ha integracao ativa ela explica onde configurar.
+
+import { useState, useEffect, useCallback } from 'react'
+import api from '../services/api'
+import PageHeader from '../components/PageHeader'
+
+const card = { background: 'var(--color-bg-elevated, #fff)', borderRadius: 12, border: '1px solid var(--color-separator)', padding: '16px 18px' }
+const th = { padding: '10px 14px', textAlign: 'left', fontSize: 11, fontWeight: 700, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.4 }
+const td = { padding: '10px 14px' }
+const input = { width: '100%', padding: '10px 12px', borderRadius: 10, border: '1px solid var(--color-separator)', fontSize: 14 }
+
+const LIMITE = 160
+const fmtNum = (v) => Number(v ?? 0).toLocaleString('pt-BR')
+const fmtDateTime = (d) => d ? new Date(d).toLocaleString('pt-BR') : '-'
+
+const STATUS_COR = { enviado: '#34C759', falha: '#FF3B30', pendente: '#FF9500' }
+
+function StatusBadge({ status }) {
+  const c = STATUS_COR[status] ?? '#8E8E93'
+  return (
+    <span style={{
+      padding: '3px 10px', borderRadius: 999, background: `${c}1A`, color: c,
+      fontWeight: 700, fontSize: 11, textTransform: 'uppercase', letterSpacing: 0.3,
+    }}>{status}</span>
+  )
+}
+
+function KpiBox({ label, value, sublabel, color }) {
+  return (
+    <div style={{ ...card, textAlign: 'center' }}>
+      <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.5 }}>{label}</div>
+      <div style={{ fontSize: 28, fontWeight: 700, color: color || 'var(--color-text)', marginTop: 6, fontVariantNumeric: 'tabular-nums' }}>{value}</div>
+      {sublabel && <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginTop: 4 }}>{sublabel}</div>}
+    </div>
+  )
+}
+
+/**
+ * Espelha normalizarTexto do backend para que o contador de caracteres mostre
+ * o tamanho real da mensagem: acento vira ASCII antes de contar, porque e
+ * assim que ela chega na operadora.
+ */
+const ACENTOS = 'áàâãäéèêëíìîïóòôõöúùûüçñÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇÑ'
+const SEM_ACENTOS = 'aaaaaeeeeiiiiooooouuuucnAAAAAEEEEIIIIOOOOOUUUUCN'
+function semAcento(texto) {
+  return [...String(texto || '')].map((ch) => {
+    const i = ACENTOS.indexOf(ch)
+    return i >= 0 ? SEM_ACENTOS[i] : ch
+  }).join('').replace(/\s+/g, ' ').trim()
+}
+
+export default function Sms() {
+  const [status, setStatus] = useState(null)
+  const [historico, setHistorico] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [erro, setErro] = useState('')
+  const [aviso, setAviso] = useState('')
+
+  const [aba, setAba] = useState('individual')
+  const [numero, setNumero] = useState('')
+  const [mensagem, setMensagem] = useState('')
+  const [lote, setLote] = useState('')
+  const [enviando, setEnviando] = useState(false)
+
+  const carregar = useCallback(async () => {
+    setLoading(true)
+    setErro('')
+    try {
+      const [s, h] = await Promise.all([
+        api.get('/sms/status'),
+        api.get('/sms/history', { params: { per_page: 50 } }).catch(() => ({ data: { data: [] } })),
+      ])
+      setStatus(s.data.data)
+      setHistorico(h.data.data || [])
+    } catch (err) {
+      setErro(err.response?.data?.message || err.message || 'Erro ao carregar')
+    } finally { setLoading(false) }
+  }, [])
+
+  useEffect(() => { carregar() }, [carregar])
+
+  async function enviarIndividual(e) {
+    e.preventDefault()
+    setEnviando(true); setErro(''); setAviso('')
+    try {
+      const r = await api.post('/sms/send', { numero, mensagem })
+      setAviso(r.data.data?.truncada
+        ? `Enviado para ${r.data.data.numero} — a mensagem foi truncada em ${LIMITE} caracteres.`
+        : `Enviado para ${r.data.data?.numero}.`)
+      setNumero(''); setMensagem('')
+      carregar()
+    } catch (err) {
+      setErro(err.response?.data?.message || 'Erro ao enviar')
+    } finally { setEnviando(false) }
+  }
+
+  async function enviarLote(e) {
+    e.preventDefault()
+    setEnviando(true); setErro(''); setAviso('')
+    try {
+      const numeros = lote.split(/[\s,;]+/).map((n) => n.trim()).filter(Boolean)
+      const r = await api.post('/sms/send-bulk', { numeros, mensagem })
+      const d = r.data.data || {}
+      setAviso(`${d.enviados} enviado(s), ${d.falhas} falha(s)` +
+        (d.descartados_invalidos ? `, ${d.descartados_invalidos} número(s) inválido(s) descartado(s)` : '') + '.' +
+        (d.falhas_nao_atribuidas ? ` ${d.falhas_nao_atribuidas} falha(s) não foram atribuídas a um número pelo gateway — o histórico pode estar otimista.` : ''))
+      setLote(''); setMensagem('')
+      carregar()
+    } catch (err) {
+      setErro(err.response?.data?.message || 'Erro ao enviar lote')
+    } finally { setEnviando(false) }
+  }
+
+  async function consultarEntrega(id) {
+    setErro(''); setAviso('')
+    try {
+      const r = await api.get(`/sms/${id}/delivery`)
+      const g = r.data.data?.gateway || {}
+      setAviso(`Entrega #${id}: ${g.status ?? '-'} · DLR ${g.deliveryStatus ?? '-'} · ${g.carrierName ?? 'operadora desconhecida'}`)
+      carregar()
+    } catch (err) {
+      setErro(err.response?.data?.message || 'Erro ao consultar entrega')
+    }
+  }
+
+  const texto = semAcento(mensagem)
+  const restantes = LIMITE - texto.length
+  const destinatariosLote = lote.split(/[\s,;]+/).filter(Boolean).length
+
+  return (
+    <div>
+      <PageHeader
+        title="SMS"
+        subtitle="Gateway TrackMAX SMS · envio, saldo e entrega"
+        icon="SM"
+        color="orange"
+        right={
+          <button className="ios-btn ios-btn-secondary" onClick={carregar} disabled={loading}>
+            Atualizar
+          </button>
+        }
+      />
+
+      {erro && (
+        <div style={{ ...card, borderColor: '#FF3B30', background: 'rgba(255,59,48,0.06)', marginBottom: 16, padding: 12, color: '#FF3B30', fontWeight: 600 }}>
+          {erro}
+        </div>
+      )}
+      {aviso && (
+        <div style={{ ...card, borderColor: '#34C759', background: 'rgba(52,199,89,0.08)', marginBottom: 16, padding: 12, fontWeight: 600 }}>
+          {aviso}
+        </div>
+      )}
+
+      {loading ? (
+        <div style={{ ...card, textAlign: 'center', padding: 40 }}>
+          <div className="ios-spinner" style={{ margin: '0 auto 12px' }} />
+          <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Carregando...</div>
+        </div>
+      ) : !status?.configurado ? (
+        <div style={{ ...card, textAlign: 'center', padding: 40 }}>
+          <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 8 }}>Gateway de SMS não configurado</div>
+          <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', lineHeight: 1.7, maxWidth: 520, margin: '0 auto' }}>
+            Cadastre uma integração do tipo <strong>sms</strong> em Integrações com o token
+            do gateway (formato <code>tmx_...</code>, gerado em Meu Perfil no painel do
+            TrackMAX SMS). A URL pode ficar em branco — o padrão é
+            <code> https://sms.trackmax.com.br</code>.
+          </div>
+        </div>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
+            <KpiBox label="Créditos" color="#FF9500"
+              value={status.saldo_ok ? fmtNum(status.creditos) : '—'}
+              sublabel={status.saldo_ok ? 'disponíveis no gateway' : (status.saldo_erro || 'saldo indisponível')} />
+            <KpiBox label="Enviados" value={fmtNum(status.enviados)} sublabel="total desta empresa" color="#34C759" />
+            <KpiBox label="Falhas" value={fmtNum(status.falhas)} sublabel="envios recusados" color="#FF3B30" />
+          </div>
+
+          {/* Envio */}
+          <div style={{ ...card, padding: 0, overflow: 'hidden' }}>
+            <div style={{ display: 'flex', borderBottom: '1px solid var(--color-separator)' }}>
+              {[['individual', 'Envio individual'], ['lote', 'Envio em lote']].map(([k, label]) => (
+                <button key={k} onClick={() => setAba(k)}
+                  style={{
+                    flex: 1, padding: '12px 16px', border: 'none', cursor: 'pointer',
+                    background: aba === k ? 'rgba(255,149,0,0.10)' : 'transparent',
+                    color: aba === k ? '#FF9500' : 'var(--color-text-secondary)',
+                    fontWeight: 700, fontSize: 13,
+                  }}>{label}</button>
+              ))}
+            </div>
+
+            <form onSubmit={aba === 'individual' ? enviarIndividual : enviarLote} style={{ padding: 18, display: 'grid', gap: 12 }}>
+              {aba === 'individual' ? (
+                <div>
+                  <label style={{ fontSize: 12, fontWeight: 700, color: 'var(--color-text-secondary)' }}>Número</label>
+                  <input style={input} value={numero} onChange={(e) => setNumero(e.target.value)}
+                    placeholder="(85) 99999-8888 ou 5585999998888" required />
+                  <div style={{ fontSize: 11, color: 'var(--color-text-secondary)', marginTop: 4 }}>
+                    Sem DDI, o 55 é adicionado automaticamente.
+                  </div>
+                </div>
+              ) : (
+                <div>
+                  <label style={{ fontSize: 12, fontWeight: 700, color: 'var(--color-text-secondary)' }}>
+                    Números ({destinatariosLote} · máx. 1000)
+                  </label>
+                  <textarea style={{ ...input, minHeight: 90, fontFamily: 'monospace' }} value={lote}
+                    onChange={(e) => setLote(e.target.value)}
+                    placeholder="Um por linha, ou separados por vírgula" required />
+                  <div style={{ fontSize: 11, color: 'var(--color-text-secondary)', marginTop: 4 }}>
+                    Números repetidos ou inválidos são descartados antes do envio.
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <label style={{ fontSize: 12, fontWeight: 700, color: 'var(--color-text-secondary)' }}>Mensagem</label>
+                <textarea style={{ ...input, minHeight: 80 }} value={mensagem}
+                  onChange={(e) => setMensagem(e.target.value)} placeholder="Texto do SMS..." required />
+                <div style={{ fontSize: 11, marginTop: 4, color: restantes < 0 ? '#FF3B30' : 'var(--color-text-secondary)' }}>
+                  {texto.length}/{LIMITE} caracteres
+                  {restantes < 0 && ` · será truncada em ${LIMITE}`}
+                  {' · '}acentos são removidos (limite GSM-7)
+                </div>
+              </div>
+
+              <div>
+                <button className="ios-btn ios-btn-primary" disabled={enviando}>
+                  {enviando ? 'Enviando...' : aba === 'individual' ? 'Enviar SMS' : `Enviar para ${destinatariosLote}`}
+                </button>
+              </div>
+            </form>
+          </div>
+
+          {/* Historico local */}
+          <div style={{ ...card, padding: 0, overflow: 'hidden' }}>
+            <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--color-separator)', fontSize: 13, fontWeight: 700, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.5 }}>
+              Histórico ({historico.length})
+            </div>
+            {historico.length === 0 ? (
+              <div style={{ padding: 40, textAlign: 'center', color: 'var(--color-text-secondary)', fontSize: 13 }}>
+                Nenhum SMS enviado ainda.
+              </div>
+            ) : (
+              <div style={{ overflowX: 'auto' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, minWidth: 760 }}>
+                  <thead>
+                    <tr style={{ background: 'var(--color-bg-secondary, #f5f5f7)' }}>
+                      <th style={th}>Número</th>
+                      <th style={th}>Mensagem</th>
+                      <th style={th}>Status</th>
+                      <th style={th}>Entrega</th>
+                      <th style={th}>Enviado em</th>
+                      <th style={th}></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {historico.map((it) => (
+                      <tr key={it.id} style={{ borderTop: '1px solid var(--color-separator)' }}>
+                        <td style={td}>{it.numero}</td>
+                        <td style={{ ...td, maxWidth: 320, color: 'var(--color-text-secondary)' }}>
+                          {it.texto}
+                          {it.erro && <div style={{ color: '#FF3B30', fontSize: 11, marginTop: 2 }}>{it.erro}</div>}
+                        </td>
+                        <td style={td}><StatusBadge status={it.status} /></td>
+                        <td style={td}>
+                          {it.entrega_status ?? '-'}
+                          {it.operadora && <div style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>{it.operadora}</div>}
+                        </td>
+                        <td style={td}>{fmtDateTime(it.enviado_em || it.created_at)}</td>
+                        <td style={td}>
+                          {it.provider_id && (
+                            <button className="ios-btn ios-btn-secondary ios-btn-sm"
+                              onClick={() => consultarEntrega(it.id)}>Entrega</button>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          <div style={{ ...card, fontSize: 12, color: 'var(--color-text-secondary)', lineHeight: 1.7 }}>
+            <strong style={{ color: 'var(--color-text)' }}>Limites do gateway:</strong> 160 caracteres por mensagem,
+            1000 destinatários por lote e 60 requisições por minuto no token.
+            <br /><br />
+            <strong style={{ color: 'var(--color-text)' }}>Régua de cobrança:</strong> passos com canal SMS passam a
+            disparar por este gateway. Como a mensagem cabe em 160 caracteres, textos longos escritos
+            para WhatsApp chegam truncados — vale escrever uma versão curta para os passos de SMS.
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

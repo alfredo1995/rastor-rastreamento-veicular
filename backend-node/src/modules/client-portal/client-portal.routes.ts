@@ -1,0 +1,317 @@
+import { Router } from 'express'
+import { z } from 'zod'
+import { createHash } from 'node:crypto'
+import { Prisma } from '@prisma/client'
+import { prisma } from '../../config/database.js'
+import { success, paginated, errors, HttpError } from '../../core/response.js'
+import { rateLimit } from '../../core/security.js'
+import { hojeComoDia, estaVencida, diasDeAtraso } from '../../core/dates.js'
+import { servicoAsaas } from '../../services/billing/asaas-gateway.js'
+import { logger } from '../../utils/logger.js'
+
+/**
+ * API publica para app de rastreamento.
+ * Auth via headers X-Tenant-Token (hash SHA-256 vs portal_api_token_hash)
+ *      + X-Client-Doc (CPF/CNPJ - normalizado para so digitos)
+ */
+
+export const clientPortalRouter = Router()
+
+interface AuthCtx {
+  tenantId: bigint
+  client: { id: bigint; nome: string; cpf_cnpj: string | null; email: string | null; telefone: string | null; status: string }
+}
+
+async function authenticate(req: Parameters<Parameters<typeof clientPortalRouter.get>[1]>[0]): Promise<AuthCtx> {
+  const ip = (req.headers['x-forwarded-for']?.toString().split(',')[0] ?? req.ip ?? '0.0.0.0').trim()
+  if (!(await rateLimit('portal_auth_ip', ip, 60, 300))) {
+    throw new HttpError(429, 'Muitas tentativas. Tente novamente em 5 minutos.')
+  }
+
+  const tenantToken = req.headers['x-tenant-token']
+  const clientDoc = req.headers['x-client-doc']
+
+  if (!tenantToken || !clientDoc || Array.isArray(tenantToken) || Array.isArray(clientDoc)) {
+    throw errors.unauthorized('Token e documento do cliente sao obrigatorios.')
+  }
+
+  if (!(await rateLimit('portal_auth_token', String(tenantToken), 200, 300))) {
+    throw new HttpError(429, 'Muitas tentativas para este token. Tente novamente em 5 minutos.')
+  }
+
+  const tokenHash = createHash('sha256').update(String(tenantToken)).digest('hex')
+  const tenant = await prisma.tenants.findFirst({
+    where: { portal_api_token_hash: tokenHash, status: 'ativo' },
+    select: { id: true },
+  })
+  if (!tenant) throw errors.unauthorized('Token invalido ou empresa inativa.')
+
+  const doc = String(clientDoc).replace(/\D/g, '')
+  const rows = await prisma.$queryRaw<Array<{ id: bigint; nome: string; cpf_cnpj: string | null; email: string | null; telefone: string | null; status: string }>>`
+    SELECT id, nome, cpf_cnpj, email, telefone, status
+    FROM clients
+    WHERE tenant_id = ${tenant.id}
+      AND REPLACE(REPLACE(REPLACE(cpf_cnpj, '.', ''), '-', ''), '/', '') = ${doc}
+      AND status = 'ativo'
+    LIMIT 1
+  `
+  const client = rows[0]
+  if (!client) throw errors.notFound('Cliente nao encontrado ou inativo.')
+
+  return { tenantId: tenant.id, client }
+}
+
+const listSchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  per_page: z.coerce.number().int().min(1).max(50).default(15),
+  status: z.string().optional(),
+})
+
+clientPortalRouter.post('/portal/auth', async (req, res, next) => {
+  try {
+    const auth = await authenticate(req)
+    const tenant = await prisma.tenants.findUnique({
+      where: { id: auth.tenantId },
+      select: { empresa_nome: true, nome_fantasia: true, telefone: true, email: true, logo: true },
+    })
+    const resumo = await prisma.$queryRaw<Array<{ pendentes: bigint; atrasadas: bigint; pagas: bigint; total_pendente: unknown; total_atrasado: unknown }>>`
+      SELECT
+        COUNT(CASE WHEN status = 'pendente' THEN 1 END) AS pendentes,
+        COUNT(CASE WHEN status = 'atrasado' OR (status = 'pendente' AND vencimento < ${hojeComoDia()}) THEN 1 END) AS atrasadas,
+        COUNT(CASE WHEN status = 'pago' THEN 1 END) AS pagas,
+        COALESCE(SUM(CASE WHEN status = 'pendente' AND vencimento >= ${hojeComoDia()} THEN valor END), 0) AS total_pendente,
+        COALESCE(SUM(CASE WHEN status = 'pendente' AND vencimento < ${hojeComoDia()} THEN valor END), 0) AS total_atrasado
+      FROM invoices WHERE tenant_id = ${auth.tenantId} AND client_id = ${auth.client.id}
+    `
+    const r = resumo[0]
+    success(res, {
+      cliente: {
+        id: Number(auth.client.id),
+        nome: auth.client.nome,
+        documento: auth.client.cpf_cnpj,
+        email: auth.client.email,
+        telefone: auth.client.telefone,
+      },
+      empresa: {
+        nome: tenant?.nome_fantasia || tenant?.empresa_nome,
+        telefone: tenant?.telefone,
+        email: tenant?.email,
+        logo: tenant?.logo,
+      },
+      resumo_financeiro: {
+        faturas_pendentes: Number(r?.pendentes ?? 0),
+        faturas_atrasadas: Number(r?.atrasadas ?? 0),
+        faturas_pagas: Number(r?.pagas ?? 0),
+        total_pendente: Number(r?.total_pendente ?? 0),
+        total_atrasado: Number(r?.total_atrasado ?? 0),
+      },
+    })
+  } catch (e) { next(e) }
+})
+
+clientPortalRouter.get('/portal/invoices', async (req, res, next) => {
+  try {
+    const auth = await authenticate(req)
+    const params = listSchema.parse(req.query)
+
+    const where: Prisma.invoicesWhereInput = { tenant_id: auth.tenantId, client_id: auth.client.id }
+    if (params.status) where.status = params.status
+
+    const [total, rows] = await prisma.$transaction([
+      prisma.invoices.count({ where }),
+      prisma.invoices.findMany({
+        where, orderBy: { vencimento: 'desc' },
+        skip: (params.page - 1) * params.per_page, take: params.per_page,
+        select: {
+          id: true, valor: true, vencimento: true, status: true,
+          link_boleto: true, qr_code: true, pdf: true, provider: true,
+          recorrente: true, created_at: true,
+        },
+      }),
+    ])
+
+    const hoje = hojeComoDia()
+    const items = rows.map((inv) => ({
+      ...inv,
+      valor: Number(inv.valor),
+      // `vencimento` e coluna DATE: comparar com meia-noite LOCAL marcava como
+      // atrasada a fatura que vence no proprio dia.
+      status_real: (inv.status === 'pendente' && estaVencida(inv.vencimento, hoje))
+        ? 'atrasado' : inv.status,
+    }))
+
+    paginated(res, items, total, params.page, params.per_page)
+  } catch (e) { next(e) }
+})
+
+clientPortalRouter.get('/portal/invoices/:id', async (req, res, next) => {
+  try {
+    const auth = await authenticate(req)
+    const invoiceId = BigInt(Number(req.params.id))
+
+    const invoice = await prisma.invoices.findFirst({
+      where: { id: invoiceId, tenant_id: auth.tenantId, client_id: auth.client.id },
+    })
+    if (!invoice) throw errors.notFound('Fatura nao encontrada.')
+
+    const [payments, links] = await prisma.$transaction([
+      prisma.payments.findMany({
+        where: { invoice_id: invoiceId, tenant_id: auth.tenantId },
+        orderBy: { created_at: 'desc' },
+        select: { id: true, valor: true, metodo: true, status: true, data_pagamento: true, created_at: true },
+      }),
+      prisma.payment_links.findMany({
+        where: { invoice_id: invoiceId, tenant_id: auth.tenantId, status: 'ativo' },
+        orderBy: { created_at: 'desc' },
+        select: { id: true, url: true, status: true, expires_at: true, created_at: true },
+      }),
+    ])
+
+    let multa_juros: Record<string, number> | null = null
+    const hoje = hojeComoDia()
+    // Comparar coluna DATE com meia-noite LOCAL fazia a fatura que vence HOJE
+    // ser tratada como atrasada — e o cliente via multa e juros indevidos.
+    if (invoice.status === 'pendente' && estaVencida(invoice.vencimento, hoje)) {
+      const settings = await prisma.tenant_settings.findFirst({
+        where: { tenant_id: auth.tenantId },
+        select: { multa_atraso: true, juros_atraso: true },
+      })
+      const multa = Number(settings?.multa_atraso ?? 0)
+      const juros = Number(settings?.juros_atraso ?? 0)
+      const valor = Number(invoice.valor)
+      const diasAtraso = diasDeAtraso(invoice.vencimento!, hoje)
+      const valorMulta = valor * (multa / 100)
+      const valorJuros = valor * (juros / 100) * diasAtraso
+      multa_juros = {
+        dias_atraso: diasAtraso,
+        multa_percent: multa,
+        juros_percent: juros,
+        valor_original: valor,
+        valor_multa: Math.round(valorMulta * 100) / 100,
+        valor_juros: Math.round(valorJuros * 100) / 100,
+        total_atualizado: Math.round((valor + valorMulta + valorJuros) * 100) / 100,
+      }
+    }
+
+    // Remove campos sensiveis
+    const { provider_id: _pid, provider_customer_id: _pcid, notification_id: _nid, ...rest } = invoice as Record<string, unknown> & {
+      provider_id?: string | null; provider_customer_id?: string | null; notification_id?: string | null
+    }
+
+    success(res, {
+      fatura: { ...rest, valor: Number(invoice.valor) },
+      pagamentos: payments,
+      links,
+      multa_juros,
+    })
+  } catch (e) { next(e) }
+})
+
+clientPortalRouter.get('/portal/invoices/:id/segunda-via', async (req, res, next) => {
+  try {
+    const auth = await authenticate(req)
+    const invoiceId = BigInt(Number(req.params.id))
+
+    const invoice = await prisma.invoices.findFirst({
+      where: { id: invoiceId, tenant_id: auth.tenantId, client_id: auth.client.id },
+      select: {
+        id: true, valor: true, vencimento: true, status: true, provider: true, provider_id: true,
+        link_boleto: true, qr_code: true, pdf: true,
+      },
+    })
+    if (!invoice) throw errors.notFound('Fatura nao encontrada.')
+    if (invoice.status === 'pago') throw errors.unprocessable('Esta fatura ja foi paga.')
+    if (invoice.status === 'cancelado') throw errors.unprocessable('Esta fatura foi cancelada.')
+
+    const result: Record<string, unknown> = {
+      fatura_id: Number(invoice.id),
+      valor: Number(invoice.valor),
+      vencimento: invoice.vencimento,
+      link_boleto: invoice.link_boleto,
+      qr_code_pix: invoice.qr_code,
+      pdf: invoice.pdf,
+    }
+
+    if (invoice.provider === 'asaas' && invoice.provider_id) {
+      try {
+        // Credencial vem do gate, que aceita tanto a integracao nova quanto
+        // as colunas antigas em `tenants` — antes so estas eram lidas aqui,
+        // e quem configurou pela tela de Integracoes ficava sem segunda via.
+        const asaas = await servicoAsaas(auth.tenantId)
+        if (asaas) {
+          const charge = await asaas.getCharge(invoice.provider_id)
+          if (charge.success && charge.data) {
+            const c = charge.data
+            if (c.bankSlipUrl) result.link_boleto = c.bankSlipUrl
+            if (c.invoiceUrl) result.link_pagamento = c.invoiceUrl
+            if (c.bankSlipUrl && c.bankSlipUrl !== invoice.link_boleto) {
+              await prisma.invoices.update({
+                where: { id: invoiceId }, data: { link_boleto: c.bankSlipUrl, updated_at: new Date() },
+              })
+            }
+          }
+        }
+      } catch (err) {
+        logger.warn({ err }, 'asaas getCharge falhou - retornando dados locais')
+      }
+    }
+
+    const link = await prisma.payment_links.findFirst({
+      where: { invoice_id: invoiceId, tenant_id: auth.tenantId, status: 'ativo' },
+      orderBy: { created_at: 'desc' },
+      select: { url: true, expires_at: true },
+    })
+    if (link) {
+      result.link_pagamento = link.url
+      result.link_expira_em = link.expires_at
+    }
+
+    success(res, result)
+  } catch (e) { next(e) }
+})
+
+clientPortalRouter.get('/portal/payments', async (req, res, next) => {
+  try {
+    const auth = await authenticate(req)
+    const params = listSchema.parse(req.query)
+
+    const totalRows = await prisma.$queryRaw<Array<{ total: bigint }>>`
+      SELECT COUNT(*) AS total
+      FROM payments p JOIN invoices i ON i.id = p.invoice_id
+      WHERE p.tenant_id = ${auth.tenantId} AND i.client_id = ${auth.client.id}
+    `
+    const total = Number(totalRows[0]?.total ?? 0)
+
+    const rows = await prisma.$queryRaw<Array<Record<string, unknown>>>`
+      SELECT p.id, p.valor, p.metodo, p.status, p.data_pagamento, p.created_at,
+             i.id AS fatura_id, i.vencimento AS fatura_vencimento, i.valor AS fatura_valor
+      FROM payments p JOIN invoices i ON i.id = p.invoice_id
+      WHERE p.tenant_id = ${auth.tenantId} AND i.client_id = ${auth.client.id}
+      ORDER BY p.data_pagamento DESC, p.created_at DESC
+      LIMIT ${params.per_page} OFFSET ${(params.page - 1) * params.per_page}
+    `
+    const items = rows.map((p) => ({
+      ...p,
+      valor: Number(p.valor ?? 0),
+      fatura_valor: Number(p.fatura_valor ?? 0),
+    }))
+
+    paginated(res, items, total, params.page, params.per_page)
+  } catch (e) { next(e) }
+})
+
+clientPortalRouter.get('/portal/subscription', async (req, res, next) => {
+  try {
+    const auth = await authenticate(req)
+    const sub = await prisma.subscriptions.findFirst({
+      where: { tenant_id: auth.tenantId, client_id: auth.client.id, status: 'ativa' },
+      orderBy: { created_at: 'desc' },
+      select: { id: true, valor: true, periodo: true, status: true, proximo_vencimento: true, created_at: true },
+    })
+    if (!sub) {
+      success(res, null, 'Nenhuma assinatura ativa.')
+      return
+    }
+    success(res, { ...sub, valor: Number(sub.valor) })
+  } catch (e) { next(e) }
+})

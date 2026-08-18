@@ -1,0 +1,80 @@
+  /* Tabela vira cartao: uma linha por registro, rotulo a esquerda e valor a
+   * direita. Antes daqui havia scroll horizontal com a primeira coluna fixa —
+   * funcionava, mas obrigava a arrastar de lado para ler qualquer coisa que
+   * nao fosse a placa, e no celular ninguem faz isso.
+   *
+   * Vertical e o eixo que sobra no telefone. Por isso TODA coluna reaparece,
+   * inclusive as que as faixas de largura tinham escondido. */
+  .ios-table-wrapper, .table-responsive {
+    overflow-x: visible;
+    margin: 0;
+    padding: 0;
+  }
+  /* No cartao nao ha coluna para o lado, entao nao ha para onde a seta levar. */
+  .ios-table-barra { display: none; }
+  .ios-table { min-width: 0; width: 100%; display: block; }
+  .ios-table thead { display: none; }
+  .ios-table tbody { display: block; }
+
+  .ios-table tr {
+    display: block;
+    padding: 12px 14px;
+    margin-bottom: 10px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md, 12px);
+    background: var(--color-surface-primary, #fff);
+  }
+  .ios-table tr:hover td { background: transparent; }
+
+  .ios-table td {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 6px 0;
+    border-bottom: none;
+    /* Mesma fonte da tabela. O cartao existe para NAO precisar diminuir
+     * letra nenhuma no telefone. */
+    font-size: 14px;
+    text-align: right;
+    /* No cartao o valor tem a linha inteira: nada de cortar com reticencias
+     * nem de segurar tudo numa linha so — aqui o espaco vertical e de graca e
+     * o nome do cliente cabe por extenso. */
+    min-width: 0;
+    max-width: none;
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .ios-table th { min-width: 0; }
+  /* O rotulo que o cabecalho deixou de mostrar. Sem ele o cartao vira uma
+   * pilha de valores soltos sem dizer o que cada um e. */
+  .ios-table td::before {
+    content: attr(data-label);
+    flex: 0 0 auto;
+    max-width: 45%;
+    /* Mesmo tamanho do cabecalho da tabela: o rotulo do cartao E o cabecalho,
+     * so que repetido em cada linha. */
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.4px;
+    text-transform: uppercase;
+    color: var(--color-text-secondary);
+    text-align: left;
+    padding-top: 2px;
+  }
+  /* Celula sem rotulo (as acoes) ocupa a linha inteira. */
+  .ios-table td[data-label=""]::before { content: none; }
+  .ios-table td[data-label=""] { justify-content: flex-end; padding-top: 10px; }
+  /* Valor vazio nao merece uma linha no cartao. */
+  .ios-table td[data-vazio="1"] { display: none !important; }
+
+  .ios-table td:first-child {
+    font-size: 16px;
+    font-weight: 600;
+    padding-bottom: 8px;
+    margin-bottom: 4px;
+    border-bottom: 0.5px solid var(--color-separator);
+  }
+  .ios-cell-sub { text-align: right; }

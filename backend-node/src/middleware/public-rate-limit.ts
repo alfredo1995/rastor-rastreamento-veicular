@@ -1,0 +1,69 @@
+import type { RequestHandler } from 'express'
+import { rateLimit } from '../core/security.js'
+import { HttpError } from '../core/response.js'
+
+/**
+ * Freio para as rotas PUBLICAS (sem autenticacao).
+ *
+ * Quatro rotas do sistema ficam abertas na internet por necessidade — o
+ * cliente final acessa sem login:
+ *
+ *   /contracts/sign/:token   assinatura digital de contrato
+ *   /portal/nps/:token       resposta da pesquisa de satisfacao
+ *   /portal/indique/:code    landing do programa de indicacao
+ *   /bot/webhook             webhook do WhatsApp
+ *
+ * Nenhuma tinha limite algum. Duas consequencias:
+ *
+ * 1. Enumeracao. Os tokens de contrato e NPS sao fortes (randomBytes de 32 e
+ *    24 bytes), mas o `referral_code` NAO e gerado por codigo nenhum — vem
+ *    preenchido de fora e pode ser curto e sequencial. Sem freio, varrer o
+ *    espaco de codigos e barato, e cada acerto revela nome de cliente e nome
+ *    da empresa.
+ *
+ * 2. Carga. Toda chamada vai ao banco. O webhook do bot e o pior caso: para
+ *    cada tenant com bot ativo ele roda um LIKE sobre uma expressao que
+ *    nenhum indice cobre.
+ *
+ * O limite e por IP, generoso o bastante para nao atrapalhar uso legitimo —
+ * um cliente abre o proprio contrato poucas vezes — e apertado o bastante
+ * para inviabilizar varredura. O bloqueio devolve 429 e, pelo tratador de
+ * erros, gera registro de acesso negado.
+ */
+
+export interface LimitePublico {
+  /** Nome da acao no contador. Separe por rota para nao misturar orcamentos. */
+  acao: string
+  tentativas: number
+  janelaSegundos: number
+}
+
+export function limitarRotaPublica(limite: LimitePublico): RequestHandler {
+  return async (req, _res, next) => {
+    try {
+      const ip = (req.headers['x-forwarded-for']?.toString().split(',')[0] ?? req.ip ?? '0.0.0.0').trim()
+      const permitido = await rateLimit(limite.acao, ip, limite.tentativas, limite.janelaSegundos)
+      if (!permitido) {
+        next(new HttpError(429, 'Muitas requisicoes. Tente novamente em alguns minutos.'))
+        return
+      }
+      next()
+    } catch (e) {
+      // rateLimit ja e fail-open internamente; se algo escapar, nao e o
+      // limitador que deve derrubar a requisicao.
+      next()
+    }
+  }
+}
+
+/**
+ * Limites por rota. Valores pensados no uso real de cada uma:
+ * assinar contrato e responder pesquisa sao acoes raras por pessoa; o webhook
+ * recebe rajadas legitimas do provedor de WhatsApp e precisa de folga maior.
+ */
+export const LIMITES = {
+  assinaturaContrato: { acao: 'pub_contrato', tentativas: 30, janelaSegundos: 300 },
+  pesquisaNps: { acao: 'pub_nps', tentativas: 30, janelaSegundos: 300 },
+  indicacao: { acao: 'pub_indicacao', tentativas: 20, janelaSegundos: 300 },
+  webhookBot: { acao: 'pub_bot', tentativas: 300, janelaSegundos: 60 },
+} as const

@@ -1,0 +1,146 @@
+# RASTOR - Stack para VPS Ubuntu 24.04
+# Subir: docker compose up -d --build
+# Logs:  docker compose logs -f api
+# Parar: docker compose down
+
+services:
+
+  mariadb:
+    image: mariadb:10.11
+    container_name: rastor-db
+    restart: unless-stopped
+    environment:
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-changeme_root}
+      MARIADB_DATABASE: ${DB_DATABASE:-tracktvo_rastor_v1}
+      MARIADB_USER: ${DB_USERNAME:-tracktvo_rastor_v1}
+      MARIADB_PASSWORD: ${DB_PASSWORD:-maxrastor_v1}
+    volumes:
+      - mariadb_data:/var/lib/mysql
+      - ./docker/mariadb/init:/docker-entrypoint-initdb.d:ro
+    ports:
+      # So no loopback. Util em dev; em prod a api fala pela rede do compose.
+      # A porta do HOST e variavel porque a VPS pode ja ter um MariaDB nativo
+      # ocupando a 3306 — foi o caso em 169.58.49.81, onde o bind falharia e o
+      # container nao subiria. Nesses servidores: DB_PORT_HOST=3307 no .env.
+      - "127.0.0.1:${DB_PORT_HOST:-3306}:3306"
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - rastor
+
+  # Destino da migracao. NAO sobe junto com o resto: esta atras do profile
+  # `postgres` justamente para nao ganhar um banco novo no ar sem alguem
+  # mandar. Para subir:  docker compose --profile postgres up -d postgres
+  #
+  # Enquanto DB_PROVIDER=mysql este container e inerte — a api nem abre conexao
+  # com ele. E de proposito: o corte tem que ser uma decisao, nao um efeito
+  # colateral de um `docker compose up`.
+  postgres:
+    image: postgres:16
+    container_name: rastor-pg
+    profiles: ["postgres"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${PG_USERNAME:-rastor}
+      # Sem default de proposito: vazio faz a imagem do postgres recusar a
+      # subir ("superuser password is not specified"), que e o comportamento
+      # certo para quem ligou o profile sem definir a senha. NAO usar `:?`
+      # aqui: o compose interpola o arquivo inteiro ao carregar, entao a
+      # variavel obrigatoria derrubaria tambem o `up` normal, sem o profile.
+      POSTGRES_PASSWORD: ${PG_PASSWORD:-}
+      POSTGRES_DB: ${PG_DATABASE:-rastor}
+      TZ: ${TZ:-America/Sao_Paulo}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      # So no loopback do host, como o mariadb. Em prod nao expor para fora.
+      # Porta variavel pelo mesmo motivo: pode haver PostgreSQL nativo.
+      - "127.0.0.1:${PG_PORT_HOST:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PG_USERNAME:-rastor} -d ${PG_DATABASE:-rastor}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - rastor
+
+  api:
+    build:
+      context: ./backend-node
+      dockerfile: Dockerfile
+    container_name: rastor-api
+    restart: unless-stopped
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      APP_KEY: ${APP_KEY}
+      # O sistema decide "hoje" pelo fuso do processo. Num container em UTC,
+      # das 21h a meia-noite ele ja considera o dia seguinte para o usuario
+      # brasileiro — o que desloca agenda, vencimento e regua de cobranca.
+      TZ: ${TZ:-America/Sao_Paulo}
+      # connection_limit: o padrao do Prisma e (nucleos x 2 + 1), cerca de 9
+      # conexoes contra as 151 que o MariaDB aceita. As requisicoes enfileiram
+      # esperando conexao enquanto a CPU fica ociosa.
+      DATABASE_URL: "mysql://${DB_USERNAME:-tracktvo_rastor_v1}:${DB_PASSWORD:-maxrastor_v1}@mariadb:3306/${DB_DATABASE:-tracktvo_rastor_v1}?connection_limit=${DB_POOL_LIMIT:-32}&pool_timeout=${DB_POOL_TIMEOUT:-20}"
+      # Corte para o PostgreSQL: trocar para `postgres` e reiniciar a api.
+      # Voltar atras e trocar de volta — o MariaDB continua intacto e populado.
+      # PG_HOST e o servico `postgres` deste arquivo; troque se o banco for
+      # externo. Sem PG_PASSWORD a URL nasce sem senha de proposito — melhor
+      # falhar a conexao do que carregar um default plausivel.
+      DB_PROVIDER: ${DB_PROVIDER:-mysql}
+      DATABASE_URL_POSTGRES: "postgresql://${PG_USERNAME:-rastor}:${PG_PASSWORD:-}@${PG_HOST:-postgres}:${PG_PORT:-5432}/${PG_DATABASE:-rastor}?connection_limit=${DB_POOL_LIMIT:-32}&pool_timeout=${DB_POOL_TIMEOUT:-20}"
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_TTL_MINUTES: ${JWT_TTL_MINUTES:-60}
+      JWT_REFRESH_TTL_MINUTES: ${JWT_REFRESH_TTL_MINUTES:-2880}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS}
+      HTTP_TLS_VERIFY_DEFAULT: ${HTTP_TLS_VERIFY_DEFAULT:-true}
+      # Trava global de escrita na plataforma de rastreamento. Ligada, nenhum
+      # PUT/POST/DELETE sai — nem de tela, nem de automacao, nem de bug.
+      # Obrigatoria enquanto o sistema apontar para a base de um cliente REAL:
+      # `PUT` la e substituicao total do objeto e nao existe desfazer.
+      TRACKING_SOMENTE_LEITURA: ${TRACKING_SOMENTE_LEITURA:-false}
+      PLATE_API_TOKEN: ${PLATE_API_TOKEN}
+      DB_UPDATE_TOKEN: ${DB_UPDATE_TOKEN}
+      UPLOADS_DIR: /app/storage/uploads
+    volumes:
+      - rastor_uploads:/app/storage/uploads
+    expose:
+      - "3000"
+    networks:
+      - rastor
+
+  web:
+    image: nginx:alpine
+    container_name: rastor-web
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      # SSL termina no nginx do HOST (que tambem serve vl01.trackmax.com.br).
+      # Aqui dentro do container o nginx so escuta HTTP em 80, exposto so em
+      # 127.0.0.1:8080 do host. O nginx host faz proxy 443 -> 8080.
+      - "127.0.0.1:8080:80"
+    volumes:
+      - ./docker/nginx/conf.d:/etc/nginx/conf.d:ro
+      - ./public:/var/www/rastor/public:ro
+      - rastor_uploads:/var/www/rastor/uploads:ro
+      - nginx_logs:/var/log/nginx
+    networks:
+      - rastor
+
+volumes:
+  mariadb_data:
+  postgres_data:
+  nginx_logs:
+  rastor_uploads:
+
+networks:
+  rastor:
+    driver: bridge

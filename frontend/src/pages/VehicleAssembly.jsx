@@ -1,0 +1,520 @@
+import { useState, useEffect, useCallback } from 'react'
+import api from '../services/api'
+import { copyToClipboard, MOTIVO_OPTIONS, removeAccents } from '../utils/formatting'
+import { getStatusBadge, Toast } from '../utils/ui'
+import PageSizeSelect, { lerPorPaginaSalvo, salvarPorPagina } from '../components/PageSizeSelect'
+
+const up = (v) => removeAccents(v || '').toUpperCase()
+
+export default function VehicleAssembly() {
+  const [assemblies, setAssemblies] = useState([])
+  const [meta, setMeta] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [page, setPage] = useState(1)
+  const [perPage, setPerPageState] = useState(lerPorPaginaSalvo)
+  const [search, setSearch] = useState('')
+  const [showModal, setShowModal] = useState(false)
+  const [available, setAvailable] = useState({ vehicles: [], devices: [], chips: [] })
+  const [loadingAvailable, setLoadingAvailable] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [formError, setFormError] = useState('')
+  const [toastMsg, setToastMsg] = useState('')
+  const [form, setForm] = useState({
+    vehicle_id: '',
+    device_id: '',
+    chip_id: '',
+    data_instalacao: new Date().toISOString().split('T')[0],
+  })
+
+  // Action modal (desmontar com motivo obrigatorio)
+  const [removeTarget, setRemoveTarget] = useState(null)
+  const [removing, setRemoving] = useState(false)
+  const [motivoTipo, setMotivoTipo] = useState('')
+  const [motivoDetalhe, setMotivoDetalhe] = useState('')
+
+  const copy = (text) => copyToClipboard(text, setToastMsg)
+
+  // Trocar o tamanho da pagina volta para a primeira: quem esta na pagina 8 e
+  // passa para 50 por pagina cairia numa pagina que nao existe mais.
+  const setPerPage = useCallback((n) => {
+    setPerPageState(n)
+    salvarPorPagina(n)
+    setPage(1)
+  }, [])
+
+  const fetchAssemblies = useCallback(async () => {
+    setLoading(true)
+    try {
+      const params = { page, per_page: perPage }
+      if (search) params.search = search
+      const { data } = await api.get('/vehicle-assembly', { params })
+      setAssemblies(data.data || [])
+      setMeta(data.meta || null)
+    } catch {
+      setAssemblies([])
+    } finally {
+      setLoading(false)
+    }
+  }, [page, perPage, search])
+
+  useEffect(() => { fetchAssemblies() }, [fetchAssemblies])
+
+  async function openModal() {
+    setShowModal(true)
+    setFormError('')
+    setForm({
+      vehicle_id: '',
+      device_id: '',
+      chip_id: '',
+      data_instalacao: new Date().toISOString().split('T')[0],
+    })
+    setLoadingAvailable(true)
+    try {
+      const { data } = await api.get('/vehicle-assembly/available')
+      setAvailable(data.data || { vehicles: [], devices: [], chips: [] })
+    } catch {
+      setAvailable({ vehicles: [], devices: [], chips: [] })
+    } finally {
+      setLoadingAvailable(false)
+    }
+  }
+
+  async function handleSave(e) {
+    e.preventDefault()
+    if (!form.vehicle_id || !form.device_id) {
+      setFormError('Selecione um veiculo e um dispositivo.')
+      return
+    }
+    setSaving(true)
+    setFormError('')
+    try {
+      const payload = { ...form }
+      if (!payload.chip_id) delete payload.chip_id
+      const { data } = await api.post('/vehicle-assembly', payload)
+      if (data.success) {
+        setShowModal(false)
+        fetchAssemblies()
+      } else {
+        setFormError(data.message || 'Erro ao montar.')
+      }
+    } catch (err) {
+      setFormError(err.response?.data?.message || 'Erro ao montar veiculo.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  function openRemoveModal(item) {
+    setRemoveTarget(item)
+    setMotivoTipo('')
+    setMotivoDetalhe('')
+  }
+
+  async function confirmRemove() {
+    if (!removeTarget || !motivoTipo) return
+    setRemoving(true)
+    try {
+      await api.delete(`/vehicle-assembly/${removeTarget.id}`, {
+        data: { motivo_tipo: motivoTipo, motivo_detalhe: motivoDetalhe },
+      })
+      setRemoveTarget(null)
+      fetchAssemblies()
+    } catch (err) {
+      alert(err.response?.data?.message || 'Erro ao desmontar.')
+    } finally {
+      setRemoving(false)
+    }
+  }
+
+  let searchTimer = null
+  function handleSearch(value) {
+    clearTimeout(searchTimer)
+    searchTimer = setTimeout(() => {
+      setPage(1)
+      setSearch(value)
+    }, 400)
+  }
+
+  const selectedVehicle = available.vehicles.find(v => String(v.id) === String(form.vehicle_id))
+  const selectedDevice = available.devices.find(d => String(d.id) === String(form.device_id))
+  const selectedChip = available.chips.find(c => String(c.id) === String(form.chip_id))
+
+  return (
+    <div>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, marginBottom: 20 }}>
+        <h1 className="app-page-title" style={{ marginBottom: 0 }}>Montar Veiculo</h1>
+        <button className="ios-btn ios-btn-primary" onClick={openModal}>
+          + Nova Montagem
+        </button>
+      </div>
+
+      <div className="ios-search">
+        <span className="ios-search-icon">Q</span>
+        <input
+          type="text"
+          placeholder="Buscar por placa, IMEI, cliente..."
+          defaultValue={search}
+          onChange={e => handleSearch(e.target.value)}
+        />
+      </div>
+
+      {loading ? (
+        <div className="ios-loading"><div className="ios-spinner" /></div>
+      ) : assemblies.length === 0 ? (
+        <div className="ios-card">
+          <div className="ios-empty">
+            <div className="ios-empty-icon">0</div>
+            <div className="ios-empty-title">Nenhuma montagem</div>
+            <div className="ios-empty-text">Clique em "+ Nova Montagem" para vincular veiculo + rastreador + chip</div>
+          </div>
+        </div>
+      ) : (
+        <>
+          {/* Cards de montagem */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))', gap: 16 }}>
+            {assemblies.map(item => (
+              <div key={item.id} className="ios-card" style={{ padding: 16 }}>
+                {/* Header com status */}
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                  {getStatusBadge(item.status)}
+                  {item.status === 'ativo' && (
+                    <button
+                      className="ios-btn ios-btn-destructive ios-btn-sm"
+                      onClick={() => openRemoveModal(item)}
+                    >
+                      Desmontar
+                    </button>
+                  )}
+                </div>
+
+                {/* Veiculo */}
+                <div
+                  style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 10, cursor: 'pointer' }}
+                  title="Clique para copiar placa"
+                  onClick={() => copy(item.placa)}
+                >
+                  <div style={{
+                    width: 36, height: 36, borderRadius: 8,
+                    background: 'var(--color-blue)', color: 'white',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    fontSize: 11, fontWeight: 700,
+                  }}>VE</div>
+                  <div>
+                    <div style={{ fontWeight: 600, fontSize: 15 }}>
+                      {item.placa || '-'}
+                    </div>
+                    <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
+                      {[item.marca, item.veiculo_modelo, item.ano].filter(Boolean).join(' ') || 'Veiculo'}
+                      {item.cor ? ` - ${item.cor}` : ''}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Dispositivo */}
+                <div
+                  style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 10, cursor: 'pointer' }}
+                  title="Clique para copiar IMEI"
+                  onClick={() => copy(item.imei)}
+                >
+                  <div style={{
+                    width: 36, height: 36, borderRadius: 8,
+                    background: 'var(--color-purple)', color: 'white',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    fontSize: 11, fontWeight: 700,
+                  }}>DI</div>
+                  <div>
+                    <div style={{ fontWeight: 600, fontSize: 15 }}>
+                      IMEI: {item.imei || '-'}
+                    </div>
+                    <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
+                      {[item.device_modelo, item.fabricante].filter(Boolean).join(' - ') || 'Dispositivo'}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Chip */}
+                <div
+                  style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 10, cursor: (item.chip_numero || item.iccid) ? 'pointer' : 'default' }}
+                  title={(item.chip_numero || item.iccid) ? 'Clique para copiar' : undefined}
+                  onClick={() => copy(item.chip_numero || item.iccid)}
+                >
+                  <div style={{
+                    width: 36, height: 36, borderRadius: 8,
+                    background: 'var(--color-pink)', color: 'white',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    fontSize: 11, fontWeight: 700,
+                  }}>CH</div>
+                  <div>
+                    <div style={{ fontWeight: 600, fontSize: 15 }}>
+                      {item.chip_numero || item.iccid || 'Sem chip'}
+                    </div>
+                    <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
+                      {item.operadora || '-'}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Cliente e data */}
+                <div style={{
+                  borderTop: '1px solid var(--color-separator)',
+                  paddingTop: 10, marginTop: 4,
+                  display: 'flex', justifyContent: 'space-between',
+                  fontSize: 13, color: 'var(--color-text-secondary)',
+                }}>
+                  <span>Cliente: {item.client_nome || '-'}</span>
+                  <span>{item.data_instalacao ? new Date(item.data_instalacao).toLocaleDateString('pt-BR') : '-'}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Pagination */}
+          {meta && meta.total > 0 && (
+            <div className="ios-pagination">
+              <span>{meta.from}-{meta.to} de {meta.total}</span>
+              <div className="ios-pagination-buttons">
+                <PageSizeSelect value={perPage} onChange={setPerPage} />
+                {meta.last_page > 1 && (
+                  <>
+                    <button
+                      className="ios-pagination-btn"
+                      disabled={meta.current_page <= 1}
+                      onClick={() => setPage(meta.current_page - 1)}
+                    >Anterior</button>
+                    <button
+                      className="ios-pagination-btn"
+                      disabled={meta.current_page >= meta.last_page}
+                      onClick={() => setPage(meta.current_page + 1)}
+                    >Proximo</button>
+                  </>
+                )}
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
+      {/* Modal de Nova Montagem */}
+      {showModal && (
+        <div className="ios-modal-overlay">
+          <div className="ios-modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 520 }}>
+            <div className="ios-modal-header">
+              <button className="ios-btn ios-btn-plain" onClick={() => setShowModal(false)}>Cancelar</button>
+              <h2>Montar Veiculo</h2>
+              <button
+                className="ios-btn ios-btn-plain"
+                style={{ fontWeight: 600 }}
+                onClick={handleSave}
+                disabled={saving}
+              >
+                {saving ? '...' : 'Montar'}
+              </button>
+            </div>
+            <div className="ios-modal-body">
+              {formError && (
+                <div style={{
+                  padding: '10px 14px', marginBottom: 16,
+                  background: 'rgba(255,59,48,0.08)', borderRadius: 8,
+                  fontSize: 14, color: 'var(--color-red)',
+                }}>
+                  {formError}
+                </div>
+              )}
+
+              {loadingAvailable ? (
+                <div className="ios-loading"><div className="ios-spinner" /></div>
+              ) : (
+                <form onSubmit={handleSave}>
+                  <div className="ios-list">
+                    {/* Veiculo */}
+                    <div className="ios-form-row">
+                      <label>Veiculo *</label>
+                      <select
+                        value={form.vehicle_id}
+                        onChange={e => setForm(f => ({ ...f, vehicle_id: e.target.value }))}
+                        required
+                      >
+                        <option value="">Selecione um veiculo</option>
+                        {available.vehicles.map(v => (
+                          <option key={v.id} value={v.id}>
+                            {v.placa} - {[v.marca, v.modelo, v.ano].filter(Boolean).join(' ')}
+                            {v.client_nome ? ` (${v.client_nome})` : ''}
+                          </option>
+                        ))}
+                      </select>
+                      {available.vehicles.length === 0 && (
+                        <div style={{ fontSize: 12, color: 'var(--color-orange)', marginTop: 4 }}>
+                          Nenhum veiculo disponivel. Todos ja estao montados ou inativos.
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Dispositivo */}
+                    <div className="ios-form-row">
+                      <label>Rastreador (Dispositivo) *</label>
+                      <select
+                        value={form.device_id}
+                        onChange={e => setForm(f => ({ ...f, device_id: e.target.value }))}
+                        required
+                      >
+                        <option value="">Selecione um rastreador</option>
+                        {available.devices.map(d => (
+                          <option key={d.id} value={d.id}>
+                            IMEI: {d.imei} - {[d.modelo, d.fabricante].filter(Boolean).join(' ')}
+                          </option>
+                        ))}
+                      </select>
+                      {available.devices.length === 0 && (
+                        <div style={{ fontSize: 12, color: 'var(--color-orange)', marginTop: 4 }}>
+                          Nenhum rastreador disponivel. Cadastre ou libere um dispositivo.
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Chip */}
+                    <div className="ios-form-row">
+                      <label>Chip (opcional)</label>
+                      <select
+                        value={form.chip_id}
+                        onChange={e => setForm(f => ({ ...f, chip_id: e.target.value }))}
+                      >
+                        <option value="">Sem chip</option>
+                        {available.chips.map(c => (
+                          <option key={c.id} value={c.id}>
+                            {c.numero || c.iccid} - {c.operadora || 'Operadora?'}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {/* Data instalacao */}
+                    <div className="ios-form-row">
+                      <label>Data Instalacao *</label>
+                      <input
+                        type="date"
+                        value={form.data_instalacao}
+                        onChange={e => setForm(f => ({ ...f, data_instalacao: e.target.value }))}
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  {/* Preview da montagem */}
+                  {(selectedVehicle || selectedDevice || selectedChip) && (
+                    <div style={{
+                      marginTop: 20, padding: 16, borderRadius: 12,
+                      background: 'var(--color-bg-tertiary)',
+                    }}>
+                      <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 12, color: 'var(--color-text-secondary)' }}>
+                        Preview da Montagem
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
+                        {selectedVehicle && (
+                          <div style={{
+                            padding: '8px 14px', borderRadius: 10,
+                            background: 'var(--color-blue)', color: 'white',
+                            fontSize: 13, fontWeight: 600, textAlign: 'center',
+                          }}>
+                            {selectedVehicle.placa}
+                            <div style={{ fontSize: 11, opacity: 0.8 }}>
+                              {[selectedVehicle.marca, selectedVehicle.modelo].filter(Boolean).join(' ')}
+                            </div>
+                          </div>
+                        )}
+                        <span style={{ fontSize: 18, color: 'var(--color-text-secondary)' }}>+</span>
+                        {selectedDevice && (
+                          <div style={{
+                            padding: '8px 14px', borderRadius: 10,
+                            background: 'var(--color-purple)', color: 'white',
+                            fontSize: 13, fontWeight: 600, textAlign: 'center',
+                          }}>
+                            {selectedDevice.imei}
+                            <div style={{ fontSize: 11, opacity: 0.8 }}>
+                              {selectedDevice.modelo || selectedDevice.fabricante || 'Rastreador'}
+                            </div>
+                          </div>
+                        )}
+                        {selectedChip && (
+                          <>
+                            <span style={{ fontSize: 18, color: 'var(--color-text-secondary)' }}>+</span>
+                            <div style={{
+                              padding: '8px 14px', borderRadius: 10,
+                              background: 'var(--color-pink)', color: 'white',
+                              fontSize: 13, fontWeight: 600, textAlign: 'center',
+                            }}>
+                              {selectedChip.numero || selectedChip.iccid}
+                              <div style={{ fontSize: 11, opacity: 0.8 }}>
+                                {selectedChip.operadora || 'Chip'}
+                              </div>
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </form>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Action Modal - Desmontar com motivo obrigatorio */}
+      {removeTarget && (
+        <div className="ios-modal-overlay">
+          <div className="ios-modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 440 }}>
+            <div className="ios-modal-header">
+              <button className="ios-btn ios-btn-plain" onClick={() => !removing && setRemoveTarget(null)} disabled={removing}>X</button>
+              <h2>Desmontar Veiculo</h2>
+              <div style={{ width: 44 }} />
+            </div>
+            <div className="ios-modal-body">
+              <div style={{ textAlign: 'center', marginBottom: 16 }}>
+                <div style={{ fontSize: 17, fontWeight: 600, marginBottom: 4 }}>{removeTarget.placa || `#${removeTarget.id}`}</div>
+                <div style={{ fontSize: 14, color: 'var(--color-text-secondary)' }}>
+                  IMEI: {removeTarget.imei || '-'}
+                </div>
+              </div>
+
+              <div style={{ marginBottom: 12 }}>
+                <label style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text-secondary)', display: 'block', marginBottom: 8 }}>Motivo *</label>
+                {MOTIVO_OPTIONS.map(opt => (
+                  <label key={opt.value} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 0', cursor: 'pointer', fontSize: 14 }}>
+                    <input
+                      type="radio"
+                      name="motivo_tipo_assembly"
+                      value={opt.value}
+                      checked={motivoTipo === opt.value}
+                      onChange={() => setMotivoTipo(opt.value)}
+                    />
+                    {opt.label}
+                  </label>
+                ))}
+              </div>
+              {motivoTipo === 'outros' && (
+                <div style={{ marginBottom: 12 }}>
+                  <textarea
+                    value={motivoDetalhe}
+                    onChange={e => setMotivoDetalhe(up(e.target.value))}
+                    placeholder="Descreva o motivo..."
+                    rows={3}
+                    style={{ width: '100%', borderRadius: 8, border: '1px solid var(--color-separator)', padding: 10, fontSize: 14, resize: 'vertical', textTransform: 'uppercase' }}
+                  />
+                </div>
+              )}
+
+              <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 16 }}>
+                <button className="ios-btn ios-btn-secondary" onClick={() => setRemoveTarget(null)} disabled={removing}>Cancelar</button>
+                <button className="ios-btn ios-btn-destructive" onClick={confirmRemove} disabled={removing || !motivoTipo}>
+                  {removing ? 'Desmontando...' : 'Confirmar Desmontagem'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <Toast message={toastMsg} />
+    </div>
+  )
+}

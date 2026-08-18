@@ -1,0 +1,371 @@
+// Agenda + Roteirizacao de Tecnicos (item 4 do roadmap).
+//
+// Endpoints:
+//   GET  /agenda?date_from=&date_to=&installer_id=
+//   GET  /agenda/week?date=YYYY-MM-DD
+//   POST /agenda/optimize   { date, installer_id }
+//   POST /agenda/reorder    { date, installer_id, ordered_so_ids }
+//   POST /agenda/confirm-d1 { date? }
+
+import { useState, useEffect, useCallback, useMemo } from 'react'
+import api from '../services/api'
+import PageHeader from '../components/PageHeader'
+
+const STATUS_COLOR = {
+  aberta:           '#5AC8FA',
+  agendada:         '#5856D6',
+  em_andamento:     '#FF9500',
+  aguardando_peca:  '#B8860B',
+  concluida:        '#34C759',
+  cancelada:        '#8E8E93',
+}
+
+const fmtDate = (d) => d ? new Date(d).toLocaleDateString('pt-BR') : '-'
+const todayISO = () => new Date().toISOString().slice(0, 10)
+const tomorrowISO = () => { const d = new Date(); d.setDate(d.getDate() + 1); return d.toISOString().slice(0, 10) }
+const addDaysISO = (iso, n) => { const d = new Date(iso); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10) }
+
+const card = { background: 'var(--color-bg-elevated, #fff)', borderRadius: 12, border: '1px solid var(--color-separator)', padding: '16px 18px' }
+
+function StatusPill({ status }) {
+  const c = STATUS_COLOR[status] ?? '#5AC8FA'
+  return (
+    <span style={{
+      padding: '2px 10px', borderRadius: 999, background: `${c}1A`, color: c,
+      fontWeight: 700, fontSize: 10, textTransform: 'uppercase', letterSpacing: 0.4,
+    }}>{status?.replace(/_/g, ' ')}</span>
+  )
+}
+
+function OsRow({ os, onAction }) {
+  return (
+    <div className="agenda-os-row" style={{
+      display: 'grid', gridTemplateColumns: '60px 1fr auto auto', gap: 12, alignItems: 'center',
+      padding: '12px 14px', borderBottom: '1px solid var(--color-separator)',
+    }}>
+      <div style={{ fontWeight: 700, fontSize: 18, color: '#007AFF', fontVariantNumeric: 'tabular-nums' }}>
+        {os.hora_agendada || '--:--'}
+      </div>
+      <div style={{ minWidth: 0 }}>
+        <div style={{ fontSize: 14, fontWeight: 600 }}>
+          {os.numero_os ? `OS ${os.numero_os} · ` : ''}{os.client_nome || '-'}
+        </div>
+        <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginTop: 2 }}>
+          {[os.tipo_servico?.replace(/_/g, ' '), os.vehicle_placa, os.endereco].filter(Boolean).join(' · ')}
+        </div>
+        {os.client_telefone && (
+          <div style={{ fontSize: 11, color: 'var(--color-text-secondary)', marginTop: 2 }}>
+            📞 {os.client_telefone}
+          </div>
+        )}
+      </div>
+      <StatusPill status={os.status} />
+      <button onClick={() => onAction(os)}
+        style={{ background: 'var(--color-orange)', color: '#fff', border: 'none', borderRadius: 6, padding: '6px 12px', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>
+        Editar
+      </button>
+    </div>
+  )
+}
+
+export default function Agenda() {
+  const [view, setView] = useState('day')   // 'day' | 'week'
+  const [date, setDate] = useState(todayISO)
+  const [installerId, setInstallerId] = useState('')
+  const [installers, setInstallers] = useState([])
+  const [items, setItems] = useState([])
+  const [weekData, setWeekData] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [editing, setEditing] = useState(null)
+  const [editForm, setEditForm] = useState({})
+  const [toast, setToast] = useState('')
+
+  const flash = (msg) => { setToast(msg); setTimeout(() => setToast(''), 1800) }
+
+  const loadInstallers = useCallback(async () => {
+    try {
+      const r = await api.get('/installers')
+      setInstallers((r.data.data || []).filter((i) => i.status === 'ativo'))
+    } catch { /* ok */ }
+  }, [])
+
+  const loadDay = useCallback(async () => {
+    setLoading(true)
+    setError('')
+    try {
+      const params = { date_from: date, date_to: date }
+      if (installerId) params.installer_id = installerId
+      const r = await api.get('/agenda', { params })
+      setItems(r.data.data || [])
+    } catch (err) {
+      setError(err.response?.data?.message || err.message || 'Erro')
+    } finally { setLoading(false) }
+  }, [date, installerId])
+
+  const loadWeek = useCallback(async () => {
+    setLoading(true)
+    setError('')
+    try {
+      const r = await api.get('/agenda/week', { params: { date } })
+      setWeekData(r.data.data)
+    } catch (err) {
+      setError(err.response?.data?.message || err.message || 'Erro')
+    } finally { setLoading(false) }
+  }, [date])
+
+  useEffect(() => { loadInstallers() }, [loadInstallers])
+  useEffect(() => {
+    if (view === 'day') loadDay()
+    else loadWeek()
+  }, [view, loadDay, loadWeek])
+
+  const itemsByInstaller = useMemo(() => {
+    const map = {}
+    for (const os of items) {
+      const key = os.installer_nome || 'Sem instalador'
+      if (!map[key]) map[key] = { installer_id: os.installer_id, items: [] }
+      map[key].items.push(os)
+    }
+    return map
+  }, [items])
+
+  async function handleOptimize(installerId) {
+    if (!installerId) {
+      setError('Otimizar exige selecionar um instalador específico')
+      return
+    }
+    setBusy(true)
+    try {
+      const r = await api.post('/agenda/optimize', { date, installer_id: installerId })
+      flash(`${r.data.data.total} OS reordenadas`)
+      await loadDay()
+    } catch (err) {
+      setError(err.response?.data?.message || 'Erro ao otimizar')
+    } finally { setBusy(false) }
+  }
+
+  async function handleConfirmD1() {
+    if (!confirm(`Disparar lembretes WhatsApp para clientes com OS em ${addDaysISO(date, 1)}?`)) return
+    setBusy(true)
+    try {
+      const r = await api.post('/agenda/confirm-d1', { date: addDaysISO(date, 1) })
+      flash(`${r.data.data.enfileirados} lembretes enfileirados de ${r.data.data.total_os} OS`)
+    } catch (err) {
+      setError(err.response?.data?.message || 'Erro')
+    } finally { setBusy(false) }
+  }
+
+  function openEdit(os) {
+    setEditing(os)
+    setEditForm({
+      data_agendada: os.data_agendada ? String(os.data_agendada).slice(0, 10) : date,
+      hora_agendada: os.hora_agendada || '08:00',
+      installer_id: os.installer_id || '',
+      status: os.status,
+      observacoes: os.observacoes || '',
+    })
+  }
+
+  async function saveEdit() {
+    if (!editing) return
+    setBusy(true)
+    try {
+      await api.put(`/service-orders/${editing.id}`, editForm)
+      setEditing(null)
+      flash('OS atualizada')
+      await loadDay()
+    } catch (err) {
+      setError(err.response?.data?.message || 'Erro')
+    } finally { setBusy(false) }
+  }
+
+  return (
+    <div>
+      <PageHeader
+        title="Agenda de Técnicos"
+        subtitle="Roteirização e confirmação automática D-1"
+        icon="AG"
+        color="orange"
+        right={
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+            <input type="date" value={date} onChange={(e) => setDate(e.target.value)}
+              style={{ padding: '8px 12px', borderRadius: 10, border: '1px solid var(--color-separator)', fontSize: 14, minWidth: 160 }} />
+            {view === 'day' && (
+              <select value={installerId} onChange={(e) => setInstallerId(e.target.value)}
+                style={{ padding: '8px 12px', borderRadius: 10, border: '1px solid var(--color-separator)', fontSize: 14, minWidth: 180 }}>
+                <option value="">Todos instaladores</option>
+                {installers.map((i) => <option key={i.id} value={i.id}>{i.nome}</option>)}
+              </select>
+            )}
+            <button className="ios-btn ios-btn-secondary" onClick={() => setView(view === 'day' ? 'week' : 'day')}>
+              {view === 'day' ? 'Ver Semana' : 'Ver Dia'}
+            </button>
+            <button className="ios-btn ios-btn-primary" onClick={handleConfirmD1} disabled={busy}>
+              {busy ? '...' : 'Confirmar D-1 (lembretes WhatsApp)'}
+            </button>
+          </div>
+        }
+      />
+
+      {error && (
+        <div style={{ ...card, borderColor: '#FF3B30', background: 'rgba(255,59,48,0.06)', marginBottom: 16, padding: 12 }}>
+          <div style={{ color: '#FF3B30', fontWeight: 600 }}>{error}</div>
+        </div>
+      )}
+
+      {loading ? (
+        <div style={{ ...card, textAlign: 'center', padding: 40 }}>
+          <div className="ios-spinner" style={{ margin: '0 auto 12px' }} />
+          <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Carregando agenda...</div>
+        </div>
+      ) : view === 'week' && weekData ? (
+        <WeekView data={weekData} onSelectDate={(d) => { setDate(d); setView('day') }} />
+      ) : view === 'day' ? (
+        Object.keys(itemsByInstaller).length === 0 ? (
+          <div style={{ ...card, textAlign: 'center', padding: 40 }}>
+            <div style={{ fontSize: 14, color: 'var(--color-text-secondary)' }}>Nenhuma OS agendada para {fmtDate(date)}</div>
+          </div>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            {Object.entries(itemsByInstaller).map(([nome, group]) => (
+              <div key={nome} style={card}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, paddingBottom: 12, borderBottom: '1px solid var(--color-separator)' }}>
+                  <div>
+                    <div style={{ fontSize: 14, fontWeight: 700 }}>{nome}</div>
+                    <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
+                      {group.items.length} OS · {fmtDate(date)}
+                    </div>
+                  </div>
+                  {group.installer_id && (
+                    <button onClick={() => handleOptimize(group.installer_id)} disabled={busy}
+                      style={{ background: 'rgba(0,122,255,0.1)', color: '#007AFF', border: '1px solid #007AFF', borderRadius: 8, padding: '6px 14px', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>
+                      Otimizar Rota
+                    </button>
+                  )}
+                </div>
+                <div style={{ marginLeft: -18, marginRight: -18 }}>
+                  {group.items.map((os) => (
+                    <OsRow key={os.id} os={os} onAction={openEdit} />
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        )
+      ) : null}
+
+      <div style={{ ...card, marginTop: 16, fontSize: 12, color: 'var(--color-text-secondary)', lineHeight: 1.7 }}>
+        <strong style={{ color: 'var(--color-text)' }}>Otimização de Rota:</strong> ordena as OS do dia por endereço (alfabético) e atribui horários sequenciais começando às 08:00, 1h por OS. Para roteirização real com cálculo de distância (Google Distance Matrix ou OSRM), basta plugar o cálculo nos handlers do backend e enriquecer o endereço com lat/lon.
+        <br /><br />
+        <strong style={{ color: 'var(--color-text)' }}>Confirmação D-1:</strong> percorre OS agendadas para a data alvo (default: amanhã), monta mensagem WhatsApp personalizada (cliente, hora, técnico, endereço) e enfileira em <code>whatsapp_queue</code>. O envio real depende do worker WhatsApp ativo nas integrações do tenant.
+      </div>
+
+      {/* MODAL EDIT */}
+      {editing && (
+        <div className="ios-modal-overlay" onClick={() => setEditing(null)}>
+          <div className="ios-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 480 }}>
+            <div className="ios-modal-header">
+              <button className="ios-btn ios-btn-plain" onClick={() => setEditing(null)}>Cancelar</button>
+              <h2>OS {editing.numero_os || editing.id}</h2>
+              <button className="ios-btn ios-btn-plain" style={{ fontWeight: 600 }} onClick={saveEdit} disabled={busy}>
+                {busy ? '...' : 'Salvar'}
+              </button>
+            </div>
+            <div className="ios-modal-body">
+              <div style={{ marginBottom: 14, fontSize: 13, color: 'var(--color-text-secondary)' }}>
+                {editing.client_nome} · {editing.endereco || '-'}
+              </div>
+              <div className="ios-list">
+                <div className="ios-form-row"><label>Data</label><input type="date" value={editForm.data_agendada || ''} onChange={(e) => setEditForm({ ...editForm, data_agendada: e.target.value })} /></div>
+                <div className="ios-form-row"><label>Hora</label><input type="time" value={editForm.hora_agendada || ''} onChange={(e) => setEditForm({ ...editForm, hora_agendada: e.target.value })} /></div>
+                <div className="ios-form-row">
+                  <label>Instalador</label>
+                  <select value={editForm.installer_id || ''} onChange={(e) => setEditForm({ ...editForm, installer_id: e.target.value })}>
+                    <option value="">-</option>
+                    {installers.map((i) => <option key={i.id} value={i.id}>{i.nome}</option>)}
+                  </select>
+                </div>
+                <div className="ios-form-row">
+                  <label>Status</label>
+                  <select value={editForm.status || 'agendada'} onChange={(e) => setEditForm({ ...editForm, status: e.target.value })}>
+                    <option value="aberta">Aberta</option>
+                    <option value="agendada">Agendada</option>
+                    <option value="em_andamento">Em andamento</option>
+                    <option value="aguardando_peca">Aguardando peça</option>
+                    <option value="concluida">Concluída</option>
+                    <option value="cancelada">Cancelada</option>
+                  </select>
+                </div>
+                <div className="ios-form-row"><label>Observações</label><textarea rows={3} value={editForm.observacoes || ''} onChange={(e) => setEditForm({ ...editForm, observacoes: e.target.value })} /></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {toast && (
+        <div style={{ position: 'fixed', bottom: 24, left: '50%', transform: 'translateX(-50%)', background: 'rgba(0,0,0,0.85)', color: '#fff', padding: '10px 18px', borderRadius: 999, fontSize: 13, fontWeight: 500, zIndex: 9999 }}>
+          {toast}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function WeekView({ data, onSelectDate }) {
+  const grid = data.grid
+  const installers = data.installers
+  const days = data.days
+
+  // Mapa: installer_id -> date -> qtd
+  const map = {}
+  for (const g of grid) {
+    if (!map[g.installer_id]) map[g.installer_id] = {}
+    map[g.installer_id][g.date] = g.qtd
+  }
+
+  return (
+    <div style={{ ...card, padding: 0, overflowX: 'auto' }}>
+      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, minWidth: 800 }}>
+        <thead>
+          <tr style={{ background: 'var(--color-bg-secondary, #f5f5f7)' }}>
+            <th style={{ padding: '10px 14px', textAlign: 'left', fontSize: 11, fontWeight: 700, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.4, position: 'sticky', left: 0, background: 'var(--color-bg-secondary, #f5f5f7)' }}>
+              Instalador
+            </th>
+            {days.map((d) => (
+              <th key={d} style={{ padding: '10px 14px', textAlign: 'center', fontSize: 11, fontWeight: 700, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.4 }}>
+                <button onClick={() => onSelectDate(d)} style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: 'inherit' }}>
+                  {new Date(d + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit' }).replace('.', '')}
+                </button>
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {installers.map((i) => (
+            <tr key={i.id} style={{ borderTop: '1px solid var(--color-separator)' }}>
+              <td style={{ padding: '10px 14px', fontWeight: 600, position: 'sticky', left: 0, background: 'var(--color-bg-elevated, #fff)' }}>{i.nome}</td>
+              {days.map((d) => {
+                const qtd = map[i.id]?.[d] || 0
+                return (
+                  <td key={d} style={{ padding: '10px 14px', textAlign: 'center' }}>
+                    {qtd > 0 ? (
+                      <button onClick={() => onSelectDate(d)} style={{
+                        background: '#007AFF', color: '#fff', border: 'none', borderRadius: 999,
+                        padding: '4px 12px', fontSize: 12, fontWeight: 700, cursor: 'pointer',
+                      }}>{qtd}</button>
+                    ) : (
+                      <span style={{ color: 'var(--color-text-secondary)', fontSize: 12 }}>-</span>
+                    )}
+                  </td>
+                )
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}

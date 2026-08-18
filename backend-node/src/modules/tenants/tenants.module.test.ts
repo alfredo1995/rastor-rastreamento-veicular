@@ -1,0 +1,261 @@
+import { describe, it, expect, beforeAll, afterAll } from 'vitest'
+import { createHash } from 'node:crypto'
+import { subirApi, type ApiDeTeste } from '../../test-support/api.js'
+import { criarTenantVizinho, removerTenantVizinho, type TenantVizinho } from '../../test-support/dois-tenants.js'
+import { itensDa } from '../../test-support/contrato-crud.js'
+import { prisma } from '../../config/database.js'
+import { encode } from '../../core/jwt.js'
+
+/**
+ * Empresas (tenants) — modulo de plataforma, exclusivo do super_admin.
+ *
+ * E a fronteira mais alta do sistema: quem cria, altera ou lista empresas ve
+ * e controla TODOS os clientes da plataforma. Um admin de empresa que
+ * alcance essas rotas deixa de estar contido no proprio tenant.
+ *
+ * Cobre tambem o token do portal, que autentica o app de rastreamento contra
+ * a API publica da empresa: ele precisa ser gravado apenas como hash, e o
+ * texto puro so pode aparecer uma vez, na resposta da geracao.
+ */
+
+let api: ApiDeTeste
+let tokenSuper: string
+let vizinho: TenantVizinho
+
+beforeAll(async () => {
+  api = await subirApi()
+  await api.autenticar() // token de admin de tenant (o caso que deve ser barrado)
+
+  // Token do super_admin que ja existe no seed. O perfil efetivo vem do banco
+  // — o middleware recarrega o usuario — entao emitir o token aqui equivale a
+  // fazer login com ele, sem precisar da senha.
+  const su = await prisma.users.findFirst({
+    where: { perfil: 'super_admin' }, select: { id: true },
+  })
+  if (!su) throw new Error('sem super_admin no banco — rode o seed')
+  tokenSuper = await encode({ sub: Number(su.id), tenant_id: null, perfil: 'super_admin' })
+
+  vizinho = await criarTenantVizinho()
+})
+
+afterAll(async () => {
+  await removerTenantVizinho(vizinho)
+  await api.encerrar()
+})
+
+describe('admin de empresa nao alcanca a plataforma', () => {
+  const rotas: Array<[string, string]> = [
+    ['GET', '/api/admin/tenants'],
+    ['GET', '/api/admin/stats'],
+    ['GET', `/api/admin/tenants/1`],
+  ]
+
+  for (const [metodo, rota] of rotas) {
+    it(`${metodo} ${rota} devolve 403`, async () => {
+      const r = await api.chamar(metodo as 'GET', rota)
+      expect(r.status).toBe(403)
+    })
+  }
+
+  it('nao cria empresa', async () => {
+    const r = await api.post('/api/admin/tenants', {
+      empresa_nome: 'Empresa Invasora', cnpj: '11.111.111/1111-11', email: 'x@y.com',
+    })
+    expect(r.status).toBe(403)
+
+    const criada = await prisma.tenants.findFirst({ where: { empresa_nome: 'Empresa Invasora' } })
+    expect(criada, 'admin de tenant conseguiu criar empresa').toBeNull()
+  })
+
+  it('nao altera outra empresa', async () => {
+    const r = await api.put(`/api/admin/tenants/${vizinho.tenantId}`, { empresa_nome: 'INVADIDA' })
+    expect(r.status).toBe(403)
+
+    const depois = await prisma.tenants.findUnique({ where: { id: vizinho.tenantId } })
+    expect(depois!.empresa_nome).not.toBe('INVADIDA')
+  })
+
+  it('nao gera token de portal de outra empresa', async () => {
+    // Esse token autentica o app contra a API publica da empresa: gerar um
+    // para o vizinho seria obter acesso aos dados dele.
+    const r = await api.post(`/api/admin/tenants/${vizinho.tenantId}/generate-portal-token`, {})
+    expect(r.status).toBe(403)
+  })
+
+  it('nao apaga empresa', async () => {
+    const r = await api.delete(`/api/admin/tenants/${vizinho.tenantId}`)
+    expect(r.status).toBe(403)
+
+    const aindaExiste = await prisma.tenants.findUnique({ where: { id: vizinho.tenantId } })
+    expect(aindaExiste, 'admin de tenant apagou uma empresa').not.toBeNull()
+  })
+})
+
+describe('super_admin opera a plataforma', () => {
+  it('lista as empresas', async () => {
+    const r = await api.get('/api/admin/tenants', { token: tokenSuper })
+    expect(r.status).toBe(200)
+    expect(itensDa(r.json).length).toBeGreaterThan(0)
+  })
+
+  it('ve as estatisticas da plataforma', async () => {
+    const r = await api.get('/api/admin/stats', { token: tokenSuper })
+    expect(r.status).toBe(200)
+    expect(r.json.success).toBe(true)
+  })
+
+  it('abre uma empresa pelo id', async () => {
+    const r = await api.get(`/api/admin/tenants/${vizinho.tenantId}`, { token: tokenSuper })
+    expect(r.status).toBe(200)
+  })
+
+  it('404 para empresa inexistente', async () => {
+    const r = await api.get('/api/admin/tenants/99999999', { token: tokenSuper })
+    expect(r.status).toBe(404)
+  })
+
+  it('recusa empresa sem os campos obrigatorios', async () => {
+    const r = await api.post('/api/admin/tenants', { empresa_nome: 'Sem CNPJ' }, { token: tokenSuper })
+    expect(r.status).toBeGreaterThanOrEqual(400)
+    expect(r.json.success).toBe(false)
+  })
+})
+
+describe('token do portal', () => {
+  it('e devolvido em texto puro apenas na geracao, e gravado so como hash', async () => {
+    const r = await api.post(`/api/admin/tenants/${vizinho.tenantId}/generate-portal-token`, {},
+      { token: tokenSuper })
+    expect(r.status).toBe(200)
+
+    const emTextoPuro = r.json.data.portal_api_token ?? r.json.data.token
+    expect(emTextoPuro, 'a geracao precisa devolver o token uma vez').toBeTruthy()
+    expect(String(emTextoPuro).length).toBeGreaterThanOrEqual(32)
+
+    const t = await prisma.tenants.findUnique({
+      where: { id: vizinho.tenantId },
+      select: { portal_api_token: true, portal_api_token_hash: true },
+    })
+
+    // O hash e o que autentica; o texto puro nao pode ficar guardado.
+    expect(t!.portal_api_token_hash, 'hash nao foi gravado').toBeTruthy()
+    expect(t!.portal_api_token_hash).toBe(createHash('sha256').update(String(emTextoPuro)).digest('hex'))
+    expect(t!.portal_api_token, 'token ficou em texto puro no banco').toBeFalsy()
+  })
+
+  it('gera token diferente a cada chamada', async () => {
+    const a = await api.post(`/api/admin/tenants/${vizinho.tenantId}/generate-portal-token`, {}, { token: tokenSuper })
+    const b = await api.post(`/api/admin/tenants/${vizinho.tenantId}/generate-portal-token`, {}, { token: tokenSuper })
+    const tokenA = a.json.data.portal_api_token ?? a.json.data.token
+    const tokenB = b.json.data.portal_api_token ?? b.json.data.token
+    expect(tokenA).not.toBe(tokenB)
+  })
+
+  it('a consulta da empresa nao devolve o token nem o hash', async () => {
+    const r = await api.get(`/api/admin/tenants/${vizinho.tenantId}`, { token: tokenSuper })
+    expect(r.status).toBe(200)
+    expect(r.texto, 'hash do token exposto na resposta').not.toMatch(/portal_api_token_hash/)
+  })
+})
+
+/**
+ * Bairro e CEP existem no banco e na edicao, e faltavam na CRIACAO: quem
+ * cadastrava a empresa mandando os dois perdia ambos em silencio, com resposta
+ * 200, e so descobria abrindo o cadastro depois. Achado ao cadastrar uma
+ * empresa real.
+ */
+describe('cadastro de empresa preserva o endereco inteiro', () => {
+  it('bairro e cep sobrevivem a criacao', async () => {
+    const sufixo = String(Date.now()).slice(-9)
+    const r = await api.post('/api/admin/tenants', {
+      empresa_nome: `ENDERECO TESTE ${sufixo}`,
+      cnpj: `11.${sufixo.slice(0, 3)}.${sufixo.slice(3, 6)}/0001-${sufixo.slice(6, 8)}`,
+      email: `endereco.${sufixo}@teste.local`,
+      endereco: 'AVENIDA JOAQUIM CONSTANTINO, 4851',
+      bairro: 'PARQUE CEDRAL',
+      cep: '19067-550',
+      cidade: 'PRESIDENTE PRUDENTE',
+      estado: 'SP',
+      admin_nome: 'Administrador',
+      admin_email: `admin.endereco.${sufixo}@teste.local`,
+      admin_senha: 'SenhaDeTeste@2026',
+    }, { token: tokenSuper })
+
+    expect(r.status).toBe(201)
+    expect(r.json.data.bairro, 'bairro descartado na criacao').toBe('PARQUE CEDRAL')
+    expect(r.json.data.cep, 'cep descartado na criacao').toBe('19067-550')
+
+    const id = BigInt(r.json.data.id)
+    await prisma.users.deleteMany({ where: { tenant_id: id } })
+    await prisma.tenants.delete({ where: { id } })
+  })
+})
+
+/**
+ * Credencial da plataforma na tela de edicao.
+ *
+ * A leitura devolvia os campos como estao no banco — com prefixo ENC: e texto
+ * cifrado. O operador via "ENC:mSlwgAEplSRY..." no lugar do email, e o botao
+ * "Testar Conexao" mandava esse texto como credencial para a plataforma, que
+ * recusava. O erro exibido acusava a CONTA ("Perfil sem permissao") quando o
+ * problema era a credencial nunca ter sido decifrada.
+ */
+describe('credencial da plataforma na edicao da empresa', () => {
+  let empresaId: bigint
+
+  beforeAll(async () => {
+    const sufixo = String(Date.now()).slice(-9)
+    const r = await api.post('/api/admin/tenants', {
+      empresa_nome: `CREDENCIAL TESTE ${sufixo}`,
+      cnpj: `22.${sufixo.slice(0, 3)}.${sufixo.slice(3, 6)}/0001-${sufixo.slice(6, 8)}`,
+      email: `cred.${sufixo}@teste.local`,
+      modo_operacao: 'api',
+      api_plataforma: 'trackmax',
+      api_url: 'https://exemplo.invalido',
+      api_email: 'operador@plataforma.com',
+      api_senha: 'SenhaDaPlataforma@2026',
+      admin_nome: 'Administrador',
+      admin_email: `admin.cred.${sufixo}@teste.local`,
+      admin_senha: 'SenhaDeTeste@2026',
+    }, { token: tokenSuper })
+    empresaId = BigInt(r.json.data.id)
+  })
+
+  afterAll(async () => {
+    await prisma.users.deleteMany({ where: { tenant_id: empresaId } })
+    await prisma.tenants.delete({ where: { id: empresaId } })
+  })
+
+  it('o email volta legivel, e nao o texto cifrado', async () => {
+    const r = await api.get(`/api/admin/tenants/${empresaId}`, { token: tokenSuper })
+
+    expect(r.json.data.api_email).toBe('operador@plataforma.com')
+    expect(r.json.data.api_email).not.toMatch(/^ENC:/)
+  })
+
+  it('a senha nao volta para o navegador, nem cifrada', async () => {
+    const r = await api.get(`/api/admin/tenants/${empresaId}`, { token: tokenSuper })
+
+    expect(r.json.data.api_senha).toBe('')
+    expect(r.texto).not.toContain('SenhaDaPlataforma@2026')
+    expect(r.json.data.api_senha_definido, 'a tela precisa saber que existe senha gravada').toBe(true)
+  })
+
+  it('salvar sem digitar a senha NAO apaga a que esta gravada', async () => {
+    // E o que a tela faz ao editar qualquer outro campo: devolve senha vazia.
+    const r = await api.put(`/api/admin/tenants/${empresaId}`, {
+      telefone: '(18) 3333-4444',
+      api_senha: '',
+    }, { token: tokenSuper })
+    expect(r.status).toBe(200)
+
+    const noBanco = await prisma.tenants.findUnique({ where: { id: empresaId } })
+    expect(noBanco?.api_senha, 'a credencial da plataforma foi apagada').toBeTruthy()
+    expect(noBanco?.api_senha).toMatch(/^ENC:/)
+  })
+
+  it('a credencial continua cifrada no banco', async () => {
+    const noBanco = await prisma.tenants.findUnique({ where: { id: empresaId } })
+    expect(noBanco?.api_email).toMatch(/^ENC:/)
+    expect(noBanco?.api_senha).toMatch(/^ENC:/)
+  })
+})

@@ -1,0 +1,387 @@
+import { useState } from 'react'
+import useCrud from '../hooks/useCrud'
+import { removeAccents, copyToClipboard, MOTIVO_OPTIONS, actionBtnStyle } from '../utils/formatting'
+import { getStatusBadge, Toast } from '../utils/ui'
+
+const up = (v) => removeAccents(v || '').toUpperCase()
+
+export default function PlatformPlans() {
+  const crud = useCrud('/admin/platform-plans')
+  const [showModal, setShowModal] = useState(false)
+  const [editing, setEditing] = useState(null)
+  const [formData, setFormData] = useState({})
+  const [saving, setSaving] = useState(false)
+  const [formError, setFormError] = useState('')
+  const [filterPlat, setFilterPlat] = useState('')
+  const [toastMsg, setToastMsg] = useState('')
+  // Action modal
+  const [showActionModal, setShowActionModal] = useState(false)
+  const [actionType, setActionType] = useState('')
+  const [actionItem, setActionItem] = useState(null)
+  const [actionSaving, setActionSaving] = useState(false)
+  const [motivoTipo, setMotivoTipo] = useState('')
+  const [motivoDetalhe, setMotivoDetalhe] = useState('')
+
+  const copy = (text) => copyToClipboard(text, setToastMsg)
+
+  function openCreate() {
+    setEditing(null)
+    setFormData({ plataforma: 'trackmax' })
+    setFormError('')
+    setShowModal(true)
+  }
+
+  function openEdit(item) {
+    setEditing(item)
+    setFormData({ ...item })
+    setFormError('')
+    setShowModal(true)
+  }
+
+  async function handleSave(e) {
+    if (e) e.preventDefault()
+    setSaving(true)
+    setFormError('')
+
+    try {
+      const result = editing
+        ? await crud.update(editing.id, formData)
+        : await crud.create(formData)
+
+      if (result.success) {
+        setShowModal(false)
+      } else {
+        setFormError(result.message || 'Erro ao salvar')
+      }
+    } catch (err) {
+      const msg = err.response?.data?.message || 'Erro ao salvar'
+      const errors = err.response?.data?.errors
+      if (errors) {
+        const firstErr = Object.values(errors)[0]
+        setFormError(Array.isArray(firstErr) ? firstErr[0] : firstErr)
+      } else {
+        setFormError(msg)
+      }
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  function openAction(type, item) {
+    setActionType(type)
+    setActionItem(item)
+    setMotivoTipo('')
+    setMotivoDetalhe('')
+    setShowActionModal(true)
+  }
+
+  async function handleAction() {
+    if ((actionType === 'inactivate' || actionType === 'delete') && !motivoTipo) return
+    setActionSaving(true)
+    try {
+      if (actionType === 'inactivate') {
+        await crud.update(actionItem.id, { status: actionItem._novoStatus || 'inativo' })
+      } else if (actionType === 'reactivate') {
+        await crud.update(actionItem.id, { status: 'ativo' })
+      } else if (actionType === 'delete') {
+        await crud.remove(actionItem.id)
+      }
+      setShowActionModal(false)
+      setShowModal(false)
+    } catch (err) {
+      alert(err.response?.data?.message || 'Erro ao executar acao')
+    } finally {
+      setActionSaving(false)
+    }
+  }
+
+  function handleField(key, value) {
+    setFormData(prev => {
+      const next = { ...prev, [key]: value }
+      if ((key === 'valor' || key === 'max_veiculos') && next.max_veiculos > 0 && next.valor > 0) {
+        next.valor_por_veiculo = (parseFloat(next.valor) / parseInt(next.max_veiculos)).toFixed(2)
+      }
+      return next
+    })
+  }
+
+  const trackmax = (crud.items || []).filter(i => filterPlat ? i.plataforma === filterPlat : true)
+    .filter(i => i.plataforma === 'trackmax')
+  const traccar = (crud.items || []).filter(i => filterPlat ? i.plataforma === filterPlat : true)
+    .filter(i => i.plataforma === 'traccar')
+
+  function renderTable(title, items, color) {
+    if (filterPlat && items.length === 0) return null
+    return (
+      <div style={{ marginBottom: 24 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+          <div style={{ width: 10, height: 10, borderRadius: '50%', background: color }} />
+          <h2 style={{ fontSize: 17, fontWeight: 600, margin: 0 }}>{title}</h2>
+          <span style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>({items.length} planos)</span>
+        </div>
+        <div className="ios-card" style={{ overflow: 'visible' }}>
+          <table className="ios-table" style={{ width: '100%', whiteSpace: 'nowrap', tableLayout: 'auto' }}>
+            <thead>
+              <tr>
+                <th>Plano</th>
+                <th>Max Veiculos</th>
+                <th>Valor/Mes</th>
+                <th>R$/Veiculo</th>
+                <th>Empresas</th>
+                <th>Status</th>
+                <th>Acoes</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map(item => (
+                <tr key={item.id}>
+                  <td style={{ fontWeight: 500, cursor: 'pointer' }} title="Clique para copiar" onClick={() => copy(item.nome)}>{item.nome}</td>
+                  <td style={{ cursor: 'pointer' }} title="Clique para copiar" onClick={() => copy(item.max_veiculos)}>{parseInt(item.max_veiculos).toLocaleString('pt-BR')}</td>
+                  <td style={{ cursor: 'pointer' }} title="Clique para copiar" onClick={() => copy(`R$ ${parseFloat(item.valor).toFixed(2)}`)}>R$ {parseFloat(item.valor).toFixed(2)}</td>
+                  <td style={{ cursor: 'pointer' }} title="Clique para copiar" onClick={() => copy(`R$ ${parseFloat(item.valor_por_veiculo).toFixed(2)}`)}>R$ {parseFloat(item.valor_por_veiculo).toFixed(2)}</td>
+                  <td>{item.tenants_count || 0}</td>
+                  <td>{getStatusBadge(item.status)}</td>
+                  <td>
+                    <div style={{ display: 'flex', gap: 5 }}>
+                      <button onClick={() => openEdit(item)} title="Editar" style={actionBtnStyle('var(--color-orange)')}>E</button>
+                      <button onClick={() => openAction('delete', item)} title="Excluir" style={actionBtnStyle('var(--color-red)')}>X</button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+              {items.length === 0 && (
+                <tr><td colSpan="7" style={{ textAlign: 'center', padding: 20, color: 'var(--color-text-secondary)' }}>Nenhum plano</td></tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
+        <h1 className="app-page-title" style={{ marginBottom: 0 }}>Planos da Plataforma</h1>
+        <button className="ios-btn ios-btn-primary" onClick={openCreate}>
+          + Novo Plano
+        </button>
+      </div>
+
+      <div style={{ display: 'flex', gap: 8, marginBottom: 20 }}>
+        {['', 'trackmax', 'traccar'].map(p => (
+          <button
+            key={p}
+            className={`ios-btn ios-btn-sm ${filterPlat === p ? 'ios-btn-primary' : 'ios-btn-secondary'}`}
+            onClick={() => setFilterPlat(p)}
+          >
+            {p === '' ? 'Todos' : p === 'trackmax' ? 'TrackMax' : 'Traccar'}
+          </button>
+        ))}
+      </div>
+
+      {crud.loading ? (
+        <div className="ios-loading"><div className="ios-spinner" /></div>
+      ) : (
+        <>
+          {(!filterPlat || filterPlat === 'trackmax') && renderTable('TrackMax', trackmax, 'var(--color-blue)')}
+          {(!filterPlat || filterPlat === 'traccar') && renderTable('Traccar', traccar, 'var(--color-green)')}
+        </>
+      )}
+
+      {/* ════════════════ ACTION MODAL (Inativar / Reativar / Excluir) ════════════════ */}
+      {showActionModal && (
+        <div className="ios-modal-overlay">
+          <div className="ios-modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 440 }}>
+            <div className="ios-modal-header">
+              <button className="ios-btn ios-btn-plain" onClick={() => setShowActionModal(false)}>X</button>
+              <h2>
+                {actionType === 'inactivate' ? `Alterar Status - ${(actionItem?._novoStatus || 'INATIVO').toUpperCase()}`
+                  : actionType === 'reactivate' ? 'Reativar Plano'
+                  : 'Excluir Plano'}
+              </h2>
+              <div style={{ width: 44 }} />
+            </div>
+            <div className="ios-modal-body">
+              <div style={{ marginBottom: 16, fontSize: 14, color: 'var(--color-text-secondary)' }}>
+                {actionType === 'reactivate' ? (
+                  <span>Deseja reativar o plano <strong>"{actionItem?.nome}"</strong>?</span>
+                ) : actionType === 'inactivate' ? (
+                  <span>Alterar status do plano <strong>"{actionItem?.nome}"</strong> para <strong>{(actionItem?._novoStatus || 'inativo').toUpperCase()}</strong>?</span>
+                ) : (
+                  <>
+                    <span>Excluir permanentemente o plano <strong>"{actionItem?.nome}"</strong>?</span>
+                    <br /><span style={{ color: 'var(--color-red)', fontWeight: 600 }}>Esta acao nao pode ser desfeita.</span>
+                  </>
+                )}
+              </div>
+
+              {(actionType === 'inactivate' || actionType === 'delete') && (
+                <>
+                  <div style={{ marginBottom: 12 }}>
+                    <label style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text-secondary)', display: 'block', marginBottom: 8 }}>Motivo *</label>
+                    {MOTIVO_OPTIONS.map(opt => (
+                      <label key={opt.value} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 0', cursor: 'pointer', fontSize: 14 }}>
+                        <input type="radio" name="motivo_tipo_pp" value={opt.value} checked={motivoTipo === opt.value} onChange={() => setMotivoTipo(opt.value)} />
+                        {opt.label}
+                      </label>
+                    ))}
+                  </div>
+                  {motivoTipo === 'outros' && (
+                    <div style={{ marginBottom: 12 }}>
+                      <textarea value={motivoDetalhe} onChange={e => setMotivoDetalhe(up(e.target.value))} placeholder="Descreva o motivo..." rows={3}
+                        style={{ width: '100%', borderRadius: 8, border: '1px solid var(--color-separator)', padding: 10, fontSize: 14, resize: 'vertical', textTransform: 'uppercase' }} />
+                    </div>
+                  )}
+                </>
+              )}
+
+              <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 16 }}>
+                <button className="ios-btn ios-btn-secondary" onClick={() => setShowActionModal(false)}>Cancelar</button>
+                {actionType === 'reactivate' ? (
+                  <button className="ios-btn" style={{ background: 'var(--color-green)', color: '#fff' }} onClick={handleAction} disabled={actionSaving}>
+                    {actionSaving ? '...' : 'Reativar'}
+                  </button>
+                ) : actionType === 'delete' ? (
+                  <button className="ios-btn ios-btn-destructive" onClick={handleAction} disabled={actionSaving || !motivoTipo}>
+                    {actionSaving ? '...' : 'Excluir'}
+                  </button>
+                ) : (
+                  <button className="ios-btn" style={{ background: 'var(--color-orange)', color: '#fff' }} onClick={handleAction} disabled={actionSaving || !motivoTipo}>
+                    {actionSaving ? '...' : `Confirmar ${(actionItem?._novoStatus || 'INATIVO').toUpperCase()}`}
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ════════════════ EDIT/CREATE MODAL ════════════════ */}
+      {showModal && (
+        <div className="ios-modal-overlay">
+          <div className="ios-modal" onClick={e => e.stopPropagation()}>
+            <div className="ios-modal-header">
+              <button className="ios-btn ios-btn-plain" onClick={() => setShowModal(false)}>Cancelar</button>
+              <h2>{editing ? 'Editar Plano' : 'Novo Plano'}</h2>
+              <button className="ios-btn ios-btn-plain" style={{ fontWeight: 600 }} onClick={handleSave} disabled={saving}>
+                {saving ? '...' : 'Salvar'}
+              </button>
+            </div>
+            <div className="ios-modal-body">
+              {formError && (
+                <div style={{
+                  padding: '10px 14px', marginBottom: 16,
+                  background: 'rgba(255,59,48,0.08)', borderRadius: 8,
+                  fontSize: 14, color: 'var(--color-red)',
+                }}>
+                  {formError}
+                </div>
+              )}
+
+              <div className="ios-list">
+                <div className="ios-form-row">
+                  <label>Plataforma</label>
+                  <select
+                    value={formData.plataforma || 'trackmax'}
+                    onChange={e => handleField('plataforma', e.target.value)}
+                    style={{ flex: 1, padding: '8px 12px', border: 'none', background: 'transparent', fontSize: 15 }}
+                  >
+                    <option value="trackmax">TrackMax</option>
+                    <option value="traccar">Traccar</option>
+                  </select>
+                </div>
+                <div className="ios-form-row">
+                  <label>Nome do Plano</label>
+                  <input
+                    type="text" placeholder="Ex: Plano 100 Placas"
+                    value={formData.nome || ''}
+                    onChange={e => handleField('nome', up(e.target.value))}
+                    required
+                    style={{ textTransform: 'uppercase' }}
+                  />
+                </div>
+                <div className="ios-form-row">
+                  <label>Max Veículos</label>
+                  <input
+                    type="number" placeholder="50"
+                    value={formData.max_veiculos || ''}
+                    onChange={e => handleField('max_veiculos', e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="ios-form-row">
+                  <label>Valor Mensal (R$)</label>
+                  <input
+                    type="number" step="0.01" placeholder="100.00"
+                    value={formData.valor || ''}
+                    onChange={e => handleField('valor', e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="ios-form-row">
+                  <label>R$/Veículo</label>
+                  <input
+                    type="text"
+                    value={formData.valor_por_veiculo ? `R$ ${parseFloat(formData.valor_por_veiculo).toFixed(2)}` : '-'}
+                    readOnly
+                    style={{ color: 'var(--color-text-secondary)' }}
+                  />
+                </div>
+              </div>
+
+              {/* Status (somente ao editar) */}
+              {editing && (
+                <>
+                  <div className="ios-list" style={{ marginTop: 12 }}>
+                    <div className="ios-form-row">
+                      <label>Status</label>
+                      <select
+                        value={formData.status || 'ativo'}
+                        onChange={e => {
+                          const novoStatus = e.target.value
+                          const statusAtual = formData.status || 'ativo'
+                          if (novoStatus !== 'ativo' && novoStatus !== statusAtual) {
+                            setActionType('inactivate')
+                            setActionItem({ ...editing, _novoStatus: novoStatus })
+                            setMotivoTipo('')
+                            setMotivoDetalhe('')
+                            setShowActionModal(true)
+                          } else {
+                            setFormData(prev => ({ ...prev, status: novoStatus }))
+                          }
+                        }}
+                      >
+                        <option value="ativo">ATIVO</option>
+                        <option value="inativo">INATIVO</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {editing.status && editing.status !== 'ativo' && (
+                    <div style={{ marginTop: 16 }}>
+                      <button
+                        className="ios-btn"
+                        style={{
+                          width: '100%', padding: '14px', fontSize: 15,
+                          background: 'rgba(52,199,89,0.1)', color: 'var(--color-green)',
+                          border: '1px solid rgba(52,199,89,0.3)', borderRadius: 10, fontWeight: 600,
+                        }}
+                        onClick={() => openAction('reactivate', editing)}
+                        type="button"
+                      >
+                        Reativar Plano
+                      </button>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      <Toast message={toastMsg} />
+    </div>
+  )
+}

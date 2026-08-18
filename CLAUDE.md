@@ -1,0 +1,610 @@
+# RASTOR V6.2 - ERP SaaS Multi-Tenant para Rastreamento Veicular
+
+## Stack Tecnologica
+
+**Backend Node (em producao desde 2026-05-08):**
+- Node 22 LTS + TypeScript 5.7 strict + Express 5 + Prisma 5
+- Auth: JWT HS256 + bcrypt cost 12 (compat com PHP)
+- Crypto: AES-256-CBC (compat bit-a-bit com PHP via prefixo `ENC:`)
+- HTTP Client: undici
+- Testing: Vitest
+
+**Backend PHP (legado, ainda no cPanel):**
+- PHP 8.1.33 puro (sem framework, sem Composer) em LiteSpeed/cPanel
+- Codigo em `api/`, mantido para nao quebrar producao do cPanel atual
+
+**Frontend Web (PWA):**
+- React 19 + Vite 7 + Cupertino (iOS) Design - pills/capsules iPhone-style
+- baseURL `/api`, BrowserRouter sem basename (deploy em painel.rastor.com.br)
+- PWA standalone: manifest, service worker offline, apple-touch-icon, safe-area insets
+- Mobile-ready: drawer com overlay+blur, touch targets >=44pt, tabelas scroll horizontal sticky, modais sheet fullscreen
+
+**Mobile App (React Native):**
+- Pasta `mobile/` com Expo SDK 54 + RN 0.81 + TypeScript
+- React Navigation Drawer + native-stack + AsyncStorage + axios
+- Mesma API (`painel.rastor.com.br/api`) e JWT do web
+- Bundle id `com.trackmax.rastor` para iOS/Android
+- 30+ telas portadas usando `<ListScreen>` generico (componentes-base em `mobile/src/components/`)
+- Drawer com secoes coloridas iguais ao painel web
+- **Como adicionar nova tela:** ver `memory/mobile_padrao_porte.md` (3 passos: api factory + ListScreen one-liner + registro no drawer)
+- Detalhes em `memory/mobile_react_native.md`
+
+**Banco e infra:**
+- MariaDB 10.11
+- Docker Compose (`rastor-db` + `rastor-api` + `rastor-web`)
+- VPS Ubuntu 24.04 `169.58.49.81` (desde 14/08/2026; compartilhada com outros sites do host)
+- Nginx do host faz SSL (Let's Encrypt) e proxy 443 -> `127.0.0.1:8080` do container
+
+## Deploy producao
+
+- **URL:** https://painel.rastor.com.br
+- **Detalhes operacionais:** ver `memory/vps_acesso.md` (servidor ATUAL) e
+  `memory/deploy_vps_2026_05_08.md` (historico do primeiro deploy)
+- **Codigo nao chega por git pull:** `git archive HEAD | ssh rastor-tec "tar -x -C /opt/rastor"`,
+  depois `docker compose up -d --build api` — o container roda o codigo da imagem.
+- **Stack viva em:** `/opt/rastor` na VPS
+- **Subir:** `cd /opt/rastor && docker compose up -d`
+- **Logs:** `docker compose logs -f api`
+
+## Estrutura do Projeto
+```
+rastor-v1/
+├── api/                               # Backend PHP Puro
+│   ├── index.php                      # Entry point + definicao de rotas
+│   ├── autoload.php                   # PSR-4 autoloader proprio
+│   ├── .htaccess                      # Rewrite para index.php
+│   ├── test.html                      # Painel de testes da API
+│   ├── config/
+│   │   ├── app.php                    # JWT, CORS, configs gerais
+│   │   └── database.php              # Credenciais PDO
+│   ├── core/                          # Framework proprio (12 classes)
+│   │   ├── Auth.php                   # Estado usuario autenticado (static)
+│   │   ├── Crypto.php                 # AES-256-CBC encrypt/decrypt (ENC: prefix)
+│   │   ├── Database.php               # PDO Singleton
+│   │   ├── Debug.php                  # Debug F12 (queries, timeline, memory)
+│   │   ├── Env.php                    # Parser .env + auto-decrypt ENC: values
+│   │   ├── JWT.php                    # HS256 encode/decode/refresh
+│   │   ├── Model.php                  # ORM base: CRUD, paginate, tenant scope
+│   │   ├── Request.php                # HTTP Request (body, query, headers, bearer)
+│   │   ├── Response.php               # JSON responses + debug injection
+│   │   ├── Router.php                 # REST router: groups, middleware, closures
+│   │   ├── Security.php               # Rate limiting + injection scanner + WAF
+│   │   └── Validator.php              # Validacao (required, email, unique, exists...)
+│   ├── migrations.php                  # Sistema de migrations via browser
+│   ├── controllers/                   # 40 Controllers REST
+│   │   ├── AuthController.php         # login (rate limited), logout, refresh, me
+│   │   ├── TenantController.php       # CRUD tenants + stats + modo_operacao/api
+│   │   ├── PlatformPlanController.php # CRUD planos plataforma (super_admin)
+│   │   ├── BulkImportController.php   # Importacao em lote via planilha (super_admin)
+│   │   ├── DashboardController.php    # 18 KPIs + uso veiculos/plano
+│   │   ├── UserController.php         # CRUD + bcrypt + email unique
+│   │   ├── ClientController.php       # CRUD + payments/history/tickets/notes/vehicles/inactivate/reactivate/check-duplicate
+│   │   ├── VehicleController.php      # CRUD + client JOIN + limite plano + delete 3 opcoes
+│   │   ├── DeviceController.php       # CRUD + assign()
+│   │   ├── ServiceOrderController.php # CRUD + finish/cancel + items/checklist/photos
+│   │   ├── InvoiceController.php      # CRUD + markAsPaid + calculate + overdue + Asaas
+│   │   ├── ExpenseController.php      # CRUD contas a pagar (7 categorias)
+│   │   ├── CashflowController.php     # Fluxo de caixa consolidado
+│   │   ├── PlanController.php         # CRUD
+│   │   ├── SellerController.php       # CRUD + ranking + commissions + pay
+│   │   ├── InstallerController.php    # CRUD
+│   │   ├── InstallationPointController.php # CRUD pontos de instalacao
+│   │   ├── ContractController.php     # CRUD templates + generate + sign + WhatsApp
+│   │   ├── SupportTicketController.php # CRUD + reply + close
+│   │   ├── NotificationController.php # CRUD + unreadCount
+│   │   ├── ChipController.php         # CRUD chips de operadora
+│   │   ├── DeviceModelController.php  # CRUD modelos de rastreador
+│   │   ├── FornecedorController.php   # CRUD fornecedores de rastreadores
+│   │   ├── ApnController.php          # CRUD APNs (Access Point Name)
+│   │   ├── OperadoraController.php    # CRUD operadoras de telefonia
+│   │   ├── PacoteMbController.php     # CRUD pacotes de dados MB
+│   │   ├── TecnologiaController.php   # CRUD tecnologias de rastreamento
+│   │   ├── TrackingController.php     # positions, events, history, command
+│   │   ├── GeofenceController.php     # CRUD cercas virtuais + veiculos
+│   │   ├── ReportController.php       # financial, sellers, installations, clients
+│   │   ├── AutomationController.php   # bloqueio, faturas, WhatsApp notifications
+│   │   ├── WhatsAppController.php     # status, qrcode, send, history
+│   │   ├── BotController.php          # Webhook + respostas automaticas
+│   │   ├── PlateController.php        # Consulta placas via wdapi2 + cache
+│   │   ├── SyncController.php         # Sincronizacao com plataforma (Traccar/TrackMax)
+│   │   ├── VehicleAssemblyController.php # Montar Veiculo (device+chip+vehicle)
+│   │   ├── MigrationController.php    # Migracao de dados de plataformas
+│   │   ├── TenantSettingsController.php   # Config do tenant (multa, juros, pix, bot)
+│   │   ├── TenantIntegrationsController.php # CRUD integracoes + test
+│   │   └── WebhookController.php      # Asaas/MercadoPago/PayTrackMax
+│   ├── middleware/                    # 3 Middlewares
+│   │   ├── AuthMiddleware.php         # JWT + user load + super_admin support
+│   │   ├── TenantMiddleware.php       # Tenant check + super_admin bypass
+│   │   └── ProfileMiddleware.php      # Role-based access (profile:super_admin)
+│   ├── models/                        # 16 Models (extends Core\Model)
+│   │   ├── Tenant.php                 # multiTenant=false (+modo_operacao, api_*)
+│   │   ├── PlatformPlan.php           # multiTenant=false, planos por plataforma
+│   │   ├── User.php, Client.php, Vehicle.php, Device.php
+│   │   ├── DeviceAssignment.php, Plan.php, Seller.php
+│   │   ├── Installer.php, Invoice.php, ServiceOrder.php
+│   │   ├── Expense.php, SupportTicket.php, ContractTemplate.php
+│   │   └── Notification.php
+│   ├── services/                      # 4 Servicos externos
+│   │   ├── HttpClient.php             # cURL wrapper (Accept: application/json auto)
+│   │   ├── billing/AsaasService.php
+│   │   ├── tracking/TraccarService.php
+│   │   └── whatsapp/WhatsAppService.php
+│   └── sql/
+│       ├── rastor_v2_schema.sql       # Schema completo V2 (todas tabelas + seeder)
+│       ├── platform_plans.sql         # 12 planos pre-cadastrados
+│       ├── migration_v4.sql           # installation_points
+│       ├── migration_v5.sql           # geofences, contracts, position_history
+│       └── create_super_admin.sql     # SQL avulso para super admin
+├── frontend/                          # React + Vite
+│   ├── vite.config.js                 # base: /sistemas/rastor/rastor_v1/
+│   ├── src/
+│   │   ├── main.jsx                   # Entry point + BrowserRouter
+│   │   ├── App.jsx                    # Routes + PrivateRoute + SmartDashboard
+│   │   ├── styles/cupertino.css       # Design system iOS (700+ lines)
+│   │   ├── services/api.js            # Axios + JWT interceptors
+│   │   ├── contexts/AuthContext.jsx   # Auth state (login/logout/localStorage)
+│   │   ├── hooks/useCrud.js           # Reusable CRUD hook
+│   │   ├── components/
+│   │   │   ├── Layout.jsx             # Sidebar + Topbar + Outlet
+│   │   │   ├── Sidebar.jsx            # Condicional: admin vs tenant menu
+│   │   │   ├── Topbar.jsx             # Glass-effect topbar
+│   │   │   └── CrudPage.jsx           # Reusable CRUD page component
+│   │   └── pages/                     # 30+ paginas
+│   │       ├── Login.jsx
+│   │       ├── Dashboard.jsx          # 8 KPIs + barra uso veiculos/plano
+│   │       ├── AdminDashboard.jsx     # 5 KPIs plataforma (super_admin)
+│   │       ├── Tenants.jsx            # CRUD empresas + modo manual/api
+│   │       ├── PlatformPlans.jsx      # CRUD planos por plataforma (super_admin)
+│   │       ├── BulkImport.jsx         # Migrar em lote via planilha (super_admin)
+│   │       ├── Vehicles.jsx           # CRUD + consulta placa + delete 3 opcoes + reativar
+│   │       ├── VehicleAssembly.jsx    # Montar veiculo (device+chip+vehicle)
+│   │       ├── Sync.jsx               # Sincronizacao com plataforma
+│   │       ├── Clients.jsx             # CRUD customizado + duplicidade + inativar/reativar/excluir com motivo + ver veiculos + historico + cadastro ficticio
+│   │       ├── Devices.jsx, Chips.jsx, DeviceModels.jsx
+│   │       ├── Fornecedores.jsx, Apns.jsx, Operadoras.jsx, PacotesMb.jsx, Tecnologias.jsx
+│   │       ├── Plans.jsx, ServiceOrders.jsx, Invoices.jsx, Expenses.jsx
+│   │       ├── Cashflow.jsx, Sellers.jsx, Installers.jsx, Users.jsx
+│   │       ├── Tracking.jsx, Geofences.jsx, Contracts.jsx
+│   │       ├── WhatsApp.jsx, SupportTickets.jsx, Notifications.jsx
+│   │       ├── Reports.jsx, Automations.jsx, Settings.jsx
+│   │       ├── Integrations.jsx, InstallationPoints.jsx, Migration.jsx
+├── public/                            # Build output (Vite -> aqui)
+│   ├── index.html
+│   └── assets/                        # JS + CSS minificados
+├── .htaccess                          # Root: WAF + security headers + SPA routing + API proxy
+├── .env                               # APP_KEY + credenciais AES-256 criptografadas (ENC:)
+└── deploy/                            # ZIPs versionados
+```
+
+## API Endpoints (195+ rotas)
+
+### Publicas
+| Metodo | URI | Handler |
+|--------|-----|---------|
+| GET | /api/ | Info da API (version, status) |
+| POST | /api/auth/login | AuthController::login |
+| POST | /api/webhooks/payments | WebhookController::payments |
+| POST | /api/bot/webhook | BotController::webhook (WhatsApp bot) |
+| GET | /api/contracts/sign/:token | ContractController::signPage |
+| POST | /api/contracts/sign/:token | ContractController::sign |
+
+### Super Admin (middleware: auth + profile:super_admin)
+| Base URI | Controller | Metodos |
+|----------|------------|---------|
+| /api/admin/stats | TenantController | GET stats |
+| /api/admin/tenants | TenantController | CRUD |
+| /api/admin/platform-plans | PlatformPlanController | CRUD |
+| /api/admin/bulk-import | BulkImportController | POST import |
+
+### CRUD Resources (GET, POST, GET/:id, PUT/:id, DELETE/:id)
+| Base URI | Controller | Perfis | Extras |
+|----------|------------|--------|--------|
+| /api/users | UserController | admin | - |
+| /api/clients | ClientController | admin,financeiro,supervisor,vendedor | payments, history, tickets, notes, vehicles, check-duplicate, inactivate, reactivate |
+| /api/vehicles | VehicleController | admin,supervisor | limite plano, delete 3 acoes |
+| /api/devices | DeviceController | admin,supervisor | POST /{id}/assign |
+| /api/service-orders | ServiceOrderController | admin,supervisor,instalador | finish, cancel, items, checklist, photos |
+| /api/invoices | InvoiceController | admin,financeiro | pay, calculate, overdue, Asaas auto |
+| /api/expenses | ExpenseController | admin,financeiro | POST /{id}/pay |
+| /api/plans | PlanController | admin | - |
+| /api/sellers | SellerController | admin,supervisor,vendedor | ranking, commissions, pay |
+| /api/installers | InstallerController | admin,supervisor | - |
+| /api/installation-points | InstallationPointController | admin,supervisor | - |
+| /api/contracts | ContractController | admin | generate, signed, send-whatsapp |
+| /api/support-tickets | SupportTicketController | admin,suporte | reply, close |
+| /api/chips | ChipController | admin,supervisor | - |
+| /api/device-models | DeviceModelController | admin,supervisor | - |
+| /api/geofences | GeofenceController | admin,supervisor | vehicles add/remove |
+| /api/fornecedores | FornecedorController | admin,supervisor | - |
+| /api/apns | ApnController | admin,supervisor | JOIN operadora |
+| /api/operadoras | OperadoraController | admin,supervisor | - |
+| /api/pacotes-mb | PacoteMbController | admin,supervisor | JOIN operadora |
+| /api/tecnologias | TecnologiaController | admin,supervisor | - |
+
+### Endpoints Especiais (admin)
+| Metodo | URI | Handler |
+|--------|-----|---------|
+| GET/PUT | /api/settings | TenantSettingsController (config tenant) |
+| CRUD+test | /api/integrations | TenantIntegrationsController |
+| GET/PUT | /api/bot/config | BotController (config bot) |
+| GET | /api/cashflow | CashflowController |
+| GET | /api/tracking/* | TrackingController (positions, history, events) |
+| POST | /api/tracking/command | TrackingController::sendCommand |
+| GET | /api/reports/* | ReportController (financial, sellers, installations, clients) |
+| GET | /api/whatsapp/* | WhatsAppController (status, qrcode, history) |
+| POST | /api/whatsapp/send | WhatsAppController::send |
+| POST | /api/automations/* | AutomationController (6 endpoints) |
+| GET | /api/notifications | NotificationController (CRUD + unreadCount) |
+| GET | /api/plates/lookup | PlateController (consulta placa + cache) |
+| GET | /api/plates/saldo | PlateController (saldo creditos API) |
+| GET/POST | /api/sync/* | SyncController (status, test, execute) |
+| GET/POST/DELETE | /api/vehicle-assembly/* | VehicleAssemblyController |
+| GET/POST | /api/migration/* | MigrationController (plataformas, test, read, execute) |
+
+## Perfis de Usuario
+- `super_admin` - Gestao da plataforma, CRUD tenants (tenant_id=NULL)
+- `admin` - Acesso total dentro do tenant
+- `financeiro` - Contas a receber/pagar
+- `supervisor` - Acompanhamento vendas/instalacoes
+- `vendedor` - Cadastro clientes, comissoes
+- `instalador` - Ordens de servico
+- `suporte` - Tickets de suporte
+
+## Banco de Dados (~60 tabelas)
+- Schema: `api/sql/rastor_v2_schema.sql`
+- **Multi-Tenant:** tenants (modo_operacao, api_*), tenant_settings, tenant_integrations
+- **Usuarios:** users (tenant_id nullable), user_permissions, user_sessions
+- **CRM:** clients (id_externo, usuario_plataforma, tipo_cadastro), client_contacts, client_notes, client_status_history (motivo_tipo), client_leads
+- **Planos Plataforma:** platform_plans (plataforma, nome, max_veiculos, valor, valor_por_veiculo)
+- **Veiculos:** vehicles (ano_fabricacao, ano_modelo, tipo_veiculo, combustivel, municipio, uf), vehicle_documents
+- **Dispositivos/Rastreadores:** device_models, devices, chips, device_assignments, fornecedores, apns, operadoras, pacotes_mb, tecnologias
+- **Rastreamento:** tracking_accounts, tracking_devices, last_positions, tracking_events, tracking_commands, sms_templates
+- **Tecnico:** plans, plan_vehicle, installers, service_orders, service_order_items, service_order_photos, service_order_checklists, technical_history
+- **Vendas:** sellers, seller_sales, seller_commissions
+- **Financeiro:** invoices, payments, subscriptions, payment_links, billing_providers, expenses, cashflow
+- **Rastreamento extra:** geofences, geofence_vehicles, position_history
+- **Contratos:** contract_templates, contracts (assinatura digital)
+- **Cache:** plate_cache (consulta de placas)
+- **Suporte:** support_tickets, support_messages
+- **Notificacoes:** notifications, whatsapp_queue, whatsapp_history, audit_logs, api_logs, reports, files
+
+## Deploy e Servidor
+- **URL:** https://trackmax.com.br/sistemas/rastor/rastor_v1
+- **PHP:** 8.1.33 (LiteSpeed SAPI)
+- **DB:** tracktvo_rastor_v1 @ localhost
+- **Deploy:** ZIP via cPanel File Manager (upload + extract)
+- **Versao atual:** v5.5.0
+- **DB Migrations:** /api/migrations.php (browser)
+
+## Credenciais
+- **Super Admin:** super@rastor.com.br / Super@2025
+- **Admin Demo:** admin@rastor.com.br / Admin@2025
+- **Tenant Demo:** RASTOR Demo (CNPJ: 00.000.000/0001-00)
+
+## Convencoes de Codigo
+- **Namespaces:** Core\, Models\, Controllers\, Middleware\, Services\
+- **Models:** PascalCase singular (Client, ServiceOrder)
+- **Tabelas:** snake_case plural (clients, service_orders)
+- **Senhas:** password_hash(PASSWORD_BCRYPT, cost=12) - NUNCA base64
+- **Validacao:** Validator::check() nos controllers
+- **Respostas:** Response::success(), Response::error(), Response::paginated()
+- **Controllers:** (Request $request, Router $router): void
+- **Router handler:** array [Controller::class, 'method'] ou Closure
+- **Frontend:** Cupertino (iOS) design, useCrud hook, CrudPage component
+- **HTTP externo:** SEMPRE enviar header Accept: application/json em todas chamadas cURL
+
+## Historico de Versoes
+
+### v6.2.0 (2026-05-09) - Porte completo RN + bug fix routers
+- **Bug fix critico** no backend Node: `Router.use(middleware)` SEM path em routers montados com `api.use(router)` capturava todas as requests `/api/*`. O primeiro router com middleware no `app.ts` (tenantsRouter com requireProfile super_admin) interceptava tudo, retornando 403 em /api/clients, /api/vehicles, etc. Fix: 37 arquivos `.routes.ts` mudaram `Router.use(mws)` para `Router.use('/path-prefix', mws)`. Detalhes em `memory/bug_router_use_2026_05_09.md`.
+- **Componentes-base RN**: `Screen`, `Header`, `ListItem`, `ListScreen`, `SearchBar`, `FilterChips`, `States` (Loading/Empty/Error). Toda nova tela vira one-liner reutilizando esses.
+- **API client mobile** estendido com 25 listadores (clients, vehicles, devices, chips, sellers, invoices, expenses, plans, contracts, etc) + singletons (dashboard, cashflow, reports, settings, integrations, sync, whatsapp). Factory `createListResource<T>(path)` desempacota envelope automaticamente.
+- **DrawerNavigator** customizado com secoes coloridas iguais ao painel web (CRM, Dispositivos, Cadastros, Rastreamento, Operacional, Financeiro, Comunicacao, Equipe, Gestao, + Admin para super_admin). Item ativo = pill azul preenchida.
+- **27 telas de listagem portadas** em `mobile/src/screens/listings.tsx` (todas no mesmo arquivo, cada uma 4-12 linhas usando `<ListScreen>`).
+- **11 telas placeholder** em `mobile/src/screens/placeholders.tsx` para Tracking, Sync, WhatsApp, Cashflow, Reports, Automations, Settings, Integrations, ApiDocs, BulkImport, MigrationApi - mostram dados resumidos + botao "Abrir no painel web".
+- **DashboardScreen** refatorado para usar `Screen + Header`, com KPIs clicaveis e variantes super_admin vs tenant.
+- **Padrao de porte documentado** em `memory/mobile_padrao_porte.md`.
+
+### v6.1.0 (2026-05-09) - PWA mobile + base React Native
+- **PWA web mobile-ready**: drawer com overlay+blur (`<=768px`), touch targets >=44pt, tabelas com scroll horizontal e 1a coluna sticky em mobile, modais viram sheet fullscreen slide-up, topbar adapta iPhone SE.
+- **Manifest + apple-touch-icon**: `public/manifest.json` + 4 PNGs (180/192/512/32) + `icon.svg`. Theme color azul `#007AFF`, status bar `black-translucent`, safe-area-insets para iPhone com notch.
+- **Service Worker** (`public/sw.js`): cache-first para `/assets/*` versionados, network-first com fallback offline para shell, `/api/*` sempre rede. Registrado so em PROD.
+- **Sidebar bug fix**: `useEffect` de auto-expand reabria categoria fechada manualmente (deps de `menuSections` disparavam em todo render). Solucao: `useRef` para rastrear pathname e so disparar em mudanca de rota.
+- **Hamburger** virou SVG real (3 linhas horizontais), antes era literal `=`.
+- **`mobile/`** novo: projeto Expo + RN com Login + Dashboard + Clients portados como prova. `tsc --noEmit` limpo. Detalhes em `memory/mobile_react_native.md`.
+- **Faltam ~27 telas RN** para paridade com web. Lista priorizada na memoria.
+
+### v6.0.0 (2026-05-08) - Backend Node + Deploy VPS Contabo
+- **Backend Node 22 + Prisma 5 + TypeScript 5.7** finalizado em `backend-node/` (11 lotes, 41 modulos, 60+ tabelas Prisma).
+- **Compatibilidade BIT-A-BIT com PHP**: AES-256-CBC, JWT HS256, bcrypt cost 12, mesmo shape JSON, mesmas URLs.
+- **Deploy real em VPS Contabo** (Ubuntu 24.04, IP 161.97.163.168) — primeiro deploy do RASTOR fora do cPanel.
+- **URL producao:** https://painel.rastor.com.br (Let's Encrypt, redirect 301 HTTP->HTTPS).
+- **Stack Docker** em `/opt/rastor`: 3 containers (mariadb 10.11 + api Node + nginx servindo build React).
+- **Sistema pre-existente preservado**: `vl01.trackmax.com.br` (farm ADB via bore tunnel + apache 8888) continua funcionando intacto. Backup nginx em `/root/nginx-backup-20260508-155316.tar.gz`.
+- **Frontend**: ajustado de `/sistemas/rastor/rastor_v1/` para deploy em dominio raiz (`/api` + BrowserRouter sem basename). Build com `--base /` (precisa `MSYS_NO_PATHCONV=1` no Git Bash do Windows).
+- **Sidebar visual**: refeito com pills/capsules iPhone-style com cor por categoria (em iteracao). Padrao em `memory/sidebar_apple_music_pills.md`.
+- **Detalhes do deploy** em `memory/deploy_vps_2026_05_08.md`. **Operacao da VPS** em `memory/vps_acesso.md`.
+
+### v5.5.3 (2026-05-07) - Hardening de Seguranca (10 itens da auditoria)
+- **Auditoria documentada em `memory/analise_seguranca_2026_05_07.md`.**
+- **Removido fallback hardcoded de DB_PASSWORD** em `api/config/database.php` — exige env, lanca RuntimeException sem fallback.
+- **`migrations.php` protegido por DB_UPDATE_TOKEN** (header `X-DB-Token` ou `?token=`), `display_errors=0`, log de tentativas bloqueadas. Sem o token correto: 403.
+- **CORS allowlist explicita** em `api/config/app.php` + `api/index.php` (sem `*`). Suporta `CORS_ALLOWED_ORIGINS` no env. Eco da Origin so quando consta na lista, com Vary: Origin.
+- **`jwt_refresh_ttl` 14 dias → 48h.**
+- **AES-256-CBC para credenciais de integracao no banco:**
+  - Novos helpers `Core\Crypto::maybeEncrypt()` / `maybeDecrypt()` (backward compatible: legado em texto plano passa direto).
+  - `TenantController::store/update` cifra `api_email`, `api_senha`, `api_token`, `integ_whatsapp_token`, `integ_billing_token`, `integ_smtp_senha`, `integ_sms_token` antes de gravar.
+  - `TenantIntegrationsController::store/update` cifra `api_key`, `api_secret`, `senha`, `token`. `test()` decifra antes de usar.
+  - `TraccarClientFactory` decifra creds (`api_*`/`api_key`/`auth_basic`) ao montar service.
+  - `ClientPortalController::segundaVia` decifra `integ_billing_token` antes de chamar Asaas.
+- **TLS verify TRUE por default** (`HTTP_TLS_VERIFY_DEFAULT=true` no `.env`). Override per-tenant via nova coluna `tenants.api_verify_tls TINYINT(1) DEFAULT 1` (Factory passa `setVerifyTls()`).
+- **Rate limit no portal do cliente:** `ClientPortalController::authenticate` 60/IP/5min + 200/token/5min. Anti-enumeracao de CPF.
+- **`VehicleController::deleteFromPlatform` migrado para Factory** (eliminou 50 linhas de cURL inline).
+- **`SyncController` reescrito sobre Factory** + 3 transacoes isoladas (groups/devices/positions) com rollBack em falha. Adicionado `TraccarService::getGroups()`.
+- **`portal_api_token` agora hasheado:**
+  - Migration adiciona `tenants.portal_api_token_hash CHAR(64)` indexado, popula via `SHA2(portal_api_token, 256)` para legado.
+  - `TenantController::generatePortalToken` grava apenas hash (zera coluna texto puro), retorna texto plano UMA vez (com aviso "nao sera mostrado novamente").
+  - `ClientPortalController::authenticate` busca por `portal_api_token_hash = SHA-256(token recebido)`.
+- **Bonus:** `users.must_change_password TINYINT(1) DEFAULT 0` (para o problema do MigrationController que cria users com senha fixa).
+- **Migration:** `v5_5_3_security_hardening` em `migrations.php`.
+- **Validacao:** `php -l` em 12 arquivos modificados sem erros; smoke test funcional roundtrip OK.
+- **APP_DEBUG corrigido para `false`** no `.env`.
+
+### v5.5.2 (2026-04-16) - Hardening Integracao TrackMax/Traccar (Batch 1+2)
+- **Diretrizes aplicadas** (ver memory/project_trackmax_flutter_integration.md): 1 cliente Traccar unico, validar TLS, safeUpdateDeviceAttrs, datas UTC ISO8601.
+- **HttpClient.php expandido:**
+  - Novo 6o parametro `$options` com: `verify_tls`, `form` (x-www-form-urlencoded), `return_headers`, `cookie`
+  - TLS default lido de env `HTTP_TLS_VERIFY_DEFAULT` (default `false` para nao quebrar producao; ativar em .env)
+  - `extractCookie()` interno — prioriza JSESSIONID (padrao Traccar)
+  - `utcIso8601($date=null)` — normaliza datas para YYYY-MM-DDTHH:MM:SSZ (spec Traccar)
+- **TraccarClientFactory.php (novo):**
+  - `forTenant($tenantId)` retorna 1 TraccarService por tenant, cached no request
+  - Lookup em 3 fontes com prioridade: tenants.api_* > tenant_integrations > tracking_accounts
+  - Detecta auto Bearer (v6) vs Basic auth vs versao (v5/v6)
+  - `reset()` para workers que mudam contexto
+- **TraccarService.php expandido:**
+  - `setBearerToken()`, `setVerifyTls()` para config pos-construtor
+  - `getDevice()`, `getAllDevices()`, `getPositionsInRange(deviceId, fromIso, toIso)`
+  - `safeUpdateDeviceAttrs()` — GET-merge-PUT para nao sobrescrever atributos concorrentes
+- **Controllers migrados (6):**
+  - TrackingController: `new TraccarService()` → `TraccarClientFactory::forTenant()` (1 chamada)
+  - TenantIntegrationsController: mantem `new` pois testa linha sob teste (nao config ativa)
+  - SyncController: 2 blocos cURL inline → HttpClient com form/return_headers/cookie, datas pos normalizadas para UTC ISO8601
+  - MigrationController: 2 blocos cURL inline → HttpClient
+  - PlateController: 2 blocos cURL inline → HttpClient com verify_tls=true (wdapi2 tem TLS valido)
+  - VehicleController: 2 blocos cURL inline → HttpClient (session POST + DELETE)
+- **Auditoria pos-refactor:** 0 `curl_init` fora de HttpClient (antes: 12), 0 `CURLOPT_SSL_VERIFYPEER => false` hardcoded fora de HttpClient (antes: 12)
+- **Compatibilidade:** 0 metodos removidos, +14 novos. Contratos de retorno de todas as funcoes preservados.
+- Deploy: rastor-v5.5.2.zip
+
+### v5.5.1 (2026-04-16) - Padronizacao Visual + Utils Compartilhadas (Fase 1-3)
+- **Novos arquivos compartilhados (fonte unica):**
+  - `frontend/src/utils/formatting.js`: removeAccents, formatCpfCnpj, formatPhone, copyToClipboard, MOTIVO_OPTIONS, actionBtnStyle, STATUS_BADGE_MAP
+  - `frontend/src/utils/ui.jsx`: getStatusBadge, Toast
+- **Mudancas de funcoes:**
+  - NOVAS: actionBtnStyle(color, fontSize), Toast({message}), openRemoveModal/confirmRemove (VehicleAssembly), applyFilter (Vehicles), up(v) e copy(text) helpers locais
+  - MOVIDAS para utils (antes duplicadas em 2-6 arquivos): removeAccents, formatCpfCnpj, formatPhone, copyToClipboard, MOTIVO_OPTIONS, getStatusBadge
+  - REMOVIDAS: actionBtn (local CrudPage), statusBadge (local Vehicles), _toastTimer (local), handleRemove com confirm() (VehicleAssembly)
+  - ALTERADAS: fetchItems(Vehicles) envia ?status=, getStatusBadge converte _ em espaco no label, copyToClipboard timeout unificado 1800ms, Toast visual unificado (preto/branco)
+- **Refactor CrudPage.jsx:** removeu ~50 linhas duplicadas, consome utils
+- **Vehicles.jsx:** removeAccents em todos inputs texto, barra de filtros por status (Todos/Ativos/Inativos/Suspensos/Cancelados), getStatusBadge/Toast/actionBtnStyle compartilhados
+- **VehicleAssembly.jsx:** confirm() substituido por action modal com motivo obrigatorio, modal principal nao fecha ao clicar fora, click-to-copy em placa/IMEI/chip, Toast compartilhado. API: DELETE /vehicle-assembly/{id} recebe motivo_tipo + motivo_detalhe no body
+- **Tenants.jsx:** consome utils, inputs upper passam por up() (removeAccents + UPPERCASE), action buttons via actionBtnStyle
+- **PlatformPlans.jsx:** idem
+- **Clients.jsx:** migrado para utils compartilhadas (removeu ~90 linhas de codigo duplicado), Toast unificado com padrao preto/branco
+- **Bundle:** 528 kB → 524 kB (-4 kB, ~150 linhas dedup)
+- **Cobertura:** 6 paginas custom + CrudPage (21 paginas) consomem da mesma fonte
+- Deploy: rastor-v5.5.1.zip
+
+### v5.5.0 (2026-03-09) - Security Hardening + AES-256 + Rate Limiting + WAF
+- 195+ rotas, 40 controllers, 16 models, 38 paginas, 12 classes core
+- **Seguranca - AES-256-CBC para credenciais .env:**
+  - Core\Crypto: encrypt/decrypt com APP_KEY mestra (base64:256bit)
+  - Core\Env: two-pass loading, auto-decrypt valores ENC: transparente
+  - DB_PASSWORD, JWT_SECRET, PLATE_API_TOKEN criptografados no .env
+  - encrypt-tool.php: ferramenta browser para criptografar/descriptografar (senha protegida)
+- **Seguranca - WAF no .htaccess (root):**
+  - Security headers: X-Content-Type-Options, X-Frame-Options, HSTS, Referrer-Policy, Permissions-Policy
+  - Bloqueio SQL injection na query string (UNION SELECT, INSERT INTO, DROP TABLE, SLEEP, BENCHMARK)
+  - Bloqueio XSS (<script, javascript:, onload=, document.cookie)
+  - Bloqueio path traversal (../, %2e%2e), null bytes, PHP wrappers (php://, data://, phar://)
+  - Bloqueio bad bots/scanners (sqlmap, nikto, nmap, acunetix, nuclei)
+  - Bloqueio extensoes perigosas (.env, .sql, .bak, .yml, .json, .md)
+  - Bloqueio pastas internas (.git, .claude, docs/, deploy/, frontend/, api/core/, api/config/)
+  - LimitRequestBody 10MB
+- **Seguranca - Scanner PHP runtime (Core\Security):**
+  - scanRequest(): escaneia query string + URI + body JSON recursivamente
+  - 23 regex SQL injection + 10 regex XSS + path traversal detection
+  - logAttack(): log em api/storage/logs/security_YYYY-MM-DD.log
+  - Integrado no index.php antes do router dispatch (bloqueia HTTP 403)
+- **Seguranca - Rate Limiting no login (Core\Security):**
+  - DB-based rate limiting (sem Redis, compativel com shared hosting)
+  - Tabela rate_limits auto-criada na primeira chamada
+  - AuthController: 5 tentativas/IP a cada 5min + 10 tentativas/email a cada 15min
+  - Login OK limpa contadores automaticamente (clearRateLimit)
+  - Retorna HTTP 429 quando bloqueado
+- **Padrao Inativar/Ativar/Excluir seguindo Clients.jsx em TODOS modulos:**
+  - CrudPage: status select no formulario editar (ATIVO/INATIVO/SUSPENSO/CANCELADO)
+  - CrudPage: botao Reativar no formulario editar quando status != ativo
+  - CrudPage: action modal com motivo obrigatorio (apenas inativar/excluir)
+  - 3 MOTIVO_OPTIONS: Inadimplente, Servicos Cancelados, Outros
+  - Grid: apenas botoes E (editar) e X (excluir)
+  - Vehicles, Tenants, PlatformPlans: alinhados ao padrao
+- **CrudPage - Mascaras e formatacao:**
+  - removeAccents() + UPPERCASE automatico em todos campos texto
+  - mask: 'cnpj' (XX.XXX.XXX/XXXX-XX), mask: 'cpf_cnpj', mask: 'phone' (com maxDigits)
+  - Fornecedores, Operadoras, Sellers, Installers, Chips: mascaras configuradas
+- **DeviceModels fix:** campo principal corrigido de 'fabricante' para 'nome' + migration
+- **Sidebar reestruturado:** Dispositivos + Cadastros separados, Planos em Gestao
+- **Migration v5_5_0:** device_models + nome, tenant_id, portas, observacao, status
+- Deploy: rastor-v5.5.0.zip (159 arquivos, 7478KB)
+
+### v5.4.0 (2026-03-09) - Rastreadores + Layout Padronizado
+- 195+ rotas, 40 controllers, 16 models, 38 paginas
+- **Secao Dispositivos renomeada para Rastreadores** no sidebar
+- **5 novos CRUDs completos (backend + frontend):**
+  - Fornecedores: nome, CNPJ, contato, telefone, email, site, observacao, status
+  - APN (Access Point Name): nome, apn, usuario, senha, operadora (select dinamico), status
+  - Operadoras: nome, tipo (movel/fixa/mvno), contato, telefone, site, status
+  - Pacotes MB: nome, operadora (select dinamico), franquia MB, valor, periodicidade, status
+  - Tecnologias: nome, descricao, status
+- **CrudPage melhorado:**
+  - Suporte a select dinamico com endpoint (carrega opcoes da API)
+  - Suporte a type: 'textarea' (renderiza textarea)
+  - Suporte a step em inputs numericos
+  - **Botoes acao quadradinhos coloridos** (30x30, border-radius 8): E=Laranja, X=Vermelho
+  - **Click-to-copy** em todos campos da grade com toast "Copiado!"
+  - Tabela overflow visible + nowrap + auto layout (sem scrollbar)
+  - Modal nao fecha ao clicar fora
+  - Status badge UPPERCASE
+- **Layout padronizado estilo Clientes em TODAS as telas:**
+  - CrudPage (18 paginas), Vehicles, Tenants, PlatformPlans
+  - Botoes acao coloridos, tabelas expandidas, modais protegidos
+- **Migration v5_4_0:** 5 tabelas novas (fornecedores, apns, operadoras, pacotes_mb, tecnologias)
+- **25 novas rotas API** (5 apiResource)
+- **Sidebar:** "Dispositivos" -> "Rastreadores", label "Dispositivos" -> "Rastreadores", +5 itens
+- **Auditoria de sincronia:** OperadoraController destroy validado, API version 5.4.0
+- Deploy: rastor-v5.4.0.zip
+
+### v5.3.0 (2026-03-08) - Clientes Reescrita Completa + v5.1 Consolidado
+- 175+ rotas, 50 arquivos alterados, 35 controllers, 16 models, 33 paginas
+- **Clients.jsx:** reescrita completa como pagina customizada avancada
+  - CPF/CNPJ e email validacao duplicidade em tempo real via API (/clients/check-duplicate)
+  - CNPJ auto-lookup (BrasilAPI) + CEP auto-lookup (ViaCEP)
+  - Modal nao fecha ao clicar fora, botao X para fechar
+  - Rascunho salvo em localStorage ao fechar novo cadastro
+  - Mascara telefones com limite de digitos (WhatsApp 11, Fixo 10)
+  - Todos campos UPPERCASE sem acentuacao (removeAccents + toUpperCase)
+  - Campos FORCE_LOWERCASE: email, email_secundario, usuario_plataforma
+  - Campos KEEP_ORIGINAL: forma_pagamento, periodicidade, status, tipo_cadastro
+  - cleanPayload() com whitelist API_FIELDS (filtra campos antes de enviar)
+  - Formas pagamento: +Cortesia, +Em Teste
+  - Campo usuario_plataforma (login/email da plataforma, forcado minusculo)
+  - Cadastro Ficticio (nome, email, usuario plataforma) com tipo_cadastro='ficticio'
+  - **Grid:** Nome+Fantasia (2 linhas), CPF/CNPJ, WhatsApp, Email, Cidade, UF, Tipo, Status
+  - **Clicar para copiar** em TODOS os campos da grade com toast "Copiado!" (incl. CPF/CNPJ)
+  - **Botoes acao quadradinhos coloridos (30x30, border-radius 8):**
+    V (Ver)=Azul, E (Editar)=Laranja, X (Excluir)=Vermelho, VV (Veiculos)=Verde
+  - **Filtros:** Todos, Ativos, Inativos, Suspensos, Cancelados, Inadimplentes, Ficticios
+  - **Status no formulario editar** (select ATIVO/INATIVO/SUSPENSO/CANCELADO/INADIMPLENTE)
+  - Mudar status abre modal motivo obrigatorio (Inadimplente, Servicos Cancelados, Outros)
+  - Historico de movimentos (client_status_history) com data, usuario, detalhes
+  - Coluna Tipo na grade (badge FICTICIO laranja / texto COMPLETO)
+- **ClientController:** 4 novos endpoints + filtros
+  - GET /clients/check-duplicate (cpf_cnpj ou email, scoped por tenant)
+  - GET /clients/{id}/vehicles (placas vinculadas ao cliente)
+  - POST /clients/{id}/inactivate (motivo + status customizado: inativo/suspenso/cancelado/inadimplente)
+  - POST /clients/{id}/reactivate (log historico)
+  - DELETE /clients/{id} agora exige motivo + log historico
+  - store() registra ativacao inicial no client_status_history
+  - index() suporta filtro ?status=xxx e ?tipo_cadastro=ficticio
+  - Busca ampliada: nome, cpf_cnpj, telefone, whatsapp, email, cidade
+- **useCrud.js:** suporte generico a filters/setFilters (reutilizavel em todas paginas)
+- **Validator.php:** fix critico - max/min tratava strings numericas (cep, numero) como numeros
+- **Migration v5_3_1:** ENUM status de clients adicionado 'inativo' (faltava no schema original)
+- **Client model:** +usuario_plataforma, +tipo_cadastro nos fillable
+- **Migration v5_3_0:** usuario_plataforma, tipo_cadastro, motivo_tipo em client_status_history
+- **v5.1 consolidado:** Settings, Tracking, Automacoes, Integracoes, API Portal, ApiDocs, BulkImport, acentuacao
+- Deploy: rastor-v5.3.0.zip (5255KB, 134 arquivos)
+
+### v5.0.0 (2026-03-07) - Clientes + Planos + Contratos Completos
+- 170+ rotas, 108 arquivos, 35 controllers, 16 models, 33 paginas
+- **Clients.jsx:** reescrita completa como pagina customizada
+  - CPF/CNPJ validacao tempo real + CNPJ auto-lookup (BrasilAPI)
+  - CEP auto-lookup (ViaCEP), formatacao automatica
+  - Nome Fantasia (aparece para CNPJ)
+  - Campos: WhatsApp, Telefone Fixo, Contato Emergencia, Email Secundario, Pais
+  - Valor Mensal e Qtd Veiculos so aparecem com veiculos vinculados
+  - Desconto abaixo de Periodicidade
+  - Endereco em linhas individuais (sem cortar)
+  - Valor Mensal na tabela de listagem (R$)
+- **Plans.jsx:** novos campos
+  - Periodicidade, Tempo de Contrato (meses), Modelo de Contrato (select)
+  - Carencia para Cobranca (dias), Promocional (Sim/Nao)
+  - Status Ativo/Inativo no formulario
+- **Contracts.jsx:** reescrita completa - ferramenta de gestao de contratos
+  - Editor com textarea monospace + painel de variaveis (clique para inserir)
+  - Visualizar: preview com dados de exemplo, layout formatado
+  - Analisar: diagnostico (metricas, variaveis usadas/nao usadas, alertas)
+  - Checklist: extrai clausulas + itens padrao para tecnico
+  - Exportar PDF (impressao) e Excel (.xls)
+  - Criar, editar, excluir modelos
+- Dashboard.jsx: secao plano redesenhada (icone + alinhamento)
+- Chips.jsx: campo "Numero" removido
+- Devices.jsx: "Modelo" agora e dropdown de /device-models
+- Sidebar: Contratos movido de CRM para Gestao
+- Migrations: v4_9_0 (clients), v4_9_1 (nome_fantasia), v4_9_2 (plans)
+- Deploy: rastor-v5.0.0.zip
+
+### v4.7.0 (2026-03-07) - Migrar em Lote + Veiculos Completo + Accept JSON
+- 170+ rotas, 101 arquivos, 35 controllers, 16 models
+- **BulkImportController:** importacao em lote via planilha CSV/TSV (super_admin)
+  - POST /admin/bulk-import: importa veiculos, clientes, dispositivos, chips
+  - Auto-detecta separador (virgula, tab, ponto-e-virgula)
+  - Mapeamento de colunas da planilha para campos RASTOR
+  - Verifica duplicatas (placa, cpf_cnpj, imei, iccid)
+  - Retorna contagem importados/ignorados/erros com detalhes
+- **BulkImport.jsx:** pagina super_admin com fluxo em 4 etapas
+  - Selecionar empresa + tipo, upload planilha, mapear colunas, pre-visualizar, importar
+- **Vehicles.jsx melhorado:**
+  - Consulta de placa via wdapi2 com cache (PlateController)
+  - Delete com 3 opcoes: Inativar / Excluir Banco / Excluir Banco+Plataforma API
+  - "Excluir Banco+API" so aparece quando tenant esta em modo API
+  - Tela de aviso vermelha antes de exclusao permanente
+  - Botao Reativar ao editar veiculo inativo/cancelado
+  - Banner de status no modal de edicao
+- **Accept: application/json em TODAS chamadas HTTP externas:**
+  - HttpClient.php: injetado automaticamente via array_merge
+  - VehicleController: session auth POST
+  - PlateController: saldo endpoint
+  - SyncController, MigrationController: ja tinham
+- **AuthController::me** retorna modo_operacao do tenant
+- Removido botao "Consultar Placas em Lote" do Vehicles.jsx
+- Sidebar super_admin: +Migrar em Lote
+- Deploy: rastor-v4.7.0.zip (101 arquivos)
+
+### v4.3.0 (2026-03-07) - Backend 100% Completo (Zero itens faltando)
+- 164 rotas, 90 arquivos, 30 controllers, 16 models
+- **Bot WhatsApp:** BotController com webhook publico + respostas automaticas
+- **Assinatura digital:** ContractController::signPage/sign
+- **Geofences:** GeofenceController - CRUD cercas virtuais + veiculos
+- **Historico de rota:** TrackingController::history com calculo Haversine
+- **Asaas auto-billing:** InvoiceController::store gera cobranca automaticamente
+- **TenantSettingsController/TenantIntegrationsController**
+- Deploy: rastor-v4.3.0.zip (483KB, 90 arquivos)
+
+### v4.2.0 (2026-03-06) - Backend Completo (Proposta + Kraft)
+- 141 rotas, 26 controllers: Chip, DeviceModel, Tracking, Report, Automation
+- AutomationController: bloqueio, faturas recorrentes, WhatsApp notifications
+- Deploy: rastor-v4.2.0.zip (470KB, 85 arquivos)
+
+### v4.1.0 (2026-03-06) - Sprints 2-5
+- 116 rotas, 21 controllers: OS completa, financeiro avancado, WhatsApp, contratos, suporte
+- Deploy: rastor-v4.1.0.zip (460KB, 80 arquivos)
+
+### v4.0.0 (2026-03-06) - Core Financeiro + Permissoes
+- ProfileMiddleware em todas rotas, ExpenseController, ranking vendedores
+- Deploy: rastor-v4.0.0.zip (448KB, 70 arquivos)
+
+### v3.2.0 (2026-03-06) - Debug F12 + Core
+### v3.1.1 (2026-03-06) - Limite veiculos
+### v3.1.0 (2026-03-06) - Platform Plans
+### v3.0.0 (2026-03-06) - Schema V2
+### v2.3.0 (2026-03-06) - Super Admin
+### v2.2.0 (2026-03-06) - Frontend React
+### v2.1.0 (2026-03-06) - Debug F12
+### v2.0.0 (2026-03-06) - Reescrita PHP puro
+### v1.0.0 (2026-03-06) - OBSOLETO (Laravel)
+
+## Cronologia de Desenvolvimento
+
+| Dia | Horario | Duracao | Commits | O que foi feito |
+|-----|---------|---------|---------|-----------------|
+| 06/03 | 14:09-14:54 | 45 min | 2 | v1.0 - Estrutura inicial Laravel + Deploy |
+| 06/03 | 15:07-16:34 | 1h27 | 2 | v2.0 - Reescrita PHP puro (sem Laravel) |
+| 07/03 | 08:15-08:50 | 35 min | 3 | v4.3 - Backend 100% (35 controllers, 170 rotas) |
+| 07/03 | 09:37-09:55 | 18 min | 3 | v4.4 - Frontend 30 paginas + Migracao |
+| 07/03 | 10:12-11:45 | 1h33 | 5 | v4.7 - Montar veiculo, sync, placas, delete 3 opcoes |
+| 08/03 | 18:27-20:03 | 1h36 | 24 | v5.3 - Clientes reescrita + filtros + acoes + grade |
+
+**Totais:** 3 dias, ~5h54 de trabalho efetivo, 41 commits, v1.0 ate v5.3.0

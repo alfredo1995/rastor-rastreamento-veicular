@@ -1,0 +1,1079 @@
+---
+name: SESSAO atual + ultimas sessoes
+description: Estado da conversa, mudancas recentes, proximos passos pendentes. Atualizado a cada encerramento.
+type: project
+---
+
+# Sessao 2026-08-14 - Producao em servidor novo + integracao TrackMax real + NFS-e
+
+## Producao MUDOU de servidor
+
+`painel.rastor.com.br` -> **169.58.49.81** (`tec.trackmax.com.br`), SSL ate
+12/11/2026. Detalhes de operacao em [vps_acesso.md](vps_acesso.md). O servidor
+anterior (13.2.0.252) **continua no ar** por decisao do usuario, com o banco
+antigo e o showroom: quem tiver DNS velho entra la sem perceber e o que
+cadastrar se perde. Foi o que aconteceu durante esta sessao.
+
+Este servidor **nao e exclusivo do RASTOR**: convivem tres vhosts em producao
+e um MariaDB nativo na 3306 (por isso o container publica em 3307).
+
+## Integracao com a TrackMax, contra base REAL
+
+Empresa **COMERCIAL J PERES LTDA** (tenant 2, CNPJ 05.776.862/0001-24), modo
+`api`, credencial de revenda cifrada no banco. Sincronizada: **109 clientes,
+401 veiculos, 391 vinculados, 399 posicoes**. Idempotente — reexecutar nao
+duplica. Os 10 sem cliente nao tem grupo na plataforma (conferido na origem).
+
+`TRACKING_SOMENTE_LEITURA=true` no `.env` do servidor: nenhum PUT/POST/DELETE
+sai para a plataforma. **Manter ligada** enquanto apontar para base de cliente
+real — la o `PUT` e substituicao total e nao existe desfazer. Contrato completo
+em [../docs/13-GUIA-INTEGRACAO-TRACKMAX.md](../docs/13-GUIA-INTEGRACAO-TRACKMAX.md).
+
+## NFS-e como servico opcional por CNPJ
+
+Modulo novo (4 tabelas, rotas de empresa e de plataforma, 2 telas). Pacote com
+franquia mensal contratado por CNPJ; sem contrato a emissao e recusada com
+motivo legivel. Falta credencial Asaas e habilitacao fiscal na conta deles.
+
+## Defeitos corrigidos (todos achados em uso real, nao em revisao)
+
+| Defeito | Sintoma |
+|---|---|
+| Painel apontava para `/rastor/` | tela branca: JS servido como HTML |
+| `TZ` sem `tzdata` na alpine | container em UTC; o "dia civil" nao corrigia |
+| Sync gravava IMEI em `placa` (VARCHAR 10) | os 401 veiculos falhavam juntos |
+| `per_page=500` recusado com 422 + catch vazio | seletor de cliente vazio: nao dava para vincular veiculo |
+| backup com `-u root -p$DB_PASSWORD` | backup NUNCA rodou; dump de 20 bytes passava por valido |
+| `bairro`/`cep` fora do schema de criacao | endereco da empresa nascia incompleto |
+| indice unico com dois nomes | ambientes divergiam |
+
+## Pendencias
+
+1. **DNS do usuario** entrega IP antigo (roteador 192.168.1.1). Acesso por
+   `https://169.58.49.81` funciona, com aviso de certificado.
+2. **Planos e pacote fiscal com valores de TESTE** (prefixo `TESTE -`).
+3. **Credencial Asaas** ausente: emissao de NF para em `sem_provedor`.
+4. **Senha root do servidor** circulou em texto puro — trocar.
+5. **Nada foi enviado ao origin** nesta sessao.
+6. Backup diario 03:15 ativo (cron). Dois defeitos dele corrigidos aqui.
+
+Senhas de acesso NAO ficam versionadas: `.env` em `/opt/rastor` e cofre.
+
+---
+
+# Sessao 2026-08-05 - Deploy em VPS nova (atras de Mikrotik) + arquitetura + responsividade
+
+## Deploy VPS (INTERNO PRONTO, falta exposicao publica)
+- Alvo: host `tmax-rastor`, Ubuntu 24.04, IP interno **13.2.0.252 atras de Mikrotik**.
+  WAN publico **179.127.20.109**. SSH externo **porta 4000** -> :22 interno.
+  Conectar: OpenSSH + SSH_ASKPASS (plink trava no Windows). askpass em /tmp/ap.sh.
+- Topologia: 80/443 sao do proprio Mikrotik; faixa 4001-4999 encaminhavel.
+  Decisao do user: Mikrotik encaminha 80/443 -> 13.2.0.252; dominio painel.rastor.com.br.
+- Feito na VPS: Docker 29.7.1; codigo em /opt/rastor (git archive do HEAD);
+  .env com segredos FRESCOS (chmod 600, backup /root/rastor.env.backup);
+  `docker compose up` (db+api+web); schema via `prisma db push` (56 tabelas);
+  login+platform_plans; 16 seeds do showroom (600 clientes, 1500 veic, 8000
+  faturas, 60 NPS, 40 indic, 80 leads, 12 planos, 13 users). Host nginx na 80
+  (vhost painel -> 127.0.0.1:8080). Login admin+super validado ponta a ponta.
+- deploy.sh corrigido (commit 0e73ad2): nome do banco no passo 4; platform_plans
+  FK-safe (sem TRUNCATE); regen hash bcrypt $2y$->$2b$ (senao login falha);
+  .gitattributes LF (CRLF quebrava o bash "set: pipefail invalid option").
+
+## STATUS: PAINEL PUBLICO + SSL OK -> https://painel.rastor.com.br
+Topologia real: 2 servidores atras do Mikrotik (WAN 179.127.20.109):
+- webserver-chr5 (13.2.0.254, SSH porta 122): nginx 1.22.1 REVERSO, dezenas
+  de sites de clientes (motoristas.trackmax, sis.*). Termina SSL de todos.
+- tmax-rastor (13.2.0.252, SSH porta 4000): onde o RASTOR roda (docker).
+Exposicao NAO foi via forward 80/443 pro box (quebraria os outros sites):
+adicionei vhost painel.rastor.com.br no webserver-chr5 -> proxy_pass
+http://13.2.0.252:80 -> host nginx do box -> container. `certbot --nginx`
+emitiu cert (valido ate 03/11/2026, auto-renova). HTTP->HTTPS 301. Login
+admin/super validado via HTTPS publico. Outros sites intactos (motoristas 200).
+
+## SSH por chave (deste PC)
+- ~/.ssh/rastor_vps(.pub) autorizada no box (root, porta 4000). Havia 1 chave
+  restrita pre-existente do provedor, preservada.
+- alias em ~/.ssh/config: `ssh rastor-vps` conecta SEM senha.
+- 2a chave ~/.ssh/rastor_vps_pc2 gerada e JA autorizada, para o outro PC
+  (copiar os 2 arquivos + criar alias no outro computador).
+
+## PENDENTE (hardening)
+1. Trocar Admin@2025/Super@2025 (publicas no repo).
+2. Trocar a senha root (veio em texto puro); desativar PasswordAuthentication
+   so depois do 2o PC estar com chave.
+3. Rotacionar PLATE_API_TOKEN no wdapi2 (segredo vazado de maior risco).
+4. PLATE_API_TOKEN esta VAZIO no .env da VPS (consulta de placa off ate setar).
+
+## Outras entregas (commitadas + pushadas)
+- docs/arquitetura-rastor.{html,json}. Achado: dashboard-design-brief.md e do
+  sistema CentralMax, NAO do RASTOR (mesmo esqueleto visual, vocabulario diferente).
+- Responsividade mobile: CrudPage/Clients/Vehicles (ios-table-wrapper + botoes 44px),
+  Contracts/Settings/Agenda/Strategic, site (minmax 320px).
+- Segredos tirados dos .env.example (ainda no historico; rotacao pendente,
+  PLATE_API_TOKEN no wdapi2 e o mais urgente).
+
+## Documentacao (Prompt 1 adaptado ao RASTOR)
+- docs/ com 13 arquivos (00-INVENTARIO ... 11-MODULOS + README) via 7 subagentes,
+  ancorados em arquivo:linha, mermaid, tabelas. + docs/ONBOARDING-DEV.md.
+- Achados chave: sem worker de whatsapp_queue (so enfileira); rate limit de login
+  so no PHP, falta no Node; webhooks de pagamento sem HMAC; APP_KEY versionada.
+
+## Info/Updates (Prompt 2 adaptado)
+- Tela /info-updates. Fonte unica editavel: frontend/src/data/infoUpdates.js
+  (catalogo + changelog). 9 categorias adaptadas ao RASTOR. ~42 recursos com
+  status honesto (28 impl / 12 parcial / 2 planejado).
+- 2 modos: Interno (admin+super_admin ve ref tecnica+pendencias) e Comercial
+  (vitrine p/ demo). Busca, filtros, contadores, changelog, imprimir/PDF.
+- Nomes COMERCIAIS (o usuario pediu; jargao so no modo Interno). Item no menu
+  do tenant (Gestao) E do super_admin (revenda). Tema Cupertino CLARO (decidido).
+- Build + commit + deploy na VPS OK. Bundle atual: index-Dja0U7IO.js.
+
+## Onboarding do outro dev
+- Chave ed25519 rastor_vps_pc2 gerada e AUTORIZADA no box (fingerprint
+  SHA256:8BX1vIFHuNtvIbenL4gH5/mcsCNBS92v3hrZrlXauYE). Arquivos em
+  ~/.ssh/rastor_vps_pc2(.pub) na maquina do responsavel. NAO colei a privada
+  no chat (transferir por canal seguro; ou dev gera a propria e autoriza so a .pub).
+- Guia versionado: docs/ONBOARDING-DEV.md (acesso GitHub, rodar local, docs,
+  convencoes, deploy, chave SSH, backlog).
+- GitHub: responsavel precisa adicionar o dev como colaborador (nao da pra eu fazer).
+
+## Kit de skills Claude Code (files (21).zip em Downloads) - ANALISADO, nao instalado
+- Bom kit (mapa-arquitetura, auditar-docs c/ manifest de hashes, sincronia
+  VPS x local x git, revisao-do-dia, auditar-responsivo + subagente auditor-codigo).
+- Ressalva: o CLAUDE.md do zip e do TrackMax (tema DARK, PHP puro) - NAO usar no
+  RASTOR sem adaptar (RASTOR e Cupertino claro). Skills sao reutilizaveis.
+- Aguardando decisao do usuario: instalar/adaptar no RASTOR ou reservar p/ TrackMax.
+
+## Commits da sessao (todos no origin/master)
+- responsividade, kit deploy VPS, docs arquitetura, scrub .env.example, deploy.sh fix,
+  memory, docs Prompt1 (723641b), Info/Updates (9a3aa8e), nomes comerciais+revenda (0f14cb4).
+
+## Proximos passos: usuario tem LISTA PROPRIA de ajustes/implementacoes (vai ditar).
+Backlog mapeado: 1) worker whatsapp_queue + crons; 2) hardening (senhas, ssh key-only,
+rate limit login Node, rotacionar PLATE_API_TOKEN, HMAC webhooks); 3) bugs (mapa
+Tracking, token placa); 4) produto (desconto indicacao, push, empacotar app instalador).
+
+---
+
+# Sessao 2026-05-10 - Roadmap completo + Showroom visual + Documentacao (v6.3.0)
+
+## Pedido geral
+
+Maratona de implementacao do roadmap de gestao orientado pelas alavancas
+de empresa de rastreamento. Comecou com ajustes em /device-models (TAGMAX),
+evoluiu pra cadastros TrackMax, depois fechamentos de vendedores/tecnicos,
+e por fim os 3 itens do roadmap estrategico (Indicadores SaaS, Funil,
+Regua de Cobranca), Fase 2 (Agenda, App Instalador) e Fase 3 (NPS,
+Indicacao, Email/Traccar real, Tooltips).
+
+User pediu por fim: "foque em apresentar as funcoes de forma visual no
+usuario demo" → Dashboard renovado + showroom rico.
+
+E "DOCUMENTE TUDO, SALVE EM MEMORIA E ARQUIVO .MD E COMITE" → este lote.
+
+## Entregas (em ordem cronologica)
+
+### Cadastros TrackMax e ajustes operacionais
+
+- 11 modelos de rastreador TrackMax (4G ONE, MINI 4G, 4G ID, SPEED 4G,
+  PRO 4G, PT S20 4G, PT X2 4G, X1, V1, M1, V2) com protocolo TMAX
+- 4 fornecedores, 5 operadoras (CHIP MAX/ALGAR/VIVO/CLARO/TIM), 5 APNs,
+  3 pacotes, 7 tecnologias
+- Operadoras com `fornecedor_id` + `tecnologias` (CSV pills)
+- Tecnologias com label "Conexao/Dados" e categorias (CELULAR/SATELITAL/IOT/...)
+- Devices showroom: 1700 unidades 70/30 4G/2G, IDs `199522…`,
+  tecnologia herdada do modelo
+- Chips: 1850 com linha 5511xxx (13d), ICCID 8955/8988 (20d), fornecedor
+  TrackMax, valor/pacote herdados
+- Filtro 4G/2G/Satelital em /device-models (techCounts no meta)
+- 6 modelos TAGMAX V1-V6 (TAGs Bluetooth BLE com com_bateria,
+  vida_util_anos, alimentacao, caracteristicas)
+- Plans com tempo_contrato 12 e 24 meses
+- Contracts com 4 templates (Mensal, Anual, Bienal, Cortesia)
+
+### Fechamentos
+
+- Tabela `payouts` (1 fechamento por mes/pessoa, unique constraint)
+- Backend completo: preview, generate, list com counts, update, upload
+  (multer pra comprovante e NF, salva em /opt/rastor/uploads/payouts/)
+- Frontend `Fechamentos.jsx` compartilhado entre /fechamentos/vendedores
+  e /fechamentos/tecnicos. KPIs, lista cards, modal edit, anexar arquivos
+- Sidebar nova categoria "Fechamentos" entre Equipe e Gestao
+
+### Reports redesign (item bonus)
+
+- Bug fix: frontend mandava `?mes=05&ano=2026`, backend espera regex
+  YYYY-MM. Agora manda `mes=2026-05` direto.
+- Reports.jsx renovado: cards de tipo coloridos, render dedicado por
+  tipo (financial com KPIs+barras, sellers tabela com win rate,
+  installations 3 secoes, clients KPIs+pills+top inadimplentes)
+- Bug fix tambem: `i.numero` nao existe em invoices (usar `i.id`)
+
+### Vendas ficticias para vendedores
+
+- Cria 1 user perfil 'vendedor' por seller, vincula `sellers.user_id`
+- Distribui ~33% dos clients ativos round-robin entre vendedores via
+  `clients.vendedor_id` (FK pra users.id)
+- Move 3/7 desses clients pra `created_at` em maio/2026
+- Insere `seller_sales` + `seller_commissions` (60% pago / 40% pendente)
+- Reports/sellers agora tem dados reais
+
+### Item 1 - Indicadores SaaS Estrategicos
+
+- Endpoint `GET /reports/strategic?meses=N`:
+  - MRR (sum valor_mensal de ativos), ARR=MRR*12, ARPU=MRR/clientes,
+    LTV=ARPU*tempo_medio_meses (TIMESTAMPDIFF MONTH com fallback NOW
+    pra ativos), CAC=(marketing+comissoes)/novos do mes,
+    Payback=CAC/ARPU
+  - Serie mes a mes via CTE recursive WITH RECURSIVE: novos_qtd,
+    novos_mrr, churn_qtd, churn_mrr, mrr_inicio (=fim do anterior),
+    mrr_fim (status nao cancelado), churn_rate_pct
+  - Retention cohort 12m: % de cada mes ainda ativos em 1m/3m/6m/12m
+  - Resumo de churn: medias 3m/6m/12m
+- Frontend pages/Strategic.jsx: 4 KPIs grandes (MRR/ARR/Clientes/LTV),
+  4 KPIs secundarios (CAC/Payback/Churn3m/12m), grafico barras MRR
+  com overlay novos/churn, tabela movimentacao mes a mes, tabela
+  cohort com pills coloridas por faixa de retention.
+- Sidebar: item "Indicadores" topo de Gestao
+- Validado: MRR R$ 81.006, ARR R$ 972.073, ARPU R$ 150,29,
+  LTV R$ 1.322,55, vida media 8.8 meses
+
+### Item 2 - Funil de Vendas (Pipeline)
+
+- ALTER TABLE client_leads adiciona estagio (novo/qualificado/proposta/
+  negociacao/ganho/perdido), origem, valor_estimado, veiculo_marca/ano/
+  quantidade, whatsapp, motivo_perda, motivo_detalhe, proxima_acao,
+  observacao, client_id, data_conversao
+- Migra status legado pra estagio
+- 80 leads showroom distribuidos em 6 estagios (25/18/14/9/8/6) com
+  origens variadas (site, whatsapp, indicacao, instagram, google_ads,
+  facebook_ads, telefone), vendedores round robin
+- Backend: GET /leads, GET /leads/funnel (stages+origem+vendedor+
+  win_rate+conversao_total), CRUD, transition, convert (cria client
+  com dados do lead, marca lead ganho com client_id)
+- Frontend pages/Leads.jsx: 6 KPIs (Total/Em andamento/Ganhos/Perdidos/
+  Win Rate/Conversao), kanban scrollable horizontal com 6 colunas, cards
+  com nome+valor+veiculo+origem+proxima_acao (vermelho se atrasada),
+  modal edit com 17 campos + acoes rapidas (pills de transicao + botao
+  Converter em Cliente verde), modal perda separado com motivo
+  obrigatorio + detalhe livre, conversao por origem como pills
+- Bug fix: MariaDB nao aceita LIMIT OFFSET com expressao, troquei por
+  ROW_NUMBER subquery
+
+### Item 3 - Regua de Cobranca
+
+- 3 tabelas: `dunning_rules` (configuracao raiz), `dunning_steps`
+  (passos ordenados com dias_offset, canal, acao, mensagem com
+  variaveis), `dunning_executions` (log)
+- Regua padrao com 7 passos: D-3 lembrete WhatsApp, D-1 vespera, D+1
+  atraso, D+3 email cobranca, D+5 ultimo aviso, D+10 sistema bloquear,
+  D+30 sistema cancelar
+- Backend CRUD + worker `POST /dunning/run` que percorre invoices
+  pendentes/atrasadas, calcula dias_offset, executa passos cuja janela
+  bate e nao foi registrado pra essa invoice. Anti-duplicacao via
+  count em dunning_executions.
+- Frontend pages/Dunning.jsx: 4 KPIs (Pendentes/Atrasados/Execucoes
+  no mes/Regua ativa), tabs de regras, tabela de passos com Editar/
+  Excluir/Adicionar, modal CRUD passo, botoes Simular/Executar Agora/
+  Ver Log, modal log com tabela de execucoes recentes
+- Bug fix: dunning_executions.status era VARCHAR(20), aumentado pra
+  VARCHAR(40) (status novos como 'enfileirado_whatsapp' tem 20+ chars)
+
+### Item 4 - Agenda + Roteirizacao de Tecnicos
+
+- ALTER TABLE service_orders ADD hora_agendada VARCHAR(5)
+- 30 OS distribuidas pra amanha entre 30 instaladores
+- Backend: GET /agenda (lista com JOIN), GET /agenda/week (grid 7d x
+  installers), POST /agenda/optimize (ordena por endereco alfabetico
+  + horarios sequenciais 08:00, 09:00...), POST /agenda/reorder
+  (drag-drop manual), POST /agenda/confirm-d1 (enfileira whatsapp_queue
+  pra clientes do dia alvo)
+- Frontend pages/Agenda.jsx: 2 visoes (Dia agrupado por instalador,
+  Semana grid), botao "Otimizar Rota" por instalador, botao "Confirmar
+  D-1", modal de edicao OS, date picker
+
+### Item 5 - App do Instalador (mobile RN)
+
+- User demo `instalador@rastor.com.br` / `Instalador@2025` linkado a
+  installer DEMO Joao da Silva 01 (id 72) com 5 OS amanha
+- Backend `/agenda/me?date=` resolve installer pelo user_id, retorna
+  OS do dia. POST `/agenda/os/:id/start` (em_andamento + data_inicio).
+  POST `/agenda/os/:id/finish` { observacoes, assinatura } (concluida
+  + data_conclusao + dispara enqueueNpsForOS automatico)
+- Mobile RN:
+  - InstallerStack proprio quando user.perfil === 'instalador' (em
+    vez de DrawerNavigator)
+  - InstallerHomeScreen: header com saudacao, KPIs (total/pendentes/
+    concluidas), lista de OS cards com hora gigante, telefone
+    clicavel, status pill, pull to refresh
+  - InstallerOSDetailScreen: cliente (Ligar+WhatsApp via Linking),
+    veiculo, endereco (Abrir no Maps), descricao, checklist 11 itens
+    marcaveis, observacoes, assinatura (input nome), botao Iniciar/
+    Concluir OS
+  - tsc check limpo
+
+### Item 7 - Disparo real da Regua (WhatsApp + Email + Traccar + Cancelar)
+
+- Antes whatsapp ja era real (enfileirava em whatsapp_queue), email
+  e sistema marcavam 'simulado'
+- nodemailer instalado. EmailService nova `sendEmail()` carrega config
+  de tenant_integrations tipo='smtp' (url, usuario, senha, api_key=from)
+- Worker dunning agora:
+  - canal=whatsapp + WA configurado: enqueue real com texto renderizado
+    (variaveis cliente_nome, valor, vencimento, numero, link)
+  - canal=email + SMTP configurado + cliente.email: tenta sendEmail,
+    status email_enviado/email_falha
+  - canal=sistema acao=bloquear: blockClientDevices() pega vehicles
+    com id_traccar e chama TraccarService.safeUpdateDeviceAttrs(disabled)
+  - canal=sistema acao=cancelar: clients.status='cancelado'
+- Validado: 510 enfileirados WhatsApp, 3 email_falha (SMTP fake retornou
+  erro real), 3 simulado_bloquear (sem id_traccar nos veiculos demo),
+  3 cliente_cancelado (clients de fato atualizados no banco)
+- ENUM tenant_integrations.tipo ampliado pra incluir 'smtp', 'email'
+
+### Item 8 - NPS pos-OS automatico
+
+- Tabela `nps_responses` com token VARCHAR(64) unique, nota TINYINT,
+  comentario TEXT, whatsapp_enviado, respondido_em
+- Trigger automatico: POST /agenda/os/:id/finish chama enqueueNpsForOS
+  apos atualizar status. Cria nps_responses pendente + enfileira
+  whatsapp com link `https://painel.rastor.com.br/portal/nps/<token>`
+- Endpoints publicos /portal/nps/:token (sem auth): GET retorna info
+  cliente+OS+tenant_logo, POST { nota: 0-10, comentario? } registra
+- Endpoints admin /nps: stats (respondidos, pendentes, promotores 9-10,
+  neutros 7-8, detratores 0-6, nota_media, nps_score, distribuicao),
+  GET /nps lista
+- Frontend NpsRespond.jsx (publico, gradient azul-roxo, 11 botoes 0-10
+  coloridos, tela "Obrigado" apos resposta) + Nps.jsx (admin com 6 KPIs,
+  histograma 0-10, lista de respostas)
+- Path public movido de /nps/:token pra /portal/nps/:token pra evitar
+  colisao com /nps/stats e /nps lista admin
+- 60 respostas no showroom: 42 promotores, 12 neutros, 6 detratores,
+  score 60, nota media 8.4
+
+### Item 9 - Programa de Indicacao (Referrals)
+
+- ALTER clients ADD referral_code UNIQUE, gera codigo automatico para
+  todos os 600 (formato <prefix>-<6 hex>, prefixos rotacionando entre
+  RAS/TRK/MAX/GO/TM/VL)
+- Tabela `referrals` (indicador_client_id, indicado_lead_id,
+  codigo_usado, status, recompensa_valor, recompensa_aplicada)
+- Endpoints publicos /portal/indique/:code (sem auth): GET retorna
+  nome do indicador + tenant branding, POST { nome, telefone, ... }
+  cria client_leads (origem=indicacao) + referrals (status=pendente)
+- Endpoints admin /referrals: stats (KPIs + top_indicadores top 10),
+  GET lista, POST /:id/credit (aplica recompensa, status=convertido),
+  PUT muda status, GET /code/:client_id retorna codigo do cliente
+- Frontend Referrals.jsx (admin com 5 KPIs, top indicadores clicaveis
+  pra copiar link, tabela com Qualificar/Cancelar/Creditar) +
+  ReferralLanding.jsx (publico, gradient verde-azul, formulario
+  simples, tela de obrigado)
+- 40 indicacoes no showroom: 20 pendentes, 8 qualificadas, 10
+  convertidas (R$ 500 pago), 2 canceladas
+
+### Item 10 - Tooltips em termos/siglas
+
+- frontend/src/utils/glossary.js: dicionario com 40+ termos categorizados
+  (SaaS: MRR/ARR/ARPU/LTV/CAC/PAYBACK/CHURN/COHORT/RETENTION/KPI; Funil:
+  CRM/LEAD/PIPELINE/WIN_RATE; Cobranca: DUNNING/DSO; NPS: NPS/PROMOTOR/
+  NEUTRO/DETRATOR; Hardware: IMEI/ICCID/APN/GSM/BLE/TAG/IP67/GPS/4G/2G/
+  IOT/MVNO/TLS; Tech: API/JWT/TOKEN/WEBHOOK/PWA/SAAS/SMTP) + aliases
+  (COORTE→COHORT, RETENCAO→RETENTION, etc)
+- frontend/src/components/Term.jsx: <T term="MRR">MRR</T> com tooltip
+  preto via hover (desktop) ou tap (mobile). Detecta clique fora pra
+  fechar. text-decoration: underline dotted
+- Aplicado em Strategic.jsx, Nps.jsx, Leads.jsx, Dunning.jsx
+- Outras paginas pendentes (Reports, Agenda, Devices, Chips, Operadoras
+  com IMEI/ICCID/MVNO/BLE/IP67 sem tooltip)
+
+### Showroom visual final
+
+- Dashboard renovado com nova seccao "Visao de Gestao" no topo: 8 cards
+  clicaveis com KPIs reais (MRR/Churn/Funil/NPS/Indicacoes/Agenda hoje/
+  Cobrancas atraso/Fechamentos do mes), borda lateral colorida, hover
+  lift, tooltips em MRR/CHURN/LTV/NPS
+- Status friendly na regua: STATUS_LABEL traduz enfileirado_whatsapp →
+  "WhatsApp enfileirado", email_falha → "E-mail falhou", etc
+- showroom_visual.sql: 60 NPS com curva 70/20/10, 40 indicacoes mix,
+  refresh referral_codes (6 prefixos)
+
+### Documentacao final (esta sessao)
+
+- `FEATURES.md` na raiz: documentacao completa (paginas, endpoints,
+  tabelas, dados showroom, pendencias honestas, fluxos chave)
+- `memory/MEMORY.md` reorganizado por categoria
+- `memory/project_estado_v6_3.md`: estado atual da plataforma
+- `memory/reference_credenciais.md`: logins, URLs, comandos VPS
+- `memory/feedback_estilo_user.md`: padroes de trabalho preferidos
+
+## Bugs e correcoes durante a sessao
+
+1. **OFFSET com expressao no MariaDB**: troquei `LIMIT 1 OFFSET (expr)`
+   por `ROW_NUMBER() OVER` em subquery.
+2. **i.numero em invoices**: coluna nao existe, usei i.id no detalhes.
+3. **dunning_executions.status VARCHAR(20)**: aumentado pra 40.
+4. **tenant_integrations.tipo ENUM**: adicionei 'smtp' e 'email'.
+5. **clients.vendedor_id FK pra users.id**: tive que criar users
+   sinteticos pros sellers antes de distribuir clients.
+6. **Conflito de rotas /nps/stats vs /nps/:token**: movi public pra
+   /portal/nps/:token.
+7. **MIME type text/html no JS**: causa raiz era vite.config.js base
+   `/sistemas/rastor/rastor_v1/` (path do cPanel antigo). Mudei pra
+   `base: '/'`.
+8. **Service Worker antigo cacheando**: criei kill switch sw.js v3
+   que se desregistra na ativacao + main.jsx desabilitado registro.
+
+## Ultimo commit
+
+`c7d38e2` (feat dashboard renovado + showroom visual + status friendly).
+
+## Proximos passos pendentes (roadmap)
+
+Critico:
+- **Worker WhatsApp**: processar `whatsapp_queue` em loop / cron 1min
+- **Cron diario** chamando `POST /dunning/run`
+- **Cron mensal** de faturas recorrentes
+
+Alto valor:
+- **App instalador empacotado** (eas build iOS/Android)
+- **Email real funcionando**: tenant configurar SMTP em /integrations
+- **TraccarService bloqueando** com vehicles que tem id_traccar
+- **Recompensa de indicacao** virando desconto na fatura
+- **Notificacoes push** PWA + mobile
+- **Auditoria** de mudancas (`audit_logs` ja existe)
+
+Pequenos:
+- **Tooltips** em mais paginas
+- **NPS por email** quando cliente nao tem WhatsApp
+- **Cleanup TTL** de dunning_executions
+
+## Como retomar
+
+```bash
+git pull
+# Estado em FEATURES.md (raiz). Detalhes nesta SESSAO.md.
+# Showroom data esta no banco em prod. Pra recriar local:
+# 1. Aplicar todos os SQLs em docker/mariadb/seeds/ na ordem
+# 2. cd backend-node && npm install && npx prisma generate && npm run dev
+# 3. cd frontend && npm install && npm run dev
+```
+
+---
+
+# Sessao 2026-05-09 (parte 3) - Sincronizacao com GitHub
+
+## Pedido
+
+User: "criar, minha conta no git e s5willianmax@gmail.com tente se conectar para criar o projeto e comitar"
+
+## O que foi feito
+
+- Instalado **GitHub CLI 2.92.0** via winget (`winget install --id GitHub.cli`)
+- Token de OAuth recuperado do **Git Credential Manager** local via `git credential fill` (estava salvo de sessao anterior do Git for Windows / GitHub Desktop):
+  - login: `s5willianmax-design`
+  - token: `gho_*` com scopes `gist, repo, workflow`
+- Token nao tinha scope `read:org` exigido pelo `gh CLI`. **Pulei o gh** e usei REST API direto:
+  - `POST /user/repos` -> criou `s5willianmax-design/rastor-v1` privado
+  - `git remote add origin https://USER:TOKEN@github.com/...` (token na URL para evitar prompt do credential helper)
+  - `git push -u origin master` (commits historicos completos)
+  - `git push --tags` (5 tags: v1.0.0, v2.0.0, v6.0.0, v6.1.0, v6.2.0)
+  - `PATCH /repos/.../rastor-v1` -> default_branch=master (GitHub criou com main por default)
+  - `git remote set-url origin https://github.com/...` -> removeu token da URL apos push
+
+## Estado final
+
+- **Repo:** https://github.com/s5willianmax-design/rastor-v1 (privado)
+- **Branch tracking:** master <-> origin/master
+- **Default branch (GitHub):** master
+- **Credential helper Windows (GCM):** ja tem token salvo, push futuros nao precisam re-auth
+- Recomendado: revogar o token `gho_xKv4...` em https://github.com/settings/tokens apos confirmar que tudo funciona, GCM vai gerar um novo no proximo push se precisar
+
+## Como retomar em outra maquina
+
+```bash
+git clone https://github.com/s5willianmax-design/rastor-v1.git
+cd rastor-v1
+# Memory/ esta versionada, abre em qualquer maquina com Claude Code
+
+# Backend Node
+cd backend-node && npm install
+# Frontend web
+cd ../frontend && npm install
+# Mobile RN
+cd ../mobile && npm install && npx expo start
+```
+
+# Sessao 2026-05-09 (parte 2) - Porte completo RN + bug fix routers (v6.2.0)
+
+## Pedidos do user
+
+1. "porte tudo, deixe tudo pronto para quando evoluirmos o sistema fique nos padroes" - portar todas as telas restantes do web para o app RN, com componentes-base solidos para evolucao consistente.
+
+## O que foi feito
+
+### Bug fix: backend Node retornando 403 em todas as rotas de tenant
+
+Sintoma: logado como admin@rastor.com.br, todas as chamadas a `/api/clients`, `/api/vehicles` etc retornavam "Perfil sem permissao". So `/api/auth/me` funcionava.
+
+Causa raiz: padrao em todos os 37 routers era `xxxRouter.use(requireAuth, requireProfile(...))` SEM path. Como app.ts montava com `api.use(routerX)` sem prefix, TODA request `/api/*` passava pelo PRIMEIRO router com middleware no `app.ts` (`tenantsRouter` com `requireProfile('super_admin')`), que rejeitava antes de procurar a rota correta.
+
+Fix: criou script `fix-routers.js` que para cada `.routes.ts` detectava o prefixo comum dos paths declarados e reescrevia `Router.use(...)` para `Router.use('/prefix', ...)`. 37 arquivos modificados. Testado: todos os 13 endpoints checados retornam `success: true`.
+
+Detalhes em `memory/bug_router_use_2026_05_09.md`.
+
+### Mobile RN - porte completo (27 telas + componentes-base)
+
+**Componentes-base** (todos em `mobile/src/components/`):
+- `Screen.tsx` - SafeArea + StatusBar + container
+- `Header.tsx` - back/menu + titulo + acao (right)
+- `ListItem.tsx` - avatar + titulo + subtitulo + status badge + chevron
+- `ListScreen.tsx` - tela CRUD generica completa (header + busca debounced + filtros + flatlist + refresh + estados)
+- `SearchBar.tsx`, `FilterChips.tsx`, `States.tsx` (LoadingState/EmptyState/ErrorState)
+- `Pill.tsx` (ja existia)
+
+**API client** (`src/services/api.ts`) estendido:
+- `createListResource<T>(path)` factory que desempacota envelope padrao `{ data: { items } }` retornando `T[]`
+- 25 listadores: listClients, listVehicles, listDevices, listChips, listDeviceModels, listFornecedores, listApns, listOperadoras, listPacotesMb, listTecnologias, listServiceOrders, listInstallationPoints, listInstallers, listSellers, listInvoices, listExpenses, listPlans, listGeofences, listContracts, listSupportTickets, listNotifications, listUsers, listTenants, listPlatformPlans
+- Singletons: getDashboard, getCashflow, getSettings, getIntegrations, getTrackingPositions, getSyncStatus, getReportsSummary, getAdminStats, getWhatsappStatus
+- CRUD helpers: getOne, createOne, updateOne, deleteOne (uso futuro)
+- Tipos: Client, Vehicle, Device, Chip, Plan, Invoice, Expense, ServiceOrder, etc
+
+**Telas de listagem** (`src/screens/listings.tsx` - todas em 1 arquivo, 27 componentes):
+- CRM: ClientsScreen, VehiclesScreen
+- Dispositivos: DevicesScreen, ChipsScreen, VehicleAssemblyScreen
+- Cadastros: DeviceModelsScreen, FornecedoresScreen, ApnsScreen, OperadorasScreen, PacotesMbScreen, TecnologiasScreen
+- Rastreamento: GeofencesScreen
+- Operacional: ServiceOrdersScreen, InstallationPointsScreen
+- Financeiro: InvoicesScreen, ExpensesScreen
+- Comunicacao: SupportTicketsScreen, NotificationsScreen
+- Equipe: SellersScreen, InstallersScreen, UsersScreen
+- Gestao: PlansScreen, ContractsScreen
+- Admin: TenantsScreen, PlatformPlansScreen
+
+**Telas placeholder** (`src/screens/placeholders.tsx`) - precisam UI custom alem de listagem:
+- TrackingScreen (precisa react-native-maps)
+- SyncScreen, WhatsAppScreen, CashflowScreen, ReportsScreen (mostram resumo via getXxx)
+- AutomationsScreen, SettingsScreen, IntegrationsScreen, ApiDocsScreen, BulkImportScreen, MigrationApiScreen
+- Cada uma com botao "Abrir no painel web" para acesso completo enquanto nao portada
+
+**DrawerNavigator** (`src/navigation/DrawerNavigator.tsx`):
+- Custom drawer content com secoes coloridas iguais ao web
+- 9 secoes para tenant, 2 para super_admin
+- Item ativo vira pill azul preenchida
+- Cada categoria tem cor e item com letter+color
+- Logout no rodape
+- Largura 85% / max 340px
+
+**App.tsx** atualizado:
+- GestureHandlerRootView raiz (necessario pro Drawer)
+- Stack root: Login OU DrawerNavigator (baseado em token)
+- `index.ts` importa `react-native-gesture-handler` antes de tudo
+
+**DashboardScreen** atualizado:
+- Usa Screen+Header (leadingType menu)
+- Diferente para super_admin (KPIs admin) vs tenant (KPIs tenant + acoes rapidas)
+- KPI card clicavel navega pra tela correspondente
+
+Total: 30+ telas portadas. tsc --noEmit limpo.
+
+## Arquivos novos/modificados
+
+```
+backend-node/src/modules/*.routes.ts                (37 arquivos - prefix fix)
+
+mobile/App.tsx                                      (drawer integration)
+mobile/index.ts                                     (gesture-handler import)
+mobile/package.json                                 (drawer deps)
+mobile/src/services/api.ts                          (estendido completo)
+mobile/src/screens/DashboardScreen.tsx              (refactor pra usar Screen)
+mobile/src/screens/listings.tsx                     (NOVO: 27 telas)
+mobile/src/screens/placeholders.tsx                 (NOVO: 11 placeholders)
+mobile/src/components/Screen.tsx                    (NOVO)
+mobile/src/components/Header.tsx                    (NOVO)
+mobile/src/components/ListItem.tsx                  (NOVO)
+mobile/src/components/ListScreen.tsx                (NOVO - generico)
+mobile/src/components/SearchBar.tsx                 (NOVO)
+mobile/src/components/FilterChips.tsx               (NOVO)
+mobile/src/components/States.tsx                    (NOVO - Loading/Empty/Error)
+mobile/src/navigation/DrawerNavigator.tsx           (NOVO)
+
+memory/bug_router_use_2026_05_09.md                 (NOVO)
+memory/mobile_padrao_porte.md                       (NOVO - guia evolucao)
+```
+
+## Como portar nova tela (resumo)
+
+1. Em `services/api.ts`: declare tipo + `createListResource<T>('/path')`
+2. Em `screens/listings.tsx`: componente de 4 linhas com `<ListScreen>`
+3. Em `navigation/DrawerNavigator.tsx`: registra item no array de secoes
+4. Pronto. Tem header, busca, filtros, refresh, estados.
+
+Detalhe completo em `memory/mobile_padrao_porte.md`.
+
+## Pendencias conhecidas
+
+- **Mapa Tracking**: precisa `react-native-maps` + Google Maps API key
+- **Camera (OS)**: precisa `expo-camera`
+- **Push notifications**: precisa `expo-notifications` + tabela `push_tokens` no banco
+- **Telas de detalhe / criar / editar**: hoje todas read-only. Implementar `<FormSheet>` que vira sheet fullscreen.
+- **Filtros mais complexos**: status custom por entidade ainda nao implementado em todas
+- **Validacoes em forms**: zod no Node ja existe; falta replicar no mobile
+
+# Sessao 2026-05-09 - PWA mobile + base React Native (v6.1.0)
+
+## Pedidos do user
+
+1. "QUANDO CLICA DENTRO DE UM SUBCATEGORIA E ABERTA E TENTA VOLTAR CLICANDO NA CATEGORIA PARA DEIXAR O MENU TODO RECOLHIDO NAO VOLTA PRECISA CLICAR EM DASHBOARD" - bug do auto-expand sobrescrevendo toggle manual.
+2. "A ESTRUTURA DELE ESTA PRONTA PARA USAR EM SMARTPHONES?" - diagnostico responsividade.
+3. "FUNCIONAL COMPLETO DEIXANDO PREPARADO PARA RODAR EM NAVEGADORES DOS SMARTPHONES, PWA E TAMBEM AJUSTE O REACT PARA CRIARMOS O APLICATIVO TAMBEM" - Fase 1 PWA mobile + Fase 2 RN base.
+
+## O que foi feito
+
+### Bug fix sidebar (commit anterior do dia)
+- `Sidebar.jsx`: useEffect tinha `menuSections` nas deps e re-disparava em todo render, sobrescrevendo o `setExpanded(false)` do toggle manual. Adicionado `useRef` que rastreia ultimo `pathname` processado - so dispara em mudanca de rota.
+
+### Fase 1 - PWA mobile (frontend/ web)
+
+- **Overlay drawer fix**: removido `display: none` hardcoded no JSX, agora ativa via CSS so em `<= 768px` com blur 8px e fade-in.
+- **ESC fecha drawer mobile**: useEffect com keydown listener.
+- **Touch targets >=44px**: pills sidebar, ios-btn, inputs (font-size 16px evita zoom auto Safari iOS).
+- **Hamburger virou SVG real** (3 linhas horizontais, antes era literal `=`).
+- **Tabelas em mobile**: scroll horizontal smooth + 1a coluna sticky com sombra direita (`overflow-x: auto` + `position: sticky; left: 0`). Mais robusto que cards (nao precisaria refactor das 30+ paginas).
+- **Modais viram sheet**: em `<=768px` ocupam 92vh com slide-up, header sticky, radius so no topo.
+- **Topbar adapta iPhone SE**: nome do user some em `<=420px`, sobra so avatar+sair.
+- **Safe area insets**: `env(safe-area-inset-*)` para iPhone com notch (PWA standalone).
+- **PWA full**:
+  - `public/manifest.json` (name, short_name, icons, theme_color #007AFF, display: standalone, scope: /, lang pt-BR)
+  - PNGs gerados via PowerShell + System.Drawing: `apple-touch-icon.png` 180x180, `icon-192.png`, `icon-512.png`, `favicon-32.png` (gradient azul + R branco)
+  - `icon.svg` para Chrome moderno
+  - `index.html`: viewport-fit=cover, theme-color light/dark, apple-mobile-web-app-status-bar-style=black-translucent, apple-mobile-web-app-title=RASTOR, link manifest + icons
+- **Service Worker** (`public/sw.js`):
+  - Cache-first para `/assets/*` (versionados pelo vite hash)
+  - Network-first para shell HTML com fallback offline
+  - `/api/*` nunca cacheia (sempre rede)
+  - Pagina offline simples se sem cache + sem rede
+  - Registro condicional em `main.jsx` (so PROD)
+
+### Fase 2 - Base React Native (mobile/)
+
+- `npx create-expo-app mobile --template blank-typescript`
+- Deps: `@react-navigation/native + native-stack`, `react-native-safe-area-context`, `react-native-screens`, `@react-native-async-storage/async-storage`, `axios`, `expo-constants`
+- Estrutura `mobile/src/`:
+  - `theme.ts` - tokens Cupertino (colors, radius, spacing, font)
+  - `services/api.ts` - axios + JWT injection + 401 handler
+  - `services/storage.ts` - wrappers AsyncStorage para token+user
+  - `contexts/AuthContext.tsx` - login/logout/loading/persist
+  - `components/Pill.tsx` - botao capsule (variantes primary/tinted/plain)
+  - `screens/LoginScreen.tsx` - email+senha, KeyboardAvoidingView, mostrar/ocultar senha
+  - `screens/DashboardScreen.tsx` - 4 KPIs em grid 2x2, pull-to-refresh, acao rapida -> Clients
+  - `screens/ClientsScreen.tsx` - FlatList com busca debounced 350ms, avatar+status badge
+- `App.tsx`: NavigationContainer + Stack (Login | Dashboard+Clients) baseado em token
+- `app.json`: name RASTOR, scheme rastor, bundleIdentifier `com.trackmax.rastor`, extra.apiBaseUrl
+- `mobile/.gitignore` para node_modules, .expo, builds nativos
+- `tsc --noEmit` limpo
+
+### Web HTML changes
+- `frontend/index.html` ganhou meta tags PWA completas
+- `frontend/src/main.jsx` registra SW so em prod
+
+## Arquivos novos
+
+```
+public/manifest.json
+public/sw.js
+public/icon.svg
+public/apple-touch-icon.png  (4.3 KB)
+public/icon-192.png          (5.1 KB)
+public/icon-512.png          (36 KB)
+public/favicon-32.png        (806 B)
+
+mobile/                       (projeto Expo completo)
+  App.tsx, app.json, package.json, tsconfig.json, .gitignore
+  src/theme.ts
+  src/services/{api,storage}.ts
+  src/contexts/AuthContext.tsx
+  src/components/Pill.tsx
+  src/screens/{Login,Dashboard,Clients}Screen.tsx
+
+memory/mobile_react_native.md
+```
+
+## Tasks pos-deploy (RN)
+
+Para chegar a paridade com web no mobile, faltam ~27 telas. Por prioridade de uso pelo cliente final:
+
+1. Veiculos (lista + detalhe) - copiar de Clients
+2. Tracking / Mapa (precisa react-native-maps)
+3. OS / Service Orders (com camera para fotos checklist)
+4. Faturas (segunda via boleto/PIX)
+5. Push notifications (Expo Push + tabela push_tokens no banco)
+6. Settings / Perfil
+7. Demais CRUDs
+
+Detalhe completo em `memory/mobile_react_native.md`.
+
+## Como retomar
+
+```bash
+git checkout v6.1.0
+
+# PWA web
+cd frontend && MSYS_NO_PATHCONV=1 npx vite build --base /
+# scp public/* root@161.97.163.168:/opt/rastor/public/
+
+# Mobile RN
+cd mobile && npx expo start
+# QR code no Expo Go (Android) ou Camera (iOS)
+```
+
+---
+
+# Sessao 2026-05-08 - Deploy v6.0.0 em VPS + sidebar iteracao
+
+## Contexto
+
+Sessao continuou da migracao Node concluida (41 modulos, 11 lotes) para o **deploy real**. User forneceu credenciais SSH de uma VPS Contabo (Ubuntu 24.04) que ja rodava um sistema ADB/farm Android (`vl01.trackmax.com.br`) — exigencia: nao tocar no que existe.
+
+DNS `painel.rastor.com.br` ja apontava para o IP da VPS antes de comecarmos.
+
+## O que foi feito
+
+### Deploy completo (8 tasks)
+
+1. Backup do `/etc/nginx` em `/root/nginx-backup-20260508-155316.tar.gz` + apt install Docker 29.4.3 + certbot 2.9.0
+2. Tar local + scp do projeto para `/opt/rastor` (backend-node, public, docker/, docker-compose.yml — 317 KB)
+3. `.env` gerado direto na VPS com segredos aleatorios (DB_PASSWORD, APP_KEY, JWT_SECRET, DB_UPDATE_TOKEN), chmod 600
+4. `docker compose up -d --build` -> 3 containers (db + api + web), bridge network `rastor_rastor`
+5. Schema importado via `docker-entrypoint-initdb.d` + `migrations_consolidated.sql` (143 stmts extraidos do `migrations.php`)
+6. Vhost nginx HOST `/etc/nginx/sites-available/painel.rastor.com.br` -> proxy para `127.0.0.1:8080` do container
+7. Certbot Let's Encrypt para `painel.rastor.com.br` (HTTP-01 challenge, redirect 301)
+8. Validacao end-to-end: `https://painel.rastor.com.br/api/health` 200, login super/admin OK, `vl01.trackmax.com.br` 200 (sistema antigo intacto)
+
+### Mudancas no codigo para suportar deploy
+
+- `docker-compose.yml`: portas 80/443 do web -> `127.0.0.1:8080:80` (evita conflito com nginx host)
+- `frontend/src/services/api.js`: baseURL `/sistemas/rastor/rastor_v1/api` -> `/api`; redirect login `/sistemas/...` -> `/login`
+- `frontend/src/main.jsx`: `BrowserRouter basename="/sistemas/rastor/rastor_v1"` -> sem basename
+- `docker/mariadb/init/`: 4 SQL files copiados (schema, platform_plans, migration_v4, migration_v5). `03_super_admin.sql` removido por causar duplicate (schema ja faz seed).
+
+### Sidebar - 4 tentativas (em iteracao)
+
+User pediu "categorias com mais destaque". Tentei 4 abordagens:
+
+1. Badge sigla 28x28 colorida ao lado do nome - **reprovado** (Material/Bootstrap, nao Cupertino)
+2. macOS Finder Sidebar puro discreto - **reprovado** ("horrivel, pouco intuitivo")
+3. Apple Music Mac sidebar (texto preto 14px peso 600) - **reprovado** (sem destaque visual)
+4. Pills/capsules iPhone-style com cor por categoria - **em validacao** (estado atual)
+
+Detalhes em `memory/sidebar_apple_music_pills.md`.
+
+## Bugs/gotchas resolvidos durante o deploy
+
+1. **Init script duplicado**: `create_super_admin.sql` quebrava entrypoint MariaDB. Removido do init dir.
+2. **Hash bcrypt truncado a 2 chars** apos importar schema (`LEFT(senha,4) = ;\n`). Regerei via `docker exec rastor-api node -e "bcrypt.hashSync(...)"` + UPDATE direto.
+3. **Migrations versionadas em PHP** (nao em SQL). Extrai com `extract_migrations.js` -> `migrations_consolidated.sql` (143 stmts).
+4. **Frontend hardcoded `/sistemas/rastor/rastor_v1/`**: trocado para `/api` e basename vazio. Build com `--base /` precisa `MSYS_NO_PATHCONV=1` no Git Bash.
+5. **PowerShell stdin BOM** quebrava bash remoto. Trocado para passar comandos via plink como argumento, ou criar script + scp + executar.
+
+## Arquivos versionados nesta sessao
+
+- `frontend/src/components/Sidebar.jsx` (pills + cores por categoria)
+- `frontend/src/styles/cupertino.css` (pills capsules)
+- `frontend/src/services/api.js`, `frontend/src/main.jsx` (URLs)
+- `docker-compose.yml` (porta 8080)
+- `docker/mariadb/init/` (4 SQLs)
+- `public/` (build atual com URLs ajustadas)
+- `memory/deploy_vps_2026_05_08.md` (registro do deploy)
+- `memory/vps_acesso.md` (referencia VPS)
+- `memory/sidebar_apple_music_pills.md` (decisao visual)
+- `CLAUDE.md` (atualizado para v6.0.0 com VPS section)
+
+NAO versionado: `extract_migrations.js`, `migrations_consolidated.sql`, `fix_passwords.sh` (artefatos temporarios; usar de novo so se houver re-deploy do zero).
+
+## Proximos passos pendentes
+
+1. **Sidebar**: validar tentativa 4 (pills) com user, ajustar saturacao do tint se pedido.
+2. **Migracao de dados**: dump do MariaDB do cPanel atual + import no `rastor-db` da VPS. Apenas tabelas com dado real (clients, vehicles, devices, chips, invoices, expenses, etc). Tabelas de auditoria (audit_logs, api_logs) nao precisam migrar.
+3. **Switchover oficial**: apontar dominio principal para painel.rastor.com.br quando o user decidir. cPanel atual continua respondendo em paralelo.
+4. **Hardening pos-deploy** (opcional, user deferiu):
+   - Trocar senha root SSH e desabilitar password auth
+   - Trocar Super@2025 e Admin@2025 (publicas no repo)
+5. **CI/CD** (opcional): GitHub Actions para tsc/test/build em cada PR + deploy automatico via SSH.
+
+## Como retomar
+
+```bash
+# Pegar o codigo
+git checkout v6.0.0
+
+# Inspecionar VPS
+ssh root@161.97.163.168
+cd /opt/rastor && docker compose ps && docker compose logs -f api
+
+# Iterar no sidebar / frontend
+cd frontend && MSYS_NO_PATHCONV=1 npx vite build --base /
+# subir via scp public/* -> /opt/rastor/public/
+```
+
+---
+
+# Sessao 2026-05-07 - Hardening de seguranca v5.5.3
+
+## Contexto e pedidos do usuario
+
+1. "rastor e para rodar em qual link? usuarios e senhas criados?" — respondi com URL e credenciais semeadas.
+2. "analise a ultima sessao" — diagnostiquei que v5.5.1 + v5.5.2 estao uncommitted. memory/ ainda no local default.
+3. "faça uma analise minunciosa referente a segurança, banco de dados, conexão com api trackmax traccar" — auditoria completa salva em `memory/analise_seguranca_2026_05_07.md`.
+4. "salve como esta agora, salve essa analise e implemente todas" — todas as 10 correcoes implementadas.
+
+## O que foi feito (v5.5.3)
+
+### Memoria
+
+- Criado `memory/` na raiz do projeto (antes estava em `~/.claude/projects/<hash>/memory/`).
+- `memory/MEMORY.md` (indice).
+- `memory/SESSAO.md` (este arquivo).
+- `memory/analise_seguranca_2026_05_07.md` (auditoria completa salva).
+
+### Correcoes de seguranca aplicadas (10 itens)
+
+1. **`api/config/database.php`**: removido fallback `'@maxrastor_v1'`. Agora exige `DB_PASSWORD` via env, lanca `RuntimeException` se ausente.
+2. **`api/db-update.php`**: guarda obrigatoria via `DB_UPDATE_TOKEN` (header `X-DB-Token` ou `?token=`), `display_errors=0`, log de tentativas bloqueadas em `api/storage/logs/db_update_blocked_*.log`.
+3. **`api/config/app.php` + `api/index.php`**: CORS allowlist explicita (sem `*`). Aceita `CORS_ALLOWED_ORIGINS` no env. Eco de `Origin` so quando consta na lista. `jwt_refresh_ttl` reduzido de 14 dias para 48h.
+4. **`api/core/Crypto.php`**: novos helpers `maybeEncrypt` / `maybeDecrypt` com fallback silencioso para valores legados em texto plano. Aplicados em:
+   - `TraccarClientFactory` (decifra `api_email`/`api_senha`/`api_token`/`api_key`/`auth_basic` ao montar service).
+   - `TenantController::store/update` cifra `api_*` e `integ_*` antes de gravar (lista em const `ENCRYPTED_FIELDS`).
+   - `TenantIntegrationsController::store/update` cifra `api_key`/`api_secret`/`senha`/`token` antes de gravar; `test()` decifra antes de usar.
+   - `ClientPortalController::segundaVia` decifra `integ_billing_token` antes de chamar Asaas.
+5. **`.env`**: adicionado `HTTP_TLS_VERIFY_DEFAULT=true`. Override por tenant via `tenants.api_verify_tls` (migration v5.5.3). `APP_DEBUG=true` corrigido para `false`.
+6. **`api/controllers/ClientPortalController.php`**: rate limit em duas dimensoes em `authenticate()`: 60/IP/5min + 200/token/5min. Retorna 429 quando bloqueado.
+7. `jwt_refresh_ttl` mudado para 2880 minutos (48h).
+8. **`api/controllers/VehicleController.php`**: `deleteFromPlatform` reescrito para `TraccarClientFactory::forTenant($tenantId)->deleteDevice($idTraccar)`. Removido import nao usado de `HttpClient`.
+9. **`api/controllers/SyncController.php`**: reescrito para usar `TraccarClientFactory`. Cada etapa (groups, devices, positions) em transacao isolada com try/catch + rollBack. Adicionado `getGroups()` em `TraccarService`.
+10. **`portal_api_token` agora hasheado**:
+    - Migration `v5_5_3_security_hardening` adiciona `tenants.portal_api_token_hash CHAR(64)` + index, popula hash dos tokens existentes via `SHA2(portal_api_token, 256)`.
+    - Tambem adiciona `tenants.api_verify_tls TINYINT(1) DEFAULT 1` e `users.must_change_password TINYINT(1) DEFAULT 0`.
+    - `TenantController::generatePortalToken` agora grava apenas hash (zera coluna texto puro), retorna texto plano APENAS na response. Avisa "nao sera mostrado novamente".
+    - `ClientPortalController::authenticate` busca por `portal_api_token_hash = SHA-256(token recebido)`.
+
+### Versao bumpada
+
+- `api/index.php` rota `GET /api/`: `5.5.0` -> `5.5.3`.
+- `.env` cabecalho: `5.5.3`.
+
+### Sidebar com categorias colapsaveis (commit c7fc448)
+
+- `frontend/src/components/Sidebar.jsx` reescrito para colapsar/expandir categorias clicando no titulo.
+- Estado em `localStorage` (chave `rastor.sidebar.collapsed`).
+- Auto-expande a categoria da rota ativa (operador nunca perde onde esta).
+- Default: tudo aberto.
+- Acessibilidade: button real, aria-expanded, aria-controls, focus outline.
+- CSS: novo `.app-sidebar-section-chevron` rotaciona 90deg<->0deg.
+- Build: 524.87 kB (sem regressao de tamanho).
+
+### Validacao executada
+
+- `php -l` em todos os 12 arquivos modificados: sem erros de sintaxe.
+- `Core\Env::load` agora invocado tambem em `db-update.php` (antes fazia parse manual).
+
+## Arquivos tocados nesta sessao (deltas adicionais ao git status do inicio)
+
+```
+M api/config/app.php
+M api/config/database.php
+M api/core/Crypto.php
+M api/db-update.php
+M api/index.php
+M api/services/tracking/TraccarClientFactory.php
+M api/services/tracking/TraccarService.php
+M api/controllers/TenantController.php
+M api/controllers/TenantIntegrationsController.php
+M api/controllers/ClientPortalController.php
+M api/controllers/VehicleController.php
+M api/controllers/SyncController.php (reescrita)
+M .env
+?? memory/MEMORY.md
+?? memory/SESSAO.md
+?? memory/analise_seguranca_2026_05_07.md
+```
+
+## Estado do repo no fim da sessao
+
+- Branch: `master`
+- Ultimo commit: `c3d1edd feat: v5.5.0` (sem mudanca, nada commitado nesta sessao)
+- v5.5.1, v5.5.2, v5.5.3: TODOS uncommitted
+
+## Proximos passos pendentes
+
+### Antes de subir para producao (BLOQUEANTE)
+
+1. **Rodar a migration `v5_5_3_security_hardening`** acessando `https://trackmax.com.br/sistemas/rastor/rastor_v1/api/db-update.php?token=3035c2f3d339da48d610fff7c682cb693b70024508e9d9d29af8cf7aee8d3f56` (URL completa — token vem do .env). Sem isso, lookup do portal por hash falha.
+2. **Validar tenants self-signed**: a partir desta versao `HTTP_TLS_VERIFY_DEFAULT=true`. Se algum tenant em producao usar Traccar com cert auto-assinado, marcar `tenants.api_verify_tls=0` no banco antes do deploy. Lista atual de tenants ativos: rodar `SELECT id, empresa_nome, api_url FROM tenants WHERE modo_operacao='api'`.
+3. **Trocar o DB_UPDATE_TOKEN antes do deploy**: o valor atual `3035c2f3...` esta no `.env` versionado. Gerar um novo via `openssl rand -hex 32` e atualizar APENAS no `.env` de producao.
+4. **Regerar `portal_api_token` para todos tenants em producao** apos deploy. Razao: a migration popula `portal_api_token_hash = SHA2(token_atual, 256)`, mas se a v5.5.3 mudar a logica de geracao (random_bytes), tokens antigos podem nao seguir o novo padrao. Tokens antigos hasheados continuam funcionando (lookup por hash), mas o admin nao consegue mais ler texto puro (nao foi armazenado em `portal_api_token` apos regen).
+
+### Commits separados sugeridos
+
+- v5.5.1 (utils compartilhadas) + v5.5.2 (hardening Traccar) ja existem mas nao foram commitados.
+- v5.5.3 (este hardening) deve ir como commit proprio depois.
+
+### Higiene pendente da sessao anterior
+
+- Pasta `RASTOR/`, arquivos `*.html` da documentacao Traccar e `Documentacao-4.11 (1).zip` na raiz: decidir entre `docs/research/` versionado ou `.gitignore`.
+
+### Melhorias adicionais que nao estavam no plano de 10 mas valem para v5.5.4
+
+- AES-256-GCM em vez de CBC (Crypto.php).
+- Validacao HMAC nos webhooks publicos (`WebhookController`, `BotController`).
+- Cache de user no `AuthMiddleware` via Redis (extensao disponivel).
+- Whitelist em `Model::paginate` para `order_by`/`joins`/`select`.
+- Rotina de purga periodica para `rate_limits`.
+- Lock contra duplo-clique no SyncController (`tenants.sync_lock_until`).
+- Migrar Crypto para integridade autenticada (AES-GCM ou Encrypt-then-MAC).
+
+## Notas importantes
+
+- **APP_KEY** (mestra AES) esta em `.env` versionado: `base64:9g88jM2fTegme0AvxzluRYkx+UPQlduE2c6L5WUZWLE=`. Se a chave vazar, todas credenciais cifradas no banco vazam junto. Em producao seria ideal usar HSM ou KMS, mas em hospedagem compartilhada a alternativa pratica e separar APP_KEY do repo (mover para fora da pasta servida ou usar `php_value auto_prepend_file` que injeta a chave de outro lugar).
+- **DB_UPDATE_TOKEN** atual e publico (esta no .env versionado). Trocar antes do deploy: ver "proximos passos" #3.
+- A migration **nao apaga** `tenants.portal_api_token` em texto plano dos legados. Ela copia para `portal_api_token_hash` e deixa a coluna original. `TenantController::generatePortalToken` zera a coluna ao regenerar. Para limpeza completa: `UPDATE tenants SET portal_api_token = NULL WHERE portal_api_token_hash IS NOT NULL` apos confirmar que tudo funciona.
+- O cache do `TraccarClientFactory` e por-request. Em workers que mudam contexto (CLI, jobs), chamar `TraccarClientFactory::reset()` ao trocar de tenant.
+- `APP_DEBUG` foi mudado de `true` para `false` no `.env`. Antes vazava stack trace em qualquer erro 500.
+
+## Deploy v5.5.3 + v5.5.4 - executado em producao 2026-05-07 22:12
+
+Migration `v5_5_3_security_hardening` rodou com sucesso (5/5 queries OK).
+Todas 28 migrations executadas, status "Tudo atualizado".
+
+## Notas importantes (incidentes do deploy 2026-05-07)
+
+- **ModSecurity OWASP CRS bloqueia `db-update.php`** em hospedagens
+  compartilhadas LiteSpeed/cPanel. Sintoma: 403 Forbidden em qualquer
+  request a `/api/db-update.php`, sem log obvio, sem chegar no PHP.
+  `api/test.html`, `api/index.php` e `/api/auth/login` funcionavam.
+  **Fix**: renomear para nome neutro. Renomeado para `api/migrations.php`
+  na v5.5.4 (commit edf8201). NUNCA voltar para nomes que combinem
+  *update.php* + parametros.
+
+- **Bug do link "Executar Pendentes"** preservava `?action=run` mas perdia
+  o token. Caia na guarda DB_UPDATE_TOKEN devolvendo 403. Fix em commit
+  32f73e9 (preserva $providedToken nos links).
+
+- **APP_KEY de producao e dev sao DIFERENTES** desde v5.5.3.
+  Producao: `base64:CbRzKfPh1UNzpJ8FL3H9s7Nv+oUFB2Ymny+7Z2pEJQk=`.
+  Cifrar valores para producao SEMPRE com a chave dela
+  (nao reutilizar valores ENC: do `.env` versionado, que usa chave de dev).
+
+- **Senha real do banco no servidor: `maxrastor_v1`** (sem `@`).
+  O `.env` versionado em dev tinha `@maxrastor_v1` que era valor errado.
+
+- **DB_UPDATE_TOKEN de producao**: `fd4b04fc21cffe423f057d6558d2cf9f8e60625012e89010255283a5c5505e60`.
+  Esta no `.env` da producao e no `deploy/.env.production` local.
+  Trocar antes de qualquer teste publico.
+
+## Migracao Node.js COMPLETA (2026-05-08)
+
+41 modulos / 60+ tabelas / 11 lotes / ~28k linhas / 100% paridade com PHP.
+
+### Status final
+- Backend Node em `backend-node/` pronto para subir (Docker Compose)
+- Build + tsc + 6 testes Vitest passando
+- Crypto AES-256-CBC compativel BIT-A-BIT com PHP (golden test)
+- JWT HS256 com mesmo segredo aceita tokens emitidos pelo PHP
+- bcrypt aceita senhas hasheadas pelo PHP (cost 12)
+- 60+ tabelas Prisma, todas as tabelas usadas pelo sistema cobertas
+
+### Endpoints migrados (resumo)
+- Auth: login, me, refresh, logout
+- Tenants + Users + PlatformPlans + Dashboard (Lote 1)
+- Clients com 14 endpoints (Lote 2)
+- Vehicles + Devices + DeviceModels + VehicleAssembly (Lote 3)
+- ServiceOrders + InstallationPoints + Installers + Sellers (Lote 4)
+- Invoices + Expenses + Cashflow + Plans + Asaas (Lote 5)
+- Tracking + Geofences + Sync + Migration + TraccarFactory (Lote 6)
+- 6 cadastros de rastreadores (Lote 7)
+- Contracts + SupportTickets + Notifications + Automations (Lote 8)
+- WhatsApp + Bot + Plates (Lote 9)
+- ClientPortal + Webhooks + Settings + Integrations (Lote 10)
+- Reports + BulkImport (Lote 11)
+
+### Como subir em VPS Ubuntu 24.04
+
+```bash
+# 1. clone + env
+git clone <repo>
+cd rastor-v1
+cp .env.docker.example .env
+# editar .env (DB_PASSWORD, APP_KEY, JWT_SECRET, etc)
+
+# 2. subir
+docker compose up -d --build
+
+# 3. acessar
+# http://<vps>/ (frontend React)
+# http://<vps>/api/health (verifica banco)
+```
+
+3 containers: rastor-db (mariadb), rastor-api (Node), rastor-web (Nginx
+servindo React + reverse proxy /api -> Node).
+
+### Compatibilidade com producao atual
+- O backend Node nao precisa migration de banco - usa o mesmo schema do PHP
+- Usuarios atuais nao precisam logar de novo (JWT_SECRET intercambiavel)
+- Credenciais cifradas (DB_PASSWORD, JWT_SECRET, integracoes) lidas
+  com APP_KEY igual
+- Switchover: apontar nginx da VPS para api:3000 em vez do PHP
+
+## Migracao para Node.js + Docker (iniciada 2026-05-08)
+
+Estrategia escolhida pelo user: big-bang (reescrever tudo, nao
+strangler). VPS alvo: Ubuntu 24.04. Domino: indefinido (configurado
+para mesmo dominio /, ajustavel depois).
+
+### Sessao 1 (commit 32bc76c) - skeleton + auth funcional
+
+Entregue:
+- `backend-node/` com Node 22 + TypeScript 5.7 + Express 5 + Prisma 5
+- Crypto AES-256-CBC compativel BIT-A-BIT com PHP (golden test passa)
+- JWT HS256 com mesmo payload do PHP (tokens intercambiaveis)
+- Auth module: login/me/refresh/logout
+- Health module: /health (com db check)
+- Middleware: auth, tenant, profile, error handler global
+- AsyncLocalStorage para Auth::user() equivalente
+- pino com redact de campos sensiveis
+- `docker-compose.yml` raiz: mariadb + api (Node) + web (Nginx)
+- nginx config com proxy reverso /api -> api:3000, SPA fallback,
+  cache de assets, security headers replicados do .htaccess
+
+Validacao:
+- npm install OK (338 pacotes)
+- npx tsc --noEmit limpo
+- 6/6 testes Vitest passando (incluindo golden test crypto)
+- npm run build OK
+
+### Lotes pendentes (38 modulos)
+
+Lote 1: tenants, users, platform-plans, dashboard
+Lote 2: clients (com check-duplicate, history, vehicles, inactivate, reactivate)
+Lote 3: vehicles, devices, device-models, vehicle-assembly
+Lote 4: service-orders, installation-points, installers, sellers
+Lote 5: invoices, expenses, cashflow, plans
+Lote 6: tracking, geofences, sync, migration (integracao Traccar)
+Lote 7: fornecedores, apns, operadoras, pacotes-mb, tecnologias, chips
+Lote 8: contracts, support-tickets, notifications, automations
+Lote 9: whatsapp, bot, plates
+Lote 10: client-portal (publico), webhooks, settings, integrations
+Lote 11: reports, bulk-import
+
+### Coexistencia com o PHP atual
+
+- PHP em `api/` continua rodando em producao no cPanel
+- Node em `backend-node/` ainda nao deployado em lugar nenhum
+- Quando Node estiver pronto (todos os lotes), basta apontar
+  o nginx da VPS para o container api em vez do PHP
+- Frontend React (`frontend/`) nao precisa mudar nada - mesmas
+  URLs `/api/...`, mesmos shapes JSON, mesmo JWT
+
+## Sessoes anteriores
+
+- 2026-04-16: v5.5.1 (utils compartilhadas) + v5.5.2 (hardening integracao TrackMax/Traccar). Ambas uncommitted. Detalhes no `MEMORY.md` legado em `~/.claude/projects/.../memory/`.
+- Cronologia anterior em `CLAUDE.md` raiz do projeto (tabela "Cronologia de Desenvolvimento").

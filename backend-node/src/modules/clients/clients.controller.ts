@@ -1,0 +1,199 @@
+import type { RequestHandler } from 'express'
+import { z } from 'zod'
+import * as svc from './clients.service.js'
+import { paginationSchema } from '../../utils/pagination.js'
+import { success, paginated, errors } from '../../core/response.js'
+
+const FORMA_PGTO = z.enum(['boleto', 'pix', 'cartao', 'dinheiro', 'cortesia', 'em_teste'])
+const PERIODICIDADE = z.enum(['semanal', 'quinzenal', 'mensal', 'bimestral', 'trimestral', 'semestral', 'anual'])
+
+const listSchema = paginationSchema.extend({
+  search: z.string().optional(),
+  status: z.string().optional(),
+  tipo_cadastro: z.string().optional(),
+})
+
+const createSchema = z.object({
+  nome: z.string().min(1).max(255),
+  nome_fantasia: z.string().max(255).optional().nullable(),
+  cpf_cnpj: z.string().max(20).optional().nullable(),
+  telefone: z.string().max(20).optional().nullable(),
+  whatsapp: z.string().max(20).optional().nullable(),
+  telefone_fixo: z.string().max(20).optional().nullable(),
+  contato_emergencia: z.string().max(100).optional().nullable(),
+  telefone_emergencia: z.string().max(20).optional().nullable(),
+  email: z.string().email().max(255).optional().nullable().or(z.literal('').transform(() => null)),
+  email_secundario: z.string().email().max(255).optional().nullable().or(z.literal('').transform(() => null)),
+  endereco: z.string().max(255).optional().nullable(),
+  numero_endereco: z.string().max(20).optional().nullable(),
+  complemento: z.string().max(100).optional().nullable(),
+  bairro: z.string().max(100).optional().nullable(),
+  cidade: z.string().max(100).optional().nullable(),
+  estado: z.string().max(2).optional().nullable(),
+  cep: z.string().max(10).optional().nullable(),
+  pais: z.string().max(50).optional().nullable(),
+  referencia: z.string().max(255).optional().nullable(),
+  usuario_plataforma: z.string().max(100).optional().nullable(),
+  tipo_cadastro: z.enum(['completo', 'ficticio']).optional(),
+  forma_pagamento: FORMA_PGTO.optional().nullable(),
+  periodicidade: PERIODICIDADE.optional().nullable(),
+  valor_mensal: z.coerce.number().nonnegative().optional().nullable(),
+  desconto: z.coerce.number().nonnegative().optional().nullable(),
+  quant_veiculos: z.coerce.number().int().nonnegative().optional().nullable(),
+  vendedor_id: z.coerce.number().int().positive().optional().nullable(),
+  modelo_contrato: z.string().max(100).optional().nullable(),
+})
+
+const updateSchema = createSchema.partial().extend({
+  status: z.enum(['ativo', 'inativo', 'suspenso', 'cancelado', 'inadimplente']).optional(),
+})
+
+const destroySchema = z.object({
+  motivo_tipo: z.string().min(1).max(50),
+  motivo_detalhe: z.string().max(500).optional(),
+})
+
+const inactivateSchema = z.object({
+  motivo_tipo: z.enum(['inadimplente', 'servicos_cancelados', 'outros']),
+  motivo_detalhe: z.string().max(500).optional(),
+  status: z.enum(['inativo', 'suspenso', 'cancelado', 'inadimplente']).optional(),
+})
+
+const checkDupSchema = z.object({
+  field: z.enum(['cpf_cnpj', 'email']),
+  value: z.string().optional().default(''),
+  exclude_id: z.coerce.number().int().optional(),
+})
+
+const noteSchema = z.object({ nota: z.string().min(1) })
+
+function ensureTenant(req: { auth?: { tenantId: number | null; userId: number } }): { tenantId: number; userId: number } {
+  if (!req.auth?.tenantId) throw errors.forbidden('Tenant nao definido.')
+  return { tenantId: req.auth.tenantId, userId: req.auth.userId }
+}
+
+export const list: RequestHandler = async (req, res, next) => {
+  try {
+    const { tenantId } = ensureTenant(req)
+    const params = listSchema.parse(req.query)
+    const result = await svc.list({ tenantId, ...params })
+    // Este controlador montava o `meta` a mao por causa dos `counts` — que o
+    // `paginated` sempre soube receber. A copia ja custou dois defeitos: ficou
+    // de fora da correcao do `current_page` (a lista travava na primeira
+    // pagina) e depois da inclusao de `from`/`to` (o rotulo virava "- de 111").
+    // Usando o helper, a proxima mudanca no envelope alcanca esta rota sozinha.
+    paginated(res, result.items, result.total, params.page, params.per_page, {
+      counts: result.counts,
+    })
+  } catch (err) { next(err) }
+}
+
+export const show: RequestHandler = async (req, res, next) => {
+  try {
+    const { tenantId } = ensureTenant(req)
+    const data = await svc.show(Number(req.params.id), tenantId)
+    success(res, data)
+  } catch (err) { next(err) }
+}
+
+export const create: RequestHandler = async (req, res, next) => {
+  try {
+    const { tenantId, userId } = ensureTenant(req)
+    const input = createSchema.parse(req.body)
+    const client = await svc.create(input as Record<string, unknown>, tenantId, userId)
+    success(res, client, 'Cliente criado com sucesso.', 201)
+  } catch (err) { next(err) }
+}
+
+export const update: RequestHandler = async (req, res, next) => {
+  try {
+    const { tenantId } = ensureTenant(req)
+    const input = updateSchema.parse(req.body ?? {})
+    const client = await svc.update(Number(req.params.id), tenantId, input as Record<string, unknown>)
+    success(res, client, 'Cliente atualizado com sucesso.')
+  } catch (err) { next(err) }
+}
+
+export const destroy: RequestHandler = async (req, res, next) => {
+  try {
+    const { tenantId, userId } = ensureTenant(req)
+    const input = destroySchema.parse(req.body ?? {})
+    await svc.destroy(Number(req.params.id), tenantId, userId, input)
+    success(res, null, 'Cliente excluido com sucesso.')
+  } catch (err) { next(err) }
+}
+
+export const checkDuplicate: RequestHandler = async (req, res, next) => {
+  try {
+    const { tenantId } = ensureTenant(req)
+    const params = checkDupSchema.parse(req.query)
+    const exists = await svc.checkDuplicate(tenantId, params.field, params.value, params.exclude_id)
+    success(res, { exists })
+  } catch (err) { next(err) }
+}
+
+export const vehicles: RequestHandler = async (req, res, next) => {
+  try {
+    const { tenantId } = ensureTenant(req)
+    const data = await svc.vehicles(Number(req.params.id), tenantId)
+    success(res, data)
+  } catch (err) { next(err) }
+}
+
+export const inactivate: RequestHandler = async (req, res, next) => {
+  try {
+    const { tenantId, userId } = ensureTenant(req)
+    const input = inactivateSchema.parse(req.body ?? {})
+    await svc.inactivate(Number(req.params.id), tenantId, userId, input)
+    success(res, null, 'Status do cliente alterado com sucesso.')
+  } catch (err) { next(err) }
+}
+
+export const reactivate: RequestHandler = async (req, res, next) => {
+  try {
+    const { tenantId, userId } = ensureTenant(req)
+    await svc.reactivate(Number(req.params.id), tenantId, userId)
+    success(res, null, 'Cliente reativado com sucesso.')
+  } catch (err) { next(err) }
+}
+
+export const payments: RequestHandler = async (req, res, next) => {
+  try {
+    const { tenantId } = ensureTenant(req)
+    const data = await svc.payments(Number(req.params.id), tenantId)
+    success(res, data)
+  } catch (err) { next(err) }
+}
+
+export const history: RequestHandler = async (req, res, next) => {
+  try {
+    const { tenantId } = ensureTenant(req)
+    const data = await svc.history(Number(req.params.id), tenantId)
+    success(res, data)
+  } catch (err) { next(err) }
+}
+
+export const tickets: RequestHandler = async (req, res, next) => {
+  try {
+    const { tenantId } = ensureTenant(req)
+    const data = await svc.tickets(Number(req.params.id), tenantId)
+    success(res, data)
+  } catch (err) { next(err) }
+}
+
+export const notesList: RequestHandler = async (req, res, next) => {
+  try {
+    const { tenantId } = ensureTenant(req)
+    const data = await svc.notes(Number(req.params.id), tenantId)
+    success(res, data)
+  } catch (err) { next(err) }
+}
+
+export const noteAdd: RequestHandler = async (req, res, next) => {
+  try {
+    const { tenantId, userId } = ensureTenant(req)
+    const { nota } = noteSchema.parse(req.body ?? {})
+    await svc.addNote(Number(req.params.id), tenantId, userId, nota)
+    success(res, null, 'Nota adicionada.', 201)
+  } catch (err) { next(err) }
+}

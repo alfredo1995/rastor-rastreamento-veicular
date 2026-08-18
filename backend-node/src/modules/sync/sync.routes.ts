@@ -1,0 +1,454 @@
+import { Router } from 'express'
+import type { Prisma } from '@prisma/client'
+import { prisma } from '../../config/database.js'
+import { requireAuth } from '../../middleware/auth.js'
+import { requireTenant } from '../../middleware/tenant.js'
+import { requireProfile } from '../../middleware/profile.js'
+import { success, errors } from '../../core/response.js'
+import { TraccarClientFactory } from '../../services/tracking/traccar-client-factory.js'
+import { utcIso8601 } from '../../services/http-client.js'
+import {
+  combinaComTermo,
+  dadosDoDispositivo,
+  somenteOPreenchido,
+  type DispositivoMapeado,
+} from './sync.mapeamento.js'
+
+export const syncRouter = Router()
+syncRouter.use('/sync', requireAuth, requireTenant, requireProfile('admin'))
+
+function tid(req: { auth?: { tenantId: number | null } }): number {
+  if (!req.auth?.tenantId) throw errors.forbidden('Tenant nao definido.')
+  return req.auth.tenantId
+}
+
+async function getTenantConfig(tenantId: number) {
+  const t = await prisma.tenants.findUnique({ where: { id: BigInt(tenantId) } })
+  if (!t) throw errors.notFound('Tenant nao encontrado.')
+  return t
+}
+
+interface Contagem {
+  veiculos_criados: number
+  veiculos_atualizados: number
+  rastreadores_criados: number
+  rastreadores_atualizados: number
+  chips_criados: number
+  chips_atualizados: number
+}
+
+function contagemZerada(): Contagem {
+  return {
+    veiculos_criados: 0, veiculos_atualizados: 0,
+    rastreadores_criados: 0, rastreadores_atualizados: 0,
+    chips_criados: 0, chips_atualizados: 0,
+  }
+}
+
+export interface ResultadoGravacao {
+  mapeado: DispositivoMapeado
+  vehicle_id: number
+  device_id: number | null
+  chip_id: number | null
+  acao: 'criado' | 'atualizado'
+}
+
+/**
+ * Grava um dispositivo da plataforma nas tres tabelas que ele alimenta.
+ *
+ * E o mesmo caminho da sincronizacao completa e da atualizacao de um
+ * rastreador so, pelo nome — duas copias desta regra divergiriam na primeira
+ * correcao feita em uma delas.
+ *
+ * Atualizacao nunca escreve nulo por cima (`somenteOPreenchido`): o que a
+ * plataforma nao souber responder fica como esta no RASTOR. `status` e a
+ * excecao proposital — `disabled` e a fonte da verdade sobre o veiculo estar
+ * ativo, e vem preenchido em toda resposta.
+ *
+ * Cada registro sai daqui em duas camadas. Os campos DERIVADOS (placa, marca,
+ * cor, ano, municipio) sao leitura do texto livre e existem para filtrar e
+ * buscar; os campos ESPELHO (`nome_plataforma`, `descricao_plataforma`,
+ * `contato_plataforma`, `categoria` no veiculo, e o bloco somente-leitura do
+ * rastreador) guardam o valor exato que a plataforma devolveu, e sao o que faz
+ * o relatorio do RASTOR bater com a tela dela. Nenhum dos dois substitui o
+ * outro, e o espelho nao e editavel no painel — a proxima sincronizacao
+ * sobrescreveria a correcao.
+ */
+async function gravarDispositivo(
+  tx: Prisma.TransactionClient,
+  tenantId: bigint,
+  bruto: Record<string, unknown>,
+  c: Contagem
+): Promise<ResultadoGravacao> {
+  const m = dadosDoDispositivo(bruto)
+  const agora = new Date()
+
+  let clientId: bigint | null = null
+  if (m.group_id) {
+    const cliente = await tx.clients.findFirst({
+      where: { tenant_id: tenantId, id_externo: m.group_id }, select: { id: true },
+    })
+    if (cliente) clientId = cliente.id
+  }
+
+  const statusVeiculo = m.ativo ? 'ativo' : 'inativo'
+  const dadosVeiculo = { ...m.veiculo, client_id: clientId }
+
+  const veiculoExistente = await tx.vehicles.findFirst({
+    where: { tenant_id: tenantId, id_traccar: BigInt(m.ext_id) }, select: { id: true },
+  })
+
+  let vehicleId: bigint
+  let acao: 'criado' | 'atualizado'
+  if (veiculoExistente) {
+    await tx.vehicles.update({
+      where: { id: veiculoExistente.id },
+      data: { ...somenteOPreenchido(dadosVeiculo), status: statusVeiculo, updated_at: agora },
+    })
+    vehicleId = veiculoExistente.id
+    acao = 'atualizado'
+    c.veiculos_atualizados++
+  } else {
+    const novo = await tx.vehicles.create({
+      data: {
+        tenant_id: tenantId, ...dadosVeiculo, status: statusVeiculo,
+        id_traccar: BigInt(m.ext_id), created_at: agora, updated_at: agora,
+      },
+    })
+    vehicleId = novo.id
+    acao = 'criado'
+    c.veiculos_criados++
+  }
+
+  let chipId: bigint | null = null
+  if (m.chip) {
+    const { iccid, ...resto } = m.chip
+    const chipExistente = await tx.chips.findFirst({
+      where: { tenant_id: tenantId, iccid }, select: { id: true },
+    })
+    // O chip esta num rastreador em campo, nao em estoque.
+    const dadosChip = { ...resto, status: 'em_uso', updated_at: agora }
+    if (chipExistente) {
+      await tx.chips.update({ where: { id: chipExistente.id }, data: somenteOPreenchido(dadosChip) })
+      chipId = chipExistente.id
+      c.chips_atualizados++
+    } else {
+      const novo = await tx.chips.create({
+        data: { tenant_id: tenantId, iccid, ...dadosChip, created_at: agora },
+      })
+      chipId = novo.id
+      c.chips_criados++
+    }
+  }
+
+  let deviceId: bigint | null = null
+  if (m.rastreador) {
+    const { imei, ...resto } = m.rastreador
+    const dadosDevice = {
+      ...resto,
+      com_chip: chipId ? 1 : 0,
+      status: 'instalado',
+      updated_at: agora,
+    }
+    const devExistente = await tx.devices.findFirst({
+      where: { tenant_id: tenantId, imei }, select: { id: true },
+    })
+    if (devExistente) {
+      await tx.devices.update({
+        where: { id: devExistente.id },
+        data: { ...somenteOPreenchido(dadosDevice), com_chip: chipId ? 1 : 0 },
+      })
+      deviceId = devExistente.id
+      c.rastreadores_atualizados++
+    } else {
+      const novo = await tx.devices.create({
+        data: { tenant_id: tenantId, imei, ...dadosDevice, created_at: agora },
+      })
+      deviceId = novo.id
+      c.rastreadores_criados++
+    }
+  }
+
+  return {
+    mapeado: m,
+    vehicle_id: Number(vehicleId),
+    device_id: deviceId === null ? null : Number(deviceId),
+    chip_id: chipId === null ? null : Number(chipId),
+    acao,
+  }
+}
+
+// GET /sync/status
+syncRouter.get('/sync/status', async (req, res, next) => {
+  try {
+    const tenantId = tid(req)
+    const tenant = await getTenantConfig(tenantId)
+    if (tenant.modo_operacao !== 'api') {
+      success(res, {
+        modo: 'manual',
+        message: 'Esta empresa opera em modo manual. Sincronizacao desabilitada.',
+        connected: false,
+      })
+      return
+    }
+
+    const traccar = await TraccarClientFactory.forTenant(tenantId)
+    const [vehicles, clients, devices] = await prisma.$transaction([
+      prisma.vehicles.count({ where: { tenant_id: BigInt(tenantId) } }),
+      prisma.clients.count({ where: { tenant_id: BigInt(tenantId) } }),
+      prisma.devices.count({ where: { tenant_id: BigInt(tenantId) } }),
+    ])
+
+    success(res, {
+      modo: 'api',
+      plataforma: tenant.api_plataforma,
+      url: tenant.api_url,
+      porta: tenant.api_porta,
+      ultima_sync: tenant.ultima_sync,
+      connected: traccar !== null,
+      counts: { vehicles, clients, devices },
+    })
+  } catch (e) { next(e) }
+})
+
+// POST /sync/test
+syncRouter.post('/sync/test', async (req, res, next) => {
+  try {
+    const tenantId = tid(req)
+    const tenant = await getTenantConfig(tenantId)
+    if (tenant.modo_operacao !== 'api') {
+      throw errors.unprocessable('Empresa configurada em modo manual.')
+    }
+
+    const traccar = await TraccarClientFactory.forTenant(tenantId)
+    if (!traccar) {
+      success(res, { connected: false, message: 'Falha ao montar cliente Traccar (config incompleta).' })
+      return
+    }
+
+    const result = await traccar.getAllDevices()
+    const count = result.success && Array.isArray(result.data) ? (result.data as unknown[]).length : 0
+    success(res, {
+      connected: result.success,
+      message: result.success
+        ? `Conectado! ${count} dispositivos encontrados na plataforma.`
+        : `Falha na conexao: HTTP ${result.http_code ?? '?'}`,
+      devices_count: count,
+    })
+  } catch (e) { next(e) }
+})
+
+/**
+ * POST /sync/device — atualiza UM rastreador, procurado pelo nome.
+ *
+ * A sincronizacao completa varre centenas de dispositivos e leva minutos; para
+ * conferir um veiculo especifico depois de mexer nele na plataforma isso e caro
+ * demais, e na pratica ninguem roda. Aqui se digita "SHI4E74" (ou o IMEI, ou o
+ * ICCID) e so aquele registro e reimportado.
+ *
+ * Termo ambiguo nao escolhe sozinho: devolve os candidatos para quem pediu
+ * decidir, porque gravar o veiculo errado por cima e pior do que nao gravar.
+ */
+syncRouter.post('/sync/device', async (req, res, next) => {
+  try {
+    const tenantId = tid(req)
+    const body = (req.body ?? {}) as Record<string, unknown>
+    const termo = String(body.nome ?? body.termo ?? body.placa ?? '').trim()
+    if (!termo) {
+      throw errors.unprocessable('Informe o nome, a placa ou o IMEI do rastreador.')
+    }
+
+    const tenant = await getTenantConfig(tenantId)
+    if (tenant.modo_operacao !== 'api') {
+      throw errors.unprocessable('Empresa configurada em modo manual.')
+    }
+
+    const traccar = await TraccarClientFactory.forTenant(tenantId)
+    if (!traccar) {
+      throw errors.unprocessable('Cliente Traccar nao configurado para este tenant.')
+    }
+
+    const resposta = await traccar.getAllDevices()
+    if (!resposta.success || !Array.isArray(resposta.data)) {
+      throw errors.unprocessable(`Falha ao consultar a plataforma: HTTP ${resposta.http_code ?? '?'}`)
+    }
+
+    const lista = resposta.data as Array<Record<string, unknown>>
+    const exatos = lista.filter((d) => combinaComTermo(d, termo) === 'exato')
+    const achados = exatos.length ? exatos : lista.filter((d) => combinaComTermo(d, termo) === 'parcial')
+
+    if (!achados.length) {
+      throw errors.notFound(`Nenhum rastreador com "${termo}" na plataforma.`)
+    }
+    if (achados.length > 1) {
+      success(res, {
+        encontrados: achados.length,
+        candidatos: achados.slice(0, 20).map((d) => ({
+          nome: String(d.name ?? ''),
+          unique_id: String(d.uniqueId ?? ''),
+          imei: String(d.imeiequipamento ?? ''),
+        })),
+        message: `${achados.length} rastreadores combinam com "${termo}". Refine a busca.`,
+      })
+      return
+    }
+
+    const c = contagemZerada()
+    const gravado = await prisma.$transaction(
+      (tx) => gravarDispositivo(tx, BigInt(tenantId), achados[0]!, c),
+      { timeout: 30_000, maxWait: 10_000 }
+    )
+
+    success(res, {
+      message: `Rastreador ${gravado.mapeado.nome} ${gravado.acao === 'criado' ? 'importado' : 'atualizado'}.`,
+      ...gravado,
+    })
+  } catch (e) { next(e) }
+})
+
+// POST /sync/execute
+syncRouter.post('/sync/execute', async (req, res, next) => {
+  try {
+    const tenantId = tid(req)
+    const tid_bn = BigInt(tenantId)
+    const tenant = await getTenantConfig(tenantId)
+    if (tenant.modo_operacao !== 'api') {
+      throw errors.unprocessable('Empresa configurada em modo manual.')
+    }
+
+    const traccar = await TraccarClientFactory.forTenant(tenantId)
+    if (!traccar) {
+      throw errors.unprocessable('Cliente Traccar nao configurado para este tenant.')
+    }
+
+    const results: Record<string, unknown> = {}
+
+    // 1. groups -> clients
+    const groupsRes = await traccar.getGroups()
+    if (groupsRes.success && Array.isArray(groupsRes.data)) {
+      let synced = 0, created = 0
+      try {
+        await prisma.$transaction(async (tx) => {
+          for (const g of groupsRes.data as Array<Record<string, unknown>>) {
+            const name = String(g.name ?? 'Sem nome')
+            const extId = Number(g.id ?? 0)
+            const existing = await tx.clients.findFirst({
+              where: { tenant_id: tid_bn, id_externo: extId },
+              select: { id: true },
+            })
+            if (existing) {
+              await tx.clients.update({ where: { id: existing.id }, data: { nome: name, updated_at: new Date() } })
+              synced++
+            } else {
+              await tx.clients.create({
+                data: {
+                  tenant_id: tid_bn, nome: name, id_externo: extId, status: 'ativo',
+                  created_at: new Date(), updated_at: new Date(),
+                },
+              })
+              created++
+            }
+          }
+        })
+        results.groups = { total: (groupsRes.data as unknown[]).length, created, updated: synced, label: 'Clientes (Groups)' }
+      } catch (err) {
+        results.groups = { status: 'error', message: err instanceof Error ? err.message : String(err) }
+      }
+    }
+
+    // 2. devices -> vehicles + devices + chips
+    const devicesRes = await traccar.getAllDevices()
+    if (devicesRes.success && Array.isArray(devicesRes.data)) {
+      const c = contagemZerada()
+      try {
+        await prisma.$transaction(async (tx) => {
+          for (const d of devicesRes.data as Array<Record<string, unknown>>) {
+            await gravarDispositivo(tx, tid_bn, d, c)
+          }
+        }, {
+          // O padrao do Prisma e 5s. Uma base real tem centenas de
+          // dispositivos e cada um faz varias consultas: com o padrao, a
+          // importacao morre no meio por tempo e nao por dado, e a mensagem
+          // ("Transaction already closed") nao ajuda ninguem a entender.
+          timeout: 120_000,
+          maxWait: 10_000,
+        })
+        results.devices = {
+          total: (devicesRes.data as unknown[]).length,
+          created: c.veiculos_criados, updated: c.veiculos_atualizados,
+          label: 'Veiculos',
+        }
+        results.rastreadores = {
+          criados: c.rastreadores_criados, atualizados: c.rastreadores_atualizados,
+          label: 'Rastreadores',
+        }
+        results.chips = { criados: c.chips_criados, atualizados: c.chips_atualizados, label: 'Chips (SIM cards)' }
+      } catch (err) {
+        results.devices = { status: 'error', message: err instanceof Error ? err.message : String(err) }
+      }
+    }
+
+    // 3. positions -> last_positions
+    const posRes = await traccar.getPositions()
+    if (posRes.success && Array.isArray(posRes.data)) {
+      let posCount = 0
+      try {
+        await prisma.$transaction(async (tx) => {
+          for (const p of posRes.data as Array<Record<string, unknown>>) {
+            const deviceExtId = p.deviceId
+            if (!deviceExtId) continue
+
+            const v = await tx.vehicles.findFirst({
+              where: { tenant_id: tid_bn, id_traccar: BigInt(Number(deviceExtId)) },
+              select: { id: true },
+            })
+            if (!v) continue
+
+            const lat = Number(p.latitude ?? 0)
+            const lng = Number(p.longitude ?? 0)
+            const speedKmh = p.speed != null ? Math.round(Number(p.speed) * 1.852) : 0
+            const course = p.course != null ? Number(p.course) : null
+            const address = p.address ? String(p.address) : null
+            const deviceTime = p.deviceTime ? new Date(utcIso8601(String(p.deviceTime))) : new Date()
+
+            const existing = await tx.last_positions.findFirst({
+              where: { tenant_id: tid_bn, vehicle_id: v.id }, select: { id: true },
+            })
+            if (existing) {
+              await tx.last_positions.update({
+                where: { id: existing.id },
+                data: {
+                  latitude: lat, longitude: lng, velocidade: speedKmh, curso: course,
+                  endereco: address, data_hora: deviceTime, updated_at: new Date(),
+                },
+              })
+            } else {
+              await tx.last_positions.create({
+                data: {
+                  tenant_id: tid_bn, vehicle_id: v.id, latitude: lat, longitude: lng,
+                  velocidade: speedKmh, curso: course, endereco: address, data_hora: deviceTime,
+                  created_at: new Date(), updated_at: new Date(),
+                },
+              })
+            }
+            posCount++
+          }
+        }, { timeout: 120_000, maxWait: 10_000 })
+        results.positions = { total: (posRes.data as unknown[]).length, synced: posCount, label: 'Posicoes' }
+      } catch (err) {
+        results.positions = { status: 'error', message: err instanceof Error ? err.message : String(err) }
+      }
+    }
+
+    await prisma.tenants.update({
+      where: { id: tid_bn },
+      data: { ultima_sync: new Date(), updated_at: new Date() },
+    })
+
+    success(res, {
+      message: 'Sincronizacao concluida.',
+      results,
+      synced_at: new Date().toISOString().replace('T', ' ').slice(0, 19),
+    })
+  } catch (e) { next(e) }
+})

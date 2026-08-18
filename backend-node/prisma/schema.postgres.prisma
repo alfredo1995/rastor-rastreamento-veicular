@@ -1,0 +1,1464 @@
+// ATENCAO: arquivo GERADO por tools/schema-to-postgres.mjs — nao editar a mao.
+// Fonte: prisma/schema.prisma (MariaDB). Regenerar apos qualquer mudanca la.
+//
+// Convive com o schema MySQL durante a migracao: producao e o backend PHP
+// seguem em MariaDB ate o corte.
+
+// RASTOR - schema Prisma. Reflete o MariaDB existente.
+//
+// Em sessoes futuras: rodar `npm run prisma:pull` para introspectar
+// todas as ~60 tabelas. Aqui mantemos so as que ja temos modulos
+// implementados, com os campos que de fato usamos.
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../node_modules/.prisma/client-postgres"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL_POSTGRES")
+}
+
+// ============================================================
+// TENANTS
+// ============================================================
+
+model tenants {
+  id                       BigInt    @id @default(autoincrement())
+  empresa_nome             String    @db.VarChar(255)
+  nome_fantasia            String?   @db.VarChar(255)
+  cnpj                     String    @unique @db.VarChar(20)
+  email                    String    @db.VarChar(255)
+  telefone                 String?   @db.VarChar(20)
+  endereco                 String?   @db.VarChar(255)
+  bairro                   String?   @db.VarChar(255)
+  cidade                   String?   @db.VarChar(255)
+  estado                   String?   @db.VarChar(2)
+  cep                      String?   @db.VarChar(10)
+  site                     String?   @db.VarChar(255)
+  dns_rastor               String?   @db.VarChar(255)
+  logo                     String?   @db.VarChar(255)
+  plano                    String    @default("basico") @db.VarChar(255)
+  platform_plan_id         BigInt?
+  status                   tenants_status @default(ativo)
+  modo_operacao            String?   @default("manual") @db.VarChar(20)
+  api_plataforma           String?   @db.VarChar(50)
+  api_url                  String?   @db.VarChar(255)
+  api_porta                String?   @db.VarChar(10)
+  api_email                String?   @db.VarChar(255)
+  api_senha                String?   @db.VarChar(255)
+  api_token                String?   @db.VarChar(255)
+  api_verify_tls           Int?      @default(1) @db.SmallInt
+  ultima_sync              DateTime?
+  integ_whatsapp_url       String?   @db.VarChar(255)
+  integ_whatsapp_token     String?   @db.VarChar(255)
+  integ_whatsapp_session   String?   @db.VarChar(100)
+  integ_billing_tipo       String?   @db.VarChar(30)
+  integ_billing_url        String?   @db.VarChar(255)
+  integ_billing_token      String?   @db.VarChar(255)
+  integ_smtp_host          String?   @db.VarChar(255)
+  integ_smtp_porta         String?   @db.VarChar(10)
+  integ_smtp_usuario       String?   @db.VarChar(255)
+  integ_smtp_senha         String?   @db.VarChar(255)
+  integ_smtp_criptografia  String?   @db.VarChar(10)
+  integ_smtp_remetente     String?   @db.VarChar(255)
+  integ_sms_provedor       String?   @db.VarChar(30)
+  integ_sms_url            String?   @db.VarChar(255)
+  integ_sms_token          String?   @db.VarChar(255)
+  integ_sms_remetente      String?   @db.VarChar(50)
+  portal_api_token         String?   @db.VarChar(64)
+  portal_api_token_hash    String?   @db.Char(64)
+  created_at               DateTime?
+  updated_at               DateTime?
+
+  users          users[]
+  platform_plan  platform_plans? @relation(fields: [platform_plan_id], references: [id])
+
+  @@index([portal_api_token_hash], name: "tenants_portal_api_token_hash_idx")
+  @@map("tenants")
+}
+
+enum tenants_status {
+  ativo
+  suspenso
+  cancelado
+  inativo
+}
+
+// ============================================================
+// USERS
+// ============================================================
+
+model users {
+  id                    BigInt    @id @default(autoincrement())
+  tenant_id             BigInt?
+  nome                  String    @db.VarChar(255)
+  email                 String    @unique @db.VarChar(255)
+  senha                 String    @db.VarChar(255)
+  must_change_password  Int       @default(0) @db.SmallInt
+  telefone              String?   @db.VarChar(20)
+  perfil                users_perfil @default(admin)
+  comissao              Decimal   @default(0.00) @db.Decimal(5, 2)
+  status                users_status @default(ativo)
+  last_login            DateTime?
+  created_at            DateTime?
+  updated_at            DateTime?
+
+  tenant       tenants?  @relation(fields: [tenant_id], references: [id])
+
+  @@index([tenant_id])
+  @@map("users")
+}
+
+enum users_perfil {
+  super_admin
+  admin
+  financeiro
+  supervisor
+  vendedor
+  instalador
+  suporte
+}
+
+enum users_status {
+  ativo
+  inativo
+}
+
+// ============================================================
+// PLATFORM PLANS
+// ============================================================
+
+model platform_plans {
+  id                BigInt    @id @default(autoincrement())
+  plataforma        platform_plans_plataforma
+  nome              String    @db.VarChar(255)
+  max_veiculos      Int
+  valor             Decimal   @db.Decimal(10, 2)
+  valor_por_veiculo Decimal   @default(0.00) @db.Decimal(10, 2)
+  status            platform_plans_status @default(ativo)
+  created_at        DateTime?
+  updated_at        DateTime?
+
+  tenants tenants[]
+
+  @@map("platform_plans")
+}
+
+enum platform_plans_plataforma {
+  trackmax
+  traccar
+}
+
+enum platform_plans_status {
+  ativo
+  inativo
+}
+
+// ============================================================
+// CLIENTS / VEHICLES / SERVICE_ORDERS / INVOICES / EXPENSES /
+// SELLERS / SUPPORT_TICKETS
+// (definidos parcialmente, apenas campos usados pelo dashboard.
+//  Lotes 2-10 expandem com `prisma db pull`.)
+// ============================================================
+
+model clients {
+  id                   BigInt    @id @default(autoincrement())
+  tenant_id            BigInt
+  id_externo           Int?
+  nome                 String    @db.VarChar(255)
+  nome_fantasia        String?   @db.VarChar(255)
+  cpf_cnpj             String?   @db.VarChar(20)
+  telefone             String?   @db.VarChar(20)
+  whatsapp             String?   @db.VarChar(20)
+  telefone_fixo        String?   @db.VarChar(20)
+  contato_emergencia   String?   @db.VarChar(100)
+  telefone_emergencia  String?   @db.VarChar(20)
+  email                String?   @db.VarChar(255)
+  email_secundario     String?   @db.VarChar(255)
+  endereco             String?   @db.VarChar(255)
+  numero_endereco      String?   @db.VarChar(20)
+  complemento          String?   @db.VarChar(100)
+  bairro               String?   @db.VarChar(100)
+  cidade               String?   @db.VarChar(100)
+  estado               String?   @db.VarChar(2)
+  cep                  String?   @db.VarChar(10)
+  pais                 String?   @default("Brasil") @db.VarChar(50)
+  referencia           String?   @db.VarChar(255)
+  usuario_plataforma   String?   @db.VarChar(100)
+  referral_code        String?   @unique @db.VarChar(20)
+  // Id do cliente no gateway de cobranca (Asaas: "cus_..."). Guardado no
+  // cliente, nao na fatura, porque o mesmo cadastro serve todas as cobrancas
+  // dele — recriar a cada fatura duplicaria o cliente no gateway.
+  provider_customer_id String?   @db.VarChar(100)
+  tipo_cadastro        String    @default("completo") @db.VarChar(20)
+  forma_pagamento      String?   @db.VarChar(20)
+  periodicidade        String?   @db.VarChar(20)
+  valor_mensal         Decimal?  @db.Decimal(10, 2)
+  desconto             Decimal?  @db.Decimal(10, 2)
+  quant_veiculos       Int?
+  vendedor_id          BigInt?
+  modelo_contrato      String?   @db.VarChar(100)
+  status               String    @default("ativo") @db.VarChar(20)
+  created_at           DateTime?
+  updated_at           DateTime?
+
+  @@index([tenant_id])
+  @@map("clients")
+}
+
+model client_status_history {
+  id              BigInt    @id @default(autoincrement())
+  tenant_id       BigInt
+  client_id       BigInt
+  status_anterior String?   @db.VarChar(30)
+  status_novo     String    @db.VarChar(30)
+  motivo          String?   @db.Text
+  motivo_tipo     String?   @db.VarChar(50)
+  user_id         BigInt?
+  created_at      DateTime?
+
+  @@index([tenant_id, client_id])
+  @@map("client_status_history")
+}
+
+model client_leads {
+  id                  BigInt    @id @default(autoincrement())
+  tenant_id           BigInt
+  nome                String    @db.VarChar(255)
+  cpf_cnpj            String?   @db.VarChar(20)
+  telefone            String?   @db.VarChar(20)
+  whatsapp            String?   @db.VarChar(20)
+  email               String?   @db.VarChar(255)
+  email_secundario    String?   @db.VarChar(255)
+  endereco            String?   @db.VarChar(255)
+  cidade              String?   @db.VarChar(255)
+  estado              String?   @db.VarChar(2)
+  cep                 String?   @db.VarChar(10)
+  veiculo_modelo      String?   @db.VarChar(255)
+  veiculo_marca       String?   @db.VarChar(100)
+  veiculo_ano         String?   @db.VarChar(4)
+  veiculo_quantidade  Int       @default(1)
+  veiculo_placa       String?   @db.VarChar(10)
+  plano               String?   @db.VarChar(255)
+  vendedor_id         BigInt?
+  estagio             String    @default("novo") @db.VarChar(30)
+  origem              String?   @db.VarChar(50)
+  valor_estimado      Decimal   @default(0) @db.Decimal(10, 2)
+  status              String    @default("novo") @db.VarChar(20)
+  motivo_perda        String?   @db.VarChar(50)
+  motivo_detalhe      String?   @db.Text
+  proxima_acao        DateTime?
+  observacao          String?   @db.Text
+  client_id           BigInt?
+  data_conversao      DateTime?
+  created_at          DateTime?
+  updated_at          DateTime?
+
+  @@index([tenant_id])
+  @@index([tenant_id, estagio])
+  @@map("client_leads")
+}
+
+model client_notes {
+  id          BigInt    @id @default(autoincrement())
+  tenant_id   BigInt
+  client_id   BigInt
+  user_id     BigInt?
+  nota        String    @db.Text
+  created_at  DateTime?
+
+  @@index([tenant_id, client_id])
+  @@map("client_notes")
+}
+
+model payments {
+  id              BigInt    @id @default(autoincrement())
+  tenant_id       BigInt
+  invoice_id      BigInt?
+  valor           Decimal   @db.Decimal(10, 2)
+  metodo          String?   @db.VarChar(30)
+  status          String?   @db.VarChar(20)
+  data_pagamento  DateTime?
+  // Origem do lancamento. O par (provider, provider_id) e unico porque o
+  // Asaas reenvia o mesmo webhook ate receber 200: sem essa chave, uma
+  // reentrega viraria um segundo pagamento da mesma fatura.
+  provider        String?   @db.VarChar(30)
+  provider_id     String?   @db.VarChar(100)
+  created_at      DateTime?
+
+  // `name` e so o apelido no cliente Prisma; quem batiza o indice NO BANCO e
+  // `map`. Sem ele o db push cria `payments_provider_provider_id_key`, enquanto
+  // docker/mariadb/seeds/asaas_gate.sql cria `uniq_provider_payment` — mesmo
+  // indice com dois nomes conforme o servidor tenha nascido de um caminho ou
+  // do outro, e o .sql (que procura pelo nome) ainda acrescentaria um segundo
+  // indice redundante sobre as mesmas colunas.
+  @@unique([provider, provider_id], name: "uniq_provider_payment", map: "uniq_provider_payment")
+  @@index([tenant_id, invoice_id])
+  @@map("payments")
+}
+
+model seller_sales {
+  id          BigInt    @id @default(autoincrement())
+  tenant_id   BigInt
+  seller_id   BigInt
+  client_id   BigInt
+  valor       Decimal   @db.Decimal(10, 2)
+  data        DateTime? @db.Date
+  created_at  DateTime?
+
+  @@index([tenant_id, seller_id])
+  @@map("seller_sales")
+}
+
+model seller_commissions {
+  id             BigInt    @id @default(autoincrement())
+  tenant_id      BigInt
+  seller_id      BigInt
+  invoice_id     BigInt?
+  valor          Decimal   @db.Decimal(10, 2)
+  status         String    @default("pendente") @db.VarChar(20)
+  data_receber   DateTime? @db.Date
+  data_recebido  DateTime? @db.Date
+  created_at     DateTime?
+  updated_at     DateTime?
+
+  @@index([tenant_id, seller_id])
+  @@map("seller_commissions")
+}
+
+model vehicles {
+  id              BigInt    @id @default(autoincrement())
+  tenant_id       BigInt
+  client_id       BigInt?
+  placa           String?   @db.VarChar(10)
+  marca           String?   @db.VarChar(100)
+  modelo          String?   @db.VarChar(100)
+  cor             String?   @db.VarChar(30)
+  ano             String?   @db.VarChar(4)
+  ano_fabricacao  String?   @db.VarChar(4)
+  ano_modelo      String?   @db.VarChar(4)
+  municipio       String?   @db.VarChar(100)
+  uf              String?   @db.VarChar(2)
+  chassi          String?   @db.VarChar(50)
+  renavam         String?   @db.VarChar(20)
+  tipo            String?   @default("carro") @db.VarChar(50)
+  tipo_veiculo    String?   @db.VarChar(50)
+  combustivel     String?   @db.VarChar(50)
+  id_traccar      BigInt?
+  // Espelho fiel do device na plataforma: valor exato, sem traduzir nem
+  // separar. Os campos acima continuam derivados destes (docs/13, 4.1).
+  nome_plataforma      String?   @db.VarChar(255)
+  descricao_plataforma String?   @db.VarChar(255)
+  contato_plataforma   String?   @db.VarChar(255)
+  categoria            String?   @db.VarChar(30)
+  status          String    @default("ativo") @db.VarChar(20)
+  // Coluna GERADA pelo banco (placa IS NULL -> 0/1). Existe para a listagem
+  // ordenar "sem placa por ultimo" por INDICE em vez de filesort; o DDL de
+  // verdade esta em prisma/sql/2026-08-17-vehicles-ordem-sem-filesort.sql,
+  // que traz tambem a sintaxe do PostgreSQL. Declarada aqui so para o
+  // "prisma db push" nao remove-la — NUNCA deve ser escrita pela aplicacao.
+  sem_placa       Int?      @db.SmallInt
+  created_at      DateTime?
+  updated_at      DateTime?
+
+  @@index([tenant_id])
+  @@index([tenant_id, nome_plataforma])
+  @@index([tenant_id, sem_placa, placa])
+  @@map("vehicles")
+}
+
+// ============================================================
+// DEVICES / DEVICE_MODELS / DEVICE_ASSIGNMENTS / CHIPS
+// (Lote 3 - cobertura completa)
+// ============================================================
+
+model devices {
+  id              BigInt    @id @default(autoincrement())
+  tenant_id       BigInt
+  imei            String    @db.VarChar(20)
+  identificador   String?   @db.VarChar(50)
+  device_model_id BigInt?
+  modelo          String?   @db.VarChar(50)
+  fabricante      String?   @db.VarChar(50)
+  tecnologia      String?   @db.VarChar(50)
+  // Bloco tecnico vindo das colunas nativas do fork TrackMax (docs/13, 4.1).
+  tecnico           String?   @db.VarChar(100)
+  local_instalacao  String?   @db.VarChar(255)
+  data_instalacao   DateTime? @db.Date
+  info_instalacao   String?   @db.Text
+  central           String?   @db.VarChar(100)
+  contato_central   String?   @db.VarChar(100)
+  acionar_pr        String?   @db.VarChar(255)
+  info_complementar String?   @db.Text
+  consumo_km_l      Decimal?  @db.Decimal(6, 2)
+  comodato        Int?      @default(0) @db.SmallInt
+  fornecedor      String?   @db.VarChar(100)
+  data_compra     DateTime? @db.Date
+  valor           Decimal?  @db.Decimal(10, 2)
+  com_chip        Int?      @default(0) @db.SmallInt
+  contingencia    String?   @db.VarChar(100)
+  lote            String?   @db.VarChar(50)
+  observacoes     String?   @db.Text
+  status          String    @default("estoque") @db.VarChar(30)
+  // Espelho somente-leitura do device na plataforma. `status_plataforma` diz
+  // se o rastreador comunicou agora; `status` acima diz em que ponto do
+  // processo interno o equipamento esta. Sao coisas diferentes.
+  status_plataforma    String?   @db.VarChar(20)
+  ultima_comunicacao   DateTime?
+  foto                 String?   @db.VarChar(255)
+  position_id          BigInt?
+  geofence_ids         String?   @db.VarChar(255)
+  atributos_plataforma String?   @db.Text
+  created_at      DateTime?
+  updated_at      DateTime?
+
+  @@index([tenant_id])
+  @@index([tenant_id, imei])
+  @@map("devices")
+}
+
+model device_models {
+  id              BigInt    @id @default(autoincrement())
+  tenant_id       BigInt?
+  nome            String?   @db.VarChar(255)
+  fabricante      String?   @db.VarChar(100)
+  modelo          String?   @db.VarChar(100)
+  tipo            String?   @db.VarChar(50)
+  protocolo       String?   @db.VarChar(50)
+  com_bateria     Int?      @default(1) @db.SmallInt
+  vida_util_anos  Int?
+  alimentacao     String?   @db.VarChar(100)
+  caracteristicas String?   @db.Text
+  portas          String?   @db.VarChar(50)
+  observacao      String?   @db.Text
+  status          String    @default("ativo") @db.VarChar(20)
+  created_at      DateTime?
+  updated_at      DateTime?
+
+  @@index([tenant_id])
+  @@map("device_models")
+}
+
+model device_assignments {
+  id              BigInt    @id @default(autoincrement())
+  tenant_id       BigInt
+  device_id       BigInt
+  vehicle_id      BigInt
+  chip_id         BigInt?
+  data_instalacao DateTime? @db.Date
+  data_remocao    DateTime?
+  status          String    @default("ativo") @db.VarChar(20)
+  created_at      DateTime?
+  updated_at      DateTime?
+
+  @@index([tenant_id, device_id])
+  @@index([tenant_id, vehicle_id])
+  @@map("device_assignments")
+}
+
+model chips {
+  id              BigInt    @id @default(autoincrement())
+  tenant_id       BigInt
+  iccid           String?   @db.VarChar(30)
+  numero          String?   @db.VarChar(20)
+  telefone        String?   @db.VarChar(20)
+  linha           String?   @db.VarChar(20)
+  operadora       String?   @db.VarChar(50)
+  multioperadora  Int?      @default(0) @db.SmallInt
+  fornecedor      String?   @db.VarChar(100)
+  valor           Decimal?  @db.Decimal(10, 2)
+  pacote_dados    String?   @db.VarChar(50)
+  apn             String?   @db.VarChar(100)
+  status          String    @default("disponivel") @db.VarChar(20)
+  created_at      DateTime?
+  updated_at      DateTime?
+
+  @@index([tenant_id])
+  @@map("chips")
+}
+
+// ============================================================
+// CADASTROS DE RASTREADORES (Lote 7)
+// ============================================================
+
+model fornecedores {
+  id          BigInt    @id @default(autoincrement())
+  tenant_id   BigInt
+  nome        String    @db.VarChar(100)
+  cnpj        String?   @db.VarChar(20)
+  contato     String?   @db.VarChar(100)
+  telefone    String?   @db.VarChar(20)
+  email       String?   @db.VarChar(255)
+  site        String?   @db.VarChar(255)
+  observacao  String?   @db.Text
+  status      String    @default("ativo") @db.VarChar(20)
+  created_at  DateTime?
+  updated_at  DateTime?
+
+  @@index([tenant_id])
+  @@map("fornecedores")
+}
+
+model operadoras {
+  id            BigInt    @id @default(autoincrement())
+  tenant_id     BigInt
+  nome          String    @db.VarChar(100)
+  tipo          String    @default("movel") @db.VarChar(10)
+  fornecedor_id BigInt?
+  tecnologias   String?   @db.Text
+  contato       String?   @db.VarChar(100)
+  telefone      String?   @db.VarChar(20)
+  site          String?   @db.VarChar(255)
+  observacao    String?   @db.Text
+  status        String    @default("ativo") @db.VarChar(20)
+  created_at    DateTime?
+  updated_at    DateTime?
+
+  @@index([tenant_id])
+  @@map("operadoras")
+}
+
+model apns {
+  id            BigInt    @id @default(autoincrement())
+  tenant_id     BigInt
+  nome          String    @db.VarChar(100)
+  apn           String    @db.VarChar(100)
+  usuario       String?   @db.VarChar(100)
+  senha         String?   @db.VarChar(100)
+  operadora_id  BigInt?
+  observacao    String?   @db.Text
+  status        String    @default("ativo") @db.VarChar(20)
+  created_at    DateTime?
+  updated_at    DateTime?
+
+  @@index([tenant_id])
+  @@map("apns")
+}
+
+model pacotes_mb {
+  id             BigInt    @id @default(autoincrement())
+  tenant_id      BigInt
+  nome           String    @db.VarChar(100)
+  operadora_id   BigInt?
+  franquia_mb    Int?
+  valor          Decimal?  @db.Decimal(10, 2)
+  periodicidade  String    @default("mensal") @db.VarChar(20)
+  observacao     String?   @db.Text
+  status         String    @default("ativo") @db.VarChar(20)
+  created_at     DateTime?
+  updated_at     DateTime?
+
+  @@index([tenant_id])
+  @@map("pacotes_mb")
+}
+
+model tecnologias {
+  id          BigInt    @id @default(autoincrement())
+  tenant_id   BigInt
+  nome        String    @db.VarChar(100)
+  descricao   String?   @db.Text
+  status      String    @default("ativo") @db.VarChar(20)
+  created_at  DateTime?
+  updated_at  DateTime?
+
+  @@index([tenant_id])
+  @@map("tecnologias")
+}
+
+// service_orders ja existe com data_agendada, mas sem hora_agendada.
+// Adicionado em agenda_setup.sql para suportar agenda granular.
+model service_orders {
+  id                   BigInt    @id @default(autoincrement())
+  tenant_id            BigInt
+  numero_os            String?   @db.VarChar(20)
+  tipo_servico         String?   @db.VarChar(50)
+  client_id            BigInt?
+  vehicle_id           BigInt?
+  device_id            BigInt?
+  installer_id         BigInt?
+  endereco             String?   @db.VarChar(255)
+  valor                Decimal?  @db.Decimal(10, 2)
+  data_agendada        DateTime?
+  hora_agendada        String?   @db.VarChar(5)
+  data_inicio          DateTime?
+  data_conclusao       DateTime?
+  assinatura           String?   @db.VarChar(255)
+  descricao_problema   String?   @db.Text
+  observacoes          String?   @db.Text
+  status               String    @db.VarChar(50)
+  created_at           DateTime?
+  updated_at           DateTime?
+
+  @@index([tenant_id])
+  @@map("service_orders")
+}
+
+model service_order_items {
+  id                BigInt    @id @default(autoincrement())
+  tenant_id         BigInt
+  service_order_id  BigInt
+  descricao         String    @db.VarChar(255)
+  valor             Decimal?  @db.Decimal(10, 2)
+  quantidade        Int       @default(1)
+  created_at        DateTime?
+
+  @@index([tenant_id, service_order_id])
+  @@map("service_order_items")
+}
+
+model service_order_photos {
+  id                BigInt    @id @default(autoincrement())
+  tenant_id         BigInt
+  service_order_id  BigInt
+  arquivo           String    @db.Text
+  descricao         String?   @db.VarChar(255)
+  created_at        DateTime?
+
+  @@index([tenant_id, service_order_id])
+  @@map("service_order_photos")
+}
+
+model service_order_checklists {
+  id                BigInt    @id @default(autoincrement())
+  tenant_id         BigInt
+  service_order_id  BigInt
+  item              String    @db.VarChar(255)
+  status            Int       @default(0) @db.SmallInt
+  observacao        String?   @db.Text
+  created_at        DateTime?
+
+  @@index([tenant_id, service_order_id])
+  @@map("service_order_checklists")
+}
+
+model installation_points {
+  id                    BigInt    @id @default(autoincrement())
+  tenant_id             BigInt
+  nome                  String    @db.VarChar(255)
+  responsavel           String?   @db.VarChar(255)
+  endereco              String?   @db.VarChar(255)
+  cidade                String?   @db.VarChar(255)
+  estado                String?   @db.VarChar(2)
+  telefone              String?   @db.VarChar(20)
+  valor_por_instalacao  Decimal?  @db.Decimal(10, 2)
+  status                String    @default("ativo") @db.VarChar(20)
+  created_at            DateTime?
+  updated_at            DateTime?
+
+  @@index([tenant_id])
+  @@map("installation_points")
+}
+
+model installers {
+  id                BigInt    @id @default(autoincrement())
+  tenant_id         BigInt
+  user_id           BigInt?
+  nome              String    @db.VarChar(255)
+  telefone          String?   @db.VarChar(20)
+  cidade            String?   @db.VarChar(100)
+  valor_instalacao  Decimal?  @db.Decimal(10, 2)
+  codigo            String?   @db.VarChar(20)
+  status            String    @default("ativo") @db.VarChar(20)
+  created_at        DateTime?
+  updated_at        DateTime?
+
+  @@index([tenant_id])
+  @@map("installers")
+}
+
+model invoices {
+  id                    BigInt    @id @default(autoincrement())
+  tenant_id             BigInt
+  client_id             BigInt?
+  valor                 Decimal   @db.Decimal(10, 2)
+  status                String    @db.VarChar(20)
+  vencimento            DateTime? @db.Date
+  provider              String?   @db.VarChar(30)
+  provider_id           String?   @db.VarChar(100)
+  provider_customer_id  String?   @db.VarChar(100)
+  notification_id       String?   @db.VarChar(100)
+  cpf_cliente           String?   @db.VarChar(20)
+  telefone_cliente      String?   @db.VarChar(20)
+  recorrente            Int?      @default(0) @db.SmallInt
+  proximo_vencimento    DateTime? @db.Date
+  link_boleto           String?   @db.VarChar(500)
+  qr_code               String?   @db.Text
+  pdf                   String?   @db.VarChar(500)
+  created_at            DateTime?
+  updated_at            DateTime?
+
+  @@index([tenant_id])
+  @@map("invoices")
+}
+
+model expenses {
+  id          BigInt    @id @default(autoincrement())
+  tenant_id   BigInt
+  descricao   String    @db.VarChar(255)
+  categoria   String?   @db.VarChar(50)
+  valor       Decimal   @db.Decimal(10, 2)
+  data        DateTime? @db.Date
+  fornecedor  String?   @db.VarChar(255)
+  status      String    @default("pendente") @db.VarChar(20)
+  created_at  DateTime?
+  updated_at  DateTime?
+
+  @@index([tenant_id])
+  @@map("expenses")
+}
+
+model plans {
+  id                  BigInt    @id @default(autoincrement())
+  tenant_id           BigInt
+  nome                String    @db.VarChar(255)
+  descricao           String?   @db.Text
+  valor               Decimal   @db.Decimal(10, 2)
+  periodicidade       String?   @default("mensal") @db.VarChar(20)
+  tempo_contrato      Int?
+  modelo_contrato_id  BigInt?
+  carencia_dias       Int?      @default(0)
+  promocional         Int?      @default(0) @db.SmallInt
+  status              String    @default("ativo") @db.VarChar(20)
+  created_at          DateTime?
+  updated_at          DateTime?
+
+  @@index([tenant_id])
+  @@map("plans")
+}
+
+model tenant_settings {
+  id                       BigInt    @id @default(autoincrement())
+  tenant_id                BigInt
+  chave                    String?   @db.VarChar(50)
+  valor                    String?   @db.Text
+  // Financeiro
+  multa_atraso             Decimal?  @db.Decimal(5, 2)
+  juros_atraso             Decimal?  @db.Decimal(5, 2)
+  chave_pix                String?   @db.VarChar(255)
+  pix_tipo                 String?   @db.VarChar(20)
+  pix_beneficiario         String?   @db.VarChar(255)
+  // Bot
+  bot_whatsapp_ativo       Int?      @default(0) @db.SmallInt
+  texto_bot_whatsapp       String?   @db.Text
+  hora_inicio_disparo      String?   @db.VarChar(5)
+  hora_fim_disparo         String?   @db.VarChar(5)
+  // Operacional
+  timezone                 String?   @default("America/Fortaleza") @db.VarChar(255)
+  moeda                    String?   @default("BRL") @db.VarChar(5)
+  dias_bloqueio            Int?
+  dias_notificacao         Int?
+  texto_contrato           String?   @db.Text
+  texto_fatura             String?   @db.Text
+  texto_fatura_atraso      String?   @db.Text
+  // Minha Empresa
+  empresa_nome             String?   @db.VarChar(255)
+  empresa_nome_fantasia    String?   @db.VarChar(255)
+  empresa_cnpj             String?   @db.VarChar(20)
+  empresa_ie               String?   @db.VarChar(30)
+  empresa_im               String?   @db.VarChar(30)
+  empresa_cpf_responsavel  String?   @db.VarChar(14)
+  empresa_responsavel      String?   @db.VarChar(255)
+  empresa_email            String?   @db.VarChar(255)
+  empresa_email_financeiro String?   @db.VarChar(255)
+  empresa_telefone         String?   @db.VarChar(20)
+  empresa_whatsapp         String?   @db.VarChar(20)
+  empresa_site             String?   @db.VarChar(255)
+  empresa_logo_url         String?   @db.VarChar(500)
+  empresa_cep              String?   @db.VarChar(10)
+  empresa_endereco         String?   @db.VarChar(255)
+  empresa_numero           String?   @db.VarChar(20)
+  empresa_complemento      String?   @db.VarChar(100)
+  empresa_bairro           String?   @db.VarChar(100)
+  empresa_cidade           String?   @db.VarChar(100)
+  empresa_uf               String?   @db.VarChar(2)
+  empresa_pais             String?   @default("Brasil") @db.VarChar(50)
+  // Marketing
+  google_analytics_id      String?   @db.VarChar(50)
+  google_tag_manager_id    String?   @db.VarChar(50)
+  facebook_pixel_id        String?   @db.VarChar(50)
+  link_afiliado            String?   @db.VarChar(500)
+  newsletter_ativo         Int?      @default(0) @db.SmallInt
+  created_at               DateTime?
+  updated_at               DateTime?
+
+  @@index([tenant_id])
+  @@map("tenant_settings")
+}
+
+// Lote 10 - subscriptions e payment_links (usados pelo client-portal)
+model subscriptions {
+  id                  BigInt    @id @default(autoincrement())
+  tenant_id           BigInt
+  client_id           BigInt
+  valor               Decimal   @db.Decimal(10, 2)
+  periodo             String?   @db.VarChar(20)
+  status              String    @default("ativa") @db.VarChar(20)
+  proximo_vencimento  DateTime? @db.Date
+  created_at          DateTime?
+  updated_at          DateTime?
+
+  @@index([tenant_id, client_id])
+  @@map("subscriptions")
+}
+
+model payment_links {
+  id           BigInt    @id @default(autoincrement())
+  tenant_id    BigInt
+  invoice_id   BigInt?
+  url          String    @db.VarChar(500)
+  status       String    @default("ativo") @db.VarChar(20)
+  expires_at   DateTime?
+  created_at   DateTime?
+
+  @@index([tenant_id, invoice_id])
+  @@map("payment_links")
+}
+
+model tenant_integrations {
+  id            BigInt    @id @default(autoincrement())
+  tenant_id     BigInt
+  tipo          String    @db.VarChar(30)
+  url           String?   @db.VarChar(255)
+  api_key       String?   @db.Text
+  api_secret    String?   @db.Text
+  usuario       String?   @db.VarChar(255)
+  senha         String?   @db.Text
+  token         String?   @db.Text
+  session_id    String?   @db.VarChar(100)
+  config_extra  String?   @db.Text
+  status        String    @default("ativo") @db.VarChar(20)
+  created_at    DateTime?
+  updated_at    DateTime?
+
+  @@index([tenant_id, tipo])
+  @@map("tenant_integrations")
+}
+
+model sellers {
+  id          BigInt    @id @default(autoincrement())
+  tenant_id   BigInt
+  user_id     BigInt?
+  nome        String    @db.VarChar(255)
+  telefone    String?   @db.VarChar(20)
+  cidade      String?   @db.VarChar(100)
+  comissao    Decimal   @default(0.00) @db.Decimal(5, 2)
+  meta_mensal Decimal?  @db.Decimal(10, 2)
+  status      String    @default("ativo") @db.VarChar(20)
+  created_at  DateTime?
+  updated_at  DateTime?
+
+  @@index([tenant_id])
+  @@map("sellers")
+}
+
+model support_tickets {
+  id          BigInt    @id @default(autoincrement())
+  tenant_id   BigInt
+  client_id   BigInt?
+  user_id     BigInt?
+  assunto     String?   @db.VarChar(255)
+  descricao   String?   @db.Text
+  prioridade  String?   @default("media") @db.VarChar(20)
+  status      String    @default("aberto") @db.VarChar(20)
+  created_at  DateTime?
+  updated_at  DateTime?
+
+  @@index([tenant_id])
+  @@map("support_tickets")
+}
+
+model support_messages {
+  id          BigInt    @id @default(autoincrement())
+  tenant_id   BigInt
+  ticket_id   BigInt
+  user_id     BigInt?
+  mensagem    String    @db.Text
+  arquivo     String?   @db.VarChar(255)
+  created_at  DateTime?
+
+  @@index([tenant_id, ticket_id])
+  @@map("support_messages")
+}
+
+// ============================================================
+// CONTRACTS / NOTIFICATIONS / WHATSAPP_QUEUE (Lote 8)
+// ============================================================
+
+model contract_templates {
+  id          BigInt    @id @default(autoincrement())
+  tenant_id   BigInt
+  nome        String    @db.VarChar(255)
+  referencia  String?   @db.VarChar(50)
+  conteudo    String    @db.Text
+  created_at  DateTime?
+  updated_at  DateTime?
+
+  @@index([tenant_id])
+  @@map("contract_templates")
+}
+
+model referrals {
+  id                  BigInt    @id @default(autoincrement())
+  tenant_id           BigInt
+  indicador_client_id BigInt
+  indicado_lead_id    BigInt?
+  indicado_client_id  BigInt?
+  codigo_usado        String    @db.VarChar(20)
+  status              String    @default("pendente") @db.VarChar(20)
+  recompensa_valor    Decimal   @default(0) @db.Decimal(10, 2)
+  recompensa_aplicada Int       @default(0) @db.SmallInt
+  observacao          String?   @db.Text
+  data_indicacao      DateTime?
+  data_conversao      DateTime?
+  created_at          DateTime?
+  updated_at          DateTime?
+
+  @@index([tenant_id, indicador_client_id])
+  @@index([tenant_id, status])
+  @@index([codigo_usado])
+  @@map("referrals")
+}
+
+model nps_responses {
+  id               BigInt    @id @default(autoincrement())
+  tenant_id        BigInt
+  client_id        BigInt?
+  service_order_id BigInt?
+  token            String    @unique @db.VarChar(64)
+  nota             Int?      @db.SmallInt
+  comentario       String?   @db.Text
+  whatsapp_enviado Int       @default(0) @db.SmallInt
+  respondido_em    DateTime?
+  created_at       DateTime?
+
+  @@index([tenant_id, client_id])
+  @@index([tenant_id, service_order_id])
+  @@index([tenant_id, respondido_em])
+  @@map("nps_responses")
+}
+
+model dunning_rules {
+  id          BigInt    @id @default(autoincrement())
+  tenant_id   BigInt
+  nome        String    @db.VarChar(100)
+  descricao   String?   @db.VarChar(255)
+  ativo       Int       @default(1) @db.SmallInt
+  is_default  Int       @default(0) @db.SmallInt
+  created_at  DateTime?
+  updated_at  DateTime?
+
+  @@index([tenant_id, ativo])
+  @@map("dunning_rules")
+}
+
+model dunning_steps {
+  id              BigInt    @id @default(autoincrement())
+  tenant_id       BigInt
+  dunning_rule_id BigInt
+  ordem           Int       @default(0)
+  dias_offset     Int
+  canal           String    @default("whatsapp") @db.VarChar(20)
+  acao            String    @default("notificar") @db.VarChar(30)
+  assunto         String?   @db.VarChar(255)
+  mensagem        String?   @db.Text
+  ativo           Int       @default(1) @db.SmallInt
+  created_at      DateTime?
+  updated_at      DateTime?
+
+  @@index([tenant_id, dunning_rule_id, ordem])
+  @@map("dunning_steps")
+}
+
+model dunning_executions {
+  id              BigInt    @id @default(autoincrement())
+  tenant_id       BigInt
+  invoice_id      BigInt
+  dunning_step_id BigInt
+  executado_em    DateTime
+  status          String    @default("sucesso") @db.VarChar(20)
+  detalhes        String?   @db.Text
+
+  @@index([tenant_id, invoice_id, dunning_step_id])
+  @@index([tenant_id, invoice_id])
+  @@index([executado_em])
+  @@map("dunning_executions")
+}
+
+model payouts {
+  id              BigInt    @id @default(autoincrement())
+  tenant_id       BigInt
+  tipo            String    @db.VarChar(20)
+  pessoa_id       BigInt
+  pessoa_origem   String?   @db.VarChar(20)
+  pessoa_nome     String    @db.VarChar(255)
+  periodo         String    @db.VarChar(7)
+  valor_total     Decimal   @default(0) @db.Decimal(10, 2)
+  valor_pago      Decimal   @default(0) @db.Decimal(10, 2)
+  status          String    @default("pendente") @db.VarChar(20)
+  forma_pagamento String?   @db.VarChar(30)
+  ciclo           String    @default("mensal") @db.VarChar(20)
+  comprovante_url String?   @db.VarChar(500)
+  nf_url          String?   @db.VarChar(500)
+  observacao      String?   @db.Text
+  data_pagamento  DateTime?
+  created_at      DateTime?
+  updated_at      DateTime?
+
+  @@unique([tenant_id, tipo, pessoa_id, periodo])
+  @@index([tenant_id, periodo])
+  @@index([tenant_id, tipo])
+  @@map("payouts")
+}
+
+model contracts {
+  id              BigInt    @id @default(autoincrement())
+  tenant_id       BigInt
+  template_id     BigInt?
+  client_id       BigInt
+  conteudo        String    @db.Text
+  token           String    @unique @db.VarChar(64)
+  status          String    @default("pendente") @db.VarChar(20)
+  assinado_em     DateTime?
+  assinatura_ip   String?   @db.VarChar(45)
+  assinatura_nome String?   @db.VarChar(255)
+  assinatura_cpf  String?   @db.VarChar(20)
+  expires_at      DateTime?
+  created_at      DateTime?
+  updated_at      DateTime?
+
+  @@index([tenant_id])
+  @@index([client_id])
+  @@map("contracts")
+}
+
+model notifications {
+  id            BigInt    @id @default(autoincrement())
+  tenant_id     BigInt
+  client_id     BigInt?
+  tipo          String?   @db.VarChar(30)
+  canal         String?   @db.VarChar(30)
+  assunto       String?   @db.VarChar(255)
+  mensagem      String?   @db.Text
+  destinatario  String?   @db.VarChar(255)
+  status        String    @default("pendente") @db.VarChar(20)
+  created_at    DateTime?
+  updated_at    DateTime?
+
+  @@index([tenant_id])
+  @@map("notifications")
+}
+
+model whatsapp_queue {
+  id            BigInt    @id @default(autoincrement())
+  tenant_id     BigInt
+  numero        String    @db.VarChar(20)
+  cliente_nome  String?   @db.VarChar(255)
+  texto         String    @db.Text
+  invoice_id    BigInt?
+  status        String    @default("pendente") @db.VarChar(20)
+  enviado_em    DateTime?
+  created_at    DateTime?
+  updated_at    DateTime?
+
+  @@index([tenant_id, status])
+  @@map("whatsapp_queue")
+}
+
+model whatsapp_history {
+  id          BigInt    @id @default(autoincrement())
+  tenant_id   BigInt
+  numero      String?   @db.VarChar(20)
+  direcao     String?   @db.VarChar(20)
+  mensagem    String?   @db.Text
+  texto       String?   @db.Text
+  status      String?   @db.VarChar(20)
+  created_at  DateTime?
+
+  @@index([tenant_id])
+  @@map("whatsapp_history")
+}
+
+// Registro de todo SMS que saiu pelo gateway. Guarda o id do provedor para
+// que a consulta de entrega (DLR) possa voltar depois e atualizar a linha.
+model sms_queue {
+  id              BigInt    @id @default(autoincrement())
+  tenant_id       BigInt
+  client_id       BigInt?
+  invoice_id      BigInt?
+  numero          String    @db.VarChar(20)
+  cliente_nome    String?   @db.VarChar(255)
+  texto           String    @db.Text
+  status          String    @default("pendente") @db.VarChar(20)
+  provider_id     String?   @db.VarChar(64)
+  provider_mt_id  String?   @db.VarChar(64)
+  entrega_status  String?   @db.VarChar(30)
+  operadora       String?   @db.VarChar(60)
+  erro            String?   @db.Text
+  enviado_em      DateTime?
+  created_at      DateTime?
+  updated_at      DateTime?
+
+  @@index([tenant_id, status])
+  @@index([tenant_id, provider_id])
+  @@map("sms_queue")
+}
+
+model plate_cache {
+  id             BigInt    @id @default(autoincrement())
+  placa          String    @unique @db.VarChar(10)
+  response_json  String    @db.Text
+  created_at     DateTime?
+
+  @@map("plate_cache")
+}
+
+// ============================================================
+// TRACKING / GEOFENCES (Lote 6)
+// ============================================================
+
+model geofences {
+  id              BigInt    @id @default(autoincrement())
+  tenant_id       BigInt
+  nome            String    @db.VarChar(255)
+  tipo            String    @default("circle") @db.VarChar(20)
+  coordenadas     String?   @db.Text
+  raio            Int?
+  cor             String    @default("#FF0000") @db.VarChar(7)
+  alerta_entrada  Int       @default(1) @db.SmallInt
+  alerta_saida    Int       @default(1) @db.SmallInt
+  velocidade_max  Int?
+  status          String    @default("ativo") @db.VarChar(20)
+  created_at      DateTime?
+  updated_at      DateTime?
+
+  @@index([tenant_id])
+  @@map("geofences")
+}
+
+model geofence_vehicles {
+  id          BigInt    @id @default(autoincrement())
+  geofence_id BigInt
+  vehicle_id  BigInt
+  created_at  DateTime?
+
+  @@unique([geofence_id, vehicle_id], name: "geofence_vehicle_unique")
+  @@map("geofence_vehicles")
+}
+
+model last_positions {
+  id          BigInt    @id @default(autoincrement())
+  tenant_id   BigInt
+  vehicle_id  BigInt
+  latitude    Decimal   @db.Decimal(10, 7)
+  longitude   Decimal   @db.Decimal(10, 7)
+  velocidade  Int?      @default(0)
+  ignicao     Int?      @db.SmallInt
+  curso       Int?
+  altitude    Int?
+  endereco    String?   @db.VarChar(255)
+  data_hora   DateTime?
+  created_at  DateTime?
+  updated_at  DateTime?
+
+  @@index([tenant_id, vehicle_id])
+  @@map("last_positions")
+}
+
+model position_history {
+  id          BigInt    @id @default(autoincrement())
+  tenant_id   BigInt
+  vehicle_id  BigInt
+  latitude    Decimal   @db.Decimal(10, 7)
+  longitude   Decimal   @db.Decimal(10, 7)
+  velocidade  Int?      @default(0)
+  ignicao     Int?      @db.SmallInt
+  curso       Int?
+  altitude    Int?
+  endereco    String?   @db.VarChar(255)
+  data_hora   DateTime
+
+  @@index([tenant_id, vehicle_id, data_hora])
+  @@index([data_hora])
+  @@map("position_history")
+}
+
+model tracking_events {
+  id          BigInt    @id @default(autoincrement())
+  tenant_id   BigInt
+  vehicle_id  BigInt?
+  tipo        String?   @db.VarChar(50)
+  descricao   String?   @db.Text
+  data_hora   DateTime?
+  created_at  DateTime?
+
+  @@index([tenant_id, vehicle_id])
+  @@map("tracking_events")
+}
+
+model tracking_commands {
+  id          BigInt    @id @default(autoincrement())
+  tenant_id   BigInt
+  vehicle_id  BigInt
+  comando     String    @db.VarChar(50)
+  parametros  String?   @db.Text
+  status      String    @db.VarChar(30)
+  created_at  DateTime?
+
+  @@index([tenant_id, vehicle_id])
+  @@map("tracking_commands")
+}
+
+model tracking_devices {
+  id                  BigInt    @id @default(autoincrement())
+  tenant_id           BigInt
+  vehicle_id          BigInt?
+  device_id           BigInt?
+  platform_device_id  String?   @db.VarChar(50)
+  created_at          DateTime?
+
+  @@index([tenant_id, vehicle_id])
+  @@map("tracking_devices")
+}
+
+model tracking_accounts {
+  id          BigInt    @id @default(autoincrement())
+  tenant_id   BigInt
+  url         String?   @db.VarChar(255)
+  auth_basic  String?   @db.Text
+  versao      String?   @default("v6") @db.VarChar(10)
+  status      String    @default("ativo") @db.VarChar(20)
+  created_at  DateTime?
+  updated_at  DateTime?
+
+  @@index([tenant_id])
+  @@map("tracking_accounts")
+}
+
+// Rate limiting do login e do portal do cliente.
+//
+// Esta tabela era criada em RUNTIME por um CREATE TABLE com sintaxe MySQL
+// (crases, AUTO_INCREMENT, ENGINE=InnoDB) executado a cada verificacao. Alem
+// de nao ser portavel, DDL no caminho quente do login e um custo desnecessario.
+// Modelada aqui, passa a ser gerenciada como qualquer outra tabela.
+model rate_limits {
+  id          BigInt   @id @default(autoincrement())
+  action      String   @db.VarChar(50)
+  identifier  String   @db.VarChar(100)
+  expires_at  DateTime
+  created_at  DateTime
+
+  @@index([action, identifier], name: "idx_rate_action_id")
+  @@index([expires_at], name: "idx_rate_expires")
+  @@map("rate_limits")
+}
+
+// ────────────────────────────────────────────────────────────────
+// Tabelas que existiam no banco mas nao estavam modeladas aqui.
+//
+// O schema Prisma cobria 56 das 78 tabelas do MariaDB. Enquanto o banco era
+// criado a mao isso passava despercebido — mas ao gerar o PostgreSQL a partir
+// do schema, tudo que nao esta modelado simplesmente NAO EXISTE no destino, e
+// o codigo que as consulta por SQL cru quebra em runtime.
+//
+// As tres abaixo sao referenciadas pelo codigo. As demais ausentes sao
+// resquicio do Laravel (cache, sessions, jobs, migrations...) e nao entram.
+// ────────────────────────────────────────────────────────────────
+
+// Vinculo veiculo <-> plano. Alimenta o card "Planos + Vendidos" do dashboard.
+model plan_vehicle {
+  id          BigInt    @id @default(autoincrement())
+  tenant_id   BigInt
+  vehicle_id  BigInt
+  plan_id     BigInt
+  client_id   BigInt
+  vendedor_id BigInt?
+  created_at  DateTime?
+  updated_at  DateTime?
+
+  @@index([tenant_id])
+  @@index([vehicle_id])
+  @@index([plan_id])
+  @@index([client_id])
+  @@map("plan_vehicle")
+}
+
+// Fluxo de caixa consolidado (receitas e despesas).
+model cashflow {
+  id          BigInt    @id @default(autoincrement())
+  tenant_id   BigInt
+  tipo        String    @db.VarChar(20)
+  descricao   String    @db.VarChar(255)
+  valor       Decimal   @db.Decimal(10, 2)
+  data        DateTime  @db.Date
+  invoice_id  BigInt?
+  expense_id  BigInt?
+  created_at  DateTime?
+  updated_at  DateTime?
+
+  @@index([tenant_id])
+  @@map("cashflow")
+}
+
+// Relatorios gerados sob demanda (exportacao assincrona).
+model reports {
+  id           BigInt    @id @default(autoincrement())
+  tenant_id    BigInt
+  user_id      BigInt
+  tipo         String    @db.VarChar(50)
+  data_inicio  DateTime  @db.Date
+  data_fim     DateTime  @db.Date
+  arquivo      String?   @db.VarChar(255)
+  formato      String    @default("pdf") @db.VarChar(10)
+  status       String    @default("gerando") @db.VarChar(20)
+  created_at   DateTime?
+  updated_at   DateTime?
+
+  @@index([tenant_id])
+  @@map("reports")
+}
+
+// ═══════════════════════════════════════════════════════════════
+// NOTA FISCAL DE SERVICO (NFS-e)
+//
+// Servico OPCIONAL: nada aqui muda o comportamento de quem nao
+// contratou. Sem contrato ativo a emissao e recusada com motivo, e o
+// resto do sistema segue igual — faturar continua sendo faturar, sem
+// documento fiscal envolvido.
+// ═══════════════════════════════════════════════════════════════
+
+/// Catalogo de pacotes, mantido pela plataforma (super_admin). O preco e a
+/// franquia vivem aqui; quem contrata aponta para uma linha desta tabela.
+model fiscal_packages {
+  id              BigInt    @id @default(autoincrement())
+  nome            String    @db.VarChar(100)
+  descricao       String?   @db.VarChar(255)
+  /// Franquia mensal de notas emitidas.
+  notas_incluidas Int       @default(0)
+  valor_mensal    Decimal   @default(0) @db.Decimal(10, 2)
+  /// Preco por nota acima da franquia. NULO = pacote NAO admite excedente:
+  /// estourou a franquia, a emissao para ate trocar de pacote. E a diferenca
+  /// entre "cobra mais" e "nao deixa passar", e ela precisa ser explicita.
+  valor_excedente Decimal?  @db.Decimal(10, 2)
+  status          String    @default("ativo") @db.VarChar(20)
+  created_at      DateTime?
+  updated_at      DateTime?
+
+  @@map("fiscal_packages")
+}
+
+/// A contratacao em si, por CNPJ. Guarda o CNPJ no proprio contrato, e nao
+/// so o vinculo com a empresa: o documento que aparece na nota e o que foi
+/// contratado, e se o cadastro da empresa mudar depois, o contrato continua
+/// dizendo sob qual CNPJ o servico foi vendido.
+model fiscal_contracts {
+  id         BigInt    @id @default(autoincrement())
+  tenant_id  BigInt
+  cnpj       String    @db.VarChar(20)
+  package_id BigInt
+  status     String    @default("ativo") @db.VarChar(20)
+  inicio     DateTime  @db.Date
+  /// Vigencia aberta enquanto NULO.
+  fim        DateTime? @db.Date
+  observacao String?   @db.Text
+  created_at DateTime?
+  updated_at DateTime?
+
+  @@index([tenant_id, status])
+  @@map("fiscal_contracts")
+}
+
+/// Dados que a prefeitura exige e que nao mudam a cada nota: servico
+/// municipal, aliquota, descricao padrao. Um por empresa.
+model fiscal_settings {
+  id                     BigInt    @id @default(autoincrement())
+  tenant_id              BigInt    @unique
+  /// Por onde a nota sai: "asaas" ou "captureservices". A franquia do pacote
+  /// e a mesma nos dois — o provedor troca o transporte, nao a regra de
+  /// quantas notas cabem no mes.
+  provider               String    @default("asaas") @db.VarChar(30)
+  /// Quando a prefeitura publica lista de servicos, manda-se o ID; quando
+  /// nao publica, o codigo. O nome vai sempre.
+  municipal_service_id   String?   @db.VarChar(60)
+  municipal_service_code String?   @db.VarChar(60)
+  municipal_service_name String?   @db.VarChar(255)
+  descricao_servico      String?   @db.Text
+  aliquota_iss           Decimal   @default(0) @db.Decimal(5, 2)
+  iss_retido             Int       @default(0) @db.SmallInt
+  deducoes               Decimal   @default(0) @db.Decimal(10, 2)
+  observacoes            String?   @db.Text
+  /// Dias entre o pedido e a data de competencia da nota (0 = hoje).
+  dias_para_emitir       Int       @default(0)
+
+  // ── Campos exigidos pelo CaptureServices ────────────────────
+  // O Asaas resolve prestador e tributos a partir da conta; o
+  // CaptureServices exige tudo em cada chamada (sIM, sTributacaoRPS, os
+  // quatro tributos federais). Ficam aqui, e nao no codigo, porque variam
+  // por prefeitura e por regime tributario do emitente.
+
+  /// Inscricao municipal do emitente (sIM).
+  inscricao_municipal    String?   @db.VarChar(30)
+  /// Codigo de tributacao do RPS (sTributacaoRPS). "T" = tributado no municipio.
+  tributacao_rps         String    @default("T") @db.VarChar(10)
+  aliquota_pis           Decimal   @default(0) @db.Decimal(5, 2)
+  aliquota_cofins        Decimal   @default(0) @db.Decimal(5, 2)
+  aliquota_csll          Decimal   @default(0) @db.Decimal(5, 2)
+  aliquota_ir            Decimal   @default(0) @db.Decimal(5, 2)
+  /// Reforma tributaria (sIBS/sCBS). So vao para o provedor no layout 2026.
+  aliquota_ibs           Decimal   @default(0) @db.Decimal(5, 2)
+  aliquota_cbs           Decimal   @default(0) @db.Decimal(5, 2)
+  /// 1 = usa a operacao eNFSe2026 (com IBS/CBS) em vez de eNFSe.
+  layout_2026            Int       @default(0) @db.SmallInt
+  /// Copia da nota emitida (sEmail). Vazio manda para o e-mail do cliente.
+  email_notificacao      String?   @db.VarChar(255)
+
+  created_at             DateTime?
+  updated_at             DateTime?
+
+  @@map("fiscal_settings")
+}
+
+/// Cada nota pedida, com o que voltou do provedor. Existe mesmo quando a
+/// emissao falha: sem esse rastro nao ha como responder "a nota daquela
+/// fatura saiu?" sem ir consultar a prefeitura uma por uma.
+model fiscal_notes {
+  id                   BigInt    @id @default(autoincrement())
+  tenant_id            BigInt
+  client_id            BigInt?
+  invoice_id           BigInt?
+  provider             String    @default("asaas") @db.VarChar(30)
+  provider_id          String?   @db.VarChar(100)
+  /// Status do provedor: SCHEDULED, SYNCHRONIZED, AUTHORIZED,
+  /// PROCESSING_CANCELLATION, CANCELED, CANCELLATION_DENIED, ERROR.
+  status               String    @default("pendente") @db.VarChar(30)
+  status_descricao     String?   @db.Text
+  numero               String?   @db.VarChar(60)
+  rps_serie            String?   @db.VarChar(20)
+  rps_numero           String?   @db.VarChar(60)
+  codigo_verificacao   String?   @db.VarChar(100)
+  valor                Decimal   @default(0) @db.Decimal(10, 2)
+  deducoes             Decimal   @default(0) @db.Decimal(10, 2)
+  descricao_servico    String?   @db.Text
+  competencia          DateTime? @db.Date
+  pdf_url              String?   @db.VarChar(500)
+  xml_url              String?   @db.VarChar(500)
+  erro                 String?   @db.Text
+  /// 1 quando a nota passou da franquia do pacote — e o que permite cobrar
+  /// o excedente depois sem recontar tudo.
+  excedente            Int       @default(0) @db.SmallInt
+  /// Competencia usada para a contagem da franquia (YYYY-MM). Fica gravada
+  /// porque o mes da contagem e o do PEDIDO, e a data de competencia pode
+  /// ser futura.
+  periodo              String    @db.VarChar(7)
+  motivo_cancelamento  String?   @db.Text
+  cancelada_em         DateTime?
+  created_at           DateTime?
+  updated_at           DateTime?
+
+  @@unique([provider, provider_id], name: "uniq_provider_nota", map: "uniq_provider_nota")
+  @@index([tenant_id, status])
+  @@index([tenant_id, periodo])
+  @@index([tenant_id, invoice_id])
+  @@map("fiscal_notes")
+}

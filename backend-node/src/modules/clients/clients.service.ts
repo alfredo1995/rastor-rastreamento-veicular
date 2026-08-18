@@ -1,0 +1,397 @@
+import type { Prisma } from '@prisma/client'
+import { prisma } from '../../config/database.js'
+import { errors } from '../../core/response.js'
+import { gerarCodigoIndicacaoUnico } from '../../core/referral-code.js'
+
+const FILLABLE_FIELDS = [
+  'nome', 'nome_fantasia', 'cpf_cnpj', 'telefone', 'whatsapp', 'telefone_fixo',
+  'contato_emergencia', 'telefone_emergencia',
+  'email', 'email_secundario',
+  'endereco', 'numero_endereco', 'complemento', 'bairro',
+  'cidade', 'estado', 'cep', 'pais', 'referencia',
+  'usuario_plataforma', 'tipo_cadastro',
+  'forma_pagamento', 'periodicidade', 'valor_mensal', 'desconto', 'quant_veiculos',
+  'vendedor_id', 'modelo_contrato',
+] as const
+
+const UPDATABLE_FIELDS = [...FILLABLE_FIELDS, 'status'] as const
+
+export interface ListParams {
+  tenantId: number
+  page: number
+  per_page: number
+  search?: string
+  status?: string
+  tipo_cadastro?: string
+}
+
+export async function list(p: ListParams) {
+  const where: Prisma.clientsWhereInput = { tenant_id: BigInt(p.tenantId) }
+
+  if (p.search) {
+    where.OR = [
+      { nome: { contains: p.search } },
+      { cpf_cnpj: { contains: p.search } },
+      { telefone: { contains: p.search } },
+      { whatsapp: { contains: p.search } },
+      { email: { contains: p.search } },
+      { cidade: { contains: p.search } },
+    ]
+  }
+  if (p.status) where.status = p.status
+
+  if (p.tipo_cadastro) {
+    where.tipo_cadastro = p.tipo_cadastro
+  } else {
+    // Sem filtro explicito de tipo: exclui ficticios da listagem padrao
+    where.NOT = [{ tipo_cadastro: 'ficticio' }]
+  }
+
+  // Contadores por status, independentes do filtro que o usuario aplicou.
+  //
+  // Eram 7 subconsultas em UNION ALL, com o apelido entre CRASES porque `key`
+  // e palavra reservada no MySQL — sintaxe que nao existe no PostgreSQL. Um
+  // groupBy do ORM cobre todos os status de uma vez e funciona nos dois bancos.
+  //
+  // A pagina e a contagem seguem numa transacao (snapshot consistente entre
+  // total e itens); os contadores dos cartoes rodam em paralelo, porque sao
+  // uma visao geral do tenant e nao precisam do mesmo instante da pagina.
+  const [[total, items], counts] = await Promise.all([
+    prisma.$transaction([
+      prisma.clients.count({ where }),
+      prisma.clients.findMany({
+        where,
+        orderBy: { nome: 'asc' },
+        skip: (p.page - 1) * p.per_page,
+        take: p.per_page,
+      }),
+    ]),
+    contarPorStatus(p.tenantId),
+  ])
+  return { items, total, counts }
+}
+
+/**
+ * Contadores dos cartoes de filtro da tela de clientes.
+ *
+ * `todos` e os status contam apenas cadastros completos; os ficticios sao
+ * contados a parte, como antes. Todo status esperado aparece no resultado,
+ * mesmo zerado — o frontend desenha um cartao por status e nao pode ter buraco.
+ */
+const STATUS_DE_CLIENTE = ['ativo', 'inativo', 'suspenso', 'cancelado', 'inadimplente'] as const
+
+async function contarPorStatus(tenantId: number): Promise<Record<string, number>> {
+  const tid = BigInt(tenantId)
+
+  const [porStatus, ficticios] = await Promise.all([
+    prisma.clients.groupBy({
+      by: ['status'],
+      where: { tenant_id: tid, tipo_cadastro: { not: 'ficticio' } },
+      _count: { _all: true },
+    }),
+    prisma.clients.count({ where: { tenant_id: tid, tipo_cadastro: 'ficticio' } }),
+  ])
+
+  const counts: Record<string, number> = { todos: 0, ficticio: ficticios }
+  for (const s of STATUS_DE_CLIENTE) counts[s] = 0
+
+  let todos = 0
+  for (const linha of porStatus) {
+    const qtd = linha._count._all
+    todos += qtd
+    const status = String(linha.status ?? '')
+    if (status in counts) counts[status] = qtd
+  }
+  counts.todos = todos
+
+  return counts
+}
+
+export async function findOrFail(id: number, tenantId: number) {
+  const c = await prisma.clients.findFirst({
+    where: { id: BigInt(id), tenant_id: BigInt(tenantId) },
+  })
+  if (!c) throw errors.notFound('Cliente nao encontrado.')
+  return c
+}
+
+export async function show(id: number, tenantId: number) {
+  const client = await findOrFail(id, tenantId)
+  const [vehicles_count, invoices_count] = await prisma.$transaction([
+    prisma.vehicles.count({ where: { client_id: BigInt(id), tenant_id: BigInt(tenantId) } }),
+    prisma.invoices.count({ where: { client_id: BigInt(id), tenant_id: BigInt(tenantId) } }),
+  ])
+  return { ...client, vehicles_count, invoices_count }
+}
+
+function pickFields<K extends string>(input: Record<string, unknown>, fields: readonly K[]): Record<K, unknown> {
+  const out = {} as Record<K, unknown>
+  for (const f of fields) {
+    if (f in input) out[f] = input[f]
+  }
+  return out
+}
+
+export async function create(input: Record<string, unknown>, tenantId: number, currentUserId: number) {
+  const data = pickFields(input, FILLABLE_FIELDS)
+
+  if (data.vendedor_id && typeof data.vendedor_id === 'number') {
+    data.vendedor_id = BigInt(data.vendedor_id)
+  } else if (data.vendedor_id == null) {
+    delete data.vendedor_id
+  }
+
+  // O codigo de indicacao aparece numa rota PUBLICA (/portal/indique/:code) e
+  // ate aqui nao era gerado em lugar nenhum do sistema — vinha preenchido de
+  // fora, e um formato sequencial tornaria a base varrivel. Ver core/referral-code.ts.
+  const referral_code = await gerarCodigoIndicacaoUnico()
+
+  return prisma.$transaction(async (tx) => {
+    const client = await tx.clients.create({
+      data: {
+        tenant_id: BigInt(tenantId),
+        status: 'ativo',
+        referral_code,
+        ...data,
+        nome: data.nome as string,
+        tipo_cadastro: (data.tipo_cadastro as string) ?? 'completo',
+        created_at: new Date(),
+        updated_at: new Date(),
+      } as Prisma.clientsUncheckedCreateInput,
+    })
+
+    // History de ativacao inicial
+    await tx.client_status_history.create({
+      data: {
+        tenant_id: BigInt(tenantId),
+        client_id: client.id,
+        status_anterior: 'novo',
+        status_novo: 'ativo',
+        motivo: 'Cadastro inicial',
+        user_id: BigInt(currentUserId),
+        created_at: new Date(),
+      },
+    })
+
+    // Auto-registra venda + comissao se tem vendedor (Kraft)
+    const vendedorIdRaw = data.vendedor_id
+    if (vendedorIdRaw) {
+      const vendedorId = typeof vendedorIdRaw === 'bigint' ? vendedorIdRaw : BigInt(String(vendedorIdRaw))
+      const seller = await tx.sellers.findFirst({
+        where: { user_id: vendedorId, tenant_id: BigInt(tenantId), status: 'ativo' },
+      })
+      if (seller) {
+        const valor = Number(data.valor_mensal ?? 0)
+        await tx.seller_sales.create({
+          data: {
+            tenant_id: BigInt(tenantId),
+            seller_id: seller.id,
+            client_id: client.id,
+            valor,
+            data: new Date(),
+            created_at: new Date(),
+          },
+        })
+        const comissaoPct = Number(seller.comissao)
+        if (comissaoPct > 0 && valor > 0) {
+          const valorComissao = Math.round(valor * comissaoPct) / 100
+          const dataReceber = new Date()
+          dataReceber.setDate(dataReceber.getDate() + 30)
+          await tx.seller_commissions.create({
+            data: {
+              tenant_id: BigInt(tenantId),
+              seller_id: seller.id,
+              valor: valorComissao,
+              status: 'pendente',
+              data_receber: dataReceber,
+              created_at: new Date(),
+            },
+          })
+        }
+      }
+    }
+
+    return client
+  })
+}
+
+export async function update(id: number, tenantId: number, input: Record<string, unknown>) {
+  await findOrFail(id, tenantId)
+  const data = pickFields(input, UPDATABLE_FIELDS)
+  if (data.vendedor_id && typeof data.vendedor_id === 'number') {
+    data.vendedor_id = BigInt(data.vendedor_id)
+  } else if (data.vendedor_id == null) {
+    delete data.vendedor_id
+  }
+  return prisma.clients.update({
+    where: { id: BigInt(id) },
+    data: { ...data, updated_at: new Date() } as Prisma.clientsUncheckedUpdateInput,
+  })
+}
+
+export interface DestroyInput {
+  motivo_tipo: string
+  motivo_detalhe?: string
+}
+
+export async function destroy(id: number, tenantId: number, currentUserId: number, input: DestroyInput) {
+  const client = await findOrFail(id, tenantId)
+  const motivo = input.motivo_tipo + (input.motivo_detalhe ? ' - ' + input.motivo_detalhe : '')
+
+  await prisma.$transaction([
+    prisma.client_status_history.create({
+      data: {
+        tenant_id: BigInt(tenantId),
+        client_id: BigInt(id),
+        status_anterior: client.status,
+        status_novo: 'excluido',
+        motivo,
+        motivo_tipo: input.motivo_tipo,
+        user_id: BigInt(currentUserId),
+        created_at: new Date(),
+      },
+    }),
+    prisma.clients.update({
+      where: { id: BigInt(id) },
+      data: { status: 'excluido', updated_at: new Date() },
+    }),
+  ])
+}
+
+export async function checkDuplicate(tenantId: number, field: 'cpf_cnpj' | 'email', value: string, excludeId?: number): Promise<boolean> {
+  if (!value) return false
+  const where: Prisma.clientsWhereInput = {
+    tenant_id: BigInt(tenantId),
+    [field]: value,
+  }
+  if (excludeId && excludeId > 0) where.NOT = { id: BigInt(excludeId) }
+  const found = await prisma.clients.findFirst({ where, select: { id: true } })
+  return !!found
+}
+
+export async function vehicles(id: number, tenantId: number) {
+  await findOrFail(id, tenantId)
+  return prisma.vehicles.findMany({
+    where: { client_id: BigInt(id), tenant_id: BigInt(tenantId) },
+    orderBy: { placa: 'asc' },
+    select: { id: true, placa: true, modelo: true, marca: true, cor: true, status: true },
+  })
+}
+
+export interface InactivateInput {
+  motivo_tipo: 'inadimplente' | 'servicos_cancelados' | 'outros'
+  motivo_detalhe?: string
+  status?: 'inativo' | 'suspenso' | 'cancelado' | 'inadimplente'
+}
+
+export async function inactivate(id: number, tenantId: number, currentUserId: number, input: InactivateInput) {
+  const client = await findOrFail(id, tenantId)
+  const novoStatus = input.status ?? 'inativo'
+  const motivo = input.motivo_tipo + (input.motivo_detalhe ? ' - ' + input.motivo_detalhe : '')
+
+  await prisma.$transaction([
+    prisma.client_status_history.create({
+      data: {
+        tenant_id: BigInt(tenantId),
+        client_id: BigInt(id),
+        status_anterior: client.status,
+        status_novo: novoStatus,
+        motivo,
+        motivo_tipo: input.motivo_tipo,
+        user_id: BigInt(currentUserId),
+        created_at: new Date(),
+      },
+    }),
+    prisma.clients.update({
+      where: { id: BigInt(id) },
+      data: { status: novoStatus, updated_at: new Date() },
+    }),
+  ])
+}
+
+export async function reactivate(id: number, tenantId: number, currentUserId: number) {
+  const client = await findOrFail(id, tenantId)
+  await prisma.$transaction([
+    prisma.client_status_history.create({
+      data: {
+        tenant_id: BigInt(tenantId),
+        client_id: BigInt(id),
+        status_anterior: client.status,
+        status_novo: 'ativo',
+        motivo: 'Reativacao manual',
+        user_id: BigInt(currentUserId),
+        created_at: new Date(),
+      },
+    }),
+    prisma.clients.update({
+      where: { id: BigInt(id) },
+      data: { status: 'ativo', updated_at: new Date() },
+    }),
+  ])
+}
+
+export async function payments(id: number, tenantId: number) {
+  await findOrFail(id, tenantId)
+  return prisma.$queryRaw<Array<{
+    id: bigint
+    valor: unknown
+    vencimento: Date | null
+    status: string
+    created_at: Date | null
+    payment_id: bigint | null
+    valor_pago: unknown | null
+    metodo: string | null
+    data_pagamento: Date | null
+  }>>`
+    SELECT inv.id, inv.valor, inv.vencimento, inv.status, inv.created_at,
+           p.id AS payment_id, p.valor AS valor_pago, p.metodo, p.data_pagamento
+    FROM invoices inv
+    LEFT JOIN payments p ON p.invoice_id = inv.id
+    WHERE inv.client_id = ${BigInt(id)} AND inv.tenant_id = ${BigInt(tenantId)}
+    ORDER BY inv.vencimento DESC
+  `
+}
+
+export async function history(id: number, tenantId: number) {
+  await findOrFail(id, tenantId)
+  return prisma.$queryRaw`
+    SELECT csh.*, u.nome AS user_nome
+    FROM client_status_history csh
+    LEFT JOIN users u ON u.id = csh.user_id
+    WHERE csh.client_id = ${BigInt(id)} AND csh.tenant_id = ${BigInt(tenantId)}
+    ORDER BY csh.created_at DESC
+  `
+}
+
+export async function tickets(id: number, tenantId: number) {
+  await findOrFail(id, tenantId)
+  return prisma.support_tickets.findMany({
+    where: { client_id: BigInt(id), tenant_id: BigInt(tenantId) },
+    orderBy: { created_at: 'desc' },
+    select: { id: true, assunto: true, prioridade: true, status: true, created_at: true, updated_at: true },
+  })
+}
+
+export async function notes(id: number, tenantId: number) {
+  await findOrFail(id, tenantId)
+  return prisma.$queryRaw`
+    SELECT cn.*, u.nome AS user_nome
+    FROM client_notes cn
+    LEFT JOIN users u ON u.id = cn.user_id
+    WHERE cn.client_id = ${BigInt(id)} AND cn.tenant_id = ${BigInt(tenantId)}
+    ORDER BY cn.created_at DESC
+  `
+}
+
+export async function addNote(id: number, tenantId: number, currentUserId: number, nota: string) {
+  await findOrFail(id, tenantId)
+  await prisma.client_notes.create({
+    data: {
+      tenant_id: BigInt(tenantId),
+      client_id: BigInt(id),
+      user_id: BigInt(currentUserId),
+      nota,
+      created_at: new Date(),
+    },
+  })
+}

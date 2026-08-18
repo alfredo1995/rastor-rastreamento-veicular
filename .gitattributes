@@ -1,0 +1,10 @@
+# Fim de linha LF obrigatorio em arquivos executados no Linux (VPS).
+# Sem isto, o autocrlf do Windows gera CRLF e o bash quebra ("set: pipefail:
+# invalid option name") e o mariadb pode falhar ao ler .sql.
+*.sh    text eol=lf
+*.sql   text eol=lf
+*.conf  text eol=lf
+deploy/vps/gen-secrets.sh   text eol=lf
+deploy/vps/bootstrap.sh     text eol=lf
+deploy/vps/deploy.sh        text eol=lf
+deploy/vps/run-seeds.sh     text eol=lf

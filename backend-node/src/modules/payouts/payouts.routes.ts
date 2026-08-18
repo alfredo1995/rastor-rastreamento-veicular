@@ -1,0 +1,444 @@
+// Modulo Fechamentos (payouts) - vendedores e tecnicos.
+//
+// Modelagem: 1 fechamento por mes/pessoa/tipo. Idempotente via unique
+// (tenant_id, tipo, pessoa_id, periodo).
+//
+// Rotas:
+//   GET  /payouts/preview?tipo=vendedor|tecnico&periodo=YYYY-MM
+//        Calcula valor_total agregado (sem persistir).
+//   GET  /payouts?tipo=&periodo=
+//        Lista fechamentos persistidos do tenant.
+//   POST /payouts/generate { tipo, periodo }
+//        Cria/atualiza payouts em massa pra todas as pessoas com valor>0
+//        no periodo. Mantem comprovantes/NFs/status pre-existentes.
+//   POST /payouts                                    cria 1 manual
+//   PUT  /payouts/:id                                atualiza 1
+//   POST /payouts/:id/upload-comprovante (multipart) anexa comprovante
+//   POST /payouts/:id/upload-nf          (multipart) anexa nota fiscal
+//   DELETE /payouts/:id
+
+import { Router } from 'express'
+import { z } from 'zod'
+
+import multer from 'multer'
+import crypto from 'node:crypto'
+import path from 'node:path'
+import fs from 'node:fs'
+import { prisma, ehViolacaoDeUnicidade } from '../../config/database.js'
+import { requireAuth } from '../../middleware/auth.js'
+import { requireTenant } from '../../middleware/tenant.js'
+import { requireProfile } from '../../middleware/profile.js'
+import { success, errors } from '../../core/response.js'
+
+export const payoutsRouter = Router()
+payoutsRouter.use('/payouts', requireAuth, requireTenant, requireProfile('admin', 'financeiro'))
+
+const UPLOADS_DIR = process.env.UPLOADS_DIR ?? '/app/storage/uploads'
+const PAYOUTS_DIR = path.join(UPLOADS_DIR, 'payouts')
+fs.mkdirSync(PAYOUTS_DIR, { recursive: true })
+
+const ALLOWED_MIME: Record<string, string> = {
+  'application/pdf': '.pdf',
+  'image/png': '.png',
+  'image/jpeg': '.jpg',
+  'image/jpg': '.jpg',
+  'image/webp': '.webp',
+}
+
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024 }, // 5 MB
+  fileFilter: (_req, file, cb) => {
+    if (ALLOWED_MIME[file.mimetype]) cb(null, true)
+    else cb(new Error('Formato nao permitido. Use pdf, png, jpg ou webp.'))
+  },
+})
+
+function tid(req: { auth?: { tenantId: number | null } }): number {
+  if (!req.auth?.tenantId) throw errors.forbidden('Tenant nao definido.')
+  return req.auth.tenantId
+}
+
+const TIPO = z.enum(['vendedor', 'tecnico'])
+const PERIODO = z.string().regex(/^\d{4}-\d{2}$/, 'Periodo invalido (YYYY-MM)')
+
+function monthBounds(periodo: string): { dataDe: Date; dataAte: Date } {
+  const [yy, mm] = periodo.split('-').map(Number)
+  const dataDe = new Date(yy as number, (mm as number) - 1, 1, 0, 0, 0)
+  const dataAte = new Date(yy as number, mm as number, 0, 23, 59, 59, 999)
+  return { dataDe, dataAte }
+}
+
+interface PreviewRow {
+  pessoa_id: bigint
+  pessoa_origem: 'sellers' | 'installers' | 'users'
+  pessoa_nome: string
+  valor_total: number
+}
+
+async function previewVendedores(tenantId: bigint, periodo: string): Promise<PreviewRow[]> {
+  const { dataDe, dataAte } = monthBounds(periodo)
+  // Soma de comissoes geradas (pagas + pendentes) no periodo, por seller
+  const rows = await prisma.$queryRaw<Array<{ id: bigint; nome: string; total: unknown }>>`
+    SELECT s.id, s.nome,
+           COALESCE(SUM(sc.valor), 0) AS total
+    FROM sellers s
+    LEFT JOIN seller_commissions sc ON sc.seller_id = s.id
+      AND sc.tenant_id = s.tenant_id
+      AND sc.created_at BETWEEN ${dataDe} AND ${dataAte}
+    WHERE s.tenant_id = ${tenantId} AND s.status = 'ativo'
+    GROUP BY s.id, s.nome
+    -- Repete a agregacao em vez de usar o apelido: o MySQL aceita apelido de
+    -- coluna no HAVING, o PostgreSQL nao (aceita so no ORDER BY).
+    HAVING COALESCE(SUM(sc.valor), 0) > 0
+    ORDER BY total DESC
+  `
+  return rows.map((r) => ({
+    pessoa_id: r.id,
+    pessoa_origem: 'sellers' as const,
+    pessoa_nome: r.nome,
+    valor_total: Math.round(Number(r.total ?? 0) * 100) / 100,
+  }))
+}
+
+async function previewTecnicos(tenantId: bigint, periodo: string): Promise<PreviewRow[]> {
+  const { dataDe, dataAte } = monthBounds(periodo)
+  // Tecnicos = installers (modelo principal) + users com perfil instalador/suporte
+  const installerRows = await prisma.$queryRaw<Array<{ id: bigint; nome: string; total: unknown }>>`
+    SELECT i.id, i.nome,
+           COALESCE(SUM(CASE WHEN so.status = 'concluida' THEN so.valor ELSE 0 END), 0) AS total
+    FROM installers i
+    LEFT JOIN service_orders so ON so.installer_id = i.id
+      AND so.tenant_id = i.tenant_id
+      AND so.created_at BETWEEN ${dataDe} AND ${dataAte}
+    WHERE i.tenant_id = ${tenantId} AND i.status = 'ativo'
+    GROUP BY i.id, i.nome
+    -- Ver a nota em previewVendedores: apelido no HAVING nao vale no PostgreSQL.
+    HAVING COALESCE(SUM(CASE WHEN so.status = 'concluida' THEN so.valor ELSE 0 END), 0) > 0
+    ORDER BY total DESC
+  `
+  // users com perfil instalador/suporte: sem fonte direta de valor a pagar,
+  // entao retornamos 0 — o usuario pode ajustar manualmente via PUT.
+  const userRows = await prisma.$queryRaw<Array<{ id: bigint; nome: string }>>`
+    SELECT id, nome FROM users
+    WHERE tenant_id = ${tenantId}
+      AND status = 'ativo'
+      AND perfil IN ('instalador', 'suporte')
+    ORDER BY nome
+  `
+  return [
+    ...installerRows.map((r) => ({
+      pessoa_id: r.id,
+      pessoa_origem: 'installers' as const,
+      pessoa_nome: r.nome,
+      valor_total: Math.round(Number(r.total ?? 0) * 100) / 100,
+    })),
+    ...userRows.map((r) => ({
+      pessoa_id: r.id,
+      pessoa_origem: 'users' as const,
+      pessoa_nome: r.nome,
+      valor_total: 0,
+    })),
+  ]
+}
+
+// GET /payouts/preview
+payoutsRouter.get('/payouts/preview', async (req, res, next) => {
+  try {
+    const tipo = TIPO.parse(req.query.tipo)
+    const periodo = PERIODO.parse(req.query.periodo)
+    const tenantId = BigInt(tid(req))
+    const rows = tipo === 'vendedor'
+      ? await previewVendedores(tenantId, periodo)
+      : await previewTecnicos(tenantId, periodo)
+    success(res, { tipo, periodo, items: rows.map((r) => ({ ...r, pessoa_id: Number(r.pessoa_id) })) })
+  } catch (e) { next(e) }
+})
+
+// GET /payouts
+payoutsRouter.get('/payouts', async (req, res, next) => {
+  try {
+    const tipo = TIPO.parse(req.query.tipo)
+    const periodo = PERIODO.parse(req.query.periodo)
+    const tenantId = BigInt(tid(req))
+    const items = await prisma.payouts.findMany({
+      where: { tenant_id: tenantId, tipo, periodo },
+      orderBy: { valor_total: 'desc' },
+    })
+    // KPIs agregados
+    const total = items.reduce((s, p) => s + Number(p.valor_total ?? 0), 0)
+    const pago  = items.reduce((s, p) => s + Number(p.valor_pago ?? 0), 0)
+    const counts = {
+      todos: items.length,
+      pendente: items.filter((p) => p.status === 'pendente').length,
+      parcial:  items.filter((p) => p.status === 'parcial').length,
+      pago:     items.filter((p) => p.status === 'pago').length,
+      cancelado: items.filter((p) => p.status === 'cancelado').length,
+    }
+    res.json({
+      success: true,
+      data: items,
+      meta: {
+        counts,
+        total: Math.round(total * 100) / 100,
+        pago:  Math.round(pago  * 100) / 100,
+        pendente: Math.round((total - pago) * 100) / 100,
+      },
+    })
+  } catch (e) { next(e) }
+})
+
+// POST /payouts/generate
+payoutsRouter.post('/payouts/generate', async (req, res, next) => {
+  try {
+    const tipo = TIPO.parse(req.body?.tipo)
+    const periodo = PERIODO.parse(req.body?.periodo)
+    const tenantId = BigInt(tid(req))
+    const rows = tipo === 'vendedor'
+      ? await previewVendedores(tenantId, periodo)
+      : await previewTecnicos(tenantId, periodo)
+
+    let created = 0, updated = 0
+    for (const r of rows) {
+      const existing = await prisma.payouts.findFirst({
+        where: { tenant_id: tenantId, tipo, pessoa_id: r.pessoa_id, periodo },
+      })
+      if (existing) {
+        // Atualiza valor_total apenas; preserva status/forma/comprovante/nf.
+        await prisma.payouts.update({
+          where: { id: existing.id },
+          data: {
+            valor_total: r.valor_total,
+            pessoa_nome: r.pessoa_nome,
+            pessoa_origem: r.pessoa_origem,
+            updated_at: new Date(),
+          },
+        })
+        updated++
+      } else {
+        await prisma.payouts.create({
+          data: {
+            tenant_id: tenantId,
+            tipo,
+            pessoa_id: r.pessoa_id,
+            pessoa_origem: r.pessoa_origem,
+            pessoa_nome: r.pessoa_nome,
+            periodo,
+            valor_total: r.valor_total,
+            valor_pago: 0,
+            status: 'pendente',
+            ciclo: 'mensal',
+            created_at: new Date(),
+            updated_at: new Date(),
+          },
+        })
+        created++
+      }
+    }
+    success(res, { tipo, periodo, created, updated, total_pessoas: rows.length })
+  } catch (e) { next(e) }
+})
+
+// POST /payouts (cria 1 manualmente)
+const createSchema = z.object({
+  tipo: TIPO,
+  pessoa_id: z.union([z.number(), z.string()]),
+  pessoa_origem: z.string().optional().nullable(),
+  pessoa_nome: z.string().min(1),
+  periodo: PERIODO,
+  valor_total: z.union([z.number(), z.string()]),
+  ciclo: z.string().optional(),
+  observacao: z.string().optional().nullable(),
+})
+
+payoutsRouter.post('/payouts', async (req, res, next) => {
+  try {
+    const input = createSchema.parse(req.body ?? {})
+    const tenantId = BigInt(tid(req))
+    const item = await prisma.payouts.create({
+      data: {
+        tenant_id: tenantId,
+        tipo: input.tipo,
+        pessoa_id: BigInt(Number(input.pessoa_id)),
+        pessoa_origem: input.pessoa_origem ?? null,
+        pessoa_nome: input.pessoa_nome,
+        periodo: input.periodo,
+        valor_total: Number(input.valor_total),
+        valor_pago: 0,
+        status: 'pendente',
+        ciclo: input.ciclo ?? 'mensal',
+        observacao: input.observacao ?? null,
+        created_at: new Date(),
+        updated_at: new Date(),
+      },
+    })
+    success(res, item, 'Fechamento criado.', 201)
+  } catch (e) {
+    // A tabela tem UNIQUE em (tenant_id, tipo, pessoa_id, periodo) — e a
+    // trava que impede pagar a mesma pessoa duas vezes pelo mesmo mes. Sem
+    // este tratamento a violacao subia como erro nao previsto e o usuario via
+    // "Erro interno do servidor", sem entender que o fechamento ja existia.
+    if (ehViolacaoDeUnicidade(e)) {
+      next(errors.conflict('Ja existe fechamento para esta pessoa neste periodo.'))
+      return
+    }
+    next(e)
+  }
+})
+
+const updateSchema = z.object({
+  valor_total: z.union([z.number(), z.string()]).optional(),
+  valor_pago: z.union([z.number(), z.string()]).optional(),
+  status: z.enum(['pendente', 'parcial', 'pago', 'cancelado']).optional(),
+  forma_pagamento: z.string().max(30).optional().nullable(),
+  ciclo: z.string().max(20).optional(),
+  comprovante_url: z.string().max(500).optional().nullable(),
+  nf_url: z.string().max(500).optional().nullable(),
+  observacao: z.string().optional().nullable(),
+  data_pagamento: z.string().optional().nullable(),
+})
+
+payoutsRouter.put('/payouts/:id', async (req, res, next) => {
+  try {
+    const id = BigInt(Number(req.params.id))
+    const tenantId = BigInt(tid(req))
+    const input = updateSchema.parse(req.body ?? {})
+    const exists = await prisma.payouts.findFirst({ where: { id, tenant_id: tenantId }, select: { id: true } })
+    if (!exists) throw errors.notFound('Fechamento nao encontrado.')
+
+    const data: Record<string, unknown> = { updated_at: new Date() }
+    if ('valor_total' in input && input.valor_total !== undefined) data.valor_total = Number(input.valor_total)
+    if ('valor_pago' in input && input.valor_pago !== undefined) data.valor_pago = Number(input.valor_pago)
+    if ('status' in input) data.status = input.status
+    if ('forma_pagamento' in input) data.forma_pagamento = input.forma_pagamento
+    if ('ciclo' in input && input.ciclo !== undefined) data.ciclo = input.ciclo
+    if ('comprovante_url' in input) data.comprovante_url = input.comprovante_url
+    if ('nf_url' in input) data.nf_url = input.nf_url
+    if ('observacao' in input) data.observacao = input.observacao
+    if ('data_pagamento' in input && input.data_pagamento) data.data_pagamento = new Date(input.data_pagamento)
+
+    // Auto-marca pago/parcial conforme valores se status nao foi forcado
+    if (!('status' in input) && ('valor_pago' in input || 'valor_total' in input)) {
+      const current = await prisma.payouts.findUnique({ where: { id } })
+      if (current) {
+        const vt = Number(data.valor_total ?? current.valor_total)
+        const vp = Number(data.valor_pago ?? current.valor_pago)
+        if (vp >= vt && vt > 0) data.status = 'pago'
+        else if (vp > 0) data.status = 'parcial'
+        else data.status = 'pendente'
+      }
+    }
+
+    const item = await prisma.payouts.update({ where: { id }, data })
+    success(res, item, 'Fechamento atualizado.')
+  } catch (e) { next(e) }
+})
+
+payoutsRouter.delete('/payouts/:id', async (req, res, next) => {
+  try {
+    const id = BigInt(Number(req.params.id))
+    const tenantId = BigInt(tid(req))
+    // O filtro por tenant ja protege o dado — nada de outra empresa e apagado.
+    // Mas responder "removido" sem ter removido nada engana quem chamou: a
+    // tela dava baixa de um fechamento que continuava la. Agora o resultado
+    // reflete o que aconteceu de fato.
+    const { count } = await prisma.payouts.deleteMany({ where: { id, tenant_id: tenantId } })
+    if (count === 0) throw errors.notFound('Fechamento nao encontrado.')
+    success(res, null, 'Fechamento removido.')
+  } catch (e) { next(e) }
+})
+
+// Upload helpers
+async function handleUpload(req: import('express').Request, kind: 'comprovante' | 'nf') {
+  const id = BigInt(Number(req.params.id))
+  const tenantId = BigInt(tid(req))
+  const exists = await prisma.payouts.findFirst({ where: { id, tenant_id: tenantId }, select: { id: true } })
+  if (!exists) throw errors.notFound('Fechamento nao encontrado.')
+  const file = (req as unknown as { file?: Express.Multer.File }).file
+  if (!file) throw errors.unprocessable('Arquivo nao enviado.')
+  const ext = ALLOWED_MIME[file.mimetype] ?? '.bin'
+  const filename = `${tenantId}-${id}-${kind}-${crypto.randomBytes(6).toString('hex')}${ext}`
+  const fullPath = path.join(PAYOUTS_DIR, filename)
+  fs.writeFileSync(fullPath, file.buffer)
+  const url = `/uploads/payouts/${filename}`
+  await prisma.payouts.update({
+    where: { id },
+    data: { [kind === 'comprovante' ? 'comprovante_url' : 'nf_url']: url, updated_at: new Date() },
+  })
+  return url
+}
+
+payoutsRouter.post('/payouts/:id/upload-comprovante', upload.single('file'), async (req, res, next) => {
+  try {
+    const url = await handleUpload(req, 'comprovante')
+    success(res, { comprovante_url: url }, 'Comprovante anexado.')
+  } catch (e) { next(e) }
+})
+
+payoutsRouter.post('/payouts/:id/upload-nf', upload.single('file'), async (req, res, next) => {
+  try {
+    const url = await handleUpload(req, 'nf')
+    success(res, { nf_url: url }, 'Nota fiscal anexada.')
+  } catch (e) { next(e) }
+})
+
+// ============================================================
+// DOWNLOAD DE ANEXO — com validacao de tenant
+//
+// O upload sempre conferiu a quem pertence o fechamento, mas o download nao
+// existia: os arquivos eram lidos direto de /uploads/ pelo nginx, SEM passar
+// pelo Node e portanto sem autenticacao nenhuma. Comprovante de pagamento e
+// nota fiscal sao documentos financeiros — quem tivesse a URL, de qualquer
+// tenant ou de fora da empresa, abria o arquivo.
+//
+// O nome do arquivo tem 6 bytes aleatorios, o que dificulta adivinhar, mas
+// isso e obscuridade, nao controle de acesso: a URL nunca expira, nao pode ser
+// revogada, e vaza com facilidade (historico do navegador, log de proxy,
+// encaminhamento de link, ex-funcionario).
+//
+// Esta rota resolve o lado da aplicacao. Para fechar de verdade, o
+// `location /uploads/` do nginx precisa deixar de servir a pasta payouts —
+// esta anotado no relatorio como pendencia de infraestrutura.
+// ============================================================
+
+/** Impede que `..` ou barra no nome escapem do diretorio de anexos. */
+function nomeDeArquivoSeguro(url: string | null): string | null {
+  if (!url) return null
+  const nome = path.basename(url)
+  return nome && !nome.includes('..') && nome !== '.' ? nome : null
+}
+
+async function baixarAnexo(
+  req: import('express').Request,
+  res: import('express').Response,
+  kind: 'comprovante' | 'nf'
+) {
+  const id = BigInt(Number(req.params.id))
+  const tenantId = BigInt(tid(req))
+
+  // A checagem que faltava: o fechamento tem que ser DESTE tenant.
+  const payout = await prisma.payouts.findFirst({
+    where: { id, tenant_id: tenantId },
+    select: { comprovante_url: true, nf_url: true },
+  })
+  if (!payout) throw errors.notFound('Fechamento nao encontrado.')
+
+  const nome = nomeDeArquivoSeguro(kind === 'comprovante' ? payout.comprovante_url : payout.nf_url)
+  if (!nome) throw errors.notFound('Anexo nao encontrado.')
+
+  const caminho = path.join(PAYOUTS_DIR, nome)
+  if (!caminho.startsWith(PAYOUTS_DIR) || !fs.existsSync(caminho)) {
+    throw errors.notFound('Anexo nao encontrado.')
+  }
+
+  res.setHeader('Content-Disposition', `attachment; filename="${kind}-${id}${path.extname(nome)}"`)
+  res.sendFile(caminho)
+}
+
+payoutsRouter.get('/payouts/:id/comprovante', async (req, res, next) => {
+  try { await baixarAnexo(req, res, 'comprovante') } catch (e) { next(e) }
+})
+
+payoutsRouter.get('/payouts/:id/nf', async (req, res, next) => {
+  try { await baixarAnexo(req, res, 'nf') } catch (e) { next(e) }
+})

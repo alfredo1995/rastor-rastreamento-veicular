@@ -1,0 +1,273 @@
+import { Router } from 'express'
+import { z } from 'zod'
+import type { Prisma } from '@prisma/client'
+import { prisma } from '../../config/database.js'
+import { requireAuth } from '../../middleware/auth.js'
+import { requireTenant } from '../../middleware/tenant.js'
+import { requireProfile } from '../../middleware/profile.js'
+import { success, errors } from '../../core/response.js'
+import { maybeEncrypt, maybeDecrypt } from '../../core/crypto.js'
+import { env } from '../../config/env.js'
+import { WhatsAppService } from '../../services/whatsapp/whatsapp-service.js'
+import { TraccarService } from '../../services/tracking/traccar-service.js'
+import { AsaasService } from '../../services/billing/asaas-service.js'
+import { auth, CAPTURE_ENDPOINT_PADRAO } from '../../services/fiscal/captureservices-client.js'
+import { SmsService, SMS_BASE_URL_PADRAO } from '../../services/sms/sms-service.js'
+
+export const integrationsRouter = Router()
+integrationsRouter.use('/integrations', requireAuth, requireTenant, requireProfile('admin'))
+
+const ENCRYPTED_FIELDS = ['api_key', 'api_secret', 'senha', 'token'] as const
+const ALLOWED = ['url', 'api_key', 'api_secret', 'usuario', 'senha', 'token', 'session_id', 'config_extra', 'status'] as const
+
+function tid(req: { auth?: { tenantId: number | null } }): number {
+  if (!req.auth?.tenantId) throw errors.forbidden('Tenant nao definido.')
+  return req.auth.tenantId
+}
+
+function encryptFields(data: Record<string, unknown>): Record<string, unknown> {
+  const out = { ...data }
+  for (const f of ENCRYPTED_FIELDS) {
+    if (f in out && out[f] != null && out[f] !== '') {
+      out[f] = maybeEncrypt(String(out[f]), env.APP_KEY)
+    }
+  }
+  return out
+}
+
+const SAFE_SELECT = {
+  id: true, tenant_id: true, tipo: true, url: true, usuario: true,
+  session_id: true, config_extra: true, status: true,
+  created_at: true, updated_at: true,
+}
+
+const storeSchema = z.object({
+  tipo: z.string().min(1),
+  url: z.string().optional().nullable(),
+  api_key: z.string().optional().nullable(),
+  api_secret: z.string().optional().nullable(),
+  usuario: z.string().optional().nullable(),
+  senha: z.string().optional().nullable(),
+  token: z.string().optional().nullable(),
+  session_id: z.string().optional().nullable(),
+  config_extra: z.union([z.string(), z.record(z.unknown())]).optional().nullable(),
+  status: z.string().optional().nullable(),
+})
+
+integrationsRouter.get('/integrations', async (req, res, next) => {
+  try {
+    const items = await prisma.tenant_integrations.findMany({
+      where: { tenant_id: BigInt(tid(req)) },
+      orderBy: { tipo: 'asc' },
+      select: SAFE_SELECT,
+    })
+    success(res, items)
+  } catch (e) { next(e) }
+})
+
+integrationsRouter.get('/integrations/stats', async (req, res, next) => {
+  try {
+    const tenantId = BigInt(tid(req))
+    const [emailCount, smsCount, whatsappCount] = await prisma.$transaction([
+      prisma.notifications.count({ where: { tenant_id: tenantId, canal: 'email' } }),
+      prisma.notifications.count({ where: { tenant_id: tenantId, canal: 'sms' } }),
+      prisma.whatsapp_history.count({ where: { tenant_id: tenantId } }),
+    ])
+    success(res, { email_enviados: emailCount, sms_enviados: smsCount, whatsapp_enviados: whatsappCount })
+  } catch (e) { next(e) }
+})
+
+integrationsRouter.post('/integrations', async (req, res, next) => {
+  try {
+    const tenantId = BigInt(tid(req))
+    const input = storeSchema.parse(req.body)
+
+    const existing = await prisma.tenant_integrations.findFirst({
+      where: { tenant_id: tenantId, tipo: input.tipo }, select: { id: true },
+    })
+
+    const config_extra = typeof input.config_extra === 'object' && input.config_extra !== null
+      ? JSON.stringify(input.config_extra)
+      : (typeof input.config_extra === 'string' ? input.config_extra : null)
+
+    const dataRaw: Record<string, unknown> = {
+      url: input.url ?? null,
+      api_key: input.api_key ?? null,
+      api_secret: input.api_secret ?? null,
+      usuario: input.usuario ?? null,
+      senha: input.senha ?? null,
+      token: input.token ?? null,
+      session_id: input.session_id ?? null,
+      config_extra,
+      status: input.status ?? 'ativo',
+    }
+    const data = encryptFields(dataRaw)
+
+    if (existing) {
+      const filtered: Record<string, unknown> = {}
+      for (const [k, v] of Object.entries(data)) if (v !== null) filtered[k] = v
+      filtered.updated_at = new Date()
+
+      await prisma.tenant_integrations.update({ where: { id: existing.id }, data: filtered as Prisma.tenant_integrationsUncheckedUpdateInput })
+      const item = await prisma.tenant_integrations.findUnique({ where: { id: existing.id }, select: SAFE_SELECT })
+      success(res, item, 'Integracao atualizada.')
+    } else {
+      const created = await prisma.tenant_integrations.create({
+        data: {
+          tenant_id: tenantId,
+          tipo: input.tipo,
+          ...data,
+          created_at: new Date(),
+          updated_at: new Date(),
+        } as Prisma.tenant_integrationsUncheckedCreateInput,
+      })
+      const item = await prisma.tenant_integrations.findUnique({ where: { id: created.id }, select: SAFE_SELECT })
+      success(res, item, 'Integracao criada.', 201)
+    }
+  } catch (e) { next(e) }
+})
+
+integrationsRouter.get('/integrations/:id', async (req, res, next) => {
+  try {
+    const item = await prisma.tenant_integrations.findFirst({
+      where: { id: BigInt(Number(req.params.id)), tenant_id: BigInt(tid(req)) },
+    })
+    if (!item) throw errors.notFound('Integracao nao encontrada.')
+    success(res, item)
+  } catch (e) { next(e) }
+})
+
+const updateSchema = z.object(
+  Object.fromEntries(ALLOWED.map((f) => [f, z.unknown().optional()])) as Record<string, z.ZodType<unknown>>
+)
+
+integrationsRouter.put('/integrations/:id', async (req, res, next) => {
+  try {
+    const tenantId = BigInt(tid(req))
+    const id = BigInt(Number(req.params.id))
+    const exists = await prisma.tenant_integrations.findFirst({ where: { id, tenant_id: tenantId }, select: { id: true } })
+    if (!exists) throw errors.notFound('Integracao nao encontrada.')
+
+    const input = updateSchema.parse(req.body ?? {})
+    const data: Record<string, unknown> = {}
+    for (const f of ALLOWED) {
+      if (f in input && input[f] !== undefined) data[f] = input[f] as unknown
+    }
+    if (data.config_extra && typeof data.config_extra === 'object') {
+      data.config_extra = JSON.stringify(data.config_extra)
+    }
+    const encrypted = encryptFields(data)
+    encrypted.updated_at = new Date()
+
+    await prisma.tenant_integrations.update({ where: { id }, data: encrypted as Prisma.tenant_integrationsUncheckedUpdateInput })
+    const item = await prisma.tenant_integrations.findUnique({ where: { id } })
+    success(res, item, 'Integracao atualizada.')
+  } catch (e) { next(e) }
+})
+
+integrationsRouter.delete('/integrations/:id', async (req, res, next) => {
+  try {
+    const tenantId = BigInt(tid(req))
+    const id = BigInt(Number(req.params.id))
+    const exists = await prisma.tenant_integrations.findFirst({ where: { id, tenant_id: tenantId }, select: { id: true } })
+    if (!exists) throw errors.notFound('Integracao nao encontrada.')
+    await prisma.tenant_integrations.delete({ where: { id } })
+    success(res, null, 'Integracao removida.')
+  } catch (e) { next(e) }
+})
+
+integrationsRouter.post('/integrations/:id/test', async (req, res, next) => {
+  try {
+    const tenantId = BigInt(tid(req))
+    const id = BigInt(Number(req.params.id))
+    const integration = await prisma.tenant_integrations.findFirst({ where: { id, tenant_id: tenantId } })
+    if (!integration) throw errors.notFound('Integracao nao encontrada.')
+
+    const result: { tipo: string; success: boolean; message: string } = {
+      tipo: integration.tipo, success: false, message: '',
+    }
+
+    try {
+      const apiKey = maybeDecrypt(integration.api_key ?? '', env.APP_KEY)
+
+      switch (integration.tipo) {
+        case 'whatsapp': {
+          let session = integration.session_id ?? 'default'
+          try {
+            const cfg = integration.config_extra ? JSON.parse(integration.config_extra) : null
+            if (cfg && typeof cfg === 'object' && 'session' in cfg && typeof cfg.session === 'string') {
+              session = cfg.session
+            }
+          } catch { /* default */ }
+          const wpp = new WhatsAppService(integration.url ?? '', apiKey, session)
+          await wpp.getQrCode(session)
+          result.success = true
+          result.message = 'Conexao WhatsApp OK.'
+          break
+        }
+        case 'traccar_v4':
+        case 'traccar_v5':
+        case 'traccar_v6': {
+          // Excecao: testa esta linha (nao usa Factory que retorna config ativa).
+          const version = integration.tipo.replace('traccar_', '') as 'v4' | 'v5' | 'v6'
+          const v: 'v5' | 'v6' = version === 'v5' ? 'v5' : 'v6'
+          const tr = new TraccarService(integration.url ?? '', apiKey, v)
+          await tr.getPositions([])
+          result.success = true
+          result.message = 'Conexao Traccar OK.'
+          break
+        }
+        case 'sms': {
+          // O token pode estar em api_key ou em token — os dois campos existem
+          // no formulario e o gateway aceita um Bearer so.
+          const bearer = apiKey || maybeDecrypt(integration.token ?? '', env.APP_KEY)
+          const sms = new SmsService(bearer, (integration.url ?? '').trim() || SMS_BASE_URL_PADRAO)
+          const saldo = await sms.balance()
+          result.success = saldo.success
+          result.message = saldo.success
+            ? `Conexao SMS OK. Creditos: ${saldo.credits ?? '-'}`
+            : 'Falha no gateway de SMS: ' + (saldo.error ?? 'erro desconhecido')
+          break
+        }
+        case 'asaas': {
+          // Antes o teste consultava a cobranca 'test': o Asaas responde 404
+          // para ela mesmo com credencial valida, e o 404 nao distingue
+          // "chave certa" de "chave errada". O saldo responde 200 so quando a
+          // credencial e boa, e ainda diz quanto ha na conta.
+          const a = new AsaasService(apiKey, (integration.url ?? '').trim())
+          const saldo = await a.balance()
+          result.success = saldo.success
+          result.message = saldo.success
+            ? `Conexao Asaas OK (${a.sandbox ? 'sandbox' : 'producao'}). Saldo: ${saldo.data?.balance ?? '-'}`
+            : 'Falha no Asaas: ' + (saldo.error ?? 'erro desconhecido')
+          break
+        }
+        case 'captureservices': {
+          // Autentica de verdade (Auth), sem emitir nada: a resposta do login
+          // e a unica prova barata de que usuario e senha do portal servem.
+          const usuario = maybeDecrypt(integration.usuario ?? '', env.APP_KEY).trim()
+          const senha = maybeDecrypt(integration.senha ?? '', env.APP_KEY).trim()
+          if (!usuario || !senha) {
+            result.message = 'Informe usuario e senha do portal CaptureServices.'
+            break
+          }
+          const r = await auth({
+            endpoint: (integration.url ?? '').trim() || CAPTURE_ENDPOINT_PADRAO,
+            usuario, senha, verifyTls: true, timeoutSec: 30,
+          })
+          result.success = r.ok && Boolean(r.texto.trim())
+          result.message = result.success
+            ? 'Conexao CaptureServices OK (chave de acesso obtida).'
+            : 'Falha no CaptureServices: ' + (r.erro ?? 'sem chave de acesso no retorno')
+          break
+        }
+        default:
+          result.message = 'Teste nao implementado para tipo: ' + integration.tipo
+      }
+    } catch (err) {
+      result.message = 'Erro: ' + (err instanceof Error ? err.message : String(err))
+    }
+
+    success(res, result)
+  } catch (e) { next(e) }
+})

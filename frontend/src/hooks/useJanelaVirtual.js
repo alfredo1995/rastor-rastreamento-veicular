@@ -1,0 +1,124 @@
+import { useState, useEffect, useRef, useCallback } from 'react'
+
+/**
+ * Object pooling de linhas — so existe no DOM o que esta na tela.
+ *
+ * O PROBLEMA, medido: a tabela cria 18 nos de DOM por linha. Com o seletor de
+ * itens por pagina indo ate 1000, sao 18 MIL nos que o navegador monta, calcula
+ * layout, pinta e mantem vivos — para o olho ver uns quinze de cada vez. O
+ * servidor devolve as 1000 linhas em ~300ms; quem engasga e a tela.
+ *
+ * A IDEIA e a mesma do recyclable scroll view do Unity: em vez de um objeto por
+ * item da lista, mantem-se um punhado de objetos e eles sao REAPROVEITADOS
+ * conforme a rolagem, recebendo os dados de quem entrou na area visivel. O que
+ * saiu da tela nao e destruido — e reusado.
+ *
+ * A TRADUCAO PARA O NAVEGADOR tem duas partes:
+ *
+ *   1. Renderizar so a fatia visivel, com duas linhas vazias de altura
+ *      calculada (uma acima, outra abaixo) segurando o tamanho da barra de
+ *      rolagem. Sem elas a barra pularia a cada passo.
+ *
+ *   2. Dar a cada linha uma chave de SLOT (`indice % tamanho do pool`) e nao a
+ *      chave do registro. E o que transforma "criar e destruir" em
+ *      "reaproveitar": o React mantem os mesmos elementos e so troca o
+ *      conteudo, que e o pool do seu exemplo.
+ *
+ * Nao vale para lista curta: abaixo do minimo o custo de manter a janela e
+ * maior que o de simplesmente desenhar tudo, e o comportamento fica igual ao
+ * de antes — importante, porque a maioria das telas nunca passa de 20 linhas.
+ */
+
+/** Linhas desenhadas alem da area visivel, de cada lado. */
+const FOLGA = 6
+/** Abaixo disso nao compensa: desenha tudo, como sempre foi. */
+const MINIMO_PARA_VIRTUALIZAR = 120
+/** Altura usada antes de existir uma linha real para medir. */
+const ALTURA_PALPITE = 52
+
+export default function useJanelaVirtual({ total, refCorpo, ativo = true }) {
+  const [janela, setJanela] = useState({ inicio: 0, fim: total })
+  const alturaLinha = useRef(ALTURA_PALPITE)
+
+  const virtualizar = ativo && total > MINIMO_PARA_VIRTUALIZAR
+
+  const recalcular = useCallback(() => {
+    const corpo = refCorpo.current
+    if (!corpo) return
+
+    if (!virtualizar) {
+      setJanela((j) => (j.inicio === 0 && j.fim === total ? j : { inicio: 0, fim: total }))
+      return
+    }
+
+    // A altura vem de uma linha DE VERDADE, nao de constante: ela muda com o
+    // tamanho da fonte, com o zoom do navegador e com a celula de duas linhas.
+    const primeira = corpo.querySelector('tr[data-linha]')
+    if (primeira) {
+      const h = primeira.getBoundingClientRect().height
+      if (h > 8) alturaLinha.current = h
+    }
+    const h = alturaLinha.current
+
+    // Onde a area visivel cai DENTRO do corpo da tabela.
+    const caixa = corpo.getBoundingClientRect()
+    const acimaDaTela = Math.max(0, -caixa.top)
+    const inicio = Math.max(0, Math.floor(acimaDaTela / h) - FOLGA)
+    const cabem = Math.ceil(window.innerHeight / h)
+    const fim = Math.min(total, inicio + cabem + FOLGA * 2)
+
+    setJanela((j) => (j.inicio === inicio && j.fim === fim ? j : { inicio, fim }))
+  }, [refCorpo, total, virtualizar])
+
+  useEffect(() => {
+    recalcular()
+    if (!virtualizar) return
+
+    /**
+     * Um recalculo por QUADRO, nao por evento.
+     *
+     * O evento de rolagem dispara dezenas de vezes por segundo, e cada
+     * chamada direta virava um `setState` e um render. Medido antes desta
+     * mudanca: 32,7ms de mediana ate o conteudo trocar e 552ms no pior caso,
+     * contra os 16,7ms que um quadro a 60fps tem para gastar — dava para ver a
+     * lista correndo atras da rolagem.
+     *
+     * Com o `requestAnimationFrame` como porteiro, chega no maximo um
+     * recalculo por quadro, que e a frequencia com que a tela pode mudar de
+     * qualquer forma. O resto dos eventos e descartado sem custo.
+     */
+    let agendado = 0
+    const aoRolar = () => {
+      if (agendado) return
+      agendado = requestAnimationFrame(() => {
+        agendado = 0
+        recalcular()
+      })
+    }
+
+    window.addEventListener('scroll', aoRolar, { passive: true })
+    window.addEventListener('resize', aoRolar)
+    return () => {
+      if (agendado) cancelAnimationFrame(agendado)
+      window.removeEventListener('scroll', aoRolar)
+      window.removeEventListener('resize', aoRolar)
+    }
+  }, [recalcular, virtualizar])
+
+  const inicio = virtualizar ? janela.inicio : 0
+  const fim = virtualizar ? janela.fim : total
+
+  return {
+    virtualizar,
+    inicio,
+    fim,
+    alturaAcima: inicio * alturaLinha.current,
+    alturaAbaixo: Math.max(0, (total - fim) * alturaLinha.current),
+    /**
+     * A chave de SLOT. Sem ela o React destrói e recria as linhas a cada passo
+     * da rolagem; com ela, reaproveita os mesmos elementos e so troca o
+     * conteudo — que e o ponto do pool.
+     */
+    chaveDoSlot: (indiceAbsoluto) => indiceAbsoluto % (fim - inicio + FOLGA * 2 + 1),
+  }
+}

@@ -1,0 +1,23 @@
+import CrudPage from '../components/CrudPage'
+import { STATUS_FILTERS_ATIVO_INATIVO } from '../utils/statusFilters'
+
+const columns = [
+  { key: 'nome', label: 'Nome' },
+  { key: 'apn', label: 'APN' },
+  { key: 'usuario', label: 'Usuário' },
+  { key: 'operadora_nome', label: 'Operadora' },
+  { key: 'status', label: 'Status' },
+]
+
+const formFields = [
+  { key: 'nome', label: 'Nome', required: true },
+  { key: 'apn', label: 'APN', required: true, lowercase: true },
+  { key: 'usuario', label: 'Usuário', lowercase: true },
+  { key: 'senha', label: 'Senha', lowercase: true },
+  { key: 'operadora_id', label: 'Operadora', type: 'select', endpoint: '/operadoras', optionLabel: 'nome', optionValue: 'id' },
+  { key: 'observacao', label: 'Observação', type: 'textarea' },
+]
+
+export default function Apns() {
+  return <CrudPage title="APNs" pageIcon="AN" pageColor="cyan" endpoint="/apns" columns={columns} formFields={formFields} statusFilters={STATUS_FILTERS_ATIVO_INATIVO} />
+}

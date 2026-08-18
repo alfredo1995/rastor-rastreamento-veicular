@@ -1,0 +1,220 @@
+import { describe, it, expect, beforeAll, afterAll } from 'vitest'
+import { subirApi, tenantDeTeste, type ApiDeTeste } from '../../test-support/api.js'
+import { criarTenantVizinho, removerTenantVizinho, type TenantVizinho } from '../../test-support/dois-tenants.js'
+import { itensDa } from '../../test-support/contrato-crud.js'
+import { prisma } from '../../config/database.js'
+
+/**
+ * Contratos — modelos, geracao e assinatura digital.
+ *
+ * Modulo de valor juridico: o registro de assinatura (data, IP, nome e CPF de
+ * quem assinou) e a prova de que o cliente aceitou o contrato. Se a assinatura
+ * puder ser repetida, forjada ou aplicada em contrato de outra empresa, o
+ * documento perde valor. Ate aqui o modulo nao tinha teste algum, com
+ * complexidade 24 na rota de geracao e uma rota PUBLICA de assinatura.
+ *
+ * Os contadores de rate limit da rota publica sao zerados entre os casos, para
+ * que o limite (testado em seguranca.rotas-publicas) nao interfira aqui.
+ */
+
+let api: ApiDeTeste
+let tenantA: bigint
+let vizinho: TenantVizinho
+let templateId: number
+let clienteA: bigint
+
+const MARCA = 'CONTRATO_TESTE'
+
+async function limparRateLimitPublico() {
+  await prisma.rate_limits.deleteMany({ where: { action: 'pub_contrato' } })
+}
+
+/** Cria um contrato pronto para assinar e devolve o token. */
+async function gerarContrato(): Promise<{ id: bigint; token: string }> {
+  const r = await api.post(`/api/contracts/${templateId}/generate`, { client_id: Number(clienteA) })
+  expect(r.status, `generate devolveu ${r.status}: ${JSON.stringify(r.json)?.slice(0, 200)}`).toBe(200)
+  const id = BigInt(r.json.data.contract_id ?? r.json.data.id)
+  const c = await prisma.contracts.findUnique({ where: { id }, select: { token: true } })
+  return { id, token: c!.token }
+}
+
+beforeAll(async () => {
+  api = await subirApi()
+  await api.autenticar()
+  tenantA = BigInt(await tenantDeTeste())
+  vizinho = await criarTenantVizinho()
+
+  const cli = await prisma.clients.findFirst({ where: { tenant_id: tenantA }, select: { id: true } })
+  clienteA = cli!.id
+
+  const t = await prisma.contract_templates.create({
+    data: {
+      tenant_id: tenantA, nome: MARCA,
+      conteudo: 'Contrato de {cliente_nome}, CPF {cliente_cpf}.',
+      created_at: new Date(), updated_at: new Date(),
+    },
+  })
+  templateId = Number(t.id)
+})
+
+afterAll(async () => {
+  await prisma.contracts.deleteMany({ where: { template_id: BigInt(templateId) } })
+  await prisma.contract_templates.delete({ where: { id: BigInt(templateId) } }).catch(() => {})
+  await limparRateLimitPublico()
+  await removerTenantVizinho(vizinho)
+  await api.encerrar()
+})
+
+describe('modelos de contrato', () => {
+  it('lista modelos do tenant', async () => {
+    const r = await api.get('/api/contracts')
+    expect(r.status).toBe(200)
+    expect(r.json.success).toBe(true)
+  })
+
+  it('exige perfil admin', async () => {
+    const r = await api.get('/api/contracts', { token: null })
+    expect(r.status).toBe(401)
+  })
+
+  it('recusa modelo sem conteudo', async () => {
+    const r = await api.post('/api/contracts', { nome: 'sem conteudo' })
+    expect(r.status).toBeGreaterThanOrEqual(400)
+    expect(r.json.success).toBe(false)
+  })
+
+  it('404 para modelo inexistente', async () => {
+    const r = await api.get('/api/contracts/99999999')
+    expect(r.status).toBe(404)
+  })
+})
+
+describe('geracao de contrato', () => {
+  it('gera contrato a partir do modelo, com token forte', async () => {
+    const { id, token } = await gerarContrato()
+
+    // O token e a unica barreira da rota publica de assinatura.
+    expect(token.length, 'token curto demais para proteger a rota publica').toBeGreaterThanOrEqual(32)
+    expect(token).toMatch(/^[0-9a-f]+$/)
+
+    const c = await prisma.contracts.findUnique({ where: { id } })
+    expect(c!.status).toBe('pendente')
+    expect(Number(c!.tenant_id)).toBe(Number(tenantA))
+  })
+
+  it('gera tokens diferentes a cada contrato', async () => {
+    const a = await gerarContrato()
+    const b = await gerarContrato()
+    expect(a.token).not.toBe(b.token)
+  })
+
+  it('nao gera contrato para cliente de outro tenant', async () => {
+    const r = await api.post(`/api/contracts/${templateId}/generate`, {
+      client_id: Number(vizinho.recursos.clients),
+    })
+    expect([403, 404, 422], `generate cruzado devolveu ${r.status}`).toContain(r.status)
+  })
+
+  it('nao usa modelo de outro tenant', async () => {
+    const doVizinho = await prisma.contract_templates.create({
+      data: {
+        tenant_id: vizinho.tenantId, nome: `${MARCA} vizinho`,
+        conteudo: 'confidencial', created_at: new Date(), updated_at: new Date(),
+      },
+    })
+    const r = await api.post(`/api/contracts/${doVizinho.id}/generate`, { client_id: Number(clienteA) })
+    expect([403, 404]).toContain(r.status)
+    await prisma.contract_templates.delete({ where: { id: doVizinho.id } })
+  })
+})
+
+describe('assinatura digital', () => {
+  it('a pagina publica mostra o contrato pendente', async () => {
+    await limparRateLimitPublico()
+    const { token } = await gerarContrato()
+    const r = await api.get(`/api/contracts/sign/${token}`, { token: null })
+    expect(r.status).toBe(200)
+    expect(r.json.success).toBe(true)
+  })
+
+  it('registra data, IP, nome e CPF de quem assinou', async () => {
+    await limparRateLimitPublico()
+    const { id, token } = await gerarContrato()
+
+    const r = await api.post(`/api/contracts/sign/${token}`,
+      { nome: 'Fulano de Tal', cpf: '123.456.789-00' },
+      { token: null, ip: '203.0.113.77' })
+    expect(r.status).toBe(200)
+
+    // A prova juridica: sem esses campos a assinatura nao vale nada.
+    const c = await prisma.contracts.findUnique({ where: { id } })
+    expect(c!.status).toBe('assinado')
+    expect(c!.assinado_em).not.toBeNull()
+    expect(c!.assinatura_nome).toBe('Fulano de Tal')
+    expect(c!.assinatura_cpf).toBe('123.456.789-00')
+    expect(c!.assinatura_ip).toBe('203.0.113.77')
+  })
+
+  it('nao permite assinar duas vezes', async () => {
+    await limparRateLimitPublico()
+    const { id, token } = await gerarContrato()
+
+    const primeira = await api.post(`/api/contracts/sign/${token}`,
+      { nome: 'Primeiro', cpf: '111.111.111-11' }, { token: null })
+    expect(primeira.status).toBe(200)
+
+    const segunda = await api.post(`/api/contracts/sign/${token}`,
+      { nome: 'Segundo', cpf: '222.222.222-22' }, { token: null })
+    expect(segunda.status, 'assinatura repetida deveria ser recusada').toBe(422)
+
+    // A primeira assinatura nao pode ter sido sobrescrita.
+    const c = await prisma.contracts.findUnique({ where: { id } })
+    expect(c!.assinatura_nome).toBe('Primeiro')
+  })
+
+  it('recusa assinatura de contrato expirado, com status 410', async () => {
+    await limparRateLimitPublico()
+    const { id, token } = await gerarContrato()
+    await prisma.contracts.update({
+      where: { id }, data: { expires_at: new Date(Date.now() - 86_400_000) },
+    })
+
+    const r = await api.post(`/api/contracts/sign/${token}`,
+      { nome: 'Atrasado', cpf: '333.333.333-33' }, { token: null })
+    expect(r.status).toBe(410)
+
+    const c = await prisma.contracts.findUnique({ where: { id } })
+    expect(c!.status).toBe('expirado')
+    expect(c!.assinatura_nome, 'contrato expirado nao pode registrar assinatura').toBeNull()
+  })
+
+  it('token inexistente devolve 404 sem revelar nada', async () => {
+    await limparRateLimitPublico()
+    const r = await api.post('/api/contracts/sign/naoexiste0123456789abcdef',
+      { nome: 'X', cpf: '000.000.000-00' }, { token: null })
+    expect(r.status).toBe(404)
+    expect(r.texto).not.toMatch(/select|from |cpf_cnpj/i)
+  })
+
+  it('exige nome e CPF para assinar', async () => {
+    await limparRateLimitPublico()
+    const { token } = await gerarContrato()
+    const r = await api.post(`/api/contracts/sign/${token}`, {}, { token: null })
+    expect(r.status).toBeGreaterThanOrEqual(400)
+    expect(r.json.success).toBe(false)
+  })
+})
+
+describe('contratos assinados', () => {
+  it('a listagem so traz contratos do proprio tenant', async () => {
+    const r = await api.get('/api/contracts/signed?page=1&per_page=50')
+    expect(r.status).toBe(200)
+
+    const ids = itensDa(r.json).map((c: any) => c?.id).filter(Boolean).map((i: number) => BigInt(i))
+    if (!ids.length) return
+    const doBanco = await prisma.contracts.findMany({
+      where: { id: { in: ids } }, select: { tenant_id: true },
+    })
+    for (const c of doBanco) expect(Number(c.tenant_id)).toBe(Number(tenantA))
+  })
+})

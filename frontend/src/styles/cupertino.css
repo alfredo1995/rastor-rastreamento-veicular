@@ -1,0 +1,2627 @@
+/* ============================================
+   RASTOR - Cupertino Design System (iOS-like)
+   ============================================ */
+
+:root {
+  /* O painel troca de tema junto com o sistema (ver o bloco
+   * `prefers-color-scheme: dark` mais abaixo), mas isso vale so para o CSS
+   * daqui. Os controles que o NAVEGADOR desenha — a lista que abre num
+   * `select`, as barras de rolagem, os seletores de data — continuavam claros
+   * no tema escuro, porque a pagina nunca declarou com quais esquemas
+   * funciona.
+   *
+   * O estrago aparecia na lista de "itens por pagina": o popup vinha com fundo
+   * branco e herdava a cor de texto clara do tema escuro, entao so a linha
+   * selecionada (que o sistema pinta de azul) era legivel e as demais ficavam
+   * brancas sobre branco.
+   *
+   * `light dark` diz que a pagina atende os dois e deixa o navegador seguir o
+   * sistema — o mesmo criterio que o CSS ja usa. */
+  color-scheme: light dark;
+
+  /* Colors - Light */
+  --color-bg: #f2f2f7;
+  --color-surface: #ffffff;
+  --color-surface-secondary: #f9f9fb;
+  --color-surface-tertiary: #efeff4;
+  --color-border: rgba(60, 60, 67, 0.12);
+  --color-border-strong: rgba(60, 60, 67, 0.2);
+  --color-separator: rgba(60, 60, 67, 0.08);
+
+  /* Text */
+  --color-text-primary: #1c1c1e;
+  --color-text-secondary: #8e8e93;
+  --color-text-tertiary: #aeaeb2;
+  --color-text-placeholder: #c7c7cc;
+
+  /* System Colors (iOS) */
+  --color-blue: #007aff;
+  --color-blue-hover: #0066d6;
+  --color-green: #34c759;
+  --color-red: #ff3b30;
+  --color-orange: #ff9500;
+  --color-yellow: #ffcc00;
+  --color-purple: #af52de;
+  --color-teal: #5ac8fa;
+  --color-pink: #ff2d55;
+  --color-indigo: #5856d6;
+
+  /* Sidebar */
+  --sidebar-width: 260px;
+  --sidebar-bg: rgba(255, 255, 255, 0.72);
+  --sidebar-active: rgba(0, 122, 255, 0.12);
+
+  /* Topbar */
+  --topbar-height: 52px;
+  --topbar-bg: rgba(255, 255, 255, 0.72);
+
+  /* Radius */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+  --radius-full: 9999px;
+
+  /* Shadows */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow-md: 0 2px 8px rgba(0, 0, 0, 0.06);
+  --shadow-lg: 0 4px 16px rgba(0, 0, 0, 0.08);
+  --shadow-card: 0 0.5px 0 0 rgba(0, 0, 0, 0.05), 0 1px 3px rgba(0, 0, 0, 0.06);
+
+  /* Transitions */
+  --transition-fast: 0.15s ease;
+  --transition-normal: 0.25s ease;
+  --transition-spring: 0.4s cubic-bezier(0.25, 1, 0.5, 1);
+
+  /* Font */
+  --font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Helvetica Neue', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'SF Mono', 'Fira Code', 'Cascadia Code', monospace;
+}
+
+/* Dark Mode */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-bg: #000000;
+    --color-surface: #1c1c1e;
+    --color-surface-secondary: #2c2c2e;
+    --color-surface-tertiary: #3a3a3c;
+    --color-border: rgba(255, 255, 255, 0.1);
+    --color-border-strong: rgba(255, 255, 255, 0.18);
+    --color-separator: rgba(255, 255, 255, 0.06);
+    --color-text-primary: #ffffff;
+    --color-text-secondary: #8e8e93;
+    --color-text-tertiary: #636366;
+    --color-text-placeholder: #48484a;
+    --sidebar-bg: rgba(28, 28, 30, 0.72);
+    --sidebar-active: rgba(0, 122, 255, 0.2);
+    --topbar-bg: rgba(28, 28, 30, 0.72);
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.2);
+    --shadow-md: 0 2px 8px rgba(0, 0, 0, 0.3);
+    --shadow-lg: 0 4px 16px rgba(0, 0, 0, 0.4);
+    --shadow-card: 0 0.5px 0 0 rgba(255,255,255,0.04), 0 1px 3px rgba(0,0,0,0.3);
+  }
+}
+
+/* ============================================
+   Reset & Base
+   ============================================ */
+*, *::before, *::after {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html {
+  font-size: 16px;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  font-family: var(--font-family);
+  background: var(--color-bg);
+  color: var(--color-text-primary);
+  line-height: 1.47;
+  letter-spacing: -0.01em;
+}
+
+a { color: var(--color-blue); text-decoration: none; }
+a:hover { color: var(--color-blue-hover); }
+
+/* ============================================
+   iOS Typography
+   ============================================ */
+.text-large-title { font-size: 34px; font-weight: 700; letter-spacing: 0.37px; line-height: 1.2; }
+.text-title-1 { font-size: 28px; font-weight: 700; letter-spacing: 0.36px; line-height: 1.2; }
+.text-title-2 { font-size: 22px; font-weight: 700; letter-spacing: 0.35px; line-height: 1.27; }
+.text-title-3 { font-size: 20px; font-weight: 600; letter-spacing: 0.38px; line-height: 1.3; }
+.text-headline { font-size: 17px; font-weight: 600; letter-spacing: -0.41px; line-height: 1.3; }
+.text-body { font-size: 17px; font-weight: 400; letter-spacing: -0.41px; line-height: 1.47; }
+.text-callout { font-size: 16px; font-weight: 400; letter-spacing: -0.32px; line-height: 1.38; }
+.text-subhead { font-size: 15px; font-weight: 400; letter-spacing: -0.24px; line-height: 1.33; }
+.text-footnote { font-size: 13px; font-weight: 400; letter-spacing: -0.08px; line-height: 1.38; }
+.text-caption { font-size: 12px; font-weight: 400; letter-spacing: 0; line-height: 1.33; }
+.text-caption-2 { font-size: 11px; font-weight: 400; letter-spacing: 0.07px; line-height: 1.18; }
+
+/* ============================================
+   iOS Card
+   ============================================ */
+.ios-card {
+  background: var(--color-surface);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+}
+
+.ios-card-header {
+  padding: 16px 20px 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.ios-card-header h3 {
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--color-text-secondary);
+}
+
+.ios-card-body {
+  padding: 8px 20px 16px;
+}
+
+/* ============================================
+   iOS List (Grouped TableView style)
+   ============================================ */
+.ios-list {
+  background: var(--color-surface);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+}
+
+.ios-list-header {
+  padding: 24px 20px 6px;
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--color-text-secondary);
+}
+
+.ios-list-item {
+  display: flex;
+  align-items: center;
+  padding: 11px 20px;
+  gap: 12px;
+  cursor: pointer;
+  transition: background var(--transition-fast);
+  position: relative;
+  min-height: 44px;
+}
+
+.ios-list-item:hover {
+  background: var(--color-surface-secondary);
+}
+
+.ios-list-item:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 52px;
+  right: 0;
+  height: 0.5px;
+  background: var(--color-separator);
+}
+
+.ios-list-item-icon {
+  width: 29px;
+  height: 29px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  color: white;
+  flex-shrink: 0;
+}
+
+.ios-list-item-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.ios-list-item-title {
+  font-size: 17px;
+  font-weight: 400;
+  letter-spacing: -0.41px;
+  color: var(--color-text-primary);
+}
+
+.ios-list-item-subtitle {
+  font-size: 15px;
+  color: var(--color-text-secondary);
+  margin-top: 1px;
+}
+
+.ios-list-item-value {
+  font-size: 17px;
+  color: var(--color-text-secondary);
+  flex-shrink: 0;
+}
+
+.ios-list-item-chevron {
+  color: var(--color-text-tertiary);
+  font-size: 14px;
+  flex-shrink: 0;
+  margin-left: 4px;
+}
+
+/* ============================================
+   iOS Button
+   ============================================ */
+.ios-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border: none;
+  border-radius: var(--radius-full);
+  font-family: var(--font-family);
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.41px;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  white-space: nowrap;
+  min-height: 36px;
+}
+
+.ios-btn:active:not(:disabled) {
+  transform: scale(0.97);
+  opacity: 0.7;
+}
+
+/* Botao desligado precisa PARECER desligado. Sem isto o `disabled` so tirava a
+ * acao: a cor continuava cheia e o cursor virava mao, entao "Salvar 0
+ * veiculo(s)" ou "Inativar" sem motivo escolhido convidavam ao clique e nao
+ * respondiam — o que se le como sistema travado, nao como campo faltando.
+ * Vale para todo `.ios-btn` porque o problema nunca foi de uma tela so. */
+.ios-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.ios-btn-primary {
+  background: var(--color-blue);
+  color: white;
+}
+
+.ios-btn-primary:hover { background: var(--color-blue-hover); }
+
+.ios-btn-secondary {
+  background: rgba(0, 122, 255, 0.12);
+  color: var(--color-blue);
+}
+
+.ios-btn-destructive {
+  background: rgba(255, 59, 48, 0.12);
+  color: var(--color-red);
+}
+
+.ios-btn-plain {
+  background: none;
+  color: var(--color-blue);
+  padding: 8px 12px;
+}
+
+.ios-btn-lg {
+  padding: 14px 28px;
+  font-size: 17px;
+  border-radius: var(--radius-md);
+  min-height: 50px;
+  width: 100%;
+}
+
+.ios-btn-sm {
+  padding: 5px 12px;
+  font-size: 15px;
+  min-height: 28px;
+}
+
+/* ============================================
+   iOS Input
+   ============================================ */
+.ios-input-group {
+  margin-bottom: 0;
+}
+
+.ios-input-label {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-bottom: 6px;
+  padding-left: 4px;
+}
+
+.ios-input {
+  width: 100%;
+  padding: 11px 16px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  font-family: var(--font-family);
+  font-size: 17px;
+  color: var(--color-text-primary);
+  transition: border-color var(--transition-fast);
+  outline: none;
+  letter-spacing: -0.41px;
+}
+
+.ios-input:focus {
+  border-color: var(--color-blue);
+  box-shadow: 0 0 0 3px rgba(0, 122, 255, 0.12);
+}
+
+.ios-input::placeholder {
+  color: var(--color-text-placeholder);
+}
+
+/* iOS Form inside card */
+.ios-form-row {
+  display: flex;
+  align-items: center;
+  padding: 11px 20px;
+  min-height: 44px;
+  position: relative;
+}
+
+.ios-form-row:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 20px;
+  right: 0;
+  height: 0.5px;
+  background: var(--color-separator);
+}
+
+.ios-form-row label {
+  font-size: 17px;
+  color: var(--color-text-primary);
+  min-width: 100px;
+  letter-spacing: -0.41px;
+}
+
+.ios-form-row input,
+.ios-form-row select {
+  flex: 1;
+  text-align: right;
+  border: none;
+  background: none;
+  font-family: var(--font-family);
+  font-size: 17px;
+  color: var(--color-text-primary);
+  outline: none;
+  letter-spacing: -0.41px;
+}
+
+.ios-form-row input::placeholder {
+  color: var(--color-text-placeholder);
+}
+
+/* ============================================
+   iOS Search Bar
+   ============================================ */
+.ios-search {
+  position: relative;
+  margin-bottom: 12px;
+}
+
+.ios-search input {
+  width: 100%;
+  padding: 8px 12px 8px 36px;
+  background: var(--color-surface-tertiary);
+  border: none;
+  border-radius: var(--radius-md);
+  font-family: var(--font-family);
+  font-size: 17px;
+  color: var(--color-text-primary);
+  outline: none;
+  letter-spacing: -0.41px;
+}
+
+.ios-search-icon {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--color-text-tertiary);
+  font-size: 16px;
+}
+
+/* ============================================
+   iOS Segmented Control
+   ============================================ */
+.ios-segmented {
+  display: inline-flex;
+  background: var(--color-surface-tertiary);
+  border-radius: 8px;
+  padding: 2px;
+  gap: 0;
+}
+
+.ios-segmented-item {
+  padding: 6px 16px;
+  border: none;
+  background: none;
+  border-radius: 7px;
+  font-family: var(--font-family);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-text-primary);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  white-space: nowrap;
+}
+
+.ios-segmented-item.active {
+  background: var(--color-surface);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+/* ============================================
+   iOS Badge
+   ============================================ */
+.ios-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+}
+
+.ios-badge-blue { background: rgba(0,122,255,0.12); color: var(--color-blue); }
+.ios-badge-green { background: rgba(52,199,89,0.12); color: var(--color-green); }
+.ios-badge-red { background: rgba(255,59,48,0.12); color: var(--color-red); }
+.ios-badge-orange { background: rgba(255,149,0,0.12); color: var(--color-orange); }
+.ios-badge-purple { background: rgba(175,82,222,0.12); color: var(--color-purple); }
+.ios-badge-gray { background: var(--color-surface-tertiary); color: var(--color-text-secondary); }
+
+/* ============================================
+   iOS Table
+   ============================================ */
+.ios-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.ios-table th {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+  color: var(--color-text-secondary);
+  text-align: left;
+  white-space: nowrap;
+  /* Respiro lateral enxuto: multiplicado por nove colunas, cada 4px a menos
+   * vale 72px de tabela — e e disso que depende caber num notebook de 15". */
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.ios-table td {
+  font-size: 13px;
+  padding: 8px 10px;
+  border-bottom: 0.5px solid var(--color-separator);
+  color: var(--color-text-primary);
+}
+
+.ios-table tr:hover td {
+  background: var(--color-surface-secondary);
+}
+
+/* --- Tabela que se adapta sem encolher o texto ----------------------------
+ *
+ * O painel usava `white-space: nowrap` em toda celula: a tabela nunca
+ * encolhia, a largura virava a soma de tudo e sobrava a barra de rolagem
+ * lateral desde o primeiro monitor.
+ *
+ * O oposto disso — deixar a tabela espremer ate caber sempre — e pior. A
+ * coluna afina, o texto quebra em uma ou duas palavras por linha e a leitura
+ * fica ruim numa tela que tinha espaco de sobra. O que se ganha em nao rolar
+ * se perde em nao conseguir ler.
+ *
+ * Entao a regra e: o TAMANHO DA LETRA NAO MUDA, nunca, em largura nenhuma.
+ * Quem se adapta e o layout.
+ *
+ *   1. Cada coluna tem uma largura minima legivel. Ate esse ponto a tabela
+ *      acompanha a tela.
+ *   2. Passou do ponto, entra a barra horizontal — de proposito. E mais
+ *      honesto rolar do que espremer.
+ *   3. No celular a linha vira cartao (secao mobile, no fim do arquivo), com
+ *      rotulo e valor um sob o outro. Ali nao ha o que espremer nem o que
+ *      rolar, e a fonte continua a mesma.
+ */
+/* UMA LINHA POR REGISTRO.
+ *
+ * Deixar o texto quebrar fazia a tabela caber em qualquer largura, mas o preco
+ * apareceu na base real: "ARMAZEM PRUDENTE MATERIAIS PARA CONSTRUCAO LTDA"
+ * virava cinco linhas, e a linha inteira crescia junto. Sete registros
+ * ocupavam a tela toda, e comparar um com o outro — que e o que se faz numa
+ * lista — ficou impossivel.
+ *
+ * Entao a linha volta a ter uma altura so. Valor comprido e cortado com
+ * reticencias em vez de empurrar a tabela; o texto inteiro continua a um
+ * clique, que ja copia a celula. E quando a soma das colunas passa da tela,
+ * quem resolve sao as setas da barra, nao o esmagamento do conteudo. */
+.ios-table th,
+.ios-table td {
+  white-space: nowrap;
+}
+
+.ios-table td {
+  /* Teto, nao piso: segura a coluna de nome de cliente, que sozinha levava a
+   * tabela a mais de 300px de largura. */
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* --- Navegacao lateral por setas ------------------------------------------
+ *
+ * A barra de rolagem horizontal resolve o problema tecnico e cria um de uso:
+ * para ver a ultima coluna e preciso achar a barra la embaixo, segurar e
+ * arrastar. Na pratica ninguem faz isso, e as colunas da direita passam a nao
+ * existir. Aqui o deslocamento e um clique, e a barra sai de cena — a seta
+ * avisa que ha mais coluna melhor do que ela.
+ */
+.ios-table-scroller { position: relative; }
+
+/* Barra do topo da tabela: aviso a esquerda, setas a direita.
+ *
+ * As setas ja moraram flutuando sobre a tabela, centradas na altura visivel.
+ * Tapavam a celula embaixo delas, e a posicao precisava ser recalculada em
+ * JavaScript a cada rolagem, porque `.ios-card` tem `overflow: hidden` e
+ * ancestral com overflow diferente de visible desliga `position: sticky`.
+ * Na barra elas ficam no fluxo normal: nao cobrem nada e nao pedem conta. */
+.ios-table-barra {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface-secondary, #f5f5f7);
+}
+.ios-table-barra-titulo {
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+.ios-table-barra-setas {
+  display: flex;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.ios-table-wrapper {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  /* SEM `scroll-behavior: smooth`. Ele anima ate a atribuicao direta de
+   * `scrollLeft`, e a animacao do passo das setas e feita no componente —
+   * as duas juntas brigavam e o deslocamento nao saia do lugar. */
+  /* A barra some mas a rolagem continua: roda do mouse com shift e gesto de
+   * trackpad seguem funcionando para quem ja tem o costume. */
+  scrollbar-width: none;
+}
+.ios-table-wrapper::-webkit-scrollbar { display: none; }
+
+/* Botao redondo de navegacao — o MESMO para as setas laterais da tabela e para
+ * os atalhos de topo/fim da pagina.
+ *
+ * Os dois fazem a mesma coisa (levar a lista para um lado) e por isso tem que
+ * parecer a mesma coisa. Antes eram dois desenhos diferentes: a seta da tabela
+ * azul preenchida, e a de rolagem um circulo claro de contorno com a seta
+ * fininha — pareciam controles de sistemas distintos na mesma tela. */
+.ios-nav-seta {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: none;
+  background: var(--color-blue);
+  color: #fff;
+  /* A seta e um SVG (ver Chevron.jsx), entao o que centra e o flex — nao mais
+   * `font-size` com um `padding` de acerto, que so funcionava para o glifo de
+   * uma fonte especifica e deixava a seta de baixo encostando na borda. */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+  transition: opacity 0.15s, transform 0.1s;
+}
+.ios-nav-seta:hover:not(:disabled) { opacity: 0.85; }
+.ios-nav-seta:active:not(:disabled) { transform: scale(0.9); }
+/* Sem para onde ir, a seta fica apagada em vez de sumir: botao que aparece e
+ * desaparece embaixo do cursor faz errar o clique. */
+.ios-nav-seta:disabled {
+  background: var(--color-surface-tertiary, #e5e5ea);
+  color: var(--color-text-secondary);
+  cursor: default;
+}
+
+/* Segunda linha da celula agrupada: "MERCEDES-BENZ" com "L 1318" embaixo.
+ * E o que permitiu 11 colunas virarem 6 sem perder um dado sequer — e o
+ * caminho certo para caber, porque encurta a tabela sem encolher a letra. */
+.ios-cell-sub {
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  margin-top: 2px;
+}
+
+/* ============================================
+   iOS KPI Card
+   ============================================ */
+.ios-kpi {
+  padding: 16px 20px;
+}
+
+.ios-kpi-value {
+  font-size: 34px;
+  font-weight: 700;
+  letter-spacing: 0.37px;
+  line-height: 1.1;
+  color: var(--color-text-primary);
+}
+
+.ios-kpi-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-text-secondary);
+  margin-top: 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+/* ============================================
+   iOS Modal / Sheet
+   ============================================ */
+.ios-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.4);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  z-index: 1000;
+  animation: fadeIn 0.2s ease;
+}
+
+.ios-modal {
+  background: var(--color-surface);
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  width: 100%;
+  max-width: 640px;
+  max-height: 90vh;
+  overflow-y: auto;
+  animation: slideUp 0.35s cubic-bezier(0.25, 1, 0.5, 1);
+}
+
+@media (min-width: 768px) {
+  .ios-modal-overlay {
+    align-items: center;
+  }
+  .ios-modal {
+    border-radius: var(--radius-xl);
+    max-height: 80vh;
+  }
+}
+
+.ios-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  border-bottom: 0.5px solid var(--color-separator);
+  position: sticky;
+  top: 0;
+  background: var(--color-surface);
+  z-index: 1;
+}
+
+.ios-modal-header h2 {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.ios-modal-body {
+  padding: 20px;
+}
+
+/* ============================================
+   iOS Empty State
+   ============================================ */
+.ios-empty {
+  text-align: center;
+  padding: 48px 24px;
+}
+
+.ios-empty-icon {
+  font-size: 48px;
+  margin-bottom: 12px;
+  opacity: 0.4;
+}
+
+.ios-empty-title {
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+  margin-bottom: 6px;
+}
+
+.ios-empty-text {
+  font-size: 15px;
+  color: var(--color-text-secondary);
+  max-width: 300px;
+  margin: 0 auto;
+}
+
+/* ============================================
+   iOS Loading
+   ============================================ */
+.ios-spinner {
+  width: 24px;
+  height: 24px;
+  border: 2.5px solid var(--color-border);
+  border-top-color: var(--color-blue);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+.ios-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 48px;
+}
+
+/* ============================================
+   Animations
+   ============================================ */
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes slideUp {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+/* ============================================
+   Layout
+   ============================================ */
+.app-layout {
+  display: flex;
+  min-height: 100vh;
+}
+
+.app-sidebar {
+  width: var(--sidebar-width);
+  background: var(--sidebar-bg);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border-right: 0.5px solid var(--color-border);
+  position: fixed;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  transition: transform var(--transition-spring);
+}
+
+.app-sidebar-logo {
+  padding: 16px 16px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.app-sidebar-logo-img {
+  width: 100%;
+  max-width: 200px;
+  height: auto;
+  display: block;
+}
+/* No modo compact, esconde o logo da sidebar - aparece no topbar central */
+.app-sidebar.compact .app-sidebar-logo {
+  display: none;
+}
+
+.app-sidebar-logo-icon {
+  width: 36px;
+  height: 36px;
+  background: var(--color-blue);
+  border-radius: var(--radius-sm);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: white;
+  font-weight: 700;
+  font-size: 16px;
+}
+
+.app-sidebar-logo-text {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+  color: var(--color-text-primary);
+}
+
+.app-sidebar-nav {
+  flex: 1;
+  padding: 0 8px;
+}
+
+.app-sidebar-section {
+  margin-bottom: 4px;
+}
+
+/* ============================================
+   Sidebar - Pills/Capsules (iPhone Cupertino)
+   ============================================ */
+
+.app-sidebar-section-title {
+  /* Cabecalho da categoria como pill cinza, capsule total. */
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: calc(100% - 16px);
+  margin: 14px 8px 6px;
+  padding: 9px 16px;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: #1d1d1f;
+  background: rgba(120,120,128,0.12);
+  border: 0;
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+  transition: background var(--transition-fast), color var(--transition-fast);
+  user-select: none;
+  border-radius: 9999px;
+}
+.app-sidebar-section-title:hover {
+  background: rgba(120,120,128,0.20);
+}
+.app-sidebar-section-title.open {
+  background: rgba(0,122,255,0.12);
+  color: var(--color-blue);
+}
+.app-sidebar-section-title:focus-visible {
+  outline: 2px solid var(--color-blue);
+  outline-offset: 2px;
+}
+.app-sidebar-section-chevron {
+  display: inline-block;
+  font-size: 14px;
+  line-height: 1;
+  font-weight: 700;
+  transform: rotate(0deg);
+  transition: transform var(--transition-fast);
+  opacity: 0.5;
+}
+.app-sidebar-section-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+.app-sidebar-section-title.open .app-sidebar-section-chevron {
+  transform: rotate(90deg);
+  opacity: 0.9;
+}
+.app-sidebar-section-items {
+  display: flex;
+  flex-direction: column;
+}
+
+/* ============================================
+   Sidebar - modo COMPACT (recolhida em desktop)
+   ============================================ */
+.app-sidebar.compact {
+  width: var(--sidebar-width-compact, 72px);
+}
+.app-main.sidebar-compact {
+  margin-left: var(--sidebar-width-compact, 72px);
+}
+.app-sidebar.compact .app-sidebar-logo {
+  justify-content: center;
+  padding: 20px 8px 16px;
+}
+.app-sidebar.compact .app-sidebar-logo-text {
+  display: none;
+}
+.app-sidebar.compact .app-sidebar-nav {
+  padding: 0 8px;
+}
+/* No modo compact, escondemos o titulo da categoria e mostramos
+   uma linha divisoria sutil entre secoes. */
+.app-sidebar.compact .app-sidebar-section-title {
+  display: none;
+}
+.app-sidebar-section-divider {
+  display: none;
+}
+.app-sidebar.compact .app-sidebar-section-divider {
+  display: block;
+  height: 1px;
+  margin: 8px 12px;
+  background: var(--color-separator, rgba(0,0,0,0.08));
+}
+/* Items: so o icone, centralizado. Label oculta (tooltip cobre via title). */
+.app-sidebar.compact .app-sidebar-item {
+  justify-content: center;
+  padding: 10px 0;
+  gap: 0;
+}
+.app-sidebar.compact .app-sidebar-item-label {
+  display: none;
+}
+.app-sidebar.compact .app-sidebar-user {
+  display: none;
+}
+.app-sidebar.compact .app-sidebar-footer {
+  padding: 8px 0;
+}
+/* Em mobile o modo compact nao se aplica: drawer cobre tela toda */
+@media (max-width: 768px) {
+  .app-sidebar.compact {
+    width: var(--sidebar-width);
+  }
+  .app-main.sidebar-compact {
+    margin-left: 0;
+  }
+  .app-sidebar.compact .app-sidebar-logo-text,
+  .app-sidebar.compact .app-sidebar-section-title,
+  .app-sidebar.compact .app-sidebar-item-label,
+  .app-sidebar.compact .app-sidebar-user {
+    display: revert;
+  }
+  .app-sidebar.compact .app-sidebar-section-divider {
+    display: none;
+  }
+  .app-sidebar.compact .app-sidebar-item {
+    justify-content: flex-start;
+    padding: 8px 12px;
+    gap: 10px;
+  }
+}
+.app-main {
+  transition: margin-left var(--transition-spring, 0.25s ease);
+}
+.app-sidebar {
+  transition: width var(--transition-spring, 0.25s ease), transform var(--transition-spring, 0.25s ease);
+}
+
+.app-sidebar-item {
+  /* Pill colorida iPhone-style. Cor vem do --item-color injetada inline.
+     Inativa: tint claro da cor (12% alpha) + texto preto.
+     Ativa: pill azul preenchido + texto branco. */
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 14px 7px 6px;
+  border-radius: 9999px;
+  color: #1d1d1f;
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: -0.2px;
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast);
+  text-decoration: none;
+  margin: 2px 8px;
+  background: color-mix(in srgb, var(--item-color, #007AFF) 10%, transparent);
+}
+
+.app-sidebar-item:hover {
+  background: color-mix(in srgb, var(--item-color, #007AFF) 22%, transparent);
+}
+
+.app-sidebar-item.active {
+  background: var(--color-blue);
+  color: white;
+  font-weight: 600;
+}
+
+.app-sidebar-item.active .app-sidebar-item-icon {
+  /* Ativo: icone perde cor pra ficar branco sobre azul, mantendo o pill limpo. */
+  background: rgba(255,255,255,0.22) !important;
+  color: white !important;
+  box-shadow: none !important;
+}
+
+.app-sidebar-item-icon {
+  width: 20px;
+  text-align: center;
+  font-size: 16px;
+  opacity: 0.85;
+}
+
+.app-sidebar-footer {
+  padding: 12px 8px;
+  border-top: 0.5px solid var(--color-separator);
+}
+
+.app-main {
+  flex: 1;
+  margin-left: var(--sidebar-width);
+  min-height: 100vh;
+  /* Item de flex nasce com `min-width: auto`, que o proibe de encolher abaixo
+   * do proprio conteudo. Uma tabela larga inflava este `main` alem da janela e
+   * quem passava a rolar de lado era a PAGINA INTEIRA — o cabecalho, o menu e
+   * os filtros saiam de cena junto. A tabela nunca transbordava o proprio
+   * quadro, entao a barra de setas tambem nunca aparecia: ela so surge quando
+   * ha transbordo, e nao havia.
+   *
+   * Com zero, o `main` para na largura disponivel, o transbordo volta para
+   * dentro do quadro da tabela, e as setas aparecem. */
+  min-width: 0;
+}
+
+.app-topbar {
+  height: var(--topbar-height);
+  background: var(--topbar-bg);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border-bottom: 0.5px solid var(--color-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 24px;
+  position: sticky;
+  top: 0;
+  z-index: 50;
+}
+
+.app-topbar-title {
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.41px;
+}
+
+.app-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* Logo central no topbar (aparece quando sidebar esta compact) */
+.app-topbar-logo-center {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.app-topbar-logo-center img {
+  height: 52px;
+  max-width: 320px;
+  width: auto;
+  display: block;
+}
+@media (max-width: 768px) {
+  .app-topbar-logo-center { display: none; }
+}
+
+/* Botao recolher/expandir sidebar - estilo iOS */
+.topbar-compact-btn {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0 !important;
+  font-size: 18px;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  border-radius: 8px;
+  background: transparent;
+  border: 0;
+  transition: background var(--transition-fast);
+}
+.topbar-compact-btn:hover { background: rgba(0,0,0,0.05); }
+
+/* ============================================
+   Botao Perfil + Dropdown Menu
+   ============================================ */
+.topbar-profile-wrap {
+  position: relative;
+}
+.topbar-profile-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px 6px 6px;
+  background: var(--color-surface-tertiary, rgba(120,120,128,0.12));
+  border: 0;
+  border-radius: var(--radius-full, 9999px);
+  cursor: pointer;
+  transition: background var(--transition-fast);
+  min-height: 40px;
+}
+.topbar-profile-btn:hover { background: rgba(120,120,128,0.20); }
+
+.topbar-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--color-blue);
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+.topbar-avatar-lg { width: 48px; height: 48px; font-size: 18px; }
+
+.topbar-user-info {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.15;
+}
+.topbar-user-info .user-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+.topbar-user-info .user-perfil {
+  font-size: 11px;
+  color: var(--color-text-tertiary);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+
+.topbar-chevron {
+  font-size: 11px;
+  color: var(--color-text-tertiary);
+  margin-left: 2px;
+}
+
+.topbar-profile-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 280px;
+  background: var(--color-surface, white);
+  border-radius: 14px;
+  box-shadow: 0 4px 24px rgba(0,0,0,0.12), 0 1px 3px rgba(0,0,0,0.08);
+  padding: 8px;
+  z-index: 60;
+  animation: profilePop 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+@keyframes profilePop {
+  from { transform: translateY(-4px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+.topbar-profile-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+}
+.topbar-profile-name {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.topbar-profile-email {
+  font-size: 13px;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.topbar-profile-rows {
+  padding: 0 4px;
+}
+.topbar-profile-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 12px;
+  font-size: 13px;
+}
+.topbar-profile-row > span:first-child {
+  color: var(--color-text-secondary);
+}
+.topbar-profile-badge {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+  padding: 3px 10px;
+  border-radius: 9999px;
+  background: rgba(0,122,255,0.12);
+  color: var(--color-blue);
+}
+
+.topbar-profile-divider {
+  height: 0.5px;
+  background: var(--color-separator);
+  margin: 6px 0;
+}
+
+.topbar-profile-action {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 12px;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 14px;
+  color: var(--color-text-primary);
+  font-family: inherit;
+  text-align: left;
+}
+.topbar-profile-action:hover { background: rgba(120,120,128,0.10); }
+.topbar-profile-action.danger { color: var(--color-red); font-weight: 500; }
+.topbar-profile-action.danger:hover { background: rgba(255,59,48,0.10); }
+
+@media (max-width: 420px) {
+  .topbar-user-info { display: none; }
+  .topbar-chevron { display: none; }
+  .topbar-profile-btn { padding: 4px; gap: 0; }
+}
+
+.app-content {
+  padding: 24px;
+}
+
+.app-page-title {
+  font-size: 34px;
+  font-weight: 700;
+  letter-spacing: 0.37px;
+  margin-bottom: 20px;
+}
+
+/* ============================================
+   Grid
+   ============================================ */
+.grid { display: grid; gap: 16px; }
+.grid-2 { grid-template-columns: repeat(2, 1fr); }
+.grid-3 { grid-template-columns: repeat(3, 1fr); }
+.grid-4 { grid-template-columns: repeat(4, 1fr); }
+
+@media (max-width: 1024px) {
+  .grid-4 { grid-template-columns: repeat(2, 1fr); }
+  .grid-3 { grid-template-columns: repeat(2, 1fr); }
+}
+
+@media (max-width: 768px) {
+  .app-sidebar { transform: translateX(-100%); }
+  .app-sidebar.open { transform: translateX(0); }
+  .app-main { margin-left: 0; }
+  .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
+}
+
+/* ============================================
+   Login Page
+   ============================================ */
+.login-page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-bg);
+  padding: 20px;
+}
+
+.login-card {
+  width: 100%;
+  max-width: 380px;
+}
+
+.login-logo {
+  text-align: center;
+  margin-bottom: 32px;
+}
+
+.login-logo-icon {
+  width: 64px;
+  height: 64px;
+  background: var(--color-blue);
+  border-radius: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: white;
+  font-size: 28px;
+  font-weight: 700;
+  margin: 0 auto 12px;
+}
+.login-logo-img {
+  width: 200px;
+  max-width: 100%;
+  height: auto;
+  display: block;
+  margin: 0 auto 16px;
+}
+
+.login-logo h1 {
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--color-text-primary);
+}
+
+.login-logo p {
+  font-size: 15px;
+  color: var(--color-text-secondary);
+  margin-top: 4px;
+}
+
+.login-form {
+  background: var(--color-surface);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+}
+
+.login-error {
+  margin: 16px 20px 0;
+  padding: 10px 14px;
+  background: rgba(255, 59, 48, 0.08);
+  border-radius: var(--radius-sm);
+  font-size: 14px;
+  color: var(--color-red);
+}
+
+.login-actions {
+  padding: 16px 20px 20px;
+}
+
+/* ============================================
+   Pagination
+   ============================================ */
+.ios-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 0;
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+
+.ios-pagination-buttons {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* --- Ir ao topo / ao fim da lista ----------------------------------------
+ *
+ * Flutuam no canto inferior direito, sobre o conteudo. Com 500 ou 1000
+ * registros por pagina, voltar ao topo arrastando e trabalho de verdade.
+ *
+ * O canto direito e nao o esquerdo porque a esquerda ja tem o menu, e o
+ * inferior porque e para la que a mao vai depois de rolar. `position: fixed`
+ * ancorado na janela: o botao acompanha a leitura sem calculo nenhum. */
+.ios-scroll-edge {
+  position: fixed;
+  right: 20px;
+  bottom: 24px;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  /* Respeita a faixa de gestos do iPhone, que fica colada na borda de baixo. */
+  padding-bottom: env(safe-area-inset-bottom, 0);
+}
+
+/* A faixa que impede a sobreposicao.
+ *
+ * Flutuando sobre o conteudo, no canto inferior direito, os botoes caiam
+ * exatamente sobre a coluna de ACOES: o de descer cobria o "X" de excluir das
+ * ultimas linhas e roubava o clique.
+ *
+ * O espaco e reservado quando a PAGINA rola, nao quando o botao aparece. A
+ * primeira condicao nao muda enquanto se rola; a segunda muda o tempo todo, e
+ * amarrar a faixa a ela faria o conteudo se mexer no meio da rolagem — pior
+ * que a sobreposicao que se quer resolver.
+ *
+ * 60px = os 28 do botao, mais os 20 da margem, mais folga para o clique nao
+ * encostar na borda do que esta ao lado. */
+body.tem-atalho-rolagem .app-content {
+  padding-right: 60px;
+}
+
+/* A aparencia vem de `.ios-nav-seta`, compartilhada com as setas da tabela.
+ * Aqui so a sombra, que estes precisam por flutuarem sobre o conteudo — os da
+ * tabela ficam numa barra de fundo proprio e nao precisam se destacar dela. */
+.ios-scroll-edge .ios-nav-seta {
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+}
+
+/* No celular o alvo precisa caber no dedo (44pt) e nao pode tapar a barra de
+ * acoes que algumas telas ancoram embaixo. */
+@media (max-width: 768px) {
+  .ios-scroll-edge { right: 14px; bottom: 16px; }
+  /* Mesmos 28px do desktop e da seta da tabela — um tamanho so em todo lugar.
+   * Havia aqui um aumento para 44px, o minimo de toque acessivel; foi retirado
+   * a pedido, em favor da consistencia. */
+  /* 28 do botao + 14 da margem + folga. O cartao tambem tem as acoes a
+   * direita, entao a faixa faz falta aqui do mesmo jeito. */
+  body.tem-atalho-rolagem .app-content { padding-right: 50px; }
+}
+
+/* Quantos registros por pagina. Fica junto de Anterior/Proximo porque e a
+ * mesma pergunta — quanto se ve de cada vez — e separar os dois faria procurar
+ * em dois cantos da tela. */
+.ios-page-size {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+  margin-right: 4px;
+}
+
+.ios-page-size select {
+  padding: 5px 26px 5px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  /* A seta propria do sistema fica desalinhada com o resto do painel; esta e
+   * desenhada para acompanhar a altura reduzida do controle. */
+  appearance: none;
+  background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath fill='%238e8e93' d='M0 0h10L5 6z'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 9px center;
+}
+
+.ios-page-size select:hover { border-color: var(--color-blue); }
+.ios-page-size select:focus-visible {
+  outline: 2px solid var(--color-blue);
+  outline-offset: 1px;
+}
+
+/* No celular o rotulo por extenso rouba a linha inteira da barra. O numero e o
+ * que importa; "Exibir 20 por pagina" vira so o seletor. */
+@media (max-width: 600px) {
+  .ios-page-size span { display: none; }
+}
+
+.ios-pagination-btn {
+  padding: 6px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  font-family: var(--font-family);
+  font-size: 14px;
+  color: var(--color-blue);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.ios-pagination-btn:hover {
+  background: var(--color-surface-secondary);
+}
+
+.ios-pagination-btn:disabled {
+  color: var(--color-text-placeholder);
+  cursor: default;
+}
+
+.ios-pagination-btn.active {
+  background: var(--color-blue);
+  color: white;
+  border-color: var(--color-blue);
+}
+
+/* ============================================
+   iOS Toast/Alert
+   ============================================ */
+.ios-toast {
+  position: fixed;
+  top: 20px;
+  right: 20px;
+  padding: 12px 20px;
+  background: var(--color-surface);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+  font-size: 15px;
+  z-index: 2000;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  animation: slideIn 0.35s cubic-bezier(0.25, 1, 0.5, 1);
+  max-width: 400px;
+}
+
+@keyframes slideIn {
+  from { transform: translateX(100%); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
+}
+
+/* ============================================
+   Dashboard - layout do briefing (cards compactos coloridos)
+   ============================================ */
+.dashboard { padding-bottom: 32px; }
+
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  margin-bottom: 8px;
+}
+@media (max-width: 640px)  { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+
+.kpi-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 14px 14px 16px;
+  border-radius: 14px;
+  cursor: default;
+  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.18s;
+  position: relative;
+  overflow: hidden;
+}
+.kpi-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(0,0,0,0.06);
+}
+.kpi-icon {
+  width: 36px; height: 36px;
+  border-radius: 10px;
+  display: flex; align-items: center; justify-content: center;
+  margin-bottom: 10px;
+}
+.kpi-label {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  margin-bottom: 4px;
+  opacity: 0.85;
+}
+.kpi-value {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.4px;
+  line-height: 1.1;
+}
+
+/* Plano de uso */
+.dashboard-plan-card {
+  margin-bottom: 24px;
+  padding: 18px 22px;
+}
+.dashboard-plan-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+.dashboard-plan-icon {
+  width: 44px; height: 44px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, var(--color-blue) 0%, #0066CC 100%);
+  display: flex; align-items: center; justify-content: center;
+  color: #fff; font-weight: 700; font-size: 14px; flex-shrink: 0;
+}
+.dashboard-plan-title { font-size: 16px; font-weight: 600; }
+.dashboard-plan-sub { font-size: 13px; color: var(--color-text-secondary); }
+.dashboard-plan-num { font-size: 22px; font-weight: 700; line-height: 1; }
+.dashboard-plan-num-sep { font-size: 14px; font-weight: 400; color: var(--color-text-secondary); }
+.dashboard-plan-pct { font-size: 12px; color: var(--color-text-secondary); margin-top: 2px; }
+.dashboard-plan-bar {
+  height: 6px;
+  background: var(--color-separator);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.dashboard-plan-bar-fill {
+  height: 100%;
+  border-radius: 4px;
+  transition: width 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Mini cards financeiros (3 lado a lado) */
+.dashboard-mini-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+}
+@media (max-width: 768px) { .dashboard-mini-grid { grid-template-columns: 1fr; } }
+
+.dashboard-mini {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 18px 20px;
+}
+.dashboard-mini-label {
+  font-size: 13px;
+  color: var(--color-text-secondary);
+  margin-bottom: 4px;
+}
+.dashboard-mini-value {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.3px;
+  color: var(--color-text-primary);
+  line-height: 1.1;
+}
+.dashboard-mini-icon {
+  width: 48px; height: 48px;
+  border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
+}
+
+/* Titulos de secao do dashboard */
+.dashboard-section-title {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: var(--color-text-tertiary);
+  margin: 28px 0 12px;
+  padding: 0 4px;
+}
+.dashboard-section-title:first-of-type { margin-top: 8px; }
+
+/* Cards financeiros (Receita / Despesas / Lucro - linha grande) */
+.finance-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  margin-bottom: 8px;
+}
+@media (max-width: 768px) { .finance-grid { grid-template-columns: 1fr; } }
+
+.finance-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 22px 24px;
+}
+.finance-label {
+  font-size: 13px;
+  color: var(--color-text-secondary);
+  margin-bottom: 6px;
+  font-weight: 500;
+}
+.finance-value {
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+  line-height: 1.05;
+}
+.finance-sub {
+  font-size: 12px;
+  color: var(--color-text-tertiary);
+  margin-top: 4px;
+}
+.finance-icon {
+  width: 56px; height: 56px;
+  border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
+}
+
+/* ============================================
+   Dashboard - layout CentralMax adaptado (.cm-*)
+   ============================================ */
+
+/* Variaveis derivadas para o tema */
+.dashboard.cm {
+  --cm-primary: #007AFF;        --cm-primary-light: rgba(0,122,255,0.10);
+  --cm-success: #34C759;        --cm-success-light: rgba(52,199,89,0.10);
+  --cm-warning: #FF9500;        --cm-warning-light: rgba(255,149,0,0.10);
+  --cm-danger:  #FF3B30;        --cm-danger-light:  rgba(255,59,48,0.10);
+  --cm-secondary: #30B0C7;      --cm-secondary-light: rgba(48,176,199,0.10);
+  --cm-info:    #5AC8FA;        --cm-info-light:    rgba(90,200,250,0.10);
+  --cm-text-primary: var(--color-text-primary);
+  --cm-text-secondary: var(--color-text-secondary);
+  --cm-text-muted: var(--color-text-tertiary);
+  --cm-border: var(--color-separator);
+  --cm-bg-card: var(--color-surface, #fff);
+  --cm-shadow-md: 0 1px 3px rgba(0,0,0,0.06), 0 2px 8px rgba(0,0,0,0.04);
+  --cm-shadow-sm: 0 1px 3px rgba(0,0,0,0.05);
+  --cm-radius-sm: 10px;
+  --cm-radius-md: 12px;
+  --cm-radius-lg: 14px;
+}
+
+/* CARROSSEL TOP STATS (10 cards coloridos) */
+.cm-stat-carousel {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 12px;
+  margin-bottom: 20px;
+}
+@media (max-width: 1100px) { .cm-stat-carousel { grid-template-columns: repeat(4, 1fr); } }
+@media (max-width: 880px)  { .cm-stat-carousel { grid-template-columns: repeat(3, 1fr); } }
+@media (max-width: 600px)  { .cm-stat-carousel { grid-template-columns: repeat(2, 1fr); } }
+
+.cm-stat-item {
+  border-radius: var(--cm-radius-md);
+  padding: 14px 12px;
+  text-align: center;
+  cursor: default;
+  transition: transform 0.18s cubic-bezier(0.16,1,0.3,1), box-shadow 0.18s;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.cm-stat-item:hover { transform: translateY(-2px); box-shadow: var(--cm-shadow-sm); }
+.cm-stat-icon {
+  width: 36px; height: 36px;
+  border-radius: 10px;
+  display: flex; align-items: center; justify-content: center;
+}
+.cm-stat-title {
+  font-size: 11px; font-weight: 600;
+  text-transform: uppercase; letter-spacing: 0.4px;
+  margin: 0; line-height: 1.2;
+}
+.cm-stat-number {
+  font-size: 22px; font-weight: 700; margin: 0;
+  line-height: 1; letter-spacing: -0.4px;
+}
+
+/* Variantes de cor (familia) */
+.cm-bg-primary    { background: var(--cm-primary-light); }
+.cm-bg-primary    .cm-stat-icon { background: rgba(0,122,255,0.18); color: var(--cm-primary); }
+.cm-bg-primary    .cm-stat-title, .cm-bg-primary    .cm-stat-number { color: var(--cm-primary); }
+.cm-bg-success    { background: var(--cm-success-light); }
+.cm-bg-success    .cm-stat-icon { background: rgba(52,199,89,0.18); color: var(--cm-success); }
+.cm-bg-success    .cm-stat-title, .cm-bg-success    .cm-stat-number { color: var(--cm-success); }
+.cm-bg-warning    { background: var(--cm-warning-light); }
+.cm-bg-warning    .cm-stat-icon { background: rgba(255,149,0,0.18); color: var(--cm-warning); }
+.cm-bg-warning    .cm-stat-title, .cm-bg-warning    .cm-stat-number { color: #b97a15; }
+.cm-bg-danger     { background: var(--cm-danger-light); }
+.cm-bg-danger     .cm-stat-icon { background: rgba(255,59,48,0.18); color: var(--cm-danger); }
+.cm-bg-danger     .cm-stat-title, .cm-bg-danger     .cm-stat-number { color: var(--cm-danger); }
+.cm-bg-secondary  { background: var(--cm-secondary-light); }
+.cm-bg-secondary  .cm-stat-icon { background: rgba(48,176,199,0.18); color: var(--cm-secondary); }
+.cm-bg-secondary  .cm-stat-title, .cm-bg-secondary  .cm-stat-number { color: var(--cm-secondary); }
+.cm-bg-info       { background: var(--cm-info-light); }
+.cm-bg-info       .cm-stat-icon { background: rgba(90,200,250,0.20); color: #0a84ff; }
+.cm-bg-info       .cm-stat-title, .cm-bg-info       .cm-stat-number { color: #0a84ff; }
+
+/* "Icon-only" backgrounds usados em secoes secundarias */
+.cm-bg-primary-icon   { background: rgba(0,122,255,0.12);  color: var(--cm-primary); }
+.cm-bg-success-icon   { background: rgba(52,199,89,0.12);  color: var(--cm-success); }
+.cm-bg-warning-icon   { background: rgba(255,149,0,0.12);  color: #b97a15; }
+.cm-bg-danger-icon    { background: rgba(255,59,48,0.12);  color: var(--cm-danger); }
+.cm-bg-secondary-icon { background: rgba(48,176,199,0.12); color: var(--cm-secondary); }
+.cm-bg-info-icon      { background: rgba(90,200,250,0.16); color: #0a84ff; }
+
+/* GRID 12 (8+4 ou 4+4+4) */
+.cm-row { display: flex; flex-wrap: wrap; margin: 0 -12px; }
+.cm-col-8 { flex: 0 0 66.666%; max-width: 66.666%; padding: 0 12px; display: flex; }
+.cm-col-4 { flex: 0 0 33.333%; max-width: 33.333%; padding: 0 12px; display: flex; }
+.cm-col-4.cm-flex-column { flex-direction: column; }
+.cm-col-12 { flex: 0 0 100% !important; max-width: 100% !important; padding: 0 12px; display: flex; }
+@media (max-width: 991px) {
+  .cm-col-8, .cm-col-4 { flex: 0 0 100%; max-width: 100%; }
+}
+
+/* CARDS BASE */
+.cm-card {
+  background: var(--cm-bg-card);
+  border-radius: var(--cm-radius-lg);
+  box-shadow: var(--cm-shadow-md);
+  margin-bottom: 24px;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.cm-card-body { padding: 30px; flex: 1; }
+@media (max-width: 768px) { .cm-card-body { padding: 20px; } }
+.cm-card-title    { font-size: 18px; font-weight: 600; color: var(--cm-text-primary); margin: 0 0 4px; }
+.cm-card-subtitle { font-size: 14px; color: var(--cm-text-secondary); margin: 0; }
+
+/* OVERVIEW (chart + stats lateral) */
+.cm-overview-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px; }
+.cm-overview-content { display: flex; gap: 24px; }
+@media (max-width: 880px) { .cm-overview-content { flex-direction: column; } }
+.cm-overview-chart-wrap { flex: 1; min-width: 0; }
+.cm-overview-chart-area {
+  background: linear-gradient(180deg, rgba(0,122,255,0.08) 0%, rgba(0,122,255,0) 100%);
+  border-radius: var(--cm-radius-md);
+  height: 240px;
+  display: flex;
+  align-items: flex-end;
+  padding: 16px 8px 0;
+  gap: 8px;
+}
+@media (max-width: 880px) { .cm-overview-chart-area { height: 200px; } }
+.cm-chart-col { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.cm-chart-bar-wrap { width: 100%; display: flex; gap: 2px; justify-content: center; align-items: flex-end; height: 130px; }
+.cm-chart-bar {
+  flex: 1; max-width: 22px;
+  background: var(--cm-primary);
+  opacity: 0.85;
+  border-radius: 4px 4px 0 0;
+  transition: height 0.6s cubic-bezier(0.16,1,0.3,1);
+}
+.cm-chart-label { font-size: 11px; color: var(--cm-text-muted); }
+.cm-chart-value { font-size: 11px; font-weight: 700; color: var(--cm-text-primary); }
+.cm-overview-stats {
+  display: flex; flex-direction: column;
+  gap: 16px;
+  min-width: 200px;
+  padding-left: 24px;
+  border-left: 1px solid var(--cm-border);
+}
+@media (max-width: 880px) { .cm-overview-stats { padding-left: 0; border-left: 0; padding-top: 8px; min-width: 0; } }
+.cm-overview-stat-item { display: flex; align-items: center; gap: 12px; }
+.cm-overview-stat-icon {
+  width: 44px; height: 44px;
+  border-radius: var(--cm-radius-md);
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
+}
+.cm-overview-stat-value { font-size: 22px; font-weight: 700; color: var(--cm-text-primary); margin: 0; letter-spacing: -0.3px; }
+.cm-overview-stat-label { font-size: 13px; color: var(--cm-text-secondary); margin: 0; }
+.cm-overview-list { display: flex; flex-direction: column; gap: 12px; }
+.cm-overview-list-item { display: flex; align-items: center; gap: 10px; }
+.cm-overview-list-item h6 { margin: 0; font-size: 14px; font-weight: 600; color: var(--cm-text-primary); }
+.cm-overview-list-label { font-size: 13px; color: var(--cm-text-secondary); margin: 0 0 2px; }
+.cm-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.cm-dot-success { background: var(--cm-success); }
+.cm-dot-warning { background: var(--cm-warning); }
+.cm-dot-danger  { background: var(--cm-danger); }
+.cm-dot-primary { background: var(--cm-primary); }
+
+/* MINI STAT CARDS (col-4 lateral) */
+.cm-mini-stat-card {
+  background: var(--cm-bg-card);
+  border-radius: var(--cm-radius-lg);
+  box-shadow: var(--cm-shadow-md);
+  margin-bottom: 24px;
+  padding: 24px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex: 1;
+}
+.cm-mini-stat-card.cm-mini-center {
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 4px;
+}
+.cm-mini-stat-card.cm-mini-center h4 { margin: 4px 0; }
+.cm-mini-stat-content h4 {
+  font-size: 22px; font-weight: 700; color: var(--cm-text-primary);
+  margin: 0 0 6px; letter-spacing: -0.3px;
+}
+.cm-mini-stat-content p { margin: 0; }
+.cm-mini-stat-label { font-size: 13px; color: var(--cm-text-secondary); margin-bottom: 8px !important; }
+.cm-trend { display: inline-flex; gap: 6px; font-size: 13px; }
+.cm-mini-bold { color: var(--cm-text-primary); font-weight: 600; }
+.cm-mini-soft { color: var(--cm-text-muted); font-size: 12px; }
+.cm-mini-stat-icon {
+  width: 48px; height: 48px;
+  border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
+}
+
+/* RESUMO DA SEMANA (stats list) */
+.cm-stats-list { display: flex; flex-direction: column; gap: 20px; }
+.cm-stats-list-item { display: flex; align-items: center; justify-content: space-between; }
+.cm-stats-list-left { display: flex; align-items: center; gap: 12px; }
+.cm-stats-list-icon {
+  width: 40px; height: 40px;
+  border-radius: var(--cm-radius-md);
+  display: flex; align-items: center; justify-content: center;
+}
+.cm-stats-list-title { margin: 0 0 2px; font-size: 14px; font-weight: 600; color: var(--cm-text-primary); }
+.cm-stats-list-subtitle { margin: 0; font-size: 13px; color: var(--cm-text-secondary); }
+.cm-stats-list-badge {
+  padding: 5px 10px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* ACCENT CARD (Servicos Populares) */
+.cm-accent-card {
+  background: var(--cm-primary);
+  border-radius: var(--cm-radius-lg);
+  box-shadow: var(--cm-shadow-md);
+  margin-bottom: 24px;
+  overflow: hidden;
+  width: 100%;
+}
+.cm-accent-card-header { padding: 24px 30px 0; color: #fff; }
+.cm-accent-card-header h4 { font-weight: 600; color: #fff; margin: 0 0 4px; font-size: 18px; }
+.cm-accent-card-header p { color: rgba(255,255,255,0.7); font-size: 13px; margin: 0; }
+.cm-accent-card-inner {
+  background: var(--cm-bg-card);
+  border-radius: var(--cm-radius-lg);
+  margin: 16px 8px 8px;
+  padding: 24px;
+  box-shadow: var(--cm-shadow-sm);
+}
+.cm-progress-item { margin-bottom: 18px; }
+.cm-progress-item:last-child { margin-bottom: 0; }
+.cm-progress-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.cm-progress-header h6 { margin: 0; font-size: 14px; font-weight: 600; color: var(--cm-text-primary); }
+.cm-progress-badge {
+  padding: 4px 10px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.cm-progress-track { height: 4px; border-radius: 4px; overflow: hidden; }
+.cm-track-primary   { background: rgba(0,122,255,0.12); }
+.cm-track-secondary { background: rgba(48,176,199,0.12); }
+.cm-track-success   { background: rgba(52,199,89,0.12); }
+.cm-track-warning   { background: rgba(255,149,0,0.12); }
+.cm-track-danger    { background: rgba(255,59,48,0.12); }
+.cm-progress-fill { height: 100%; border-radius: 4px; transition: width 0.6s cubic-bezier(0.16,1,0.3,1); }
+.cm-fill-primary   { background: var(--cm-primary); }
+.cm-fill-secondary { background: var(--cm-secondary); }
+.cm-fill-success   { background: var(--cm-success); }
+.cm-fill-warning   { background: var(--cm-warning); }
+.cm-fill-danger    { background: var(--cm-danger); }
+
+/* TABELA */
+.cm-table-card-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; }
+.cm-table-container { overflow-x: auto; }
+.cm-table { width: 100%; border-collapse: collapse; }
+.cm-table th {
+  padding: 12px 16px 12px 0;
+  font-size: 12px; font-weight: 700;
+  color: var(--cm-text-muted);
+  border-bottom: 1px solid var(--cm-border);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  text-align: left;
+}
+.cm-table td {
+  padding: 16px 16px 16px 0;
+  vertical-align: middle;
+  border-bottom: 1px solid var(--cm-border);
+}
+.cm-table tr:last-child td { border-bottom: 0; }
+.cm-table tr:hover td { background: rgba(0,122,255,0.04); }
+.cm-table-user { display: flex; align-items: center; gap: 12px; }
+.cm-table-avatar {
+  width: 40px; height: 40px;
+  border-radius: 50%;
+  background: rgba(0,122,255,0.12);
+  display: flex; align-items: center; justify-content: center;
+  font-weight: 700; font-size: 12px; color: var(--cm-primary);
+  flex-shrink: 0;
+}
+.cm-table-user-name { margin: 0 0 2px; font-weight: 600; color: var(--cm-text-primary); font-size: 14px; }
+.cm-table-user-role { margin: 0; font-size: 12px; color: var(--cm-text-muted); }
+.cm-badge {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  min-width: 80px;
+  text-align: center;
+}
+.cm-empty {
+  text-align: center;
+  color: var(--cm-text-muted);
+  padding: 40px 16px;
+  font-size: 14px;
+}
+
+/* WELCOME CARD (col-4 direita da linha 3) */
+.cm-welcome-card { text-align: center; }
+.cm-welcome-card .cm-card-body { padding: 36px 24px; }
+.cm-welcome-icon {
+  width: 64px; height: 64px;
+  border-radius: 50%;
+  background: var(--cm-primary-light);
+  color: var(--cm-primary);
+  display: flex; align-items: center; justify-content: center;
+  margin: 0 auto;
+}
+.cm-welcome-desc { font-size: 13px; color: var(--cm-text-muted); margin-top: 12px; line-height: 1.5; }
+.cm-welcome-plan {
+  margin-top: 24px; padding-top: 20px;
+  border-top: 1px solid var(--cm-border);
+}
+.cm-welcome-plan-label { font-size: 11px; color: var(--cm-text-muted); text-transform: uppercase; letter-spacing: 0.4px; font-weight: 700; margin: 0 0 4px; }
+.cm-welcome-plan-name  { font-size: 16px; font-weight: 600; color: var(--cm-text-primary); margin: 0; }
+.cm-welcome-plan-sub   { font-size: 12px; color: var(--cm-text-secondary); margin: 2px 0 0; }
+
+/* iOS-style toggle */
+.ios-toggle {
+  position: relative;
+  display: inline-block;
+  width: 50px;
+  height: 30px;
+  flex-shrink: 0;
+}
+.ios-toggle input {
+  position: absolute;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  cursor: pointer;
+  z-index: 2;
+}
+.ios-toggle-slider {
+  position: absolute;
+  inset: 0;
+  background: rgba(120,120,128,0.32);
+  border-radius: 9999px;
+  transition: background 0.2s ease;
+}
+.ios-toggle-slider::before {
+  content: '';
+  position: absolute;
+  width: 26px; height: 26px;
+  left: 2px; top: 2px;
+  background: white;
+  border-radius: 50%;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  box-shadow: 0 1px 2px rgba(0,0,0,0.2);
+}
+.ios-toggle.on .ios-toggle-slider { background: #34C759; }
+.ios-toggle.on .ios-toggle-slider::before { transform: translateX(20px); }
+
+/* Linha de widget config no Settings */
+.dashboard-widget-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--color-surface-secondary, #f5f5f7);
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.dashboard-widget-row:hover { background: rgba(120,120,128,0.10); }
+
+.dashboard-widget-block {
+  background: var(--color-surface-secondary, #f5f5f7);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.dashboard-widget-block .dashboard-widget-row { background: transparent !important; }
+
+.dashboard-widget-kpis {
+  padding: 10px 14px 14px 14px;
+  border-top: 0.5px solid var(--color-separator);
+  background: rgba(255,255,255,0.5);
+}
+.dashboard-kpi-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.dashboard-kpi-row:hover { background: rgba(120,120,128,0.08); }
+
+/* iOS toggle - tamanho pequeno (para os KPIs filhos) */
+.ios-toggle.ios-toggle-sm {
+  width: 38px;
+  height: 22px;
+}
+.ios-toggle-sm .ios-toggle-slider::before {
+  width: 18px; height: 18px;
+}
+.ios-toggle-sm.on .ios-toggle-slider::before {
+  transform: translateX(16px);
+}
+
+/* Card de meta de vendas */
+.dashboard-meta-card { padding: 18px 22px; margin-bottom: 16px; }
+.dashboard-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+.dashboard-meta-label {
+  font-size: 12px;
+  color: var(--color-text-tertiary);
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+.dashboard-meta-value {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.4px;
+  color: var(--color-text-primary);
+}
+.dashboard-meta-of {
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--color-text-secondary);
+}
+.dashboard-meta-pct {
+  font-size: 32px;
+  font-weight: 700;
+  letter-spacing: -0.8px;
+}
+
+/* ============================================
+   Status Filter Cards - cards de contador por status
+   ============================================ */
+.status-filter-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.status-filter-card {
+  background: var(--color-surface, #fff);
+  border: 1.5px solid var(--color-separator, rgba(0,0,0,0.08));
+  border-radius: 12px;
+  padding: 12px 14px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+  font-family: inherit;
+}
+.status-filter-card:hover {
+  border-color: var(--card-color);
+  transform: translateY(-1px);
+}
+.status-filter-card.active {
+  border-color: var(--card-color);
+  background: color-mix(in srgb, var(--card-color) 9%, white);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--card-color) 18%, transparent);
+}
+.status-filter-card-label {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--card-color);
+  margin-bottom: 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.status-filter-card-count {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+  color: var(--color-text-primary);
+  line-height: 1;
+}
+.status-filter-card.active .status-filter-card-count {
+  color: var(--card-color);
+}
+
+/* Page header com icone colorido (item 3) */
+.app-page-header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 20px;
+}
+.app-page-header-icon {
+  width: 44px; height: 44px;
+  border-radius: 12px;
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
+}
+.app-page-header-icon-letter {
+  font-size: 16px;
+  font-weight: 700;
+  color: white;
+  letter-spacing: -0.3px;
+}
+.app-page-header-text { min-width: 0; flex: 1; }
+.app-page-header-title {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+  color: var(--color-text-primary);
+  line-height: 1.2;
+}
+.app-page-header-sub {
+  font-size: 13px;
+  color: var(--color-text-secondary);
+  margin-top: 2px;
+}
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--color-border-strong); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--color-text-tertiary); }
+
+/* ============================================
+   Mobile (smartphone) - PWA optimizations
+   - Drawer overlay com blur (HIG: dim background quando drawer aberto)
+   - Touch targets >=44pt (HIG mandatory)
+   - Tabelas: scroll horizontal com 1a coluna sticky
+   - Modais: sheet fullscreen slide-up
+   - Topbar adapta iPhone SE (375px)
+   - Safe area insets para iPhone com notch
+   ============================================ */
+
+/* Overlay do drawer (so ativa em mobile) */
+.sidebar-overlay { display: none; }
+
+/* ============================================
+   Tabela-cartao — tablet e celular, nunca PC
+   ============================================
+ *
+ * A condicao NAO e so largura. Uma janela encolhida no PC tem a largura de um
+ * tablet e nada mais em comum com ele: ha mouse, ha teclado, e ha a tela
+ * inteira do lado esperando ser usada. Virar cartao ali joga espaco fora e
+ * some com a tabela que a pessoa quer ver.
+ *
+ * Duas condicoes, unidas por virgula — vale qualquer uma:
+ *
+ *   1. Ate 1366px E ponteiro grosso (dedo). O teto e 1366 e nao 1024 porque
+ *      iPad em PAISAGEM chega a 1180 e o iPad Pro a 1366 — com 1024 o tablet
+ *      deitado caia na tabela, que e justamente o caso que se quer evitar.
+ *      Nao pega PC nenhum: `pointer` e o ponteiro PRIMARIO, e no notebook com
+ *      tela sensivel ao toque o primario continua sendo o trackpad, fino.
+ *   2. Ate 600px em qualquer aparelho. Abaixo disso a tabela nao serve nem
+ *      com seta, e o cartao e a unica saida.
+ *
+ * No PC, em qualquer largura, a tabela continua tabela, e quem navega de lado
+ * sao as setas da barra.
+ */
+@media (max-width: 1366px) and (pointer: coarse), (max-width: 600px) {
+  /* Tabela vira cartao: uma linha por registro, rotulo a esquerda e valor a
+   * direita. Antes daqui havia scroll horizontal com a primeira coluna fixa —
+   * funcionava, mas obrigava a arrastar de lado para ler qualquer coisa que
+   * nao fosse a placa, e no celular ninguem faz isso.
+   *
+   * Vertical e o eixo que sobra no telefone. Por isso TODA coluna reaparece,
+   * inclusive as que as faixas de largura tinham escondido. */
+  .ios-table-wrapper, .table-responsive {
+    overflow-x: visible;
+    margin: 0;
+    padding: 0;
+  }
+  /* No cartao nao ha coluna para o lado, entao nao ha para onde a seta levar. */
+  .ios-table-barra { display: none; }
+  .ios-table { min-width: 0; width: 100%; display: block; }
+  .ios-table thead { display: none; }
+  .ios-table tbody { display: block; }
+
+  .ios-table tr {
+    display: block;
+    padding: 12px 14px;
+    margin-bottom: 10px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md, 12px);
+    background: var(--color-surface);
+  }
+  .ios-table tr:hover td { background: transparent; }
+
+  .ios-table td {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 6px 0;
+    border-bottom: none;
+    /* Mesma fonte da tabela. O cartao existe para NAO precisar diminuir
+     * letra nenhuma no telefone. */
+    font-size: 14px;
+    text-align: right;
+    /* No cartao o valor tem a linha inteira: nada de cortar com reticencias
+     * nem de segurar tudo numa linha so — aqui o espaco vertical e de graca e
+     * o nome do cliente cabe por extenso. */
+    min-width: 0;
+    max-width: none;
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .ios-table th { min-width: 0; }
+  /* O rotulo que o cabecalho deixou de mostrar. Sem ele o cartao vira uma
+   * pilha de valores soltos sem dizer o que cada um e. */
+  .ios-table td::before {
+    content: attr(data-label);
+    flex: 0 0 auto;
+    max-width: 45%;
+    /* Mesmo tamanho do cabecalho da tabela: o rotulo do cartao E o cabecalho,
+     * so que repetido em cada linha. */
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.4px;
+    text-transform: uppercase;
+    color: var(--color-text-secondary);
+    text-align: left;
+    padding-top: 2px;
+  }
+  /* Celula sem rotulo (as acoes) ocupa a linha inteira. */
+  .ios-table td[data-label=""]::before { content: none; }
+  .ios-table td[data-label=""] { justify-content: flex-end; padding-top: 10px; }
+  /* Valor vazio nao merece uma linha no cartao. */
+  .ios-table td[data-vazio="1"] { display: none !important; }
+
+  .ios-table td:first-child {
+    font-size: 16px;
+    font-weight: 600;
+    padding-bottom: 8px;
+    margin-bottom: 4px;
+    border-bottom: 0.5px solid var(--color-separator);
+  }
+  .ios-cell-sub { text-align: right; }
+}
+
+@media (max-width: 768px) {
+  .sidebar-overlay {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.4);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    z-index: 99;
+    animation: fadeIn 0.18s ease-out;
+  }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+  /* Touch targets: pills da sidebar mais altas */
+  .app-sidebar-item {
+    padding: 11px 16px 11px 8px;
+    font-size: 15px;
+    min-height: 44px;
+  }
+  .app-sidebar-section-title {
+    padding: 12px 18px;
+    min-height: 44px;
+    font-size: 13px;
+  }
+
+  /* Botoes em geral: respeito ao 44pt minimo */
+  .ios-btn {
+    min-height: 44px;
+    padding: 10px 18px;
+  }
+  .ios-btn-sm { min-height: 36px; padding: 8px 14px; }
+
+  /* Topbar adapta iPhone */
+  .app-topbar { padding: 8px 12px; min-height: 52px; }
+  .app-topbar-actions { gap: 6px; }
+  .app-topbar-actions span { font-size: 13px; }
+
+  /* Inputs maiores no mobile evita zoom automatico do Safari */
+  .ios-input, input[type="text"], input[type="email"], input[type="tel"],
+  input[type="password"], input[type="number"], input[type="search"],
+  textarea, select {
+    font-size: 16px !important;
+    min-height: 44px;
+  }
+  textarea { min-height: 88px; }
+
+  /* A tabela-cartao saiu daqui: ela nao depende so de largura, e sim de o
+   * aparelho ser de toque. Ver o @media proprio, logo antes deste bloco. */
+
+  /* Modais viram sheet fullscreen com slide-up. */
+  .ios-modal-overlay {
+    align-items: flex-end !important;
+    padding: 0 !important;
+  }
+  .ios-modal {
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: 92vh !important;
+    height: 92vh !important;
+    border-radius: 14px 14px 0 0 !important;
+    margin: 0 !important;
+    animation: sheetUp 0.32s cubic-bezier(0.25, 1, 0.5, 1);
+  }
+  @keyframes sheetUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+
+  /* Header do modal sticky com area de toque suficiente */
+  .ios-modal-header {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    background: var(--color-surface);
+    border-bottom: 0.5px solid var(--color-separator);
+  }
+
+  /* Conteudo da pagina respira no mobile */
+  .app-content { padding: 12px; }
+
+  /* Action buttons (E, X, V) >= 44px no mobile (alvo de toque acessivel) */
+  .crud-action-btn { min-width: 44px !important; min-height: 44px !important; }
+
+  /* Grade de campos de formulario colapsa para 1 coluna no mobile */
+  .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr !important; }
+
+  /* Form row: label acima do input em telas estreitas (Settings + modais) */
+  .ios-form-row { flex-direction: column; align-items: stretch; }
+  .ios-form-row label { min-width: 0; margin-bottom: 4px; }
+  .ios-form-row input, .ios-form-row select { text-align: left; }
+
+  /* Paineis lado-a-lado que devem empilhar no mobile */
+  .stack-on-mobile { flex-direction: column !important; }
+  .stack-on-mobile > * { width: 100% !important; max-width: 100% !important; }
+}
+
+/* Agenda: linha de OS empilha status e acao abaixo em telas estreitas */
+@media (max-width: 600px) {
+  .agenda-os-row { grid-template-columns: 48px 1fr !important; row-gap: 6px; }
+  .agenda-os-row > :nth-child(3),
+  .agenda-os-row > :nth-child(4) { grid-column: 2; justify-self: start; }
+}
+
+/* iPhone SE / pequenos (375px) - top bar mais compacta */
+@media (max-width: 420px) {
+  .app-topbar-actions span.user-name { display: none; }
+  .app-topbar { padding: 6px 8px; }
+  .app-topbar-actions > div:first-child { padding: 2px 8px; }
+}
+
+/* Safe area insets - iPhone com notch (iOS 11+ standalone PWA) */
+@supports (padding: env(safe-area-inset-top)) {
+  .app-topbar {
+    padding-top: max(8px, env(safe-area-inset-top));
+    padding-left: max(12px, env(safe-area-inset-left));
+    padding-right: max(12px, env(safe-area-inset-right));
+  }
+  .app-sidebar {
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .app-content {
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+  }
+}
+
+/* Hamburger SVG - tamanho touch-friendly */
+.hamburger-btn {
+  display: none;
+  width: 44px;
+  height: 44px;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  border-radius: 8px;
+  transition: background var(--transition-fast);
+}
+.hamburger-btn:hover { background: rgba(0,0,0,0.05); }
+.hamburger-btn:active { background: rgba(0,0,0,0.1); }
+@media (max-width: 768px) {
+  .hamburger-btn { display: inline-flex; }
+}
+
+/* ============================================
+   Filtros por valor de campo (fabricante, modelo...)
+   ============================================
+   Ficam sob a busca porque sao a mesma acao — reduzir a lista — e separa-los
+   faria procurar em dois cantos da tela. Lista suspensa, e nao cartoes como
+   os de status, porque o conjunto de valores vem do banco e pode ter dezenas
+   de itens. */
+.ios-facet-filters {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.ios-facet-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+}
+
+.ios-facet-filter select {
+  padding: 5px 26px 5px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  /* Limite para o nome longo nao empurrar o seletor seguinte para fora da
+     linha; o texto inteiro continua visivel na lista aberta. */
+  max-width: 260px;
+  appearance: none;
+  background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath fill='%238e8e93' d='M0 0h10L5 6z'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 9px center;
+}
+
+.ios-facet-filter select:hover { border-color: var(--color-blue); }
+.ios-facet-filter select:focus-visible {
+  outline: 2px solid var(--color-blue);
+  outline-offset: 1px;
+}
+/* Filtro aplicado fica azul: de relance se ve que a lista NAO esta inteira —
+   sem isso, uma tabela filtrada e uma tabela vazia tem a mesma aparencia. */
+.ios-facet-filter select.ativo {
+  border-color: var(--color-blue);
+  color: var(--color-blue);
+}
+
+.ios-facet-clear {
+  border: 0;
+  background: none;
+  padding: 5px 4px;
+  font-family: var(--font-family);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-blue);
+  cursor: pointer;
+}
+.ios-facet-clear:hover { text-decoration: underline; }
+
+/* No celular o rotulo por extenso rouba a linha; o seletor ja diz o que e. */
+@media (max-width: 600px) {
+  .ios-facet-filters { gap: 8px; }
+  .ios-facet-filter { flex: 1 1 45%; }
+  .ios-facet-filter select { width: 100%; max-width: none; }
+}
