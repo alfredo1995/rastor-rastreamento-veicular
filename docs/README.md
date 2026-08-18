@@ -1,53 +1,76 @@
-# Documentação Técnica — RASTOR
+# 🛠️ Documentação Técnica — RASTOR
 
-> Gerado em 2026-08-05 · Commit `8ab369d` · **RASTOR**, produto do **TrackMax Hub de Soluções** · Documentos **somente leitura** (não alteram código).
+> **Produto do TrackMax Hub de Soluções**  
+> 📅 **Gerado em:** 18 de Agosto de 2026 · 🔖 **Commit:** `8ab369d`  
+> 📌 *Os documentos desta pasta são de **somente leitura** e servem para orientação técnica sem necessidade de reinterpretar todo o código-fonte.*
 
-Esta pasta documenta 100% do RASTOR com profundidade para manutenção, correção e evolução **lendo a documentação**, sem reentender o código a cada tarefa. Toda afirmação referencia `arquivo:linha`.
+---
 
-## O que é o RASTOR (em uma frase)
+## 💡 O que é o RASTOR?
 
-ERP SaaS multi-tenant que **gere a operação de uma empresa de rastreamento veicular** (CRM, vendas, faturamento recorrente, ordens de serviço, contratos, régua de cobrança, NPS, indicação), e que **integra via API** com as plataformas que realmente rastreiam os veículos (Traccar/TrackMax). RASTOR **não** recebe posição de GPS nem decodifica protocolo de rastreador.
+O **RASTOR** é um **ERP SaaS Multi-tenant** que gerencia a operação completa de empresas de rastreamento veicular (incluindo CRM, vendas, faturamento recorrente, ordens de serviço, contratos, régua de cobrança, NPS e indicações). 
 
-## Por onde um dev novo começa
+> ⚠️ **Nota:** O RASTOR **não** recebe posições de GPS nem decodifica protocolos de rastreadores diretamente. Ele se integra via API com as plataformas de rastreamento (Traccar / TrackMax).
 
-1. **`00-INVENTARIO.md`** — tamanho e forma do sistema (contagens, dois backends).
-2. **`01-ARQUITETURA.md`** — visão geral + diagramas de fluxo (cliente → painel → API → banco; e RASTOR ↔ plataforma de rastreamento).
-3. Escolha a camada da sua tarefa:
-   - Mexer em regra de negócio da API → **`03-BACKEND-NODE.md`** (produção) ou **`02-BACKEND-PHP.md`** (legado).
-   - Entender/alterar dados → **`04-BANCO-DE-DADOS.md`**.
-   - Consumir/estender endpoints → **`05-API-ENDPOINTS.md`**.
-   - Tela do painel → **`06-FRONTEND-WEB.md`** (inclui o mapa tela → endpoint → tabela).
-   - App → **`07-MOBILE.md`**.
-   - Integração externa (rastreamento, cobrança, WhatsApp) → **`08-INTEGRACOES.md`**.
-   - Subir/operar → **`09-INFRAESTRUTURA-DEPLOY.md`**.
-   - Compatibilidade e limites de hospedagem → **`10-COMPATIBILIDADES.md`**.
-   - Módulos do roadmap (dunning, NPS, indicação, agenda, etc.) → **`11-MODULOS.md`**.
+---
 
-## Índice
+## ⚡ Stack Tecnológica Atual
 
-| Doc | Conteúdo |
-|---|---|
-| `00-INVENTARIO.md` | Contagens, metodologia, dois backends |
-| `01-ARQUITETURA.md` | Visão geral, topologia, diagramas mermaid |
-| `02-BACKEND-PHP.md` | `api/` — micro-framework próprio, controllers, models, rotas |
-| `03-BACKEND-NODE.md` | `backend-node/` — módulos, rotas, Prisma, services |
-| `04-BANCO-DE-DADOS.md` | Tabelas, relacionamentos, migrations, órfãs |
-| `05-API-ENDPOINTS.md` | Todos os endpoints, método, auth, params, consumidor |
-| `06-FRONTEND-WEB.md` | Páginas, rotas, componentes, PWA, tela→endpoint→tabela |
-| `07-MOBILE.md` | App React Native/Expo |
-| `08-INTEGRACOES.md` | Traccar/TrackMax, Asaas, MercadoPago, WhatsApp, SMTP, wdapi2, BrasilAPI, ViaCEP |
-| `09-INFRAESTRUTURA-DEPLOY.md` | Docker, nginx, VPS, cPanel, env, deploy |
-| `10-COMPATIBILIDADES.md` | Versões, browsers, mobile, plataformas suportadas, limites de hospedagem |
-| `11-MODULOS.md` | Fichas dos módulos do roadmap v6.3 |
+| Camada | Tecnologias Utilizadas |
+| :--- | :--- |
+| **Backend** | ![NodeJS](https://img.shields.io/badge/Node.js_22-339933?style=flat&logo=nodedotjs&logoColor=white) ![Express](https://img.shields.io/badge/Express_5-000000?style=flat&logo=express&logoColor=white) ![Prisma](https://img.shields.io/badge/Prisma_ORM-2D3748?style=flat&logo=prisma&logoColor=white) |
+| **Frontend Web** | ![React](https://img.shields.io/badge/React_19-61DAFB?style=flat&logo=react&logoColor=black) ![Vite](https://img.shields.io/badge/Vite-646CFF?style=flat&logo=vite&logoColor=white) |
+| **Mobile** | ![React Native](https://img.shields.io/badge/React_Native-61DAFB?style=flat&logo=react&logoColor=black) ![Expo](https://img.shields.io/badge/Expo-000000?style=flat&logo=expo&logoColor=white) |
+| **Banco de Dados** | ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?style=flat&logo=postgresql&logoColor=white) / ![MySQL](https://img.shields.io/badge/MySQL-4479A1?style=flat&logo=mysql&logoColor=white) *(Gerenciado via Prisma)* |
 
-### Companheiros visuais (já existentes nesta pasta)
-- `arquitetura-rastor.html` — mapa de arquitetura navegável (página única).
-- `arquitetura-rastor.json` — os mesmos dados, estruturados.
+---
 
-## Convenções desta documentação
+## 🚀 Guia de Início Rápido para Desenvolvedores
 
-- **[FRAMEWORK-PRÓPRIO]** = micro-framework PHP em `api/core/`. **[APLICAÇÃO]** = código de negócio.
-- Referências sempre como `caminho/arquivo:linha`.
-- Credenciais: citadas apenas como "credencial presente em `<arquivo>:<linha>`", nunca o valor.
-- Trechos de código: no máximo assinatura + 3–5 linhas.
-- **NÃO DETERMINADO** quando o código não permite concluir.
+Se você é novo na equipe, siga este fluxo de leitura:
+
+1. **`00-INVENTARIO.md`** — Entenda a escala do sistema (módulos, volume de código e rotas).
+2. **`01-ARQUITETURA.md`** — Visão geral da arquitetura e fluxos de dados:
+   - *Cliente → Painel React (Vite) → API Express 5 → Prisma ORM → Banco de Dados*
+   - *RASTOR ↔ Plataforma de Rastreamento (Traccar/TrackMax)*
+3. **Navegue até a camada de sua tarefa:**
+   - ⚙️ **Regras de Negócio e API:** [`02-BACKEND-NODE.md`](./02-BACKEND-NODE.md)
+   - 🗄️ **Modelagem de Dados e Schema:** [`03-BANCO-DE-DADOS.md`](./03-BANCO-DE-DADOS.md)
+   - 📡 **Endpoints e Contratos:** [`04-API-ENDPOINTS.md`](./04-API-ENDPOINTS.md)
+   - 💻 **Interface Web (UI/UX):** [`05-FRONTEND-WEB.md`](./05-FRONTEND-WEB.md)
+   - 📱 **Aplicativo Mobile:** [`06-MOBILE.md`](./06-MOBILE.md)
+   - 🔌 **Integrações de Terceiros:** [`07-INTEGRACOES.md`](./07-INTEGRACOES.md)
+   - 🐳 **Deploy e Infraestrutura:** [`08-INFRAESTRUTURA-DEPLOY.md`](./08-INFRAESTRUTURA-DEPLOY.md)
+
+---
+
+## 📚 Índice de Documentos
+
+| Documento | Descrição |
+| :--- | :--- |
+| [`00-INVENTARIO.md`](./00-INVENTARIO.md) | Mapeamento numérico, inventário de rotas, componentes e metodologias. |
+| [`01-ARQUITETURA.md`](./01-ARQUITETURA.md) | Visão geral, topologia do sistema e diagramas Mermaid. |
+| [`02-BACKEND-NODE.md`](./02-BACKEND-NODE.md) | Estrutura da API (`backend/`), Node 22, Express 5, Middlewares, Services e Controllers. |
+| [`03-BANCO-DE-DADOS.md`](./03-BANCO-DE-DADOS.md) | `schema.prisma`, relacionamentos, migrations, seeders e regras de integridade. |
+| [`04-API-ENDPOINTS.md`](./04-API-ENDPOINTS.md) | Catálogo de endpoints REST, métodos HTTP, autenticação JWT, DTOs e validações. |
+| [`05-FRONTEND-WEB.md`](./05-FRONTEND-WEB.md) | Aplicação `frontend/` em React 19 + Vite, hooks, gerenciamento de estado e PWA. |
+| [`06-MOBILE.md`](./06-MOBILE.md) | Aplicação React Native / Expo para Android e iOS. |
+| [`07-INTEGRACOES.md`](./07-INTEGRACOES.md) | Traccar, TrackMax, Asaas, MercadoPago, WhatsApp API, SMTP, ViaCEP e BrasilAPI. |
+| [`08-INFRAESTRUTURA-DEPLOY.md`](./08-INFRAESTRUTURA-DEPLOY.md) | Containers Docker, Nginx, CI/CD, variáveis de ambiente e runtime Node 22. |
+| [`09-COMPATIBILIDADES.md`](./09-COMPATIBILIDADES.md) | Requisitos de versão, navegadores homologados e suporte mobile. |
+| [`10-MODULOS.md`](./10-MODULOS.md) | Detalhamento dos módulos funcionais e roadmap v6.3. |
+
+### 🎨 Recursos Visuais
+- 🗺️ [`arquitetura-rastor.html`](./arquitetura-rastor.html) — Mapa interativo de arquitetura.
+- 📊 [`arquitetura-rastor.json`](./arquitetura-rastor.json) — Dados estruturados da arquitetura.
+
+---
+
+## 📐 Convenções da Documentação
+
+- **`[EXPRESS-ROUTER]`** — Define arquivos de roteamento e middlewares do Express 5 em `backend/src/routes/`.
+- **`[PRISMA-SERVICE]`** — Indica uso de modelos, schemas e consultas via Prisma Client em `prisma/schema.prisma`.
+- **`[REACT-HOOK]`** — Refere-se a hooks customizados ou novidades do React 19 no frontend.
+- **Referências de Código:** Utilizam sempre a notação `caminho/arquivo:linha` (ex: `backend/src/services/auth.ts:42`).
+- **Segurança:** Credenciais são tratadas como referências de variáveis de ambiente (`process.env.VAR`), nunca como valores legíveis.
+- **`NÃO DETERMINADO`:** Utilizado para indicar trechos sem evidência explícita no código.
