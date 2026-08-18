@@ -897,7 +897,9 @@ a:hover { color: var(--color-blue-hover); }
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.6px;
-  color: #1d1d1f;
+  /* Segue o tema do sistema. Preto fixo aqui sumia no escuro: a categoria
+     fechada virava uma pilula com o icone e nenhum texto. */
+  color: var(--color-text-primary);
   background: rgba(120,120,128,0.12);
   border: 0;
   cursor: pointer;
@@ -1024,14 +1026,18 @@ a:hover { color: var(--color-blue-hover); }
 
 .app-sidebar-item {
   /* Pill colorida iPhone-style. Cor vem do --item-color injetada inline.
-     Inativa: tint claro da cor (12% alpha) + texto preto.
-     Ativa: pill azul preenchido + texto branco. */
+     Inativa: tint da cor (10% alpha) + texto na cor do tema.
+     Ativa: pill azul preenchido + texto branco.
+
+     O texto acompanha o tema do sistema. Preto fixo funcionava no claro e
+     desaparecia no escuro — o menu inteiro ficava so de icones coloridos,
+     com o item ativo (branco sobre azul) como unico legivel. */
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 7px 14px 7px 6px;
   border-radius: 9999px;
-  color: #1d1d1f;
+  color: var(--color-text-primary);
   font-size: 14px;
   font-weight: 500;
   letter-spacing: -0.2px;
