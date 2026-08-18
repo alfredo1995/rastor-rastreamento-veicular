@@ -38,7 +38,7 @@ const FILTROS_DE_VALOR = [
   { key: 'modelo', label: 'Modelo', optionsKey: 'modelos' },
   // Mesmo parametro dos cartoes contadores: escolher aqui marca o cartao,
   // e escolher o cartao marca aqui.
-  { key: 'status', label: 'Status', optionsKey: 'status' },
+  { key: 'status', label: 'Status', optionsKey: 'status', sempreVisivel: true },
 ]
 
 export default function Devices() {

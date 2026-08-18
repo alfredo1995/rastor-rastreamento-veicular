@@ -31,8 +31,8 @@ const ROTULO_PERIODICIDADE = {
 
 /** Seletores acima da tabela. `optionsKey` e a lista em /clients/facets. */
 const FILTROS_DE_VALOR = [
-  { key: 'forma_pagamento', label: 'Forma de pagamento', optionsKey: 'formas_pagamento' },
-  { key: 'periodicidade', label: 'Periodicidade', optionsKey: 'periodicidades' },
+  { key: 'forma_pagamento', label: 'Forma de pagamento', optionsKey: 'formas_pagamento', sempreVisivel: true },
+  { key: 'periodicidade', label: 'Periodicidade', optionsKey: 'periodicidades', sempreVisivel: true },
 ]
 
 // CPF validation

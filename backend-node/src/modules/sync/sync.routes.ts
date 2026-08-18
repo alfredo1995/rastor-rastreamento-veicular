@@ -14,6 +14,7 @@ import {
   type DispositivoMapeado,
 } from './sync.mapeamento.js'
 import { dadosDoCliente } from './sync.cliente.js'
+import { dadosDaCerca, coordenadasEmJson } from './sync.geocerca.js'
 
 export const syncRouter = Router()
 syncRouter.use('/sync', requireAuth, requireTenant, requireProfile('admin'))
@@ -300,6 +301,91 @@ export async function gravarDispositivos(
   return c
 }
 
+/**
+ * Grava as geocercas que vieram da plataforma.
+ *
+ * A cerca e reconhecida pelo `id_externo`; sem ele, cada sincronizacao criaria
+ * copias novas das mesmas 21 cercas.
+ *
+ * Cerca cuja area nao da para ler NAO entra: melhor uma cerca a menos, contada
+ * no resultado, do que um circulo de raio zero em algum lugar do mapa. Os
+ * campos que sao decisao de quem opera — alerta de entrada, de saida,
+ * velocidade maxima, status — nao sao tocados na atualizacao: a plataforma nao
+ * sabe deles.
+ */
+export async function gravarGeocercas(
+  brutas: Array<Record<string, unknown>>,
+  tenantId: bigint
+): Promise<{ criadas: number; atualizadas: number; ignoradas: number }> {
+  let criadas = 0
+  let atualizadas = 0
+  let ignoradas = 0
+  const agora = new Date()
+
+  await prisma.$transaction(async (tx) => {
+    for (const bruta of brutas) {
+      const c = dadosDaCerca(bruta)
+      if (!c) { ignoradas++; continue }
+
+      const daPlataforma = {
+        nome: c.nome,
+        descricao: c.descricao,
+        tipo: c.tipo,
+        coordenadas: coordenadasEmJson(c),
+        area_plataforma: c.area_plataforma,
+        raio: c.raio,
+        cor: c.cor,
+      }
+
+      const existente = await tx.geofences.findFirst({
+        where: { tenant_id: tenantId, id_externo: c.id_externo },
+        select: { id: true },
+      })
+
+      if (existente) {
+        await tx.geofences.update({
+          where: { id: existente.id },
+          data: { ...daPlataforma, updated_at: agora },
+        })
+        atualizadas++
+      } else {
+        await tx.geofences.create({
+          data: {
+            tenant_id: tenantId, id_externo: c.id_externo, ...daPlataforma,
+            status: 'ativo', created_at: agora, updated_at: agora,
+          },
+        })
+        criadas++
+      }
+    }
+  }, { timeout: 120_000, maxWait: 10_000 })
+
+  return { criadas, atualizadas, ignoradas }
+}
+
+/** POST /sync/geofences — traz so as geocercas. */
+syncRouter.post('/sync/geofences', async (req, res, next) => {
+  try {
+    const tenantId = tid(req)
+    const tenant = await getTenantConfig(tenantId)
+    if (tenant.modo_operacao !== 'api') {
+      throw errors.unprocessable('Empresa configurada em modo manual.')
+    }
+    const traccar = await TraccarClientFactory.forTenant(tenantId)
+    if (!traccar) throw errors.unprocessable('Cliente Traccar nao configurado para este tenant.')
+
+    const resposta = await traccar.getGeofences()
+    if (!resposta.success || !Array.isArray(resposta.data)) {
+      throw errors.unprocessable(`Falha ao consultar a plataforma: HTTP ${resposta.http_code ?? '?'}`)
+    }
+    const brutas = resposta.data as Array<Record<string, unknown>>
+    const r = await gravarGeocercas(brutas, BigInt(tenantId))
+    success(res, { total: brutas.length, ...r },
+      `${brutas.length} geocerca(s) lidas: ${r.criadas} nova(s), ${r.atualizadas} atualizada(s)` +
+      (r.ignoradas ? `, ${r.ignoradas} sem area legivel.` : '.'))
+  } catch (e) { next(e) }
+})
+
 // GET /sync/status
 syncRouter.get('/sync/status', async (req, res, next) => {
   try {
@@ -456,6 +542,21 @@ syncRouter.post('/sync/execute', async (req, res, next) => {
         }
       } catch (err) {
         results.groups = { status: 'error', message: err instanceof Error ? err.message : String(err) }
+      }
+    }
+
+    // 1b. geofences -> geofences
+    const cercasRes = await traccar.getGeofences()
+    if (cercasRes.success && Array.isArray(cercasRes.data)) {
+      try {
+        const g = await gravarGeocercas(cercasRes.data as Array<Record<string, unknown>>, tid_bn)
+        results.geofences = {
+          total: (cercasRes.data as unknown[]).length,
+          created: g.criadas, updated: g.atualizadas, ignored: g.ignoradas,
+          label: 'Geocercas',
+        }
+      } catch (err) {
+        results.geofences = { status: 'error', message: err instanceof Error ? err.message : String(err) }
       }
     }
 

@@ -28,7 +28,7 @@ export default function FacetFilters({ filters, options, values, onChange, loadi
   // Nenhum seletor com o que separar: a barra inteira sai, em vez de deixar
   // uma linha vazia entre a busca e a tabela.
   const algumUtil = filters.some(
-    (f) => (options?.[f.optionsKey || f.key] || []).length > 1 || values?.[f.key]
+    (f) => f.sempreVisivel || (options?.[f.optionsKey || f.key] || []).length > 1 || values?.[f.key]
   )
   if (!algumUtil) return null
 
@@ -40,14 +40,19 @@ export default function FacetFilters({ filters, options, values, onChange, loadi
 
         // Seletor com um grupo so nao separa nada: escolher a unica opcao
         // devolve a mesma lista que "Todos". E o caso do pacote de dados dos
-        // chips, onde os 375 estao sem valor — o seletor existia, abria, e
-        // nao mudava coisa alguma, o que faz duvidar do filtro ao lado.
+        // chips, onde os 376 estao sem valor.
         //
-        // Ele volta sozinho assim que houver um segundo grupo. E some apenas
-        // enquanto NAO estiver em uso: um filtro ativo tem de continuar
-        // visivel, senao a lista fica recortada sem nada na tela dizendo por
-        // que.
-        if (lista.length <= 1 && !valor) return null
+        // Mas isso vale para campo de CADASTRO, que existe conforme alguem
+        // preenche. Campo de PROCESSO — status, tipo, forma de pagamento — e
+        // outra coisa: a lista de valores e fixa e conhecida, e "hoje todos os
+        // chips estao em uso" e justamente um fato que o operador quer ver e
+        // poder recortar amanha, quando houver o segundo. Sumir dali foi o que
+        // tirou o filtro de Status da tela de Chips depois da limpeza de
+        // cadastro. Por isso `sempreVisivel`.
+        //
+        // Some apenas enquanto NAO estiver em uso: filtro ativo continua
+        // visivel, senao a lista fica recortada sem nada explicando por que.
+        if (!f.sempreVisivel && lista.length <= 1 && !valor) return null
         // Um valor filtrado que sumiu da lista (o cadastro mudou embaixo, ou a
         // combinacao com outro filtro o excluiu) precisa continuar aparecendo:
         // sem isto o <select> mostraria "Todos" enquanto a listagem continua

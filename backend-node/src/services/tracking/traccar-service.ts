@@ -112,6 +112,9 @@ export class TraccarService {
   // GROUPS
   getGroups() { return this.colecao('/api/groups') }
 
+  /** Geocercas. Mesma regra de `all=true` das demais colecoes. */
+  getGeofences() { return this.colecao('/api/geofences') }
+
   // POSITIONS
   /**
    * Ultima posicao de UM dispositivo.

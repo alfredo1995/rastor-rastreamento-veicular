@@ -27,7 +27,7 @@ const columns = [
 const FILTROS_DE_VALOR = [
   { key: 'fabricante', label: 'Fabricante', optionsKey: 'fabricantes' },
   { key: 'protocolo', label: 'Protocolo', optionsKey: 'protocolos' },
-  { key: 'tipo', label: 'Tipo', optionsKey: 'tipos' },
+  { key: 'tipo', label: 'Tipo', optionsKey: 'tipos', sempreVisivel: true },
 ]
 
 const formFields = [

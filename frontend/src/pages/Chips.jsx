@@ -34,7 +34,7 @@ const FILTROS_DE_VALOR = [
   { key: 'operadora', label: 'Operadora', optionsKey: 'operadoras' },
   { key: 'fornecedor', label: 'Fornecedor', optionsKey: 'fornecedores' },
   { key: 'pacote_dados', label: 'Pacote', optionsKey: 'pacotes' },
-  { key: 'status', label: 'Status', optionsKey: 'status' },
+  { key: 'status', label: 'Status', optionsKey: 'status', sempreVisivel: true },
 ]
 
 const formFields = [

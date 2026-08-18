@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import MapaDispositivos from '../components/MapaDispositivos'
 import api from '../services/api'
 
 const MAX_MAP_DEVICES = 10
@@ -189,25 +190,11 @@ export default function Tracking() {
                 </div>
               ) : (
                 <>
-                  <div style={{
-                    width: '100%', height: 450, borderRadius: 0, overflow: 'hidden',
-                  }}>
-                    <iframe
-                      title="Mapa"
-                      width="100%"
-                      height="100%"
-                      frameBorder="0"
-                      style={{ border: 0 }}
-                      src={`https://www.google.com/maps/embed/v1/view?key=&center=${selectedWithCoords[0].latitude},${selectedWithCoords[0].longitude}&zoom=12`}
-                      onError={() => {}}
-                    />
-                    <div style={{
-                      width: '100%', height: '100%', position: 'absolute', top: 0, left: 0,
-                      display: 'flex', alignItems: 'center', justifyContent: 'center',
-                      background: '#f0f0f0', color: '#666', fontSize: 14,
-                    }}>
-                    </div>
-                  </div>
+                  {/* Antes havia aqui um iframe do Google Maps Embed com a
+                      chave vazia — que o Google recusa — e, por cima dele, uma
+                      div cinza em position:absolute cobrindo tudo. O mapa nao
+                      carregava, e mesmo carregando ninguem veria. */}
+                  <MapaDispositivos posicoes={selectedWithCoords} altura={450} />
 
                   <div style={{ padding: 16 }}>
                     <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8, color: 'var(--color-text-secondary)' }}>
@@ -240,8 +227,9 @@ export default function Tracking() {
                       ))}
                     </div>
 
-                    <div style={{ marginTop: 16, padding: 12, background: 'rgba(255,149,0,0.08)', borderRadius: 8, fontSize: 13, color: 'var(--color-orange)' }}>
-                      Para visualizar no mapa externo, copie as coordenadas e cole no Google Maps ou utilize a integração com Traccar/TrackMax.
+                    <div style={{ marginTop: 16, fontSize: 12, color: 'var(--color-text-secondary)' }}>
+                      Posições da última sincronização. Clique num pino para ver placa,
+                      velocidade e ignição.
                     </div>
                   </div>
                 </>

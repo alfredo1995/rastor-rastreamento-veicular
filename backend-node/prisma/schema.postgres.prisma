@@ -1131,7 +1131,11 @@ model plate_cache {
 model geofences {
   id              BigInt    @id @default(autoincrement())
   tenant_id       BigInt
+  /// Id da cerca na plataforma: e por ele que a sincronizacao sabe se
+  /// ja existe aqui, em vez de criar copia a cada rodada.
+  id_externo      Int?
   nome            String    @db.VarChar(255)
+  descricao       String?   @db.VarChar(255)
   tipo            String    @default("circle") @db.VarChar(20)
   coordenadas     String?   @db.Text
   raio            Int?
