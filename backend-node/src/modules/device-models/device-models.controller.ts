@@ -24,13 +24,52 @@ function tid(req: { auth?: { tenantId: number | null } }): number {
   return req.auth.tenantId
 }
 
+// `fabricante` e `protocolo` chegam como CHAVE DE GRUPO (ver o service), nao
+// como o texto que aparece na tela: e a chave que junta TELTONIKA e Teltonika
+// no mesmo filtro.
+const filtrosSchema = z.object({
+  tipo: z.string().optional(),
+  status: z.string().optional(),
+  tech: z.string().optional(),
+  fabricante: z.string().optional(),
+  protocolo: z.string().optional(),
+})
+
 export const list: RequestHandler = async (req, res, next) => {
   try {
-    const tipo = typeof req.query.tipo === 'string' ? req.query.tipo : undefined
-    const status = typeof req.query.status === 'string' ? req.query.status : undefined
-    const tech = typeof req.query.tech === 'string' ? req.query.tech : undefined
-    const r = await svc.list(tid(req), { tipo, status, tech })
+    const filtros = filtrosSchema.parse(req.query)
+    const r = await svc.list(tid(req), filtros)
     res.json({ success: true, data: r.items, meta: { counts: r.counts, typeCounts: r.typeCounts, techCounts: r.techCounts } })
+  } catch (err) { next(err) }
+}
+
+/**
+ * Opcoes dos seletores de fabricante, protocolo e tipo, com a contagem de cada
+ * uma dentro do recorte atual. Separado da listagem porque a tela so precisa
+ * refaze-lo quando um filtro muda.
+ */
+export const facets: RequestHandler = async (req, res, next) => {
+  try {
+    const filtros = filtrosSchema.parse(req.query)
+    success(res, await svc.facets(tid(req), filtros))
+  } catch (err) { next(err) }
+}
+
+/**
+ * Traz para o cadastro os modelos que a plataforma conhece.
+ *
+ * A plataforma nao tem entidade "modelo": o catalogo e o conjunto distinto do
+ * campo `hardware` dos dispositivos (docs/13, 4.1). Por isso a resposta diz
+ * quantos dispositivos foram lidos e quantos nao tinham modelo preenchido la —
+ * sem isso, "0 modelos novos" seria indistinguivel de "nao achei nada".
+ */
+export const sync: RequestHandler = async (req, res, next) => {
+  try {
+    const r = await svc.sincronizarDaPlataforma(tid(req))
+    const resumo = r.criados || r.atualizados
+      ? `${r.criados} modelo(s) cadastrado(s), ${r.atualizados} completado(s).`
+      : `Nenhum modelo novo: os ${r.modelos_na_plataforma} da plataforma ja estao no cadastro.`
+    success(res, r, resumo)
   } catch (err) { next(err) }
 }
 

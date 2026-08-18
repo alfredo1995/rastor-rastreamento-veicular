@@ -1,5 +1,8 @@
+import { useState, useRef, useEffect } from 'react'
 import CrudPage from '../components/CrudPage'
 import { STATUS_FILTERS_ATIVO_INATIVO, STATUS_FILTERS_MODEL_TECH } from '../utils/statusFilters'
+import { Toast } from '../utils/ui'
+import api from '../services/api'
 
 const columns = [
   { key: 'nome', label: 'Modelo' },
@@ -10,6 +13,21 @@ const columns = [
   { key: 'vida_util_anos', label: 'Vida (anos)' },
   { key: 'caracteristicas', label: 'Características', pills: true },
   { key: 'status', label: 'Status' },
+]
+
+/**
+ * Seletores acima da tabela. `optionsKey` e o nome da lista em
+ * /device-models/facets.
+ *
+ * Fabricante e protocolo sao texto livre — no cadastro e no que vem da
+ * plataforma. O backend agrupa as grafias (TELTONIKA e Teltonika viram uma
+ * opcao so), entao cada opcao aqui ja traz todos os modelos daquele
+ * fabricante, e nao so os de uma das grafias.
+ */
+const FILTROS_DE_VALOR = [
+  { key: 'fabricante', label: 'Fabricante', optionsKey: 'fabricantes' },
+  { key: 'protocolo', label: 'Protocolo', optionsKey: 'protocolos' },
+  { key: 'tipo', label: 'Tipo', optionsKey: 'tipos' },
 ]
 
 const formFields = [
@@ -33,6 +51,56 @@ const formFields = [
   { key: 'observacao', label: 'Descrição', type: 'textarea' },
 ]
 
+/**
+ * Traz para o cadastro os modelos que a plataforma conhece.
+ *
+ * O resultado e sempre dito por extenso, inclusive quando nada muda: "nenhum
+ * modelo novo" e uma resposta, "" nao e — sem ela quem clicou fica sem saber
+ * se rodou.
+ */
+function BotaoSincronizar({ recarregar }) {
+  const [rodando, setRodando] = useState(false)
+  const [aviso, setAviso] = useState('')
+  const timer = useRef(null)
+
+  useEffect(() => () => clearTimeout(timer.current), [])
+
+  function avisar(texto, ms = 6000) {
+    setAviso(texto)
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => setAviso(''), ms)
+  }
+
+  async function sincronizar() {
+    setRodando(true)
+    try {
+      const { data } = await api.post('/device-models/sync')
+      const r = data.data || {}
+      const partes = [data.message]
+      if (r.sem_modelo) {
+        // Nao e detalhe: dispositivo sem `hardware` na plataforma nao vira
+        // modelo, e quem ve "3 de 400" precisa saber onde estao os outros.
+        partes.push(`${r.sem_modelo} dispositivo(s) sem modelo preenchido na plataforma.`)
+      }
+      avisar(partes.filter(Boolean).join(' '))
+      await recarregar()
+    } catch (e) {
+      avisar(e?.response?.data?.message || 'Falha ao sincronizar com a plataforma.', 8000)
+    } finally {
+      setRodando(false)
+    }
+  }
+
+  return (
+    <>
+      <button className="ios-btn ios-btn-secondary" onClick={sincronizar} disabled={rodando}>
+        {rodando ? 'Sincronizando...' : 'Sincronizar da plataforma'}
+      </button>
+      <Toast message={aviso} />
+    </>
+  )
+}
+
 export default function DeviceModels() {
   return (
     <CrudPage
@@ -44,6 +112,11 @@ export default function DeviceModels() {
       formFields={formFields}
       statusFilters={STATUS_FILTERS_ATIVO_INATIVO}
       extraFilters={{ key: 'tech', filters: STATUS_FILTERS_MODEL_TECH, countsKey: 'techCounts' }}
+      // As opcoes saem do que existe cadastrado, nao de uma lista fixa: o
+      // catalogo cresce a cada sincronizacao com a plataforma.
+      facetsEndpoint="/device-models/facets"
+      facetFilters={FILTROS_DE_VALOR}
+      headerActions={({ recarregar }) => <BotaoSincronizar recarregar={recarregar} />}
     />
   )
 }

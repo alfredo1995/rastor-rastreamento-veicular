@@ -17,7 +17,7 @@ import {
 } from '../utils/formatting'
 import { getStatusBadge, Toast } from '../utils/ui'
 
-export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoint, columns, formFields, renderForm, readOnly, statusFilters, extraFilters, facetFilters, facetsEndpoint }) {
+export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoint, columns, formFields, renderForm, readOnly, statusFilters, extraFilters, facetFilters, facetsEndpoint, headerActions }) {
   const crud = useCrud(endpoint)
   const refCorpo = useRef(null)
   const janela = useJanelaVirtual({ total: crud.items.length, refCorpo })
@@ -34,6 +34,14 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
   // Opcoes dos seletores de valor (fabricante, modelo...), com contagem.
   const [facetOptions, setFacetOptions] = useState({})
   const [facetsLoading, setFacetsLoading] = useState(false)
+  /**
+   * Muda quando uma acao de fora (sincronizar, importar) mexeu nos dados.
+   *
+   * Recarregar so a lista deixaria os seletores com as opcoes de antes: o
+   * modelo recem-criado apareceria na tabela e nao na lista suspensa, que e
+   * exatamente o tipo de divergencia que faz duvidar da tela.
+   */
+  const [versaoDosDados, setVersaoDosDados] = useState(0)
 
   // Action modal (Inactivate / Delete / Reactivate)
   const [showActionModal, setShowActionModal] = useState(false)
@@ -82,7 +90,13 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
       .catch(() => { if (!cancelado) setFacetOptions({}) })
       .finally(() => { if (!cancelado) setFacetsLoading(false) })
     return () => { cancelado = true }
-  }, [temFacets, facetsEndpoint, filtrosAtuaisKey, crud.search])
+  }, [temFacets, facetsEndpoint, filtrosAtuaisKey, crud.search, versaoDosDados])
+
+  /** Refaz lista e seletores juntos. Passado a quem desenha acoes no topo. */
+  async function recarregarTudo() {
+    await crud.fetchItems()
+    setVersaoDosDados((v) => v + 1)
+  }
 
   function aplicarFacet(key, valor) {
     crud.setPage(1)
@@ -271,8 +285,15 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
           subtitle={subtitle}
           icon={pageIcon}
           color={pageColor || 'blue'}
-          right={!readOnly && (
-            <button className="ios-btn ios-btn-primary" onClick={openCreate}>+ Novo</button>
+          // Sem acao nenhuma o `right` continua nulo: uma div vazia aqui
+          // mudaria o espacamento de todas as telas somente-leitura.
+          right={(headerActions || !readOnly) && (
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+              {typeof headerActions === 'function' ? headerActions({ recarregar: recarregarTudo }) : headerActions}
+              {!readOnly && (
+                <button className="ios-btn ios-btn-primary" onClick={openCreate}>+ Novo</button>
+              )}
+            </div>
           )}
         />
       ) : (
