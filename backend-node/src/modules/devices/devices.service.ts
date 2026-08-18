@@ -4,7 +4,9 @@ import { errors } from '../../core/response.js'
 import { statusCounts } from '../../core/status-counts.js'
 import {
   agruparCampo,
+  chaveCrua,
   condicaoDoGrupo as condicaoDoGrupoGenerica,
+  GRUPO_VAZIO,
   type DelegadoAgrupavel,
   type Grupo,
 } from '../../core/facetas.js'
@@ -62,8 +64,24 @@ function coerceTypes(data: Record<string, unknown>): void {
 // listagens que filtram por texto livre. Aqui fica so o que e do rastreador:
 // quais campos ganham seletor e como eles entram no `where`.
 
-/** Campos de texto livre que ganham filtro por valor. */
-export type CampoFacetado = 'fabricante' | 'modelo'
+/**
+ * Campos que ganham seletor acima da tabela.
+ *
+ * `status` entra junto por conveniencia de quem opera: os cartoes contadores
+ * ja filtram por ele, mas quem esta com fabricante e modelo escolhidos espera
+ * fechar o recorte na mesma fileira, sem subir ate os cartoes. Os dois
+ * escrevem o MESMO parametro e por isso continuam em acordo — o status usa a
+ * chave CRUA do banco, nao a normalizada dos campos de texto livre.
+ */
+export type CampoFacetado = 'fabricante' | 'modelo' | 'status'
+const TEXTO_LIVRE = ['fabricante', 'modelo'] as const
+
+const ROTULO_DO_STATUS: Record<string, string> = {
+  livre: 'Livre', vinculado: 'Vinculado', estoque: 'Em estoque',
+  bancada: 'Bancada', com_tecnico: 'Com tecnico',
+  enviado_instalacao: 'Enviado para instalacao',
+  instalado: 'Instalado', manutencao: 'Manutencao', cancelado: 'Cancelado',
+}
 
 // Reexportados: os testes deste modulo e o resto do sistema ja os buscavam
 // aqui, e o caminho continua valendo depois da mudanca de casa.
@@ -71,7 +89,7 @@ export { chaveDoGrupo, GRUPO_VAZIO, agruparLinhas } from '../../core/facetas.js'
 export type { Grupo, LinhaContada } from '../../core/facetas.js'
 
 /** Os grupos existentes num recorte, com quantos registros cada um tem. */
-async function agrupar(campo: CampoFacetado, where: Prisma.devicesWhereInput): Promise<Grupo[]> {
+async function agrupar(campo: 'fabricante' | 'modelo', where: Prisma.devicesWhereInput): Promise<Grupo[]> {
   return agruparCampo(prisma.devices as unknown as DelegadoAgrupavel, campo, where)
 }
 
@@ -81,7 +99,7 @@ async function agrupar(campo: CampoFacetado, where: Prisma.devicesWhereInput): P
  * a definicao do grupo que ele aplica.
  */
 async function condicaoDoGrupo(
-  campo: CampoFacetado,
+  campo: 'fabricante' | 'modelo',
   tenantId: number,
   chave: string
 ): Promise<Prisma.devicesWhereInput> {
@@ -130,9 +148,11 @@ async function montarWhere(
       ],
     })
   }
-  if (p.status) where.status = p.status
+  if (p.status && ignorar !== 'status') {
+    where.status = p.status === GRUPO_VAZIO ? '' : p.status
+  }
 
-  for (const campo of ['fabricante', 'modelo'] as const) {
+  for (const campo of TEXTO_LIVRE) {
     const chave = p[campo]
     if (!chave || campo === ignorar) continue
     condicoes.push(await condicaoDoGrupo(campo, p.tenantId, chave))
@@ -151,11 +171,14 @@ async function montarWhere(
  * fabricante, com o numero que a listagem vai de fato devolver.
  */
 export async function facets(p: FiltrosDeBusca) {
-  const [fabricantes, modelos] = await Promise.all([
+  const [fabricantes, modelos, status] = await Promise.all([
     montarWhere(p, 'fabricante').then((w) => agrupar('fabricante', w)),
     montarWhere(p, 'modelo').then((w) => agrupar('modelo', w)),
+    montarWhere(p, 'status')
+      .then((w) => agruparCampo(prisma.devices as unknown as DelegadoAgrupavel, 'status', w, chaveCrua))
+      .then((grupos) => grupos.map((g) => ({ ...g, rotulo: ROTULO_DO_STATUS[g.chave] ?? g.rotulo }))),
   ])
-  return { fabricantes, modelos }
+  return { fabricantes, modelos, status }
 }
 
 export interface ListParams extends FiltrosDeBusca {

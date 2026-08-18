@@ -12,8 +12,9 @@ const broadProfile = requireProfile('admin', 'financeiro', 'supervisor', 'vended
 const financeiroProfile = requireProfile('admin', 'financeiro')
 const supportProfile = requireProfile('admin', 'suporte')
 
-// check-duplicate ANTES de :id para nao confundir com show
+// check-duplicate e facets ANTES de :id para nao confundir com show
 clientsRouter.get('/clients/check-duplicate', broadProfile, ctrl.checkDuplicate)
+clientsRouter.get('/clients/facets', broadProfile, ctrl.facets)
 
 // CRUD basico
 clientsRouter.get('/clients', broadProfile, ctrl.list)

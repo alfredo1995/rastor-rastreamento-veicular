@@ -36,6 +36,9 @@ const columns = [
 const FILTROS_DE_VALOR = [
   { key: 'fabricante', label: 'Fabricante', optionsKey: 'fabricantes' },
   { key: 'modelo', label: 'Modelo', optionsKey: 'modelos' },
+  // Mesmo parametro dos cartoes contadores: escolher aqui marca o cartao,
+  // e escolher o cartao marca aqui.
+  { key: 'status', label: 'Status', optionsKey: 'status' },
 ]
 
 export default function Devices() {

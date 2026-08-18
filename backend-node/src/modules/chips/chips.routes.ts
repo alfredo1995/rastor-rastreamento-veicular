@@ -23,6 +23,7 @@ const filtrosSchema = z.object({
   status: z.string().optional(),
   operadora: z.string().optional(),
   fornecedor: z.string().optional(),
+  pacote_dados: z.string().optional(),
 })
 
 const listSchema = paginationSchema.merge(filtrosSchema)

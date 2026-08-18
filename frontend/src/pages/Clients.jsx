@@ -5,6 +5,7 @@ import useCrud from '../hooks/useCrud'
 import api from '../services/api'
 import PageHeader from '../components/PageHeader'
 import StatusFilterCards from '../components/StatusFilterCards'
+import FacetFilters from '../components/FacetFilters'
 import {
   removeAccents,
   formatCpfCnpj,
@@ -16,6 +17,23 @@ import {
 import { getStatusBadge, Toast } from '../utils/ui'
 
 const DRAFT_KEY = 'rastor_client_draft'
+
+/** Como cada valor gravado se le na tela. */
+const ROTULO_FORMA = {
+  boleto: 'Boleto', pix: 'PIX', cartao: 'Cartao', dinheiro: 'Dinheiro',
+  cortesia: 'Cortesia', em_teste: 'Em teste',
+}
+const ROTULO_PERIODICIDADE = {
+  semanal: 'Semanal', quinzenal: 'Quinzenal', mensal: 'Mensal',
+  bimestral: 'Bimestral', trimestral: 'Trimestral', semestral: 'Semestral',
+  anual: 'Anual',
+}
+
+/** Seletores acima da tabela. `optionsKey` e a lista em /clients/facets. */
+const FILTROS_DE_VALOR = [
+  { key: 'forma_pagamento', label: 'Forma de pagamento', optionsKey: 'formas_pagamento' },
+  { key: 'periodicidade', label: 'Periodicidade', optionsKey: 'periodicidades' },
+]
 
 // CPF validation
 function validaCPF(cpf) {
@@ -80,6 +98,8 @@ export default function Clients() {
 
   // Filtros ativos
   const [activeFilter, setActiveFilter] = useState('todos')
+  const [facetOptions, setFacetOptions] = useState({})
+  const [facetsLoading, setFacetsLoading] = useState(false)
   const [ficticiosCount, setFicticiosCount] = useState(0)
 
   // Busca contagem de ficticios
@@ -91,6 +111,32 @@ export default function Clients() {
   }, [])
 
   useEffect(() => { fetchFicticiosCount() }, [fetchFicticiosCount])
+
+  /**
+   * As opcoes dos seletores acompanham o recorte atual: mudou o cartao de
+   * status, a busca ou o outro seletor, as contagens mudam junto. Trocar de
+   * PAGINA nao refaz — o conjunto filtrado e o mesmo, so a fatia muda.
+   */
+  const filtrosKey = JSON.stringify(crud.filters || {})
+  useEffect(() => {
+    let cancelado = false
+    setFacetsLoading(true)
+    const params = { ...JSON.parse(filtrosKey) }
+    if (crud.search) params.search = crud.search
+    api.get('/clients/facets', { params })
+      .then(({ data }) => { if (!cancelado) setFacetOptions(data.data || {}) })
+      .catch(() => { if (!cancelado) setFacetOptions({}) })
+      .finally(() => { if (!cancelado) setFacetsLoading(false) })
+    return () => { cancelado = true }
+  }, [filtrosKey, crud.search])
+
+  function aplicarFacet(key, valor) {
+    crud.setPage(1)
+    const next = { ...crud.filters }
+    if (valor) next[key] = valor
+    else delete next[key]
+    crud.setFilters(next)
+  }
 
   // Atualiza contagem quando cria/exclui ficticios
   useEffect(() => { if (!crud.loading) fetchFicticiosCount() }, [crud.loading])
@@ -566,12 +612,19 @@ export default function Clients() {
   function applyFilter(filter) {
     setActiveFilter(filter)
     crud.setPage(1)
+    // Os seletores de valor sobrevivem a troca de cartao: quem esta vendo os
+    // clientes no boleto e clica em Inadimplentes quer os inadimplentes NO
+    // boleto, e nao a lista inteira de volta.
+    const mantidos = {}
+    for (const f of FILTROS_DE_VALOR) {
+      if (crud.filters?.[f.key]) mantidos[f.key] = crud.filters[f.key]
+    }
     if (filter === 'todos') {
-      crud.setFilters({})
+      crud.setFilters({ ...mantidos })
     } else if (filter === 'ficticios') {
-      crud.setFilters({ tipo_cadastro: 'ficticio' })
+      crud.setFilters({ ...mantidos, tipo_cadastro: 'ficticio' })
     } else {
-      crud.setFilters({ status: filter })
+      crud.setFilters({ ...mantidos, status: filter })
     }
   }
 
@@ -638,6 +691,14 @@ export default function Clients() {
         onChange={applyFilter}
       />
 
+      <FacetFilters
+        filters={FILTROS_DE_VALOR}
+        options={facetOptions}
+        values={crud.filters}
+        onChange={aplicarFacet}
+        loading={facetsLoading}
+      />
+
       {/* Table */}
       {crud.loading ? (
         <div className="ios-loading"><div className="ios-spinner" /></div>
@@ -661,6 +722,8 @@ export default function Clients() {
                 <th>Email</th>
                 <th>Cidade</th>
                 <th>UF</th>
+                <th>Forma Pagamento</th>
+                <th>Periodicidade</th>
                 <th>Status</th>
                 <th>Acoes</th>
               </tr>
@@ -668,7 +731,7 @@ export default function Clients() {
             {/* Object pooling — ver hooks/useJanelaVirtual.js */}
             <tbody ref={refCorpo}>
               {janela.alturaAcima > 0 && (
-                <tr aria-hidden="true"><td style={{ height: janela.alturaAcima, padding: 0, border: 0 }} colSpan={8} /></tr>
+                <tr aria-hidden="true"><td style={{ height: janela.alturaAcima, padding: 0, border: 0 }} colSpan={10} /></tr>
               )}
               {crud.items.slice(janela.inicio, janela.fim).map((item, i) => (
                 <tr key={janela.chaveDoSlot(janela.inicio + i)} data-linha>
@@ -678,6 +741,8 @@ export default function Clients() {
                   <td style={{ cursor: item.email ? 'pointer' : 'default' }} title={item.email ? 'Clique para copiar' : ''} onClick={() => copyToClipboard(item.email, setToastMsg)}>{item.email || '-'}</td>
                   <td style={{ cursor: item.cidade ? 'pointer' : 'default' }} title={item.cidade ? 'Clique para copiar' : ''} onClick={() => copyToClipboard(item.cidade, setToastMsg)}>{item.cidade || '-'}</td>
                   <td style={{ cursor: item.estado ? 'pointer' : 'default' }} title={item.estado ? 'Clique para copiar' : ''} onClick={() => copyToClipboard(item.estado, setToastMsg)}>{item.estado || '-'}</td>
+                  <td>{ROTULO_FORMA[item.forma_pagamento] || item.forma_pagamento || '-'}</td>
+                  <td>{ROTULO_PERIODICIDADE[item.periodicidade] || item.periodicidade || '-'}</td>
                   <td>{getStatusBadge(item.status)}</td>
                   <td>
                     <div style={{ display: 'flex', gap: 5 }}>
@@ -690,7 +755,7 @@ export default function Clients() {
                 </tr>
               ))}
               {janela.alturaAbaixo > 0 && (
-                <tr aria-hidden="true"><td style={{ height: janela.alturaAbaixo, padding: 0, border: 0 }} colSpan={8} /></tr>
+                <tr aria-hidden="true"><td style={{ height: janela.alturaAbaixo, padding: 0, border: 0 }} colSpan={10} /></tr>
               )}
             </tbody>
           </table>

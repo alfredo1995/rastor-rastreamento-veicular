@@ -7,11 +7,18 @@ import { success, paginated, errors } from '../../core/response.js'
 const FORMA_PGTO = z.enum(['boleto', 'pix', 'cartao', 'dinheiro', 'cortesia', 'em_teste'])
 const PERIODICIDADE = z.enum(['semanal', 'quinzenal', 'mensal', 'bimestral', 'trimestral', 'semestral', 'anual'])
 
-const listSchema = paginationSchema.extend({
+// `forma_pagamento` e `periodicidade` chegam com o valor do banco, o mesmo que
+// os seletores exibem — sao enums, e nao texto livre como fabricante ou
+// operadora nas outras telas.
+const filtrosSchema = z.object({
   search: z.string().optional(),
   status: z.string().optional(),
   tipo_cadastro: z.string().optional(),
+  forma_pagamento: z.string().optional(),
+  periodicidade: z.string().optional(),
 })
+
+const listSchema = paginationSchema.merge(filtrosSchema)
 
 const createSchema = z.object({
   nome: z.string().min(1).max(255),
@@ -85,6 +92,18 @@ export const list: RequestHandler = async (req, res, next) => {
     paginated(res, result.items, result.total, params.page, params.per_page, {
       counts: result.counts,
     })
+  } catch (err) { next(err) }
+}
+
+/**
+ * Opcoes dos seletores de forma de pagamento e periodicidade, com a contagem
+ * de cada uma dentro do recorte atual.
+ */
+export const facets: RequestHandler = async (req, res, next) => {
+  try {
+    const { tenantId } = ensureTenant(req)
+    const filtros = filtrosSchema.parse(req.query)
+    success(res, await svc.facets(tenantId, filtros))
   } catch (err) { next(err) }
 }
 

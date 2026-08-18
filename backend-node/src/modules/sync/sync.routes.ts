@@ -13,6 +13,7 @@ import {
   somenteOPreenchido,
   type DispositivoMapeado,
 } from './sync.mapeamento.js'
+import { dadosDoCliente } from './sync.cliente.js'
 
 export const syncRouter = Router()
 syncRouter.use('/sync', requireAuth, requireTenant, requireProfile('admin'))
@@ -178,6 +179,101 @@ async function gravarDispositivo(
   }
 }
 
+/**
+ * Grava os clientes que vieram dos grupos da plataforma.
+ *
+ * A versao anterior gravava `nome` e o id externo, e mais nada: os 109
+ * clientes de producao ficaram sem CPF/CNPJ, endereco, telefone e cobranca
+ * enquanto a plataforma devolvia tudo isso preenchido. A leitura dos campos
+ * vive em `sync.cliente.ts`, com as regras de texto livre da origem.
+ *
+ * Atualizacao nunca escreve nulo por cima (`somenteOPreenchido`), e e
+ * importante ser exato sobre o que isso protege: o campo que a plataforma NAO
+ * sabe fica como esta aqui — whatsapp, nome fantasia, vendedor, desconto. O
+ * campo que ela sabe DIFERENTE e sobrescrito, porque nele a plataforma e a
+ * fonte da verdade e sincronizar e justamente espelha-la (mesma regra do sync
+ * de veiculos). Quem corrigir um telefone so no RASTOR vai ve-lo voltar na
+ * proxima sincronizacao; a correcao precisa ser feita na origem.
+ *
+ * `status` fica de fora da lista de campos: quem inativa um cliente aqui esta
+ * dizendo algo que a plataforma nao tem como contradizer.
+ */
+export async function gravarClientes(
+  grupos: Array<Record<string, unknown>>,
+  tenantId: bigint
+): Promise<{ criados: number; atualizados: number }> {
+  let criados = 0
+  let atualizados = 0
+
+  await prisma.$transaction(async (tx) => {
+    for (const g of grupos) {
+      const extId = Number(g.id ?? 0)
+      const dados = dadosDoCliente(g)
+      const agora = new Date()
+
+      const existente = await tx.clients.findFirst({
+        where: { tenant_id: tenantId, id_externo: extId },
+        select: { id: true },
+      })
+
+      if (existente) {
+        await tx.clients.update({
+          where: { id: existente.id },
+          data: { ...somenteOPreenchido({ ...dados }), updated_at: agora },
+        })
+        atualizados++
+      } else {
+        await tx.clients.create({
+          data: {
+            tenant_id: tenantId, ...dados, id_externo: extId, status: 'ativo',
+            created_at: agora, updated_at: agora,
+          },
+        })
+        criados++
+      }
+    }
+    // Uma base real tem centenas de grupos e cada um faz duas consultas: com o
+    // padrao de 5s a importacao morre no meio por tempo, e nao por dado.
+  }, { timeout: 120_000, maxWait: 10_000 })
+
+  return { criados, atualizados }
+}
+
+/**
+ * POST /sync/clients — traz so os clientes.
+ *
+ * A sincronizacao completa varre dispositivos e posicoes e leva minutos; quem
+ * quer conferir o cadastro dos clientes depois de corrigi-lo na plataforma nao
+ * precisa esperar por isso.
+ */
+syncRouter.post('/sync/clients', async (req, res, next) => {
+  try {
+    const tenantId = tid(req)
+    const tenant = await getTenantConfig(tenantId)
+    if (tenant.modo_operacao !== 'api') {
+      throw errors.unprocessable('Empresa configurada em modo manual.')
+    }
+
+    const traccar = await TraccarClientFactory.forTenant(tenantId)
+    if (!traccar) {
+      throw errors.unprocessable('Cliente Traccar nao configurado para este tenant.')
+    }
+
+    const resposta = await traccar.getGroups()
+    if (!resposta.success || !Array.isArray(resposta.data)) {
+      throw errors.unprocessable(`Falha ao consultar a plataforma: HTTP ${resposta.http_code ?? '?'}`)
+    }
+
+    const grupos = resposta.data as Array<Record<string, unknown>>
+    const c = await gravarClientes(grupos, BigInt(tenantId))
+    success(res, {
+      total: grupos.length,
+      criados: c.criados,
+      atualizados: c.atualizados,
+    }, `${grupos.length} cliente(s) lidos da plataforma: ${c.criados} novo(s), ${c.atualizados} atualizado(s).`)
+  } catch (e) { next(e) }
+})
+
 // GET /sync/status
 syncRouter.get('/sync/status', async (req, res, next) => {
   try {
@@ -326,31 +422,12 @@ syncRouter.post('/sync/execute', async (req, res, next) => {
     // 1. groups -> clients
     const groupsRes = await traccar.getGroups()
     if (groupsRes.success && Array.isArray(groupsRes.data)) {
-      let synced = 0, created = 0
       try {
-        await prisma.$transaction(async (tx) => {
-          for (const g of groupsRes.data as Array<Record<string, unknown>>) {
-            const name = String(g.name ?? 'Sem nome')
-            const extId = Number(g.id ?? 0)
-            const existing = await tx.clients.findFirst({
-              where: { tenant_id: tid_bn, id_externo: extId },
-              select: { id: true },
-            })
-            if (existing) {
-              await tx.clients.update({ where: { id: existing.id }, data: { nome: name, updated_at: new Date() } })
-              synced++
-            } else {
-              await tx.clients.create({
-                data: {
-                  tenant_id: tid_bn, nome: name, id_externo: extId, status: 'ativo',
-                  created_at: new Date(), updated_at: new Date(),
-                },
-              })
-              created++
-            }
-          }
-        })
-        results.groups = { total: (groupsRes.data as unknown[]).length, created, updated: synced, label: 'Clientes (Groups)' }
+        const c = await gravarClientes(groupsRes.data as Array<Record<string, unknown>>, tid_bn)
+        results.groups = {
+          total: (groupsRes.data as unknown[]).length,
+          created: c.criados, updated: c.atualizados, label: 'Clientes (Groups)',
+        }
       } catch (err) {
         results.groups = { status: 'error', message: err instanceof Error ? err.message : String(err) }
       }

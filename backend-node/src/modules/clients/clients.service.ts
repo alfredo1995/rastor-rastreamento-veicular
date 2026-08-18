@@ -2,6 +2,13 @@ import type { Prisma } from '@prisma/client'
 import { prisma } from '../../config/database.js'
 import { errors } from '../../core/response.js'
 import { gerarCodigoIndicacaoUnico } from '../../core/referral-code.js'
+import {
+  agruparCampo,
+  chaveCrua,
+  GRUPO_VAZIO,
+  type DelegadoAgrupavel,
+  type Grupo,
+} from '../../core/facetas.js'
 
 const FILLABLE_FIELDS = [
   'nome', 'nome_fantasia', 'cpf_cnpj', 'telefone', 'whatsapp', 'telefone_fixo',
@@ -16,17 +23,49 @@ const FILLABLE_FIELDS = [
 
 const UPDATABLE_FIELDS = [...FILLABLE_FIELDS, 'status'] as const
 
-export interface ListParams {
-  tenantId: number
-  page: number
-  per_page: number
+export interface Filtros {
   search?: string
   status?: string
   tipo_cadastro?: string
+  forma_pagamento?: string
+  periodicidade?: string
 }
 
-export async function list(p: ListParams) {
-  const where: Prisma.clientsWhereInput = { tenant_id: BigInt(p.tenantId) }
+export interface ListParams extends Filtros {
+  tenantId: number
+  page: number
+  per_page: number
+}
+
+/** Campos que ganham seletor acima da tabela. */
+export type CampoFacetado = 'forma_pagamento' | 'periodicidade'
+const FACETADOS = ['forma_pagamento', 'periodicidade'] as const
+
+const ROTULOS: Record<CampoFacetado, Record<string, string>> = {
+  forma_pagamento: {
+    boleto: 'Boleto', pix: 'PIX', cartao: 'Cartão', dinheiro: 'Dinheiro',
+    cortesia: 'Cortesia', em_teste: 'Em teste',
+    [GRUPO_VAZIO]: '(não informada)',
+  },
+  periodicidade: {
+    mensal: 'Mensal', bimestral: 'Bimestral', trimestral: 'Trimestral',
+    semestral: 'Semestral', anual: 'Anual',
+    [GRUPO_VAZIO]: '(não informada)',
+  },
+}
+
+const clientes = () => prisma.clients as unknown as DelegadoAgrupavel
+
+/**
+ * O `where` da listagem.
+ *
+ * `ignorar` serve as contagens dos seletores, que precisam do recorte SEM o
+ * proprio filtro: com uma forma de pagamento escolhida, a lista de formas
+ * continua inteira (da para trocar) e a de periodicidades mostra so as
+ * daquela forma.
+ */
+function montarWhere(tenantId: number, p: Filtros, ignorar?: CampoFacetado): Prisma.clientsWhereInput {
+  const where: Prisma.clientsWhereInput = { tenant_id: BigInt(tenantId) }
 
   if (p.search) {
     where.OR = [
@@ -46,6 +85,37 @@ export async function list(p: ListParams) {
     // Sem filtro explicito de tipo: exclui ficticios da listagem padrao
     where.NOT = [{ tipo_cadastro: 'ficticio' }]
   }
+
+  // Enum: a chave e o proprio valor do banco. O grupo dos sem valor pega o
+  // nulo e o texto vazio, que convivem na mesma coluna.
+  const condicoes: Prisma.clientsWhereInput[] = []
+  for (const campo of FACETADOS) {
+    const chave = p[campo]
+    if (!chave || campo === ignorar) continue
+    condicoes.push(
+      chave === GRUPO_VAZIO
+        ? { OR: [{ [campo]: null }, { [campo]: '' }] as Prisma.clientsWhereInput[] }
+        : ({ [campo]: chave } as Prisma.clientsWhereInput)
+    )
+  }
+  if (condicoes.length) where.AND = condicoes
+
+  return where
+}
+
+/** As opcoes dos seletores, contadas dentro do recorte atual. */
+export async function facets(tenantId: number, p: Filtros) {
+  const [formas_pagamento, periodicidades] = await Promise.all(
+    FACETADOS.map(async (campo) => {
+      const grupos = await agruparCampo(clientes(), campo, montarWhere(tenantId, p, campo), chaveCrua)
+      return grupos.map((g) => ({ ...g, rotulo: ROTULOS[campo][g.chave] ?? g.rotulo })) as Grupo[]
+    })
+  )
+  return { formas_pagamento, periodicidades }
+}
+
+export async function list(p: ListParams) {
+  const where = montarWhere(p.tenantId, p)
 
   // Contadores por status, independentes do filtro que o usuario aplicou.
   //

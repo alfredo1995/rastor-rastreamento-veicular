@@ -195,6 +195,13 @@ model clients {
   tipo_cadastro        String    @default("completo") @db.VarChar(20)
   forma_pagamento      String?   @db.VarChar(20)
   periodicidade        String?   @db.VarChar(20)
+  // Dia do mes da cobranca, quando da para ler o texto livre da plataforma;
+  // `vencimento_plataforma` guarda o texto exato para o caso ilegivel nao se
+  // perder ("20 DE SETEMBRO", "3 MESES").
+  dia_vencimento       Int?      @db.SmallInt
+  vencimento_plataforma String?  @db.VarChar(50)
+  plano_plataforma     String?   @db.VarChar(50)
+  obs_financeiro       String?   @db.Text
   valor_mensal         Decimal?  @db.Decimal(10, 2)
   desconto             Decimal?  @db.Decimal(10, 2)
   quant_veiculos       Int?

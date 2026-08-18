@@ -29,8 +29,8 @@ const ROTULO_DO_STATUS: Record<string, string> = {
  * <StatusFilterCards> ja mandam, entao cartao e lista suspensa apontam para o
  * mesmo recorte em vez de brigarem pela query string.
  */
-export type CampoFacetado = 'operadora' | 'fornecedor' | 'status'
-const TEXTO_LIVRE = ['operadora', 'fornecedor'] as const
+export type CampoFacetado = 'operadora' | 'fornecedor' | 'pacote_dados' | 'status'
+const TEXTO_LIVRE = ['operadora', 'fornecedor', 'pacote_dados'] as const
 
 export interface FiltrosDeBusca {
   tenantId: number
@@ -38,6 +38,7 @@ export interface FiltrosDeBusca {
   status?: string
   operadora?: string
   fornecedor?: string
+  pacote_dados?: string
 }
 
 const chips = () => prisma.chips as unknown as DelegadoAgrupavel
@@ -107,14 +108,17 @@ function rotularStatus(grupos: Grupo[]): Grupo[] {
  * operadora, com o numero que a listagem vai de fato devolver.
  */
 export async function facets(p: FiltrosDeBusca) {
-  const [operadoras, fornecedores, status] = await Promise.all([
+  const [operadoras, fornecedores, pacotes, status] = await Promise.all([
     montarWhere(p, 'operadora').then((w) => agruparCampo(chips(), 'operadora', w)),
     montarWhere(p, 'fornecedor').then((w) => agruparCampo(chips(), 'fornecedor', w)),
+    // "1GB", "1 GB" e "1gb" sao o mesmo pacote escrito de tres jeitos,
+    // entao ele passa pelo mesmo agrupamento de grafias dos demais.
+    montarWhere(p, 'pacote_dados').then((w) => agruparCampo(chips(), 'pacote_dados', w)),
     montarWhere(p, 'status')
       .then((w) => agruparCampo(chips(), 'status', w, chaveCrua))
       .then(rotularStatus),
   ])
-  return { operadoras, fornecedores, status }
+  return { operadoras, fornecedores, pacotes, status }
 }
 
 export interface ListParams extends FiltrosDeBusca {
