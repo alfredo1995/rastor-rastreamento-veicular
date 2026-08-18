@@ -23,6 +23,9 @@ function dispositivoDaPlataforma(n: number, hardware: string, vendor = 'TRACKMAX
     imeiequipamento: `86999000000${n}`,
     hardware,
     vendor,
+    // O chip que a plataforma diz estar dentro deste aparelho.
+    icc: `8999900000000000${n}`,
+    operator: 'CHIP MAX',
     disabled: false,
   }
 }
@@ -41,6 +44,7 @@ describe('sync — rastreador aponta para o modelo cadastrado', () => {
     await prisma.device_assignments.deleteMany({ where: { device_id: { in: devices.map((d) => d.id) } } })
     await prisma.devices.deleteMany({ where: { imei: { in: imeis } } })
     await prisma.vehicles.deleteMany({ where: { id_traccar: { in: brutos.map((b) => BigInt(b.id)) } } })
+    await prisma.chips.deleteMany({ where: { iccid: { in: brutos.map((b) => String(b.icc)) } } })
     await prisma.device_models.deleteMany({ where: { tenant_id: TENANT, nome: 'TRACKMAX 4G' } })
   })
 
@@ -70,6 +74,46 @@ describe('sync — rastreador aponta para o modelo cadastrado', () => {
       // cadastro.
       expect(String(d.device_model_id), d.imei).toBe(String(modelo!.id))
     }
+  })
+
+  it('poe o chip DENTRO do rastreador, como a plataforma informa', async () => {
+    // O `icc` vem no proprio dispositivo: refazer isso a mao 376 vezes seria
+    // redigitar o que a origem ja diz.
+    for (const b of brutos) {
+      const chip = await prisma.chips.findFirst({
+        where: { tenant_id: TENANT, iccid: String(b.icc) },
+        select: { device_id: true },
+      })
+      const device = await prisma.devices.findFirst({
+        where: { tenant_id: TENANT, imei: String(b.imeiequipamento) },
+        select: { id: true, com_chip: true },
+      })
+      expect(chip, String(b.icc)).not.toBeNull()
+      expect(String(chip!.device_id)).toBe(String(device!.id))
+      expect(device!.com_chip).toBe(1)
+    }
+  })
+
+  it('troca de chip solta o anterior em vez de estourar no indice unico', async () => {
+    // Dois chips nao podem apontar para o mesmo rastreador (uk_chips_device).
+    // Quando a plataforma informa um chip novo no mesmo aparelho, o antigo tem
+    // de soltar sozinho — senao a leva inteira falha por chave duplicada.
+    const trocado = [{ ...brutos[0]!, icc: '89999000000000099' }]
+    await gravarDispositivos(trocado, TENANT)
+
+    const antigo = await prisma.chips.findFirst({
+      where: { tenant_id: TENANT, iccid: String(brutos[0]!.icc) }, select: { device_id: true },
+    })
+    const novo = await prisma.chips.findFirst({
+      where: { tenant_id: TENANT, iccid: '89999000000000099' }, select: { device_id: true },
+    })
+    const device = await prisma.devices.findFirst({
+      where: { tenant_id: TENANT, imei: String(brutos[0]!.imeiequipamento) }, select: { id: true },
+    })
+    expect(antigo!.device_id).toBeNull()
+    expect(String(novo!.device_id)).toBe(String(device!.id))
+
+    await prisma.chips.deleteMany({ where: { iccid: '89999000000000099' } })
   })
 
   it('rodar de novo nao duplica o modelo nem perde o vinculo', async () => {

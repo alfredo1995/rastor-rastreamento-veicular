@@ -184,6 +184,27 @@ async function gravarDispositivo(
     }
   }
 
+  // O chip que a plataforma diz estar DENTRO deste aparelho.
+  //
+  // O vinculo existe como coluna em `chips` (uk_chips_device garante um chip
+  // por rastreador) e ate aqui so era preenchido a mao, na tela de Chips. Mas
+  // a plataforma ja sabe: o `icc` vem no proprio dispositivo. Deixar isso de
+  // fora obrigava a refazer a mao 376 vezes o que a origem informa.
+  //
+  // O `updateMany` antes existe pelo UNIQUE: se OUTRO chip apontava para este
+  // rastreador — troca de chip em campo, por exemplo —, ele solta primeiro,
+  // senao a gravacao inteira falha por chave duplicada.
+  if (chipId !== null && deviceId !== null) {
+    await tx.chips.updateMany({
+      where: { tenant_id: tenantId, device_id: deviceId, id: { not: chipId } },
+      data: { device_id: null, updated_at: agora },
+    })
+    await tx.chips.update({
+      where: { id: chipId },
+      data: { device_id: deviceId, updated_at: agora },
+    })
+  }
+
   return {
     mapeado: m,
     vehicle_id: Number(vehicleId),
