@@ -25,12 +25,29 @@ export default function FacetFilters({ filters, options, values, onChange, loadi
   if (!filters?.length) return null
 
   const ativos = filters.filter((f) => values?.[f.key])
+  // Nenhum seletor com o que separar: a barra inteira sai, em vez de deixar
+  // uma linha vazia entre a busca e a tabela.
+  const algumUtil = filters.some(
+    (f) => (options?.[f.optionsKey || f.key] || []).length > 1 || values?.[f.key]
+  )
+  if (!algumUtil) return null
 
   return (
     <div className="ios-facet-filters">
       {filters.map((f) => {
         const lista = options?.[f.optionsKey || f.key] || []
         const valor = values?.[f.key] || ''
+
+        // Seletor com um grupo so nao separa nada: escolher a unica opcao
+        // devolve a mesma lista que "Todos". E o caso do pacote de dados dos
+        // chips, onde os 375 estao sem valor — o seletor existia, abria, e
+        // nao mudava coisa alguma, o que faz duvidar do filtro ao lado.
+        //
+        // Ele volta sozinho assim que houver um segundo grupo. E some apenas
+        // enquanto NAO estiver em uso: um filtro ativo tem de continuar
+        // visivel, senao a lista fica recortada sem nada na tela dizendo por
+        // que.
+        if (lista.length <= 1 && !valor) return null
         // Um valor filtrado que sumiu da lista (o cadastro mudou embaixo, ou a
         // combinacao com outro filtro o excluiu) precisa continuar aparecendo:
         // sem isto o <select> mostraria "Todos" enquanto a listagem continua
