@@ -1,0 +1,139 @@
+import type { Prisma } from '@prisma/client'
+import { prisma } from '../../config/database.js'
+import { statusCounts } from '../../core/status-counts.js'
+import {
+  agruparCampo,
+  condicaoDoGrupo,
+  chaveCrua,
+  GRUPO_VAZIO,
+  type DelegadoAgrupavel,
+  type Grupo,
+} from '../../core/facetas.js'
+
+/** Os quatro estados do chip. Mesma lista dos cartoes contadores da tela. */
+export const STATUS_DE_CHIP = ['disponivel', 'em_uso', 'cancelado', 'defeito'] as const
+
+const ROTULO_DO_STATUS: Record<string, string> = {
+  disponivel: 'Disponível',
+  em_uso: 'Em uso',
+  cancelado: 'Cancelado',
+  defeito: 'Defeito',
+}
+
+/**
+ * Campos que ganham seletor acima da tabela.
+ *
+ * `operadora` e `fornecedor` sao texto livre e passam pelo agrupamento de
+ * grafias (CHIP MAX / CHIPMAX, TRACK MAX / TRACKMAX aparecem juntos no mesmo
+ * parque). `status` e enum e usa a chave crua: e o mesmo parametro que os
+ * <StatusFilterCards> ja mandam, entao cartao e lista suspensa apontam para o
+ * mesmo recorte em vez de brigarem pela query string.
+ */
+export type CampoFacetado = 'operadora' | 'fornecedor' | 'status'
+const TEXTO_LIVRE = ['operadora', 'fornecedor'] as const
+
+export interface FiltrosDeBusca {
+  tenantId: number
+  search?: string
+  status?: string
+  operadora?: string
+  fornecedor?: string
+}
+
+const chips = () => prisma.chips as unknown as DelegadoAgrupavel
+
+/** Chip sem status gravado: o `status` e NOT NULL, entao o vazio e string. */
+function condicaoDeStatus(chave: string): Prisma.chipsWhereInput {
+  return chave === GRUPO_VAZIO ? { status: '' } : { status: chave }
+}
+
+/**
+ * O `where` da listagem. Os filtros entram num `AND` em vez de virarem chaves
+ * soltas do objeto porque busca e grupo usam `OR` cada um — postos lado a
+ * lado, o segundo apagaria o primeiro.
+ *
+ * `ignorar` serve as contagens dos seletores, que precisam do recorte SEM o
+ * proprio filtro.
+ */
+async function montarWhere(
+  p: FiltrosDeBusca,
+  ignorar?: CampoFacetado
+): Promise<Prisma.chipsWhereInput> {
+  const where: Prisma.chipsWhereInput = { tenant_id: BigInt(p.tenantId) }
+  const condicoes: Prisma.chipsWhereInput[] = []
+
+  if (p.search) {
+    condicoes.push({
+      OR: [
+        { iccid: { contains: p.search } },
+        { numero: { contains: p.search } },
+        { linha: { contains: p.search } },
+        { operadora: { contains: p.search } },
+        { fornecedor: { contains: p.search } },
+      ],
+    })
+  }
+
+  if (p.status && ignorar !== 'status') condicoes.push(condicaoDeStatus(p.status))
+
+  for (const campo of TEXTO_LIVRE) {
+    const chave = p[campo]
+    if (!chave || campo === ignorar) continue
+    condicoes.push(
+      (await condicaoDoGrupo(
+        chips(),
+        campo,
+        { tenant_id: BigInt(p.tenantId) },
+        chave
+      )) as Prisma.chipsWhereInput
+    )
+  }
+
+  if (condicoes.length) where.AND = condicoes
+  return where
+}
+
+/** Troca o valor do banco pelo nome que se le na tela, sem perder a chave. */
+function rotularStatus(grupos: Grupo[]): Grupo[] {
+  return grupos.map((g) => ({ ...g, rotulo: ROTULO_DO_STATUS[g.chave] ?? g.rotulo }))
+}
+
+/**
+ * As opcoes dos tres seletores, ja contadas dentro do recorte atual.
+ *
+ * Cada lista ignora o proprio filtro e respeita os demais — e o que evita o
+ * beco sem saida: com uma operadora escolhida, a lista de operadoras continua
+ * inteira (da para trocar), enquanto a de fornecedores mostra so os daquela
+ * operadora, com o numero que a listagem vai de fato devolver.
+ */
+export async function facets(p: FiltrosDeBusca) {
+  const [operadoras, fornecedores, status] = await Promise.all([
+    montarWhere(p, 'operadora').then((w) => agruparCampo(chips(), 'operadora', w)),
+    montarWhere(p, 'fornecedor').then((w) => agruparCampo(chips(), 'fornecedor', w)),
+    montarWhere(p, 'status')
+      .then((w) => agruparCampo(chips(), 'status', w, chaveCrua))
+      .then(rotularStatus),
+  ])
+  return { operadoras, fornecedores, status }
+}
+
+export interface ListParams extends FiltrosDeBusca {
+  page: number
+  per_page: number
+}
+
+export async function list(p: ListParams) {
+  const where = await montarWhere(p)
+
+  const [total, items, counts] = await Promise.all([
+    prisma.chips.count({ where }),
+    prisma.chips.findMany({
+      where,
+      orderBy: { created_at: 'desc' },
+      skip: (p.page - 1) * p.per_page,
+      take: p.per_page,
+    }),
+    statusCounts(prisma, 'chips', p.tenantId, [...STATUS_DE_CHIP]),
+  ])
+  return { items, total, counts }
+}

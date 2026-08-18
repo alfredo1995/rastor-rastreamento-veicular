@@ -2,6 +2,12 @@ import type { Prisma } from '@prisma/client'
 import { prisma } from '../../config/database.js'
 import { errors } from '../../core/response.js'
 import { statusCounts } from '../../core/status-counts.js'
+import {
+  agruparCampo,
+  condicaoDoGrupo as condicaoDoGrupoGenerica,
+  type DelegadoAgrupavel,
+  type Grupo,
+} from '../../core/facetas.js'
 
 const FILLABLE = [
   'imei', 'identificador', 'device_model_id', 'modelo', 'fabricante',
@@ -51,153 +57,40 @@ function coerceTypes(data: Record<string, unknown>): void {
 
 // -------------------- FILTRO POR FABRICANTE E MODELO --------------------
 //
-// `fabricante` e `modelo` sao texto livre: vieram da importacao da plataforma
-// e da digitacao de quem cadastra. O mesmo aparelho aparece como TRACKMAX,
-// TRACK MAX e TRACKMAX 4G; o mesmo fabricante, como TRACKMAX e TRACK MAX.
-//
-// Uma lista de valores distintos crus daria um filtro que MENTE: escolher
-// "TRACKMAX" devolveria 336 dos 372 aparelhos que sao TrackMax, escondendo 36
-// sem avisar — e filtro que esconde parte do que deveria mostrar e pior do que
-// filtro nenhum, porque parece uma resposta.
-//
-// Entao agrupa-se o que so difere em maiuscula, acento, espaco e pontuacao:
-// TRACKMAX e TRACK MAX viram um grupo so, e filtrar por ele traz os dois.
-// Erro de LETRA (TRACMAX, TRACK MAZ) continua grupo separado, de proposito:
-// adivinhar que sao a mesma coisa e chute, e chute silencioso aqui esconde
-// registro do mesmo jeito. Eles aparecem na lista com sua contagem, o que
-// torna o cadastro errado visivel para quem pode corrigi-lo.
-//
-// A normalizacao vive em JS, e nao em SQL, porque a mesma consulta roda em
-// MariaDB e em PostgreSQL — ver a nota em core/status-counts.ts.
+// A maquinaria de agrupamento (por que TRACKMAX e TRACK MAX viram um grupo so,
+// e por que TRACMAX nao) vive em core/facetas.ts, compartilhada com as demais
+// listagens que filtram por texto livre. Aqui fica so o que e do rastreador:
+// quais campos ganham seletor e como eles entram no `where`.
 
 /** Campos de texto livre que ganham filtro por valor. */
 export type CampoFacetado = 'fabricante' | 'modelo'
 
-export interface Grupo {
-  /** Identificador estavel do grupo, usado como valor do filtro. */
-  chave: string
-  /** Como o grupo se apresenta: a grafia mais usada entre suas variantes. */
-  rotulo: string
-  total: number
-  /** Toda grafia crua que cai neste grupo. */
-  variantes: string[]
-  /** Ha registro com o campo nulo neste grupo. */
-  temNulo: boolean
-}
+// Reexportados: os testes deste modulo e o resto do sistema ja os buscavam
+// aqui, e o caminho continua valendo depois da mudanca de casa.
+export { chaveDoGrupo, GRUPO_VAZIO, agruparLinhas } from '../../core/facetas.js'
+export type { Grupo, LinhaContada } from '../../core/facetas.js'
 
-/**
- * Reduz uma grafia ao seu grupo: sem acento, sem caixa, sem espaco nem
- * pontuacao. "Track Max" e "TRACKMAX" chegam ao mesmo lugar; "TRACMAX", nao.
- */
-export function chaveDoGrupo(valor: unknown): string {
-  return String(valor ?? '')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toUpperCase()
-    .replace(/[^A-Z0-9]/g, '')
-}
-
-/** Valor do filtro para os registros sem o campo preenchido. */
-export const GRUPO_VAZIO = '__vazio__'
-const ROTULO_VAZIO = '(nao informado)'
-
-/** Uma linha do `GROUP BY`: o valor cru e quantos registros tem aquele valor. */
-export interface LinhaContada {
-  valor: string | null
-  total: number
-}
-
-/**
- * Junta as grafias em grupos. Separado da consulta por ser a parte que pode
- * errar em silencio — contar a mais, contar a menos, escolher o rotulo errado
- * — e a unica testavel sem banco.
- */
-export function agruparLinhas(linhas: LinhaContada[]): Grupo[] {
-  type EmMontagem = Grupo & { maiorVariante: number }
-  const porChave = new Map<string, EmMontagem>()
-
-  for (const { valor: cru, total } of linhas) {
-    const bruta = chaveDoGrupo(cru)
-    const chave = bruta === '' ? GRUPO_VAZIO : bruta
-
-    let grupo = porChave.get(chave)
-    if (!grupo) {
-      grupo = {
-        chave,
-        rotulo: chave === GRUPO_VAZIO ? ROTULO_VAZIO : String(cru ?? ''),
-        total: 0,
-        variantes: [],
-        temNulo: false,
-        maiorVariante: -1,
-      }
-      porChave.set(chave, grupo)
-    }
-
-    grupo.total += total
-    if (cru == null) grupo.temNulo = true
-    else grupo.variantes.push(cru)
-
-    // O rotulo e a grafia mais frequente: quem le a lista ve TRACKMAX (336
-    // registros), nao TRCACKMAX (1), embora as duas caiam no mesmo grupo.
-    if (chave !== GRUPO_VAZIO && cru != null && total > grupo.maiorVariante) {
-      grupo.maiorVariante = total
-      grupo.rotulo = cru
-    }
-  }
-
-  return [...porChave.values()]
-    .map(({ maiorVariante: _descartado, ...grupo }) => grupo)
-    // Maior primeiro: o filtro util fica no topo, e a cauda de erros de
-    // digitacao no fim, onde denuncia o cadastro a arrumar.
-    .sort((a, b) => b.total - a.total || a.rotulo.localeCompare(b.rotulo, 'pt-BR'))
-}
-
-/**
- * Os grupos existentes num recorte, com quantos registros cada um tem.
- * Uma consulta agregada — o custo nao acompanha o tamanho da tabela.
- */
+/** Os grupos existentes num recorte, com quantos registros cada um tem. */
 async function agrupar(campo: CampoFacetado, where: Prisma.devicesWhereInput): Promise<Grupo[]> {
-  const linhas = await prisma.devices.groupBy({
-    by: [campo],
-    where,
-    _count: { _all: true },
-  })
-
-  return agruparLinhas(
-    linhas.map((linha) => ({
-      valor: (linha as Record<string, unknown>)[campo] as string | null,
-      total: Number((linha._count as { _all: number } | undefined)?._all ?? 0),
-    }))
-  )
+  return agruparCampo(prisma.devices as unknown as DelegadoAgrupavel, campo, where)
 }
 
-/** Nenhum registro casa com isto. Usado quando o grupo pedido nao existe. */
-const NADA: Prisma.devicesWhereInput = { id: BigInt(-1) }
-
 /**
- * Condicao para "este campo pertence a este grupo". Precisa listar as
- * variantes: no banco elas continuam sendo textos diferentes.
+ * Condicao para "este campo pertence a este grupo". Os grupos se formam SEMPRE
+ * no tenant inteiro: formados no recorte ja filtrado, o proprio filtro mudaria
+ * a definicao do grupo que ele aplica.
  */
 async function condicaoDoGrupo(
   campo: CampoFacetado,
   tenantId: number,
   chave: string
 ): Promise<Prisma.devicesWhereInput> {
-  const grupos = await agrupar(campo, { tenant_id: BigInt(tenantId) })
-  const grupo = grupos.find((g) => g.chave === chave)
-  // Grupo inexistente (link antigo, cadastro corrigido depois) nao pode virar
-  // filtro ignorado: sem condicao alguma a lista viria inteira, como se nada
-  // estivesse filtrado. Vem vazia, que e a resposta honesta.
-  if (!grupo) return NADA
-
-  const alternativas: Prisma.devicesWhereInput[] = []
-  if (grupo.variantes.length) {
-    alternativas.push({ [campo]: { in: grupo.variantes } } as Prisma.devicesWhereInput)
-  }
-  if (grupo.temNulo) {
-    alternativas.push({ [campo]: null } as Prisma.devicesWhereInput)
-  }
-  return alternativas.length ? { OR: alternativas } : NADA
+  return condicaoDoGrupoGenerica(
+    prisma.devices as unknown as DelegadoAgrupavel,
+    campo,
+    { tenant_id: BigInt(tenantId) },
+    chave
+  ) as Promise<Prisma.devicesWhereInput>
 }
 
 export interface FiltrosDeBusca {

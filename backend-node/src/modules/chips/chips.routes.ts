@@ -7,7 +7,7 @@ import { requireTenant } from '../../middleware/tenant.js'
 import { requireProfile } from '../../middleware/profile.js'
 import { paginationSchema } from '../../utils/pagination.js'
 import { success, paginated, errors } from '../../core/response.js'
-import { statusCounts } from '../../core/status-counts.js'
+import * as svc from './chips.service.js'
 
 export const chipsRouter = Router()
 chipsRouter.use('/chips', requireAuth, requireTenant, requireProfile('admin', 'supervisor'))
@@ -15,10 +15,17 @@ chipsRouter.use('/chips', requireAuth, requireTenant, requireProfile('admin', 's
 const FILLABLE = ['iccid', 'numero', 'linha', 'operadora', 'multioperadora', 'fornecedor', 'valor', 'pacote_dados', 'apn'] as const
 const UPDATABLE = [...FILLABLE, 'status'] as const
 
-const listSchema = paginationSchema.extend({
+// `operadora` e `fornecedor` chegam como CHAVE DE GRUPO (ver chips.service),
+// nao como o texto que aparece na tela: e a chave que junta TRACK MAX e
+// TRACKMAX no mesmo filtro.
+const filtrosSchema = z.object({
   search: z.string().optional(),
   status: z.string().optional(),
+  operadora: z.string().optional(),
+  fornecedor: z.string().optional(),
 })
+
+const listSchema = paginationSchema.merge(filtrosSchema)
 
 const createSchema = z.object({
   iccid: z.string().min(1).max(30),
@@ -51,29 +58,21 @@ function pick<K extends string>(input: Record<string, unknown>, fields: readonly
 
 chipsRouter.get('/chips', async (req, res, next) => {
   try {
-    const tenantId = tid(req)
     const params = listSchema.parse(req.query)
-    const where: Prisma.chipsWhereInput = { tenant_id: BigInt(tenantId) }
-    if (params.search) {
-      where.OR = [
-        { iccid: { contains: params.search } },
-        { numero: { contains: params.search } },
-        { linha: { contains: params.search } },
-        { operadora: { contains: params.search } },
-        { fornecedor: { contains: params.search } },
-      ]
-    }
-    if (params.status) where.status = params.status
+    const r = await svc.list({ tenantId: tid(req), ...params })
+    paginated(res, r.items, r.total, params.page, params.per_page, { counts: r.counts })
+  } catch (e) { next(e) }
+})
 
-    const [total, items, counts] = await Promise.all([
-      prisma.chips.count({ where }),
-      prisma.chips.findMany({
-        where, orderBy: { created_at: 'desc' },
-        skip: (params.page - 1) * params.per_page, take: params.per_page,
-      }),
-      statusCounts(prisma, 'chips', tenantId, ['disponivel', 'em_uso', 'cancelado', 'defeito']),
-    ])
-    paginated(res, items, total, params.page, params.per_page, { counts })
+/**
+ * Opcoes dos seletores de operadora, fornecedor e status, com a contagem de
+ * cada uma dentro do recorte atual. Separado da listagem porque a tela so
+ * precisa refaze-lo quando um filtro muda, nao a cada troca de pagina.
+ */
+chipsRouter.get('/chips/facets', async (req, res, next) => {
+  try {
+    const params = filtrosSchema.parse(req.query)
+    success(res, await svc.facets({ tenantId: tid(req), ...params }))
   } catch (e) { next(e) }
 })
 

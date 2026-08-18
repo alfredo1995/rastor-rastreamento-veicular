@@ -11,6 +11,25 @@ const columns = [
   { key: 'status', label: 'Status' },
 ]
 
+/**
+ * Seletores acima da tabela. `optionsKey` e o nome da lista em /chips/facets.
+ *
+ * Operadora e fornecedor sao texto livre no cadastro: o mesmo fornecedor
+ * aparece como TRACK MAX e TRACKMAX. O backend agrupa as grafias, entao cada
+ * opcao aqui ja traz todos os chips daquele fornecedor, e nao so os de uma
+ * das grafias.
+ *
+ * Status repete os cartoes contadores de proposito: os dois escrevem o MESMO
+ * filtro, entao escolher pelo cartao marca a lista suspensa e vice-versa —
+ * com a diferenca de que a lista mostra tambem status fora dos quatro
+ * cartoes, se houver algum no banco.
+ */
+const FILTROS_DE_VALOR = [
+  { key: 'operadora', label: 'Operadora', optionsKey: 'operadoras' },
+  { key: 'fornecedor', label: 'Fornecedor', optionsKey: 'fornecedores' },
+  { key: 'status', label: 'Status', optionsKey: 'status' },
+]
+
 const formFields = [
   { key: 'linha', label: 'Linha', mask: 'phone', maxDigits: 11, placeholder: '(00) 00000-0000' },
   { key: 'iccid', label: 'ICCID', required: true },
@@ -26,5 +45,20 @@ const formFields = [
 ]
 
 export default function Chips() {
-  return <CrudPage title="Chips" pageIcon="CH" pageColor="pink" endpoint="/chips" columns={columns} formFields={formFields} statusFilters={STATUS_FILTERS_CHIPS} />
+  return (
+    <CrudPage
+      title="Chips"
+      pageIcon="CH"
+      pageColor="pink"
+      endpoint="/chips"
+      columns={columns}
+      formFields={formFields}
+      statusFilters={STATUS_FILTERS_CHIPS}
+      // As opcoes saem do que existe cadastrado, nao de uma lista fixa: quem
+      // opera troca de operadora e de fornecedor sem passar por aqui, e uma
+      // lista escrita a mao envelheceria no primeiro lote novo.
+      facetsEndpoint="/chips/facets"
+      facetFilters={FILTROS_DE_VALOR}
+    />
+  )
 }
