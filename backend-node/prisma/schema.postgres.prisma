@@ -468,6 +468,9 @@ model device_assignments {
 model chips {
   id              BigInt    @id @default(autoincrement())
   tenant_id       BigInt
+  /// Rastreador em que este chip esta. A montagem com veiculo vive em
+  /// device_assignments; isto aqui e so "o chip esta dentro deste aparelho".
+  device_id       BigInt? 
   iccid           String?   @db.VarChar(30)
   numero          String?   @db.VarChar(20)
   telefone        String?   @db.VarChar(20)

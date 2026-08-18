@@ -139,5 +139,24 @@ export async function list(p: ListParams) {
     }),
     statusCounts(prisma, 'chips', p.tenantId, [...STATUS_DE_CHIP]),
   ])
-  return { items, total, counts }
+
+  // O rastreador de cada chip vem numa segunda consulta, so para os da PAGINA:
+  // sao no maximo algumas dezenas de ids, e o vinculo nao existe como relacao
+  // no Prisma (device_id e coluna solta, sem chave estrangeira declarada).
+  // Sem isto o vinculo seria invisivel na tela — gravado e mudo.
+  const idsDeRastreador = [...new Set(items.map((c) => c.device_id).filter((id): id is bigint => id !== null))]
+  const rastreadores = idsDeRastreador.length
+    ? await prisma.devices.findMany({
+        where: { id: { in: idsDeRastreador }, tenant_id: BigInt(p.tenantId) },
+        select: { id: true, imei: true, modelo: true },
+      })
+    : []
+  const porId = new Map(rastreadores.map((d) => [String(d.id), d]))
+
+  const comRastreador = items.map((c) => {
+    const d = c.device_id === null ? null : porId.get(String(c.device_id))
+    return { ...c, rastreador_imei: d?.imei ?? null, rastreador_modelo: d?.modelo ?? null }
+  })
+
+  return { items: comRastreador, total, counts }
 }

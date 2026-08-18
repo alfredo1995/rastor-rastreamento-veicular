@@ -1,5 +1,8 @@
+import { useState } from 'react'
 import CrudPage from '../components/CrudPage'
+import VincularChips from '../components/VincularChips'
 import { STATUS_FILTERS_CHIPS } from '../utils/statusFilters'
+import { Toast } from '../utils/ui'
 
 const columns = [
   { key: 'linha', label: 'Linha' },
@@ -8,6 +11,9 @@ const columns = [
   { key: 'fornecedor', label: 'Fornecedor' },
   { key: 'valor', label: 'Valor', money: true },
   { key: 'pacote_dados', label: 'Pacote Dados' },
+  // Em que rastreador este chip esta. Vem da listagem (rastreador_imei); sem
+  // esta coluna o vinculo ficaria gravado e invisivel.
+  { key: 'rastreador_imei', label: 'Rastreador' },
   { key: 'status', label: 'Status' },
 ]
 
@@ -46,7 +52,11 @@ const formFields = [
 ]
 
 export default function Chips() {
+  const [vincularAberto, setVincularAberto] = useState(false)
+  const [aviso, setAviso] = useState('')
+
   return (
+    <>
     <CrudPage
       title="Chips"
       pageIcon="CH"
@@ -60,6 +70,26 @@ export default function Chips() {
       // lista escrita a mao envelheceria no primeiro lote novo.
       facetsEndpoint="/chips/facets"
       facetFilters={FILTROS_DE_VALOR}
+      headerActions={({ recarregar }) => (
+        <>
+          <button className="ios-btn ios-btn-secondary" onClick={() => setVincularAberto(true)}>
+            Vincular a rastreadores
+          </button>
+          <VincularChips
+            aberto={vincularAberto}
+            onFechar={() => setVincularAberto(false)}
+            onPronto={(msg) => {
+              setAviso(msg)
+              setTimeout(() => setAviso(''), 5000)
+              // A lista e os seletores precisam refletir o vinculo na hora: o
+              // chip acabou de mudar de status e ganhou rastreador.
+              recarregar()
+            }}
+          />
+        </>
+      )}
     />
+    <Toast message={aviso} />
+    </>
   )
 }

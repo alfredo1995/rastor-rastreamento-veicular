@@ -8,6 +8,7 @@ import { requireProfile } from '../../middleware/profile.js'
 import { paginationSchema } from '../../utils/pagination.js'
 import { success, paginated, errors } from '../../core/response.js'
 import * as svc from './chips.service.js'
+import * as vinculo from './chips.vinculo.js'
 
 export const chipsRouter = Router()
 chipsRouter.use('/chips', requireAuth, requireTenant, requireProfile('admin', 'supervisor'))
@@ -74,6 +75,44 @@ chipsRouter.get('/chips/facets', async (req, res, next) => {
   try {
     const params = filtrosSchema.parse(req.query)
     success(res, await svc.facets({ tenantId: tid(req), ...params }))
+  } catch (e) { next(e) }
+})
+
+/**
+ * Os dois lados disponiveis para parear: chip sem rastreador e rastreador sem
+ * chip.
+ */
+chipsRouter.get('/chips/para-vincular', async (req, res, next) => {
+  try {
+    success(res, await vinculo.paraVincular(tid(req)))
+  } catch (e) { next(e) }
+})
+
+const paresSchema = z.object({
+  pares: z.array(z.object({
+    chip_id: z.coerce.number().int().positive(),
+    device_id: z.coerce.number().int().positive(),
+  })).min(1).max(500),
+})
+
+/**
+ * Vincula chips a rastreadores em lote.
+ *
+ * Tudo ou nada: um lote gravado pela metade deixaria quem esta na bancada sem
+ * saber quais dos vinte passaram.
+ */
+chipsRouter.post('/chips/vinculos', async (req, res, next) => {
+  try {
+    const { pares } = paresSchema.parse(req.body ?? {})
+    const r = await vinculo.vincular(tid(req), pares)
+    success(res, r, `${r.vinculados} chip(s) vinculado(s).`, 201)
+  } catch (e) { next(e) }
+})
+
+chipsRouter.delete('/chips/:id/vinculo', async (req, res, next) => {
+  try {
+    const r = await vinculo.desvincular(tid(req), Number(req.params.id))
+    success(res, r, 'Chip desvinculado do rastreador.')
   } catch (e) { next(e) }
 })
 
