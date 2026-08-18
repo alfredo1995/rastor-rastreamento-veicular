@@ -295,7 +295,22 @@ export async function sincronizarDaPlataforma(tenantId: number): Promise<Resulta
     throw errors.unprocessable(`Falha ao consultar a plataforma: HTTP ${resposta.http_code ?? '?'}`)
   }
 
-  const leitura = catalogoDosDispositivos(resposta.data as Array<Record<string, unknown>>)
+  return sincronizarModelos(resposta.data as Array<Record<string, unknown>>, tenantId)
+}
+
+/**
+ * O mesmo trabalho, a partir de uma leva de dispositivos JA LIDA.
+ *
+ * A sincronizacao completa le `/api/devices` uma vez e passa a lista adiante;
+ * sem esta porta, o catalogo so entraria por quem clicasse no botao da tela —
+ * que foi exatamente o que aconteceu: o codigo estava publicado havia horas e
+ * os modelos da empresa continuavam faltando porque ninguem tinha clicado.
+ */
+export async function sincronizarModelos(
+  brutos: Array<Record<string, unknown>>,
+  tenantId: number
+): Promise<ResultadoDaSincronizacao> {
+  const leitura = catalogoDosDispositivos(brutos)
 
   // Uma consulta so: o catalogo tem dezenas de linhas, e uma busca por modelo
   // seriam dezenas de idas ao banco para responder a mesma pergunta.

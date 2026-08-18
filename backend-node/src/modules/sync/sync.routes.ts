@@ -15,6 +15,8 @@ import {
 } from './sync.mapeamento.js'
 import { dadosDoCliente } from './sync.cliente.js'
 import { dadosDaCerca, coordenadasEmJson } from './sync.geocerca.js'
+import { sincronizarModelos } from '../device-models/device-models.service.js'
+import { chaveDoModeloLocal } from '../device-models/device-models.catalogo.js'
 
 export const syncRouter = Router()
 syncRouter.use('/sync', requireAuth, requireTenant, requireProfile('admin'))
@@ -80,7 +82,14 @@ async function gravarDispositivo(
   tx: Prisma.TransactionClient,
   tenantId: bigint,
   bruto: Record<string, unknown>,
-  c: Contagem
+  c: Contagem,
+  /**
+   * Modelo cadastrado por chave (fabricante + nome normalizados). Sem ele o
+   * rastreador guarda o modelo so como TEXTO e o cadastro de Modelos fica ao
+   * lado, sem ninguem apontando para ele — a coluna "aparelhos" de cada modelo
+   * mostrava zero com 402 rastreadores no parque.
+   */
+  modelosPorChave?: Map<string, bigint>
 ): Promise<ResultadoGravacao> {
   const m = dadosDoDispositivo(bruto)
   const agora = new Date()
@@ -146,8 +155,12 @@ async function gravarDispositivo(
   let deviceId: bigint | null = null
   if (m.rastreador) {
     const { imei, ...resto } = m.rastreador
+    const modeloId = modelosPorChave?.get(
+      chaveDoModeloLocal(m.rastreador.fabricante, m.rastreador.modelo)
+    )
     const dadosDevice = {
       ...resto,
+      ...(modeloId ? { device_model_id: modeloId } : {}),
       com_chip: chipId ? 1 : 0,
       status: 'instalado',
       updated_at: agora,
@@ -288,8 +301,9 @@ export async function gravarDispositivos(
   tenantId: bigint
 ): Promise<Contagem> {
   const c = contagemZerada()
+  const modelosPorChave = await mapaDeModelos(Number(tenantId))
   await prisma.$transaction(async (tx) => {
-    for (const d of brutos) await gravarDispositivo(tx, tenantId, d, c)
+    for (const d of brutos) await gravarDispositivo(tx, tenantId, d, c, modelosPorChave)
   }, {
     // O padrao do Prisma e 5s. Uma base real tem centenas de dispositivos e
     // cada um faz varias consultas: com o padrao, a importacao morre no meio
@@ -361,6 +375,29 @@ export async function gravarGeocercas(
   }, { timeout: 120_000, maxWait: 10_000 })
 
   return { criadas, atualizadas, ignoradas }
+}
+
+/**
+ * Os modelos cadastrados, por chave de comparacao, para ligar cada rastreador
+ * ao seu. Uma consulta so: o catalogo tem dezenas de linhas e a leva, centenas
+ * de aparelhos.
+ */
+async function mapaDeModelos(tenantId: number): Promise<Map<string, bigint>> {
+  const modelos = await prisma.device_models.findMany({
+    where: { OR: [{ tenant_id: BigInt(tenantId) }, { tenant_id: null }] },
+    select: { id: true, nome: true, modelo: true, fabricante: true },
+  })
+  const mapa = new Map<string, bigint>()
+  for (const m of modelos) {
+    // `nome` e o rotulo e `modelo` a variante; o catalogo do seed preencheu so
+    // `modelo`, entao os dois viram chave.
+    for (const candidato of [m.nome, m.modelo]) {
+      if (!candidato) continue
+      const chave = chaveDoModeloLocal(m.fabricante, candidato)
+      if (!mapa.has(chave)) mapa.set(chave, m.id)
+    }
+  }
+  return mapa
 }
 
 /** POST /sync/geofences — traz so as geocercas. */
@@ -560,9 +597,21 @@ syncRouter.post('/sync/execute', async (req, res, next) => {
       }
     }
 
-    // 2. devices -> vehicles + devices + chips
+    // 2. devices -> modelos, depois veiculos + rastreadores + chips
     const devicesRes = await traccar.getAllDevices()
     if (devicesRes.success && Array.isArray(devicesRes.data)) {
+      // O catalogo vem ANTES dos aparelhos, para que cada rastreador ja
+      // encontre o seu modelo cadastrado e possa apontar para ele.
+      try {
+        const m = await sincronizarModelos(devicesRes.data as Array<Record<string, unknown>>, tenantId)
+        results.modelos = {
+          total: m.modelos_na_plataforma, created: m.criados, updated: m.atualizados,
+          label: 'Modelos de rastreador',
+        }
+      } catch (err) {
+        results.modelos = { status: 'error', message: err instanceof Error ? err.message : String(err) }
+      }
+
       try {
         const c = await gravarDispositivos(devicesRes.data as Array<Record<string, unknown>>, tid_bn)
         results.devices = {
