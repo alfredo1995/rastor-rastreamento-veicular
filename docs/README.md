@@ -1,3 +1,6 @@
+<img width="1587" height="720" alt="image" src="https://github.com/user-attachments/assets/11e5c2aa-277d-4994-b062-9c0e4b7f1a43" />
+
+
 # 🛠️ Documentação Técnica — RASTOR
 
 > **Produto do TrackMax Hub de Soluções**  
