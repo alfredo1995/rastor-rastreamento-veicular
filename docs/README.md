@@ -1,4 +1,4 @@
-<img width="1587" height="720" alt="image" src="https://github.com/user-attachments/assets/11e5c2aa-277d-4994-b062-9c0e4b7f1a43" />
+<img width="1568" height="669" alt="rastor-demonstracao-plataforma" src="https://github.com/user-attachments/assets/c6cf6c11-e74f-4b26-b3f0-42bd862fb4b4" />
 
 
 # 🛠️ Documentação Técnica — RASTOR
