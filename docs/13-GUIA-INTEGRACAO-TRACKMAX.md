@@ -182,6 +182,27 @@ Somente leitura: `status`, `lastUpdate`, `positionId`, `geofenceIds`, `dataCadas
 > **`calendarId` e `expirationTime` NÃO existem no Device deste fork.** Enviá-los produz
 > `400 Unrecognized field`. Quem copia o schema da documentação oficial 4.11 quebra toda edição.
 
+#### 4.1.1 O que o Device **não** tem
+
+Levantado sobre os 402 dispositivos de uma base real (18/08/2026). Vale
+registrar porque cada um destes já custou uma busca:
+
+| Procurado | Situação | Consequência |
+|---|---|---|
+| `protocol` | **não existe** no Device deste fork | o protocolo do modelo (gt06, suntech) não vem da plataforma; é preenchimento manual no RASTOR |
+| pacote de dados do chip | **nenhum campo** com MB/GB, nem em `attributes` | os 376 chips ficam sem pacote até alguém informar |
+| tipo do rastreador | não existe | `category` é do **veículo** (car, truck, tractor…), não do aparelho: o mesmo TRACKMAX 4G aparece em carro, caminhão e trator |
+
+E uma armadilha de leitura: nos dispositivos **sem** `hardware` (22 na base
+real), o campo `model` costuma trazer a descrição do VEÍCULO — "JD 6125J 02
+2024 SANTA MARIA", "1987 PRATA". Cair para `model` quando falta `hardware`
+cadastraria isso como modelo de rastreador; foi o erro que o mapeamento do sync
+já teve de desfazer uma vez.
+
+Campos que a integração usa e existem: `hardware` (modelo do rastreador),
+`vendor` (fabricante), `icc` (chip dentro do aparelho), `operator` (operadora),
+`imeiequipamento`, `geofenceIds`.
+
 ### 4.2 Group / Cliente (`/api/groups`)
 
 Obrigatório: `name`. As colunas são **minúsculas**, sem camelCase:
