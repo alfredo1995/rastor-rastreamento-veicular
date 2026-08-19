@@ -1,8 +1,70 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import MapaDispositivos from '../components/MapaDispositivos'
 import api from '../services/api'
 
 const MAX_MAP_DEVICES = 10
+
+/**
+ * Frescor das posições.
+ *
+ * Um mapa parado tem exatamente a mesma cara de um mapa atual — foi assim que
+ * esta tela passou dois dias mostrando onde os veículos estavam anteontem, sem
+ * nada avisando. A rotina automática busca posições a cada 120s; quando ela
+ * falha (plataforma fora do ar, credencial vencida, worker desligado) o mapa
+ * volta a envelhecer em silêncio. Estes limites existem para que isso apareça.
+ *
+ * `updated_at` é quando NÓS gravamos a posição, não a hora do aparelho. É ele
+ * que responde "a sincronização está viva?". Um veículo desligado há uma
+ * semana tem `data_hora` antiga e `updated_at` recente — e está tudo certo.
+ */
+const FRESCOR_EM_DIA_MIN = 5
+const FRESCOR_ATRASADO_MIN = 30
+
+/** Com que frequência a tela busca posições novas, em ms. */
+const INTERVALO_RECARGA_MS = 60_000
+/** Com que frequência o rótulo "há X min" é recalculado, em ms. */
+const INTERVALO_RELOGIO_MS = 30_000
+
+function minutosDesde(iso, agora) {
+  if (!iso) return null
+  const t = new Date(iso).getTime()
+  if (Number.isNaN(t)) return null
+  return Math.max(0, Math.floor((agora - t) / 60000))
+}
+
+function textoDeIdade(minutos) {
+  if (minutos === null) return 'sem data'
+  if (minutos < 1) return 'agora há pouco'
+  if (minutos < 60) return `há ${minutos} min`
+  const horas = Math.floor(minutos / 60)
+  if (horas < 24) return `há ${horas} h`
+  const dias = Math.floor(horas / 24)
+  return `há ${dias} dia${dias > 1 ? 's' : ''}`
+}
+
+/**
+ * Estado da sincronização, a partir da posição gravada mais recentemente.
+ * A rota já devolve ordenado por `updated_at` desc, mas o máximo é calculado
+ * aqui para não depender dessa ordem continuar valendo.
+ */
+function frescorDasPosicoes(positions, agora) {
+  if (positions.length === 0) return null
+
+  const maisRecente = positions.reduce((maior, p) => {
+    const t = p.updated_at ? new Date(p.updated_at).getTime() : 0
+    return t > maior ? t : maior
+  }, 0)
+  if (!maisRecente) return null
+
+  const minutos = minutosDesde(new Date(maisRecente).toISOString(), agora)
+  if (minutos <= FRESCOR_EM_DIA_MIN) {
+    return { nivel: 'ok', cor: 'var(--color-green)', rotulo: 'Posições em dia', minutos }
+  }
+  if (minutos <= FRESCOR_ATRASADO_MIN) {
+    return { nivel: 'atraso', cor: 'var(--color-orange)', rotulo: 'Posições atrasando', minutos }
+  }
+  return { nivel: 'parado', cor: 'var(--color-red)', rotulo: 'Posições PARADAS', minutos }
+}
 
 export default function Tracking() {
   const [positions, setPositions] = useState([])
@@ -11,6 +73,11 @@ export default function Tracking() {
   const [selected, setSelected] = useState([])
   const [showMap, setShowMap] = useState(false)
   const [search, setSearch] = useState('')
+
+  // Relógio próprio. Sem ele o rótulo "há 2 min" congelaria junto com a aba
+  // aberta e continuaria dizendo "2 min" uma hora depois — a mesma mentira que
+  // o indicador existe para evitar.
+  const [agora, setAgora] = useState(() => Date.now())
 
   useEffect(() => {
     Promise.all([
@@ -22,12 +89,29 @@ export default function Tracking() {
     }).finally(() => setLoading(false))
   }, [])
 
+  // Busca posições sem piscar a tela. Usada pela recarga automática; o botão
+  // "Atualizar" mostra o estado de carregando porque ali o usuário pediu e
+  // espera retorno visível.
+  const buscarPosicoes = useCallback(async () => {
+    try {
+      const r = await api.get('/tracking/positions')
+      setPositions(r.data.data || [])
+    } catch {
+      // Falha de rede não pode limpar o que está na tela: o indicador de
+      // frescor vai envelhecer sozinho e denunciar que parou de atualizar.
+    }
+    setAgora(Date.now())
+  }, [])
+
+  useEffect(() => {
+    const recarga = setInterval(buscarPosicoes, INTERVALO_RECARGA_MS)
+    const relogio = setInterval(() => setAgora(Date.now()), INTERVALO_RELOGIO_MS)
+    return () => { clearInterval(recarga); clearInterval(relogio) }
+  }, [buscarPosicoes])
+
   function refresh() {
     setLoading(true)
-    api.get('/tracking/positions')
-      .then(r => setPositions(r.data.data || []))
-      .catch(() => {})
-      .finally(() => setLoading(false))
+    buscarPosicoes().finally(() => setLoading(false))
   }
 
   function toggleSelect(pos) {
@@ -57,6 +141,7 @@ export default function Tracking() {
   })
 
   const selectedWithCoords = selected.filter(p => p.latitude && p.longitude)
+  const frescor = frescorDasPosicoes(positions, agora)
 
   return (
     <div>
@@ -72,12 +157,46 @@ export default function Tracking() {
         </div>
       </div>
 
-      {status && (
-        <div className="ios-card" style={{ padding: 16, marginBottom: 16 }}>
-          <span className={`ios-badge ${status.connected ? 'ios-badge-green' : 'ios-badge-red'}`}>
-            {status.connected ? 'Traccar Conectado' : 'Traccar Desconectado'}
-          </span>
-          <span style={{ marginLeft: 10, fontSize: 14, color: 'var(--color-text-secondary)' }}>{status.message}</span>
+      {(status || frescor) && (
+        <div className="ios-card" style={{ padding: 16, marginBottom: 16, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+          {status && (
+            <>
+              <span className={`ios-badge ${status.connected ? 'ios-badge-green' : 'ios-badge-red'}`}>
+                {status.connected ? 'Traccar Conectado' : 'Traccar Desconectado'}
+              </span>
+              <span style={{ fontSize: 14, color: 'var(--color-text-secondary)' }}>{status.message}</span>
+            </>
+          )}
+
+          {frescor && (
+            <div style={{
+              display: 'flex', alignItems: 'center', gap: 8, marginLeft: 'auto',
+              padding: '6px 12px', borderRadius: 8,
+              background: frescor.nivel === 'ok' ? 'rgba(52,199,89,0.10)'
+                : frescor.nivel === 'atraso' ? 'rgba(255,149,0,0.12)' : 'rgba(255,59,48,0.12)',
+            }}>
+              <span style={{ width: 9, height: 9, borderRadius: 5, background: frescor.cor, flexShrink: 0 }} />
+              <span style={{ fontSize: 14, fontWeight: 600, color: frescor.cor }}>{frescor.rotulo}</span>
+              <span style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
+                última {textoDeIdade(frescor.minutos)}
+              </span>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Só aparece quando há motivo: mapa parado é o defeito que esta tela
+          precisa denunciar, e o operador tem que saber onde olhar. */}
+      {frescor?.nivel === 'parado' && (
+        <div style={{
+          padding: '12px 16px', marginBottom: 16, borderRadius: 10,
+          background: 'rgba(255,59,48,0.08)', border: '1px solid rgba(255,59,48,0.25)',
+          fontSize: 13, color: 'var(--color-text)', lineHeight: 1.6,
+        }}>
+          <strong style={{ color: 'var(--color-red)' }}>As posições abaixo não são as atuais.</strong>{' '}
+          A última chegou {textoDeIdade(frescor.minutos)} e a busca automática roda a cada 2 minutos —
+          ou seja, ela não está conseguindo falar com a plataforma de rastreamento.
+          Confira o estado da rotina em <em>Gestão → Automações</em>, e a credencial em <em>Rastreamento → Sincronização</em>.
         </div>
       )}
 
@@ -126,7 +245,7 @@ export default function Tracking() {
                 <th>Longitude</th>
                 <th>Velocidade</th>
                 <th>Ignição</th>
-                <th>Atualizado</th>
+                <th>Última posição</th>
               </tr>
             </thead>
             <tbody>
@@ -163,8 +282,15 @@ export default function Tracking() {
                         {p.ignicao ? 'ON' : 'OFF'}
                       </span>
                     </td>
-                    <td style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
-                      {p.updated_at ? new Date(p.updated_at).toLocaleString('pt-BR') : '-'}
+                    {/* `data_hora` e a hora do APARELHO — quando o veiculo
+                        esteve ali. A coluna mostrava `updated_at`, a hora em
+                        que a sincronizacao gravou, e por isso TODAS as linhas
+                        exibiam o mesmo horario: parecia que a frota inteira
+                        havia reportado no mesmo instante. Um veiculo parado ha
+                        dias precisa aparecer com data de dias atras; o frescor
+                        da sincronizacao vive no indicador do topo. */}
+                    <td style={{ fontSize: 13, color: 'var(--color-text-secondary)', whiteSpace: 'nowrap' }}>
+                      {p.data_hora ? new Date(p.data_hora).toLocaleString('pt-BR') : '-'}
                     </td>
                   </tr>
                 )
