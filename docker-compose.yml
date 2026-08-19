@@ -8,6 +8,16 @@ services:
   mariadb:
     image: mariadb:10.11
     container_name: rastor-db
+    # Log com teto. Sem isto o arquivo do container cresce sem limite ate
+    # encher o disco — e o agendador escreve a cada 30s, entao cresce sempre.
+    # Fica no compose, e nao em /etc/docker/daemon.json, porque o daemon e
+    # compartilhado: mexer nele mudaria o log dos outros sites deste servidor
+    # e exigiria reiniciar TODOS os containers do host, inclusive os deles.
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
     restart: unless-stopped
     environment:
       # Sem default de proposito: sem a variavel o container deve recusar subir,
@@ -34,25 +44,37 @@ services:
     networks:
       - rastor
 
-  # Destino da migracao. NAO sobe junto com o resto: esta atras do profile
-  # `postgres` justamente para nao ganhar um banco novo no ar sem alguem
-  # mandar. Para subir:  docker compose --profile postgres up -d postgres
+  # BANCO DE PRODUCAO desde 19/08/2026.
   #
-  # Enquanto DB_PROVIDER=mysql este container e inerte — a api nem abre conexao
-  # com ele. E de proposito: o corte tem que ser uma decisao, nao um efeito
-  # colateral de um `docker compose up`.
+  # Nasceu atras do profile `postgres` para que o corte fosse uma decisao, e
+  # nao efeito colateral de um `docker compose up`. Feito o corte, o profile
+  # saiu: o banco de producao precisa subir junto com o resto — com ele, um
+  # `docker compose up -d` sem `--profile` deixaria a API sem banco.
+  #
+  # O MariaDB continua ao lado, intacto e populado, como plano de volta:
+  # trocar DB_PROVIDER para `mysql` e recriar a api desfaz o corte sem deploy.
   postgres:
     image: postgres:16
     container_name: rastor-pg
-    profiles: ["postgres"]
+    # Log com teto. Sem isto o arquivo do container cresce sem limite ate
+    # encher o disco — e o agendador escreve a cada 30s, entao cresce sempre.
+    # Fica no compose, e nao em /etc/docker/daemon.json, porque o daemon e
+    # compartilhado: mexer nele mudaria o log dos outros sites deste servidor
+    # e exigiria reiniciar TODOS os containers do host, inclusive os deles.
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${PG_USERNAME:-rastor}
       # Sem default de proposito: vazio faz a imagem do postgres recusar a
-      # subir ("superuser password is not specified"), que e o comportamento
-      # certo para quem ligou o profile sem definir a senha. NAO usar `:?`
-      # aqui: o compose interpola o arquivo inteiro ao carregar, entao a
-      # variavel obrigatoria derrubaria tambem o `up` normal, sem o profile.
+      # subir ("superuser password is not specified"). Como este e o banco de
+      # producao, e melhor o container recusar em alto e bom som do que subir
+      # com senha em branco. NAO usar `:?` aqui: o compose interpola o arquivo
+      # inteiro ao carregar, entao a variavel obrigatoria derrubaria qualquer
+      # comando de compose — inclusive `logs` e `ps`, justo quando se precisa.
       POSTGRES_PASSWORD: ${PG_PASSWORD:-}
       POSTGRES_DB: ${PG_DATABASE:-rastor}
       TZ: ${TZ:-America/Sao_Paulo}
@@ -75,6 +97,16 @@ services:
       context: ./backend-node
       dockerfile: Dockerfile
     container_name: rastor-api
+    # Log com teto. Sem isto o arquivo do container cresce sem limite ate
+    # encher o disco — e o agendador escreve a cada 30s, entao cresce sempre.
+    # Fica no compose, e nao em /etc/docker/daemon.json, porque o daemon e
+    # compartilhado: mexer nele mudaria o log dos outros sites deste servidor
+    # e exigiria reiniciar TODOS os containers do host, inclusive os deles.
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
     restart: unless-stopped
     depends_on:
       mariadb:
@@ -156,6 +188,16 @@ services:
   web:
     image: nginx:alpine
     container_name: rastor-web
+    # Log com teto. Sem isto o arquivo do container cresce sem limite ate
+    # encher o disco — e o agendador escreve a cada 30s, entao cresce sempre.
+    # Fica no compose, e nao em /etc/docker/daemon.json, porque o daemon e
+    # compartilhado: mexer nele mudaria o log dos outros sites deste servidor
+    # e exigiria reiniciar TODOS os containers do host, inclusive os deles.
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
     restart: unless-stopped
     depends_on:
       - api
