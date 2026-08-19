@@ -1,0 +1,393 @@
+# Orientação para trabalhar no RASTOR
+
+> As regras de quem mexe neste projeto. Cada uma existe por causa de um defeito
+> que já aconteceu aqui — o motivo vem junto, com `arquivo:linha`, para que
+> ninguém precise aceitar regra por autoridade.
+>
+> Escrito em 19/08/2026, a partir da revisão em [`revisao-2026-08/`](revisao-2026-08/).
+> **Quando código e documento divergirem, o código vence** — e o documento é
+> corrigido no mesmo commit que revelou a divergência.
+
+---
+
+## 0. O mínimo para não se perder
+
+O RASTOR é um **ERP SaaS multi-tenant** para empresas de rastreamento veicular.
+Ele **não recebe posição de GPS**: ele conversa por API com a plataforma de
+rastreamento (Traccar/TrackMax) e cuida de cliente, contrato, fatura, ordem de
+serviço, cobrança e relatório.
+
+Quem está em produção:
+
+| Pasta | O que é | Estado |
+|---|---|---|
+| `backend-node/` | API Node 22 + TypeScript strict + Express 5 + Prisma 5 | **Em produção.** É aqui que se mexe |
+| `frontend/` | Painel React 19 + Vite. O build sai em `public/` | **Em produção** |
+| `public/` | Saída do build do frontend, **versionada** (ver §7.3) | Servida pelo nginx |
+| `mobile/` | App React Native + Expo | Existe, sem testes |
+| `api/` | Backend PHP da era cPanel | **Morto.** Nenhum container o serve. Não mexa |
+| `docs/` | Documentação técnica | Parcialmente desatualizada (ver §9) |
+| `memory/` | Diários de sessão de IA | **Não é documentação.** Ver §10 |
+
+Rodar local está em [`ONBOARDING-DEV.md`](ONBOARDING-DEV.md) §"Rodando local"
+— é a receita correta, mas **o repositório que ele manda clonar está errado**;
+o certo é `alfredo1995/rastor-rastreamento-veicular`, branch `main`.
+
+---
+
+## 1. Antes de escrever qualquer linha
+
+Nesta ordem. A maior parte do retrabalho aqui veio de pular esta seção.
+
+1. **Procure o que já existe.** `grep` pelo nome do conceito, não só pelo nome
+   do arquivo. Já houve duas implementações da montagem do cliente de WhatsApp
+   e duas do bloqueio de rastreador, cada par divergindo no primeiro campo novo.
+2. **Veja o padrão do módulo vizinho.** Este projeto tem dois padrões
+   convivendo (§3.1). Siga o do módulo que você está tocando, não o seu favorito.
+3. **Leia os testes daquele módulo.** Eles dizem o que já está garantido. Em
+   `seguranca.*.test.ts` está o que **não pode** quebrar.
+4. **Confira o banco.** `prisma/schema.prisma` é a estrutura; `prisma/sql/` são
+   os deltas. Os dois podem discordar (§5.2).
+5. **Só então implemente.**
+
+Não crie uma segunda arquitetura porque não achou a primeira em cinco minutos.
+
+---
+
+## 2. Regras invioláveis
+
+Estas cinco não têm exceção. Quebrar qualquer uma delas já causou incidente.
+
+### 2.1 Toda consulta que toca dado de empresa filtra por `tenant_id`
+
+Não existe escopo automático. Não há `prisma.$extends` nem `$use` — o
+`tenant_id` é escrito **à mão em cada query**, e aparece 802 vezes em `src/`
+justamente por isso.
+
+```ts
+// ERRADO — a porta de dois IDOR corrigidos em 19/08/2026
+prisma.device_models.findUnique({ where: { id } })
+
+// CERTO
+prisma.device_models.findFirst({ where: { id, tenant_id: tid } })
+```
+
+**`findUnique` por id é sempre suspeito.** Por definição ele ignora o tenant.
+
+Vale também para **id que chega no corpo**, não só na URL. Em
+`vehicle-assembly.service.ts` os ids de veículo, rastreador e chip vinham no
+`body` e nunca eram conferidos: a montagem gravava na base da concorrência e
+devolvia placa, IMEI, ICCID e nome de cliente da vítima. As checagens de "já
+está ocupado" filtravam por tenant e por isso **não achavam nada** — o que
+fazia o fluxo seguir adiante em vez de barrar.
+
+Quando negar, use a mesma mensagem de "não encontrado" que um id inexistente
+produz. Quem sonda ids não deve distinguir "existe, mas é de outro" de "não
+existe".
+
+### 2.2 Segredo não entra no repositório
+
+Nem em `.sql` de seed, nem em `.sh` de deploy, nem em `.md`, nem em comentário.
+
+Já aconteceu: `deploy/vps/deploy.sh:66-69` **reescreve a senha do super_admin a
+cada deploy** para um valor que está no próprio repositório — anulando a
+proteção que `prisma/seed-base.mjs:56-63` fazia certo. E `public/debug.php`
+era servido em texto puro no domínio de produção com o token dele dentro.
+
+Configuração nova vai para `backend-node/src/config/env.ts` (validada por Zod,
+falha no boot se faltar) **e** para os três arquivos de exemplo:
+`backend-node/.env.example`, `.env.docker.example`,
+`deploy/vps/.env.production.example`.
+
+### 2.3 Variável nova também entra no `docker-compose.yml`
+
+O bloco `environment:` do serviço `api` **enumera as variáveis uma a uma**. O
+que não estiver ali não chega ao container, por mais que exista no `.env` — e
+o código cai no default **em silêncio**, que é a pior forma de uma chave
+falhar. Aconteceu com as `WORKER_*`: ligar a régua pelo `.env` não teria efeito
+nenhum, e quem procurasse o defeito procuraria na régua.
+
+### 2.4 Mudança de estrutura de banco tem arquivo em `prisma/sql/`
+
+Um arquivo por mudança, nome `AAAA-MM-DD-assunto.sql`, **aditivo e
+reaplicável** (`IF NOT EXISTS`), com um cabeçalho explicando o **motivo** — o
+padrão está em qualquer arquivo daquela pasta.
+
+⚠️ **Saiba disto antes de confiar:** hoje o deploy aplica o schema com
+`prisma db push --accept-data-loss` e **nenhum script executa os arquivos de
+`prisma/sql/`**. O que não estiver declarado no `schema.prisma` é desfeito no
+deploy seguinte — sete índices já estão nessa situação. Portanto: **declare a
+mudança no `schema.prisma` também**, sempre. O SQL é o registro; o schema é o
+que sobrevive.
+
+### 2.5 Não altere contrato sem procurar quem consome
+
+Antes de mudar nome de campo, tipo, endpoint, status HTTP, formato de data ou
+shape de payload, procure em: `frontend/`, `mobile/`, integrações, webhooks e
+os testes de contrato (`nucleo.contratos.test.ts`,
+`relatorios.portabilidade.test.ts`). O app mobile aponta para a **mesma API de
+produção** e não é publicado junto com o painel — quebrar contrato derruba o
+app de quem já instalou.
+
+---
+
+## 3. Como o código é escrito aqui
+
+### 3.1 Os dois padrões que convivem
+
+| Padrão | Quantos módulos | Quando usar |
+|---|---|---|
+| `routes` + `controller` + `service` | 16 | Módulo com regra de negócio |
+| Tudo dentro de `.routes.ts` | 35 | Herança. Não crie mais |
+
+35 dos 52 arquivos de rota falam com o Prisma direto. É por isso que a
+complexidade se concentra ali — `integrations.routes.ts:179` tem complexidade
+**45**, e `reports.routes.ts:234` calcula MRR, LTV, CAC e cohort em 153 linhas
+dentro de um handler HTTP.
+
+**Regra prática:** ao mexer num módulo sem service, extraia o pedaço que você
+está tocando. Não refatore o módulo inteiro de uma vez, e não deixe regra nova
+dentro da rota. Regra de negócio precisa ser chamável por um worker e testável
+sem subir o Express — foi exatamente por isso que `dunning.worker.ts` teve de
+nascer separado.
+
+### 3.2 Nome diz o que é
+
+```ts
+const veiculosAtivos = veiculos.filter(v => v.ativo)   // sim
+const d = ..., x = ..., tmp = ..., res2 = ...          // não
+```
+
+Função com nome que não explica o comportamento (`handleData`, `processar`,
+`execute`) é sinal de que ela faz mais de uma coisa.
+
+### 3.3 Comentário explica *por quê*, nunca *o quê*
+
+Este projeto acerta nisso e vale preservar. O bom exemplo é
+`workers/agendador.ts:4-31`: explica por que o agendador está dentro da API e
+não no crontab, e o que se abre mão com isso.
+
+```ts
+// ruim
+counter++   // soma 1
+
+// bom
+// O aparelho reenvia posições antigas ao recuperar conexão. Por isso a
+// ordenação usa o timestamp do GPS, não o horário de recebimento.
+```
+
+Comentário longo é bem-vindo quando registra uma **decisão**. Comentário que
+narra o código é ruído.
+
+### 3.4 Erro nunca some
+
+Nada de `catch {}` vazio — há 4 no frontend e a consulta de CNPJ/CEP falha sem
+sinal nenhum para o usuário. Se você engole uma exceção de propósito, o
+`catch` leva um comentário dizendo por quê.
+
+Use `errors.*` de `core/response.ts` para distinguir validação, autenticação,
+autorização, não encontrado, conflito e erro externo. Erro interno não vai para
+o cliente com stack trace.
+
+### 3.5 Frontend: formatação vem de `utils/`
+
+`utils/formatting.js` e `utils/ui.jsx` existem, e só 8 de 67 arquivos os usam.
+Há 11 cópias de `fmtBRL` e as casas decimais **já divergem** entre
+`Reports.jsx` e `Strategic.jsx` — duas telas mostram o mesmo número diferente.
+Ao tocar numa página, migre-a.
+
+---
+
+## 4. Testes
+
+Rodar: `cd backend-node && npx vitest run` — **653 testes, exigem MariaDB local
+populado** (receita em `ONBOARDING-DEV.md`). O CI roda o mesmo em matriz
+MariaDB × PostgreSQL.
+
+Teste obrigatório quando você mexer em:
+
+1. autenticação e autorização
+2. **isolamento entre empresas** — o teste vive em `seguranca.multitenant.test.ts`
+3. regra financeira (fatura, comissão, régua)
+4. comando que age no veículo do cliente
+5. integração externa
+
+Escreva o teste sobre **comportamento**, não para subir percentual. E ao
+corrigir um defeito de isolamento, o teste confere **no banco** que o dado do
+vizinho não mudou — resposta HTTP negada não prova que nada foi gravado.
+
+Duas armadilhas conhecidas: os testes de IDOR varrem ids **na URL** (não pegam
+id vindo no corpo), e o fixture `dois-tenants.ts` não cria todos os recursos —
+`device_models` não estava lá, e foi por isso que aquele IDOR passou.
+
+Frontend e mobile **não têm teste nenhum**. O CI só faz `build`.
+
+---
+
+## 5. Banco de dados
+
+### 5.1 O que é fonte da verdade
+
+`prisma/schema.prisma` — é ele que o deploy aplica.
+
+### 5.2 O que discorda dele hoje
+
+- `docker/mariadb/init/01_schema.sql` declara **96 foreign keys**; o
+  `schema.prisma` tem **2 relações**. O `db push` desfaz as FKs — a integridade
+  de 63 tabelas depende só da aplicação.
+- 7 índices existem só em `prisma/sql/` e somem a cada deploy, incluindo
+  `uk_chips_device` e `uk_geofences_externo`.
+- Não há UNIQUE de banco para placa, IMEI, ICCID nem CPF — tudo é
+  `findFirst` → `create`, que não resiste a duas execuções simultâneas.
+
+Enquanto isso não for resolvido: **declare no `schema.prisma`**.
+
+### 5.3 Índice
+
+Consulta nova que filtra por `(tenant_id, algo)` precisa de índice composto.
+`statusCounts` roda em 16 listagens e nenhuma tem `(tenant_id, status)`.
+
+---
+
+## 6. Commits
+
+**Conventional Commits, em português.** Os últimos commits do repositório são o
+padrão a seguir:
+
+```
+tipo(escopo): o que mudou, em uma linha
+
+Por que mudou. Qual defeito isso corrige, ou qual necessidade atende.
+O que se abriu mão. O que ficou de fora.
+```
+
+Tipos: `feat` `fix` `refactor` `docs` `test` `perf` `security` `chore` `build` `ci`
+
+- Um commit = uma mudança lógica. Não misture frontend, backend, banco e
+  documentação de assuntos diferentes no mesmo commit.
+- Nada de `update`, `ajustes`, `teste`, `funcionando`.
+- **Antes de commitar:** `npx tsc --noEmit`, `npx eslint src`, `npx vitest run`.
+  E confira o `git status` — já houve commit cuja mensagem descrevia uma
+  alteração no nginx que não estava no índice.
+
+O histórico começa em 18/08/2026 com uma importação de 550 arquivos. `git blame`
+não serve para nada anterior a isso — não perca tempo.
+
+---
+
+## 7. Publicar
+
+### 7.1 O fluxo real
+
+```bash
+git archive HEAD | ssh rastor-tec "tar -x -C /opt/rastor"
+ssh rastor-tec "cd /opt/rastor && docker compose up -d --build api"
+```
+
+Acesso e detalhes do servidor em `memory/vps_acesso.md`.
+
+### 7.2 O que conferir **antes** de enviar
+
+Mais de uma pessoa publica neste servidor, e `tar -x` **não apaga nada**.
+
+1. Compare os `.ts` da VPS com os do **archive** (não com o working tree: no
+   Windows ele tem CRLF e dá dezenas de falsos positivos).
+2. Havendo divergência que não é sua, **pergunte antes de sobrescrever**.
+3. Arquivo removido no commit precisa ser apagado **explicitamente** no
+   servidor. O deploy não faz isso — foi assim que `debug.php` continuou
+   público depois de deletado do repositório.
+4. Mudança de banco: backup da tabela antes.
+
+### 7.3 O bundle do frontend é versionado de propósito
+
+`vite.config.js` aponta `outDir: '../public'`, e `public/` está no git porque o
+deploy é `git archive`. Então:
+
+- mudou tela → **rode o build e commite o bundle**, senão o painel publicado
+  fica diferente do fonte (já aconteceu em 3 commits);
+- o bundle antigo **sai** no mesmo commit, e é removido à mão no servidor.
+
+### 7.4 Depois de publicar, verifique
+
+Health, as rotas novas (401 = existe, 404 = não subiu), o bundle servido, e os
+**vizinhos do host** — `tec.trackmax.com.br` e `portal-tags.trackmax.com.br`
+compartilham o mesmo nginx.
+
+---
+
+## 8. Coisas que agem sozinhas
+
+O agendador roda **dentro do processo da API** (`workers/agendador.ts`), com
+tick de 10s. Não há crontab. Estado visível em **Gestão → Automações**.
+
+| Job | Padrão | Por quê |
+|---|---|---|
+| `fila-whatsapp` | **ligado** | Só entrega o que já foi decidido; não faz nada sem integração ativa |
+| `sync-posicoes` | **ligado** | Só faz `GET` na plataforma; não altera a base do cliente |
+| `regua-cobranca` | desligado | **Cobra, bloqueia rastreador e cancela cliente** |
+| `faturas-recorrentes` | desligado | **Cria fatura em nome da empresa** |
+
+**A regra de ligar:** job que só lê ou só entrega pode nascer ligado. Job que
+**age para fora** nasce desligado, porque a primeira execução alcança todo o
+passivo de uma vez e não existe desfazer.
+
+Há uma trava global, `TRACKING_SOMENTE_LEITURA`. Ligada, nenhum `PUT`/`POST`/
+`DELETE` sai para a plataforma de rastreamento. Ela existe porque lá o `PUT` é
+substituição total do objeto, sem desfazer. **Mantenha ligada** enquanto o
+sistema apontar para a base de um cliente real.
+
+---
+
+## 9. Armadilhas conhecidas deste projeto
+
+As que já custaram tempo de alguém:
+
+| Armadilha | O que acontece |
+|---|---|
+| Coluna `DATE` do MariaDB | Vem ancorada em meia-noite UTC. Comparar com data local escorrega **um dia** em todo o Brasil. Use sempre `core/dates.ts` |
+| `Router.use(mw)` sem path | Captura **todas** as requisições `/api/*`, não só as do router. Já derrubou 37 rotas de uma vez. Sempre `Router.use('/prefixo', mw)` |
+| Tela que mostra dado velho | Mapa parado tem a mesma cara de mapa atual. Toda tela de dado que envelhece precisa dizer **quando** foi atualizado |
+| `TZ` sem `tzdata` na alpine | Container roda em UTC calado, e "o dia de hoje" fica errado |
+| Service worker | Guarda o pacote antigo. Ao conferir publicação, `Ctrl+Shift+R` |
+| Documentação invertida | Cinco afirmações da `docs/` dizem que **não existe** algo que existe (rate limit de login, worker de WhatsApp, cron da régua). Confirme no código antes de planejar |
+| `docs/dashboard-design-brief.md` | É de **outro sistema** (CentralMax). Ignore |
+| `docs/README.md` | O índice tem 9 links mortos |
+| Não existe `README.md` na raiz | Foi renomeado para `documentacao-tecnica.md` e nada ocupou o lugar |
+
+---
+
+## 10. Fontes da verdade
+
+| Pergunta | Onde a resposta é válida |
+|---|---|
+| O que o sistema **faz** | O código |
+| Estrutura do banco | `prisma/schema.prisma` (com as ressalvas de §5.2) |
+| Configuração necessária | `backend-node/src/config/env.ts` + os `.env.example` |
+| O que não pode quebrar | Os testes, principalmente `seguranca.*.test.ts` |
+| Como publicar | Este documento, §7 |
+| Como rodar local | `ONBOARDING-DEV.md` |
+| Achados e dívida atual | `docs/revisao-2026-08/` |
+
+**`memory/` e `CLAUDE.md` não são fonte da verdade.** São diários de sessão de
+IA e instrução para agente. `CLAUDE.md` está congelado num estado anterior a
+este repositório: descreve a árvore sem `backend-node/`, deploy por ZIP no
+cPanel, e não menciona 7 módulos que hoje rodam em produção. A `docs/` cita
+`memory/SESSAO.md` como autoridade em ~20 pontos — **isso é defeito, não
+padrão.** Ao encontrar informação só lá, traga para `docs/` e cite o código.
+
+Nenhuma documentação deste projeto pode responder "pergunte à IA", "veja a
+conversa anterior" ou "foi feito pelo agente". Se a informação não está no
+código, no git, nos testes ou em `docs/`, ela **não existe**.
+
+---
+
+## 11. O que não fazer
+
+- Reescrever o projeto inteiro de uma vez. Refatore o que você está tocando.
+- Apagar código porque parece estranho ou não usado, sem procurar os
+  consumidores. Três suspeitas de duplicação na revisão **não eram** duplicação.
+- Documentar comportamento sem confirmar no código.
+- Mexer em `api/` (PHP). Está morto; confirme antes de qualquer decisão sobre ele.
+- Criar helper, service ou documento novo sem procurar o equivalente que já existe.
+- Trocar biblioteca crítica em massa. Uma por vez, com motivo.
+- Ligar job que age para fora sem conferir a base antes.

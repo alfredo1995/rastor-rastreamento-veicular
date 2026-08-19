@@ -9,6 +9,24 @@
 
 ---
 
+## 🧭 Comece por aqui
+
+**[`ORIENTACAO.md`](./ORIENTACAO.md)** — as regras de quem mexe neste projeto:
+multi-tenant, segredos, banco, testes, commits e publicação. Cada regra traz o
+defeito real que a originou. **Leia antes de escrever a primeira linha.**
+
+**[`ONBOARDING-DEV.md`](./ONBOARDING-DEV.md)** — como rodar o projeto local.
+
+**[`revisao-2026-08/`](./revisao-2026-08/)** — a revisão de 19/08/2026:
+arquitetura, segurança, banco, repositório, testes e dependências, com prova em
+`arquivo:linha`. É onde está a dívida técnica conhecida.
+
+> ⚠️ O índice mais abaixo tem links quebrados e nomes de arquivo defasados.
+> Está registrado na revisão e ainda não foi corrigido — confira a pasta antes
+> de concluir que um documento não existe.
+
+---
+
 ## 💡 O que é o RASTOR?
 
 O **RASTOR** é um **ERP SaaS Multi-tenant** que gerencia a operação completa de empresas de rastreamento veicular (incluindo CRM, vendas, faturamento recorrente, ordens de serviço, contratos, régua de cobrança, NPS e indicações). 
