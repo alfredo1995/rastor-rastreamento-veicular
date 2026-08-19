@@ -67,6 +67,39 @@ const schema = z.object({
     .string()
     .default('false')
     .transform((v) => ['1', 'true', 'yes', 'on'].includes(v.toLowerCase())),
+
+  // ── Agendador (src/workers/agendador.ts) ────────────────────────────
+  //
+  // Cada job tem a sua chave porque eles tem riscos MUITO diferentes.
+  //
+  // A fila de WhatsApp so entrega o que o sistema ja decidiu enviar, e para
+  // empresa nenhuma sem integracao ativa — nao ha como ela produzir mensagem
+  // sozinha. Vem ligada.
+  //
+  // A regua de cobranca e a geracao de faturas AGEM: uma cobra e bloqueia
+  // rastreador, a outra cria fatura em nome da empresa. Numa base de cliente
+  // real isso e irreversivel, e a primeira rodada alcanca todo o passivo de
+  // uma vez. Vem desligadas — ligar e decisao de quem opera, com a base
+  // conferida, e nao efeito colateral de um deploy.
+
+  WORKER_FILA_WHATSAPP: z
+    .string()
+    .default('true')
+    .transform((v) => ['1', 'true', 'yes', 'on'].includes(v.toLowerCase())),
+  WORKER_FILA_WHATSAPP_SEGUNDOS: z.coerce.number().int().min(10).default(30),
+
+  WORKER_REGUA_COBRANCA: z
+    .string()
+    .default('false')
+    .transform((v) => ['1', 'true', 'yes', 'on'].includes(v.toLowerCase())),
+  /** Horario local do disparo diario, HH:MM. */
+  WORKER_REGUA_HORARIO: z.string().regex(/^\d{1,2}:\d{2}$/).default('09:00'),
+
+  WORKER_FATURAS_RECORRENTES: z
+    .string()
+    .default('false')
+    .transform((v) => ['1', 'true', 'yes', 'on'].includes(v.toLowerCase())),
+  WORKER_FATURAS_HORARIO: z.string().regex(/^\d{1,2}:\d{2}$/).default('06:00'),
 })
 
 const decrypted = {
@@ -84,6 +117,12 @@ const decrypted = {
   PLATE_API_TOKEN: decryptIfNeeded(process.env.PLATE_API_TOKEN),
   DB_UPDATE_TOKEN: process.env.DB_UPDATE_TOKEN,
   TRACKING_SOMENTE_LEITURA: process.env.TRACKING_SOMENTE_LEITURA,
+  WORKER_FILA_WHATSAPP: process.env.WORKER_FILA_WHATSAPP,
+  WORKER_FILA_WHATSAPP_SEGUNDOS: process.env.WORKER_FILA_WHATSAPP_SEGUNDOS,
+  WORKER_REGUA_COBRANCA: process.env.WORKER_REGUA_COBRANCA,
+  WORKER_REGUA_HORARIO: process.env.WORKER_REGUA_HORARIO,
+  WORKER_FATURAS_RECORRENTES: process.env.WORKER_FATURAS_RECORRENTES,
+  WORKER_FATURAS_HORARIO: process.env.WORKER_FATURAS_HORARIO,
 }
 
 const parsed = schema.safeParse(decrypted)

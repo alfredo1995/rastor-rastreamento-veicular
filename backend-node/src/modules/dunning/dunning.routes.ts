@@ -20,8 +20,8 @@ import { requireAuth } from '../../middleware/auth.js'
 import { requireTenant } from '../../middleware/tenant.js'
 import { requireProfile } from '../../middleware/profile.js'
 import { success, errors } from '../../core/response.js'
-import { TraccarClientFactory } from '../../services/tracking/traccar-client-factory.js'
 import { runWorker } from './dunning.worker.js'
+import { blockClientDevices } from './dunning.bloqueio.js'
 import { inicioDoMes, hojeComoDia } from '../../core/dates.js'
 
 export const dunningRouter = Router()
@@ -195,54 +195,13 @@ dunningRouter.delete('/dunning/steps/:id', async (req, res, next) => {
 // real, plugar aqui o WhatsAppService, EmailService, ou marcar o
 // rastreador como bloqueado via TraccarService quando acao=bloquear.
 
-// Bloqueia rastreadores via TraccarService.safeUpdateDeviceAttrs.
-// Retorna o status para gravar em dunning_executions.
-async function blockClientDevices(
-  tenantId: bigint,
-  clientId: bigint | null,
-  log: (msg: string) => void
-): Promise<string> {
-  if (!clientId) return 'simulado_bloquear'
-  // Pega vehicles do cliente que tem id_traccar
-  const vehicles = await prisma.vehicles.findMany({
-    where: { tenant_id: tenantId, client_id: clientId, id_traccar: { not: null } },
-    select: { id: true, placa: true, id_traccar: true },
-  })
-  if (vehicles.length === 0) {
-    log('cliente sem veiculo com id_traccar')
-    return 'simulado_bloquear'
-  }
-  const svc = await TraccarClientFactory.forTenant(Number(tenantId))
-  if (!svc) {
-    log('Traccar nao configurado')
-    return 'sem_integracao_traccar'
-  }
-  let ok = 0
-  let fail = 0
-  for (const v of vehicles) {
-    if (!v.id_traccar) continue
-    try {
-      const r = await svc.safeUpdateDeviceAttrs(String(v.id_traccar), { disabled: true })
-      if (r.success) { ok++; log(`device ${v.id_traccar} placa ${v.placa ?? '-'} disabled=true`) }
-      else { fail++; log(`device ${v.id_traccar} falha: ${r.error ?? r.http_code}`) }
-    } catch (e: unknown) {
-      fail++
-      const err = e as { message?: string }
-      log(`device ${v.id_traccar} excecao: ${err.message ?? '-'}`)
-    }
-  }
-  if (ok > 0 && fail === 0) return 'rastreador_bloqueado'
-  if (ok > 0 && fail > 0) return 'rastreador_parcial'
-  return 'rastreador_falha'
-}
-
 dunningRouter.post('/dunning/run', async (req, res, next) => {
   try {
     const tenantId = BigInt(tid(req))
     const dryRun = req.body?.dry_run === true || req.query.dry_run === 'true'
-    // O bloqueio de rastreador continua neste arquivo porque fala com o
-    // Traccar; e injetado no worker para que ele nao dependa da plataforma
-    // de rastreamento — o que tambem o torna testavel sem rede.
+    // O bloqueio de rastreador e injetado no worker para que ele nao dependa
+    // da plataforma de rastreamento — o que tambem o torna testavel sem rede.
+    // Mora em dunning.bloqueio.ts porque o job diario usa o mesmo.
     const r = await runWorker(tenantId, dryRun, blockClientDevices)
     success(res, { ...r, dry_run: dryRun })
   } catch (e) { next(e) }

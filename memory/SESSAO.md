@@ -4,6 +4,67 @@ description: Estado da conversa, mudancas recentes, proximos passos pendentes. A
 type: project
 ---
 
+# Sessao 2026-08-19 - A fila de WhatsApp passa a andar sozinha
+
+## O que estava errado
+
+`whatsapp_queue` recebia mensagem da regua, do NPS pos-OS, da confirmacao D-1
+da agenda e do aviso de pagamento — e ninguem lia. O unico consumidor era
+`POST /automations/process-whatsapp-queue`, um clique de admin, um tenant por
+vez. As telas diziam "enfileirado" para uma fila que nao andava. Era a
+pendencia numero 1 desde a v6.3 (maio).
+
+Pior: aquele processador tratava qualquer falha como definitiva. Provedor fora
+do ar por meio minuto e a mensagem virava `status = 'erro'` para sempre, sem
+registro do motivo.
+
+## O que passou a existir
+
+| Arquivo | O que faz |
+|---|---|
+| `backend-node/src/workers/fila-whatsapp.ts` | consome a fila: reserva o lote (`status = 'enviando'`), retentativa com backoff 1/5/20 min, desiste na 4a, intervalo entre envios, destrava o que ficou preso |
+| `backend-node/src/workers/agendador.ts` | relogio em processo, tick de 10s; jobs de intervalo e jobs diarios com janela |
+| `backend-node/src/workers/faturas-recorrentes.ts` | geracao mensal extraida da rota, agora tambem chamavel pelo job |
+| `backend-node/src/modules/dunning/dunning.bloqueio.ts` | bloqueio de rastreador extraido de `dunning.routes.ts`, porque a rota e o job usam o mesmo |
+| `GET /automations/workers` | estado dos jobs; painel novo no topo da tela de Automacoes |
+
+Migracao: `prisma/sql/2026-08-19-whatsapp-queue-retentativa.sql` — colunas
+`tentativas`, `erro`, `proxima_tentativa` + indice. Aditiva e reaplicavel.
+
+## Decisoes que valem lembrar
+
+- **Agendador dentro da API, nao no crontab do host.** O crontab viveria fora
+  do repositorio e do `git archive`: servidor novo nasceria sem ele. Foi assim
+  que estas tarefas passaram tres meses sem rodar. Se um dia houver mais de uma
+  replica, a resposta e trava no banco — nao voltar para o crontab.
+- **Janela de 55 min nos jobs diarios.** Subir o container as 09:05 ainda pega
+  a regua daquele dia; um deploy as 15h NAO dispara a cobranca da manha.
+- **Tick de 10s, nao de 1 minuto.** Com tick de 60s qualquer
+  `WORKER_FILA_WHATSAPP_SEGUNDOS` abaixo disso viraria 60s em silencio. Foi
+  pego no smoke, nao na revisao.
+- **Regua e faturas nascem DESLIGADAS.** Elas agem (cobram, bloqueiam, criam
+  fatura) e a primeira rodada alcanca todo o passivo. A fila de WhatsApp nasce
+  ligada porque so entrega o que ja foi decidido, e nao faz nada para empresa
+  sem integracao ativa.
+
+## Estado da producao conferido antes de publicar
+
+`whatsapp_queue` VAZIA, nenhuma integracao de whatsapp/smtp/email cadastrada,
+nenhuma regra de regua ativa, 2 tenants. Ligar o worker la e no-op hoje: nao ha
+o que enviar nem por onde. Os `.ts` da VPS estavam byte-a-byte iguais ao HEAD
+(169 arquivos), sem trabalho de terceiro para preservar.
+
+## Pendencias
+
+1. Nenhuma empresa tem numero de WhatsApp conectado — a fila anda mas nada sai
+   ate alguem configurar a integracao.
+2. `regua-cobranca` e `faturas-recorrentes` desligadas por padrao; ligar e
+   decisao do usuario, com a base conferida.
+3. O worker nao confirma ENTREGA: `enviado` significa que o gateway aceitou.
+4. Uma so replica da API. Duas rodariam dois agendadores.
+
+---
+
 # Sessao 2026-08-14 - Producao em servidor novo + integracao TrackMax real + NFS-e
 
 ## Producao MUDOU de servidor

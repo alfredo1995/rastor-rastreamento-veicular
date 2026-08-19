@@ -95,12 +95,20 @@ referrals                       - programa de indicacao
 
 ## Pendências críticas conhecidas
 
-1. **Worker WhatsApp não foi implementado.** Tudo enfileira em
-   `whatsapp_queue` com status pendente; ninguém processa. Sem isso,
-   NPS, régua e D-1 da agenda ficam só "enfileirados".
-2. **Cron diário da régua não existe.** Precisa rodar manualmente o
-   "Executar Agora". Solução: node-cron ou crontab no host.
-3. **Cron mensal de faturas recorrentes** não existe.
+1. ~~**Worker WhatsApp não foi implementado.**~~ **Resolvido em 19/08/2026.**
+   `src/workers/fila-whatsapp.ts` consome a fila com reserva de lote,
+   retentativa com backoff e limite de tentativas. O que sobrou: nenhuma
+   empresa tem integração de WhatsApp ativa em produção, então a fila anda
+   mas não sai nada até alguém conectar um número.
+2. ~~**Cron diário da régua não existe.**~~ **Resolvido em 19/08/2026.**
+   `src/workers/agendador.ts` roda dentro da API (tick de 10s). O job da
+   régua existe mas nasce **desligado** (`WORKER_REGUA_COBRANCA=false`):
+   ligar é decisão de quem opera, porque a primeira rodada alcança todo o
+   passivo de uma vez.
+3. ~~**Cron mensal de faturas recorrentes** não existe.~~ **Resolvido em
+   19/08/2026**, também desligado por padrão
+   (`WORKER_FATURAS_RECORRENTES=false`). Roda diariamente, não mensalmente:
+   a consulta é idempotente e assim um dia de serviço parado não perde o mês.
 4. **App do Instalador não está empacotado** (eas build pendente).
 5. **Recompensa de indicação não vira desconto em fatura** (só observação).
 6. **Notificações push, auditoria, NPS por email** — não implementados.

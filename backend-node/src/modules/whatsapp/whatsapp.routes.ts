@@ -6,9 +6,8 @@ import { requireTenant } from '../../middleware/tenant.js'
 import { requireProfile } from '../../middleware/profile.js'
 import { paginationSchema } from '../../utils/pagination.js'
 import { success, paginated, errors } from '../../core/response.js'
-import { maybeDecrypt } from '../../core/crypto.js'
-import { env } from '../../config/env.js'
-import { WhatsAppService } from '../../services/whatsapp/whatsapp-service.js'
+import type { WhatsAppService } from '../../services/whatsapp/whatsapp-service.js'
+import { servicoDeWhatsAppDoTenant } from '../../workers/fila-whatsapp.js'
 
 export const whatsappRouter = Router()
 whatsappRouter.use('/whatsapp', requireAuth, requireTenant, requireProfile('admin'))
@@ -18,23 +17,10 @@ function tid(req: { auth?: { tenantId: number | null } }): number {
   return req.auth.tenantId
 }
 
-async function getService(tenantId: number): Promise<WhatsAppService | null> {
-  const integration = await prisma.tenant_integrations.findFirst({
-    where: { tenant_id: BigInt(tenantId), tipo: 'whatsapp', status: 'ativo' },
-  })
-  if (!integration) return null
-
-  const apiKey = maybeDecrypt(integration.api_key ?? '', env.APP_KEY)
-  let session = integration.session_id ?? 'default'
-  try {
-    const cfg = integration.config_extra ? JSON.parse(integration.config_extra) : null
-    if (cfg && typeof cfg === 'object' && 'session' in cfg && typeof cfg.session === 'string') {
-      session = cfg.session
-    }
-  } catch { /* keep default */ }
-
-  return new WhatsAppService(integration.url ?? '', apiKey, session)
-}
+// A montagem do cliente mora no worker da fila: as duas copias que existiam
+// aqui e la divergiriam no primeiro campo novo de integracao.
+const getService = (tenantId: number): Promise<WhatsAppService | null> =>
+  servicoDeWhatsAppDoTenant(BigInt(tenantId))
 
 whatsappRouter.get('/whatsapp/status', async (req, res, next) => {
   try {

@@ -1,5 +1,41 @@
-import { useState } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import api from '../services/api'
+
+// Nome tecnico do job -> o que ele faz, em portugues de quem opera.
+const JOBS = {
+  'fila-whatsapp': {
+    label: 'Fila de WhatsApp',
+    desc: 'Entrega as mensagens que a régua, o NPS e a agenda deixaram na fila.',
+  },
+  'regua-cobranca': {
+    label: 'Régua de Cobrança',
+    desc: 'Percorre as faturas e dispara os passos da régua no horário marcado.',
+  },
+  'faturas-recorrentes': {
+    label: 'Faturas Recorrentes',
+    desc: 'Cria a fatura do mês para quem tem mensalidade e ainda não recebeu.',
+  },
+}
+
+function quandoFoi(iso) {
+  if (!iso) return 'ainda não rodou'
+  const d = new Date(iso)
+  const minutos = Math.floor((Date.now() - d.getTime()) / 60000)
+  if (minutos < 1) return 'agora há pouco'
+  if (minutos < 60) return `há ${minutos} min`
+  if (minutos < 1440) return `há ${Math.floor(minutos / 60)} h`
+  return d.toLocaleString('pt-BR')
+}
+
+// O resultado de cada job tem forma própria; virar "chave: valor" evita ter
+// que ensinar a tela sobre cada um deles.
+function resumoDoResultado(r) {
+  if (!r || typeof r !== 'object') return null
+  const partes = Object.entries(r)
+    .filter(([, v]) => typeof v === 'number' && v > 0)
+    .map(([k, v]) => `${v} ${k.replace(/_/g, ' ')}`)
+  return partes.length ? partes.join(' · ') : 'nada a fazer'
+}
 
 const automations = [
   { key: 'block-overdue', label: 'Bloquear Inadimplentes', desc: 'Bloqueia clientes com faturas vencidas', color: 'var(--color-red)', icon: '!' },
@@ -19,6 +55,19 @@ const automations = [
 export default function Automations() {
   const [results, setResults] = useState({})
   const [running, setRunning] = useState({})
+  const [workers, setWorkers] = useState(null)
+
+  const carregarWorkers = useCallback(async () => {
+    try {
+      const res = await api.get('/automations/workers')
+      setWorkers(res.data?.data ?? [])
+    } catch {
+      // Servidor antigo não tem a rota. Sem painel é melhor do que erro na tela.
+      setWorkers([])
+    }
+  }, [])
+
+  useEffect(() => { carregarWorkers() }, [carregarWorkers])
 
   async function run(auto) {
     setRunning(prev => ({ ...prev, [auto.key]: true }))
@@ -29,6 +78,7 @@ export default function Automations() {
       setResults(prev => ({ ...prev, [auto.key]: { success: false, message: err.response?.data?.message || 'Erro ao executar' } }))
     } finally {
       setRunning(prev => ({ ...prev, [auto.key]: false }))
+      carregarWorkers()
     }
   }
 
@@ -71,9 +121,48 @@ export default function Automations() {
     )
   }
 
+  function renderWorker(w) {
+    const info = JOBS[w.nome] ?? { label: w.nome, desc: '' }
+    const cor = w.ligado ? 'var(--color-green)' : 'var(--color-text-secondary)'
+    return (
+      <div key={w.nome} className="ios-card" style={{ padding: 16 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+          <span style={{ width: 8, height: 8, borderRadius: 4, background: cor, flexShrink: 0 }} />
+          <div style={{ fontWeight: 600, fontSize: 15 }}>{info.label}</div>
+          <div style={{ marginLeft: 'auto', fontSize: 11, fontWeight: 600, textTransform: 'uppercase', color: cor }}>
+            {w.rodando ? 'rodando' : w.ligado ? 'ligado' : 'desligado'}
+          </div>
+        </div>
+        <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginBottom: 10 }}>{info.desc}</div>
+        <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', display: 'grid', gap: 3 }}>
+          <div>Agenda: {w.agendamento}</div>
+          <div>Última: {quandoFoi(w.ultima_execucao)}{w.execucoes > 0 ? ` · ${w.execucoes} execuç${w.execucoes === 1 ? 'ão' : 'ões'}` : ''}</div>
+          {w.ultimo_erro
+            ? <div style={{ color: 'var(--color-red)' }}>Erro: {w.ultimo_erro}</div>
+            : resumoDoResultado(w.ultimo_resultado) && <div>Resultado: {resumoDoResultado(w.ultimo_resultado)}</div>}
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div>
       <h1 className="app-page-title">Automações</h1>
+
+      {/* Rotinas automáticas — o que roda sozinho, sem ninguém clicar */}
+      {workers && workers.length > 0 && (
+        <>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 10 }}>
+            <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.5 }}>
+              Rotinas automáticas
+            </div>
+            <button className="ios-btn ios-btn-sm" onClick={carregarWorkers}>Atualizar</button>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 16, marginBottom: 24 }}>
+            {workers.map(renderWorker)}
+          </div>
+        </>
+      )}
 
       {/* Sistema */}
       <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: 10, textTransform: 'uppercase', letterSpacing: 0.5 }}>

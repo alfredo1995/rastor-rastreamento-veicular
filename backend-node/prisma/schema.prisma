@@ -1061,11 +1061,18 @@ model whatsapp_queue {
   texto         String    @db.Text
   invoice_id    BigInt?   @db.UnsignedBigInt
   status        String    @default("pendente") @db.VarChar(20)
+  // Retentativa: `tentativas` conta as falhas, `erro` guarda o motivo da
+  // ultima e `proxima_tentativa` e o backoff — nulo significa "pode ir agora".
+  // Ver prisma/sql/2026-08-19-whatsapp-queue-retentativa.sql.
+  tentativas        Int       @default(0) @db.UnsignedTinyInt
+  erro              String?   @db.Text
+  proxima_tentativa DateTime?
   enviado_em    DateTime?
   created_at    DateTime?
   updated_at    DateTime?
 
   @@index([tenant_id, status])
+  @@index([tenant_id, status, proxima_tentativa], map: "idx_wq_fila")
   @@map("whatsapp_queue")
 }
 

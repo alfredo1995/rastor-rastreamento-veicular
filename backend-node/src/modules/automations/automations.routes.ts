@@ -5,10 +5,10 @@ import { requireAuth } from '../../middleware/auth.js'
 import { requireTenant } from '../../middleware/tenant.js'
 import { requireProfile } from '../../middleware/profile.js'
 import { success, errors } from '../../core/response.js'
-import { maybeDecrypt } from '../../core/crypto.js'
 import { hojeComoDia, somarDias, formatarDia, diasDeAtraso } from '../../core/dates.js'
-import { env } from '../../config/env.js'
-import { WhatsAppService } from '../../services/whatsapp/whatsapp-service.js'
+import { processarFilaDoTenant } from '../../workers/fila-whatsapp.js'
+import { gerarFaturasDoTenant } from '../../workers/faturas-recorrentes.js'
+import { estadoDosJobs } from '../../workers/agendador.js'
 
 export const automationsRouter = Router()
 automationsRouter.use('/automations', requireAuth, requireTenant, requireProfile('admin'))
@@ -81,43 +81,10 @@ automationsRouter.post('/automations/block-overdue', async (req, res, next) => {
 automationsRouter.post('/automations/generate-invoices', async (req, res, next) => {
   try {
     const { tenantId } = tid(req)
-    const today = new Date()
-    const monthStart = new Date(today.getFullYear(), today.getMonth(), 1)
-    const venc = new Date(today.getFullYear(), today.getMonth(), 10)
-
-    const clientes = await prisma.$queryRaw<Array<{ id: bigint; nome: string; valor_mensal: unknown; desconto: unknown; cpf_cnpj: string | null; telefone: string | null }>>`
-      SELECT c.id, c.nome, c.valor_mensal, c.desconto, c.cpf_cnpj, c.telefone
-      FROM clients c
-      WHERE c.tenant_id = ${BigInt(tenantId)} AND c.status = 'ativo' AND c.valor_mensal > 0
-        AND c.id NOT IN (
-          SELECT inv.client_id FROM invoices inv
-          WHERE inv.tenant_id = ${BigInt(tenantId)} AND inv.vencimento >= ${monthStart}
-            AND inv.status != 'cancelado'
-        )
-    `
-
-    let geradas = 0
-    for (const c of clientes) {
-      const valor = Number(c.valor_mensal ?? 0) - Number(c.desconto ?? 0)
-      if (valor <= 0) continue
-      await prisma.invoices.create({
-        data: {
-          tenant_id: BigInt(tenantId),
-          client_id: c.id,
-          valor,
-          vencimento: venc,
-          status: 'pendente',
-          cpf_cliente: c.cpf_cnpj,
-          telefone_cliente: c.telefone,
-          recorrente: 1,
-          created_at: new Date(),
-          updated_at: new Date(),
-        },
-      })
-      geradas++
-    }
-
-    success(res, { faturas_geradas: geradas, vencimento: venc.toISOString().slice(0, 10) }, `Geradas ${geradas} fatura(s) recorrente(s).`)
+    // Mesma regra do job diario `faturas-recorrentes`. A consulta e que garante
+    // a idempotencia: clicar duas vezes no mesmo mes nao gera nada na segunda.
+    const r = await gerarFaturasDoTenant(tenantId)
+    success(res, { faturas_geradas: r.geradas, vencimento: r.vencimento }, `Geradas ${r.geradas} fatura(s) recorrente(s).`)
   } catch (e) { next(e) }
 })
 
@@ -210,54 +177,38 @@ automationsRouter.post('/automations/notify-due-soon', async (req, res, next) =>
 })
 
 // POST /automations/process-whatsapp-queue
+//
+// Disparo manual do MESMO worker que o agendador roda sozinho. Continua
+// existindo porque quem acabou de configurar o numero quer ver a fila andar
+// agora, sem esperar o proximo tick — e porque, com o agendador desligado,
+// e a unica forma de escoar a fila.
+//
+// A reserva do lote (status `enviando`) e o que faz este clique conviver com
+// o tick: os dois podem cair na mesma fila sem enviar a mesma mensagem duas
+// vezes. Ver src/workers/fila-whatsapp.ts.
 automationsRouter.post('/automations/process-whatsapp-queue', async (req, res, next) => {
   try {
     const { tenantId } = tid(req)
-    const integration = await prisma.tenant_integrations.findFirst({
-      where: { tenant_id: BigInt(tenantId), tipo: 'whatsapp', status: 'ativo' },
-    })
-    if (!integration) throw errors.unprocessable('WhatsApp nao configurado.')
+    const r = await processarFilaDoTenant(tenantId)
+    if (r.sem_integracao) throw errors.unprocessable('WhatsApp nao configurado.')
 
-    const apiKey = maybeDecrypt(integration.api_key ?? '', env.APP_KEY)
-    let session = 'default'
-    try {
-      const cfg = integration.config_extra ? JSON.parse(integration.config_extra) : null
-      if (cfg && typeof cfg === 'object' && 'session' in cfg && typeof cfg.session === 'string') {
-        session = cfg.session
-      }
-    } catch { /* default */ }
+    const total = r.enviadas + r.adiadas + r.desistidas
+    success(
+      res,
+      { total_fila: total, enviadas: r.enviadas, adiadas: r.adiadas, erros: r.desistidas, destravadas: r.destravadas },
+      `Processadas ${r.enviadas} mensagem(ns), ${r.adiadas} adiada(s), ${r.desistidas} erro(s).`
+    )
+  } catch (e) { next(e) }
+})
 
-    const wpp = new WhatsAppService(integration.url ?? '', apiKey, session)
-
-    const fila = await prisma.whatsapp_queue.findMany({
-      where: { tenant_id: BigInt(tenantId), status: 'pendente' },
-      orderBy: { created_at: 'asc' },
-      take: 50,
-    })
-
-    let enviadas = 0, erros = 0
-    for (const m of fila) {
-      try {
-        const r = await wpp.sendText(m.numero, m.texto)
-        if (r.success) {
-          await prisma.whatsapp_queue.update({
-            where: { id: m.id },
-            data: { status: 'enviado', enviado_em: new Date(), updated_at: new Date() },
-          })
-          enviadas++
-        } else {
-          throw new Error('HTTP ' + r.http_code)
-        }
-      } catch {
-        await prisma.whatsapp_queue.update({
-          where: { id: m.id },
-          data: { status: 'erro', updated_at: new Date() },
-        })
-        erros++
-      }
-    }
-
-    success(res, { total_fila: fila.length, enviadas, erros }, `Processadas ${enviadas} mensagem(ns), ${erros} erro(s).`)
+// GET /automations/workers
+//
+// O que o agendador esta fazendo. Sem esta rota, "o worker esta rodando?" so
+// se responde entrando no container e lendo log — que foi como estas tarefas
+// passaram meses paradas sem ninguem notar.
+automationsRouter.get('/automations/workers', async (_req, res, next) => {
+  try {
+    success(res, estadoDosJobs())
   } catch (e) { next(e) }
 })
 

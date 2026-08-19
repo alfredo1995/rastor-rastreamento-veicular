@@ -3,14 +3,22 @@ import { createApp } from './app.js'
 import { env } from './config/env.js'
 import { logger } from './utils/logger.js'
 import { disconnectPrisma } from './config/database.js'
+import { iniciarAgendador, pararAgendador } from './workers/agendador.js'
 
 const app = createApp()
 const server = app.listen(env.PORT, () => {
   logger.info({ port: env.PORT, env: env.NODE_ENV, node: process.version }, 'rastor api online')
 })
 
+// Aqui, e nao em createApp(): os testes montam o app dezenas de vezes e nao
+// devem ganhar um timer disparando envio em segundo plano.
+iniciarAgendador()
+
 async function shutdown(signal: string): Promise<void> {
   logger.info({ signal }, 'shutdown iniciado')
+  // Antes do close: um tick disparado durante o encerramento pegaria mensagens
+  // da fila e morreria no meio do envio, deixando-as presas em `enviando`.
+  pararAgendador()
   server.close(async (err) => {
     if (err) logger.error({ err }, 'erro ao fechar servidor http')
     await disconnectPrisma()
