@@ -5,6 +5,7 @@ import { prisma } from '../../config/database.js'
 import { maybeEncrypt, maybeDecrypt } from '../../core/crypto.js'
 import { env } from '../../config/env.js'
 import { errors } from '../../core/response.js'
+import { contem } from '../../core/busca.js'
 
 /**
  * Campos sensiveis cifrados antes de gravar (paridade com PHP).
@@ -39,9 +40,9 @@ export async function list(params: ListTenantsParams) {
   const where: Prisma.tenantsWhereInput = {}
   if (params.search) {
     where.OR = [
-      { empresa_nome: { contains: params.search } },
-      { cnpj: { contains: params.search } },
-      { email: { contains: params.search } },
+      { empresa_nome: contem(params.search) },
+      { cnpj: contem(params.search) },
+      { email: contem(params.search) },
     ]
   }
   if (params.status) {

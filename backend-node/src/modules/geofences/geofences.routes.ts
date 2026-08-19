@@ -7,6 +7,7 @@ import { requireTenant } from '../../middleware/tenant.js'
 import { requireProfile } from '../../middleware/profile.js'
 import { paginationSchema } from '../../utils/pagination.js'
 import { success, paginated, errors } from '../../core/response.js'
+import { contem } from '../../core/busca.js'
 
 export const geofencesRouter = Router()
 geofencesRouter.use('/geofences', requireAuth, requireTenant, requireProfile('admin', 'supervisor'))
@@ -44,7 +45,7 @@ geofencesRouter.get('/geofences', async (req, res, next) => {
     const tenantId = tid(req)
     const params = listSchema.parse(req.query)
     const where: Prisma.geofencesWhereInput = { tenant_id: BigInt(tenantId) }
-    if (params.search) where.nome = { contains: params.search }
+    if (params.search) where.nome = contem(params.search)
 
     const [total, items] = await prisma.$transaction([
       prisma.geofences.count({ where }),

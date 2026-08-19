@@ -9,6 +9,7 @@ import {
   type DelegadoAgrupavel,
   type Grupo,
 } from '../../core/facetas.js'
+import { contem } from '../../core/busca.js'
 
 const FILLABLE_FIELDS = [
   'nome', 'nome_fantasia', 'cpf_cnpj', 'telefone', 'whatsapp', 'telefone_fixo',
@@ -69,12 +70,12 @@ function montarWhere(tenantId: number, p: Filtros, ignorar?: CampoFacetado): Pri
 
   if (p.search) {
     where.OR = [
-      { nome: { contains: p.search } },
-      { cpf_cnpj: { contains: p.search } },
-      { telefone: { contains: p.search } },
-      { whatsapp: { contains: p.search } },
-      { email: { contains: p.search } },
-      { cidade: { contains: p.search } },
+      { nome: contem(p.search) },
+      { cpf_cnpj: contem(p.search) },
+      { telefone: contem(p.search) },
+      { whatsapp: contem(p.search) },
+      { email: contem(p.search) },
+      { cidade: contem(p.search) },
     ]
   }
   if (p.status) where.status = p.status

@@ -12,6 +12,7 @@ import { requireTenant } from '../../middleware/tenant.js'
 import { requireProfile } from '../../middleware/profile.js'
 import { success, errors } from '../../core/response.js'
 import { mesesAtras } from '../../core/dates.js'
+import { contem } from '../../core/busca.js'
 
 export const leadsRouter = Router()
 leadsRouter.use('/leads', requireAuth, requireTenant, requireProfile('admin', 'supervisor', 'vendedor'))
@@ -74,10 +75,10 @@ leadsRouter.get('/leads', async (req, res, next) => {
     if (origem) where.origem = origem
     if (search) {
       where.OR = [
-        { nome: { contains: search } },
-        { cpf_cnpj: { contains: search } },
-        { telefone: { contains: search } },
-        { email: { contains: search } },
+        { nome: contem(search) },
+        { cpf_cnpj: contem(search) },
+        { telefone: contem(search) },
+        { email: contem(search) },
       ]
     }
 

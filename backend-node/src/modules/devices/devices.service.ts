@@ -88,6 +88,7 @@ const ROTULO_DO_STATUS: Record<string, string> = {
 // aqui, e o caminho continua valendo depois da mudanca de casa.
 export { chaveDoGrupo, GRUPO_VAZIO, agruparLinhas } from '../../core/facetas.js'
 export type { Grupo, LinhaContada } from '../../core/facetas.js'
+import { contem } from '../../core/busca.js'
 
 /** Os grupos existentes num recorte, com quantos registros cada um tem. */
 async function agrupar(campo: 'fabricante' | 'modelo', where: Prisma.devicesWhereInput): Promise<Grupo[]> {
@@ -138,14 +139,14 @@ async function montarWhere(
   if (p.search) {
     condicoes.push({
       OR: [
-        { imei: { contains: p.search } },
-        { identificador: { contains: p.search } },
-        { modelo: { contains: p.search } },
-        { fabricante: { contains: p.search } },
-        { fornecedor: { contains: p.search } },
-        { tecnologia: { contains: p.search } },
-        { tecnico: { contains: p.search } },
-        { local_instalacao: { contains: p.search } },
+        { imei: contem(p.search) },
+        { identificador: contem(p.search) },
+        { modelo: contem(p.search) },
+        { fabricante: contem(p.search) },
+        { fornecedor: contem(p.search) },
+        { tecnologia: contem(p.search) },
+        { tecnico: contem(p.search) },
+        { local_instalacao: contem(p.search) },
       ],
     })
   }

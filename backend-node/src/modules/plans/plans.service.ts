@@ -2,6 +2,7 @@ import type { Prisma } from '@prisma/client'
 import { prisma } from '../../config/database.js'
 import { errors } from '../../core/response.js'
 import { statusCounts } from '../../core/status-counts.js'
+import { contem } from '../../core/busca.js'
 
 const FILLABLE = [
   'nome', 'descricao', 'valor', 'periodicidade', 'tempo_contrato',
@@ -39,7 +40,7 @@ export interface ListParams {
 
 export async function list(p: ListParams) {
   const where: Prisma.plansWhereInput = { tenant_id: BigInt(p.tenantId) }
-  if (p.search) where.nome = { contains: p.search }
+  if (p.search) where.nome = contem(p.search)
   if (p.status) where.status = p.status
 
   const [total, plans, counts] = await Promise.all([

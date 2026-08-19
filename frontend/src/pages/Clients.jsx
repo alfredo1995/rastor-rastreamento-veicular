@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback, useEffect } from 'react'
+import { useState, useRef, useCallback, useEffect, useMemo } from 'react'
 import PageSizeSelect from '../components/PageSizeSelect'
 import useJanelaVirtual from '../hooks/useJanelaVirtual'
 import useCrud from '../hooks/useCrud'
@@ -29,8 +29,30 @@ const ROTULO_PERIODICIDADE = {
   anual: 'Anual',
 }
 
-/** Seletores acima da tabela. `optionsKey` e a lista em /clients/facets. */
+/**
+ * Os estados do cliente, na ordem em que aparecem nos cartoes contadores.
+ * Uma lista so alimenta os dois controles, entao eles nao podem divergir.
+ */
+const ESTADOS_DO_CLIENTE = [
+  { key: 'ativo',        label: 'Ativos',        color: '#34C759' },
+  { key: 'inativo',      label: 'Inativos',      color: '#8E8E93' },
+  { key: 'suspenso',     label: 'Suspensos',     color: '#FF9500' },
+  { key: 'cancelado',    label: 'Cancelados',    color: '#FF3B30' },
+  { key: 'inadimplente', label: 'Inadimplentes', color: '#FF2D55' },
+]
+
+/**
+ * Seletores acima da tabela. `optionsKey` e a lista em /clients/facets.
+ *
+ * `status` esta aqui E nos cartoes de propósito, e os dois ficam sincronizados
+ * (ver `aplicarFacet` e `applyFilter`). Os cartoes mostram a distribuicao de
+ * uma olhada; a lista suspensa serve para quem ja sabe o que quer, sobretudo
+ * no celular, onde a fileira de sete cartoes vira rolagem horizontal. O que
+ * nao pode e um controle dizer uma coisa e o outro, outra — por isso a lista
+ * de estados e uma so, logo acima.
+ */
 const FILTROS_DE_VALOR = [
+  { key: 'status', label: 'Status', optionsKey: 'status', sempreVisivel: true },
   { key: 'forma_pagamento', label: 'Forma de pagamento', optionsKey: 'formas_pagamento', sempreVisivel: true },
   { key: 'periodicidade', label: 'Periodicidade', optionsKey: 'periodicidades', sempreVisivel: true },
 ]
@@ -130,11 +152,46 @@ export default function Clients() {
     return () => { cancelado = true }
   }, [filtrosKey, crud.search])
 
+  /**
+   * As opcoes dos seletores, com a de status montada aqui.
+   *
+   * Ela NAO vem de /clients/facets como as outras duas: status e um enum
+   * conhecido, e as contagens ja chegam em `meta.counts` para os cartoes. Ir
+   * ao servidor de novo pelo mesmo numero so criaria a chance de os dois
+   * controles mostrarem valores diferentes na mesma tela.
+   *
+   * Estado zerado continua na lista, com "(0)": faz parte da resposta saber
+   * que nao ha nenhum cancelado — sumir a opcao deixaria a pergunta sem
+   * resposta.
+   */
+  const opcoesDosFiltros = useMemo(() => {
+    const contagens = crud.meta?.counts || {}
+    return {
+      ...facetOptions,
+      status: ESTADOS_DO_CLIENTE.map((e) => ({
+        chave: e.key,
+        rotulo: e.label,
+        total: Number(contagens[e.key] || 0),
+      })),
+    }
+  }, [facetOptions, crud.meta?.counts])
+
   function aplicarFacet(key, valor) {
     crud.setPage(1)
     const next = { ...crud.filters }
     if (valor) next[key] = valor
     else delete next[key]
+
+    // Status tem dois controles para o mesmo estado. Escolher na lista tem de
+    // acender o cartao correspondente, senao a tela mostra "Todos" iluminado
+    // enquanto exibe so os suspensos.
+    if (key === 'status') {
+      setActiveFilter(valor || 'todos')
+      // Saindo de "Ficticios" pela lista de status: o recorte de ficticios era
+      // do cartao, nao do status, e ficaria pendurado sem nada indicando.
+      if (valor) delete next.tipo_cadastro
+    }
+
     crud.setFilters(next)
   }
 
@@ -617,6 +674,10 @@ export default function Clients() {
     // boleto, e nao a lista inteira de volta.
     const mantidos = {}
     for (const f of FILTROS_DE_VALOR) {
+      // `status` fica de fora: e o proprio valor que o cartao esta definindo.
+      // Mantido junto, o status anterior voltaria por cima da escolha nova e
+      // clicar em "Ativos" nao mudaria nada.
+      if (f.key === 'status') continue
       if (crud.filters?.[f.key]) mantidos[f.key] = crud.filters[f.key]
     }
     if (filter === 'todos') {
@@ -678,13 +739,9 @@ export default function Clients() {
       {/* Cards com contadores por status */}
       <StatusFilterCards
         filters={[
-          { key: 'todos',        label: 'Todos',         color: '#007AFF' },
-          { key: 'ativo',        label: 'Ativos',        color: '#34C759' },
-          { key: 'inativo',      label: 'Inativos',      color: '#8E8E93' },
-          { key: 'suspenso',     label: 'Suspensos',     color: '#FF9500' },
-          { key: 'cancelado',    label: 'Cancelados',    color: '#FF3B30' },
-          { key: 'inadimplente', label: 'Inadimplentes', color: '#FF2D55' },
-          { key: 'ficticios',    label: 'Ficticios',     color: '#5856D6' },
+          { key: 'todos', label: 'Todos', color: '#007AFF' },
+          ...ESTADOS_DO_CLIENTE,
+          { key: 'ficticios', label: 'Ficticios', color: '#5856D6' },
         ]}
         active={activeFilter}
         counts={{ ...crud.meta?.counts, ficticios: crud.meta?.counts?.ficticio }}
@@ -693,7 +750,7 @@ export default function Clients() {
 
       <FacetFilters
         filters={FILTROS_DE_VALOR}
-        options={facetOptions}
+        options={opcoesDosFiltros}
         values={crud.filters}
         onChange={aplicarFacet}
         loading={facetsLoading}

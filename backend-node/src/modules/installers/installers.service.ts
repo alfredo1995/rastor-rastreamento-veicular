@@ -3,6 +3,7 @@ import { prisma } from '../../config/database.js'
 import { errors } from '../../core/response.js'
 import { statusCounts } from '../../core/status-counts.js'
 import { exigirUsuarioDoTenant } from '../../core/vinculos.js'
+import { contem } from '../../core/busca.js'
 
 const FILLABLE = ['nome', 'telefone', 'cidade', 'valor_instalacao', 'codigo', 'user_id'] as const
 const UPDATABLE = [...FILLABLE, 'status'] as const
@@ -25,9 +26,9 @@ export async function list(p: ListParams) {
   const where: Prisma.installersWhereInput = { tenant_id: BigInt(p.tenantId) }
   if (p.search) {
     where.OR = [
-      { nome: { contains: p.search } },
-      { telefone: { contains: p.search } },
-      { cidade: { contains: p.search } },
+      { nome: contem(p.search) },
+      { telefone: contem(p.search) },
+      { cidade: contem(p.search) },
     ]
   }
   if (p.status) where.status = p.status

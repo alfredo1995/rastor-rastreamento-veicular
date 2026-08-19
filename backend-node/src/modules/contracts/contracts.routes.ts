@@ -10,6 +10,7 @@ import { paginationSchema } from '../../utils/pagination.js'
 import { success, paginated, errors } from '../../core/response.js'
 import { limitarRotaPublica, LIMITES } from '../../middleware/public-rate-limit.js'
 import { ipDoCliente } from '../../core/ip-do-cliente.js'
+import { contem } from '../../core/busca.js'
 
 // ============================================================
 // ROUTES PUBLICAS (/contracts/sign/:token) - sem auth
@@ -166,8 +167,8 @@ contractsRouter.get('/contracts', async (req, res, next) => {
     const where: Prisma.contract_templatesWhereInput = { tenant_id: BigInt(tenantId) }
     if (params.search) {
       where.OR = [
-        { nome: { contains: params.search } },
-        { referencia: { contains: params.search } },
+        { nome: contem(params.search) },
+        { referencia: contem(params.search) },
       ]
     }
     const [total, items] = await prisma.$transaction([

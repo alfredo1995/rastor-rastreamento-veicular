@@ -446,6 +446,22 @@ model device_models {
   @@map("device_models")
 }
 
+/// Modelos do catalogo GLOBAL que uma empresa nao quer mais ver.
+///
+/// Excluir um modelo com `tenant_id IS NULL` nao pode apagar a linha: ela e a
+/// mesma para todas as empresas. Entao a exclusao vira uma linha aqui, e o
+/// modelo some so para quem pediu. Ver prisma/sql/2026-08-19-modelos-ocultos.sql
+model device_models_ocultos {
+  id              BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
+  tenant_id       BigInt    @db.UnsignedBigInt
+  device_model_id BigInt    @db.UnsignedBigInt
+  usuario_id      BigInt?   @db.UnsignedBigInt
+  created_at      DateTime?
+
+  @@unique([tenant_id, device_model_id], map: "uk_modelo_oculto")
+  @@map("device_models_ocultos")
+}
+
 model device_assignments {
   id              BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
   tenant_id       BigInt    @db.UnsignedBigInt

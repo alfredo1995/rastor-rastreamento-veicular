@@ -9,6 +9,7 @@ import {
   type DelegadoAgrupavel,
   type Grupo,
 } from '../../core/facetas.js'
+import { contem } from '../../core/busca.js'
 
 /** Os quatro estados do chip. Mesma lista dos cartoes contadores da tela. */
 export const STATUS_DE_CHIP = ['disponivel', 'em_uso', 'cancelado', 'defeito'] as const
@@ -66,11 +67,11 @@ async function montarWhere(
   if (p.search) {
     condicoes.push({
       OR: [
-        { iccid: { contains: p.search } },
-        { numero: { contains: p.search } },
-        { linha: { contains: p.search } },
-        { operadora: { contains: p.search } },
-        { fornecedor: { contains: p.search } },
+        { iccid: contem(p.search) },
+        { numero: contem(p.search) },
+        { linha: contem(p.search) },
+        { operadora: contem(p.search) },
+        { fornecedor: contem(p.search) },
       ],
     })
   }

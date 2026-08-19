@@ -3,6 +3,7 @@ import { prisma } from '../../config/database.js'
 import { errors } from '../../core/response.js'
 import { statusCounts } from '../../core/status-counts.js'
 import type { Prisma } from '@prisma/client'
+import { contem } from '../../core/busca.js'
 
 const PERFIL_USER = ['admin', 'financeiro', 'supervisor', 'vendedor', 'instalador', 'suporte'] as const
 type PerfilUser = (typeof PERFIL_USER)[number]
@@ -20,8 +21,8 @@ export async function list(p: ListParams) {
   const where: Prisma.usersWhereInput = { tenant_id: BigInt(p.tenantId) }
   if (p.search) {
     where.OR = [
-      { nome: { contains: p.search } },
-      { email: { contains: p.search } },
+      { nome: contem(p.search) },
+      { email: contem(p.search) },
     ]
   }
   if (p.perfil) where.perfil = p.perfil as Prisma.usersWhereInput['perfil']

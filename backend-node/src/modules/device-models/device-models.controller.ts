@@ -28,6 +28,9 @@ function tid(req: { auth?: { tenantId: number | null } }): number {
 // como o texto que aparece na tela: e a chave que junta TELTONIKA e Teltonika
 // no mesmo filtro.
 const filtrosSchema = z.object({
+  // Sem esta linha a busca da tela NAO FUNCIONA e nao da erro: o zod descarta
+  // chave desconhecida em silencio, entao `?search=X` chegava e sumia aqui.
+  search: z.string().optional(),
   tipo: z.string().optional(),
   status: z.string().optional(),
   tech: z.string().optional(),
@@ -98,7 +101,12 @@ export const update: RequestHandler = async (req, res, next) => {
 
 export const destroy: RequestHandler = async (req, res, next) => {
   try {
-    await svc.remove(Number(req.params.id), tid(req))
-    success(res, null, 'Modelo removido.')
+    const r = await svc.remove(Number(req.params.id), tid(req), req.auth?.userId)
+    // Duas frases porque sao duas coisas: modelo proprio sai do banco, modelo
+    // do catalogo padrao sai so desta lista. Dizer "removido" nos dois casos
+    // faria o usuario acreditar que apagou o catalogo de todo mundo.
+    success(res, null, r.ocultado
+      ? 'Modelo removido da sua lista. Ele faz parte do catalogo padrao, entao continua disponivel para as outras empresas.'
+      : 'Modelo removido.')
   } catch (err) { next(err) }
 }

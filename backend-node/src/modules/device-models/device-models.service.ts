@@ -1,5 +1,5 @@
 import { Prisma } from '@prisma/client'
-import { prisma, sql, join } from '../../config/database.js'
+import { prisma, sql, join, raw } from '../../config/database.js'
 import { errors } from '../../core/response.js'
 import { agruparLinhas, chaveCrua, GRUPO_VAZIO, type Grupo } from '../../core/facetas.js'
 import { TraccarClientFactory } from '../../services/tracking/traccar-client-factory.js'
@@ -32,19 +32,71 @@ const escopo = (tenantId: number): Prisma.device_modelsWhereInput => ({
   OR: [{ tenant_id: BigInt(tenantId) }, { tenant_id: null }],
 })
 
+/**
+ * O mesmo recorte, em SQL, MENOS o que esta empresa escondeu.
+ *
+ * A subtracao vive aqui, e nao em cada consulta, porque o recorte alimenta a
+ * lista, os cartoes contadores e as opcoes dos seletores: se o modelo sumisse
+ * so da tabela, os cartoes continuariam contando o que ninguem ve — que e
+ * exatamente o defeito que o comentario acima descreve, ao contrario.
+ *
+ * `NOT EXISTS` e nao `NOT IN`: com `NOT IN`, um unico NULL na subconsulta faz
+ * a condicao inteira virar desconhecida e a lista voltar vazia.
+ */
 const escopoSql = (tenantId: number) =>
-  sql`(dm.tenant_id = ${BigInt(tenantId)} OR dm.tenant_id IS NULL)`
+  sql`(dm.tenant_id = ${BigInt(tenantId)} OR dm.tenant_id IS NULL)
+      AND NOT EXISTS (
+        SELECT 1 FROM device_models_ocultos o
+         WHERE o.device_model_id = dm.id
+           AND o.tenant_id = ${BigInt(tenantId)}
+      )`
 
 /** Campos de texto livre que ganham seletor acima da tabela. */
 export type CampoFacetado = 'fabricante' | 'protocolo' | 'tipo'
 const TEXTO_LIVRE = ['fabricante', 'protocolo'] as const
 
 export interface Filtros {
+  /** Texto da barra de busca. Ver `condicaoDeBusca`. */
+  search?: string
   tipo?: string
   status?: string
   tech?: string
   fabricante?: string
   protocolo?: string
+}
+
+/** Onde a busca procura. Todos os campos que aparecem na tabela. */
+const CAMPOS_DA_BUSCA = ['nome', 'fabricante', 'modelo', 'protocolo', 'portas', 'caracteristicas'] as const
+
+/**
+ * A condicao da barra de busca.
+ *
+ * ─── Por que SQL na mao e nao `contains` ──────────────────────────────
+ * Esta listagem e montada com SQL cru (as facetas agrupam grafias, o que o
+ * Prisma nao faz), entao a busca acompanha.
+ *
+ * `UPPER(campo) LIKE UPPER(termo)` porque os dois bancos discordam de
+ * maiusculas: o MariaDB compara sem diferenciar, o PostgreSQL diferencia.
+ * Sem isso, digitar "trackmax" nao acharia TRACKMAX — e o catalogo esta quase
+ * todo em maiusculas, enquanto ninguem digita assim.
+ *
+ * `%` e `_` do que o usuario digitou sao escapados: sao curingas do LIKE, e
+ * quem digita `%` quer procurar um por-cento, nao pedir a lista inteira.
+ *
+ * O caractere de escape e `!`, e nao a barra invertida do costume, porque a
+ * barra tambem nao quer dizer a mesma coisa nos dois bancos: dentro de uma
+ * string o MySQL a trata como escape e o PostgreSQL a trata como ela mesma,
+ * entao `ESCAPE '\'` seria uma barra num e duas no outro. `!` nao tem
+ * significado especial em lugar nenhum.
+ */
+function condicaoDeBusca(termo: string): Prisma.Sql {
+  const limpo = termo.trim()
+  if (!limpo) return sql`1 = 1`
+  const alvo = `%${limpo.replace(/[!%_]/g, (c) => '!' + c)}%`
+  const partes = CAMPOS_DA_BUSCA.map(
+    (c) => sql`UPPER(dm.${raw(c)}) LIKE UPPER(${alvo}) ESCAPE '!'`
+  )
+  return sql`(${join(partes, ' OR ')})`
 }
 
 /** Os quatro estados possiveis de `tipo`, com nome de gente. */
@@ -127,6 +179,8 @@ async function montarWhere(
   ignorar?: CampoFacetado
 ): Promise<Prisma.Sql> {
   const where: Prisma.Sql[] = [escopoSql(tenantId)]
+
+  if (q.search) where.push(condicaoDeBusca(q.search))
 
   const status = q.status && ALLOWED_STATUS.has(q.status) ? q.status : null
   const tech = q.tech && ALLOWED_TECH.has(q.tech) ? q.tech : null
@@ -416,11 +470,15 @@ export async function findOrFail(id: number, tenantId: number) {
  * sincronizacao ja aplicava ("linha global: nao e nossa para editar",
  * device-models.service.ts em sincronizarModelos). Sem esta separacao, um
  * tenant editaria o GT06N que os outros usam.
+ *
+ * Vale so para EDICAO. Excluir um modelo global e permitido e quer dizer outra
+ * coisa — "tirar da minha lista" —, sem tocar no que as outras empresas veem.
+ * Ver `remove`.
  */
 async function proprioOuFalha(id: number, tenantId: number) {
   const m = await findOrFail(id, tenantId)
   if (m.tenant_id === null) {
-    throw errors.forbidden('Modelo do catalogo padrao: nao pode ser alterado nem removido.')
+    throw errors.forbidden('Modelo do catalogo padrao: nao pode ser editado, porque a mesma linha serve a todas as empresas. Da para excluir — ele sai so da sua lista.')
   }
   return m
 }
@@ -486,11 +544,59 @@ export async function update(id: number, input: Partial<CreateInput>, tenantId: 
   return prisma.device_models.update({ where: { id: BigInt(id) }, data })
 }
 
-export async function remove(id: number, tenantId: number) {
-  await proprioOuFalha(id, tenantId)
-  const count = await prisma.devices.count({ where: { device_model_id: BigInt(id) } })
-  if (count > 0) {
+/**
+ * Exclui um modelo — e o que "excluir" significa depende de quem e o dono.
+ *
+ * ─── Modelo proprio da empresa ────────────────────────────────────────
+ * Apagado de verdade. E dela, ninguem mais enxerga.
+ *
+ * ─── Modelo do catalogo padrao (`tenant_id IS NULL`) ──────────────────
+ * Some da lista DESTA empresa e continua para as outras.
+ *
+ * Antes a tela simplesmente recusava: "nao pode ser alterado nem removido". A
+ * recusa protegia algo real — a linha global e a MESMA para todas as empresas,
+ * e um DELETE ali tiraria o modelo de quem nem soube que alguem clicou. Mas o
+ * efeito para quem usa era nao conseguir limpar a propria tela: uma duzia de
+ * modelos que ele nao usa, permanentes.
+ *
+ * As duas coisas nao estavam em conflito de verdade — era a exclusao que
+ * estava definida errado. "Excluir" aqui quer dizer "tirar da minha lista", e
+ * e exatamente isso que passa a acontecer.
+ *
+ * Devolve o que foi feito para a tela poder dizer a verdade: sumir da lista e
+ * apagar do banco merecem mensagens diferentes.
+ */
+export async function remove(id: number, tenantId: number, usuarioId?: number): Promise<{ ocultado: boolean }> {
+  const modelo = await findOrFail(id, tenantId)
+
+  // O vinculo vale nos dois caminhos: modelo que algum rastreador usa nao pode
+  // sumir da tela, senao o rastreador passa a apontar para um modelo invisivel.
+  const emUso = await prisma.devices.count({
+    where: { device_model_id: BigInt(id), tenant_id: BigInt(tenantId) },
+  })
+  if (emUso > 0) {
     throw errors.unprocessable('Modelo em uso por dispositivos. Remova os vinculos primeiro.')
   }
+
+  if (modelo.tenant_id === null) {
+    // `upsert` e nao `create`: excluir duas vezes (dois cliques, duas abas) e
+    // inofensivo em vez de estourar no indice unico.
+    await prisma.device_models_ocultos.upsert({
+      where: { tenant_id_device_model_id: { tenant_id: BigInt(tenantId), device_model_id: BigInt(id) } },
+      create: {
+        tenant_id: BigInt(tenantId),
+        device_model_id: BigInt(id),
+        usuario_id: usuarioId ? BigInt(usuarioId) : null,
+        created_at: new Date(),
+      },
+      update: {},
+    })
+    return { ocultado: true }
+  }
+
   await prisma.device_models.delete({ where: { id: BigInt(id) } })
+  // Some junto quem escondia este id: o id volta a ficar livre para o
+  // autoincremento, e uma linha velha esconderia um modelo novo sem motivo.
+  await prisma.device_models_ocultos.deleteMany({ where: { device_model_id: BigInt(id) } })
+  return { ocultado: false }
 }

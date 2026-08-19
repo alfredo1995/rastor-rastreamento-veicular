@@ -2,6 +2,7 @@ import type { Prisma } from '@prisma/client'
 import { prisma } from '../../config/database.js'
 import { errors } from '../../core/response.js'
 import { statusCounts } from '../../core/status-counts.js'
+import { contem } from '../../core/busca.js'
 
 const FILLABLE = ['descricao', 'categoria', 'valor', 'data', 'fornecedor'] as const
 const UPDATABLE = [...FILLABLE, 'status'] as const
@@ -31,8 +32,8 @@ export async function list(p: ListParams) {
   const where: Prisma.expensesWhereInput = { tenant_id: BigInt(p.tenantId) }
   if (p.search) {
     where.OR = [
-      { descricao: { contains: p.search } },
-      { fornecedor: { contains: p.search } },
+      { descricao: contem(p.search) },
+      { fornecedor: contem(p.search) },
     ]
   }
   if (p.status) where.status = p.status
