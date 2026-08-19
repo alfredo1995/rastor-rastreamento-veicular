@@ -6,6 +6,7 @@ import { requireAuth } from '../../middleware/auth.js'
 import { requireTenant } from '../../middleware/tenant.js'
 import { paginationSchema } from '../../utils/pagination.js'
 import { success, paginated, errors } from '../../core/response.js'
+import { exigirClienteDoTenant } from '../../core/vinculos.js'
 
 export const notificationsRouter = Router()
 notificationsRouter.use('/notifications', requireAuth, requireTenant)
@@ -71,6 +72,7 @@ notificationsRouter.post('/notifications', async (req, res, next) => {
   try {
     const tenantId = tid(req)
     const input = createSchema.parse(req.body)
+    await exigirClienteDoTenant(input.client_id, tenantId)
     const item = await prisma.notifications.create({
       data: {
         tenant_id: BigInt(tenantId),

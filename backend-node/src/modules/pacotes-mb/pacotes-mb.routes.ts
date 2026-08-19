@@ -6,6 +6,7 @@ import { requireTenant } from '../../middleware/tenant.js'
 import { requireProfile } from '../../middleware/profile.js'
 import { success, errors } from '../../core/response.js'
 import { statusCounts } from '../../core/status-counts.js'
+import { exigirOperadoraDoTenant } from '../../core/vinculos.js'
 
 export const pacotesMbRouter = Router()
 pacotesMbRouter.use('/pacotes-mb', requireAuth, requireTenant, requireProfile('admin', 'supervisor'))
@@ -46,6 +47,9 @@ pacotesMbRouter.get('/pacotes-mb', async (req, res, next) => {
 pacotesMbRouter.post('/pacotes-mb', async (req, res, next) => {
   try {
     const input = createSchema.parse(req.body)
+    // `operadora_id` vem do corpo; sem conferir, a listagem devolvia o nome
+    // da operadora de outra empresa pelo JOIN.
+    await exigirOperadoraDoTenant(input.operadora_id, tid(req))
     const item = await prisma.pacotes_mb.create({
       data: {
         tenant_id: BigInt(tid(req)),
@@ -86,6 +90,7 @@ pacotesMbRouter.put('/pacotes-mb/:id', async (req, res, next) => {
       if (f in input) data[f] = input[f]
     }
     if ('operadora_id' in input) {
+      await exigirOperadoraDoTenant(input.operadora_id, tid(req))
       data.operadora_id = input.operadora_id ? BigInt(input.operadora_id) : null
     }
     const item = await prisma.pacotes_mb.update({ where: { id }, data })

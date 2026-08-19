@@ -281,3 +281,68 @@ describe('montagem de veiculo (IDOR encontrado em 19/08/2026)', () => {
     expect(NEGADO, `POST misto devolveu ${r.status}`).toContain(r.status)
   })
 })
+
+/**
+ * FK vinda do CORPO da requisicao — a terceira variante da mesma omissao.
+ *
+ * Os testes acima varrem id na URL. Estes cobrem o outro caminho: gravar no
+ * proprio registro um `user_id` / `client_id` / `operadora_id` de outra
+ * empresa e, com isso, fazer a listagem devolver o nome resolvido pelo JOIN —
+ * um oraculo enumeravel de nome, e-mail e ICCID.
+ */
+describe('FK de outra empresa no corpo (encontrado em 19/08/2026)', () => {
+  it('vendedor nao aceita user_id de outra empresa', async () => {
+    const r = await api.post('/api/sellers', {
+      nome: 'Vendedor de teste', comissao: 5,
+      user_id: Number(vizinho.recursos.users),
+    })
+    expect(NEGADO, `POST devolveu ${r.status}`).toContain(r.status)
+    expect(r.texto).not.toMatch(/ISOLAMENTO_TESTE/i)
+  })
+
+  it('instalador nao aceita user_id de outra empresa', async () => {
+    const r = await api.post('/api/installers', {
+      nome: 'Instalador de teste',
+      user_id: Number(vizinho.recursos.users),
+    })
+    expect(NEGADO, `POST devolveu ${r.status}`).toContain(r.status)
+  })
+
+  it('ticket de suporte nao aceita client_id de outra empresa', async () => {
+    const r = await api.post('/api/support-tickets', {
+      client_id: Number(vizinho.recursos.clients),
+      assunto: 'teste', descricao: 'teste',
+    })
+    expect(NEGADO, `POST devolveu ${r.status}`).toContain(r.status)
+  })
+
+  it('notificacao nao aceita client_id de outra empresa', async () => {
+    const r = await api.post('/api/notifications', {
+      client_id: Number(vizinho.recursos.clients),
+      tipo: 'email', mensagem: 'teste',
+    })
+    expect(NEGADO, `POST devolveu ${r.status}`).toContain(r.status)
+  })
+
+  it('vinculo de rastreador nao aceita chip de outra empresa', async () => {
+    const meuVeiculo = await prisma.vehicles.findFirst({
+      where: { tenant_id: BigInt(tenantA) }, select: { id: true },
+    })
+    const meuDevice = await prisma.devices.findFirst({
+      where: { tenant_id: BigInt(tenantA) }, select: { id: true },
+    })
+    if (!meuVeiculo || !meuDevice) return
+
+    const r = await api.post(`/api/devices/${meuDevice.id}/assign`, {
+      vehicle_id: Number(meuVeiculo.id),
+      chip_id: Number(vizinho.recursos.chips),
+      data_instalacao: '2026-08-19',
+    })
+    expect(NEGADO, `POST devolveu ${r.status}`).toContain(r.status)
+
+    const vinculo = await prisma.device_assignments.findFirst({
+      where: { chip_id: vizinho.recursos.chips },
+    })
+    expect(vinculo, 'nenhum vinculo pode ter sido criado com o chip do vizinho').toBeNull()
+  })
+})

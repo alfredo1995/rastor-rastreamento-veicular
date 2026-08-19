@@ -8,6 +8,7 @@ import { requireProfile } from '../../middleware/profile.js'
 import { paginationSchema } from '../../utils/pagination.js'
 import { success, paginated, errors } from '../../core/response.js'
 import { statusCounts } from '../../core/status-counts.js'
+import { exigirClienteDoTenant } from '../../core/vinculos.js'
 
 export const supportTicketsRouter = Router()
 supportTicketsRouter.use('/support-tickets', requireAuth, requireTenant, requireProfile('admin', 'suporte'))
@@ -78,6 +79,9 @@ supportTicketsRouter.post('/support-tickets', async (req, res, next) => {
   try {
     const { tenantId, userId } = tid(req)
     const input = createSchema.parse(req.body)
+    // `client_id` vem do corpo: sem conferir, o ticket apontava para cliente de
+    // outra empresa e a listagem devolvia o nome dele pelo JOIN.
+    await exigirClienteDoTenant(input.client_id, tenantId)
     const ticket = await prisma.support_tickets.create({
       data: {
         tenant_id: BigInt(tenantId),

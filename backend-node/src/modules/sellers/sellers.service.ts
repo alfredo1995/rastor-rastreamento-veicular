@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client'
 import { prisma, sql, empty } from '../../config/database.js'
 import { errors } from '../../core/response.js'
 import { statusCounts } from '../../core/status-counts.js'
+import { exigirUsuarioDoTenant } from '../../core/vinculos.js'
 
 const FILLABLE = ['nome', 'telefone', 'cidade', 'comissao', 'meta_mensal', 'user_id'] as const
 const UPDATABLE = [...FILLABLE, 'status'] as const
@@ -67,8 +68,11 @@ export async function show(id: number, tenantId: number) {
 
   let user = null
   if (seller.user_id) {
-    user = await prisma.users.findUnique({
-      where: { id: seller.user_id },
+    // findFirst com tenant, e nao findUnique: o vinculo pode ter sido gravado
+    // antes da validacao existir, e a tela nao deve exibir usuario de outra
+    // empresa por causa de dado antigo.
+    user = await prisma.users.findFirst({
+      where: { id: seller.user_id, tenant_id: BigInt(tenantId) },
       select: { id: true, nome: true, email: true },
     })
   }
@@ -114,6 +118,9 @@ export async function show(id: number, tenantId: number) {
 
 export async function create(input: Record<string, unknown>, tenantId: number) {
   const data = pick(input, FILLABLE)
+  // O `user_id` vem do corpo: sem esta checagem, apontar para um usuario de
+  // outra empresa fazia a listagem devolver o nome e o e-mail dele pelo JOIN.
+  await exigirUsuarioDoTenant(data.user_id as number | undefined, tenantId)
   if (data.user_id && typeof data.user_id === 'number') data.user_id = BigInt(data.user_id)
   return prisma.sellers.create({
     data: {
@@ -127,6 +134,7 @@ export async function create(input: Record<string, unknown>, tenantId: number) {
 export async function update(id: number, tenantId: number, input: Record<string, unknown>) {
   await findOrFail(id, tenantId)
   const data = pick(input, UPDATABLE)
+  await exigirUsuarioDoTenant(data.user_id as number | undefined, tenantId)
   if (data.user_id && typeof data.user_id === 'number') data.user_id = BigInt(data.user_id)
   return prisma.sellers.update({
     where: { id: BigInt(id) },

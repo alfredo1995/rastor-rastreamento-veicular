@@ -10,6 +10,7 @@ import {
   type DelegadoAgrupavel,
   type Grupo,
 } from '../../core/facetas.js'
+import { exigirChipDoTenant } from '../../core/vinculos.js'
 
 const FILLABLE = [
   'imei', 'identificador', 'device_model_id', 'modelo', 'fabricante',
@@ -273,6 +274,10 @@ export async function assign(deviceId: number, tenantId: number, input: AssignIn
     where: { id: BigInt(input.vehicle_id), tenant_id: BigInt(tenantId) },
   })
   if (!vehicle) throw errors.unprocessable('Veiculo nao encontrado.')
+
+  // O veiculo ja era conferido; o chip nao era. Sem isto, o vinculo
+  // apontava para o chip de outra empresa e a listagem devolvia o ICCID.
+  await exigirChipDoTenant(input.chip_id, tenantId)
 
   return prisma.$transaction(async (tx) => {
     // Desativa assignment ativo anterior deste device
