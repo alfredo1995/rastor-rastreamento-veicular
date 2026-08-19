@@ -54,6 +54,45 @@ nenhuma regra de regua ativa, 2 tenants. Ligar o worker la e no-op hoje: nao ha
 o que enviar nem por onde. Os `.ts` da VPS estavam byte-a-byte iguais ao HEAD
 (169 arquivos), sem trabalho de terceiro para preservar.
 
+## Segunda parte do dia: a lista pendente da sincronizacao
+
+O usuario trouxe de volta os cinco itens que sobraram da sincronizacao com a
+TrackMax. Numeros conferidos na producao antes de mexer: 376 chips sem pacote
+(todos com ICCID, todos dentro de um rastreador), 12 modelos do tenant 2 sem
+protocolo E sem tipo, 402 rastreadores com 22 sem modelo e 20 sem fabricante.
+
+**Item 1 — chips sem pacote.** O bloqueio nao era falta de planilha: era que
+`importChips` PULAVA todo ICCID ja cadastrado. Como os 376 ja existem, a
+planilha seria 100% ignorada e a tela diria "concluida". Corrigido no commit
+`cdbc5b0`: chip encontrado e completado, com modos `completar` (default),
+`substituir` e `ignorar`. `pacote_dados` entrou na whitelist. Falta so a
+planilha ICCID -> pacote.
+
+**Item 2 — protocolo e tipo dos 12 modelos.** Conferido no codigo que a
+afirmacao procede: `device-models.service.ts` so preenche campo vazio
+(`if (!jaTem.protocolo && m.protocolo)`) e nao toca `tipo`. Preenchimento
+manual e seguro. NAO preenchi por conta propria: `docs/13` decidiu que chutar
+o protocolo pelo nome do modelo e pior do que deixar vazio.
+
+**Item 3 — 22 rastreadores incompletos.** Lista exportada. Achado que nao
+estava na lista: 13 dos 22 tem identificador que NAO e IMEI (12 digitos, ou
+`K302839`), e 9 estao online comunicando agora. Nenhum esta montado em veiculo.
+
+**Item 4 — casos de decisao humana.** CSV regerado (o antigo sumiu de
+Downloads). 29 casos, ordenados por confianca. A primeira versao marcava
+`TRACKMAX 2G` x `TRACKMAX 4G` como suspeita de erro de digitacao — refinei
+para nao sugerir fundir geracoes de rede, que sao produtos diferentes, e
+gastariam a atencao de quem le.
+
+**Item 5 — service worker.** Ja estava resolvido no servidor: `index.html`
+sai com `no-store`, os assets hasheados com `immutable`, e o `sw.js` atual e
+um kill switch que se desregistra. O Ctrl+Shift+R so e preciso em navegador
+que ainda tenha o SW antigo registrado de antes da correcao.
+
+Arquivos entregues em `Downloads/`: `rastor-grafias-2026-08-19.csv` e
+`rastor-rastreadores-incompletos-2026-08-19.csv`. Nao versionados: sao dados
+de cliente real.
+
 ## Pendencias
 
 1. Nenhuma empresa tem numero de WhatsApp conectado — a fila anda mas nada sai
