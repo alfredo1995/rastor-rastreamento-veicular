@@ -108,6 +108,23 @@ services:
       TRACKING_SOMENTE_LEITURA: ${TRACKING_SOMENTE_LEITURA:-false}
       PLATE_API_TOKEN: ${PLATE_API_TOKEN}
       DB_UPDATE_TOKEN: ${DB_UPDATE_TOKEN}
+      # Agendador (backend-node/src/workers/agendador.ts). Precisa estar aqui:
+      # este bloco enumera as variaveis uma a uma, entao o que nao aparece nele
+      # nao chega ao container por mais que exista no .env — e o job ficaria no
+      # default do codigo, em silencio.
+      #
+      # A fila de WhatsApp entrega o que a regua, o NPS e a agenda ja
+      # enfileiraram, e nao faz nada para empresa sem integracao ativa: vem
+      # ligada. A regua COBRA e BLOQUEIA rastreador; a geracao CRIA fatura em
+      # nome da empresa. Numa base de cliente real a primeira rodada alcanca
+      # todo o passivo de uma vez, e nao existe desfazer — ligar e decisao de
+      # quem opera, com a base conferida.
+      WORKER_FILA_WHATSAPP: ${WORKER_FILA_WHATSAPP:-true}
+      WORKER_FILA_WHATSAPP_SEGUNDOS: ${WORKER_FILA_WHATSAPP_SEGUNDOS:-30}
+      WORKER_REGUA_COBRANCA: ${WORKER_REGUA_COBRANCA:-false}
+      WORKER_REGUA_HORARIO: ${WORKER_REGUA_HORARIO:-09:00}
+      WORKER_FATURAS_RECORRENTES: ${WORKER_FATURAS_RECORRENTES:-false}
+      WORKER_FATURAS_HORARIO: ${WORKER_FATURAS_HORARIO:-06:00}
       UPLOADS_DIR: /app/storage/uploads
     volumes:
       - rastor_uploads:/app/storage/uploads
