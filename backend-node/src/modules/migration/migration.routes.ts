@@ -8,6 +8,7 @@ import { success, errors } from '../../core/response.js'
 import { httpRequest } from '../../services/http-client.js'
 import bcrypt from 'bcrypt'
 import crypto from 'node:crypto'
+import { ident, placeholders } from '../../config/dialeto.js'
 
 export const migrationRouter = Router()
 migrationRouter.use('/migration', requireAuth, requireTenant, requireProfile('admin'))
@@ -386,8 +387,8 @@ migrationRouter.post('/migration/execute', async (req, res, next) => {
           // Inserts dinamicos via $executeRawUnsafe (input vem da plataforma externa do proprio user)
           // Validamos colunas pelo mapping (whitelist).
           const cols = Object.keys(insertData)
-          const placeholders = cols.map(() => '?').join(', ')
-          const sql = `INSERT INTO \`${mapping.rastor_table}\` (${cols.map((c) => `\`${c}\``).join(', ')}) VALUES (${placeholders})`
+          const sql = `INSERT INTO ${ident(mapping.rastor_table)} (${cols.map(ident).join(', ')}) VALUES (${placeholders(cols.length)})`
+
           await prisma.$executeRawUnsafe(sql, ...cols.map((c) => insertData[c] as never))
           imported++
         } catch {

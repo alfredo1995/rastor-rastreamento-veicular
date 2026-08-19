@@ -20,16 +20,17 @@
  * posicao em vez de atender o painel.
  *
  * Aqui sao duas consultas fixas — o mapa de veiculos e nada mais — seguidas
- * de `INSERT ... ON DUPLICATE KEY UPDATE` em blocos. O numero de idas ao
+ * de um INSERT com "inserir ou atualizar" em blocos. O numero de idas ao
  * banco deixa de crescer com a frota.
  *
- * O `ON DUPLICATE KEY` depende do indice unico em (tenant_id, vehicle_id),
+ * A gravacao em bloco depende do indice unico em (tenant_id, vehicle_id),
  * que a migracao 2026-08-19 criou. Ele e tambem o que impede duas rodadas
  * simultaneas de duplicarem o veiculo no mapa.
  */
 
 import { prisma } from '../../config/database.js'
 import { utcIso8601 } from '../../services/http-client.js'
+import { ident, placeholder, placeholderDeTempo, inserirOuAtualizar, paraTimestamp } from '../../config/dialeto.js'
 
 /** Quantas posicoes por INSERT. */
 const BLOCO = 200
@@ -90,7 +91,7 @@ async function mapaDeVeiculos(tenantId: bigint): Promise<Map<string, bigint>> {
 }
 
 /**
- * Grava um bloco. `ON DUPLICATE KEY UPDATE` deixa o banco decidir entre
+ * Grava um bloco. "Inserir ou atualizar" deixa o banco decidir entre
  * inserir e atualizar — sem o "procura antes" que nao resiste a duas rodadas
  * ao mesmo tempo.
  *
@@ -101,24 +102,34 @@ async function mapaDeVeiculos(tenantId: bigint): Promise<Map<string, bigint>> {
 async function gravarBloco(tenantId: bigint, linhas: LinhaPronta[]): Promise<void> {
   if (linhas.length === 0) return
   const agora = new Date()
-  const valores = linhas.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', ')
+
+  const COLUNAS = [
+    'tenant_id', 'vehicle_id', 'latitude', 'longitude', 'velocidade',
+    'curso', 'endereco', 'data_hora', 'created_at', 'updated_at',
+  ]
+  // `created_at` fica de fora da atualizacao: e quando o veiculo apareceu no
+  // mapa pela primeira vez, e nao muda a cada posicao nova.
+  const ATUALIZAVEIS = COLUNAS.filter((c) => c !== 'tenant_id' && c !== 'vehicle_id' && c !== 'created_at')
+
   const parametros: unknown[] = []
+  const tuplas: string[] = []
   for (const l of linhas) {
-    parametros.push(tenantId, l.vehicleId, l.lat, l.lng, l.velocidade, l.curso, l.endereco, l.dataHora, agora, agora)
+    // No PostgreSQL a numeracao dos parametros e continua na consulta inteira,
+    // entao cada tupla comeca de onde a anterior parou. As tres ultimas
+    // colunas sao de tempo e precisam do cast — ver placeholderDeTempo.
+    const base = parametros.length + 1
+    tuplas.push('(' + COLUNAS.map((c, i) =>
+      c.endsWith('_at') || c === 'data_hora' ? placeholderDeTempo(base + i) : placeholder(base + i)
+    ).join(', ') + ')')
+    parametros.push(tenantId, l.vehicleId, l.lat, l.lng, l.velocidade, l.curso, l.endereco,
+      paraTimestamp(l.dataHora), paraTimestamp(agora), paraTimestamp(agora))
   }
 
   await prisma.$executeRawUnsafe(
-    `INSERT INTO last_positions
-       (tenant_id, vehicle_id, latitude, longitude, velocidade, curso, endereco, data_hora, created_at, updated_at)
-     VALUES ${valores}
-     ON DUPLICATE KEY UPDATE
-       latitude = VALUES(latitude),
-       longitude = VALUES(longitude),
-       velocidade = VALUES(velocidade),
-       curso = VALUES(curso),
-       endereco = VALUES(endereco),
-       data_hora = VALUES(data_hora),
-       updated_at = VALUES(updated_at)`,
+    `INSERT INTO ${ident('last_positions')}
+       (${COLUNAS.map(ident).join(', ')})
+     VALUES ${tuplas.join(', ')}
+     ${inserirOuAtualizar(ATUALIZAVEIS, ['tenant_id', 'vehicle_id'])}`,
     ...(parametros as never[])
   )
 }
@@ -138,11 +149,25 @@ export async function gravarPosicoes(
     else semVeiculo++
   }
 
-  for (let i = 0; i < prontas.length; i += BLOCO) {
+  // Uma posicao por veiculo antes de gravar.
+  //
+  // No PostgreSQL, `ON CONFLICT DO UPDATE` NAO aceita atingir a mesma linha
+  // duas vezes no mesmo comando: o INSERT inteiro falha. O MariaDB tolera e
+  // aplica a ultima. Como a plataforma pode devolver mais de uma posicao do
+  // mesmo aparelho numa leva, a leva inteira seria perdida — e so no
+  // PostgreSQL, o que faria o defeito aparecer depois do corte de banco.
+  //
+  // Ficar com a ULTIMA de cada veiculo tambem e o que a tabela quer dizer:
+  // ela guarda a ultima posicao conhecida, nao um historico.
+  const porVeiculo = new Map<bigint, LinhaPronta>()
+  for (const l of prontas) porVeiculo.set(l.vehicleId, l)
+  const unicas = [...porVeiculo.values()]
+
+  for (let i = 0; i < unicas.length; i += BLOCO) {
     // Sequencial: blocos concorrentes disputariam as mesmas linhas e o ganho
     // nao existe — sao duas ou tres idas ao banco no total.
     // eslint-disable-next-line no-await-in-loop
-    await gravarBloco(tenantId, prontas.slice(i, i + BLOCO))
+    await gravarBloco(tenantId, unicas.slice(i, i + BLOCO))
   }
 
   return { recebidas: brutas.length, gravadas: prontas.length, sem_veiculo: semVeiculo }

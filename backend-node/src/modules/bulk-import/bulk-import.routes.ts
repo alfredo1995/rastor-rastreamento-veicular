@@ -5,6 +5,7 @@ import { prisma } from '../../config/database.js'
 import { requireAuth } from '../../middleware/auth.js'
 import { requireProfile } from '../../middleware/profile.js'
 import { success, errors } from '../../core/response.js'
+import { ident, placeholders, placeholder } from '../../config/dialeto.js'
 
 export const bulkImportRouter = Router()
 bulkImportRouter.use('/admin/bulk-import', requireAuth, requireProfile('super_admin'))
@@ -91,10 +92,11 @@ function resultadoVazio(): ImportResult {
 
 async function runInsert(table: string, data: Record<string, unknown>): Promise<void> {
   const cols = Object.keys(data)
-  const placeholders = cols.map(() => '?').join(', ')
   // Whitelist de tabelas (vem de ENTITIES) + colunas vem de ALLOWED_FIELDS:
   // ambos validados antes; query fora desses padroes nao chega aqui.
-  const sql = `INSERT INTO \`${table}\` (${cols.map((c) => `\`${c}\``).join(', ')}) VALUES (${placeholders})`
+  // `ident` e `placeholders` cuidam da diferenca de sintaxe entre MariaDB e
+  // PostgreSQL — ver config/dialeto.ts.
+  const sql = `INSERT INTO ${ident(table)} (${cols.map(ident).join(', ')}) VALUES (${placeholders(cols.length)})`
   await prisma.$executeRawUnsafe(sql, ...cols.map((c) => data[c] as never))
 }
 
@@ -102,8 +104,9 @@ async function runInsert(table: string, data: Record<string, unknown>): Promise<
 async function runUpdate(table: string, id: bigint, data: Record<string, unknown>): Promise<void> {
   const cols = Object.keys(data)
   if (cols.length === 0) return
-  const sets = cols.map((c) => `\`${c}\` = ?`).join(', ')
-  const sql = `UPDATE \`${table}\` SET ${sets}, \`updated_at\` = NOW() WHERE \`id\` = ?`
+  const sets = cols.map((c, i) => `${ident(c)} = ${placeholder(i + 1)}`).join(', ')
+  // NOW() existe nos dois bancos; o `id` e o ultimo parametro.
+  const sql = `UPDATE ${ident(table)} SET ${sets}, ${ident('updated_at')} = NOW() WHERE ${ident('id')} = ${placeholder(cols.length + 1)}`
   await prisma.$executeRawUnsafe(sql, ...cols.map((c) => data[c] as never), id as never)
 }
 
