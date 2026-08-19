@@ -60,13 +60,23 @@ if [ "${PP_COUNT:-0}" = "0" ]; then
   docker exec -i rastor-db mariadb -u root -p"$DB_ROOT_PASSWORD" "$DB_DATABASE" < docker/mariadb/init/02_platform_plans.sql
 fi
 
-# Os hashes bcrypt do 01_schema usam prefixo $2y$ e NAO validam no Node.
-# Regenera super/admin com o bcrypt do container (prefixo $2b$), senao o login falha.
-echo "    regenerando hashes de senha (super/admin)..."
-AH=$(docker exec rastor-api node -e "console.log(require('bcrypt').hashSync('Admin@2025',12))")
-SH2=$(docker exec rastor-api node -e "console.log(require('bcrypt').hashSync('Super@2025',12))")
-docker exec rastor-db mariadb -u root -p"$DB_ROOT_PASSWORD" "$DB_DATABASE" \
-  -e "UPDATE users SET senha='$AH' WHERE email='admin@rastor.com.br'; UPDATE users SET senha='$SH2' WHERE email='super@rastor.com.br';"
+# NAO ha mais reescrita de senha aqui.
+#
+# Este bloco existia porque os hashes do 01_schema.sql usam o prefixo $2y$ do
+# PHP, que o bcrypt do Node recusava — e a saida foi regravar a senha de
+# super/admin a cada deploy, com o valor escrito neste proprio arquivo.
+#
+# Duas coisas mudaram desde entao:
+#   1. auth.service.ts normaliza $2y$ para $2b$ antes de comparar, entao o hash
+#      do schema valida sozinho. O motivo do bloco acabou.
+#   2. O bloco tinha um efeito que ninguem queria: TODA publicacao devolvia as
+#      senhas de super_admin e admin para o valor do repositorio. Trocar a
+#      senha em producao nao adiantava — o proximo deploy a desfazia.
+#
+# Primeiro login de um servidor NOVO: use o seed, que exige senha forte vinda
+# do ambiente e recusa as que estao no repositorio.
+#
+#   SEED_SUPER_SENHA='...' SEED_ADMIN_SENHA='...' #     docker exec -e SEED_SUPER_SENHA -e SEED_ADMIN_SENHA rastor-api #       node prisma/seed-base.mjs --producao
 
 echo "==> 5/6 Populando o showroom..."
 bash deploy/vps/run-seeds.sh
@@ -89,8 +99,7 @@ Stack no ar (interno em 127.0.0.1:8080). Falta o nginx do host + SSL:
   nginx -t && systemctl reload nginx
   certbot --nginx -d painel.rastor.com.br
 
-Login demo: admin@rastor.com.br / Admin@2025
-            super@rastor.com.br / Super@2025
-TROQUE essas senhas apos validar (sao publicas no repo).
+Usuarios: o seed NAO cria senha utilizavel em producao. Defina a primeira com
+          SEED_SUPER_SENHA / SEED_ADMIN_SENHA (ver o passo dos hashes acima).
 ======================================================================
 TXT

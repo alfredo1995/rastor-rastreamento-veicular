@@ -49,3 +49,10 @@ tools/node_modules/
 
 # Uploads gerados em teste local (UPLOADS_DIR do vitest.config.ts)
 backend-node/storage/
+
+# Chave e certificado — nunca versionar
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
