@@ -1157,6 +1157,10 @@ model geofences {
   descricao       String?   @db.VarChar(255)
   tipo            String    @default("circle") @db.VarChar(20)
   coordenadas     String?   @db.Text
+  /// Area no formato que a plataforma devolve (CIRCLE/POLYGON, WKT).
+  /// Faltava aqui e existia no MySQL: `sync.geocerca.ts` grava neste campo,
+  /// entao o corte para PostgreSQL quebrava a sincronizacao de geocercas.
+  area_plataforma String?   @db.Text
   raio            Int?
   cor             String    @default("#FF0000") @db.VarChar(7)
   alerta_entrada  Int       @default(1) @db.SmallInt

@@ -24,22 +24,23 @@ const pg = new PrismaPG()
  */
 const ORDEM = [
   // base, sem dependencias
-  'platform_plans', 'tenants',
+  'platform_plans', 'tenants', 'fiscal_packages',
   'users', 'plans', 'sellers', 'installers', 'installation_points',
   'device_models', 'fornecedores', 'operadoras', 'tecnologias', 'apns', 'pacotes_mb',
   'tenant_settings', 'tenant_integrations', 'contract_templates', 'dunning_rules',
+  'fiscal_settings', 'fiscal_contracts',
   // dependem de tenant/user
   'clients', 'client_leads', 'client_notes', 'client_status_history',
   'devices', 'chips', 'vehicles', 'device_assignments',
   'geofences', 'geofence_vehicles',
   'service_orders', 'service_order_items', 'service_order_photos', 'service_order_checklists',
-  'invoices', 'payments', 'payment_links', 'subscriptions', 'expenses',
+  'invoices', 'fiscal_notes', 'payments', 'payment_links', 'subscriptions', 'expenses',
   'seller_sales', 'seller_commissions', 'payouts',
   'dunning_steps', 'dunning_executions',
   'plan_vehicle', 'cashflow', 'reports',
   'contracts', 'support_tickets', 'support_messages',
   'notifications', 'whatsapp_queue', 'whatsapp_history', 'sms_queue',
-  'nps_responses', 'referrals', 'plate_cache',
+  'nps_responses', 'referrals', 'plate_cache', 'motivos_de_acao',
   'tracking_accounts', 'tracking_devices', 'last_positions',
   'tracking_events', 'tracking_commands', 'position_history',
 ]
