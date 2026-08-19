@@ -1,5 +1,7 @@
 import { Agent, request } from 'undici'
 import { env } from '../config/env.js'
+import { logger } from '../utils/logger.js'
+import { exigirDestinoPermitido } from './destino-permitido.js'
 
 /**
  * Compativel com api/services/HttpClient.php do PHP.
@@ -53,6 +55,17 @@ export async function httpRequest(
   timeoutSec = 30,
   options: HttpClientOptions = {}
 ): Promise<HttpClientResult> {
+  // Toda saida do sistema passa por aqui, entao e aqui que o destino e
+  // conferido: URL de integracao vem do banco, e a do importador vem do corpo
+  // da requisicao. Ver services/destino-permitido.ts.
+  try {
+    await exigirDestinoPermitido(url)
+  } catch (e) {
+    const motivo = e instanceof Error ? e.message : String(e)
+    logger.warn({ evento: 'destino_recusado', url, motivo }, 'requisicao de saida bloqueada')
+    return { success: false, http_code: 0, data: null, error: motivo }
+  }
+
   const verifyTls = options.verify_tls ?? env.HTTP_TLS_VERIFY_DEFAULT
   const asForm = !!options.form
   const returnHeaders = !!options.return_headers

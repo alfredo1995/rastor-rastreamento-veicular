@@ -10,6 +10,16 @@ import { fileURLToPath } from 'node:url'
 // como %20, e a pasta seria criada com o %20 literal no nome.
 process.env.UPLOADS_DIR ??= fileURLToPath(new URL('./storage/uploads', import.meta.url))
 
+// A trava de SSRF (services/destino-permitido.ts) recusa saida para a rede
+// interna — inclusive 127.0.0.1. Varias suites sobem um servidor HTTP local e
+// apontam o cliente da plataforma para ele, que e a unica forma de testar o
+// contrato com a plataforma sem depender da internet.
+//
+// Desligar aqui nao deixa a trava sem cobertura: a classificacao de endereco e
+// as recusas tem 9 testes proprios em services/destino-permitido.test.ts, que
+// chamam a funcao direto e nao dependem deste ajuste.
+process.env.HTTP_PERMITIR_REDE_INTERNA ??= 'true'
+
 export default defineConfig({
   test: {
     // Varias suites sao de integracao e compartilham o MESMO banco: elas criam

@@ -44,6 +44,16 @@ const schema = z.object({
     .default('true')
     .transform((v) => ['1', 'true', 'yes', 'on'].includes(v.toLowerCase())),
 
+  /**
+   * Permite requisicao de saida para a rede interna (loopback, 10/8, 192.168,
+   * metadados da nuvem). Existe para desenvolvimento contra um servico local.
+   * Em producao deve ficar false: ver services/destino-permitido.ts.
+   */
+  HTTP_PERMITIR_REDE_INTERNA: z
+    .string()
+    .default('false')
+    .transform((v) => ['1', 'true', 'yes', 'on'].includes(v.toLowerCase())),
+
   PLATE_API_TOKEN: z.string().default(''),
   DB_UPDATE_TOKEN: z.string().default(''),
 
@@ -143,6 +153,7 @@ const decrypted = {
   JWT_REFRESH_TTL_MINUTES: process.env.JWT_REFRESH_TTL_MINUTES,
   CORS_ALLOWED_ORIGINS: process.env.CORS_ALLOWED_ORIGINS,
   HTTP_TLS_VERIFY_DEFAULT: process.env.HTTP_TLS_VERIFY_DEFAULT,
+  HTTP_PERMITIR_REDE_INTERNA: process.env.HTTP_PERMITIR_REDE_INTERNA,
   PLATE_API_TOKEN: decryptIfNeeded(process.env.PLATE_API_TOKEN),
   DB_UPDATE_TOKEN: process.env.DB_UPDATE_TOKEN,
   TRACKING_SOMENTE_LEITURA: process.env.TRACKING_SOMENTE_LEITURA,
