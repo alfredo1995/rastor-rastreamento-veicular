@@ -11,26 +11,59 @@ bulkImportRouter.use('/admin/bulk-import', requireAuth, requireProfile('super_ad
 
 /**
  * POST /api/admin/bulk-import - Importa CSV/TSV ja parseado em rows.
- * Body: { tenant_id, entity: 'vehicles'|'clients'|'devices'|'chips', rows: [{ ... }] }
+ * Body: { tenant_id, entity: 'vehicles'|'clients'|'devices'|'chips', rows, modo? }
  *
  * Verifica duplicatas por placa/cpf_cnpj/imei/iccid.
- * Retorna { imported, skipped, errors, errorDetails }.
+ * Retorna { imported, updated, skipped, errors, errorDetails }.
+ *
+ * ─── Por que `chips` completa e os outros nao ─────────────────────────
+ * Para veiculo, cliente e rastreador a planilha e de CADASTRO: traz o que
+ * ainda nao existe, e achar um duplicado significa que a linha ja foi feita.
+ * Pular e o certo.
+ *
+ * Com chip a situacao e outra. A sincronizacao com a plataforma ja trouxe os
+ * chips — ela sabe o ICCID que esta dentro de cada rastreador — mas nao traz
+ * o PACOTE DE DADOS, porque nenhum campo do Device carrega MB ou GB (docs/13,
+ * 4.1.1). O resultado sao 376 chips cadastrados e sem pacote, e a unica fonte
+ * do pacote e uma planilha da operadora. Uma importacao que pula ICCID
+ * existente ignoraria essa planilha inteira — cada uma das 376 linhas cairia
+ * em `skipped`, e o relatorio diria "concluida" sem ter mudado nada.
  */
 
 const ENTITIES = ['vehicles', 'clients', 'devices', 'chips'] as const
 type Entity = (typeof ENTITIES)[number]
 
+/**
+ * O que fazer quando a linha ja existe:
+ *
+ *   completar   preenche so o que esta vazio no banco (default)
+ *   substituir  grava o que a planilha traz, por cima do que houver
+ *   ignorar     comportamento antigo: encontrou, pula
+ *
+ * `completar` e o default porque e o unico que nao pode destruir dado: uma
+ * planilha com coluna trocada, ou com celulas vazias onde o banco tem valor,
+ * nao apaga nada. Quem esta corrigindo cadastro errado pede `substituir` de
+ * proposito.
+ */
+const MODOS = ['completar', 'substituir', 'ignorar'] as const
+type Modo = (typeof MODOS)[number]
+
 const importSchema = z.object({
   tenant_id: z.coerce.number().int().positive(),
   entity: z.enum(ENTITIES),
   rows: z.array(z.record(z.unknown())).min(1),
+  modo: z.enum(MODOS).default('completar'),
 })
 
 const ALLOWED_FIELDS: Record<Entity, readonly string[]> = {
   vehicles: ['placa', 'marca', 'modelo', 'ano', 'ano_fabricacao', 'ano_modelo', 'cor', 'chassi', 'tipo_veiculo', 'combustivel', 'municipio', 'uf', 'renavam', 'status'],
   clients: ['nome', 'cpf_cnpj', 'email', 'telefone', 'endereco', 'cidade', 'estado', 'cep'],
   devices: ['imei', 'modelo', 'numero_serie', 'status'],
-  chips: ['iccid', 'numero', 'operadora', 'apn', 'status'],
+  // `pacote_dados` e o motivo desta planilha existir. `linha`, `telefone`,
+  // `fornecedor` e `valor` vem junto porque a planilha da operadora costuma
+  // trazer tudo na mesma exportacao, e pedir para apagar coluna antes de
+  // importar e como se perde linha.
+  chips: ['iccid', 'numero', 'linha', 'telefone', 'operadora', 'apn', 'pacote_dados', 'fornecedor', 'valor', 'status'],
 }
 
 function filterFields(row: Record<string, unknown>, allowed: readonly string[]): Record<string, string> {
@@ -45,9 +78,15 @@ function filterFields(row: Record<string, unknown>, allowed: readonly string[]):
 
 interface ImportResult {
   imported: number
+  /** Linhas que ja existiam e foram completadas ou substituidas. */
+  updated: number
   skipped: number
   errors: number
   errorDetails: Array<{ line: number; message: string }>
+}
+
+function resultadoVazio(): ImportResult {
+  return { imported: 0, updated: 0, skipped: 0, errors: 0, errorDetails: [] }
 }
 
 async function runInsert(table: string, data: Record<string, unknown>): Promise<void> {
@@ -59,8 +98,38 @@ async function runInsert(table: string, data: Record<string, unknown>): Promise<
   await prisma.$executeRawUnsafe(sql, ...cols.map((c) => data[c] as never))
 }
 
+/** UPDATE por id, com as mesmas garantias de whitelist do runInsert. */
+async function runUpdate(table: string, id: bigint, data: Record<string, unknown>): Promise<void> {
+  const cols = Object.keys(data)
+  if (cols.length === 0) return
+  const sets = cols.map((c) => `\`${c}\` = ?`).join(', ')
+  const sql = `UPDATE \`${table}\` SET ${sets}, \`updated_at\` = NOW() WHERE \`id\` = ?`
+  await prisma.$executeRawUnsafe(sql, ...cols.map((c) => data[c] as never), id as never)
+}
+
+/**
+ * O que gravar numa linha que ja existe, dado o modo.
+ *
+ * Em `completar`, "vazio" inclui a string em branco: a sincronizacao grava
+ * `''` em campo que a plataforma nao informou, e tratar isso como preenchido
+ * deixaria justamente os chips que precisam do pacote de fora.
+ */
+function camposParaAtualizar(
+  existente: Record<string, unknown>,
+  daPlanilha: Record<string, string>,
+  modo: Modo
+): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const [campo, valor] of Object.entries(daPlanilha)) {
+    if (modo === 'substituir') { out[campo] = valor; continue }
+    const atual = existente[campo]
+    if (atual === null || atual === undefined || String(atual).trim() === '') out[campo] = valor
+  }
+  return out
+}
+
 async function importVehicles(tenantId: number, rows: Array<Record<string, unknown>>): Promise<ImportResult> {
-  const result: ImportResult = { imported: 0, skipped: 0, errors: 0, errorDetails: [] }
+  const result = resultadoVazio()
   for (let i = 0; i < rows.length; i++) {
     const line = i + 2
     try {
@@ -91,7 +160,7 @@ async function importVehicles(tenantId: number, rows: Array<Record<string, unkno
 }
 
 async function importClients(tenantId: number, rows: Array<Record<string, unknown>>): Promise<ImportResult> {
-  const result: ImportResult = { imported: 0, skipped: 0, errors: 0, errorDetails: [] }
+  const result = resultadoVazio()
   for (let i = 0; i < rows.length; i++) {
     const line = i + 2
     try {
@@ -120,7 +189,7 @@ async function importClients(tenantId: number, rows: Array<Record<string, unknow
 }
 
 async function importDevices(tenantId: number, rows: Array<Record<string, unknown>>): Promise<ImportResult> {
-  const result: ImportResult = { imported: 0, skipped: 0, errors: 0, errorDetails: [] }
+  const result = resultadoVazio()
   for (let i = 0; i < rows.length; i++) {
     const line = i + 2
     try {
@@ -144,24 +213,58 @@ async function importDevices(tenantId: number, rows: Array<Record<string, unknow
   return result
 }
 
-async function importChips(tenantId: number, rows: Array<Record<string, unknown>>): Promise<ImportResult> {
-  const result: ImportResult = { imported: 0, skipped: 0, errors: 0, errorDetails: [] }
+/**
+ * Grava numa linha de chip que ja existia. Devolve se algo mudou.
+ *
+ * O ICCID sai do que se grava: ele e a chave da busca, entao regrava-lo seria
+ * escrever o que ja esta la — e, em `substituir`, abriria caminho para uma
+ * coluna trocada na planilha reescrever a identidade da linha.
+ */
+async function completarChip(
+  existente: { id: bigint },
+  daPlanilha: Record<string, string>,
+  modo: Modo
+): Promise<boolean> {
+  if (modo === 'ignorar') return false
+  const { iccid, ...resto } = daPlanilha
+  void iccid
+  const mudar = camposParaAtualizar(existente as unknown as Record<string, unknown>, resto, modo)
+  if (Object.keys(mudar).length === 0) return false
+  await runUpdate('chips', existente.id, mudar)
+  return true
+}
+
+/**
+ * Chips: o ICCID identifica a linha, e chip que ja existe e COMPLETADO.
+ *
+ * Ver a nota no topo do arquivo — e a unica entidade em que a planilha chega
+ * depois do cadastro, para trazer o que a plataforma nao sabe informar.
+ */
+async function importChips(
+  tenantId: number,
+  rows: Array<Record<string, unknown>>,
+  modo: Modo
+): Promise<ImportResult> {
+  const result = resultadoVazio()
   for (let i = 0; i < rows.length; i++) {
     const line = i + 2
     try {
-      const data: Record<string, string | number | bigint> = filterFields(rows[i] ?? {}, ALLOWED_FIELDS.chips)
+      const data: Record<string, string> = filterFields(rows[i] ?? {}, ALLOWED_FIELDS.chips)
       if (!data.iccid && !data.numero) { result.skipped++; continue }
 
-      if (data.iccid) {
-        const dup = await prisma.chips.findFirst({
-          where: { iccid: String(data.iccid), tenant_id: BigInt(tenantId) }, select: { id: true },
-        })
-        if (dup) { result.skipped++; continue }
+      const existente = data.iccid
+        ? await prisma.chips.findFirst({ where: { iccid: String(data.iccid), tenant_id: BigInt(tenantId) } })
+        : null
+
+      if (existente) {
+        const mudou = await completarChip(existente, data, modo)
+        if (mudou) result.updated++
+        else result.skipped++
+        continue
       }
 
       if (!data.status) data.status = 'disponivel'
-      data.tenant_id = BigInt(tenantId)
-      await runInsert('chips', data)
+      await runInsert('chips', { ...data, tenant_id: BigInt(tenantId) })
       result.imported++
     } catch (err) {
       result.errors++
@@ -183,7 +286,7 @@ bulkImportRouter.post('/admin/bulk-import', async (req, res, next) => {
       case 'vehicles': result = await importVehicles(input.tenant_id, input.rows); break
       case 'clients': result = await importClients(input.tenant_id, input.rows); break
       case 'devices': result = await importDevices(input.tenant_id, input.rows); break
-      case 'chips': result = await importChips(input.tenant_id, input.rows); break
+      case 'chips': result = await importChips(input.tenant_id, input.rows, input.modo); break
     }
 
     success(res, result, `Importacao de ${input.entity} concluida.`)

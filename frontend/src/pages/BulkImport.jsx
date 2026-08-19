@@ -36,8 +36,13 @@ const ENTITY_TYPES = [
   { value: 'chips', label: 'Chips', fields: [
     { key: 'iccid', label: 'ICCID', required: true },
     { key: 'numero', label: 'Número' },
+    { key: 'linha', label: 'Linha' },
+    { key: 'telefone', label: 'Telefone' },
     { key: 'operadora', label: 'Operadora' },
     { key: 'apn', label: 'APN' },
+    { key: 'pacote_dados', label: 'Pacote de Dados' },
+    { key: 'fornecedor', label: 'Fornecedor' },
+    { key: 'valor', label: 'Valor' },
     { key: 'status', label: 'Status' },
   ]},
 ]
@@ -70,6 +75,9 @@ export default function BulkImport() {
   const [tenants, setTenants] = useState([])
   const [selectedTenant, setSelectedTenant] = useState('')
   const [entityType, setEntityType] = useState('vehicles')
+  // Só vale para chips: é a única entidade em que a planilha chega depois
+  // do cadastro, para completar o que a plataforma não informa.
+  const [modo, setModo] = useState('completar')
   const [file, setFile] = useState(null)
   const [parsed, setParsed] = useState(null)
   const [mapping, setMapping] = useState({})
@@ -286,6 +294,7 @@ export default function BulkImport() {
         tenant_id: parseInt(selectedTenant),
         entity: entityType,
         rows,
+        modo,
       })
       setResult(data.data || data)
       setStep(4)
@@ -360,6 +369,21 @@ export default function BulkImport() {
                 ))}
               </select>
             </div>
+            {entityType === 'chips' && (
+              <div className="ios-form-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 6 }}>
+                <label>Chip que já existe</label>
+                <select value={modo} onChange={e => setModo(e.target.value)}>
+                  <option value="completar">Completar o que está vazio (recomendado)</option>
+                  <option value="substituir">Substituir pelo valor da planilha</option>
+                  <option value="ignorar">Ignorar a linha</option>
+                </select>
+                <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
+                  O chip é localizado pelo ICCID. <b>Completar</b> não apaga nada: preenche
+                  só os campos em branco — é o modo para a planilha de pacote de dados, que
+                  a plataforma de rastreamento não sabe informar.
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="ios-list-header">Carregar Planilha</div>
@@ -562,6 +586,10 @@ export default function BulkImport() {
             <div className="ios-card" style={{ padding: 16, textAlign: 'center' }}>
               <div style={{ fontSize: 28, fontWeight: 700, color: 'var(--color-green)' }}>{result.imported || 0}</div>
               <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Importados</div>
+            </div>
+            <div className="ios-card" style={{ padding: 16, textAlign: 'center' }}>
+              <div style={{ fontSize: 28, fontWeight: 700, color: 'var(--color-blue)' }}>{result.updated || 0}</div>
+              <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Completados</div>
             </div>
             <div className="ios-card" style={{ padding: 16, textAlign: 'center' }}>
               <div style={{ fontSize: 28, fontWeight: 700, color: 'var(--color-orange)' }}>{result.skipped || 0}</div>
