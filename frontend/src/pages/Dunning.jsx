@@ -339,7 +339,13 @@ export default function Dunning() {
 
       {/* Notas */}
       <div style={{ ...card, marginTop: 16, fontSize: 12, color: 'var(--color-text-secondary)', lineHeight: 1.7 }}>
-        <strong style={{ color: 'var(--color-text)' }}>Como funciona:</strong> Quando você clica em "Executar Agora", o sistema percorre todas as faturas pendentes/atrasadas, calcula quantos dias relativos ao vencimento, e dispara cada passo cuja janela coincide. <strong>Por enquanto, as execuções ficam registradas como "simuladas"</strong> — o disparo real (envio WhatsApp, e-mail, bloqueio do rastreador) é integrado em fase seguinte para evitar custos durante a configuração. Use "Simular" para validar a régua sem registrar nada no log.
+        <strong style={{ color: 'var(--color-text)' }}>Como funciona:</strong> O sistema percorre as faturas pendentes e atrasadas, calcula quantos dias faltam para o vencimento (ou quantos já se passaram), e dispara cada passo cuja janela coincide. Um passo já executado para uma fatura não repete.
+        <br /><br />
+        <strong style={{ color: 'var(--color-red)' }}>As ações são reais.</strong> Com a integração configurada, o passo de WhatsApp entra na fila de envio, o de e-mail sai pelo SMTP da empresa, o de SMS vai pelo gateway, e a ação de bloquear desliga o rastreador na plataforma. Cancelar muda o status do cliente. Canal sem integração cadastrada não dispara nada e fica registrado como <code>sem_integracao</code> no log — não é erro, é o passo sendo pulado.
+        <br /><br />
+        <strong style={{ color: 'var(--color-text)' }}>Use "Simular" antes.</strong> Ela mostra exatamente o que sairia, sem enviar nem registrar nada. É a forma de conferir a régua contra a base real antes que ela alcance seus clientes — a primeira execução pega todo o passivo de uma vez.
+        <br /><br />
+        <strong style={{ color: 'var(--color-text)' }}>Além do botão:</strong> quando a rotina automática está ligada, a régua roda sozinha uma vez por dia. O estado dela fica em <em>Gestão → Automações</em>.
         <br /><br />
         <strong style={{ color: 'var(--color-text)' }}>Variáveis disponíveis na mensagem:</strong> <code>{'{cliente_nome}'}</code>, <code>{'{valor}'}</code>, <code>{'{vencimento}'}</code>, <code>{'{numero}'}</code>, <code>{'{link}'}</code>.
       </div>

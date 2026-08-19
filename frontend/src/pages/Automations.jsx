@@ -31,13 +31,37 @@ function quandoFoi(iso) {
   return d.toLocaleString('pt-BR')
 }
 
-// O resultado de cada job tem forma própria; virar "chave: valor" evita ter
-// que ensinar a tela sobre cada um deles.
+// Como cada contador do resultado se lê: [singular, plural]. O nome técnico
+// da chave sozinho produz "1 empresas", e a tela mostra isso o dia inteiro.
+const CONTADORES = {
+  empresas: ['empresa', 'empresas'],
+  enviadas: ['mensagem enviada', 'mensagens enviadas'],
+  adiadas: ['adiada para depois', 'adiadas para depois'],
+  desistidas: ['desistida', 'desistidas'],
+  destravadas: ['destravada', 'destravadas'],
+  gravadas: ['posição gravada', 'posições gravadas'],
+  sem_veiculo: ['posição sem veículo cadastrado', 'posições sem veículo cadastrado'],
+  geradas: ['fatura gerada', 'faturas geradas'],
+  avaliadas: ['fatura avaliada', 'faturas avaliadas'],
+  passos: ['passo disparado', 'passos disparados'],
+}
+
+// Chave desconhecida: tira o "s" final no singular. Cobre os contadores que
+// vierem a existir sem que a tela precise ser editada junto.
+function rotuloDoContador(chave, valor) {
+  const par = CONTADORES[chave]
+  if (par) return par[valor === 1 ? 0 : 1]
+  const nome = chave.replace(/_/g, ' ')
+  return valor === 1 ? nome.replace(/s$/, '') : nome
+}
+
+// O resultado de cada job tem forma própria; percorrer os contadores evita
+// ter que ensinar a tela sobre cada um deles.
 function resumoDoResultado(r) {
   if (!r || typeof r !== 'object') return null
   const partes = Object.entries(r)
     .filter(([, v]) => typeof v === 'number' && v > 0)
-    .map(([k, v]) => `${v} ${k.replace(/_/g, ' ')}`)
+    .map(([k, v]) => `${v} ${rotuloDoContador(k, v)}`)
   return partes.length ? partes.join(' · ') : 'nada a fazer'
 }
 
