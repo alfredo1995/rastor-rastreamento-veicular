@@ -108,8 +108,21 @@ services:
         max-size: "20m"
         max-file: "5"
     restart: unless-stopped
+    # Espera os DOIS bancos ficarem saudaveis, e nao so o ativo.
+    #
+    # O compose nao sabe ler DB_PROVIDER: `depends_on` e estatico. Depender so
+    # do mariadb — como estava ate o corte de 19/08/2026 — passou a ser errado
+    # no dia em que o banco virou o postgres: a API subiria antes do banco dela
+    # estar de pe, e a primeira consulta falharia num restart do host.
+    #
+    # Depender dos dois cobre a ida e a volta (`DB_PROVIDER` pode voltar para
+    # `mysql`) sem depender de alguem lembrar de mexer aqui junto. O custo e
+    # que desligar um dos bancos de vez exige tirar a linha correspondente —
+    # e ai a mudanca e deliberada, que e o ponto.
     depends_on:
       mariadb:
+        condition: service_healthy
+      postgres:
         condition: service_healthy
     environment:
       NODE_ENV: production
