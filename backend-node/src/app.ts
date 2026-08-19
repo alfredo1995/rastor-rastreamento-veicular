@@ -63,6 +63,7 @@ import { dunningRouter } from './modules/dunning/dunning.routes.js'
 import { agendaRouter } from './modules/agenda/agenda.routes.js'
 import { npsPublicRouter, npsRouter } from './modules/nps/nps.routes.js'
 import { referralsPublicRouter, referralsRouter } from './modules/referrals/referrals.routes.js'
+import { registrarMotivoDaAcao } from './middleware/motivo-da-acao.js'
 
 export function createApp(): express.Express {
   const app = express()
@@ -111,6 +112,13 @@ export function createApp(): express.Express {
   api.use(webhooksRouter)         // POST /webhooks/payments (sem auth)
   api.use(clientPortalRouter)     // /portal/* (auth via X-Tenant-Token + X-Client-Doc)
   api.use(authRouter)
+
+  // Daqui para baixo tudo e rota autenticada. O registro do motivo entra aqui,
+  // antes dos routers, para valer em todos de uma vez: sao 24 telas atingindo
+  // mais de 20 modulos, e repetir a gravacao em cada um faria a proxima rota
+  // nova nascer esquecida. Ver middleware/motivo-da-acao.ts.
+  api.use(registrarMotivoDaAcao)
+
   api.use(tenantsRouter)         // super_admin: /admin/tenants, /admin/stats
   api.use(platformPlansRouter)    // super_admin: /admin/platform-plans
   api.use(bulkImportRouter)       // super_admin: POST /admin/bulk-import

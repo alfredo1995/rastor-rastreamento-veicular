@@ -116,7 +116,11 @@ export default function Settings() {
           empresa_uf: data.uf || prev.empresa_uf || '',
         }))
       }
-    } catch {}
+    } catch (err) {
+      // Consulta de CEP/CNPJ e conveniencia: falhando, o usuario preenche a
+      // mao. Mas o campo ficar em branco sem explicacao confunde.
+      console.warn('consulta externa de endereco/empresa falhou', err)
+    }
   }
 
   async function lookupCNPJ() {
@@ -141,7 +145,11 @@ export default function Settings() {
           empresa_email: data.email || prev.empresa_email || '',
         }))
       }
-    } catch {}
+    } catch (err) {
+      // Consulta de CEP/CNPJ e conveniencia: falhando, o usuario preenche a
+      // mao. Mas o campo ficar em branco sem explicacao confunde.
+      console.warn('consulta externa de endereco/empresa falhou', err)
+    }
   }
 
   if (loading) {

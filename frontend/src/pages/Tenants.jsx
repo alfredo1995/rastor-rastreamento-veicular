@@ -95,12 +95,14 @@ export default function Tenants() {
     if ((actionType === 'inactivate' || actionType === 'delete') && !motivoTipo) return
     setActionSaving(true)
     try {
+      // O motivo VAI junto — ate 19/08/2026 era exigido e descartado.
+      const motivo = { motivo_tipo: motivoTipo, motivo_detalhe: motivoDetalhe || null }
       if (actionType === 'inactivate') {
-        await crud.update(actionItem.id, { status: actionItem._novoStatus || 'suspenso' })
+        await crud.update(actionItem.id, { status: actionItem._novoStatus || 'suspenso', ...motivo })
       } else if (actionType === 'reactivate') {
-        await crud.update(actionItem.id, { status: 'ativo' })
+        await crud.update(actionItem.id, { status: 'ativo', ...motivo })
       } else if (actionType === 'delete') {
-        await crud.remove(actionItem.id)
+        await crud.remove(actionItem.id, motivo)
       }
       setShowActionModal(false)
       setShowModal(false)
@@ -151,10 +153,13 @@ export default function Tenants() {
     if (key === 'modo_operacao') setApiTestResult(null)
   }
 
-  let searchTimer = null
+  // useRef, e nao `let`: uma variavel do corpo do componente e reinicializada
+  // a cada render, entao `clearTimeout` sempre limpava `null` e o debounce
+  // nunca debouncava — cada tecla disparava uma listagem.
+  const searchTimer = useRef(null)
   function handleSearch(value) {
-    clearTimeout(searchTimer)
-    searchTimer = setTimeout(() => {
+    clearTimeout(searchTimer.current)
+    searchTimer.current = setTimeout(() => {
       crud.setPage(1)
       crud.setSearch(value)
     }, 400)
@@ -700,7 +705,12 @@ export default function Tenants() {
                               if (data.success) {
                                 handleField('portal_api_token', data.data.portal_api_token)
                               }
-                            } catch {}
+                            } catch (err) {
+                              // Gerar token e acao unica e nao repetivel: se
+                              // falhar em silencio, o usuario acha que gerou.
+                              console.warn('falha ao gerar o token do portal', err)
+                              alert('Nao foi possivel gerar o token. Tente de novo.')
+                            }
                             setGeneratingToken(false)
                           }}
                         >

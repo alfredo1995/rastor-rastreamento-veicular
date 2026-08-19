@@ -87,8 +87,11 @@ export default function useCrud(endpoint) {
     return { success: false, message: data.message, errors: data.errors }
   }
 
-  async function remove(id) {
-    const { data } = await api.delete(`${endpoint}/${id}`)
+  // `corpo` existe para o motivo da exclusao viajar junto. O axios so envia
+  // corpo no DELETE pela opcao `data` — passar como segundo argumento, que e o
+  // reflexo de quem esta acostumado com post/put, e ignorado em silencio.
+  async function remove(id, corpo) {
+    const { data } = await api.delete(`${endpoint}/${id}`, corpo ? { data: corpo } : undefined)
     if (data.success) {
       await fetchItems()
       return { success: true }

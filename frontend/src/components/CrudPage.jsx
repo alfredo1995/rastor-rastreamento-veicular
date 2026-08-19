@@ -164,15 +164,21 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
     setActionSaving(true)
     try {
       const novoStatus = actionItem?._novoStatus
+      // O motivo VAI junto. Ate 19/08/2026 esta tela exigia o motivo e o
+      // descartava: chamava update/remove sem ele, e o campo era coletado a
+      // toa em ~21 telas. Quem preenchia acreditava que ficava registrado.
+      // Agora um middleware grava (backend: middleware/motivo-da-acao.ts).
+      const motivo = { motivo_tipo: motivoTipo, motivo_detalhe: motivoDetalhe || null }
+
       if (actionType === 'inactivate') {
-        await crud.update(actionItem.id, { status: novoStatus || 'inativo' })
+        await crud.update(actionItem.id, { status: novoStatus || 'inativo', ...motivo })
         if (novoStatus && showModal) {
           setFormData(prev => ({ ...prev, status: novoStatus }))
         }
       } else if (actionType === 'delete') {
-        await crud.remove(actionItem.id)
+        await crud.remove(actionItem.id, motivo)
       } else if (actionType === 'reactivate') {
-        await crud.update(actionItem.id, { status: 'ativo' })
+        await crud.update(actionItem.id, { status: 'ativo', ...motivo })
       }
       setShowActionModal(false)
     } catch (err) {
@@ -265,10 +271,13 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
     return val || null
   }
 
-  let searchTimer = null
+  // useRef, e nao `let`: uma variavel do corpo do componente e reinicializada
+  // a cada render, entao `clearTimeout` sempre limpava `null` e o debounce
+  // nunca debouncava — cada tecla disparava uma listagem.
+  const searchTimer = useRef(null)
   function handleSearch(value) {
-    clearTimeout(searchTimer)
-    searchTimer = setTimeout(() => {
+    clearTimeout(searchTimer.current)
+    searchTimer.current = setTimeout(() => {
       crud.setPage(1)
       crud.setSearch(value)
     }, 400)

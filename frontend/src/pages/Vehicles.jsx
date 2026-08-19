@@ -273,10 +273,13 @@ export default function Vehicles() {
     setForm(prev => ({ ...prev, [key]: value }))
   }
 
-  let searchTimer = null
+  // useRef, e nao `let`: uma variavel do corpo do componente e reinicializada
+  // a cada render, entao `clearTimeout` sempre limpava `null` e o debounce
+  // nunca debouncava — cada tecla disparava uma listagem.
+  const searchTimer = useRef(null)
   function handleSearch(value) {
-    clearTimeout(searchTimer)
-    searchTimer = setTimeout(() => {
+    clearTimeout(searchTimer.current)
+    searchTimer.current = setTimeout(() => {
       setPage(1)
       setSearch(value)
     }, 400)

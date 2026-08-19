@@ -1502,3 +1502,23 @@ model fiscal_notes {
   @@index([tenant_id, invoice_id])
   @@map("fiscal_notes")
 }
+
+/// Por que um registro foi inativado, excluido ou reativado.
+/// O painel sempre exigiu esse motivo e ate 19/08/2026 o descartava em ~24
+/// telas. Ver middleware/motivo-da-acao.ts e
+/// prisma/sql/2026-08-19-motivo-de-acao.sql.
+model motivos_de_acao {
+  id             BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
+  tenant_id      BigInt? @db.UnsignedBigInt
+  usuario_id     BigInt? @db.UnsignedBigInt
+  entidade       String    @db.VarChar(60)
+  registro_id    String    @db.VarChar(40)
+  acao           String    @db.VarChar(20)
+  motivo_tipo    String?   @db.VarChar(60)
+  motivo_detalhe String?   @db.Text
+  created_at     DateTime?
+
+  @@index([tenant_id, entidade, registro_id], map: "idx_motivos_entidade")
+  @@index([tenant_id, created_at], map: "idx_motivos_data")
+  @@map("motivos_de_acao")
+}

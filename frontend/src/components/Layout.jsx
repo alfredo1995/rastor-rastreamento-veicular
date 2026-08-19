@@ -18,7 +18,9 @@ export default function Layout() {
   const toggleCompact = useCallback(() => {
     setSidebarCompact(v => {
       const next = !v
-      try { localStorage.setItem(COMPACT_KEY, String(next)) } catch {}
+      // localStorage bloqueado (navegacao privada, politica do navegador):
+      // a preferencia nao persiste, mas a tela nao pode quebrar por isso.
+      try { localStorage.setItem(COMPACT_KEY, String(next)) } catch { /* preferencia nao persiste */ }
       return next
     })
   }, [])

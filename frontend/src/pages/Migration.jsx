@@ -100,7 +100,11 @@ export default function Migration() {
       ])
       setRastorTables(tablesRes.data.data || {})
       setMappings(mapRes.data.data || [])
-    } catch {}
+    } catch (err) {
+      // Falha ao carregar tabelas e mapeamento: a tela fica sem opcoes e o
+      // usuario nao entenderia o motivo sem isto no console.
+      console.warn('nao foi possivel carregar tabelas/mapeamento da migracao', err)
+    }
   }
 
   function toggleTable(key) {

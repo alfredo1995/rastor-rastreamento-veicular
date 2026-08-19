@@ -79,12 +79,14 @@ export default function PlatformPlans() {
     if ((actionType === 'inactivate' || actionType === 'delete') && !motivoTipo) return
     setActionSaving(true)
     try {
+      // O motivo VAI junto — ate 19/08/2026 era exigido e descartado.
+      const motivo = { motivo_tipo: motivoTipo, motivo_detalhe: motivoDetalhe || null }
       if (actionType === 'inactivate') {
-        await crud.update(actionItem.id, { status: actionItem._novoStatus || 'inativo' })
+        await crud.update(actionItem.id, { status: actionItem._novoStatus || 'inativo', ...motivo })
       } else if (actionType === 'reactivate') {
-        await crud.update(actionItem.id, { status: 'ativo' })
+        await crud.update(actionItem.id, { status: 'ativo', ...motivo })
       } else if (actionType === 'delete') {
-        await crud.remove(actionItem.id)
+        await crud.remove(actionItem.id, motivo)
       }
       setShowActionModal(false)
       setShowModal(false)
