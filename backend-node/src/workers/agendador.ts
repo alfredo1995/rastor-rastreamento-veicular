@@ -36,6 +36,7 @@ import { logger } from '../utils/logger.js'
 import { prisma } from '../config/database.js'
 import { processarFilaDeTodosOsTenants, somarResultados } from './fila-whatsapp.js'
 import { gerarFaturasDeTodosOsTenants } from './faturas-recorrentes.js'
+import { sincronizarPosicoesDeTodosOsTenants, somarPosicoes } from './sync-posicoes.js'
 import { runWorker } from '../modules/dunning/dunning.worker.js'
 import { blockClientDevices } from '../modules/dunning/dunning.bloqueio.js'
 
@@ -189,6 +190,18 @@ function montarJobs(): Job[] {
       cadaSegundos: env.WORKER_FILA_WHATSAPP_SEGUNDOS,
       agendamento: `a cada ${env.WORKER_FILA_WHATSAPP_SEGUNDOS}s`,
       executar: async () => somarResultados(await processarFilaDeTodosOsTenants()),
+    },
+    {
+      ...base,
+      // Nasce ligado: so faz GET na plataforma, entao nao altera a base do
+      // cliente e nao depende de ninguem decidir nada. E o unico job cuja
+      // ausencia faz o sistema MOSTRAR informacao errada, em vez de apenas
+      // deixar de agir — mapa parado tem cara de mapa atual.
+      nome: 'sync-posicoes',
+      ligado: env.WORKER_SYNC_POSICOES,
+      cadaSegundos: env.WORKER_SYNC_POSICOES_SEGUNDOS,
+      agendamento: `a cada ${env.WORKER_SYNC_POSICOES_SEGUNDOS}s`,
+      executar: async () => somarPosicoes(await sincronizarPosicoesDeTodosOsTenants()),
     },
     {
       ...base,

@@ -1178,7 +1178,10 @@ model last_positions {
   created_at  DateTime?
   updated_at  DateTime?
 
-  @@index([tenant_id, vehicle_id])
+  // Uma posicao por veiculo, garantida pelo banco: o job de sincronizacao
+  // roda sozinho em intervalo curto e duas rodadas simultaneas criariam o
+  // mesmo veiculo duas vezes. Ver prisma/sql/2026-08-19-last-positions-uma-por-veiculo.sql.
+  @@unique([tenant_id, vehicle_id], map: "uk_last_positions_veiculo")
   @@map("last_positions")
 }
 

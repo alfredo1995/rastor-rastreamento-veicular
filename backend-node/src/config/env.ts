@@ -88,6 +88,15 @@ const schema = z.object({
     .transform((v) => ['1', 'true', 'yes', 'on'].includes(v.toLowerCase())),
   WORKER_FILA_WHATSAPP_SEGUNDOS: z.coerce.number().int().min(10).default(30),
 
+  // So faz GET na plataforma: nao altera nada na base do cliente, e sem ele
+  // o mapa mostra a ultima posicao que alguem sincronizou a mao — em 19/08
+  // eram dois dias de atraso, sem nada na tela avisando. Vem ligado.
+  WORKER_SYNC_POSICOES: z
+    .string()
+    .default('true')
+    .transform((v) => ['1', 'true', 'yes', 'on'].includes(v.toLowerCase())),
+  WORKER_SYNC_POSICOES_SEGUNDOS: z.coerce.number().int().min(30).default(120),
+
   WORKER_REGUA_COBRANCA: z
     .string()
     .default('false')
@@ -119,6 +128,8 @@ const decrypted = {
   TRACKING_SOMENTE_LEITURA: process.env.TRACKING_SOMENTE_LEITURA,
   WORKER_FILA_WHATSAPP: process.env.WORKER_FILA_WHATSAPP,
   WORKER_FILA_WHATSAPP_SEGUNDOS: process.env.WORKER_FILA_WHATSAPP_SEGUNDOS,
+  WORKER_SYNC_POSICOES: process.env.WORKER_SYNC_POSICOES,
+  WORKER_SYNC_POSICOES_SEGUNDOS: process.env.WORKER_SYNC_POSICOES_SEGUNDOS,
   WORKER_REGUA_COBRANCA: process.env.WORKER_REGUA_COBRANCA,
   WORKER_REGUA_HORARIO: process.env.WORKER_REGUA_HORARIO,
   WORKER_FATURAS_RECORRENTES: process.env.WORKER_FATURAS_RECORRENTES,

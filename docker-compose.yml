@@ -121,6 +121,11 @@ services:
       # quem opera, com a base conferida.
       WORKER_FILA_WHATSAPP: ${WORKER_FILA_WHATSAPP:-true}
       WORKER_FILA_WHATSAPP_SEGUNDOS: ${WORKER_FILA_WHATSAPP_SEGUNDOS:-30}
+      # Posicoes: so faz GET na plataforma, entao nao altera a base do cliente.
+      # Sem ele o mapa mostra a ultima sincronizacao manual — em 19/08 eram
+      # dois dias de atraso, com cara de dado atual. Vem ligado.
+      WORKER_SYNC_POSICOES: ${WORKER_SYNC_POSICOES:-true}
+      WORKER_SYNC_POSICOES_SEGUNDOS: ${WORKER_SYNC_POSICOES_SEGUNDOS:-120}
       WORKER_REGUA_COBRANCA: ${WORKER_REGUA_COBRANCA:-false}
       WORKER_REGUA_HORARIO: ${WORKER_REGUA_HORARIO:-09:00}
       WORKER_FATURAS_RECORRENTES: ${WORKER_FATURAS_RECORRENTES:-false}

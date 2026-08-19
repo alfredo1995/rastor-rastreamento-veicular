@@ -7,6 +7,10 @@ const JOBS = {
     label: 'Fila de WhatsApp',
     desc: 'Entrega as mensagens que a régua, o NPS e a agenda deixaram na fila.',
   },
+  'sync-posicoes': {
+    label: 'Posições do Mapa',
+    desc: 'Busca na plataforma de rastreamento onde cada veículo está agora.',
+  },
   'regua-cobranca': {
     label: 'Régua de Cobrança',
     desc: 'Percorre as faturas e dispara os passos da régua no horário marcado.',

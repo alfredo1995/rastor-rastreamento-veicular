@@ -6,7 +6,6 @@ import { requireTenant } from '../../middleware/tenant.js'
 import { requireProfile } from '../../middleware/profile.js'
 import { success, errors } from '../../core/response.js'
 import { TraccarClientFactory } from '../../services/tracking/traccar-client-factory.js'
-import { utcIso8601 } from '../../services/http-client.js'
 import {
   combinaComTermo,
   dadosDoDispositivo,
@@ -17,6 +16,7 @@ import { dadosDoCliente } from './sync.cliente.js'
 import { dadosDaCerca, coordenadasEmJson } from './sync.geocerca.js'
 import { sincronizarModelos } from '../device-models/device-models.service.js'
 import { chaveDoModeloLocal } from '../device-models/device-models.catalogo.js'
+import { gravarPosicoes } from './sync.posicao.js'
 
 export const syncRouter = Router()
 syncRouter.use('/sync', requireAuth, requireTenant, requireProfile('admin'))
@@ -651,52 +651,17 @@ syncRouter.post('/sync/execute', async (req, res, next) => {
     }
 
     // 3. positions -> last_positions
+    //
+    // Mesma gravacao que o job automatico usa (workers/sync-posicoes.ts).
+    // Este clique continua existindo para quem quer ver o mapa atualizar
+    // agora, sem esperar o proximo tick.
     const posRes = await traccar.getPositions()
     if (posRes.success && Array.isArray(posRes.data)) {
-      let posCount = 0
       try {
-        await prisma.$transaction(async (tx) => {
-          for (const p of posRes.data as Array<Record<string, unknown>>) {
-            const deviceExtId = p.deviceId
-            if (!deviceExtId) continue
-
-            const v = await tx.vehicles.findFirst({
-              where: { tenant_id: tid_bn, id_traccar: BigInt(Number(deviceExtId)) },
-              select: { id: true },
-            })
-            if (!v) continue
-
-            const lat = Number(p.latitude ?? 0)
-            const lng = Number(p.longitude ?? 0)
-            const speedKmh = p.speed != null ? Math.round(Number(p.speed) * 1.852) : 0
-            const course = p.course != null ? Number(p.course) : null
-            const address = p.address ? String(p.address) : null
-            const deviceTime = p.deviceTime ? new Date(utcIso8601(String(p.deviceTime))) : new Date()
-
-            const existing = await tx.last_positions.findFirst({
-              where: { tenant_id: tid_bn, vehicle_id: v.id }, select: { id: true },
-            })
-            if (existing) {
-              await tx.last_positions.update({
-                where: { id: existing.id },
-                data: {
-                  latitude: lat, longitude: lng, velocidade: speedKmh, curso: course,
-                  endereco: address, data_hora: deviceTime, updated_at: new Date(),
-                },
-              })
-            } else {
-              await tx.last_positions.create({
-                data: {
-                  tenant_id: tid_bn, vehicle_id: v.id, latitude: lat, longitude: lng,
-                  velocidade: speedKmh, curso: course, endereco: address, data_hora: deviceTime,
-                  created_at: new Date(), updated_at: new Date(),
-                },
-              })
-            }
-            posCount++
-          }
-        }, { timeout: 120_000, maxWait: 10_000 })
-        results.positions = { total: (posRes.data as unknown[]).length, synced: posCount, label: 'Posicoes' }
+        const r = await gravarPosicoes(posRes.data as Array<Record<string, unknown>>, tid_bn)
+        results.positions = {
+          total: r.recebidas, synced: r.gravadas, sem_veiculo: r.sem_veiculo, label: 'Posicoes',
+        }
       } catch (err) {
         results.positions = { status: 'error', message: err instanceof Error ? err.message : String(err) }
       }
