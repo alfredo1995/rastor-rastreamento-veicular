@@ -1,6 +1,7 @@
 import type { RequestHandler } from 'express'
 import { rateLimit } from '../core/security.js'
 import { HttpError } from '../core/response.js'
+import { ipDoCliente } from '../core/ip-do-cliente.js'
 
 /**
  * Freio para as rotas PUBLICAS (sem autenticacao).
@@ -41,7 +42,7 @@ export interface LimitePublico {
 export function limitarRotaPublica(limite: LimitePublico): RequestHandler {
   return async (req, _res, next) => {
     try {
-      const ip = (req.headers['x-forwarded-for']?.toString().split(',')[0] ?? req.ip ?? '0.0.0.0').trim()
+      const ip = ipDoCliente(req)
       const permitido = await rateLimit(limite.acao, ip, limite.tentativas, limite.janelaSegundos)
       if (!permitido) {
         next(new HttpError(429, 'Muitas requisicoes. Tente novamente em alguns minutos.'))

@@ -6,6 +6,7 @@ import { ttlSeconds } from '../../core/jwt.js'
 import { errors } from '../../core/response.js'
 import { prisma } from '../../config/database.js'
 import { rateLimit, clearRateLimit } from '../../core/security.js'
+import { ipDoCliente } from '../../core/ip-do-cliente.js'
 
 const loginSchema = z.object({
   email: z.string().email(),
@@ -27,7 +28,7 @@ const LIMITE_EMAIL = { acao: 'login_email', tentativas: 10, janelaSegundos: 900 
 export const login: RequestHandler = async (req, res, next) => {
   try {
     const input = loginSchema.parse(req.body)
-    const ip = (req.headers['x-forwarded-for']?.toString().split(',')[0] ?? req.ip ?? '0.0.0.0').trim()
+    const ip = ipDoCliente(req)
     const email = input.email.toLowerCase()
 
     if (!(await rateLimit(LIMITE_IP.acao, ip, LIMITE_IP.tentativas, LIMITE_IP.janelaSegundos))) {

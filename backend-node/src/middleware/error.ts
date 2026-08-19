@@ -3,6 +3,7 @@ import { ZodError } from 'zod'
 import { HttpError } from '../core/response.js'
 import { logger } from '../utils/logger.js'
 import { env } from '../config/env.js'
+import { ipDoCliente } from '../core/ip-do-cliente.js'
 
 /**
  * Status que representam acesso negado e merecem registro proprio.
@@ -12,7 +13,7 @@ const STATUS_DE_ACESSO_NEGADO = new Set([401, 403, 429])
 
 /** IP real do cliente, considerando proxy reverso (nginx na frente). */
 function ipDe(req: Request): string {
-  return (req.headers['x-forwarded-for']?.toString().split(',')[0] ?? req.ip ?? 'desconhecido').trim()
+  return ipDoCliente(req)
 }
 
 /**

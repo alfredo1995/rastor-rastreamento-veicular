@@ -129,8 +129,12 @@ integrationsRouter.post('/integrations', async (req, res, next) => {
 
 integrationsRouter.get('/integrations/:id', async (req, res, next) => {
   try {
+    // SAFE_SELECT: sem ele a rota devolvia `api_key`, `api_secret`, `senha` e
+    // `token`. Cifrados para o que foi gravado depois da v5.5.3 — mas as
+    // linhas legadas estao em texto puro, e `maybeDecrypt` as deixa passar.
     const item = await prisma.tenant_integrations.findFirst({
       where: { id: BigInt(Number(req.params.id)), tenant_id: BigInt(tid(req)) },
+      select: SAFE_SELECT,
     })
     if (!item) throw errors.notFound('Integracao nao encontrada.')
     success(res, item)
@@ -160,7 +164,7 @@ integrationsRouter.put('/integrations/:id', async (req, res, next) => {
     encrypted.updated_at = new Date()
 
     await prisma.tenant_integrations.update({ where: { id }, data: encrypted as Prisma.tenant_integrationsUncheckedUpdateInput })
-    const item = await prisma.tenant_integrations.findUnique({ where: { id } })
+    const item = await prisma.tenant_integrations.findUnique({ where: { id }, select: SAFE_SELECT })
     success(res, item, 'Integracao atualizada.')
   } catch (e) { next(e) }
 })

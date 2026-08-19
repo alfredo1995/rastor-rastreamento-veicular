@@ -8,6 +8,7 @@ import { rateLimit } from '../../core/security.js'
 import { hojeComoDia, estaVencida, diasDeAtraso } from '../../core/dates.js'
 import { servicoAsaas } from '../../services/billing/asaas-gateway.js'
 import { logger } from '../../utils/logger.js'
+import { ipDoCliente } from '../../core/ip-do-cliente.js'
 
 /**
  * API publica para app de rastreamento.
@@ -23,7 +24,7 @@ interface AuthCtx {
 }
 
 async function authenticate(req: Parameters<Parameters<typeof clientPortalRouter.get>[1]>[0]): Promise<AuthCtx> {
-  const ip = (req.headers['x-forwarded-for']?.toString().split(',')[0] ?? req.ip ?? '0.0.0.0').trim()
+  const ip = ipDoCliente(req)
   if (!(await rateLimit('portal_auth_ip', ip, 60, 300))) {
     throw new HttpError(429, 'Muitas tentativas. Tente novamente em 5 minutos.')
   }

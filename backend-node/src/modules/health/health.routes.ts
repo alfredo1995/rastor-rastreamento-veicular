@@ -1,6 +1,7 @@
 import { Router } from 'express'
 import { prisma } from '../../config/database.js'
 import { env } from '../../config/env.js'
+import { logger } from '../../utils/logger.js'
 
 export const healthRouter = Router()
 
@@ -11,7 +12,10 @@ healthRouter.get('/health', async (_req, res) => {
     await prisma.$queryRaw`SELECT 1`
     dbOk = true
   } catch (err) {
-    dbError = err instanceof Error ? err.message : String(err)
+    // A mensagem do Prisma traz host, porta, banco e usuario. Esta rota e
+    // publica: o detalhe vai para o log, e para fora vai so o fato.
+    logger.error({ err }, 'health: banco inacessivel')
+    dbError = 'banco inacessivel'
   }
 
   res.status(dbOk ? 200 : 503).json({

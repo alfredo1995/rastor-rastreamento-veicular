@@ -9,6 +9,7 @@ import { requireProfile } from '../../middleware/profile.js'
 import { paginationSchema } from '../../utils/pagination.js'
 import { success, paginated, errors } from '../../core/response.js'
 import { limitarRotaPublica, LIMITES } from '../../middleware/public-rate-limit.js'
+import { ipDoCliente } from '../../core/ip-do-cliente.js'
 
 // ============================================================
 // ROUTES PUBLICAS (/contracts/sign/:token) - sem auth
@@ -81,7 +82,7 @@ contractsPublicRouter.post('/contracts/sign/:token', async (req, res, next) => {
     }
 
     const input = signSchema.parse(req.body)
-    const ip = (req.headers['x-forwarded-for']?.toString().split(',')[0] ?? req.ip ?? 'unknown').trim()
+    const ip = ipDoCliente(req)
 
     await prisma.contracts.update({
       where: { id: contract.id },

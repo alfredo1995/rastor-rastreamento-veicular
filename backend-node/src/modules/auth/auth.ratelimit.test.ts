@@ -105,3 +105,59 @@ describe('rate limit no login', () => {
     expect(json.message).not.toMatch(/senha|usuario|email/i)
   })
 })
+
+/**
+ * Burla encontrada na revisao de 19/08/2026.
+ *
+ * O codigo lia `X-Forwarded-For` e ficava com `split(',')[0]` — o primeiro
+ * elemento da lista, que e justamente o que o CLIENTE mandou. O nginx anexa o
+ * IP real ao FINAL, entao bastava enviar um valor diferente a cada tentativa
+ * para o contador achar que era sempre a primeira. Na pratica o rate limit nao
+ * existia, nem no login, nem nas rotas publicas, nem no portal do cliente.
+ *
+ * Agora o IP vem de `req.ip`, que com `trust proxy: 1` despreza o que o
+ * cliente inventou a esquerda.
+ */
+describe('rate limit nao e burlavel pelo X-Forwarded-For', () => {
+  it('valor inventado a esquerda nao cria um contador novo', async () => {
+    await limpar()
+    const real = novoIp()
+
+    // 5 tentativas do mesmo IP real, cada uma com um "cliente" diferente
+    // inventado a esquerda. Antes, cada uma abria um contador proprio.
+    for (let i = 0; i < 5; i++) {
+      // eslint-disable-next-line no-await-in-loop
+      await tentarComCadeia('senha-errada', `10.0.0.${i}, ${real}`)
+    }
+
+    const status = await tentarComCadeia('senha-errada', `10.0.0.99, ${real}`)
+    expect(status, 'a 6a tentativa do mesmo IP real tem que ser bloqueada').toBe(429)
+  })
+
+  it('IPs reais diferentes continuam tendo contadores separados', async () => {
+    await limpar()
+    const a = novoIp()
+    const b = novoIp()
+
+    for (let i = 0; i < 5; i++) {
+      // eslint-disable-next-line no-await-in-loop
+      await tentarComCadeia('senha-errada', `10.0.0.1, ${a}`)
+    }
+    expect(await tentarComCadeia('senha-errada', `10.0.0.1, ${a}`)).toBe(429)
+
+    // O vizinho nao pode herdar o bloqueio.
+    const doB = await tentarComCadeia('senha-errada', `10.0.0.1, ${b}`)
+    expect(doB, 'outro IP real nao pode nascer bloqueado').not.toBe(429)
+  })
+})
+
+/** Como `tentar`, mas com a cadeia completa de X-Forwarded-For. */
+async function tentarComCadeia(senha: string, cadeia: string) {
+  const res = await request(`${base}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-forwarded-for': cadeia },
+    body: JSON.stringify({ email: EMAIL, senha }),
+  })
+  await res.body.dump()
+  return res.statusCode
+}
