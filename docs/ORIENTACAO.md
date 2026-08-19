@@ -401,6 +401,7 @@ As que já custaram tempo de alguém:
 
 | Armadilha | O que acontece |
 |---|---|
+| **Texto no PostgreSQL diferencia maiúsculas** | O MariaDB não (collation `_ci`). É a armadilha mais cara deste projeto — ver 9.1 |
 | Coluna `DATE` do MariaDB | Vem ancorada em meia-noite UTC. Comparar com data local escorrega **um dia** em todo o Brasil. Use sempre `core/dates.ts` |
 | `Router.use(mw)` sem path | Captura **todas** as requisições `/api/*`, não só as do router. Já derrubou 37 rotas de uma vez. Sempre `Router.use('/prefixo', mw)` |
 | Tela que mostra dado velho | Mapa parado tem a mesma cara de mapa atual. Toda tela de dado que envelhece precisa dizer **quando** foi atualizado |
@@ -410,6 +411,40 @@ As que já custaram tempo de alguém:
 | `docs/dashboard-design-brief.md` | É de **outro sistema** (CentralMax). Ignore |
 | `docs/README.md` | O índice tem 9 links mortos |
 | Não existe `README.md` na raiz | Foi renomeado para `documentacao-tecnica.md` e nada ocupou o lugar |
+
+### 9.1 Comparação de texto: a armadilha que o corte de banco criou
+
+No MariaDB as colunas de texto usam collation terminada em `_ci` —
+*case-insensitive*. No PostgreSQL a comparação é literal. **Toda comparação de
+texto do sistema mudou de comportamento no dia do corte, sem erro, sem aviso e
+sem mudar de aparência.**
+
+O que isso quebrou, tudo em silêncio:
+
+| Onde | Sintoma |
+|---|---|
+| Busca de todas as listagens | "adilson" não achava ADILSON — a tela dizia "nenhum registro" para um nome que existe |
+| **Login** | E-mail digitado com maiúscula diferente respondia "Credenciais inválidas". O usuário ia procurar a senha |
+| Checagem de duplicidade | `Joao@x.com` e `joao@x.com` viraram cadastros diferentes |
+| Índice `UNIQUE` do banco | Parou de barrar a mesma duplicata — mesmo nome de índice, mesma aparência no schema |
+| Integração com a plataforma | `startsWith: 'traccar'` não casaria com "Traccar" digitado na tela |
+
+**A regra:** comparação de texto que envolve algo digitado por gente passa por
+`core/busca.ts` — `contem()`, `igual()` ou `comecaCom()`. Em SQL escrito à mão,
+`UPPER(coluna) LIKE UPPER(${termo})`.
+
+Não vale para CPF/CNPJ, IMEI e ICCID: são dígitos.
+
+**O que torna isso perigoso não é a diferença em si, é que ela é invisível.**
+Nada dá erro. A tela responde normalmente — só responde errado. E os testes
+rodando apenas no MariaDB passariam todos.
+
+Por isso a suíte roda nos dois bancos, e por isso todo teste desta família foi
+conferido **ao contrário**: desligando a correção e confirmando que ele falha no
+PostgreSQL. Teste que passa dos dois jeitos não prova nada.
+
+**Ao escrever qualquer comparação de texto, a pergunta é:** *o valor dos dois
+lados foi digitado por uma pessoa?* Se sim, use o helper.
 
 ---
 
