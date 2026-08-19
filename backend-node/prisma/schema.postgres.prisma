@@ -90,6 +90,14 @@ enum tenants_status {
 // USERS
 // ============================================================
 
+/// ATENCAO: existe um indice que este schema NAO consegue declarar —
+/// `users_email_lower_key`, UNIQUE sobre LOWER(email). O Prisma 5 nao suporta
+/// indice em expressao, entao `prisma db push` o DESFAZ quando roda.
+///
+/// Ele existe porque no PostgreSQL o `@unique` abaixo diferencia maiusculas, e
+/// portanto deixa passar "Joao@x.com" ao lado de "joao@x.com" — o que no
+/// MariaDB (collation `_ci`) nunca foi possivel. Ver
+/// prisma/sql/2026-08-19-email-sem-diferenciar-maiuscula.sql
 model users {
   id                    BigInt    @id @default(autoincrement())
   tenant_id             BigInt?

@@ -1,5 +1,5 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest'
-import { subirApi, tenantDeTeste, type ApiDeTeste } from '../test-support/api.js'
+import { describe, it, expect, beforeAll, beforeEach, afterAll } from 'vitest'
+import { subirApi, tenantDeTeste, limparRateLimit, CREDENCIAIS, type ApiDeTeste } from '../test-support/api.js'
 import { itensDa } from '../test-support/contrato-crud.js'
 import { prisma } from '../config/database.js'
 
@@ -95,6 +95,56 @@ describe('barra de busca', () => {
     it('continua separando: termo que nao existe devolve lista vazia', async () => {
       // Sem isto, "acha sempre" passaria nos testes acima por acidente.
       expect(await buscar('clients', `${marca}INEXISTENTE`)).toHaveLength(0)
+    })
+  })
+
+  describe('login e duplicidade — comparacao exata de e-mail', () => {
+    // Aqui o estrago do PostgreSQL e maior que na busca, porque atinge
+    // identidade: `email = 'X'` deixou de achar 'x'. Duas consequencias, e as
+    // duas silenciosas.
+    // Os dois testes de login gastam tentativa no contador de rate limit, que
+    // e do IP e vale para a suite inteira. Sem limpar, uma suite vizinha que
+    // faca login esbarra no limite e falha por um motivo que nao tem nada a
+    // ver com ela — foi o que aconteceu com a de Empresas na primeira
+    // execucao, e o erro nao apontava para aqui.
+    beforeEach(() => limparRateLimit())
+    afterAll(() => limparRateLimit())
+
+    it('entra com o e-mail digitado em MAIUSCULAS', async () => {
+      // O teclado do celular capitaliza a primeira letra sozinho. Antes do
+      // corte de banco isso funcionava; depois, virava "Credenciais
+      // invalidas" — indistinguivel de senha errada, entao o usuario ia
+      // procurar a senha em vez de reportar o defeito.
+      const r = await api.post('/api/auth/login', {
+        email: CREDENCIAIS.admin.email.toUpperCase(),
+        senha: CREDENCIAIS.admin.senha,
+      }, { token: null })
+      expect(r.status).toBe(200)
+      expect(r.json.data.access_token).toBeTruthy()
+    })
+
+    it('e continua recusando quem nao existe', async () => {
+      // Sem isto, "aceita qualquer coisa" passaria no teste acima.
+      const r = await api.post('/api/auth/login', {
+        email: 'NAO-EXISTE@rastor.com.br',
+        senha: CREDENCIAIS.admin.senha,
+      }, { token: null })
+      expect(r.status).toBe(401)
+    })
+
+    it('a checagem de duplicidade enxerga o mesmo e-mail com outra grafia', async () => {
+      // "Joao@x.com" e "joao@x.com" sao a mesma caixa de entrada. Sem isto a
+      // tela diz que esta livre e o cadastro duplica.
+      const email = `dup.${Date.now()}@isolamento-teste.local`
+      const agora = new Date()
+      const c = await prisma.clients.create({
+        data: { tenant_id: BigInt(tenantId), nome: 'ZZDUP TESTE', email, status: 'ativo', created_at: agora, updated_at: agora },
+      })
+      criados.clientes.push(c.id)
+
+      const r = await api.get(`/api/clients/check-duplicate?field=email&value=${encodeURIComponent(email.toUpperCase())}`)
+      expect(r.status).toBe(200)
+      expect(r.json.data.exists).toBe(true)
     })
   })
 

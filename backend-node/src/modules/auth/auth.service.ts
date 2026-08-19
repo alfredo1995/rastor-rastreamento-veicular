@@ -3,6 +3,7 @@ import { prisma } from '../../config/database.js'
 import { encode, refresh as refreshJwt } from '../../core/jwt.js'
 import { errors } from '../../core/response.js'
 import { logger } from '../../utils/logger.js'
+import { igual } from '../../core/busca.js'
 
 export interface LoginInput {
   email: string
@@ -42,7 +43,11 @@ export function normalizarHashBcrypt(hash: string): string {
 
 export async function login(input: LoginInput): Promise<LoginOutput> {
   const user = await prisma.users.findFirst({
-    where: { email: input.email },
+    // `igual` e nao `input.email` direto: no PostgreSQL a comparacao de texto
+    // diferencia maiusculas, entao quem digitasse "Super@rastor.com.br" para um
+    // cadastro gravado em minusculas ouvia "Credenciais invalidas" e ia procurar
+    // a senha. O teclado do celular capitaliza a primeira letra sozinho.
+    where: { email: igual(input.email) },
     include: { tenant: { select: { status: true, modo_operacao: true, empresa_nome: true, nome_fantasia: true } } },
   })
 

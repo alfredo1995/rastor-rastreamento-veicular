@@ -3,7 +3,7 @@ import { prisma } from '../../config/database.js'
 import { errors } from '../../core/response.js'
 import { statusCounts } from '../../core/status-counts.js'
 import type { Prisma } from '@prisma/client'
-import { contem } from '../../core/busca.js'
+import { contem, igual } from '../../core/busca.js'
 
 const PERFIL_USER = ['admin', 'financeiro', 'supervisor', 'vendedor', 'instalador', 'suporte'] as const
 type PerfilUser = (typeof PERFIL_USER)[number]
@@ -71,7 +71,7 @@ export interface CreateInput {
 
 export async function create(input: CreateInput) {
   const existing = await prisma.users.findFirst({
-    where: { email: input.email, tenant_id: BigInt(input.tenantId) },
+    where: { email: igual(input.email), tenant_id: BigInt(input.tenantId) },
   })
   if (existing) {
     throw errors.unprocessable('Este e-mail ja esta cadastrado.', { email: ['E-mail ja em uso.'] })
@@ -113,7 +113,7 @@ export async function update(id: number, tenantId: number, input: UpdateInput) {
 
   if (input.email) {
     const dupe = await prisma.users.findFirst({
-      where: { email: input.email, tenant_id: BigInt(tenantId), NOT: { id: BigInt(id) } },
+      where: { email: igual(input.email), tenant_id: BigInt(tenantId), NOT: { id: BigInt(id) } },
     })
     if (dupe) throw errors.unprocessable('Este e-mail ja esta cadastrado.')
   }

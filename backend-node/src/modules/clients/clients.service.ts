@@ -9,7 +9,7 @@ import {
   type DelegadoAgrupavel,
   type Grupo,
 } from '../../core/facetas.js'
-import { contem } from '../../core/busca.js'
+import { contem, igual } from '../../core/busca.js'
 
 const FILLABLE_FIELDS = [
   'nome', 'nome_fantasia', 'cpf_cnpj', 'telefone', 'whatsapp', 'telefone_fixo',
@@ -331,9 +331,13 @@ export async function destroy(id: number, tenantId: number, currentUserId: numbe
 
 export async function checkDuplicate(tenantId: number, field: 'cpf_cnpj' | 'email', value: string, excludeId?: number): Promise<boolean> {
   if (!value) return false
+  // E-mail passa por `igual` porque no PostgreSQL a comparacao de texto
+  // diferencia maiusculas: sem isso, "Joao@x.com" e "joao@x.com" viram dois
+  // clientes, e a tela avisa que esta tudo certo enquanto duplica o cadastro.
+  // CPF/CNPJ nao precisa — sao digitos.
   const where: Prisma.clientsWhereInput = {
     tenant_id: BigInt(tenantId),
-    [field]: value,
+    [field]: field === 'email' ? igual(value) : value,
   }
   if (excludeId && excludeId > 0) where.NOT = { id: BigInt(excludeId) }
   const found = await prisma.clients.findFirst({ where, select: { id: true } })

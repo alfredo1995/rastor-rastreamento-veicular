@@ -28,3 +28,33 @@ export function contem(termo: string): { contains: string } {
     ehPostgres ? { contains: termo, mode: 'insensitive' } : { contains: termo }
   ) as { contains: string }
 }
+
+/**
+ * Comparacao EXATA de texto, tambem insensivel a maiusculas nos dois bancos.
+ *
+ * Irma de `contem`, e pelo mesmo motivo — so que aqui o estrago e maior, porque
+ * atinge identidade e nao busca:
+ *
+ *   e-mail gravado          super@rastor.com.br
+ *   = 'SUPER@RASTOR.COM.BR'   MariaDB 1 resultado | PostgreSQL 0
+ *
+ * Duas consequencias reais depois do corte de 19/08/2026:
+ *
+ *   1. LOGIN — quem digitasse o proprio e-mail com uma maiuscula diferente
+ *      (o teclado do celular capitaliza a primeira letra sozinho) recebia
+ *      "Credenciais invalidas", como se a senha estivesse errada.
+ *
+ *   2. DUPLICIDADE — "Joao@x.com" e "joao@x.com" passaram a ser dois cadastros
+ *      diferentes. A checagem de duplicado deixou de barrar, e o indice unico
+ *      do banco tambem: no PostgreSQL ele diferencia maiusculas.
+ *
+ * Vale para campo de IDENTIDADE em texto: e-mail, codigo, placa. Nao serve
+ * para CPF/CNPJ, IMEI ou ICCID, que sao digitos e nao tem maiuscula.
+ *
+ * Uso:  where: { email: igual(entrada.email) }
+ */
+export function igual(valor: string): { equals: string } {
+  return (
+    ehPostgres ? { equals: valor, mode: 'insensitive' } : { equals: valor }
+  ) as { equals: string }
+}
