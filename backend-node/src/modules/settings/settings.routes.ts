@@ -105,9 +105,13 @@ async function ensureExists(tenantId: bigint): Promise<void> {
     SELECT id FROM tenant_settings WHERE tenant_id = ${tenantId} LIMIT 1
   `
   if (!existing.length) {
+    // Datas como parametro, e nao `NOW()`: as colunas sao sem fuso e o
+    // container roda em America/Sao_Paulo, entao `NOW()` gravaria o relogio
+    // local enquanto o resto do sistema grava UTC.
+    const agora = new Date()
     await prisma.$executeRaw`
       INSERT INTO tenant_settings (tenant_id, created_at, updated_at)
-      VALUES (${tenantId}, NOW(), NOW())
+      VALUES (${tenantId}, ${agora}, ${agora})
     `
   }
 }

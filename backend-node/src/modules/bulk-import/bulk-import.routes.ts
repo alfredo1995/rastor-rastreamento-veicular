@@ -5,7 +5,7 @@ import { prisma } from '../../config/database.js'
 import { requireAuth } from '../../middleware/auth.js'
 import { requireProfile } from '../../middleware/profile.js'
 import { success, errors } from '../../core/response.js'
-import { ident, placeholders, placeholder } from '../../config/dialeto.js'
+import { ident, placeholders, placeholder, placeholderDeTempo, paraTimestamp } from '../../config/dialeto.js'
 
 export const bulkImportRouter = Router()
 bulkImportRouter.use('/admin/bulk-import', requireAuth, requireProfile('super_admin'))
@@ -105,9 +105,16 @@ async function runUpdate(table: string, id: bigint, data: Record<string, unknown
   const cols = Object.keys(data)
   if (cols.length === 0) return
   const sets = cols.map((c, i) => `${ident(c)} = ${placeholder(i + 1)}`).join(', ')
-  // NOW() existe nos dois bancos; o `id` e o ultimo parametro.
-  const sql = `UPDATE ${ident(table)} SET ${sets}, ${ident('updated_at')} = NOW() WHERE ${ident('id')} = ${placeholder(cols.length + 1)}`
-  await prisma.$executeRawUnsafe(sql, ...cols.map((c) => data[c] as never), id as never)
+  // `updated_at` vai como parametro em UTC, e nao com `NOW()`.
+  //
+  // As colunas de tempo sao SEM FUSO nos dois bancos, e o container roda em
+  // America/Sao_Paulo: `NOW()` grava o relogio LOCAL, enquanto todo o resto do
+  // sistema grava UTC. A linha importada ficaria com `updated_at` tres horas
+  // deslocado das vizinhas — diferenca que so aparece quando alguem ordena por
+  // data e a ordem sai errada.
+  const posTempo = cols.length + 1
+  const sql = `UPDATE ${ident(table)} SET ${sets}, ${ident('updated_at')} = ${placeholderDeTempo(posTempo)} WHERE ${ident('id')} = ${placeholder(posTempo + 1)}`
+  await prisma.$executeRawUnsafe(sql, ...cols.map((c) => data[c] as never), paraTimestamp(new Date()) as never, id as never)
 }
 
 /**
