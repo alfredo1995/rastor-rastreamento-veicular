@@ -27,7 +27,18 @@
 # desligado, que e o mesmo que nao ter.
 #
 # Rodar a cada 5 minutos (na VPS, como root):
-#   */5 * * * * /opt/rastor/scripts/vigia.sh >> /var/log/rastor-vigia.log 2>&1
+#   */5 * * * * bash /opt/rastor/scripts/vigia.sh >> /var/log/rastor-vigia.log 2>&1
+#
+# O `bash` na frente NAO e enfeite. Todo deploy e um `git archive | tar -x`,
+# que reescreve este arquivo com o modo do repositorio — e o bit de execucao
+# ja se perdeu duas vezes: uma no primeiro deploy depois de entrar no cron,
+# outra num merge que trouxe o arquivo de volta como 100644. Nos dois casos o
+# cron passou a falhar com "Permission denied" a cada 5 minutos, em silencio,
+# e o sistema ficou sem vigia POR CAUSA de um deploy — a pior hora possivel.
+#
+# Chamando pelo interpretador, o modo do arquivo deixa de importar. O +x
+# continua marcado no git (e o certo para um script), mas nada mais depende
+# dele para o vigia funcionar.
 set -uo pipefail
 
 COMPOSE_DIR="${COMPOSE_DIR:-/opt/rastor}"
