@@ -37,6 +37,7 @@ import { prisma } from '../config/database.js'
 import { processarFilaDeTodosOsTenants, somarResultados } from './fila-whatsapp.js'
 import { gerarFaturasDeTodosOsTenants } from './faturas-recorrentes.js'
 import { sincronizarPosicoesDeTodosOsTenants, somarPosicoes } from './sync-posicoes.js'
+import { sincronizarCadastrosDeTodosOsTenants, somarCadastros } from './sync-cadastros.js'
 import { runWorker } from '../modules/dunning/dunning.worker.js'
 import { blockClientDevices } from '../modules/dunning/dunning.bloqueio.js'
 
@@ -171,57 +172,71 @@ function tick(): void {
   }
 }
 
-function montarJobs(): Job[] {
-  const base = {
-    rodando: false,
-    execucoes: 0,
-    ultimaExecucao: null,
-    ultimoResultado: null,
-    ultimoErro: null,
-    proximoEm: 0,
-    diaAtendido: null,
-  }
+const ESTADO_INICIAL = {
+  rodando: false,
+  execucoes: 0,
+  ultimaExecucao: null,
+  ultimoResultado: null,
+  ultimoErro: null,
+  proximoEm: 0,
+  diaAtendido: null,
+} as const
 
+/** Job que repete em intervalo fixo. */
+function aCada(
+  nome: string,
+  ligado: boolean,
+  segundos: number,
+  executar: () => Promise<unknown>
+): Job {
+  return { ...ESTADO_INICIAL, nome, ligado, cadaSegundos: segundos, agendamento: `a cada ${segundos}s`, executar }
+}
+
+/** Job que roda uma vez por dia, no horario local. */
+function diariamenteAs(
+  nome: string,
+  ligado: boolean,
+  horario: string,
+  executar: () => Promise<unknown>
+): Job {
+  return { ...ESTADO_INICIAL, nome, ligado, horario, agendamento: `diariamente as ${horario}`, executar }
+}
+
+/**
+ * Os jobs, e por que cada um nasce como nasce.
+ *
+ * LIGADOS sao os que apenas LEEM ou ENTREGAM o que ja foi decidido:
+ *  - `fila-whatsapp` so envia o que a regua, o NPS e a agenda enfileiraram, e
+ *    nao faz nada para empresa sem integracao ativa.
+ *  - `sync-posicoes` so faz GET na plataforma. E o unico cuja ausencia faz o
+ *    sistema MOSTRAR informacao errada em vez de apenas deixar de agir: mapa
+ *    parado tem exatamente a cara de mapa atual.
+ *
+ * DESLIGADOS sao os que AGEM, e cuja primeira execucao alcanca todo o passivo
+ * de uma vez, sem desfazer:
+ *  - `sync-cadastros` sobrescreve cadastro com o que a plataforma informa.
+ *  - `regua-cobranca` cobra, bloqueia rastreador e cancela cliente.
+ *  - `faturas-recorrentes` cria fatura em nome da empresa.
+ */
+function montarJobs(): Job[] {
   return [
-    {
-      ...base,
-      nome: 'fila-whatsapp',
-      ligado: env.WORKER_FILA_WHATSAPP,
-      cadaSegundos: env.WORKER_FILA_WHATSAPP_SEGUNDOS,
-      agendamento: `a cada ${env.WORKER_FILA_WHATSAPP_SEGUNDOS}s`,
-      executar: async () => somarResultados(await processarFilaDeTodosOsTenants()),
-    },
-    {
-      ...base,
-      // Nasce ligado: so faz GET na plataforma, entao nao altera a base do
-      // cliente e nao depende de ninguem decidir nada. E o unico job cuja
-      // ausencia faz o sistema MOSTRAR informacao errada, em vez de apenas
-      // deixar de agir — mapa parado tem cara de mapa atual.
-      nome: 'sync-posicoes',
-      ligado: env.WORKER_SYNC_POSICOES,
-      cadaSegundos: env.WORKER_SYNC_POSICOES_SEGUNDOS,
-      agendamento: `a cada ${env.WORKER_SYNC_POSICOES_SEGUNDOS}s`,
-      executar: async () => somarPosicoes(await sincronizarPosicoesDeTodosOsTenants()),
-    },
-    {
-      ...base,
-      nome: 'regua-cobranca',
-      ligado: env.WORKER_REGUA_COBRANCA,
-      horario: env.WORKER_REGUA_HORARIO,
-      agendamento: `diariamente as ${env.WORKER_REGUA_HORARIO}`,
-      executar: rodarReguaDeCobranca,
-    },
-    {
-      ...base,
-      nome: 'faturas-recorrentes',
-      ligado: env.WORKER_FATURAS_RECORRENTES,
-      horario: env.WORKER_FATURAS_HORARIO,
-      agendamento: `diariamente as ${env.WORKER_FATURAS_HORARIO}`,
-      executar: async () => {
+    aCada('fila-whatsapp', env.WORKER_FILA_WHATSAPP, env.WORKER_FILA_WHATSAPP_SEGUNDOS,
+      async () => somarResultados(await processarFilaDeTodosOsTenants())),
+
+    aCada('sync-posicoes', env.WORKER_SYNC_POSICOES, env.WORKER_SYNC_POSICOES_SEGUNDOS,
+      async () => somarPosicoes(await sincronizarPosicoesDeTodosOsTenants())),
+
+    diariamenteAs('sync-cadastros', env.WORKER_SYNC_CADASTROS, env.WORKER_SYNC_CADASTROS_HORARIO,
+      async () => somarCadastros(await sincronizarCadastrosDeTodosOsTenants())),
+
+    diariamenteAs('regua-cobranca', env.WORKER_REGUA_COBRANCA, env.WORKER_REGUA_HORARIO,
+      rodarReguaDeCobranca),
+
+    diariamenteAs('faturas-recorrentes', env.WORKER_FATURAS_RECORRENTES, env.WORKER_FATURAS_HORARIO,
+      async () => {
         const rs = await gerarFaturasDeTodosOsTenants()
         return { empresas: rs.length, geradas: rs.reduce((a, r) => a + r.geradas, 0) }
-      },
-    },
+      }),
   ]
 }
 

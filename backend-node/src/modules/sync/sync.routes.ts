@@ -17,6 +17,7 @@ import { dadosDaCerca, coordenadasEmJson } from './sync.geocerca.js'
 import { sincronizarModelos } from '../device-models/device-models.service.js'
 import { chaveDoModeloLocal } from '../device-models/device-models.catalogo.js'
 import { gravarPosicoes } from './sync.posicao.js'
+import { sincronizarCadastros } from './sync.cadastros.js'
 
 export const syncRouter = Router()
 syncRouter.use('/sync', requireAuth, requireTenant, requireProfile('admin'))
@@ -587,68 +588,19 @@ syncRouter.post('/sync/execute', async (req, res, next) => {
       throw errors.unprocessable('Cliente Traccar nao configurado para este tenant.')
     }
 
+    // Cadastros: a MESMA funcao que o job diario usa
+    // (modules/sync/sync.cadastros.ts). Este clique existe para quem quer
+    // trazer agora, e para quem mantem a rotina automatica desligada.
     const results: Record<string, unknown> = {}
+    const c = await sincronizarCadastros(traccar, tenantId)
 
-    // 1. groups -> clients
-    const groupsRes = await traccar.getGroups()
-    if (groupsRes.success && Array.isArray(groupsRes.data)) {
-      try {
-        const c = await gravarClientes(groupsRes.data as Array<Record<string, unknown>>, tid_bn)
-        results.groups = {
-          total: (groupsRes.data as unknown[]).length,
-          created: c.criados, updated: c.atualizados, label: 'Clientes (Groups)',
-        }
-      } catch (err) {
-        results.groups = { status: 'error', message: err instanceof Error ? err.message : String(err) }
-      }
-    }
-
-    // 1b. geofences -> geofences
-    const cercasRes = await traccar.getGeofences()
-    if (cercasRes.success && Array.isArray(cercasRes.data)) {
-      try {
-        const g = await gravarGeocercas(cercasRes.data as Array<Record<string, unknown>>, tid_bn)
-        results.geofences = {
-          total: (cercasRes.data as unknown[]).length,
-          created: g.criadas, updated: g.atualizadas, ignored: g.ignoradas,
-          label: 'Geocercas',
-        }
-      } catch (err) {
-        results.geofences = { status: 'error', message: err instanceof Error ? err.message : String(err) }
-      }
-    }
-
-    // 2. devices -> modelos, depois veiculos + rastreadores + chips
-    const devicesRes = await traccar.getAllDevices()
-    if (devicesRes.success && Array.isArray(devicesRes.data)) {
-      // O catalogo vem ANTES dos aparelhos, para que cada rastreador ja
-      // encontre o seu modelo cadastrado e possa apontar para ele.
-      try {
-        const m = await sincronizarModelos(devicesRes.data as Array<Record<string, unknown>>, tenantId)
-        results.modelos = {
-          total: m.modelos_na_plataforma, created: m.criados, updated: m.atualizados,
-          label: 'Modelos de rastreador',
-        }
-      } catch (err) {
-        results.modelos = { status: 'error', message: err instanceof Error ? err.message : String(err) }
-      }
-
-      try {
-        const c = await gravarDispositivos(devicesRes.data as Array<Record<string, unknown>>, tid_bn)
-        results.devices = {
-          total: (devicesRes.data as unknown[]).length,
-          created: c.veiculos_criados, updated: c.veiculos_atualizados,
-          label: 'Veiculos',
-        }
-        results.rastreadores = {
-          criados: c.rastreadores_criados, atualizados: c.rastreadores_atualizados,
-          label: 'Rastreadores',
-        }
-        results.chips = { criados: c.chips_criados, atualizados: c.chips_atualizados, label: 'Chips (SIM cards)' }
-      } catch (err) {
-        results.devices = { status: 'error', message: err instanceof Error ? err.message : String(err) }
-      }
-    }
+    results.groups = { total: c.clientes.total, created: c.clientes.criados, updated: c.clientes.atualizados, label: 'Clientes (Groups)' }
+    results.geofences = { total: c.geocercas.total, created: c.geocercas.criadas, updated: c.geocercas.atualizadas, ignored: c.geocercas.ignoradas, label: 'Geocercas' }
+    results.modelos = { total: c.modelos.total, created: c.modelos.criados, updated: c.modelos.atualizados, label: 'Modelos de rastreador' }
+    results.devices = { total: c.veiculos.total, created: c.veiculos.criados, updated: c.veiculos.atualizados, label: 'Veiculos' }
+    results.rastreadores = { criados: c.rastreadores.criados, atualizados: c.rastreadores.atualizados, label: 'Rastreadores' }
+    results.chips = { criados: c.chips.criados, atualizados: c.chips.atualizados, label: 'Chips (SIM cards)' }
+    if (c.falhas.length > 0) results.falhas = c.falhas
 
     // 3. positions -> last_positions
     //

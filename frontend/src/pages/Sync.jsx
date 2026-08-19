@@ -1,6 +1,31 @@
 import { useState, useEffect } from 'react'
 import api from '../services/api'
 
+/**
+ * O que cada rotina automática traz, em português de quem opera.
+ * A chave é o nome técnico do job no agendador do backend.
+ */
+const ROTINAS = {
+  'sync-posicoes': {
+    label: 'Posições dos veículos',
+    desc: 'Onde cada veículo está agora. É a única que precisa de ritmo curto.',
+  },
+  'sync-cadastros': {
+    label: 'Clientes, geocercas, modelos e aparelhos',
+    desc: 'Traz o cadastro da plataforma. Desligada, isso só acontece no botão "Sincronizar Agora".',
+    aviso: 'Quando ligada, o que a plataforma informa substitui o que foi digitado aqui.',
+  },
+}
+
+function quandoFoi(iso) {
+  if (!iso) return 'ainda não rodou'
+  const minutos = Math.floor((Date.now() - new Date(iso).getTime()) / 60000)
+  if (minutos < 1) return 'agora há pouco'
+  if (minutos < 60) return `há ${minutos} min`
+  if (minutos < 1440) return `há ${Math.floor(minutos / 60)} h`
+  return new Date(iso).toLocaleString('pt-BR')
+}
+
 export default function Sync() {
   const [status, setStatus] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -8,8 +33,21 @@ export default function Sync() {
   const [syncing, setSyncing] = useState(false)
   const [testResult, setTestResult] = useState(null)
   const [syncResult, setSyncResult] = useState(null)
+  const [rotinas, setRotinas] = useState([])
 
-  useEffect(() => { fetchStatus() }, [])
+  useEffect(() => { fetchStatus(); fetchRotinas() }, [])
+
+  // O estado das rotinas vem de /automations/workers, que já existe. Perfil
+  // sem acesso a Automações recebe 403 — nesse caso a seção some, em vez de
+  // a tela quebrar.
+  async function fetchRotinas() {
+    try {
+      const { data } = await api.get('/automations/workers')
+      setRotinas((data?.data ?? []).filter(w => w.nome in ROTINAS))
+    } catch {
+      setRotinas([])
+    }
+  }
 
   async function fetchStatus() {
     setLoading(true)
@@ -42,6 +80,7 @@ export default function Sync() {
     setSyncResult(null)
     try {
       const { data } = await api.post('/sync/execute')
+      fetchRotinas()
       setSyncResult(data.data)
       fetchStatus()
     } catch (err) {
@@ -132,7 +171,7 @@ export default function Sync() {
           </div>
         </div>
         <div className="ios-card" style={{ padding: 16, textAlign: 'center' }}>
-          <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Ultima Sync</div>
+          <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Último cadastro sincronizado</div>
           <div style={{ fontSize: 15, fontWeight: 600, marginTop: 4 }}>
             {status.ultima_sync
               ? new Date(status.ultima_sync).toLocaleString('pt-BR')
@@ -140,6 +179,51 @@ export default function Sync() {
           </div>
         </div>
       </div>
+
+      {/* O que roda sozinho.
+          Sem isto a tela dizia só "Última Sync" — e quem lia concluía que nada
+          sincroniza entre um clique e outro, enquanto as posições chegam a
+          cada 2 minutos. */}
+      {rotinas.length > 0 && (
+        <div className="ios-card" style={{ padding: 16, marginBottom: 16 }}>
+          <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 4 }}>O que sincroniza sozinho</div>
+          <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginBottom: 14 }}>
+            O botão "Sincronizar Agora" traz tudo na hora. Abaixo, o que acontece sem ninguém clicar.
+          </div>
+
+          <div style={{ display: 'grid', gap: 10 }}>
+            {rotinas.map(r => {
+              const info = ROTINAS[r.nome]
+              const cor = r.ligado ? 'var(--color-green)' : 'var(--color-text-secondary)'
+              return (
+                <div key={r.nome} style={{
+                  display: 'flex', alignItems: 'flex-start', gap: 10,
+                  padding: '10px 12px', borderRadius: 8,
+                  background: r.ligado ? 'rgba(52,199,89,0.06)' : 'rgba(120,120,128,0.06)',
+                }}>
+                  <span style={{ width: 9, height: 9, borderRadius: 5, background: cor, marginTop: 5, flexShrink: 0 }} />
+                  <div style={{ flex: 1 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                      <span style={{ fontWeight: 600, fontSize: 14 }}>{info.label}</span>
+                      <span style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', color: cor }}>
+                        {r.ligado ? r.agendamento : 'desligada'}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginTop: 2 }}>{info.desc}</div>
+                    {info.aviso && (
+                      <div style={{ fontSize: 12, color: 'var(--color-orange)', marginTop: 4 }}>{info.aviso}</div>
+                    )}
+                    <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginTop: 4 }}>
+                      {r.ligado ? `Última execução ${quandoFoi(r.ultima_execucao)}` : 'Só roda no botão acima'}
+                      {r.ultimo_erro && <span style={{ color: 'var(--color-red)' }}> · falhou: {r.ultimo_erro}</span>}
+                    </div>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Conexao info */}
       <div className="ios-card" style={{ padding: 16, marginBottom: 16 }}>

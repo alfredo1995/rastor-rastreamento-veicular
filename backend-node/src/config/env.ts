@@ -97,6 +97,15 @@ const schema = z.object({
     .transform((v) => ['1', 'true', 'yes', 'on'].includes(v.toLowerCase())),
   WORKER_SYNC_POSICOES_SEGUNDOS: z.coerce.number().int().min(30).default(120),
 
+  // ESCREVE no cadastro: o que a plataforma informa vence o que foi digitado
+  // aqui. No clique isso e escolha de quem clicou; num job diario seria perda
+  // silenciosa. Ligar e declarar que a plataforma e a fonte da verdade.
+  WORKER_SYNC_CADASTROS: z
+    .string()
+    .default('false')
+    .transform((v) => ['1', 'true', 'yes', 'on'].includes(v.toLowerCase())),
+  WORKER_SYNC_CADASTROS_HORARIO: z.string().regex(/^\d{1,2}:\d{2}$/).default('04:00'),
+
   WORKER_REGUA_COBRANCA: z
     .string()
     .default('false')
@@ -130,6 +139,8 @@ const decrypted = {
   WORKER_FILA_WHATSAPP_SEGUNDOS: process.env.WORKER_FILA_WHATSAPP_SEGUNDOS,
   WORKER_SYNC_POSICOES: process.env.WORKER_SYNC_POSICOES,
   WORKER_SYNC_POSICOES_SEGUNDOS: process.env.WORKER_SYNC_POSICOES_SEGUNDOS,
+  WORKER_SYNC_CADASTROS: process.env.WORKER_SYNC_CADASTROS,
+  WORKER_SYNC_CADASTROS_HORARIO: process.env.WORKER_SYNC_CADASTROS_HORARIO,
   WORKER_REGUA_COBRANCA: process.env.WORKER_REGUA_COBRANCA,
   WORKER_REGUA_HORARIO: process.env.WORKER_REGUA_HORARIO,
   WORKER_FATURAS_RECORRENTES: process.env.WORKER_FATURAS_RECORRENTES,

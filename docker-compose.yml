@@ -126,6 +126,11 @@ services:
       # dois dias de atraso, com cara de dado atual. Vem ligado.
       WORKER_SYNC_POSICOES: ${WORKER_SYNC_POSICOES:-true}
       WORKER_SYNC_POSICOES_SEGUNDOS: ${WORKER_SYNC_POSICOES_SEGUNDOS:-120}
+      # Cadastros (clientes, geocercas, modelos, aparelhos). Diario. ESCREVE no
+      # cadastro — o que a plataforma informa vence o que foi digitado aqui.
+      # Vem desligado.
+      WORKER_SYNC_CADASTROS: ${WORKER_SYNC_CADASTROS:-false}
+      WORKER_SYNC_CADASTROS_HORARIO: ${WORKER_SYNC_CADASTROS_HORARIO:-04:00}
       WORKER_REGUA_COBRANCA: ${WORKER_REGUA_COBRANCA:-false}
       WORKER_REGUA_HORARIO: ${WORKER_REGUA_HORARIO:-09:00}
       WORKER_FATURAS_RECORRENTES: ${WORKER_FATURAS_RECORRENTES:-false}

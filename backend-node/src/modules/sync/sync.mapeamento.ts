@@ -286,7 +286,7 @@ export function corDoTexto(descricao: string): string | null {
 /** Ano solto (1950-2049). Fora dessa faixa e numero de modelo, nao ano. */
 const ANO = /\b(19[5-9]\d|20[0-4]\d)\b/
 /** Par fabricacao/modelo, como o operador escreve: "MODELO 2026/2027". */
-const PAR_ANOS = /\b(19[5-9]\d|20[0-4]\d)\s*[\/-]\s*(19[5-9]\d|20[0-4]\d)\b/
+const PAR_ANOS = /\b(19[5-9]\d|20[0-4]\d)\s*[/-]\s*(19[5-9]\d|20[0-4]\d)\b/
 
 export interface Anos {
   ano: string | null
@@ -346,7 +346,7 @@ export function municipioDoTexto(descricao: string, ano: string | null): string 
 
   let resto = t.slice(i + ano.length)
   // Descarta a segunda metade do par "2026/2027".
-  resto = resto.replace(/^\s*[\/-]\s*\d{4}/, '')
+  resto = resto.replace(/^\s*[/-]\s*\d{4}/, '')
   for (const [padrao] of CORES) {
     resto = resto.replace(new RegExp(padrao.source, 'g'), ' ')
   }
@@ -386,7 +386,7 @@ export function modeloSemOsCamposProprios(
   }
 
   // Sobra do par de anos ("/", "-") e pontuacao solta nas bordas.
-  t = t.replace(/\s+/g, ' ').replace(/^[\s\/,.-]+|[\s\/,.-]+$/g, '').trim()
+  t = t.replace(/\s+/g, ' ').replace(/^[\s/,.-]+|[\s/,.-]+$/g, '').trim()
   return t || null
 }
 

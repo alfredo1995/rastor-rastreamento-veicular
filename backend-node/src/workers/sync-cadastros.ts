@@ -1,0 +1,100 @@
+/**
+ * Worker dos cadastros — clientes, geocercas, modelos e aparelhos.
+ *
+ * ─── Por que diario, e nao a cada minuto ──────────────────────────────
+ * Cadastro muda quando alguem digita. Varrer a plataforma inteira de poucos em
+ * poucos minutos gastaria requisicao para, quase sempre, nao achar nada. As
+ * posicoes, que mudam sozinhas, tem job proprio de 120s.
+ *
+ * ─── Por que nasce DESLIGADO ──────────────────────────────────────────
+ * Diferente do job de posicoes, este ESCREVE no cadastro. A gravacao preserva
+ * o que a plataforma nao informou, mas o que ela informa vence — entao um
+ * telefone corrigido a mao aqui volta ao valor antigo se la ele continuar
+ * preenchido. No clique isso e escolha de quem clicou; num job diario vira
+ * perda silenciosa e recorrente.
+ *
+ * Ligar (`WORKER_SYNC_CADASTROS=true`) e declarar: "a plataforma e a fonte da
+ * verdade destes campos, ninguem edita cadastro pelo RASTOR". Para quem opera
+ * assim, e o certo — resolve cadastro desatualizado por esquecimento.
+ * Detalhes do que e sobrescrito em `modules/sync/sync.cadastros.ts`.
+ */
+
+import { prisma } from '../config/database.js'
+import { logger } from '../utils/logger.js'
+import { TraccarClientFactory } from '../services/tracking/traccar-client-factory.js'
+import { sincronizarCadastros, type ResultadoDosCadastros } from '../modules/sync/sync.cadastros.js'
+
+export interface ResultadoDaEmpresa {
+  tenant_id: number
+  /** Ausente quando a empresa nao tem cliente de rastreamento montavel. */
+  cadastros?: ResultadoDosCadastros
+  sem_integracao: boolean
+  erro?: string
+}
+
+/**
+ * Sincroniza os cadastros de UMA empresa.
+ *
+ * Nao lanca: num job que roda todo dia, plataforma fora do ar e ocorrencia
+ * normal, e derrubar a rodada por causa de uma empresa deixaria as outras sem
+ * atualizar.
+ */
+export async function sincronizarCadastrosDoTenant(tenantId: number): Promise<ResultadoDaEmpresa> {
+  try {
+    const traccar = await TraccarClientFactory.forTenant(tenantId)
+    if (!traccar) return { tenant_id: tenantId, sem_integracao: true }
+
+    const cadastros = await sincronizarCadastros(traccar, tenantId)
+
+    // `ultima_sync` e o que a tela de Sincronizacao mostra. Gravar aqui faz o
+    // painel refletir a rodada automatica, e nao so o ultimo clique.
+    await prisma.tenants.update({
+      where: { id: BigInt(tenantId) },
+      data: { ultima_sync: new Date(), updated_at: new Date() },
+    })
+
+    return { tenant_id: tenantId, cadastros, sem_integracao: false }
+  } catch (e) {
+    return {
+      tenant_id: tenantId,
+      sem_integracao: false,
+      erro: e instanceof Error ? e.message : String(e),
+    }
+  }
+}
+
+/** Percorre as empresas em modo `api`. Quem esta em modo manual nao tem o que buscar. */
+export async function sincronizarCadastrosDeTodosOsTenants(): Promise<ResultadoDaEmpresa[]> {
+  const empresas = await prisma.tenants.findMany({
+    where: { modo_operacao: 'api', status: 'ativo' },
+    select: { id: true },
+  })
+
+  const resultados: ResultadoDaEmpresa[] = []
+  for (const e of empresas) {
+    // Sequencial: cada empresa conversa com uma plataforma externa, e disparar
+    // todas juntas so aumenta a chance de esbarrar no limite do outro lado.
+    // eslint-disable-next-line no-await-in-loop
+    const r = await sincronizarCadastrosDoTenant(Number(e.id))
+    if (r.erro) logger.warn({ tenant_id: r.tenant_id, erro: r.erro }, 'cadastros: empresa falhou')
+    resultados.push(r)
+  }
+  return resultados
+}
+
+/** Soma para o log e para a tela de status dos workers. */
+export function somarCadastros(rs: ResultadoDaEmpresa[]) {
+  const soma = (fn: (c: ResultadoDosCadastros) => number) =>
+    rs.reduce((a, r) => a + (r.cadastros ? fn(r.cadastros) : 0), 0)
+
+  return {
+    empresas: rs.length,
+    clientes: soma((c) => c.clientes.criados + c.clientes.atualizados),
+    geocercas: soma((c) => c.geocercas.criadas + c.geocercas.atualizadas),
+    modelos: soma((c) => c.modelos.criados + c.modelos.atualizados),
+    veiculos: soma((c) => c.veiculos.criados + c.veiculos.atualizados),
+    rastreadores: soma((c) => c.rastreadores.criados + c.rastreadores.atualizados),
+    etapas_com_falha: soma((c) => c.falhas.length),
+    falharam: rs.filter((r) => r.erro).map((r) => r.tenant_id),
+  }
+}
