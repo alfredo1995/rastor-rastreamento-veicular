@@ -68,6 +68,17 @@ const schema = z.object({
     .default('false')
     .transform((v) => ['1', 'true', 'yes', 'on'].includes(v.toLowerCase())),
 
+  /**
+   * Aceita notificacao de pagamento de empresa que NAO cadastrou o token do
+   * webhook. Existe so para quem ja estava em producao recebendo assim e
+   * precisa de tempo para cadastrar — nao para ficar ligada: com ela, um POST
+   * com o `provider_id` certo marca fatura como paga sem pagamento nenhum.
+   */
+  WEBHOOK_PAGAMENTO_SEM_TOKEN: z
+    .string()
+    .default('false')
+    .transform((v) => ['1', 'true', 'yes', 'on'].includes(v.toLowerCase())),
+
   // ── Agendador (src/workers/agendador.ts) ────────────────────────────
   //
   // Cada job tem a sua chave porque eles tem riscos MUITO diferentes.
@@ -135,6 +146,7 @@ const decrypted = {
   PLATE_API_TOKEN: decryptIfNeeded(process.env.PLATE_API_TOKEN),
   DB_UPDATE_TOKEN: process.env.DB_UPDATE_TOKEN,
   TRACKING_SOMENTE_LEITURA: process.env.TRACKING_SOMENTE_LEITURA,
+  WEBHOOK_PAGAMENTO_SEM_TOKEN: process.env.WEBHOOK_PAGAMENTO_SEM_TOKEN,
   WORKER_FILA_WHATSAPP: process.env.WORKER_FILA_WHATSAPP,
   WORKER_FILA_WHATSAPP_SEGUNDOS: process.env.WORKER_FILA_WHATSAPP_SEGUNDOS,
   WORKER_SYNC_POSICOES: process.env.WORKER_SYNC_POSICOES,

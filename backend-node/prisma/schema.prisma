@@ -693,6 +693,9 @@ model invoices {
   updated_at            DateTime?
 
   @@index([tenant_id])
+  // A rota publica de webhook busca por este par a cada notificacao.
+  // Ver prisma/sql/2026-08-19-invoices-indice-do-webhook.sql.
+  @@index([provider, provider_id], map: "idx_invoices_provider")
   @@map("invoices")
 }
 

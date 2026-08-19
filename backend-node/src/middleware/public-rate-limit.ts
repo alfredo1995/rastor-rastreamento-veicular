@@ -67,4 +67,8 @@ export const LIMITES = {
   pesquisaNps: { acao: 'pub_nps', tentativas: 30, janelaSegundos: 300 },
   indicacao: { acao: 'pub_indicacao', tentativas: 20, janelaSegundos: 300 },
   webhookBot: { acao: 'pub_bot', tentativas: 300, janelaSegundos: 60 },
+  // Notificacao de pagamento. Folga suficiente para a reentrega legitima do
+  // provedor (que reenvia ate receber 200), e apertado o bastante para nao
+  // servir de varredura de `provider_id` a partir da internet.
+  webhookPagamento: { acao: 'pub_pagamento', tentativas: 120, janelaSegundos: 60 },
 } as const

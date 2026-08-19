@@ -119,6 +119,9 @@ services:
       # nome da empresa. Numa base de cliente real a primeira rodada alcanca
       # todo o passivo de uma vez, e nao existe desfazer — ligar e decisao de
       # quem opera, com a base conferida.
+      # Aceitar notificacao de pagamento sem token cadastrado. Ligada, um POST
+      # com o provider_id certo marca fatura como paga sem pagamento nenhum.
+      WEBHOOK_PAGAMENTO_SEM_TOKEN: ${WEBHOOK_PAGAMENTO_SEM_TOKEN:-false}
       WORKER_FILA_WHATSAPP: ${WORKER_FILA_WHATSAPP:-true}
       WORKER_FILA_WHATSAPP_SEGUNDOS: ${WORKER_FILA_WHATSAPP_SEGUNDOS:-30}
       # Posicoes: so faz GET na plataforma, entao nao altera a base do cliente.
