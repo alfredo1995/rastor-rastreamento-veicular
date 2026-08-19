@@ -171,7 +171,7 @@ reportsRouter.get('/reports/installations', requireProfile('admin', 'supervisor'
              COUNT(so.id) AS total_os,
              SUM(CASE WHEN so.status = 'concluida' THEN 1 ELSE 0 END) AS concluidas
       FROM installation_points ip
-      LEFT JOIN service_orders so ON so.endereco LIKE CONCAT('%', ip.nome, '%')
+      LEFT JOIN service_orders so ON UPPER(so.endereco) LIKE UPPER(CONCAT('%', ip.nome, '%'))
         AND so.tenant_id = ip.tenant_id
         AND so.created_at BETWEEN ${dataDe} AND ${dataAte}
       WHERE ip.tenant_id = ${tenantId} AND ip.status = 'ativo'

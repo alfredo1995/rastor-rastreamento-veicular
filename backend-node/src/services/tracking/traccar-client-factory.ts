@@ -2,6 +2,7 @@ import { prisma } from '../../config/database.js'
 import { maybeDecrypt } from '../../core/crypto.js'
 import { env } from '../../config/env.js'
 import { TraccarService } from './traccar-service.js'
+import { comecaCom } from '../../core/busca.js'
 
 /**
  * 1 cliente Traccar unico por tenant, cached no escopo do request.
@@ -68,7 +69,11 @@ async function tryFromTenants(tenantId: number): Promise<TraccarService | null> 
 
 async function tryFromIntegrations(tenantId: number): Promise<TraccarService | null> {
   const i = await prisma.tenant_integrations.findFirst({
-    where: { tenant_id: BigInt(tenantId), tipo: { startsWith: 'traccar' }, status: 'ativo' },
+    // `comecaCom` e nao `startsWith` direto: o tipo e digitado na tela de
+    // Integracoes, e no PostgreSQL "Traccar" nao casaria com o prefixo
+    // minusculo — a integracao simplesmente nao seria encontrada, e o sistema
+    // se comportaria como se a empresa nao tivesse plataforma configurada.
+    where: { tenant_id: BigInt(tenantId), tipo: comecaCom('traccar'), status: 'ativo' },
     orderBy: { id: 'desc' },
   })
   if (!i) return null

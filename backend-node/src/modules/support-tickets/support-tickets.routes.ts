@@ -47,7 +47,11 @@ supportTicketsRouter.get('/support-tickets', async (req, res, next) => {
     const params = listSchema.parse(req.query)
     const search = params.search ? `%${params.search}%` : null
 
-    const filterSearch = search ? sql`AND (t.assunto LIKE ${search} OR c.nome LIKE ${search})` : empty
+    // UPPER dos dois lados: o PostgreSQL diferencia maiusculas no LIKE. Ver
+    // core/busca.ts — esta listagem monta SQL na mao e nao passa pelo helper.
+    const filterSearch = search
+      ? sql`AND (UPPER(t.assunto) LIKE UPPER(${search}) OR UPPER(c.nome) LIKE UPPER(${search}))`
+      : empty
     const filterStatus = params.status ? sql`AND t.status = ${params.status}` : empty
     const filterPrio = params.prioridade ? sql`AND t.prioridade = ${params.prioridade}` : empty
 

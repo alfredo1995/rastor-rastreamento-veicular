@@ -59,7 +59,7 @@ export async function show(id: number, tenantId: number) {
     SELECT COUNT(*) AS total_os,
            SUM(CASE WHEN status = 'concluida' THEN 1 ELSE 0 END) AS concluidas,
            SUM(CASE WHEN status IN ('aberta','agendada','em_andamento') THEN 1 ELSE 0 END) AS pendentes
-    FROM service_orders WHERE tenant_id = ${BigInt(tenantId)} AND endereco LIKE ${like}
+    FROM service_orders WHERE tenant_id = ${BigInt(tenantId)} AND UPPER(endereco) LIKE UPPER(${like})
   `
   return {
     ...point,

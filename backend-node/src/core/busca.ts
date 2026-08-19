@@ -58,3 +58,16 @@ export function igual(valor: string): { equals: string } {
     ehPostgres ? { equals: valor, mode: 'insensitive' } : { equals: valor }
   ) as { equals: string }
 }
+
+/**
+ * "Comeca com este texto", tambem sem diferenciar maiusculas.
+ *
+ * Mesma familia de `contem` e `igual`. Usado onde o valor e um rotulo escolhido
+ * por gente — e gente digita "Traccar", "traccar" e "TRACCAR" para a mesma
+ * coisa.
+ */
+export function comecaCom(prefixo: string): { startsWith: string } {
+  return (
+    ehPostgres ? { startsWith: prefixo, mode: 'insensitive' } : { startsWith: prefixo }
+  ) as { startsWith: string }
+}

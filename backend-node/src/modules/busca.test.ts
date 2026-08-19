@@ -28,7 +28,9 @@ import { prisma } from '../config/database.js'
 describe('barra de busca', () => {
   let api: ApiDeTeste
   let tenantId: number
-  const criados: { clientes: bigint[]; modelos: bigint[] } = { clientes: [], modelos: [] }
+  const criados: Record<'clientes' | 'modelos' | 'faturas' | 'ordens' | 'chamados', bigint[]> = {
+    clientes: [], modelos: [], faturas: [], ordens: [], chamados: [],
+  }
 
   // Sufixo unico para nao colidir com o que ja existe no banco de teste.
   const marca = `ZZBUSCA${String(Date.now()).slice(-7)}`
@@ -50,6 +52,18 @@ describe('barra de busca', () => {
     })
     criados.clientes.push(cliente.id)
 
+    // Um registro de cada listagem que busca pelo nome do cliente via JOIN.
+    const doCliente = { tenant_id: BigInt(tenantId), client_id: cliente.id, created_at: agora, updated_at: agora }
+    criados.faturas.push((await prisma.invoices.create({
+      data: { ...doCliente, valor: 10, status: 'pendente' },
+    })).id)
+    criados.ordens.push((await prisma.service_orders.create({
+      data: { ...doCliente, status: 'aberta' },
+    })).id)
+    criados.chamados.push((await prisma.support_tickets.create({
+      data: { ...doCliente, assunto: 'ZZBUSCA CHAMADO' },
+    })).id)
+
     const modelo = await prisma.device_models.create({
       data: {
         tenant_id: BigInt(tenantId),
@@ -64,6 +78,11 @@ describe('barra de busca', () => {
   })
 
   afterAll(async () => {
+    // Os filhos primeiro: apagar o cliente antes deixaria fatura, OS e chamado
+    // apontando para quem nao existe mais.
+    await prisma.invoices.deleteMany({ where: { id: { in: criados.faturas } } })
+    await prisma.service_orders.deleteMany({ where: { id: { in: criados.ordens } } })
+    await prisma.support_tickets.deleteMany({ where: { id: { in: criados.chamados } } })
     await prisma.clients.deleteMany({ where: { id: { in: criados.clientes } } })
     await prisma.device_models.deleteMany({ where: { id: { in: criados.modelos } } })
     await api.encerrar()
@@ -146,6 +165,32 @@ describe('barra de busca', () => {
       expect(r.status).toBe(200)
       expect(r.json.data.exists).toBe(true)
     })
+  })
+
+  describe('listagens que montam SQL na mao', () => {
+    // Faturas, Ordens de Servico e Chamados nao usam o `contains` do Prisma:
+    // montam a consulta como texto, com JOIN no cliente. Por isso ficaram de
+    // fora quando a busca das outras telas foi corrigida — e continuaram
+    // exigindo a grafia exata no PostgreSQL depois que o resto ja funcionava.
+    //
+    // Todas as tres procuram pelo NOME DO CLIENTE, que e justamente o campo
+    // gravado em maiusculas pelo cadastro.
+    const casos = [
+      { recurso: 'invoices',        nome: 'Faturas' },
+      { recurso: 'service-orders',  nome: 'Ordens de servico' },
+      { recurso: 'support-tickets', nome: 'Chamados' },
+    ]
+
+    for (const caso of casos) {
+      it(`${caso.nome}: acha pelo nome do cliente em minusculas`, async () => {
+        const itens = await buscar(caso.recurso, marca.toLowerCase())
+        expect(itens.length, `${caso.recurso} nao achou o registro`).toBeGreaterThan(0)
+      })
+
+      it(`${caso.nome}: termo inexistente devolve lista vazia`, async () => {
+        expect(await buscar(caso.recurso, `${marca}INEXISTENTE`)).toHaveLength(0)
+      })
+    }
   })
 
   describe('modelos de rastreador', () => {

@@ -43,8 +43,12 @@ export async function list(p: ListParams) {
   const tid = BigInt(p.tenantId)
   const search = p.search ? `%${p.search}%` : null
 
+  // UPPER dos dois lados: o PostgreSQL diferencia maiusculas no LIKE e o
+  // MariaDB nao. Estas listagens montam SQL na mao, entao nao passam pelo
+  // helper `contem` — e ficaram para tras quando a busca das outras telas foi
+  // corrigida. Ver core/busca.ts.
   const filterSearch = search
-    ? sql`AND (so.numero_os LIKE ${search} OR c.nome LIKE ${search})`
+    ? sql`AND (UPPER(so.numero_os) LIKE UPPER(${search}) OR UPPER(c.nome) LIKE UPPER(${search}))`
     : empty
   const filterStatus = p.status ? sql`AND so.status = ${p.status}` : empty
   const filterTipo = p.tipo_servico ? sql`AND so.tipo_servico = ${p.tipo_servico}` : empty
