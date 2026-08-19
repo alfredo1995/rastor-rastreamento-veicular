@@ -391,9 +391,37 @@ export async function sincronizarModelos(
   }
 }
 
-export async function findOrFail(id: number) {
-  const m = await prisma.device_models.findUnique({ where: { id: BigInt(id) } })
+/**
+ * Modelo visivel para esta empresa: o dela, ou uma linha do catalogo global
+ * (`tenant_id IS NULL`), que todas leem.
+ *
+ * O `tenantId` NAO e opcional de proposito. Este findOrFail buscava so por
+ * `id`, e como ele e a unica porta de `show`, `update` e `remove`, qualquer
+ * admin conseguia ler, editar e APAGAR o modelo de outra empresa mandando o
+ * id na URL. Deixar o parametro opcional traria o mesmo buraco de volta na
+ * primeira chamada que esquecesse de passar.
+ */
+export async function findOrFail(id: number, tenantId: number) {
+  const m = await prisma.device_models.findFirst({
+    where: { id: BigInt(id), ...escopo(tenantId) },
+  })
   if (!m) throw errors.notFound('Modelo nao encontrado.')
+  return m
+}
+
+/**
+ * Modelo que esta empresa pode ALTERAR: apenas o proprio.
+ *
+ * O catalogo global e leitura para todo mundo — e o mesmo criterio que a
+ * sincronizacao ja aplicava ("linha global: nao e nossa para editar",
+ * device-models.service.ts em sincronizarModelos). Sem esta separacao, um
+ * tenant editaria o GT06N que os outros usam.
+ */
+async function proprioOuFalha(id: number, tenantId: number) {
+  const m = await findOrFail(id, tenantId)
+  if (m.tenant_id === null) {
+    throw errors.forbidden('Modelo do catalogo padrao: nao pode ser alterado nem removido.')
+  }
   return m
 }
 
@@ -447,8 +475,8 @@ export async function create(input: CreateInput, tenantId: number) {
   })
 }
 
-export async function update(id: number, input: Partial<CreateInput>) {
-  await findOrFail(id)
+export async function update(id: number, input: Partial<CreateInput>, tenantId: number) {
+  await proprioOuFalha(id, tenantId)
   const data: Record<string, unknown> = { updated_at: new Date() }
   for (const f of ['nome', 'fabricante', 'modelo', 'tipo', 'protocolo', 'alimentacao', 'caracteristicas', 'portas', 'observacao', 'status'] as const) {
     if (f in input) data[f] = input[f]
@@ -458,8 +486,8 @@ export async function update(id: number, input: Partial<CreateInput>) {
   return prisma.device_models.update({ where: { id: BigInt(id) }, data })
 }
 
-export async function remove(id: number) {
-  await findOrFail(id)
+export async function remove(id: number, tenantId: number) {
+  await proprioOuFalha(id, tenantId)
   const count = await prisma.devices.count({ where: { device_model_id: BigInt(id) } })
   if (count > 0) {
     throw errors.unprocessable('Modelo em uso por dispositivos. Remova os vinculos primeiro.')

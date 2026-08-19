@@ -183,3 +183,101 @@ describe('rotas administrativas', () => {
     expect(r.status).toBe(403)
   })
 })
+
+/**
+ * Dois buracos encontrados na revisao de 19/08/2026. Os testes acima nao os
+ * pegavam porque nenhum deles cobria estes dois modulos: `device-models` nao
+ * esta na lista de recursos do fixture, e `vehicle-assembly` recebe os ids no
+ * CORPO da requisicao, nao na URL — que e onde a varredura por id olhava.
+ */
+describe('modelos de rastreador (IDOR encontrado em 19/08/2026)', () => {
+  let modeloDoVizinho: bigint
+  let modeloGlobal: bigint | null = null
+
+  beforeAll(async () => {
+    const agora = new Date()
+    const m = await prisma.device_models.create({
+      data: {
+        tenant_id: vizinho.tenantId, nome: 'MODELO SIGILOSO DO VIZINHO',
+        fabricante: 'CONFIDENCIAL', status: 'ativo', created_at: agora, updated_at: agora,
+      },
+    })
+    modeloDoVizinho = m.id
+
+    // O catalogo padrao (tenant_id NULL) e leitura para todos, mas ninguem
+    // pode edita-lo: um tenant renomeando o GT06N afetaria os outros.
+    const g = await prisma.device_models.findFirst({ where: { tenant_id: null }, select: { id: true } })
+    modeloGlobal = g?.id ?? null
+  })
+
+  afterAll(async () => {
+    await prisma.device_models.deleteMany({ where: { id: modeloDoVizinho } })
+  })
+
+  it('nao mostra o modelo de outra empresa', async () => {
+    const r = await api.get(`/api/device-models/${modeloDoVizinho}`)
+    expect(NEGADO, `GET devolveu ${r.status}`).toContain(r.status)
+  })
+
+  it('nao edita o modelo de outra empresa', async () => {
+    const r = await api.put(`/api/device-models/${modeloDoVizinho}`, { nome: 'INVADIDO' })
+    expect(NEGADO, `PUT devolveu ${r.status}`).toContain(r.status)
+
+    const depois = await prisma.device_models.findUnique({ where: { id: modeloDoVizinho } })
+    expect(depois?.nome).toBe('MODELO SIGILOSO DO VIZINHO')
+  })
+
+  it('nao apaga o modelo de outra empresa', async () => {
+    const r = await api.delete(`/api/device-models/${modeloDoVizinho}`)
+    expect(NEGADO, `DELETE devolveu ${r.status}`).toContain(r.status)
+    expect(await prisma.device_models.findUnique({ where: { id: modeloDoVizinho } })).not.toBeNull()
+  })
+
+  it('le o catalogo padrao, mas nao pode altera-lo', async () => {
+    if (!modeloGlobal) return
+    const leitura = await api.get(`/api/device-models/${modeloGlobal}`)
+    expect(leitura.status, 'o catalogo global deve ser legivel').toBe(200)
+
+    const escrita = await api.put(`/api/device-models/${modeloGlobal}`, { nome: 'INVADIDO' })
+    expect(NEGADO, `PUT no catalogo global devolveu ${escrita.status}`).toContain(escrita.status)
+  })
+})
+
+describe('montagem de veiculo (IDOR encontrado em 19/08/2026)', () => {
+  it('nao monta com veiculo, rastreador ou chip de outra empresa', async () => {
+    const r = await api.post('/api/vehicle-assembly', {
+      vehicle_id: Number(vizinho.recursos.vehicles),
+      device_id: Number(vizinho.recursos.devices),
+      chip_id: Number(vizinho.recursos.chips),
+      data_instalacao: '2026-08-19',
+    })
+    expect(NEGADO, `POST devolveu ${r.status}`).toContain(r.status)
+
+    // O estrago que o defeito causava: gravar status no rastreador e no chip
+    // do vizinho, e devolver placa, IMEI e ICCID dele na resposta.
+    const rastreador = await prisma.devices.findUnique({ where: { id: vizinho.recursos.devices } })
+    expect(rastreador?.status).toBe('estoque')
+    const chip = await prisma.chips.findUnique({ where: { id: vizinho.recursos.chips } })
+    expect(chip?.status).toBe('disponivel')
+    expect(r.texto).not.toMatch(/CONFIDENCIAL|SIGILO/i)
+
+    const montagem = await prisma.device_assignments.findFirst({
+      where: { device_id: vizinho.recursos.devices },
+    })
+    expect(montagem, 'nenhuma montagem pode ter sido criada').toBeNull()
+  })
+
+  it('nao monta misturando veiculo proprio com rastreador alheio', async () => {
+    const meuVeiculo = await prisma.vehicles.findFirst({
+      where: { tenant_id: BigInt(tenantA) }, select: { id: true },
+    })
+    if (!meuVeiculo) return
+
+    const r = await api.post('/api/vehicle-assembly', {
+      vehicle_id: Number(meuVeiculo.id),
+      device_id: Number(vizinho.recursos.devices),
+      data_instalacao: '2026-08-19',
+    })
+    expect(NEGADO, `POST misto devolveu ${r.status}`).toContain(r.status)
+  })
+})

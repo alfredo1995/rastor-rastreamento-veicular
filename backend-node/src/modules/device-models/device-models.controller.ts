@@ -75,7 +75,7 @@ export const sync: RequestHandler = async (req, res, next) => {
 
 export const show: RequestHandler = async (req, res, next) => {
   try {
-    const m = await svc.findOrFail(Number(req.params.id))
+    const m = await svc.findOrFail(Number(req.params.id), tid(req))
     success(res, m)
   } catch (err) { next(err) }
 }
@@ -91,14 +91,14 @@ export const create: RequestHandler = async (req, res, next) => {
 export const update: RequestHandler = async (req, res, next) => {
   try {
     const input = updateSchema.parse(req.body ?? {})
-    const m = await svc.update(Number(req.params.id), input)
+    const m = await svc.update(Number(req.params.id), input, tid(req))
     success(res, m, 'Modelo atualizado.')
   } catch (err) { next(err) }
 }
 
 export const destroy: RequestHandler = async (req, res, next) => {
   try {
-    await svc.remove(Number(req.params.id))
+    await svc.remove(Number(req.params.id), tid(req))
     success(res, null, 'Modelo removido.')
   } catch (err) { next(err) }
 }

@@ -91,11 +91,45 @@ export interface CreateInput {
   data_instalacao: string
 }
 
+/**
+ * Confere que veiculo, rastreador e chip sao MESMO desta empresa.
+ *
+ * Os ids chegam no corpo da requisicao, escolhidos por quem chama. As
+ * checagens de "ja esta ocupado" logo abaixo filtram por tenant e por isso
+ * NAO encontram nada quando o id e da concorrente — o que fazia a montagem
+ * seguir adiante e, dentro da transacao, gravar `status` no `devices` e no
+ * `chips` de outra empresa. A resposta ainda devolvia placa, IMEI, ICCID e
+ * nome do cliente da vitima, porque o SELECT final busca por id da montagem.
+ *
+ * A mensagem e a mesma de "nao encontrado" de proposito: quem sonda ids nao
+ * deve conseguir distinguir "existe, mas e de outro" de "nao existe".
+ */
+async function exigirDoTenant(
+  tid: bigint,
+  vehicleId: bigint,
+  deviceId: bigint,
+  chipId: bigint | null
+): Promise<void> {
+  const [veiculo, rastreador, chip] = await Promise.all([
+    prisma.vehicles.findFirst({ where: { id: vehicleId, tenant_id: tid }, select: { id: true } }),
+    prisma.devices.findFirst({ where: { id: deviceId, tenant_id: tid }, select: { id: true } }),
+    chipId ? prisma.chips.findFirst({ where: { id: chipId, tenant_id: tid }, select: { id: true } }) : Promise.resolve(null),
+  ])
+
+  if (!veiculo) throw errors.notFound('Veiculo nao encontrado.')
+  if (!rastreador) throw errors.notFound('Rastreador nao encontrado.')
+  if (chipId && !chip) throw errors.notFound('Chip nao encontrado.')
+}
+
 export async function create(input: CreateInput, tenantId: number) {
   const tid = BigInt(tenantId)
   const vehicleId = BigInt(input.vehicle_id)
   const deviceId = BigInt(input.device_id)
   const chipId = input.chip_id ? BigInt(input.chip_id) : null
+
+  // Antes de qualquer outra coisa: os tres ids vieram do corpo e precisam ser
+  // desta empresa. Ver a nota em exigirDoTenant.
+  await exigirDoTenant(tid, vehicleId, deviceId, chipId)
 
   // Validacoes pre-transacao (mensagens claras p/ usuario)
   const [vehicleBusy, deviceBusy] = await Promise.all([
