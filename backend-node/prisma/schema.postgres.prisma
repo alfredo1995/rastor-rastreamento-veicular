@@ -371,6 +371,11 @@ model vehicles {
   updated_at      DateTime?
 
   @@index([tenant_id])
+  // Os dois servem a listagem de veiculos: busca por nome vindo da
+  // plataforma, e a ordenacao padrao (sem placa primeiro). Existiam so em
+  // prisma/sql/2026-08-17-vehicles-ordem-sem-filesort.sql.
+  @@index([tenant_id, nome_plataforma], map: "vehicles_tenant_nome_plataforma_index")
+  @@index([tenant_id, sem_placa, placa], map: "vehicles_tenant_ordem_index")
   @@index([tenant_id, nome_plataforma])
   @@index([tenant_id, sem_placa, placa])
   @@map("vehicles")
@@ -486,6 +491,10 @@ model chips {
   updated_at      DateTime?
 
   @@index([tenant_id])
+  // Um chip por rastreador, garantido pelo banco. Existia so em
+  // prisma/sql/2026-08-18-chips-vinculo-rastreador.sql e o `db push` do
+  // deploy o desfazia.
+  @@unique([device_id], map: "uk_chips_device")
   @@map("chips")
 }
 
@@ -1158,6 +1167,10 @@ model geofences {
   updated_at      DateTime?
 
   @@index([tenant_id])
+  // Uma geocerca por id da plataforma. Sem este UNIQUE, cada rodada da
+  // sincronizacao criava a mesma geocerca de novo. Existia so em
+  // prisma/sql/2026-08-18-geofences-da-plataforma.sql.
+  @@unique([tenant_id, id_externo], map: "uk_geofences_externo")
   @@map("geofences")
 }
 
@@ -1190,6 +1203,10 @@ model last_positions {
   // roda sozinho em intervalo curto e duas rodadas simultaneas criariam o
   // mesmo veiculo duas vezes. Ver prisma/sql/2026-08-19-last-positions-uma-por-veiculo.sql.
   @@unique([tenant_id, vehicle_id], map: "uk_last_positions_veiculo")
+  // A tela do mapa pede "as posicoes desta empresa, mais recentes
+  // primeiro" a cada 60s por aba aberta, e o indicador de frescor le a
+  // mais nova. E exatamente este par.
+  @@index([tenant_id, updated_at], map: "idx_last_positions_tenant_updated")
   @@map("last_positions")
 }
 
