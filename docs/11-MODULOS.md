@@ -6,7 +6,7 @@ Fichas dos módulos de gestão que evoluíram no backend Node (roadmap v6.3) e d
 
 **Convenção de estado:** `EM USO` (funciona ponta a ponta), `PARCIAL` (implementado, mas depende de peça ausente para produção real), `DEMO/SEED` (existe com dados de showroom).
 
-**Nota transversal sobre disparos:** vários módulos (régua, NPS, agenda D-1) apenas **enfileiram** mensagens em `whatsapp_queue`. Não há worker que processe essa fila em produção; esta é a pendência crítica número 1 do projeto (`memory/project_estado_v6_3.md:98`-`:100`, `memory/SESSAO.md`). E-mail via SMTP e bloqueio via Traccar, esses sim, disparam de fato quando o tenant tem a integração configurada.
+**Nota transversal sobre disparos:** vários módulos (régua, NPS, agenda D-1) **enfileiram** mensagens em `whatsapp_queue`. Desde 19/08/2026 existe um worker que consome essa fila — `backend-node/src/workers/fila-whatsapp.ts`, rodando a cada 30s pelo agendador (`workers/agendador.ts`), com retentativa e backoff. A fila anda; o que ainda não sai é mensagem de empresa **sem integração de WhatsApp cadastrada**, e hoje nenhuma tem. E-mail via SMTP e bloqueio via Traccar disparam de fato quando o tenant tem a integração configurada.
 
 ---
 
@@ -36,7 +36,7 @@ Fichas dos módulos de gestão que evoluíram no backend Node (roadmap v6.3) e d
 - **Stack/arquivos:** `backend-node/src/modules/dunning/dunning.routes.ts`. Router com `requireProfile('admin','financeiro')` (`:27`). Três tabelas: `dunning_rules`, `dunning_steps`, `dunning_executions` (modelo descrito em `:1`-`:13`). Página `frontend/src/pages/Dunning.jsx`, rota `frontend/src/App.jsx:113`.
 - **Conexão com o núcleo:** o worker `POST /dunning/run` (`:405`) percorre `invoices` pendentes/atrasadas, calcula `dias_offset` vs vencimento e executa passos ainda não registrados para a fatura (anti-duplicação por `count` em `dunning_executions`, `:313`). Ações reais: `whatsapp` enfileira em `whatsapp_queue` (`:334`), `email` dispara via `sendEmail` SMTP quando configurado (`:352`), `sistema/bloquear` chama `TraccarService.safeUpdateDeviceAttrs({disabled:true})` nos veículos do cliente com `id_traccar` (`blockClientDevices`, `:211`-`:248`), `sistema/cancelar` marca `clients.status='cancelado'` (`:369`).
 - **Fluxo:** CRUD de regras e passos + `run` (com `dry_run` opcional) + `/dunning/executions` (log) + `/dunning/stats` (KPIs).
-- **Estado:** PARCIAL. WhatsApp só enfileira (sem worker que envie). E-mail e bloqueio Traccar disparam de fato quando o tenant tem integração. **Não há cron diário** chamando `run`; hoje é acionado manualmente (`memory/project_estado_v6_3.md:101`-`:102`).
+- **Estado:** EM USO, com ressalva. O worker da fila de WhatsApp existe desde 19/08/2026, e **há job diário** chamando `run` (`workers/agendador.ts`, job `regua-cobranca`, padrão 09:00). O job nasce DESLIGADO (`WORKER_REGUA_COBRANCA=false`) porque a primeira execução alcança todo o passivo de uma vez, sem desfazer — ligar é decisão de quem opera. Em produção ele está ligado e sem nada a fazer: zero regras de régua cadastradas.
 
 ---
 
@@ -46,7 +46,7 @@ Fichas dos módulos de gestão que evoluíram no backend Node (roadmap v6.3) e d
 - **Stack/arquivos:** `backend-node/src/modules/agenda/agenda.routes.ts`, router com `requireProfile('admin','supervisor','instalador')` (`:26`). Endpoints: `/agenda/me` (`:53`), `/agenda/os/:id/start` (`:107`), `/agenda/os/:id/finish` (`:132`), `/agenda` (`:165`), `/agenda/week` (`:206`), `/agenda/optimize` (`:263`), `/agenda/reorder` (`:310`), `/agenda/confirm-d1` (`:343`). Coluna nova `service_orders.hora_agendada`. Web: `frontend/src/pages/Agenda.jsx`, rota `frontend/src/App.jsx:107`. Mobile: `InstallerStack` para perfil `instalador` com `InstallerHomeScreen` e `InstallerOSDetailScreen` (`memory/project_estado_v6_3.md:130`-`:135`).
 - **Conexão com o núcleo:** `optimize` ordena OS por endereço (alfabético) e atribui horários sequenciais 08:00, 09:00… (comentário `:8`-`:11`). `confirm-d1` enfileira lembretes em `whatsapp_queue` para clientes do dia (`:12`-`:13`). `finish` dispara `enqueueNpsForOS` automaticamente (import em `:23`, ver módulo NPS).
 - **Fluxo:** listagem dia/semana → otimização/reorder → instalador inicia e conclui OS → NPS enfileirado.
-- **Estado:** PARCIAL. Backend e telas EM USO com seed (30 OS para amanhã). Roteirização é por proximidade alfabética de endereço, **sem GPS real** (`:9`-`:11`). App do instalador **não empacotado** (eas build pendente, `memory/project_estado_v6_3.md:104`). Confirmação D-1 depende do worker WhatsApp inexistente.
+- **Estado:** PARCIAL. Backend e telas EM USO com seed (30 OS para amanhã). Roteirização é por proximidade alfabética de endereço, **sem GPS real** (`:9`-`:11`). App do instalador **não empacotado** (eas build pendente). A confirmação D-1 depende do worker de WhatsApp, que passou a existir em 19/08/2026 — falta só a empresa cadastrar a integração.
 
 ---
 
@@ -56,7 +56,7 @@ Fichas dos módulos de gestão que evoluíram no backend Node (roadmap v6.3) e d
 - **Stack/arquivos:** `backend-node/src/modules/nps/nps.routes.ts`. Router público `npsPublicRouter` com `GET/POST /portal/nps/:token` (`:21`, `:71`). Router admin `npsRouter` com `requireProfile('admin','supervisor','suporte')` (`:94`), `GET /nps/stats` (`:97`) e `GET /nps` (`:156`). Tabela `nps_responses` (token único 48 hex, nota, comentário, `whatsapp_enviado`). Web: `frontend/src/pages/Nps.jsx` (admin, rota `App.jsx:126`) e `frontend/src/pages/NpsRespond.jsx` (público, rota `App.jsx:75`).
 - **Conexão com o núcleo:** helper exportado `enqueueNpsForOS(tenantId, serviceOrderId)` (`:186`) é chamado por `agenda/os/:id/finish`. Cria `nps_responses` pendente com token `crypto.randomBytes(24)` (`:211`) e enfileira WhatsApp com link `/portal/nps/<token>` (`:229`). `stats` calcula nps_score = (promotores − detratores)/respondidos (`:137`).
 - **Fluxo:** OS concluída → NPS criado + WhatsApp enfileirado → cliente responde 0-10 na página pública → admin vê KPIs/histograma.
-- **Estado:** PARCIAL. Registro e resposta EM USO; o envio do convite via WhatsApp **fica só enfileirado** (sem worker). NPS por e-mail para quem não tem WhatsApp não implementado (`memory/project_estado_v6_3.md:106`). Seed: 60 respostas, score 60.
+- **Estado:** PARCIAL. Registro e resposta EM USO. O convite via WhatsApp é enfileirado e o worker o entrega (desde 19/08/2026), desde que a empresa tenha integração cadastrada. NPS por e-mail para quem não tem WhatsApp continua não implementado. Seed: 60 respostas, score 60.
 
 ---
 
@@ -118,7 +118,7 @@ Fichas dos módulos de gestão que evoluíram no backend Node (roadmap v6.3) e d
 |---|---|---|
 | Indicadores SaaS | EM USO/DEMO | — (leitura pura) |
 | Funil / Leads | EM USO/DEMO | — |
-| Régua / Dunning | PARCIAL | Worker WhatsApp; cron diário do `run` |
+| Régua / Dunning | EM USO | Worker e job diário existem desde 19/08/2026; falta integração de WhatsApp cadastrada |
 | Agenda + App Instalador | PARCIAL | Sem GPS real; app não empacotado; D-1 depende de worker |
 | NPS | PARCIAL | Convite WhatsApp só enfileira; NPS por e-mail ausente |
 | Indicação / Referrals | PARCIAL | Recompensa não vira desconto em fatura |

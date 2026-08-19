@@ -19,12 +19,12 @@ ainda falta. Para detalhes de stack, deploy e operação da VPS, ver
 | Mobile App | React Native + Expo SDK 54 (iOS/Android) |
 | Hospedagem | VPS Contabo Ubuntu 24.04, Docker Compose |
 | Domínio | painel.rastor.com.br (Let's Encrypt) |
-| Repo | github.com/s5willianmax-design/rastor-v1 (privado) |
+| Repo | github.com/alfredo1995/rastor-rastreamento-veicular (privado) |
 
 ## Como rodar localmente
 
 ```bash
-git clone https://github.com/s5willianmax-design/rastor-v1.git
+git clone https://github.com/alfredo1995/rastor-rastreamento-veicular.git
 cd rastor-v1
 # Backend
 cd backend-node && npm install && npm run dev

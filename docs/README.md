@@ -50,18 +50,11 @@ O **RASTOR** é um **ERP SaaS Multi-tenant** que gerencia a operação completa 
 
 Se você é novo na equipe, siga este fluxo de leitura:
 
-1. **`00-INVENTARIO.md`** — Entenda a escala do sistema (módulos, volume de código e rotas).
-2. **`01-ARQUITETURA.md`** — Visão geral da arquitetura e fluxos de dados:
-   - *Cliente → Painel React (Vite) → API Express 5 → Prisma ORM → Banco de Dados*
-   - *RASTOR ↔ Plataforma de Rastreamento (Traccar/TrackMax)*
-3. **Navegue até a camada de sua tarefa:**
-   - ⚙️ **Regras de Negócio e API:** [`02-BACKEND-NODE.md`](./02-BACKEND-NODE.md)
-   - 🗄️ **Modelagem de Dados e Schema:** [`03-BANCO-DE-DADOS.md`](./03-BANCO-DE-DADOS.md)
-   - 📡 **Endpoints e Contratos:** [`04-API-ENDPOINTS.md`](./04-API-ENDPOINTS.md)
-   - 💻 **Interface Web (UI/UX):** [`05-FRONTEND-WEB.md`](./05-FRONTEND-WEB.md)
-   - 📱 **Aplicativo Mobile:** [`06-MOBILE.md`](./06-MOBILE.md)
-   - 🔌 **Integrações de Terceiros:** [`07-INTEGRACOES.md`](./07-INTEGRACOES.md)
-   - 🐳 **Deploy e Infraestrutura:** [`08-INFRAESTRUTURA-DEPLOY.md`](./08-INFRAESTRUTURA-DEPLOY.md)
+## 🚀 Guia de leitura
+
+1. [`00-INVENTARIO.md`](./00-INVENTARIO.md) — a escala do sistema.
+2. [`01-ARQUITETURA.md`](./01-ARQUITETURA.md) — visão geral e fluxos.
+3. Depois, o documento da camada da sua tarefa (índice abaixo).
 
 ---
 
@@ -69,17 +62,32 @@ Se você é novo na equipe, siga este fluxo de leitura:
 
 | Documento | Descrição |
 | :--- | :--- |
-| [`00-INVENTARIO.md`](./00-INVENTARIO.md) | Mapeamento numérico, inventário de rotas, componentes e metodologias. |
-| [`01-ARQUITETURA.md`](./01-ARQUITETURA.md) | Visão geral, topologia do sistema e diagramas Mermaid. |
-| [`02-BACKEND-NODE.md`](./02-BACKEND-NODE.md) | Estrutura da API (`backend/`), Node 22, Express 5, Middlewares, Services e Controllers. |
-| [`03-BANCO-DE-DADOS.md`](./03-BANCO-DE-DADOS.md) | `schema.prisma`, relacionamentos, migrations, seeders e regras de integridade. |
-| [`04-API-ENDPOINTS.md`](./04-API-ENDPOINTS.md) | Catálogo de endpoints REST, métodos HTTP, autenticação JWT, DTOs e validações. |
-| [`05-FRONTEND-WEB.md`](./05-FRONTEND-WEB.md) | Aplicação `frontend/` em React 19 + Vite, hooks, gerenciamento de estado e PWA. |
-| [`06-MOBILE.md`](./06-MOBILE.md) | Aplicação React Native / Expo para Android e iOS. |
-| [`07-INTEGRACOES.md`](./07-INTEGRACOES.md) | Traccar, TrackMax, Asaas, MercadoPago, WhatsApp API, SMTP, ViaCEP e BrasilAPI. |
-| [`08-INFRAESTRUTURA-DEPLOY.md`](./08-INFRAESTRUTURA-DEPLOY.md) | Containers Docker, Nginx, CI/CD, variáveis de ambiente e runtime Node 22. |
-| [`09-COMPATIBILIDADES.md`](./09-COMPATIBILIDADES.md) | Requisitos de versão, navegadores homologados e suporte mobile. |
-| [`10-MODULOS.md`](./10-MODULOS.md) | Detalhamento dos módulos funcionais e roadmap v6.3. |
+| [`ORIENTACAO.md`](./ORIENTACAO.md) | **As regras do projeto.** Leia antes de escrever código |
+| [`ONBOARDING-DEV.md`](./ONBOARDING-DEV.md) | Acesso, como rodar local, convenções, backlog |
+| [`00-INVENTARIO.md`](./00-INVENTARIO.md) | Escala do sistema: módulos, volume de código, rotas |
+| [`01-ARQUITETURA.md`](./01-ARQUITETURA.md) | Visão geral, topologia e diagramas |
+| [`02-BACKEND-PHP.md`](./02-BACKEND-PHP.md) | Backend PHP **legado** (`api/`). Código morto, mantido como referência |
+| [`03-BACKEND-NODE.md`](./03-BACKEND-NODE.md) | A API em produção: Node 22, Express 5, middlewares, services |
+| [`04-BANCO-DE-DADOS.md`](./04-BANCO-DE-DADOS.md) | `schema.prisma`, relacionamentos, migrations, seeders |
+| [`05-API-ENDPOINTS.md`](./05-API-ENDPOINTS.md) | Catálogo de rotas, autenticação, DTOs e validações |
+| [`06-FRONTEND-WEB.md`](./06-FRONTEND-WEB.md) | Painel React 19 + Vite, hooks, estado e PWA |
+| [`07-MOBILE.md`](./07-MOBILE.md) | App React Native / Expo |
+| [`08-INTEGRACOES.md`](./08-INTEGRACOES.md) | Traccar, TrackMax, Asaas, MercadoPago, WhatsApp, SMTP, ViaCEP |
+| [`09-INFRAESTRUTURA-DEPLOY.md`](./09-INFRAESTRUTURA-DEPLOY.md) | Containers, nginx, CI, variáveis de ambiente |
+| [`10-COMPATIBILIDADES.md`](./10-COMPATIBILIDADES.md) | Requisitos de versão e navegadores |
+| [`11-MODULOS.md`](./11-MODULOS.md) | Módulos funcionais, um a um, com o estado real de cada |
+| [`11-DEPLOY-AUDITORIA-2026-08.md`](./11-DEPLOY-AUDITORIA-2026-08.md) | Auditoria do deploy de agosto/2026 |
+| [`12-LIMPEZA-CADASTROS.md`](./12-LIMPEZA-CADASTROS.md) | Limpeza de cadastros |
+| [`13-GUIA-INTEGRACAO-TRACKMAX.md`](./13-GUIA-INTEGRACAO-TRACKMAX.md) | Contrato da API TrackMax, campo a campo, e o que ela **não** tem |
+| [`API_PORTAL_CLIENTE.md`](./API_PORTAL_CLIENTE.md) | API do portal do cliente final |
+| [`revisao-2026-08/`](./revisao-2026-08/) | Revisão de 19/08/2026: arquitetura, segurança, banco, repositório |
+
+> Dois arquivos com o prefixo `11` convivem por acidente histórico
+> (`11-MODULOS` e `11-DEPLOY-AUDITORIA-2026-08`). Renomear quebraria as
+> referências que apontam para eles.
+>
+> `dashboard-design-brief.md` **não é deste projeto** — é do sistema CentralMax,
+> e está aqui por engano. Não use como referência.
 
 ### 🎨 Recursos Visuais
 - 🗺️ [`arquitetura-rastor.html`](./arquitetura-rastor.html) — Mapa interativo de arquitetura.

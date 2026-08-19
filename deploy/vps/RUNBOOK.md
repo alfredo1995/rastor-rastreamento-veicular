@@ -27,7 +27,7 @@ Instala Docker + compose, nginx do host, certbot, firewall (ufw: 22/80/443) e cr
 
 ```bash
 # opção A: git (repo privado)
-git clone https://<TOKEN>@github.com/s5willianmax-design/rastor-v1.git /opt/rastor
+git clone https://<TOKEN>@github.com/alfredo1995/rastor-rastreamento-veicular.git /opt/rastor
 
 # opção B: scp do seu Windows (Git Bash)
 #   scp -r ./ root@IP:/opt/rastor

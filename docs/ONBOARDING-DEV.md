@@ -6,9 +6,9 @@ RASTOR é o ERP SaaS multi-tenant de **gestão** para empresas de rastreamento. 
 
 ## 1. Acesso ao código (GitHub)
 
-- Repositório privado: `github.com/s5willianmax-design/rastor-v1`.
+- Repositório privado: `github.com/alfredo1995/rastor-rastreamento-veicular`.
 - O responsável precisa te adicionar como **colaborador** (Settings → Collaborators).
-- `git clone https://github.com/s5willianmax-design/rastor-v1.git`
+- `git clone https://github.com/alfredo1995/rastor-rastreamento-veicular.git`
 - Branch de trabalho: `master` (trunk). Nada de `push --force` / `reset --hard` sem combinar.
 
 ## 2. Rodar localmente
@@ -120,7 +120,7 @@ Depois: `ssh rastor-vps` conecta direto. A chave é revogável a qualquer moment
 
 ## 7. Backlog atual (pendências)
 
-**Operação (maior retorno):** worker consumidor de `whatsapp_queue` + crons (régua diária, faturas mensais) — hoje régua/NPS/agenda só enfileiram.
+**Operação:** ~~worker consumidor de `whatsapp_queue` + crons~~ — **feito em 19/08/2026**. O agendador (`backend-node/src/workers/agendador.ts`) roda dentro da API com cinco jobs: fila de WhatsApp, sincronização de posições, sincronização de cadastros, régua de cobrança e faturas recorrentes. Estado visível em Gestão → Automações. Falta: nenhuma empresa tem integração de WhatsApp cadastrada, então a fila anda sem entregar.
 **Segurança:** trocar senhas demo/root, SSH só por chave, rate limit no login do Node, rotacionar `PLATE_API_TOKEN`, HMAC nos webhooks.
 **Bugs:** mapa do Tracking (chave Google Maps vazia), consulta de placa (token vazio no `.env`).
 **Produto:** recompensa de indicação vira desconto na fatura, push notifications, empacotar app do instalador.
