@@ -47,7 +47,22 @@ const ALLOWED_MIME: Record<string, string> = {
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 5 * 1024 * 1024 }, // 5 MB
+  // Alem do tamanho do arquivo, os limites de ESTRUTURA do form.
+  //
+  // A falha corrigida no multer 2.2.0 (GHSA / CVE de agosto/2026) era DoS por
+  // nome de campo profundamente aninhado: o pacote gastava CPU montando o
+  // objeto antes de qualquer validacao nossa. A versao nova resolve; estes
+  // limites tambem, e continuam valendo se um dia a versao regredir.
+  //
+  // `files: 1` nao e cosmetico: as rotas leem `req.file`, no singular. Sem o
+  // teto, mandar cem arquivos faz o servidor ler todos na memoria para usar um.
+  limits: {
+    fileSize: 5 * 1024 * 1024, // 5 MB
+    files: 1,          // as rotas leem `req.file`, no singular
+    fields: 20,        // campos de texto junto do arquivo
+    fieldNameSize: 100,
+    parts: 25,
+  },
   fileFilter: (_req, file, cb) => {
     if (ALLOWED_MIME[file.mimetype]) cb(null, true)
     else cb(new Error('Formato nao permitido. Use pdf, png, jpg ou webp.'))
