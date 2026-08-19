@@ -79,6 +79,13 @@ export async function getTransporter(tenantId: bigint): Promise<{ transporter: T
       port: cfg.port,
       secure: cfg.secure,
       auth: { user: cfg.user, pass: cfg.pass },
+      // Este servico manda texto e HTML montados aqui, nunca anexo. Com as
+      // duas travas ligadas, o nodemailer recusa ler arquivo do disco ou
+      // buscar URL ao montar a mensagem — entao um `path`/`href` que apareca
+      // num anexo por engano, ou por dado de tenant, nao vira leitura de
+      // arquivo do servidor nem requisicao de saida.
+      disableFileAccess: true,
+      disableUrlAccess: true,
     })
     transporterCache.set(cacheKey, transporter)
   }
