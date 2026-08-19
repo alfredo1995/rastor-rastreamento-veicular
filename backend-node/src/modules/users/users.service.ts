@@ -124,7 +124,12 @@ export async function update(id: number, tenantId: number, input: UpdateInput) {
   if (input.perfil !== undefined) data.perfil = input.perfil
   if (input.comissao !== undefined && input.comissao !== null) data.comissao = input.comissao
   if (input.status !== undefined) data.status = input.status
-  if (input.senha) data.senha = await bcrypt.hash(input.senha, 12)
+  if (input.senha) {
+    data.senha = await bcrypt.hash(input.senha, 12)
+    // Definir senha e o que libera a conta importada: sem isto, `login`
+    // continuaria recusando para sempre (ver auth.service.ts).
+    data.must_change_password = 0
+  }
 
   return prisma.users.update({
     where: { id: BigInt(id) },

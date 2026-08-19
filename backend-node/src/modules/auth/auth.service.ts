@@ -54,6 +54,19 @@ export async function login(input: LoginInput): Promise<LoginOutput> {
 
   if (user.status !== 'ativo') throw errors.forbidden('Usuario inativo. Contate o administrador.')
 
+  // `must_change_password` era gravado pelo importador de plataformas e nunca
+  // lido por ninguem — na pratica, um campo decorativo. Como todo usuario
+  // importado nascia com a MESMA senha (e ela estava escrita no repositorio),
+  // qualquer pessoa entrava nessas contas.
+  //
+  // Enquanto nao existir troca de senha pelo proprio usuario, a conta fica
+  // bloqueada ate um administrador definir uma senha na tela de Usuarios —
+  // que e o que ja limpa a marca. Bloquear e melhor do que deixar entrar: a
+  // conta importada carrega dados de cliente e de venda.
+  if (user.must_change_password === 1) {
+    throw errors.forbidden('Esta conta precisa de uma senha definida pelo administrador antes do primeiro acesso.')
+  }
+
   if (user.perfil !== 'super_admin') {
     if (!user.tenant_id || user.tenant?.status !== 'ativo') {
       throw errors.forbidden('Conta da empresa suspensa.')

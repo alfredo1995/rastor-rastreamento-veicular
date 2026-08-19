@@ -7,6 +7,7 @@ import { requireProfile } from '../../middleware/profile.js'
 import { success, errors } from '../../core/response.js'
 import { httpRequest } from '../../services/http-client.js'
 import bcrypt from 'bcrypt'
+import crypto from 'node:crypto'
 
 export const migrationRouter = Router()
 migrationRouter.use('/migration', requireAuth, requireTenant, requireProfile('admin'))
@@ -317,15 +318,23 @@ migrationRouter.post('/migration/execute', async (req, res, next) => {
     const auth = await authenticate(platform, baseUrl, input as unknown as Record<string, unknown>)
     if (!auth.success) throw errors.unauthorized('Falha na autenticacao.')
 
-    // Todos os usuarios importados recebem a MESMA senha provisoria, entao o
-    // hash e calculado uma unica vez e reaproveitado. Antes era recalculado
-    // dentro do laco de linhas: com bcrypt cost 12 em ~335ms, importar 1.000
-    // usuarios gastava 5,6 minutos de CPU so refazendo o hash do mesmo texto.
-    // Memoiza a PROMISE, nao o valor: guardando o resultado, chamadas que
-    // cheguem antes da primeira terminar recalculariam o hash em paralelo.
-    let hashSenhaProvisoria: Promise<string> | null = null
+    // Senha ALEATORIA por usuario, que ninguem chega a conhecer.
+    //
+    // Antes todos recebiam a mesma senha provisoria, escrita como literal
+    // aqui — e portanto publica no repositorio. Bastava saber o e-mail de um
+    // usuario importado para entrar na conta dele, com os dados de cliente e
+    // de venda daquela empresa.
+    //
+    // A senha nao e devolvida em lugar nenhum de proposito: o usuario nao
+    // entra com ela. A conta nasce com `must_change_password = 1`, e o login
+    // recusa (auth.service.ts) ate um administrador definir uma senha na tela
+    // de Usuarios. O hash existe so para a coluna nao ficar vazia.
+    //
+    // O custo volta a ser um hash por usuario — com bcrypt cost 12 em ~335ms,
+    // sao ~5,6 min de CPU para 1.000 usuarios. E o preco de nao ter senha
+    // compartilhada, e importacao de usuario nao e operacao de rotina.
     const senhaProvisoria = (): Promise<string> =>
-      (hashSenhaProvisoria ??= bcrypt.hash('Mudar@123', 12))
+      bcrypt.hash(crypto.randomBytes(24).toString('base64url'), 12)
 
     const results: Record<string, unknown> = {}
     for (const tableKey of input.tables) {

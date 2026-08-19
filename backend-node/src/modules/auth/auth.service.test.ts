@@ -1,6 +1,7 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import bcrypt from 'bcrypt'
-import { normalizarHashBcrypt } from './auth.service.js'
+import { normalizarHashBcrypt, login } from './auth.service.js'
+import { prisma } from '../../config/database.js'
 
 /**
  * REGRESSAO: usuarios criados pelo backend PHP tem hash com prefixo `$2y$`.
@@ -46,5 +47,50 @@ describe('compatibilidade de hash bcrypt entre PHP e Node', () => {
     const novo = await bcrypt.hash('Outra@Senha1', 12)
     expect(await bcrypt.compare('Outra@Senha1', normalizarHashBcrypt(novo))).toBe(true)
     expect(await bcrypt.compare('errada', normalizarHashBcrypt(novo))).toBe(false)
+  })
+})
+
+/**
+ * Conta que veio do importador de plataformas.
+ *
+ * Ate 19/08/2026 todo usuario importado nascia com a MESMA senha, escrita como
+ * literal no codigo e portanto publica no repositorio — bastava saber o e-mail
+ * para entrar. `must_change_password` era gravado e nunca lido por ninguem.
+ *
+ * Agora a senha e aleatoria (ninguem a conhece) e o login recusa enquanto a
+ * marca estiver de pe. Definir a senha pela tela de Usuarios e o que libera.
+ */
+describe('conta importada precisa de senha definida pelo administrador', () => {
+  const email = `importado.${Date.now()}@migracao-teste.local`
+  let userId: bigint
+
+  beforeAll(async () => {
+    const agora = new Date()
+    const tenant = await prisma.tenants.findFirstOrThrow({ where: { status: 'ativo' }, select: { id: true } })
+    const u = await prisma.users.create({
+      data: {
+        tenant_id: tenant.id, nome: 'Importado', email,
+        senha: await bcrypt.hash('senha-conhecida-so-por-este-teste', 12),
+        perfil: 'vendedor', status: 'ativo', must_change_password: 1,
+        created_at: agora, updated_at: agora,
+      },
+    })
+    userId = u.id
+  })
+
+  afterAll(async () => {
+    await prisma.users.deleteMany({ where: { id: userId } })
+  })
+
+  it('recusa o login mesmo com a senha correta', async () => {
+    await expect(
+      login({ email, senha: 'senha-conhecida-so-por-este-teste' })
+    ).rejects.toMatchObject({ status: 403 })
+  })
+
+  it('libera depois que a marca sai', async () => {
+    await prisma.users.update({ where: { id: userId }, data: { must_change_password: 0 } })
+    const r = await login({ email, senha: 'senha-conhecida-so-por-este-teste' })
+    expect(r.access_token).toBeTruthy()
   })
 })

@@ -21,20 +21,50 @@ const UPLOADS_DIR = process.env.UPLOADS_DIR ?? '/app/storage/uploads'
 const LOGOS_DIR = path.join(UPLOADS_DIR, 'logos')
 fs.mkdirSync(LOGOS_DIR, { recursive: true })
 
+/**
+ * Formatos aceitos para o logo.
+ *
+ * SVG SAIU DA LISTA. O arquivo e servido pelo nginx em `/uploads/logos/...`,
+ * na MESMA origem do painel e sem CSP — e um SVG e um documento XML que pode
+ * conter `<script>`. Bastava um admin subir um "logo" com script e induzir
+ * alguem a abrir a URL: o script rodava na origem do painel e lia o token em
+ * `localStorage`, sequestrando a sessao de quem abrisse, super_admin
+ * inclusive. Formato de imagem que nao executa nada resolve sem custo — quem
+ * precisa de vetor exporta em PNG.
+ */
 const ALLOWED_MIME: Record<string, string> = {
   'image/png': '.png',
   'image/jpeg': '.jpg',
   'image/jpg': '.jpg',
-  'image/svg+xml': '.svg',
   'image/webp': '.webp',
+}
+
+/**
+ * Assinatura real do arquivo (magic bytes).
+ *
+ * `file.mimetype` e o que o CLIENTE declara no form-data: qualquer coisa pode
+ * chegar dizendo `image/png`. Conferir os primeiros bytes e o que garante que
+ * o conteudo e mesmo imagem — sem isso, tirar o SVG da lista nao adiantaria
+ * nada, bastaria enviar o SVG com o mimetype de PNG.
+ */
+function formatoRealDaImagem(buf: Buffer): '.png' | '.jpg' | '.webp' | null {
+  if (buf.length < 12) return null
+  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return '.png'
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return '.jpg'
+  if (buf.subarray(0, 4).toString('ascii') === 'RIFF' && buf.subarray(8, 12).toString('ascii') === 'WEBP') {
+    return '.webp'
+  }
+  return null
 }
 
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 2 * 1024 * 1024 }, // 2 MB
   fileFilter: (_req, file, cb) => {
+    // Primeira peneira, pela declaracao. A que vale e a dos magic bytes, no
+    // handler — esta so evita ler 2 MB de algo obviamente errado.
     if (ALLOWED_MIME[file.mimetype]) cb(null, true)
-    else cb(new Error('Formato nao permitido. Use png, jpg, svg ou webp.'))
+    else cb(new Error('Formato nao permitido. Use png, jpg ou webp.'))
   },
 })
 
@@ -122,7 +152,11 @@ settingsRouter.post('/settings/logo', upload.single('logo'), async (req, res, ne
     const file = req.file
     if (!file) throw errors.unprocessable('Arquivo "logo" nao enviado.')
 
-    const ext = ALLOWED_MIME[file.mimetype] ?? '.bin'
+    // A extensao vem do CONTEUDO, nao do que o cliente declarou.
+    const ext = formatoRealDaImagem(file.buffer)
+    if (!ext) {
+      throw errors.unprocessable('O arquivo enviado nao e uma imagem PNG, JPG ou WebP.')
+    }
     // Hash inclui tenant_id + secret + ext + conteudo, para nome opaco e
     // cache-bust automatico em re-uploads.
     const hash = crypto.createHash('sha256')
