@@ -30,8 +30,14 @@
 - Detalhes em `memory/mobile_react_native.md`
 
 **Banco e infra:**
-- MariaDB 10.11
-- Docker Compose (`rastor-db` + `rastor-api` + `rastor-web`)
+- **PostgreSQL 16 e o banco de producao desde 19/08/2026** (container `rastor-pg`).
+  Quem manda e `DB_PROVIDER` no `.env`: `postgres` (atual) ou `mysql`.
+- MariaDB 10.11 (container `rastor-db`) segue de pe, populado, como plano de
+  volta — trocar `DB_PROVIDER` para `mysql` e recriar a api desfaz o corte sem
+  deploy. Ele NAO recebe mais escrita: nao leia dado de la achando que e atual.
+- Os dois schemas do Prisma sao gerados na imagem: `prisma/schema.prisma`
+  (MariaDB) e `prisma/schema.postgres.prisma`. Mudanca de banco vai nos DOIS.
+- Docker Compose (`rastor-pg` + `rastor-db` + `rastor-api` + `rastor-web`)
 - VPS Ubuntu 24.04 `169.58.49.81` (desde 14/08/2026; compartilhada com outros sites do host)
 - Nginx do host faz SSL (Let's Encrypt) e proxy 443 -> `127.0.0.1:8080` do container
 
@@ -320,6 +326,7 @@ rastor-v1/
 - **Deploy real em VPS Contabo** (Ubuntu 24.04, IP 161.97.163.168) — primeiro deploy do RASTOR fora do cPanel.
 - **URL producao:** https://painel.rastor.com.br (Let's Encrypt, redirect 301 HTTP->HTTPS).
 - **Stack Docker** em `/opt/rastor`: 3 containers (mariadb 10.11 + api Node + nginx servindo build React).
+  (Em 19/08/2026 entrou o quarto, `rastor-pg`, que passou a ser o banco — ver "Banco e infra".)
 - **Sistema pre-existente preservado**: `vl01.trackmax.com.br` (farm ADB via bore tunnel + apache 8888) continua funcionando intacto. Backup nginx em `/root/nginx-backup-20260508-155316.tar.gz`.
 - **Frontend**: ajustado de `/sistemas/rastor/rastor_v1/` para deploy em dominio raiz (`/api` + BrowserRouter sem basename). Build com `--base /` (precisa `MSYS_NO_PATHCONV=1` no Git Bash do Windows).
 - **Sidebar visual**: refeito com pills/capsules iPhone-style com cor por categoria (em iteracao). Padrao em `memory/sidebar_apple_music_pills.md`.

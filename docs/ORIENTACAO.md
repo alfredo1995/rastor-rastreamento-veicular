@@ -129,6 +129,25 @@ os testes de contrato (`nucleo.contratos.test.ts`,
 produção** e não é publicado junto com o painel — quebrar contrato derruba o
 app de quem já instalou.
 
+### 2.6 O que roda **fora** da aplicação também segue `DB_PROVIDER`
+
+Existem dois bancos de pé: PostgreSQL (produção, `rastor-pg`) e MariaDB
+(`rastor-db`, plano de volta, sem escrita nova). Quem decide é `DB_PROVIDER`
+no `.env` — mas só a aplicação lê essa variável sozinha.
+
+Script de backup, watchdog, rotina de manutenção, consulta manual: **todos
+precisam ler `DB_PROVIDER` também**, senão trabalham no banco errado com cara
+de sucesso.
+
+Não é hipótese. No dia do corte, o backup das 3h continuou rodando
+`mysqldump`: todo dia ele salvaria, sem erro nenhum, um banco que não recebe
+mais escrita — e o de produção ficaria sem backup, sem nada indicando isso. A
+falha só apareceria no dia do restore.
+
+A pergunta a fazer antes de escrever qualquer rotina que toque o banco: *se
+alguém trocar `DB_PROVIDER` amanhã, isto passa a mentir?* Se passa, leia a
+variável.
+
 ---
 
 ## 3. Como o código é escrito aqui
@@ -200,9 +219,14 @@ Ao tocar numa página, migre-a.
 
 ## 4. Testes
 
-Rodar: `cd backend-node && npx vitest run` — **653 testes, exigem MariaDB local
+Rodar: `cd backend-node && npx vitest run` — **684 testes, exigem um banco local
 populado** (receita em `ONBOARDING-DEV.md`). O CI roda o mesmo em matriz
-MariaDB × PostgreSQL.
+MariaDB × PostgreSQL, e a suite passa nos dois.
+
+Rodar contra o banco de produção (PostgreSQL) é o que vale: foi assim que
+apareceram os três defeitos que só existiam num dos lados — `ON CONFLICT` não
+aceita atingir a mesma linha duas vezes, `timestamp` não aceita texto sem cast,
+e o driver escreve `Date` em hora local. Antes do corte, os três passavam.
 
 Teste obrigatório quando você mexer em:
 
@@ -228,7 +252,17 @@ Frontend e mobile **não têm teste nenhum**. O CI só faz `build`.
 
 ### 5.1 O que é fonte da verdade
 
-`prisma/schema.prisma` — é ele que o deploy aplica.
+**Dois arquivos, e mudança de estrutura vai nos dois:**
+
+- `prisma/schema.postgres.prisma` — o banco de produção desde 19/08/2026
+- `prisma/schema.prisma` — MariaDB, o plano de volta
+
+A imagem gera os dois clientes (ver `Dockerfile`), justamente para que trocar
+`DB_PROVIDER` não derrube a api no boot por falta de cliente gerado.
+
+Manter só um atualizado tem custo concreto: na migração para PostgreSQL, uma
+única coluna (`geofences.area_plataforma`) existia num schema e não no outro,
+e foi o que travou a migração no meio. Uma coluna, em 66 modelos.
 
 ### 5.2 O que discorda dele hoje
 
@@ -318,18 +352,41 @@ compartilham o mesmo nginx.
 ## 8. Coisas que agem sozinhas
 
 O agendador roda **dentro do processo da API** (`workers/agendador.ts`), com
-tick de 10s. Não há crontab. Estado visível em **Gestão → Automações**.
+tick de 10s. Estado visível em **Gestão → Automações**.
 
 | Job | Padrão | Por quê |
 |---|---|---|
 | `fila-whatsapp` | **ligado** | Só entrega o que já foi decidido; não faz nada sem integração ativa |
 | `sync-posicoes` | **ligado** | Só faz `GET` na plataforma; não altera a base do cliente |
-| `regua-cobranca` | desligado | **Cobra, bloqueia rastreador e cancela cliente** |
+| `sync-cadastros` | desligado | Escreve cliente, veículo e geocerca vindos da plataforma |
+| `regua-cobranca` | **ligado** | Liberado pelo dono do sistema em 19/08/2026; **cobra, bloqueia rastreador e cancela cliente** |
 | `faturas-recorrentes` | desligado | **Cria fatura em nome da empresa** |
 
 **A regra de ligar:** job que só lê ou só entrega pode nascer ligado. Job que
 **age para fora** nasce desligado, porque a primeira execução alcança todo o
 passivo de uma vez e não existe desfazer.
+
+### 8.1 Fora do processo: o crontab da VPS
+
+Nem tudo cabe dentro da API — o que precisa funcionar **quando a API está
+fora** não pode morar dentro dela. Dois itens, no crontab do root:
+
+| Quando | O quê | Por quê aqui e não no agendador |
+|---|---|---|
+| 03:15 | `scripts/backup-banco.sh` | Backup que depende da API viva é backup que falta justamente no dia em que ela cai |
+| a cada 5 min | `scripts/vigia.sh` | Quem avisa que a API caiu não pode ser a API |
+
+O vigia confere API e banco, painel, containers, **idade da última posição**,
+disco e backup recente. Avisa no journal (`journalctl -t rastor-vigia`) e, se
+`ALERTA_WEBHOOK` estiver no `.env`, por POST.
+
+A posição está ali porque é a falha que ninguém enxerga: mapa parado tem
+exatamente a cara de mapa atual.
+
+**Os dois são chamados pelo caminho absoluto, então o bit de execução tem que
+estar no git.** Todo `git archive | tar -x` reescreve o arquivo com o modo do
+repositório — um `.sh` gravado como `100644` perde o `+x` no primeiro deploy e
+o cron passa a falhar em silêncio, por causa do deploy.
 
 Há uma trava global, `TRACKING_SOMENTE_LEITURA`. Ligada, nenhum `PUT`/`POST`/
 `DELETE` sai para a plataforma de rastreamento. Ela existe porque lá o `PUT` é
