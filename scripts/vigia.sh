@@ -82,13 +82,18 @@ echo "$RODANDO" | grep -qx "$BANCO_ATIVO" || anotar "container do banco ativo ('
 
 # 4. Posicoes — o coracao do produto. Mapa parado tem cara de mapa atual, entao
 #    ninguem percebe olhando; e aqui que isso vira aviso.
+#
+#    O `</dev/null` importa: `docker compose exec -T` LE o stdin. Sem ele, este
+#    script chamado por `ssh 'bash -s' < vigia-e-mais-coisas.sh` engole o resto
+#    do script e as linhas seguintes somem sem erro. No cron nao morde (stdin
+#    ja e /dev/null), mas quem depurar daqui de fora leva o susto.
 if [ "${DB_PROVIDER:-mysql}" = "postgres" ]; then
   IDADE="$(docker compose exec -T -e PGPASSWORD="${PG_PASSWORD:-}" postgres \
     psql -U "${PG_USERNAME:-rastor}" -d "${PG_DATABASE:-rastor}" -tAc \
-    "SELECT COALESCE(EXTRACT(EPOCH FROM (NOW() AT TIME ZONE 'UTC' - MAX(updated_at)))::int / 60, 99999) FROM last_positions" 2>/dev/null || echo "")"
+    "SELECT COALESCE(EXTRACT(EPOCH FROM (NOW() AT TIME ZONE 'UTC' - MAX(updated_at)))::int / 60, 99999) FROM last_positions" </dev/null 2>/dev/null || echo "")"
 else
   IDADE="$(docker compose exec -T mariadb mysql -u root -p"${DB_ROOT_PASSWORD:-}" -N -B \
-    -e "SELECT COALESCE(TIMESTAMPDIFF(MINUTE, MAX(updated_at), UTC_TIMESTAMP()), 99999) FROM ${DB_DATABASE:-rastor}.last_positions" 2>/dev/null || echo "")"
+    -e "SELECT COALESCE(TIMESTAMPDIFF(MINUTE, MAX(updated_at), UTC_TIMESTAMP()), 99999) FROM ${DB_DATABASE:-rastor}.last_positions" </dev/null 2>/dev/null || echo "")"
 fi
 if [ -z "$IDADE" ]; then
   anotar "nao foi possivel consultar a idade das posicoes"

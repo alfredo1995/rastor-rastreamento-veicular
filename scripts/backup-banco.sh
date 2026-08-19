@@ -75,6 +75,11 @@ conferir_dump() {
   return 0
 }
 
+# O `</dev/null` nos dumps: `docker compose exec -T` LE o stdin. Sem ele, este
+# script chamado por `ssh 'bash -s' < script.sh` engoliria o resto do proprio
+# script — as linhas seguintes sumiriam sem erro nenhum. No cron nao morde
+# (stdin ja e /dev/null), mas quem rodar daqui de fora leva o susto.
+
 # ─── PostgreSQL ───────────────────────────────────────────────────────
 backup_postgres() {
   : "${PG_PASSWORD:?PG_PASSWORD ausente no .env}"
@@ -85,7 +90,7 @@ backup_postgres() {
   # --clean --if-exists: o arquivo restaura sobre um banco ja existente sem
   # exigir que alguem lembre de zerar antes.
   docker compose exec -T -e PGPASSWORD="$PG_PASSWORD" postgres \
-    pg_dump --clean --if-exists --no-owner --no-privileges -U "$usuario" "$banco" \
+    pg_dump --clean --if-exists --no-owner --no-privileges -U "$usuario" "$banco" </dev/null \
     | gzip -9 > "$arquivo"
 
   conferir_dump "$arquivo" "postgres" || return 1
@@ -109,7 +114,7 @@ backup_mariadb() {
   # incompleto e so se descobre na hora errada.
   docker compose exec -T mariadb \
     mysqldump --single-transaction --routines --events --quick \
-      -u root -p"$DB_ROOT_PASSWORD" "$DB_DATABASE" \
+      -u root -p"$DB_ROOT_PASSWORD" "$DB_DATABASE" </dev/null \
     | gzip -9 > "$arquivo"
 
   conferir_dump "$arquivo" "mariadb" || return 1
