@@ -712,6 +712,16 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
                               return
                             }
                             handleField(field.key, e.target.value)
+                            // Escolher um traz junto o que o cadastro ja sabe:
+                            // o pacote de dados carrega o proprio valor, por
+                            // exemplo. `aoEscolher` recebe o formulario atual
+                            // para poder NAO sobrescrever o que foi digitado a
+                            // mao — quem preencheu um valor diferente do
+                            // tabelado tinha motivo.
+                            if (field.aoEscolher) {
+                              const extra = field.aoEscolher(e.target.value, formData)
+                              if (extra) setFormData(prev => ({ ...prev, ...extra }))
+                            }
                           }}
                         >
                           <option value="">Selecione</option>

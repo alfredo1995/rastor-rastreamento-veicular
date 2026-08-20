@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import CrudPage from '../components/CrudPage'
 import VincularChips from '../components/VincularChips'
 import { STATUS_FILTERS_CHIPS } from '../utils/statusFilters'
 import { Toast } from '../utils/ui'
+import api from '../services/api'
 
 const columns = [
   { key: 'linha', label: 'Linha' },
@@ -37,22 +38,136 @@ const FILTROS_DE_VALOR = [
   { key: 'status', label: 'Status', optionsKey: 'status', sempreVisivel: true },
 ]
 
-const formFields = [
-  { key: 'linha', label: 'Linha', mask: 'phone', maxDigits: 11, placeholder: '(00) 00000-0000' },
-  { key: 'iccid', label: 'ICCID', required: true },
-  { key: 'operadora', label: 'Operadora' },
-  { key: 'multioperadora', label: 'Multioperadora', type: 'select', options: [
-    { value: '0', label: 'Não' },
-    { value: '1', label: 'Sim' },
-  ]},
-  { key: 'fornecedor', label: 'Fornecedor' },
-  { key: 'valor', label: 'Valor', type: 'number' },
-  { key: 'pacote_dados', label: 'Pacote de Dados', placeholder: 'Ex: 1GB, 5GB, Ilimitado' },
-  { key: 'apn', label: 'APN', lowercase: true },
-]
-
 export default function Chips() {
   const [vincularAberto, setVincularAberto] = useState(false)
+  const [operadoras, setOperadoras] = useState([])
+  const [fornecedores, setFornecedores] = useState([])
+  const [pacotes, setPacotes] = useState([])
+  const [apns, setApns] = useState([])
+
+  /**
+   * Cadastro onde o proprio nome e o valor gravado no chip.
+   *
+   * `chips.operadora`, `fornecedor` e `pacote_dados` sao colunas de TEXTO, nao
+   * chaves estrangeiras: o seletor guarda o nome.
+   */
+  const buscarPorNome = useCallback(async (caminho) => {
+    const r = await api.get(caminho)
+    return (r.data.data || []).map(i => ({ value: i.nome, label: i.nome }))
+  }, [])
+
+  /** Pacotes guardam tambem o valor, para preencher o campo Valor junto. */
+  const buscarPacotes = useCallback(async () => {
+    const r = await api.get('/pacotes-mb')
+    return (r.data.data || []).map(p => ({
+      value: p.nome,
+      label: p.valor ? `${p.nome} — R$ ${Number(p.valor).toFixed(2)}` : p.nome,
+      valor: p.valor,
+    }))
+  }, [])
+
+  /**
+   * APN guarda o ENDERECO (`trackmax.br`), nao o apelido do cadastro
+   * (`CHIPMAX`): e o endereco que o rastreador precisa para conectar, e e ele
+   * que a coluna `chips.apn` sempre guardou.
+   */
+  const buscarApns = useCallback(async () => {
+    const r = await api.get('/apns')
+    return (r.data.data || []).map(a => ({
+      value: a.apn,
+      label: a.nome && a.nome !== a.apn ? `${a.apn} (${a.nome})` : a.apn,
+    }))
+  }, [])
+
+  useEffect(() => {
+    buscarPorNome('/operadoras').then(setOperadoras).catch(() => {})
+    buscarPorNome('/fornecedores').then(setFornecedores).catch(() => {})
+    buscarPacotes().then(setPacotes).catch(() => {})
+    buscarApns().then(setApns).catch(() => {})
+  }, [buscarPorNome, buscarPacotes, buscarApns])
+
+  const formFields = [
+    { key: 'linha', label: 'Linha', mask: 'phone', maxDigits: 11, placeholder: '(00) 00000-0000' },
+    { key: 'iccid', label: 'ICCID', required: true },
+    {
+      key: 'operadora', label: 'Operadora', type: 'select', options: operadoras,
+      criarOpcao: {
+        rotulo: '+ Nao esta na lista? Criar operadora...',
+        titulo: 'Nova operadora',
+        ajuda: 'Entra no cadastro de Operadoras e ja fica escolhida aqui.',
+        campos: [{ key: 'nome', label: 'Operadora', required: true, placeholder: 'Ex: CHIP MAX' }],
+        criar: async (dados) => {
+          await api.post('/operadoras', dados)
+          setOperadoras(await buscarPorNome('/operadoras'))
+          return dados.nome
+        },
+      },
+    },
+    { key: 'multioperadora', label: 'Multioperadora', type: 'select', options: [
+      { value: '0', label: 'Não' },
+      { value: '1', label: 'Sim' },
+    ]},
+    {
+      key: 'fornecedor', label: 'Fornecedor', type: 'select', options: fornecedores,
+      criarOpcao: {
+        rotulo: '+ Nao esta na lista? Criar fornecedor...',
+        titulo: 'Novo fornecedor',
+        ajuda: 'Entra no cadastro de Fornecedores e ja fica escolhido aqui.',
+        campos: [{ key: 'nome', label: 'Fornecedor', required: true, placeholder: 'Ex: TRACKMAX' }],
+        criar: async (dados) => {
+          await api.post('/fornecedores', dados)
+          setFornecedores(await buscarPorNome('/fornecedores'))
+          return dados.nome
+        },
+      },
+    },
+    { key: 'valor', label: 'Valor', type: 'number' },
+    {
+      key: 'pacote_dados', label: 'Pacote de Dados', type: 'select', options: pacotes,
+      // O pacote sabe quanto custa, entao escolhe-lo preenche o Valor —
+      // SO SE estiver vazio. Quem digitou um valor diferente do tabelado tinha
+      // motivo (desconto, contrato antigo), e sobrescrever apagaria isso sem
+      // avisar.
+      aoEscolher: (nome, atual) => {
+        if (atual.valor !== undefined && atual.valor !== null && String(atual.valor) !== '') return null
+        const p = pacotes.find(o => o.value === nome)
+        return p?.valor ? { valor: p.valor } : null
+      },
+      criarOpcao: {
+        rotulo: '+ Nao esta na lista? Criar pacote...',
+        titulo: 'Novo pacote de dados',
+        ajuda: 'Entra no cadastro de Pacotes MB e ja fica escolhido aqui.',
+        campos: [
+          { key: 'nome', label: 'Pacote', required: true, placeholder: 'Ex: 20MB COMPARTILHADO' },
+          { key: 'valor', label: 'Valor mensal', placeholder: 'Ex: 8.99', caixa: 'original' },
+        ],
+        criar: async (dados) => {
+          await api.post('/pacotes-mb', dados)
+          setPacotes(await buscarPacotes())
+          return dados.nome
+        },
+      },
+    },
+    {
+      key: 'apn', label: 'APN', type: 'select', options: apns,
+      criarOpcao: {
+        rotulo: '+ Nao esta na lista? Criar APN...',
+        titulo: 'Nova APN',
+        // Dois campos porque o cadastro exige os dois: o apelido para achar na
+        // lista, e o endereco em si, que e o que vai para o rastreador.
+        ajuda: 'Entra no cadastro de APNs e ja fica escolhida aqui.',
+        campos: [
+          { key: 'nome', label: 'Apelido', required: true, placeholder: 'Ex: CHIPMAX' },
+          { key: 'apn', label: 'Endereco', required: true, placeholder: 'Ex: trackmax.br', caixa: 'baixa' },
+        ],
+        criar: async (dados) => {
+          await api.post('/apns', dados)
+          setApns(await buscarApns())
+          return dados.apn
+        },
+      },
+    },
+  ]
   const [aviso, setAviso] = useState('')
 
   return (
