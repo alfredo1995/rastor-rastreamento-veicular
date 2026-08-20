@@ -273,6 +273,50 @@ em maiusculas — alerta de teste indistinguivel do real seria pior que nao ter
 teste. Nao grava, nao muda estado, exige o mesmo segredo. Conferido em
 producao: 200 normal, 503 simulacao, 404 sem segredo.
 
+## O aviso chegando: Telegram (`74d652a`)
+
+Fecha o laco. O vigia detectava desde `b677f1b`, mas o diagnostico ficava no log
+do container — exatamente onde ninguem olha, que era o problema de origem.
+
+**Canal de OPERACAO, separado da fila de WhatsApp de proposito.** A fila e do
+PRODUTO: fala com o cliente final, pela integracao de cada empresa. Esta fala
+com quem cuida do sistema. Se a fila do produto quebrar, o aviso disso nao pode
+depender dela.
+
+Bot `@trackmax2026bot`, credenciais no `.env` da VPS (backup em
+`.env.bak-telegram-20260820`). Trocar: `/revoke` no @BotFather, atualizar
+`TELEGRAM_BOT_TOKEN` e recriar a api.
+
+**A regra de QUANDO avisar e o que faz o alerta durar mais de um dia.** O vigia
+roda a cada 10 min; avisar em toda rodada daria seis mensagens por hora
+dizendo a mesma coisa, e em duas horas ninguem mais le. Alerta repetido nao e
+mais seguranca — e menos, porque ensina a ignorar.
+
+| momento | avisa? |
+|---|---|
+| passa de saudavel para quebrado | sim |
+| MUDA o conjunto do que quebrou | sim — invariante nova e informacao nova |
+| continua igual, rodada apos rodada | nao |
+| continua quebrado ha 6h | lembrete |
+| volta ao normal | sim |
+
+**A memoria so avanca SE A MENSAGEM SAIU.** Envio que falhou nao conta como
+avisado: a proxima rodada tenta de novo em vez de dar por entregue o que
+ninguem recebeu.
+
+A mensagem leva o MOTIVO escrito ("3 rastreadores instalados sem montagem"), e
+nao um codigo HTTP — quem recebe precisa saber o que fazer, nao decifrar. Sem
+`parse_mode`: nome de empresa com `_` ou `*` quebraria a mensagem, e aviso que
+nao chega por causa de um caractere e pior que aviso feio.
+
+Conferido ponta a ponta em 20/08: `canal ligado: true`, `mensagem enviada:
+true`, mensagem recebida no celular.
+
+**O QUE ESTE CANAL NAO COBRE — sistema fora do ar.** API caida nao manda nada,
+e silencio parece "tudo bem", que e a pior forma de um alerta falhar. Esta
+escrito tambem no proprio `telegram.ts`, porque a tentacao futura sera achar
+que o Telegram resolve tudo e cancelar o monitor externo. NAO CANCELE.
+
 ## O CI ficou VERMELHO por tres commits e ninguem viu
 
 `require-atomic-updates` no teste do vigia (reatribuicao depois de `await`)
@@ -304,16 +348,15 @@ estava lendo. **Publicar nao termina no push: termina no CI verde.**
    monitor e do MONITOR — nunca precisa chegar ao RASTOR nem a quem ajuda a
    configurar.
 
-2. **Observabilidade: metade feita.** O VIGIA existe e roda (secao acima), mas
-   ele so DETECTA — quem avisa ainda nao existe. Falta o usuario criar a conta
-   do monitor externo e apontar para `GET /api/health/vigia` com o header
-   `X-Vigia-Token`, alertando quando o codigo nao for 200. **Confirmar antes se
-   o plano gratuito permite header customizado — varios so liberam no pago.** O
-   segredo NAO pode ir na URL: query string vaza em log de proxy e historico.
-   Vale um segundo monitor, sem header, em `/api/health`, para pegar queda do
-   servidor — sao duas naturezas de falha diferentes.
-   Continua faltando **Sentry** para a outra metade: o erro que estoura no meio
-   de uma requisicao, com rastro e usuario afetado. Exige conta e DSN.
+2. **Observabilidade: falta so o monitor externo.** Detectar e avisar estao
+   FEITOS — vigia + Telegram, conferidos ponta a ponta em 20/08. O que falta e
+   o unico caso que o Telegram nao cobre: **sistema fora do ar**, quando a API
+   caida nao manda nada e o silencio parece "tudo bem".
+   Basta um monitor gratuito apontado para `https://painel.rastor.com.br/api/health`
+   — rota PUBLICA, sem header nenhum, entao some a exigencia de plano pago que
+   complicava o plano anterior. Notificar no mesmo bot do Telegram.
+   Continua faltando **Sentry**: `SENTRY_DSN` no `.env` da VPS e recriar a api.
+   O codigo ja esta pronto e inerte.
 3. Continua uma so replica da API (dois agendadores se houvesse duas).
 4. **Grafia de operadora nos chips, aguardando decisao de negocio.** 377 chips
    com NOVE grafias para tres operadoras: `CHIP MAX` 216, `ALGAR` 145,
