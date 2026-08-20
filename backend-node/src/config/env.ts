@@ -118,6 +118,24 @@ const schema = z.object({
     .transform((v) => ['1', 'true', 'yes', 'on'].includes(v.toLowerCase())),
   WORKER_SYNC_POSICOES_SEGUNDOS: z.coerce.number().int().min(30).default(120),
 
+  // So CONTA linha: nao altera nada, nao chama ninguem de fora, e sem ele o
+  // sistema volta a depender de alguem reparar por acaso. Vem ligado.
+  WORKER_VIGIA: z
+    .string()
+    .default('true')
+    .transform((v) => ['1', 'true', 'yes', 'on'].includes(v.toLowerCase())),
+  WORKER_VIGIA_SEGUNDOS: z.coerce.number().int().min(60).default(600),
+
+  /**
+   * Segredo da rota `GET /health/vigia`.
+   *
+   * Sem ele a rota responde 404, e nao 403: quem nao tem o segredo nem fica
+   * sabendo que ela existe. O diagnostico conta quantos veiculos e quantas
+   * mensagens a empresa tem — numero de negocio, que nao vai para rota
+   * publica.
+   */
+  VIGIA_TOKEN: z.string().optional(),
+
   // ESCREVE no cadastro: o que a plataforma informa vence o que foi digitado
   // aqui. No clique isso e escolha de quem clicou; num job diario seria perda
   // silenciosa. Ligar e declarar que a plataforma e a fonte da verdade.
@@ -162,6 +180,9 @@ const decrypted = {
   WORKER_FILA_WHATSAPP_SEGUNDOS: process.env.WORKER_FILA_WHATSAPP_SEGUNDOS,
   WORKER_SYNC_POSICOES: process.env.WORKER_SYNC_POSICOES,
   WORKER_SYNC_POSICOES_SEGUNDOS: process.env.WORKER_SYNC_POSICOES_SEGUNDOS,
+  WORKER_VIGIA: process.env.WORKER_VIGIA,
+  WORKER_VIGIA_SEGUNDOS: process.env.WORKER_VIGIA_SEGUNDOS,
+  VIGIA_TOKEN: process.env.VIGIA_TOKEN,
   WORKER_SYNC_CADASTROS: process.env.WORKER_SYNC_CADASTROS,
   WORKER_SYNC_CADASTROS_HORARIO: process.env.WORKER_SYNC_CADASTROS_HORARIO,
   WORKER_REGUA_COBRANCA: process.env.WORKER_REGUA_COBRANCA,

@@ -1,0 +1,261 @@
+/**
+ * O VIGIA: confere invariantes do sistema e denuncia quando quebram.
+ *
+ * ─── Por que isto existe ──────────────────────────────────────────────
+ * Em 20/08/2026 foram encontrados OITO defeitos num dia. Nenhum tinha sido
+ * denunciado por um sinal: todos apareceram porque alguem leu codigo ou olhou
+ * uma tela. Antes disso, a fila de WhatsApp passou TRES MESES sem consumidor,
+ * a sessao derrubava quem estava operando a cada hora, e 402 rastreadores
+ * estavam instalados sem nenhum vinculo gravado.
+ *
+ * O que faltava nao era esforco de quem olha — era o sistema saber dizer que
+ * esta errado. Cada verificacao aqui nasceu de um defeito REAL que ficou
+ * invisivel, e existe para que aquele defeito especifico nunca mais dependa de
+ * alguem reparar por acaso.
+ *
+ * ─── Por que so quatro ────────────────────────────────────────────────
+ * Monitoramento barulhento e pior que nenhum: quem recebe alerta que quase
+ * sempre nao e nada para de ler os alertas, e o dia em que for de verdade
+ * passa batido. Cada verificacao abaixo precisa passar num teste antes de
+ * entrar: quando ela acusa, alguem TEM de fazer alguma coisa.
+ *
+ * Verificacao que so informa vira grafico, nao alerta.
+ */
+
+import { prisma } from '../config/database.js'
+import { logger } from '../utils/logger.js'
+
+/**
+ * `critico` quebra invariante e derruba a rota de saude para 503 — e o que um
+ * monitor externo enxerga. `aviso` merece olhada, mas nao acorda ninguem.
+ */
+export type Gravidade = 'critico' | 'aviso'
+
+export interface ResultadoDaVerificacao {
+  nome: string
+  gravidade: Gravidade
+  ok: boolean
+  /** Numero que a verificacao mediu. Zero e o esperado em todas. */
+  valor: number
+  /** O que fazer quando nao esta ok. Vai junto para quem le nao ter de deduzir. */
+  detalhe: string
+  /** Preenchido so quando a propria verificacao falhou ao rodar. */
+  erro?: string
+}
+
+export interface Diagnostico {
+  ok: boolean
+  criticos_quebrados: number
+  avisos: number
+  verificado_em: string
+  verificacoes: ResultadoDaVerificacao[]
+}
+
+interface Verificacao {
+  nome: string
+  gravidade: Gravidade
+  /** Devolve quantos casos ERRADOS existem. Zero significa saudavel. */
+  contar: () => Promise<number>
+  /** Texto mostrado quando o contador passa de zero. `n` e o valor medido. */
+  detalhe: (n: number) => string
+}
+
+async function contarUm(sql: Promise<Array<{ n: bigint | number }>>): Promise<number> {
+  const linhas = await sql
+  return Number(linhas[0]?.n ?? 0)
+}
+
+/**
+ * Minutos de tolerancia antes de considerar a fila travada.
+ *
+ * O worker roda a cada 30s e a retentativa mais longa e de 20 min. Trinta
+ * minutos parada significa que ninguem esta consumindo — nao que esta
+ * ocupada.
+ */
+const FILA_TOLERANCIA_MIN = 30
+
+/**
+ * Posicao mais recente mais velha que isto significa sincronizacao parada.
+ *
+ * O job roda a cada 120s. Meia hora sem nenhuma posicao nova em NENHUM veiculo
+ * nao e frota dormindo: e o worker morto, credencial vencida ou plataforma
+ * fora do ar. Foi exatamente o caso de 19/08, que passou dois dias mostrando
+ * posicao de anteontem sem nada avisar.
+ */
+const POSICOES_TOLERANCIA_MIN = 30
+
+/**
+ * A sincronizacao de cadastros roda uma vez por dia. Vinte e seis horas da
+ * folga para o horario deslizar sem acusar falso.
+ */
+const SYNC_TOLERANCIA_HORAS = 26
+
+const VERIFICACOES: Verificacao[] = [
+  {
+    nome: 'rastreador_instalado_sem_veiculo',
+    gravidade: 'critico',
+    // O defeito de 20/08: 403 rastreadores `instalado` e UMA montagem gravada.
+    // A tela "Montar Veiculo" mostrava 1 de 403 e parecia nao carregar.
+    //
+    // A pergunta e feita pelo lado do RASTREADOR, e nao do veiculo, e a
+    // diferenca importa. Veiculo cadastrado antes de instalar o aparelho e
+    // operacao normal — perguntar dali acusaria trabalho em andamento todo dia.
+    // Ja rastreador marcado como INSTALADO sem estar montado em lugar nenhum e
+    // contradicao: alguem disse que ele esta em campo e o sistema nao sabe
+    // onde. Nao ha estado legitimo em que isso seja verdade.
+    contar: () =>
+      contarUm(prisma.$queryRaw<Array<{ n: bigint }>>`
+        SELECT COUNT(*) AS n
+        FROM devices d
+        WHERE d.status = 'instalado'
+          AND NOT EXISTS (
+            SELECT 1 FROM device_assignments da
+            WHERE da.device_id = d.id AND da.tenant_id = d.tenant_id AND da.status = 'ativo'
+          )
+      `),
+    detalhe: (n) =>
+      `${n} rastreador(es) marcado(s) como instalado sem montagem ativa — o sistema nao sabe ` +
+      `em que veiculo eles estao. Rode a sincronizacao de cadastros ou confira Montar Veiculo.`,
+  },
+  {
+    nome: 'fila_whatsapp_travada',
+    gravidade: 'critico',
+    // O defeito de 19/08: a fila recebia mensagem da regua, do NPS e da agenda,
+    // e ninguem lia. Tres meses.
+    // So conta empresa que TEM integracao ativa, e a razao e a regra que este
+    // arquivo inteiro segue: alerta que quem recebe nao pode resolver vira
+    // alerta que ninguem le.
+    //
+    // Mensagem enfileirada para empresa SEM integracao nao e "o consumidor
+    // parou" — e configuracao que nunca existiu. Ficaria acusando todo dia,
+    // para sempre, sem acao possivel, e em pouco tempo o alerta inteiro
+    // perderia credibilidade. Isso apareceu ao rodar contra a base de teste:
+    // 527 mensagens presas, nenhuma com para onde ir.
+    contar: () =>
+      contarUm(prisma.$queryRaw<Array<{ n: bigint }>>`
+        SELECT COUNT(*) AS n
+        FROM whatsapp_queue q
+        WHERE q.status = 'pendente'
+          AND (q.proxima_tentativa IS NULL OR q.proxima_tentativa < NOW())
+          AND q.created_at < NOW() - (${FILA_TOLERANCIA_MIN} || ' minutes')::interval
+          AND EXISTS (
+            SELECT 1 FROM tenant_integrations i
+            WHERE i.tenant_id = q.tenant_id AND i.tipo = 'whatsapp' AND i.status = 'ativo'
+          )
+      `),
+    detalhe: (n) =>
+      `${n} mensagem(ns) esperando ha mais de ${FILA_TOLERANCIA_MIN} min em empresa COM integracao ativa. ` +
+      `O consumidor da fila parou — confira o job fila-whatsapp.`,
+  },
+  {
+    nome: 'sincronizacao_atrasada',
+    gravidade: 'critico',
+    // O defeito de 20/08: `sync-cadastros` estava DESLIGADO no agendador, e
+    // veiculo novo chegava sem vinculo ate alguem clicar.
+    contar: () =>
+      contarUm(prisma.$queryRaw<Array<{ n: bigint }>>`
+        SELECT COUNT(*) AS n
+        FROM tenants
+        WHERE modo_operacao = 'api'
+          AND (ultima_sync IS NULL OR ultima_sync < NOW() - (${SYNC_TOLERANCIA_HORAS} || ' hours')::interval)
+      `),
+    detalhe: (n) =>
+      `${n} empresa(s) em modo API sem sincronizar ha mais de ${SYNC_TOLERANCIA_HORAS}h. ` +
+      `Confira se o job sync-cadastros esta ligado e se a credencial da plataforma vale.`,
+  },
+  {
+    nome: 'posicoes_paradas',
+    gravidade: 'aviso',
+    // O defeito de 19/08: o mapa passou dois dias mostrando onde os veiculos
+    // estavam anteontem. Mapa parado tem a mesma cara de mapa atual.
+    contar: () =>
+      contarUm(prisma.$queryRaw<Array<{ n: bigint }>>`
+        SELECT COUNT(*) AS n
+        FROM tenants t
+        WHERE t.modo_operacao = 'api'
+          AND EXISTS (SELECT 1 FROM last_positions p WHERE p.tenant_id = t.id)
+          AND NOT EXISTS (
+            SELECT 1 FROM last_positions p
+            WHERE p.tenant_id = t.id
+              AND p.updated_at > NOW() - (${POSICOES_TOLERANCIA_MIN} || ' minutes')::interval
+          )
+      `),
+    detalhe: (n) =>
+      `${n} empresa(s) sem nenhuma posicao nova ha mais de ${POSICOES_TOLERANCIA_MIN} min. ` +
+      `O mapa esta mostrando o passado sem avisar quem olha.`,
+  },
+]
+
+/** Ultimo diagnostico, para a rota de saude nao ter de refazer as consultas. */
+let ultimo: Diagnostico | null = null
+
+export function ultimoDiagnostico(): Diagnostico | null {
+  return ultimo
+}
+
+/**
+ * Roda todas as verificacoes.
+ *
+ * Uma que falha NAO derruba as outras: se a consulta da fila quebrar, ainda
+ * interessa saber dos veiculos. A verificacao quebrada entra como nao-ok, com
+ * o motivo — deixar de rodar e um estado tao ruim quanto acusar problema.
+ */
+export async function vigiar(): Promise<Diagnostico> {
+  const verificacoes: ResultadoDaVerificacao[] = []
+
+  for (const v of VERIFICACOES) {
+    try {
+      const valor = await v.contar()
+      verificacoes.push({
+        nome: v.nome,
+        gravidade: v.gravidade,
+        ok: valor === 0,
+        valor,
+        detalhe: valor === 0 ? 'ok' : v.detalhe(valor),
+      })
+    } catch (e) {
+      verificacoes.push({
+        nome: v.nome,
+        gravidade: v.gravidade,
+        ok: false,
+        valor: -1,
+        detalhe: 'a propria verificacao falhou — o estado real e desconhecido',
+        erro: e instanceof Error ? e.message : String(e),
+      })
+    }
+  }
+
+  const criticos = verificacoes.filter((v) => !v.ok && v.gravidade === 'critico')
+  const avisos = verificacoes.filter((v) => !v.ok && v.gravidade === 'aviso')
+
+  const diag: Diagnostico = {
+    ok: criticos.length === 0,
+    criticos_quebrados: criticos.length,
+    avisos: avisos.length,
+    verificado_em: new Date().toISOString(),
+    verificacoes,
+  }
+
+  // O log e o canal que sempre existe, mesmo sem Sentry nem e-mail
+  // configurados. `error` para critico de proposito: e o nivel que qualquer
+  // coletor de log futuro vai filtrar primeiro.
+  if (criticos.length > 0) {
+    logger.error(
+      { evento: 'vigia_critico', quebrados: criticos.map((c) => ({ nome: c.nome, valor: c.valor, detalhe: c.detalhe })) },
+      `vigia: ${criticos.length} invariante(s) do sistema quebrada(s)`
+    )
+  } else if (avisos.length > 0) {
+    logger.warn(
+      { evento: 'vigia_aviso', avisos: avisos.map((a) => ({ nome: a.nome, valor: a.valor, detalhe: a.detalhe })) },
+      `vigia: ${avisos.length} aviso(s)`
+    )
+  } else {
+    logger.info({ evento: 'vigia_ok' }, 'vigia: nenhum problema')
+  }
+
+  ultimo = diag
+  return diag
+}
+
+/** Exportado para o teste conferir a lista sem depender de banco. */
+export const _paraTeste = { VERIFICACOES, FILA_TOLERANCIA_MIN, POSICOES_TOLERANCIA_MIN, SYNC_TOLERANCIA_HORAS }

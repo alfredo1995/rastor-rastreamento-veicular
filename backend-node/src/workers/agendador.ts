@@ -38,6 +38,7 @@ import { processarFilaDeTodosOsTenants, somarResultados } from './fila-whatsapp.
 import { gerarFaturasDeTodosOsTenants } from './faturas-recorrentes.js'
 import { sincronizarPosicoesDeTodosOsTenants, somarPosicoes } from './sync-posicoes.js'
 import { sincronizarCadastrosDeTodosOsTenants, somarCadastros } from './sync-cadastros.js'
+import { vigiar } from './vigia.js'
 import { runWorker } from '../modules/dunning/dunning.worker.js'
 import { blockClientDevices } from '../modules/dunning/dunning.bloqueio.js'
 
@@ -211,6 +212,7 @@ function diariamenteAs(
  *  - `sync-posicoes` so faz GET na plataforma. E o unico cuja ausencia faz o
  *    sistema MOSTRAR informacao errada em vez de apenas deixar de agir: mapa
  *    parado tem exatamente a cara de mapa atual.
+ *  - `vigia` so CONTA linha: nao altera nada e nao chama ninguem de fora.
  *
  * DESLIGADOS sao os que AGEM, e cuja primeira execucao alcanca todo o passivo
  * de uma vez, sem desfazer:
@@ -225,6 +227,11 @@ function montarJobs(): Job[] {
 
     aCada('sync-posicoes', env.WORKER_SYNC_POSICOES, env.WORKER_SYNC_POSICOES_SEGUNDOS,
       async () => somarPosicoes(await sincronizarPosicoesDeTodosOsTenants())),
+
+    // So LE, e por isso nasce ligado. Sem ele o sistema volta a depender de
+    // alguem reparar por acaso — que foi como os oito defeitos de 20/08
+    // apareceram.
+    aCada('vigia', env.WORKER_VIGIA, env.WORKER_VIGIA_SEGUNDOS, vigiar),
 
     diariamenteAs('sync-cadastros', env.WORKER_SYNC_CADASTROS, env.WORKER_SYNC_CADASTROS_HORARIO,
       async () => somarCadastros(await sincronizarCadastrosDeTodosOsTenants())),
