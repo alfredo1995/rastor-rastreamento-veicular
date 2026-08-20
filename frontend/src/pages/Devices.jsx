@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import CrudPage from '../components/CrudPage'
 import { STATUS_FILTERS_DEVICES } from '../utils/statusFilters'
 import api from '../services/api'
@@ -44,17 +44,50 @@ const FILTROS_DE_VALOR = [
 export default function Devices() {
   const [modelOptions, setModelOptions] = useState([])
 
-  useEffect(() => {
-    api.get('/device-models').then(r => {
-      const models = r.data.data || []
-      setModelOptions(models.map(m => ({ value: m.nome || m.modelo, label: `${m.nome || m.modelo}${m.fabricante ? ` (${m.fabricante})` : ''}` })))
-    }).catch(() => {})
+  // Busca e MONTA as opcoes, sem tocar em estado. Quem grava e quem chamou —
+  // assim o efeito abaixo nao chama nada que faca `setState` dentro dele, que
+  // e o que o `react-hooks/set-state-in-effect` cobra.
+  const buscarModelos = useCallback(async () => {
+    const r = await api.get('/device-models')
+    const models = r.data.data || []
+    return models.map(m => ({
+      value: m.nome || m.modelo,
+      label: `${m.nome || m.modelo}${m.fabricante ? ` (${m.fabricante})` : ''}`,
+    }))
   }, [])
+
+  useEffect(() => {
+    buscarModelos().then(setModelOptions).catch(() => {})
+  }, [buscarModelos])
 
   const formFields = [
     { key: 'identificador', label: 'Identificador (ID)', placeholder: 'ID ou IMEI do rastreador' },
     { key: 'imei', label: 'IMEI', required: true },
-    { key: 'modelo', label: 'Modelo', type: 'select', options: modelOptions },
+    {
+      key: 'modelo', label: 'Modelo', type: 'select', options: modelOptions,
+      // O catalogo so tem o que ja foi cadastrado ou sincronizado, e o
+      // aparelho novo na bancada normalmente ainda nao esta la. Sem esta
+      // saida, quem cadastrava tinha de largar o formulario preenchido, ir em
+      // Modelos de Rastreador, criar, e voltar para digitar tudo outra vez.
+      criarOpcao: {
+        rotulo: '+ Nao esta na lista? Criar modelo...',
+        titulo: 'Novo modelo',
+        ajuda: 'Entra no catalogo da sua empresa e ja fica escolhido aqui.',
+        campos: [
+          { key: 'nome', label: 'Modelo', required: true, placeholder: 'Ex: ST-310U' },
+          { key: 'fabricante', label: 'Fabricante', placeholder: 'Ex: SUNTECH' },
+        ],
+        criar: async (dados) => {
+          await api.post('/device-models', dados)
+          // Recarrega ANTES de devolver: o valor escolhido precisa existir na
+          // lista, senao o `select` fica com valor que nenhuma `option` tem e
+          // aparece VAZIO — com o modelo gravado no formulario. Isso e pior
+          // que dar erro, porque parece que nao salvou.
+          setModelOptions(await buscarModelos())
+          return dados.nome
+        },
+      },
+    },
     { key: 'tecnologia', label: 'Tecnologia', placeholder: 'Ex: 4G, 3G, GPS, OBD' },
     { key: 'comodato', label: 'Comodato', type: 'select', options: [
       { value: '0', label: 'Não' },

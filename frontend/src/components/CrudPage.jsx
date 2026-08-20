@@ -18,6 +18,14 @@ import {
 import { getStatusBadge, Toast } from '../utils/ui'
 
 /**
+ * Valor do item "criar" dentro do seletor.
+ *
+ * Precisa ser impossivel de colidir com dado real: se algum dia existisse um
+ * modelo chamado assim, escolhe-lo abriria o modal em vez de seleciona-lo.
+ */
+const VALOR_CRIAR_OPCAO = '__criar_nova_opcao__'
+
+/**
  * `avisoDeExclusao(item)` deixa a pagina contar a verdade quando "excluir" nao
  * quer dizer apagar. Devolve `{ titulo, aviso }` ou nada, para manter o texto
  * padrao — que serve as 20 outras telas e nao muda.
@@ -39,6 +47,58 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
   const [formData, setFormData] = useState({})
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState('')
+
+  /**
+   * Criar, sem sair do formulario, a opcao que falta no seletor.
+   *
+   * Nasceu do cadastro de rastreador: o seletor de Modelo so oferece o que ja
+   * esta no catalogo, e o aparelho novo na bancada normalmente ainda nao esta.
+   * Quem cadastrava tinha de abandonar o formulario preenchido, ir em Modelos,
+   * criar, e voltar para digitar tudo de novo.
+   *
+   * `campoCriando` guarda o CAMPO, e nao um booleano: e ele que diz quais
+   * campos o mini-formulario mostra e o que fazer com o que for criado.
+   */
+  const [campoCriando, setCampoCriando] = useState(null)
+  const [dadosNovaOpcao, setDadosNovaOpcao] = useState({})
+  const [salvandoOpcao, setSalvandoOpcao] = useState(false)
+  const [erroNovaOpcao, setErroNovaOpcao] = useState('')
+
+  function abrirCriacaoDeOpcao(field) {
+    setCampoCriando(field)
+    setErroNovaOpcao('')
+    setDadosNovaOpcao({})
+  }
+
+  async function salvarNovaOpcao(e) {
+    e?.preventDefault?.()
+    const cfg = campoCriando?.criarOpcao
+    if (!cfg) return
+
+    const obrigatorio = (cfg.campos || []).find(c => c.required && !String(dadosNovaOpcao[c.key] || '').trim())
+    if (obrigatorio) {
+      setErroNovaOpcao(`Preencha ${obrigatorio.label}.`)
+      return
+    }
+
+    setSalvandoOpcao(true)
+    setErroNovaOpcao('')
+    try {
+      // `criar` devolve o VALOR que deve ficar escolhido. Quem sabe qual e o
+      // valor e a tela que configurou o campo — aqui nao se supoe que seja o
+      // `id`, porque em Rastreadores o seletor guarda o NOME do modelo.
+      const valor = await cfg.criar(dadosNovaOpcao)
+      if (valor) handleField(campoCriando.key, valor)
+      setCampoCriando(null)
+      setDadosNovaOpcao({})
+    } catch (err) {
+      setErroNovaOpcao(
+        err?.response?.data?.message || err?.message || 'Nao foi possivel criar.'
+      )
+    } finally {
+      setSalvandoOpcao(false)
+    }
+  }
   const [dynamicOptions, setDynamicOptions] = useState({})
   const [toastMsg, setToastMsg] = useState('')
   // Opcoes dos seletores de valor (fabricante, modelo...), com contagem.
@@ -596,12 +656,27 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
                       {field.type === 'select' ? (
                         <select
                           value={formData[field.key] || ''}
-                          onChange={e => handleField(field.key, e.target.value)}
+                          onChange={e => {
+                            // O item de criar nao e um valor: e uma acao. Se
+                            // fosse gravado no formulario, salvar sem passar
+                            // pelo modal deixaria a literal `__criar__` no
+                            // campo.
+                            if (e.target.value === VALOR_CRIAR_OPCAO) {
+                              abrirCriacaoDeOpcao(field)
+                              return
+                            }
+                            handleField(field.key, e.target.value)
+                          }}
                         >
                           <option value="">Selecione</option>
                           {(field.endpoint ? (dynamicOptions[field.key] || []) : (field.options || [])).map(opt => (
                             <option key={opt.value} value={opt.value}>{opt.label}</option>
                           ))}
+                          {field.criarOpcao && (
+                            <option value={VALOR_CRIAR_OPCAO}>
+                              {field.criarOpcao.rotulo || '+ Criar novo'}
+                            </option>
+                          )}
                         </select>
                       ) : field.type === 'multi-select' ? (
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, padding: '8px 0' }}>
@@ -701,6 +776,82 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
                   </button>
                 </div>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Criar a opcao que falta, por cima do formulario.
+        *
+        * `zIndex` acima do overlay padrao (1000): sem isso o mini-modal nasce
+        * ATRAS do formulario que o abriu, e o clique cai no que esta embaixo.
+        *
+        * O formulario de tras continua montado de proposito — o que ja foi
+        * digitado nele tem de estar la quando este fechar. Era exatamente o
+        * que se perdia mandando a pessoa para a tela de Modelos. */}
+      {campoCriando && (
+        <div className="ios-modal-overlay" style={{ zIndex: 1100 }}>
+          <div className="ios-modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 420 }}>
+            <div className="ios-modal-header">
+              <button
+                className="ios-btn ios-btn-plain"
+                type="button"
+                onClick={() => setCampoCriando(null)}
+              >
+                Cancelar
+              </button>
+              <h2>{campoCriando.criarOpcao?.titulo || 'Novo'}</h2>
+              <button
+                className="ios-btn ios-btn-plain"
+                style={{ fontWeight: 600 }}
+                onClick={salvarNovaOpcao}
+                disabled={salvandoOpcao}
+                type="button"
+              >
+                {salvandoOpcao ? '...' : 'Criar'}
+              </button>
+            </div>
+            <div className="ios-modal-body">
+              {campoCriando.criarOpcao?.ajuda && (
+                <p style={{ fontSize: 13, color: 'var(--color-text-secondary)', margin: '0 0 14px' }}>
+                  {campoCriando.criarOpcao.ajuda}
+                </p>
+              )}
+              {erroNovaOpcao && (
+                <div style={{
+                  padding: '10px 14px', marginBottom: 16,
+                  background: 'rgba(255,59,48,0.08)', borderRadius: 8,
+                  fontSize: 14, color: 'var(--color-red)',
+                }}>
+                  {erroNovaOpcao}
+                </div>
+              )}
+              <form onSubmit={salvarNovaOpcao}>
+                <div className="ios-list">
+                  {(campoCriando.criarOpcao?.campos || []).map(c => (
+                    <div key={c.key} className="ios-form-row">
+                      <label>{c.label}{c.required && ' *'}</label>
+                      <input
+                        type="text"
+                        value={dadosNovaOpcao[c.key] || ''}
+                        placeholder={c.placeholder || ''}
+                        autoFocus={c.required}
+                        onChange={e => {
+                          // Mesma regra do resto do painel: texto entra sem
+                          // acento e em maiuscula, senao o catalogo ganha
+                          // "Suntech", "SUNTECH" e "Suntech" como coisas
+                          // diferentes.
+                          const v = c.preservarTexto
+                            ? e.target.value
+                            : removeAccents(e.target.value).toUpperCase()
+                          setDadosNovaOpcao(prev => ({ ...prev, [c.key]: v }))
+                        }}
+                      />
+                    </div>
+                  ))}
+                </div>
+                <button type="submit" style={{ display: 'none' }} />
+              </form>
             </div>
           </div>
         </div>
