@@ -273,6 +273,58 @@ em maiusculas — alerta de teste indistinguivel do real seria pior que nao ter
 teste. Nao grava, nao muda estado, exige o mesmo segredo. Conferido em
 producao: 200 normal, 503 simulacao, 404 sem segredo.
 
+## Mensagem de instabilidade, e-mail e multiplos destinatarios (`8159283`)
+
+**O que o usuario le quando algo quebra.** Pedido: "se gerar erros, nao
+apresentar no front o erro e sim uma mensagem de instabilidade". Aplicado SO ao
+erro nao previsto (500).
+
+`HttpError` e `ZodError` mantem o texto especifico, e isso e o ponto: "Esse
+ICCID ja existe: 8988..." e como a pessoa resolve sozinha. Trocar TUDO pela
+frase generica faria alguem ligar para o suporte por causa de campo mal
+preenchido — o conserto viraria estrago. Quatro testes fixam a distincao, para
+ninguem "simplificar" depois lendo so o pedido.
+
+Coberto tambem o que o servidor nao alcanca: REDE CAIDA. Sem resposta, as 67
+telas caiam cada uma no seu texto tecnico. Uma mudanca no interceptor do axios
+resolve as 67 de uma vez — `status: 0` e a convencao do navegador para "sem
+resposta", entao quem compara com 404 ou 429 continua funcionando.
+
+**E-mail: o canal que alcanca a EQUIPE.** Nao e redundancia do Telegram, e
+gente diferente — o bot fala com quem o configurou, e Willian e suporte nao o
+tem. Inerte sem SMTP. Os dois canais pela MESMA regra, e basta UM ter saido
+para contar como avisado.
+
+**Telegram com lista de destinatarios.** Um envio por pessoa, em paralelo; se
+alguem bloquear o bot, os outros nao ficam sem a mensagem.
+
+**ESCRITO NO CODIGO porque vai ser perguntado de novo:** o Telegram NAO deixa
+bot mandar mensagem para um NUMERO. O destinatario e um `chat_id`, que so
+existe depois que a pessoa abre o bot e aperta Iniciar. Nao ha painel, cadastro
+ou API que contorne. Descobrir o id de quem ja falou:
+`https://api.telegram.org/bot<TOKEN>/getUpdates`.
+
+Em 20/08 entraram dois: Alfredo (7702139641) e Willian (6119800942).
+
+## O teste do rate limit falhava por DUAS corridas, nao uma
+
+A primeira correcao tratou metade e eu dei o caso por encerrado — errado.
+
+1. `auth.integration` apagava `rate_limits` inteiro, levando junto a faixa de
+   IP simulada da outra suite. Corrigido preservando 203.0.113.0/24.
+2. **O E-MAIL compartilhado.** O limite e 10 tentativas por 15 min e VINTE E
+   NOVE arquivos autenticam com o mesmo `admin`. A suite de rate limit gasta a
+   cota com falhas propositais, as outras gastam entrando; somadas, alguem leva
+   429 na hora errada.
+
+Conserto certo e ISOLAMENTO, nao limpeza mais esperta: a suite ganhou usuario
+proprio (`super@rastor.com.br`) e apaga so o que e dela.
+
+**O padrao vale alem deste caso:** recurso global compartilhado entre testes
+paralelos e corrida esperando acontecer. A tabela era um; o usuario era outro.
+Quando um teste falha "as vezes", procure o que ele compartilha — nao o que ele
+faz.
+
 ## O aviso chegando: Telegram (`74d652a`)
 
 Fecha o laco. O vigia detectava desde `b677f1b`, mas o diagnostico ficava no log
@@ -316,6 +368,40 @@ true`, mensagem recebida no celular.
 e silencio parece "tudo bem", que e a pior forma de um alerta falhar. Esta
 escrito tambem no proprio `telegram.ts`, porque a tentacao futura sera achar
 que o Telegram resolve tudo e cancelar o monitor externo. NAO CANCELE.
+
+## DERRUBEI A PRODUCAO com uma string vazia (`8159283` -> conserto no seguinte)
+
+O erro mais caro do dia, e o mais facil de repetir.
+
+`docker-compose.yml` passa `SMTP_PORT: ${SMTP_PORT:-}`. Sem valor no `.env`,
+isso chega como **STRING VAZIA**. `z.coerce.number()` transforma vazio em `0`,
+o `.positive()` recusa, e a validacao de ambiente falha — ela e a PRIMEIRA
+coisa que roda, entao o processo NEM SOBE.
+
+Producao ficou fora ~3 minutos: container em restart infinito, 502 no painel.
+
+**O sintoma nao parece com a causa.** Nao aparece como "falha de e-mail":
+aparece como API morta. Quem for depurar isso as 3h da manha vai olhar banco,
+rede e disco antes de suspeitar de uma variavel de e-mail que ninguem usa.
+
+**O teste local NAO pega.** Aqui o `.env` nao tem a variavel, entao ela chega
+como `undefined` e o schema aceita. So o compose produz a string vazia.
+
+**Regra:** toda variavel NUMERICA opcional enumerada no compose precisa tratar
+vazio como ausente:
+
+```ts
+z.preprocess((v) => (v === '' || v === undefined ? undefined : v),
+             z.coerce.number().int().positive().optional())
+```
+
+As de TEXTO nao sofrem — string vazia e valor valido para elas.
+
+**E o alerta nao avisou.** O vigia roda DENTRO da API que estava morta. O
+`scripts/vigia.sh` do host teria pego no ciclo de 5 min, mas o conserto veio
+antes. A lacuna discutida o dia todo deixou de ser teorica: ela aconteceu, e o
+que salvou foi ter alguem olhando — exatamente o que este trabalho quer
+eliminar.
 
 ## O CI ficou VERMELHO por tres commits e ninguem viu
 
@@ -375,6 +461,20 @@ estava lendo. **Publicar nao termina no push: termina no CI verde.**
 
 3. **Sentry**: `SENTRY_DSN` no `.env` da VPS e recriar a api. Codigo pronto e
    inerte desde `9b302ad`; falta so a conta.
+3b. **E-mail do vigia: falta o SMTP.** Codigo pronto e inerte. Preencher no
+   `.env` da VPS: `SMTP_HOST` (provavelmente `mail.trackmax.com.br`),
+   `SMTP_PORT` (465 SSL ou 587 STARTTLS), `SMTP_USER`
+   (`suporte@trackmax.com.br`), `SMTP_PASS`. Achar em cPanel: Contas de e-mail
+   -> Conectar dispositivos. `ALERTA_EMAILS` ja definido com
+   s5willianmax@gmail.com e suporte@trackmax.com.br.
+3c. **Liberar +55 11 98721-9437 no Telegram.** Pendente do PRIMEIRO PASSO DA
+   PESSOA: abrir @trackmax2026bot e tocar em Iniciar. Sem isso nao ha `chat_id`
+   e o bot nao alcanca ninguem — nao e configuracao que falta. Depois, somar o
+   id em `TELEGRAM_CHAT_ID` (lista por virgula).
+   O usuario pediu um PAINEL para isso; registrado que o painel nao remove esse
+   passo. Se um dia valer, ele listaria quem ja falou com o bot (via
+   `getUpdates`) e deixaria marcar quem recebe — meio dia de trabalho, que para
+   duas ou tres pessoas nao se paga.
 4. **Credencial NAO passa por conversa.** Em 20/08 um token de bot do Telegram
    foi colado no chat e teve de ser revogado no BotFather (`/revoke`). O padrao
    correto, ja usado com o `VIGIA_TOKEN`: gerar no lugar onde vai viver (VPS,
