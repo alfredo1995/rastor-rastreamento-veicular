@@ -410,6 +410,26 @@ a:hover { color: var(--color-blue-hover); }
   color: var(--color-text-primary);
   outline: none;
   letter-spacing: -0.41px;
+  /* A MESMA armadilha do `min-width: auto` que ja mordeu o `.app-main`, aqui
+   * num lugar que ninguem tinha ligado ao outro.
+   *
+   * Item de flex nao encolhe abaixo do proprio conteudo, e o conteudo de um
+   * `<select>` e a OPCAO MAIS LONGA. Em Montar Veiculo a opcao e
+   * "ACZ7F01 - VOLKSWAGEN 24.250 CNC 6X2 2010 (DONIZETE ROGERIO PERUCHI ME)":
+   * o seletor esticava alem do modal, e a lista nativa, que acompanha a
+   * largura dele, abria FORA da caixa — parecia que era preciso clicar fora
+   * do formulario para ver os clientes.
+   *
+   * Com zero, o seletor para na largura da linha e a lista abre onde deve. */
+  min-width: 0;
+}
+
+/* O texto que sobra vira reticencias em vez de esticar a linha. Sem isto o
+ * `min-width: 0` acima faria a opcao escolhida ser CORTADA no meio da palavra,
+ * sem nenhum sinal de que ha mais texto. */
+.ios-form-row select,
+.ios-form-row input {
+  text-overflow: ellipsis;
 }
 
 .ios-form-row input::placeholder {
