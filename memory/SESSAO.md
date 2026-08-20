@@ -4,6 +4,35 @@ description: Estado da conversa, mudancas recentes, proximos passos pendentes. A
 type: project
 ---
 
+# >>> PRIMEIRA COISA A FAZER EM 21/08/2026 <<<
+
+**Conferir a estreia da sincronizacao automatica.** O job `sync-cadastros` foi
+ligado em 20/08 e roda pela primeira vez as 04:00 de 21/08. Um relatorio
+pontual foi agendado para as 04:15 e chega no Telegram — mas ele so resume.
+
+O que conferir de verdade, e nao depende da mensagem ter sido lida:
+
+```
+ssh rastor-tec "tail -20 /var/log/rastor-vigia.log"
+ssh rastor-tec "cd /opt/rastor && docker compose logs api --since 12h 2>&1 | grep sync-cadastros"
+ssh rastor-tec "cd /opt/rastor && docker compose exec -T postgres psql -U rastor -d rastor -t -A -c \
+  \"SELECT MAX(ultima_sync) FROM tenants WHERE modo_operacao='api';\""
+```
+
+**O que esperar:** `ultima_sync` de 21/08 de madrugada, e montagens ativas em
+403 (ou mais, se a TrackMax cadastrou veiculo novo — nesse caso o vinculo
+nasceu junto, que e o que a correcao de 20/08 fez).
+
+**Se `ultima_sync` for de 20/08:** a rodada nao aconteceu. Olhar se o job esta
+`ligado: true` no boot e se a credencial da plataforma continua valendo.
+
+O relatorio das 04:15 **se apaga do cron sozinho** depois de rodar — se ele
+ainda estiver la, e sinal de que nao executou.
+
+Apagar esta secao depois de conferir.
+
+---
+
 # Sessao 2026-08-20 - A montagem que nunca foi gravada
 
 ## O que o CEO viu
