@@ -42,11 +42,28 @@ const listSchema = paginationSchema.merge(filtrosSchema)
  * rejeita-las impediria de editar qualquer outro dado desses chips.
  */
 const SO_DIGITOS = /^[0-9]+$/
+const MAX_ICCID = 20
+const MAX_LINHA = 13
+
+/**
+ * As mensagens vao escritas porque a padrao do zod chega ate a tela: sem elas,
+ * quem cadastra le "String must contain at most 13 character(s)".
+ */
+const iccidValido = z
+  .string()
+  .min(1, 'ICCID e obrigatorio.')
+  .max(MAX_ICCID, `ICCID deve ter no maximo ${MAX_ICCID} digitos.`)
+  .regex(SO_DIGITOS, 'ICCID deve conter apenas numeros.')
+
+const linhaValida = z
+  .string()
+  .max(MAX_LINHA, `Linha deve ter no maximo ${MAX_LINHA} digitos.`)
+  .regex(SO_DIGITOS, 'Linha deve conter apenas numeros, no padrao 5511999998877.')
 
 const createSchema = z.object({
-  iccid: z.string().min(1).max(20).regex(SO_DIGITOS, 'ICCID deve conter apenas numeros.'),
+  iccid: iccidValido,
   numero: z.string().max(20).optional().nullable(),
-  linha: z.string().max(13).regex(SO_DIGITOS, 'Linha deve conter apenas numeros, no padrao 5511999998877.').optional().nullable(),
+  linha: linhaValida.optional().nullable(),
   operadora: z.string().max(50).optional().nullable(),
   multioperadora: z.union([z.boolean(), z.string(), z.number()]).optional().nullable(),
   fornecedor: z.string().max(100).optional().nullable(),
@@ -54,7 +71,29 @@ const createSchema = z.object({
   pacote_dados: z.string().max(50).optional().nullable(),
   apn: z.string().max(100).optional().nullable(),
 })
-const updateSchema = createSchema.partial().extend({ status: z.string().optional() })
+/**
+ * Na EDICAO o formato nao entra no schema — e conferido so no que MUDOU.
+ *
+ * Motivo, encontrado testando em producao e nao na revisao: 7 chips antigos
+ * guardam valor que a regra nova recusa (5 com identificador TrackMax
+ * hexadecimal no lugar do ICCID, 1 com a linha ainda mascarada, 1 com ICCID de
+ * 21 digitos). Com o formato no schema, abrir um desses para trocar a
+ * OPERADORA e salvar era recusado por causa de um campo que a pessoa nem
+ * tocou. A regra passou a impedir o trabalho em vez de melhorar o dado.
+ *
+ * Sanitizar o valor antigo ao carregar seria pior: `F4786E0F5641` sem as
+ * letras vira um numero que nao identifica nada, e o estrago ficaria gravado.
+ *
+ * Entao: valor novo obedece a regra, valor intocado passa. O passivo se limpa
+ * quando alguem corrigir de proposito, com o dado certo na mao.
+ */
+const updateSchema = createSchema
+  .partial()
+  .extend({
+    status: z.string().optional(),
+    iccid: z.string().min(1).max(30).optional(),
+    linha: z.string().max(20).optional().nullable(),
+  })
 
 function tid(req: { auth?: { tenantId: number | null } }): number {
   if (!req.auth?.tenantId) throw errors.forbidden('Tenant nao definido.')
@@ -212,10 +251,21 @@ chipsRouter.put('/chips/:id', async (req, res, next) => {
   try {
     const tenantId = tid(req)
     const id = BigInt(Number(req.params.id))
-    const exists = await prisma.chips.findFirst({ where: { id, tenant_id: BigInt(tenantId) }, select: { id: true } })
+    const exists = await prisma.chips.findFirst({
+      where: { id, tenant_id: BigInt(tenantId) },
+      select: { id: true, iccid: true, linha: true },
+    })
     if (!exists) throw errors.notFound('Chip nao encontrado.')
 
     const input = updateSchema.parse(req.body ?? {})
+
+    // Formato so no que MUDOU (ver o comentario de `updateSchema`): senao um
+    // chip antigo com valor fora do padrao fica impossivel de editar.
+    if (input.iccid !== undefined && input.iccid !== exists.iccid) iccidValido.parse(input.iccid)
+    if (input.linha !== undefined && input.linha !== null && input.linha !== exists.linha) {
+      linhaValida.parse(input.linha)
+    }
+
     await recusarSeJaExiste(tenantId, input, id)
     const data = pick(input as Record<string, unknown>, UPDATABLE)
     if ('multioperadora' in data) data.multioperadora = toBool01(data.multioperadora)

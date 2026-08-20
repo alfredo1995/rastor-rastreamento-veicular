@@ -78,6 +78,35 @@ describe('chips — ICCID e linha unicos', () => {
     expect(r.status).toBe(422)
   })
 
+  it('chip antigo, com valor fora do padrao, continua editavel', async () => {
+    // Escapou da primeira versao e so apareceu testando em producao: a regra
+    // de formato no schema de EDICAO recusava salvar um chip antigo por causa
+    // de um campo que ninguem tocou. Em producao sao 7 registros assim — os
+    // com identificador TrackMax no lugar do ICCID, e um com a linha ainda
+    // mascarada. A regra impedia o trabalho em vez de melhorar o dado.
+    const legado = await prisma.chips.create({
+      data: {
+        tenant_id: BigInt(1),
+        iccid: ICCID_SEGUNDO,
+        // Fora do padrao de proposito: pontuacao e mais de 13 caracteres.
+        linha: '(11) 98755-2412',
+        created_at: new Date(),
+      },
+    })
+
+    const r = await api.put(`/api/chips/${legado.id}`, {
+      iccid: ICCID_SEGUNDO,
+      linha: '(11) 98755-2412',
+      operadora: 'TESTE LEGADO',
+    })
+    expect(r.status, JSON.stringify(r.json)).toBe(200)
+
+    // Mas MUDAR para outro valor fora do padrao continua recusado: o passivo
+    // passa, o dado novo nao.
+    const r2 = await api.put(`/api/chips/${legado.id}`, { linha: '(11) 90000-0000' })
+    expect(r2.status).toBe(422)
+  })
+
   it('editar o proprio chip sem mudar o ICCID nao acusa conflito com ele mesmo', async () => {
     // O caso que uma checagem ingenua quebra: salvar sem tocar no ICCID
     // encontraria o proprio registro e recusaria a edicao.
