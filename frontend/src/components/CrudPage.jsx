@@ -81,6 +81,28 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
   const [salvandoOpcao, setSalvandoOpcao] = useState(false)
   const [erroNovaOpcao, setErroNovaOpcao] = useState('')
 
+  /**
+   * Opcoes do seletor, garantindo que o VALOR ATUAL esteja entre elas.
+   *
+   * Sem isto, transformar um campo de texto livre em seletor apaga dado em
+   * silencio: o registro antigo guarda um valor que o cadastro nao tem, o
+   * `select` nao acha a `option` correspondente e mostra VAZIO, e quem abrir
+   * para mexer noutro campo salva o vazio por cima.
+   *
+   * Nao e hipotese. Em 20/08/2026, 364 rastreadores tinham `tecnologia = 4G`
+   * e o cadastro de Tecnologias so tinha "GSM M2M": o seletor ingenuo perderia
+   * o valor de 366 aparelhos.
+   *
+   * O rotulo diz que esta fora do cadastro em vez de esconder — quem abrir o
+   * registro fica sabendo, e pode cadastrar pelo "+" ali mesmo.
+   */
+  function opcoesDoCampo(field) {
+    const base = field.endpoint ? (dynamicOptions[field.key] || []) : (field.options || [])
+    const atual = formData[field.key]
+    if (!atual || base.some(o => String(o.value) === String(atual))) return base
+    return [{ value: atual, label: `${atual} (fora do cadastro)` }, ...base]
+  }
+
   function abrirCriacaoDeOpcao(field) {
     setCampoCriando(field)
     setErroNovaOpcao('')
@@ -693,7 +715,7 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
                           }}
                         >
                           <option value="">Selecione</option>
-                          {(field.endpoint ? (dynamicOptions[field.key] || []) : (field.options || [])).map(opt => (
+                          {opcoesDoCampo(field).map(opt => (
                             <option key={opt.value} value={opt.value}>{opt.label}</option>
                           ))}
                           {field.criarOpcao && (

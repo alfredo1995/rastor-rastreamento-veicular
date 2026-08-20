@@ -56,9 +56,25 @@ export default function Devices() {
     }))
   }, [])
 
+  const [tecnologiaOptions, setTecnologiaOptions] = useState([])
+  const [fornecedorOptions, setFornecedorOptions] = useState([])
+
+  /**
+   * Cadastro simples, onde o proprio nome e o valor.
+   *
+   * `devices.tecnologia` e `devices.fornecedor` sao colunas de TEXTO, nao
+   * chaves estrangeiras — entao o seletor guarda o nome, e nao o id.
+   */
+  const buscarPorNome = useCallback(async (caminho) => {
+    const r = await api.get(caminho)
+    return (r.data.data || []).map(i => ({ value: i.nome, label: i.nome }))
+  }, [])
+
   useEffect(() => {
     buscarModelos().then(setModelOptions).catch(() => {})
-  }, [buscarModelos])
+    buscarPorNome('/tecnologias').then(setTecnologiaOptions).catch(() => {})
+    buscarPorNome('/fornecedores').then(setFornecedorOptions).catch(() => {})
+  }, [buscarModelos, buscarPorNome])
 
   const formFields = [
     { key: 'identificador', label: 'Identificador (ID)', placeholder: 'ID ou IMEI do rastreador' },
@@ -107,12 +123,46 @@ export default function Devices() {
         },
       },
     },
-    { key: 'tecnologia', label: 'Tecnologia', placeholder: 'Ex: 4G, 3G, GPS, OBD' },
+    // Era texto livre, e o resultado esta no parque: "4G" em 364 aparelhos
+    // convivendo com um cadastro de Tecnologias que so tinha "GSM M2M". Sai da
+    // digitacao para o cadastro, com o "+" para quando faltar.
+    {
+      key: 'tecnologia', label: 'Tecnologia', type: 'select', options: tecnologiaOptions,
+      criarOpcao: {
+        rotulo: '+ Nao esta na lista? Criar tecnologia...',
+        titulo: 'Nova tecnologia',
+        ajuda: 'Entra no cadastro de Tecnologias e ja fica escolhida aqui.',
+        campos: [{ key: 'nome', label: 'Tecnologia', required: true, placeholder: 'Ex: 4G' }],
+        criar: async (dados) => {
+          await api.post('/tecnologias', dados)
+          setTecnologiaOptions(await buscarPorNome('/tecnologias'))
+          return dados.nome
+        },
+      },
+    },
     { key: 'comodato', label: 'Comodato', type: 'select', options: [
       { value: '0', label: 'Não' },
       { value: '1', label: 'Sim' },
     ]},
-    { key: 'fornecedor', label: 'Fornecedor' },
+    // `fornecedor` e quem VENDEU o aparelho — diferente de `fabricante`, que e
+    // quem o fez e vem da plataforma. Digitado a mao, os 403 estao vazios.
+    {
+      key: 'fornecedor', label: 'Fornecedor', type: 'select', options: fornecedorOptions,
+      criarOpcao: {
+        rotulo: '+ Nao esta na lista? Criar fornecedor...',
+        titulo: 'Novo fornecedor',
+        // So o nome: CNPJ, contato e telefone se completam depois na tela de
+        // Fornecedores. Pedir tudo aqui transformaria o atalho no formulario
+        // que ele existe para evitar.
+        ajuda: 'Entra no cadastro de Fornecedores e ja fica escolhido aqui.',
+        campos: [{ key: 'nome', label: 'Fornecedor', required: true, placeholder: 'Ex: TRACKMAX' }],
+        criar: async (dados) => {
+          await api.post('/fornecedores', dados)
+          setFornecedorOptions(await buscarPorNome('/fornecedores'))
+          return dados.nome
+        },
+      },
+    },
     { key: 'data_compra', label: 'Data Compra', type: 'date' },
     { key: 'status', label: 'Status', type: 'select', options: [
       { value: 'livre', label: 'Livre' },
