@@ -57,8 +57,12 @@ describe('vigia — o diagnostico', () => {
     // Deixar de rodar em silencio e tao ruim quanto acusar problema: o vigia
     // ficaria verde por nao ter olhado. Aqui uma verificacao e sabotada e o
     // resultado dela tem de aparecer como problema, com as demais intactas.
-    const original = _paraTeste.VERIFICACOES[0].contar
-    _paraTeste.VERIFICACOES[0].contar = async () => {
+    // Referencia presa numa `const` ANTES do await: reler
+    // `_paraTeste.VERIFICACOES[0]` depois dele e o que o `require-atomic-updates`
+    // acusa, e com razao — nada garante que seja o mesmo objeto.
+    const verificacao = _paraTeste.VERIFICACOES[0]
+    const original = verificacao.contar
+    verificacao.contar = async () => {
       throw new Error('consulta quebrada de proposito')
     }
     try {
@@ -70,7 +74,7 @@ describe('vigia — o diagnostico', () => {
       // As outras rodaram.
       expect(d.verificacoes.slice(1).every((v) => v.erro === undefined)).toBe(true)
     } finally {
-      _paraTeste.VERIFICACOES[0].contar = original
+      verificacao.contar = original
     }
   })
 })

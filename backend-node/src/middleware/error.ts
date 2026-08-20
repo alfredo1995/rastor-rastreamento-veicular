@@ -1,6 +1,7 @@
 import type { ErrorRequestHandler, Request } from 'express'
 import { ZodError } from 'zod'
 import { HttpError } from '../core/response.js'
+import { reportarErro } from '../observabilidade/sentry.js'
 import { logger } from '../utils/logger.js'
 import { env } from '../config/env.js'
 import { ipDoCliente } from '../core/ip-do-cliente.js'
@@ -71,6 +72,10 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
   }
 
   logger.error({ err }, 'Unhandled error')
+  // Chega aqui o que o sistema NAO soube tratar: nem HttpError, nem ZodError.
+  // E exatamente o recorte que vale reportar — 422 e 403 sao respostas
+  // previstas, e enche-las no painel faria ninguem abrir o painel.
+  reportarErro(err, { rota: req.originalUrl, metodo: req.method })
   res.status(500).json({
     success: false,
     message: 'Erro interno do servidor.',

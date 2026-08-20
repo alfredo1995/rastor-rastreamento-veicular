@@ -136,6 +136,18 @@ const schema = z.object({
    */
   VIGIA_TOKEN: z.string().optional(),
 
+  /**
+   * Sentry. SEM DEFAULT de proposito: vazio significa desligado, e o modulo
+   * `observabilidade/sentry.ts` nem chama o `init` — nada de instrumentacao,
+   * nada de rede, nada de custo.
+   *
+   * O que ele cobre e o que o VIGIA nao cobre: excecao nao tratada e 500. Os
+   * oito defeitos de 20/08 nao eram desse tipo — nenhum lancou nada — e por
+   * isso os dois existem, cada um de um lado.
+   */
+  SENTRY_DSN: z.string().optional(),
+
+
   // ESCREVE no cadastro: o que a plataforma informa vence o que foi digitado
   // aqui. No clique isso e escolha de quem clicou; num job diario seria perda
   // silenciosa. Ligar e declarar que a plataforma e a fonte da verdade.
@@ -183,6 +195,7 @@ const decrypted = {
   WORKER_VIGIA: process.env.WORKER_VIGIA,
   WORKER_VIGIA_SEGUNDOS: process.env.WORKER_VIGIA_SEGUNDOS,
   VIGIA_TOKEN: process.env.VIGIA_TOKEN,
+  SENTRY_DSN: process.env.SENTRY_DSN,
   WORKER_SYNC_CADASTROS: process.env.WORKER_SYNC_CADASTROS,
   WORKER_SYNC_CADASTROS_HORARIO: process.env.WORKER_SYNC_CADASTROS_HORARIO,
   WORKER_REGUA_COBRANCA: process.env.WORKER_REGUA_COBRANCA,

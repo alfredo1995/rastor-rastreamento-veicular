@@ -1,3 +1,7 @@
+// PRIMEIRO de todos, e nao por estilo: o SDK instrumenta `http`, `express` e o
+// driver do banco no momento do init. Carregar qualquer um antes deixa o
+// Sentry pela metade sem nada quebrar — o pior tipo de defeito.
+import './observabilidade/sentry.js'
 import './utils/bigint.js' // Patch JSON.stringify(BigInt)
 import { createApp } from './app.js'
 import { env } from './config/env.js'
