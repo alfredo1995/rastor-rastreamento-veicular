@@ -92,6 +92,26 @@ describe('vigia — a rota que o monitor externo le', () => {
     expect(r.status).toBe(404)
   })
 
+  it('a simulacao devolve 503 sem nada estar errado, e diz que e simulacao', async () => {
+    // Montar o alerta e nunca ve-lo disparar deixa a duvida que este sistema
+    // veio resolver. Sem isto, a unica forma de saber se o alarme toca e ter um
+    // incidente de verdade — e ai o numero errado so aparece tarde demais.
+    if (!env.VIGIA_TOKEN) return
+    const r = await api.get('/api/health/vigia?simular=falha', {
+      headers: { 'x-vigia-token': env.VIGIA_TOKEN },
+    })
+    expect(r.status).toBe(503)
+    expect(r.json.simulacao).toBe(true)
+    // Precisa ser obvio no corpo que nada esta errado, para quem receber o
+    // alerta nao sair investigando um problema que nao existe.
+    expect(r.json.verificacoes[0].detalhe).toContain('SIMULACAO')
+  })
+
+  it('a simulacao tambem exige o segredo — 404 sem ele', async () => {
+    const r = await api.get('/api/health/vigia?simular=falha')
+    expect(r.status).toBe(404)
+  })
+
   it('com o segredo certo, devolve o diagnostico e o codigo que o monitor entende', async () => {
     if (!env.VIGIA_TOKEN) {
       // Sem VIGIA_TOKEN no ambiente a rota fica desligada de proposito. O

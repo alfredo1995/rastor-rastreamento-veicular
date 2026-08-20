@@ -55,6 +55,41 @@ healthRouter.get('/health/vigia', async (req, res) => {
     return
   }
 
+  /**
+   * `?simular=falha` responde 503 sem nada estar errado.
+   *
+   * Existe porque montar o alerta e nunca ve-lo disparar deixa a duvida que
+   * este sistema inteiro veio resolver: o alarme esta ligado ou so parece? Sem
+   * um jeito de testar, a resposta so vem no dia do incidente — tarde demais
+   * para descobrir que o numero estava errado.
+   *
+   * Seguro por construcao: nao grava nada, nao muda estado, vale so para a
+   * requisicao que pediu. Nao ha como deixar o sistema presa em falha. E exige
+   * o mesmo segredo do resto da rota.
+   *
+   * Use depois de configurar o monitor, e de novo sempre que trocar de numero
+   * ou de canal.
+   */
+  if (req.query.simular === 'falha') {
+    res.status(503).json({
+      success: false,
+      ok: false,
+      simulacao: true,
+      criticos_quebrados: 1,
+      avisos: 0,
+      verificado_em: new Date().toISOString(),
+      verificacoes: [{
+        nome: 'simulacao_de_alerta',
+        gravidade: 'critico',
+        ok: false,
+        valor: 1,
+        detalhe: 'SIMULACAO pedida por ?simular=falha. Nada esta errado no sistema — ' +
+          'esta resposta existe para confirmar que o alerta chega ate voce.',
+      }],
+    })
+    return
+  }
+
   // Roda na hora em vez de devolver o ultimo do agendador: um monitor externo
   // pergunta a cada poucos minutos e precisa da resposta de AGORA. O cache
   // existe para quem quiser o barato, e nao para enganar quem vigia.
