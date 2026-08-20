@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import CrudPage from '../components/CrudPage'
-import { STATUS_FILTERS_DEVICES } from '../utils/statusFilters'
+import { STATUS_FILTERS_DEVICES, opcoesDeStatus } from '../utils/statusFilters'
 import api from '../services/api'
 
 /**
@@ -164,14 +164,11 @@ export default function Devices() {
       },
     },
     { key: 'data_compra', label: 'Data Compra', type: 'date' },
-    { key: 'status', label: 'Status', type: 'select', options: [
-      { value: 'livre', label: 'Livre' },
-      { value: 'vinculado', label: 'Vinculado' },
-      { value: 'estoque', label: 'Estoque' },
-      { value: 'bancada', label: 'Bancada' },
-      { value: 'com_tecnico', label: 'Com Técnico' },
-      { value: 'enviado_instalacao', label: 'Enviado Instalação' },
-    ]},
+    // Mesma lista dos cartoes de filtro, e nao uma copia escrita aqui: as duas
+    // divergiram e ninguem viu. O formulario oferecia cinco estados que nada
+    // grava nem filtra e NAO oferecia `instalado`, que e o de todos os 403
+    // rastreadores do parque. Editar um deles abria o status em branco.
+    { key: 'status', label: 'Status', type: 'select', options: opcoesDeStatus(STATUS_FILTERS_DEVICES) },
     { key: 'com_chip', label: 'Com Chip', type: 'select', options: [
       { value: '0', label: 'Não' },
       { value: '1', label: 'Sim' },

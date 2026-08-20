@@ -8,12 +8,14 @@ export const STATUS_FILTERS_ATIVO_INATIVO = [
   { key: 'inativo', label: 'Inativos', color: '#8E8E93' },
 ]
 
+// `labelForm` e o mesmo estado no singular: o cartao conta um grupo
+// ("Instalados"), o formulario define UM registro ("Instalado").
 export const STATUS_FILTERS_DEVICES = [
   { key: 'todos',      label: 'Todos',      color: '#007AFF' },
-  { key: 'estoque',    label: 'Em Estoque', color: '#5856D6' },
-  { key: 'instalado',  label: 'Instalados', color: '#34C759' },
-  { key: 'manutencao', label: 'Manutencao', color: '#FF9500' },
-  { key: 'cancelado',  label: 'Cancelados', color: '#FF3B30' },
+  { key: 'estoque',    label: 'Em Estoque', color: '#5856D6', labelForm: 'Em estoque' },
+  { key: 'instalado',  label: 'Instalados', color: '#34C759', labelForm: 'Instalado' },
+  { key: 'manutencao', label: 'Manutencao', color: '#FF9500', labelForm: 'Manutencao' },
+  { key: 'cancelado',  label: 'Cancelados', color: '#FF3B30', labelForm: 'Cancelado' },
 ]
 
 export const STATUS_FILTERS_CHIPS = [
@@ -79,3 +81,27 @@ export const STATUS_FILTERS_TICKETS = [
   { key: 'resolvido',    label: 'Resolvidos',  color: '#34C759' },
   { key: 'fechado',      label: 'Fechados',    color: '#8E8E93' },
 ]
+
+/**
+ * Opcoes de status para FORMULARIO, tiradas da mesma lista dos cartoes.
+ *
+ * Existe porque as duas listas divergiram e ninguem viu. Em 20/08/2026 o
+ * formulario de Rastreadores oferecia `livre`, `vinculado`, `bancada`,
+ * `com_tecnico` e `enviado_instalacao` — cinco estados que NADA no sistema
+ * grava ou filtra — enquanto os 403 rastreadores do parque estavam em
+ * `instalado`, que o formulario nao oferecia. So `estoque` existia nos dois
+ * lados. Na pratica: abrir um rastreador para editar mostrava o status em
+ * branco, e salvar gravava vazio por cima.
+ *
+ * Derivar de uma lista so faz a divergencia deixar de ser possivel. Escolher
+ * a lista dos CARTOES como fonte, e nao a do formulario, porque e ela que
+ * casa com o que o backend grava (`instalado` na sincronizacao, `estoque` ao
+ * desmontar um veiculo).
+ *
+ * `todos` fica de fora: e um filtro, nao um estado que um registro pode ter.
+ */
+export function opcoesDeStatus(filtros) {
+  return filtros
+    .filter(f => f.key !== 'todos')
+    .map(f => ({ value: f.key, label: f.labelForm || f.label }))
+}
