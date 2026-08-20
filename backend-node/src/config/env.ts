@@ -164,6 +164,24 @@ const schema = z.object({
   TELEGRAM_BOT_TOKEN: z.string().optional(),
   TELEGRAM_CHAT_ID: z.string().optional(),
 
+  /**
+   * SMTP para o aviso do vigia por e-mail — o canal que alcanca a EQUIPE.
+   *
+   * O bot do Telegram fala com UMA pessoa. Sem isto, um incidente de
+   * madrugada acorda so quem configurou o bot. `ALERTA_EMAILS` e a lista
+   * separada por virgula.
+   *
+   * Faltando qualquer um dos quatro, o canal fica inerte: nenhuma conexao.
+   * A porta decide o modo — 465 e SSL direto, 587 e STARTTLS.
+   */
+  SMTP_HOST: z.string().optional(),
+  SMTP_PORT: z.coerce.number().int().positive().optional(),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASS: z.string().optional(),
+  /** Remetente. Vazio usa o proprio SMTP_USER. */
+  SMTP_FROM: z.string().optional(),
+  ALERTA_EMAILS: z.string().optional(),
+
 
   // ESCREVE no cadastro: o que a plataforma informa vence o que foi digitado
   // aqui. No clique isso e escolha de quem clicou; num job diario seria perda
@@ -215,6 +233,12 @@ const decrypted = {
   SENTRY_DSN: process.env.SENTRY_DSN,
   TELEGRAM_BOT_TOKEN: process.env.TELEGRAM_BOT_TOKEN,
   TELEGRAM_CHAT_ID: process.env.TELEGRAM_CHAT_ID,
+  SMTP_HOST: process.env.SMTP_HOST,
+  SMTP_PORT: process.env.SMTP_PORT,
+  SMTP_USER: process.env.SMTP_USER,
+  SMTP_PASS: process.env.SMTP_PASS,
+  SMTP_FROM: process.env.SMTP_FROM,
+  ALERTA_EMAILS: process.env.ALERTA_EMAILS,
   WORKER_SYNC_CADASTROS: process.env.WORKER_SYNC_CADASTROS,
   WORKER_SYNC_CADASTROS_HORARIO: process.env.WORKER_SYNC_CADASTROS_HORARIO,
   WORKER_REGUA_COBRANCA: process.env.WORKER_REGUA_COBRANCA,

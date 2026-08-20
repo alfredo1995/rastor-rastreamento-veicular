@@ -17,8 +17,11 @@ import { prisma } from '../../config/database.js'
 let servidor: http.Server
 let base: string
 
-const EMAIL = 'admin@rastor.com.br'
-const SENHA = 'Admin@2025'
+// Usuario PROPRIO desta suite. O limite por e-mail e global, e 29 arquivos
+// autenticam com o `admin`: compartilhar a cota com eles dava vermelho
+// intermitente, dependente da ordem de execucao.
+const EMAIL = 'super@rastor.com.br'
+const SENHA = 'Super@2025'
 
 async function tentar(senha: string, ip: string) {
   const res = await request(`${base}/api/auth/login`, {
@@ -43,7 +46,13 @@ let seq = 0
 const novoIp = () => `203.0.113.${(++seq % 250) + 1}`
 
 async function limpar() {
-  await prisma.$executeRaw`DELETE FROM rate_limits WHERE action IN ('login_ip','login_email')`
+  // So o que e DESTA suite: a faixa 203.0.113.x e o e-mail proprio. Apagar a
+  // tabela inteira zerava o contador que outra suite estava montando no mesmo
+  // instante — foi assim que o teste do 429 falhou em 20/08.
+  await prisma.$executeRaw`
+    DELETE FROM rate_limits
+    WHERE action IN ('login_ip','login_email')
+      AND (identifier LIKE '203.0.113.%' OR identifier = ${EMAIL})`
 }
 
 beforeAll(async () => {

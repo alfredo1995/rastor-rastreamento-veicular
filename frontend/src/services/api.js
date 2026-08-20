@@ -14,6 +14,16 @@ api.interceptors.request.use((config) => {
   return config
 })
 
+/**
+ * O que a pessoa le quando o sistema falha de um jeito que ninguem previu.
+ *
+ * Igual a do servidor (`middleware/error.ts`), de proposito: a mesma falha nao
+ * pode ter dois textos conforme ela tenha acontecido no servidor ou no meio do
+ * caminho. Quem le nao sabe a diferenca, e nem deveria.
+ */
+export const MENSAGEM_INSTABILIDADE =
+  'Estamos passando por uma instabilidade. Por favor, aguarde alguns instantes ou acione o suporte tecnico.'
+
 /** Sai da sessao e volta para o login. */
 function encerrarSessao() {
   localStorage.removeItem('rastor_token')
@@ -81,6 +91,19 @@ api.interceptors.response.use(
     // mensagem "Credenciais invalidas" e apagada antes de alguem conseguir ler.
     // Era assim desde antes desta renovacao existir.
     if (requisicao?.url?.includes('/auth/login')) return Promise.reject(error)
+
+    // SEM RESPOSTA: rede caiu, servidor nao respondeu, DNS falhou, o navegador
+    // cortou. Nao ha `response`, entao as 67 telas que leem
+    // `err.response?.data?.message` caem num texto tecnico e cada uma no seu
+    // ("Erro ao salvar", "Falha ao consultar").
+    //
+    // Preencher aqui resolve as 67 de uma vez, sem tocar em nenhuma. O status 0
+    // e a convencao do proprio navegador para "sem resposta" — nao e um codigo
+    // inventado, e quem compara com 404 ou 429 continua funcionando.
+    if (!error.response) {
+      error.response = { status: 0, data: { message: MENSAGEM_INSTABILIDADE } }
+      return Promise.reject(error)
+    }
 
     if (error.response?.status !== 401 || !requisicao || requisicao._jaTentou) {
       if (error.response?.status === 401) encerrarSessao()

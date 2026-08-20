@@ -93,7 +93,7 @@ describe('vigia — quando avisar (a regra que faz o alerta sobreviver)', () => 
     _zerarMemoriaDeAviso()
     const d = await vigiar()
     expect(d.aviso).toBeTypeOf('string')
-    expect(d.aviso).toBe('telegram desligado')
+    expect(d.aviso).toBe('nenhum canal configurado')
   })
 
   it('rodar de novo nao muda o que o canal reporta', async () => {

@@ -38,6 +38,16 @@ export interface OpcoesChamada {
 /** Credenciais do seed de demonstracao. */
 export const CREDENCIAIS = {
   admin: { email: 'admin@rastor.com.br', senha: 'Admin@2025' },
+  /**
+   * Usado SO por `auth.ratelimit.test.ts`, e a separacao e o ponto.
+   *
+   * O limite por e-mail e 10 tentativas em 15 min, e 29 arquivos de teste
+   * autenticam com o `admin`. Rodando em paralelo, as tentativas somam: a
+   * suite de rate limit gastava a cota com as falhas propositais dela e as
+   * outras suites levavam 429 — ou o contrario. Dava um vermelho intermitente,
+   * que so aparecia conforme a ordem de execucao.
+   */
+  super: { email: 'super@rastor.com.br', senha: 'Super@2025' },
 }
 
 export class ApiDeTeste {

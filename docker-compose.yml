@@ -188,6 +188,15 @@ services:
       # disso nao pode depender dela.
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      # E-mail do vigia: o canal que alcanca a EQUIPE. O bot do Telegram fala
+      # com UMA pessoa; sem isto, incidente de madrugada acorda so ela.
+      # Faltando host, usuario, senha ou destinatario, o canal fica inerte.
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      ALERTA_EMAILS: ${ALERTA_EMAILS:-}
       # Erro que ESTOURA (excecao, 500). Sem DSN o SDK nem inicializa.
       SENTRY_DSN: ${SENTRY_DSN:-}
       WORKER_FILA_WHATSAPP: ${WORKER_FILA_WHATSAPP:-true}

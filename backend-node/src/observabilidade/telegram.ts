@@ -29,8 +29,28 @@ import { logger } from '../utils/logger.js'
 
 const TIMEOUT_MS = 10_000
 
+/**
+ * Para quem o bot fala. Lista separada por virgula.
+ *
+ * ─── Por que nao e telefone ──────────────────────────────────────────
+ * O Telegram NAO deixa um bot mandar mensagem para um numero. O destinatario e
+ * um `chat_id`, e ele so passa a existir depois que a pessoa abre o bot e
+ * aperta Iniciar. Nao ha painel, cadastro ou API que contorne isso — a pessoa
+ * precisa dar o primeiro passo.
+ *
+ * Para descobrir o `chat_id` de alguem que ja falou com o bot:
+ *   https://api.telegram.org/bot<TOKEN>/getUpdates
+ * e procurar `chat.id` na resposta.
+ */
+export function destinatariosTelegram(): string[] {
+  return (env.TELEGRAM_CHAT_ID ?? '')
+    .split(',')
+    .map((c) => c.trim())
+    .filter(Boolean)
+}
+
 export function telegramLigado(): boolean {
-  return Boolean(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID)
+  return Boolean(env.TELEGRAM_BOT_TOKEN) && destinatariosTelegram().length > 0
 }
 
 /**
@@ -44,12 +64,21 @@ export function telegramLigado(): boolean {
 export async function avisarNoTelegram(texto: string): Promise<boolean> {
   if (!telegramLigado()) return false
 
+  // Um envio por destinatario, em paralelo. Basta UM chegar para o aviso
+  // contar como entregue: se uma pessoa bloqueou o bot, as outras nao podem
+  // ficar sem a mensagem por causa disso.
+  const envios = destinatariosTelegram().map((chatId) => enviarPara(chatId, texto))
+  const resultados = await Promise.all(envios)
+  return resultados.some(Boolean)
+}
+
+async function enviarPara(chatId: string, texto: string): Promise<boolean> {
   try {
     const r = await request(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
-        chat_id: env.TELEGRAM_CHAT_ID,
+        chat_id: chatId,
         text: texto,
         // Sem parse_mode: o texto carrega nome de empresa e detalhe de
         // verificacao, e um `_` ou `*` no meio quebraria a formatacao e, em
@@ -65,12 +94,12 @@ export async function avisarNoTelegram(texto: string): Promise<boolean> {
 
     if (r.statusCode >= 200 && r.statusCode < 300) return true
 
-    // O token nao vai para o log: ele esta na URL desta chamada, e log de erro
-    // costuma ser o primeiro lugar que vaza.
-    logger.warn({ status: r.statusCode }, 'telegram: a API recusou a mensagem')
+    // Nem o token nem o chat_id vao para o log: o token esta na URL desta
+    // chamada, e log de erro costuma ser o primeiro lugar que vaza.
+    logger.warn({ status: r.statusCode }, 'telegram: a API recusou a mensagem para um destinatario')
     return false
   } catch (err) {
-    logger.warn({ err }, 'telegram: nao foi possivel avisar')
+    logger.warn({ err }, 'telegram: nao foi possivel avisar um destinatario')
     return false
   }
 }

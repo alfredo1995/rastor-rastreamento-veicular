@@ -49,6 +49,25 @@ function registrarAcessoNegado(req: Request, status: number, motivo: string): vo
   )
 }
 
+/**
+ * O que o usuario le quando o sistema falha de um jeito que ninguem previu.
+ *
+ * "Erro interno do servidor" nao ajuda quem esta operando: nao diz o que fazer,
+ * soa como culpa de quem clicou, e nao indica que alguem foi avisado. Esta
+ * mensagem diz as tres coisas — e passageiro, espere, e ha suporte.
+ *
+ * Vale SO para o erro nao tratado (500). `HttpError` e `ZodError` continuam
+ * com o texto especifico deles, e isso e proposital: "Esse ICCID ja existe" e
+ * "Preencha o motivo" sao o que a pessoa precisa para resolver sozinha.
+ * Troca-los por esta frase faria alguem ligar para o suporte por causa de um
+ * campo mal preenchido.
+ *
+ * Quando isto aparece, o Sentry ja recebeu o erro de verdade (com pilha e
+ * rota) — a mensagem generica e para quem le, nao para quem conserta.
+ */
+export const MENSAGEM_INSTABILIDADE =
+  'Estamos passando por uma instabilidade. Por favor, aguarde alguns instantes ou acione o suporte tecnico.'
+
 export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
   if (err instanceof HttpError) {
     if (STATUS_DE_ACESSO_NEGADO.has(err.status)) {
@@ -78,7 +97,7 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
   reportarErro(err, { rota: req.originalUrl, metodo: req.method })
   res.status(500).json({
     success: false,
-    message: 'Erro interno do servidor.',
+    message: MENSAGEM_INSTABILIDADE,
     ...(env.NODE_ENV === 'development' ? { error: err instanceof Error ? err.message : String(err) } : {}),
   })
 }

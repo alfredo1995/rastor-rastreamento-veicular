@@ -25,6 +25,7 @@
 import { prisma } from '../config/database.js'
 import { logger } from '../utils/logger.js'
 import { avisarNoTelegram, telegramLigado } from '../observabilidade/telegram.js'
+import { avisarPorEmail, emailLigado } from '../observabilidade/email.js'
 
 /**
  * `critico` quebra invariante e derruba a rota de saude para 503 — e o que um
@@ -239,12 +240,32 @@ function montarMensagem(diag: Diagnostico, quebrados: ResultadoDaVerificacao[]):
 }
 
 /**
+ * Entrega em todos os canais ligados.
+ *
+ * Basta UM ter saido para considerar avisado: se o e-mail entrou e o Telegram
+ * caiu, a informacao chegou em alguem, e repetir na proxima rodada so somaria
+ * ruido. Se NENHUM saiu, nao conta como avisado — a proxima tenta de novo.
+ *
+ * Os dois em paralelo: um SMTP lento nao pode atrasar a mensagem do outro.
+ */
+async function entregar(assunto: string, texto: string): Promise<boolean> {
+  const resultados = await Promise.all([
+    telegramLigado() ? avisarNoTelegram(texto) : Promise.resolve(false),
+    emailLigado() ? avisarPorEmail(assunto, texto) : Promise.resolve(false),
+  ])
+  return resultados.some(Boolean)
+}
+
+/**
  * Decide e envia. Devolve o que fez, para o resultado do job dizer.
  *
  * Nunca lanca: o aviso e um efeito do diagnostico, e nao o contrario.
  */
 async function avisarSePreciso(diag: Diagnostico): Promise<string> {
-  if (!telegramLigado()) return 'telegram desligado'
+  // Os DOIS canais pela mesma regra. Quem decide quando avisar e o vigia; o
+  // canal so entrega. Telegram alcanca quem configurou o bot; e-mail alcanca a
+  // equipe (Willian, suporte) — nao e redundancia, e gente diferente.
+  if (!telegramLigado() && !emailLigado()) return 'nenhum canal configurado'
 
   const quebrados = diag.verificacoes.filter((v) => !v.ok && v.gravidade === 'critico')
   const agora = Date.now()
@@ -253,7 +274,8 @@ async function avisarSePreciso(diag: Diagnostico): Promise<string> {
     if (!estadoDoAviso) return 'nada a avisar'
     // Voltou ao normal depois de ter avisado: fecha o assunto.
     estadoDoAviso = null
-    const enviado = await avisarNoTelegram('RASTOR — tudo normalizado. Nenhuma invariante quebrada.')
+    const texto = 'RASTOR — tudo normalizado. Nenhuma invariante quebrada.'
+    const enviado = await entregar('RASTOR normalizado', texto)
     return enviado ? 'avisou normalizacao' : 'falhou ao avisar normalizacao'
   }
 
@@ -264,7 +286,10 @@ async function avisarSePreciso(diag: Diagnostico): Promise<string> {
 
   if (!mudou && !vencido) return 'ja avisado, sem novidade'
 
-  const enviado = await avisarNoTelegram(montarMensagem(diag, quebrados))
+  const enviado = await entregar(
+    `RASTOR — ${quebrados.length} invariante(s) quebrada(s)`,
+    montarMensagem(diag, quebrados)
+  )
   // A memoria so avanca se a mensagem SAIU. Se o envio falhou, a proxima
   // rodada tenta de novo em vez de considerar avisado o que ninguem recebeu.
   if (enviado) estadoDoAviso = { assinatura, ultimoAvisoEm: agora }
