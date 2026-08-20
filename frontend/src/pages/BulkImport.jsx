@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import api, { carregarTodos } from '../services/api'
+import TableScroller from '../components/TableScroller'
 
 const ENTITY_TYPES = [
   { value: 'vehicles', label: 'Veículos', fields: [
@@ -416,7 +417,8 @@ export default function BulkImport() {
             </div>
           </div>
 
-          <div style={{ overflow: 'auto', marginBottom: 20 }}>
+          <div style={{ marginBottom: 20 }}>
+            <TableScroller>
             <table className="ios-table">
               <thead>
                 <tr>
@@ -444,6 +446,7 @@ export default function BulkImport() {
                 ))}
               </tbody>
             </table>
+            </TableScroller>
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'space-between' }}>
@@ -480,7 +483,8 @@ export default function BulkImport() {
             </div>
           </div>
 
-          <div className="ios-card" style={{ overflow: 'auto' }}>
+          <div className="ios-card">
+            <TableScroller>
             <table className="ios-table" style={{ fontSize: 13 }}>
               <thead>
                 <tr>
@@ -528,6 +532,7 @@ export default function BulkImport() {
                 ))}
               </tbody>
             </table>
+            </TableScroller>
           </div>
 
           <div style={{ marginTop: 16, display: 'flex', justifyContent: 'space-between' }}>

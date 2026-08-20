@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import MapaDispositivos from '../components/MapaDispositivos'
 import api from '../services/api'
+import TableScroller from '../components/TableScroller'
 
 const MAX_MAP_DEVICES = 10
 
@@ -233,7 +234,8 @@ export default function Tracking() {
           </div>
         </div>
       ) : (
-        <div className="ios-card" style={{ overflow: 'auto' }}>
+        <div className="ios-card">
+          <TableScroller>
           <table className="ios-table">
             <thead>
               <tr>
@@ -297,6 +299,7 @@ export default function Tracking() {
               })}
             </tbody>
           </table>
+          </TableScroller>
         </div>
       )}
 

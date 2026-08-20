@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import api from '../services/api'
+import TableScroller from '../components/TableScroller'
 import PageHeader from '../components/PageHeader'
 
 export default function Cashflow() {
@@ -57,7 +58,8 @@ export default function Cashflow() {
           </div>
 
           {data.detalhes && (
-            <div className="ios-card" style={{ overflow: 'auto' }}>
+            <div className="ios-card">
+              <TableScroller>
               <table className="ios-table">
                 <thead>
                   <tr>
@@ -78,6 +80,7 @@ export default function Cashflow() {
                   ))}
                 </tbody>
               </table>
+              </TableScroller>
             </div>
           )}
         </>

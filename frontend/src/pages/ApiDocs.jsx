@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useAuth } from '../contexts/AuthContext'
+import TableScroller from '../components/TableScroller'
 
 const endpoints = [
   {
@@ -414,7 +415,7 @@ export default function ApiDocs() {
         <p style={{ fontSize: 14, color: 'var(--color-text-secondary)', margin: '0 0 12px' }}>
           Todas as requisicoes exigem dois headers HTTP. Nao utiliza JWT ou login/senha.
         </p>
-        <div style={{ overflow: 'auto' }}>
+        <TableScroller>
           <table className="ios-table" style={{ fontSize: 13 }}>
             <thead>
               <tr>
@@ -436,7 +437,7 @@ export default function ApiDocs() {
               </tr>
             </tbody>
           </table>
-        </div>
+        </TableScroller>
         <div style={{
           marginTop: 12, padding: '10px 14px', borderRadius: 8,
           background: 'rgba(0,122,255,0.06)', fontSize: 13, color: 'var(--color-text-secondary)',
@@ -486,7 +487,8 @@ export default function ApiDocs() {
                   {ep.params && (
                     <>
                       <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 6, textTransform: 'uppercase', color: 'var(--color-text-tertiary)' }}>Parametros</div>
-                      <div style={{ overflow: 'auto', marginBottom: 12 }}>
+                      <div style={{ marginBottom: 12 }}>
+                        <TableScroller>
                         <table className="ios-table" style={{ fontSize: 12 }}>
                           <thead><tr><th>Nome</th><th>Tipo</th><th>Descricao</th></tr></thead>
                           <tbody>
@@ -495,6 +497,7 @@ export default function ApiDocs() {
                             ))}
                           </tbody>
                         </table>
+                        </TableScroller>
                       </div>
                     </>
                   )}
