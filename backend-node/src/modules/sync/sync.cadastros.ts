@@ -41,6 +41,12 @@ export interface ResultadoDosCadastros {
   veiculos: { total: number; criados: number; atualizados: number }
   rastreadores: { criados: number; atualizados: number }
   chips: { criados: number; atualizados: number }
+  /**
+   * Qual rastreador ficou em qual veiculo. Sai no resultado porque uma rodada
+   * pode criar centenas destas — a primeira depois da correcao recupera todo o
+   * parque de uma vez — e operacao desse tamanho nao pode acontecer calada.
+   */
+  montagens: { criadas: number; atualizadas: number }
   /** Etapas que falharam, com o motivo. Uma etapa nao derruba as outras. */
   falhas: Array<{ etapa: string; motivo: string }>
 }
@@ -53,6 +59,7 @@ function vazio(): ResultadoDosCadastros {
     veiculos: { total: 0, criados: 0, atualizados: 0 },
     rastreadores: { criados: 0, atualizados: 0 },
     chips: { criados: 0, atualizados: 0 },
+    montagens: { criadas: 0, atualizadas: 0 },
     falhas: [],
   }
 }
@@ -140,6 +147,7 @@ export async function sincronizarCadastros(
         criados: d.rastreadores_criados, atualizados: d.rastreadores_atualizados,
       }
       resultado.chips = { criados: d.chips_criados, atualizados: d.chips_atualizados }
+      resultado.montagens = { criadas: d.montagens_criadas, atualizadas: d.montagens_atualizadas }
     })
   }
 

@@ -674,6 +674,14 @@ syncRouter.post('/sync/execute', async (req, res, next) => {
     results.devices = { total: c.veiculos.total, created: c.veiculos.criados, updated: c.veiculos.atualizados, label: 'Veiculos' }
     results.rastreadores = { criados: c.rastreadores.criados, atualizados: c.rastreadores.atualizados, label: 'Rastreadores' }
     results.chips = { criados: c.chips.criados, atualizados: c.chips.atualizados, label: 'Chips (SIM cards)' }
+    // `created`/`updated` (e nao `criadas`/`atualizadas`) porque e o que a tela
+    // le para mostrar o numero; com a chave em portugues o painel exibiria a
+    // linha sem contagem nenhuma, que e como `rastreadores` aparece hoje.
+    results.montagens = {
+      created: c.montagens.criadas,
+      updated: c.montagens.atualizadas,
+      label: 'Montagens (rastreador no veiculo)',
+    }
     if (c.falhas.length > 0) results.falhas = c.falhas
 
     // 3. positions -> last_positions
