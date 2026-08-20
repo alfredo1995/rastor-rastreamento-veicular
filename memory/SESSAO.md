@@ -184,6 +184,59 @@ de uma zerava o contador que a outra montava. A limpeza passou a preservar
 203.0.113.0/24 (TEST-NET-3), de onde a outra simula os IPs. Nao era do codigo
 de hoje — so ficou visivel porque a suite ficou ~50s mais lenta.
 
+## O VIGIA: o sistema para de depender de quem olha (`b677f1b`, `0b6e6cb`)
+
+Depois de uma conversa de carreira, o usuario escolheu atacar observabilidade
+primeiro. O diagnostico que puxou isto: OITO defeitos num dia, ZERO denunciados
+por um sinal. O `/health` respondia 200 durante os tres meses de fila parada e
+os 402 rastreadores sem vinculo — servidor vivo, sistema errado.
+
+**Quatro invariantes**, cada uma nascida de um defeito real:
+
+| verificacao | de onde veio |
+|---|---|
+| `rastreador_instalado_sem_veiculo` | os 403 instalados com 1 montagem |
+| `fila_whatsapp_travada` | os tres meses de fila parada |
+| `sincronizacao_atrasada` | o `sync-cadastros` desligado |
+| `posicoes_paradas` (aviso) | os dois dias mostrando anteontem |
+
+Job `vigia` no agendador, a cada 600s, ligado por padrao (so LE).
+
+**As duas decisoes que impedem isto de virar ruido** — e as duas so apareceram
+rodando contra dado real, nenhuma saiu da revisao:
+
+- A primeira versao perguntava "veiculo ativo sem rastreador". ERRADO: veiculo
+  cadastrado antes de instalar o aparelho e operacao normal, e ela acusaria
+  trabalho em andamento todo dia. Invertida para o lado do rastreador —
+  aparelho `instalado` sem montagem ativa e CONTRADICAO, nao ha estado legitimo
+  em que seja verdade.
+- A da fila so conta empresa que TEM integracao ativa. Contra a base de teste
+  acusou 527 mensagens presas, nenhuma com para onde ir. Alerta que quem recebe
+  nao pode resolver e alerta que ninguem le — e ai o dia que for de verdade
+  passa batido.
+
+**`GET /api/health/vigia` devolve 503 quando uma invariante quebra.** E o que
+faz QUALQUER monitor de disponibilidade gratuito — dos que so olham codigo
+HTTP — virar monitor de regra de negocio, sem servico novo. Protegida por
+`X-Vigia-Token`; sem o segredo responde 404 e nao 403, porque o corpo conta
+quantos veiculos e mensagens a empresa tem.
+
+O segredo foi gerado NA VPS com `openssl rand -hex 32` e nunca passou por chat
+nem por commit. Ler com:
+`ssh rastor-tec "grep '^VIGIA_TOKEN=' /opt/rastor/.env"`.
+
+**Conferido contra producao ANTES de publicar:** as quatro deram zero. Nasce
+verde la, que e o teste que importa — verificacao que ja nasce vermelha perde
+credibilidade no primeiro dia.
+
+**A armadilha que pegou na estreia (`0b6e6cb`).** A rota nasceu MUDA: o
+`VIGIA_TOKEN` estava no `.env` da VPS e nao chegava ao processo, porque o bloco
+`environment:` do servico api no compose enumera as variaveis UMA A UMA — e o
+proprio arquivo ja avisava disso num comentario. Nada quebra, nada loga, o
+recurso simplesmente nao existe. So apareceu porque a rota foi testada de
+verdade, e nao so o commit conferido. **Variavel nova de ambiente exige tres
+lugares: `env.ts`, `docker-compose.yml` e o `.env` da VPS.**
+
 ## Pendencias
 
 1. ~~`sync-cadastros` desligado~~ **LIGADO em 20/08/2026**, diariamente as
@@ -193,10 +246,16 @@ de hoje — so ficou visivel porque a suite ficou ~50s mais lenta.
    `.env` da VPS (backup em `.env.bak-20260820`), e a secao de workers entrou
    no `.env.docker.example` — ela nao existia, entao servidor novo nascia com
    todos os defaults e o buraco de volta.
-2. **Zero observabilidade.** Sem Sentry, sem metrica, sem alerta. Este defeito
-   ficou meses invisivel e foi achado por quem olhou a tela, nao por um sinal —
-   mesmo padrao da fila de WhatsApp parada por tres meses. Um alerta de
-   "veiculos ativos sem vinculo > 0" teria denunciado em agosto.
+2. **Observabilidade: metade feita.** O VIGIA existe e roda (secao acima), mas
+   ele so DETECTA — quem avisa ainda nao existe. Falta o usuario criar a conta
+   do monitor externo e apontar para `GET /api/health/vigia` com o header
+   `X-Vigia-Token`, alertando quando o codigo nao for 200. **Confirmar antes se
+   o plano gratuito permite header customizado — varios so liberam no pago.** O
+   segredo NAO pode ir na URL: query string vaza em log de proxy e historico.
+   Vale um segundo monitor, sem header, em `/api/health`, para pegar queda do
+   servidor — sao duas naturezas de falha diferentes.
+   Continua faltando **Sentry** para a outra metade: o erro que estoura no meio
+   de uma requisicao, com rastro e usuario afetado. Exige conta e DSN.
 3. Continua uma so replica da API (dois agendadores se houvesse duas).
 4. **Grafia de operadora nos chips, aguardando decisao de negocio.** 377 chips
    com NOVE grafias para tres operadoras: `CHIP MAX` 216, `ALGAR` 145,
