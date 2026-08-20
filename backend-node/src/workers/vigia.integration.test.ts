@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { subirApi, type ApiDeTeste } from '../test-support/api.js'
-import { vigiar, ultimoDiagnostico, _paraTeste } from './vigia.js'
+import { vigiar, ultimoDiagnostico, _paraTeste, _zerarMemoriaDeAviso } from './vigia.js'
 import { env } from '../config/env.js'
 
 /**
@@ -76,6 +76,30 @@ describe('vigia — o diagnostico', () => {
     } finally {
       verificacao.contar = original
     }
+  })
+})
+
+describe('vigia — quando avisar (a regra que faz o alerta sobreviver)', () => {
+  // O vigia roda a cada 10 min. Avisar em toda rodada em que algo esta errado
+  // daria seis mensagens por hora dizendo a mesma coisa, e em duas horas
+  // ninguem mais le. Alerta repetido nao e mais seguranca: e menos, porque
+  // ensina a ignorar.
+  //
+  // A suite roda com o Telegram DESLIGADO, que e o estado de producao hoje.
+  // Aqui se fixa o contrato visivel: o campo `aviso` diz o que foi feito, e
+  // com o canal desligado ele nao inventa que avisou.
+
+  it('diz o que fez com o canal, em vez de agir em silencio', async () => {
+    _zerarMemoriaDeAviso()
+    const d = await vigiar()
+    expect(d.aviso).toBeTypeOf('string')
+    expect(d.aviso).toBe('telegram desligado')
+  })
+
+  it('rodar de novo nao muda o que o canal reporta', async () => {
+    const a = await vigiar()
+    const b = await vigiar()
+    expect(b.aviso).toBe(a.aviso)
   })
 })
 

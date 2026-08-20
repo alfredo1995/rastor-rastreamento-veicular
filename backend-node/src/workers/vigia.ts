@@ -24,6 +24,7 @@
 
 import { prisma } from '../config/database.js'
 import { logger } from '../utils/logger.js'
+import { avisarNoTelegram, telegramLigado } from '../observabilidade/telegram.js'
 
 /**
  * `critico` quebra invariante e derruba a rota de saude para 503 — e o que um
@@ -45,6 +46,8 @@ export interface ResultadoDaVerificacao {
 
 export interface Diagnostico {
   ok: boolean
+  /** O que o canal de aviso fez nesta rodada. Sai no resultado do job. */
+  aviso?: string
   criticos_quebrados: number
   avisos: number
   verificado_em: string
@@ -189,6 +192,85 @@ const VERIFICACOES: Verificacao[] = [
 /** Ultimo diagnostico, para a rota de saude nao ter de refazer as consultas. */
 let ultimo: Diagnostico | null = null
 
+/**
+ * QUANDO avisar — a parte que decide se o alerta sobrevive ao primeiro dia.
+ *
+ * O vigia roda a cada 10 min. Avisar em toda rodada em que algo esta errado
+ * daria seis mensagens por hora dizendo a mesma coisa, e em duas horas ninguem
+ * mais le. Alerta repetido nao e mais seguranca: e menos, porque ensina a
+ * ignorar.
+ *
+ * Entao avisa em TRES momentos, e so neles:
+ *
+ *   1. quando PASSA de saudavel para quebrado
+ *   2. quando MUDA o conjunto do que esta quebrado — invariante nova quebrando
+ *      enquanto outra ja estava e informacao nova, nao repeticao
+ *   3. um lembrete a cada 6h enquanto continuar quebrado, para nao cair no
+ *      esquecimento silencioso, que e o problema original
+ *
+ * E avisa a VOLTA ao normal, porque saber que resolveu vale tanto quanto saber
+ * que quebrou — sem isso, quem recebeu o alerta fica sem saber se ainda precisa
+ * agir.
+ */
+const LEMBRETE_HORAS = 6
+
+interface EstadoDoAviso {
+  /** Nomes dos criticos quebrados, ordenados: a "assinatura" do problema. */
+  assinatura: string
+  ultimoAvisoEm: number
+}
+
+let estadoDoAviso: EstadoDoAviso | null = null
+
+/** Exportado para o teste: zera a memoria entre casos. */
+export function _zerarMemoriaDeAviso(): void {
+  estadoDoAviso = null
+}
+
+function montarMensagem(diag: Diagnostico, quebrados: ResultadoDaVerificacao[]): string {
+  const linhas = quebrados.map((v) => `• ${v.nome}: ${v.detalhe}`)
+  return [
+    `RASTOR — ${quebrados.length} invariante(s) quebrada(s)`,
+    '',
+    ...linhas,
+    '',
+    `Verificado em ${diag.verificado_em}`,
+  ].join('\n')
+}
+
+/**
+ * Decide e envia. Devolve o que fez, para o resultado do job dizer.
+ *
+ * Nunca lanca: o aviso e um efeito do diagnostico, e nao o contrario.
+ */
+async function avisarSePreciso(diag: Diagnostico): Promise<string> {
+  if (!telegramLigado()) return 'telegram desligado'
+
+  const quebrados = diag.verificacoes.filter((v) => !v.ok && v.gravidade === 'critico')
+  const agora = Date.now()
+
+  if (quebrados.length === 0) {
+    if (!estadoDoAviso) return 'nada a avisar'
+    // Voltou ao normal depois de ter avisado: fecha o assunto.
+    estadoDoAviso = null
+    const enviado = await avisarNoTelegram('RASTOR — tudo normalizado. Nenhuma invariante quebrada.')
+    return enviado ? 'avisou normalizacao' : 'falhou ao avisar normalizacao'
+  }
+
+  const assinatura = quebrados.map((v) => v.nome).sort().join(',')
+  const mudou = !estadoDoAviso || estadoDoAviso.assinatura !== assinatura
+  const vencido =
+    estadoDoAviso && agora - estadoDoAviso.ultimoAvisoEm > LEMBRETE_HORAS * 3600_000
+
+  if (!mudou && !vencido) return 'ja avisado, sem novidade'
+
+  const enviado = await avisarNoTelegram(montarMensagem(diag, quebrados))
+  // A memoria so avanca se a mensagem SAIU. Se o envio falhou, a proxima
+  // rodada tenta de novo em vez de considerar avisado o que ninguem recebeu.
+  if (enviado) estadoDoAviso = { assinatura, ultimoAvisoEm: agora }
+  return enviado ? (mudou ? 'avisou problema novo' : 'avisou lembrete') : 'falhou ao avisar'
+}
+
 export function ultimoDiagnostico(): Diagnostico | null {
   return ultimo
 }
@@ -252,6 +334,9 @@ export async function vigiar(): Promise<Diagnostico> {
   } else {
     logger.info({ evento: 'vigia_ok' }, 'vigia: nenhum problema')
   }
+
+  // O aviso vem DEPOIS do log: se ele falhar, o diagnostico ja esta registrado.
+  diag.aviso = await avisarSePreciso(diag)
 
   ultimo = diag
   return diag

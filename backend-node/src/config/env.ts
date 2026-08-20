@@ -147,6 +147,23 @@ const schema = z.object({
    */
   SENTRY_DSN: z.string().optional(),
 
+  /**
+   * Canal de OPERACAO: o vigia avisa aqui quando uma invariante quebra.
+   *
+   * Separado da fila de WhatsApp de proposito. Aquela e do PRODUTO — fala com
+   * o cliente final, pela integracao de cada empresa. Esta fala com quem cuida
+   * do sistema, e se a fila do produto quebrar, o aviso disso nao pode
+   * depender dela.
+   *
+   * Sem os dois preenchidos nao ha chamada de rede: o diagnostico fica no log
+   * e nada mais acontece.
+   *
+   * NAO cobre sistema fora do ar — API caida nao manda nada, e silencio parece
+   * "tudo bem". Esse caso e do monitor externo em `/api/health`.
+   */
+  TELEGRAM_BOT_TOKEN: z.string().optional(),
+  TELEGRAM_CHAT_ID: z.string().optional(),
+
 
   // ESCREVE no cadastro: o que a plataforma informa vence o que foi digitado
   // aqui. No clique isso e escolha de quem clicou; num job diario seria perda
@@ -196,6 +213,8 @@ const decrypted = {
   WORKER_VIGIA_SEGUNDOS: process.env.WORKER_VIGIA_SEGUNDOS,
   VIGIA_TOKEN: process.env.VIGIA_TOKEN,
   SENTRY_DSN: process.env.SENTRY_DSN,
+  TELEGRAM_BOT_TOKEN: process.env.TELEGRAM_BOT_TOKEN,
+  TELEGRAM_CHAT_ID: process.env.TELEGRAM_CHAT_ID,
   WORKER_SYNC_CADASTROS: process.env.WORKER_SYNC_CADASTROS,
   WORKER_SYNC_CADASTROS_HORARIO: process.env.WORKER_SYNC_CADASTROS_HORARIO,
   WORKER_REGUA_COBRANCA: process.env.WORKER_REGUA_COBRANCA,

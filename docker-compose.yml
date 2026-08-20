@@ -182,6 +182,14 @@ services:
       WORKER_VIGIA: ${WORKER_VIGIA:-true}
       WORKER_VIGIA_SEGUNDOS: ${WORKER_VIGIA_SEGUNDOS:-600}
       VIGIA_TOKEN: ${VIGIA_TOKEN:-}
+      # Canal de OPERACAO do vigia. Sem os dois nao ha chamada de rede — o
+      # diagnostico fica no log e nada mais acontece. Separado da fila de
+      # WhatsApp de proposito: aquela e do PRODUTO, e se ela quebrar o aviso
+      # disso nao pode depender dela.
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      # Erro que ESTOURA (excecao, 500). Sem DSN o SDK nem inicializa.
+      SENTRY_DSN: ${SENTRY_DSN:-}
       WORKER_FILA_WHATSAPP: ${WORKER_FILA_WHATSAPP:-true}
       WORKER_FILA_WHATSAPP_SEGUNDOS: ${WORKER_FILA_WHATSAPP_SEGUNDOS:-30}
       # Posicoes: so faz GET na plataforma, entao nao altera a base do cliente.
