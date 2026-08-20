@@ -87,8 +87,20 @@ export default function Chips() {
   }, [buscarPorNome, buscarPacotes, buscarApns])
 
   const formFields = [
-    { key: 'linha', label: 'Linha', mask: 'phone', maxDigits: 11, placeholder: '(00) 00000-0000' },
-    { key: 'iccid', label: 'ICCID', required: true },
+    // Padrao internacional sem separador. A mascara antiga gravava
+    // "(11) 98755-2412", que nao serve para discar nem para casar com a
+    // plataforma — e faz o mesmo numero parecer dois quando escrito diferente.
+    // `soDigitos` recusa a tecla nao numerica na hora; o servidor confere de
+    // novo, porque a tela pode ser contornada.
+    {
+      key: 'linha', label: 'Linha', soDigitos: true, maxLength: 13,
+      placeholder: '5511999998877',
+      ajuda: 'Codigo do pais + DDD + numero, so digitos. Maximo 13.',
+    },
+    {
+      key: 'iccid', label: 'ICCID', required: true, soDigitos: true, maxLength: 20,
+      ajuda: 'So digitos. Maximo 20.',
+    },
     {
       key: 'operadora', label: 'Operadora', type: 'select', options: operadoras,
       criarOpcao: {

@@ -774,11 +774,30 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
                           type={field.type || 'text'}
                           placeholder={field.placeholder || field.label}
                           value={formData[field.key] || ''}
-                          onChange={e => handleField(field.key, e.target.value)}
+                          onChange={e => {
+                            // `soDigitos` descarta a tecla nao numerica em vez
+                            // de deixar digitar e reclamar depois. `maxLength`
+                            // do HTML nao vale sozinho: colar texto o ignora em
+                            // alguns navegadores, entao o corte e feito aqui.
+                            let v = e.target.value
+                            if (field.soDigitos) v = v.replace(/\D/g, '')
+                            if (field.maxLength) v = v.slice(0, field.maxLength)
+                            handleField(field.key, v)
+                          }}
                           required={field.required}
                           step={field.step}
+                          maxLength={field.maxLength}
+                          inputMode={field.soDigitos ? 'numeric' : undefined}
                           style={(!field.type || field.type === 'text') && !lowercaseKeys.has(field.key) ? { textTransform: 'uppercase' } : undefined}
                         />
+                      )}
+                      {field.ajuda && (
+                        <div style={{
+                          fontSize: 12, color: 'var(--color-text-secondary)',
+                          marginTop: 4, width: '100%', textAlign: 'right',
+                        }}>
+                          {field.ajuda}
+                        </div>
                       )}
                     </div>
                   ))}

@@ -29,10 +29,24 @@ const filtrosSchema = z.object({
 
 const listSchema = paginationSchema.merge(filtrosSchema)
 
+/**
+ * Linha e ICCID: so digito, com teto de tamanho.
+ *
+ * A linha segue o padrao internacional sem separador — 5511999998877 — porque
+ * e assim que ela e usada para discar e para casar com a plataforma. A mascara
+ * antiga da tela gravava "(11) 98755-2412", que nao serve para nenhum dos dois
+ * e ainda faz o mesmo numero parecer dois quando escrito de formas diferentes.
+ *
+ * Os tetos sao MAXIMO, nao tamanho exato: o parque tem 6 linhas mais curtas
+ * (identificadores de rastreador que entraram nesse campo pela plataforma) e
+ * rejeita-las impediria de editar qualquer outro dado desses chips.
+ */
+const SO_DIGITOS = /^[0-9]+$/
+
 const createSchema = z.object({
-  iccid: z.string().min(1).max(30),
+  iccid: z.string().min(1).max(20).regex(SO_DIGITOS, 'ICCID deve conter apenas numeros.'),
   numero: z.string().max(20).optional().nullable(),
-  linha: z.string().max(20).optional().nullable(),
+  linha: z.string().max(13).regex(SO_DIGITOS, 'Linha deve conter apenas numeros, no padrao 5511999998877.').optional().nullable(),
   operadora: z.string().max(50).optional().nullable(),
   multioperadora: z.union([z.boolean(), z.string(), z.number()]).optional().nullable(),
   fornecedor: z.string().max(100).optional().nullable(),
@@ -116,10 +130,58 @@ chipsRouter.delete('/chips/:id/vinculo', async (req, res, next) => {
   } catch (e) { next(e) }
 })
 
+/**
+ * Recusa ICCID ou linha que ja existam na empresa.
+ *
+ * Validacao no SERVIDOR, e nao so na tela: a tela pode ser contornada, e um
+ * dia outro cliente da API vai gravar por aqui.
+ *
+ * O QUE ISTO NAO COBRE, e e bom estar escrito: a sincronizacao grava chip
+ * direto pelo Prisma (`sync.routes.ts`), sem passar por esta rota. Ela tem a
+ * propria protecao — procura por ICCID e COMPLETA o chip existente em vez de
+ * criar outro — mas nao olha a linha. Tambem nao ha indice unico no banco;
+ * colocar um exigiria antes conferir o passivo das outras empresas, o que nao
+ * foi feito. Esta checagem cobre o caminho por onde uma pessoa cadastra.
+ *
+ * `ignorarId` existe para a EDICAO: sem ele, salvar um chip sem mexer no ICCID
+ * acusaria conflito com ele mesmo.
+ */
+async function recusarSeJaExiste(
+  tenantId: number,
+  campos: { iccid?: unknown; linha?: unknown },
+  ignorarId?: bigint
+) {
+  const checagens: Array<{ campo: 'iccid' | 'linha'; valor: string; rotulo: string }> = []
+  if (typeof campos.iccid === 'string' && campos.iccid !== '') {
+    checagens.push({ campo: 'iccid', valor: campos.iccid, rotulo: 'ICCID' })
+  }
+  if (typeof campos.linha === 'string' && campos.linha !== '') {
+    checagens.push({ campo: 'linha', valor: campos.linha, rotulo: 'Numero' })
+  }
+
+  for (const c of checagens) {
+    const existente = await prisma.chips.findFirst({
+      where: {
+        tenant_id: BigInt(tenantId),
+        [c.campo]: c.valor,
+        ...(ignorarId ? { id: { not: ignorarId } } : {}),
+      },
+      select: { id: true },
+    })
+    if (existente) {
+      // 409 e nao 422: o dado enviado esta bem formado, o problema e que ele
+      // ja esta em uso. A mensagem diz o valor de volta para quem digitou
+      // conferir se errou um digito.
+      throw errors.conflict(`Esse ${c.rotulo} ja existe: ${c.valor}.`)
+    }
+  }
+}
+
 chipsRouter.post('/chips', async (req, res, next) => {
   try {
     const tenantId = tid(req)
     const input = createSchema.parse(req.body)
+    await recusarSeJaExiste(tenantId, input)
     const data = pick(input as Record<string, unknown>, FILLABLE)
     if ('multioperadora' in data) data.multioperadora = toBool01(data.multioperadora)
 
@@ -154,6 +216,7 @@ chipsRouter.put('/chips/:id', async (req, res, next) => {
     if (!exists) throw errors.notFound('Chip nao encontrado.')
 
     const input = updateSchema.parse(req.body ?? {})
+    await recusarSeJaExiste(tenantId, input, id)
     const data = pick(input as Record<string, unknown>, UPDATABLE)
     if ('multioperadora' in data) data.multioperadora = toBool01(data.multioperadora)
     const item = await prisma.chips.update({
