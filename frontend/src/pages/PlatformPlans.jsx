@@ -2,6 +2,7 @@ import { useState } from 'react'
 import useCrud from '../hooks/useCrud'
 import { removeAccents, copyToClipboard, MOTIVO_OPTIONS, actionBtnStyle } from '../utils/formatting'
 import { getStatusBadge, Toast } from '../utils/ui'
+import TableScroller from '../components/TableScroller'
 
 const up = (v) => removeAccents(v || '').toUpperCase()
 
@@ -121,7 +122,11 @@ export default function PlatformPlans() {
           <h2 style={{ fontSize: 17, fontWeight: 600, margin: 0 }}>{title}</h2>
           <span style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>({items.length} planos)</span>
         </div>
-        <div className="ios-card" style={{ overflow: 'visible' }}>
+        {/* Mesma correcao de Clientes e Empresas: `overflow: visible` com
+          * `nowrap` na celula deixava as ultimas colunas fora do alcance, sem
+          * barra e sem seta. */}
+        <div className="ios-card">
+          <TableScroller>
           <table className="ios-table" style={{ width: '100%', whiteSpace: 'nowrap', tableLayout: 'auto' }}>
             <thead>
               <tr>
@@ -156,6 +161,7 @@ export default function PlatformPlans() {
               )}
             </tbody>
           </table>
+          </TableScroller>
         </div>
       </div>
     )

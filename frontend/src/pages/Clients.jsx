@@ -6,6 +6,7 @@ import api from '../services/api'
 import PageHeader from '../components/PageHeader'
 import StatusFilterCards from '../components/StatusFilterCards'
 import FacetFilters from '../components/FacetFilters'
+import TableScroller from '../components/TableScroller'
 import {
   removeAccents,
   formatCpfCnpj,
@@ -769,7 +770,13 @@ export default function Clients() {
         </div>
       ) : (
         <div className="ios-card">
-          <div className="ios-table-wrapper">
+          {/* `TableScroller`, e nao `.ios-table-wrapper` direto: a classe
+            * esconde a barra de rolagem (`scrollbar-width: none`) porque quem
+            * navega sao as SETAS. Usada sozinha, ela escondia a barra sem por
+            * seta nenhuma no lugar — as colunas da direita ficavam sem nenhum
+            * jeito visivel de alcancar, e a tela parecia estar deixando de
+            * mostrar coluna. */}
+          <TableScroller>
           <table className="ios-table" style={{ width: '100%', whiteSpace: 'nowrap', tableLayout: 'auto' }}>
             <thead>
               <tr>
@@ -816,7 +823,7 @@ export default function Clients() {
               )}
             </tbody>
           </table>
-          </div>
+          </TableScroller>
         </div>
       )}
 

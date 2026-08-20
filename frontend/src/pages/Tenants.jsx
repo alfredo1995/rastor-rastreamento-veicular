@@ -5,6 +5,7 @@ import useCrud from '../hooks/useCrud'
 import api from '../services/api'
 import { removeAccents, copyToClipboard, MOTIVO_OPTIONS, actionBtnStyle } from '../utils/formatting'
 import { getStatusBadge, Toast } from '../utils/ui'
+import TableScroller from '../components/TableScroller'
 
 const up = (v) => removeAccents(v || '').toUpperCase()
 
@@ -209,7 +210,13 @@ export default function Tenants() {
           </div>
         </div>
       ) : (
-        <div className="ios-card" style={{ overflow: 'visible' }}>
+        <div className="ios-card">
+          {/* `overflow: visible` no cartao nao rolava nem cortava: com
+            * `nowrap` na celula, a tabela simplesmente passava da largura e as
+            * ultimas colunas ficavam fora do alcance, sem barra e sem seta.
+            * `TableScroller` e o mesmo componente que as outras 21 telas
+            * usam. */}
+          <TableScroller>
           <table className="ios-table" style={{ width: '100%', whiteSpace: 'nowrap', tableLayout: 'auto' }}>
             <thead>
               <tr>
@@ -281,6 +288,7 @@ export default function Tenants() {
               )}
             </tbody>
           </table>
+          </TableScroller>
         </div>
       )}
 
