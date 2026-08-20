@@ -71,6 +71,21 @@ export class TraccarService {
    * tentativa cai de volta para a consulta sem parametro em vez de tratar o
    * 400 como falha — assim funciona nos dois tipos de conta.
    */
+  /*
+   * NAO troque isto por consulta por grupo. Medido contra a base real em
+   * 20/08/2026: `GET /api/devices?groupId=9734` devolveu os 402 dispositivos
+   * da conta, e nao os 26 daquele grupo — o fork IGNORA o filtro. Os campos
+   * vem identicos aos de `all=true`.
+   *
+   * Ou seja, buscar por grupo "traz tudo", mas por defeito do filtro. Iterar
+   * os 109 grupos faria 109 chamadas para receber 109 vezes a mesma lista, e
+   * no dia em que o filtro passar a funcionar a sincronizacao perderia os 10
+   * dispositivos que NAO tem grupo nenhum.
+   *
+   * O que o grupo tem de valioso e o cadastro do cliente que vem dentro dele
+   * (cpfcnpj, endereco, valorplano, tipocobranca, datavencimento) — lido em
+   * `sync.cliente.ts`, a partir de `getGroups`.
+   */
   private async colecao(caminho: string): Promise<HttpClientResult> {
     const comTudo = await this.req('GET', `${caminho}?all=true`)
     if (comTudo.success) return comTudo

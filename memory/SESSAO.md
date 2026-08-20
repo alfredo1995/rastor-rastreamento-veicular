@@ -90,10 +90,13 @@ realmente faz.
 
 ## Pendencias
 
-1. **`sync-cadastros` esta DESLIGADO** no agendador (`ligado: false`). Veiculo
-   novo da TrackMax continua chegando sem vinculo ate alguem clicar em
-   "Sincronizar Agora". Ligar fecha o buraco, mas ai o que a plataforma informa
-   passa a substituir o que for digitado a mao. Decisao do usuario, pendente.
+1. ~~`sync-cadastros` desligado~~ **LIGADO em 20/08/2026**, diariamente as
+   04:00, por decisao do usuario. A plataforma passa a ser a fonte da verdade
+   do cadastro: o que for digitado a mao no RASTOR e sobrescrito na rodada
+   seguinte, e correcao se faz na origem. `WORKER_SYNC_CADASTROS=true` no
+   `.env` da VPS (backup em `.env.bak-20260820`), e a secao de workers entrou
+   no `.env.docker.example` — ela nao existia, entao servidor novo nascia com
+   todos os defaults e o buraco de volta.
 2. **Zero observabilidade.** Sem Sentry, sem metrica, sem alerta. Este defeito
    ficou meses invisivel e foi achado por quem olhou a tela, nao por um sinal —
    mesmo padrao da fila de WhatsApp parada por tres meses. Um alerta de
