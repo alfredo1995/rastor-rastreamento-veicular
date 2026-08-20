@@ -199,3 +199,46 @@ describe('formato das respostas', () => {
     expect(r.json.db.ok).toBe(true)
   })
 })
+
+/**
+ * A rota que renova o token.
+ *
+ * Ela existe desde o inicio e a tela NUNCA a chamava: no primeiro 401, o
+ * painel apagava a sessao e mandava para o login. Na pratica, quem estava
+ * operando era posto para fora a cada 60 minutos — no meio do que estivesse
+ * fazendo, com o formulario aberto — enquanto havia 48 horas de renovacao
+ * disponiveis e ociosas.
+ *
+ * Agora que a tela usa a rota, ela precisa de teste proprio: o que valia so no
+ * papel passou a valer para quem usa o sistema.
+ */
+describe('renovacao de sessao', () => {
+  it('renova sem exigir autenticacao previa, e o token novo funciona', async () => {
+    // Sem `requireAuth` de proposito: renovar so faz sentido com o token JA
+    // VENCIDO, e o middleware o recusaria antes de chegar na rota. Se alguem
+    // "consertar" isso um dia pondo o middleware de volta, este teste cai.
+    const r = await chamar('/api/auth/refresh', { metodo: 'POST', token: tokenAdmin })
+    expect(r.status).toBe(200)
+
+    const novo = r.json.data.access_token
+    expect(novo).toBeTruthy()
+
+    const comNovo = await chamar('/api/dashboard', { token: novo })
+    expect(comNovo.status).toBe(200)
+  })
+
+  it('recusa token adulterado', async () => {
+    // O que torna seguro nao exigir autenticacao: quem valida e a assinatura.
+    // Sem isto, qualquer um forjaria a sessao que quisesse.
+    const r = await chamar('/api/auth/refresh', {
+      metodo: 'POST',
+      token: `${tokenAdmin.slice(0, -4)}BBBB`,
+    })
+    expect(r.status).toBe(401)
+  })
+
+  it('recusa quando nao vem token nenhum', async () => {
+    const r = await chamar('/api/auth/refresh', { metodo: 'POST' })
+    expect(r.status).toBe(401)
+  })
+})

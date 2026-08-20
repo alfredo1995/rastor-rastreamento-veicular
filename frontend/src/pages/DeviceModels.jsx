@@ -117,6 +117,14 @@ export default function DeviceModels() {
       facetsEndpoint="/device-models/facets"
       facetFilters={FILTROS_DE_VALOR}
       headerActions={({ recarregar }) => <BotaoSincronizar recarregar={recarregar} />}
+      // Modelo do catalogo padrao (`tenant_id` nulo) e a MESMA linha para todas
+      // as empresas: excluir tira da lista de quem pediu e mantem para as
+      // outras. O texto padrao ("permanentemente", "nao pode ser desfeita")
+      // descreveria um estrago que nao acontece.
+      avisoDeExclusao={(item) => (item && item.tenant_id == null ? {
+        titulo: <>Remover <strong>{item.nome}</strong> da sua lista?</>,
+        aviso: 'Faz parte do catalogo padrao: continua disponivel para as outras empresas.',
+      } : null)}
     />
   )
 }

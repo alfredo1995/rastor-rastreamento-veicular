@@ -17,7 +17,17 @@ import {
 } from '../utils/formatting'
 import { getStatusBadge, Toast } from '../utils/ui'
 
-export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoint, columns, formFields, renderForm, readOnly, statusFilters, extraFilters, facetFilters, facetsEndpoint, headerActions }) {
+/**
+ * `avisoDeExclusao(item)` deixa a pagina contar a verdade quando "excluir" nao
+ * quer dizer apagar. Devolve `{ titulo, aviso }` ou nada, para manter o texto
+ * padrao — que serve as 20 outras telas e nao muda.
+ *
+ * Existe porque em Modelos de Rastreador excluir uma linha do catalogo padrao
+ * NAO apaga: ela e a mesma para todas as empresas, entao so sai da lista de
+ * quem pediu. Dizer "permanentemente, nao pode ser desfeita" ali seria assustar
+ * com uma coisa e fazer outra.
+ */
+export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoint, columns, formFields, renderForm, readOnly, statusFilters, extraFilters, facetFilters, facetsEndpoint, headerActions, avisoDeExclusao }) {
   const crud = useCrud(endpoint)
   const refCorpo = useRef(null)
   const janela = useJanelaVirtual({ total: crud.items.length, refCorpo })
@@ -484,8 +494,16 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
                   <span>
                     {actionType === 'inactivate'
                       ? `Alterar status de "${actionItem?.nome || actionItem?.id}" para ${(actionItem?._novoStatus || 'inativo').toUpperCase()}?`
-                      : <>Excluir permanentemente <strong>{actionItem?.nome || actionItem?.id}</strong>?</>}
-                    {actionType === 'delete' && <><br /><span style={{ color: 'var(--color-red)', fontWeight: 600 }}>Esta acao nao pode ser desfeita.</span></>}
+                      : <>{avisoDeExclusao?.(actionItem)?.titulo
+                            ?? <>Excluir permanentemente <strong>{actionItem?.nome || actionItem?.id}</strong>?</>}</>}
+                    {actionType === 'delete' && (
+                      <><br /><span style={{
+                        color: avisoDeExclusao?.(actionItem) ? 'var(--color-text-secondary)' : 'var(--color-red)',
+                        fontWeight: 600,
+                      }}>
+                        {avisoDeExclusao?.(actionItem)?.aviso ?? 'Esta acao nao pode ser desfeita.'}
+                      </span></>
+                    )}
                   </span>
                 )}
               </div>

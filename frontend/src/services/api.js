@@ -14,16 +14,88 @@ api.interceptors.request.use((config) => {
   return config
 })
 
-// Interceptor: trata 401 (token expirado)
+/** Sai da sessao e volta para o login. */
+function encerrarSessao() {
+  localStorage.removeItem('rastor_token')
+  localStorage.removeItem('rastor_user')
+  window.location.href = '/login'
+}
+
+/**
+ * A renovacao em andamento, se houver.
+ *
+ * Uma tela abre varias chamadas de uma vez (listagem, contadores, opcoes dos
+ * seletores). Quando o token vence, TODAS levam 401 quase juntas — sem esta
+ * promessa compartilhada, cada uma pediria a propria renovacao, e as ultimas
+ * usariam um token que a primeira ja substituiu.
+ */
+let renovacaoEmCurso = null
+
+function renovarToken() {
+  if (renovacaoEmCurso) return renovacaoEmCurso
+
+  const tokenAtual = localStorage.getItem('rastor_token')
+  if (!tokenAtual) return Promise.reject(new Error('sem token'))
+
+  // `axios` puro, e nao a instancia `api`: passando por ela, um 401 na propria
+  // renovacao cairia neste mesmo interceptor e tentaria renovar de novo, em laco.
+  renovacaoEmCurso = axios
+    .post('/api/auth/refresh', null, { headers: { Authorization: `Bearer ${tokenAtual}` } })
+    .then(({ data }) => {
+      const novo = data?.data?.access_token
+      if (!novo) throw new Error('resposta sem token')
+      localStorage.setItem('rastor_token', novo)
+      return novo
+    })
+    .finally(() => { renovacaoEmCurso = null })
+
+  return renovacaoEmCurso
+}
+
+/**
+ * 401: tenta renovar o token uma vez antes de derrubar a sessao.
+ *
+ * ─── Por que isto existe ──────────────────────────────────────────────
+ * O token de acesso dura 60 minutos, mas pode ser renovado por ate 48 horas
+ * (JWT_REFRESH_TTL_MINUTES) — e a rota `/auth/refresh` sempre existiu no
+ * servidor. A tela nunca a chamava: no primeiro 401 ela apagava tudo e mandava
+ * para o login.
+ *
+ * Na pratica, quem estava trabalhando era posto para fora a cada hora, no meio
+ * do que estivesse fazendo, e o formulario aberto ia junto. O mecanismo para
+ * evitar isso ja estava pronto e desligado.
+ *
+ * Passada a janela de 48h, a renovacao falha e ai sim a sessao encerra — que e
+ * o comportamento certo, so que na hora certa.
+ */
 api.interceptors.response.use(
   (response) => response,
-  (error) => {
-    if (error.response?.status === 401) {
-      localStorage.removeItem('rastor_token')
-      localStorage.removeItem('rastor_user')
-      window.location.href = '/login'
+  async (error) => {
+    const requisicao = error.config
+
+    // `_jaTentou` impede o laco: se a requisicao repetida levar 401 de novo, o
+    // token novo tambem nao serve e insistir nao muda nada.
+    // No login, 401 quer dizer "senha errada" — nao "sessao vencida". Nao ha
+    // token para renovar nem sessao para encerrar, e mandar para `/login` de
+    // dentro do proprio `/login` recarrega a tela: o campo preenchido some e a
+    // mensagem "Credenciais invalidas" e apagada antes de alguem conseguir ler.
+    // Era assim desde antes desta renovacao existir.
+    if (requisicao?.url?.includes('/auth/login')) return Promise.reject(error)
+
+    if (error.response?.status !== 401 || !requisicao || requisicao._jaTentou) {
+      if (error.response?.status === 401) encerrarSessao()
+      return Promise.reject(error)
     }
-    return Promise.reject(error)
+
+    requisicao._jaTentou = true
+    try {
+      const novo = await renovarToken()
+      requisicao.headers.Authorization = `Bearer ${novo}`
+      return api(requisicao)
+    } catch {
+      encerrarSessao()
+      return Promise.reject(error)
+    }
   }
 )
 

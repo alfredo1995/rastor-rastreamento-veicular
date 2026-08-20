@@ -23,27 +23,23 @@ concurrency:
 
 jobs:
   backend:
-    name: Backend (${{ matrix.banco }})
+    name: Backend (PostgreSQL)
     runs-on: ubuntu-latest
 
-    # A mesma suite nos dois bancos. Rodar so num deles esconde justamente a
-    # classe de defeito que a migracao para PostgreSQL introduz.
-    strategy:
-      fail-fast: false
-      matrix:
-        banco: [mariadb, postgres]
+    # So PostgreSQL, por decisao do dono do sistema em 19/08/2026: e o banco de
+    # producao e o MariaDB nao recebe mais escrita.
+    #
+    # A matriz nos dois bancos existia para pegar a classe de defeito que a
+    # migracao introduziu — comparacao de texto, cast de data, ON CONFLICT.
+    # Ela cumpriu o papel: os quatro defeitos que so apareciam num dos lados
+    # foram encontrados e corrigidos.
+    #
+    # O QUE SE PERDE: se um dia alguem voltar `DB_PROVIDER` para `mysql` (o
+    # plano de volta ainda existe no compose), nada mais garante que a suite
+    # passa la. Reativar e simples — devolver a `strategy: matrix` e o servico
+    # do mariadb, que ficam no historico deste arquivo.
 
     services:
-      mariadb:
-        image: mariadb:10.11
-        env:
-          MARIADB_ROOT_PASSWORD: raiz
-          MARIADB_DATABASE: rastor
-        ports: ['3306:3306']
-        options: >-
-          --health-cmd="healthcheck.sh --connect --innodb_initialized"
-          --health-interval=5s --health-timeout=5s --health-retries=20
-
       postgres:
         image: postgres:16
         env:
@@ -57,7 +53,11 @@ jobs:
     env:
       NODE_ENV: test
       TZ: America/Sao_Paulo
-      DB_PROVIDER: ${{ matrix.banco == 'postgres' && 'postgres' || 'mysql' }}
+      DB_PROVIDER: postgres
+      # DATABASE_URL (MariaDB) continua definida porque `config/env.ts` a exige
+      # sempre (`z.string().min(1)`), independente de DB_PROVIDER: sem ela o
+      # processo nem sobe. Nao ha banco MySQL no CI — e nao precisa haver,
+      # porque com DB_PROVIDER=postgres nenhuma consulta vai para la.
       DATABASE_URL: mysql://root:raiz@127.0.0.1:3306/rastor
       DATABASE_URL_POSTGRES: postgresql://postgres:raiz@127.0.0.1:5432/rastor
       # Chaves de teste. Nao sao segredo: existem so para o processo subir.
@@ -86,12 +86,7 @@ jobs:
           npx prisma generate --schema prisma/schema.postgres.prisma
 
       - name: Criar as tabelas
-        run: |
-          if [ "$DB_PROVIDER" = "postgres" ]; then
-            npx prisma db push --schema prisma/schema.postgres.prisma --skip-generate
-          else
-            npx prisma db push --schema prisma/schema.prisma --skip-generate
-          fi
+        run: npx prisma db push --schema prisma/schema.postgres.prisma --skip-generate
 
       # Sem isto o banco tem tabelas e nenhuma linha: a suite autentica com um
       # usuario real e nao teria como entrar.
