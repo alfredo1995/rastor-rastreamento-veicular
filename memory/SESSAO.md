@@ -237,6 +237,57 @@ recurso simplesmente nao existe. So apareceu porque a rota foi testada de
 verdade, e nao so o commit conferido. **Variavel nova de ambiente exige tres
 lugares: `env.ts`, `docker-compose.yml` e o `.env` da VPS.**
 
+## Sentry (`9b302ad`) e a simulacao de alerta (`467637a`)
+
+**Sentry cobre o flanco que o vigia NAO cobre**: excecao nao tratada, 500,
+processo caindo. Feita a conta antes de instalar, ele nao teria pego NENHUM dos
+oito defeitos de 20/08 — todos eram o sistema fazendo a coisa errada
+corretamente, sem lancar nada. Sao dois lados, e por isso os dois existem.
+
+Esse flanco esta escuro: nao ha tabela `api_logs`, ninguem persiste erro de
+requisicao, e o log do container gira em 100 MB. Nao da nem para perguntar
+"quantos erros tivemos esta semana". Escuro nao e o mesmo que ruim — se o
+Sentry ficar SILENCIOSO, ja e resposta.
+
+INERTE sem `SENTRY_DSN`: o `init` nem e chamado. Colar o DSN e reiniciar liga.
+
+Tres decisoes que valem lembrar:
+
+- **Importado PRIMEIRO no `server.ts`.** O SDK instrumenta `http`, `express` e
+  o driver do banco no momento do init; carregar qualquer um antes deixa o
+  Sentry pela metade SEM NADA QUEBRAR — mesma familia da armadilha do compose.
+- **So o ramo de 500**, no `errorHandler` que ja existe. 422 e 403 sao
+  respostas PREVISTAS; manda-las para o painel faria ninguem abrir o painel.
+- **`sendDefaultPii: false`, `tracesSampleRate: 0`.** Corpo e headers carregam
+  CPF, endereco, token de integracao e o Authorization.
+
+Um `try/catch` ficou SEM COBERTURA, dito no proprio teste: so corre com o
+modulo ligado, e espionar export do SDK nao e possivel em ESM. Injetar a
+captura so para o teste ver seria desenhar o codigo para o teste.
+
+**`GET /api/health/vigia?simular=falha` responde 503 sem nada estar errado.**
+Montar alerta e nunca ve-lo disparar deixa a mesma duvida que este sistema veio
+resolver, um nivel acima: o alarme esta ligado ou so parece? Sem isso a
+resposta so vem no dia do incidente. O corpo diz `simulacao: true` e SIMULACAO
+em maiusculas — alerta de teste indistinguivel do real seria pior que nao ter
+teste. Nao grava, nao muda estado, exige o mesmo segredo. Conferido em
+producao: 200 normal, 503 simulacao, 404 sem segredo.
+
+## O CI ficou VERMELHO por tres commits e ninguem viu
+
+`require-atomic-updates` no teste do vigia (reatribuicao depois de `await`)
+entrou no `b677f1b` e derrubou o passo de Lint. As execucoes #63, #64 e #65
+falharam, e o trabalho seguiu publicando por cima — `tsc` e a suite passavam, e
+isso foi tomado como suficiente.
+
+Producao nao foi afetada (lint nao impede o `git archive`), mas CI vermelho por
+tres commits e o comeco do processo em que ninguem confia mais nele. Corrigido
+no `9b302ad`; #66 voltou a verde.
+
+**A ironia vale ficar escrita:** aconteceu durante o dia em que o assunto era
+justamente parar de depender de alguem reparar. O CI ESTAVA avisando — ninguem
+estava lendo. **Publicar nao termina no push: termina no CI verde.**
+
 ## Pendencias
 
 1. ~~`sync-cadastros` desligado~~ **LIGADO em 20/08/2026**, diariamente as
@@ -246,6 +297,13 @@ lugares: `env.ts`, `docker-compose.yml` e o `.env` da VPS.**
    `.env` da VPS (backup em `.env.bak-20260820`), e a secao de workers entrou
    no `.env.docker.example` — ela nao existia, entao servidor novo nascia com
    todos os defaults e o buraco de volta.
+2b. **Credencial NAO passa por conversa.** Em 20/08 um token de bot do Telegram
+   foi colado no chat e teve de ser revogado no BotFather (`/revoke`). O padrao
+   correto, ja usado com o `VIGIA_TOKEN`: gerar no lugar onde vai viver (VPS,
+   campo do servico) e ler de la com um comando, em vez de imprimir. Token de
+   monitor e do MONITOR — nunca precisa chegar ao RASTOR nem a quem ajuda a
+   configurar.
+
 2. **Observabilidade: metade feita.** O VIGIA existe e roda (secao acima), mas
    ele so DETECTA — quem avisa ainda nao existe. Falta o usuario criar a conta
    do monitor externo e apontar para `GET /api/health/vigia` com o header
