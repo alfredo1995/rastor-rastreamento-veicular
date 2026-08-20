@@ -47,6 +47,8 @@ export interface ResultadoDosCadastros {
    * parque de uma vez — e operacao desse tamanho nao pode acontecer calada.
    */
   montagens: { criadas: number; atualizadas: number }
+  /** Chips cujo numero ja pertencia a outro chip e por isso nao foi copiado. */
+  chips_linha_em_conflito: number
   /** Etapas que falharam, com o motivo. Uma etapa nao derruba as outras. */
   falhas: Array<{ etapa: string; motivo: string }>
 }
@@ -60,6 +62,7 @@ function vazio(): ResultadoDosCadastros {
     rastreadores: { criados: 0, atualizados: 0 },
     chips: { criados: 0, atualizados: 0 },
     montagens: { criadas: 0, atualizadas: 0 },
+    chips_linha_em_conflito: 0,
     falhas: [],
   }
 }
@@ -148,6 +151,7 @@ export async function sincronizarCadastros(
       }
       resultado.chips = { criados: d.chips_criados, atualizados: d.chips_atualizados }
       resultado.montagens = { criadas: d.montagens_criadas, atualizadas: d.montagens_atualizadas }
+      resultado.chips_linha_em_conflito = d.chips_linha_em_conflito
     })
   }
 

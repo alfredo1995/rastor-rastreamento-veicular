@@ -519,6 +519,15 @@ model chips {
   // prisma/sql/2026-08-18-chips-vinculo-rastreador.sql e o `db push` do
   // deploy o desfazia.
   @@unique([device_id], map: "uk_chips_device")
+  // ICCID identifica o chip fisico: repetido significa duas linhas do cadastro
+  // apontando para o mesmo SIM, e ninguem sabendo qual vale. A rota ja recusa,
+  // mas a sincronizacao grava direto pelo Prisma e escapa dela — o indice pega
+  // os dois caminhos. Conferido em 20/08/2026 antes de criar: 377 chips, zero
+  // duplicado, dentro e entre empresas.
+  //
+  // Fica AQUI, e nao so num .sql, porque o `db push` do deploy desfaz indice
+  // que o schema nao conhece — foi o que aconteceu com `uk_chips_device`.
+  @@unique([tenant_id, iccid], map: "uk_chips_tenant_iccid")
   @@map("chips")
 }
 

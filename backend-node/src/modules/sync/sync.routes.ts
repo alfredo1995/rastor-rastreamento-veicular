@@ -42,6 +42,8 @@ interface Contagem {
   chips_atualizados: number
   montagens_criadas: number
   montagens_atualizadas: number
+  /** Chips cujo numero ja pertencia a outro chip e por isso nao foi copiado. */
+  chips_linha_em_conflito: number
 }
 
 function contagemZerada(): Contagem {
@@ -50,6 +52,7 @@ function contagemZerada(): Contagem {
     rastreadores_criados: 0, rastreadores_atualizados: 0,
     chips_criados: 0, chips_atualizados: 0,
     montagens_criadas: 0, montagens_atualizadas: 0,
+    chips_linha_em_conflito: 0,
   }
 }
 
@@ -142,7 +145,39 @@ async function gravarDispositivo(
       where: { tenant_id: tenantId, iccid }, select: { id: true },
     })
     // O chip esta num rastreador em campo, nao em estoque.
-    const dadosChip = { ...resto, status: 'em_uso', updated_at: agora }
+    const dadosChip: Record<string, unknown> = { ...resto, status: 'em_uso', updated_at: agora }
+
+    // A LINHA de outro chip nao pode ser copiada para este.
+    //
+    // O ICCID identifica o chip e ja e conferido acima. A linha nao era: se a
+    // plataforma devolvesse o mesmo numero em dois dispositivos — troca de
+    // chip mal registrada la, ou cadastro repetido — a sincronizacao gravaria
+    // o numero nos dois, e o RASTOR passaria a ter duas linhas do cadastro
+    // dizendo ser o mesmo telefone.
+    //
+    // Isto tambem e o que torna seguro por um indice unico depois: sem esta
+    // checagem, a gravacao violaria o indice DENTRO da transacao, e como a
+    // transacao cobre a leva inteira, um chip repetido derrubaria os 403
+    // dispositivos junto. Prevenir aqui e melhor que sobreviver ao erro la.
+    //
+    // A consulta enxerga o que esta transacao ja gravou, entao pega tambem o
+    // caso de dois dispositivos da MESMA leva trazendo o mesmo numero.
+    if (typeof dadosChip.linha === 'string' && dadosChip.linha !== '') {
+      const donoDaLinha = await tx.chips.findFirst({
+        where: {
+          tenant_id: tenantId,
+          linha: dadosChip.linha as string,
+          ...(chipExistente ? { id: { not: chipExistente.id } } : {}),
+        },
+        select: { id: true },
+      })
+      if (donoDaLinha) {
+        // O resto do chip entra normalmente: perder o cadastro inteiro por
+        // causa de um campo seria pior que ficar sem o numero.
+        delete dadosChip.linha
+        c.chips_linha_em_conflito++
+      }
+    }
     if (chipExistente) {
       await tx.chips.update({ where: { id: chipExistente.id }, data: somenteOPreenchido(dadosChip) })
       chipId = chipExistente.id
@@ -681,6 +716,14 @@ syncRouter.post('/sync/execute', async (req, res, next) => {
       created: c.montagens.criadas,
       updated: c.montagens.atualizadas,
       label: 'Montagens (rastreador no veiculo)',
+    }
+    // Aparece so quando houve conflito: linha zerada em toda rodada normal
+    // viraria ruido e faria ninguem ler quando importasse.
+    if (c.chips_linha_em_conflito > 0) {
+      results.chips_linha_em_conflito = {
+        total: c.chips_linha_em_conflito,
+        label: 'Chips cujo numero ja pertencia a outro chip (numero nao copiado)',
+      }
     }
     if (c.falhas.length > 0) results.falhas = c.falhas
 
