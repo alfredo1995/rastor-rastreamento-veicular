@@ -73,9 +73,28 @@ export default function Devices() {
         rotulo: '+ Nao esta na lista? Criar modelo...',
         titulo: 'Novo modelo',
         ajuda: 'Entra no catalogo da sua empresa e ja fica escolhido aqui.',
+        // Quatro campos, um obrigatorio. O caminho rapido continua rapido:
+        // quem so quer o nome digita e cria.
+        //
+        // `protocolo` esta aqui porque `docs/13` decidiu que deduzi-lo pelo
+        // nome do modelo e PIOR do que deixar vazio — ou seja, nao ha conserto
+        // automatico depois. O unico momento barato de perguntar e agora, com
+        // o aparelho na mao. Nao perguntar aqui fabrica de novo os 12 modelos
+        // sem protocolo que a sincronizacao ja deixou para tras.
+        //
+        // `variante` ficou de fora: repete o nome na maioria dos casos e
+        // transformaria o atalho num segundo formulario longo.
         campos: [
           { key: 'nome', label: 'Modelo', required: true, placeholder: 'Ex: ST-310U' },
           { key: 'fabricante', label: 'Fabricante', placeholder: 'Ex: SUNTECH' },
+          // Minusculo: o catalogo veio da plataforma assim (`queclink`,
+          // `gt06`, `watch`). `GT06` a mao ficaria ao lado de `gt06`.
+          { key: 'protocolo', label: 'Protocolo', placeholder: 'Ex: suntech', caixa: 'baixa' },
+          { key: 'tipo', label: 'Tipo', type: 'select', options: [
+            { value: 'veiculo', label: 'Veiculo' },
+            { value: 'pessoal', label: 'Pessoal / TAG' },
+            { value: 'carga', label: 'Carga' },
+          ]},
         ],
         criar: async (dados) => {
           await api.post('/device-models', dados)

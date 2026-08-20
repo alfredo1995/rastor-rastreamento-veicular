@@ -26,6 +26,23 @@ import { getStatusBadge, Toast } from '../utils/ui'
 const VALOR_CRIAR_OPCAO = '__criar_nova_opcao__'
 
 /**
+ * Caixa do texto digitado no mini-formulario de criar opcao.
+ *
+ * `alta` e o padrao do painel inteiro e existe para o catalogo nao ganhar
+ * "Suntech", "SUNTECH" e "suntech" como tres coisas diferentes — foi assim
+ * que o parque chegou a 22 grafias de modelo.
+ *
+ * `baixa` NAO e capricho: protocolo no catalogo e minusculo (`queclink`,
+ * `gt06`, `watch`, vindos da plataforma). Gravar `GT06` a mao poria o mesmo
+ * protocolo escrito de duas formas lado a lado na tela de Modelos.
+ */
+function aplicarCaixa(texto, caixa) {
+  if (caixa === 'original') return texto
+  const limpo = removeAccents(texto)
+  return caixa === 'baixa' ? limpo.toLowerCase() : limpo.toUpperCase()
+}
+
+/**
  * `avisoDeExclusao(item)` deixa a pagina contar a verdade quando "excluir" nao
  * quer dizer apagar. Devolve `{ titulo, aviso }` ou nada, para manter o texto
  * padrao — que serve as 20 outras telas e nao muda.
@@ -84,10 +101,17 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
     setSalvandoOpcao(true)
     setErroNovaOpcao('')
     try {
+      // Campo opcional em branco nao vai. Quem nunca digitou ja nao esta no
+      // objeto; isto pega quem digitou e apagou, que enviaria "" e gravaria
+      // string vazia onde o certo e nao ter valor nenhum.
+      const preenchidos = Object.fromEntries(
+        Object.entries(dadosNovaOpcao).filter(([, v]) => String(v ?? '').trim() !== '')
+      )
+
       // `criar` devolve o VALOR que deve ficar escolhido. Quem sabe qual e o
       // valor e a tela que configurou o campo — aqui nao se supoe que seja o
       // `id`, porque em Rastreadores o seletor guarda o NOME do modelo.
-      const valor = await cfg.criar(dadosNovaOpcao)
+      const valor = await cfg.criar(preenchidos)
       if (valor) handleField(campoCriando.key, valor)
       setCampoCriando(null)
       setDadosNovaOpcao({})
@@ -831,22 +855,27 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
                   {(campoCriando.criarOpcao?.campos || []).map(c => (
                     <div key={c.key} className="ios-form-row">
                       <label>{c.label}{c.required && ' *'}</label>
-                      <input
-                        type="text"
-                        value={dadosNovaOpcao[c.key] || ''}
-                        placeholder={c.placeholder || ''}
-                        autoFocus={c.required}
-                        onChange={e => {
-                          // Mesma regra do resto do painel: texto entra sem
-                          // acento e em maiuscula, senao o catalogo ganha
-                          // "Suntech", "SUNTECH" e "Suntech" como coisas
-                          // diferentes.
-                          const v = c.preservarTexto
-                            ? e.target.value
-                            : removeAccents(e.target.value).toUpperCase()
-                          setDadosNovaOpcao(prev => ({ ...prev, [c.key]: v }))
-                        }}
-                      />
+                      {c.type === 'select' ? (
+                        <select
+                          value={dadosNovaOpcao[c.key] || ''}
+                          onChange={e => setDadosNovaOpcao(prev => ({ ...prev, [c.key]: e.target.value }))}
+                        >
+                          <option value="">Selecione</option>
+                          {(c.options || []).map(o => (
+                            <option key={o.value} value={o.value}>{o.label}</option>
+                          ))}
+                        </select>
+                      ) : (
+                        <input
+                          type="text"
+                          value={dadosNovaOpcao[c.key] || ''}
+                          placeholder={c.placeholder || ''}
+                          autoFocus={c.required}
+                          onChange={e => {
+                            setDadosNovaOpcao(prev => ({ ...prev, [c.key]: aplicarCaixa(e.target.value, c.caixa) }))
+                          }}
+                        />
+                      )}
                     </div>
                   ))}
                 </div>
