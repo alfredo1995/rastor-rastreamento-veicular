@@ -428,15 +428,23 @@ estava lendo. **Publicar nao termina no push: termina no CI verde.**
    no `.env.docker.example` — ela nao existia, entao servidor novo nascia com
    todos os defaults e o buraco de volta.
 
-2. **Monitor externo: NAO ter e decisao consciente, tomada em 20/08.**
-   Detectar e avisar estao feitos (vigia + Telegram, conferidos ponta a ponta).
-   O usuario avaliou o monitor externo e decidiu deixar para depois, com o
-   raciocinio certo: os oito defeitos do dia aconteceram com o sistema NO AR, e
-   esse e justamente o caso que o vigia cobre.
+2. **API MORTA nao avisa ninguem — ADIADO, para fazer.** O usuario confirmou
+   em 20/08 que quer resolver, so nao naquele momento. Nao e decisao de nao
+   ter: e fila.
 
-   **O risco que fica, declarado:** sistema fora do ar nao avisa nada. O
-   silencio do bot continua ambiguo — pode ser "tudo bem" ou "morreu", e a
-   descoberta volta a ser por reclamacao.
+   Detectar e avisar estao feitos para o sistema NO AR (vigia + Telegram,
+   conferidos ponta a ponta). O buraco e quando a API morre: o vigia roda
+   DENTRO dela, entao morre junto, e o silencio do bot fica ambiguo — pode ser
+   "tudo bem" ou "morreu".
+
+   **NAO E HIPOTESE.** Aconteceu no mesmo dia: uma string vazia em `SMTP_PORT`
+   derrubou a API por ~3 minutos (secao acima) e NENHUM alerta saiu. O que
+   salvou foi ter alguem olhando a tela — exatamente o que este trabalho quer
+   eliminar. Na proxima pode ser as 3h da manha.
+
+   Cobertura PARCIAL ja existente: `scripts/vigia.sh` roda no host (fora do
+   container) a cada 5 min e pegaria em ate um ciclo — mas morre junto se a VPS
+   inteira cair.
 
    Quando quiser fechar, o caminho ja esta pronto e leva 5 min:
    monitor gratuito apontado para `https://painel.rastor.com.br/api/health`
