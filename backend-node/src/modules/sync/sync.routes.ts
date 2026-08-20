@@ -40,6 +40,8 @@ interface Contagem {
   rastreadores_atualizados: number
   chips_criados: number
   chips_atualizados: number
+  montagens_criadas: number
+  montagens_atualizadas: number
 }
 
 function contagemZerada(): Contagem {
@@ -47,6 +49,7 @@ function contagemZerada(): Contagem {
     veiculos_criados: 0, veiculos_atualizados: 0,
     rastreadores_criados: 0, rastreadores_atualizados: 0,
     chips_criados: 0, chips_atualizados: 0,
+    montagens_criadas: 0, montagens_atualizadas: 0,
   }
 }
 
@@ -204,6 +207,77 @@ async function gravarDispositivo(
       where: { id: chipId },
       data: { device_id: deviceId, updated_at: agora },
     })
+  }
+
+  // A MONTAGEM: qual rastreador esta em qual veiculo.
+  //
+  // Ate aqui esta funcao gravava o veiculo, o rastreador e o chip, ligava
+  // chip -> rastreador logo acima, e ia embora sem ligar rastreador ->
+  // VEICULO. Como `devices` nao tem coluna de veiculo, `device_assignments` e
+  // a UNICA fonte desse vinculo: sem a linha, ele nao existe em lugar nenhum.
+  //
+  // O estrago em producao: 403 veiculos e 403 rastreadores `instalado`, boa
+  // parte comunicando agora, e UMA montagem — a unica feita a mao na tela. A
+  // tela "Montar Veiculo" mostrava 1 de 403 e parecia nao estar carregando.
+  //
+  // Pior que a tela vazia: `available` oferece para montar todo veiculo sem
+  // vinculo ativo, entao os 402 apareciam como disponiveis. Montar um deles de
+  // novo poria o mesmo IMEI ou chip em duas montagens.
+  //
+  // Nao ha adivinhacao aqui: veiculo e rastreador saem do MESMO dispositivo da
+  // plataforma, no mesmo `m`. A plataforma sempre soube o par; era o RASTOR
+  // que nao anotava.
+  if (deviceId !== null) {
+    // Troca em campo e o caso normal, e ela chega aqui como conflito: o mesmo
+    // rastreador aparecendo noutro veiculo, ou este veiculo com outro
+    // rastreador. Soltar antes mantem no maximo um vinculo ativo de cada lado
+    // — mesma precaucao que o bloco de chip acima toma pelo UNIQUE.
+    const soltos = await tx.device_assignments.updateMany({
+      where: {
+        tenant_id: tenantId,
+        status: 'ativo',
+        OR: [
+          { device_id: deviceId, vehicle_id: { not: vehicleId } },
+          { vehicle_id: vehicleId, device_id: { not: deviceId } },
+        ],
+      },
+      data: { status: 'removido', data_remocao: agora, updated_at: agora },
+    })
+    c.montagens_atualizadas += soltos.count
+
+    // Idempotente de proposito: a sincronizacao roda de novo todo dia, e sem
+    // esta busca cada rodada empilharia uma montagem nova para o mesmo par.
+    const jaMontado = await tx.device_assignments.findFirst({
+      where: { tenant_id: tenantId, vehicle_id: vehicleId, device_id: deviceId, status: 'ativo' },
+      select: { id: true },
+    })
+
+    if (jaMontado) {
+      // Existe (montagem feita a mao, ou rodada anterior): so acerta o chip,
+      // que pode ter sido trocado no aparelho.
+      await tx.device_assignments.update({
+        where: { id: jaMontado.id },
+        data: { chip_id: chipId, updated_at: agora },
+      })
+      c.montagens_atualizadas++
+    } else {
+      await tx.device_assignments.create({
+        data: {
+          tenant_id: tenantId,
+          vehicle_id: vehicleId,
+          device_id: deviceId,
+          chip_id: chipId,
+          // A data que a plataforma informa. Sem ela fica nulo em vez de
+          // "hoje": o rastreador foi instalado quando foi, e carimbar a data
+          // da sincronizacao inventaria um fato que ninguem verificou.
+          data_instalacao: m.rastreador?.data_instalacao ?? null,
+          status: 'ativo',
+          created_at: agora,
+          updated_at: agora,
+        },
+      })
+      c.montagens_criadas++
+    }
   }
 
   return {
