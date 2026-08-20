@@ -356,6 +356,16 @@ estava lendo. **Publicar nao termina no push: termina no CI verde.**
    monitor gratuito apontado para `https://painel.rastor.com.br/api/health`
    (rota PUBLICA, sem header — nao exige plano pago). Conta criada no
    UptimeRobot em 20/08, sem monitor configurado.
+
+   **Destinatarios ja definidos pelo usuario (20/08):** alfredogomes1995@gmail.com,
+   s5willianmax@gmail.com, suporte@trackmax.com.br. E-mail e GRATUITO no
+   UptimeRobot — dispensa servidor de Discord, webhook e integracao paga, que
+   foi o que travou a montagem no dia.
+
+   **Por que e-mail no MONITOR e nao no vigia:** e-mail mandado pelo RASTOR tem
+   o mesmo ponto cego do Telegram — se a API cai, nenhum dos dois sai. Seria
+   redundancia de canal, nao cobertura de falha nova, e ainda exigiria SMTP,
+   que o sistema nao tem configurado.
    **Achados da tentativa, para nao refazer:** a integracao de TELEGRAM la e
    paga; DISCORD e gratuita, mas exige criar servidor + webhook; e-mail e
    gratuito e resolve. Alternativa melhor se um dia incomodar: *dead man's
