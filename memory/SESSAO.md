@@ -341,24 +341,39 @@ estava lendo. **Publicar nao termina no push: termina no CI verde.**
    `.env` da VPS (backup em `.env.bak-20260820`), e a secao de workers entrou
    no `.env.docker.example` — ela nao existia, entao servidor novo nascia com
    todos os defaults e o buraco de volta.
-2b. **Credencial NAO passa por conversa.** Em 20/08 um token de bot do Telegram
+
+2. **Monitor externo: NAO ter e decisao consciente, tomada em 20/08.**
+   Detectar e avisar estao feitos (vigia + Telegram, conferidos ponta a ponta).
+   O usuario avaliou o monitor externo e decidiu deixar para depois, com o
+   raciocinio certo: os oito defeitos do dia aconteceram com o sistema NO AR, e
+   esse e justamente o caso que o vigia cobre.
+
+   **O risco que fica, declarado:** sistema fora do ar nao avisa nada. O
+   silencio do bot continua ambiguo — pode ser "tudo bem" ou "morreu", e a
+   descoberta volta a ser por reclamacao.
+
+   Quando quiser fechar, o caminho ja esta pronto e leva 5 min:
+   monitor gratuito apontado para `https://painel.rastor.com.br/api/health`
+   (rota PUBLICA, sem header — nao exige plano pago). Conta criada no
+   UptimeRobot em 20/08, sem monitor configurado.
+   **Achados da tentativa, para nao refazer:** a integracao de TELEGRAM la e
+   paga; DISCORD e gratuita, mas exige criar servidor + webhook; e-mail e
+   gratuito e resolve. Alternativa melhor se um dia incomodar: *dead man's
+   switch* (Healthchecks.io e afins) — o RASTOR PULSA para fora a cada rodada
+   do vigia, e a ausencia do pulso e que dispara. Inverte a direcao e dispensa
+   rota publica.
+
+3. **Sentry**: `SENTRY_DSN` no `.env` da VPS e recriar a api. Codigo pronto e
+   inerte desde `9b302ad`; falta so a conta.
+4. **Credencial NAO passa por conversa.** Em 20/08 um token de bot do Telegram
    foi colado no chat e teve de ser revogado no BotFather (`/revoke`). O padrao
    correto, ja usado com o `VIGIA_TOKEN`: gerar no lugar onde vai viver (VPS,
    campo do servico) e ler de la com um comando, em vez de imprimir. Token de
    monitor e do MONITOR — nunca precisa chegar ao RASTOR nem a quem ajuda a
    configurar.
 
-2. **Observabilidade: falta so o monitor externo.** Detectar e avisar estao
-   FEITOS — vigia + Telegram, conferidos ponta a ponta em 20/08. O que falta e
-   o unico caso que o Telegram nao cobre: **sistema fora do ar**, quando a API
-   caida nao manda nada e o silencio parece "tudo bem".
-   Basta um monitor gratuito apontado para `https://painel.rastor.com.br/api/health`
-   — rota PUBLICA, sem header nenhum, entao some a exigencia de plano pago que
-   complicava o plano anterior. Notificar no mesmo bot do Telegram.
-   Continua faltando **Sentry**: `SENTRY_DSN` no `.env` da VPS e recriar a api.
-   O codigo ja esta pronto e inerte.
-3. Continua uma so replica da API (dois agendadores se houvesse duas).
-4. **Grafia de operadora nos chips, aguardando decisao de negocio.** 377 chips
+5. Continua uma so replica da API (dois agendadores se houvesse duas).
+6. **Grafia de operadora nos chips, aguardando decisao de negocio.** 377 chips
    com NOVE grafias para tres operadoras: `CHIP MAX` 216, `ALGAR` 145,
    `TRACKMAX` 5 (esse e o fornecedor, nao a operadora), `MAX` 4, `CHIP MAX 4G`
    2, e `CHIP MAX BRASIL` / `ALGAR/CHIP MAX` / `CHIP MAX/ALGAR` / `AAAA` com 1
@@ -366,17 +381,17 @@ estava lendo. **Publicar nao termina no push: termina no CI verde.**
    seletor fechou a torneira; o passivo NAO foi reescrito de proposito.
    Lista com ICCID de cada caso em `Downloads/rastor-grafias-operadora-2026-08-20.csv`
    (nao versionado: dado de cliente real).
-5. **8 chips com ICCID fora do padrao de 19-20 digitos**, sendo 6 com o IMEI do
+7. **8 chips com ICCID fora do padrao de 19-20 digitos**, sendo 6 com o IMEI do
    rastreador gravado no campo (cinco deles hexadecimais de 12 digitos, que sao
    identificador TrackMax e nao ICCID). Os outros 2 tem um digito a mais ou a
    menos.
-6. **Duas linhas iguais em `pacotes_mb`**: `10MB COMPARTILHADO`, R$ 5,99 nas
+8. **Duas linhas iguais em `pacotes_mb`**: `10MB COMPARTILHADO`, R$ 5,99 nas
    duas.
-7. **O layout do seletor so da para conferir com veiculo disponivel.** A
+9. **O layout do seletor so da para conferir com veiculo disponivel.** A
    correcao `7bcf004` esta em producao, mas la a tela Montar Veiculo nao lista
    nada desde que os 403 foram vinculados. Reaparece assim que alguem desmontar
    um veiculo. Foi verificada no ambiente local, com 137 opcoes.
-8. **A rotina cloud do `/schedule` NAO serve para conferir producao.** Ela roda
+10. **A rotina cloud do `/schedule` NAO serve para conferir producao.** Ela roda
    isolada na nuvem da Anthropic, sem a chave SSH desta maquina — e a checagem
    depende de `ssh rastor-tec` para ler log do container e contar no Postgres.
    De fora so ha `/api/health`, que nao diz nada sobre a sincronizacao. Isso
