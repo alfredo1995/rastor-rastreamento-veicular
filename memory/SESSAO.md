@@ -125,6 +125,65 @@ APN guarda o ENDERECO (`trackmax.br`), nao o apelido (`CHIPMAX`).
 **Dado inserido em producao:** tecnologias `4G` (LTE), `3G` (WCDMA/HSPA) e `2G`
 (GPRS/EDGE) para o tenant 2, com `WHERE NOT EXISTS`. Sequencia conferida.
 
+## Fim do dia: chips, e uma regressao minha
+
+**Linha e ICCID: formato e unicidade (`032a2a9`).** A linha era gravada com
+mascara — "(11) 98755-2412" — que nao serve para discar nem para casar com a
+plataforma, e faz o mesmo numero parecer dois. Virou o padrao internacional so
+com digito, teto de 13; ICCID so digito, teto de 20. E os dois passaram a ser
+UNICOS: antes, repetido era aceito. Chip duplicado nao da erro na hora — da
+depois, quando duas linhas do cadastro apontam para o mesmo SIM e ninguem sabe
+qual vale.
+
+MEDIDO ANTES de impor: 377 chips, 0 duplicado de qualquer um dos dois, 371
+linhas ja com 13 digitos, 6 mais curtas. As 6 nao sao rejeitadas pelo teto.
+
+**A regressao (`dcf768c`).** Por o formato no schema de EDICAO deixou 7 chips
+antigos impossiveis de salvar: abrir para trocar a OPERADORA era recusado por
+causa de um campo intocado, com a mensagem crua do zod em ingles. A regra
+passou a impedir o trabalho em vez de melhorar o dado.
+
+Corrigido: formato vale para o que MUDA, valor intocado passa. Sanitizar o
+antigo ao carregar seria pior — `F4786E0F5641` sem as letras vira um numero que
+nao identifica nada.
+
+**Licao:** o teste original nao pegou porque editava um chip que EU tinha
+criado, ja no padrao. O caso real era chip ANTIGO sendo editado por outro
+motivo. Teste de caminho feliz com dado proprio nao cobre passivo.
+
+**Indice unico (`14aa480`).** Ordem pedida pelo usuario: primeiro a
+sincronizacao aguentar o conflito, depois o indice. Ela grava a LINHA e nunca
+conferia se o numero ja era de outro chip — e a violacao aconteceria DENTRO da
+transacao que cobre a leva inteira, derrubando os 403 dispositivos por causa de
+um. Agora o numero em conflito nao e copiado (o resto do chip entra) e a rodada
+informa quantas vezes ocorreu.
+
+`@@unique([tenant_id, iccid])` nos DOIS schemas do Prisma, nao so no .sql: o
+`db push` do deploy desfaz indice que o schema nao conhece — ja aconteceu com
+`uk_chips_device`. Provado em producao com INSERT direto: recusado. Provado no
+CI: criado do zero a partir do schema, seed passa por cima.
+
+A LINHA nao ganhou indice, e e decisao: e opcional, e indice unico comum
+trataria varios vazios como colisao. O certo seria PARCIAL, que o Prisma nao
+declara.
+
+**Lista do seletor abrindo fora do modal (`7bcf004`).** Relatado como "tem que
+clicar fora para listar os clientes". Nao era o clique: `.ios-form-row select`
+tinha `flex: 1` sem `min-width: 0`, e item de flex nao encolhe abaixo do
+proprio conteudo — que num `<select>` e a OPCAO MAIS LONGA. Medido na tela: com
+137 opcoes, seletor de 509px num modal de 520, transbordando 129px; a lista
+nativa acompanha a largura dele e ia parar fora da caixa.
+
+E a MESMA armadilha que ja tinha mordido o `.app-main`, documentada no proprio
+`cupertino.css`, num lugar que ninguem tinha ligado ao outro. Vale para TODO
+`.ios-form-row`.
+
+**Teste que falhava de vez em quando (`88920da`).** As duas suites de auth
+compartilham `rate_limits` e o vitest roda ARQUIVOS em paralelo: o `beforeEach`
+de uma zerava o contador que a outra montava. A limpeza passou a preservar
+203.0.113.0/24 (TEST-NET-3), de onde a outra simula os IPs. Nao era do codigo
+de hoje — so ficou visivel porque a suite ficou ~50s mais lenta.
+
 ## Pendencias
 
 1. ~~`sync-cadastros` desligado~~ **LIGADO em 20/08/2026**, diariamente as
@@ -153,6 +212,16 @@ APN guarda o ENDERECO (`trackmax.br`), nao o apelido (`CHIPMAX`).
    menos.
 6. **Duas linhas iguais em `pacotes_mb`**: `10MB COMPARTILHADO`, R$ 5,99 nas
    duas.
+7. **O layout do seletor so da para conferir com veiculo disponivel.** A
+   correcao `7bcf004` esta em producao, mas la a tela Montar Veiculo nao lista
+   nada desde que os 403 foram vinculados. Reaparece assim que alguem desmontar
+   um veiculo. Foi verificada no ambiente local, com 137 opcoes.
+8. **A rotina cloud do `/schedule` NAO serve para conferir producao.** Ela roda
+   isolada na nuvem da Anthropic, sem a chave SSH desta maquina — e a checagem
+   depende de `ssh rastor-tec` para ler log do container e contar no Postgres.
+   De fora so ha `/api/health`, que nao diz nada sobre a sincronizacao. Isso
+   reforca a pendencia 2: o certo e o sistema AVISAR, nao alguem lembrar de
+   conferir.
 
 ---
 
