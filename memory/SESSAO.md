@@ -88,6 +88,43 @@ Tambem: CI so em PostgreSQL (a matriz nos dois bancos cumpriu o papel) e o
 aviso de exclusao em Modelos de Rastreador passou a dizer o que o backend
 realmente faz.
 
+## Tarde: as telas de cadastro
+
+**Tabelas cortadas (`7c0e47e`, `d993cb9`).** Clientes usava `.ios-table-wrapper`
+direto — a classe ESCONDE a barra de rolagem porque quem navega sao as setas do
+`TableScroller`, que a tela nao usava: barra escondida, seta nenhuma. Empresas e
+Planos da Plataforma estavam pior, com `overflow: visible`, que nao rola nem
+corta. As 7 telas que faltavam passaram a usar o `TableScroller`; agora as 27
+andam para o lado do mesmo jeito.
+
+**Criar a opcao que falta sem largar o formulario (`502b1b3`, `76e9353`).**
+`criarOpcao` no `CrudPage`: qualquer seletor de qualquer tela ganha um item
+"+ criar" que abre mini-modal, grava, recarrega a lista e ja deixa escolhido.
+Tres coisas fazem funcionar — o item e ACAO e nao valor (senao `__criar__`
+seria salvo no campo), recarregar ANTES de devolver (senao o select fica com
+valor sem `option` e aparece vazio, com o dado gravado), e `zIndex: 1100`
+(senao nasce atras do formulario que o abriu).
+
+**Seletor nao pode apagar o que ja existe (`32e6dc0`).** `opcoesDoCampo()`: se
+o valor atual nao esta no cadastro, ele entra como opcao rotulada "(fora do
+cadastro)". Sem isso, trocar texto livre por seletor apaga dado em silencio —
+364 rastreadores tinham `tecnologia = 4G` e o cadastro so tinha "GSM M2M".
+
+**Status do formulario existia so no papel (`89ee5e0`).** O formulario oferecia
+`livre`, `vinculado`, `bancada`, `com_tecnico`, `enviado_instalacao` — cinco
+estados que NADA grava ou filtra — e nao oferecia `instalado`, que e o dos 403.
+Editar qualquer rastreador abria o Status em branco. O conserto nao foi trocar
+a lista errada pela certa: foi parar de ter DUAS. `opcoesDeStatus()` deriva as
+opcoes do formulario dos mesmos filtros dos cartoes.
+
+**Campos vindos do cadastro.** Rastreadores: Tecnologia e Fornecedor.
+Chips (`cb4ef20`): Operadora, Fornecedor, Pacote de Dados e APN. Escolher o
+pacote preenche o Valor a partir do cadastro, SO SE estiver vazio (`aoEscolher`).
+APN guarda o ENDERECO (`trackmax.br`), nao o apelido (`CHIPMAX`).
+
+**Dado inserido em producao:** tecnologias `4G` (LTE), `3G` (WCDMA/HSPA) e `2G`
+(GPRS/EDGE) para o tenant 2, com `WHERE NOT EXISTS`. Sequencia conferida.
+
 ## Pendencias
 
 1. ~~`sync-cadastros` desligado~~ **LIGADO em 20/08/2026**, diariamente as
@@ -102,6 +139,20 @@ realmente faz.
    mesmo padrao da fila de WhatsApp parada por tres meses. Um alerta de
    "veiculos ativos sem vinculo > 0" teria denunciado em agosto.
 3. Continua uma so replica da API (dois agendadores se houvesse duas).
+4. **Grafia de operadora nos chips, aguardando decisao de negocio.** 377 chips
+   com NOVE grafias para tres operadoras: `CHIP MAX` 216, `ALGAR` 145,
+   `TRACKMAX` 5 (esse e o fornecedor, nao a operadora), `MAX` 4, `CHIP MAX 4G`
+   2, e `CHIP MAX BRASIL` / `ALGAR/CHIP MAX` / `CHIP MAX/ALGAR` / `AAAA` com 1
+   cada. O catalogo tem `CHIPMAX`, sem espaco — por isso os 216 nao casam. O
+   seletor fechou a torneira; o passivo NAO foi reescrito de proposito.
+   Lista com ICCID de cada caso em `Downloads/rastor-grafias-operadora-2026-08-20.csv`
+   (nao versionado: dado de cliente real).
+5. **8 chips com ICCID fora do padrao de 19-20 digitos**, sendo 6 com o IMEI do
+   rastreador gravado no campo (cinco deles hexadecimais de 12 digitos, que sao
+   identificador TrackMax e nao ICCID). Os outros 2 tem um digito a mais ou a
+   menos.
+6. **Duas linhas iguais em `pacotes_mb`**: `10MB COMPARTILHADO`, R$ 5,99 nas
+   duas.
 
 ---
 
