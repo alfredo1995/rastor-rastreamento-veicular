@@ -175,7 +175,23 @@ const schema = z.object({
    * A porta decide o modo — 465 e SSL direto, 587 e STARTTLS.
    */
   SMTP_HOST: z.string().optional(),
-  SMTP_PORT: z.coerce.number().int().positive().optional(),
+  /**
+   * VAZIO tem de virar AUSENTE, e nao zero.
+   *
+   * O `docker-compose.yml` enumera as variaveis uma a uma e passa
+   * `${SMTP_PORT:-}` — que, sem valor no .env, chega como STRING VAZIA. Com
+   * `z.coerce.number()` isso vira 0, o `.positive()` recusa, e o processo NAO
+   * SOBE. Foi o que derrubou a producao em 20/08: a validacao de ambiente e a
+   * primeira coisa que roda, entao o erro nao aparece como falha de e-mail —
+   * aparece como API em restart infinito.
+   *
+   * Vale para toda variavel NUMERICA opcional passada pelo compose. As de
+   * texto nao sofrem: string vazia e um valor valido para elas.
+   */
+  SMTP_PORT: z.preprocess(
+    (v) => (v === '' || v === undefined ? undefined : v),
+    z.coerce.number().int().positive().optional()
+  ),
   SMTP_USER: z.string().optional(),
   SMTP_PASS: z.string().optional(),
   /** Remetente. Vazio usa o proprio SMTP_USER. */
