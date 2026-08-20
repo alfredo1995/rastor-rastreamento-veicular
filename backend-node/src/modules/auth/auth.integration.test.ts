@@ -57,7 +57,20 @@ beforeAll(async () => {
 // Zerar os contadores antes de cada caso isola o que aqui se quer verificar;
 // o limite em si e testado em auth.ratelimit.test.ts.
 beforeEach(async () => {
-  await prisma.$executeRaw`DELETE FROM rate_limits WHERE action IN ('login_ip','login_email')`
+  // Menos a faixa 203.0.113.x, que e de `auth.ratelimit.test.ts`.
+  //
+  // O vitest roda ARQUIVOS em paralelo, e as duas suites compartilham a tabela
+  // `rate_limits`. Enquanto este `beforeEach` apagava tudo, ele zerava no meio
+  // do caminho o contador que a outra suite estava montando — la o 6o login
+  // devia dar 429 e vinha 401. Falhava as vezes, conforme a ordem de execucao,
+  // que e o pior tipo de teste vermelho: some quando alguem vai investigar.
+  //
+  // 203.0.113.0/24 e TEST-NET-3, reservada para documentacao: nenhum IP real
+  // cai ai, entao ignorar a faixa nao deixa lixo de verdade para tras.
+  await prisma.$executeRaw`
+    DELETE FROM rate_limits
+    WHERE action IN ('login_ip','login_email')
+      AND identifier NOT LIKE '203.0.113.%'`
 })
 
 afterAll(async () => {

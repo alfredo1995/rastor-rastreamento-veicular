@@ -30,7 +30,15 @@ async function tentar(senha: string, ip: string) {
   return res.statusCode
 }
 
-/** IP unico por teste para os contadores nao vazarem entre casos. */
+/**
+ * IP unico por teste para os contadores nao vazarem entre casos.
+ *
+ * A faixa e 203.0.113.0/24 (TEST-NET-3, reservada para documentacao) e isso
+ * NAO e detalhe: `auth.integration.test.ts` limpa `rate_limits` no seu
+ * `beforeEach`, e as duas suites rodam em paralelo. La a limpeza preserva esta
+ * faixa de proposito. Trocar o prefixo daqui sem trocar la de volta faz o teste
+ * do 429 falhar de vez em quando, conforme a ordem de execucao.
+ */
 let seq = 0
 const novoIp = () => `203.0.113.${(++seq % 250) + 1}`
 
