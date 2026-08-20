@@ -4,6 +4,104 @@ description: Estado da conversa, mudancas recentes, proximos passos pendentes. A
 type: project
 ---
 
+# Sessao 2026-08-20 - A montagem que nunca foi gravada
+
+## O que o CEO viu
+
+A tela "Montar Veiculo" mostrava **1 montagem**. O parque tem **403 veiculos e
+403 rastreadores `instalado`**, boa parte comunicando naquele momento. A
+conclusao natural era "a tela nao esta carregando" — e estava errada. A tela
+mostrava fielmente o que havia no banco: uma linha.
+
+## A causa
+
+`gravarDispositivo` (`sync.routes.ts`) grava veiculo, rastreador e chip na
+mesma transacao e liga **chip -> rastreador**. So o vinculo **rastreador ->
+VEICULO** ficava de fora: a funcao terminava devolvendo os tres ids sem ligar
+dois deles.
+
+**`device_assignments` e a UNICA fonte desse vinculo.** `devices` NAO tem
+coluna de veiculo. Sem a linha, a informacao "este rastreador esta neste
+veiculo" nao existe em lugar nenhum do sistema. Quem for procurar isso de novo:
+so ha essa tabela.
+
+Sincronizacao, importacao em lote e migracao nunca criaram essa linha. As duas
+unicas portas eram a montagem manual na tela e `POST /devices/{id}/assign`.
+
+## A metade silenciosa, pior que a tela vazia
+
+`available` (`vehicle-assembly.service.ts:60`) oferece para montar **todo
+veiculo sem vinculo ativo**. Logo os 402 com rastreador instalado apareciam
+como disponiveis. Montar um deles poria o mesmo IMEI ou chip em duas montagens
+ativas. Ninguem tinha reparado.
+
+## O conserto
+
+| Commit | O que faz |
+|---|---|
+| `f0f003f` | sincronizacao grava o vinculo; idempotente; troca em campo encerra o antigo antes de abrir o novo |
+| `0a78c40` | a rodada informa quantas montagens criou (`created`/`updated`, que e o que o painel le) |
+
+Nao houve adivinhacao: veiculo e rastreador saem do MESMO dispositivo da
+plataforma, no mesmo objeto mapeado. A plataforma sempre soube o par.
+
+Quatro testes novos em `sync.montagem.integration.test.ts`. **Conferido que
+falham sem a correcao e passam com ela** — o caso 4 e a reclamacao do usuario
+escrita como teste (veiculo montado para de ser oferecido para montar).
+
+## Producao, conferida depois
+
+403 montagens ativas = 403 veiculos = 403 rastreadores `instalado`. Zero
+duplicados dos dois lados, zero orfas, zero registros `removido` (a montagem
+manual do AXT7902 foi reconhecida e atualizada, nao duplicada — a idempotencia
+valeu no caso real). 381 com chip; os 22 sem sao os que a plataforma nao
+informa ICCID. Veiculos ainda oferecidos como disponiveis: **0**.
+
+## Decisoes que valem lembrar
+
+- **Recuperacao pelo mesmo caminho que roda todo dia, nao por script avulso.**
+  Corrigir a sincronizacao e roda-la de novo trouxe os 402 vinculos da origem.
+  Script de uma vez so e codigo que ninguem testa e executa uma unica vez,
+  direto em producao.
+- **Operacao grande nao pode ser calada.** A resposta da sincronizacao nao
+  mencionava montagens; 402 linhas nasceriam sem aparecer na tela de quem
+  clicou. Virou commit proprio (`0a78c40`).
+- **A automacao do Chrome nao serve para o clique final neste painel.**
+  Navegar e ler funcionam; despachar evento de mouse congela o renderer (CDP
+  timeout) e ainda deixa a aba morta — o clique do usuario naquela aba tambem
+  nao surte efeito. Fechar a aba e pedir o clique numa aba comum. Conferido por
+  dois lados independentes (contagem de `sync/execute` no log e contagem no
+  banco) que nada disparou em duplicidade.
+
+## Tambem nesta sessao: a sessao que expirava a cada hora (`de6c01d`)
+
+O token dura 60 min e pode ser renovado por 48 h; `/auth/refresh` sempre
+existiu no servidor e a tela NUNCA a chamava. No primeiro 401 o painel apagava
+tudo e mandava para o login — quem estava operando era posto para fora a cada
+hora, com o formulario aberto. O mecanismo ja estava pronto e desligado.
+
+Junto, um defeito antigo que o caminho novo atravessava: no login, 401 quer
+dizer "senha errada", e mandar para `/login` de dentro do `/login` recarregava
+a tela e apagava a mensagem de erro antes de dar tempo de ler.
+
+Tambem: CI so em PostgreSQL (a matriz nos dois bancos cumpriu o papel) e o
+aviso de exclusao em Modelos de Rastreador passou a dizer o que o backend
+realmente faz.
+
+## Pendencias
+
+1. **`sync-cadastros` esta DESLIGADO** no agendador (`ligado: false`). Veiculo
+   novo da TrackMax continua chegando sem vinculo ate alguem clicar em
+   "Sincronizar Agora". Ligar fecha o buraco, mas ai o que a plataforma informa
+   passa a substituir o que for digitado a mao. Decisao do usuario, pendente.
+2. **Zero observabilidade.** Sem Sentry, sem metrica, sem alerta. Este defeito
+   ficou meses invisivel e foi achado por quem olhou a tela, nao por um sinal —
+   mesmo padrao da fila de WhatsApp parada por tres meses. Um alerta de
+   "veiculos ativos sem vinculo > 0" teria denunciado em agosto.
+3. Continua uma so replica da API (dois agendadores se houvesse duas).
+
+---
+
 # Sessao 2026-08-19 - A fila de WhatsApp passa a andar sozinha
 
 ## O que estava errado
