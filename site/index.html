@@ -291,12 +291,12 @@
     padding: 18px 22px 22px;
   }
   .tela-info h4 {
-    font-size: 17px; font-weight: 700;
-    margin-bottom: 6px; letter-spacing: -0.2px;
+    font-size: 17px; font-weight: 600;
+    margin-bottom: 8px; line-height: 1.3; letter-spacing: -0.2px;
   }
   .tela-info p {
-    font-size: 13px; color: var(--text-secondary);
-    line-height: 1.45;
+    font-size: 14px; color: var(--text-secondary);
+    line-height: 1.55;
   }
   .tela-zoom {
     position: absolute; top: 12px; right: 12px;
@@ -497,7 +497,7 @@
     margin-bottom: 8px; line-height: 1.3;
   }
   .dor-card p {
-    font-size: 14px; color: var(--text-secondary); line-height: 1.5;
+    font-size: 14px; color: var(--text-secondary); line-height: 1.55;
   }
 
   /* ==================== SOLUCOES ==================== */
@@ -537,7 +537,7 @@
   .sol-card li {
     font-size: 14px; color: var(--text-secondary);
     padding: 6px 0; padding-left: 24px;
-    position: relative; line-height: 1.4;
+    position: relative; line-height: 1.45;
   }
   .sol-card li::before {
     content: '✓'; position: absolute; left: 0; top: 6px;
@@ -560,9 +560,9 @@
   .cap-card:hover { transform: translateY(-2px); }
   .cap-emoji { font-size: 32px; margin-bottom: 10px; }
   .cap-card h4 {
-    font-size: 15px; font-weight: 600; margin-bottom: 6px;
+    font-size: 15px; font-weight: 600; margin-bottom: 6px; line-height: 1.3;
   }
-  .cap-card p { font-size: 13px; color: var(--text-secondary); }
+  .cap-card p { font-size: 13px; color: var(--text-secondary); line-height: 1.45; }
 
   /* ==================== POR QUE ==================== */
   .porque {
@@ -585,10 +585,263 @@
     margin-bottom: 14px;
   }
   .porque-item h4 {
-    font-size: 17px; font-weight: 600; margin-bottom: 8px;
+    font-size: 17px; font-weight: 600; margin-bottom: 8px; line-height: 1.3;
   }
   .porque-item p {
-    font-size: 14px; color: var(--text-secondary); line-height: 1.5;
+    font-size: 14px; color: var(--text-secondary); line-height: 1.55;
+  }
+
+  /* ==================== PRECOS ==================== */
+  .precos { background: #fff; }
+  .pr-wrap { margin-top: 44px; }
+  /* [hidden] precisa vencer os display:flex/grid dos blocos internos */
+  .pr-wrap [hidden] { display: none !important; }
+
+  /* --- Gate (formulario de lead) --- */
+  .pr-gate {
+    background: var(--bg);
+    border: 1px solid var(--separator);
+    border-radius: 22px;
+    padding: 32px;
+    max-width: 720px;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.06);
+  }
+  .pr-gate-badge {
+    display: inline-flex; align-items: center; gap: 7px;
+    background: var(--gradient-hero); color: #fff;
+    font-size: 12px; font-weight: 700; letter-spacing: 0.6px;
+    text-transform: uppercase;
+    padding: 7px 14px; border-radius: 999px;
+    margin-bottom: 16px;
+  }
+  .pr-gate h3 {
+    font-size: clamp(20px, 3vw, 26px); font-weight: 700;
+    letter-spacing: -0.5px; margin-bottom: 8px;
+  }
+  .pr-gate > p {
+    font-size: 15px; color: var(--text-secondary); margin-bottom: 24px;
+  }
+  .pr-form {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 16px;
+  }
+  .pr-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .pr-field-full { grid-column: 1 / -1; }
+  .pr-field label {
+    font-size: 13px; font-weight: 600; color: var(--text-secondary);
+  }
+  .pr-field input, .pr-field select {
+    font-family: inherit; font-size: 15px; color: var(--text);
+    background: #fff;
+    border: 1px solid var(--separator);
+    border-radius: 12px;
+    padding: 13px 14px;
+    width: 100%;
+    transition: border-color 0.15s, box-shadow 0.15s;
+    -webkit-appearance: none; appearance: none;
+  }
+  .pr-field select {
+    background-repeat: no-repeat; background-position: right 12px center; background-size: 18px;
+    padding-right: 38px;
+  }
+  .pr-field input:focus, .pr-field select:focus {
+    outline: none; border-color: var(--blue);
+    box-shadow: 0 0 0 3px rgba(0,122,255,0.15);
+  }
+  .pr-field.invalid input, .pr-field.invalid select { border-color: var(--red); }
+  .pr-err {
+    font-size: 12px; color: var(--red); display: none;
+  }
+  .pr-field.invalid .pr-err { display: block; }
+  .pr-check {
+    grid-column: 1 / -1;
+    display: flex; align-items: flex-start; gap: 10px;
+    font-size: 13px; color: var(--text-secondary); line-height: 1.45;
+    cursor: pointer;
+  }
+  .pr-check input { width: 18px; height: 18px; margin-top: 1px; flex-shrink: 0; accent-color: var(--blue); }
+  .pr-check.invalid { color: var(--red); }
+  .pr-hp {
+    position: absolute !important; left: -9999px !important;
+    width: 1px !important; height: 1px !important; opacity: 0 !important;
+  }
+  .pr-submit {
+    grid-column: 1 / -1;
+    background: var(--blue); color: #fff;
+    border: none; border-radius: 999px;
+    padding: 15px 28px; font-size: 16px; font-weight: 600;
+    font-family: inherit; cursor: pointer;
+    transition: all 0.18s;
+  }
+  .pr-submit:hover:not(:disabled) { background: var(--blue-dark); transform: translateY(-1px); }
+  .pr-submit:disabled { opacity: 0.6; cursor: progress; }
+  .pr-form-note {
+    grid-column: 1 / -1;
+    font-size: 12px; color: var(--text-tertiary); text-align: center; margin-top: -4px;
+  }
+  .pr-msg {
+    grid-column: 1 / -1;
+    font-size: 14px; line-height: 1.5;
+    padding: 12px 14px; border-radius: 12px; display: none;
+  }
+  .pr-msg.show { display: block; }
+  .pr-msg.err { background: rgba(255,59,48,0.10); color: #c62a20; }
+  .pr-msg.warn { background: rgba(255,149,0,0.12); color: #9a5a00; }
+  .pr-msg.ok { background: rgba(52,199,89,0.12); color: #1c7c36; }
+
+  /* --- Estado bloqueado: preview borrado --- */
+  .pr-locked .pr-content {
+    max-height: 340px; overflow: hidden;
+    filter: blur(6px); opacity: 0.55;
+    pointer-events: none; user-select: none;
+    margin-top: 28px;
+    -webkit-mask-image: linear-gradient(#000 35%, transparent 100%);
+    mask-image: linear-gradient(#000 35%, transparent 100%);
+  }
+  .pr-wrap:not(.pr-locked) .pr-gate { display: none; }
+
+  /* --- Barra de liberado --- */
+  .pr-unlocked-bar {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    background: rgba(52,199,89,0.10);
+    border: 1px solid rgba(52,199,89,0.30);
+    color: #1c7c36;
+    border-radius: 14px; padding: 12px 16px;
+    font-size: 14px; font-weight: 500;
+    margin-bottom: 28px;
+  }
+
+  /* --- Setup --- */
+  .pr-setup {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 16px; margin-bottom: 36px;
+  }
+  .pr-setup-card {
+    background: var(--bg); border: 1px solid var(--separator);
+    border-radius: 18px; padding: 24px;
+  }
+  .pr-setup-card.free {
+    background: linear-gradient(135deg, rgba(52,199,89,0.10), rgba(48,176,199,0.10));
+    border-color: rgba(52,199,89,0.30);
+  }
+  .pr-setup-lbl {
+    font-size: 13px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 1px; color: var(--text-tertiary); margin-bottom: 8px;
+  }
+  .pr-setup-val { font-size: 30px; font-weight: 700; letter-spacing: -1px; margin-bottom: 6px; }
+  .pr-setup-card.free .pr-setup-val { color: #1c7c36; }
+  .pr-setup-card p { font-size: 14px; color: var(--text-secondary); line-height: 1.55; }
+
+  /* --- Toggle plataforma --- */
+  .pr-toggle {
+    display: inline-flex; gap: 4px; padding: 4px;
+    background: var(--bg); border-radius: 999px;
+    margin-bottom: 24px; flex-wrap: wrap;
+  }
+  .pr-tab {
+    border: none; background: transparent; cursor: pointer;
+    font-family: inherit; font-size: 14px; font-weight: 600;
+    color: var(--text-secondary);
+    padding: 11px 22px; border-radius: 999px;
+    transition: all 0.18s;
+  }
+  .pr-tab.active { background: var(--blue); color: #fff; box-shadow: 0 3px 12px rgba(0,122,255,0.30); }
+
+  /* --- Calculadora de faixa --- */
+  .pr-calc {
+    display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+    background: var(--bg); border: 1px solid var(--separator);
+    border-radius: 16px; padding: 18px 20px; margin-bottom: 20px;
+  }
+  .pr-calc label { font-size: 14px; font-weight: 600; }
+  .pr-calc input {
+    font-family: inherit; font-size: 15px; width: 130px;
+    border: 1px solid var(--separator); border-radius: 12px;
+    padding: 11px 14px; background: #fff; color: var(--text);
+  }
+  .pr-calc input:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3px rgba(0,122,255,0.15); }
+  .pr-calc-out { font-size: 14px; color: var(--text-secondary); }
+  .pr-calc-out strong { color: var(--blue); font-weight: 700; }
+
+  /* --- Tabela de precos --- */
+  .pr-table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin-bottom: 12px; }
+  table.pr-table {
+    width: 100%; border-collapse: collapse; min-width: 460px;
+    background: #fff; border: 1px solid var(--separator);
+    border-radius: 18px; overflow: hidden;
+  }
+  table.pr-table th {
+    text-align: left; font-size: 12px; font-weight: 700;
+    text-transform: uppercase; letter-spacing: 1px;
+    color: var(--text-tertiary);
+    padding: 16px 20px; background: var(--bg);
+    border-bottom: 1px solid var(--separator);
+  }
+  table.pr-table th:last-child, table.pr-table td:last-child { text-align: right; }
+  table.pr-table td {
+    padding: 15px 20px; font-size: 15px;
+    border-bottom: 1px solid var(--separator);
+  }
+  table.pr-table tr:last-child td { border-bottom: none; }
+  table.pr-table td.pr-valor { font-weight: 700; white-space: nowrap; }
+  table.pr-table tr.pr-hit { background: rgba(0,122,255,0.08); }
+  table.pr-table tr.pr-hit td { color: var(--blue); }
+  .pr-table-note { font-size: 13px; color: var(--text-tertiary); margin-bottom: 40px; }
+
+  /* --- Modulos adicionais --- */
+  .pr-h3 {
+    font-size: clamp(21px, 3vw, 28px); font-weight: 700;
+    letter-spacing: -0.6px; margin-bottom: 8px;
+  }
+  .pr-h3-sub { font-size: 15px; color: var(--text-secondary); margin-bottom: 26px; }
+  .pr-mods {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    gap: 16px; margin-bottom: 36px;
+  }
+  .pr-mod {
+    background: var(--bg); border: 1px solid var(--separator);
+    border-radius: 18px; padding: 22px;
+  }
+  .pr-mod-emoji { font-size: 26px; margin-bottom: 10px; }
+  .pr-mod h4 { font-size: 17px; font-weight: 600; margin-bottom: 10px; line-height: 1.3; }
+  .pr-mod ul { list-style: none; display: flex; flex-direction: column; gap: 7px; }
+  .pr-mod li {
+    font-size: 14px; color: var(--text-secondary);
+    display: flex; justify-content: space-between; align-items: baseline;
+    gap: 12px; line-height: 1.45;
+  }
+  .pr-mod-note {
+    font-size: 12px; color: var(--text-tertiary);
+    line-height: 1.45; margin-top: 12px;
+    padding-top: 10px; border-top: 1px solid var(--separator);
+  }
+  .pr-mod li b { color: var(--text); font-weight: 600; white-space: nowrap; }
+  .pr-mod li.pr-free b { color: #1c7c36; }
+
+  /* --- Nota final + CTA --- */
+  .pr-note {
+    background: var(--bg); border-left: 3px solid var(--blue);
+    border-radius: 0 14px 14px 0; padding: 18px 22px;
+    font-size: 14px; color: var(--text-secondary); line-height: 1.6;
+    margin-bottom: 28px;
+  }
+  .pr-note strong { color: var(--text); }
+  .pr-cta { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+  .pr-cta .pr-btn {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 14px 26px; border-radius: 999px;
+    font-weight: 600; font-size: 15px; transition: all 0.18s;
+  }
+  .pr-btn-main { background: var(--blue); color: #fff; }
+  .pr-btn-main:hover { background: var(--blue-dark); transform: translateY(-1px); }
+  .pr-btn-ghost { background: var(--bg); color: var(--text); border: 1px solid var(--separator); }
+  .pr-btn-ghost:hover { background: #eaeaef; }
+
+  @media (max-width: 720px) {
+    .pr-gate { padding: 24px 20px; border-radius: 18px; }
+    .pr-form { grid-template-columns: 1fr; }
+    .pr-calc { flex-direction: column; align-items: flex-start; gap: 10px; }
+    .pr-calc input { width: 100%; }
+    .pr-locked .pr-content { max-height: 220px; }
   }
 
   /* ==================== CTA FINAL ==================== */
@@ -771,6 +1024,7 @@
       <a href="#solucoes">Soluções</a>
       <a href="#telas">Telas</a>
       <a href="#porque">Por que</a>
+      <a href="#precos">Preços</a>
       <a href="#contato" class="nav-cta">Falar com especialista</a>
     </div>
     <button class="nav-burger" id="nav-burger" type="button" aria-label="Abrir menu" aria-expanded="false">
@@ -791,6 +1045,7 @@
       <a href="#solucoes">Soluções</a>
       <a href="#telas">Telas</a>
       <a href="#porque">Por que</a>
+      <a href="#precos">Preços</a>
       <a href="#contato" class="nav-cta">Falar com especialista</a>
     </div>
   </div>
@@ -812,6 +1067,7 @@
         <div class="hero-ctas">
           <a href="#contato" class="btn-primary">Agendar demonstração →</a>
           <a href="#solucoes" class="btn-secondary">Ver soluções</a>
+          <a href="#precos" class="btn-secondary">Ver preços</a>
         </div>
       </div>
     </div>
@@ -852,7 +1108,7 @@
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5"/><circle cx="12" cy="16" r="0.5" fill="currentColor"/></svg>
         </div>
         <h3>Cliente cancela e você descobre tarde demais</h3>
-        <p>Sem visibilidade de churn nem de motivos de cancelamento. Quando percebe, perdeu 10% da base no trimestre.</p>
+        <p>Sem visibilidade de churn nem dos motivos de cancelamento. Quando você percebe, já perdeu 10% da base no trimestre.</p>
       </div>
 
       <div class="dor-card">
@@ -860,15 +1116,15 @@
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
         </div>
         <h3>Técnico passa o dia rodando e instala metade</h3>
-        <p>Agenda mal organizada, rota sem otimização, cliente que esquece da visita. Custo por instalação subindo todo mês.</p>
+        <p>Agenda mal organizada, rota sem otimização e cliente que esquece da visita. O custo por instalação sobe todo mês.</p>
       </div>
 
       <div class="dor-card">
         <div class="dor-icon">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 1v22"/><path d="M17 5H8a3 3 0 0 0 0 6h7a3 3 0 0 1 0 6H6"/></svg>
         </div>
-        <h3>Inadimplência alta, ninguém pra cobrar</h3>
-        <p>Faturas atrasadas se acumulam, cobrança feita só por WhatsApp manual quando alguém lembra. Caixa apertado mesmo com base grande.</p>
+        <h3>Inadimplência alta e ninguém para cobrar</h3>
+        <p>As faturas atrasadas se acumulam e a cobrança só sai por WhatsApp manual, quando alguém lembra. Caixa apertado mesmo com uma base grande.</p>
       </div>
 
       <div class="dor-card">
@@ -876,15 +1132,15 @@
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
         </div>
         <h3>Não sabe de onde vem o cliente novo</h3>
-        <p>Investe em Google Ads, Instagram, indicação, mas não mede taxa de conversão por canal. Decide no achismo e queima dinheiro.</p>
+        <p>Você investe em Google Ads, Instagram e indicação, mas não mede a taxa de conversão por canal. Decide no achismo e queima dinheiro.</p>
       </div>
 
       <div class="dor-card">
         <div class="dor-icon">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
         </div>
-        <h3>Equipe usa planilha pra gerir tudo</h3>
-        <p>Comissão de vendedor, fechamento de técnico, controle de estoque, agenda. Cada um na sua tabela. Erro humano no fim do mês.</p>
+        <h3>A equipe inteira gerindo tudo em planilha</h3>
+        <p>Comissão de vendedor, fechamento de técnico, controle de estoque e agenda: cada um na sua tabela. No fim do mês, erro humano garantido.</p>
       </div>
 
       <div class="dor-card">
@@ -892,7 +1148,7 @@
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
         </div>
         <h3>Sem visão estratégica do negócio</h3>
-        <p>Sabe quanto faturou no mês mas não sabe MRR, LTV, CAC, payback. Sem indicadores, decisão fica no escuro.</p>
+        <p>Você sabe quanto faturou no mês, mas não sabe o MRR, o LTV, o CAC nem o payback. Sem indicadores, a decisão fica no escuro.</p>
       </div>
 
       <div class="dor-card">
@@ -900,7 +1156,7 @@
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5z"/></svg>
         </div>
         <h3>Cliente não atendido vira churn</h3>
-        <p>Suporte sem registro, ticket esquecido, NPS nunca medido. Cliente insatisfeito sai sem nem reclamar.</p>
+        <p>Suporte sem registro, ticket esquecido e NPS nunca medido. O cliente insatisfeito sai sem nem reclamar.</p>
       </div>
 
       <div class="dor-card">
@@ -908,7 +1164,7 @@
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>
         </div>
         <h3>Indicação boca a boca não vira receita rastreável</h3>
-        <p>Cliente fiel indica amigo, mas você não sabe quem indicou quem. Sem programa formal, sem incentivo, sem dado.</p>
+        <p>O cliente fiel indica um amigo, mas você não sabe quem indicou quem. Sem programa formal, sem incentivo e sem dado.</p>
       </div>
     </div>
   </div>
@@ -932,10 +1188,10 @@
           <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
         </div>
         <h3>Funil de Vendas em Kanban</h3>
-        <p>Veja todo lead em uma tela. Da primeira ligação ao fechamento. Saiba de onde veio, quanto vale, qual vendedor está cuidando, o que falta fazer.</p>
+        <p>Veja todos os leads em uma tela, da primeira ligação ao fechamento. Saiba de onde cada um veio, quanto vale, qual vendedor está cuidando e o que falta fazer.</p>
         <ul>
           <li>6 estágios visuais (novo → ganho)</li>
-          <li>Conversão lead em cliente em 1 clique</li>
+          <li>Conversão de lead em cliente com 1 clique</li>
           <li>Análise por canal de origem</li>
           <li>Win rate por vendedor</li>
         </ul>
@@ -946,7 +1202,7 @@
           <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 1v22"/><path d="M17 5H8a3 3 0 0 0 0 6h7a3 3 0 0 1 0 6H6"/></svg>
         </div>
         <h3>Régua de Cobrança Automatizada</h3>
-        <p>Configure 7 passos, do lembrete amigável ao bloqueio do rastreador. O sistema dispara WhatsApp, e-mail e bloqueia o equipamento sem você tocar.</p>
+        <p>Configure 7 passos, do lembrete amigável ao bloqueio do rastreador. O sistema dispara WhatsApp e e-mail e bloqueia o equipamento sem você precisar tocar em nada.</p>
         <ul>
           <li>Lembrete D-3 e D-1 antes do vencimento</li>
           <li>Cobrança escalonada após atraso</li>
@@ -960,9 +1216,9 @@
           <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 22s7-7 7-12a7 7 0 0 0-14 0c0 5 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg>
         </div>
         <h3>Agenda + Roteirização do Técnico</h3>
-        <p>Veja todas as OS de cada instalador no calendário. Otimize a rota do dia em um clique. Confirme com o cliente automaticamente um dia antes.</p>
+        <p>Veja todas as OS de cada instalador no calendário, otimize a rota do dia com um clique e confirme com o cliente automaticamente um dia antes.</p>
         <ul>
-          <li>Vista dia ou semana por instalador</li>
+          <li>Visão por dia ou por semana, de cada instalador</li>
           <li>Otimização de rota por proximidade</li>
           <li>Confirmação D-1 via WhatsApp</li>
           <li>Mais instalações por técnico/dia</li>
@@ -974,7 +1230,7 @@
           <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="6" y="3" width="12" height="18" rx="2"/><path d="M9 11h6M9 15h4"/></svg>
         </div>
         <h3>App Nativo do Instalador</h3>
-        <p>Seu técnico abre o app no celular e vê só o que ele precisa: agenda do dia, endereço, contato, checklist. Conclui a OS direto no campo, com assinatura digital.</p>
+        <p>O seu técnico abre o app no celular e vê só o que precisa: agenda do dia, endereço, contato e checklist. Conclui a OS direto no campo, com assinatura digital.</p>
         <ul>
           <li>Login dedicado, sem ERP completo</li>
           <li>Checklist obrigatório de instalação</li>
@@ -988,7 +1244,7 @@
           <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/></svg>
         </div>
         <h3>Pesquisa NPS Automática</h3>
-        <p>Cada OS concluída dispara um WhatsApp para o cliente avaliar. Você descobre detrator antes que ele cancele. Identifica padrão de problema antes que vire churn.</p>
+        <p>Cada OS concluída dispara um WhatsApp para o cliente avaliar. Você descobre o detrator antes que ele cancele e identifica o padrão do problema antes que ele vire churn.</p>
         <ul>
           <li>Disparo automático após cada OS</li>
           <li>Painel com NPS Score e distribuição</li>
@@ -1002,7 +1258,7 @@
           <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M14 20c0-2.5 2-4.5 4.5-4.5S23 17.5 23 20"/></svg>
         </div>
         <h3>Programa de Indicação</h3>
-        <p>Cada cliente ganha código único e link pronto para compartilhar. A indicação que vira venda credita recompensa automaticamente. Boca a boca virou receita rastreável.</p>
+        <p>Cada cliente ganha um código único e um link pronto para compartilhar. A indicação que vira venda credita a recompensa automaticamente. O boca a boca vira receita rastreável.</p>
         <ul>
           <li>Código personalizado por cliente</li>
           <li>Landing pública pronta para compartilhar</li>
@@ -1016,11 +1272,11 @@
           <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
         </div>
         <h3>Indicadores Estratégicos do Negócio</h3>
-        <p>MRR, LTV, CAC, Churn e Cohort de retenção. Os números que diferenciam empresa que cresce de empresa que só "rola". Decisão com base em dado, não no achismo.</p>
+        <p>MRR, LTV, CAC, churn e cohort de retenção. São os números que separam a empresa que cresce da empresa que apenas se mantém. Decisão com base em dado, não em achismo.</p>
         <ul>
           <li>Receita recorrente mensal e anualizada</li>
           <li>Taxa de cancelamento mês a mês</li>
-          <li>Custo de aquisição vs. tempo de retorno</li>
+          <li>Custo de aquisição e tempo de retorno</li>
           <li>Retenção por mês de cadastro</li>
         </ul>
       </div>
@@ -1030,7 +1286,7 @@
           <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/></svg>
         </div>
         <h3>Fechamento Mensal Automatizado</h3>
-        <p>Comissão de vendedor, pagamento de técnico, tudo gerado em um clique. Anexe comprovante e nota fiscal. Fim do mês deixa de ser pesadelo.</p>
+        <p>Comissão de vendedor e pagamento de técnico, tudo gerado com um clique. Anexe o comprovante e a nota fiscal. O fim do mês deixa de ser pesadelo.</p>
         <ul>
           <li>Geração automática por mês/pessoa</li>
           <li>Status pendente / parcial / pago</li>
@@ -1064,13 +1320,13 @@
 
     <div class="cap-grid">
       <div class="cap-card"><div class="cap-emoji">📈</div><h4>CRM completo</h4><p>Funil de vendas, clientes, indicações</p></div>
-      <div class="cap-card"><div class="cap-emoji">📦</div><h4>Controle de estoque</h4><p>Rastreadores, TAGs e chips</p></div>
+      <div class="cap-card"><div class="cap-emoji">📦</div><h4>Controle de estoque</h4><p>Rastreadores, tags e chips</p></div>
       <div class="cap-card"><div class="cap-emoji">🛰️</div><h4>Rastreamento ao vivo</h4><p>Mapa, geocercas, bloqueio remoto</p></div>
       <div class="cap-card"><div class="cap-emoji">🔧</div><h4>Operação no campo</h4><p>Agenda, OS, técnico mobile</p></div>
       <div class="cap-card"><div class="cap-emoji">👥</div><h4>Equipe e parceiros</h4><p>Técnicos, vendedores e pontos de atendimento</p></div>
       <div class="cap-card"><div class="cap-emoji">📄</div><h4>Contratos e planos</h4><p>Templates, ordens de serviço, assinatura digital</p></div>
       <div class="cap-card"><div class="cap-emoji">💰</div><h4>Financeiro</h4><p>Faturas, fluxo de caixa, fechamentos mensais</p></div>
-      <div class="cap-card"><div class="cap-emoji">💬</div><h4>Comunicação multi-canal</h4><p>Cobranças e atendimento via WhatsApp, e-mail e SMS</p></div>
+      <div class="cap-card"><div class="cap-emoji">💬</div><h4>Comunicação multicanal</h4><p>Cobrança e atendimento por WhatsApp, e-mail e SMS</p></div>
       <div class="cap-card"><div class="cap-emoji">⭐</div><h4>NPS e satisfação</h4><p>Pesquisa automática pós-OS, ranking de promotores</p></div>
       <div class="cap-card"><div class="cap-emoji">📊</div><h4>Gestão estratégica</h4><p>MRR, LTV, churn, relatórios mensais</p></div>
     </div>
@@ -1106,7 +1362,7 @@
         </div>
         <div class="tela-info">
           <h4>Funil de Vendas</h4>
-          <p>Pipeline kanban com 6 estágios (novo a ganho), conversão por canal de origem e win rate por vendedor.</p>
+          <p>Pipeline em kanban com 6 estágios, do novo ao ganho, com conversão por canal de origem e win rate por vendedor.</p>
         </div>
       </div>
 
@@ -1128,7 +1384,7 @@
         </div>
         <div class="tela-info">
           <h4>Clientes</h4>
-          <p>600+ clientes com filtros por status (ativos, suspensos, inadimplentes, fictícios). Busca, edição e ações rápidas.</p>
+          <p>Mais de 600 clientes com filtro por status: ativos, suspensos, inadimplentes e fictícios. Busca, edição e ações rápidas.</p>
         </div>
       </div>
 
@@ -1139,7 +1395,7 @@
         </div>
         <div class="tela-info">
           <h4>Controle de Estoque</h4>
-          <p>1.760 dispositivos catalogados com IMEI, modelo, fabricante, tecnologia e fornecedor. Filtros por status.</p>
+          <p>Dispositivos catalogados com IMEI, modelo, fabricante, tecnologia e fornecedor, com filtro por status.</p>
         </div>
       </div>
 
@@ -1150,7 +1406,7 @@
         </div>
         <div class="tela-info">
           <h4>Faturas</h4>
-          <p>Visão completa das faturas com filtros por status (pago, pendente, atrasado, cancelado) e ações em lote.</p>
+          <p>Visão completa das faturas com filtro por status — pago, pendente, atrasado e cancelado — e ações em lote.</p>
         </div>
       </div>
 
@@ -1161,7 +1417,7 @@
         </div>
         <div class="tela-info">
           <h4>Fechamento de Técnicos</h4>
-          <p>Pagamentos mensais por instalador com upload de comprovante e nota fiscal. Status pendente, parcial ou pago.</p>
+          <p>Pagamento mensal por instalador, com anexo de comprovante e nota fiscal. Status pendente, parcial ou pago.</p>
         </div>
       </div>
 
@@ -1172,7 +1428,7 @@
         </div>
         <div class="tela-info">
           <h4>Programa de Indicação</h4>
-          <p>40 indicações com top indicadores, código único por cliente, recompensa em R$ aplicada automaticamente.</p>
+          <p>Indicações registradas com ranking de indicadores, código único por cliente e recompensa em reais aplicada automaticamente.</p>
         </div>
       </div>
 
@@ -1183,7 +1439,7 @@
         </div>
         <div class="tela-info">
           <h4>Automações</h4>
-          <p>12 automações pré-configuradas em 4 canais: Sistema, WhatsApp, SMS e E-mail. Bloqueio, faturas, lembretes.</p>
+          <p>12 automações pré-configuradas em 4 canais: sistema, WhatsApp, SMS e e-mail. Bloqueio, faturas e lembretes.</p>
         </div>
       </div>
 
@@ -1205,7 +1461,7 @@
         </div>
         <div class="tela-info">
           <h4>Configurações</h4>
-          <p>Dados da empresa, fuso horário, multa, juros, chave PIX, bot WhatsApp, Google Analytics, Pixel e afiliados.</p>
+          <p>Dados da empresa, fuso horário, multa, juros, chave PIX, bot de WhatsApp, Google Analytics, Pixel e afiliados.</p>
         </div>
       </div>
 
@@ -1223,24 +1479,24 @@
     <h2 class="section-title">Construído por quem entende do setor.</h2>
     <p class="section-sub">
       Não é genérico, não é "ERP de qualquer coisa adaptado".<br />
-      É plataforma especializada para empresas de rastreamento veicular, que conhece seus desafios.
+      É uma plataforma especializada em empresas de rastreamento veicular, que conhece os seus desafios.
     </p>
 
     <div class="porque-grid">
       <div class="porque-item">
         <div class="porque-num">01</div>
         <h4>Especializado no segmento</h4>
-        <p>Cada tela, cada relatório, cada automação foi pensada para a operação específica de uma rastreadora. Sem campo desnecessário, sem fluxo genérico.</p>
+        <p>Cada tela, cada relatório e cada automação foi pensada para a operação específica de uma rastreadora. Sem campo desnecessário e sem fluxo genérico.</p>
       </div>
       <div class="porque-item">
         <div class="porque-num">02</div>
-        <h4>Personalizado com sua Marca</h4>
-        <p>Sua marca, seu domínio, sua identidade visual. Cliente acessa o painel e vê seu logo, sem branding alheio aparecendo.</p>
+        <h4>Personalizado com a sua marca</h4>
+        <p>A sua marca, o seu domínio, a sua identidade visual. O cliente acessa o painel e vê a sua empresa, sem marca de terceiros no caminho.</p>
       </div>
       <div class="porque-item">
         <div class="porque-num">03</div>
         <h4>Web + Mobile + API</h4>
-        <p>Painel web responsivo, aplicativo nativo iOS/Android para o técnico no campo, e API documentada para integrar com sistemas externos.</p>
+        <p>Painel web responsivo, aplicativo nativo iOS e Android para o técnico no campo e API documentada para integrar com sistemas externos.</p>
       </div>
       <div class="porque-item">
         <div class="porque-num">04</div>
@@ -1249,13 +1505,261 @@
       </div>
       <div class="porque-item">
         <div class="porque-num">05</div>
-        <h4>Apresentação de primeiro mundo</h4>
-        <p>Design inspirado no iOS, com pills, cards, transições suaves. Seu time vai gostar de usar. Seu cliente final também.</p>
+        <h4>Interface que o time gosta de usar</h4>
+        <p>Design inspirado no iOS, com navegação leve e transições suaves. O seu time adota rápido e o seu cliente final sente a diferença.</p>
       </div>
       <div class="porque-item">
         <div class="porque-num">06</div>
         <h4>Suporte humano da TrackMax Hub</h4>
-        <p>Soluções de uma equipe que vive o setor de rastreamento há anos. Você não fica falando com chatbot quando precisa de ajuda.</p>
+        <p>Suporte de uma equipe que vive o setor de rastreamento há anos. Você não fica preso a um chatbot quando precisa de ajuda.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================== PRECOS ================== -->
+<section id="precos" class="precos">
+  <div class="container">
+    <span class="section-pre">Preços e planos</span>
+    <h2 class="section-title">Preço por porte de operação, sem letra miúda.</h2>
+    <p class="section-sub">
+      A mensalidade do RASTOR acompanha a quantidade de placas que você gerencia.<br />
+      Quem já usa a plataforma de rastreamento TrackMax tem implantação gratuita e mensalidade reduzida.
+    </p>
+
+    <div class="pr-wrap pr-locked" id="pr-wrap">
+
+      <!-- ---------- Gate: formulario de lead ---------- -->
+      <div class="pr-gate" id="pr-gate">
+        <div class="pr-gate-badge">Tabela completa</div>
+        <h3>Libere a tabela de preços completa</h3>
+        <p>Preencha os dados abaixo e todos os valores aparecem aqui mesmo, na hora. Leva 20 segundos.</p>
+
+        <form class="pr-form" id="pr-form" novalidate>
+          <div class="pr-field pr-field-full">
+            <label for="pr-nome">Nome completo</label>
+            <input id="pr-nome" name="nome" type="text" autocomplete="name" placeholder="Nome e sobrenome" />
+            <span class="pr-err" id="pr-err-nome"></span>
+          </div>
+
+          <div class="pr-field">
+            <label for="pr-empresa">Empresa</label>
+            <input id="pr-empresa" name="empresa" type="text" autocomplete="organization" placeholder="Razão social ou nome fantasia" />
+            <span class="pr-err" id="pr-err-empresa"></span>
+          </div>
+
+          <div class="pr-field">
+            <label for="pr-plataforma">Plataforma de rastreamento que usa</label>
+            <select id="pr-plataforma" name="plataforma">
+              <option value="">Selecione...</option>
+              <option value="TrackMax">TrackMax</option>
+              <option value="Traccar">Traccar</option>
+              <option value="Outra">Outra plataforma</option>
+              <option value="Nenhuma">Ainda não tenho plataforma</option>
+            </select>
+            <span class="pr-err" id="pr-err-plataforma"></span>
+          </div>
+
+          <div class="pr-field pr-field-full" id="pr-outra-wrap" hidden>
+            <label for="pr-plataforma_outra">Qual plataforma?</label>
+            <input id="pr-plataforma_outra" name="plataforma_outra" type="text" placeholder="Nome da plataforma que você usa hoje" />
+            <span class="pr-err" id="pr-err-plataforma_outra"></span>
+          </div>
+
+          <div class="pr-field">
+            <label for="pr-email">E-mail</label>
+            <input id="pr-email" name="email" type="email" inputmode="email" autocomplete="email" placeholder="voce@suaempresa.com.br" />
+            <span class="pr-err" id="pr-err-email"></span>
+          </div>
+
+          <div class="pr-field">
+            <label for="pr-whatsapp">WhatsApp</label>
+            <input id="pr-whatsapp" name="whatsapp" type="tel" inputmode="numeric" autocomplete="tel" placeholder="(11) 91234-5678" maxlength="16" />
+            <span class="pr-err" id="pr-err-whatsapp"></span>
+          </div>
+
+          <div class="pr-field pr-field-full">
+            <label for="pr-qtd">Quantas placas você opera hoje? <span style="font-weight:400">(opcional)</span></label>
+            <select id="pr-qtd" name="qtd_placas">
+              <option value="">Prefiro não informar</option>
+              <option value="Até 50">Até 50 placas</option>
+              <option value="51 a 100">51 a 100 placas</option>
+              <option value="101 a 200">101 a 200 placas</option>
+              <option value="201 a 500">201 a 500 placas</option>
+              <option value="501 a 1.000">501 a 1.000 placas</option>
+              <option value="1.001 a 2.000">1.001 a 2.000 placas</option>
+              <option value="2.001 a 5.000">2.001 a 5.000 placas</option>
+              <option value="5.001 a 10.000">5.001 a 10.000 placas</option>
+              <option value="Acima de 10.000">Acima de 10.000 placas</option>
+            </select>
+          </div>
+
+          <label class="pr-check" id="pr-check-wrap">
+            <input type="checkbox" id="pr-lgpd" />
+            <span>Autorizo a equipe RASTOR / TrackMax Hub a entrar em contato comigo por e-mail e WhatsApp sobre esta consulta de preços.</span>
+          </label>
+
+          <input class="pr-hp" type="text" id="pr-hp" name="site_url" tabindex="-1" autocomplete="off" aria-hidden="true" />
+
+          <button type="submit" class="pr-submit" id="pr-submit">Liberar tabela de preços</button>
+          <p class="pr-form-note">Seus dados vão direto para o time comercial. Sem spam, sem repasse a terceiros.</p>
+          <div class="pr-msg" id="pr-msg" role="status"></div>
+        </form>
+      </div>
+
+      <!-- ---------- Conteudo (bloqueado ate enviar o lead) ---------- -->
+      <div class="pr-content" id="pr-content">
+
+        <div class="pr-unlocked-bar" id="pr-unlocked-bar" hidden>
+          <span>✓</span>
+          <span id="pr-unlocked-txt">Tabela liberada. Nosso time comercial recebeu seu contato.</span>
+        </div>
+
+        <!-- Setup -->
+        <div class="pr-setup">
+          <div class="pr-setup-card free">
+            <div class="pr-setup-lbl">Setup · clientes TrackMax</div>
+            <div class="pr-setup-val">GRÁTIS</div>
+            <p>Quem já usa a Plataforma de Rastreamento TrackMax não paga nada pela implantação do RASTOR.</p>
+          </div>
+          <div class="pr-setup-card">
+            <div class="pr-setup-lbl">Setup · outras plataformas</div>
+            <div class="pr-setup-val">R$ 199,00</div>
+            <p>Valor único de implantação para quem usa outra plataforma de rastreamento.</p>
+          </div>
+        </div>
+
+        <!-- Toggle -->
+        <h3 class="pr-h3">Mensalidade do RASTOR</h3>
+        <p class="pr-h3-sub">Escolha o seu cenário para ver a tabela correspondente.</p>
+        <div class="pr-toggle" role="tablist">
+          <button type="button" class="pr-tab active" data-plan="trackmax" role="tab">Com plataforma TrackMax</button>
+          <button type="button" class="pr-tab" data-plan="outras" role="tab">Sem plataforma TrackMax</button>
+        </div>
+
+        <!-- Calculadora de faixa -->
+        <div class="pr-calc">
+          <label for="pr-placas">Quantas placas você tem?</label>
+          <input id="pr-placas" type="number" min="1" step="1" placeholder="Ex.: 180" />
+          <div class="pr-calc-out" id="pr-calc-out">Digite a quantidade para destacar a sua faixa na tabela.</div>
+        </div>
+
+        <!-- Tabela: com TrackMax -->
+        <div class="pr-table-wrap" data-table="trackmax">
+          <table class="pr-table">
+            <thead>
+              <tr><th>Quantidade de placas</th><th>Mensalidade</th></tr>
+            </thead>
+            <tbody>
+              <tr data-min="1" data-max="50"><td>Mínimo de 50 placas</td><td class="pr-valor">R$ 1,00 por placa · mínimo R$ 50,00</td></tr>
+              <tr data-min="51" data-max="100"><td>51 a 100 placas</td><td class="pr-valor">R$ 99,00/mês</td></tr>
+              <tr data-min="101" data-max="200"><td>101 a 200 placas</td><td class="pr-valor">R$ 189,00/mês</td></tr>
+              <tr data-min="201" data-max="500"><td>201 a 500 placas</td><td class="pr-valor">R$ 299,00/mês</td></tr>
+              <tr data-min="501" data-max="1000"><td>501 a 1.000 placas</td><td class="pr-valor">R$ 799,00/mês</td></tr>
+              <tr data-min="1001" data-max="2000"><td>1.001 a 2.000 placas</td><td class="pr-valor">R$ 999,00/mês</td></tr>
+              <tr data-min="2001" data-max="5000"><td>2.001 a 5.000 placas</td><td class="pr-valor">R$ 1.799,00/mês</td></tr>
+              <tr data-min="5001" data-max="10000"><td>5.001 a 10.000 placas</td><td class="pr-valor">R$ 3.699,00/mês</td></tr>
+              <tr data-min="10001" data-max="99999999"><td>Acima de 10.000 placas</td><td class="pr-valor">Sob consulta</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Tabela: sem TrackMax -->
+        <div class="pr-table-wrap" data-table="outras" hidden>
+          <table class="pr-table">
+            <thead>
+              <tr><th>Quantidade de placas</th><th>Mensalidade</th></tr>
+            </thead>
+            <tbody>
+              <tr data-min="1" data-max="50"><td>Mínimo de 50 placas</td><td class="pr-valor">R$ 99,00/mês</td></tr>
+              <tr data-min="51" data-max="100"><td>51 a 100 placas</td><td class="pr-valor">R$ 129,00/mês</td></tr>
+              <tr data-min="101" data-max="200"><td>101 a 200 placas</td><td class="pr-valor">R$ 209,00/mês</td></tr>
+              <tr data-min="201" data-max="500"><td>201 a 500 placas</td><td class="pr-valor">R$ 329,00/mês</td></tr>
+              <tr data-min="501" data-max="1000"><td>501 a 1.000 placas</td><td class="pr-valor">R$ 899,00/mês</td></tr>
+              <tr data-min="1001" data-max="2000"><td>1.001 a 2.000 placas</td><td class="pr-valor">R$ 1.099,00/mês</td></tr>
+              <tr data-min="2001" data-max="5000"><td>2.001 a 5.000 placas</td><td class="pr-valor">R$ 1.999,00/mês</td></tr>
+              <tr data-min="5001" data-max="10000"><td>5.001 a 10.000 placas</td><td class="pr-valor">R$ 3.999,00/mês</td></tr>
+              <tr data-min="10001" data-max="99999999"><td>Acima de 10.000 placas</td><td class="pr-valor">Sob consulta</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="pr-table-note">Valores mensais por empresa (tenant), com veículos ilimitados dentro da faixa contratada. Acima de 10.000 placas o plano é montado sob medida.</p>
+
+        <!-- Modulos adicionais -->
+        <h3 class="pr-h3">Módulos e serviços adicionais</h3>
+        <p class="pr-h3-sub">Contrate só o que a sua operação usa. Tudo já integrado ao painel.</p>
+        <div class="pr-mods">
+
+          <div class="pr-mod">
+            <div class="pr-mod-emoji">🧾</div>
+            <h4>Nota Fiscal Eletrônica</h4>
+            <ul>
+              <li><span>Por nota emitida</span><b>R$ 0,99</b></li>
+              <li><span>Pacote até 30 notas/mês</span><b>R$ 24,90/mês</b></li>
+            </ul>
+          </div>
+
+          <div class="pr-mod">
+            <div class="pr-mod-emoji">💳</div>
+            <h4>Cobrança Digital</h4>
+            <ul>
+              <li><span>Cobrança avulsa</span><b>R$ 0,50</b></li>
+              <li><span>Até 50 cobranças</span><b>R$ 39,90/mês</b></li>
+              <li><span>Até 100 cobranças</span><b>R$ 69,90/mês</b></li>
+              <li><span>Até 200 cobranças</span><b>R$ 99,00/mês</b></li>
+              <li><span>Até 500 cobranças</span><b>R$ 199,00/mês</b></li>
+            </ul>
+            <p class="pr-mod-note">Os valores acima não incluem a taxa do banco emitente, cobrada à parte conforme o meio escolhido: boleto, PIX ou cartão de crédito.</p>
+          </div>
+
+          <div class="pr-mod">
+            <div class="pr-mod-emoji">📥</div>
+            <h4>Captura de Notas Fiscais</h4>
+            <ul>
+              <li><span>Até 30 documentos/mês</span><b>R$ 29,00/mês</b></li>
+            </ul>
+          </div>
+
+          <div class="pr-mod">
+            <div class="pr-mod-emoji">🔎</div>
+            <h4>Consulta de Placa</h4>
+            <ul>
+              <li class="pr-free"><span>Consultas na implantação</span><b>GRÁTIS</b></li>
+              <li class="pr-free"><span>100 consultas por mês</span><b>GRÁTIS</b></li>
+              <li><span>Pacote com 1.000 consultas</span><b>R$ 49,00</b></li>
+            </ul>
+          </div>
+
+          <div class="pr-mod">
+            <div class="pr-mod-emoji">💬</div>
+            <h4>WhatsApp · ZapMax Brasil</h4>
+            <ul>
+              <li><span>Gateway WhatsApp</span><b>R$ 19,90/mês</b></li>
+            </ul>
+          </div>
+
+          <div class="pr-mod">
+            <div class="pr-mod-emoji">📱</div>
+            <h4>SMS e E-mail</h4>
+            <ul>
+              <li><span>SMS · pacotes em sms.trackmax.com.br</span><b>Conforme o pacote</b></li>
+              <li class="pr-free"><span>Gateway de e-mail</span><b>GRÁTIS</b></li>
+            </ul>
+          </div>
+
+        </div>
+
+        <div class="pr-note">
+          <strong>O que está incluso no setup:</strong> toda a parametrização da empresa, configuração de todos os módulos
+          e os ajustes possíveis nas APIs de integração disponíveis. Você não recebe um sistema vazio — recebe o RASTOR
+          configurado para a sua operação.
+        </div>
+
+        <div class="pr-cta">
+          <a href="mailto:comercial@trackmax.com.br?subject=RASTOR%20-%20Proposta%20comercial&amp;body=Ol%C3%A1%2C%20vi%20a%20tabela%20de%20pre%C3%A7os%20no%20site%20e%20quero%20falar%20sobre%20uma%20proposta." class="pr-btn pr-btn-main">Falar com o comercial →</a>
+          <a href="#contato" class="pr-btn pr-btn-ghost">Agendar demonstração</a>
+        </div>
+
       </div>
     </div>
   </div>
@@ -1268,8 +1772,8 @@
       <img src="assets/logo-horizontal.webp" alt="RASTOR" class="cta-final-logo" />
     </div>
     <h2>Pronto para profissionalizar sua empresa de rastreamento?</h2>
-    <p>Agende uma demonstração e veja o RASTOR funcionando com dados reais da sua operação.</p>
-    <a href="mailto:suporte@trackmax.com.br?subject=Quero%20conhecer%20o%20RASTOR" class="btn-primary">
+    <p>Agende uma demonstração e veja o RASTOR funcionando com dados reais da sua operação. Setup gratuito para quem já usa a plataforma TrackMax.</p>
+    <a href="mailto:comercial@trackmax.com.br?subject=Quero%20conhecer%20o%20RASTOR" class="btn-primary">
       Falar com especialista →
     </a>
   </div>
@@ -1298,13 +1802,15 @@
           <li><a href="#solucoes">Soluções</a></li>
           <li><a href="#capacidades">Capacidades</a></li>
           <li><a href="#porque">Por que RASTOR</a></li>
+          <li><a href="#precos">Preços e planos</a></li>
         </ul>
       </div>
 
       <div class="footer-col">
         <h5>Contato</h5>
         <ul>
-          <li><a href="mailto:suporte@trackmax.com.br">suporte@trackmax.com.br</a></li>
+          <li><a href="mailto:comercial@trackmax.com.br">comercial@trackmax.com.br</a> · comercial</li>
+          <li><a href="mailto:suporte@trackmax.com.br">suporte@trackmax.com.br</a> · suporte</li>
           <li><a href="#contato">Agendar demonstração</a></li>
         </ul>
       </div>
@@ -1595,6 +2101,290 @@
       if (document.hidden && playing) { seq++; synth.cancel(); setPlaying(false); idx = 0; }
     });
   })();
+  /* ================== PRECOS - gate de lead + tabelas ================== */
+  (function(){
+    var wrap = document.getElementById('pr-wrap');
+    if (!wrap) return;
+
+    var form      = document.getElementById('pr-form');
+    var msg       = document.getElementById('pr-msg');
+    var submitBtn = document.getElementById('pr-submit');
+    var content   = document.getElementById('pr-content');
+    var bar       = document.getElementById('pr-unlocked-bar');
+    var barTxt    = document.getElementById('pr-unlocked-txt');
+    var selPlat   = document.getElementById('pr-plataforma');
+    var outraWrap = document.getElementById('pr-outra-wrap');
+    var inWhats   = document.getElementById('pr-whatsapp');
+    var checkWrap = document.getElementById('pr-check-wrap');
+    var chkLgpd   = document.getElementById('pr-lgpd');
+
+    var STORE_KEY = 'rastor_precos_unlock_v1';
+    var TTL_MS    = 60 * 24 * 60 * 60 * 1000; // 60 dias
+    var ENDPOINT  = 'enviar-lead.php';
+    var COMERCIAL = 'comercial@trackmax.com.br';
+    var abertoEm  = Date.now();
+
+    var DDDS = ['11','12','13','14','15','16','17','18','19','21','22','24','27','28','31','32','33','34','35','37','38',
+                '41','42','43','44','45','46','47','48','49','51','53','54','55','61','62','63','64','65','66','67','68',
+                '69','71','73','74','75','77','79','81','82','83','84','85','86','87','88','89','91','92','93','94','95',
+                '96','97','98','99'];
+    var DESCARTAVEIS = ['mailinator.com','tempmail.com','temp-mail.org','10minutemail.com','guerrillamail.com',
+                        'yopmail.com','trashmail.com','sharklasers.com','getnada.com','maildrop.cc','dispostable.com'];
+
+    /* ---------- helpers ---------- */
+    function field(name) { return document.getElementById('pr-' + name); }
+    function setErr(name, texto) {
+      var input = field(name);
+      if (!input) return;
+      var box = input.closest('.pr-field');
+      var span = document.getElementById('pr-err-' + name);
+      if (box) box.classList.toggle('invalid', !!texto);
+      if (span) span.textContent = texto || '';
+    }
+    function showMsg(texto, tipo) {
+      msg.textContent = texto;
+      msg.className = 'pr-msg show ' + (tipo || 'err');
+    }
+    function hideMsg() { msg.className = 'pr-msg'; msg.textContent = ''; }
+    function digits(v) { return (v || '').replace(/\D+/g, ''); }
+
+    /* ---------- mascara whatsapp ---------- */
+    function maskPhone(v) {
+      var d = digits(v).slice(0, 11);
+      if (d.length <= 2)  return d.length ? '(' + d : '';
+      if (d.length <= 6)  return '(' + d.slice(0,2) + ') ' + d.slice(2);
+      if (d.length <= 10) return '(' + d.slice(0,2) + ') ' + d.slice(2,6) + '-' + d.slice(6);
+      return '(' + d.slice(0,2) + ') ' + d.slice(2,7) + '-' + d.slice(7);
+    }
+    inWhats.addEventListener('input', function() {
+      var pos = inWhats.selectionStart === inWhats.value.length;
+      inWhats.value = maskPhone(inWhats.value);
+      if (pos) inWhats.setSelectionRange(inWhats.value.length, inWhats.value.length);
+    });
+
+    /* ---------- plataforma "Outra" mostra campo extra ---------- */
+    selPlat.addEventListener('change', function() {
+      var outra = selPlat.value === 'Outra';
+      outraWrap.hidden = !outra;
+      if (!outra) { field('plataforma_outra').value = ''; setErr('plataforma_outra', ''); }
+    });
+
+    /* ---------- validacao ---------- */
+    function validaEmail(email) {
+      if (!/^[^\s@;,]+@[^\s@;,.]+(\.[^\s@;,.]+)+$/.test(email)) return 'Informe um e-mail válido.';
+      var dominio = email.split('@')[1].toLowerCase();
+      if (DESCARTAVEIS.indexOf(dominio) !== -1) return 'Use um e-mail corporativo ou pessoal permanente.';
+      if (dominio.split('.').pop().length < 2) return 'Informe um e-mail válido.';
+      return '';
+    }
+    function validaWhats(valor) {
+      var d = digits(valor);
+      if (d.length !== 11) return 'Informe o WhatsApp com DDD e 9 dígitos.';
+      if (DDDS.indexOf(d.slice(0, 2)) === -1) return 'DDD inválido.';
+      if (d.charAt(2) !== '9') return 'Número de celular deve começar com 9 após o DDD.';
+      if (/^(\d)\1+$/.test(d.slice(2))) return 'Número inválido.';
+      return '';
+    }
+
+    function coleta() {
+      return {
+        nome: field('nome').value.trim().replace(/\s+/g, ' '),
+        empresa: field('empresa').value.trim().replace(/\s+/g, ' '),
+        plataforma: selPlat.value,
+        plataforma_outra: field('plataforma_outra').value.trim(),
+        email: field('email').value.trim().toLowerCase(),
+        whatsapp: inWhats.value.trim(),
+        qtd_placas: field('qtd').value,
+        site_url: document.getElementById('pr-hp').value,
+        tempo: Math.round((Date.now() - abertoEm) / 1000),
+        pagina: location.href
+      };
+    }
+
+    function valida(dados) {
+      var ok = true;
+      ['nome','empresa','plataforma','plataforma_outra','email','whatsapp'].forEach(function(f) { setErr(f, ''); });
+      checkWrap.classList.remove('invalid');
+
+      if (dados.nome.length < 5 || dados.nome.split(' ').length < 2) {
+        setErr('nome', 'Informe nome e sobrenome.'); ok = false;
+      }
+      if (dados.empresa.length < 2) {
+        setErr('empresa', 'Informe o nome da empresa.'); ok = false;
+      }
+      if (!dados.plataforma) {
+        setErr('plataforma', 'Selecione a plataforma.'); ok = false;
+      }
+      if (dados.plataforma === 'Outra' && dados.plataforma_outra.length < 2) {
+        setErr('plataforma_outra', 'Informe qual plataforma.'); ok = false;
+      }
+      var eErr = validaEmail(dados.email);
+      if (eErr) { setErr('email', eErr); ok = false; }
+      var wErr = validaWhats(dados.whatsapp);
+      if (wErr) { setErr('whatsapp', wErr); ok = false; }
+      if (!chkLgpd.checked) { checkWrap.classList.add('invalid'); ok = false; }
+
+      return ok;
+    }
+
+    /* ---------- desbloqueio ---------- */
+    function desbloqueia(dados, aviso) {
+      wrap.classList.remove('pr-locked');
+      bar.hidden = false;
+      if (dados && dados.nome) {
+        var primeiro = dados.nome.split(' ')[0];
+        barTxt.textContent = aviso
+          ? 'Tabela liberada, ' + primeiro + '. ' + aviso
+          : 'Tabela liberada, ' + primeiro + '. Nosso time comercial já recebeu seu contato e responde em breve.';
+      }
+      if (dados && dados.plataforma) {
+        selecionaPlano(dados.plataforma === 'TrackMax' ? 'trackmax' : 'outras');
+      }
+    }
+
+    function salvaLocal(dados) {
+      try {
+        localStorage.setItem(STORE_KEY, JSON.stringify({
+          ts: Date.now(), nome: dados.nome, plataforma: dados.plataforma
+        }));
+      } catch (e) { /* modo privado: apenas nao persiste */ }
+    }
+
+    function jaLiberado() {
+      try {
+        var raw = localStorage.getItem(STORE_KEY);
+        if (!raw) return null;
+        var obj = JSON.parse(raw);
+        if (!obj || !obj.ts || (Date.now() - obj.ts) > TTL_MS) { localStorage.removeItem(STORE_KEY); return null; }
+        return obj;
+      } catch (e) { return null; }
+    }
+
+    function mailtoFallback(dados) {
+      var corpo = 'Nome: ' + dados.nome
+        + '\nEmpresa: ' + dados.empresa
+        + '\nPlataforma: ' + (dados.plataforma === 'Outra' ? dados.plataforma_outra : dados.plataforma)
+        + '\nE-mail: ' + dados.email
+        + '\nWhatsApp: ' + dados.whatsapp
+        + '\nPlacas: ' + (dados.qtd_placas || 'nao informado');
+      return 'mailto:' + COMERCIAL + '?subject=' + encodeURIComponent('RASTOR - Consulta de precos')
+           + '&body=' + encodeURIComponent(corpo);
+    }
+
+    /* ---------- submit ---------- */
+    form.addEventListener('submit', function(e) {
+      e.preventDefault();
+      hideMsg();
+      var dados = coleta();
+      if (!valida(dados)) {
+        showMsg('Confira os campos destacados para continuar.', 'err');
+        return;
+      }
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Enviando...';
+
+      fetch(ENDPOINT, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(dados)
+      }).then(function(r) {
+        return r.json().catch(function() { throw new Error('resposta-invalida'); })
+                .then(function(j) { return { status: r.status, body: j }; });
+      }).then(function(res) {
+        if (res.body && res.body.success) {
+          salvaLocal(dados);
+          desbloqueia(dados);
+          return;
+        }
+        if (res.status === 400 && res.body && res.body.message) {
+          // erro de validacao do servidor: nao libera, mostra o motivo
+          if (res.body.field) setErr(res.body.field, res.body.message);
+          showMsg(res.body.message, 'err');
+          return;
+        }
+        if (res.status === 429) {
+          showMsg((res.body && res.body.message) || 'Muitas tentativas. Tente novamente em alguns minutos.', 'warn');
+          return;
+        }
+        // servidor respondeu mas nao conseguiu enviar o e-mail: libera e oferece contato direto
+        salvaLocal(dados);
+        desbloqueia(dados, 'Não conseguimos enviar seu contato automaticamente.');
+        showMsg('Tabela liberada, mas o envio automático falhou. Fale com a gente por ' + COMERCIAL + '.', 'warn');
+      }).catch(function() {
+        // sem PHP/rede: nao trava o visitante, libera e oferece o mailto
+        salvaLocal(dados);
+        desbloqueia(dados, 'Não conseguimos registrar seu contato automaticamente.');
+        showMsg('Tabela liberada. Para falar com o comercial, envie seus dados para ' + COMERCIAL + '.', 'warn');
+        var link = document.createElement('a');
+        link.href = mailtoFallback(dados);
+        link.textContent = 'Enviar meus dados por e-mail';
+        link.style.cssText = 'display:inline-block;margin-top:8px;font-weight:600;color:#007AFF';
+        msg.appendChild(document.createElement('br'));
+        msg.appendChild(link);
+      }).then(function() {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Liberar tabela de preços';
+      });
+    });
+
+    /* ---------- toggle de tabela ---------- */
+    var tabs = wrap.querySelectorAll('.pr-tab');
+    function selecionaPlano(plano) {
+      for (var i = 0; i < tabs.length; i++) {
+        tabs[i].classList.toggle('active', tabs[i].dataset.plan === plano);
+      }
+      wrap.querySelectorAll('.pr-table-wrap').forEach(function(t) {
+        t.hidden = t.dataset.table !== plano;
+      });
+      calcula();
+    }
+    for (var i = 0; i < tabs.length; i++) {
+      tabs[i].addEventListener('click', function() { selecionaPlano(this.dataset.plan); });
+    }
+
+    /* ---------- calculadora de faixa ---------- */
+    var inPlacas = document.getElementById('pr-placas');
+    var outCalc  = document.getElementById('pr-calc-out');
+
+    function calcula() {
+      var qtd = parseInt(inPlacas.value, 10);
+      wrap.querySelectorAll('table.pr-table tr[data-min]').forEach(function(tr) { tr.classList.remove('pr-hit'); });
+
+      if (!qtd || qtd < 1) {
+        outCalc.innerHTML = 'Digite a quantidade para destacar a sua faixa na tabela.';
+        return;
+      }
+      var ativa = wrap.querySelector('.pr-table-wrap:not([hidden])');
+      if (!ativa) return;
+      var linha = null;
+      ativa.querySelectorAll('tr[data-min]').forEach(function(tr) {
+        if (qtd >= Number(tr.dataset.min) && qtd <= Number(tr.dataset.max)) linha = tr;
+      });
+      if (!linha) return;
+
+      // destaca a faixa equivalente nas duas tabelas
+      wrap.querySelectorAll('tr[data-min="' + linha.dataset.min + '"]').forEach(function(tr) { tr.classList.add('pr-hit'); });
+
+      var faixa = linha.cells[0].textContent.trim();
+      var valor = linha.cells[1].textContent.trim();
+      var comTrackmax = ativa.dataset.table === 'trackmax';
+      var setup = comTrackmax ? 'setup grátis' : 'setup de R$ 199,00';
+      var extra = (qtd < 50) ? ' O contrato mínimo é de 50 placas.' : '';
+      outCalc.innerHTML = 'Sua faixa: <strong>' + faixa + '</strong> — <strong>' + valor + '</strong> (' + setup + ').' + extra;
+    }
+    inPlacas.addEventListener('input', calcula);
+
+    /* ---------- ja liberado nesta maquina? ---------- */
+    var salvo = jaLiberado();
+    if (salvo) {
+      wrap.classList.remove('pr-locked');
+      bar.hidden = false;
+      barTxt.textContent = 'Tabela liberada' + (salvo.nome ? ', ' + salvo.nome.split(' ')[0] : '') + '. Precisa de uma proposta? Fale com ' + COMERCIAL + '.';
+      if (salvo.plataforma) selecionaPlano(salvo.plataforma === 'TrackMax' ? 'trackmax' : 'outras');
+    }
+  })();
+
 </script>
 
 </body>

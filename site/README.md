@@ -18,11 +18,59 @@ Single-page HTML+CSS standalone, sem framework, sem build.
 ```
 public_html/
 ├── index.html       (página principal)
+├── enviar-lead.php  (recebe o lead da seção de preços e envia por e-mail)
+├── leads/           (CSV dos leads + rate limit; protegida por .htaccess)
+├── assets/          (logos e screenshots)
 ├── .htaccess        (config Apache: HTTPS, cache, segurança)
 ├── robots.txt       (SEO)
 ├── sitemap.xml      (SEO)
 └── README.md        (este arquivo, pode remover do servidor)
 ```
+
+## Seção de preços com captura de lead (`#precos`)
+
+A tabela de preços fica **bloqueada** (borrada) até o visitante preencher o
+formulário: nome completo, empresa, plataforma de rastreamento, e-mail e
+WhatsApp. Depois de enviar, a tabela é liberada e continua liberada por 60
+dias naquele navegador (`localStorage`).
+
+**Para onde vai o lead:** `enviar-lead.php` envia um e-mail para
+`comercial@trackmax.com.br` (com Reply-To do visitante e botão de WhatsApp)
+e grava uma cópia em `leads/leads-AAAA-MM.csv`.
+
+### Requisitos
+
+- **PHP 8.0+ com `mail()` habilitado** (padrão em cPanel). Sem PHP a página
+  ainda funciona: o formulário libera a tabela e oferece um link de e-mail
+  para o visitante enviar os dados manualmente.
+- A pasta `leads/` precisa ser gravável pelo PHP (o próprio script cria a
+  pasta e o `.htaccess` de bloqueio na primeira execução).
+
+### Configuração (topo de `enviar-lead.php`)
+
+| Constante | Padrão | O que é |
+|---|---|---|
+| `LEAD_DESTINO` | `comercial@trackmax.com.br` | Quem recebe os leads |
+| `LEAD_REMETENTE` | `no-reply@rastor.com.br` | Remetente (precisa ser do próprio domínio) |
+| `LEAD_MAX_HORA` | `5` | Envios aceitos por IP por hora |
+| `LEAD_MAX_DIA` | `20` | Envios aceitos por IP por dia |
+| `LEAD_TEMPO_MIN` | `3` | Segundos mínimos de preenchimento (anti-bot) |
+
+### Proteções já embutidas
+
+- Honeypot invisível + tempo mínimo de preenchimento
+- Rate limit por IP (só conta envios **válidos**, erro de digitação não gasta cota)
+- Validação dupla (navegador + servidor): nome com sobrenome, e-mail com
+  checagem de MX do domínio, bloqueio de e-mail descartável, WhatsApp com
+  DDD válido e 9 dígitos
+- Sanitização anti-header-injection nos campos que vão para o e-mail
+- `leads/` bloqueada para acesso web
+
+### Editar os valores da tabela
+
+Tudo em `index.html`, na seção `<section id="precos">`. Cada linha da tabela
+tem `data-min` e `data-max` — é o que a calculadora usa para destacar a faixa
+do visitante. Se mudar um valor, mantenha esses atributos coerentes.
 
 ### Em VPS / nginx
 
