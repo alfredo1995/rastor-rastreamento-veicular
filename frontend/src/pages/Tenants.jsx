@@ -841,6 +841,18 @@ export default function Tenants() {
           className="ios-modal-overlay"
           onClick={(e) => { if (e.target === e.currentTarget) setCadastroDe(null) }}
           style={{
+            // `display: block` sobrescrevendo o `flex` da classe, de proposito.
+            //
+            // `.ios-modal-overlay` alinha o filho pelo eixo (flex-end no
+            // celular, centro no desktop). Alinhamento de flex com filho MAIS
+            // ALTO que o contedor empurra o excedente para FORA nos dois lados,
+            // e a parte que sai por cima nao e alcancavel por rolagem — o
+            // scrollTop ja esta em 0. O cabecalho do cadastro ficava cortado e
+            // nao havia como chegar nele.
+            //
+            // Como bloco, o overlay rola normalmente e o `margin: 0 auto` do
+            // filho centraliza na horizontal.
+            display: 'block',
             position: 'fixed', inset: 0, zIndex: 1000, overflowY: 'auto',
             background: 'rgba(0,0,0,0.45)', backdropFilter: 'blur(4px)',
             padding: '24px 16px',
