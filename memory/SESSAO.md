@@ -31,6 +31,92 @@ Apagar esta secao depois de conferir.
 
 ---
 
+# Sessao 2026-08-21 (noite) - Auditoria: o sistema nao podia ser reinstalado
+
+## O pedido
+
+Revisao completa de arquitetura, com um objetivo: pegar o codigo oficial,
+instalar num servidor novo e reconstruir tudo de forma previsivel.
+
+## A resposta curta: nao dava
+
+Cinco motivos, todos silenciosos, nenhum visivel na instalacao que ja estava
+de pe:
+
+1. **NADA aplicava `prisma/sql/`.** Os deltas eram rodados a mao, sem registro
+   de quais tinham entrado em qual banco.
+2. **13 dos 19 deltas eram MySQL puro** e quebram no PostgreSQL, que e a
+   producao. Conferido depois: o conteudo dos 13 ja esta nos dois schemas
+   Prisma, entao instalacao nova recebe tudo pelo `db push`.
+3. **`vehicles.sem_placa` deixou de ser calculada** no corte de banco. O
+   veiculo 403 (com placa) aparecia depois dos 91 sem placa.
+4. **O dominio estava escrito no codigo**, em tres funcoes que montam link para
+   o CLIENTE FINAL.
+5. **16 variaveis do compose fora do `.env.docker.example`**, entre elas as
+   quatro do PostgreSQL.
+
+## O que eu aprendi apanhando
+
+Cinco defeitos foram MEUS, encontrados rodando o processo novo de verdade. Nao
+apareceriam em teste, lint ou tsc — apareceriam no servidor:
+
+- **`db push` queria APAGAR `schema_migrations`** (20 linhas). So apareceu
+  porque tirei o `--accept-data-loss` do deploy. O antigo usava: teria apagado
+  em silencio, todo deploy.
+- **Coluna gerada e `db push` sao incompativeis.** Minha primeira correcao de
+  `sem_placa` criou `GENERATED ALWAYS`; funcionou uma vez e travou o deploy
+  seguinte, porque o schema declara `Int?` e o Postgres recusa reconciliar.
+  Virou coluna comum + GATILHO, que o Prisma nao conhece e nao desfaz.
+- **O migrador podia escolher o banco errado.** `import 'dotenv/config'` procura
+  o `.env` no diretorio ATUAL; chamado de outro lugar, `PROVIDER` congelava em
+  `mysql` enquanto o cliente conectava no Postgres. O cabecalho imprimiu
+  "banco ativo: PostgreSQL (DB_PROVIDER=mysql)". E a MESMA armadilha que
+  `cliente.mjs` documenta — e eu cai nela.
+- **`APP_URL` sem aspas quebrou o YAML** e `UPLOADS_DIR` ficou duplicada. As
+  duas derrubam o compose inteiro.
+- **A faxina de deltas apagou os arquivos CERTOS.** O `.manifesto` foi commitado
+  com CRLF (sem extensao, escapou do `.gitattributes`), e `grep -qxF` nao casa
+  com linha terminada em CR — nenhum arquivo constava da lista. Sete deltas
+  validos apagados do servidor. Mesma armadilha que o `.gitattributes` ja
+  documentava para `scripts/cron.d-*`.
+
+## As licoes que passaram a valer como codigo
+
+- **Passo que APAGA baseado numa lista precisa de piso de sanidade.** Com menos
+  de 5 entradas o passo agora se recusa a agir. Lista truncada apagaria a pasta
+  inteira, e so se descobriria no proximo servidor novo.
+- **Alarme que sempre toca deixa de ser lido.** Mudar a forma de calcular a soma
+  marcou os 20 deltas como "editados" de uma vez. A soma passou a ignorar
+  comentario e a ser atualizada junto do aviso.
+- **Arquivo sem extensao escapa das regras por extensao** do `.gitattributes`, e
+  o CRLF so aparece do lado da VPS.
+
+## Como testar sem depender de lembrar
+
+11 guardas novas em `src/config/`:
+`contrato-de-ambiente.test.ts` (env.ts x compose x example, e chave repetida) e
+`portabilidade.test.ts` (dominio fixo, caminho absoluto, `process.env` solto,
+delta sem dialeto, sobra de build, manifesto divergente).
+
+## Estado ao fim
+
+Deploy oficial rodado duas vezes seguidas, exit 0, 0 pendentes. Instalacao do
+zero comparada com producao: **910 colunas e 174 indices identicos**. Suite: 62
+arquivos, 840 testes, verde.
+
+## O que ficou aberto
+
+- **A APOLLOSAT segue com fuso `America/Fortaleza` e fica em SP** (herdado da
+  sessao anterior; e configuracao, nao defeito de codigo).
+- **O MariaDB nao recebeu os deltas novos.** Ele esta congelado e sem escrita,
+  mas se um dia voltar a ser o banco ativo, faltam os equivalentes de
+  `2026-08-21-*`. Esta anotado nos proprios arquivos.
+- **`docs/` tem 27 arquivos e varios descrevem o sistema antes do corte de
+  banco.** Atualizei README, ORIENTACAO e o RUNBOOK; o resto nao foi revisado.
+- **Nada foi enviado ao GitHub** — 6 commits so no local.
+
+---
+
 # Sessao 2026-08-21 (tarde) - A empresa que morava em dois lugares
 
 ## O pedido
