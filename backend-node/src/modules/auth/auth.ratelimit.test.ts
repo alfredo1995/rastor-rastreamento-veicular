@@ -143,7 +143,7 @@ describe('rate limit nao e burlavel pelo X-Forwarded-For', () => {
     // 5 tentativas do mesmo IP real, cada uma com um "cliente" diferente
     // inventado a esquerda. Antes, cada uma abria um contador proprio.
     for (let i = 0; i < 5; i++) {
-      // eslint-disable-next-line no-await-in-loop
+
       await tentarComCadeia('senha-errada', `10.0.0.${i}, ${real}`)
     }
 
@@ -157,7 +157,7 @@ describe('rate limit nao e burlavel pelo X-Forwarded-For', () => {
     const b = novoIp()
 
     for (let i = 0; i < 5; i++) {
-      // eslint-disable-next-line no-await-in-loop
+
       await tentarComCadeia('senha-errada', `10.0.0.1, ${a}`)
     }
     expect(await tentarComCadeia('senha-errada', `10.0.0.1, ${a}`)).toBe(429)

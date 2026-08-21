@@ -51,7 +51,7 @@ describe('registro de execucoes', () => {
   it('entre varias rodadas, traz a ULTIMA — nao a primeira', async () => {
     const j = nome('varias')
     for (const [h, ok] of [[10, true], [11, false], [12, true]] as const) {
-      // eslint-disable-next-line no-await-in-loop
+
       await registrarExecucao({
         nome: j, diaAtendido: null,
         iniciadoEm: new Date(`2026-08-21T${h}:00:00Z`),

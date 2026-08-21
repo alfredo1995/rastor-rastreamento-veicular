@@ -98,6 +98,18 @@ jobs:
       - name: Tipos
         run: npx tsc --noEmit
 
+      # `npm run lint` tem um TETO de avisos (`--max-warnings`), e nao apenas
+      # "zero erros". A razao esta em 21/08/2026: um unico erro de eslint ficou
+      # invisivel no meio de 210 avisos permanentes e derrubou este passo por
+      # TRES DIAS. Como o Lint vem antes do Testes, a suite inteira nao rodava —
+      # e o sinal disso era um X vermelho igual a qualquer outro.
+      #
+      # O teto e uma catraca: impede a divida CRESCER sem exigir mutirao para
+      # zerar. Ao consertar avisos, baixe o numero em `backend-node/package.json`
+      # — se ele nao baixar, o teto perde o sentido e a divida volta a subir.
+      #
+      # Falhou com "too many warnings"? Voce ADICIONOU um aviso. Conserte-o, ou
+      # justifique com um `eslint-disable` explicando o porque na linha.
       - name: Lint
         run: npm run lint
 
