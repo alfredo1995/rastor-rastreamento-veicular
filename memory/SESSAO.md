@@ -121,6 +121,49 @@ drawer e a fonte do `Drawer.Screen`, entao sai dos dois de uma vez.
 `/admin/api-docs` continua para o super_admin. Se alguem perguntar para onde
 foi a tela, e isto.
 
+## O CI estava vermelho ha tres dias, e ninguem sabia
+
+Descoberto ao empurrar os commits: as execucoes #74 a #78 estavam TODAS
+vermelhas, desde 20/08 — antes de qualquer coisa desta sessao.
+
+A causa era **um unico erro de eslint**, entre 210 avisos:
+
+```
+src/workers/vigia.ts
+  Error: require-atomic-updates — `estadoDoAviso` might be reassigned
+         based on an outdated value
+✖ 211 problems (1 error, 210 warnings)
+```
+
+O passo `Lint` vem ANTES do passo `Testes` no `ci.yml`. Com o lint em exit 1,
+**o passo de testes nunca rodava** — aparecia como `0s`. A suite inteira
+estava parada ha tres dias, e o sinal disso era um X vermelho igual a
+qualquer outro. Um erro de estilo escondendo a cobertura toda.
+
+E o eslint estava CERTO, nao era ruido: `vigiar()` tem dois chamadores que nao
+se conhecem — o agendador (10 min) e `GET /health/vigia`, que o monitor
+externo bate de 5 em 5. Os intervalos nao sao multiplos; eles se cruzam.
+Cruzando, as duas rodadas liam `estadoDoAviso` juntas, as duas concluiam
+"problema novo" e as duas mandavam a MESMA mensagem.
+
+Corrigido com **voo unico** em `vigiar()`: havendo rodada em andamento, o
+segundo chamador recebe AQUELA. Conferido em producao — tres chamadas
+simultaneas a rota devolveram o mesmo `verificado_em`.
+
+Resultado: **CI #79 verde nos tres jobs**, com o passo de testes rodando 1m27s
+pela primeira vez desde 20/08.
+
+**Duas licoes:**
+
+1. **Antes de dizer que algo nao existe, olhar.** Eu afirmei nesta sessao que
+   o projeto nao tinha CI. Tinha — `.github/workflows/ci.yml`, com Postgres de
+   servico, seeds e a suite. Pior: afirmei duas vezes que "nao da para rodar
+   os testes local por falta de banco", quando a receita completa estava
+   naquele arquivo o tempo todo.
+2. **Lint que barra deploy precisa de zero erros para servir.** Com 210 avisos
+   permanentes, um erro novo nao chama atencao — some no meio. Vale considerar
+   zerar os avisos ou separar o passo, senao isto repete.
+
 ## Licoes que valem alem deste dia
 
 **O avisador tinha as mesmas doencas que ele existe para denunciar.** A
