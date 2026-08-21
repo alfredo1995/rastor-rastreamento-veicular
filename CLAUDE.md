@@ -371,6 +371,50 @@ rastor-v1/
 
 ## Historico de Versoes
 
+### v6.6.0 (2026-08-21) - Cobrancas: porta de gateway, PIX, carne e baixa manual
+- **O modulo de cobranca ERA o Asaas.** `emitirCobranca`, `sincronizarCobranca`
+  e `registrarPagamento` falavam Asaas diretamente — nome de campo, formato de
+  data, vocabulario de status. Acrescentar um segundo gateway significaria um
+  `if` por gateway em cada funcao, e o quinto `if` e onde o comportamento
+  comeca a divergir sem ninguem notar.
+- **`services/billing/porta.ts`** — o contrato que todo gateway cumpre. O
+  sistema fala UMA lingua (`boleto`/`pendente`/`parcelas`/`pix`); cada gateway
+  traduz a dele no proprio arquivo. Acrescentar um passa a ser um adaptador +
+  uma entrada em `registro.ts`.
+- **`capacidades` declaradas, e nao escondidas.** Fingir que todo gateway faz
+  tudo obriga cada um a inventar um "nao suportado" na hora do uso, e a tela so
+  descobre depois de o operador clicar.
+- **Cora, Banco Inter, Efi e Mercado Pago entram DECLARADOS, nao implementados**,
+  com o motivo. Escreve-los sem credencial de homologacao produziria codigo que
+  nunca rodou uma vez — erro de campo ou de autenticacao so apareceria no dia
+  em que um cliente real fosse cobrado.
+- **PIX completo.** `POST /payments` nao devolve o copia-e-cola nem a linha
+  digitavel do boleto: sao dois endpoints a mais, e nunca eram chamados. A
+  fatura nascia com o link da pagina e nada que o cliente pudesse colar no app
+  do banco. As duas chamadas extras sao tolerantes a falha — cobranca
+  incompleta e melhor que cobranca nenhuma.
+- **Envio na emissao.** A emissao criava a cobranca e nao avisava ninguem; so a
+  regua avisava, dias depois. Agora e-mail SEMPRE (sem custo), SMS e WhatsApp
+  quando a empresa liga. Falha de envio nao desfaz a cobranca, e a mensagem da
+  API diz o que REALMENTE saiu.
+- **Carne**: N faturas do mesmo grupo (`carne_id`, `parcela`, `total_parcelas`),
+  criadas ANTES de ir ao gateway. So a primeira e emitida — doze boletos de uma
+  vez enchem a caixa do cliente e criam doze cobrancas vivas no gateway. Os
+  centavos da divisao vao na PRIMEIRA parcela, e nao na ultima: o cliente
+  descobre a diferenca agora, e nao doze meses depois.
+- **Assinaturas** deixaram de ser tabela sem comportamento. `provider_id` amarra
+  ao gateway; cancelar cancela LA primeiro — encerrar so deste lado deixaria o
+  gateway cobrando o cliente todo mes.
+- **Baixa manual com auditoria** (`payments.origem`, `usuario_id`, `observacao`,
+  `registrado_em`), so para `admin`. Transacao: fatura paga E lancamento
+  gravado, ou nada. `observacao` obrigatoria com minimo real — baixa sem motivo
+  e indistinguivel de erro de digitacao seis meses depois. A resposta mostra a
+  diferenca entre pago e cobrado.
+- **`estornado` separado de `cancelado`**: cancelado nunca foi pago, estornado
+  foi pago e o dinheiro voltou. Somar os dois esconderia chargeback.
+- 24 testes novos, sobre um cliente Asaas falso (nao ha credencial em ambiente
+  nenhum). Suite: 64 arquivos, 888 testes, verde.
+
 ### v6.5.0 (2026-08-21) - Tabela de precos, assinaturas e controle de uso
 - **A tabela comercial oficial virou dado do sistema**, editavel pelo master:
   18 faixas de mensalidade (9 com plataforma TrackMax, 9 sem) e 10 pacotes de

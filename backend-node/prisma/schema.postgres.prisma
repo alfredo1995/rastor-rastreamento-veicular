@@ -415,6 +415,16 @@ model payments {
   metodo          String?   @db.VarChar(30)
   status          String?   @db.VarChar(20)
   data_pagamento  DateTime?
+  /// `gateway` (webhook ou consulta) ou `manual` (o gestor deu baixa). Sem
+  /// isto, conferir a conta com o extrato do gateway exigiria adivinhar quais
+  /// lancamentos passaram por ele.
+  origem          String    @default("gateway") @db.VarChar(20)
+  /// Quem deu a baixa. Nulo quando veio do gateway — la nao ha usuario.
+  usuario_id      BigInt?
+  observacao      String?   @db.Text
+  /// Quando foi REGISTRADO, que nao e quando foi PAGO. A diferenca e o que uma
+  /// auditoria pergunta primeiro.
+  registrado_em   DateTime?
   // Origem do lancamento. O par (provider, provider_id) e unico porque o
   // Asaas reenvia o mesmo webhook ate receber 200: sem essa chave, uma
   // reentrega viraria um segundo pagamento da mesma fatura.
@@ -859,6 +869,26 @@ model invoices {
   proximo_vencimento    DateTime? @db.Date
   link_boleto           String?   @db.VarChar(500)
   qr_code               String?   @db.Text
+  /// Meio escolhido: boleto, pix, cartao ou indefinido.
+  /// O que a cobranca diz ao cliente. Parcela de carne precisa dizer
+  /// "Mensalidade (3/12)" — informacao que nao da para reconstruir depois.
+  descricao             String?   @db.VarChar(255)
+  /// Quando o dinheiro entrou. Diferente de `updated_at` (muda a cada edicao)
+  /// e de `vencimento` (quando DEVERIA ter entrado).
+  data_pagamento        DateTime?
+  meio_pagamento        String?   @db.VarChar(20)
+  /// PNG do QR Code em base64. `qr_code` (acima) guarda o COPIA-E-COLA — os
+  /// dois nomes se parecem e sao coisas diferentes: um se cola, o outro se
+  /// aponta a camera.
+  pix_qrcode_imagem     String?   @db.Text
+  pix_expira_em         DateTime?
+  /// Vem de chamada SEPARADA no gateway, e por isso nunca era buscada.
+  linha_digitavel       String?   @db.VarChar(80)
+  /// Carne: o grupo. Um carne e um conjunto de faturas, nao uma entidade a
+  /// parte — tabela propria teria id, tenant e nada mais.
+  carne_id              String?   @db.VarChar(40)
+  parcela               Int?
+  total_parcelas        Int?
   pdf                   String?   @db.VarChar(500)
   created_at            DateTime?
   updated_at            DateTime?
@@ -973,6 +1003,12 @@ model subscriptions {
   periodo             String?   @db.VarChar(20)
   status              String    @default("ativa") @db.VarChar(20)
   proximo_vencimento  DateTime? @db.Date
+  /// O id da assinatura NO gateway. Sem ele, cancelar aqui deixaria a
+  /// assinatura viva la, cobrando o cliente todo mes.
+  provider            String?   @db.VarChar(30)
+  provider_id         String?   @db.VarChar(100)
+  meio_pagamento      String?   @db.VarChar(20)
+  descricao           String?   @db.VarChar(255)
   created_at          DateTime?
   updated_at          DateTime?
 

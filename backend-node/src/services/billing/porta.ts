@@ -1,0 +1,220 @@
+/**
+ * O CONTRATO QUE TODO GATEWAY DE COBRANCA CUMPRE.
+ *
+ * ─── Por que existe ───────────────────────────────────────────────────
+ *
+ * Ate 21/08/2026 o modulo de cobranca ERA o Asaas. `emitirCobranca`,
+ * `sincronizarCobranca` e `registrarPagamento` recebiam `tenantId` e falavam
+ * Asaas diretamente — nome de campo, formato de data, vocabulario de status.
+ * Acrescentar Mercado Pago, Cora, Banco Inter ou Efi significaria um `if` por
+ * gateway em cada uma dessas funcoes, e o quinto `if` e onde o comportamento
+ * comeca a divergir sem ninguem notar.
+ *
+ * Aqui o sistema fala UMA lingua. Cada gateway traduz a dele, no proprio
+ * arquivo, e nada fora do adaptador sabe que ele existe.
+ *
+ * ─── Como acrescentar um gateway ──────────────────────────────────────
+ *
+ *   1. `services/billing/<nome>/<nome>.adaptador.ts` implementando
+ *      `GatewayDeCobranca`;
+ *   2. uma entrada em `services/billing/registro.ts`.
+ *
+ * Nada mais. Rota, tela, webhook e regua ja funcionam por este contrato.
+ *
+ * ─── O que o contrato deliberadamente NAO esconde ─────────────────────
+ *
+ * `capacidades`. Fingir que todo gateway faz tudo obriga cada um a inventar um
+ * "nao suportado" na hora do uso — e a tela so descobre depois de o operador
+ * clicar. Declarar o que se sabe fazer deixa a tela oferecer so o possivel.
+ */
+
+/** O que o pagador escolhe. `indefinido` deixa o gateway oferecer as opcoes. */
+export type MeioDePagamento = 'boleto' | 'pix' | 'cartao' | 'indefinido'
+
+/**
+ * O vocabulario de status DO RASTOR.
+ *
+ * Cada gateway tem o seu — o Asaas fala PENDING/RECEIVED/OVERDUE, o Mercado
+ * Pago fala approved/rejected. Traduzir na fronteira e o que impede o resto do
+ * sistema de aprender cinco vocabularios.
+ *
+ * `estornado` e separado de `cancelado` de proposito: cancelado nunca foi pago,
+ * estornado foi pago e o dinheiro voltou. Somar os dois esconde chargeback.
+ */
+export type StatusDeCobranca = 'pendente' | 'pago' | 'atrasado' | 'cancelado' | 'estornado'
+
+/** Quem paga. O gateway decide o que exige — CPF costuma ser obrigatorio. */
+export interface Pagador {
+  nome: string
+  documento: string | null
+  email: string | null
+  telefone: string | null
+  cep?: string | null
+  endereco?: string | null
+  numero?: string | null
+  bairro?: string | null
+  cidade?: string | null
+  uf?: string | null
+}
+
+export interface PedidoDeCobranca {
+  valor: number
+  vencimento: Date
+  descricao: string
+  /**
+   * O id da fatura no RASTOR, guardado no gateway.
+   *
+   * E por ele que se reconcilia a mao quando alguem precisa conferir no painel
+   * do gateway de qual fatura veio um lancamento.
+   */
+  referenciaExterna: string
+  meio: MeioDePagamento
+  pagador: Pagador
+  /**
+   * Carne: numero de parcelas. Ausente ou 1 e cobranca unica.
+   *
+   * O gateway decide como representa — o Asaas cria um `installment` que gera
+   * N cobrancas com vencimento mensal. Quem chama nao precisa saber disso.
+   */
+  parcelas?: number
+  /** Valor de CADA parcela quando ha carne. Sem ele, divide `valor` por `parcelas`. */
+  valorDaParcela?: number
+}
+
+/** Os dados do PIX. Existem so quando o meio e PIX e o gateway ja os emitiu. */
+export interface DadosPix {
+  /** O "copia e cola" — o payload EMV que o app do banco le. */
+  copiaECola: string
+  /** PNG em base64, sem o prefixo `data:`. Nulo quando o gateway nao devolve. */
+  qrcodeBase64: string | null
+  expiraEm: string | null
+}
+
+export interface CobrancaNoGateway {
+  id: string
+  status: StatusDeCobranca
+  meio: MeioDePagamento
+  valor: number
+  /** AAAA-MM-DD. */
+  vencimento: string | null
+  /** Pagina de pagamento hospedada pelo gateway. */
+  linkPagamento: string | null
+  linkBoleto: string | null
+  linhaDigitavel: string | null
+  pix: DadosPix | null
+  /** Quando ha carne: os ids das demais parcelas, se o gateway os devolve. */
+  parcelas?: string[]
+}
+
+export interface PedidoDeAssinatura {
+  valor: number
+  /** Primeiro vencimento. Os seguintes o gateway calcula pela periodicidade. */
+  primeiroVencimento: Date
+  periodicidade: 'mensal' | 'bimestral' | 'trimestral' | 'semestral' | 'anual'
+  descricao: string
+  referenciaExterna: string
+  meio: MeioDePagamento
+  pagador: Pagador
+}
+
+export interface AssinaturaNoGateway {
+  id: string
+  status: string
+  proximoVencimento: string | null
+}
+
+/**
+ * O que um webhook diz, traduzido.
+ *
+ * `null` em `interpretarWebhook` significa "este payload nao e meu" ou "e um
+ * evento que nao muda dinheiro" — e nao erro. Tratar os dois como falha faria
+ * o gateway reenviar para sempre um evento que ninguem precisava.
+ */
+export interface EventoDeCobranca {
+  chargeId: string
+  status: StatusDeCobranca
+  valorPago: number | null
+  pagoEm: Date | null
+  /** O evento cru do gateway, para o log dizer o que chegou. */
+  eventoOriginal: string
+}
+
+/**
+ * O que o gateway sabe fazer.
+ *
+ * A tela le isto para oferecer so o possivel. Sem a declaracao, o operador
+ * escolhe "carne", clica, e descobre no erro que aquele gateway nao tem.
+ */
+export interface Capacidades {
+  boleto: boolean
+  pix: boolean
+  cartao: boolean
+  /** Cobranca recorrente gerida PELO gateway. */
+  assinatura: boolean
+  /** Parcelamento com vencimentos programados. */
+  carne: boolean
+  cancelamento: boolean
+  /** Consulta de status por API, para conferir o que o webhook nao trouxe. */
+  consulta: boolean
+  webhook: boolean
+}
+
+/** Resposta de operacao. Erro e valor, e nao excecao — ver o comentario abaixo. */
+export type Resultado<T> =
+  | { ok: true; dados: T }
+  | { ok: false; erro: string; naoSuportado?: boolean }
+
+/**
+ * A porta.
+ *
+ * Metodo que o gateway nao suporta devolve
+ * `{ ok: false, naoSuportado: true }`, e nao lanca: quem chama precisa
+ * distinguir "o gateway nao faz isso" de "o gateway esta fora do ar", e as
+ * duas coisas viram mensagens diferentes na tela.
+ */
+export interface GatewayDeCobranca {
+  readonly chave: string
+  readonly nome: string
+  readonly capacidades: Capacidades
+
+  /**
+   * Garante que o pagador existe no gateway e devolve o id dele la.
+   *
+   * Idempotente por documento: chamar duas vezes para o mesmo CPF nao cria
+   * dois cadastros. Sem isso, cada cobranca criaria um cliente novo e o painel
+   * do gateway viraria uma lista de duplicatas.
+   */
+  garantirPagador(pagador: Pagador): Promise<Resultado<string>>
+
+  criarCobranca(pedido: PedidoDeCobranca, pagadorId: string): Promise<Resultado<CobrancaNoGateway>>
+  consultarCobranca(chargeId: string): Promise<Resultado<CobrancaNoGateway>>
+  cancelarCobranca(chargeId: string): Promise<Resultado<void>>
+
+  criarAssinatura(pedido: PedidoDeAssinatura, pagadorId: string): Promise<Resultado<AssinaturaNoGateway>>
+  cancelarAssinatura(assinaturaId: string): Promise<Resultado<void>>
+
+  /**
+   * Traduz o corpo do webhook. Sincrono e sem I/O de proposito: a autenticacao
+   * e a gravacao sao de quem chama, e um adaptador que fizesse as duas coisas
+   * teria de conhecer o banco.
+   */
+  interpretarWebhook(
+    payload: Record<string, unknown>,
+    cabecalhos: Record<string, unknown>
+  ): EventoDeCobranca | null
+}
+
+/** Capacidade nenhuma — base para quem declara so o que tem. */
+export const SEM_CAPACIDADES: Capacidades = {
+  boleto: false, pix: false, cartao: false, assinatura: false,
+  carne: false, cancelamento: false, consulta: false, webhook: false,
+}
+
+/** Resposta padrao de operacao que o gateway nao implementa. */
+export function naoSuportado<T>(gateway: string, operacao: string): Resultado<T> {
+  return {
+    ok: false,
+    naoSuportado: true,
+    erro: `${gateway} nao suporta ${operacao}.`,
+  }
+}

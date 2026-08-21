@@ -56,6 +56,7 @@ import { webhooksRouter } from './modules/webhooks/webhooks.routes.js'
 import { settingsRouter } from './modules/settings/settings.routes.js'
 import { empresaRouter, empresaAdminRouter } from './modules/empresa/empresa.routes.js'
 import { precosRouter } from './modules/precos/precos.routes.js'
+import { cobrancasRouter } from './modules/cobrancas/cobrancas.routes.js'
 import { integrationsRouter } from './modules/integrations/integrations.routes.js'
 import { reportsRouter } from './modules/reports/reports.routes.js'
 import { bulkImportRouter } from './modules/bulk-import/bulk-import.routes.js'
@@ -127,6 +128,7 @@ export function createApp(): express.Express {
   api.use(platformPlansRouter)    // super_admin: /admin/platform-plans
   api.use(bulkImportRouter)       // super_admin: POST /admin/bulk-import
   api.use(empresaRouter)          // admin do tenant: /empresa (cadastro central)
+  api.use(cobrancasRouter)        // /cobrancas: emitir, carne, baixa manual
   api.use(usersRouter)            // admin do tenant: /users
   api.use(dashboardRouter)        // todos autenticados: /dashboard
   api.use(clientsRouter)          // CRUD + subrecursos /clients
