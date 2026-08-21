@@ -915,6 +915,29 @@ model tenant_parametros {
   @@map("tenant_parametros")
 }
 
+/// Registro de quais deltas de `prisma/sql/` ja entraram neste banco.
+/// Quem a gerencia e `prisma/migrar.mjs`, nao o Prisma.
+///
+/// ELA PRECISA ESTAR DECLARADA AQUI, e a razao e a mesma que o migrador
+/// existe para tratar: `prisma db push` reconcilia o banco com o schema e
+/// APAGA o que nao conhece. Sem esta declaracao, o push do deploy seguinte
+/// derrubaria a tabela — e o migrador, sem registro, reaplicaria os 19 deltas
+/// do zero num banco que ja os tem.
+///
+/// Descoberto em 21/08/2026, no segundo deploy: "You are about to drop the
+/// `schema_migrations` table, which is not empty (20 rows)". So apareceu
+/// porque o deploy novo NAO usa `--accept-data-loss` — o antigo usava, e teria
+/// apagado em silencio.
+model schema_migrations {
+  nome        String   @id @db.VarChar(160)
+  soma        String   @db.VarChar(32)
+  dialeto     String   @db.VarChar(10)
+  situacao    String   @db.VarChar(20)
+  aplicado_em DateTime
+
+  @@map("schema_migrations")
+}
+
 model sellers {
   id          BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
   tenant_id   BigInt    @db.UnsignedBigInt

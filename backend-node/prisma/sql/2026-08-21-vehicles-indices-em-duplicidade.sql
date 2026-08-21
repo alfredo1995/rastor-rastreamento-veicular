@@ -20,7 +20,7 @@
 -- Ficam os NOMEADOS porque e por eles que o resto do sistema se refere a eles:
 -- modules/vehicles/vehicles.service.ts, o delta
 -- 2026-08-17-vehicles-ordem-sem-filesort.sql e o repetivel
--- 02-vehicles-sem-placa-coluna-gerada.sql.
+-- repetiveis/02-vehicles-sem-placa.sql.
 --
 -- As declaracoes repetidas ja sairam dos dois schemas Prisma, entao o
 -- `db push` nao as recria. Este arquivo limpa quem ja estava no banco.

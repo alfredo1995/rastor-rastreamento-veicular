@@ -122,7 +122,18 @@ done
 echo "    healthy."
 
 # ── 3. Schema ──────────────────────────────────────────────────────────
-echo "==> 3/5 aplicando o schema ($SCHEMA)..."
+#
+# Antes do push, a pasta `antes-do-push/`: sao correcoes de estado que o push
+# NAO tolera encontrar. Hoje ha uma — coluna gerada, que faz o push abortar sem
+# nem comecar, e que o migrador normal (posterior ao push) nunca alcancaria.
+echo "==> 3/5 preparando o banco para o push..."
+docker exec rastor-api node prisma/migrar.mjs --antes-do-push
+
+echo "    aplicando o schema ($SCHEMA)..."
+# SEM `--accept-data-loss`, de proposito. Com ele, o push apagaria em silencio
+# tudo que nao esta no schema — foi assim que se descobriu que ele queria
+# derrubar `schema_migrations` com 20 linhas dentro. Se ele reclamar de perda
+# de dado, a resposta certa e declarar a tabela no schema, nao calar o aviso.
 docker exec rastor-api node_modules/.bin/prisma db push --schema "$SCHEMA" --skip-generate
 
 # ── 4. Deltas ──────────────────────────────────────────────────────────

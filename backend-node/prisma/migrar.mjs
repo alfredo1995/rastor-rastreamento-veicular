@@ -55,9 +55,41 @@ import { clientePrisma, bancoEmUso } from './cliente.mjs'
 const AQUI = path.dirname(fileURLToPath(import.meta.url))
 const PASTA_SQL = path.join(AQUI, 'sql')
 const PASTA_REPETIVEIS = path.join(PASTA_SQL, 'repetiveis')
+/**
+ * O que precisa acontecer ANTES do `prisma db push`.
+ *
+ * Existe por um caso concreto: enquanto `vehicles.sem_placa` for coluna GERADA,
+ * o push nem comeca — ele tenta reconciliar a coluna com o `Int?` do schema e o
+ * PostgreSQL recusa ("column is a generated column"). O migrador normal roda
+ * DEPOIS do push, entao nunca teria a chance de desfazer.
+ *
+ * Vale para banco restaurado de dump anterior a 21/08/2026, que e um caminho
+ * previsto no RUNBOOK.
+ */
+const PASTA_PREPARACAO = path.join(PASTA_SQL, 'antes-do-push')
 
 const SOMENTE_LISTAR = process.argv.includes('--lista')
-const PROVIDER = (process.env.DB_PROVIDER ?? 'mysql') === 'postgres' ? 'postgres' : 'mysql'
+/** Roda so a pasta `antes-do-push/` e sai. Usado pelo deploy antes do push. */
+const SO_PREPARACAO = process.argv.includes('--antes-do-push')
+/**
+ * Resolvido DEPOIS de conectar, e nao na carga do modulo.
+ *
+ * `import 'dotenv/config'` procura o `.env` no diretorio ATUAL. Chamado de
+ * outro lugar (`cd prisma && node migrar.mjs`), ele nao acha nada — e uma
+ * constante calculada aqui em cima congelaria em `mysql`. O cliente do Prisma,
+ * que carrega o `.env` por conta propria ao ser criado, conectaria no
+ * PostgreSQL do mesmo jeito.
+ *
+ * O resultado seria o migrador aplicando os deltas de MariaDB contra o
+ * PostgreSQL e registrando os de PostgreSQL como `nao_aplicavel` — ou seja,
+ * gravando no banco a decisao errada, de forma permanente. Foi visto na
+ * pratica: o cabecalho imprimiu "banco ativo: PostgreSQL (DB_PROVIDER=mysql)".
+ *
+ * O mesmo cuidado, pelo mesmo motivo, esta em prisma/cliente.mjs.
+ */
+let PROVIDER = 'mysql'
+const resolverProvider = () =>
+  ((process.env.DB_PROVIDER ?? 'mysql') === 'postgres' ? 'postgres' : 'mysql')
 
 // ────────────────────────────────────────────────────────────
 // Leitura dos arquivos
@@ -169,7 +201,22 @@ function separarComandos(sql) {
   return comandos
 }
 
-const somaDe = (texto) => crypto.createHash('sha256').update(texto).digest('hex').slice(0, 16)
+/**
+ * Soma do que o arquivo FAZ, nao do que ele diz.
+ *
+ * Comentario e espaco saem antes de somar. Sem isso, corrigir uma frase num
+ * delta ja aplicado dispararia o aviso de "editado depois de aplicado" para
+ * sempre, e o aviso deixaria de significar alguma coisa — que e como um alarme
+ * util vira ruido que todo mundo ignora.
+ */
+function somaDe(texto) {
+  const semRuido = texto
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/^\s*--.*$/gm, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+  return crypto.createHash('sha256').update(semRuido).digest('hex').slice(0, 16)
+}
 
 // ────────────────────────────────────────────────────────────
 // Registro
@@ -239,8 +286,25 @@ async function aplicar(prisma, caminho, nome) {
 
 async function main() {
   const prisma = await clientePrisma()
+  // Depois do cliente: e ele que termina de carregar o ambiente.
+  PROVIDER = resolverProvider()
   const banco = bancoEmUso()
   console.log(`migrador do RASTOR — banco ativo: ${banco} (DB_PROVIDER=${PROVIDER})`)
+
+  // Preparacao: roda antes do push e sai. Nao passa pelo registro — sao
+  // correcoes de estado que o push nao tolera encontrar.
+  if (SO_PREPARACAO) {
+    for (const arquivo of listarSql(PASTA_PREPARACAO)) {
+      const caminho = path.join(PASTA_PREPARACAO, arquivo)
+      const dialeto = dialetoDe(fs.readFileSync(caminho, 'utf8'), arquivo)
+      if (dialeto !== 'ambos' && dialeto !== PROVIDER) continue
+      process.stdout.write(`  ↑ antes-do-push/${arquivo} ... `)
+      await aplicar(prisma, caminho, arquivo)
+      console.log('ok')
+    }
+    await prisma.$disconnect()
+    return
+  }
 
   await garantirRegistro(prisma)
   const registro = await jaAplicadas(prisma)
@@ -260,7 +324,17 @@ async function main() {
       // ja ter a metade nova — mas tambem nao ficamos calados: delta e
       // historico, e reescrever um significa que dois bancos com o mesmo
       // registro tem estruturas diferentes.
-      if (anterior.soma !== soma) resumo.alterados.push(arquivo)
+      //
+      // A soma e ATUALIZADA junto do aviso, de proposito. Sem isso o alarme
+      // toca em toda execucao, para sempre, e alarme que sempre toca deixa de
+      // ser lido — foi o que aconteceu na estreia: mudar a forma de calcular a
+      // soma marcou os 20 deltas como "editados" de uma vez. Atualizando, o
+      // aviso passa a significar exatamente "mudou desde a ultima execucao",
+      // que e o que se quer saber.
+      if (anterior.soma !== soma) {
+        resumo.alterados.push(arquivo)
+        if (!SOMENTE_LISTAR) await registrar(prisma, arquivo, soma, dialeto, anterior.situacao)
+      }
       resumo.pulados++
       continue
     }
