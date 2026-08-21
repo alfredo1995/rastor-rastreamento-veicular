@@ -42,9 +42,7 @@
 
 import { prisma } from '../config/database.js'
 import { logger } from '../utils/logger.js'
-import { maybeDecrypt } from '../core/crypto.js'
-import { env } from '../config/env.js'
-import { WhatsAppService } from '../services/whatsapp/whatsapp-service.js'
+import { clienteDoProvedor, type ClienteDeWhatsApp } from '../services/whatsapp/provedor.js'
 
 /** Tentativas antes de desistir de uma mensagem. */
 export const MAX_TENTATIVAS = 4
@@ -87,7 +85,7 @@ export interface OpcoesDaFila {
 
 /** Assinatura minima do envio, para o teste poder substituir. */
 export type EnviadorDeMensagem = (
-  servico: WhatsAppService,
+  servico: ClienteDeWhatsApp,
   numero: string,
   texto: string
 ) => Promise<{ ok: boolean; detalhe?: string }>
@@ -106,39 +104,26 @@ function vazio(tenantId: number): ResultadoDaFila {
 }
 
 /**
- * Nome da sessao do provedor. Vem de `session_id`, mas instalacoes antigas
- * guardaram em `config_extra` como JSON — e um `config_extra` corrompido nao
- * pode impedir o envio, so cair no default.
- */
-function sessaoDaIntegracao(sessionId: string | null, configExtra: string | null): string {
-  try {
-    const cfg = configExtra ? JSON.parse(configExtra) : null
-    if (cfg && typeof cfg === 'object' && typeof (cfg as { session?: unknown }).session === 'string') {
-      return (cfg as { session: string }).session
-    }
-  } catch { /* cai no default */ }
-  return sessionId ?? 'default'
-}
-
-/**
  * Monta o cliente de WhatsApp da empresa a partir da integracao ativa.
  * Devolve null quando ela nao tem nenhuma — caso normal, nao erro: a maioria
  * das empresas ainda nao conectou o numero.
  *
  * Exportado porque as rotas de `/whatsapp` precisam do mesmo cliente. Duas
  * montagens do mesmo servico divergiriam no primeiro campo novo.
+ *
+ * QUAL provedor e decidido em `services/whatsapp/provedor.ts`, a partir de
+ * `config_extra.provedor`. A busca continua por `tipo: 'whatsapp'` de
+ * proposito: e o mesmo filtro que o vigia usa para saber se a empresa tem
+ * canal ativo, e trocar o `tipo` por provedor faria a verificacao dele parar
+ * de enxergar as empresas novas — sem avisar.
  */
-export async function servicoDeWhatsAppDoTenant(tenantId: bigint): Promise<WhatsAppService | null> {
+export async function servicoDeWhatsAppDoTenant(tenantId: bigint): Promise<ClienteDeWhatsApp | null> {
   const integracao = await prisma.tenant_integrations.findFirst({
     where: { tenant_id: tenantId, tipo: 'whatsapp', status: 'ativo' },
   })
-  if (!integracao || !integracao.url) return null
+  if (!integracao) return null
 
-  return new WhatsAppService(
-    integracao.url,
-    maybeDecrypt(integracao.api_key ?? '', env.APP_KEY),
-    sessaoDaIntegracao(integracao.session_id, integracao.config_extra)
-  )
+  return clienteDoProvedor(integracao)
 }
 
 /**
@@ -204,7 +189,7 @@ async function reservarLote(tenantId: bigint, lote: number) {
 /** Uma tentativa de envio, sem deixar excecao escapar. */
 async function tentarEnviar(
   enviar: EnviadorDeMensagem,
-  servico: WhatsAppService,
+  servico: ClienteDeWhatsApp,
   numero: string,
   texto: string
 ): Promise<{ ok: boolean; detalhe: string }> {

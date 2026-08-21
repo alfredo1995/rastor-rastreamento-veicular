@@ -9,6 +9,7 @@ import { success, errors } from '../../core/response.js'
 import { maybeEncrypt, maybeDecrypt } from '../../core/crypto.js'
 import { env } from '../../config/env.js'
 import { WhatsAppService } from '../../services/whatsapp/whatsapp-service.js'
+import { clienteDoProvedor, sessaoDaIntegracao } from '../../services/whatsapp/provedor.js'
 import { TraccarService } from '../../services/tracking/traccar-service.js'
 import { AsaasService } from '../../services/billing/asaas-service.js'
 import { auth, CAPTURE_ENDPOINT_PADRAO } from '../../services/fiscal/captureservices-client.js'
@@ -196,17 +197,43 @@ integrationsRouter.post('/integrations/:id/test', async (req, res, next) => {
 
       switch (integration.tipo) {
         case 'whatsapp': {
-          let session = integration.session_id ?? 'default'
-          try {
-            const cfg = integration.config_extra ? JSON.parse(integration.config_extra) : null
-            if (cfg && typeof cfg === 'object' && 'session' in cfg && typeof cfg.session === 'string') {
-              session = cfg.session
-            }
-          } catch { /* default */ }
-          const wpp = new WhatsAppService(integration.url ?? '', apiKey, session)
-          await wpp.getQrCode(session)
-          result.success = true
-          result.message = 'Conexao WhatsApp OK.'
+          const cliente = clienteDoProvedor(integration)
+          if (!cliente) {
+            result.message =
+              'Integracao incompleta: falta o token (e a URL, no caso do WPPConnect).'
+            break
+          }
+
+          if (cliente.suporta('qrcode') && cliente instanceof WhatsAppService) {
+            const session = sessaoDaIntegracao(integration.session_id, integration.config_extra)
+            const r = await cliente.getQrCode(session)
+            // Antes o resultado era `true` fixo: a resposta do provedor era
+            // descartada e a tela dizia "Conexao WhatsApp OK" mesmo com URL
+            // errada ou token vencido. `httpRequest` nao lanca em HTTP 4xx/5xx
+            // — devolve `success: false` —, entao o `await` sozinho nunca
+            // reprovava nada. Teste que sempre passa e pior que teste nenhum.
+            result.success = r.success
+            result.message = r.success
+              ? `Conexao WhatsApp OK (${cliente.provedor}, sessao "${session}").`
+              : `Falha no WhatsApp: HTTP ${r.http_code}${r.error ? ' - ' + r.error : ''}`
+            break
+          }
+
+          // ZapMax e afins: a documentacao expoe so o endpoint de envio, entao
+          // nao ha como provar a credencial sem mandar uma mensagem. Pedimos o
+          // numero em vez de fingir um "OK" que nao foi verificado.
+          const destino = typeof req.body?.numero === 'string' ? req.body.numero.trim() : ''
+          if (!destino) {
+            result.message =
+              `O provedor "${cliente.provedor}" nao tem endpoint de status: a unica prova e enviar. ` +
+              `Reenvie o teste com {"numero":"5585999998888"} para receber uma mensagem de verificacao.`
+            break
+          }
+          const r = await cliente.sendText(destino, 'RASTOR: mensagem de teste da integracao de WhatsApp.')
+          result.success = r.success
+          result.message = r.success
+            ? `Mensagem de teste aceita pelo ${cliente.provedor}. Confira o aparelho ${destino}.`
+            : `Falha no ${cliente.provedor}: HTTP ${r.http_code}${r.error ? ' - ' + r.error : ''}`
           break
         }
         case 'traccar_v4':

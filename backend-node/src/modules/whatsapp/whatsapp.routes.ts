@@ -6,7 +6,8 @@ import { requireTenant } from '../../middleware/tenant.js'
 import { requireProfile } from '../../middleware/profile.js'
 import { paginationSchema } from '../../utils/pagination.js'
 import { success, paginated, errors } from '../../core/response.js'
-import type { WhatsAppService } from '../../services/whatsapp/whatsapp-service.js'
+import type { ClienteDeWhatsApp } from '../../services/whatsapp/provedor.js'
+import { WhatsAppService } from '../../services/whatsapp/whatsapp-service.js'
 import { servicoDeWhatsAppDoTenant } from '../../workers/fila-whatsapp.js'
 
 export const whatsappRouter = Router()
@@ -19,17 +20,28 @@ function tid(req: { auth?: { tenantId: number | null } }): number {
 
 // A montagem do cliente mora no worker da fila: as duas copias que existiam
 // aqui e la divergiriam no primeiro campo novo de integracao.
-const getService = (tenantId: number): Promise<WhatsAppService | null> =>
+const getService = (tenantId: number): Promise<ClienteDeWhatsApp | null> =>
   servicoDeWhatsAppDoTenant(BigInt(tenantId))
 
 whatsappRouter.get('/whatsapp/status', async (req, res, next) => {
   try {
     const svc = await getService(tid(req))
     if (!svc) {
-      success(res, { connected: false, message: 'WhatsApp nao configurado.' })
+      success(res, { connected: false, provedor: null, message: 'WhatsApp nao configurado.' })
       return
     }
-    success(res, { connected: true, message: 'Configuracao encontrada.' })
+    // `connected` aqui sempre significou "ha configuracao", nunca "a sessao
+    // esta de pe" — nenhuma chamada de rede acontece nesta rota. O campo
+    // `status_conexao_disponivel` existe para a tela nao prometer mais do que
+    // o provedor entrega: no ZapMax nao ha endpoint de estado, entao so a
+    // primeira mensagem enviada prova que a conexao serve.
+    success(res, {
+      connected: true,
+      provedor: svc.provedor,
+      status_conexao_disponivel: svc.suporta('status_conexao'),
+      qrcode_disponivel: svc.suporta('qrcode'),
+      message: 'Configuracao encontrada.',
+    })
   } catch (e) { next(e) }
 })
 
@@ -37,6 +49,15 @@ whatsappRouter.get('/whatsapp/qrcode', async (req, res, next) => {
   try {
     const svc = await getService(tid(req))
     if (!svc) throw errors.unprocessable('WhatsApp nao configurado para este tenant.')
+    // Provedor sem QR nao recebe uma URL chutada: a documentacao do ZapMax
+    // expoe um endpoint so, e inventar `/qrcode` responderia 404 — que a tela
+    // leria como "provedor fora do ar" em vez de "nao existe isso aqui".
+    if (!svc.suporta('qrcode') || !(svc instanceof WhatsAppService)) {
+      throw errors.unprocessable(
+        `O provedor "${svc.provedor}" nao tem QR Code: a conexao e feita no painel dele, ` +
+        `e aqui so se cadastra o token. Nao ha o que ler nesta tela.`
+      )
+    }
     const session = String(req.query.instance ?? 'default')
     const result = await svc.getQrCode(session)
     success(res, result)
@@ -74,9 +95,24 @@ whatsappRouter.post('/whatsapp/send', async (req, res, next) => {
 
 const sendMediaSchema = z.object({
   numero: z.string().min(1),
+  /**
+   * O nome mentia e continua mentindo por compatibilidade: nunca foi URL, e
+   * sempre o arquivo em base64 — com ou sem o prefixo `data:<mime>;base64,`.
+   * Renomear quebraria quem ja chama a rota.
+   */
   media_url: z.string().min(1),
   caption: z.string().optional().nullable(),
+  nome_arquivo: z.string().optional().nullable(),
+  mime_type: z.string().optional().nullable(),
 })
+
+/** Separa o base64 do prefixo `data:` quando ele vem junto. */
+function lerBase64(entrada: string): { conteudo: Buffer; mimeType: string | null } {
+  const casa = /^data:([^;,]+);base64,(.*)$/s.exec(entrada.trim())
+  if (casa) return { conteudo: Buffer.from(casa[2] ?? '', 'base64'), mimeType: casa[1] ?? null }
+  return { conteudo: Buffer.from(entrada.trim(), 'base64'), mimeType: null }
+}
+
 whatsappRouter.post('/whatsapp/send-media', async (req, res, next) => {
   try {
     const tenantId = tid(req)
@@ -84,7 +120,18 @@ whatsappRouter.post('/whatsapp/send-media', async (req, res, next) => {
     if (!svc) throw errors.unprocessable('WhatsApp nao configurado.')
 
     const input = sendMediaSchema.parse(req.body)
-    const result = await svc.sendMedia(input.numero, input.media_url, input.caption ?? '')
+    const { conteudo, mimeType } = lerBase64(input.media_url)
+    // Base64 invalido nao lanca no Node: `Buffer.from` descarta o que nao
+    // reconhece e devolve um buffer vazio. Sem esta guarda o envio saia com
+    // zero byte e o provedor responderia 200.
+    if (conteudo.length === 0) throw errors.unprocessable('Conteudo da midia vazio ou base64 invalido.')
+
+    const result = await svc.enviarMidia(input.numero, {
+      conteudo,
+      nomeArquivo: input.nome_arquivo || 'arquivo',
+      mimeType: input.mime_type || mimeType || 'application/octet-stream',
+      legenda: input.caption ?? undefined,
+    })
     success(res, result, 'Midia enviada.')
   } catch (e) { next(e) }
 })

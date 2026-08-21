@@ -20,8 +20,15 @@ export interface HttpClientOptions {
    * Corpo enviado tal como esta, sem JSON nem urlencode. Existe para SOAP: o
    * envelope XML e montado por quem chama e nao pode passar por serializacao
    * nenhuma. Quando presente, `data` e ignorado.
+   *
+   * Aceita `Buffer` desde 21/08/2026, para o multipart do envio de midia no
+   * WhatsApp. Um JPEG passado como string vira texto: o Node o reinterpreta em
+   * UTF-8 e todo byte fora do ASCII e substituido pelo caractere de
+   * substituicao — o arquivo chega corrompido e o gateway responde 200, porque
+   * do ponto de vista dele o upload deu certo. Binario tem de trafegar como
+   * binario.
    */
-  raw_body?: string
+  raw_body?: string | Buffer
   /** Content-Type do corpo cru. Ignorado sem `raw_body`. */
   content_type?: string
 }
@@ -79,7 +86,7 @@ export async function httpRequest(
   }
   if (cookie) headerObj.Cookie = cookie
 
-  let body: string | undefined
+  let body: string | Buffer | undefined
   let finalUrl = url
 
   const verb = method.toUpperCase()
