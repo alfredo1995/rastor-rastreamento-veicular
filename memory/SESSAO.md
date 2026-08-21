@@ -297,6 +297,49 @@ descartando a resposta. `httpRequest` nao lanca em 4xx/5xx — devolve
 `success: false` —, entao a tela dizia **"Conexao WhatsApp OK"** com URL
 errada ou token vencido, desde sempre.
 
+## "A sincronizacao nao funcionou e nem o vigia" — os dois funcionavam
+
+Relatado no fim do dia. Os dois estavam rodando o tempo todo; **a tela e que
+mentia**, e a culpa era dos meus proprios deploys.
+
+O agendador guardava `ultimaExecucao`, `execucoes` e `diaAtendido` **so na
+memoria do processo**. Cada `docker compose up --build api` zerava tudo. O
+`sync-cadastros` tinha rodado as 04:00 — `tenants.ultima_sync` provava — e
+`GET /automations/workers` devolvia `ultima_execucao: null`, que a tela
+escreve como "ainda nao rodou".
+
+**Tela que contradiz o sistema e pior que tela sem informacao: manda consertar
+o que nao esta errado.** Foi exatamente o que aconteceu.
+
+### O defeito silencioso que apareceu junto, e era pior
+
+`diaAtendido` tambem era memoria, e a janela do job diario tem 55 minutos. Um
+restart entre 04:00 e 04:55 zerava a marca e o job rodava **de novo**. Em
+`sync-cadastros` seria trabalho repetido; em `regua-cobranca` e a leva inteira
+de cobrancas saindo duas vezes para os mesmos clientes. Nunca aconteceu por
+sorte de horario — nenhum deploy caiu na janela.
+
+### O conserto
+
+Tabela `job_runs`, uma linha por rodada, e hidratacao no boot. Detalhes que
+parecem excesso:
+
+- **Uma consulta por job, e nao `DISTINCT ON`.** Aquilo e exclusivo do
+  PostgreSQL e o MariaDB segue como plano de volta; como o modulo engole os
+  proprios erros, a volta atras viraria degradacao silenciosa.
+- **`registrarExecucao` nunca lanca.** O job ja fez o trabalho; da-lo por
+  falho porque o registro nao coube seria trocar o efeito pelo relato.
+- **`execucoes` NAO e restaurado.** Conta rodadas desta subida — e assim que
+  se le "o worker esta vivo agora".
+- **`iniciarAgendador` virou de voo unico**, igual a `vigiar()`. Com o `await`
+  do historico no meio, duas chamadas criariam dois `setInterval` e o primeiro
+  ficaria orfao disparando para sempre: todo job em dobro. O eslint apontou —
+  segunda vez no dia que a regra `require-atomic-updates` acha corrida real.
+
+A rodada das 04:00 de hoje foi preenchida na mao a partir de
+`tenants.ultima_sync`, porque aconteceu antes de a tabela existir. Dai em
+diante e automatico.
+
 ## Licoes que valem alem deste dia
 
 **O avisador tinha as mesmas doencas que ele existe para denunciar.** A
