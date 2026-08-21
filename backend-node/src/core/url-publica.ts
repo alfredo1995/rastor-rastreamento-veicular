@@ -1,0 +1,46 @@
+/**
+ * A URL por onde o CLIENTE FINAL alcanca este sistema.
+ *
+ * ─── Por que existe ───────────────────────────────────────────────────
+ *
+ * Tres lugares montavam link com `https://painel.rastor.com.br` escrito no
+ * meio do codigo: a mensagem da regua de cobranca, o convite do NPS e o link
+ * de indicacao. Os tres vao para o cliente final, por WhatsApp ou e-mail.
+ *
+ * Numa segunda instalacao — outro servidor, outro dominio, outra empresa — o
+ * cliente receberia o link do painel da PRIMEIRA. E o defeito nao aparece em
+ * teste nenhum: o texto e valido, o link abre, e a pagina que abre e de outra
+ * empresa. So aparece quando um cliente liga perguntando por que a fatura dele
+ * esta num sistema que ele nao conhece.
+ *
+ * ─── Como se configura ────────────────────────────────────────────────
+ *
+ * `APP_URL` no ambiente, sem barra no fim:
+ *
+ *   APP_URL=https://painel.suaempresa.com.br
+ *
+ * Nao ha padrao. Sem a variavel, `env.ts` recusa subir — e essa e a escolha
+ * deliberada: um padrao plausivel aqui significaria mandar cliente para o
+ * dominio errado em silencio, que e exatamente o que se esta corrigindo.
+ */
+import { env } from '../config/env.js'
+
+/**
+ * Monta uma URL publica a partir de um caminho.
+ *
+ * @example urlPublica('/portal/faturas/12')  ->  https://painel.x.com.br/portal/faturas/12
+ */
+export function urlPublica(caminho: string): string {
+  const base = env.APP_URL.replace(/\/+$/, '')
+  const rota = caminho.startsWith('/') ? caminho : `/${caminho}`
+  return `${base}${rota}`
+}
+
+/** Link da fatura no portal do cliente. */
+export const linkDaFatura = (invoiceId: number | bigint) => urlPublica(`/portal/faturas/${invoiceId}`)
+
+/** Link da pesquisa de satisfacao. */
+export const linkDoNps = (token: string) => urlPublica(`/portal/nps/${token}`)
+
+/** Link de indicacao que o cliente compartilha. */
+export const linkDeIndicacao = (codigo: string) => urlPublica(`/portal/indique/${codigo}`)

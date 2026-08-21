@@ -1,3 +1,5 @@
+-- dialeto: ambos
+
 -- Modelos de rastreador sem nome: a coluna "Modelo" da tela mostrava "-"
 --
 -- MOTIVO

@@ -1,3 +1,5 @@
+-- dialeto: ambos
+
 -- Indices para last_positions
 --
 -- MOTIVO
@@ -15,9 +17,9 @@
 -- Ambos os indices sao aditivos: nenhuma coluna, dado ou constraint e alterado.
 
 -- Filtro por tenant + ordenacao por recencia (atende a listagem inteira)
-CREATE INDEX idx_last_positions_tenant_updated
+CREATE INDEX IF NOT EXISTS idx_last_positions_tenant_updated
   ON last_positions (tenant_id, updated_at);
 
 -- Busca pontual por veiculo dentro do tenant
-CREATE INDEX idx_last_positions_vehicle_tenant
+CREATE INDEX IF NOT EXISTS idx_last_positions_vehicle_tenant
   ON last_positions (vehicle_id, tenant_id);

@@ -1,3 +1,5 @@
+-- dialeto: postgres
+
 -- O unico de e-mail voltou a barrar o que barrava antes do corte de banco
 --
 -- MOTIVO

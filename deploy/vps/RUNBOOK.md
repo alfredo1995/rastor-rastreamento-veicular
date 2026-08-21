@@ -1,101 +1,306 @@
-# RUNBOOK — Migração do RASTOR para uma VPS nova
+# RUNBOOK — instalar, atualizar, salvar, restaurar e voltar atrás
 
-Deploy limpo com **showroom** (sem dados reais da Contabo), domínio **painel.rastor.com.br**.
-A stack já é Dockerizada (3 containers). Este kit torna o processo repetível e elimina as 8 armadilhas da migração anterior.
+Procedimentos operacionais do RASTOR. Tudo aqui é reproduzível a partir do
+código-fonte oficial: não há passo manual que não esteja escrito.
 
-Pré-condições: VPS Ubuntu 22.04 ou 24.04, acesso root SSH, e o repositório acessível (git privado com token, ou envio por scp).
-
----
-
-## Passo 0 — Antes de tocar na VPS (pode fazer agora)
-
-1. **DNS**: quando decidir o switchover, aponte `painel.rastor.com.br` (registro A) para o IP novo. Enquanto testa, dá para usar o IP direto ou um subdomínio provisório. O SSL só sai depois do DNS resolver para a VPS nova.
-2. **Build do frontend**: garanta que `public/` é o build atual (`base:'/'`, api `/api`). Já está compatível com o domínio raiz; não precisa mexer a menos que haja mudança de front.
-3. **Token wdapi2 (placas)**: tenha em mãos o `PLATE_API_TOKEN` (cofre da equipe).
+> **Reescrito em 21/08/2026.** A versão anterior descrevia uma instalação
+> inteiramente MariaDB, com seeds em `docker/mariadb/seeds/`. A produção passou
+> a rodar em **PostgreSQL em 19/08/2026** e o documento não acompanhou — quem o
+> seguisse subiria um sistema diferente do real e só descobriria ao comparar.
+> Nenhum passo aplicava os deltas de `prisma/sql/`, e por isso a instalação
+> nova nunca reproduzia a produção.
 
 ---
 
-## Passo 1 — Provisionar a VPS
+## O que compõe uma instalação
+
+| Peça | Onde vive | Como chega ao servidor |
+|---|---|---|
+| Código | repositório | `git archive` ou `git clone` |
+| Imagem da API | `backend-node/Dockerfile` | `docker compose build` |
+| Painel (build) | `public/`, **versionado** | vai junto com o código |
+| Estrutura do banco | `prisma/schema*.prisma` | `prisma db push` |
+| O que o schema não expressa | `prisma/sql/` | `prisma/migrar.mjs` |
+| Dados mínimos | `prisma/seed-base.mjs` | `deploy.sh` |
+| Configuração | `.env` na raiz | `gen-secrets.sh` + edição |
+| SSL / domínio | nginx **do host** | `nginx-painel.modelo.conf` |
+
+**Não há nada fora desta lista.** Cron do host, arquivo solto no `/opt`,
+comando digitado uma vez: se aparecer, é defeito — o agendador vive dentro da
+API justamente para não depender do crontab (ver `docs/ORIENTACAO.md` §8).
+
+---
+
+## 1. Instalar num servidor novo
+
+Pré-requisitos: Ubuntu 22.04 ou 24.04, acesso root, DNS do domínio já
+apontando para o IP (o certificado depende disso).
 
 ```bash
-# na VPS, como root
-bash bootstrap.sh          # (envie só este arquivo, ou o repo inteiro)
-```
-Instala Docker + compose, nginx do host, certbot, firewall (ufw: 22/80/443) e cria `/opt/rastor`.
+# 1. Provisionar (Docker, nginx do host, certbot, firewall, /opt/rastor)
+bash deploy/vps/bootstrap.sh
 
-## Passo 2 — Enviar o código
+# 2. Levar o código
+git clone <repo> /opt/rastor        # ou: git archive HEAD | ssh host "tar -x -C /opt/rastor"
+cd /opt/rastor
+
+# 3. Segredos frescos
+./deploy/vps/gen-secrets.sh          # gera .env com APP_KEY, JWT_SECRET e senhas novas
+```
+
+Abra o `.env` e preencha o que é **desta** instalação — o molde comentado de
+todas as variáveis está em `.env.docker.example`:
+
+```ini
+DB_PROVIDER=postgres                             # banco de produção
+APP_URL=https://painel.suaempresa.com.br         # vai nos links enviados ao CLIENTE
+CORS_ALLOWED_ORIGINS=https://painel.suaempresa.com.br
+TZ=America/Sao_Paulo
+PLATE_API_TOKEN=<token wdapi2, do cofre>
+```
+
+> **`APP_KEY` perdido = credenciais de integração irrecuperáveis.** Elas ficam
+> cifradas no banco com essa chave. Guarde uma cópia no cofre antes de seguir.
+
+> **`APP_URL` não tem valor padrão, de propósito.** Até 21/08/2026 o domínio
+> estava escrito dentro do código, em três lugares que montam link para o
+> cliente final. Uma segunda instalação mandaria o cliente para o painel da
+> primeira, com o link abrindo normalmente.
 
 ```bash
-# opção A: git (repo privado)
-git clone https://<TOKEN>@github.com/alfredo1995/rastor-rastreamento-veicular.git /opt/rastor
+# 4. Subir tudo: containers, schema, deltas e seed
+./deploy/vps/deploy.sh --com-demo    # sem --com-demo em instalação de cliente real
 
-# opção B: scp do seu Windows (Git Bash)
-#   scp -r ./ root@IP:/opt/rastor
+# 5. SSL e domínio (nginx do HOST, não o do container)
+D=painel.suaempresa.com.br
+sed "s/SEU_DOMINIO/$D/g" deploy/vps/nginx-painel.modelo.conf > /etc/nginx/sites-available/$D
+ln -sf /etc/nginx/sites-available/$D /etc/nginx/sites-enabled/
+nginx -t && systemctl reload nginx
+certbot --nginx -d $D
+
+# 6. Conferir
+curl -s https://$D/api/health
 ```
 
-## Passo 3 — Segredos frescos
+**Troque as senhas do seed imediatamente.** `admin@rastor.com.br / Admin@2025`
+e `super@rastor.com.br / Super@2025` estão escritas no repositório.
+
+### Conferir que a instalação reproduz a produção
+
+```bash
+# no servidor novo e no atual, compare estrutura:
+docker compose exec -T postgres psql -U rastor -d rastor -At -c \
+  "SELECT table_name||'.'||column_name FROM information_schema.columns
+    WHERE table_schema='public' ORDER BY 1;" | sha256sum
+```
+
+As duas somas devem bater. Foi assim que a auditoria de 21/08 provou a
+reprodutibilidade: 905 colunas idênticas, diferença só na tabela de controle
+`schema_migrations`.
+
+---
+
+## 2. Atualizar uma instalação existente
 
 ```bash
 cd /opt/rastor
-./deploy/vps/gen-secrets.sh          # gera /opt/rastor/.env com APP_KEY/JWT/DB novos
+git archive HEAD | ssh <host> "tar -x -C /opt/rastor"   # do seu computador
+./deploy/vps/deploy.sh                                   # no servidor
 ```
-Guarde uma cópia de `APP_KEY` e `JWT_SECRET` no cofre. Se perder o `APP_KEY`, credenciais de integração cifradas no banco ficam irrecuperáveis.
 
-## Passo 4 — Subir stack + banco + showroom
+`deploy.sh` faz, nesta ordem: build da imagem → espera os containers →
+`prisma db push` → **`prisma/migrar.mjs`** → `seed-base.mjs`.
+
+A ordem não é arbitrária. `db push` reconcilia o banco com o schema e **desfaz
+o que não conhece** — índice sobre expressão, coluna gerada. O migrador roda
+depois porque `prisma/sql/repetiveis/` existe para reconstruir exatamente isso.
+
+> **`tar -x` não apaga nada.** Arquivo removido num commit continua no
+> servidor. Se um arquivo saiu do repositório, apague-o à mão lá.
+
+### Antes de atualizar
 
 ```bash
+./scripts/backup-banco.sh            # dump datado em /opt/rastor/backups
+git -C /opt/rastor rev-parse HEAD    # anote: é para onde o rollback volta
+```
+
+---
+
+## 3. Mudança de banco: como acrescentar uma
+
+Todo ajuste de estrutura entra em **dois** lugares — é regra, não convenção
+(`docs/ORIENTACAO.md` §2.4):
+
+1. **os dois schemas Prisma** (`schema.prisma` e `schema.postgres.prisma`), para
+   que o `db push` de uma instalação nova já traga a mudança;
+2. **um arquivo em `prisma/sql/`**, para os bancos que já existem.
+
+O arquivo precisa da primeira linha declarando a que banco serve:
+
+```sql
+-- dialeto: postgres
+```
+
+Sem ela o migrador recusa o arquivo, e há teste que reprova o commit
+(`src/config/portabilidade.test.ts`). O motivo: em 21/08 descobriu-se que 13
+dos 19 deltas eram MySQL puro e quebravam no PostgreSQL, e nada dizia qual era
+qual.
+
+**`prisma/sql/repetiveis/`** é para o que o `db push` desfaz — só entra aí o
+que não é expressável no schema Prisma, e precisa ser idempotente.
+
+```bash
+docker exec rastor-api node prisma/migrar.mjs --lista   # o que está pendente
+docker exec rastor-api node prisma/migrar.mjs           # aplica
+```
+
+O registro fica em `schema_migrations`. Delta já aplicado **não se reescreve**:
+o migrador avisa quando o arquivo mudou depois de aplicado, porque isso
+significa dois bancos com o mesmo registro e estruturas diferentes.
+
+---
+
+## 4. Backup
+
+Já automatizado — `scripts/backup-banco.sh` segue o `DB_PROVIDER` ativo e salva
+os dois bancos enquanto o MariaDB seguir de pé.
+
+```bash
+./scripts/backup-banco.sh                # /opt/rastor/backups, comprimido e datado
+./scripts/backup-banco.sh /outro/destino
+```
+
+No crontab do host (é o único cron legítimo, porque salvar o banco não pode
+depender da API estar viva):
+
+```cron
+0 3 * * * /opt/rastor/scripts/backup-banco.sh >> /var/log/rastor-backup.log 2>&1
+```
+
+Retenção padrão: 14 dias (`MANTER_DIAS`).
+
+**O que o backup do banco NÃO cobre:**
+
+| Item | Onde está | Como salvar |
+|---|---|---|
+| `.env` (inclui `APP_KEY`) | `/opt/rastor/.env` | cofre, à mão. **Sem ele o dump é inútil** para credenciais cifradas |
+| Uploads (logos, anexos) | volume `rastor_uploads` | `docker run --rm -v rastor_uploads:/d -v $PWD:/b alpine tar czf /b/uploads.tgz -C /d .` |
+| Certificado SSL | `/etc/letsencrypt` | o certbot reemite; não é crítico |
+
+### Provar que o backup restaura
+
+```bash
+./scripts/testar-restauracao.sh    # restaura numa base descartável e confere
+```
+
+Semanal, no crontab. Backup que nunca foi restaurado é esperança, não garantia:
+dump truncado, senha errada, extensão faltando — nada disso aparece na hora de
+gravar, só no dia em que se precisa.
+
+---
+
+## 5. Restaurar
+
+```bash
+cd /opt/rastor
+docker compose stop api                       # ninguém escrevendo durante a restauração
+
+# PostgreSQL
+zcat backups/rastor-pg-AAAAMMDD-HHMM.sql.gz \
+  | docker compose exec -T postgres psql -U rastor -d rastor
+
+# MariaDB (se DB_PROVIDER=mysql)
+set -a; . ./.env; set +a
+zcat backups/rastor-db-AAAAMMDD-HHMM.sql.gz \
+  | docker exec -i rastor-db mariadb -u root -p"$DB_ROOT_PASSWORD" "$DB_DATABASE"
+
+docker exec rastor-api node prisma/migrar.mjs   # repõe o que o dump não trouxe
+docker compose start api
+curl -s https://SEU_DOMINIO/api/health
+```
+
+O `.env` restaurado precisa ter o **mesmo `APP_KEY`** de quando o dump foi
+feito. Com outra chave, o sistema sobe, o login funciona, e toda credencial de
+integração no banco vira lixo ilegível — a sincronização para de funcionar sem
+mensagem que explique.
+
+---
+
+## 6. Voltar atrás (rollback)
+
+O código é a parte fácil; o banco é a que exige cuidado.
+
+### Só código (o caso comum)
+
+```bash
+cd /opt/rastor
+git -C . checkout <commit-anterior> -- .    # ou reenvie o archive do commit bom
 ./deploy/vps/deploy.sh
 ```
-O script: sobe os containers, espera o banco, aplica o **schema completo via `prisma db push`**, carrega login essencial + platform_plans, roda os **16 seeds do showroom na ordem certa** e valida (`/api/health` + tamanho do hash de senha).
 
-## Passo 5 — SSL / domínio
+Seguro quando a atualização **não mexeu no banco**. Os deltas são aditivos:
+uma coluna a mais não atrapalha o código antigo.
 
-```bash
-cp deploy/vps/nginx-painel.rastor.com.br.conf /etc/nginx/sites-available/painel.rastor.com.br
-ln -sf ../sites-available/painel.rastor.com.br /etc/nginx/sites-enabled/painel.rastor.com.br
-nginx -t && systemctl reload nginx
-certbot --nginx -d painel.rastor.com.br      # DNS já apontando para a VPS
-```
+### Código e banco
 
-## Passo 6 — Validar
+Deltas não têm desfazer automático, de propósito — `DROP COLUMN` gerado sozinho
+é como se perde dado. Para voltar de verdade:
 
 ```bash
-curl -s https://painel.rastor.com.br/api/health   # {"status":"ok",...}
+docker compose stop api
+zcat backups/<dump-de-antes-da-atualizacao>.sql.gz | docker compose exec -T postgres psql -U rastor -d rastor
+git -C /opt/rastor checkout <commit-anterior> -- .
+./deploy/vps/deploy.sh
 ```
-Login demo: `admin@rastor.com.br / Admin@2025`, `super@rastor.com.br / Super@2025`.
-**Troque essas senhas** logo após validar (são públicas no repo).
+
+Depois **apague do `schema_migrations`** os deltas que o dump não contém, senão
+o migrador os considera aplicados e nunca mais os roda:
+
+```sql
+DELETE FROM schema_migrations WHERE nome >= '2026-08-21-';
+```
+
+### Trocar de banco (PostgreSQL ↔ MariaDB)
+
+Enquanto o MariaDB seguir populado, o corte se desfaz **sem deploy**:
+
+```bash
+sed -i 's/^DB_PROVIDER=.*/DB_PROVIDER=mysql/' .env
+docker compose up -d --force-recreate api
+```
+
+O MariaDB não recebe escrita desde 19/08/2026: voltar para ele significa
+perder tudo que entrou depois dessa data. Serve para emergência, não para
+operação.
 
 ---
 
-## Switchover (quando decidir que esta VPS vira produção)
+## 7. Verificações que provam que está no ar
 
-1. Confirme tudo verde no IP/subdomínio provisório.
-2. Aponte o DNS de `painel.rastor.com.br` para o IP novo (baixe o TTL antes).
-3. Rode o `certbot` no host novo (Passo 5) depois que o DNS propagar.
-4. Desligue a stack da Contabo só após 24-48h de observação.
+```bash
+curl -s https://SEU_DOMINIO/api/health                     # {"success":true,...,"db":{"ok":true}}
+docker compose ps                                          # 4 containers, api healthy
+docker exec rastor-api node prisma/migrar.mjs --lista      # 0 pendentes
+docker compose logs api --tail 40                          # sem erro repetido
+```
 
-## Rollback
-
-A Contabo continua intacta até você desligá-la. Reverter = reapontar o DNS de volta. Nenhum dado real é tocado (deploy é limpo/showroom).
+E o que nenhum comando local prova: **o vigia externo**
+(`alfredo1995/rastor-vigia-externo`, GitHub Actions, a cada 30 min). Ele existe
+porque os dois vigias deste repositório rodam DENTRO da VPS — se ela cair, caem
+junto, e o silêncio parece saúde.
 
 ---
 
-## Armadilhas conhecidas (já tratadas neste kit)
+## Armadilhas que já custaram caro
 
-| Armadilha da migração anterior | Como o kit resolve |
+| Armadilha | O que a evita hoje |
 |---|---|
-| `init/` incompleto → banco quebrado | Schema vem do `prisma db push` (superset das 56 tabelas), não do init |
-| Hash bcrypt truncado em import manual | Login carregado via `mariadb < 01_schema.sql` (sem truncamento); `deploy.sh` verifica `LENGTH(senha)=60` |
-| Migrations em PHP, não em SQL | `prisma db push` dispensa o `migrations_consolidated.sql` manual |
-| `create_super_admin.sql` duplicava no initdb | Não usado; login vem do `01_schema.sql` (ON DUPLICATE KEY) |
-| `02_platform_plans` duplica ao re-rodar | `deploy.sh` faz `TRUNCATE` antes de recarregar |
-| `showroom_seed` duplica ao re-rodar | `run-seeds.sh` roda `showroom_cleanup` antes |
-| Segredos de produção vazados no repo | `gen-secrets.sh` gera novos; template sem segredo |
-| BOM do PowerShell quebrava bash remoto | Scripts são `.sh` executados na própria VPS |
-
-## Notas
-
-- **Nome do banco fixo**: os seeds têm `USE tracktvo_rastor_v1`. Não altere `DB_DATABASE`.
-- **Porta do banco**: exposta só em `127.0.0.1:3306` (loopback). Em produção, considere remover o mapeamento de porta do compose.
-- **CORS**: o `.env` já libera `https://painel.rastor.com.br` (o exemplo antigo do repo esquecia esse domínio).
-- **App mobile**: aponta para `painel.rastor.com.br/api`; nenhuma mudança necessária se o domínio for mantido.
+| Documentação descrevendo um sistema que mudou | este arquivo e o `deploy.sh` leem `DB_PROVIDER`, em vez de assumir |
+| `prisma db push` desfaz índice sobre expressão e coluna gerada | `prisma/sql/repetiveis/`, aplicado **depois** do push |
+| Delta em dialeto errado quebra a instalação no meio | cabeçalho `-- dialeto:` obrigatório, com teste que reprova |
+| Variável nova não chega ao container | `src/config/contrato-de-ambiente.test.ts` compara as três listas |
+| Domínio fixo no código manda cliente para o painel errado | `APP_URL` obrigatória + `src/config/portabilidade.test.ts` |
+| Seed indo para o banco errado em silêncio | os `.mjs` carregam `dotenv` e respeitam `DB_PROVIDER` |
+| `tar -x` não apaga arquivo removido | apagar à mão; conferir antes de publicar |
+| Cron do host fora do repositório | o agendador vive dentro da API; só backup fica no cron |

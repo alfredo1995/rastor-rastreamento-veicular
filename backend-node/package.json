@@ -16,6 +16,11 @@
     "analyze": "node tools/analyze-code.mjs",
     "loadtest": "node tools/loadtest/run.mjs",
     "loadtest:queries": "node tools/loadtest/query-cost.mjs",
+    "db:schema": "prisma db push --schema prisma/schema.postgres.prisma --skip-generate",
+    "db:schema:mysql": "prisma db push --schema prisma/schema.prisma --skip-generate",
+    "db:migrar": "node prisma/migrar.mjs",
+    "db:semear": "node prisma/seed-base.mjs",
+    "db:semear:demo": "node prisma/seed-demo.mjs",
     "prisma:pull": "prisma db pull",
     "prisma:generate": "prisma generate",
     "map-modules": "node tools/map-modules.mjs"

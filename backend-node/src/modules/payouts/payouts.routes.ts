@@ -25,6 +25,7 @@ import crypto from 'node:crypto'
 import path from 'node:path'
 import fs from 'node:fs'
 import { prisma, ehViolacaoDeUnicidade } from '../../config/database.js'
+import { env } from '../../config/env.js'
 import { requireAuth } from '../../middleware/auth.js'
 import { requireTenant } from '../../middleware/tenant.js'
 import { requireProfile } from '../../middleware/profile.js'
@@ -33,7 +34,7 @@ import { success, errors } from '../../core/response.js'
 export const payoutsRouter = Router()
 payoutsRouter.use('/payouts', requireAuth, requireTenant, requireProfile('admin', 'financeiro'))
 
-const UPLOADS_DIR = process.env.UPLOADS_DIR ?? '/app/storage/uploads'
+const UPLOADS_DIR = env.UPLOADS_DIR
 const PAYOUTS_DIR = path.join(UPLOADS_DIR, 'payouts')
 fs.mkdirSync(PAYOUTS_DIR, { recursive: true })
 

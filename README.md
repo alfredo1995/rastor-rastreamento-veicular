@@ -70,7 +70,7 @@ api/              backend PHP legado — MORTO, nenhum container o serve
 
 ## Requisitos
 
-Node 22+, Docker (para o MariaDB local), Git.
+Node 22+, Docker, Git.
 
 ## Rodar local
 
@@ -78,16 +78,32 @@ Receita completa em [`docs/ONBOARDING-DEV.md`](docs/ONBOARDING-DEV.md). Resumo:
 
 ```bash
 git clone https://github.com/alfredo1995/rastor-rastreamento-veicular.git
-cd rastor-rastreamento-veicular/backend-node
-cp .env.example .env         # gere APP_KEY e JWT_SECRET; sem eles a API não sobe
+cd rastor-rastreamento-veicular
+
+docker compose up -d postgres          # o mesmo banco da produção
+cd backend-node
+cp .env.example .env                   # gere APP_KEY e JWT_SECRET; sem eles a API não sobe
 npm install
-npx prisma generate
-npx prisma db push
-node prisma/seed-base.mjs && node prisma/seed-demo.mjs
-npm run dev                  # API em :3000
+npx prisma generate --schema prisma/schema.postgres.prisma
+
+npm run db:schema                      # estrutura (prisma db push)
+npm run db:migrar                      # o que o schema não expressa + o que o push desfaz
+npm run db:semear                      # usuários e planos mínimos
+npm run db:semear:demo                 # dados de demonstração (opcional)
+
+npm run dev                            # API em :3000
 
 cd ../frontend && npm install && npm run dev   # painel em :5173
 ```
+
+⚠️ **As três etapas de banco, nesta ordem, sempre.** `db push` reconcilia o
+banco com o schema e **desfaz o que não conhece** — índice sobre expressão,
+coluna gerada. `db:migrar` roda depois porque `prisma/sql/repetiveis/` existe
+para reconstruir exatamente isso.
+
+⚠️ **`DB_PROVIDER=postgres` no `.env`.** Os scripts `.mjs` carregam o `.env`,
+mas o padrão do código é `mysql`: sem a variável eles vão para o MariaDB e
+relatam sucesso.
 
 ⚠️ `npm run build` no `frontend/` **não cria `frontend/dist`** — ele escreve em
 `../public/`, que é versionada. Isso é intencional: o deploy usa `git archive`.
@@ -106,15 +122,25 @@ ao container.
 
 ## Banco de dados
 
-- `backend-node/prisma/schema.prisma` é a estrutura e o que o deploy aplica.
-- `backend-node/prisma/sql/` guarda os deltas, um arquivo por mudança, aditivos
-  e reaplicáveis.
-- **Toda mudança de estrutura precisa estar nos dois** — ver `ORIENTACAO.md` §2.4.
+Produção roda **PostgreSQL** desde 19/08/2026 (`DB_PROVIDER=postgres`). O
+MariaDB segue de pé como plano de volta, sem receber escrita.
+
+- `prisma/schema.postgres.prisma` e `prisma/schema.prisma` — a estrutura. Toda
+  mudança entra **nos dois**.
+- `prisma/sql/` — os deltas, um arquivo por mudança. A primeira linha declara o
+  dialeto (`-- dialeto: postgres|mysql|ambos`); sem ela o migrador recusa o
+  arquivo e o teste reprova o commit.
+- `prisma/sql/repetiveis/` — o que o `prisma db push` desfaz (índice sobre
+  expressão, coluna gerada). Roda depois do push, toda vez.
+- `prisma/migrar.mjs` (`npm run db:migrar`) — aplica e registra em
+  `schema_migrations`. Faz parte do `deploy.sh`.
+
+Detalhes e o porquê de cada regra: `docs/ORIENTACAO.md` §2.4.
 
 ## Testes
 
 ```bash
-cd backend-node && npx vitest run     # 684 testes; exige MariaDB local populado
+cd backend-node && npm test           # exige o PostgreSQL local populado (ver acima)
 ```
 
 Os de `seguranca.*.test.ts` cobrem isolamento entre empresas, IDOR e rotas
@@ -123,9 +149,16 @@ públicas. **São os que não podem quebrar.** Frontend e mobile não têm teste
 ## Deploy
 
 ```bash
-git archive HEAD | ssh rastor-tec "tar -x -C /opt/rastor"
-ssh rastor-tec "cd /opt/rastor && docker compose up -d --build api"
+git archive HEAD | ssh <host> "tar -x -C /opt/rastor"
+ssh <host> "cd /opt/rastor && ./deploy/vps/deploy.sh"
 ```
+
+`deploy.sh` é o processo oficial: build → schema → **deltas** → seed →
+verificação. Publicar só com `docker compose up -d --build api` pula a
+aplicação dos deltas, e a estrutura fica para trás sem aviso.
+
+Instalação do zero, backup, restauração e rollback:
+[`deploy/vps/RUNBOOK.md`](deploy/vps/RUNBOOK.md).
 
 `tar -x` **não apaga nada**: arquivo removido no commit tem de ser apagado à
 mão no servidor. As conferências obrigatórias estão em `ORIENTACAO.md` §7.

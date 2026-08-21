@@ -383,10 +383,13 @@ model vehicles {
   // Os dois servem a listagem de veiculos: busca por nome vindo da
   // plataforma, e a ordenacao padrao (sem placa primeiro). Existiam so em
   // prisma/sql/2026-08-17-vehicles-ordem-sem-filesort.sql.
+  // Uma declaracao por indice. Havia DUAS de cada — a nomeada e uma sem `map`
+  // — e o Prisma cria uma para cada linha: o banco carregava quatro indices
+  // sobre dois pares de colunas, e toda gravacao de veiculo pagava o dobro.
+  // As sobras (`vehicles_tenant_id_*_idx`) caem no delta
+  // 2026-08-21-vehicles-indices-em-duplicidade.sql.
   @@index([tenant_id, nome_plataforma], map: "vehicles_tenant_nome_plataforma_index")
   @@index([tenant_id, sem_placa, placa], map: "vehicles_tenant_ordem_index")
-  @@index([tenant_id, nome_plataforma])
-  @@index([tenant_id, sem_placa, placa])
   @@map("vehicles")
 }
 

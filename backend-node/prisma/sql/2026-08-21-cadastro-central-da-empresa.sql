@@ -1,3 +1,5 @@
+-- dialeto: postgres
+
 -- Cadastro da Empresa como base central de parametrizacao.
 --
 -- ── Por que ────────────────────────────────────────────────────────────

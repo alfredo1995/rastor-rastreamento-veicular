@@ -1,26 +1,20 @@
+# ── Restos do Laravel ──────────────────────────────────────────────────
+# O projeto foi Laravel na v1.0 (06/03/2026), virou PHP puro na v2.0 e Node na
+# v6.0. As regras de `vendor/`, `Homestead`, `storage/pail` e `phpunit` saíram
+# em 21/08/2026: não havia mais nada que as usasse, e regra que ignora o que
+# não existe faz quem lê procurar um Laravel que não está aqui.
+
 *.log
 .DS_Store
 .env
 .env.backup
 .env.production
-.phpactor.json
-.phpunit.result.cache
 /.fleet
 /.idea
 /.nova
-/.phpunit.cache
 /.vscode
 /.zed
-/auth.json
 /node_modules
-/public/build
-/public/hot
-/public/storage
-/storage/*.key
-/storage/pail
-/vendor
-Homestead.json
-Homestead.yaml
 Thumbs.db
 /deploy/*.zip
 

@@ -29,6 +29,7 @@ import { prisma } from '../../config/database.js'
 import { sendEmail, isEmailConfigured } from '../../services/email/email-service.js'
 import { enviarSms, isSmsConfigured } from '../../services/sms/sms-service.js'
 import { hojeComoDia, somarDias, diaDaColunaDate, diferencaEmDias, formatarDia } from '../../core/dates.js'
+import { linkDaFatura } from '../../core/url-publica.js'
 
 // ────────────────────────────────────────────────────────────
 // Tipos
@@ -167,7 +168,7 @@ export function montarVariaveis(inv: FaturaEmCobranca): Variaveis {
     valor: `R$ ${Number(inv.valor ?? 0).toFixed(2).replace('.', ',')}`,
     vencimento: formatarDia(inv.vencimento),
     numero: String(inv.id),
-    link: `https://painel.rastor.com.br/portal/faturas/${inv.id}`,
+    link: linkDaFatura(inv.id),
   }
 }
 

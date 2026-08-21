@@ -99,7 +99,7 @@ falha no boot se faltar) **e** para os três arquivos de exemplo:
 `backend-node/.env.example`, `.env.docker.example`,
 `deploy/vps/.env.production.example`.
 
-### 2.3 Variável nova também entra no `docker-compose.yml`
+### 2.3 Variável nova entra em TRÊS lugares
 
 O bloco `environment:` do serviço `api` **enumera as variáveis uma a uma**. O
 que não estiver ali não chega ao container, por mais que exista no `.env` — e
@@ -107,18 +107,84 @@ o código cai no default **em silêncio**, que é a pior forma de uma chave
 falhar. Aconteceu com as `WORKER_*`: ligar a régua pelo `.env` não teria efeito
 nenhum, e quem procurasse o defeito procuraria na régua.
 
-### 2.4 Mudança de estrutura de banco tem arquivo em `prisma/sql/`
+Os três, sempre:
 
-Um arquivo por mudança, nome `AAAA-MM-DD-assunto.sql`, **aditivo e
-reaplicável** (`IF NOT EXISTS`), com um cabeçalho explicando o **motivo** — o
-padrão está em qualquer arquivo daquela pasta.
+| Onde | Para quê |
+|---|---|
+| `backend-node/src/config/env.ts` | validar e dar o valor ao código |
+| `docker-compose.yml`, bloco `environment:` | fazer chegar ao container |
+| `.env.docker.example` | quem instala descobrir que ela existe |
 
-⚠️ **Saiba disto antes de confiar:** hoje o deploy aplica o schema com
-`prisma db push --accept-data-loss` e **nenhum script executa os arquivos de
-`prisma/sql/`**. O que não estiver declarado no `schema.prisma` é desfeito no
-deploy seguinte — sete índices já estão nessa situação. Portanto: **declare a
-mudança no `schema.prisma` também**, sempre. O SQL é o registro; o schema é o
-que sobrevive.
+`src/config/contrato-de-ambiente.test.ts` compara as três listas e reprova o
+commit se divergirem. Ele existe porque a conferência era manual e, por isso,
+não acontecia: em 21/08/2026 havia **dezesseis** variáveis usadas pelo compose
+e ausentes do molde, entre elas `DB_PROVIDER`, `PG_USERNAME`, `PG_PASSWORD` e
+`PG_DATABASE` — as quatro necessárias para instalar sobre PostgreSQL, que é o
+banco de produção.
+
+**Ninguém lê `process.env` fora do `env.ts`.** Lá a variável é validada e a API
+falha no boot se estiver errada; fora de lá, ela chega `undefined` e o sistema
+sobe quebrado. Há teste que reprova (`portabilidade.test.ts`).
+
+### 2.3.1 Nada que identifique UMA instalação fica no código
+
+Domínio, IP, caminho de servidor, nome de empresa: tudo isso muda de uma
+instalação para outra. Vai para variável de ambiente.
+
+Link enviado ao cliente final monta-se com `core/url-publica.ts`, que lê
+`APP_URL`. Até 21/08/2026 o domínio estava escrito dentro de três funções — a
+mensagem da régua, o convite do NPS e o link de indicação. Numa segunda
+instalação o cliente receberia o link do painel da **primeira empresa**, com o
+texto válido e a página abrindo normalmente. Nenhum teste pegaria; só um
+cliente ligando.
+
+### 2.4 Mudança de estrutura de banco entra nos DOIS schemas e num delta
+
+Todo ajuste de estrutura tem **duas** partes, e faltar uma quebra de um lado só:
+
+1. **os dois schemas Prisma** (`schema.prisma` e `schema.postgres.prisma`) —
+   é o que uma instalação nova recebe pelo `prisma db push`;
+2. **um arquivo em `prisma/sql/`** — é o que os bancos que já existem recebem.
+
+O arquivo: nome `AAAA-MM-DD-assunto.sql`, aditivo, **reaplicável**
+(`IF NOT EXISTS`), com cabeçalho explicando o **motivo**, e a primeira linha
+declarando o dialeto:
+
+```sql
+-- dialeto: postgres        (ou mysql, ou ambos)
+```
+
+Sem essa linha o migrador recusa o arquivo e o teste
+`src/config/portabilidade.test.ts` reprova o commit. O motivo é concreto: em
+21/08/2026 descobriu-se que **13 dos 19 deltas eram MySQL puro** (`AFTER`,
+`UNSIGNED`, `ADD INDEX`) e quebravam no PostgreSQL — o banco de produção — e
+nada no arquivo dizia qual era qual.
+
+**Aplicar é `npm run db:migrar`** (`prisma/migrar.mjs`), que faz parte do
+`deploy.sh`. Ele registra o que já entrou em `schema_migrations` e marca como
+`nao_aplicavel` o delta de outro dialeto, para não retentar sempre.
+
+Delta já aplicado **não se reescreve**. O migrador avisa quando o arquivo mudou
+depois de aplicado, porque isso significa dois bancos com o mesmo registro e
+estruturas diferentes. Para mudar de novo, crie outro arquivo.
+
+#### `prisma/sql/repetiveis/` — o que o `db push` desfaz
+
+`prisma db push` reconcilia o banco com o schema e **apaga o que não conhece**.
+Coisas que o schema Prisma não sabe expressar somem a cada deploy:
+
+- índice sobre expressão (`CREATE UNIQUE INDEX ... ON users (LOWER(email))`);
+- coluna gerada (`GENERATED ALWAYS AS ... STORED`);
+- índice parcial.
+
+Elas vivem em `prisma/sql/repetiveis/`, rodam **depois** do push e **a cada**
+execução do migrador. Precisam ser idempotentes.
+
+Não é teórico: `vehicles.sem_placa` era coluna gerada no MariaDB e virou coluna
+comum no corte para o PostgreSQL. Os valores congelaram, e todo veículo
+cadastrado desde então entrava com ela nula — o veículo 403, com placa,
+aparecia depois dos 91 sem placa na listagem. Um ano assim e ninguém
+relacionaria a causa ao efeito.
 
 ### 2.5 Não altere contrato sem procurar quem consome
 

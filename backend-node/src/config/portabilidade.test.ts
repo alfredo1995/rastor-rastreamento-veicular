@@ -1,0 +1,177 @@
+import { describe, it, expect } from 'vitest'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+/**
+ * O SISTEMA PRECISA PODER SER INSTALADO OUTRA VEZ, EM OUTRO LUGAR.
+ *
+ * ─── Os defeitos que este arquivo existe para pegar ───────────────────
+ *
+ * Auditoria de 21/08/2026. Nenhum deles quebrava nada aqui; todos quebrariam
+ * a SEGUNDA instalacao, e em silencio:
+ *
+ *  1. `https://painel.rastor.com.br` estava escrito dentro de tres funcoes que
+ *     montam link para o CLIENTE FINAL — cobranca, pesquisa de satisfacao e
+ *     indicacao. Num servidor novo, de outra empresa, o cliente receberia o
+ *     link do painel da primeira. O texto e valido, o link abre, e a pagina
+ *     que abre e de outra empresa.
+ *
+ *  2. Treze dos dezenove deltas de `prisma/sql/` eram MySQL puro (`AFTER`,
+ *     `UNSIGNED`, `ADD INDEX`) e quebram no PostgreSQL, que e o banco de
+ *     producao. Nada dizia qual era qual — descobriu-se ao rodar.
+ *
+ *  3. `UPLOADS_DIR` estava escrito como `/app/storage/uploads` — o caminho de
+ *     DENTRO do container — em dois modulos. Fora do Docker, os dois
+ *     escreviam na raiz do disco.
+ *
+ * Estes testes leem o codigo-fonte como texto. Sao grosseiros de proposito:
+ * a alternativa e conferir a mao, e conferencia a mao nao acontece.
+ */
+
+const AQUI = path.dirname(fileURLToPath(import.meta.url))
+const RAIZ_BACKEND = path.resolve(AQUI, '../..')
+const SRC = path.join(RAIZ_BACKEND, 'src')
+const PASTA_SQL = path.join(RAIZ_BACKEND, 'prisma', 'sql')
+const PUBLIC = path.resolve(RAIZ_BACKEND, '..', 'public')
+
+function arquivosDe(dir: string, ext: string[], acc: string[] = []): string[] {
+  for (const entrada of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, entrada.name)
+    if (entrada.isDirectory()) arquivosDe(p, ext, acc)
+    else if (ext.some((e) => entrada.name.endsWith(e))) acc.push(p)
+  }
+  return acc
+}
+
+/** Codigo que roda em producao — teste e apoio de teste ficam de fora. */
+function fontesDeProducao(): string[] {
+  return arquivosDe(SRC, ['.ts']).filter(
+    (p) => !p.includes('.test.') && !p.includes(`${path.sep}test-support${path.sep}`)
+  )
+}
+
+/** Remove comentarios: explicar o defeito nao pode ser o defeito. */
+function semComentarios(codigo: string): string {
+  return codigo.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
+}
+
+const relativo = (p: string) => path.relative(RAIZ_BACKEND, p).replace(/\\/g, '/')
+
+describe('portabilidade do codigo', () => {
+  it('nenhum dominio do negocio escrito no codigo de producao', () => {
+    // `sms.trackmax.com.br` NAO entra: e a base da API de um fornecedor, como
+    // seria `api.stripe.com`, e o proprio servico aceita `url` por tenant.
+    const proibido = /https?:\/\/[a-z0-9.-]*\b(rastor\.com\.br|painel\.rastor)/i
+    const achados: string[] = []
+
+    for (const arquivo of fontesDeProducao()) {
+      const codigo = semComentarios(fs.readFileSync(arquivo, 'utf8'))
+      for (const [i, linha] of codigo.split('\n').entries()) {
+        if (proibido.test(linha)) achados.push(`${relativo(arquivo)}:${i + 1}  ${linha.trim()}`)
+      }
+    }
+
+    expect(
+      achados,
+      'Dominio fixo no codigo. Use `core/url-publica.ts`, que le `APP_URL` do\n' +
+      'ambiente — numa segunda instalacao o cliente final receberia link do\n' +
+      'painel da PRIMEIRA empresa.\n' + achados.join('\n')
+    ).toEqual([])
+  })
+
+  it('nenhum caminho absoluto de servidor no codigo de producao', () => {
+    const proibido = /['"]\/(opt|home|root|var|etc|app)\//
+    const achados: string[] = []
+
+    for (const arquivo of fontesDeProducao()) {
+      // `config/env.ts` e o UNICO lugar onde um caminho absoluto e legitimo:
+      // ali ele e o valor padrao de uma variavel, declarado num so lugar e
+      // sobrescrivel pelo ambiente. E a forma certa; o que se combate e o
+      // caminho repetido no meio de um modulo, que ninguem consegue trocar.
+      if (relativo(arquivo) === 'src/config/env.ts') continue
+      const codigo = semComentarios(fs.readFileSync(arquivo, 'utf8'))
+      for (const [i, linha] of codigo.split('\n').entries()) {
+        if (proibido.test(linha)) achados.push(`${relativo(arquivo)}:${i + 1}  ${linha.trim()}`)
+      }
+    }
+
+    expect(
+      achados,
+      'Caminho absoluto no codigo. Declare a variavel em `config/env.ts` com um\n' +
+      'padrao — fora do container, este caminho aponta para a raiz do disco.\n' +
+      achados.join('\n')
+    ).toEqual([])
+  })
+
+  it('todo delta de banco declara a que dialeto serve', () => {
+    const semCabecalho: string[] = []
+    const pastas = [PASTA_SQL, path.join(PASTA_SQL, 'repetiveis')]
+
+    for (const pasta of pastas) {
+      if (!fs.existsSync(pasta)) continue
+      for (const nome of fs.readdirSync(pasta).filter((f) => f.endsWith('.sql'))) {
+        const conteudo = fs.readFileSync(path.join(pasta, nome), 'utf8')
+        if (!/^--\s*dialeto:\s*(postgres|mysql|ambos)\s*$/mi.test(conteudo)) {
+          semCabecalho.push(path.relative(RAIZ_BACKEND, path.join(pasta, nome)).replace(/\\/g, '/'))
+        }
+      }
+    }
+
+    expect(
+      semCabecalho,
+      'Delta sem a primeira linha `-- dialeto: postgres|mysql|ambos`.\n' +
+      'Sem ela o migrador nao sabe se o arquivo serve ao banco ativo, e a\n' +
+      'instalacao quebra no meio. Ver prisma/migrar.mjs.\n' + semCabecalho.join('\n')
+    ).toEqual([])
+  })
+
+  it('variavel de ambiente e lida por config/env.ts, e nao por process.env solto', () => {
+    const permitido = new Set<string>([
+      // O proprio arquivo que le o ambiente, e o unico que pode.
+      'src/config/env.ts',
+    ])
+    const achados: string[] = []
+
+    for (const arquivo of fontesDeProducao()) {
+      const rel = relativo(arquivo)
+      if (permitido.has(rel)) continue
+      const codigo = semComentarios(fs.readFileSync(arquivo, 'utf8'))
+      for (const [i, linha] of codigo.split('\n').entries()) {
+        if (/process\.env\.[A-Z]/.test(linha)) achados.push(`${rel}:${i + 1}  ${linha.trim()}`)
+      }
+    }
+
+    expect(
+      achados,
+      'Leitura direta de `process.env` fora de config/env.ts. Assim a variavel\n' +
+      'nao e validada e a API sobe sem ela — o contrato deste sistema e falhar\n' +
+      'no boot, nao na primeira requisicao.\n' + achados.join('\n')
+    ).toEqual([])
+  })
+
+  /**
+   * O build do painel e VERSIONADO (o deploy e `git archive`), e o Vite gera
+   * nome novo a cada build. Sem faxina, cada publicacao deixa o bundle antigo
+   * para tras — no repositorio E no servidor, porque `tar -x` nunca apaga.
+   *
+   * Em 21/08/2026 eram OITO bundles e um CSS mortos, 6,6 MB, viajando em todo
+   * deploy. Nada quebra por causa disso; so cresce.
+   */
+  it('public/assets tem so o que o index.html referencia', () => {
+    if (!fs.existsSync(PUBLIC)) return
+    const html = fs.readFileSync(path.join(PUBLIC, 'index.html'), 'utf8')
+    const vivos = new Set([...html.matchAll(/assets\/([A-Za-z0-9._-]+)/g)].map((m) => m[1]))
+
+    const pastaAssets = path.join(PUBLIC, 'assets')
+    const mortos = fs.readdirSync(pastaAssets).filter((f) => !vivos.has(f)).sort()
+
+    expect(
+      mortos,
+      'Sobra de build em public/assets. Nenhum destes e carregado pelo ' +
+      'index.html — sao bundles de publicacoes anteriores. ' +
+      'Apague-os no repositorio E no servidor (o `tar -x` do deploy nao apaga): ' +
+      mortos.join(', ')
+    ).toEqual([])
+  })
+})

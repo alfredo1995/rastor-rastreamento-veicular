@@ -45,6 +45,20 @@ COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/node_modules/.prisma ./node_modules/.prisma
 COPY --from=builder /app/prisma ./prisma
 
+# O CLI do Prisma vai junto, DE PROPOSITO.
+#
+# Ele e devDependency — `npm ci --omit=dev` acima nao o instala. Ainda assim
+# ele aparecia em `node_modules/.bin/prisma`, por acidente de hoisting do npm,
+# e o deploy passou a depender disso sem que nada declarasse. Dependencia por
+# acaso quebra na atualizacao de uma versao de npm, num dia qualquer.
+#
+# Ele e necessario porque `prisma db push` faz parte do processo oficial de
+# instalacao e de atualizacao (ver deploy/vps/RUNBOOK.md): e o comando que leva
+# o schema ao banco. O migrador (`prisma/migrar.mjs`) roda so com Node e
+# @prisma/client, mas o push nao.
+COPY --from=builder /app/node_modules/prisma ./node_modules/prisma
+COPY --from=builder /app/node_modules/@prisma/engines ./node_modules/@prisma/engines
+
 # User nao-root
 RUN addgroup -g 1001 -S nodejs && adduser -S rastor -u 1001 -G nodejs
 

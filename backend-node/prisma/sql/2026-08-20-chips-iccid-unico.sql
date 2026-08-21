@@ -1,3 +1,5 @@
+-- dialeto: ambos
+
 -- ICCID unico por empresa.
 --
 -- Por que no BANCO e nao so na rota: a rota /chips ja recusa duplicado, mas a

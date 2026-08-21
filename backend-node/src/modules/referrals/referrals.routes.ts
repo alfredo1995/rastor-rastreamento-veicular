@@ -3,7 +3,7 @@
 // Fluxo:
 //   1. Cliente recebe seu codigo (clients.referral_code) - admin pode
 //      consultar pra cada cliente.
-//   2. Cliente compartilha link https://painel.rastor.com.br/portal/indique/<code>
+//   2. Cliente compartilha o link `<APP_URL>/portal/indique/<code>`
 //   3. Lead potencial preenche dados na landing -> POST /portal/referrals/by-code/:code
 //      cria registro em client_leads com origem='indicacao' E em
 //      referrals com indicador_client_id, codigo_usado, status=pendente.
@@ -20,6 +20,7 @@ import { requireProfile } from '../../middleware/profile.js'
 import { success, errors } from '../../core/response.js'
 import { mesesAtras } from '../../core/dates.js'
 import { limitarRotaPublica, LIMITES } from '../../middleware/public-rate-limit.js'
+import { linkDeIndicacao } from '../../core/url-publica.js'
 
 // Router publico - landing page do indicado
 export const referralsPublicRouter = Router()
@@ -271,7 +272,7 @@ referralsRouter.get('/referrals/code/:client_id', async (req, res, next) => {
       client_id: Number(c.id),
       nome: c.nome,
       referral_code: c.referral_code,
-      link: c.referral_code ? `https://painel.rastor.com.br/portal/indique/${c.referral_code}` : null,
+      link: c.referral_code ? linkDeIndicacao(c.referral_code) : null,
     })
   } catch (e) { next(e) }
 })

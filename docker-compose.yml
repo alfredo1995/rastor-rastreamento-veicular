@@ -129,6 +129,12 @@ services:
       PORT: 3000
       LOG_LEVEL: ${LOG_LEVEL:-info}
       APP_KEY: ${APP_KEY}
+      # Dominio publico desta instalacao, sem barra no fim. Entra nos links que
+      # o CLIENTE FINAL recebe — cobranca, NPS e indicacao. Sem ela a API
+      # recusa subir, de proposito: ate 21/08/2026 o dominio estava escrito no
+      # codigo, e uma segunda instalacao mandaria o cliente para o painel da
+      # primeira sem que nada parecesse errado.
+      APP_URL: ${APP_URL:?defina APP_URL no .env (ex.: https://painel.suaempresa.com.br)}
       # O sistema decide "hoje" pelo fuso do processo. Num container em UTC,
       # das 21h a meia-noite ele ja considera o dia seguinte para o usuario
       # brasileiro — o que desloca agenda, vencimento e regua de cobranca.
@@ -158,6 +164,10 @@ services:
       # Obrigatoria enquanto o sistema apontar para a base de um cliente REAL:
       # `PUT` la e substituicao total do objeto e nao existe desfazer.
       TRACKING_SOMENTE_LEITURA: ${TRACKING_SOMENTE_LEITURA:-false}
+      # Onde ficam os arquivos enviados (logo, anexo de repasse). O volume
+      # `rastor_uploads` e montado neste caminho logo abaixo — mudar um exige
+      # mudar o outro.
+      UPLOADS_DIR: ${UPLOADS_DIR:-/app/storage/uploads}
       PLATE_API_TOKEN: ${PLATE_API_TOKEN}
       DB_UPDATE_TOKEN: ${DB_UPDATE_TOKEN}
       # Agendador (backend-node/src/workers/agendador.ts). Precisa estar aqui:

@@ -64,6 +64,9 @@ jobs:
       APP_KEY: base64:Zm9vYmFyMTIzNDU2Nzg5MGFiY2RlZmdoaWprbG1ub3A=
       JWT_SECRET: segredo-de-teste-com-mais-de-16-chars
       CORS_ALLOWED_ORIGINS: http://localhost:5173
+      # Obrigatoria desde 21/08/2026: entra nos links enviados ao cliente final
+      # e nao tem padrao, de proposito. Sem ela o processo nao sobe.
+      APP_URL: http://localhost:5173
 
     defaults:
       run:
@@ -85,15 +88,26 @@ jobs:
           npx prisma generate --schema prisma/schema.prisma
           npx prisma generate --schema prisma/schema.postgres.prisma
 
-      - name: Criar as tabelas
-        run: npx prisma db push --schema prisma/schema.postgres.prisma --skip-generate
+      # As MESMAS tres etapas do deploy (deploy/vps/deploy.sh), na mesma ordem.
+      #
+      # O CI so fazia a primeira. Enquanto `prisma/sql/` nao era aplicado em
+      # lugar nenhum isso passava despercebido; agora o banco do CI seria
+      # diferente do de producao — e o teste que passasse aqui nao diria nada
+      # sobre la. Rodar o processo oficial e o que faz o CI valer.
+      - name: Criar as tabelas (schema)
+        run: npm run db:schema
+
+      # `db push` desfaz o que nao conhece — indice sobre expressao, coluna
+      # gerada. O migrador vem depois dele, sempre.
+      - name: Aplicar os deltas de banco
+        run: npm run db:migrar
 
       # Sem isto o banco tem tabelas e nenhuma linha: a suite autentica com um
       # usuario real e nao teria como entrar.
       - name: Semear (base + demonstracao)
         run: |
-          node prisma/seed-base.mjs
-          node prisma/seed-demo.mjs
+          npm run db:semear
+          npm run db:semear:demo
 
       - name: Tipos
         run: npx tsc --noEmit

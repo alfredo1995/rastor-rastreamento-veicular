@@ -371,6 +371,74 @@ rastor-v1/
 
 ## Historico de Versoes
 
+### v6.4.0 (2026-08-21) - Auditoria de arquitetura: o sistema volta a ser instalavel
+
+Revisao completa de estrutura, banco, dependencias, configuracao, integracoes,
+seguranca e documentacao, com uma pergunta so: **da para pegar este codigo e
+reconstruir tudo noutro servidor?** Nao dava. Cinco motivos, todos silenciosos:
+
+- **Nada aplicava `prisma/sql/`.** Os 19 deltas eram executados a mao, e nao
+  havia registro de quais tinham entrado em qual banco. `prisma db push` cria a
+  estrutura do schema, mas indice sobre expressao, coluna gerada e correcao de
+  dado NAO sao expressaveis nele — ficavam de fora, sem aviso.
+- **13 dos 19 deltas eram MySQL puro** (`AFTER`, `UNSIGNED`, `ADD INDEX`) e
+  quebram no PostgreSQL, que e o banco de producao desde 19/08. Rodar a pasta
+  num banco novo falhava no segundo arquivo. Conferido: o conteudo dos 13 ja
+  esta nos dois schemas Prisma, entao instalacao nova recebe tudo pelo push.
+- **`vehicles.sem_placa` deixou de ser coluna gerada.** Era gerada no MariaDB;
+  no corte o `db push` a recriou como coluna comum, os valores vieram copiados
+  e congelaram. O veiculo 403 (placa AXT7902, cadastrado em 20/08) ficou com
+  ela nula e, como o PostgreSQL ordena nulo por ultimo, um veiculo COM placa
+  passou a aparecer depois dos 91 sem placa — o contrario do que a coluna
+  existe para fazer, degradando uma linha por vez.
+- **O dominio estava escrito no codigo**, em tres funcoes que montam link para
+  o CLIENTE FINAL: regua de cobranca, NPS e indicacao. Segunda instalacao
+  mandaria o cliente para o painel da primeira, com o link abrindo normalmente.
+- **16 variaveis usadas pelo compose nao estavam no `.env.docker.example`** —
+  entre elas `DB_PROVIDER`, `PG_USERNAME`, `PG_PASSWORD` e `PG_DATABASE`, as
+  quatro necessarias para instalar sobre PostgreSQL. Quem seguisse o molde do
+  repositorio subia em MariaDB sem saber que havia outro caminho.
+
+**O que passou a existir**
+
+- **`prisma/migrar.mjs`** (`npm run db:migrar`) — migrador com registro em
+  `schema_migrations`, ciente de dialeto (cabecalho `-- dialeto:` obrigatorio
+  em cada delta) e com `prisma/sql/repetiveis/` para o que o push desfaz.
+  Avisa quando um delta ja aplicado foi editado.
+- **`deploy/vps/deploy.sh` reescrito** — le `DB_PROVIDER` e faz as tres etapas
+  na ordem: schema, deltas, seed. A anterior era inteiramente MariaDB e
+  instalava um sistema que nao existe mais.
+- **`core/url-publica.ts` + `APP_URL`** obrigatoria, sem padrao.
+- **`env.ts` fechado**: `DATABASE_URL_POSTGRES` e `UPLOADS_DIR` entraram, e um
+  `superRefine` exige a URL do banco escolhido. Antes a API subia SAUDAVEL sem
+  a URL do Postgres e quebrava na primeira consulta.
+- **Guardas automaticas** (9 testes): `config/contrato-de-ambiente.test.ts`
+  compara env.ts x compose x example; `config/portabilidade.test.ts` reprova
+  dominio fixo, caminho absoluto, `process.env` solto, delta sem dialeto e
+  sobra de build.
+- **`deploy/vps/RUNBOOK.md` reescrito** cobrindo instalar, atualizar, backup,
+  restaurar e rollback — inclusive o que o backup do banco NAO cobre (`.env`
+  com o `APP_KEY`, sem o qual o dump e inutil para credencial cifrada).
+- **CI roda o processo oficial** (schema, deltas, seed), e nao mais so o push.
+- **CLI do Prisma declarado no Dockerfile**: estava disponivel por acidente de
+  hoisting do npm, e o deploy dependia disso.
+
+**Limpeza**
+
+- 4 indices em duplicidade em `vehicles` (declarados duas vezes cada nos dois
+  schemas); um indice que um delta cria e outro documenta que nao deve existir.
+- 8 bundles e 1 CSS mortos em `public/assets` (6,6 MB) que viajavam em todo
+  deploy — `tar -x` nunca apaga.
+- `setup_admin.sql` e `setup_local.sql` (era MySQL, substituidos por
+  `seed-base.mjs`; o segundo trazia a senha `1995` no repositorio).
+- Regras de Laravel no `.gitignore`, sem nada que as usasse desde a v2.0.
+- Os seeds passaram a carregar `dotenv`: sem isso iam para o MariaDB e
+  relatavam sucesso.
+
+**Prova**: banco vazio + `db:schema` + `db:migrar` + `db:semear` reproduz
+producao — 905 colunas e 173 indices identicos, diferenca so na tabela de
+controle. Suite: 62 arquivos, 839 testes, verde.
+
 ### v6.3.0 (2026-08-21) - Cadastro da Empresa como base central de parametrizacao
 - **A mesma empresa estava em DOIS lugares.** `tenants` guardava o cadastro do
   super_admin; `tenant_settings.empresa_*` guardava o que a tela de

@@ -56,12 +56,12 @@ Bootstrap concluido. Proximos passos (ver RUNBOOK.md):
        cd /opt/rastor && ./deploy/vps/gen-secrets.sh
   3. Subir a stack + banco + seeds:
        ./deploy/vps/deploy.sh
-  4. Vhost do nginx do host + SSL:
-       cp deploy/vps/nginx-painel.rastor.com.br.conf \
-          /etc/nginx/sites-available/painel.rastor.com.br
-       ln -s /etc/nginx/sites-available/painel.rastor.com.br \
-             /etc/nginx/sites-enabled/
+  4. Vhost do nginx do host + SSL (troque pelo SEU dominio):
+       D=painel.suaempresa.com.br
+       sed "s/SEU_DOMINIO/$D/g" deploy/vps/nginx-painel.modelo.conf \
+         > /etc/nginx/sites-available/$D
+       ln -sf /etc/nginx/sites-available/$D /etc/nginx/sites-enabled/
        nginx -t && systemctl reload nginx
-       certbot --nginx -d painel.rastor.com.br
+       certbot --nginx -d $D
 ======================================================================
 TXT

@@ -1,3 +1,5 @@
+-- dialeto: postgres
+
 -- Historico de rodadas do agendador.
 --
 -- O estado dos jobs vivia so na memoria do processo. Duas consequencias:

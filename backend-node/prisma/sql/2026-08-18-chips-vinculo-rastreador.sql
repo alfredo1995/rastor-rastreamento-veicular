@@ -1,3 +1,11 @@
+-- dialeto: mysql
+--
+-- Escrito quando o MariaDB era producao (ate 19/08/2026). Todo o conteudo
+-- deste arquivo esta declarado nos DOIS schemas Prisma, entao uma instalacao
+-- nova sobre PostgreSQL recebe a mesma estrutura pelo `prisma db push` — este
+-- delta existe so para o banco MariaDB que ja estava de pe. Conferido em
+-- 21/08/2026, coluna a coluna, contra schema.postgres.prisma.
+
 -- Chip vinculado a um rastreador, sem depender de veiculo
 --
 -- MOTIVO

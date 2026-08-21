@@ -6,6 +6,7 @@ import crypto from 'node:crypto'
 import path from 'node:path'
 import fs from 'node:fs'
 import { prisma } from '../../config/database.js'
+import { env } from '../../config/env.js'
 import { requireAuth } from '../../middleware/auth.js'
 import { requireTenant } from '../../middleware/tenant.js'
 import { requireProfile } from '../../middleware/profile.js'
@@ -17,7 +18,7 @@ settingsRouter.use('/settings', requireAuth, requireTenant, requireProfile('admi
 // Storage para upload de logos. UPLOADS_DIR fica num volume Docker
 // dedicado (rastor_uploads) montado em /app/storage/uploads no container.
 // O nginx web serve /uploads/ direto desse volume, sem passar pelo Node.
-const UPLOADS_DIR = process.env.UPLOADS_DIR ?? '/app/storage/uploads'
+const UPLOADS_DIR = env.UPLOADS_DIR
 const LOGOS_DIR = path.join(UPLOADS_DIR, 'logos')
 fs.mkdirSync(LOGOS_DIR, { recursive: true })
 

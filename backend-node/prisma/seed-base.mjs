@@ -33,6 +33,20 @@
  * Sem as duas variaveis o --producao nao vale nada. Minimo de 12 caracteres, e
  * as senhas do repositorio sao recusadas explicitamente.
  */
+
+/**
+ * Carrega o `.env` ANTES de qualquer coisa.
+ *
+ * Sem esta linha, `DB_PROVIDER` nao chega ao processo quando o script e
+ * chamado direto (`node prisma/seed-base.mjs`), e `cliente.mjs` cai no padrao
+ * `mysql`. O Prisma, por sua vez, LE o `.env` sozinho e resolve a
+ * `DATABASE_URL` — entao a conexao FUNCIONA, contra o MariaDB, e o script
+ * relata sucesso. Foi assim que em 21/08/2026 um seed "concluido" nao criou
+ * nada no PostgreSQL, que e o banco de producao.
+ *
+ * O mesmo cuidado esta em prisma/migrar.mjs e explicado em cliente.mjs.
+ */
+import 'dotenv/config'
 import bcrypt from 'bcrypt'
 import { clientePrisma, bancoEmUso } from './cliente.mjs'
 

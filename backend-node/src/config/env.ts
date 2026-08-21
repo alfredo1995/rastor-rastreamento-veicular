@@ -23,7 +23,44 @@ const schema = z.object({
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
 
   APP_KEY: z.string().startsWith('base64:'),
+
+  /**
+   * A URL por onde o CLIENTE FINAL alcanca este sistema, sem barra no fim.
+   *
+   * SEM DEFAULT de proposito. Ate 21/08/2026 tres lugares montavam link com
+   * `https://painel.rastor.com.br` escrito no meio do codigo — a mensagem da
+   * regua de cobranca, o convite do NPS e o link de indicacao —, e os tres vao
+   * para o cliente final. Numa segunda instalacao o cliente receberia o link
+   * do painel da PRIMEIRA empresa, com o texto valido e a pagina abrindo
+   * normalmente. Um padrao aqui repetiria o mesmo estrago em silencio; recusar
+   * o boot obriga quem instala a declarar o dominio dele.
+   *
+   * Ver core/url-publica.ts.
+   */
+  APP_URL: z.string().url('APP_URL precisa ser uma URL completa, ex.: https://painel.suaempresa.com.br'),
+
   DATABASE_URL: z.string().min(1),
+
+  /**
+   * URL do PostgreSQL. Obrigatoria quando `DB_PROVIDER=postgres` — a checagem
+   * cruzada esta no `superRefine` abaixo.
+   *
+   * Ficava fora deste arquivo: so `prisma/schema.postgres.prisma` a lia, via
+   * `env("DATABASE_URL_POSTGRES")`. Faltando ou com erro de digitacao, a API
+   * subia SAUDAVEL — health verde, container up — e quebrava na primeira
+   * consulta. O contrato deste arquivo e falhar no boot; ela estava de fora
+   * dele.
+   */
+  DATABASE_URL_POSTGRES: z.string().optional(),
+
+  /**
+   * Onde ficam os arquivos enviados (logo da empresa, anexo de repasse).
+   *
+   * Estava escrita direto em dois modulos como `/app/storage/uploads`, o
+   * caminho de DENTRO do container. Fora do container — instalacao sem Docker,
+   * ou volume montado noutro lugar — os dois escreviam na raiz do disco.
+   */
+  UPLOADS_DIR: z.string().default('/app/storage/uploads'),
 
   // Transicao MariaDB -> PostgreSQL. Ver config/database.ts.
   // Trocar o valor alterna o banco sem alterar codigo — e permite voltar
@@ -220,6 +257,17 @@ const schema = z.object({
     .default('false')
     .transform((v) => ['1', 'true', 'yes', 'on'].includes(v.toLowerCase())),
   WORKER_FATURAS_HORARIO: z.string().regex(/^\d{1,2}:\d{2}$/).default('06:00'),
+}).superRefine((v, ctx) => {
+  // O banco escolhido precisa ter URL. Sem esta checagem, `DB_PROVIDER=postgres`
+  // com `DATABASE_URL_POSTGRES` ausente sobe a API inteira e so falha na
+  // primeira consulta — health verde, container up, sistema quebrado.
+  if (v.DB_PROVIDER === 'postgres' && !v.DATABASE_URL_POSTGRES) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['DATABASE_URL_POSTGRES'],
+      message: 'DB_PROVIDER=postgres exige DATABASE_URL_POSTGRES preenchida.',
+    })
+  }
 })
 
 const decrypted = {
@@ -227,7 +275,10 @@ const decrypted = {
   PORT: process.env.PORT,
   LOG_LEVEL: process.env.LOG_LEVEL,
   APP_KEY: rawAppKey,
+  APP_URL: process.env.APP_URL,
   DATABASE_URL: process.env.DATABASE_URL,
+  DATABASE_URL_POSTGRES: process.env.DATABASE_URL_POSTGRES,
+  UPLOADS_DIR: process.env.UPLOADS_DIR,
   DB_PROVIDER: process.env.DB_PROVIDER,
   JWT_SECRET: decryptIfNeeded(process.env.JWT_SECRET),
   JWT_TTL_MINUTES: process.env.JWT_TTL_MINUTES,
