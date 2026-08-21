@@ -13,3 +13,8 @@ deploy/vps/gen-secrets.sh   text eol=lf
 deploy/vps/bootstrap.sh     text eol=lf
 deploy/vps/deploy.sh        text eol=lf
 deploy/vps/run-seeds.sh     text eol=lf
+# Mesma armadilha de `cron.d-*`: sem extensao, escapou de `*.sql` acima. O
+# deploy compara linha a linha com `grep -qxF`, e um `` no fim faz NENHUMA
+# linha casar — o passo de faxina apagaria os deltas VALIDOS. Aconteceu em
+# 21/08/2026, na estreia do passo: sete arquivos apagados do servidor.
+backend-node/prisma/sql/.manifesto  text eol=lf

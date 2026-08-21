@@ -98,14 +98,30 @@ echo "======================================================================"
 # (src/config/portabilidade.test.ts), entao nao tem como divergir da pasta.
 MANIFESTO_SQL="backend-node/prisma/sql/.manifesto"
 if [[ -f "$MANIFESTO_SQL" ]]; then
-  echo "==> 0/5 removendo deltas que sairam do repositorio..."
-  find backend-node/prisma/sql -name '*.sql' -print | while read -r arq; do
-    rel="${arq#backend-node/prisma/sql/}"
-    if ! grep -qxF "$rel" "$MANIFESTO_SQL"; then
-      echo "    apagando $rel (nao esta mais no repositorio)"
-      rm -f "$arq"
-    fi
-  done
+  # `tr -d` porque um CR no fim de cada linha faz `grep -qxF` nao casar com
+  # NADA — e ai a faxina apaga os deltas validos, que e o oposto do trabalho
+  # dela. Aconteceu na estreia deste passo, em 21/08/2026: o `.gitattributes`
+  # nao cobria o `.manifesto` (sem extensao) e ele viajou com CRLF.
+  ESPERADOS="$(mktemp)"
+  tr -d '\r' < "$MANIFESTO_SQL" | grep -vE '^[[:space:]]*(#|$)' > "$ESPERADOS"
+
+  # Piso de sanidade. Passo que APAGA baseado numa lista precisa se recusar a
+  # agir quando a lista parece errada: lista vazia ou truncada apagaria a
+  # pasta inteira, e o operador so descobriria no proximo servidor novo.
+  QUANTOS="$(wc -l < "$ESPERADOS")"
+  if [[ "$QUANTOS" -lt 5 ]]; then
+    echo "==> 0/5 AVISO: manifesto com so $QUANTOS entradas; faxina PULADA por seguranca." >&2
+  else
+    echo "==> 0/5 removendo deltas que sairam do repositorio ($QUANTOS esperados)..."
+    find backend-node/prisma/sql -name '*.sql' -print | while read -r arq; do
+      rel="${arq#backend-node/prisma/sql/}"
+      if ! grep -qxF "$rel" "$ESPERADOS"; then
+        echo "    apagando $rel (nao esta mais no repositorio)"
+        rm -f "$arq"
+      fi
+    done
+  fi
+  rm -f "$ESPERADOS"
 else
   echo "==> 0/5 AVISO: $MANIFESTO_SQL ausente; faxina de deltas antigos pulada." >&2
 fi
