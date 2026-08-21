@@ -264,6 +264,32 @@ segundos na tela. Desfazer sessenta cobrancas enviadas do numero errado, nao.
 **Para ligar na APOLLOSAT** e preciso a conexao ZapMax **dela**, com um numero
 dela. Mesmo token, mesma tela, no login `apollopneus.2@hotmail.com`.
 
+### VERIFICADO: o ZapMax roteia pelo TOKEN, nao pela conexao "Padrao"
+
+Essa duvida decide se da para usar UMA conta ZapMax para varias empresas do
+RASTOR. Se ele mandasse sempre pela conexao marcada como Padrao, o token de
+uma empresa enviaria pelo numero de outra — e a separacao multi-tenant seria
+so aparencia.
+
+Testado em 21/08/2026 com as duas conexoes existindo ao mesmo tempo:
+
+| Conexao | Estado | Token usado | Resposta |
+|---|---|---|---|
+| RASTOR (ID 4, **Padrao**) | conectada ao +55 31 7503-8835 | dela | aceito |
+| APOLLOSAT (ID 5) | **sem aparelho** | dela | `400 ERR_SENDING_WAPP_MSG` |
+
+Se o roteamento fosse pela Padrao, o segundo caso teria SAIDO pelo numero da
+RASTOR. Falhou — logo cada token envia pela sua propria conexao. **Uma conta
+ZapMax serve varias empresas, uma conexao por empresa.**
+
+Os tres erros do provedor, e o que cada um quer dizer:
+
+- `401` — token errado.
+- `400 ERR_NO_DEF_WAPP_FOUND in COMPANY x` — nao ha NENHUMA conexao utilizavel
+  na conta.
+- `400 ERR_SENDING_WAPP_MSG` — a conexao daquele token existe mas nao tem
+  aparelho ligado. **E este que aparece quando falta ler o QR.**
+
 ### Bug antigo corrigido de quebra
 
 O teste da integracao de WhatsApp fazia `result.success = true` fixo,
