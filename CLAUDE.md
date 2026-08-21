@@ -371,6 +371,32 @@ rastor-v1/
 
 ## Historico de Versoes
 
+### v6.6.2 (2026-08-21) - A confirmacao de status nascia atras do formulario
+- **Em Chips, mudar o Status abria a confirmacao ATRAS do formulario de
+  edicao.** Para quem usava, a tela travava: o clique caia no overlay de cima e
+  nada dizia que havia uma pergunta esperando embaixo.
+- **A causa nao estava no CSS de nenhuma das telas.** Todo modal usa
+  `.ios-modal-overlay`, com o MESMO `z-index`. Entre iguais, quem pinta por
+  cima e quem vem depois no DOM — isto e, quem foi escrito depois no arquivo.
+  Em Clientes funcionava por acidente (a confirmacao esta escrita DEPOIS do
+  formulario); `CrudPage`, `Empresas` e `Planos de Plataforma` copiaram o
+  padrao e escreveram na ordem inversa. Copiaram o que estava visivel; a ordem,
+  que era o que fazia funcionar, nao estava escrita em lugar nenhum.
+- **`.ios-modal-overlay--acima`** torna a intencao explicita, em vez de
+  depender da ordem do arquivo. Aplicada nos tres modais de acao e no
+  mini-modal de "criar opcao" (que ja tinha o `zIndex` solto no JSX).
+- **Guarda automatica** (`config/sobreposicao-de-modais.test.ts`): reprova
+  overlay que pode ser aberto de dentro de outro overlay posterior sem a
+  classe. Reconhece par mutuamente exclusivo (`x && !y` x `x && y`) e ignora
+  `setX(false)`/`setX(null)`, que fecham em vez de abrir. Um terceiro teste
+  prova que ela enxerga o defeito original — sem isso, "0 problemas" seria
+  indistinguivel de "nao sei olhar".
+- **A confirmacao dizia `Alterar status de "377"`.** Era `nome || id`, e chip
+  nao tem `nome`: caia na chave interna, que nao aparece em lugar nenhum da
+  lista. Agora usa a PRIMEIRA COLUNA da tela — LINHA em Chips, PLACA em
+  Veiculos, NOME nas demais. Confirmar pelo que se ve na lista.
+- Suite: 65 arquivos, 892 testes, verde.
+
 ### v6.6.1 (2026-08-21) - Fecha o que ficou em aberto nas entregas anteriores
 - **Worker `conferir-cobrancas`** (novo, LIGADO por padrao, 07:00). O pedido
   dizia "mecanismos adicionais de consulta a API para conferencia": `sincronizar`

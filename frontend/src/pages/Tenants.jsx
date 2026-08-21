@@ -319,8 +319,10 @@ export default function Tenants() {
       <Toast message={toastMsg} />
 
       {/* ════════════════ ACTION MODAL (Inativar / Reativar / Excluir) ════════════════ */}
+      {/* `--acima`: o seletor de Status, la dentro do formulario, abre este
+          modal. Sem a camada ele nasce ATRAS do formulario que o abriu. */}
       {showActionModal && (
-        <div className="ios-modal-overlay">
+        <div className="ios-modal-overlay ios-modal-overlay--acima">
           <div className="ios-modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 440 }}>
             <div className="ios-modal-header">
               <button className="ios-btn ios-btn-plain" onClick={() => setShowActionModal(false)}>X</button>

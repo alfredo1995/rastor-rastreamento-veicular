@@ -275,6 +275,25 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
     setShowActionModal(true)
   }
 
+  /**
+   * Como o registro se chama na frase de confirmacao.
+   *
+   * Era `nome || id`. Chip nao tem `nome`, entao a tela perguntava
+   * `Alterar status de "377" para INATIVO?` — 377 e a chave interna, que nao
+   * aparece em lugar nenhum da lista. A pessoa confirmava uma mudanca de
+   * status sem saber em qual dos 377 chips ela ia cair.
+   *
+   * A primeira coluna e a resposta certa porque e por ela que a lista se
+   * identifica em todas as telas: LINHA em Chips, PLACA em Veiculos, NOME nas
+   * demais. Confirmar pelo que se ve na lista, e nao por um numero interno.
+   */
+  function rotuloDoItem(item) {
+    if (!item) return ''
+    const primeira = columns[0]?.key
+    const daColuna = primeira ? item[primeira] : null
+    return daColuna || item.nome || `#${item.id}`
+  }
+
   async function handleAction() {
     if ((actionType === 'inactivate' || actionType === 'delete') && !motivoTipo) return
     setActionSaving(true)
@@ -579,8 +598,11 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
       <Toast message={toastMsg} />
 
       {/* ════════════════ ACTION MODAL (Inactivate / Delete / Reactivate) ════════════════ */}
+      {/* `--acima`: este modal tambem nasce de DENTRO do formulario (o seletor
+          de Status abre ele). Sem a camada, ele fica atras do formulario que o
+          abriu — e a tela parece travada, sem dizer por que. */}
       {showActionModal && (
-        <div className="ios-modal-overlay">
+        <div className="ios-modal-overlay ios-modal-overlay--acima">
           <div className="ios-modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 440 }}>
             <div className="ios-modal-header">
               <button className="ios-btn ios-btn-plain" onClick={() => setShowActionModal(false)}>X</button>
@@ -595,13 +617,13 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
             <div className="ios-modal-body">
               <div style={{ marginBottom: 16, fontSize: 14, color: 'var(--color-text-secondary)' }}>
                 {actionType === 'reactivate' ? (
-                  <span>Deseja reativar <strong>{actionItem?.nome || actionItem?.id}</strong>?</span>
+                  <span>Deseja reativar <strong>{rotuloDoItem(actionItem)}</strong>?</span>
                 ) : (
                   <span>
                     {actionType === 'inactivate'
-                      ? `Alterar status de "${actionItem?.nome || actionItem?.id}" para ${(actionItem?._novoStatus || 'inativo').toUpperCase()}?`
+                      ? `Alterar status de "${rotuloDoItem(actionItem)}" para ${(actionItem?._novoStatus || 'inativo').toUpperCase()}?`
                       : <>{avisoDeExclusao?.(actionItem)?.titulo
-                            ?? <>Excluir permanentemente <strong>{actionItem?.nome || actionItem?.id}</strong>?</>}</>}
+                            ?? <>Excluir permanentemente <strong>{rotuloDoItem(actionItem)}</strong>?</>}</>}
                     {actionType === 'delete' && (
                       <><br /><span style={{
                         color: avisoDeExclusao?.(actionItem) ? 'var(--color-text-secondary)' : 'var(--color-red)',
@@ -858,14 +880,14 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
 
       {/* Criar a opcao que falta, por cima do formulario.
         *
-        * `zIndex` acima do overlay padrao (1000): sem isso o mini-modal nasce
-        * ATRAS do formulario que o abriu, e o clique cai no que esta embaixo.
+        * `ios-modal-overlay--acima`: sem isso o mini-modal nasce ATRAS do
+        * formulario que o abriu, e o clique cai no que esta embaixo.
         *
         * O formulario de tras continua montado de proposito — o que ja foi
         * digitado nele tem de estar la quando este fechar. Era exatamente o
         * que se perdia mandando a pessoa para a tela de Modelos. */}
       {campoCriando && (
-        <div className="ios-modal-overlay" style={{ zIndex: 1100 }}>
+        <div className="ios-modal-overlay ios-modal-overlay--acima">
           <div className="ios-modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 420 }}>
             <div className="ios-modal-header">
               <button

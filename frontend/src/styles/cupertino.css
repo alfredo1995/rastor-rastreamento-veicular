@@ -725,6 +725,26 @@ a:hover { color: var(--color-blue-hover); }
   animation: fadeIn 0.2s ease;
 }
 
+/* Camada de cima, para o modal que nasce DE DENTRO de outro.
+ *
+ * Sem isto, quem decide o que fica na frente e a ordem no JSX: dois overlays
+ * com o mesmo `z-index` empilham na ordem em que aparecem no arquivo, e o
+ * ultimo ganha. Em Chips (21/08/2026) mudar o Status abria a confirmacao
+ * ATRAS do formulario que a abriu — a pessoa via o formulario travado, sem
+ * nada explicando por que o clique nao respondia.
+ *
+ * Funcionava em Clientes por acidente: la a confirmacao estava escrita depois
+ * do formulario. As copias da mesma tela levaram o padrao e nao levaram a
+ * ordem, porque nada dizia que a ordem era o que fazia funcionar.
+ *
+ * Regra: overlay aberto por acao de dentro de outro overlay leva
+ * `ios-modal-overlay--acima`. Ha uma guarda que reprova quem esquecer
+ * (backend-node/src/config/sobreposicao-de-modais.test.ts).
+ */
+.ios-modal-overlay--acima {
+  z-index: 1100;
+}
+
 .ios-modal {
   background: var(--color-surface);
   border-radius: var(--radius-xl) var(--radius-xl) 0 0;
