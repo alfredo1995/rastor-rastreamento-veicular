@@ -9,9 +9,17 @@
 - HTTP Client: undici
 - Testing: Vitest
 
-**Backend PHP (legado, ainda no cPanel):**
-- PHP 8.1.33 puro (sem framework, sem Composer) em LiteSpeed/cPanel
-- Codigo em `api/`, mantido para nao quebrar producao do cPanel atual
+**Backend PHP (legado, NAO esta mais em producao):**
+- PHP 8.1.33 puro (sem framework, sem Composer). Codigo em `api/`.
+- **Nada ali roda.** Conferido em 21/08/2026: `index.php` no cPanel devolve
+  404, a pasta tem UM commit em toda a historia (a copia inicial) e nenhum
+  arquivo do Node ou do frontend a executa. A linha anterior desta secao dizia
+  "ainda no cPanel", e isso deixou de ser verdade em algum momento sem ninguem
+  atualizar.
+- **Fica no repositorio de proposito**, como especificacao executavel: os
+  comentarios de `core/crypto.ts`, `core/jwt.ts` e `dashboard.service.ts`
+  apontam para ele, e em 21/08 ainda havia dado `ENC:` em producao cifrado
+  pelo esquema definido la. Ver `api/LEIA-ME.md` para as condicoes de apagar.
 
 **Frontend Web (PWA):**
 - React 19 + Vite 7 + Cupertino (iOS) Design - pills/capsules iPhone-style
