@@ -405,17 +405,44 @@ dono do sistema.
   honesto: **so roda com o PC ligado**, e o proprio script avisa no log quando
   a copia local passa de tres dias. Nao substitui `BACKUP_REMOTO`.
 
+### RESOLVIDO no fim do dia: a vigilancia externa existe
+
+**Repositorio proprio e PUBLICO:** `alfredo1995/rastor-vigia-externo`.
+Escolha do dono, entre quatro caminhos oferecidos.
+
+Por que separado e publico: no repo privado do RASTOR, uma checagem de 5 em 5
+min custaria ~8.600 min/mes contra 2.000 gratuitos — estouraria a cota e
+derrubaria o CI do proprio sistema. Em repo publico, Actions e gratuito e
+ilimitado. Nada sigiloso mora la: o endereco conferido ja e publico e o token
+do Telegram fica em Secrets.
+
+**Confere HTTP 200 E banco acessivel.** O segundo nao e detalhe: a API responde
+200 com o banco fora do ar, e nesse estado o painel abre e nenhuma tela carrega
+dado.
+
+**So alarma na TERCEIRA tentativa**, com 20s entre elas — falha isolada de rede
+virando alerta ensina a ignorar alerta.
+
+**Tem modo de prova sob demanda** (`Run workflow` > marcar "conferir um endereco
+que nao existe"). Alerta nunca testado e igual a backup nunca restaurado.
+
+Provado em 21/08: execucao #1 verde, e #2 com falha simulada em que o passo
+"Avisar no Telegram" concluiu com sucesso.
+
+**O limite, dito no README:** agendamento do GitHub e de melhor esforco e
+atrasa em horario de pico. Serve para descobrir queda em minutos, nao para
+medir SLA ao segundo.
+
 ### O que continua aberto, e por que
 
-1. **Monitor externo** — precisa de conta em servico de fora.
-2. **`BACKUP_REMOTO`** — precisa de um destino (outro servidor, B2, S3). A
+1. **`BACKUP_REMOTO`** — precisa de um destino (outro servidor, B2, S3). A
    linha `scp` ja existe em `backup-banco.sh`; basta preencher a variavel.
-3. **Sentry** — sem DSN, excecao vive so no log do container, que rotaciona e
+2. **Sentry** — sem DSN, excecao vive so no log do container, que rotaciona e
    **some no `up --build`**. Visto hoje: apos redeploy, `--since 24h` tinha 2h.
-4. **SMTP** — sem ele, alerta so no Telegram, para UM `chat_id`. Uma pessoa
+3. **SMTP** — sem ele, alerta so no Telegram, para UM `chat_id`. Uma pessoa
    sem telefone = ninguem sabe de nada. `TELEGRAM_CHAT_ID` aceita lista
    separada por virgula: um segundo destinatario e o remendo barato.
-5. **Sem serie historica** — tudo e booleano agora/nao-agora. "As posicoes
+4. **Sem serie historica** — tudo e booleano agora/nao-agora. "As posicoes
    estao atrasando mais a cada dia" e invisivel ate cruzar os 30 min.
 
 ## Licoes que valem alem deste dia
@@ -921,7 +948,7 @@ estava lendo. **Publicar nao termina no push: termina no CI verde.**
    do vigia, e a ausencia do pulso e que dispara. Inverte a direcao e dispensa
    rota publica.
 
-3. **Sentry**: `SENTRY_DSN` no `.env` da VPS e recriar a api. Codigo pronto e
+2. **Sentry**: `SENTRY_DSN` no `.env` da VPS e recriar a api. Codigo pronto e
    inerte desde `9b302ad`; falta so a conta.
 3b. **E-mail do vigia: falta o SMTP.** Codigo pronto e inerte. Preencher no
    `.env` da VPS: `SMTP_HOST` (provavelmente `mail.trackmax.com.br`),
