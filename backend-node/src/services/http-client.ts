@@ -42,6 +42,57 @@ export interface HttpClientResult {
   headers_raw?: string
 }
 
+/**
+ * O motivo da falha, em texto, para mostrar a quem opera.
+ *
+ * ─── Por que existe ───────────────────────────────────────────────────
+ * `error` so e preenchido quando a requisicao nem chegou (DNS, TLS, timeout).
+ * Num HTTP 400 ou 422 o corpo da resposta — que e onde o provedor EXPLICA o
+ * que houve — vai para `data`, e quem so olhava `error` mostrava "HTTP 400" e
+ * jogava a explicacao fora.
+ *
+ * Visto em 21/08/2026 ligando o ZapMax: a tela dizia "Falha no zapmax: HTTP
+ * 400" e o provedor estava dizendo, no corpo, exatamente o que faltava. O
+ * mesmo acontecia na fila de WhatsApp, que gravava `erro: 'HTTP 400'` na
+ * linha — quem fosse investigar uma fila parada dias depois nao teria nada.
+ *
+ * Procura as chaves que os provedores usam na pratica, nesta ordem, e cai
+ * para o JSON cru quando nenhuma serve. Corta em 300 caracteres: a coluna
+ * `erro` da fila tem limite e um HTML de erro inteiro nao ajuda ninguem.
+ */
+export function motivoDaFalha(r: HttpClientResult): string {
+  if (r.error) return r.error.slice(0, 300)
+
+  const d = r.data
+  if (typeof d === 'string') return d.trim().slice(0, 300)
+
+  if (d && typeof d === 'object') {
+    const obj = d as Record<string, unknown>
+    for (const chave of ['message', 'error', 'erro', 'msg', 'detail', 'description']) {
+      const v = obj[chave]
+      if (typeof v === 'string' && v.trim()) return v.trim().slice(0, 300)
+      // Alguns devolvem { error: { message: '...' } }.
+      if (v && typeof v === 'object') {
+        const aninhado = (v as Record<string, unknown>).message
+        if (typeof aninhado === 'string' && aninhado.trim()) return aninhado.trim().slice(0, 300)
+      }
+    }
+    try {
+      return JSON.stringify(d).slice(0, 300)
+    } catch {
+      return ''
+    }
+  }
+
+  return ''
+}
+
+/** `HTTP 400 - motivo`, ou so `HTTP 400` quando o provedor nao explicou. */
+export function descreverFalha(r: HttpClientResult): string {
+  const motivo = motivoDaFalha(r)
+  return motivo ? `HTTP ${r.http_code} - ${motivo}` : `HTTP ${r.http_code}`
+}
+
 const dispatchersByVerify = new Map<boolean, Agent>()
 
 function dispatcher(verifyTls: boolean): Agent {

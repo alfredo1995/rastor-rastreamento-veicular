@@ -43,6 +43,7 @@
 import { prisma } from '../config/database.js'
 import { logger } from '../utils/logger.js'
 import { clienteDoProvedor, type ClienteDeWhatsApp } from '../services/whatsapp/provedor.js'
+import { descreverFalha } from '../services/http-client.js'
 
 /** Tentativas antes de desistir de uma mensagem. */
 export const MAX_TENTATIVAS = 4
@@ -93,7 +94,10 @@ export type EnviadorDeMensagem = (
 const enviarPeloProvedor: EnviadorDeMensagem = async (servico, numero, texto) => {
   const r = await servico.sendText(numero, texto)
   if (r.success) return { ok: true }
-  return { ok: false, detalhe: r.error ? `HTTP ${r.http_code}: ${r.error}` : `HTTP ${r.http_code}` }
+  // `descreverFalha` em vez de so o codigo: num 4xx o provedor explica no
+  // CORPO da resposta, e antes isso era descartado. A linha da fila guardava
+  // `erro: 'HTTP 400'` e quem investigasse dias depois nao tinha o motivo.
+  return { ok: false, detalhe: descreverFalha(r) }
 }
 
 const dormirDeVerdade = (ms: number): Promise<void> =>

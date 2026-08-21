@@ -10,6 +10,7 @@ import { maybeEncrypt, maybeDecrypt } from '../../core/crypto.js'
 import { env } from '../../config/env.js'
 import { WhatsAppService } from '../../services/whatsapp/whatsapp-service.js'
 import { clienteDoProvedor, sessaoDaIntegracao } from '../../services/whatsapp/provedor.js'
+import { descreverFalha } from '../../services/http-client.js'
 import { TraccarService } from '../../services/tracking/traccar-service.js'
 import { AsaasService } from '../../services/billing/asaas-service.js'
 import { auth, CAPTURE_ENDPOINT_PADRAO } from '../../services/fiscal/captureservices-client.js'
@@ -215,7 +216,7 @@ integrationsRouter.post('/integrations/:id/test', async (req, res, next) => {
             result.success = r.success
             result.message = r.success
               ? `Conexao WhatsApp OK (${cliente.provedor}, sessao "${session}").`
-              : `Falha no WhatsApp: HTTP ${r.http_code}${r.error ? ' - ' + r.error : ''}`
+              : `Falha no WhatsApp: ${descreverFalha(r)}`
             break
           }
 
@@ -233,7 +234,7 @@ integrationsRouter.post('/integrations/:id/test', async (req, res, next) => {
           result.success = r.success
           result.message = r.success
             ? `Mensagem de teste aceita pelo ${cliente.provedor}. Confira o aparelho ${destino}.`
-            : `Falha no ${cliente.provedor}: HTTP ${r.http_code}${r.error ? ' - ' + r.error : ''}`
+            : `Falha no ${cliente.provedor}: ${descreverFalha(r)}`
           break
         }
         case 'traccar_v4':
