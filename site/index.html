@@ -473,7 +473,7 @@
   /* ==================== DORES ==================== */
   .dores { background: #fff; }
   .dores-grid {
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
     gap: 20px; margin-top: 48px;
   }
   .dor-card {
@@ -547,7 +547,7 @@
   /* ==================== CAPACIDADES ==================== */
   .capacidades { background: #fff; }
   .cap-grid {
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
     gap: 16px; margin-top: 48px;
   }
   .cap-card {
@@ -569,7 +569,7 @@
     background: var(--bg);
   }
   .porque-grid {
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
     gap: 24px; margin-top: 48px;
   }
   .porque-item {
@@ -712,7 +712,7 @@
 
   /* --- Setup --- */
   .pr-setup {
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
     gap: 16px; margin-bottom: 36px;
   }
   .pr-setup-card {
@@ -794,7 +794,7 @@
   }
   .pr-h3-sub { font-size: 15px; color: var(--text-secondary); margin-bottom: 26px; }
   .pr-mods {
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr));
     gap: 16px; margin-bottom: 36px;
   }
   .pr-mod {
@@ -814,7 +814,11 @@
     line-height: 1.45; margin-top: 12px;
     padding-top: 10px; border-top: 1px solid var(--separator);
   }
-  .pr-mod li b { color: var(--text); font-weight: 600; white-space: nowrap; }
+  .pr-mod li span { min-width: 0; overflow-wrap: anywhere; }
+  .pr-mod li b {
+    color: var(--text); font-weight: 600;
+    white-space: nowrap; flex-shrink: 0;
+  }
   .pr-mod li.pr-free b { color: #1c7c36; }
 
   /* --- Nota final + CTA --- */
@@ -1009,6 +1013,113 @@
   @media (prefers-reduced-motion: reduce) {
     .tts-btn.tts-playing { animation: none; }
   }
+
+  /* ==================== RESPONSIVO (tablet + smartphone) ==================== */
+  /* Regras finais: valem sobre as media queries pontuais acima. */
+
+  /* --- Tablet (iPad retrato, Android 8-11") --- */
+  @media (max-width: 900px) {
+    section { padding: 68px 0; }
+    .container { padding: 0 20px; }
+    .hero { padding: 60px 0 76px; }
+    .hero-stats { margin-top: 48px; padding-top: 28px; gap: 20px; }
+    .logo-banner { padding: 60px 0; }
+    .cta-final { padding: 76px 0; }
+    .sol-card { padding: 26px; }
+    .telas-grid { gap: 18px; margin-top: 40px; }
+    footer { padding: 44px 0 28px; }
+  }
+
+  /* --- Smartphone --- */
+  @media (max-width: 640px) {
+    section { padding: 52px 0; }
+    .container { padding: 0 18px; }
+
+    /* quebras manuais de linha atrapalham em tela estreita */
+    .section-sub br, .hero p.lead br, .logo-banner p br { display: none; }
+    .section-sub { font-size: 16px; }
+    .section-title { margin-bottom: 12px; }
+
+    .hero { padding: 44px 0 60px; }
+    .hero p.lead { margin-bottom: 28px; }
+    .hero-ctas { width: 100%; flex-direction: column; }
+    .hero-ctas .btn-primary, .hero-ctas .btn-secondary { width: 100%; justify-content: center; }
+    .hero-stats { grid-template-columns: repeat(2, 1fr); gap: 18px; margin-top: 40px; }
+    .hero-stat-num { font-size: 26px; }
+    .hero-stat-lbl { font-size: 12px; }
+
+    .dores-grid, .cap-grid, .porque-grid, .telas-grid, .solucoes-grid { gap: 14px; margin-top: 32px; }
+    .dor-card, .porque-item, .cap-card { padding: 20px; }
+    .sol-card { padding: 22px; border-radius: 18px; }
+    .sol-card h3 { font-size: 18px; }
+    .sol-card p { font-size: 14px; margin-bottom: 14px; }
+    .tela-info { padding: 16px 18px 18px; }
+
+    .logo-banner { padding: 44px 0; }
+    .logo-banner img { width: 88%; margin-bottom: 24px; }
+    .logo-banner p { font-size: 15px; }
+
+    /* --- Precos no celular --- */
+    .pr-wrap { margin-top: 32px; }
+    .pr-setup, .pr-mods { gap: 14px; margin-bottom: 28px; }
+    .pr-setup-card, .pr-mod { padding: 20px; }
+    .pr-setup-val { font-size: 26px; }
+    .pr-toggle { display: flex; width: 100%; }
+    .pr-tab { flex: 1; padding: 12px 10px; font-size: 13px; }
+    /* rotulo e valor empilhados: nunca apertam nem estouram */
+    .pr-mod li { flex-direction: column; align-items: flex-start; gap: 2px; }
+    .pr-mod li b { white-space: normal; }
+    /* tabela vira lista empilhada: nada de arrastar pro lado no celular */
+    .pr-table-wrap { overflow-x: visible; }
+    table.pr-table {
+      min-width: 0; display: block;
+      border-radius: 16px;
+    }
+    table.pr-table thead { display: none; }
+    table.pr-table tbody, table.pr-table tr { display: block; width: 100%; }
+    table.pr-table tr {
+      padding: 13px 18px;
+      border-bottom: 1px solid var(--separator);
+    }
+    table.pr-table tr:last-child { border-bottom: none; }
+    table.pr-table td, table.pr-table td:last-child {
+      display: block; border: none; padding: 0; text-align: left;
+    }
+    table.pr-table td:first-child {
+      font-size: 13px; color: var(--text-tertiary); margin-bottom: 3px;
+    }
+    table.pr-table td.pr-valor { font-size: 16px; font-weight: 700; white-space: normal; }
+    table.pr-table tr.pr-hit { border-left: 3px solid var(--blue); padding-left: 15px; }
+    .pr-cta { flex-direction: column; align-items: stretch; }
+    .pr-cta .pr-btn { justify-content: center; }
+    .pr-note { padding: 16px 18px; }
+
+    .footer-legal { font-size: 12px; }
+    .tts-widget { bottom: calc(12px + env(safe-area-inset-bottom,0px)); right: 12px; }
+    .tts-btn { width: 46px; height: 46px; }
+  }
+
+  /* --- Telas muito estreitas (iPhone SE, Galaxy A0x) --- */
+  @media (max-width: 400px) {
+    .container { padding: 0 14px; }
+    .hero-stats { grid-template-columns: 1fr 1fr; gap: 14px; }
+    .pr-gate { padding: 20px 16px; }
+    .pr-gate h3 { font-size: 20px; }
+    table.pr-table tr { padding: 12px 14px; }
+    table.pr-table td.pr-valor { font-size: 15px; }
+    .pr-calc { padding: 16px; }
+  }
+
+  /* --- Toque: alvos confortaveis (>=44pt) em telas sem mouse --- */
+  @media (hover: none) and (pointer: coarse) {
+    .nav-cta { padding: 12px 20px; }
+    .mobile-drawer-links a { min-height: 44px; display: flex; align-items: center; }
+    .pr-tab, .pr-submit, .pr-btn { min-height: 44px; }
+    .pr-field input, .pr-field select { min-height: 46px; font-size: 16px; }
+    .pr-calc input { min-height: 46px; font-size: 16px; }
+    .pr-check input { width: 22px; height: 22px; }
+  }
+
 </style>
 </head>
 <body>
@@ -1742,9 +1853,10 @@
             <div class="pr-mod-emoji">📱</div>
             <h4>SMS e E-mail</h4>
             <ul>
-              <li><span>SMS · pacotes em sms.trackmax.com.br</span><b>Conforme o pacote</b></li>
+              <li><span>Pacotes de SMS</span><b>Conforme o pacote</b></li>
               <li class="pr-free"><span>Gateway de e-mail</span><b>GRÁTIS</b></li>
             </ul>
+            <p class="pr-mod-note">Os pacotes de SMS são contratados separadamente em sms.trackmax.com.br.</p>
           </div>
 
         </div>
