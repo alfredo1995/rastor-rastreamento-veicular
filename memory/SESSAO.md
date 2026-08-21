@@ -68,6 +68,44 @@ divergencia entre os dois vigias foi o que escondeu isso por dois dias.
 Tres testes novos prendem a semantica do fuso, com uma guarda contra virarem
 tautologia se banco e app um dia concordarem.
 
+## Segunda parte do dia: o `tenant` que o /me nunca devolveu
+
+O CEO mandou print da tela de Integracoes com a **Plataforma de Rastreamento
+marcada como `manual`** numa empresa que opera via API.
+
+`Integrations.jsx` faz `setSettings(me?.tenant || {})` e `Vehicles.jsx` le
+`me.tenant.modo_operacao`. O `/auth/me` devolvia `{...user, tenant_logo_url,
+tenant_nome, modo_operacao}` — **nunca um `tenant`**. As duas telas liam
+`undefined` e seguiam caladas:
+
+- Integracoes caia em `manual`, que e o ultimo galho do fallback quando nao ha
+  dado. Errar mostrando o padrao e a pior forma de errar: parece resposta.
+- O botao **"Excluir Banco + Plataforma API"** nunca apareceu para ninguem —
+  `tenantMode` ficava no `useState('manual')` inicial para sempre.
+
+Os outros quatro cartoes diziam "nao configurado" e por acaso estavam certos:
+`tenant_integrations` esta vazia e as colunas `integ_*` tambem.
+
+**Cuidado ao consertar:** o caminho facil e devolver a linha de `tenants`
+inteira, e ela guarda `api_senha`, `api_token`, os `integ_*_token` e
+`portal_api_token_hash` — o tenant 2 TEM `api_senha` gravada. Ia parar no JSON
+de toda troca de tela, para qualquer perfil logado. O `/me` devolve uma lista
+explicita, e cada segredo vira `<campo>_configurado: boolean`; o nome muda de
+proposito, para que devolver o valor real por engano quebre o contrato em vez
+de vazar calado.
+
+### Quem e quem (confunde e ja confundiu)
+
+| Login | Tenant | Modo | Veiculos |
+|---|---|---|---|
+| `admin@rastor.com.br` | 1 · RASTOR Demo | **manual** | 0 |
+| `apollopneus.2@hotmail.com` | 2 · COMERCIAL J PERES LTDA | **api** / trackmax | 403 |
+
+O print do CEO e do tenant 2. O navegador da maquina de desenvolvimento estava
+logado no tenant 1, onde `manual` esta CERTO — dois minutos foram gastos
+achando que a correcao nao tinha pego. Antes de julgar tela de multi-tenant,
+conferir em qual empresa a sessao esta.
+
 ## Licoes que valem alem deste dia
 
 **O avisador tinha as mesmas doencas que ele existe para denunciar.** A
