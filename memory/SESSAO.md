@@ -31,6 +31,76 @@ Apagar esta secao depois de conferir.
 
 ---
 
+# Sessao 2026-08-21 (noite) - O modal que nascia atras de quem o abriu
+
+## O defeito
+
+Em Chips, mudar o Status dentro do formulario de edicao abria a confirmacao
+ATRAS do proprio formulario. Quem usava via a tela travar: o clique caia no
+overlay de cima, e nada dizia que havia uma pergunta esperando embaixo.
+
+## A causa nao estava na tela que quebrou
+
+Todo modal do painel usa `.ios-modal-overlay`, com o MESMO `z-index`. Entre
+iguais, quem pinta por cima e quem vem depois no DOM — ou seja, **quem foi
+escrito depois no arquivo**.
+
+Em Clientes funcionava por acidente: la a confirmacao esta escrita DEPOIS do
+formulario. `CrudPage`, `Empresas` e `Planos de Plataforma` copiaram o padrao e
+escreveram na ordem inversa. **Copiaram o que estava visivel; a ordem, que era
+o que fazia funcionar, nao estava escrita em lugar nenhum.**
+
+Essa e a licao: quando um padrao funciona por causa de algo que ninguem
+escreveu, cada copia dele e um sorteio. Tornar a intencao explicita
+(`ios-modal-overlay--acima`) vale mais que corrigir as tres copias.
+
+## A guarda, e por que ela tem um terceiro teste
+
+`config/sobreposicao-de-modais.test.ts` reprova overlay que pode ser aberto de
+dentro de outro overlay posterior sem a classe. Duas afinacoes evitaram que
+ela virasse ruido:
+
+- **par mutuamente exclusivo** (`x && !y` contra `x && y`, como excluir x aviso
+  em Veiculos) nao empilha — um liga o outro e se apaga no mesmo gesto;
+- **`setX(false)` e `setX(null)` FECHAM.** Conta-los como abertura acusaria
+  todo botao Cancelar.
+
+O terceiro teste alimenta a guarda com o codigo defeituoso e exige que ela
+enxergue. Sem isso, "0 problemas" seria indistinguivel de "nao sei olhar" — e
+foi exatamente o que aconteceu na primeira versao, que passou verde por engano
+antes das afinacoes.
+
+## O outro defeito, que o print revelou de graca
+
+A frase dizia `Alterar status de "377" para INATIVO?`. Era `nome || id`, e chip
+nao tem `nome`: caia na chave interna, que nao aparece em canto nenhum da
+lista. A pessoa confirmava sem saber em qual dos 377 chips ia cair.
+
+Agora usa a **primeira coluna da tela** — LINHA em Chips, PLACA em Veiculos,
+NOME nas demais. Confirmar pelo que se ve na lista, nao por um numero interno.
+
+## Faxina que faltava do lado do servidor
+
+O deploy e `tar -x`, que nunca apaga: cada build deixa o bundle anterior la
+para sempre. A v6.4.0 tirou 8 bundles do REPOSITORIO — e tres deploys depois o
+SERVIDOR ja tinha quatro sobras, porque a limpeza foi feita de um lado so.
+`deploy.sh` ganhou o passo 0b, usando o proprio `index.html` como manifesto:
+se faltasse um arquivo dele, o painel nao abriria, entao a lista se prova
+sozinha.
+
+## Verificacao
+
+Reproduzido e conferido em producao, em `/plans` (RASTOR Demo): a confirmacao
+aparece NA FRENTE, identifica o plano pelo nome, e o Cancelar nao deixou
+rastro — os 6 planos seguem ATIVO.
+
+Nao deu para reproduzir no proprio Chips: os 377 chips sao da APOLLOSAT, e nao
+ha credencial de admin daquele tenant aqui. E o mesmo `CrudPage`.
+
+Print em `Downloads6-08-21_confirmacao-de-status-deixa-de-nascer-atras-do-formulario_painel.rastor.com.br--plans.jpg`.
+
+---
+
 # Sessao 2026-08-21 (fim) - "Todas as solicitacoes foram atendidas?"
 
 ## A pergunta valeu mais que qualquer revisao minha
