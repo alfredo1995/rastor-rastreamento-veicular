@@ -31,6 +31,110 @@ Apagar esta secao depois de conferir.
 
 ---
 
+# Sessao 2026-08-21 (tarde) - A empresa que morava em dois lugares
+
+## O pedido
+
+Transformar o Cadastro da Empresa em base central de parametrizacao: contratos,
+cobranca, APIs, integracoes, OS, financeiro, fiscal — cada empresa com as suas
+regras, sem configuracao global.
+
+## O que a investigacao achou antes de escrever codigo
+
+A mesma empresa estava gravada em DOIS lugares. `tenants` guardava o que o
+super_admin cadastrava; `tenant_settings.empresa_*` guardava o que a tela de
+Configuracoes gravava. Nada mantinha os dois iguais, e os consumidores estavam
+divididos: a geracao de contrato lia `tenants`, a tela gravava na outra tabela.
+
+**Corrigir o CNPJ em Configuracoes nao mudava o CNPJ do contrato, e nada
+avisava.**
+
+Por que ninguem tinha notado: as colunas `empresa_*` estavam TODAS vazias nos
+dois tenants. A secao "Minha Empresa" existe na tela desde sempre e nunca foi
+preenchida — entao nunca houve divergencia visivel, so a possibilidade dela.
+
+A mesma consulta mostrou o estado real da APOLLOSAT (a empresa que fatura):
+sem inscricao municipal, sem regua de cobranca, sem modelo de contrato, sem
+PIX, sem multa e sem juros. Caindo, portanto, nos valores fixos do codigo —
+`?? 2` e `?? 1` escritos dentro de `invoices.service.calculate`. A tela mostrava
+os campos em branco e a fatura saia com 2% assim mesmo.
+
+## A ideia que sustenta a solucao
+
+**Um catalogo, e nenhuma segunda lista.**
+
+`empresa.catalogo.ts` declara cada parametro UMA vez: tipo, padrao, rotulo,
+onde mora, quem edita, e qual modulo depende dele. Dele saem, sem repeticao, a
+validacao do PUT, o valor efetivo quando ninguem preencheu, a tela do painel
+(servida por `GET /empresa/catalogo`) e o diagnostico de pendencias.
+
+O catalogo **lanca na carga do modulo** se houver chave repetida em destinos
+diferentes. Nao e defensividade: e a causa original transformada em erro que
+impede o processo de subir.
+
+Consequencia: parametro novo aparece na tela sozinho. O frontend nao tem lista
+de campos — se tivesse, seria a segunda lista esquecida de novo.
+
+## O que os testes pegaram do MEU proprio desenho
+
+Escrevi `campo exigido por modulo nao tem padrao` como invariante e ele
+reprovou tres coisas minhas:
+
+1. `regime_tributario` estava exigido pela NFS-e E com padrao `simples_nacional`
+   — nunca apareceria como pendencia, e a nota sairia sob regime presumido.
+   Tirei o padrao: errar o regime se corrige com a prefeitura, nao com F5.
+2. multa, juros, vigencia e dia de vencimento: exigidos E com padrao. Tirei o
+   `exigidoPor` — campo com padrao nunca falta.
+3. O modulo `cobranca` nao tinha exigencia nenhuma no catalogo, entao ficaria
+   sempre verde. Removi: o que falta a regua e `dunning_steps`, que nao e
+   parametro do cadastro. Diagnostico que mente e pior que diagnostico nenhum.
+
+## Duas armadilhas de CSS, a segunda cara
+
+- `.ios-form-row` alinha o valor a DIREITA (formato Ajustes do iOS). Numa grade
+  com rotulo em cima, todos os valores foram parar encostados na borda direita.
+  Classe propria `.cadastro-campo`.
+- `.ios-modal-overlay` e flex com alinhamento no eixo. **Filho mais alto que o
+  contedor empurra o excedente para os DOIS lados, e o que sai por cima nao e
+  alcancavel por rolagem** — `scrollTop` ja esta em 0. Medido na tela: conteudo
+  de 937px num overlay de 683px, filho comecando em -127px. O cabecalho do
+  cadastro ficava cortado sem forma de chegar nele. `display: block` resolve.
+
+## O ambiente local estava quebrado, e escondia isso
+
+O Postgres de desenvolvimento nao tinha tenant nenhum e os usuarios de demo
+estavam com `tenant_id` nulo. 35 arquivos de teste falhavam por isso, ANTES de
+qualquer mudanca minha — e essa falha de fundo esconderia uma regressao de
+verdade. Dois detalhes que custaram tempo:
+
+- `prisma/seed-base.mjs` **nao carrega o `.env`**: sem `DB_PROVIDER=postgres` na
+  linha de comando ele vai silenciosamente para o MariaDB.
+- Duas suites completas rodando ao mesmo tempo compartilham o banco e produzem
+  vermelho falso — o proprio `vitest.config.ts` avisa disso.
+
+Depois de semear: **60 arquivos, 830 testes, tudo verde.**
+
+## Estado ao fim
+
+Publicado em painel.rastor.com.br. 13 abas, ~70 parametros, migracao aplicada
+no Postgres de producao (backup em `/opt/rastor/backups/pre-cadastro-central-*`).
+Caminho de leitura e de gravacao conferidos em producao, inclusive as recusas
+(campo restrito e CNPJ duplicado). Dado de teste do sandbox removido.
+
+## O que ficou aberto
+
+- **`memory/reference_credenciais.md` estava errado** em duas coisas: apontava a
+  VPS antiga (161.97.163.168) e dizia que a senha de producao era `Super@2025`.
+  Corrigido nesta sessao. As senhas de producao agora sao pedidas, nao escritas.
+- **A APOLLOSAT esta com fuso `America/Fortaleza` e fica em Presidente
+  Prudente/SP.** Nao mexi — e configuracao da empresa, nao defeito de codigo —
+  mas afeta a hora que o cliente ve e a hora dos disparos automaticos. Vale
+  perguntar ao CEO.
+- O cadastro so acusa pendencia do que ele proprio guarda. Regua de cobranca,
+  modelo de contrato e integracoes tem tela propria e continuam sem aviso.
+
+---
+
 # Sessao 2026-08-21 - O relogio, e o vigia que estava cego
 
 ## O que o CEO viu

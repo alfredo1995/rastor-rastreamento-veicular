@@ -10,9 +10,19 @@ type: reference
 
 - **Painel produção:** https://painel.rastor.com.br
 - **GitHub:** https://github.com/s5willianmax-design/rastor-v1 (privado)
-- **VPS:** root@161.97.163.168 (Contabo Ubuntu 24.04)
+- **VPS:** root@169.58.49.81 (`tec.trackmax.com.br`, Ubuntu 24.04) — alias
+  `ssh rastor-tec`. Producao mudou de servidor em 14/08/2026; 161.97.163.168
+  (Contabo) NAO serve mais o painel. Detalhes em [[vps_acesso]].
 
 ## Logins do painel
+
+**As senhas de PRODUCAO nao sao as de baixo.** Elas foram trocadas, e este
+arquivo dizia o contrario ate 21/08/2026 — tentar `Super@2025` em
+painel.rastor.com.br devolve "Credenciais invalidas". Pedir ao Alfredo quando
+precisar; nao ficam escritas aqui.
+
+As senhas abaixo valem no BANCO LOCAL de desenvolvimento, criado por
+`prisma/seed-base.mjs`, e sao as que a suite de testes usa:
 
 ```
 super@rastor.com.br        / Super@2025         (super_admin, tenant=NULL)
@@ -26,16 +36,20 @@ A chave id_ed25519 do Windows local está autorizada em /root/.ssh/authorized_ke
 Comandos diretos:
 
 ```bash
-ssh root@161.97.163.168
-# OU caminho completo (paths absolutos com espaços) usando aspas
+ssh rastor-tec          # alias em ~/.ssh/config, chave ~/.ssh/rastor_tec
 ```
 
 ## Banco
 
 ```bash
 # Senha root do MariaDB vive em /opt/rastor/.env
-DBPW=$(ssh root@161.97.163.168 'grep DB_ROOT_PASSWORD /opt/rastor/.env | cut -d= -f2')
-ssh root@161.97.163.168 "docker exec -i rastor-db mysql -uroot -p$DBPW tracktvo_rastor_v1"
+# O banco de producao e PostgreSQL desde 19/08/2026 (container rastor-pg):
+ssh rastor-tec "cd /opt/rastor && docker compose exec -T postgres psql -U rastor -d rastor"
+
+# MariaDB (rastor-db) segue de pe como plano de volta, e NAO recebe mais
+# escrita — nao leia dado de la achando que e atual:
+DBPW=$(ssh rastor-tec 'grep DB_ROOT_PASSWORD /opt/rastor/.env | cut -d= -f2')
+ssh rastor-tec "docker exec -i rastor-db mysql -uroot -p$DBPW tracktvo_rastor_v1"
 ```
 
 Database: `tracktvo_rastor_v1`. Usuário aplicação: `tracktvo_rastor_v1` (também).

@@ -371,6 +371,51 @@ rastor-v1/
 
 ## Historico de Versoes
 
+### v6.3.0 (2026-08-21) - Cadastro da Empresa como base central de parametrizacao
+- **A mesma empresa estava em DOIS lugares.** `tenants` guardava o cadastro do
+  super_admin; `tenant_settings.empresa_*` guardava o que a tela de
+  Configuracoes gravava. Nada mantinha os dois iguais, e a geracao de contrato
+  lia `tenants` enquanto a tela gravava na outra tabela — **corrigir o CNPJ em
+  Configuracoes nao mudava o CNPJ do contrato, sem aviso nenhum.** Passou
+  despercebido porque as colunas `empresa_*` nunca foram preenchidas.
+- **Fonte unica: `tenants`.** As colunas `empresa_*` param de receber escrita.
+  Migracao idempotente em `prisma/sql/2026-08-21-cadastro-central-da-empresa.sql`.
+- **`src/modules/empresa/empresa.catalogo.ts` — a peca central.** Cada parametro
+  declarado UMA vez (tipo, padrao, rotulo, destino, quem edita, qual modulo
+  depende). Dele saem a validacao do PUT, o valor efetivo, a tela e o
+  diagnostico de pendencias. Chave repetida em destinos diferentes **lanca na
+  carga do modulo** — a causa original virou erro que impede o processo de subir.
+- **13 grupos, ~70 parametros.** Contratos (vigencia, multa rescisoria, foro,
+  validade do link), Cobranca (dia de vencimento, periodicidade, carencia) e
+  Ordens de Servico (checklist, minimo de fotos, assinatura, garantia) nao
+  existiam.
+- **Nova tabela `tenant_parametros`** (tenant_id, grupo, JSONB) com unique
+  (tenant_id, grupo), para o que nao tem coluna propria.
+- **Uma tela so** (`components/CadastroEmpresa.jsx`), renderizada a partir do
+  catalogo servido pela API, usada em Configuracoes (admin, propria empresa) e
+  em Empresas › botao "C" (super_admin, qualquer uma). Grupo restrito aparece
+  travado, nao escondido. A tela diz **o que falta para cada modulo funcionar** e
+  marca o campo cujo valor em uso e o padrao. `Settings.jsx` caiu de 731 para
+  240 linhas — a lista de campos escrita a mao era o que gravava no lugar errado.
+- **Valores fixos que sairam do codigo:** multa 2% e juros 1% (`?? 2` / `?? 1`
+  dentro de `invoices.service.calculate` — a tela mostrava em branco e a fatura
+  cobrava assim mesmo) e os 30 dias de validade do link de assinatura. Entrou
+  carencia antes dos encargos.
+- **Variaveis de contrato:** eram DUAS (nome e CNPJ). Agora saem do cadastro,
+  com IE, IM, endereco completo, responsavel, foro, vigencia e garantia.
+- **Logo** migrou de `tenant_settings.empresa_logo_url` para `tenants.logo_url`,
+  com os quatro leitores repontados (auth x2, nps, referrals).
+- **Guardas:** segredo em branco nao apaga o gravado; coluna NOT NULL vazia
+  devolve 422 com o nome do campo; CNPJ de outra empresa devolve 422 dizendo
+  isso; gravar um parametro nao apaga os outros do grupo.
+- **Duas armadilhas de CSS documentadas no codigo:** `.ios-form-row` alinha o
+  valor a direita (formato Ajustes do iOS) e nao serve para grade com rotulo em
+  cima; `.ios-modal-overlay` e flex, e **filho mais alto que o contedor tem o
+  topo cortado e inalcancavel por rolagem**.
+- 34 testes novos. Suite: 60 arquivos, 830 testes, verde. Detalhes em
+  `memory/SESSAO.md`.
+
+
 ### v6.2.0 (2026-05-09) - Porte completo RN + bug fix routers
 - **Bug fix critico** no backend Node: `Router.use(middleware)` SEM path em routers montados com `api.use(router)` capturava todas as requests `/api/*`. O primeiro router com middleware no `app.ts` (tenantsRouter com requireProfile super_admin) interceptava tudo, retornando 403 em /api/clients, /api/vehicles, etc. Fix: 37 arquivos `.routes.ts` mudaram `Router.use(mws)` para `Router.use('/path-prefix', mws)`. Detalhes em `memory/bug_router_use_2026_05_09.md`.
 - **Componentes-base RN**: `Screen`, `Header`, `ListItem`, `ListScreen`, `SearchBar`, `FilterChips`, `States` (Loading/Empty/Error). Toda nova tela vira one-liner reutilizando esses.
