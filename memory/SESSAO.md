@@ -106,6 +106,21 @@ logado no tenant 1, onde `manual` esta CERTO — dois minutos foram gastos
 achando que a correcao nao tinha pego. Antes de julgar tela de multi-tenant,
 conferir em qual empresa a sessao esta.
 
+## 'API Portal Cliente' saiu do acesso da empresa
+
+Decisao de produto, nao defeito: a pagina documenta a API que **aplicativos de
+rastreamento** usam para ler dados financeiros do cliente final. Quem integra
+por ela e a plataforma, nao a empresa que usa o painel.
+
+Aparecia para toda empresa em modo API — o filtro `apiOnly` do menu so escondia
+das que operam em modo manual. Saiu do **menu e da rota**, no web e no mobile:
+tirar so do menu deixaria a URL viva para quem ja tivesse o endereco. No web,
+`/api-docs` agora cai no `path="*"` e volta ao Dashboard; no mobile, o item do
+drawer e a fonte do `Drawer.Screen`, entao sai dos dois de uma vez.
+
+`/admin/api-docs` continua para o super_admin. Se alguem perguntar para onde
+foi a tela, e isto.
+
 ## Licoes que valem alem deste dia
 
 **O avisador tinha as mesmas doencas que ele existe para denunciar.** A
