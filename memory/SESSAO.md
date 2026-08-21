@@ -4,32 +4,107 @@ description: Estado da conversa, mudancas recentes, proximos passos pendentes. A
 type: project
 ---
 
-# >>> PRIMEIRA COISA A FAZER EM 21/08/2026 <<<
+# Sessao 2026-08-21 - O relogio, e o vigia que estava cego
 
-**Conferir a estreia da sincronizacao automatica.** O job `sync-cadastros` foi
-ligado em 20/08 e roda pela primeira vez as 04:00 de 21/08. Um relatorio
-pontual foi agendado para as 04:15 e chega no Telegram — mas ele so resume.
+## O que o CEO viu
 
-O que conferir de verdade, e nao depende da mensagem ter sido lida:
+"Nao recebi a sincronizacao do vigia no Telegram." O relatorio da estreia,
+agendado para 04:15, nao chegou.
 
-```
-ssh rastor-tec "tail -20 /var/log/rastor-vigia.log"
-ssh rastor-tec "cd /opt/rastor && docker compose logs api --since 12h 2>&1 | grep sync-cadastros"
-ssh rastor-tec "cd /opt/rastor && docker compose exec -T postgres psql -U rastor -d rastor -t -A -c \
-  \"SELECT MAX(ultima_sync) FROM tenants WHERE modo_operacao='api';\""
-```
+**A sincronizacao funcionou.** `ultima_sync` 21/08 04:00 BRT, 402 veiculos e
+402 rastreadores, zero etapas com falha, e — o que importava — **403 montagens
+ativas para 403 veiculos**. A correcao de 20/08 pegou: os vinculos que
+faltavam nasceram sozinhos na primeira rodada automatica.
 
-**O que esperar:** `ultima_sync` de 21/08 de madrugada, e montagens ativas em
-403 (ou mais, se a TrackMax cadastrou veiculo novo — nesse caso o vinculo
-nasceu junto, que e o que a correcao de 20/08 fez).
+O que falhou foi o recado.
 
-**Se `ultima_sync` for de 20/08:** a rodada nao aconteceu. Olhar se o job esta
-`ligado: true` no boot e se a credencial da plataforma continua valendo.
+## A causa: dois relogios
 
-O relatorio das 04:15 **se apaga do cron sozinho** depois de rodar — se ele
-ainda estiver la, e sinal de que nao executou.
+O cron do host roda em **Europe/Berlin**; a API roda em **America/Sao_Paulo**.
+A linha `15 4 * * *` disparou 04:15 CEST = **23:15 BRT do dia 20** — cinco
+horas ANTES da rodada das 04:00 que ela ia conferir. O relatorio saiu dizendo
+que a sincronizacao nao tinha acontecido, sobre uma rodada que ainda nem tinha
+comecado. E o script se apaga do cron ao terminar: nao houve segunda chance.
 
-Apagar esta secao depois de conferir.
+O desvio **nao e fixo**: Berlim tem horario de verao e o Brasil nao tem desde
+2019. Compensar escrevendo "a hora de Berlim que da a hora certa daqui" erraria
+duas vezes por ano, de madrugada, em silencio.
+
+## O que a investigacao achou de mais grave
+
+Puxando o fio do fuso, apareceu o defeito de verdade, e ele estava dentro do
+proprio vigia.
+
+As colunas de data sao `timestamp without time zone` e o **Prisma grava UTC**
+nelas. `vigia.ts` comparava com `NOW()`, que volta no fuso de Brasilia. O
+Postgres entao lia a coluna naive como se fosse hora local, e **todo valor
+gravado parecia tres horas mais novo do que e**.
+
+| Verificacao | Tolerancia escrita | Tolerancia real |
+|---|---|---|
+| `posicoes_paradas` | 30 min | **3h30** |
+| `fila_whatsapp_travada` | 30 min | **3h30** |
+| `sincronizacao_atrasada` | 26h | **29h** |
+
+Medido contra producao: marca de 209 min NAO era acusada, a de 211 era — o
+corte real ficava em 210 em vez de 30.
+
+`posicoes_paradas` nasceu do defeito de 19/08 (o mapa mostrando anteontem por
+dois dias) e era exatamente disso que estava incapaz de acusar. **Verificacao
+que nunca dispara e pior que verificacao que nao existe, porque parece
+cobertura.**
+
+`scripts/vigia.sh` ja fazia a conversao certa (`NOW() AT TIME ZONE 'UTC'`). A
+divergencia entre os dois vigias foi o que escondeu isso por dois dias.
+
+## O que mudou
+
+| Commit | O que faz |
+|---|---|
+| `5d76054` | fuso nas 3 consultas do `vigia.ts`; `vigia.sh` passa a registrar entrega recusada; `x-vigia-token` redigido no log; `scripts/cron.d-rastor` com `CRON_TZ` |
+| (seguinte) | `.gitattributes`: arquivo de cron saia do `git archive` com CRLF |
+| (seguinte) | `vigia.sh`: codigo do painel saia como "HTTP 000000" |
+
+Tres testes novos prendem a semantica do fuso, com uma guarda contra virarem
+tautologia se banco e app um dia concordarem.
+
+## Licoes que valem alem deste dia
+
+**O avisador tinha as mesmas doencas que ele existe para denunciar.** A
+resposta do webhook ia para /dev/null: alerta recusado pelo destino sumia sem
+rastro. Gastou-se meia hora, de fora, so para descobrir se uma mensagem tinha
+sido entregue — a prova havia sido descartada na hora. E o `telegram.ts` teve
+o cuidado de nunca logar o token do bot enquanto o log de requisicao derramava
+o `VIGIA_TOKEN` a cada 5 minutos. Segredo protegido num lugar e vazado no
+outro nao esta protegido.
+
+**Duas implementacoes da mesma regra escondem o erro.** O vigia do host
+acertava o fuso e o da aplicacao errava. Nenhum dos dois estava obviamente
+errado sozinho.
+
+**`CRON_TZ` foi para arquivo proprio de proposito.** O crontab do root e
+compartilhado com o trackmax; declarar o fuso la mudaria em silencio o horario
+de um job que nao e nosso.
+
+## Onde as coisas ficaram
+
+- `/etc/cron.d/rastor` — backup e vigia, com `CRON_TZ=America/Sao_Paulo`.
+  Versionado em `scripts/cron.d-rastor`; **o deploy nao instala**, e preciso
+  `install -m 644 ... /etc/cron.d/rastor` na mao.
+- Crontab do root ficou so com a linha do trackmax. Backup em
+  `/root/crontab-backup-2026-08-21.txt`.
+- `relatorio-sync-estreia.sh` continua **so na VPS, fora do git** — era
+  descartavel e ja cumpriu o papel. Corrigido (mostra a hora em Brasilia e
+  registra a entrega), copia do original em `.bak-21ago`. Pode apagar.
+
+## Pendente
+
+- Os testes novos **nao rodaram**: nao ha Postgres de teste na maquina local
+  (`localhost:55432`) e o Docker Desktop estava desligado. As assercoes foram
+  conferidas uma a uma rodando o SQL exato contra producao, so leitura. Rodar
+  a suite quando houver banco.
+- A senha de root da VPS **continua a que circulou em texto puro** (pendencia
+  de 14/08, ver `vps_acesso.md`).
 
 ---
 
