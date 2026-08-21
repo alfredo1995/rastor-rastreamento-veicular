@@ -69,7 +69,8 @@ PLATE_API_TOKEN=<token wdapi2, do cofre>
 
 ```bash
 # 4. Subir tudo: containers, schema, deltas e seed
-./deploy/vps/deploy.sh --com-demo    # sem --com-demo em instalação de cliente real
+./deploy/vps/deploy.sh
+# O seed vai recusar (NODE_ENV=production). E esperado — veja logo abaixo.
 
 # 5. SSL e domínio (nginx do HOST, não o do container)
 D=painel.suaempresa.com.br
@@ -82,8 +83,22 @@ certbot --nginx -d $D
 curl -s https://$D/api/health
 ```
 
-**Troque as senhas do seed imediatamente.** `admin@rastor.com.br / Admin@2025`
-e `super@rastor.com.br / Super@2025` estão escritas no repositório.
+### O primeiro login de um servidor novo
+
+`seed-base.mjs` **se recusa a rodar com `NODE_ENV=production`** — as senhas
+padrão dele estão escritas no repositório, e plantá-las num servidor público é
+entregar o sistema a quem leu o README. Por isso o `deploy.sh` avisa em vez de
+falhar quando ele recusa: numa **atualização** não há nada para semear.
+
+Num servidor **novo** o primeiro login vem daqui, com senha forte de fora:
+
+```bash
+docker exec -e SEED_SUPER_SENHA='<senha forte>' -e SEED_ADMIN_SENHA='<senha forte>' \
+  rastor-api node prisma/seed-base.mjs --producao
+```
+
+Mínimo de 12 caracteres, e `Super@2025` / `Admin@2025` são recusadas
+explicitamente.
 
 ### Conferir que a instalação reproduz a produção
 

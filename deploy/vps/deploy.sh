@@ -134,16 +134,25 @@ docker exec rastor-api node prisma/migrar.mjs
 
 # ── 5. Seed ────────────────────────────────────────────────────────────
 #
-# `seed-base.mjs` cria a empresa demonstracao, o super admin e os planos — e
-# NAO sobrescreve senha de usuario que ja existe (ele imprime "ja existia —
-# senha preservada"). Por isso pode rodar sempre: em banco vazio ele instala,
-# em banco povoado ele confere. Foi escrito assim de proposito, para que o
-# deploy nao precise adivinhar se a instalacao e nova.
+# `seed-base.mjs` cria a empresa demonstracao, o super admin e os planos, e NAO
+# sobrescreve senha de usuario que ja existe.
 #
-# O de DEMONSTRACAO nao: ele APAGA os dados de demo do tenant antes de recriar.
-# So roda quando pedido, e nunca por acidente.
-echo "==> 5/5 aplicando o seed base..."
-docker exec rastor-api node prisma/seed-base.mjs
+# Em PRODUCAO ele SE RECUSA a rodar sem senha forte vinda de fora — as senhas
+# padrao dele estao escritas no repositorio, e planta-las num servidor publico
+# e entregar o sistema a quem leu o README. A recusa e o comportamento CERTO, e
+# nao um erro do deploy: numa atualizacao nao ha nada para semear.
+#
+# Servidor NOVO precisa do primeiro login, e ai a chamada e outra:
+#   SEED_SUPER_SENHA=... SEED_ADMIN_SENHA=... node prisma/seed-base.mjs --producao
+echo "==> 5/5 seed base..."
+if docker exec rastor-api node prisma/seed-base.mjs; then
+  :
+else
+  echo "    seed nao aplicado. Em producao isso e esperado."
+  echo "    Servidor NOVO precisa do primeiro login:"
+  echo "      docker exec -e SEED_SUPER_SENHA=<forte> -e SEED_ADMIN_SENHA=<forte> \\"
+  echo "        rastor-api node prisma/seed-base.mjs --producao"
+fi
 
 if [[ "$COM_DEMO" -eq 1 ]]; then
   echo "    populando dados de demonstracao (APAGA a demo anterior do tenant)..."
