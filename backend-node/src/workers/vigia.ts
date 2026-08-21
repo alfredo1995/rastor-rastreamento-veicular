@@ -324,6 +324,19 @@ async function avisarSePreciso(diag: Diagnostico): Promise<string> {
   )
   // A memoria so avanca se a mensagem SAIU. Se o envio falhou, a proxima
   // rodada tenta de novo em vez de considerar avisado o que ninguem recebeu.
+  //
+  // O eslint acusa `require-atomic-updates` aqui, e estava CERTO: `vigiar()`
+  // tem dois chamadores — o agendador, de 10 em 10 min, e a rota de saude, que
+  // o monitor externo bate de 5 em 5. Se as duas rodadas se cruzassem, as duas
+  // liam `estadoDoAviso` vazio, as duas decidiam "mudou" e as duas mandavam a
+  // mesma mensagem. Alerta duplicado e o defeito que este arquivo inteiro
+  // existe para evitar.
+  //
+  // A corrida foi FECHADA na fonte: `vigiar()` agora e de voo unico (ver o
+  // fim do arquivo), entao nao ha duas execucoes deste trecho ao mesmo tempo.
+  // A regra e estatica e nao enxerga essa garantia — por isso o silencio
+  // abaixo e pontual, e vale so enquanto o voo unico existir.
+  // eslint-disable-next-line require-atomic-updates
   if (enviado) estadoDoAviso = { assinatura, ultimoAvisoEm: agora }
   return enviado ? (mudou ? 'avisou problema novo' : 'avisou lembrete') : 'falhou ao avisar'
 }
@@ -333,13 +346,45 @@ export function ultimoDiagnostico(): Diagnostico | null {
 }
 
 /**
+ * Rodada em voo. Enquanto houver uma, todo chamador recebe ELA.
+ *
+ * `vigiar()` tem dois chamadores que nao se conhecem: o agendador (10 em 10
+ * min) e `GET /health/vigia`, que o monitor externo bate de 5 em 5. Quando se
+ * cruzam — e cruzam, os intervalos nao sao multiplos e nada os alinha —, sem
+ * isto aconteciam duas coisas ruins:
+ *
+ *   1. as consultas rodavam duas vezes de graca;
+ *   2. pior, as duas rodadas liam `estadoDoAviso` no mesmo instante, as duas
+ *      concluiam "problema novo" e as duas mandavam a MESMA mensagem.
+ *
+ * O item 2 e o defeito que este arquivo inteiro existe para evitar: quem
+ * recebe alerta repetido para de ler alerta. Foi apontado pelo eslint
+ * (`require-atomic-updates`) e ficou tres dias sem ser visto porque o erro
+ * derrubava o passo de lint no CI — e, com o lint vermelho, a suite nunca
+ * chegava a rodar.
+ *
+ * Voo unico, e nao trava com espera: se ja ha diagnostico sendo feito, o
+ * segundo chamador quer exatamente aquele resultado, nao um novo.
+ */
+let rodadaEmVoo: Promise<Diagnostico> | null = null
+
+export function vigiar(): Promise<Diagnostico> {
+  if (rodadaEmVoo) return rodadaEmVoo
+  const rodada = executarRodada().finally(() => {
+    rodadaEmVoo = null
+  })
+  rodadaEmVoo = rodada
+  return rodada
+}
+
+/**
  * Roda todas as verificacoes.
  *
  * Uma que falha NAO derruba as outras: se a consulta da fila quebrar, ainda
  * interessa saber dos veiculos. A verificacao quebrada entra como nao-ok, com
  * o motivo — deixar de rodar e um estado tao ruim quanto acusar problema.
  */
-export async function vigiar(): Promise<Diagnostico> {
+async function executarRodada(): Promise<Diagnostico> {
   const verificacoes: ResultadoDaVerificacao[] = []
 
   for (const v of VERIFICACOES) {
