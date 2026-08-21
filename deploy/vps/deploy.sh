@@ -126,6 +126,33 @@ else
   echo "==> 0/5 AVISO: $MANIFESTO_SQL ausente; faxina de deltas antigos pulada." >&2
 fi
 
+# ── 0b. Bundles mortos em public/assets ────────────────────────────────
+#
+# Mesmo `tar -x` que nao apaga, outro efeito: cada build gera um nome novo
+# (`index-<hash>.js`), e o anterior fica no servidor para sempre. Em 21/08/2026
+# a v6.4.0 tirou 8 bundles e 6,6 MB do REPOSITORIO — e tres deploys depois o
+# SERVIDOR ja tinha quatro sobras de novo, porque a limpeza foi feita de um
+# lado so.
+#
+# Aqui o manifesto e o proprio `index.html`: ele referencia exatamente os
+# arquivos que a pagina precisa para abrir. Se algum sumisse, o painel ficaria
+# branco no primeiro acesso — entao a lista se prova sozinha.
+if [[ -f public/index.html && -d public/assets ]]; then
+  REFERENCIADOS="$(grep -oE 'assets/[A-Za-z0-9._-]+' public/index.html | sed 's|^assets/||' | sort -u)"
+  # Mesmo piso de sanidade do passo acima: sem referencia nenhuma, o `index.html`
+  # veio truncado — e apagar a pasta inteira derrubaria o painel.
+  if [[ -z "$REFERENCIADOS" ]]; then
+    echo "==> 0/5 AVISO: index.html nao referencia asset nenhum; faxina de bundles PULADA." >&2
+  else
+    find public/assets -type f -printf '%f\n' | while read -r nome; do
+      if ! printf '%s\n' "$REFERENCIADOS" | grep -qxF "$nome"; then
+        echo "    apagando public/assets/$nome (build antigo)"
+        rm -f "public/assets/$nome"
+      fi
+    done
+  fi
+fi
+
 # ── 1. Containers ──────────────────────────────────────────────────────
 if [[ "$SEM_BUILD" -eq 0 ]]; then
   echo "==> 1/5 subindo containers (build)..."
