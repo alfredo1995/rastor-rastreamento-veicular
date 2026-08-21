@@ -31,6 +31,82 @@ Apagar esta secao depois de conferir.
 
 ---
 
+# Sessao 2026-08-21 (madrugada) - Cobrancas deixaram de ser "o Asaas"
+
+## A pergunta que definiu o escopo
+
+O pedido incluia integracao nativa com Asaas, Mercado Pago, Cora, Banco Inter e
+Efi. Nao ha credencial de gateway em ambiente NENHUM — zero integracoes
+configuradas, zero faturas, zero reguas em producao.
+
+Escrever quatro adaptadores sem conta de homologacao seria escrever codigo que
+nunca rodou uma vez: erro de campo, de formato de data ou de autenticacao so
+apareceria no dia em que um cliente real fosse cobrado. **Perguntei antes de
+fazer.** O CEO escolheu arquitetura + Asaas completo, com os outros quatro
+declarados no registro.
+
+## O que ja existia (e nao foi refeito)
+
+A auditoria mostrou que metade do pedido ja estava de pe: regua de cobranca
+completa (`dunning_rules` + `steps` + `executions`, com canais, offsets antes e
+depois do vencimento, mensagens proprias e historico), webhook com token por
+empresa, baixa automatica com chave unica anti-duplicata, faturas recorrentes.
+
+Refazer isso teria sido o desperdicio mais caro da sessao.
+
+## A decisao central
+
+`porta.ts` — o contrato. O sistema fala UMA lingua; cada gateway traduz a dele
+no proprio arquivo. `capacidades` sao DECLARADAS: fingir que todo gateway faz
+tudo obriga cada um a inventar um "nao suportado" na hora do uso, e a tela so
+descobre depois de o operador clicar.
+
+Gateway declarado e nao implementado tem `observacao` obrigatoria (ha teste).
+Sem ela, "em breve" vira promessa vazia no registro.
+
+## Coisas que o codigo passou a guardar
+
+- **`estornado` != `cancelado`.** Cancelado nunca foi pago; estornado foi pago e
+  o dinheiro voltou. Somar os dois esconde chargeback.
+- **Franquia... digo, franquia nao — carne:** os centavos da divisao vao na
+  PRIMEIRA parcela. Somar na ultima e comum e pior: o cliente descobre a
+  diferenca doze meses depois.
+- **Cancelar assinatura cancela LA primeiro.** Marcar como cancelada aqui e
+  falhar no gateway faz o cliente pagar por servico encerrado.
+- **`POST /payments` nao devolve PIX nem linha digitavel** — sao dois endpoints
+  a mais, e nunca eram chamados. As chamadas extras sao tolerantes a falha:
+  cobranca incompleta e melhor que cobranca nenhuma.
+- **Baixa manual e transacao.** Fatura paga sem lancamento e receita que some do
+  relatorio; lancamento sem fatura paga e cobranca que a regua persegue.
+
+## O lint, de novo
+
+Meu codigo novo trouxe 8 avisos e estourou o teto (208). Reduzi ate ZERO nos
+arquivos novos, extraindo funcoes com nome — e o resultado ficou melhor, nao
+so menor. Os 4 de `asaas-gateway.ts` sao pre-existentes.
+
+Medir o baseline com `git stash` antes de culpar o codigo novo virou habito
+util nesta sessao.
+
+## Estado ao fim
+
+Publicado. Deploy exit 0. As tres razoes de nao haver gateway dao mensagens
+diferentes em producao (conferido). Suite: 64 arquivos, 888 testes, verde.
+
+## O que NAO foi feito, e precisa ser dito
+
+- **Quatro gateways nao existem.** Cora, Inter, Efi e Mercado Pago estao
+  declarados com o motivo. Cada um vira um arquivo quando houver homologacao.
+- **Nao ha tela.** A API esta completa (emitir, carne, assinatura, baixa manual,
+  historico), mas nenhuma tela do painel consome. O portal do cliente ja mostra
+  `qr_code`; a imagem do QR Code e a linha digitavel ainda nao aparecem.
+- **O worker de conferencia periodica nao existe.** `sincronizar` funciona por
+  rota; ninguem a chama sozinho. Webhook perdido continua exigindo clique.
+- **Nada testado contra API real** — nao ha credencial. A traducao esta coberta;
+  o transporte, nao.
+
+---
+
 # Sessao 2026-08-21 (fim) - A tabela de precos virou dado do sistema
 
 ## O pedido
