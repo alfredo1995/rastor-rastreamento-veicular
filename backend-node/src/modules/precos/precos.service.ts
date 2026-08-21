@@ -371,19 +371,30 @@ export interface SituacaoDaEmpresa {
 /**
  * Calcula o valor da faixa para uma quantidade de placas.
  *
- * A primeira faixa cobra POR PLACA com piso; as demais tem valor fixo. Sem
- * tratar o piso, uma empresa com 10 placas pagaria R$ 10,00 numa tabela que
- * diz "mínimo R$ 50,00".
+ * Duas formas de cobranca convivem:
+ *
+ *   POR PLACA com piso  so a primeira faixa da tabela ("R$ 1,00 por placa,
+ *                       minimo R$ 50,00"). Sem o piso, dez placas custariam
+ *                       R$ 10,00 numa tabela que diz "minimo R$ 50,00".
+ *   VALOR FIXO          todas as demais.
+ *
+ * O que distingue as duas e `valor_minimo`, e NAO `valor_por_veiculo` — a
+ * distincao custou um numero errado na tela. Os 12 planos anteriores a esta
+ * tabela tambem preenchem `valor_por_veiculo`, mas ali ele e o preco unitario
+ * INFORMATIVO (o "Plano 500 Placas" tem valor 599,00 e 1,19 por veiculo, que
+ * e 599 dividido por 500). Tratar isso como regra de cobranca fazia a
+ * APOLLOSAT, com 403 veiculos, aparecer como R$ 479,57 num plano de R$ 599,00.
  */
 export function valorDaFaixa(
   plano: { valor: unknown; valor_por_veiculo: unknown; valor_minimo: unknown; sob_consulta: number | null },
   veiculos: number
 ): number | null {
   if (plano.sob_consulta) return null
-  const porVeiculo = Number(plano.valor_por_veiculo ?? 0)
-  if (porVeiculo > 0) {
-    const piso = plano.valor_minimo == null ? 0 : Number(plano.valor_minimo)
-    return Math.max(veiculos * porVeiculo, piso)
+
+  const cobraPorPlaca = plano.valor_minimo != null
+  if (cobraPorPlaca) {
+    const porVeiculo = Number(plano.valor_por_veiculo ?? 0)
+    return Math.max(veiculos * porVeiculo, Number(plano.valor_minimo))
   }
   return Number(plano.valor ?? 0)
 }

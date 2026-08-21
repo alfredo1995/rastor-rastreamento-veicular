@@ -123,6 +123,21 @@ describe('faixa de placas', () => {
     expect(valorDaFaixa(faixa, 500)).toBe(299)
   })
 
+  /**
+   * Os 12 planos anteriores a esta tabela tambem preenchem
+   * `valor_por_veiculo`, mas ali ele e o preco unitario INFORMATIVO — o "Plano
+   * 500 Placas" tem valor 599,00 e 1,19 por veiculo, que e 599 dividido por
+   * 500. Tratar isso como regra de cobranca fazia a APOLLOSAT, com 403
+   * veiculos, aparecer na tela como R$ 479,57 num plano de R$ 599,00.
+   *
+   * Quem manda e `valor_minimo`: so a faixa que o declara cobra por placa.
+   */
+  it('plano antigo com valor unitario informativo cobra o valor fixo', () => {
+    const antigo = { valor: 599, valor_por_veiculo: 1.19, valor_minimo: null, sob_consulta: 0 }
+    expect(valorDaFaixa(antigo, 403)).toBe(599)
+    expect(valorDaFaixa(antigo, 10)).toBe(599)
+  })
+
   /** "Sob consulta" nao e zero: zero seria cobrar nada. */
   it('faixa sob consulta nao devolve valor', () => {
     const faixa = { valor: 0, valor_por_veiculo: 0, valor_minimo: null, sob_consulta: 1 }
