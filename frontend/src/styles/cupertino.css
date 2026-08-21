@@ -2651,3 +2651,73 @@ body.tem-atalho-rolagem .app-content {
   .ios-facet-filter { flex: 1 1 45%; }
   .ios-facet-filter select { width: 100%; max-width: none; }
 }
+
+/* ============================================
+   Cadastro da Empresa
+   ============================================
+
+   Classe propria em vez de reaproveitar `.ios-form-row`.
+
+   Aquela linha e desenhada para o formato de Ajustes do iOS — rotulo a
+   esquerda, valor a DIREITA, tudo numa linha so — e por isso alinha o input a
+   direita e desenha um separador absoluto na base. Usada numa grade de duas
+   colunas com rotulo em cima, o resultado foi um formulario com todos os
+   valores encostados na borda direita, longe do rotulo a que pertencem, e
+   riscos de separador atravessando as celulas.
+
+   Aqui o campo e um bloco: rotulo em cima, controle embaixo, com moldura
+   propria. */
+
+.cadastro-campo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+}
+
+.cadastro-campo > label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  letter-spacing: 0;
+  min-width: 0;
+}
+
+.cadastro-campo input,
+.cadastro-campo select,
+.cadastro-campo textarea {
+  width: 100%;
+  min-width: 0;
+  text-align: left;
+  padding: 9px 12px;
+  border: 1px solid var(--color-separator);
+  border-radius: 8px;
+  background: var(--color-surface-secondary, transparent);
+  font-family: var(--font-family);
+  font-size: 15px;
+  color: var(--color-text-primary);
+  outline: none;
+  letter-spacing: -0.2px;
+}
+
+.cadastro-campo input:focus,
+.cadastro-campo select:focus,
+.cadastro-campo textarea:focus {
+  border-color: var(--color-blue);
+}
+
+.cadastro-campo input:disabled,
+.cadastro-campo select:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.cadastro-campo .cadastro-ajuda {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--color-text-tertiary);
+}

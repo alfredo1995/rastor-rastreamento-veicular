@@ -382,11 +382,7 @@ function Abas({ grupos, ativo, onEscolher, pendencias, rascunho }) {
 }
 
 function Campo({ campo, valor, definido, usandoPadrao, alterado, onChange, onBlurCep, onBlurCnpj }) {
-  const travado = !campo.editavel
-  const comum = {
-    disabled: travado,
-    style: travado ? { opacity: 0.65, cursor: 'not-allowed' } : undefined,
-  }
+  const comum = { disabled: !campo.editavel }
 
   function texto(e) {
     let v = e.target.value
@@ -396,11 +392,8 @@ function Campo({ campo, valor, definido, usandoPadrao, alterado, onChange, onBlu
   }
 
   return (
-    <div className="ios-form-row" style={{
-      flexDirection: 'column', alignItems: 'stretch', gap: 6,
-      gridColumn: campo.largo ? '1 / -1' : undefined,
-    }}>
-      <label style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+    <div className="cadastro-campo" style={{ gridColumn: campo.largo ? '1 / -1' : undefined }}>
+      <label>
         {campo.rotulo}
         {campo.exigidoPor?.length ? (
           <span title="Módulo depende deste campo" style={{ color: 'var(--color-orange, #FF9500)', fontSize: 12 }}>•</span>
@@ -437,12 +430,7 @@ function Campo({ campo, valor, definido, usandoPadrao, alterado, onChange, onBlu
           value={valor ?? ''}
           onChange={(e) => onChange(e.target.value)}
           {...comum}
-          style={{
-            ...(comum.style || {}),
-            width: '100%', padding: 10, borderRadius: 8, fontSize: 14, fontFamily: 'inherit',
-            border: '1px solid var(--color-separator, #e5e5e7)', background: 'transparent',
-            color: 'var(--color-text-primary)', resize: 'vertical',
-          }}
+          style={{ resize: 'vertical' }}
         />
       ) : campo.tipo === 'segredo' ? (
         <input
@@ -477,9 +465,7 @@ function Campo({ campo, valor, definido, usandoPadrao, alterado, onChange, onBlu
         />
       )}
 
-      {campo.ajuda ? (
-        <div style={{ fontSize: 12, color: 'var(--color-text-tertiary)', lineHeight: 1.4 }}>{campo.ajuda}</div>
-      ) : null}
+      {campo.ajuda ? <div className="cadastro-ajuda">{campo.ajuda}</div> : null}
     </div>
   )
 }
