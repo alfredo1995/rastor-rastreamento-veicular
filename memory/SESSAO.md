@@ -214,6 +214,31 @@ O cadastro guarda `(85) 99999-8888`. A documentacao exige pais+DDD+numero sem
 caracteres especiais. Mandar o campo cru faz o gateway **aceitar** e nao
 entregar. Reusa `normalizarNumero` do gateway de SMS, que ja resolvia isso.
 
+### A integracao entrou no ar em 21/08, e o caminho todo esta provado
+
+Conexao `RASTOR` (ID 4) criada na conta ZapMax **TI ALFREDO TRACKMAX**, ligada
+ao numero **+55 (31) 7503-8835** as 11:38. Token cadastrado na **RASTOR Demo**
+(tenant 1) pela tela nova. Envio de teste **aceito pelo provedor**.
+
+**O token do ZapMax nao e gerado por eles — voce DEFINE.** O campo fica no
+formulario da conexao (`Conexoes > Adicionar/Editar > Token`). Isso nao esta
+obvio na documentacao, que fala em "cadastro do token" e da a entender que
+existe um valor a copiar de algum lugar. Nao existe: escolha um segredo forte
+e use o mesmo dos dois lados.
+
+A sequencia de erros ate acertar vale guardar, porque cada um diz uma coisa
+diferente:
+
+| Estado | Resposta do ZapMax |
+|---|---|
+| token errado | `HTTP 401` |
+| token certo, sem QR lido | `HTTP 400 — ERR_NO_DEF_WAPP_FOUND in COMPANY 5` |
+| tudo pronto | aceito |
+
+**`ERR_NO_DEF_WAPP_FOUND` significa "nenhum WhatsApp padrao conectado"** — ou
+seja, falta ler o QR na conexao. Nao e token invalido; quem confundir os dois
+vai trocar credencial boa a toa.
+
 ### Bug antigo corrigido de quebra
 
 O teste da integracao de WhatsApp fazia `result.success = true` fixo,
