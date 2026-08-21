@@ -138,4 +138,28 @@ describe('contrato de ambiente', () => {
       suspeitas.join('\n')
     ).toEqual([])
   })
+
+  /**
+   * Chave repetida no bloco `environment:` faz o `docker compose` recusar o
+   * arquivo INTEIRO — "mapping key already defined" — e a stack nao sobe.
+   *
+   * Aconteceu em 21/08/2026, ao acrescentar `UPLOADS_DIR` sem reparar que ela
+   * ja existia mais abaixo, colada ao volume. O compose so reclama na hora de
+   * subir, no servidor, com o deploy ja comecado.
+   */
+  it('nenhuma variavel repetida no bloco environment do api', () => {
+    const s = ler('docker-compose.yml')
+    const api = s.slice(s.indexOf('  api:'), s.indexOf('  web:'))
+    const vistas = new Map<string, number>()
+    for (const m of api.matchAll(/^ {6}([A-Z][A-Z0-9_]+):/gm)) {
+      vistas.set(m[1], (vistas.get(m[1]) ?? 0) + 1)
+    }
+    const repetidas = [...vistas].filter(([, n]) => n > 1).map(([k, n]) => `${k} (${n}x)`).sort()
+
+    expect(
+      repetidas,
+      'Variavel declarada mais de uma vez no docker-compose.yml. O compose ' +
+      'recusa o arquivo inteiro e a stack nao sobe: ' + repetidas.join(', ')
+    ).toEqual([])
+  })
 })
