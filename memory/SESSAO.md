@@ -367,6 +367,57 @@ A rodada das 04:00 de hoje foi preenchida na mao a partir de
 `tenants.ultima_sync`, porque aconteceu antes de a tabela existir. Dai em
 diante e automatico.
 
+## Auditoria da observabilidade (21/08) — o de dentro esta bom, o de fora nao existe
+
+### O que foi medido, nao opinado
+
+| Item | Estado |
+|---|---|
+| Vigia da aplicacao (4 invariantes, 10 min) | ativo |
+| Vigia do host (6 checagens, 5 min) | ativo |
+| Telegram | **provado 3x hoje**, incluindo o caminho de FALHA |
+| Rotacao de log dos containers | 20 MB x 5 |
+| Backup diario | rodando; 27 arquivos |
+| Disco | 9% de 290 GB |
+| `SENTRY_DSN` | **ausente** — Sentry inerte |
+| SMTP / e-mail | **ausente** — o canal que alcancaria a equipe nao existe |
+| `BACKUP_REMOTO` | **vazio** — o `scp` do backup nunca executou |
+| Monitor externo | **NAO EXISTE** |
+
+### O buraco que importa
+
+Em 24h, **as 228 batidas em `/api/health` vieram de `169.58.49.81` — a propria
+VPS**. O `vigia.ts` ja avisa disso no cabecalho: se a maquina cair, os dois
+vigias caem junto e o silencio parece saude. Nenhum alerta sai.
+
+Resolver custa zero (UptimeRobot / Healthchecks.io no plano gratuito), mas
+**exige criar conta em servico externo** — fora do que eu faco. Depende do
+dono do sistema.
+
+### O que ficou pronto hoje
+
+- **`scripts/testar-restauracao.sh`** — domingo 03:40. Restaura o dump mais
+  recente numa base descartavel e confere que as tabelas tem LINHA dentro.
+  Primeira execucao: 67 tabelas, 403 veiculos, 8s. **O backup restaura** — e
+  isso nunca tinha sido verificado.
+- **Copia do backup fora da VPS**: `Documents\rastor-backups` na maquina do
+  dono, com `baixar-backup.ps1` e tarefa diaria do Windows as 13:45. Paliativo
+  honesto: **so roda com o PC ligado**, e o proprio script avisa no log quando
+  a copia local passa de tres dias. Nao substitui `BACKUP_REMOTO`.
+
+### O que continua aberto, e por que
+
+1. **Monitor externo** — precisa de conta em servico de fora.
+2. **`BACKUP_REMOTO`** — precisa de um destino (outro servidor, B2, S3). A
+   linha `scp` ja existe em `backup-banco.sh`; basta preencher a variavel.
+3. **Sentry** — sem DSN, excecao vive so no log do container, que rotaciona e
+   **some no `up --build`**. Visto hoje: apos redeploy, `--since 24h` tinha 2h.
+4. **SMTP** — sem ele, alerta so no Telegram, para UM `chat_id`. Uma pessoa
+   sem telefone = ninguem sabe de nada. `TELEGRAM_CHAT_ID` aceita lista
+   separada por virgula: um segundo destinatario e o remendo barato.
+5. **Sem serie historica** — tudo e booleano agora/nao-agora. "As posicoes
+   estao atrasando mais a cada dia" e invisivel ate cruzar os 30 min.
+
 ## Licoes que valem alem deste dia
 
 **O avisador tinha as mesmas doencas que ele existe para denunciar.** A
