@@ -14,7 +14,9 @@ import {
 } from '../services/api';
 import { colors, radius, spacing } from '../theme';
 
-const WEB_URL = 'https://painel.rastor.com.br';
+// Vem de src/config.ts: o dominio nao pode viver espalhado num app COMPILADO.
+export { WEB_URL } from '../config';
+import { WEB_URL } from '../config';
 
 function OpenInWebButton({ path }: { path: string }) {
   return (

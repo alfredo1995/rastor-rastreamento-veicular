@@ -127,6 +127,11 @@ clientPortalRouter.get('/portal/invoices', async (req, res, next) => {
           id: true, valor: true, vencimento: true, status: true,
           link_boleto: true, qr_code: true, pdf: true, provider: true,
           recorrente: true, created_at: true,
+          // O que o cliente precisa para PAGAR sem abrir outra tela: a imagem
+          // do QR Code (quem esta no celular aponta a camera, nao seleciona um
+          // texto de 200 caracteres) e a linha digitavel do boleto.
+          pix_qrcode_imagem: true, pix_expira_em: true, linha_digitavel: true,
+          descricao: true, parcela: true, total_parcelas: true,
         },
       }),
     ])
@@ -218,6 +223,8 @@ clientPortalRouter.get('/portal/invoices/:id/segunda-via', async (req, res, next
       select: {
         id: true, valor: true, vencimento: true, status: true, provider: true, provider_id: true,
         link_boleto: true, qr_code: true, pdf: true,
+        pix_qrcode_imagem: true, pix_expira_em: true, linha_digitavel: true,
+        descricao: true, parcela: true, total_parcelas: true,
       },
     })
     if (!invoice) throw errors.notFound('Fatura nao encontrada.')
@@ -228,8 +235,20 @@ clientPortalRouter.get('/portal/invoices/:id/segunda-via', async (req, res, next
       fatura_id: Number(invoice.id),
       valor: Number(invoice.valor),
       vencimento: invoice.vencimento,
+      descricao: invoice.descricao,
+      // "3 de 12" quando a fatura e parcela de um carne. Sem isso o cliente ve
+      // doze cobrancas do mesmo valor e nao sabe se sao repetidas.
+      parcela: invoice.parcela,
+      total_parcelas: invoice.total_parcelas,
       link_boleto: invoice.link_boleto,
+      linha_digitavel: invoice.linha_digitavel,
+      // `qr_code_pix` e o COPIA-E-COLA (o nome vem da coluna, e fica por
+      // compatibilidade — o app e o painel ja o leem assim).
       qr_code_pix: invoice.qr_code,
+      // A IMAGEM, que e outra coisa: PNG em base64, sem o prefixo `data:`.
+      // Quem monta a tela acrescenta `data:image/png;base64,`.
+      qr_code_imagem: invoice.pix_qrcode_imagem,
+      pix_expira_em: invoice.pix_expira_em,
       pdf: invoice.pdf,
     }
 

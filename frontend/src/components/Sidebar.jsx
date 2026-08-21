@@ -128,6 +128,7 @@ const tenantSections = [
     title: 'Financeiro',
     items: [
       { path: '/invoices', icon: 'FA', label: 'Faturas' },
+      { path: '/cobrancas', icon: 'CO', label: 'Cobranças' },
       { path: '/billing/asaas', icon: 'AS', label: 'Cobrança Asaas' },
       { path: '/fiscal', icon: 'NF', label: 'Nota Fiscal' },
       { path: '/dunning', icon: 'RC', label: 'Régua de Cobrança' },

@@ -9,6 +9,7 @@ import Devices from './pages/Devices'
 import Plans from './pages/Plans'
 import ServiceOrders from './pages/ServiceOrders'
 import Invoices from './pages/Invoices'
+import Cobrancas from './pages/Cobrancas'
 import Expenses from './pages/Expenses'
 import Cashflow from './pages/Cashflow'
 import Sellers from './pages/Sellers'
@@ -120,6 +121,7 @@ export default function App() {
         {/* Financeiro */}
         <Route path="dunning" element={<Dunning />} />
         <Route path="invoices" element={<Invoices />} />
+        <Route path="cobrancas" element={<Cobrancas />} />
         <Route path="expenses" element={<Expenses />} />
         <Route path="cashflow" element={<Cashflow />} />
         <Route path="billing/asaas" element={<Asaas />} />

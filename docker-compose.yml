@@ -223,6 +223,11 @@ services:
       WORKER_REGUA_HORARIO: ${WORKER_REGUA_HORARIO:-09:00}
       WORKER_FATURAS_RECORRENTES: ${WORKER_FATURAS_RECORRENTES:-false}
       WORKER_FATURAS_HORARIO: ${WORKER_FATURAS_HORARIO:-06:00}
+      # So LE o gateway e corrige o status da fatura quando o webhook nao
+      # chegou. Ligado por padrao: o risco de rodar e uma consulta a mais; o de
+      # nao rodar e a regua cobrar cliente que ja pagou.
+      WORKER_CONFERIR_COBRANCAS: ${WORKER_CONFERIR_COBRANCAS:-true}
+      WORKER_CONFERIR_COBRANCAS_HORARIO: ${WORKER_CONFERIR_COBRANCAS_HORARIO:-07:00}
       # Fica colado no volume de proposito: os dois apontam para o MESMO
       # caminho, e mudar um sem o outro faz a API escrever onde nada e servido.
       UPLOADS_DIR: ${UPLOADS_DIR:-/app/storage/uploads}

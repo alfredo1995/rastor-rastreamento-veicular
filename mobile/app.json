@@ -34,7 +34,8 @@
       "favicon": "./assets/favicon.png"
     },
     "extra": {
-      "apiBaseUrl": "https://painel.rastor.com.br/api"
+      "apiBaseUrl": "https://painel.rastor.com.br/api",
+      "webUrl": "https://painel.rastor.com.br"
     }
   }
 }

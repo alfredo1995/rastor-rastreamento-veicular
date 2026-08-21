@@ -34,6 +34,7 @@ const RAIZ_BACKEND = path.resolve(AQUI, '../..')
 const SRC = path.join(RAIZ_BACKEND, 'src')
 const PASTA_SQL = path.join(RAIZ_BACKEND, 'prisma', 'sql')
 const PUBLIC = path.resolve(RAIZ_BACKEND, '..', 'public')
+const RAIZ_REPO = path.resolve(RAIZ_BACKEND, '..')
 
 function arquivosDe(dir: string, ext: string[], acc: string[] = []): string[] {
   for (const entrada of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -217,5 +218,49 @@ describe('portabilidade do codigo', () => {
       'apagar delta orfao do servidor: um nome faltando ali faz o deploy APAGAR ' +
       'um delta valido. Atualize-o ao acrescentar ou renomear arquivo.'
     ).toEqual({ faltando: [], sobrando: [] })
+  })
+
+  /**
+   * A guarda de dominio fixo cobria SO o backend, e por isso deixou passar
+   * quatro no app mobile — `services/api.ts`, `navigation/DrawerNavigator.tsx`,
+   * `screens/placeholders.tsx` e `screens/FechamentosScreen.tsx`, cada um com o
+   * seu proprio fallback.
+   *
+   * No mobile isso e pior que no servidor: o app e COMPILADO. Quem trocasse o
+   * `app.json` acertaria so os que leem `expoConfig`; os outros viajariam para
+   * a loja apontando para o painel da primeira empresa, e a correcao exigiria
+   * uma publicacao nova.
+   *
+   * Os arquivos de configuracao sao a excecao: e neles que o valor DEVE morar,
+   * num lugar so, sobrescrivel por quem instala.
+   */
+  it('nenhum dominio do negocio no frontend nem no app mobile', () => {
+    const permitido = new Set([
+      // Resolve a URL a partir de `app.json`; o fallback vive aqui, e so aqui.
+      'mobile/src/config.ts',
+      // Registro de novidades: o texto CITA o dominio como conteudo historico.
+      'frontend/src/data/infoUpdates.js',
+    ])
+    const proibido = /https?:\/\/[a-z0-9.-]*(rastor\.com\.br|painel\.rastor)/i
+    const achados: string[] = []
+
+    for (const base of ['frontend/src', 'mobile/src']) {
+      const dir = path.join(RAIZ_REPO, base)
+      if (!fs.existsSync(dir)) continue
+      for (const arquivo of arquivosDe(dir, ['.js', '.jsx', '.ts', '.tsx'])) {
+        const rel = path.relative(RAIZ_REPO, arquivo).split(path.sep).join('/')
+        if (permitido.has(rel)) continue
+        const codigo = semComentarios(fs.readFileSync(arquivo, 'utf8'))
+        for (const [i, linha] of codigo.split(String.fromCharCode(10)).entries()) {
+          if (proibido.test(linha)) achados.push(`${rel}:${i + 1}  ${linha.trim()}`)
+        }
+      }
+    }
+
+    expect(
+      achados,
+      'Dominio fixo fora do arquivo de configuracao. No painel use caminho ' +
+      'relativo; no app use `src/config.ts`, que le o `app.json`. ' + achados.join(' | ')
+    ).toEqual([])
   })
 })

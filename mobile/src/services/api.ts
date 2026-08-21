@@ -3,14 +3,13 @@
 // padrao { success, data: { items } | data | items }.
 
 import axios, { AxiosError, AxiosInstance, InternalAxiosRequestConfig } from 'axios';
-import Constants from 'expo-constants';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-// Exportado porque o download de anexo (services/anexos.ts) nao passa pelo
-// axios: baixa direto para um arquivo, e precisa montar a URL na mao.
-export const API_BASE_URL: string =
-  (Constants.expoConfig?.extra?.apiBaseUrl as string | undefined) ??
-  'https://painel.rastor.com.br/api';
+// Reexportado porque o download de anexo (services/anexos.ts) nao passa pelo
+// axios: baixa direto para um arquivo, e precisa montar a URL na mao. Quem
+// RESOLVE a URL e src/config.ts — um lugar so, ver o comentario de la.
+export { API_BASE_URL } from '../config';
+import { API_BASE_URL } from '../config';
 
 export const api: AxiosInstance = axios.create({
   baseURL: API_BASE_URL,

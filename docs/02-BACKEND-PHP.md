@@ -1,3 +1,22 @@
+> ## ⚠️ Fotografia de 05/08/2026 — o sistema mudou desde então
+>
+> Este arquivo é um retrato datado, e **não** foi atualizado. Ele descreve o
+> RASTOR como ele era no commit `8ab369d`. Entre 13 e 21/08/2026 mudaram coisas
+> que contradizem partes do que está escrito aqui:
+>
+> | Mudou | Onde está a verdade de hoje |
+> |---|---|
+> | **PostgreSQL virou o banco de produção** (19/08); o MariaDB é plano de volta | `CLAUDE.md`, seção "Banco e infra" |
+> | Instalação, atualização, backup, restauração e rollback | `deploy/vps/RUNBOOK.md` |
+> | Deltas de banco e o migrador | `docs/ORIENTACAO.md` §2.4 |
+> | Variáveis de ambiente | `.env.docker.example` e `backend-node/src/config/env.ts` |
+> | Cadastro da empresa, preços e cobranças (módulos novos) | `CLAUDE.md`, histórico de versões |
+>
+> **Antes de confiar numa afirmação daqui, confira na fonte da linha
+> correspondente.** Mantido porque o retrato ainda ajuda a entender COMO o
+> sistema chegou onde está — reescrevê-lo a cada mudança faria dele mais uma
+> documentação que envelhece em silêncio, que é o defeito que este aviso evita.
+
 > Gerado em 2026-08-05 · Commit 8ab369d · RASTOR (produto TrackMax Hub) · Somente leitura
 
 # 02 · Backend PHP (legado `api/`)

@@ -257,6 +257,23 @@ const schema = z.object({
     .default('false')
     .transform((v) => ['1', 'true', 'yes', 'on'].includes(v.toLowerCase())),
   WORKER_FATURAS_HORARIO: z.string().regex(/^\d{1,2}:\d{2}$/).default('06:00'),
+
+  /**
+   * Confere no gateway o status das cobrancas em aberto.
+   *
+   * So LE — nao registra pagamento, nao cobra, nao bloqueia nada. Corrige o
+   * status da fatura quando o webhook nao chegou, e webhook se perde: entrega
+   * falha, endpoint fora do ar num deploy, token trocado sem avisar o gateway.
+   * Sem ele, o cliente paga e a regua continua perseguindo quem ja pagou.
+   *
+   * Vem LIGADO por isso: o risco de rodar e uma consulta a mais na API do
+   * gateway; o risco de nao rodar e cobrar cliente adimplente.
+   */
+  WORKER_CONFERIR_COBRANCAS: z
+    .string()
+    .default('true')
+    .transform((v) => ['1', 'true', 'yes', 'on'].includes(v.toLowerCase())),
+  WORKER_CONFERIR_COBRANCAS_HORARIO: z.string().regex(/^\d{1,2}:\d{2}$/).default('07:00'),
 }).superRefine((v, ctx) => {
   // O banco escolhido precisa ter URL. Sem esta checagem, `DB_PROVIDER=postgres`
   // com `DATABASE_URL_POSTGRES` ausente sobe a API inteira e so falha na
@@ -312,6 +329,8 @@ const decrypted = {
   WORKER_REGUA_HORARIO: process.env.WORKER_REGUA_HORARIO,
   WORKER_FATURAS_RECORRENTES: process.env.WORKER_FATURAS_RECORRENTES,
   WORKER_FATURAS_HORARIO: process.env.WORKER_FATURAS_HORARIO,
+  WORKER_CONFERIR_COBRANCAS: process.env.WORKER_CONFERIR_COBRANCAS,
+  WORKER_CONFERIR_COBRANCAS_HORARIO: process.env.WORKER_CONFERIR_COBRANCAS_HORARIO,
 }
 
 const parsed = schema.safeParse(decrypted)

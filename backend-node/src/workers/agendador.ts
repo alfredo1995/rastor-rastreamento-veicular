@@ -38,6 +38,7 @@ import { processarFilaDeTodosOsTenants, somarResultados } from './fila-whatsapp.
 import { gerarFaturasDeTodosOsTenants } from './faturas-recorrentes.js'
 import { sincronizarPosicoesDeTodosOsTenants, somarPosicoes } from './sync-posicoes.js'
 import { sincronizarCadastrosDeTodosOsTenants, somarCadastros } from './sync-cadastros.js'
+import { conferirCobrancasDeTodosOsTenants, somarConferencia } from './conferir-cobrancas.js'
 import { vigiar } from './vigia.js'
 import { registrarExecucao, carregarUltimasRodadas, limparRodadasAntigas } from './registro-de-execucoes.js'
 import { runWorker } from '../modules/dunning/dunning.worker.js'
@@ -265,6 +266,12 @@ function montarJobs(): Job[] {
         const rs = await gerarFaturasDeTodosOsTenants()
         return { empresas: rs.length, geradas: rs.reduce((a, r) => a + r.geradas, 0) }
       }),
+
+    // So LE o gateway e corrige status. Nasce ligado, e ANTES da regua
+    // (07:00 contra 09:00) de proposito: conferir depois de cobrar significa
+    // descobrir que o cliente ja tinha pago DEPOIS de mandar a cobranca.
+    diariamenteAs('conferir-cobrancas', env.WORKER_CONFERIR_COBRANCAS, env.WORKER_CONFERIR_COBRANCAS_HORARIO,
+      async () => somarConferencia(await conferirCobrancasDeTodosOsTenants())),
   ]
 }
 

@@ -8,6 +8,7 @@
 // services/anexos.ts.
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { WEB_URL } from '../config';
 import {
   ScrollView, View, Text, StyleSheet, RefreshControl, TouchableOpacity,
   TextInput, Modal, Linking, Alert,
@@ -155,7 +156,7 @@ function FechamentosScreenInner({ tipo, title }: { tipo: Tipo; title: string }) 
       `Upload de ${kind === 'comprovante' ? 'comprovante' : 'nota fiscal'} requer abertura do painel web. Apos anexar, faca pull-to-refresh nesta lista.`,
       [
         { text: 'Cancelar', style: 'cancel' },
-        { text: 'Abrir painel', onPress: () => Linking.openURL(`https://painel.rastor.com.br${path}`) },
+        { text: 'Abrir painel', onPress: () => Linking.openURL(`${WEB_URL}${path}`) },
       ],
     );
   }, [tipo]);

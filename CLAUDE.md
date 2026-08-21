@@ -371,6 +371,38 @@ rastor-v1/
 
 ## Historico de Versoes
 
+### v6.6.1 (2026-08-21) - Fecha o que ficou em aberto nas entregas anteriores
+- **Worker `conferir-cobrancas`** (novo, LIGADO por padrao, 07:00). O pedido
+  dizia "mecanismos adicionais de consulta a API para conferencia": `sincronizar`
+  existia por rota e ninguem a chamava sozinho. Webhook SE PERDE — entrega
+  falha, endpoint fora do ar num deploy, token trocado sem avisar o gateway — e
+  entao o cliente paga e a regua continua perseguindo quem ja pagou.
+  Roda ANTES da regua (07:00 x 09:00): conferir depois de cobrar e descobrir
+  que o cliente ja tinha pago DEPOIS de cobra-lo. So LE; quem grava `payments`
+  segue sendo o webhook, com a chave unica que impede duplicata.
+- **QR Code e linha digitavel no portal do cliente.** A imagem e a linha eram
+  gravadas e nao saiam na resposta — quem abre no celular quer apontar a
+  camera, nao selecionar um texto de 200 caracteres. Entrou tambem "3 de 12"
+  para parcela de carne: sem isso o cliente ve doze cobrancas iguais e nao sabe
+  se sao repetidas.
+- **Tela de Cobrancas** (`/cobrancas`). A API estava completa e nenhuma tela a
+  consumia: emitir, carne, assinatura, baixa manual e historico so existiam por
+  `curl`. A tela pergunta ao backend o que o gateway sabe fazer e oferece so
+  isso — sem `capacidades`, o operador escolhe "carne", clica, e descobre no
+  erro. Mostra o QR Code, o que saiu por cada canal e quem deu cada baixa.
+- **Dominio fixo saiu do app mobile.** Estava em QUATRO arquivos, cada um com o
+  seu fallback. No app e pior que no servidor: ele e COMPILADO, entao quem
+  trocasse o `app.json` acertaria so os que leem `expoConfig` e o resto viajaria
+  para a loja apontando para o painel da primeira empresa. Agora ha
+  `mobile/src/config.ts`, e a guarda de portabilidade passou a cobrir
+  `frontend/src` e `mobile/src` — ela so olhava o backend, e foi por isso que
+  deixou passar.
+- **Os 13 documentos datados de 05/08 ganharam aviso de desatualizacao**, com a
+  tabela do que mudou e onde esta a verdade de hoje. Nao foram reescritos: sao
+  fotografias, e reescreve-las a cada mudanca faria delas mais uma documentacao
+  que envelhece em silencio.
+- Suite: 64 arquivos, 889 testes, verde. Lint no teto (208).
+
 ### v6.6.0 (2026-08-21) - Cobrancas: porta de gateway, PIX, carne e baixa manual
 - **O modulo de cobranca ERA o Asaas.** `emitirCobranca`, `sincronizarCobranca`
   e `registrarPagamento` falavam Asaas diretamente — nome de campo, formato de

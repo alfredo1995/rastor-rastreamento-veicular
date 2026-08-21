@@ -3,6 +3,7 @@
 // abre a tela correspondente substituindo o conteudo a direita.
 
 import React from 'react';
+import { API_BASE_URL } from '../config';
 import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet, Image,
 } from 'react-native';
@@ -19,7 +20,7 @@ import { colors, radius, spacing } from '../theme';
 // ou URL absoluta. Se for path, prefixa com a base do API host atual.
 function resolveLogoUrl(logo: string): string {
   if (/^https?:\/\//i.test(logo)) return logo;
-  const base = (Constants.expoConfig?.extra?.apiBaseUrl as string | undefined) ?? 'https://painel.rastor.com.br/api';
+  const base = API_BASE_URL;
   const origin = base.replace(/\/api\/?$/, '');
   return origin + (logo.startsWith('/') ? logo : '/' + logo);
 }
