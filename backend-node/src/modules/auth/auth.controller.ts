@@ -118,17 +118,15 @@ export const me: RequestHandler = async (req, res, next) => {
     let modo_operacao = 'manual'
     let tenant: Record<string, unknown> | null = null
     if (req.auth.tenantId) {
-      const [s, t] = await Promise.all([
-        prisma.tenant_settings.findFirst({
-          where: { tenant_id: BigInt(req.auth.tenantId) },
-          select: { empresa_logo_url: true },
-        }),
-        prisma.tenants.findFirst({
-          where: { id: BigInt(req.auth.tenantId) },
-          select: { ...TENANT_PARA_O_ME, ...SEGREDOS_DO_TENANT },
-        }),
-      ])
-      tenant_logo_url = s?.empresa_logo_url ?? null
+      // O logo saiu de `tenant_settings.empresa_logo_url` para `tenants.logo_url`
+      // em 21/08/2026, junto do resto do cadastro da empresa. Uma consulta a
+      // menos aqui, e o dado passa a vir da mesma tabela que o nome que o
+      // acompanha na tela.
+      const t = await prisma.tenants.findFirst({
+        where: { id: BigInt(req.auth.tenantId) },
+        select: { ...TENANT_PARA_O_ME, ...SEGREDOS_DO_TENANT, logo_url: true },
+      })
+      tenant_logo_url = (t?.logo_url as string | null) ?? null
       tenant_nome = t?.nome_fantasia || t?.empresa_nome || null
       modo_operacao = t?.modo_operacao ?? 'manual'
 

@@ -54,6 +54,7 @@ import { platesRouter } from './modules/plates/plates.routes.js'
 import { clientPortalRouter } from './modules/client-portal/client-portal.routes.js'
 import { webhooksRouter } from './modules/webhooks/webhooks.routes.js'
 import { settingsRouter } from './modules/settings/settings.routes.js'
+import { empresaRouter, empresaAdminRouter } from './modules/empresa/empresa.routes.js'
 import { integrationsRouter } from './modules/integrations/integrations.routes.js'
 import { reportsRouter } from './modules/reports/reports.routes.js'
 import { bulkImportRouter } from './modules/bulk-import/bulk-import.routes.js'
@@ -119,9 +120,11 @@ export function createApp(): express.Express {
   // nova nascer esquecida. Ver middleware/motivo-da-acao.ts.
   api.use(registrarMotivoDaAcao)
 
+  api.use(empresaAdminRouter)     // super_admin: /admin/empresa/:id (cadastro central)
   api.use(tenantsRouter)         // super_admin: /admin/tenants, /admin/stats
   api.use(platformPlansRouter)    // super_admin: /admin/platform-plans
   api.use(bulkImportRouter)       // super_admin: POST /admin/bulk-import
+  api.use(empresaRouter)          // admin do tenant: /empresa (cadastro central)
   api.use(usersRouter)            // admin do tenant: /users
   api.use(dashboardRouter)        // todos autenticados: /dashboard
   api.use(clientsRouter)          // CRUD + subrecursos /clients

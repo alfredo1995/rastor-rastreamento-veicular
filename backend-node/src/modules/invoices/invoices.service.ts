@@ -5,6 +5,7 @@ import { diasDeAtraso, hojeComoDia } from '../../core/dates.js'
 import { asaasConfigurado, emitirCobranca } from '../../services/billing/asaas-gateway.js'
 import { logger } from '../../utils/logger.js'
 import { statusCounts } from '../../core/status-counts.js'
+import { parametros } from '../empresa/empresa.parametros.js'
 
 const FILLABLE = [
   'client_id', 'valor', 'vencimento', 'provider',
@@ -147,9 +148,15 @@ export async function softDelete(id: number, tenantId: number) {
 }
 
 /**
- * Calcula multa + juros sobre fatura em atraso. Le config de
- * tenant_settings (multa_atraso, juros_atraso). Default 2% multa,
- * 1% juros mensal.
+ * Calcula multa + juros sobre fatura em atraso.
+ *
+ * Os percentuais e a carencia vem do Cadastro da Empresa. Ate 21/08/2026 os
+ * padroes eram `?? 2` e `?? 1` escritos aqui dentro: a tela de Configuracoes
+ * mostrava multa e juros em branco e a fatura saia com 2% e 1% assim mesmo.
+ * Quem lesse a tela concluiria que nao havia encargo — e a empresa que fatura
+ * de verdade estava exatamente nesse estado. Agora o padrao esta declarado no
+ * catalogo, a tela mostra qual valor esta em uso, e este arquivo nao decide
+ * regra de negocio sozinho.
  */
 export async function calculate(id: number, tenantId: number) {
   const invoice = await findOrFail(id, tenantId)
@@ -159,19 +166,22 @@ export async function calculate(id: number, tenantId: number) {
   // dependencia do fuso do servidor.
   const diasAtraso = invoice.vencimento ? diasDeAtraso(invoice.vencimento) : 0
 
-  const settings = await prisma.tenant_settings.findFirst({
-    where: { tenant_id: BigInt(tenantId) },
-    select: { multa_atraso: true, juros_atraso: true },
-  })
-  const multaPct = Number(settings?.multa_atraso ?? 2)
-  const jurosPct = Number(settings?.juros_atraso ?? 1)
+  const cfg = await parametros(tenantId, ['multa_atraso', 'juros_atraso', 'tolerancia_atraso_dias'])
+  const multaPct = Number(cfg.multa_atraso)
+  const jurosPct = Number(cfg.juros_atraso)
+  const toleranciaDias = Number(cfg.tolerancia_atraso_dias)
   const valor = Number(invoice.valor)
+
+  // Carencia: dias apos o vencimento em que ainda nao ha encargo. Empresa que
+  // recebe por boleto costuma dar dois ou tres dias de folga para a
+  // compensacao — cobrar multa de quem pagou no prazo e o cliente ligando.
+  const diasCobraveis = Math.max(0, diasAtraso - toleranciaDias)
 
   let multa = 0
   let juros = 0
-  if (diasAtraso > 0) {
+  if (diasCobraveis > 0) {
     multa = Math.round(valor * multaPct) / 100
-    const meses = Math.ceil(diasAtraso / 30)
+    const meses = Math.ceil(diasCobraveis / 30)
     juros = Math.round(valor * jurosPct * meses) / 100
   }
 
@@ -183,7 +193,11 @@ export async function calculate(id: number, tenantId: number) {
     multa: Math.round(multa * 100) / 100,
     juros: Math.round(juros * 100) / 100,
     valor_total: Math.round((valor + multa + juros) * 100) / 100,
-    config: { multa_percent: multaPct, juros_percent: jurosPct, juros_tipo: 'mensal' },
+    dias_de_carencia: toleranciaDias,
+    config: {
+      multa_percent: multaPct, juros_percent: jurosPct, juros_tipo: 'mensal',
+      tolerancia_dias: toleranciaDias,
+    },
   }
 }
 

@@ -67,6 +67,22 @@ model tenants {
   integ_sms_url            String?   @db.VarChar(255)
   integ_sms_token          String?   @db.VarChar(255)
   integ_sms_remetente      String?   @db.VarChar(50)
+  // ── Cadastro central (2026-08-21) ─────────────────────────
+  // Campos que viviam em tenant_settings.empresa_*, onde a tela gravava e
+  // ninguem lia. Ver prisma/sql/2026-08-21-cadastro-central-da-empresa.sql.
+  numero                   String?   @db.VarChar(20)
+  complemento              String?   @db.VarChar(100)
+  pais                     String?   @default("Brasil") @db.VarChar(50)
+  responsavel              String?   @db.VarChar(255)
+  cpf_responsavel          String?   @db.VarChar(14)
+  data_abertura            DateTime? @db.Date
+  email_financeiro         String?   @db.VarChar(255)
+  whatsapp                 String?   @db.VarChar(20)
+  logo_url                 String?   @db.VarChar(500)
+  inscricao_estadual       String?   @db.VarChar(30)
+  inscricao_municipal      String?   @db.VarChar(30)
+  regime_tributario        String?   @db.VarChar(30)
+  cnae                     String?   @db.VarChar(20)
   portal_api_token         String?   @db.VarChar(64)
   portal_api_token_hash    String?   @db.Char(64)
   created_at               DateTime?
@@ -889,6 +905,25 @@ model tenant_integrations {
 
   @@index([tenant_id, tipo])
   @@map("tenant_integrations")
+}
+
+/// Parametros da empresa que nao tem coluna propria — contratos, ordens de
+/// servico, cobranca. Uma linha por grupo, o formato de cada grupo declarado e
+/// validado em src/modules/empresa/empresa.catalogo.ts.
+///
+/// O indice unico (tenant_id, grupo) NAO e decorativo: sem ele duas gravacoes
+/// concorrentes criam duas linhas do mesmo grupo e a leitura passa a devolver
+/// uma delas ao acaso — o parametro muda sozinho entre dois F5.
+model tenant_parametros {
+  id         BigInt    @id @default(autoincrement())
+  tenant_id  BigInt
+  grupo      String    @db.VarChar(40)
+  valores    Json
+  created_at DateTime?
+  updated_at DateTime?
+
+  @@unique([tenant_id, grupo], map: "tenant_parametros_tenant_grupo_key")
+  @@map("tenant_parametros")
 }
 
 model sellers {

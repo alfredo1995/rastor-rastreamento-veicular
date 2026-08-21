@@ -6,6 +6,7 @@ import api from '../services/api'
 import { removeAccents, copyToClipboard, MOTIVO_OPTIONS, actionBtnStyle } from '../utils/formatting'
 import { getStatusBadge, Toast } from '../utils/ui'
 import TableScroller from '../components/TableScroller'
+import CadastroEmpresa from '../components/CadastroEmpresa'
 
 const up = (v) => removeAccents(v || '').toUpperCase()
 
@@ -18,6 +19,10 @@ export default function Tenants() {
   const [formData, setFormData] = useState({})
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState('')
+  // Empresa aberta no cadastro completo. O modal de edicao ao lado continua
+  // servindo para CRIAR a empresa e para o ajuste rapido; o cadastro completo
+  // e onde estao os parametros de todos os modulos.
+  const [cadastroDe, setCadastroDe] = useState(null)
   const [plans, setPlans] = useState([])
   const [testingApi, setTestingApi] = useState(false)
   const [apiTestResult, setApiTestResult] = useState(null)
@@ -276,6 +281,7 @@ export default function Tenants() {
                     <td>{getStatusBadge(item.status)}</td>
                     <td>
                       <div style={{ display: 'flex', gap: 5 }}>
+                        <button onClick={() => setCadastroDe(item)} title="Cadastro completo da empresa" style={actionBtnStyle('var(--color-blue)')}>C</button>
                         <button onClick={() => openEdit(item)} title="Editar" style={actionBtnStyle('var(--color-orange)')}>E</button>
                         <button onClick={() => openAction('delete', item)} title="Excluir" style={actionBtnStyle('var(--color-red)')}>X</button>
                       </div>
@@ -826,6 +832,32 @@ export default function Tenants() {
                 </>
               )}
             </div>
+          </div>
+        </div>
+      )}
+
+      {cadastroDe && (
+        <div
+          className="ios-modal-overlay"
+          onClick={(e) => { if (e.target === e.currentTarget) setCadastroDe(null) }}
+          style={{
+            position: 'fixed', inset: 0, zIndex: 1000, overflowY: 'auto',
+            background: 'rgba(0,0,0,0.45)', backdropFilter: 'blur(4px)',
+            padding: '24px 16px',
+          }}
+        >
+          <div style={{ maxWidth: 1040, margin: '0 auto' }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 10 }}>
+              <button
+                type="button"
+                className="ios-btn ios-btn-secondary"
+                onClick={() => setCadastroDe(null)}
+              >Fechar</button>
+            </div>
+            <CadastroEmpresa
+              tenantId={cadastroDe.id}
+              titulo={`Cadastro · ${cadastroDe.empresa_nome}`}
+            />
           </div>
         </div>
       )}

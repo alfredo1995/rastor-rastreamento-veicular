@@ -34,13 +34,12 @@ npsPublicRouter.get('/portal/nps/:token', async (req, res, next) => {
       SELECT n.id, n.tenant_id, n.nota, n.respondido_em,
              c.nome AS client_nome,
              so.numero_os, so.tipo_servico, v.placa AS vehicle_placa,
-             t.empresa_nome AS tenant_nome, ts.empresa_logo_url AS tenant_logo_url
+             t.empresa_nome AS tenant_nome, t.logo_url AS tenant_logo_url
       FROM nps_responses n
       LEFT JOIN clients c ON c.id = n.client_id AND c.tenant_id = n.tenant_id
       LEFT JOIN service_orders so ON so.id = n.service_order_id AND so.tenant_id = n.tenant_id
       LEFT JOIN vehicles v ON v.id = so.vehicle_id AND v.tenant_id = n.tenant_id
       LEFT JOIN tenants t ON t.id = n.tenant_id
-      LEFT JOIN tenant_settings ts ON ts.tenant_id = n.tenant_id
       WHERE n.token = ${token}
       LIMIT 1
     `

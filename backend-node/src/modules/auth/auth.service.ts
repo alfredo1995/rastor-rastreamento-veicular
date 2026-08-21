@@ -86,14 +86,14 @@ export async function login(input: LoginInput): Promise<LoginOutput> {
   const idAsNumber = Number(user.id)
   const tenantIdAsNumber = user.tenant_id == null ? null : Number(user.tenant_id)
 
-  // Logo white-label do tenant (se ja configurou em /api/settings/logo)
+  // Logo white-label do tenant, gravado pelo Cadastro da Empresa.
   let tenantLogoUrl: string | null = null
   if (tenantIdAsNumber) {
-    const settings = await prisma.tenant_settings.findFirst({
-      where: { tenant_id: BigInt(tenantIdAsNumber) },
-      select: { empresa_logo_url: true },
+    const t = await prisma.tenants.findUnique({
+      where: { id: BigInt(tenantIdAsNumber) },
+      select: { logo_url: true },
     })
-    tenantLogoUrl = settings?.empresa_logo_url ?? null
+    tenantLogoUrl = t?.logo_url ?? null
   }
 
   const token = await encode({

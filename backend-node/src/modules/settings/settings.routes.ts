@@ -88,6 +88,25 @@ function tid(req: { auth?: { tenantId: number | null } }): number {
   return req.auth.tenantId
 }
 
+/**
+ * Campos que esta rota ainda grava em `tenant_settings`.
+ *
+ * Os `empresa_*` SAIRAM desta lista em 21/08/2026. Eles duplicavam, numa
+ * segunda tabela, a mesma empresa que ja existia em `tenants` — e nada
+ * mantinha as duas iguais. A geracao de contrato lia `tenants`; esta tela
+ * gravava em `tenant_settings`. Corrigir o CNPJ aqui nao mudava o CNPJ do
+ * contrato, sem aviso nenhum.
+ *
+ * Quem edita dados da empresa agora e o Cadastro da Empresa
+ * (`PUT /api/empresa`, modulo empresa/), que grava em `tenants`. Esta rota
+ * segue existindo para os parametros operacionais, que continuam morando aqui
+ * porque outros modulos ja os leem daqui em producao.
+ *
+ * `empresa_*` que chegar neste PUT e IGNORADO em silencio — nao 422 — porque
+ * o painel antigo pode estar em cache no navegador de alguem e enviar o
+ * formulario inteiro. Ignorar e melhor que recusar o salvamento todo; gravar
+ * seria pior que os dois, porque ressuscitaria a divergencia.
+ */
 const ALLOWED = [
   'timezone', 'moeda', 'dias_bloqueio', 'dias_notificacao',
   'texto_contrato', 'texto_fatura', 'texto_fatura_atraso',
@@ -95,6 +114,12 @@ const ALLOWED = [
   'hora_inicio_disparo', 'hora_fim_disparo',
   'chave_pix', 'pix_tipo', 'pix_beneficiario',
   'juros_atraso', 'multa_atraso',
+  'google_analytics_id', 'google_tag_manager_id',
+  'facebook_pixel_id', 'link_afiliado', 'newsletter_ativo',
+] as const
+
+/** Campos de empresa aceitos no corpo e descartados. Ver o comentario acima. */
+const APOSENTADOS = [
   'empresa_nome', 'empresa_nome_fantasia', 'empresa_cnpj',
   'empresa_ie', 'empresa_im',
   'empresa_cpf_responsavel', 'empresa_responsavel',
@@ -104,12 +129,12 @@ const ALLOWED = [
   'empresa_cep', 'empresa_endereco', 'empresa_numero',
   'empresa_complemento', 'empresa_bairro',
   'empresa_cidade', 'empresa_uf', 'empresa_pais',
-  'google_analytics_id', 'google_tag_manager_id',
-  'facebook_pixel_id', 'link_afiliado', 'newsletter_ativo',
 ] as const
 
 const updateSchema = z.object(
-  Object.fromEntries(ALLOWED.map((f) => [f, z.unknown().optional()])) as Record<string, z.ZodType<unknown>>
+  Object.fromEntries(
+    [...ALLOWED, ...APOSENTADOS].map((f) => [f, z.unknown().optional()])
+  ) as Record<string, z.ZodType<unknown>>
 )
 
 async function ensureExists(tenantId: bigint): Promise<void> {
@@ -198,10 +223,12 @@ settingsRouter.post('/settings/logo', upload.single('logo'), async (req, res, ne
     fs.writeFileSync(filepath, file.buffer)
     const url = `/uploads/logos/${filename}`
 
-    await ensureExists(tenantId)
-    await prisma.tenant_settings.updateMany({
-      where: { tenant_id: tenantId },
-      data: { empresa_logo_url: url, updated_at: new Date() },
+    // Grava em `tenants.logo_url` — mesmo lugar do resto do cadastro da
+    // empresa desde 21/08/2026. Antes ia para `tenant_settings.empresa_logo_url`,
+    // e quatro modulos liam de la; ver o comentario sobre ALLOWED acima.
+    await prisma.tenants.update({
+      where: { id: tenantId },
+      data: { logo_url: url, updated_at: new Date() },
     })
 
     success(res, { url, size: file.size, mime: file.mimetype }, 'Logo atualizado.')
@@ -219,9 +246,9 @@ settingsRouter.delete('/settings/logo', async (req, res, next) => {
       }
     } catch { /* ignora */ }
 
-    await prisma.tenant_settings.updateMany({
-      where: { tenant_id: tenantId },
-      data: { empresa_logo_url: null, updated_at: new Date() },
+    await prisma.tenants.update({
+      where: { id: tenantId },
+      data: { logo_url: null, updated_at: new Date() },
     })
 
     success(res, { url: null }, 'Logo removido.')

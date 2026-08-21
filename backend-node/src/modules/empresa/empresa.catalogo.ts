@@ -1,0 +1,658 @@
+/**
+ * Catalogo do Cadastro da Empresa — a fonte unica de verdade dos parametros.
+ *
+ * Cada parametro do sistema e declarado UMA vez aqui, com tipo, padrao,
+ * rotulo, onde mora e quem pode edita-lo. Dele saem, sem repeticao:
+ *
+ *   - a validacao do PUT (empresa.service monta o zod a partir daqui);
+ *   - o valor efetivo quando a empresa nao preencheu nada (`padrao`);
+ *   - a tela do painel (GET /empresa/catalogo devolve isto ao navegador);
+ *   - o diagnostico "o que falta para este modulo funcionar" (`exigidoPor`).
+ *
+ * Acrescentar um parametro e acrescentar uma entrada aqui. Nao ha segunda
+ * lista para lembrar de atualizar — e essa segunda lista esquecida foi
+ * exatamente o defeito que originou este arquivo: `tenants` e
+ * `tenant_settings` guardavam a MESMA empresa, a tela de Configuracoes
+ * gravava numa e a geracao de contrato lia da outra, entao corrigir o CNPJ na
+ * tela nao mudava o CNPJ do contrato e ninguem era avisado.
+ *
+ * Sobre `destino`: o cadastro e um so para quem usa, mas os valores continuam
+ * morando onde ja moravam, porque ha consumidores em producao lendo dali
+ * (invoices le `tenant_settings.multa_atraso`, o bot le `texto_bot_whatsapp`,
+ * a plataforma le `tenants.api_*`). Mover tudo de lugar seria trocar um
+ * problema real por um risco maior. O que NAO se admite mais e o mesmo fato
+ * em dois lugares — e disso o catalogo e o guarda: uma chave, um destino.
+ */
+
+/** Onde o valor deste campo e gravado. */
+export type Destino = 'tenants' | 'tenant_settings' | 'parametros'
+
+export type TipoCampo =
+  | 'texto'
+  | 'texto_longo'
+  | 'inteiro'
+  | 'decimal'
+  | 'booleano'
+  | 'selecao'
+  | 'email'
+  | 'url'
+  | 'hora'
+  | 'data'
+  | 'segredo'
+
+export interface OpcaoDeSelecao {
+  valor: string
+  rotulo: string
+}
+
+export interface CampoDoCatalogo {
+  chave: string
+  rotulo: string
+  tipo: TipoCampo
+  /** Onde grava. Herdado do grupo quando omitido. */
+  destino?: Destino
+  /** Texto curto abaixo do campo na tela. Diga o EFEITO, nao repita o rotulo. */
+  ajuda?: string
+  /** Valor usado quando a empresa nao preencheu. Vale para leitura E para o codigo. */
+  padrao?: unknown
+  opcoes?: OpcaoDeSelecao[]
+  min?: number
+  max?: number
+  /** maxlength — casado com o VarChar da coluna, quando ha coluna. */
+  tamanho?: number
+  mascara?: 'cnpj' | 'cpf' | 'cep' | 'telefone' | 'dinheiro' | 'percentual'
+  /** So o super_admin grava. Para o admin do tenant o campo aparece travado. */
+  restrito?: boolean
+  /**
+   * Modulos que dependem deste campo estar preenchido. Alimenta o diagnostico
+   * de prontidao — a resposta para "por que a nota nao sai?" sem abrir log.
+   */
+  exigidoPor?: ModuloDoSistema[]
+  /**
+   * A coluna e NOT NULL no banco. Apagar o campo devolve 422 em vez de
+   * estourar a constraint como erro 500 sem explicacao.
+   */
+  naoAceitaVazio?: boolean
+  /** Ocupa a linha inteira na tela. */
+  largo?: boolean
+}
+
+export interface GrupoDoCatalogo {
+  chave: string
+  rotulo: string
+  descricao: string
+  icone: string
+  destino: Destino
+  restrito?: boolean
+  campos: CampoDoCatalogo[]
+}
+
+/**
+ * Modulos cuja operacao depende de parametro do cadastro estar preenchido.
+ *
+ * A regua de cobranca NAO esta aqui de proposito: o que falta a ela sao passos
+ * em `dunning_steps` e uma integracao de envio, nada que se resolva neste
+ * cadastro. Lista-la daria um "pronto" verde para quem nao tem regua nenhuma —
+ * e um diagnostico que mente e pior que diagnostico nenhum.
+ */
+export type ModuloDoSistema =
+  | 'contratos'
+  | 'faturamento'
+  | 'nfse'
+  | 'pix'
+  | 'rastreamento'
+
+export const NOME_DO_MODULO: Record<ModuloDoSistema, string> = {
+  contratos: 'Geração de contratos',
+  faturamento: 'Faturamento',
+  nfse: 'Nota fiscal de serviço',
+  pix: 'Recebimento por PIX',
+  rastreamento: 'Sincronização com a plataforma',
+}
+
+const UFS = [
+  'AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG',
+  'PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO',
+].map((uf) => ({ valor: uf, rotulo: uf }))
+
+const SIM_NAO = [
+  { valor: '1', rotulo: 'Sim' },
+  { valor: '0', rotulo: 'Não' },
+]
+void SIM_NAO
+
+export const CATALOGO: GrupoDoCatalogo[] = [
+  // ────────────────────────────────────────────────────────────
+  {
+    chave: 'identificacao',
+    rotulo: 'Identificação',
+    descricao: 'Quem é a empresa nos documentos que ela emite.',
+    icone: '🏢',
+    destino: 'tenants',
+    campos: [
+      {
+        chave: 'empresa_nome', rotulo: 'Razão Social', tipo: 'texto', tamanho: 255,
+        ajuda: 'Sai nos contratos e nas notas. É o nome do CNPJ, não o comercial.',
+        exigidoPor: ['contratos', 'nfse', 'faturamento'], naoAceitaVazio: true, largo: true,
+      },
+      { chave: 'nome_fantasia', rotulo: 'Nome Fantasia', tipo: 'texto', tamanho: 255, largo: true },
+      {
+        chave: 'cnpj', rotulo: 'CNPJ', tipo: 'texto', tamanho: 20, mascara: 'cnpj',
+        exigidoPor: ['contratos', 'nfse', 'faturamento'], naoAceitaVazio: true,
+      },
+      {
+        chave: 'responsavel', rotulo: 'Responsável Legal', tipo: 'texto', tamanho: 255,
+        ajuda: 'Quem assina o contrato pela empresa.',
+        exigidoPor: ['contratos'],
+      },
+      {
+        chave: 'cpf_responsavel', rotulo: 'CPF do Responsável', tipo: 'texto', tamanho: 14,
+        mascara: 'cpf', exigidoPor: ['contratos'],
+      },
+      { chave: 'data_abertura', rotulo: 'Data de Abertura', tipo: 'data' },
+    ],
+  },
+
+  // ────────────────────────────────────────────────────────────
+  {
+    chave: 'endereco',
+    rotulo: 'Endereço',
+    descricao: 'Endereço da sede. Vai no cabeçalho do contrato e no prestador da nota.',
+    icone: '📍',
+    destino: 'tenants',
+    campos: [
+      { chave: 'cep', rotulo: 'CEP', tipo: 'texto', tamanho: 10, mascara: 'cep' },
+      {
+        chave: 'endereco', rotulo: 'Logradouro', tipo: 'texto', tamanho: 255, largo: true,
+        exigidoPor: ['contratos', 'nfse'],
+      },
+      { chave: 'numero', rotulo: 'Número', tipo: 'texto', tamanho: 20 },
+      { chave: 'complemento', rotulo: 'Complemento', tipo: 'texto', tamanho: 100 },
+      { chave: 'bairro', rotulo: 'Bairro', tipo: 'texto', tamanho: 255 },
+      { chave: 'cidade', rotulo: 'Cidade', tipo: 'texto', tamanho: 255, exigidoPor: ['contratos', 'nfse'] },
+      { chave: 'estado', rotulo: 'UF', tipo: 'selecao', opcoes: UFS, exigidoPor: ['contratos', 'nfse'] },
+      { chave: 'pais', rotulo: 'País', tipo: 'texto', tamanho: 50, padrao: 'Brasil' },
+    ],
+  },
+
+  // ────────────────────────────────────────────────────────────
+  {
+    chave: 'contato',
+    rotulo: 'Contato',
+    descricao: 'Por onde o cliente fala com a empresa — e de onde saem os envios.',
+    icone: '📞',
+    destino: 'tenants',
+    campos: [
+      {
+        chave: 'email', rotulo: 'E-mail Principal', tipo: 'email', tamanho: 255,
+        exigidoPor: ['contratos'], naoAceitaVazio: true,
+      },
+      {
+        chave: 'email_financeiro', rotulo: 'E-mail Financeiro', tipo: 'email', tamanho: 255,
+        ajuda: 'Recebe cópia das cobranças e retornos do gateway. Em branco, usa o principal.',
+      },
+      { chave: 'telefone', rotulo: 'Telefone', tipo: 'texto', tamanho: 20, mascara: 'telefone' },
+      {
+        chave: 'whatsapp', rotulo: 'WhatsApp', tipo: 'texto', tamanho: 20, mascara: 'telefone',
+        ajuda: 'Número que aparece para o cliente como remetente das mensagens.',
+      },
+      { chave: 'site', rotulo: 'Site', tipo: 'url', tamanho: 255 },
+      {
+        chave: 'logo_url', rotulo: 'Logo', tipo: 'texto', tamanho: 500, largo: true,
+        ajuda: 'Enviada em Configurações › Logo. Aparece no painel, no portal do cliente e no contrato.',
+      },
+    ],
+  },
+
+  // ────────────────────────────────────────────────────────────
+  {
+    chave: 'fiscal',
+    rotulo: 'Fiscal e Tributário',
+    descricao: 'Enquadramento e inscrições. Sem isto a NFS-e é recusada pela prefeitura.',
+    icone: '🧾',
+    destino: 'tenants',
+    campos: [
+      {
+        chave: 'inscricao_estadual', rotulo: 'Inscrição Estadual', tipo: 'texto', tamanho: 30,
+        ajuda: 'Use ISENTO quando a empresa não tiver.',
+      },
+      {
+        chave: 'inscricao_municipal', rotulo: 'Inscrição Municipal', tipo: 'texto', tamanho: 30,
+        ajuda: 'A prefeitura identifica o prestador por ela. Serviço não sai sem.',
+        exigidoPor: ['nfse'],
+      },
+      {
+        chave: 'regime_tributario', rotulo: 'Regime Tributário', tipo: 'selecao',
+        opcoes: [
+          { valor: 'simples_nacional', rotulo: 'Simples Nacional' },
+          { valor: 'lucro_presumido', rotulo: 'Lucro Presumido' },
+          { valor: 'lucro_real', rotulo: 'Lucro Real' },
+          { valor: 'mei', rotulo: 'MEI' },
+        ],
+        // Sem padrao de proposito, embora Simples Nacional seja o caso comum.
+        // O regime define a tributacao da nota: presumir errado nao gera tela
+        // em branco, gera nota emitida sob o regime errado — que se corrige
+        // com a prefeitura, nao com um F5. Melhor a pendencia aparecer.
+        exigidoPor: ['nfse'],
+      },
+      {
+        chave: 'cnae', rotulo: 'CNAE Principal', tipo: 'texto', tamanho: 20,
+        ajuda: 'Rastreamento de veículos costuma ser 8020-0/01.',
+      },
+      {
+        chave: 'optante_simples', rotulo: 'Optante pelo Simples', tipo: 'booleano',
+        destino: 'parametros', padrao: true,
+      },
+      {
+        chave: 'emitir_nota_automatica', rotulo: 'Emitir nota ao confirmar pagamento',
+        tipo: 'booleano', destino: 'parametros', padrao: false,
+        ajuda: 'Com isto ligado, a nota sai sozinha quando a fatura é baixada.',
+      },
+    ],
+  },
+
+  // ────────────────────────────────────────────────────────────
+  {
+    chave: 'financeiro',
+    rotulo: 'Financeiro',
+    descricao: 'Encargos de atraso e dados de recebimento.',
+    icone: '💰',
+    destino: 'tenant_settings',
+    campos: [
+      {
+        chave: 'multa_atraso', rotulo: 'Multa por Atraso (%)', tipo: 'decimal',
+        min: 0, max: 100, padrao: 2, mascara: 'percentual',
+        ajuda: 'Percentual único aplicado uma vez sobre o valor da fatura vencida.',
+      },
+      {
+        chave: 'juros_atraso', rotulo: 'Juros (%)', tipo: 'decimal',
+        min: 0, max: 100, padrao: 1, mascara: 'percentual',
+        ajuda: 'Cobrado por mês de atraso, arredondando o mês para cima.',
+      },
+      {
+        chave: 'tolerancia_atraso_dias', rotulo: 'Carência antes dos encargos (dias)',
+        tipo: 'inteiro', destino: 'parametros', min: 0, max: 60, padrao: 0,
+        ajuda: 'Dias após o vencimento em que ainda não há multa nem juros.',
+      },
+      {
+        chave: 'desconto_pontualidade', rotulo: 'Desconto por Pontualidade (%)',
+        tipo: 'decimal', destino: 'parametros', min: 0, max: 100, padrao: 0,
+        mascara: 'percentual',
+      },
+      {
+        chave: 'desconto_pontualidade_dias', rotulo: 'Antecedência p/ o desconto (dias)',
+        tipo: 'inteiro', destino: 'parametros', min: 0, max: 60, padrao: 0,
+      },
+      {
+        chave: 'chave_pix', rotulo: 'Chave PIX', tipo: 'texto', tamanho: 255,
+        exigidoPor: ['pix'], largo: true,
+      },
+      {
+        chave: 'pix_tipo', rotulo: 'Tipo da Chave', tipo: 'selecao',
+        opcoes: [
+          { valor: 'cpf', rotulo: 'CPF' },
+          { valor: 'cnpj', rotulo: 'CNPJ' },
+          { valor: 'email', rotulo: 'E-mail' },
+          { valor: 'telefone', rotulo: 'Telefone' },
+          { valor: 'aleatoria', rotulo: 'Aleatória' },
+        ],
+        exigidoPor: ['pix'],
+      },
+      { chave: 'pix_beneficiario', rotulo: 'Beneficiário', tipo: 'texto', tamanho: 255, exigidoPor: ['pix'] },
+      { chave: 'banco_nome', rotulo: 'Banco', tipo: 'texto', destino: 'parametros', tamanho: 100 },
+      { chave: 'banco_agencia', rotulo: 'Agência', tipo: 'texto', destino: 'parametros', tamanho: 20 },
+      { chave: 'banco_conta', rotulo: 'Conta', tipo: 'texto', destino: 'parametros', tamanho: 30 },
+      { chave: 'banco_titular', rotulo: 'Titular', tipo: 'texto', destino: 'parametros', tamanho: 255, largo: true },
+    ],
+  },
+
+  // ────────────────────────────────────────────────────────────
+  {
+    chave: 'cobranca',
+    rotulo: 'Cobrança e Planos',
+    descricao: 'O que o sistema assume ao criar uma fatura quando ninguém diz o contrário.',
+    icone: '📄',
+    destino: 'parametros',
+    campos: [
+      {
+        chave: 'dia_vencimento_padrao', rotulo: 'Dia de Vencimento', tipo: 'inteiro',
+        min: 1, max: 31, padrao: 10,
+        ajuda: 'Dia do mês sugerido ao cadastrar cliente e ao gerar a fatura recorrente.',
+      },
+      {
+        chave: 'periodicidade_padrao', rotulo: 'Periodicidade', tipo: 'selecao',
+        opcoes: [
+          { valor: 'mensal', rotulo: 'Mensal' },
+          { valor: 'bimestral', rotulo: 'Bimestral' },
+          { valor: 'trimestral', rotulo: 'Trimestral' },
+          { valor: 'semestral', rotulo: 'Semestral' },
+          { valor: 'anual', rotulo: 'Anual' },
+        ],
+        padrao: 'mensal',
+      },
+      {
+        chave: 'forma_pagamento_padrao', rotulo: 'Forma de Pagamento', tipo: 'selecao',
+        opcoes: [
+          { valor: 'boleto', rotulo: 'Boleto' },
+          { valor: 'pix', rotulo: 'PIX' },
+          { valor: 'cartao', rotulo: 'Cartão' },
+          { valor: 'dinheiro', rotulo: 'Dinheiro' },
+          { valor: 'transferencia', rotulo: 'Transferência' },
+        ],
+        padrao: 'boleto',
+      },
+      {
+        chave: 'carencia_primeira_fatura_dias', rotulo: 'Carência da 1ª fatura (dias)',
+        tipo: 'inteiro', min: 0, max: 180, padrao: 0,
+        ajuda: 'Prazo após a instalação antes da primeira cobrança.',
+      },
+      {
+        chave: 'gerar_fatura_automatica', rotulo: 'Gerar faturas automaticamente',
+        tipo: 'booleano', padrao: false,
+      },
+      {
+        chave: 'dias_antecedencia_geracao', rotulo: 'Gerar com antecedência de (dias)',
+        tipo: 'inteiro', min: 0, max: 60, padrao: 5,
+      },
+      {
+        chave: 'enviar_fatura_por', rotulo: 'Enviar a fatura por', tipo: 'selecao',
+        opcoes: [
+          { valor: 'nenhum', rotulo: 'Não enviar' },
+          { valor: 'whatsapp', rotulo: 'WhatsApp' },
+          { valor: 'email', rotulo: 'E-mail' },
+          { valor: 'ambos', rotulo: 'WhatsApp e E-mail' },
+        ],
+        padrao: 'nenhum',
+      },
+      {
+        chave: 'permitir_pagamento_parcial', rotulo: 'Aceitar pagamento parcial',
+        tipo: 'booleano', padrao: false,
+      },
+      {
+        chave: 'valor_instalacao_padrao', rotulo: 'Valor de Instalação (R$)',
+        tipo: 'decimal', min: 0, padrao: 0, mascara: 'dinheiro',
+      },
+      {
+        chave: 'valor_mensalidade_padrao', rotulo: 'Mensalidade Sugerida (R$)',
+        tipo: 'decimal', min: 0, padrao: 0, mascara: 'dinheiro',
+      },
+    ],
+  },
+
+  // ────────────────────────────────────────────────────────────
+  {
+    chave: 'contratos',
+    rotulo: 'Contratos',
+    descricao: 'Cláusulas que variam por empresa e entram no contrato gerado.',
+    icone: '📝',
+    destino: 'parametros',
+    campos: [
+      {
+        chave: 'vigencia_meses', rotulo: 'Vigência (meses)', tipo: 'inteiro',
+        min: 1, max: 120, padrao: 12,
+      },
+      { chave: 'renovacao_automatica', rotulo: 'Renovação automática', tipo: 'booleano', padrao: true },
+      {
+        chave: 'multa_rescisoria_percent', rotulo: 'Multa Rescisória (%)', tipo: 'decimal',
+        min: 0, max: 100, padrao: 0, mascara: 'percentual',
+        ajuda: 'Percentual sobre as parcelas restantes em caso de cancelamento antes do prazo.',
+      },
+      {
+        chave: 'aviso_previo_dias', rotulo: 'Aviso Prévio (dias)', tipo: 'inteiro',
+        min: 0, max: 180, padrao: 30,
+      },
+      {
+        chave: 'foro_comarca', rotulo: 'Foro / Comarca', tipo: 'texto', tamanho: 255,
+        // Sem `exigidoPor`: em branco o contrato usa a cidade da empresa, que e
+        // o que a lei ja presumiria. Cobrar preenchimento viraria pendencia
+        // permanente para quem esta satisfeito com o padrao.
+        ajuda: 'Comarca eleita para dirimir dúvidas. Em branco, usa a cidade da empresa.',
+        largo: true,
+      },
+      { chave: 'exigir_testemunhas', rotulo: 'Exigir testemunhas', tipo: 'booleano', padrao: false },
+      {
+        chave: 'validade_link_assinatura_dias', rotulo: 'Validade do link de assinatura (dias)',
+        tipo: 'inteiro', min: 1, max: 365, padrao: 30,
+        ajuda: 'Depois disso o link enviado ao cliente para de abrir.',
+      },
+      {
+        chave: 'texto_contrato', rotulo: 'Observações padrão do contrato', tipo: 'texto_longo',
+        destino: 'tenant_settings', largo: true,
+      },
+    ],
+  },
+
+  // ────────────────────────────────────────────────────────────
+  {
+    chave: 'ordens_servico',
+    rotulo: 'Ordens de Serviço',
+    descricao: 'O que o instalador é obrigado a registrar antes de finalizar.',
+    icone: '🔧',
+    destino: 'parametros',
+    campos: [
+      {
+        chave: 'prefixo_numeracao', rotulo: 'Prefixo da numeração', tipo: 'texto', tamanho: 10,
+        padrao: 'OS', ajuda: 'Exemplo: OS-000123.',
+      },
+      {
+        chave: 'prazo_padrao_horas', rotulo: 'Prazo de atendimento (horas)', tipo: 'inteiro',
+        min: 1, max: 2160, padrao: 48,
+      },
+      { chave: 'exigir_checklist', rotulo: 'Exigir checklist preenchido', tipo: 'booleano', padrao: false },
+      {
+        chave: 'minimo_fotos', rotulo: 'Mínimo de fotos', tipo: 'inteiro', min: 0, max: 20, padrao: 0,
+        ajuda: 'Zero libera finalizar sem foto. A foto é a prova da instalação em disputa com o cliente.',
+      },
+      {
+        chave: 'exigir_assinatura_cliente', rotulo: 'Exigir assinatura do cliente',
+        tipo: 'booleano', padrao: false,
+      },
+      {
+        chave: 'exigir_geolocalizacao', rotulo: 'Exigir localização no encerramento',
+        tipo: 'booleano', padrao: false,
+      },
+      {
+        chave: 'permitir_finalizar_sem_itens', rotulo: 'Permitir finalizar sem itens',
+        tipo: 'booleano', padrao: true,
+      },
+      { chave: 'notificar_cliente_abertura', rotulo: 'Avisar o cliente na abertura', tipo: 'booleano', padrao: false },
+      { chave: 'notificar_cliente_conclusao', rotulo: 'Avisar o cliente na conclusão', tipo: 'booleano', padrao: false },
+      {
+        chave: 'garantia_instalacao_dias', rotulo: 'Garantia da instalação (dias)',
+        tipo: 'inteiro', min: 0, max: 3650, padrao: 90,
+      },
+    ],
+  },
+
+  // ────────────────────────────────────────────────────────────
+  {
+    chave: 'operacional',
+    rotulo: 'Operacional',
+    descricao: 'Fuso, moeda e janelas de disparo automático.',
+    icone: '⚙️',
+    destino: 'tenant_settings',
+    campos: [
+      {
+        chave: 'timezone', rotulo: 'Fuso Horário', tipo: 'texto', tamanho: 255,
+        padrao: 'America/Sao_Paulo',
+        ajuda: 'Define a hora que o cliente vê e a hora em que os disparos acontecem.',
+      },
+      { chave: 'moeda', rotulo: 'Moeda', tipo: 'texto', tamanho: 5, padrao: 'BRL' },
+      {
+        chave: 'dias_notificacao', rotulo: 'Avisar vencimento com (dias)', tipo: 'inteiro',
+        min: 0, max: 60, padrao: 3,
+      },
+      {
+        chave: 'dias_bloqueio', rotulo: 'Bloquear após (dias de atraso)', tipo: 'inteiro',
+        min: 0, max: 180, padrao: 15,
+        ajuda: 'Zero desliga o bloqueio automático.',
+      },
+      { chave: 'hora_inicio_disparo', rotulo: 'Disparos a partir de', tipo: 'hora', padrao: '08:00' },
+      { chave: 'hora_fim_disparo', rotulo: 'Disparos até', tipo: 'hora', padrao: '20:00' },
+    ],
+  },
+
+  // ────────────────────────────────────────────────────────────
+  {
+    chave: 'comunicacao',
+    rotulo: 'Comunicação',
+    descricao: 'Textos que o cliente recebe. Aceitam as mesmas variáveis do contrato.',
+    icone: '💬',
+    destino: 'tenant_settings',
+    campos: [
+      { chave: 'texto_fatura', rotulo: 'Mensagem da fatura', tipo: 'texto_longo', largo: true },
+      { chave: 'texto_fatura_atraso', rotulo: 'Mensagem de fatura em atraso', tipo: 'texto_longo', largo: true },
+      { chave: 'bot_whatsapp_ativo', rotulo: 'Bot do WhatsApp ativo', tipo: 'booleano', padrao: false },
+      { chave: 'texto_bot_whatsapp', rotulo: 'Resposta automática do bot', tipo: 'texto_longo', largo: true },
+    ],
+  },
+
+  // ────────────────────────────────────────────────────────────
+  {
+    chave: 'marketing',
+    rotulo: 'Marketing',
+    descricao: 'Rastreadores de audiência do site e do portal do cliente.',
+    icone: '📣',
+    destino: 'tenant_settings',
+    campos: [
+      { chave: 'google_analytics_id', rotulo: 'Google Analytics', tipo: 'texto', tamanho: 50 },
+      { chave: 'google_tag_manager_id', rotulo: 'Google Tag Manager', tipo: 'texto', tamanho: 50 },
+      { chave: 'facebook_pixel_id', rotulo: 'Facebook Pixel', tipo: 'texto', tamanho: 50 },
+      { chave: 'link_afiliado', rotulo: 'Link de Afiliado', tipo: 'texto', tamanho: 500, largo: true },
+      { chave: 'newsletter_ativo', rotulo: 'Newsletter ativa', tipo: 'booleano', padrao: false },
+    ],
+  },
+
+  // ────────────────────────────────────────────────────────────
+  {
+    chave: 'plataforma',
+    rotulo: 'Plataforma de Rastreamento',
+    descricao: 'Credencial do TrackMax/Traccar de onde vêm os veículos e as posições.',
+    icone: '🛰️',
+    destino: 'tenants',
+    restrito: true,
+    campos: [
+      {
+        chave: 'modo_operacao', rotulo: 'Modo', tipo: 'selecao', restrito: true,
+        opcoes: [
+          { valor: 'manual', rotulo: 'Manual — cadastro digitado no RASTOR' },
+          { valor: 'api', rotulo: 'API — sincroniza com a plataforma' },
+        ],
+        padrao: 'manual',
+      },
+      {
+        chave: 'api_plataforma', rotulo: 'Plataforma', tipo: 'selecao', restrito: true,
+        opcoes: [
+          { valor: 'trackmax', rotulo: 'TrackMax' },
+          { valor: 'traccar', rotulo: 'Traccar' },
+        ],
+        exigidoPor: ['rastreamento'],
+      },
+      { chave: 'api_url', rotulo: 'URL do Servidor', tipo: 'url', tamanho: 255, restrito: true, exigidoPor: ['rastreamento'], largo: true },
+      { chave: 'api_porta', rotulo: 'Porta', tipo: 'texto', tamanho: 10, restrito: true },
+      { chave: 'api_email', rotulo: 'Usuário / E-mail', tipo: 'texto', tamanho: 255, restrito: true, exigidoPor: ['rastreamento'] },
+      { chave: 'api_senha', rotulo: 'Senha', tipo: 'segredo', tamanho: 255, restrito: true, exigidoPor: ['rastreamento'] },
+      { chave: 'api_token', rotulo: 'Token', tipo: 'segredo', tamanho: 255, restrito: true },
+      {
+        chave: 'api_verify_tls', rotulo: 'Validar certificado TLS', tipo: 'booleano',
+        restrito: true, padrao: true,
+        ajuda: 'Desligue apenas para servidor com certificado próprio. Desligado, a conexão aceita qualquer certificado.',
+      },
+    ],
+  },
+
+  // ────────────────────────────────────────────────────────────
+  {
+    chave: 'assinatura',
+    rotulo: 'Plano e Situação',
+    descricao: 'Contrato da empresa com a plataforma. Só o administrador do RASTOR altera.',
+    icone: '🎫',
+    destino: 'tenants',
+    restrito: true,
+    campos: [
+      { chave: 'platform_plan_id', rotulo: 'Plano da Plataforma', tipo: 'inteiro', restrito: true },
+      {
+        chave: 'status', rotulo: 'Situação', tipo: 'selecao', restrito: true,
+        opcoes: [
+          { valor: 'ativo', rotulo: 'Ativo' },
+          { valor: 'suspenso', rotulo: 'Suspenso' },
+          { valor: 'cancelado', rotulo: 'Cancelado' },
+          { valor: 'inativo', rotulo: 'Inativo' },
+        ],
+        padrao: 'ativo',
+      },
+      { chave: 'dns_rastor', rotulo: 'Domínio próprio', tipo: 'texto', tamanho: 255, restrito: true, largo: true },
+    ],
+  },
+]
+
+// ────────────────────────────────────────────────────────────
+// Indices derivados — montados uma vez, na carga do modulo.
+// ────────────────────────────────────────────────────────────
+
+export interface CampoResolvido extends CampoDoCatalogo {
+  destino: Destino
+  grupo: string
+  restrito: boolean
+}
+
+/**
+ * Todos os campos, com `destino` e `restrito` ja herdados do grupo.
+ *
+ * Falha na carga se houver chave repetida. Chave duplicada em destinos
+ * diferentes recria exatamente o defeito que este catalogo existe para
+ * impedir — e um erro que so aparece meses depois, quando alguem nota que
+ * gravar num lugar nao muda o outro. Melhor o processo nao subir.
+ */
+export const CAMPOS: CampoResolvido[] = (() => {
+  const vistos = new Map<string, string>()
+  const lista: CampoResolvido[] = []
+  for (const grupo of CATALOGO) {
+    for (const campo of grupo.campos) {
+      const anterior = vistos.get(campo.chave)
+      if (anterior) {
+        throw new Error(
+          `Catalogo da empresa: chave "${campo.chave}" declarada em "${anterior}" e "${grupo.chave}". ` +
+          'Uma chave, um destino — ver o comentario no topo de empresa.catalogo.ts.'
+        )
+      }
+      vistos.set(campo.chave, grupo.chave)
+      lista.push({
+        ...campo,
+        destino: campo.destino ?? grupo.destino,
+        grupo: grupo.chave,
+        restrito: campo.restrito ?? grupo.restrito ?? false,
+      })
+    }
+  }
+  return lista
+})()
+
+export const CAMPO_POR_CHAVE: Map<string, CampoResolvido> = new Map(
+  CAMPOS.map((c) => [c.chave, c])
+)
+
+export function camposDoDestino(destino: Destino): CampoResolvido[] {
+  return CAMPOS.filter((c) => c.destino === destino)
+}
+
+/** Padroes do catalogo, por chave. So entram chaves que declaram `padrao`. */
+export const PADROES: Record<string, unknown> = Object.fromEntries(
+  CAMPOS.filter((c) => c.padrao !== undefined).map((c) => [c.chave, c.padrao])
+)
+
+/** Chaves cujo valor nunca volta em texto claro para o navegador. */
+export const SEGREDOS: string[] = CAMPOS.filter((c) => c.tipo === 'segredo').map((c) => c.chave)
+
+/** Modulo -> chaves que ele exige preenchidas. */
+export const EXIGENCIAS: Record<ModuloDoSistema, string[]> = (() => {
+  const mapa = {} as Record<ModuloDoSistema, string[]>
+  for (const modulo of Object.keys(NOME_DO_MODULO) as ModuloDoSistema[]) mapa[modulo] = []
+  for (const campo of CAMPOS) {
+    for (const modulo of campo.exigidoPor ?? []) mapa[modulo].push(campo.chave)
+  }
+  return mapa
+})()
+
+/** Chaves cuja coluna e NOT NULL — apagar devolve 422, nao erro 500. */
+export const NAO_ACEITAM_VAZIO: string[] = CAMPOS.filter((c) => c.naoAceitaVazio).map((c) => c.chave)

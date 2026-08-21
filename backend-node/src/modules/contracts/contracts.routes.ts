@@ -11,6 +11,7 @@ import { success, paginated, errors } from '../../core/response.js'
 import { limitarRotaPublica, LIMITES } from '../../middleware/public-rate-limit.js'
 import { ipDoCliente } from '../../core/ip-do-cliente.js'
 import { contem } from '../../core/busca.js'
+import { parametros, variaveisDaEmpresa } from '../empresa/empresa.parametros.js'
 
 // ============================================================
 // ROUTES PUBLICAS (/contracts/sign/:token) - sem auth
@@ -259,7 +260,15 @@ contractsRouter.post('/contracts/:id/generate', async (req, res, next) => {
       orderBy: { id: 'asc' },
     })
 
-    const tenant = await prisma.tenants.findUnique({ where: { id: BigInt(tenantId) } })
+    // Dados da empresa e clausulas parametrizaveis vem do Cadastro da Empresa.
+    //
+    // Antes, o contrato conhecia da empresa exatamente DOIS campos, lidos de
+    // `tenants`: nome e CNPJ. Endereco, inscricoes, responsavel e foro nao
+    // entravam, e quem preenchia a secao "Minha Empresa" da tela de
+    // Configuracoes gravava em `tenant_settings.empresa_*` — outra tabela, que
+    // esta geracao nunca leu. Corrigir o CNPJ na tela nao mudava o CNPJ do
+    // contrato, e nada avisava.
+    const varsEmpresa = await variaveisDaEmpresa(tenantId)
 
     const meses = ['janeiro','fevereiro','marco','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro']
     const today = new Date()
@@ -286,10 +295,11 @@ contractsRouter.post('/contracts/:id/generate', async (req, res, next) => {
       '{veiculo_ano}': vehicle?.ano ?? '',
       '{veiculo_cor}': vehicle?.cor ?? '',
       '{chassi}': vehicle?.chassi ?? '',
-      '{empresa_nome}': tenant?.empresa_nome ?? '',
-      '{empresa_cnpj}': tenant?.cnpj ?? '',
       '{data_atual}': dataAtual,
       '{data_extenso}': dataExtenso,
+      // Por ultimo para que um dado da empresa nunca seja sobrescrito por
+      // homonimo do cliente ou do veiculo.
+      ...varsEmpresa,
     }
 
     let conteudo = template.conteudo
@@ -298,7 +308,13 @@ contractsRouter.post('/contracts/:id/generate', async (req, res, next) => {
     }
 
     const token = randomBytes(32).toString('hex')
-    const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
+    // Validade do link de assinatura: era 30 dias escritos aqui, iguais para
+    // toda empresa. Quem vende contrato que o cliente assina no ato quer um
+    // link curto; quem depende de despachante quer mais folga. Agora e
+    // parametro do cadastro, com 30 dias de padrao.
+    const { validade_link_assinatura_dias: diasDeValidade } =
+      await parametros(tenantId, ['validade_link_assinatura_dias'])
+    const expiresAt = new Date(Date.now() + Number(diasDeValidade) * 24 * 60 * 60 * 1000)
 
     const contract = await prisma.contracts.create({
       data: {

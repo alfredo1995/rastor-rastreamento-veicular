@@ -37,17 +37,13 @@ referralsPublicRouter.get('/portal/indique/:code', async (req, res, next) => {
     // Pega nome do tenant pra branding
     const tenant = await prisma.tenants.findUnique({
       where: { id: indicador.tenant_id },
-      select: { empresa_nome: true },
-    })
-    const settings = await prisma.tenant_settings.findFirst({
-      where: { tenant_id: indicador.tenant_id },
-      select: { empresa_logo_url: true },
+      select: { empresa_nome: true, logo_url: true },
     })
     success(res, {
       codigo: code,
       indicador_nome: indicador.nome,
       tenant_nome: tenant?.empresa_nome ?? 'RASTOR',
-      tenant_logo_url: settings?.empresa_logo_url ?? null,
+      tenant_logo_url: tenant?.logo_url ?? null,
     })
   } catch (e) { next(e) }
 })
