@@ -4,6 +4,33 @@ description: Estado da conversa, mudancas recentes, proximos passos pendentes. A
 type: project
 ---
 
+# >>> PRIMEIRA COISA A FAZER EM 22/08/2026 <<<
+
+**Conferir se a sincronizacao das 04:00 rodou.** Uma mensagem chega no Telegram
+as 04:15 — mas ela so resume, e o objetivo aqui e provar que o registro do
+agendador sobrevive ao restart (era o defeito de 21/08).
+
+```
+ssh rastor-tec "cd /opt/rastor && docker compose exec -T postgres psql -U rastor -d rastor -c \
+  \"SELECT nome, dia_atendido, concluido_em, ok, LEFT(resultado,160) FROM job_runs \
+    WHERE nome='sync-cadastros' ORDER BY concluido_em DESC LIMIT 3;\""
+```
+
+**O que esperar:** uma linha com `dia_atendido = 2026-08-22` e `concluido_em`
+por volta de 07:00 UTC (04:00 BRT). Ao lado, a de 21/08 12:45 — que foi o
+teste manual pedido, nao a rodada normal.
+
+**Se nao houver linha de 22/08:** o job nao rodou. Olhar
+`WORKER_SYNC_CADASTROS` no `.env`, o log do container (`job sync-cadastros`) e
+a credencial da plataforma.
+
+O cron da conferencia (`/etc/cron.d/rastor-conferencia-sync`) **se apaga
+sozinho** depois de rodar — se ele ainda estiver la, nao executou.
+
+Apagar esta secao depois de conferir.
+
+---
+
 # Sessao 2026-08-21 - O relogio, e o vigia que estava cego
 
 ## O que o CEO viu
