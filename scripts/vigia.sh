@@ -68,7 +68,11 @@ case "$SAUDE" in
 esac
 
 # 2. Painel
-CODIGO="$(curl -s -m 15 -o /dev/null -w '%{http_code}' "$URL/" 2>/dev/null || echo 000)"
+# `|| true`, e nao `|| echo 000`: quando o curl falha ele JA imprimiu o 000 do
+# `-w`, e o echo grudava um segundo — o alerta saia dizendo "HTTP 000000", que
+# nao e codigo nenhum e faz duvidar do resto da mensagem.
+CODIGO="$(curl -s -m 15 -o /dev/null -w '%{http_code}' "$URL/" 2>/dev/null || true)"
+[ -n "$CODIGO" ] || CODIGO=000
 [ "$CODIGO" = "200" ] || anotar "painel devolveu HTTP $CODIGO"
 
 # 3. Containers
