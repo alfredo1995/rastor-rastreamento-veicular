@@ -74,7 +74,24 @@ export default function Integrations() {
     carregar().finally(() => setLoading(false))
   }, [carregar])
 
-  const linhaWhats = linhas.find(l => l.tipo === 'whatsapp') || null
+  // Cada cartao le a MESMA fonte que o servico correspondente le na hora de
+  // trabalhar. Levantado em 21/08/2026, servico por servico:
+  //
+  //   whatsapp  -> tenant_integrations           (provedor.ts)
+  //   smtp      -> tenant_integrations           (email-service.ts)
+  //   sms       -> tenant_integrations           (sms-service.ts)
+  //   asaas     -> tenant_integrations, e SO se faltar cai em tenants.integ_billing_*
+  //   traccar   -> tenants.api_*, e SO se faltar cai em tenant_integrations
+  //
+  // Os cartoes de SMTP e SMS liam `tenants.integ_smtp_*` / `integ_sms_*`, que
+  // NENHUM servico consulta: diriam "nao configurado" para uma empresa com o
+  // e-mail funcionando, e "configurado" para uma que nao envia nada. Mesmo
+  // defeito que o cartao do WhatsApp tinha.
+  const porTipo = (t) => linhas.find(l => l.tipo === t) || null
+  const linhaWhats = porTipo('whatsapp')
+  const linhaSmtp = porTipo('smtp')
+  const linhaSms = porTipo('sms')
+  const linhaAsaas = porTipo('asaas')
   const cfgWhats = (() => {
     try { return linhaWhats?.config_extra ? JSON.parse(linhaWhats.config_extra) : {} } catch { return {} }
   })()
@@ -188,46 +205,58 @@ export default function Integrations() {
       titulo: 'Pagamento',
       icon: '$',
       color: 'var(--color-green)',
-      status: settings?.integ_billing_tipo ? `${settings.integ_billing_tipo}` : 'não configurado',
-      fields: [
-        { label: 'Gateway', value: settings?.integ_billing_tipo?.toUpperCase() },
-        { label: 'URL', value: settings?.integ_billing_url },
-        { label: 'Token', value: settings?.integ_billing_token_configurado ? '••••••••' : null },
-      ],
+      // `carregarConfigAsaas` tenta `tenant_integrations` e SO cai nas colunas
+      // antigas se nao achar. A tela segue a mesma ordem e diz de onde veio —
+      // sem isso, uma empresa com configuracao nos DOIS lugares nao teria como
+      // saber qual esta valendo.
+      status: linhaAsaas ? 'asaas' : (settings?.integ_billing_tipo || 'não configurado'),
+      fields: linhaAsaas
+        ? [
+            { label: 'Gateway', value: 'ASAAS' },
+            { label: 'URL', value: linhaAsaas.url },
+            { label: 'Origem', value: 'integrações' },
+          ]
+        : [
+            { label: 'Gateway', value: settings?.integ_billing_tipo?.toUpperCase() },
+            { label: 'URL', value: settings?.integ_billing_url },
+            { label: 'Token', value: settings?.integ_billing_token_configurado ? '••••••••' : null },
+            { label: 'Origem', value: settings?.integ_billing_tipo ? 'cadastro da empresa' : null },
+          ],
     },
     {
       titulo: 'Servidor de E-mail (SMTP)',
       icon: '@',
       color: '#3498DB',
-      status: settings?.integ_smtp_host ? 'configurado' : 'não configurado',
+      // `email-service.ts` le SO `tenant_integrations` (tipo 'smtp') e exige
+      // `url`; sem ela devolve null e nenhum e-mail sai.
+      status: linhaSmtp ? (linhaSmtp.status === 'ativo' ? 'configurado' : 'inativo') : 'não configurado',
       usage: stats?.email_enviados,
       usageLabel: 'e-mails enviados',
       fields: [
-        { label: 'Host', value: settings?.integ_smtp_host },
-        { label: 'Porta', value: settings?.integ_smtp_porta },
-        { label: 'Usuário', value: settings?.integ_smtp_usuario },
-        { label: 'Criptografia', value: settings?.integ_smtp_criptografia?.toUpperCase() },
-        { label: 'Remetente', value: settings?.integ_smtp_remetente },
+        { label: 'Servidor', value: linhaSmtp?.url },
+        { label: 'Usuário', value: linhaSmtp?.usuario },
       ],
     },
     {
       titulo: 'SMS',
       icon: 'S',
       color: '#FF6B35',
-      status: settings?.integ_sms_provedor ? `${settings.integ_sms_provedor}` : 'não configurado',
+      // `sms-service.ts` le SO `tenant_integrations` (tipo 'sms').
+      status: linhaSms ? (linhaSms.status === 'ativo' ? 'configurado' : 'inativo') : 'não configurado',
       usage: stats?.sms_enviados,
       usageLabel: 'SMS enviados',
       fields: [
-        { label: 'Provedor', value: settings?.integ_sms_provedor?.toUpperCase() },
-        { label: 'URL', value: settings?.integ_sms_url },
-        { label: 'Token', value: settings?.integ_sms_token_configurado ? '••••••••' : null },
-        { label: 'Remetente', value: settings?.integ_sms_remetente },
+        { label: 'URL', value: linhaSms?.url },
+        { label: 'Usuário', value: linhaSms?.usuario },
       ],
     },
     {
       titulo: 'Plataforma de Rastreamento',
       icon: 'R',
       color: 'var(--color-blue)',
+      // Aqui a ordem e a INVERSA das outras: `TraccarClientFactory` olha
+      // `tenants.api_*` primeiro e so entao `tenant_integrations`. Ler a tabela
+      // de integracoes aqui mostraria uma configuracao que nao esta em uso.
       status: settings?.api_plataforma ? `${settings.api_plataforma}` : settings?.modo_operacao === 'api' ? 'pendente' : 'manual',
       fields: [
         { label: 'Modo', value: settings?.modo_operacao?.toUpperCase() },

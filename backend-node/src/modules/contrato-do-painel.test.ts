@@ -150,8 +150,10 @@ const CONTRATOS: Contrato[] = [
   },
   {
     rota: '/api/integrations',
-    lidoPor: 'Integrations.jsx — o cartao do WhatsApp',
-    camposDoItem: ['id', 'tipo', 'url', 'session_id', 'config_extra', 'status'],
+    lidoPor: 'Integrations.jsx — os cartoes de WhatsApp, SMTP, SMS e Pagamento',
+    // `usuario` entrou em 21/08 junto com os cartoes de SMTP e SMS, que
+    // passaram a ler a mesma fonte que os servicos leem.
+    camposDoItem: ['id', 'tipo', 'url', 'usuario', 'session_id', 'config_extra', 'status'],
   },
   {
     rota: '/api/clients',
