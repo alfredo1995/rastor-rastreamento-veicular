@@ -22,6 +22,7 @@
 2026-08-21-cadastro-central-da-empresa.sql
 2026-08-21-historico-de-rodadas-do-agendador.sql
 2026-08-21-last-positions-indice-que-nao-serve.sql
+2026-08-21-precos-planos-e-pacotes.sql
 2026-08-21-vehicles-indices-em-duplicidade.sql
 antes-do-push/01-vehicles-sem-placa-deixa-de-ser-gerada.sql
 repetiveis/01-email-sem-diferenciar-maiuscula.sql

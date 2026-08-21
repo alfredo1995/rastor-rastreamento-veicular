@@ -55,6 +55,7 @@ import { clientPortalRouter } from './modules/client-portal/client-portal.routes
 import { webhooksRouter } from './modules/webhooks/webhooks.routes.js'
 import { settingsRouter } from './modules/settings/settings.routes.js'
 import { empresaRouter, empresaAdminRouter } from './modules/empresa/empresa.routes.js'
+import { precosRouter } from './modules/precos/precos.routes.js'
 import { integrationsRouter } from './modules/integrations/integrations.routes.js'
 import { reportsRouter } from './modules/reports/reports.routes.js'
 import { bulkImportRouter } from './modules/bulk-import/bulk-import.routes.js'
@@ -121,6 +122,7 @@ export function createApp(): express.Express {
   api.use(registrarMotivoDaAcao)
 
   api.use(empresaAdminRouter)     // super_admin: /admin/empresa/:id (cadastro central)
+  api.use(precosRouter)           // super_admin: /admin/precos, /admin/assinaturas
   api.use(tenantsRouter)         // super_admin: /admin/tenants, /admin/stats
   api.use(platformPlansRouter)    // super_admin: /admin/platform-plans
   api.use(bulkImportRouter)       // super_admin: POST /admin/bulk-import

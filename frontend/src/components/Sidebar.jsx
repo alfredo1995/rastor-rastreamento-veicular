@@ -63,6 +63,7 @@ const adminSections = [
     items: [
       { path: '/admin/tenants', icon: 'E', label: 'Empresas' },
       { path: '/admin/platform-plans', icon: 'L', label: 'Planos' },
+      { path: '/admin/precos', icon: 'TP', label: 'Tabela de Preços' },
       { path: '/admin/fiscal', icon: 'NF', label: 'Nota Fiscal (Pacotes)' },
       { path: '/admin/bulk-import', icon: 'IM', label: 'Migrações / Sincronismo' },
       { path: '/admin/migration-api', icon: 'MG', label: 'Migrar API' },

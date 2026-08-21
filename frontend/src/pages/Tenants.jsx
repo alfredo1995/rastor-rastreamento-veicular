@@ -7,6 +7,7 @@ import { removeAccents, copyToClipboard, MOTIVO_OPTIONS, actionBtnStyle } from '
 import { getStatusBadge, Toast } from '../utils/ui'
 import TableScroller from '../components/TableScroller'
 import CadastroEmpresa from '../components/CadastroEmpresa'
+import AssinaturasDaEmpresa from '../components/AssinaturasDaEmpresa'
 
 const up = (v) => removeAccents(v || '').toUpperCase()
 
@@ -23,6 +24,10 @@ export default function Tenants() {
   // servindo para CRIAR a empresa e para o ajuste rapido; o cadastro completo
   // e onde estao os parametros de todos os modulos.
   const [cadastroDe, setCadastroDe] = useState(null)
+  // Qual painel do modal esta aberto. O cadastro e a parametrizacao da
+  // empresa; as assinaturas sao o que ela PAGA — juntar os dois numa tela so
+  // faria a aba de precos brigar por espaco com 13 grupos de parametro.
+  const [painelDaEmpresa, setPainelDaEmpresa] = useState('cadastro')
   const [plans, setPlans] = useState([])
   const [testingApi, setTestingApi] = useState(false)
   const [apiTestResult, setApiTestResult] = useState(null)
@@ -859,17 +864,43 @@ export default function Tenants() {
           }}
         >
           <div style={{ maxWidth: 1040, margin: '0 auto' }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 10 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 10, flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', gap: 8 }}>
+                {[
+                  { chave: 'cadastro', rotulo: 'Cadastro e parâmetros' },
+                  { chave: 'assinaturas', rotulo: 'Plano e módulos' },
+                ].map((t) => (
+                  <button
+                    key={t.chave}
+                    type="button"
+                    onClick={() => setPainelDaEmpresa(t.chave)}
+                    style={{
+                      padding: '8px 16px', borderRadius: 999, cursor: 'pointer',
+                      fontSize: 13, fontWeight: 600, minHeight: 40,
+                      border: '1px solid ' + (painelDaEmpresa === t.chave ? 'var(--color-blue)' : 'rgba(255,255,255,0.35)'),
+                      background: painelDaEmpresa === t.chave ? 'var(--color-blue)' : 'rgba(255,255,255,0.9)',
+                      color: painelDaEmpresa === t.chave ? '#fff' : 'var(--color-text-primary)',
+                    }}
+                  >{t.rotulo}</button>
+                ))}
+              </div>
               <button
                 type="button"
                 className="ios-btn ios-btn-secondary"
                 onClick={() => setCadastroDe(null)}
               >Fechar</button>
             </div>
-            <CadastroEmpresa
-              tenantId={cadastroDe.id}
-              titulo={`Cadastro · ${cadastroDe.empresa_nome}`}
-            />
+            {painelDaEmpresa === 'assinaturas' ? (
+              <AssinaturasDaEmpresa
+                tenantId={cadastroDe.id}
+                empresaNome={cadastroDe.nome_fantasia || cadastroDe.empresa_nome}
+              />
+            ) : (
+              <CadastroEmpresa
+                tenantId={cadastroDe.id}
+                titulo={`Cadastro · ${cadastroDe.empresa_nome}`}
+              />
+            )}
           </div>
         </div>
       )}

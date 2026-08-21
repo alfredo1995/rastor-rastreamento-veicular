@@ -371,6 +371,41 @@ rastor-v1/
 
 ## Historico de Versoes
 
+### v6.5.0 (2026-08-21) - Tabela de precos, assinaturas e controle de uso
+- **A tabela comercial oficial virou dado do sistema**, editavel pelo master:
+  18 faixas de mensalidade (9 com plataforma TrackMax, 9 sem) e 10 pacotes de
+  modulo. Seed reaplicavel em `prisma/seed-precos.mjs`.
+- **`platform_plans` ganhou faixa de verdade**: `min_veiculos`, `valor_minimo`
+  (a primeira faixa e R$ 1,00 por placa com piso de R$ 50,00 — sem o piso, dez
+  placas custariam R$ 10,00), `setup` (gratuito com TrackMax, R$ 199 sem) e
+  `sob_consulta` (acima de 10.000 placas — marcar e diferente de gravar zero).
+- **`catalogo_pacotes` + `tenant_assinaturas` generalizam `fiscal_packages` /
+  `fiscal_contracts`**, que resolviam o mesmo problema para UM modulo. Cobranca
+  digital, captura de notas, consulta de placa e WhatsApp precisavam do mesmo:
+  repetir o par por modulo seriam cinco copias divergindo. O contrato de NF-e
+  existente foi migrado; as tabelas antigas seguem de pe durante a transicao.
+- **`valor_negociado` por empresa**: dar desconto a um cliente nao exige editar
+  o pacote — o que mudaria o preco de todos os outros.
+- **`src/modules/precos/precos.catalogo.ts`** declara quais modulos existem, em
+  que unidade se conta, de onde sai a medicao e o que e gratuito por desenho
+  (consulta de placa: 100/mes sem contratar nada). O PRECO fica no banco porque
+  muda por decisao comercial; o MODULO fica no codigo porque exige codigo novo.
+- **Uso medido da ORIGEM, nunca de contador**: NF-e conta `fiscal_notes`,
+  cobranca conta fatura que foi ao gateway. Contador incrementado por chamada
+  perde evento em falha e conta duas vezes em retentativa — e a diferenca so
+  aparece na fatura do cliente. `consumo_eventos` cobre o que nao tinha
+  registro (`plate_cache` nao serve: e cache global, sem `tenant_id`).
+- **Consulta de placa passou a ser medida e barrada de verdade.** A franquia e
+  conferida DEPOIS do cache: consulta que o cache respondeu nao vai ao
+  fornecedor e nao custa nada.
+- **Franquia esgotada tem dois significados, e eles nao se confundem**: com
+  `valor_excedente`, passa e cobra; sem, PARA ate trocar de pacote.
+- **Telas**: `Tabela de Preços` no menu do master (referencia completa, com o
+  que o setup inclui) e a aba `Plano e módulos` no cadastro de cada empresa,
+  com uso do mes, barra de consumo e aviso quando a faixa ficou desalinhada com
+  a quantidade de veiculos — sem trocar nada, porque isso e decisao comercial.
+- 22 testes novos. Suite: 63 arquivos, 863 testes, verde.
+
 ### v6.4.0 (2026-08-21) - Auditoria de arquitetura: o sistema volta a ser instalavel
 
 Revisao completa de estrutura, banco, dependencias, configuracao, integracoes,

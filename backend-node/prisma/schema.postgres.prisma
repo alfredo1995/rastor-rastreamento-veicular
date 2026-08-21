@@ -161,6 +161,21 @@ model platform_plans {
   max_veiculos      Int
   valor             Decimal   @db.Decimal(10, 2)
   valor_por_veiculo Decimal   @default(0.00) @db.Decimal(10, 2)
+  /// Onde a faixa comeca. Sem ele, "51 a 100" e indistinguivel de "ate 100".
+  min_veiculos      Int       @default(0)
+  /// Piso da cobranca por placa: `max(qtd * valor_por_veiculo, valor_minimo)`.
+  /// Nulo quando a faixa tem valor fixo.
+  valor_minimo      Decimal?  @db.Decimal(10, 2)
+  /// Implantacao. Gratuita para quem usa a plataforma TrackMax. Mora no PLANO,
+  /// e nao numa constante, porque a regra e por tabela de preco.
+  setup             Decimal   @default(0.00) @db.Decimal(10, 2)
+  /// "Acima de 10.000 placas" nao tem preco de tabela. Marcar e diferente de
+  /// gravar zero: zero seria cobrar nada.
+  sob_consulta      Int       @default(0) @db.SmallInt
+  ordem             Int       @default(0)
+  /// Marca as faixas vindas da tabela oficial, para o seed atualizar o preco
+  /// sem tocar em plano criado a mao para um cliente.
+  referencia        String?   @unique @db.VarChar(60)
   status            platform_plans_status @default(ativo)
   created_at        DateTime?
   updated_at        DateTime?
@@ -168,6 +183,94 @@ model platform_plans {
   tenants tenants[]
 
   @@map("platform_plans")
+}
+
+/// Preco de cada pacote de modulo — NF-e, cobranca digital, captura de notas,
+/// consulta de placa, WhatsApp. Generaliza `fiscal_packages`, que resolvia o
+/// mesmo problema para um modulo so.
+///
+/// O PRECO mora aqui, no banco, porque muda por decisao comercial e quem
+/// decide nao abre editor de codigo. Quais MODULOS existem e como se mede o
+/// uso de cada um mora em src/modules/precos/precos.catalogo.ts, porque isso
+/// exige codigo novo de qualquer forma.
+model catalogo_pacotes {
+  id              BigInt    @id @default(autoincrement())
+  modulo          String    @db.VarChar(30)
+  nome            String    @db.VarChar(120)
+  descricao       String?   @db.VarChar(255)
+  /// Unidades inclusas no mes. Zero = pacote sem franquia (so avulso).
+  franquia        Int       @default(0)
+  valor_mensal    Decimal   @default(0) @db.Decimal(10, 2)
+  /// NULO = o pacote NAO admite excedente: estourou a franquia, o modulo para
+  /// ate trocar de pacote. E a diferenca entre "cobra mais" e "nao deixa
+  /// passar", e ela precisa ser explicita.
+  valor_excedente Decimal?  @db.Decimal(10, 2)
+  /// Preco por unidade para quem nao tem pacote. Nulo = nao ha venda avulsa.
+  valor_avulso    Decimal?  @db.Decimal(10, 2)
+  ordem           Int       @default(0)
+  status          String    @default("ativo") @db.VarChar(20)
+  /// Marca o que veio da tabela oficial, para o seed atualizar o preco sem
+  /// tocar em pacote criado a mao para um cliente.
+  referencia      String?   @unique @db.VarChar(60)
+  created_at      DateTime?
+  updated_at      DateTime?
+
+  assinaturas tenant_assinaturas[]
+
+  @@index([modulo, status])
+  @@map("catalogo_pacotes")
+}
+
+/// O que CADA empresa contratou, e por quanto.
+model tenant_assinaturas {
+  id              BigInt    @id @default(autoincrement())
+  tenant_id       BigInt
+  modulo          String    @db.VarChar(30)
+  /// NULO = contratado no avulso: paga por unidade usada, sem franquia.
+  pacote_id       BigInt?
+  /// Preco combinado com ESTA empresa. Nulo = vale o do pacote. Existe porque
+  /// desconto negociado e comum, e sem um lugar para ele alguem editaria o
+  /// pacote — mudando o preco de todo mundo.
+  valor_negociado Decimal?  @db.Decimal(10, 2)
+  status          String    @default("ativo") @db.VarChar(20)
+  inicio          DateTime  @db.Date
+  /// Vigencia aberta enquanto NULO.
+  fim             DateTime? @db.Date
+  observacao      String?   @db.Text
+  created_at      DateTime?
+  updated_at      DateTime?
+
+  pacote catalogo_pacotes? @relation(fields: [pacote_id], references: [id])
+
+  @@index([tenant_id, status])
+  @@map("tenant_assinaturas")
+}
+
+/// Uso dos modulos que nao tinham registro proprio — consulta de placa,
+/// captura de notas.
+///
+/// A NF-e NAO entra aqui: `fiscal_notes` ja registra cada emissao com o
+/// `periodo` gravado, e dois registros do mesmo fato divergem — a diferenca
+/// apareceria na fatura do cliente.
+model consumo_eventos {
+  id          BigInt    @id @default(autoincrement())
+  tenant_id       BigInt
+  modulo      String    @db.VarChar(30)
+  /// YYYY-MM, gravado no momento do evento. Derivar de `created_at` na leitura
+  /// faria evento das 21h de 31/01 cair em fevereiro: a coluna e sem fuso e o
+  /// container roda em America/Sao_Paulo.
+  periodo     String    @db.VarChar(7)
+  quantidade  Int       @default(1)
+  /// Placa consultada, id do documento capturado. Permite conferir a conta com
+  /// o cliente sem depender de log.
+  referencia  String?   @db.VarChar(120)
+  /// 1 quando passou da franquia. Gravado na hora, como em `fiscal_notes`,
+  /// para nao ter de recontar o mes inteiro na hora de faturar.
+  excedente   Int       @default(0) @db.SmallInt
+  created_at  DateTime?
+
+  @@index([tenant_id, modulo, periodo])
+  @@map("consumo_eventos")
 }
 
 enum platform_plans_plataforma {
