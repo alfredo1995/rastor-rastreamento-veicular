@@ -37,6 +37,14 @@ CRON_TZ=America/Sao_Paulo
 # Backup do banco — 03:15 horario de Brasilia.
 15 3 * * * root cd /opt/rastor && bash scripts/backup-banco.sh >> /var/log/rastor-backup.log 2>&1
 
+# Prova que o backup RESTAURA — domingo, 03:40, depois do backup do dia.
+#
+# Backup que nunca foi restaurado e esperanca, nao garantia: dump truncado,
+# senha errada, extensao faltando — nada disso aparece na hora de gravar,
+# so no dia em que se precisa. Restaura numa base descartavel e a apaga.
+# So avisa no Telegram quando FALHA; sucesso semanal vira ruido.
+40 3 * * 0 root bash /opt/rastor/scripts/testar-restauracao.sh >> /var/log/rastor-backup.log 2>&1
+
 # Vigia da stack. O intervalo de 5 minutos nao depende de fuso, mas fica aqui
 # para o RASTOR ter um lugar so.
 #
