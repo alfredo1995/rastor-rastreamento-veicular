@@ -239,6 +239,31 @@ diferente:
 seja, falta ler o QR na conexao. Nao e token invalido; quem confundir os dois
 vai trocar credencial boa a toa.
 
+### Decisao: o token fica na RASTOR Demo, NAO na APOLLOSAT
+
+Decidido em 21/08/2026, com autorizacao do usuario para decidir. Quem for
+mexer nisso depois precisa saber por que, senao "corrige" para o lado errado.
+
+**O numero nao e da empresa.** A conexao esta na conta ZapMax
+`ti-alfredo@trackmax.com.br` — da TrackMax — e o aparelho conectado e
+**+55 (31) 7503-8835**, DDD 31, Minas Gerais. A APOLLOSAT fica em
+**PRESIDENTE PRUDENTE / SP**, telefone **(18) 3908-1457**. Cliente dela
+receberia cobranca de um numero de outro estado, de outra empresa, e salvaria
+esse numero na agenda como se fosse a APOLLOSAT.
+
+**E nao seria inofensivo.** A tentacao e dizer "mas nenhum cliente tem
+`whatsapp` preenchido, entao nao vai nada". Errado: `dunning.worker.ts:176`
+usa `client_whatsapp ?? client_telefone`, e a rotina de automacoes filtra por
+`c.telefone`. **60 dos 110 clientes da APOLLOSAT tem telefone**, e
+`WORKER_REGUA_COBRANCA=true`. Hoje nada dispara porque nao ha fatura em
+aberto — na primeira que vencer, dispara para os 60.
+
+**Assimetria que decide:** trocar o token de empresa depois leva trinta
+segundos na tela. Desfazer sessenta cobrancas enviadas do numero errado, nao.
+
+**Para ligar na APOLLOSAT** e preciso a conexao ZapMax **dela**, com um numero
+dela. Mesmo token, mesma tela, no login `apollopneus.2@hotmail.com`.
+
 ### Bug antigo corrigido de quebra
 
 O teste da integracao de WhatsApp fazia `result.success = true` fixo,
