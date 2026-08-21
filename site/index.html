@@ -1031,7 +1031,8 @@
     .cta-final { padding: 76px 0; }
     .sol-card { padding: 26px; }
     .telas-grid { gap: 18px; margin-top: 40px; }
-    footer { padding: 44px 0 28px; }
+    /* respiro extra: o botao flutuante de voz nao cobre o texto legal */
+    footer { padding: 44px 0 84px; }
   }
 
   /* --- Smartphone --- */
@@ -1052,8 +1053,11 @@
     .hero-stat-num { font-size: 26px; }
     .hero-stat-lbl { font-size: 12px; }
 
-    .dores-grid, .cap-grid, .porque-grid, .telas-grid, .solucoes-grid { gap: 14px; margin-top: 32px; }
-    .dor-card, .porque-item, .cap-card { padding: 20px; }
+    .dores-grid, .porque-grid, .telas-grid, .solucoes-grid { gap: 14px; margin-top: 32px; }
+    .cap-grid { grid-template-columns: repeat(2, 1fr); gap: 12px; margin-top: 32px; }
+    .cap-card { padding: 18px 12px; }
+    .cap-emoji { font-size: 28px; }
+    .dor-card, .porque-item { padding: 20px; }
     .sol-card { padding: 22px; border-radius: 18px; }
     .sol-card h3 { font-size: 18px; }
     .sol-card p { font-size: 14px; margin-bottom: 14px; }
@@ -1122,6 +1126,8 @@
     .pr-field input, .pr-field select { min-height: 46px; font-size: 16px; }
     .pr-calc input { min-height: 46px; font-size: 16px; }
     .pr-check input { width: 22px; height: 22px; }
+    /* a dica flutuante do leitor de voz cobria o botao do hero no celular */
+    .tts-widget.tts-show-hint .tts-tooltip { opacity: 0; }
   }
 
 </style>
@@ -1929,8 +1935,8 @@
       <div class="footer-col">
         <h5>Contato</h5>
         <ul>
-          <li><a href="mailto:comercial@trackmax.com.br">comercial@trackmax.com.br</a> · comercial</li>
-          <li><a href="mailto:suporte@trackmax.com.br">suporte@trackmax.com.br</a> · suporte</li>
+          <li><a href="mailto:comercial@trackmax.com.br">Comercial · comercial@trackmax.com.br</a></li>
+          <li><a href="mailto:suporte@trackmax.com.br">Suporte · suporte@trackmax.com.br</a></li>
           <li><a href="#contato">Agendar demonstração</a></li>
         </ul>
       </div>
@@ -1981,13 +1987,23 @@
   const lbCap = document.getElementById('lightbox-cap');
   const lbHint = document.getElementById('lightbox-hint');
 
+  // No celular/tablet nao existe "clique" nem tecla ESC: a dica muda de texto.
+  const TOQUE = window.matchMedia('(hover: none) and (pointer: coarse)').matches;
+  const HINT_FIT = TOQUE
+    ? 'Toque na imagem para ver em tamanho real · toque no × para fechar'
+    : 'Clique na imagem para tamanho real · ESC ou × para fechar';
+  const HINT_ZOOM = TOQUE
+    ? 'Tamanho real · toque para reduzir · arraste para ver mais'
+    : 'Tamanho real · clique para reduzir · arraste para ver mais';
+  lbHint.textContent = HINT_FIT;
+
   document.querySelectorAll('.tela-card').forEach(c => {
     c.addEventListener('click', () => {
       lbImg.src = c.dataset.img;
       lbCap.textContent = c.dataset.cap || '';
       lb.classList.add('open');
       lb.classList.remove('zoom');
-      lbHint.textContent = 'Clique na imagem para tamanho real · ESC ou × para fechar';
+      lbHint.textContent = HINT_FIT;
       document.body.style.overflow = 'hidden';
       lb.scrollTop = 0;
     });
@@ -1997,9 +2013,7 @@
   lbImg.addEventListener('click', (e) => {
     e.stopPropagation();
     lb.classList.toggle('zoom');
-    lbHint.textContent = lb.classList.contains('zoom')
-      ? 'Tamanho real · clique para reduzir · arraste para ver mais'
-      : 'Clique na imagem para tamanho real · ESC ou × para fechar';
+    lbHint.textContent = lb.classList.contains('zoom') ? HINT_ZOOM : HINT_FIT;
   });
 
   // Click fora da imagem fecha
