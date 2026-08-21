@@ -164,6 +164,63 @@ pela primeira vez desde 20/08.
    permanentes, um erro novo nao chama atencao — some no meio. Vale considerar
    zerar os avisos ou separar o passo, senao isto repete.
 
+## ZapMax Brasil: segundo provedor de WhatsApp
+
+Entrou pela estrutura que ja existia — integracao por empresa + fila —, e nao
+por uma via paralela. Quem escolhe o gateway e `config_extra.provedor`; o
+`tipo` continua `'whatsapp'` **de proposito**, porque e o mesmo filtro que a
+verificacao `fila_whatsapp_travada` do vigia usa. Trocar o `tipo` por provedor
+faria o vigia parar de enxergar as empresas novas, sem avisar.
+
+### Como ligar para uma empresa
+
+```
+POST /api/integrations
+{ "tipo": "whatsapp", "status": "ativo",
+  "api_key": "<token da CONEXAO no painel ZapMax>",
+  "config_extra": { "provedor": "zapmax" } }
+
+POST /api/integrations/<id>/test
+{ "numero": "5585999998888" }     <- envia de verdade; ver abaixo
+```
+
+Sem `config_extra.provedor`, segue WPPConnect — toda integracao gravada antes
+de 21/08/2026 esta assim, e mudar o default migraria essas empresas de gateway
+sem ninguem pedir.
+
+### Tres decisoes que vao parecer estranhas depois
+
+1. **`getQrCode` e `status` NAO estao no contrato `ClienteDeWhatsApp`.** O
+   WPPConnect hospeda a sessao e tem os dois; a documentacao do ZapMax expoe
+   **um** endpoint (`/api/messages/send`) e mais nada. Poe-los no contrato
+   obrigaria o ZapMax a inventar resposta, e resposta inventada em tela de
+   diagnostico e pior que a ausencia dela — quem le acredita. Quem precisa
+   pergunta antes: `cliente.suporta('qrcode')`.
+
+2. **O multipart e montado na mao, e nao com `FormData`.** O `FormData` do
+   Node passaria por cima do `httpRequest` e, com ele, por cima de
+   `exigirDestinoPermitido` — o unico ponto onde toda saida de rede do sistema
+   e conferida. Vinte linhas nao valem furar a trava de SSRF.
+
+3. **`raw_body` do http-client aceita `Buffer` desde agora.** Binario como
+   string vira UTF-8: todo byte acima de 0x7F e substituido, o arquivo chega
+   corrompido e o provedor responde **200**, porque do ponto de vista dele o
+   upload deu certo. Ha teste procurando a sequencia original dentro do corpo
+   recebido justamente para prender isso.
+
+### O numero e a falha silenciosa de sempre
+
+O cadastro guarda `(85) 99999-8888`. A documentacao exige pais+DDD+numero sem
+caracteres especiais. Mandar o campo cru faz o gateway **aceitar** e nao
+entregar. Reusa `normalizarNumero` do gateway de SMS, que ja resolvia isso.
+
+### Bug antigo corrigido de quebra
+
+O teste da integracao de WhatsApp fazia `result.success = true` fixo,
+descartando a resposta. `httpRequest` nao lanca em 4xx/5xx — devolve
+`success: false` —, entao a tela dizia **"Conexao WhatsApp OK"** com URL
+errada ou token vencido, desde sempre.
+
 ## Licoes que valem alem deste dia
 
 **O avisador tinha as mesmas doencas que ele existe para denunciar.** A
