@@ -127,9 +127,30 @@ if [ -n "${ALERTA_WEBHOOK:-}" ]; then
   # passa por jq-menos-jq: escapa aspas e quebras de linha na mao para nao
   # depender de pacote extra no servidor.
   ESCAPADO="$(printf '%s' "$TEXTO" | sed 's/\\/\\\\/g; s/"/\\"/g' | awk '{printf "%s\\n", $0}')"
-  curl -s -m 15 -X POST "$ALERTA_WEBHOOK" \
+  # A resposta ia para /dev/null. Alerta que o destino RECUSA sumia sem
+  # deixar rastro: o journal registrava o problema, o webhook devolvia 400 e
+  # ninguem ficava sabendo que o aviso nao saiu.
+  #
+  # Isto e o defeito que este arquivo inteiro existe para combater — falha
+  # silenciosa — dentro do proprio avisador. Em 21/08/2026 gastou-se meia hora
+  # para descobrir, de fora, se uma mensagem havia sido entregue, porque a
+  # unica prova possivel tinha sido descartada na hora.
+  #
+  # `-w %{http_code}` em vez de `-f`: interessa o codigo E o corpo, que e onde
+  # o destino explica o motivo ("chat not found", "message text is empty").
+  RESPOSTA="$(curl -s -m 15 -w '\n%{http_code}' -X POST "$ALERTA_WEBHOOK" \
     -H 'Content-Type: application/json' \
-    -d "{\"text\":\"$ESCAPADO\",\"content\":\"$ESCAPADO\",\"message\":\"$ESCAPADO\"}" >/dev/null || true
+    -d "{\"text\":\"$ESCAPADO\",\"content\":\"$ESCAPADO\",\"message\":\"$ESCAPADO\"}" 2>&1 || true)"
+  CODIGO_ALERTA="$(printf '%s' "$RESPOSTA" | tail -1)"
+  CORPO_ALERTA="$(printf '%s' "$RESPOSTA" | sed '$d' | tr -d '\n' | cut -c1-200)"
+  case "$CODIGO_ALERTA" in
+    2*) : ;;
+    # Sem o codigo: curl nem chegou a falar com o destino (DNS, timeout, TLS).
+    '') logger -t rastor-vigia -p user.err "ALERTA NAO ENTREGUE: sem resposta do webhook"
+        echo "[$(date +'%F %T')] ALERTA NAO ENTREGUE: sem resposta do webhook" ;;
+    *)  logger -t rastor-vigia -p user.err "ALERTA NAO ENTREGUE (HTTP $CODIGO_ALERTA): $CORPO_ALERTA"
+        echo "[$(date +'%F %T')] ALERTA NAO ENTREGUE (HTTP $CODIGO_ALERTA): $CORPO_ALERTA" ;;
+  esac
 fi
 
 exit 1

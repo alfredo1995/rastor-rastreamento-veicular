@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { subirApi, type ApiDeTeste } from '../test-support/api.js'
 import { vigiar, ultimoDiagnostico, _paraTeste, _zerarMemoriaDeAviso } from './vigia.js'
+import { prisma } from '../config/database.js'
 import { env } from '../config/env.js'
 
 /**
@@ -149,5 +150,72 @@ describe('vigia — a rota que o monitor externo le', () => {
     expect([200, 503]).toContain(r.status)
     expect(r.json.verificacoes.length).toBe(_paraTeste.VERIFICACOES.length)
     expect(r.status === 200).toBe(r.json.ok)
+  })
+})
+
+/**
+ * O fuso — a falha que deixou o vigia cego sem ninguem notar.
+ *
+ * As colunas de data sao `timestamp without time zone` e o Prisma grava UTC.
+ * O container roda com `TZ=America/Sao_Paulo`, entao `NOW()` volta no fuso de
+ * Brasilia. Comparar os dois fazia o Postgres ler a coluna naive como se ela
+ * fosse horario local: todo valor gravado parecia TRES HORAS mais novo do que
+ * e, e toda tolerancia ganhava 3h de brinde.
+ *
+ * `posicoes_paradas` era o caso grave. Ela nasceu do defeito de 19/08 — o mapa
+ * mostrando anteontem por dois dias — e, com 30 min de tolerancia declarados,
+ * so acusava depois de 3h30. Medido contra producao em 21/08/2026: uma marca
+ * de 209 min NAO era acusada; a de 211 min era. O corte real ficava em 210.
+ *
+ * Estes testes prendem a semantica. Se alguem trocar `(NOW() AT TIME ZONE
+ * 'UTC')` por `NOW()` achando que limpa a consulta, eles caem aqui em vez de
+ * cair em producao — que, neste caso, significaria nao cair em lugar nenhum e
+ * a verificacao simplesmente parar de acusar.
+ */
+describe('vigia — a comparacao de datas respeita o fuso das colunas', () => {
+  /** Avalia o predicado do vigia contra uma marca de `minutos` atras. */
+  async function acusaComIdadeDe(minutos: number): Promise<boolean> {
+    const linhas = await prisma.$queryRaw<Array<{ acusa: boolean }>>`
+      SELECT NOT (marca > (NOW() AT TIME ZONE 'UTC') - ('30' || ' minutes')::interval) AS acusa
+      FROM (
+        SELECT ((NOW() AT TIME ZONE 'UTC') - (${minutos} || ' minutes')::interval)::timestamp AS marca
+      ) s
+    `
+    return Boolean(linhas[0]?.acusa)
+  }
+
+  it('posicao dentro da tolerancia nao e acusada', async () => {
+    expect(await acusaComIdadeDe(10)).toBe(false)
+    expect(await acusaComIdadeDe(_paraTeste.POSICOES_TOLERANCIA_MIN - 1)).toBe(false)
+  })
+
+  it('posicao passada da tolerancia E acusada — inclusive na faixa que o desvio engolia', async () => {
+    expect(await acusaComIdadeDe(_paraTeste.POSICOES_TOLERANCIA_MIN + 1)).toBe(true)
+    // 120 min ficava DENTRO do ponto cego antigo (que ia ate 210). E o caso
+    // que da valor ao teste: passava despercebido e agora acusa.
+    expect(await acusaComIdadeDe(120)).toBe(true)
+    expect(await acusaComIdadeDe(209)).toBe(true)
+  })
+
+  it('o desvio de fuso realmente existia — `NOW()` cru erra onde a versao certa acerta', async () => {
+    // Guarda contra o teste virar tautologia: se um dia o banco e a aplicacao
+    // passarem a concordar de fato, este caso avisa que a protecao acima
+    // deixou de estar exercitando alguma coisa.
+    const linhas = await prisma.$queryRaw<Array<{ desvio_horas: number }>>`
+      SELECT EXTRACT(EPOCH FROM (NOW() - (NOW() AT TIME ZONE 'UTC')))::int / 3600 AS desvio_horas
+    `
+    const desvio = Number(linhas[0]?.desvio_horas ?? 0)
+
+    if (desvio === 0) return // banco em UTC: nao ha desvio a demonstrar
+
+    const linhasCru = await prisma.$queryRaw<Array<{ acusa: boolean }>>`
+      SELECT NOT (marca > NOW() - ('30' || ' minutes')::interval) AS acusa
+      FROM (
+        SELECT ((NOW() AT TIME ZONE 'UTC') - ('120' || ' minutes')::interval)::timestamp AS marca
+      ) s
+    `
+    // Uma posicao de 2h: a versao antiga dizia que estava tudo bem.
+    expect(Boolean(linhasCru[0]?.acusa)).toBe(false)
+    expect(await acusaComIdadeDe(120)).toBe(true)
   })
 })

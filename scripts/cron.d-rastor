@@ -1,0 +1,48 @@
+# RASTOR — agendamentos do host.
+#
+# ─── Como instalar ────────────────────────────────────────────────────
+# NAO basta o deploy: `git archive | tar -x` so poe o arquivo em
+# /opt/rastor/scripts. O cron nao le de la. Depois de alterar este arquivo:
+#
+#   install -m 644 -o root -g root /opt/rastor/scripts/cron.d-rastor /etc/cron.d/rastor
+#
+# Esta versionado para nao se perder: ele estava so na VPS, e a unica copia de
+# uma configuracao e a que ninguem sabe que existe ate sumir.
+#
+# ─── Por que um arquivo proprio, e nao o crontab do root ──────────────
+# O crontab do root e COMPARTILHADO: a primeira linha dele e do trackmax
+# (notificacoes.php as 09:00). `CRON_TZ` vale para o arquivo INTEIRO, entao
+# declarar o fuso la mudaria em silencio o horario de um job que nao e nosso.
+# Aqui o fuso vale so para o RASTOR.
+#
+# ─── Por que CRON_TZ ──────────────────────────────────────────────────
+# O host roda em Europe/Berlin; a API roda em America/Sao_Paulo (TZ no .env).
+# Sem esta linha, todo horario escrito aqui e lido no fuso de Berlim e cai
+# numa hora diferente da que o agendador da aplicacao usa.
+#
+# Custou uma estreia: em 21/08/2026 o relatorio da primeira sincronizacao
+# automatica foi agendado para 04:15 achando que era horario de Brasilia.
+# Disparou 04:15 CEST = 23:15 BRT do dia ANTERIOR — cinco horas antes da
+# rodada das 04:00 que ele ia conferir — e avisou que ela nao tinha
+# acontecido. A sincronizacao estava certa; o relogio e que nao.
+#
+# E o desvio NAO e fixo: Berlim tem horario de verao (+02 no verao, +01 no
+# inverno) e o Brasil nao tem desde 2019. Compensar na mao, escrevendo a hora
+# de Berlim que corresponde a hora de Brasilia, erraria duas vezes por ano —
+# sempre em silencio, sempre de madrugada.
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/sbin:/bin:/usr/sbin:/usr/bin
+CRON_TZ=America/Sao_Paulo
+
+# Backup do banco — 03:15 horario de Brasilia.
+15 3 * * * root cd /opt/rastor && bash scripts/backup-banco.sh >> /var/log/rastor-backup.log 2>&1
+
+# Vigia da stack. O intervalo de 5 minutos nao depende de fuso, mas fica aqui
+# para o RASTOR ter um lugar so.
+#
+# O `bash` na frente nao e enfeite: todo deploy e um `git archive | tar -x`,
+# que reescreve o arquivo com o modo do repositorio, e o bit de execucao ja se
+# perdeu duas vezes — deixando o sistema sem vigia por causa de um deploy.
+# Chamando pelo interpretador, o modo do arquivo deixa de importar. Ver o
+# cabecalho de scripts/vigia.sh.
+*/5 * * * * root bash /opt/rastor/scripts/vigia.sh >> /var/log/rastor-vigia.log 2>&1

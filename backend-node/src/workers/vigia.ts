@@ -94,6 +94,38 @@ const POSICOES_TOLERANCIA_MIN = 30
  */
 const SYNC_TOLERANCIA_HORAS = 26
 
+/**
+ * ─── Por que `NOW() AT TIME ZONE 'UTC'` e nao `NOW()` ─────────────────
+ *
+ * As colunas de data sao `timestamp without time zone` e o Prisma grava UTC
+ * nelas. O container roda com `TZ=America/Sao_Paulo`, entao `NOW()` devolve
+ * timestamptz no fuso de Brasilia.
+ *
+ * Comparar os dois faz o Postgres ler a coluna naive COMO SE fosse horario de
+ * Brasilia. O valor gravado 07:00 (que e 04:00 aqui) passa a valer 07:00
+ * local: tres horas no FUTURO. Toda tolerancia ganhava 3h de brinde, e a
+ * comparacao "mais novo que X" ficava sempre verdadeira.
+ *
+ * Medido em 21/08/2026 contra a base de producao — uma posicao de DUAS HORAS
+ * atras era dada como fresca:
+ *
+ *   posicao_de_2h_atras > NOW() - interval '30 minutes'                  -> true
+ *   posicao_de_2h_atras > (NOW() AT TIME ZONE 'UTC') - interval '30 min' -> false
+ *
+ * Tolerancia pretendida x real antes da correcao:
+ *   posicoes_paradas        30 min -> 3h30
+ *   fila_whatsapp_travada   30 min -> 3h30
+ *   sincronizacao_atrasada  26h    -> 29h
+ *
+ * `posicoes_paradas` era o caso grave: nasceu do defeito de 19/08, em que o
+ * mapa passou dois dias mostrando anteontem, e estava incapaz de acusar
+ * justamente isso. Verificacao que nunca dispara e pior que verificacao que
+ * nao existe, porque parece cobertura.
+ *
+ * Quem mexer aqui: NAO troque por `NOW()` achando que simplifica. O
+ * `scripts/vigia.sh` ja fazia a conversao certa — a divergencia entre os dois
+ * foi o que escondeu isto.
+ */
 const VERIFICACOES: Verificacao[] = [
   {
     nome: 'rastreador_instalado_sem_veiculo',
@@ -140,8 +172,8 @@ const VERIFICACOES: Verificacao[] = [
         SELECT COUNT(*) AS n
         FROM whatsapp_queue q
         WHERE q.status = 'pendente'
-          AND (q.proxima_tentativa IS NULL OR q.proxima_tentativa < NOW())
-          AND q.created_at < NOW() - (${FILA_TOLERANCIA_MIN} || ' minutes')::interval
+          AND (q.proxima_tentativa IS NULL OR q.proxima_tentativa < (NOW() AT TIME ZONE 'UTC'))
+          AND q.created_at < (NOW() AT TIME ZONE 'UTC') - (${FILA_TOLERANCIA_MIN} || ' minutes')::interval
           AND EXISTS (
             SELECT 1 FROM tenant_integrations i
             WHERE i.tenant_id = q.tenant_id AND i.tipo = 'whatsapp' AND i.status = 'ativo'
@@ -161,7 +193,7 @@ const VERIFICACOES: Verificacao[] = [
         SELECT COUNT(*) AS n
         FROM tenants
         WHERE modo_operacao = 'api'
-          AND (ultima_sync IS NULL OR ultima_sync < NOW() - (${SYNC_TOLERANCIA_HORAS} || ' hours')::interval)
+          AND (ultima_sync IS NULL OR ultima_sync < (NOW() AT TIME ZONE 'UTC') - (${SYNC_TOLERANCIA_HORAS} || ' hours')::interval)
       `),
     detalhe: (n) =>
       `${n} empresa(s) em modo API sem sincronizar ha mais de ${SYNC_TOLERANCIA_HORAS}h. ` +
@@ -181,7 +213,7 @@ const VERIFICACOES: Verificacao[] = [
           AND NOT EXISTS (
             SELECT 1 FROM last_positions p
             WHERE p.tenant_id = t.id
-              AND p.updated_at > NOW() - (${POSICOES_TOLERANCIA_MIN} || ' minutes')::interval
+              AND p.updated_at > (NOW() AT TIME ZONE 'UTC') - (${POSICOES_TOLERANCIA_MIN} || ' minutes')::interval
           )
       `),
     detalhe: (n) =>
