@@ -31,6 +31,86 @@ Apagar esta secao depois de conferir.
 
 ---
 
+# Sessao 2026-08-21 (fim) - A tabela de precos virou dado do sistema
+
+## O pedido
+
+Por a tabela comercial no usuario master e criar a estrutura para receber os
+planos e pacotes de cada empresa, com controle de uso e edicao.
+
+## A decisao que definiu o desenho
+
+`fiscal_packages` + `fiscal_contracts` ja resolviam exatamente isso — para UM
+modulo. Cobranca digital, captura de notas, consulta de placa e WhatsApp
+precisavam do mesmo. **Generalizei em vez de repetir**: cinco copias do mesmo
+par divergiriam, e a regra que eu mesmo escrevi ontem em ORIENTACAO manda
+evitar solucao paralela. O contrato de NF-e da APOLLOSAT foi migrado; as
+tabelas antigas seguem de pe durante a transicao.
+
+## O que o codigo guarda de decisao, e nao so de dado
+
+- **Preco no banco, modulo no codigo.** O preco muda por decisao comercial e
+  quem decide nao abre editor; qual modulo existe e como se mede exige codigo
+  novo de qualquer forma.
+- **Uso medido da ORIGEM, nunca de contador.** Contador incrementado por
+  chamada perde evento quando ela falha no meio e conta duas vezes na
+  retentativa — e a diferenca so aparece na fatura do cliente.
+- **Franquia esgotada tem DOIS significados.** Com `valor_excedente`, passa e
+  cobra; sem, PARA. Confundir os dois ou libera de graca, ou trava quem pagou
+  para nao travar.
+- **`valor_negociado` por empresa.** Sem ele, dar desconto a um cliente
+  exigiria editar o pacote — mudando o preco de todos.
+- **A franquia de placa e conferida DEPOIS do cache.** Consulta que o cache
+  respondeu nao vai ao fornecedor e nao custa nada.
+
+## O que o seed NAO faz, de proposito
+
+Nao muda o plano de ninguem. A APOLLOSAT esta no "Plano 500 Placas" a R$ 599,00
+e, com 403 veiculos, a tabela nova a poria em "201 a 500" por R$ 299,00. A tela
+AVISA da diferenca; trocar e decisao comercial. O seed tambem nao toca em plano
+sem `referencia` — criado a mao para um cliente.
+
+## Dois defeitos meus, e como apareceram
+
+- **O lint ja estava reprovando no que publiquei antes.** O baseline em HEAD
+  era 210 com teto 208: um commit da auditoria acrescentou avisos e eu nao
+  reexecutei o lint antes de publicar. Descoberto medindo com `git stash`.
+  Licao: `grep -c warning` conta a linha de resumo junto — usar o numero que o
+  proprio eslint reporta.
+- **A tela mostrou R$ 479,57 num plano de R$ 599,00.** Os 12 planos antigos
+  tambem preenchem `valor_por_veiculo`, mas ali ele e o preco unitario
+  INFORMATIVO (1,19 = 599 / 500). Meu calculo tratou isso como regra de
+  cobranca. Quem distingue e `valor_minimo`. **Nenhum teste pegou** — nenhum
+  conhecia o formato dos planos antigos. Agora conhece.
+
+## O que o `antes-do-push` ensinou
+
+`prisma db push` recusa ADICIONAR indice unico a tabela com linhas, mesmo sem
+duplicata: avisa e para. E nao basta criar o indice com o nome certo — o Prisma
+procura em `pg_constraint`. Tem de ser `ADD CONSTRAINT ... UNIQUE`. E o `DROP
+INDEX` de limpeza so pode rodar quando a constraint ainda nao existe, senao e
+erro ("required by constraint") em toda execucao seguinte.
+
+## Estado ao fim
+
+Publicado. 18 faixas + 10 pacotes no catalogo de producao, contrato de NF-e
+migrado, 12 planos antigos intactos. Suite: 63 arquivos, 863 testes, verde.
+Lint no teto. Instalacao do zero reproduz a estrutura (948 colunas identicas).
+
+## O que ficou aberto
+
+- **Cobranca digital e captura de notas ainda nao registram consumo.** O
+  medidor existe e le a origem certa (`invoices` com `provider`), mas a captura
+  de notas nao tem quem chame `registrarConsumo` — o modulo em si nao existe.
+- **SMS e medido fora do RASTOR** (sms.trackmax.com.br), e a tela diz isso em
+  vez de mostrar zero.
+- **O pacote "TESTE - NF Essencial"** (R$ 49,90 / 50 notas) e o que a APOLLOSAT
+  tem contratado. Nao esta na tabela oficial — veio da migracao. Trocar para
+  "NF-e ate 30 notas" (R$ 24,90) e decisao comercial.
+- **Nada foi enviado ao GitHub** — os commits seguem so no local.
+
+---
+
 # Sessao 2026-08-21 (noite) - Auditoria: o sistema nao podia ser reinstalado
 
 ## O pedido
