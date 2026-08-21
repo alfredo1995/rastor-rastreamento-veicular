@@ -148,7 +148,11 @@ export default function App() {
         <Route path="settings" element={<Settings />} />
         <Route path="info-updates" element={<InfoUpdates />} />
         <Route path="integrations" element={<Integrations />} />
-        <Route path="api-docs" element={<ApiDocs />} />
+        {/* `api-docs` NAO tem rota de empresa desde 21/08/2026. Tirar so do
+            menu esconderia o link e deixaria a URL funcionando — quem ja
+            tivesse o endereco continuaria entrando. Sem a rota, /api-docs cai
+            no `path="*"` abaixo e volta para o Dashboard. A versao do
+            super_admin fica em /admin/api-docs. */}
         <Route path="vehicle-assembly" element={<VehicleAssembly />} />
         <Route path="sync" element={<Sync />} />
       </Route>

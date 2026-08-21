@@ -170,7 +170,10 @@ const tenantSections = [
       { path: '/settings', icon: 'CF', label: 'Configurações' },
       { path: '/info-updates', icon: 'IU', label: 'Info / Updates' },
       { path: '/integrations', icon: 'IT', label: 'Integrações' },
-      { path: '/api-docs', icon: 'AP', label: 'API Portal Cliente', apiOnly: true },
+      // 'API Portal Cliente' saiu do menu da empresa em 21/08/2026. A pagina
+      // documenta a API que aplicativos de rastreamento usam para ler dados
+      // financeiros — quem integra por ela e a PLATAFORMA, nao a empresa
+      // cliente. Continua em /admin/api-docs para o super_admin.
     ]
   },
 ]

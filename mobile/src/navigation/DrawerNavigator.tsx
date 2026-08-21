@@ -131,7 +131,10 @@ const tenantSections: Section[] = [
       { route: 'Automations', label: 'Automacoes', letter: 'AU', color: colors.purple, component: AutomationsScreen },
       { route: 'Settings', label: 'Configuracoes', letter: 'CF', color: colors.teal, component: SettingsScreen },
       { route: 'Integrations', label: 'Integracoes', letter: 'IT', color: colors.blue, component: IntegrationsScreen },
-      { route: 'ApiDocs', label: 'API Portal Cliente', letter: 'AP', color: colors.cyan, component: ApiDocsScreen },
+      // 'API Portal Cliente' saiu do menu da empresa em 21/08/2026, junto com
+      // a versao web. O item some E a rota deixa de ser registrada: este
+      // array e a fonte das duas coisas no drawer, entao nao sobra tela
+      // alcancavel por navegacao direta. Segue em 'AdminApiDocs' abaixo.
     ],
   },
 ];
