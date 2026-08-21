@@ -39,6 +39,7 @@ import { gerarFaturasDeTodosOsTenants } from './faturas-recorrentes.js'
 import { sincronizarPosicoesDeTodosOsTenants, somarPosicoes } from './sync-posicoes.js'
 import { sincronizarCadastrosDeTodosOsTenants, somarCadastros } from './sync-cadastros.js'
 import { vigiar } from './vigia.js'
+import { registrarExecucao, carregarUltimasRodadas, limparRodadasAntigas } from './registro-de-execucoes.js'
 import { runWorker } from '../modules/dunning/dunning.worker.js'
 import { blockClientDevices } from '../modules/dunning/dunning.bloqueio.js'
 
@@ -87,6 +88,10 @@ interface Job {
 
 let jobs: Job[] = []
 let timer: NodeJS.Timeout | null = null
+/** Subida em andamento. Quem chamar junto recebe ESTA. */
+let subida: Promise<void> | null = null
+/** Sobe a cada iniciar/parar; invalida subidas que ficaram para tras. */
+let geracao = 0
 
 function diaLocal(d: Date): string {
   const mes = String(d.getMonth() + 1).padStart(2, '0')
@@ -133,6 +138,7 @@ async function rodar(job: Job, agora: Date): Promise<void> {
   }
   job.rodando = true
   const comecou = Date.now()
+  const iniciadoEm = new Date()
 
   let resultado: unknown = null
   let erro: string | null = null
@@ -145,6 +151,21 @@ async function rodar(job: Job, agora: Date): Promise<void> {
   }
 
   anotarDesfecho(job, resultado, erro, agora)
+
+  // Fora do banco, a rodada some no proximo restart — foi o que fez a tela de
+  // Sincronizacao afirmar "nunca rodou" sobre um job que tinha rodado.
+  // Depois de `anotarDesfecho` e sem `await`: o registro e consequencia do
+  // trabalho, nunca o contrario, e `registrarExecucao` ja engole os proprios
+  // erros.
+  void registrarExecucao({
+    nome: job.nome,
+    diaAtendido: job.horario ? diaLocal(agora) : null,
+    iniciadoEm,
+    concluidoEm: new Date(),
+    ok: erro === null,
+    resultado,
+    erro,
+  })
 }
 
 /**
@@ -281,8 +302,32 @@ async function rodarReguaDeCobranca(): Promise<{ empresas: number; avaliadas: nu
  * Sobe o agendador. Chamado por `server.ts`, nunca por `app.ts` — os testes
  * montam o app e nao devem ganhar um timer disparando em segundo plano.
  */
-export function iniciarAgendador(): void {
-  if (timer) return
+export function iniciarAgendador(): Promise<void> {
+  // Voo unico, o mesmo desenho de `vigiar()`.
+  //
+  // A funcao virou assincrona para ler o historico antes do primeiro tick, e
+  // isso abriu duas corridas. Sem a trava, duas chamadas passariam por
+  // `if (timer)` — que ainda e null —, as duas esperariam o historico e as
+  // duas criariam um `setInterval`: a segunda sobrescreve a referencia da
+  // primeira, que segue disparando para sempre sem ninguem para para-la, e
+  // todo job passa a rodar em dobro.
+  //
+  // Devolver a promessa em andamento, em vez de retornar cedo, importa: quem
+  // chamou junto quer o agendador NO AR, e um `return` imediato faria parecer
+  // que ja estava. Apontado pelo eslint (`require-atomic-updates`) — a mesma
+  // regra que hoje ja tinha achado uma corrida de verdade no vigia.
+  if (timer) return Promise.resolve()
+  if (subida) return subida
+
+  const minhaGeracao = ++geracao
+  const emVoo = montarEAgendar(minhaGeracao).finally(() => {
+    subida = null
+  })
+  subida = emVoo
+  return emVoo
+}
+
+async function montarEAgendar(minhaGeracao: number): Promise<void> {
   jobs = montarJobs()
 
   const ligados = jobs.filter((j) => j.ligado)
@@ -293,12 +338,58 @@ export function iniciarAgendador(): void {
     logger.info({ job: j.nome, ligado: j.ligado, agendamento: j.agendamento }, 'agendador: job registrado')
   }
 
+  // A hidratacao vem ANTES do primeiro tick, e por isso esta funcao virou
+  // async. Se o timer comecasse junto, um restart dentro da janela diaria
+  // (04:00-04:55) poderia disparar o job diario no intervalo entre o boot e a
+  // leitura do historico — que e exatamente o caso que a persistencia veio
+  // impedir. Dez segundos de tick e tempo de sobra para perder a corrida.
+  await hidratarDoHistorico()
+
+  // Alguem parou o agendador, ou mandou iniciar de novo, enquanto liamos o
+  // historico. Nos dois casos esta subida perdeu a validade.
+  if (timer || geracao !== minhaGeracao) return
+
   timer = setInterval(tick, TICK_MS)
   // Nao segura o processo vivo por si so: no shutdown o `server.close` manda.
   timer.unref()
 }
 
+/**
+ * Devolve aos jobs o que eles ja sabiam antes do restart.
+ *
+ * `ultimaExecucao` e so para a tela nao mentir. `diaAtendido` e o que impede
+ * a repeticao do job diario — sem ele, um restart as 04:30 refaz a rodada das
+ * 04:00, e na `regua-cobranca` isso e a mesma cobranca saindo duas vezes.
+ *
+ * `execucoes` NAO e restaurado de proposito: ele conta rodadas desta subida
+ * do processo, e e assim que se le "o worker esta vivo e trabalhando".
+ */
+async function hidratarDoHistorico(): Promise<void> {
+  const rodadas = await carregarUltimasRodadas(jobs.map((j) => j.nome))
+  if (rodadas.size === 0) return
+
+  const hoje = diaLocal(new Date())
+  for (const job of jobs) {
+    const ultima = rodadas.get(job.nome)
+    if (!ultima) continue
+    job.ultimaExecucao = ultima.concluidoEm
+    // So vale para HOJE: marca de ontem nao pode bloquear a rodada de hoje.
+    if (job.horario && ultima.diaAtendido === hoje) job.diaAtendido = hoje
+  }
+
+  logger.info(
+    { jobs: [...rodadas.keys()] },
+    'agendador: historico de rodadas recuperado do banco'
+  )
+  // Poda aqui e nao num job proprio: e uma vez por boot, custa uma consulta e
+  // dispensa mais uma entrada na lista de jobs.
+  void limparRodadasAntigas()
+}
+
 export function pararAgendador(): void {
+  // Invalida qualquer subida em voo: sem isto, uma inicializacao que ainda
+  // esta lendo o historico criaria o timer DEPOIS deste parar.
+  geracao++
   if (timer) clearInterval(timer)
   timer = null
 }

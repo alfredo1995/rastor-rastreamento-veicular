@@ -1547,3 +1547,18 @@ model motivos_de_acao {
   @@index([tenant_id, created_at], map: "idx_motivos_data")
   @@map("motivos_de_acao")
 }
+
+/// Uma linha por rodada de job do agendador. Ver a nota em schema.postgres.prisma.
+model job_runs {
+  id            BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
+  nome          String    @db.VarChar(60)
+  dia_atendido  String?   @db.VarChar(10)
+  iniciado_em   DateTime
+  concluido_em  DateTime
+  ok            Boolean
+  resultado     String?   @db.Text
+  erro          String?   @db.Text
+
+  @@index([nome, concluido_em])
+  @@map("job_runs")
+}

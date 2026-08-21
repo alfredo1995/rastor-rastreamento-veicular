@@ -1563,3 +1563,30 @@ model motivos_de_acao {
   @@index([tenant_id, created_at], map: "idx_motivos_data")
   @@map("motivos_de_acao")
 }
+
+/// Uma linha por rodada de job do agendador.
+///
+/// Existe porque o estado do agendador vivia SO na memoria do processo: depois
+/// de qualquer restart, `GET /automations/workers` dizia "nunca rodou" para os
+/// jobs diarios, e a tela de Sincronizacao mostrava isso. Em 21/08/2026 o
+/// sistema tinha sincronizado as 04:00 e a tela afirmava o contrario — a pior
+/// especie de defeito cosmetico, porque leva a concluir que o sistema parou.
+///
+/// Serve tambem para o `diaAtendido`: sem persistir, um restart entre 04:00 e
+/// 04:55 (a janela diaria) faria o job diario rodar DE NOVO. Para a
+/// `regua-cobranca` isso e a leva inteira de cobrancas saindo duas vezes.
+model job_runs {
+  id            BigInt    @id @default(autoincrement())
+  nome          String    @db.VarChar(60)
+  /// Dia civil local que esta rodada atendeu, `YYYY-MM-DD`. Nulo em job de intervalo.
+  dia_atendido  String?   @db.VarChar(10)
+  iniciado_em   DateTime
+  concluido_em  DateTime
+  ok            Boolean
+  /// Resumo do retorno, em JSON. Cortado: o que interessa e o numero, nao o dump.
+  resultado     String?   @db.Text
+  erro          String?   @db.Text
+
+  @@index([nome, concluido_em])
+  @@map("job_runs")
+}

@@ -16,7 +16,12 @@ const server = app.listen(env.PORT, () => {
 
 // Aqui, e nao em createApp(): os testes montam o app dezenas de vezes e nao
 // devem ganhar um timer disparando envio em segundo plano.
-iniciarAgendador()
+//
+// `void` e nao `await`: a funcao virou async para ler o historico de rodadas
+// do banco antes do primeiro tick, e a API nao deve esperar por isso para
+// aceitar requisicao. Se a leitura falhar, ela mesma registra e o agendador
+// sobe com o comportamento antigo.
+void iniciarAgendador()
 
 async function shutdown(signal: string): Promise<void> {
   logger.info({ signal }, 'shutdown iniciado')
