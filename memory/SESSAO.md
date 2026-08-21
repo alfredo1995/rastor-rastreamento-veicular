@@ -407,14 +407,34 @@ dono do sistema.
 
 ### RESOLVIDO no fim do dia: a vigilancia externa existe
 
-**Repositorio proprio e PUBLICO:** `alfredo1995/rastor-vigia-externo`.
-Escolha do dono, entre quatro caminhos oferecidos.
+**Repositorio proprio e PRIVADO:** `alfredo1995/rastor-vigia-externo`, a cada 30 min.
+Nasceu publico (Actions gratuito) e o dono optou por privado no mesmo dia.
 
-Por que separado e publico: no repo privado do RASTOR, uma checagem de 5 em 5
-min custaria ~8.600 min/mes contra 2.000 gratuitos — estouraria a cota e
-derrubaria o CI do proprio sistema. Em repo publico, Actions e gratuito e
-ilimitado. Nada sigiloso mora la: o endereco conferido ja e publico e o token
-do Telegram fica em Secrets.
+**Por que 30 minutos, e nao 5.** Em repositorio privado cada execucao conta 1
+MINUTO mesmo durando 10 segundos:
+
+| Intervalo | Consumo | Custo |
+|---|---|---|
+| 5 min | ~8.640 min/mes | ~US$ 53/mes (cota gratuita: 2.000) |
+| **30 min** | **~1.440 min/mes** | gratuito |
+
+Nao e escolha tecnica: e a conta do plano. Deteccao passa de "ate 5 min" para
+"ate 30" — e com o atraso normal do agendador, conte com uns 45.
+
+**DUAS ARMADILHAS que so aparecem depois:**
+
+1. Os 1.440 minutos deixam **~560 para o CI do RASTOR**. Em mes de muito commit
+   isso aperta, e estourar a cota faz o CI parar de rodar — a mesma falha
+   silenciosa que este dia inteiro combateu. Conferir em
+   `github.com/settings/billing`.
+2. O GitHub **DESLIGA agendamento em repositorio sem atividade por 60 dias**.
+   Sem ninguem mexer la, o vigia para sozinho e em silencio. Rodar o teste de
+   falha de vez em quando conta como atividade — e ja era recomendado por
+   outro motivo.
+
+**Se 30 min um dia doer**, o caminho barato NAO e voltar para 5 ali: e um
+servico de uptime dedicado (UptimeRobot e afins), que faz 5 min de graca, sem
+nada publico e com alerta por SMS.
 
 **Confere HTTP 200 E banco acessivel.** O segundo nao e detalhe: a API responde
 200 com o banco fora do ar, e nesse estado o painel abre e nenhuma tela carrega
