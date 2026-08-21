@@ -31,6 +31,80 @@ Apagar esta secao depois de conferir.
 
 ---
 
+# Sessao 2026-08-21 (fim) - "Todas as solicitacoes foram atendidas?"
+
+## A pergunta valeu mais que qualquer revisao minha
+
+Eu tinha declarado o modulo de cobrancas entregue. A pergunta do Alfredo — se
+tudo o que ele pediu tinha sido atendido — me obrigou a reler os pedidos
+palavra por palavra, e nao o meu resumo deles. Quatro coisas estavam escritas
+no pedido e ausentes no codigo:
+
+1. **"consulta e atualizacao automatica de status"** — eu tinha webhook, que e
+   o caminho rapido, e tratei "automatico" como sinonimo de webhook. Nao e: o
+   webhook se perde (deploy no ar, token trocado, URL nunca cadastrada) e o
+   cliente que pagou continua sendo perseguido pela regua. Virou
+   `workers/conferir-cobrancas.ts`, as 07:00 — **antes** da regua das 09:00, de
+   proposito, para corrigir o status enquanto ainda da tempo de nao cobrar.
+2. **"PIX com QR Code e copia-e-cola"** — o backend guardava os tres campos, o
+   portal do cliente devolvia so o copia-e-cola. A imagem do QR ficava no banco
+   sem ninguem para mostrar.
+3. **"gerenciar e acompanhar"** — nao existia tela. Tudo era API.
+4. O app mobile tinha o dominio escrito em quatro arquivos.
+
+**A licao:** meu criterio de "entregue" estava no que eu construi, nao no que
+foi pedido. Reler o pedido original no fim — e nao o proprio resumo — e o que
+achou as quatro.
+
+## O que se aprendeu sobre o worker de conferencia
+
+Ele **nao grava `payments`**. Quem grava e o webhook, protegido pela chave
+unica `(provider, provider_id)`. Se os dois gravassem, o mesmo dinheiro
+entraria duas vezes quando o webhook chegasse atrasado. Aqui so o status da
+fatura muda — o suficiente para a regua parar e para a tela dizer a verdade.
+
+Cada correcao que ele faz sai em `warn`, com `evento: cobranca_divergente`.
+Nao e log de sucesso: **cada linha dessas e um webhook que nao chegou.** Uma
+por semana e normal; dez por dia significa que o webhook daquela empresa esta
+quebrado, e este log e o unico lugar onde isso aparece.
+
+## Producao (21/08, 20:02 BRT)
+
+Deploy do `03d5e3b`. `pendentes: 0 - ja estavam: 22 - repetiveis: 2`. O
+agendador registrou `conferir-cobrancas ligado=true diariamente as 07:00`.
+
+`https://painel.rastor.com.br/cobrancas` abre e mostra o registro de gateways:
+Asaas ativo, os outros quatro como "em breve". **Nao ha uma unica fatura em
+producao** — nos dois tenants, `invoices` esta vazia. A tela vazia e a verdade,
+nao um defeito de carga.
+
+Print em `Downloads\2026-08-21_modulo-de-cobrancas-no-ar_painel.rastor.com.br--cobrancas.jpg`.
+
+## Uma aresta conhecida, deixada de proposito
+
+`/cobrancas` acessada por **super_admin** mostra "Perfil sem permissao" em
+vermelho. E correto: super_admin nao tem `tenant_id`, entao nao ha empresa cuja
+cobranca exibir — e o menu dele nem oferece o item. So aparece para quem digita
+a URL na mao. Nao vale codigo novo; vale saber que nao e regressao.
+
+## O que continua em aberto
+
+- Mercado Pago, Cora, Banco Inter e Efi: declarados em `registro.ts` com
+  `implementado: false`. Esperam credencial de homologacao — sem ela, escrever
+  o adaptador e escrever ficcao.
+- Fuso da APOLLOSAT e `America/Fortaleza`, mas a empresa e de Presidente
+  Prudente/SP.
+- O pacote de NF-e da APOLLOSAT e o migrado "TESTE - NF Essencial" (R$49,90/50),
+  nao o oficial de R$24,90/30.
+- MariaDB nao recebeu os deltas `2026-08-21-*`. Ele e plano de volta; se algum
+  dia `DB_PROVIDER` voltar para `mysql`, os deltas precisam rodar antes.
+- "Captura de Notas Fiscais" tem preco e estrutura, mas nenhum modulo chama
+  `registrarConsumo` para ela.
+- **Nada foi enviado ao GitHub.** 14 commits locais, do cadastro da empresa ate
+  aqui. O push espera autorizacao.
+
+---
+
 # Sessao 2026-08-21 (madrugada) - Cobrancas deixaram de ser "o Asaas"
 
 ## A pergunta que definiu o escopo
