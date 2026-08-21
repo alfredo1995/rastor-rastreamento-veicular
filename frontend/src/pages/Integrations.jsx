@@ -1,20 +1,162 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import api from '../services/api'
+import { Toast } from '../utils/ui'
+
+/**
+ * Integracoes da empresa.
+ *
+ * ─── Duas fontes, e a que vale ────────────────────────────────────────
+ * O WhatsApp e lido de `GET /integrations` (tabela `tenant_integrations`) e
+ * NAO das colunas `integ_whatsapp_*` de `tenants`, que os outros cartoes ainda
+ * usam. A razao e simples: `tenant_integrations` e de onde o worker da fila
+ * tira a credencial na hora de enviar. Mostrar a coluna antiga faria a tela
+ * dizer "configurado" para uma empresa cujas mensagens nao sairiam — e o
+ * contrario tambem.
+ *
+ * Os outros quatro cartoes continuam na fonte antiga por enquanto. Quando
+ * ganharem formulario, devem migrar para ca pelo mesmo motivo.
+ */
+
+/** Rotulo e campos por provedor de WhatsApp. */
+const PROVEDORES_WHATSAPP = {
+  zapmax: {
+    nome: 'ZapMax Brasil',
+    precisaUrl: false,
+    ajudaToken:
+      'Token da CONEXAO, nao da conta. No painel ZapMax: menu "Conexoes" > editar a conexao > campo de token.',
+  },
+  wppconnect: {
+    nome: 'WPPConnect / Wuzapi',
+    precisaUrl: true,
+    ajudaToken: 'Chave da API do seu servidor WPPConnect.',
+  },
+}
 
 export default function Integrations() {
   const [settings, setSettings] = useState(null)
   const [loading, setLoading] = useState(true)
   const [stats, setStats] = useState(null)
+  const [linhas, setLinhas] = useState([])
+  /** Falso quando o perfil nao pode escrever integracao (rota exige admin). */
+  const [podeEditar, setPodeEditar] = useState(false)
+  const [toast, setToast] = useState('')
 
-  useEffect(() => {
-    Promise.all([
+  const [showModal, setShowModal] = useState(false)
+  const [salvando, setSalvando] = useState(false)
+  const [erroForm, setErroForm] = useState('')
+  const [form, setForm] = useState({ provedor: 'zapmax', token: '', url: '', session_id: '', status: 'ativo' })
+
+  const [showTeste, setShowTeste] = useState(false)
+  const [numeroTeste, setNumeroTeste] = useState('')
+  const [testando, setTestando] = useState(false)
+  const [resultadoTeste, setResultadoTeste] = useState(null)
+
+  const avisar = useCallback((m) => {
+    setToast(m)
+    setTimeout(() => setToast(''), 1800)
+  }, [])
+
+  const carregar = useCallback(async () => {
+    const [me, st, lista] = await Promise.all([
       api.get('/auth/me').then(r => r.data?.data).catch(() => null),
       api.get('/integrations/stats').then(r => r.data?.data).catch(() => null),
-    ]).then(([me, st]) => {
-      setSettings(me?.tenant || {})
-      setStats(st)
-    }).finally(() => setLoading(false))
+      // 403 aqui significa perfil sem permissao de escrita — a tela continua
+      // aparecendo, so sem os botoes.
+      api.get('/integrations').then(r => ({ ok: true, itens: r.data?.data ?? [] })).catch(() => ({ ok: false, itens: [] })),
+    ])
+    setSettings(me?.tenant || {})
+    setStats(st)
+    setLinhas(lista.itens)
+    setPodeEditar(lista.ok)
   }, [])
+
+  useEffect(() => {
+    carregar().finally(() => setLoading(false))
+  }, [carregar])
+
+  const linhaWhats = linhas.find(l => l.tipo === 'whatsapp') || null
+  const cfgWhats = (() => {
+    try { return linhaWhats?.config_extra ? JSON.parse(linhaWhats.config_extra) : {} } catch { return {} }
+  })()
+  const provedorWhats = PROVEDORES_WHATSAPP[cfgWhats.provedor] ? cfgWhats.provedor : 'wppconnect'
+
+  function abrirModal() {
+    setErroForm('')
+    if (linhaWhats) {
+      setForm({
+        provedor: provedorWhats,
+        token: '', // nunca vem do servidor; em branco = manter o atual
+        url: linhaWhats.url || '',
+        session_id: linhaWhats.session_id || '',
+        status: linhaWhats.status || 'ativo',
+      })
+    } else {
+      setForm({ provedor: 'zapmax', token: '', url: '', session_id: '', status: 'ativo' })
+    }
+    setShowModal(true)
+  }
+
+  async function salvar() {
+    setErroForm('')
+    const meta = PROVEDORES_WHATSAPP[form.provedor]
+
+    // Token so e obrigatorio quando ainda nao ha nenhum gravado. Em edicao,
+    // branco quer dizer "nao mexa no que ja esta la" — pedir o token de novo a
+    // cada ajuste de URL levaria a colar credencial em lugar errado.
+    if (!linhaWhats && !form.token.trim()) {
+      setErroForm('Informe o token.')
+      return
+    }
+    if (meta.precisaUrl && !form.url.trim()) {
+      setErroForm('Para este provedor a URL do servidor e obrigatoria.')
+      return
+    }
+
+    const corpo = {
+      tipo: 'whatsapp',
+      status: form.status,
+      // String vazia, e NAO `null`, quando o provedor nao usa o campo.
+      // No update o backend descarta os campos nulos (e assim que "manter o
+      // token atual" funciona) — mandar `null` aqui deixaria a URL do provedor
+      // ANTERIOR gravada. Trocando de WPPConnect para ZapMax, os envios iriam
+      // parar no servidor velho, com token novo, e ninguem entenderia por que.
+      url: meta.precisaUrl ? form.url.trim() : '',
+      session_id: meta.precisaUrl ? form.session_id.trim() : '',
+      config_extra: { ...cfgWhats, provedor: form.provedor },
+    }
+    // O token vai no `api_key`, que o backend cifra antes de gravar. Campo
+    // ausente no PUT = mantem o que estava.
+    if (form.token.trim()) corpo.api_key = form.token.trim()
+
+    setSalvando(true)
+    try {
+      // POST faz as duas coisas: cria se nao existe, atualiza se ja ha linha
+      // do mesmo `tipo`. E o comportamento do proprio endpoint.
+      await api.post('/integrations', corpo)
+      setShowModal(false)
+      await carregar()
+      avisar('Integracao salva.')
+    } catch (e) {
+      setErroForm(e?.response?.data?.message || 'Nao foi possivel salvar.')
+    } finally {
+      setSalvando(false)
+    }
+  }
+
+  async function testar() {
+    setTestando(true)
+    setResultadoTeste(null)
+    try {
+      const { data } = await api.post(`/integrations/${linhaWhats.id}/test`, {
+        numero: numeroTeste.trim() || undefined,
+      })
+      setResultadoTeste(data?.data || null)
+    } catch (e) {
+      setResultadoTeste({ success: false, message: e?.response?.data?.message || 'Falha ao testar.' })
+    } finally {
+      setTestando(false)
+    }
+  }
 
   if (loading) {
     return (
@@ -25,16 +167,21 @@ export default function Integrations() {
     )
   }
 
+  const metaWhats = PROVEDORES_WHATSAPP[provedorWhats]
+  const whatsAtivo = Boolean(linhaWhats && linhaWhats.status === 'ativo')
+
   const integrations = [
     {
       titulo: 'WhatsApp',
       icon: 'W',
       color: '#25D366',
-      status: settings?.integ_whatsapp_url ? 'configurado' : 'não configurado',
+      status: linhaWhats ? (whatsAtivo ? metaWhats.nome : 'inativo') : 'não configurado',
+      configuravel: true,
       fields: [
-        { label: 'URL', value: settings?.integ_whatsapp_url },
-        { label: 'Token', value: settings?.integ_whatsapp_token_configurado ? '••••••••' : null },
-        { label: 'Session', value: settings?.integ_whatsapp_session },
+        { label: 'Provedor', value: linhaWhats ? metaWhats.nome : null },
+        { label: 'Token', value: linhaWhats ? '••••••••' : null },
+        { label: 'URL', value: linhaWhats?.url },
+        { label: 'Sessão', value: linhaWhats?.session_id },
       ],
     },
     {
@@ -95,7 +242,8 @@ export default function Integrations() {
       <h1 className="app-page-title">Integrações</h1>
 
       <div style={{ padding: '10px 14px', marginBottom: 20, background: 'rgba(0,122,255,0.06)', borderRadius: 10, fontSize: 13, color: 'var(--color-text-secondary)' }}>
-        Visão geral das integrações configuradas para sua empresa. Para alterar as configurações, entre em contato com o administrador da plataforma.
+        Visão geral das integrações da sua empresa. O WhatsApp você configura aqui mesmo;
+        as demais, fale com o administrador da plataforma.
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))', gap: 16 }}>
@@ -119,7 +267,6 @@ export default function Integrations() {
                 </span>
               </div>
 
-              {/* Uso (SMS e Email) */}
               {integ.usage !== undefined && integ.usage !== null && (
                 <div style={{
                   padding: '10px 14px', marginBottom: 12, borderRadius: 8,
@@ -145,10 +292,184 @@ export default function Integrations() {
                   Não configurado
                 </div>
               )}
+
+              {integ.configuravel && podeEditar && (
+                <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
+                  <button className="ios-btn ios-btn-primary ios-btn-sm" style={{ flex: 1 }} onClick={abrirModal}>
+                    {linhaWhats ? 'Editar token' : 'Cadastrar token'}
+                  </button>
+                  {linhaWhats && (
+                    <button
+                      className="ios-btn ios-btn-secondary ios-btn-sm"
+                      style={{ flex: 1 }}
+                      onClick={() => { setResultadoTeste(null); setNumeroTeste(''); setShowTeste(true) }}
+                    >
+                      Testar envio
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           )
         })}
       </div>
+
+      {/* ======== CADASTRO DO TOKEN ======== */}
+      {showModal && (
+        <div className="ios-modal-overlay">
+          {/* Nao fecha ao clicar fora: perder um token colado pela metade e o
+              tipo de coisa que faz a pessoa desistir da tela. */}
+          <div className="ios-modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 520 }}>
+            <div className="ios-modal-header">
+              <button className="ios-btn ios-btn-plain" onClick={() => setShowModal(false)}>Cancelar</button>
+              <h2>WhatsApp</h2>
+              <button className="ios-btn ios-btn-plain" style={{ fontWeight: 600 }} onClick={salvar} disabled={salvando}>
+                {salvando ? '...' : 'Salvar'}
+              </button>
+            </div>
+
+            <div className="ios-modal-body">
+              {erroForm && (
+                <div style={{ padding: '10px 14px', marginBottom: 16, background: 'rgba(255,59,48,0.08)', borderRadius: 8, fontSize: 14, color: 'var(--color-red)' }}>
+                  {erroForm}
+                </div>
+              )}
+
+              <div style={{ marginBottom: 14 }}>
+                <label style={{ display: 'block', fontSize: 13, color: 'var(--color-text-secondary)', marginBottom: 6 }}>Provedor</label>
+                <select
+                  className="ios-input"
+                  value={form.provedor}
+                  onChange={e => setForm(f => ({ ...f, provedor: e.target.value }))}
+                >
+                  {Object.entries(PROVEDORES_WHATSAPP).map(([chave, meta]) => (
+                    <option key={chave} value={chave}>{meta.nome}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div style={{ marginBottom: 14 }}>
+                <label style={{ display: 'block', fontSize: 13, color: 'var(--color-text-secondary)', marginBottom: 6 }}>
+                  Token {linhaWhats && <span style={{ opacity: 0.7 }}>— em branco mantém o atual</span>}
+                </label>
+                {/*
+                  `type="password"` e sem transformacao nenhuma de propósito.
+                  O resto do painel força MAIÚSCULAS e remove acentos nos campos
+                  de texto; num token isso destruiria a credencial em silêncio.
+                */}
+                <input
+                  className="ios-input"
+                  type="password"
+                  autoComplete="off"
+                  spellCheck={false}
+                  placeholder={linhaWhats ? '••••••••' : 'Cole o token aqui'}
+                  value={form.token}
+                  onChange={e => setForm(f => ({ ...f, token: e.target.value }))}
+                />
+                <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginTop: 6, lineHeight: 1.5 }}>
+                  {PROVEDORES_WHATSAPP[form.provedor].ajudaToken}
+                </div>
+              </div>
+
+              {PROVEDORES_WHATSAPP[form.provedor].precisaUrl && (
+                <>
+                  <div style={{ marginBottom: 14 }}>
+                    <label style={{ display: 'block', fontSize: 13, color: 'var(--color-text-secondary)', marginBottom: 6 }}>URL do servidor</label>
+                    <input
+                      className="ios-input"
+                      type="text"
+                      spellCheck={false}
+                      placeholder="https://wpp.suaempresa.com.br"
+                      value={form.url}
+                      onChange={e => setForm(f => ({ ...f, url: e.target.value }))}
+                    />
+                  </div>
+                  <div style={{ marginBottom: 14 }}>
+                    <label style={{ display: 'block', fontSize: 13, color: 'var(--color-text-secondary)', marginBottom: 6 }}>Sessão</label>
+                    <input
+                      className="ios-input"
+                      type="text"
+                      spellCheck={false}
+                      placeholder="default"
+                      value={form.session_id}
+                      onChange={e => setForm(f => ({ ...f, session_id: e.target.value }))}
+                    />
+                  </div>
+                </>
+              )}
+
+              {form.provedor === 'zapmax' && (
+                <div style={{ padding: '10px 14px', marginBottom: 14, background: 'rgba(0,122,255,0.06)', borderRadius: 8, fontSize: 12, color: 'var(--color-text-secondary)', lineHeight: 1.6 }}>
+                  O ZapMax não tem QR Code nem tela de status: a conexão é feita no
+                  painel dele e aqui só entra o token. A única forma de conferir se
+                  funciona é o botão <strong>Testar envio</strong>.
+                </div>
+              )}
+
+              <div style={{ marginBottom: 4 }}>
+                <label style={{ display: 'block', fontSize: 13, color: 'var(--color-text-secondary)', marginBottom: 6 }}>Status</label>
+                <select
+                  className="ios-input"
+                  value={form.status}
+                  onChange={e => setForm(f => ({ ...f, status: e.target.value }))}
+                >
+                  <option value="ativo">Ativo</option>
+                  <option value="inativo">Inativo</option>
+                </select>
+                <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginTop: 6 }}>
+                  Só integrações <strong>ativas</strong> enviam. Inativa deixa a fila parada.
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ======== TESTE DE ENVIO ======== */}
+      {showTeste && (
+        <div className="ios-modal-overlay">
+          <div className="ios-modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 460 }}>
+            <div className="ios-modal-header">
+              <button className="ios-btn ios-btn-plain" onClick={() => setShowTeste(false)}>Fechar</button>
+              <h2>Testar envio</h2>
+              <button className="ios-btn ios-btn-plain" style={{ fontWeight: 600 }} onClick={testar} disabled={testando}>
+                {testando ? '...' : 'Testar'}
+              </button>
+            </div>
+            <div className="ios-modal-body">
+              <div style={{ marginBottom: 14 }}>
+                <label style={{ display: 'block', fontSize: 13, color: 'var(--color-text-secondary)', marginBottom: 6 }}>
+                  Número de destino
+                </label>
+                <input
+                  className="ios-input"
+                  type="text"
+                  spellCheck={false}
+                  placeholder="(85) 99999-8888"
+                  value={numeroTeste}
+                  onChange={e => setNumeroTeste(e.target.value)}
+                />
+                <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginTop: 6, lineHeight: 1.5 }}>
+                  Pode digitar com máscara — o sistema tira os símbolos e põe o 55 antes de enviar.
+                  Uma mensagem <strong>de verdade</strong> chegará neste número.
+                </div>
+              </div>
+
+              {resultadoTeste && (
+                <div style={{
+                  padding: '12px 14px', borderRadius: 8, fontSize: 13, lineHeight: 1.5,
+                  background: resultadoTeste.success ? 'rgba(52,199,89,0.10)' : 'rgba(255,59,48,0.08)',
+                  color: resultadoTeste.success ? 'var(--color-green)' : 'var(--color-red)',
+                }}>
+                  {resultadoTeste.message}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      <Toast message={toast} />
     </div>
   )
 }
