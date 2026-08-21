@@ -33,7 +33,7 @@ export default function Integrations() {
       status: settings?.integ_whatsapp_url ? 'configurado' : 'não configurado',
       fields: [
         { label: 'URL', value: settings?.integ_whatsapp_url },
-        { label: 'Token', value: settings?.integ_whatsapp_token ? '••••••••' : null },
+        { label: 'Token', value: settings?.integ_whatsapp_token_configurado ? '••••••••' : null },
         { label: 'Session', value: settings?.integ_whatsapp_session },
       ],
     },
@@ -45,7 +45,7 @@ export default function Integrations() {
       fields: [
         { label: 'Gateway', value: settings?.integ_billing_tipo?.toUpperCase() },
         { label: 'URL', value: settings?.integ_billing_url },
-        { label: 'Token', value: settings?.integ_billing_token ? '••••••••' : null },
+        { label: 'Token', value: settings?.integ_billing_token_configurado ? '••••••••' : null },
       ],
     },
     {
@@ -73,7 +73,7 @@ export default function Integrations() {
       fields: [
         { label: 'Provedor', value: settings?.integ_sms_provedor?.toUpperCase() },
         { label: 'URL', value: settings?.integ_sms_url },
-        { label: 'Token', value: settings?.integ_sms_token ? '••••••••' : null },
+        { label: 'Token', value: settings?.integ_sms_token_configurado ? '••••••••' : null },
         { label: 'Remetente', value: settings?.integ_sms_remetente },
       ],
     },

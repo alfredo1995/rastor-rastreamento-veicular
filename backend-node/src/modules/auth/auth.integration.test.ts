@@ -255,3 +255,49 @@ describe('renovacao de sessao', () => {
     expect(r.status).toBe(401)
   })
 })
+
+/**
+ * `/auth/me` e a fonte do tenant para o frontend.
+ *
+ * A tela de Integracoes lia `me.tenant` e `Vehicles.jsx` lia
+ * `me.tenant.modo_operacao` — e `tenant` nunca era devolvido. As duas caiam no
+ * padrao em silencio: Integracoes mostrava a Plataforma de Rastreamento como
+ * **manual** numa empresa em modo API, e o botao "Excluir Banco + Plataforma
+ * API" nunca aparecia para ninguem.
+ *
+ * O segundo teste e o que impede a correcao de virar um problema pior: o
+ * caminho facil para consertar o primeiro e devolver a linha de `tenants`
+ * inteira, e ela guarda `api_senha`, `api_token` e os `integ_*_token`.
+ */
+describe('/auth/me — o tenant que o frontend consome', () => {
+  it('devolve `tenant` com o modo de operacao e a plataforma', async () => {
+    const r = await chamar('/api/auth/me', { token: tokenAdmin })
+
+    expect(r.status).toBe(200)
+    expect(r.json.data.tenant).toBeTruthy()
+    // Presenca da CHAVE, e nao do valor: o valor depende do seed. O que a tela
+    // precisa e que o campo exista para ela nao cair no fallback 'manual'.
+    expect(r.json.data.tenant).toHaveProperty('modo_operacao')
+    expect(r.json.data.tenant).toHaveProperty('api_plataforma')
+    expect(r.json.data.tenant).toHaveProperty('api_url')
+    // O topo continua trazendo modo_operacao — havia codigo lendo de la.
+    expect(r.json.data).toHaveProperty('modo_operacao')
+  })
+
+  it('NUNCA devolve segredo do tenant — so o booleano de "esta configurado"', async () => {
+    const r = await chamar('/api/auth/me', { token: tokenAdmin })
+    const tenant = r.json.data.tenant as Record<string, unknown>
+
+    for (const segredo of [
+      'api_senha', 'api_token', 'integ_whatsapp_token',
+      'integ_billing_token', 'integ_smtp_senha', 'integ_sms_token',
+      'portal_api_token', 'portal_api_token_hash',
+    ]) {
+      expect(tenant).not.toHaveProperty(segredo)
+    }
+
+    expect(tenant).toHaveProperty('api_token_configurado')
+    expect(typeof tenant.api_token_configurado).toBe('boolean')
+    expect(typeof tenant.integ_whatsapp_token_configurado).toBe('boolean')
+  })
+})

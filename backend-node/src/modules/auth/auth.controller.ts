@@ -53,6 +53,61 @@ export const login: RequestHandler = async (req, res, next) => {
   }
 }
 
+/**
+ * Campos do tenant que o `/me` devolve em `tenant`.
+ *
+ * ─── Por que existe ───────────────────────────────────────────────────
+ * A tela de Integracoes le `me.tenant` desde sempre, e `tenant` nunca foi
+ * devolvido aqui: o resultado era `{}`, e as cinco integracoes apareciam
+ * vazias. Quatro delas estavam certas por acaso — nada configurado —, mas o
+ * cartao da Plataforma de Rastreamento dizia **manual** para uma empresa em
+ * modo API, porque `manual` e o ultimo galho do fallback quando nao ha dado.
+ * Errar mostrando o padrao e a pior forma de errar: parece resposta.
+ *
+ * ─── Por que uma lista, e nao o registro inteiro ──────────────────────
+ * `tenants` guarda `api_senha`, `api_token`, `integ_*_token`, `integ_smtp_senha`
+ * e `portal_api_token_hash`. Devolver a linha toda poria as credenciais da
+ * plataforma no JSON de toda troca de tela, para qualquer perfil logado.
+ * A lista abaixo e so o que a tela mostra.
+ */
+const TENANT_PARA_O_ME = {
+  modo_operacao: true,
+  api_plataforma: true,
+  api_url: true,
+  api_porta: true,
+  integ_whatsapp_url: true,
+  integ_whatsapp_session: true,
+  integ_billing_tipo: true,
+  integ_billing_url: true,
+  integ_smtp_host: true,
+  integ_smtp_porta: true,
+  integ_smtp_usuario: true,
+  integ_smtp_criptografia: true,
+  integ_smtp_remetente: true,
+  integ_sms_provedor: true,
+  integ_sms_url: true,
+  integ_sms_remetente: true,
+  empresa_nome: true,
+  nome_fantasia: true,
+} as const
+
+/**
+ * Segredos NAO saem daqui. A tela so precisa saber se existe algo gravado,
+ * para desenhar os bullets — entao vai um booleano no lugar do valor.
+ */
+const SEGREDOS_DO_TENANT = {
+  api_senha: true,
+  api_token: true,
+  integ_whatsapp_token: true,
+  integ_billing_token: true,
+  integ_smtp_senha: true,
+  integ_sms_token: true,
+} as const
+
+function preenchido(v: unknown): boolean {
+  return typeof v === 'string' && v.trim() !== ''
+}
+
 export const me: RequestHandler = async (req, res, next) => {
   try {
     if (!req.auth) throw errors.unauthorized()
@@ -61,6 +116,7 @@ export const me: RequestHandler = async (req, res, next) => {
     let tenant_logo_url: string | null = null
     let tenant_nome: string | null = null
     let modo_operacao = 'manual'
+    let tenant: Record<string, unknown> | null = null
     if (req.auth.tenantId) {
       const [s, t] = await Promise.all([
         prisma.tenant_settings.findFirst({
@@ -69,14 +125,28 @@ export const me: RequestHandler = async (req, res, next) => {
         }),
         prisma.tenants.findFirst({
           where: { id: BigInt(req.auth.tenantId) },
-          select: { empresa_nome: true, nome_fantasia: true, modo_operacao: true },
+          select: { ...TENANT_PARA_O_ME, ...SEGREDOS_DO_TENANT },
         }),
       ])
       tenant_logo_url = s?.empresa_logo_url ?? null
       tenant_nome = t?.nome_fantasia || t?.empresa_nome || null
       modo_operacao = t?.modo_operacao ?? 'manual'
+
+      if (t) {
+        const visivel: Record<string, unknown> = {}
+        for (const campo of Object.keys(TENANT_PARA_O_ME)) {
+          visivel[campo] = (t as Record<string, unknown>)[campo] ?? null
+        }
+        // Cada segredo vira `<campo>_configurado: boolean`. O nome muda de
+        // proposito: se um dia alguem devolver o valor real por engano, o
+        // contrato quebra em vez de vazar em silencio.
+        for (const campo of Object.keys(SEGREDOS_DO_TENANT)) {
+          visivel[`${campo}_configurado`] = preenchido((t as Record<string, unknown>)[campo])
+        }
+        tenant = visivel
+      }
     }
-    success(res, { ...req.auth.user, tenant_logo_url, tenant_nome, modo_operacao })
+    success(res, { ...req.auth.user, tenant, tenant_logo_url, tenant_nome, modo_operacao })
   } catch (err) {
     next(err)
   }
