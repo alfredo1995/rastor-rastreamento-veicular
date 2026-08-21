@@ -174,4 +174,48 @@ describe('portabilidade do codigo', () => {
       mortos.join(', ')
     ).toEqual([])
   })
+
+  /**
+   * O deploy e `git archive | tar -x`, e `tar -x` NAO APAGA. Delta removido ou
+   * renomeado num commit fica no servidor para sempre — e o migrador roda TUDO
+   * que encontra na pasta.
+   *
+   * Aconteceu em 21/08/2026: um repetivel foi renomeado, a versao velha ficou
+   * no servidor, e ela recriava a coluna gerada que a nova acabara de converter
+   * em comum. So nao quebrou porque a ordem alfabetica pos a velha antes da
+   * nova. Sorte, nao desenho.
+   *
+   * `.manifesto` e a lista que o deploy usa para apagar o que sobrou. Este
+   * teste garante que ela nao mente.
+   */
+  it('o manifesto de deltas corresponde a pasta', () => {
+    const manifesto = path.join(PASTA_SQL, '.manifesto')
+    expect(fs.existsSync(manifesto), 'prisma/sql/.manifesto nao existe').toBe(true)
+
+    const declarados = new Set(
+      fs.readFileSync(manifesto, 'utf8')
+        .split(String.fromCharCode(10))
+        .map((l) => l.trim())
+        .filter((l) => l && !l.startsWith('#'))
+    )
+
+    const naPasta = new Set<string>()
+    for (const pasta of [PASTA_SQL, path.join(PASTA_SQL, 'repetiveis'), path.join(PASTA_SQL, 'antes-do-push')]) {
+      if (!fs.existsSync(pasta)) continue
+      const prefixo = path.relative(PASTA_SQL, pasta).split(path.sep).join('/')
+      for (const f of fs.readdirSync(pasta).filter((x) => x.endsWith('.sql'))) {
+        naPasta.add(prefixo ? `${prefixo}/${f}` : f)
+      }
+    }
+
+    const faltando = [...naPasta].filter((f) => !declarados.has(f)).sort()
+    const sobrando = [...declarados].filter((f) => !naPasta.has(f)).sort()
+
+    expect(
+      { faltando, sobrando },
+      'prisma/sql/.manifesto divergiu da pasta. O deploy usa esse arquivo para ' +
+      'apagar delta orfao do servidor: um nome faltando ali faz o deploy APAGAR ' +
+      'um delta valido. Atualize-o ao acrescentar ou renomear arquivo.'
+    ).toEqual({ faltando: [], sobrando: [] })
+  })
 })

@@ -1,0 +1,28 @@
+# Lista dos deltas que o repositorio conhece, um por linha.
+# O deploy apaga do servidor todo .sql desta pasta que NAO esteja aqui —
+# `tar -x` nunca apaga, e delta orfao continua sendo executado pelo
+# migrador. Ver deploy/vps/deploy.sh, passo 0.
+# Conferido por src/config/portabilidade.test.ts.
+2026-08-13-indices-last-positions.sql
+2026-08-17-devices-campos-plataforma.sql
+2026-08-17-espelho-plataforma.sql
+2026-08-17-fiscal-captureservices.sql
+2026-08-17-vehicles-ordem-sem-filesort.sql
+2026-08-18-chips-vinculo-rastreador.sql
+2026-08-18-clients-campos-plataforma.sql
+2026-08-18-device-models-nome-vazio.sql
+2026-08-18-geofences-da-plataforma.sql
+2026-08-19-indices-que-o-push-desfazia.sql
+2026-08-19-invoices-indice-do-webhook.sql
+2026-08-19-last-positions-uma-por-veiculo.sql
+2026-08-19-modelos-ocultos.sql
+2026-08-19-motivo-de-acao.sql
+2026-08-19-whatsapp-queue-retentativa.sql
+2026-08-20-chips-iccid-unico.sql
+2026-08-21-cadastro-central-da-empresa.sql
+2026-08-21-historico-de-rodadas-do-agendador.sql
+2026-08-21-last-positions-indice-que-nao-serve.sql
+2026-08-21-vehicles-indices-em-duplicidade.sql
+antes-do-push/01-vehicles-sem-placa-deixa-de-ser-gerada.sql
+repetiveis/01-email-sem-diferenciar-maiuscula.sql
+repetiveis/02-vehicles-sem-placa.sql

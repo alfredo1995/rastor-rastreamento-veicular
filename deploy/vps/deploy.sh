@@ -82,6 +82,34 @@ echo " schema      : $SCHEMA"
 echo " dominio     : $APP_URL"
 echo "======================================================================"
 
+# ── 0. Faxina do que o `tar -x` deixou para tras ───────────────────────
+#
+# O deploy e `git archive | tar -x`, e `tar -x` NAO APAGA: arquivo removido ou
+# renomeado num commit continua no servidor para sempre. Em pasta de codigo
+# isso e lixo; em `prisma/sql/` e perigoso, porque o migrador roda TUDO que
+# encontra ali.
+#
+# Aconteceu em 21/08/2026: `repetiveis/02-vehicles-sem-placa-coluna-gerada.sql`
+# foi renomeado, a versao velha ficou no servidor, e ela recriava a coluna
+# GERADA que a nova acabara de converter em comum. So nao quebrou porque a
+# ordem alfabetica pos a velha antes da nova — sorte, nao desenho.
+#
+# `MANIFESTO_SQL` e versionado e conferido por teste
+# (src/config/portabilidade.test.ts), entao nao tem como divergir da pasta.
+MANIFESTO_SQL="backend-node/prisma/sql/.manifesto"
+if [[ -f "$MANIFESTO_SQL" ]]; then
+  echo "==> 0/5 removendo deltas que sairam do repositorio..."
+  find backend-node/prisma/sql -name '*.sql' -print | while read -r arq; do
+    rel="${arq#backend-node/prisma/sql/}"
+    if ! grep -qxF "$rel" "$MANIFESTO_SQL"; then
+      echo "    apagando $rel (nao esta mais no repositorio)"
+      rm -f "$arq"
+    fi
+  done
+else
+  echo "==> 0/5 AVISO: $MANIFESTO_SQL ausente; faxina de deltas antigos pulada." >&2
+fi
+
 # ── 1. Containers ──────────────────────────────────────────────────────
 if [[ "$SEM_BUILD" -eq 0 ]]; then
   echo "==> 1/5 subindo containers (build)..."
