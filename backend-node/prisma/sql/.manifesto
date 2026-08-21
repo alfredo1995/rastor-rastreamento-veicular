@@ -25,5 +25,6 @@
 2026-08-21-precos-planos-e-pacotes.sql
 2026-08-21-vehicles-indices-em-duplicidade.sql
 antes-do-push/01-vehicles-sem-placa-deixa-de-ser-gerada.sql
+antes-do-push/02-precos-unico-de-referencia.sql
 repetiveis/01-email-sem-diferenciar-maiuscula.sql
 repetiveis/02-vehicles-sem-placa.sql

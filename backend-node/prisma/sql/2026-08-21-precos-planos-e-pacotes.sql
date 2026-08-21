@@ -58,8 +58,9 @@ ALTER TABLE platform_plans ADD COLUMN IF NOT EXISTS ordem INTEGER NOT NULL DEFAU
 -- preco delas sem tocar em plano criado a mao para um cliente especifico.
 ALTER TABLE platform_plans ADD COLUMN IF NOT EXISTS referencia VARCHAR(60);
 
-CREATE UNIQUE INDEX IF NOT EXISTS platform_plans_referencia_key
-  ON platform_plans (referencia) WHERE referencia IS NOT NULL;
+-- O unico de `referencia` e criado em antes-do-push/02-precos-unico-de-referencia.sql,
+-- porque o `prisma db push` recusa adiciona-lo a tabela que ja tem linhas.
+-- Sem `WHERE`: indice parcial nao casaria com o `@unique` do schema Prisma.
 
 -- ── 2. Catalogo de pacotes dos modulos ─────────────────────────────────
 
@@ -91,8 +92,7 @@ CREATE TABLE IF NOT EXISTS catalogo_pacotes (
 );
 
 CREATE INDEX IF NOT EXISTS catalogo_pacotes_modulo_idx ON catalogo_pacotes (modulo, status);
-CREATE UNIQUE INDEX IF NOT EXISTS catalogo_pacotes_referencia_key
-  ON catalogo_pacotes (referencia) WHERE referencia IS NOT NULL;
+-- Idem: o unico vem de antes-do-push/02-precos-unico-de-referencia.sql.
 
 -- ── 3. O que cada empresa contratou ────────────────────────────────────
 
