@@ -1,5 +1,67 @@
 # RASTOR V6.2 - ERP SaaS Multi-Tenant para Rastreamento Veicular
 
+## O que e este sistema
+
+**O RASTOR e o ERP que faz uma empresa de rastreamento veicular funcionar como
+negocio — clientes, contratos, faturas, instalacoes, estoque de rastreadores e
+chips —, enquanto a plataforma de rastreamento (TrackMax/Traccar) apenas diz
+onde o veiculo esta.**
+
+Essa distincao e a coisa mais importante deste arquivo, e confundir os dois
+lados ja produziu defeito real:
+
+| A plataforma (TrackMax/Traccar) sabe | O RASTOR sabe |
+|---|---|
+| onde o veiculo esta agora | de quem e o veiculo |
+| qual IMEI reportou posicao | se o cliente pagou, e qual o plano |
+| historico de rota | quem instalou, quando, e com qual chip |
+| — | quando o contrato vence e quanto de comissao gerou |
+
+A plataforma e a **fonte da verdade do dispositivo**; o RASTOR e a fonte da
+verdade do **negocio**. Por isso `sync-cadastros` sobrescreve cadastro com o
+que a plataforma informa, e por isso `device_assignments` (o vinculo
+rastreador→veiculo) e problema do RASTOR: a plataforma nunca soube dele.
+
+### O que o sistema cobre
+
+- **CRM** — clientes, funil, indicacoes, historico, contratos com assinatura
+- **Operacao** — ordens de servico, instaladores, agenda, montagem de veiculo
+- **Estoque tecnico** — rastreadores, chips, operadoras, APNs, pacotes de dados
+- **Financeiro** — faturas, regua de cobranca, contas a pagar, fluxo de caixa,
+  comissoes, Asaas
+- **Rastreamento** — sincronizacao de cadastros e posicoes, geocercas, historico
+- **Comunicacao** — WhatsApp, SMS, e-mail, NPS, portal do cliente
+
+### Onde esta hoje
+
+Producao em **painel.rastor.com.br**, com duas empresas:
+
+| Tenant | Empresa | Modo | Escala |
+|---|---|---|---|
+| 1 | RASTOR Demo | manual | vazia — serve de sandbox |
+| 2 | COMERCIAL J PERES / **APOLLOSAT** | api / trackmax | 403 veiculos, 110 clientes |
+
+**Confira em qual empresa a sessao esta antes de julgar qualquer tela.** Isso ja
+custou uma conclusao errada: a tela de Integracoes mostrando "manual" estava
+CERTA — o login era o da RASTOR Demo, que e manual mesmo.
+
+### Repositorio irmao
+
+`alfredo1995/rastor-vigia-externo` (privado) — vigilancia externa do painel,
+a cada 30 min, no GitHub Actions. Existe porque os dois vigias deste
+repositorio rodam DENTRO da VPS: se ela cair, caem junto e o silencio parece
+saude. Ver `memory/SESSAO.md`.
+
+### O habito que sustenta o codigo
+
+Cada verificacao do vigia, cada indice e cada decisao estranha carrega no
+codigo **o defeito real que a originou**. Nao e enfeite: e o que permite
+entender em minutos algo que levaria horas, e o que impede alguem "limpar" uma
+protecao sem saber o que ela evita.
+
+Ao mexer aqui, mantenha o habito — escreva o porque, e de preferencia o
+prejuizo concreto que a linha esta impedindo.
+
 ## Stack Tecnologica
 
 **Backend Node (em producao desde 2026-05-08):**
