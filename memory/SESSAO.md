@@ -31,6 +31,71 @@ Apagar esta secao depois de conferir.
 
 ---
 
+# Sessao 2026-08-23 - A documentacao dos quatro gateways que faltam
+
+## O pedido
+
+Pesquisar a documentacao de API dos bancos que estao em `registro.ts` com
+`implementado: false`: Mercado Pago, Cora, Banco Inter e Efi.
+
+Resultado completo em `memory/gateways_de_cobranca_pesquisa_api.md`.
+
+## O que a pesquisa revelou, e nao era o esperado
+
+A observacao no codigo dizia, para os quatro, alguma variacao de "aguarda
+credencial de homologacao". **Tres dos quatro tem ambiente de teste aberto
+agora**, e em dois casos o motivo escrito no codigo esta factualmente errado:
+
+- **Efi**: o codigo diz "exige certificado P12 para PIX". Verdade para a *API
+  Pix* — mas a *API de Cobrancas* (`cobrancas.api.efipay.com.br`) e outra, com
+  homologacao em `cobrancas-h.`, autenticada so por client_id/secret. E o
+  boleto dela ja sai com QR Code PIX embutido. **Nao ha impedimento nenhum.**
+- **Banco Inter**: o codigo diz "aguarda credencial de homologacao". Ha sandbox
+  (`cdpj-sandbox.partners.uatinter.co`). O que falta e a *conta PJ* — o
+  certificado sai do Internet Banking. Impedimento diferente, e comercial.
+
+A licao aqui repete a de 21/08 sob outra forma: **um comentario que explica
+"por que nao" envelhece igual a codigo, e sem ninguem notar.** Os quatro
+motivos foram escritos por deducao, nao por leitura da documentacao, e
+ficaram tres meses guiando a fila de trabalho na direcao errada.
+
+## O que a pesquisa mostrou sobre a porta
+
+`porta.ts` foi escrita contra o Asaas e resistiu bem — mas dois gateways
+reais nao cabem em `interpretarWebhook` como ela esta:
+
+- **Cora manda webhook SEM CORPO.** So cabecalhos (`webhook-event-type:
+  invoice.paid`, `webhook-resource-id`). `valorPago` e `pagoEm` exigem um GET
+  depois. E nao ha assinatura nem HMAC documentados.
+- **Efi manda so um token**; o conteudo sai em `/v1/notification/:token`.
+
+`interpretarWebhook` e sincrona e sem I/O de proposito — a decisao estava
+certa para Asaas e Mercado Pago, e vai precisar de uma saida ("preciso
+consultar `<id>`") quando o primeiro dos dois entrar. **Nao foi mexida agora**:
+alterar contrato contra documentacao, e nao contra codigo que rodou, e como o
+modulo virou Asaas em primeiro lugar.
+
+Um acerto confirmado: `DadosPix.qrcodeBase64` nasceu anulavel, e a Cora e
+exatamente o caso — ela so devolve o `emv`.
+
+## Fila sugerida, por atrito real
+
+1. **Efi** — homologacao aberta, sem certificado, devolve tudo numa chamada.
+2. **Mercado Pago** — credencial de teste imediata, webhook JA e recebido e
+   autenticado (HMAC-SHA256); falta so emitir.
+3. **Cora** — stage existe, mas exige certificado e um GET extra por webhook.
+4. **Inter** — certificado que **expira em 1 ano e nao renova no lugar**: exige
+   nova aplicacao. Custo operacional continuo, nao dificuldade tecnica.
+
+## Pendente
+
+`registro.ts` continua com as observacoes antigas — **nao foram corrigidas**,
+porque o pedido era pesquisa e o texto delas aparece na tela do operador.
+Corrigir os dois motivos errados e ajustar `carne: false` na Cora (ela faz
+carne de ate 24x) e a proxima acao natural.
+
+---
+
 # Sessao 2026-08-21 (noite) - O modal que nascia atras de quem o abriu
 
 ## O defeito
