@@ -45,11 +45,17 @@ export const webhooksRouter = Router()
 webhooksRouter.use('/webhooks', limitarRotaPublica(LIMITES.webhookPagamento))
 
 /**
- * O token que o provedor manda. Cada um usa um header proprio; aceitar os
- * tres aqui evita espalhar essa diferenca pelos handlers.
+ * O token que o provedor manda — para quem manda o SEGREDO no header.
+ *
+ * `x-signature` saiu desta lista em 23/08/2026. Ele e do Mercado Pago e nao e
+ * token: e uma assinatura derivada do segredo (`ts=...,v1=...`). Enquanto
+ * esteve aqui, era comparado byte a byte com o segredo cadastrado e nunca
+ * podia bater — ver `assinaturaMercadoPagoConfere`. Deixa-lo tambem permitia
+ * que um webhook de OUTRO provedor mandasse `x-signature` e fosse conferido
+ * pelo caminho errado.
  */
 function tokenDoHeader(req: { headers: Record<string, unknown> }): string | null {
-  for (const h of ['asaas-access-token', 'x-webhook-token', 'x-signature']) {
+  for (const h of ['asaas-access-token', 'x-webhook-token']) {
     const v = req.headers[h]
     if (typeof v === 'string' && v.trim()) return v.trim()
   }
@@ -118,7 +124,18 @@ webhooksRouter.post('/webhooks/payments', async (req, res, next) => {
 
     const data = payload.data as Record<string, unknown> | undefined
     if (action && data && data.id) {
-      const r = await handleMercadoPago(action, String(data.id), tokenDoHeader(req), req.ip)
+      // Cabecalhos crus: o Mercado Pago prova por ASSINATURA, e nao por token,
+      // entao `tokenDoHeader` (que devolve o valor bruto) nao serve aqui.
+      const cabecalho = (n: string): string | null => {
+        const v = req.headers[n]
+        return typeof v === 'string' && v.trim() ? v.trim() : null
+      }
+      const r = await handleMercadoPago(
+        action,
+        String(data.id),
+        { xSignature: cabecalho('x-signature'), xRequestId: cabecalho('x-request-id') },
+        req.ip
+      )
       if (!r.autorizado) { recusar(res, 'mercadopago', req.ip); return }
       success(res, null, 'Webhook MercadoPago processado.')
       return
@@ -168,7 +185,16 @@ async function tokenDoWebhook(tenantId: bigint, provedor: string): Promise<strin
 async function notificacaoAutorizada(
   tenantId: bigint,
   provedor: string,
-  tokenRecebido: string | null,
+  /**
+   * Como conferir, dado o segredo cadastrado pela empresa.
+   *
+   * E funcao, e nao o token recebido, porque os provedores nao provam a mesma
+   * coisa: Asaas e PayTrackMax mandam o SEGREDO no header, enquanto o Mercado
+   * Pago manda uma ASSINATURA derivada dele. Comparar os dois do mesmo jeito
+   * foi exatamente o defeito corrigido em 23/08/2026 — ver
+   * `assinaturaMercadoPagoConfere`.
+   */
+  conferir: (segredoEsperado: string) => boolean,
   ip?: string
 ): Promise<boolean> {
   const esperado = await tokenDoWebhook(tenantId, provedor)
@@ -188,7 +214,7 @@ async function notificacaoAutorizada(
     return false
   }
 
-  return !!tokenRecebido && tokensConferem(esperado, tokenRecebido)
+  return conferir(esperado)
 }
 
 /** Comparacao em tempo constante — evita descobrir o token byte a byte. */
@@ -197,6 +223,56 @@ function tokensConferem(esperado: string, recebido: string): boolean {
   const b = Buffer.from(recebido)
   if (a.length !== b.length) return false
   return crypto.timingSafeEqual(a, b)
+}
+
+/**
+ * A assinatura do Mercado Pago — que NAO e um token compartilhado.
+ *
+ * ─── O defeito que isto corrige (23/08/2026) ──────────────────────────
+ *
+ * O header `x-signature` do Mercado Pago vale algo como
+ * `ts=1704908010,v1=618c8534...`. Ate esta data ele era lido por
+ * `tokenDoHeader` e comparado, byte a byte, com o segredo cadastrado pela
+ * empresa. **Nunca poderia bater**: um e a assinatura, o outro e a chave que a
+ * gera. O resultado era o pior dos dois mundos — com segredo cadastrado, todo
+ * webhook legitimo do Mercado Pago era RECUSADO; sem segredo, e com
+ * `WEBHOOK_PAGAMENTO_SEM_TOKEN` ligada, qualquer POST era aceito sem
+ * conferencia nenhuma.
+ *
+ * ─── Como o Mercado Pago manda provar ─────────────────────────────────
+ *
+ * Monta-se o manifesto `id:<data.id>;request-id:<x-request-id>;ts:<ts>;`,
+ * calcula-se HMAC-SHA256 dele com o segredo, e o resultado tem de ser igual a
+ * `v1`.
+ *
+ * **`data.id` vai em MINUSCULAS.** A documentacao avisa que ele pode chegar
+ * com maiusculas, e o calculo do Mercado Pago usa a forma minuscula — quem
+ * esquece isso ve a conferencia falhar SEMPRE, com sintoma de "segredo
+ * errado", e troca a credencial sem resolver.
+ */
+export function assinaturaMercadoPagoConfere(
+  segredo: string,
+  xSignature: string | null,
+  xRequestId: string | null,
+  dataId: string
+): boolean {
+  if (!xSignature) return false
+
+  // `ts=...,v1=...` — em qualquer ordem, com espacos tolerados.
+  const partes = new Map<string, string>()
+  for (const item of xSignature.split(',')) {
+    const idx = item.indexOf('=')
+    if (idx > 0) partes.set(item.slice(0, idx).trim(), item.slice(idx + 1).trim())
+  }
+
+  const ts = partes.get('ts')
+  const v1 = partes.get('v1')
+  if (!ts || !v1) return false
+
+  const manifesto = `id:${dataId.toLowerCase()};request-id:${xRequestId ?? ''};ts:${ts};`
+  const calculado = crypto.createHmac('sha256', segredo).update(manifesto).digest('hex')
+
+  return tokensConferem(calculado, v1)
 }
 
 async function handleAsaas(
@@ -217,7 +293,8 @@ async function handleAsaas(
   // reentrega infinita de uma notificacao que nunca vai casar.
   if (!inv) return { autorizado: true }
 
-  if (!(await notificacaoAutorizada(inv.tenant_id, 'asaas', tokenRecebido, ip))) {
+  const confereToken = (esperado: string) => !!tokenRecebido && tokensConferem(esperado, tokenRecebido)
+  if (!(await notificacaoAutorizada(inv.tenant_id, 'asaas', confereToken, ip))) {
     return { autorizado: false }
   }
 
@@ -256,7 +333,8 @@ function dataDoPagamento(payment: Record<string, unknown> | undefined): Date {
 async function handleMercadoPago(
   action: string,
   providerId: string,
-  tokenRecebido: string | null,
+  /** `x-signature` e `x-request-id` crus — a assinatura precisa dos dois. */
+  assinatura: { xSignature: string | null; xRequestId: string | null },
   ip?: string
 ): Promise<{ autorizado: boolean }> {
   const inv = await prisma.invoices.findFirst({
@@ -266,7 +344,10 @@ async function handleMercadoPago(
   // Fatura desconhecida: nada a fazer e nada a proteger.
   if (!inv) return { autorizado: true }
 
-  if (!(await notificacaoAutorizada(inv.tenant_id, 'mercadopago', tokenRecebido, ip))) {
+  const confere = (segredo: string): boolean =>
+    assinaturaMercadoPagoConfere(segredo, assinatura.xSignature, assinatura.xRequestId, providerId)
+
+  if (!(await notificacaoAutorizada(inv.tenant_id, 'mercadopago', confere, ip))) {
     return { autorizado: false }
   }
 
@@ -293,7 +374,8 @@ async function handlePayTrackMax(
   })
   if (!inv) return { autorizado: true }
 
-  if (!(await notificacaoAutorizada(inv.tenant_id, 'paytrackmax', tokenRecebido, ip))) {
+  const confereToken = (esperado: string) => !!tokenRecebido && tokensConferem(esperado, tokenRecebido)
+  if (!(await notificacaoAutorizada(inv.tenant_id, 'paytrackmax', confereToken, ip))) {
     return { autorizado: false }
   }
 

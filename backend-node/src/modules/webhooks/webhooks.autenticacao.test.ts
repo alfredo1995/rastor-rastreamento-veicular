@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest'
 import { subirApi, type ApiDeTeste } from '../../test-support/api.js'
 import { prisma } from '../../config/database.js'
+import crypto from 'node:crypto'
+import { assinaturaMercadoPagoConfere } from './webhooks.routes.js'
 
 /**
  * Autenticacao dos webhooks de pagamento.
@@ -112,17 +114,43 @@ describe('MercadoPago — nao conferia nada', () => {
     expect(await statusDa(id)).toBe('pendente')
   })
 
-  it('com o token certo, a notificacao e aceita', async () => {
+  /**
+   * ATE 23/08/2026 ESTE TESTE MANDAVA O SEGREDO CRU E ESPERAVA 200 — e passava,
+   * porque o codigo comparava `x-signature` com o segredo. Ele codificava o
+   * defeito: o Mercado Pago NUNCA manda o segredo, manda a assinatura dele.
+   * Um teste escrito contra a implementacao, e nao contra o protocolo, torna
+   * o defeito permanente — foi o que aconteceu aqui por quatro dias.
+   */
+  it('so a assinatura HMAC correta e aceita', async () => {
+    await definirToken('mercadopago', TOKEN_CERTO)
+    const id = await criarFatura('mercadopago', `mp-${Date.now()}`)
+    const inv = await prisma.invoices.findUniqueOrThrow({ where: { id } })
+
+    const requestId = 'req-teste-1'
+    const ts = '1704908010'
+    const manifesto = `id:${String(inv.provider_id).toLowerCase()};request-id:${requestId};ts:${ts};`
+    const v1 = crypto.createHmac('sha256', TOKEN_CERTO).update(manifesto).digest('hex')
+
+    const r = await api.post('/api/webhooks/payments',
+      { action: 'payment.updated', data: { id: inv.provider_id } },
+      { token: null, headers: { 'x-signature': `ts=${ts},v1=${v1}`, 'x-request-id': requestId } })
+
+    expect(r.status).toBe(200)
+    expect(await statusDa(id)).toBe('pago')
+  })
+
+  /** O caminho antigo, agora provado morto. */
+  it('mandar o segredo cru como x-signature NAO passa mais', async () => {
     await definirToken('mercadopago', TOKEN_CERTO)
     const id = await criarFatura('mercadopago', `mp-${Date.now()}`)
     const inv = await prisma.invoices.findUniqueOrThrow({ where: { id } })
 
     const r = await api.post('/api/webhooks/payments',
       { action: 'payment.updated', data: { id: inv.provider_id } },
-      { token: null, headers: { 'x-webhook-token': TOKEN_CERTO } })
+      { token: null, headers: { 'x-signature': TOKEN_CERTO } })
 
-    expect(r.status).toBe(200)
-    expect(await statusDa(id)).toBe('pago')
+    expect(r.status).toBe(401)
+    expect(await statusDa(id)).toBe('pendente')
   })
 })
 
@@ -183,5 +211,84 @@ describe('fatura desconhecida', () => {
     const r = await api.post('/api/webhooks/payments',
       { action: 'payment.updated', data: { id: 'nao-existe-em-lugar-nenhum' } }, { token: null })
     expect(r.status).toBe(200)
+  })
+})
+
+// ────────────────────────────────────────────────────────────
+
+/**
+ * A ASSINATURA do Mercado Pago, que nunca foi conferida de verdade.
+ *
+ * Ate 23/08/2026 o header `x-signature` era lido como se fosse o segredo e
+ * comparado byte a byte com ele. Como `x-signature` vale `ts=...,v1=<hmac>`,
+ * a comparacao nunca podia dar certo: com segredo cadastrado, TODO webhook
+ * legitimo do Mercado Pago era recusado; sem segredo — e com a escapatoria
+ * ligada — qualquer POST passava sem conferencia nenhuma.
+ *
+ * Os dois sintomas parecem opostos e tem a mesma causa, e nenhum deles gera
+ * erro visivel: o dinheiro simplesmente nao e reconciliado.
+ */
+describe('assinatura do Mercado Pago', () => {
+  const SEGREDO = 'segredo-do-painel-do-mercado-pago'
+
+  /** Monta o header como o Mercado Pago o monta. */
+  function assinar(dataId: string, requestId: string, ts: string, segredo = SEGREDO): string {
+    const manifesto = `id:${dataId.toLowerCase()};request-id:${requestId};ts:${ts};`
+    const v1 = crypto.createHmac('sha256', segredo).update(manifesto).digest('hex')
+    return `ts=${ts},v1=${v1}`
+  }
+
+  it('aceita a assinatura correta', () => {
+    const ok = assinaturaMercadoPagoConfere(
+      SEGREDO, assinar('pay_123', 'req-1', '1704908010'), 'req-1', 'pay_123')
+    expect(ok).toBe(true)
+  })
+
+  /**
+   * A pegadinha que a propria documentacao avisa: `data.id` pode chegar com
+   * maiusculas, e o calculo do Mercado Pago usa a forma minuscula. Quem
+   * esquece ve a conferencia falhar SEMPRE, com cara de "segredo errado" — e
+   * troca a credencial sem resolver nada.
+   */
+  it('aceita data.id em maiusculas, normalizando para minusculas', () => {
+    const assinado = assinar('PAY_ABC', 'req-2', '1704908011')
+    expect(assinaturaMercadoPagoConfere(SEGREDO, assinado, 'req-2', 'PAY_ABC')).toBe(true)
+  })
+
+  it('recusa assinatura de outro segredo', () => {
+    const assinadoComOutro = assinar('pay_123', 'req-3', '1704908012', 'segredo-errado')
+    expect(assinaturaMercadoPagoConfere(SEGREDO, assinadoComOutro, 'req-3', 'pay_123')).toBe(false)
+  })
+
+  it('recusa quando o request-id nao e o assinado', () => {
+    const assinado = assinar('pay_123', 'req-original', '1704908013')
+    expect(assinaturaMercadoPagoConfere(SEGREDO, assinado, 'req-trocado', 'pay_123')).toBe(false)
+  })
+
+  it('recusa quando o id da cobranca nao e o assinado', () => {
+    const assinado = assinar('pay_123', 'req-4', '1704908014')
+    expect(assinaturaMercadoPagoConfere(SEGREDO, assinado, 'req-4', 'pay_999')).toBe(false)
+  })
+
+  it('recusa header ausente, vazio ou sem as partes', () => {
+    expect(assinaturaMercadoPagoConfere(SEGREDO, null, 'r', 'pay_1')).toBe(false)
+    expect(assinaturaMercadoPagoConfere(SEGREDO, '', 'r', 'pay_1')).toBe(false)
+    expect(assinaturaMercadoPagoConfere(SEGREDO, 'ts=123', 'r', 'pay_1')).toBe(false)
+    expect(assinaturaMercadoPagoConfere(SEGREDO, 'v1=abc', 'r', 'pay_1')).toBe(false)
+  })
+
+  /**
+   * O defeito ORIGINAL, provado: mandar o proprio segredo como `x-signature`
+   * — que era o unico jeito de a conferencia antiga passar — nao autentica
+   * nada. Sem este teste, "passou" nao distinguiria a correcao do engano.
+   */
+  it('o segredo cru como x-signature NAO autentica', () => {
+    expect(assinaturaMercadoPagoConfere(SEGREDO, SEGREDO, 'req-5', 'pay_123')).toBe(false)
+  })
+
+  it('tolera espacos e ordem invertida das partes', () => {
+    const manifesto = 'id:pay_x;request-id:req-6;ts:999;'
+    const v1 = crypto.createHmac('sha256', SEGREDO).update(manifesto).digest('hex')
+    expect(assinaturaMercadoPagoConfere(SEGREDO, `v1=${v1} , ts=999`, 'req-6', 'pay_x')).toBe(true)
   })
 })

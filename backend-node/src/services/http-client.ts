@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { Agent, request } from 'undici'
 import { env } from '../config/env.js'
 import { logger } from '../utils/logger.js'
@@ -31,6 +32,20 @@ export interface HttpClientOptions {
   raw_body?: string | Buffer
   /** Content-Type do corpo cru. Ignorado sem `raw_body`. */
   content_type?: string
+  /**
+   * Certificado de CLIENTE, para quem exige mTLS (Cora e Banco Inter).
+   *
+   * mTLS e autenticacao nos DOIS sentidos: alem de conferir o certificado do
+   * servidor, o servidor confere o nosso. Sem isso a conexao nem chega a ser
+   * estabelecida — o erro nao e 401, e falha de handshake, o que costuma
+   * aparecer como "socket hang up" e nao parece problema de credencial.
+   *
+   * PEM em STRING, e nao caminho de arquivo: a chave vive cifrada no banco
+   * (`tenant_integrations`), e nao no disco. Escrever em disco para depois
+   * ler seria expor a chave privada num container que outras coisas leem, e
+   * exigiria persistencia que a imagem nao tem.
+   */
+  mtls?: { cert: string; key: string }
 }
 
 export interface HttpClientResult {
@@ -105,6 +120,33 @@ function dispatcher(verifyTls: boolean): Agent {
   return agent
 }
 
+/**
+ * Um `Agent` por certificado, e nao um por requisicao.
+ *
+ * O certificado entra na criacao do `Agent`, entao um agente novo a cada
+ * chamada refaria o handshake TLS toda vez e — pior — deixaria pools de
+ * conexao orfaos acumulando socket ate o processo morrer.
+ *
+ * A chave do cache e a IMPRESSAO (sha256) do par, nao o PEM: guardar chave
+ * privada como chave de um Map a deixaria legivel em qualquer dump de memoria
+ * ou log de depuracao que percorresse o mapa.
+ */
+const dispatchersMtls = new Map<string, Agent>()
+
+function dispatcherMtls(verifyTls: boolean, cert: string, key: string): Agent {
+  const impressao = createHash('sha256').update(cert).update('\0').update(key).digest('hex')
+  const chaveDoCache = `${verifyTls}:${impressao}`
+
+  const cached = dispatchersMtls.get(chaveDoCache)
+  if (cached) return cached
+
+  const agent = new Agent({
+    connect: { rejectUnauthorized: verifyTls, timeout: 10_000, cert, key },
+  })
+  dispatchersMtls.set(chaveDoCache, agent)
+  return agent
+}
+
 export async function httpRequest(
   method: string,
   url: string,
@@ -166,7 +208,9 @@ export async function httpRequest(
       body,
       bodyTimeout: timeoutSec * 1000,
       headersTimeout: 10_000,
-      dispatcher: dispatcher(verifyTls),
+      dispatcher: options.mtls
+        ? dispatcherMtls(verifyTls, options.mtls.cert, options.mtls.key)
+        : dispatcher(verifyTls),
     })
 
     const text = await res.body.text()
