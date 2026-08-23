@@ -4,6 +4,27 @@ Companheiro de `memory/gateways_de_cobranca_pesquisa_api.md` (a pesquisa) e de
 `services/billing/porta.ts` (o contrato). Este arquivo e o **como fazer**, na
 ordem, medido contra o unico adaptador que existe e roda: o do Asaas.
 
+## Estado em 23/08/2026
+
+**Feito** — o que era declaracao ja esta correto no codigo, conferido contra a
+documentacao e protegido por guarda:
+
+- `registro.ts`: capacidades de cada gateway declaradas uma a uma (o
+  `PLANEJADO` compartilhado, que apagava a diferenca entre os quatro, foi
+  eliminado);
+- campos de credencial de cada um, nas colunas cifradas que ja existem;
+- os quatro motivos reescritos — cada um diz o que REALMENTE falta;
+- guardas: registro x adaptador nao podem divergir, e dois gateways nao podem
+  dar o mesmo motivo.
+
+**Falta** — tudo que exige conta aberta ou codigo novo. Nada abaixo pode ser
+feito so lendo documentacao, e e por isso que continua em aberto.
+
+O que se aprendeu ate aqui, e vale mais que qualquer item: **o que nao e
+exercitado nao esta certo, esta apenas nao contestado.** Os quatro motivos
+pareciam informacao e eram deducao; a guarda de portabilidade passava verde
+sem enxergar. Cada item abaixo termina em "provar", nao em "escrever".
+
 ## O que a existencia do Asaas ja provou
 
 `asaas/asaas.adaptador.ts` tem 314 linhas e nenhum cliente HTTP proprio — ele
@@ -79,7 +100,8 @@ certificado, e devolve linha digitavel + PDF + QR Code PIX **numa chamada so**.
       parcelas de uma vez** — a regra do RASTOR e emitir so a primeira (doze
       boletos enchem a caixa do cliente e criam doze cobrancas vivas)
 - [ ] assinatura → plano + subscription
-- [ ] `capacidades`: tudo `true` (e o mais completo dos quatro)
+- [x] ~~`capacidades`: tudo `true`~~ — **ja declarado em `registro.ts`**. O
+      adaptador declara as suas tambem, e a guarda exige que sejam iguais.
 
 ### O ponto que trava
 - [ ] **`interpretarWebhook` nao serve.** A Efi manda um POST com um **token**;
@@ -102,7 +124,8 @@ O webhook **ja e recebido e autenticado** em `modules/webhooks`. Falta emitir.
 
 ### Credencial
 - [ ] Criar aplicacao no painel — **credencial de teste nao precisa ativacao**
-- [ ] Gerar o **segredo do webhook** no painel (e o `api_secret` ja previsto)
+- [ ] Gerar o **segredo do webhook** no painel — o campo `api_secret` ja esta
+      declarado em `registro.ts`, com a ajuda dizendo para que serve
 - [ ] Base unica `https://api.mercadopago.com` — **nao ha host de sandbox**; o
       que separa teste de producao e a credencial. **Cuidado: `url.includes()`
       nao distingue ambiente aqui**, ao contrario de Asaas e Efi
@@ -124,8 +147,9 @@ O webhook **ja e recebido e autenticado** em `modules/webhooks`. Falta emitir.
       deixar o gateway responder 400 generico
 - [ ] `cancelarCobranca` → `POST /v1/orders/{id}/cancel`; estorno em `/refund`
 - [ ] assinatura → `POST /v1/preapproval` / `preapproval_plan`
-- [ ] `capacidades`: **`carne: false`** — nao existe. Viraria N cobrancas do
-      nosso lado, e isso e decisao, nao detalhe de adaptador
+- [x] ~~`capacidades`~~ — **ja declarado**: `carne: false`, porque nao existe.
+      Viraria N cobrancas montadas deste lado, e isso e decisao, nao detalhe de
+      adaptador
 
 ### Webhook (o unico com assinatura de verdade)
 - [ ] Conferir `x-signature` (`ts` e `v1`): HMAC-SHA256 sobre
@@ -142,7 +166,8 @@ O webhook **ja e recebido e autenticado** em `modules/webhooks`. Falta emitir.
 ### Credencial
 - [ ] Conta Cora > **Integracoes via APIs** > Integracao Direta
 - [ ] Baixar **certificado + chave privada de stage** (sao distintos por ambiente)
-- [ ] Depende do BLOCO 0 resolvido (onde guardar os dois PEMs)
+- [x] ~~Depende do BLOCO 0~~ — resolvido: `api_key` = Client ID,
+      `api_secret` = certificado, `token` = chave privada, os tres cifrados
 
 ### Adaptador
 - [ ] Base `https://matls-clients.api.stage.cora.com.br/` — o prefixo `matls-`
@@ -165,8 +190,8 @@ O webhook **ja e recebido e autenticado** em `modules/webhooks`. Falta emitir.
 - [ ] carne → `POST /v2/invoices/installments`, ate 24x. **Timeout de 60s+**:
       a chamada pode levar ~40s e so a 1a parcela e registrada na hora. Um
       timeout curto marca como falha um carne que deu certo
-- [ ] `capacidades`: `cartao: false`, `assinatura: false`, **`carne: true`**
-      (hoje o registro diz `false` e esta errado)
+- [x] ~~`capacidades`~~ — **corrigido em 23/08**: `carne: true` (24 parcelas).
+      O registro dizia `false`, herdado do `PLANEJADO` compartilhado
 
 ### Webhook — o problema estrutural
 - [ ] Cadastrar em `POST /endpoints` (`url`, `resource`, `trigger`)
@@ -200,7 +225,8 @@ Nao e o mais dificil tecnicamente — e o de maior **custo continuo**.
 - [ ] `seuNumero` recebe o `referenciaExterna` da porta
 - [ ] **Endereco completo do pagador e obrigatorio** — mesma validacao previa
       que o Mercado Pago exige
-- [ ] `capacidades`: `carne: false`, `assinatura: false`, `cartao: false`
+- [x] ~~`capacidades`~~ — **ja declarado**: so boleto com PIX; sem carne, sem
+      assinatura, cartao e produto separado
 
 ### O que ninguem lembra e quebra sozinho
 - [ ] **O certificado vale 1 ano e nao renova no lugar** — exige gerar **nova
