@@ -87,12 +87,49 @@ exatamente o caso — ela so devolve o `emv`.
 4. **Inter** — certificado que **expira em 1 ano e nao renova no lugar**: exige
    nova aplicacao. Custo operacional continuo, nao dificuldade tecnica.
 
-## Pendente
+## O que foi corrigido depois ("corrija todos os erros")
 
-`registro.ts` continua com as observacoes antigas — **nao foram corrigidas**,
-porque o pedido era pesquisa e o texto delas aparece na tela do operador.
-Corrigir os dois motivos errados e ajustar `carne: false` na Cora (ela faz
-carne de ate 24x) e a proxima acao natural.
+- **`registro.ts`**: os quatro motivos reescritos (cada um diz o que REALMENTE
+  falta), `PLANEJADO` eliminado, capacidades declaradas uma a uma, e os campos
+  de credencial acertados — Efi sem certificado, Cora com cert+chave, Inter com
+  os quatro. Ordem da lista virou a ordem da fila.
+- **As colunas cabiam.** Eu tinha escrito na checklist que certificado e chave
+  "nao cabem sem gambiarra" e propus JSON em `config_extra`. Errado:
+  `integrations.routes.ts` cifra `api_key`, `api_secret`, `senha` e `token`.
+  A conclusao errada veio de olhar o NOME das colunas — `senha` nao parece
+  campo de chave privada, mas e cifrado igual. Corrigido na checklist.
+
+## O erro que apareceu sozinho, e era o maior deles
+
+Rodando o lint depois da correcao: **1 erro**, num arquivo que eu nao tinha
+tocado. `portabilidade.test.ts:244` — `no-control-regex`.
+
+O regex que procura dominio fixo em `frontend/src` e `mobile/src` tinha o
+**byte 0x08** (backspace de verdade) onde deveria ter a ancora `\b`. Backspace
+so casa com backspace, que nao existe em codigo-fonte. **A guarda nasceu cega
+na v6.6.1** — justamente a entrega que a anunciou como "passou a cobrir o
+frontend e o mobile, ela so olhava o backend". A copia de cima, do backend,
+tem a ancora certa; ao duplica-la, o byte se perdeu.
+
+Duas licoes, e a segunda e a que vale:
+
+1. **O sintoma de um teste cego e identico ao de um teste satisfeito.** Nada no
+   verde distingue "olhou e nao achou" de "nao sabe olhar". Foi o mesmo defeito
+   da guarda de modais em 21/08 — que ganhou um terceiro teste justamente por
+   isso — reaparecendo em outro arquivo dois dias depois.
+2. **Um ERRO de lint estava escondido entre 208 avisos.** "Lint no teto (208)"
+   virou numero que se confere de relance, e um erro real passou dois dias
+   parecendo ruido de fundo. Erro e aviso nao deviam somar no mesmo balde.
+
+Corrigido, a guarda foi exercitada contra um dominio fixo plantado de
+proposito: reprovou. O codigo real segue limpo — a v6.6.1 tinha de fato tirado
+os dominios, so nao tinha como provar.
+
+## Estado
+
+Suite 65 arquivos / 895 testes, verde. Lint **0 erros**, 208 avisos.
+Nao houve deploy: nada disto muda comportamento de producao — sao motivos na
+tela, capacidades declaradas e uma guarda que voltou a enxergar.
 
 ---
 

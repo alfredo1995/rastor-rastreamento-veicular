@@ -15,10 +15,25 @@
  * saiu, em vez de deixar o operador procurar uma opcao que nunca aparece e
  * abrir chamado perguntando.
  *
- * Escrever os quatro sem credencial de homologacao produziria codigo que nunca
+ * Escrever os quatro sem exercitar contra a API produziria codigo que nunca
  * rodou uma vez — erro de campo, de formato de data ou de autenticacao so
- * apareceria no dia em que um cliente real fosse cobrado. Ficam declarados ate
- * haver conta de teste.
+ * apareceria no dia em que um cliente real fosse cobrado.
+ *
+ * ─── O motivo de cada um e DIFERENTE (23/08/2026) ─────────────────────
+ *
+ * Ate esta data os quatro diziam a mesma coisa: "aguarda credencial de
+ * homologacao". A frase foi escrita por deducao, sem que ninguem tivesse
+ * aberto a documentacao — e estava errada em dois casos:
+ *
+ *   - a **Efi** nao exige certificado nenhum para cobranca (o P12 e da API
+ *     Pix, que e outra) e a homologacao dela abre sozinha ao criar aplicacao;
+ *   - o **Inter** TEM sandbox. O que falta e a conta PJ de onde sai o
+ *     certificado — impedimento comercial, nao tecnico.
+ *
+ * Motivo errado nao e detalhe de texto: ele aparece na tela do operador e
+ * ordena a fila de trabalho. Os dois enganos apontavam para longe justamente
+ * do gateway de menor atrito. Cada `observacao` abaixo diz agora o que
+ * REALMENTE falta, e nenhuma delas fala em homologacao generica.
  */
 
 import { criarAdaptadorAsaas } from './asaas/asaas.adaptador.js'
@@ -41,11 +56,21 @@ export interface GatewayDoRegistro {
   observacao?: string
 }
 
-/** Capacidades planejadas para os que ainda nao sairam. Nao sao promessa de data. */
-const PLANEJADO: Capacidades = {
-  boleto: true, pix: true, cartao: false, assinatura: false,
-  carne: false, cancelamento: true, consulta: true, webhook: true,
-}
+/**
+ * NAO existe mais um `PLANEJADO` compartilhado — e por que.
+ *
+ * Ate 23/08/2026 os quatro nao implementados herdavam UMA constante
+ * `PLANEJADO`, com `carne: false`, `assinatura: false` e `cartao: false`. Ela
+ * descrevia bem o Inter e mais ninguem: a Cora faz carne de ate 24 parcelas,
+ * a Efi faz carne, assinatura E cartao, e o Mercado Pago faz assinatura.
+ *
+ * Um default compartilhado entre coisas que sao diferentes nao economiza
+ * linha: ele apaga a diferenca. E capacidade nao e enfeite — a tela de
+ * Cobrancas le exatamente isto para decidir o que oferecer, entao declarar a
+ * menos esconde do operador o que o gateway faz, e declarar a mais o faz
+ * clicar em algo que vai falhar. Cada um declara o proprio, conferido contra
+ * a documentacao em `memory/gateways_de_cobranca_pesquisa_api.md`.
+ */
 
 export const GATEWAYS: GatewayDoRegistro[] = [
   {
@@ -64,52 +89,87 @@ export const GATEWAYS: GatewayDoRegistro[] = [
     montar: criarAdaptadorAsaas,
   },
   {
+    chave: 'efi',
+    nome: 'Efí Bank',
+    implementado: false,
+    // O mais completo dos nao implementados: boleto que ja nasce com QR Code
+    // PIX embutido, alem de cartao, carne (`/v1/carnet`) e assinatura.
+    capacidades: {
+      boleto: true, pix: true, cartao: true, assinatura: true,
+      carne: true, cancelamento: true, consulta: true, webhook: true,
+    },
+    credenciais: [
+      { campo: 'api_key', rotulo: 'Client_Id', segredo: true, ajuda: 'Conta Efí › API › sua aplicação, com a API de Emissões habilitada.' },
+      { campo: 'api_secret', rotulo: 'Client_Secret', segredo: true },
+      { campo: 'url', rotulo: 'URL da API', segredo: false, ajuda: 'Em branco usa produção. Contendo "-h", usa homologação.' },
+    ],
+    // NAO pede certificado. O P12 e da API Pix; a API de Cobrancas
+    // (cobrancas.api.efipay.com.br) autentica so por Client_Id/Client_Secret,
+    // e o boleto dela ja sai com QR Code PIX. A homologacao
+    // (cobrancas-h.api.efipay.com.br) abre sozinha ao criar a aplicacao — nao
+    // depende de liberacao de ninguem. E por isso o proximo da fila.
+    observacao: 'Sem impedimento: a homologação abre sozinha ao criar a aplicação. Falta escrever o adaptador.',
+  },
+  {
     chave: 'mercadopago',
     nome: 'Mercado Pago',
     implementado: false,
-    capacidades: { ...PLANEJADO, cartao: true },
+    // Assinatura existe (`/v1/preapproval`). Carne NAO existe: seriam N
+    // cobrancas montadas deste lado, e isso e decisao, nao detalhe do adaptador.
+    capacidades: {
+      boleto: true, pix: true, cartao: true, assinatura: true,
+      carne: false, cancelamento: true, consulta: true, webhook: true,
+    },
     credenciais: [
-      { campo: 'api_key', rotulo: 'Access Token', segredo: true },
-      { campo: 'api_secret', rotulo: 'Segredo do webhook', segredo: true },
+      { campo: 'api_key', rotulo: 'Access Token', segredo: true, ajuda: 'Credencial de teste não precisa de ativação — o que separa teste de produção é ela, não a URL.' },
+      { campo: 'api_secret', rotulo: 'Segredo do webhook', segredo: true, ajuda: 'Usado para conferir o header x-signature (HMAC-SHA256).' },
     ],
-    // O webhook JA e recebido e autenticado (modules/webhooks), o que faltava
-    // era emitir. Sem conta de homologacao, o adaptador nao sai.
-    observacao: 'Recebe webhook; emissão aguarda conta de homologação.',
+    // O webhook JA e recebido e autenticado (modules/webhooks); o que falta e
+    // emitir. Nao ha host de sandbox — a credencial de teste sai na hora.
+    observacao: 'Recebe webhook; falta emitir. Credencial de teste sai na hora, sem ativação.',
   },
   {
     chave: 'cora',
     nome: 'Cora',
     implementado: false,
-    capacidades: PLANEJADO,
+    // Carne de ate 24 parcelas (`POST /v2/invoices/installments`) — era o que
+    // o `PLANEJADO` compartilhado escondia. Sem cartao e sem assinatura.
+    capacidades: {
+      boleto: true, pix: true, cartao: false, assinatura: false,
+      carne: true, cancelamento: true, consulta: true, webhook: true,
+    },
     credenciais: [
       { campo: 'api_key', rotulo: 'Client ID', segredo: false },
-      { campo: 'api_secret', rotulo: 'Certificado / chave privada', segredo: true },
+      { campo: 'api_secret', rotulo: 'Certificado (PEM)', segredo: true, ajuda: 'Conteúdo do certificado. Distinto por ambiente: o de stage não serve em produção.' },
+      { campo: 'token', rotulo: 'Chave privada (PEM)', segredo: true },
     ],
-    observacao: 'Aguarda credencial de homologação. A Cora autentica por certificado mTLS.',
+    // Ha ambiente de stage, mas certificado e chave saem da conta Cora
+    // (Integracoes via APIs) — nao ha teste sem conta aberta. Dois avisos que
+    // custam caro e ficam registrados aqui: valores vao em CENTAVOS INTEIROS
+    // (R$ 10,01 = 1001), e o webhook chega SEM CORPO, so com cabecalhos, o que
+    // obriga a consultar a fatura para saber quanto entrou.
+    observacao: 'Stage existe, mas certificado e chave saem da conta Cora. Valores em centavos e webhook sem corpo.',
   },
   {
     chave: 'inter',
     nome: 'Banco Inter',
     implementado: false,
-    capacidades: PLANEJADO,
+    // A API de cobranca do Inter faz boleto com PIX e nada alem: sem carne,
+    // sem assinatura, e cartao e produto separado.
+    capacidades: {
+      boleto: true, pix: true, cartao: false, assinatura: false,
+      carne: false, cancelamento: true, consulta: true, webhook: true,
+    },
     credenciais: [
       { campo: 'api_key', rotulo: 'Client ID', segredo: false },
       { campo: 'api_secret', rotulo: 'Client Secret', segredo: true },
-      { campo: 'token', rotulo: 'Certificado (.crt/.key)', segredo: true },
+      { campo: 'token', rotulo: 'Certificado (PEM)', segredo: true, ajuda: 'Vale 1 ano e NÃO renova no lugar: vencido, exige gerar nova aplicação no Internet Banking.' },
+      { campo: 'senha', rotulo: 'Chave privada (PEM)', segredo: true },
     ],
-    observacao: 'Aguarda credencial de homologação. O Inter exige certificado mTLS.',
-  },
-  {
-    chave: 'efi',
-    nome: 'Efí Bank',
-    implementado: false,
-    capacidades: PLANEJADO,
-    credenciais: [
-      { campo: 'api_key', rotulo: 'Client ID', segredo: false },
-      { campo: 'api_secret', rotulo: 'Client Secret', segredo: true },
-      { campo: 'token', rotulo: 'Certificado P12', segredo: true },
-    ],
-    observacao: 'Aguarda credencial de homologação. A Efí exige certificado P12 para PIX.',
+    // HA sandbox (cdpj-sandbox.partners.uatinter.co) — o que falta e a conta
+    // PJ, de onde saem chaves e certificado (Internet Banking › Soluções para
+    // sua empresa › Nova Integração). O impedimento e comercial.
+    observacao: 'Sandbox existe; falta conta PJ no Inter, de onde saem as chaves e o certificado.',
   },
 ]
 

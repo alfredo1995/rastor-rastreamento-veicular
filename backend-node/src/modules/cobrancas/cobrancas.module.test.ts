@@ -141,6 +141,77 @@ describe('registro de gateways', () => {
       expect(Object.keys(g)).not.toContain('montar')
     }
   })
+
+  /**
+   * A capacidade e declarada DUAS vezes: no registro (que a tela le para
+   * decidir o que oferecer) e no adaptador (que e quem de fato sabe). Nada
+   * obrigava as duas a concordarem.
+   *
+   * Divergir aqui e caro nos dois sentidos: a menos, a tela esconde do
+   * operador algo que o gateway faz; a mais, ele clica e descobre no erro —
+   * que e exatamente o que `capacidades` existe para evitar.
+   *
+   * Nao e hipotese. Ate 23/08/2026 os quatro nao implementados herdavam UMA
+   * constante `PLANEJADO` com `carne: false`, e a Cora faz carne de 24
+   * parcelas. Um default compartilhado entre coisas diferentes apagou a
+   * diferenca, e ninguem viu porque nada olhava.
+   */
+  it('registro e adaptador declaram as mesmas capacidades', () => {
+    /**
+     * Monta o adaptador sobre um cliente FALSO, e nao por `montar()`.
+     *
+     * `montar()` devolve `null` sem credencial — e nao ha credencial de
+     * gateway em ambiente nenhum. Comparar por ele deixaria o teste passar
+     * sem comparar nada, que e a forma mais cara de teste verde. Aqui, o
+     * gateway implementado que nao tiver fabrica cai no `toBeTypeOf` abaixo:
+     * quem acrescentar o proximo adaptador e obrigado a acrescentar a
+     * comparacao junto.
+     */
+    const FABRICAS: Record<string, () => { chave: string; capacidades: unknown }> = {
+      asaas: () => adaptadorAsaasCom(asaasFalso({})),
+    }
+
+    for (const g of GATEWAYS.filter((x) => x.implementado)) {
+      const fabrica = FABRICAS[g.chave]
+      expect(fabrica, `${g.chave} implementado mas sem fabrica falsa no teste`).toBeTypeOf('function')
+      const adaptador = fabrica!()
+      expect(adaptador.capacidades, `${g.chave}: registro x adaptador`).toEqual(g.capacidades)
+      expect(adaptador.chave, `${g.chave}: chave divergente`).toBe(g.chave)
+    }
+  })
+
+  /**
+   * A guarda acima so vale se ela ENXERGA a divergencia. Sem esta prova,
+   * "passou" seria indistinguivel de "comparou o objeto com ele mesmo" — foi
+   * o que aconteceu com a guarda de modais em 21/08, verde por engano.
+   */
+  it('a guarda de capacidades enxerga uma divergencia', () => {
+    const real = adaptadorAsaasCom(asaasFalso({}))
+    const registroTorto = { ...real.capacidades, carne: !real.capacidades.carne }
+    expect(real.capacidades).not.toEqual(registroTorto)
+  })
+
+  /**
+   * `observacao` de gateway nao implementado vai para a TELA do operador e
+   * ordena a fila de trabalho. Ate 23/08/2026 os quatro repetiam "aguarda
+   * credencial de homologacao" — frase deduzida, nunca conferida, e errada
+   * para Efi (nao exige certificado, homologacao abre sozinha) e para Inter
+   * (o sandbox existe; falta a conta PJ).
+   *
+   * Motivo generico e pior que motivo nenhum: parece resposta e nao e. Se
+   * dois gateways dao a mesma explicacao, uma delas quase certamente foi
+   * copiada em vez de apurada.
+   */
+  it('cada gateway nao implementado da um motivo proprio', () => {
+    const vistos = new Map<string, string>()
+    for (const g of GATEWAYS.filter((x) => !x.implementado)) {
+      const motivo = (g.observacao ?? '').trim()
+      expect(motivo.length, `${g.chave}: motivo vazio`).toBeGreaterThan(20)
+      const anterior = vistos.get(motivo)
+      expect(anterior, `${g.chave} repete o motivo de ${anterior}`).toBeUndefined()
+      vistos.set(motivo, g.chave)
+    }
+  })
 })
 
 // ────────────────────────────────────────────────────────────

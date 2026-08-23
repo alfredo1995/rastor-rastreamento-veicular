@@ -23,14 +23,17 @@ Anatomia dele, que os proximos repetem:
 Estes tres itens **valem para todos** e resolvidos uma vez servem aos quatro.
 Fazer isto antes evita descobrir o problema no terceiro adaptador.
 
-- [ ] **Decidir onde mora certificado/chave.** `tenant_integrations` tem
-      `api_key`, `api_secret`, `usuario`, `senha`, `token`, `config_extra` —
-      todos `Text`, cifraveis. Cora precisa de 2 valores (cert + key); Inter
-      precisa de 4 (client_id, client_secret, cert, key). **Nao cabe em campo
-      nomeado sem gambiarra.** Provavel saida: JSON cifrado em `config_extra`,
-      declarado no registro. Nada de arquivo em disco — o container e efemero
-      e o `tar -x` do deploy nao apaga nada, mas tambem nao preserva o que nao
-      esta na imagem.
+- [x] ~~**Decidir onde mora certificado/chave.**~~ **RESOLVIDO em 23/08** — e a
+      primeira versao desta linha estava errada. Ela dizia "nao cabe em campo
+      nomeado sem gambiarra" e propunha JSON em `config_extra`. Cabe:
+      `integrations.routes.ts` cifra **quatro** colunas
+      (`ENCRYPTED_FIELDS = ['api_key','api_secret','senha','token']`), e sao
+      exatamente as necessarias — Cora usa tres (client_id, cert, key), Inter
+      usa quatro (client_id, secret, cert, key). Ja declarado em `registro.ts`.
+      A conclusao errada veio de olhar so os nomes das colunas: `senha` nao
+      parece campo de chave privada, mas e cifrado igual. **Nada de arquivo em
+      disco** — o PEM vive no banco, cifrado, e `undici` aceita o conteudo em
+      string.
 - [ ] **Cliente HTTP com mTLS.** `undici` (ja e a dependencia do projeto)
       aceita `Agent({ connect: { cert, key } })` com o PEM **em string** — nao
       exige caminho de arquivo. Vale escrever uma vez, fora dos adaptadores.
@@ -52,7 +55,8 @@ certificado, e devolve linha digitavel + PDF + QR Code PIX **numa chamada so**.
 - [ ] Guardar o par de **homologacao** (cada aplicacao nasce com dois pares)
 - [ ] Gravar em `tenant_integrations` tipo `efi`: `api_key` = Client_Id,
       `api_secret` = Client_Secret, `url` contendo `-h` para homologacao
-      (mesmo criterio do Asaas, que usa `url.includes('sandbox')`)
+      (mesmo criterio do Asaas, que usa `url.includes('sandbox')`) — os campos
+      ja estao declarados em `registro.ts`
 
 ### Adaptador `services/billing/efi/efi.adaptador.ts`
 - [ ] Cliente HTTP com base `https://cobrancas-h.api.efipay.com.br` (homolog.)

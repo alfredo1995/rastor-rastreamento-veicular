@@ -371,6 +371,48 @@ rastor-v1/
 
 ## Historico de Versoes
 
+### v6.6.3 (2026-08-23) - A guarda cega, e quatro motivos deduzidos
+
+- **A guarda de portabilidade nunca casou com nada.** O regex que procura
+  dominio fixo em `frontend/src` e `mobile/src` tinha o byte **0x08**
+  (backspace literal, invisivel no editor) onde deveria ter a ancora `\b`.
+  Backspace so casa com backspace, que nao existe em codigo-fonte — a
+  verificacao **nasceu cega na v6.6.1**, exatamente a entrega que a anunciou
+  como "passou a cobrir o frontend e o mobile". A copia de cima (backend)
+  sempre esteve certa; ao duplica-la, o byte se perdeu.
+- **Nada acusou porque o sintoma de um teste cego e o mesmo de um teste
+  satisfeito.** Quem revelou foi o ESLint (`no-control-regex`), o unico ERRO
+  de lint do projeto — solto entre 208 avisos, passou dois dias parecendo
+  ruido. Lint agora: **0 erros**, 208 avisos. Corrigida, a guarda foi
+  exercitada contra um dominio fixo plantado, reprovou, e o codigo real segue
+  limpo.
+- **Os quatro gateways nao implementados diziam o mesmo motivo**: "aguarda
+  credencial de homologacao". Frase deduzida, nunca conferida, e **errada em
+  dois casos**: a **Efi** nao exige certificado para cobranca (o P12 e da API
+  Pix, que e outra) e a homologacao dela abre sozinha; o **Inter** TEM sandbox,
+  o que falta e a conta PJ. Motivo errado nao e detalhe de texto — ele aparece
+  na tela do operador e ordenou a fila de trabalho para longe do gateway de
+  menor atrito.
+- **Uma constante `PLANEJADO` descrevia quatro gateways diferentes.** Com
+  `carne: false` e `assinatura: false`, ela so acertava o Inter: a Cora faz
+  carne de 24 parcelas, a Efi faz carne, assinatura e cartao, o Mercado Pago
+  faz assinatura. **Default compartilhado entre coisas diferentes nao economiza
+  linha: apaga a diferenca** — e a tela de Cobrancas le exatamente isso para
+  decidir o que oferecer. Cada um declara o proprio agora.
+- **As credenciais cabiam nas colunas o tempo todo.** `integrations.routes.ts`
+  cifra `api_key`, `api_secret`, `senha` e `token` — as quatro que Cora (3
+  valores) e Inter (4) precisam. A conclusao de que "nao cabia" veio de olhar
+  so o NOME das colunas: `senha` nao parece campo de chave privada, mas e
+  cifrado igual.
+- **Tres guardas novas**: registro x adaptador declaram as mesmas capacidades
+  (montada sobre cliente falso, porque `montar()` devolve `null` sem
+  credencial e o teste passaria sem comparar nada); cada gateway nao
+  implementado da um motivo PROPRIO (dois iguais denunciam copia em vez de
+  apuracao); e a prova de que a primeira enxerga.
+- **Pesquisa das quatro APIs** em `memory/gateways_de_cobranca_pesquisa_api.md`
+  e a ordem de implementacao em `memory/gateways_checklist_implementacao.md`.
+- Suite: 65 arquivos, 895 testes, verde. Lint: 0 erros, 208 avisos.
+
 ### v6.6.2 (2026-08-21) - A confirmacao de status nascia atras do formulario
 - **Em Chips, mudar o Status abria a confirmacao ATRAS do formulario de
   edicao.** Para quem usava, a tela travava: o clique caia no overlay de cima e

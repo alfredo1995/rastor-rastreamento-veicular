@@ -241,7 +241,26 @@ describe('portabilidade do codigo', () => {
       // Registro de novidades: o texto CITA o dominio como conteudo historico.
       'frontend/src/data/infoUpdates.js',
     ])
-    const proibido = /https?:\/\/[a-z0-9.-]*(rastor\.com\.br|painel\.rastor)/i
+    /**
+     * O `\b` aqui e a ANCORA de limite de palavra — e ate 23/08/2026 era, por
+     * engano, o byte 0x08 (backspace de verdade, invisivel no editor).
+     *
+     * Escrito com barra, `\b` e ancora; o caractere 0x08 sozinho e um
+     * backspace literal, que so casaria com um backspace no texto — coisa que
+     * nao existe em codigo-fonte. **Esta verificacao nasceu cega na v6.6.1**,
+     * justamente a entrega que a anunciou como "a guarda passou a cobrir
+     * `frontend/src` e `mobile/src`". A copia de cima (backend, linha 66) tem
+     * a ancora certa e sempre funcionou; ao duplica-la, o byte se perdeu.
+     *
+     * Nada acusou porque **o sintoma de um teste cego e o mesmo de um teste
+     * satisfeito**. Quem revelou foi o ESLint (`no-control-regex`) — e o unico
+     * ERRO de lint do projeto, e nao um aviso, por este motivo. Um erro solto
+     * no meio de 208 avisos passou dois dias parecendo ruido de fundo.
+     *
+     * Se mexer nesta linha, confira que o `\b` sao dois caracteres (`\` e
+     * `b`), e nao um.
+     */
+    const proibido = /https?:\/\/[a-z0-9.-]*\b(rastor\.com\.br|painel\.rastor)/i
     const achados: string[] = []
 
     for (const base of ['frontend/src', 'mobile/src']) {
