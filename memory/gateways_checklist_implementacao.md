@@ -4,26 +4,61 @@ Companheiro de `memory/gateways_de_cobranca_pesquisa_api.md` (a pesquisa) e de
 `services/billing/porta.ts` (o contrato). Este arquivo e o **como fazer**, na
 ordem, medido contra o unico adaptador que existe e roda: o do Asaas.
 
-## Estado em 23/08/2026
+## Estado em 23/08/2026 (segunda revisao)
 
-**Feito** — o que era declaracao ja esta correto no codigo, conferido contra a
-documentacao e protegido por guarda:
+### Feito
 
-- `registro.ts`: capacidades de cada gateway declaradas uma a uma (o
-  `PLANEJADO` compartilhado, que apagava a diferenca entre os quatro, foi
-  eliminado);
-- campos de credencial de cada um, nas colunas cifradas que ja existem;
-- os quatro motivos reescritos — cada um diz o que REALMENTE falta;
-- guardas: registro x adaptador nao podem divergir, e dois gateways nao podem
-  dar o mesmo motivo.
+**Bloco 0, inteiro** — mTLS em `http-client.ts` e `cache-de-token.ts` por
+`(gateway, tenant)`. Os tres gateways que faltam ja tem sobre o que ser
+escritos.
 
-**Falta** — tudo que exige conta aberta ou codigo novo. Nada abaixo pode ser
-feito so lendo documentacao, e e por isso que continua em aberto.
+**A porta aprendeu webhook incompleto.** `interpretarWebhook` continua
+sincrona e sem I/O; passou a poder devolver `ConsultaNecessaria`, e
+`resolverWebhook` faz a segunda chamada. Resolvido no momento certo — com um
+adaptador escrito na frente, e nao antes, contra documentacao.
 
-O que se aprendeu ate aqui, e vale mais que qualquer item: **o que nao e
+**Efi ligada**, com 26 testes. `implementado: true`, `exercitado: false`.
+
+**Declaracoes corrigidas** em `registro.ts`: capacidades uma a uma (o
+`PLANEJADO` compartilhado apagava a diferenca entre quatro gateways
+diferentes), campos de credencial, e os quatro motivos — cada um dizendo o que
+REALMENTE falta.
+
+### Dois defeitos que a lista nao previa, achados fazendo
+
+1. **A guarda de portabilidade estava cega** desde a v6.6.1: o regex tinha o
+   byte 0x08 no lugar da ancora `\b`. Passava verde sem nunca ter casado com
+   nada.
+2. **A assinatura do Mercado Pago nunca foi conferida.** `x-signature` era
+   comparado byte a byte com o segredo, o que nunca podia bater: com segredo
+   cadastrado, todo webhook legitimo era recusado; sem segredo, qualquer POST
+   passava. E o teste que cobria isso **codificava o defeito**.
+
+Os dois tem a mesma forma: algo declarado como protecao que nao protegia, e
+cujo sintoma era indistinguivel de sucesso.
+
+### Falta
+
+Tudo que exige **conta aberta**. Nada abaixo pode ser feito so lendo
+documentacao — e e por isso que continua em aberto.
+
+O que se aprendeu, e vale mais que qualquer item da lista: **o que nao e
 exercitado nao esta certo, esta apenas nao contestado.** Os quatro motivos
-pareciam informacao e eram deducao; a guarda de portabilidade passava verde
-sem enxergar. Cada item abaixo termina em "provar", nao em "escrever".
+pareciam informacao e eram deducao. A guarda passava verde sem enxergar. O
+teste do webhook provava a implementacao, e nao o protocolo. Por isso cada
+item abaixo termina em "provar", e nao em "escrever" — e por isso `exercitado`
+virou campo, e nao comentario.
+
+### O que a primeira homologacao tem de responder
+
+Lista curta, para nao desperdicar o dia em que houver conta:
+
+- [ ] a Efi emite TODAS as parcelas do carne de uma vez? (a regra do RASTOR e
+      so a primeira — doze boletos enchem a caixa do cliente e criam doze
+      cobrancas vivas no gateway)
+- [ ] `charge_id`, `barcode`, `pdf.charge` e `pix.qrcode` sao mesmo os nomes?
+- [ ] o `qrcode_image` vem como data URI, como o adaptador supoe?
+- [ ] o historico de `/v1/notification/:token` vem mesmo em ordem crescente?
 
 ## O que a existencia do Asaas ja provou
 
@@ -55,13 +90,20 @@ Fazer isto antes evita descobrir o problema no terceiro adaptador.
       parece campo de chave privada, mas e cifrado igual. **Nada de arquivo em
       disco** — o PEM vive no banco, cifrado, e `undici` aceita o conteudo em
       string.
-- [ ] **Cliente HTTP com mTLS.** `undici` (ja e a dependencia do projeto)
-      aceita `Agent({ connect: { cert, key } })` com o PEM **em string** — nao
-      exige caminho de arquivo. Vale escrever uma vez, fora dos adaptadores.
-- [ ] **Cache de token por tenant.** Asaas nao tem token (usa a chave direto).
-      Os outros tem, e com validades muito diferentes: **Efi 600s**, **Cora
-      86400s**, Inter por sessao. Um token por processo vaza entre empresas em
-      multi-tenant; a chave do cache e `(tenantId, gateway)`.
+- [x] ~~**Cliente HTTP com mTLS.**~~ **FEITO** — `http-client.ts` ganhou
+      `options.mtls: { cert, key }`, PEM em string. Nao virou cliente novo: o
+      transporte que ja existia e funciona nao foi trocado por um que ainda
+      nao. Um `Agent` por certificado, com a chave do cache sendo a impressao
+      sha256 do par — o PEM como chave de Map ficaria legivel em qualquer dump
+      que percorresse o mapa, e um Agent por requisicao refaria o handshake e
+      deixaria pool orfao acumulando socket.
+- [x] ~~**Cache de token por tenant.**~~ **FEITO** — `cache-de-token.ts`, 7
+      testes. Guarda a PROMESSA em curso, e nao so o resultado: dez emissoes
+      simultaneas pediriam dez tokens, e gateway que invalida o anterior
+      devolveria 401 em nove — intermitente, so sob carga, some quando se
+      investiga uma requisicao por vez. Margem de 60s renova ANTES de falhar.
+      `esquecerToken` existe para o 401, senao o cache insiste num token morto
+      por ate 24h no caso da Cora.
 
 ---
 
@@ -80,41 +122,55 @@ certificado, e devolve linha digitavel + PDF + QR Code PIX **numa chamada so**.
       ja estao declarados em `registro.ts`
 
 ### Adaptador `services/billing/efi/efi.adaptador.ts`
-- [ ] Cliente HTTP com base `https://cobrancas-h.api.efipay.com.br` (homolog.)
-      e `https://cobrancas.api.efipay.com.br` (producao)
-- [ ] `POST /v1/authorize` — Basic Auth `client_id:client_secret`, corpo
-      `{"grant_type":"client_credentials"}`. **Cachear com margem: 600s expira
-      no meio de um lote de faturas.**
-- [ ] `STATUS_PARA_RASTOR`: `new`/`waiting` → pendente · `paid`/`settled` → pago
-      · `unpaid` → atrasado · `canceled`/`expired` → cancelado ·
-      **`refunded`/`contested` → estornado** (a porta separa dos dois de
-      proposito — somar esconde chargeback)
-- [ ] `garantirPagador` — a Efi **nao tem cadastro de cliente separado**; o
-      pagador vai no corpo da cobranca. Devolver o proprio CPF/CNPJ como id,
-      e **comentar isso no codigo**, senao parece esquecimento
-- [ ] `criarCobranca` → `POST /v1/charge/one-step`
-- [ ] `consultarCobranca` → `GET /v1/charge/:id`
-- [ ] `cancelarCobranca` → `PUT /v1/charge/:id/cancel`
-- [ ] carne → `POST /v1/carnet` (`items`, `customer`, `expire_at`, `repeats`,
-      `configurations` com multa/juros). **Conferir se a Efi ja emite todas as
-      parcelas de uma vez** — a regra do RASTOR e emitir so a primeira (doze
-      boletos enchem a caixa do cliente e criam doze cobrancas vivas)
-- [ ] assinatura → plano + subscription
+- [x] ~~Cliente HTTP com as duas bases~~ — `efi/efi-cliente.ts`. Homologacao
+      reconhecida por `-h.` **ou** "homolog": o marcador e um `-h` discreto no
+      meio do nome, e errar a digitacao mandaria cobranca de teste para
+      producao, cobrando cliente de verdade.
+- [x] ~~`POST /v1/authorize` com cache~~ — feito, sobre `cache-de-token.ts`.
+      Sem `expires_in` na resposta, assume os 600s documentados em vez de
+      tratar como eterno. Uma retentativa em 401, esquecendo o token antes.
+- [x] ~~`STATUS_PARA_RASTOR`~~ — feito, com teste por status. `refunded` e
+      `contested` viram **estornado**, nao cancelado; `settled` (baixa manual
+      no painel da Efi) vira **pago**, senao a regua persegue quem ja acertou.
+- [x] ~~`garantirPagador`~~ — feito e comentado. Valida o documento ANTES de
+      chamar a Efi e diz quantos digitos vieram. `cpf` e `cnpj` sao campos
+      DIFERENTES la: CNPJ no campo `cpf` volta como erro generico que nao diz
+      qual campo errou.
+- [x] ~~`criarCobranca` → `POST /v1/charge/one-step`~~ — feito.
+- [x] ~~`consultarCobranca` → `GET /v1/charge/:id`~~ — feito.
+- [x] ~~`cancelarCobranca` → `PUT /v1/charge/:id/cancel`~~ — feito.
+- [x] ~~carne → `POST /v1/carnet`~~ — feito, devolvendo os ids das parcelas.
+      **PENDENCIA REAL AQUI:** a Efi parece emitir TODAS as parcelas de uma
+      vez, e a regra do RASTOR e emitir so a primeira. So da para confirmar
+      contra a API — esta na lista de "o que a homologacao tem de responder".
+- [x] ~~assinatura → plano + subscription~~ — feito. Um plano POR assinatura:
+      o valor mora na assinatura mas o INTERVALO mora no plano, e reaproveitar
+      plano entre periodicidades diferentes faz um cliente ser cobrado no ciclo
+      do outro.
 - [x] ~~`capacidades`: tudo `true`~~ — **ja declarado em `registro.ts`**. O
       adaptador declara as suas tambem, e a guarda exige que sejam iguais.
 
 ### O ponto que trava
-- [ ] **`interpretarWebhook` nao serve.** A Efi manda um POST com um **token**;
-      o conteudo sai em `GET /v1/notification/:token`. A funcao e sincrona e
-      sem I/O de proposito. Resolver **aqui**, com um adaptador escrito na
-      frente — nao antes, contra documentacao
-- [ ] Nao ha assinatura HMAC: a autenticidade depende do token ser secreto
+- [x] ~~**`interpretarWebhook` nao serve.**~~ **RESOLVIDO, e do jeito certo:**
+      com o adaptador escrito na frente, e nao antes contra documentacao. Ela
+      continua sincrona e sem I/O; passou a poder devolver `ConsultaNecessaria`,
+      e `resolverWebhook` — do adaptador — faz a segunda chamada. Le a ULTIMA
+      entrada do historico: a primeira daria o status de quando a cobranca
+      nasceu, e uma cobranca paga seria processada como pendente.
+- [x] ~~Nao ha assinatura HMAC~~ — registrado no codigo. Continua sendo
+      verdade e continua sendo fraco; a mitigacao (URL com sufixo aleatorio por
+      empresa) esta em aberto junto com a da Cora.
 
 ### Prova
-- [ ] Testes sobre cliente HTTP falso (padrao ja usado nos 24 testes do Asaas)
+- [x] ~~Testes sobre cliente falso~~ — 26 testes. **Eles provam a TRADUCAO,
+      nao os nomes de campo.** Um teste sobre cliente falso nao vira "o gateway
+      funciona"; vira "a traducao esta certa SE a resposta for esta".
 - [ ] **Emitir uma cobranca real em homologacao** — o objetivo declarado em
       `registro.ts` era nao ter codigo que nunca rodou uma vez
-- [ ] Virar `implementado: true` e apagar a `observacao`
+- [~] `implementado: true` **feito**; a `observacao` NAO foi apagada, e nao
+      deve ser ainda. Entrou o campo `exercitado` para separar "existe codigo"
+      de "esse codigo ja falou com a API" — sem ele, este adaptador ficaria
+      indistinguivel do Asaas, que roda em producao ha meses.
 
 ---
 
@@ -124,8 +180,8 @@ O webhook **ja e recebido e autenticado** em `modules/webhooks`. Falta emitir.
 
 ### Credencial
 - [ ] Criar aplicacao no painel — **credencial de teste nao precisa ativacao**
-- [ ] Gerar o **segredo do webhook** no painel — o campo `api_secret` ja esta
-      declarado em `registro.ts`, com a ajuda dizendo para que serve
+- [ ] Gerar o **segredo do webhook** no painel. O campo ja existe e a
+      conferencia ja funciona — falta so o valor.
 - [ ] Base unica `https://api.mercadopago.com` — **nao ha host de sandbox**; o
       que separa teste de producao e a credencial. **Cuidado: `url.includes()`
       nao distingue ambiente aqui**, ao contrario de Asaas e Efi
@@ -152,12 +208,18 @@ O webhook **ja e recebido e autenticado** em `modules/webhooks`. Falta emitir.
       adaptador
 
 ### Webhook (o unico com assinatura de verdade)
-- [ ] Conferir `x-signature` (`ts` e `v1`): HMAC-SHA256 sobre
-      `id:[data.id];request-id:[x-request-id];ts:[ts];`
-- [ ] **`data.id` pode chegar com maiusculas e precisa ir para minusculas**
-      antes do calculo — senao a conferencia falha *sempre*, e o sintoma e
-      "webhook nunca valida", que parece segredo errado
-- [ ] Conferir se o que ja existe em `modules/webhooks` faz isso
+- [x] ~~Conferir `x-signature`~~ — **FEITO, e nao era conferido antes.**
+      `assinaturaMercadoPagoConfere` monta o manifesto e compara o HMAC em
+      tempo constante.
+- [x] ~~`data.id` em minusculas~~ — feito, com teste proprio.
+- [x] ~~Conferir o que ja existe em `modules/webhooks`~~ — **conferido, e
+      estava errado.** O `x-signature` era lido como se fosse o segredo e
+      comparado byte a byte com ele: com segredo cadastrado, TODO webhook
+      legitimo era recusado; sem segredo, e com `WEBHOOK_PAGAMENTO_SEM_TOKEN`,
+      qualquer POST passava sem conferencia. Dois sintomas opostos, mesma
+      causa, nenhum erro visivel. O teste que cobria isso mandava o segredo cru
+      e esperava 200 — **codificava o defeito**. Agora sao 9 testes, um deles
+      provando que o caminho antigo esta morto.
 
 ---
 
