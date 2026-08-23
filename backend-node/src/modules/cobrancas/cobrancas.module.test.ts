@@ -6,6 +6,8 @@ import { GATEWAYS, GATEWAY_POR_CHAVE, gatewayDaEmpresa, registroParaTela } from 
 import { adaptadorAsaasCom } from '../../services/billing/asaas/asaas.adaptador.js'
 import { adaptadorEfiCom } from '../../services/billing/efi/efi.adaptador.js'
 import { EfiCliente } from '../../services/billing/efi/efi-cliente.js'
+import { adaptadorMercadoPagoCom } from '../../services/billing/mercadopago/mercadopago.adaptador.js'
+import { MercadoPagoCliente } from '../../services/billing/mercadopago/mercadopago-cliente.js'
 import { AsaasService } from '../../services/billing/asaas-service.js'
 import { darBaixaManual, historicoDeBaixas } from './cobrancas.service.js'
 
@@ -174,6 +176,7 @@ describe('registro de gateways', () => {
       efi: () => adaptadorEfiCom(
         new EfiCliente({ clientId: 'x', clientSecret: 'y', baseUrl: '', homologacao: true, tenantId: BigInt(1) })
       ),
+      mercadopago: () => adaptadorMercadoPagoCom(new MercadoPagoCliente({ accessToken: 'TEST-x' })),
     }
 
     for (const g of GATEWAYS.filter((x) => x.implementado)) {

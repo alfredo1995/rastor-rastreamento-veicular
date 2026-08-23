@@ -38,6 +38,7 @@
 
 import { criarAdaptadorAsaas } from './asaas/asaas.adaptador.js'
 import { criarAdaptadorEfi } from './efi/efi.adaptador.js'
+import { criarAdaptadorMercadoPago } from './mercadopago/mercadopago.adaptador.js'
 import { type Capacidades, type GatewayDeCobranca, SEM_CAPACIDADES } from './porta.js'
 
 export interface GatewayDoRegistro {
@@ -139,7 +140,10 @@ export const GATEWAYS: GatewayDoRegistro[] = [
   {
     chave: 'mercadopago',
     nome: 'Mercado Pago',
-    implementado: false,
+    implementado: true,
+    // Emite por `/v1/payments`, e nao pela Orders API mais nova: o webhook
+    // casa `data.id` (id do PAGAMENTO) contra `invoices.provider_id`, e a
+    // Orders API devolveria um id de ORDEM. Ver o cabecalho do adaptador.
     exercitado: false,
     // Assinatura existe (`/v1/preapproval`). Carne NAO existe: seriam N
     // cobrancas montadas deste lado, e isso e decisao, nao detalhe do adaptador.
@@ -151,9 +155,11 @@ export const GATEWAYS: GatewayDoRegistro[] = [
       { campo: 'api_key', rotulo: 'Access Token', segredo: true, ajuda: 'Credencial de teste não precisa de ativação — o que separa teste de produção é ela, não a URL.' },
       { campo: 'api_secret', rotulo: 'Segredo do webhook', segredo: true, ajuda: 'Usado para conferir o header x-signature (HMAC-SHA256).' },
     ],
-    // O webhook JA e recebido e autenticado (modules/webhooks); o que falta e
-    // emitir. Nao ha host de sandbox — a credencial de teste sai na hora.
-    observacao: 'Recebe webhook; falta emitir. Credencial de teste sai na hora, sem ativação.',
+    // ATENCAO: nao ha host de sandbox. Producao e teste sao a MESMA URL, e o
+    // que separa e a credencial (`TEST-...` contra `APP_USR-...`). Nos outros
+    // gateways da para ver o ambiente na URL; aqui nao da.
+    observacao: 'Adaptador escrito, ainda não exercitado contra a API real. Atenção: não há host de sandbox — o que separa teste de produção é a credencial (TEST-...), e nada na tela muda ao trocá-la.',
+    montar: criarAdaptadorMercadoPago,
   },
   {
     chave: 'cora',

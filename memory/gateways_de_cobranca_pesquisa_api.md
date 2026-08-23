@@ -147,12 +147,24 @@ overdue), `transfer`, `payment`, `register`, `service_receipt`.
 
 | Porta | Mercado Pago |
 |---|---|
-| `garantirPagador` | `POST /v1/customers`, `GET /v1/customers/search` (busca por email/doc — casa com a idempotencia por documento que a porta exige) |
-| `criarCobranca` | `POST /v1/orders` (Orders API, atual) ou `POST /v1/payments` (legado) |
-| `consultarCobranca` | `GET /v1/orders/{id}` |
-| `cancelarCobranca` | `POST /v1/orders/{id}/cancel`; estorno em `/refund` |
+| `garantirPagador` | `POST /v1/customers`, `GET /v1/customers/search` (busca por **e-mail**; nao ha busca por documento) |
+| `criarCobranca` | **`POST /v1/payments`** — ver a correcao abaixo |
+| `consultarCobranca` | `GET /v1/payments/{id}` |
+| `cancelarCobranca` | `PUT /v1/payments/{id}` com `status: cancelled`; estorno em `/refunds` |
 | assinatura | `POST /v1/preapproval`, `POST /v1/preapproval_plan` |
 | carne | **nao existe** — teria de virar N cobrancas do nosso lado |
+
+> **CORRECAO (23/08/2026, ao implementar).** Esta pesquisa recomendava a Orders
+> API (`POST /v1/orders`) por ser a mais nova. **Estava errada para este
+> sistema.** `modules/webhooks` casa o `data.id` da notificacao contra
+> `invoices.provider_id`, e o `data.id` que o Mercado Pago manda e o id do
+> PAGAMENTO. Emitir por `/v1/orders` devolveria um id de ORDEM: a cobranca
+> sairia, o cliente pagaria, o webhook chegaria e **nao acharia a fatura** —
+> que ficaria pendente para sempre, com a regua perseguindo quem ja pagou.
+>
+> A licao vale alem deste caso: **ler a documentacao do fornecedor nao basta;
+> e preciso ler o que o proprio sistema ja faz.** A escolha "certa" pela API
+> mais moderna era a errada pela reconciliacao que ja existe.
 
 - **PIX:** `payment_method: {id: "pix", type: "bank_transfer"}`. Devolve
   `qr_code` (copia-e-cola), `qr_code_base64` (**imagem, o unico que entrega**)
