@@ -8,6 +8,10 @@ import { adaptadorEfiCom } from '../../services/billing/efi/efi.adaptador.js'
 import { EfiCliente } from '../../services/billing/efi/efi-cliente.js'
 import { adaptadorMercadoPagoCom } from '../../services/billing/mercadopago/mercadopago.adaptador.js'
 import { MercadoPagoCliente } from '../../services/billing/mercadopago/mercadopago-cliente.js'
+import { adaptadorCoraCom } from '../../services/billing/cora/cora.adaptador.js'
+import { CoraCliente } from '../../services/billing/cora/cora-cliente.js'
+import { adaptadorInterCom } from '../../services/billing/inter/inter.adaptador.js'
+import { InterCliente } from '../../services/billing/inter/inter-cliente.js'
 import { AsaasService } from '../../services/billing/asaas-service.js'
 import { darBaixaManual, historicoDeBaixas } from './cobrancas.service.js'
 
@@ -122,9 +126,13 @@ describe('registro de gateways', () => {
     const semEscolha = await gatewayDaEmpresa(BigInt(tenantA), null)
     expect(semEscolha.motivo).toBe('nao_escolhido')
 
-    const naoSaiu = await gatewayDaEmpresa(BigInt(tenantA), 'cora')
+    // Todos os cinco gateways do registro estao implementados desde
+    // 23/08/2026, entao `nao_implementado` so acontece com chave inexistente
+    // — que e o caso do operador que digitou errado, ou de uma configuracao
+    // sobrevivente de um gateway que foi removido.
+    const naoSaiu = await gatewayDaEmpresa(BigInt(tenantA), 'banco-que-nao-existe')
     expect(naoSaiu.motivo).toBe('nao_implementado')
-    expect(naoSaiu.mensagem).toContain('Cora')
+    expect(naoSaiu.mensagem).toContain('banco-que-nao-existe')
 
     const inexistente = await gatewayDaEmpresa(BigInt(tenantA), 'banco-inventado')
     expect(inexistente.motivo).toBe('nao_implementado')
@@ -177,6 +185,13 @@ describe('registro de gateways', () => {
         new EfiCliente({ clientId: 'x', clientSecret: 'y', baseUrl: '', homologacao: true, tenantId: BigInt(1) })
       ),
       mercadopago: () => adaptadorMercadoPagoCom(new MercadoPagoCliente({ accessToken: 'TEST-x' })),
+      cora: () => adaptadorCoraCom(new CoraCliente({
+        clientId: 'x', certificado: 'c', chavePrivada: 'k', baseUrl: '', stage: true, tenantId: BigInt(1),
+      })),
+      inter: () => adaptadorInterCom(new InterCliente({
+        clientId: 'x', clientSecret: 'y', certificado: 'c', chavePrivada: 'k',
+        baseUrl: '', sandbox: true, tenantId: BigInt(1),
+      })),
     }
 
     for (const g of GATEWAYS.filter((x) => x.implementado)) {
@@ -245,6 +260,46 @@ describe('registro de gateways', () => {
   it('o registro para a tela leva exercitado junto', () => {
     for (const g of registroParaTela()) {
       expect(Object.keys(g), `${g.chave}`).toContain('exercitado')
+    }
+  })
+
+  /**
+   * Campo de credencial declarado tem de EXISTIR como coluna.
+   *
+   * A tela monta o formulario a partir desta lista e grava em
+   * `tenant_integrations`. Declarar `campo: 'certificado'` — que parece o
+   * nome certo e nao e coluna nenhuma — produziria um campo que o operador
+   * preenche, que a tela salva sem reclamar e que o adaptador nunca le. O
+   * sintoma seria "configurei e nao funciona", sem erro em lugar nenhum.
+   *
+   * As quatro colunas de segredo (`api_key`, `api_secret`, `senha`, `token`)
+   * sao as cifradas por `integrations.routes.ts`. `url` e `usuario` sao texto
+   * comum, e por isso nao podem ser marcadas como segredo: seriam gravadas em
+   * claro com cara de protegidas.
+   */
+  it('campo de credencial existe como coluna, e segredo vai em coluna cifrada', () => {
+    const COLUNAS_CIFRADAS = new Set(['api_key', 'api_secret', 'senha', 'token'])
+    const COLUNAS_ABERTAS = new Set(['url', 'usuario', 'session_id', 'config_extra'])
+
+    for (const g of GATEWAYS) {
+      for (const c of g.credenciais) {
+        const existe = COLUNAS_CIFRADAS.has(c.campo) || COLUNAS_ABERTAS.has(c.campo)
+        expect(existe, `${g.chave}: "${c.campo}" nao e coluna de tenant_integrations`).toBe(true)
+        if (c.segredo) {
+          expect(
+            COLUNAS_CIFRADAS.has(c.campo),
+            `${g.chave}: "${c.campo}" e declarado segredo mas a coluna nao e cifrada`
+          ).toBe(true)
+        }
+      }
+    }
+  })
+
+  /** Dois campos na mesma coluna: um sobrescreveria o outro em silencio. */
+  it('nenhum gateway usa a mesma coluna duas vezes', () => {
+    for (const g of GATEWAYS) {
+      const usadas = g.credenciais.map((c) => c.campo)
+      expect(new Set(usadas).size, `${g.chave}: coluna repetida em ${usadas.join(', ')}`).toBe(usadas.length)
     }
   })
 })

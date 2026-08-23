@@ -39,6 +39,8 @@
 import { criarAdaptadorAsaas } from './asaas/asaas.adaptador.js'
 import { criarAdaptadorEfi } from './efi/efi.adaptador.js'
 import { criarAdaptadorMercadoPago } from './mercadopago/mercadopago.adaptador.js'
+import { criarAdaptadorCora } from './cora/cora.adaptador.js'
+import { criarAdaptadorInter } from './inter/inter.adaptador.js'
 import { type Capacidades, type GatewayDeCobranca, SEM_CAPACIDADES } from './porta.js'
 
 export interface GatewayDoRegistro {
@@ -164,7 +166,7 @@ export const GATEWAYS: GatewayDoRegistro[] = [
   {
     chave: 'cora',
     nome: 'Cora',
-    implementado: false,
+    implementado: true,
     exercitado: false,
     // Carne de ate 24 parcelas (`POST /v2/invoices/installments`) — era o que
     // o `PLANEJADO` compartilhado escondia. Sem cartao e sem assinatura.
@@ -182,12 +184,13 @@ export const GATEWAYS: GatewayDoRegistro[] = [
     // custam caro e ficam registrados aqui: valores vao em CENTAVOS INTEIROS
     // (R$ 10,01 = 1001), e o webhook chega SEM CORPO, so com cabecalhos, o que
     // obriga a consultar a fatura para saber quanto entrou.
-    observacao: 'Stage existe, mas certificado e chave saem da conta Cora. Valores em centavos e webhook sem corpo.',
+    observacao: 'Adaptador escrito, ainda não exercitado contra a API real. Precisa de certificado e chave (PEM) da conta Cora — os de stage não servem em produção.',
+    montar: criarAdaptadorCora,
   },
   {
     chave: 'inter',
     nome: 'Banco Inter',
-    implementado: false,
+    implementado: true,
     exercitado: false,
     // A API de cobranca do Inter faz boleto com PIX e nada alem: sem carne,
     // sem assinatura, e cartao e produto separado.
@@ -204,7 +207,8 @@ export const GATEWAYS: GatewayDoRegistro[] = [
     // HA sandbox (cdpj-sandbox.partners.uatinter.co) — o que falta e a conta
     // PJ, de onde saem chaves e certificado (Internet Banking › Soluções para
     // sua empresa › Nova Integração). O impedimento e comercial.
-    observacao: 'Sandbox existe; falta conta PJ no Inter, de onde saem as chaves e o certificado.',
+    observacao: 'Adaptador escrito, ainda não exercitado contra a API real. Exige conta PJ no Inter, e o certificado VENCE EM 1 ANO sem renovar no lugar: vencido, é preciso gerar nova aplicação.',
+    montar: criarAdaptadorInter,
   },
 ]
 

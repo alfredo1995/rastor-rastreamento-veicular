@@ -1,0 +1,156 @@
+/**
+ * Cliente HTTP da Cora.
+ *
+ * ─── O que distingue a Cora dos outros quatro ─────────────────────────
+ *
+ * **mTLS obrigatorio.** Nao e "TLS com verificacao": o servidor confere o
+ * NOSSO certificado tambem. Sem ele a conexao nem se estabelece — o erro nao e
+ * 401, e falha de handshake, que costuma aparecer como "socket hang up" e nao
+ * parece problema de credencial. O prefixo `matls-` no host e literal e existe
+ * justamente para marcar isso.
+ *
+ * **Valores em centavos inteiros.** R$ 10,01 vai como `1001`. O RASTOR guarda
+ * reais decimais; a conversao mora aqui, e errar cobra cem vezes o valor. E o
+ * contrario do Mercado Pago, que conta em reais — os dois adaptadores sao
+ * vizinhos de pasta, o que torna o engano facil.
+ *
+ * **`Idempotency-Key` obrigatorio na emissao.** E o que impede uma retentativa
+ * de rede de virar um segundo boleto para a mesma fatura.
+ */
+
+import { httpRequest, descreverFalha } from '../../http-client.js'
+import { tokenDoGateway, esquecerToken } from '../cache-de-token.js'
+
+const BASE_PRODUCAO = 'https://matls-clients.api.cora.com.br'
+const BASE_STAGE = 'https://matls-clients.api.stage.cora.com.br'
+
+export interface CoraResultado<T = unknown> {
+  success: boolean
+  http_code: number
+  data: T | null
+  error?: string
+  /** Codigo de erro da Cora (`REC-XXXX`), quando ela devolve um. */
+  codigo?: string
+}
+
+/** Reais decimais -> centavos inteiros, que e como a Cora conta. */
+export function emCentavos(reais: number): number {
+  return Math.round(reais * 100)
+}
+
+/** Centavos inteiros -> reais decimais. */
+export function emReais(centavos: number): number {
+  return Math.round(centavos) / 100
+}
+
+export interface ConfigCora {
+  clientId: string
+  /** PEM do certificado de cliente. */
+  certificado: string
+  /** PEM da chave privada. */
+  chavePrivada: string
+  baseUrl: string
+  stage: boolean
+  tenantId: bigint
+}
+
+export class CoraCliente {
+  constructor(private readonly cfg: ConfigCora) {}
+
+  private get base(): string {
+    if (this.cfg.baseUrl) return this.cfg.baseUrl.replace(/\/+$/, '')
+    return this.cfg.stage ? BASE_STAGE : BASE_PRODUCAO
+  }
+
+  private get mtls(): { cert: string; key: string } {
+    return { cert: this.cfg.certificado, key: this.cfg.chavePrivada }
+  }
+
+  /**
+   * O token, do cache quando ainda vale.
+   *
+   * `POST /token`, form-urlencoded, **com o certificado na conexao**: a
+   * propria obtencao do token exige mTLS. `expires_in` e 86400 (24 h) — bem
+   * mais folgado que os 600 s da Efi, mas o cache existe igual, porque um
+   * token por processo vazaria entre empresas.
+   */
+  private async token(): Promise<string> {
+    return tokenDoGateway('cora', this.cfg.tenantId, async () => {
+      const r = await httpRequest(
+        'POST',
+        `${this.base}/token`,
+        { grant_type: 'client_credentials', client_id: this.cfg.clientId },
+        [],
+        30,
+        { verify_tls: true, form: true, mtls: this.mtls }
+      )
+      if (!r.success) throw new Error(`Cora recusou a credencial: ${descreverFalha(r)}`)
+
+      const corpo = (r.data ?? {}) as Record<string, unknown>
+      const token = corpo.access_token
+      if (typeof token !== 'string' || !token) throw new Error('Cora nao devolveu access_token.')
+
+      const expira = Number(corpo.expires_in)
+      return {
+        token,
+        expiraEmSegundos: Number.isFinite(expira) && expira > 0 ? expira : 86400,
+      }
+    })
+  }
+
+  /**
+   * Chamada autenticada, com UMA retentativa em 401.
+   *
+   * `timeoutSegundos` e parametro porque a emissao de carne pode levar ~40 s:
+   * so a primeira parcela e registrada na hora, as demais entram em paralelo.
+   * Um timeout curto marcaria como falha um carne que deu certo — e a
+   * retentativa criaria um segundo carne.
+   */
+  async chamar<T = unknown>(
+    metodo: string,
+    caminho: string,
+    corpo?: Record<string, unknown>,
+    opcoes: { idempotencia?: string; timeoutSegundos?: number } = {}
+  ): Promise<CoraResultado<T>> {
+    const primeira = await this.requisitar<T>(metodo, caminho, corpo, opcoes)
+    if (primeira.http_code !== 401) return primeira
+
+    esquecerToken('cora', this.cfg.tenantId)
+    return this.requisitar<T>(metodo, caminho, corpo, opcoes)
+  }
+
+  private async requisitar<T>(
+    metodo: string,
+    caminho: string,
+    corpo: Record<string, unknown> | undefined,
+    opcoes: { idempotencia?: string; timeoutSegundos?: number }
+  ): Promise<CoraResultado<T>> {
+    let token: string
+    try {
+      token = await this.token()
+    } catch (e) {
+      return { success: false, http_code: 0, data: null, error: e instanceof Error ? e.message : String(e) }
+    }
+
+    const cabecalhos = [`Authorization: Bearer ${token}`, 'Content-Type: application/json']
+    if (opcoes.idempotencia) cabecalhos.push(`Idempotency-Key: ${opcoes.idempotencia}`)
+
+    const r = await httpRequest(
+      metodo,
+      `${this.base}${caminho}`,
+      corpo ?? {},
+      cabecalhos,
+      opcoes.timeoutSegundos ?? 30,
+      { verify_tls: true, mtls: this.mtls }
+    )
+
+    const erro = (r.data ?? {}) as Record<string, unknown>
+    return {
+      success: r.success,
+      http_code: r.http_code,
+      data: (r.data ?? null) as T | null,
+      error: r.success ? undefined : descreverFalha(r),
+      codigo: typeof erro.code === 'string' ? erro.code : undefined,
+    }
+  }
+}

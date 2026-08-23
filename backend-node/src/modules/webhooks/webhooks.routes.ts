@@ -9,6 +9,8 @@ import { limitarRotaPublica, LIMITES } from '../../middleware/public-rate-limit.
 import { registrarPagamento } from '../../services/billing/asaas-gateway.js'
 import type { AsaasInvoice } from '../../services/billing/asaas-service.js'
 import { aplicarEventoWebhook } from '../../services/fiscal/nfse-service.js'
+import { processarWebhookDeGateway } from './webhook-de-gateway.js'
+import { ehGatewayConhecido } from '../../services/billing/registro.js'
 
 /**
  * Webhooks PUBLICOS (sem JWT) — chamados por Asaas/MercadoPago/PayTrackMax.
@@ -90,6 +92,46 @@ const PAYTRACKMAX_STATUS_MAP: Record<string, string> = {
   cancelled: 'cancelado',
   refunded: 'cancelado',
 }
+
+/**
+ * Webhook de gateway, por contrato — Efi, Cora, Inter e quem vier depois.
+ *
+ * Rota separada de `/webhooks/payments` de proposito: aquela detecta o
+ * provedor pelo FORMATO do corpo, e a Cora manda o corpo VAZIO. Nao ha como
+ * distinguir "Cora" de "requisicao malformada" olhando um POST sem conteudo.
+ *
+ * O tenant vai na URL porque o corpo nao diz de quem e a credencial — e na
+ * Efi o que chega e um token opaco, que so vira id de cobranca depois de uma
+ * chamada autenticada. Ver `webhook-de-gateway.ts` para por que isso nao
+ * enfraquece a seguranca: nada e aceito sem consultar o gateway.
+ */
+webhooksRouter.post('/webhooks/cobranca/:gateway/:tenantId', async (req, res, next) => {
+  try {
+    const chave = String(req.params.gateway ?? '')
+    const tenantId = String(req.params.tenantId ?? '')
+
+    if (!ehGatewayConhecido(chave) || !/^\d+$/.test(tenantId)) {
+      logger.warn(
+        { evento: 'webhook_gateway_invalido', gateway: chave, tenant: tenantId, ip: req.ip },
+        'notificacao de gateway com endereco invalido'
+      )
+      // 404 e nao 400: endereco inexistente. Um gateway que receba 400 tende a
+      // reenviar; 404 costuma desligar a reentrega, que e o desejado aqui.
+      res.status(404).json({ success: false, message: 'Endereço de webhook desconhecido.' })
+      return
+    }
+
+    const r = await processarWebhookDeGateway(
+      chave,
+      BigInt(tenantId),
+      (req.body ?? {}) as Record<string, unknown>,
+      req.headers as Record<string, unknown>
+    )
+
+    if (!r.autorizado) { recusar(res, chave, req.ip); return }
+    success(res, { tratado: r.tratado, motivo: r.motivo ?? null }, 'Webhook processado.')
+  } catch (e) { next(e) }
+})
 
 webhooksRouter.post('/webhooks/payments', async (req, res, next) => {
   try {

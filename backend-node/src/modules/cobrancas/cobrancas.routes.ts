@@ -38,6 +38,43 @@ const dataSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use AAAA-MM-DD')
 // ────────────────────────────────────────────────────────────
 
 /**
+ * A situacao do gateway como a tela precisa dela.
+ *
+ * `exercitado` responde a pergunta que `pronto` NAO responde: o adaptador ja
+ * falou com a API de verdade alguma vez? Sem ele a tela nao distinguiria o
+ * Asaas, que roda em producao ha meses, de um adaptador escrito contra a
+ * documentacao e testado so sobre cliente falso. Os dois respondem
+ * `pronto: true`, e a diferenca so apareceria na primeira cobranca de um
+ * cliente real.
+ */
+function situacaoParaTela(r: Awaited<ReturnType<typeof svc.gatewayDoTenant>>) {
+  const reg = r.registro
+  const doRegistro = reg
+    ? {
+        chave: reg.chave,
+        nome: reg.nome,
+        capacidades: reg.capacidades,
+        exercitado: reg.exercitado,
+        observacao: reg.observacao ?? null,
+      }
+    : { chave: null, nome: null, capacidades: null, exercitado: null, observacao: null }
+
+  return {
+    ...doRegistro,
+    // `ativo` so tem valor quando o gateway REALMENTE montou. O registro pode
+    // existir (a empresa escolheu) sem que haja gateway (falta credencial) —
+    // e a tela precisa dessa diferenca para dizer o que fazer.
+    ativo: r.gateway ? doRegistro.chave : null,
+    pronto: Boolean(r.gateway),
+    motivo: r.motivo,
+    mensagem: r.mensagem,
+    // A lista inteira, inclusive os que ainda nao sairam: a tela mostra o
+    // roteiro em vez de deixar o operador procurar uma opcao que nao existe.
+    disponiveis: registroParaTela(),
+  }
+}
+
+/**
  * O que esta empresa consegue fazer agora.
  *
  * A tela le isto para oferecer so o possivel: sem `capacidades`, o operador
@@ -46,17 +83,7 @@ const dataSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use AAAA-MM-DD')
 cobrancasRouter.get('/cobrancas/gateway', async (req, res, next) => {
   try {
     const r = await svc.gatewayDoTenant(tid(req))
-    success(res, {
-      ativo: r.gateway ? r.registro?.chave : null,
-      nome: r.registro?.nome ?? null,
-      pronto: Boolean(r.gateway),
-      motivo: r.motivo,
-      mensagem: r.mensagem,
-      capacidades: r.registro?.capacidades ?? null,
-      // A lista inteira, inclusive os que ainda nao sairam: a tela mostra o
-      // roteiro em vez de deixar o operador procurar uma opcao que nao existe.
-      disponiveis: registroParaTela(),
-    })
+    success(res, situacaoParaTela(r))
   } catch (e) { next(e) }
 })
 

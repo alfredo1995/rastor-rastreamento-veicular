@@ -232,21 +232,59 @@ async function verDetalhe(id, setDetalhe, setErro) {
  * indisponível" faria o operador procurar a credencial que falta num gateway
  * que nunca vai funcionar.
  */
+/**
+ * Três estados, e não dois.
+ *
+ * "Tem código" e "esse código já falou com a API" são perguntas diferentes, e
+ * a lista as separa: verde é o que roda em produção, laranja é o que está
+ * escrito mas ainda não foi exercitado, cinza é o que nem existe. Juntar os
+ * dois primeiros faria o operador escolher um gateway não homologado achando
+ * que era igual ao Asaas.
+ */
+function corDoGateway(g) {
+  if (!g.implementado) return 'ios-badge-gray'
+  return g.exercitado ? 'ios-badge-green' : 'ios-badge-orange'
+}
+
+function rotuloDoGateway(g) {
+  if (!g.implementado) return ' · em breve'
+  return g.exercitado ? '' : ' · não homologado'
+}
+
 function SituacaoDoGateway({ gateway }) {
   if (!gateway) return null
 
   if (gateway.pronto) {
     const c = gateway.capacidades ?? {}
     const sabe = Object.entries(c).filter(([, v]) => v).map(([k]) => k)
+    // `exercitado: false` = há adaptador escrito e ligado, mas ele nunca falou
+    // com a API de verdade — só com um cliente falso nos testes. A tela PRECISA
+    // dizer isso: sem o aviso, este gateway fica indistinguível do Asaas, que
+    // roda em produção há meses, e a diferença só apareceria na primeira
+    // cobrança de um cliente real.
+    const naoExercitado = gateway.exercitado === false
     return (
-      <div className="ios-card" style={{ padding: '12px 18px', marginBottom: 16, borderLeft: '4px solid var(--color-green)' }}>
+      <div
+        className="ios-card"
+        style={{
+          padding: '12px 18px', marginBottom: 16,
+          borderLeft: `4px solid ${naoExercitado ? 'var(--color-orange, #FF9500)' : 'var(--color-green)'}`,
+        }}
+      >
         <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
           <span style={{ fontWeight: 700 }}>{gateway.nome}</span>
-          <span className="ios-badge ios-badge-green">ATIVO</span>
+          <span className={`ios-badge ${naoExercitado ? 'ios-badge-orange' : 'ios-badge-green'}`}>
+            {naoExercitado ? 'NÃO HOMOLOGADO' : 'ATIVO'}
+          </span>
           <span style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
             {sabe.join(' · ')}
           </span>
         </div>
+        {naoExercitado && (
+          <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginTop: 8 }}>
+            {gateway.observacao || 'Este gateway ainda não foi exercitado contra a API real.'}
+          </div>
+        )}
       </div>
     )
   }
@@ -267,10 +305,10 @@ function SituacaoDoGateway({ gateway }) {
         {(gateway.disponiveis ?? []).map((g) => (
           <span
             key={g.chave}
-            title={g.implementado ? 'Disponível' : (g.observacao ?? '')}
-            className={`ios-badge ${g.implementado ? 'ios-badge-green' : 'ios-badge-gray'}`}
+            title={g.observacao || (g.exercitado ? 'Em produção' : 'Disponível')}
+            className={`ios-badge ${corDoGateway(g)}`}
           >
-            {g.nome}{g.implementado ? '' : ' · em breve'}
+            {g.nome}{rotuloDoGateway(g)}
           </span>
         ))}
       </div>
