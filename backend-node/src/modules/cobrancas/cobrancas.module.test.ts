@@ -4,6 +4,8 @@ import { criarTenantVizinho, removerTenantVizinho, type TenantVizinho } from '..
 import { prisma } from '../../config/database.js'
 import { GATEWAYS, GATEWAY_POR_CHAVE, gatewayDaEmpresa, registroParaTela } from '../../services/billing/registro.js'
 import { adaptadorAsaasCom } from '../../services/billing/asaas/asaas.adaptador.js'
+import { adaptadorEfiCom } from '../../services/billing/efi/efi.adaptador.js'
+import { EfiCliente } from '../../services/billing/efi/efi-cliente.js'
 import { AsaasService } from '../../services/billing/asaas-service.js'
 import { darBaixaManual, historicoDeBaixas } from './cobrancas.service.js'
 
@@ -169,6 +171,9 @@ describe('registro de gateways', () => {
      */
     const FABRICAS: Record<string, () => { chave: string; capacidades: unknown }> = {
       asaas: () => adaptadorAsaasCom(asaasFalso({})),
+      efi: () => adaptadorEfiCom(
+        new EfiCliente({ clientId: 'x', clientSecret: 'y', baseUrl: '', homologacao: true, tenantId: BigInt(1) })
+      ),
     }
 
     for (const g of GATEWAYS.filter((x) => x.implementado)) {
@@ -210,6 +215,33 @@ describe('registro de gateways', () => {
       const anterior = vistos.get(motivo)
       expect(anterior, `${g.chave} repete o motivo de ${anterior}`).toBeUndefined()
       vistos.set(motivo, g.chave)
+    }
+  })
+
+  /**
+   * `implementado` e `exercitado` respondem perguntas diferentes: "existe
+   * codigo?" e "esse codigo ja falou com a API de verdade?".
+   *
+   * O caso perigoso e o do meio — codigo escrito, testado so sobre cliente
+   * falso, e ligado. Ele parece pronto e nao esta: se o gateway chamar
+   * `charge_id` de outra coisa, os testes seguem verdes e a falha aparece no
+   * dia em que um cliente real for cobrado. Quem for ligar precisa ler isso
+   * ANTES, e por isso a observacao passa a ser obrigatoria tambem aqui.
+   */
+  it('gateway ligado sem ter sido exercitado avisa na tela', () => {
+    for (const g of GATEWAYS.filter((x) => x.implementado && !x.exercitado)) {
+      expect(g.observacao, `${g.chave}: ligado, nao exercitado e sem aviso`).toBeTruthy()
+      expect(
+        (g.observacao ?? '').toLowerCase(),
+        `${g.chave}: o aviso precisa dizer que falta exercitar`
+      ).toContain('exercitado')
+    }
+  })
+
+  /** O que a tela recebe precisa carregar o aviso — senao ele morre aqui. */
+  it('o registro para a tela leva exercitado junto', () => {
+    for (const g of registroParaTela()) {
+      expect(Object.keys(g), `${g.chave}`).toContain('exercitado')
     }
   })
 })

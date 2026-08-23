@@ -37,13 +37,33 @@
  */
 
 import { criarAdaptadorAsaas } from './asaas/asaas.adaptador.js'
+import { criarAdaptadorEfi } from './efi/efi.adaptador.js'
 import { type Capacidades, type GatewayDeCobranca, SEM_CAPACIDADES } from './porta.js'
 
 export interface GatewayDoRegistro {
   chave: string
   nome: string
-  /** Ha adaptador escrito e exercitado? */
+  /** Ha adaptador escrito e ligado? */
   implementado: boolean
+  /**
+   * O adaptador ja falou com a API DE VERDADE, ao menos uma vez?
+   *
+   * ─── Por que isto e um campo, e nao um detalhe ────────────────────
+   *
+   * `implementado` respondia duas perguntas ao mesmo tempo — "existe codigo?"
+   * e "esse codigo funciona?" — e elas se separaram em 23/08/2026, quando os
+   * adaptadores passaram a ser escritos ANTES de haver conta em cada gateway.
+   *
+   * Um adaptador testado so sobre cliente falso tem a traducao provada
+   * (status, centavos, datas, carne) e o resto no papel: se o gateway chamar
+   * `charge_id` de outra coisa, os testes seguem verdes e a emissao falha no
+   * dia em que um cliente real for cobrado. Sem este campo, esse codigo ficaria
+   * indistinguivel do Asaas, que roda em producao ha meses.
+   *
+   * A tela usa isto para avisar quem for ligar o gateway. Vira `true` depois
+   * de UMA emissao bem-sucedida em homologacao — nao antes.
+   */
+  exercitado: boolean
   capacidades: Capacidades
   /** O que a empresa precisa preencher para ligar. Alimenta a tela. */
   credenciais: Array<{ campo: string; rotulo: string; segredo: boolean; ajuda?: string }>
@@ -77,6 +97,7 @@ export const GATEWAYS: GatewayDoRegistro[] = [
     chave: 'asaas',
     nome: 'Asaas',
     implementado: true,
+    exercitado: true,
     capacidades: {
       boleto: true, pix: true, cartao: true, assinatura: true,
       carne: true, cancelamento: true, consulta: true, webhook: true,
@@ -91,9 +112,14 @@ export const GATEWAYS: GatewayDoRegistro[] = [
   {
     chave: 'efi',
     nome: 'Efí Bank',
-    implementado: false,
-    // O mais completo dos nao implementados: boleto que ja nasce com QR Code
-    // PIX embutido, alem de cartao, carne (`/v1/carnet`) e assinatura.
+    implementado: true,
+    // Escrito contra a documentacao e testado sobre cliente falso (26 testes),
+    // mas NUNCA falou com a API de verdade — nao havia conta em 23/08/2026.
+    // A traducao esta provada; os nomes de campo, nao. Ver o comentario de
+    // `exercitado` acima e o cabecalho de `efi/efi.adaptador.ts`.
+    exercitado: false,
+    // O mais completo depois do Asaas: boleto que ja nasce com QR Code PIX
+    // embutido, alem de cartao, carne (`/v1/carnet`) e assinatura.
     capacidades: {
       boleto: true, pix: true, cartao: true, assinatura: true,
       carne: true, cancelamento: true, consulta: true, webhook: true,
@@ -106,14 +132,15 @@ export const GATEWAYS: GatewayDoRegistro[] = [
     // NAO pede certificado. O P12 e da API Pix; a API de Cobrancas
     // (cobrancas.api.efipay.com.br) autentica so por Client_Id/Client_Secret,
     // e o boleto dela ja sai com QR Code PIX. A homologacao
-    // (cobrancas-h.api.efipay.com.br) abre sozinha ao criar a aplicacao — nao
-    // depende de liberacao de ninguem. E por isso o proximo da fila.
-    observacao: 'Sem impedimento: a homologação abre sozinha ao criar a aplicação. Falta escrever o adaptador.',
+    // (cobrancas-h.api.efipay.com.br) abre sozinha ao criar a aplicacao.
+    observacao: 'Adaptador escrito, ainda não exercitado contra a API real. Emita uma cobrança em homologação (URL com "-h") antes de usar em produção.',
+    montar: criarAdaptadorEfi,
   },
   {
     chave: 'mercadopago',
     nome: 'Mercado Pago',
     implementado: false,
+    exercitado: false,
     // Assinatura existe (`/v1/preapproval`). Carne NAO existe: seriam N
     // cobrancas montadas deste lado, e isso e decisao, nao detalhe do adaptador.
     capacidades: {
@@ -132,6 +159,7 @@ export const GATEWAYS: GatewayDoRegistro[] = [
     chave: 'cora',
     nome: 'Cora',
     implementado: false,
+    exercitado: false,
     // Carne de ate 24 parcelas (`POST /v2/invoices/installments`) — era o que
     // o `PLANEJADO` compartilhado escondia. Sem cartao e sem assinatura.
     capacidades: {
@@ -154,6 +182,7 @@ export const GATEWAYS: GatewayDoRegistro[] = [
     chave: 'inter',
     nome: 'Banco Inter',
     implementado: false,
+    exercitado: false,
     // A API de cobranca do Inter faz boleto com PIX e nada alem: sem carne,
     // sem assinatura, e cartao e produto separado.
     capacidades: {
@@ -242,6 +271,7 @@ export function registroParaTela() {
     chave: g.chave,
     nome: g.nome,
     implementado: g.implementado,
+    exercitado: g.exercitado,
     capacidades: g.capacidades,
     credenciais: g.credenciais,
     observacao: g.observacao ?? null,

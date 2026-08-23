@@ -140,6 +140,45 @@ export interface EventoDeCobranca {
 }
 
 /**
+ * "Algo mudou, mas eu nao disse o que" — e preciso perguntar ao gateway.
+ *
+ * ─── Por que isto existe (23/08/2026) ─────────────────────────────────
+ *
+ * `interpretarWebhook` foi escrita contra Asaas e Mercado Pago, que mandam o
+ * evento inteiro no corpo. Nem todo gateway faz isso:
+ *
+ *   - a **Cora** manda o POST **com o corpo VAZIO** (`content-length: 0`). O
+ *     que chega sao cabecalhos: `webhook-event-type: invoice.paid` e
+ *     `webhook-resource-id`. Quanto entrou e quando, so consultando a fatura;
+ *   - a **Efi** manda um **token de notificacao**, e o conteudo sai em
+ *     `GET /v1/notification/:token`.
+ *
+ * A saida NAO foi tornar `interpretarWebhook` assincrona. Ela continua
+ * sincrona e sem I/O de proposito — a autenticacao e a gravacao sao de quem
+ * chama, e um adaptador que fizesse as duas coisas teria de conhecer o banco.
+ * Em vez disso ela pode dizer "preciso perguntar", e `resolverWebhook` — que
+ * e do adaptador, e so do adaptador — faz a pergunta.
+ */
+export interface ConsultaNecessaria {
+  /**
+   * A referencia que o gateway mandou. **O significado e DELE**: id da fatura
+   * na Cora, token de notificacao na Efi. Quem chama nao interpreta isto —
+   * apenas devolve ao adaptador em `resolverWebhook`.
+   */
+  referencia: string
+  /** O evento cru, para o log dizer o que chegou mesmo sem o conteudo. */
+  eventoOriginal: string
+}
+
+/** O que a leitura de um webhook pode dar. */
+export type LeituraDeWebhook = EventoDeCobranca | ConsultaNecessaria | null
+
+/** Distingue o evento pronto da pendencia de consulta. */
+export function precisaConsultar(leitura: LeituraDeWebhook): leitura is ConsultaNecessaria {
+  return leitura !== null && 'referencia' in leitura
+}
+
+/**
  * O que o gateway sabe fazer.
  *
  * A tela le isto para oferecer so o possivel. Sem a declaracao, o operador
@@ -194,14 +233,31 @@ export interface GatewayDeCobranca {
   cancelarAssinatura(assinaturaId: string): Promise<Resultado<void>>
 
   /**
-   * Traduz o corpo do webhook. Sincrono e sem I/O de proposito: a autenticacao
-   * e a gravacao sao de quem chama, e um adaptador que fizesse as duas coisas
+   * Traduz o webhook. Sincrono e sem I/O de proposito: a autenticacao e a
+   * gravacao sao de quem chama, e um adaptador que fizesse as duas coisas
    * teria de conhecer o banco.
+   *
+   * Le `cabecalhos` tambem, e nao so o corpo, porque ha gateway que manda
+   * TUDO no cabecalho — a Cora manda o POST vazio.
+   *
+   * Devolve `ConsultaNecessaria` quando o gateway avisou sem contar o que
+   * mudou; nesse caso quem chama passa a pendencia para `resolverWebhook`.
    */
   interpretarWebhook(
     payload: Record<string, unknown>,
     cabecalhos: Record<string, unknown>
-  ): EventoDeCobranca | null
+  ): LeituraDeWebhook
+
+  /**
+   * Completa uma leitura que veio incompleta. So existe em gateway que
+   * precisa — Asaas e Mercado Pago mandam o evento inteiro e nao a
+   * implementam.
+   *
+   * `null` significa "consultei e nao ha nada que mude dinheiro", e nao erro:
+   * tratar os dois como falha faria o gateway reenviar para sempre um evento
+   * que ninguem precisava.
+   */
+  resolverWebhook?(pendencia: ConsultaNecessaria): Promise<EventoDeCobranca | null>
 }
 
 /** Capacidade nenhuma — base para quem declara so o que tem. */

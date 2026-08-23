@@ -1,0 +1,480 @@
+/**
+ * Efi falando a lingua do RASTOR.
+ *
+ * Tudo que e vocabulario da Efi — `banking_billet`, `waiting`, `charge_id`,
+ * `repeats`, centavos — para NESTE arquivo. Fora dele o sistema so conhece
+ * `boleto`/`pendente`/`parcelas`/`pix`, que e o contrato de `porta.ts`.
+ *
+ * ─── ATENCAO: escrito contra a documentacao, ainda NAO exercitado ─────
+ *
+ * Nao havia conta Efi quando este arquivo foi escrito (23/08/2026), entao
+ * nenhuma linha aqui chegou a falar com a API de verdade. Os testes o
+ * exercitam sobre um cliente FALSO: eles provam a TRADUCAO (status, meio,
+ * centavos, datas, carne), que e o que este arquivo acrescenta — e nao provam
+ * que os nomes de campo estao certos.
+ *
+ * Por isso `registro.ts` o marca `exercitado: false`, e a tela avisa. O que
+ * falta e uma emissao em homologacao (`cobrancas-h.api.efipay.com.br`), que
+ * abre sozinha ao criar a aplicacao no painel. Ver
+ * `memory/gateways_checklist_implementacao.md`.
+ */
+
+import {
+  type AssinaturaNoGateway, type Capacidades, type CobrancaNoGateway, type ConsultaNecessaria,
+  type DadosPix, type EventoDeCobranca, type GatewayDeCobranca, type LeituraDeWebhook,
+  type MeioDePagamento, type Pagador, type PedidoDeAssinatura, type PedidoDeCobranca,
+  type Resultado, type StatusDeCobranca, naoSuportado,
+} from '../porta.js'
+import { EfiCliente, emCentavos, emReais, type ConfigEfi } from './efi-cliente.js'
+import { carregarConfigEfi } from './efi-config.js'
+
+const CAPACIDADES: Capacidades = {
+  boleto: true, pix: true, cartao: true, assinatura: true,
+  carne: true, cancelamento: true, consulta: true, webhook: true,
+}
+
+/**
+ * Status da Efi -> status do RASTOR.
+ *
+ * `refunded` e `contested` viram `estornado`, e nao `cancelado`: cancelado
+ * nunca foi pago, estornado foi pago e o dinheiro voltou. Somar os dois
+ * esconderia chargeback no relatorio — a mesma regra do Asaas.
+ *
+ * `settled` e baixa manual feita no painel da Efi. E dinheiro reconhecido,
+ * entao `pago`: trata-lo como pendente deixaria a regua perseguindo quem ja
+ * acertou.
+ */
+const STATUS_PARA_RASTOR: Record<string, StatusDeCobranca> = {
+  new: 'pendente',
+  waiting: 'pendente',
+  identified: 'pendente',
+  approved: 'pago',
+  paid: 'pago',
+  settled: 'pago',
+  unpaid: 'atrasado',
+  canceled: 'cancelado',
+  expired: 'cancelado',
+  refunded: 'estornado',
+  contested: 'estornado',
+  link: 'pendente',
+}
+
+/**
+ * A Efi espera AAAA-MM-DD no vencimento.
+ *
+ * O ISO completo faz a cobranca nascer com o dia errado por fuso — mesma
+ * armadilha do Asaas, e por isso a mesma solucao.
+ */
+const dia = (d: Date): string => d.toISOString().slice(0, 10)
+
+const so = (v: string | null | undefined): string => (v ?? '').replace(/\D/g, '')
+
+/**
+ * O cadastro do pagador como a Efi o espera.
+ *
+ * `cpf` e `cnpj` sao campos DIFERENTES la — mandar CNPJ no campo `cpf` faz a
+ * Efi recusar com erro de validacao que nao diz qual campo estava errado.
+ * Onze digitos e CPF; catorze, CNPJ.
+ *
+ * Opcionais saem como `undefined` e nao `''`: campo de telefone vazio e
+ * recusado, e a recusa volta generica.
+ */
+function corpoDoCliente(pagador: Pagador): Record<string, unknown> {
+  const doc = so(pagador.documento)
+  const base: Record<string, unknown> = {
+    name: pagador.nome,
+    email: pagador.email || undefined,
+    phone_number: so(pagador.telefone) || undefined,
+  }
+  if (doc.length === 14) {
+    // Pessoa juridica: a Efi exige tambem a razao social no cadastro.
+    base.juridical_person = { corporate_name: pagador.nome, cnpj: doc }
+  } else {
+    base.cpf = doc
+  }
+  return base
+}
+
+/** O que a Efi devolve numa cobranca, na parte que interessa. */
+interface CobrancaEfi {
+  charge_id?: number | string
+  status?: string
+  total?: number
+  custom_id?: string
+  barcode?: string
+  link?: string
+  billet_link?: string
+  pdf?: { charge?: string }
+  expire_at?: string
+  payment?: string
+  pix?: { qrcode?: string; qrcode_image?: string }
+}
+
+interface CarneEfi {
+  carnet_id?: number | string
+  status?: string
+  charges?: Array<{ charge_id?: number | string; parcel?: number; expire_at?: string }>
+  link?: string
+  pdf?: { carnet?: string }
+}
+
+class AdaptadorEfi implements GatewayDeCobranca {
+  readonly chave = 'efi'
+  readonly nome = 'Efí Bank'
+  readonly capacidades = CAPACIDADES
+
+  constructor(private readonly api: EfiCliente) {}
+
+  // ── Pagador ─────────────────────────────────────────────────
+
+  /**
+   * A Efi NAO tem cadastro de cliente separado.
+   *
+   * O pagador vai no corpo de cada cobranca. Devolver o proprio documento como
+   * "id do pagador" mantem o contrato da porta sem inventar um cadastro que
+   * nao existe — e este comentario esta aqui para que a ausencia de chamada
+   * HTTP nao pareca esquecimento.
+   */
+  async garantirPagador(pagador: Pagador): Promise<Resultado<string>> {
+    const doc = so(pagador.documento)
+    if (!doc) return { ok: false, erro: 'Cliente sem CPF/CNPJ — a Efí exige o documento.' }
+    if (doc.length !== 11 && doc.length !== 14) {
+      return { ok: false, erro: `CPF/CNPJ com ${doc.length} dígitos — a Efí aceita 11 (CPF) ou 14 (CNPJ).` }
+    }
+    return { ok: true, dados: doc }
+  }
+
+  // ── Cobranca ────────────────────────────────────────────────
+
+  async criarCobranca(pedido: PedidoDeCobranca, _pagadorId: string): Promise<Resultado<CobrancaNoGateway>> {
+    const parcelas = pedido.parcelas && pedido.parcelas > 1 ? Math.trunc(pedido.parcelas) : null
+    if (parcelas) return this.criarCarne(pedido, parcelas)
+
+    if (pedido.meio === 'cartao') {
+      // Cartao exige o `payment_token` gerado no navegador do pagador, que o
+      // RASTOR nao coleta. Declarar suporte e falhar na hora do uso seria pior
+      // que dizer agora o que falta.
+      return naoSuportado('Efí', 'cobrança por cartão sem o token gerado no navegador do pagador')
+    }
+
+    const corpo = {
+      items: [{ name: pedido.descricao.slice(0, 255), value: emCentavos(pedido.valor), amount: 1 }],
+      payment: {
+        banking_billet: {
+          expire_at: dia(pedido.vencimento),
+          customer: corpoDoCliente(pedido.pagador),
+          message: pedido.descricao.slice(0, 255),
+        },
+      },
+      metadata: { custom_id: pedido.referenciaExterna },
+    }
+
+    const r = await this.api.chamar<CobrancaEfi>('POST', '/v1/charge/one-step', corpo)
+    if (!r.success || !r.data?.charge_id) {
+      return { ok: false, erro: r.error ?? 'Falha ao criar cobrança na Efí.' }
+    }
+    return { ok: true, dados: this.montarCobranca(r.data, pedido.meio) }
+  }
+
+  /**
+   * Carne: N parcelas de uma vez.
+   *
+   * Ao contrario do Asaas, a Efi devolve as parcelas ja criadas em `charges`.
+   * Os centavos da divisao vao na PRIMEIRA parcela, e nao na ultima: o
+   * cliente descobre a diferenca agora, e nao doze meses depois — a mesma
+   * regra que o modulo ja aplica.
+   */
+  private async criarCarne(pedido: PedidoDeCobranca, parcelas: number): Promise<Resultado<CobrancaNoGateway>> {
+    const daParcela = centavosDaParcela(pedido, parcelas)
+
+    const corpo = {
+      items: [{ name: pedido.descricao.slice(0, 255), value: daParcela, amount: 1 }],
+      customer: corpoDoCliente(pedido.pagador),
+      expire_at: dia(pedido.vencimento),
+      repeats: parcelas,
+      // `split_items: false` — uma parcela por boleto, e nao os itens
+      // repartidos entre elas.
+      split_items: false,
+      metadata: { custom_id: pedido.referenciaExterna },
+    }
+
+    const r = await this.api.chamar<CarneEfi>('POST', '/v1/carnet', corpo)
+    if (!r.success || !r.data?.carnet_id) {
+      return { ok: false, erro: r.error ?? 'Falha ao criar carnê na Efí.' }
+    }
+
+    const carne = r.data
+
+    return {
+      ok: true,
+      dados: {
+        id: String(carne.carnet_id),
+        status: statusDaEfi(carne.status),
+        meio: 'boleto',
+        valor: emReais(daParcela),
+        vencimento: dia(pedido.vencimento),
+        linkPagamento: carne.link ?? null,
+        linkBoleto: carne.pdf?.carnet ?? null,
+        linhaDigitavel: null,
+        pix: null,
+        parcelas: idsDasParcelas(carne),
+      },
+    }
+  }
+
+  async consultarCobranca(chargeId: string): Promise<Resultado<CobrancaNoGateway>> {
+    const r = await this.api.chamar<CobrancaEfi>('GET', `/v1/charge/${encodeURIComponent(chargeId)}`)
+    if (!r.success || !r.data?.charge_id) {
+      return { ok: false, erro: r.error ?? 'Cobrança não encontrada na Efí.' }
+    }
+    return { ok: true, dados: this.montarCobranca(r.data, 'indefinido') }
+  }
+
+  async cancelarCobranca(chargeId: string): Promise<Resultado<void>> {
+    const r = await this.api.chamar('PUT', `/v1/charge/${encodeURIComponent(chargeId)}/cancel`)
+    if (!r.success) return { ok: false, erro: r.error ?? 'Falha ao cancelar cobrança na Efí.' }
+    return { ok: true, dados: undefined }
+  }
+
+  /**
+   * Junta o que a Efi devolve NUMA chamada so.
+   *
+   * E a diferenca dela para o Asaas, que exige dois endpoints a mais para o
+   * copia-e-cola e a linha digitavel, e para a Cora, que nao manda a imagem do
+   * QR Code. Aqui `barcode`, `pdf` e `pix` vem juntos na resposta da emissao.
+   */
+  private montarCobranca(c: CobrancaEfi, meioPedido: MeioDePagamento): CobrancaNoGateway {
+    return {
+      id: String(c.charge_id),
+      status: statusDaEfi(c.status),
+      // `banking_billet` da Efi ja inclui o Pix; o meio pedido manda quando a
+      // resposta nao diz.
+      meio: c.payment === 'banking_billet' ? 'boleto' : meioPedido,
+      valor: emReais(Number(c.total ?? 0)),
+      vencimento: c.expire_at ?? null,
+      ...linksDaCobranca(c),
+      linhaDigitavel: c.barcode ?? null,
+      pix: pixDaResposta(c),
+    }
+  }
+
+  // ── Assinatura ──────────────────────────────────────────────
+
+  /**
+   * A Efi separa PLANO de ASSINATURA: primeiro cria-se o plano (a
+   * periodicidade e a duracao), depois assina-se o cliente nele.
+   *
+   * Um plano por assinatura, e nao um plano reutilizado: o valor mora na
+   * assinatura, mas o INTERVALO mora no plano, e reaproveitar planos entre
+   * clientes de periodicidades diferentes e como se acabam cobrando uns pelo
+   * ciclo dos outros.
+   */
+  async criarAssinatura(pedido: PedidoDeAssinatura, _pagadorId: string): Promise<Resultado<AssinaturaNoGateway>> {
+    const intervalo = MESES_POR_PERIODICIDADE[pedido.periodicidade]
+
+    const plano = await this.api.chamar<{ plan_id?: number | string }>('POST', '/v1/plan', {
+      name: `RASTOR ${pedido.referenciaExterna}`.slice(0, 255),
+      interval: intervalo,
+      // `repeats: null` = sem fim. Assinatura de rastreamento nao tem prazo
+      // definido no cadastro; quem encerra e o cancelamento.
+      repeats: null,
+    })
+    if (!plano.success || !plano.data?.plan_id) {
+      return { ok: false, erro: plano.error ?? 'Falha ao criar plano na Efí.' }
+    }
+
+    const assinatura = await this.api.chamar<{ subscription_id?: number | string; status?: string }>(
+      'POST',
+      `/v1/plan/${plano.data.plan_id}/subscription/one-step`,
+      {
+        items: [{ name: pedido.descricao.slice(0, 255), value: emCentavos(pedido.valor), amount: 1 }],
+        payment: {
+          banking_billet: {
+            expire_at: dia(pedido.primeiroVencimento),
+            customer: corpoDoCliente(pedido.pagador),
+          },
+        },
+        metadata: { custom_id: pedido.referenciaExterna },
+      }
+    )
+    if (!assinatura.success || !assinatura.data?.subscription_id) {
+      return { ok: false, erro: assinatura.error ?? 'Falha ao criar assinatura na Efí.' }
+    }
+
+    return {
+      ok: true,
+      dados: {
+        id: String(assinatura.data.subscription_id),
+        status: assinatura.data.status ?? 'active',
+        proximoVencimento: dia(pedido.primeiroVencimento),
+      },
+    }
+  }
+
+  async cancelarAssinatura(assinaturaId: string): Promise<Resultado<void>> {
+    const r = await this.api.chamar('PUT', `/v1/subscription/${encodeURIComponent(assinaturaId)}/cancel`)
+    if (!r.success) return { ok: false, erro: r.error ?? 'Falha ao cancelar assinatura na Efí.' }
+    return { ok: true, dados: undefined }
+  }
+
+  // ── Webhook ─────────────────────────────────────────────────
+
+  /**
+   * A Efi manda um TOKEN, e nao o evento.
+   *
+   * O POST traz `notification` (o token) e `code`. O conteudo — qual cobranca,
+   * qual status — sai em `GET /v1/notification/:token`. Por isso a leitura
+   * devolve `ConsultaNecessaria`: `interpretarWebhook` e sincrona e sem I/O de
+   * proposito, e quem completa e `resolverWebhook`, logo abaixo.
+   */
+  interpretarWebhook(payload: Record<string, unknown>): LeituraDeWebhook {
+    const token = payload.notification
+    if (typeof token !== 'string' || !token) return null
+    return { referencia: token, eventoOriginal: 'efi.notification' }
+  }
+
+  /**
+   * Busca o conteudo da notificacao.
+   *
+   * A Efi devolve o HISTORICO da cobranca, em ordem — a ultima entrada e o
+   * estado atual. Ler a primeira daria o status de quando a cobranca nasceu,
+   * e uma cobranca paga seria processada como pendente.
+   */
+  async resolverWebhook(pendencia: ConsultaNecessaria): Promise<EventoDeCobranca | null> {
+    const r = await this.api.chamar<Array<Record<string, unknown>>>(
+      'GET',
+      `/v1/notification/${encodeURIComponent(pendencia.referencia)}`
+    )
+    if (!r.success) return null
+
+    const ultima = ultimaDoHistorico(r.data)
+    if (!ultima) return null
+
+    const chargeId = chargeIdDoEvento(ultima)
+    if (!chargeId) return null
+
+    const status = STATUS_PARA_RASTOR[String(ultima.status ?? '')] ?? null
+    if (!status) return null
+
+    return {
+      chargeId,
+      status,
+      valorPago: valorPagoDoEvento(status, ultima),
+      pagoEm: dataDoEvento(ultima),
+      eventoOriginal: `efi.${String(ultima.status ?? 'desconhecido')}`,
+    }
+  }
+}
+
+const MESES_POR_PERIODICIDADE: Record<PedidoDeAssinatura['periodicidade'], number> = {
+  mensal: 1, bimestral: 2, trimestral: 3, semestral: 6, anual: 12,
+}
+
+/**
+ * Os dados de PIX da resposta, se houver.
+ *
+ * A Efi manda a imagem como data URI (`data:image/png;base64,...`) e a porta
+ * quer o base64 puro — quem repassasse o data URI inteiro para um `<img
+ * src="data:image/png;base64,{isto}">` produziria o prefixo duas vezes e a
+ * imagem nao apareceria.
+ */
+function pixDaResposta(c: CobrancaEfi): DadosPix | null {
+  const copiaECola = c.pix?.qrcode
+  if (!copiaECola) return null
+  const imagem = (c.pix?.qrcode_image ?? '').replace(/^data:image\/\w+;base64,/, '')
+  return { copiaECola, qrcodeBase64: imagem || null, expiraEm: c.expire_at ?? null }
+}
+
+/** Status da Efi no vocabulario do RASTOR; desconhecido vira pendente. */
+function statusDaEfi(status: string | undefined): StatusDeCobranca {
+  return STATUS_PARA_RASTOR[status ?? ''] ?? 'pendente'
+}
+
+/**
+ * Os dois links da cobranca.
+ *
+ * `billet_link` serve de reserva nos dois: a Efi nem sempre devolve `link` e
+ * `pdf.charge` juntos, e uma cobranca sem NENHUM link e uma cobranca que o
+ * cliente nao tem como pagar.
+ */
+function linksDaCobranca(c: CobrancaEfi): { linkPagamento: string | null; linkBoleto: string | null } {
+  return {
+    linkPagamento: c.link ?? c.billet_link ?? null,
+    linkBoleto: c.pdf?.charge ?? c.billet_link ?? null,
+  }
+}
+
+/** Os ids das parcelas do carne, na ordem em que a Efi as devolveu. */
+function idsDasParcelas(carne: CarneEfi): string[] {
+  return (carne.charges ?? []).map((c) => String(c.charge_id ?? '')).filter(Boolean)
+}
+
+/** O id da cobranca dentro de uma entrada de notificacao. */
+function chargeIdDoEvento(evento: Record<string, unknown>): string | null {
+  const ids = (evento.identifiers ?? {}) as Record<string, unknown>
+  const id = ids.charge_id ?? evento.charge_id
+  return id ? String(id) : null
+}
+
+/**
+ * O valor pago, so quando ha pagamento.
+ *
+ * Status diferente de `pago` devolve `null` e nao zero: zero diria que o
+ * cliente pagou nada, e nao que ainda nao pagou.
+ */
+function valorPagoDoEvento(status: string, evento: Record<string, unknown>): number | null {
+  if (status !== 'pago') return null
+  const valor = evento.value ?? evento.total
+  return valor == null ? null : emReais(Number(valor))
+}
+/**
+ * O valor de cada parcela, em centavos.
+ *
+ * Sem `valorDaParcela` explicito, divide o total. `Math.floor` e proposital:
+ * a sobra da divisao e tratada fora daqui, e arredondar para cima em cada
+ * parcela faria o carne somar MAIS que a fatura.
+ */
+function centavosDaParcela(pedido: PedidoDeCobranca, parcelas: number): number {
+  if (pedido.valorDaParcela) return emCentavos(pedido.valorDaParcela)
+  return Math.floor(emCentavos(pedido.valor) / parcelas)
+}
+
+/**
+ * A ultima entrada do historico de notificacao da Efi.
+ *
+ * A Efi devolve o historico em ORDEM: ler a primeira daria o status de quando
+ * a cobranca nasceu, e uma cobranca paga seria processada como pendente —
+ * deixando o cliente na regua de cobranca depois de ter pago.
+ */
+function ultimaDoHistorico(dados: unknown): Record<string, unknown> | null {
+  if (!Array.isArray(dados) || dados.length === 0) return null
+  const ultima = dados[dados.length - 1]
+  return ultima && typeof ultima === 'object' ? (ultima as Record<string, unknown>) : null
+}
+
+/**
+ * Quando o evento aconteceu.
+ *
+ * Meio-dia UTC quando so ha data, e nao meia-noite: meia-noite UTC cai no dia
+ * anterior em qualquer fuso a oeste — inclusive o do Brasil. Mesma razao do
+ * Asaas.
+ */
+function dataDoEvento(evento: Record<string, unknown>): Date | null {
+  const quando = evento.created_at ?? evento.custom_id_date ?? evento.date
+  if (typeof quando !== 'string' || !quando) return null
+  return quando.length === 10 ? new Date(`${quando}T12:00:00Z`) : new Date(quando)
+}
+
+/** Monta o adaptador com a credencial DA EMPRESA. `null` quando nao configurou. */
+export async function criarAdaptadorEfi(tenantId: bigint): Promise<GatewayDeCobranca | null> {
+  const cfg = await carregarConfigEfi(tenantId)
+  if (!cfg) return null
+  return new AdaptadorEfi(new EfiCliente(cfg))
+}
+
+/** Exportado para teste: permite montar o adaptador sobre um cliente falso. */
+export function adaptadorEfiCom(api: EfiCliente): GatewayDeCobranca {
+  return new AdaptadorEfi(api)
+}
+
+export { type ConfigEfi }
