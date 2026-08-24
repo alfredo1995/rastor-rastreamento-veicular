@@ -371,6 +371,64 @@ rastor-v1/
 
 ## Historico de Versoes
 
+### v6.7.0 (2026-08-23) - Os quatro gateways saem do papel
+
+- **Efi, Mercado Pago, Cora e Banco Inter agora tem adaptador.** Cada um
+  traduz o proprio vocabulario e nada fora dele sabe que existe. 94 testes
+  novos, todos sobre cliente FALSO.
+- **`exercitado` virou campo do registro.** `implementado` respondia duas
+  perguntas ao mesmo tempo — "existe codigo?" e "esse codigo funciona?" — e
+  elas se separaram quando os adaptadores passaram a ser escritos ANTES de
+  haver conta. Os quatro estao `implementado: true, exercitado: false`: a
+  traducao esta provada, os nomes de campo nao. Sem o campo, esse codigo
+  ficaria indistinguivel do Asaas, que roda em producao ha meses. A tela mostra
+  **tres** estados (em producao / nao homologado / em breve), e uma guarda
+  exige que gateway ligado e nao exercitado avise por escrito.
+- **`interpretarWebhook` e `resolverWebhook` eram CODIGO MORTO.** Definidas na
+  v6.6.0, nada em producao as chamava — so os testes. Um gateway novo emitiria
+  cobranca e nunca ficaria sabendo que ela foi paga: a fatura ficaria pendente
+  para sempre, com a regua perseguindo quem ja pagou.
+- **`webhook-de-gateway.ts` trata qualquer gateway por contrato**, em rota
+  propria (`/webhooks/cobranca/:gateway/:tenantId`). Separada de
+  `/webhooks/payments` porque aquela detecta o provedor pelo FORMATO do corpo —
+  e **a Cora manda o corpo VAZIO**: nao ha como distinguir "Cora" de
+  "requisicao malformada" olhando um POST sem conteudo.
+- **A decisao de seguranca: SEMPRE consultar.** Nenhum dos tres novos tem
+  assinatura verificavel. Sem assinatura, acreditar no corpo significa que
+  qualquer POST bem formado marca fatura como paga — o defeito exato de 19/08
+  no MercadoPago e no PayTrackMax. Consultando, a notificacao forjada nao
+  consegue nada. Custa uma chamada HTTP por notificacao; e o preco de nao ter
+  assinatura. Tres testes provam, um por gateway.
+- **Bloco comum**: mTLS em `http-client.ts` (PEM em string — a chave vive
+  cifrada no banco, nao em disco; um `Agent` por certificado, com a impressao
+  sha256 como chave de cache) e `cache-de-token.ts` por `(gateway, tenant)` —
+  token por PROCESSO faria a segunda empresa cobrar na conta da primeira, **sem
+  erro nenhum**, porque do ponto de vista do gateway a requisicao esta
+  autenticada.
+- **O certificado que vence sozinho entrou no vigia.** O do Inter vale 1 ano e
+  **nao renova no lugar**: vencido, exige gerar aplicacao nova. A cobranca
+  pararia num dia futuro sem ninguem ter mexido em nada, e o erro apareceria
+  como "socket hang up", que nao parece problema de credencial.
+- **Armadilhas que ficaram escritas no codigo**: Cora e Efi contam em CENTAVOS
+  INTEIROS, Mercado Pago e Inter em REAIS — e os quatro sao vizinhos de pasta;
+  o carne da Cora leva ~40s e precisa de timeout de 90 (o padrao marcaria como
+  falha um carne que deu certo, e a retentativa criaria um segundo); o
+  `seuNumero` do Inter cabe 15 caracteres; o vencimento do Mercado Pago vai no
+  FIM do dia com fuso `-03:00` explicito.
+- **O Mercado Pago emite por `/v1/payments`, e nao pela Orders API** que a
+  pesquisa recomendara: o webhook casa `data.id` (id do PAGAMENTO) contra
+  `invoices.provider_id`, e a Orders API devolveria id de ORDEM. **Ler a
+  documentacao do fornecedor nao bastou — foi preciso ler o que o proprio
+  sistema ja faz.**
+- **Guardas novas**: campo de credencial declarado tem de existir como coluna
+  de `tenant_integrations` (declarar `campo: 'certificado'` daria um campo que
+  o operador preenche, a tela salva e o adaptador nunca le); nenhum gateway usa
+  a mesma coluna duas vezes; todo gateway tem endereco de webhook valido.
+- Suite: 72 arquivos, 1021 testes, verde. Lint: 0 erros, 208 avisos.
+- Pesquisa em `memory/gateways_de_cobranca_pesquisa_api.md`; o que falta (18
+  itens, TODOS dependentes de conta aberta) em
+  `memory/gateways_checklist_implementacao.md`.
+
 ### v6.6.3 (2026-08-23) - A guarda cega, e quatro motivos deduzidos
 
 - **A guarda de portabilidade nunca casou com nada.** O regex que procura

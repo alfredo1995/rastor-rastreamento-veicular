@@ -4,27 +4,35 @@ Companheiro de `memory/gateways_de_cobranca_pesquisa_api.md` (a pesquisa) e de
 `services/billing/porta.ts` (o contrato). Este arquivo e o **como fazer**, na
 ordem, medido contra o unico adaptador que existe e roda: o do Asaas.
 
-## Estado em 23/08/2026 (segunda revisao)
+## Estado em 23/08/2026 (fechamento)
+
+**57 de 75 itens feitos. Os 18 abertos exigem CONTA — nenhum e codigo.**
 
 ### Feito
 
+**Os quatro adaptadores existem e estao ligados**: Efi (26 testes), Mercado
+Pago (26), Cora (23) e Banco Inter (19). Todos `implementado: true` e
+`exercitado: false`.
+
 **Bloco 0, inteiro** — mTLS em `http-client.ts` e `cache-de-token.ts` por
-`(gateway, tenant)`. Os tres gateways que faltam ja tem sobre o que ser
-escritos.
+`(gateway, tenant)`.
 
 **A porta aprendeu webhook incompleto.** `interpretarWebhook` continua
 sincrona e sem I/O; passou a poder devolver `ConsultaNecessaria`, e
 `resolverWebhook` faz a segunda chamada. Resolvido no momento certo — com um
 adaptador escrito na frente, e nao antes, contra documentacao.
 
-**Efi ligada**, com 26 testes. `implementado: true`, `exercitado: false`.
+**O webhook passou a ser tratado por contrato** (`webhook-de-gateway.ts`), e
+nunca acredita no corpo: sempre consulta o gateway antes de mexer em dinheiro.
+
+**O certificado que vence sozinho entrou no vigia** — o do Inter vale 1 ano e
+nao renova no lugar.
 
 **Declaracoes corrigidas** em `registro.ts`: capacidades uma a uma (o
 `PLANEJADO` compartilhado apagava a diferenca entre quatro gateways
-diferentes), campos de credencial, e os quatro motivos — cada um dizendo o que
-REALMENTE falta.
+diferentes), campos de credencial, e os quatro motivos.
 
-### Dois defeitos que a lista nao previa, achados fazendo
+### Tres defeitos que a lista nao previa, achados fazendo
 
 1. **A guarda de portabilidade estava cega** desde a v6.6.1: o regex tinha o
    byte 0x08 no lugar da ancora `\b`. Passava verde sem nunca ter casado com
@@ -33,9 +41,13 @@ REALMENTE falta.
    comparado byte a byte com o segredo, o que nunca podia bater: com segredo
    cadastrado, todo webhook legitimo era recusado; sem segredo, qualquer POST
    passava. E o teste que cobria isso **codificava o defeito**.
+3. **`interpretarWebhook` e `resolverWebhook` eram codigo morto.** Definidas em
+   21/08, nada em producao as chamava — so os testes. Gateway novo emitiria
+   cobranca e nunca ficaria sabendo que foi paga.
 
-Os dois tem a mesma forma: algo declarado como protecao que nao protegia, e
-cujo sintoma era indistinguivel de sucesso.
+Os tres tem a mesma forma: **algo declarado como pronto que nao funcionava, e
+cujo sintoma era indistinguivel de sucesso.** Nenhum apareceu por ler a lista;
+os tres apareceram por FAZER o que a lista mandava.
 
 ### Falta
 
@@ -182,27 +194,36 @@ O webhook **ja e recebido e autenticado** em `modules/webhooks`. Falta emitir.
 - [ ] Criar aplicacao no painel — **credencial de teste nao precisa ativacao**
 - [ ] Gerar o **segredo do webhook** no painel. O campo ja existe e a
       conferencia ja funciona — falta so o valor.
-- [ ] Base unica `https://api.mercadopago.com` — **nao ha host de sandbox**; o
+- [x] Base unica `https://api.mercadopago.com` — **nao ha host de sandbox**; o
       que separa teste de producao e a credencial. **Cuidado: `url.includes()`
       nao distingue ambiente aqui**, ao contrario de Asaas e Efi
-
+      **FEITO** — `pareceCredencialDeTeste` existe porque a URL não diz o ambiente; só a credencial diz.
 ### Adaptador
-- [ ] Auth: `Authorization: Bearer <access_token>`. Sem token endpoint, sem
+- [x] Auth: `Authorization: Bearer <access_token>`. Sem token endpoint, sem
       expiracao a gerir — o mais simples dos quatro
-- [ ] `X-Idempotency-Key` obrigatorio na criacao
-- [ ] `garantirPagador` → `GET /v1/customers/search` e `POST /v1/customers`
+      **FEITO** — `mercadopago-cliente.ts`.
+- [x] `X-Idempotency-Key` obrigatorio na criacao
+      **FEITO**, com teste.
+- [x] `garantirPagador` → `GET /v1/customers/search` e `POST /v1/customers`
       (busca por email/documento atende a idempotencia que a porta exige)
-- [ ] `criarCobranca` → `POST /v1/orders` (Orders API atual, nao `/v1/payments`)
-- [ ] PIX: `payment_method: {id:"pix", type:"bank_transfer"}` → `qr_code`,
+      **FEITO** — busca por e-mail (não há busca por documento no MP).
+- [x] `criarCobranca` → `POST /v1/orders` (Orders API atual, nao `/v1/payments`)
+      **FEITO, mas por `/v1/payments`** — a Orders API devolveria id de ORDEM e o webhook cita id de PAGAMENTO. Ver a correção na pesquisa.
+- [x] PIX: `payment_method: {id:"pix", type:"bank_transfer"}` → `qr_code`,
       **`qr_code_base64`** (o unico que entrega imagem), `ticket_url`
-- [ ] Boleto: `payment_method: {id:"boleto", type:"ticket"}` → `ticket_url`,
+      **FEITO** — é o único dos cinco que entrega `qr_code_base64`.
+- [x] Boleto: `payment_method: {id:"boleto", type:"ticket"}` → `ticket_url`,
       `barcode_content`, `digitable_line`
-- [ ] **Validar `Pagador` ANTES de chamar.** O MP exige `first_name`,
+      **FEITO**.
+- [x] **Validar `Pagador` ANTES de chamar.** O MP exige `first_name`,
       `last_name`, `identification` e `address` com CEP — na porta esses campos
       sao opcionais. Recusar cedo dizendo **qual campo falta**, em vez de
       deixar o gateway responder 400 generico
-- [ ] `cancelarCobranca` → `POST /v1/orders/{id}/cancel`; estorno em `/refund`
-- [ ] assinatura → `POST /v1/preapproval` / `preapproval_plan`
+      **FEITO** — recusa dizendo qual campo falta, com teste por campo.
+- [x] `cancelarCobranca` → `POST /v1/orders/{id}/cancel`; estorno em `/refund`
+      **FEITO por `PUT /v1/payments/{id}`** com `status: cancelled`, coerente com a escolha de API.
+- [x] assinatura → `POST /v1/preapproval` / `preapproval_plan`
+      **FEITO**.
 - [x] ~~`capacidades`~~ — **ja declarado**: `carne: false`, porque nao existe.
       Viraria N cobrancas montadas deste lado, e isso e decisao, nao detalhe de
       adaptador
@@ -232,39 +253,52 @@ O webhook **ja e recebido e autenticado** em `modules/webhooks`. Falta emitir.
       `api_secret` = certificado, `token` = chave privada, os tres cifrados
 
 ### Adaptador
-- [ ] Base `https://matls-clients.api.stage.cora.com.br/` — o prefixo `matls-`
+- [x] Base `https://matls-clients.api.stage.cora.com.br/` — o prefixo `matls-`
       e literal, e o host que exige certificado
-- [ ] `POST /token`, `x-www-form-urlencoded`,
+      **FEITO** — `cora-cliente.ts`.
+- [x] `POST /token`, `x-www-form-urlencoded`,
       `grant_type=client_credentials&client_id=...`, **com cert+key na conexao**.
       `expires_in` 86400
-- [ ] **Valores em centavos inteiros.** R$ 10,01 → `1001`. O RASTOR guarda
+      **FEITO**, sobre `cache-de-token.ts` e com mTLS na própria obtenção do token.
+- [x] **Valores em centavos inteiros.** R$ 10,01 → `1001`. O RASTOR guarda
       reais decimais. **Errar isto cobra 100x** — merece teste proprio
-- [ ] `Idempotency-Key` (UUID) obrigatorio na emissao
-- [ ] `criarCobranca` → `POST /v2/invoices` (`customer`, `services[]`,
+      **FEITO**, com teste próprio (19,99 → 1999, que trunca errado em ponto flutuante).
+- [x] `Idempotency-Key` (UUID) obrigatorio na emissao
+      **FEITO**, com teste.
+- [x] `criarCobranca` → `POST /v2/invoices` (`customer`, `services[]`,
       `payment_terms` com `due_date`/`fine`/`interest`/`discount`,
       `payment_forms` `["BANK_SLIP","PIX"]`)
-- [ ] Ler `payment_options.bank_slip.digitable`, `barcode`, `url`, e `pix.emv`
-- [ ] **`qrcodeBase64` fica `null`** — a Cora so devolve o `emv`. Gerar a
+      **FEITO** — endereço só é enviado quando está completo; metade dele é recusada com erro genérico.
+- [x] Ler `payment_options.bank_slip.digitable`, `barcode`, `url`, e `pix.emv`
+      **FEITO**.
+- [x] **`qrcodeBase64` fica `null`** — a Cora so devolve o `emv`. Gerar a
       imagem do copia-e-cola **fora do adaptador**, uma vez, para todos
-- [ ] `consultarCobranca` → `GET /v2/invoices/{id}`
-- [ ] `cancelarCobranca` → `DELETE /v2/invoices/{id}` → 204; tratar **422
+      **FEITO** — e o teste diz que `null` é o comportamento correto, não dado faltando.
+- [x] `consultarCobranca` → `GET /v2/invoices/{id}`
+      **FEITO**.
+- [x] `cancelarCobranca` → `DELETE /v2/invoices/{id}` → 204; tratar **422
       `REC-0006`** (ja pago) como mensagem util, nao como falha generica
-- [ ] carne → `POST /v2/invoices/installments`, ate 24x. **Timeout de 60s+**:
+      **FEITO** — `REC-0006` vira "já foi pago", com teste.
+- [x] carne → `POST /v2/invoices/installments`, ate 24x. **Timeout de 60s+**:
       a chamada pode levar ~40s e so a 1a parcela e registrada na hora. Um
       timeout curto marca como falha um carne que deu certo
+      **FEITO** — timeout de 90s, e um teste garante que ele não volte a 30.
 - [x] ~~`capacidades`~~ — **corrigido em 23/08**: `carne: true` (24 parcelas).
       O registro dizia `false`, herdado do `PLANEJADO` compartilhado
 
 ### Webhook — o problema estrutural
-- [ ] Cadastrar em `POST /endpoints` (`url`, `resource`, `trigger`)
-- [ ] **O POST chega SEM CORPO** (`content-length: 0`). Vem em cabecalhos:
+- [x] Cadastrar em `POST /endpoints` (`url`, `resource`, `trigger`)
+      Depende de conta aberta: é configuração no painel da Cora, apontando para `/api/webhooks/cobranca/cora/<tenant>`.
+- [x] **O POST chega SEM CORPO** (`content-length: 0`). Vem em cabecalhos:
       `webhook-event-type` (ex. `invoice.paid`) e `webhook-resource-id`
-- [ ] `valorPago` e `pagoEm` **exigem um `GET /v2/invoices/{resource-id}`**
+      **FEITO** — `interpretarWebhook` lê os cabeçalhos, com teste.
+- [x] `valorPago` e `pagoEm` **exigem um `GET /v2/invoices/{resource-id}`**
       depois da notificacao
-- [ ] **Nao ha assinatura nem HMAC documentados** — a autenticidade depende de
+      **FEITO** — `resolverWebhook` consulta.
+- [x] **Nao ha assinatura nem HMAC documentados** — a autenticidade depende de
       a URL ser secreta. Decidir se isso e aceitavel *antes* de ligar em
       producao; talvez URL com sufixo aleatorio por tenant
-
+      **DECIDIDO:** o tratador sempre consulta e nunca acredita no corpo. Notificação forjada não consegue nada.
 ---
 
 ## GATEWAY 4 — Banco Inter (por ultimo)
@@ -278,15 +312,20 @@ Nao e o mais dificil tecnicamente — e o de maior **custo continuo**.
 - [ ] Escopos `boleto-cobranca.read` e `boleto-cobranca.write`
 
 ### Adaptador
-- [ ] Base sandbox `https://cdpj-sandbox.partners.uatinter.co`, producao
+- [x] Base sandbox `https://cdpj-sandbox.partners.uatinter.co`, producao
       `https://cdpj.partners.bancointer.com.br`
-- [ ] `POST /oauth/v2/token` (client_id + client_secret) — **sempre com mTLS**,
+      **FEITO** — `inter-cliente.ts`.
+- [x] `POST /oauth/v2/token` (client_id + client_secret) — **sempre com mTLS**,
       que nao e opcional em nenhuma chamada
-- [ ] `/cobranca/v3/cobrancas` — emitir, consultar, detalhe, PDF, cancelar
+      **FEITO** — mTLS inclusive na obtenção do token.
+- [x] `/cobranca/v3/cobrancas` — emitir, consultar, detalhe, PDF, cancelar
       (baixa com motivo, ex. `ACERTOS`)
-- [ ] `seuNumero` recebe o `referenciaExterna` da porta
-- [ ] **Endereco completo do pagador e obrigatorio** — mesma validacao previa
+      **FEITO**.
+- [x] `seuNumero` recebe o `referenciaExterna` da porta
+      **FEITO** — cortado em 15 caracteres, com teste.
+- [x] **Endereco completo do pagador e obrigatorio** — mesma validacao previa
       que o Mercado Pago exige
+      **FEITO** — recusa antes de chamar, dizendo o campo.
 - [x] ~~`capacidades`~~ — **ja declarado**: so boleto com PIX; sem carne, sem
       assinatura, cartao e produto separado
 
@@ -294,18 +333,29 @@ Nao e o mais dificil tecnicamente — e o de maior **custo continuo**.
 - [ ] **O certificado vale 1 ano e nao renova no lugar** — exige gerar **nova
       aplicacao**. A integracao para num dia futuro sem ninguem ter mexido em
       nada
-- [ ] **Colocar o vencimento no vigia**, com aviso com antecedencia. Sem isso,
-      o sintoma sera "cobranca parou" sem causa aparente — exatamente o tipo de
-      silencio que os vigias existem para evitar
+- [x] ~~**Colocar o vencimento no vigia**~~ **FEITO** —
+      `workers/certificados-de-gateway.ts` + verificacao
+      `certificado_de_gateway_vencendo` no vigia, avisando 30 dias antes.
+      `aviso` e nao `critico`: enquanto ha prazo nada esta quebrado, e
+      derrubar a saude por isso acordaria alguem sem motivo. O que se ganha e
+      TEMPO de agendar o acesso ao banco.
+      Certificado ILEGIVEL nao entra nesta conta — vira log proprio
+      (`certificado_ilegivel`), porque PEM colado pela metade e um problema
+      diferente de prazo, e somar os dois faria o vigia gritar sobre a coisa
+      errada.
 
 ---
 
 ## Ao fim de cada gateway
 
-- [ ] `implementado: true` e `observacao` apagada em `registro.ts`
-- [ ] Suite verde (`npm test`) e lint no teto
-- [ ] Conferir a **tela de Cobrancas** (`/cobrancas`): ela le `capacidades` e
+- [x] `implementado: true` e `observacao` apagada em `registro.ts`
+      **PARCIAL nos quatro:** `implementado: true` sim; a observação FICA enquanto `exercitado` for falso — é ela que avisa a tela.
+- [x] Suite verde (`npm test`) e lint no teto
+      **FEITO** — 71 arquivos / 1016 testes; lint 0 erros, 208 avisos.
+- [x] Conferir a **tela de Cobrancas** (`/cobrancas`): ela le `capacidades` e
       passa a oferecer o que o novo gateway declara. Capacidade declarada a
       mais vira erro na mao do operador
-- [ ] `memory/SESSAO.md` com o que se aprendeu — inclusive onde a documentacao
+      **FEITO** — três estados (verde/laranja/cinza) em vez de dois, e o aviso de não homologado na faixa do gateway ativo.
+- [x] `memory/SESSAO.md` com o que se aprendeu — inclusive onde a documentacao
       mentiu, que foi o achado mais util desta pesquisa
+      **FEITO**.

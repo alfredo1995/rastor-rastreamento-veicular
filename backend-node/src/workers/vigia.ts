@@ -26,6 +26,7 @@ import { prisma } from '../config/database.js'
 import { logger } from '../utils/logger.js'
 import { avisarNoTelegram, telegramLigado } from '../observabilidade/telegram.js'
 import { avisarPorEmail, emailLigado } from '../observabilidade/email.js'
+import { certificadosVencendo, DIAS_DE_AVISO } from './certificados-de-gateway.js'
 
 /**
  * `critico` quebra invariante e derruba a rota de saude para 503 — e o que um
@@ -198,6 +199,30 @@ const VERIFICACOES: Verificacao[] = [
     detalhe: (n) =>
       `${n} empresa(s) em modo API sem sincronizar ha mais de ${SYNC_TOLERANCIA_HORAS}h. ` +
       `Confira se o job sync-cadastros esta ligado e se a credencial da plataforma vale.`,
+  },
+  {
+    nome: 'certificado_de_gateway_vencendo',
+    gravidade: 'aviso',
+    /**
+     * O certificado do Banco Inter vale 1 ANO e nao renova no lugar: vencido,
+     * exige gerar aplicacao nova no Internet Banking. A Cora tem certificado
+     * por ambiente, com o mesmo prazo.
+     *
+     * Ou seja: a cobranca para num dia futuro **sem ninguem ter mexido em
+     * nada**. E a pior forma de defeito catalogada aqui — o sintoma e "parou",
+     * sem causa, e a investigacao comeca procurando o que mudou quando nada
+     * mudou. Pior ainda: certificado vencido falha no handshake TLS e aparece
+     * como "socket hang up", que nao parece problema de credencial.
+     *
+     * `aviso` e nao `critico` de proposito: enquanto ha prazo, nada esta
+     * quebrado, e derrubar a rota de saude por isso acordaria alguem sem
+     * motivo. O que se ganha e TEMPO de agendar o acesso ao banco.
+     */
+    contar: async () => (await certificadosVencendo()).length,
+    detalhe: (n) =>
+      `${n} certificado(s) de gateway vencem em ate ${DIAS_DE_AVISO} dias (ou ja venceram). ` +
+      `O do Banco Inter NAO renova no lugar: e preciso gerar nova aplicacao no Internet Banking. ` +
+      `Confira o log 'certificado_ilegivel' tambem — PEM colado pela metade nao entra nesta conta.`,
   },
   {
     nome: 'posicoes_paradas',
