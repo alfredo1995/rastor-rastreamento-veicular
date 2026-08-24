@@ -4,30 +4,128 @@ description: Estado da conversa, mudancas recentes, proximos passos pendentes. A
 type: project
 ---
 
-# >>> PRIMEIRA COISA A FAZER EM 22/08/2026 <<<
+# Sessao 2026-08-24 - O teste geral: da para entregar ao cliente final?
 
-**Conferir se a sincronizacao das 04:00 rodou.** Uma mensagem chega no Telegram
-as 04:15 — mas ela so resume, e o objetivo aqui e provar que o registro do
-agendador sobrevive ao restart (era o defeito de 21/08).
+## O pedido
+
+"Faca um teste geral avaliando a possibilidade de lancamento para estar
+disponivel para uso no cliente final." Laudo publicado em
+https://claude.ai/code/artifact/a0e52e8f-376c-4790-859d-723a04a35e89
+
+## O achado que reordena tudo: o ar nao e o codigo
+
+**Producao roda a construcao de 21/08 as 23:02.** As tres versoes seguintes —
+v6.6.2, v6.6.3 e v6.7.0 — nunca foram publicadas. Os arquivos ate foram
+extraidos em 22/08 as 01:30, mas a imagem **nao foi reconstruida depois**, e o
+container roda o codigo da IMAGEM.
+
+Tres provas independentes, e nenhuma delas e "olhar o git":
 
 ```
-ssh rastor-tec "cd /opt/rastor && docker compose exec -T postgres psql -U rastor -d rastor -c \
-  \"SELECT nome, dia_atendido, concluido_em, ok, LEFT(resultado,160) FROM job_runs \
-    WHERE nome='sync-cadastros' ORDER BY concluido_em DESC LIMIT 3;\""
+docker exec rastor-api ls /app/dist/services/billing/   -> so asaas
+curl -X POST /api/webhooks/cobranca/cora/2              -> 404
+painel serve index-DxdJipi2.js ; o HEAD gera index-MBSHISxi.js
 ```
 
-**O que esperar:** uma linha com `dia_atendido = 2026-08-22` e `concluido_em`
-por volta de 07:00 UTC (04:00 BRT). Ao lado, a de 21/08 12:45 — que foi o
-teste manual pedido, nao a rodada normal.
+**A comparacao do bundle so foi possivel porque o build e reproduzivel**: o CSS
+reconstruido saiu com o mesmo hash do publicado, o JS nao. Sem isso, "o
+frontend esta atualizado?" nao teria resposta objetiva.
 
-**Se nao houver linha de 22/08:** o job nao rodou. Olhar
-`WORKER_SYNC_CADASTROS` no `.env`, o log do container (`job sync-cadastros`) e
-a credencial da plataforma.
+**Nao ha delta de banco pendente** — `schema_migrations` em producao ja tem os
+seis de 21/08, e nada foi escrito depois. O deploy que falta e SO CODIGO, que e
+o caso facil do RUNBOOK.
 
-O cron da conferencia (`/etc/cron.d/rastor-conferencia-sync`) **se apaga
-sozinho** depois de rodar — se ele ainda estiver la, nao executou.
+## O segundo achado: metade do ERP nunca rodou
 
-Apagar esta secao depois de conferir.
+Consulta direta ao `rastor-pg`:
+
+| em uso real | nunca usado |
+|---|---|
+| clients 110, vehicles 403, devices 403 | invoices **0**, payments **0** |
+| device_assignments 403, last_positions 400 | contracts **0**, service_orders **0** |
+| chips 377, plans 9, job_runs 10283 | subscriptions 0, dunning_rules 0, nps 0 |
+
+O sistema esta em producao ha meses como **CRM + rastreamento**. Financeiro,
+contratos, OS e NPS tem codigo, teste e tela, e zero linha gravada. Nao e
+suspeita: e contagem.
+
+Isso da nome ao que `exercitado: false` ja dizia dos quatro gateways — so que
+vale para modulos inteiros, e nao so para adaptador de gateway.
+
+## Tres defeitos que a contagem revelou, e que nenhum teste pegaria
+
+1. **`position_history` nunca e escrita pelo sistema vivo.** `grep -rn` acha
+   duas ocorrencias: o importador de migracao (escreve) e
+   `tracking.routes.ts:210` (le). O worker de posicoes grava so
+   `last_positions`, que guarda a atual e descarta a anterior. Logo
+   `GET /tracking/history` devolve vazio **para sempre**, sem erro. Em
+   producao: last_positions 400, position_history 0.
+
+2. **Assinatura de contrato nao tem onde acontecer.** `GET /contracts/sign/:token`
+   devolve `success(res, {...})` — JSON, nao pagina. Nao ha rota publica de
+   assinatura no `App.jsx`, e `path="*"` manda para o dashboard. O link ainda e
+   montado com `base_url ?? ''`: sem esse campo vira caminho relativo, que num
+   texto de WhatsApp nao abre nada. E nada no frontend chama `send-whatsapp`.
+
+3. **Nenhum canal de mensagem esta configurado.** A unica linha de
+   `tenant_integrations` e `tipo=whatsapp` com **url vazia** e status ativo —
+   ativa no cadastro, inerte na pratica. Sem SMTP no tenant e sem `SMTP_*` no
+   `.env`, o vigia so alerta porque existe Telegram; para o cliente final nao
+   ha caminho nenhum.
+
+## Duas ausencias que a documentacao esconde
+
+- **`audit_logs` e `api_logs` NAO EXISTEM no banco.** O CLAUDE.md os lista na
+  secao de tabelas. Sao 73 tabelas em producao e nenhuma delas e trilha de
+  auditoria. Num SaaS multiempresa que mexe em dinheiro, "quem alterou isto"
+  nao tem resposta.
+- **O CLAUDE.md publica credenciais de super admin que nao valem mais.**
+  Testado hoje contra producao: `super@rastor.com.br / Super@2025` e
+  `admin@rastor.com.br / Admin@2025` devolvem "Credenciais invalidas". A senha
+  morta e pior que senha nenhuma: ensina a tratar o arquivo como nao confiavel.
+
+## O backup: bom, e num lugar so
+
+Rotina diaria as 03:15 com **teste de restauracao semanal que restaura de
+verdade** (22/08: 73 tabelas, 403 veiculos, base de teste removida). Poucos
+sistemas deste porte testam o backup.
+
+O que falta e uma variavel: `BACKUP_REMOTO` nao esta no `.env`, e o proprio
+script avisa por escrito — "protege contra erro humano, nao contra perda da
+maquina". Perder a VPS perde banco e backup no mesmo instante. E o dump sozinho
+nao basta sem o `APP_KEY`.
+
+## O que passou no teste
+
+- **1021 testes, 72 arquivos, verde** (514s local, sobre PostgreSQL em
+  `localhost:55432`). Entre eles 25 de isolamento entre empresas.
+- `tsc --noEmit` limpo; lint 0 erros / 208 avisos (**no teto exato** — qualquer
+  aviso novo quebra o CI).
+- Producao: 4 conteineres saudaveis, disco 10%, 21 GB livres, SSL ate 12/11,
+  `/api/health` 200, **vigia 0/4 quebradas**.
+- Cabecalhos de seguranca completos na API (helmet). **O HTML do painel nao tem
+  nenhum** — o nginx do host so faz proxy.
+
+## Pendencia de 22/08 RESOLVIDA
+
+A sincronizacao das 04:00 sobreviveu ao restart: `job_runs` tem
+`sync-cadastros` em 22, 23 e **24/08**, todas `ok=t`, 402 veiculos. A secao
+"PRIMEIRA COISA A FAZER EM 22/08" foi apagada deste arquivo.
+
+## O que ficou para decidir
+
+1. **Publicar o que esta commitado** — so codigo, sem delta de banco.
+2. Configurar SMTP e WhatsApp da empresa 2.
+3. `BACKUP_REMOTO` para fora da VPS.
+4. Emitir UMA cobranca real no Asaas, de ponta a ponta.
+5. Contrato e historico de rota: construir, ou tirar da promessa de venda.
+6. Sentry (DSN de graca, pacote ja instalado) e termos/LGPD — nao existe
+   nenhum documento, num sistema que guarda CPF, endereco e geolocalizacao.
+
+**A licao, e ela ja tinha aparecido em 23/08 com outro nome:** o que nao e
+exercitado nao esta certo, esta apenas nao contestado. Desta vez o alvo nao foi
+um adaptador — foi metade do produto, e o que provou nao foi teste nenhum, foi
+`SELECT count(*)`.
 
 ---
 
