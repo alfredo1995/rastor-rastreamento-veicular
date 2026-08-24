@@ -108,17 +108,71 @@ indistinguivel de "arquivo nao existe" — e o `rastor-web` de fato precisou de
 QUALQUER caminho sob o prefixo, inclusive um inventado. O controle inventado
 tambem deu 401 — a prova veio de listar as rotas compiladas dentro do conteiner.
 
+## Bloco 4 — a pergunta estava errada, e a resposta mudou por causa disso
+
+`4bbfeb1`, no ar as 13:33 BRT. A fila dizia "ou manda comando de verdade, ou
+muda o nome". Levantando o terreno, nao eram duas opcoes: eram **tres coisas
+diferentes com o mesmo nome**.
+
+| No codigo | O que faz de fato |
+|---|---|
+| `POST /automations/block-overdue` | muda `clients.status` no CRM |
+| acao `bloquear` da regua | `disabled: true` no dispositivo — para de RASTREAR |
+| `POST /tracking/command` `engineStop` | corta o motor (unico com efeito fisico) |
+
+E as duas ultimas esbarram em `TRACKING_SOMENTE_LEITURA=true` no `.env` de
+producao. Ou seja: **hoje, nos tres caminhos, nada acontece com o veiculo.**
+
+**Decisao do dono (perguntada, nao presumida):** honestidade de nome, sem ligar
+bloqueio novo, e a trava fica ligada. O raciocinio que levou a recomendar isso:
+cortar motor de veiculo em movimento e risco fisico, e faze-lo em lote, por
+cron, sem ninguem no meio, e a pior forma possivel de faze-lo.
+
+### Dois defeitos que so apareceram ao mexer
+
+- **A regua oferecia "Desbloquear" e o worker o ignorava.** `acaoSistema` so
+  tratava `bloquear` e `cancelar`; `desbloquear` caia em `NADA_A_FAZER`. O
+  passo aparecia executado no log e o cliente que PAGOU continuava sem ver o
+  proprio veiculo. Suspender sem reativar e pior do que nao suspender.
+- **A recusa da trava era contada como falha da plataforma.** Somadas, viravam
+  "Bloqueio falhou", e quem lesse iria procurar defeito numa integracao que
+  esta boa. Agora ha `plataforma_somente_leitura`.
+
+E, fora do codigo: `infoUpdates.js` vendia **"Bloqueio Remoto do Veiculo"** na
+lista de recursos. Isso e promessa comercial de uma coisa que o sistema nao faz.
+
+### A licao de guarda desta entrega
+
+A guarda le o **codigo-fonte sem comentarios**. Duas razoes, e as duas doeram:
+
+1. Teste de comportamento nao pega este defeito. `marcar-inadimplentes` nao
+   chama a plataforma hoje; se alguem o "melhorar" para bloquear de verdade,
+   todos os testes continuam verdes — ele so passaria a fazer MAIS. O que
+   precisa ser travado e a PROMESSA.
+2. A primeira versao da guarda reprovou **os proprios comentarios novos**, que
+   citam "Bloquear Inadimplentes" e `engineStop` para contar o que foi
+   corrigido. Uma guarda que proibe a string em qualquer lugar do arquivo
+   proibe contar a historia — e a historia e justamente o que impede alguem de
+   desfazer a correcao sem saber.
+
+Exercitada contra os dois defeitos originais plantados de volta: reprovou os
+dois, e voltou a passar ao reverter. Sem isso, "9 testes passando" seria
+indistinguivel de "nao sei olhar".
+
 ## Fila combinada (o que vem por bloco)
 
 2. Unificar os dois `finish` — **feito junto do bloco 1**.
 3. Refazer a tela de OS — **feito junto do bloco 1**.
-4. Decidir o bloqueio: manda comando de verdade (e ai precisa de catalogo de
-   comando por modelo de rastreador, que o legado tem) ou muda o nome.
+4. Decidir o bloqueio — **feito**.
 5. Ligar as rotas orfas baratas: QR do WhatsApp, historico de envio,
    assinaturas em Cobrancas, ranking e comissoes de vendedor, faturas
    vencidas, saldo de placa.
 6. Exportar planilha nas listagens (o legado exporta seis; nos so importamos).
 7. Termos de servico e LGPD.
+
+**Em aberto, herdado do bloco 4:** o catalogo de comando por modelo de
+rastreador (que o legado tem) so faz sentido no dia em que corte de motor
+ganhar tela. Nao foi feito, e nao esta faltando — esta adiado por decisao.
 
 ---
 
