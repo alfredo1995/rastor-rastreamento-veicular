@@ -228,6 +228,8 @@ services:
       # nao rodar e a regua cobrar cliente que ja pagou.
       WORKER_CONFERIR_COBRANCAS: ${WORKER_CONFERIR_COBRANCAS:-true}
       WORKER_CONFERIR_COBRANCAS_HORARIO: ${WORKER_CONFERIR_COBRANCAS_HORARIO:-07:00}
+      WORKER_RETENCAO: ${WORKER_RETENCAO:-true}
+      WORKER_RETENCAO_HORARIO: ${WORKER_RETENCAO_HORARIO:-03:00}
       # Fica colado no volume de proposito: os dois apontam para o MESMO
       # caminho, e mudar um sem o outro faz a API escrever onde nada e servido.
       UPLOADS_DIR: ${UPLOADS_DIR:-/app/storage/uploads}

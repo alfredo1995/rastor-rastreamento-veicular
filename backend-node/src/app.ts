@@ -45,6 +45,7 @@ import { supportTicketsRouter } from './modules/support-tickets/support-tickets.
 import { notificationsRouter } from './modules/notifications/notifications.routes.js'
 import { automationsRouter } from './modules/automations/automations.routes.js'
 import { whatsappRouter } from './modules/whatsapp/whatsapp.routes.js'
+import { privacidadeRouter } from './modules/privacidade/privacidade.routes.js'
 import { smsRouter } from './modules/sms/sms.routes.js'
 import { asaasRouter } from './modules/billing/asaas.routes.js'
 import { fiscalRouter } from './modules/fiscal/fiscal.routes.js'
@@ -161,7 +162,8 @@ export function createApp(): express.Express {
   api.use(supportTicketsRouter)       // /support-tickets + reply + close
   api.use(notificationsRouter)        // /notifications + unread-count + read
   api.use(automationsRouter)          // /automations/* (jobs cron-like)
-  api.use(whatsappRouter)             // /whatsapp/{status,qrcode,send,send-media,history}
+  api.use(whatsappRouter)             // /whatsapp/{status,qrcode,send,send-media,history,massa}
+  api.use(privacidadeRouter)          // /privacidade/{catalogo,titular/:id}
   api.use(smsRouter)                  // /sms/{status,balance,send,send-bulk,history,:id/delivery}
   api.use(botRouter)                  // /bot/config (admin)
   api.use(platesRouter)               // /plates/{lookup,saldo}

@@ -466,6 +466,47 @@ export const CATALOGO: GrupoDoCatalogo[] = [
 
   // ────────────────────────────────────────────────────────────
   {
+    chave: 'privacidade',
+    rotulo: 'Privacidade e LGPD',
+    descricao: 'Quem responde pelos dados, e por quanto tempo eles ficam.',
+    icone: '🔒',
+    destino: 'parametros',
+    campos: [
+      {
+        chave: 'encarregado_nome', rotulo: 'Encarregado (DPO)', tipo: 'texto', tamanho: 150,
+        padrao: '',
+        ajuda: 'A LGPD exige indicar quem atende o titular. Sem nome aqui, a política de privacidade sai sem responsável.',
+      },
+      {
+        chave: 'encarregado_email', rotulo: 'E-mail do encarregado', tipo: 'texto', tamanho: 150,
+        padrao: '',
+        ajuda: 'É o canal que o titular usa para pedir acesso ou eliminação. Precisa ser lido por alguém.',
+      },
+      // ── Retenção. Zero = NÃO APAGA, e é o padrão de todos.
+      //
+      // Apagar é irreversível, e escolher prazo pelo dono do negócio seria
+      // decidir quanto tempo ele consegue provar o que fez. O prazo sugerido
+      // de cada um está em `dados-pessoais.catalogo.ts`, junto do motivo.
+      {
+        chave: 'retencao_historico_rota_dias', rotulo: 'Guardar histórico de rota por (dias)',
+        tipo: 'inteiro', min: 0, max: 3650, padrao: 0,
+        ajuda: 'Zero = não apaga. É o dado que mais cresce e o que mais revela sobre a rotina de alguém; sugerido 90 dias.',
+      },
+      {
+        chave: 'retencao_mensagens_dias', rotulo: 'Guardar mensagens enviadas por (dias)',
+        tipo: 'inteiro', min: 0, max: 3650, padrao: 0,
+        ajuda: 'Zero = não apaga. O texto costuma trazer valor de fatura e vencimento; sugerido 180 dias.',
+      },
+      {
+        chave: 'retencao_leads_dias', rotulo: 'Guardar interessados sem contato por (dias)',
+        tipo: 'inteiro', min: 0, max: 3650, padrao: 0,
+        ajuda: 'Zero = não apaga. Lead nunca contratou nada: é a base legal mais frágil do sistema. Sugerido 365 dias.',
+      },
+    ],
+  },
+
+  // ────────────────────────────────────────────────────────────
+  {
     chave: 'operacional',
     rotulo: 'Operacional',
     descricao: 'Fuso, moeda e janelas de disparo automático.',

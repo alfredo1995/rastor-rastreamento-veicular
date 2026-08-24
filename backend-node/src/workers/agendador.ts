@@ -39,6 +39,7 @@ import { gerarFaturasDeTodosOsTenants } from './faturas-recorrentes.js'
 import { sincronizarPosicoesDeTodosOsTenants, somarPosicoes } from './sync-posicoes.js'
 import { sincronizarCadastrosDeTodosOsTenants, somarCadastros } from './sync-cadastros.js'
 import { conferirCobrancasDeTodosOsTenants, somarConferencia } from './conferir-cobrancas.js'
+import { aplicarRetencaoDeTodosOsTenants, somarRetencao } from './retencao-de-dados.js'
 import { vigiar } from './vigia.js'
 import { registrarExecucao, carregarUltimasRodadas, limparRodadasAntigas } from './registro-de-execucoes.js'
 import { runWorker } from '../modules/dunning/dunning.worker.js'
@@ -272,6 +273,13 @@ function montarJobs(): Job[] {
     // descobrir que o cliente ja tinha pago DEPOIS de mandar a cobranca.
     diariamenteAs('conferir-cobrancas', env.WORKER_CONFERIR_COBRANCAS, env.WORKER_CONFERIR_COBRANCAS_HORARIO,
       async () => somarConferencia(await conferirCobrancasDeTodosOsTenants())),
+
+    // Descarta dado pessoal vencido. Nasce ligado e INERTE: todos os prazos
+    // de retencao comecam em zero no cadastro da empresa, e zero significa
+    // "nao apaga". Roda as 03:00, ANTES do backup das 03:15, para o backup
+    // do dia ja sair sem o que foi descartado.
+    diariamenteAs('retencao-de-dados', env.WORKER_RETENCAO, env.WORKER_RETENCAO_HORARIO,
+      async () => somarRetencao(await aplicarRetencaoDeTodosOsTenants())),
   ]
 }
 

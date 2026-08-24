@@ -274,6 +274,24 @@ const schema = z.object({
     .default('true')
     .transform((v) => ['1', 'true', 'yes', 'on'].includes(v.toLowerCase())),
   WORKER_CONFERIR_COBRANCAS_HORARIO: z.string().regex(/^\d{1,2}:\d{2}$/).default('07:00'),
+
+  /**
+   * Descarte de dado pessoal vencido (LGPD).
+   *
+   * Vem LIGADO e mesmo assim nao apaga nada: todos os prazos de retencao
+   * nascem em zero no cadastro da empresa, e zero significa "nao apaga". Ele
+   * so passa a agir no dia em que alguem define um prazo — e nesse dia agir e
+   * exatamente o que se espera dele.
+   *
+   * As 03:00, ANTES do backup das 03:15: assim o backup do dia ja sai sem o
+   * que foi descartado, em vez de guardar por mais um ciclo o dado que
+   * deveria ter sumido.
+   */
+  WORKER_RETENCAO: z
+    .string()
+    .default('true')
+    .transform((v) => ['1', 'true', 'yes', 'on'].includes(v.toLowerCase())),
+  WORKER_RETENCAO_HORARIO: z.string().regex(/^\d{1,2}:\d{2}$/).default('03:00'),
 }).superRefine((v, ctx) => {
   // O banco escolhido precisa ter URL. Sem esta checagem, `DB_PROVIDER=postgres`
   // com `DATABASE_URL_POSTGRES` ausente sobe a API inteira e so falha na
@@ -331,6 +349,8 @@ const decrypted = {
   WORKER_FATURAS_HORARIO: process.env.WORKER_FATURAS_HORARIO,
   WORKER_CONFERIR_COBRANCAS: process.env.WORKER_CONFERIR_COBRANCAS,
   WORKER_CONFERIR_COBRANCAS_HORARIO: process.env.WORKER_CONFERIR_COBRANCAS_HORARIO,
+  WORKER_RETENCAO: process.env.WORKER_RETENCAO,
+  WORKER_RETENCAO_HORARIO: process.env.WORKER_RETENCAO_HORARIO,
 }
 
 const parsed = schema.safeParse(decrypted)

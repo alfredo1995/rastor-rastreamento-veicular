@@ -1,0 +1,163 @@
+import { describe, it, expect } from 'vitest'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { CAMPOS } from './empresa.catalogo.js'
+
+/**
+ * TODO PARAMETRO DO CADASTRO PRECISA SER LIDO POR ALGUEM.
+ *
+ * ─── O defeito que esta guarda existe para impedir ────────────────────
+ *
+ * Em 24/08/2026 descobriu-se que `exigir_checklist`, `minimo_fotos` e
+ * `exigir_assinatura_cliente` estavam no cadastro da empresa desde a v6.3.0:
+ * apareciam na tela, o operador preenchia, a tela salvava — e `grep -rn`
+ * achava TRES ocorrencias, as tres no proprio catalogo. Nenhuma linha de
+ * codigo os lia.
+ *
+ * Quem ligasse "exigir assinatura do cliente" acreditaria que ninguem fecha
+ * ordem de servico sem assinar. Fechava.
+ *
+ * O prejuizo nao e o campo inutil: e a CRENCA de que a regra esta valendo. Um
+ * campo que nao faz nada e pior do que campo nenhum, porque campo nenhum
+ * ninguem confia.
+ *
+ * ─── Por que ler o codigo-fonte, e nao testar comportamento ───────────
+ *
+ * Porque o defeito e a AUSENCIA de comportamento. Nao ha o que chamar para
+ * descobrir que ninguem chama — so olhando quem menciona a chave.
+ *
+ * A guarda e grosseira de proposito: basta a chave aparecer em algum arquivo
+ * fora do catalogo e dos testes. Nao prova que o valor e respeitado; prova que
+ * alguem, em algum lugar, sabe que ele existe. E o suficiente para pegar o
+ * caso real, que e o parametro que NUNCA foi ligado a nada.
+ */
+
+const AQUI = path.dirname(fileURLToPath(import.meta.url))
+const SRC = path.resolve(AQUI, '../..')
+const RAIZ_REPO = path.resolve(SRC, '../..')
+
+function arquivos(dir: string, exts: string[], acc: string[] = []): string[] {
+  if (!fs.existsSync(dir)) return acc
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name)
+    if (e.isDirectory()) arquivos(p, exts, acc)
+    else if (exts.some((x) => e.name.endsWith(x))) acc.push(p)
+  }
+  return acc
+}
+
+/**
+ * Onde procurar. Inclui o frontend: um parametro que so a TELA usa (um rotulo,
+ * um aviso) tambem esta sendo lido — o que nao vale e ninguem usar.
+ */
+const ONDE_PROCURAR = [
+  ...arquivos(SRC, ['.ts']),
+  ...arquivos(path.join(RAIZ_REPO, 'frontend/src'), ['.jsx', '.js']),
+].filter((f) =>
+  // O proprio catalogo nao conta: e ele que declara. Os testes tambem nao —
+  // senao bastaria escrever um teste que menciona a chave para o alerta calar.
+  !f.endsWith('empresa.catalogo.ts') && !f.includes('.test.')
+)
+
+const CONTEUDO = ONDE_PROCURAR.map((f) => fs.readFileSync(f, 'utf8')).join('\n')
+
+/**
+ * OS QUE JA ESTAVAM ORFAOS QUANDO ESTA GUARDA NASCEU.
+ *
+ * Sao 26, encontrados em 24/08/2026 — o mesmo defeito de `exigir_checklist`,
+ * espalhado por seis grupos do cadastro. Cada um deles aparece na tela, o
+ * operador preenche, a tela salva, e nada le.
+ *
+ * Ficam listados aqui, e nao apagados do catalogo, por duas razoes:
+ *
+ *  1. Cada um exige uma DECISAO: ligar a um comportamento (o `prefixo_numeracao`
+ *     deveria mudar o `OS-000123`; `gerar_fatura_automatica` deveria mandar no
+ *     worker de faturas) ou sair da tela. Decidir 26 de uma vez, sem o dono do
+ *     negocio, seria decidir por ele.
+ *  2. Enquanto estiverem aqui, sao 26 numeros que so podem DIMINUIR. E o mesmo
+ *     mecanismo do teto de avisos do lint: o problema fica visivel, contado, e
+ *     impedido de crescer.
+ *
+ * Tirar um daqui e o ato de resolve-lo. Acrescentar um so se justifica com o
+ * motivo escrito ao lado.
+ */
+const ORFAOS_CONHECIDOS = new Set([
+  // Fiscal — a emissao de nota le a configuracao do modulo, nao estes campos.
+  'regime_tributario', 'optante_simples', 'emitir_nota_automatica',
+  // Financeiro — dados bancarios para exibir em boleto/recibo, ainda nao usados.
+  'desconto_pontualidade', 'desconto_pontualidade_dias',
+  'banco_nome', 'banco_agencia', 'banco_conta', 'banco_titular',
+  // Cobranca — o worker de faturas usa a regra do plano, e nao estes padroes.
+  'periodicidade_padrao', 'forma_pagamento_padrao', 'carencia_primeira_fatura_dias',
+  'gerar_fatura_automatica', 'dias_antecedencia_geracao', 'permitir_pagamento_parcial',
+  'valor_instalacao_padrao', 'valor_mensalidade_padrao',
+  // Contratos — a geracao nao consulta nenhum dos dois.
+  'renovacao_automatica', 'exigir_testemunhas',
+  // Ordens de servico — os tres que sobraram da correcao de 24/08.
+  'prefixo_numeracao', 'prazo_padrao_horas', 'exigir_geolocalizacao',
+  'notificar_cliente_abertura', 'notificar_cliente_conclusao',
+  // LGPD — o encarregado e para a politica de privacidade, que ainda nao e
+  // gerada pelo sistema. Os PRAZOS ao lado destes ja sao lidos pelo worker.
+  'encarregado_nome', 'encarregado_email',
+])
+
+describe('nenhum parametro do cadastro e enfeite', () => {
+  it('a varredura encontrou arquivos — senao a guarda passa sem olhar nada', () => {
+    // Um caminho errado faria `CONTEUDO` ficar vazio e TODOS os testes abaixo
+    // falharem — o que e barulhento, e portanto seguro. Mas se alguem
+    // "consertasse" invertendo a asserção, ficaria cego. Este teste marca a
+    // expectativa de que ha material para procurar.
+    expect(ONDE_PROCURAR.length).toBeGreaterThan(100)
+    expect(CONTEUDO).toContain('exigir_checklist')
+  })
+
+  it('nenhum parametro NOVO nasce orfao', () => {
+    const novos = CAMPOS
+      .filter((c) => !CONTEUDO.includes(c.chave) && !ORFAOS_CONHECIDOS.has(c.chave))
+      .map((c) => `${c.grupo}.${c.chave} ("${c.rotulo}")`)
+
+    expect(
+      novos,
+      'Este parametro aparece na tela, o operador preenche, a tela salva — e nada ' +
+      'o le. Ou ligue a um comportamento, ou tire do catalogo. Campo que nao faz ' +
+      'nada e pior do que campo nenhum, porque cria a crenca de que a regra esta ' +
+      'valendo.'
+    ).toEqual([])
+  })
+
+  it('a lista de orfaos conhecidos so pode diminuir', () => {
+    // Mesmo mecanismo do teto de avisos do lint. Quem resolver um parametro
+    // tira-o da lista; quem esquecer de tirar ve este teste falhar, o que e o
+    // lembrete certo na hora certa.
+    const aindaOrfaos = [...ORFAOS_CONHECIDOS].filter((chave) => !CONTEUDO.includes(chave))
+    const jaResolvidos = [...ORFAOS_CONHECIDOS].filter((chave) => CONTEUDO.includes(chave))
+
+    expect(
+      jaResolvidos,
+      'Estes parametros ja sao lidos por alguem: tire-os de ORFAOS_CONHECIDOS. ' +
+      'Lista que nao encolhe deixa de ser divida e vira paisagem.'
+    ).toEqual([])
+    expect(aindaOrfaos.length).toBeLessThanOrEqual(ORFAOS_CONHECIDOS.size)
+  })
+
+  it('os tres que originaram esta guarda continuam ligados', () => {
+    // Regressao explicita. Se alguem desfizer a ligacao feita em 24/08, e aqui
+    // que aparece — e nao numa ordem de servico fechada sem assinatura.
+    for (const chave of ['exigir_checklist', 'minimo_fotos', 'exigir_assinatura_cliente']) {
+      const serviceOrders = fs.readFileSync(
+        path.join(SRC, 'modules/service-orders/service-orders.service.ts'), 'utf8'
+      )
+      expect(serviceOrders, chave).toContain(chave)
+    }
+  })
+
+  it('os prazos de retencao sao lidos pelo worker que apaga', () => {
+    // Mesma armadilha, um dia depois: tres prazos novos entraram no cadastro
+    // com a LGPD. Prometer descarte e nao descartar e pior do que nao prometer.
+    const worker = fs.readFileSync(path.join(SRC, 'workers/retencao-de-dados.ts'), 'utf8')
+    for (const chave of ['retencao_historico_rota_dias', 'retencao_mensagens_dias', 'retencao_leads_dias']) {
+      expect(worker, chave).toContain(chave)
+    }
+  })
+})
