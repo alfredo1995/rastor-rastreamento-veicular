@@ -24,10 +24,16 @@ const CANAIS = [
   { value: 'sms',      label: 'SMS',      color: '#FF9500' },
   { value: 'sistema',  label: 'Sistema',  color: '#8E8E93' },
 ]
+/*
+ * "Bloquear rastreador" era ambíguo do jeito que mais importa: quem lê pode
+ * entender que o carro para. Não para. A ação desliga o dispositivo na
+ * plataforma, e o efeito é o cliente deixar de ver o veículo — a suspensão do
+ * serviço que ele paga. Quem corta motor é outra coisa, e não está na régua.
+ */
 const ACOES = [
   { value: 'notificar',   label: 'Notificar' },
-  { value: 'bloquear',    label: 'Bloquear rastreador' },
-  { value: 'desbloquear', label: 'Desbloquear' },
+  { value: 'bloquear',    label: 'Suspender rastreamento' },
+  { value: 'desbloquear', label: 'Reativar rastreamento' },
   { value: 'cancelar',    label: 'Cancelar contrato' },
 ]
 
@@ -45,9 +51,16 @@ const STATUS_LABEL = {
   email_enviado:             { label: 'E-mail enviado',         color: '#34C759' },
   email_falha:               { label: 'E-mail falhou',          color: '#FF3B30' },
   sem_integracao_email:      { label: 'Sem SMTP config',        color: '#FF9500' },
-  rastreador_bloqueado:      { label: 'Rastreador bloqueado',   color: '#34C759' },
-  rastreador_parcial:        { label: 'Bloqueio parcial',       color: '#FF9500' },
-  rastreador_falha:          { label: 'Bloqueio falhou',        color: '#FF3B30' },
+  rastreador_bloqueado:      { label: 'Rastreamento suspenso',  color: '#34C759' },
+  rastreador_parcial:        { label: 'Suspensão parcial',      color: '#FF9500' },
+  rastreador_falha:          { label: 'Suspensão falhou',       color: '#FF3B30' },
+  // Não é falha: somos nós recusando escrever na base do cliente. Somado a
+  // `rastreador_falha`, mandava procurar defeito numa integração que está boa.
+  plataforma_somente_leitura: { label: 'Trava de leitura ligada', color: '#8E8E93' },
+  rastreamento_reativado:    { label: 'Rastreamento reativado', color: '#34C759' },
+  reativacao_parcial:        { label: 'Reativação parcial',     color: '#FF9500' },
+  reativacao_falha:          { label: 'Reativação falhou',      color: '#FF3B30' },
+  simulado_desbloquear:      { label: 'Simulado (sem GPS)',     color: '#8E8E93' },
   sem_integracao_traccar:    { label: 'Sem Traccar config',     color: '#FF9500' },
   simulado_bloquear:         { label: 'Simulado (sem GPS)',     color: '#8E8E93' },
   cliente_cancelado:         { label: 'Cliente cancelado',      color: '#FF3B30' },
@@ -341,7 +354,9 @@ export default function Dunning() {
       <div style={{ ...card, marginTop: 16, fontSize: 12, color: 'var(--color-text-secondary)', lineHeight: 1.7 }}>
         <strong style={{ color: 'var(--color-text)' }}>Como funciona:</strong> O sistema percorre as faturas pendentes e atrasadas, calcula quantos dias faltam para o vencimento (ou quantos já se passaram), e dispara cada passo cuja janela coincide. Um passo já executado para uma fatura não repete.
         <br /><br />
-        <strong style={{ color: 'var(--color-red)' }}>As ações são reais.</strong> Com a integração configurada, o passo de WhatsApp entra na fila de envio, o de e-mail sai pelo SMTP da empresa, o de SMS vai pelo gateway, e a ação de bloquear desliga o rastreador na plataforma. Cancelar muda o status do cliente. Canal sem integração cadastrada não dispara nada e fica registrado como <code>sem_integracao</code> no log — não é erro, é o passo sendo pulado.
+        <strong style={{ color: 'var(--color-red)' }}>As ações são reais.</strong> Com a integração configurada, o passo de WhatsApp entra na fila de envio, o de e-mail sai pelo SMTP da empresa, o de SMS vai pelo gateway, e a ação de suspender desliga o dispositivo na plataforma. Cancelar muda o status do cliente. Canal sem integração cadastrada não dispara nada e fica registrado como <code>sem_integracao</code> no log — não é erro, é o passo sendo pulado.
+        <br /><br />
+        <strong style={{ color: 'var(--color-text)' }}>Suspender rastreamento não para o veículo.</strong> O cliente deixa de ver o carro no mapa — é a suspensão do serviço que ele paga. O carro continua circulando normalmente. Corte de motor é outra coisa, não está na régua, e não é feito em lote nem por automação.
         <br /><br />
         <strong style={{ color: 'var(--color-text)' }}>Use "Simular" antes.</strong> Ela mostra exatamente o que sairia, sem enviar nem registrar nada. É a forma de conferir a régua contra a base real antes que ela alcance seus clientes — a primeira execução pega todo o passivo de uma vez.
         <br /><br />

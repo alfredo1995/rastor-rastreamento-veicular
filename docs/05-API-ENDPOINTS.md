@@ -7,6 +7,7 @@
 > | Mudou | Onde está a verdade de hoje |
 > |---|---|
 > | **PostgreSQL virou o banco de produção** (19/08); o MariaDB é plano de volta | `CLAUDE.md`, seção "Banco e infra" |
+> | **`/automations/block-overdue` NÃO bloqueia veículo** — só muda o status no CRM. Renomeado para `marcar-inadimplentes` em 24/08; o caminho antigo segue atendendo | `automations.routes.ts`, cabeçalho de `marcarInadimplentes` |
 > | Instalação, atualização, backup, restauração e rollback | `deploy/vps/RUNBOOK.md` |
 > | Deltas de banco e o migrador | `docs/ORIENTACAO.md` §2.4 |
 > | Variáveis de ambiente | `.env.docker.example` e `backend-node/src/config/env.ts` |

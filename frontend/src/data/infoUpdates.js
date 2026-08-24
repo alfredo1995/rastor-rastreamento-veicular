@@ -95,11 +95,16 @@ export const FEATURES = [
     tec: 'Últimas posições dos veículos em lista e no mapa.',
     falta: 'A chave do serviço de mapa está vazia no ambiente; o mapa só renderiza após configurá-la.',
     compat: WEB, ref: 'frontend/src/pages/Tracking.jsx (chave do mapa vazia :201)', atualizado: '2026-05-09' },
-  { id: 'bloqueio', cat: 'rastreamento', nome: 'Bloqueio Remoto do Veículo', status: 'PARCIAL',
-    tec: 'Bloqueio e desbloqueio remoto acionado pela régua de cobrança quando o cliente fica inadimplente.',
-    falta: 'Requer o veículo vinculado à plataforma de rastreamento; sem esse vínculo, a ação fica em modo simulado.',
+  // O nome deste item era "Bloqueio Remoto do Veículo", e isso é uma promessa
+  // de venda que o sistema não cumpre: a régua desliga o dispositivo na
+  // plataforma — o cliente para de VER o carro. O carro continua andando.
+  // Corte de motor existe em `POST /tracking/command`, sem tela, e não é
+  // acionado por régua nenhuma.
+  { id: 'bloqueio', cat: 'rastreamento', nome: 'Suspensão do Rastreamento', status: 'PARCIAL',
+    tec: 'Suspende e reativa o rastreamento pela régua de cobrança quando o cliente fica inadimplente. Suspende o serviço; não imobiliza o veículo.',
+    falta: 'Hoje não escreve nada: TRACKING_SOMENTE_LEITURA está ligada em produção, de propósito, para não alterar a base do cliente. Requer também o veículo vinculado à plataforma.',
     compat: { plataformas: 'Web', navegadores: '-', rastreadores: 'Via plataforma de rastreamento' },
-    ref: 'services/tracking/traccar-service.ts · modules/dunning (blockClientDevices)', atualizado: '2026-05-10' },
+    ref: 'services/tracking/traccar-service.ts · modules/dunning (blockClientDevices)', atualizado: '2026-08-24' },
   { id: 'placa', cat: 'rastreamento', nome: 'Consulta de Placa', status: 'PARCIAL',
     tec: 'Preenche dados do veículo a partir da placa, com cache para agilizar cadastro e importação.',
     falta: 'O token do serviço de placas está vazio no ambiente novo; a consulta fica desligada até configurá-lo.',

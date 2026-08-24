@@ -186,7 +186,9 @@ const NADA_A_FAZER: ResultadoAcao = { status: 'simulado', detalhe: '' }
 export type BloqueadorDeDispositivos = (
   tenantId: bigint,
   clientId: bigint | null,
-  log: (msg: string) => void
+  log: (msg: string) => void,
+  /** `false` reativa o rastreamento. Opcional para nao quebrar quem ja injeta. */
+  suspender?: boolean
 ) => Promise<string>
 
 /** Tudo que uma acao precisa saber, num pacote so. */
@@ -255,9 +257,16 @@ async function acaoSms({ ctx, inv, passo, vars, mensagem }: Alvo): Promise<Resul
 }
 
 async function acaoSistema({ ctx, inv, passo }: Alvo): Promise<ResultadoAcao> {
-  if (passo.acao === 'bloquear') {
+  // `desbloquear` era oferecido na tela e caia em NADA_A_FAZER aqui embaixo: o
+  // passo aparecia executado no log e o cliente que pagou continuava sem ver o
+  // proprio veiculo. Suspender sem reativar e pior do que nao suspender.
+  if (passo.acao === 'bloquear' || passo.acao === 'desbloquear') {
     let detalhe = ''
-    const status = await ctx.bloquearDispositivos(ctx.tenantId, inv.client_id, (msg) => { detalhe += ` · ${msg}` })
+    const status = await ctx.bloquearDispositivos(
+      ctx.tenantId, inv.client_id,
+      (msg) => { detalhe += ` · ${msg}` },
+      passo.acao === 'bloquear'
+    )
     return { status, detalhe }
   }
 

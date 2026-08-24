@@ -26,8 +26,33 @@ function fmtMoney(n: number): string {
 // ANTERIOR — a mensagem enviada ao cliente saia com a data errada.
 const fmtDate = formatarDia
 
-// POST /automations/block-overdue
-automationsRouter.post('/automations/block-overdue', async (req, res, next) => {
+// ============================================================
+// MARCAR INADIMPLENTE
+//
+// ─── Tres coisas se chamavam "bloqueio", e faziam coisas diferentes ───
+//
+//   1. esta rota                muda `clients.status` para `inadimplente`.
+//                               O veiculo continua sendo rastreado e continua
+//                               andando. NADA sai para a plataforma.
+//   2. a acao `bloquear` da     poe `disabled: true` no dispositivo: o cliente
+//      regua de cobranca        para de ser RASTREADO. O veiculo continua
+//                               andando.
+//   3. POST /tracking/command   manda `engineStop` — o unico que corta o motor.
+//      (sem tela ate hoje)
+//
+// A tela de Automacoes anunciava esta rota como "Bloquear Inadimplentes /
+// Bloqueia clientes com faturas vencidas", em vermelho e com icone de alerta.
+// Quem clicasse teria toda razao em acreditar que os carros pararam. Nenhum
+// parou, e nenhum deixou de ser rastreado: mudou um rotulo no CRM.
+//
+// O nome honesto e `marcar-inadimplentes`. `block-overdue` continua atendendo
+// porque e caminho publicado, e some da tela.
+//
+// Nao entra bloqueio de verdade aqui de proposito. Cortar motor de veiculo em
+// movimento e risco fisico, e faze-lo em lote, por cron, sem ninguem no meio,
+// e a pior forma possivel de faze-lo.
+// ============================================================
+const marcarInadimplentes: import('express').RequestHandler = async (req, res, next) => {
   try {
     const { tenantId, userId } = tid(req)
     const dias = Number((req.body as Record<string, unknown>)?.dias ?? 15) || 15
@@ -47,7 +72,7 @@ automationsRouter.post('/automations/block-overdue', async (req, res, next) => {
       GROUP BY c.id, c.nome, c.telefone
     `
 
-    let bloqueados = 0
+    let marcados = 0
     for (const cli of clientes) {
       await prisma.$transaction([
         prisma.clients.update({
@@ -61,21 +86,35 @@ automationsRouter.post('/automations/block-overdue', async (req, res, next) => {
             user_id: BigInt(userId),
             status_anterior: 'ativo',
             status_novo: 'inadimplente',
-            motivo: `Bloqueio automatico: ${Number(cli.faturas_atrasadas)} fatura(s) vencida(s) ha mais de ${dias} dias`,
+            // O motivo dizia "Bloqueio automatico". Seis meses depois, quem
+            // lesse o historico do cliente concluiria que o veiculo dele ficou
+            // parado naquele dia — e nao ficou.
+            motivo: `Marcado inadimplente automaticamente: ${Number(cli.faturas_atrasadas)} fatura(s) vencida(s) ha mais de ${dias} dias`,
             created_at: new Date(),
           },
         }),
       ])
-      bloqueados++
+      marcados++
     }
 
     success(res, {
-      bloqueados,
+      marcados,
+      // Nome antigo do contador, mantido para nao quebrar quem ja o le.
+      bloqueados: marcados,
       dias_tolerancia: dias,
+      // Dito na resposta, e nao so na tela: quem chama a API por fora tambem
+      // precisa saber que o veiculo nao parou.
+      efeito: 'Somente o status no CRM. O veiculo continua sendo rastreado e continua circulando.',
       clientes: clientes.map((c) => ({ ...c, id: Number(c.id), faturas_atrasadas: Number(c.faturas_atrasadas) })),
-    }, `Bloqueio automatico: ${bloqueados} cliente(s) marcados como inadimplente.`)
+    }, marcados === 1
+      ? '1 cliente marcado como inadimplente. Nenhum veiculo foi bloqueado.'
+      : `${marcados} clientes marcados como inadimplentes. Nenhum veiculo foi bloqueado.`)
   } catch (e) { next(e) }
-})
+}
+
+automationsRouter.post('/automations/marcar-inadimplentes', marcarInadimplentes)
+/** @deprecated O nome prometia bloqueio de veiculo. Use `marcar-inadimplentes`. */
+automationsRouter.post('/automations/block-overdue', marcarInadimplentes)
 
 // POST /automations/generate-invoices
 automationsRouter.post('/automations/generate-invoices', async (req, res, next) => {

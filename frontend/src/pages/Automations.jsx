@@ -65,8 +65,18 @@ function resumoDoResultado(r) {
   return partes.length ? partes.join(' · ') : 'nada a fazer'
 }
 
+/*
+ * O primeiro item desta lista dizia "Bloquear Inadimplentes / Bloqueia
+ * clientes com faturas vencidas", em vermelho e com ícone de alerta. Ele muda
+ * um rótulo no CRM: nenhum veículo para, e nenhum deixa de ser rastreado.
+ *
+ * Quem clicasse teria toda razão em acreditar que os carros pararam — e essa
+ * crença dura até o cliente inadimplente aparecer rodando. Três coisas
+ * diferentes se chamavam "bloqueio" no sistema; ver o cabeçalho de
+ * `automations.routes.ts` para as três.
+ */
 const automations = [
-  { key: 'block-overdue', label: 'Bloquear Inadimplentes', desc: 'Bloqueia clientes com faturas vencidas', color: 'var(--color-red)', icon: '!' },
+  { key: 'marcar-inadimplentes', label: 'Marcar Inadimplentes', desc: 'Muda o status no CRM de quem tem fatura vencida. O veículo continua sendo rastreado e continua circulando.', color: 'var(--color-orange)', icon: '!' },
   { key: 'generate-invoices', label: 'Gerar Faturas Recorrentes', desc: 'Cria faturas para o próximo ciclo', color: 'var(--color-blue)', icon: '$' },
   { key: 'notify-overdue', label: 'Notificar Atraso (WhatsApp)', desc: 'Envia lembrete de faturas vencidas via WhatsApp', color: 'var(--color-orange)', icon: 'W' },
   { key: 'notify-due-soon', label: 'Lembrete Vencimento (WhatsApp)', desc: 'Avisa faturas próximas do vencimento via WhatsApp', color: 'var(--color-teal)', icon: 'W' },

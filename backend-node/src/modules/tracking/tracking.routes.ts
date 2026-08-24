@@ -148,7 +148,19 @@ trackingRouter.get('/tracking/events', broad, async (req, res, next) => {
   } catch (e) { next(e) }
 })
 
-// POST /tracking/command (admin) - bloquear/desbloquear via Traccar
+// ============================================================
+// POST /tracking/command (admin) — comando ao rastreador
+//
+// ESTE e o unico dos tres "bloqueios" do sistema com consequencia FISICA:
+// `engineStop` corta a alimentacao do motor. Os outros dois nao param carro
+// nenhum — `marcar-inadimplentes` muda um rotulo no CRM, e a acao `bloquear`
+// da regua suspende o RASTREAMENTO. Ver o cabecalho de `automations.routes.ts`.
+//
+// Nao ha tela chamando esta rota, e isso foi decisao, nao esquecimento: cortar
+// motor exige quem mande, um motivo registrado e nenhuma automacao no meio.
+// Enquanto a tela nao existir, o padrao `engineStop` do schema abaixo e o que
+// sai se alguem chamar sem pensar — por isso ele esta aqui a vista.
+// ============================================================
 const commandSchema = z.object({
   vehicle_id: z.coerce.number().int().positive(),
   command: z.string().default('engineStop'),
