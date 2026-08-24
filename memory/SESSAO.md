@@ -254,6 +254,58 @@ de contrato.
    403 veiculos a cada 120s dao ~290 mil linhas por dia, e retencao de
    geolocalizacao e justamente o item de LGPD que ainda esta aberto.
 
+## Grupo 4 — migracao e usabilidade — `37b08f0`, no ar as 15:28
+
+### Exportacao: CSV, e nao .xlsx — e o motivo importa
+
+O grupo se chama "suporte a migracao", e o que fecha o ciclo e o arquivo
+**voltar**: `POST /admin/bulk-import` le CSV com mapeamento de colunas.
+Exportar num formato que o proprio sistema reimporta transforma a exportacao em
+ferramenta de correcao em massa. Um `.xlsx` de verdade e ZIP com XML; o atalho
+comum (tabela HTML salva como `.xls`, que Contratos ja usava) abre com aviso de
+formato e nao reimporta em lugar nenhum.
+
+**Quatro detalhes fazem o Excel pt-BR abrir direito**, e errar qualquer um
+produz planilha que ABRE e esta errada — pior que uma que nao abre: separador
+`;` (a virgula e o decimal), BOM UTF-8 (senao "Joao" vira "JoA£o" na coluna
+inteira), CRLF, e **formula neutralizada**.
+
+**A injecao de formula e o item de seguranca desta entrega.** Celula que comeca
+com `=`, `+`, `-` ou `@` e EXECUTADA pelo Excel ao abrir. Cliente cadastrado
+como `=HYPERLINK("http://...")` viraria link clicavel na planilha de quem
+exportasse — e quem exporta costuma ser quem tem acesso a tudo. Tres testes so
+para isso.
+
+O botao entrou no `CrudPage`: **21 telas de uma vez**, exportando a listagem
+inteira com os filtros ativos. Exportar a pagina da tela seria o pior caso — o
+arquivo abre, parece completo, e falta o resto.
+
+### Disparo em massa: a tela E a previa
+
+Quatro decisoes, todas porque manda para a base inteira e nao tem desfazer:
+previa que NAO enfileira (o padrao), enfileirar em vez de enviar, um numero
+recebe uma vez so, e teto de 500. O botao de confirmar so aparece depois da
+previa e **carrega o numero**: "Enfileirar para 55", nunca "Disparar".
+
+O sistema de origem tinha uma caixinha "Autorizo o Disparo" — assinatura em
+branco, marcada sem saber o tamanho do que se autoriza.
+
+Quem fica de fora aparece COM o motivo: "87 enviados" sem dizer que 23 ficaram
+para tras e o numero que engana.
+
+### Uma coisa que so apareceu ao testar
+
+Booleano saia como `sim`/`nao` **sem aspas**, funcionando por sorte — nenhuma
+das duas palavras tem separador dentro. Passou pelo mesmo caminho do texto.
+
+### O padrao que se repetiu nas tres ultimas entregas
+
+Codigo de outro projeto (mobile, frontend) que gera DOCUMENTO ou PROVA ganha
+teste no backend, porque **e ali que ha CI**. Ja sao tres:
+`assinatura-do-app.test.ts` (PNG do app), `bloqueio.nomes-honestos.test.ts`
+(rotulos das telas) e `exportacao-de-planilha.test.ts` (CSV do painel). A
+fronteira ja era atravessada por `portabilidade.test.ts`.
+
 ## Fila combinada (o que vem por bloco)
 
 2. Unificar os dois `finish` — **feito junto do bloco 1**.
@@ -262,7 +314,7 @@ de contrato.
 5. Ligar as rotas orfas baratas: QR do WhatsApp, historico de envio,
    assinaturas em Cobrancas, ranking e comissoes de vendedor, faturas
    vencidas, saldo de placa.
-6. Exportar planilha nas listagens (o legado exporta seis; nos so importamos).
+6. Exportar planilha nas listagens — **feito**. Disparo em massa — **feito**.
 7. Termos de servico e LGPD.
 
 **Em aberto, herdado do bloco 4:** o catalogo de comando por modelo de
