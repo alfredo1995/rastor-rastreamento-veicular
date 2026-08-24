@@ -201,6 +201,59 @@ O plugin do image-picker pede **RECORD_AUDIO** por causa do suporte a video. O
 app so tira foto. Foi para `blockedPermissions`: permissao sensivel que nao se
 usa atrasa revisao de loja e assusta quem instala.
 
+## Rotas orfas + o fim do Chao de Fabrica — `22841c2`, no ar as 14:59
+
+### O achado: um cartao que mostrava ZERO com a base cheia
+
+`GET /invoices/overdue` devolvia **26** faturas vencidas em producao. O cartao
+"Atrasadas" da tela de Faturas mostrava **0** — porque agrupava pela coluna
+`status`, e **nada no sistema escreve `status = 'atrasado'`**. Duas leituras da
+mesma pergunta, uma delas sempre vazia, e o operador concluindo que nao ha
+inadimplencia nenhuma.
+
+Atrasado passou a ser calculado por DATA, como a outra rota ja fazia. E
+`pendente` passou a EXCLUIR as vencidas: sem isso a mesma fatura entraria nos
+dois cartoes e a soma nao fecharia com o total — que e a primeira coisa que
+alguem confere quando desconfia do numero. Um dos tres testes novos e
+exatamente a soma.
+
+### O defeito que so apareceria com o WhatsApp ligado
+
+O envio mandava `{ telefone, mensagem }`; a rota exige `{ numero, mensagem }`.
+A checagem de "nao configurado" roda ANTES da validacao do corpo, entao em
+ambiente sem integracao o erro sempre foi "nao configurado" — e o campo errado
+ficaria escondido ate o dia em que alguem configurasse. **Terceira vez que este
+padrao aparece** (SMTP e SMS em 21/08): guarda de configuracao mascarando erro
+de contrato.
+
+### O que ganhou tela
+
+- **WhatsApp**: QR de pareamento em modal e historico com status, tentativas e
+  o motivo da falha JUNTO da linha. A tela aceita o QR como imagem OU como
+  texto, porque o formato muda de provedor para provedor.
+- **Comissoes** (`/comissoes`): ranking do mes e comissoes por vendedor. Aqui
+  se OLHA — o pagamento continua em Fechamentos, porque duas telas capazes de
+  dar baixa na mesma comissao e o caminho mais curto para pagar duas vezes.
+- **Itens e pecas na OS**: `POST /service-orders/:id/items` existia desde o
+  inicio sem tela. Sem os itens, "quanto essa instalacao custou" nao tem
+  resposta.
+- **Seletor com busca** no lugar dos `<select>` da OS. `<datalist>` resolveria
+  em duas linhas e nao serve: Safari nao filtra ao digitar, Firefox exige
+  clique. O valor so muda quando alguem ESCOLHE da lista.
+
+### Duas armadilhas do grupo 3 que NAO foram feitas, de proposito
+
+1. **Botao de comando no mapa** (`POST /tracking/command`) e o `engineStop`. O
+   bloco 4 decidiu, com o dono, que corte de motor nao ganha tela sem quem
+   mande e motivo registrado. Construir o botao agora desfaria essa decisao em
+   silencio.
+2. **Historico de rotas** (`GET /tracking/history/:id`) le `position_history`, e
+   **nada no sistema vivo escreve nessa tabela** — o worker grava so
+   `last_positions`, que guarda a atual e descarta a anterior. A tela mostraria
+   vazio para sempre. Ligar o historico e decisao de VOLUME e de RETENCAO:
+   403 veiculos a cada 120s dao ~290 mil linhas por dia, e retencao de
+   geolocalizacao e justamente o item de LGPD que ainda esta aberto.
+
 ## Fila combinada (o que vem por bloco)
 
 2. Unificar os dois `finish` — **feito junto do bloco 1**.
