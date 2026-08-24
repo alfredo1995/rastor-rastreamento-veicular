@@ -1,33 +1,500 @@
-import CrudPage from '../components/CrudPage'
-import { STATUS_FILTERS_OS } from '../utils/statusFilters'
+/**
+ * Ordens de Serviço.
+ *
+ * A tela anterior tinha 33 linhas e era um `CrudPage` genérico: pedia ao
+ * operador digitar **ID Cliente**, **ID Veículo** e **ID Instalador** como
+ * números crus. Era a única tela do sistema que ainda fazia isso — e ninguém
+ * decora o id do cliente.
+ *
+ * Debaixo dela a API já servia itens, check-list, fotos, assinatura e
+ * conclusão, e nada disso tinha por onde ser alcançado.
+ *
+ * ─── Quem decide se a OS pode ser concluída ───────────────────────────
+ *
+ * O servidor, com as regras da empresa (`exigir_checklist`, `minimo_fotos`,
+ * `exigir_assinatura_cliente`). A tela pergunta e mostra o que falta; ela não
+ * repete a regra por conta própria, senão haveria duas versões da mesma
+ * exigência e uma delas ficaria para trás.
+ */
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import api, { carregarTodos } from '../services/api'
+import PageHeader from '../components/PageHeader'
+import OrdemDeServicoCampo from '../components/OrdemDeServicoCampo'
+import { Toast } from '../utils/ui'
 
-const columns = [
-  { key: 'numero_os', label: 'OS' },
-  { key: 'tipo_servico', label: 'Tipo' },
-  { key: 'client_nome', label: 'Cliente' },
-  { key: 'installer_nome', label: 'Instalador' },
-  { key: 'valor', label: 'Valor', money: true },
-  { key: 'status', label: 'Status' },
+const TIPOS = [
+  { valor: 'instalacao', rotulo: 'Instalação' },
+  { valor: 'manutencao', rotulo: 'Manutenção' },
+  { valor: 'retirada', rotulo: 'Retirada' },
+  { valor: 'troca_equipamento', rotulo: 'Troca de equipamento' },
+  { valor: 'vistoria', rotulo: 'Vistoria' },
+  { valor: 'suporte_tecnico', rotulo: 'Suporte técnico' },
 ]
 
-const formFields = [
-  { key: 'tipo_servico', label: 'Tipo', type: 'select', required: true, options: [
-    { value: 'instalacao', label: 'Instalação' },
-    { value: 'manutencao', label: 'Manutenção' },
-    { value: 'retirada', label: 'Retirada' },
-    { value: 'troca_equipamento', label: 'Troca Equipamento' },
-    { value: 'vistoria', label: 'Vistoria' },
-    { value: 'suporte_tecnico', label: 'Suporte Técnico' },
-  ]},
-  { key: 'client_id', label: 'ID Cliente', type: 'number', required: true },
-  { key: 'vehicle_id', label: 'ID Veículo', type: 'number' },
-  { key: 'installer_id', label: 'ID Instalador', type: 'number' },
-  { key: 'endereco', label: 'Endereço' },
-  { key: 'valor', label: 'Valor', type: 'number' },
-  { key: 'data_agendada', label: 'Data Agendada', type: 'date' },
-  { key: 'observacoes', label: 'Observações' },
+const STATUS = [
+  { valor: '', rotulo: 'Todas' },
+  { valor: 'aberta', rotulo: 'Abertas' },
+  { valor: 'agendada', rotulo: 'Agendadas' },
+  { valor: 'em_andamento', rotulo: 'Em andamento' },
+  { valor: 'aguardando_peca', rotulo: 'Aguardando peça' },
+  { valor: 'concluida', rotulo: 'Concluídas' },
+  { valor: 'cancelada', rotulo: 'Canceladas' },
 ]
+
+const COR_DO_STATUS = {
+  aberta: 'ios-badge-blue',
+  agendada: 'ios-badge-purple',
+  em_andamento: 'ios-badge-orange',
+  aguardando_peca: 'ios-badge-orange',
+  concluida: 'ios-badge-green',
+  cancelada: 'ios-badge-gray',
+}
+
+const dinheiro = (v) =>
+  v == null ? '—' : `R$ ${Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
+
+const dataBr = (d) => (d ? new Date(d).toLocaleDateString('pt-BR', { timeZone: 'UTC' }) : '—')
+
+const rotuloDoTipo = (t) => TIPOS.find((x) => x.valor === t)?.rotulo ?? (t ?? '—')
+
+const FORM_VAZIO = {
+  tipo_servico: 'instalacao',
+  client_id: '',
+  vehicle_id: '',
+  installer_id: '',
+  endereco: '',
+  valor: '',
+  data_agendada: '',
+  descricao_problema: '',
+  observacoes: '',
+}
 
 export default function ServiceOrders() {
-  return <CrudPage title="Ordens de Serviço" pageIcon="OS" pageColor="indigo" endpoint="/service-orders" columns={columns} formFields={formFields} statusFilters={STATUS_FILTERS_OS} />
+  const [ordens, setOrdens] = useState([])
+  const [carregando, setCarregando] = useState(true)
+  const [erro, setErro] = useState('')
+  const [toast, setToast] = useState('')
+  const [status, setStatus] = useState('')
+  const [busca, setBusca] = useState('')
+
+  const [form, setForm] = useState(null)
+  const [salvando, setSalvando] = useState(false)
+  const [detalhe, setDetalhe] = useState(null)
+
+  const [clientes, setClientes] = useState([])
+  const [veiculos, setVeiculos] = useState([])
+  const [instaladores, setInstaladores] = useState([])
+
+  const avisar = useCallback((m) => { setToast(m); setTimeout(() => setToast(''), 3200) }, [])
+
+  const carregar = useCallback(async () => {
+    setCarregando(true)
+    setErro('')
+    try {
+      const { data } = await api.get('/service-orders', {
+        params: { per_page: 100, status: status || undefined, search: busca || undefined },
+      })
+      setOrdens(data?.data ?? [])
+    } catch (e) {
+      setErro(e.response?.data?.message ?? 'Não foi possível carregar as ordens.')
+    } finally { setCarregando(false) }
+  }, [status, busca])
+
+  useEffect(() => { void carregar() }, [carregar])
+
+  // Os seletores carregam uma vez. `carregarTodos` respeita o teto de 100 por
+  // página da API — pedir `per_page=500` devolve 422 e deixa o seletor vazio,
+  // que foi o defeito que já impediu vincular veículo a cliente.
+  useEffect(() => {
+    void (async () => {
+      try {
+        const [c, v, i] = await Promise.all([
+          carregarTodos('/clients'),
+          carregarTodos('/vehicles'),
+          carregarTodos('/installers'),
+        ])
+        setClientes(c)
+        setVeiculos(v)
+        setInstaladores(i)
+      } catch { avisar('Não foi possível carregar os cadastros dos seletores.') }
+    })()
+  }, [avisar])
+
+  /**
+   * Só os veículos do cliente escolhido. Uma lista de 403 placas sem filtro
+   * torna quase certo vincular o veículo de outra pessoa à OS.
+   */
+  const veiculosDoCliente = useMemo(() => {
+    if (!form?.client_id) return []
+    return veiculos.filter((v) => String(v.client_id) === String(form.client_id))
+  }, [veiculos, form?.client_id])
+
+  async function salvar(evento) {
+    evento.preventDefault()
+    setSalvando(true)
+    try {
+      const corpo = {
+        tipo_servico: form.tipo_servico,
+        client_id: Number(form.client_id),
+        vehicle_id: form.vehicle_id ? Number(form.vehicle_id) : null,
+        installer_id: form.installer_id ? Number(form.installer_id) : null,
+        endereco: form.endereco || null,
+        valor: form.valor === '' ? null : Number(form.valor),
+        data_agendada: form.data_agendada || null,
+        descricao_problema: form.descricao_problema || null,
+        observacoes: form.observacoes || null,
+      }
+      if (form.id) await api.put(`/service-orders/${form.id}`, corpo)
+      else await api.post('/service-orders', corpo)
+      avisar(form.id ? 'Ordem atualizada.' : 'Ordem criada.')
+      setForm(null)
+      await carregar()
+    } catch (e) {
+      avisar(e.response?.data?.message ?? 'Não foi possível salvar.')
+    } finally { setSalvando(false) }
+  }
+
+  async function abrirDetalhe(ordem) {
+    try {
+      const [{ data }, pend] = await Promise.all([
+        api.get(`/service-orders/${ordem.id}`),
+        api.get(`/service-orders/${ordem.id}/pendencias`).catch(() => null),
+      ])
+      setDetalhe({ ordem: data.data, pendencias: pend?.data?.data ?? null })
+    } catch (e) {
+      avisar(e.response?.data?.message ?? 'Não foi possível abrir a ordem.')
+    }
+  }
+
+  async function recarregarDetalhe() {
+    if (detalhe?.ordem) await abrirDetalhe(detalhe.ordem)
+  }
+
+  async function concluir(ordem) {
+    try {
+      await api.post(`/service-orders/${ordem.id}/finish`, {})
+      avisar('Ordem concluída.')
+      setDetalhe(null)
+      await carregar()
+    } catch (e) {
+      // O 422 traz a lista do que falta. Mostrar só a primeira frase faria o
+      // operador voltar aqui uma vez por pendência.
+      avisar(e.response?.data?.message ?? 'Não foi possível concluir.')
+      await recarregarDetalhe()
+    }
+  }
+
+  return (
+    <div>
+      <PageHeader
+        title="Ordens de Serviço"
+        icon="OS"
+        color="indigo"
+        subtitle="Agendamento, execução em campo e conclusão."
+        right={
+          <button className="ios-btn ios-btn-primary"
+            onClick={() => setForm({ ...FORM_VAZIO })}>Nova ordem</button>
+        }
+      />
+
+      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', margin: '0 0 16px' }}>
+        <input className="ios-input" placeholder="Buscar por número ou cliente"
+          value={busca} onChange={(e) => setBusca(e.target.value)}
+          style={{ maxWidth: 280 }} />
+        <select className="ios-input" value={status} onChange={(e) => setStatus(e.target.value)}
+          style={{ maxWidth: 200 }}>
+          {STATUS.map((s) => <option key={s.valor} value={s.valor}>{s.rotulo}</option>)}
+        </select>
+      </div>
+
+      {erro && <div className="ios-card" style={{ padding: 16, marginBottom: 16 }}>{erro}</div>}
+
+      {carregando ? (
+        <div className="ios-loading">Carregando...</div>
+      ) : ordens.length === 0 ? (
+        <div className="ios-empty">
+          <div className="ios-empty-title">Nenhuma ordem de serviço</div>
+          <div className="ios-empty-text">Crie a primeira em &quot;Nova ordem&quot;.</div>
+        </div>
+      ) : (
+        <div className="ios-table-wrapper">
+          <div className="ios-table-scroller">
+            <table className="ios-table">
+              <thead>
+                <tr>
+                  <th>OS</th><th>Tipo</th><th>Cliente</th><th>Veículo</th>
+                  <th>Instalador</th><th>Agendada</th><th>Valor</th><th>Status</th><th></th>
+                </tr>
+              </thead>
+              <tbody>
+                {ordens.map((o) => (
+                  <tr key={o.id}>
+                    <td style={{ fontWeight: 600 }}>{o.numero_os ?? `#${o.id}`}</td>
+                    <td>{rotuloDoTipo(o.tipo_servico)}</td>
+                    <td>{o.client_nome ?? '—'}</td>
+                    <td>{o.vehicle_placa ?? '—'}</td>
+                    <td>{o.installer_nome ?? '—'}</td>
+                    <td>{dataBr(o.data_agendada)}</td>
+                    <td>{dinheiro(o.valor)}</td>
+                    <td>
+                      <span className={`ios-badge ${COR_DO_STATUS[o.status] ?? 'ios-badge-gray'}`}>
+                        {String(o.status ?? '').replace(/_/g, ' ')}
+                      </span>
+                    </td>
+                    <td style={{ whiteSpace: 'nowrap' }}>
+                      <button className="ios-btn ios-btn-secondary ios-btn-sm"
+                        onClick={() => abrirDetalhe(o)}>Abrir</button>
+                      {' '}
+                      <button className="ios-btn ios-btn-secondary ios-btn-sm"
+                        onClick={() => setForm({
+                          id: o.id,
+                          tipo_servico: o.tipo_servico ?? 'instalacao',
+                          client_id: o.client_id ?? '',
+                          vehicle_id: o.vehicle_id ?? '',
+                          installer_id: o.installer_id ?? '',
+                          endereco: o.endereco ?? '',
+                          valor: o.valor ?? '',
+                          data_agendada: (o.data_agendada ?? '').slice(0, 10),
+                          descricao_problema: o.descricao_problema ?? '',
+                          observacoes: o.observacoes ?? '',
+                        })}>Editar</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {form && (
+        <Sobreposicao onFechar={() => setForm(null)} largura={560}>
+          <form className="ios-modal" onSubmit={salvar}>
+            <div className="ios-modal-header">
+              <h2 style={{ margin: 0, fontSize: 17 }}>
+                {form.id ? 'Editar ordem' : 'Nova ordem de serviço'}
+              </h2>
+            </div>
+            <div className="ios-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <Campo rotulo="Tipo de serviço">
+                <select className="ios-input" required value={form.tipo_servico}
+                  onChange={(e) => setForm({ ...form, tipo_servico: e.target.value })}>
+                  {TIPOS.map((t) => <option key={t.valor} value={t.valor}>{t.rotulo}</option>)}
+                </select>
+              </Campo>
+
+              <Campo rotulo="Cliente">
+                <select className="ios-input" required value={form.client_id}
+                  onChange={(e) => setForm({ ...form, client_id: e.target.value, vehicle_id: '' })}>
+                  <option value="">Selecione</option>
+                  {clientes.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.nome}{c.cpf_cnpj ? ` — ${c.cpf_cnpj}` : ''}
+                    </option>
+                  ))}
+                </select>
+              </Campo>
+
+              <Campo rotulo="Veículo" ajuda={
+                form.client_id && veiculosDoCliente.length === 0
+                  ? 'Este cliente não tem veículo cadastrado.'
+                  : 'Só aparecem os veículos do cliente escolhido.'
+              }>
+                <select className="ios-input" value={form.vehicle_id}
+                  disabled={!form.client_id}
+                  onChange={(e) => setForm({ ...form, vehicle_id: e.target.value })}>
+                  <option value="">Nenhum</option>
+                  {veiculosDoCliente.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.placa || 'sem placa'} — {v.marca ?? ''} {v.modelo ?? ''}
+                    </option>
+                  ))}
+                </select>
+              </Campo>
+
+              <Campo rotulo="Instalador">
+                <select className="ios-input" value={form.installer_id}
+                  onChange={(e) => setForm({ ...form, installer_id: e.target.value })}>
+                  <option value="">A definir</option>
+                  {instaladores.map((i) => <option key={i.id} value={i.id}>{i.nome}</option>)}
+                </select>
+              </Campo>
+
+              <Campo rotulo="Endereço do atendimento">
+                <input className="ios-input" value={form.endereco}
+                  onChange={(e) => setForm({ ...form, endereco: e.target.value })} />
+              </Campo>
+
+              <div style={{ display: 'flex', gap: 12 }}>
+                <Campo rotulo="Data agendada" style={{ flex: 1 }}>
+                  <input className="ios-input" type="date" value={form.data_agendada}
+                    onChange={(e) => setForm({ ...form, data_agendada: e.target.value })} />
+                </Campo>
+                <Campo rotulo="Valor (R$)" style={{ flex: 1 }}>
+                  <input className="ios-input" type="number" step="0.01" min="0" value={form.valor}
+                    onChange={(e) => setForm({ ...form, valor: e.target.value })} />
+                </Campo>
+              </div>
+
+              <Campo rotulo="Descrição do serviço">
+                <textarea className="ios-input" rows={3} value={form.descricao_problema}
+                  onChange={(e) => setForm({ ...form, descricao_problema: e.target.value })} />
+              </Campo>
+            </div>
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', padding: 16 }}>
+              <button type="button" className="ios-btn ios-btn-secondary"
+                onClick={() => setForm(null)}>Cancelar</button>
+              <button type="submit" className="ios-btn ios-btn-primary" disabled={salvando}>
+                {salvando ? 'Salvando...' : 'Salvar'}
+              </button>
+            </div>
+          </form>
+        </Sobreposicao>
+      )}
+
+      {detalhe && (
+        <Sobreposicao onFechar={() => setDetalhe(null)} largura={760}>
+          <Detalhe
+            dados={detalhe}
+            onFechar={() => setDetalhe(null)}
+            onConcluir={() => concluir(detalhe.ordem)}
+            onMudar={recarregarDetalhe}
+            avisar={avisar}
+          />
+        </Sobreposicao>
+      )}
+
+      {toast && <Toast message={toast} />}
+    </div>
+  )
+}
+
+// ============================================================
+
+function Detalhe({ dados, onFechar, onConcluir, onMudar, avisar }) {
+  const { ordem, pendencias } = dados
+  const encerrada = ordem.status === 'concluida' || ordem.status === 'cancelada'
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <section className="ios-card" style={{ padding: 16 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
+          <div>
+            <h2 style={{ margin: 0, fontSize: 20 }}>{ordem.numero_os ?? `OS #${ordem.id}`}</h2>
+            <p style={{ margin: '4px 0 0', color: 'var(--color-text-secondary)', fontSize: 14 }}>
+              {rotuloDoTipo(ordem.tipo_servico)} · {ordem.client?.nome ?? '—'}
+              {ordem.vehicle?.placa ? ` · ${ordem.vehicle.placa}` : ''}
+            </p>
+          </div>
+          <span className={`ios-badge ${COR_DO_STATUS[ordem.status] ?? 'ios-badge-gray'}`}>
+            {String(ordem.status ?? '').replace(/_/g, ' ')}
+          </span>
+        </div>
+
+        <dl style={{
+          display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+          gap: 12, margin: '16px 0 0',
+        }}>
+          <Dado rotulo="Instalador" valor={ordem.installer?.nome} />
+          <Dado rotulo="Agendada" valor={dataBr(ordem.data_agendada)} />
+          <Dado rotulo="Valor" valor={dinheiro(ordem.valor)} />
+          <Dado rotulo="Concluída" valor={ordem.data_conclusao ? dataBr(ordem.data_conclusao) : '—'} />
+        </dl>
+
+        {ordem.endereco && (
+          <p style={{ margin: '14px 0 0', fontSize: 14 }}>{ordem.endereco}</p>
+        )}
+      </section>
+
+      {!encerrada && pendencias && (
+        <section className="ios-card" style={{ padding: 16 }}>
+          <h3 style={{
+            margin: '0 0 8px', fontSize: 12, fontWeight: 700, letterSpacing: '.06em',
+            textTransform: 'uppercase', color: 'var(--color-text-secondary)',
+          }}>Para concluir</h3>
+          {pendencias.pode_concluir ? (
+            <p style={{ margin: 0, fontSize: 14, color: 'var(--color-green)' }}>
+              Nada pendente. A ordem pode ser concluída.
+            </p>
+          ) : (
+            <ul style={{ margin: 0, paddingLeft: 20, fontSize: 14, display: 'grid', gap: 4 }}>
+              {pendencias.pendencias.map((p) => <li key={p.chave}>{p.mensagem}</li>)}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {!encerrada && <OrdemDeServicoCampo ordem={ordem} aoMudar={onMudar} avisar={avisar} />}
+
+      {encerrada && (
+        <section className="ios-card" style={{ padding: 16 }}>
+          <p style={{ margin: 0, fontSize: 14, color: 'var(--color-text-secondary)' }}>
+            Ordem {ordem.status === 'concluida' ? 'concluída' : 'cancelada'}. O check-list, as
+            fotos e a assinatura ficam como foram registrados no dia.
+          </p>
+          {ordem.assinatura_nome && (
+            <p style={{ margin: '8px 0 0', fontSize: 14 }}>
+              Assinada por <strong>{ordem.assinatura_nome}</strong>.
+            </p>
+          )}
+        </section>
+      )}
+
+      <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+        <button className="ios-btn ios-btn-secondary" onClick={onFechar}>Fechar</button>
+        {!encerrada && (
+          <button className="ios-btn ios-btn-primary" onClick={onConcluir}
+            disabled={pendencias ? !pendencias.pode_concluir : false}>
+            Concluir ordem
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function Dado({ rotulo, valor }) {
+  return (
+    <div>
+      <dt style={{
+        fontSize: 11, fontWeight: 700, letterSpacing: '.06em', textTransform: 'uppercase',
+        color: 'var(--color-text-secondary)',
+      }}>{rotulo}</dt>
+      <dd style={{ margin: '2px 0 0', fontSize: 15 }}>{valor || '—'}</dd>
+    </div>
+  )
+}
+
+function Campo({ rotulo, ajuda, children, style }) {
+  return (
+    <div style={style}>
+      <label className="ios-input-label" style={{ display: 'block', marginBottom: 4 }}>{rotulo}</label>
+      {children}
+      {ajuda && (
+        <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--color-text-secondary)' }}>{ajuda}</p>
+      )}
+    </div>
+  )
+}
+
+/**
+ * `overflowY: auto` no overlay, e não no filho: `.ios-modal-overlay` é flex, e
+ * um filho mais alto que o contêiner tem o topo cortado e inalcançável por
+ * rolagem. Já aconteceu no cadastro da empresa.
+ */
+function Sobreposicao({ children, onFechar, largura = 560 }) {
+  return (
+    <div
+      className="ios-modal-overlay"
+      onClick={(e) => { if (e.target === e.currentTarget) onFechar() }}
+      style={{
+        display: 'block', position: 'fixed', inset: 0, zIndex: 1000,
+        overflowY: 'auto', background: 'rgba(0,0,0,0.45)', padding: '24px 16px',
+      }}
+    >
+      <div style={{ maxWidth: largura, margin: '0 auto' }} onClick={(e) => e.stopPropagation()}>
+        {children}
+      </div>
+    </div>
+  )
 }
