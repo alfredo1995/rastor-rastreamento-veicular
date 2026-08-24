@@ -134,6 +134,60 @@ A sincronizacao das 04:00 sobreviveu ao restart: `job_runs` tem
 6. Sentry (DSN de graca, pacote ja instalado) e termos/LGPD — nao existe
    nenhum documento, num sistema que guarda CPF, endereco e geolocalizacao.
 
+## Item 2 tambem foi feito: o e-mail passou a ser configuravel E conferivel
+
+Pedido: "prepara o SMTP e o WhatsApp". O WhatsApp ja tinha formulario (ZapMax
+e WPPConnect, com teste de envio). **O SMTP nao tinha nada**: o cartao era so
+leitura, a unica forma de cadastrar era chamar a API na mao, e a rota de teste
+nao conhecia o tipo — respondia "teste nao implementado".
+
+### Dois defeitos que esperavam a primeira empresa a configurar
+
+1. **O remetente era usado CIFRADO.** `api_key` guarda o remetente e a rota de
+   integracoes cifra esse campo junto com senha e token
+   (`ENCRYPTED_FIELDS`). O `email-service` o lia sem decifrar: o e-mail sairia
+   com `From: ENC:...`. Nunca apareceu porque **nenhuma empresa tinha SMTP** —
+   o defeito estava a espera de quem fosse o primeiro a usar.
+2. **O transporter em cache ignorava a senha nova.** A chave era
+   host:porta:usuario. Trocar a senha e mandar testar reusaria a conexao
+   antiga: **o teste aprovaria a senha nova exercitando a velha.** A senha
+   entrou na chave como impressao sha256.
+
+### "Ativa" nao queria dizer "usavel"
+
+A linha de producao com `tipo=whatsapp`, ativa, URL vazia e sem token aparecia
+como **"configurado"** — porque o `SAFE_SELECT` esconde os segredos e sobra so
+o status. (Correcao do laudo: essa linha e do tenant **1**, a Demo; o tenant 2
+nao tem integracao nenhuma.)
+
+`diagnosticarIntegracao` decide por tipo, a listagem devolve `completa` e
+`falta` — **nomes de campo, nunca valores** — e o cartao diz "incompleta:
+falta token". Tipo nao modelado devolve `null`, e nao `false`: chutar poria
+alerta vermelho numa integracao possivelmente perfeita.
+
+Os segredos entram na CONSULTA e nao saem na RESPOSTA. Ha teste so para isso:
+devolver a linha inteira por descuido vazaria as credenciais de maior valor do
+sistema para qualquer admin.
+
+### O teste diz em que altura falhou
+
+Sem destino, `verify()` prova host, porta, TLS e senha. Com destino, manda
+mensagem de verdade — a unica forma de provar que o REMETENTE e aceito, que e
+justamente o que o campo cifrado quebrava. Mesmo criterio ja adotado no
+WhatsApp com provedor sem endpoint de status.
+
+12 testes novos. Suite: **73 arquivos, 1032 testes**, verde. Lint no teto
+(208) — as duas funcoes novas foram divididas para caber, e vale registrar:
+**o teto de avisos e exato, entao toda entrega precisa devolver o que gasta.**
+
+Publicado em 24/08 as 10:42 (`69ee863`), com backup antes e os vizinhos
+conferidos. O bundle orfao foi removido dos dois lados — o Vite nao apaga o
+que substitui, e `tar -x` tampouco.
+
+**Falta o que so o dono pode fazer:** obter as credenciais (senha de
+aplicativo do e-mail, token do ZapMax) e preencher. Nenhuma linha de
+`tenant_integrations` do tenant 2 foi criada aqui.
+
 **A licao, e ela ja tinha aparecido em 23/08 com outro nome:** o que nao e
 exercitado nao esta certo, esta apenas nao contestado. Desta vez o alvo nao foi
 um adaptador — foi metade do produto, e o que provou nao foi teste nenhum, foi
