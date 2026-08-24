@@ -8,11 +8,14 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRoute, useNavigation } from '@react-navigation/native';
+import * as ImagePicker from 'expo-image-picker';
 import {
   getMyAgenda, startServiceOrder, finishServiceOrder, AgendaItem,
   getChecklistModelo, saveChecklist, getPendencias, ESTADO,
-  type ItemDeChecklist,
+  enviarFotoDaOS, listarFotosDaOS, removerFotoDaOS, registrarAssinaturaDaOS,
+  type ItemDeChecklist, type FotoDaOS,
 } from '../services/api';
+import { QuadroDeAssinatura } from '../components/QuadroDeAssinatura';
 import { colors, radius, spacing } from '../theme';
 
 const todayISO = () => new Date().toISOString().slice(0, 10);
@@ -55,6 +58,78 @@ export function InstallerOSDetailScreen() {
   const [respostas, setRespostas] = useState<Record<string, number>>({});
   const [salvandoLista, setSalvandoLista] = useState(false);
 
+  const [fotos, setFotos] = useState<FotoDaOS[]>([]);
+  const [enviandoFoto, setEnviandoFoto] = useState(false);
+  const [assinando, setAssinando] = useState(false);
+  const [assinada, setAssinada] = useState(false);
+
+  const carregarFotos = useCallback(async () => {
+    try { setFotos(await listarFotosDaOS(id)); } catch { /* a tela serve sem a lista */ }
+  }, [id]);
+
+  /**
+   * Camera ou galeria. A galeria fica porque instalacao em subsolo perde a
+   * conexao: o tecnico fotografa antes e anexa quando o sinal volta.
+   */
+  async function anexarFoto(daCamera: boolean) {
+    const permissao = daCamera
+      ? await ImagePicker.requestCameraPermissionsAsync()
+      : await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permissao.granted) {
+      Alert.alert('Permissão negada', daCamera
+        ? 'Autorize o acesso à câmera nos ajustes do aparelho.'
+        : 'Autorize o acesso às fotos nos ajustes do aparelho.');
+      return;
+    }
+    const opcoes: ImagePicker.ImagePickerOptions = {
+      mediaTypes: ['images'],
+      // A rota recusa acima de 8 MB, e foto de celular passa disso. Reduzir
+      // aqui evita o tecnico descobrir o limite depois de esperar o upload.
+      quality: 0.6,
+      allowsEditing: false,
+    };
+    const r = daCamera
+      ? await ImagePicker.launchCameraAsync(opcoes)
+      : await ImagePicker.launchImageLibraryAsync(opcoes);
+    if (r.canceled || !r.assets?.length) return;
+
+    const escolhida = r.assets[0]!;
+    setEnviandoFoto(true);
+    try {
+      await enviarFotoDaOS(id, {
+        uri: escolhida.uri,
+        nome: escolhida.fileName ?? 'instalacao.jpg',
+        tipo: escolhida.mimeType ?? 'image/jpeg',
+      });
+      await carregarFotos();
+    } catch (e: unknown) {
+      const err = e as { response?: { data?: { message?: string } } };
+      Alert.alert('Erro', err.response?.data?.message ?? 'Falha ao enviar a foto.');
+    } finally { setEnviandoFoto(false); }
+  }
+
+  async function apagarFoto(foto: FotoDaOS) {
+    try {
+      await removerFotoDaOS(id, foto.id);
+      await carregarFotos();
+    } catch (e: unknown) {
+      const err = e as { response?: { data?: { message?: string } } };
+      Alert.alert('Erro', err.response?.data?.message ?? 'Falha ao remover.');
+    }
+  }
+
+  async function salvarAssinatura(dataUrl: string) {
+    setAssinando(true);
+    try {
+      await registrarAssinaturaDaOS(id, dataUrl, assinaturaNome);
+      setAssinada(true);
+      Alert.alert('OK', 'Assinatura registrada.');
+    } catch (e: unknown) {
+      const err = e as { response?: { data?: { message?: string } } };
+      Alert.alert('Erro', err.response?.data?.message ?? 'Falha ao registrar a assinatura.');
+    } finally { setAssinando(false); }
+  }
+
   const carregarModelo = useCallback(async (proximaForma?: 'carro' | 'moto') => {
     try {
       const m = await getChecklistModelo(id, proximaForma);
@@ -83,8 +158,9 @@ export function InstallerOSDetailScreen() {
       setOs(found);
       if (found) setObservacoes(found.observacoes ?? '');
       await carregarModelo();
+      await carregarFotos();
     } finally { setLoading(false); }
-  }, [id, carregarModelo]);
+  }, [id, carregarModelo, carregarFotos]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -316,28 +392,52 @@ export function InstallerOSDetailScreen() {
           />
         </View>
 
-        {/* Quem recebeu */}
+        {/* Fotos da instalação */}
         <View style={styles.card}>
-          <Text style={styles.cardLabel}>Quem acompanhou o serviço</Text>
+          <Text style={styles.cardLabel}>Fotos da instalação ({fotos.length})</Text>
+          <View style={{ flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.sm }}>
+            <TouchableOpacity onPress={() => anexarFoto(true)} disabled={enviandoFoto}
+              style={styles.actionBtn}>
+              <Text style={styles.actionBtnText}>{enviandoFoto ? 'Enviando...' : 'Tirar foto'}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => anexarFoto(false)} disabled={enviandoFoto}
+              style={[styles.actionBtn, { backgroundColor: colors.textSecondary }]}>
+              <Text style={styles.actionBtnText}>Da galeria</Text>
+            </TouchableOpacity>
+          </View>
+          {fotos.length === 0 ? (
+            <Text style={styles.aviso}>
+              Nenhuma foto. Em disputa com o cliente, a foto é a prova da instalação.
+            </Text>
+          ) : (
+            fotos.map((f) => (
+              <View key={f.id} style={styles.linhaFoto}>
+                <Text style={styles.nomeFoto} numberOfLines={1}>
+                  {f.descricao || f.arquivo.split('/').pop()}
+                </Text>
+                <TouchableOpacity onPress={() => apagarFoto(f)}>
+                  <Text style={styles.remover}>Remover</Text>
+                </TouchableOpacity>
+              </View>
+            ))
+          )}
+        </View>
+
+        {/* Assinatura */}
+        <View style={styles.card}>
+          <Text style={styles.cardLabel}>Assinatura do cliente</Text>
           <TextInput
             value={assinaturaNome}
             onChangeText={setAssinaturaNome}
-            placeholder="Nome completo do responsável"
+            placeholder="Nome de quem assinou"
             placeholderTextColor={colors.textTertiary}
-            style={styles.input}
+            style={[styles.input, { marginBottom: spacing.sm }]}
           />
-          {/*
-            Este campo e o NOME de quem acompanhou, e nao a assinatura.
-            Ele ja se chamou "Assinatura do Cliente" e era gravado na coluna
-            `assinatura` — um nome digitado no celular do tecnico, que nao prova
-            nada. A assinatura de verdade e uma imagem, e a rota que a recebe
-            (POST /service-orders/:id/assinatura) ja esta no ar; falta a captura
-            aqui, que precisa de biblioteca de desenho.
-          */}
-          <Text style={styles.aviso}>
-            A assinatura desenhada ainda não é capturada por este aplicativo. Se a
-            empresa a exigir, a conclusão vai avisar.
-          </Text>
+          <QuadroDeAssinatura
+            onSalvar={salvarAssinatura}
+            salvando={assinando}
+            jaAssinada={assinada}
+          />
         </View>
 
         {/* Acoes */}
@@ -430,6 +530,14 @@ const styles = StyleSheet.create({
   formaTextAtivo: { color: '#FFF' },
 
   aviso: { color: colors.textTertiary, fontSize: 12, marginTop: spacing.sm, lineHeight: 17 },
+
+  linhaFoto: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    gap: spacing.sm, paddingVertical: spacing.sm,
+    borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.separator,
+  },
+  nomeFoto: { color: colors.text, fontSize: 13, flex: 1 },
+  remover: { color: colors.red, fontSize: 13, fontWeight: '600' },
 
   input: {
     backgroundColor: colors.bg, borderRadius: radius.md,

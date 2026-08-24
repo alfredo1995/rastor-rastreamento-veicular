@@ -413,6 +413,59 @@ export async function saveChecklist(
   await api.post(`/service-orders/${id}/checklist`, { forma, respostas });
 }
 
+// ============================================================
+// Fotos e assinatura da instalacao
+//
+// As duas rotas existiam no servidor e o aplicativo nao alcancava nenhuma: a
+// foto da instalacao era impossivel de ponta a ponta, e a "assinatura" era o
+// nome que o cliente DIGITAVA no celular do tecnico.
+//
+// O download passa pela API, e nao pelo nginx, porque a foto mostra ONDE o
+// rastreador foi escondido no veiculo — ver `service-orders.anexos.ts`.
+// ============================================================
+
+export type FotoDaOS = { id: number; arquivo: string; descricao: string | null };
+
+/**
+ * Sobe UMA foto. `FormData` com `{ uri, name, type }` e a forma que o React
+ * Native entende — passar um Blob nao funciona no Android.
+ */
+export async function enviarFotoDaOS(
+  id: number | string,
+  arquivo: { uri: string; nome?: string; tipo?: string },
+  descricao?: string,
+): Promise<FotoDaOS | null> {
+  const corpo = new FormData();
+  corpo.append('file', {
+    uri: arquivo.uri,
+    name: arquivo.nome ?? 'instalacao.jpg',
+    type: arquivo.tipo ?? 'image/jpeg',
+  } as unknown as Blob);
+  if (descricao) corpo.append('descricao', descricao);
+  const { data } = await api.post(`/service-orders/${id}/photos`, corpo, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  });
+  return unwrapOne<FotoDaOS>(data);
+}
+
+export async function listarFotosDaOS(id: number | string): Promise<FotoDaOS[]> {
+  const { data } = await api.get(`/service-orders/${id}`);
+  return (data?.data?.photos ?? []) as FotoDaOS[];
+}
+
+export async function removerFotoDaOS(id: number | string, fotoId: number): Promise<void> {
+  await api.delete(`/service-orders/${id}/photos/${fotoId}`);
+}
+
+/** A imagem vai como data URL do PNG que `lib/assinatura.ts` monta. */
+export async function registrarAssinaturaDaOS(
+  id: number | string,
+  imagem: string,
+  nome?: string,
+): Promise<void> {
+  await api.post(`/service-orders/${id}/assinatura`, { imagem, nome: nome || undefined });
+}
+
 export type Pendencia = { chave: string; mensagem: string };
 
 /**

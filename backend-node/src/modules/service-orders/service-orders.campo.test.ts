@@ -6,6 +6,9 @@ import { criarTenantVizinho, removerTenantVizinho, type TenantVizinho } from '..
 import { prisma } from '../../config/database.js'
 import { ORDENS_DIR } from './service-orders.anexos.js'
 import { MODELOS, formaSugerida, ESTADO_ITEM } from './checklist.catalogo.js'
+// O codificador do APP, e nao uma copia: e a metade que precisa se encontrar
+// com a rota. Ver assinatura-do-app.test.ts.
+import { paraDataUrl } from '../../../../mobile/src/lib/assinatura'
 
 /**
  * A ordem de servico no campo, de ponta a ponta.
@@ -334,6 +337,42 @@ describe('assinatura do cliente', () => {
     const id = await criarOrdem()
     const r = await api.post(`/api/service-orders/${id}/assinatura`, { imagem: 'Maria da Silva' })
     expect(r.status).toBe(422)
+  })
+
+  it('aceita o PNG que o aplicativo do tecnico produz de verdade', async () => {
+    // A volta inteira, sem imagem de mentira no meio: pontos de um gesto ->
+    // rasterizador do app -> codificador de PNG escrito a mao -> data URL ->
+    // esta rota -> disco -> download.
+    //
+    // Os dois lados foram escritos separados e podiam nao se encontrar: o app
+    // manda 1 bit por pixel, e `decodificarDataUrl` so olha o cabecalho e o
+    // tamanho. Sem este teste, a primeira assinatura de verdade seria a
+    // primeira vez que as duas metades se falariam.
+    const tracos = [
+      Array.from({ length: 60 }, (_, i) => {
+        const t = i / 59
+        return { x: 20 + t * 280, y: 90 - Math.sin(t * Math.PI * 3) * 30 }
+      }),
+    ]
+    const dataUrl = paraDataUrl(tracos, 340, 180, 2)
+
+    const id = await criarOrdem()
+    const r = await api.post(`/api/service-orders/${id}/assinatura`, {
+      imagem: dataUrl, nome: 'JOSE DA SILVA',
+    })
+    expect(r.status, r.texto.slice(0, 200)).toBe(200)
+
+    const ordem = await prisma.service_orders.findUnique({ where: { id: BigInt(id) } })
+    const caminho = path.join(ORDENS_DIR, path.basename(ordem!.assinatura!))
+    arquivosCriados.push(caminho)
+
+    // O que chegou ao disco e um PNG, e e o MESMO que o app gerou.
+    const gravado = fs.readFileSync(caminho)
+    expect([...gravado.subarray(0, 4)]).toEqual([0x89, 0x50, 0x4e, 0x47])
+    expect(gravado.equals(Buffer.from(dataUrl.split(',')[1]!, 'base64'))).toBe(true)
+
+    const baixado = await api.get(`/api/service-orders/${id}/assinatura`)
+    expect(baixado.status).toBe(200)
   })
 })
 

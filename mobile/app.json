@@ -28,11 +28,21 @@
         "backgroundColor": "#FFFFFF"
       },
       "edgeToEdgeEnabled": true,
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "blockedPermissions": ["android.permission.RECORD_AUDIO"]
     },
     "web": {
       "favicon": "./assets/favicon.png"
     },
+    "plugins": [
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "O RASTOR anexa fotos da instalação à ordem de serviço.",
+          "cameraPermission": "O RASTOR usa a câmera para fotografar a instalação na ordem de serviço."
+        }
+      ]
+    ],
     "extra": {
       "apiBaseUrl": "https://painel.rastor.com.br/api",
       "webUrl": "https://painel.rastor.com.br"
