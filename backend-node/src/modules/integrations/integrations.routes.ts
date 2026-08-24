@@ -9,12 +9,13 @@ import { success, errors } from '../../core/response.js'
 import { maybeEncrypt, maybeDecrypt } from '../../core/crypto.js'
 import { env } from '../../config/env.js'
 import { WhatsAppService } from '../../services/whatsapp/whatsapp-service.js'
-import { clienteDoProvedor, sessaoDaIntegracao } from '../../services/whatsapp/provedor.js'
+import { clienteDoProvedor, sessaoDaIntegracao, provedorDaIntegracao } from '../../services/whatsapp/provedor.js'
 import { descreverFalha } from '../../services/http-client.js'
 import { TraccarService } from '../../services/tracking/traccar-service.js'
 import { AsaasService } from '../../services/billing/asaas-service.js'
 import { auth, CAPTURE_ENDPOINT_PADRAO } from '../../services/fiscal/captureservices-client.js'
 import { SmsService, SMS_BASE_URL_PADRAO } from '../../services/sms/sms-service.js'
+import { verificarSmtp } from '../../services/email/email-service.js'
 
 export const integrationsRouter = Router()
 integrationsRouter.use('/integrations', requireAuth, requireTenant, requireProfile('admin'))
@@ -43,6 +44,68 @@ const SAFE_SELECT = {
   created_at: true, updated_at: true,
 }
 
+/** O mesmo, mais os segredos — so para decidir `completa`, nunca para devolver. */
+const SELECT_COM_SEGREDO = { ...SAFE_SELECT, api_key: true, token: true, senha: true }
+
+/**
+ * A integracao esta usavel, ou so parece estar?
+ *
+ * ─── O caso que motivou ───────────────────────────────────────────────
+ * Em producao havia uma linha `tipo=whatsapp`, `status=ativo`, com a URL em
+ * branco e sem token. A tela mostrava **"configurado"** — porque `SAFE_SELECT`
+ * esconde os segredos e sobra so o status, que dizia "ativo". Nenhuma mensagem
+ * sairia por ali. Integracao ativa e inerte e pior que integracao ausente:
+ * ausente a pessoa cadastra, "configurada" ela confia.
+ *
+ * Devolve `null` — e nao `false` — para tipo que este arquivo nao modela.
+ * Chutar "incompleta" para um tipo desconhecido poria um alerta vermelho numa
+ * integracao que talvez esteja perfeita, e alerta que ninguem pode resolver e
+ * alerta que ninguem le.
+ *
+ * `falta` lista NOMES de campo. Nunca valores: esta rota existe justamente
+ * para nao devolver segredo.
+ */
+interface LinhaParaDiagnostico {
+  tipo: string
+  url: string | null
+  usuario: string | null
+  api_key: string | null
+  token: string | null
+  senha: string | null
+  config_extra: string | null
+}
+
+const preenchido = (v: string | null) => Boolean((v ?? '').trim())
+
+function faltaNoWhatsapp(linha: LinhaParaDiagnostico): string[] {
+  const falta: string[] = []
+  // O segredo pode estar em qualquer um dos dois campos — mesmo criterio de
+  // `clienteDoProvedor`, que aceita `api_key` ou `token`.
+  if (!preenchido(linha.api_key) && !preenchido(linha.token)) falta.push('token')
+  // E espelha o resto dele: no ZapMax a URL e fixa e nao se preenche.
+  if (provedorDaIntegracao(linha.config_extra) === 'wppconnect' && !preenchido(linha.url)) falta.push('url')
+  return falta
+}
+
+function faltaNoSmtp(linha: LinhaParaDiagnostico): string[] {
+  const falta: string[] = []
+  if (!preenchido(linha.url)) falta.push('servidor')
+  if (!preenchido(linha.usuario)) falta.push('usuario')
+  if (!preenchido(linha.senha)) falta.push('senha')
+  return falta
+}
+
+export function diagnosticarIntegracao(linha: LinhaParaDiagnostico): { completa: boolean | null; falta: string[] } {
+  const porTipo: Record<string, (l: LinhaParaDiagnostico) => string[]> = {
+    whatsapp: faltaNoWhatsapp,
+    smtp: faltaNoSmtp,
+  }
+  const regra = porTipo[linha.tipo]
+  if (!regra) return { completa: null, falta: [] }
+  const falta = regra(linha)
+  return { completa: falta.length === 0, falta }
+}
+
 const storeSchema = z.object({
   tipo: z.string().min(1),
   url: z.string().optional().nullable(),
@@ -61,9 +124,16 @@ integrationsRouter.get('/integrations', async (req, res, next) => {
     const items = await prisma.tenant_integrations.findMany({
       where: { tenant_id: BigInt(tid(req)) },
       orderBy: { tipo: 'asc' },
-      select: SAFE_SELECT,
+      select: SELECT_COM_SEGREDO,
     })
-    success(res, items)
+    // Os segredos entram na consulta e NAO saem na resposta: servem so para
+    // decidir `completa`. Desestruturar aqui e o que garante isso — devolver
+    // `item` inteiro por descuido vazaria api_key, token e senha.
+    const saida = items.map(({ api_key, token, senha, ...resto }) => ({
+      ...resto,
+      ...diagnosticarIntegracao({ ...resto, api_key, token, senha }),
+    }))
+    success(res, saida)
   } catch (e) { next(e) }
 })
 
@@ -235,6 +305,19 @@ integrationsRouter.post('/integrations/:id/test', async (req, res, next) => {
           result.message = r.success
             ? `Mensagem de teste aceita pelo ${cliente.provedor}. Confira o aparelho ${destino}.`
             : `Falha no ${cliente.provedor}: ${descreverFalha(r)}`
+          break
+        }
+        case 'smtp': {
+          // Ate 24/08/2026 este `case` nao existia: cadastrar servidor de
+          // e-mail caia no `default` ("teste nao implementado"). A empresa
+          // preenchia host, usuario e senha e **nao tinha como saber** se
+          // funcionava — descobria dias depois, quando uma fatura nao chegou.
+          //
+          // O destino e opcional de proposito; ver `verificarSmtp`.
+          const destino = typeof req.body?.email === 'string' ? req.body.email.trim() : ''
+          const r = await verificarSmtp(BigInt(tid(req)), destino || undefined)
+          result.success = r.success
+          result.message = r.message
           break
         }
         case 'traccar_v4':

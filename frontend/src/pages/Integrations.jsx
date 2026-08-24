@@ -46,7 +46,16 @@ export default function Integrations() {
   const [erroForm, setErroForm] = useState('')
   const [form, setForm] = useState({ provedor: 'zapmax', token: '', url: '', session_id: '', status: 'ativo' })
 
+  const [showSmtp, setShowSmtp] = useState(false)
+  const [formSmtp, setFormSmtp] = useState({
+    servidor: '', porta: '587', seguro: false, usuario: '', senha: '', remetente: '', status: 'ativo',
+  })
+
+  // Um modal de teste so, para os dois tipos. `tipoTeste` decide o rotulo, o
+  // exemplo e a rota — duplicar o modal por integracao faria a proxima nascer
+  // com um terceiro.
   const [showTeste, setShowTeste] = useState(false)
+  const [tipoTeste, setTipoTeste] = useState('whatsapp')
   const [numeroTeste, setNumeroTeste] = useState('')
   const [testando, setTestando] = useState(false)
   const [resultadoTeste, setResultadoTeste] = useState(null)
@@ -160,13 +169,88 @@ export default function Integrations() {
     }
   }
 
+  const cfgSmtp = (() => {
+    try { return linhaSmtp?.config_extra ? JSON.parse(linhaSmtp.config_extra) : {} } catch { return {} }
+  })()
+
+  function abrirModalSmtp() {
+    setErroForm('')
+    if (linhaSmtp) {
+      // `url` chega como "host:port" ou so "host" — o backend aceita os dois.
+      const [host, porta] = String(linhaSmtp.url || '').split(':')
+      setFormSmtp({
+        servidor: host || '',
+        porta: porta || String(cfgSmtp.port || 587),
+        seguro: typeof cfgSmtp.secure === 'boolean' ? cfgSmtp.secure : Number(porta) === 465,
+        usuario: linhaSmtp.usuario || '',
+        senha: '', // nunca vem do servidor; em branco = manter a atual
+        remetente: '',
+        status: linhaSmtp.status || 'ativo',
+      })
+    } else {
+      setFormSmtp({ servidor: '', porta: '587', seguro: false, usuario: '', senha: '', remetente: '', status: 'ativo' })
+    }
+    setShowSmtp(true)
+  }
+
+  async function salvarSmtp() {
+    setErroForm('')
+    const servidor = formSmtp.servidor.trim()
+    const usuario = formSmtp.usuario.trim()
+    const porta = Number(formSmtp.porta)
+
+    if (!servidor) { setErroForm('Informe o endereço do servidor (ex.: smtp.gmail.com).'); return }
+    if (!Number.isFinite(porta) || porta <= 0) { setErroForm('Porta inválida.'); return }
+    if (!usuario) { setErroForm('Informe o usuário do servidor.'); return }
+    // Mesma regra do WhatsApp: senha só é obrigatória no cadastro inicial.
+    if (!linhaSmtp && !formSmtp.senha.trim()) { setErroForm('Informe a senha.'); return }
+
+    const corpo = {
+      tipo: 'smtp',
+      status: formSmtp.status,
+      url: `${servidor}:${porta}`,
+      usuario,
+      // `secure` explícito, e não deduzido da porta: há servidor em 587 com TLS
+      // implícito e servidor em 465 sem ele. Deduzir acerta na maioria e falha
+      // em silêncio na minoria, com erro de handshake que não diz isso.
+      config_extra: { ...cfgSmtp, port: porta, secure: formSmtp.seguro },
+    }
+    if (formSmtp.senha.trim()) corpo.senha = formSmtp.senha.trim()
+    // O remetente mora em `api_key` (o backend cifra, e o serviço decifra).
+    // Em branco, o próprio usuário vira o remetente.
+    if (formSmtp.remetente.trim()) corpo.api_key = formSmtp.remetente.trim()
+
+    setSalvando(true)
+    try {
+      await api.post('/integrations', corpo)
+      setShowSmtp(false)
+      await carregar()
+      avisar('Servidor de e-mail salvo.')
+    } catch (e) {
+      setErroForm(e?.response?.data?.message || 'Não foi possível salvar.')
+    } finally {
+      setSalvando(false)
+    }
+  }
+
+  function abrirTeste(tipo) {
+    setTipoTeste(tipo)
+    setResultadoTeste(null)
+    setNumeroTeste('')
+    setShowTeste(true)
+  }
+
   async function testar() {
+    const linha = tipoTeste === 'smtp' ? linhaSmtp : linhaWhats
+    if (!linha) return
     setTestando(true)
     setResultadoTeste(null)
     try {
-      const { data } = await api.post(`/integrations/${linhaWhats.id}/test`, {
-        numero: numeroTeste.trim() || undefined,
-      })
+      const destino = numeroTeste.trim() || undefined
+      const { data } = await api.post(
+        `/integrations/${linha.id}/test`,
+        tipoTeste === 'smtp' ? { email: destino } : { numero: destino }
+      )
       setResultadoTeste(data?.data || null)
     } catch (e) {
       setResultadoTeste({ success: false, message: e?.response?.data?.message || 'Falha ao testar.' })
@@ -187,13 +271,32 @@ export default function Integrations() {
   const metaWhats = PROVEDORES_WHATSAPP[provedorWhats]
   const whatsAtivo = Boolean(linhaWhats && linhaWhats.status === 'ativo')
 
+  /**
+   * O rotulo do cartao, nas quatro situacoes que existem de verdade.
+   *
+   * A quarta — cadastrada, ativa e SEM credencial — nao era distinguida: a
+   * tela dizia "configurado" para uma linha que nao mandaria nada. Havia uma
+   * assim em producao (WhatsApp com URL vazia e sem token). Aqui ela aparece
+   * como "incompleta", com o campo que falta escrito no cartao.
+   */
+  function rotulo(linha, nomeQuandoOk) {
+    if (!linha) return { status: 'não configurado', tom: 'gray' }
+    if (linha.completa === false) return { status: 'incompleta', tom: 'orange' }
+    if (linha.status !== 'ativo') return { status: 'inativo', tom: 'gray' }
+    return { status: nomeQuandoOk, tom: 'green' }
+  }
+
   const integrations = [
     {
       titulo: 'WhatsApp',
       icon: 'W',
       color: '#25D366',
-      status: linhaWhats ? (whatsAtivo ? metaWhats.nome : 'inativo') : 'não configurado',
-      configuravel: true,
+      ...rotulo(linhaWhats, whatsAtivo ? metaWhats.nome : 'configurado'),
+      linha: linhaWhats,
+      onConfigurar: abrirModal,
+      rotuloConfigurar: linhaWhats ? 'Editar token' : 'Cadastrar token',
+      onTestar: () => abrirTeste('whatsapp'),
+      rotuloTestar: 'Testar envio',
       fields: [
         { label: 'Provedor', value: linhaWhats ? metaWhats.nome : null },
         { label: 'Token', value: linhaWhats ? '••••••••' : null },
@@ -228,13 +331,19 @@ export default function Integrations() {
       icon: '@',
       color: '#3498DB',
       // `email-service.ts` le SO `tenant_integrations` (tipo 'smtp') e exige
-      // `url`; sem ela devolve null e nenhum e-mail sai.
-      status: linhaSmtp ? (linhaSmtp.status === 'ativo' ? 'configurado' : 'inativo') : 'não configurado',
+      // `url`, `usuario` e `senha`; faltando uma, nenhum e-mail sai.
+      ...rotulo(linhaSmtp, 'configurado'),
+      linha: linhaSmtp,
+      onConfigurar: abrirModalSmtp,
+      rotuloConfigurar: linhaSmtp ? 'Editar servidor' : 'Cadastrar servidor',
+      onTestar: () => abrirTeste('smtp'),
+      rotuloTestar: 'Testar envio',
       usage: stats?.email_enviados,
       usageLabel: 'e-mails enviados',
       fields: [
         { label: 'Servidor', value: linhaSmtp?.url },
         { label: 'Usuário', value: linhaSmtp?.usuario },
+        { label: 'Senha', value: linhaSmtp?.completa ? '••••••••' : null },
       ],
     },
     {
@@ -271,8 +380,9 @@ export default function Integrations() {
       <h1 className="app-page-title">Integrações</h1>
 
       <div style={{ padding: '10px 14px', marginBottom: 20, background: 'rgba(0,122,255,0.06)', borderRadius: 10, fontSize: 13, color: 'var(--color-text-secondary)' }}>
-        Visão geral das integrações da sua empresa. O WhatsApp você configura aqui mesmo;
-        as demais, fale com o administrador da plataforma.
+        Visão geral das integrações da sua empresa. O WhatsApp e o servidor de e-mail você
+        configura aqui mesmo — e confere pelo botão <strong>Testar envio</strong>, que é o
+        que separa "salvo" de "funcionando". As demais, fale com o administrador da plataforma.
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))', gap: 16 }}>
@@ -291,7 +401,7 @@ export default function Integrations() {
                   </div>
                   <div style={{ fontWeight: 600, fontSize: 16 }}>{integ.titulo}</div>
                 </div>
-                <span className={`ios-badge ${configured ? 'ios-badge-green' : 'ios-badge-gray'}`}>
+                <span className={`ios-badge ios-badge-${integ.tom || (configured ? 'green' : 'gray')}`}>
                   {integ.status}
                 </span>
               </div>
@@ -322,18 +432,23 @@ export default function Integrations() {
                 </div>
               )}
 
-              {integ.configuravel && podeEditar && (
+              {integ.linha?.completa === false && integ.linha.falta?.length > 0 && (
+                <div style={{
+                  marginTop: 12, padding: '8px 12px', borderRadius: 8, fontSize: 12.5,
+                  background: 'rgba(255,149,0,0.10)', color: 'var(--color-orange)',
+                }}>
+                  Está ativa, mas não envia: falta {integ.linha.falta.join(' e ')}.
+                </div>
+              )}
+
+              {integ.onConfigurar && podeEditar && (
                 <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
-                  <button className="ios-btn ios-btn-primary ios-btn-sm" style={{ flex: 1 }} onClick={abrirModal}>
-                    {linhaWhats ? 'Editar token' : 'Cadastrar token'}
+                  <button className="ios-btn ios-btn-primary ios-btn-sm" style={{ flex: 1 }} onClick={integ.onConfigurar}>
+                    {integ.rotuloConfigurar}
                   </button>
-                  {linhaWhats && (
-                    <button
-                      className="ios-btn ios-btn-secondary ios-btn-sm"
-                      style={{ flex: 1 }}
-                      onClick={() => { setResultadoTeste(null); setNumeroTeste(''); setShowTeste(true) }}
-                    >
-                      Testar envio
+                  {integ.linha && integ.onTestar && (
+                    <button className="ios-btn ios-btn-secondary ios-btn-sm" style={{ flex: 1 }} onClick={integ.onTestar}>
+                      {integ.rotuloTestar}
                     </button>
                   )}
                 </div>
@@ -454,6 +569,120 @@ export default function Integrations() {
         </div>
       )}
 
+      {/* ======== SERVIDOR DE E-MAIL ======== */}
+      {showSmtp && (
+        <div className="ios-modal-overlay">
+          {/* Nao fecha ao clicar fora, pelo mesmo motivo do modal do token. */}
+          <div className="ios-modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 500 }}>
+            <div className="ios-modal-header">
+              <button className="ios-btn ios-btn-plain" onClick={() => setShowSmtp(false)}>Cancelar</button>
+              <h2>Servidor de e-mail</h2>
+              <button className="ios-btn ios-btn-plain" style={{ fontWeight: 600 }} onClick={salvarSmtp} disabled={salvando}>
+                {salvando ? '...' : 'Salvar'}
+              </button>
+            </div>
+            <div className="ios-modal-body">
+              {erroForm && (
+                <div style={{ padding: '10px 14px', marginBottom: 14, borderRadius: 8, fontSize: 13, background: 'rgba(255,59,48,0.08)', color: 'var(--color-red)' }}>
+                  {erroForm}
+                </div>
+              )}
+
+              <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 12, marginBottom: 14 }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: 13, color: 'var(--color-text-secondary)', marginBottom: 6 }}>Servidor</label>
+                  <input
+                    className="ios-input" type="text" spellCheck={false} placeholder="smtp.suaempresa.com.br"
+                    value={formSmtp.servidor}
+                    onChange={e => setFormSmtp(f => ({ ...f, servidor: e.target.value.trim() }))}
+                  />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: 13, color: 'var(--color-text-secondary)', marginBottom: 6 }}>Porta</label>
+                  <input
+                    className="ios-input" type="number" placeholder="587"
+                    value={formSmtp.porta}
+                    onChange={e => setFormSmtp(f => ({ ...f, porta: e.target.value }))}
+                  />
+                </div>
+              </div>
+
+              <div style={{ marginBottom: 14 }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13.5 }}>
+                  <input
+                    type="checkbox"
+                    checked={formSmtp.seguro}
+                    onChange={e => setFormSmtp(f => ({ ...f, seguro: e.target.checked }))}
+                  />
+                  Conexão segura desde o início (TLS implícito)
+                </label>
+                <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginTop: 6, lineHeight: 1.5 }}>
+                  Ligue para a porta <strong>465</strong>. Na <strong>587</strong>, deixe desligado —
+                  a segurança entra depois, com STARTTLS. Marcar errado dá erro de conexão, não de senha.
+                </div>
+              </div>
+
+              <div style={{ marginBottom: 14 }}>
+                <label style={{ display: 'block', fontSize: 13, color: 'var(--color-text-secondary)', marginBottom: 6 }}>Usuário</label>
+                <input
+                  className="ios-input" type="text" spellCheck={false} placeholder="naoresponda@suaempresa.com.br"
+                  value={formSmtp.usuario}
+                  onChange={e => setFormSmtp(f => ({ ...f, usuario: e.target.value.trim() }))}
+                />
+              </div>
+
+              <div style={{ marginBottom: 14 }}>
+                <label style={{ display: 'block', fontSize: 13, color: 'var(--color-text-secondary)', marginBottom: 6 }}>
+                  Senha {linhaSmtp && <span style={{ fontWeight: 400 }}>— em branco mantém a atual</span>}
+                </label>
+                <input
+                  className="ios-input" type="password" autoComplete="new-password"
+                  placeholder={linhaSmtp ? '••••••••' : ''}
+                  value={formSmtp.senha}
+                  onChange={e => setFormSmtp(f => ({ ...f, senha: e.target.value }))}
+                />
+                <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginTop: 6, lineHeight: 1.5 }}>
+                  Gmail e Outlook não aceitam a senha da conta: é preciso gerar uma
+                  <strong> senha de aplicativo</strong> no provedor.
+                </div>
+              </div>
+
+              <div style={{ marginBottom: 14 }}>
+                <label style={{ display: 'block', fontSize: 13, color: 'var(--color-text-secondary)', marginBottom: 6 }}>
+                  Remetente <span style={{ fontWeight: 400 }}>— opcional</span>
+                </label>
+                <input
+                  className="ios-input" type="text" spellCheck={false}
+                  placeholder='RASTOR &lt;naoresponda@suaempresa.com.br&gt;'
+                  value={formSmtp.remetente}
+                  onChange={e => setFormSmtp(f => ({ ...f, remetente: e.target.value }))}
+                />
+                <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginTop: 6, lineHeight: 1.5 }}>
+                  É o nome que o cliente vê. Em branco, usa o próprio usuário.
+                  Muitos servidores <strong>recusam</strong> remetente diferente do usuário autenticado —
+                  se acontecer, o teste com destino avisa.
+                </div>
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: 13, color: 'var(--color-text-secondary)', marginBottom: 6 }}>Status</label>
+                <select
+                  className="ios-input"
+                  value={formSmtp.status}
+                  onChange={e => setFormSmtp(f => ({ ...f, status: e.target.value }))}
+                >
+                  <option value="ativo">Ativo</option>
+                  <option value="inativo">Inativo</option>
+                </select>
+                <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginTop: 6 }}>
+                  Só <strong>ativo</strong> envia. Inativo, nenhum e-mail sai — nem fatura, nem contrato, nem NPS.
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* ======== TESTE DE ENVIO ======== */}
       {showTeste && (
         <div className="ios-modal-overlay">
@@ -468,19 +697,29 @@ export default function Integrations() {
             <div className="ios-modal-body">
               <div style={{ marginBottom: 14 }}>
                 <label style={{ display: 'block', fontSize: 13, color: 'var(--color-text-secondary)', marginBottom: 6 }}>
-                  Número de destino
+                  {tipoTeste === 'smtp' ? 'E-mail de destino (opcional)' : 'Número de destino'}
                 </label>
                 <input
                   className="ios-input"
-                  type="text"
+                  type={tipoTeste === 'smtp' ? 'email' : 'text'}
                   spellCheck={false}
-                  placeholder="(85) 99999-8888"
+                  placeholder={tipoTeste === 'smtp' ? 'voce@suaempresa.com.br' : '(85) 99999-8888'}
                   value={numeroTeste}
                   onChange={e => setNumeroTeste(e.target.value)}
                 />
                 <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginTop: 6, lineHeight: 1.5 }}>
-                  Pode digitar com máscara — o sistema tira os símbolos e põe o 55 antes de enviar.
-                  Uma mensagem <strong>de verdade</strong> chegará neste número.
+                  {tipoTeste === 'smtp' ? (
+                    <>
+                      Em branco, o teste confere <strong>servidor, porta e senha</strong> sem mandar nada.
+                      Com um endereço, manda uma mensagem de verdade — é o único jeito de provar que o
+                      <strong> remetente</strong> é aceito.
+                    </>
+                  ) : (
+                    <>
+                      Pode digitar com máscara — o sistema tira os símbolos e põe o 55 antes de enviar.
+                      Uma mensagem <strong>de verdade</strong> chegará neste número.
+                    </>
+                  )}
                 </div>
               </div>
 
