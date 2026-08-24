@@ -306,6 +306,72 @@ teste no backend, porque **e ali que ha CI**. Ja sao tres:
 (rotulos das telas) e `exportacao-de-planilha.test.ts` (CSV do painel). A
 fronteira ja era atravessada por `portabilidade.test.ts`.
 
+## LGPD — `e2036ba`, no ar as 19:37
+
+O dono mandou **pular a parte que depende de advogado**. Entrou o que so
+engenharia resolve.
+
+### O levantamento como codigo, e a guarda que o mantem vivo
+
+`dados-pessoais.catalogo.ts` declara cada tabela com dado de pessoa: titular,
+papel (controlador × operador), base legal, finalidade por extenso, campos,
+prazo sugerido, e se some na eliminacao.
+
+**Codigo e nao documento** porque documento e a primeira coisa a ficar
+desatualizada — tabela nova entra, ninguem lembra do arquivo, e o levantamento
+passa a descrever um sistema que nao existe. Pior do que nao ter, porque da
+sensacao de resolvido.
+
+A guarda le o SCHEMA e exige decisao para toda tabela com coluna de pessoa: ou
+no catalogo, ou na lista de "nao e dado pessoal" com o motivo. **A lista de
+excecoes existe para o jeito facil de calar o alerta nao ser afrouxar o
+detector** — porque ai a proxima tabela de verdade passaria junto.
+
+### Eliminar nao e DELETE
+
+Apagar a linha do cliente arrastaria fatura e contrato — documentos que a lei
+manda guardar e que nao sao do titular apagar. Sao dois movimentos: **apaga**
+posicoes, mensagens, fotos e NPS; **anonimiza** o cadastro. A resposta diz o
+que FICOU e por que.
+
+### A guarda geral, e as 26 que ela achou
+
+`parametros-lidos.test.ts` generaliza a licao de D2: toda chave do catalogo da
+empresa precisa aparecer em algum lugar que a leia.
+
+**Encontrou 26 parametros orfaos** — prefixo de numeracao de OS, geracao
+automatica de fatura, dados bancarios, regime tributario, renovacao de
+contrato. Todos aparecem na tela, o operador preenche, e nada le. Ficam numa
+lista de conhecidos, como o teto do lint: **26 numeros que so podem diminuir**,
+e nenhum parametro NOVO pode nascer orfao.
+
+Resolver os 26 exige decidir, um a um, entre ligar a um comportamento ou sair
+da tela — e isso e do dono do negocio.
+
+### O worker que precisava nascer junto
+
+Os tres prazos novos seriam mais um caso de parametro que ninguem le — o
+proprio defeito que eu tinha acabado de corrigir. `retencao-de-dados.ts` nasce
+LIGADO e **inerte**: todo prazo comeca em zero, que significa "nao apaga".
+Conferido em producao: job registrado as 03:00, e `tenant_parametros` sem
+nenhuma linha do grupo `privacidade` — nada sera apagado.
+
+Roda ANTES do backup das 03:15, para o backup do dia ja sair sem o descartado.
+
+### Tres guardas existentes pegaram erro meu nesta entrega
+
+1. `contrato-de-ambiente` acusou `WORKER_RETENCAO` fora do compose.
+2. O teto do lint acusou o `await` em laco (ficou, com o motivo escrito).
+3. A propria guarda de dado pessoal reprovou minha entrada preguicosa —
+   `sugestao: '24 meses.'` sem dizer por que.
+
+**E um erro que nenhuma guarda pegou:** o regex de horario perdeu as barras
+invertidas ao passar por `node -e` no shell, virou `/^d{1,2}:d{2}$/` e derrubou
+a validacao de ambiente — 67 arquivos de teste falharam de uma vez. Terceira
+vez que escape de shell corrompe regex nesta base (a primeira foi o byte 0x08
+da v6.6.3). **Edicao de regex agora vai por script em arquivo, nunca por
+`node -e` ou `sed` inline.**
+
 ## Fila combinada (o que vem por bloco)
 
 2. Unificar os dois `finish` — **feito junto do bloco 1**.
@@ -315,7 +381,7 @@ fronteira ja era atravessada por `portabilidade.test.ts`.
    assinaturas em Cobrancas, ranking e comissoes de vendedor, faturas
    vencidas, saldo de placa.
 6. Exportar planilha nas listagens — **feito**. Disparo em massa — **feito**.
-7. Termos de servico e LGPD.
+7. Termos de servico e LGPD — **a parte de engenharia esta feita**. O que resta depende de advogado, e o dono pediu para pular.
 
 **Em aberto, herdado do bloco 4:** o catalogo de comando por modelo de
 rastreador (que o legado tem) so faz sentido no dia em que corte de motor
