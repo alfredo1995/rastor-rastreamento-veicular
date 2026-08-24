@@ -1,86 +1,308 @@
-import { useState, useEffect } from 'react'
+/**
+ * WhatsApp — conexão, envio avulso e histórico.
+ *
+ * ─── O que a tela não alcançava ───────────────────────────────────────
+ *
+ * `GET /whatsapp/qrcode` e `GET /whatsapp/history` existiam e nenhuma tela as
+ * chamava. Sem o QR não havia como PAREAR a sessão pelo painel — quem usasse o
+ * provedor que exige leitura de código ficava sem caminho. Sem o histórico,
+ * "a mensagem saiu?" só tinha resposta no banco.
+ *
+ * ─── Um defeito que só apareceria com o WhatsApp ligado ───────────────
+ *
+ * O envio mandava `{ telefone, mensagem }` e a rota exige `{ numero,
+ * mensagem }`. A checagem de "WhatsApp não configurado" acontece ANTES da
+ * validação do corpo, então em ambiente sem integração o erro sempre foi
+ * "não configurado" — e o campo errado ficaria escondido até o dia em que
+ * alguém configurasse. Mesmo padrão do SMTP e do SMS corrigidos em 21/08.
+ */
+import { useCallback, useEffect, useState } from 'react'
 import api from '../services/api'
+import PageHeader from '../components/PageHeader'
+import { Toast } from '../utils/ui'
+
+const COR_DO_STATUS = {
+  pendente: 'ios-badge-blue',
+  enviado: 'ios-badge-green',
+  enviada: 'ios-badge-green',
+  erro: 'ios-badge-red',
+  falha: 'ios-badge-red',
+  cancelado: 'ios-badge-gray',
+  desistida: 'ios-badge-gray',
+}
+
+const quando = (d) => (d ? new Date(d).toLocaleString('pt-BR') : '—')
 
 export default function WhatsApp() {
   const [status, setStatus] = useState(null)
-  const [loading, setLoading] = useState(true)
-  const [sending, setSending] = useState(false)
-  const [phone, setPhone] = useState('')
-  const [message, setMessage] = useState('')
-  const [result, setResult] = useState('')
+  const [carregando, setCarregando] = useState(true)
+  const [toast, setToast] = useState('')
+
+  const [enviando, setEnviando] = useState(false)
+  const [numero, setNumero] = useState('')
+  const [mensagem, setMensagem] = useState('')
+
+  const [qr, setQr] = useState(null)       // { imagem?, texto?, erro? }
+  const [buscandoQr, setBuscandoQr] = useState(false)
+
+  const [historico, setHistorico] = useState([])
+  const [pagina, setPagina] = useState(1)
+  const [totalPaginas, setTotalPaginas] = useState(1)
+
+  const avisar = useCallback((m) => { setToast(m); setTimeout(() => setToast(''), 3200) }, [])
 
   useEffect(() => {
     api.get('/whatsapp/status')
-      .then(res => setStatus(res.data.data))
+      .then((r) => setStatus(r.data.data))
       .catch(() => setStatus(null))
-      .finally(() => setLoading(false))
+      .finally(() => setCarregando(false))
   }, [])
 
-  async function handleSend(e) {
-    e.preventDefault()
-    setSending(true)
-    setResult('')
+  const carregarHistorico = useCallback(async (p) => {
     try {
-      const res = await api.post('/whatsapp/send', { telefone: phone, mensagem: message })
-      setResult(res.data.message || 'Enviado com sucesso!')
-      setPhone('')
-      setMessage('')
-    } catch (err) {
-      setResult(err.response?.data?.message || 'Erro ao enviar')
-    } finally {
-      setSending(false)
+      const { data } = await api.get('/whatsapp/history', { params: { page: p } })
+      setHistorico(data?.data ?? [])
+      const meta = data?.meta
+      setTotalPaginas(meta?.total && meta?.per_page ? Math.ceil(meta.total / meta.per_page) : 1)
+    } catch {
+      avisar('Não foi possível carregar o histórico.')
     }
+  }, [avisar])
+
+  useEffect(() => { void carregarHistorico(pagina) }, [carregarHistorico, pagina])
+
+  async function enviar(e) {
+    e.preventDefault()
+    setEnviando(true)
+    try {
+      // `numero`, e não `telefone`: é o nome que a rota valida.
+      const r = await api.post('/whatsapp/send', { numero, mensagem })
+      avisar(r.data.message || 'Mensagem enviada.')
+      setNumero('')
+      setMensagem('')
+      await carregarHistorico(1)
+      setPagina(1)
+    } catch (err) {
+      avisar(err.response?.data?.message || 'Erro ao enviar.')
+    } finally { setEnviando(false) }
+  }
+
+  async function abrirQr() {
+    setBuscandoQr(true)
+    setQr({})
+    try {
+      const { data } = await api.get('/whatsapp/qrcode')
+      setQr(data?.data ?? {})
+    } catch (err) {
+      // A rota distingue "provedor não tem QR" de "provedor fora do ar", e a
+      // mensagem dela explica qual é — repeti-la é melhor do que traduzir.
+      setQr({ erro: err.response?.data?.message ?? 'Não foi possível obter o QR Code.' })
+    } finally { setBuscandoQr(false) }
   }
 
   return (
     <div>
-      <h1 className="app-page-title">WhatsApp</h1>
+      <PageHeader
+        title="WhatsApp"
+        icon="WA"
+        color="green"
+        subtitle="Conexão, envio avulso e o que já saiu."
+        right={
+          <button className="ios-btn ios-btn-secondary" onClick={abrirQr}>
+            Parear (QR Code)
+          </button>
+        }
+      />
 
-      {loading ? (
+      {carregando ? (
         <div className="ios-loading"><div className="ios-spinner" /></div>
       ) : (
         <>
-          <div className="ios-card" style={{ padding: 20, marginBottom: 20 }}>
-            <h3 style={{ marginBottom: 12 }}>Status da Conexao</h3>
+          <section className="ios-card" style={{ padding: 20, marginBottom: 16 }}>
+            <h3 style={{ margin: '0 0 12px', fontSize: 15 }}>Status da conexão</h3>
             {status ? (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                 <span className={`ios-badge ${status.connected ? 'ios-badge-green' : 'ios-badge-red'}`}>
                   {status.connected ? 'Conectado' : 'Desconectado'}
                 </span>
-                <span style={{ color: 'var(--color-text-secondary)', fontSize: 14 }}>{status.message || ''}</span>
+                <span style={{ color: 'var(--color-text-secondary)', fontSize: 14 }}>
+                  {status.message || ''}
+                </span>
               </div>
             ) : (
-              <p style={{ color: 'var(--color-text-secondary)' }}>WhatsApp nao configurado. Configure em Integracoes.</p>
+              <p style={{ color: 'var(--color-text-secondary)', margin: 0 }}>
+                WhatsApp não configurado. Configure em <strong>Gestão › Integrações</strong>.
+              </p>
             )}
-          </div>
+          </section>
 
-          <div className="ios-card" style={{ padding: 20 }}>
-            <h3 style={{ marginBottom: 16 }}>Enviar Mensagem</h3>
-            <form onSubmit={handleSend}>
-              <div className="ios-list">
-                <div className="ios-form-row">
-                  <label>Telefone</label>
-                  <input type="text" placeholder="5511999990000" value={phone}
-                    onChange={e => setPhone(e.target.value)} required />
-                </div>
-                <div className="ios-form-row">
-                  <label>Mensagem</label>
-                  <input type="text" placeholder="Sua mensagem..." value={message}
-                    onChange={e => setMessage(e.target.value)} required />
-                </div>
+          <section className="ios-card" style={{ padding: 20, marginBottom: 16 }}>
+            <h3 style={{ margin: '0 0 16px', fontSize: 15 }}>Enviar mensagem</h3>
+            <form onSubmit={enviar} style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+              <div style={{ flex: '0 1 200px' }}>
+                <label className="ios-input-label" style={{ display: 'block', marginBottom: 4 }}>Número</label>
+                <input className="ios-input" required placeholder="5511999990000"
+                  value={numero} onChange={(e) => setNumero(e.target.value)} />
               </div>
-              <button className="ios-btn ios-btn-primary" disabled={sending} style={{ marginTop: 16 }}>
-                {sending ? 'Enviando...' : 'Enviar'}
+              <div style={{ flex: '2 1 280px' }}>
+                <label className="ios-input-label" style={{ display: 'block', marginBottom: 4 }}>Mensagem</label>
+                <input className="ios-input" required placeholder="Sua mensagem..."
+                  value={mensagem} onChange={(e) => setMensagem(e.target.value)} />
+              </div>
+              <button className="ios-btn ios-btn-primary" disabled={enviando}>
+                {enviando ? 'Enviando...' : 'Enviar'}
               </button>
             </form>
-            {result && (
-              <div style={{ marginTop: 12, padding: '10px 14px', background: 'rgba(0,122,255,0.08)', borderRadius: 8, fontSize: 14 }}>
-                {result}
-              </div>
+          </section>
+
+          <section className="ios-card" style={{ padding: 20 }}>
+            <h3 style={{ margin: '0 0 12px', fontSize: 15 }}>Histórico de envios</h3>
+            {historico.length === 0 ? (
+              <p style={{ color: 'var(--color-text-secondary)', margin: 0, fontSize: 14 }}>
+                Nada enviado ainda.
+              </p>
+            ) : (
+              <>
+                <div className="ios-table-wrapper">
+                  <div className="ios-table-scroller">
+                    <table className="ios-table">
+                      <thead>
+                        <tr>
+                          <th>Quando</th><th>Para</th><th>Mensagem</th>
+                          <th>Status</th><th>Enviada</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {historico.map((m) => (
+                          <tr key={m.id}>
+                            <td style={{ whiteSpace: 'nowrap' }}>{quando(m.created_at)}</td>
+                            <td>
+                              <div>{m.cliente_nome || '—'}</div>
+                              <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>{m.numero}</div>
+                            </td>
+                            <td style={{ maxWidth: 380 }}>
+                              <div style={{ fontSize: 13 }}>{m.texto}</div>
+                              {/* O motivo da falha fica JUNTO da linha que falhou.
+                                  Só o rótulo "erro" manda procurar no log. */}
+                              {m.erro && (
+                                <div style={{ fontSize: 12, color: 'var(--color-red)', marginTop: 4 }}>{m.erro}</div>
+                              )}
+                            </td>
+                            <td>
+                              <span className={`ios-badge ${COR_DO_STATUS[m.status] ?? 'ios-badge-gray'}`}>
+                                {m.status}
+                              </span>
+                              {Number(m.tentativas) > 0 && (
+                                <div style={{ fontSize: 11, color: 'var(--color-text-secondary)', marginTop: 2 }}>
+                                  {m.tentativas} tentativa{Number(m.tentativas) > 1 ? 's' : ''}
+                                </div>
+                              )}
+                            </td>
+                            <td style={{ whiteSpace: 'nowrap' }}>{quando(m.enviado_em)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                {totalPaginas > 1 && (
+                  <div className="ios-pagination" style={{ marginTop: 12 }}>
+                    <button className="ios-pagination-btn" disabled={pagina <= 1}
+                      onClick={() => setPagina((p) => p - 1)}>Anterior</button>
+                    <span style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
+                      {pagina} de {totalPaginas}
+                    </span>
+                    <button className="ios-pagination-btn" disabled={pagina >= totalPaginas}
+                      onClick={() => setPagina((p) => p + 1)}>Próxima</button>
+                  </div>
+                )}
+              </>
             )}
-          </div>
+          </section>
         </>
       )}
+
+      {qr && (
+        <Sobreposicao onFechar={() => setQr(null)}>
+          <div className="ios-modal" style={{ padding: 24, textAlign: 'center' }}>
+            <h2 style={{ margin: '0 0 8px', fontSize: 17 }}>Parear WhatsApp</h2>
+            {buscandoQr && <p style={{ color: 'var(--color-text-secondary)' }}>Buscando o código...</p>}
+
+            {qr.erro && (
+              <p style={{ color: 'var(--color-text-secondary)', fontSize: 14, lineHeight: 1.6, textAlign: 'left' }}>
+                {qr.erro}
+              </p>
+            )}
+
+            {!buscandoQr && !qr.erro && <ImagemDoQr dados={qr} />}
+
+            <button className="ios-btn ios-btn-secondary" style={{ marginTop: 16 }}
+              onClick={() => setQr(null)}>Fechar</button>
+          </div>
+        </Sobreposicao>
+      )}
+
+      {toast && <Toast message={toast} />}
+    </div>
+  )
+}
+
+/**
+ * O provedor devolve o QR ora como imagem em base64, ora como o texto do
+ * código. Aceitar as duas formas evita uma tela em branco quando o formato
+ * muda de um provedor para outro — e mostrar o texto cru é melhor do que não
+ * mostrar nada, porque dá para gerar o código por fora.
+ */
+function ImagemDoQr({ dados }) {
+  const base64 = dados.qrcode ?? dados.qr ?? dados.base64 ?? dados.image ?? null
+  const texto = dados.code ?? dados.urlCode ?? dados.texto ?? null
+
+  if (base64) {
+    const src = String(base64).startsWith('data:') ? base64 : `data:image/png;base64,${base64}`
+    return (
+      <>
+        <img src={src} alt="QR Code para parear o WhatsApp"
+          style={{ width: 260, height: 260, objectFit: 'contain', margin: '8px auto', display: 'block' }} />
+        <p style={{ fontSize: 13, color: 'var(--color-text-secondary)', margin: 0 }}>
+          No celular: WhatsApp › Aparelhos conectados › Conectar aparelho.
+        </p>
+      </>
+    )
+  }
+
+  if (texto) {
+    return (
+      <>
+        <p style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
+          O provedor devolveu o código como texto, e não como imagem:
+        </p>
+        <code style={{ display: 'block', wordBreak: 'break-all', fontSize: 12, padding: 10,
+          background: 'var(--color-surface-secondary)', borderRadius: 8 }}>{texto}</code>
+      </>
+    )
+  }
+
+  return (
+    <p style={{ color: 'var(--color-text-secondary)', fontSize: 14 }}>
+      O provedor respondeu sem código. Se a sessão já estiver conectada, não há QR a mostrar.
+    </p>
+  )
+}
+
+function Sobreposicao({ children, onFechar }) {
+  return (
+    <div
+      className="ios-modal-overlay"
+      onClick={(e) => { if (e.target === e.currentTarget) onFechar() }}
+      style={{
+        display: 'block', position: 'fixed', inset: 0, zIndex: 1000,
+        overflowY: 'auto', background: 'rgba(0,0,0,0.45)', padding: '24px 16px',
+      }}
+    >
+      <div style={{ maxWidth: 420, margin: '0 auto' }} onClick={(e) => e.stopPropagation()}>
+        {children}
+      </div>
     </div>
   )
 }

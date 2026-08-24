@@ -30,8 +30,116 @@ export default function OrdemDeServicoCampo({ ordem, aoMudar, avisar }) {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <Checklist id={id} aoMudar={aoMudar} avisar={avisar} />
       <Fotos id={id} aoMudar={aoMudar} avisar={avisar} />
+      <Itens id={id} aoMudar={aoMudar} avisar={avisar} />
       <Assinatura ordem={ordem} aoMudar={aoMudar} avisar={avisar} />
     </div>
+  )
+}
+
+// ============================================================
+// ITENS E PEÇAS
+// ============================================================
+
+const dinheiro = (v) =>
+  `R$ ${Number(v ?? 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
+
+/**
+ * Peças e materiais gastos na ordem.
+ *
+ * `POST /service-orders/:id/items` existia desde o início e nenhuma tela a
+ * alcançava — o custo real da instalação (chicote, fusível, sirene, hora
+ * técnica) não tinha por onde ser lançado, e a OS só carregava o valor
+ * cobrado. Sem os itens, "quanto essa instalação custou" não tem resposta.
+ */
+function Itens({ id, aoMudar, avisar }) {
+  const [itens, setItens] = useState([])
+  const [novo, setNovo] = useState({ descricao: '', quantidade: '1', valor: '' })
+  const [salvando, setSalvando] = useState(false)
+
+  const carregar = useCallback(async () => {
+    try {
+      const { data } = await api.get(`/service-orders/${id}`)
+      setItens(data?.data?.items ?? [])
+    } catch { /* o painel continua util sem a lista */ }
+  }, [id])
+
+  useEffect(() => { void carregar() }, [carregar])
+
+  const total = itens.reduce((s, i) => s + Number(i.valor ?? 0) * Number(i.quantidade ?? 1), 0)
+
+  async function adicionar(e) {
+    e.preventDefault()
+    if (!novo.descricao.trim()) { avisar('Descreva o item.'); return }
+    setSalvando(true)
+    try {
+      await api.post(`/service-orders/${id}/items`, {
+        descricao: novo.descricao.trim(),
+        quantidade: Number(novo.quantidade) || 1,
+        valor: novo.valor === '' ? 0 : Number(novo.valor),
+      })
+      setNovo({ descricao: '', quantidade: '1', valor: '' })
+      await carregar()
+      aoMudar?.()
+    } catch (e2) {
+      avisar(e2.response?.data?.message ?? 'Falha ao adicionar o item.')
+    } finally { setSalvando(false) }
+  }
+
+  async function remover(item) {
+    try {
+      await api.delete(`/service-orders/${id}/items/${item.id}`)
+      await carregar()
+      aoMudar?.()
+    } catch (e) {
+      avisar(e.response?.data?.message ?? 'Falha ao remover.')
+    }
+  }
+
+  return (
+    <Bloco titulo="Itens e peças" acao={
+      <span style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
+        {itens.length ? dinheiro(total) : '—'}
+      </span>
+    }>
+      {itens.length === 0 && (
+        <p style={{ fontSize: 13, color: 'var(--color-text-secondary)', margin: '0 0 12px' }}>
+          Nada lançado. Sem os itens, o custo real da instalação não tem resposta.
+        </p>
+      )}
+
+      {itens.map((i) => (
+        <div key={i.id} style={{
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+          gap: 12, padding: '8px 0', borderBottom: '1px solid var(--color-separator)',
+        }}>
+          <span style={{ fontSize: 14, flex: 1 }}>
+            {i.descricao}
+            {Number(i.quantidade ?? 1) !== 1 && (
+              <span style={{ color: 'var(--color-text-secondary)' }}> × {i.quantidade}</span>
+            )}
+          </span>
+          <span style={{ fontSize: 14, fontVariantNumeric: 'tabular-nums' }}>
+            {dinheiro(Number(i.valor ?? 0) * Number(i.quantidade ?? 1))}
+          </span>
+          <button type="button" onClick={() => remover(i)}
+            style={{ border: 'none', background: 'none', color: '#FF3B30', fontSize: 12, cursor: 'pointer' }}>
+            Remover
+          </button>
+        </div>
+      ))}
+
+      <form onSubmit={adicionar} style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
+        <input className="ios-input" style={{ flex: '2 1 180px' }} placeholder="Peça ou serviço"
+          value={novo.descricao} onChange={(e) => setNovo({ ...novo, descricao: e.target.value })} />
+        <input className="ios-input" style={{ flex: '0 1 80px' }} type="number" min="1" placeholder="Qtd"
+          value={novo.quantidade} onChange={(e) => setNovo({ ...novo, quantidade: e.target.value })} />
+        <input className="ios-input" style={{ flex: '0 1 110px' }} type="number" step="0.01" min="0" placeholder="Valor un."
+          value={novo.valor} onChange={(e) => setNovo({ ...novo, valor: e.target.value })} />
+        <button type="submit" className="ios-btn ios-btn-secondary" disabled={salvando}>
+          {salvando ? '...' : 'Adicionar'}
+        </button>
+      </form>
+    </Bloco>
   )
 }
 

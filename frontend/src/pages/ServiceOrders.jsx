@@ -20,6 +20,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import api, { carregarTodos } from '../services/api'
 import PageHeader from '../components/PageHeader'
 import OrdemDeServicoCampo from '../components/OrdemDeServicoCampo'
+import SeletorComBusca from '../components/SeletorComBusca'
 import { Toast } from '../utils/ui'
 
 const TIPOS = [
@@ -128,6 +129,23 @@ export default function ServiceOrders() {
     if (!form?.client_id) return []
     return veiculos.filter((v) => String(v.client_id) === String(form.client_id))
   }, [veiculos, form?.client_id])
+
+  const opcoesDeCliente = useMemo(
+    () => clientes.map((c) => ({ valor: c.id, rotulo: c.nome, detalhe: c.cpf_cnpj || c.cidade || '' })),
+    [clientes]
+  )
+  const opcoesDeVeiculo = useMemo(
+    () => veiculosDoCliente.map((v) => ({
+      valor: v.id,
+      rotulo: v.placa || 'sem placa',
+      detalhe: [v.marca, v.modelo].filter(Boolean).join(' '),
+    })),
+    [veiculosDoCliente]
+  )
+  const opcoesDeInstalador = useMemo(
+    () => instaladores.map((i) => ({ valor: i.id, rotulo: i.nome, detalhe: i.telefone || '' })),
+    [instaladores]
+  )
 
   async function salvar(evento) {
     evento.preventDefault()
@@ -283,16 +301,16 @@ export default function ServiceOrders() {
                 </select>
               </Campo>
 
+              {/* Busca, e não lista rolável: são 110 clientes e 403 veículos em
+                  produção. Ver SeletorComBusca. */}
               <Campo rotulo="Cliente">
-                <select className="ios-input" required value={form.client_id}
-                  onChange={(e) => setForm({ ...form, client_id: e.target.value, vehicle_id: '' })}>
-                  <option value="">Selecione</option>
-                  {clientes.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.nome}{c.cpf_cnpj ? ` — ${c.cpf_cnpj}` : ''}
-                    </option>
-                  ))}
-                </select>
+                <SeletorComBusca
+                  obrigatorio
+                  itens={opcoesDeCliente}
+                  valor={form.client_id}
+                  aoEscolher={(v) => setForm({ ...form, client_id: v, vehicle_id: '' })}
+                  placeholder="Digite o nome ou o CPF/CNPJ"
+                />
               </Campo>
 
               <Campo rotulo="Veículo" ajuda={
@@ -300,24 +318,23 @@ export default function ServiceOrders() {
                   ? 'Este cliente não tem veículo cadastrado.'
                   : 'Só aparecem os veículos do cliente escolhido.'
               }>
-                <select className="ios-input" value={form.vehicle_id}
-                  disabled={!form.client_id}
-                  onChange={(e) => setForm({ ...form, vehicle_id: e.target.value })}>
-                  <option value="">Nenhum</option>
-                  {veiculosDoCliente.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.placa || 'sem placa'} — {v.marca ?? ''} {v.modelo ?? ''}
-                    </option>
-                  ))}
-                </select>
+                <SeletorComBusca
+                  itens={opcoesDeVeiculo}
+                  valor={form.vehicle_id}
+                  desabilitado={!form.client_id}
+                  aoEscolher={(v) => setForm({ ...form, vehicle_id: v })}
+                  placeholder="Digite a placa ou o modelo"
+                  vazio="Nenhum veículo deste cliente"
+                />
               </Campo>
 
               <Campo rotulo="Instalador">
-                <select className="ios-input" value={form.installer_id}
-                  onChange={(e) => setForm({ ...form, installer_id: e.target.value })}>
-                  <option value="">A definir</option>
-                  {instaladores.map((i) => <option key={i.id} value={i.id}>{i.nome}</option>)}
-                </select>
+                <SeletorComBusca
+                  itens={opcoesDeInstalador}
+                  valor={form.installer_id}
+                  aoEscolher={(v) => setForm({ ...form, installer_id: v })}
+                  placeholder="Digite o nome do instalador"
+                />
               </Campo>
 
               <Campo rotulo="Endereço do atendimento">

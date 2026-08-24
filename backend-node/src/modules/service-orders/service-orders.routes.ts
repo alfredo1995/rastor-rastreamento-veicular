@@ -23,6 +23,9 @@ serviceOrdersRouter.post('/service-orders/:id/finish', broad, ctrl.finish)
 serviceOrdersRouter.post('/service-orders/:id/cancel', supervisorAdmin, ctrl.cancel)
 
 serviceOrdersRouter.post('/service-orders/:id/items', broad, ctrl.addItem)
+// O id do item no CAMINHO. No corpo do DELETE ele dependia de o cliente HTTP
+// mandar body em DELETE, que varios nao mandam — mesmo caso das fotos.
+serviceOrdersRouter.delete('/service-orders/:id/items/:itemId', broad, ctrl.removeItem)
 serviceOrdersRouter.delete('/service-orders/:id/items', supervisorAdmin, ctrl.removeItem)
 
 serviceOrdersRouter.get('/service-orders/:id/checklist-modelo', broad, ctrl.checklistModelo)

@@ -13,6 +13,7 @@ import Cobrancas from './pages/Cobrancas'
 import Expenses from './pages/Expenses'
 import Cashflow from './pages/Cashflow'
 import Sellers from './pages/Sellers'
+import Comissoes from './pages/Comissoes'
 import Installers from './pages/Installers'
 import Users from './pages/Users'
 import SupportTickets from './pages/SupportTickets'
@@ -140,6 +141,7 @@ export default function App() {
 
         {/* Equipe */}
         <Route path="sellers" element={<Sellers />} />
+        <Route path="comissoes" element={<Comissoes />} />
         <Route path="installers" element={<Installers />} />
         <Route path="users" element={<Users />} />
 

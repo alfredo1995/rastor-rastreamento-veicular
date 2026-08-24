@@ -125,8 +125,10 @@ export const addItem: RequestHandler = async (req, res, next) => {
 }
 export const removeItem: RequestHandler = async (req, res, next) => {
   try {
-    const input = removeItemSchema.parse(req.body ?? {})
-    await svc.removeItem(Number(req.params.id), tid(req), input.item_id)
+    const itemId = req.params.itemId
+      ? Number(req.params.itemId)
+      : removeItemSchema.parse(req.body ?? {}).item_id
+    await svc.removeItem(Number(req.params.id), tid(req), itemId)
     success(res, null, 'Item removido.')
   } catch (e) { next(e) }
 }

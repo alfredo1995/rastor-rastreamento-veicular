@@ -4,7 +4,6 @@ import { errors } from '../../core/response.js'
 import { diasDeAtraso, hojeComoDia } from '../../core/dates.js'
 import { asaasConfigurado, emitirCobranca } from '../../services/billing/asaas-gateway.js'
 import { logger } from '../../utils/logger.js'
-import { statusCounts } from '../../core/status-counts.js'
 import { parametros } from '../empresa/empresa.parametros.js'
 
 const FILLABLE = [
@@ -40,6 +39,27 @@ export interface ListParams {
   vencimento_ate?: string
 }
 
+/**
+ * ATRASADO NAO E UM VALOR GRAVADO, E UMA DATA QUE PASSOU.
+ *
+ * A tela de Faturas tem o cartao "Atrasadas" desde sempre, e ele mostrava
+ * ZERO — porque nada no sistema escreve `status = 'atrasado'`. Ao mesmo tempo
+ * `GET /invoices/overdue` devolvia 26 faturas vencidas na base de producao,
+ * calculando por data. Duas leituras da mesma pergunta, uma delas sempre
+ * vazia, e o operador concluindo que nao ha inadimplencia nenhuma.
+ *
+ * Aqui o filtro passa a significar o mesmo que aquela rota. E `pendente`
+ * passa a EXCLUIR as vencidas: sem isso a mesma fatura entraria nos dois
+ * cartoes e a soma nao fecharia com o total, que e a primeira coisa que
+ * alguem confere quando desconfia do numero.
+ */
+function filtroDeSituacao(status: string | undefined, hoje: Date) {
+  if (!status) return empty
+  if (status === 'atrasado') return sql`AND inv.status = 'pendente' AND inv.vencimento < ${hoje}`
+  if (status === 'pendente') return sql`AND inv.status = 'pendente' AND inv.vencimento >= ${hoje}`
+  return sql`AND inv.status = ${status}`
+}
+
 export async function list(p: ListParams) {
   const tid = BigInt(p.tenantId)
   const search = p.search ? `%${p.search}%` : null
@@ -51,7 +71,8 @@ export async function list(p: ListParams) {
   const filterSearch = search
     ? sql`AND (UPPER(c.nome) LIKE UPPER(${search}) OR c.cpf_cnpj LIKE ${search})`
     : empty
-  const filterStatus = p.status ? sql`AND inv.status = ${p.status}` : empty
+  const hoje = hojeComoDia()
+  const filterStatus = filtroDeSituacao(p.status, hoje)
   const filterClient = p.client_id ? sql`AND inv.client_id = ${BigInt(p.client_id)}` : empty
   const filterDe = p.vencimento_de ? sql`AND inv.vencimento >= ${p.vencimento_de}` : empty
   const filterAte = p.vencimento_ate ? sql`AND inv.vencimento <= ${p.vencimento_ate}` : empty
@@ -73,9 +94,36 @@ export async function list(p: ListParams) {
       ORDER BY inv.vencimento DESC
       LIMIT ${p.per_page} OFFSET ${(p.page - 1) * p.per_page}
     `,
-    statusCounts(prisma, 'invoices', p.tenantId, ['pendente', 'pago', 'atrasado', 'cancelado']),
+    contarPorSituacao(p.tenantId, hoje),
   ])
   return { items, total, counts }
+}
+
+/**
+ * Contadores dos cartoes de filtro, com `atrasado` calculado por DATA.
+ *
+ * `statusCounts` agrupa pela coluna `status`, e por isso devolvia
+ * `atrasado: 0` para sempre. Uma consulta so, com CASE, evita quatro idas ao
+ * banco e mantem os numeros coerentes entre si.
+ */
+async function contarPorSituacao(tenantId: number, hoje: Date) {
+  const [linha] = await prisma.$queryRaw<Array<Record<string, bigint>>>`
+    SELECT
+      COUNT(*) AS todos,
+      SUM(CASE WHEN status = 'pago' THEN 1 ELSE 0 END) AS pago,
+      SUM(CASE WHEN status = 'cancelado' THEN 1 ELSE 0 END) AS cancelado,
+      SUM(CASE WHEN status = 'pendente' AND vencimento <  ${hoje} THEN 1 ELSE 0 END) AS atrasado,
+      SUM(CASE WHEN status = 'pendente' AND vencimento >= ${hoje} THEN 1 ELSE 0 END) AS pendente
+    FROM invoices WHERE tenant_id = ${BigInt(tenantId)}
+  `
+  const n = (v: unknown) => Number(v ?? 0)
+  return {
+    todos: n(linha?.todos),
+    pago: n(linha?.pago),
+    cancelado: n(linha?.cancelado),
+    atrasado: n(linha?.atrasado),
+    pendente: n(linha?.pendente),
+  }
 }
 
 export async function findOrFail(id: number, tenantId: number) {

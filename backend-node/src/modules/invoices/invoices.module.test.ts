@@ -34,6 +34,39 @@ describe('faturas — regras do modulo', () => {
     }
   })
 
+  it('o cartao "Atrasadas" conta o mesmo que a rota /overdue', async () => {
+    // O cartao mostrava ZERO enquanto `/invoices/overdue` devolvia 26, porque
+    // ele agrupava pela coluna `status` e NADA no sistema escreve 'atrasado'.
+    // O operador lia "nenhuma fatura atrasada" com a base cheia delas.
+    const [lista, overdue] = await Promise.all([
+      api.get('/api/invoices?per_page=1'),
+      api.get('/api/invoices/overdue'),
+    ])
+    expect(lista.status).toBe(200)
+    expect(lista.json.meta.counts.atrasado).toBe((itensDa(overdue.json) as unknown[]).length)
+  })
+
+  it('filtrar por atrasado devolve so o que ja venceu', async () => {
+    const r = await api.get('/api/invoices?status=atrasado&per_page=100')
+    expect(r.status).toBe(200)
+    const hoje = hojeComoDia()
+    const itens = itensDa(r.json) as Array<{ status: string; vencimento: string | null }>
+    expect(itens.length).toBeGreaterThan(0)
+    for (const f of itens) {
+      expect(f.status).toBe('pendente')
+      expect(diaDaColunaDate(f.vencimento!).getTime()).toBeLessThan(hoje.getTime())
+    }
+  })
+
+  it('os cartoes somam o total, sem contar a mesma fatura duas vezes', async () => {
+    // `pendente` passou a excluir as vencidas. Se as duas contassem a mesma
+    // linha, a soma estouraria o total — e conferir a soma e a primeira coisa
+    // que alguem faz quando desconfia do numero.
+    const { json } = await api.get('/api/invoices?per_page=1')
+    const c = json.meta.counts
+    expect(c.pago + c.pendente + c.atrasado + c.cancelado).toBe(c.todos)
+  })
+
   it('nao cobra multa nem juros de fatura que vence hoje', async () => {
     // Regressao do bug de dia civil: o corte em meia-noite local marcava a
     // fatura do proprio dia como atrasada e aplicava encargos.

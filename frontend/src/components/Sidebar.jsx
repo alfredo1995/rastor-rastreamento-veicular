@@ -150,6 +150,7 @@ const tenantSections = [
     title: 'Equipe',
     items: [
       { path: '/sellers', icon: 'VE', label: 'Vendedores' },
+      { path: '/comissoes', icon: 'CM', label: 'Comissões' },
       { path: '/installers', icon: 'IN', label: 'Instaladores' },
       { path: '/users', icon: 'US', label: 'Usuários' },
     ]
