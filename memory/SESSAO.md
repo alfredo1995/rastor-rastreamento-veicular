@@ -4,6 +4,124 @@ description: Estado da conversa, mudancas recentes, proximos passos pendentes. A
 type: project
 ---
 
+# Sessao 2026-08-24 (tarde) - A OS de campo, comparada com o sistema do Wiliam
+
+## O pedido
+
+Duas coisas: um relatorio de em que modulos mexemos, e usar o sistema antigo
+(`TESTE_WILIAM`, PHP/AdminLTE, copia em Downloads) como base para descobrir o
+que falta. Depois: "vai atacando bloco por bloco".
+
+Relatorio publicado em
+https://claude.ai/code/artifact/a9af1ce5-de06-486c-bedb-9d85e9d0ea43
+
+## O que a comparacao revelou, e nao era o esperado
+
+O RASTOR e maior que o legado em quase tudo — 54 modulos contra ~30 tabelas.
+**O legado ganha em UM lugar so, e e o chao de fabrica da instalacao.** Das
+nove lacunas encontradas, quatro sao o mesmo momento: o tecnico, na rua,
+terminando o servico.
+
+E isso casou com a contagem do git: **a frente Operacional levou 4 commits em
+cinco meses** (service-orders, agenda, installers, installation-points, mais as
+duas telas). E a menos tocada do sistema. As outras: arquitetura 42,
+sincronismo 34, observabilidade 28, cadastro da empresa 21, cobranca 15.
+
+**A licao de metodo:** a contagem por pasta apontou o buraco antes da leitura
+do codigo apontar. Frente que ninguem toca nao chama atencao justamente porque
+nao gera defeito — ninguem a usa.
+
+## Quatro defeitos que so a comparacao revelou
+
+1. **O check-list do aplicativo era decoracao.** O tecnico marcava 11 itens, o
+   app contava os pendentes, avisava — e concluia mandando so observacao e
+   assinatura. O que ele marcou nunca saiu do aparelho.
+2. **`exigir_checklist`, `minimo_fotos` e `exigir_assinatura_cliente`
+   apareciam na tela, eram gravados, e `grep -rn` achava TRES ocorrencias — as
+   tres no proprio catalogo.** Ninguem os lia. Exatamente a armadilha que o
+   CLAUDE.md descreve para credencial de gateway, em outro modulo.
+3. **Dois caminhos para concluir a mesma OS**, com resultados diferentes no
+   banco. Nenhum teste apontava porque cada rota era testada contra si mesma.
+4. **"Bloqueio automatico" nao bloqueia nada** — so muda o status do cliente
+   para `inadimplente` no CRM. Nenhum comando sai para o rastreador. (Ainda em
+   aberto; e o bloco 4 da fila.)
+
+## Bloco 1 — entregue e no ar
+
+`c9c4f72` (backend + app) e `ab80205` (tela web), publicados as 12:15 BRT.
+
+- **Check-list com modelo por forma do veiculo**, com os itens do legado na
+  mesma ordem e nos mesmos grupos. O grupo nao e enfeite: na moto "Seta lado
+  direito" aparece duas vezes, frente e traseira, e sem ele as duas linhas
+  ficam identicas no comprovante.
+- **Tres estados, e nao dois.** O legado juntava "nao funciona" e "inexistente"
+  num valor so. Um carro SEM farol de neblina nao tem defeito; um COM farol
+  queimado tem — e e essa a diferenca que se discute em disputa por avaria
+  preexistente. O terceiro estado coube no SMALLINT que a coluna ja era: zero
+  migracao.
+- **Foto e assinatura viraram ARQUIVO**, servidos pela API e negados pelo
+  nginx em `/uploads/ordens/`. A foto mostra ONDE o rastreador foi escondido.
+- **Tela de OS refeita**: pedia ID Cliente, ID Veiculo e ID Instalador como
+  numeros crus, em 33 linhas. Era a unica tela do sistema que ainda fazia isso.
+
+Colunas novas: `service_orders.assinatura_nome`, `service_orders.checklist_forma`,
+`service_order_checklists.chave` — todas anulaveis, o push deu conta.
+
+## O que ficou faltando no bloco 1, e por que
+
+**A captura de foto e de assinatura no aplicativo do tecnico.** O backend
+aceita as duas e a tela web faz as duas; o app RN precisa de dependencia nativa
+(`expo-image-picker` para a camera, e algo com canvas para a assinatura), o que
+exige `expo install` + build novo — e nao da para conferir daqui rodando. O app
+mostra um aviso escrito dizendo que a assinatura desenhada ainda nao e
+capturada, em vez de fingir que o nome digitado e uma assinatura.
+
+## Duas armadilhas encontradas de raspao
+
+- **`tools/schema-to-postgres.mjs` recusava converter o schema inteiro** por
+  causa de `@db.UnsignedTinyInt`, que a tabela de regras nao conhecia. O
+  sintoma ("atributos sem equivalente tratado") faz concluir que o gerador nao
+  serve, e leva a editar `schema.postgres.prisma` a mao — que e o que o
+  cabecalho dele manda nao fazer. Corrigido.
+- **Mas rodar o gerador APAGA comentarios que so existem no arquivo gerado** —
+  entre eles a nota sobre `users_email_lower_key`, que o push desfaz. Alguem os
+  escreveu a mao ao longo do tempo. Por isso as tres colunas desta entrega
+  foram postas a mao nos dois schemas, e o gerador **continua nao podendo ser
+  rodado** ate esses comentarios migrarem para `schema.prisma`. Fica anotado.
+
+## Verificacao
+
+Suite 74 arquivos / 1060 testes verde; lint 0 erros / 208 avisos (no teto).
+Antes do deploy: nenhum arquivo existia so na VPS (ninguem publicou por fora),
+backup do banco (73 tabelas), imagem anterior marcada `rastor-api:antes-os-campo`.
+Depois: `deploy.sh` inteiro, 3 colunas conferidas no banco de producao, rotas
+compiladas conferidas dentro da imagem, painel servindo `index-DCqULUnJ.js`,
+vigia ok, vizinhos do host 200.
+
+**O A/B que provou o nginx:** um arquivo em `/uploads/prova/` responde 200 e um
+arquivo igual em `/uploads/ordens/` responde 404. Sem o par, o 404 seria
+indistinguivel de "arquivo nao existe" — e o `rastor-web` de fato precisou de
+`nginx -s reload`, porque a conf e volume e o container estava de pe ha 4 dias.
+
+**A armadilha do 401:** conferir rota nova por `curl` nao funciona neste modulo.
+`serviceOrdersRouter.use('/service-orders', requireAuth)` responde 401 para
+QUALQUER caminho sob o prefixo, inclusive um inventado. O controle inventado
+tambem deu 401 — a prova veio de listar as rotas compiladas dentro do conteiner.
+
+## Fila combinada (o que vem por bloco)
+
+2. Unificar os dois `finish` — **feito junto do bloco 1**.
+3. Refazer a tela de OS — **feito junto do bloco 1**.
+4. Decidir o bloqueio: manda comando de verdade (e ai precisa de catalogo de
+   comando por modelo de rastreador, que o legado tem) ou muda o nome.
+5. Ligar as rotas orfas baratas: QR do WhatsApp, historico de envio,
+   assinaturas em Cobrancas, ranking e comissoes de vendedor, faturas
+   vencidas, saldo de placa.
+6. Exportar planilha nas listagens (o legado exporta seis; nos so importamos).
+7. Termos de servico e LGPD.
+
+---
+
 # Sessao 2026-08-24 - O teste geral: da para entregar ao cliente final?
 
 ## O pedido
