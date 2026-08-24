@@ -159,6 +159,48 @@ Exercitada contra os dois defeitos originais plantados de volta: reprovou os
 dois, e voltou a passar ao reverter. Sem isso, "9 testes passando" seria
 indistinguivel de "nao sei olhar".
 
+## Foto e assinatura no aplicativo — o grupo 1 fechado
+
+`54f1b32`. **Nao foi publicado, e nao ha o que publicar:** fora de `mobile/`, so
+entraram testes. Chega ao tecnico com build novo do app.
+
+- **`expo-image-picker`** para camera e galeria. A galeria fica porque
+  instalacao em subsolo perde conexao.
+- **A assinatura nao trouxe uma terceira biblioteca.** `react-native-svg`
+  desenha e nao exporta bitmap; o caminho comum seria `react-native-view-shot`,
+  nativa, so para fotografar uma View. Como os pontos ja estao em memoria,
+  `lib/png.ts` rasteriza e encoda o PNG em JavaScript puro, com blocos deflate
+  NAO comprimidos (nao ha zlib no RN).
+- **1 bit por pixel, e nao 8.** Sem compressao o tamanho E o numero de pixels:
+  medido, 850x450 em 8 bits deu 383 KB; em 1 bit, 48 KB. A assinatura e preta
+  no branco, sem meio-tom a preservar.
+
+### Como verificar codigo que nao da para executar
+
+Nao consigo rodar o app daqui, e `tsc` limpo nao prova que um traco vira
+imagem. O que substituiu isso, em ordem de forca:
+
+1. **Implementacao independente como juiz.** O `zlib` do Node descompacta o
+   IDAT que eu montei a mao. Se os bytes voltam identicos, o fluxo zlib, o
+   Adler-32 e os CRC-32 estao certos. Nenhuma asserção minha sobre o meu
+   proprio codigo teria esse valor.
+2. **Olhar o resultado.** Um gesto simulado gerou um PNG que eu abri: traco
+   continuo, laco fechado, sem pontilhado. Foi assim que descobri o tamanho de
+   383 KB, que nenhum teste teria reclamado.
+3. **Juntar as duas metades.** Um teste manda o PNG do APP pela rota real e
+   confere byte a byte o que chegou ao disco. Os dois lados foram escritos
+   separados; sem esse teste, a primeira assinatura de verdade seria a primeira
+   vez que eles se falariam.
+
+O teste vive no backend e importa do mobile porque **e aqui que ha CI**, e
+codigo que gera prova nao pode ser a unica parte do sistema sem verificacao.
+
+### Detalhe que quase passou
+
+O plugin do image-picker pede **RECORD_AUDIO** por causa do suporte a video. O
+app so tira foto. Foi para `blockedPermissions`: permissao sensivel que nao se
+usa atrasa revisao de loja e assusta quem instala.
+
 ## Fila combinada (o que vem por bloco)
 
 2. Unificar os dois `finish` — **feito junto do bloco 1**.
