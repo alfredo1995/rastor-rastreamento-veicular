@@ -372,6 +372,70 @@ vez que escape de shell corrompe regex nesta base (a primeira foi o byte 0x08
 da v6.6.3). **Edicao de regex agora vai por script em arquivo, nunca por
 `node -e` ou `sed` inline.**
 
+## Os 26 parametros orfaos — `9a01fae` e `b5b209c`, no ar as 20:40
+
+Lista de orfaos conhecidos: **vazia**. 18 ganharam comportamento, 10 viraram
+`uso: 'documento'`, 1 foi retirado.
+
+### A licao que vale mais que os 26
+
+**`gerar_fatura_automatica` tinha padrao `false`.** Inofensivo enquanto NADA
+lia o campo. No instante em que a regra foi ligada, esse mesmo padrao PARARIA o
+faturamento de todas as empresas — sem fatura nao ha cobranca, e ninguem
+descobre ate o mes fechar.
+
+O mesmo valia para `permitir_pagamento_parcial` (recusaria baixas que hoje
+passam — e quebrou um teste existente ao ser ligado, que foi como eu descobri)
+e `dias_antecedencia_geracao` (atrasaria o faturamento em quatro dias).
+
+> **Ligar um parametro esquecido nao pode mudar o comportamento de quem nunca o
+> configurou.** O padrao tem de descrever o que o sistema JA FAZ.
+
+Virou guarda: o que governa rotina nasce no estado de hoje; o que AVISA alguem
+de fora nasce desligado.
+
+### O limite da guarda de "parametro lido"
+
+`dia_vencimento_padrao` NAO aparecia como orfao — a chave era mencionada em
+`variaveisDaEmpresa`. E o worker de faturas continuava fixando o dia 10: a
+empresa configurava vencimento no dia 5 e a fatura saia no 10, todo mes.
+
+**A guarda prova que alguem SABE que o campo existe, nao que alguem o
+RESPEITA.** Por isso nasceu `parametros-em-uso.test.ts`, que cobre o
+comportamento dos que mais doem se pararem de valer.
+
+### A promessa que era falsa
+
+O cabecalho de `variaveisDaEmpresa` dizia que "quando um campo novo entrar no
+cadastro, a variavel correspondente aparece no contrato sem ninguem lembrar de
+atualizar duas listas". Havia uma lista de 26 chaves escrita a mao ali dentro.
+Agora expoe TODA chave do catalogo — e um teste impede que a lista a mao volte,
+porque `uso: 'documento'` so vale enquanto isso for verdade.
+
+### Dois defeitos meus, pegos por teste
+
+1. O desconto por pontualidade nunca era aplicado: eu derivava a antecedencia
+   de `-diasAtraso`, e `diasDeAtraso` TRAVA EM ZERO para vencimento futuro.
+   Nada quebrava; a fatura so saia com o valor cheio.
+2. O comentario dizia que o disparo manual de faturas continuava valendo, e o
+   codigo barrava os dois no mesmo lugar. Encontrado ao conferir producao
+   ANTES de publicar — nao por teste.
+
+### O que foi RETIRADO
+
+`exigir_geolocalizacao`. Prometia exigencia que o sistema nao consegue cumprir:
+sem coluna de coordenada, sem captura no app, sem captura na tela. O caminho de
+volta ficou escrito no lugar dele.
+
+### Verificacao em producao
+
+Nenhuma fatura criada sozinha (worker de faturas segue `ligado:false`), nenhum
+`tenant_parametros` gravado, entao tudo cai nos padroes novos — que sao os
+comportamentos de sempre. Backup antes, imagem marcada `rastor-api:antes-orfaos`.
+
+Teto do lint baixou de 208 para 207: folga no teto e espaco para aviso novo
+entrar sem ninguem ver.
+
 ## Fila combinada (o que vem por bloco)
 
 2. Unificar os dois `finish` — **feito junto do bloco 1**.
@@ -383,7 +447,7 @@ da v6.6.3). **Edicao de regex agora vai por script em arquivo, nunca por
 6. Exportar planilha nas listagens — **feito**. Disparo em massa — **feito**.
 7. Termos de servico e LGPD — **a parte de engenharia esta feita**. O que resta depende de advogado, e o dono pediu para pular.
 
-**Em aberto, herdado do bloco 4:** o catalogo de comando por modelo de
+**Em aberto:** o catalogo de comando por modelo de
 rastreador (que o legado tem) so faz sentido no dia em que corte de motor
 ganhar tela. Nao foi feito, e nao esta faltando — esta adiado por decisao.
 
