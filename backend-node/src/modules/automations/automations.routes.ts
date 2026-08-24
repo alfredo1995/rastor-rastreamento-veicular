@@ -122,7 +122,7 @@ automationsRouter.post('/automations/generate-invoices', async (req, res, next) 
     const { tenantId } = tid(req)
     // Mesma regra do job diario `faturas-recorrentes`. A consulta e que garante
     // a idempotencia: clicar duas vezes no mesmo mes nao gera nada na segunda.
-    const r = await gerarFaturasDoTenant(tenantId)
+    const r = await gerarFaturasDoTenant(tenantId, { manual: true })
     success(res, { faturas_geradas: r.geradas, vencimento: r.vencimento }, `Geradas ${r.geradas} fatura(s) recorrente(s).`)
   } catch (e) { next(e) }
 })

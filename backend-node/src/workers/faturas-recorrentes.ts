@@ -31,15 +31,15 @@ export interface ResultadoDasFaturas {
 }
 
 /**
- * Gera as faturas do mes corrente para uma empresa.
- *
- * Vencimento no dia 10 do mes corrente, como sempre foi. Quem gera depois do
- * dia 10 recebe fatura ja vencida — comportamento herdado, preservado de
- * proposito: a mensalidade daquele mes existe mesmo que a geracao atrase, e a
- * regua de cobranca depende dessa data para saber ha quanto tempo esta aberta.
- */
-/**
  * O dia do vencimento no mes corrente.
+ *
+ * Era o dia 10 escrito no codigo, "como sempre foi". Passou a sair de
+ * `dia_vencimento_padrao`, que estava no cadastro desde a v6.3.0 e ninguem
+ * lia — a empresa configurava o dia 5 e a fatura vencia no 10, todo mes.
+ *
+ * Quem gera depois do dia do vencimento recebe fatura ja vencida, e isso
+ * continua de proposito: a mensalidade daquele mes existe mesmo que a geracao
+ * atrase, e a regua depende dessa data para saber ha quanto tempo esta aberta.
  *
  * Preso entre 1 e 28: com 30 ou 31 em fevereiro, o `Date` avanca para marco
  * sozinho e a fatura do mes sai vencendo no mes seguinte.
@@ -49,13 +49,19 @@ function vencimentoDoMes(hoje: Date, diaConfigurado: unknown): Date {
   return new Date(hoje.getFullYear(), hoje.getMonth(), dia)
 }
 
-/** Por que NAO gerar agora, ou `null` para gerar. */
+/**
+ * Por que NAO gerar agora, ou `null` para gerar.
+ *
+ * `manual: true` pula as duas travas de propósito: elas governam a ROTINA que
+ * roda sozinha. Quem clicou em "Executar" na tela de Automacoes esta pedindo
+ * explicitamente — barrar seria transformar uma preferencia sobre automacao em
+ * proibicao de trabalhar.
+ */
 function motivoParaNaoGerar(
-  cfg: Record<string, unknown>, hoje: Date, vencimento: Date
+  cfg: Record<string, unknown>, hoje: Date, vencimento: Date, manual: boolean
 ): string | null {
-  // A empresa pode nao querer geracao automatica — e ate aqui nao havia como
-  // dizer isso. O botao manual da tela de Automacoes continua valendo: o que
-  // este parametro governa e a rotina que roda sozinha.
+  if (manual) return null
+
   if (cfg.gerar_fatura_automatica === false) return 'geracao automatica desligada'
 
   // Janela de antecedencia: com ela, a fatura nao nasce no dia 1 para ficar
@@ -71,7 +77,10 @@ function motivoParaNaoGerar(
     : null
 }
 
-export async function gerarFaturasDoTenant(tenantId: number): Promise<ResultadoDasFaturas> {
+export async function gerarFaturasDoTenant(
+  tenantId: number,
+  opcoes: { manual?: boolean } = {}
+): Promise<ResultadoDasFaturas> {
   const id = BigInt(tenantId)
   const hoje = new Date()
   const inicioDoMes = new Date(hoje.getFullYear(), hoje.getMonth(), 1)
@@ -91,7 +100,7 @@ export async function gerarFaturasDoTenant(tenantId: number): Promise<ResultadoD
   ])
 
   const vencimento = vencimentoDoMes(hoje, cfg.dia_vencimento_padrao)
-  const recusa = motivoParaNaoGerar(cfg, hoje, vencimento)
+  const recusa = motivoParaNaoGerar(cfg, hoje, vencimento, opcoes.manual === true)
   if (recusa) return { tenant_id: tenantId, geradas: 0, vencimento: null, motivo: recusa }
 
   const clientes = await prisma.$queryRaw<Array<{
