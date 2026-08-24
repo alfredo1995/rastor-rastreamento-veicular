@@ -46,13 +46,26 @@ async function gravarSmtp(campos: Record<string, unknown>) {
 describe('diagnostico de integracao — ativa nao quer dizer usavel', () => {
   const base = { url: null, usuario: null, api_key: null, token: null, senha: null, config_extra: null }
 
-  it('acusa o WhatsApp sem token, que e a linha que existia em producao', () => {
-    // Linha real: tipo whatsapp, status ativo, url vazia, sem token. A tela
-    // dizia "configurado" porque o SAFE_SELECT esconde o segredo e sobra so o
-    // status. Nenhuma mensagem sairia dali.
+  it('acusa o WhatsApp ativo e sem credencial nenhuma', () => {
+    // Sem `api_key` e sem `token` nao ha o que tentar, e a tela precisa dizer
+    // isso — ate aqui ela so via `status`, e `ativo` virava "configurado".
     const d = diagnosticarIntegracao({ ...base, tipo: 'whatsapp', url: '' })
     expect(d.completa).toBe(false)
     expect(d.falta).toContain('token')
+  })
+
+  it('aceita o token gravado em api_key — o campo que me enganou na auditoria', () => {
+    // A unica integracao de producao (ZapMax, empresa 1) tem a credencial em
+    // `api_key` e a coluna `token` vazia. Olhando so `token`, conclui que ela
+    // estava inerte; ela funciona. Se este diagnostico repetisse o meu erro,
+    // marcaria como incompleta uma integracao boa e poria alerta na tela de
+    // quem nao tem nada para resolver.
+    const d = diagnosticarIntegracao({
+      ...base, tipo: 'whatsapp', api_key: 'token-do-zapmax', url: '',
+      config_extra: JSON.stringify({ provedor: 'zapmax' }),
+    })
+    expect(d.completa).toBe(true)
+    expect(d.falta).toEqual([])
   })
 
   it('cobra a URL do WPPConnect e NAO cobra a do ZapMax', () => {

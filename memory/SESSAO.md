@@ -153,17 +153,33 @@ nao conhecia o tipo — respondia "teste nao implementado".
    antiga: **o teste aprovaria a senha nova exercitando a velha.** A senha
    entrou na chave como impressao sha256.
 
-### "Ativa" nao queria dizer "usavel"
+### "Ativa" nao queria dizer "usavel" — e eu mesmo cai na armadilha
 
-A linha de producao com `tipo=whatsapp`, ativa, URL vazia e sem token aparecia
-como **"configurado"** — porque o `SAFE_SELECT` esconde os segredos e sobra so
-o status. (Correcao do laudo: essa linha e do tenant **1**, a Demo; o tenant 2
-nao tem integracao nenhuma.)
+`SAFE_SELECT` esconde os segredos, e com razao. So que sobrava para a tela
+apenas `status`: linha ativa SEM credencial e linha ativa funcionando chegavam
+identicas, e as duas viravam "configurado".
 
-`diagnosticarIntegracao` decide por tipo, a listagem devolve `completa` e
-`falta` — **nomes de campo, nunca valores** — e o cartao diz "incompleta:
-falta token". Tipo nao modelado devolve `null`, e nao `false`: chutar poria
-alerta vermelho numa integracao possivelmente perfeita.
+**A prova de que isso engana fui eu.** Auditando producao, olhei a coluna
+`token` da unica integracao cadastrada, vi vazia, e escrevi no laudo que havia
+"um WhatsApp ativo e inerte". **Errado.** O token daquela linha mora em
+`api_key` — o outro campo que `clienteDoProvedor` aceita — e ela funciona
+(ZapMax, empresa 1, sem URL porque o ZapMax tem endereco fixo). Eu tinha lido
+metade do criterio, que e exatamente o que a tela fazia.
+
+Conferido na tela depois do deploy: o cartao mostra **ZapMax Brasil** em verde,
+com token. Correto.
+
+O que continua verdadeiro, e e o que importa: **a empresa 2 — a dos 403
+veiculos — nao tem integracao nenhuma.** Ha UMA linha em toda a base, e ela e
+da Demo.
+
+`diagnosticarIntegracao` guarda o criterio INTEIRO num lugar so, ao lado de
+quem monta o cliente, em vez de ser reinventado em cada tela. A listagem
+devolve `completa` e `falta` — **nomes de campo, nunca valores**. Tipo nao
+modelado devolve `null`, e nao `false`: chutar poria alerta vermelho numa
+integracao possivelmente perfeita.
+
+Ha teste para o caso que me enganou: token em `api_key` conta como credencial.
 
 Os segredos entram na CONSULTA e nao saem na RESPOSTA. Ha teste so para isso:
 devolver a linha inteira por descuido vazaria as credenciais de maior valor do

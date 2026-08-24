@@ -51,11 +51,21 @@ const SELECT_COM_SEGREDO = { ...SAFE_SELECT, api_key: true, token: true, senha: 
  * A integracao esta usavel, ou so parece estar?
  *
  * ─── O caso que motivou ───────────────────────────────────────────────
- * Em producao havia uma linha `tipo=whatsapp`, `status=ativo`, com a URL em
- * branco e sem token. A tela mostrava **"configurado"** — porque `SAFE_SELECT`
- * esconde os segredos e sobra so o status, que dizia "ativo". Nenhuma mensagem
- * sairia por ali. Integracao ativa e inerte e pior que integracao ausente:
- * ausente a pessoa cadastra, "configurada" ela confia.
+ * `SAFE_SELECT` esconde os segredos, e com razao. So que sobrava para a tela
+ * apenas `status`: uma linha `ativo` sem credencial e uma linha `ativo`
+ * funcionando chegavam IDENTICAS, e as duas viravam "configurado".
+ *
+ * A prova de que isso engana veio de um jeito constrangedor, em 24/08/2026.
+ * Auditando producao, olhei a coluna `token` da unica integracao cadastrada,
+ * vi que estava vazia e conclui que a empresa tinha um WhatsApp ativo e
+ * inerte. **Estava errado**: o token daquela linha mora em `api_key`, que e o
+ * outro campo que `clienteDoProvedor` aceita, e a integracao funciona. Eu
+ * tinha lido metade do criterio.
+ *
+ * E exatamente o que a tela fazia — decidir por um pedaco da regra — so que a
+ * tela nao tem como conferir no banco. Por isso o criterio passou a viver
+ * AQUI, ao lado de quem monta o cliente, em vez de ser reinventado em cada
+ * lugar que precisa da resposta.
  *
  * Devolve `null` — e nao `false` — para tipo que este arquivo nao modela.
  * Chutar "incompleta" para um tipo desconhecido poria um alerta vermelho numa
