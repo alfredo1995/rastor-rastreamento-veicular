@@ -147,9 +147,35 @@ fi
 
 # Um backup que so existe na mesma maquina do banco protege contra erro humano,
 # nao contra perda da maquina. Copie para fora tambem.
+#
+# ─── Por que a falha aqui e CONTADA, e nao fatal ──────────────────────
+# Antes era `scp ... && echo ok`, com `set -e` ligado. Um scp que falhasse
+# derrubava o script NESTE ponto — antes da limpeza dos antigos e antes do
+# relatorio final de falhas. Ou seja: o destino fora do ar apagava do log
+# justamente a linha que diria quantos backups falharam, e os dumps velhos
+# paravam de ser removidos em silencio, ate o disco reclamar.
+#
+# O dump local ja esta salvo quando chegamos aqui. Perder a copia de fora e
+# grave e precisa gritar, mas nao e motivo para abandonar o resto da rotina.
+#
+# ─── Por que nao se apaga nada do outro lado ──────────────────────────
+# A limpeza abaixo vale so para `$DESTINO`, que e local. Apagar no destino
+# exigiria interpretar `$BACKUP_REMOTO` como host:caminho e rodar um `find
+# -delete` remoto a partir de uma string do `.env` — se ela estiver errada, o
+# `find` apaga no lugar errado, e essa e a classe de erro que nao tem volta.
+# O custo de nao apagar e conhecido e pequeno: ~256 KB por dia, uns 90 MB por
+# ano. Fica declarado aqui em vez de virar surpresa.
 if [ -n "${BACKUP_REMOTO:-}" ] && [ -n "$ULTIMO_ARQUIVO" ]; then
   echo "enviando para $BACKUP_REMOTO"
-  scp -q "$DESTINO"/*-"$CARIMBO".sql.gz "$BACKUP_REMOTO/" && echo "copia remota ok"
+  # `-o BatchMode=yes` explicito: se a chave nao servir, o scp falha na hora em
+  # vez de esperar por uma senha que ninguem vai digitar num cron.
+  if scp -q -o BatchMode=yes "$DESTINO"/*-"$CARIMBO".sql.gz "$BACKUP_REMOTO/"; then
+    echo "copia remota ok"
+  else
+    echo "ERRO: a copia remota para $BACKUP_REMOTO falhou." >&2
+    echo "       O backup LOCAL existe; o de FORA da maquina, nao." >&2
+    FALHAS=$((FALHAS + 1))
+  fi
 fi
 
 APAGADOS="$(find "$DESTINO" \( -name 'rastor-*.sql.gz' -o -name 'rastor-pg-*.sql.gz' \) -mtime "+$MANTER_DIAS" -print -delete | wc -l)"
