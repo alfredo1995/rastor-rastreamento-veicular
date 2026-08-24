@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef } from 'react'
 import useCrud from '../hooks/useCrud'
 import useJanelaVirtual from '../hooks/useJanelaVirtual'
-import api from '../services/api'
+import api, { carregarTodos } from '../services/api'
+import { baixarCsv } from '../utils/planilha'
 import PageHeader from './PageHeader'
 import StatusFilterCards from './StatusFilterCards'
 import FacetFilters from './FacetFilters'
@@ -147,6 +148,7 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
   }
   const [dynamicOptions, setDynamicOptions] = useState({})
   const [toastMsg, setToastMsg] = useState('')
+  const [exportando, setExportando] = useState(false)
   // Opcoes dos seletores de valor (fabricante, modelo...), com contagem.
   const [facetOptions, setFacetOptions] = useState({})
   const [facetsLoading, setFacetsLoading] = useState(false)
@@ -421,6 +423,43 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
   // Verifica se a coluna status existe nas columns (para mostrar select no form)
   const hasStatusColumn = columns.some(c => c.key === 'status')
 
+  /**
+   * Exporta a listagem INTEIRA, e não a página que está na tela.
+   *
+   * Exportar 20 de 403 linhas seria a pior das duas opções: o arquivo abre,
+   * parece completo, e falta o resto. `carregarTodos` pagina de 100 em 100
+   * respeitando o teto da API — pedir `per_page=500` devolve 422.
+   *
+   * Os filtros ativos vão junto: quem filtrou "Atrasadas" e clicou em exportar
+   * espera as atrasadas, não a base toda.
+   */
+  async function exportar() {
+    setExportando(true)
+    try {
+      const linhas = await carregarTodos(endpoint, {
+        params: {
+          ...(crud.filters?.status && crud.filters.status !== 'todos' ? { status: crud.filters.status } : {}),
+          ...(crud.search ? { search: crud.search } : {}),
+        },
+      })
+      if (!linhas.length) { setToastMsg('Nada para exportar com os filtros atuais.'); return }
+      baixarCsv(
+        title,
+        columns.map(c => ({
+          chave: c.key,
+          rotulo: c.label ?? c.key,
+          // `money` e `date` já formatam na tela; a planilha usa o valor cru,
+          // que é o que o Excel soma e o que o importador aceita de volta.
+          formatar: (v) => (v && typeof v === 'object' ? JSON.stringify(v) : v),
+        })),
+        linhas
+      )
+      setToastMsg(`${linhas.length} linha(s) exportada(s).`)
+    } catch (e) {
+      setToastMsg(e.response?.data?.message ?? 'Não foi possível exportar.')
+    } finally { setExportando(false) }
+  }
+
   return (
     <div>
       {pageIcon ? (
@@ -431,9 +470,12 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
           color={pageColor || 'blue'}
           // Sem acao nenhuma o `right` continua nulo: uma div vazia aqui
           // mudaria o espacamento de todas as telas somente-leitura.
-          right={(headerActions || !readOnly) && (
+          right={(
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
               {typeof headerActions === 'function' ? headerActions({ recarregar: recarregarTudo }) : headerActions}
+              <button className="ios-btn ios-btn-secondary" disabled={exportando} onClick={exportar}>
+                {exportando ? 'Exportando...' : 'Exportar'}
+              </button>
               {!readOnly && (
                 <button className="ios-btn ios-btn-primary" onClick={openCreate}>+ Novo</button>
               )}

@@ -19,6 +19,7 @@ import Users from './pages/Users'
 import SupportTickets from './pages/SupportTickets'
 import Contracts from './pages/Contracts'
 import WhatsApp from './pages/WhatsApp'
+import WhatsAppMassa from './pages/WhatsAppMassa'
 import Sms from './pages/Sms'
 import Asaas from './pages/Asaas'
 import Fiscal from './pages/Fiscal'
@@ -134,6 +135,7 @@ export default function App() {
 
         {/* Comunicacao */}
         <Route path="whatsapp" element={<WhatsApp />} />
+        <Route path="whatsapp/massa" element={<WhatsAppMassa />} />
         <Route path="sms" element={<Sms />} />
         <Route path="support-tickets" element={<SupportTickets />} />
         <Route path="notifications" element={<Notifications />} />

@@ -140,6 +140,7 @@ const tenantSections = [
     title: 'Comunicação',
     items: [
       { path: '/whatsapp', icon: 'WA', label: 'WhatsApp' },
+      { path: '/whatsapp/massa', icon: 'DM', label: 'Disparo em Massa' },
       { path: '/sms', icon: 'SM', label: 'SMS' },
       { path: '/support-tickets', icon: 'SU', label: 'Suporte' },
       { path: '/notifications', icon: 'NO', label: 'Notificações' },

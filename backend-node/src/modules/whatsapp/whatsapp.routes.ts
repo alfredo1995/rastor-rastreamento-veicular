@@ -9,6 +9,7 @@ import { success, paginated, errors } from '../../core/response.js'
 import type { ClienteDeWhatsApp } from '../../services/whatsapp/provedor.js'
 import { WhatsAppService } from '../../services/whatsapp/whatsapp-service.js'
 import { servicoDeWhatsAppDoTenant } from '../../workers/fila-whatsapp.js'
+import { massaSchema, dispararEmMassa } from './whatsapp.massa.js'
 
 export const whatsappRouter = Router()
 whatsappRouter.use('/whatsapp', requireAuth, requireTenant, requireProfile('admin'))
@@ -42,6 +43,27 @@ whatsappRouter.get('/whatsapp/status', async (req, res, next) => {
       qrcode_disponivel: svc.suporta('qrcode'),
       message: 'Configuracao encontrada.',
     })
+  } catch (e) { next(e) }
+})
+
+/**
+ * POST /whatsapp/massa — previa por padrao, dispara so com `confirmar: true`.
+ *
+ * A previa e o produto principal desta rota: manda para a base inteira e nao
+ * tem desfazer. Ver whatsapp.massa.ts para as quatro decisoes.
+ */
+whatsappRouter.post('/whatsapp/massa', async (req, res, next) => {
+  try {
+    const tenantId = tid(req)
+    const usuarioId = (req as { auth?: { userId?: number } }).auth?.userId ?? 0
+    const entrada = massaSchema.parse(req.body ?? {})
+    const r = await dispararEmMassa(tenantId, usuarioId, entrada)
+    success(
+      res, r,
+      r.confirmado
+        ? `${r.enfileiradas} mensagem(ns) na fila. A entrega e feita pelo worker.`
+        : `Previa: ${r.destinatarios} receberiam, ${r.descartados} ficariam de fora. Nada foi enfileirado.`
+    )
   } catch (e) { next(e) }
 })
 
