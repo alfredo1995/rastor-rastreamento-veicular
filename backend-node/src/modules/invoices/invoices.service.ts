@@ -1,7 +1,7 @@
 import { Prisma } from '@prisma/client'
 import { prisma, sql, empty } from '../../config/database.js'
 import { errors } from '../../core/response.js'
-import { diasDeAtraso, hojeComoDia } from '../../core/dates.js'
+import { diasDeAtraso, hojeComoDia, diferencaEmDias, diaDaColunaDate } from '../../core/dates.js'
 import { asaasConfigurado, emitirCobranca } from '../../services/billing/asaas-gateway.js'
 import { logger } from '../../utils/logger.js'
 import { parametros } from '../empresa/empresa.parametros.js'
@@ -214,7 +214,10 @@ export async function calculate(id: number, tenantId: number) {
   // dependencia do fuso do servidor.
   const diasAtraso = invoice.vencimento ? diasDeAtraso(invoice.vencimento) : 0
 
-  const cfg = await parametros(tenantId, ['multa_atraso', 'juros_atraso', 'tolerancia_atraso_dias'])
+  const cfg = await parametros(tenantId, [
+    'multa_atraso', 'juros_atraso', 'tolerancia_atraso_dias',
+    'desconto_pontualidade', 'desconto_pontualidade_dias',
+  ])
   const multaPct = Number(cfg.multa_atraso)
   const jurosPct = Number(cfg.juros_atraso)
   const toleranciaDias = Number(cfg.tolerancia_atraso_dias)
@@ -233,6 +236,34 @@ export async function calculate(id: number, tenantId: number) {
     juros = Math.round(valor * jurosPct * meses) / 100
   }
 
+  // DESCONTO POR PONTUALIDADE.
+  //
+  // `desconto_pontualidade` e `desconto_pontualidade_dias` estavam no cadastro
+  // desde a v6.3.0 e ninguem os lia — a empresa configurava "5% para quem paga
+  // 3 dias antes" e a fatura saia com o valor cheio. Cliente que pagou
+  // adiantado esperando desconto e cliente que liga.
+  //
+  // So vale ANTES do vencimento, e nunca junto de multa: os dois nunca podem
+  // acontecer na mesma fatura, porque `diasAtraso` positivo exclui um e
+  // negativo exclui o outro.
+  const descontoPct = Number(cfg.desconto_pontualidade ?? 0)
+  const antecedenciaExigida = Number(cfg.desconto_pontualidade_dias ?? 0)
+
+  // A antecedencia NAO sai de `-diasAtraso`: `diasDeAtraso` trava em zero para
+  // vencimento futuro, entao a conta invertida dava sempre zero e o desconto
+  // nunca era aplicado. Foi o teste que pegou; nada quebrava, e a fatura so
+  // saia com o valor cheio.
+  const diasDeAntecedencia = invoice.vencimento
+    ? diferencaEmDias(hojeComoDia(), diaDaColunaDate(invoice.vencimento))
+    : 0
+
+  let desconto = 0
+  if (descontoPct > 0 && diasAtraso === 0 && diasDeAntecedencia >= antecedenciaExigida) {
+    desconto = Math.round(valor * descontoPct) / 100
+  }
+
+  const total = valor + multa + juros - desconto
+
   return {
     invoice_id: id,
     valor_original: valor,
@@ -240,11 +271,13 @@ export async function calculate(id: number, tenantId: number) {
     dias_atraso: diasAtraso,
     multa: Math.round(multa * 100) / 100,
     juros: Math.round(juros * 100) / 100,
-    valor_total: Math.round((valor + multa + juros) * 100) / 100,
+    desconto: Math.round(desconto * 100) / 100,
+    valor_total: Math.round(total * 100) / 100,
     dias_de_carencia: toleranciaDias,
     config: {
       multa_percent: multaPct, juros_percent: jurosPct, juros_tipo: 'mensal',
       tolerancia_dias: toleranciaDias,
+      desconto_percent: descontoPct, desconto_antecedencia_dias: antecedenciaExigida,
     },
   }
 }

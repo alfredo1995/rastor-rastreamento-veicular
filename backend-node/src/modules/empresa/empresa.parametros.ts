@@ -17,7 +17,7 @@
  */
 
 import { prisma } from '../../config/database.js'
-import { CAMPO_POR_CHAVE, type CampoResolvido } from './empresa.catalogo.js'
+import { CAMPOS, CAMPO_POR_CHAVE, type CampoResolvido } from './empresa.catalogo.js'
 
 /**
  * Devolve `undefined` para "nao preenchido", e nunca `null`, porque quem chama
@@ -113,16 +113,28 @@ export async function parametros(
  * contrato sem ninguem lembrar de atualizar duas listas.
  */
 export async function variaveisDaEmpresa(tenantId: number): Promise<Record<string, string>> {
-  const p = await parametros(tenantId, [
-    'empresa_nome', 'nome_fantasia', 'cnpj', 'inscricao_estadual', 'inscricao_municipal',
-    'responsavel', 'cpf_responsavel',
-    'endereco', 'numero', 'complemento', 'bairro', 'cidade', 'estado', 'cep', 'pais',
-    'email', 'email_financeiro', 'telefone', 'whatsapp', 'site',
-    'foro_comarca', 'vigencia_meses', 'multa_rescisoria_percent', 'aviso_previo_dias',
-    'dia_vencimento_padrao', 'garantia_instalacao_dias',
-  ])
+  // TODAS as chaves do catalogo, e nao uma lista escrita a mao.
+  //
+  // O cabecalho deste arquivo prometia que "quando um campo novo entrar no
+  // cadastro, a variavel correspondente aparece no contrato sem ninguem
+  // lembrar de atualizar duas listas". A promessa era falsa: havia uma lista
+  // de 26 chaves aqui dentro, e tudo que entrasse no catalogo depois ficava
+  // de fora dela em silencio.
+  //
+  // Em 24/08/2026 isso apareceu na conta: dos 26 parametros que a guarda
+  // `parametros-lidos.test.ts` achou orfaos, oito eram dado de empresa que so
+  // faria sentido num documento — banco, encarregado da LGPD, regime
+  // tributario, renovacao automatica. Ninguem os tinha esquecido; a lista e
+  // que nunca cresceu.
+  const p = await parametros(tenantId, CAMPOS.map((c) => c.chave))
 
   const texto = (v: unknown) => (v === null || v === undefined ? '' : String(v))
+
+  // `{chave}` para toda chave do catalogo. Os apelidos abaixo continuam
+  // valendo porque sao os nomes que os modelos de contrato ja usam — tirar um
+  // deles quebraria contrato salvo em producao.
+  const genericas: Record<string, string> = {}
+  for (const campo of CAMPOS) genericas[`{${campo.chave}}`] = texto(p[campo.chave])
 
   // Endereco numa linha, do jeito que entra no preambulo do contrato.
   const partes = [
@@ -132,6 +144,7 @@ export async function variaveisDaEmpresa(tenantId: number): Promise<Record<strin
   ].filter(Boolean)
 
   return {
+    ...genericas,
     '{empresa_nome}': texto(p.empresa_nome),
     '{empresa_fantasia}': texto(p.nome_fantasia),
     '{empresa_cnpj}': texto(p.cnpj),

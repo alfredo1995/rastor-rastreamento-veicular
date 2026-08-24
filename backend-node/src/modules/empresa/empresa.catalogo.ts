@@ -53,6 +53,19 @@ export interface CampoDoCatalogo {
   destino?: Destino
   /** Texto curto abaixo do campo na tela. Diga o EFEITO, nao repita o rotulo. */
   ajuda?: string
+  /**
+   * `documento` marca o parametro cujo unico proposito e preencher variavel de
+   * contrato, recibo ou politica — `{banco_conta}`, `{encarregado_nome}`.
+   *
+   * Existe porque a guarda `parametros-lidos.test.ts` exige que toda chave
+   * seja lida por alguem, e `variaveisDaEmpresa` le TODAS de uma vez, sem
+   * mencionar nenhuma pelo nome. Sem esta marca, o jeito de calar a guarda
+   * seria afrouxa-la — e ai o parametro que precisa de COMPORTAMENTO passaria
+   * junto, que e o defeito que ela existe para pegar.
+   *
+   * Marcar e uma decisao: "este campo nao faz nada sozinho, e nao deve fazer".
+   */
+  uso?: 'documento'
   /** Valor usado quando a empresa nao preencheu. Vale para leitura E para o codigo. */
   padrao?: unknown
   opcoes?: OpcaoDeSelecao[]
@@ -222,7 +235,7 @@ export const CATALOGO: GrupoDoCatalogo[] = [
         exigidoPor: ['nfse'],
       },
       {
-        chave: 'regime_tributario', rotulo: 'Regime Tributário', tipo: 'selecao',
+        chave: 'regime_tributario', uso: 'documento', rotulo: 'Regime Tributário', tipo: 'selecao',
         opcoes: [
           { valor: 'simples_nacional', rotulo: 'Simples Nacional' },
           { valor: 'lucro_presumido', rotulo: 'Lucro Presumido' },
@@ -240,7 +253,7 @@ export const CATALOGO: GrupoDoCatalogo[] = [
         ajuda: 'Rastreamento de veículos costuma ser 8020-0/01.',
       },
       {
-        chave: 'optante_simples', rotulo: 'Optante pelo Simples', tipo: 'booleano',
+        chave: 'optante_simples', uso: 'documento', rotulo: 'Optante pelo Simples', tipo: 'booleano',
         destino: 'parametros', padrao: true,
       },
       {
@@ -299,10 +312,10 @@ export const CATALOGO: GrupoDoCatalogo[] = [
         exigidoPor: ['pix'],
       },
       { chave: 'pix_beneficiario', rotulo: 'Beneficiário', tipo: 'texto', tamanho: 255, exigidoPor: ['pix'] },
-      { chave: 'banco_nome', rotulo: 'Banco', tipo: 'texto', destino: 'parametros', tamanho: 100 },
-      { chave: 'banco_agencia', rotulo: 'Agência', tipo: 'texto', destino: 'parametros', tamanho: 20 },
-      { chave: 'banco_conta', rotulo: 'Conta', tipo: 'texto', destino: 'parametros', tamanho: 30 },
-      { chave: 'banco_titular', rotulo: 'Titular', tipo: 'texto', destino: 'parametros', tamanho: 255, largo: true },
+      { chave: 'banco_nome', uso: 'documento', rotulo: 'Banco', tipo: 'texto', destino: 'parametros', tamanho: 100 },
+      { chave: 'banco_agencia', uso: 'documento', rotulo: 'Agência', tipo: 'texto', destino: 'parametros', tamanho: 20 },
+      { chave: 'banco_conta', uso: 'documento', rotulo: 'Conta', tipo: 'texto', destino: 'parametros', tamanho: 30 },
+      { chave: 'banco_titular', uso: 'documento', rotulo: 'Titular', tipo: 'texto', destino: 'parametros', tamanho: 255, largo: true },
     ],
   },
 
@@ -348,11 +361,23 @@ export const CATALOGO: GrupoDoCatalogo[] = [
       },
       {
         chave: 'gerar_fatura_automatica', rotulo: 'Gerar faturas automaticamente',
-        tipo: 'booleano', padrao: false,
+        // ERA `false`, e ligar a regra com esse padrao PARARIA o faturamento
+        // de todas as empresas — a pior regressão possível: sem fatura, não há
+        // cobrança, e ninguém descobre até o mês fechar.
+        //
+        // Enquanto ninguém lia o campo, o padrão não tinha consequência. No
+        // momento em que passa a ter, ele precisa descrever o que o sistema já
+        // faz. Quem não quiser geração automática desliga.
+        tipo: 'booleano', padrao: true,
+        ajuda: 'Desligado, as faturas do mês só saem pelo botão em Automações.',
       },
       {
         chave: 'dias_antecedencia_geracao', rotulo: 'Gerar com antecedência de (dias)',
-        tipo: 'inteiro', min: 0, max: 60, padrao: 5,
+        // Pelo mesmo motivo, o padrão saiu de 5 para 0 (= sem janela). Com 5 e
+        // vencimento no dia 10, nada seria gerado entre os dias 1 e 4 — um
+        // atraso de quatro dias no faturamento de quem nunca configurou nada.
+        tipo: 'inteiro', min: 0, max: 60, padrao: 0,
+        ajuda: 'Zero gera assim que o mês vira. Com 5, a fatura só nasce 5 dias antes do vencimento.',
       },
       {
         chave: 'enviar_fatura_por', rotulo: 'Enviar a fatura por', tipo: 'selecao',
@@ -366,7 +391,16 @@ export const CATALOGO: GrupoDoCatalogo[] = [
       },
       {
         chave: 'permitir_pagamento_parcial', rotulo: 'Aceitar pagamento parcial',
-        tipo: 'booleano', padrao: false,
+        // O padrao era `false` enquanto NADA lia o campo — inofensivo enquanto
+        // ele nao fazia nada. Ao ligar a regra na baixa manual, em 24/08/2026,
+        // esse padrao passaria a RECUSAR baixas que hoje passam, em todas as
+        // empresas, sem ninguem ter pedido. Ligar um parametro esquecido nao
+        // pode mudar o comportamento de quem nunca o configurou.
+        //
+        // `true` preserva o que o sistema faz hoje; quem quiser exigir o valor
+        // cheio desliga, e ai a recusa e uma escolha.
+        tipo: 'booleano', padrao: true,
+        ajuda: 'Desligado, a baixa manual recusa valor menor que o da fatura.',
       },
       {
         chave: 'valor_instalacao_padrao', rotulo: 'Valor de Instalação (R$)',
@@ -391,7 +425,7 @@ export const CATALOGO: GrupoDoCatalogo[] = [
         chave: 'vigencia_meses', rotulo: 'Vigência (meses)', tipo: 'inteiro',
         min: 1, max: 120, padrao: 12,
       },
-      { chave: 'renovacao_automatica', rotulo: 'Renovação automática', tipo: 'booleano', padrao: true },
+      { chave: 'renovacao_automatica', uso: 'documento', rotulo: 'Renovação automática', tipo: 'booleano', padrao: true },
       {
         chave: 'multa_rescisoria_percent', rotulo: 'Multa Rescisória (%)', tipo: 'decimal',
         min: 0, max: 100, padrao: 0, mascara: 'percentual',
@@ -409,7 +443,7 @@ export const CATALOGO: GrupoDoCatalogo[] = [
         ajuda: 'Comarca eleita para dirimir dúvidas. Em branco, usa a cidade da empresa.',
         largo: true,
       },
-      { chave: 'exigir_testemunhas', rotulo: 'Exigir testemunhas', tipo: 'booleano', padrao: false },
+      { chave: 'exigir_testemunhas', uso: 'documento', rotulo: 'Exigir testemunhas', tipo: 'booleano', padrao: false },
       {
         chave: 'validade_link_assinatura_dias', rotulo: 'Validade do link de assinatura (dias)',
         tipo: 'inteiro', min: 1, max: 365, padrao: 30,
@@ -447,10 +481,18 @@ export const CATALOGO: GrupoDoCatalogo[] = [
         chave: 'exigir_assinatura_cliente', rotulo: 'Exigir assinatura do cliente',
         tipo: 'booleano', padrao: false,
       },
-      {
-        chave: 'exigir_geolocalizacao', rotulo: 'Exigir localização no encerramento',
-        tipo: 'booleano', padrao: false,
-      },
+      // `exigir_geolocalizacao` foi RETIRADO em 24/08/2026.
+      //
+      // Ele aparecia na tela desde a v6.3.0 e nada o lia — e não podia ler:
+      // `service_orders` não tem coluna de latitude nem de longitude, o app do
+      // técnico não pede permissão de localização, e a tela web não captura
+      // nada. Ligar a opção não tinha como mudar coisa alguma.
+      //
+      // Tirar é mais honesto do que deixar: um campo que promete uma exigência
+      // que o sistema não consegue cumprir é pior do que a ausência dele.
+      // Voltar exige, nesta ordem: colunas na tabela, captura no app (que já
+      // pede permissão de câmera, então o caminho existe), e só então a regra
+      // em `pendenciasParaConcluir`.
       {
         chave: 'permitir_finalizar_sem_itens', rotulo: 'Permitir finalizar sem itens',
         tipo: 'booleano', padrao: true,
@@ -473,12 +515,12 @@ export const CATALOGO: GrupoDoCatalogo[] = [
     destino: 'parametros',
     campos: [
       {
-        chave: 'encarregado_nome', rotulo: 'Encarregado (DPO)', tipo: 'texto', tamanho: 150,
+        chave: 'encarregado_nome', uso: 'documento', rotulo: 'Encarregado (DPO)', tipo: 'texto', tamanho: 150,
         padrao: '',
         ajuda: 'A LGPD exige indicar quem atende o titular. Sem nome aqui, a política de privacidade sai sem responsável.',
       },
       {
-        chave: 'encarregado_email', rotulo: 'E-mail do encarregado', tipo: 'texto', tamanho: 150,
+        chave: 'encarregado_email', uso: 'documento', rotulo: 'E-mail do encarregado', tipo: 'texto', tamanho: 150,
         padrao: '',
         ajuda: 'É o canal que o titular usa para pedir acesso ou eliminação. Precisa ser lido por alguém.',
       },

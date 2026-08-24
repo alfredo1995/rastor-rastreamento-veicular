@@ -19,12 +19,15 @@
 
 import { prisma } from '../config/database.js'
 import { logger } from '../utils/logger.js'
+import { parametros } from '../modules/empresa/empresa.parametros.js'
 
 export interface ResultadoDasFaturas {
   tenant_id: number
   geradas: number
   /** Dia de vencimento usado, em ISO curto — o que a tela mostra. */
-  vencimento: string
+  vencimento: string | null
+  /** Por que nao gerou nada, quando o motivo nao e "nao havia cliente". */
+  motivo?: string
 }
 
 /**
@@ -35,17 +38,69 @@ export interface ResultadoDasFaturas {
  * proposito: a mensalidade daquele mes existe mesmo que a geracao atrase, e a
  * regua de cobranca depende dessa data para saber ha quanto tempo esta aberta.
  */
+/**
+ * O dia do vencimento no mes corrente.
+ *
+ * Preso entre 1 e 28: com 30 ou 31 em fevereiro, o `Date` avanca para marco
+ * sozinho e a fatura do mes sai vencendo no mes seguinte.
+ */
+function vencimentoDoMes(hoje: Date, diaConfigurado: unknown): Date {
+  const dia = Math.min(Math.max(Number(diaConfigurado ?? 10), 1), 28)
+  return new Date(hoje.getFullYear(), hoje.getMonth(), dia)
+}
+
+/** Por que NAO gerar agora, ou `null` para gerar. */
+function motivoParaNaoGerar(
+  cfg: Record<string, unknown>, hoje: Date, vencimento: Date
+): string | null {
+  // A empresa pode nao querer geracao automatica — e ate aqui nao havia como
+  // dizer isso. O botao manual da tela de Automacoes continua valendo: o que
+  // este parametro governa e a rotina que roda sozinha.
+  if (cfg.gerar_fatura_automatica === false) return 'geracao automatica desligada'
+
+  // Janela de antecedencia: com ela, a fatura nao nasce no dia 1 para ficar
+  // trinta dias parada na tela do cliente — cobranca que aparece cedo demais e
+  // cobranca que o cliente esquece. Zero desliga a janela.
+  const antecedencia = Number(cfg.dias_antecedencia_geracao ?? 0)
+  if (antecedencia <= 0) return null
+
+  const abreEm = new Date(vencimento)
+  abreEm.setDate(abreEm.getDate() - antecedencia)
+  return hoje < abreEm
+    ? `ainda fora da janela de ${antecedencia} dia(s) antes do vencimento`
+    : null
+}
+
 export async function gerarFaturasDoTenant(tenantId: number): Promise<ResultadoDasFaturas> {
   const id = BigInt(tenantId)
   const hoje = new Date()
   const inicioDoMes = new Date(hoje.getFullYear(), hoje.getMonth(), 1)
-  const vencimento = new Date(hoje.getFullYear(), hoje.getMonth(), 10)
+
+  // QUATRO PARAMETROS QUE ESTAVAM NO CADASTRO E NINGUEM LIA.
+  //
+  // O mais grave e `dia_vencimento_padrao`: o dia 10 estava escrito aqui, e a
+  // guarda `parametros-lidos.test.ts` nao o pegou porque a chave APARECE em
+  // `variaveisDaEmpresa` — mencionada, e nao obedecida. A empresa configurava
+  // vencimento no dia 5 e a fatura saia no dia 10, todo mes.
+  //
+  // Serve de licao sobre o limite da guarda: ela prova que alguem sabe que o
+  // campo existe, nao que alguem o respeita.
+  const cfg = await parametros(tenantId, [
+    'gerar_fatura_automatica', 'dias_antecedencia_geracao',
+    'dia_vencimento_padrao', 'carencia_primeira_fatura_dias',
+  ])
+
+  const vencimento = vencimentoDoMes(hoje, cfg.dia_vencimento_padrao)
+  const recusa = motivoParaNaoGerar(cfg, hoje, vencimento)
+  if (recusa) return { tenant_id: tenantId, geradas: 0, vencimento: null, motivo: recusa }
 
   const clientes = await prisma.$queryRaw<Array<{
     id: bigint; nome: string; valor_mensal: unknown; desconto: unknown;
-    cpf_cnpj: string | null; telefone: string | null
+    cpf_cnpj: string | null; telefone: string | null; created_at: Date | null;
+    ja_faturado: bigint;
   }>>`
-    SELECT c.id, c.nome, c.valor_mensal, c.desconto, c.cpf_cnpj, c.telefone
+    SELECT c.id, c.nome, c.valor_mensal, c.desconto, c.cpf_cnpj, c.telefone, c.created_at,
+           (SELECT COUNT(*) FROM invoices i2 WHERE i2.client_id = c.id AND i2.tenant_id = ${id}) AS ja_faturado
     FROM clients c
     WHERE c.tenant_id = ${id} AND c.status = 'ativo' AND c.valor_mensal > 0
       AND c.id NOT IN (
@@ -55,10 +110,23 @@ export async function gerarFaturasDoTenant(tenantId: number): Promise<ResultadoD
       )
   `
 
+  const carencia = Number(cfg.carencia_primeira_fatura_dias ?? 0)
   let geradas = 0
   for (const c of clientes) {
     const valor = Number(c.valor_mensal ?? 0) - Number(c.desconto ?? 0)
     if (valor <= 0) continue
+
+    // CARENCIA DA PRIMEIRA FATURA. Cliente que assinou ontem nao recebe
+    // cobranca hoje porque o dia do vencimento chegou: a carencia empurra o
+    // vencimento dele para depois. So vale na PRIMEIRA — da segunda em diante
+    // ele entra no ciclo normal da empresa.
+    let vencimentoDele = vencimento
+    if (carencia > 0 && Number(c.ja_faturado) === 0 && c.created_at) {
+      const comCarencia = new Date(c.created_at)
+      comCarencia.setDate(comCarencia.getDate() + carencia)
+      if (comCarencia > vencimento) vencimentoDele = comCarencia
+    }
+
     // Sequencial: sao poucas por mes e o custo de paralelizar nao se paga.
     // eslint-disable-next-line no-await-in-loop
     await prisma.invoices.create({
@@ -66,7 +134,7 @@ export async function gerarFaturasDoTenant(tenantId: number): Promise<ResultadoD
         tenant_id: id,
         client_id: c.id,
         valor,
-        vencimento,
+        vencimento: vencimentoDele,
         status: 'pendente',
         cpf_cliente: c.cpf_cnpj,
         telefone_cliente: c.telefone,

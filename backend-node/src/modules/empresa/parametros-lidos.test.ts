@@ -82,24 +82,23 @@ const CONTEUDO = ONDE_PROCURAR.map((f) => fs.readFileSync(f, 'utf8')).join('\n')
  * Tirar um daqui e o ato de resolve-lo. Acrescentar um so se justifica com o
  * motivo escrito ao lado.
  */
-const ORFAOS_CONHECIDOS = new Set([
-  // Fiscal — a emissao de nota le a configuracao do modulo, nao estes campos.
-  'regime_tributario', 'optante_simples', 'emitir_nota_automatica',
-  // Financeiro — dados bancarios para exibir em boleto/recibo, ainda nao usados.
-  'desconto_pontualidade', 'desconto_pontualidade_dias',
-  'banco_nome', 'banco_agencia', 'banco_conta', 'banco_titular',
-  // Cobranca — o worker de faturas usa a regra do plano, e nao estes padroes.
-  'periodicidade_padrao', 'forma_pagamento_padrao', 'carencia_primeira_fatura_dias',
-  'gerar_fatura_automatica', 'dias_antecedencia_geracao', 'permitir_pagamento_parcial',
-  'valor_instalacao_padrao', 'valor_mensalidade_padrao',
-  // Contratos — a geracao nao consulta nenhum dos dois.
-  'renovacao_automatica', 'exigir_testemunhas',
-  // Ordens de servico — os tres que sobraram da correcao de 24/08.
-  'prefixo_numeracao', 'prazo_padrao_horas', 'exigir_geolocalizacao',
-  'notificar_cliente_abertura', 'notificar_cliente_conclusao',
-  // LGPD — o encarregado e para a politica de privacidade, que ainda nao e
-  // gerada pelo sistema. Os PRAZOS ao lado destes ja sao lidos pelo worker.
-  'encarregado_nome', 'encarregado_email',
+const ORFAOS_CONHECIDOS = new Set<string>([
+  // VAZIA — os 26 foram resolvidos em 24/08/2026, um a um.
+  //
+  // Dezoito ganharam COMPORTAMENTO: o prefixo passou a numerar a ordem, o dia
+  // de vencimento passou a mandar no worker de faturas, o desconto por
+  // pontualidade entrou no calculo, o pagamento parcial passou a ser recusado
+  // quando a empresa nao o aceita, a nota automatica passou a sair na baixa.
+  //
+  // Dez foram marcados `uso: 'documento'` — existem para preencher variavel de
+  // contrato, recibo ou politica, e `variaveisDaEmpresa` agora expoe TODA
+  // chave do catalogo, e nao mais uma lista escrita a mao.
+  //
+  // Um foi RETIRADO: `exigir_geolocalizacao` prometia uma exigencia que o
+  // sistema nao consegue cumprir — nao ha coluna de coordenada em
+  // `service_orders` nem captura em lugar nenhum.
+  //
+  // Acrescentar algo aqui exige o motivo escrito ao lado, e e divida assumida.
 ])
 
 describe('nenhum parametro do cadastro e enfeite', () => {
@@ -114,16 +113,36 @@ describe('nenhum parametro do cadastro e enfeite', () => {
 
   it('nenhum parametro NOVO nasce orfao', () => {
     const novos = CAMPOS
-      .filter((c) => !CONTEUDO.includes(c.chave) && !ORFAOS_CONHECIDOS.has(c.chave))
+      .filter((c) => !CONTEUDO.includes(c.chave))
+      // `uso: 'documento'` e a terceira resposta valida, ao lado de "tem
+      // comportamento" e "saiu do catalogo": o campo existe para preencher
+      // variavel de contrato ou politica, e `variaveisDaEmpresa` expoe TODAS as
+      // chaves de uma vez, sem mencionar nenhuma pelo nome. O teste abaixo
+      // impede que a marca vire desculpa.
+      .filter((c) => c.uso !== 'documento')
+      .filter((c) => !ORFAOS_CONHECIDOS.has(c.chave))
       .map((c) => `${c.grupo}.${c.chave} ("${c.rotulo}")`)
 
     expect(
       novos,
       'Este parametro aparece na tela, o operador preenche, a tela salva — e nada ' +
-      'o le. Ou ligue a um comportamento, ou tire do catalogo. Campo que nao faz ' +
-      'nada e pior do que campo nenhum, porque cria a crenca de que a regra esta ' +
-      'valendo.'
+      'o le. Ha tres saidas: ligue a um comportamento, marque `uso: "documento"` ' +
+      'se o proposito dele e preencher variavel de documento, ou tire do catalogo. ' +
+      'Campo que nao faz nada e pior do que campo nenhum, porque cria a crenca de ' +
+      'que a regra esta valendo.'
     ).toEqual([])
+  })
+
+  it('quem se diz "documento" chega mesmo ao documento', async () => {
+    // A marca `uso: 'documento'` so vale porque `variaveisDaEmpresa` expoe
+    // TODA chave do catalogo. Se alguem voltar a escrever ali uma lista a mao,
+    // os dez campos marcados voltam a nao ir a lugar nenhum — e a marca
+    // passaria a ser exatamente a desculpa que ela nao pode ser.
+    const { variaveisDaEmpresa } = await import('./empresa.parametros.js')
+    const vars = await variaveisDaEmpresa(1)
+    for (const c of CAMPOS) {
+      expect(Object.keys(vars), `{${c.chave}} precisa existir como variavel`).toContain(`{${c.chave}}`)
+    }
   })
 
   it('a lista de orfaos conhecidos so pode diminuir', () => {

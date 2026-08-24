@@ -1,3 +1,4 @@
+import { parametros } from '../empresa/empresa.parametros.js'
 import type { Prisma } from '@prisma/client'
 import { prisma } from '../../config/database.js'
 import { errors } from '../../core/response.js'
@@ -203,8 +204,37 @@ function pickFields<K extends string>(input: Record<string, unknown>, fields: re
   return out
 }
 
+/**
+ * Preenche o que o formulario deixou em branco com o padrao da empresa.
+ *
+ * `periodicidade_padrao`, `forma_pagamento_padrao` e `valor_mensalidade_padrao`
+ * estavam no cadastro desde a v6.3.0 e nada os lia. A empresa configurava
+ * "mensal, boleto, R$ 89,90" e cada cliente novo nascia com os tres em branco —
+ * o operador digitava de novo, cliente a cliente, e a configuracao servia de
+ * enfeite.
+ *
+ * So preenche o que veio VAZIO: o que o operador escolheu na tela sempre vence
+ * o padrao.
+ */
+async function aplicarPadroesComerciais(
+  data: Record<string, unknown>, tenantId: number
+): Promise<void> {
+  const p = await parametros(tenantId, [
+    'periodicidade_padrao', 'forma_pagamento_padrao', 'valor_mensalidade_padrao',
+  ])
+  const vazio = (v: unknown) => v == null || v === ''
+
+  if (vazio(data.periodicidade)) data.periodicidade = p.periodicidade_padrao
+  if (vazio(data.forma_pagamento)) data.forma_pagamento = p.forma_pagamento_padrao
+  if (vazio(data.valor_mensal) && Number(p.valor_mensalidade_padrao) > 0) {
+    data.valor_mensal = Number(p.valor_mensalidade_padrao)
+  }
+}
+
 export async function create(input: Record<string, unknown>, tenantId: number, currentUserId: number) {
   const data = pickFields(input, FILLABLE_FIELDS)
+
+  await aplicarPadroesComerciais(data, tenantId)
 
   if (data.vendedor_id && typeof data.vendedor_id === 'number') {
     data.vendedor_id = BigInt(data.vendedor_id)
@@ -244,45 +274,52 @@ export async function create(input: Record<string, unknown>, tenantId: number, c
       },
     })
 
-    // Auto-registra venda + comissao se tem vendedor (Kraft)
-    const vendedorIdRaw = data.vendedor_id
-    if (vendedorIdRaw) {
-      const vendedorId = typeof vendedorIdRaw === 'bigint' ? vendedorIdRaw : BigInt(String(vendedorIdRaw))
-      const seller = await tx.sellers.findFirst({
-        where: { user_id: vendedorId, tenant_id: BigInt(tenantId), status: 'ativo' },
-      })
-      if (seller) {
-        const valor = Number(data.valor_mensal ?? 0)
-        await tx.seller_sales.create({
-          data: {
-            tenant_id: BigInt(tenantId),
-            seller_id: seller.id,
-            client_id: client.id,
-            valor,
-            data: new Date(),
-            created_at: new Date(),
-          },
-        })
-        const comissaoPct = Number(seller.comissao)
-        if (comissaoPct > 0 && valor > 0) {
-          const valorComissao = Math.round(valor * comissaoPct) / 100
-          const dataReceber = new Date()
-          dataReceber.setDate(dataReceber.getDate() + 30)
-          await tx.seller_commissions.create({
-            data: {
-              tenant_id: BigInt(tenantId),
-              seller_id: seller.id,
-              valor: valorComissao,
-              status: 'pendente',
-              data_receber: dataReceber,
-              created_at: new Date(),
-            },
-          })
-        }
-      }
-    }
+    await registrarVendaEComissao(tx, tenantId, client.id, data)
 
     return client
+  })
+}
+
+/**
+ * Venda e comissao do vendedor que trouxe o cliente.
+ *
+ * Dentro da MESMA transacao do cadastro: cliente gravado sem a venda deixaria
+ * a comissao invisivel para quem a ganhou, e sem jeito de descobrir depois.
+ */
+async function registrarVendaEComissao(
+  tx: Prisma.TransactionClient,
+  tenantId: number,
+  clientId: bigint,
+  data: Record<string, unknown>
+): Promise<void> {
+  const bruto = data.vendedor_id
+  if (!bruto) return
+
+  const vendedorId = typeof bruto === 'bigint' ? bruto : BigInt(String(bruto))
+  const seller = await tx.sellers.findFirst({
+    where: { user_id: vendedorId, tenant_id: BigInt(tenantId), status: 'ativo' },
+  })
+  if (!seller) return
+
+  const valor = Number(data.valor_mensal ?? 0)
+  await tx.seller_sales.create({
+    data: {
+      tenant_id: BigInt(tenantId), seller_id: seller.id, client_id: clientId,
+      valor, data: new Date(), created_at: new Date(),
+    },
+  })
+
+  const comissaoPct = Number(seller.comissao)
+  if (comissaoPct <= 0 || valor <= 0) return
+
+  const dataReceber = new Date()
+  dataReceber.setDate(dataReceber.getDate() + 30)
+  await tx.seller_commissions.create({
+    data: {
+      tenant_id: BigInt(tenantId), seller_id: seller.id,
+      valor: Math.round(valor * comissaoPct) / 100,
+      status: 'pendente', data_receber: dataReceber, created_at: new Date(),
+    },
   })
 }
 

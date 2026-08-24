@@ -131,18 +131,42 @@ export async function show(id: number, tenantId: number) {
 }
 
 export async function create(input: Record<string, unknown>, tenantId: number) {
-  // Gera numero_os = OS-{MAX(id)+1 zero-padded a 6}
+  // `prefixo_numeracao` e `prazo_padrao_horas` estavam no cadastro da empresa
+  // desde a v6.3.0 e ninguem os lia: o prefixo era 'OS-' escrito aqui, e o
+  // prazo nao existia em lugar nenhum. Quem trocasse o prefixo na tela veria
+  // a proxima ordem sair com 'OS-' assim mesmo.
+  const cfg = await parametros(tenantId, [
+    'prefixo_numeracao', 'prazo_padrao_horas', 'valor_instalacao_padrao',
+  ])
+  const prefixo = String(cfg.prefixo_numeracao ?? 'OS').trim() || 'OS'
+
   const maxRow = await prisma.service_orders.aggregate({
     where: { tenant_id: BigInt(tenantId) },
     _max: { id: true },
   })
   const lastId = Number(maxRow._max.id ?? 0)
-  const numero_os = 'OS-' + String(lastId + 1).padStart(6, '0')
+  const numero_os = `${prefixo}-${String(lastId + 1).padStart(6, '0')}`
 
   const data = pick(input, FILLABLE)
   coerceFKs(data)
 
-  return prisma.service_orders.create({
+  // Sem data marcada, a ordem nasce com o prazo de atendimento da empresa.
+  // Antes ficava sem data nenhuma, e some da agenda do tecnico — que filtra
+  // por dia. Ordem que ninguem ve e ordem que ninguem faz.
+  if (!data.data_agendada) {
+    const horas = Number(cfg.prazo_padrao_horas ?? 48)
+    data.data_agendada = new Date(Date.now() + horas * 60 * 60 * 1000)
+  }
+
+  // Valor de instalacao da empresa, quando a ordem e de instalacao e ninguem
+  // digitou preco. Antes o campo existia no cadastro e a ordem nascia com
+  // valor zero — o que some do faturamento sem ninguem notar.
+  const valorPadrao = Number(cfg.valor_instalacao_padrao ?? 0)
+  if (data.tipo_servico === 'instalacao' && !data.valor && valorPadrao > 0) {
+    data.valor = valorPadrao
+  }
+
+  const ordem = await prisma.service_orders.create({
     data: {
       tenant_id: BigInt(tenantId),
       numero_os,
@@ -154,6 +178,9 @@ export async function create(input: Record<string, unknown>, tenantId: number) {
       updated_at: new Date(),
     } as Prisma.service_ordersUncheckedCreateInput,
   })
+
+  await avisarCliente(tenantId, ordem, 'abertura')
+  return ordem
 }
 
 export async function update(id: number, tenantId: number, input: Record<string, unknown>) {
@@ -222,6 +249,23 @@ function faltaChecklist(
   }
 }
 
+/**
+ * Conta SO o que a empresa exige — quem nao pede foto nao paga a contagem de
+ * fotos. Sao tres consultas no pior caso, e nenhuma no caso comum (nenhuma
+ * exigencia ligada).
+ */
+async function contarOQueAEmpresaExige(
+  onde: { service_order_id: bigint; tenant_id: bigint },
+  exige: { exigirChecklist: boolean; minimoFotos: number; exigirItens: boolean }
+): Promise<{ respondidos: number; fotos: number; itens: number }> {
+  const [respondidos, fotos, itens] = await Promise.all([
+    exige.exigirChecklist ? prisma.service_order_checklists.count({ where: onde }) : 0,
+    exige.minimoFotos > 0 ? prisma.service_order_photos.count({ where: onde }) : 0,
+    exige.exigirItens ? prisma.service_order_items.count({ where: onde }) : 0,
+  ])
+  return { respondidos, fotos, itens }
+}
+
 export async function pendenciasParaConcluir(
   id: number,
   tenantId: number
@@ -237,12 +281,9 @@ export async function pendenciasParaConcluir(
   const exigirAssinatura = Boolean(regras.exigir_assinatura_cliente)
   const exigirItens = regras.permitir_finalizar_sem_itens === false
 
-  // So consulta o que a empresa exige: quem nao pede foto nao paga a contagem.
-  const [respondidos, fotos, itens] = await Promise.all([
-    exigirChecklist ? prisma.service_order_checklists.count({ where: onde }) : 0,
-    minimoFotos > 0 ? prisma.service_order_photos.count({ where: onde }) : 0,
-    exigirItens ? prisma.service_order_items.count({ where: onde }) : 0,
-  ])
+  const { respondidos, fotos, itens } = await contarOQueAEmpresaExige(
+    onde, { exigirChecklist, minimoFotos, exigirItens }
+  )
 
   const pendencias: Array<PendenciaDeConclusao | null> = [
     exigirChecklist ? faltaChecklist(ordem.checklist_forma, respondidos) : null,
@@ -301,6 +342,8 @@ export async function concluir(
     } as Prisma.service_ordersUncheckedUpdateInput,
   })
 
+  await avisarCliente(tenantId, ordem, 'conclusao')
+
   if (aoConcluir) {
     // Falha do gancho nao desfaz a conclusao: a OS FOI concluida, e o tecnico
     // ja foi embora. Deixar a pesquisa de satisfacao derrubar isso trocaria um
@@ -312,6 +355,78 @@ export async function concluir(
 
 /** @deprecated Use `concluir`. Mantido so para nao quebrar chamada antiga. */
 export const finish = concluir
+
+/**
+ * Avisa o cliente pela fila de WhatsApp, se a empresa pediu.
+ *
+ * `notificar_cliente_abertura` e `notificar_cliente_conclusao` estavam no
+ * cadastro desde a v6.3.0 sem nada os lendo: quem ligasse acreditaria que o
+ * cliente estava sendo avisado, e ninguem era.
+ *
+ * Enfileira, nao envia: quem entrega e o worker, que ja sabe repetir com
+ * backoff. E nunca derruba o fluxo — a ordem foi criada ou concluida de
+ * verdade, e falhar por causa de um aviso seria trocar um problema pequeno
+ * por um grande.
+ */
+/**
+ * Para quem mandar, ou `null` quando nao ha para quem.
+ *
+ * WhatsApp na frente do fixo: quando os dois existem e sao diferentes, o
+ * primeiro e o que a pessoa cadastrou PARA receber mensagem. Menos de dez
+ * digitos nao e telefone, e enfileirar assim so gera falha na fila.
+ */
+async function destinatarioDaOrdem(
+  tenantId: number, clientId: bigint
+): Promise<{ nome: string; numero: string } | null> {
+  const cliente = await prisma.clients.findFirst({
+    where: { id: clientId, tenant_id: BigInt(tenantId) },
+    select: { nome: true, telefone: true, whatsapp: true },
+  })
+  if (!cliente) return null
+  const numero = String(cliente.whatsapp || cliente.telefone || '').replace(/\D/g, '')
+  return numero.length >= 10 ? { nome: cliente.nome, numero } : null
+}
+
+/** A assinatura da empresa so entra quando ha nome — senao sobra um traco solto. */
+function textoDoAviso(
+  momento: 'abertura' | 'conclusao', nome: string, os: string, empresa: string
+): string {
+  const assinatura = empresa ? ` — ${empresa}` : ''
+  return momento === 'abertura'
+    ? `Ola ${nome}, sua ordem de servico ${os} foi aberta. ` +
+      `Avisaremos quando o tecnico estiver a caminho.${assinatura}`
+    : `Ola ${nome}, sua ordem de servico ${os} foi concluida. ` +
+      `Qualquer duvida, e so responder esta mensagem.${assinatura}`
+}
+
+async function avisarCliente(
+  tenantId: number,
+  ordem: { id: bigint; numero_os: string | null; client_id: bigint | null },
+  momento: 'abertura' | 'conclusao'
+): Promise<void> {
+  try {
+    const chave = momento === 'abertura' ? 'notificar_cliente_abertura' : 'notificar_cliente_conclusao'
+    const cfg = await parametros(tenantId, [chave, 'empresa_nome'])
+    if (!cfg[chave]) return
+    if (!ordem.client_id) return
+
+    const quem = await destinatarioDaOrdem(tenantId, ordem.client_id)
+    if (!quem) return
+
+    const texto = textoDoAviso(
+      momento, quem.nome,
+      ordem.numero_os ?? `#${ordem.id}`,
+      String(cfg.empresa_nome ?? '').trim()
+    )
+
+    await prisma.whatsapp_queue.create({
+      data: {
+        tenant_id: BigInt(tenantId), numero: quem.numero, cliente_nome: quem.nome,
+        texto, status: 'pendente', created_at: new Date(),
+      },
+    })
+  } catch { /* aviso nao desfaz a ordem */ }
+}
 
 export async function cancel(id: number, tenantId: number) {
   await findOrFail(id, tenantId)

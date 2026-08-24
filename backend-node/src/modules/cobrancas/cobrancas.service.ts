@@ -10,6 +10,8 @@
  * formato de data, vocabulario de status — para no adaptador.
  */
 
+import { parametros } from '../empresa/empresa.parametros.js'
+import { emitir as emitirNotaFiscal } from '../../services/fiscal/nfse-service.js'
 import { randomUUID } from 'node:crypto'
 import { prisma } from '../../config/database.js'
 import { errors } from '../../core/response.js'
@@ -483,6 +485,64 @@ export interface BaixaManual {
  * uma investigacao abre primeiro — e baixa manual e o unico caminho pelo qual
  * dinheiro entra sem ninguem de fora conferir.
  */
+/**
+ * Emite a nota fiscal do servico, quando a empresa pediu que fosse automatico.
+ *
+ * `emitir_nota_automatica` estava no cadastro desde a v6.3.0 e nada o lia. A
+ * empresa ligava "emitir nota ao confirmar pagamento", o pagamento era
+ * confirmado, e nenhuma nota saia — o que so aparece na apuracao do mes, com o
+ * prazo de emissao ja vencido.
+ *
+ * Nunca derruba a baixa: o dinheiro entrou, e falhar a confirmacao do
+ * pagamento porque a prefeitura estava fora do ar seria trocar um problema
+ * pequeno por um grande. A nota fica para emissao manual, que a tela ja tem.
+ */
+async function emitirNotaSeAutomatico(
+  tenantId: bigint, invoiceId: bigint, clientId: bigint | null, valor: number
+): Promise<void> {
+  try {
+    const cfg = await parametros(Number(tenantId), ['emitir_nota_automatica'])
+    if (!cfg.emitir_nota_automatica) return
+    const r = await emitirNotaFiscal({ tenantId, invoiceId, clientId, valor })
+    if (!r.emitida) {
+      logger.warn(
+        { evento: 'nfse_automatica_recusada', tenant_id: Number(tenantId), invoice_id: Number(invoiceId), motivo: r.motivo },
+        'nota automatica nao saiu; a fatura continua paga'
+      )
+    }
+  } catch (e) {
+    logger.error(
+      { evento: 'nfse_automatica_falhou', tenant_id: Number(tenantId), invoice_id: Number(invoiceId), erro: String(e) },
+      'nota automatica falhou; a fatura continua paga'
+    )
+  }
+}
+
+/**
+ * PAGAMENTO PARCIAL: a empresa decide se aceita.
+ *
+ * `permitir_pagamento_parcial` estava no cadastro desde a v6.3.0 e ninguem o
+ * lia — a baixa manual aceitava QUALQUER valor e encerrava a fatura do mesmo
+ * jeito. Quem desligasse a opcao continuaria vendo fatura de R$ 200 fechada
+ * com R$ 50, e a diferenca so aparecia no relatorio do mes.
+ *
+ * O valor MAIOR continua passando: pagar a mais acontece (juros que o cliente
+ * calculou, arredondamento do banco), e recusar obrigaria a devolver dinheiro
+ * que ja entrou.
+ */
+async function recusarParcialSeProibido(
+  tenantId: bigint, valorDaFatura: number, valorPago: number
+): Promise<void> {
+  if (valorPago >= valorDaFatura) return
+  const cfg = await parametros(Number(tenantId), ['permitir_pagamento_parcial'])
+  if (cfg.permitir_pagamento_parcial !== false) return
+  throw errors.unprocessable(
+    `Pagamento parcial nao e aceito por esta empresa: a fatura e de ` +
+    `R$ ${valorDaFatura.toFixed(2)} e a baixa e de R$ ${valorPago.toFixed(2)}. ` +
+    `Para aceitar, ligue "Aceitar pagamento parcial" no cadastro da empresa.`
+  )
+}
+
 function registrarBaixaNoLog(
   tenantId: bigint, invoiceId: bigint, paymentId: bigint,
   dados: BaixaManual, valorDaFatura: number
@@ -506,11 +566,13 @@ export async function darBaixaManual(
 ) {
   const invoice = await prisma.invoices.findFirst({
     where: { id: invoiceId, tenant_id: tenantId },
-    select: { id: true, valor: true, status: true },
+    select: { id: true, valor: true, status: true, client_id: true },
   })
   if (!invoice) throw errors.notFound('Fatura nao encontrada.')
   if (invoice.status === 'pago') throw errors.unprocessable('Fatura ja esta paga.')
   if (invoice.status === 'cancelado') throw errors.unprocessable('Fatura cancelada — reabra antes de dar baixa.')
+
+  await recusarParcialSeProibido(tenantId, Number(invoice.valor), dados.valor)
 
   const agora = new Date()
 
@@ -543,6 +605,11 @@ export async function darBaixaManual(
   })
 
   registrarBaixaNoLog(tenantId, invoiceId, pagamento.id, dados, Number(invoice.valor))
+
+  // Depois da transacao, de proposito: a nota depende de a fatura ESTAR paga,
+  // e uma chamada de rede dentro da transacao a seguraria aberta pelo tempo da
+  // prefeitura responder.
+  await emitirNotaSeAutomatico(tenantId, invoiceId, invoice.client_id ?? null, dados.valor)
 
   return {
     invoice_id: Number(invoiceId),
