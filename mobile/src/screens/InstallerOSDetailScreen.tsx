@@ -8,7 +8,11 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRoute, useNavigation } from '@react-navigation/native';
-import { getMyAgenda, startServiceOrder, finishServiceOrder, AgendaItem } from '../services/api';
+import {
+  getMyAgenda, startServiceOrder, finishServiceOrder, AgendaItem,
+  getChecklistModelo, saveChecklist, getPendencias, ESTADO,
+  type ItemDeChecklist,
+} from '../services/api';
 import { colors, radius, spacing } from '../theme';
 
 const todayISO = () => new Date().toISOString().slice(0, 10);
@@ -22,18 +26,17 @@ const STATUS_COLOR: Record<string, string> = {
   cancelada: colors.textTertiary,
 };
 
-const CHECKLIST_DEFAULT = [
-  'Confirmar dados do cliente (nome, CPF, telefone)',
-  'Conferir veículo (placa, marca, modelo, ano)',
-  'Validar IMEI do equipamento',
-  'Verificar chip / linha ativa',
-  'Instalar equipamento em local oculto',
-  'Testar bloqueio remoto',
-  'Testar comunicação com a central',
-  'Validar GPS e posição correta no mapa',
-  'Coletar assinatura do cliente',
-  'Fotografar instalação',
-  'Entregar via do contrato ao cliente',
+/**
+ * Os tres estados de cada item do check-list.
+ *
+ * "Nao se aplica" nao e enfeite: uma moto sem reboque nao tem seta de reboque,
+ * e marcar isso como defeito enche o comprovante de avaria que nao existe.
+ * Marcar como "funciona" seria pior — seria mentira.
+ */
+const ESTADOS: Array<{ valor: number; rotulo: string; cor: string }> = [
+  { valor: ESTADO.FUNCIONA, rotulo: 'OK', cor: colors.green },
+  { valor: ESTADO.NAO_FUNCIONA, rotulo: 'Falha', cor: colors.red },
+  { valor: ESTADO.NAO_SE_APLICA, rotulo: 'N/A', cor: colors.textTertiary },
 ];
 
 export function InstallerOSDetailScreen() {
@@ -45,8 +48,24 @@ export function InstallerOSDetailScreen() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [observacoes, setObservacoes] = useState('');
-  const [assinatura, setAssinatura] = useState('');
-  const [checked, setChecked] = useState<boolean[]>(CHECKLIST_DEFAULT.map(() => false));
+  const [assinaturaNome, setAssinaturaNome] = useState('');
+
+  const [forma, setForma] = useState<'carro' | 'moto'>('carro');
+  const [itens, setItens] = useState<ItemDeChecklist[]>([]);
+  const [respostas, setRespostas] = useState<Record<string, number>>({});
+  const [salvandoLista, setSalvandoLista] = useState(false);
+
+  const carregarModelo = useCallback(async (proximaForma?: 'carro' | 'moto') => {
+    try {
+      const m = await getChecklistModelo(id, proximaForma);
+      setForma(m.forma);
+      setItens(m.itens);
+      // Trocar de modelo zera as respostas de proposito: as chaves de carro e
+      // de moto sao diferentes, e aproveitar as antigas guardaria resposta de
+      // item que o novo modelo nem tem.
+      setRespostas({});
+    } catch { /* sem modelo a tela ainda serve para o resto */ }
+  }, [id]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -63,10 +82,30 @@ export function InstallerOSDetailScreen() {
       }
       setOs(found);
       if (found) setObservacoes(found.observacoes ?? '');
+      await carregarModelo();
     } finally { setLoading(false); }
-  }, [id]);
+  }, [id, carregarModelo]);
 
   useEffect(() => { void load(); }, [load]);
+
+  const respondidos = itens.filter((i) => respostas[i.chave] !== undefined).length;
+
+  async function salvarChecklist(): Promise<boolean> {
+    if (!itens.length) return true;
+    const lista = itens
+      .filter((i) => respostas[i.chave] !== undefined)
+      .map((i) => ({ chave: i.chave, status: respostas[i.chave]! }));
+    if (!lista.length) return true;
+    setSalvandoLista(true);
+    try {
+      await saveChecklist(id, forma, lista);
+      return true;
+    } catch (e: unknown) {
+      const err = e as { response?: { data?: { message?: string } } };
+      Alert.alert('Erro', err.response?.data?.message ?? 'Falha ao salvar o checklist.');
+      return false;
+    } finally { setSalvandoLista(false); }
+  }
 
   async function handleStart() {
     if (!os) return;
@@ -83,27 +122,23 @@ export function InstallerOSDetailScreen() {
 
   async function handleFinish() {
     if (!os) return;
-    if (!assinatura.trim()) {
-      Alert.alert('Assinatura', 'Por favor, peça ao cliente para informar o nome completo (assinatura).');
-      return;
-    }
-    const pendentes = checked.filter((c) => !c).length;
-    if (pendentes > 0) {
-      const ok = await new Promise<boolean>((resolve) => {
-        Alert.alert(
-          'Checklist incompleto',
-          `${pendentes} itens pendentes. Concluir mesmo assim?`,
-          [
-            { text: 'Cancelar', style: 'cancel', onPress: () => resolve(false) },
-            { text: 'Concluir', onPress: () => resolve(true) },
-          ],
-        );
-      });
-      if (!ok) return;
-    }
     setBusy(true);
     try {
-      await finishServiceOrder(os.id, { observacoes, assinatura });
+      // O check-list vai ANTES da conclusao. Antes ele nao ia nunca: o
+      // aplicativo contava os itens pendentes, avisava, e mandava so observacao
+      // e assinatura — o que o tecnico marcou morria no aparelho.
+      if (!(await salvarChecklist())) return;
+
+      // Quem decide o que falta e o servidor, com as regras da EMPRESA. O
+      // aplicativo perguntava por conta propria e deixava passar com "Concluir
+      // mesmo assim?", que e o contrario de uma exigencia.
+      const { pode_concluir, pendencias } = await getPendencias(os.id);
+      if (!pode_concluir) {
+        Alert.alert('Falta concluir', pendencias.map((p) => `• ${p.mensagem}`).join('\n'));
+        return;
+      }
+
+      await finishServiceOrder(os.id, { observacoes, assinatura_nome: assinaturaNome || undefined });
       Alert.alert('OK', 'OS concluída com sucesso.', [
         { text: 'OK', onPress: () => nav.goBack() },
       ]);
@@ -212,19 +247,60 @@ export function InstallerOSDetailScreen() {
         {/* Checklist */}
         <View style={styles.card}>
           <Text style={styles.cardLabel}>Checklist da Instalação</Text>
-          {CHECKLIST_DEFAULT.map((item, i) => (
-            <TouchableOpacity key={i}
-              onPress={() => setChecked((prev) => prev.map((v, j) => j === i ? !v : v))}
-              style={styles.checkRow}>
-              <View style={[styles.checkbox, checked[i] && { backgroundColor: colors.green, borderColor: colors.green }]}>
-                {checked[i] && <Text style={styles.checkMark}>✓</Text>}
+
+          <View style={styles.formaRow}>
+            {(['carro', 'moto'] as const).map((f) => (
+              <TouchableOpacity key={f}
+                onPress={() => { if (f !== forma) void carregarModelo(f); }}
+                style={[styles.formaBtn, forma === f && styles.formaBtnAtivo]}>
+                <Text style={[styles.formaText, forma === f && styles.formaTextAtivo]}>
+                  {f === 'carro' ? 'Carro' : 'Moto'}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+
+          {itens.map((item, i) => {
+            const anterior = i > 0 ? itens[i - 1]!.grupo : null;
+            const marcado = respostas[item.chave];
+            return (
+              <View key={item.chave}>
+                {item.grupo !== anterior && (
+                  <Text style={styles.grupo}>{item.grupo}</Text>
+                )}
+                <View style={styles.checkRow}>
+                  <Text style={styles.checkText}>{item.rotulo}</Text>
+                  <View style={styles.estadoRow}>
+                    {ESTADOS.map((e) => (
+                      <TouchableOpacity key={e.valor}
+                        onPress={() => setRespostas((p) => ({ ...p, [item.chave]: e.valor }))}
+                        style={[
+                          styles.estadoBtn,
+                          marcado === e.valor && { backgroundColor: e.cor, borderColor: e.cor },
+                        ]}>
+                        <Text style={[
+                          styles.estadoText,
+                          marcado === e.valor && { color: '#FFF' },
+                        ]}>{e.rotulo}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                </View>
               </View>
-              <Text style={[styles.checkText, checked[i] && { textDecorationLine: 'line-through', color: colors.textTertiary }]}>{item}</Text>
-            </TouchableOpacity>
-          ))}
+            );
+          })}
+
           <Text style={styles.checkProgress}>
-            {checked.filter(Boolean).length} de {CHECKLIST_DEFAULT.length} concluídos
+            {respondidos} de {itens.length} respondidos
           </Text>
+          {itens.length > 0 && (
+            <TouchableOpacity onPress={() => void salvarChecklist()} disabled={salvandoLista}
+              style={[styles.actionBtn, { alignSelf: 'flex-start', marginTop: spacing.sm }]}>
+              <Text style={styles.actionBtnText}>
+                {salvandoLista ? 'Salvando...' : 'Salvar checklist'}
+              </Text>
+            </TouchableOpacity>
+          )}
         </View>
 
         {/* Observacoes */}
@@ -240,16 +316,28 @@ export function InstallerOSDetailScreen() {
           />
         </View>
 
-        {/* Assinatura */}
+        {/* Quem recebeu */}
         <View style={styles.card}>
-          <Text style={styles.cardLabel}>Assinatura do Cliente (nome completo)</Text>
+          <Text style={styles.cardLabel}>Quem acompanhou o serviço</Text>
           <TextInput
-            value={assinatura}
-            onChangeText={setAssinatura}
+            value={assinaturaNome}
+            onChangeText={setAssinaturaNome}
             placeholder="Nome completo do responsável"
             placeholderTextColor={colors.textTertiary}
             style={styles.input}
           />
+          {/*
+            Este campo e o NOME de quem acompanhou, e nao a assinatura.
+            Ele ja se chamou "Assinatura do Cliente" e era gravado na coluna
+            `assinatura` — um nome digitado no celular do tecnico, que nao prova
+            nada. A assinatura de verdade e uma imagem, e a rota que a recebe
+            (POST /service-orders/:id/assinatura) ja esta no ar; falta a captura
+            aqui, que precisa de biblioteca de desenho.
+          */}
+          <Text style={styles.aviso}>
+            A assinatura desenhada ainda não é capturada por este aplicativo. Se a
+            empresa a exigir, a conclusão vai avisar.
+          </Text>
         </View>
 
         {/* Acoes */}
@@ -312,14 +400,36 @@ const styles = StyleSheet.create({
   },
   actionBtnText: { color: '#FFF', fontSize: 13, fontWeight: '600' },
 
-  checkRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.sm },
-  checkbox: {
-    width: 24, height: 24, borderRadius: 6, borderWidth: 2, borderColor: colors.separator,
-    alignItems: 'center', justifyContent: 'center',
+  checkRow: {
+    flexDirection: 'row', alignItems: 'center', gap: spacing.sm,
+    paddingVertical: spacing.sm, justifyContent: 'space-between',
   },
-  checkMark: { color: '#FFF', fontSize: 14, fontWeight: '700' },
   checkText: { color: colors.text, fontSize: 14, flex: 1 },
   checkProgress: { color: colors.textSecondary, fontSize: 12, marginTop: spacing.sm, textAlign: 'right' },
+
+  grupo: {
+    color: colors.textSecondary, fontSize: 11, fontWeight: '700',
+    textTransform: 'uppercase', letterSpacing: 0.5,
+    marginTop: spacing.md, marginBottom: spacing.xs,
+  },
+  estadoRow: { flexDirection: 'row', gap: 4 },
+  estadoBtn: {
+    minWidth: 44, paddingHorizontal: spacing.sm, paddingVertical: 6,
+    borderRadius: radius.md, borderWidth: 1, borderColor: colors.separator,
+    alignItems: 'center',
+  },
+  estadoText: { color: colors.textSecondary, fontSize: 12, fontWeight: '600' },
+
+  formaRow: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.sm },
+  formaBtn: {
+    paddingHorizontal: spacing.md, paddingVertical: 6, borderRadius: 999,
+    borderWidth: 1, borderColor: colors.separator,
+  },
+  formaBtnAtivo: { backgroundColor: colors.blue, borderColor: colors.blue },
+  formaText: { color: colors.textSecondary, fontSize: 13, fontWeight: '600' },
+  formaTextAtivo: { color: '#FFF' },
+
+  aviso: { color: colors.textTertiary, fontSize: 12, marginTop: spacing.sm, lineHeight: 17 },
 
   input: {
     backgroundColor: colors.bg, borderRadius: radius.md,

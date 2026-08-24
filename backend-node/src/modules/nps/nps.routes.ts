@@ -186,6 +186,28 @@ npsRouter.get('/nps', async (req, res, next) => {
 // ============================================================
 // Helper exportado: criar NPS + enfileirar WhatsApp ao concluir OS
 // ============================================================
+
+/**
+ * Enfileira a pesquisa uma vez so por OS.
+ *
+ * A checagem de "ja existe" vivia solta dentro da rota da agenda. Quando a
+ * conclusao da OS passou a ter um caminho unico, dois chamadores precisariam
+ * repetir a mesma guarda — e o segundo esqueceria. Concluir uma OS duas vezes
+ * (reabrir e fechar de novo) mandaria duas pesquisas ao mesmo cliente sobre o
+ * mesmo servico.
+ */
+export async function enfileirarNpsSeAusente(
+  tenantId: bigint,
+  serviceOrderId: bigint
+): Promise<void> {
+  const existente = await prisma.nps_responses.findFirst({
+    where: { tenant_id: tenantId, service_order_id: serviceOrderId },
+    select: { id: true },
+  })
+  if (existente) return
+  await enqueueNpsForOS(tenantId, serviceOrderId)
+}
+
 export async function enqueueNpsForOS(
   tenantId: bigint,
   serviceOrderId: bigint

@@ -2,6 +2,15 @@ import { Prisma } from '@prisma/client'
 import { prisma, sql, empty } from '../../config/database.js'
 import { errors } from '../../core/response.js'
 import { statusCounts } from '../../core/status-counts.js'
+import { parametros } from '../empresa/empresa.parametros.js'
+import { apagarArquivo, gravarArquivo, type ArquivoRecebido } from './service-orders.anexos.js'
+import {
+  ESTADOS_VALIDOS,
+  ehFormaValida,
+  formaSugerida,
+  modeloDeChecklist,
+  type FormaDoVeiculo,
+} from './checklist.catalogo.js'
 
 const FILLABLE = [
   'tipo_servico', 'client_id', 'vehicle_id', 'device_id', 'installer_id',
@@ -157,13 +166,152 @@ export async function update(id: number, tenantId: number, input: Record<string,
   })
 }
 
-export async function finish(id: number, tenantId: number) {
-  await findOrFail(id, tenantId)
-  return prisma.service_orders.update({
-    where: { id: BigInt(id) },
-    data: { status: 'concluida', data_conclusao: new Date(), updated_at: new Date() },
-  })
+// ============================================================
+// CONCLUSAO
+//
+// Havia DOIS caminhos para concluir a mesma OS, e eles faziam coisas
+// diferentes:
+//
+//   POST /agenda/os/:id/finish     gravava assinatura, observacao e DISPARAVA
+//                                  a pesquisa de NPS
+//   POST /service-orders/:id/finish  so trocava o status
+//
+// O primeiro e o que o aplicativo do tecnico usa; o segundo e o que a API
+// oferece a qualquer outro cliente. Concluir pelo painel e concluir pelo app
+// deixavam o banco em estados diferentes, e nenhum teste apontava isso porque
+// cada rota era testada contra si mesma.
+//
+// Alem disso, os tres parametros que a empresa configura em Configuracoes >
+// Ordens de Servico — `exigir_checklist`, `minimo_fotos` e
+// `exigir_assinatura_cliente` — apareciam na tela, eram gravados, e NENHUMA
+// linha de codigo os lia. Quem ligasse "exigir assinatura do cliente"
+// acreditaria que ninguem fecha OS sem assinar. Fechava.
+//
+// Agora ha um caminho so, e ele e quem confere.
+// ============================================================
+
+export interface PendenciaDeConclusao {
+  chave: 'checklist' | 'fotos' | 'assinatura' | 'itens'
+  mensagem: string
 }
+
+/**
+ * O que falta para esta OS poder ser concluida, segundo o que a empresa exige.
+ *
+ * Devolve a lista inteira, e nao para no primeiro problema: o tecnico esta na
+ * rua e cada ida e volta custa tempo. Saber de uma vez que faltam a assinatura
+ * E duas fotos e melhor que descobrir uma por vez.
+ */
+/**
+ * Conta contra o MODELO, e nao contra "tem alguma linha gravada". Uma resposta
+ * so passaria por check-list preenchido, e a exigencia existe justamente para
+ * que nenhum ponto fique sem resposta.
+ */
+function faltaChecklist(
+  forma: unknown,
+  respondidos: number
+): PendenciaDeConclusao | null {
+  if (!ehFormaValida(forma)) {
+    return { chave: 'checklist', mensagem: 'Checklist nao preenchido.' }
+  }
+  const esperados = modeloDeChecklist(forma).length
+  if (respondidos >= esperados) return null
+  return {
+    chave: 'checklist',
+    mensagem: `Checklist incompleto: ${respondidos} de ${esperados} itens respondidos.`,
+  }
+}
+
+export async function pendenciasParaConcluir(
+  id: number,
+  tenantId: number
+): Promise<PendenciaDeConclusao[]> {
+  const ordem = await findOrFail(id, tenantId)
+  const onde = { service_order_id: BigInt(id), tenant_id: BigInt(tenantId) }
+
+  const regras = await parametros(tenantId, [
+    'exigir_checklist', 'minimo_fotos', 'exigir_assinatura_cliente', 'permitir_finalizar_sem_itens',
+  ])
+  const exigirChecklist = Boolean(regras.exigir_checklist)
+  const minimoFotos = Number(regras.minimo_fotos ?? 0)
+  const exigirAssinatura = Boolean(regras.exigir_assinatura_cliente)
+  const exigirItens = regras.permitir_finalizar_sem_itens === false
+
+  // So consulta o que a empresa exige: quem nao pede foto nao paga a contagem.
+  const [respondidos, fotos, itens] = await Promise.all([
+    exigirChecklist ? prisma.service_order_checklists.count({ where: onde }) : 0,
+    minimoFotos > 0 ? prisma.service_order_photos.count({ where: onde }) : 0,
+    exigirItens ? prisma.service_order_items.count({ where: onde }) : 0,
+  ])
+
+  const pendencias: Array<PendenciaDeConclusao | null> = [
+    exigirChecklist ? faltaChecklist(ordem.checklist_forma, respondidos) : null,
+
+    minimoFotos > 0 && fotos < minimoFotos
+      ? { chave: 'fotos', mensagem: `Envie ao menos ${minimoFotos} foto(s) da instalacao. Enviada(s): ${fotos}.` }
+      : null,
+
+    exigirAssinatura && !ordem.assinatura
+      ? { chave: 'assinatura', mensagem: 'Falta a assinatura do cliente.' }
+      : null,
+
+    exigirItens && itens === 0
+      ? { chave: 'itens', mensagem: 'Informe ao menos um item ou material usado.' }
+      : null,
+  ]
+
+  return pendencias.filter((p): p is PendenciaDeConclusao => p !== null)
+}
+
+export interface DadosDeConclusao {
+  observacoes?: string | null
+  /** Nome de quem assinou. A imagem entra por `registrarAssinatura`. */
+  assinatura_nome?: string | null
+}
+
+/**
+ * Conclui a OS. Unico caminho — a rota da agenda e a de service-orders chamam
+ * esta funcao.
+ *
+ * `aoConcluir` existe para o NPS. Nao e por dependencia circular — `nps` nao
+ * importa este modulo. E para que a pesquisa de satisfacao seja EXPLICITAMENTE
+ * um efeito de quem chama, e nao uma surpresa escondida na conclusao: quem le
+ * a rota ve o gancho, e quem concluir uma OS por outro caminho (uma correcao
+ * administrativa, por exemplo) escolhe nao disparar pesquisa nenhuma.
+ */
+export async function concluir(
+  id: number,
+  tenantId: number,
+  dados: DadosDeConclusao = {},
+  aoConcluir?: (orderId: bigint) => Promise<void>
+) {
+  const pendencias = await pendenciasParaConcluir(id, tenantId)
+  if (pendencias.length) {
+    throw errors.unprocessable(pendencias.map((p) => p.mensagem).join(' '), { pendencias })
+  }
+
+  const ordem = await prisma.service_orders.update({
+    where: { id: BigInt(id) },
+    data: {
+      status: 'concluida',
+      data_conclusao: new Date(),
+      observacoes: dados.observacoes ?? undefined,
+      assinatura_nome: dados.assinatura_nome ?? undefined,
+      updated_at: new Date(),
+    } as Prisma.service_ordersUncheckedUpdateInput,
+  })
+
+  if (aoConcluir) {
+    // Falha do gancho nao desfaz a conclusao: a OS FOI concluida, e o tecnico
+    // ja foi embora. Deixar a pesquisa de satisfacao derrubar isso trocaria um
+    // problema pequeno (nao mandou NPS) por um grande (OS aberta para sempre).
+    try { await aoConcluir(ordem.id) } catch { /* nao bloqueia a conclusao */ }
+  }
+  return ordem
+}
+
+/** @deprecated Use `concluir`. Mantido so para nao quebrar chamada antiga. */
+export const finish = concluir
 
 export async function cancel(id: number, tenantId: number) {
   await findOrFail(id, tenantId)
@@ -198,53 +346,204 @@ export async function removeItem(orderId: number, tenantId: number, itemId: numb
   })
 }
 
-export async function saveChecklist(
+// ============================================================
+// CHECK-LIST
+// ============================================================
+
+/**
+ * Qual modelo de check-list esta OS usa, e os itens dele.
+ *
+ * A forma vem, em ordem: do que ja foi escolhido nesta OS, do tipo do veiculo
+ * vinculado, e por fim do padrao. `vehicles.tipo_veiculo` e texto livre
+ * preenchido pela consulta de placa de terceiro — por isso a leitura e por
+ * palavra contida, e por isso o resultado e SUGESTAO: quem decide e o tecnico,
+ * que esta olhando para o veiculo.
+ */
+export async function modeloParaOrdem(
   orderId: number,
   tenantId: number,
-  items: Array<{ item: string; status?: boolean | number | string; observacao?: string | null }>
+  /** Para o tecnico espiar o outro modelo antes de trocar. */
+  formaPedida?: FormaDoVeiculo
+) {
+  const ordem = await findOrFail(orderId, tenantId)
+
+  let forma: FormaDoVeiculo
+  if (formaPedida) {
+    forma = formaPedida
+  } else if (ehFormaValida(ordem.checklist_forma)) {
+    forma = ordem.checklist_forma
+  } else {
+    const veiculo = ordem.vehicle_id
+      ? await prisma.vehicles.findFirst({
+          where: { id: ordem.vehicle_id, tenant_id: BigInt(tenantId) },
+          select: { tipo_veiculo: true },
+        })
+      : null
+    forma = formaSugerida(veiculo?.tipo_veiculo)
+  }
+
+  return {
+    forma,
+    escolhida: ehFormaValida(ordem.checklist_forma),
+    itens: modeloDeChecklist(forma),
+  }
+}
+
+export interface RespostaDeChecklist {
+  chave: string
+  status: number
+  observacao?: string | null
+}
+
+/**
+ * Grava as respostas. Substitui o conjunto inteiro — o tecnico salva o
+ * check-list de uma vez, e mesclar parcial deixaria resposta velha de um item
+ * que ele mudou de ideia.
+ *
+ * As respostas sao validadas CONTRA O MODELO: chave que nao existe no modelo e
+ * recusada. Sem isso, um app desatualizado gravaria itens fantasmas e a
+ * conferencia de "checklist completo" nunca fecharia a conta.
+ *
+ * O rotulo humano e gravado junto (`item`) e nao e lido do catalogo na hora de
+ * exibir: o comprovante precisa dizer o que o tecnico viu NAQUELE dia, mesmo
+ * que o texto do item mude depois.
+ */
+export async function salvarChecklist(
+  orderId: number,
+  tenantId: number,
+  forma: FormaDoVeiculo,
+  respostas: RespostaDeChecklist[]
 ) {
   await findOrFail(orderId, tenantId)
-  if (!items.length) throw errors.unprocessable('Informe os items do checklist.')
+  if (!respostas.length) throw errors.unprocessable('Informe as respostas do checklist.')
+
+  const modelo = modeloDeChecklist(forma)
+  const porChave = new Map(modelo.map((i) => [i.chave, i]))
+
+  const vistas = new Set<string>()
+  for (const r of respostas) {
+    const item = porChave.get(r.chave)
+    if (!item) throw errors.unprocessable(`Item "${r.chave}" nao existe no checklist de ${forma}.`)
+    if (vistas.has(r.chave)) throw errors.unprocessable(`Item "${r.chave}" respondido duas vezes.`)
+    vistas.add(r.chave)
+    if (!ESTADOS_VALIDOS.includes(r.status)) {
+      throw errors.unprocessable(`Estado invalido para "${r.chave}".`)
+    }
+  }
+
+  const tid = BigInt(tenantId)
+  const sid = BigInt(orderId)
+
+  // Uma gravacao so, e nao uma por item: o tecnico salva 21 linhas de uma vez,
+  // e 21 idas ao banco dentro de uma transacao seguram a conexao pelo tempo de
+  // todas elas — em rede de celular, isso e o que faz o app parecer travado.
+  const linhas = respostas.map((r) => {
+    const item = porChave.get(r.chave)!
+    return {
+      tenant_id: tid,
+      service_order_id: sid,
+      chave: r.chave,
+      item: `${item.grupo} · ${item.rotulo}`,
+      status: r.status,
+      observacao: r.observacao ?? null,
+      created_at: new Date(),
+    } as Prisma.service_order_checklistsUncheckedCreateInput
+  })
 
   return prisma.$transaction(async (tx) => {
-    await tx.service_order_checklists.deleteMany({
-      where: { service_order_id: BigInt(orderId), tenant_id: BigInt(tenantId) },
+    await tx.service_order_checklists.deleteMany({ where: { service_order_id: sid, tenant_id: tid } })
+    await tx.service_order_checklists.createMany({ data: linhas })
+    // A forma fica na OS, e nao inferida dos itens: e ela que diz quantas
+    // respostas fecham o check-list na hora de concluir.
+    await tx.service_orders.update({
+      where: { id: sid },
+      data: { checklist_forma: forma, updated_at: new Date() } as Prisma.service_ordersUncheckedUpdateInput,
     })
-    for (const it of items) {
-      const status01 = it.status === true || it.status === 1 || it.status === '1' ? 1 : 0
-      await tx.service_order_checklists.create({
-        data: {
-          tenant_id: BigInt(tenantId),
-          service_order_id: BigInt(orderId),
-          item: it.item ?? '',
-          status: status01,
-          observacao: it.observacao ?? null,
-          created_at: new Date(),
-        },
-      })
-    }
     return tx.service_order_checklists.findMany({
-      where: { service_order_id: BigInt(orderId), tenant_id: BigInt(tenantId) },
+      where: { service_order_id: sid, tenant_id: tid },
+      orderBy: { id: 'asc' },
     })
   })
 }
 
-export async function addPhoto(orderId: number, tenantId: number, input: { arquivo: string; descricao?: string | null }) {
+// ============================================================
+// FOTOS E ASSINATURA
+// ============================================================
+
+/**
+ * Anexa a foto. O arquivo vai para o disco e a linha guarda o caminho.
+ *
+ * Antes desta versao `addPhoto` recebia `arquivo` como STRING e gravava o que
+ * viesse: nao havia rota de upload nenhuma no modulo, entao fotografar a
+ * instalacao era impossivel de ponta a ponta — a coluna existia, a API
+ * existia, e nao havia como colocar um byte de imagem la dentro.
+ */
+export async function anexarFoto(
+  orderId: number,
+  tenantId: number,
+  file: ArquivoRecebido,
+  descricao?: string | null
+) {
   await findOrFail(orderId, tenantId)
+  const url = gravarArquivo(tenantId, orderId, 'foto', file)
   return prisma.service_order_photos.create({
     data: {
       tenant_id: BigInt(tenantId),
       service_order_id: BigInt(orderId),
-      arquivo: input.arquivo,
-      descricao: input.descricao ?? null,
+      arquivo: url,
+      descricao: descricao ?? null,
       created_at: new Date(),
     },
   })
 }
 
-export async function removePhoto(orderId: number, tenantId: number, photoId: number) {
+export async function fotoDaOrdem(orderId: number, tenantId: number, photoId: number) {
   await findOrFail(orderId, tenantId)
-  await prisma.service_order_photos.deleteMany({
+  const foto = await prisma.service_order_photos.findFirst({
     where: { id: BigInt(photoId), service_order_id: BigInt(orderId), tenant_id: BigInt(tenantId) },
   })
+  if (!foto) throw errors.notFound('Foto nao encontrada.')
+  return foto
+}
+
+export async function removerFoto(orderId: number, tenantId: number, photoId: number) {
+  const foto = await fotoDaOrdem(orderId, tenantId, photoId)
+  await prisma.service_order_photos.delete({ where: { id: foto.id } })
+  // Depois de apagar a linha: se o disco falhar, sobra arquivo orfao, que so
+  // ocupa espaco. Na ordem inversa sobraria LINHA apontando para nada, que a
+  // tela mostra como foto quebrada.
+  apagarArquivo(foto.arquivo)
+}
+
+/**
+ * Grava a assinatura do cliente como IMAGEM.
+ *
+ * O aplicativo pedia ao cliente DIGITAR o nome e guardava esse texto na coluna
+ * `assinatura`. Texto digitado por quem esta segurando o celular do tecnico
+ * nao prova nada — e a coluna tem 255 caracteres justamente porque nasceu para
+ * caber um caminho de arquivo, nao um documento.
+ *
+ * Agora `assinatura` guarda o caminho do PNG e `assinatura_nome` guarda quem
+ * assinou. Sao dados diferentes e passam a ter colunas diferentes.
+ */
+export async function registrarAssinatura(
+  orderId: number,
+  tenantId: number,
+  file: ArquivoRecebido,
+  nome?: string | null
+) {
+  const ordem = await findOrFail(orderId, tenantId)
+  const url = gravarArquivo(tenantId, orderId, 'assinatura', file)
+  const atualizada = await prisma.service_orders.update({
+    where: { id: BigInt(orderId) },
+    data: {
+      assinatura: url,
+      assinatura_nome: nome ?? undefined,
+      updated_at: new Date(),
+    } as Prisma.service_ordersUncheckedUpdateInput,
+  })
+  // Reassinar substitui: o arquivo anterior perde qualquer utilidade e so
+  // deixaria rastro do que foi corrigido.
+  if (ordem.assinatura && ordem.assinatura !== url) apagarArquivo(ordem.assinatura)
+  return atualizada
 }

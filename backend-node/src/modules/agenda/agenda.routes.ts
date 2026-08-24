@@ -21,7 +21,8 @@ import { requireTenant } from '../../middleware/tenant.js'
 import { requireProfile } from '../../middleware/profile.js'
 import { success, errors } from '../../core/response.js'
 import { inicioDoDia, fimDoDia } from '../../core/dates.js'
-import { enqueueNpsForOS } from '../nps/nps.routes.js'
+import { enfileirarNpsSeAusente } from '../nps/nps.routes.js'
+import { concluir as concluirOrdem } from '../service-orders/service-orders.service.js'
 
 export const agendaRouter = Router()
 agendaRouter.use('/agenda', requireAuth, requireTenant, requireProfile('admin', 'supervisor', 'instalador'))
@@ -120,39 +121,32 @@ agendaRouter.post('/agenda/os/:id/start', async (req, res, next) => {
 })
 
 // ============================================================
-// POST /agenda/os/:id/finish - instalador conclui OS (com obs/assinatura)
+// POST /agenda/os/:id/finish - instalador conclui OS
+//
+// A conclusao vive em `service-orders.service.concluir`, e nao aqui.
+//
+// Esta rota tinha a implementacao PROPRIA: gravava assinatura e observacao e
+// disparava NPS, enquanto `POST /service-orders/:id/finish` so trocava o
+// status. Duas portas para o mesmo ato, com resultados diferentes no banco —
+// e nenhuma regra da empresa conferida em nenhuma das duas.
+//
+// O campo `assinatura` saiu do corpo: assinatura passou a ser IMAGEM, enviada
+// em `POST /service-orders/:id/assinatura`. Aqui fica so o NOME de quem
+// assinou. Texto digitado no lugar da imagem era o que havia antes, e nao
+// provava nada.
 // ============================================================
 const finishSchema = z.object({
   observacoes: z.string().optional().nullable(),
-  assinatura: z.string().optional().nullable(),
+  assinatura_nome: z.string().max(150).optional().nullable(),
 })
 
 agendaRouter.post('/agenda/os/:id/finish', async (req, res, next) => {
   try {
-    const id = BigInt(Number(req.params.id))
-    const tenantId = BigInt(tid(req))
+    const id = Number(req.params.id)
+    const tenantId = tid(req)
     const input = finishSchema.parse(req.body ?? {})
-    const exists = await prisma.service_orders.findFirst({
-      where: { id, tenant_id: tenantId }, select: { id: true },
-    })
-    if (!exists) throw errors.notFound('OS nao encontrada.')
-    const so = await prisma.service_orders.update({
-      where: { id },
-      data: {
-        status: 'concluida',
-        data_conclusao: new Date(),
-        observacoes: input.observacoes ?? undefined,
-        assinatura: input.assinatura ?? undefined,
-        updated_at: new Date(),
-      } as Record<string, unknown>,
-    })
-    // Dispara pesquisa NPS automatica (idempotente: se ja existir, ignora)
-    try {
-      const existing = await prisma.nps_responses.findFirst({
-        where: { tenant_id: tenantId, service_order_id: id }, select: { id: true },
-      })
-      if (!existing) await enqueueNpsForOS(tenantId, id)
-    } catch { /* nao bloqueia o fluxo se NPS falhar */ }
+    const so = await concluirOrdem(id, tenantId, input, (orderId) =>
+      enfileirarNpsSeAusente(BigInt(tenantId), orderId))
     success(res, so, 'OS concluida.')
   } catch (e) { next(e) }
 })

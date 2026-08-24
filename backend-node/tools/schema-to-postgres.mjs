@@ -48,6 +48,22 @@ const REGRAS = [
     motivo: 'PostgreSQL nao tem inteiro sem sinal',
   },
   {
+    // Precisa vir ANTES da regra de TinyInt para nao depender de ordem de
+    // leitura humana — as duas nao se sobrepoem no regex, mas ficam juntas.
+    //
+    // Esta regra faltava, e a falta so aparecia como a CONVERSAO INTEIRA
+    // recusando escrever ("atributos sem equivalente tratado"). Quem topasse
+    // com isso concluiria que o gerador nao serve e editaria
+    // schema.postgres.prisma a mao — que e exatamente o que o cabecalho dele
+    // manda nao fazer. As duas colunas afetadas (tenants.dia_vencimento e
+    // whatsapp_queue.tentativas) ja estavam com SmallInt no destino, gravadas
+    // a mao: o desvio existiu e ninguem viu.
+    nome: 'UnsignedTinyInt -> SmallInt',
+    de: /@db.UnsignedTinyInt/g,
+    para: '@db.SmallInt',
+    motivo: 'TINYINT UNSIGNED nao existe; SmallInt cobre 0-255 com folga',
+  },
+  {
     nome: 'TinyInt -> SmallInt',
     de: /@db\.TinyInt/g,
     para: '@db.SmallInt',

@@ -1,5 +1,7 @@
 import { Router } from 'express'
 import * as ctrl from './service-orders.controller.js'
+import { uploadDeImagem } from './service-orders.anexos.js'
+import { receberArquivo } from '../../core/multipart.js'
 import { requireAuth } from '../../middleware/auth.js'
 import { requireTenant } from '../../middleware/tenant.js'
 import { requireProfile } from '../../middleware/profile.js'
@@ -16,13 +18,25 @@ serviceOrdersRouter.get('/service-orders/:id', broad, ctrl.show)
 serviceOrdersRouter.put('/service-orders/:id', broad, ctrl.update)
 serviceOrdersRouter.delete('/service-orders/:id', supervisorAdmin, ctrl.destroy)
 
+serviceOrdersRouter.get('/service-orders/:id/pendencias', broad, ctrl.pendencias)
 serviceOrdersRouter.post('/service-orders/:id/finish', broad, ctrl.finish)
 serviceOrdersRouter.post('/service-orders/:id/cancel', supervisorAdmin, ctrl.cancel)
 
 serviceOrdersRouter.post('/service-orders/:id/items', broad, ctrl.addItem)
 serviceOrdersRouter.delete('/service-orders/:id/items', supervisorAdmin, ctrl.removeItem)
 
+serviceOrdersRouter.get('/service-orders/:id/checklist-modelo', broad, ctrl.checklistModelo)
 serviceOrdersRouter.post('/service-orders/:id/checklist', broad, ctrl.saveChecklist)
 
-serviceOrdersRouter.post('/service-orders/:id/photos', broad, ctrl.addPhoto)
+// Fotos e assinatura sao MULTIPART. O `uploadDeImagem` le o arquivo do campo
+// `file` para a memoria; ver service-orders.anexos.ts para os limites e para o
+// motivo de o download passar pela API em vez do nginx.
+serviceOrdersRouter.post('/service-orders/:id/photos', broad, receberArquivo(uploadDeImagem), ctrl.addPhoto)
+serviceOrdersRouter.get('/service-orders/:id/photos/:photoId', broad, ctrl.getPhoto)
+serviceOrdersRouter.delete('/service-orders/:id/photos/:photoId', broad, ctrl.removePhoto)
+// Rota antiga, com o id no corpo. Mantida porque a remocao por corpo ja estava
+// publicada; a de cima e a que os clientes novos devem usar.
 serviceOrdersRouter.delete('/service-orders/:id/photos', supervisorAdmin, ctrl.removePhoto)
+
+serviceOrdersRouter.post('/service-orders/:id/assinatura', broad, receberArquivo(uploadDeImagem), ctrl.setAssinatura)
+serviceOrdersRouter.get('/service-orders/:id/assinatura', broad, ctrl.getAssinatura)

@@ -1,8 +1,14 @@
 import type { RequestHandler } from 'express'
 import { z } from 'zod'
 import * as svc from './service-orders.service.js'
+import { caminhoDoAnexo, decodificarDataUrl } from './service-orders.anexos.js'
+import { enfileirarNpsSeAusente } from '../nps/nps.routes.js'
 import { paginationSchema } from '../../utils/pagination.js'
 import { success, paginated, errors } from '../../core/response.js'
+
+/** Gancho de conclusao: a pesquisa de satisfacao sai daqui, e nao do service. */
+const enfileirarNps = (tenantId: number, orderId: bigint) =>
+  enfileirarNpsSeAusente(BigInt(tenantId), orderId)
 
 const TIPO_SERVICO = z.enum([
   'instalacao', 'manutencao', 'retirada', 'troca_equipamento', 'vistoria', 'suporte_tecnico',
@@ -38,16 +44,24 @@ const removeItemSchema = z.object({ item_id: z.coerce.number().int().positive() 
 const removePhotoSchema = z.object({ photo_id: z.coerce.number().int().positive() })
 
 const checklistSchema = z.object({
-  items: z.array(z.object({
-    item: z.string(),
-    status: z.union([z.boolean(), z.number(), z.string()]).optional(),
-    observacao: z.string().optional().nullable(),
+  forma: z.enum(['carro', 'moto']),
+  respostas: z.array(z.object({
+    chave: z.string().min(1).max(60),
+    // 0 nao funciona · 1 funciona · 2 nao se aplica. Ver checklist.catalogo.ts.
+    status: z.coerce.number().int().min(0).max(2),
+    observacao: z.string().max(500).optional().nullable(),
   })).min(1),
 })
 
-const photoSchema = z.object({
-  arquivo: z.string().min(1),
-  descricao: z.string().max(255).optional().nullable(),
+const finishSchema = z.object({
+  observacoes: z.string().optional().nullable(),
+  assinatura_nome: z.string().max(150).optional().nullable(),
+})
+
+const assinaturaSchema = z.object({
+  /** Data URL do canvas. Alternativa ao multipart, ver service-orders.anexos.ts. */
+  imagem: z.string().min(1).optional(),
+  nome: z.string().max(150).optional().nullable(),
 })
 
 function tid(req: { auth?: { tenantId: number | null } }): number {
@@ -78,7 +92,19 @@ export const update: RequestHandler = async (req, res, next) => {
   } catch (e) { next(e) }
 }
 export const finish: RequestHandler = async (req, res, next) => {
-  try { success(res, await svc.finish(Number(req.params.id), tid(req)), 'Ordem de servico concluida com sucesso.') } catch (e) { next(e) }
+  try {
+    const input = finishSchema.parse(req.body ?? {})
+    const ordem = await svc.concluir(Number(req.params.id), tid(req), input, (id) => enfileirarNps(tid(req), id))
+    success(res, ordem, 'Ordem de servico concluida com sucesso.')
+  } catch (e) { next(e) }
+}
+
+/** O que ainda falta para esta OS poder ser concluida. */
+export const pendencias: RequestHandler = async (req, res, next) => {
+  try {
+    const lista = await svc.pendenciasParaConcluir(Number(req.params.id), tid(req))
+    success(res, { pode_concluir: lista.length === 0, pendencias: lista })
+  } catch (e) { next(e) }
 }
 export const cancel: RequestHandler = async (req, res, next) => {
   try { await svc.cancel(Number(req.params.id), tid(req)); success(res, null, 'Ordem de servico cancelada.') } catch (e) { next(e) }
@@ -104,24 +130,66 @@ export const removeItem: RequestHandler = async (req, res, next) => {
     success(res, null, 'Item removido.')
   } catch (e) { next(e) }
 }
+/** Modelo de check-list desta OS (carro ou moto) com os itens a responder. */
+export const checklistModelo: RequestHandler = async (req, res, next) => {
+  try {
+    const pedida = z.enum(['carro', 'moto']).optional().parse(req.query.forma || undefined)
+    success(res, await svc.modeloParaOrdem(Number(req.params.id), tid(req), pedida))
+  } catch (e) { next(e) }
+}
+
 export const saveChecklist: RequestHandler = async (req, res, next) => {
   try {
     const input = checklistSchema.parse(req.body ?? {})
-    const list = await svc.saveChecklist(Number(req.params.id), tid(req), input.items)
-    success(res, list, 'Checklist salvo.')
+    const lista = await svc.salvarChecklist(Number(req.params.id), tid(req), input.forma, input.respostas)
+    success(res, lista, 'Checklist salvo.')
   } catch (e) { next(e) }
 }
+
 export const addPhoto: RequestHandler = async (req, res, next) => {
   try {
-    const input = photoSchema.parse(req.body)
-    const photo = await svc.addPhoto(Number(req.params.id), tid(req), input)
+    const file = (req as unknown as { file?: { mimetype: string; buffer: Buffer } }).file
+    if (!file) throw errors.unprocessable('Envie a imagem no campo "file".')
+    const descricao = typeof req.body?.descricao === 'string' ? req.body.descricao.slice(0, 255) : null
+    const photo = await svc.anexarFoto(Number(req.params.id), tid(req), file, descricao)
     success(res, photo, 'Foto adicionada.', 201)
   } catch (e) { next(e) }
 }
+
+/** Entrega o arquivo. Passa pela API porque o nginx nega a pasta — ver anexos. */
+export const getPhoto: RequestHandler = async (req, res, next) => {
+  try {
+    const foto = await svc.fotoDaOrdem(Number(req.params.id), tid(req), Number(req.params.photoId))
+    res.sendFile(caminhoDoAnexo(foto.arquivo))
+  } catch (e) { next(e) }
+}
+
 export const removePhoto: RequestHandler = async (req, res, next) => {
   try {
-    const input = removePhotoSchema.parse(req.body ?? {})
-    await svc.removePhoto(Number(req.params.id), tid(req), input.photo_id)
+    // O id da foto passou a caber tambem na URL. No corpo do DELETE ele
+    // dependia de o cliente HTTP mandar body em DELETE, que varios nao mandam.
+    const photoId = req.params.photoId
+      ? Number(req.params.photoId)
+      : removePhotoSchema.parse(req.body ?? {}).photo_id
+    await svc.removerFoto(Number(req.params.id), tid(req), photoId)
     success(res, null, 'Foto removida.')
+  } catch (e) { next(e) }
+}
+
+export const setAssinatura: RequestHandler = async (req, res, next) => {
+  try {
+    const input = assinaturaSchema.parse(req.body ?? {})
+    const file = (req as unknown as { file?: { mimetype: string; buffer: Buffer } }).file
+    const imagem = file ?? (input.imagem ? decodificarDataUrl(input.imagem) : null)
+    if (!imagem) throw errors.unprocessable('Envie a assinatura como imagem.')
+    const ordem = await svc.registrarAssinatura(Number(req.params.id), tid(req), imagem, input.nome)
+    success(res, ordem, 'Assinatura registrada.')
+  } catch (e) { next(e) }
+}
+
+export const getAssinatura: RequestHandler = async (req, res, next) => {
+  try {
+    const ordem = await svc.findOrFail(Number(req.params.id), tid(req))
+    res.sendFile(caminhoDoAnexo(ordem.assinatura))
   } catch (e) { next(e) }
 }

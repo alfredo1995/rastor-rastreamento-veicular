@@ -372,9 +372,60 @@ export async function startServiceOrder(id: number | string): Promise<AgendaItem
   return unwrapOne<AgendaItem>(data);
 }
 
-export async function finishServiceOrder(id: number | string, payload: { observacoes?: string; assinatura?: string }): Promise<AgendaItem | null> {
+export async function finishServiceOrder(
+  id: number | string,
+  payload: { observacoes?: string; assinatura_nome?: string },
+): Promise<AgendaItem | null> {
   const { data } = await api.post(`/agenda/os/${id}/finish`, payload);
   return unwrapOne<AgendaItem>(data);
+}
+
+// ============================================================
+// Check-list da instalacao
+//
+// A lista de itens vem do SERVIDOR, e nao do aplicativo. Antes eram 11 frases
+// escritas dentro da tela ("Testar bloqueio remoto", "Fotografar instalacao"),
+// e — pior — o que o tecnico marcava NUNCA saia do aparelho: `finish` mandava
+// so observacao e assinatura. Numa disputa com o cliente, a prova de que o
+// carro chegou com o pisca ja queimado simplesmente nao existia.
+// ============================================================
+
+export type ItemDeChecklist = { chave: string; grupo: string; rotulo: string };
+
+/** 0 nao funciona · 1 funciona · 2 nao se aplica. */
+export const ESTADO = { NAO_FUNCIONA: 0, FUNCIONA: 1, NAO_SE_APLICA: 2 } as const;
+
+export async function getChecklistModelo(
+  id: number | string,
+  forma?: 'carro' | 'moto',
+): Promise<{ forma: 'carro' | 'moto'; escolhida: boolean; itens: ItemDeChecklist[] }> {
+  const { data } = await api.get(`/service-orders/${id}/checklist-modelo`, {
+    params: forma ? { forma } : undefined,
+  });
+  return (data?.data ?? data);
+}
+
+export async function saveChecklist(
+  id: number | string,
+  forma: 'carro' | 'moto',
+  respostas: Array<{ chave: string; status: number; observacao?: string | null }>,
+): Promise<void> {
+  await api.post(`/service-orders/${id}/checklist`, { forma, respostas });
+}
+
+export type Pendencia = { chave: string; mensagem: string };
+
+/**
+ * O que ainda falta, segundo o que a EMPRESA exige — nao segundo o que o
+ * aplicativo acha. Os parametros `exigir_checklist`, `minimo_fotos` e
+ * `exigir_assinatura_cliente` existem no cadastro desde a v6.3.0 e nenhuma
+ * linha de codigo os lia.
+ */
+export async function getPendencias(
+  id: number | string,
+): Promise<{ pode_concluir: boolean; pendencias: Pendencia[] }> {
+  const { data } = await api.get(`/service-orders/${id}/pendencias`);
+  return (data?.data ?? data);
 }
 
 // ============================================================

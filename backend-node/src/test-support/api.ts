@@ -89,6 +89,53 @@ export class ApiDeTeste {
   delete(caminho: string, opts?: OpcoesChamada) { return this.chamar('DELETE', caminho, opts) }
 
   /**
+   * POST multipart com UM arquivo, para as rotas de upload.
+   *
+   * O corpo e montado a mao em vez de usar `FormData`: o `request` do undici
+   * nao serializa `FormData`, e trocar por `fetch` so nesta chamada perderia o
+   * mesmo caminho de headers e token do resto da suite. Montar e trivial e o
+   * teste passa a exercitar exatamente o que o navegador manda.
+   */
+  async postArquivo(
+    caminho: string,
+    arquivo: { campo?: string; nome: string; tipo: string; conteudo: Buffer },
+    campos: Record<string, string> = {},
+    opts: OpcoesChamada = {}
+  ): Promise<Resposta> {
+    const limite = '----rastorteste' + Math.random().toString(16).slice(2)
+    const partes: Buffer[] = []
+    for (const [chave, valor] of Object.entries(campos)) {
+      partes.push(Buffer.from(
+        `--${limite}\r\nContent-Disposition: form-data; name="${chave}"\r\n\r\n${valor}\r\n`
+      ))
+    }
+    partes.push(Buffer.from(
+      `--${limite}\r\n` +
+      `Content-Disposition: form-data; name="${arquivo.campo ?? 'file'}"; filename="${arquivo.nome}"\r\n` +
+      `Content-Type: ${arquivo.tipo}\r\n\r\n`
+    ))
+    partes.push(arquivo.conteudo)
+    partes.push(Buffer.from(`\r\n--${limite}--\r\n`))
+    const corpo = Buffer.concat(partes)
+
+    const token = opts.token === null ? null : (opts.token ?? this.tokenPadrao)
+    const res = await request(`${this.baseUrl}${caminho}`, {
+      method: 'POST',
+      headers: {
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+        'content-type': `multipart/form-data; boundary=${limite}`,
+        'content-length': String(corpo.length),
+        ...opts.headers,
+      },
+      body: corpo,
+    })
+    const texto = await res.body.text()
+    let json: unknown = null
+    try { json = JSON.parse(texto) } catch { /* resposta nao-JSON */ }
+    return { status: res.statusCode, json: json as any, texto, headers: res.headers as Resposta['headers'] }
+  }
+
+  /**
    * Autentica e passa a usar o token em todas as chamadas seguintes.
    * Zera o rate limit antes, para que uma suite com muitos logins nao
    * esbarre no proprio limite.

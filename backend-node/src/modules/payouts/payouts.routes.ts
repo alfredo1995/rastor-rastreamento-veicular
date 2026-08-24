@@ -30,6 +30,7 @@ import { requireAuth } from '../../middleware/auth.js'
 import { requireTenant } from '../../middleware/tenant.js'
 import { requireProfile } from '../../middleware/profile.js'
 import { success, errors } from '../../core/response.js'
+import { receberArquivo } from '../../core/multipart.js'
 
 export const payoutsRouter = Router()
 payoutsRouter.use('/payouts', requireAuth, requireTenant, requireProfile('admin', 'financeiro'))
@@ -384,14 +385,14 @@ async function handleUpload(req: import('express').Request, kind: 'comprovante' 
   return url
 }
 
-payoutsRouter.post('/payouts/:id/upload-comprovante', upload.single('file'), async (req, res, next) => {
+payoutsRouter.post('/payouts/:id/upload-comprovante', receberArquivo(upload), async (req, res, next) => {
   try {
     const url = await handleUpload(req, 'comprovante')
     success(res, { comprovante_url: url }, 'Comprovante anexado.')
   } catch (e) { next(e) }
 })
 
-payoutsRouter.post('/payouts/:id/upload-nf', upload.single('file'), async (req, res, next) => {
+payoutsRouter.post('/payouts/:id/upload-nf', receberArquivo(upload), async (req, res, next) => {
   try {
     const url = await handleUpload(req, 'nf')
     success(res, { nf_url: url }, 'Nota fiscal anexada.')

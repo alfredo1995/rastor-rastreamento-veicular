@@ -755,6 +755,8 @@ model service_orders {
   data_inicio          DateTime?
   data_conclusao       DateTime?
   assinatura           String?   @db.VarChar(255)
+  assinatura_nome      String?   @db.VarChar(150)
+  checklist_forma      String?   @db.VarChar(10)
   descricao_problema   String?   @db.Text
   observacoes          String?   @db.Text
   status               String    @db.VarChar(50)
@@ -795,6 +797,7 @@ model service_order_checklists {
   tenant_id         BigInt    @db.UnsignedBigInt
   service_order_id  BigInt    @db.UnsignedBigInt
   item              String    @db.VarChar(255)
+  chave             String?   @db.VarChar(60)
   status            Int       @default(0) @db.TinyInt
   observacao        String?   @db.Text
   created_at        DateTime?
