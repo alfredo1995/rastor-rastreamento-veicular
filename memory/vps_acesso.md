@@ -18,10 +18,26 @@ type: reference
 - **OS:** Ubuntu 24.04.4 LTS · 8 vCPU, 23 GB RAM, 290 GB SSD
 
 ```bash
-ssh rastor-tec          # alias em ~/.ssh/config, chave ~/.ssh/rastor_tec
+ssh rastor-tec          # alias em ~/.ssh/config, chave ~/.ssh/rastor_tec_novo
 ```
 
-A chave `rastor_tec` (ed25519) foi autorizada em 14/08/2026. Login por senha
+A chave de acesso foi ROTACIONADA em 24/08/2026: a antiga (`rastor_tec`,
+SHA256:AY5O3YY3svPUyDioIOwb+r60v0NAQooi1oZLbMWQU80) **vazou em texto puro** —
+foi colada inteira numa conversa — e era ed25519 SEM SENHA, ou seja, root
+imediato para quem a tivesse. Removida de `/root/.ssh/authorized_keys` e
+apagada da maquina do dono. A que vale agora e `rastor_tec_novo`
+(SHA256:nZPO833iZ/GbyrZa6dRaPNQ+gRKrFAM4yf58gS8UXso).
+
+**A licao operacional:** para autorizar acesso em qualquer lugar so se
+transmite a chave **publica** (`.pub`). A privada nunca sai da maquina — o
+SSH a usa localmente para assinar. Pedir ou enviar a privada nao e atalho, e
+troca de fechadura.
+
+Conferido na rotacao: as outras duas chaves autorizadas na VPS
+(`claude-deploy@trackmax` e `s5willianmax@gmail.com`) sao de TERCEIROS e nao
+foram tocadas. Copia do arquivo em `/root/.ssh/authorized_keys.bak-24ago`.
+
+A chave original (ed25519) tinha sido autorizada em 14/08/2026. Login por senha
 segue habilitado; a senha root circulou em texto puro e **precisa ser trocada**.
 
 ## Este servidor NAO e exclusivo do RASTOR
