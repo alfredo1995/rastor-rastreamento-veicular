@@ -114,7 +114,19 @@ A sincronizacao das 04:00 sobreviveu ao restart: `job_runs` tem
 
 ## O que ficou para decidir
 
-1. **Publicar o que esta commitado** — so codigo, sem delta de banco.
+1. ~~Publicar o que esta commitado~~ **FEITO em 24/08 as 10:12.** Conferido
+   antes: 10 arquivos divergiam e 22 eram novos, todos do conjunto
+   v6.6.2 ate v6.7.0, e **nenhum arquivo existia so na VPS** — ninguem tinha
+   publicado por fora. Backup do banco antes, e a imagem anterior marcada como
+   `rastor-api:antes-24ago` (voltar e um `docker tag` + `up -d`).
+   `deploy.sh` rodou inteiro: **0 deltas novos, 22 ja aplicados**, o push
+   achou o banco em sincronia e os dois repetiveis foram reaplicados — entre
+   eles o `vehicles-sem-placa`, que e exatamente o que o push desfaz.
+   Depois: painel 200 servindo `index-MBSHISxi.js` (era `DxdJipi2`),
+   `/webhooks/cobranca/cora/2` responde **200** (era 404) e gateway
+   inexistente segue 404, **vigia com 5 invariantes** (entrou o certificado),
+   todas verdes. Vizinhos do host conferidos: nginx/mariadb/php8.4-fpm ativos,
+   tec.trackmax 200, portal-tags 302.
 2. Configurar SMTP e WhatsApp da empresa 2.
 3. `BACKUP_REMOTO` para fora da VPS.
 4. Emitir UMA cobranca real no Asaas, de ponta a ponta.
