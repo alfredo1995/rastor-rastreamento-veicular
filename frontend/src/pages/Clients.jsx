@@ -207,6 +207,29 @@ export default function Clients() {
 
   // History modal
   const [showHistoryModal, setShowHistoryModal] = useState(false)
+  /**
+   * A ficha do cliente ganhou abas.
+   *
+   * Antes o modal mostrava só o histórico de status. Três rotas existiam e
+   * nenhuma tela as chamava — achadas em 25/08/2026 pela guarda de contrato de
+   * rotas:
+   *
+   *   GET  /clients/:id/notes     anotações internas
+   *   POST /clients/:id/notes     registrar anotação
+   *   GET  /clients/:id/payments  o que o cliente já pagou
+   *   GET  /clients/:id/tickets   chamados abertos por ele
+   *
+   * As quatro respondem a mesma pergunta prática — "o que aconteceu com este
+   * cliente" — e por isso ficam no mesmo lugar, e não em quatro telas.
+   */
+  const [fichaAba, setFichaAba] = useState('historico')
+  const [fichaId, setFichaId] = useState(null)
+  const [notas, setNotas] = useState([])
+  const [novaNota, setNovaNota] = useState('')
+  const [salvandoNota, setSalvandoNota] = useState(false)
+  const [pagamentos, setPagamentos] = useState([])
+  const [chamados, setChamados] = useState([])
+  const [fichaErro, setFichaErro] = useState('')
   const [historyData, setHistoryData] = useState([])
   const [historyLoading, setHistoryLoading] = useState(false)
 
@@ -611,12 +634,42 @@ export default function Clients() {
   async function openHistory(id) {
     setHistoryLoading(true)
     setHistoryData([])
+    setNotas([]); setPagamentos([]); setChamados([])
+    setNovaNota(''); setFichaErro('')
+    setFichaAba('historico')
+    setFichaId(id)
     setShowHistoryModal(true)
     try {
-      const res = await api.get(`/clients/${id}/history`)
-      setHistoryData(res.data.data || [])
+      // As quatro de uma vez: abrir a ficha e esperar quatro cliques para ver
+      // quatro coisas do mesmo cliente seria trocar uma espera por quatro.
+      // Cada uma falha por conta própria — perfil sem permissão em Chamados
+      // não pode esconder o histórico.
+      const [h, n, pg, tk] = await Promise.all([
+        api.get(`/clients/${id}/history`).then(r => r.data.data || []).catch(() => []),
+        api.get(`/clients/${id}/notes`).then(r => r.data.data || []).catch(() => []),
+        api.get(`/clients/${id}/payments`).then(r => r.data.data || []).catch(() => []),
+        api.get(`/clients/${id}/tickets`).then(r => r.data.data || []).catch(() => []),
+      ])
+      setHistoryData(h); setNotas(n); setPagamentos(pg); setChamados(tk)
     } catch { setHistoryData([]) }
     setHistoryLoading(false)
+  }
+
+  async function adicionarNota() {
+    const texto = novaNota.trim()
+    if (!texto || !fichaId) return
+    setSalvandoNota(true)
+    setFichaErro('')
+    try {
+      await api.post(`/clients/${fichaId}/notes`, { nota: texto })
+      const r = await api.get(`/clients/${fichaId}/notes`)
+      setNotas(r.data.data || [])
+      setNovaNota('')
+    } catch (err) {
+      setFichaErro(err.response?.data?.message || 'Nao foi possivel salvar a anotacao.')
+    } finally {
+      setSalvandoNota(false)
+    }
   }
 
   // ─── Render helpers ───
@@ -1183,39 +1236,135 @@ export default function Clients() {
           <div className="ios-modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 600 }}>
             <div className="ios-modal-header">
               <button className="ios-btn ios-btn-plain" onClick={() => setShowHistoryModal(false)}>X</button>
-              <h2>Historico do Cliente</h2>
+              <h2>Ficha do Cliente</h2>
               <div style={{ width: 44 }} />
             </div>
             <div className="ios-modal-body">
+              {/* As abas trazem o numero junto: sem ele, so da para saber se ha
+                  anotacao entrando na aba, e quem abre a ficha quer ver de
+                  relance onde ha coisa. */}
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
+                {[
+                  { chave: 'historico', rotulo: `Historico (${historyData.length})` },
+                  { chave: 'notas', rotulo: `Anotacoes (${notas.length})` },
+                  { chave: 'pagamentos', rotulo: `Pagamentos (${pagamentos.length})` },
+                  { chave: 'chamados', rotulo: `Chamados (${chamados.length})` },
+                ].map((a) => (
+                  <button
+                    key={a.chave}
+                    className={fichaAba === a.chave ? 'ios-btn' : 'ios-btn ios-btn-secondary'}
+                    onClick={() => setFichaAba(a.chave)}
+                  >
+                    {a.rotulo}
+                  </button>
+                ))}
+              </div>
+
+              {fichaErro && (
+                <div style={{ color: 'var(--color-red)', fontWeight: 600, marginBottom: 12 }}>{fichaErro}</div>
+              )}
+
               {historyLoading ? (
                 <div className="ios-loading"><div className="ios-spinner" /></div>
-              ) : historyData.length === 0 ? (
-                <div className="ios-empty">
-                  <div className="ios-empty-title">Nenhum registro de historico</div>
-                </div>
-              ) : (
-                <table className="ios-table">
-                  <thead>
-                    <tr>
-                      <th>Data</th>
-                      <th>Usuario</th>
-                      <th>De</th>
-                      <th>Para</th>
-                      <th>Motivo</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {historyData.map((h, i) => (
-                      <tr key={h.id || i}>
-                        <td style={{ whiteSpace: 'nowrap' }}>{h.created_at ? new Date(h.created_at).toLocaleString('pt-BR') : '-'}</td>
-                        <td>{h.user_nome || '-'}</td>
-                        <td>{getStatusBadge(h.status_anterior)}</td>
-                        <td>{getStatusBadge(h.status_novo)}</td>
-                        <td>{h.motivo || '-'}</td>
+              ) : fichaAba === 'historico' ? (
+                historyData.length === 0 ? (
+                  <div className="ios-empty">
+                    <div className="ios-empty-title">Nenhum registro de historico</div>
+                  </div>
+                ) : (
+                  <table className="ios-table">
+                    <thead>
+                      <tr>
+                        <th>Data</th>
+                        <th>Usuario</th>
+                        <th>De</th>
+                        <th>Para</th>
+                        <th>Motivo</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {historyData.map((h, i) => (
+                        <tr key={h.id || i}>
+                          <td style={{ whiteSpace: 'nowrap' }}>{h.created_at ? new Date(h.created_at).toLocaleString('pt-BR') : '-'}</td>
+                          <td>{h.user_nome || '-'}</td>
+                          <td>{getStatusBadge(h.status_anterior)}</td>
+                          <td>{getStatusBadge(h.status_novo)}</td>
+                          <td>{h.motivo || '-'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )
+              ) : fichaAba === 'notas' ? (
+                <div>
+                  <div style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
+                    <input
+                      value={novaNota}
+                      onChange={(e) => setNovaNota(e.target.value)}
+                      onKeyDown={(e) => { if (e.key === 'Enter') adicionarNota() }}
+                      placeholder="Anotacao interna sobre este cliente"
+                      style={{ flex: 1, padding: '10px 12px', borderRadius: 10, border: '1px solid var(--color-separator)', fontSize: 14 }}
+                    />
+                    <button className="ios-btn" onClick={adicionarNota} disabled={salvandoNota || !novaNota.trim()}>
+                      {salvandoNota ? 'Salvando...' : 'Adicionar'}
+                    </button>
+                  </div>
+                  {notas.length === 0 ? (
+                    <div className="ios-empty"><div className="ios-empty-title">Nenhuma anotacao</div></div>
+                  ) : (
+                    <div className="ios-list">
+                      {notas.map((n, i) => (
+                        <div key={n.id || i} className="ios-list-item" style={{ padding: '10px 12px' }}>
+                          <div style={{ fontSize: 14 }}>{n.nota}</div>
+                          <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginTop: 3 }}>
+                            {n.user_nome || 'sistema'} · {n.created_at ? new Date(n.created_at).toLocaleString('pt-BR') : '-'}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ) : fichaAba === 'pagamentos' ? (
+                pagamentos.length === 0 ? (
+                  <div className="ios-empty"><div className="ios-empty-title">Nenhum pagamento registrado</div></div>
+                ) : (
+                  <table className="ios-table">
+                    <thead>
+                      <tr><th>Data</th><th>Valor</th><th>Forma</th><th>Fatura</th></tr>
+                    </thead>
+                    <tbody>
+                      {pagamentos.map((pg, i) => (
+                        <tr key={pg.id || i}>
+                          <td style={{ whiteSpace: 'nowrap' }}>{pg.data_pagamento ? new Date(pg.data_pagamento).toLocaleString('pt-BR') : '-'}</td>
+                          <td>{Number(pg.valor ?? 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</td>
+                          <td>{pg.meio_pagamento || pg.forma_pagamento || '-'}</td>
+                          <td>{pg.invoice_id ? `#${pg.invoice_id}` : '-'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )
+              ) : (
+                chamados.length === 0 ? (
+                  <div className="ios-empty"><div className="ios-empty-title">Nenhum chamado</div></div>
+                ) : (
+                  <table className="ios-table">
+                    <thead>
+                      <tr><th>Protocolo</th><th>Assunto</th><th>Prioridade</th><th>Status</th><th>Aberto em</th></tr>
+                    </thead>
+                    <tbody>
+                      {chamados.map((t, i) => (
+                        <tr key={t.id || i}>
+                          <td>{t.protocolo || '-'}</td>
+                          <td>{t.assunto || '-'}</td>
+                          <td>{t.prioridade || '-'}</td>
+                          <td>{getStatusBadge(t.status)}</td>
+                          <td style={{ whiteSpace: 'nowrap' }}>{t.created_at ? new Date(t.created_at).toLocaleString('pt-BR') : '-'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )
               )}
             </div>
           </div>

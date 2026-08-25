@@ -73,16 +73,14 @@ smsRouter.get('/sms/status', async (req, res, next) => {
   } catch (e) { next(e) }
 })
 
-// GET /sms/balance — creditos no gateway
-smsRouter.get('/sms/balance', async (req, res, next) => {
-  try {
-    const svc = await getSmsService(tid(req))
-    if (!svc) throw errors.unprocessable('SMS nao configurado para este tenant.')
-    const r = await svc.balance()
-    if (!r.success) throw errors.unprocessable('Gateway de SMS: ' + (r.error ?? 'erro ao consultar saldo.'))
-    success(res, { creditos: r.credits })
-  } catch (e) { next(e) }
-})
+// `GET /sms/balance` foi REMOVIDA em 25/08/2026.
+//
+// Ela devolvia `{ creditos }` e nada mais — exatamente o que `/sms/status`
+// (acima) ja devolve, porque aquele tambem chama `svc.balance()`. Duas rotas
+// para a mesma pergunta significam duas chances de responderem diferente, e a
+// tela de SMS sempre usou a de cima. Achada pela guarda de contrato de rotas,
+// que a acusou por nao ter tela — e a resposta certa aqui era apagar, nao
+// construir tela.
 
 // ────────────────────────────────────────────────────────────
 // Envio

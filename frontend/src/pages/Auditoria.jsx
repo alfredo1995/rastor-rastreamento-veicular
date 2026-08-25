@@ -93,6 +93,22 @@ export default function Auditoria() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
+  /**
+   * A história de UM registro — `GET /auditoria/:entidade/:registroId`.
+   *
+   * A rota existia e nenhuma tela a chamava (achada em 25/08/2026 pela própria
+   * guarda de contrato de rotas). É a que responde a pergunta que se faz de
+   * verdade: não "o que aconteceu hoje", mas "o que aconteceu com ESTE
+   * cliente / ESTA fatura", que é como a reclamação chega.
+   *
+   * Ela junta as duas tabelas que a trilha não unifica: `trilha_de_auditoria`
+   * (quem fez o quê) e `motivos_de_acao` (por que inativou/excluiu). Ver a
+   * seção "o que existia, e por que nenhum dos dois era uma trilha" no
+   * histórico do projeto.
+   */
+  const [ficha, setFicha] = useState(null)
+  const [carregandoFicha, setCarregandoFicha] = useState(false)
+
   const parametros = useCallback(() => {
     const p = { page, per_page: perPage }
     for (const [k, v] of Object.entries(filtros)) if (v !== '') p[k] = v
@@ -120,6 +136,20 @@ export default function Auditoria() {
       // erro aqui não pode esconder a trilha.
       .catch(() => {})
   }, [])
+
+  async function abrirFicha(linha) {
+    if (!linha.entidade || !linha.registro_id) return
+    setCarregandoFicha(true)
+    setFicha({ entidade: linha.entidade, registro_id: linha.registro_id, acoes: [], motivos: [] })
+    try {
+      const r = await api.get(`/auditoria/${encodeURIComponent(linha.entidade)}/${encodeURIComponent(linha.registro_id)}`)
+      setFicha(r.data.data)
+    } catch (err) {
+      setFicha({ erro: err.response?.data?.message || 'Não foi possível abrir o registro.' })
+    } finally {
+      setCarregandoFicha(false)
+    }
+  }
 
   function mudar(campo, valor) {
     setPage(1)
@@ -163,6 +193,43 @@ export default function Auditoria() {
         Leitura não entra (só ação que muda dado). Tentativa de acesso <strong>negada</strong> entra, em
         vermelho — a de login aparece sem empresa, porque antes da senha conferir o sistema não sabe de quem é.
       </div>
+
+      {ficha && (
+        <div style={{ ...card, marginBottom: 16 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 10 }}>
+            <strong>
+              {ficha.entidade} #{ficha.registro_id}
+              {carregandoFicha && <span style={{ fontWeight: 400, color: 'var(--color-text-secondary)' }}> · carregando…</span>}
+            </strong>
+            <button className="ios-btn ios-btn-secondary" onClick={() => setFicha(null)}>Fechar</button>
+          </div>
+
+          {ficha.erro ? (
+            <div style={{ color: '#FF3B30' }}>{ficha.erro}</div>
+          ) : (
+            <>
+              <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginBottom: 8 }}>
+                {(ficha.acoes ?? []).length} ação(ões) na trilha · {(ficha.motivos ?? []).length} motivo(s) registrado(s)
+              </div>
+              {(ficha.acoes ?? []).map((a) => (
+                <div key={`a${a.id}`} style={{ fontSize: 13, padding: '5px 0', borderTop: '1px solid var(--color-separator)' }}>
+                  <span style={{ color: 'var(--color-text-secondary)' }}>{quando(a.criado_em)}</span>
+                  {' · '}<strong>{a.usuario_nome || 'sem sessão'}</strong>
+                  {' · '}{a.acao}
+                  {a.campos && <span style={{ color: 'var(--color-text-secondary)' }}> ({a.campos})</span>}
+                </div>
+              ))}
+              {(ficha.motivos ?? []).map((m) => (
+                <div key={`m${m.id}`} style={{ fontSize: 13, padding: '5px 0', borderTop: '1px solid var(--color-separator)' }}>
+                  <span style={{ color: 'var(--color-text-secondary)' }}>{quando(m.criado_em ?? m.created_at)}</span>
+                  {' · motivo: '}<strong>{m.motivo_tipo || m.motivo || '—'}</strong>
+                  {m.motivo_detalhe && <span style={{ color: 'var(--color-text-secondary)' }}> — {m.motivo_detalhe}</span>}
+                </div>
+              ))}
+            </>
+          )}
+        </div>
+      )}
 
       {error && (
         <div style={{ ...card, borderColor: '#FF3B30', background: 'rgba(255,59,48,0.06)', marginBottom: 16, padding: 12 }}>
@@ -247,9 +314,21 @@ export default function Auditoria() {
                     </td>
                     <td style={{ whiteSpace: 'nowrap' }}>
                       <div style={{ fontWeight: 600 }}>{l.entidade}</div>
-                      <div style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>
-                        {l.registro_id ? `#${l.registro_id}` : l.metodo}
-                      </div>
+                      {/* Só vira link quando HÁ registro: linha de login negado
+                          não tem id, e um link morto ali ensina a não clicar. */}
+                      {l.registro_id ? (
+                        <button
+                          onClick={() => abrirFicha(l)}
+                          style={{
+                            fontSize: 11, color: 'var(--color-blue)', background: 'none',
+                            border: 'none', padding: 0, cursor: 'pointer', textDecoration: 'underline',
+                          }}
+                        >
+                          #{l.registro_id}
+                        </button>
+                      ) : (
+                        <div style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>{l.metodo}</div>
+                      )}
                     </td>
                     <td style={{ fontSize: 12, color: 'var(--color-text-secondary)', maxWidth: 280 }}>
                       {l.campos || '—'}

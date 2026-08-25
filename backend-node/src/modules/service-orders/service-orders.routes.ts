@@ -20,7 +20,11 @@ serviceOrdersRouter.delete('/service-orders/:id', supervisorAdmin, ctrl.destroy)
 
 serviceOrdersRouter.get('/service-orders/:id/pendencias', broad, ctrl.pendencias)
 serviceOrdersRouter.post('/service-orders/:id/finish', broad, ctrl.finish)
-serviceOrdersRouter.post('/service-orders/:id/cancel', supervisorAdmin, ctrl.cancel)
+// `POST /service-orders/:id/cancel` foi REMOVIDA em 25/08/2026.
+//
+// `ctrl.cancel` e `ctrl.destroy` chamavam a MESMA funcao (`svc.cancel`), entao
+// ela era um segundo nome para `DELETE /service-orders/:id`. Nenhuma das duas
+// tinha tela; a que fica e a do verbo que descreve o efeito.
 
 serviceOrdersRouter.post('/service-orders/:id/items', broad, ctrl.addItem)
 // O id do item no CAMINHO. No corpo do DELETE ele dependia de o cliente HTTP

@@ -371,6 +371,119 @@ rastor-v1/
 
 ## Historico de Versoes
 
+### v6.8.6 (2026-08-25) - As 46 rotas que nenhuma tela chamava
+
+- **A guarda de ontem media a coisa errada, e por isso nao achou nada.** Ela
+  comparava PREFIXO (`/clients`), entao toda sub-rota de um modulo que ja tinha
+  tela passava batido — e era exatamente ali que as orfas estavam. Trocada por
+  comparacao de CAMINHO INTEIRO, segmento a segmento, com entendimento do hook
+  generico (`useCrud('/plans')` cobre `/plans` e `/plans/:id`). Sem isso o
+  ruido seria de 98 falsas orfas.
+- **Direcao B, nova: tela que chama rota que nao existe.** Depois da
+  autenticacao isso e 404, o `catch` da tela engole, e o clique nao faz nada —
+  sem erro visivel. Ela achou o defeito abaixo no primeiro minuto.
+- **A tela de Notificacoes nunca funcionou, em QUATRO lugares ao mesmo tempo:**
+
+  | a tela lia | o backend manda | efeito |
+  |---|---|---|
+  | `n.titulo` | `assunto` | titulo em branco, sempre |
+  | `n.lida` | `status` (`lido`) | tudo aparecia como nao lida |
+  | `data.data?.count` | `{ unread }` | cracha travado em zero |
+  | `PUT /notifications/:id` | `POST /:id/read` | o botao dava 404 |
+
+  Ninguem percebeu porque `notifications` esta VAZIA em producao: a tela nunca
+  teve o que mostrar, entao nunca teve como parecer errada.
+
+- **E a direcao B NASCEU CEGA — terceira vez neste projeto pelo mesmo byte.**
+  O `\\b` do regex virou **0x08 (backspace)** ao passar por shell, e backspace
+  nao existe em codigo-fonte: zero chamadas extraidas, zero quebradas, teste
+  verde. Igual a v6.6.3 (portabilidade) e a versao por prefixo desta mesma
+  guarda. O que permitiu descobrir: o auto-teste provava o CASADOR, nao o
+  EXTRATOR. Agora ele afirma sobre a COLHEITA (quantas chamadas foram
+  extraidas, e se uma conhecida esta entre elas), e ha uma varredura por
+  CODIGO de caractere — nao por regex, que precisaria conter um caractere de
+  controle para procurar caractere de controle.
+- **Falso positivo tambem foi tratado como defeito.** `WhatsApp.jsx` TERMINA em
+  `App.jsx`, e o filtro por trecho engolia a tela inteira — quatro orfas
+  falsas. E caminho com `${encodeURIComponent(x)}` nao era colhido, porque a
+  classe de caracteres nao aceitava parenteses. Guarda que grita a toa e
+  guarda que sera desligada.
+
+**As 40 rotas que ganharam tela**
+
+- **Financeiro** — dar baixa em conta a pagar e em fatura; calcular multa,
+  juros e desconto de pontualidade (que a empresa configurava desde a v6.3.0 e
+  **nunca via o efeito**); lista de vencidas com dias de atraso vindos da rota
+  propria, e nao recalculados na tela.
+- **Suporte** — responder e fechar chamado. Um modulo de suporte em que nao se
+  responde e um modulo que nao existe.
+- **Cliente** — a ficha ganhou abas: historico, anotacoes (ler e escrever),
+  pagamentos e chamados. As quatro respondem a mesma pergunta pratica, e por
+  isso ficam no mesmo lugar.
+- **Rastreamento** — detalhe da ultima posicao por veiculo e eventos (ignicao,
+  alarme, cerca, bateria): era a UNICA leitura de `tracking_events` no sistema,
+  e ninguem a fazia.
+- **Geocercas** — vincular e desvincular veiculos. A cerca vem da plataforma
+  (por isso a tela nao a edita), mas **quais veiculos ela cobre e do RASTOR**:
+  `geofence_vehicles` so existe deste lado. Cerca sem veiculo vinculado nao
+  dispara alerta nenhum, e nada na tela explicava por que.
+- **Agenda** — mover uma OS para cima/baixo na rota do dia. O cabecalho do
+  proprio `Agenda.jsx` LISTAVA `/agenda/reorder` entre os endpoints usados, e
+  nenhuma linha o chamava: comentario que mente e pior que comentario ausente.
+- **Regua** — ligar/desligar e remover a regua. Criava-se regua e editavam-se
+  passos, mas a regua em si nao podia ser DESLIGADA pelo painel — e desligar e
+  o que se quer as pressas quando a cobranca automatica comeca a mandar
+  mensagem errada para a base inteira.
+- **Auditoria** — a historia de UM registro, juntando `trilha_de_auditoria` e
+  `motivos_de_acao`. E a pergunta que se faz de verdade: nao "o que aconteceu
+  hoje", mas "o que aconteceu com ESTE cliente", que e como a reclamacao chega.
+- **Precos (master)** — consumo do mes por empresa, criar pacote, e o catalogo
+  de modulos alimentando o formulario (a unidade sai dele: "franquia 100"
+  significa coisas diferentes em notas, mensagens e consultas de placa).
+- **Ainda**: desvincular chip do rastreador (havia como vincular e nao como
+  desfazer); puxar UM rastreador da plataforma por nome/placa/IMEI; conferir o
+  historico do gateway de SMS contra o local; enviar ARQUIVO por WhatsApp;
+  comissoes pagas com o numero de quantas foram.
+- **`POST /auth/logout` passou a ser chamado** — nao porque invalide token
+  (JWT e stateless, e o controlador diz isso), mas porque a trilha de auditoria
+  respondia "quem entrou" e nao respondia "quem saiu, e quando".
+
+**As quatro rotas que MORRERAM**
+
+Tela nao era a resposta certa para todas. Codigo morto que parece vivo e pior
+que codigo faltando:
+
+- `GET /sms/balance` — devolvia `{ creditos }`, exatamente o que `/sms/status`
+  ja devolve, porque aquele tambem chama `svc.balance()`.
+- `POST /devices/:id/assign` — montava rastreador + chip + veiculo, o mesmo que
+  `POST /vehicle-assembly`, que e o que a tela Montar Veiculo usa.
+- `POST /service-orders/:id/cancel` — `ctrl.cancel` e `ctrl.destroy` chamavam a
+  MESMA funcao: era um segundo nome para `DELETE /service-orders/:id`.
+- Os controladores orfaos sairam junto: trocar rota morta por funcao morta nao
+  e limpeza.
+
+**O que ficou declarado, com o motivo escrito**
+
+Nove rotas em `SEM_TELA_AINDA`, cada uma com a decisao e a data — e um teste
+que reprova quem deixar a excecao vencida na lista:
+
+- gateway de cobranca e contrato (adiados pelo dono em 25/08);
+- modulo fiscal (sem uso em producao);
+- **corte de motor** — o codigo ja dizia que nao ter tela foi decisao, nao
+  esquecimento; agora isso e cobrado por teste;
+- **historico de rota** — depende de ligar a gravacao de `position_history`;
+- `/sync/clients` e `/sync/geofences` — 164 linhas duplicando
+  `sincronizarCadastros`. **Nao apagadas** porque provar equivalencia exige
+  rodar as duas contra um Traccar real; o teste diz o que conferir antes.
+
+**Base nova no `CrudPage`**: acoes por linha (`rowActions`), com pergunta
+opcional (para "responder chamado"), faixa de erro PROPRIA acima da tabela — a
+acao acontece com o modal fechado, e `formError` so aparece dentro dele — e
+faixa de aviso para acao que apenas consulta. A coluna de acoes passou a
+existir tambem em tabela `readOnly`, que foi o que destravou Geocercas.
+
+- Suite: 89 arquivos, 1215 testes, verde. Lint: 0 erros, 207 avisos.
+
 ### v6.8.5 (2026-08-25) - Os dois canais falam, e o financeiro nunca falou
 
 - **WhatsApp e e-mail foram exercitados de verdade, pela primeira vez.** Envio

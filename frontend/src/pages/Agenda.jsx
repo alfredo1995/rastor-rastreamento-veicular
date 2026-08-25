@@ -131,6 +131,42 @@ export default function Agenda() {
     return map
   }, [items])
 
+  /**
+   * Mover uma OS para cima ou para baixo na rota do dia.
+   *
+   * `POST /agenda/reorder` existia desde que o modulo nasceu, e o cabecalho
+   * DESTE arquivo o listava entre os endpoints usados — mas nenhuma linha o
+   * chamava. A guarda de contrato de rotas achou em 25/08/2026; o comentario
+   * mentia havia meses, o que e pior que nao ter comentario.
+   *
+   * "Otimizar Rota" ordena por endereco e resolve o caso geral. Este resolve o
+   * que sobra e e o mais comum na pratica: o tecnico pede para passar antes
+   * num cliente, e quem monta a agenda precisa mexer em UMA parada sem
+   * refazer o dia inteiro.
+   *
+   * O backend reatribui os horarios a partir das 08:00 conforme a ordem que
+   * receber — por isso a lista inteira vai junto, e nao so a OS movida.
+   */
+  async function moverOs(group, index, direcao) {
+    const destino = index + direcao
+    if (destino < 0 || destino >= group.items.length) return
+    const ids = group.items.map((o) => o.id)
+    const [movida] = ids.splice(index, 1)
+    ids.splice(destino, 0, movida)
+
+    setBusy(true)
+    try {
+      await api.post('/agenda/reorder', {
+        date,
+        installer_id: group.installer_id,
+        ordered_so_ids: ids,
+      })
+      await loadDay()
+    } catch (err) {
+      setError(err.response?.data?.message || 'Erro ao reordenar')
+    } finally { setBusy(false) }
+  }
+
   async function handleOptimize(installerId) {
     if (!installerId) {
       setError('Otimizar exige selecionar um instalador específico')
@@ -246,8 +282,39 @@ export default function Agenda() {
                   )}
                 </div>
                 <div style={{ marginLeft: -18, marginRight: -18 }}>
-                  {group.items.map((os) => (
-                    <OsRow key={os.id} os={os} onAction={openEdit} />
+                  {group.items.map((os, idx) => (
+                    <div key={os.id} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <OsRow os={os} onAction={openEdit} />
+                      </div>
+                      {/* Só aparece quando há instalador e mais de uma OS:
+                          reordenar uma lista de um item não significa nada. */}
+                      {group.installer_id && group.items.length > 1 && (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 2, paddingRight: 18 }}>
+                          <button
+                            onClick={() => moverOs(group, idx, -1)}
+                            disabled={busy || idx === 0}
+                            title="Passar antes"
+                            style={{
+                              border: '1px solid var(--color-separator)', borderRadius: 6,
+                              background: 'var(--color-bg-elevated, #fff)', cursor: idx === 0 ? 'default' : 'pointer',
+                              opacity: idx === 0 ? 0.3 : 1, fontSize: 11, lineHeight: 1, padding: '3px 6px',
+                            }}
+                          >▲</button>
+                          <button
+                            onClick={() => moverOs(group, idx, 1)}
+                            disabled={busy || idx === group.items.length - 1}
+                            title="Passar depois"
+                            style={{
+                              border: '1px solid var(--color-separator)', borderRadius: 6,
+                              background: 'var(--color-bg-elevated, #fff)',
+                              cursor: idx === group.items.length - 1 ? 'default' : 'pointer',
+                              opacity: idx === group.items.length - 1 ? 0.3 : 1, fontSize: 11, lineHeight: 1, padding: '3px 6px',
+                            }}
+                          >▼</button>
+                        </div>
+                      )}
+                    </div>
                   ))}
                 </div>
               </div>

@@ -42,6 +42,19 @@ export default function WhatsApp() {
   const [numero, setNumero] = useState('')
   const [mensagem, setMensagem] = useState('')
 
+  /**
+   * Envio de ARQUIVO — `POST /whatsapp/send-media`.
+   *
+   * A rota existia e nenhuma tela a chamava (achada em 25/08/2026 pela guarda
+   * de contrato de rotas). É o que falta para o canal servir ao dia a dia:
+   * mandar a segunda via em PDF, a foto da instalação, o comprovante.
+   *
+   * O campo da API chama-se `media_url` e NÃO é URL — é o arquivo em base64.
+   * O nome fica por compatibilidade, e está documentado na rota; repetir o
+   * engano aqui sem dizer produziria uma tela que tenta mandar um endereço.
+   */
+  const [arquivo, setArquivo] = useState(null)
+
   const [qr, setQr] = useState(null)       // { imagem?, texto?, erro? }
   const [buscandoQr, setBuscandoQr] = useState(false)
 
@@ -71,15 +84,42 @@ export default function WhatsApp() {
 
   useEffect(() => { void carregarHistorico(pagina) }, [carregarHistorico, pagina])
 
+  /** Lê o arquivo escolhido como base64, sem o prefixo `data:`. */
+  function lerComoBase64(file) {
+    return new Promise((resolve, reject) => {
+      const leitor = new FileReader()
+      leitor.onload = () => {
+        const texto = String(leitor.result ?? '')
+        const virgula = texto.indexOf(',')
+        resolve(virgula >= 0 ? texto.slice(virgula + 1) : texto)
+      }
+      leitor.onerror = () => reject(new Error('Não foi possível ler o arquivo.'))
+      leitor.readAsDataURL(file)
+    })
+  }
+
   async function enviar(e) {
     e.preventDefault()
     setEnviando(true)
     try {
       // `numero`, e não `telefone`: é o nome que a rota valida.
-      const r = await api.post('/whatsapp/send', { numero, mensagem })
+      // Com arquivo escolhido, o envio vai por `send-media` e a mensagem vira
+      // a legenda. Mandar os dois separados chegaria como duas notificações
+      // soltas, e a legenda é o que explica o anexo.
+      const r = arquivo
+        ? await api.post('/whatsapp/send-media', {
+            numero,
+            media_url: await lerComoBase64(arquivo),
+            caption: mensagem,
+            nome_arquivo: arquivo.name,
+            mime_type: arquivo.type || null,
+          })
+        : await api.post('/whatsapp/send', { numero, mensagem })
       avisar(r.data.message || 'Mensagem enviada.')
       setNumero('')
       setMensagem('')
+      // Sem isto, o proximo envio para outro numero levaria o mesmo anexo junto.
+      setArquivo(null)
       await carregarHistorico(1)
       setPagina(1)
     } catch (err) {
@@ -149,8 +189,23 @@ export default function WhatsApp() {
                 <input className="ios-input" required placeholder="Sua mensagem..."
                   value={mensagem} onChange={(e) => setMensagem(e.target.value)} />
               </div>
+              <div style={{ flex: '1 1 220px' }}>
+                <label className="ios-input-label" style={{ display: 'block', marginBottom: 4 }}>
+                  Arquivo (opcional)
+                </label>
+                <input
+                  type="file"
+                  onChange={(e) => setArquivo(e.target.files?.[0] ?? null)}
+                  style={{ fontSize: 13 }}
+                />
+                {arquivo && (
+                  <div style={{ fontSize: 11, color: 'var(--color-text-secondary)', marginTop: 4 }}>
+                    {arquivo.name} · a mensagem vira legenda
+                  </div>
+                )}
+              </div>
               <button className="ios-btn ios-btn-primary" disabled={enviando}>
-                {enviando ? 'Enviando...' : 'Enviar'}
+                {enviando ? 'Enviando...' : arquivo ? 'Enviar arquivo' : 'Enviar'}
               </button>
             </form>
           </section>

@@ -56,6 +56,19 @@ function semAcento(texto) {
 export default function Sms() {
   const [status, setStatus] = useState(null)
   const [historico, setHistorico] = useState([])
+  /**
+   * O historico do GATEWAY — o que a operadora diz ter recebido.
+   *
+   * Nao e o mesmo que `historico`, que e a tabela `sms_queue` deste sistema.
+   * Os dois divergem exatamente quando importa: envio que saiu daqui e nunca
+   * chegou la (falha de rede engolida), ou cobranca no gateway sem linha
+   * correspondente aqui. Conferir os dois lados e o unico jeito de descobrir.
+   *
+   * `GET /sms/gateway-history` existia desde que o modulo nasceu e nenhuma
+   * tela o chamava — achado em 25/08/2026 pela guarda de contrato de rotas.
+   */
+  const [noGateway, setNoGateway] = useState(null)
+  const [conferindo, setConferindo] = useState(false)
   const [loading, setLoading] = useState(true)
   const [erro, setErro] = useState('')
   const [aviso, setAviso] = useState('')
@@ -82,6 +95,16 @@ export default function Sms() {
   }, [])
 
   useEffect(() => { carregar() }, [carregar])
+
+  async function conferirNoGateway() {
+    setConferindo(true); setErro('')
+    try {
+      const r = await api.get('/sms/gateway-history', { params: { limit: 50 } })
+      setNoGateway(r.data.data?.items || [])
+    } catch (err) {
+      setErro(err.response?.data?.message || 'Nao foi possivel ler o historico do gateway.')
+    } finally { setConferindo(false) }
+  }
 
   async function enviarIndividual(e) {
     e.preventDefault()
@@ -240,9 +263,35 @@ export default function Sms() {
 
           {/* Historico local */}
           <div style={{ ...card, padding: 0, overflow: 'hidden' }}>
-            <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--color-separator)', fontSize: 13, fontWeight: 700, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.5 }}>
-              Histórico ({historico.length})
+            <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--color-separator)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+              <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                Histórico ({historico.length})
+              </span>
+              <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={conferirNoGateway} disabled={conferindo}>
+                {conferindo ? 'Conferindo...' : 'Conferir no gateway'}
+              </button>
             </div>
+
+            {noGateway && (
+              <div style={{ padding: '12px 18px', borderBottom: '1px solid var(--color-separator)', background: 'var(--color-bg-secondary, #f5f5f7)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: noGateway.length ? 8 : 0 }}>
+                  <strong style={{ fontSize: 13 }}>
+                    {noGateway.length} registro(s) no gateway
+                    {noGateway.length !== historico.length && (
+                      <span style={{ color: '#FF9500', marginLeft: 8 }}>
+                        (aqui: {historico.length})
+                      </span>
+                    )}
+                  </strong>
+                  <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={() => setNoGateway(null)}>Fechar</button>
+                </div>
+                {noGateway.slice(0, 10).map((g, i) => (
+                  <div key={g.id ?? i} style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
+                    {g.numero ?? g.to ?? '-'} · {g.status ?? '-'} · {fmtDateTime(g.data ?? g.created_at)}
+                  </div>
+                ))}
+              </div>
+            )}
             {historico.length === 0 ? (
               <div style={{ padding: 40, textAlign: 'center', color: 'var(--color-text-secondary)', fontSize: 13 }}>
                 Nenhum SMS enviado ainda.

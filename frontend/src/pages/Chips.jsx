@@ -182,6 +182,27 @@ export default function Chips() {
   ]
   const [aviso, setAviso] = useState('')
 
+  /**
+   * Desvincular o chip do rastreador.
+   *
+   * `DELETE /chips/:id/vinculo` existia e nenhuma tela o chamava — havia como
+   * VINCULAR (o botao do cabecalho) e nao havia como desfazer. Chip que sai do
+   * aparelho para outro ficava preso ao antigo, e a coluna Rastreador passava
+   * a mentir. Achado em 25/08/2026 pela guarda de contrato de rotas.
+   */
+  const acoesDeLinha = [
+    {
+      chave: 'desvincular',
+      rotulo: 'D',
+      titulo: 'Desvincular do rastreador',
+      cor: 'var(--color-orange)',
+      // So aparece onde HA vinculo: botao que nao faz nada em 90% das linhas
+      // ensina a ignorar a coluna inteira.
+      aparece: (item) => Boolean(item.rastreador_imei),
+      aoClicar: (item) => api.delete(`/chips/${item.id}/vinculo`),
+    },
+  ]
+
   return (
     <>
     <CrudPage
@@ -192,6 +213,7 @@ export default function Chips() {
       columns={columns}
       formFields={formFields}
       statusFilters={STATUS_FILTERS_CHIPS}
+      rowActions={acoesDeLinha}
       // As opcoes saem do que existe cadastrado, nao de uma lista fixa: quem
       // opera troca de operadora e de fornecedor sem passar por aqui, e uma
       // lista escrita a mao envelheceria no primeiro lote novo.

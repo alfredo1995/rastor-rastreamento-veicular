@@ -37,11 +37,10 @@ const updateSchema = createSchema.partial().extend({
   status: z.string().optional(),
 })
 
-const assignSchema = z.object({
-  vehicle_id: z.coerce.number().int().positive(),
-  chip_id: z.coerce.number().int().positive().optional().nullable(),
-  data_instalacao: z.string().min(1),
-})
+// `assignSchema` e `assign` sairam com a rota `POST /devices/:id/assign`
+// (25/08/2026). A montagem vive em `POST /vehicle-assembly`, que e o que a
+// tela Montar Veiculo usa. Deixar o controlador orfao aqui seria trocar uma
+// rota morta por uma funcao morta.
 
 function tid(req: { auth?: { tenantId: number | null } }): number {
   if (!req.auth?.tenantId) throw errors.forbidden('Tenant nao definido.')
@@ -99,10 +98,3 @@ export const destroy: RequestHandler = async (req, res, next) => {
   } catch (err) { next(err) }
 }
 
-export const assign: RequestHandler = async (req, res, next) => {
-  try {
-    const input = assignSchema.parse(req.body)
-    const result = await svc.assign(Number(req.params.id), tid(req), input)
-    success(res, result, 'Dispositivo vinculado com sucesso.', 201)
-  } catch (err) { next(err) }
-}

@@ -135,6 +135,40 @@ export default function Dunning() {
 
   const flash = (msg) => { setToast(msg); setTimeout(() => setToast(''), 1800) }
 
+  /**
+   * Ligar/desligar e apagar a régua.
+   *
+   * `PUT` e `DELETE /dunning/rules/:id` existiam e nenhuma tela os chamava
+   * (achado em 25/08/2026). A tela criava régua e editava PASSOS, mas a régua
+   * em si, uma vez criada, não podia ser desligada nem removida pelo painel —
+   * e desligar é justamente o que se quer às pressas, quando a cobrança
+   * automática começa a mandar mensagem errada para a base inteira.
+   */
+  async function alternarAtiva(rule) {
+    try {
+      await api.put(`/dunning/rules/${rule.id}`, { ativo: rule.ativo ? 0 : 1 })
+      flash(rule.ativo ? 'Régua desligada.' : 'Régua ligada.')
+      await loadAll()
+    } catch (err) {
+      setError(err.response?.data?.message || 'Não foi possível alterar a régua.')
+    }
+  }
+
+  async function removerRegua(rule) {
+    // A régua leva os passos junto, e não há desfazer. A confirmação diz o
+    // nome: numa lista de pastilhas parecidas, "tem certeza?" sozinho não
+    // impede apagar a errada.
+    if (!confirm(`Remover a régua "${rule.nome}" e todos os passos dela?`)) return
+    try {
+      await api.delete(`/dunning/rules/${rule.id}`)
+      flash('Régua removida.')
+      if (activeRule?.id === rule.id) { setActiveRule(null); setSteps([]) }
+      await loadAll()
+    } catch (err) {
+      setError(err.response?.data?.message || 'Não foi possível remover a régua.')
+    }
+  }
+
   async function selectRule(rule) {
     setActiveRule(rule)
     try {
@@ -289,7 +323,24 @@ export default function Dunning() {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 18px', borderBottom: '1px solid var(--color-separator)' }}>
           <div style={sectionTitle}>{activeRule?.nome ?? 'Sem régua'} · Passos da sequência</div>
           {activeRule && (
-            <button className="ios-btn ios-btn-primary" style={{ padding: '6px 14px', fontSize: 13 }} onClick={openCreateStep}>+ Passo</button>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <button
+                className="ios-btn ios-btn-secondary"
+                style={{ padding: '6px 14px', fontSize: 13 }}
+                onClick={() => alternarAtiva(activeRule)}
+                title={activeRule.ativo ? 'Parar de disparar esta régua' : 'Voltar a disparar esta régua'}
+              >
+                {activeRule.ativo ? 'Desligar régua' : 'Ligar régua'}
+              </button>
+              <button
+                className="ios-btn ios-btn-secondary"
+                style={{ padding: '6px 14px', fontSize: 13, color: 'var(--color-red)' }}
+                onClick={() => removerRegua(activeRule)}
+              >
+                Remover régua
+              </button>
+              <button className="ios-btn ios-btn-primary" style={{ padding: '6px 14px', fontSize: 13 }} onClick={openCreateStep}>+ Passo</button>
+            </div>
           )}
         </div>
 

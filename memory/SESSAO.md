@@ -4,6 +4,117 @@ description: Estado da conversa, mudancas recentes, proximos passos pendentes. A
 type: project
 ---
 
+# Sessao 2026-08-25 (fim de tarde) - as 46 orfas, e a guarda cega pela terceira vez
+
+## O pedido
+
+"contrato e asaas nao vai ter por enquanto... ataque o numero 2, os orfaos."
+
+## A guarda de horas antes media a coisa errada
+
+Ela comparava PREFIXO. `/clients` tem tela, entao `/clients/:id/notes`,
+`/clients/:id/payments` e `/clients/:id/tickets` passavam batido — e era ali
+que as orfas estavam. Trocada por caminho INTEIRO, segmento a segmento.
+
+O ajuste que a tornou usavel: entender o hook generico. `useCrud('/plans')`
+monta `${endpoint}/${id}` em tempo de execucao, e nenhuma busca por texto veria
+`/plans/:id`. Sem isso, **98 falsas orfas** — e guarda que grita a toa e guarda
+desligada na primeira semana.
+
+## Direcao B: a tela que chama rota inexistente
+
+Espelho da primeira, e mais barato de errar. Achou no primeiro minuto:
+
+**A tela de Notificacoes nunca funcionou, em quatro lugares ao mesmo tempo.**
+
+| a tela lia | o backend manda | efeito |
+|---|---|---|
+| `n.titulo` | `assunto` | titulo em branco, sempre |
+| `n.lida` | `status` (`lido`) | tudo aparecia como nao lida |
+| `data.data?.count` | `{ unread }` | cracha travado em zero |
+| `PUT /notifications/:id` | `POST /:id/read` | o botao dava 404 |
+
+Nenhum dos quatro produzia erro visivel: o `catch` engolia o 404, o `?.`
+devolvia `undefined`, e a interface caia no padrao — que e sempre plausivel.
+
+E ninguem percebeu porque `notifications` esta VAZIA em producao. **Tela que
+nunca teve o que mostrar nunca teve como parecer errada.**
+
+## A guarda nasceu cega. Terceira vez. Mesmo byte.
+
+O `\b` do regex da direcao B virou **0x08 (backspace)** ao passar por shell.
+Backspace nao existe em codigo-fonte: zero chamadas extraidas, zero quebradas,
+teste VERDE.
+
+Ja aconteceu na v6.6.3 (portabilidade) e na versao por prefixo desta mesma
+guarda, horas antes. A licao estava escrita nos dois lugares e mesmo assim se
+repetiu.
+
+**O que permitiu que passasse:** o auto-teste provava o CASADOR
+(`existe('PUT', ...)`), nao o EXTRATOR. Provar metade parece provar o todo.
+
+Corrigido em tres frentes:
+1. o auto-teste afirma sobre a COLHEITA — quantas chamadas foram extraidas, e
+   se uma conhecida (`POST /auth/login`) esta entre elas;
+2. varredura por CODIGO de caractere no proprio arquivo — nao por regex, que
+   precisaria conter um caractere de controle para procurar um;
+3. a memoria `regex-nunca-por-shell` ja existia e foi violada de novo; agora ha
+   teste, que e o que sobra quando a memoria falha.
+
+## Falso positivo tratado como defeito, e nao como ruido
+
+- **`WhatsApp.jsx` TERMINA em `App.jsx`.** O filtro por trecho excluia a tela
+  inteira, e quatro rotas apareciam como orfas sem ser.
+- **`${encodeURIComponent(x)}` nao era colhido**: a classe de caracteres nao
+  aceitava parenteses, e o caminho inteiro se perdia.
+
+Os dois davam alarme falso, e alarme falso mata guarda tao rapido quanto
+cegueira.
+
+## 46 → 0
+
+**40 ganharam tela.** As que mais pesam: dar baixa em fatura e conta a pagar;
+o calculo de multa/juros/desconto, que a empresa configurava desde a v6.3.0 e
+nunca via o efeito; responder e fechar chamado; anotacoes/pagamentos/chamados
+na ficha do cliente; eventos do rastreador (unica leitura de `tracking_events`
+no sistema); vincular veiculo a geocerca — `geofence_vehicles` so existe do
+lado do RASTOR, e cerca sem veiculo nao dispara nada; DESLIGAR a regua, que e o
+que se quer as pressas quando a cobranca automatica erra com a base inteira.
+
+**4 morreram.** `GET /sms/balance` (duplicata de `/sms/status`),
+`POST /devices/:id/assign` (duplicata de `/vehicle-assembly`),
+`POST /service-orders/:id/cancel` (`ctrl.cancel` e `ctrl.destroy` eram a MESMA
+funcao) e os controladores orfaos que sobraram. Tela nao era a resposta certa
+para todas.
+
+**9 declaradas**, com motivo e data: gateway e contrato (adiados por voce),
+fiscal (sem uso), corte de motor (o codigo ja dizia que era decisao — agora e
+cobrado por teste), historico de rota (depende de ligar `position_history`), e
+`/sync/clients` + `/sync/geofences`, que sao **164 linhas duplicando
+`sincronizarCadastros`** e nao foram apagadas porque provar equivalencia exige
+um Traccar de verdade. O teste diz o que conferir antes de remover.
+
+## Um comentario que mentia ha meses
+
+O cabecalho do proprio `Agenda.jsx` LISTAVA `/agenda/reorder` entre os
+endpoints que a tela usa. Nenhuma linha o chamava. Comentario que mente e pior
+que comentario ausente — quem le confia.
+
+## Base nova no CrudPage
+
+`rowActions` por linha, com pergunta opcional (responder chamado), faixa de
+erro PROPRIA acima da tabela — a acao acontece com o modal fechado, e
+`formError` so aparece dentro dele — e faixa de aviso para acao que so
+consulta. A coluna de acoes passou a existir tambem em tabela `readOnly`, que
+foi o que destravou Geocercas.
+
+## Verificacao
+
+89 arquivos, 1215 testes, verde. `tsc` limpo. Lint 0 erros / 207 avisos, no
+teto exato.
+
+---
+
 # Sessao 2026-08-25 (tarde) - "faca tudo que falta", e o que o banco respondeu
 
 ## O pedido, em quatro mensagens

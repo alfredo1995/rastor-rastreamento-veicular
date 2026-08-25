@@ -35,6 +35,23 @@ export default function Sync() {
   const [syncResult, setSyncResult] = useState(null)
   const [rotinas, setRotinas] = useState([])
 
+  /**
+   * Puxar UM rastreador da plataforma, por nome, placa ou IMEI.
+   *
+   * `POST /sync/device` existia e nenhuma tela o chamava — achado em
+   * 25/08/2026 pela guarda de contrato de rotas. Ele resolve o caso do dia a
+   * dia que a sincronizacao inteira nao resolve bem: o aparelho que acabou de
+   * ser cadastrado na plataforma e que se quer aqui AGORA, sem varrer as 403
+   * placas e sem esperar a rotina diaria.
+   *
+   * Quando o termo casa com mais de um, a rota devolve os candidatos em vez de
+   * escolher por conta propria — importar o rastreador errado e pior que nao
+   * importar nenhum.
+   */
+  const [termoDoDevice, setTermoDoDevice] = useState('')
+  const [buscandoDevice, setBuscandoDevice] = useState(false)
+  const [resultadoDevice, setResultadoDevice] = useState(null)
+
   useEffect(() => { fetchStatus(); fetchRotinas() }, [])
 
   // O estado das rotinas vem de /automations/workers, que já existe. Perfil
@@ -71,6 +88,23 @@ export default function Sync() {
       setTestResult({ connected: false, message: err.response?.data?.message || 'Erro ao testar.' })
     } finally {
       setTesting(false)
+    }
+  }
+
+  async function puxarDevice(e) {
+    e?.preventDefault()
+    const termo = termoDoDevice.trim()
+    if (!termo) return
+    setBuscandoDevice(true)
+    setResultadoDevice(null)
+    try {
+      const { data } = await api.post('/sync/device', { termo })
+      setResultadoDevice(data.data)
+      fetchStatus()
+    } catch (err) {
+      setResultadoDevice({ message: err.response?.data?.message || 'Nao foi possivel puxar o rastreador.' })
+    } finally {
+      setBuscandoDevice(false)
     }
   }
 
@@ -142,6 +176,44 @@ export default function Sync() {
             {syncing ? 'Sincronizando...' : 'Sincronizar Agora'}
           </button>
         </div>
+      </div>
+
+      {/* Puxar um rastreador especifico */}
+      <div className="ios-card" style={{ padding: 16, marginBottom: 20 }}>
+        <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 10 }}>
+          Puxar um rastreador
+        </div>
+        <form onSubmit={puxarDevice} style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <input
+            value={termoDoDevice}
+            onChange={(e) => setTermoDoDevice(e.target.value)}
+            placeholder="Nome, placa ou IMEI na plataforma"
+            style={{
+              flex: '1 1 260px', padding: '10px 12px', borderRadius: 10,
+              border: '1px solid var(--color-separator)', fontSize: 14,
+            }}
+          />
+          <button className="ios-btn ios-btn-secondary" type="submit" disabled={buscandoDevice || !termoDoDevice.trim()}>
+            {buscandoDevice ? 'Puxando...' : 'Puxar'}
+          </button>
+        </form>
+
+        {resultadoDevice && (
+          <div style={{ marginTop: 12, fontSize: 13 }}>
+            <div style={{ fontWeight: 600 }}>{resultadoDevice.message}</div>
+            {/* Mais de um casou: a rota devolve os candidatos para quem opera
+                escolher. Escolher sozinho importaria o rastreador errado. */}
+            {resultadoDevice.candidatos?.length > 0 && (
+              <div style={{ marginTop: 8 }}>
+                {resultadoDevice.candidatos.map((c, i) => (
+                  <div key={c.unique_id || i} style={{ color: 'var(--color-text-secondary)', fontSize: 12 }}>
+                    {c.nome} · {c.unique_id}{c.imei ? ` · IMEI ${c.imei}` : ''}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Status cards */}

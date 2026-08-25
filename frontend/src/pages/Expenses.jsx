@@ -1,4 +1,13 @@
+/**
+ * DESPESAS (contas a pagar).
+ *
+ * `POST /expenses/:id/pay` existia desde a v4.0 e **nenhuma tela o chamava**:
+ * dar baixa numa conta a pagar só era possível por `curl`. Achado em
+ * 25/08/2026 pela guarda de contrato de rotas, junto de outras 35.
+ */
+
 import CrudPage from '../components/CrudPage'
+import api from '../services/api'
 import { STATUS_FILTERS_EXPENSES } from '../utils/statusFilters'
 
 const columns = [
@@ -26,6 +35,30 @@ const formFields = [
   { key: 'observacao', label: 'Observacao' },
 ]
 
+const acoes = [
+  {
+    chave: 'pagar',
+    rotulo: '$',
+    titulo: 'Dar baixa (marcar como paga)',
+    cor: 'var(--color-green)',
+    // Só para o que ainda não foi pago. Oferecer baixa em conta já paga é
+    // convite a pagar duas vezes — o mesmo critério da fatura pública.
+    aparece: (item) => item.status !== 'pago' && item.status !== 'cancelado',
+    aoClicar: (item) => api.post(`/expenses/${item.id}/pay`),
+  },
+]
+
 export default function Expenses() {
-  return <CrudPage title="Despesas" pageIcon="DE" pageColor="orange" endpoint="/expenses" columns={columns} formFields={formFields} statusFilters={STATUS_FILTERS_EXPENSES} />
+  return (
+    <CrudPage
+      title="Despesas"
+      pageIcon="DE"
+      pageColor="orange"
+      endpoint="/expenses"
+      columns={columns}
+      formFields={formFields}
+      statusFilters={STATUS_FILTERS_EXPENSES}
+      rowActions={acoes}
+    />
+  )
 }

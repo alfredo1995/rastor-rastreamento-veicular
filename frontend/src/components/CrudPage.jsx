@@ -53,18 +53,96 @@ function aplicarCaixa(texto, caixa) {
  * quem pediu. Dizer "permanentemente, nao pode ser desfeita" ali seria assustar
  * com uma coisa e fazer outra.
  */
-export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoint, columns, formFields, renderForm, readOnly, statusFilters, extraFilters, facetFilters, facetsEndpoint, headerActions, avisoDeExclusao }) {
+export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoint, columns, formFields, renderForm, readOnly, statusFilters, extraFilters, facetFilters, facetsEndpoint, headerActions, avisoDeExclusao, rowActions }) {
   const crud = useCrud(endpoint)
   const refCorpo = useRef(null)
   const janela = useJanelaVirtual({ total: crud.items.length, refCorpo })
   // As linhas vazias precisam atravessar a tabela inteira, senao criam uma
   // coluna fantasma que desalinha o cabecalho.
-  const colunasNoTotal = columns.length + (readOnly ? 0 : 1)
+  /**
+   * Coluna de acoes: existe quando ha edicao OU quando o modulo declara acoes
+   * proprias. Antes ela sumia inteira em `readOnly`, e por isso Geocercas —
+   * que e read-only porque vem sincronizada da plataforma — nao tinha onde
+   * pendurar o vinculo de veiculos, que e conceito do RASTOR e nao da
+   * plataforma.
+   */
+  const temColunaDeAcoes = !readOnly || (rowActions ?? []).length > 0
+  const colunasNoTotal = columns.length + (temColunaDeAcoes ? 1 : 0)
   const [showModal, setShowModal] = useState(false)
   const [editing, setEditing] = useState(null)
   const [formData, setFormData] = useState({})
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState('')
+
+  /**
+   * Acoes por linha que o modulo declara (`rowActions`).
+   *
+   * ─── Por que isto existe ──────────────────────────────────────────
+   * Em 25/08/2026 a guarda de contrato de rotas achou 36 rotas da API que
+   * nenhuma tela chamava. Boa parte era do mesmo tipo: uma acao de UM registro
+   * — dar baixa em conta a pagar, cancelar OS, responder chamado — num modulo
+   * cujo CRUD ja tinha tela. Faltava so o botao, e sem lugar para ele cada
+   * modulo teria de abandonar o `CrudPage` e virar pagina propria.
+   *
+   * `acaoEmCurso` guarda `chave:id`, e nao um booleano: com booleano, clicar
+   * numa linha desabilitaria o botao de TODAS, e quem opera leria isso como
+   * travamento da tela.
+   */
+  const [acaoEmCurso, setAcaoEmCurso] = useState(null)
+  /** Erro de acao de linha. Separado de `formError`, que so aparece no modal. */
+  const [acaoErro, setAcaoErro] = useState('')
+  /** Resposta boa da acao (ex.: o calculo de multa e juros de uma fatura). */
+  const [acaoAviso, setAcaoAviso] = useState('')
+
+  /**
+   * Acao que precisa de um texto antes de acontecer (`acao.pergunta`).
+   *
+   * Guarda a acao E o item, e nao so um booleano: sem o item, confirmar
+   * dispararia contra o ultimo registro clicado, que nem sempre e o da linha
+   * onde a pessoa clicou depois de rolar a lista.
+   */
+  const [perguntando, setPerguntando] = useState(null)
+  const [textoDaPergunta, setTextoDaPergunta] = useState('')
+
+  /**
+   * Roda a acao e RECARREGA a lista.
+   *
+   * Recarregar e o ponto: quase toda acao muda o estado do proprio registro
+   * (fatura vira paga, OS vira cancelada). Sem isto a linha continua mostrando
+   * o estado velho, e quem operou clica de novo achando que nao funcionou.
+   *
+   * O erro vai para `acaoErro`, com faixa propria acima da tabela — acao que falha em
+   * silencio e indistinguivel de acao que nao existe, e foi assim que 36 rotas
+   * ficaram sem ninguem por meses.
+   */
+  /** Abre a pergunta, quando a acao pede uma; senao executa direto. */
+  function iniciarAcaoDeLinha(acao, item) {
+    if (acao.pergunta) {
+      setTextoDaPergunta('')
+      setAcaoErro('')
+      setPerguntando({ acao, item })
+      return
+    }
+    executarAcaoDeLinha(acao, item)
+  }
+
+  async function executarAcaoDeLinha(acao, item, texto) {
+    setAcaoErro('')
+    setAcaoAviso('')
+    setAcaoEmCurso(`${acao.chave}:${item.id}`)
+    try {
+      // A acao pode devolver um texto para mostrar (consulta), ou nada (efeito).
+      const aviso = await acao.aoClicar(item, texto)
+      if (typeof aviso === 'string' && aviso) setAcaoAviso(aviso)
+      // `soLeitura` existe para a acao que apenas CONSULTA: recarregar a lista
+      // ali seria uma consulta a mais sem nada ter mudado.
+      if (!acao.soLeitura) await crud.fetchItems()
+    } catch (err) {
+      setAcaoErro(err.response?.data?.message || err.message || 'Nao foi possivel concluir a acao.')
+    } finally {
+      setAcaoEmCurso(null)
+    }
+  }
 
   /**
    * Criar, sem sair do formulario, a opcao que falta no seletor.
@@ -545,6 +623,71 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
         loading={facetsLoading}
       />
 
+      {/* Falha de acao de linha. Fica ACIMA da tabela, e nao dentro do modal:
+          a acao acontece com o modal fechado, e erro invisivel e o mesmo que
+          erro nenhum — foi metade do motivo de estas rotas passarem meses sem
+          ninguem notar que nao eram chamadas. */}
+      {acaoErro && (
+        <div className="ios-card" style={{ marginBottom: 16, borderColor: 'var(--color-red)' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center', padding: 4 }}>
+            <span style={{ color: 'var(--color-red)', fontWeight: 600 }}>{acaoErro}</span>
+            <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={() => setAcaoErro('')}>Fechar</button>
+          </div>
+        </div>
+      )}
+
+      {acaoAviso && (
+        <div className="ios-card" style={{ marginBottom: 16, borderColor: 'var(--color-blue)' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center', padding: 4 }}>
+            <span style={{ fontWeight: 600 }}>{acaoAviso}</span>
+            <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={() => setAcaoAviso('')}>Fechar</button>
+          </div>
+        </div>
+      )}
+
+      {perguntando && (
+        <div className="ios-modal-overlay">
+          <div className="ios-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 480 }}>
+            <div className="ios-modal-header">
+              <button className="ios-btn ios-btn-plain" onClick={() => setPerguntando(null)}>X</button>
+              <h2>{perguntando.acao.pergunta.titulo}</h2>
+              <div style={{ width: 44 }} />
+            </div>
+            <div className="ios-modal-body">
+              <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 6, color: 'var(--color-text-secondary)' }}>
+                {perguntando.acao.pergunta.rotulo}
+              </label>
+              <textarea
+                autoFocus
+                value={textoDaPergunta}
+                onChange={(e) => setTextoDaPergunta(e.target.value)}
+                placeholder={perguntando.acao.pergunta.exemplo ?? ''}
+                style={{
+                  width: '100%', minHeight: 110, resize: 'vertical', padding: '10px 12px',
+                  borderRadius: 10, border: '1px solid var(--color-separator)', fontSize: 14,
+                  background: 'var(--color-bg-elevated, #fff)', color: 'var(--color-text)',
+                  boxSizing: 'border-box',
+                }}
+              />
+              <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 18 }}>
+                <button className="ios-btn ios-btn-secondary" onClick={() => setPerguntando(null)}>Cancelar</button>
+                <button
+                  className="ios-btn"
+                  disabled={textoDaPergunta.trim().length < (perguntando.acao.pergunta.minimo ?? 1)}
+                  onClick={() => {
+                    const { acao, item } = perguntando
+                    setPerguntando(null)
+                    executarAcaoDeLinha(acao, item, textoDaPergunta.trim())
+                  }}
+                >
+                  {perguntando.acao.pergunta.confirmar ?? 'Enviar'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Table */}
       {crud.loading ? (
         <div className="ios-loading"><div className="ios-spinner" /></div>
@@ -570,7 +713,7 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
                 {columns.map(col => (
                   <th key={col.key} data-label={col.label}>{col.label}</th>
                 ))}
-                {!readOnly && <th>Acoes</th>}
+                {temColunaDeAcoes && <th>Acoes</th>}
               </tr>
             </thead>
             {/* Object pooling: com 1000 itens por pagina a tabela criava 18 mil
@@ -599,11 +742,33 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
                       </td>
                     )
                   })}
-                  {!readOnly && (
+                  {temColunaDeAcoes && (
                     <td data-label="">
                       <div style={{ display: 'flex', gap: 5 }}>
-                        <button className="crud-action-btn" onClick={() => openEdit(item)} title="Editar" style={actionBtnStyle('var(--color-orange)')}>E</button>
-                        <button className="crud-action-btn" onClick={() => openAction('delete', item)} title="Excluir" style={actionBtnStyle('var(--color-red)')}>X</button>
+                        {!readOnly && (
+                          <button className="crud-action-btn" onClick={() => openEdit(item)} title="Editar" style={actionBtnStyle('var(--color-orange)')}>E</button>
+                        )}
+                        {/* Acoes proprias do modulo, ANTES do excluir.
+                            A ordem importa: o botao vermelho fica sempre na
+                            mesma ponta, entao a memoria de musculo de quem
+                            opera nao muda quando uma tela ganha acao nova. */}
+                        {(rowActions ?? [])
+                          .filter((a) => !a.aparece || a.aparece(item))
+                          .map((a) => (
+                            <button
+                              key={a.chave}
+                              className="crud-action-btn"
+                              onClick={() => iniciarAcaoDeLinha(a, item)}
+                              title={a.titulo}
+                              disabled={acaoEmCurso === `${a.chave}:${item.id}`}
+                              style={actionBtnStyle(a.cor ?? 'var(--color-blue)')}
+                            >
+                              {a.rotulo}
+                            </button>
+                          ))}
+                        {!readOnly && (
+                          <button className="crud-action-btn" onClick={() => openAction('delete', item)} title="Excluir" style={actionBtnStyle('var(--color-red)')}>X</button>
+                        )}
                       </div>
                     </td>
                   )}

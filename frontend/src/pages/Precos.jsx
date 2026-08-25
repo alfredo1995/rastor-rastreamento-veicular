@@ -41,6 +41,23 @@ export default function Precos() {
   const [toast, setToast] = useState('')
   const [editando, setEditando] = useState(null)
 
+  /**
+   * Três rotas deste módulo não tinham tela — achadas em 25/08/2026 pela
+   * guarda de contrato de rotas:
+   *
+   *   GET  /admin/precos/catalogo  quais módulos existem, e em que unidade
+   *   POST /admin/precos/pacotes   criar pacote (a tela só editava os antigos)
+   *   GET  /admin/precos/consumo   o que cada empresa consumiu no mês
+   *
+   * A terceira é a que faltava para a tabela deixar de ser só referência: sem
+   * ela o master vê QUANTO custa e nunca vê QUANTO foi usado — e o preço só
+   * vira fatura quando alguém compara os dois.
+   */
+  const [catalogo, setCatalogo] = useState([])
+  const [consumo, setConsumo] = useState(null)
+  const [carregandoConsumo, setCarregandoConsumo] = useState(false)
+  const [criando, setCriando] = useState(null)
+
   async function carregar() {
     setCarregando(true)
     try {
@@ -54,6 +71,50 @@ export default function Precos() {
     }
   }
   useEffect(() => { carregar() }, [])
+
+  useEffect(() => {
+    // O catálogo é metadado (quais módulos existem, como se contam). Sem ele o
+    // formulário de pacote novo pediria o módulo como texto livre, e um nome
+    // fora do catálogo cria pacote que nenhum medidor alcança.
+    api.get('/admin/precos/catalogo')
+      .then((r) => setCatalogo(r.data.data || []))
+      .catch(() => setCatalogo([]))
+  }, [])
+
+  async function verConsumo() {
+    setCarregandoConsumo(true)
+    try {
+      const { data } = await api.get('/admin/precos/consumo')
+      setConsumo(data.data)
+    } catch (e) {
+      setErro(e?.response?.data?.message || 'Não foi possível ler o consumo.')
+    } finally {
+      setCarregandoConsumo(false)
+    }
+  }
+
+  async function criarPacote(e) {
+    e.preventDefault()
+    try {
+      await api.post('/admin/precos/pacotes', {
+        modulo: criando.modulo,
+        nome: criando.nome,
+        descricao: criando.descricao ?? '',
+        franquia: Number(criando.franquia) || 0,
+        valor_mensal: Number(criando.valor_mensal) || 0,
+        valor_excedente:
+          criando.valor_excedente === '' || criando.valor_excedente == null
+            ? null
+            : Number(criando.valor_excedente),
+      })
+      setCriando(null)
+      setToast('Pacote criado.')
+      setTimeout(() => setToast(''), 2400)
+      carregar()
+    } catch (err) {
+      setErro(err?.response?.data?.message || 'Erro ao criar o pacote.')
+    }
+  }
 
   async function salvarPacote(e) {
     e.preventDefault()
@@ -85,9 +146,116 @@ export default function Precos() {
   const modulos = dados.catalogo.modulos
   const porModulo = (chave) => dados.pacotes.filter((p) => p.modulo === chave)
 
+  const moduloDoCatalogo = (chave) => catalogo.find((c) => c.modulo === chave || c.chave === chave)
+
   return (
     <div>
-      <h1 className="app-page-title">Tabela de Preços</h1>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+        <h1 className="app-page-title" style={{ marginBottom: 0 }}>Tabela de Preços</h1>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button className="ios-btn ios-btn-secondary" onClick={verConsumo} disabled={carregandoConsumo}>
+            {carregandoConsumo ? 'Apurando...' : 'Consumo do mês'}
+          </button>
+          <button
+            className="ios-btn"
+            onClick={() => setCriando({ modulo: catalogo[0]?.modulo ?? catalogo[0]?.chave ?? '', nome: '', franquia: 0, valor_mensal: 0, valor_excedente: '' })}
+            disabled={catalogo.length === 0}
+            title={catalogo.length === 0 ? 'Catálogo de módulos indisponível' : undefined}
+          >
+            + Pacote
+          </button>
+        </div>
+      </div>
+
+      {consumo && (
+        <div className="ios-card" style={{ padding: 16, margin: '16px 0' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 10 }}>
+            <strong>Consumo · {consumo.periodo}</strong>
+            <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={() => setConsumo(null)}>Fechar</button>
+          </div>
+          {(consumo.empresas ?? []).length === 0 ? (
+            <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Nenhuma empresa ativa.</div>
+          ) : (
+            <table className="ios-table">
+              <thead>
+                <tr><th>Empresa</th><th>Veículos</th><th>Plano</th><th>Módulos medidos</th><th>Total/mês</th></tr>
+              </thead>
+              <tbody>
+                {consumo.empresas.map((e) => (
+                  <tr key={e.tenant_id}>
+                    <td style={{ fontWeight: 600 }}>{e.empresa}</td>
+                    <td>{e.veiculos}</td>
+                    <td>{e.plano}</td>
+                    <td style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
+                      {(e.modulos ?? []).length === 0
+                        ? '—'
+                        : e.modulos.map((m) => `${m.nome}: ${m.uso}/${m.franquia ?? '∞'}`).join(' · ')}
+                    </td>
+                    <td style={{ fontVariantNumeric: 'tabular-nums' }}>{dinheiro(e.total_mensal)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )}
+
+      {criando && (
+        <div className="ios-modal-overlay">
+          <div className="ios-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 520 }}>
+            <div className="ios-modal-header">
+              <button className="ios-btn ios-btn-plain" onClick={() => setCriando(null)}>X</button>
+              <h2>Novo pacote</h2>
+              <div style={{ width: 44 }} />
+            </div>
+            <form className="ios-modal-body" onSubmit={criarPacote}>
+              <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 6 }}>Módulo</label>
+              <select
+                value={criando.modulo}
+                onChange={(e) => setCriando({ ...criando, modulo: e.target.value })}
+                style={{ width: '100%', padding: '10px 12px', borderRadius: 10, border: '1px solid var(--color-separator)', marginBottom: 12 }}
+              >
+                {catalogo.map((c) => (
+                  <option key={c.modulo ?? c.chave} value={c.modulo ?? c.chave}>
+                    {c.nome ?? c.modulo ?? c.chave}
+                  </option>
+                ))}
+              </select>
+              {/* A unidade sai do catálogo, e não de um rótulo escrito à mão:
+                  "franquia 100" significa coisas diferentes em notas, mensagens
+                  e consultas de placa. */}
+              {moduloDoCatalogo(criando.modulo)?.unidade && (
+                <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginTop: -8, marginBottom: 12 }}>
+                  Contado em: {moduloDoCatalogo(criando.modulo).unidade}
+                </div>
+              )}
+
+              {[
+                { k: 'nome', r: 'Nome do pacote', t: 'text' },
+                { k: 'franquia', r: 'Franquia (por mês)', t: 'number' },
+                { k: 'valor_mensal', r: 'Valor mensal (R$)', t: 'number' },
+                { k: 'valor_excedente', r: 'Valor do excedente (vazio = módulo para ao esgotar)', t: 'number' },
+              ].map((f) => (
+                <div key={f.k} style={{ marginBottom: 12 }}>
+                  <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 6 }}>{f.r}</label>
+                  <input
+                    type={f.t}
+                    value={criando[f.k] ?? ''}
+                    onChange={(e) => setCriando({ ...criando, [f.k]: e.target.value })}
+                    style={{ width: '100%', padding: '10px 12px', borderRadius: 10, border: '1px solid var(--color-separator)', boxSizing: 'border-box' }}
+                  />
+                </div>
+              ))}
+
+              <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 18 }}>
+                <button type="button" className="ios-btn ios-btn-secondary" onClick={() => setCriando(null)}>Cancelar</button>
+                <button type="submit" className="ios-btn" disabled={!criando.nome?.trim() || !criando.modulo}>Criar</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       <p style={{ marginTop: -8, marginBottom: 20, fontSize: 14, color: 'var(--color-text-secondary)' }}>
         A referência comercial do RASTOR. Editar aqui vale para quem contratar
         daqui em diante — o que cada empresa paga hoje fica no cadastro dela.

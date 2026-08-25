@@ -37,7 +37,24 @@ export function AuthProvider({ children }) {
     return { success: false, message: data.message }
   }
 
+  /**
+   * Sair.
+   *
+   * ─── Por que avisa o servidor, se o JWT e stateless ───────────────
+   * `POST /auth/logout` nao invalida token nenhum — o proprio controlador diz
+   * isso, e devolve 200 e mais nada. O motivo de chama-lo e outro: desde
+   * 25/08/2026 existe trilha de auditoria, e ela grava todo metodo que muda
+   * estado. Sem esta chamada, a trilha responde "quem entrou" e nao responde
+   * "quem saiu, e quando" — que e metade da pergunta em qualquer apuracao de
+   * acesso indevido.
+   *
+   * A limpeza local acontece de qualquer jeito: se a rede cair ou o token ja
+   * estiver vencido, quem clicou em Sair TEM de sair. Prender a pessoa dentro
+   * do sistema porque o registro falhou seria trocar o essencial pelo
+   * acessorio.
+   */
   function logout() {
+    api.post('/auth/logout').catch(() => {})
     localStorage.removeItem('rastor_token')
     localStorage.removeItem('rastor_user')
     setUser(null)

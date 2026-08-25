@@ -106,9 +106,9 @@ export const pendencias: RequestHandler = async (req, res, next) => {
     success(res, { pode_concluir: lista.length === 0, pendencias: lista })
   } catch (e) { next(e) }
 }
-export const cancel: RequestHandler = async (req, res, next) => {
-  try { await svc.cancel(Number(req.params.id), tid(req)); success(res, null, 'Ordem de servico cancelada.') } catch (e) { next(e) }
-}
+// `cancel` saiu em 25/08/2026: era identica a `destroy` (abaixo), que serve
+// `DELETE /service-orders/:id`. Duas funcoes com o mesmo corpo divergem na
+// primeira correcao feita so numa delas.
 export const destroy: RequestHandler = async (req, res, next) => {
   try { await svc.cancel(Number(req.params.id), tid(req)); success(res, null, 'Ordem de servico cancelada.') } catch (e) { next(e) }
 }

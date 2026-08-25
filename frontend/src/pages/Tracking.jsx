@@ -80,6 +80,22 @@ export default function Tracking() {
   // o indicador existe para evitar.
   const [agora, setAgora] = useState(() => Date.now())
 
+  /**
+   * Eventos do rastreador — `GET /tracking/events`.
+   *
+   * A rota existia e nenhuma tela a chamava (achado em 25/08/2026 pela guarda
+   * de contrato de rotas). É a única leitura de `tracking_events` no sistema:
+   * ignição, alarme, cerca virada, bateria. Sem ela, o operador vê ONDE o
+   * veículo está e nunca vê O QUE aconteceu com ele — que é a pergunta que
+   * vem logo depois de "o cliente ligou reclamando".
+   */
+  const [eventos, setEventos] = useState(null)
+  const [eventosDe, setEventosDe] = useState(null)
+  const [carregandoEventos, setCarregandoEventos] = useState(false)
+
+  /** Detalhe da última posição de UM veículo — `GET /tracking/positions/:id`. */
+  const [detalhe, setDetalhe] = useState(null)
+
   useEffect(() => {
     Promise.all([
       api.get('/tracking/status').then(r => r.data.data).catch(() => null),
@@ -109,6 +125,37 @@ export default function Tracking() {
     const relogio = setInterval(() => setAgora(Date.now()), INTERVALO_RELOGIO_MS)
     return () => { clearInterval(recarga); clearInterval(relogio) }
   }, [buscarPosicoes])
+
+  /**
+   * Eventos, do veículo escolhido ou de todos.
+   *
+   * `vehicle_id` é opcional na rota, e a diferença importa: sem ele a lista é
+   * do tenant inteiro (o que aconteceu hoje), com ele é a linha do tempo
+   * daquele veículo (o que aconteceu com ESTE carro).
+   */
+  async function verEventos(pos) {
+    setCarregandoEventos(true)
+    setEventosDe(pos ?? null)
+    try {
+      const params = pos?.vehicle_id ? { vehicle_id: pos.vehicle_id } : {}
+      const r = await api.get('/tracking/events', { params })
+      setEventos(r.data.data || [])
+    } catch {
+      setEventos([])
+    } finally {
+      setCarregandoEventos(false)
+    }
+  }
+
+  async function verDetalhe(pos) {
+    if (!pos?.vehicle_id) return
+    try {
+      const r = await api.get(`/tracking/positions/${pos.vehicle_id}`)
+      setDetalhe(r.data.data)
+    } catch (err) {
+      setDetalhe({ erro: err.response?.data?.message || 'Posição não encontrada.' })
+    }
+  }
 
   function refresh() {
     setLoading(true)
@@ -154,9 +201,65 @@ export default function Tracking() {
               Ver no Mapa ({selected.length}/{MAX_MAP_DEVICES})
             </button>
           )}
+          <button className="ios-btn ios-btn-secondary" onClick={() => verEventos(null)} disabled={carregandoEventos}>
+            {carregandoEventos ? 'Carregando...' : 'Eventos'}
+          </button>
           <button className="ios-btn ios-btn-secondary" onClick={refresh}>Atualizar</button>
         </div>
       </div>
+
+      {detalhe && (
+        <div className="ios-card" style={{ padding: 16, marginBottom: 16 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 8 }}>
+            <strong>{detalhe.placa || 'Veículo'} — última posição</strong>
+            <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={() => setDetalhe(null)}>Fechar</button>
+          </div>
+          {detalhe.erro ? (
+            <div style={{ color: 'var(--color-red)' }}>{detalhe.erro}</div>
+          ) : (
+            <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', lineHeight: 1.8 }}>
+              <div>{detalhe.endereco || '(sem endereço)'}</div>
+              <div>
+                {detalhe.latitude}, {detalhe.longitude}
+                {detalhe.velocidade != null && <> · {detalhe.velocidade} km/h</>}
+                {detalhe.ignicao != null && <> · ignição {detalhe.ignicao ? 'ligada' : 'desligada'}</>}
+              </div>
+              <div>{detalhe.data_hora ? new Date(detalhe.data_hora).toLocaleString('pt-BR') : ''}</div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {eventos && (
+        <div className="ios-card" style={{ padding: 16, marginBottom: 16 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 8 }}>
+            <strong>
+              Eventos {eventosDe ? `— ${eventosDe.placa}` : '— todos os veículos'} ({eventos.length})
+            </strong>
+            <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={() => setEventos(null)}>Fechar</button>
+          </div>
+          {eventos.length === 0 ? (
+            <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
+              Nenhum evento registrado. A tabela `tracking_events` só recebe linha quando a
+              sincronização traz eventos da plataforma.
+            </div>
+          ) : (
+            <div className="ios-list">
+              {eventos.map((ev) => (
+                <div key={ev.id} className="ios-list-item" style={{ padding: '8px 10px', display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 13 }}>
+                  <span>
+                    <strong>{ev.tipo || ev.evento || 'evento'}</strong>
+                    {ev.placa && <span style={{ color: 'var(--color-text-secondary)' }}> · {ev.placa}</span>}
+                  </span>
+                  <span style={{ color: 'var(--color-text-secondary)' }}>
+                    {ev.created_at ? new Date(ev.created_at).toLocaleString('pt-BR') : ''}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {(status || frescor) && (
         <div className="ios-card" style={{ padding: 16, marginBottom: 16, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
@@ -248,6 +351,7 @@ export default function Tracking() {
                 <th>Velocidade</th>
                 <th>Ignição</th>
                 <th>Última posição</th>
+                <th></th>
               </tr>
             </thead>
             <tbody>
@@ -293,6 +397,19 @@ export default function Tracking() {
                         da sincronizacao vive no indicador do topo. */}
                     <td style={{ fontSize: 13, color: 'var(--color-text-secondary)', whiteSpace: 'nowrap' }}>
                       {p.data_hora ? new Date(p.data_hora).toLocaleString('pt-BR') : '-'}
+                    </td>
+                    {/* `stopPropagation`: o clique na LINHA seleciona para o
+                        mapa. Sem isto, ver o detalhe também marcaria o veículo
+                        — e o operador ficaria com seleção que não pediu. */}
+                    <td style={{ whiteSpace: 'nowrap' }} onClick={(e) => e.stopPropagation()}>
+                      <div style={{ display: 'flex', gap: 6 }}>
+                        <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={() => verDetalhe(p)}>
+                          Detalhe
+                        </button>
+                        <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={() => verEventos(p)}>
+                          Eventos
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 )
