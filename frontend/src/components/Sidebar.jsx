@@ -72,6 +72,10 @@ const adminSections = [
       // (webhook, assinatura por link, login negado) — que nao aparecem para
       // ninguem mais. Ver modules/auditoria/auditoria.routes.ts.
       { path: '/auditoria', icon: 'AD', label: 'Auditoria' },
+      // Nasceu sem tela em 24/08/2026 e ficou um dia so por `curl`. Um pedido
+      // de titular tem prazo legal para ser respondido: nao da para depender
+      // de alguem com acesso ao terminal estar disponivel.
+      { path: '/privacidade', icon: 'PV', label: 'Privacidade' },
       { path: '/info-updates', icon: 'IU', label: 'Info / Updates' },
     ]
   },
@@ -176,6 +180,10 @@ const tenantSections = [
       { path: '/reports', icon: 'RE', label: 'Relatórios' },
       { path: '/automations', icon: 'AU', label: 'Automações' },
       { path: '/auditoria', icon: 'AD', label: 'Auditoria' },
+      // Nasceu sem tela em 24/08/2026 e ficou um dia so por `curl`. Um pedido
+      // de titular tem prazo legal para ser respondido: nao da para depender
+      // de alguem com acesso ao terminal estar disponivel.
+      { path: '/privacidade', icon: 'PV', label: 'Privacidade' },
       { path: '/settings', icon: 'CF', label: 'Configurações' },
       { path: '/info-updates', icon: 'IU', label: 'Info / Updates' },
       { path: '/integrations', icon: 'IT', label: 'Integrações' },
@@ -236,6 +244,7 @@ const iconColors = {
   'IX': 'var(--color-green)',
   'IU': 'var(--color-cyan, #32ADE6)',
   'AD': 'var(--color-red)',
+  'PV': 'var(--color-purple)',
 }
 
 // Persistencia do estado de expansao por categoria.

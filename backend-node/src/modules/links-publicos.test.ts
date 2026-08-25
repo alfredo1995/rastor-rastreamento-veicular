@@ -19,8 +19,12 @@ import { fileURLToPath } from 'node:url'
  *     API, que responde JSON. E, como o dominio vinha do corpo da requisicao e
  *     ninguem o mandava, o cliente recebia um caminho relativo — texto, nao
  *     link. O contrato podia ser assinado por `curl` e por mais ninguem.
- *   - `linkDaFatura` aponta para `/portal/faturas/:id`, uma rota que o painel
- *     NAO serve. Ver a lista de excecoes abaixo.
+ *   - `linkDaFatura` apontava para `/portal/faturas/:id`, uma rota que o painel
+ *     NAO servia: quem clicava em "pague sua fatura" caia no login de um
+ *     sistema onde nunca teve conta. Pior, o endereco era o id SEQUENCIAL da
+ *     fatura — mesmo com a pagina no ar, trocar um digito abriria a cobranca
+ *     de outro cliente. Corrigido no mesmo dia: a pagina existe e o link
+ *     carrega token.
  *
  * Os dois falham do mesmo jeito silencioso: o backend responde 200, a mensagem
  * sai, o log fica limpo, e quem clica vai parar em outro lugar. Quem descobre
@@ -47,13 +51,14 @@ const ler = (p: string) => fs.readFileSync(path.join(RAIZ, p), 'utf8')
  * decisao registrada, com data, e nao uma excecao.
  */
 const SEM_TELA_AINDA: Record<string, string> = {
-  '/portal/faturas':
-    'Achado em 25/08/2026. O portal do cliente existe so como API ' +
-    '(`/api/portal/*`, autenticado por token da empresa + documento do cliente), ' +
-    'pensado para o aplicativo de rastreamento consumir — nao ha tela dele neste ' +
-    'painel. Ate haver, o link da regua de cobranca leva o cliente para o login. ' +
-    'Decidir se a tela nasce aqui ou se o link passa a apontar para o app e ' +
-    'decisao de produto, nao de codigo.',
+  // Vazia desde 25/08/2026. O unico morador era `/portal/faturas`, e ele saiu
+  // no mesmo dia em que entrou: a pagina publica da fatura passou a existir
+  // (`/portal/fatura/:token`, frontend/src/pages/FaturaPublica.jsx) e o link
+  // deixou de carregar o id sequencial da fatura, que era adivinhavel.
+  //
+  // Vazia NAO significa inutil: e aqui que entra o proximo link que nascer sem
+  // tela, com a data e o motivo. Lista de excecao so vale enquanto custa
+  // escrever a linha.
 }
 
 /** Os caminhos que `core/url-publica.ts` promete, sem o parametro final. */

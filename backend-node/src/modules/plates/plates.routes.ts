@@ -177,11 +177,57 @@ platesRouter.get(
   }
 )
 
-// GET /plates/saldo (admin)
-platesRouter.get('/plates/saldo', requireProfile('admin'), async (_req, res, next) => {
+/**
+ * O que sai da resposta do fornecedor.
+ *
+ * Funcao propria, e nao um objeto montado dentro do handler, porque o teste
+ * precisa exercita-la com a resposta REAL do wdapi2 — que carrega o token —
+ * sem abrir conexao com a internet.
+ */
+export function saldoParaTela(bruto: unknown): { qtdConsultas: number } {
+  const corpo = (bruto && typeof bruto === 'object' ? bruto : {}) as Record<string, unknown>
+  return { qtdConsultas: Number(corpo.qtdConsultas ?? 0) }
+}
+
+/**
+ * Saldo de consultas de placa.
+ *
+ * ─── O que esta rota devolvia, e nao podia ────────────────────────────
+ * Ela repassava a resposta do fornecedor INTEIRA (`success(res, r.data)`), e
+ * a resposta do wdapi2 e esta:
+ *
+ *     {"qtdConsultas":1396,"token":"ee8f94047982f92136092ac128c3e3a6"}
+ *
+ * O fornecedor ECOA o token. Ou seja: qualquer admin de qualquer empresa que
+ * abrisse esta rota — ou a aba de rede do navegador — levava embora a
+ * credencial. E ela nao e da empresa: `PLATE_API_TOKEN` e uma variavel de
+ * ambiente UNICA da plataforma, usada por todos os tenants. Quem a copiasse
+ * consultaria placas na conta do dono ate os creditos acabarem, e o rastro
+ * seria o saldo caindo sem consulta correspondente no sistema.
+ *
+ * Confirmado contra a API de producao em 25/08/2026, com o token real.
+ *
+ * ─── E o perfil estava invertido ──────────────────────────────────────
+ * Era `requireProfile('admin')`, e `requireProfile` NAO da passe livre ao
+ * super_admin (ver middleware/profile.ts). Ou seja: o saldo do fornecedor —
+ * que e do DONO DA PLATAFORMA, contratado por ele, gasto por todas as
+ * empresas juntas — aparecia para o admin de cada empresa cliente e **nao
+ * aparecia para o dono**. Alem de inutil para quem via (o numero nao e da
+ * empresa dele), expunha o volume de negocio do dono a quem compra dele.
+ *
+ * O que interessa ao admin da empresa e o consumo DELE contra a franquia
+ * mensal, que vive em `modules/precos` e ja tem tela propria.
+ *
+ * ─── Por que lista de permissao, e nao remocao do campo ───────────────
+ * `delete r.data.token` resolveria hoje e falharia no dia em que o fornecedor
+ * acrescentasse `apiKey`, `secret` ou repetisse o token com outro nome. Aqui
+ * so passa o que esta escrito abaixo; campo novo do fornecedor nao vaza por
+ * omissao.
+ */
+platesRouter.get('/plates/saldo', requireProfile('super_admin'), async (_req, res, next) => {
   try {
     if (!env.PLATE_API_TOKEN) throw new HttpError(500, 'Token nao configurado.')
     const r = await httpRequest('GET', `https://wdapi2.com.br/saldo/${env.PLATE_API_TOKEN}`, {}, [], 10, { verify_tls: true })
-    success(res, r.data && typeof r.data === 'object' ? r.data : {})
+    success(res, saldoParaTela(r.data))
   } catch (e) { next(e) }
 })

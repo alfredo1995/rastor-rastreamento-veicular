@@ -4,6 +4,191 @@ description: Estado da conversa, mudancas recentes, proximos passos pendentes. A
 type: project
 ---
 
+# Sessao 2026-08-25 (tarde) - "faca tudo que falta", e o que o banco respondeu
+
+## O pedido, em quatro mensagens
+
+1. "o que falta" — levantamento.
+2. "NUMERO DE TEST E +31999525677 DO WHATSAPP... faca tudo que falta".
+3. "Um e-mail de destino — conexao e senha estao provadas; falta testar o
+   remetente, que e onde relay recusa. Vai sempre enviar para o email de
+   cadastro dos clientes."
+4. "Credencial do Asaas — destrava fatura → regua → cobranca de verdade.
+   Precisa pegar as credenciais da conta da EMPRESA."
+
+## Os dois canais foram exercitados de verdade, pela primeira vez
+
+**WhatsApp.** Integracao 3 (ZapMax, APOLLOSAT), envio real para
+`5531999525677`: `{"success":true,"http_code":200,"mensagem":"Mensagem
+enviada"}`. O ZapMax **nao tem endpoint de entrega** — 200 prova que o
+provedor aceitou, nao que chegou. A confirmacao no aparelho e do dono.
+
+Registro de um detalhe que pode voltar: o numero foi passado como `+31...`,
+que e codigo da Holanda. Sao 11 digitos, entao `normalizarNumero` prefixou
+`55` e virou Belo Horizonte. Deu certo por acidente de contagem.
+
+**E-mail.** `verificarSmtp(2, destino)` com envio de verdade:
+`Mensagem enviada para alfredogomes1995@gmail.com com remetente
+alertas-email@alertas-email.com.br`. **O remetente passa** — que era a duvida
+(relay recusa remetente, nao so senha).
+
+Nao mandei para e-mail de cliente real. O pedido descrevia o comportamento de
+producao ("sempre para o e-mail de cadastro"), e disparar teste para terceiro
+e acao para fora que ninguem pediu. 78 dos 110 clientes tem e-mail; os dominios
+sao 32 gmail, 20 hotmail, o resto corporativo — o teste para o gmail cobre o
+mesmo caminho.
+
+## O achado que muda o mapa: o financeiro NUNCA rodou
+
+Conferido nos DOIS bancos — PostgreSQL de producao e MariaDB legado:
+
+    invoices 0 · invoices com provider_id 0 · payments 0
+    subscriptions 0 · contracts 0 · payment_links 0
+    dunning_rules 0 · dunning_steps 0
+
+Nao e "falta a credencial do Asaas". **Nao existe uma fatura no sistema**, e
+nao ha regua configurada. Com a credencial na mao, nada seria cobrado: nao ha
+o que cobrar nem quando cobrar.
+
+### Consequencia: `exercitado: true` do Asaas era falso
+
+O registro dizia `exercitado: true` e o comentario, "roda em producao ha
+meses". A idade do adaptador foi lida como prova de uso. Corrigido para
+`false`, com o numero que desmente e um aviso que a tela mostra.
+
+E o defeito exato que o campo `exercitado` nasceu para impedir (v6.7.0),
+cometido **na entrada que servia de referencia para as outras quatro**.
+
+## Privacidade ganhou tela (`/privacidade`)
+
+As tres rotas de LGPD existiam so por `curl` desde 24/08. Duas abas:
+
+- **Levantamento** — as tabelas com dado pessoal, base legal colorida
+  (`consentimento` destacado: e a unica que o titular revoga), retencao, e
+  quantas tabelas estao sem prazo de descarte. Aberto a qualquer perfil.
+- **Direitos do titular** — dossie de acesso/portabilidade com **download em
+  JSON** (art. 18, V pede formato estruturado; achatar em CSV perderia a
+  estrutura aninhada), e a eliminacao em duas etapas com motivo obrigatorio.
+  So admin.
+
+A tela diz o que a API entrega e o que ela NAO entrega: a eliminacao **nao
+apaga tudo** — o que a lei obriga a guardar permanece, e a resposta lista o
+que ficou. Prometer "apagamos tudo" e manter e pior que nao prometer.
+
+## A fatura publica, e o endereco adivinhavel
+
+`linkDaFatura` apontava para `/portal/faturas/{id}` — rota que o painel nao
+servia. Mas o defeito maior nao era a tela faltando: **era o `id`**. Sequencial.
+Mesmo com a pagina no ar, trocar um digito abriria a cobranca de outro cliente.
+
+O portal que ja existia nao servia: ele exige `X-Tenant-Token`, um segredo DA
+EMPRESA pensado para o aplicativo guardar. Numa pagina de navegador ele
+viajaria dentro do JavaScript e valeria para consultar qualquer cliente
+daquela empresa.
+
+Entao: `invoices.token_publico` (64 hex, unico), **gerado sob demanda** na hora
+de montar o link — fatura que ninguem cobrou nao precisa de porta aberta. Rota
+publica `/portal/fatura/:token` e pagina `FaturaPublica.jsx`, com PIX primeiro
+(o QR como IMAGEM, nao so o copia-e-cola de 200 caracteres), boleto depois.
+
+Fatura paga responde **200 dizendo que esta paga**, e nao 422 — a mensagem da
+regua fica no WhatsApp depois do pagamento, e tela vermelha faria parecer que o
+pagamento nao foi reconhecido. E paga **nao mostra meio de pagamento**:
+oferecer PIX a quem ja pagou e convite a pagar duas vezes.
+
+### A armadilha que quase entrou junto
+
+`montarVariaveis` e chamada ANTES do `if (!ctx.dryRun)`. A versao ingenua faria
+a **simulacao** da regua gravar token em toda fatura que ela apenas examinou —
+simulacao que altera dado deixa de ser simulacao. Ha teste so para isso.
+
+## Duas guardas novas, e uma que nasceu cega
+
+**`rotas-com-tela.test.ts`** — todo prefixo de rota do backend tem de ser
+citado por alguma tela. Tres excecoes declaradas (webhooks, bot, health): sao
+portas para outro programa, nao para pessoa.
+
+**Ela nasceu cega, e foi pega exercitando.** A primeira versao passou VERDE com
+a tela de Privacidade apagada: `Sidebar.jsx` tem `path: '/privacidade'`, e a
+busca por texto casou com o item de MENU. Como o menu quase sempre repete o
+caminho da API, a guarda inteira media "o menu tem um item" — e menu apontando
+para pagina que nao chama nada e o defeito que ela existe para pegar.
+`Sidebar.jsx` e `App.jsx` sairam da busca. Exercitada de novo: reprova sem a
+tela, passa com ela.
+
+**A licao ja tinha aparecido na v6.6.3** (o byte 0x08 no lugar de `\b`): guarda
+de texto que ninguem exercitou e indistinguivel de guarda satisfeita.
+
+`SEM_TELA_AINDA` de `links-publicos.test.ts` ficou **vazia** — o unico morador
+saiu no mesmo dia em que entrou.
+
+## O saldo de placas: fui construir a tela e achei duas falhas
+
+`/plates/saldo` nao tinha tela. Ao construi-la, a resposta real do fornecedor
+apareceu pela primeira vez:
+
+    {"qtdConsultas":1396,"token":"ee8f94047982f92136092ac128c3e3a6"}
+
+**O wdapi2 ecoa o token, e a rota repassava a resposta inteira.** Qualquer
+admin de qualquer empresa levava a credencial — que e da PLATAFORMA
+(`PLATE_API_TOKEN`, uma variavel de ambiente para todos os tenants), nao da
+empresa dele.
+
+**E o perfil estava invertido**: `requireProfile('admin')`, sem passe livre
+para super_admin. O saldo do fornecedor aparecia para quem COMPRA e nao para
+quem PAGA. Virou `super_admin`, com cartao no Painel Master.
+
+O teste usa o corpo REAL de producao. Corpo inventado prova a funcao contra a
+expectativa de quem a escreveu; foi o corpo de verdade que denunciou o token.
+
+## O erro de lint que era defeito
+
+`require-atomic-updates` em `conferir-email.ts` — 1 erro solto entre 219
+avisos. Era real: `ultima` so e gravada DEPOIS de todas as conexoes, entao duas
+chamadas simultaneas passam as duas pela guarda de 24h e abrem conexao as duas.
+Anula na pratica a garantia de "uma conexao por servidor por dia", que existe
+porque N autenticacoes identicas sao, para o provedor, indistinguiveis de quem
+testa credencial.
+
+Nao e hipotetico: a rota de saude e o vigia chamam a mesma funcao, e o vigia
+acorda a cada 10 min. Corrigido com promessa em andamento compartilhada, com
+`finally` que limpa a marca ganhando ou perdendo — rodada que falhou e deixou a
+marca de pe travaria a verificacao para sempre, com sintoma de silencio.
+Exercitado: sem a correcao, o teste acusa `expected 2 to be 1`.
+
+## O teto de lint ja estava furado
+
+`package.json` declara `--max-warnings=207`. Medido num worktree do HEAD, antes
+de eu tocar em nada: **1 erro e 212 avisos**. `npm run lint` falhava. A sessao
+anterior anunciou "0 erros, 207 avisos" e nao reconferiu apos as ultimas
+mudancas.
+
+Fechado em 0 erros / 207 avisos. Os tres `no-await-in-loop` de
+`conferir-email.ts` ganharam `eslint-disable` COM o motivo escrito —
+sequenciais de proposito, porque paralelizar abriria exatamente a rajada de
+autenticacoes que aquele arquivo existe para evitar. Silenciar sem dizer por
+que teria sido esconder, nao resolver.
+
+## O que continua bloqueado, e por quem
+
+- **Credencial do Asaas da empresa** — com o dono. E, mesmo com ela, falta
+  criar faturas e configurar a regua (zero regras hoje). A regua e decisao
+  comercial: quando avisar, quando bloquear, por qual canal.
+- **Senha do relay SMTP — VAZADA, e rotacionar e obrigatorio.** Estava em
+  `memory/SMPT.md` em TEXTO PURO, no arquivo **e na mensagem do commit**
+  `91dcd06`, ja empurrado para o GitHub. O commit foi removido do historico a
+  pedido do dono, mas **isso nao desfaz o vazamento**: o GitHub guarda o commit
+  orfao acessivel pelo SHA ate coletar lixo, clones e caches podem te-lo, e
+  qualquer copia local anterior ainda o contem. A unica remediacao real e
+  trocar a senha no provedor e regravar no `.env` da VPS, cifrada.
+- **Build do app** com a captura de foto/assinatura.
+- **Historico de rota** (~290 mil linhas/dia): volume E retencao juntos.
+- **Corte de motor**: sem tela por decisao do dono.
+- **Retencao da trilha**: `retencao_dias: 0` = nao apaga nunca.
+- **Revisao juridica** da politica de privacidade.
+
+---
+
 # Sessao 2026-08-25 - A trilha de auditoria, e o que ela recusa guardar
 
 ## O pedido

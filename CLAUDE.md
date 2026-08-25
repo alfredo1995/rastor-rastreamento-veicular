@@ -371,6 +371,101 @@ rastor-v1/
 
 ## Historico de Versoes
 
+### v6.8.5 (2026-08-25) - Os dois canais falam, e o financeiro nunca falou
+
+- **WhatsApp e e-mail foram exercitados de verdade, pela primeira vez.** Envio
+  real pelo ZapMax da APOLLOSAT (HTTP 200, "Mensagem enviada") e e-mail real
+  pelo relay da plataforma, provando o **remetente** — que era a duvida que
+  sobrava, porque conexao e senha ja estavam provadas e relay recusa remetente.
+  O ZapMax nao tem endpoint de entrega: 200 diz que o provedor aceitou, nao
+  que chegou.
+- **O financeiro NUNCA rodou, e isso nao era "falta a credencial".** Conferido
+  nos DOIS bancos (PostgreSQL de producao e MariaDB legado): `invoices` 0,
+  `payments` 0, `contracts` 0, `subscriptions` 0, `dunning_rules` 0. Com a
+  credencial do Asaas na mao nada seria cobrado — **nao ha fatura para cobrar
+  nem regua dizendo quando**.
+- **`exercitado: true` do Asaas era falso.** O registro afirmava "roda em
+  producao ha meses"; a idade do adaptador tinha sido lida como prova de uso.
+  Agora `false`, com o numero que desmente e o aviso que a tela mostra. E o
+  defeito exato que o campo nasceu para impedir (v6.7.0), cometido **na
+  entrada que servia de referencia para as outras quatro**.
+- **`/privacidade` — a LGPD ganhou tela.** As tres rotas existiam so por `curl`
+  desde 24/08. Levantamento (aberto a qualquer perfil, `consentimento`
+  destacado por ser a unica base que o titular revoga) e Direitos do titular
+  (admin), com dossie em **JSON** — o art. 18, V pede formato estruturado, e
+  achatar o aninhado em CSV perderia justamente a estrutura. A tela diz que a
+  eliminacao **nao apaga tudo**: prometer isso e manter o que a lei obriga a
+  guardar e pior que nao prometer.
+- **`/portal/fatura/:token` — a fatura que o cliente abre.** O link da regua
+  apontava para `/portal/faturas/{id}`, e o defeito maior nao era a tela
+  faltando: era o **id sequencial**. Mesmo com a pagina no ar, trocar um digito
+  abriria a cobranca de outro cliente. O portal existente nao servia — ele
+  exige `X-Tenant-Token`, segredo DA EMPRESA, que numa pagina de navegador
+  viajaria dentro do JavaScript. Entao `invoices.token_publico`, gerado **sob
+  demanda**: fatura que ninguem cobrou nao precisa de porta aberta.
+- **Fatura paga responde 200 dizendo que esta paga**, e nao 422: a mensagem da
+  regua continua no WhatsApp depois do pagamento, e tela de erro faria parecer
+  que o pagamento nao foi reconhecido. E paga nao mostra PIX nem boleto —
+  oferecer meio de pagamento a quem ja pagou e convite a pagar duas vezes.
+- **A simulacao da regua quase passou a escrever no banco.** `montarVariaveis`
+  roda ANTES do `if (!ctx.dryRun)`; a versao ingenua gravaria token em toda
+  fatura que a simulacao apenas examinou. Simulacao que altera dado deixa de
+  ser simulacao. Ha teste so para isso.
+- **Guarda nova (`rotas-com-tela.test.ts`): todo prefixo de rota do backend tem
+  de ser citado por alguma tela.** Tres excecoes declaradas (webhooks, bot,
+  health) — portas para outro programa, nao para pessoa.
+- **E ela NASCEU CEGA, pega no ato de exercitar.** Passou verde com a tela de
+  Privacidade apagada, porque `Sidebar.jsx` tem `path: '/privacidade'` e a
+  busca por texto casou com o item de MENU. Como o menu quase sempre repete o
+  caminho da API, a guarda inteira media "o menu tem um item" — e menu
+  apontando para pagina que nao chama nada e o defeito que ela existe para
+  pegar. Navegacao saiu da busca. Mesma licao do byte 0x08 da v6.6.3: guarda de
+  texto que ninguem exercitou e indistinguivel de guarda satisfeita.
+- **`SEM_TELA_AINDA` ficou vazia** — o unico morador saiu no mesmo dia em que
+  entrou.
+- **O saldo de placas devolvia a CREDENCIAL, e para quem nao devia.** Duas
+  falhas na mesma rota, achadas ao ir construir a tela que faltava:
+  - `/plates/saldo` repassava a resposta do fornecedor inteira, e o wdapi2
+    **ecoa o token**: `{"qtdConsultas":1396,"token":"ee8f..."}`. Qualquer admin
+    de qualquer empresa levava embora a credencial — que nao e da empresa
+    dele: `PLATE_API_TOKEN` e UMA variavel de ambiente da plataforma, usada por
+    todos os tenants. Quem a copiasse consultaria placas na conta do dono ate
+    acabar o credito, e o unico rastro seria o saldo caindo sem consulta
+    correspondente. Agora sai **lista de permissao** (`qtdConsultas` e mais
+    nada): `delete corpo.token` resolveria hoje e falharia no dia em que o
+    fornecedor acrescentasse `apiKey`.
+  - **O perfil estava invertido.** Era `requireProfile('admin')`, e
+    `requireProfile` nao da passe livre ao super_admin. O saldo do fornecedor
+    — contratado pelo DONO, gasto por todas as empresas juntas — aparecia para
+    o admin de cada empresa cliente e **nao aparecia para o dono**. Alem de
+    inutil para quem via, expunha o volume de negocio de quem vende a quem
+    compra. Passou a `super_admin`, com cartao no Painel Master: sem tela, o
+    credito acabaria em silencio e a consulta de placa pararia sem ninguem
+    saber por que.
+  - O teste usa o **corpo real** capturado de producao, e nao um inventado —
+    foi ele que revelou o problema, porque ninguem tinha olhado a resposta.
+
+- **O erro de lint era defeito.** `require-atomic-updates` em
+  `conferir-email.ts`, solto entre 219 avisos: `ultima` so e gravada DEPOIS de
+  todas as conexoes, entao duas chamadas simultaneas passam as duas pela guarda
+  de 24h e abrem conexao as duas — anulando a garantia de "uma conexao por
+  servidor por dia", que existe porque N autenticacoes identicas sao, para o
+  provedor, indistinguiveis de quem testa credencial. A rota de saude e o vigia
+  chamam a mesma funcao, e o vigia acorda a cada 10 min. Corrigido com promessa
+  compartilhada e `finally` que limpa ganhando ou perdendo — rodada que falhou
+  e deixou a marca de pe travaria a verificacao para sempre, com sintoma de
+  silencio. Lint: **0 erros**.
+
+- **O teto de lint estava estourado antes desta entrega, e `npm run lint`
+  falhava.** Medido num worktree do HEAD: **1 erro e 212 avisos**, contra o
+  teto de 207 declarado em `package.json`. A entrega anterior anunciou "0
+  erros, 207 avisos" e nao reconferiu depois das ultimas mudancas. Voltou a
+  **0 erros / 207 avisos**, no teto exato — o erro virou correcao de verdade
+  (a corrida acima) e os tres `no-await-in-loop` de `conferir-email.ts`
+  ganharam `eslint-disable` COM o motivo: sao sequenciais de proposito, porque
+  paralelizar abriria a rajada de autenticacoes que o arquivo existe para
+  evitar.
+
 ### v6.8.4 (2026-08-25) - O contrato podia ser assinado por curl, e por mais ninguem
 
 - **A pagina publica de assinatura NAO EXISTIA.** A API estava pronta desde a

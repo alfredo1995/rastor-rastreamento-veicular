@@ -100,7 +100,29 @@ export const GATEWAYS: GatewayDoRegistro[] = [
     chave: 'asaas',
     nome: 'Asaas',
     implementado: true,
-    exercitado: true,
+    /**
+     * Era `true`, e o comentario do campo dizia "roda em producao ha meses".
+     * Em 25/08/2026 isso foi CONFERIDO no banco, e nao se sustenta:
+     *
+     *   invoices  0    invoices com provider_id  0    payments  0
+     *
+     * Zero nos DOIS bancos — no PostgreSQL de producao e no MariaDB legado,
+     * que guarda tudo o que existiu antes do corte. Nenhuma cobranca jamais
+     * saiu deste sistema por gateway nenhum, e nenhuma empresa tem sequer a
+     * credencial cadastrada.
+     *
+     * A afirmacao vinha de o Asaas ser o unico adaptador antigo — a idade foi
+     * lida como prova de uso. E o defeito exato que este campo nasceu para
+     * impedir, cometido na entrada que servia de referencia para as outras.
+     *
+     * Volta a `true` depois de UMA emissao bem-sucedida de verdade.
+     */
+    exercitado: false,
+    observacao:
+      'Adaptador antigo e completo, mas nunca exercitado NESTE sistema: em ' +
+      '25/08/2026 nao havia uma unica fatura emitida por gateway no banco. ' +
+      'A primeira cobranca real e tambem o primeiro teste — comece por uma, ' +
+      'de valor pequeno, e confira a baixa pelo webhook antes de ligar a regua.',
     capacidades: {
       boleto: true, pix: true, cartao: true, assinatura: true,
       carne: true, cancelamento: true, consulta: true, webhook: true,

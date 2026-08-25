@@ -879,6 +879,16 @@ model invoices {
   parcela               Int?
   total_parcelas        Int?
   pdf                   String?   @db.VarChar(500)
+  /// O que o cliente recebe no link da regua de cobranca.
+  ///
+  /// Nao da para abrir a fatura pelo `id`: ele e sequencial, e uma pagina
+  /// publica em `/portal/fatura/12` deixaria qualquer pessoa passear pelo
+  /// financeiro de todos os clientes de todas as empresas trocando o numero.
+  /// Mesmo motivo pelo qual contrato e pesquisa de satisfacao ja usam token.
+  ///
+  /// Nasce sob demanda, na hora de montar o link — e nao na criacao da fatura.
+  /// Fatura que nunca foi cobrada nao precisa de porta publica aberta.
+  token_publico         String?   @unique @db.VarChar(64)
   created_at            DateTime?
   updated_at            DateTime?
 

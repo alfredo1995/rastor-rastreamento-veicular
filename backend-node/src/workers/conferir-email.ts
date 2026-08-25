@@ -81,9 +81,31 @@ interface Memoria {
 
 let ultima: Memoria | null = null
 
+/**
+ * A rodada em andamento, quando ha uma.
+ *
+ * ─── O buraco que o intervalo sozinho nao fechava ─────────────────────
+ * `ultima` so e gravada DEPOIS de todas as conexoes terminarem. Duas chamadas
+ * que comecem antes disso passam as duas pela guarda de intervalo, e as duas
+ * abrem conexao — que e exatamente o que o intervalo de 24h existe para
+ * evitar: para o provedor, N autenticacoes identicas em sequencia sao
+ * indistinguiveis de quem esta testando credencial, e alguns bloqueiam por
+ * isso.
+ *
+ * Nao e hipotetico: a rota de saude e o vigia leem a mesma funcao, e o vigia
+ * roda a cada 10 minutos. Bastava um monitor externo bater no `/health` no
+ * instante em que o vigia acordasse.
+ *
+ * Quem chega no meio de uma rodada espera a que ja esta correndo, em vez de
+ * comecar outra. Foi o ESLint (`require-atomic-updates`) que apontou —
+ * classificado como "possivel condicao de corrida", e era.
+ */
+let emAndamento: Promise<ServidorConferido[]> | null = null
+
 /** Zera a memoria do intervalo. So para teste. */
 export function _esquecerConferencia(): void {
   ultima = null
+  emAndamento = null
 }
 
 /** Assinatura minima do `verify`, para o teste nao falar com a rede. */
@@ -115,6 +137,9 @@ async function porServidor(): Promise<Map<string, { tenantId: bigint; empresas: 
 
   const grupos = new Map<string, { tenantId: bigint; empresas: number }>()
   for (const e of empresas) {
+    // Sequencial de proposito: sao leituras de configuracao, e disparar todas
+    // de uma vez abriria uma consulta por empresa ativa no mesmo instante.
+    // eslint-disable-next-line no-await-in-loop
     const { cfg } = await configuracaoEfetiva(e.id)
     // Sem configuracao nenhuma nao ha o que conferir: quem acusa esse caso e
     // `empresa_sem_smtp`. Duas verificacoes gritando o mesmo seria ruido.
@@ -133,17 +158,41 @@ async function porServidor(): Promise<Map<string, { tenantId: bigint; empresas: 
  * `agora` e `verificar` entram por parametro para o teste poder andar no tempo
  * e nao falar com a rede.
  */
-export async function conferirServidoresDeEmail(
+export function conferirServidoresDeEmail(
   opts: { agora?: number; verificar?: Verificador; forcar?: boolean } = {}
 ): Promise<ServidorConferido[]> {
   const agora = opts.agora ?? Date.now()
-  if (!opts.forcar && ultima && agora - ultima.em < INTERVALO_MS) return ultima.resultado
+  if (!opts.forcar && ultima && agora - ultima.em < INTERVALO_MS) {
+    return Promise.resolve(ultima.resultado)
+  }
+  // Ja ha uma rodada aberta: espera aquela. `forcar` nao fura a fila — ele
+  // existe para ignorar o INTERVALO, e nao para abrir uma segunda leva de
+  // conexoes ao mesmo relay.
+  if (emAndamento) return emAndamento
 
+  emAndamento = rodar(agora, opts.verificar)
+  // O `finally` limpa a marca ganhando ou perdendo: rodada que falhou e
+  // deixou a marca de pe travaria a verificacao para sempre, e o sintoma
+  // seria o mesmo de "esta tudo bem" — silencio.
+  return emAndamento.finally(() => { emAndamento = null })
+}
+
+/** O trabalho de fato. Sempre chamada por `conferirServidoresDeEmail`. */
+async function rodar(
+  agora: number,
+  verificarInformado?: Verificador
+): Promise<ServidorConferido[]> {
+  const opts = { verificar: verificarInformado }
   const grupos = await porServidor()
   const resultado: ServidorConferido[] = []
   const verificar = opts.verificar ?? verificarDeVerdade
 
   for (const [identidade, { tenantId, empresas }] of grupos) {
+    // Uma conexao de cada vez, e NAO em paralelo. Abrir todas juntas seria,
+    // para um relay que atende varios servidores nossos, uma rajada de
+    // autenticacoes simultaneas — o padrao que este arquivo inteiro existe
+    // para evitar.
+    // eslint-disable-next-line no-await-in-loop
     const t = await getTransporter(tenantId)
     if (!t) {
       // A configuracao existia ao agrupar e sumiu ao montar: alguem apagou a
@@ -151,6 +200,7 @@ export async function conferirServidoresDeEmail(
       continue
     }
     try {
+      // eslint-disable-next-line no-await-in-loop
       await verificar(t.transporter)
       resultado.push({ identidade, empresas, ok: true })
     } catch (e: unknown) {

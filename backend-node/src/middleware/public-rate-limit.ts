@@ -49,9 +49,11 @@ export function limitarRotaPublica(limite: LimitePublico): RequestHandler {
         return
       }
       next()
-    } catch (e) {
+    } catch {
       // rateLimit ja e fail-open internamente; se algo escapar, nao e o
-      // limitador que deve derrubar a requisicao.
+      // limitador que deve derrubar a requisicao. O erro nao e amarrado
+      // porque nao ha o que fazer com ele aqui — e o `catch` sem binding
+      // torna isso explicito, em vez de deixar uma variavel morta.
       next()
     }
   }
@@ -71,4 +73,10 @@ export const LIMITES = {
   // provedor (que reenvia ate receber 200), e apertado o bastante para nao
   // servir de varredura de `provider_id` a partir da internet.
   webhookPagamento: { acao: 'pub_pagamento', tentativas: 120, janelaSegundos: 60 },
+  // Fatura aberta pelo link da regua. O cliente costuma abrir, sair para o
+  // aplicativo do banco e voltar — por isso a folga e maior que a do contrato,
+  // que se assina uma vez so. Ainda assim apertado: e a unica rota publica que
+  // mostra valor, vencimento e nome, e um limite largo a transformaria em
+  // ferramenta de varredura de token.
+  faturaPublica: { acao: 'pub_fatura', tentativas: 60, janelaSegundos: 300 },
 } as const

@@ -34,6 +34,8 @@ import DeviceModels from './pages/DeviceModels'
 import InstallationPoints from './pages/InstallationPoints'
 import Settings from './pages/Settings'
 import Auditoria from './pages/Auditoria'
+import Privacidade from './pages/Privacidade'
+import FaturaPublica from './pages/FaturaPublica'
 import Integrations from './pages/Integrations'
 import Migration from './pages/Migration'
 import Sync from './pages/Sync'
@@ -89,6 +91,7 @@ export default function App() {
           link que a empresa manda por WhatsApp. Ate 25/08/2026 essa rota nao
           existia e o link apontava para a API, que responde JSON. */}
       <Route path="/portal/contrato/:token" element={<AssinarContrato />} />
+      <Route path="/portal/fatura/:token" element={<FaturaPublica />} />
 
       <Route path="/" element={
         <PrivateRoute><Layout /></PrivateRoute>
@@ -161,6 +164,7 @@ export default function App() {
         <Route path="automations" element={<Automations />} />
         <Route path="settings" element={<Settings />} />
         <Route path="auditoria" element={<Auditoria />} />
+        <Route path="privacidade" element={<Privacidade />} />
         <Route path="info-updates" element={<InfoUpdates />} />
         <Route path="integrations" element={<Integrations />} />
         {/* `api-docs` NAO tem rota de empresa desde 21/08/2026. Tirar so do

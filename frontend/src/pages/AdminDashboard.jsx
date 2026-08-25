@@ -4,12 +4,34 @@ import api from '../services/api'
 export default function AdminDashboard() {
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
+  /**
+   * Saldo de consultas de placa — crédito do FORNECEDOR (wdapi2), contratado
+   * pelo dono da plataforma e gasto por todas as empresas juntas.
+   *
+   * Aparece aqui, e só aqui, por dois motivos que aprendemos em 25/08/2026:
+   * a rota estava com `requireProfile('admin')` — mostrando o número para o
+   * admin de cada empresa cliente e escondendo-o justamente de quem paga a
+   * conta —, e devolvia o token do fornecedor junto. Os dois foram corrigidos.
+   *
+   * Sem esta tela, o crédito acabaria em silêncio e a consulta de placa
+   * pararia de funcionar sem ninguém saber por quê.
+   */
+  const [saldo, setSaldo] = useState(null)
+  const [saldoErro, setSaldoErro] = useState('')
 
   useEffect(() => {
     api.get('/admin/stats')
       .then(r => setData(r.data.data))
       .catch(() => {})
       .finally(() => setLoading(false))
+
+    // Falha aqui não pode derrubar o painel: o fornecedor é serviço de
+    // terceiro, e o resto dos números não depende dele.
+    api.get('/plates/saldo')
+      .then(r => setSaldo(r.data.data?.qtdConsultas ?? null))
+      .catch(err => setSaldoErro(
+        err.response?.data?.message || 'saldo indisponível'
+      ))
   }, [])
 
   if (loading) {
@@ -42,6 +64,19 @@ export default function AdminDashboard() {
             </div>
           </div>
         ))}
+
+        <div className="ios-card">
+          <div className="ios-kpi">
+            <div style={{
+              width: 8, height: 8, borderRadius: '50%',
+              background: 'var(--color-pink)', marginBottom: 10,
+            }} />
+            <div className="ios-kpi-value" style={{ fontSize: saldo == null ? 18 : undefined }}>
+              {saldo == null ? (saldoErro || '—') : saldo.toLocaleString('pt-BR')}
+            </div>
+            <div className="ios-kpi-label">Consultas de placa (fornecedor)</div>
+          </div>
+        </div>
       </div>
     </div>
   )

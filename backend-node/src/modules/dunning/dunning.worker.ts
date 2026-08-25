@@ -30,6 +30,7 @@ import { sendEmail, isEmailConfigured } from '../../services/email/email-service
 import { enviarSms, isSmsConfigured } from '../../services/sms/sms-service.js'
 import { hojeComoDia, somarDias, diaDaColunaDate, diferencaEmDias, formatarDia } from '../../core/dates.js'
 import { linkDaFatura } from '../../core/url-publica.js'
+import { tokenPublicoDaFatura } from '../invoices/token-publico.js'
 
 // ────────────────────────────────────────────────────────────
 // Tipos
@@ -162,13 +163,31 @@ export function renderMessage(template: string, vars: Variaveis): string {
   })
 }
 
-export function montarVariaveis(inv: FaturaEmCobranca): Variaveis {
+/**
+ * As variaveis que a mensagem da regua substitui.
+ *
+ * ─── Por que virou assincrona, e por que `dryRun` importa ─────────────
+ * `{link}` passou a exigir o token publico da fatura, que nasce sob demanda —
+ * o que significa uma ESCRITA no banco. Como esta funcao e chamada ANTES do
+ * `if (!ctx.dryRun)`, a versao ingenua faria a simulacao gravar token em toda
+ * fatura que ela apenas examinou. Simulacao que altera dado deixa de ser
+ * simulacao, e o operador so descobriria conferindo a tabela.
+ *
+ * Na simulacao o link sai como um marcador visivel: quem le o resultado
+ * precisa ver que ali VAI um link, sem que um seja criado.
+ */
+export async function montarVariaveis(
+  inv: FaturaEmCobranca,
+  dryRun = false
+): Promise<Variaveis> {
   return {
     cliente_nome: inv.client_nome ?? 'Cliente',
     valor: `R$ ${Number(inv.valor ?? 0).toFixed(2).replace('.', ',')}`,
     vencimento: formatarDia(inv.vencimento),
     numero: String(inv.id),
-    link: linkDaFatura(inv.id),
+    link: dryRun
+      ? '[link da fatura — nao gerado em simulacao]'
+      : linkDaFatura(await tokenPublicoDaFatura(inv.id)),
   }
 }
 
@@ -333,7 +352,7 @@ async function processarFatura(ctx: ContextoDaExecucao, inv: FaturaEmCobranca): 
   )
   if (doDia.length === 0) return []
 
-  const vars = montarVariaveis(inv)
+  const vars = await montarVariaveis(inv, ctx.dryRun)
   const executados: RunResult['detalhes'] = []
 
   for (const passo of doDia) {

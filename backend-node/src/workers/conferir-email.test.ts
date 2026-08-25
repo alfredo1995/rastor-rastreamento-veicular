@@ -119,4 +119,59 @@ describe('conferencia do servidor de e-mail', () => {
     await conferirServidoresDeEmail({ verificar: contando, agora: inicio + 25 * 3600_000 })
     expect(conexoes).toBeGreaterThan(depoisDaPrimeira)
   })
+
+  /**
+   * O buraco que o intervalo de 24h sozinho NAO fechava.
+   *
+   * `ultima` so e gravada depois de todas as conexoes terminarem. Duas
+   * chamadas que comecem antes disso passam as duas pela guarda e abrem
+   * conexao as duas — anulando na pratica a garantia de "uma conexao por
+   * servidor por dia" que este arquivo inteiro existe para sustentar.
+   *
+   * E acontece de verdade: a rota de saude e o vigia chamam a mesma funcao, e
+   * o vigia acorda a cada 10 minutos. Bastava um monitor externo bater no
+   * `/health` no instante errado.
+   *
+   * Quem apontou foi o ESLint, com `require-atomic-updates`. Era erro de lint
+   * e era defeito.
+   */
+  it('duas chamadas ao mesmo tempo abrem UMA rodada, e nao duas', async () => {
+    await gravarSmtp({ url: 'smtp.exemplo.invalido:587', usuario: 'u@exemplo.invalido', senha: 's' })
+
+    let conexoes = 0
+    const devagar = async () => {
+      conexoes += 1
+      // Segura a rodada aberta tempo suficiente para a segunda chamada
+      // chegar. Sem a espera, a primeira terminaria antes e o teste passaria
+      // mesmo com o defeito de volta.
+      await new Promise((r) => setTimeout(r, 30))
+    }
+
+    const [a, b] = await Promise.all([
+      conferirServidoresDeEmail({ verificar: devagar, forcar: true }),
+      conferirServidoresDeEmail({ verificar: devagar, forcar: true }),
+    ])
+
+    expect(conexoes, 'a segunda chamada abriu conexao propria').toBe(a.length)
+    // As duas recebem o MESMO resultado: quem chegou no meio esperou a rodada
+    // que ja corria, em vez de comecar outra.
+    expect(b).toEqual(a)
+  })
+
+  it('rodada que falha nao deixa a verificacao travada para sempre', async () => {
+    await gravarSmtp({ url: 'smtp.exemplo.invalido:587', usuario: 'u@exemplo.invalido', senha: 's' })
+
+    // `porServidor` falhando (banco fora, por exemplo) rejeita a promessa da
+    // rodada. Se a marca de "em andamento" ficasse de pe, toda chamada futura
+    // devolveria a mesma falha — e o sintoma seria silencio, igual ao de
+    // "esta tudo bem".
+    const explode = async () => { throw new Error('535 recusou') }
+    const r1 = await conferirServidoresDeEmail({ verificar: explode, forcar: true })
+    expect(r1.some((s) => !s.ok)).toBe(true)
+
+    let conexoes = 0
+    const contando = async () => { conexoes += 1 }
+    await conferirServidoresDeEmail({ verificar: contando, forcar: true })
+    expect(conexoes, 'a rodada seguinte nao aconteceu').toBeGreaterThan(0)
+  })
 })

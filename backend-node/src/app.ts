@@ -53,6 +53,7 @@ import { fiscalAdminRouter } from './modules/fiscal/fiscal-admin.routes.js'
 import { botRouter, botPublicRouter } from './modules/bot/bot.routes.js'
 import { platesRouter } from './modules/plates/plates.routes.js'
 import { clientPortalRouter } from './modules/client-portal/client-portal.routes.js'
+import { faturaPublicaRouter } from './modules/client-portal/fatura-publica.routes.js'
 import { webhooksRouter } from './modules/webhooks/webhooks.routes.js'
 import { settingsRouter } from './modules/settings/settings.routes.js'
 import { empresaRouter, empresaAdminRouter } from './modules/empresa/empresa.routes.js'
@@ -127,6 +128,11 @@ export function createApp(): express.Express {
   api.use(referralsPublicRouter)  // /portal/indique/:code (publico, landing de indicacao)
   api.use(botPublicRouter)        // POST /bot/webhook (sem auth)
   api.use(webhooksRouter)         // POST /webhooks/payments (sem auth)
+  // /portal/fatura/:token — a fatura que o cliente abre pelo link da regua.
+  // Vem ANTES do clientPortalRouter de proposito: aquele exige
+  // X-Tenant-Token, e um segredo da empresa nao cabe numa pagina de
+  // navegador. Ver modules/client-portal/fatura-publica.routes.ts.
+  api.use(faturaPublicaRouter)
   api.use(clientPortalRouter)     // /portal/* (auth via X-Tenant-Token + X-Client-Doc)
   api.use(authRouter)
 

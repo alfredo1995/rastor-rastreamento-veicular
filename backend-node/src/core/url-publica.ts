@@ -36,8 +36,17 @@ export function urlPublica(caminho: string): string {
   return `${base}${rota}`
 }
 
-/** Link da fatura no portal do cliente. */
-export const linkDaFatura = (invoiceId: number | bigint) => urlPublica(`/portal/faturas/${invoiceId}`)
+/**
+ * Link da fatura no portal do cliente.
+ *
+ * Recebe o TOKEN, e nao o id. Ate 25/08/2026 era `/portal/faturas/{id}`, com
+ * dois defeitos ao mesmo tempo: a pagina nao existia (quem clicava caia no
+ * login do painel) e o endereco era o numero sequencial da fatura, entao
+ * trocar um digito abriria a de outro cliente. Ver
+ * `modules/invoices/token-publico.ts` — o token nasce sob demanda, na hora de
+ * montar o link.
+ */
+export const linkDaFatura = (token: string) => urlPublica(`/portal/fatura/${token}`)
 
 /** Link da pesquisa de satisfacao. */
 export const linkDoNps = (token: string) => urlPublica(`/portal/nps/${token}`)
