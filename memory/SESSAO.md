@@ -6,6 +6,93 @@ type: project
 
 # Sessao 2026-08-25 (fim de tarde) - as 46 orfas, e a guarda cega pela terceira vez
 
+## Print: o link vai DENTRO da imagem
+
+Pedido do dono, depois de eu entregar um print sem ele. O Playwright fotografa
+a PAGINA, nunca a moldura do navegador — a barra de enderecos do Chrome nao
+entra. Entao ela e desenhada dentro da propria pagina antes da foto
+(`scratchpad/print-devices.js`).
+
+E ela diz DUAS coisas: o endereco da TELA
+(`https://painel.rastor.com.br/devices`) e a origem da CAPTURA
+(`localhost:5173`). Desenhar so o de producao seria fabricar prova — a imagem
+afirmaria ter vindo de onde nao veio. Producao exige login, e as senhas de la
+nao ficam escritas em lugar nenhum.
+
+## A infraestrutura estava mais madura do que eu disse
+
+Corrigi no meio da conversa: eu tinha olhado so o `crontab -l` do root e
+concluido que nao havia backup agendado. O agendamento vive em
+`/etc/cron.d/rastor`, e faz mais do que backup:
+
+    03:15 diario    backup do banco (postgres + mariadb)
+    03:40 domingo   PROVA que o backup restaura, em base descartavel
+    */5   sempre    vigia da stack
+
+O log mostra a restauracao semanal funcionando: "ok — 73 tabelas, 403 veiculos,
+base de teste removida". Backup que nunca foi restaurado e esperanca; este e
+garantia.
+
+**A licao:** medir o lugar errado e pior que nao medir, porque produz uma
+conclusao com cara de fato. `crontab -l` nao e "o cron do servidor".
+
+## Prontidao medida, e a resposta nao era codigo
+
+"o que falta para o sistema ficar pronto?" — medi em vez de opinar.
+
+**O que E usado (tenant 2):** 110 clientes, 403 veiculos, 403 rastreadores, 377
+chips, 400 posicoes, 21 geocercas, 3 planos.
+
+**O que NUNCA produziu uma linha:** faturas, pagamentos, contratos, assinaturas,
+ordens de servico, instaladores, vendedores, despesas, chamados, leads, NPS,
+notas fiscais, mensagens, notificacoes.
+
+**E o dado mais duro — a trilha de auditoria, desde que nasceu:**
+
+    integrations 9   (fui eu configurando)
+    auth 1           (um login)
+    tecnologias 1
+
+Onze acoes. **Ninguem opera o painel.** O que existe de dado veio da
+sincronizacao automatica com a TrackMax, nao de alguem digitando. O software
+esta muito a frente da operacao — 54 modulos, e a empresa usa a parte que se
+alimenta sozinha.
+
+### O que trava a primeira fatura
+
+10 de 110 clientes tem valor mensal · 13 tem dia de vencimento · 60 tem
+telefone · zero gateway de cobranca. A regua ligada hoje vai rodar amanha as
+09:00 e nao encontrar nada.
+
+A ordem de dependencia: pessoas com acesso → cadastro da empresa
+(`tenant_parametros` estava VAZIO) → valor e vencimento nos 100 clientes →
+credencial do gateway. Nessa ordem, e nao em outra.
+
+## Encarregado da LGPD: ADRIANO PERES
+
+Gravado em `tenant_parametros`/`privacidade` pelo mesmo caminho da tela.
+Fechou o buraco da clausula 17.11, que saia como `Encarregado: **** — ****`.
+
+Recusei preencher antes de ter o nome: e designacao legal (art. 41) e sai
+publicada em todo contrato assinado. O cadastro nao ajudava — `responsavel`
+vazio e o unico usuario chamado "Administrador".
+
+Alerta que vale registrar: o e-mail publicado (`apollopneus.2@hotmail.com`) e o
+geral da empresa, e agora carrega PRAZO LEGAL de resposta de 15 dias.
+
+## Contas do painel: script pronto, contas nao criadas
+
+Decisao do dono: uma conta por PESSOA, nao por funcao — e por causa da trilha,
+que responderia "o financeiro deu baixa" em vez de quem foi.
+
+`prisma/criar-usuarios.mjs` cria com `must_change_password = 1`: a conta nasce
+BLOQUEADA e o login a recusa ate um administrador definir a senha na tela. O
+script nao inventa, nao imprime e nao guarda senha nenhuma — o importador de
+plataformas ja errou isso uma vez, criando todo mundo com a MESMA senha,
+escrita no repositorio (corrigido na v5.5.3).
+
+Falta a lista de gente, que so o dono tem.
+
 ## O painel ficou com a tela branca, e a culpa foi minha
 
 O print que o dono mandou para outra coisa (a extensao do Chrome) mostrava uma
