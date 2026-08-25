@@ -102,6 +102,24 @@ describe('geracao de contrato', () => {
     expect(Number(c!.tenant_id)).toBe(Number(tenantA))
   })
 
+  it('devolve o link COMPLETO da pagina, e nao o caminho da API', async () => {
+    /**
+     * O defeito de 25/08/2026, em uma linha:
+     *
+     *     sign_url: '/api/contracts/sign/' + token
+     *
+     * Caminho relativo (que aplicativo de mensagem nao transforma em link) e
+     * apontando para a rota que responde JSON. O contrato podia ser assinado
+     * por `curl` e por mais ninguem — a pagina publica nao existia.
+     */
+    const r = await api.post(`/api/contracts/${templateId}/generate`, { client_id: Number(clienteA) })
+    const url = String(r.json.data.sign_url)
+
+    expect(url, 'sem dominio o link nao e clicavel no WhatsApp').toMatch(/^https?:\/\//)
+    expect(url, 'tem de levar a PAGINA, nao ao endpoint').toContain('/portal/contrato/')
+    expect(url).not.toContain('/api/contracts/sign/')
+  })
+
   it('gera tokens diferentes a cada contrato', async () => {
     const a = await gerarContrato()
     const b = await gerarContrato()

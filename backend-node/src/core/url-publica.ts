@@ -44,3 +44,25 @@ export const linkDoNps = (token: string) => urlPublica(`/portal/nps/${token}`)
 
 /** Link de indicacao que o cliente compartilha. */
 export const linkDeIndicacao = (codigo: string) => urlPublica(`/portal/indique/${codigo}`)
+
+/**
+ * Link de assinatura do contrato — o QUARTO link que vai ao cliente final, e o
+ * unico que ficou de fora da correcao de 21/08/2026.
+ *
+ * Ele era montado assim, ate 25/08:
+ *
+ *     const signUrl = (input.base_url ?? '') + '/api/contracts/sign/' + token
+ *
+ * Duas coisas erradas na mesma linha, e a segunda e pior que a primeira:
+ *
+ *   1. O dominio vinha do CORPO DA REQUISICAO, opcional. Como ninguem mandava
+ *      `base_url` — conferido: nenhum lugar do painel manda —, o cliente
+ *      recebia por WhatsApp o texto `/api/contracts/sign/abc123`. Um caminho
+ *      relativo nao vira link clicavel em aplicativo de mensagem nenhum.
+ *   2. Mesmo com dominio, apontava para a ROTA DA API, que responde JSON. O
+ *      cliente que colasse aquilo no navegador veria `{"success":true,...}` e
+ *      concluiria, com razao, que o sistema esta quebrado.
+ *
+ * Agora aponta para a pagina publica do painel, que consome essa mesma API.
+ */
+export const linkDeAssinatura = (token: string) => urlPublica(`/portal/contrato/${token}`)

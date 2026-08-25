@@ -58,6 +58,7 @@ import Nps from './pages/Nps'
 import NpsRespond from './pages/NpsRespond'
 import Referrals from './pages/Referrals'
 import ReferralLanding from './pages/ReferralLanding'
+import AssinarContrato from './pages/AssinarContrato'
 import InfoUpdates from './pages/InfoUpdates'
 
 function PrivateRoute({ children }) {
@@ -84,6 +85,10 @@ export default function App() {
       <Route path="/login" element={<Login />} />
       <Route path="/portal/nps/:token" element={<NpsRespond />} />
       <Route path="/portal/indique/:code" element={<ReferralLanding />} />
+      {/* Assinatura de contrato: publica, sem login. O cliente chega aqui pelo
+          link que a empresa manda por WhatsApp. Ate 25/08/2026 essa rota nao
+          existia e o link apontava para a API, que responde JSON. */}
+      <Route path="/portal/contrato/:token" element={<AssinarContrato />} />
 
       <Route path="/" element={
         <PrivateRoute><Layout /></PrivateRoute>

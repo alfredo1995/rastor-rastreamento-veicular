@@ -12,6 +12,7 @@ import { limitarRotaPublica, LIMITES } from '../../middleware/public-rate-limit.
 import { ipDoCliente } from '../../core/ip-do-cliente.js'
 import { contem } from '../../core/busca.js'
 import { parametros, variaveisDaEmpresa } from '../empresa/empresa.parametros.js'
+import { linkDeAssinatura } from '../../core/url-publica.js'
 
 // ============================================================
 // ROUTES PUBLICAS (/contracts/sign/:token) - sem auth
@@ -124,6 +125,17 @@ const generateSchema = z.object({ client_id: z.coerce.number().int().positive() 
 const signedQuery = paginationSchema.extend({ status: z.string().optional() })
 const sendWhatsAppSchema = z.object({
   telefone: z.string().optional().nullable(),
+  /**
+   * ACEITO E IGNORADO, de proposito.
+   *
+   * O dominio do link nunca deveria ter vindo do corpo da requisicao: e ele
+   * que decide para qual sistema o CLIENTE FINAL vai. Agora sai de `APP_URL`,
+   * como os outros tres links publicos.
+   *
+   * O campo continua no schema para nao devolver 422 a uma integracao antiga
+   * que ainda o mande — recusar quebraria o envio inteiro por um campo que
+   * agora nao muda nada.
+   */
   base_url: z.string().optional().nullable(),
 })
 
@@ -337,7 +349,9 @@ contractsRouter.post('/contracts/:id/generate', async (req, res, next) => {
       client_id: input.client_id,
       client_nome: client.nome,
       token,
-      sign_url: '/api/contracts/sign/' + token,
+      // URL completa, da pagina do painel — nao o caminho da API. Quem le esta
+      // resposta copia e manda para o cliente. Ver core/url-publica.ts.
+      sign_url: linkDeAssinatura(token),
       expires_at: expiresAt,
       conteudo,
     })
@@ -366,7 +380,7 @@ contractsRouter.post('/contracts/:id/send-whatsapp', async (req, res, next) => {
     const expiresFmt = contract.expires_at
       ? new Date(String(contract.expires_at)).toLocaleDateString('pt-BR')
       : '?'
-    const signUrl = (input.base_url ?? '') + '/api/contracts/sign/' + String(contract.token)
+    const signUrl = linkDeAssinatura(String(contract.token))
 
     const texto =
       `Ola ${contract.client_nome ?? ''}!\n\n` +

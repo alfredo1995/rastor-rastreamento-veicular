@@ -371,6 +371,33 @@ rastor-v1/
 
 ## Historico de Versoes
 
+### v6.8.4 (2026-08-25) - O contrato podia ser assinado por curl, e por mais ninguem
+
+- **A pagina publica de assinatura NAO EXISTIA.** A API estava pronta desde a
+  v4.3 e nenhuma tela a consumia. O link que ia por WhatsApp era montado assim:
+  `(input.base_url ?? '') + '/api/contracts/sign/' + token`. Como **nada** no
+  painel manda `base_url` (conferido), o cliente recebia o texto
+  `/api/contracts/sign/abc123` — caminho relativo, que aplicativo de mensagem
+  nenhum transforma em link. Com dominio, apontaria para a rota da API, que
+  responde JSON.
+- **O dominio vinha do CORPO DA REQUISICAO.** A correcao de 21/08 (`APP_URL`)
+  pegou tres links que vao ao cliente — fatura, NPS, indicacao — e deixou o
+  QUARTO de fora. `linkDeAssinatura()` entrou ao lado dos outros.
+- **`/portal/contrato/:token`**, publica, sem login: o documento vem ANTES dos
+  campos, nome e CPF ja preenchidos do cadastro, e o aviso de que a assinatura
+  registra o IP aparece ANTES de assinar. Contrato ja assinado abre a
+  confirmacao, e nao uma tela de erro — quem clica duas vezes nao errou.
+- **`base_url` continua aceito e IGNORADO**: recusar devolveria 422 a uma
+  integracao antiga por um campo que agora nao muda nada.
+- **Guarda nova (`links-publicos.test.ts`): todo link que o backend manda ao
+  cliente tem de ter rota no painel.** Ela achou o SEGUNDO orfao no mesmo dia —
+  `linkDaFatura` aponta para `/portal/faturas/:id`, que o painel nao serve. E o
+  link da REGUA DE COBRANCA: hoje quem clica em "pague sua fatura" cai no
+  login. Registrado em `SEM_TELA_AINDA` com o motivo, e a guarda cobra que a
+  excecao continue verdadeira — no dia em que a tela nascer, o teste falha e
+  obriga a tirar da lista.
+- Suite: 86 arquivos, 1192 testes, verde.
+
 ### v6.8.3 (2026-08-25) - O e-mail ainda autentica? A pergunta que so a conexao responde
 
 - **As guardas de e-mail enxergavam AUSENCIA, nao RECUSA.** `empresa_sem_smtp` e
