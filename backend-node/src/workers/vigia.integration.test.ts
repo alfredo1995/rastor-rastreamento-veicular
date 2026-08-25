@@ -219,3 +219,79 @@ describe('vigia — a comparacao de datas respeita o fuso das colunas', () => {
     expect(await acusaComIdadeDe(120)).toBe(true)
   })
 })
+
+/**
+ * OS DOIS SILENCIOS QUE O VIGIA PASSOU A ENXERGAR (25/08/2026).
+ *
+ * Levantados na producao naquele dia: NENHUMA das duas empresas tinha SMTP,
+ * `whatsapp_history` estava em ZERO e a fila nunca recebera uma mensagem. O
+ * ERP de cobranca nunca falou com um cliente — e nada, em lugar nenhum,
+ * acusava isso. Falha de envio nao derruba a operacao que a originou (e nao
+ * deve mesmo), entao a ausencia do canal nao produz erro: produz nada.
+ *
+ * Os testes conferem os dois sentidos de cada verificacao. So o "acusa" nao
+ * bastaria: uma contagem que nunca volta a zero seria um alerta permanente, e
+ * alerta permanente e ignorado em uma semana.
+ */
+describe('vigia — os canais de aviso da empresa', () => {
+  const checagem = (nome: string) => {
+    const v = _paraTeste.VERIFICACOES.find((x) => x.nome === nome)
+    if (!v) throw new Error(`verificacao ${nome} sumiu`)
+    return v
+  }
+
+  /** Empresa do admin de teste. Criada e desfeita dentro de cada caso. */
+  const smtpDe = async (dados: Record<string, string>) => {
+    const u = await prisma.users.findFirst({
+      where: { email: 'admin@rastor.com.br' }, select: { tenant_id: true },
+    })
+    const agora = new Date()
+    return prisma.tenant_integrations.create({
+      data: {
+        tenant_id: u!.tenant_id!, tipo: 'smtp', status: 'ativo',
+        created_at: agora, updated_at: agora, ...dados,
+      },
+    })
+  }
+
+  it('integracao ATIVA sem os campos obrigatorios e acusada', async () => {
+    const v = checagem('integracao_ativa_incompleta')
+    const antes = await v.contar()
+
+    // `ativo` e escolha de quem cadastrou: nao prova que ha credencial.
+    const linha = await smtpDe({})
+    try {
+      expect(await v.contar()).toBe(antes + 1)
+    } finally {
+      await prisma.tenant_integrations.delete({ where: { id: linha.id } })
+    }
+    expect(await v.contar()).toBe(antes)
+  })
+
+  it('integracao completa NAO e acusada — senao o alerta viraria ruido', async () => {
+    const v = checagem('integracao_ativa_incompleta')
+    const antes = await v.contar()
+
+    const linha = await smtpDe({ url: 'smtp.exemplo.invalido:587', usuario: 'u', senha: 'p' })
+    try {
+      expect(await v.contar()).toBe(antes)
+    } finally {
+      await prisma.tenant_integrations.delete({ where: { id: linha.id } })
+    }
+  })
+
+  it('empresa com cliente e sem SMTP e acusada, e configurar faz o alerta sumir', async () => {
+    const v = checagem('empresa_sem_smtp')
+    const antes = await v.contar()
+    // Sem base sobre a qual medir, o resto do caso nao provaria nada.
+    expect(antes, 'o seed precisa ter empresa ativa com cliente ativo').toBeGreaterThan(0)
+
+    const linha = await smtpDe({ url: 'smtp.exemplo.invalido:587', usuario: 'u', senha: 'p' })
+    try {
+      expect(await v.contar()).toBe(antes - 1)
+    } finally {
+      await prisma.tenant_integrations.delete({ where: { id: linha.id } })
+    }
+    expect(await v.contar()).toBe(antes)
+  })
+})

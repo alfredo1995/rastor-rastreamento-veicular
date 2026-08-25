@@ -27,6 +27,10 @@ import { logger } from '../utils/logger.js'
 import { avisarNoTelegram, telegramLigado } from '../observabilidade/telegram.js'
 import { avisarPorEmail, emailLigado } from '../observabilidade/email.js'
 import { certificadosVencendo, DIAS_DE_AVISO } from './certificados-de-gateway.js'
+// O criterio de "integracao usavel" vem de la de proposito: ele vive ao lado
+// de quem monta o cliente, e uma segunda copia divergiria no primeiro campo
+// novo — dando alarme falso justamente onde o alarme precisa ser confiavel.
+import { diagnosticarIntegracao } from '../modules/integrations/integrations.routes.js'
 
 /**
  * `critico` quebra invariante e derruba a rota de saude para 503 — e o que um
@@ -223,6 +227,89 @@ const VERIFICACOES: Verificacao[] = [
       `${n} certificado(s) de gateway vencem em ate ${DIAS_DE_AVISO} dias (ou ja venceram). ` +
       `O do Banco Inter NAO renova no lugar: e preciso gerar nova aplicacao no Internet Banking. ` +
       `Confira o log 'certificado_ilegivel' tambem — PEM colado pela metade nao entra nesta conta.`,
+  },
+  {
+    nome: 'empresa_sem_smtp',
+    gravidade: 'aviso',
+    /**
+     * Empresa com cliente e SEM servidor de e-mail configurado.
+     *
+     * ─── Por que isto e uma verificacao, e nao um detalhe de cadastro ──
+     * Porque o sistema PROMETE e-mail. `envio-da-cobranca.ts` diz, na regra
+     * comercial escrita em codigo: "E-MAIL SEMPRE, e sem custo". A regua de
+     * cobranca, o NPS, o link de assinatura de contrato e a indicacao dependem
+     * do mesmo canal.
+     *
+     * Sem SMTP nada disso sai — e nao sai EM SILENCIO, porque falha de envio
+     * nunca derruba a operacao que a originou (e nao deve derrubar mesmo: a
+     * cobranca existe no gateway e pode ser paga). O resultado e um sistema que
+     * parece inteiro e no qual o cliente final nunca e avisado de nada.
+     *
+     * Conferido em 25/08/2026 na producao: NENHUMA das duas empresas tinha
+     * linha `smtp`, `whatsapp_history` estava em zero e a fila nunca recebeu
+     * uma mensagem. O ERP de cobranca nunca falou com um cliente.
+     *
+     * ─── Por que so empresa COM cliente ───────────────────────────────
+     * Mesma regra que `fila_whatsapp_travada` segue: alerta que quem recebe
+     * nao pode resolver vira alerta que ninguem le. Empresa recem-criada, ou
+     * sandbox sem cliente nenhum, nao tem a quem escrever — cobra-la de SMTP
+     * seria acusar todo dia uma coisa que nao e problema.
+     *
+     * `aviso` e nao `critico`: falta configuracao, nao ha invariante
+     * quebrada, e derrubar a rota de saude por um campo em branco acordaria
+     * alguem que so pode agir no horario comercial.
+     */
+    contar: () =>
+      contarUm(prisma.$queryRaw<Array<{ n: bigint }>>`
+        SELECT COUNT(*) AS n
+        FROM tenants t
+        WHERE t.status = 'ativo'
+          AND EXISTS (SELECT 1 FROM clients c WHERE c.tenant_id = t.id AND c.status = 'ativo')
+          AND NOT EXISTS (
+            SELECT 1 FROM tenant_integrations i
+            WHERE i.tenant_id = t.id AND i.tipo = 'smtp' AND i.status = 'ativo'
+          )
+      `),
+    detalhe: (n) =>
+      `${n} empresa(s) com cliente e sem SMTP ativo. A emissao de cobranca promete e-mail SEMPRE ` +
+      `e a regua depende dele: sem servidor de e-mail o cliente final nunca e avisado, e nada ` +
+      `no caminho acusa isso. Configure em Integracoes > SMTP.`,
+  },
+  {
+    nome: 'integracao_ativa_incompleta',
+    gravidade: 'aviso',
+    /**
+     * Integracao marcada como ATIVA que nao tem como funcionar.
+     *
+     * `status = 'ativo'` e escolha de quem cadastrou; nao prova que os campos
+     * obrigatorios foram preenchidos. Uma linha ativa sem credencial e uma
+     * linha ativa funcionando sao IDENTICAS para quem olha a lista — foi o que
+     * enganou a auditoria de 24/08/2026 e o que a coluna `completa` da tela
+     * passou a resolver. Aqui a mesma pergunta e feita sozinha, todo dia, sem
+     * depender de alguem abrir a tela.
+     *
+     * O criterio NAO e reescrito aqui: vem de `diagnosticarIntegracao`, que
+     * vive ao lado de quem monta o cliente. Duas copias divergiriam no
+     * primeiro campo novo — e a copia errada e justamente a que da o alarme
+     * falso.
+     *
+     * Tipo que o diagnostico nao modela devolve `completa: null` e NAO entra
+     * na conta. Chutar "incompleta" para o que nao se sabe avaliar poria
+     * alerta vermelho numa integracao talvez perfeita.
+     */
+    contar: async () => {
+      const linhas = await prisma.tenant_integrations.findMany({
+        where: { status: 'ativo' },
+        select: {
+          tipo: true, url: true, usuario: true,
+          api_key: true, token: true, senha: true, config_extra: true,
+        },
+      })
+      return linhas.filter((l) => diagnosticarIntegracao(l).completa === false).length
+    },
+    detalhe: (n) =>
+      `${n} integracao(oes) marcada(s) como ATIVA sem os campos obrigatorios. Ela aparece ` +
+      `configurada na tela e nao envia nada. Abra Integracoes e veja a coluna que diz o que falta.`,
   },
   {
     nome: 'posicoes_paradas',
