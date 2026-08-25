@@ -371,6 +371,28 @@ rastor-v1/
 
 ## Historico de Versoes
 
+### v6.8.1 (2026-08-25) - O rate limit contava o mundo inteiro como UM IP
+
+- **A primeira linha que a trilha gravou em producao trouxe `ip = 172.18.0.1`**,
+  o gateway do Docker. A fila tem DOIS proxies (cliente → nginx do HOST →
+  container `rastor-web` → API) e `trust proxy` estava em **1**: o Express
+  descartava so o socket e devolvia o ultimo item do `X-Forwarded-For`, que e o
+  endereco que o `rastor-web` anexou.
+- **O limite de login e por IP** (5 a cada 5 min). Com um IP so para todo
+  mundo, cinco senhas erradas de qualquer pessoa **travavam o login de todas as
+  empresas**: o freio contra forca bruta virou o jeito mais barato de derrubar
+  o painel. Valia igual para as quatro rotas publicas e para o portal.
+- **Ninguem tinha visto porque o IP nunca aparecia**: era usado so para CONTAR.
+  A trilha foi o primeiro lugar que o mostrou a um humano.
+- O aviso estava escrito em `ip-do-cliente.ts` desde 19/08 ("se um dia houver
+  mais de um proxy, o numero precisa acompanhar") e ja havia dois desde sempre.
+  `auth.ratelimit.test.ts` descrevia a MESMA fila errada — cadeia de um proxy
+  so —, e por isso a suite inteira concordava com o defeito.
+- `src/core/ip-do-cliente.test.ts` novo, conferindo pela trilha (unico lugar
+  onde o valor resolvido fica gravado). Exercitado contra o codigo antigo: com
+  `1` os dois testes reprovam.
+- Suite: 84 arquivos, 1171 testes, verde.
+
 ### v6.8.0 (2026-08-25) - "Quem alterou isto" passa a ter resposta
 
 - **Nao havia trilha de auditoria.** Havia dois pedacos, e nenhum dos dois era

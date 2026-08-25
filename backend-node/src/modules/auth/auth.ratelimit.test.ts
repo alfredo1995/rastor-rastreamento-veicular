@@ -132,8 +132,9 @@ describe('rate limit no login', () => {
  * para o contador achar que era sempre a primeira. Na pratica o rate limit nao
  * existia, nem no login, nem nas rotas publicas, nem no portal do cliente.
  *
- * Agora o IP vem de `req.ip`, que com `trust proxy: 1` despreza o que o
- * cliente inventou a esquerda.
+ * Agora o IP vem de `req.ip`, que com `trust proxy` no numero certo despreza
+ * o que o cliente inventou a esquerda. "Numero certo" e a quantidade de
+ * proxies da fila — ver `core/ip-do-cliente.ts` e `ULTIMO_PROXY`, abaixo.
  */
 describe('rate limit nao e burlavel pelo X-Forwarded-For', () => {
   it('valor inventado a esquerda nao cria um contador novo', async () => {
@@ -168,11 +169,26 @@ describe('rate limit nao e burlavel pelo X-Forwarded-For', () => {
   })
 })
 
+/**
+ * O ultimo salto da fila real, anexado a toda cadeia deste arquivo.
+ *
+ * Em producao quem fala com a API e o container `rastor-web`, e e o endereco
+ * DELE que fecha o `X-Forwarded-For`:
+ *
+ *     cliente → nginx do HOST → rastor-web → API
+ *
+ * Fica aqui dentro, e nao em cada chamada, porque e topologia e nao dado do
+ * teste. Ate 25/08/2026 esta suite descrevia uma fila de UM proxy — o mesmo
+ * modelo errado que deixava `trust proxy` em 1 e fazia toda requisicao de
+ * producao ser contada como vinda de `172.18.0.1`.
+ */
+const ULTIMO_PROXY = '172.18.0.1'
+
 /** Como `tentar`, mas com a cadeia completa de X-Forwarded-For. */
 async function tentarComCadeia(senha: string, cadeia: string) {
   const res = await request(`${base}/api/auth/login`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-forwarded-for': cadeia },
+    headers: { 'content-type': 'application/json', 'x-forwarded-for': `${cadeia}, ${ULTIMO_PROXY}` },
     body: JSON.stringify({ email: EMAIL, senha }),
   })
   await res.body.dump()

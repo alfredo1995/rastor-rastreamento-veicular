@@ -120,6 +120,41 @@ Por isso ha uma guarda de TEXTO sobre `app.ts`, alem dos testes de efeito.
 - Antes do deploy: os 270 `.ts` da VPS batiam byte a byte com o `archive` do
   HEAD — ninguem tinha publicado nada por fora.
 
+## O que a PRIMEIRA linha gravada em producao revelou
+
+A trilha subiu e a primeira linha que ela escreveu trouxe `ip = 172.18.0.1` —
+**o gateway do Docker.** O log do container confirmou:
+
+    x-forwarded-for: "191.204.234.213, 172.18.0.1"
+
+A fila de producao tem DOIS proxies (cliente → nginx do HOST → container
+`rastor-web` → API) e `app.set('trust proxy', ...)` estava em **1**. O Express
+descartava so o socket e devolvia o ULTIMO item da lista, que e o endereco que
+o `rastor-web` anexou. **Toda requisicao de producao era contada como vinda do
+mesmo IP.**
+
+O estrago nao e cosmetico: o limite de login e **por IP** (5 a cada 5 min).
+Com um IP so para o mundo inteiro, cinco senhas erradas de qualquer pessoa
+**travavam o login de todas as empresas** — o freio contra forca bruta virou o
+caminho mais barato para derrubar o painel. O mesmo valia para o limite das
+quatro rotas publicas e o do portal do cliente.
+
+**Ninguem tinha visto porque o IP nunca aparecia em lugar nenhum**: ele so era
+usado para CONTAR. A trilha foi o primeiro lugar que o mostrou a um humano.
+
+O aviso estava escrito em `ip-do-cliente.ts` desde 19/08 — "se um dia houver
+mais de um proxy no caminho, o numero precisa acompanhar" — e ja havia dois
+desde sempre. E `auth.ratelimit.test.ts` descrevia a mesma fila errada, com
+cadeia de um proxy so: por isso a suite inteira concordava com o defeito.
+
+Corrigido para `2`, com `src/core/ip-do-cliente.test.ts` novo — que confere
+pela trilha, o unico lugar onde o valor resolvido fica gravado. Exercitado
+contra o codigo antigo: com `1` os dois testes reprovam.
+
+Errar para os dois lados custa, e isso ficou escrito no codigo: numero MENOR
+que a fila devolve o IP de um proxy seu (o defeito); numero MAIOR volta a valer
+o que o CLIENTE escreveu no cabecalho, e o rate limit deixa de existir.
+
 ## Achado de raspao, que continua em aberto
 
 A LGPD de ontem **nao tem tela nenhuma**: `/privacidade/catalogo`,

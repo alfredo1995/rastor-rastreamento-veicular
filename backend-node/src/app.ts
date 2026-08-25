@@ -74,7 +74,10 @@ import { auditoriaRouter } from './modules/auditoria/auditoria.routes.js'
 export function createApp(): express.Express {
   const app = express()
 
-  app.set('trust proxy', 1)
+  // DOIS proxies, e nao um. Ver core/ip-do-cliente.ts para o estrago que o
+  // numero errado causa — em 25/08/2026 ele era 1, e `req.ip` devolvia
+  // `172.18.0.1` (o gateway do Docker) para TODA requisicao de producao.
+  app.set('trust proxy', 2)
   app.disable('x-powered-by')
 
   app.use(helmet({ contentSecurityPolicy: false, crossOriginEmbedderPolicy: false }))
