@@ -42,16 +42,91 @@ interface SmtpConfig {
 export interface DiagnosticoSmtp {
   cfg: SmtpConfig | null
   faltando: string[]
+  /** De onde saiu a configuracao em uso. Ver `configDaPlataforma`. */
+  origem: OrigemDoSmtp
+}
+
+export type OrigemDoSmtp = 'empresa' | 'plataforma' | 'nenhuma'
+
+/**
+ * O SERVIDOR DE E-MAIL DA PLATAFORMA — o que vale para quem nao tem o seu.
+ *
+ * ─── O problema que isto resolve ──────────────────────────────────────
+ * Cada empresa cadastrava (ou nao) o proprio SMTP. Em 25/08/2026, na
+ * producao, NENHUMA tinha: `whatsapp_history` em zero, fila vazia, nenhum
+ * e-mail jamais enviado. E a regra comercial escrita em
+ * `envio-da-cobranca.ts` promete "e-mail SEMPRE, sem custo".
+ *
+ * Empresa nova nascia muda, e continuava muda ate alguem lembrar de abrir uma
+ * tela que ela nao sabe que existe.
+ *
+ * ─── Por que uma variavel de ambiente, e nao uma linha por empresa ────
+ * Porque a credencial e UMA. Gravar a mesma senha em N linhas de
+ * `tenant_integrations` significa N lugares para trocar no dia da rotacao — e
+ * a empresa esquecida para de mandar e-mail sem ninguem notar, porque o
+ * sintoma e silencio. Aqui existe um valor so, no `.env` do servidor, onde ja
+ * moram `APP_KEY` e `JWT_SECRET`, e ele aceita o prefixo `ENC:`.
+ *
+ * ─── As mesmas variaveis do alerta do vigia, de proposito ─────────────
+ * `SMTP_HOST/PORT/USER/PASS/FROM` ja existiam para o aviso que o vigia manda
+ * a equipe (`observabilidade/email.ts`) — e nunca foram preenchidas em
+ * producao, entao aquele canal tambem nunca funcionou. E o mesmo servidor da
+ * mesma plataforma; duplicar em `SMTP_PADRAO_*` criaria duas verdades sobre a
+ * mesma conta e a chance de rotacionar so uma delas.
+ *
+ * ─── `secure` vem da porta, e nao de mais um campo ────────────────────
+ * 465 e TLS direto; qualquer outra e STARTTLS. Mesma deducao que
+ * `observabilidade/email.ts` ja fazia, e uma variavel a menos para alguem
+ * preencher errado — que foi exatamente o que aconteceu na primeira empresa a
+ * configurar SMTP pela tela.
+ *
+ * O parametro existe para o teste poder passar valores; em producao usa o
+ * ambiente.
+ */
+export function configDaPlataforma(vars: {
+  SMTP_HOST?: string
+  SMTP_PORT?: number
+  SMTP_USER?: string
+  SMTP_PASS?: string
+  SMTP_FROM?: string
+} = env): SmtpConfig | null {
+  const host = (vars.SMTP_HOST ?? '').trim()
+  const user = (vars.SMTP_USER ?? '').trim()
+  const pass = vars.SMTP_PASS ?? ''
+  // Os tres juntos, ou nada: servidor sem credencial nao conecta, e uma
+  // configuracao pela metade aqui viraria um "e-mail configurado" que falha em
+  // toda empresa de uma vez.
+  if (!host || !user || !pass) return null
+
+  const port = vars.SMTP_PORT ?? 587
+  return {
+    host, port, secure: port === 465, user, pass,
+    from: (vars.SMTP_FROM ?? '').trim() || user,
+  }
 }
 
 async function carregarConfig(tenantId: bigint): Promise<DiagnosticoSmtp> {
   const integ = await prisma.tenant_integrations.findFirst({
     where: { tenant_id: tenantId, tipo: 'smtp', status: 'ativo' },
   })
-  if (!integ) return { cfg: null, faltando: ['integracao'] }
+  if (!integ) {
+    // Sem servidor proprio, vale o da plataforma. A empresa que cadastrar o
+    // dela passa a usar o dela — a linha propria SEMPRE ganha, porque quem a
+    // cadastrou quis mandar do proprio dominio.
+    const plataforma = configDaPlataforma()
+    if (plataforma) return { cfg: plataforma, faltando: [], origem: 'plataforma' }
+    return { cfg: null, faltando: ['integracao'], origem: 'nenhuma' }
+  }
+
+  // Daqui para baixo a empresa TEM linha propria, e ela responde por si.
+  //
+  // Cair no servidor da plataforma quando a linha esta pela metade seria pior
+  // que falhar: a tela mostraria o cadastro da empresa, o e-mail sairia por
+  // outro remetente, e ninguem entenderia por que o cliente recebeu de um
+  // dominio que nao e o dela.
 
   const url = (integ.url ?? '').trim()
-  if (!url) return { cfg: null, faltando: ['servidor'] }
+  if (!url) return { cfg: null, faltando: ['servidor'], origem: 'empresa' }
 
   // Aceita "host:port" ou "host" (porta vem do config_extra)
   let host = url
@@ -92,9 +167,9 @@ async function carregarConfig(tenantId: bigint): Promise<DiagnosticoSmtp> {
   const faltando: string[] = []
   if (!user) faltando.push('usuario')
   if (!pass) faltando.push('senha')
-  if (faltando.length > 0) return { cfg: null, faltando }
+  if (faltando.length > 0) return { cfg: null, faltando, origem: 'empresa' }
 
-  return { cfg: { host, port, secure, user, pass, from }, faltando: [] }
+  return { cfg: { host, port, secure, user, pass, from }, faltando: [], origem: 'empresa' }
 }
 
 async function loadConfig(tenantId: bigint): Promise<SmtpConfig | null> {
@@ -110,8 +185,21 @@ export async function getTransporter(tenantId: bigint): Promise<{ transporter: T
   // senha na tela e mandar testar reusaria o transporter antigo: o teste
   // passaria com a credencial VELHA e diria que a nova esta boa. Teste que
   // aprova o que nao foi exercitado e o defeito que este projeto mais repete.
+  //
+  // `secure` entrou na chave em 25/08/2026, pelo MESMO motivo — e o caso e
+  // pior, porque e o campo que mais se erra na primeira tentativa. A primeira
+  // empresa a configurar SMTP marcou "conexao segura desde o inicio" na porta
+  // 587, que e onde a seguranca entra depois (STARTTLS). O teste falhou com
+  // `wrong version number`, ela desmarcou, testou de novo — e falhou
+  // IDENTICO, porque host, porta, usuario e senha nao tinham mudado e o
+  // transporter velho, com `secure: true`, veio do cache.
+  //
+  // O desfecho seria concluir que o servidor ou a senha estao errados, quando
+  // a configuracao ja estava certa. Todo campo que muda o COMPORTAMENTO da
+  // conexao pertence a esta chave; se um dia entrar mais um, ele entra aqui
+  // junto.
   const impressao = createHash('sha256').update(cfg.pass).digest('hex').slice(0, 12)
-  const cacheKey = `${cfg.host}:${cfg.port}:${cfg.user}:${impressao}`
+  const cacheKey = `${cfg.host}:${cfg.port}:${cfg.secure}:${cfg.user}:${impressao}`
   let transporter = transporterCache.get(cacheKey)
   if (!transporter) {
     transporter = nodemailer.createTransport({
@@ -196,7 +284,12 @@ function explicarFaltas(faltando: string[]): string {
 }
 
 export async function verificarSmtp(tenantId: bigint, destino?: string): Promise<ResultadoDoTesteSmtp> {
-  const { cfg, faltando } = await carregarConfig(tenantId)
+  const { cfg, faltando, origem } = await carregarConfig(tenantId)
+
+  // Dito em toda resposta, e nao so quando falha: quem testa precisa saber
+  // POR QUAL servidor o e-mail saiu. Sem isso, uma empresa que nunca
+  // cadastrou nada veria "Conexao OK" e concluiria que o SMTP dela funciona.
+  const deQuem = origem === 'plataforma' ? ' [servidor da plataforma]' : ''
 
   if (!cfg) {
     return {
@@ -220,7 +313,7 @@ export async function verificarSmtp(tenantId: bigint, destino?: string): Promise
       success: false,
       faltando: [],
       enviou: false,
-      message: `O servidor ${cfg.host}:${cfg.port} recusou a conexao: ${err.message ?? 'erro desconhecido'}`,
+      message: `O servidor ${cfg.host}:${cfg.port}${deQuem} recusou a conexao: ${err.message ?? 'erro desconhecido'}`,
     }
   }
 
@@ -230,7 +323,7 @@ export async function verificarSmtp(tenantId: bigint, destino?: string): Promise
       faltando: [],
       enviou: false,
       message:
-        `Conexao e senha OK em ${cfg.host}:${cfg.port} (remetente ${cfg.from}). ` +
+        `Conexao e senha OK em ${cfg.host}:${cfg.port}${deQuem} (remetente ${cfg.from}). ` +
         `Para provar o envio, refaca o teste informando um e-mail de destino.`,
     }
   }

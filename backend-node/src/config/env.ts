@@ -338,7 +338,12 @@ const decrypted = {
   SMTP_HOST: process.env.SMTP_HOST,
   SMTP_PORT: process.env.SMTP_PORT,
   SMTP_USER: process.env.SMTP_USER,
-  SMTP_PASS: process.env.SMTP_PASS,
+  // Aceita ENC:, como JWT_SECRET e PLATE_API_TOKEN. Desde 25/08/2026 esta
+  // senha nao serve so ao alerta do vigia: e o servidor de e-mail da
+  // PLATAFORMA, usado por toda empresa que nao cadastrou o proprio
+  // (services/email/email-service.ts). Uma senha de producao a mais em texto
+  // puro no .env, agora com alcance sobre o cliente final, nao se justifica.
+  SMTP_PASS: decryptIfNeeded(process.env.SMTP_PASS),
   SMTP_FROM: process.env.SMTP_FROM,
   ALERTA_EMAILS: process.env.ALERTA_EMAILS,
   WORKER_SYNC_CADASTROS: process.env.WORKER_SYNC_CADASTROS,

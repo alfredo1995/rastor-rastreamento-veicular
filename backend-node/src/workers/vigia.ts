@@ -31,6 +31,7 @@ import { certificadosVencendo, DIAS_DE_AVISO } from './certificados-de-gateway.j
 // de quem monta o cliente, e uma segunda copia divergiria no primeiro campo
 // novo — dando alarme falso justamente onde o alarme precisa ser confiavel.
 import { diagnosticarIntegracao } from '../modules/integrations/integrations.routes.js'
+import { configDaPlataforma } from '../services/email/email-service.js'
 
 /**
  * `critico` quebra invariante e derruba a rota de saude para 503 — e o que um
@@ -259,8 +260,14 @@ const VERIFICACOES: Verificacao[] = [
      * quebrada, e derrubar a rota de saude por um campo em branco acordaria
      * alguem que so pode agir no horario comercial.
      */
-    contar: () =>
-      contarUm(prisma.$queryRaw<Array<{ n: bigint }>>`
+    contar: () => {
+      // Havendo servidor da plataforma, NENHUMA empresa esta sem e-mail: quem
+      // nao cadastrou o proprio usa o dela (email-service.configDaPlataforma).
+      // Sem esta saida, a verificacao acusaria todas as empresas para sempre,
+      // e um alerta que nunca zera e um alerta que se aprende a ignorar —
+      // levando as outras seis junto.
+      if (configDaPlataforma()) return Promise.resolve(0)
+      return contarUm(prisma.$queryRaw<Array<{ n: bigint }>>`
         SELECT COUNT(*) AS n
         FROM tenants t
         WHERE t.status = 'ativo'
@@ -269,11 +276,13 @@ const VERIFICACOES: Verificacao[] = [
             SELECT 1 FROM tenant_integrations i
             WHERE i.tenant_id = t.id AND i.tipo = 'smtp' AND i.status = 'ativo'
           )
-      `),
+      `)
+    },
     detalhe: (n) =>
       `${n} empresa(s) com cliente e sem SMTP ativo. A emissao de cobranca promete e-mail SEMPRE ` +
       `e a regua depende dele: sem servidor de e-mail o cliente final nunca e avisado, e nada ` +
-      `no caminho acusa isso. Configure em Integracoes > SMTP.`,
+      `no caminho acusa isso. Resolve-se de duas formas: SMTP_HOST/USER/PASS no .env do servidor, ` +
+      `que vale para TODAS as empresas de uma vez, ou Integracoes > SMTP em cada uma.`,
   },
   {
     nome: 'integracao_ativa_incompleta',

@@ -15,7 +15,7 @@ import { TraccarService } from '../../services/tracking/traccar-service.js'
 import { AsaasService } from '../../services/billing/asaas-service.js'
 import { auth, CAPTURE_ENDPOINT_PADRAO } from '../../services/fiscal/captureservices-client.js'
 import { SmsService, SMS_BASE_URL_PADRAO } from '../../services/sms/sms-service.js'
-import { verificarSmtp } from '../../services/email/email-service.js'
+import { verificarSmtp, configDaPlataforma } from '../../services/email/email-service.js'
 
 export const integrationsRouter = Router()
 integrationsRouter.use('/integrations', requireAuth, requireTenant, requireProfile('admin'))
@@ -155,7 +155,28 @@ integrationsRouter.get('/integrations/stats', async (req, res, next) => {
       prisma.notifications.count({ where: { tenant_id: tenantId, canal: 'sms' } }),
       prisma.whatsapp_history.count({ where: { tenant_id: tenantId } }),
     ])
-    success(res, { email_enviados: emailCount, sms_enviados: smsCount, whatsapp_enviados: whatsappCount })
+    /**
+     * O servidor de e-mail da PLATAFORMA, que vale para quem nao cadastrou o
+     * proprio (ver services/email/email-service.ts).
+     *
+     * Vai junto de `stats` porque a tela ja busca isto — e sem o dado o cartao
+     * de SMTP diria "nao configurado" para uma empresa cujo e-mail FUNCIONA.
+     * Seria o mesmo defeito que este projeto ja corrigiu duas vezes: a tela
+     * mostrando o galho do fallback e a pessoa concluindo que esta quebrado.
+     *
+     * So o remetente sai na resposta. Host, usuario e senha do servidor da
+     * plataforma nao sao assunto da empresa cliente.
+     */
+    const daPlataforma = configDaPlataforma()
+    success(res, {
+      email_enviados: emailCount,
+      sms_enviados: smsCount,
+      whatsapp_enviados: whatsappCount,
+      smtp_plataforma: {
+        ativo: daPlataforma !== null,
+        remetente: daPlataforma?.from ?? null,
+      },
+    })
   } catch (e) { next(e) }
 })
 

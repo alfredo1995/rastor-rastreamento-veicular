@@ -371,6 +371,38 @@ rastor-v1/
 
 ## Historico de Versoes
 
+### v6.8.2 (2026-08-25) - Um servidor de e-mail para todas as empresas
+
+- **Nenhuma empresa tinha SMTP, e nenhum e-mail jamais saiu** — com
+  `envio-da-cobranca.ts` prometendo "e-mail SEMPRE, sem custo". Empresa nova
+  nascia muda e continuava muda ate alguem lembrar de abrir uma tela que ela
+  nao sabe que existe.
+- **`SMTP_HOST/PORT/USER/PASS/FROM` viraram o servidor da PLATAFORMA.** Nao sao
+  variaveis novas: ja existiam para o alerta do vigia a equipe — e nunca foram
+  preenchidas em producao, entao aquele canal tambem nunca funcionou. Uma
+  configuracao resolve os dois; duplicar em `SMTP_PADRAO_*` criaria duas
+  verdades sobre a mesma conta e a chance de rotacionar so uma.
+- **Uma credencial, e nao uma por empresa.** Gravar a mesma senha em N linhas de
+  `tenant_integrations` da N lugares para trocar no dia da rotacao, e a empresa
+  esquecida para de enviar SEM SINTOMA — porque o sintoma e silencio.
+- **A linha da empresa sempre ganha**, e linha INCOMPLETA nao cai no servidor da
+  plataforma: o e-mail sairia por outro remetente e ninguem entenderia por que.
+- **`secure` sai da PORTA** (465 = TLS direto), sem campo proprio — e o campo
+  que mais se erra, e errar da `wrong version number`, que parece erro de senha.
+- **`SMTP_PASS` aceita `ENC:`**, cifrada com a APP_KEY como o `JWT_SECRET`.
+- **O cartao da tela ganhou um TERCEIRO estado**: "servidor da plataforma".
+  Dizer "nao configurado" para empresa cujo e-mail funciona seria repetir o
+  defeito de mostrar o ultimo galho do fallback como se fosse resposta.
+- **O vigia para de acusar `empresa_sem_smtp`** quando o servidor da plataforma
+  existe: alerta que nunca zera leva os outros seis para o lixo junto.
+- **O cache de conexao SMTP ignorava `secure`** (defeito irmao, mesmo dia): a
+  primeira empresa a configurar marcou TLS na 587, o teste falhou com
+  `wrong version number`, ela desmarcou, testou de novo — e falhou IDENTICO,
+  porque host, porta, usuario e senha nao mudaram e o transporter velho voltou
+  do cache. A conclusao natural seria "meu servidor esta errado", com a
+  configuracao ja certa.
+- Suite: 84 arquivos, 1179 testes, verde.
+
 ### v6.8.1 (2026-08-25) - O rate limit contava o mundo inteiro como UM IP
 
 - **A primeira linha que a trilha gravou em producao trouxe `ip = 172.18.0.1`**,

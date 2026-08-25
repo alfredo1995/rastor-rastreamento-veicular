@@ -279,6 +279,12 @@ export default function Integrations() {
    * assim em producao (WhatsApp com URL vazia e sem token). Aqui ela aparece
    * como "incompleta", com o campo que falta escrito no cartao.
    */
+  /**
+   * A empresa não tem SMTP próprio, mas a PLATAFORMA tem — e o e-mail dela
+   * sai por ele. Ver `smtp_plataforma` em `/integrations/stats`.
+   */
+  const smtpDaPlataforma = Boolean(stats?.smtp_plataforma?.ativo)
+
   function rotulo(linha, nomeQuandoOk) {
     if (!linha) return { status: 'não configurado', tom: 'gray' }
     if (linha.completa === false) return { status: 'incompleta', tom: 'orange' }
@@ -330,21 +336,42 @@ export default function Integrations() {
       titulo: 'Servidor de E-mail (SMTP)',
       icon: '@',
       color: '#3498DB',
-      // `email-service.ts` le SO `tenant_integrations` (tipo 'smtp') e exige
-      // `url`, `usuario` e `senha`; faltando uma, nenhum e-mail sai.
-      ...rotulo(linhaSmtp, 'configurado'),
+      /**
+       * Três estados, e não dois.
+       *
+       * `email-service.ts` usa a linha da EMPRESA quando ela existe e, quando
+       * não existe, o servidor da PLATAFORMA (`SMTP_*` no ambiente). Mostrar
+       * "não configurado" para uma empresa cujo e-mail funciona seria o mesmo
+       * defeito que este painel já cometeu duas vezes: exibir o último galho
+       * do fallback e fazer quem lê concluir que está quebrado.
+       */
+      ...(linhaSmtp
+        ? rotulo(linhaSmtp, 'configurado')
+        : smtpDaPlataforma
+          ? { status: 'servidor da plataforma', tom: 'green' }
+          : { status: 'não configurado', tom: 'gray' }),
       linha: linhaSmtp,
       onConfigurar: abrirModalSmtp,
-      rotuloConfigurar: linhaSmtp ? 'Editar servidor' : 'Cadastrar servidor',
+      rotuloConfigurar: linhaSmtp ? 'Editar servidor' : 'Cadastrar servidor próprio',
       onTestar: () => abrirTeste('smtp'),
       rotuloTestar: 'Testar envio',
       usage: stats?.email_enviados,
       usageLabel: 'e-mails enviados',
-      fields: [
-        { label: 'Servidor', value: linhaSmtp?.url },
-        { label: 'Usuário', value: linhaSmtp?.usuario },
-        { label: 'Senha', value: linhaSmtp?.completa ? '••••••••' : null },
-      ],
+      fields: linhaSmtp
+        ? [
+            { label: 'Servidor', value: linhaSmtp?.url },
+            { label: 'Usuário', value: linhaSmtp?.usuario },
+            { label: 'Senha', value: linhaSmtp?.completa ? '••••••••' : null },
+          ]
+        : smtpDaPlataforma
+          ? [
+              { label: 'Servidor', value: 'da plataforma' },
+              { label: 'Remetente', value: stats?.smtp_plataforma?.remetente },
+              // Dito na cara: cadastrar um servidor próprio TROCA o remetente
+              // que o cliente final vê, e isso é decisão de quem opera.
+              { label: 'Para usar o seu', value: 'cadastre um servidor próprio' },
+            ]
+          : [],
     },
     {
       titulo: 'SMS',
