@@ -371,6 +371,34 @@ rastor-v1/
 
 ## Historico de Versoes
 
+### v6.8.10 (2026-08-25) - O painel ficou com a tela branca, e a culpa foi minha
+
+- **Quatro commits seguidos publicaram um `index.html` quebrado.** Ele apontava
+  para `/Program Files/Git/assets/index-*.js`. O navegador pedia esse caminho,
+  o nginx nao o encontrava, o **fallback do SPA devolvia o proprio index.html**
+  — com `Content-Type: text/html` — e o modulo nao executava. Tela branca para
+  quem abrisse o painel limpo.
+- **A causa estava documentada desde a v6.0.0** e foi ignorada: `vite build
+  --base /` rodado no Git Bash do Windows. O MSYS converte o argumento `/` no
+  caminho da instalacao do Git antes de o Vite ve-lo; o `CLAUDE.md` avisa
+  "precisa `MSYS_NO_PATHCONV=1`". `npm run build`, sem argumento, ja traz a
+  base certa — e foi assim que o defeito apareceu, ao rodar o build do jeito
+  que o CI roda.
+- **Por que nenhuma guarda pegou.** A vizinha (`public/assets tem so o que o
+  index.html referencia`) procura `assets/([A-Za-z0-9._-]+)` para saber quais
+  arquivos estao vivos — e esse padrao casa dentro de
+  `/Program Files/Git/assets/index-x.js` tao bem quanto em `/assets/index-x.js`.
+  Ela conferia o NOME e nunca o CAMINHO.
+- **Por que a minha conferencia de deploy tambem nao pegou.** Eu rodava
+  `curl ... | grep -oE 'assets/index-[A-Za-z0-9_-]+\.js'` — o MESMO erro do
+  detector. E o navegador de quem ja tinha o painel aberto servia o bundle do
+  cache: o sintoma so aparece para quem chega limpo. **A verificacao repetia a
+  cegueira que deveria denunciar.**
+- **Guarda nova**: todo `src`/`href` de `assets` no `index.html` tem de comecar
+  em `/assets/`. Exercitada com o caminho quebrado plantado — reprova, e a
+  mensagem diz como refazer o build.
+- Producao corrigida no ato, antes do commit.
+
 ### v6.8.9 (2026-08-25) - Gerar e enviar contrato: o meio do fluxo
 
 - **O RASTOR tinha as duas pontas do contrato e nao tinha o meio.** Modelo em

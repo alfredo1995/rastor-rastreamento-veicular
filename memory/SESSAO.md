@@ -6,6 +6,40 @@ type: project
 
 # Sessao 2026-08-25 (fim de tarde) - as 46 orfas, e a guarda cega pela terceira vez
 
+## O painel ficou com a tela branca, e a culpa foi minha
+
+O print que o dono mandou para outra coisa (a extensao do Chrome) mostrava uma
+pagina do GitHub. Ao conferir o CI dali, rodei `npm run build` — do jeito que o
+CI roda — e o `git diff` do `public/index.html` denunciou:
+
+    - src="/Program Files/Git/assets/index-CP0uxxJr.js"
+    + src="/assets/index-CP0uxxJr.js"
+
+`vite build --base /` no Git Bash do Windows: o MSYS troca o `/` pelo caminho
+da instalacao do Git. **O CLAUDE.md avisa disso desde a v6.0.0.** Eu li aquele
+arquivo varias vezes hoje e mesmo assim usei `--base /` em todos os builds.
+
+Quatro commits, quatro deploys, o dia inteiro.
+
+### As duas cegueiras que deixaram passar
+
+1. **A guarda vizinha** procura `assets/([A-Za-z0-9._-]+)` para achar os
+   bundles vivos — e casa dentro do caminho errado tao bem quanto no certo.
+   Ela conferia o NOME, nunca o CAMINHO.
+2. **A minha conferencia de deploy** fazia
+   `curl | grep -oE 'assets/index-...'`: o MESMO erro. E o `curl` do bundle
+   dava 200 porque o fallback do SPA responde qualquer caminho — com
+   `text/html`. Eu conferi o codigo de status e nao o tipo do conteudo.
+
+A verificacao repetia exatamente a cegueira que deveria denunciar. E o cache do
+navegador escondeu o resto: para quem ja tinha o painel aberto, tudo funcionava.
+
+### O que ficou
+
+Producao corrigida antes do commit, e guarda nova exigindo que todo
+`src`/`href` de assets comece em `/assets/`. Daqui para a frente, build sempre
+por `npm run build` — sem `--base`, que e onde o MSYS morde.
+
 ## O botao de gerar e enviar contrato
 
 O pedido veio logo depois do modelo: sem gerar e enviar, o modelo e a pagina de

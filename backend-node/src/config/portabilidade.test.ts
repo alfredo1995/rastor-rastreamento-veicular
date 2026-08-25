@@ -177,6 +177,55 @@ describe('portabilidade do codigo', () => {
   })
 
   /**
+   * O `index.html` tem de apontar para `/assets/...`, e nao para outro lugar.
+   *
+   * ─── O defeito, e ele derrubou o painel ───────────────────────────────
+   * Em 25/08/2026 o `index.html` publicado apontava para
+   * `/Program Files/Git/assets/index-CP0uxxJr.js`. O navegador pedia esse
+   * caminho, o nginx nao o encontrava, o **fallback do SPA devolvia o proprio
+   * index.html** — com `Content-Type: text/html` — e o modulo nao executava.
+   * Tela branca.
+   *
+   * A causa: `npx vite build --base /` rodado no **Git Bash do Windows**. O
+   * MSYS converte o argumento `/` no caminho da instalacao do Git antes de o
+   * Vite ve-lo. O `CLAUDE.md` avisa disso desde a v6.0.0 ("precisa
+   * `MSYS_NO_PATHCONV=1`"), e mesmo assim aconteceu — quatro commits seguidos
+   * publicaram o caminho errado.
+   *
+   * ─── Por que a guarda vizinha nao pegou ───────────────────────────────
+   * Ela procura `assets\/([A-Za-z0-9._-]+)` para saber quais arquivos estao
+   * VIVOS. Esse padrao casa dentro de `/Program Files/Git/assets/index-x.js`
+   * tao bem quanto em `/assets/index-x.js`: ela conferia o NOME e nunca o
+   * caminho. Duas guardas sobre a mesma linha, cada uma cega para o que a
+   * outra olha.
+   *
+   * ─── Por que nao apareceu antes ───────────────────────────────────────
+   * O `curl` que eu usei para "conferir o deploy" procurava
+   * `assets/index-...` na resposta — o mesmo erro do detector. E o navegador
+   * de quem ja tinha o painel aberto servia o bundle do cache. O sintoma so
+   * aparece para quem abre a pagina limpa.
+   */
+  it('o index.html aponta para /assets/, e nao para um caminho de outra maquina', () => {
+    if (!fs.existsSync(PUBLIC)) return
+    const html = fs.readFileSync(path.join(PUBLIC, 'index.html'), 'utf8')
+
+    const errados: string[] = []
+    for (const m of html.matchAll(/(?:src|href)="([^"]*\/assets\/[^"]+)"/g)) {
+      const caminho = m[1] ?? ''
+      if (!caminho.startsWith('/assets/')) errados.push(caminho)
+    }
+
+    expect(
+      errados,
+      'O index.html aponta para fora de `/assets/`. O navegador recebe o ' +
+      'fallback do SPA (text/html) no lugar do bundle e a tela fica BRANCA. ' +
+      'Refaca o build com `MSYS_NO_PATHCONV=1 npx vite build --base /` — ou ' +
+      'simplesmente `npm run build`, que ja traz a base certa:\n  ' +
+      errados.join('\n  ')
+    ).toEqual([])
+  })
+
+  /**
    * O deploy e `git archive | tar -x`, e `tar -x` NAO APAGA. Delta removido ou
    * renomeado num commit fica no servidor para sempre — e o migrador roda TUDO
    * que encontra na pasta.
