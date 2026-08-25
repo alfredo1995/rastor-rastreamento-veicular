@@ -371,6 +371,38 @@ rastor-v1/
 
 ## Historico de Versoes
 
+### v6.8.11 (2026-08-25) - O worker de faturas nao foi ligado, e o ensaio explica
+
+- **`faturas-recorrentes` continua desligado, por decisao — nao por
+  esquecimento.** O comentario do agendador ja separava os jobs em dois grupos:
+  ligados sao os que LEEM ou entregam o que ja foi decidido; desligados sao os
+  que AGEM, e cuja primeira execucao alcanca todo o passivo de uma vez, sem
+  desfazer. Ele cria fatura em nome da empresa.
+- **A simulacao (so leitura, a consulta do worker sem o INSERT) mostrou o
+  estrago:**
+
+      FATURAS QUE SERIAM CRIADAS: 10        total: R$ 30.132,00
+      vencimento 10/08 · hoje e 25          ->  TODAS JA VENCIDAS
+
+  Com a regua ligada horas antes, amanha as 09:00 sairiam D+1, D+5, D+10 e
+  D+15 de uma vez para dez clientes reais — incluindo uma PREFEITURA com
+  R$ 28.000. E o dia 10 nao e escolha da empresa: e o padrao do codigo, porque
+  o cadastro esta vazio.
+- **O defeito que a simulacao revelou, e que ninguem procurava:**
+  `clients.periodicidade` vale **`anual` em 6 dos 10** clientes com valor, e
+  `faturas-recorrentes.ts` **nunca le essa coluna** — le `valor_mensal` e gera
+  mensal para todo mundo. Cobraria **doze vezes o valor certo**, todo mes.
+- **A aritmetica prova**: R$ 28.000 / 40 veiculos / 12 = **R$ 58,33 por
+  veiculo/mes**, que e exatamente o que os clientes de UM veiculo pagam
+  (R$ 59 e R$ 60). O valor guardado em `valor_mensal` e anual.
+- **E nao ha convencao de vencimento para adotar**: os 13 clientes que tem
+  `dia_vencimento` usam NOVE dias diferentes (27, 30, 20, 1, 12, 23, 21, 25, 5).
+- **Nada foi ligado e nada foi consertado**: falta a decisao comercial —
+  cliente anual recebe UMA fatura por ano, ou DOZE de um doze avos? As duas sao
+  defensaveis e mudam o que 40 veiculos da prefeitura pagam.
+- Mesmo padrao dos 26 parametros orfaos de 24/08: campo que a tela grava e o
+  comportamento ignora. A diferenca e que este custa dinheiro do cliente.
+
 ### v6.8.10 (2026-08-25) - O painel ficou com a tela branca, e a culpa foi minha
 
 - **Quatro commits seguidos publicaram um `index.html` quebrado.** Ele apontava

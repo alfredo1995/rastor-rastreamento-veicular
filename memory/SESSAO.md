@@ -6,6 +6,67 @@ type: project
 
 # Sessao 2026-08-25 (fim de tarde) - as 46 orfas, e a guarda cega pela terceira vez
 
+## O ultimo achado do dia: `valor_mensal` guarda valor ANUAL
+
+O pedido era "instalar o que falta". Nao faltava software — o codigo no ar e o
+HEAD, e todo worker que deve estar ligado esta. Falta UM, desligado de
+proposito: `faturas-recorrentes`, que **cria fatura em nome da empresa**.
+
+Antes de liga-lo, simulei (so leitura, repetindo a consulta sem o INSERT):
+
+    FATURAS QUE SERIAM CRIADAS: 10        total: R$ 30.132,00
+    vencimento: 10/08/2026 — hoje e 25    ->  TODAS NASCERIAM VENCIDAS
+
+Ligar teria criado dez cobrancas ja vencidas ha 15 dias, e a regua — que EU
+liguei horas antes — dispararia D+1, D+5, D+10 e D+15 de uma vez sobre dez
+clientes reais, incluindo uma PREFEITURA com R$ 28.000.
+
+E o `dia_vencimento_padrao = 10` nao e escolha da empresa: e o padrao do
+codigo, porque o cadastro esta vazio.
+
+### O defeito que a simulacao revelou
+
+`clients.periodicidade` tem **`anual` em 6 dos 10** clientes com valor, e
+`faturas-recorrentes.ts` **nunca le essa coluna**. Le `valor_mensal` e gera
+mensal para todo mundo.
+
+    MUNICIPIO DE PIRAPOZINHO  R$ 28.000  anual  40 veiculos
+    -> geraria R$ 28.000 POR MES; o certo seria R$ 2.333
+
+A aritmetica fecha: 28.000 / 40 veiculos / 12 = **R$ 58,33 por veiculo/mes**,
+que e o que Hugo (R$ 59) e Jair (R$ 60) pagam por UM veiculo. O valor e anual.
+
+**Cobraria doze vezes o valor certo, para seis clientes, todo mes.** Mesmo
+padrao dos 26 parametros orfaos de 24/08: campo que a tela grava e o
+comportamento ignora.
+
+### E nao ha convencao de vencimento para adotar
+
+Os 13 clientes com `dia_vencimento` usam NOVE dias diferentes: 27, 30, 20, 1,
+12, 23, 21, 25, 5. Nao existe padrao da casa para copiar para o cadastro.
+
+### Onde parou
+
+Nao liguei o worker e nao consertei o codigo: falta a decisao comercial —
+cliente anual recebe **uma fatura por ano** ou **doze de um doze avos**? As
+duas sao defensaveis e mudam o que 40 veiculos da prefeitura pagam.
+
+## Artefatos publicados
+
+- Diario do dia: https://claude.ai/code/artifact/6acb3639-c710-4b82-a1d0-02a7ed974aa6
+- O que falta para entregar: https://claude.ai/code/artifact/f07e6bee-2d87-4609-85aa-9d844cc484fd
+
+## Regua LIGADA, e o que isso significa amanha
+
+`dunning_rules.ativo = 1` desde 25/08, por SQL direto (nao aparece na trilha —
+mesma limitacao registrada ao mover a integracao de WhatsApp). Simulacao antes
+de ligar: zero faturas, zero passos. O agendador roda `regua-cobranca`
+diariamente as 09:00, com `dry_run: false`.
+
+Enquanto nao houver fatura, nada dispara. **A primeira fatura criada vira
+mensagem de verdade** — e e por isso que a ordem importa: configurar
+vencimento, conferir valores, emitir UMA a mao, e so entao ligar o worker.
+
 ## Print: o link vai DENTRO da imagem
 
 Pedido do dono, depois de eu entregar um print sem ele. O Playwright fotografa
