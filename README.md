@@ -48,7 +48,7 @@ Navegador ──► nginx (SSL, host) ──► nginx (container) ──► API 
 | Backend | Node 22, TypeScript strict, Express 5, Prisma 5, Vitest |
 | Frontend | React 19, Vite 7, design Cupertino. Build sai em `public/` |
 | Mobile | React Native + Expo |
-| Banco | MariaDB 10.11 (PostgreSQL preparado, não em uso) |
+| Banco | PostgreSQL |
 | Infra | Docker Compose, nginx, VPS Ubuntu |
 
 ## Estrutura
