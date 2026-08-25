@@ -510,13 +510,27 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
    *
    * Os filtros ativos vão junto: quem filtrou "Atrasadas" e clicou em exportar
    * espera as atrasadas, não a base toda.
+   *
+   * ─── E até 25/08/2026 metade deles NÃO ia ─────────────────────────
+   * Só `status` e `search` eram repassados. Os seletores de faceta
+   * (Fabricante, Modelo, e agora Tecnologia) viviam no mesmo `crud.filters` e
+   * ficavam de fora: filtrar TRACKMAX e exportar devolvia os 403 rastreadores,
+   * com o arquivo abrindo normalmente. O comentário logo acima já prometia o
+   * contrário, o que é pior que não haver comentário.
+   *
+   * Agora vai `crud.filters` inteiro. `'todos'` é o sentinela de "sem filtro"
+   * dos cartões contadores e continua sendo descartado — mandá-lo faria a API
+   * procurar por um status chamado "todos".
    */
   async function exportar() {
     setExportando(true)
     try {
+      const filtrosAtivos = Object.fromEntries(
+        Object.entries(crud.filters || {}).filter(([, v]) => v && v !== 'todos')
+      )
       const linhas = await carregarTodos(endpoint, {
         params: {
-          ...(crud.filters?.status && crud.filters.status !== 'todos' ? { status: crud.filters.status } : {}),
+          ...filtrosAtivos,
           ...(crud.search ? { search: crud.search } : {}),
         },
       })

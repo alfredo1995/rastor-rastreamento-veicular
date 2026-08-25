@@ -22,7 +22,7 @@ interface Grupo {
   temNulo: boolean
 }
 
-describe('rastreadores — filtro por fabricante e modelo', () => {
+describe('rastreadores — filtro por fabricante, modelo e tecnologia', () => {
   let api: ApiDeTeste
   let tenantId: number
 
@@ -33,16 +33,20 @@ describe('rastreadores — filtro por fabricante e modelo', () => {
   })
   afterAll(() => api.encerrar())
 
-  async function facets(query = ''): Promise<{ fabricantes: Grupo[]; modelos: Grupo[] }> {
+  async function facets(query = ''): Promise<{ fabricantes: Grupo[]; modelos: Grupo[]; tecnologias: Grupo[] }> {
     const r = await api.get(`/api/devices/facets${query}`)
     expect(r.status).toBe(200)
     return r.json.data
   }
 
-  it('responde as opcoes dos dois seletores', async () => {
+  it('responde as opcoes dos tres seletores', async () => {
     const f = await facets()
     expect(Array.isArray(f.fabricantes)).toBe(true)
     expect(Array.isArray(f.modelos)).toBe(true)
+    // `tecnologias` entrou em 25/08/2026. Sem esta linha, a faceta podia
+    // deixar de ser devolvida e o seletor da tela apareceria vazio — que e
+    // indistinguivel de "nao ha tecnologia cadastrada".
+    expect(Array.isArray(f.tecnologias), 'faltou a faceta de tecnologia').toBe(true)
   })
 
   it('as opcoes somam o total de rastreadores do tenant', async () => {
@@ -50,7 +54,7 @@ describe('rastreadores — filtro por fabricante e modelo', () => {
     // nenhuma opcao e invisivel para quem so usa o filtro.
     const noBanco = await prisma.devices.count({ where: { tenant_id: BigInt(tenantId) } })
     const f = await facets()
-    for (const campo of ['fabricantes', 'modelos'] as const) {
+    for (const campo of ['fabricantes', 'modelos', 'tecnologias'] as const) {
       const soma = f[campo].reduce((s, g) => s + g.total, 0)
       expect(soma, campo).toBe(noBanco)
     }
@@ -58,13 +62,32 @@ describe('rastreadores — filtro por fabricante e modelo', () => {
 
   it('filtrar por um grupo devolve exatamente a contagem que ele anunciou', async () => {
     const f = await facets()
-    for (const campo of ['fabricante', 'modelo'] as const) {
-      const grupos = campo === 'fabricante' ? f.fabricantes : f.modelos
+    const porCampo = { fabricante: f.fabricantes, modelo: f.modelos, tecnologia: f.tecnologias }
+    for (const campo of ['fabricante', 'modelo', 'tecnologia'] as const) {
+      const grupos = porCampo[campo]
       for (const g of grupos) {
         const r = await api.get(`/api/devices?${campo}=${encodeURIComponent(g.chave)}&per_page=1`)
         expect(r.status, `${campo}=${g.chave}`).toBe(200)
         expect(r.json.meta?.total, `${campo}=${g.rotulo}`).toBe(g.total)
       }
+    }
+  })
+
+  /**
+   * A tecnologia e o filtro que separa o parque que precisa trocar de aparelho
+   * do que nao precisa (2G desligando). Errar aqui nao quebra nada: devolve
+   * MENOS rastreadores do que a contagem prometeu, e quem planeja a troca
+   * planeja para menos aparelhos do que tem.
+   */
+  it('o filtro de tecnologia so devolve o que e daquela tecnologia', async () => {
+    const f = await facets()
+    const alvo = f.tecnologias.find((g) => g.chave !== GRUPO_VAZIO && g.total > 0)
+    if (!alvo) return
+    const r = await api.get(`/api/devices?tecnologia=${encodeURIComponent(alvo.chave)}&per_page=100`)
+    const itens = itensDa(r.json) as Array<{ tecnologia: string | null }>
+    expect(itens.length).toBeGreaterThan(0)
+    for (const d of itens) {
+      expect(chaveDoGrupo(d.tecnologia), String(d.tecnologia)).toBe(alvo.chave)
     }
   })
 

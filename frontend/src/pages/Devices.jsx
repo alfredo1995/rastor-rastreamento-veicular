@@ -13,22 +13,30 @@ import api from '../services/api'
  * aparelho, o modelo diz o que ele e, e "comunicando agora?" e a pergunta que
  * leva alguem a abrir esta tela.
  */
+/**
+ * As cinco colunas que quem opera pediu em 25/08/2026.
+ *
+ * Sairam `Técnico` e `Comunicação`. Não é enxugar por enxugar: numa grade com
+ * 403 linhas, coluna que não se lê empurra para a direita a que se lê, e
+ * `tecnologia` — que estava escondida como subtítulo do modelo — é o que se
+ * usa para separar o parque 2G do 4G, que é a decisão de troca de aparelho.
+ *
+ * O que saiu não se perdeu: `Técnico` e `local_instalacao` continuam no
+ * formulário e na busca, e `Comunicação` (se o rastreador falou agora) vive em
+ * Rastreamento › Mapa/Posições, que é a tela de quem quer saber disso.
+ */
 const columns = [
   // O identificador na plataforma quase sempre repete o IMEI; quando difere, e
   // exatamente o caso que confunde, e por isso ele fica logo abaixo.
-  { key: 'imei', label: 'IMEI', sub: 'identificador' },
+  { key: 'imei', label: 'ID / IMEI', sub: 'identificador' },
+  { key: 'modelo', label: 'Modelo' },
   // `fabricante` e quem FEZ o rastreador (vem de `vendor`, 381 dos 401
   // preenchidos). `fornecedor`, quem vendeu, e digitacao manual e continua so
   // no formulario.
-  { key: 'modelo', label: 'Modelo', sub: 'tecnologia' },
   { key: 'fabricante', label: 'Fabricante' },
-  { key: 'tecnico', label: 'Técnico', sub: 'local_instalacao' },
-  // Espelho da plataforma: diz se o rastreador comunicou agora, com o horario
-  // embaixo. Diferente de `status`, que e o ponto do processo interno.
-  {
-    key: 'status_plataforma', label: 'Comunicação',
-    sub: (d) => (d.ultima_comunicacao ? new Date(d.ultima_comunicacao).toLocaleString('pt-BR') : null),
-  },
+  // Deixou de ser subtitulo do modelo e virou coluna propria: como subtitulo
+  // ela nao dava para ordenar com o olho nem para comparar linha a linha.
+  { key: 'tecnologia', label: 'Tecnologia' },
   { key: 'status', label: 'Status' },
 ]
 
@@ -36,6 +44,9 @@ const columns = [
 const FILTROS_DE_VALOR = [
   { key: 'fabricante', label: 'Fabricante', optionsKey: 'fabricantes' },
   { key: 'modelo', label: 'Modelo', optionsKey: 'modelos' },
+  // Pedido junto com a mudanca de colunas: e por tecnologia que se separa o
+  // parque que precisa trocar de aparelho (2G desligando) do que nao precisa.
+  { key: 'tecnologia', label: 'Tecnologia', optionsKey: 'tecnologias' },
   // Mesmo parametro dos cartoes contadores: escolher aqui marca o cartao,
   // e escolher o cartao marca aqui.
   { key: 'status', label: 'Status', optionsKey: 'status', sempreVisivel: true },

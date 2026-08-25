@@ -12,6 +12,9 @@ const filtrosSchema = z.object({
   status: z.string().optional(),
   fabricante: z.string().optional(),
   modelo: z.string().optional(),
+  // Sem esta linha o parametro seria descartado pelo `parse` em silencio: a
+  // tela mandaria `?tecnologia=4G`, a lista viria inteira, e nada acusaria.
+  tecnologia: z.string().optional(),
 })
 
 const listSchema = paginationSchema.merge(filtrosSchema)

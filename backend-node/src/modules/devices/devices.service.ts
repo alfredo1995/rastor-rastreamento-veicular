@@ -74,8 +74,21 @@ function coerceTypes(data: Record<string, unknown>): void {
  * escrevem o MESMO parametro e por isso continuam em acordo — o status usa a
  * chave CRUA do banco, nao a normalizada dos campos de texto livre.
  */
-export type CampoFacetado = 'fabricante' | 'modelo' | 'status'
-const TEXTO_LIVRE = ['fabricante', 'modelo'] as const
+export type CampoFacetado = 'fabricante' | 'modelo' | 'tecnologia' | 'status'
+// `tecnologia` entrou em 25/08/2026, a pedido de quem opera. Ela e texto livre
+// como fabricante e modelo — "4G", "4g" e "4G LTE" convivem na base —, e por
+// isso passa pela mesma normalizacao, e nao por uma lista fixa.
+const TEXTO_LIVRE = ['fabricante', 'modelo', 'tecnologia'] as const
+
+/**
+ * Derivado de `TEXTO_LIVRE`, e nao escrito de novo.
+ *
+ * Ate 25/08/2026 as duas funcoes de agrupamento repetiam
+ * `'fabricante' | 'modelo'` a mao. Acrescentar um campo exigia lembrar de tres
+ * lugares, e esquecer um deles daria erro de tipo — mas so no dia em que
+ * alguem tentasse usar o campo novo.
+ */
+type CampoDeTextoLivre = (typeof TEXTO_LIVRE)[number]
 
 const ROTULO_DO_STATUS: Record<string, string> = {
   livre: 'Livre', vinculado: 'Vinculado', estoque: 'Em estoque',
@@ -91,7 +104,7 @@ export type { Grupo, LinhaContada } from '../../core/facetas.js'
 import { contem } from '../../core/busca.js'
 
 /** Os grupos existentes num recorte, com quantos registros cada um tem. */
-async function agrupar(campo: 'fabricante' | 'modelo', where: Prisma.devicesWhereInput): Promise<Grupo[]> {
+async function agrupar(campo: CampoDeTextoLivre, where: Prisma.devicesWhereInput): Promise<Grupo[]> {
   return agruparCampo(prisma.devices as unknown as DelegadoAgrupavel, campo, where)
 }
 
@@ -101,7 +114,7 @@ async function agrupar(campo: 'fabricante' | 'modelo', where: Prisma.devicesWher
  * a definicao do grupo que ele aplica.
  */
 async function condicaoDoGrupo(
-  campo: 'fabricante' | 'modelo',
+  campo: CampoDeTextoLivre,
   tenantId: number,
   chave: string
 ): Promise<Prisma.devicesWhereInput> {
@@ -119,6 +132,7 @@ export interface FiltrosDeBusca {
   status?: string
   fabricante?: string
   modelo?: string
+  tecnologia?: string
 }
 
 /**
@@ -173,14 +187,15 @@ async function montarWhere(
  * fabricante, com o numero que a listagem vai de fato devolver.
  */
 export async function facets(p: FiltrosDeBusca) {
-  const [fabricantes, modelos, status] = await Promise.all([
+  const [fabricantes, modelos, tecnologias, status] = await Promise.all([
     montarWhere(p, 'fabricante').then((w) => agrupar('fabricante', w)),
     montarWhere(p, 'modelo').then((w) => agrupar('modelo', w)),
+    montarWhere(p, 'tecnologia').then((w) => agrupar('tecnologia', w)),
     montarWhere(p, 'status')
       .then((w) => agruparCampo(prisma.devices as unknown as DelegadoAgrupavel, 'status', w, chaveCrua))
       .then((grupos) => grupos.map((g) => ({ ...g, rotulo: ROTULO_DO_STATUS[g.chave] ?? g.rotulo }))),
   ])
-  return { fabricantes, modelos, status }
+  return { fabricantes, modelos, tecnologias, status }
 }
 
 export interface ListParams extends FiltrosDeBusca {
