@@ -181,6 +181,9 @@ que teria sido esconder, nao resolver.
   orfao acessivel pelo SHA ate coletar lixo, clones e caches podem te-lo, e
   qualquer copia local anterior ainda o contem. A unica remediacao real e
   trocar a senha no provedor e regravar no `.env` da VPS, cifrada.
+  **O dono optou por deixar como esta por ora** (25/08/2026) — fica aqui como
+  pendencia aberta, e nao como assunto encerrado. SHA do commit removido:
+  `91dcd06`.
 - **Build do app** com a captura de foto/assinatura.
 - **Historico de rota** (~290 mil linhas/dia): volume E retencao juntos.
 - **Corte de motor**: sem tela por decisao do dono.
