@@ -1751,6 +1751,33 @@ model motivos_de_acao {
   @@map("motivos_de_acao")
 }
 
+/// Quem fez o que, e quando. Ver a nota em schema.postgres.prisma e
+/// middleware/trilha-de-auditoria.ts: `campos` guarda NOME de campo, nunca
+/// valor — e por isso que a trilha nao vira copia do cadastro nem deposito
+/// de credencial.
+model trilha_de_auditoria {
+  id           BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  tenant_id    BigInt?  @db.UnsignedBigInt
+  usuario_id   BigInt?  @db.UnsignedBigInt
+  usuario_nome String?  @db.VarChar(120)
+  perfil       String?  @db.VarChar(30)
+  metodo       String   @db.VarChar(10)
+  rota         String   @db.VarChar(200)
+  entidade     String   @db.VarChar(60)
+  registro_id  String?  @db.VarChar(40)
+  acao         String   @db.VarChar(40)
+  campos       String?  @db.Text
+  resumo       String?  @db.VarChar(200)
+  status_http  Int
+  ip           String?  @db.VarChar(45)
+  criado_em    DateTime
+
+  @@index([tenant_id, criado_em], map: "idx_trilha_data")
+  @@index([tenant_id, entidade, registro_id], map: "idx_trilha_registro")
+  @@index([tenant_id, usuario_id, criado_em], map: "idx_trilha_usuario")
+  @@map("trilha_de_auditoria")
+}
+
 /// Uma linha por rodada de job do agendador. Ver a nota em schema.postgres.prisma.
 model job_runs {
   id            BigInt    @id @default(autoincrement()) @db.UnsignedBigInt

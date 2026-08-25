@@ -68,6 +68,10 @@ const adminSections = [
       { path: '/admin/bulk-import', icon: 'IM', label: 'Migrações / Sincronismo' },
       { path: '/admin/migration-api', icon: 'MG', label: 'Migrar API' },
       { path: '/admin/api-docs', icon: 'AP', label: 'API Portal Cliente' },
+      // O master ve a trilha de TODAS as empresas, mais as linhas sem empresa
+      // (webhook, assinatura por link, login negado) — que nao aparecem para
+      // ninguem mais. Ver modules/auditoria/auditoria.routes.ts.
+      { path: '/auditoria', icon: 'AD', label: 'Auditoria' },
       { path: '/info-updates', icon: 'IU', label: 'Info / Updates' },
     ]
   },
@@ -171,6 +175,7 @@ const tenantSections = [
       { path: '/contracts', icon: 'CT', label: 'Contratos' },
       { path: '/reports', icon: 'RE', label: 'Relatórios' },
       { path: '/automations', icon: 'AU', label: 'Automações' },
+      { path: '/auditoria', icon: 'AD', label: 'Auditoria' },
       { path: '/settings', icon: 'CF', label: 'Configurações' },
       { path: '/info-updates', icon: 'IU', label: 'Info / Updates' },
       { path: '/integrations', icon: 'IT', label: 'Integrações' },
@@ -230,6 +235,7 @@ const iconColors = {
   'NP': 'var(--color-purple)',
   'IX': 'var(--color-green)',
   'IU': 'var(--color-cyan, #32ADE6)',
+  'AD': 'var(--color-red)',
 }
 
 // Persistencia do estado de expansao por categoria.

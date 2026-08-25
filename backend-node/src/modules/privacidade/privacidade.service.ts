@@ -192,8 +192,10 @@ export async function eliminarTitular(
     usuarioId, motivo: motivo.trim(), statusAnterior: cliente.status ?? null,
   })
 
-  // Nao ha tabela de auditoria no sistema. Ate haver, e aqui que fica QUEM
-  // eliminou dado de quem — a pergunta aparece justamente quando deu errado.
+  // QUEM eliminou dado de quem passou a ficar em `trilha_de_auditoria` desde
+  // 25/08/2026 (a rota anota o total apagado e o motivo). Este registro fica
+  // como a segunda copia: e o unico lugar que detalha o apagado TABELA A
+  // TABELA, e sobrevive a esta ser a acao que menos pode perder rastro.
   logger.warn({
     evento: 'lgpd_eliminacao_de_titular',
     tenant_id: tenantId, cliente_id: clientId, usuario_id: usuarioId,

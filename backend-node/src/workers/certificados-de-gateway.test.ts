@@ -75,14 +75,23 @@ describe('leitura da validade do certificado', () => {
   })
 
   it('certificado já vencido conta dias negativos', () => {
-    const daquiA10Dias = new Date(Date.now() + 10 * 86_400_000)
-    const dezDiasAtras = new Date(Date.now() - 10 * 86_400_000)
+    // `agora` explicito, e nao o padrao de `diasAte`.
+    //
+    // Com o padrao, este teste era CARA OU COROA: `Date.now()` aqui e o
+    // `new Date()` de dentro da funcao sao dois instantes, e bastava a virada
+    // de UM milissegundo entre eles para a conta virar 9,99... dias — que
+    // `Math.floor` transforma em 9. Passava na maquina ociosa e falhava na
+    // ocupada, sem nada ter mudado no codigo. Pego em 25/08/2026, numa suite
+    // que rodava junto com um build.
+    const agora = new Date()
+    const daquiA10Dias = new Date(agora.getTime() + 10 * 86_400_000)
+    const dezDiasAtras = new Date(agora.getTime() - 10 * 86_400_000)
 
-    expect(diasAte(daquiA10Dias)).toBe(10)
+    expect(diasAte(daquiA10Dias, agora)).toBe(10)
     // Ja venceu: o numero precisa ser NEGATIVO, e nao zero. Zero seria
     // indistinguivel de "vence hoje", e as duas situacoes pedem urgencias
     // diferentes.
-    expect(diasAte(dezDiasAtras)).toBeLessThan(0)
+    expect(diasAte(dezDiasAtras, agora)).toBeLessThan(0)
   })
 
   it('o prazo de aviso dá tempo de agendar acesso ao banco', () => {

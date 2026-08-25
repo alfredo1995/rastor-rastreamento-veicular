@@ -1767,6 +1767,50 @@ model motivos_de_acao {
   @@map("motivos_de_acao")
 }
 
+/// Quem fez o que, e quando — uma linha por acao que mudou estado.
+///
+/// `motivos_de_acao` (acima) responde SO por inativar, excluir e reativar, e
+/// so quando a tela mandou o motivo. Alterar preco, trocar credencial de
+/// gateway, dar baixa em fatura, eliminar titular pela LGPD ou disparar
+/// WhatsApp para a base inteira nao deixavam rastro nenhum no banco.
+///
+/// A decisao que define a tabela: `campos` guarda os NOMES dos campos que a
+/// requisicao trouxe, nunca o conteudo. Copiar o corpo poria credencial em
+/// texto puro numa tabela que a tela mostra, e deixaria o CPF de um titular
+/// eliminado vivo aqui depois de a empresa responder que apagou. O custo
+/// aceito e que a trilha nao diz o valor ANTERIOR.
+///
+/// Ver middleware/trilha-de-auditoria.ts.
+model trilha_de_auditoria {
+  id           BigInt   @id @default(autoincrement())
+  /// Nulo em rota publica (login, webhook, assinatura de contrato pelo link).
+  tenant_id    BigInt?
+  usuario_id   BigInt?
+  /// Congelado no momento da acao: o usuario pode ser renomeado ou desligado
+  /// depois, e a trilha tem de continuar dizendo quem era naquele dia.
+  usuario_nome String?  @db.VarChar(120)
+  perfil       String?  @db.VarChar(30)
+  metodo       String   @db.VarChar(10)
+  rota         String   @db.VarChar(200)
+  entidade     String   @db.VarChar(60)
+  registro_id  String?  @db.VarChar(40)
+  acao         String   @db.VarChar(40)
+  /// Nomes dos campos enviados, separados por virgula. NUNCA os valores.
+  campos       String?  @db.Text
+  /// Frase curta que so o modulo sabe escrever ("412 destinatarios"). Ver
+  /// `anotarNaTrilha`.
+  resumo       String?  @db.VarChar(200)
+  /// Sucesso, ou a recusa (401/403) que e evento de seguranca.
+  status_http  Int
+  ip           String?  @db.VarChar(45)
+  criado_em    DateTime
+
+  @@index([tenant_id, criado_em], map: "idx_trilha_data")
+  @@index([tenant_id, entidade, registro_id], map: "idx_trilha_registro")
+  @@index([tenant_id, usuario_id, criado_em], map: "idx_trilha_usuario")
+  @@map("trilha_de_auditoria")
+}
+
 /// Uma linha por rodada de job do agendador.
 ///
 /// Existe porque o estado do agendador vivia SO na memoria do processo: depois

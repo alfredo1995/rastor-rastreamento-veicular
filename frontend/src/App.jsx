@@ -33,6 +33,7 @@ import Chips from './pages/Chips'
 import DeviceModels from './pages/DeviceModels'
 import InstallationPoints from './pages/InstallationPoints'
 import Settings from './pages/Settings'
+import Auditoria from './pages/Auditoria'
 import Integrations from './pages/Integrations'
 import Migration from './pages/Migration'
 import Sync from './pages/Sync'
@@ -154,6 +155,7 @@ export default function App() {
         <Route path="fechamentos/tecnicos" element={<Fechamentos tipo="tecnico" title="Fechamento de Tecnicos" pageColor="orange" />} />
         <Route path="automations" element={<Automations />} />
         <Route path="settings" element={<Settings />} />
+        <Route path="auditoria" element={<Auditoria />} />
         <Route path="info-updates" element={<InfoUpdates />} />
         <Route path="integrations" element={<Integrations />} />
         {/* `api-docs` NAO tem rota de empresa desde 21/08/2026. Tirar so do

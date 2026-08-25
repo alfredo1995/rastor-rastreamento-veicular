@@ -40,6 +40,12 @@ const COLUNA_DE_PESSOA = new Set([
   'endereco', 'logradouro', 'complemento', 'bairro', 'cep',
   'latitude', 'longitude', 'assinatura', 'assinatura_nome', 'assinatura_cpf',
   'assinatura_ip', 'foto', 'arquivo', 'texto', 'data_nascimento', 'contato',
+  // `ip` e `usuario_nome` entraram com a trilha de auditoria (25/08/2026). O
+  // endereco IP identifica pessoa — e por isso que `assinatura_ip` ja estava
+  // aqui —, e a guarda so aceitou a trilha no catalogo depois de o detector
+  // enxergar as duas colunas: catalogo e detector discordando e o comeco de um
+  // levantamento que descreve outro sistema.
+  'ip', 'usuario_nome',
   'responsavel', 'usuario_plataforma', 'cliente_nome', 'comentario',
   'telefone_cliente', 'cpf_cliente', 'numero',
 ])

@@ -14,6 +14,7 @@ import { requireTenant } from '../../middleware/tenant.js'
 import { requireProfile } from '../../middleware/profile.js'
 import { success, errors } from '../../core/response.js'
 import { catalogoParaTela, dossieDoTitular, eliminarTitular } from './privacidade.service.js'
+import { anotarNaTrilha } from '../../middleware/trilha-de-auditoria.js'
 
 export const privacidadeRouter = Router()
 privacidadeRouter.use('/privacidade', requireAuth, requireTenant)
@@ -62,6 +63,13 @@ privacidadeRouter.post('/privacidade/titular/:clientId/eliminar', somenteAdmin, 
     const entrada = eliminacaoSchema.parse(req.body ?? {})
     const r = await eliminarTitular(tenantId, Number(req.params.clientId), userId, entrada.motivo)
     const apagados = Object.values(r.apagado).reduce((s, n) => s + n, 0)
+
+    // A acao mais irreversivel do sistema. A trilha registra sozinha quem e
+    // quando; o que ela nao tem como saber e QUANTO sumiu e por que — e sao
+    // essas duas coisas que uma reclamacao futura vai perguntar.
+    anotarNaTrilha(req, {
+      resumo: `${apagados} registro(s) apagado(s) — ${entrada.motivo}`,
+    })
     success(
       res, r,
       `Titular anonimizado. ${apagados} registro(s) apagado(s). ` +

@@ -68,6 +68,8 @@ import { agendaRouter } from './modules/agenda/agenda.routes.js'
 import { npsPublicRouter, npsRouter } from './modules/nps/nps.routes.js'
 import { referralsPublicRouter, referralsRouter } from './modules/referrals/referrals.routes.js'
 import { registrarMotivoDaAcao } from './middleware/motivo-da-acao.js'
+import { registrarNaTrilha } from './middleware/trilha-de-auditoria.js'
+import { auditoriaRouter } from './modules/auditoria/auditoria.routes.js'
 
 export function createApp(): express.Express {
   const app = express()
@@ -107,6 +109,14 @@ export function createApp(): express.Express {
 
   // Todas as rotas vivem sob /api (mesmo prefixo do PHP atual)
   const api = express.Router()
+
+  // A trilha de auditoria entra ANTES de tudo, inclusive das rotas publicas.
+  // As tres perguntas mais caras de uma auditoria acontecem sem sessao no
+  // painel: quem TENTOU entrar, quem assinou o contrato pelo link e qual
+  // webhook marcou a fatura como paga. Ela so olha metodo que muda estado e
+  // grava depois da resposta. Ver middleware/trilha-de-auditoria.ts.
+  api.use(registrarNaTrilha)
+
   api.use(healthRouter)
   // Rotas publicas (sem auth) - DEVEM vir antes dos middlewares de auth
   api.use(contractsPublicRouter)  // /contracts/sign/:token (GET + POST)
@@ -164,6 +174,7 @@ export function createApp(): express.Express {
   api.use(automationsRouter)          // /automations/* (jobs cron-like)
   api.use(whatsappRouter)             // /whatsapp/{status,qrcode,send,send-media,history,massa}
   api.use(privacidadeRouter)          // /privacidade/{catalogo,titular/:id}
+  api.use(auditoriaRouter)            // /auditoria (quem fez o que, e quando)
   api.use(smsRouter)                  // /sms/{status,balance,send,send-bulk,history,:id/delivery}
   api.use(botRouter)                  // /bot/config (admin)
   api.use(platesRouter)               // /plates/{lookup,saldo}

@@ -10,6 +10,7 @@ import type { ClienteDeWhatsApp } from '../../services/whatsapp/provedor.js'
 import { WhatsAppService } from '../../services/whatsapp/whatsapp-service.js'
 import { servicoDeWhatsAppDoTenant } from '../../workers/fila-whatsapp.js'
 import { massaSchema, dispararEmMassa } from './whatsapp.massa.js'
+import { anotarNaTrilha } from '../../middleware/trilha-de-auditoria.js'
 
 export const whatsappRouter = Router()
 whatsappRouter.use('/whatsapp', requireAuth, requireTenant, requireProfile('admin'))
@@ -58,6 +59,18 @@ whatsappRouter.post('/whatsapp/massa', async (req, res, next) => {
     const usuarioId = (req as { auth?: { userId?: number } }).auth?.userId ?? 0
     const entrada = massaSchema.parse(req.body ?? {})
     const r = await dispararEmMassa(tenantId, usuarioId, entrada)
+
+    // A trilha ve so a requisicao, e as duas chamadas desta rota sao a MESMA
+    // requisicao: previa e disparo de verdade so diferem por `confirmar`.
+    // Sem esta anotacao, o dia em que alguem perguntar "quem mandou mensagem
+    // para a base inteira" a trilha responderia "alguem chamou /whatsapp/massa"
+    // — sem dizer se saiu mensagem e para quantos.
+    anotarNaTrilha(req, {
+      resumo: r.confirmado
+        ? `${r.enfileiradas} destinatario(s) — publico "${entrada.publico}"`
+        : `apenas previa (${r.destinatarios} destinatarios), nada enfileirado`,
+    })
+
     success(
       res, r,
       r.confirmado

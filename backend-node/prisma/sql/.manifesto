@@ -25,6 +25,8 @@
 2026-08-21-last-positions-indice-que-nao-serve.sql
 2026-08-21-precos-planos-e-pacotes.sql
 2026-08-21-vehicles-indices-em-duplicidade.sql
+2026-08-25-trilha-de-auditoria-mariadb.sql
+2026-08-25-trilha-de-auditoria.sql
 antes-do-push/01-vehicles-sem-placa-deixa-de-ser-gerada.sql
 antes-do-push/02-precos-unico-de-referencia.sql
 repetiveis/01-email-sem-diferenciar-maiuscula.sql

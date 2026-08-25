@@ -178,9 +178,10 @@ export async function dispararEmMassa(
     })),
   })
 
-  // Nao ha tabela de auditoria no sistema (ver memory/SESSAO.md). Ate haver,
-  // o registro estruturado e o unico lugar onde fica QUEM mandou mensagem para
-  // a base inteira — e essa pergunta aparece justamente quando deu errado.
+  // QUEM mandou mensagem para a base inteira passou a ficar em
+  // `trilha_de_auditoria` desde 25/08/2026 (a rota anota quantos entraram na
+  // fila). Este registro continua porque traz o que a trilha nao guarda: os
+  // descartados, que sao a explicacao de "por que fulano nao recebeu".
   logger.warn({
     evento: 'whatsapp_massa',
     tenant_id: tenantId,

@@ -282,6 +282,28 @@ export const CATALOGO: TabelaComDadoPessoal[] = [
     segue_o_cliente: false,
   },
   {
+    tabela: 'trilha_de_auditoria',
+    titular: 'Usuario do painel (funcionario)',
+    papel: 'controlador',
+    base_legal: 'legitimo_interesse',
+    finalidade: 'Provar quem fez cada acao que mudou dado, e de qual endereco.',
+    campos: ['usuario_nome', 'ip'],
+    retencao_dias: 0,
+    sugestao:
+      'Nao menos de 6 meses — e o prazo que o Marco Civil (art. 15) exige de ' +
+      'registro de acesso a aplicacao. 24 meses cobre o ciclo em que ainda se ' +
+      'discute uma cobranca ou uma exclusao.',
+    // Nao segue o cliente, e isto NAO e esquecimento: a trilha registra a
+    // propria eliminacao do titular. Apaga-la junto destruiria a prova de que
+    // a empresa cumpriu o pedido — exatamente quando ela precisa dessa prova.
+    segue_o_cliente: false,
+    atencao:
+      'A trilha guarda NOME DE CAMPO, nunca valor (ver middleware/trilha-de-auditoria.ts). ' +
+      'Por isso ela nao vira uma segunda copia do cadastro e nao sobrevive ao CPF de um ' +
+      'titular eliminado: o que resta e "alterou cpf_cnpj do cliente 12", sem o numero. ' +
+      'Quem mexer nisto para gravar o corpo da requisicao quebra as duas coisas de uma vez.',
+  },
+  {
     tabela: 'installers',
     titular: 'Instalador (funcionario ou prestador)',
     papel: 'operador',

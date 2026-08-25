@@ -4,7 +4,199 @@ description: Estado da conversa, mudancas recentes, proximos passos pendentes. A
 type: project
 ---
 
-# Sessao 2026-08-24 (tarde) - A OS de campo, comparada com o sistema do Wiliam
+# Sessao 2026-08-25 - A trilha de auditoria, e o que ela recusa guardar
+
+## O pedido
+
+"prossiga". O que estava no topo da fila era a ausencia que a propria sessao
+anterior tinha escrito:
+
+> E uma ausencia estrutural que nao e de hoje, mas pesa mais depois desta
+> sessao: **nao existe trilha de auditoria.** "Quem alterou isto" nao tem
+> resposta, e agora eliminar titular, disparar em massa e dar baixa manual sao
+> botoes na tela.
+
+## O que existia, e por que nenhum dos dois era uma trilha
+
+| O que | O que cobre |
+|---|---|
+| `motivos_de_acao` (19/08) | so inativar, excluir e reativar — e so quando a tela mandou o motivo |
+| `client_status_history` | so o ciclo de vida do cliente |
+
+Alterar preco, trocar credencial de gateway, dar baixa em fatura, eliminar
+titular pela LGPD ou disparar WhatsApp para a base inteira **nao deixavam
+rastro nenhum no banco**.
+
+Dois desses saiam por `logger.warn`, e o codigo dizia isso por escrito — "Nao
+ha tabela de auditoria no sistema. Ate haver, e aqui que fica QUEM eliminou
+dado de quem". Registro de container nao e trilha: ninguem consulta, nao da
+para filtrar por pessoa, e ele some no primeiro `docker compose down -v`.
+
+## A decisao que define a tabela: NOME de campo, nunca valor
+
+A trilha guarda QUAIS campos a requisicao trouxe, e nao o que havia neles.
+Gravar o corpo teria dois efeitos, os dois ruins:
+
+1. `PUT /integrations` carrega `api_key`, `senha` e `token`. Eles vivem
+   CIFRADOS em `tenant_integrations`; copiar o corpo os deixaria em texto puro
+   numa tabela que a tela de Auditoria mostra. **A tabela criada para vigiar
+   seria a maior brecha do sistema.**
+2. `PUT /clients/12` carrega CPF, telefone e endereco. A eliminacao de titular
+   — entregue ontem — anonimiza `clients` e deixaria intacta a copia do CPF
+   aqui: a empresa responderia "apagamos" com o dado ainda no banco.
+
+O custo esta escrito no codigo, na tela e no catalogo LGPD: **a trilha nao diz
+o valor anterior.** Ela responde "Fulano alterou `valor_mensal` do plano 3 as
+14:02", nao "de 90 para 120". Versionar o antes exigiria exatamente a copia que
+os dois itens acima recusam. Quando o valor antigo importar, ele tem de ser
+guardado pela tabela do proprio modulo, com nome e finalidade proprios.
+
+## O que entra, e o que fica de fora
+
+- so metodo que muda estado — GET viraria log de navegacao e enterraria a acao
+- sucesso sempre
+- falha **so em 401 e 403**: recusa de permissao e evento de seguranca; 404 e
+  422 sao erro de digitacao e encheriam a trilha de ruido
+- `auth/refresh` e `notifications` ficam de fora: disparam sozinhos
+
+## Um middleware, montado antes ate das rotas publicas
+
+Pelo mesmo motivo de `motivo-da-acao.ts`: 60+ modulos, e trilha que depende de
+alguem lembrar de chama-la nasce com buraco na proxima rota nova.
+
+Ele entra antes das rotas publicas porque as tres perguntas mais caras de uma
+auditoria acontecem sem sessao no painel: **quem tentou entrar**, **quem
+assinou o contrato pelo link** e **qual webhook marcou a fatura como paga**.
+
+## O login precisou de tres linhas a mais
+
+`/auth/login` e publico: nao ha `req.auth` quando o gravador roda, e o evento
+mais consultado de qualquer auditoria entraria anonimo. A rota anota a
+identidade depois que a senha confere (`anotarNaTrilha`).
+
+Na tentativa NEGADA fica so o e-mail digitado, e de proposito: atribuir a
+empresa pelo e-mail seria acreditar no texto que quem tentou entrar escreveu, e
+passaria a mostrar, na tela de uma empresa, tentativa dirigida a outra.
+
+## A guarda que nao e de comportamento
+
+O gravador nao e chamado por rota nenhuma — o que faz ele cobrir tudo e a
+POSICAO dele em `app.ts`. Movido para baixo por um `api.use` acrescentado no
+lugar errado, login, webhook e assinatura saem da trilha **sem nada quebrar**:
+as rotas continuam respondendo 200 e a unica diferenca e o silencio.
+
+Por isso ha uma guarda de TEXTO sobre `app.ts`, alem dos testes de efeito.
+
+## Duas guardas existentes pegaram coisa nesta entrega
+
+- **A guarda da LGPD me reprovou, e estava certa.** Declarei a trilha no
+  catalogo e o detector de "coluna com cara de pessoa" nao a enxergava:
+  `usuario_nome` e `ip` nao estavam na lista. Catalogo e detector discordando e
+  o comeco de um levantamento que descreve outro sistema — as duas colunas
+  entraram no detector, e `ip` ja devia estar la desde `assinatura_ip`.
+- **Um teste que era CARA OU COROA apareceu de raspao.** Em
+  `certificados-de-gateway.test.ts`, `diasAte(daquiA10Dias)` usava o `agora`
+  padrao da funcao: `Date.now()` do teste e o `new Date()` de dentro sao dois
+  instantes, e um milissegundo de diferenca virava 9,99... dias, que
+  `Math.floor` transforma em 9. Passava na maquina ociosa e falhou nesta, que
+  rodava a suite junto de um build. Nao tem a ver com a trilha; foi a suite
+  cheia que o revelou. Corrigido com `agora` explicito.
+
+## O limite, dito na cara
+
+- **valor anterior nao existe** (ver acima)
+- **tentativa de login negada nasce sem empresa** — so o master a ve
+- **a trilha cresce para sempre**: `retencao_dias: 0` no catalogo LGPD
+  significa "nao apaga". O prazo sugerido esta escrito la (nao menos de 6
+  meses, Marco Civil art. 15), e liga-lo e decisao do dono — apagar trilha e
+  irreversivel e destroi justamente a prova de quem apagou.
+
+## Verificacao
+
+- **83 arquivos, 1169 testes, verde** (620s local, PostgreSQL em
+  `localhost:55432`). 14 novos, sendo o principal a prova de que o valor
+  enviado nao aparece em NENHUMA coluna da linha gravada.
+- `tsc --noEmit` limpo; lint **0 erros / 207 avisos**, no teto exato.
+- Antes do deploy: os 270 `.ts` da VPS batiam byte a byte com o `archive` do
+  HEAD — ninguem tinha publicado nada por fora.
+
+## Achado de raspao, que continua em aberto
+
+A LGPD de ontem **nao tem tela nenhuma**: `/privacidade/catalogo`,
+`/privacidade/titular/:id` e a eliminacao existem so por `curl` — nao ha uma
+linha com "privacidade" em `frontend/src`. E o mesmo defeito de "rota orfa" que
+a entrega das 14:59 de ontem foi corrigir, criado no mesmo dia por outra
+entrega. Nao foi feito aqui para nao misturar duas coisas no mesmo commit.
+
+---
+
+# 24 de agosto de 2026 — o dia inteiro, em seis entregas
+
+Diario do dia (artefato):
+https://claude.ai/code/artifact/5d4ecd84-4130-47c2-940b-1fdcce97354d
+
+| Hora | Entrega | Commit |
+|---|---|---|
+| 12:15 | A ordem de servico de campo passa a existir | `c9c4f72` `ab80205` |
+| 13:33 | "Bloqueio" deixa de significar tres coisas | `4bbfeb1` |
+| 14:18 | Foto e assinatura no app — **so chega com build novo** | `54f1b32` |
+| 14:59 | Rotas orfas ganham tela; "Atrasadas" para de mentir | `22841c2` |
+| 15:28 | Exportar planilha em 21 telas + disparo em massa | `37b08f0` |
+| 16:37 | LGPD: levantamento como codigo, direitos do titular | `e2036ba` |
+| 17:40 | Os 26 parametros orfaos | `9a01fae` `b5b209c` |
+
+17 commits na sessao, 75 arquivos, 1155 testes verdes (134 novos), lint 0 erros
+e 207 avisos — o teto baixou de 208.
+
+## O fio que ligou o dia inteiro
+
+**Parametro, tela ou promessa que EXISTIA no cadastro e nao valia nada na
+pratica.** Comecou com tres (`exigir_checklist`, `minimo_fotos`,
+`exigir_assinatura_cliente`, que a empresa configurava e a conclusao de OS
+ignorava), virou 26 quando a guarda foi generalizada, e terminou com a regra
+que fecha o assunto — em "A licao que vale mais que os 26", mais abaixo.
+
+Vale para o resto do dia tambem: o cartao "Atrasadas" mostrando zero com 26
+vencidas, o "Desbloquear" que o worker ignorava, o `{telefone}` que nunca
+casava com `{numero}`. **Tela que existe nao prova comportamento que
+acontece** — foi o que a comparacao com o sistema antigo revelou, e o que
+guiou as seis entregas.
+
+## Estado ao fim do dia
+
+Tudo empurrado para o GitHub — o reflog mostra os pushes do usuario ao longo
+do dia; local e origem iguais em `3f8aaab`.
+
+Producao conferida depois da ultima publicacao: painel e API 200, quatro
+conteineres saudaveis, vigia ok, disco 11%, vizinhos do host de pe. As duas
+que mais importavam, porque sao o que as entregas novas poderiam ter mexido em
+dado real sem ninguem pedir: **zero faturas criadas sozinhas** e **zero prazos
+de retencao ativos**.
+
+## O que espera decisao, e nao falta de tempo
+
+- **Build do app** com a captura nova. O toque na tela e a unica parte que nao
+  deu para exercitar daqui.
+- **Historico de rota** le tabela que ninguem escreve. Ligar e decisao de
+  volume E retencao ao mesmo tempo: ~290 mil linhas por dia. Mais facil nao
+  comecar a acumular do que apagar depois.
+- **Corte de motor** nao tem tela por decisao sua. Se mudar de ideia, precisa
+  junto do catalogo de comando por modelo de rastreador, que o legado tem.
+- **Assinaturas em Cobrancas e saldo de placa**: da para construir, mas eu
+  entregaria sem ter visto funcionar uma vez (tabela vazia, token nao
+  configurado).
+- **Revisao juridica** da minuta de politica de privacidade — voce pediu para
+  pular, e fica registrado que a politica publicada e a promessa pela qual se
+  responde.
+
+E uma ausencia estrutural que nao e de hoje, mas pesa mais depois desta
+sessao: **nao existe trilha de auditoria.** "Quem alterou isto" nao tem
+resposta, e agora eliminar titular, disparar em massa e dar baixa manual sao
+botoes na tela.
+
+---
+
+# Sessao 2026-08-24 (tarde) - o pedido, e a comparacao com o sistema do Wiliam
 
 ## O pedido
 

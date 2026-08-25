@@ -18,6 +18,7 @@ import { prisma } from '../../config/database.js'
 import { requireAuth } from '../../middleware/auth.js'
 import { requireTenant } from '../../middleware/tenant.js'
 import { requireProfile } from '../../middleware/profile.js'
+import { anotarNaTrilha } from '../../middleware/trilha-de-auditoria.js'
 import { success, errors } from '../../core/response.js'
 import * as svc from './cobrancas.service.js'
 import { registroParaTela } from '../../services/billing/registro.js'
@@ -249,6 +250,15 @@ cobrancasRouter.post(
         formaPagamento: input.forma_pagamento,
         observacao: input.observacao,
         usuarioId: BigInt(usuarioId),
+      })
+
+      // O valor e a forma nao entram na trilha sozinhos: ela guarda NOME de
+      // campo, nunca conteudo (ver middleware/trilha-de-auditoria.ts). Numa
+      // baixa manual, porem, o valor E a acao — "deu baixa de quanto" e a
+      // primeira pergunta. Aqui nao ha risco: e valor de fatura, nao dado de
+      // pessoa nem credencial.
+      anotarNaTrilha(req, {
+        resumo: `R$ ${input.valor.toFixed(2)} por ${input.forma_pagamento}`,
       })
 
       const aviso = r.diferenca === 0

@@ -7,6 +7,7 @@ import { errors } from '../../core/response.js'
 import { prisma } from '../../config/database.js'
 import { rateLimit, clearRateLimit } from '../../core/security.js'
 import { ipDoCliente } from '../../core/ip-do-cliente.js'
+import { anotarNaTrilha } from '../../middleware/trilha-de-auditoria.js'
 
 const loginSchema = z.object({
   email: z.string().email(),
@@ -39,6 +40,21 @@ export const login: RequestHandler = async (req, res, next) => {
     }
 
     const result = await authService.login({ email: input.email, senha: input.senha, ip })
+
+    // Sem isto o login entra na trilha ANONIMO: `/auth/login` e rota publica,
+    // entao nao ha `req.auth` quando o gravador roda, e o evento mais
+    // consultado de qualquer auditoria ("quem entrou, e de onde") ficaria sem
+    // dono e sem empresa. Ver middleware/trilha-de-auditoria.ts.
+    //
+    // So no sucesso: na tentativa negada o sistema nao sabe quem tentou, e
+    // atribuir a empresa pelo e-mail digitado seria acreditar no que o
+    // atacante escreveu. Ali fica so o e-mail, como tentativa.
+    anotarNaTrilha(req, {
+      tenantId: result.tenant_id,
+      usuarioId: result.user.id,
+      usuarioNome: result.user.nome,
+      resumo: `entrou: ${result.user.email}`,
+    })
 
     // Login valido zera os contadores: quem sabe a senha nao deve ser punido
     // por tentativas anteriores (proprias ou de terceiros no mesmo IP).

@@ -371,6 +371,45 @@ rastor-v1/
 
 ## Historico de Versoes
 
+### v6.8.0 (2026-08-25) - "Quem alterou isto" passa a ter resposta
+
+- **Nao havia trilha de auditoria.** Havia dois pedacos, e nenhum dos dois era
+  uma: `motivos_de_acao` cobre so inativar/excluir/reativar, e so quando a tela
+  manda o motivo; `client_status_history` cobre so o ciclo de vida do cliente.
+  Alterar preco, trocar credencial de gateway, dar baixa em fatura, eliminar
+  titular pela LGPD ou disparar WhatsApp para a base inteira **nao deixavam
+  rastro nenhum no banco** — os dois ultimos saiam por `logger.warn`, que some
+  no primeiro `docker compose down -v`.
+- **`trilha_de_auditoria` + `middleware/trilha-de-auditoria.ts`**, montado
+  ANTES ate das rotas publicas: as tres perguntas mais caras de uma auditoria
+  acontecem sem sessao no painel — quem TENTOU entrar, quem assinou o contrato
+  pelo link, e qual webhook marcou a fatura como paga.
+- **A decisao que define a tabela: `campos` guarda NOME de campo, nunca valor.**
+  Copiar o corpo poria `api_key`/`senha` (que vivem cifradas) em texto puro numa
+  tabela que a tela mostra, e deixaria o CPF de um titular eliminado pela LGPD
+  vivo aqui depois de a empresa responder que apagou. **O custo, dito na cara: a
+  trilha nao diz o valor ANTERIOR.**
+- **So o que muda estado.** GET viraria log de navegacao. Sucesso sempre; falha
+  so em 401/403, que e evento de seguranca — 404 e 422 sao erro de digitacao.
+- **O login anota a identidade de dentro do handler** (`anotarNaTrilha`): a rota
+  e publica e o evento mais consultado da trilha entraria anonimo. Tentativa
+  NEGADA guarda so o e-mail digitado — atribuir empresa pelo e-mail seria
+  acreditar no que quem tentou entrar escreveu.
+- **Guarda de TEXTO sobre `app.ts`**, alem dos testes de efeito: o gravador nao
+  e chamado por rota nenhuma, e o que o faz cobrir tudo e a POSICAO dele.
+  Movido para baixo, login e webhook saem da trilha **sem nada quebrar**.
+- **Tela `/auditoria`** (admin da empresa e master), com filtros vindos do que
+  EXISTE na trilha, exportacao e o limite escrito na propria tela. A trilha
+  nasceu junto da tela de proposito — tabela que so se consulta por `psql` nao
+  e prestacao de contas.
+- **A guarda da LGPD reprovou a primeira versao, e estava certa**: `ip` e
+  `usuario_nome` nao estavam no detector de coluna de pessoa. Catalogo e
+  detector discordando e o comeco de um levantamento que descreve outro sistema.
+- **Um teste que era cara ou coroa** apareceu de raspao:
+  `diasAte(daquiA10Dias)` sem `agora` explicito virava 9 quando um milissegundo
+  passava entre as duas leituras de relogio. Passava na maquina ociosa.
+- Suite: 83 arquivos, 1169 testes, verde. Lint: 0 erros, 207 avisos.
+
 ### v6.7.0 (2026-08-23) - Os quatro gateways saem do papel
 
 - **Efi, Mercado Pago, Cora e Banco Inter agora tem adaptador.** Cada um
