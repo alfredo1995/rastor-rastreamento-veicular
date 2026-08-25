@@ -9,7 +9,7 @@ type: reference
 ## URLs
 
 - **Painel produção:** https://painel.rastor.com.br
-- **GitHub:** https://github.com/s5willianmax-design/rastor-v1 (privado)
+- **GitHub:** https://github.com/alfredo1995/rastor-rastreamento-veicular (privado)
 - **VPS:** root@169.58.49.81 (`tec.trackmax.com.br`, Ubuntu 24.04) — alias
   `ssh rastor-tec`. Producao mudou de servidor em 14/08/2026; 161.97.163.168
   (Contabo) NAO serve mais o painel. Detalhes em [[vps_acesso]].

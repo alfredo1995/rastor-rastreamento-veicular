@@ -32,6 +32,7 @@ import { certificadosVencendo, DIAS_DE_AVISO } from './certificados-de-gateway.j
 // novo — dando alarme falso justamente onde o alarme precisa ser confiavel.
 import { diagnosticarIntegracao } from '../modules/integrations/integrations.routes.js'
 import { configDaPlataforma } from '../services/email/email-service.js'
+import { servidoresDeEmailQuebrados } from './conferir-email.js'
 
 /**
  * `critico` quebra invariante e derruba a rota de saude para 503 — e o que um
@@ -319,6 +320,32 @@ const VERIFICACOES: Verificacao[] = [
     detalhe: (n) =>
       `${n} integracao(oes) marcada(s) como ATIVA sem os campos obrigatorios. Ela aparece ` +
       `configurada na tela e nao envia nada. Abra Integracoes e veja a coluna que diz o que falta.`,
+  },
+  {
+    nome: 'email_nao_autentica',
+    gravidade: 'aviso',
+    /**
+     * O servidor de e-mail esta cadastrado, completo — e recusando a conexao.
+     *
+     * As duas verificacoes acima enxergam AUSENCIA: empresa sem servidor, e
+     * campo obrigatorio em branco. Nenhuma delas ve o caso que aparece depois
+     * que o sistema ja esta funcionando — senha trocada no provedor, conta
+     * suspensa, IP bloqueado por reputacao, ou simplesmente `secure` marcado na
+     * porta errada. Nesse estado a tela diz "configurado", as duas guardas
+     * ficam em zero, e nenhum e-mail sai.
+     *
+     * Uma conexao por SERVIDOR distinto, uma vez por dia. Ver
+     * `workers/conferir-email.ts` para as duas decisoes e o ponto cego.
+     *
+     * `aviso`, e nao `critico`: nada esta corrompido e ninguem resolve isto de
+     * madrugada — a acao e falar com o provedor. Mesmo criterio do certificado
+     * de gateway vencendo.
+     */
+    contar: () => servidoresDeEmailQuebrados(),
+    detalhe: (n) =>
+      `${n} servidor(es) de e-mail recusando a conexao. As empresas que dependem dele nao ` +
+      `estao avisando ninguem — e nada mais no sistema acusa isso, porque falha de envio nao ` +
+      `derruba a operacao. Procure 'email_nao_autentica' no log para o motivo que o servidor deu.`,
   },
   {
     nome: 'posicoes_paradas',

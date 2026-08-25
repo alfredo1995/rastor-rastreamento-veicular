@@ -371,6 +371,39 @@ rastor-v1/
 
 ## Historico de Versoes
 
+### v6.8.3 (2026-08-25) - O e-mail ainda autentica? A pergunta que so a conexao responde
+
+- **As guardas de e-mail enxergavam AUSENCIA, nao RECUSA.** `empresa_sem_smtp` e
+  `integracao_ativa_incompleta` acusam servidor faltando e campo em branco. O
+  caso que aparece depois que o sistema esta funcionando — senha trocada no
+  provedor, conta suspensa, IP bloqueado por reputacao, `secure` na porta
+  errada — passa pelas duas: a tela diz "configurado", as guardas ficam em
+  ZERO, e nenhum e-mail sai.
+- Provado no mesmo dia: com `secure` marcado na 587, tudo preenchido e o vigia
+  limpo, nada saia.
+- **`workers/conferir-email.ts`** abre a conexao de verdade e acusa quem
+  recusou, **com o motivo que o servidor deu** — "recusou" sem o texto do
+  provedor manda o operador adivinhar entre senha, conta e reputacao.
+- **Uma conexao por SERVIDOR, e nao por empresa**: com o servidor da
+  plataforma, todas as empresas usam a mesma conta, e conferir uma a uma
+  abriria N autenticacoes identicas ao mesmo relay — que e, para o provedor,
+  indistinguivel de abuso.
+- **Uma vez por dia**, e nao a cada rodada do vigia (10 min): 144
+  autenticacoes diarias sem nada a enviar e o padrao de quem testa credencial,
+  e alguns provedores bloqueiam por isso. O intervalo vive em memoria e zera no
+  restart, de proposito — deploy e quando a configuracao muda.
+- **Timeout de 20s por conexao**: servidor que aceita a porta e nao responde ao
+  handshake penduraria a rodada inteira, e as outras seis verificacoes parariam
+  junto.
+- **A identidade do servidor nao carrega a senha** (`host:porta:modo:usuario`).
+  Ela vai para log e para a mensagem do alerta; uma impressao com a senha
+  acabaria no primeiro `console.log` de alguem. Ha teste so para isso.
+- **O ponto cego, escrito no codigo**: se o canal de aviso for o proprio
+  e-mail, o alerta de "o e-mail parou" nao sai. Por isso o Telegram existe ao
+  lado, e por isso o defeito tambem aparece na rota de saude, que um monitor
+  externo le sem depender de nenhum dos dois.
+- Suite: 85 arquivos, 1184 testes, verde.
+
 ### v6.8.2 (2026-08-25) - Um servidor de e-mail para todas as empresas
 
 - **Nenhuma empresa tinha SMTP, e nenhum e-mail jamais saiu** — com

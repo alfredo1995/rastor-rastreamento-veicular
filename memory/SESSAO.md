@@ -155,6 +155,67 @@ Errar para os dois lados custa, e isso ficou escrito no codigo: numero MENOR
 que a fila devolve o IP de um proxy seu (o defeito); numero MAIOR volta a valer
 o que o CLIENTE escreveu no cabecalho, e o rate limit deixa de existir.
 
+## SMTP e WhatsApp — o pedido da tarde
+
+O levantamento respondeu antes de qualquer codigo: **nenhuma das duas empresas
+tinha SMTP**, `whatsapp_history` estava em ZERO, as filas vazias. A unica
+integracao de WhatsApp existia — e estava na **RASTOR Demo**, o sandbox, e nao
+na APOLLOSAT, que e quem opera. **O ERP de cobranca nunca falou com um
+cliente.**
+
+Movida para a APOLLOSAT (backup em `_bkp_integracao_3_25ago`). Registro
+honesto: por SQL direto, entao essa mudanca **nao aparece na trilha** — ela so
+ve o que passa pela API.
+
+### Um erro meu, corrigido no meio do caminho
+
+Afirmei que a integracao de WhatsApp estava inutilizavel por ter a `url` em
+branco. **Errado**: no ZapMax a URL e fixa e nao se preenche, e o proprio
+criterio do sistema (`diagnosticarIntegracao`) considerava aquela linha
+completa. Eu tinha lido metade da regra — o mesmo tipo de erro que o comentario
+daquela funcao ja descreve, cometido por quem o leu.
+
+### O servidor de e-mail passou a ser um so
+
+O pedido foi "esse gate para todas as empresas". Repetir a linha em cada uma
+poria a MESMA senha em N lugares — e no dia da rotacao a empresa esquecida para
+de enviar **sem sintoma**, porque o sintoma e silencio.
+
+As variaveis certas ja existiam: `SMTP_HOST/PORT/USER/PASS/FROM` serviam ao
+alerta do vigia para a equipe — e **nunca tinham sido preenchidas**, entao
+aquele canal tambem nunca funcionou. Uma configuracao resolveu os dois.
+
+A linha da empresa sempre ganha; linha INCOMPLETA nao cai no servidor da
+plataforma (o e-mail sairia por outro remetente e ninguem entenderia por que);
+`secure` sai da PORTA, sem campo proprio; `SMTP_PASS` aceita `ENC:`.
+
+### Dois defeitos que a primeira configuracao real revelou
+
+- **`secure` marcado na porta 587.** Da `wrong version number`, que parece erro
+  de senha e nao e. Foi o que motivou tirar o campo do servidor da plataforma.
+- **O cache de conexao ignorava `secure`.** Desmarcar a caixa e testar de novo
+  repetia o erro IDENTICO, porque host, porta, usuario e senha nao mudaram e o
+  transporter velho voltava. O desfecho natural seria concluir que o servidor
+  esta errado com a configuracao ja certa. O comentario logo acima da chave
+  descrevia esse risco para a SENHA — e esqueceu o campo que mais se erra.
+
+### A guarda que faltava, e que o "vigia limpo" denunciou
+
+Depois de configurar, o vigia deu **7 verificacoes em zero** — com o e-mail
+sem funcionar. `empresa_sem_smtp` e `integracao_ativa_incompleta` enxergam
+AUSENCIA; nenhuma ve RECUSA. `workers/conferir-email.ts` abre a conexao de
+verdade, uma vez por dia, uma por SERVIDOR distinto (nao por empresa: todas
+compartilham a conta da plataforma, e N autenticacoes identicas por dia sao,
+para o provedor, indistinguiveis de abuso).
+
+### O que ficou com o dono
+
+A senha do relay. Nao escrevo credencial em arquivo — e o `.env` da VPS e o
+unico lugar onde ela cabe cifrada. Ela foi colada em texto puro na conversa;
+vale trocar quando der. O `memory/reference_credenciais.md` do repositorio
+tambem nao serve: **e versionado**, e senha ali vai para o GitHub e fica no
+historico para sempre.
+
 ## Achado de raspao, que continua em aberto
 
 A LGPD de ontem **nao tem tela nenhuma**: `/privacidade/catalogo`,

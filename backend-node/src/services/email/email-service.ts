@@ -176,6 +176,28 @@ async function loadConfig(tenantId: bigint): Promise<SmtpConfig | null> {
   return (await carregarConfig(tenantId)).cfg
 }
 
+/**
+ * A configuracao que VALE para esta empresa — a dela ou a da plataforma.
+ *
+ * Exportada para quem precisa saber POR QUAL servidor o e-mail sairia sem
+ * mandar nada: a conferencia diaria (`workers/conferir-email.ts`) usa isto para
+ * agrupar as empresas por servidor e abrir UMA conexao por servidor distinto,
+ * em vez de uma por empresa.
+ */
+export function configuracaoEfetiva(tenantId: bigint): Promise<DiagnosticoSmtp> {
+  return carregarConfig(tenantId)
+}
+
+/**
+ * Identidade do servidor, para saber que duas empresas usam o MESMO.
+ *
+ * Sem a senha: ela nao distingue servidor, e uma impressao que a carrega
+ * acabaria em log de diagnostico no primeiro `console.log` de alguem.
+ */
+export function identidadeDoServidor(cfg: SmtpConfig): string {
+  return `${cfg.host}:${cfg.port}:${cfg.secure ? 'tls' : 'starttls'}:${cfg.user}`
+}
+
 const transporterCache = new Map<string, Transporter>()
 
 export async function getTransporter(tenantId: bigint): Promise<{ transporter: Transporter; from: string } | null> {
