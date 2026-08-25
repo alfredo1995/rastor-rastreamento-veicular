@@ -371,6 +371,63 @@ rastor-v1/
 
 ## Historico de Versoes
 
+### v6.8.8 (2026-08-25) - O modelo de contrato, e a prova de que ele preenche
+
+- **`contract_templates` = 0 e `contracts` = 0 em producao.** Sem modelo nao ha
+  o que gerar, e a pagina publica de assinatura entregue na v6.8.4 nao tinha o
+  que mostrar. O dono forneceu um modelo generico multiempresa (626 linhas); a
+  entrega o adapta ao sistema e o grava.
+- **Cada `[MARCADOR]` virou `{variavel}`.** Onze marcadores de empresa
+  (`[RAZAO SOCIAL DA CONTRATADA]`, `[COMARCA/UF]`, `[SITE]`...) passaram a ler
+  o Cadastro da Empresa. A diferenca nao e cosmetica: marcador substituido a
+  mao CONGELA o dado no dia em que alguem editou o modelo, e corrigir o CNPJ na
+  tela nao mudaria o CNPJ do contrato — o defeito exato que a v6.3.0 corrigiu
+  quando descobriu que a mesma empresa vivia em duas tabelas.
+- **Quatro numeros que ja eram parametro deixaram de ser fixos**: aviso previo
+  (13.1 e 13.2), multa e juros de atraso (12.4). Contrato dizendo 2% e a tela
+  dizendo outra coisa sao duas verdades sobre a mesma cobranca.
+- **O Termo de Adesao se preenche sozinho**: nome, CPF/CNPJ, endereco,
+  telefone, e-mail, placa, chassi, marca/modelo, ano, cor, mensalidade, forma
+  de pagamento e dia de vencimento. O que a negociacao decide — modalidade do
+  equipamento, plano, valores por item — **continua em branco de proposito**:
+  preencher com palpite e pior que a linha vazia.
+- **As secoes de instrucao sairam.** O modelo trazia um "guia de
+  personalizacao" e "notas" explicando, em voz alta, por que clausulas do
+  modelo ANTIGO eram abusivas (multa de 10% nula pelo CDC, multa de fidelidade
+  de 100%, mencao a crime na cobranca). Leitura util para quem monta o
+  contrato, constrangedora dentro do documento que o cliente assina.
+- **`[INDICE]` virou IPCA** — e isso e escolha, nao traducao: e o indice
+  oficial de inflacao ao consumidor e o mais usado em servico continuado no
+  varejo. Fica dito aqui em vez de decidido em silencio.
+- **O texto mora em `prisma/modelos/contrato-rastreamento.md`, fora do seed.**
+  Contrato de 575 linhas dentro de um `.mjs` viraria uma string que o `git
+  diff` mostra como UMA linha; em arquivo proprio, cada clausula alterada
+  aparece sozinha na revisao — o minimo para um documento que alguem assina.
+- **`referencia`, e nao `nome`, identifica o modelo do seed** (mesma escolha do
+  `seed-precos.mjs`): o nome e o que a empresa ve e pode renomear, e casar por
+  nome criaria um segundo modelo a cada renomeacao.
+- **O seed avisa quais campos do cadastro estao em BRANCO.**
+  `variaveisDaEmpresa` devolve string vazia para parametro nao preenchido — nao
+  lanca e nao avisa —, e "multa moratoria de %" e clausula quebrada num
+  documento com valor juridico.
+- **Provado contra producao, sem gravar contrato nenhum**: substituicao com
+  cliente e veiculo reais, **zero variaveis sem substituir**, foro resolvido
+  para PRESIDENTE PRUDENTE. E o aviso do seed se confirmou: a clausula 17.11
+  sai como `Encarregado: **** — ****`, porque a APOLLOSAT nao preencheu o
+  encarregado da LGPD.
+- **Guarda nova (`modelo-padrao.test.ts`)**: toda `{variavel}` do modelo tem de
+  existir na geracao — a troca e um `split().join()`, e o que ela nao conhece
+  fica LITERAL no contrato assinado. As chaves sao lidas das TRES fontes de
+  codigo (rota, apelidos de empresa e catalogo), e nao de lista escrita a mao —
+  que foi como `variaveisDaEmpresa` ja envelheceu uma vez. Cobra tambem que
+  nenhum colchete sobre, que as secoes de instrucao nao voltem, e que a
+  clausula "isto NAO e seguro" continue no texto: e a defesa central deste
+  contrato, e a confusao mais cara do setor.
+- **Ainda falta o botao.** `POST /contracts/:id/generate` e `.../send-whatsapp`
+  seguem sem tela (declarados em `SEM_TELA_AINDA`): o modelo existe e a
+  geracao funciona, mas pelo painel ninguem consegue gerar nem enviar.
+- Suite: 91 arquivos, 1227 testes, verde. Lint: 0 erros, 207 avisos.
+
 ### v6.8.7 (2026-08-25) - A regua de cobranca passa a existir, desligada
 
 - **`dunning_rules` = 0 em producao.** Nao era esquecimento de codigo: a regua

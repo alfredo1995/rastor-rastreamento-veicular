@@ -6,6 +6,53 @@ type: project
 
 # Sessao 2026-08-25 (fim de tarde) - as 46 orfas, e a guarda cega pela terceira vez
 
+## O modelo de contrato (pedido do fim do dia)
+
+O dono enviou um modelo generico multiempresa (626 linhas, `.docx` + `.md`)
+para usar como base. `contract_templates` = 0 e `contracts` = 0 em producao:
+sem modelo, a pagina de assinatura entregue hoje nao tinha o que mostrar.
+
+### As tres decisoes de adaptacao
+
+1. **Marcador vira variavel, nao texto.** Substituir `[RAZAO SOCIAL]` a mao
+   CONGELA o dado no dia da edicao — e corrigir o CNPJ na tela nao mudaria o
+   CNPJ do contrato. E o defeito que a v6.3.0 corrigiu ao descobrir que a mesma
+   empresa vivia em duas tabelas; repeti-lo aqui seria de graca.
+2. **Quatro numeros que ja eram parametro deixaram de ser fixos**: aviso previo,
+   multa e juros de atraso. Contrato dizendo 2% e a tela dizendo outra coisa
+   sao duas verdades sobre a mesma cobranca.
+3. **`[INDICE]` virou IPCA**, e isso e escolha — nao traducao. Fica registrado
+   em vez de decidido em silencio.
+
+O que a negociacao decide (modalidade do equipamento, plano, valores por item)
+**continua em branco**: preencher com palpite e pior que a linha vazia.
+
+### O que a prova em producao mostrou
+
+Substituicao com cliente e veiculo REAIS, sem gravar contrato nenhum (gerar e
+ato comercial, e cada geracao cria um link de assinatura valido):
+
+    SOBROU sem substituir: nenhuma
+    foro -> PRESIDENTE PRUDENTE
+    BURACO: 17.11 Encarregado (DPO): **** — ****
+
+O ultimo confirma o aviso que o seed ja dava: `variaveisDaEmpresa` devolve
+string VAZIA para parametro nao preenchido, sem lancar e sem avisar. Num
+documento com valor juridico, "multa moratoria de %" e clausula quebrada — e o
+defeito so aparece quando o cliente le.
+
+### O que a guarda nao pega, e quem pega
+
+`modelo-padrao.test.ts` pega variavel INEXISTENTE (que ficaria literal no
+contrato assinado). Variavel que existe e esta VAZIA ela nao pega, e nem
+poderia: depende do cadastro de cada empresa. Quem avisa e o proprio seed, ao
+gravar, imprimindo a lista de campos em branco.
+
+### Ainda falta o botao
+
+`POST /contracts/:id/generate` e `.../send-whatsapp` seguem sem tela. O modelo
+existe, a geracao funciona — e pelo painel ninguem consegue gerar nem enviar.
+
 ## A regua de cobranca (pedido do fim do dia)
 
 "cria a regua de cobranca". Levantei tres fatos antes de perguntar, e dois
