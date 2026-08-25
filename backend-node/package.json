@@ -21,6 +21,7 @@
     "db:migrar": "node prisma/migrar.mjs",
     "db:semear": "node prisma/seed-base.mjs",
     "db:semear:demo": "node prisma/seed-demo.mjs",
+    "db:semear:regua": "node prisma/seed-regua.mjs",
     "prisma:pull": "prisma db pull",
     "prisma:generate": "prisma generate",
     "map-modules": "node tools/map-modules.mjs"

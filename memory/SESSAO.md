@@ -6,6 +6,46 @@ type: project
 
 # Sessao 2026-08-25 (fim de tarde) - as 46 orfas, e a guarda cega pela terceira vez
 
+## A regua de cobranca (pedido do fim do dia)
+
+"cria a regua de cobranca". Levantei tres fatos antes de perguntar, e dois
+mudaram a resposta:
+
+- **`TRACKING_SOMENTE_LEITURA=true`** em producao: a acao `bloquear` falharia
+  SEMPRE. O passo de suspensao entrou desligado por isso, antes mesmo de
+  qualquer consideracao sobre o cliente.
+- **So WhatsApp tem integracao** na APOLLOSAT (o e-mail sai pelo servidor da
+  plataforma). SMS ficou de fora: canal nao configurado falha toda vez.
+- **O agendador roda a regua sozinho, com `dry_run: false`**, para toda empresa
+  com `ativo = 1`. Regua ligada manda mensagem de verdade para cliente real.
+
+O dono escolheu a cadencia padrao do setor (D-3, D0, D+1, D+5 por WhatsApp;
+D+10 por e-mail; D+15 e D+20 avisando da suspensao com prazo), com o bloqueio
+criado desligado e a **regua nascendo desligada**.
+
+### Por que seed, e nao SQL nem tela
+
+`prisma/seed-regua.mjs`, no padrao do `seed-precos.mjs`: cadencia de cobranca
+muda, entao delta SQL (que e historico) nao serve. E por SQL solto a decisao
+nao ficaria registrada em lugar nenhum — foi o que aconteceu ao mover a
+integracao de WhatsApp ontem, que **nao aparece na trilha**.
+
+Duas recusas escritas no proprio seed: reexecutar **nao desliga o que alguem
+ligou** (`ativo` fica fora do `update`), e empresa com regua PROPRIA nao e
+tocada — sobrescrever seria trocar a politica de cobranca de um negocio a
+partir de um script.
+
+### A guarda que faltava
+
+`renderMessage` devolve a chave CRUA quando a variavel nao existe. Nao lanca,
+nao avisa, nao registra: uma letra trocada vira "Ola, {cliete_nome}!" no
+WhatsApp de 110 pessoas. Ja aconteceu aqui com `{telefone}` contra `{numero}`.
+
+`regua-padrao.test.ts` le o SEED como texto — copiar os textos criaria duas
+verdades, e o teste seguiria verde sobre a mensagem velha. Cobra tambem que a
+regua e o bloqueio nascam desligados: transformar a decisao em acidente passa a
+exigir mudar o teste junto.
+
 ## O pedido
 
 "contrato e asaas nao vai ter por enquanto... ataque o numero 2, os orfaos."

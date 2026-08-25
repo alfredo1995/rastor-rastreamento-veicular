@@ -371,6 +371,45 @@ rastor-v1/
 
 ## Historico de Versoes
 
+### v6.8.7 (2026-08-25) - A regua de cobranca passa a existir, desligada
+
+- **`dunning_rules` = 0 em producao.** Nao era esquecimento de codigo: a regua
+  ACONTECE com o cliente final — manda WhatsApp, manda e-mail e pode suspender
+  o rastreamento —, e "quando avisar, quando bloquear, por qual canal" e
+  decisao comercial. Ela nasce agora porque o dono decidiu, e
+  `prisma/seed-regua.mjs` registra QUAL decisao foi.
+- **Cadencia escolhida** (padrao do setor): D-3, D0, D+1, D+5 por WhatsApp;
+  **D+10 por e-mail**, que e o primeiro toque com cara de cobranca formal e o
+  que deixa prova escrita; D+15 e D+20 avisando da suspensao, com o prazo dito.
+- **Tres fatos foram levantados ANTES de perguntar, e dois mudaram a resposta:**
+  - `TRACKING_SOMENTE_LEITURA=true` no `.env` de producao — a acao `bloquear`
+    **falharia sempre**, e passo que so sabe falhar ensina a ignorar o
+    historico. O passo de suspensao entrou **desligado**.
+  - a APOLLOSAT so tem integracao de **WhatsApp** ativa (o e-mail sai pelo
+    servidor da plataforma). **SMS ficou de fora**: canal nao configurado falha
+    toda vez.
+  - o agendador roda a regua sozinho, com `dry_run: false`, para toda empresa
+    com `ativo = 1`. Regua ligada manda mensagem **de verdade**.
+- **A regua nasce DESLIGADA**, e o seed diz isso na saida. Como nao ha nenhuma
+  fatura no sistema, nada dispararia hoje de qualquer forma — mas assim a
+  primeira fatura criada nao vira mensagem sem alguem ter lido os textos.
+- **Reexecutar o seed NAO desliga o que alguem ligou.** `ativo` fica de fora do
+  `update`, na regua e nos passos: ligar pela tela e uma decisao, e um script
+  nao a desfaz pelas costas. E empresa que ja montou regua PROPRIA (outro nome)
+  nao e tocada — sobrescrever seria trocar a politica de cobranca de um negocio
+  a partir de um script.
+- **Guarda nova (`regua-padrao.test.ts`): toda `{variavel}` das mensagens tem
+  de existir.** `renderMessage` devolve a chave CRUA quando ela nao existe —
+  nao lanca, nao avisa, nao registra. Uma letra trocada vira
+  "Ola, {cliete_nome}!" no WhatsApp de 110 pessoas. Ja aconteceu aqui, com
+  `{telefone}` contra `{numero}`.
+- A guarda le o SEED como texto, e nao uma copia dos textos: copia criaria duas
+  verdades, e o teste seguiria verde sobre a mensagem velha. Ela tambem cobra
+  que a regua e o passo de bloqueio **nasçam desligados** — transformar a
+  decisao em acidente exigiria mudar o teste junto. Exercitada: com
+  `{cliete_nome}` plantado, reprova.
+- Suite: 90 arquivos, 1222 testes, verde. Lint: 0 erros, 207 avisos.
+
 ### v6.8.6 (2026-08-25) - As 46 rotas que nenhuma tela chamava
 
 - **A guarda de ontem media a coisa errada, e por isso nao achou nada.** Ela
