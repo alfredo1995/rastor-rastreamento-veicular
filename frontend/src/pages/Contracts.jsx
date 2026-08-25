@@ -1,6 +1,8 @@
-import { useState, useRef } from 'react'
+import { useState, useRef, useEffect, useCallback } from 'react'
+import GerarContrato from '../components/GerarContrato'
 import PageSizeSelect from '../components/PageSizeSelect'
 import useCrud from '../hooks/useCrud'
+import api from '../services/api'
 
 const templateVars = [
   { group: 'Cliente', vars: [
@@ -77,6 +79,35 @@ export default function Contracts() {
   const [selectedTemplate, setSelectedTemplate] = useState(null)
   const [showVarsPanel, setShowVarsPanel] = useState(true)
   const [uploadMsg, setUploadMsg] = useState('')
+
+  /**
+   * Gerar e acompanhar — o meio do fluxo, que não existia.
+   *
+   * A tela cuidava de MODELOS e parava aí. `POST /contracts/:id/generate` e
+   * `.../send-whatsapp` existiam desde a v4.3 sem nenhuma tela, e
+   * `GET /contracts/signed` também: dava para gerar por `curl` e não dava para
+   * ver o que tinha sido gerado. Achados em 25/08/2026 pela guarda de contrato
+   * de rotas.
+   */
+  const [gerandoDe, setGerandoDe] = useState(null)
+  const [emitidos, setEmitidos] = useState([])
+  const [carregandoEmitidos, setCarregandoEmitidos] = useState(false)
+  const [filtroEmitidos, setFiltroEmitidos] = useState('')
+
+  const carregarEmitidos = useCallback(async () => {
+    setCarregandoEmitidos(true)
+    try {
+      const params = filtroEmitidos ? { status: filtroEmitidos } : {}
+      const r = await api.get('/contracts/signed', { params })
+      setEmitidos(r.data.data || [])
+    } catch {
+      setEmitidos([])
+    } finally {
+      setCarregandoEmitidos(false)
+    }
+  }, [filtroEmitidos])
+
+  useEffect(() => { if (view === 'emitidos') carregarEmitidos() }, [view, carregarEmitidos])
   const textareaRef = useRef(null)
   const fileInputRef = useRef(null)
   const searchTimer = useRef(null)
@@ -377,7 +408,12 @@ export default function Contracts() {
       <div>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
           <h1 className="app-page-title" style={{ marginBottom: 0 }}>Modelos de Contrato</h1>
-          <button className="ios-btn ios-btn-primary" onClick={openCreate}>+ Novo Modelo</button>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button className="ios-btn ios-btn-secondary" onClick={() => setView('emitidos')}>
+              Contratos emitidos
+            </button>
+            <button className="ios-btn ios-btn-primary" onClick={openCreate}>+ Novo Modelo</button>
+          </div>
         </div>
 
         <div className="ios-search">
@@ -432,6 +468,12 @@ export default function Contracts() {
                   )}
 
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    {/* Primeiro da fila porque é a ação que o modelo existe
+                        para servir: as outras cuidam do modelo, esta produz o
+                        contrato de um cliente. */}
+                    <button style={toolBtn('var(--color-green)')} onClick={() => setGerandoDe(item)}>
+                      Gerar contrato
+                    </button>
                     <button style={toolBtn('var(--color-blue)')} onClick={() => openEdit(item)}>Editar</button>
                     <button style={toolBtn('var(--color-green)')} onClick={() => { setSelectedTemplate(item); setView('preview') }}>Visualizar</button>
                     <button style={toolBtn('var(--color-purple)')} onClick={() => { setSelectedTemplate(item); setView('analyze') }}>Analisar</button>
@@ -446,6 +488,10 @@ export default function Contracts() {
           </div>
         )}
 
+        {gerandoDe && (
+          <GerarContrato modelo={gerandoDe} aoFechar={() => setGerandoDe(null)} />
+        )}
+
         {crud.meta && crud.meta.total > 0 && (
           <div className="ios-pagination">
             <span>{crud.meta.from}-{crud.meta.to} de {crud.meta.total}</span>
@@ -456,6 +502,104 @@ export default function Contracts() {
                 <button className="ios-pagination-btn" disabled={crud.meta.current_page >= crud.meta.last_page} onClick={() => crud.setPage(crud.meta.current_page + 1)}>Próximo</button>
               </>)}
             </div>
+          </div>
+        )}
+      </div>
+    )
+  }
+
+  // ===================== EMITIDOS VIEW =====================
+  //
+  // `GET /contracts/signed` existia e nenhuma tela o chamava. Sem ele, gerar
+  // um contrato era um ato sem retorno: ninguem via o que tinha sido gerado,
+  // se o cliente assinou, nem quando o link expira.
+  if (view === 'emitidos') {
+    const quando = (d) => (d ? new Date(d).toLocaleDateString('pt-BR') : '—')
+    const venceu = (c) => c.status !== 'assinado' && c.expires_at && new Date(c.expires_at) < new Date()
+
+    return (
+      <div>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20, gap: 12, flexWrap: 'wrap' }}>
+          <h1 className="app-page-title" style={{ marginBottom: 0 }}>Contratos emitidos</h1>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <select
+              value={filtroEmitidos}
+              onChange={(e) => setFiltroEmitidos(e.target.value)}
+              style={{ padding: '8px 12px', borderRadius: 10, border: '1px solid var(--color-separator)', fontSize: 14 }}
+            >
+              <option value="">Todos</option>
+              <option value="pendente">Pendentes</option>
+              <option value="assinado">Assinados</option>
+            </select>
+            <button className="ios-btn ios-btn-secondary" onClick={() => setView('list')}>Voltar</button>
+          </div>
+        </div>
+
+        {carregandoEmitidos ? (
+          <div className="ios-loading"><div className="ios-spinner" /></div>
+        ) : emitidos.length === 0 ? (
+          <div style={cardStyle}>
+            <div style={{ textAlign: 'center', padding: 40 }}>
+              <div style={{ fontSize: 16, fontWeight: 600, marginBottom: 6 }}>Nenhum contrato emitido</div>
+              <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
+                Use "Gerar contrato" num modelo para produzir o primeiro.
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div style={cardStyle}>
+            <table className="ios-table">
+              <thead>
+                <tr>
+                  <th>#</th><th>Cliente</th><th>Modelo</th><th>Situação</th>
+                  <th>Gerado em</th><th>Assinado por</th><th></th>
+                </tr>
+              </thead>
+              <tbody>
+                {emitidos.map((c) => (
+                  <tr key={c.id}>
+                    <td>{c.id}</td>
+                    <td style={{ fontWeight: 600 }}>{c.client_nome || `Cliente ${c.client_id}`}</td>
+                    <td style={{ fontSize: 13 }}>{c.template_nome || '—'}</td>
+                    <td style={{ whiteSpace: 'nowrap' }}>
+                      {c.status === 'assinado' ? (
+                        <span style={{ color: 'var(--color-green)', fontWeight: 600 }}>assinado</span>
+                      ) : venceu(c) ? (
+                        // Vencido e pendente sao situacoes diferentes: o
+                        // primeiro nao tem mais como ser assinado, e mostrar
+                        // os dois como "pendente" faria alguem esperar por uma
+                        // assinatura que nao pode acontecer.
+                        <span style={{ color: 'var(--color-red)', fontWeight: 600 }}>link expirado</span>
+                      ) : (
+                        <span style={{ color: 'var(--color-orange)', fontWeight: 600 }}>aguardando</span>
+                      )}
+                    </td>
+                    <td style={{ whiteSpace: 'nowrap' }}>{quando(c.created_at)}</td>
+                    <td style={{ fontSize: 13 }}>
+                      {c.assinatura_nome || '—'}
+                      {c.assinado_em && (
+                        <div style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>
+                          {quando(c.assinado_em)}
+                        </div>
+                      )}
+                    </td>
+                    <td style={{ whiteSpace: 'nowrap' }}>
+                      {c.token && (
+                        <a
+                          className="ios-btn ios-btn-secondary ios-btn-sm"
+                          href={`/portal/contrato/${c.token}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          style={{ textDecoration: 'none' }}
+                        >
+                          Abrir
+                        </a>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         )}
       </div>

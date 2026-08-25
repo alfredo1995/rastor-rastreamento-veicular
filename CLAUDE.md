@@ -371,6 +371,41 @@ rastor-v1/
 
 ## Historico de Versoes
 
+### v6.8.9 (2026-08-25) - Gerar e enviar contrato: o meio do fluxo
+
+- **O RASTOR tinha as duas pontas do contrato e nao tinha o meio.** Modelo em
+  Gestao › Contratos de um lado, pagina publica de assinatura do outro, e
+  nenhuma tela entre os dois: `POST /contracts/:id/generate` e
+  `.../send-whatsapp` existiam desde a **v4.3** sem nada que os chamasse. A
+  pagina de assinatura so era alcancavel por um link que ninguem conseguia
+  produzir — e o banco confirmava, com `contracts` = 0.
+- **`components/GerarContrato.jsx`**: escolhe o cliente, gera, mostra o link e
+  enfileira o envio na MESMA janela. Duas telas separadas produziriam contratos
+  gerados e nunca enviados — que e o mesmo que nao ter gerado, com a diferenca
+  de haver um link de assinatura vivo por ai.
+- **Um cliente de cada vez, sem geracao em lote.** Cada contrato e um documento
+  que alguem assina; "gerar para todos" produziria 110 links vivos sem ninguem
+  ter conferido um sequer.
+- **A tela diz ENFILEIRADO, e nao enviado.** `send-whatsapp` grava em
+  `whatsapp_queue`; quem envia e o worker `fila-whatsapp`, a cada 30s
+  (conferido rodando em producao). Escrever "enviado" seria prometer o que esta
+  tela nao viu acontecer — e aponta para o historico, que e onde o envio de
+  verdade aparece.
+- **Cliente sem e-mail vira AVISO, nao impedimento.** O contrato pode ir por
+  WhatsApp, mas a clausula 2ª promete a entrega dos documentos por e-mail —
+  quem gera precisa saber antes, nao depois.
+- **`GET /contracts/signed` ganhou tela junto.** Sem ela, gerar era um ato sem
+  retorno: ninguem via o que foi gerado, se o cliente assinou, nem quando o
+  link expira. **Vencido e pendente aparecem diferentes**: mostrar os dois como
+  "aguardando" faria alguem esperar por uma assinatura que nao pode mais
+  acontecer.
+- **A guarda cobrou a saida da excecao sozinha.** `GET /contracts/signed`
+  estava em `SEM_TELA_AINDA` desde a manha ("adiado pelo dono"); ao ganhar
+  tela, o teste `o que esta em SEM_TELA_AINDA ainda nao tem tela` REPROVOU e
+  obrigou a tirar a linha. E exatamente o que a lista existe para fazer:
+  excecao que vence nao vira comentario velho.
+- Suite: 91 arquivos, 1227 testes, verde. Lint: 0 erros, 207 avisos.
+
 ### v6.8.8 (2026-08-25) - O modelo de contrato, e a prova de que ele preenche
 
 - **`contract_templates` = 0 e `contracts` = 0 em producao.** Sem modelo nao ha

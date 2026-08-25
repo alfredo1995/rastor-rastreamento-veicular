@@ -70,13 +70,10 @@ const SEM_TELA_AINDA: Record<string, string> = {
   'POST /cobrancas/assinaturas/:id/cancelar': 'aguarda credencial de gateway',
   'GET /cobrancas/assinaturas': 'aguarda credencial de gateway',
 
-  // ── Contrato: adiado pelo dono em 25/08/2026 ──
-  // `generate` e `send-whatsapp` ja tinham tela? Nao — e por isso `signed`
-  // tambem nao faz sentido ainda: listar contratos assinados quando nao ha
-  // como GERAR nem ENVIAR um seria uma tela que so sabe dizer "nenhum".
-  // O banco confirma: `contracts` = 0 em producao.
-  'GET /contracts/signed':
-    'modulo de contrato adiado pelo dono (25/08/2026); gerar e enviar tambem nao tem tela, entao listar assinados mostraria sempre vazio',
+  // O contrato SAIU desta lista em 25/08/2026, no mesmo dia em que entrou: o
+  // dono mudou de ideia, forneceu o modelo, e `generate`, `send-whatsapp` e
+  // `signed` ganharam tela. A guarda cobrou a saida sozinha — a excecao venceu
+  // e o teste reprovou, que e exatamente o que a lista existe para fazer.
 
   // ── Sincronizacao granular: implementacao DUPLICADA ──
   // As duas fazem, cada uma por conta propria, um pedaco do que

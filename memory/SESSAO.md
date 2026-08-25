@@ -6,6 +6,39 @@ type: project
 
 # Sessao 2026-08-25 (fim de tarde) - as 46 orfas, e a guarda cega pela terceira vez
 
+## O botao de gerar e enviar contrato
+
+O pedido veio logo depois do modelo: sem gerar e enviar, o modelo e a pagina de
+assinatura nao se encontram.
+
+O que existia: `generate` e `send-whatsapp` desde a **v4.3**, sem tela, e
+`GET /contracts/signed` idem. Gerar dava por `curl`; ver o que foi gerado, nao
+dava de jeito nenhum.
+
+Tres decisoes:
+
+1. **Gerar e enviar na mesma janela.** Separados, produziriam contrato gerado e
+   nunca enviado — pior que nao gerar, porque fica um link de assinatura vivo.
+2. **Um cliente por vez.** "Gerar para todos" criaria 110 links vivos sem
+   ninguem ter conferido um.
+3. **A tela diz ENFILEIRADO.** `send-whatsapp` grava em `whatsapp_queue`; o
+   worker envia a cada 30s (conferido rodando em producao). Dizer "enviado"
+   seria prometer o que a tela nao viu.
+
+### A guarda cobrou sozinha
+
+`GET /contracts/signed` estava em `SEM_TELA_AINDA` desde a manha do mesmo dia.
+Ao ganhar tela, o teste "o que esta na lista ainda nao tem tela" REPROVOU e
+obrigou a tirar a linha. Excecao que vence nao vira comentario velho — foi para
+isso que aquele segundo teste existe.
+
+### O que NAO fiz, e por que
+
+Nao gerei contrato para cliente real em producao para "provar o fluxo". O
+cliente mais antigo da APOLLOSAT e uma prefeitura, e gerar criaria um link de
+assinatura vivo para ela. A prova foi feita no tenant RASTOR Demo, que existe
+como sandbox.
+
 ## O modelo de contrato (pedido do fim do dia)
 
 O dono enviou um modelo generico multiempresa (626 linhas, `.docx` + `.md`)
