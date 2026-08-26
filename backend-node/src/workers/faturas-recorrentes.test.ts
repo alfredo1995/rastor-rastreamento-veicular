@@ -4,18 +4,25 @@
  * ─── O defeito que este arquivo impede ────────────────────────────────
  *
  * A consulta do worker seleciona cliente por `valor_mensal > 0` e, ate
- * 26/08/2026, NUNCA leu `clients.periodicidade`. Em producao, 12 dos clientes
- * com valor estao marcados como `anual`, e para eles `valor_mensal` guarda o
- * valor do ANO — a aritmetica de uma prefeitura confirma:
- * R$ 28.000 / 40 veiculos / 12 = R$ 58,33/mes, o mesmo que os clientes de um
- * veiculo pagam.
+ * 26/08/2026, NUNCA leu `clients.periodicidade`. Gerava mensal para todo
+ * mundo — inclusive para quem e anual, cujo `valor_mensal` guarda o valor do
+ * ANO. Cobraria DOZE VEZES o devido, todo mes, dos maiores clientes da base.
+ * Foi por isso que o worker nasceu desligado.
  *
- * Ligado como estava, o worker geraria fatura mensal do valor anual, todo mes,
- * para os maiores clientes da base. Foi por isso que ele nasceu desligado.
+ * ─── A decisao, tomada pelo dono em 26/08/2026 ────────────────────────
  *
- * A correcao nao ESCOLHE a regra do cliente anual — isso e decisao comercial,
- * e as duas leituras sao defensaveis. Ela impede o palpite: quem o worker nao
- * sabe faturar sai sem cobranca e COM registro.
+ * **Cliente anual recebe UMA fatura por ano** — e nao doze de um doze avos.
+ * A escolha vive na JANELA da consulta: quem e anual so volta a ser faturado
+ * depois de 12 meses. Com a janela mensal aplicada ao anual, a fatura de
+ * janeiro nao excluiria o cliente em fevereiro, e sairia uma por MES.
+ *
+ * ─── E a limpeza de dado que veio junto ───────────────────────────────
+ *
+ * A tese "anual => valor_mensal e o valor do ano" so fechava para UM cliente
+ * (a prefeitura: 28.000 / 40 veiculos / 12 = R$ 58,33/veiculo/mes). Nos outros
+ * cinco produzia R$ 1,94 por veiculo/mes numa frota de doze — eles estavam com
+ * a PERIODICIDADE errada, e foram corrigidos para mensal. Restou um unico
+ * cliente anual com valor na base.
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
@@ -61,16 +68,37 @@ beforeEach(() => {
 })
 
 describe('faturas recorrentes e periodicidade', () => {
-  it('NAO gera fatura para cliente anual — o defeito de 26/08/2026', async () => {
+  it('GERA para cliente anual — uma fatura, do valor do ano', async () => {
+    // Decisao do dono em 26/08/2026: cliente anual recebe UMA fatura por ano.
+    // A consulta e quem garante o "por ano" (janela de 12 meses); aqui se
+    // prova que ele deixou de ser pulado e que o valor sai inteiro.
     prismaFalso.$queryRaw.mockResolvedValue([cliente(1n, 28000, 'anual')])
 
     const r = await gerarFaturasDoTenant(2, { manual: true })
 
-    // O ponto inteiro: antes desta guarda, sairia uma fatura de R$ 28.000
-    // TODO MES para um contrato que vale R$ 28.000 no ANO.
-    expect(prismaFalso.invoices.create).not.toHaveBeenCalled()
-    expect(r.geradas).toBe(0)
-    expect(r.adiados_por_periodicidade).toEqual({ anual: 1 })
+    expect(r.geradas).toBe(1)
+    expect(prismaFalso.invoices.create.mock.calls[0][0].data.valor).toBe(28000)
+    expect(r.adiados_por_periodicidade).toBeUndefined()
+  })
+
+  it('a JANELA do anual e de 12 meses, e a do mensal e o mes corrente', async () => {
+    // Esta e a diferenca que impede a cobranca doze vezes: com a janela mensal
+    // aplicada ao anual, a fatura de janeiro nao excluiria o cliente em
+    // fevereiro, e sairia uma de R$ 28.000 por MES.
+    prismaFalso.$queryRaw.mockResolvedValue([])
+    await gerarFaturasDoTenant(2, { manual: true })
+
+    // O SQL e montado por template tag: os valores viajam no array de
+    // parametros. Confere-se que HA duas datas de corte, e que a do anual e
+    // cerca de um ano mais velha que a do mensal.
+    const params = prismaFalso.$queryRaw.mock.calls[0].slice(1).flat()
+    const datas = params.filter((p: unknown): p is Date => p instanceof Date)
+    expect(datas.length, 'a consulta precisa de duas datas de corte').toBeGreaterThanOrEqual(2)
+
+    const [maisVelha, maisNova] = [...datas].sort((a, b) => a.getTime() - b.getTime())
+    const meses = (maisNova!.getFullYear() - maisVelha!.getFullYear()) * 12
+      + (maisNova!.getMonth() - maisVelha!.getMonth())
+    expect(meses, 'a janela do anual deve recuar ~12 meses').toBeGreaterThanOrEqual(11)
   })
 
   it('gera normalmente para mensal, vazio e nulo', async () => {
@@ -107,16 +135,18 @@ describe('faturas recorrentes e periodicidade', () => {
     prismaFalso.$queryRaw.mockResolvedValue([
       cliente(1n, 100, ' ANUAL '),
       cliente(2n, 100, ' Mensal'),
+      cliente(3n, 100, ' TRIMESTRAL '),
     ])
 
     const r = await gerarFaturasDoTenant(2, { manual: true })
 
-    expect(r.geradas).toBe(1)
-    expect(r.adiados_por_periodicidade).toEqual({ anual: 1 })
+    // Anual e mensal geram; trimestral continua fora, com a marca normalizada.
+    expect(r.geradas).toBe(2)
+    expect(r.adiados_por_periodicidade).toEqual({ trimestral: 1 })
   })
 
   it('AVISA quem ficou sem fatura — silencio aqui e receita que nao entra', async () => {
-    prismaFalso.$queryRaw.mockResolvedValue([cliente(1n, 28000, 'anual')])
+    prismaFalso.$queryRaw.mockResolvedValue([cliente(1n, 28000, 'trimestral')])
 
     await gerarFaturasDoTenant(2, { manual: true })
 
@@ -124,6 +154,6 @@ describe('faturas recorrentes e periodicidade', () => {
     // cobrados. Precisa aparecer para alguem.
     const aviso = avisos.find((a) => a.evento === 'faturas_adiadas_por_periodicidade')
     expect(aviso).toBeDefined()
-    expect(aviso?.adiados).toEqual({ anual: 1 })
+    expect(aviso?.adiados).toEqual({ trimestral: 1 })
   })
 })

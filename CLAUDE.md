@@ -371,6 +371,58 @@ rastor-v1/
 
 ## Historico de Versoes
 
+### v6.8.18 (2026-08-26) - Cliente anual recebe UMA fatura por ano, e cinco estavam marcados errado
+
+- **A DECISAO SAIU: cliente anual recebe uma fatura por ano** — e nao doze de
+  um doze avos. As duas eram defensaveis, e por isso a escolha nao podia sair
+  do codigo. Ela vive na JANELA da consulta: quem e anual so volta a ser
+  faturado depois de 12 meses. Com a janela mensal aplicada ao anual, a fatura
+  de janeiro nao excluiria o cliente em fevereiro, e sairia uma por MES.
+
+- **A janela e de 12 meses MENOS UM DIA.** O aniversario da fatura cai no mesmo
+  dia do ano seguinte; uma janela de 12 meses exatos o excluiria por algumas
+  horas, empurrando a cobranca para o mes seguinte — todo ano um mes mais
+  tarde.
+
+- **E a medicao derrubou a premissa do proprio changelog.** A v6.8.11 afirmava
+  que, para quem esta marcado como anual, `valor_mensal` guarda o valor do ANO,
+  provando com a prefeitura: 28.000 / 40 veiculos / 12 = R$ 58,33 por
+  veiculo/mes, batendo com quem tem um veiculo so. **Isso so fecha para ela.**
+
+      cliente       valor  veic   se ANUAL           se MENSAL
+      PIRAPOZINHO   28000    40   R$ 58,33/veic/mes  R$ 700,00
+      VALDEMIR        280    12   R$  1,94           R$  23,33
+      AMIGAO          280     5   R$  4,67           R$  56,00
+      CERNE           285     5   R$  4,75           R$  57,00
+      CAPUTO          280     2   R$ 11,67           R$ 140,00
+      MARIA APAR.     300     1   R$ 25,00           R$ 300,00
+
+  Emitir fatura anual de R$ 280 para uma frota de DOZE veiculos cobraria
+  R$ 1,94 por veiculo/mes. O dono confirmou: **os 280 sao mensais.** O defeito
+  estava na periodicidade, e nao no valor.
+
+- **O sinal que denunciava**: cinco clientes com frotas de 1 a 12 veiculos
+  todos com ~R$ 280. Valor identico para frotas tao diferentes tem cara de
+  campo preenchido por padrao, nao de preco negociado.
+
+- **Corrigidos por DELTA, e nao por UPDATE solto**
+  (`2026-08-26-periodicidade-mensal-corrigida.sql`). Isto muda dado de
+  cobranca, e `trilha_de_auditoria` so grava o que passa pela API — SQL direto
+  nao deixa rastro nela. O delta e o registro: versionado, com o motivo, e
+  `schema_migrations` guarda quando rodou. Idempotente: so mexe em quem ainda
+  esta marcado como anual.
+
+- **Restou UM cliente anual com valor** na base: a prefeitura, cuja aritmetica
+  fecha.
+
+- **SEIS anuais SEM valor nao foram tocados** (ids 12, 22, 57, 81, 90, 109).
+  Nao ha valor para julgar se a marca esta certa, e mudar no escuro repetiria o
+  erro que o delta corrige. **Sao a mesma armadilha adiada**: no dia em que
+  alguem preencher o valor deles, viram fatura anual sem ninguem ter decidido.
+
+- Suite: 101 arquivos, 1314 testes, verde. Lint: 0 erros, 207 avisos.
+
+
 ### v6.8.17 (2026-08-26) - Nao se conclui uma instalacao sem ter montado o equipamento
 
 - **O DONO CORRIGIU O FLUXO, e o erro era meu.** A vistoria descrevia
