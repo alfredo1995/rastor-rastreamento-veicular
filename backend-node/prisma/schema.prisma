@@ -757,6 +757,9 @@ model service_orders {
   data_conclusao       DateTime?
   assinatura           String?   @db.VarChar(255)
   assinatura_nome      String?   @db.VarChar(150)
+  assinatura_latitude  Decimal? @db.Decimal(10, 7)
+  assinatura_longitude Decimal? @db.Decimal(10, 7)
+  assinatura_precisao_m Int?
   checklist_forma      String?   @db.VarChar(10)
   descricao_problema   String?   @db.Text
   observacoes          String?   @db.Text
@@ -787,6 +790,9 @@ model service_order_photos {
   service_order_id  BigInt    @db.UnsignedBigInt
   arquivo           String    @db.LongText
   descricao         String?   @db.VarChar(255)
+  latitude        Decimal?  @db.Decimal(10, 7)
+  longitude       Decimal?  @db.Decimal(10, 7)
+  precisao_m      Int?
   created_at        DateTime?
 
   @@index([tenant_id, service_order_id])

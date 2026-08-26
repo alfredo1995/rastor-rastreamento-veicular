@@ -5,6 +5,7 @@ import { caminhoDoAnexo, decodificarDataUrl } from './service-orders.anexos.js'
 import { enfileirarNpsSeAusente } from '../nps/nps.routes.js'
 import { paginationSchema } from '../../utils/pagination.js'
 import { success, paginated, errors } from '../../core/response.js'
+import { lerGeolocalizacao } from './geolocalizacao.js'
 
 /** Gancho de conclusao: a pesquisa de satisfacao sai daqui, e nao do service. */
 const enfileirarNps = (tenantId: number, orderId: bigint) =>
@@ -153,7 +154,8 @@ export const addPhoto: RequestHandler = async (req, res, next) => {
     const file = (req as unknown as { file?: { mimetype: string; buffer: Buffer } }).file
     if (!file) throw errors.unprocessable('Envie a imagem no campo "file".')
     const descricao = typeof req.body?.descricao === 'string' ? req.body.descricao.slice(0, 255) : null
-    const photo = await svc.anexarFoto(Number(req.params.id), tid(req), file, descricao)
+    const geo = lerGeolocalizacao(req.body as Record<string, unknown> | undefined)
+    const photo = await svc.anexarFoto(Number(req.params.id), tid(req), file, descricao, geo)
     success(res, photo, 'Foto adicionada.', 201)
   } catch (e) { next(e) }
 }
@@ -184,7 +186,8 @@ export const setAssinatura: RequestHandler = async (req, res, next) => {
     const file = (req as unknown as { file?: { mimetype: string; buffer: Buffer } }).file
     const imagem = file ?? (input.imagem ? decodificarDataUrl(input.imagem) : null)
     if (!imagem) throw errors.unprocessable('Envie a assinatura como imagem.')
-    const ordem = await svc.registrarAssinatura(Number(req.params.id), tid(req), imagem, input.nome)
+    const geo = lerGeolocalizacao(req.body as Record<string, unknown> | undefined)
+    const ordem = await svc.registrarAssinatura(Number(req.params.id), tid(req), imagem, input.nome, geo)
     success(res, ordem, 'Assinatura registrada.')
   } catch (e) { next(e) }
 }

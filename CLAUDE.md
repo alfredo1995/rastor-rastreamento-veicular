@@ -371,6 +371,85 @@ rastor-v1/
 
 ## Historico de Versoes
 
+### v6.8.15 (2026-08-26) - Onde o tecnico estava, e as ligacoes que o banco passa a garantir
+
+**GEOLOCALIZACAO DA EVIDENCIA (item 7 do plano)**
+
+- **Foto e assinatura da OS nao tinham ancora de lugar nenhuma.** Uma foto de
+  painel de carro e igual a qualquer outra foto de painel de carro: provava que
+  ALGUEM fotografou ALGO. No dia da contestacao, a empresa nao tinha o que
+  mostrar. Entraram `latitude`, `longitude` e `precisao_m` em
+  `service_order_photos`, e o trio equivalente para a assinatura em
+  `service_orders`.
+
+- **A PRECISAO ganhou coluna propria, e e o detalhe que costuma faltar.** O
+  MESMO par de numeros pode vir do GPS com 5 metros de erro ou da triangulacao
+  de antena com CINCO QUILOMETROS — os dois entram na mesma coluna e parecem
+  igualmente exatos. Com `precisao_m`, quem julga a evidencia distingue "situa
+  o tecnico no quarteirao" de "situa o tecnico na cidade".
+
+- **O codigo nao promete mais do que tem**: sao os numeros que o APARELHO DO
+  TECNICO informou. Nao sao prova — o servidor nao verifica, e celular em modo
+  de desenvolvedor mente coordenada. Servem para o caso honesto (reconstruir o
+  atendimento) e para o desatento, que e o comum: OS fechada do escritorio.
+
+- **Nulo e aceito; invalido nao.** Aparelho em subsolo, permissao negada ou app
+  antigo continuam podendo anexar foto — recusar trocaria evidencia fraca por
+  evidencia nenhuma. Mas **(0, 0) e RECUSADO**: fica no Golfo da Guine e e o
+  que aparelho sem sinal devolve; aceitar poria a frota no Atlantico parecendo
+  dado bom. Meio par tambem e recusado — uma coluna cheia e outra vazia nao
+  localiza nada e parece completa.
+
+- `DECIMAL(10,7)`, e nao float: sete casas dao ~1 cm e decimal nao acumula o
+  erro binario que faria a mesma coordenada voltar diferente do banco.
+
+**CHAVES ESTRANGEIRAS (item 8 do plano)**
+
+- **Eram 3 em 76 tabelas.** Veiculo→cliente, montagem→rastreador,
+  fatura→cliente, pagamento→fatura: nada garantido pelo banco. **Nenhum orfao
+  existia em producao** — 14 pares conferidos, todos em zero —, ou seja, a
+  disciplina de codigo tinha funcionado. As FKs sao o cinto para quando ela
+  falhar. Foram criadas **14**.
+
+- **O `ON DELETE` saiu do que o codigo REALMENTE apaga**, levantado antes de
+  escrever qualquer constraint — FK muda comportamento de exclusao, e havia
+  telas de delete funcionando:
+  - `CASCADE` para filho que so existe por causa do pai e cujo pai o codigo
+    apaga (montagem, vinculo de geocerca, itens/fotos/checklist de OS, passos
+    da regua);
+  - `SET NULL` para vinculo opcional (chip da montagem);
+  - `RESTRICT` para o que envolve DINHEIRO ou POSSE (cliente com veiculo,
+    fatura ou contrato; fatura com pagamento). Na pratica nunca dispara, porque
+    o sistema INATIVA cliente em vez de apagar — mas se alguem escrever esse
+    delete, o banco recusa em vez de obedecer.
+
+- **Duas ficaram de FORA de proposito, e ha teste cobrando que continuem
+  fora**: `devices.device_model_id` e `contracts.template_id`. O codigo APAGA
+  modelo de rastreador e modelo de contrato pela tela, e um `RESTRICT` ali
+  barraria fluxo que funciona hoje. Antes de cria-las e preciso decidir o que
+  acontece com os filhos.
+
+- **FK simples NAO protege multi-tenancy**: `vehicles.client_id → clients`
+  aceita cliente de OUTRA empresa. Isso segue sendo trabalho do codigo, e tem
+  suite propria. Escrito no arquivo da migracao para ninguem confundir as duas
+  coisas.
+
+- **Sobre indices**: os existentes sao compostos comecando por `tenant_id`, e o
+  PostgreSQL nao os usa para checar FK ao apagar o pai — a coluna lider nao
+  bate. Irrelevante com 403 montagens e zero ordens; registrado para o dia em
+  que `position_history` crescer.
+
+- **A guarda afirma sobre o SCHEMA EM USO, e nao sobre o arquivo de migracao**:
+  migracao que nao rodou nao protege nada, e este projeto ja instalou banco sem
+  metade dos deltas por rodar so o `db push`. Ela cobra tambem o `ON DELETE` de
+  cada uma — FK certa com acao errada e pior que FK nenhuma.
+
+- **A prova de que nada quebrou**: suite completa verde COM as 14 FKs
+  aplicadas. Era o risco real do item, e nao a criacao em si.
+
+- **O que falta do item 7**: o PDF do contrato. Exige dependencia nova em
+  producao (nao ha nenhuma lib de PDF no projeto), e por isso nao entrou junto.
+
 ### v6.8.14 (2026-08-26) - A ativacao comercial passa a existir, e quem decidiu foi o contrato
 
 - **A Ruptura 1 da vistoria fechada.** `concluir()` gravava status, avisava o

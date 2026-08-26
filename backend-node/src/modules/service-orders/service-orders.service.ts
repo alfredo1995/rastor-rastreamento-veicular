@@ -12,6 +12,7 @@ import {
   type FormaDoVeiculo,
 } from './checklist.catalogo.js'
 import { ativarPelaConclusaoDaOs } from './ativacao-comercial.js'
+import { type Geolocalizacao } from './geolocalizacao.js'
 
 const FILLABLE = [
   'tipo_servico', 'client_id', 'vehicle_id', 'device_id', 'installer_id',
@@ -615,7 +616,8 @@ export async function anexarFoto(
   orderId: number,
   tenantId: number,
   file: ArquivoRecebido,
-  descricao?: string | null
+  descricao?: string | null,
+  geo: Geolocalizacao = { latitude: null, longitude: null, precisao_m: null }
 ) {
   await findOrFail(orderId, tenantId)
   const url = gravarArquivo(tenantId, orderId, 'foto', file)
@@ -625,6 +627,11 @@ export async function anexarFoto(
       service_order_id: BigInt(orderId),
       arquivo: url,
       descricao: descricao ?? null,
+      // Onde o aparelho do tecnico disse estar. Nulo quando ele nao informou —
+      // ver `geolocalizacao.ts` para o que estes numeros sao e nao sao.
+      latitude: geo.latitude,
+      longitude: geo.longitude,
+      precisao_m: geo.precisao_m,
       created_at: new Date(),
     },
   })
@@ -663,7 +670,8 @@ export async function registrarAssinatura(
   orderId: number,
   tenantId: number,
   file: ArquivoRecebido,
-  nome?: string | null
+  nome?: string | null,
+  geo: Geolocalizacao = { latitude: null, longitude: null, precisao_m: null }
 ) {
   const ordem = await findOrFail(orderId, tenantId)
   const url = gravarArquivo(tenantId, orderId, 'assinatura', file)
@@ -672,6 +680,9 @@ export async function registrarAssinatura(
     data: {
       assinatura: url,
       assinatura_nome: nome ?? undefined,
+      assinatura_latitude: geo.latitude,
+      assinatura_longitude: geo.longitude,
+      assinatura_precisao_m: geo.precisao_m,
       updated_at: new Date(),
     } as Prisma.service_ordersUncheckedUpdateInput,
   })
