@@ -11,7 +11,7 @@ import {
   modeloDeChecklist,
   type FormaDoVeiculo,
 } from './checklist.catalogo.js'
-import { ativarPelaConclusaoDaOs } from './ativacao-comercial.js'
+import { ativarPelaConclusaoDaOs, ehInstalacao } from './ativacao-comercial.js'
 import { type Geolocalizacao } from './geolocalizacao.js'
 
 const FILLABLE = [
@@ -220,7 +220,17 @@ export async function update(id: number, tenantId: number, input: Record<string,
 // ============================================================
 
 export interface PendenciaDeConclusao {
-  chave: 'checklist' | 'fotos' | 'assinatura' | 'itens'
+  /**
+   * `montagem` e `veiculo` NAO dependem de configuracao da empresa, e as
+   * outras quatro dependem.
+   *
+   * As quatro primeiras a empresa liga e desliga em Configuracoes › Ordens de
+   * Servico — sao politica. As duas ultimas sao o FLUXO: nao se termina uma
+   * instalacao sem ter montado o equipamento, e nao se monta sem saber em qual
+   * veiculo. Deixar isso configuravel permitiria desligar a unica coisa que
+   * garante que a placa saia da instalacao com data de ativacao.
+   */
+  chave: 'checklist' | 'fotos' | 'assinatura' | 'itens' | 'montagem' | 'veiculo'
   mensagem: string
 }
 
@@ -301,9 +311,66 @@ export async function pendenciasParaConcluir(
     exigirItens && itens === 0
       ? { chave: 'itens', mensagem: 'Informe ao menos um item ou material usado.' }
       : null,
+
+    await faltaMontagem(ordem),
   ]
 
   return pendencias.filter((p): p is PendenciaDeConclusao => p !== null)
+}
+
+/**
+ * Nao se termina uma instalacao sem ter montado o equipamento.
+ *
+ * ─── O fluxo, dito pelo dono em 26/08/2026 ───────────────────────────
+ *
+ *   cliente e venda -> contrato assinado -> OS de instalacao
+ *     -> o tecnico instala, e e AI que a montagem nasce
+ *       -> ativacao -> faturamento -> regua -> bloqueio
+ *
+ * A montagem (rastreador + chip + placa) nasce DURANTE a instalacao, na tela
+ * Montar Veiculo. A OS fecha no fim dela.
+ *
+ * ─── Por que isto e uma PENDENCIA, e nao um aviso ────────────────────
+ *
+ * `ativarPelaConclusaoDaOs` procura a montagem ativa do veiculo quando a OS
+ * fecha. Se o tecnico concluir ANTES de montar, ela grava `sem_montagem` e a
+ * placa fica sem data de ativacao — que e o marco de onde nascem a primeira
+ * fatura (pro rata, clausula 12.2) e a vigencia do contrato (13.1).
+ *
+ * Nada impedia a ordem errada, porque **a OS e a montagem nao se conhecem**:
+ * nao ha coluna ligando as duas, e a ativacao adivinha o vinculo pelo
+ * `vehicle_id`. Ate existir esse vinculo, barrar a conclusao e o que garante a
+ * ordem — e barrar e melhor que avisar, porque aviso na resposta de uma API
+ * que o aplicativo do tecnico consome nao e lido por ninguem.
+ *
+ * ─── Por que so instalacao ───────────────────────────────────────────
+ *
+ * Manutencao acontece em placa que ja tem montagem; retirada e o oposto de
+ * montar. Exigir montagem nelas travaria OS legitima. A mesma deteccao de
+ * `ativacao-comercial.ts` e reutilizada para as duas responderem igual — duas
+ * definicoes de "e instalacao" divergiriam no primeiro ajuste.
+ */
+async function faltaMontagem(
+  ordem: { tipo_servico: string | null; vehicle_id: bigint | null; tenant_id: bigint }
+): Promise<PendenciaDeConclusao | null> {
+  if (!ehInstalacao(ordem.tipo_servico)) return null
+  if (!ordem.vehicle_id) {
+    return { chave: 'veiculo', mensagem: 'Vincule o veiculo a esta ordem antes de concluir.' }
+  }
+
+  const montagem = await prisma.device_assignments.findFirst({
+    where: { tenant_id: ordem.tenant_id, vehicle_id: ordem.vehicle_id, status: 'ativo' },
+    select: { id: true },
+  })
+  if (montagem) return null
+
+  return {
+    chave: 'montagem',
+    mensagem:
+      'Monte o conjunto (rastreador + chip + placa) em Montar Veiculo antes de concluir. ' +
+      'Sem a montagem a placa fica sem data de ativacao, e e dela que saem a primeira ' +
+      'fatura e a vigencia do contrato.',
+  }
 }
 
 export interface DadosDeConclusao {

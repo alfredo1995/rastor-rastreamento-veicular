@@ -371,6 +371,63 @@ rastor-v1/
 
 ## Historico de Versoes
 
+### v6.8.17 (2026-08-26) - Nao se conclui uma instalacao sem ter montado o equipamento
+
+- **O DONO CORRIGIU O FLUXO, e o erro era meu.** A vistoria descrevia
+  `sincronizacao -> cadastros -> montagem -> OS`. Isso e como os 403 veiculos
+  ENTRARAM nesta empresa — migracao de uma base que ja existia —, nao como o
+  negocio funciona. O fluxo real, dito por ele:
+
+      cliente e venda -> contrato assinado -> OS de instalacao
+        -> o tecnico instala, e e AI que a montagem nasce
+          -> ativacao -> faturamento -> regua -> bloqueio/desbloqueio
+
+- **Por que eu nao achei isso no codigo: a OS e a montagem NAO SE CONHECEM.**
+  `Montar Veiculo` nao cita ordem de servico, e `service_orders` nao tem coluna
+  de montagem. Cada tela grava a sua tabela. **A ordem entre as etapas so
+  existe na cabeca de quem opera** — o sistema nao a expressa nem a impoe.
+  Dado de producao conta a historia da MIGRACAO; nunca a da operacao.
+
+- **O estrago no codigo publicado horas antes.**
+  `ativarPelaConclusaoDaOs` (v6.8.14) procura a montagem ativa pelo
+  `vehicle_id` quando a OS fecha. Com a montagem nascendo DURANTE a
+  instalacao, concluir antes de montar gravava `sem_montagem` e a placa ficava
+  **sem data de ativacao** — que e o marco de onde saem a primeira fatura (pro
+  rata, clausula 12.2) e a vigencia do contrato (13.1). E nada impedia a ordem
+  errada.
+
+- **A correcao entra como PENDENCIA de conclusao**, ao lado de check-list,
+  fotos e assinatura: `pendenciasParaConcluir` passa a exigir montagem em OS de
+  instalacao. Barrar e melhor que avisar — a resposta da API e consumida pelo
+  aplicativo do tecnico, e aviso em corpo de resposta ninguem le.
+
+- **`montagem` e `veiculo` NAO sao configuraveis, e as outras quatro sao.** As
+  quatro que ja existiam a empresa liga e desliga em Configuracoes: sao
+  politica. Estas duas sao o FLUXO. Deixa-las configuraveis permitiria desligar
+  a unica coisa que garante que a placa saia da instalacao com data de
+  ativacao.
+
+- **So instalacao.** Manutencao acontece em placa que ja tem montagem, e
+  retirada e o oposto de montar. A deteccao e a MESMA de
+  `ativacao-comercial.ts` (`ehInstalacao`) — duas definicoes divergiriam no
+  primeiro ajuste, e o resultado seria OS que conclui sem montagem mas nao
+  ativa, ou o contrario.
+
+- **Instalacao sem veiculo pede o VEICULO, e nao a montagem**: sem veiculo nao
+  ha o que montar, e mandar o tecnico para uma tela que ele nao consegue
+  preencher e pior que nao mandar.
+
+- **Seis testes antigos reprovaram, e estavam ERRADOS.**
+  `service-orders.campo.test.ts` criava OS de instalacao **sem veiculo e sem
+  montagem** e esperava conclusao 200 — codificava exatamente o defeito. A
+  intencao deles (regras configuraveis da empresa) segue valida, entao o
+  corrigido foi a PREPARACAO, e nao a regra: a fixture passou a representar uma
+  instalacao de verdade, com veiculo vinculado e conjunto montado, e desfaz a
+  montagem no fim para a suite seguinte achar o ambiente como o deixou.
+
+- Suite: 101 arquivos, 1313 testes, verde. Lint: 0 erros, 207 avisos.
+
+
 ### v6.8.15 (2026-08-26) - Onde o tecnico estava, e as ligacoes que o banco passa a garantir
 
 **GEOLOCALIZACAO DA EVIDENCIA (item 7 do plano)**

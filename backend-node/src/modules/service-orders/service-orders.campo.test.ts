@@ -45,6 +45,44 @@ const PNG_1X1 = Buffer.from(
 /** PNG maior que o piso de 256 bytes que `decodificarDataUrl` exige. */
 const PNG_ASSINATURA = Buffer.concat([PNG_1X1, Buffer.alloc(400, 7)])
 
+/**
+ * Veiculo COM conjunto montado, para as OS de instalacao deste arquivo.
+ *
+ * Desde 26/08/2026 concluir uma OS de instalacao exige montagem — e exige
+ * porque e o fluxo: o tecnico instala, a montagem nasce ali, e e dela que sai
+ * a data de ativacao que alimenta a primeira fatura e a vigencia do contrato.
+ *
+ * Antes disso a fixture criava OS de instalacao SEM veiculo e sem montagem, e
+ * a conclusao passava. Os testes deste arquivo sao sobre as regras que a
+ * EMPRESA liga e desliga (check-list, fotos, assinatura); a montagem nao e
+ * uma delas, e por isso ela entra aqui na preparacao em vez de virar mais uma
+ * expectativa em cada caso.
+ */
+async function veiculoMontado(): Promise<number> {
+  const tid = BigInt(tenantA)
+  const veiculo = await prisma.vehicles.findFirst({ where: { tenant_id: tid }, select: { id: true } })
+  if (!veiculo) throw new Error('semente sem veiculo para a empresa de teste')
+
+  const jaMontado = await prisma.device_assignments.findFirst({
+    where: { tenant_id: tid, vehicle_id: veiculo.id, status: 'ativo' }, select: { id: true },
+  })
+  if (!jaMontado) {
+    const device = await prisma.devices.findFirst({ where: { tenant_id: tid }, select: { id: true } })
+    if (!device) throw new Error('semente sem rastreador para a empresa de teste')
+    const m = await prisma.device_assignments.create({
+      data: {
+        tenant_id: tid, device_id: device.id, vehicle_id: veiculo.id,
+        status: 'ativo', created_at: new Date(), updated_at: new Date(),
+      },
+      select: { id: true },
+    })
+    montagensCriadas.push(m.id)
+  }
+  return Number(veiculo.id)
+}
+
+const montagensCriadas: bigint[] = []
+
 async function criarOrdem(extra: Record<string, unknown> = {}): Promise<number> {
   const cliente = await prisma.clients.findFirst({
     where: { tenant_id: BigInt(tenantA) }, select: { id: true },
@@ -52,6 +90,7 @@ async function criarOrdem(extra: Record<string, unknown> = {}): Promise<number> 
   const r = await api.post('/api/service-orders', {
     tipo_servico: 'instalacao',
     client_id: Number(cliente!.id),
+    vehicle_id: await veiculoMontado(),
     ...extra,
   })
   expect(r.status, `criar OS devolveu ${r.status}: ${r.texto.slice(0, 200)}`).toBe(201)
@@ -98,6 +137,12 @@ afterAll(async () => {
     await prisma.service_order_items.deleteMany({ where: { service_order_id: ids } })
     await prisma.nps_responses.deleteMany({ where: { service_order_id: ids } })
     await prisma.service_orders.deleteMany({ where: { id: ids } })
+  }
+  // A montagem criada pela preparacao sai junto: deixa-la ligaria o veiculo da
+  // semente a um rastreador para sempre, e a suite seguinte encontraria o
+  // ambiente diferente de como o achou.
+  if (montagensCriadas.length) {
+    await prisma.device_assignments.deleteMany({ where: { id: { in: montagensCriadas } } })
   }
   for (const f of arquivosCriados) { try { fs.unlinkSync(f) } catch { /* ja foi */ } }
   await prisma.tenant_parametros.deleteMany({ where: { tenant_id: BigInt(tenantA) } })
