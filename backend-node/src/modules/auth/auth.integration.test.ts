@@ -3,6 +3,7 @@ import http from 'node:http'
 import { request } from 'undici'
 import { createApp } from '../../app.js'
 import { prisma } from '../../config/database.js'
+import { FAIXA_RATE_LIMIT } from '../../test-support/enderecos-de-teste.js'
 import { encode } from '../../core/jwt.js'
 
 /**
@@ -57,7 +58,7 @@ beforeAll(async () => {
 // Zerar os contadores antes de cada caso isola o que aqui se quer verificar;
 // o limite em si e testado em auth.ratelimit.test.ts.
 beforeEach(async () => {
-  // Menos a faixa 203.0.113.x, que e de `auth.ratelimit.test.ts`.
+  // Menos a faixa de `auth.ratelimit.test.ts`, lida do modulo de enderecos.
   //
   // O vitest roda ARQUIVOS em paralelo, e as duas suites compartilham a tabela
   // `rate_limits`. Enquanto este `beforeEach` apagava tudo, ele zerava no meio
@@ -65,12 +66,12 @@ beforeEach(async () => {
   // devia dar 429 e vinha 401. Falhava as vezes, conforme a ordem de execucao,
   // que e o pior tipo de teste vermelho: some quando alguem vai investigar.
   //
-  // 203.0.113.0/24 e TEST-NET-3, reservada para documentacao: nenhum IP real
-  // cai ai, entao ignorar a faixa nao deixa lixo de verdade para tras.
+  // A faixa e reservada para documentacao (RFC 5737): nenhum IP real cai ai,
+  // entao ignora-la nao deixa lixo de verdade para tras.
   await prisma.$executeRaw`
     DELETE FROM rate_limits
     WHERE action IN ('login_ip','login_email')
-      AND identifier NOT LIKE '203.0.113.%'`
+      AND identifier NOT LIKE ${FAIXA_RATE_LIMIT + '.%'}`
 })
 
 afterAll(async () => {

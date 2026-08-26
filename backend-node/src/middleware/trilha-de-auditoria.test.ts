@@ -4,6 +4,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { subirApi, tenantDeTeste, limparRateLimit, CREDENCIAIS, type ApiDeTeste } from '../test-support/api.js'
 import { prisma } from '../config/database.js'
+import { FAIXA_TRILHA } from '../test-support/enderecos-de-teste.js'
 
 /**
  * A TRILHA DE AUDITORIA — quem fez o que, e quando.
@@ -40,7 +41,10 @@ import { prisma } from '../config/database.js'
  * assercoes contariam linha de terceiros. O IP serve porque `trust proxy` faz
  * `req.ip` devolver o ultimo item do `X-Forwarded-For` (ver core/ip-do-cliente.ts).
  */
-const MARCA_IP = '198.51.100.77'
+// Faixa PROPRIA desta suite. Antes era `198.51.100.77`, que cai dentro do
+// sorteio de `seguranca.rotas-publicas.test.ts` — as duas escreviam na mesma
+// trilha e uma podia ver a linha da outra.
+const MARCA_IP = `${FAIXA_TRILHA}.77`
 const MARCA_CHIP = 'TESTE_TRILHA'
 
 let api: ApiDeTeste

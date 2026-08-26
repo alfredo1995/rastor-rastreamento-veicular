@@ -371,6 +371,72 @@ rastor-v1/
 
 ## Historico de Versoes
 
+### v6.8.13 (2026-08-26) - A suite era cara ou coroa, e a guarda contra isso nasceu cega
+
+A suite completa passou a reprovar de forma intermitente, com o nome do teste
+**mudando a cada rodada** — o pior tipo de vermelho, porque some quando alguem
+vai investigar:
+
+    rodada 1: (verde)
+    rodada 2: auth.ratelimit > nao vaza o bloqueio de um IP para outro
+    rodada 3: ip-do-cliente > endereco inventado + auth.ratelimit > 429 apos 5
+
+Isolados, os dois arquivos passavam. Juntos, tambem. So quebravam em rodada
+cheia. **Nao era uma causa: eram quatro, e duas so apareceram ao consertar as
+outras.**
+
+- **CAUSA 1 — a limpeza que dizia isolar era a que quebrava.**
+  `limparRateLimit()` era `DELETE FROM rate_limits WHERE action IN
+  ('login_ip','login_email')` — **sem WHERE de dono**. E `autenticar()` a chama
+  em TODA autenticacao, em **44 suites**. Qualquer vizinho fazendo login
+  apagava a contagem que `auth.ratelimit` estava montando: a sexta tentativa
+  vinha 401 em vez de 429. O comentario da funcao dizia "isola suites entre
+  si"; era ela que quebrava o isolamento. Agora apaga o contador do e-mail
+  informado e os IPs que **nao pertencem a nenhuma suite**.
+
+- **CAUSA 2 — duas suites disputando o mesmo endereco.** `ip-do-cliente`
+  afirmava que NAO existe linha de auditoria com `203.0.113.9`, e o gerador do
+  `auth.ratelimit` percorre `203.0.113.1` ate `.250` gravando na trilha a cada
+  login. Uma escrevia o que a outra jurava nao existir.
+
+- **CAUSA 3 — ja existia, e ninguem tinha visto.** `trilha-de-auditoria` marca
+  com `198.51.100.77`, que cai DENTRO do sorteio de
+  `seguranca.rotas-publicas`. As duas escrevem na mesma trilha.
+
+- **CAUSA 4 — introduzida ao consertar, e pega pela guarda no ato.** Mover
+  `ip-do-cliente` para `198.51.100` era colocar dois inquilinos na faixa da
+  causa 3. Sao CINCO suites precisando de faixa propria e a RFC 5737 so oferece
+  tres /24; as duas ultimas foram para 198.18.0.0/15 (RFC 2544).
+
+- **`test-support/enderecos-de-teste.ts` — a posse num lugar so.** Antes a
+  coordenacao era por COMENTARIO: cada arquivo repetia o prefixo a mao com um
+  pedido para ninguem muda-lo. Comentario nao e coordenacao — um quarto arquivo
+  entrou sem ler e a suite virou cara ou coroa. Quem gera IP le daqui; quem
+  LIMPA tambem, e e por isso que a limpeza consegue poupar o que nao e dela.
+  O gerador tem contador **por instancia**: com `seq` de modulo compartilhado,
+  a segunda suite continuaria a sequencia da primeira e andariam em passos
+  diferentes conforme a ordem — instavel do mesmo jeito, por outro caminho.
+
+- **E A GUARDA DE ONTEM ESTAVA CEGA — quarta vez neste projeto.**
+  `reativacao-ligada.test.ts` (entregue horas antes, na v6.8.12) jurava remover
+  comentarios antes de procurar. **Nao removia nenhum.** O motivo:
+  `/\/\/.*$/` nao casa em linha terminada em `\r` — o `.` do JavaScript recusa
+  terminador de linha e o `$`, sem a flag `m`, so casa no fim da string — e
+  este repositorio e **CRLF**. Ela passava verde aceitando comentario como
+  prova de codigo, que e exatamente o defeito que existia para pegar. Igual ao
+  byte 0x08 da v6.6.3 e da v6.8.6: caractere invisivel, sintoma verde.
+- **`test-support/sem-comentarios.ts`**: uma implementacao, que normaliza o fim
+  de linha ANTES de qualquer regex, com teste em LF **e** CRLF — e que guarda a
+  versao ingenua dentro do teste, para ninguem "simplificar" de volta.
+
+- **Guarda nova (`enderecos-de-teste.test.ts`)**: nenhum arquivo escreve uma
+  faixa reservada a mao; as faixas declaradas nao se sobrepoem; a limpeza de
+  rate limit nunca apaga sem dono; cada gerador tem contador proprio. Ela
+  afirma sobre a COLHEITA (conta os arquivos varridos e exige que os suspeitos
+  conhecidos estejam entre eles) — e foi ela que pegou as causas 3 e 4.
+
+- Suite: 96 arquivos, 1259 testes. Lint: 0 erros, 207 avisos (no teto).
+
 ### v6.8.12 (2026-08-26) - Quem paga volta a ser rastreado, e a regua foi desarmada
 
 Saiu da vistoria completa do fluxo operacional feita neste dia (relatorio em

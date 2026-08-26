@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { subirApi, type ApiDeTeste } from '../test-support/api.js'
 import { prisma } from '../config/database.js'
+import { FAIXA_IP_DO_CLIENTE } from '../test-support/enderecos-de-teste.js'
 
 /**
  * DE QUEM E O IP QUE O SISTEMA CONTA.
@@ -40,6 +41,16 @@ import { prisma } from '../config/database.js'
 const CLIENTE = '191.204.234.213'
 const GATEWAY_DO_DOCKER = '172.18.0.1'
 
+/**
+ * O endereco que o cliente INVENTA a esquerda da cadeia.
+ *
+ * Vem da faixa desta suite, e nao da 203.0.113 que usava antes: aquela e do
+ * `auth.ratelimit`, cujo gerador percorre `.1` ate `.250` e grava na trilha
+ * a cada login. Os dois testes se derrubavam em rodada cheia — este afirmava
+ * que nao havia linha com o endereco, e o vizinho acabava de escrever uma.
+ */
+const INVENTADO = `${FAIXA_IP_DO_CLIENTE}.9`
+
 let api: ApiDeTeste
 
 const linhasDe = (ip: string) =>
@@ -56,7 +67,7 @@ async function esperarLinha(ip: string) {
 
 async function limpar() {
   await prisma.trilha_de_auditoria.deleteMany({
-    where: { ip: { in: [CLIENTE, GATEWAY_DO_DOCKER, '203.0.113.9'] } },
+    where: { ip: { in: [CLIENTE, GATEWAY_DO_DOCKER, INVENTADO] } },
   })
 }
 
@@ -91,11 +102,11 @@ describe('o IP atravessa os dois proxies', () => {
     // tentativa apaga o rate limit.
     await api.post('/api/clients', { nome: 'IP' }, {
       token: null,
-      headers: { 'x-forwarded-for': `203.0.113.9, ${CLIENTE}, ${GATEWAY_DO_DOCKER}` },
+      headers: { 'x-forwarded-for': `${INVENTADO}, ${CLIENTE}, ${GATEWAY_DO_DOCKER}` },
     })
 
     const linha = await esperarLinha(CLIENTE)
     expect(linha!.ip).toBe(CLIENTE)
-    expect(await linhasDe('203.0.113.9')).toHaveLength(0)
+    expect(await linhasDe(INVENTADO)).toHaveLength(0)
   })
 })

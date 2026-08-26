@@ -3,6 +3,7 @@ import { subirApi, tenantDeTeste, type ApiDeTeste } from '../../test-support/api
 import { criarTenantVizinho, removerTenantVizinho, type TenantVizinho } from '../../test-support/dois-tenants.js'
 import { itensDa } from '../../test-support/contrato-crud.js'
 import { prisma } from '../../config/database.js'
+import { FAIXA_CONTRATOS } from '../../test-support/enderecos-de-teste.js'
 
 /**
  * Contratos — modelos, geracao e assinatura digital.
@@ -161,7 +162,7 @@ describe('assinatura digital', () => {
 
     const r = await api.post(`/api/contracts/sign/${token}`,
       { nome: 'Fulano de Tal', cpf: '123.456.789-00' },
-      { token: null, ip: '203.0.113.77' })
+      { token: null, ip: `${FAIXA_CONTRATOS}.77` })
     expect(r.status).toBe(200)
 
     // A prova juridica: sem esses campos a assinatura nao vale nada.
@@ -170,7 +171,7 @@ describe('assinatura digital', () => {
     expect(c!.assinado_em).not.toBeNull()
     expect(c!.assinatura_nome).toBe('Fulano de Tal')
     expect(c!.assinatura_cpf).toBe('123.456.789-00')
-    expect(c!.assinatura_ip).toBe('203.0.113.77')
+    expect(c!.assinatura_ip).toBe(`${FAIXA_CONTRATOS}.77`)
   })
 
   it('nao permite assinar duas vezes', async () => {

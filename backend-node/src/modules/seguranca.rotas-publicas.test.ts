@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest'
 import { subirApi, type ApiDeTeste } from '../test-support/api.js'
 import { prisma } from '../config/database.js'
+import { FAIXA_ROTAS_PUBLICAS, geradorDeIp } from '../test-support/enderecos-de-teste.js'
 
 /**
  * Rotas publicas — a maior superficie de ataque do sistema.
@@ -17,8 +18,7 @@ import { prisma } from '../config/database.js'
 let api: ApiDeTeste
 
 /** IP unico por caso, para os contadores nao vazarem entre testes. */
-let seq = 0
-const novoIp = () => `198.51.100.${(++seq % 250) + 1}`
+const novoIp = geradorDeIp(FAIXA_ROTAS_PUBLICAS)
 
 const ACOES_PUBLICAS = ['pub_contrato', 'pub_nps', 'pub_indicacao', 'pub_bot']
 

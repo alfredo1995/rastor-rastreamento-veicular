@@ -24,8 +24,7 @@
  */
 
 import { describe, it, expect } from 'vitest'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { semComentarios, codigoDe } from '../../test-support/sem-comentarios.js'
 
 /** Arquivos que transicionam uma fatura para `pago`. */
 const CAMINHOS_DE_PAGAMENTO = [
@@ -36,15 +35,7 @@ const CAMINHOS_DE_PAGAMENTO = [
 
 const CHAMADA = 'reativarAposPagamento'
 
-/** Le o arquivo SEM comentarios de bloco nem de linha. */
-function codigoSemComentarios(rel: string): string {
-  const bruto = readFileSync(join(process.cwd(), rel), 'utf8')
-  return bruto
-    .replace(/\/\*[\s\S]*?\*\//g, ' ')
-    .split('\n')
-    .map((l) => l.replace(/\/\/.*$/, ''))
-    .join('\n')
-}
+const codigoSemComentarios = codigoDe
 
 describe('a reativacao por pagamento esta ligada', () => {
   it('o extrator enxerga — os arquivos existem e sobrou codigo apos limpar comentarios', () => {
@@ -67,21 +58,29 @@ describe('a reativacao por pagamento esta ligada', () => {
     ).toContain(`${CHAMADA}(`)
   })
 
-  it('a guarda REPROVA quando a chamada existe so em comentario', () => {
-    // Exercita o detector contra o defeito original, em vez de confiar que
-    // ele enxergaria. Este era, literalmente, o estado de webhooks.routes.ts.
-    const soComentario = `
-      const x = 1
-      // aqui o pagamento pode chamar reativarAposPagamento(tenantId, id)
-      /* e ${CHAMADA}(a, b) tambem apareceria aqui */
-      await prisma.invoices.update({ data: { status: 'pago' } })
-    `
-    const limpo = soComentario
-      .replace(/\/\*[\s\S]*?\*\//g, ' ')
-      .split('\n')
-      .map((l) => l.replace(/\/\/.*$/, ''))
-      .join('\n')
-    expect(limpo).not.toContain(`${CHAMADA}(`)
+  it.each([
+    ['LF', '\n'],
+    ['CRLF', '\r\n'],
+  ])('a guarda REPROVA quando a chamada existe so em comentario (%s)', (_nome, fim) => {
+    // Exercita o detector contra o defeito original, em vez de confiar que ele
+    // enxergaria. Este era, literalmente, o estado de webhooks.routes.ts.
+    //
+    // O caso CRLF nao e zelo: a primeira versao desta guarda removia
+    // comentarios com `/\/\/.*$/`, que NAO casa em linha terminada em `\r` —
+    // e este repositorio e CRLF. Ela passou verde sem remover comentario
+    // nenhum, aceitando como prova de codigo exatamente o comentario que
+    // existia para denunciar. Ver `test-support/sem-comentarios.ts`.
+    const soComentario = [
+      '      const x = 1',
+      `      // aqui o pagamento pode chamar ${CHAMADA}(tenantId, id)`,
+      `      /* e ${CHAMADA}(a, b) tambem apareceria aqui */`,
+      "      await prisma.invoices.update({ data: { status: 'pago' } })",
+    ].join(fim)
+
+    expect(semComentarios(soComentario)).not.toContain(`${CHAMADA}(`)
+    // E o codigo de verdade tem de sobreviver, senao a guarda "passa" por
+    // apagar o arquivo inteiro.
+    expect(semComentarios(soComentario)).toContain('prisma.invoices.update')
   })
 
   it('todos os caminhos importam a funcao do modulo de dunning', () => {

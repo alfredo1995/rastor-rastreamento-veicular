@@ -19,6 +19,7 @@ import http from 'node:http'
 import { request } from 'undici'
 import { createApp } from '../app.js'
 import { prisma } from '../config/database.js'
+import { FAIXAS_RESERVADAS } from './enderecos-de-teste.js'
 
 export interface Resposta<T = any> {
   status: number
@@ -167,9 +168,53 @@ export class ApiDeTeste {
 
 export const subirApi = () => ApiDeTeste.subir()
 
-/** Limpa os contadores de rate limit do login (isola suites entre si). */
-export async function limparRateLimit(): Promise<void> {
-  await prisma.$executeRaw`DELETE FROM rate_limits WHERE action IN ('login_ip','login_email')`
+/**
+ * Limpa os contadores de login DESTA suite — e so os dela.
+ *
+ * ─── Por que ela existe ───────────────────────────────────────────────
+ * `autenticar()` chama esta funcao antes de cada login, e 44 arquivos de teste
+ * autenticam. Sem limpar, as tentativas somam no contador POR E-MAIL (10 em
+ * 15 min) e as suites comecam a levar 429 umas por causa das outras.
+ *
+ * ─── Por que ela e escopada, e nao um DELETE na tabela ────────────────
+ * Ate 26/08/2026 esta funcao era exatamente isto:
+ *
+ *     DELETE FROM rate_limits WHERE action IN ('login_ip','login_email')
+ *
+ * Sem WHERE de dono. Como `autenticar()` a chama em TODA autenticacao, cada
+ * login de qualquer uma das 44 suites apagava os contadores de TODAS —
+ * inclusive os que `auth.ratelimit.test.ts` estava montando naquele instante,
+ * no meio de uma contagem de cinco tentativas.
+ *
+ * O sintoma era `expected 401 to be 429`: a sexta tentativa nao era bloqueada
+ * porque as cinco anteriores tinham sido apagadas por um vizinho fazendo
+ * login. Falhava em rodada cheia, passava isolado, e trocava de teste a cada
+ * execucao — o retrato de disputa por estado global.
+ *
+ * O comentario antigo dizia "isola suites entre si". Era o contrario: era ela
+ * que quebrava o isolamento.
+ *
+ * Agora apaga o contador do E-MAIL informado e os contadores por IP que NAO
+ * pertencem a nenhuma suite — as faixas declaradas em `enderecos-de-teste.ts`
+ * ficam intactas.
+ */
+export async function limparRateLimit(email: string = CREDENCIAIS.admin.email): Promise<void> {
+  await prisma.rate_limits.deleteMany({
+    where: {
+      OR: [
+        { action: 'login_email', identifier: email },
+        {
+          action: 'login_ip',
+          // AND de negacoes: o identificador nao pode comecar por NENHUMA das
+          // faixas reservadas. Com `NOT: [...]` o Prisma faria NOT(AND(...)),
+          // que deixaria passar quem casa com uma faixa so.
+          AND: FAIXAS_RESERVADAS.map((faixa) => ({
+            identifier: { not: { startsWith: `${faixa}.` } },
+          })),
+        },
+      ],
+    },
+  })
 }
 
 /** tenant_id do usuario de teste — para conferir escopo multi-tenant. */

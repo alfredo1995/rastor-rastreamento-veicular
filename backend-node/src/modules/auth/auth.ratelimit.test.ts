@@ -3,6 +3,7 @@ import http from 'node:http'
 import { request } from 'undici'
 import { createApp } from '../../app.js'
 import { prisma } from '../../config/database.js'
+import { FAIXA_RATE_LIMIT, geradorDeIp } from '../../test-support/enderecos-de-teste.js'
 
 /**
  * REGRESSAO: o backend PHP limitava tentativas de login (5/IP em 5min,
@@ -36,23 +37,23 @@ async function tentar(senha: string, ip: string) {
 /**
  * IP unico por teste para os contadores nao vazarem entre casos.
  *
- * A faixa e 203.0.113.0/24 (TEST-NET-3, reservada para documentacao) e isso
- * NAO e detalhe: `auth.integration.test.ts` limpa `rate_limits` no seu
- * `beforeEach`, e as duas suites rodam em paralelo. La a limpeza preserva esta
- * faixa de proposito. Trocar o prefixo daqui sem trocar la de volta faz o teste
- * do 429 falhar de vez em quando, conforme a ordem de execucao.
+ * A faixa vem de `test-support/enderecos-de-teste.ts`, e nao esta escrita aqui
+ * de proposito: ela precisa ser a MESMA que as limpezas das outras suites
+ * poupam, e ate 26/08/2026 essa coordenacao era feita repetindo o prefixo a
+ * mao em tres arquivos, com um comentario em cada um pedindo que ninguem o
+ * mudasse. Um quarto arquivo entrou sem ler os comentarios e a suite virou
+ * cara ou coroa.
  */
-let seq = 0
-const novoIp = () => `203.0.113.${(++seq % 250) + 1}`
+const novoIp = geradorDeIp(FAIXA_RATE_LIMIT)
 
 async function limpar() {
-  // So o que e DESTA suite: a faixa 203.0.113.x e o e-mail proprio. Apagar a
+  // So o que e DESTA suite: a faixa dela e o e-mail proprio. Apagar a
   // tabela inteira zerava o contador que outra suite estava montando no mesmo
   // instante — foi assim que o teste do 429 falhou em 20/08.
   await prisma.$executeRaw`
     DELETE FROM rate_limits
     WHERE action IN ('login_ip','login_email')
-      AND (identifier LIKE '203.0.113.%' OR identifier = ${EMAIL})`
+      AND (identifier LIKE ${FAIXA_RATE_LIMIT + '.%'} OR identifier = ${EMAIL})`
 }
 
 beforeAll(async () => {
