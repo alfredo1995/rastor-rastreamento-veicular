@@ -447,8 +447,63 @@ rastor-v1/
 - **A prova de que nada quebrou**: suite completa verde COM as 14 FKs
   aplicadas. Era o risco real do item, e nao a criacao em si.
 
-- **O que falta do item 7**: o PDF do contrato. Exige dependencia nova em
-  producao (nao ha nenhuma lib de PDF no projeto), e por isso nao entrou junto.
+- **O PDF do contrato entrou logo depois**, com `pdfkit` — ver abaixo.
+
+### v6.8.16 (2026-08-26) - O contrato assinado vira documento de verdade
+
+- **Fecha o item 7 do plano.** O registro de aceite ja era completo e
+  defensavel — data, IP, nome e CPF —, mas o DOCUMENTO existia so como texto
+  numa coluna. Faltava o artefato fechado: o que se anexa a um processo, se
+  manda por e-mail, se imprime.
+
+- **`pdfkit`, e nao navegador sem tela** (escolha do dono). Puppeteer daria
+  resultado mais bonito ao custo de ~150 MB de Chromium num container que
+  inteiro tem 153 MB, e de um processo de navegador por geracao. pdfkit e JS
+  puro, sem binario nativo. **Primeira dependencia de PDF do projeto.**
+
+- **Gerado sob demanda, e nao guardado em disco.** `contracts.conteudo` JA e o
+  retrato congelado — gravado com as variaveis substituidas e nunca mais
+  alterado. Guardar o PDF ao lado criaria uma segunda copia da mesma verdade,
+  com backup proprio, retencao de LGPD propria, e a chance de divergir do texto.
+
+- **O preco dessa escolha esta pago pela IMPRESSAO SHA-256 do conteudo**, que
+  sai no rodape de TODA pagina junto com "X de Y". Pagina solta de contrato
+  circula: sem o total nao se sabe se falta folha, e sem a impressao nao se
+  prova que aquela folha veio deste documento. E o que se cita numa disputa —
+  e ela e do TEXTO, nao do PDF, entao duas geracoes se provam iguais ainda que
+  os bytes diferam.
+
+- **As TABELAS sao desenhadas de verdade**, com colunas e bordas. Nao e
+  capricho: e nelas que moram mensalidade, dia de vencimento, forma de
+  pagamento e prazo de vigencia. Achatadas em texto corrido viram uma sopa de
+  `|` que ninguem assina com seguranca.
+
+- **O negrito e preservado** porque o contrato o usa para o que a lei exige em
+  destaque — clausula de multa, e o aviso de que o servico **NAO e seguro**.
+
+- **Contrato PENDENTE tambem gera PDF, e o PDF diz que nao foi assinado.**
+  Precisa existir (o cliente le antes de assinar), mas um documento que se cala
+  sobre isso seria indistinguivel do assinado — e essa e a diferenca que
+  importa.
+
+- **DUAS portas, e a segunda nao e conveniencia**: a do painel, autenticada, e
+  a PUBLICA por token. Ate hoje o cliente assinava e ficava sem copia —
+  precisava pedir o documento a empresa que esta do outro lado do contrato.
+  **A via do contratante e dele, nao um favor.** Contrato com link EXPIRADO
+  continua baixando: o prazo vale para ASSINAR, nao para guardar copia.
+
+- **O painel baixa pelo MESMO token do cliente**, e nao pelo id. Assim a
+  empresa arquiva exatamente o arquivo que o cliente recebeu — duas geracoes
+  divergindo seria o pior defeito possivel num documento assinado.
+
+- **Os testes leem DENTRO do PDF.** "Gerou um Buffer" nao prova nada: um PDF de
+  pagina em branco tambem e um Buffer valido. Conferem cabecalho `%PDF-`,
+  `%%EOF`, contagem de paginas em documento longo, e que o pendente sai menor
+  que o assinado (o bloco de assinatura tem cinco linhas a mais). Cobrem
+  tambem tabela malformada e conteudo vazio — modelo escrito a mao erra `|`, e
+  derrubar a geracao deixaria o cliente sem documento nenhum.
+
+- Suite: 100 arquivos, 1307 testes, verde. Lint: 0 erros, 207 avisos.
 
 ### v6.8.14 (2026-08-26) - A ativacao comercial passa a existir, e quem decidiu foi o contrato
 

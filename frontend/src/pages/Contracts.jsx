@@ -583,7 +583,7 @@ export default function Contracts() {
                         </div>
                       )}
                     </td>
-                    <td style={{ whiteSpace: 'nowrap' }}>
+                    <td style={{ whiteSpace: 'nowrap', display: 'flex', gap: 6 }}>
                       {c.token && (
                         <a
                           className="ios-btn ios-btn-secondary ios-btn-sm"
@@ -593,6 +593,30 @@ export default function Contracts() {
                           style={{ textDecoration: 'none' }}
                         >
                           Abrir
+                        </a>
+                      )}
+                      {/*
+                        O PDF vale para assinado E para pendente: o assinado e
+                        o documento de arquivo, e o pendente e o que se manda
+                        para o cliente ler antes. O proprio PDF diz, em letra
+                        grande, qual dos dois ele e — entao nao ha risco de
+                        alguem confundir um pelo outro.
+
+                        `token` na URL, e nao o id: e a mesma porta publica que
+                        o cliente usa, e assim a empresa baixa exatamente o
+                        arquivo que o cliente recebe. Duas geracoes divergindo
+                        seria o pior defeito possivel num documento assinado.
+                      */}
+                      {c.token && (
+                        <a
+                          className="ios-btn ios-btn-secondary ios-btn-sm"
+                          href={`/api/contracts/sign/${c.token}/pdf`}
+                          target="_blank"
+                          rel="noreferrer"
+                          style={{ textDecoration: 'none' }}
+                          title="Abre o PDF do contrato, com a impressao do conteudo no rodape"
+                        >
+                          PDF
                         </a>
                       )}
                     </td>

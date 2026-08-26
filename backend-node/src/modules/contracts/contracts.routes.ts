@@ -1,4 +1,4 @@
-import { Router } from 'express'
+import { Router, type Response as RespostaExpress } from 'express'
 import { z } from 'zod'
 import { randomBytes } from 'node:crypto'
 import { Prisma } from '@prisma/client'
@@ -401,5 +401,82 @@ contractsRouter.post('/contracts/:id/send-whatsapp', async (req, res, next) => {
     })
 
     success(res, { contract_id: contractId, telefone, sign_url: signUrl }, 'Contrato enfileirado para envio via WhatsApp.')
+  } catch (e) { next(e) }
+})
+
+// ============================================================
+// PDF DO CONTRATO
+//
+// A vistoria de 26/08/2026 registrou: o aceite era completo e defensavel, e o
+// DOCUMENTO existia so como texto numa coluna. Faltava o artefato fechado —
+// aquilo que se anexa a um processo, se manda por e-mail, se imprime.
+//
+// Sao DUAS portas para o mesmo documento, e a segunda nao e conveniencia:
+//
+//   - a do painel, autenticada, para a empresa arquivar;
+//   - a PUBLICA por token, para o CLIENTE guardar a via dele. Sem ela, quem
+//     assinou depende de pedir a copia para a empresa que esta do outro lado
+//     do contrato — e a via do contratante e dele, nao um favor.
+//
+// A publica exige o token, que ja e o segredo que autoriza assinar. Quem tem o
+// token e quem recebeu o link.
+// ============================================================
+
+/** Monta o PDF a partir da linha do banco, para as duas rotas abaixo. */
+async function pdfDaLinha(contract: Record<string, unknown>): Promise<Buffer> {
+  const { gerarPdfDoContrato } = await import('./contrato-pdf.js')
+  const data = contract.assinado_em
+  return gerarPdfDoContrato({
+    conteudo: String(contract.conteudo ?? ''),
+    empresa: String(contract.empresa_nome ?? 'RASTOR'),
+    referencia: `CT-${String(contract.id ?? '').padStart(6, '0')}`,
+    status: String(contract.status ?? 'pendente'),
+    assinado_em: data instanceof Date ? data : data ? new Date(String(data)) : null,
+    assinatura_nome: contract.assinatura_nome ? String(contract.assinatura_nome) : null,
+    assinatura_cpf: contract.assinatura_cpf ? String(contract.assinatura_cpf) : null,
+    assinatura_ip: contract.assinatura_ip ? String(contract.assinatura_ip) : null,
+  })
+}
+
+/**
+ * `inline`, e nao `attachment`: o cliente quer LER antes de decidir salvar, e
+ * navegador de celular baixando arquivo sem mostrar e o caminho mais curto
+ * para ele nao ler o contrato que vai assinar.
+ */
+function entregarPdf(res: RespostaExpress, pdf: Buffer, referencia: string): void {
+  res.setHeader('Content-Type', 'application/pdf')
+  res.setHeader('Content-Disposition', `inline; filename="${referencia}.pdf"`)
+  res.setHeader('Content-Length', String(pdf.length))
+  res.end(pdf)
+}
+
+contractsRouter.get('/contracts/:id/pdf', async (req, res, next) => {
+  try {
+    const tenantId = BigInt(tid(req))
+    const rows = await prisma.$queryRaw<Array<Record<string, unknown>>>`
+      SELECT c.*, t.empresa_nome
+        FROM contracts c
+        LEFT JOIN tenants t ON t.id = c.tenant_id
+       WHERE c.id = ${BigInt(req.params.id!)} AND c.tenant_id = ${tenantId}
+    `
+    const contract = rows[0]
+    if (!contract) throw errors.notFound('Contrato nao encontrado.')
+    entregarPdf(res, await pdfDaLinha(contract), `CT-${String(contract.id).padStart(6, '0')}`)
+  } catch (e) { next(e) }
+})
+
+contractsPublicRouter.get('/contracts/sign/:token/pdf', async (req, res, next) => {
+  try {
+    const rows = await prisma.$queryRaw<Array<Record<string, unknown>>>`
+      SELECT c.*, t.empresa_nome
+        FROM contracts c
+        LEFT JOIN tenants t ON t.id = c.tenant_id
+       WHERE c.token = ${req.params.token}
+    `
+    const contract = rows[0]
+    // Contrato expirado CONTINUA baixando: quem assinou tem direito a via, e
+    // o prazo de expiracao vale para ASSINAR, nao para guardar copia.
+    if (!contract) throw errors.notFound('Contrato nao encontrado.')
+    entregarPdf(res, await pdfDaLinha(contract), `CT-${String(contract.id).padStart(6, '0')}`)
   } catch (e) { next(e) }
 })

@@ -145,6 +145,26 @@ export default function AssinarContrato() {
                 Em {String(assinado.assinado_em).replace('T', ' ').slice(0, 16)}
               </p>
             )}
+            {/*
+              A VIA DO CONTRATANTE.
+
+              Até 26/08/2026 o cliente assinava e ficava sem cópia: para ter o
+              documento, precisava pedir à empresa que está do outro lado do
+              contrato. Guardar a própria via não é favor.
+
+              O PDF traz a impressão SHA-256 do conteúdo no rodapé de cada
+              página — é com ela que duas cópias se provam iguais, e é o que se
+              cita numa disputa.
+            */}
+            <a
+              className="ios-btn ios-btn-primary"
+              href={`/api/contracts/sign/${token}/pdf`}
+              target="_blank"
+              rel="noreferrer"
+              style={{ textDecoration: 'none', display: 'inline-block', marginTop: 18 }}
+            >
+              Baixar o contrato em PDF
+            </a>
             <p style={{ color: '#86868b', fontSize: 13, marginTop: 18 }}>
               Você pode fechar esta página. Guarde este link: ele continua abrindo o contrato assinado.
             </p>

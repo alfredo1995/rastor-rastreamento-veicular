@@ -1,0 +1,289 @@
+/**
+ * O contrato assinado, fechado em PDF.
+ *
+ * ─── O buraco ────────────────────────────────────────────────────────
+ *
+ * A vistoria de 26/08/2026 registrou: o registro de aceite era completo e
+ * defensavel — data, IP, nome e CPF do signatario —, mas o DOCUMENTO existia
+ * apenas como texto numa coluna. Para uso juridico faltava o artefato fechado:
+ * uma coisa que se anexa a um processo, se manda por e-mail, se imprime.
+ *
+ * ─── Por que gerado sob demanda, e nao guardado em disco ─────────────
+ *
+ * Porque `contracts.conteudo` JA E o retrato congelado: o texto e gravado com
+ * as variaveis substituidas no momento da geracao e nunca mais muda. Guardar o
+ * PDF ao lado criaria uma segunda copia da mesma verdade, que precisa de
+ * backup proprio, entra na retencao da LGPD e pode divergir do texto se alguem
+ * mexer numa e nao na outra.
+ *
+ * O preco dessa escolha e que duas geracoes poderiam sair diferentes se o
+ * renderizador mudasse. Por isso o rodape carrega a **impressao SHA-256 do
+ * conteudo**: qualquer copia do documento se prova vinda do mesmo texto, sem
+ * depender de o PDF ser byte a byte identico. E o que se cita numa disputa.
+ *
+ * ─── Por que pdfkit, e nao um navegador sem tela ─────────────────────
+ *
+ * Escolha do dono em 26/08/2026. Puppeteer renderizaria HTML com CSS e daria
+ * um resultado mais bonito, ao custo de ~150 MB de Chromium dentro de um
+ * container que hoje tem 153 MB inteiro — e de um processo de navegador por
+ * geracao. pdfkit e JS puro, sem binario nativo.
+ *
+ * ─── O que este renderizador cobre, e o que nao ──────────────────────
+ *
+ * O modelo e Markdown. Sao tratados: titulos, negrito, listas, separadores e
+ * TABELAS — que nao sao enfeite, e onde moram mensalidade, vencimento e forma
+ * de pagamento. Nao sao tratados: imagem, link e aninhamento profundo de
+ * lista, que o modelo de contrato nao usa.
+ */
+
+import PDFDocument from 'pdfkit'
+import { createHash } from 'node:crypto'
+
+export interface DadosDoContrato {
+  /** Texto do contrato, com as variaveis ja substituidas. */
+  conteudo: string
+  empresa: string
+  /** Identificador que aparece no cabecalho. */
+  referencia: string
+  status: string
+  assinado_em?: Date | null
+  assinatura_nome?: string | null
+  assinatura_cpf?: string | null
+  assinatura_ip?: string | null
+}
+
+const MARGEM = 50
+const LARGURA = 595.28 - MARGEM * 2 // A4 retrato
+
+/** A impressao do TEXTO — nao do PDF. E ela que identifica o documento. */
+export function impressaoDoConteudo(conteudo: string): string {
+  return createHash('sha256').update(conteudo, 'utf8').digest('hex')
+}
+
+export function gerarPdfDoContrato(dados: DadosDoContrato): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const doc = new PDFDocument({ size: 'A4', margin: MARGEM, bufferPages: true })
+    const pedacos: Buffer[] = []
+    doc.on('data', (p: Buffer) => pedacos.push(p))
+    doc.on('end', () => resolve(Buffer.concat(pedacos)))
+    doc.on('error', reject)
+
+    try {
+      cabecalho(doc, dados)
+      corpo(doc, dados.conteudo)
+      blocoDeAssinatura(doc, dados)
+      rodapeEmTodasAsPaginas(doc, dados)
+      doc.end()
+    } catch (e) {
+      reject(e as Error)
+    }
+  })
+}
+
+type Doc = PDFKit.PDFDocument
+
+function cabecalho(doc: Doc, dados: DadosDoContrato): void {
+  doc.font('Helvetica-Bold').fontSize(9).fillColor('#444')
+     .text(dados.empresa.toUpperCase(), { align: 'left' })
+  doc.font('Helvetica').fontSize(8).fillColor('#666')
+     .text(`Documento ${dados.referencia}`, { align: 'left' })
+  doc.moveDown(0.6)
+  doc.moveTo(MARGEM, doc.y).lineTo(MARGEM + LARGURA, doc.y).strokeColor('#ccc').stroke()
+  doc.moveDown(0.8)
+  doc.fillColor('#000')
+}
+
+/** Percorre o Markdown linha a linha; tabela e tratada em bloco. */
+function corpo(doc: Doc, conteudo: string): void {
+  const linhas = conteudo.replace(/\r\n?/g, '\n').split('\n')
+  let i = 0
+  while (i < linhas.length) {
+    const linha = linhas[i] ?? ''
+
+    if (linha.trim().startsWith('|')) {
+      const bloco: string[] = []
+      while (i < linhas.length && (linhas[i] ?? '').trim().startsWith('|')) {
+        bloco.push(linhas[i] ?? '')
+        i++
+      }
+      desenharTabela(doc, bloco)
+      continue
+    }
+
+    escreverLinha(doc, linha)
+    i++
+  }
+}
+
+function escreverLinha(doc: Doc, linha: string): void {
+  const t = linha.trim()
+
+  if (t === '') { doc.moveDown(0.45); return }
+  if (/^-{3,}$/.test(t)) {
+    doc.moveDown(0.3)
+    doc.moveTo(MARGEM, doc.y).lineTo(MARGEM + LARGURA, doc.y).strokeColor('#ddd').stroke()
+    doc.moveDown(0.5)
+    return
+  }
+
+  const titulo = /^(#{1,4})\s+(.*)$/.exec(t)
+  if (titulo) {
+    const nivel = (titulo[1] ?? '').length
+    const tamanho = [15, 12.5, 11, 10][nivel - 1] ?? 10
+    quebrarSePreciso(doc, 40)
+    doc.moveDown(nivel === 1 ? 0.5 : 0.7)
+    doc.font('Helvetica-Bold').fontSize(tamanho).fillColor('#000')
+    doc.text(semMarcacao(titulo[2] ?? ''), { width: LARGURA })
+    doc.moveDown(0.25)
+    return
+  }
+
+  const item = /^[-*]\s+(.*)$/.exec(t)
+  if (item) {
+    doc.font('Helvetica').fontSize(9.5).fillColor('#000')
+    doc.text(`•  ${semMarcacao(item[1] ?? '')}`, { width: LARGURA, indent: 10, align: 'justify' })
+    return
+  }
+
+  doc.fontSize(9.5).fillColor('#000')
+  escreverComNegrito(doc, t)
+}
+
+/**
+ * Escreve respeitando `**negrito**`.
+ *
+ * O contrato usa negrito para marcar o que a lei exige em destaque — clausula
+ * de multa, aviso de que NAO e seguro. Achatar tudo em texto simples apagaria
+ * exatamente o que precisa saltar aos olhos de quem assina.
+ */
+function escreverComNegrito(doc: Doc, texto: string): void {
+  const partes = texto.split(/(\*\*[^*]+\*\*)/g).filter((p) => p !== '')
+  if (partes.length === 1) {
+    doc.font('Helvetica').text(semMarcacao(texto), { width: LARGURA, align: 'justify' })
+    return
+  }
+  partes.forEach((parte, idx) => {
+    const forte = parte.startsWith('**') && parte.endsWith('**')
+    doc.font(forte ? 'Helvetica-Bold' : 'Helvetica')
+    doc.text(forte ? parte.slice(2, -2) : parte, {
+      width: LARGURA,
+      align: 'justify',
+      continued: idx < partes.length - 1,
+    })
+  })
+  doc.font('Helvetica')
+}
+
+function semMarcacao(texto: string): string {
+  return texto.replace(/\*\*/g, '').replace(/`/g, '').trim()
+}
+
+/**
+ * Desenha a tabela de verdade, com colunas e linhas.
+ *
+ * Nao e capricho: as tabelas do modelo carregam mensalidade, dia de vencimento,
+ * forma de pagamento e prazo de vigencia. Achatadas em texto corrido, viram uma
+ * sopa de `|` que ninguem assina com seguranca.
+ */
+function desenharTabela(doc: Doc, bloco: string[]): void {
+  const linhas = bloco
+    .map((l) => l.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => semMarcacao(c)))
+    // A linha de separacao do Markdown (|---|---|) nao e conteudo.
+    .filter((cels) => !cels.every((c) => /^:?-{2,}:?$/.test(c.trim()) || c.trim() === ''))
+
+  if (linhas.length === 0) return
+
+  const colunas = Math.max(...linhas.map((l) => l.length))
+  const largura = LARGURA / colunas
+  doc.moveDown(0.3)
+
+  linhas.forEach((celulas, idx) => {
+    const alturas = celulas.map((c) =>
+      doc.font('Helvetica').fontSize(8.5).heightOfString(c || ' ', { width: largura - 8 })
+    )
+    const alturaLinha = Math.max(14, ...alturas) + 6
+    quebrarSePreciso(doc, alturaLinha + 10)
+
+    const topo = doc.y
+    if (idx === 0) doc.rect(MARGEM, topo, LARGURA, alturaLinha).fillColor('#f0f0f0').fill()
+
+    celulas.forEach((celula, c) => {
+      doc.font(idx === 0 ? 'Helvetica-Bold' : 'Helvetica').fontSize(8.5).fillColor('#000')
+      doc.text(celula || '', MARGEM + c * largura + 4, topo + 4, {
+        width: largura - 8, height: alturaLinha - 4,
+      })
+    })
+
+    doc.rect(MARGEM, topo, LARGURA, alturaLinha).strokeColor('#ccc').lineWidth(0.5).stroke()
+    doc.y = topo + alturaLinha
+  })
+  doc.moveDown(0.5)
+  doc.fillColor('#000').fontSize(9.5)
+}
+
+function quebrarSePreciso(doc: Doc, espaco: number): void {
+  if (doc.y + espaco > doc.page.height - MARGEM - 30) doc.addPage()
+}
+
+/**
+ * O que transforma o texto num documento assinado.
+ *
+ * Contrato PENDENTE tambem gera PDF — serve para o cliente ler antes —, mas
+ * sai dizendo que nao foi assinado. Um PDF que se cala sobre isso seria
+ * indistinguivel do assinado, e e a diferenca que importa.
+ */
+function blocoDeAssinatura(doc: Doc, dados: DadosDoContrato): void {
+  quebrarSePreciso(doc, 150)
+  doc.moveDown(1.2)
+  doc.moveTo(MARGEM, doc.y).lineTo(MARGEM + LARGURA, doc.y).strokeColor('#333').lineWidth(1).stroke()
+  doc.moveDown(0.7)
+
+  const assinado = dados.status === 'assinado' && !!dados.assinado_em
+  doc.font('Helvetica-Bold').fontSize(11).fillColor(assinado ? '#0a5c36' : '#8a6d0b')
+  doc.text(assinado ? 'ASSINATURA ELETRONICA REGISTRADA' : 'DOCUMENTO NAO ASSINADO', { width: LARGURA })
+  doc.moveDown(0.4)
+  doc.font('Helvetica').fontSize(9).fillColor('#000')
+
+  if (!assinado) {
+    doc.text(
+      'Este documento ainda nao recebeu aceite. Nao possui valor de contrato assinado ' +
+      'e serve apenas para leitura previa.',
+      { width: LARGURA, align: 'justify' }
+    )
+    return
+  }
+
+  const linhas: Array<[string, string]> = [
+    ['Assinado por', dados.assinatura_nome ?? '-'],
+    ['CPF informado', dados.assinatura_cpf ?? '-'],
+    ['Data e hora', dados.assinado_em!.toISOString().replace('T', ' ').slice(0, 19) + ' (UTC)'],
+    ['Endereco de origem', dados.assinatura_ip ?? '-'],
+    ['Impressao do conteudo (SHA-256)', impressaoDoConteudo(dados.conteudo)],
+  ]
+  for (const [rotulo, valor] of linhas) {
+    doc.font('Helvetica-Bold').text(`${rotulo}: `, { continued: true })
+    doc.font('Helvetica').fontSize(rotulo.startsWith('Impressao') ? 7.5 : 9).text(valor)
+    doc.fontSize(9)
+  }
+}
+
+/**
+ * Numero de pagina e impressao do conteudo em TODA pagina.
+ *
+ * Pagina solta de contrato circula. Sem "3 de 12" nao da para saber se falta
+ * folha, e sem a impressao nao da para provar que aquela folha veio deste
+ * documento. `bufferPages` existe para isso: so no fim se sabe o total.
+ */
+function rodapeEmTodasAsPaginas(doc: Doc, dados: DadosDoContrato): void {
+  const impressao = impressaoDoConteudo(dados.conteudo).slice(0, 16)
+  const faixa = doc.bufferedPageRange()
+  for (let i = 0; i < faixa.count; i++) {
+    doc.switchToPage(faixa.start + i)
+    const y = doc.page.height - MARGEM + 8
+    doc.font('Helvetica').fontSize(7).fillColor('#888')
+    doc.text(`${dados.referencia} · conteudo ${impressao}`, MARGEM, y, { width: LARGURA * 0.7, lineBreak: false })
+    doc.text(`Pagina ${i + 1} de ${faixa.count}`, MARGEM + LARGURA * 0.7, y, {
+      width: LARGURA * 0.3, align: 'right', lineBreak: false,
+    })
+  }
+}
