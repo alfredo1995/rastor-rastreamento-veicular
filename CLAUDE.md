@@ -371,6 +371,88 @@ rastor-v1/
 
 ## Historico de Versoes
 
+### v6.8.12 (2026-08-26) - Quem paga volta a ser rastreado, e a regua foi desarmada
+
+Saiu da vistoria completa do fluxo operacional feita neste dia (relatorio em
+`memory/`): o sistema tem uma metade que roda com volume real — 403 veiculos,
+403 montagens, 110 clientes — e uma metade que nunca executou uma transacao.
+**A fronteira e exata: termina na montagem e so recomeca na regua.**
+
+A conclusao que so apareceu ao juntar diagnostico e plano: **o fluxo e
+percorrivel a mao; ele nao e percorrivel sozinho.** Cada etapa existe e
+funciona. O que nao existe sao as transicoes automaticas entre elas.
+
+- **A REGUA FOI DESARMADA EM PRODUCAO** (`dunning_rules.ativo = 0`). Ela estava
+  ATIVA, com 7 passos de notificacao ligados e o worker rodando as 09:00 — e
+  nao disparava so porque `invoices` = 0. A primeira fatura vencida que alguem
+  criasse a colocaria conversando com 110 clientes reais no dia seguinte, sem
+  ninguem ter lido os textos em contexto. Reversivel pela propria tela; foi o
+  mesmo caminho que ela usa.
+
+- **RUPTURA 3 FECHADA: pagamento confirmado agora reativa o rastreamento.**
+  O webhook marcava a fatura como paga e parava ali. Duas linhas de
+  `webhooks.routes.ts` prometiam que o pagamento "pode desbloquear rastreador"
+  — **eram comentario**. `blockClientDevices` aceitava `suspender: false` desde
+  sempre e o unico caminho que o chamava assim era um passo AGENDADO: o
+  desbloqueio dependia do calendario, e nao de o cliente ter pago. Na pratica,
+  quem pagasse continuava sem ver o proprio veiculo — o pior desfecho possivel
+  de uma cobranca, porque acontece DEPOIS de a empresa receber.
+
+- **`dunning.reativacao.ts`, uma peca so, ligada aos CINCO caminhos** que
+  marcam fatura como paga (Asaas, Mercado Pago, PayTrackMax, gateway generico e
+  baixa manual). Cinco copias divergiriam no primeiro ajuste.
+
+- **As duas guardas sao o que torna isso correto**, e nenhuma estava no pedido:
+  - **So reativa quem estava bloqueado.** O bloqueio nao deixa marca local — ele
+    poe `disabled: true` na plataforma. Sem a guarda, cada pagamento faria uma
+    chamada HTTP POR VEICULO do cliente para reativar quem nunca foi suspenso.
+    A evidencia vem de `dunning_executions`, em UMA consulta: perguntar "houve
+    bloqueio?" e depois "houve reativacao?" abre a janela em que as duas
+    respostas descrevem momentos diferentes.
+  - **Nao reativa quem ainda deve.** Cliente com tres faturas vencidas que paga
+    UMA continua inadimplente. Reativar no primeiro pagamento ensinaria a pagar
+    a mais barata para destravar o servico. A negativa TAMBEM fica registrada:
+    quem abrir o historico precisa entender por que o cliente pagou e continuou
+    suspenso.
+
+- **Nao lanca, nunca.** O chamador e sempre um webhook: derrubar a resposta
+  faria o gateway reentregar, e a reentrega tentaria gravar o pagamento de
+  novo. Cliente suspenso e ruim; pagamento reprocessado em laco e pior.
+
+- **A COBRANCA 12x DEIXOU DE SER POSSIVEL — sem escolher a regra.**
+  `faturas-recorrentes.ts` selecionava por `valor_mensal > 0` e **nunca lia
+  `clients.periodicidade`**. Medido hoje em producao: **12 clientes marcados
+  como `anual`**, e para eles `valor_mensal` guarda o valor do ANO. Agora ha
+  **lista de permissao** (`mensal` e vazio): o que o worker nao sabe faturar sai
+  **sem cobranca e COM aviso em `warn`**. Qual e a regra do cliente anual segue
+  sendo decisao comercial — o que mudou e que o silencio deixou de ser opcao.
+  Lista de PERMISSAO e nao de bloqueio: no dia em que alguem cadastrar
+  `trimestral`, ele fica de fora e aparece, em vez de ser cobrado como mensal
+  porque ninguem lembrou de mais um `if`.
+
+- **Guarda nova (`reativacao-ligada.test.ts`): todo caminho que marca fatura
+  como paga chama a reativacao — em CODIGO, e nao em comentario.** Ela **remove
+  os comentarios antes de procurar**, porque foi exatamente um comentario que
+  escondeu esta falha. Os testes de unidade continuariam verdes com a funcao
+  nao sendo chamada por ninguem, que era o estado ate hoje. E, seguindo a licao
+  do byte 0x08, ela **afirma sobre a colheita**: prova que os arquivos existem,
+  que sobrou codigo apos limpar comentarios, e reprova um trecho plantado em
+  que a chamada aparece so em comentario.
+
+- **A funcao foi quebrada em duas para caber no teto de lint** — e ficou melhor:
+  `decidir()` reune, em ordem, TODAS as razoes para nao reativar. Antes elas
+  estavam intercaladas com a acao, e a ultima ficava a trinta linhas da
+  primeira. Teto respeitado sem subir teto.
+
+- **O que continua faltando, e nao e codigo:** a empresa tem UM usuario, 1 de 13
+  grupos de parametros preenchido, 100 dos 110 clientes sem valor mensal, zero
+  tecnicos, zero vendedores e nenhum gateway configurado. Rupturas 1 e 2
+  (conclusao da OS e assinatura nao iniciam nada) seguem abertas de proposito:
+  dependem de a empresa escolher o gatilho da ativacao, e de o ciclo ter sido
+  percorrido a mao uma vez.
+
+- Suite: 93 arquivos, 1243 testes, verde. Lint: 0 erros, 207 avisos (no teto).
+
 ### v6.8.11 (2026-08-25) - O worker de faturas nao foi ligado, e o ensaio explica
 
 - **`faturas-recorrentes` continua desligado, por decisao — nao por

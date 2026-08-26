@@ -28,7 +28,39 @@ export interface ResultadoDasFaturas {
   vencimento: string | null
   /** Por que nao gerou nada, quando o motivo nao e "nao havia cliente". */
   motivo?: string
+  /**
+   * Clientes que ESTAVAM elegiveis e ficaram de fora porque a periodicidade
+   * deles nao e mensal. Ver `PERIODICIDADE_QUE_SEI_FATURAR`.
+   */
+  adiados_por_periodicidade?: Record<string, number>
 }
+
+/**
+ * As periodicidades que este worker sabe transformar em fatura.
+ *
+ * ─── Por que uma lista de permissao, e nao um `if (anual) pula` ───────
+ *
+ * A consulta abaixo seleciona por `valor_mensal > 0` e NUNCA leu
+ * `clients.periodicidade`. Em producao, 12 dos clientes com valor estao
+ * marcados como `anual` — e para eles `valor_mensal` guarda o valor do ANO.
+ * A aritmetica confirma: R$ 28.000 / 40 veiculos / 12 = R$ 58,33 por
+ * veiculo/mes, que e exatamente o que os clientes de UM veiculo pagam.
+ *
+ * Gerando mensal para todos, o sistema cobraria DOZE VEZES o devido, todo
+ * mes, dos clientes maiores da base. Foi por isso que este worker nasceu
+ * desligado.
+ *
+ * Qual e a regra certa — uma fatura por ano, ou doze de um doze avos — e
+ * decisao COMERCIAL, e as duas sao defensaveis. Enquanto ela nao existe, o
+ * certo nao e escolher no escuro: e nao gerar, e dizer quem ficou de fora.
+ * Silencio aqui custa dinheiro do cliente.
+ *
+ * Lista de permissao, e nao de bloqueio, pelo motivo de sempre: no dia em que
+ * alguem cadastrar `trimestral`, o cliente fica de fora e aparece no relatorio
+ * — em vez de ser cobrado como mensal porque ninguem lembrou de acrescentar
+ * mais um `if`.
+ */
+const PERIODICIDADE_QUE_SEI_FATURAR = new Set(['', 'mensal'])
 
 /**
  * O dia do vencimento no mes corrente.
@@ -106,9 +138,11 @@ export async function gerarFaturasDoTenant(
   const clientes = await prisma.$queryRaw<Array<{
     id: bigint; nome: string; valor_mensal: unknown; desconto: unknown;
     cpf_cnpj: string | null; telefone: string | null; created_at: Date | null;
+    periodicidade: string | null;
     ja_faturado: bigint;
   }>>`
     SELECT c.id, c.nome, c.valor_mensal, c.desconto, c.cpf_cnpj, c.telefone, c.created_at,
+           c.periodicidade,
            (SELECT COUNT(*) FROM invoices i2 WHERE i2.client_id = c.id AND i2.tenant_id = ${id}) AS ja_faturado
     FROM clients c
     WHERE c.tenant_id = ${id} AND c.status = 'ativo' AND c.valor_mensal > 0
@@ -121,9 +155,19 @@ export async function gerarFaturasDoTenant(
 
   const carencia = Number(cfg.carencia_primeira_fatura_dias ?? 0)
   let geradas = 0
+  const adiados: Record<string, number> = {}
   for (const c of clientes) {
     const valor = Number(c.valor_mensal ?? 0) - Number(c.desconto ?? 0)
     if (valor <= 0) continue
+
+    // Periodicidade que este worker nao sabe faturar sai daqui SEM cobranca e
+    // COM registro. Gerar mensal para um contrato anual cobra doze vezes o
+    // devido — e o erro so aparece na fatura do cliente.
+    const periodicidade = String(c.periodicidade ?? '').trim().toLowerCase()
+    if (!PERIODICIDADE_QUE_SEI_FATURAR.has(periodicidade)) {
+      adiados[periodicidade] = (adiados[periodicidade] ?? 0) + 1
+      continue
+    }
 
     // CARENCIA DA PRIMEIRA FATURA. Cliente que assinou ontem nao recebe
     // cobranca hoje porque o dia do vencimento chegou: a carencia empurra o
@@ -155,7 +199,21 @@ export async function gerarFaturasDoTenant(
     geradas++
   }
 
-  return { tenant_id: tenantId, geradas, vencimento: vencimento.toISOString().slice(0, 10) }
+  if (Object.keys(adiados).length > 0) {
+    // `warn`, e nao `info`: sao clientes com valor cadastrado que NAO foram
+    // cobrados este mes. Passar despercebido e receita que nao entra.
+    logger.warn(
+      { evento: 'faturas_adiadas_por_periodicidade', tenant_id: tenantId, adiados },
+      'clientes com periodicidade nao mensal ficaram sem fatura — regra ainda nao definida'
+    )
+  }
+
+  return {
+    tenant_id: tenantId,
+    geradas,
+    vencimento: vencimento.toISOString().slice(0, 10),
+    ...(Object.keys(adiados).length > 0 ? { adiados_por_periodicidade: adiados } : {}),
+  }
 }
 
 /**

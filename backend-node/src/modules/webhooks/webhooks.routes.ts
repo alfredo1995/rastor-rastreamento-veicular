@@ -11,6 +11,7 @@ import type { AsaasInvoice } from '../../services/billing/asaas-service.js'
 import { aplicarEventoWebhook } from '../../services/fiscal/nfse-service.js'
 import { processarWebhookDeGateway } from './webhook-de-gateway.js'
 import { ehGatewayConhecido } from '../../services/billing/registro.js'
+import { reativarAposPagamento } from '../dunning/dunning.reativacao.js'
 
 /**
  * Webhooks PUBLICOS (sem JWT) — chamados por Asaas/MercadoPago/PayTrackMax.
@@ -358,6 +359,7 @@ async function handleAsaas(
       providerId,
       dataPagamento: dataDoPagamento(payment),
     })
+    await reativarAposPagamento(inv.tenant_id, inv.id)
   }
 
   return { autorizado: true }
@@ -397,6 +399,7 @@ async function handleMercadoPago(
     await prisma.invoices.update({
       where: { id: inv.id }, data: { status: 'pago', updated_at: new Date() },
     })
+    await reativarAposPagamento(inv.tenant_id, inv.id)
   }
   return { autorizado: true }
 }
@@ -426,6 +429,7 @@ async function handlePayTrackMax(
     await prisma.invoices.update({
       where: { id: inv.id }, data: { status: newStatus, updated_at: new Date() },
     })
+    if (newStatus === 'pago') await reativarAposPagamento(inv.tenant_id, inv.id)
   }
   return { autorizado: true }
 }

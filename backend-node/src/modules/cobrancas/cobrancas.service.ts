@@ -21,6 +21,7 @@ import {
   type CobrancaNoGateway, type MeioDePagamento, type Pagador, type StatusDeCobranca,
 } from '../../services/billing/porta.js'
 import { enviarCobranca, type ResultadoDoEnvio } from '../../services/billing/envio-da-cobranca.js'
+import { reativarAposPagamento } from '../dunning/dunning.reativacao.js'
 
 // ────────────────────────────────────────────────────────────
 // Qual gateway esta ativo
@@ -610,6 +611,12 @@ export async function darBaixaManual(
   // e uma chamada de rede dentro da transacao a seguraria aberta pelo tempo da
   // prefeitura responder.
   await emitirNotaSeAutomatico(tenantId, invoiceId, invoice.client_id ?? null, dados.valor)
+
+  // Mesmo motivo, e a mesma regra que vale para o webhook: quem paga volta a
+  // ser rastreado. Baixa manual e confirmacao de pagamento como qualquer
+  // outra — deixar de fora faria o cliente que pagou no balcao continuar
+  // suspenso, enquanto o que pagou o boleto seria reativado.
+  await reativarAposPagamento(tenantId, invoiceId)
 
   return {
     invoice_id: Number(invoiceId),

@@ -46,6 +46,7 @@ import { prisma } from '../../config/database.js'
 import { logger } from '../../utils/logger.js'
 import { gatewayDaEmpresa } from '../../services/billing/registro.js'
 import { precisaConsultar, type EventoDeCobranca, type GatewayDeCobranca } from '../../services/billing/porta.js'
+import { reativarAposPagamento } from '../dunning/dunning.reativacao.js'
 
 /** Status do RASTOR -> o que a coluna `invoices.status` guarda. */
 const STATUS_DA_FATURA: Record<string, string> = {
@@ -165,6 +166,7 @@ async function aplicarEvento(
       valor: evento.valorPago ?? Number(fatura.valor),
       pagoEm: evento.pagoEm ?? new Date(),
     })
+    await reativarAposPagamento(tenantId, fatura.id)
   }
 
   logger.info(
