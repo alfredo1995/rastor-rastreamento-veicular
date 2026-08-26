@@ -1,0 +1,137 @@
+/**
+ * Concluir a OS de instalacao ativa a montagem — a Ruptura 1 da vistoria.
+ *
+ * Antes de 26/08/2026, `concluir()` gravava status, avisava o cliente e
+ * disparava o NPS. A placa era instalada, a OS fechava, e o ERP nao registrava
+ * que o servico tinha comecado — nao havia sequer o conceito de ativacao.
+ *
+ * A data que estes testes gravam vira DINHEIRO: a clausula 12.2 do contrato
+ * calcula a primeira mensalidade pro rata die a partir dela, e a 13.1 conta a
+ * vigencia do contrato dela. Por isso `agora` e injetado em todo teste.
+ */
+
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+
+const prismaFalso = {
+  device_assignments: { findFirst: vi.fn(), update: vi.fn() },
+}
+const avisos: Array<Record<string, unknown>> = []
+
+vi.mock('../../config/database.js', () => ({ prisma: prismaFalso }))
+vi.mock('../../utils/logger.js', () => ({
+  logger: {
+    info: vi.fn(),
+    warn: vi.fn((o: Record<string, unknown>) => { avisos.push(o) }),
+    error: vi.fn(),
+  },
+}))
+
+const { ativarPelaConclusaoDaOs, ehInstalacao } = await import('./ativacao-comercial.js')
+
+const TENANT = 2n
+const AGORA = new Date('2026-08-26T12:00:00Z')
+const os = (tipo: string | null, veiculo: bigint | null = 500n) =>
+  ({ id: 77n, tipo_servico: tipo, vehicle_id: veiculo })
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  avisos.length = 0
+  prismaFalso.device_assignments.findFirst.mockReset()
+  prismaFalso.device_assignments.update.mockReset().mockResolvedValue({ id: 9n })
+})
+
+describe('ehInstalacao', () => {
+  it.each([
+    ['instalacao', true],
+    ['Instalação', true],
+    ['INSTALACAO INICIAL', true],
+    ['instalacao/migracao', true],
+    ['manutencao', false],
+    ['retirada', false],
+    ['migracao', false],
+    ['', false],
+    [null, false],
+  ])('%s -> %s', (tipo, esperado) => {
+    expect(ehInstalacao(tipo as string | null)).toBe(esperado)
+  })
+
+  it('DESINSTALACAO nao ativa, apesar de conter "instala"', () => {
+    // O oposto de ativar. Sem esta guarda, a OS que TIRA o rastreador
+    // marcaria a placa como comercialmente ativa.
+    expect(ehInstalacao('desinstalacao')).toBe(false)
+    expect(ehInstalacao('DESINSTALAÇÃO')).toBe(false)
+  })
+})
+
+describe('ativacao pela conclusao da OS', () => {
+  it('ativa a montagem do veiculo, com a data injetada', async () => {
+    prismaFalso.device_assignments.findFirst.mockResolvedValue({ id: 9n, ativado_em: null })
+
+    const r = await ativarPelaConclusaoDaOs(TENANT, os('instalacao'), AGORA)
+
+    expect(r.status).toBe('ativada')
+    const gravado = prismaFalso.device_assignments.update.mock.calls[0][0]
+    expect(gravado.where).toEqual({ id: 9n })
+    // A data e a injetada, e nao `new Date()` — ela decide o pro rata.
+    expect(gravado.data.ativado_em).toBe(AGORA)
+  })
+
+  it('NAO ativa em OS que nao e instalacao', async () => {
+    const r = await ativarPelaConclusaoDaOs(TENANT, os('manutencao'), AGORA)
+
+    expect(r.status).toBe('nao_e_instalacao')
+    // Manutencao acontece em placa que ja fatura; nao pode mover marco nenhum.
+    expect(prismaFalso.device_assignments.findFirst).not.toHaveBeenCalled()
+    expect(prismaFalso.device_assignments.update).not.toHaveBeenCalled()
+  })
+
+  it('IDEMPOTENTE: montagem ja ativada nao tem a data movida', async () => {
+    const antes = new Date('2026-01-10T00:00:00Z')
+    prismaFalso.device_assignments.findFirst.mockResolvedValue({ id: 9n, ativado_em: antes })
+
+    const r = await ativarPelaConclusaoDaOs(TENANT, os('instalacao'), AGORA)
+
+    expect(r.status).toBe('ja_ativada')
+    expect(r.detalhe).toContain('2026-01-10')
+    // Mover a data reiniciaria a vigencia do contrato e recalcularia a
+    // primeira mensalidade de um cliente que ja paga ha meses.
+    expect(prismaFalso.device_assignments.update).not.toHaveBeenCalled()
+  })
+
+  it('AVISA quando nao ha montagem para o veiculo — e nao falha', async () => {
+    prismaFalso.device_assignments.findFirst.mockResolvedValue(null)
+
+    const r = await ativarPelaConclusaoDaOs(TENANT, os('instalacao'), AGORA)
+
+    expect(r.status).toBe('sem_montagem')
+    // Acontece de verdade: OS concluida antes de alguem montar o conjunto.
+    // E ordem de trabalho, nao erro — mas precisa aparecer para alguem.
+    expect(avisos.find((a) => a.evento === 'ativacao_sem_montagem')).toBeDefined()
+  })
+
+  it('OS sem veiculo nao ativa nada', async () => {
+    const r = await ativarPelaConclusaoDaOs(TENANT, os('instalacao', null), AGORA)
+    expect(r.status).toBe('os_sem_veiculo')
+    expect(prismaFalso.device_assignments.findFirst).not.toHaveBeenCalled()
+  })
+
+  it('NAO LANCA quando o banco falha — a OS ja foi concluida', async () => {
+    prismaFalso.device_assignments.findFirst.mockRejectedValue(new Error('banco fora'))
+
+    // Se lancasse, a conclusao da OS cairia e o tecnico ficaria com a ordem
+    // aberta no cliente. Placa sem data se corrige na tela; OS travada, nao.
+    const r = await ativarPelaConclusaoDaOs(TENANT, os('instalacao'), AGORA)
+
+    expect(r.status).toBe('ativacao_falha')
+    expect(r.detalhe).toContain('banco fora')
+  })
+
+  it('procura a montagem ATIVA do veiculo, escopada por empresa', async () => {
+    prismaFalso.device_assignments.findFirst.mockResolvedValue({ id: 9n, ativado_em: null })
+
+    await ativarPelaConclusaoDaOs(TENANT, os('instalacao'), AGORA)
+
+    const where = prismaFalso.device_assignments.findFirst.mock.calls[0][0].where
+    expect(where).toEqual({ tenant_id: TENANT, vehicle_id: 500n, status: 'ativo' })
+  })
+})

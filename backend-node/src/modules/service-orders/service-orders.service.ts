@@ -11,6 +11,7 @@ import {
   modeloDeChecklist,
   type FormaDoVeiculo,
 } from './checklist.catalogo.js'
+import { ativarPelaConclusaoDaOs } from './ativacao-comercial.js'
 
 const FILLABLE = [
   'tipo_servico', 'client_id', 'vehicle_id', 'device_id', 'installer_id',
@@ -342,6 +343,19 @@ export async function concluir(
     } as Prisma.service_ordersUncheckedUpdateInput,
   })
 
+  // ATIVACAO COMERCIAL — dentro de `concluir`, e nao como gancho opcional.
+  //
+  // O NPS e gancho porque quem conclui uma OS por correcao administrativa pode
+  // legitimamente nao querer disparar pesquisa. A ativacao e o contrario: ela
+  // E o significado de concluir uma instalacao. Deixar de fora por qual porta a
+  // OS foi fechada devolveria o defeito original — placa instalada, OS fechada,
+  // e o ERP sem saber que o servico comecou. Ver `ativacao-comercial.ts`.
+  const ativacao = await ativarPelaConclusaoDaOs(BigInt(tenantId), {
+    id: ordem.id,
+    tipo_servico: ordem.tipo_servico ?? null,
+    vehicle_id: ordem.vehicle_id ?? null,
+  })
+
   await avisarCliente(tenantId, ordem, 'conclusao')
 
   if (aoConcluir) {
@@ -350,7 +364,11 @@ export async function concluir(
     // problema pequeno (nao mandou NPS) por um grande (OS aberta para sempre).
     try { await aoConcluir(ordem.id) } catch { /* nao bloqueia a conclusao */ }
   }
-  return ordem
+
+  // A ativacao volta na resposta para a tela poder DIZER o que aconteceu.
+  // Sem isso, concluir uma OS de instalacao sem montagem montada devolveria
+  // sucesso liso, e a placa ficaria sem data de inicio sem ninguem saber.
+  return { ...ordem, ativacao }
 }
 
 /** @deprecated Use `concluir`. Mantido so para nao quebrar chamada antiga. */

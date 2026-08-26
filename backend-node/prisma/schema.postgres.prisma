@@ -617,6 +617,7 @@ model device_assignments {
   chip_id         BigInt?
   data_instalacao DateTime? @db.Date
   data_remocao    DateTime?
+  ativado_em      DateTime?
   status          String    @default("ativo") @db.VarChar(20)
   created_at      DateTime?
   updated_at      DateTime?

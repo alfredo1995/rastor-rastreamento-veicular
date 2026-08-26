@@ -371,6 +371,68 @@ rastor-v1/
 
 ## Historico de Versoes
 
+### v6.8.14 (2026-08-26) - A ativacao comercial passa a existir, e quem decidiu foi o contrato
+
+- **A Ruptura 1 da vistoria fechada.** `concluir()` gravava status, avisava o
+  cliente e disparava o NPS — e terminava. O tecnico instalava, a OS fechava, e
+  o ERP nao registrava que o servico tinha comecado. A causa de fundo nao era
+  um `if` faltando: **nao existia o conceito de ativacao comercial**.
+  `device_assignments` sabia que o rastreador estava fisicamente instalado
+  (`status='ativo'`) e nao sabia se aquela placa FATURAVA. Sao coisas
+  diferentes: comodato aguardando assinatura esta instalado e nao fatura.
+
+- **O gatilho nao foi escolha minha — esta no contrato que o cliente assina**,
+  em tres clausulas: 6.2 ("a prestacao tem inicio com a instalacao e
+  ativacao"), 12.2 ("a primeira mensalidade sera calculada PRO RATA DIE a
+  contar da data de ativacao") e 13.1 ("vigorara pelo prazo indicado, contado
+  da ativacao"). Quem ativa e a **instalacao**, e nao a assinatura — por isso a
+  "Ruptura 2" nao se fecha ligando assinatura a fatura: fecha-se aqui.
+
+- **`device_assignments.ativado_em` e DATA, e nao booleano.** Um booleano
+  responderia "esta ativo?" e deixaria "desde quando?" sem resposta — e e o
+  "desde quando" que decide a primeira fatura e o vencimento do contrato.
+  `ativado_em IS NOT NULL` da o booleano de graca; o inverso nao existe.
+
+- **As 403 montagens que ja existiam nao vieram de OS**, e sim da
+  sincronizacao. Trata-las como nao ativadas faria a base inteira nascer sem
+  poder ser faturada. A migracao adotou `data_instalacao` como data de
+  ativacao: **346 ativadas**. As outras **57 ficaram NULAS de proposito** — a
+  clausula 12.2 conta os dias a partir dessa data, e inventa-la seria escolher
+  no escuro quanto o cliente paga. Campo em branco aparece no relatorio; campo
+  chutado mente com confianca.
+
+- **A ativacao mora DENTRO de `concluir`, e nao como gancho.** O NPS e gancho
+  porque uma correcao administrativa pode legitimamente nao querer disparar
+  pesquisa. A ativacao e o contrario: ela E o significado de concluir uma
+  instalacao. Ficar de fora conforme a porta usada devolveria o defeito
+  original.
+- **E nao lanca**: a OS FOI concluida e o tecnico ja foi embora. Placa sem data
+  se corrige na tela; OS travada para sempre, nao.
+
+- **Idempotente**: montagem com `ativado_em` nao e tocada. Concluir a mesma OS
+  duas vezes, ou fazer manutencao depois, reiniciaria a vigencia do contrato e
+  recalcularia a mensalidade de quem ja paga ha meses.
+
+- **`desinstalacao` NAO ativa, apesar de conter "instala".** `tipo_servico` e
+  texto livre, entao a deteccao e por trecho normalizado — e sem essa guarda a
+  OS que TIRA o rastreador marcaria a placa como ativa. Ha teste so para isso.
+
+- **`\p{Diacritic}` em vez da faixa combinante escrita direto.** A primeira
+  versao trouxe os caracteres U+0300 e U+036F literais para dentro do regex —
+  invisiveis no editor, e a quinta vez que este projeto quase embarcou um
+  caractere que ninguem ve. Achado varrendo por CODIGO de caractere, que e a
+  regra que a memoria ja mandava aplicar.
+
+- **O QUE AINDA FALTA, e nao e codigo:** a clausula 12.2 promete primeira
+  mensalidade **pro rata die** e `faturas-recorrentes` emite valor cheio. A
+  regra nao foi implementada porque o modelo de cobranca e por CLIENTE
+  (`clients.valor_mensal`) e a ativacao e por VEICULO: um cliente com dez
+  placas ativadas em datas diferentes nao tem "uma" data de ativacao. Qual das
+  duas manda e decisao comercial, e escolher no escuro erra a primeira fatura
+  de todo mundo. Registrado, nao adivinhado.
+
+- Lint: 0 erros, 207 avisos (no teto).
+
 ### v6.8.13 (2026-08-26) - A suite era cara ou coroa, e a guarda contra isso nasceu cega
 
 A suite completa passou a reprovar de forma intermitente, com o nome do teste
