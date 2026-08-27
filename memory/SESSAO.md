@@ -4,6 +4,80 @@ description: Estado da conversa, mudancas recentes, proximos passos pendentes. A
 type: project
 ---
 
+# Sessao 2026-08-27 (parte 2) - unicidade, e tudo que ela quebraria sozinha
+
+Pedido: fechar o item `parcial` de unicidade (IMEI, placa, CPF/CNPJ sem
+`UNIQUE`).
+
+## A licao central: a restricao e a parte facil
+
+Criar quatro indices foi meia hora. O resto do trabalho — e o que evitou um
+incidente — foi perguntar **o que passa a quebrar quando o banco comeca a
+dizer nao**. Foram tres coisas, e nenhuma estava no pedido:
+
+1. **P2002 nao era tratado.** Duplicata viraria "Estamos passando por uma
+   instabilidade... acione o suporte tecnico". A pessoa ligaria para o suporte
+   por causa de um campo repetido.
+2. **A sincronizacao perderia a leva inteira.** `gravarClientes` e
+   `gravarDispositivos` rodam dentro de UMA transacao, e no PostgreSQL um erro
+   dentro dela ABORTA tudo. Duas placas iguais na plataforma = 403 veiculos sem
+   gravar, todo dia.
+3. **Dois fixtures antigos codificavam o defeito** (seis veiculos com a mesma
+   placa; varios titulares com o mesmo CPF, num teste de LGPD).
+
+**Regra que vale para a proxima restricao:** antes de adicionar qualquer
+`UNIQUE`/`NOT NULL`/FK, listar TODOS os caminhos de escrita e perguntar, um a
+um, "o que este caminho faz quando o banco recusa?". Especialmente os que
+escrevem em lote dentro de transacao.
+
+## Normalizar na comparacao, nao so na escrita
+
+Um `UNIQUE (tenant_id, placa)` cru existiria, apareceria no catalogo do banco e
+**aceitaria `ABC-1234` ao lado de `ABC1234`** — pior que nao ter, porque da a
+impressao de que o assunto esta resolvido. Os quatro indices comparam o valor
+normalizado (`upper` + `regexp_replace`), e a guarda da sincronizacao repete a
+MESMA expressao: se ela comparasse texto puro, a duplicata passaria por ela e
+explodiria no indice, dentro da transacao.
+
+## O erro que so o teste REAL pega
+
+O catalogo de mensagens nasceu indexado pelo nome do indice
+(`uk_vehicles_placa`). Nao funciona: o PostgreSQL manda em `meta.target` a
+DEFINICAO da expressao, quebrada nas virgulas dela propria —
+
+    ["tenant_id", "upper(regexp_replace(placa::text",
+     "'[^A-Za-z0-9]'::text", "''::text", "'g'::text))"]
+
+Nenhum pedaco e o nome. **Um teste alimentando `{target:'uk_vehicles_placa'}` a
+mao teria passado verde** e embarcado uma mensagem que ninguem veria. Pegou
+porque o teste provoca a violacao inserindo duas vezes no banco. Mesma familia
+das guardas cegas deste projeto.
+
+## Por empresa, e nao global — inclusive por seguranca
+
+Alem de "a mesma pessoa pode ser cliente de duas empresas" (ja decidido em
+`repetiveis/01`), ha um motivo que nao tinha sido escrito: **unico global vaza
+dado entre tenants**. A restricao responderia "ja existe" para um valor que
+esta na base de outra empresa — bastaria tentar cadastrar CPFs para descobrir
+quem e cliente de quem, sem nunca ter acesso ao dado.
+
+## O codigo ja tinha me avisado
+
+O comentario de `chips_linha_em_conflito`, escrito muito antes, dizia: "isto
+tambem e o que torna seguro por um indice unico depois... um chip repetido
+derrubaria os 403 dispositivos junto". Estava tudo la. **Vale ler os
+comentarios das guardas vizinhas antes de projetar uma nova** — este projeto
+guarda o porque no codigo justamente para isso.
+
+## Estado
+
+`TRACKING_SOMENTE_LEITURA` continua `true`. Os 12 itens do plano da vistoria
+seguem em aberto — esta sessao fechou tres linhas do INVENTARIO (fluxo,
+reprocessamento, unicidade), e o item 9 do plano ("UNIQUE em IMEI, placa e
+CPF/CNPJ") saiu junto por consequencia.
+
+---
+
 # Sessao 2026-08-27 - a conversa com a plataforma ganha memoria
 
 Pedido: fechar os dois itens `parcial` do bloco 1 do check-list da vistoria

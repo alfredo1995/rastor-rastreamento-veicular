@@ -20,11 +20,24 @@ let vizinho: TenantVizinho
 let tokenVizinho: string
 const criados: bigint[] = []
 
+/**
+ * Cada titular precisa de documento e placa PROPRIOS.
+ *
+ * Ate 27/08/2026 esta funcao usava o mesmo CPF fixo em toda chamada, e a
+ * segunda pessoa "completa" nascia com o documento da primeira. Passava porque
+ * nada no banco impedia — e era exatamente o defeito que os indices unicos
+ * daquele dia fecharam: dois titulares com o mesmo CPF sao, para a LGPD, um
+ * problema serio, e este e um teste de LGPD.
+ */
+let seqTitular = 0
+
 async function criarTitularCompleto(nome: string) {
   const tid = BigInt(tenantA)
+  seqTitular++
+  const documento = `111.222.${String(300 + seqTitular).padStart(3, '0')}-44`
   const cliente = await prisma.clients.create({
     data: {
-      tenant_id: tid, nome, cpf_cnpj: '111.222.333-44', status: 'ativo',
+      tenant_id: tid, nome, cpf_cnpj: documento, status: 'ativo',
       telefone: '11955554444', whatsapp: '11955554444',
       email: 'titular@teste.local', endereco: 'Rua do Teste, 1', cidade: 'Sao Paulo',
       created_at: new Date(), updated_at: new Date(),
@@ -34,7 +47,7 @@ async function criarTitularCompleto(nome: string) {
 
   const veiculo = await prisma.vehicles.create({
     data: {
-      tenant_id: tid, client_id: cliente.id, placa: `TST${Date.now() % 10000}`,
+      tenant_id: tid, client_id: cliente.id, placa: `TST${String(seqTitular).padStart(4, '0')}`,
       status: 'ativo', created_at: new Date(), updated_at: new Date(),
     } as Record<string, unknown> as never,
   })
@@ -60,7 +73,7 @@ async function criarTitularCompleto(nome: string) {
     } as Record<string, unknown> as never,
   })
 
-  return { cliente, veiculo, fatura }
+  return { cliente, veiculo, fatura, documento }
 }
 
 beforeAll(async () => {
@@ -110,11 +123,11 @@ describe('o levantamento fica disponivel a quem opera', () => {
 
 describe('direito de acesso', () => {
   it('reune cadastro, veiculos, faturas e mensagens da pessoa', async () => {
-    const { cliente } = await criarTitularCompleto('TITULAR ACESSO TESTE')
+    const { cliente, documento } = await criarTitularCompleto('TITULAR ACESSO TESTE')
     const r = await api.get(`/api/privacidade/titular/${cliente.id}`)
     expect(r.status).toBe(200)
     const d = r.json.data
-    expect(d.cadastro.cpf_cnpj).toBe('111.222.333-44')
+    expect(d.cadastro.cpf_cnpj).toBe(documento)
     expect(d.veiculos.length).toBe(1)
     expect(d.faturas.length).toBe(1)
     expect(d.mensagens_enviadas.length).toBeGreaterThan(0)
@@ -130,7 +143,7 @@ describe('direito de acesso', () => {
 
 describe('eliminacao', () => {
   it('exige motivo e confirmacao explicita', async () => {
-    const { cliente } = await criarTitularCompleto('TITULAR GUARDA TESTE')
+    const { cliente, documento } = await criarTitularCompleto('TITULAR GUARDA TESTE')
 
     const semConfirmar = await api.post(`/api/privacidade/titular/${cliente.id}/eliminar`, {
       motivo: 'Pedido do titular por e-mail em 24/08.',
@@ -144,7 +157,7 @@ describe('eliminacao', () => {
 
     // Nada pode ter acontecido nas duas recusas.
     const intacto = await prisma.clients.findUnique({ where: { id: cliente.id } })
-    expect(intacto!.cpf_cnpj).toBe('111.222.333-44')
+    expect(intacto!.cpf_cnpj).toBe(documento)
   })
 
   it('apaga posicao e mensagem, anonimiza o cadastro, e MANTEM a fatura', async () => {

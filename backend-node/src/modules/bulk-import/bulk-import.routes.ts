@@ -6,6 +6,25 @@ import { requireAuth } from '../../middleware/auth.js'
 import { requireProfile } from '../../middleware/profile.js'
 import { success, errors } from '../../core/response.js'
 import { ident, placeholders, placeholder, placeholderDeTempo, paraTimestamp } from '../../config/dialeto.js'
+import { ehViolacaoDeUnicidade } from '../../config/database.js'
+import { mensagemDeDuplicado } from '../../core/registro-duplicado.js'
+
+/**
+ * O que aparece na coluna de erro, ao lado do numero da linha da planilha.
+ *
+ * Duplicata merece tratamento proprio porque e o erro MAIS provavel aqui — a
+ * planilha vem como o cliente digitou — e porque o texto cru do Prisma para os
+ * indices de identidade e ilegivel: ele imprime a expressao do indice inteira,
+ * quebrada em pedacos ("upper(regexp_replace(placa::text", "'[^A-Za-z0-9]'::text"...).
+ * Quem esta conferindo cem linhas de importacao nao tem o que fazer com isso.
+ *
+ * Os demais erros continuam saindo como vieram: sao raros, variados, e o texto
+ * original e a unica pista.
+ */
+function motivoDaLinha(err: unknown): string {
+  if (ehViolacaoDeUnicidade(err)) return mensagemDeDuplicado(err)
+  return err instanceof Error ? err.message : String(err)
+}
 
 export const bulkImportRouter = Router()
 bulkImportRouter.use('/admin/bulk-import', requireAuth, requireProfile('super_admin'))
@@ -163,7 +182,7 @@ async function importVehicles(tenantId: number, rows: Array<Record<string, unkno
       result.imported++
     } catch (err) {
       result.errors++
-      result.errorDetails.push({ line, message: err instanceof Error ? err.message : String(err) })
+      result.errorDetails.push({ line, message: motivoDaLinha(err) })
     }
   }
   return result
@@ -192,7 +211,7 @@ async function importClients(tenantId: number, rows: Array<Record<string, unknow
       result.imported++
     } catch (err) {
       result.errors++
-      result.errorDetails.push({ line, message: err instanceof Error ? err.message : String(err) })
+      result.errorDetails.push({ line, message: motivoDaLinha(err) })
     }
   }
   return result
@@ -204,6 +223,12 @@ async function importDevices(tenantId: number, rows: Array<Record<string, unknow
     const line = i + 2
     try {
       const data: Record<string, string | number | bigint> = filterFields(rows[i] ?? {}, ALLOWED_FIELDS.devices)
+      if (!data.imei) { result.skipped++; continue }
+      // So digito, como a placa e o documento logo acima ja faziam — e como o
+      // indice unico compara desde 27/08/2026. Sem isto, `860.111...` passaria
+      // pela conferencia daqui e seria o BANCO a recusar, gastando uma linha de
+      // erro para dizer o que esta busca ja sabia responder.
+      data.imei = String(data.imei).replace(/[^0-9]/g, '')
       if (!data.imei) { result.skipped++; continue }
 
       const dup = await prisma.devices.findFirst({
@@ -217,7 +242,7 @@ async function importDevices(tenantId: number, rows: Array<Record<string, unknow
       result.imported++
     } catch (err) {
       result.errors++
-      result.errorDetails.push({ line, message: err instanceof Error ? err.message : String(err) })
+      result.errorDetails.push({ line, message: motivoDaLinha(err) })
     }
   }
   return result
@@ -278,7 +303,7 @@ async function importChips(
       result.imported++
     } catch (err) {
       result.errors++
-      result.errorDetails.push({ line, message: err instanceof Error ? err.message : String(err) })
+      result.errorDetails.push({ line, message: motivoDaLinha(err) })
     }
   }
   return result

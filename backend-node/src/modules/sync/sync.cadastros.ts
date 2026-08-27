@@ -49,6 +49,10 @@ export interface ResultadoDosCadastros {
   montagens: { criadas: number; atualizadas: number }
   /** Chips cujo numero ja pertencia a outro chip e por isso nao foi copiado. */
   chips_linha_em_conflito: number
+  /** Placas que ja pertenciam a outro veiculo daqui e por isso nao entraram. */
+  veiculos_placa_em_conflito: number
+  /** Documentos que ja pertenciam a outro cliente daqui e por isso nao entraram. */
+  documentos_em_conflito: number
   /** Etapas que falharam, com o motivo. Uma etapa nao derruba as outras. */
   falhas: Array<{ etapa: string; motivo: string }>
 }
@@ -63,6 +67,8 @@ function vazio(): ResultadoDosCadastros {
     chips: { criados: 0, atualizados: 0 },
     montagens: { criadas: 0, atualizadas: 0 },
     chips_linha_em_conflito: 0,
+    veiculos_placa_em_conflito: 0,
+    documentos_em_conflito: 0,
     falhas: [],
   }
 }
@@ -119,6 +125,7 @@ export async function sincronizarCadastros(
     await etapa('clientes', resultado, async () => {
       const c = await gravarClientes(grupos, tid)
       resultado.clientes = { total: grupos.length, criados: c.criados, atualizados: c.atualizados }
+      resultado.documentos_em_conflito = c.documentos_em_conflito
     })
   }
 
@@ -152,6 +159,7 @@ export async function sincronizarCadastros(
       resultado.chips = { criados: d.chips_criados, atualizados: d.chips_atualizados }
       resultado.montagens = { criadas: d.montagens_criadas, atualizadas: d.montagens_atualizadas }
       resultado.chips_linha_em_conflito = d.chips_linha_em_conflito
+      resultado.veiculos_placa_em_conflito = d.veiculos_placa_em_conflito
     })
   }
 

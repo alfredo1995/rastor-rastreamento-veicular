@@ -42,14 +42,21 @@ describe('filtro de cadastro incompleto', () => {
     })
 
     // Um por campo faltando, para nenhuma das cinco condicoes passar batido.
-    const base = { placa: 'AAA1A11', marca: 'FIAT', modelo: 'PALIO', ano: '2020', client_id: cliente.id }
-    await criar({ ...base, placa: null })          // maquina sem placa
-    await criar({ ...base, client_id: null })      // sem dono: nao da para cobrar
-    await criar({ ...base, marca: null })
-    await criar({ ...base, modelo: null })
-    await criar({ ...base, ano: null })
+    //
+    // A PLACA MUDA EM CADA LINHA, e nao e detalhe de arrumacao: ate 27/08/2026
+    // as seis usavam 'AAA1A11', e seis veiculos com a mesma placa na mesma
+    // empresa e um estado que o sistema nao deve permitir. O fixture codificava
+    // isso, e passava porque nada no banco impedia. Os indices unicos daquele
+    // dia passaram a impedir — e o errado aqui era a preparacao, nao a regra:
+    // qual placa cada linha tem e irrelevante para o que este teste afirma.
+    const base = { marca: 'FIAT', modelo: 'PALIO', ano: '2020', client_id: cliente.id }
+    await criar({ ...base, placa: null })                      // maquina sem placa
+    await criar({ ...base, placa: 'AAA1A11', client_id: null }) // sem dono: nao da para cobrar
+    await criar({ ...base, placa: 'AAA2A22', marca: null })
+    await criar({ ...base, placa: 'AAA3A33', modelo: null })
+    await criar({ ...base, placa: 'AAA4A44', ano: null })
     // Vazio conta como ausente: importacao antiga gravou '' em vez de deixar nulo.
-    await criar({ ...base, marca: '' })
+    await criar({ ...base, placa: 'AAA5A55', marca: '' })
   })
 
   afterAll(async () => {

@@ -13,6 +13,7 @@ import {
   type DispositivoMapeado,
 } from './sync.mapeamento.js'
 import { dadosDoCliente } from './sync.cliente.js'
+import { placaEmConflito, documentoJaUsado } from './conflito-de-identidade.js'
 import { dadosDaCerca, coordenadasEmJson } from './sync.geocerca.js'
 import { sincronizarModelos } from '../device-models/device-models.service.js'
 import { chaveDoModeloLocal } from '../device-models/device-models.catalogo.js'
@@ -44,6 +45,8 @@ interface Contagem {
   montagens_atualizadas: number
   /** Chips cujo numero ja pertencia a outro chip e por isso nao foi copiado. */
   chips_linha_em_conflito: number
+  /** Placas que ja pertenciam a outro veiculo daqui e por isso nao foram copiadas. */
+  veiculos_placa_em_conflito: number
 }
 
 function contagemZerada(): Contagem {
@@ -52,7 +55,7 @@ function contagemZerada(): Contagem {
     rastreadores_criados: 0, rastreadores_atualizados: 0,
     chips_criados: 0, chips_atualizados: 0,
     montagens_criadas: 0, montagens_atualizadas: 0,
-    chips_linha_em_conflito: 0,
+    chips_linha_em_conflito: 0, veiculos_placa_em_conflito: 0,
   }
 }
 
@@ -115,6 +118,30 @@ async function gravarDispositivo(
   const veiculoExistente = await tx.vehicles.findFirst({
     where: { tenant_id: tenantId, id_traccar: BigInt(m.ext_id) }, select: { id: true },
   })
+
+  // A PLACA de outro veiculo nao pode ser copiada para este.
+  //
+  // Mesma regra do conflito de linha do chip, logo abaixo, e pelo mesmo
+  // motivo: desde 27/08/2026 a placa e UNICA por empresa, e a gravacao
+  // duplicada violaria o indice DENTRO da transacao — que cobre a leva
+  // inteira. Um aparelho com placa repetida derrubaria os 403 junto.
+  //
+  // E o caso e comum: na troca de rastreador, o aparelho novo costuma ser
+  // cadastrado na plataforma antes de o antigo sair, e por alguns dias a
+  // mesma placa aparece em dois dispositivos.
+  //
+  // A comparacao e a NORMALIZADA (a mesma expressao do indice), senao
+  // `ABC-1234` passaria por aqui e explodiria la. A consulta enxerga o que
+  // esta transacao ja gravou, entao pega tambem o caso de dois dispositivos
+  // da MESMA leva trazendo a mesma placa.
+  //
+  // O veiculo entra SEM placa quando ha conflito: descarta-lo deixaria um
+  // rastreador que reporta posicao invisivel no RASTOR. Veiculo sem placa ja e
+  // estado suportado (91 dos 403) e aparece no filtro "Incompletos".
+  if (await placaEmConflito(tx, tenantId, dadosVeiculo.placa, veiculoExistente?.id ?? null)) {
+    dadosVeiculo.placa = null
+    c.veiculos_placa_em_conflito++
+  }
 
   let vehicleId: bigint
   let acao: 'criado' | 'atualizado'
@@ -343,45 +370,81 @@ async function gravarDispositivo(
  * `status` fica de fora da lista de campos: quem inativa um cliente aqui esta
  * dizendo algo que a plataforma nao tem como contradizer.
  */
+/**
+ * Grava UM grupo da plataforma como cliente.
+ *
+ * Fora do laco porque a funcao de cima ja estava no teto de tamanho — e porque
+ * a regra que interessa cabe inteira aqui: casar pelo id externo, e nao copiar
+ * documento que ja e de outro cliente.
+ */
+async function gravarUmCliente(
+  tx: Prisma.TransactionClient,
+  tenantId: bigint,
+  g: Record<string, unknown>
+): Promise<{ acao: 'criado' | 'atualizado'; documentoEmConflito: boolean }> {
+  const extId = Number(g.id ?? 0)
+  const dados = dadosDoCliente(g)
+  const agora = new Date()
+
+  const existente = await tx.clients.findFirst({
+    where: { tenant_id: tenantId, id_externo: extId },
+    select: { id: true },
+  })
+
+  // Documento que ja pertence a OUTRO cliente daqui nao e copiado.
+  //
+  // Sem esta guarda, dois grupos da plataforma com o mesmo CNPJ fariam o banco
+  // recusar a segunda escrita — e, como todo o laco roda numa transacao so, a
+  // rodada INTEIRA seria perdida, e nao apenas aquela linha. O cliente entra
+  // sem documento, visivel e corrigivel. Ver `conflito-de-identidade.ts`.
+  let documentoEmConflito = false
+  if (dados.cpf_cnpj && await documentoJaUsado(tx, tenantId, dados.cpf_cnpj, existente?.id ?? null)) {
+    dados.cpf_cnpj = null
+    documentoEmConflito = true
+  }
+
+  if (existente) {
+    await tx.clients.update({
+      where: { id: existente.id },
+      data: { ...somenteOPreenchido({ ...dados }), updated_at: agora },
+    })
+    return { acao: 'atualizado', documentoEmConflito }
+  }
+
+  await tx.clients.create({
+    data: {
+      tenant_id: tenantId, ...dados, id_externo: extId, status: 'ativo',
+      created_at: agora, updated_at: agora,
+    },
+  })
+  return { acao: 'criado', documentoEmConflito }
+}
+
 export async function gravarClientes(
   grupos: Array<Record<string, unknown>>,
   tenantId: bigint
-): Promise<{ criados: number; atualizados: number }> {
+): Promise<{ criados: number; atualizados: number; documentos_em_conflito: number }> {
   let criados = 0
   let atualizados = 0
+  /** Documentos que ja pertenciam a outro cliente daqui e por isso nao entraram. */
+  let documentosEmConflito = 0
 
   await prisma.$transaction(async (tx) => {
     for (const g of grupos) {
-      const extId = Number(g.id ?? 0)
-      const dados = dadosDoCliente(g)
-      const agora = new Date()
-
-      const existente = await tx.clients.findFirst({
-        where: { tenant_id: tenantId, id_externo: extId },
-        select: { id: true },
-      })
-
-      if (existente) {
-        await tx.clients.update({
-          where: { id: existente.id },
-          data: { ...somenteOPreenchido({ ...dados }), updated_at: agora },
-        })
-        atualizados++
-      } else {
-        await tx.clients.create({
-          data: {
-            tenant_id: tenantId, ...dados, id_externo: extId, status: 'ativo',
-            created_at: agora, updated_at: agora,
-          },
-        })
-        criados++
-      }
+      // Sequencial de proposito: e uma transacao so, e as escritas precisam
+      // enxergar o que as anteriores gravaram — e o que faz a guarda de
+      // documento pegar dois grupos repetidos da MESMA leva.
+      // eslint-disable-next-line no-await-in-loop
+      const r = await gravarUmCliente(tx, tenantId, g)
+      if (r.acao === 'criado') criados++
+      else atualizados++
+      if (r.documentoEmConflito) documentosEmConflito++
     }
     // Uma base real tem centenas de grupos e cada um faz duas consultas: com o
     // padrao de 5s a importacao morre no meio por tempo, e nao por dado.
   }, { timeout: 120_000, maxWait: 10_000 })
 
-  return { criados, atualizados }
+  return { criados, atualizados, documentos_em_conflito: documentosEmConflito }
 }
 
 /**
@@ -723,6 +786,12 @@ syncRouter.post('/sync/execute', async (req, res, next) => {
       results.chips_linha_em_conflito = {
         total: c.chips_linha_em_conflito,
         label: 'Chips cujo numero ja pertencia a outro chip (numero nao copiado)',
+      }
+    }
+    if (c.veiculos_placa_em_conflito > 0) {
+      results.veiculos_placa_em_conflito = {
+        total: c.veiculos_placa_em_conflito,
+        label: 'Veiculos cuja placa ja pertencia a outro veiculo (placa nao copiada)',
       }
     }
     if (c.falhas.length > 0) results.falhas = c.falhas

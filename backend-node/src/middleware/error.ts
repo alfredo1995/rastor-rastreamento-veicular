@@ -5,6 +5,8 @@ import { reportarErro } from '../observabilidade/sentry.js'
 import { logger } from '../utils/logger.js'
 import { env } from '../config/env.js'
 import { ipDoCliente } from '../core/ip-do-cliente.js'
+import { ehViolacaoDeUnicidade } from '../config/database.js'
+import { mensagemDeDuplicado } from '../core/registro-duplicado.js'
 
 /**
  * Status que representam acesso negado e merecem registro proprio.
@@ -87,6 +89,23 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
       message: 'Dados invalidos.',
       errors: err.flatten().fieldErrors,
     })
+    return
+  }
+
+  // Duplicata recusada pelo BANCO.
+  //
+  // Sem este ramo ela cairia no 500 abaixo, e quem repetisse uma placa leria
+  // "Estamos passando por uma instabilidade... acione o suporte tecnico" —
+  // esperaria, tentaria de novo e ligaria para o suporte por causa de um campo
+  // repetido. Uma restricao que o usuario nao entende bloqueia sem ensinar.
+  //
+  // 422 e nao 409: e a mesma familia de "os dados enviados nao servem" que o
+  // ZodError acima, e o painel ja sabe mostrar 422 no formulario.
+  //
+  // Mora aqui, no unico ponto por onde todo erro passa, e nao em cada rota:
+  // assim vale para caminho novo, importacao em lote e worker igualmente.
+  if (ehViolacaoDeUnicidade(err)) {
+    res.status(422).json({ success: false, message: mensagemDeDuplicado(err) })
     return
   }
 
