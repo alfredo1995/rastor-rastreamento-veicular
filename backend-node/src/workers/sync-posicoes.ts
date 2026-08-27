@@ -21,6 +21,31 @@
  * Este job so faz `GET` na plataforma. Ele nao e afetado por
  * `TRACKING_SOMENTE_LEITURA` e nao pode alterar nada na base do cliente —
  * razao pela qual, diferente da regua de cobranca, ele pode nascer ligado.
+ *
+ * ─── Quando o vigia acusar "posicoes paradas", leia isto antes ────────
+ * Em 27/08/2026 o alerta disparou a noite inteira, de 5 em 5 minutos, ate
+ * "paradas ha 116 min". A tentacao e procurar defeito aqui. Nao estava aqui.
+ *
+ * Medido nas 24h de log, por hora (UTC):
+ *
+ *     08-13 (05h-10h BRT)    148 sucessos      0 falhas
+ *     18-21 (15h-18h BRT)     91 sucessos      9 falhas
+ *     22-06 (19h-03h BRT)     20 sucessos    211 falhas
+ *
+ * Todas as falhas sao `Connect Timeout Error` contra
+ * `sistema.trackmax.com.br:443`, e todas gastam ~10,5s — ou seja, batem no
+ * `connect.timeout` de 10s do http-client, nunca numa recusa. Firewall que
+ * REJEITA responde na hora; o que se ve aqui e SYN sem resposta.
+ *
+ * A rede desta VPS estava boa na mesma janela: os alertas do proprio vigia
+ * sairam para o Telegram as 03:15, 03:20 ... 04:05, pelo mesmo container.
+ * E nenhum outro destino externo falhou a noite.
+ *
+ * Conclusao: quem nao aceitava conexao era a plataforma. O sucesso
+ * ocasional (20 em 231) descarta bloqueio e aponta fila de accept cheia —
+ * servidor saturado, e nao porta fechada. **A correcao e do outro lado.**
+ * Mexer em timeout ou retentativa aqui so mascara, e nao cabe decidir isso
+ * sem antes cobrar de quem opera a plataforma.
  */
 
 import { prisma } from '../config/database.js'

@@ -26,6 +26,17 @@
  * A gravacao em bloco depende do indice unico em (tenant_id, vehicle_id),
  * que a migracao 2026-08-19 criou. Ele e tambem o que impede duas rodadas
  * simultaneas de duplicarem o veiculo no mapa.
+ *
+ * ─── A ignicao, que a coluna esperava desde sempre ────────────────────
+ * `last_positions.ignicao` existe no schema, a API a devolve e o mapa pinta o
+ * pino de verde ou cinza por ela — e esta funcao NUNCA a escrevia. Medido em
+ * producao em 27/08/2026: 400 posicoes, ZERO com ignicao. Como nulo e falso
+ * em JavaScript, a frota inteira aparecia DESLIGADA, com cara de informacao
+ * apurada. O dado estava do outro lado o tempo todo: na mesma leva, a
+ * plataforma mandou 123 ligadas e 268 desligadas.
+ *
+ * Ela vem em `attributes.ignition`, e nao numa coluna de primeiro nivel — foi
+ * por isso que passou despercebida: a traducao so olhava a raiz da posicao.
  */
 
 import { prisma } from '../../config/database.js'
@@ -49,9 +60,59 @@ interface LinhaPronta {
   lat: number
   lng: number
   velocidade: number
+  /** 1 ligada, 0 desligada, null quando a plataforma nao informou. */
+  ignicao: number | null
   curso: number | null
   endereco: string | null
   dataHora: Date
+}
+
+/** Numero: qualquer valor diferente de zero e "ligada". */
+function ignicaoDoNumero(v: number): number | null {
+  // NaN e Infinito nao dizem nada sobre a chave do carro.
+  if (!Number.isFinite(v)) return null
+  return v !== 0 ? 1 : 0
+}
+
+/** Texto: so as quatro formas que significam alguma coisa. */
+function ignicaoDoTexto(v: string): number | null {
+  const t = v.trim().toLowerCase()
+  if (t === 'true' || t === '1') return 1
+  if (t === 'false' || t === '0') return 0
+  return null
+}
+
+/**
+ * A ignicao que a plataforma informou, em 1 / 0 / null.
+ *
+ * ─── Por que "nao informou" NAO vira zero ─────────────────────────────
+ * Sao tres respostas, e nao duas: ligada, desligada e NAO SEI. Na leva de
+ * 27/08/2026, 9 dos 400 aparelhos nao mandaram o atributo — rastreador que
+ * so reporta posicao, ou que ainda nao teve a entrada de ignicao ligada na
+ * instalacao. Escrever 0 para eles seria afirmar "o veiculo esta desligado"
+ * a partir de silencio, que e exatamente o defeito que esta funcao corrige,
+ * so que gravado no banco em vez de deduzido na tela.
+ *
+ * Nulo aparece no relatorio como buraco e manda alguem conferir o aparelho;
+ * zero se confunde com os 268 que responderam de verdade.
+ *
+ * ─── Por que nao basta `Boolean(v)` ───────────────────────────────────
+ * O Traccar normaliza para booleano, e foi so booleano que a APOLLOSAT
+ * mandou. Mas `attributes` e um mapa aberto, alimentado por dezenas de
+ * protocolos: um que mande a string "false" faria `Boolean` devolver
+ * VERDADEIRO — string nao vazia — e o pino ficaria verde com o carro
+ * desligado. Numero e string sao tratados pelo que significam, e o que nao
+ * for reconhecido vira null, que e a resposta honesta.
+ */
+export function ignicaoDaPosicao(p: Record<string, unknown>): number | null {
+  const atributos = p.attributes
+  if (!atributos || typeof atributos !== 'object') return null
+
+  const v = (atributos as Record<string, unknown>).ignition
+  if (typeof v === 'boolean') return v ? 1 : 0
+  if (typeof v === 'number') return ignicaoDoNumero(v)
+  if (typeof v === 'string') return ignicaoDoTexto(v)
+  return null
 }
 
 /**
@@ -71,6 +132,7 @@ function prepararLinha(p: Record<string, unknown>, veiculos: Map<string, bigint>
     lng: Number(p.longitude ?? 0),
     // A plataforma manda no, o painel mostra km/h.
     velocidade: p.speed != null ? Math.round(Number(p.speed) * 1.852) : 0,
+    ignicao: ignicaoDaPosicao(p),
     curso: p.course != null ? Number(p.course) : null,
     endereco: p.address ? String(p.address).slice(0, 255) : null,
     // `deviceTime` e a hora do APARELHO, nao a da chegada. E a que responde
@@ -105,7 +167,7 @@ async function gravarBloco(tenantId: bigint, linhas: LinhaPronta[]): Promise<voi
 
   const COLUNAS = [
     'tenant_id', 'vehicle_id', 'latitude', 'longitude', 'velocidade',
-    'curso', 'endereco', 'data_hora', 'created_at', 'updated_at',
+    'ignicao', 'curso', 'endereco', 'data_hora', 'created_at', 'updated_at',
   ]
   // `created_at` fica de fora da atualizacao: e quando o veiculo apareceu no
   // mapa pela primeira vez, e nao muda a cada posicao nova.
@@ -121,7 +183,7 @@ async function gravarBloco(tenantId: bigint, linhas: LinhaPronta[]): Promise<voi
     tuplas.push('(' + COLUNAS.map((c, i) =>
       c.endsWith('_at') || c === 'data_hora' ? placeholderDeTempo(base + i) : placeholder(base + i)
     ).join(', ') + ')')
-    parametros.push(tenantId, l.vehicleId, l.lat, l.lng, l.velocidade, l.curso, l.endereco,
+    parametros.push(tenantId, l.vehicleId, l.lat, l.lng, l.velocidade, l.ignicao, l.curso, l.endereco,
       paraTimestamp(l.dataHora), paraTimestamp(agora), paraTimestamp(agora))
   }
 

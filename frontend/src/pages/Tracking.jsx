@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react'
 import MapaDispositivos from '../components/MapaDispositivos'
 import api from '../services/api'
 import TableScroller from '../components/TableScroller'
+import { ignicaoTexto, ignicaoClasse, ignicaoFrase } from '../utils/formatting'
 
 const MAX_MAP_DEVICES = 10
 
@@ -222,7 +223,7 @@ export default function Tracking() {
               <div>
                 {detalhe.latitude}, {detalhe.longitude}
                 {detalhe.velocidade != null && <> · {detalhe.velocidade} km/h</>}
-                {detalhe.ignicao != null && <> · ignição {detalhe.ignicao ? 'ligada' : 'desligada'}</>}
+                {detalhe.ignicao != null && <> · {ignicaoFrase(detalhe.ignicao)}</>}
               </div>
               <div>{detalhe.data_hora ? new Date(detalhe.data_hora).toLocaleString('pt-BR') : ''}</div>
             </div>
@@ -384,8 +385,8 @@ export default function Tracking() {
                     <td style={{ fontFamily: 'monospace', fontSize: 13 }}>{p.longitude ?? '-'}</td>
                     <td>{p.velocidade ?? '-'} km/h</td>
                     <td>
-                      <span className={`ios-badge ${p.ignicao ? 'ios-badge-green' : 'ios-badge-gray'}`}>
-                        {p.ignicao ? 'ON' : 'OFF'}
+                      <span className={`ios-badge ${ignicaoClasse(p.ignicao)}`}>
+                        {ignicaoTexto(p.ignicao)}
                       </span>
                     </td>
                     {/* `data_hora` e a hora do APARELHO — quando o veiculo
@@ -464,8 +465,8 @@ export default function Tracking() {
                             </div>
                             <div style={{ fontSize: 12 }}>
                               {p.velocidade ?? 0} km/h
-                              <span className={`ios-badge ${p.ignicao ? 'ios-badge-green' : 'ios-badge-gray'}`} style={{ marginLeft: 6 }}>
-                                {p.ignicao ? 'ON' : 'OFF'}
+                              <span className={`ios-badge ${ignicaoClasse(p.ignicao)}`} style={{ marginLeft: 6 }}>
+                                {ignicaoTexto(p.ignicao)}
                               </span>
                             </div>
                           </div>

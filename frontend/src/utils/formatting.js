@@ -78,3 +78,38 @@ export const STATUS_BADGE_MAP = {
   instalado: 'ios-badge-blue',
   disponivel: 'ios-badge-green',
 }
+
+/**
+ * A ignicao tem TRES estados, e o terceiro e o que faltava.
+ *
+ * `last_positions.ignicao` e nulavel de proposito: nem todo rastreador
+ * reporta a entrada de ignicao. Em producao, 9 dos 400 aparelhos nao mandam
+ * o atributo. Ate 27/08/2026 a tela escrevia `p.ignicao ? 'ON' : 'OFF'`, e
+ * como nulo e falso em JavaScript esses 9 apareciam DESLIGADOS — a mesma
+ * afirmacao de quem realmente respondeu "desligado", sem nada distinguindo
+ * "o carro esta parado" de "este aparelho nao sabe dizer".
+ *
+ * A diferenca importa em quem chama a central: mandar o cliente para um
+ * veiculo dito desligado que na verdade nunca informou nada e como o
+ * atendimento erra. Sem informacao, a tela diz que nao tem informacao.
+ */
+export function ignicaoTexto(v) {
+  if (v === null || v === undefined) return 'N/D'
+  return v ? 'ON' : 'OFF'
+}
+
+export function ignicaoClasse(v) {
+  // Desligado e o estado NORMAL — 268 dos 400 veiculos, a qualquer hora — e
+  // por isso fica cinza. Laranja e para o que pede providencia, e aqui isso e
+  // o "nao informado": aparelho a conferir na proxima manutencao. Pintar OFF
+  // de laranja deixaria a tela inteira em alerta e ninguem olharia os 9 que
+  // importam.
+  if (v === null || v === undefined) return 'ios-badge-orange'
+  return v ? 'ios-badge-green' : 'ios-badge-gray'
+}
+
+/** Frase para o balao do mapa e para o detalhe. */
+export function ignicaoFrase(v) {
+  if (v === null || v === undefined) return 'ignição não informada'
+  return v ? 'ignição ligada' : 'ignição desligada'
+}

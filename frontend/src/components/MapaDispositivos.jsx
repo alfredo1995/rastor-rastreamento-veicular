@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
+import { ignicaoFrase } from '../utils/formatting'
 
 /**
  * Mapa com os dispositivos selecionados.
@@ -37,6 +38,44 @@ function pino(cor) {
 
 const LIGADO = '#34C759'
 const DESLIGADO = '#8E8E93'
+/**
+ * Terceira cor, para o aparelho que nao informa ignicao.
+ *
+ * Sem ela, o pino cinza dizia "desligado" tanto para o veiculo parado quanto
+ * para o que nunca mandou o dado — e no mapa isso e pior que na tabela,
+ * porque pino nao tem legenda ao lado. Ver `ignicaoTexto` em utils/ui.
+ */
+const SEM_INFORMACAO = '#FF9500'
+
+/**
+ * Ha quanto tempo o APARELHO reportou esta posicao.
+ *
+ * Vai no balao porque a velocidade e a ignicao ao lado sao afirmacoes no
+ * presente — "12 km/h, ignicao ligada" — e elas valem para o instante do
+ * ultimo reporte, nao para agora. Medido em producao em 27/08/2026: 42 dos
+ * 400 veiculos nao reportam ha mais de 30 dias, e 12 ha mais de uma semana.
+ * Sem a idade ao lado, o balao desses diria que o motor esta ligado.
+ *
+ * A tabela da tela ja tem coluna de idade; o mapa nao tinha nada, e pino
+ * colorido nao carrega legenda.
+ */
+function idadeDaPosicao(iso) {
+  if (!iso) return 'sem data de reporte'
+  const t = new Date(iso).getTime()
+  if (Number.isNaN(t)) return 'sem data de reporte'
+  const min = Math.max(0, Math.floor((Date.now() - t) / 60000))
+  if (min < 1) return 'reportado agora ha pouco'
+  if (min < 60) return `reportado ha ${min} min`
+  const h = Math.floor(min / 60)
+  if (h < 24) return `reportado ha ${h} h`
+  const d = Math.floor(h / 24)
+  return `reportado ha ${d} dia${d > 1 ? 's' : ''}`
+}
+
+function corDaIgnicao(v) {
+  if (v === null || v === undefined) return SEM_INFORMACAO
+  return v ? LIGADO : DESLIGADO
+}
 
 export default function MapaDispositivos({ posicoes, altura = 450 }) {
   const container = useRef(null)
@@ -64,12 +103,13 @@ export default function MapaDispositivos({ posicoes, altura = 450 }) {
       const lng = Number(p.longitude)
       if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue
       pontos.push([lat, lng])
-      L.marker([lat, lng], { icon: pino(p.ignicao ? LIGADO : DESLIGADO) })
+      L.marker([lat, lng], { icon: pino(corDaIgnicao(p.ignicao)) })
         .addTo(m)
         .bindPopup(
           `<strong>${p.placa || 'Sem placa'}</strong><br>` +
           `${p.veiculo_modelo || ''}<br>` +
-          `${p.velocidade ?? 0} km/h · ignição ${p.ignicao ? 'ligada' : 'desligada'}`
+          `${p.velocidade ?? 0} km/h · ${ignicaoFrase(p.ignicao)}<br>` +
+          `<span style="color:#8E8E93">${idadeDaPosicao(p.data_hora)}</span>`
         )
     }
 

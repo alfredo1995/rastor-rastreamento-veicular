@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest'
 import { prisma } from '../../config/database.js'
-import { gravarPosicoes } from './sync.posicao.js'
+import { gravarPosicoes, ignicaoDaPosicao } from './sync.posicao.js'
 
 /**
  * Gravacao das posicoes.
@@ -15,6 +15,10 @@ import { gravarPosicoes } from './sync.posicao.js'
  *   - velocidade converte de no para km/h (a plataforma manda em no)
  *   - posicao de aparelho que nao existe aqui e contada, nao gravada
  *   - o veiculo de outra empresa nao e tocado
+ *   - a ignicao sai de `attributes.ignition` e e GRAVADA — ela existia na
+ *     coluna, na API e no mapa, e so a gravacao faltava; a frota inteira
+ *     aparecia desligada
+ *   - aparelho que nao informa ignicao fica NULO, e nao zero
  *
  * Uma empresa propria e criada e removida ao final.
  */
@@ -110,6 +114,38 @@ describe('gravacao', () => {
     expect(p.data_hora?.toISOString()).toBe('2026-08-19T10:30:00.000Z')
   })
 
+  /**
+   * O teste de traducao (`ignicaoDaPosicao`) passaria mesmo se a coluna nao
+   * fosse gravada — foi exatamente essa a falha original: a leitura existia
+   * na cabeca de quem escreveu, e o INSERT nao levava a coluna. Este afirma
+   * sobre o BANCO.
+   */
+  it('grava a ignicao que veio da plataforma', async () => {
+    await gravarPosicoes([
+      posicao(900001, { attributes: { ignition: true } }),
+      posicao(900002, { attributes: { ignition: false } }),
+    ], tenantId)
+
+    expect((await lerPosicao(veiculoA)).ignicao).toBe(1)
+    expect((await lerPosicao(veiculoB)).ignicao).toBe(0)
+  })
+
+  it('grava NULO para o aparelho que nao informa ignicao', async () => {
+    await gravarPosicoes([posicao(900001, { attributes: { sat: 12 } })], tenantId)
+    expect((await lerPosicao(veiculoA)).ignicao).toBeNull()
+  })
+
+  it('a ignicao acompanha a posicao nova ao regravar', async () => {
+    // Ligada, depois desligada: se a coluna ficasse de fora da parte do
+    // UPDATE, o veiculo apareceria ligado para sempre depois do primeiro
+    // giro de chave — e o mapa mentiria com dado que um dia foi verdade.
+    await gravarPosicoes([posicao(900001, { attributes: { ignition: true } })], tenantId)
+    expect((await lerPosicao(veiculoA)).ignicao).toBe(1)
+
+    await gravarPosicoes([posicao(900001, { attributes: { ignition: false } })], tenantId)
+    expect((await lerPosicao(veiculoA)).ignicao).toBe(0)
+  })
+
   it('conta, sem gravar, a posicao de aparelho que nao existe aqui', async () => {
     const r = await gravarPosicoes([posicao(900001), posicao(777777)], tenantId)
 
@@ -166,5 +202,61 @@ describe('isolamento entre empresas', () => {
     expect(r.gravadas).toBe(0)
     expect(r.sem_veiculo).toBe(1)
     expect(Number((await lerPosicao(veiculoVizinho)).latitude)).toBeCloseTo(Number(doVizinho.latitude), 4)
+  })
+})
+
+
+/**
+ * A ignicao, traduzida.
+ *
+ * As entradas abaixo sao as que a plataforma da APOLLOSAT devolveu de fato em
+ * 27/08/2026 (booleano, e ausente em 9 dos 400). As demais existem porque
+ * `attributes` e um mapa aberto: o dia em que um protocolo mandar a string
+ * "false", `Boolean` diria VERDADEIRO e o pino ficaria verde com o carro
+ * desligado.
+ */
+describe('leitura da ignicao', () => {
+  it('le o booleano que a plataforma manda', () => {
+    expect(ignicaoDaPosicao({ attributes: { ignition: true } })).toBe(1)
+    expect(ignicaoDaPosicao({ attributes: { ignition: false } })).toBe(0)
+  })
+
+  it('devolve NULO quando o aparelho nao informa — nunca zero', () => {
+    // Zero seria afirmar "desligado" a partir de silencio.
+    expect(ignicaoDaPosicao({ attributes: { sat: 15, motion: true } })).toBeNull()
+    expect(ignicaoDaPosicao({ attributes: {} })).toBeNull()
+    expect(ignicaoDaPosicao({})).toBeNull()
+    expect(ignicaoDaPosicao({ attributes: null })).toBeNull()
+  })
+
+  it('nao confunde a string "false" com verdadeiro', () => {
+    expect(ignicaoDaPosicao({ attributes: { ignition: 'false' } })).toBe(0)
+    expect(ignicaoDaPosicao({ attributes: { ignition: 'true' } })).toBe(1)
+    expect(ignicaoDaPosicao({ attributes: { ignition: '0' } })).toBe(0)
+    expect(ignicaoDaPosicao({ attributes: { ignition: '1' } })).toBe(1)
+  })
+
+  it('aceita numero, e recusa o que nao sabe ler', () => {
+    expect(ignicaoDaPosicao({ attributes: { ignition: 1 } })).toBe(1)
+    expect(ignicaoDaPosicao({ attributes: { ignition: 0 } })).toBe(0)
+    expect(ignicaoDaPosicao({ attributes: { ignition: 'talvez' } })).toBeNull()
+    expect(ignicaoDaPosicao({ attributes: { ignition: {} } })).toBeNull()
+  })
+
+  it('a posicao REAL da plataforma, copiada campo a campo', () => {
+    // Recorte de GET /api/positions da APOLLOSAT em 27/08/2026.
+    const real = {
+      id: 5562397308,
+      deviceId: 40960,
+      attributes: {
+        sat: 15, operator: 'TIM', ignition: true, event: 0, archive: false,
+        odometer: 57250, distance: 20.32, totalDistance: 127253646.73,
+        motion: true, blocked: false, hours: 12664679000,
+      },
+      latitude: -18.463285555555554, longitude: -49.09411111111111,
+      speed: 12.419011000000001, course: 83,
+      deviceTime: '2026-08-27T12:06:43.000+00:00',
+    }
+    expect(ignicaoDaPosicao(real)).toBe(1)
   })
 })
