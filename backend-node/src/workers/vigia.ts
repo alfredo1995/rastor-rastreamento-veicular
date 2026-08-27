@@ -102,6 +102,37 @@ const POSICOES_TOLERANCIA_MIN = 30
 const SYNC_TOLERANCIA_HORAS = 26
 
 /**
+ * Dias sem o APARELHO reportar antes de chamar de rastreador calado.
+ *
+ * ─── Por que `posicoes_paradas` nao cobria isto ───────────────────────
+ * Aquela verificacao pergunta se a EMPRESA teve alguma posicao gravada nos
+ * ultimos 30 min, e a resposta vem de `updated_at`, que e a hora em que NOS
+ * gravamos. Toda rodada regrava as 400 linhas com carimbo novo: medido em
+ * 27/08/2026, os 400 `updated_at` cabiam dentro de 53 MILISSEGUNDOS. Um
+ * rastreador morto ha um mes recebe carimbo tao fresco quanto o que acabou de
+ * falar, e um unico veiculo reportando zera o alerta para os outros 399.
+ *
+ * Ou seja: `posicoes_paradas` responde "o job rodou?". Nada respondia "os
+ * aparelhos estao falando?". Sao perguntas diferentes, e a segunda e a que o
+ * cliente faz quando abre o mapa e nao acha o caminhao dele.
+ *
+ * Aqui a conta e por VEICULO e sai de `data_hora`, que e o relogio do
+ * proprio rastreador.
+ *
+ * ─── Por que SETE dias ────────────────────────────────────────────────
+ * Escolha do dono em 27/08/2026. Veiculo parado no patio de sexta a segunda,
+ * equipamento em manutencao ou frota sazonal calam por dias sem nada de
+ * errado — um limite curto acusaria operacao normal toda semana e o alerta
+ * seria desligado no primeiro mes. Uma semana inteira sem reportar nao e mais
+ * frota dormindo.
+ *
+ * Medido no dia em que entrou: 54 veiculos acima deste limite (42 deles ha
+ * mais de 30 dias). O primeiro disparo nao vai ser zero, e isso e o passivo
+ * que ninguem estava vendo, nao ruido da verificacao.
+ */
+const RASTREADORES_CALADOS_DIAS = 7
+
+/**
  * ─── Por que `NOW() AT TIME ZONE 'UTC'` e nao `NOW()` ─────────────────
  *
  * As colunas de data sao `timestamp without time zone` e o Prisma grava UTC
@@ -368,6 +399,50 @@ const VERIFICACOES: Verificacao[] = [
       `${n} empresa(s) sem nenhuma posicao nova ha mais de ${POSICOES_TOLERANCIA_MIN} min. ` +
       `O mapa esta mostrando o passado sem avisar quem olha.`,
   },
+  {
+    nome: 'rastreador_calado',
+    /**
+     * `aviso`, e nao `critico`: nada esta corrompido, o resto do sistema
+     * funciona, e ninguem vai a campo trocar rastreador de madrugada. A acao
+     * e abrir uma OS de manutencao. Mesmo criterio de `posicoes_paradas` e do
+     * certificado vencendo.
+     */
+    gravidade: 'aviso',
+    contar: () =>
+      contarUm(prisma.$queryRaw<Array<{ n: bigint }>>`
+        SELECT COUNT(*) AS n
+        FROM last_positions p
+        JOIN vehicles v ON v.id = p.vehicle_id
+        JOIN tenants t ON t.id = p.tenant_id
+        -- Empresa em modo manual nao tem plataforma alimentando posicao, e
+        -- empresa suspensa deixa de ser sincronizada: nos dois casos o dado
+        -- envelhece por desenho, e acusar seria alarme que nunca zera.
+        WHERE t.modo_operacao = 'api'
+          AND t.status = 'ativo'
+          -- O CRUZAMENTO COM O VEICULO, que e o que separa defeito de
+          -- cadastro: equipamento retirado, contrato encerrado ou veiculo
+          -- vendido para de reportar de proposito. Sem isto, cada baixa
+          -- viraria um alerta permanente e a lista so cresceria.
+          --
+          -- Aviso de quem mediu: em 27/08/2026 os 400 veiculos estavam TODOS
+          -- como ativo, entao este filtro nao tirava nenhum dos 54. Ele
+          -- protege o futuro, e nao o presente — e enquanto ninguem inativar
+          -- veiculo nenhum, a lista vai continuar contando equipamento que
+          -- talvez ja nao exista.
+          AND v.status = 'ativo'
+          AND (
+            p.data_hora IS NULL
+            -- data_hora e a hora do APARELHO, nao a da nossa gravacao;
+            -- usar updated_at aqui devolveria zero para sempre.
+            OR p.data_hora <= (NOW() AT TIME ZONE 'UTC') - (${RASTREADORES_CALADOS_DIAS} || ' days')::interval
+          )
+      `),
+    detalhe: (n) =>
+      `${n} rastreador(es) de veiculo ativo sem reportar ha mais de ${RASTREADORES_CALADOS_DIAS} dias. ` +
+      `O mapa mostra a ultima posicao conhecida deles como se fosse atual. ` +
+      `Confira em Rastreamento > Mapa/Posicoes, coluna ULTIMA POSICAO: ou o equipamento ` +
+      `parou (abrir OS de manutencao) ou o veiculo saiu de operacao e o cadastro nao acompanhou.`,
+  },
 ]
 
 /** Ultimo diagnostico, para a rota de saude nao ter de refazer as consultas. */
@@ -593,4 +668,4 @@ async function executarRodada(): Promise<Diagnostico> {
 }
 
 /** Exportado para o teste conferir a lista sem depender de banco. */
-export const _paraTeste = { VERIFICACOES, FILA_TOLERANCIA_MIN, POSICOES_TOLERANCIA_MIN, SYNC_TOLERANCIA_HORAS }
+export const _paraTeste = { VERIFICACOES, FILA_TOLERANCIA_MIN, POSICOES_TOLERANCIA_MIN, SYNC_TOLERANCIA_HORAS, RASTREADORES_CALADOS_DIAS }

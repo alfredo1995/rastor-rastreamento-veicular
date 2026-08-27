@@ -295,3 +295,154 @@ describe('vigia — os canais de aviso da empresa', () => {
     expect(await v.contar()).toBe(antes)
   })
 })
+
+
+/**
+ * RASTREADOR CALADO (27/08/2026).
+ *
+ * A verificacao nasceu de uma pergunta do dono: "o aviso de instabilidade do
+ * rastreador tem relacao com a ignicao?". Nao tinha — mas a pergunta expos que
+ * NADA respondia "os aparelhos estao falando?".
+ *
+ * `posicoes_paradas` parecia cobrir e nao cobria: ela le `updated_at`, que e a
+ * hora em que NOS gravamos, e toda rodada regrava as 400 linhas. Medido
+ * naquele dia, os 400 `updated_at` cabiam em 53 MILISSEGUNDOS — um rastreador
+ * morto ha um mes tinha carimbo tao fresco quanto o que acabou de falar. E,
+ * sendo por EMPRESA, um unico veiculo reportando zerava o alerta dos outros
+ * 399.
+ *
+ * Producao no dia: 54 veiculos calados ha mais de 7 dias, 42 deles ha mais de
+ * 30 — todos com o vigia verde.
+ *
+ * Os casos abaixo conferem os DOIS sentidos. So o "acusa" nao bastaria: uma
+ * contagem que nunca volta a zero e alerta permanente, e alerta permanente e
+ * ignorado em uma semana.
+ */
+describe('vigia — o rastreador que parou de falar', () => {
+  const checagem = () => {
+    const v = _paraTeste.VERIFICACOES.find((x) => x.nome === 'rastreador_calado')
+    if (!v) throw new Error('verificacao rastreador_calado sumiu')
+    return v
+  }
+
+  const MARCA = 'TESTE_CALADO'
+  let tenantId: bigint
+  let vehicleId: bigint
+
+  /** Dias atras, como a coluna naive guarda (UTC). */
+  const diasAtras = (d: number) => new Date(Date.now() - d * 24 * 60 * 60 * 1000)
+
+  beforeAll(async () => {
+    const sufixo = String(Date.now()).slice(-8)
+    const agora = new Date()
+    const t = await prisma.tenants.create({
+      data: {
+        empresa_nome: `${MARCA} ${sufixo}`,
+        cnpj: `94.${sufixo.slice(0, 3)}.${sufixo.slice(3, 6)}/0001-94`,
+        email: `calado.${sufixo}@calado-teste.local`,
+        status: 'ativo', plano: 'basico', modo_operacao: 'api',
+        created_at: agora, updated_at: agora,
+      },
+    })
+    tenantId = t.id
+
+    const v = await prisma.vehicles.create({
+      data: {
+        tenant_id: tenantId, placa: `CAL${sufixo.slice(0, 4)}`, marca: MARCA,
+        modelo: 'TESTE', status: 'ativo', created_at: agora, updated_at: agora,
+      },
+    })
+    vehicleId = v.id
+  })
+
+  afterAll(async () => {
+    await prisma.last_positions.deleteMany({ where: { tenant_id: tenantId } })
+    await prisma.vehicles.deleteMany({ where: { tenant_id: tenantId } })
+    await prisma.tenants.deleteMany({ where: { id: tenantId } })
+  })
+
+  /** Poe UMA posicao com a idade pedida e devolve quanto a verificacao conta. */
+  async function comPosicaoDe(dias: number | null): Promise<number> {
+    const agora = new Date()
+    await prisma.last_positions.deleteMany({ where: { tenant_id: tenantId } })
+    await prisma.last_positions.create({
+      data: {
+        tenant_id: tenantId, vehicle_id: vehicleId,
+        latitude: -22.13, longitude: -51.43,
+        // `updated_at` SEMPRE fresco, de proposito: e assim que a producao
+        // fica, e e o que faz `posicoes_paradas` ficar cega. Se a verificacao
+        // olhasse esta coluna, todo caso abaixo devolveria zero.
+        data_hora: dias === null ? null : diasAtras(dias),
+        created_at: agora, updated_at: agora,
+      },
+    })
+    return checagem().contar()
+  }
+
+  it('aparelho que falou ontem nao e acusado', async () => {
+    expect(await comPosicaoDe(1)).toBe(0)
+  })
+
+  it('dentro dos 7 dias nao e acusado — frota parada no fim de semana e normal', async () => {
+    expect(await comPosicaoDe(_paraTeste.RASTREADORES_CALADOS_DIAS - 1)).toBe(0)
+  })
+
+  it('passado o limite, E acusado', async () => {
+    expect(await comPosicaoDe(_paraTeste.RASTREADORES_CALADOS_DIAS + 1)).toBe(1)
+    expect(await comPosicaoDe(30)).toBe(1)
+  })
+
+  it('posicao SEM data de aparelho conta como calada', async () => {
+    // Linha que nao diz quando reportou nao prova frescor nenhum. Tratar como
+    // recente seria deixar o pior caso passar por ser o mais vazio.
+    expect(await comPosicaoDe(null)).toBe(1)
+  })
+
+  it('veiculo INATIVO nao e acusado — foi o cruzamento que o dono pediu', async () => {
+    // Equipamento retirado, contrato encerrado ou veiculo vendido param de
+    // reportar de proposito. Sem este filtro, cada baixa viraria um alerta
+    // permanente e a lista so cresceria.
+    expect(await comPosicaoDe(30)).toBe(1)
+    await prisma.vehicles.update({ where: { id: vehicleId }, data: { status: 'inativo' } })
+    try {
+      expect(await checagem().contar()).toBe(0)
+    } finally {
+      await prisma.vehicles.update({ where: { id: vehicleId }, data: { status: 'ativo' } })
+    }
+    expect(await checagem().contar()).toBe(1)
+  })
+
+  it('empresa em modo MANUAL nao e acusada — nao ha plataforma alimentando', async () => {
+    expect(await comPosicaoDe(30)).toBe(1)
+    await prisma.tenants.update({ where: { id: tenantId }, data: { modo_operacao: 'manual' } })
+    try {
+      expect(await checagem().contar()).toBe(0)
+    } finally {
+      await prisma.tenants.update({ where: { id: tenantId }, data: { modo_operacao: 'api' } })
+    }
+    expect(await checagem().contar()).toBe(1)
+  })
+
+  it('empresa SUSPENSA nao e acusada — ela deixou de ser sincronizada', async () => {
+    // Alerta que nunca zera leva os outros para o lixo junto.
+    expect(await comPosicaoDe(30)).toBe(1)
+    await prisma.tenants.update({ where: { id: tenantId }, data: { status: 'suspenso' } })
+    try {
+      expect(await checagem().contar()).toBe(0)
+    } finally {
+      await prisma.tenants.update({ where: { id: tenantId }, data: { status: 'ativo' } })
+    }
+    expect(await checagem().contar()).toBe(1)
+  })
+
+  it('a verificacao nao le updated_at — a coluna que a deixaria cega', async () => {
+    // Guarda contra a regressao mais provavel: alguem "corrigir" data_hora
+    // para updated_at achando que e a mesma coisa. Com updated_at fresco em
+    // TODAS as linhas (como a producao fica), a contagem cairia para zero.
+    const n = await comPosicaoDe(30)
+    const linha = await prisma.last_positions.findFirstOrThrow({ where: { tenant_id: tenantId } })
+    const idadeDoCarimbo = Date.now() - (linha.updated_at?.getTime() ?? 0)
+    expect(idadeDoCarimbo, 'updated_at precisa estar fresco para o caso valer').toBeLessThan(10 * 60 * 1000)
+    expect(n, 'acusou mesmo com updated_at recente').toBe(1)
+  })
+})
