@@ -171,6 +171,32 @@ describe('o catalogo e as listas que dependem dele', () => {
     ).toContain('z.enum(CHAVES_DE_TIPO')
   })
 
+  /**
+   * A rota de tipos vem ANTES de `/service-orders/:id`.
+   *
+   * Registrada depois, o Express casa `tipos` como se fosse um id de ordem e a
+   * chamada cai em `show`. Aconteceu no primeiro deploy de 27/08/2026, e o
+   * sintoma engana: sem token a rota responde 401 — parece existir e funcionar
+   * —, mas com token a tela nunca recebia a lista e caia na reserva de dois
+   * itens, sem erro visivel. Foi preciso abrir o `select` em producao para ver.
+   */
+  it('a rota de tipos e registrada antes de /:id', () => {
+    const aqui = path.dirname(fileURLToPath(import.meta.url))
+    const fonte = fs.readFileSync(path.join(aqui, 'service-orders.routes.ts'), 'utf8')
+
+    const tipos = fonte.indexOf("'/service-orders/tipos'")
+    const porId = fonte.indexOf("'/service-orders/:id'")
+
+    expect(tipos, 'a rota de tipos sumiu').toBeGreaterThan(-1)
+    expect(porId, 'a rota por id sumiu').toBeGreaterThan(-1)
+    expect(
+      tipos,
+      'a rota de tipos ficou DEPOIS de /:id: o Express vai casar "tipos" como id ' +
+      'de ordem, a tela cai na reserva, e nada denuncia — sem token a rota ainda ' +
+      'responde 401, como se estivesse certa.'
+    ).toBeLessThan(porId)
+  })
+
   it('a tela NAO carrega uma lista propria de tipos como autoridade', () => {
     const painel = path.resolve(
       fileURLToPath(import.meta.url), '../../../../../frontend/src/pages/ServiceOrders.jsx'

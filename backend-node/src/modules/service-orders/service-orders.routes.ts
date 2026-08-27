@@ -14,6 +14,17 @@ const supervisorAdmin = requireProfile('admin', 'supervisor')
 
 serviceOrdersRouter.get('/service-orders', broad, ctrl.list)
 serviceOrdersRouter.post('/service-orders', broad, ctrl.create)
+// Os tipos de servico, com o rotulo e o efeito de cada um. A tela LE daqui em
+// vez de manter a propria copia: era assim que `migracao` conseguia faltar em
+// duas listas ao mesmo tempo, sem nada reclamar.
+//
+// ANTES de `/:id`, e nao perto das outras rotas de OS: registrada depois, o
+// Express casa `tipos` como se fosse um id de ordem e a chamada cai em `show`.
+// Foi exatamente o que aconteceu no primeiro deploy de 27/08/2026 — a rota
+// respondia 401 sem token (existia!) e mesmo assim a tela nunca recebia a
+// lista, caindo na reserva de dois itens sem ninguem notar.
+serviceOrdersRouter.get('/service-orders/tipos', broad, ctrl.tiposDeServico)
+
 serviceOrdersRouter.get('/service-orders/:id', broad, ctrl.show)
 serviceOrdersRouter.put('/service-orders/:id', broad, ctrl.update)
 serviceOrdersRouter.delete('/service-orders/:id', supervisorAdmin, ctrl.destroy)
@@ -31,14 +42,6 @@ serviceOrdersRouter.post('/service-orders/:id/items', broad, ctrl.addItem)
 // mandar body em DELETE, que varios nao mandam — mesmo caso das fotos.
 serviceOrdersRouter.delete('/service-orders/:id/items/:itemId', broad, ctrl.removeItem)
 serviceOrdersRouter.delete('/service-orders/:id/items', supervisorAdmin, ctrl.removeItem)
-
-// Os tipos de servico, com o rotulo e o efeito de cada um. A tela LE daqui em
-// vez de manter a propria copia: era assim que `migracao` conseguia faltar em
-// duas listas ao mesmo tempo, sem nada reclamar.
-//
-// ANTES de `/:id/...`: registrada depois, o Express casaria `tipos` como se
-// fosse um id de ordem.
-serviceOrdersRouter.get('/service-orders/tipos', broad, ctrl.tiposDeServico)
 
 serviceOrdersRouter.get('/service-orders/:id/checklist-modelo', broad, ctrl.checklistModelo)
 serviceOrdersRouter.post('/service-orders/:id/checklist', broad, ctrl.saveChecklist)
