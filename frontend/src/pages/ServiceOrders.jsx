@@ -66,6 +66,49 @@ const dataBr = (d) => (d ? new Date(d).toLocaleDateString('pt-BR', { timeZone: '
 
 const rotuloDeTipo = (tipos, t) => tipos.find((x) => x.chave === t)?.rotulo ?? (t ?? '—')
 
+/**
+ * O que dizer depois de concluir.
+ *
+ * A conclusão de uma OS de instalação faz DUAS coisas silenciosas e caras: grava
+ * a data de ativação (de onde saem a primeira fatura e a vigência do contrato) e
+ * lança a comissão do vendedor. As duas podem não acontecer por motivos
+ * legítimos — placa sem plano, ordem sem vendedor, montagem que ninguém fez.
+ *
+ * O backend já devolvia o desfecho da ativação desde a v6.8.14, com o comentário
+ * "volta na resposta para a tela poder DIZER o que aconteceu" — e nenhuma tela
+ * lia. Quem concluía via só "Ordem concluída" e descobriria a placa sem data no
+ * fechamento do mês, que é tarde para corrigir de graça.
+ */
+const DESFECHO_DA_ATIVACAO = {
+  ativada: 'Ordem concluída e placa ativada.',
+  ativacao_herdada: 'Ordem concluída. A placa mantém a data de ativação original.',
+  ja_ativada: 'Ordem concluída. A placa já estava ativa.',
+  nao_ativa: 'Ordem concluída. Este tipo de serviço não ativa a placa.',
+  sem_montagem: 'Ordem concluída, mas a placa NÃO foi ativada: não há conjunto montado.',
+  os_sem_veiculo: 'Ordem concluída, mas a placa NÃO foi ativada: a ordem não tem veículo.',
+  sem_ativacao_anterior: 'Ordem concluída, mas a placa NÃO foi ativada: é uma troca numa placa que nunca foi ativada.',
+  ativacao_falha: 'Ordem concluída, mas a ativação da placa falhou. Confira a placa.',
+}
+
+const DESFECHO_DA_COMISSAO = {
+  sem_vendedor_na_os: 'Sem comissão: a ordem não tem vendedor.',
+  sem_preco_na_placa: 'Sem comissão: a placa não tem plano, então não há valor sobre o que comissionar.',
+  vendedor_inativo: 'Sem comissão: o vendedor da ordem não está ativo.',
+  percentual_zero: 'Sem comissão: o vendedor tem 0%.',
+  comissao_falha: 'A comissão do vendedor não pôde ser lançada. Confira em Vendedores.',
+}
+
+function desfechoDaConclusao(ativacao) {
+  if (!ativacao) return 'Ordem concluída.'
+  const base = DESFECHO_DA_ATIVACAO[ativacao.status] ?? 'Ordem concluída.'
+  const c = ativacao.comissao
+  if (c?.status === 'comissionada' && c.valor != null) {
+    return `${base} Comissão de R$ ${Number(c.valor).toFixed(2)} lançada.`
+  }
+  const aviso = DESFECHO_DA_COMISSAO[c?.status]
+  return aviso ? `${base} ${aviso}` : base
+}
+
 const FORM_VAZIO = {
   tipo_servico: 'instalacao',
   client_id: '',
@@ -245,8 +288,8 @@ export default function ServiceOrders() {
 
   async function concluir(ordem) {
     try {
-      await api.post(`/service-orders/${ordem.id}/finish`, {})
-      avisar('Ordem concluída.')
+      const { data } = await api.post(`/service-orders/${ordem.id}/finish`, {})
+      avisar(desfechoDaConclusao(data?.data?.ativacao))
       setDetalhe(null)
       await carregar()
     } catch (e) {

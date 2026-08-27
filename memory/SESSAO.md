@@ -4,6 +4,69 @@ description: Estado da conversa, mudancas recentes, proximos passos pendentes. A
 type: project
 ---
 
+# Sessao 2026-08-27 (parte 7) - comissao paga antes de a empresa receber
+
+Pedido: item 11 — comissao por ativacao, e nao pelo cadastro.
+
+## O que o item nao dizia
+
+O enunciado tratava como problema de FONTE DE VALOR ("sobre um valor que esta
+migrando para a placa"). Lendo o codigo, o problema maior era de MOMENTO: a
+comissao era criada dentro da transacao do cadastro do cliente. Ou seja, o
+vendedor recebia por um negocio que talvez nunca fosse instalado — e nada
+estornava.
+
+O valor errado se corrige. Pagar por receita que nunca entrou, nao.
+
+## O gatilho ja estava decidido, de novo
+
+Nao precisei escolher quando comissionar: o contrato ja diz onde a prestacao
+comeca (6.2) e de onde a primeira mensalidade e contada (12.2). E o mesmo marco
+que a v6.8.14 adotou para faturar. **Comissao e faturamento comecando juntos**
+nao e coincidencia bonita — e a unica configuracao em que a comissao nunca
+antecede a receita.
+
+Terceira vez que o contrato assinado responde uma pergunta de arquitetura
+melhor do que eu responderia sozinho.
+
+## Recusar a reserva foi a decisao mais dificil
+
+Havia dois candidatos para "se a OS nao tiver vendedor, use...". Recusei os
+dois, por motivos diferentes — e a distincao importa:
+
+- `clients.vendedor_id` seria heranca silenciosa, o mesmo que recusei no item 7.
+- `plan_vehicle.vendedor_id` e AMBIGUA: nenhuma tela preenche, nada lia, o nome
+  sugere `users` e a coerencia sugere `sellers`, e ha zero linhas para decidir.
+
+O segundo caso e o que quase me pegou: a coluna EXISTE e tem o nome certo, e
+usa-la pareceria aproveitamento. Seria pagar dinheiro com base numa coluna cujo
+significado ninguem nunca fixou.
+
+**Regra:** coluna vazia com nome sugestivo nao e fonte — e uma pergunta em
+aberto. Usar e escolher no escuro.
+
+## A unidade certa nao era a placa
+
+Comecei por `vehicle_id` no indice unico. Errado: cliente que cancela e volta
+dois anos depois e venda NOVA, e o vendedor da segunda ficaria sem nada. Por
+MONTAGEM cobre os dois lados — reexecucao nao paga duas vezes, e a segunda
+venda paga.
+
+## Um orfao a menos, achado por consequencia
+
+A resposta da conclusao trazia o desfecho da ativacao desde a v6.8.14, com o
+comentario dizendo "volta na resposta para a tela poder DIZER o que aconteceu".
+**Nenhuma tela lia.** Ia acrescentar a comissao nessa mesma resposta orfa.
+
+Agora a tela diz as duas coisas, inclusive quando nao aconteceram e por que.
+
+## Estado
+
+Restam seis itens, e os seis sao acao do dono — nao ha mais codigo pendente no
+plano.
+
+---
+
 # Sessao 2026-08-27 (parte 6) - "nenhuma linha le" era a premissa errada
 
 Pedido: item 7 do plano — ligar a OS ao ponto de instalacao e ao vendedor.

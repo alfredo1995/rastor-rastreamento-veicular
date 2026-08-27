@@ -35,6 +35,7 @@
 import { prisma } from '../../config/database.js'
 import { logger } from '../../utils/logger.js'
 import { EFEITO, efeitoNaAtivacao, type EfeitoNaAtivacao } from './tipo-de-servico.catalogo.js'
+import { comissionarAtivacao } from './comissao-da-ativacao.js'
 
 /**
  * O efeito de cada tipo na ativacao vive em `tipo-de-servico.catalogo.ts`.
@@ -53,6 +54,15 @@ import { EFEITO, efeitoNaAtivacao, type EfeitoNaAtivacao } from './tipo-de-servi
 export interface ResultadoDaAtivacao {
   status: string
   detalhe: string
+  /**
+   * O que aconteceu com a comissao do vendedor.
+   *
+   * Vem junto porque quem ativa e quem comissiona (v6.8.26): a mesma clausula
+   * 12.2 que manda faturar da ativacao e a que define quando a venda passa a
+   * valer. Devolver na resposta permite a tela DIZER "ativada, mas sem
+   * vendedor na ordem" em vez de deixar o vendedor descobrir no fim do mes.
+   */
+  comissao?: { status: string; detalhe: string; valor?: number }
 }
 
 /**
@@ -118,6 +128,18 @@ async function gravarAtivacao(p: {
     data: { ativado_em: desde, updated_at: p.agora },
   })
 
+  // Depois de a data estar gravada, e nunca antes: comissao sobre uma ativacao
+  // que nao chegou a ser gravada seria comissao sobre nada. Nao lanca — ver o
+  // cabecalho de comissao-da-ativacao.ts.
+  const comissao = await comissionarAtivacao({
+    tenantId: p.tenantId,
+    efeito: p.efeito,
+    osId: p.osId,
+    vehicleId: p.vehicleId,
+    montagemId: p.montagemId,
+    agora: p.agora,
+  })
+
   logger.info(
     {
       evento: 'ativacao_comercial',
@@ -126,12 +148,14 @@ async function gravarAtivacao(p: {
       montagem_id: String(p.montagemId),
       vehicle_id: String(p.vehicleId),
       herdada: p.efeito === EFEITO.HERDA,
+      comissao: comissao.status,
     },
     'montagem ativada comercialmente pela conclusao da OS'
   )
   return {
     status: p.efeito === EFEITO.HERDA ? 'ativacao_herdada' : 'ativada',
     detalhe: `montagem ${p.montagemId} ativa desde ${desde.toISOString().slice(0, 10)}`,
+    comissao: { status: comissao.status, detalhe: comissao.detalhe, valor: comissao.valor },
   }
 }
 

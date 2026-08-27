@@ -445,7 +445,21 @@ model seller_commissions {
   id             BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
   tenant_id      BigInt    @db.UnsignedBigInt
   seller_id      BigInt    @db.UnsignedBigInt
+  /// A comissao passa a nascer na ATIVACAO da montagem, e nao no cadastro do
+  /// cliente. Ver prisma/sql/2026-08-27-comissao-por-ativacao.sql.
+  ///
+  /// `device_assignment_id` e a UNIDADE: um indice unico PARCIAL (em
+  /// repetiveis/08, porque o Prisma nao expressa unicidade parcial) garante
+  /// uma comissao por montagem. Por montagem e nao por placa — cliente que
+  /// cancela e volta dois anos depois e venda nova, com montagem nova.
+  ///
+  /// `origem`: 'cadastro' (caminho antigo) ou 'ativacao'. Padrao 'cadastro'
+  /// porque linha gravada por codigo que nao conhece a coluna e, por
+  /// definicao, do caminho antigo.
   invoice_id     BigInt?   @db.UnsignedBigInt
+  device_assignment_id BigInt?   @db.UnsignedBigInt
+  vehicle_id     BigInt?   @db.UnsignedBigInt
+  origem         String?   @default("cadastro") @db.VarChar(20)
   valor          Decimal   @db.Decimal(10, 2)
   status         String    @default("pendente") @db.VarChar(20)
   data_receber   DateTime? @db.Date
@@ -454,6 +468,7 @@ model seller_commissions {
   updated_at     DateTime?
 
   @@index([tenant_id, seller_id])
+  @@index([tenant_id, vehicle_id])
   @@map("seller_commissions")
 }
 

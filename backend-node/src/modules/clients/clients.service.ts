@@ -274,19 +274,42 @@ export async function create(input: Record<string, unknown>, tenantId: number, c
       },
     })
 
-    await registrarVendaEComissao(tx, tenantId, client.id, data)
+    await registrarVenda(tx, tenantId, client.id, data)
 
     return client
   })
 }
 
 /**
- * Venda e comissao do vendedor que trouxe o cliente.
+ * A VENDA do vendedor que trouxe o cliente — e nao mais a comissao.
+ *
+ * ─── O que mudou em 27/08/2026 (v6.8.26) ─────────────────────────────
+ *
+ * Esta funcao criava tambem a linha de `seller_commissions`, sobre
+ * `clients.valor_mensal`. Isso pagava o vendedor no CADASTRO: antes de existir
+ * instalacao, antes de o servico comecar e antes de a empresa receber o
+ * primeiro centavo. Negocio que nunca chegasse a ser instalado ja tinha
+ * comissao lancada, e nada a estornava.
+ *
+ * A comissao passou para a ATIVACAO da placa, que e o marco que o contrato
+ * define para comecar a cobrar (clausulas 6.2 e 12.2) — comissao e faturamento
+ * passam a comecar juntos. Ver `service-orders/comissao-da-ativacao.ts`.
+ *
+ * ─── Por que a VENDA continua aqui ───────────────────────────────────
+ *
+ * Sao dois fatos diferentes, e nao um so. A venda ACONTECEU no cadastro: o
+ * vendedor trouxe o cliente naquele dia, e apagar esse registro perderia
+ * quando e por quem. O que nao aconteceu ainda e o direito ao dinheiro.
+ *
+ * Registrado de proposito: `seller_sales` hoje e escrita que NINGUEM le —
+ * nenhuma consulta, relatorio ou fechamento a consulta (conferido em
+ * 27/08/2026). Nao foi apagada porque o dado e legitimo e barato; fica dito
+ * para quem for construir o relatorio de vendas nao supor que ela nao existe.
  *
  * Dentro da MESMA transacao do cadastro: cliente gravado sem a venda deixaria
- * a comissao invisivel para quem a ganhou, e sem jeito de descobrir depois.
+ * o registro dela dependendo de uma segunda escrita que pode falhar.
  */
-async function registrarVendaEComissao(
+async function registrarVenda(
   tx: Prisma.TransactionClient,
   tenantId: number,
   clientId: bigint,
@@ -309,18 +332,8 @@ async function registrarVendaEComissao(
     },
   })
 
-  const comissaoPct = Number(seller.comissao)
-  if (comissaoPct <= 0 || valor <= 0) return
-
-  const dataReceber = new Date()
-  dataReceber.setDate(dataReceber.getDate() + 30)
-  await tx.seller_commissions.create({
-    data: {
-      tenant_id: BigInt(tenantId), seller_id: seller.id,
-      valor: Math.round(valor * comissaoPct) / 100,
-      status: 'pendente', data_receber: dataReceber, created_at: new Date(),
-    },
-  })
+  // A comissao NAO nasce aqui desde 27/08/2026. Ver o cabecalho desta funcao e
+  // `service-orders/comissao-da-ativacao.ts`.
 }
 
 export async function update(id: number, tenantId: number, input: Record<string, unknown>) {

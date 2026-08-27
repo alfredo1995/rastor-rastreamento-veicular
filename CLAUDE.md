@@ -379,6 +379,77 @@ rastor-v1/
 
 ## Historico de Versoes
 
+### v6.8.26 (2026-08-27) - A comissao passa a nascer quando o servico comeca
+
+Item 11 da vistoria: "a comissao nasce quando o cliente e cadastrado, sobre um
+valor que esta migrando para a placa".
+
+- **Cadastrar nao e comecar a prestar.** `clients.service.ts` criava a comissao
+  DENTRO da transacao do cadastro, sobre `clients.valor_mensal` — pagando o
+  vendedor antes de existir instalacao, antes de o servico comecar e antes de a
+  empresa receber o primeiro centavo. **Negocio que nunca chegasse a ser
+  instalado ficava com comissao lancada, e nada a estornava.**
+
+- **O momento certo esta no contrato, e e o MESMO da fatura**: clausula 6.2
+  ("a prestacao tem inicio com a instalacao e ativacao") e 12.2 ("a primeira
+  mensalidade sera calculada pro rata die a contar da data de ativacao").
+  Comissao e faturamento passam a comecar juntos — o unico jeito de a comissao
+  nunca ser paga sobre receita que nao entrou.
+
+- **Medido: a comissao de hoje NUNCA PODE ter disparado.**
+  `registrarVendaEComissao` exige `clients.vendedor_id`, e em producao sao ZERO
+  clientes com vendedor, ZERO vendedores, ZERO comissoes, ZERO vendas e ZERO
+  linhas em `plan_vehicle`. Nao e que a regra estivesse errada: ela nunca gerou
+  uma linha e nao teria como. A troca de momento nao converte dado nenhum.
+
+- **UMA fonte para quem recebe: `service_orders.seller_id`** — o vendedor
+  DESTA ordem, gravado por alguem na tela (v6.8.25). Os dois candidatos a
+  reserva foram recusados, e por motivos diferentes:
+  - `clients.vendedor_id` diz quem vendeu o CLIENTE, e usar aqui pagaria essa
+    pessoa por uma placa ativada anos depois — a heranca silenciosa que a
+    v6.8.25 ja recusou. Ela chega aqui por ESCOLHA: a tela da OS a sugere
+    preenchida e editavel.
+  - `plan_vehicle.vendedor_id` e **ambigua**: nenhuma tela a preenche, nenhuma
+    linha a lia, e o nome sugere `users` enquanto a coerencia sugere `sellers`.
+    Com zero linhas, nao ha dado que resolva — decidir no escuro poria dinheiro
+    no nome de alguem por causa de uma coluna que ninguem nunca preencheu.
+
+- **Sobre o preco da PLACA** (`plan_vehicle` -> `plans.valor`), o mesmo que a
+  fatura cobra. **Consequencia esperada e dita na cara: enquanto
+  `plan_vehicle` estiver vazia, nenhuma ativacao gera comissao** — sai
+  `sem_preco_na_placa`. Preencher o preco por placa e o item 2 do plano, e e
+  ele que destrava este.
+
+- **A UNIDADE e a MONTAGEM, e nao a placa**, com indice unico PARCIAL
+  (`repetiveis/08`). Cobre dois casos opostos: reexecutar a conclusao nao paga
+  duas vezes; e cliente que cancela e volta dois anos depois **deve** pagar de
+  novo, porque e venda nova com montagem nova — um unico por placa impediria, e
+  o vendedor da segunda venda ficaria sem nada.
+
+- **Troca de equipamento nao comissiona.** `HERDA` significa que a placa JA
+  estava ativa e a prestacao nunca parou; pagar ali pagaria de novo por uma
+  venda antiga a cada aparelho que quebrasse.
+
+- **A VENDA continua sendo registrada no cadastro**, e a comissao nao: sao dois
+  fatos diferentes. A venda ACONTECEU naquele dia; o direito ao dinheiro, nao.
+  Registrado de proposito no codigo: `seller_sales` e escrita que **ninguem
+  le** — nenhuma consulta, relatorio ou fechamento a consulta.
+
+- **E o desfecho passou a ser DITO na tela.** A resposta da conclusao ja trazia
+  o resultado da ativacao desde a v6.8.14, com o comentario "volta na resposta
+  para a tela poder DIZER o que aconteceu" — e **nenhuma tela lia**. Quem
+  concluia via "Ordem concluida" e descobriria a placa sem data (e a comissao
+  que nao nasceu) no fechamento do mes. Agora a mensagem diz as duas coisas,
+  inclusive quando nao aconteceram e por que.
+
+- **Nao lanca, nunca**: a OS FOI concluida e o tecnico ja foi embora. Comissao
+  que faltou se lanca na tela; OS travada para sempre, nao.
+
+- Exercitado: devolvendo a comissao ao cadastro, um teste reprova; fazendo a
+  troca comissionar, outro; removendo a conferencia de idempotencia, outro; e
+  derrubando o indice do banco, o teste de concorrencia reprova.
+
+
 ### v6.8.25 (2026-08-27) - Onde o servico foi feito, e quem vendeu
 
 O item da vistoria pedia "duas colunas em `service_orders`", dizendo que
