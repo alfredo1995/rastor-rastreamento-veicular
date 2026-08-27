@@ -131,6 +131,16 @@ trackingRouter.get('/tracking/events', broad, async (req, res, next) => {
     const where: Prisma.tracking_eventsWhereInput = { tenant_id: BigInt(tenantId) }
     if (params.vehicle_id) where.vehicle_id = BigInt(params.vehicle_id)
 
+    // A ordenacao e por `data_hora` (quando o evento ACONTECEU), e nao por
+    // `created_at` (quando nos o gravamos). Enquanto `tracking_events` esteve
+    // vazia os dois pareciam a mesma coisa; com a ingestao ligada em 27/08/2026,
+    // uma rodada grava centenas de linhas no MESMO instante — por `created_at`
+    // a leva inteira sairia em ordem arbitraria, e o alarme de uma hora atras
+    // poderia aparecer acima do de agora. `id DESC` desempata dentro do segundo.
+    //
+    // O comentario mora aqui fora, e nao dentro do SQL: crase em comentario
+    // dentro de um template literal FECHA o literal, e o arquivo deixa de
+    // compilar. Aconteceu ao escrever exatamente esta linha.
     const [total, rows] = await prisma.$transaction([
       prisma.tracking_events.count({ where }),
       prisma.$queryRaw`
@@ -139,7 +149,7 @@ trackingRouter.get('/tracking/events', broad, async (req, res, next) => {
         LEFT JOIN vehicles v ON v.id = te.vehicle_id
         WHERE te.tenant_id = ${BigInt(tenantId)}
           ${params.vehicle_id ? sql`AND te.vehicle_id = ${BigInt(params.vehicle_id)}` : empty}
-        ORDER BY te.created_at DESC
+        ORDER BY te.data_hora DESC, te.id DESC
         LIMIT ${perPage} OFFSET ${skip}
       `,
     ])

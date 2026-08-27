@@ -251,9 +251,22 @@ export default function Tracking() {
                   <span>
                     <strong>{ev.tipo || ev.evento || 'evento'}</strong>
                     {ev.placa && <span style={{ color: 'var(--color-text-secondary)' }}> · {ev.placa}</span>}
+                    {/* A descrição é o que separa um alarme de outro: `alarm`
+                        sozinho pode ser corte de energia, pânico ou reboque. */}
+                    {ev.descricao && ev.descricao !== ev.tipo && (
+                      <span style={{ color: 'var(--color-text-secondary)' }}> — {ev.descricao}</span>
+                    )}
                   </span>
                   <span style={{ color: 'var(--color-text-secondary)' }}>
-                    {ev.created_at ? new Date(ev.created_at).toLocaleString('pt-BR') : ''}
+                    {/* `data_hora` é quando o EVENTO aconteceu; `created_at` é
+                        quando nós o gravamos. Enquanto a tabela esteve vazia
+                        os dois eram indistinguíveis — com a ingestão de 27/08
+                        ligada, uma rodada grava centenas de linhas no mesmo
+                        instante, e `created_at` fazia a tela inteira mostrar
+                        o mesmo horário para eventos de horas diferentes. */}
+                    {ev.data_hora
+                      ? new Date(ev.data_hora).toLocaleString('pt-BR')
+                      : (ev.created_at ? new Date(ev.created_at).toLocaleString('pt-BR') : '')}
                   </span>
                 </div>
               ))}
