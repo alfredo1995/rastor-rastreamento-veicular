@@ -96,6 +96,10 @@ export default function Vehicles() {
   const [lookupResult, setLookupResult] = useState(null)
   const [clients, setClients] = useState([])
   const [clientsErro, setClientsErro] = useState('')
+  // Os planos da empresa, para a etapa 1 do fluxo: escolher o plano da placa.
+  // Ate 26/08/2026 nao havia onde escolher — `plan_vehicle` tinha zero linhas
+  // e o preco morava num campo digitado a mao no cadastro do CLIENTE.
+  const [plans, setPlans] = useState([])
   const [deleteTarget, setDeleteTarget] = useState(null)
   const [deleting, setDeleting] = useState(false)
   const [deleteWarning, setDeleteWarning] = useState(null) // 'excluir' | 'excluir_api'
@@ -148,6 +152,11 @@ export default function Vehicles() {
     carregarTodos('/clients')
       .then(setClients)
       .catch((e) => setClientsErro(e?.response?.data?.message || 'Nao foi possivel carregar os clientes.'))
+    // Só planos ATIVOS: o inativo continua precificando quem já o tem, mas
+    // oferecê-lo numa venda nova é vender o que a empresa parou de vender.
+    carregarTodos('/plans', { params: { status: 'ativo' } })
+      .then(setPlans)
+      .catch(() => setPlans([]))
     api.get('/auth/me').then(r => {
       const mode = r.data?.data?.tenant?.modo_operacao
       if (mode) setTenantMode(mode)
@@ -537,6 +546,7 @@ export default function Vehicles() {
                 <th data-label="Cor">Cor</th>
                 <th data-label="Tipo">Tipo</th>
                 <th data-label="Cliente">Cliente</th>
+                <th data-label="Plano">Plano</th>
                 <th data-label="Status">Status</th>
                 <th data-label="">Acoes</th>
               </tr>
@@ -544,7 +554,7 @@ export default function Vehicles() {
             {/* Object pooling — ver hooks/useJanelaVirtual.js */}
             <tbody ref={refCorpo}>
               {janela.alturaAcima > 0 && (
-                <tr aria-hidden="true"><td style={{ height: janela.alturaAcima, padding: 0, border: 0 }} colSpan={10} /></tr>
+                <tr aria-hidden="true"><td style={{ height: janela.alturaAcima, padding: 0, border: 0 }} colSpan={11} /></tr>
               )}
               {items.slice(janela.inicio, janela.fim).map((item, i) => (
                 <tr key={janela.chaveDoSlot(janela.inicio + i)} data-linha>
@@ -577,6 +587,19 @@ export default function Vehicles() {
                       aparecia aqui. */}
                   <td data-label="Tipo" style={{ textTransform: 'uppercase', cursor: 'pointer' }} title="Clique para copiar" onClick={() => copy(item.tipo_veiculo || item.tipo_veículo || item.tipo)}>{item.tipo_veiculo || item.tipo_veículo || item.tipo || '-'}</td>
                   <td data-label="Cliente" style={{ cursor: 'pointer' }} title="Clique para copiar" onClick={() => copy(item.client_nome)}>{item.client_nome || '-'}</td>
+                  {/* Placa sem plano aparece em VERMELHO, e nao como um traco
+                      discreto: e dela que sai o preco da fatura, e uma placa no
+                      ar sem preco nao gera cobranca nenhuma — receita que nao
+                      entra sem ninguem perceber. Uma por uma ninguem nota; e
+                      olhando a frota inteira que a falha salta. */}
+                  <td data-label="Plano" style={{ cursor: 'pointer' }} title="Clique para copiar" onClick={() => copy(item.plano_nome)}>
+                    {item.plano_nome
+                      ? (<>
+                          <div>{item.plano_nome}</div>
+                          <div className="ios-cell-sub">R$ {Number(item.plano_valor || 0).toFixed(2)}</div>
+                        </>)
+                      : (<span style={{ color: 'var(--color-red)' }} title="Sem plano: esta placa nao tem preco proprio">sem plano</span>)}
+                  </td>
                   <td data-label="Status">{getStatusBadge(item.status)}</td>
                   <td data-label="">
                     <div style={{ display: 'flex', gap: 5 }}>
@@ -587,7 +610,7 @@ export default function Vehicles() {
                 </tr>
               ))}
               {janela.alturaAbaixo > 0 && (
-                <tr aria-hidden="true"><td style={{ height: janela.alturaAbaixo, padding: 0, border: 0 }} colSpan={10} /></tr>
+                <tr aria-hidden="true"><td style={{ height: janela.alturaAbaixo, padding: 0, border: 0 }} colSpan={11} /></tr>
               )}
             </tbody>
           </table>
@@ -746,6 +769,37 @@ export default function Vehicles() {
                       <option key={c.id} value={c.id}>{c.nome} {c.cpf_cnpj ? `(${c.cpf_cnpj})` : ''}</option>
                     ))}
                   </select>
+                </div>
+                <div className="ios-form-row">
+                  <label>Plano</label>
+                  <select
+                    value={form.plan_id || ''}
+                    onChange={e => handleField('plan_id', e.target.value || null)}
+                    disabled={!form.client_id}
+                    title={form.client_id ? '' : 'Vincule um cliente antes: o plano é o preço acordado com alguém.'}
+                  >
+                    <option value="">
+                      {!form.client_id
+                        ? 'Vincule o cliente primeiro'
+                        : plans.length === 0
+                          ? 'Nenhum plano ativo cadastrado'
+                          : 'Sem plano'}
+                    </option>
+                    {plans.map(p => (
+                      <option key={p.id} value={p.id}>
+                        {p.nome} — R$ {Number(p.valor || 0).toFixed(2)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {/* É daqui que sai o preço da fatura desta placa, com o
+                    pró-rata contado da ativação. Sem plano, a cobrança cai no
+                    valor mensal digitado no cadastro do cliente — que é como
+                    cinco clientes acabaram com o mesmo R$ 280 para frotas de
+                    1 a 12 veículos. */}
+                <div style={{ padding: '6px 16px', fontSize: 12, color: 'var(--ios-gray)' }}>
+                  O plano define quanto esta placa custa na fatura. A primeira
+                  cobrança é proporcional aos dias a partir da ativação.
                 </div>
                 <div className="ios-form-row">
                   <label>Renavam</label>

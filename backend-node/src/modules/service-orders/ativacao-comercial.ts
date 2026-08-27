@@ -100,7 +100,7 @@ export async function ativarPelaConclusaoDaOs(
       return { status: 'os_sem_veiculo', detalhe: 'OS sem veiculo vinculado' }
     }
 
-    const montagem = await montagemAtivaDoVeiculo(tenantId, ordem.vehicle_id)
+    const montagem = await montagemAtivaDoVeiculo(tenantId, ordem.vehicle_id, ordem.id)
     if (!montagem) {
       // Acontece de verdade: OS de instalacao concluida antes de alguem montar
       // o conjunto na tela Montar Veiculo. Nao e erro do tecnico, e ordem de
@@ -146,18 +146,41 @@ export async function ativarPelaConclusaoDaOs(
 }
 
 /**
- * A montagem ativa do veiculo — a mais recente, se houver mais de uma.
+ * A montagem desta ordem — e so entao a do veiculo.
  *
- * Separada da funcao principal para que ela caiba no teto de tamanho do lint,
- * e porque a decisao "qual montagem" merece um lugar proprio: um veiculo pode
- * acumular montagens historicas (troca de rastreador deixa a antiga com
- * `data_remocao`), e ativar a errada gravaria a data de inicio no vinculo que
- * ja nao existe.
+ * ─── Por que duas perguntas, e nesta ordem ───────────────────────────
+ *
+ * Ate 26/08/2026 havia so a segunda, e o proprio codigo registrava o motivo:
+ * "a OS e a montagem NAO SE CONHECEM — nao ha coluna ligando as duas, e a
+ * ativacao adivinha o vinculo pelo `vehicle_id`". A coluna existe agora, e a
+ * pergunta certa passou a ser possivel.
+ *
+ * Adivinhar pelo veiculo erra em dois casos reais:
+ *
+ *   - TROCA DE RASTREADOR. O veiculo acumula montagens; a antiga fica com
+ *     `data_remocao`, mas se alguem esquecer de remove-la sao duas ativas e
+ *     "a mais recente" e um desempate arbitrario.
+ *   - SEGUNDA ORDEM NO MESMO VEICULO. Uma manutencao meses depois encontraria
+ *     a montagem da instalacao — que ja tem `ativado_em` e por isso nao seria
+ *     tocada. Funciona por sorte, e nao por desenho.
+ *
+ * A busca pelo veiculo CONTINUA como segunda tentativa, e nao e legado
+ * inutil: as 403 montagens de producao nasceram da sincronizacao, sem ordem
+ * nenhuma, e uma ordem aberta hoje para uma delas nao teria vinculo. Remover o
+ * fallback faria essas placas deixarem de ativar.
  */
 async function montagemAtivaDoVeiculo(
   tenantId: bigint,
-  vehicleId: bigint
+  vehicleId: bigint,
+  ordemId: bigint
 ): Promise<{ id: bigint; ativado_em: Date | null } | null> {
+  const daOrdem = await prisma.device_assignments.findFirst({
+    where: { tenant_id: tenantId, service_order_id: ordemId, status: 'ativo' },
+    select: { id: true, ativado_em: true },
+    orderBy: { id: 'desc' },
+  })
+  if (daOrdem) return daOrdem
+
   return prisma.device_assignments.findFirst({
     where: { tenant_id: tenantId, vehicle_id: vehicleId, status: 'ativo' },
     select: { id: true, ativado_em: true },

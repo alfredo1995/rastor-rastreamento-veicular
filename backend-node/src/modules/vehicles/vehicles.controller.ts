@@ -26,6 +26,15 @@ const createSchema = z.object({
   tipo: z.string().max(50).optional().nullable(),
   tipo_veiculo: z.string().max(50).optional().nullable(),
   combustivel: z.string().max(50).optional().nullable(),
+  /**
+   * O plano da placa — etapa 1 do fluxo ("cliente e venda: escolha do plano").
+   *
+   * Nao e coluna de `vehicles`: vai para `plan_vehicle`, e e de la que sai o
+   * preco da fatura. `null` significa "sem plano", e a AUSENCIA da chave
+   * significa "esta edicao nao fala de plano" — ver `aplicarPlano`.
+   */
+  plan_id: z.coerce.number().int().positive().nullable().optional(),
+  vendedor_id: z.coerce.number().int().positive().nullable().optional(),
 })
 
 const updateSchema = createSchema.partial().extend({

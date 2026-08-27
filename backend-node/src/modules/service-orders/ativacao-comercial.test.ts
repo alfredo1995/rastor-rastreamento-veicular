@@ -126,12 +126,32 @@ describe('ativacao pela conclusao da OS', () => {
     expect(r.detalhe).toContain('banco fora')
   })
 
-  it('procura a montagem ATIVA do veiculo, escopada por empresa', async () => {
+  it('pergunta primeiro pela montagem DESTA ordem, escopada por empresa', async () => {
+    // A pergunta pelo veiculo era um chute: com troca de rastreador o veiculo
+    // acumula montagens, e com uma segunda ordem no mesmo veiculo a busca
+    // encontra a montagem da instalacao anterior. Desde 26/08/2026 existe
+    // coluna ligando as duas, e a pergunta certa passou a ser possivel.
     prismaFalso.device_assignments.findFirst.mockResolvedValue({ id: 9n, ativado_em: null })
 
     await ativarPelaConclusaoDaOs(TENANT, os('instalacao'), AGORA)
 
     const where = prismaFalso.device_assignments.findFirst.mock.calls[0][0].where
-    expect(where).toEqual({ tenant_id: TENANT, vehicle_id: 500n, status: 'ativo' })
+    expect(where).toEqual({ tenant_id: TENANT, service_order_id: 77n, status: 'ativo' })
+  })
+
+  it('CAI para a busca pelo veiculo quando a montagem nao tem ordem', async () => {
+    // As 403 montagens de producao nasceram da sincronizacao, sem ordem
+    // nenhuma. Sem este fallback, uma ordem aberta hoje para qualquer uma
+    // delas deixaria a placa sem data de ativacao — e sem data nao ha primeira
+    // fatura nem vigencia de contrato.
+    prismaFalso.device_assignments.findFirst
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ id: 9n, ativado_em: null })
+
+    const r = await ativarPelaConclusaoDaOs(TENANT, os('instalacao'), AGORA)
+
+    expect(prismaFalso.device_assignments.findFirst.mock.calls[1][0].where)
+      .toEqual({ tenant_id: TENANT, vehicle_id: 500n, status: 'ativo' })
+    expect(r.status).toBe('ativada')
   })
 })

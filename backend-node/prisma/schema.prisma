@@ -597,6 +597,11 @@ model device_models_ocultos {
 model device_assignments {
   id              BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
   tenant_id       BigInt    @db.UnsignedBigInt
+  /// A ordem de servico em que o tecnico montou este conjunto.
+  /// Ate 26/08/2026 a OS e a montagem nao se conheciam, e a ativacao
+  /// comercial adivinhava o vinculo pelo `vehicle_id` — o que erra em veiculo
+  /// com troca de rastreador ou com segunda OS.
+  service_order_id BigInt?  @db.UnsignedBigInt
   device_id       BigInt    @db.UnsignedBigInt
   vehicle_id      BigInt    @db.UnsignedBigInt
   chip_id         BigInt?   @db.UnsignedBigInt
@@ -745,6 +750,9 @@ model service_orders {
   tenant_id            BigInt    @db.UnsignedBigInt
   numero_os            String?   @db.VarChar(20)
   tipo_servico         String?   @db.VarChar(50)
+  /// O contrato que originou esta ordem. Nulo quando a OS foi aberta a mao,
+  /// que segue sendo caso legitimo (manutencao, retirada, correcao).
+  contract_id          BigInt?   @db.UnsignedBigInt
   client_id            BigInt?   @db.UnsignedBigInt
   vehicle_id           BigInt?   @db.UnsignedBigInt
   device_id            BigInt?   @db.UnsignedBigInt
@@ -861,6 +869,16 @@ model invoices {
   notification_id       String?   @db.VarChar(100)
   cpf_cliente           String?   @db.VarChar(20)
   telefone_cliente      String?   @db.VarChar(20)
+  /// O PERIODO que esta fatura cobre — diferente de `vencimento`, que e
+  /// quando o dinheiro deve entrar. Os dois se confundem no caso simples e se
+  /// separam justo no que importa: quem ativou no dia 20 recebe uma fatura de
+  /// onze dias que vence no dia 10 do mes seguinte.
+  ///
+  /// Sem eles o pro rata die da clausula 12.2 nao tem denominador, e a
+  /// pergunta "esta competencia ja foi cobrada?" continuaria sendo deduzida do
+  /// vencimento — proxy que erra sempre que o dia de vencimento muda.
+  periodo_inicio        DateTime? @db.Date
+  periodo_fim           DateTime? @db.Date
   recorrente            Int?      @default(0) @db.TinyInt
   proximo_vencimento    DateTime? @db.Date
   link_boleto           String?   @db.VarChar(500)
@@ -1238,7 +1256,12 @@ model dunning_executions {
   invoice_id      BigInt    @db.UnsignedBigInt
   dunning_step_id BigInt    @db.UnsignedBigInt
   executado_em    DateTime
-  status          String    @default("sucesso") @db.VarChar(20)
+  /// 40 e nao 20: quatro valores que o codigo grava passavam do limite
+  /// antigo — `plataforma_somente_leitura` (26), `sem_integracao_whatsapp`
+  /// (23), `sem_integracao_traccar` e `rastreamento_reativado` (22). O INSERT
+  /// falhava e derrubava a rodada INTEIRA da regua daquela empresa.
+  /// Ver prisma/sql/2026-08-26-regua-status-que-nao-cabia.sql.
+  status          String    @default("sucesso") @db.VarChar(40)
   detalhes        String?   @db.Text
 
   @@index([tenant_id, invoice_id, dunning_step_id])
@@ -1562,6 +1585,12 @@ model plan_vehicle {
   created_at  DateTime?
   updated_at  DateTime?
 
+  /// UMA PLACA, UM PLANO. Com o preco da fatura saindo daqui (26/08/2026),
+  /// duas linhas para a mesma placa virariam cobranca em dobro — e o defeito
+  /// apareceria na fatura do cliente, que e o pior lugar para descobrir.
+  /// Por (tenant_id, vehicle_id) e nao so por vehicle_id: a restricao precisa
+  /// valer DENTRO da empresa.
+  @@unique([tenant_id, vehicle_id], map: "uq_plan_vehicle_placa")
   @@index([tenant_id])
   @@index([vehicle_id])
   @@index([plan_id])

@@ -48,6 +48,23 @@ const ESPERADAS: Array<[filho: string, coluna: string, pai: string, acao: string
   ['contracts', 'client_id', 'clients', 'RESTRICT'],
   ['payments', 'invoice_id', 'invoices', 'RESTRICT'],
   ['dunning_executions', 'invoice_id', 'invoices', 'RESTRICT'],
+
+  // AS LIGACOES DO FLUXO (26/08/2026). SET NULL nas duas primeiras porque o
+  // filho e um FATO que aconteceu no mundo: a ordem de servico e o tecnico que
+  // foi ate o cliente, e a montagem e o equipamento parafusado no carro.
+  // Nenhuma exclusao de papel pode apaga-los.
+  ['service_orders', 'contract_id', 'contracts', 'SET NULL'],
+  ['device_assignments', 'service_order_id', 'service_orders', 'SET NULL'],
+
+  // O plano da placa. CASCADE no veiculo (a linha so existe para dar preco a
+  // ele, e lixo com preco dentro e pior que lixo: a fatura soma o que
+  // encontra); RESTRICT no que envolve dinheiro. Na pratica os dois RESTRICT
+  // nunca disparam — cliente o sistema INATIVA, e `plans.softDelete` so troca
+  // o status. Sao para o dia em que alguem escrever o DELETE achando que e
+  // inofensivo.
+  ['plan_vehicle', 'vehicle_id', 'vehicles', 'CASCADE'],
+  ['plan_vehicle', 'client_id', 'clients', 'RESTRICT'],
+  ['plan_vehicle', 'plan_id', 'plans', 'RESTRICT'],
 ]
 
 const LETRA_PARA_ACAO: Record<string, string> = {

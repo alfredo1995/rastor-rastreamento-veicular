@@ -1,5 +1,33 @@
 -- dialeto: postgres
 
+-- ─── POR QUE ESTE ARQUIVO ESTA EM `repetiveis/` ──────────────────────
+--
+-- Ele nasceu como delta comum (`2026-08-26-chaves-estrangeiras.sql`, v6.8.15)
+-- e foi movido para ca em 27/08/2026, depois de medido:
+--
+--     FKs no banco ................................. 22
+--     npm run db:schema  (= prisma db push)
+--     FKs no banco ................................. 3
+--
+-- **O `prisma db push` APAGA toda chave estrangeira que o schema Prisma nao
+-- declara** — e o schema nao declara nenhuma destas, porque elas existem em
+-- SQL cru justamente para carregar o `ON DELETE` certo, que o Prisma nao
+-- expressa.
+--
+-- Como delta comum isso era um defeito silencioso e permanente: `db push` as
+-- derrubava, `schema_migrations` continuava dizendo "aplicado", e o migrador
+-- nunca mais as recriava. E `deploy/vps/deploy.sh` roda, nesta ordem,
+-- `db push` e depois o migrador — ou seja, **todo deploy destruia as 19 chaves
+-- e nada avisava**. Producao so estava inteira em 27/08 porque nenhum deploy
+-- havia acontecido desde que elas foram criadas.
+--
+-- Em `repetiveis/` o migrador as reaplica a CADA execucao, DEPOIS do push. O
+-- arquivo ja era idempotente (o bloco DO/EXECUTE confere antes de criar),
+-- entao rodar sempre nao custa nada e devolve o que o push tirou.
+--
+-- Quem mexer aqui: NAO mova de volta para `prisma/sql/`. A pasta nao e
+-- organizacao, e o mecanismo — ver o cabecalho de `prisma/migrar.mjs`.
+
 -- INTEGRIDADE REFERENCIAL NO BANCO
 --
 -- ─── O buraco ────────────────────────────────────────────────────────

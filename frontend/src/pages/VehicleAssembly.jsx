@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import api from '../services/api'
 import { copyToClipboard, MOTIVO_OPTIONS, removeAccents } from '../utils/formatting'
 import { getStatusBadge, Toast } from '../utils/ui'
@@ -7,6 +8,20 @@ import PageSizeSelect, { lerPorPaginaSalvo, salvarPorPagina } from '../component
 const up = (v) => removeAccents(v || '').toUpperCase()
 
 export default function VehicleAssembly() {
+  /**
+   * A ordem de servico que trouxe o tecnico ate aqui.
+   *
+   * A tela Montar Veiculo e a ultima etapa da instalacao: e nela que nasce o
+   * vinculo rastreador + chip + placa. Ate 26/08/2026 ela nao sabia de ordem
+   * nenhuma — o tecnico saia da OS, procurava a placa de novo aqui, montava, e
+   * as duas coisas nunca se encontravam no banco. Com `?os=` a montagem nasce
+   * amarrada a ordem, e e por esse vinculo que a ativacao comercial acha a
+   * montagem certa quando a OS for concluida.
+   */
+  const [params] = useSearchParams()
+  const osDaUrl = params.get('os') || ''
+  const placaDaUrl = params.get('veiculo') || ''
+
   const [assemblies, setAssemblies] = useState([])
   const [meta, setMeta] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -59,14 +74,29 @@ export default function VehicleAssembly() {
 
   useEffect(() => { fetchAssemblies() }, [fetchAssemblies])
 
+  // Chegou pela ordem de servico: abre a montagem direto.
+  //
+  // Quem chega aqui com `?os=` clicou em "Montar" dentro da OS — ja disse o
+  // que quer fazer. Obrigar a clicar de novo em "Montar Veiculo" seria pedir
+  // a mesma decisao duas vezes, e e o tipo de atrito que faz o tecnico
+  // desistir do caminho certo e montar pela tela solta, sem vinculo nenhum.
+  //
+  // `osDaUrl` na dependencia e nao `[]`: navegar de uma OS para outra sem
+  // sair da tela precisa reabrir com a ordem nova.
+  useEffect(() => {
+    if (osDaUrl) openModal()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [osDaUrl])
+
   async function openModal() {
     setShowModal(true)
     setFormError('')
     setForm({
-      vehicle_id: '',
+      vehicle_id: placaDaUrl,
       device_id: '',
       chip_id: '',
       data_instalacao: new Date().toISOString().split('T')[0],
+      service_order_id: osDaUrl || null,
     })
     setLoadingAvailable(true)
     try {
@@ -90,6 +120,7 @@ export default function VehicleAssembly() {
     try {
       const payload = { ...form }
       if (!payload.chip_id) delete payload.chip_id
+      if (!payload.service_order_id) delete payload.service_order_id
       const { data } = await api.post('/vehicle-assembly', payload)
       if (data.success) {
         setShowModal(false)
@@ -314,6 +345,17 @@ export default function VehicleAssembly() {
               </button>
             </div>
             <div className="ios-modal-body">
+              {osDaUrl && (
+                <div style={{
+                  padding: '10px 14px', marginBottom: 16,
+                  background: 'rgba(0,122,255,0.08)', borderRadius: 8,
+                  fontSize: 14, color: 'var(--color-blue)',
+                }}>
+                  Montagem da ordem de serviço <strong>#{osDaUrl}</strong>. O
+                  conjunto nasce vinculado a ela — é esse vínculo que faz a
+                  placa ganhar data de ativação quando a OS for concluída.
+                </div>
+              )}
               {formError && (
                 <div style={{
                   padding: '10px 14px', marginBottom: 16,

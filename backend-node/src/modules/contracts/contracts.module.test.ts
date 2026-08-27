@@ -59,6 +59,25 @@ beforeAll(async () => {
 })
 
 afterAll(async () => {
+  // AS ORDENS QUE A ASSINATURA ABRIU.
+  //
+  // Desde 26/08/2026 assinar um contrato abre a OS de instalacao sozinho. Esta
+  // suite assina, entao ela passou a PRODUZIR ordem — e a limpeza, escrita
+  // quando assinar so gravava o aceite, apagava o contrato e deixava a ordem
+  // para tras. Duas por rodada, acumulando no banco de teste.
+  //
+  // Vem ANTES do contrato de proposito: a chave estrangeira e ON DELETE SET
+  // NULL, entao apagar o contrato primeiro zeraria o `contract_id` e a ordem
+  // ficaria sem como ser encontrada — orfa e invisivel, que e pior do que
+  // orfa e localizavel.
+  const doTeste = await prisma.contracts.findMany({
+    where: { template_id: BigInt(templateId) }, select: { id: true },
+  })
+  if (doTeste.length) {
+    await prisma.service_orders.deleteMany({
+      where: { contract_id: { in: doTeste.map((c) => c.id) } },
+    })
+  }
   await prisma.contracts.deleteMany({ where: { template_id: BigInt(templateId) } })
   await prisma.contract_templates.delete({ where: { id: BigInt(templateId) } }).catch(() => {})
   await limparRateLimitPublico()

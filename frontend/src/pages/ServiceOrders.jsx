@@ -17,6 +17,7 @@
  * exigência e uma delas ficaria para trás.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import api, { carregarTodos } from '../services/api'
 import PageHeader from '../components/PageHeader'
 import OrdemDeServicoCampo from '../components/OrdemDeServicoCampo'
@@ -437,6 +438,22 @@ function Detalhe({ dados, onFechar, onConcluir, onMudar, avisar }) {
             <ul style={{ margin: 0, paddingLeft: 20, fontSize: 14, display: 'grid', gap: 4 }}>
               {pendencias.pendencias.map((p) => <li key={p.chave}>{p.mensagem}</li>)}
             </ul>
+          )}
+
+          {/* O ATALHO PARA A MONTAGEM.
+              A pendência "monte o conjunto antes de concluir" existe desde a
+              v6.8.17 e mandava o técnico para uma tela que ele tinha de achar
+              sozinho — e, achando, montava sem vínculo com esta ordem. Com o
+              link, a montagem nasce amarrada à OS, e é por esse vínculo que a
+              ativação comercial encontra a montagem certa no fechamento. */}
+          {pendencias.pendencias.some((p) => p.chave === 'montagem') && (
+            <Link
+              className="ios-btn ios-btn-primary"
+              style={{ marginTop: 12, display: 'inline-block', textDecoration: 'none' }}
+              to={`/vehicle-assembly?os=${ordem.id}${ordem.vehicle_id ? `&veiculo=${ordem.vehicle_id}` : ''}`}
+            >
+              Montar o conjunto desta ordem
+            </Link>
           )}
         </section>
       )}

@@ -270,6 +270,85 @@ describe('portabilidade do codigo', () => {
   })
 
   /**
+   * CHAVE ESTRANGEIRA CRIADA POR DELTA COMUM E CHAVE ESTRANGEIRA CONDENADA.
+   *
+   * Medido em 27/08/2026, no banco de teste, nesta ordem exata:
+   *
+   *     FKs no banco ............................. 22
+   *     npm run db:schema   (= prisma db push)
+   *     FKs no banco .............................  3
+   *     npm run db:migrar
+   *     FKs no banco ............................. 22
+   *
+   * O `prisma db push` apaga TODA chave estrangeira que o schema Prisma nao
+   * declara — e nenhuma destas e declarada la, porque elas existem em SQL cru
+   * justamente para carregar o `ON DELETE` certo, que o Prisma nao expressa.
+   *
+   * Como delta comum o estrago era silencioso e permanente: o push derrubava,
+   * `schema_migrations` continuava dizendo "aplicado", e o migrador nunca mais
+   * as recriava. E `deploy/vps/deploy.sh` roda o push ANTES do migrador — ou
+   * seja, TODO DEPLOY destruia as 19 chaves entregues na v6.8.15, e nada
+   * avisava. Producao so estava inteira porque nenhum deploy havia acontecido
+   * desde que elas foram criadas a mao.
+   *
+   * Esta guarda existe porque o erro e facil de repetir: quem precisar da
+   * proxima FK vai copiar o delta datado do vizinho, que e o formato de 30 dos
+   * 32 arquivos da pasta.
+   */
+  it('nenhum delta de uma vez so cria chave estrangeira — elas vivem em repetiveis/', () => {
+    const culpados: string[] = []
+    for (const f of fs.readdirSync(PASTA_SQL).filter((x) => x.endsWith('.sql'))) {
+      const bruto = fs.readFileSync(path.join(PASTA_SQL, f), 'utf8')
+      // Comentario nao e codigo: os cabecalhos destes arquivos EXPLICAM as
+      // chaves, e a explicacao casaria com o padrao.
+      if (criaChaveEstrangeira(semComentariosSql(bruto))) culpados.push(f)
+    }
+
+    expect(
+      culpados,
+      'delta de `prisma/sql/` criando FOREIGN KEY. O `prisma db push` do deploy ' +
+      'apaga essas chaves e o migrador nao as recria, porque o delta ja consta ' +
+      'como aplicado. Mova o arquivo para `prisma/sql/repetiveis/`, que roda ' +
+      'DEPOIS do push a cada execucao.'
+    ).toEqual([])
+  })
+
+  /**
+   * A prova de que a guarda acima ENXERGA.
+   *
+   * Guarda de texto que ninguem exercitou e indistinguivel de guarda
+   * satisfeita — foi assim que o byte 0x08 passou tres vezes neste projeto. O
+   * padrao e exercitado contra a forma que um humano escreve de verdade: com o
+   * `ADD CONSTRAINT` e o `FOREIGN KEY` em LINHAS diferentes, que e como estao
+   * os arquivos reais, e com o arquivo em CRLF, que e como este repositorio
+   * guarda tudo.
+   */
+  it('a guarda de chave estrangeira reprova um delta plantado', () => {
+    const LF = String.fromCharCode(10)
+    const CRLF = String.fromCharCode(13) + String.fromCharCode(10)
+
+    const linhas = [
+      'ALTER TABLE service_orders',
+      '  ADD CONSTRAINT fk_teste_plantado',
+      '  FOREIGN KEY (contract_id) REFERENCES contracts(id) ON DELETE SET NULL;',
+    ]
+    expect(criaChaveEstrangeira(linhas.join(LF)), 'nao viu FK em varias linhas').toBe(true)
+    expect(criaChaveEstrangeira(linhas.join(CRLF)), 'nao viu FK num arquivo CRLF').toBe(true)
+
+    // O cabecalho destes arquivos fala de FK o tempo todo. Se o comentario
+    // contasse, os dois repetiveis legitimos apareceriam como culpados e a
+    // guarda seria desligada por barulho.
+    const soComentario = [
+      '-- ALTER TABLE x ADD CONSTRAINT fk_y FOREIGN KEY (z) REFERENCES w(id);',
+      'ALTER TABLE vehicles ADD COLUMN sem_placa SMALLINT;',
+    ].join(CRLF)
+    expect(criaChaveEstrangeira(semComentariosSql(soComentario)), 'acusou um comentario').toBe(false)
+
+    const inocente = 'ALTER TABLE service_orders ADD COLUMN contract_id BIGINT NULL;'
+    expect(criaChaveEstrangeira(inocente), 'acusou um ALTER que nao cria FK').toBe(false)
+  })
+
+  /**
    * A guarda de dominio fixo cobria SO o backend, e por isso deixou passar
    * quatro no app mobile — `services/api.ts`, `navigation/DrawerNavigator.tsx`,
    * `screens/placeholders.tsx` e `screens/FechamentosScreen.tsx`, cada um com o
@@ -332,3 +411,32 @@ describe('portabilidade do codigo', () => {
     ).toEqual([])
   })
 })
+
+/**
+ * Tira as linhas de comentario do SQL, com o fim de linha normalizado antes.
+ *
+ * Separada da `semComentarios` do topo deste arquivo porque aquela apaga
+ * comentario de JAVASCRIPT (`//` e blocos), e SQL comenta com `--`. Rodar a
+ * de cima sobre um `.sql` nao removeria nada e a guarda leria os cabecalhos
+ * como se fossem codigo.
+ */
+function semComentariosSql(sql: string): string {
+  const LF = String.fromCharCode(10)
+  const CRLF = String.fromCharCode(13) + String.fromCharCode(10)
+  return sql
+    .split(CRLF).join(LF)
+    .split(LF)
+    .filter((l) => !l.trimStart().startsWith('--'))
+    .join(LF)
+}
+
+/**
+ * O SQL cria chave estrangeira?
+ *
+ * `[\s\S]` e nao `.`: entre o `ADD CONSTRAINT` e o `FOREIGN KEY` ha uma quebra
+ * de linha nos arquivos reais, e o `.` do JavaScript recusa terminador de
+ * linha. Foi assim que uma guarda deste projeto nasceu cega em 2026-08-26.
+ */
+function criaChaveEstrangeira(sql: string): boolean {
+  return /ADD\s+CONSTRAINT[\s\S]{0,200}?FOREIGN\s+KEY/i.test(sql)
+}

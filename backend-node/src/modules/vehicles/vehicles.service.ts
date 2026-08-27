@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client'
 import { prisma, sql, join } from '../../config/database.js'
 import { errors } from '../../core/response.js'
 import { statusCounts } from '../../core/status-counts.js'
+import { planoDaPlaca, definirPlanoDaPlaca } from './plano-da-placa.js'
 
 const FILLABLE = [
   'client_id', 'placa', 'marca', 'modelo', 'ano', 'ano_fabricacao', 'ano_modelo',
@@ -96,9 +97,14 @@ export async function list(p: ListParams) {
       SELECT COUNT(*) AS total FROM vehicles v WHERE ${filtro}
     `,
     prisma.$queryRaw<Array<Record<string, unknown>>>`
-      SELECT v.*, c.nome AS client_nome, c.cpf_cnpj AS client_cpf_cnpj
+      SELECT v.*, c.nome AS client_nome, c.cpf_cnpj AS client_cpf_cnpj,
+             pv.plan_id, p.nome AS plano_nome, p.valor AS plano_valor
       FROM vehicles v
       LEFT JOIN clients c ON c.id = v.client_id
+      -- O plano entra na LISTA, e nao so no detalhe: e olhando a frota inteira
+      -- que se percebe a placa que ficou sem preco — uma por uma, ninguem nota.
+      LEFT JOIN plan_vehicle pv ON pv.vehicle_id = v.id AND pv.tenant_id = v.tenant_id
+      LEFT JOIN plans p ON p.id = pv.plan_id
       WHERE ${filtro}
       -- Veiculo sem placa por ultimo. No MySQL o NULL vem na FRENTE no ASC, e
       -- com 91 maquinas agricolas sem placa as primeiras paginas vinham
@@ -154,7 +160,19 @@ export async function show(id: number, tenantId: number) {
     WHERE da.vehicle_id = ${BigInt(id)} AND da.tenant_id = ${BigInt(tenantId)}
     ORDER BY da.created_at DESC
   `
-  return { ...vehicle, client, device_assignments }
+
+  // O plano vem SOLTO, e nao dentro de `vehicle`: ele nao e coluna de
+  // `vehicles` e fingir que e faria a proxima pessoa procurar por ele no
+  // `UPDATABLE` — e nao achar. Ver `plano-da-placa.ts`.
+  const plano = await planoDaPlaca(tenantId, id)
+  return {
+    ...vehicle,
+    plan_id: plano?.plan_id ?? null,
+    plano_nome: plano?.plano_nome ?? null,
+    plano_valor: plano?.plano_valor ?? null,
+    client,
+    device_assignments,
+  }
 }
 
 export async function create(input: Record<string, unknown>, tenantId: number) {
@@ -180,7 +198,7 @@ export async function create(input: Record<string, unknown>, tenantId: number) {
   if (data.client_id && typeof data.client_id === 'number') data.client_id = BigInt(data.client_id)
   else if (!data.client_id) delete data.client_id
 
-  return prisma.vehicles.create({
+  const veiculo = await prisma.vehicles.create({
     data: {
       tenant_id: BigInt(tenantId),
       status: 'ativo',
@@ -189,6 +207,36 @@ export async function create(input: Record<string, unknown>, tenantId: number) {
       created_at: new Date(),
       updated_at: new Date(),
     } as Prisma.vehiclesUncheckedCreateInput,
+  })
+
+  await aplicarPlano(input, tenantId, Number(veiculo.id))
+  return veiculo
+}
+
+/**
+ * Grava o plano da placa, quando o formulario mandou um.
+ *
+ * `plan_id` viaja no MESMO corpo do cadastro do veiculo mas NAO passa por
+ * `pickFields`: ele nao e coluna de `vehicles`, e deixa-lo entrar em `data`
+ * faria o Prisma recusar a gravacao inteira. A separacao esta aqui, num lugar
+ * so, porque criar e atualizar precisam dela igual.
+ *
+ * A ausencia da chave e a presenca dela com `null` sao coisas DIFERENTES:
+ * ausente significa "esta edicao nao fala de plano" (a tela de status, por
+ * exemplo) e nao pode apagar o plano de quem ja tem; `null` explicito e o
+ * operador escolhendo "sem plano".
+ */
+async function aplicarPlano(
+  input: Record<string, unknown>, tenantId: number, vehicleId: number
+): Promise<void> {
+  if (!('plan_id' in input)) return
+  const bruto = input.plan_id
+  const planId = bruto === null || bruto === '' ? null : Number(bruto)
+  await definirPlanoDaPlaca({
+    tenantId,
+    vehicleId,
+    planId,
+    vendedorId: input.vendedor_id == null || input.vendedor_id === '' ? null : Number(input.vendedor_id),
   })
 }
 
@@ -199,10 +247,13 @@ export async function update(id: number, tenantId: number, input: Record<string,
   if (data.client_id && typeof data.client_id === 'number') data.client_id = BigInt(data.client_id)
   else if (!data.client_id && 'client_id' in data) delete data.client_id
 
-  return prisma.vehicles.update({
+  const veiculo = await prisma.vehicles.update({
     where: { id: BigInt(id) },
     data: { ...data, updated_at: new Date() } as Prisma.vehiclesUncheckedUpdateInput,
   })
+
+  await aplicarPlano(input, tenantId, id)
+  return veiculo
 }
 
 export type DestroyAction = 'inativar' | 'excluir' | 'excluir_api'

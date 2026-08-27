@@ -14,6 +14,13 @@ const createSchema = z.object({
   device_id: z.coerce.number().int().positive(),
   chip_id: z.coerce.number().int().positive().optional().nullable(),
   data_instalacao: z.string().min(1),
+  /**
+   * A ordem de servico em que o tecnico esta montando este conjunto.
+   *
+   * A tela Montar Veiculo passa este id quando foi aberta a partir de uma OS.
+   * Opcional: a mesma tela continua servindo para montagem avulsa.
+   */
+  service_order_id: z.coerce.number().int().positive().optional().nullable(),
 })
 
 function tid(req: { auth?: { tenantId: number | null } }): number {

@@ -13,6 +13,7 @@ import { ipDoCliente } from '../../core/ip-do-cliente.js'
 import { contem } from '../../core/busca.js'
 import { parametros, variaveisDaEmpresa } from '../empresa/empresa.parametros.js'
 import { linkDeAssinatura } from '../../core/url-publica.js'
+import { abrirOsPelaAssinatura } from './os-da-assinatura.js'
 
 // ============================================================
 // ROUTES PUBLICAS (/contracts/sign/:token) - sem auth
@@ -99,10 +100,25 @@ contractsPublicRouter.post('/contracts/sign/:token', async (req, res, next) => {
       },
     })
 
+    // A ASSINATURA ABRE A ORDEM DE INSTALACAO — a Ruptura 2 da vistoria de
+    // 26/08/2026. Ate aqui o aceite era gravado e nada acontecia depois: a
+    // etapa seguinte do fluxo dependia de alguem lembrar de abrir a ordem a
+    // mao. Nao lanca, por desenho: quem esta do outro lado e o cliente final,
+    // e a assinatura, que e o ato juridico, ja esta gravada. Ver
+    // `os-da-assinatura.ts`.
+    const ordem = await abrirOsPelaAssinatura(Number(contract.tenant_id), {
+      id: contract.id,
+      client_id: contract.client_id,
+    })
+
     success(res, {
       contract_id: Number(contract.id),
       status: 'assinado',
       assinado_em: new Date().toISOString().replace('T', ' ').slice(0, 19),
+      // Volta na resposta para a pagina publica poder dizer ao cliente que a
+      // instalacao ja foi encaminhada. Sem isso ele assina e fica sem saber o
+      // que acontece a seguir, que era exatamente a sensacao de antes.
+      ordem_de_servico: ordem,
     }, 'Contrato assinado com sucesso.')
   } catch (e) { next(e) }
 })

@@ -89,6 +89,19 @@ export interface CreateInput {
   device_id: number
   chip_id?: number | null
   data_instalacao: string
+  /**
+   * A ordem de servico em que esta montagem esta nascendo.
+   *
+   * Ate 26/08/2026 a OS e a montagem NAO SE CONHECIAM: nao havia coluna
+   * ligando as duas, e a ativacao comercial adivinhava o vinculo pelo
+   * `vehicle_id` — o que erra em veiculo com troca de rastreador (duas
+   * montagens, uma historica) e em segunda OS no mesmo veiculo.
+   *
+   * Opcional de proposito: montagem tambem nasce fora de ordem nenhuma, na
+   * migracao de uma base que ja existia. Foi assim que as 403 de producao
+   * entraram.
+   */
+  service_order_id?: number | null
 }
 
 /**
@@ -146,10 +159,13 @@ export async function create(input: CreateInput, tenantId: number) {
     if (chipBusy) throw errors.unprocessable('Este chip ja esta vinculado a outro dispositivo. Remova antes.')
   }
 
+  const ordemId = await conferirOrdem(tid, input.service_order_id)
+
   const created = await prisma.$transaction(async (tx) => {
     const a = await tx.device_assignments.create({
       data: {
         tenant_id: tid,
+        service_order_id: ordemId,
         device_id: deviceId,
         vehicle_id: vehicleId,
         chip_id: chipId,
@@ -159,6 +175,23 @@ export async function create(input: CreateInput, tenantId: number) {
         updated_at: new Date(),
       },
     })
+
+    // A ORDEM APRENDE A PLACA COM A MONTAGEM.
+    //
+    // O tecnico abre a ordem antes de saber em qual veiculo vai mexer — e a
+    // ordem nascida da assinatura do contrato so preenche a placa quando ha
+    // uma candidata unica. Sem esta linha, ele montaria o conjunto e ainda
+    // assim seria barrado ao concluir, com "vincule o veiculo a esta ordem",
+    // sem entender o que mais falta: ele acabou de escolher a placa.
+    //
+    // So preenche o que estava VAZIO. Sobrescrever seria mudar, pelas costas,
+    // qual veiculo a ordem diz que atendeu.
+    if (ordemId) {
+      await tx.service_orders.updateMany({
+        where: { id: ordemId, tenant_id: tid, vehicle_id: null },
+        data: { vehicle_id: vehicleId, updated_at: new Date() },
+      })
+    }
     await tx.devices.update({
       where: { id: deviceId },
       data: { status: 'instalado', updated_at: new Date() },
@@ -186,6 +219,24 @@ export async function create(input: CreateInput, tenantId: number) {
     WHERE da.id = ${created.id}
   `
   return detail[0]
+}
+
+/**
+ * Confere que a ordem informada e MESMO desta empresa.
+ *
+ * O id chega no corpo da requisicao. Sem esta checagem, uma empresa amarraria
+ * a propria montagem a ordem de servico de outra — e a ativacao comercial da
+ * vitima passaria a encontrar equipamento que nao e dela, com a data de
+ * inicio de cobranca junto. Mesmo cuidado de `exigirDoTenant`.
+ */
+async function conferirOrdem(tid: bigint, id: number | null | undefined): Promise<bigint | null> {
+  if (id == null) return null
+  const ordem = await prisma.service_orders.findFirst({
+    where: { id: BigInt(id), tenant_id: tid },
+    select: { id: true },
+  })
+  if (!ordem) throw errors.notFound('Ordem de servico nao encontrada.')
+  return ordem.id
 }
 
 export async function destroy(id: number, tenantId: number) {

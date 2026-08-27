@@ -16,6 +16,9 @@ import { type Geolocalizacao } from './geolocalizacao.js'
 
 const FILLABLE = [
   'tipo_servico', 'client_id', 'vehicle_id', 'device_id', 'installer_id',
+  // O contrato que originou a ordem. Nulo em ordem aberta a mao — que segue
+  // sendo caso legitimo (manutencao, retirada, correcao administrativa).
+  'contract_id',
   'endereco', 'valor', 'data_agendada', 'descricao_problema', 'observacoes',
 ] as const
 const UPDATABLE = [...FILLABLE, 'status'] as const
@@ -27,7 +30,7 @@ function pick<K extends string>(input: Record<string, unknown>, fields: readonly
 }
 
 function coerceFKs(data: Record<string, unknown>): void {
-  for (const f of ['client_id', 'vehicle_id', 'device_id', 'installer_id']) {
+  for (const f of ['client_id', 'vehicle_id', 'device_id', 'installer_id', 'contract_id']) {
     const v = data[f]
     if (v != null && v !== '' && typeof v !== 'bigint') {
       data[f] = BigInt(v as string | number)
