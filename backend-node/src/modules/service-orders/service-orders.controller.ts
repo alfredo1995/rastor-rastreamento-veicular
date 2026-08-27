@@ -1,5 +1,6 @@
 import type { RequestHandler } from 'express'
 import { z } from 'zod'
+import { CHAVES_DE_TIPO, TIPOS_DE_SERVICO } from './tipo-de-servico.catalogo.js'
 import * as svc from './service-orders.service.js'
 import { caminhoDoAnexo, decodificarDataUrl } from './service-orders.anexos.js'
 import { enfileirarNpsSeAusente } from '../nps/nps.routes.js'
@@ -11,9 +12,19 @@ import { lerGeolocalizacao } from './geolocalizacao.js'
 const enfileirarNps = (tenantId: number, orderId: bigint) =>
   enfileirarNpsSeAusente(BigInt(tenantId), orderId)
 
-const TIPO_SERVICO = z.enum([
-  'instalacao', 'manutencao', 'retirada', 'troca_equipamento', 'vistoria', 'suporte_tecnico',
-])
+/**
+ * A lista fechada sai do CATALOGO, e nao de uma copia escrita aqui.
+ *
+ * Ate 27/08/2026 eram duas listas independentes — esta e a da tela — e
+ * `migracao` nao estava em nenhuma das duas. O resultado nao era "migracao vira
+ * manutencao por descuido": era migracao IMPOSSIVEL de registrar, com o
+ * operador empurrado para um rotulo que nao ativa a placa.
+ *
+ * `as [string, ...string[]]` porque `z.enum` exige ao menos um valor em tempo
+ * de tipo, e o catalogo e um array comum. Ha guarda cobrando que as tres listas
+ * continuem casando.
+ */
+const TIPO_SERVICO = z.enum(CHAVES_DE_TIPO as [string, ...string[]])
 
 const listSchema = paginationSchema.extend({
   search: z.string().optional(),
@@ -137,6 +148,20 @@ export const removeItem: RequestHandler = async (req, res, next) => {
     success(res, null, 'Item removido.')
   } catch (e) { next(e) }
 }
+/**
+ * Os tipos de servico que a empresa pode abrir.
+ *
+ * Sai do catalogo com o EFEITO junto, e nao so o rotulo: a tela usa isso para
+ * avisar, na hora de escolher, que aquele tipo inicia a cobranca. Escolher
+ * "instalacao" quando era "manutencao" grava uma data de ativacao que vira
+ * fatura — e o operador nao tinha como saber disso pela tela.
+ */
+export const tiposDeServico: RequestHandler = (_req, res, next) => {
+  try {
+    success(res, TIPOS_DE_SERVICO)
+  } catch (e) { next(e) }
+}
+
 /** Modelo de check-list desta OS (carro ou moto) com os itens a responder. */
 export const checklistModelo: RequestHandler = async (req, res, next) => {
   try {

@@ -32,6 +32,14 @@ serviceOrdersRouter.post('/service-orders/:id/items', broad, ctrl.addItem)
 serviceOrdersRouter.delete('/service-orders/:id/items/:itemId', broad, ctrl.removeItem)
 serviceOrdersRouter.delete('/service-orders/:id/items', supervisorAdmin, ctrl.removeItem)
 
+// Os tipos de servico, com o rotulo e o efeito de cada um. A tela LE daqui em
+// vez de manter a propria copia: era assim que `migracao` conseguia faltar em
+// duas listas ao mesmo tempo, sem nada reclamar.
+//
+// ANTES de `/:id/...`: registrada depois, o Express casaria `tipos` como se
+// fosse um id de ordem.
+serviceOrdersRouter.get('/service-orders/tipos', broad, ctrl.tiposDeServico)
+
 serviceOrdersRouter.get('/service-orders/:id/checklist-modelo', broad, ctrl.checklistModelo)
 serviceOrdersRouter.post('/service-orders/:id/checklist', broad, ctrl.saveChecklist)
 

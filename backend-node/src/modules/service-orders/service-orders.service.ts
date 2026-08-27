@@ -15,7 +15,8 @@ import {
   type MomentoDoChecklist,
   type RespostaGravada,
 } from './checklist.catalogo.js'
-import { ativarPelaConclusaoDaOs, ehInstalacao } from './ativacao-comercial.js'
+import { ativarPelaConclusaoDaOs } from './ativacao-comercial.js'
+import { exigeMontagem } from './tipo-de-servico.catalogo.js'
 import { type Geolocalizacao } from './geolocalizacao.js'
 
 const FILLABLE = [
@@ -393,14 +394,22 @@ export async function pendenciasParaConcluir(
  * ─── Por que so instalacao ───────────────────────────────────────────
  *
  * Manutencao acontece em placa que ja tem montagem; retirada e o oposto de
- * montar. Exigir montagem nelas travaria OS legitima. A mesma deteccao de
- * `ativacao-comercial.ts` e reutilizada para as duas responderem igual — duas
- * definicoes de "e instalacao" divergiriam no primeiro ajuste.
+ * montar. Exigir montagem nelas travaria OS legitima.
+ *
+ * Quem responde e `tipo-de-servico.catalogo.ts`, o MESMO lugar que decide o
+ * efeito na cobranca — duas definicoes divergiriam no primeiro ajuste.
+ *
+ * E as duas perguntas nao dao a mesma resposta, o que so ficou claro ao
+ * separa-las: a MIGRACAO ativa a placa e NAO exige montagem, porque migrar
+ * pode ser apenas apontar para a nossa plataforma o aparelho que ja esta no
+ * carro, sem ninguem ir a campo. Com uma pergunta so, ou a migracao nao
+ * ativaria, ou passaria a travar por um equipamento que ninguem precisa
+ * montar.
  */
 async function faltaMontagem(
   ordem: { tipo_servico: string | null; vehicle_id: bigint | null; tenant_id: bigint }
 ): Promise<PendenciaDeConclusao | null> {
-  if (!ehInstalacao(ordem.tipo_servico)) return null
+  if (!exigeMontagem(ordem.tipo_servico)) return null
   if (!ordem.vehicle_id) {
     return { chave: 'veiculo', mensagem: 'Vincule o veiculo a esta ordem antes de concluir.' }
   }

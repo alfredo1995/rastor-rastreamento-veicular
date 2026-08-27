@@ -24,13 +24,20 @@ import OrdemDeServicoCampo from '../components/OrdemDeServicoCampo'
 import SeletorComBusca from '../components/SeletorComBusca'
 import { Toast } from '../utils/ui'
 
-const TIPOS = [
-  { valor: 'instalacao', rotulo: 'Instalação' },
-  { valor: 'manutencao', rotulo: 'Manutenção' },
-  { valor: 'retirada', rotulo: 'Retirada' },
-  { valor: 'troca_equipamento', rotulo: 'Troca de equipamento' },
-  { valor: 'vistoria', rotulo: 'Vistoria' },
-  { valor: 'suporte_tecnico', rotulo: 'Suporte técnico' },
+/**
+ * Reserva usada só enquanto `GET /service-orders/tipos` não respondeu.
+ *
+ * A lista de verdade vem da API, do mesmo catálogo que o `z.enum` da rota usa.
+ * Até 27/08/2026 esta cópia era independente — e foi assim que `migracao`
+ * conseguiu faltar aqui E no enum ao mesmo tempo, sem nada reclamar: o
+ * operador não tinha a opção, escolhia "manutenção", e a placa não ativava.
+ *
+ * A reserva existe para o `select` não nascer vazio numa rede ruim; ela não
+ * tem `efeito` de propósito, para nunca parecer autoridade sobre cobrança.
+ */
+const TIPOS_RESERVA = [
+  { chave: 'instalacao', rotulo: 'Instalação' },
+  { chave: 'manutencao', rotulo: 'Manutenção' },
 ]
 
 const STATUS = [
@@ -57,7 +64,7 @@ const dinheiro = (v) =>
 
 const dataBr = (d) => (d ? new Date(d).toLocaleDateString('pt-BR', { timeZone: 'UTC' }) : '—')
 
-const rotuloDoTipo = (t) => TIPOS.find((x) => x.valor === t)?.rotulo ?? (t ?? '—')
+const rotuloDeTipo = (tipos, t) => tipos.find((x) => x.chave === t)?.rotulo ?? (t ?? '—')
 
 const FORM_VAZIO = {
   tipo_servico: 'instalacao',
@@ -82,6 +89,9 @@ export default function ServiceOrders() {
   const [form, setForm] = useState(null)
   const [salvando, setSalvando] = useState(false)
   const [detalhe, setDetalhe] = useState(null)
+
+  /** Do catálogo da API. A reserva vale só até a resposta chegar. */
+  const [tipos, setTipos] = useState(TIPOS_RESERVA)
 
   const [clientes, setClientes] = useState([])
   const [veiculos, setVeiculos] = useState([])
@@ -119,6 +129,13 @@ export default function ServiceOrders() {
         setVeiculos(v)
         setInstaladores(i)
       } catch { avisar('Não foi possível carregar os cadastros dos seletores.') }
+
+      // Separado do resto de propósito: uma falha aqui não pode derrubar os
+      // seletores de cliente e veículo, que é o que trava a tela.
+      try {
+        const { data } = await api.get('/service-orders/tipos')
+        if (Array.isArray(data?.data) && data.data.length) setTipos(data.data)
+      } catch { /* segue com a reserva */ }
     })()
   }, [avisar])
 
@@ -249,7 +266,7 @@ export default function ServiceOrders() {
                 {ordens.map((o) => (
                   <tr key={o.id}>
                     <td style={{ fontWeight: 600 }}>{o.numero_os ?? `#${o.id}`}</td>
-                    <td>{rotuloDoTipo(o.tipo_servico)}</td>
+                    <td>{rotuloDeTipo(tipos, o.tipo_servico)}</td>
                     <td>{o.client_nome ?? '—'}</td>
                     <td>{o.vehicle_placa ?? '—'}</td>
                     <td>{o.installer_nome ?? '—'}</td>
@@ -298,8 +315,23 @@ export default function ServiceOrders() {
               <Campo rotulo="Tipo de serviço">
                 <select className="ios-input" required value={form.tipo_servico}
                   onChange={(e) => setForm({ ...form, tipo_servico: e.target.value })}>
-                  {TIPOS.map((t) => <option key={t.valor} value={t.valor}>{t.rotulo}</option>)}
+                  {tipos.map((t) => <option key={t.chave} value={t.chave}>{t.rotulo}</option>)}
                 </select>
+                {/* O aviso é o que faltava na tela: o tipo escolhido decide se
+                    a placa passa a ser cobrada, e isso não aparecia em lugar
+                    nenhum. Escolher "instalação" quando era "manutenção" grava
+                    uma data de ativação que vira fatura. */}
+                {(() => {
+                  const t = tipos.find((x) => x.chave === form.tipo_servico)
+                  if (!t?.efeito || t.efeito === 'nao') return null
+                  return (
+                    <p style={{ fontSize: 12, color: 'var(--color-text-secondary)', margin: '6px 0 0' }}>
+                      {t.efeito === 'herda'
+                        ? 'Ao concluir, a placa mantém a data de ativação original — a vigência do contrato não recomeça.'
+                        : 'Ao concluir, esta ordem ATIVA a placa: é dela que saem a primeira fatura e a vigência do contrato.'}
+                    </p>
+                  )
+                })()}
               </Campo>
 
               {/* Busca, e não lista rolável: são 110 clientes e 403 veículos em
@@ -400,7 +432,7 @@ function Detalhe({ dados, onFechar, onConcluir, onMudar, avisar }) {
           <div>
             <h2 style={{ margin: 0, fontSize: 20 }}>{ordem.numero_os ?? `OS #${ordem.id}`}</h2>
             <p style={{ margin: '4px 0 0', color: 'var(--color-text-secondary)', fontSize: 14 }}>
-              {rotuloDoTipo(ordem.tipo_servico)} · {ordem.client?.nome ?? '—'}
+              {rotuloDeTipo(tipos, ordem.tipo_servico)} · {ordem.client?.nome ?? '—'}
               {ordem.vehicle?.placa ? ` · ${ordem.vehicle.placa}` : ''}
             </p>
           </div>

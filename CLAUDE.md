@@ -379,6 +379,81 @@ rastor-v1/
 
 ## Historico de Versoes
 
+### v6.8.22 (2026-08-27) - Migracao passa a existir, e a troca de equipamento parava de faturar
+
+A vistoria pedia um item: "tipo migracao de OS nao e reconhecido". Medindo, o
+quadro era ao mesmo tempo melhor e pior.
+
+- **MELHOR:** `tipo_servico` ja NAO era texto livre na API — `createSchema` usa
+  `z.enum` fechado desde antes. Livre era so a coluna (`VarChar(50)`) e a
+  deteccao, que procurava o trecho `instala`.
+
+- **PIOR:** `migracao` nao estava no enum NEM no `select` da tela. Nao e que
+  ela caia como manutencao por descuido — **era impossivel de registrar**, e o
+  operador ia para o rotulo errado por falta de opcao.
+
+- **E HAVIA UM TERCEIRO CASO, COM PREJUIZO MAIOR, QUE NINGUEM TINHA OLHADO.**
+  `device_assignments` nasce sem `ativado_em` e nao herda o da montagem
+  anterior; `faturas-recorrentes` cobra por `status='ativo' AND ativado_em IS
+  NOT NULL`. Entao, ao trocar o rastreador de uma placa que ja pagava: a
+  montagem antiga sai levando a data, a nova entra com NULO, a OS de
+  `troca_equipamento` conclui sem ativar — e **a placa some do faturamento**.
+  Cliente atendido, servico prestado, receita perdida. Sem erro, sem alerta,
+  sem linha no log.
+
+- **Sao TRES efeitos, e nao dois** — foi isso que obrigou um catalogo em vez de
+  acrescentar `'migra'` na lista de palavras:
+
+      NOVA   comeca a prestacao agora (instalacao, migracao)
+      HERDA  a placa ja estava ativa, so o equipamento mudou (troca)
+      NAO    manutencao, vistoria, suporte, retirada
+
+- **HERDAR nao e ativar hoje.** Gravar a data de hoje numa troca reiniciaria a
+  vigencia do contrato (clausula 13.1) e cobraria pro rata de novo (12.2) de um
+  cliente cujo servico nunca parou. A montagem nova recebe a **primeira**
+  ativacao do veiculo — `asc`, e nao `desc`: com a mais recente, cada troca
+  empurraria a data para frente e o contrato nunca venceria.
+
+- **Troca em placa que NUNCA foi ativada nao inventa data.** E o caso das 57
+  montagens que a v6.8.14 deixou sem data de proposito; inventar aqui seria
+  escolher no escuro quanto o cliente paga.
+
+- **ATIVAR e EXIGIR MONTAGEM viraram perguntas separadas**, e a migracao e o
+  caso que as separa: ela inicia a cobranca e pode nao ter visita nenhuma —
+  migrar e, muitas vezes, so apontar para a nossa plataforma o aparelho que ja
+  esta no carro. Com uma pergunta so, ou a migracao nao ativaria, ou travaria
+  por um equipamento que ninguem precisa montar.
+
+- **A ORDEM da deteccao por trecho e regra, nao arrumacao.** `desinstala` antes
+  de `instala` (ja existia); `troca` antes de `instala`, porque "troca com
+  instalacao" classificada como instalacao gravaria ativacao NOVA e reiniciaria
+  a vigencia; e `instala` antes de `migra`, para "instalacao/migracao" cair no
+  caso mais rigoroso — mesmo efeito na cobranca, mas exigindo montagem.
+
+- **As tres listas viraram uma.** O `z.enum` da rota sai de `CHAVES_DE_TIPO`, e
+  a tela LE `GET /service-orders/tipos` em vez de manter copia. Era por serem
+  independentes que `migracao` conseguiu faltar em duas ao mesmo tempo. A tela
+  mantem uma reserva de dois itens para o `select` nao nascer vazio numa rede
+  ruim — **sem o campo `efeito`**, para nunca parecer autoridade sobre cobranca,
+  e ha teste cobrando isso.
+
+- **A tela passou a avisar o que o tipo faz.** Escolher "instalacao" quando era
+  "manutencao" grava uma data de ativacao que vira fatura, e isso nao aparecia
+  em lugar nenhum.
+
+- **O teste antigo codificava o defeito**, como os seis da v6.8.17:
+  `['migracao', false]` afirmava que migracao NAO ativa. O errado era a
+  expectativa, e nao a regra.
+
+- **`nao_e_instalacao` virou `nao_ativa`**: com a migracao ativando tambem,
+  "nao e instalacao" deixou de descrever o motivo.
+
+- Exercitado: devolvendo `troca_equipamento` para `EFEITO.NAO`, tres testes
+  reprovam — inclusive o que afirma que a placa trocada continua faturavel.
+
+- 17 testes novos; 111 no modulo de OS, verdes. Lint: 0 erros, 204 avisos (um a
+  menos que o HEAD).
+
 ### v6.8.21 (2026-08-27) - O check-list ganha a segunda passagem, e o que mudou entre as duas
 
 A vistoria de 27/08 media: "existe uma passagem so. Nem

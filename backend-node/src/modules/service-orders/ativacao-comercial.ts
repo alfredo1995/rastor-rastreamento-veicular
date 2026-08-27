@@ -34,43 +34,21 @@
 
 import { prisma } from '../../config/database.js'
 import { logger } from '../../utils/logger.js'
+import { EFEITO, efeitoNaAtivacao, type EfeitoNaAtivacao } from './tipo-de-servico.catalogo.js'
 
 /**
- * Palavras que identificam uma OS de INSTALACAO.
+ * O efeito de cada tipo na ativacao vive em `tipo-de-servico.catalogo.ts`.
  *
- * `service_orders.tipo_servico` e texto livre (`z.string()`), sem lista
- * fechada — entao nao da para comparar por igualdade sem inventar uma
- * convencao que os dados existentes nao seguem. Comparar por trecho
- * normalizado aceita "instalacao", "Instalação", "INSTALACAO INICIAL" e
- * "instalacao/migracao".
+ * Ate 27/08/2026 a decisao era uma lista de palavras aqui dentro
+ * (`PALAVRAS_DE_INSTALACAO = ['instala']`), e o comentario dizia que migracao
+ * ficava de fora "de proposito". A vistoria mostrou que nao devia: migrar um
+ * cliente de outro rastreador E o inicio da nossa prestacao, e a clausula 12.2
+ * conta a primeira mensalidade da ativacao.
  *
- * Manutencao, retirada e migracao ficam de FORA de proposito: manutencao
- * acontece em placa que ja fatura, e retirada e o oposto de ativar. Se um dia
- * `tipo_servico` virar lista fechada, esta funcao vira uma comparacao simples
- * — e o teste que a cobre continua valendo igual.
+ * E ao medir apareceu um caso pior, que a lista de palavras nao tinha como
+ * expressar: a TROCA DE EQUIPAMENTO precisa **herdar** a data original, e nao
+ * gravar uma nova. Sao tres efeitos, e nao dois — dai o catalogo.
  */
-const PALAVRAS_DE_INSTALACAO = ['instala']
-
-/**
- * Remove acento e caixa, para comparar texto que humano digitou.
- *
- * A faixa dos acentos vai por `\p{Diacritic}` (escapes), e nao pelos
- * caracteres combinantes escritos direto no arquivo. Escrito direto, o regex
- * fica com bytes que nao aparecem no editor — e este projeto ja teve TRES
- * guardas cegas por caractere invisivel (o byte 0x08) e uma por CRLF. Escape e
- * legivel na revisao; caractere combinante solto nao e.
- */
-function normalizar(texto: string): string {
-  return texto.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
-}
-
-export function ehInstalacao(tipoServico: string | null | undefined): boolean {
-  const t = normalizar(String(tipoServico ?? ''))
-  if (!t) return false
-  // Retirada e desinstalacao contem "instala" e sao o CONTRARIO de ativar.
-  if (t.includes('desinstala') || t.includes('retirada') || t.includes('remocao')) return false
-  return PALAVRAS_DE_INSTALACAO.some((p) => t.includes(p))
-}
 
 export interface ResultadoDaAtivacao {
   status: string
@@ -87,14 +65,85 @@ export interface ResultadoDaAtivacao {
  * `agora` e injetavel porque a data gravada aqui vira dinheiro na fatura
  * seguinte, e teste que depende do relogio do momento ja falhou neste projeto.
  */
+/**
+ * A data que vai ser gravada — e aqui mora a diferenca entre os dois efeitos
+ * que ativam.
+ *
+ * NOVA  grava hoje: a prestacao comeca agora.
+ * HERDA busca a data ORIGINAL da placa. Gravar "hoje" numa troca reiniciaria a
+ *       vigencia do contrato (clausula 13.1) e cobraria pro rata de novo
+ *       (12.2) de um cliente cujo servico nunca parou.
+ *
+ * Devolve null quando HERDA nao encontra ativacao anterior — e ai quem chama
+ * recusa, em vez de inventar data.
+ */
+async function dataDeAtivacao(
+  efeito: EfeitoNaAtivacao,
+  tenantId: bigint,
+  vehicleId: bigint,
+  agora: Date
+): Promise<Date | null> {
+  if (efeito !== EFEITO.HERDA) return agora
+  return primeiraAtivacaoDoVeiculo(tenantId, vehicleId)
+}
+
+/**
+ * Grava a ativacao e devolve o desfecho.
+ *
+ * Separada de `ativarPelaConclusaoDaOs` porque aquela ja estava no teto de
+ * tamanho e porque as duas fazem coisas diferentes: la em cima estao as razoes
+ * para NAO ativar, aqui esta o ato de ativar.
+ */
+async function gravarAtivacao(p: {
+  tenantId: bigint
+  efeito: EfeitoNaAtivacao
+  agora: Date
+  osId: bigint
+  vehicleId: bigint
+  montagemId: bigint
+}): Promise<ResultadoDaAtivacao> {
+  const desde = await dataDeAtivacao(p.efeito, p.tenantId, p.vehicleId, p.agora)
+  if (!desde) {
+    // Troca numa placa que NUNCA foi ativada — o caso das 57 montagens que a
+    // v6.8.14 deixou sem data de proposito. Inventar uma aqui seria escolher no
+    // escuro quanto o cliente paga, que e o que aquela versao recusou fazer.
+    return {
+      status: 'sem_ativacao_anterior',
+      detalhe: 'troca em placa que nunca foi ativada: a data nao e inventada',
+    }
+  }
+
+  await prisma.device_assignments.update({
+    where: { id: p.montagemId },
+    data: { ativado_em: desde, updated_at: p.agora },
+  })
+
+  logger.info(
+    {
+      evento: 'ativacao_comercial',
+      tenant_id: String(p.tenantId),
+      os_id: String(p.osId),
+      montagem_id: String(p.montagemId),
+      vehicle_id: String(p.vehicleId),
+      herdada: p.efeito === EFEITO.HERDA,
+    },
+    'montagem ativada comercialmente pela conclusao da OS'
+  )
+  return {
+    status: p.efeito === EFEITO.HERDA ? 'ativacao_herdada' : 'ativada',
+    detalhe: `montagem ${p.montagemId} ativa desde ${desde.toISOString().slice(0, 10)}`,
+  }
+}
+
 export async function ativarPelaConclusaoDaOs(
   tenantId: bigint,
   ordem: { id: bigint; tipo_servico: string | null; vehicle_id: bigint | null },
   agora: Date = new Date()
 ): Promise<ResultadoDaAtivacao> {
   try {
-    if (!ehInstalacao(ordem.tipo_servico)) {
-      return { status: 'nao_e_instalacao', detalhe: `tipo "${ordem.tipo_servico ?? '-'}" nao ativa` }
+    const efeito = efeitoNaAtivacao(ordem.tipo_servico)
+    if (efeito === EFEITO.NAO) {
+      return { status: 'nao_ativa', detalhe: `tipo "${ordem.tipo_servico ?? '-'}" nao ativa` }
     }
     if (!ordem.vehicle_id) {
       return { status: 'os_sem_veiculo', detalhe: 'OS sem veiculo vinculado' }
@@ -119,22 +168,10 @@ export async function ativarPelaConclusaoDaOs(
       }
     }
 
-    await prisma.device_assignments.update({
-      where: { id: montagem.id },
-      data: { ativado_em: agora, updated_at: agora },
+    return gravarAtivacao({
+      tenantId, efeito, agora,
+      osId: ordem.id, vehicleId: ordem.vehicle_id, montagemId: montagem.id,
     })
-
-    logger.info(
-      {
-        evento: 'ativacao_comercial',
-        tenant_id: String(tenantId),
-        os_id: String(ordem.id),
-        montagem_id: String(montagem.id),
-        vehicle_id: String(ordem.vehicle_id),
-      },
-      'montagem ativada comercialmente pela conclusao da OS'
-    )
-    return { status: 'ativada', detalhe: `montagem ${montagem.id} ativada` }
   } catch (e: unknown) {
     const err = e as { message?: string }
     logger.error(
@@ -186,4 +223,28 @@ async function montagemAtivaDoVeiculo(
     select: { id: true, ativado_em: true },
     orderBy: { id: 'desc' },
   })
+}
+
+/**
+ * A PRIMEIRA data em que esta placa foi comercialmente ativada.
+ *
+ * ─── Por que a primeira, e nao a mais recente ─────────────────────────
+ * A clausula 13.1 conta a vigencia "da ativacao". A prestacao comecou uma vez
+ * so; trocar o rastreador nao recomeca contrato nenhum. Com `desc`, cada troca
+ * empurraria a data para frente e a vigencia nunca venceria — e uma placa com
+ * tres trocas em cinco anos ficaria com o contrato contando de ontem.
+ *
+ * Olha TODAS as montagens do veiculo, inclusive as ja removidas: e justamente
+ * na removida que a data original ficou depois da troca.
+ */
+async function primeiraAtivacaoDoVeiculo(
+  tenantId: bigint,
+  vehicleId: bigint
+): Promise<Date | null> {
+  const anterior = await prisma.device_assignments.findFirst({
+    where: { tenant_id: tenantId, vehicle_id: vehicleId, ativado_em: { not: null } },
+    select: { ativado_em: true },
+    orderBy: { ativado_em: 'asc' },
+  })
+  return anterior?.ativado_em ?? null
 }

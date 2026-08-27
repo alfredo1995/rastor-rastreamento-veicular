@@ -4,6 +4,68 @@ description: Estado da conversa, mudancas recentes, proximos passos pendentes. A
 type: project
 ---
 
+# Sessao 2026-08-27 (parte 4) - o tipo da OS decide dinheiro, e ninguem sabia
+
+Pedido: fechar o item "tipo migracao de OS nao e reconhecido".
+
+## O item pedido era um; os defeitos eram tres
+
+1. **Migracao era IMPOSSIVEL de registrar.** A vistoria dizia "cairia como
+   manutencao" — na verdade `tipo_servico` ja era `z.enum` fechado na API, e
+   `migracao` nao estava nele nem no select. O operador nao tinha a opcao.
+2. **A troca de equipamento matava a cobranca.** Ninguem tinha olhado. A
+   montagem nova nasce sem `ativado_em`, nao herda a anterior, e
+   `troca_equipamento` nao continha "instala". `faturas-recorrentes` cobra por
+   `ativado_em IS NOT NULL` — entao trocar o rastreador de uma placa que pagava
+   a fazia **sumir do faturamento**, em silencio.
+3. **Tres listas independentes** (catalogo inexistente, enum da rota, select da
+   tela) — foi por isso que a migracao conseguiu faltar em duas ao mesmo tempo.
+
+## A licao: "ativa / nao ativa" era uma pergunta pobre demais
+
+O caminho obvio era acrescentar `'migra'` na lista de palavras. Nao serve,
+porque os tipos nao se dividem em dois: a TROCA precisa **herdar** a data
+original, e nao gravar uma nova — gravar hoje reinicia a vigencia do contrato
+(13.1) e cobra pro rata de novo (12.2) de quem nunca deixou de ser atendido.
+
+Sao tres efeitos: NOVA, HERDA, NAO. Uma lista de palavras nao expressa isso; um
+catalogo sim.
+
+**Regra:** quando um `if` booleano comeca a receber excecoes, conferir se a
+pergunta nao tem TRES respostas. Foi o mesmo padrao da ignicao (funciona / nao
+funciona / nao sei) e do check-list.
+
+## Duas perguntas que pareciam uma
+
+`ehInstalacao` respondia ao mesmo tempo "ativa?" e "exige montagem?". A
+migracao separa as duas: ativa a cobranca e pode nao ter visita nenhuma —
+migrar e, muitas vezes, so apontar para a nossa plataforma o aparelho que ja
+esta no carro. Com uma pergunta so, ou a migracao nao ativaria, ou travaria por
+um equipamento que ninguem precisa montar.
+
+## A ordem da deteccao por trecho e REGRA
+
+`desinstala` antes de `instala` ja existia. Faltavam duas:
+
+- `troca` antes de `instala` — "troca com instalacao" classificada como
+  instalacao gravaria ativacao NOVA e reiniciaria a vigencia.
+- `instala` antes de `migra` — "instalacao/migracao" cai no caso mais rigoroso:
+  mesmo efeito na cobranca, mas exigindo montagem.
+
+## O teste antigo dizia que estava certo
+
+`['migracao', false]` afirmava que migracao NAO ativa. Terceira vez neste
+projeto que um teste codifica o defeito (v6.8.17 teve seis). **Teste verde nao
+prova que a regra e certa — prova que o codigo faz o que o teste diz.**
+
+## Estado
+
+Nada publicado: o dono pediu para publicar tudo junto depois, e o bundle segue
+contendo a frente de reajuste de outra sessao. Restam nove dos doze itens do
+plano.
+
+---
+
 # Sessao 2026-08-27 (parte 3) - o check-list ganha a segunda passagem
 
 Pedido: fechar o item `parcial` do check-list ANTES e DEPOIS.

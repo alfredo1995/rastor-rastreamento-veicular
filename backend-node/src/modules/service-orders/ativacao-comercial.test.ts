@@ -26,7 +26,8 @@ vi.mock('../../utils/logger.js', () => ({
   },
 }))
 
-const { ativarPelaConclusaoDaOs, ehInstalacao } = await import('./ativacao-comercial.js')
+const { ativarPelaConclusaoDaOs } = await import('./ativacao-comercial.js')
+const { efeitoNaAtivacao, exigeMontagem, tipoDaOrdem } = await import('./tipo-de-servico.catalogo.js')
 
 const TENANT = 2n
 const AGORA = new Date('2026-08-26T12:00:00Z')
@@ -40,26 +41,53 @@ beforeEach(() => {
   prismaFalso.device_assignments.update.mockReset().mockResolvedValue({ id: 9n })
 })
 
-describe('ehInstalacao', () => {
+describe('o efeito de cada tipo na cobranca', () => {
   it.each([
-    ['instalacao', true],
-    ['Instalação', true],
-    ['INSTALACAO INICIAL', true],
-    ['instalacao/migracao', true],
-    ['manutencao', false],
-    ['retirada', false],
-    ['migracao', false],
-    ['', false],
-    [null, false],
+    ['instalacao', 'nova'],
+    ['Instalação', 'nova'],
+    ['INSTALACAO INICIAL', 'nova'],
+    ['instalacao/migracao', 'nova'],
+    // ATE 27/08/2026 ESTE CASO ESPERAVA `false`, e o teste codificava o
+    // defeito que a vistoria apontou: migrar um cliente de outro rastreador E
+    // o inicio da nossa prestacao, e a clausula 12.2 conta a primeira
+    // mensalidade da ativacao. O errado era a expectativa, nao a regra.
+    ['migracao', 'nova'],
+    ['Migração de base', 'nova'],
+    // A placa ja estava ativa e so o equipamento mudou. Ver `herda`.
+    ['troca_equipamento', 'herda'],
+    ['manutencao', 'nao'],
+    ['retirada', 'nao'],
+    ['vistoria', 'nao'],
+    ['', 'nao'],
+    [null, 'nao'],
   ])('%s -> %s', (tipo, esperado) => {
-    expect(ehInstalacao(tipo as string | null)).toBe(esperado)
+    expect(efeitoNaAtivacao(tipo as string | null)).toBe(esperado)
   })
 
   it('DESINSTALACAO nao ativa, apesar de conter "instala"', () => {
     // O oposto de ativar. Sem esta guarda, a OS que TIRA o rastreador
     // marcaria a placa como comercialmente ativa.
-    expect(ehInstalacao('desinstalacao')).toBe(false)
-    expect(ehInstalacao('DESINSTALAÇÃO')).toBe(false)
+    expect(efeitoNaAtivacao('desinstalacao')).toBe('nao')
+    expect(efeitoNaAtivacao('DESINSTALAÇÃO')).toBe('nao')
+  })
+
+  it('tipo desconhecido nao mexe em cobranca', () => {
+    // A coluna e VarChar(50) e sempre foi: ordem antiga ou importada pode ter
+    // qualquer texto. O padrao seguro e nao iniciar cobranca nenhuma.
+    expect(efeitoNaAtivacao('coisa que ninguem cadastrou')).toBe('nao')
+    expect(tipoDaOrdem('coisa que ninguem cadastrou')).toBeNull()
+  })
+
+  /**
+   * ATIVAR e EXIGIR MONTAGEM sao perguntas diferentes, e a migracao e o caso
+   * que separa as duas: ela inicia a cobranca e pode nao ter visita nenhuma —
+   * migrar e, muitas vezes, so apontar para a nossa plataforma o aparelho que
+   * ja esta no carro.
+   */
+  it('migracao ativa mas NAO exige montagem', () => {
+    expect(efeitoNaAtivacao('migracao')).toBe('nova')
+    expect(exigeMontagem('migracao')).toBe(false)
+    expect(exigeMontagem('instalacao')).toBe(true)
   })
 })
 
@@ -76,10 +104,12 @@ describe('ativacao pela conclusao da OS', () => {
     expect(gravado.data.ativado_em).toBe(AGORA)
   })
 
-  it('NAO ativa em OS que nao e instalacao', async () => {
+  it('NAO ativa em OS cujo tipo nao inicia cobranca', async () => {
     const r = await ativarPelaConclusaoDaOs(TENANT, os('manutencao'), AGORA)
 
-    expect(r.status).toBe('nao_e_instalacao')
+    // `nao_e_instalacao` virou `nao_ativa` em 27/08/2026: com a migracao
+    // ativando tambem, "nao e instalacao" deixou de descrever o motivo.
+    expect(r.status).toBe('nao_ativa')
     // Manutencao acontece em placa que ja fatura; nao pode mover marco nenhum.
     expect(prismaFalso.device_assignments.findFirst).not.toHaveBeenCalled()
     expect(prismaFalso.device_assignments.update).not.toHaveBeenCalled()
