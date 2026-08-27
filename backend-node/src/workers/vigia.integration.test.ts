@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { subirApi, type ApiDeTeste } from '../test-support/api.js'
-import { vigiar, ultimoDiagnostico, _paraTeste, _zerarMemoriaDeAviso } from './vigia.js'
+import { vigiar, ultimoDiagnostico, _paraTeste, _zerarMemoriaDeAviso,
+  type ResultadoDaVerificacao } from './vigia.js'
+import { codigoDe } from '../test-support/sem-comentarios.js'
 import { prisma } from '../config/database.js'
 import { env } from '../config/env.js'
 
@@ -444,5 +446,89 @@ describe('vigia — o rastreador que parou de falar', () => {
     const idadeDoCarimbo = Date.now() - (linha.updated_at?.getTime() ?? 0)
     expect(idadeDoCarimbo, 'updated_at precisa estar fresco para o caso valer').toBeLessThan(10 * 60 * 1000)
     expect(n, 'acusou mesmo com updated_at recente').toBe(1)
+  })
+})
+
+
+/**
+ * AVISO TAMBEM PRECISA CHEGAR (27/08/2026).
+ *
+ * `avisarSePreciso` filtrava por `gravidade === 'critico'` antes de decidir a
+ * quem contar. Verificacao `aviso` nao chegava a NINGUEM: nao ha tela que
+ * mostre o vigia, o log some no primeiro `docker compose down -v`, e
+ * `GET /health/vigia` exige segredo e existe para monitor externo, que so
+ * olha o 503 — movido por `critico`.
+ *
+ * Quatro verificacoes ficavam mudas por isso, cada uma com um "o que fazer"
+ * no `detalhe` que nunca alcancou quem faria. Descoberto ao entregar
+ * `rastreador_calado`, que nasceu com o mesmo destino: media 54 em producao,
+ * aparecia na rota de saude, e o dono da frota nao era avisado.
+ *
+ * O que estes casos travam e a SEPARACAO. Entregar tudo pelo mesmo canal so
+ * e correto enquanto der para distinguir urgencia de lembrete — senao a
+ * primeira semana de avisos ensina a ler invariante quebrada com a mesma
+ * pressa de um certificado vencendo em 30 dias.
+ */
+describe('vigia — o titulo separa urgencia de lembrete', () => {
+  const v = (nome: string, gravidade: 'critico' | 'aviso'): ResultadoDaVerificacao =>
+    ({ nome, gravidade, ok: false, valor: 1, detalhe: 'x' })
+
+  it('so avisos: o titulo NAO fala em invariante quebrada', () => {
+    const t = _paraTeste.tituloDoAviso([v('rastreador_calado', 'aviso')])
+    expect(t).toContain('1 aviso(s)')
+    expect(t).not.toContain('invariante')
+  })
+
+  it('so criticos: o titulo NAO fala em aviso', () => {
+    const t = _paraTeste.tituloDoAviso([v('fila_whatsapp_travada', 'critico')])
+    expect(t).toContain('1 invariante(s) quebrada(s)')
+    expect(t).not.toContain('aviso')
+  })
+
+  it('misto: o titulo conta os dois, sem somar num numero so', () => {
+    // Somar diria "3 problemas" e esconderia que UM deles precisa de alguem
+    // agora. O numero junto e o que faz a mensagem ser lida errado.
+    const t = _paraTeste.tituloDoAviso([
+      v('fila_whatsapp_travada', 'critico'),
+      v('rastreador_calado', 'aviso'),
+      v('empresa_sem_smtp', 'aviso'),
+    ])
+    expect(t).toContain('1 invariante(s) quebrada(s)')
+    expect(t).toContain('2 aviso(s)')
+    expect(t).not.toContain('3')
+  })
+
+  it('a gravidade sai em CADA linha da mensagem, e nao so no titulo', () => {
+    const texto = _paraTeste.montarMensagem(
+      { ok: false, criticos_quebrados: 1, avisos: 1, verificado_em: 'agora', verificacoes: [] },
+      [v('fila_whatsapp_travada', 'critico'), v('rastreador_calado', 'aviso')]
+    )
+    expect(texto).toContain('[critico] fila_whatsapp_travada')
+    expect(texto).toContain('[aviso] rastreador_calado')
+  })
+
+  it('a decisao enxerga aviso — era o filtro que deixava quatro mudas', () => {
+    // Guarda contra a regressao exata: alguem repor `&& v.gravidade ===
+    // 'critico'` no filtro de `avisarSePreciso`. Sem este caso, o defeito
+    // volta e a suite continua verde, porque nenhum outro teste olha para
+    // uma verificacao de gravidade `aviso` sendo escolhida para envio.
+    // Le o CODIGO, sem comentarios: o texto do filtro antigo aparece na
+    // prosa que explica por que ele saiu, e uma guarda que casa com a propria
+    // explicacao nasceria reprovando.
+    const fonte = codigoDe('src/workers/vigia.ts')
+    // So o CORPO de quem decide a quem contar. `vigiar()` tambem filtra por
+    // gravidade, para contar criticos e avisos separado — aquilo e legitimo e
+    // e o que move o 503. Olhar o arquivo inteiro casaria com ele e a guarda
+    // nasceria reprovando o codigo certo.
+    const ini = fonte.indexOf('async function avisarSePreciso')
+    const fim = fonte.indexOf('export function ultimoDiagnostico')
+    expect(ini, 'avisarSePreciso sumiu').toBeGreaterThan(-1)
+    expect(fim, 'a ancora do fim sumiu').toBeGreaterThan(ini)
+    const decisao = fonte.slice(ini, fim)
+
+    expect(decisao).toContain('filter((v) => !v.ok)')
+    expect(decisao, 'o filtro voltou a descartar aviso').not.toMatch(
+      /!v\.ok\s*&&\s*v\.gravidade\s*===\s*'critico'/
+    )
   })
 })

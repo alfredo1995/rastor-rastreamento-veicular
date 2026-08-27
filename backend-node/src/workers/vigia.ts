@@ -36,7 +36,28 @@ import { servidoresDeEmailQuebrados } from './conferir-email.js'
 
 /**
  * `critico` quebra invariante e derruba a rota de saude para 503 — e o que um
- * monitor externo enxerga. `aviso` merece olhada, mas nao acorda ninguem.
+ * monitor externo enxerga. `aviso` merece olhada, mas nao acorda ninguem: ele
+ * NAO derruba a rota de saude e nao paga plantao.
+ *
+ * ─── O que "nao acorda ninguem" NAO quer dizer (27/08/2026) ───
+ * Ate esta data, `avisarSePreciso` filtrava por `gravidade === 'critico'`
+ * antes de decidir a quem contar. O efeito: verificacao `aviso` nao chegava
+ * a NINGUEM. Nao ha tela que mostre o vigia (conferido), o log some no
+ * primeiro `docker compose down -v`, e `GET /health/vigia` exige segredo e
+ * existe para monitor externo — que so olha o 503, movido por `critico`.
+ *
+ * Eram QUATRO verificacoes mudas: certificado de gateway vencendo, empresa
+ * sem SMTP, integracao ativa incompleta e e-mail que nao autentica. Todas
+ * escritas com um "o que fazer" no `detalhe`, e esse texto nunca alcancou
+ * quem faria. (`posicoes_paradas` escapava por acaso: o vigia do host, em
+ * `scripts/vigia.sh`, tem a checagem de posicao dele proprio.)
+ *
+ * Achado ao entregar `rastreador_calado`, que nasceu com o mesmo destino:
+ * media certo, aparecia na rota de saude e nao avisava o dono da frota.
+ *
+ * Agora `aviso` TAMBEM e entregue, pela mesma regra de nao repetir, e o
+ * titulo separa os dois. O que continua valendo so para `critico` e o 503:
+ * notificar e diferente de paginar.
  */
 export type Gravidade = 'critico' | 'aviso'
 
@@ -483,10 +504,29 @@ export function _zerarMemoriaDeAviso(): void {
   estadoDoAviso = null
 }
 
+/**
+ * Titulo que diz de que TIPO e o problema sem obrigar a abrir a lista.
+ *
+ * Importa porque as duas gravidades chegam pelo MESMO canal: "invariante
+ * quebrada" pede alguem agora, "aviso" pede alguem hoje. Sem a distincao no
+ * titulo, a primeira semana de avisos ensinaria a tratar as duas igual — e a
+ * proxima invariante de verdade seria lida com a mesma pressa que um
+ * certificado vencendo em 30 dias.
+ */
+function tituloDoAviso(quebrados: ResultadoDaVerificacao[]): string {
+  const criticos = quebrados.filter((v) => v.gravidade === 'critico').length
+  const avisos = quebrados.length - criticos
+  if (criticos === 0) return `RASTOR — ${avisos} aviso(s)`
+  if (avisos === 0) return `RASTOR — ${criticos} invariante(s) quebrada(s)`
+  return `RASTOR — ${criticos} invariante(s) quebrada(s) e ${avisos} aviso(s)`
+}
+
 function montarMensagem(diag: Diagnostico, quebrados: ResultadoDaVerificacao[]): string {
-  const linhas = quebrados.map((v) => `• ${v.nome}: ${v.detalhe}`)
+  // A gravidade vai em CADA linha, e nao so no titulo: numa mensagem
+  // mista, o titulo diz que ha das duas e nao diz qual e qual.
+  const linhas = quebrados.map((v) => `• [${v.gravidade}] ${v.nome}: ${v.detalhe}`)
   return [
-    `RASTOR — ${quebrados.length} invariante(s) quebrada(s)`,
+    tituloDoAviso(quebrados),
     '',
     ...linhas,
     '',
@@ -522,7 +562,9 @@ async function avisarSePreciso(diag: Diagnostico): Promise<string> {
   // equipe (Willian, suporte) — nao e redundancia, e gente diferente.
   if (!telegramLigado() && !emailLigado()) return 'nenhum canal configurado'
 
-  const quebrados = diag.verificacoes.filter((v) => !v.ok && v.gravidade === 'critico')
+  // TODO o que esta quebrado, e nao so o critico — ver o comentario de
+  // `Gravidade`. O 503 continua saindo so de `critico`, e nao e decidido aqui.
+  const quebrados = diag.verificacoes.filter((v) => !v.ok)
   const agora = Date.now()
 
   if (quebrados.length === 0) {
@@ -541,10 +583,7 @@ async function avisarSePreciso(diag: Diagnostico): Promise<string> {
 
   if (!mudou && !vencido) return 'ja avisado, sem novidade'
 
-  const enviado = await entregar(
-    `RASTOR — ${quebrados.length} invariante(s) quebrada(s)`,
-    montarMensagem(diag, quebrados)
-  )
+  const enviado = await entregar(tituloDoAviso(quebrados), montarMensagem(diag, quebrados))
   // A memoria so avanca se a mensagem SAIU. Se o envio falhou, a proxima
   // rodada tenta de novo em vez de considerar avisado o que ninguem recebeu.
   //
@@ -668,4 +707,7 @@ async function executarRodada(): Promise<Diagnostico> {
 }
 
 /** Exportado para o teste conferir a lista sem depender de banco. */
-export const _paraTeste = { VERIFICACOES, FILA_TOLERANCIA_MIN, POSICOES_TOLERANCIA_MIN, SYNC_TOLERANCIA_HORAS, RASTREADORES_CALADOS_DIAS }
+export const _paraTeste = {
+  VERIFICACOES, FILA_TOLERANCIA_MIN, POSICOES_TOLERANCIA_MIN, SYNC_TOLERANCIA_HORAS,
+  RASTREADORES_CALADOS_DIAS, tituloDoAviso, montarMensagem,
+}
