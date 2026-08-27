@@ -1,6 +1,7 @@
 # RASTOR V1 - Indice de Memoria
 
 ## Estado atual
+- [vistoria_2026_08_27.md](vistoria_2026_08_27.md): **O check-list do que vamos fazer** (12 itens por impacto) + vistoria completa de 27/08: 48 itens, matriz de cobertura, fluxo, integrações, critério de aceite.
 - [project_estado_v6_3.md](project_estado_v6_3.md): v6.3.0 - Roadmap completo (3 fases) + showroom visual. Estado atual da plataforma.
 - [SESSAO.md](SESSAO.md): sessões cronológicas, último estado da conversa.
 
