@@ -46,6 +46,10 @@ const removePhotoSchema = z.object({ photo_id: z.coerce.number().int().positive(
 
 const checklistSchema = z.object({
   forma: z.enum(['carro', 'moto']),
+  // Omitido = 'antes'. O padrao preserva o comportamento de todo cliente que ja
+  // manda este corpo — app do tecnico instalado, integracao, teste antigo — e
+  // e o valor certo: ate 27/08/2026 so existia a passagem de chegada.
+  momento: z.enum(['antes', 'depois']).optional().default('antes'),
   respostas: z.array(z.object({
     chave: z.string().min(1).max(60),
     // 0 nao funciona · 1 funciona · 2 nao se aplica. Ver checklist.catalogo.ts.
@@ -144,7 +148,9 @@ export const checklistModelo: RequestHandler = async (req, res, next) => {
 export const saveChecklist: RequestHandler = async (req, res, next) => {
   try {
     const input = checklistSchema.parse(req.body ?? {})
-    const lista = await svc.salvarChecklist(Number(req.params.id), tid(req), input.forma, input.respostas)
+    const lista = await svc.salvarChecklist(
+      Number(req.params.id), tid(req), input.forma, input.respostas, input.momento
+    )
     success(res, lista, 'Checklist salvo.')
   } catch (e) { next(e) }
 }
@@ -155,7 +161,14 @@ export const addPhoto: RequestHandler = async (req, res, next) => {
     if (!file) throw errors.unprocessable('Envie a imagem no campo "file".')
     const descricao = typeof req.body?.descricao === 'string' ? req.body.descricao.slice(0, 255) : null
     const geo = lerGeolocalizacao(req.body as Record<string, unknown> | undefined)
-    const photo = await svc.anexarFoto(Number(req.params.id), tid(req), file, descricao, geo)
+    // Na foto o momento e OPCIONAL, e fica nulo quando o tecnico nao
+    // classificou: ele fotografa o painel amassado na chegada e o rastreador
+    // escondido na saida, mas tambem a nota fiscal e o chassi, que nao sao nem
+    // uma coisa nem outra. Ver a coluna em checklist-antes-e-depois.sql.
+    const momento = req.body?.momento === 'antes' || req.body?.momento === 'depois'
+      ? req.body.momento
+      : null
+    const photo = await svc.anexarFoto(Number(req.params.id), tid(req), file, { descricao, geo, momento })
     success(res, photo, 'Foto adicionada.', 201)
   } catch (e) { next(e) }
 }

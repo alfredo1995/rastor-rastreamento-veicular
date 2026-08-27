@@ -405,12 +405,25 @@ export async function getChecklistModelo(
   return (data?.data ?? data);
 }
 
+/**
+ * As duas passagens do check-list.
+ *
+ * ANTES e a vistoria de chegada — o que ja estava quebrado — e defende o
+ * instalador. DEPOIS e a de saida, e e a unica prova de que a instalacao nao
+ * quebrou nada. O servidor compara as duas.
+ */
+export const MOMENTO = { ANTES: 'antes', DEPOIS: 'depois' } as const;
+export type MomentoDoChecklist = (typeof MOMENTO)[keyof typeof MOMENTO];
+
 export async function saveChecklist(
   id: number | string,
   forma: 'carro' | 'moto',
   respostas: Array<{ chave: string; status: number; observacao?: string | null }>,
+  // Padrao 'antes' para o aplicativo ja instalado continuar gravando na
+  // passagem certa: ate 27/08/2026 so existia ela.
+  momento: MomentoDoChecklist = MOMENTO.ANTES,
 ): Promise<void> {
-  await api.post(`/service-orders/${id}/checklist`, { forma, respostas });
+  await api.post(`/service-orders/${id}/checklist`, { forma, momento, respostas });
 }
 
 // ============================================================

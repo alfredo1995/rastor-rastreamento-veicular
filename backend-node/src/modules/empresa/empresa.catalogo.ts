@@ -472,7 +472,21 @@ export const CATALOGO: GrupoDoCatalogo[] = [
         chave: 'prazo_padrao_horas', rotulo: 'Prazo de atendimento (horas)', tipo: 'inteiro',
         min: 1, max: 2160, padrao: 48,
       },
-      { chave: 'exigir_checklist', rotulo: 'Exigir checklist preenchido', tipo: 'booleano', padrao: false },
+      {
+        chave: 'exigir_checklist', rotulo: 'Exigir checklist ANTES da instalação',
+        tipo: 'booleano', padrao: false,
+        ajuda: 'A vistoria de chegada. É ela que registra a avaria preexistente e defende o '
+          + 'instalador da acusação de ter quebrado o que já estava quebrado.',
+      },
+      {
+        // Nasce DESLIGADO, e isso e escolha: quem opera hoje so registra avaria
+        // preexistente, e ligar por padrao passaria a barrar a conclusao de
+        // toda ordem por uma passagem que ninguem foi instruido a fazer.
+        chave: 'exigir_checklist_depois', rotulo: 'Exigir checklist DEPOIS da instalação',
+        tipo: 'booleano', padrao: false,
+        ajuda: 'A segunda passagem, na saída. É a única prova de que a instalação não quebrou '
+          + 'nada — e o sistema compara as duas, apontando o item que funcionava e parou.',
+      },
       {
         chave: 'minimo_fotos', rotulo: 'Mínimo de fotos', tipo: 'inteiro', min: 0, max: 20, padrao: 0,
         ajuda: 'Zero libera finalizar sem foto. A foto é a prova da instalação em disputa com o cliente.',

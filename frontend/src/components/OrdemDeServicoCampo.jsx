@@ -147,11 +147,31 @@ function Itens({ id, aoMudar, avisar }) {
 // CHECK-LIST
 // ============================================================
 
+/**
+ * As duas passagens do check-list.
+ *
+ * ANTES é a vistoria de chegada — o que já estava quebrado — e defende o
+ * instalador. DEPOIS é a de saída, e é a única prova de que a instalação não
+ * quebrou nada. O sistema compara as duas e aponta o item que regrediu.
+ */
+const MOMENTOS = [
+  { valor: 'antes', rotulo: 'Antes', ajuda: 'O que já estava quebrado quando cheguei' },
+  { valor: 'depois', rotulo: 'Depois', ajuda: 'O que continua funcionando quando saí' },
+]
+
 function Checklist({ id, aoMudar, avisar }) {
   const [forma, setForma] = useState('carro')
   const [itens, setItens] = useState([])
-  const [respostas, setRespostas] = useState({})
+  /** Respostas POR MOMENTO: { antes: {...}, depois: {...} }. */
+  const [porMomento, setPorMomento] = useState({ antes: {}, depois: {} })
+  const [momento, setMomento] = useState('antes')
+  const [piorou, setPiorou] = useState([])
   const [salvando, setSalvando] = useState(false)
+
+  const respostas = porMomento[momento] ?? {}
+  const setRespostas = (fn) => setPorMomento((p) => ({
+    ...p, [momento]: typeof fn === 'function' ? fn(p[momento] ?? {}) : fn,
+  }))
 
   const carregar = useCallback(async (formaPedida) => {
     try {
@@ -163,18 +183,20 @@ function Checklist({ id, aoMudar, avisar }) {
       if (formaPedida) {
         // Trocar de modelo zera as respostas: as chaves de carro e de moto são
         // diferentes, e aproveitar as antigas guardaria resposta de item que o
-        // novo modelo nem tem.
-        setRespostas({})
+        // novo modelo nem tem. Zera AS DUAS passagens, pelo mesmo motivo.
+        setPorMomento({ antes: {}, depois: {} })
         return
       }
       // Respostas já gravadas voltam para a tela — quem reabre a OS precisa ver
       // o que já foi respondido, não uma lista em branco.
       const detalhe = await api.get(`/service-orders/${id}`)
-      const gravadas = {}
+      const gravadas = { antes: {}, depois: {} }
       for (const linha of detalhe.data?.data?.checklists ?? []) {
-        if (linha.chave) gravadas[linha.chave] = linha.status
+        const m = linha.momento === 'depois' ? 'depois' : 'antes'
+        if (linha.chave) gravadas[m][linha.chave] = linha.status
       }
-      setRespostas(gravadas)
+      setPorMomento(gravadas)
+      setPiorou(detalhe.data?.data?.comparacao?.piorou ?? [])
     } catch {
       avisar('Não foi possível carregar o checklist.')
     }
@@ -191,8 +213,8 @@ function Checklist({ id, aoMudar, avisar }) {
     if (!lista.length) { avisar('Responda ao menos um item.'); return }
     setSalvando(true)
     try {
-      await api.post(`/service-orders/${id}/checklist`, { forma, respostas: lista })
-      avisar('Checklist salvo.')
+      await api.post(`/service-orders/${id}/checklist`, { forma, momento, respostas: lista })
+      avisar(momento === 'depois' ? 'Check-list DEPOIS salvo.' : 'Check-list ANTES salvo.')
       aoMudar?.()
     } catch (e) {
       avisar(e.response?.data?.message ?? 'Falha ao salvar o checklist.')
@@ -214,6 +236,45 @@ function Checklist({ id, aoMudar, avisar }) {
         {respondidos} de {itens.length}
       </span>
     }>
+      {/* A passagem vem PRIMEIRO e ocupa a largura toda: é a escolha que muda
+          o significado de tudo abaixo, e responder a lista achando que está no
+          antes quando está no depois é o erro caro desta tela. */}
+      <div style={{ display: 'flex', gap: 8, marginBottom: 4 }}>
+        {MOMENTOS.map((m) => {
+          const ativo = momento === m.valor
+          const preenchidos = Object.keys(porMomento[m.valor] ?? {}).length
+          return (
+            <button key={m.valor} type="button"
+              className={`ios-btn ${ativo ? 'ios-btn-primary' : 'ios-btn-secondary'}`}
+              style={{ flex: 1, padding: '8px 12px', fontSize: 14, fontWeight: 600 }}
+              onClick={() => setMomento(m.valor)}>
+              {m.rotulo}{preenchidos > 0 ? ` · ${preenchidos}` : ''}
+            </button>
+          )
+        })}
+      </div>
+      <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginBottom: 12 }}>
+        {MOMENTOS.find((m) => m.valor === momento)?.ajuda}
+      </div>
+
+      {/* A lista curta que alguém realmente lê: o que funcionava e parou. Sem
+          ela, conferir 21 pares a olho é o que ninguém faz. */}
+      {piorou.length > 0 && (
+        <div style={{
+          border: '1px solid var(--color-red)', borderRadius: 10, padding: '10px 12px',
+          marginBottom: 12, fontSize: 13,
+        }}>
+          <strong style={{ color: 'var(--color-red)' }}>
+            {piorou.length === 1
+              ? '1 item funcionava antes e não funciona depois'
+              : `${piorou.length} itens funcionavam antes e não funcionam depois`}
+          </strong>
+          <div style={{ marginTop: 6, color: 'var(--color-text-secondary)' }}>
+            {piorou.map((i) => i.item).join(' · ')}
+          </div>
+        </div>
+      )}
+
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
         {['carro', 'moto'].map((f) => (
           <button key={f} type="button"
@@ -272,7 +333,7 @@ function Checklist({ id, aoMudar, avisar }) {
 
       <button type="button" className="ios-btn ios-btn-primary"
         style={{ marginTop: 14 }} disabled={salvando} onClick={salvar}>
-        {salvando ? 'Salvando...' : 'Salvar checklist'}
+        {salvando ? 'Salvando...' : `Salvar check-list ${momento === 'depois' ? 'DEPOIS' : 'ANTES'}`}
       </button>
     </Bloco>
   )
@@ -285,6 +346,13 @@ function Checklist({ id, aoMudar, avisar }) {
 function Fotos({ id, aoMudar, avisar }) {
   const [fotos, setFotos] = useState([])
   const [enviando, setEnviando] = useState(false)
+  /**
+   * O momento que as PRÓXIMAS fotos recebem. Vazio = sem classificar, e é o
+   * padrão de propósito: o técnico também fotografa a nota fiscal e o chassi,
+   * que não são nem antes nem depois. Rótulo forçado seria pior que rótulo
+   * ausente.
+   */
+  const [momentoFoto, setMomentoFoto] = useState('')
   const entrada = useRef(null)
 
   const carregar = useCallback(async () => {
@@ -305,6 +373,7 @@ function Fotos({ id, aoMudar, avisar }) {
       for (const arquivo of arquivos) {
         const corpo = new FormData()
         corpo.append('file', arquivo)
+        if (momentoFoto) corpo.append('momento', momentoFoto)
         await api.post(`/service-orders/${id}/photos`, corpo, {
           headers: { 'Content-Type': 'multipart/form-data' },
         })
@@ -334,6 +403,22 @@ function Fotos({ id, aoMudar, avisar }) {
     <Bloco titulo="Fotos da instalação" acao={
       <span style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>{fotos.length}</span>
     }>
+      {/* A classificação vem ANTES dos botões porque vale para o que for
+          enviado a seguir — escolhida depois, não teria como ser aplicada. */}
+      <div style={{ display: 'flex', gap: 6, marginBottom: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+        <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>Marcar como</span>
+        {[
+          { valor: '', rotulo: 'Sem marcar' },
+          { valor: 'antes', rotulo: 'Antes' },
+          { valor: 'depois', rotulo: 'Depois' },
+        ].map((m) => (
+          <button key={m.valor || 'nenhum'} type="button"
+            className={`ios-btn ${momentoFoto === m.valor ? 'ios-btn-primary' : 'ios-btn-secondary'}`}
+            style={{ padding: '4px 12px', fontSize: 12 }}
+            onClick={() => setMomentoFoto(m.valor)}>{m.rotulo}</button>
+        ))}
+      </div>
+
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
         <label className="ios-btn ios-btn-secondary" style={{ cursor: 'pointer', margin: 0 }}>
           {enviando ? 'Enviando...' : 'Escolher arquivo'}
@@ -363,7 +448,7 @@ function Fotos({ id, aoMudar, avisar }) {
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
         {fotos.map((f) => (
           <Miniatura key={f.id} url={`/service-orders/${id}/photos/${f.id}`}
-            descricao={f.descricao} onRemover={() => remover(f)} />
+            descricao={f.descricao} momento={f.momento} onRemover={() => remover(f)} />
         ))}
       </div>
     </Bloco>
@@ -376,7 +461,7 @@ function Fotos({ id, aoMudar, avisar }) {
  * Sem revogar no desmonte, cada abertura do painel deixa o blob preso na
  * memória do navegador até a aba fechar — e o técnico abre dezenas de OS por dia.
  */
-function Miniatura({ url, descricao, onRemover }) {
+function Miniatura({ url, descricao, momento, onRemover }) {
   const [src, setSrc] = useState(null)
   const [erro, setErro] = useState(false)
 
@@ -411,7 +496,17 @@ function Miniatura({ url, descricao, onRemover }) {
             </span>}
       </div>
       <figcaption style={{ fontSize: 11, color: 'var(--color-text-secondary)', marginTop: 4 }}>
-        {descricao || ' '}
+        {/* O momento aparece na miniatura porque é o que separa "o painel já
+            estava amassado" de "eu amassei": sem o rótulo visível, as duas
+            fotos são a mesma imagem de um painel amassado. */}
+        {momento && (
+          <span style={{
+            display: 'inline-block', marginRight: 4, padding: '1px 6px', borderRadius: 6,
+            fontSize: 10, fontWeight: 700, textTransform: 'uppercase',
+            background: 'var(--color-surface-secondary)',
+          }}>{momento}</span>
+        )}
+        {descricao || (momento ? '' : ' ')}
       </figcaption>
       <button type="button" onClick={onRemover}
         style={{

@@ -39,9 +39,12 @@ repetiveis/04-chaves-estrangeiras-do-fluxo.sql
 antes-do-push/03-plan-vehicle-uma-placa-um-plano.sql
 repetiveis/05-dedupe-da-fila-e-dos-eventos.sql
 repetiveis/06-unicidade-de-identidade.sql
+repetiveis/07-uma-resposta-por-item-por-momento.sql
 2026-08-26-fluxo-de-ponta-a-ponta.sql
 2026-08-26-regua-status-que-nao-cabia.sql
 2026-08-26-regua-status-que-nao-cabia-mariadb.sql
+2026-08-27-checklist-antes-e-depois-mariadb.sql
+2026-08-27-checklist-antes-e-depois.sql
 2026-08-27-fila-de-sincronizacao-mariadb.sql
 2026-08-27-fila-de-sincronizacao.sql
 2026-08-27-unicidade-de-identidade-mariadb.sql

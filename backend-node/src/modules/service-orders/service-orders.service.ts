@@ -6,10 +6,14 @@ import { parametros } from '../empresa/empresa.parametros.js'
 import { apagarArquivo, gravarArquivo, type ArquivoRecebido } from './service-orders.anexos.js'
 import {
   ESTADOS_VALIDOS,
+  MOMENTO,
   ehFormaValida,
   formaSugerida,
   modeloDeChecklist,
+  compararPassagens,
   type FormaDoVeiculo,
+  type MomentoDoChecklist,
+  type RespostaGravada,
 } from './checklist.catalogo.js'
 import { ativarPelaConclusaoDaOs, ehInstalacao } from './ativacao-comercial.js'
 import { type Geolocalizacao } from './geolocalizacao.js'
@@ -132,7 +136,17 @@ export async function show(id: number, tenantId: number) {
     }),
   ])
 
-  return { ...order, client, vehicle, installer, items, photos, checklists }
+  // A comparacao sai JUNTO com o detalhe, e nao numa rota a parte.
+  //
+  // Ela e a resposta para "a instalacao quebrou alguma coisa?", e quem abre a
+  // OS depois de uma reclamacao esta perguntando exatamente isso. Numa rota
+  // separada, so quem soubesse que ela existe encontraria — e o valor das duas
+  // passagens e justamente nao depender de alguem conferir 21 pares a mao.
+  //
+  // Nao custa consulta nova: as linhas ja vieram acima.
+  const comparacao = compararPassagens(checklists as unknown as RespostaGravada[])
+
+  return { ...order, client, vehicle, installer, items, photos, checklists, comparacao }
 }
 
 export async function create(input: Record<string, unknown>, tenantId: number) {
@@ -233,7 +247,7 @@ export interface PendenciaDeConclusao {
    * veiculo. Deixar isso configuravel permitiria desligar a unica coisa que
    * garante que a placa saia da instalacao com data de ativacao.
    */
-  chave: 'checklist' | 'fotos' | 'assinatura' | 'itens' | 'montagem' | 'veiculo'
+  chave: 'checklist' | 'checklist_depois' | 'fotos' | 'assinatura' | 'itens' | 'montagem' | 'veiculo'
   mensagem: string
 }
 
@@ -251,16 +265,24 @@ export interface PendenciaDeConclusao {
  */
 function faltaChecklist(
   forma: unknown,
-  respondidos: number
+  respondidos: number,
+  momento: MomentoDoChecklist = MOMENTO.ANTES
 ): PendenciaDeConclusao | null {
-  if (!ehFormaValida(forma)) {
-    return { chave: 'checklist', mensagem: 'Checklist nao preenchido.' }
-  }
+  // O texto diz QUAL passagem falta. Com duas, "Checklist nao preenchido" sem
+  // qualificacao manda o tecnico conferir a que ele ja fez.
+  const qual = momento === MOMENTO.DEPOIS
+    ? 'Checklist DEPOIS da instalacao'
+    : 'Checklist ANTES da instalacao'
+  const chave: PendenciaDeConclusao['chave'] =
+    momento === MOMENTO.DEPOIS ? 'checklist_depois' : 'checklist'
+
+  if (!ehFormaValida(forma)) return { chave, mensagem: `${qual} nao preenchido.` }
+
   const esperados = modeloDeChecklist(forma).length
   if (respondidos >= esperados) return null
   return {
-    chave: 'checklist',
-    mensagem: `Checklist incompleto: ${respondidos} de ${esperados} itens respondidos.`,
+    chave,
+    mensagem: `${qual} incompleto: ${respondidos} de ${esperados} itens respondidos.`,
   }
 }
 
@@ -271,14 +293,28 @@ function faltaChecklist(
  */
 async function contarOQueAEmpresaExige(
   onde: { service_order_id: bigint; tenant_id: bigint },
-  exige: { exigirChecklist: boolean; minimoFotos: number; exigirItens: boolean }
-): Promise<{ respondidos: number; fotos: number; itens: number }> {
-  const [respondidos, fotos, itens] = await Promise.all([
-    exige.exigirChecklist ? prisma.service_order_checklists.count({ where: onde }) : 0,
+  exige: {
+    exigirChecklist: boolean; exigirChecklistDepois: boolean
+    minimoFotos: number; exigirItens: boolean
+  }
+): Promise<{ antes: number; depois: number; fotos: number; itens: number }> {
+  // A contagem e POR PASSAGEM, e nao do total de linhas da ordem.
+  //
+  // Somando as duas, um tecnico que preenchesse SO o depois fecharia a
+  // exigencia do antes: 21 linhas gravadas, 21 esperadas, conta batida — e a
+  // vistoria de chegada, que e a prova de avaria preexistente, nunca teria
+  // sido feita. O total nao distingue as duas coisas.
+  const [antes, depois, fotos, itens] = await Promise.all([
+    exige.exigirChecklist
+      ? prisma.service_order_checklists.count({ where: { ...onde, momento: MOMENTO.ANTES } })
+      : 0,
+    exige.exigirChecklistDepois
+      ? prisma.service_order_checklists.count({ where: { ...onde, momento: MOMENTO.DEPOIS } })
+      : 0,
     exige.minimoFotos > 0 ? prisma.service_order_photos.count({ where: onde }) : 0,
     exige.exigirItens ? prisma.service_order_items.count({ where: onde }) : 0,
   ])
-  return { respondidos, fotos, itens }
+  return { antes, depois, fotos, itens }
 }
 
 export async function pendenciasParaConcluir(
@@ -289,19 +325,27 @@ export async function pendenciasParaConcluir(
   const onde = { service_order_id: BigInt(id), tenant_id: BigInt(tenantId) }
 
   const regras = await parametros(tenantId, [
-    'exigir_checklist', 'minimo_fotos', 'exigir_assinatura_cliente', 'permitir_finalizar_sem_itens',
+    'exigir_checklist', 'exigir_checklist_depois', 'minimo_fotos',
+    'exigir_assinatura_cliente', 'permitir_finalizar_sem_itens',
   ])
   const exigirChecklist = Boolean(regras.exigir_checklist)
+  const exigirChecklistDepois = Boolean(regras.exigir_checklist_depois)
   const minimoFotos = Number(regras.minimo_fotos ?? 0)
   const exigirAssinatura = Boolean(regras.exigir_assinatura_cliente)
   const exigirItens = regras.permitir_finalizar_sem_itens === false
 
-  const { respondidos, fotos, itens } = await contarOQueAEmpresaExige(
-    onde, { exigirChecklist, minimoFotos, exigirItens }
+  const { antes, depois, fotos, itens } = await contarOQueAEmpresaExige(
+    onde, { exigirChecklist, exigirChecklistDepois, minimoFotos, exigirItens }
   )
 
   const pendencias: Array<PendenciaDeConclusao | null> = [
-    exigirChecklist ? faltaChecklist(ordem.checklist_forma, respondidos) : null,
+    exigirChecklist ? faltaChecklist(ordem.checklist_forma, antes, MOMENTO.ANTES) : null,
+
+    // A segunda passagem e o que prova que a instalacao nao quebrou nada. Fica
+    // atras de parametro proprio (nasce desligado) porque e POLITICA da
+    // empresa, e nao fluxo: ha quem so precise registrar avaria preexistente.
+    // Ver v6.8.17 para a distincao entre as duas coisas.
+    exigirChecklistDepois ? faltaChecklist(ordem.checklist_forma, depois, MOMENTO.DEPOIS) : null,
 
     minimoFotos > 0 && fotos < minimoFotos
       ? { chave: 'fotos', mensagem: `Envie ao menos ${minimoFotos} foto(s) da instalacao. Enviada(s): ${fotos}.` }
@@ -600,9 +644,18 @@ export interface RespostaDeChecklist {
 }
 
 /**
- * Grava as respostas. Substitui o conjunto inteiro — o tecnico salva o
- * check-list de uma vez, e mesclar parcial deixaria resposta velha de um item
- * que ele mudou de ideia.
+ * Grava as respostas de UMA passagem. Substitui o conjunto DAQUELA passagem —
+ * o tecnico salva o check-list de uma vez, e mesclar parcial deixaria resposta
+ * velha de um item que ele mudou de ideia.
+ *
+ * ─── O `momento` no DELETE nao e detalhe ──────────────────────────────
+ * Ate 27/08/2026 o apagar era por ordem, sem escopo de passagem. Assim que a
+ * segunda passagem passou a existir, isso viraria destruicao de prova: salvar
+ * o DEPOIS apagaria o ANTES, que e exatamente o registro que defende o
+ * instalador da acusacao de ter quebrado o que ja estava quebrado.
+ *
+ * O filtro por `momento` e o que separa "substituir o que eu respondi agora"
+ * de "apagar o que respondi na chegada". Ha teste so para isso.
  *
  * As respostas sao validadas CONTRA O MODELO: chave que nao existe no modelo e
  * recusada. Sem isso, um app desatualizado gravaria itens fantasmas e a
@@ -612,28 +665,44 @@ export interface RespostaDeChecklist {
  * exibir: o comprovante precisa dizer o que o tecnico viu NAQUELE dia, mesmo
  * que o texto do item mude depois.
  */
-export async function salvarChecklist(
-  orderId: number,
-  tenantId: number,
-  forma: FormaDoVeiculo,
-  respostas: RespostaDeChecklist[]
-) {
-  await findOrFail(orderId, tenantId)
-  if (!respostas.length) throw errors.unprocessable('Informe as respostas do checklist.')
-
-  const modelo = modeloDeChecklist(forma)
-  const porChave = new Map(modelo.map((i) => [i.chave, i]))
-
+/**
+ * Recusa resposta que nao pertence ao modelo, repetida, ou com estado invalido.
+ *
+ * Fora da funcao principal porque ela ja estava no teto de tamanho, e porque a
+ * regra vale sozinha: um app desatualizado gravaria itens fantasmas e a
+ * conferencia de "check-list completo" nunca fecharia a conta.
+ */
+function conferirRespostas(
+  respostas: RespostaDeChecklist[],
+  porChave: Map<string, { chave: string }>,
+  forma: FormaDoVeiculo
+): void {
   const vistas = new Set<string>()
   for (const r of respostas) {
-    const item = porChave.get(r.chave)
-    if (!item) throw errors.unprocessable(`Item "${r.chave}" nao existe no checklist de ${forma}.`)
+    if (!porChave.has(r.chave)) {
+      throw errors.unprocessable(`Item "${r.chave}" nao existe no checklist de ${forma}.`)
+    }
     if (vistas.has(r.chave)) throw errors.unprocessable(`Item "${r.chave}" respondido duas vezes.`)
     vistas.add(r.chave)
     if (!ESTADOS_VALIDOS.includes(r.status)) {
       throw errors.unprocessable(`Estado invalido para "${r.chave}".`)
     }
   }
+}
+
+export async function salvarChecklist(
+  orderId: number,
+  tenantId: number,
+  forma: FormaDoVeiculo,
+  respostas: RespostaDeChecklist[],
+  momento: MomentoDoChecklist = MOMENTO.ANTES
+) {
+  await findOrFail(orderId, tenantId)
+  if (!respostas.length) throw errors.unprocessable('Informe as respostas do checklist.')
+
+  const modelo = modeloDeChecklist(forma)
+  const porChave = new Map(modelo.map((i) => [i.chave, i]))
+  conferirRespostas(respostas, porChave, forma)
 
   const tid = BigInt(tenantId)
   const sid = BigInt(orderId)
@@ -650,12 +719,15 @@ export async function salvarChecklist(
       item: `${item.grupo} · ${item.rotulo}`,
       status: r.status,
       observacao: r.observacao ?? null,
+      momento,
       created_at: new Date(),
     } as Prisma.service_order_checklistsUncheckedCreateInput
   })
 
   return prisma.$transaction(async (tx) => {
-    await tx.service_order_checklists.deleteMany({ where: { service_order_id: sid, tenant_id: tid } })
+    await tx.service_order_checklists.deleteMany({
+      where: { service_order_id: sid, tenant_id: tid, momento },
+    })
     await tx.service_order_checklists.createMany({ data: linhas })
     // A forma fica na OS, e nao inferida dos itens: e ela que diz quantas
     // respostas fecham o check-list na hora de concluir.
@@ -664,7 +736,7 @@ export async function salvarChecklist(
       data: { checklist_forma: forma, updated_at: new Date() } as Prisma.service_ordersUncheckedUpdateInput,
     })
     return tx.service_order_checklists.findMany({
-      where: { service_order_id: sid, tenant_id: tid },
+      where: { service_order_id: sid, tenant_id: tid, momento },
       orderBy: { id: 'asc' },
     })
   })
@@ -682,13 +754,29 @@ export async function salvarChecklist(
  * instalacao era impossivel de ponta a ponta — a coluna existia, a API
  * existia, e nao havia como colocar um byte de imagem la dentro.
  */
+/** Metadados da foto: o que se sabe sobre ela alem do arquivo. */
+export interface DadosDaFoto {
+  descricao?: string | null
+  geo?: Geolocalizacao
+  /** 'antes', 'depois', ou ausente quando o tecnico nao classificou. */
+  momento?: MomentoDoChecklist | null
+}
+
 export async function anexarFoto(
   orderId: number,
   tenantId: number,
   file: ArquivoRecebido,
-  descricao?: string | null,
-  geo: Geolocalizacao = { latitude: null, longitude: null, precisao_m: null }
+  /**
+   * O que se sabe sobre a foto alem do arquivo. Agrupados num objeto so porque
+   * sao a mesma coisa — metadados do registro — e porque uma lista de seis
+   * posicoes posicionais convida a trocar duas delas de lugar sem o compilador
+   * reclamar: `descricao` e `momento` sao os dois texto.
+   */
+  dados: DadosDaFoto = {}
 ) {
+  const { descricao } = dados
+  const geo = dados.geo ?? { latitude: null, longitude: null, precisao_m: null }
+
   await findOrFail(orderId, tenantId)
   const url = gravarArquivo(tenantId, orderId, 'foto', file)
   return prisma.service_order_photos.create({
@@ -702,6 +790,7 @@ export async function anexarFoto(
       latitude: geo.latitude,
       longitude: geo.longitude,
       precisao_m: geo.precisao_m,
+      momento: dados.momento ?? null,
       created_at: new Date(),
     },
   })

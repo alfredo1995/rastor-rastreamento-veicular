@@ -379,6 +379,76 @@ rastor-v1/
 
 ## Historico de Versoes
 
+### v6.8.21 (2026-08-27) - O check-list ganha a segunda passagem, e o que mudou entre as duas
+
+A vistoria de 27/08 media: "existe uma passagem so. Nem
+`service_order_checklists` nem `service_order_photos` tem campo de momento. O
+catalogo e de avaria preexistente, ou seja, o ANTES; o DEPOIS nao tem onde ser
+gravado."
+
+- **E era pior do que "falta uma coluna".** `salvarChecklist` fazia `DELETE` de
+  todas as linhas da ORDEM e regravava a leva. Quem tentasse registrar a
+  segunda passagem escrevendo por cima **apagaria a primeira** — e a primeira e
+  justamente a que defende o instalador numa disputa por avaria preexistente. A
+  funcionalidade nao estava so faltando: **o caminho obvio para improvisa-la
+  destruia a prova.** Ha teste so para isso, e ele reprova com o escopo
+  removido.
+
+- **As duas metades da mesma defesa.** ANTES responde "o que ja estava quebrado
+  quando cheguei" e protege o INSTALADOR; DEPOIS responde "o que continua
+  funcionando quando sai" e protege o CLIENTE — e e a unica coisa que prova que
+  a instalacao nao quebrou nada.
+
+- **O valor nao esta em ter duas listas, esta na COMPARACAO.** Antes e depois
+  lado a lado num comprovante de 21 itens obriga quem le a conferir 21 pares
+  para achar o unico que mudou. Numa reclamacao a pergunta e "a instalacao
+  quebrou alguma coisa?", que e uma linha e nao vinte e uma. `piorou` sai
+  pronta, e **junto do detalhe da OS** — numa rota a parte, so quem soubesse
+  que ela existe encontraria.
+
+- **`NAO_SE_APLICA` nao conta como piora, e isso e decisao.** Ir de "funciona"
+  para "nao se aplica" e o tecnico corrigindo a propria classificacao ao olhar
+  melhor (o carro nao tinha farol de neblina). Tratar como avaria encheria a
+  lista de falso alarme e faria ninguem olhar a lista. Piora e SO
+  `FUNCIONA -> NAO_FUNCIONA`.
+
+- **`exigir_checklist` passou a contar SO o ANTES.** Somando as duas passagens,
+  quem preenchesse apenas o depois fecharia a exigencia da chegada — 21 linhas
+  gravadas, 21 esperadas, conta batida — e a vistoria que defende o instalador
+  nunca teria sido feita. O total nao distingue as duas coisas.
+
+- **`exigir_checklist_depois` nasce DESLIGADO.** E POLITICA, e nao fluxo (a
+  distincao da v6.8.17): ha empresa que so precisa registrar avaria
+  preexistente, e ligar por padrao barraria a conclusao de toda ordem por uma
+  passagem que ninguem foi instruido a fazer.
+
+- **A mensagem diz QUAL passagem falta.** Com duas, "Checklist nao preenchido"
+  sem qualificacao manda o tecnico conferir a que ele ja fez.
+
+- **Corpo sem `momento` continua gravando no ANTES.** O aplicativo instalado no
+  celular do tecnico nao manda o campo. Mudar o padrao levaria a resposta dele
+  para a passagem errada, e a lista continuaria parecendo preenchida.
+
+- **A FOTO aceita nulo; o check-list nao.** No check-list o momento e
+  ESTRUTURAL — uma passagem inteira e uma ou outra. Na foto e um ROTULO: o
+  tecnico fotografa o painel amassado na chegada e o rastreador escondido na
+  saida, mas tambem a nota fiscal e o chassi, que nao sao nem uma coisa nem
+  outra. Forcar rotulo errado seria o defeito da ignicao, que gravava zero para
+  quem nao respondeu.
+
+- **Uma resposta por item por passagem**, garantido por indice unico parcial —
+  duas respostas contraditorias para "o farol funcionava?" fariam a comparacao
+  depender de qual linha o banco devolvesse primeiro.
+
+- **A passagem vem PRIMEIRO na tela**, ocupando a largura toda, no painel web e
+  no app: e a escolha que muda o significado de tudo abaixo, e responder a
+  lista achando que se esta no antes quando se esta no depois e o erro caro
+  desta tela. A regressao aparece em faixa vermelha, com os itens nomeados.
+
+- Medido antes: `service_orders`, `service_order_checklists`,
+  `service_order_photos` e `service_order_items` TODAS em zero — o modulo de OS
+  nunca executou em producao. A migracao nao converte nada.
+
 ### v6.8.20 (2026-08-27) - Quem e quem: IMEI, placa e CPF/CNPJ param de poder se repetir
 
 Em 76 tabelas, DUAS colunas de identidade tinham restricao no banco:

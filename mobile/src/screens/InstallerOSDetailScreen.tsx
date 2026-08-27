@@ -11,9 +11,9 @@ import { useRoute, useNavigation } from '@react-navigation/native';
 import * as ImagePicker from 'expo-image-picker';
 import {
   getMyAgenda, startServiceOrder, finishServiceOrder, AgendaItem,
-  getChecklistModelo, saveChecklist, getPendencias, ESTADO,
+  getChecklistModelo, saveChecklist, getPendencias, ESTADO, MOMENTO,
   enviarFotoDaOS, listarFotosDaOS, removerFotoDaOS, registrarAssinaturaDaOS,
-  type ItemDeChecklist, type FotoDaOS,
+  type ItemDeChecklist, type FotoDaOS, type MomentoDoChecklist,
 } from '../services/api';
 import { QuadroDeAssinatura } from '../components/QuadroDeAssinatura';
 import { colors, radius, spacing } from '../theme';
@@ -55,8 +55,23 @@ export function InstallerOSDetailScreen() {
 
   const [forma, setForma] = useState<'carro' | 'moto'>('carro');
   const [itens, setItens] = useState<ItemDeChecklist[]>([]);
-  const [respostas, setRespostas] = useState<Record<string, number>>({});
+  /**
+   * Respostas POR PASSAGEM. ANTES e a vistoria de chegada (avaria
+   * preexistente, defende o instalador); DEPOIS e a de saida, e e a unica
+   * prova de que a instalacao nao quebrou nada.
+   */
+  const [porMomento, setPorMomento] = useState<Record<string, Record<string, number>>>(
+    { antes: {}, depois: {} }
+  );
+  const [momento, setMomento] = useState<MomentoDoChecklist>(MOMENTO.ANTES);
   const [salvandoLista, setSalvandoLista] = useState(false);
+
+  const respostas = porMomento[momento] ?? {};
+  const setRespostas = (
+    fn: Record<string, number> | ((p: Record<string, number>) => Record<string, number>)
+  ) => setPorMomento((p) => ({
+    ...p, [momento]: typeof fn === 'function' ? fn(p[momento] ?? {}) : fn,
+  }));
 
   const [fotos, setFotos] = useState<FotoDaOS[]>([]);
   const [enviandoFoto, setEnviandoFoto] = useState(false);
@@ -137,8 +152,9 @@ export function InstallerOSDetailScreen() {
       setItens(m.itens);
       // Trocar de modelo zera as respostas de proposito: as chaves de carro e
       // de moto sao diferentes, e aproveitar as antigas guardaria resposta de
-      // item que o novo modelo nem tem.
-      setRespostas({});
+      // item que o novo modelo nem tem. Zera AS DUAS passagens, pelo mesmo
+      // motivo.
+      setPorMomento({ antes: {}, depois: {} });
     } catch { /* sem modelo a tela ainda serve para o resto */ }
   }, [id]);
 
@@ -174,7 +190,7 @@ export function InstallerOSDetailScreen() {
     if (!lista.length) return true;
     setSalvandoLista(true);
     try {
-      await saveChecklist(id, forma, lista);
+      await saveChecklist(id, forma, lista, momento);
       return true;
     } catch (e: unknown) {
       const err = e as { response?: { data?: { message?: string } } };
@@ -324,6 +340,30 @@ export function InstallerOSDetailScreen() {
         <View style={styles.card}>
           <Text style={styles.cardLabel}>Checklist da Instalação</Text>
 
+          {/* A PASSAGEM vem primeiro e ocupa a largura toda: e a escolha que
+              muda o significado de tudo abaixo, e responder a lista achando
+              que esta no antes quando esta no depois e o erro caro desta tela. */}
+          <View style={styles.momentoRow}>
+            {([MOMENTO.ANTES, MOMENTO.DEPOIS] as const).map((m) => {
+              const ativo = momento === m;
+              const preenchidos = Object.keys(porMomento[m] ?? {}).length;
+              return (
+                <TouchableOpacity key={m} onPress={() => setMomento(m)}
+                  style={[styles.momentoBtn, ativo && styles.momentoBtnAtivo]}>
+                  <Text style={[styles.momentoText, ativo && styles.momentoTextAtivo]}>
+                    {m === MOMENTO.DEPOIS ? 'Depois' : 'Antes'}
+                    {preenchidos > 0 ? ` · ${preenchidos}` : ''}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+          <Text style={styles.momentoAjuda}>
+            {momento === MOMENTO.DEPOIS
+              ? 'O que continua funcionando quando saí'
+              : 'O que já estava quebrado quando cheguei'}
+          </Text>
+
           <View style={styles.formaRow}>
             {(['carro', 'moto'] as const).map((f) => (
               <TouchableOpacity key={f}
@@ -373,7 +413,9 @@ export function InstallerOSDetailScreen() {
             <TouchableOpacity onPress={() => void salvarChecklist()} disabled={salvandoLista}
               style={[styles.actionBtn, { alignSelf: 'flex-start', marginTop: spacing.sm }]}>
               <Text style={styles.actionBtnText}>
-                {salvandoLista ? 'Salvando...' : 'Salvar checklist'}
+                {salvandoLista
+                  ? 'Salvando...'
+                  : `Salvar check-list ${momento === MOMENTO.DEPOIS ? 'DEPOIS' : 'ANTES'}`}
               </Text>
             </TouchableOpacity>
           )}
@@ -519,6 +561,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   estadoText: { color: colors.textSecondary, fontSize: 12, fontWeight: '600' },
+
+  momentoRow: { flexDirection: 'row', gap: spacing.sm, marginBottom: 4 },
+  momentoBtn: {
+    flex: 1, alignItems: 'center', paddingVertical: 9, borderRadius: 10,
+    borderWidth: 1, borderColor: colors.separator,
+  },
+  momentoBtnAtivo: { backgroundColor: colors.blue, borderColor: colors.blue },
+  momentoText: { color: colors.textSecondary, fontSize: 14, fontWeight: '700' },
+  momentoTextAtivo: { color: '#FFF' },
+  momentoAjuda: { color: colors.textTertiary, fontSize: 12, marginBottom: spacing.sm },
 
   formaRow: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.sm },
   formaBtn: {

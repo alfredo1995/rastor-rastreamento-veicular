@@ -831,6 +831,14 @@ model service_order_photos {
   latitude        Decimal?  @db.Decimal(10, 7)
   longitude       Decimal?  @db.Decimal(10, 7)
   precisao_m      Int?
+  /// 'antes', 'depois', ou NULO quando o tecnico nao classificou.
+  ///
+  /// Aceita nulo de proposito, diferente do check-list: na foto o momento e um
+  /// ROTULO. Ele fotografa o painel amassado na chegada e o rastreador
+  /// escondido na saida, mas tambem a nota fiscal e o chassi, que nao sao nem
+  /// uma coisa nem outra. Forcar um rotulo errado seria o defeito da ignicao,
+  /// que gravava zero para quem nao respondeu.
+  momento           String?   @db.VarChar(10)
   created_at        DateTime?
 
   @@index([tenant_id, service_order_id])
@@ -845,6 +853,16 @@ model service_order_checklists {
   chave             String?   @db.VarChar(60)
   status            Int       @default(0) @db.SmallInt
   observacao        String?   @db.Text
+  /// A passagem a que esta resposta pertence: 'antes' ou 'depois'.
+  ///
+  /// ANTES  = o que ja estava quebrado quando o tecnico chegou (avaria
+  ///          preexistente). E o que o catalogo de itens sempre significou.
+  /// DEPOIS = o que continua funcionando quando ele saiu — a unica prova de
+  ///          que a instalacao nao quebrou nada.
+  ///
+  /// NOT NULL porque aqui o momento e ESTRUTURAL: uma passagem inteira e uma
+  /// ou outra, e nao existe resposta solta fora das duas.
+  momento           String    @default("antes") @db.VarChar(10)
   created_at        DateTime?
 
   @@index([tenant_id, service_order_id])

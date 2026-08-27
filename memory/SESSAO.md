@@ -4,6 +4,63 @@ description: Estado da conversa, mudancas recentes, proximos passos pendentes. A
 type: project
 ---
 
+# Sessao 2026-08-27 (parte 3) - o check-list ganha a segunda passagem
+
+Pedido: fechar o item `parcial` do check-list ANTES e DEPOIS.
+
+## O defeito era maior do que "falta uma coluna"
+
+A vistoria dizia que faltava campo de momento. Faltava — mas o problema serio
+estava no CAMINHO: `salvarChecklist` fazia `DELETE` de todas as linhas da
+ORDEM e regravava a leva.
+
+Ou seja, quem tentasse improvisar a segunda passagem escrevendo por cima
+**apagaria a primeira**, que e a prova de avaria preexistente. Nao era so uma
+funcionalidade ausente: **o jeito obvio de contorna-la destruia a prova**.
+
+**Regra que isso ensina:** ao acrescentar uma dimensao (momento, versao,
+periodo) a uma tabela, procurar todo `deleteMany`/`updateMany` que ja opera
+nela. Escopo que era suficiente com uma dimensao vira destruicao com duas.
+
+## O valor nao esta nas duas listas, esta na comparacao
+
+Ter antes e depois lado a lado num comprovante de 21 itens obriga quem le a
+conferir 21 pares. A pergunta real e "a instalacao quebrou alguma coisa?" — uma
+linha, e nao vinte e uma. Por isso `compararPassagens` devolve `piorou` pronta,
+e ela sai JUNTO do detalhe da OS: numa rota separada, so quem soubesse que
+existe encontraria.
+
+## A decisao mais sutil: o que NAO conta como piora
+
+`FUNCIONA -> NAO_SE_APLICA` nao e avaria. E o tecnico corrigindo a propria
+classificacao ao olhar melhor (o carro nao tinha farol de neblina, ele marcou
+errado na chegada). Contar isso encheria a lista de falso alarme — e lista de
+alarme com ruido e lista que ninguem le. Piora e SO
+`FUNCIONA -> NAO_FUNCIONA`.
+
+## Contagem por passagem, e nao total
+
+`exigir_checklist` contava todas as linhas da ordem. Com duas passagens, quem
+preenchesse SO o depois fecharia a exigencia da chegada: 21 gravadas, 21
+esperadas, conta batida. O total nao distingue as duas coisas — passou a contar
+`momento = 'antes'`.
+
+## Estrutural x rotulo: quando o nulo e a resposta certa
+
+- **Check-list**: momento e ESTRUTURAL (uma passagem inteira e uma ou outra).
+  `NOT NULL`, padrao 'antes'.
+- **Foto**: momento e um ROTULO que o tecnico da. Ele fotografa o painel
+  amassado, o rastreador escondido, mas tambem a nota fiscal e o chassi.
+  NULO permitido — forcar rotulo errado seria o defeito da ignicao.
+
+## Estado
+
+`exigir_checklist_depois` nasce DESLIGADO: e politica, e nao fluxo (distincao
+da v6.8.17). O modulo de OS continua com ZERO linhas em producao, entao nada
+foi convertido. Restam dez dos doze itens do plano.
+
+---
+
 # Sessao 2026-08-27 (parte 2) - unicidade, e tudo que ela quebraria sozinha
 
 Pedido: fechar o item `parcial` de unicidade (IMEI, placa, CPF/CNPJ sem

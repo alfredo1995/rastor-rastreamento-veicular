@@ -166,3 +166,124 @@ export function ehFormaValida(v: unknown): v is FormaDoVeiculo {
 export function modeloDeChecklist(forma: FormaDoVeiculo): ItemDeChecklist[] {
   return MODELOS[forma]
 }
+
+// ============================================================
+// AS DUAS PASSAGENS
+// ============================================================
+
+/**
+ * Quando a resposta foi dada.
+ *
+ * ─── Por que duas, e o que cada uma prova ─────────────────────────────
+ * O catalogo acima nasceu como vistoria de AVARIA PREEXISTENTE: o tecnico
+ * chega, testa o que ja esta quebrado, e isso o defende da acusacao de ter
+ * quebrado. Essa e a passagem ANTES, e ate 27/08/2026 era a unica que existia.
+ *
+ * Faltava a metade que protege o CLIENTE. Sem a segunda passagem, ninguem
+ * consegue responder "o limpador funcionava quando o tecnico saiu?" — e essa e
+ * a pergunta de toda reclamacao pos-instalacao.
+ *
+ * ─── A mesma lista nas duas, de proposito ─────────────────────────────
+ * Nao ha catalogo separado para o DEPOIS. Se as duas listas fossem
+ * diferentes, a comparacao so cobriria a intersecao — e o item que ficasse so
+ * numa delas nunca poderia ser comparado, que e justamente onde a divergencia
+ * costuma estar.
+ */
+export const MOMENTO = {
+  /** Na chegada: o que ja estava quebrado. Protege o instalador. */
+  ANTES: 'antes',
+  /** Na saida: o que continua funcionando. Protege o cliente. */
+  DEPOIS: 'depois',
+} as const
+
+export type MomentoDoChecklist = (typeof MOMENTO)[keyof typeof MOMENTO]
+
+export const MOMENTOS_VALIDOS: readonly string[] = Object.values(MOMENTO)
+
+export function ehMomentoValido(v: unknown): v is MomentoDoChecklist {
+  return typeof v === 'string' && MOMENTOS_VALIDOS.includes(v)
+}
+
+/** Uma linha ja gravada, no minimo que a comparacao precisa. */
+export interface RespostaGravada {
+  chave: string | null
+  item: string
+  status: number
+  momento: string
+  observacao?: string | null
+}
+
+/**
+ * O que aconteceu com UM item entre as duas passagens.
+ *
+ * `piorou` e o unico campo que alguem realmente procura: e a lista curta que
+ * um gerente le antes de responder a uma reclamacao.
+ */
+export interface MudancaDeItem {
+  chave: string
+  item: string
+  antes: number | null
+  depois: number | null
+  /** Funcionava antes e nao funciona depois. */
+  piorou: boolean
+  /** Nao funcionava antes e passou a funcionar. */
+  melhorou: boolean
+}
+
+/**
+ * Compara as duas passagens.
+ *
+ * ─── Por que a comparacao vale mais que as duas listas ────────────────
+ * Ter antes e depois lado a lado num comprovante de 21 itens obriga quem le a
+ * conferir 21 pares para achar o unico que mudou. Numa reclamacao, o que se
+ * quer saber e "a instalacao quebrou alguma coisa?" — e essa e uma pergunta de
+ * uma linha, nao de vinte e uma.
+ *
+ * ─── Por que `NAO_SE_APLICA` nao conta como piora ─────────────────────
+ * Ir de "funciona" para "nao se aplica" nao e o item ter quebrado: e o tecnico
+ * ter corrigido a propria classificacao ao olhar melhor (o carro nao tinha
+ * farol de neblina, ele marcou errado na chegada). Tratar isso como avaria
+ * encheria a lista de falso alarme e faria ninguem olhar a lista.
+ *
+ * Piora e SO `FUNCIONA` -> `NAO_FUNCIONA`, que e a unica transicao que
+ * significa "estava bom e agora nao esta".
+ *
+ * ─── Item respondido em uma so passagem ───────────────────────────────
+ * Entra na lista com `null` do lado que falta, e NAO conta como piora. Ele diz
+ * "esta incompleto", nao "quebrou" — e a diferenca importa porque a segunda
+ * passagem pode simplesmente nao ter sido feita ainda.
+ */
+export function compararPassagens(linhas: RespostaGravada[]): {
+  itens: MudancaDeItem[]
+  piorou: MudancaDeItem[]
+  total_antes: number
+  total_depois: number
+} {
+  const porChave = new Map<string, { item: string; antes: number | null; depois: number | null }>()
+
+  for (const l of linhas) {
+    // Item sem chave (digitado a mao, fora do catalogo) nao tem como ser
+    // pareado: nao ha identificador estavel dos dois lados.
+    if (!l.chave) continue
+    const atual = porChave.get(l.chave) ?? { item: l.item, antes: null, depois: null }
+    if (l.momento === MOMENTO.DEPOIS) atual.depois = l.status
+    else atual.antes = l.status
+    porChave.set(l.chave, atual)
+  }
+
+  const itens: MudancaDeItem[] = [...porChave.entries()].map(([chave, v]) => ({
+    chave,
+    item: v.item,
+    antes: v.antes,
+    depois: v.depois,
+    piorou: v.antes === ESTADO_ITEM.FUNCIONA && v.depois === ESTADO_ITEM.NAO_FUNCIONA,
+    melhorou: v.antes === ESTADO_ITEM.NAO_FUNCIONA && v.depois === ESTADO_ITEM.FUNCIONA,
+  }))
+
+  return {
+    itens,
+    piorou: itens.filter((i) => i.piorou),
+    total_antes: linhas.filter((l) => l.momento !== MOMENTO.DEPOIS).length,
+    total_depois: linhas.filter((l) => l.momento === MOMENTO.DEPOIS).length,
+  }
+}
