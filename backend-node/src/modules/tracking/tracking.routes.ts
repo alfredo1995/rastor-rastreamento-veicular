@@ -160,6 +160,17 @@ trackingRouter.get('/tracking/events', broad, async (req, res, next) => {
 // motor exige quem mande, um motivo registrado e nenhuma automacao no meio.
 // Enquanto a tela nao existir, o padrao `engineStop` do schema abaixo e o que
 // sai se alguem chamar sem pensar — por isso ele esta aqui a vista.
+//
+// ─── POR QUE ESTA ROTA NAO USA A FILA DE REPIQUE ─────────────────────
+// `fila_de_sincronizacao` (27/08/2026) faz o RASTOR insistir com a plataforma
+// quando ela esta fora — e a suspensao do rastreamento passou a usa-la. O
+// comando NAO passa, e a diferenca e a consequencia fisica.
+//
+// Um `engineStop` e um ato humano com um MOMENTO: alguem decidiu cortar aquele
+// carro agora, sabendo onde ele estava. Uma retentativa automatica entregaria
+// o corte vinte minutos depois, num instante que ninguem escolheu e com o
+// veiculo possivelmente em movimento. A falha volta para quem mandou, e quem
+// mandou decide de novo. Ver o cabecalho de `modules/sync/fila-de-repique.ts`.
 // ============================================================
 const commandSchema = z.object({
   vehicle_id: z.coerce.number().int().positive(),

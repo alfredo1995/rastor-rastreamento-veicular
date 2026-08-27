@@ -3,6 +3,9 @@ import { prisma, sql, join } from '../../config/database.js'
 import { errors } from '../../core/response.js'
 import { statusCounts } from '../../core/status-counts.js'
 import { planoDaPlaca, definirPlanoDaPlaca } from './plano-da-placa.js'
+import { TraccarClientFactory } from '../../services/tracking/traccar-client-factory.js'
+import { enfileirarSeRepetivel, ehRepetivel, OPERACOES } from '../sync/fila-de-repique.js'
+import { descreverFalha } from '../../services/http-client.js'
 
 const FILLABLE = [
   'client_id', 'placa', 'marca', 'modelo', 'ano', 'ano_fabricacao', 'ano_modelo',
@@ -281,13 +284,76 @@ export async function destroy(id: number, tenantId: number, action: DestroyActio
         prisma.device_assignments.deleteMany({ where: { vehicle_id: BigInt(id), tenant_id: BigInt(tenantId) } }),
         prisma.vehicles.delete({ where: { id: BigInt(id) } }),
       ])
-      // TODO Lote 6 (tracking): chamar TraccarClientFactory para deletar
-      // o vehicle.id_traccar do Traccar/TrackMax. Por ora apenas removido localmente.
-      const sufixo = vehicle.id_traccar
-        ? ' (remocao da plataforma Traccar pendente Lote 6)'
-        : ' (sem id_traccar, nao removido da plataforma)'
-      return 'Veiculo excluido do banco e plataforma.' + sufixo
+      return 'Veiculo excluido do banco. ' + (await removerDaPlataforma(vehicle, tenantId))
     }
+  }
+}
+
+/**
+ * Apaga o aparelho na plataforma de rastreamento.
+ *
+ * ─── O defeito que esta funcao corrige ────────────────────────────────
+ * Ate 27/08/2026 esta acao NAO EXISTIA. No lugar dela havia um `TODO Lote 6`,
+ * e a rota respondia **"Veiculo excluido do banco e plataforma."** com um
+ * complemento entre parenteses dizendo "pendente Lote 6" — texto que so faz
+ * sentido para quem conhece o planejamento interno.
+ *
+ * Quem operava a tela escolhia "Excluir Banco + Plataforma API", lia que tinha
+ * dado certo e seguia. O aparelho continuava na TrackMax: contando na
+ * franquia do plano, aparecendo para a conta do cliente e voltando ao RASTOR
+ * na proxima sincronizacao de cadastros — que recria o veiculo que alguem
+ * acabou de mandar excluir.
+ *
+ * ─── Local primeiro, plataforma depois ────────────────────────────────
+ * A ordem importa e foi escolhida. Se a plataforma fosse primeiro e a exclusao
+ * local falhasse, o aparelho sumiria de la e continuaria aqui — orfao, sem
+ * posicao, sem forma de recuperar. Do jeito atual, o pior caso e o inverso:
+ * saiu daqui e ainda esta la, o que a fila resolve sozinha.
+ *
+ * ─── 404 nao e falha ──────────────────────────────────────────────────
+ * Aparelho ja apagado do outro lado responde 404, e isso e exatamente o estado
+ * desejado. Tratar como erro faria a fila insistir cinco vezes para conseguir
+ * o que ja estava conseguido, e terminar marcando `erro` numa exclusao que deu
+ * certo.
+ */
+async function removerDaPlataforma(
+  vehicle: { id_traccar: number | bigint | null },
+  tenantId: number
+): Promise<string> {
+  if (!vehicle.id_traccar) return 'Nao havia aparelho vinculado na plataforma.'
+  const alvo = String(vehicle.id_traccar)
+
+  // ─── Por que NADA aqui pode lancar ──────────────────────────────────
+  // O veiculo JA foi apagado do banco quando esta funcao roda. Deixar uma
+  // excecao subir devolveria 500 a uma exclusao que aconteceu: o operador leria
+  // "erro", tentaria de novo, receberia "veiculo nao encontrado" e concluiria
+  // que o sistema esta quebrado — sem nunca saber que o aparelho continua na
+  // plataforma, que era a unica coisa de fato pendente.
+  try {
+    const svc = await TraccarClientFactory.forTenant(tenantId)
+    if (!svc) return 'Plataforma nao configurada: o aparelho NAO foi removido dela.'
+
+    const r = await svc.deleteDevice(alvo)
+    if (r.success || r.http_code === 404) return 'Aparelho removido da plataforma.'
+
+    await enfileirarSeRepetivel(r, {
+      tenantId, operacao: OPERACOES.DEVICE_EXCLUIR, alvo, origem: 'tela:veiculos',
+    })
+
+    // A mensagem diz o que aconteceu de verdade, nas duas saidas. A anterior
+    // afirmava sucesso sempre — e foi por isso que o defeito durou meses.
+    return ehRepetivel(r)
+      ? `Aparelho ${alvo} ainda NAO saiu da plataforma (${descreverFalha(r)}); nova tentativa agendada.`
+      : `Aparelho ${alvo} NAO foi removido da plataforma: ${descreverFalha(r)}`
+  } catch (e) {
+    // Falha de rede ou do proprio montador do cliente. Repetivel por natureza:
+    // vai para a fila, como iria um timeout.
+    const motivo = e instanceof Error ? e.message : String(e)
+    await enfileirarSeRepetivel(
+      { success: false, http_code: 0, data: '', error: motivo },
+      { tenantId, operacao: OPERACOES.DEVICE_EXCLUIR, alvo, origem: 'tela:veiculos' }
+    )
+    return `Aparelho ${alvo} ainda NAO saiu da plataforma (${motivo}); nova tentativa agendada.`
   }
 }
 

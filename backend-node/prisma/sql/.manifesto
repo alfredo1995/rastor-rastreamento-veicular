@@ -37,6 +37,9 @@ repetiveis/04-chaves-estrangeiras-do-fluxo.sql
 2026-08-26-geolocalizacao-da-os.sql
 2026-08-26-periodicidade-mensal-corrigida.sql
 antes-do-push/03-plan-vehicle-uma-placa-um-plano.sql
+repetiveis/05-dedupe-da-fila-e-dos-eventos.sql
 2026-08-26-fluxo-de-ponta-a-ponta.sql
 2026-08-26-regua-status-que-nao-cabia.sql
 2026-08-26-regua-status-que-nao-cabia-mariadb.sql
+2026-08-27-fila-de-sincronizacao-mariadb.sql
+2026-08-27-fila-de-sincronizacao.sql

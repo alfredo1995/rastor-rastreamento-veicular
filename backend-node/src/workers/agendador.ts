@@ -38,6 +38,8 @@ import { processarFilaDeTodosOsTenants, somarResultados } from './fila-whatsapp.
 import { gerarFaturasDeTodosOsTenants } from './faturas-recorrentes.js'
 import { sincronizarPosicoesDeTodosOsTenants, somarPosicoes } from './sync-posicoes.js'
 import { sincronizarCadastrosDeTodosOsTenants, somarCadastros } from './sync-cadastros.js'
+import { lerEventosDeTodosOsTenants, somarEventos } from './sync-eventos.js'
+import { drenarFilaDeTodosOsTenants, somarFilaDePlataforma } from './fila-plataforma.js'
 import { conferirCobrancasDeTodosOsTenants, somarConferencia } from './conferir-cobrancas.js'
 import { aplicarRetencaoDeTodosOsTenants, somarRetencao } from './retencao-de-dados.js'
 import { vigiar } from './vigia.js'
@@ -235,6 +237,10 @@ function diariamenteAs(
  *  - `sync-posicoes` so faz GET na plataforma. E o unico cuja ausencia faz o
  *    sistema MOSTRAR informacao errada em vez de apenas deixar de agir: mapa
  *    parado tem exatamente a cara de mapa atual.
+ *  - `sync-eventos` idem: so faz GET e grava em tabela nossa. Tela de eventos
+ *    vazia tambem tem a cara de "nao houve evento".
+ *  - `fila-plataforma` so TERMINA o que a regua ou a tela ja decidiram e a
+ *    plataforma recusou por estar fora. Nao decide nada por conta propria.
  *  - `vigia` so CONTA linha: nao altera nada e nao chama ninguem de fora.
  *
  * DESLIGADOS sao os que AGEM, e cuja primeira execucao alcanca todo o passivo
@@ -250,6 +256,21 @@ function montarJobs(): Job[] {
 
     aCada('sync-posicoes', env.WORKER_SYNC_POSICOES, env.WORKER_SYNC_POSICOES_SEGUNDOS,
       async () => somarPosicoes(await sincronizarPosicoesDeTodosOsTenants())),
+
+    // So LE a plataforma e grava em `tracking_events`, que estava em ZERO ate
+    // 27/08/2026 — com tela lendo dela desde a v6.8.6. Nasce ligado pelo mesmo
+    // motivo do job de posicoes: a ausencia dele nao e neutra, porque uma tela
+    // de eventos vazia tem a cara de "nao houve evento".
+    aCada('sync-eventos', env.WORKER_SYNC_EVENTOS, env.WORKER_SYNC_EVENTOS_SEGUNDOS,
+      async () => somarEventos(await lerEventosDeTodosOsTenants())),
+
+    // ENTREGA o que ja foi decidido: a escrita na plataforma que falhou porque
+    // ela estava fora. Nao decide bloquear nem excluir nada — so termina o que
+    // a regua ou a tela ja mandaram. Sobe inerte enquanto
+    // `TRACKING_SOMENTE_LEITURA` estiver ligada, porque a recusa da trava nao
+    // enfileira nada.
+    aCada('fila-plataforma', env.WORKER_FILA_PLATAFORMA, env.WORKER_FILA_PLATAFORMA_SEGUNDOS,
+      async () => somarFilaDePlataforma(await drenarFilaDeTodosOsTenants())),
 
     // So LE, e por isso nasce ligado. Sem ele o sistema volta a depender de
     // alguem reparar por acaso — que foi como os oito defeitos de 20/08

@@ -141,8 +141,16 @@ function prepararLinha(p: Record<string, unknown>, veiculos: Map<string, bigint>
   }
 }
 
-/** Mapa id_traccar -> vehicle_id, numa consulta so. */
-async function mapaDeVeiculos(tenantId: bigint): Promise<Map<string, bigint>> {
+/**
+ * Mapa id_traccar -> vehicle_id, numa consulta so.
+ *
+ * Exportado porque a ingestao de eventos (`sync.evento.ts`) precisa da MESMA
+ * traducao: os dois recebem `deviceId` da plataforma e tem de chegar no
+ * veiculo daqui. Duas copias divergiriam no dia em que o vinculo mudar de
+ * coluna, e a que ficasse para tras passaria a descartar tudo em silencio —
+ * porque "nao achei o veiculo" e um caminho normal, nao um erro.
+ */
+export async function mapaDeVeiculos(tenantId: bigint): Promise<Map<string, bigint>> {
   const linhas = await prisma.vehicles.findMany({
     where: { tenant_id: tenantId, id_traccar: { not: null } },
     select: { id: true, id_traccar: true },

@@ -163,6 +163,49 @@ export class TraccarService {
     return this.req('GET', '/api/reports/route' + q)
   }
 
+  /**
+   * Eventos de um conjunto de aparelhos num intervalo. Datas em UTC ISO8601.
+   *
+   * ─── A ARMADILHA: sem `deviceId` a resposta e 200 com lista VAZIA ────
+   * Medido contra a base da APOLLOSAT em 27/08/2026:
+   *
+   *   GET /api/reports/events?from=...&to=...                 -> 200 []
+   *   GET /api/reports/events?deviceId=X&deviceId=Y&from=...  -> 200 [164 eventos]
+   *
+   * Nao e erro, nao e 400, nao e "sem permissao": e um array vazio, que se le
+   * exatamente como "nao houve evento nenhum". Quem escrevesse a chamada sem o
+   * filtro veria a ingestao rodando limpa todo dia, sem uma linha gravada, e
+   * concluiria que a frota nao gera evento.
+   *
+   * Por isso a lista de aparelhos e OBRIGATORIA aqui, e uma lista vazia devolve
+   * falha em vez de ir a rede — pedir para nenhum aparelho e um defeito do
+   * chamador, e a resposta honesta a isso nao e `[]`.
+   *
+   * `type=allEvents` foi conferido no mesmo dia e devolve exatamente o mesmo
+   * conjunto; por isso nao vai no pedido. Um parametro que nao muda nada e um
+   * parametro que alguem vai um dia "corrigir" sem saber para o que servia.
+   *
+   * ─── Quantos aparelhos por pedido ────────────────────────────────────
+   * Todos os ids vao na URL, um `deviceId=` cada. A frota de 403 daria uma URL
+   * de varios milhares de caracteres, e proxy nenhum garante isso — quem
+   * chama divide em blocos. Ver `sync.evento.ts`.
+   */
+  getEvents(deviceIds: Array<string | number>, fromIso: string, toIso: string) {
+    if (deviceIds.length === 0) {
+      return Promise.resolve({
+        success: false,
+        http_code: 0,
+        data: '',
+        error: 'getEvents exige ao menos um aparelho: sem deviceId a plataforma devolve 200 com lista vazia.',
+      })
+    }
+    const q = deviceIds.map((id) => `deviceId=${encodeURIComponent(String(id))}`).join('&')
+    return this.req(
+      'GET',
+      `/api/reports/events?${q}&from=${encodeURIComponent(fromIso)}&to=${encodeURIComponent(toIso)}`
+    )
+  }
+
   // COMMANDS
   sendCommand(deviceId: string, command: string, params: Record<string, unknown> = {}) {
     const payload: Record<string, unknown> = {

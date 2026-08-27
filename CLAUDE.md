@@ -371,6 +371,135 @@ rastor-v1/
 
 ## Historico de Versoes
 
+### v6.8.19 (2026-08-27) - A conversa com a plataforma ganha memoria, e o evento passa a existir
+
+Fecha os dois itens que a vistoria de 27/08 deixou em "existe pela metade" —
+**sentido do fluxo** e **reprocessamento**. Os dois descreviam a MESMA falta:
+toda troca com a plataforma era sem memoria. Deu certo, seguiu; deu errado,
+virou uma linha de `logger.warn` e acabou.
+
+- **Para a POSICAO isso nunca custou nada, e foi por isso que passou meses
+  despercebido.** Posicao e ESTADO: a rodada seguinte e daqui a 120s e
+  reconsulta tudo, entao o mapa se conserta sozinho. A auto-cura escondia a
+  falta.
+
+- **Para uma ESCRITA, custa tudo.** Na madrugada do proprio 27/08 a plataforma
+  recusou conexao **211 vezes em 9h**. Se a regua tivesse rodado ali, cada
+  `disabled: true` teria falhado, `dunning_executions` guardaria
+  `rastreador_falha` — e ninguem teria bloqueado ninguem, com a empresa
+  acreditando que suspendeu quem nao paga. **Nada, em lugar nenhum, tentaria de
+  novo.**
+
+- **`fila_de_sincronizacao`**, no desenho de `whatsapp_queue`, que ja resolveu
+  este problema para as mensagens. Reserva no banco, backoff (1, 5, 20, 60
+  min), e depois de 5 tentativas a linha e dada por perdida **com o motivo
+  escrito nela**, e nao so no log do container.
+
+- **A RECUSA DA TRAVA NAO ENTRA NA FILA, e essa e a decisao central.**
+  `TRACKING_SOMENTE_LEITURA` esta ligada em producao. Ela chega com
+  `http_code: 0` — a mesma cara de um timeout — e sem guarda seria classificada
+  como repetivel. Represar bloqueios faria o dia de desligar a trava descer de
+  uma vez todo o passivo: centenas de suspensoes decididas semanas antes, sobre
+  clientes reais, sem ninguem esperando. **E a armadilha da v6.8.11, so que
+  sobre o rastreamento que o cliente paga para ver.** Trava ligada recusa na
+  hora, e a fila nasce e permanece vazia.
+
+- **A ULTIMA INTENCAO VENCE** — indice unico PARCIAL sobre as linhas vivas. O
+  caso: a regua manda bloquear com a plataforma fora; uma hora depois o cliente
+  paga e a reativacao entra. Com duas linhas, **a ordem de drenagem decide o
+  desfecho**, e se o bloqueio for aplicado por ultimo, quem pagou fica sem
+  rastreamento com o sistema achando que reativou. Parcial porque, sem o
+  `WHERE`, bloquear um aparelho em marco impediria bloquea-lo em abril.
+
+- **O COMANDO AO RASTREADOR FICA DE FORA, de proposito.** `engineStop` corta a
+  alimentacao do motor. Um comando desses e um ato humano com um MOMENTO:
+  alguem decidiu cortar aquele carro agora, sabendo onde ele estava. Repicar
+  vinte minutos depois entregaria o corte num instante que ninguem escolheu,
+  com o veiculo possivelmente em movimento. Por isso `DEVICE_COMANDO` nao
+  existe em `OPERACOES` — e esta escrito nos dois lados, para ninguem
+  "completar" a fila.
+
+- **A EXCLUSAO NA PLATAFORMA NAO EXISTIA, e a tela dizia que sim.**
+  `vehicles.service.ts` tinha um `TODO Lote 6` e respondia **"Veiculo excluido
+  do banco e plataforma."**, com um "(pendente Lote 6)" entre parenteses que so
+  significa algo para quem conhece o planejamento interno. Quem escolhia
+  "Excluir Banco + Plataforma API" lia que deu certo; o aparelho continuava na
+  TrackMax, contando na franquia e voltando na proxima sincronizacao — que
+  **recria o veiculo que alguem acabou de mandar excluir.** Agora executa, e a
+  mensagem diz o que aconteceu de verdade nas duas saidas. 404 conta como
+  sucesso: ja apagado e o estado desejado.
+
+**OS EVENTOS, que nunca entraram**
+
+- **`tracking_events` estava em ZERO**, com tela lendo dela desde a v6.8.6 e
+  **nenhuma linha de codigo que a escrevesse** — `TraccarService` nem tinha
+  metodo de eventos. A frase "o reprocessamento nao funciona para evento
+  perdido" era verdadeira de um jeito pior: o evento nao se perdia na
+  retentativa, ele **nunca entrava**.
+
+- **A armadilha do endpoint, medida contra a producao:** `GET
+  /api/reports/events` **sem `deviceId` responde 200 com lista VAZIA**. Nao e
+  400, nao e "sem permissao" — e um array vazio, que se le como "nao houve
+  evento". Quem escrevesse a chamada sem o filtro veria a ingestao rodando
+  limpa todo dia, sem uma linha gravada. Por isso a lista de aparelhos e
+  obrigatoria, e lista vazia devolve falha em vez de ir a rede.
+
+- **LISTA DE PERMISSAO, e o volume que ela evita.** Medido (40 aparelhos, 24h):
+  3.644 eventos, ou **~36.700/dia** na frota de 403 — 13 milhoes por ano numa
+  tabela sem retencao.
+
+      deviceOnline + deviceOffline   2.766   76%
+      ignitionOn + ignitionOff         501   14%
+      deviceStopped + deviceMoving     348    9,5%
+      alarm                             25    0,7%
+      commandResult / deviceOverspeed    4
+
+  Tres em cada quatro eventos sao o aparelho entrando e saindo da conexao. O
+  vigia ja responde melhor a essa pergunta, medindo a idade da ultima posicao.
+  **Permissao e nao bloqueio**: tipo novo fica de fora e APARECE na contagem
+  por tipo, em vez de inundar a tabela sozinho.
+
+- **`id_externo` + unico parcial e o que permite reprocessar.** A janela recua
+  10 min sobre o que ja foi lido — aparelho sem sinal despeja o acumulado ao
+  reconectar —, e a sobreposicao e de GRACA porque a dedupe existe. Sem o
+  indice, um `powerCut` apareceria de novo a cada rodada. Exercitado: com o
+  indice derrubado, o teste reprova.
+
+- **A marca d'agua so avanca DEPOIS de gravar**, e rodada que falha nao a move.
+  Se avancasse, a janela ficaria para tras e aqueles eventos nunca mais seriam
+  pedidos — com sintoma de silencio. Um bloco que falha aborta a rodada
+  inteira pelo mesmo motivo.
+
+- **Janela maxima de 6h e inicial de 1h.** A primeira protege a volta: 3 dias
+  fora nao viram um pedido de 72h de 403 aparelhos contra um servidor que
+  acabou de voltar. A segunda e o meio-termo entre nascer cego e alcancar todo
+  o passado de uma vez.
+
+- **`fila-plataforma` (2 min) e `sync-eventos` (15 min) nascem LIGADOS**, pela
+  regra do agendador: o primeiro so TERMINA o que a regua ou a tela ja
+  decidiram; o segundo so LE. Quinze minutos porque nada AGE sobre evento hoje,
+  e a marca d'agua garante que o atraso nao perde nada.
+
+- **`entrada.cadastros` repica so a partir do WORKER**, e nao da rota que o
+  admin clica. Ligar o worker e uma declaracao ("a plataforma manda nestes
+  campos"); um clique nao e. E o drenador confere a variavel de novo antes de
+  executar — repique nao pode reintroduzir pelas costas o que alguem desligou.
+
+- **O vigia ganhou `escrita_na_plataforma_perdida`.** Sem ele, a desistencia
+  depois de 5 tentativas seria silenciosa, e a fila teria trocado "a escrita se
+  perde no log" por "a escrita se perde na fila" — o mesmo defeito num lugar
+  mais arrumado. Janela de 7 dias: alarme que nunca zera leva os outros nove
+  para o lixo junto.
+
+- **O cabecalho de `schema.postgres.prisma` mentia.** Dizia "arquivo GERADO —
+  nao editar a mao", e rodar o gerador **APAGA** o que so existe la: conferido,
+  uma regeracao removeu o aviso sobre `users_email_lower_key` (indice em
+  expressao que o `db push` desfaz) e a nota sobre `trilha_de_auditoria.campos`.
+  Seguir a instrucao teria destruido documentacao. Corrigido para o que e
+  verdade hoje: mantido a mao, nos dois arquivos.
+
+- Suite: 105 arquivos, 1436 testes, verde. Lint: 0 erros, 206 avisos.
+
 ### v6.8.18 (2026-08-26) - Cliente anual recebe UMA fatura por ano, e cinco estavam marcados errado
 
 - **A DECISAO SAIU: cliente anual recebe uma fatura por ano** — e nao doze de

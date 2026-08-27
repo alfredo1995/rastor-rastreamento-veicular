@@ -464,6 +464,43 @@ const VERIFICACOES: Verificacao[] = [
       `Confira em Rastreamento > Mapa/Posicoes, coluna ULTIMA POSICAO: ou o equipamento ` +
       `parou (abrir OS de manutencao) ou o veiculo saiu de operacao e o cadastro nao acompanhou.`,
   },
+  {
+    nome: 'escrita_na_plataforma_perdida',
+    /**
+     * `aviso`: nada esta corrompido e o resto do sistema funciona. Mas a acao
+     * e humana e nao pode esperar, porque o desfecho tipico e um cliente que
+     * PAGOU e continua sem ver o proprio veiculo.
+     *
+     * ─── Por que esta verificacao existe ──────────────────────────────
+     * `fila_de_sincronizacao` (27/08/2026) insiste sozinha com a plataforma
+     * quando ela cai. Depois de 5 tentativas com backoff, ela desiste e marca
+     * a linha como `erro`.
+     *
+     * Sem esta verificacao, essa desistencia seria SILENCIOSA — uma linha num
+     * `logger.warn` que ninguem le e uma tabela que ninguem abre. A fila teria
+     * trocado "a escrita se perde no log" por "a escrita se perde na fila",
+     * que e o mesmo defeito num lugar mais arrumado.
+     *
+     * Conta so o que desistiu de vez. Item ainda pendente, mesmo com quatro
+     * falhas, e a fila funcionando: e para isso que o backoff existe.
+     */
+    gravidade: 'aviso',
+    contar: () =>
+      contarUm(prisma.$queryRaw<Array<{ n: bigint }>>`
+        SELECT COUNT(*) AS n
+        FROM fila_de_sincronizacao
+        WHERE status = 'erro'
+          -- Janela de sete dias: sem ela o numero so cresce, e alarme que
+          -- nunca zera e alarme que se aprende a ignorar — junto com os
+          -- outros nove, que e o estrago real.
+          AND updated_at > (NOW() AT TIME ZONE 'UTC') - INTERVAL '7 days'
+      `),
+    detalhe: (n) =>
+      `${n} escrita(s) na plataforma dadas por perdidas nos ultimos 7 dias, depois de esgotar as ` +
+      `tentativas. O caso que mais dói: cliente que pagou e continua suspenso. ` +
+      `Confira em fila_de_sincronizacao (status='erro'): a coluna 'erro' tem o motivo que a plataforma deu, ` +
+      `e 'operacao' + 'alvo' dizem o que precisa ser refeito a mao.`,
+  },
 ]
 
 /** Ultimo diagnostico, para a rota de saude nao ter de refazer as consultas. */

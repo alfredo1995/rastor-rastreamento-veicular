@@ -4,6 +4,84 @@ description: Estado da conversa, mudancas recentes, proximos passos pendentes. A
 type: project
 ---
 
+# Sessao 2026-08-27 - a conversa com a plataforma ganha memoria
+
+Pedido: fechar os dois itens `parcial` do bloco 1 do check-list da vistoria
+(sentido do fluxo unidirecional, e ausencia de fila de repique).
+
+## O que so ficou claro ao juntar os dois
+
+Eram descricoes diferentes da MESMA falta: **toda troca com a plataforma era
+sem memoria**. Deu certo, seguiu; deu errado, virou `logger.warn` e acabou.
+
+E ficou escondida por um motivo especifico: **para a posicao isso nao custa
+nada**. Posicao e ESTADO, a rodada seguinte e daqui a 120s e reconsulta tudo,
+o mapa se conserta sozinho. A auto-cura da leitura mascarava a fragilidade da
+escrita. Foi preciso perguntar "o que acontece se ISTO falhar?" recurso por
+recurso, em vez de olhar o modulo de sincronizacao como uma coisa so.
+
+## As duas decisoes que nao estavam no pedido
+
+**1. A recusa da trava NAO vai para a fila.** Ela chega com `http_code: 0` — a
+mesma cara de um timeout — e o caminho natural era classificar como repetivel.
+Seria o pior desfecho: com `TRACKING_SOMENTE_LEITURA=true` a fila acumularia
+bloqueios por semanas, e o dia de desligar a trava (item 5 do plano) desceria
+todo o passivo de uma vez sobre clientes reais. **Mesma armadilha do worker de
+faturas da v6.8.11, aplicada ao rastreamento.**
+
+**2. O comando ao rastreador fica FORA da fila.** `engineStop` corta motor.
+Repicar vinte minutos depois entrega o corte num instante que ninguem
+escolheu, com o carro possivelmente em movimento. Uma fila de retentativa
+"completa" seria perigosa — e por isso `DEVICE_COMANDO` nao existe em
+`OPERACOES`, com o motivo escrito nos dois arquivos.
+
+O padrao das duas: **a pergunta certa nao e "isto pode ser retentado?", e sim
+"o que acontece se for retentado no pior momento possivel?"**.
+
+## Tres coisas que a leitura do codigo revelou, e que a vistoria errou
+
+- **A exclusao de veiculo na plataforma NAO EXISTIA.** A vistoria a citou como
+  escrita existente ("bloqueio, exclusao de veiculo"). Era `TODO Lote 6`, e a
+  rota respondia *"Veiculo excluido do banco e plataforma."* com um
+  "(pendente Lote 6)" entre parenteses. Meses de operadores lendo sucesso.
+- **`tracking_events` nunca recebeu uma linha, e `TraccarService` nem tinha
+  metodo de eventos.** "O reprocessamento nao funciona para evento perdido"
+  era verdade de um jeito pior: o evento nao se perdia, ele nunca entrava.
+- **O cabecalho de `schema.postgres.prisma` mentia.** Dizia "arquivo GERADO —
+  nao editar a mao". Rodei o gerador para "fazer certo" e ele APAGOU
+  documentacao que so existia la (o aviso sobre `users_email_lower_key`, entre
+  outras). Revertido, e o cabecalho corrigido para o que e verdade.
+
+## O que a medicao contra producao mudou no desenho
+
+Sem os tres numeros abaixo, a ingestao de eventos teria nascido errada:
+
+- **`GET /api/reports/events` sem `deviceId` responde 200 com `[]`.** Nao e
+  400, nao e erro. A ingestao rodaria limpa todo dia sem gravar nada, e a
+  conclusao seria "a frota nao gera evento".
+- **3.644 eventos / 40 aparelhos / 24h** -> ~36.700/dia na frota de 403.
+- **76% sao `deviceOnline`/`deviceOffline`** — oscilacao de sinal, nao fato do
+  negocio. Dai a lista de PERMISSAO (nao de bloqueio), com contagem por tipo
+  na saida para tipo novo aparecer em vez de sumir.
+
+## Defeitos meus, achados na revisao antes de fechar
+
+- `BigInt(NaN)` LANCA. A conversao do id do evento estava antes da conferencia
+  de finitude: um id estranho derrubaria a rodada inteira, e a marca d'agua nao
+  avancaria — a rodada seguinte tropecaria no mesmo evento, para sempre.
+- `removerDaPlataforma` podia lancar DEPOIS de o veiculo ja ter sido apagado
+  do banco: 500 numa exclusao que aconteceu, operador tentando de novo e
+  recebendo "nao encontrado".
+
+## Estado
+
+Suite e lint conferidos no fim da sessao. `TRACKING_SOMENTE_LEITURA` continua
+`true` em producao — nada foi ligado la. Os itens 1 a 12 do plano da vistoria
+seguem todos em aberto: este trabalho fechou duas linhas do INVENTARIO, e nao
+um item do plano.
+
+---
+
 # Sessao 2026-08-25 (fim de tarde) - as 46 orfas, e a guarda cega pela terceira vez
 
 ## O ultimo achado do dia: `valor_mensal` guarda valor ANUAL

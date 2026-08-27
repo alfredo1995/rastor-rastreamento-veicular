@@ -1,5 +1,21 @@
-// ATENCAO: arquivo GERADO por tools/schema-to-postgres.mjs — nao editar a mao.
-// Fonte: prisma/schema.prisma (MariaDB). Regenerar apos qualquer mudanca la.
+// ATENCAO: este arquivo NASCEU de tools/schema-to-postgres.mjs, e HOJE E
+// MANTIDO A MAO, lado a lado com prisma/schema.prisma (MariaDB).
+//
+// NAO rode o gerador para "atualizar" este arquivo. Ele traduz o schema
+// MariaDB e escreve por cima, e por isso APAGA tudo que so existe aqui —
+// conferido em 27/08/2026: uma regeracao removeu, entre outros, o aviso sobre
+// `users_email_lower_key` (indice em expressao que o `prisma db push` desfaz,
+// e que e o unico registro de por que ele precisa ser reaplicado) e a nota que
+// explica por que `trilha_de_auditoria.campos` guarda NOME de campo e nunca
+// valor.
+//
+// O cabecalho anterior dizia "arquivo GERADO — nao editar a mao", e isso
+// deixou de ser verdade em algum momento sem ninguem corrigir a linha: o
+// arquivo versionado ja continha, antes desta mudanca, comentarios que o
+// gerador nao sabe produzir. Seguir a instrucao teria destruido documentacao.
+//
+// Mudanca de banco vai nos DOIS arquivos, a mao. O gerador segue util para
+// comecar um schema do zero, e so para isso.
 //
 // Convive com o schema MySQL durante a migracao: producao e o backend PHP
 // seguem em MariaDB ate o corte.
@@ -1516,9 +1532,83 @@ model tracking_events {
   descricao   String?   @db.Text
   data_hora   DateTime?
   created_at  DateTime?
+  /// O id do evento NA PLATAFORMA. E o que permite reler uma janela ja lida —
+  /// que e o que toda retentativa faz — sem gravar o mesmo alarme duas vezes.
+  ///
+  /// O indice que o garante e UNICO PARCIAL (`WHERE id_externo IS NOT NULL`) e
+  /// vive em prisma/sql/2026-08-27-fila-de-sincronizacao.sql: o Prisma 5 nao
+  /// expressa unicidade parcial, e um `@@unique` aqui proibiria mais de uma
+  /// linha SEM id externo — que e o caso de todo evento de outra origem.
+  id_externo  BigInt?
 
   @@index([tenant_id, vehicle_id])
+  /// A tela lista por data. O indice acima comeca por vehicle_id e nao ajuda a
+  /// ordenar; sem este, `ORDER BY` numa tabela que cresce alguns milhares de
+  /// linhas por dia vira varredura completa.
+  @@index([tenant_id, data_hora], map: "idx_tracking_events_data")
   @@map("tracking_events")
+}
+
+/// Caixa de saida (e de entrada) da conversa com a plataforma de rastreamento.
+///
+/// Existe porque essa conversa nao tinha memoria: deu errado, virava uma linha
+/// de log e acabava. Uma escrita perdida numa madrugada em que a plataforma
+/// recusa conexao — 211 vezes em 9h, medido em 27/08/2026 — nao era tentada de
+/// novo por ninguem, e a empresa ficava acreditando que tinha suspendido o
+/// servico de quem nao paga.
+///
+/// O motivo completo, inclusive por que a recusa da trava de somente leitura
+/// NAO entra aqui, esta em prisma/sql/2026-08-27-fila-de-sincronizacao.sql.
+model fila_de_sincronizacao {
+  id                BigInt    @id @default(autoincrement())
+  tenant_id         BigInt
+  /// `saida.*` o RASTOR fala; `entrada.*` o RASTOR pergunta.
+  operacao          String    @db.VarChar(40)
+  /// Id do aparelho na plataforma. `-` nas de entrada, que valem para a
+  /// empresa inteira — nunca NULL: NULL nao colide com NULL num indice unico,
+  /// e a dedupe deixaria de valer justo para as linhas que mais se repetem.
+  alvo              String    @default("-") @db.VarChar(120)
+  carga             String?   @db.Text
+  /// pendente | executando | concluido | erro
+  status            String    @default("pendente") @db.VarChar(20)
+  tentativas        Int       @default(0) @db.SmallInt
+  erro              String?   @db.Text
+  /// Nulo significa "pode ir agora".
+  proxima_tentativa DateTime?
+  origem            String?   @db.VarChar(60)
+  concluido_em      DateTime?
+  created_at        DateTime
+  updated_at        DateTime
+
+  /// ATENCAO: a dedupe — UNIQUE (tenant_id, operacao, alvo) sobre as linhas
+  /// VIVAS — NAO esta declarada aqui, e o `prisma db push` nao a cria. Ela e
+  /// parcial (`WHERE status IN ('pendente','executando')`), o Prisma 5 nao
+  /// expressa isso, e sem a clausula a unicidade passaria a significar "esta
+  /// operacao so pode acontecer uma vez na historia". Vive no delta, e
+  /// `prisma/sql/repetiveis/` e quem a reaplica depois de cada push.
+  @@index([tenant_id, status, proxima_tentativa], map: "idx_fila_sinc_fila")
+  @@index([status, proxima_tentativa], map: "idx_fila_sinc_status")
+  @@map("fila_de_sincronizacao")
+}
+
+/// Ate onde cada leitura incremental ja chegou.
+///
+/// Sem isto, "reprocessar" nao tem de onde recomecar: ou se rele uma janela
+/// fixa (e se perde o que for mais antigo que ela) ou se rele tudo — 36 mil
+/// eventos por dia na frota da APOLLOSAT, medido em 27/08/2026.
+model sync_marcas {
+  tenant_id     BigInt
+  /// 'eventos', e o que vier depois.
+  recurso       String    @db.VarChar(40)
+  ate           DateTime?
+  /// O maior id ja gravado. O tempo sozinho nao basta: dois eventos no mesmo
+  /// segundo fazem um corte `>` perder o segundo deles e um `>=` traze-lo
+  /// repetido.
+  ultimo_id     BigInt?
+  atualizado_em DateTime
+
+  @@id([tenant_id, recurso])
+  @@map("sync_marcas")
 }
 
 model tracking_commands {

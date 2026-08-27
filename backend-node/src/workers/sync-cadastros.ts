@@ -17,12 +17,30 @@
  * verdade destes campos, ninguem edita cadastro pelo RASTOR". Para quem opera
  * assim, e o certo — resolve cadastro desatualizado por esquecimento.
  * Detalhes do que e sobrescrito em `modules/sync/sync.cadastros.ts`.
+ *
+ * ─── O repique, e por que so a partir DAQUI ───────────────────────────
+ * Uma empresa que falha na rodada diaria vai para `fila_de_sincronizacao` e e
+ * retentada em minutos, em vez de esperar as proximas 24h — um timeout de dez
+ * segundos custava um dia inteiro de cadastro parado.
+ *
+ * O enfileiramento fica na varredura de TODAS as empresas, e nao em
+ * `sincronizarCadastrosDoTenant`, que e compartilhada com a rota
+ * `POST /sync/execute`. A diferenca importa: ligar este worker e uma
+ * declaracao da empresa ("a plataforma manda nestes campos, ninguem edita
+ * cadastro pelo RASTOR"). Um clique de admin na tela nao e essa declaracao —
+ * e um ato pontual, e transformar a falha dele numa rotina de fundo faria o
+ * sistema sobrescrever cadastro sem ninguem ter autorizado.
+ *
+ * Pelo mesmo motivo, o drenador confere a variavel de novo antes de executar:
+ * o repique nao pode reintroduzir pelas costas o que alguem acabou de
+ * desligar. Ver `workers/fila-plataforma.ts`.
  */
 
 import { prisma } from '../config/database.js'
 import { logger } from '../utils/logger.js'
 import { TraccarClientFactory } from '../services/tracking/traccar-client-factory.js'
 import { sincronizarCadastros, type ResultadoDosCadastros } from '../modules/sync/sync.cadastros.js'
+import { enfileirar, OPERACOES } from '../modules/sync/fila-de-repique.js'
 
 export interface ResultadoDaEmpresa {
   tenant_id: number
@@ -76,7 +94,11 @@ export async function sincronizarCadastrosDeTodosOsTenants(): Promise<ResultadoD
     // todas juntas so aumenta a chance de esbarrar no limite do outro lado.
     // eslint-disable-next-line no-await-in-loop
     const r = await sincronizarCadastrosDoTenant(Number(e.id))
-    if (r.erro) logger.warn({ tenant_id: r.tenant_id, erro: r.erro }, 'cadastros: empresa falhou')
+    if (r.erro) {
+      logger.warn({ tenant_id: r.tenant_id, erro: r.erro }, 'cadastros: empresa falhou')
+      // eslint-disable-next-line no-await-in-loop
+      await enfileirar({ tenantId: r.tenant_id, operacao: OPERACOES.CADASTROS, origem: 'worker:sync-cadastros' })
+    }
     resultados.push(r)
   }
   return resultados

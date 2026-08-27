@@ -32,6 +32,8 @@
 
 import { prisma } from '../../config/database.js'
 import { TraccarClientFactory } from '../../services/tracking/traccar-client-factory.js'
+import { enfileirarSeRepetivel, OPERACOES } from '../sync/fila-de-repique.js'
+import type { HttpClientResult } from '../../services/http-client.js'
 
 /**
  * Suspende ou reativa o rastreamento dos veiculos do cliente.
@@ -63,30 +65,80 @@ export async function blockClientDevices(
     log('Traccar nao configurado')
     return 'sem_integracao_traccar'
   }
-  let ok = 0
-  let fail = 0
-  // Recusa NOSSA, contada a parte de falha da plataforma. Sao coisas
-  // diferentes: uma e o servidor do cliente dizendo nao, a outra somos nos
-  // decidindo nao escrever. Somadas, viravam "Bloqueio falhou" na tela, e quem
-  // lesse iria procurar defeito na integracao — que esta perfeita.
-  let travado = 0
+  const contagem = { ok: 0, fail: 0, travado: 0 }
   for (const v of vehicles) {
     if (!v.id_traccar) continue
-    try {
-      const r = await svc.safeUpdateDeviceAttrs(String(v.id_traccar), { disabled: suspender })
-      if (r.success) { ok++; log(`device ${v.id_traccar} placa ${v.placa ?? '-'} disabled=${suspender}`) }
-      else if (String(r.error ?? '').includes('TRACKING_SOMENTE_LEITURA')) {
-        travado++
-        log(`device ${v.id_traccar} nao escrito: trava de somente leitura ligada`)
-      }
-      else { fail++; log(`device ${v.id_traccar} falha: ${r.error ?? r.http_code}`) }
-    } catch (e: unknown) {
-      fail++
-      const err = e as { message?: string }
-      log(`device ${v.id_traccar} excecao: ${err.message ?? '-'}`)
-    }
+    // eslint-disable-next-line no-await-in-loop
+    await umDispositivo({ svc, tenantId, v, suspender, log, contagem })
   }
-  return statusFinal({ ok, fail, travado, suspender })
+  return statusFinal({ ...contagem, suspender })
+}
+
+/** ok, falha da plataforma e recusa nossa — ver `statusFinal`. */
+interface Contagem { ok: number; fail: number; travado: number }
+
+/**
+ * Uma tentativa, num aparelho.
+ *
+ * Fora da funcao principal porque ela ja estava no teto de tamanho, e porque
+ * o que interessa aqui e a diferenca entre os tres desfechos.
+ *
+ * ─── O adiamento, que e novo ──────────────────────────────────────────
+ * Antes, uma falha da plataforma morria numa linha de log: o `disabled` nunca
+ * era aplicado e nada tentava de novo. Na madrugada de 27/08/2026 a plataforma
+ * recusou conexao 211 vezes em 9h — uma regua rodando ali teria registrado
+ * `rastreador_falha` para a base inteira e deixado todo mundo rastreado, com a
+ * empresa acreditando que suspendeu quem nao paga.
+ *
+ * Agora a intencao vai para `fila_de_sincronizacao` e um worker insiste com
+ * backoff. **O status devolvido nao muda por causa disso**: continua sendo
+ * falha, porque a suspensao de fato nao aconteceu. Trocar "falhou" por "vai
+ * tentar depois" em `dunning_executions` faria quem le o historico acreditar
+ * que o bloqueio saiu.
+ */
+async function umDispositivo(p: {
+  svc: { safeUpdateDeviceAttrs: (id: string, attrs: Record<string, unknown>) => Promise<HttpClientResult> }
+  tenantId: bigint
+  v: { placa: string | null; id_traccar: number | bigint | null }
+  suspender: boolean
+  log: (msg: string) => void
+  contagem: Contagem
+}): Promise<void> {
+  const { svc, tenantId, v, suspender, log, contagem } = p
+  const alvo = String(v.id_traccar)
+  try {
+    const r = await svc.safeUpdateDeviceAttrs(alvo, { disabled: suspender })
+    if (r.success) {
+      contagem.ok++
+      log(`device ${alvo} placa ${v.placa ?? '-'} disabled=${suspender}`)
+      return
+    }
+    // A trava e recusa NOSSA, e por isso nao vai para a fila: ela nao melhora
+    // com o tempo, e represar bloqueios faria o dia de desliga-la virar uma
+    // avalanche sobre clientes reais. Ver o cabecalho de `fila-de-repique.ts`.
+    if (String(r.error ?? '').includes('TRACKING_SOMENTE_LEITURA')) {
+      contagem.travado++
+      log(`device ${alvo} nao escrito: trava de somente leitura ligada`)
+      return
+    }
+    contagem.fail++
+    await enfileirarSeRepetivel(r, {
+      tenantId, operacao: OPERACOES.DEVICE_ATRIBUTOS, alvo,
+      carga: { disabled: suspender }, origem: 'regua-de-cobranca',
+    })
+    log(`device ${alvo} falha: ${r.error ?? r.http_code}`)
+  } catch (e: unknown) {
+    contagem.fail++
+    const err = e as { message?: string }
+    // Excecao aqui e sempre rede ou processo: `safeUpdateDeviceAttrs` devolve
+    // falha como dado e nao lanca por erro HTTP. Repetivel, entao.
+    await enfileirarSeRepetivel(
+      { success: false, http_code: 0, data: '', error: err.message ?? 'excecao' },
+      { tenantId, operacao: OPERACOES.DEVICE_ATRIBUTOS, alvo,
+        carga: { disabled: suspender }, origem: 'regua-de-cobranca' }
+    )
+    log(`device ${alvo} excecao: ${err.message ?? '-'}`)
+  }
 }
 
 /**

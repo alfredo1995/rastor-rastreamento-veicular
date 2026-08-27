@@ -155,6 +155,36 @@ const schema = z.object({
     .transform((v) => ['1', 'true', 'yes', 'on'].includes(v.toLowerCase())),
   WORKER_SYNC_POSICOES_SEGUNDOS: z.coerce.number().int().min(30).default(120),
 
+  // So LE a plataforma e grava numa tabela nossa. `tracking_events` estava em
+  // ZERO em 27/08/2026, com tela que a le desde a v6.8.6 e nada que a
+  // escrevesse — e tela de eventos vazia tem a cara de "nao houve evento".
+  // Vem ligado, como o job de posicoes.
+  WORKER_SYNC_EVENTOS: z
+    .string()
+    .default('true')
+    .transform((v) => ['1', 'true', 'yes', 'on'].includes(v.toLowerCase())),
+  // Quinze minutos: nada no sistema AGE sobre evento (nao ha alerta nem regra),
+  // a frota nao cabe numa URL so — sao ~6 requisicoes por rodada —, e a
+  // plataforma ja se mostrou saturada. A marca d'agua garante que o atraso nao
+  // perde nada. Ver `workers/sync-eventos.ts`.
+  WORKER_SYNC_EVENTOS_SEGUNDOS: z.coerce.number().int().min(60).default(900),
+
+  // Termina o que outra parte do sistema JA DECIDIU e nao conseguiu concluir —
+  // a escrita na plataforma que falhou porque ela estava fora. Nao decide nada
+  // por conta propria, e por isso vem ligado, como `fila-whatsapp`.
+  //
+  // E sobe INERTE em producao: com `TRACKING_SOMENTE_LEITURA` ligada nada e
+  // enfileirado (a recusa da trava nao gera repique — ver
+  // `modules/sync/fila-de-repique.ts`), entao a fila nasce e continua vazia.
+  WORKER_FILA_PLATAFORMA: z
+    .string()
+    .default('true')
+    .transform((v) => ['1', 'true', 'yes', 'on'].includes(v.toLowerCase())),
+  // Dois minutos. Quem manda no ritmo e o backoff de cada linha (1, 5, 20, 60
+  // min); o worker so olha se ha algo cuja hora chegou, numa consulta indexada
+  // que quase sempre volta vazia.
+  WORKER_FILA_PLATAFORMA_SEGUNDOS: z.coerce.number().int().min(30).default(120),
+
   // So CONTA linha: nao altera nada, nao chama ninguem de fora, e sem ele o
   // sistema volta a depender de alguem reparar por acaso. Vem ligado.
   WORKER_VIGIA: z
@@ -329,6 +359,10 @@ const decrypted = {
   WORKER_FILA_WHATSAPP_SEGUNDOS: process.env.WORKER_FILA_WHATSAPP_SEGUNDOS,
   WORKER_SYNC_POSICOES: process.env.WORKER_SYNC_POSICOES,
   WORKER_SYNC_POSICOES_SEGUNDOS: process.env.WORKER_SYNC_POSICOES_SEGUNDOS,
+  WORKER_SYNC_EVENTOS: process.env.WORKER_SYNC_EVENTOS,
+  WORKER_SYNC_EVENTOS_SEGUNDOS: process.env.WORKER_SYNC_EVENTOS_SEGUNDOS,
+  WORKER_FILA_PLATAFORMA: process.env.WORKER_FILA_PLATAFORMA,
+  WORKER_FILA_PLATAFORMA_SEGUNDOS: process.env.WORKER_FILA_PLATAFORMA_SEGUNDOS,
   WORKER_VIGIA: process.env.WORKER_VIGIA,
   WORKER_VIGIA_SEGUNDOS: process.env.WORKER_VIGIA_SEGUNDOS,
   VIGIA_TOKEN: process.env.VIGIA_TOKEN,
