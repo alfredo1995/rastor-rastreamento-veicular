@@ -335,7 +335,15 @@ rastor-v1/
 - **Veiculos:** vehicles (ano_fabricacao, ano_modelo, tipo_veiculo, combustivel, municipio, uf), vehicle_documents
 - **Dispositivos/Rastreadores:** device_models, devices, chips, device_assignments, fornecedores, apns, operadoras, pacotes_mb, tecnologias
 - **Rastreamento:** tracking_accounts, tracking_devices, last_positions, tracking_events, tracking_commands, sms_templates
-- **Tecnico:** plans, plan_vehicle, installers, service_orders, service_order_items, service_order_photos, service_order_checklists, technical_history
+- **Tecnico:** plans, plan_vehicle, installers, service_orders, service_order_items,
+  service_order_photos, service_order_checklists
+  - `technical_history` **nao existe** — estava listada aqui desde a v3.0 e nunca
+    foi criada, nem no schema nem no banco (conferido em 27/08/2026 nos dois).
+    O historico de troca de rastreador, chip e veiculo vive em
+    `device_assignments`: remover uma montagem e baixa logica
+    (`status='removido'` + `data_remocao`), entao a linha antiga fica.
+    Documentacao que promete tabela inexistente e pior que documentacao
+    ausente — manda procurar o que nao ha.
 - **Vendas:** sellers, seller_sales, seller_commissions
 - **Financeiro:** invoices, payments, subscriptions, payment_links, billing_providers, expenses, cashflow
 - **Rastreamento extra:** geofences, geofence_vehicles, position_history
@@ -370,6 +378,98 @@ rastor-v1/
 - **HTTP externo:** SEMPRE enviar header Accept: application/json em todas chamadas cURL
 
 ## Historico de Versoes
+
+### v6.8.20 (2026-08-27) - Quem e quem: IMEI, placa e CPF/CNPJ param de poder se repetir
+
+Em 76 tabelas, DUAS colunas de identidade tinham restricao no banco:
+`chips.iccid` e `users.email`. E nao havia duplicata nenhuma — a disciplina de
+codigo tinha funcionado por 403 veiculos e 110 clientes. **Estes indices sao o
+cinto para o dia em que ela falhar**, exatamente como as 14 chaves
+estrangeiras da v6.8.15, que tambem entraram com zero orfaos.
+
+- **NORMALIZADOS, e essa e a decisao que faz o indice valer alguma coisa.** Um
+  `UNIQUE (tenant_id, placa)` cru aceitaria, lado a lado, `ABC1234` /
+  `ABC-1234` / `abc1234`, e `12345678000100` ao lado de `12.345.678/0001-00`.
+  O banco os veria como valores diferentes, o duplicado entraria — **com a
+  agravante de agora existir uma restricao dando a impressao de que o assunto
+  estava resolvido.** Mesmo raciocinio do `LOWER(email)` da v6.4.0.
+
+- **POR EMPRESA.** Tres razoes, em ordem de peso: a mesma pessoa pode ser
+  cliente de duas empresas do sistema (ja decidido em `repetiveis/01`); a mesma
+  placa pode ser atendida por duas empresas durante uma troca de fornecedor; e
+  **unico global VAZA dado entre tenants** — bastaria tentar cadastrar CPFs
+  para descobrir quem e cliente de quem, sem nunca ter acesso ao dado. O preco,
+  dito na cara: o mesmo rastreador fisico pode existir em duas empresas.
+
+- **PARCIAIS**: 91 veiculos nao tem placa e 9 clientes nao tem documento
+  (conferido: NULL de verdade, nenhuma string vazia).
+
+- **`vehicles.id_traccar` entrou junto, e nao estava no pedido.** A duplicata
+  dele nao gera erro, gera SUMICO: `mapaDeVeiculos` monta um `Map` com o id da
+  plataforma como chave, e a segunda linha sobrescreve a primeira — um dos
+  veiculos para de receber posicao, sem log e sem alerta, com o mapa mostrando
+  a ultima posicao conhecida como se fosse atual.
+
+- **O QUE FICOU DE FORA, com motivo:** `chassi` (81 preenchidos, todos
+  distintos) e `renavam` (ZERO preenchidos) sao documentacao do veiculo, nao
+  chave operacional — nenhuma linha de codigo procura veiculo por eles.
+
+**O QUE A RESTRICAO QUEBRARIA SE ENTRASSE SOZINHA**
+
+- **P2002 nao era tratado, e viraria 500.** Quem repetisse uma placa leria
+  *"Estamos passando por uma instabilidade. Aguarde alguns instantes ou acione
+  o suporte tecnico."* — esperaria, tentaria de novo, e ligaria para o suporte
+  por causa de um campo repetido. Agora e 422 com o nome do campo, e **a
+  mensagem avisa que pontuacao nao separa um registro do outro**: a pessoa
+  digita `ABC-1234`, recebe "ja existe", e vai encontrar `ABC1234` na lista —
+  um texto diferente do que digitou.
+
+- **E o catalogo de mensagens nasceu errado.** A primeira versao indexava pelo
+  NOME do indice. Medido contra o erro REAL, o PostgreSQL nao manda o nome:
+  manda a DEFINICAO da expressao, quebrada nas virgulas dela propria —
+  `["tenant_id", "upper(regexp_replace(placa::text", "'[^A-Za-z0-9]'::text",
+  ...]`. Nenhum pedaco e `uk_vehicles_placa`, e toda violacao cairia na frase
+  generica. **Um teste com alvo sintetico teria passado verde e embarcado uma
+  mensagem que ninguem veria** — pegou porque o teste provoca a violacao de
+  verdade, inserindo duas vezes no banco.
+
+- **A SINCRONIZACAO PERDERIA A LEVA INTEIRA.** `gravarClientes` e
+  `gravarDispositivos` percorrem tudo dentro de UMA transacao, e no PostgreSQL
+  um erro dentro dela a ABORTA. Bastaria a plataforma ter dois aparelhos com a
+  mesma placa para os 403 veiculos nao gravarem nada — todo dia, ate alguem
+  corrigir do outro lado. E o cenario e comum: na troca de rastreador, o
+  aparelho novo costuma ser cadastrado antes de o antigo sair.
+  `conflito-de-identidade.ts` detecta ANTES da escrita e grava o registro SEM o
+  campo em conflito, contando quantos foram. **Nao e invencao:
+  `chips_linha_em_conflito` ja fazia isso, e o comentario dele ja dizia, desde
+  antes, que era "o que torna seguro por um indice unico depois".**
+  Exercitado: com a guarda desligada, a transacao estoura.
+
+- **A importacao em lote ja estava certa** — normaliza placa e documento antes
+  de conferir. O IMEI nao normalizava e passou a normalizar, e a mensagem de
+  erro por linha deixou de ser o texto cru do Prisma (que imprime a expressao
+  do indice em pedacos) para ser a frase que o operador entende.
+
+- **Dois fixtures antigos reprovaram, e estavam ERRADOS.**
+  `vehicles.incompleto.test.ts` criava SEIS veiculos com a placa `AAA1A11` na
+  mesma empresa, e `privacidade.module.test.ts` criava varios titulares com o
+  MESMO CPF — num teste de LGPD. Os dois codificavam um estado que o sistema
+  nao deve permitir, e passavam porque nada no banco impedia. Corrigida a
+  preparacao, nao a regra: qual placa cada linha tem e irrelevante para o que
+  aqueles testes afirmam.
+
+- **Guardas exercitadas contra o defeito:** com o indice trocado pelo CRU, dois
+  testes reprovam (o de definicao e o de comportamento); com a guarda da
+  sincronizacao desligada, a transacao cai. E o `repetivel/06` foi conferido
+  restaurando os indices que um `db push` removeria.
+
+- **O gemeo MariaDB foi RODADO**, e nao deduzido: nao ha indice funcional nem
+  parcial nesse dialeto, entao a normalizacao vive numa coluna gerada
+  `PERSISTENT` que fica NULA quando nao ha valor util. Testado num banco de
+  rascunho no proprio container — `abc-1234` recusado como duplicata de
+  `ABC1234`, dois nulos convivendo, mesma placa em outra empresa aceita.
+
+- Zero duplicatas em producao, conferido com o predicado EXATO de cada indice.
 
 ### v6.8.19 (2026-08-27) - A conversa com a plataforma ganha memoria, e o evento passa a existir
 
