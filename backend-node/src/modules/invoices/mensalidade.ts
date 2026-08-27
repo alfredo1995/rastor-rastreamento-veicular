@@ -148,14 +148,41 @@ interface PlacaAtivada {
  * montado, a segunda que o servico comecou a valer. Equipamento em comodato
  * aguardando assinatura satisfaz a primeira e nao a segunda.
  */
-async function placasAtivadas(tenantId: bigint, clientId: bigint): Promise<PlacaAtivada[]> {
+async function placasAtivadas(
+  tenantId: bigint, clientId: bigint, inicioDoPeriodo: Date
+): Promise<PlacaAtivada[]> {
   return prisma.$queryRaw<PlacaAtivada[]>`
     SELECT v.id AS vehicle_id, v.placa, da.ativado_em,
-           p.nome AS plano_nome, p.valor AS plano_valor
+           p.nome AS plano_nome,
+           COALESCE(r.valor_novo, p.valor) AS plano_valor
       FROM device_assignments da
       JOIN vehicles v ON v.id = da.vehicle_id
       LEFT JOIN plan_vehicle pv ON pv.vehicle_id = v.id AND pv.tenant_id = ${tenantId}
       LEFT JOIN plans p ON p.id = pv.plan_id AND p.tenant_id = ${tenantId}
+      -- O REAJUSTE ANUAL (clausula 12.3), quando ja houve.
+      --
+      -- A condicao e "vigencia <= inicio do periodo": vale o preco que estava
+      -- em vigor no COMECO da competencia. Um reajuste que passa a valer no
+      -- dia 10 entra na fatura do mes SEGUINTE, e nao no meio desta.
+      --
+      -- (Sem crase neste bloco de proposito: ele vive dentro de um template
+      --  literal do JavaScript, e uma crase aqui fecharia a consulta no meio.
+      --  Custou um erro de sintaxe para descobrir.)
+      --
+      -- E a escolha mais facil de explicar ao cliente ("seu reajuste comeca na
+      -- proxima fatura") e a unica que nao produz uma mensalidade partida em
+      -- dois precos — que, somada ao pro rata, daria um numero que ninguem
+      -- conferiria a mao.
+      --
+      -- Sem reajuste, o valor e o do plano: o COALESCE mantem o caminho antigo
+      -- intacto para as placas que nunca fizeram aniversario.
+      LEFT JOIN LATERAL (
+        SELECT valor_novo FROM reajustes
+         WHERE tenant_id = da.tenant_id
+           AND vehicle_id = da.vehicle_id
+           AND vigencia <= ${inicioDoPeriodo}
+         ORDER BY vigencia DESC LIMIT 1
+      ) r ON TRUE
      WHERE da.tenant_id = ${tenantId}
        AND da.status = 'ativo'
        AND da.ativado_em IS NOT NULL
@@ -178,7 +205,7 @@ export async function calcularMensalidade(
   periodo: Periodo
 ): Promise<Mensalidade> {
   const diasDoPeriodo = diasEntre(periodo.inicio, periodo.fim)
-  const placas = await placasAtivadas(BigInt(tenantId), cliente.id)
+  const placas = await placasAtivadas(BigInt(tenantId), cliente.id, periodo.inicio)
 
   // O ELO QUE FALTAVA. Sem esta linha, cliente com valor cadastrado e nenhuma
   // placa no ar recebia fatura — cobranca por um servico que nao esta sendo

@@ -63,6 +63,7 @@ import { integrationsRouter } from './modules/integrations/integrations.routes.j
 import { reportsRouter } from './modules/reports/reports.routes.js'
 import { bulkImportRouter } from './modules/bulk-import/bulk-import.routes.js'
 import { payoutsRouter } from './modules/payouts/payouts.routes.js'
+import { reajusteRouter } from './modules/reajuste/reajuste.routes.js'
 import { leadsRouter } from './modules/leads/leads.routes.js'
 import { dunningRouter } from './modules/dunning/dunning.routes.js'
 import { agendaRouter } from './modules/agenda/agenda.routes.js'
@@ -191,6 +192,7 @@ export function createApp(): express.Express {
   api.use(integrationsRouter)         // /integrations + /test (admin)
   api.use(reportsRouter)              // /reports/{financial,sellers,installations,clients}
   api.use(payoutsRouter)              // /payouts (Fechamentos vendedores/tecnicos)
+  api.use(reajusteRouter)             // /reajustes, /indices (clausula 12.3)
   api.use(leadsRouter)                // /leads (funil de vendas / pipeline)
   api.use(dunningRouter)              // /dunning (regua de cobranca)
   api.use(agendaRouter)               // /agenda (agenda + roteirizacao tecnicos)

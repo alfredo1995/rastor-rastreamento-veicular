@@ -1991,3 +1991,67 @@ model job_runs {
   @@index([nome, concluido_em])
   @@map("job_runs")
 }
+
+// ============================================================
+// REAJUSTE ANUAL (clausula 12.3 do contrato)
+// ============================================================
+
+/// A variacao mensal de um indice economico.
+///
+/// SEM `tenant_id` de proposito: o IPCA e nacional. Uma copia por empresa
+/// permitiria que duas empresas discordassem sobre quanto o IPCA variou em
+/// marco, e o indice deixaria de ser o que o contrato promete — "indice
+/// oficial" — para virar opiniao de quem digitou.
+model indices_economicos {
+  id           BigInt    @id @default(autoincrement())
+  /// `ipca` hoje. A coluna existe porque a clausula 12.3 preve substituicao
+  /// ("ou, na sua extincao, por indice oficial que o substitua").
+  indice       String    @db.VarChar(20)
+  /// Primeiro dia do mes de competencia. Dia fixo em 1 para o mes ser chave.
+  competencia  DateTime  @db.Date
+  /// Variacao do MES, em pontos percentuais. 0.44 significa 0,44%.
+  /// Pode ser negativa: deflacao existe, e o contrato nao a exclui.
+  variacao_pct Decimal   @db.Decimal(8, 4)
+  fonte        String?   @db.VarChar(255)
+  created_at   DateTime?
+  updated_at   DateTime?
+
+  @@unique([indice, competencia], map: "uk_indice_competencia")
+  @@map("indices_economicos")
+}
+
+/// Um reajuste APLICADO a uma placa.
+///
+/// E historico, e nao configuracao: cada linha guarda de quanto para quanto, em
+/// que data, por qual fator e com base em que janela. Aumento de preco e
+/// exatamente o que o cliente contesta, e "o sistema calculou" nao e resposta —
+/// tem de dar para refazer a conta anos depois.
+///
+/// O valor VIGENTE de uma placa e o `valor_novo` do reajuste mais recente dela.
+/// Guardar o valor final, e nao so o fator, evita que a fatura dependa de
+/// remultiplicar N fatores toda vez — e de o resultado mudar por arredondamento
+/// conforme a ordem.
+model reajustes {
+  id             BigInt    @id @default(autoincrement())
+  tenant_id      BigInt
+  vehicle_id     BigInt
+  /// O aniversario que este reajuste atende — a data em que ele passou a valer.
+  vigencia       DateTime  @db.Date
+  /// Janela do indice usada, para a conta ser refazivel.
+  janela_inicio  DateTime  @db.Date
+  janela_fim     DateTime  @db.Date
+  indice         String    @db.VarChar(20)
+  /// Acumulado da janela, em pontos percentuais.
+  variacao_pct   Decimal   @db.Decimal(8, 4)
+  valor_anterior Decimal   @db.Decimal(10, 2)
+  valor_novo     Decimal   @db.Decimal(10, 2)
+  usuario_id     BigInt?
+  observacao     String?   @db.Text
+  created_at     DateTime?
+
+  /// Um reajuste por placa por aniversario. Aplicar duas vezes o mesmo
+  /// aniversario dobraria o aumento, e o cliente pagaria por um erro de clique.
+  @@unique([tenant_id, vehicle_id, vigencia], map: "uk_reajuste_placa_vigencia")
+  @@index([tenant_id, vehicle_id])
+  @@map("reajustes")
+}

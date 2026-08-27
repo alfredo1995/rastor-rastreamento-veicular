@@ -140,6 +140,7 @@ const tenantSections = [
       { path: '/billing/asaas', icon: 'AS', label: 'Cobrança Asaas' },
       { path: '/fiscal', icon: 'NF', label: 'Nota Fiscal' },
       { path: '/dunning', icon: 'RC', label: 'Régua de Cobrança' },
+      { path: '/reajustes', icon: 'RJ', label: 'Reajuste Anual' },
       { path: '/expenses', icon: 'DE', label: 'Despesas' },
       { path: '/cashflow', icon: 'FC', label: 'Fluxo de Caixa' },
     ]
