@@ -166,12 +166,38 @@ reportsRouter.get('/reports/installations', requireProfile('admin', 'supervisor'
       ORDER BY total DESC
     `
 
+    /**
+     * Por PONTO, atribuido pela coluna — e nao pelo nome dentro do endereco.
+     *
+     * ─── O que esta consulta fazia ate 27/08/2026 ──────────────────────
+     *
+     *     LEFT JOIN service_orders so
+     *       ON UPPER(so.endereco) LIKE UPPER(CONCAT('%', ip.nome, '%'))
+     *
+     * Procurava o NOME do ponto dentro do endereco digitado a mao. Um ponto
+     * chamado "CENTRO" recebia toda ordem cujo endereco contivesse a palavra;
+     * um ponto cujo nome ninguem digitou igual (acento incluido) nao recebia
+     * nenhuma; e a MESMA ordem contava para dois pontos se os dois nomes
+     * aparecessem no texto.
+     *
+     * Pior: sendo LEFT JOIN sobre LIKE, ordem nao atribuida simplesmente SUMIA
+     * da conta — o relatorio parecia completo. E como `valor_por_instalacao`
+     * existe, o ponto e pago por instalacao: era um relatorio de DINHEIRO
+     * decidido por semelhanca de texto.
+     *
+     * ─── Sem retorno a heuristica, nem como reserva ────────────────────
+     *
+     * Um `COALESCE(coluna, LIKE)` misturaria atribuicao ESCOLHIDA com
+     * atribuicao ADIVINHADA e mostraria as duas do mesmo jeito, que e o pior
+     * dos mundos. Ordem sem ponto aparece como SEM PONTO, em linha propria:
+     * "nao sei" e uma resposta melhor que um palpite bem formatado.
+     */
     const por_ponto = await prisma.$queryRaw`
       SELECT ip.id, ip.nome, ip.cidade,
              COUNT(so.id) AS total_os,
              SUM(CASE WHEN so.status = 'concluida' THEN 1 ELSE 0 END) AS concluidas
       FROM installation_points ip
-      LEFT JOIN service_orders so ON UPPER(so.endereco) LIKE UPPER(CONCAT('%', ip.nome, '%'))
+      LEFT JOIN service_orders so ON so.installation_point_id = ip.id
         AND so.tenant_id = ip.tenant_id
         AND so.created_at BETWEEN ${dataDe} AND ${dataAte}
       WHERE ip.tenant_id = ${tenantId} AND ip.status = 'ativo'
@@ -179,7 +205,39 @@ reportsRouter.get('/reports/installations', requireProfile('admin', 'supervisor'
       ORDER BY total_os DESC
     `
 
-    success(res, { periodo, por_instalador, por_tipo, por_ponto })
+    // As ordens que NAO tem ponto. Sem esta linha, a soma das anteriores
+    // parece o total do periodo e nao e — foi assim que a heuristica escondeu
+    // tudo o que ela nao casou.
+    const semPontoRows = await prisma.$queryRaw<Array<{ total: bigint; concluidas: bigint }>>`
+      SELECT COUNT(*) AS total,
+             SUM(CASE WHEN status = 'concluida' THEN 1 ELSE 0 END) AS concluidas
+      FROM service_orders
+      WHERE tenant_id = ${tenantId}
+        AND installation_point_id IS NULL
+        AND created_at BETWEEN ${dataDe} AND ${dataAte}
+    `
+    const sem_ponto = {
+      total_os: Number(semPontoRows[0]?.total ?? 0),
+      concluidas: Number(semPontoRows[0]?.concluidas ?? 0),
+    }
+
+    // Por VENDEDOR da ordem — quem vendeu ESTE servico, que pode nao ser quem
+    // vendeu o cliente. Ver prisma/sql/2026-08-27-os-ponto-e-vendedor.sql.
+    const por_vendedor = await prisma.$queryRaw`
+      SELECT s.id, s.nome,
+             COUNT(so.id) AS total_os,
+             SUM(CASE WHEN so.status = 'concluida' THEN 1 ELSE 0 END) AS concluidas,
+             COALESCE(SUM(CASE WHEN so.status = 'concluida' THEN so.valor ELSE 0 END), 0) AS valor_concluido
+      FROM sellers s
+      LEFT JOIN service_orders so ON so.seller_id = s.id
+        AND so.tenant_id = s.tenant_id
+        AND so.created_at BETWEEN ${dataDe} AND ${dataAte}
+      WHERE s.tenant_id = ${tenantId} AND s.status = 'ativo'
+      GROUP BY s.id, s.nome
+      ORDER BY total_os DESC
+    `
+
+    success(res, { periodo, por_instalador, por_tipo, por_ponto, sem_ponto, por_vendedor })
   } catch (e) { next(e) }
 })
 

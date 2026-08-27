@@ -39,6 +39,12 @@ const createSchema = z.object({
   vehicle_id: z.coerce.number().int().positive().optional().nullable(),
   device_id: z.coerce.number().int().positive().optional().nullable(),
   installer_id: z.coerce.number().int().positive().optional().nullable(),
+  // Onde o servico foi prestado, e quem vendeu. Os dois sao opcionais: ordem
+  // aberta a mao nao tem venda, e servico na casa do cliente nao tem ponto.
+  // Forcar um valor produziria atribuicao inventada — que e o defeito que a
+  // coluna corrige. Ver prisma/sql/2026-08-27-os-ponto-e-vendedor.sql.
+  installation_point_id: z.coerce.number().int().positive().optional().nullable(),
+  seller_id: z.coerce.number().int().positive().optional().nullable(),
   endereco: z.string().max(255).optional().nullable(),
   valor: z.coerce.number().nonnegative().optional().nullable(),
   data_agendada: z.string().optional().nullable(),

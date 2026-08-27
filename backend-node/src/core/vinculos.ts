@@ -93,3 +93,55 @@ export async function exigirChipDoTenant(
   })
   await exigir(!!achou, 'Chip')
 }
+
+/** Veiculo do proprio tenant. */
+export async function exigirVeiculoDoTenant(
+  vehicleId: number | bigint | null | undefined,
+  tenantId: number | bigint
+): Promise<void> {
+  if (vehicleId === null || vehicleId === undefined) return
+  const achou = await prisma.vehicles.findFirst({
+    where: { id: BigInt(vehicleId), tenant_id: BigInt(tenantId) },
+    select: { id: true },
+  })
+  await exigir(!!achou, 'Veiculo')
+}
+
+/** Instalador do proprio tenant. */
+export async function exigirInstaladorDoTenant(
+  installerId: number | bigint | null | undefined,
+  tenantId: number | bigint
+): Promise<void> {
+  if (installerId === null || installerId === undefined) return
+  const achou = await prisma.installers.findFirst({
+    where: { id: BigInt(installerId), tenant_id: BigInt(tenantId) },
+    select: { id: true },
+  })
+  await exigir(!!achou, 'Instalador')
+}
+
+/** Vendedor do proprio tenant. */
+export async function exigirVendedorDoTenant(
+  sellerId: number | bigint | null | undefined,
+  tenantId: number | bigint
+): Promise<void> {
+  if (sellerId === null || sellerId === undefined) return
+  const achou = await prisma.sellers.findFirst({
+    where: { id: BigInt(sellerId), tenant_id: BigInt(tenantId) },
+    select: { id: true },
+  })
+  await exigir(!!achou, 'Vendedor')
+}
+
+/** Ponto de instalacao do proprio tenant. */
+export async function exigirPontoDeInstalacaoDoTenant(
+  pontoId: number | bigint | null | undefined,
+  tenantId: number | bigint
+): Promise<void> {
+  if (pontoId === null || pontoId === undefined) return
+  const achou = await prisma.installation_points.findFirst({
+    where: { id: BigInt(pontoId), tenant_id: BigInt(tenantId) },
+    select: { id: true },
+  })
+  await exigir(!!achou, 'Ponto de instalacao')
+}

@@ -4,6 +4,73 @@ description: Estado da conversa, mudancas recentes, proximos passos pendentes. A
 type: project
 ---
 
+# Sessao 2026-08-27 (parte 6) - "nenhuma linha le" era a premissa errada
+
+Pedido: item 7 do plano — ligar a OS ao ponto de instalacao e ao vendedor.
+
+## O item descrevia uma AUSENCIA; o que havia era coisa pior
+
+O texto dizia: "sem elas, `installation_points` segue sendo cadastro sem
+consequencia — hoje nenhuma linha de codigo a le". Fui conferir antes de
+escrever, como sempre. **Uma linha le**, no relatorio de instalacoes:
+
+    LEFT JOIN service_orders so
+      ON UPPER(so.endereco) LIKE UPPER(CONCAT('%', ip.nome, '%'))
+
+Ou seja, atribui a ordem ao ponto procurando o NOME do ponto dentro do endereco
+que alguem digitou a mao.
+
+Nao ler seria melhor. Um cadastro sem leitor e obviamente inutil; um leitor que
+adivinha produz numeros que parecem apurados. E como `valor_por_instalacao`
+existe, o ponto e pago por instalacao: era um relatorio de DINHEIRO decidido
+por semelhanca de texto.
+
+**Regra:** "isto nao e usado" e uma afirmacao a conferir, nao a aceitar. Duas
+vezes hoje o item subestimou o problema (a impressao do contrato que nao tinha
+onde ser conferida, e agora isto).
+
+## Zero linhas foi o que tornou a troca possivel
+
+`service_orders` esta em zero. Trocar heuristica por coluna custou nada. Depois
+de a empresa operar, seria preciso reatribuir ordens ja feitas sem ter como
+saber quais o LIKE tinha acertado — e ninguem faz isso, entao a heuristica
+ficaria para sempre.
+
+## Reserva que adivinha e pior que resposta ausente
+
+Cogitei `COALESCE(coluna, LIKE)` para as ordens antigas. Errado: misturaria
+atribuicao ESCOLHIDA com ADIVINHADA e mostraria as duas do mesmo jeito. Ordem
+sem ponto passou a aparecer em `sem_ponto`, em linha propria.
+
+## O oitavo vazamento, achado por consequencia
+
+Ia validar as duas colunas novas. Ao fazer isso, ficaria estranho: tres colunas
+antigas (`client_id`, `vehicle_id`, `installer_id`) chegam pelo CORPO sem
+checagem de empresa, e `list()` devolve `installer_nome` resolvido por JOIN.
+E o oraculo enumeravel que `core/vinculos.ts` descreve em sete modulos — este
+era o oitavo, vivo, e ninguem tinha visto.
+
+**Nao da para entregar a metade validada.** As cinco passaram a ser conferidas.
+
+## O teste pegou um defeito MEU
+
+Corrigi `coerceFKs` para nulo LIMPAR o vinculo (antes o nulo era descartado, e
+escolher "nenhum" na tela nao limpava nada). A primeira versao apagava TUDO: o
+laco percorre todas as chaves, e campo ausente e `undefined`, que `== null` e
+verdadeiro. Uma edicao de observacao apagaria cliente, veiculo, instalador,
+ponto e vendedor.
+
+O `delete` antigo tornava isso inofensivo por acidente. Ao mudar o significado
+do nulo, o acidente deixou de proteger. Quem pegou foi o teste "campo ausente
+nao apaga o que estava la" — escrito porque a distincao entre AUSENTE e NULO
+era o ponto da correcao, e nao para pegar este erro especifico.
+
+## Estado
+
+Restam sete dos doze itens.
+
+---
+
 # Sessao 2026-08-27 (parte 5) - a decisao estava certa; faltava o que a pagava
 
 Pedido: o item `parcial` do armazenamento do PDF do contrato.

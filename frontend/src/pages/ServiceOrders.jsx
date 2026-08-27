@@ -71,6 +71,8 @@ const FORM_VAZIO = {
   client_id: '',
   vehicle_id: '',
   installer_id: '',
+  installation_point_id: '',
+  seller_id: '',
   endereco: '',
   valor: '',
   data_agendada: '',
@@ -96,6 +98,8 @@ export default function ServiceOrders() {
   const [clientes, setClientes] = useState([])
   const [veiculos, setVeiculos] = useState([])
   const [instaladores, setInstaladores] = useState([])
+  const [pontos, setPontos] = useState([])
+  const [vendedores, setVendedores] = useState([])
 
   const avisar = useCallback((m) => { setToast(m); setTimeout(() => setToast(''), 3200) }, [])
 
@@ -120,14 +124,18 @@ export default function ServiceOrders() {
   useEffect(() => {
     void (async () => {
       try {
-        const [c, v, i] = await Promise.all([
+        const [c, v, i, p, s] = await Promise.all([
           carregarTodos('/clients'),
           carregarTodos('/vehicles'),
           carregarTodos('/installers'),
+          carregarTodos('/installation-points'),
+          carregarTodos('/sellers'),
         ])
         setClientes(c)
         setVeiculos(v)
         setInstaladores(i)
+        setPontos(p)
+        setVendedores(s)
       } catch { avisar('Não foi possível carregar os cadastros dos seletores.') }
 
       // Separado do resto de propósito: uma falha aqui não pode derrubar os
@@ -164,6 +172,33 @@ export default function ServiceOrders() {
     () => instaladores.map((i) => ({ valor: i.id, rotulo: i.nome, detalhe: i.telefone || '' })),
     [instaladores]
   )
+  const opcoesDePonto = useMemo(
+    () => pontos.map((p) => ({
+      valor: p.id,
+      rotulo: p.nome,
+      detalhe: [p.cidade, p.estado].filter(Boolean).join('/') || p.endereco || '',
+    })),
+    [pontos]
+  )
+  const opcoesDeVendedor = useMemo(
+    () => vendedores.map((s) => ({ valor: s.id, rotulo: s.nome, detalhe: s.cidade || '' })),
+    [vendedores]
+  )
+
+  /**
+   * O vendedor do CLIENTE, quando existe — usado só para pré-selecionar.
+   *
+   * `clients.vendedor_id` guarda um **usuário**, e o vendedor que recebe é uma
+   * linha de `sellers` (que pode não ter conta no painel). A ponte é
+   * `sellers.user_id`, e ela pode não existir: nesse caso não há sugestão, e o
+   * campo fica em branco em vez de apontar para alguém errado.
+   */
+  const vendedorDoCliente = useCallback((clientId) => {
+    const cliente = clientes.find((c) => String(c.id) === String(clientId))
+    if (!cliente?.vendedor_id) return ''
+    const s = vendedores.find((x) => x.user_id && String(x.user_id) === String(cliente.vendedor_id))
+    return s ? s.id : ''
+  }, [clientes, vendedores])
 
   async function salvar(evento) {
     evento.preventDefault()
@@ -174,6 +209,8 @@ export default function ServiceOrders() {
         client_id: Number(form.client_id),
         vehicle_id: form.vehicle_id ? Number(form.vehicle_id) : null,
         installer_id: form.installer_id ? Number(form.installer_id) : null,
+        installation_point_id: form.installation_point_id ? Number(form.installation_point_id) : null,
+        seller_id: form.seller_id ? Number(form.seller_id) : null,
         endereco: form.endereco || null,
         valor: form.valor === '' ? null : Number(form.valor),
         data_agendada: form.data_agendada || null,
@@ -288,6 +325,8 @@ export default function ServiceOrders() {
                           client_id: o.client_id ?? '',
                           vehicle_id: o.vehicle_id ?? '',
                           installer_id: o.installer_id ?? '',
+                          installation_point_id: o.installation_point_id ?? '',
+                          seller_id: o.seller_id ?? '',
                           endereco: o.endereco ?? '',
                           valor: o.valor ?? '',
                           data_agendada: (o.data_agendada ?? '').slice(0, 10),
@@ -341,7 +380,17 @@ export default function ServiceOrders() {
                   obrigatorio
                   itens={opcoesDeCliente}
                   valor={form.client_id}
-                  aoEscolher={(v) => setForm({ ...form, client_id: v, vehicle_id: '' })}
+                  aoEscolher={(v) => setForm({
+                    ...form,
+                    client_id: v,
+                    vehicle_id: '',
+                    // Sugestão visível, e não herança silenciosa: quem vendeu o
+                    // CLIENTE costuma ser quem vendeu este serviço, mas uma
+                    // segunda placa dois anos depois pode ser de outra pessoa —
+                    // e comissão é dinheiro. Só sugere quando o campo ainda
+                    // está vazio, para não desfazer uma escolha já feita.
+                    seller_id: form.seller_id || vendedorDoCliente(v),
+                  })}
                   placeholder="Digite o nome ou o CPF/CNPJ"
                 />
               </Campo>
@@ -367,6 +416,41 @@ export default function ServiceOrders() {
                   valor={form.installer_id}
                   aoEscolher={(v) => setForm({ ...form, installer_id: v })}
                   placeholder="Digite o nome do instalador"
+                />
+              </Campo>
+
+              <Campo rotulo="Ponto de instalação" ajuda={
+                pontos.length === 0
+                  ? 'Nenhum ponto cadastrado — em Cadastros › Pontos Instalação.'
+                  : 'Deixe em branco quando o serviço for feito no cliente.'
+              }>
+                <SeletorComBusca
+                  itens={opcoesDePonto}
+                  valor={form.installation_point_id}
+                  aoEscolher={(v) => {
+                    const p = pontos.find((x) => String(x.id) === String(v))
+                    setForm({
+                      ...form,
+                      installation_point_id: v,
+                      // O endereço vem do ponto quando ainda está em branco.
+                      // Escolher o ponto e digitar o endereço à mão eram duas
+                      // tarefas para o mesmo fato — e era do texto digitado que
+                      // o relatório tentava adivinhar o ponto até 27/08/2026.
+                      endereco: form.endereco || p?.endereco || '',
+                    })
+                  }}
+                  placeholder="Digite o nome do ponto"
+                  vazio="Nenhum ponto cadastrado"
+                />
+              </Campo>
+
+              <Campo rotulo="Vendedor" ajuda="Quem vendeu ESTE serviço — pode não ser quem vendeu o cliente.">
+                <SeletorComBusca
+                  itens={opcoesDeVendedor}
+                  valor={form.seller_id}
+                  aoEscolher={(v) => setForm({ ...form, seller_id: v })}
+                  placeholder="Digite o nome do vendedor"
+                  vazio="Nenhum vendedor cadastrado"
                 />
               </Campo>
 

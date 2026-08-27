@@ -379,6 +379,92 @@ rastor-v1/
 
 ## Historico de Versoes
 
+### v6.8.25 (2026-08-27) - Onde o servico foi feito, e quem vendeu
+
+O item da vistoria pedia "duas colunas em `service_orders`", dizendo que
+`installation_points` era "cadastro sem consequencia — hoje nenhuma linha de
+codigo a le". **Le. E le por adivinhacao.**
+
+- **O relatorio de instalacoes atribuia a ordem ao ponto procurando o NOME do
+  ponto DENTRO do endereco digitado a mao:**
+
+      LEFT JOIN service_orders so
+        ON UPPER(so.endereco) LIKE UPPER(CONCAT('%', ip.nome, '%'))
+
+  Ponto chamado "CENTRO" recebia toda ordem cujo endereco contivesse a palavra;
+  ponto cujo nome ninguem digitou igual — acento incluido — nao recebia
+  nenhuma; e a MESMA ordem contava para DOIS pontos se os dois nomes
+  aparecessem no texto.
+
+- **E o que nao casava SUMIA.** Sendo LEFT JOIN sobre LIKE, ordem nao atribuida
+  nao aparecia como "sem ponto": desaparecia da conta, e a soma das linhas
+  passava por total do periodo. **Como `installation_points.valor_por_instalacao`
+  existe, isto e um relatorio de DINHEIRO decidido por semelhanca de texto.**
+
+- **Hoje custa zero, e e exatamente por isso que a hora e agora**:
+  `service_orders` esta em ZERO (medido). Trocar a heuristica depois de a
+  empresa operar exigiria reatribuir ordens ja feitas, sem ter como saber quais
+  o LIKE tinha acertado.
+
+- **SEM retorno a heuristica, nem como reserva.** Um `COALESCE(coluna, LIKE)`
+  misturaria atribuicao ESCOLHIDA com ADIVINHADA e mostraria as duas igual.
+  Ordem sem ponto agora aparece em `sem_ponto`, em linha propria: "nao sei" e
+  resposta melhor que palpite bem formatado.
+
+- **`seller_id` aponta para `sellers`, e nao para `users`** — ao contrario de
+  `clients.vendedor_id`, que obriga o relatorio a fazer
+  `LEFT JOIN clients c ON c.vendedor_id = s.user_id`. Duas razoes: quem RECEBE
+  e o vendedor (`seller_commissions` e `payouts` operam sobre `sellers.id`), e
+  `sellers.user_id` e NULO — vendedor sem conta no painel existe e nao seria
+  representavel como usuario.
+
+- **A coluna do vendedor na OS nao duplica a do cliente.**
+  `clients.vendedor_id` diz quem vendeu o CLIENTE; um servico prestado dois
+  anos depois pode ter sido vendido por outra pessoa. Herdar em silencio
+  pagaria comissao a quem nao vendeu aquilo. **A TELA sugere** o vendedor do
+  cliente ja preenchido e editavel — o valor gravado e sempre um que alguem viu
+  e aceitou, que e o oposto exato do LIKE, onde ninguem escolheu nada.
+
+- **O endereco passa a vir do PONTO** quando ainda esta em branco. Escolher o
+  ponto e digitar o endereco eram duas tarefas para o mesmo fato — e era do
+  texto digitado que o relatorio tentava adivinhar.
+
+**O OITAVO VAZAMENTO, ACHADO DE PASSAGEM**
+
+- `core/vinculos.ts` documenta sete modulos em que o id vindo do CORPO era
+  gravado sem checagem de empresa, e a listagem depois resolvia o nome por
+  `LEFT JOIN` — "um oraculo de nome e e-mail, enumeravel id por id". **Ordens
+  de servico eram o oitavo, e estava vivo:** `list()` faz
+  `LEFT JOIN installers i ON i.id = so.installer_id` e devolve `installer_nome`.
+  `client_id` e `vehicle_id` idem.
+
+- Apareceu porque validar so as DUAS colunas novas, ao lado de tres antigas sem
+  validacao nenhuma, seria indefensavel. `exigirVinculosDoTenant` cobre as
+  cinco, na criacao E na edicao. Exercitado: desligada, cinco testes reprovam.
+
+**O DEFEITO QUE O PROPRIO TESTE PEGOU**
+
+- `coerceFKs` DESCARTAVA a chave quando o valor era nulo, e a tela manda sempre
+  a chave (`seller_id: form.seller_id ? Number(...) : null`). Escolher "nenhum"
+  salvava sem erro e o vendedor anterior continuava na ordem — atribuindo a
+  venda a quem ja tinha sido tirado dela. Nulo passou a LIMPAR.
+
+- **E a primeira versao dessa correcao apagava tudo.** O laco percorre todas as
+  chaves estrangeiras, entao campo AUSENTE (`undefined == null`) tambem virava
+  nulo: uma edicao de observacao apagaria cliente, veiculo, instalador, ponto e
+  vendedor de uma vez. O `delete` antigo tornava isso inofensivo por acidente;
+  ao fazer o nulo limpar, deixou de ser. Pego pelo teste "campo ausente nao
+  apaga o que estava la", que existia justamente para separar as duas coisas.
+
+- **FK `SET NULL` nas duas**: as telas APAGAM vendedor e ponto hoje
+  (`DELETE /sellers/:id` e `DELETE /installation-points/:id` funcionam), entao
+  RESTRICT quebraria fluxo que roda; e a OS e o registro de um trabalho que
+  ACONTECEU — apagar um cadastro nao pode apagar a prova de que o tecnico foi
+  ate o cliente. Mesmo raciocinio do `contract_id`.
+
+- Exercitado: com o `LIKE` de volta no relatorio, dois testes reprovam.
+
+
 ### v6.8.24 (2026-08-27) - A impressao do contrato passa a poder ser conferida
 
 Item da vistoria: "Armazenamento — o PDF nao e guardado, e regerado a cada

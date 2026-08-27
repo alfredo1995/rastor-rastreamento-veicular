@@ -18,12 +18,23 @@ import {
 import { ativarPelaConclusaoDaOs } from './ativacao-comercial.js'
 import { exigeMontagem } from './tipo-de-servico.catalogo.js'
 import { type Geolocalizacao } from './geolocalizacao.js'
+import {
+  exigirClienteDoTenant,
+  exigirVeiculoDoTenant,
+  exigirInstaladorDoTenant,
+  exigirVendedorDoTenant,
+  exigirPontoDeInstalacaoDoTenant,
+} from '../../core/vinculos.js'
 
 const FILLABLE = [
   'tipo_servico', 'client_id', 'vehicle_id', 'device_id', 'installer_id',
   // O contrato que originou a ordem. Nulo em ordem aberta a mao — que segue
   // sendo caso legitimo (manutencao, retirada, correcao administrativa).
   'contract_id',
+  // Onde o servico foi prestado, e quem vendeu. Ate 27/08/2026 o relatorio
+  // atribuia a ordem ao ponto procurando o NOME dele dentro de `endereco`.
+  // Ver prisma/sql/2026-08-27-os-ponto-e-vendedor.sql.
+  'installation_point_id', 'seller_id',
   'endereco', 'valor', 'data_agendada', 'descricao_problema', 'observacoes',
 ] as const
 const UPDATABLE = [...FILLABLE, 'status'] as const
@@ -34,18 +45,73 @@ function pick<K extends string>(input: Record<string, unknown>, fields: readonly
   return out
 }
 
+const CHAVES_ESTRANGEIRAS = [
+  'client_id', 'vehicle_id', 'device_id', 'installer_id', 'contract_id',
+  'installation_point_id', 'seller_id',
+] as const
+
 function coerceFKs(data: Record<string, unknown>): void {
-  for (const f of ['client_id', 'vehicle_id', 'device_id', 'installer_id', 'contract_id']) {
+  for (const f of CHAVES_ESTRANGEIRAS) {
+    // AUSENTE nao e nulo, e a diferenca e o que separa "nao mexer" de
+    // "limpar". Sem esta linha, o laco percorre todas as chaves e grava nulo
+    // nas que nem vieram no corpo — uma edicao de observacao apagaria cliente,
+    // veiculo, instalador, ponto e vendedor de uma vez. Antes o `delete` de
+    // valor nulo tornava isso inofensivo por acidente; ao fazer o nulo LIMPAR,
+    // deixou de ser. Ha teste so para isto.
+    if (!(f in data)) continue
     const v = data[f]
     if (v != null && v !== '' && typeof v !== 'bigint') {
       data[f] = BigInt(v as string | number)
     } else if (v == null || v === '') {
-      delete data[f]
+      // NULO EXPLICITO LIMPA o vinculo, e ate 27/08/2026 ele era descartado.
+      //
+      // A tela manda SEMPRE a chave (`installer_id: form.installer_id ?
+      // Number(...) : null`), entao apagar o campo aqui tornava impossivel
+      // desatribuir: quem escolhesse "nenhum" via a tela salvar sem erro e o
+      // tecnico anterior continuava na ordem. Distinguir "ausente" de "nulo"
+      // ja e trabalho do `pick`, que so copia a chave que veio no corpo — e o
+      // unico chamador interno (`os-da-assinatura`) omite por espalhamento,
+      // nunca manda nulo. Ver o teste em service-orders.vinculos.test.ts.
+      data[f] = null
     }
   }
   if (data.data_agendada && typeof data.data_agendada === 'string') {
     data.data_agendada = new Date(data.data_agendada)
   }
+}
+
+/**
+ * Toda chave estrangeira que veio do CORPO pertence a esta empresa?
+ *
+ * ─── Por que passou a existir aqui ───────────────────────────────────
+ *
+ * `core/vinculos.ts` documenta sete modulos em que o mesmo defeito apareceu:
+ * a rota confere que o REGISTRO e do tenant, grava o id que veio no corpo sem
+ * conferir nada, e a listagem depois resolve o nome por `LEFT JOIN`. Isso
+ * transforma a tela num oraculo enumeravel de nome e telefone de outra
+ * empresa.
+ *
+ * Ordens de servico eram o OITAVO caso, e ninguem tinha notado: `list()` faz
+ * `LEFT JOIN installers i ON i.id = so.installer_id` e devolve `installer_nome`
+ * — bastava gravar o id de um instalador alheio e abrir a listagem.
+ *
+ * Descoberto ao acrescentar `seller_id` e `installation_point_id`: validar so
+ * as duas novas ao lado de tres antigas sem validacao seria indefensavel.
+ *
+ * Nulo passa em todas: o vinculo e opcional, e limpar e caso legitimo.
+ */
+async function exigirVinculosDoTenant(
+  data: Record<string, unknown>,
+  tenantId: number
+): Promise<void> {
+  const id = (f: string): bigint | null => (data[f] as bigint | null | undefined) ?? null
+  await Promise.all([
+    exigirClienteDoTenant(id('client_id'), tenantId),
+    exigirVeiculoDoTenant(id('vehicle_id'), tenantId),
+    exigirInstaladorDoTenant(id('installer_id'), tenantId),
+    exigirVendedorDoTenant(id('seller_id'), tenantId),
+    exigirPontoDeInstalacaoDoTenant(id('installation_point_id'), tenantId),
+  ])
 }
 
 export interface ListParams {
@@ -85,11 +151,16 @@ export async function list(p: ListParams) {
     prisma.$queryRaw`
       SELECT so.*, c.nome AS client_nome,
              v.placa AS vehicle_placa, v.modelo AS vehicle_modelo,
-             i.nome AS installer_nome
+             i.nome AS installer_nome,
+             ip.nome AS ponto_nome, s.nome AS seller_nome
       FROM service_orders so
       LEFT JOIN clients c ON c.id = so.client_id
       LEFT JOIN vehicles v ON v.id = so.vehicle_id
       LEFT JOIN installers i ON i.id = so.installer_id
+      -- Pelo ID, e nao pelo nome dentro do endereco: era assim que o
+      -- relatorio adivinhava o ponto ate 27/08/2026.
+      LEFT JOIN installation_points ip ON ip.id = so.installation_point_id
+      LEFT JOIN sellers s ON s.id = so.seller_id
       WHERE so.tenant_id = ${tid} ${filterSearch} ${filterStatus} ${filterTipo} ${filterClient}
       ORDER BY so.created_at DESC
       LIMIT ${p.per_page} OFFSET ${(p.page - 1) * p.per_page}
@@ -169,6 +240,7 @@ export async function create(input: Record<string, unknown>, tenantId: number) {
 
   const data = pick(input, FILLABLE)
   coerceFKs(data)
+  await exigirVinculosDoTenant(data, tenantId)
 
   // Sem data marcada, a ordem nasce com o prazo de atendimento da empresa.
   // Antes ficava sem data nenhuma, e some da agenda do tecnico — que filtra
@@ -207,6 +279,7 @@ export async function update(id: number, tenantId: number, input: Record<string,
   await findOrFail(id, tenantId)
   const data = pick(input, UPDATABLE)
   coerceFKs(data)
+  await exigirVinculosDoTenant(data, tenantId)
   return prisma.service_orders.update({
     where: { id: BigInt(id) },
     data: { ...data, updated_at: new Date() } as Prisma.service_ordersUncheckedUpdateInput,

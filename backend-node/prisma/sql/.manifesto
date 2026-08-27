@@ -1,8 +1,8 @@
+# Conferido por src/config/portabilidade.test.ts.
 # Lista dos deltas que o repositorio conhece, um por linha.
 # O deploy apaga do servidor todo .sql desta pasta que NAO esteja aqui —
 # `tar -x` nunca apaga, e delta orfao continua sendo executado pelo
 # migrador. Ver deploy/vps/deploy.sh, passo 0.
-# Conferido por src/config/portabilidade.test.ts.
 2026-08-13-indices-last-positions.sql
 2026-08-17-devices-campos-plataforma.sql
 2026-08-17-espelho-plataforma.sql
@@ -27,26 +27,27 @@
 2026-08-21-vehicles-indices-em-duplicidade.sql
 2026-08-25-trilha-de-auditoria-mariadb.sql
 2026-08-25-trilha-de-auditoria.sql
-antes-do-push/01-vehicles-sem-placa-deixa-de-ser-gerada.sql
-antes-do-push/02-precos-unico-de-referencia.sql
-repetiveis/01-email-sem-diferenciar-maiuscula.sql
-repetiveis/02-vehicles-sem-placa.sql
-repetiveis/03-chaves-estrangeiras.sql
-repetiveis/04-chaves-estrangeiras-do-fluxo.sql
 2026-08-26-ativacao-comercial.sql
+2026-08-26-fluxo-de-ponta-a-ponta.sql
 2026-08-26-geolocalizacao-da-os.sql
 2026-08-26-periodicidade-mensal-corrigida.sql
-antes-do-push/03-plan-vehicle-uma-placa-um-plano.sql
-repetiveis/05-dedupe-da-fila-e-dos-eventos.sql
-repetiveis/06-unicidade-de-identidade.sql
-repetiveis/07-uma-resposta-por-item-por-momento.sql
-2026-08-26-fluxo-de-ponta-a-ponta.sql
-2026-08-26-regua-status-que-nao-cabia.sql
 2026-08-26-regua-status-que-nao-cabia-mariadb.sql
+2026-08-26-regua-status-que-nao-cabia.sql
 2026-08-27-checklist-antes-e-depois-mariadb.sql
 2026-08-27-checklist-antes-e-depois.sql
 2026-08-27-fila-de-sincronizacao-mariadb.sql
 2026-08-27-fila-de-sincronizacao.sql
 2026-08-27-impressao-do-contrato.sql
+2026-08-27-os-ponto-e-vendedor.sql
 2026-08-27-unicidade-de-identidade-mariadb.sql
 2026-08-27-unicidade-de-identidade.sql
+antes-do-push/01-vehicles-sem-placa-deixa-de-ser-gerada.sql
+antes-do-push/02-precos-unico-de-referencia.sql
+antes-do-push/03-plan-vehicle-uma-placa-um-plano.sql
+repetiveis/01-email-sem-diferenciar-maiuscula.sql
+repetiveis/02-vehicles-sem-placa.sql
+repetiveis/03-chaves-estrangeiras.sql
+repetiveis/04-chaves-estrangeiras-do-fluxo.sql
+repetiveis/05-dedupe-da-fila-e-dos-eventos.sql
+repetiveis/06-unicidade-de-identidade.sql
+repetiveis/07-uma-resposta-por-item-por-momento.sql

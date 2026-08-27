@@ -176,6 +176,11 @@ function InstallationsView({ d }) {
   const pi = (d.por_instalador || []).map(r => ({ ...r, total_os: Number(r.total_os ?? 0), concluidas: Number(r.concluidas ?? 0), pendentes: Number(r.pendentes ?? 0), valor_total: Number(r.valor_total ?? 0) }))
   const pt = (d.por_tipo || []).map(r => ({ ...r, total: Number(r.total ?? 0), concluidas: Number(r.concluidas ?? 0), valor_total: Number(r.valor_total ?? 0) }))
   const pp = (d.por_ponto || []).map(r => ({ ...r, total_os: Number(r.total_os ?? 0), concluidas: Number(r.concluidas ?? 0) }))
+  const pv = (d.por_vendedor || []).map(r => ({ ...r, total_os: Number(r.total_os ?? 0), concluidas: Number(r.concluidas ?? 0), valor_concluido: Number(r.valor_concluido ?? 0) }))
+  // As ordens sem ponto. Até 27/08/2026 o relatório atribuía o ponto pelo nome
+  // dentro do endereço digitado: o que não casava sumia da conta, e a soma das
+  // linhas parecia o total do período sem ser.
+  const semPonto = Number(d.sem_ponto?.total_os ?? 0)
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -248,6 +253,37 @@ function InstallationsView({ d }) {
               ))}</tbody>
             </table>
           )}
+          {semPonto > 0 && (
+            <div style={{ marginTop: 10, fontSize: 12, color: 'var(--color-text-secondary)' }}>
+              {fmtNum(semPonto)} ordem(ns) sem ponto de instalação no período — feitas no
+              cliente, ou abertas antes de o ponto ser informado. Elas não estão nas linhas acima.
+            </div>
+          )}
+        </div>
+
+        <div style={card}>
+          <div style={cardTitle}>Por Vendedor da OS</div>
+          {pv.length === 0 ? <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Sem vendedores cadastrados</div> : (
+            <table style={tableStyle}>
+              <thead><tr>
+                <th style={thStyle}>Vendedor</th>
+                <th style={{ ...thStyle, textAlign: 'right' }}>OS</th>
+                <th style={{ ...thStyle, textAlign: 'right' }}>Conc.</th>
+                <th style={{ ...thStyle, textAlign: 'right' }}>Valor</th>
+              </tr></thead>
+              <tbody>{pv.map(r => (
+                <tr key={r.id}>
+                  <td style={tdStyle}>{r.nome}</td>
+                  <td style={{ ...tdStyle, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{fmtNum(r.total_os)}</td>
+                  <td style={{ ...tdStyle, textAlign: 'right', color: '#34C759', fontVariantNumeric: 'tabular-nums' }}>{fmtNum(r.concluidas)}</td>
+                  <td style={{ ...tdStyle, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{fmtBRL(r.valor_concluido)}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+          )}
+          {/* Quem vendeu ESTE serviço, e não quem vendeu o cliente. São
+              perguntas diferentes: a segunda placa pode ter sido vendida por
+              outra pessoa, e comissão é dinheiro. */}
         </div>
       </div>
     </div>

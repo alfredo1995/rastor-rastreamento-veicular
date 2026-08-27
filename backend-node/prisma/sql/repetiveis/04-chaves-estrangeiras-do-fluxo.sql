@@ -35,6 +35,17 @@
 --     A linha so existe para dar preco a uma placa. Sem a placa ela e lixo, e
 --     lixo com preco dentro e pior que lixo: a fatura soma o que encontra.
 --
+--   service_orders.installation_point_id -> installation_points ... SET NULL
+--   service_orders.seller_id -> sellers .............. SET NULL
+--     As duas telas APAGAM (`DELETE /sellers/:id` e
+--     `DELETE /installation-points/:id` existem e funcionam hoje), entao
+--     RESTRICT quebraria fluxo que roda. E a ordem de servico e o registro de
+--     um trabalho que ACONTECEU: apagar o cadastro do vendedor nao pode apagar
+--     a prova de que o tecnico foi ate o cliente. Mesmo raciocinio do
+--     `contract_id` acima. O preco, dito na cara: a OS perde de quem era a
+--     venda. Quem PAGOU ja esta guardado em `seller_commissions` e em
+--     `payouts`, que tem chave propria — a OS nao e o registro do pagamento.
+--
 --   plan_vehicle.client_id -> clients ................ RESTRICT
 --   plan_vehicle.plan_id   -> plans .................. RESTRICT
 --     As duas envolvem DINHEIRO. Na pratica nenhuma dispara: cliente o sistema
@@ -53,6 +64,8 @@ BEGIN
     SELECT * FROM (VALUES
       -- filho,                coluna,              pai,               acao
       ('service_orders',      'contract_id',       'contracts',       'SET NULL'),
+      ('service_orders',      'installation_point_id', 'installation_points', 'SET NULL'),
+      ('service_orders',      'seller_id',         'sellers',         'SET NULL'),
       ('device_assignments',  'service_order_id',  'service_orders',  'SET NULL'),
       ('plan_vehicle',        'vehicle_id',        'vehicles',        'CASCADE'),
       ('plan_vehicle',        'client_id',         'clients',         'RESTRICT'),

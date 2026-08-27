@@ -756,6 +756,18 @@ model service_orders {
   client_id            BigInt?   @db.UnsignedBigInt
   vehicle_id           BigInt?   @db.UnsignedBigInt
   device_id            BigInt?   @db.UnsignedBigInt
+  /// Onde o servico foi prestado, e quem vendeu. Ver
+  /// prisma/sql/2026-08-27-os-ponto-e-vendedor.sql.
+  ///
+  /// O ponto ja era cadastro, e o relatorio de instalacoes o atribuia
+  /// procurando o NOME do ponto dentro de `endereco`, que e texto livre —
+  /// "CENTRO" casava com todo endereco que contivesse a palavra.
+  ///
+  /// `seller_id` aponta para `sellers` (quem RECEBE comissao), e NAO para
+  /// `users` como faz `clients.vendedor_id`: vendedor sem conta no painel
+  /// existe, e `seller_commissions`/`payouts` operam sobre `sellers.id`.
+  installation_point_id BigInt?   @db.UnsignedBigInt
+  seller_id            BigInt?   @db.UnsignedBigInt
   installer_id         BigInt?   @db.UnsignedBigInt
   endereco             String?   @db.VarChar(255)
   valor                Decimal?  @db.Decimal(10, 2)
@@ -776,6 +788,8 @@ model service_orders {
   updated_at           DateTime?
 
   @@index([tenant_id])
+  @@index([tenant_id, installation_point_id])
+  @@index([tenant_id, seller_id])
   @@map("service_orders")
 }
 
