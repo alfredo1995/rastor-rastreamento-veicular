@@ -469,7 +469,11 @@ estrangeiras da v6.8.15, que tambem entraram com zero orfaos.
   rascunho no proprio container — `abc-1234` recusado como duplicata de
   `ABC1234`, dois nulos convivendo, mesma placa em outra empresa aceita.
 
-- Zero duplicatas em producao, conferido com o predicado EXATO de cada indice.
+- **Zero duplicatas em producao, conferido com o predicado EXATO de cada
+  indice** — e os quatro `CREATE UNIQUE INDEX` foram ENSAIADOS sobre os dados
+  reais dentro de uma transacao com `ROLLBACK`, antes de valer.
+
+- Suite: 107 arquivos, 1460 testes, verde. Lint: 0 erros, 204 avisos.
 
 ### v6.8.19 (2026-08-27) - A conversa com a plataforma ganha memoria, e o evento passa a existir
 
