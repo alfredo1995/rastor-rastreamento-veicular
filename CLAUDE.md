@@ -379,6 +379,64 @@ rastor-v1/
 
 ## Historico de Versoes
 
+### v6.8.24 (2026-08-27) - A impressao do contrato passa a poder ser conferida
+
+Item da vistoria: "Armazenamento — o PDF nao e guardado, e regerado a cada
+pedido. Decisao registrada: `contracts.conteudo` ja e a copia congelada, e
+guardar o PDF criaria uma segunda verdade."
+
+- **A decisao esta certa e continua de pe.** O que estava pela metade era o que
+  a PAGA. A v6.8.16 escreveu, ao justificar nao guardar o arquivo: *"o rodape
+  carrega a impressao SHA-256 do conteudo: qualquer copia do documento se prova
+  vinda do mesmo texto (...) E o que se cita numa disputa."*
+
+- **E nao havia como conferir.** Medido antes de escrever qualquer linha:
+  nenhuma rota, publica ou autenticada, aceitava um hash. Quem recebia o
+  contrato via, no rodape de TODA pagina, um hexadecimal sem lugar nenhum onde
+  checa-lo — **decoracao, e nao prova**. O preco da decisao vinha sendo pago sem
+  que o beneficio existisse.
+
+- **A regra que faz disto uma prova**: `contracts.impressao` e um INDICE, e nao
+  a resposta. A conferencia acha o candidato pela coluna, **RECALCULA** o
+  SHA-256 de `conteudo`, e so entao confirma. Coluna adulterada, defasada ou
+  preenchida a mao produz "nao confere" — nunca uma confirmacao falsa. Isso
+  preserva a decisao de 26/08: a verdade continua sendo o texto congelado, e a
+  coluna so diz por onde procurar. Exercitado: com o recalculo removido, dois
+  testes reprovam.
+
+- **Aceita o codigo CURTO.** O rodape imprime 16 caracteres em toda pagina e os
+  64 completos so no bloco de assinatura — decisao da v6.8.16, pelo motivo
+  certo ("pagina solta de contrato circula"). Quem tem uma folha tem 16. Exigir
+  os 64 faria o rodape continuar sem servir para nada.
+
+- **A rota e PUBLICA, e tinha de ser.** Ela existe para quem NAO tem acesso ao
+  painel: o cliente, o advogado do outro lado, o juiz. Com login, a impressao
+  seguiria sem ter onde ser conferida.
+
+- **Confirmar nao e divulgar.** Nome e CPF saem mascarados (`J*** D* S****`,
+  `***.456.***-**`) e o conteudo do contrato nao sai. Quem tem o documento ja
+  leu tudo e usa o mascarado para reconhecer; quem so recebeu a impressao
+  encaminhada nao fica sabendo quem assinou. E a resposta e **sempre 200**,
+  inclusive quando nao confere: 404 diferenciaria "nao existe" de "existe e nao
+  bate", que e informacao sobre documento alheio.
+
+- **O PDF passou a dizer ONDE se confere**, no bloco de assinatura, com
+  endereco montado por `APP_URL`. Sem isso a pagina existiria e ninguem saberia
+  que existe — e o hexadecimal continuaria mudo.
+
+- **Pagina publica `/portal/conferir`**, com e sem o codigo no caminho: o
+  endereco impresso e o sem codigo (quem tem papel digita); o com codigo serve
+  a quem recebeu o PDF e pode clicar.
+
+- Limite proprio de rota publica (20 a cada 5 min): 16 hexadecimais sao 64
+  bits e adivinhar e inviavel, mas o limite tira ate a tentativa.
+
+- Medido: ZERO contratos em producao — a coluna nao converte nada hoje.
+  Contrato antigo sem impressao continua valendo e gerando PDF; so nao e
+  encontrado pela conferencia. Preencher para tras seria escrita em massa sobre
+  documento assinado, e isso nao se faz de passagem numa migracao.
+
+
 ### v6.8.22 (2026-08-27) - Migracao passa a existir, e a troca de equipamento parava de faturar
 
 A vistoria pedia um item: "tipo migracao de OS nao e reconhecido". Medindo, o

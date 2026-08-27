@@ -37,6 +37,7 @@ import Settings from './pages/Settings'
 import Auditoria from './pages/Auditoria'
 import Privacidade from './pages/Privacidade'
 import FaturaPublica from './pages/FaturaPublica'
+import ConferirContrato from './pages/ConferirContrato'
 import Integrations from './pages/Integrations'
 import Migration from './pages/Migration'
 import Sync from './pages/Sync'
@@ -93,6 +94,11 @@ export default function App() {
           existia e o link apontava para a API, que responde JSON. */}
       <Route path="/portal/contrato/:token" element={<AssinarContrato />} />
       <Route path="/portal/fatura/:token" element={<FaturaPublica />} />
+      {/* Conferencia de contrato: publica, e com o codigo opcional no caminho.
+          O endereco SEM o codigo vai impresso no PDF (quem tem papel digita);
+          o COM codigo serve para quem recebeu o PDF e pode clicar. */}
+      <Route path="/portal/conferir" element={<ConferirContrato />} />
+      <Route path="/portal/conferir/:impressao" element={<ConferirContrato />} />
 
       <Route path="/" element={
         <PrivateRoute><Layout /></PrivateRoute>

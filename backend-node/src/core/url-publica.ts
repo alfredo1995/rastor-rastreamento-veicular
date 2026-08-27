@@ -75,3 +75,14 @@ export const linkDeIndicacao = (codigo: string) => urlPublica(`/portal/indique/$
  * Agora aponta para a pagina publica do painel, que consome essa mesma API.
  */
 export const linkDeAssinatura = (token: string) => urlPublica(`/portal/contrato/${token}`)
+
+/**
+ * A pagina onde qualquer pessoa confere um contrato pela impressao do rodape.
+ *
+ * Vai IMPRESSA no proprio PDF: sem o endereco, o hexadecimal do rodape e um
+ * numero que ninguem sabe onde checar — que foi exatamente o estado ate
+ * 27/08/2026. Quem recebe o documento por e-mail ou em papel precisa
+ * conseguir conferir sem ter acesso ao painel.
+ */
+export const linkDeConferencia = (impressao?: string) =>
+  urlPublica(impressao ? `/portal/conferir/${impressao}` : '/portal/conferir')

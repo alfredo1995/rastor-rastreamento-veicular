@@ -50,6 +50,15 @@ export interface DadosDoContrato {
   assinatura_nome?: string | null
   assinatura_cpf?: string | null
   assinatura_ip?: string | null
+  /**
+   * Onde qualquer pessoa confere esta impressao. Impresso no bloco de
+   * assinatura.
+   *
+   * Sem ele o rodape carrega um hexadecimal que ninguem sabe onde checar — e a
+   * impressao era justamente o que pagava a decisao de NAO guardar o PDF.
+   * Opcional para o renderizador seguir testavel sem ambiente configurado.
+   */
+  url_de_conferencia?: string | null
 }
 
 const MARGEM = 50
@@ -232,6 +241,30 @@ function quebrarSePreciso(doc: Doc, espaco: number): void {
  * sai dizendo que nao foi assinado. Um PDF que se cala sobre isso seria
  * indistinguivel do assinado, e e a diferenca que importa.
  */
+/**
+ * O que o bloco de aceite registra, em ordem.
+ *
+ * Separado de `blocoDeAssinatura` porque aquela funcao ja estava no teto de
+ * complexidade e porque estas linhas sao o CONTEUDO da prova — o que se le
+ * numa disputa — enquanto la em cima esta so o desenho.
+ */
+function linhasDoAceite(dados: DadosDoContrato): Array<[string, string]> {
+  const linhas: Array<[string, string]> = [
+    ['Assinado por', dados.assinatura_nome ?? '-'],
+    ['CPF informado', dados.assinatura_cpf ?? '-'],
+    ['Data e hora', dados.assinado_em!.toISOString().replace('T', ' ').slice(0, 19) + ' (UTC)'],
+    ['Endereco de origem', dados.assinatura_ip ?? '-'],
+    ['Impressao do conteudo (SHA-256)', impressaoDoConteudo(dados.conteudo)],
+  ]
+  // O endereco vem de quem chama, e nao de `url-publica` importada aqui: este
+  // modulo e so o renderizador, e segue testavel sem ambiente configurado.
+  // Sem ele, a impressao acima e um hexadecimal que ninguem sabe onde conferir.
+  if (dados.url_de_conferencia) {
+    linhas.push(['Confira este documento em', dados.url_de_conferencia])
+  }
+  return linhas
+}
+
 function blocoDeAssinatura(doc: Doc, dados: DadosDoContrato): void {
   quebrarSePreciso(doc, 150)
   doc.moveDown(1.2)
@@ -253,14 +286,7 @@ function blocoDeAssinatura(doc: Doc, dados: DadosDoContrato): void {
     return
   }
 
-  const linhas: Array<[string, string]> = [
-    ['Assinado por', dados.assinatura_nome ?? '-'],
-    ['CPF informado', dados.assinatura_cpf ?? '-'],
-    ['Data e hora', dados.assinado_em!.toISOString().replace('T', ' ').slice(0, 19) + ' (UTC)'],
-    ['Endereco de origem', dados.assinatura_ip ?? '-'],
-    ['Impressao do conteudo (SHA-256)', impressaoDoConteudo(dados.conteudo)],
-  ]
-  for (const [rotulo, valor] of linhas) {
+  for (const [rotulo, valor] of linhasDoAceite(dados)) {
     doc.font('Helvetica-Bold').text(`${rotulo}: `, { continued: true })
     doc.font('Helvetica').fontSize(rotulo.startsWith('Impressao') ? 7.5 : 9).text(valor)
     doc.fontSize(9)

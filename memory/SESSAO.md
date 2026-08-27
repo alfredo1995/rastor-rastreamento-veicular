@@ -4,6 +4,67 @@ description: Estado da conversa, mudancas recentes, proximos passos pendentes. A
 type: project
 ---
 
+# Sessao 2026-08-27 (parte 5) - a decisao estava certa; faltava o que a pagava
+
+Pedido: o item `parcial` do armazenamento do PDF do contrato.
+
+## O item nao era o que parecia
+
+O relatorio dizia: "o PDF nao e guardado, e regerado a cada pedido. DECISAO
+REGISTRADA". Ou seja, o proprio item admitia que nao era esquecimento — e o
+caminho obvio ("entao vamos guardar") reverteria uma decisao bem argumentada da
+v6.8.16.
+
+Antes de decidir, fui ler o que aquela decisao prometeu em TROCA de nao
+arquivar:
+
+  "o rodape carrega a impressao SHA-256 do conteudo: qualquer copia do
+   documento se prova vinda do mesmo texto. E o que se cita numa disputa."
+
+**E nao havia nenhuma rota que aceitasse um hash.** O rodape imprimia um
+hexadecimal em toda pagina que ninguem tinha onde checar. A decisao vinha
+cobrando o preco sem entregar o beneficio.
+
+**Regra que isso ensina:** quando um item vem marcado como "decisao
+registrada", nao perguntar "reverter ou nao". Perguntar **o que a decisao
+prometeu em troca, e se aquilo existe**. Aqui a metade que faltava nao era o
+arquivo — era o mecanismo que tornava dispensavel o arquivo.
+
+## Indice nao e verdade — e a diferenca precisa ser executavel
+
+`contracts.impressao` existe para a busca nao varrer a tabela. Mas gravar um
+hash ao lado do texto e, na aparencia, exatamente a "segunda verdade" que a
+decisao recusou.
+
+O que separa as duas coisas e uma linha: a conferencia **recalcula** o SHA-256
+de `conteudo` antes de confirmar. Coluna adulterada -> "nao confere", nunca uma
+confirmacao falsa. Com o recalculo removido, dois testes reprovam.
+
+Sem esse passo eu teria criado a segunda verdade que o item existia para
+evitar, com a agravante de parecer que nao.
+
+## Conferir e diferente de divulgar
+
+A impressao pode ser encaminhada SEM o documento. Se a rota devolvesse nome e
+CPF completos, ela viraria uma consulta de signatario a partir de um hash. Nome
+e CPF saem mascarados — o suficiente para quem tem o papel reconhecer, e
+insuficiente para quem nao tem.
+
+E a resposta e sempre 200: um 404 diferenciaria "nao existe" de "existe e nao
+bate", que ja e informacao sobre documento alheio.
+
+## O documento precisa dizer onde se confere
+
+Detalhe que quase passou: a pagina existiria e ninguem saberia que existe. O
+PDF passou a imprimir o endereco no bloco de assinatura. Mecanismo de prova que
+nao se auto-descreve nao e usado.
+
+## Estado
+
+Restam oito dos doze itens do plano.
+
+---
+
 # Sessao 2026-08-27 (parte 4) - o tipo da OS decide dinheiro, e ninguem sabia
 
 Pedido: fechar o item "tipo migracao de OS nao e reconhecido".

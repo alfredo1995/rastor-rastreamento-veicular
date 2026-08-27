@@ -1357,11 +1357,22 @@ model contracts {
   assinatura_nome String?   @db.VarChar(255)
   assinatura_cpf  String?   @db.VarChar(20)
   expires_at      DateTime?
+  /// SHA-256 do `conteudo`, para quem tem o documento poder conferir.
+  ///
+  /// NAO e fonte de verdade: e INDICE. A conferencia publica usa esta coluna
+  /// para achar o candidato e entao RECALCULA o hash de `conteudo` antes de
+  /// confirmar — coluna adulterada nao produz confirmacao falsa, produz "nao
+  /// confere". A verdade continua sendo o texto congelado.
+  ///
+  /// Nulo em contrato gerado antes da v6.8.24. Ver
+  /// prisma/sql/2026-08-27-impressao-do-contrato.sql.
+  impressao            String?   @db.VarChar(64)
   created_at      DateTime?
   updated_at      DateTime?
 
   @@index([tenant_id])
   @@index([client_id])
+  @@index([impressao])
   @@map("contracts")
 }
 

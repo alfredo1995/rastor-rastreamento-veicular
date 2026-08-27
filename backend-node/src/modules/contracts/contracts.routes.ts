@@ -10,9 +10,10 @@ import { paginationSchema } from '../../utils/pagination.js'
 import { success, paginated, errors } from '../../core/response.js'
 import { limitarRotaPublica, LIMITES } from '../../middleware/public-rate-limit.js'
 import { ipDoCliente } from '../../core/ip-do-cliente.js'
+import { conferir, impressaoValida, impressaoDoTexto } from './conferencia-do-contrato.js'
 import { contem } from '../../core/busca.js'
 import { parametros, variaveisDaEmpresa } from '../empresa/empresa.parametros.js'
-import { linkDeAssinatura } from '../../core/url-publica.js'
+import { linkDeAssinatura, linkDeConferencia } from '../../core/url-publica.js'
 import { abrirOsPelaAssinatura } from './os-da-assinatura.js'
 
 // ============================================================
@@ -21,6 +22,59 @@ import { abrirOsPelaAssinatura } from './os-da-assinatura.js'
 
 export const contractsPublicRouter = Router()
 contractsPublicRouter.use('/contracts/sign', limitarRotaPublica(LIMITES.assinaturaContrato))
+contractsPublicRouter.use('/contracts/verificar', limitarRotaPublica(LIMITES.conferenciaContrato))
+
+/**
+ * GET /contracts/verificar/:impressao — a conferencia publica.
+ *
+ * ─── Por que publica ──────────────────────────────────────────────────
+ * Ela existe para quem NAO tem acesso ao painel: o cliente que recebeu o
+ * contrato, o advogado do outro lado, o juiz. Exigir login faria a impressao
+ * do rodape continuar sem ter onde ser conferida — que e o buraco que esta
+ * rota fecha.
+ *
+ * ─── ANTES de `/contracts/sign/:token` nao importa, mas a ordem geral sim ──
+ * Este router so tem caminhos literais no primeiro segmento (`sign` e
+ * `verificar`), entao nao ha `:id` para engolir `verificar`. O router
+ * AUTENTICADO, esse sim, tem `/contracts/:id` — e por isso a conferencia mora
+ * aqui, e nao la. (No mesmo dia, a rota de tipos de OS foi ao ar depois de um
+ * `/:id` e a tela nunca recebeu a lista; ver service-orders.routes.ts.)
+ *
+ * A resposta e sempre 200, inclusive quando nao confere: 404 diferenciaria
+ * "impressao inexistente" de "existe mas nao bate", e isso e informacao sobre
+ * documento alheio para quem so tem um hash.
+ */
+contractsPublicRouter.get('/contracts/verificar/:impressao', async (req, res, next) => {
+  try {
+    const pedida = String(req.params.impressao ?? '').trim().toLowerCase()
+    if (!impressaoValida(pedida)) {
+      success(res, conferir(pedida, null), 'Codigo em formato invalido.')
+      return
+    }
+
+    // A coluna e INDICE: aponta o candidato. Quem decide e o recalculo dentro
+    // de `conferir`. Ver conferencia-do-contrato.ts.
+    const linha = await prisma.contracts.findFirst({
+      where: { impressao: { startsWith: pedida } },
+      select: {
+        id: true, conteudo: true, status: true, assinado_em: true,
+        assinatura_nome: true, assinatura_cpf: true, tenant_id: true,
+      },
+    })
+
+    // Sem `tenant_id` no filtro DE PROPOSITO: quem confere nao pertence a
+    // empresa nenhuma, e a impressao ja identifica o documento. E o mesmo
+    // desenho do token de assinatura, que tambem atravessa empresas.
+    const empresa = linha
+      ? await prisma.tenants.findUnique({
+          where: { id: linha.tenant_id }, select: { empresa_nome: true },
+        })
+      : null
+
+    const r = conferir(pedida, linha ? { ...linha, empresa_nome: empresa?.empresa_nome ?? null } : null)
+    success(res, r, r.confere ? 'Documento confere.' : 'Nao foi possivel confirmar este codigo.')
+  } catch (e) { next(e) }
+})
 
 contractsPublicRouter.get('/contracts/sign/:token', async (req, res, next) => {
   try {
@@ -350,6 +404,10 @@ contractsRouter.post('/contracts/:id/generate', async (req, res, next) => {
         template_id: template.id,
         client_id: BigInt(input.client_id),
         conteudo,
+        // Gravada aqui porque e aqui que o texto congela. Nao e a verdade, e o
+        // indice por onde a conferencia publica acha o candidato — ela
+        // recalcula antes de confirmar. Ver conferencia-do-contrato.ts.
+        impressao: impressaoDoTexto(conteudo),
         token,
         status: 'pendente',
         expires_at: expiresAt,
@@ -444,6 +502,7 @@ async function pdfDaLinha(contract: Record<string, unknown>): Promise<Buffer> {
   const data = contract.assinado_em
   return gerarPdfDoContrato({
     conteudo: String(contract.conteudo ?? ''),
+    url_de_conferencia: linkDeConferencia(),
     empresa: String(contract.empresa_nome ?? 'RASTOR'),
     referencia: `CT-${String(contract.id ?? '').padStart(6, '0')}`,
     status: String(contract.status ?? 'pendente'),

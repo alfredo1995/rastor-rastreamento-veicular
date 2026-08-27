@@ -79,4 +79,9 @@ export const LIMITES = {
   // mostra valor, vencimento e nome, e um limite largo a transformaria em
   // ferramenta de varredura de token.
   faturaPublica: { acao: 'pub_fatura', tentativas: 60, janelaSegundos: 300 },
+  // Conferencia de contrato pela impressao do rodape. Apertada de proposito:
+  // quem confere um documento faz isso uma ou duas vezes, e um limite largo
+  // transformaria a rota em varredura de hash. Os 16 caracteres do rodape sao
+  // 64 bits — adivinhar e inviavel —, mas o limite tira ate a tentativa.
+  conferenciaContrato: { acao: 'pub_conferencia', tentativas: 20, janelaSegundos: 300 },
 } as const
