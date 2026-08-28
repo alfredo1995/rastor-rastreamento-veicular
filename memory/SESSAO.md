@@ -4,6 +4,62 @@ description: Estado da conversa, mudancas recentes, proximos passos pendentes. A
 type: project
 ---
 
+# Sessao 2026-08-28 (parte 7) - a serie do IPCA, e o erro que ninguem reclamaria
+
+Pedido: item 10 do plano, 'alimentar a serie do IPCA'. Ele estava escrito como
+falta de DADO — e era, mas a resposta certa nao era digitar o dado.
+
+## Quando 'e so dado' e a pergunta errada
+
+Doze linhas digitadas fechariam o item HOJE e criariam uma tarefa mensal para
+sempre. E o mes esquecido NAO da erro: ele faz toda placa cair em 'impedidas' e
+o reajuste some, sem log e sem alerta, ate alguem investigar por que ninguem foi
+reajustado.
+
+Antes de decidir, medi o que tornava a alternativa possivel: **o container de
+producao alcanca a API publica do IBGE** (SIDRA, agregado 1737, variavel 63) e a
+serie vem no formato certo — variacao MENSAL, em %. Isso transformou 'digitar
+agora' em 'buscar todo dia'.
+
+**Regra:** item descrito como falta de dado merece a pergunta 'de onde esse dado
+vem todo mes?'. Se ha fonte publica, o item e de codigo e ninguem tinha notado.
+
+## O defeito que eu quase embarquei, e que ninguem reclamaria
+
+O SIDRA marca mes nao divulgado como `"..."` e mes sem informacao como `"-"`.
+Leitura ingenua (`parseFloat`, `|| 0`) devolve ZERO — e zero e plausivel para
+inflacao mensal. Gravado, nao aparece como erro em lugar nenhum: so faz o
+acumulado sair MENOR que a inflacao real, e o cliente ser reajustado a menos.
+
+**Errado a favor de quem paga continua sendo errado, e e pior de achar: ninguem
+reclama de cobranca baixa.** O teste que existe para isso foi exercitado com a
+leitura ingenua plantada — reprova.
+
+## A suite disputava a serie de producao, por acidente
+
+`reajuste.test.ts` inventa 13 meses de 0,50% (para provar que o acumulo e
+composto: 6,1678%, e nao 6%) e guardava isso sob o nome `ipca`. Funcionava
+porque **nada mais escrevia na tabela**. Com o importador, os dois passariam a
+disputar as mesmas competencias, e quem gravasse por ultimo decidiria o
+acumulado — o teste mediria a inflacao de verdade em vez da conta que ele existe
+para conferir, aprovando ou reprovando conforme a ordem.
+
+E a v6.8.13 de novo, noutro recurso. **Coordenacao por acidente so aparece
+quando um segundo escritor entra.** A suite ganhou indice proprio, derivado da
+marca.
+
+## A suite achou um defeito meu de horas antes
+
+A guarda de portabilidade reprovou o `User-Agent` do Asaas que eu acrescentei na
+v6.8.31: tinha o dominio do painel escrito no codigo. Numa segunda instalacao o
+RASTOR se apresentaria ao gateway como o painel da PRIMEIRA empresa. Passou a
+sair de `APP_URL`.
+
+**Regra que se confirma:** entrega feita as pressas para destravar outra coisa
+(o gateway recusava sem User-Agent) merece a suite completa ANTES do commit, e
+nao so os testes do modulo.
+
+---
 # Sessao 2026-08-28 (parte 6) - a rede de vendas, e o item que codigo nenhum fecha
 
 Pedido: o ultimo item — zero em tecnicos, vendedores, pontos, vendas, comissoes

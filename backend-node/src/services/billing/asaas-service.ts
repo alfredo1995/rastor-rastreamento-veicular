@@ -1,4 +1,5 @@
 import { request } from 'undici'
+import { urlPublica } from '../../core/url-publica.js'
 
 /**
  * Cliente da API do Asaas (v3) — cobranca, clientes, PIX e saldo.
@@ -90,7 +91,21 @@ export const NFSE_STATUS_VIVOS = ['SCHEDULED', 'SYNCHRONIZED', 'AUTHORIZED']
  * Logs de Requisicoes — um nome proprio faz a chamada do RASTOR ser
  * distinguivel de qualquer outra integracao na mesma conta.
  */
-const USER_AGENT = 'RASTOR/1.0 (+https://painel.rastor.com.br)'
+/**
+ * O Asaas RECUSA requisicao sem `User-Agent` — descoberto na primeira emissao
+ * de verdade, em 28/08/2026, e o erro nao diz isso: vem como recusa generica,
+ * que se parece com credencial errada.
+ *
+ * O endereco sai de `APP_URL`, e nao escrito aqui. Foi assim que ele entrou, e
+ * a guarda de portabilidade reprovou com razao: numa segunda instalacao o
+ * RASTOR se apresentaria ao gateway como o painel da PRIMEIRA empresa. E
+ * identificacao, e nao roteamento, mas identificacao errada e pior que
+ * nenhuma — e o suporte do Asaas usa esse campo para achar de onde veio a
+ * chamada.
+ */
+function userAgent(): string {
+  return `RASTOR/1.0 (+${urlPublica('/')})`
+}
 
 export const ASAAS_URL_PRODUCAO = 'https://api.asaas.com/v3'
 export const ASAAS_URL_SANDBOX = 'https://api-sandbox.asaas.com/v3'
@@ -146,7 +161,7 @@ export class AsaasService {
           // marcado `exercitado: false` desde 25/08 justamente porque nunca
           // tinha falado com a API — este e o tipo de defeito que so o uso
           // encontra, e o motivo de aquele campo existir.
-          'User-Agent': USER_AGENT,
+          'User-Agent': userAgent(),
         },
         bodyTimeout: timeoutSec * 1000,
         headersTimeout: 10_000,

@@ -239,6 +239,8 @@ services:
       WORKER_CONFERIR_COBRANCAS_HORARIO: ${WORKER_CONFERIR_COBRANCAS_HORARIO:-07:00}
       WORKER_RETENCAO: ${WORKER_RETENCAO:-true}
       WORKER_RETENCAO_HORARIO: ${WORKER_RETENCAO_HORARIO:-03:00}
+      WORKER_IPCA: ${WORKER_IPCA:-true}
+      WORKER_IPCA_HORARIO: ${WORKER_IPCA_HORARIO:-08:00}
       # Fica colado no volume de proposito: os dois apontam para o MESMO
       # caminho, e mudar um sem o outro faz a API escrever onde nada e servido.
       UPLOADS_DIR: ${UPLOADS_DIR:-/app/storage/uploads}

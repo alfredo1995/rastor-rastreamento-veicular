@@ -12,10 +12,25 @@ import { prisma } from '../../config/database.js'
 import { tenantDeTeste } from '../../test-support/api.js'
 import {
   acumular, janelaDoAniversario, proximoAniversario, acumuladoDaJanela,
-  preverReajuste, aplicarReajuste, INDICE_PADRAO,
+  preverReajuste, aplicarReajuste,
 } from './reajuste.js'
 
 const marca = `RJ${Date.now().toString().slice(-8)}`
+
+/**
+ * A SERIE DESTA SUITE, e nao a de producao.
+ *
+ * Estes 13 meses sao INVENTADOS (0,50% em cada) para provar que o acumulo e
+ * composto. Enquanto ninguem mais escrevia em `indices_economicos`, guarda-los
+ * sob o nome `ipca` funcionava por acidente. Desde que o importador do IBGE
+ * passou a alimentar a serie real, os dois disputariam as MESMAS competencias:
+ * quem gravasse por ultimo decidiria o acumulado, e este teste passaria a
+ * medir a inflacao de verdade em vez da conta que ele existe para conferir -
+ * reprovando ou aprovando conforme a ordem da suite.
+ *
+ * Nome derivado da marca: duas rodadas simultaneas tambem nao se cruzam.
+ */
+const INDICE = `ipca-${marca.slice(2)}`
 let tenant: number
 
 /** Data fixa: reajuste depende de "hoje", e teste com relogio real e sorteio. */
@@ -49,7 +64,7 @@ beforeAll(async () => {
     const comp = new Date(Date.UTC(2025, 6 + i, 1))
     const linha = await prisma.indices_economicos.create({
       data: {
-        indice: INDICE_PADRAO, competencia: comp, variacao_pct: 0.5,
+        indice: INDICE, competencia: comp, variacao_pct: 0.5,
         fonte: `teste ${marca}`, created_at: agoraDb, updated_at: agoraDb,
       },
     })
@@ -191,7 +206,7 @@ describe('o indice incompleto', () => {
   it('nao acumula, e diz quais meses faltam', async () => {
     // Janela de 2020: o banco nao tem nenhum mes dela.
     const j = janelaDoAniversario(new Date('2021-01-10T00:00:00Z'))
-    const r = await acumuladoDaJanela(INDICE_PADRAO, j)
+    const r = await acumuladoDaJanela(INDICE, j)
     expect(r.variacao_pct, 'indice incompleto NAO pode virar numero').toBeNull()
     expect(r.faltando).toHaveLength(12)
   })
@@ -199,7 +214,7 @@ describe('o indice incompleto', () => {
 
 describe('a previsao contra o banco', () => {
   it('propoe a placa com plano, pelo acumulado da janela', async () => {
-    const p = await preverReajuste(tenant, { agora: AGORA })
+    const p = await preverReajuste(tenant, { indice: INDICE, agora: AGORA })
     const alvo = p.a_reajustar.find((x) => x.vehicle_id === comPlano)
 
     expect(alvo, 'placa com plano e aniversario vencido tem de entrar').toBeDefined()
@@ -214,7 +229,7 @@ describe('a previsao contra o banco', () => {
     // Um cliente com cinco placas assim geraria cinco propostas do mesmo
     // valor, e aplicar duas subiria o preco dele duas vezes sobre uma
     // mensalidade que a fatura cobra uma vez.
-    const p = await preverReajuste(tenant, { agora: AGORA })
+    const p = await preverReajuste(tenant, { indice: INDICE, agora: AGORA })
     const alvo = p.impedidas.find((x) => x.vehicle_id === semPlano)
 
     expect(alvo, 'placa sem plano nao pode ser proposta').toBeDefined()
@@ -224,7 +239,7 @@ describe('a previsao contra o banco', () => {
 
   it('nao grava nada — prever e so olhar', async () => {
     const antes = await prisma.reajustes.count({ where: { tenant_id: BigInt(tenant) } })
-    await preverReajuste(tenant, { agora: AGORA })
+    await preverReajuste(tenant, { indice: INDICE, agora: AGORA })
     const depois = await prisma.reajustes.count({ where: { tenant_id: BigInt(tenant) } })
     expect(depois).toBe(antes)
   })
@@ -234,12 +249,12 @@ describe('a aplicacao', () => {
   it('so mexe nas placas ESCOLHIDAS', async () => {
     // "Aplicar tudo" tem de ser uma frase que alguem escreveu, e nao o
     // comportamento padrao de um endpoint chamado sem parametro.
-    const r = await aplicarReajuste(tenant, [], { agora: AGORA })
+    const r = await aplicarReajuste(tenant, [], { indice: INDICE, agora: AGORA })
     expect(r.aplicados).toBe(0)
   })
 
   it('grava o reajuste com a janela e os dois valores', async () => {
-    const r = await aplicarReajuste(tenant, [comPlano], { agora: AGORA, observacao: 'teste' })
+    const r = await aplicarReajuste(tenant, [comPlano], { indice: INDICE, agora: AGORA, observacao: 'teste' })
     expect(r.aplicados).toBe(1)
 
     const linha = await prisma.reajustes.findFirst({
@@ -259,11 +274,11 @@ describe('a aplicacao', () => {
   it('o valor reajustado passa a ser o valor VIGENTE', async () => {
     // Aplicado o primeiro aniversario, a placa sai da lista: o proximo so
     // vence daqui a um ano. E o novo valor de partida e 106,17, nao 100.
-    const p = await preverReajuste(tenant, { agora: AGORA })
+    const p = await preverReajuste(tenant, { indice: INDICE, agora: AGORA })
     expect(p.a_reajustar.some((x) => x.vehicle_id === comPlano)).toBe(false)
 
     const daquiAUmAno = new Date('2027-08-27T12:00:00Z')
-    const futura = await preverReajuste(tenant, { agora: daquiAUmAno })
+    const futura = await preverReajuste(tenant, { indice: INDICE, agora: daquiAUmAno })
     const alvo = futura.a_reajustar.concat(futura.impedidas)
       .find((x) => x.vehicle_id === comPlano)
     expect(alvo!.valor_atual, 'o proximo reajuste parte do valor ja reajustado')
@@ -280,7 +295,7 @@ describe('a aplicacao', () => {
         vigencia: new Date('2026-08-10T00:00:00Z'),
         janela_inicio: new Date('2025-08-01T00:00:00Z'),
         janela_fim: new Date('2026-07-01T00:00:00Z'),
-        indice: INDICE_PADRAO, variacao_pct: 6.1678,
+        indice: INDICE, variacao_pct: 6.1678,
         valor_anterior: 100, valor_novo: 106.17, created_at: new Date(),
       },
     })).rejects.toThrow()

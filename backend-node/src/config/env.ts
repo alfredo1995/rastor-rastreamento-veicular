@@ -322,6 +322,28 @@ const schema = z.object({
     .default('true')
     .transform((v) => ['1', 'true', 'yes', 'on'].includes(v.toLowerCase())),
   WORKER_RETENCAO_HORARIO: z.string().regex(/^\d{1,2}:\d{2}$/).default('03:00'),
+
+  /**
+   * Serie do IPCA, lida do IBGE.
+   *
+   * Vem LIGADO, e pela mesma razao de `sync-posicoes`: a ausencia dele NAO e
+   * neutra. `indices_economicos` vazia nao produz erro nenhum - ela faz cada
+   * placa cair em "impedidas", e a tela de reajuste fica dizendo que faltam
+   * meses. O reajuste existe e nao reajusta ninguem, em silencio.
+   *
+   * Ele nao AGE sobre cliente: so busca numero publico e grava numa tabela de
+   * referencia. Quem muda quanto alguem paga continua sendo uma pessoa, placa
+   * a placa, na tela de reajuste.
+   *
+   * As 08:00 porque o IBGE divulga de manha, e uma vez por dia porque a serie
+   * e MENSAL - pedir de hora em hora seria bater no IBGE 24 vezes para ler o
+   * mesmo numero.
+   */
+  WORKER_IPCA: z
+    .string()
+    .default('true')
+    .transform((v) => ['1', 'true', 'yes', 'on'].includes(v.toLowerCase())),
+  WORKER_IPCA_HORARIO: z.string().regex(/^\d{1,2}:\d{2}$/).default('08:00'),
 }).superRefine((v, ctx) => {
   // O banco escolhido precisa ter URL. Sem esta checagem, `DB_PROVIDER=postgres`
   // com `DATABASE_URL_POSTGRES` ausente sobe a API inteira e so falha na
@@ -390,6 +412,8 @@ const decrypted = {
   WORKER_CONFERIR_COBRANCAS_HORARIO: process.env.WORKER_CONFERIR_COBRANCAS_HORARIO,
   WORKER_RETENCAO: process.env.WORKER_RETENCAO,
   WORKER_RETENCAO_HORARIO: process.env.WORKER_RETENCAO_HORARIO,
+  WORKER_IPCA: process.env.WORKER_IPCA,
+  WORKER_IPCA_HORARIO: process.env.WORKER_IPCA_HORARIO,
 }
 
 const parsed = schema.safeParse(decrypted)

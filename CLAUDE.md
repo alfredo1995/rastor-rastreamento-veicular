@@ -379,6 +379,119 @@ rastor-v1/
 
 ## Historico de Versoes
 
+### v6.8.33 (2026-08-28) - A serie do IPCA passa a chegar sozinha, e um numero errado seria invisivel
+
+Item 10 do plano. Ele pedia DADO — `indices_economicos` nasceu vazia na v6.8.23 e,
+sem os doze meses da janela, TODA placa cai em "impedidas". O modulo de reajuste
+estava pronto e nao reajustava ninguem.
+
+- **Digitar doze linhas resolveria HOJE e criaria uma obrigacao mensal para
+  sempre.** E o mes esquecido nao da erro: ele bloqueia o reajuste de todo mundo,
+  em silencio, ate alguem investigar por que ninguem foi reajustado. Tarefa
+  recorrente que nao avisa quando falha e uma tarefa que vai falhar. Por isso o
+  item virou codigo.
+
+- **`ipca-do-ibge.ts` le a fonte oficial**: SIDRA/IBGE, agregado 1737, variavel 63
+  — "IPCA - Variacao mensal", em %. API publica, sem credencial. Alcance conferido
+  de DENTRO do container de producao antes de escrever qualquer linha.
+
+- **A procedencia fica gravada em `fonte`.** Numa disputa sobre quanto o cliente
+  passou a pagar, a resposta e "porque o IBGE publicou este numero para este mes",
+  e nao "porque alguem digitou". A coluna ja existia — o desenho da v6.8.23 previa
+  isto e nada preenchia.
+
+- **O DEFEITO QUE CUSTARIA DINHEIRO E INVISIVEL: `"..."` virando 0%.** E assim que
+  o SIDRA marca o mes ainda nao divulgado, e `"-"` o mes sem informacao. Leitura
+  ingenua (`parseFloat`, `|| 0`) devolve **zero**, que e um numero perfeitamente
+  plausivel para inflacao mensal. Gravado, ele nao aparece como erro em lugar
+  nenhum: so faz o acumulado sair menor que a inflacao real e o cliente ser
+  reajustado a MENOS. **Errado a favor de quem paga continua sendo errado — e
+  ninguem reclama de cobranca baixa, entao ninguem descobriria.** Sem numero, a
+  linha nao entra. Exercitado: com a leitura ingenua plantada, o teste reprova.
+
+- **Mes NEGATIVO entra.** Deflacao existe e ja apareceu em serie recente. Um filtro
+  que exigisse numero positivo descartaria o mes negativo e o acumulado sairia
+  MAIOR que a inflacao real — desta vez contra o cliente.
+
+- **Idempotente porque PRECISA ser: o IBGE revisa numero ja divulgado.** O upsert
+  de `(indice, competencia)` atualiza em vez de recusar. O passado nao se mexe:
+  `reajustes` guarda o acumulado que foi usado no dia, entao quem ja foi reajustado
+  nao e recalculado por revisao.
+
+- **Grava em LOTE, numa transacao.** Nao e so economia de ida ao banco: ou os 18
+  meses entram ou nenhum entra, em vez de deixar a tabela num estado que ninguem
+  pediu.
+
+- **Janela de 18 meses para uma serie de 12.** Assim a rodada que falhou no mes
+  passado se conserta sozinha na proxima, sem ninguem precisar notar.
+
+- **O worker `ipca` nasce LIGADO, as 08:00**, pela regra do agendador. Ele so LE
+  uma API publica e alimenta uma tabela de REFERENCIA — **nao muda o que ninguem
+  paga**: quem aplica continua sendo uma pessoa, placa a placa, na tela de
+  reajuste. E a ausencia dele nao e neutra, que e o criterio de `sync-posicoes`:
+  serie vazia nao produz erro, produz um reajuste que recusa todo mundo. Uma vez
+  por dia porque a serie e MENSAL; falha de rede **lanca** para o registro de
+  execucoes, senao um dia com o IBGE fora ficaria marcado verde.
+
+- **O teste vai a rede DE VERDADE.** Um `fetch` falso provaria que o TypeScript
+  compila, e nao que o formato da resposta e o que este codigo espera — que e
+  exatamente a coisa que muda sem avisar. IBGE fora avisa e nao reprova:
+  indisponibilidade de terceiro nao e defeito nosso, e um vermelho por isso
+  ensinaria a ignorar a suite. Ele confere tambem que a variacao e MENSAL (|v| < 5%):
+  se um dia a variavel 63 for trocada pela acumulada no ano, reprova ANTES de o
+  numero virar reajuste.
+
+- **A SUITE DE REAJUSTE DISPUTAVA A SERIE DE PRODUCAO, e so agora deu para ver.**
+  `reajuste.test.ts` inventa 13 meses de 0,50% para provar que o acumulo e composto
+  (6,1678%, e nao 6%) — e guardava isso sob o nome `ipca`. Funcionava por ACIDENTE,
+  porque nada mais escrevia na tabela. Com o importador, os dois passariam a
+  disputar as MESMAS competencias: quem gravasse por ultimo decidiria o acumulado,
+  e o teste passaria a medir a inflacao de verdade em vez da conta que ele existe
+  para conferir — aprovando ou reprovando conforme a ordem da suite. E o defeito da
+  v6.8.13 outra vez, noutro recurso. A suite ganhou indice PROPRIO, derivado da
+  marca, para duas rodadas simultaneas tambem nao se cruzarem.
+
+- **E a suite achou um defeito da entrega de horas antes.** A guarda de
+  portabilidade reprovou o `User-Agent` do Asaas, acrescentado na v6.8.31 com o
+  dominio escrito no codigo: numa segunda instalacao o RASTOR se apresentaria ao
+  gateway como o painel da PRIMEIRA empresa. E identificacao, e nao roteamento —
+  mas identificacao errada e pior que nenhuma, e o suporte do Asaas usa esse campo
+  para achar de onde veio a chamada. Passou a sair de `APP_URL`.
+
+- Serie de 18 meses importada em producao; a janela de 12 meses fecha.
+
+### v6.8.32 (2026-08-28) - O aviso prometia cinco dias, e a suspensao era em dez
+
+Item 4 do plano pede "ler os sete textos e liga-la". Lidos, DOIS tinham defeito — e
+nenhum dos dois apareceria em teste de codigo, porque texto que mente compila.
+
+- **O aviso de D+15 dizia "sera suspenso em 5 dias", e o bloqueio esta em D+25.**
+  Sao DEZ. O comentario daquele passo diz, com todas as letras, "o aviso diz o que
+  vai acontecer E quando": a intencao estava certa e o numero, errado —
+  provavelmente o bloqueio era D+20 quando o texto foi escrito, e mudou depois sem
+  ninguem reler a mensagem.
+
+- **O estrago e de CONFIANCA, e nao de calculo.** O cliente que conta os dias
+  descobre que o aviso nao valia, e passa a tratar os proximos igual — inclusive o
+  ultimo, que e o que ainda da tempo de evitar a suspensao.
+
+- **O prazo virou conta, e nao numero digitado**: `DIA_DO_BLOQUEIO -
+  DIA_DO_AVISO_FINAL`, interpolado no texto. Mudar o dia do bloqueio passa a mudar
+  o aviso junto.
+
+- **Duas mensagens prometiam PIX.** Medido no mesmo dia, na conta recem-configurada:
+  o Asaas RECUSA PIX ate a conta ser aprovada. O cliente receberia a promessa e nao
+  acharia PIX no link. E o problema e maior que o momento: o meio depende do
+  gateway daquela empresa, e o RASTOR fala com cinco. Texto que nomeia o meio so
+  esta certo por coincidencia — `{link}` leva a fatura, que mostra o que existe.
+
+- **Duas guardas novas**, sobre a fonte do seed e nao sobre uma copia dos textos:
+  o prazo avisado bate com o dia da suspensao, e nenhuma mensagem nomeia meio de
+  pagamento. Exercitadas: com cada defeito replantado, reprovam.
+
+- A regua continua **desligada** (`dunning_rules.ativo = 0`) — liga-la segue sendo
+  decisao do dono. O que mudou e que, no dia em que ligar, os textos estao certos.
+
 ### v6.8.31 (2026-08-28) - A primeira cobranca da historia do sistema
 
 O item "Meio de pagamento — nenhum gateway configurado" parecia depender so de

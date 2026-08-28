@@ -43,6 +43,7 @@ import { drenarFilaDeTodosOsTenants, somarFilaDePlataforma } from './fila-plataf
 import { conferirCobrancasDeTodosOsTenants, somarConferencia } from './conferir-cobrancas.js'
 import { aplicarRetencaoDeTodosOsTenants, somarRetencao } from './retencao-de-dados.js'
 import { vigiar } from './vigia.js'
+import { importarIpca } from '../modules/reajuste/ipca-do-ibge.js'
 import { registrarExecucao, carregarUltimasRodadas, limparRodadasAntigas } from './registro-de-execucoes.js'
 import { runWorker } from '../modules/dunning/dunning.worker.js'
 import { blockClientDevices } from '../modules/dunning/dunning.bloqueio.js'
@@ -242,6 +243,9 @@ function diariamenteAs(
  *  - `fila-plataforma` so TERMINA o que a regua ou a tela ja decidiram e a
  *    plataforma recusou por estar fora. Nao decide nada por conta propria.
  *  - `vigia` so CONTA linha: nao altera nada e nao chama ninguem de fora.
+ *  - `ipca` so LE uma API publica e alimenta uma tabela de referencia. A
+ *    ausencia dele tambem nao e neutra: serie vazia faz o reajuste recusar
+ *    TODA placa, sem erro nenhum.
  *
  * DESLIGADOS sao os que AGEM, e cuja primeira execucao alcanca todo o passivo
  * de uma vez, sem desfazer:
@@ -292,6 +296,21 @@ function montarJobs(): Job[] {
     // So LE o gateway e corrige status. Nasce ligado, e ANTES da regua
     // (07:00 contra 09:00) de proposito: conferir depois de cobrar significa
     // descobrir que o cliente ja tinha pago DEPOIS de mandar a cobranca.
+    // So LE uma API publica (IBGE) e grava numa tabela de REFERENCIA. Nasce
+    // ligado pelo motivo de `sync-posicoes`: a falta dele nao e neutra -
+    // serie vazia faz TODA placa cair em "impedidas" e o reajuste some sem
+    // erro nenhum. Nao muda o que ninguem paga: quem aplica e uma pessoa,
+    // placa a placa.
+    diariamenteAs('ipca', env.WORKER_IPCA, env.WORKER_IPCA_HORARIO,
+      async () => {
+        const r = await importarIpca()
+        // Falha de rede nao derruba a rodada (o importador nao lanca), mas
+        // tambem nao pode passar por sucesso: sem o throw, o registro de
+        // execucoes marcaria verde um dia em que o IBGE esteve fora.
+        if (!r.ok) throw new Error(r.erro ?? 'falha ao ler o IPCA')
+        return { novos: r.novos, atualizados: r.atualizados, ignorados: r.ignorados }
+      }),
+
     diariamenteAs('conferir-cobrancas', env.WORKER_CONFERIR_COBRANCAS, env.WORKER_CONFERIR_COBRANCAS_HORARIO,
       async () => somarConferencia(await conferirCobrancasDeTodosOsTenants())),
 
