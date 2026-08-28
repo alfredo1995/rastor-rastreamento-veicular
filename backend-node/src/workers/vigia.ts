@@ -23,6 +23,7 @@
  */
 
 import { prisma } from '../config/database.js'
+import { env } from '../config/env.js'
 import { logger } from '../utils/logger.js'
 import { avisarNoTelegram, telegramLigado } from '../observabilidade/telegram.js'
 import { avisarPorEmail, emailLigado } from '../observabilidade/email.js'
@@ -185,6 +186,31 @@ const RASTREADORES_CALADOS_DIAS = 7
  * `scripts/vigia.sh` ja fazia a conversao certa — a divergencia entre os dois
  * foi o que escondeu isto.
  */
+/**
+ * Quantos passos de bloqueio estao ativos numa regua ativa — SE a escrita
+ * estiver travada.
+ *
+ * A trava chega por PARAMETRO, e nao lida de `env` aqui dentro, e o motivo e
+ * concreto: a primeira versao lia direto do ambiente, e como
+ * `TRACKING_SOMENTE_LEITURA` tem padrao `false` a suite roda com ela
+ * DESLIGADA. O teste que devia provar a acusacao saia pela porta dos fundos e
+ * passava sem exercitar nada — a guarda cega que este projeto ja pegou tres
+ * vezes por outros caminhos (byte 0x08, prefixo de rota, item de menu).
+ *
+ * Com o parametro, o teste liga e desliga a trava e cobre os dois lados sem
+ * depender do `.env` da maquina.
+ */
+export async function contarBloqueioTravadoPelaMetade(escritaTravada: boolean): Promise<number> {
+  // Escrita liberada: nao ha meia-chave possivel.
+  if (!escritaTravada) return 0
+  return contarUm(prisma.$queryRaw<Array<{ n: bigint }>>`
+    SELECT COUNT(*) AS n
+    FROM dunning_steps s
+    JOIN dunning_rules r ON r.id = s.dunning_rule_id AND r.tenant_id = s.tenant_id
+    WHERE s.acao = 'bloquear' AND s.ativo = 1 AND r.ativo = 1
+  `)
+}
+
 const VERIFICACOES: Verificacao[] = [
   {
     nome: 'rastreador_instalado_sem_veiculo',
@@ -500,6 +526,51 @@ const VERIFICACOES: Verificacao[] = [
       `tentativas. O caso que mais dói: cliente que pagou e continua suspenso. ` +
       `Confira em fila_de_sincronizacao (status='erro'): a coluna 'erro' tem o motivo que a plataforma deu, ` +
       `e 'operacao' + 'alvo' dizem o que precisa ser refeito a mao.`,
+  },
+  {
+    nome: 'bloqueio_travado_pela_metade',
+    /**
+     * `critico`: a empresa acredita que suspendeu quem nao paga, e a pessoa
+     * segue com o rastreamento inteiro. Nao ha erro em lugar nenhum — a regua
+     * roda, o passo executa, `dunning_executions` grava, e a tela mostra uma
+     * execucao. So que na plataforma nao acontece nada.
+     *
+     * ─── As duas chaves ───────────────────────────────────────────────
+     *
+     * Bloquear exige as DUAS ligadas:
+     *
+     *   dunning_steps.ativo = 1  no passo de acao `bloquear`
+     *   TRACKING_SOMENTE_LEITURA = false  no ambiente
+     *
+     * Ligar so a primeira e o caso perigoso: o passo passa a EXECUTAR, e a
+     * trava faz `dunning.bloqueio` contar `travado` e devolver
+     * `plataforma_somente_leitura`. Esse status NAO conta como falha, e com
+     * razao — a recusa e deliberada, e soma-la a `fail` mandaria procurar
+     * defeito numa integracao que esta boa. Mas o efeito colateral e que a
+     * suspensao vira um nao-evento silencioso.
+     *
+     * ─── Por que nao e o contrario ────────────────────────────────────
+     *
+     * Destravar a escrita e deixar o passo desligado nao e acusado aqui: sem o
+     * passo, nenhum bloqueio e tentado, e nao ha ilusao de que algo aconteceu.
+     * A verificacao existe para o estado que MENTE, e nao para todo estado
+     * incompleto.
+     *
+     * ─── Por que ela nasce em zero ────────────────────────────────────
+     *
+     * Em 28/08/2026 as duas chaves foram ligadas juntas, de proposito. A
+     * verificacao existe para o dia em que um deploy, um `.env` restaurado de
+     * backup ou alguem mexendo na tela devolver UMA delas — e ninguem notar,
+     * porque nada quebra.
+     */
+    gravidade: 'critico',
+    contar: () => contarBloqueioTravadoPelaMetade(env.TRACKING_SOMENTE_LEITURA),
+    detalhe: (n) =>
+      `${n} passo(s) de bloqueio ATIVO(s) com TRACKING_SOMENTE_LEITURA ligada. ` +
+      `A regua vai executar o passo, gravar a execucao e NAO suspender ninguem na plataforma: ` +
+      `o cliente inadimplente continua com o rastreamento inteiro e o painel diz que foi bloqueado. ` +
+      `Ou desligue o passo em Cobranca > Regua, ou ponha TRACKING_SOMENTE_LEITURA=false no .env da VPS ` +
+      `e recrie a api — as duas chaves andam juntas.`,
   },
 ]
 

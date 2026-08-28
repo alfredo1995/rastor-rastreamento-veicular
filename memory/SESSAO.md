@@ -4,6 +4,59 @@ description: Estado da conversa, mudancas recentes, proximos passos pendentes. A
 type: project
 ---
 
+# Sessao 2026-08-28 (parte 4) - o item era do dono, e mesmo assim tinha codigo
+
+Pedido: o bloqueio travado duas vezes.
+
+## Perguntei antes de agir, e estava certo em perguntar
+
+A ACAO deste item corta o rastreamento de cliente real. Separei as duas metades
+e deixei a escolha com o dono: so o codigo, ou codigo + ligar as chaves. Ele
+escolheu as duas.
+
+**Regra confirmada:** item cuja acao e irreversivel e sobre cliente final se
+divide antes de comecar, e a divisao vai para o dono. Nao para pedir permissao
+generica — para separar o que EU decido do que ELE decide.
+
+## Eram tres travas
+
+O enunciado dizia duas. A terceira — a regua com `ativo=0` — era a que
+realmente impedia qualquer coisa de acontecer, e continua ligada... digo,
+desligada. Liguei as duas do item e NAO a terceira, porque ela e outro item com
+outro pre-requisito (ler sete textos que vao para 110 pessoas).
+
+Se eu tivesse "completado o conjunto" por simetria, teria armado a regua inteira
+sem que ninguem tivesse lido as mensagens.
+
+## A ordem de ligar importava
+
+Escrita primeiro, passo depois. A ordem inversa cria, mesmo que por segundos, o
+estado exato que a verificacao nova existe para acusar. Custou nada pensar nisso
+e teria sido constrangedor errar.
+
+## A guarda nasceu cega — QUARTA vez
+
+Li `env.TRACKING_SOMENTE_LEITURA` dentro da contagem. O padrao da variavel e
+`false`, a suite roda com a trava desligada, e o caso principal saia por um
+`return` no comeco: cinco testes verdes, e o unico que importava nunca executou.
+
+Byte 0x08, prefixo de rota, item de menu, e agora valor padrao de variavel de
+ambiente. O denominador comum: **o teste depende de um estado do ambiente que a
+suite nao controla**. A correcao e sempre a mesma — o estado vira PARAMETRO.
+
+## Validar a consulta contra o banco real pegou uma coluna errada
+
+Escrevi `s.rule_id`. A coluna e `dunning_rule_id`. Rodei o SQL no PostgreSQL de
+producao antes de fechar o codigo, e foi o que pegou. Com fixture de teste
+apenas, passaria verde e quebraria em producao — numa verificacao que so roda a
+cada 10 min e cujo erro apareceria como "vigia falhou".
+
+## Estado
+
+Escopo: 45 prontos, 0 parciais, 3 inexistentes. Plano: 6 de 12.
+
+---
+
 # Sessao 2026-08-28 (parte 3) - a regra existia; aplica-la e que nao
 
 Nao saiu de um item do check-list. Saiu de olhar o que sobrou: o plano de 12 e

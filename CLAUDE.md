@@ -379,6 +379,77 @@ rastor-v1/
 
 ## Historico de Versoes
 
+### v6.8.30 (2026-08-28) - O bloqueio destravado, e a meia-chave que passa a gritar
+
+Item da vistoria: "travado duas vezes: passo de bloqueio `ativo=0` **e**
+`TRACKING_SOMENTE_LEITURA=true`. Com a trava ligada, todo bloqueio grava
+`plataforma_somente_leitura` e nada acontece na plataforma."
+
+- **Eram TRES travas, e nao duas.** Alem das duas do enunciado, a propria regua
+  estava com `ativo=0` — desarmada de proposito na v6.8.12. Ela e a que impede
+  o worker de chegar ao passo, e por isso continua desligada: liga-la e o item
+  4 do plano, com os sete textos para o dono ler antes.
+
+- **As duas chaves foram ligadas, nesta ordem: escrita primeiro, passo depois.**
+  A ordem inversa criaria, mesmo que por segundos, exatamente o estado que a
+  verificacao abaixo existe para acusar.
+
+- **O que muda:** o mecanismo deixou de ser inerte. Nada dispara hoje (zero
+  faturas vencidas, regua parada), mas quando o faturamento comecar o bloqueio
+  vai ACONTECER na plataforma em vez de ser gravado e ignorado.
+
+**A VERIFICACAO `bloqueio_travado_pela_metade`**
+
+- **O estado que ela acusa e o que MENTE.** Passo de bloqueio ativo numa regua
+  ativa, com `TRACKING_SOMENTE_LEITURA` ligada: a regua roda, o passo executa,
+  `dunning_executions` grava a linha, a tela mostra a execucao — **e na
+  plataforma nao acontece nada**. A empresa acredita que suspendeu quem nao
+  paga, e a pessoa segue com o rastreamento inteiro. Nao ha erro em lugar
+  nenhum: `dunning.bloqueio` conta `travado` e devolve
+  `plataforma_somente_leitura`, que de proposito NAO conta como falha — a
+  recusa e deliberada, e soma-la a `fail` mandaria procurar defeito numa
+  integracao boa.
+
+- **So um sentido.** Escrita liberada com o passo desligado nao e acusado: sem
+  o passo, nenhum bloqueio e tentado e nao ha ilusao de que algo aconteceu. A
+  verificacao e para o estado que mente, e nao para todo estado incompleto —
+  alarme que nao corresponde a risco e o que ensina a ignorar os outros dez.
+
+- **Regua desligada tambem nao conta**, pelo mesmo motivo: o worker nem chega
+  ao passo.
+
+- **`critico`, e nao aviso.** Aqui nao ha prazo correndo; ha uma crenca falsa.
+
+- **A mensagem diz as DUAS saidas** — desligar o passo na tela, ou trocar o
+  `.env` e recriar a api — porque quem recebe o alerta precisa poder agir, e as
+  duas chaves andam juntas.
+
+- **Ela nasce em ZERO** e existe para o dia em que um deploy, um `.env`
+  restaurado de backup ou alguem na tela devolver UMA das chaves. Sem ela, o
+  sistema voltaria a fingir que suspende e ninguem ficaria sabendo, porque nada
+  quebra.
+
+**E A GUARDA NASCEU CEGA — QUARTA VEZ NESTE PROJETO**
+
+- A primeira versao lia `env.TRACKING_SOMENTE_LEITURA` dentro da propria
+  contagem. Como o padrao da variavel e `false`, **a suite roda com a trava
+  DESLIGADA** — e o caso principal saia por um `return` logo no comeco. Cinco
+  testes verdes, e o unico que importava nunca executou.
+
+- Mesma cegueira do byte 0x08 (v6.6.3), do filtro por prefixo de rota (v6.8.6)
+  e do item de menu (v6.8.5): sintoma de teste cego e identico ao de teste
+  satisfeito. A trava passou a chegar por PARAMETRO
+  (`contarBloqueioTravadoPelaMetade`), e os dois lados sao exercitados sem
+  depender do `.env` da maquina.
+
+- **A consulta foi validada contra o banco REAL antes de virar codigo**, e foi
+  o que pegou `s.rule_id` — a coluna se chama `dunning_rule_id`. Escrita a
+  mao e so testada com fixture, ela passaria verde e devolveria erro em
+  producao.
+
+- Exercitado: removendo a condicao da trava, um teste reprova.
+
+
 ### v6.8.29 (2026-08-28) - Precificar a frota deixa de ser 403 formularios
 
 Nao e um item do check-list: e a metade de CODIGO do item 2 do plano
