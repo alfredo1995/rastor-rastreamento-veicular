@@ -52,6 +52,28 @@ export const FONTE = `IBGE/SIDRA agregado ${AGREGADO} variavel ${VARIAVEL}`
  */
 const MESES_POR_RODADA = 18
 
+/**
+ * Quantos meses pedir quando a serie ainda esta curta.
+ *
+ * Os 18 acima bastam para o REGIME PERMANENTE — a janela do reajuste sao 12
+ * meses, e a folga cobre a rodada que falhou no mes passado. Eles NAO bastam
+ * para o passivo: placa ativada ha tres anos e nunca reajustada tem aniversario
+ * vencido em 2024, e a janela dela pede meses que os 18 nao alcancam.
+ *
+ * Medido em 28/08/2026, logo depois de a serie de 18 meses entrar: das 168
+ * placas vencidas da empresa 2, **107 continuavam impedidas** — todas por falta
+ * de mes anterior a fev/2025. Com 48, zero. E o sintoma era o de sempre: nao
+ * havia erro, so placas que nunca eram reajustadas.
+ *
+ * Nao e desperdicio pedir 48 sempre? Seria: sao 48 linhas para reescrever todo
+ * dia em vez de 18. Por isso a carga larga acontece so enquanto a serie for
+ * curta — na pratica, na primeira rodada de cada instalacao.
+ */
+const MESES_NA_PRIMEIRA_CARGA = 48
+
+/** Abaixo disto a serie ainda nao cobre o passivo de quem nunca foi reajustado. */
+const SERIE_CURTA = 24
+
 /** Timeout curto: e o IBGE, e a rodada nao pode pendurar o agendador. */
 const TIMEOUT_MS = 15_000
 
@@ -120,13 +142,21 @@ async function buscarSerie(meses: number): Promise<Record<string, unknown>> {
  * derrubar a rodada. Devolve o motivo, e o vigia decide o que fazer com ele.
  */
 export async function importarIpca(
-  meses = MESES_POR_RODADA
+  meses?: number
 ): Promise<ResultadoDaImportacao> {
   const r: ResultadoDaImportacao = { ok: false, novos: 0, atualizados: 0, ignorados: 0 }
 
+  // Serie curta pede carga larga. Quem passa `meses` explicitamente manda —
+  // e o caso do teste, que pede 3 para exercitar a ida a rede sem despejar a
+  // serie inteira.
+  const quantos = meses ?? (
+    (await prisma.indices_economicos.count({ where: { indice: INDICE_PADRAO } })) < SERIE_CURTA
+      ? MESES_NA_PRIMEIRA_CARGA
+      : MESES_POR_RODADA
+  )
   let serie: Record<string, unknown>
   try {
-    serie = await buscarSerie(meses)
+    serie = await buscarSerie(quantos)
   } catch (e) {
     r.erro = e instanceof Error ? e.message : String(e)
     logger.warn({ evento: 'ipca_importacao_falhou', erro: r.erro }, 'nao foi possivel ler o IPCA no IBGE')

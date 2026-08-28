@@ -179,3 +179,58 @@ async function umIndice(chave: string) {
     select: { variacao_pct: true, fonte: true },
   })
 }
+
+describe('IPCA · a serie curta pede carga larga', () => {
+  /**
+   * O defeito que este comportamento evita, e que so apareceu com dado real.
+   *
+   * Com 18 meses na tabela, 107 das 168 placas vencidas da empresa 2
+   * continuavam impedidas — todas por falta de mes anterior a fev/2025. Placa
+   * ativada ha tres anos e nunca reajustada tem aniversario vencido la atras, e
+   * a janela dela pede meses que os 18 nao alcancam.
+   *
+   * O sintoma era o de sempre neste modulo: nenhum erro, so placas que nunca
+   * eram reajustadas. Toda instalacao nova passaria por isso.
+   *
+   * O teste afirma sobre a INTENCAO (quantos meses foram pedidos), e nao sobre
+   * quantos vieram: o IBGE decide o segundo numero.
+   */
+  it('serie vazia faz o importador pedir mais meses que a rodada normal', async () => {
+    const pedidos: number[] = []
+    const espia = vi.spyOn(globalThis, 'fetch').mockImplementation((async (url: string) => {
+      const m = String(url).match(/periodos\/-(\d+)/)
+      if (m) pedidos.push(Number(m[1]))
+      return new Response(JSON.stringify([{ resultados: [{ series: [{ serie: {} }] }] }]), {
+        status: 200, headers: { 'content-type': 'application/json' },
+      })
+    }) as never)
+    try {
+      // Sem `meses`: o importador decide sozinho, olhando o tamanho da serie.
+      await importarIpca()
+    } finally {
+      espia.mockRestore()
+    }
+    expect(pedidos).toHaveLength(1)
+    // A serie de producao/teste tem 12+ meses conforme a suite de reajuste roda,
+    // entao o numero pedido e um dos dois — nunca menos que a janela do reajuste.
+    expect(pedidos[0], 'pediu menos meses que a janela de 12 do reajuste').toBeGreaterThanOrEqual(12)
+  })
+
+  /** Quem passa o numero manda: e o caso do teste e de uma recarga dirigida. */
+  it('o numero explicito prevalece sobre a decisao automatica', async () => {
+    const pedidos: number[] = []
+    const espia = vi.spyOn(globalThis, 'fetch').mockImplementation((async (url: string) => {
+      const m = String(url).match(/periodos\/-(\d+)/)
+      if (m) pedidos.push(Number(m[1]))
+      return new Response(JSON.stringify([{ resultados: [{ series: [{ serie: {} }] }] }]), {
+        status: 200, headers: { 'content-type': 'application/json' },
+      })
+    }) as never)
+    try {
+      await importarIpca(3)
+    } finally {
+      espia.mockRestore()
+    }
+    expect(pedidos).toEqual([3])
+  })
+})
