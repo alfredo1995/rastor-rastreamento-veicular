@@ -26,10 +26,31 @@ export const reajusteRouter = Router()
 reajusteRouter.use('/reajustes', requireAuth, requireTenant, requireProfile('admin', 'financeiro'))
 reajusteRouter.use('/indices', requireAuth, requireTenant, requireProfile('admin', 'financeiro'))
 
-function tid(req: { tenantId?: number }): number {
-  const id = req.tenantId
-  if (!id) throw errors.forbidden('Empresa nao identificada.')
-  return id
+/**
+ * A empresa da sessao.
+ *
+ * Le `req.auth.tenantId`, que e onde `requireAuth` grava — e nao `req.tenantId`,
+ * que NAO EXISTE. Foi assim que este arquivo nasceu (v6.8.23), e o efeito era
+ * total: as cinco rotas do modulo respondiam 403 "Empresa nao identificada" para
+ * TODO MUNDO, e a tela de Reajuste Anual nunca mostrou uma linha desde que foi
+ * publicada.
+ *
+ * Nada acusou por dois motivos que valem a pena ficar escritos:
+ *
+ *  - o TypeScript foi CALADO A MAO. O parametro era um tipo estrutural inventado
+ *    aqui (`{ tenantId?: number }`), opcional, e cada chamada vinha com
+ *    `tid(req as never)`. O `as never` desliga a verificacao no ponto exato
+ *    onde ela pegaria o erro;
+ *
+ *  - os testes chamam `preverReajuste()` direto, pulando a camada HTTP. Eles
+ *    provavam a REGRA e nunca a ROTA, entao a suite ficou verde sobre um modulo
+ *    que ninguem conseguia abrir.
+ *
+ * O mesmo formato dos outros 47 modulos. Divergir daqui foi o defeito.
+ */
+function tid(req: { auth?: { tenantId: number | null } }): number {
+  if (!req.auth?.tenantId) throw errors.forbidden('Empresa nao identificada.')
+  return req.auth.tenantId
 }
 
 const INDICE = z.string().trim().toLowerCase().min(2).max(20)
@@ -42,7 +63,7 @@ const COMPETENCIA = z.string().regex(/^\d{4}-\d{2}$/, 'use o formato AAAA-MM')
 reajusteRouter.get('/reajustes/preview', async (req, res, next) => {
   try {
     const indice = req.query.indice ? INDICE.parse(req.query.indice) : INDICE_PADRAO
-    const p = await preverReajuste(tid(req as never), { indice })
+    const p = await preverReajuste(tid(req), { indice })
     success(res, p)
   } catch (e) { next(e) }
 })
@@ -50,7 +71,7 @@ reajusteRouter.get('/reajustes/preview', async (req, res, next) => {
 reajusteRouter.get('/reajustes', async (req, res, next) => {
   try {
     const items = await prisma.reajustes.findMany({
-      where: { tenant_id: BigInt(tid(req as never)) },
+      where: { tenant_id: BigInt(tid(req)) },
       orderBy: [{ vigencia: 'desc' }, { id: 'desc' }],
       take: 500,
     })
@@ -73,7 +94,7 @@ reajusteRouter.post('/reajustes/aplicar', async (req, res, next) => {
   try {
     const body = APLICAR.parse(req.body)
     const usuarioId = (req as { user?: { id?: number } }).user?.id
-    const r = await aplicarReajuste(tid(req as never), body.vehicle_ids, {
+    const r = await aplicarReajuste(tid(req), body.vehicle_ids, {
       ...(body.indice ? { indice: body.indice } : {}),
       ...(usuarioId ? { usuarioId } : {}),
       ...(body.observacao ? { observacao: body.observacao } : {}),
