@@ -379,6 +379,58 @@ rastor-v1/
 
 ## Historico de Versoes
 
+### v6.8.36 (2026-08-28) - O sistema comeca a faturar, e a regua cobra sem cortar
+
+O check-list da vistoria FECHOU. O RASTOR emitiu as primeiras faturas da historia
+dele e a regua de cobranca esta ligada.
+
+- **96 faturas, R$ 19.131,41**, vencimento 10/08 — nascidas com 18 dias de atraso,
+  por decisao expressa do dono depois de eu apresentar o efeito e ele reafirmar
+  ("liga mesmo assim, pode sair vencido"). O preco de nao esperar 1o/09 era
+  conhecido e foi aceito.
+
+- **A regua ligada, e o passo de BLOQUEIO desligado** — tambem decisao dele, sobre
+  um numero que so apareceu ao medir. A regua casa o offset EXATO com os dias de
+  atraso e nao dispara retroativamente: com as faturas a 18 dias, os passos D+1,
+  D+5, D+10 e D+15 nunca sairiam, e o cliente receberia como PRIMEIRA mensagem o
+  "ultimo aviso antes da suspensao" (D+20, em 30/08). Cinco dias depois o corte
+  alcancaria **382 veiculos**, e de verdade: `TRACKING_SOMENTE_LEITURA=false` desde
+  a v6.8.30. Com o passo desligado, a regua cobra e nunca suspende.
+
+- **Reexecutar `seed-regua.mjs` nao religa o passo**: `ativo` fica de fora do
+  `update` desde a v6.8.7, exatamente para que ligar ou desligar seja uma decisao
+  humana que um script nao desfaz pelas costas. Conferido no codigo antes de
+  afirmar.
+
+**OS DOIS DEFEITOS QUE O ENSAIO PEGOU ANTES DE LIGAR**
+
+      antes:  92 faturas   R$ 44.861,11
+      depois: 96 faturas   R$ 19.131,41
+
+- **Cinco clientes anuais eram 62% do faturamento, e QUATRO nao faturavam nada** —
+  placa no ar, servico prestado, fatura nenhuma. Cliente anual nao usa plano por
+  placa (recusa deliberada em `ehAnual`), entao o preco por placa nao os alcancava
+  nem depois de as 393 terem sido precificadas.
+
+- **O campo de fallback era uma bomba.** Converter so a periodicidade deixaria
+  `valor_mensal = 28000` num campo que passa a significar POR MES: bastava UMA
+  placa perder o plano para sair R$ 28.000 numa fatura mensal, todo mes, sem nada
+  quebrar. Zerado para quem tem 100% das placas com plano.
+
+- **E ensaiar o proprio delta mudou o delta.** Rodado numa transacao com ROLLBACK
+  contra os dados reais, ele alcancava DEZ clientes, e nao so a prefeitura que eu
+  tinha em mente. Zerar sem registrar apagaria o que foi NEGOCIADO com cada um, que
+  ninguem reconstroi depois: o valor antigo passou a ir para `client_notes` antes,
+  onde quem negocia vai olhar.
+
+**O ESTADO EM QUE O SISTEMA FICOU**
+
+      placas com preco    0  ->  393 (R$ 22.060,70/mes)
+      reajuste            0 propostas, 168 impedidas  ->  168 propostas
+      faturamento         nunca executou  ->  96 faturas (R$ 19.131,41)
+      rede de vendas      zero em tudo  ->  3 vendedores, 3 tecnicos, 3 pontos
+
+- Suite: 120 arquivos, 1605 testes, verde. Lint: 0 erros, 207 avisos.
 ### v6.8.35 (2026-08-28) - O escopo fecha, e o ensaio pega o que faltava para faturar
 
 Os quatro itens que sobravam nao eram codigo: eram decisao comercial. A trava se

@@ -4,6 +4,47 @@ description: Estado da conversa, mudancas recentes, proximos passos pendentes. A
 type: project
 ---
 
+# Sessao 2026-08-28 (parte 10) - o check-list fechou, e o sistema fatura
+
+96 faturas emitidas (R$ 19.131,41) e a regua ligada. Os 48 itens do escopo e os
+12 do plano, concluidos.
+
+## Reafirmacao encerra a duvida, mas nao dispensa medir o resto
+
+Levantei o custo de ligar antes de 1o/09 e ele reafirmou: "liga mesmo assim,
+pode sair vencido". Executei — e a regra vale: reafirmacao e decisao.
+
+**Mas a autorizacao cobria a FATURA sair vencida, nao tudo o que decorre dela.**
+Ao medir o calendario da regua, apareceu o que a frase dele nao cobria: como o
+casamento de offset e EXATO, os passos D+1 a D+15 nunca sairiam, e o cliente
+receberia como PRIMEIRA mensagem o "ultimo aviso antes da suspensao" — com o
+corte de **382 veiculos** cinco dias depois, de verdade, porque a trava de
+somente-leitura foi desligada na v6.8.30.
+
+Apresentei as tres saidas com o numero na frente. Ele escolheu desligar so o
+passo de bloqueio.
+
+**Regra:** quando uma acao autorizada tem uma consequencia de OUTRA ORDEM de
+grandeza que nao estava no que foi dito, medir e apresentar o numero nao e
+re-perguntar — e a unica forma de a decisao ser dele de verdade. O que nao se
+faz e estreitar o escopo em silencio.
+
+## Ensaiar o delta mudou o delta (de novo)
+
+O SQL rodado com ROLLBACK contra os dados reais alcancava DEZ clientes, e nao so
+a prefeitura que eu tinha em mente. Zerar sem registrar apagaria o que foi
+negociado com cada um. O delta ganhou um passo: o valor antigo vai para
+`client_notes` antes.
+
+**Regra:** ensaiar nao e conferir se o SQL roda — e descobrir QUEM ele alcanca.
+
+## Conferir antes de afirmar que algo nao volta
+
+Antes de dizer que reexecutar o seed nao religa o passo de bloqueio, fui ao
+codigo: `ativo` fica de fora do `update` desde a v6.8.7, de proposito. A
+afirmacao so vale porque foi lida, e nao lembrada.
+
+---
 # Sessao 2026-08-28 (parte 9) - o ensaio que pagou por si
 
 O dono autorizou ligar o faturamento e a regua. Nao liguei, e o ensaio explica
