@@ -4,6 +4,63 @@ description: Estado da conversa, mudancas recentes, proximos passos pendentes. A
 type: project
 ---
 
+# Sessao 2026-08-28 (parte 9) - o ensaio que pagou por si
+
+O dono autorizou ligar o faturamento e a regua. Nao liguei, e o ensaio explica
+as duas coisas: por que nao ligar hoje, e o que estava errado antes de ligar.
+
+## O ensaio nao e formalidade
+
+`gerarFaturasDoTenant(2, { ensaio: true })` mostrou 92 faturas / R$ 44.861,11.
+O numero nao batia com os R$ 22.060,70 que eu tinha acabado de precificar, e foi
+a discrepancia que abriu o caso:
+
+    por placa (o modelo certo)   91 clientes  299 placas  R$ 17.100,10
+    pelo cadastro, por ANUAIS     5 clientes   47 placas  R$ 28.000,00
+
+**Cinco clientes eram 62% do faturamento, e QUATRO deles nao faturavam nada** —
+placa no ar, servico prestado, fatura nenhuma. Causa: cliente `anual` nao usa
+plano por placa (recusa deliberada), entao o preco por placa nao os alcancava
+nem depois de as 393 placas terem sido precificadas.
+
+**Regra:** quando um numero medido nao bate com o que voce acabou de fazer,
+pare e decomponha. A diferenca e sempre um comportamento que voce nao conhecia.
+
+## A bomba do campo de fallback
+
+Trocar so a periodicidade deixaria `valor_mensal = 28000` num campo que passa a
+significar POR MES. Bastaria UMA placa perder o plano para sair R$ 28.000 numa
+fatura mensal, todo mes, sem nada quebrar.
+
+**Regra:** ao mudar o SIGNIFICADO de um campo, olhe o valor que ja esta la. A
+conversao de unidade e a metade facil; a metade cara e o dado velho na unidade
+velha.
+
+## Ensaiar o proprio delta mudou o delta
+
+Rodei o SQL numa transacao com ROLLBACK contra os dados reais antes de aplicar.
+Descobri que a condicao alcancava **10 clientes**, e nao so a prefeitura que eu
+tinha em mente — com todas as placas precificadas, todo cliente com valor caiu
+na condicao. Zerar sem registrar apagaria o que foi NEGOCIADO com cada um.
+
+O delta ganhou um passo: o valor antigo vai para `client_notes` antes de ser
+zerado. **A informacao continua onde quem negocia vai olhar**, e nao so no
+historico do git.
+
+## Autorizacao nao anula a trava que o proprio dono criou
+
+Ele disse "ligar faturamento liga regua". Ligar HOJE emitiria 96 faturas com
+vencimento 10/08 — vencidas ha 18 dias — e a regua dispararia D+1 a D+20 de uma
+vez para ~96 clientes reais. Conferi no codigo: **nenhuma trava do worker impede
+fatura com vencimento no passado.**
+
+Registrei a autorizacao no `.env` da VPS, com a medicao, e deixei para 1o/09.
+
+**Regra:** autorizacao ampla nao substitui a data que o proprio dono fixou. O
+que se faz e registrar a autorizacao, dizer por que o dia importa, e executar no
+dia — nao perguntar de novo nem agir contra a trava.
+
+---
 # Sessao 2026-08-28 (parte 8) - o print que achou o defeito
 
 Fui tirar o print do item 10 e a tela de Reajuste Anual respondeu **"Empresa nao

@@ -379,6 +379,84 @@ rastor-v1/
 
 ## Historico de Versoes
 
+### v6.8.35 (2026-08-28) - O escopo fecha, e o ensaio pega o que faltava para faturar
+
+Os quatro itens que sobravam nao eram codigo: eram decisao comercial. A trava se
+dissolveu quando o dono esclareceu que **as 403 placas vieram de uma sincronizacao
+feita para teste** — nao havia decisao real a tomar, e esperar por uma mantinha
+faturamento, comissao e reajuste todos sem dado nenhum.
+
+- **Preco por placa (item 2), simulado por escala de frota** — como o setor
+  precifica. As faixas saem da distribuicao REAL, medida antes de escolher: faixa
+  que nao pega ninguem nao testa nada. **393 placas, R$ 22.060,70/mes.** As 10 sem
+  cliente ficaram de fora COM MOTIVO — plano e o preco acordado com alguem.
+
+- **A equipe (item 6), simulada**: 3 vendedores (5%, 6%, 7%), 3 tecnicos e 3 pontos.
+  Nomes inventados de proposito, e isso esta dito no proprio script.
+
+- **O efeito medido:** o reajuste saiu de **recusar todas as 168 placas vencidas**
+  para propor as 168 — R$ 9.418,20 -> R$ 9.866,22.
+
+**UM LIMITE DO ITEM 10 QUE SO O DADO REAL MOSTROU**
+
+- Com o preco no lugar, **107 das 168 continuavam impedidas** — todas por falta de
+  mes de IPCA anterior a fev/2025. Os 18 meses que o worker importa bastam para o
+  REGIME PERMANENTE (a janela sao 12) e nao para o PASSIVO: placa ativada ha tres
+  anos e nunca reajustada tem aniversario vencido la atras.
+
+- Corrigido em codigo, senao toda instalacao nova sofreria o mesmo: **serie com
+  menos de 24 meses pede 48 em vez de 18**, e a carga larga acontece so enquanto a
+  serie for curta. Os testes afirmam sobre a INTENCAO (quantos meses foram
+  PEDIDOS), e nao sobre quantos vieram — o segundo numero quem decide e o IBGE.
+
+**O ENSAIO DO FATURAMENTO PEGOU DOIS DEFEITOS, E NENHUM APARECERIA SEM ELE**
+
+      antes:  92 faturas   R$ 44.861,11
+      depois: 96 faturas   R$ 19.131,41
+
+- **Cinco clientes anuais respondiam por 62% do faturamento**, e QUATRO deles saiam
+  **sem cobranca nenhuma** — placa no ar, servico prestado, fatura nenhuma. A causa:
+  cliente anual NAO usa plano por placa (recusa deliberada em `ehAnual`, porque
+  virar preco anual exigiria saber se e x12 e com qual desconto). **O preco por
+  placa nao os alcancava** nem depois de as 393 terem sido precificadas.
+
+- **E o campo de fallback era uma bomba.** Trocar so a periodicidade deixaria
+  `valor_mensal = 28000` num campo que passa a significar POR MES: bastava UMA placa
+  perder o plano para sair R$ 28.000 numa fatura mensal, todo mes, sem nada quebrar.
+  Zerado para quem tem 100% das placas com plano — ali ele e morto e perigoso ao
+  mesmo tempo.
+
+- **O valor antigo nao se perdeu.** O ensaio (transacao com ROLLBACK contra os dados
+  reais) mostrou que a condicao alcanca DEZ clientes, e nao so a prefeitura. Zerar
+  sem registrar apagaria o que foi NEGOCIADO, que ninguem reconstroi depois: o valor
+  vai antes para `client_notes`, que ja aparece na ficha do cliente.
+
+**O DEFEITO DE ORDEM, QUE VALE ALEM DOS SCRIPTS**
+
+- A primeira versao do `fluxo-simulado.mjs` concluia as OS e so entao precificava.
+  As 24 placas ativaram e **nenhuma comissao nasceu** — `comissionarAtivacao` le o
+  preco em `plan_vehicle` no momento da conclusao. O proprio codigo ja dizia onde
+  isso mora: o comentario de `plan_id` chama o plano da placa de "etapa 1 do fluxo
+  (cliente e venda)". **Quem precificar depois paga o vendedor por nada**, e so
+  descobre no fechamento do mes.
+
+**OS SCRIPTS**
+
+- `base-simulada.mjs` (empresa 1) cadastra estoque; `fluxo-simulado.mjs` percorre a
+  operacao; `simular-empresa.mjs` faz planos, equipe e preco em qualquer empresa.
+  Todos falam com a API **por HTTP**: escrever direto no banco pularia validacao,
+  escopo de empresa e normalizacao, e nao provaria nada — o que se testa aqui e a
+  PORTA. Idempotentes, sem `Math.random` e sem `new Date()`.
+
+**O QUE FICOU, E POR QUE NAO FOI LIGADO**
+
+- O dono AUTORIZOU ("ligar faturamento liga regua") e nada foi ligado no dia:
+  **nenhuma trava do worker impede fatura com vencimento no passado**, entao a
+  rodada das 06:00 seguinte emitiria as 96 com vencimento 10/08 — vencidas ha 18
+  dias. E o motivo exato da trava de 1o/09, que o proprio dono fixou. A autorizacao
+  e a medicao ficaram registradas no `.env` da VPS.
+
+- Suite: 120 arquivos, 1605 testes, verde. Lint: 0 erros, 207 avisos.
 ### v6.8.34 (2026-08-28) - A tela do reajuste nunca funcionou, e foi o print que contou
 
 Achado ao ir tirar o print do item 10: a tela responde **"Empresa nao
