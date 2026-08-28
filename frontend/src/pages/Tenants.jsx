@@ -11,6 +11,60 @@ import AssinaturasDaEmpresa from '../components/AssinaturasDaEmpresa'
 
 const up = (v) => removeAccents(v || '').toUpperCase()
 
+/**
+ * Um campo do formulário de empresa.
+ *
+ * ─── Por que virou componente ─────────────────────────────────────────
+ *
+ * Havia CINCO cópias deste mesmo bloco — dados gerais, WhatsApp, pagamento,
+ * SMTP e SMS. Em 28/08/2026 isso cobrou o preço previsto: o tratamento de
+ * segredo ("Gravada — digite para trocar") existia em UMA cópia, a da senha da
+ * plataforma, e faltava nas outras quatro.
+ *
+ * O efeito, com a chave do Asaas: o dono salvava, reabria, via o campo VAZIO e
+ * concluía que não tinha gravado. Tinha — o servidor nunca devolve segredo ao
+ * navegador, e manda `<campo>_definido: true` no lugar. A tela ignorava o
+ * sinal.
+ *
+ * ─── Segredo é `password`, e não `text` ───────────────────────────────
+ *
+ * A chave aparecia em texto puro na tela, legível por qualquer um atrás do
+ * ombro e visível em qualquer print — foi assim que uma chave de produção
+ * acabou num screenshot. Campo de segredo se digita mascarado.
+ */
+function CampoDaEmpresa({ field, valor, definido, aoMudar }) {
+  if (field.type === 'select') {
+    return (
+      <div className="ios-form-row">
+        <label>{field.label}</label>
+        <select value={valor || ''} onChange={e => aoMudar(e.target.value)}>
+          {field.options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+        </select>
+      </div>
+    )
+  }
+
+  // Campo vazio num segredo JÁ GRAVADO significa "manter o que está lá" — e a
+  // tela precisa dizer isso, senão parece que nada foi salvo.
+  const marcador = field.segredo && definido
+    ? 'Gravado — digite para trocar'
+    : (field.placeholder || field.label)
+
+  return (
+    <div className="ios-form-row">
+      <label>{field.label}</label>
+      <input
+        type={field.segredo ? 'password' : (field.inputType || field.type || 'text')}
+        placeholder={marcador}
+        value={valor || ''}
+        onChange={e => aoMudar(field.upper ? up(e.target.value) : e.target.value)}
+        required={field.required}
+        style={field.upper ? { textTransform: 'uppercase' } : undefined}
+      />
+    </div>
+  )
+}
+
 export default function Tenants() {
   const crud = useCrud('/admin/tenants')
   const refCorpo = useRef(null)
@@ -423,17 +477,13 @@ export default function Tenants() {
                   { key: 'site', label: 'Site da Empresa', type: 'url', placeholder: 'https://www.empresa.com.br' },
                   { key: 'dns_rastor', label: 'DNS para o Rastor', placeholder: 'rastor.empresa.com.br' },
                 ].map(field => (
-                  <div key={field.key} className="ios-form-row">
-                    <label>{field.label}</label>
-                    <input
-                      type={field.type || 'text'}
-                      placeholder={field.placeholder || field.label}
-                      value={formData[field.key] || ''}
-                      onChange={e => handleField(field.key, field.upper ? up(e.target.value) : e.target.value)}
-                      required={field.required}
-                      style={field.upper ? { textTransform: 'uppercase' } : undefined}
-                    />
-                  </div>
+                  <CampoDaEmpresa
+                    key={field.key}
+                    field={field}
+                    valor={formData[field.key]}
+                    definido={formData[`${field.key}_definido`]}
+                    aoMudar={v => handleField(field.key, v)}
+                  />
                 ))}
               </div>
 
@@ -597,13 +647,16 @@ export default function Tenants() {
                   <div className="ios-list">
                     {[
                       { key: 'integ_whatsapp_url', label: 'URL da API', placeholder: 'https://api.evolution.com' },
-                      { key: 'integ_whatsapp_token', label: 'Token/API Key' },
+                      { key: 'integ_whatsapp_token', label: 'Token/API Key' , segredo: true },
                       { key: 'integ_whatsapp_session', label: 'Session ID' },
                     ].map(field => (
-                      <div key={field.key} className="ios-form-row">
-                        <label>{field.label}</label>
-                        <input type="text" placeholder={field.placeholder || field.label} value={formData[field.key] || ''} onChange={e => handleField(field.key, e.target.value)} />
-                      </div>
+                      <CampoDaEmpresa
+                        key={field.key}
+                        field={field}
+                        valor={formData[field.key]}
+                        definido={formData[`${field.key}_definido`]}
+                        aoMudar={v => handleField(field.key, v)}
+                      />
                     ))}
                   </div>
 
@@ -617,23 +670,15 @@ export default function Tenants() {
                         { value: 'paytrackmax', label: 'PayTrackMax' },
                       ]},
                       { key: 'integ_billing_url', label: 'URL/Endpoint' },
-                      { key: 'integ_billing_token', label: 'API Key/Token' },
+                      { key: 'integ_billing_token', label: 'API Key/Token' , segredo: true },
                     ].map(field => (
-                      <div key={field.key} className="ios-form-row">
-                        <label>{field.label}</label>
-                        {field.type === 'select' ? (
-                          <select value={formData[field.key] || ''} onChange={e => handleField(field.key, e.target.value)}>
-                            {field.options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-                          </select>
-                        ) : (
-                          <input
-                            type="text"
-                            placeholder={field.placeholder || field.label}
-                            value={formData[field.key] || ''}
-                            onChange={e => handleField(field.key, e.target.value)}
-                          />
-                        )}
-                      </div>
+                      <CampoDaEmpresa
+                        key={field.key}
+                        field={field}
+                        valor={formData[field.key]}
+                        definido={formData[`${field.key}_definido`]}
+                        aoMudar={v => handleField(field.key, v)}
+                      />
                     ))}
                   </div>
 
@@ -643,7 +688,7 @@ export default function Tenants() {
                       { key: 'integ_smtp_host', label: 'Host SMTP', placeholder: 'smtp.gmail.com' },
                       { key: 'integ_smtp_porta', label: 'Porta', placeholder: '587' },
                       { key: 'integ_smtp_usuario', label: 'Usuário/E-mail', placeholder: 'noreply@empresa.com.br' },
-                      { key: 'integ_smtp_senha', label: 'Senha', inputType: 'password' },
+                      { key: 'integ_smtp_senha', label: 'Senha', segredo: true },
                       { key: 'integ_smtp_criptografia', label: 'Criptografia', type: 'select', options: [
                         { value: '', label: 'Nenhuma' },
                         { value: 'tls', label: 'TLS' },
@@ -651,21 +696,13 @@ export default function Tenants() {
                       ]},
                       { key: 'integ_smtp_remetente', label: 'Nome Remetente', placeholder: 'Empresa Rastreamento' },
                     ].map(field => (
-                      <div key={field.key} className="ios-form-row">
-                        <label>{field.label}</label>
-                        {field.type === 'select' ? (
-                          <select value={formData[field.key] || ''} onChange={e => handleField(field.key, e.target.value)}>
-                            {field.options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-                          </select>
-                        ) : (
-                          <input
-                            type={field.inputType || 'text'}
-                            placeholder={field.placeholder || field.label}
-                            value={formData[field.key] || ''}
-                            onChange={e => handleField(field.key, e.target.value)}
-                          />
-                        )}
-                      </div>
+                      <CampoDaEmpresa
+                        key={field.key}
+                        field={field}
+                        valor={formData[field.key]}
+                        definido={formData[`${field.key}_definido`]}
+                        aoMudar={v => handleField(field.key, v)}
+                      />
                     ))}
                   </div>
 
@@ -681,24 +718,16 @@ export default function Tenants() {
                         { value: 'outro', label: 'Outro' },
                       ]},
                       { key: 'integ_sms_url', label: 'URL da API', placeholder: 'https://api.provedor.com' },
-                      { key: 'integ_sms_token', label: 'Token/API Key' },
+                      { key: 'integ_sms_token', label: 'Token/API Key' , segredo: true },
                       { key: 'integ_sms_remetente', label: 'Remetente/Número', placeholder: '+5511999999999' },
                     ].map(field => (
-                      <div key={field.key} className="ios-form-row">
-                        <label>{field.label}</label>
-                        {field.type === 'select' ? (
-                          <select value={formData[field.key] || ''} onChange={e => handleField(field.key, e.target.value)}>
-                            {field.options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-                          </select>
-                        ) : (
-                          <input
-                            type="text"
-                            placeholder={field.placeholder || field.label}
-                            value={formData[field.key] || ''}
-                            onChange={e => handleField(field.key, e.target.value)}
-                          />
-                        )}
-                      </div>
+                      <CampoDaEmpresa
+                        key={field.key}
+                        field={field}
+                        valor={formData[field.key]}
+                        definido={formData[`${field.key}_definido`]}
+                        aoMudar={v => handleField(field.key, v)}
+                      />
                     ))}
                   </div>
 
