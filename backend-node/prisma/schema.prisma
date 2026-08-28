@@ -39,26 +39,33 @@ model tenants {
   api_plataforma           String?   @db.VarChar(50)
   api_url                  String?   @db.VarChar(255)
   api_porta                String?   @db.VarChar(10)
-  api_email                String?   @db.VarChar(255)
-  api_senha                String?   @db.VarChar(255)
-  api_token                String?   @db.VarChar(255)
+  /// SEGREDOS CIFRADOS: `Text`, e nao `VarChar(255)`.
+  ///
+  /// Eram 255, e a chave do Asaas (~178 chars) vira 284 depois de cifrada —
+  /// nenhuma cabia. Oito tentativas de cadastrar deram HTTP 500 com "Estamos
+  /// passando por uma instabilidade", e a vistoria lia isso como "ninguem
+  /// contratou gateway".
+  /// Ver prisma/sql/2026-08-28-segredo-cifrado-nao-cabe-em-255.sql.
+  api_email                String?   @db.Text
+  api_senha                String?   @db.Text
+  api_token                String?   @db.Text
   api_verify_tls           Int?      @default(1) @db.TinyInt
   ultima_sync              DateTime?
   integ_whatsapp_url       String?   @db.VarChar(255)
-  integ_whatsapp_token     String?   @db.VarChar(255)
+  integ_whatsapp_token     String?   @db.Text
   integ_whatsapp_session   String?   @db.VarChar(100)
   integ_billing_tipo       String?   @db.VarChar(30)
   integ_billing_url        String?   @db.VarChar(255)
-  integ_billing_token      String?   @db.VarChar(255)
+  integ_billing_token      String?   @db.Text
   integ_smtp_host          String?   @db.VarChar(255)
   integ_smtp_porta         String?   @db.VarChar(10)
   integ_smtp_usuario       String?   @db.VarChar(255)
-  integ_smtp_senha         String?   @db.VarChar(255)
+  integ_smtp_senha         String?   @db.Text
   integ_smtp_criptografia  String?   @db.VarChar(10)
   integ_smtp_remetente     String?   @db.VarChar(255)
   integ_sms_provedor       String?   @db.VarChar(30)
   integ_sms_url            String?   @db.VarChar(255)
-  integ_sms_token          String?   @db.VarChar(255)
+  integ_sms_token          String?   @db.Text
   integ_sms_remetente      String?   @db.VarChar(50)
   // ── Cadastro central (2026-08-21) ─────────────────────────
   // Campos que viviam em tenant_settings.empresa_*, onde a tela gravava e

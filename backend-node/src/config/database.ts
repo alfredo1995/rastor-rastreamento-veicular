@@ -95,6 +95,15 @@ export function erroPrismaComCodigo(e: unknown, codigo: string): boolean {
 /** Atalho para o caso mais comum: registro duplicado. */
 export const ehViolacaoDeUnicidade = (e: unknown): boolean => erroPrismaComCodigo(e, 'P2002')
 
+/**
+ * O banco recusou um valor por ser LONGO DEMAIS para a coluna (P2000).
+ *
+ * Descoberto em 28/08/2026 pelo pior caminho: oito tentativas de cadastrar a
+ * chave do Asaas responderam 500 com "Estamos passando por uma instabilidade",
+ * e do lado de quem usava parecia que o valor salvava e sumia.
+ */
+export const ehValorLongoDemais = (e: unknown): boolean => erroPrismaComCodigo(e, 'P2000')
+
 export async function disconnectPrisma(): Promise<void> {
   try {
     await prisma.$disconnect()

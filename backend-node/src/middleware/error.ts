@@ -5,7 +5,7 @@ import { reportarErro } from '../observabilidade/sentry.js'
 import { logger } from '../utils/logger.js'
 import { env } from '../config/env.js'
 import { ipDoCliente } from '../core/ip-do-cliente.js'
-import { ehViolacaoDeUnicidade } from '../config/database.js'
+import { ehViolacaoDeUnicidade, ehValorLongoDemais } from '../config/database.js'
 import { mensagemDeDuplicado } from '../core/registro-duplicado.js'
 
 /**
@@ -106,6 +106,36 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
   // assim vale para caminho novo, importacao em lote e worker igualmente.
   if (ehViolacaoDeUnicidade(err)) {
     res.status(422).json({ success: false, message: mensagemDeDuplicado(err) })
+    return
+  }
+
+  // VALOR LONGO DEMAIS PARA A COLUNA (P2000).
+  //
+  // Descoberto em 28/08/2026 pelo pior caminho possivel. A chave do Asaas tem
+  // ~178 caracteres e, cifrada, 284 — enquanto `tenants.integ_billing_token`
+  // era `VARCHAR(255)`. O dono tentou salvar OITO vezes; as oito devolveram
+  // 500 com "Estamos passando por uma instabilidade", e do lado dele parecia
+  // que o valor gravava e sumia ao reabrir a tela. So dava para sair do modal
+  // pelo Cancelar.
+  //
+  // A coluna foi alargada, mas o tratamento fica: o proximo campo que estourar
+  // — e vai haver, porque valor cifrado nao tem tamanho previsivel — precisa
+  // dizer O QUE aconteceu em vez de mandar procurar instabilidade que nao
+  // existe. Mesmo raciocinio de `mensagemDeDuplicado`: restricao que a pessoa
+  // nao entende bloqueia sem ensinar.
+  //
+  // O Prisma NAO informa qual coluna: a propria mensagem dele diz
+  // "Column: (not available)". Entao a frase nao promete um nome que nao tem —
+  // diz o que houve e onde olhar.
+  if (ehValorLongoDemais(err)) {
+    res.status(422).json({
+      success: false,
+      message:
+        'Um dos valores enviados e longo demais para o campo que o guarda. ' +
+        'Se for uma credencial (chave de API, token, senha), lembre que ela e ' +
+        'gravada CIFRADA e ocupa cerca de 35% a mais que o texto digitado. ' +
+        'Confira o campo mais longo do formulario.',
+    })
     return
   }
 
