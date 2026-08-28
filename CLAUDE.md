@@ -379,6 +379,97 @@ rastor-v1/
 
 ## Historico de Versoes
 
+### v6.8.31 (2026-08-28) - A primeira cobranca da historia do sistema
+
+O item "Meio de pagamento — nenhum gateway configurado" parecia depender so de
+alguem contratar. Foram precisas TRES correcoes de codigo, e cada uma so
+apareceu porque uma credencial real foi cadastrada e uma cobranca real emitida.
+
+**1. O SEGREDO CIFRADO NAO CABIA NA COLUNA**
+
+- O dono tentou salvar a chave do Asaas **oito vezes**. As oito responderam
+  HTTP 500 com "Estamos passando por uma instabilidade", e do lado dele parecia
+  que o valor salvava e sumia — so dava para sair do modal pelo Cancelar.
+
+- A excecao real: `The provided value for the column is too long`. A chave tem
+  ~178 caracteres e, cifrada (AES-256-CBC + `ENC:` + base64), vira **284**.
+  `tenants.integ_billing_token` era `VARCHAR(255)`.
+
+- **Nenhuma chave Asaas jamais coube.** E como essa e a unica coluna com TELA
+  para configurar gateway, nenhuma empresa poderia usar o Asaas — nunca. O item
+  da vistoria dizia "ninguem contratou"; a causa era o sistema ser
+  **fisicamente incapaz de guardar a credencial**.
+
+- 255 era um limite pensado para o valor EM CLARO; quando a coluna passou a
+  guardar o cifrado, o limite perdeu relacao com o conteudo.
+  `tenant_integrations` — a tabela nova, para o mesmo dado — ja usava TEXT.
+  As SETE colunas cifradas foram alinhadas, e nao so a que quebrou.
+
+- **E o erro passou a falar.** Nao havia tratamento para `P2000`; agora e 422
+  explicando que valor cifrado ocupa ~35% a mais que o digitado. O Prisma NAO
+  informa a coluna (a mensagem dele diz "Column: (not available)"), entao a
+  frase nao promete um nome que nao tem.
+
+**2. A TELA MOSTRAVA O SEGREDO SALVO COMO CAMPO VAZIO**
+
+- Depois de caber, a chave gravou — e ao reabrir o campo aparecia VAZIO. A
+  leitura natural era "nao salvou".
+
+- Estava salvo. `prepararParaEdicao` nunca devolve segredo ao navegador e manda
+  `<campo>_definido: true` no lugar. **A tela ignorava o sinal.**
+
+- A causa era duplicacao: **cinco copias** do mesmo bloco de renderizacao, e o
+  tratamento existia em UMA (a senha da plataforma, com "Gravada — digite para
+  trocar"). As cinco viraram `CampoDaEmpresa`.
+
+- **E segredo passou a ser campo `password`.** A chave aparecia em texto puro
+  na tela — foi assim que uma chave de PRODUCAO acabou num print durante este
+  proprio trabalho.
+
+**3. O ASAAS EXIGE `User-Agent`, E O ADAPTADOR NUNCA MANDOU**
+
+- Primeira emissao real: *"E obrigatorio preencher User-Agent no cabecalho"*.
+  O adaptador do Asaas e o mais antigo do projeto e estava marcado
+  `exercitado: false` desde 25/08 justamente porque nunca tinha falado com a
+  API. **E o tipo de defeito que so o uso encontra — e o motivo de aquele campo
+  existir.**
+
+- Os outros quatro gateways tambem nao mandam, mas nenhum jamais falou com a
+  API respectiva: fica registrado em vez de corrigido por simetria.
+
+**O QUE FICOU PROVADO, NOS DOIS LADOS**
+
+      RASTOR                        ASAAS
+      fatura 2, R$ 5,00       ->    cus_000196777914  ALFREDO GOMES
+      provider = asaas              pay_wl7y5oy7ies1ihmm  PENDING  31/08
+      provider_id gravado
+      linha digitavel gravada
+
+  O RASTOR CRIOU o cliente na conta do Asaas (que tinha zero), criou a
+  cobranca, guardou o id do provedor e a linha digitavel.
+
+**O QUE AINDA NAO FOI EXERCITADO**
+
+- **O webhook.** So dispara quando o boleto for pago; ate la a fatura fica
+  `pendente` e `exercitado` do Asaas segue `false` — passa a `true` depois de
+  UMA baixa de verdade, e nao antes.
+
+- **O PIX.** Recusado com "sua conta precisa estar aprovada". Perguntado a
+  propria API em vez de deduzido:
+
+      commercialInfo   APPROVED
+      bankAccountInfo  PENDING     <- falta a conta bancaria
+      documentation    PENDING     <- faltam os documentos
+      chaves PIX: 0
+
+  Nada a fazer no codigo: o adaptador ja declara `pix: true` e sabe buscar o
+  copia-e-cola e o QR Code. `emitir` devolveu `pix_copia_cola: null` porque a
+  CONTA recusou o meio.
+
+- Boleto tem minimo de R$ 5,00 no Asaas, e por isso o teste saiu por 5 e nao
+  por 1 — decisao do dono, registrada aqui porque e dinheiro dele.
+
+
 ### v6.8.30 (2026-08-28) - O bloqueio destravado, e a meia-chave que passa a gritar
 
 Item da vistoria: "travado duas vezes: passo de bloqueio `ativo=0` **e**

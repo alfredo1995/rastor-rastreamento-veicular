@@ -4,6 +4,70 @@ description: Estado da conversa, mudancas recentes, proximos passos pendentes. A
 type: project
 ---
 
+# Sessao 2026-08-28 (parte 5) - tres defeitos que so uma credencial real acha
+
+Pedido: fechar o item do gateway. O dono trouxe uma conta Asaas.
+
+## "Ninguem contratou" era a explicacao errada
+
+O item dizia "Meio de pagamento — nenhum gateway configurado", e a leitura
+obvia e que faltava contrato comercial. Faltava, mas **nao era o bloqueio**:
+
+    tenants.integ_billing_token = VARCHAR(255)
+    chave Asaas = 178 chars -> cifrada = 284
+
+**Nenhuma chave Asaas jamais coube.** A empresa podia contratar dez gateways e
+nao conseguiria salvar nenhum. O sintoma era HTTP 500 mudo, oito vezes seguidas
+— e do lado do dono parecia que o valor salvava e sumia.
+
+**Regra:** quando um item diz "ninguem configurou", vale tentar configurar. Se
+for impossivel, a causa nao e falta de vontade.
+
+## Os tres defeitos so existiam em sequencia
+
+Cada um so aparecia depois de o anterior cair:
+
+1. coluna curta demais -> nada gravava;
+2. gravou, e a tela mostrava vazio (ignorava `_definido`, com CINCO copias do
+   renderizador e o tratamento em uma so);
+3. gravou e apareceu, e o Asaas recusou por falta de `User-Agent`.
+
+Nenhuma revisao estatica encontraria o terceiro: o adaptador era o mais ANTIGO
+do projeto, e estava certo pela documentacao de quando foi escrito. O campo
+`exercitado: false` existia exatamente para dizer "isto nunca falou com a API"
+— e provou o valor dele.
+
+## Perguntar a API em vez de deduzir
+
+Quando o PIX foi recusado com "sua conta precisa estar aprovada", em vez de
+supor o que faltava eu perguntei ao `/v3/myAccount/status`:
+
+    commercialInfo   APPROVED
+    bankAccountInfo  PENDING
+    documentation    PENDING
+
+Isso transformou "fale com o suporte" em duas tarefas nomeadas. E explicou os
+dados bancarios que o dono tinha mandado no comeco e eu tinha dito que nao
+serviam: nao serviam para o RASTOR — servem para o painel do Asaas.
+
+## Apaguei um item do check-list sem querer
+
+Ao marcar o item do gateway, substitui "do inicio ate a proxima linha em
+branco" — e o item seguinte (o worker de faturas) nao tinha linha em branco
+antes. Sumiu inteiro, sem aviso.
+
+Peguei porque contei os itens abertos depois de editar e o numero deu ZERO,
+que era bom demais para ser verdade. **Conferir a contagem depois de mexer no
+check-list** e o que separa o erro de dez segundos do erro que fica.
+
+Regra atualizada em [[marcar-item-concluido-no-checklist]].
+
+## Estado
+
+Escopo: 47 prontos, 1 aberto (o worker, ate 1o/09). Plano: 7 de 12.
+
+---
+
 # Sessao 2026-08-28 (parte 4) - o item era do dono, e mesmo assim tinha codigo
 
 Pedido: o bloqueio travado duas vezes.
