@@ -379,6 +379,69 @@ rastor-v1/
 
 ## Historico de Versoes
 
+### v6.8.29 (2026-08-28) - Precificar a frota deixa de ser 403 formularios
+
+Nao e um item do check-list: e a metade de CODIGO do item 2 do plano
+("preencher preco dos 86 clientes sem valor"), que a vistoria chama de "o maior
+buraco de receita do sistema".
+
+- **Medido em producao:** 403 veiculos ativos, **ZERO** com plano; 103 clientes
+  com placa ativa e so 10 com valor mensal. Enquanto `plan_vehicle` estiver
+  vazia, o preco sai do cadastro do CLIENTE e a rastreabilidade da cobranca se
+  perde.
+
+- **A regra ja funcionava; aplica-la e que nao.** O preco por placa existe desde
+  a v6.8.x — uma placa por vez, pela tela de Veiculos. Preencher a frota assim
+  sao 403 aberturas de formulario, e **tarefa desse tamanho nao e feita**: fica
+  para depois, e o faturamento continua saindo do cadastro do cliente. O que
+  faltava nao era a regra, era conseguir aplica-la.
+
+- **E trava tres coisas de uma vez**: o faturamento por placa, a comissao por
+  ativacao da v6.8.26 (que hoje devolve `sem_preco_na_placa`) e o reajuste, que
+  le `plan_vehicle`.
+
+- **Filtro "Sem plano"**, seguindo o pseudo-status `incompleto` que a tela ja
+  usava pelo mesmo motivo declarado la ("para quem usa, e mais um botao na
+  mesma fileira"). Com `NOT EXISTS`, e nao `LEFT JOIN ... IS NULL`: a contagem
+  da paginacao e as linhas usam a MESMA lista de condicoes, e a contagem nao
+  faz o JOIN com `plan_vehicle` — um filtro que dependesse dele valeria so para
+  as linhas, e o total discordaria da tela.
+
+- **NAO sobrescreve por padrao.** Placa que ja tem plano e cliente com preco
+  acordado; trocar em massa por descuido reprecifica quem ja e faturado, e o
+  erro so apareceria na fatura seguinte — o pior lugar para descobrir. Trocar
+  exige `substituir` explicito, e a resposta diz quantas mudaram.
+
+- **Placa sem cliente nao derruba o lote.** A regra de uma placa por vez recusa
+  com 422 ("plano e o preco acordado com alguem"), e esta certa la. Em LOTE,
+  isso faria as **10 placas orfas** (medido) impedirem as outras 393. Elas sao
+  contadas e devolvidas com o motivo.
+
+- **Tudo ou nada**, em transacao: falhar no meio deixaria parte da frota
+  precificada e parte nao, e a diferenca so apareceria no fechamento do mes.
+
+- **A resposta diz o que ACONTECEU**, e nao "ok": quantas passaram a ter plano,
+  quantas ja tinham, quantas ficaram de fora e por que. Quem manda 400 placas
+  precisa saber o que sobrou — senao a operacao parece completa e o buraco
+  continua, so que invisivel.
+
+- **O modal mostra o DINHEIRO antes de aplicar** (N x valor = total por mes).
+  Atribuir plano e decidir o que o cliente paga; fazer isso em 400 placas sem
+  ver o total e a definicao de decidir no escuro.
+
+- **`created_at` nao e reescrito na troca**: ele marca quando a venda daquela
+  placa aconteceu, e mudar o plano nao muda essa data.
+
+- Rota registrada ANTES de `/vehicles/:id`, senao o Express casaria
+  "plano-em-lote" como um id — o defeito que a v6.8.22 publicou em
+  `/service-orders/tipos` e que o 401 sem token escondeu na conferencia.
+
+- **Uma varredura por caractere pegou uma ligadura tipografica** (`fi`, U+FB01)
+  que eu tinha escrito num nome de teste. E o mesmo tipo de caractere invisivel
+  que ja cegou guarda neste projeto tres vezes; desta vez foi so um rotulo, mas
+  o habito de varrer e o que faz a diferenca entre as duas coisas.
+
+
 ### v6.8.28 (2026-08-28) - O que a empresa mandou passa a ficar registrado
 
 Item da vistoria: "nunca exercitado pelo sistema — `whatsapp_history` esta em

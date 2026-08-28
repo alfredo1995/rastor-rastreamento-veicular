@@ -1,6 +1,7 @@
 import type { RequestHandler } from 'express'
 import { z } from 'zod'
 import * as svc from './vehicles.service.js'
+import { aplicarPlanoEmLote } from './plano-da-placa.js'
 import { paginationSchema } from '../../utils/pagination.js'
 import { success, paginated, errors } from '../../core/response.js'
 
@@ -8,6 +9,14 @@ const listSchema = paginationSchema.extend({
   search: z.string().optional(),
   status: z.string().optional(),
   client_id: z.coerce.number().int().positive().optional(),
+})
+
+const planoEmLoteSchema = z.object({
+  plan_id: z.coerce.number().int().positive(),
+  vehicle_ids: z.array(z.coerce.number().int().positive()).min(1),
+  // Trocar o plano de quem JA tem so acontece com pedido explicito: em massa,
+  // isso reprecifica cliente que ja esta sendo faturado.
+  substituir: z.coerce.boolean().optional(),
 })
 
 const createSchema = z.object({
@@ -87,5 +96,32 @@ export const destroy: RequestHandler = async (req, res, next) => {
     const { action } = destroyQuerySchema.parse(req.query)
     const msg = await svc.destroy(Number(req.params.id), tid(req), action)
     success(res, null, msg)
+  } catch (err) { next(err) }
+}
+
+/**
+ * Atribui um plano a varias placas de uma vez.
+ *
+ * A mensagem devolve o que ACONTECEU, e nao um "ok": quem manda 400 placas
+ * precisa saber quantas ficaram de fora e por que — senao a operacao parece
+ * completa e o buraco de receita continua, so que invisivel.
+ */
+export const planoEmLote: RequestHandler = async (req, res, next) => {
+  try {
+    const input = planoEmLoteSchema.parse(req.body ?? {})
+    const r = await aplicarPlanoEmLote({
+      tenantId: tid(req),
+      planId: input.plan_id,
+      vehicleIds: input.vehicle_ids,
+      substituir: input.substituir ?? false,
+    })
+
+    const partes = [`${r.atribuidas} placa(s) passaram a ter plano`]
+    if (r.substituidas) partes.push(`${r.substituidas} tiveram o plano trocado`)
+    if (r.ja_tinham) partes.push(`${r.ja_tinham} ja tinham plano e nao foram alteradas`)
+    if (r.sem_cliente) partes.push(`${r.sem_cliente} sem cliente vinculado ficaram de fora`)
+    if (r.nao_encontradas) partes.push(`${r.nao_encontradas} nao foram encontradas`)
+
+    success(res, r, `${partes.join('; ')}.`)
   } catch (err) { next(err) }
 }

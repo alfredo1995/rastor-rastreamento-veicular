@@ -50,6 +50,25 @@ export interface ListParams {
 export const STATUS_INCOMPLETO = 'incompleto'
 
 /**
+ * O outro pseudo-status: placa que ainda nao tem preco.
+ *
+ * ─── Por que ele e o filtro mais importante desta tela hoje ──────────
+ *
+ * Medido em producao (28/08/2026): 403 veiculos ativos, **ZERO** com plano.
+ * Enquanto `plan_vehicle` estiver vazia, o preco sai do cadastro do CLIENTE —
+ * e 93 dos 103 clientes com placa ativa nao tem valor nenhum. E o maior buraco
+ * de receita do sistema.
+ *
+ * Sem este filtro, achar as placas sem preco significaria percorrer 403 linhas
+ * a olho. Com ele, a tela responde "quais faltam" e a atribuicao em lote
+ * resolve o resto.
+ *
+ * Viaja pelo mesmo parametro `status` que `incompleto`, pelo mesmo motivo
+ * escrito la em cima: para quem usa, e mais um botao na mesma fileira.
+ */
+export const STATUS_SEM_PLANO = 'sem_plano'
+
+/**
  * O que falta para o cadastro estar completo.
  *
  * A escolha dos cinco campos e o que separa um filtro util de um inutil. Estes
@@ -75,12 +94,14 @@ function cadastroIncompleto() {
   )`
 }
 
-export async function list(p: ListParams) {
-  // As condicoes sao montadas UMA vez e servem a contagem e as linhas. Antes a
-  // contagem usava `prisma.vehicles.count` com um `where` de Prisma e as linhas
-  // usavam SQL cru com outro: dois lugares para manter iguais, e o primeiro
-  // filtro que existisse so num deles faria o total da paginacao discordar do
-  // que a lista mostra.
+/**
+ * As condicoes da listagem, montadas UMA vez.
+ *
+ * Separada de `list` porque a funcao passou do teto de tamanho quando o filtro
+ * `sem_plano` entrou — e porque e ela que garante o que o comentario de `list`
+ * promete: contagem e linhas filtram exatamente igual.
+ */
+function condicoesDaBusca(p: ListParams) {
   const cond = [sql`v.tenant_id = ${BigInt(p.tenantId)}`]
 
   if (p.search) {
@@ -89,11 +110,30 @@ export async function list(p: ListParams) {
     // e o unico nome que eles tem: "ID 019808301380" nao esta em outra coluna.
     cond.push(sql`(v.placa LIKE ${t} OR v.modelo LIKE ${t} OR v.marca LIKE ${t} OR v.nome_plataforma LIKE ${t})`)
   }
-  if (p.status === STATUS_INCOMPLETO) cond.push(cadastroIncompleto())
-  else if (p.status) cond.push(sql`v.status = ${p.status}`)
-  if (p.client_id) cond.push(sql`v.client_id = ${BigInt(p.client_id)}`)
 
-  const filtro = join(cond, ' AND ')
+  if (p.status === STATUS_INCOMPLETO) cond.push(cadastroIncompleto())
+  // `NOT EXISTS` e nao `LEFT JOIN ... IS NULL`: a contagem nao faz o JOIN com
+  // `plan_vehicle`, e um filtro que dependesse dele valeria so para as linhas —
+  // o total da paginacao discordaria do que a lista mostra.
+  else if (p.status === STATUS_SEM_PLANO) {
+    cond.push(sql`NOT EXISTS (
+      SELECT 1 FROM plan_vehicle pv2
+       WHERE pv2.vehicle_id = v.id AND pv2.tenant_id = v.tenant_id
+    )`)
+  }
+  else if (p.status) cond.push(sql`v.status = ${p.status}`)
+
+  if (p.client_id) cond.push(sql`v.client_id = ${BigInt(p.client_id)}`)
+  return cond
+}
+
+export async function list(p: ListParams) {
+  // As condicoes sao montadas UMA vez e servem a contagem e as linhas. Antes a
+  // contagem usava `prisma.vehicles.count` com um `where` de Prisma e as linhas
+  // usavam SQL cru com outro: dois lugares para manter iguais, e o primeiro
+  // filtro que existisse so num deles faria o total da paginacao discordar do
+  // que a lista mostra.
+  const filtro = join(condicoesDaBusca(p), ' AND ')
 
   const [totalRows, rows, counts] = await Promise.all([
     prisma.$queryRaw<Array<{ total: bigint | number }>>`

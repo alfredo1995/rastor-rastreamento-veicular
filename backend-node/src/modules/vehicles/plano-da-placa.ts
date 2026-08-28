@@ -140,3 +140,145 @@ async function conferir(tid: bigint, vid: bigint, planId: bigint): Promise<{ cli
   }
   return { clientId: veiculo.client_id }
 }
+
+/**
+ * Teto de placas por chamada.
+ *
+ * A frota inteira da maior empresa hoje sao 403 placas, e o caso de uso e
+ * justamente "atribuir para todas de uma vez". O teto existe para o corpo da
+ * requisicao ter um limite — nao para atrapalhar o uso real.
+ */
+export const MAXIMO_POR_LOTE = 1000
+
+export interface PlanoEmLote {
+  tenantId: number
+  planId: number
+  vehicleIds: number[]
+  /** Trocar o plano de quem JA tem. Padrao: nao. */
+  substituir?: boolean
+}
+
+export interface ResultadoDoLote {
+  /** Placas que nao tinham plano e passaram a ter. */
+  atribuidas: number
+  /** Placas que ja tinham plano e foram TROCADAS (so com `substituir`). */
+  substituidas: number
+  /** Placas que ja tinham plano e foram deixadas como estavam. */
+  ja_tinham: number
+  /** Placas sem cliente: nao ha de quem cobrar. */
+  sem_cliente: number
+  /** Ids que nao existem nesta empresa. */
+  nao_encontradas: number
+  /** Mensalidade somada do que este lote passou a cobrar. */
+  mensal_atribuido: number
+}
+
+/**
+ * Atribui um plano a VARIAS placas de uma vez.
+ *
+ * ─── Por que isto precisou existir ───────────────────────────────────
+ *
+ * Medido em 28/08/2026: 403 veiculos ativos, ZERO com plano, e so 10 dos 103
+ * clientes com placa ativa tem valor mensal. A vistoria chama isso de "o maior
+ * buraco de receita do sistema".
+ *
+ * O preco por placa ja funcionava — uma placa por vez, pela tela de Veiculos.
+ * Preencher a frota assim sao 403 aberturas de formulario, e uma tarefa desse
+ * tamanho nao e feita: fica para depois, e o faturamento continua saindo do
+ * cadastro do cliente. **O que faltava nao era a regra, era conseguir aplica-la.**
+ *
+ * ─── NAO sobrescreve por padrao ──────────────────────────────────────
+ *
+ * Placa que ja tem plano e cliente que ja tem preco acordado. Trocar em massa
+ * por descuido reprecifica quem ja esta sendo faturado, e o erro so aparece na
+ * fatura seguinte — o pior lugar para descobrir. Trocar exige `substituir`
+ * explicito, e a resposta diz quantas mudaram.
+ *
+ * ─── Placa sem cliente nao derruba o lote ────────────────────────────
+ *
+ * `definirPlanoDaPlaca` recusa placa sem dono com 422, e esta certo: plano e
+ * preco acordado com alguem. Mas em LOTE isso faria 10 placas orfas (medido)
+ * impedirem as outras 393. Elas sao contadas e devolvidas separadamente, com o
+ * motivo — a operacao segue, e quem chamou sabe exatamente o que ficou de fora
+ * e por que.
+ *
+ * ─── Tudo ou nada ────────────────────────────────────────────────────
+ *
+ * A escrita acontece numa transacao. Falhar no meio deixaria parte da frota
+ * precificada e parte nao, e a diferenca so apareceria no fechamento do mes.
+ */
+/**
+ * Separa as placas pedidas em: as que ganham plano, as que ja tem, e as que
+ * nao podem receber por nao ter dono.
+ *
+ * Extraida de `aplicarPlanoEmLote` para caber no teto de tamanho do lint — e
+ * ficou melhor: aqui esta a CLASSIFICACAO, la ficou a escrita.
+ */
+async function separarPlacas(tid: bigint, pedidos: bigint[]) {
+  const veiculos = await prisma.vehicles.findMany({
+    where: { id: { in: pedidos }, tenant_id: tid },
+    select: { id: true, client_id: true },
+  })
+  const jaComPlano = new Set(
+    (await prisma.plan_vehicle.findMany({
+      where: { tenant_id: tid, vehicle_id: { in: veiculos.map((v) => v.id) } },
+      select: { vehicle_id: true },
+    })).map((l) => String(l.vehicle_id))
+  )
+  return {
+    veiculos,
+    novas: veiculos.filter((v) => v.client_id && !jaComPlano.has(String(v.id))),
+    trocar: veiculos.filter((v) => v.client_id && jaComPlano.has(String(v.id))),
+    semCliente: veiculos.filter((v) => !v.client_id).length,
+  }
+}
+
+export async function aplicarPlanoEmLote(input: PlanoEmLote): Promise<ResultadoDoLote> {
+  const tid = BigInt(input.tenantId)
+  const pedidos = [...new Set(input.vehicleIds.map((v) => BigInt(v)))]
+
+  if (pedidos.length > MAXIMO_POR_LOTE) {
+    throw errors.unprocessable(`No maximo ${MAXIMO_POR_LOTE} placas por vez.`)
+  }
+
+  // O plano primeiro, e fora da transacao: se ele nao e desta empresa, nada
+  // deve ser tocado — e a mensagem e a mesma de plano inexistente.
+  const plano = await prisma.plans.findFirst({
+    where: { id: BigInt(input.planId), tenant_id: tid },
+    select: { id: true, valor: true },
+  })
+  if (!plano) throw errors.notFound('Plano nao encontrado.')
+
+  const { veiculos, novas, trocar, semCliente } = await separarPlacas(tid, pedidos)
+
+  const agora = new Date()
+  await prisma.$transaction(async (tx) => {
+    if (novas.length) {
+      await tx.plan_vehicle.createMany({
+        data: novas.map((v) => ({
+          tenant_id: tid, vehicle_id: v.id, plan_id: plano.id,
+          client_id: v.client_id as bigint, created_at: agora, updated_at: agora,
+        })),
+      })
+    }
+    if (input.substituir && trocar.length) {
+      // `created_at` NAO e reescrito: ele marca quando a venda daquela placa
+      // aconteceu, e trocar o plano nao muda essa data.
+      await tx.plan_vehicle.updateMany({
+        where: { tenant_id: tid, vehicle_id: { in: trocar.map((v) => v.id) } },
+        data: { plan_id: plano.id, updated_at: agora },
+      })
+    }
+  })
+
+  const valor = Number(plano.valor ?? 0)
+  const substituidas = input.substituir ? trocar.length : 0
+  return {
+    atribuidas: novas.length,
+    substituidas,
+    ja_tinham: input.substituir ? 0 : trocar.length,
+    sem_cliente: semCliente,
+    nao_encontradas: pedidos.length - veiculos.length,
+    mensal_atribuido: Math.round((novas.length + substituidas) * valor * 100) / 100,
+  }
+}

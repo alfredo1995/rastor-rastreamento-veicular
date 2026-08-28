@@ -4,6 +4,47 @@ description: Estado da conversa, mudancas recentes, proximos passos pendentes. A
 type: project
 ---
 
+# Sessao 2026-08-28 (parte 3) - a regra existia; aplica-la e que nao
+
+Nao saiu de um item do check-list. Saiu de olhar o que sobrou: o plano de 12 e
+todo acao do dono, mas UM deles estava impraticavel por falta de ferramenta.
+
+## O item era do dono, e mesmo assim havia codigo a fazer
+
+Item 2: "preencher preco dos 86 clientes sem valor". Decisao comercial, minha
+parte seria nenhuma — exceto que preencher exigia abrir **403 formularios, um
+por placa**.
+
+Tarefa desse tamanho nao e feita. Fica para depois indefinidamente, e o sistema
+continua faturando pelo cadastro do cliente.
+
+**Regra:** quando um item "do dono" nao anda, perguntar se ele e PRATICAVEL. As
+vezes o que falta nao e decisao, e sim a ferramenta que torna a decisao
+aplicavel.
+
+## O que eu NAO fiz, de proposito
+
+Nao escolhi plano para ninguem, nao sugeri preco, nao inferi valor do
+`clients.valor_mensal` existente. A ferramenta marca placas e aplica o plano
+que uma pessoa escolheu — e mostra o total mensal antes, porque atribuir plano
+e decidir o que o cliente paga.
+
+## O padrao "nao sobrescreve por padrao"
+
+Terceira vez em tres dias que a decisao certa foi **nao** agir em massa sem
+pedido explicito: a heranca do vendedor (v6.8.25), a troca do plano em lote
+(hoje), e a comissao que nao renasce (v6.8.26). O denominador comum e que todas
+mexem em quanto alguem paga ou recebe, e o erro so apareceria na fatura
+seguinte.
+
+## Varrer caractere continua valendo
+
+Uma ligadura tipografica (`fi`, U+FB01) entrou num nome de teste que EU escrevi.
+Desta vez era so um rotulo — mas foi a varredura por codigo de caractere que
+achou, e e a mesma que ja salvou tres guardas cegas neste projeto.
+
+---
+
 # Sessao 2026-08-28 (parte 2) - "nunca exercitado" era o sintoma, nao o defeito
 
 Pedido: o item do WhatsApp — `whatsapp_history` em zero, credencial funciona,

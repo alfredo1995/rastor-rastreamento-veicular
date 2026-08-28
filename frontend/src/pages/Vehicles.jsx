@@ -77,6 +77,11 @@ const STATUS_FILTERS = [
   // veiculo a que falta placa, cliente, marca, modelo ou ano — os campos sem
   // os quais nao da para identificar em campo, cobrar nem atender chamado.
   { key: 'incompleto', label: 'Incompletos' },
+  // O outro pseudo-status, e hoje o mais importante desta tela: 403 veículos
+  // ativos e ZERO com plano (medido em 28/08). Enquanto `plan_vehicle` estiver
+  // vazia o preço sai do cadastro do CLIENTE, e 93 dos 103 clientes com placa
+  // ativa não têm valor nenhum — é o maior buraco de receita do sistema.
+  { key: 'sem_plano', label: 'Sem plano' },
 ]
 
 export default function Vehicles() {
@@ -112,6 +117,9 @@ export default function Vehicles() {
   const [confirmando, setConfirmando] = useState(false)
   const [consulta, setConsulta] = useState(null)   // {total, feitos, placa} enquanto roda
   const [resultados, setResultados] = useState([]) // a revisao, antes de gravar
+  // Atribuição de plano em lote: o modal e o que ele já sabe.
+  const [planoLote, setPlanoLote] = useState(null) // { plan_id, substituir }
+  const [aplicandoPlano, setAplicandoPlano] = useState(false)
   const [erroLote, setErroLote] = useState('')
   const [salvandoLote, setSalvandoLote] = useState(false)
   const pararConsulta = useRef(false)
@@ -296,6 +304,13 @@ export default function Vehicles() {
 
   const copy = (text) => copyToClipboard(text, setToastMsg)
 
+  /** Dinheiro em pt-BR. Local porque esta tela não formatava valor até agora. */
+  const fmtBRL = (v) =>
+    `R$ ${Number(v ?? 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+
+  /** O plano escolhido no modal do lote, para mostrar o valor antes de aplicar. */
+  const planoDoLote = plans.find(p => String(p.id) === String(planoLote?.plan_id))
+
   function applyFilter(key) {
     setActiveFilter(key)
     setPage(1)
@@ -335,6 +350,32 @@ export default function Vehicles() {
     setMarcados(new Set())
     setResultados([])
     setErroLote('')
+  }
+
+  /**
+   * Atribui um plano às placas marcadas.
+   *
+   * O servidor devolve o que ACONTECEU — quantas passaram a ter plano, quantas
+   * já tinham, quantas ficaram de fora por não ter cliente. A mensagem é essa
+   * resposta, e não um "pronto": quem manda 400 placas precisa saber o que
+   * sobrou, senão a operação parece completa e o buraco continua, invisível.
+   */
+  async function aplicarPlanoEmLote() {
+    setAplicandoPlano(true)
+    setErroLote('')
+    try {
+      const { data } = await api.post('/vehicles/plano-em-lote', {
+        plan_id: Number(planoLote.plan_id),
+        vehicle_ids: marcadosVisiveis.map(v => Number(v.id)),
+        substituir: !!planoLote.substituir,
+      })
+      setToastMsg(data?.message ?? 'Plano atribuído.')
+      setPlanoLote(null)
+      limparLote()
+      await fetchItems()
+    } catch (e) {
+      setErroLote(e.response?.data?.message ?? 'Não foi possível atribuir o plano.')
+    } finally { setAplicandoPlano(false) }
   }
 
   /**
@@ -481,6 +522,18 @@ export default function Vehicles() {
                 style={{ fontSize: 13, padding: '5px 14px' }}
               >
                 Consultar ({marcadosVisiveis.length})
+              </button>
+              {/* Atribuir plano vive na MESMA barra que consultar placa: as
+                  duas respondem "o que faço com as marcadas?", e separar em
+                  dois lugares faria o operador marcar tudo duas vezes. */}
+              <button
+                className="ios-btn ios-btn-sm ios-btn-primary"
+                onClick={() => setPlanoLote({ plan_id: '', substituir: false })}
+                disabled={!!consulta || salvandoLote || plans.length === 0}
+                title={plans.length === 0 ? 'Nenhum plano ativo cadastrado' : undefined}
+                style={{ fontSize: 13, padding: '5px 14px' }}
+              >
+                Atribuir plano ({marcadosVisiveis.length})
               </button>
               <button
                 className="ios-btn ios-btn-sm ios-btn-secondary"
@@ -925,6 +978,86 @@ export default function Vehicles() {
       {/* ======== CONFIRMAR A CONSULTA EM LOTE ======== */}
       {/* Cada placa inedita gasta credito da wdapi2. Quem marcou cinquenta
           linhas precisa ver o numero antes, nao depois da fatura. */}
+      {/* Atribuir plano em lote.
+          `--acima` porque este overlay pode abrir com outro na tela, e entre
+          overlays de mesmo z-index quem pinta por cima é quem vem depois no
+          DOM — a armadilha documentada na v6.6.2. */}
+      {planoLote && (
+        <div className="ios-modal-overlay ios-modal-overlay--acima" onClick={() => setPlanoLote(null)}>
+          <div className="ios-modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 460 }}>
+            <div className="ios-modal-header">
+              <button className="ios-btn ios-btn-plain" onClick={() => setPlanoLote(null)}>Cancelar</button>
+              <div className="ios-modal-title">Atribuir plano</div>
+              <div style={{ width: 70 }} />
+            </div>
+            <div className="ios-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div style={{ fontSize: 14 }}>
+                {marcadosVisiveis.length} veículo(s) marcado(s).
+              </div>
+
+              <div>
+                <label className="ios-label">Plano</label>
+                <select
+                  className="ios-input"
+                  value={planoLote.plan_id}
+                  onChange={e => setPlanoLote({ ...planoLote, plan_id: e.target.value })}
+                >
+                  <option value="">Selecione...</option>
+                  {plans.map(p => (
+                    <option key={p.id} value={p.id}>
+                      {p.nome} — {fmtBRL(p.valor)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* O DINHEIRO, antes de aplicar. Atribuir plano é decidir o que o
+                  cliente paga; fazer isso em 400 placas sem ver o total é a
+                  definição de decidir no escuro. */}
+              {planoLote.plan_id && (
+                <div style={{
+                  padding: '10px 14px', borderRadius: 10, fontSize: 14,
+                  background: 'rgba(52,199,89,0.10)', color: 'var(--color-green, #34C759)', fontWeight: 600,
+                }}>
+                  {marcadosVisiveis.length} × {fmtBRL(planoDoLote?.valor)} ={' '}
+                  {fmtBRL(marcadosVisiveis.length * Number(planoDoLote?.valor ?? 0))} por mês
+                </div>
+              )}
+
+              <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 13 }}>
+                <input
+                  type="checkbox"
+                  checked={!!planoLote.substituir}
+                  onChange={e => setPlanoLote({ ...planoLote, substituir: e.target.checked })}
+                  style={{ marginTop: 3 }}
+                />
+                <span>
+                  Trocar o plano de quem já tem.
+                  <span style={{ display: 'block', color: 'var(--color-text-secondary)' }}>
+                    Sem isto, placas que já têm plano são deixadas como estão — trocar
+                    em massa reprecifica cliente que já está sendo faturado, e o erro
+                    só aparece na fatura seguinte.
+                  </span>
+                </span>
+              </label>
+
+              {erroLote && (
+                <div style={{ fontSize: 13, color: 'var(--color-red)' }}>{erroLote}</div>
+              )}
+            </div>
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', padding: 16 }}>
+              <button
+                className="ios-btn ios-btn-primary"
+                disabled={!planoLote.plan_id || aplicandoPlano}
+                onClick={aplicarPlanoEmLote}
+              >
+                {aplicandoPlano ? 'Atribuindo...' : 'Atribuir'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {confirmando && (
         <div className="ios-modal-overlay" onClick={() => setConfirmando(false)}>
           <div className="ios-modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 420 }}>
