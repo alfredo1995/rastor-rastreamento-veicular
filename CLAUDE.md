@@ -40,6 +40,16 @@ Producao em **painel.rastor.com.br**, com duas empresas:
 |---|---|---|---|
 | 1 | RASTOR Demo | manual | vazia — serve de sandbox |
 | 2 | COMERCIAL J PERES / **APOLLOSAT** | api / trackmax | 403 veiculos, 110 clientes |
+| 3 | Rastreia Sul | manual | teste — 3 clientes, 6 placas |
+| 4 | Guardiao | manual | teste — 8 clientes, 18 placas |
+| 5 | Frota Segura | manual | teste — 12 clientes, 60 placas |
+
+As tres ultimas nasceram em 28/08/2026 para exercitar o **onboarding**, que nunca
+tinha sido percorrido: ate entao o sistema so conhecia duas empresas, uma do seed
+e outra vinda de migracao. Elas tambem sao a unica prova pratica de que os indices
+unicos sao POR EMPRESA — a placa `AFC2J64` existe em duas delas ao mesmo tempo, e
+isso e correto (ver v6.8.20). O isolamento foi conferido: o admin de uma recebe
+**404** ao tentar ler ou editar cliente e veiculo de outra.
 
 **Confira em qual empresa a sessao esta antes de julgar qualquer tela.** Isso ja
 custou uma conclusao errada: a tela de Integracoes mostrando "manual" estava
@@ -361,8 +371,42 @@ rastor-v1/
 - **DB Migrations:** /api/migrations.php (browser)
 
 ## Credenciais
-- **Super Admin:** super@rastor.com.br / Super@2025
-- **Admin Demo:** admin@rastor.com.br / Admin@2025
+
+**As senhas que estavam escritas aqui NAO VALEM MAIS.** Conferidas contra o banco
+em 28/08/2026 comparando o hash bcrypt: tanto `Super@2025` quanto `Admin@2025`
+foram trocadas em algum momento, e a documentacao continuou afirmando as antigas.
+Documentacao que promete uma senha errada manda a pessoa bater numa porta fechada
+e concluir que o sistema esta quebrado.
+
+| conta | perfil | empresa | senha |
+|---|---|---|---|
+| super@rastor.com.br | super_admin | plataforma | trocada, nao documentada |
+| admin@rastor.com.br | admin | 1 · RASTOR Demo | trocada, nao documentada |
+| apollopneus.2@hotmail.com | admin | 2 · APOLLOSAT | do dono |
+
+**Senha nova nao se escreve aqui.** Quem precisar de acesso pede ao dono, ou o
+super_admin redefine pela tela de Usuarios. O que este arquivo guarda e QUAIS
+contas existem e a que empresa cada uma pertence — isso nao vaza nada e e o que
+realmente se procura ao abrir esta secao.
+
+### Empresas de teste (criadas em 28/08/2026)
+
+Tres empresas ficticias, criadas pelo cadastro de verdade
+(`scripts/criar-empresas-de-teste.mjs`) para exercitar o ONBOARDING — o caminho
+que uma empresa nova percorre no primeiro dia, e que nunca tinha sido percorrido
+em toda a historia do sistema: ate entao existiam DUAS empresas, uma do seed e
+outra vinda de migracao.
+
+| empresa | porte | admin | senha |
+|---|---|---|---|
+| 3 · Rastreia Sul | 3 clientes, 6 placas | admin@rastreiasul.com.br | `Teste@2026` |
+| 4 · Guardiao | 8 clientes, 18 placas | admin@guardiaorastreamento.com.br | `Teste@2026` |
+| 5 · Frota Segura | 12 clientes, 60 placas | admin@frotasegura.com.br | `Teste@2026` |
+
+Estas senhas ficam escritas de proposito: sao empresas ficticias, feitas para
+serem descartadas, e o valor delas e o dono conseguir entrar sem depender de
+ninguem. Portes diferentes tambem sao decisao — tres copias do mesmo tamanho
+exercitariam a mesma tela tres vezes.
 - **Tenant Demo:** RASTOR Demo (CNPJ: 00.000.000/0001-00)
 
 ## Convencoes de Codigo
