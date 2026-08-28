@@ -379,6 +379,46 @@ rastor-v1/
 
 ## Historico de Versoes
 
+### v6.8.34 (2026-08-28) - A tela do reajuste nunca funcionou, e foi o print que contou
+
+Achado ao ir tirar o print do item 10: a tela responde **"Empresa nao
+identificada"** para um admin autenticado.
+
+- **`reajuste.routes.ts` lia `req.tenantId`. A propriedade NAO EXISTE** — quem
+  `requireAuth` preenche e `req.auth.tenantId`, e e de la que os outros 47
+  modulos leem. Era o UNICO lugar do sistema com o nome errado.
+
+- **O efeito e total**: as cinco rotas do modulo respondiam 403 para TODO MUNDO.
+  A tela nunca mostrou uma linha desde que foi publicada, em 27/08 (v6.8.23). E
+  horas antes eu tinha alimentado a serie do IPCA para "destravar" um modulo que
+  ninguem conseguia abrir.
+
+- **O TYPESCRIPT FOI CALADO A MAO, nos dois lugares que precisariam ser
+  calados.** O parametro era um tipo estrutural inventado ali
+  (`{ tenantId?: number }`) e OPCIONAL, entao ler a propriedade inexistente
+  compila; e cada uma das quatro chamadas vinha com `tid(req as never)`, que
+  desliga a verificacao no ponto exato onde ela acusaria. Nao foi o compilador
+  que falhou.
+
+- **OS TESTES PROVAVAM A REGRA E NUNCA A PORTA.** `reajuste.test.ts` chama
+  `preverReajuste()` direto, e o cabecalho dele se orgulha de rodar contra o
+  banco de verdade — roda, e pula a camada HTTP inteira. **17 testes verdes
+  sobre um modulo que ninguem conseguia abrir.**
+
+- **Duas guardas, as duas exercitadas.** `reajuste.rotas.test.ts` afirma que a
+  empresa da sessao foi RECONHECIDA (e nao sobre o conteudo, que a suite de
+  regra ja cobre) e que sem token continua 401 — a correcao nao podia ter aberto
+  o modulo. `config/empresa-da-sessao.test.ts` varre todos os `.routes.ts` e
+  reprova quem ler `req.tenantId`; ela afirma sobre a COLHEITA antes do
+  resultado (conta os arquivos e exige o do defeito entre eles), porque guarda
+  que varre zero arquivo tem o mesmo verde de guarda satisfeita — o que ja
+  aconteceu quatro vezes aqui. Com o defeito replantado, tres testes reprovam.
+
+- A licao, que vale alem desta funcao: **testar a regra nao testa a porta.** O
+  que o usuario abre e a rota. E foi o habito de fotografar a entrega que
+  encostou nela.
+
+- Suite: 120 arquivos, 1603 testes, verde. Lint: 0 erros, 206 avisos.
 ### v6.8.33 (2026-08-28) - A serie do IPCA passa a chegar sozinha, e um numero errado seria invisivel
 
 Item 10 do plano. Ele pedia DADO — `indices_economicos` nasceu vazia na v6.8.23 e,

@@ -4,6 +4,42 @@ description: Estado da conversa, mudancas recentes, proximos passos pendentes. A
 type: project
 ---
 
+# Sessao 2026-08-28 (parte 8) - o print que achou o defeito
+
+Fui tirar o print do item 10 e a tela de Reajuste Anual respondeu **"Empresa nao
+identificada"** para um admin autenticado.
+
+## A tela nunca funcionou, desde que foi publicada
+
+`reajuste.routes.ts` lia `req.tenantId`. A propriedade NAO EXISTE — o valor mora
+em `req.auth.tenantId`, e os outros 47 modulos leem de la. Era o UNICO lugar do
+sistema com o nome errado. As cinco rotas respondiam 403 para todo mundo desde
+27/08.
+
+**Eu tinha acabado de alimentar a serie do IPCA para "destravar" um modulo que
+ninguem conseguia abrir.**
+
+## Por que nada acusou
+
+1. **O TypeScript foi calado a mao.** O parametro era um tipo estrutural
+   inventado ali (`{ tenantId?: number }`), OPCIONAL — entao ler a propriedade
+   inexistente compila — e cada chamada vinha com `tid(req as never)`, que
+   desliga a verificacao no ponto exato onde ela acusaria. Nao foi o compilador
+   que falhou: ele foi contornado nos dois lugares que precisariam ser
+   contornados.
+
+2. **Os testes provavam a REGRA e nunca a PORTA.** `reajuste.test.ts` chama
+   `preverReajuste()` direto, e o cabecalho dele ate se orgulha de rodar contra o
+   banco de verdade. Roda — e pula a camada HTTP inteira. 17 testes verdes sobre
+   um modulo que ninguem conseguia abrir.
+
+**Regra:** testar a regra nao testa a porta. Modulo com tela precisa de pelo
+menos um teste que passe pela ROTA — e o print e o que forca isso a aparecer.
+
+**Regra 2:** `as never` num parametro proprio nao e detalhe de tipagem, e um
+pedido para o compilador parar de olhar. Onde ele aparece, olhe voce.
+
+---
 # Sessao 2026-08-28 (parte 7) - a serie do IPCA, e o erro que ninguem reclamaria
 
 Pedido: item 10 do plano, 'alimentar a serie do IPCA'. Ele estava escrito como
