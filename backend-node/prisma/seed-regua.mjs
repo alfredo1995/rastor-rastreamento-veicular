@@ -68,6 +68,44 @@ const NOME_DA_REGUA = 'Régua padrão'
  * `{link}` abre a fatura no portal público, com token por fatura — endereço
  * adivinhável para dado financeiro foi corrigido em 25/08/2026.
  */
+/**
+ * O dia da suspensão, e o dia do aviso que promete o prazo.
+ *
+ * ─── Por que sair de uma constante, e não do texto ────────────────────
+ *
+ * O aviso de D+15 dizia "será suspenso em **5 dias**" com o número escrito à
+ * mão, e a suspensão está em D+25 — são DEZ. O comentário daquele passo diz,
+ * com todas as letras, "o aviso diz o que vai acontecer E quando": a intenção
+ * estava certa e o número, errado. Provavelmente o bloqueio era D+20 quando o
+ * texto foi escrito, e mudou depois sem ninguém reler a mensagem.
+ *
+ * O estrago não é de cálculo: é de CONFIANÇA. O cliente que conta os dias
+ * descobre que o aviso não valia, e passa a tratar os próximos do mesmo jeito
+ * — inclusive o último, que é o que ainda dá tempo de evitar a suspensão.
+ *
+ * Com o prazo derivado, mover o bloqueio move o texto junto. Há teste
+ * cobrando que os dois continuem batendo.
+ */
+/**
+ * O TEXTO NÃO NOMEIA O MEIO DE PAGAMENTO.
+ *
+ * As duas primeiras mensagens diziam "o PIX está aqui" e "pague pelo PIX em
+ * segundos". Medido em 28/08/2026, na conta que a empresa acabou de configurar:
+ * o Asaas RECUSA PIX enquanto a conta não é aprovada — *"O Pix não está
+ * disponível no momento"*. O cliente receberia a promessa e não acharia PIX
+ * nenhum no link.
+ *
+ * E o problema é maior que o momento: o meio depende do que o gateway daquela
+ * empresa oferece, e o RASTOR fala com cinco gateways diferentes. Um texto que
+ * nomeia o meio só está certo por coincidência.
+ *
+ * `{link}` leva à fatura, e é a página que mostra o que REALMENTE existe —
+ * boleto, PIX ou os dois. Ela sabe; o texto não tem como saber.
+ */
+const DIA_DO_BLOQUEIO = 25
+const DIA_DO_AVISO_FINAL = 15
+const DIAS_ATE_A_SUSPENSAO = DIA_DO_BLOQUEIO - DIA_DO_AVISO_FINAL
+
 const PASSOS = [
   {
     dias_offset: -3,
@@ -77,7 +115,7 @@ const PASSOS = [
     assunto: null,
     mensagem:
       'Olá, {cliente_nome}! Sua mensalidade de {valor} vence em {vencimento}. ' +
-      'Se preferir adiantar, o PIX está aqui: {link}',
+      'Se preferir adiantar, pague por aqui: {link}',
   },
   {
     dias_offset: 0,
@@ -87,7 +125,7 @@ const PASSOS = [
     assunto: null,
     mensagem:
       'Olá, {cliente_nome}! Sua mensalidade de {valor} vence hoje. ' +
-      'Pague pelo PIX em segundos: {link}',
+      'Pague em segundos por aqui: {link}',
   },
   {
     dias_offset: 1,
@@ -129,7 +167,7 @@ const PASSOS = [
       'Atenciosamente,\nDepartamento Financeiro',
   },
   {
-    dias_offset: 15,
+    dias_offset: DIA_DO_AVISO_FINAL,
     canal: 'whatsapp',
     acao: 'notificar',
     ativo: 1,
@@ -139,7 +177,7 @@ const PASSOS = [
     // que gera ligação em vez de pagamento.
     mensagem:
       '{cliente_nome}, sua mensalidade de {valor} está vencida desde ' +
-      '{vencimento}. Sem a regularização, o rastreamento será suspenso em 5 dias. ' +
+      `{vencimento}. Sem a regularização, o rastreamento será suspenso em ${DIAS_ATE_A_SUSPENSAO} dias. ` +
       'Evite a suspensão: {link}',
   },
   {
@@ -171,7 +209,7 @@ const PASSOS = [
      * continua andando.** Corte de motor é outro caminho, manual
      * (`POST /tracking/command`), e sem tela por decisão do dono.
      */
-    dias_offset: 25,
+    dias_offset: DIA_DO_BLOQUEIO,
     canal: 'sistema',
     acao: 'bloquear',
     ativo: 0,

@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { renderMessage } from './dunning.worker.js'
+import { semComentarios } from '../../test-support/sem-comentarios.js'
 
 /**
  * A REGUA PADRAO (`prisma/seed-regua.mjs`) — o que ela promete tem de existir.
@@ -45,7 +46,10 @@ function chavesUsadas(): string[] {
   expect(ini, 'nao achei o bloco PASSOS no seed').toBeGreaterThan(-1)
   const bloco = src.slice(ini, fim > ini ? fim : undefined)
 
-  return [...new Set([...bloco.matchAll(/\{(\w+)\}/g)].map((m) => m[1] ?? ''))]
+  // `(?<!\$)` exclui a interpolacao do JavaScript: `${DIAS_ATE_A_SUSPENSAO}` e o
+  // seed montando o texto, e nao uma variavel que `montarVariaveis` precise entregar.
+  // Sem isso, derivar qualquer numero no texto faz esta guarda acusar falso.
+  return [...new Set([...bloco.matchAll(/(?<!\$)\{(\w+)\}/g)].map((m) => m[1] ?? ''))]
 }
 
 describe('regua de cobranca padrao', () => {
@@ -131,5 +135,57 @@ describe('regua de cobranca padrao', () => {
       [...fonteDoSeed().matchAll(/canal: '(\w+)'/g)].map((m) => m[1] ?? '')
     )]
     expect(usados.sort()).toEqual(['email', 'sistema', 'whatsapp'])
+  })
+
+  /**
+   * O PRAZO PROMETIDO E O DIA DA SUSPENSAO SAO O MESMO NUMERO.
+   *
+   * O aviso de D+15 dizia "sera suspenso em 5 dias" com o numero escrito a
+   * mao, e a suspensao esta em D+25 — sao DEZ. O comentario daquele passo diz
+   * "o aviso diz o que vai acontecer E quando": a intencao estava certa e o
+   * numero, errado, provavelmente porque o bloqueio mudou de dia depois de o
+   * texto ser escrito.
+   *
+   * O estrago e de CONFIANCA: o cliente que conta os dias descobre que o aviso
+   * nao valia, e passa a tratar os proximos igual — inclusive o ultimo, que e
+   * o que ainda da tempo de evitar a suspensao.
+   *
+   * Este teste afirma sobre as CONSTANTES, que e o que o texto interpola. Se
+   * alguem voltar a escrever o numero a mao, o segundo `expect` pega.
+   */
+  it('o prazo avisado bate com o dia da suspensao', () => {
+    const src = fonteDoSeed()
+    const num = (nome: string): number => {
+      const m = src.match(new RegExp('const ' + nome + ' = (\\d+)'))
+      expect(m, nome + ' sumiu do seed').toBeTruthy()
+      return Number(m?.[1])
+    }
+    const distancia = num('DIA_DO_BLOQUEIO') - num('DIA_DO_AVISO_FINAL')
+    expect(distancia, 'o aviso final teria de vir ANTES do bloqueio').toBeGreaterThan(0)
+    expect(src, 'o prazo voltou a ser escrito a mao')
+      .toContain('${DIAS_ATE_A_SUSPENSAO} dias')
+  })
+
+  /**
+   * O TEXTO NAO NOMEIA O MEIO DE PAGAMENTO.
+   *
+   * Duas mensagens diziam "o PIX esta aqui" e "pague pelo PIX em segundos".
+   * Medido em 28/08/2026 na conta recem-configurada: o Asaas RECUSA PIX ate a
+   * conta ser aprovada. O cliente receberia a promessa e nao acharia PIX no
+   * link.
+   *
+   * E o problema e maior que o momento: o meio depende do gateway daquela
+   * empresa, e o RASTOR fala com cinco. Texto que nomeia o meio so esta certo
+   * por coincidencia — `{link}` leva a fatura, que mostra o que existe.
+   *
+   * Varre a fonte inteira e desconta os comentarios, senao esta propria
+   * explicacao faria o teste reprovar.
+   */
+  it('nenhuma mensagem promete um meio de pagamento especifico', () => {
+    const codigo = semComentarios(fonteDoSeed())
+    for (const meio of ['PIX', 'Pix', 'boleto', 'Boleto', 'cartao']) {
+      expect(codigo, 'o seed promete "' + meio + '", que pode nao existir')
+        .not.toContain(meio)
+    }
   })
 })
