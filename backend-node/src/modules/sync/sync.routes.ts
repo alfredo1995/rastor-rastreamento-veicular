@@ -19,6 +19,7 @@ import { sincronizarModelos } from '../device-models/device-models.service.js'
 import { chaveDoModeloLocal } from '../device-models/device-models.catalogo.js'
 import { gravarPosicoes } from './sync.posicao.js'
 import { sincronizarCadastros } from './sync.cadastros.js'
+import { criarUsuarioNaPlataforma, lerPedido, descreverResultado } from './usuario-da-plataforma.js'
 
 export const syncRouter = Router()
 syncRouter.use('/sync', requireAuth, requireTenant, requireProfile('admin'))
@@ -823,5 +824,53 @@ syncRouter.post('/sync/execute', async (req, res, next) => {
       results,
       synced_at: new Date().toISOString().replace('T', ' ').slice(0, 19),
     })
+  } catch (e) { next(e) }
+})
+
+/**
+ * POST /sync/platform-user — cria na plataforma o usuario que o CLIENTE usa.
+ *
+ * Ate 28/08/2026 `createUser` existia no cliente Traccar e **nenhuma linha o
+ * chamava**. Na pratica, quando uma empresa entrava, alguem criava o usuario a
+ * mao na plataforma e nada ligava os dois lados.
+ *
+ * A senha vem de quem esta na tela e o RASTOR nao a guarda: ela atravessa para
+ * a plataforma e sai da memoria. Nao ha coluna, log nem fila que a retenha —
+ * e por isso esta escrita, ao contrario das outras, NAO entra na fila de
+ * repique (ver `usuario-da-plataforma.ts`).
+ */
+syncRouter.post('/sync/platform-user', async (req, res, next) => {
+  try {
+    const tenantId = tid(req)
+    const pedido = lerPedido((req.body ?? {}) as Record<string, unknown>)
+    if ('erro' in pedido) throw errors.unprocessable(pedido.erro)
+
+    const tenant = await getTenantConfig(tenantId)
+    if (tenant.modo_operacao !== 'api') {
+      throw errors.unprocessable(
+        'Esta empresa esta em modo manual: ela nao tem plataforma de rastreamento onde criar o usuario.'
+      )
+    }
+
+    // Cliente de OUTRA empresa nao entra. Sem isto, o id vindo do corpo
+    // vincularia veiculos alheios ao usuario — o defeito que `core/vinculos.ts`
+    // documenta em sete modulos.
+    if (pedido.client_id) {
+      const dono = await prisma.clients.findFirst({
+        where: { id: BigInt(pedido.client_id), tenant_id: BigInt(tenantId) },
+        select: { id: true },
+      })
+      if (!dono) throw errors.unprocessable('Cliente nao encontrado nesta empresa.')
+    }
+
+    const traccar = await TraccarClientFactory.forTenant(tenantId)
+    if (!traccar) throw errors.unprocessable('Integracao com a plataforma incompleta — confira a tela de Empresas.')
+
+    const r = await criarUsuarioNaPlataforma(traccar, tenantId, pedido)
+    if (!r.ok) throw errors.unprocessable(r.detalhe ?? 'Nao foi possivel criar o usuario na plataforma.')
+
+    success(res, {
+      usuario_id: r.usuario_id, vinculados: r.vinculados, sem_vinculo: r.sem_vinculo,
+    }, descreverResultado(r, Boolean(pedido.client_id)))
   } catch (e) { next(e) }
 })

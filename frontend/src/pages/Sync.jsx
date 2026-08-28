@@ -52,7 +52,33 @@ export default function Sync() {
   const [buscandoDevice, setBuscandoDevice] = useState(false)
   const [resultadoDevice, setResultadoDevice] = useState(null)
 
-  useEffect(() => { fetchStatus(); fetchRotinas() }, [])
+  /**
+   * Usuario da plataforma — o acesso que o CLIENTE usa para ver o proprio
+   * veiculo. `createUser` existia no cliente Traccar e NENHUMA tela o chamava:
+   * quando uma empresa entrava, alguem criava o usuario a mao na plataforma.
+   *
+   * A senha nao volta em lugar nenhum e nao e guardada: ela atravessa para a
+   * plataforma e some. Por isso o campo e limpo depois de criar.
+   */
+  const [novoUsuario, setNovoUsuario] = useState({ nome: '', email: '', senha: '', client_id: '', somente_leitura: true })
+  const [criandoUsuario, setCriandoUsuario] = useState(false)
+  const [resultadoUsuario, setResultadoUsuario] = useState(null)
+  const [clientes, setClientes] = useState([])
+
+  /**
+   * A lista de clientes existe para o usuario nascer JA vendo os veiculos
+   * certos. Sem cliente ele entra na plataforma e nao ve nada, o que se parece
+   * com sistema quebrado — e o campo diz isso na tela, em vez de deixar
+   * descobrir depois.
+   */
+  async function fetchClientes() {
+    try {
+      const { data } = await api.get('/clients?per_page=500')
+      setClientes(data.data || [])
+    } catch { /* a tela funciona sem a lista: o campo vira opcional */ }
+  }
+
+  useEffect(() => { fetchStatus(); fetchRotinas(); fetchClientes() }, [])
 
   // O estado das rotinas vem de /automations/workers, que já existe. Perfil
   // sem acesso a Automações recebe 403 — nesse caso a seção some, em vez de
@@ -105,6 +131,29 @@ export default function Sync() {
       setResultadoDevice({ message: err.response?.data?.message || 'Nao foi possivel puxar o rastreador.' })
     } finally {
       setBuscandoDevice(false)
+    }
+  }
+
+  async function criarUsuarioDaPlataforma(e) {
+    e?.preventDefault()
+    setCriandoUsuario(true)
+    setResultadoUsuario(null)
+    try {
+      const { data } = await api.post('/sync/platform-user', {
+        nome: novoUsuario.nome.trim(),
+        email: novoUsuario.email.trim(),
+        senha: novoUsuario.senha,
+        client_id: novoUsuario.client_id || null,
+        somente_leitura: novoUsuario.somente_leitura,
+      })
+      setResultadoUsuario({ ok: true, message: data.message })
+      // A senha sai da tela assim que atravessa. O resto fica, porque quem
+      // cria varios usuarios seguidos repete o cliente e o perfil.
+      setNovoUsuario((v) => ({ ...v, nome: '', email: '', senha: '' }))
+    } catch (err) {
+      setResultadoUsuario({ ok: false, message: err.response?.data?.message || 'Nao foi possivel criar o usuario.' })
+    } finally {
+      setCriandoUsuario(false)
     }
   }
 
@@ -216,6 +265,75 @@ export default function Sync() {
         )}
       </div>
 
+      {/* Criar o usuario que o CLIENTE usa na plataforma.
+          `createUser` existia no cliente Traccar desde sempre e nenhuma tela o
+          chamava — varredura de 28/08/2026: zero chamadas. Ate aqui, quando uma
+          empresa entrava, alguem criava o usuario a mao na plataforma. */}
+      <div className="ios-card" style={{ padding: 16, marginBottom: 20 }}>
+        <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4 }}>
+          Acesso do cliente na plataforma
+        </div>
+        <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginBottom: 12 }}>
+          Cria na plataforma de rastreamento o usuario que o cliente usa para ver o proprio veiculo.
+          A senha nao fica guardada no RASTOR.
+        </div>
+
+        <form onSubmit={criarUsuarioDaPlataforma} style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <input
+            value={novoUsuario.nome}
+            onChange={(e) => setNovoUsuario((v) => ({ ...v, nome: e.target.value }))}
+            placeholder="Nome de quem vai acessar"
+            style={{ flex: '1 1 200px', padding: '10px 12px', borderRadius: 10, border: '1px solid var(--color-separator)', fontSize: 14 }}
+          />
+          <input
+            type="email"
+            value={novoUsuario.email}
+            onChange={(e) => setNovoUsuario((v) => ({ ...v, email: e.target.value }))}
+            placeholder="E-mail (sera o login)"
+            style={{ flex: '1 1 220px', padding: '10px 12px', borderRadius: 10, border: '1px solid var(--color-separator)', fontSize: 14 }}
+          />
+          {/* type password: a senha nao aparece na tela nem em print. Foi assim
+              que uma chave de producao acabou num print em 28/08. */}
+          <input
+            type="password"
+            value={novoUsuario.senha}
+            onChange={(e) => setNovoUsuario((v) => ({ ...v, senha: e.target.value }))}
+            placeholder="Senha (min. 6)"
+            style={{ flex: '1 1 160px', padding: '10px 12px', borderRadius: 10, border: '1px solid var(--color-separator)', fontSize: 14 }}
+          />
+          <select
+            value={novoUsuario.client_id}
+            onChange={(e) => setNovoUsuario((v) => ({ ...v, client_id: e.target.value }))}
+            style={{ flex: '1 1 220px', padding: '10px 12px', borderRadius: 10, border: '1px solid var(--color-separator)', fontSize: 14 }}
+          >
+            <option value="">Sem cliente (nao vera veiculo algum)</option>
+            {clientes.map((c) => (
+              <option key={c.id} value={c.id}>{c.nome}</option>
+            ))}
+          </select>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, color: 'var(--color-text-secondary)' }}>
+            <input
+              type="checkbox"
+              checked={novoUsuario.somente_leitura}
+              onChange={(e) => setNovoUsuario((v) => ({ ...v, somente_leitura: e.target.checked }))}
+            />
+            So visualizar
+          </label>
+          <button
+            className="ios-btn ios-btn-secondary"
+            type="submit"
+            disabled={criandoUsuario || !novoUsuario.nome.trim() || !novoUsuario.email.trim() || novoUsuario.senha.length < 6}
+          >
+            {criandoUsuario ? 'Criando...' : 'Criar acesso'}
+          </button>
+        </form>
+
+        {resultadoUsuario && (
+          <div style={{ marginTop: 12, fontSize: 13, color: resultadoUsuario.ok ? 'var(--color-success, #34C759)' : 'var(--color-danger, #FF3B30)' }}>
+            {resultadoUsuario.message}
+          </div>
+        )}
+      </div>
       {/* Status cards */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12, marginBottom: 20 }}>
         <div className="ios-card" style={{ padding: 16, textAlign: 'center' }}>

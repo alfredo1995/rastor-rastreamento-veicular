@@ -220,6 +220,20 @@ export class TraccarService {
   createUser(data: Record<string, unknown>) { return this.req('POST', '/api/users', data) }
   enableUser(userId: string) { return this.req('PUT', '/api/users/' + userId, { id: Number(userId), disabled: false }) }
   disableUser(userId: string) { return this.req('PUT', '/api/users/' + userId, { id: Number(userId), disabled: true }) }
+
+  /**
+   * Da a um usuario acesso a UM dispositivo.
+   *
+   * No Traccar o vinculo nao mora no usuario nem no dispositivo: e uma linha em
+   * `/api/permissions`, e por isso e um POST e nao um PUT no usuario. Um por
+   * chamada — nao ha versao em lote nessa API.
+   *
+   * Sem isto, `createUser` cria alguem que entra na plataforma e **nao ve
+   * veiculo nenhum**, o que se parece com sistema quebrado.
+   */
+  linkDeviceToUser(userId: string, deviceId: string) {
+    return this.req('POST', '/api/permissions', { userId: Number(userId), deviceId: Number(deviceId) })
+  }
 }
 
 export { utcIso8601 }
