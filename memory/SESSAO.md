@@ -4,6 +4,58 @@ description: Estado da conversa, mudancas recentes, proximos passos pendentes. A
 type: project
 ---
 
+# Sessao 2026-08-28 (parte 2) - "nunca exercitado" era o sintoma, nao o defeito
+
+Pedido: o item do WhatsApp — `whatsapp_history` em zero, credencial funciona,
+nenhuma mensagem passou pela fila.
+
+## A leitura facil teria feito a coisa errada
+
+"Nunca exercitado" convida a uma acao: mandar uma mensagem. Se eu tivesse feito
+isso primeiro, a mensagem teria SIDO ENTREGUE e a tabela continuaria em zero —
+e eu teria concluido que o envio nao funcionou, ou pior, teria dado o item por
+fechado sem olhar.
+
+Fui ler quem escreve a tabela antes de tentar enche-la. **Ninguem escrevia o
+lado enviado.** So o bot, e so o recebido.
+
+**Regra:** quando um item diz "esta vazio", a primeira pergunta e "quem
+escreveria aqui?", e nao "como faco aparecer uma linha?".
+
+## Tres defeitos que so existem juntos
+
+Isolados, cada um pareceria menor:
+
+- historico sem o lado enviado — "mas a fila registra";
+- retencao apagando a fila — "mas o historico guarda";
+- catalogo apontando coluna morta — "mas a coluna existe".
+
+Juntos: a fila e apagada, o historico nunca recebeu nada, e o dossie do titular
+aponta para uma coluna nula. Passada a janela de retencao, **nao existe
+registro nenhum** do que a empresa disse a um cliente.
+
+Nenhum dos tres apareceria numa revisao que olhasse um arquivo por vez.
+
+## A coluna que existe e ninguem preenche
+
+`whatsapp_history` tem `mensagem` E `texto`. O catalogo da LGPD declarava
+`texto`; todo mundo escreve `mensagem`. A guarda existente confere se a coluna
+EXISTE — e ela existe. Passava verde sobre um campo nulo em toda linha.
+
+**Guarda que confere existencia nao confere uso.** Vale procurar outros casos.
+
+## Ordem importa: consertar antes de exercitar
+
+O dono autorizou o envio real e passou o numero. Recusei mandar antes do
+deploy: em producao ainda roda o codigo sem o registro, entao o envio provaria
+o provedor e nao o que o item pede. Exercitar codigo velho e teatro.
+
+## Estado
+
+Escopo: restam tres itens, todos interruptores do dono.
+
+---
+
 # Sessao 2026-08-28 - preco cadastrado que ninguem soma, e o teto que eu disse estar ok
 
 Pedido: proximo item. O plano de 12 nao tinha mais codigo; o check-list de

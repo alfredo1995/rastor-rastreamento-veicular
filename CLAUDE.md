@@ -379,6 +379,56 @@ rastor-v1/
 
 ## Historico de Versoes
 
+### v6.8.28 (2026-08-28) - O que a empresa mandou passa a ficar registrado
+
+Item da vistoria: "nunca exercitado pelo sistema — `whatsapp_history` esta em
+zero. A credencial do ZapMax funciona, mas nenhuma mensagem passou pela fila."
+
+A leitura facil era "falta usar". Medindo o codigo, a tabela vazia era o
+sintoma de **tres defeitos encadeados**, e nenhum deles se resolveria mandando
+uma mensagem.
+
+- **1. O worker de saida NUNCA escrevia no historico.** A tabela era escrita so
+  pelo bot (`bot.routes.ts`), e so com `direcao = 'recebida'`. **Nada, em lugar
+  nenhum, gravava mensagem ENVIADA.** Com a fila rodando meses, ela continuaria
+  em zero para o lado que a empresa fala.
+
+- **2. A retencao apagava a FILA e nao o historico.** `retencao-de-dados`
+  deletava `whatsapp_queue` e `sms_queue` sob `retencao_mensagens_dias` e nao
+  tocava em `whatsapp_history`. Como a fila era o UNICO registro do que saiu,
+  passada a janela **nao sobrava registro nenhum** do que a empresa disse ao
+  cliente. E o historico, que deveria ser o registro permanente, era guardado
+  para sempre — o oposto do prazo que o proprio catalogo declara ("180 dias,
+  igual a fila").
+
+- **3. O catalogo da LGPD nomeava a coluna errada.** `campos: ['numero',
+  'texto']`, e o corpo sempre foi para `mensagem` — nas duas direcoes. A coluna
+  `texto` EXISTE na tabela, e por isso a guarda que so confere existencia
+  passava; mas e nula em toda linha. **O titular pediria o dossie e receberia o
+  registro do que lhe foi dito em branco.**
+
+- **A traducao acontece num lugar so.** A fila guarda o corpo em `texto` e o
+  historico em `mensagem` — duas tabelas com vocabulario diferente. O
+  mapeamento fica no worker, para quem monta o dossie nao precisar conhecer as
+  duas.
+
+- **Falha ao gravar o historico NAO derruba o envio.** A mensagem ja foi
+  entregue ao provedor quando o registro acontece; deixar isso reverter faria a
+  fila reenviar o que o cliente ja recebeu. Mensagem duplicada e pior que
+  registro faltando — vira `warn` com o id da linha.
+
+- **Falha de ENVIO nao vira registro de envio.** So o caminho de sucesso grava,
+  e ha teste para isso: um historico que registrasse tentativa como entrega
+  seria pior que nenhum.
+
+- Exercitado: sem o registro, 2 testes reprovam; com o corpo na coluna morta,
+  2; com o catalogo antigo, 2; sem a retencao do historico, 1.
+
+- **A retencao nao tinha teste nenhum** — um worker que APAGA dado pessoal, sem
+  cobertura. Os dois casos novos (apaga o velho, e prazo zero nao apaga) sao os
+  primeiros.
+
+
 ### v6.8.27 (2026-08-28) - O fechamento passa a pagar o indicador e o ponto
 
 Item da vistoria: "payout cobre `vendedor` e `tecnico` — indicador e ponto

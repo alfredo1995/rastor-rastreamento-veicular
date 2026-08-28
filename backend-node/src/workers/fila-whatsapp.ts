@@ -34,10 +34,25 @@
  *    `seguranca.filas.test.ts` ja travava para as rotas e que continua valendo
  *    agora que existe um worker rodando sozinho.
  *
+ * 5. **O que saiu fica REGISTRADO.** Cada mensagem entregue ao provedor vira
+ *    uma linha em `whatsapp_history` com `direcao = 'enviada'`.
+ *
+ *    Ate 28/08/2026 isso nao acontecia, e o efeito era pior do que parece.
+ *    `whatsapp_history` era escrita SO pelo bot, e so com `direcao =
+ *    'recebida'`: nada, em lugar nenhum, gravava mensagem ENVIADA. O unico
+ *    registro do que a empresa disse ao cliente era a propria fila — e
+ *    `retencao-de-dados` APAGA a fila depois do prazo. Passada a janela, nao
+ *    sobrava registro nenhum de nada que a empresa mandou.
+ *
+ *    E o catalogo da LGPD descreve esta tabela como "Registro do que foi
+ *    enviado", que era exatamente o que ela nao continha: o dossie de um
+ *    titular nunca mostraria as mensagens que ele recebeu da empresa.
+ *
  * ─── O que ele nao faz ────────────────────────────────────────────────
  * Nao decide o que enviar nem para quem — isso e de quem enfileira. Nao
  * confirma entrega: o provedor responde "aceitei", nao "o cliente leu". Uma
- * mensagem `enviado` aqui significa que o gateway a recebeu.
+ * mensagem `enviado` aqui significa que o gateway a recebeu — e e isso que o
+ * historico registra, com o mesmo cuidado de vocabulario.
  */
 
 import { prisma } from '../config/database.js'
@@ -206,6 +221,56 @@ async function tentarEnviar(
 }
 
 /**
+ * A mensagem que SAIU, no registro permanente.
+ *
+ * ─── Por que nao basta a fila ────────────────────────────────────────
+ *
+ * `whatsapp_queue` e fila de trabalho, e `retencao-de-dados` a apaga depois de
+ * `retencao_mensagens_dias`. Se ela fosse o unico registro, passada a janela a
+ * empresa nao teria como responder "o que voces me mandaram?" — nem ao cliente,
+ * nem a um juiz, nem ao proprio titular pedindo o dossie da LGPD.
+ *
+ * ─── Nao derruba a rodada ────────────────────────────────────────────
+ *
+ * A mensagem JA foi entregue ao provedor quando esta funcao roda. Deixar uma
+ * falha de gravacao do historico reverter isso faria a fila reenviar algo que
+ * o cliente ja recebeu — e mensagem duplicada e pior que registro faltando.
+ * Falhar aqui vira `warn`, com o id da linha para reconstituir depois.
+ */
+async function registrarNoHistorico(
+  m: { id: bigint; tenant_id: bigint; numero: string | null; texto: string | null },
+  agora: Date
+): Promise<void> {
+  try {
+    await prisma.whatsapp_history.create({
+      data: {
+        tenant_id: m.tenant_id,
+        numero: m.numero,
+        direcao: 'enviada',
+        // A fila guarda o corpo em `texto`; o historico, em `mensagem`. Sao
+        // duas tabelas com vocabulario diferente, e a traducao acontece AQUI,
+        // uma vez: `mensagem` e a coluna que o bot ja usa para o lado recebido,
+        // e as duas direcoes precisam ser lidas do mesmo lugar — senao quem
+        // monta o dossie do titular teria de conhecer as duas.
+        mensagem: m.texto,
+        status: 'enviado',
+        created_at: agora,
+      },
+    })
+  } catch (e) {
+    logger.warn(
+      {
+        evento: 'historico_de_whatsapp_falhou',
+        fila_id: String(m.id),
+        tenant_id: String(m.tenant_id),
+        erro: e instanceof Error ? e.message : String(e),
+      },
+      'mensagem enviada, mas nao registrada no historico'
+    )
+  }
+}
+
+/**
  * Grava o desfecho de uma mensagem e contabiliza no resultado da rodada.
  *
  * A linha sai de `enviando` aqui — em qualquer caminho. E o que garante que
@@ -213,7 +278,7 @@ async function tentarEnviar(
  * para `pendente` com hora marcada, ou virou `erro` com o motivo escrito.
  */
 async function registrarDesfecho(
-  m: { id: bigint; tentativas: number },
+  m: { id: bigint; tentativas: number; tenant_id: bigint; numero: string | null; texto: string | null },
   desfecho: { ok: boolean; detalhe: string },
   resultado: ResultadoDaFila
 ): Promise<void> {
@@ -225,6 +290,7 @@ async function registrarDesfecho(
       where: { id: m.id },
       data: { status: 'enviado', enviado_em: agora, updated_at: agora, tentativas: tentativa, erro: null },
     })
+    await registrarNoHistorico(m, agora)
     resultado.enviadas++
     return
   }

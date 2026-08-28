@@ -223,11 +223,16 @@ export const CATALOGO: TabelaComDadoPessoal[] = [
   },
   {
     tabela: 'whatsapp_history',
-    titular: 'Quem recebeu a mensagem',
+    titular: 'Quem recebeu ou enviou a mensagem',
     papel: 'operador',
     base_legal: 'execucao_de_contrato',
-    finalidade: 'Registro do que foi enviado.',
-    campos: ['numero', 'texto'],
+    finalidade: 'Registro do que foi trocado com o cliente, nas duas direcoes.',
+    // `mensagem`, e nao `texto`. A coluna `texto` existe na tabela — por isso a
+    // guarda que confere se o campo existe passava — mas NINGUEM a escreve: o
+    // corpo sempre foi para `mensagem`, tanto no bot quanto no envio. O dossie
+    // do titular listava uma coluna que e nula em toda linha, e a pessoa
+    // receberia o registro do que lhe foi dito com o texto em branco.
+    campos: ['numero', 'direcao', 'mensagem'],
     retencao_dias: 0,
     sugestao: '180 dias, igual a fila.',
     segue_o_cliente: true,

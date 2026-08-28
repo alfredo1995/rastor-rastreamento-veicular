@@ -74,6 +74,17 @@ export async function aplicarRetencaoDoTenant(tenantId: number): Promise<Resulta
     apagado.sms_queue = (await prisma.sms_queue.deleteMany({
       where: { tenant_id: tid, created_at: { lt: corte }, status: { not: 'pendente' } },
     })).count
+    // O HISTORICO segue o mesmo prazo da fila, e ate 28/08/2026 nao seguia
+    // nada: a fila era apagada e o historico ficava para sempre. O catalogo da
+    // LGPD ja dizia "180 dias, igual a fila", e o codigo nao cumpria — dado
+    // pessoal guardado alem do prazo declarado e o oposto do que a declaracao
+    // promete a quem a le.
+    //
+    // Sem a guarda de `status` que a fila tem: aqui nao existe "pendente".
+    // Toda linha do historico e algo que JA aconteceu.
+    apagado.whatsapp_history = (await prisma.whatsapp_history.deleteMany({
+      where: { tenant_id: tid, created_at: { lt: corte } },
+    })).count
   }
 
   if (prazos.retencao_leads_dias! > 0) {
