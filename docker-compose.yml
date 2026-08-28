@@ -241,6 +241,7 @@ services:
       WORKER_RETENCAO_HORARIO: ${WORKER_RETENCAO_HORARIO:-03:00}
       WORKER_IPCA: ${WORKER_IPCA:-true}
       WORKER_IPCA_HORARIO: ${WORKER_IPCA_HORARIO:-08:00}
+      FATURAS_EMITEM_COBRANCA: ${FATURAS_EMITEM_COBRANCA:-false}
       # Fica colado no volume de proposito: os dois apontam para o MESMO
       # caminho, e mudar um sem o outro faz a API escrever onde nada e servido.
       UPLOADS_DIR: ${UPLOADS_DIR:-/app/storage/uploads}

@@ -344,6 +344,24 @@ const schema = z.object({
     .default('true')
     .transform((v) => ['1', 'true', 'yes', 'on'].includes(v.toLowerCase())),
   WORKER_IPCA_HORARIO: z.string().regex(/^\d{1,2}:\d{2}$/).default('08:00'),
+
+  /**
+   * A fatura recorrente ja nasce com cobranca no gateway?
+   *
+   * NASCE DESLIGADO, e a razao e dinheiro: emitir custa por documento, e a
+   * primeira execucao alcancaria de uma vez todas as faturas ja abertas — 96
+   * em 28/08/2026. Mesma regra que manteve `faturas-recorrentes` desligado ate
+   * o dono decidir.
+   *
+   * Desligado, o worker de faturas segue criando a fatura e o cliente paga
+   * como combinar com a empresa. Ligado, cada fatura ganha PIX e boleto, e o
+   * link que a regua manda passa a permitir pagar — que era a promessa que a
+   * mensagem fazia sem o sistema cumprir.
+   */
+  FATURAS_EMITEM_COBRANCA: z
+    .string()
+    .default('false')
+    .transform((v) => ['1', 'true', 'yes', 'on'].includes(v.toLowerCase())),
 }).superRefine((v, ctx) => {
   // O banco escolhido precisa ter URL. Sem esta checagem, `DB_PROVIDER=postgres`
   // com `DATABASE_URL_POSTGRES` ausente sobe a API inteira e so falha na
@@ -414,6 +432,7 @@ const decrypted = {
   WORKER_RETENCAO_HORARIO: process.env.WORKER_RETENCAO_HORARIO,
   WORKER_IPCA: process.env.WORKER_IPCA,
   WORKER_IPCA_HORARIO: process.env.WORKER_IPCA_HORARIO,
+  FATURAS_EMITEM_COBRANCA: process.env.FATURAS_EMITEM_COBRANCA,
 }
 
 const parsed = schema.safeParse(decrypted)

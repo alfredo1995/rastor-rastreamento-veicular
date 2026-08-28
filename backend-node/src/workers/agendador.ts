@@ -44,6 +44,7 @@ import { conferirCobrancasDeTodosOsTenants, somarConferencia } from './conferir-
 import { aplicarRetencaoDeTodosOsTenants, somarRetencao } from './retencao-de-dados.js'
 import { vigiar } from './vigia.js'
 import { importarIpca } from '../modules/reajuste/ipca-do-ibge.js'
+import { emitirCobrancasDeTodosOsTenants, somarEmissoes } from './emissao-das-recorrentes.js'
 import { registrarExecucao, carregarUltimasRodadas, limparRodadasAntigas } from './registro-de-execucoes.js'
 import { runWorker } from '../modules/dunning/dunning.worker.js'
 import { blockClientDevices } from '../modules/dunning/dunning.bloqueio.js'
@@ -290,7 +291,18 @@ function montarJobs(): Job[] {
     diariamenteAs('faturas-recorrentes', env.WORKER_FATURAS_RECORRENTES, env.WORKER_FATURAS_HORARIO,
       async () => {
         const rs = await gerarFaturasDeTodosOsTenants()
-        return { empresas: rs.length, geradas: rs.reduce((a, r) => a + r.geradas, 0) }
+        const geradas = rs.reduce((a, r) => a + r.geradas, 0)
+
+        // A cobranca sai LOGO DEPOIS de faturar, e no mesmo job de proposito:
+        // fatura sem cobranca e uma fatura que o cliente nao consegue pagar, e
+        // foi assim que 96 nasceram em 28/08. Job separado abriria uma janela
+        // — de horas ou de dias, se o segundo falhasse — em que a regua ja
+        // estaria mandando 'pague por aqui' com um link que nao paga.
+        //
+        // Governada por `FATURAS_EMITEM_COBRANCA`, que nasce DESLIGADA porque
+        // emitir custa por documento.
+        const e = somarEmissoes(await emitirCobrancasDeTodosOsTenants())
+        return { empresas: rs.length, geradas, cobrancas_emitidas: e.emitidas, cobrancas_falhas: e.falhas }
       }),
 
     // So LE o gateway e corrige status. Nasce ligado, e ANTES da regua

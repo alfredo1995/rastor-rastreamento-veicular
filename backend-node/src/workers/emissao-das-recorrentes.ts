@@ -1,0 +1,144 @@
+/**
+ * A cobranca das faturas recorrentes — o elo que faltava entre faturar e cobrar.
+ *
+ * ─── O defeito que isto corrige ───────────────────────────────────────
+ *
+ * Em 28/08/2026 o faturamento foi ligado e emitiu 96 faturas. Medido logo
+ * depois: **1 com cobranca no gateway**, e era a que eu tinha emitido a mao.
+ *
+ * A causa sao dois caminhos que deveriam terminar igual e nao terminam:
+ *
+ *   fatura criada pela TELA    -> `invoices.service` chama `tryAsaasCharge`
+ *   fatura criada pelo WORKER  -> `prisma.invoices.create` e ponto final
+ *
+ * O worker grava direto no banco e nunca passa pelo caminho que emite. O
+ * resultado nao aparece como erro em lugar nenhum: a fatura existe, a tela
+ * mostra, o total bate — e o cliente nao tem como pagar.
+ *
+ * E a regua torna isso visivel do pior jeito: ela manda "pague por aqui:
+ * {link}", e o portal responde "esta cobranca ainda nao tem PIX ou boleto
+ * emitido, fale com a empresa". O portal esta certo; quem mente e a promessa.
+ *
+ * ─── Por que pela PORTA, e nao pelo caminho legado ────────────────────
+ *
+ * `invoices.service` usa `asaas-gateway.ts`, que emite boleto e **nao busca o
+ * PIX**. A porta (`modules/cobrancas`) usa o adaptador novo, que consulta o
+ * copia-e-cola e o QR Code depois de criar a cobranca — sao dois endpoints a
+ * mais que o `POST /payments` nao devolve.
+ *
+ * Como o dono pediu PIX, o caminho tem de ser a porta. E `indefinido` em vez de
+ * `pix` puro: a pagina do Asaas passa a oferecer PIX **e** boleto, e o
+ * adaptador consulta o PIX mesmo assim (ver `buscarPix`). Fechar em `pix`
+ * tiraria o boleto de quem prefere boleto.
+ *
+ * ─── NASCE DESLIGADO, e a razao e dinheiro ───────────────────────────
+ *
+ * Emitir cobranca CUSTA por documento, e a primeira execucao alcancaria as 96
+ * faturas ja abertas de uma vez. E a mesma regra que manteve
+ * `faturas-recorrentes` desligado ate o dono decidir: worker que AGE e cujo
+ * primeiro disparo alcanca todo o passivo nao se liga sozinho.
+ *
+ * Ligar e `FATURAS_EMITEM_COBRANCA=true` no `.env` e recriar a api.
+ */
+
+import { prisma } from '../config/database.js'
+import { env } from '../config/env.js'
+import { logger } from '../utils/logger.js'
+import { emitir, gatewayDoTenant } from '../modules/cobrancas/cobrancas.service.js'
+
+export interface ResultadoDaEmissao {
+  tenant_id: number
+  /** Faturas que ganharam cobranca agora. */
+  emitidas: number
+  /** Ja tinham cobranca — nao sao reemitidas. */
+  ja_tinham: number
+  /** Tentadas e recusadas pelo gateway, com o motivo agrupado. */
+  falhas: Record<string, number>
+}
+
+/**
+ * Quantas emitir por rodada.
+ *
+ * Cada emissao sao tres idas ao gateway (criar, buscar PIX, buscar boleto), e
+ * o Asaas limita requisicoes por minuto. Com teto, uma empresa com 400 faturas
+ * atrasadas nao derruba a rodada das outras — o resto sai na proxima. Sem teto,
+ * a primeira empresa da fila consumiria a cota de todas.
+ */
+const MAXIMO_POR_RODADA = 50
+
+/**
+ * Emite a cobranca das faturas que ainda nao tem.
+ *
+ * So faturas PENDENTES e com cliente: fatura paga nao precisa de boleto, e sem
+ * cliente nao ha pagador a cadastrar no gateway.
+ *
+ * Nao lanca: a falha de uma fatura nao pode impedir as outras, e o motivo e
+ * agrupado em vez de somem no log — "12 falharam" sem o porque manda alguem
+ * abrir 12 registros para descobrir que e o mesmo motivo.
+ */
+export async function emitirCobrancasPendentes(tenantId: number): Promise<ResultadoDaEmissao> {
+  const r: ResultadoDaEmissao = { tenant_id: tenantId, emitidas: 0, ja_tinham: 0, falhas: {} }
+
+  // Sem gateway configurado nao ha o que tentar, e tentar produziria uma falha
+  // por fatura dizendo a mesma coisa.
+  const gateway = await gatewayDoTenant(BigInt(tenantId))
+  if (!gateway) {
+    logger.info({ tenant_id: tenantId }, 'sem gateway de cobranca: nada a emitir')
+    return r
+  }
+
+  const pendentes = await prisma.invoices.findMany({
+    where: {
+      tenant_id: BigInt(tenantId),
+      status: 'pendente',
+      client_id: { not: null },
+      OR: [{ provider_id: null }, { provider_id: '' }],
+    },
+    select: { id: true },
+    orderBy: { vencimento: 'asc' },
+    take: MAXIMO_POR_RODADA,
+  })
+
+  for (const f of pendentes) {
+    try {
+      // Sequencial de proposito: o gateway limita requisicoes por minuto, e
+      // paralelizar trocaria "demora" por "recusa por excesso".
+      // eslint-disable-next-line no-await-in-loop
+      await emitir(BigInt(tenantId), f.id, { meio: 'indefinido' })
+      r.emitidas++
+    } catch (e) {
+      const motivo = e instanceof Error ? e.message : String(e)
+      r.falhas[motivo] = (r.falhas[motivo] ?? 0) + 1
+    }
+  }
+
+  if (r.emitidas || Object.keys(r.falhas).length) {
+    logger.info({ evento: 'cobrancas_emitidas', ...r }, 'emissao das faturas recorrentes')
+  }
+  return r
+}
+
+/** Todas as empresas com gateway; sem ele a rodada nao tem o que fazer. */
+export async function emitirCobrancasDeTodosOsTenants(): Promise<ResultadoDaEmissao[]> {
+  if (!env.FATURAS_EMITEM_COBRANCA) return []
+
+  const empresas = await prisma.tenants.findMany({
+    where: { status: 'ativo' },
+    select: { id: true },
+  })
+
+  const saidas: ResultadoDaEmissao[] = []
+  for (const t of empresas) {
+    // eslint-disable-next-line no-await-in-loop
+    saidas.push(await emitirCobrancasPendentes(Number(t.id)))
+  }
+  return saidas
+}
+
+export function somarEmissoes(rs: ResultadoDaEmissao[]): { empresas: number; emitidas: number; falhas: number } {
+  return {
+    empresas: rs.length,
+    emitidas: rs.reduce((a, r) => a + r.emitidas, 0),
+    falhas: rs.reduce((a, r) => a + Object.values(r.falhas).reduce((x, y) => x + y, 0), 0),
+  }
+}
