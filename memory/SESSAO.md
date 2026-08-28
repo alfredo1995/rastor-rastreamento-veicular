@@ -50,9 +50,33 @@ O dono autorizou o envio real e passou o numero. Recusei mandar antes do
 deploy: em producao ainda roda o codigo sem o registro, entao o envio provaria
 o provedor e nao o que o item pede. Exercitar codigo velho e teatro.
 
+## E o envio real achou o que nenhum teste acharia
+
+Primeira tentativa: `HTTP 400 - ERR_NO_DEF_WAPP_FOUND in COMPANY 5`. A conta do
+ZapMax AUTENTICAVA e nao conseguia enviar — nao havia conexao de WhatsApp
+marcada como padrao.
+
+O item dizia "a credencial funciona (provado em 25/08)". Funcionava mesmo, para
+autenticar. **Autenticar nao e poder enviar**, e a distincao so aparece quando
+uma mensagem tenta sair. Identico ao e-mail em 25/08, quando "configurado"
+acabou nao sendo "autentica" — e naquele dia a licao virou
+`workers/conferir-email.ts`. Aqui nao ha equivalente: nao existe como testar
+envio sem enviar.
+
+Troquei o numero de destino a pedido do dono e deu o MESMO erro, o que confirmou
+o diagnostico: o problema era do remetente, e nao do destinatario.
+
+Ele conectou o numero no painel do provedor e as duas mensagens da fila
+reprocessaram sozinhas — nada precisou ser reenfileirado. `whatsapp_history`
+recebeu as duas primeiras linhas da historia do sistema, com `direcao='enviada'`.
+
+**Regra:** integracao "provada" por autenticacao esta pela metade. So o ato
+completo prova o ato completo.
+
 ## Estado
 
-Escopo: restam tres itens, todos interruptores do dono.
+Escopo: 44 prontos, ZERO parciais, 4 inexistentes. Os quatro e os tres do plano
+sao configuracao — nao ha mais codigo pendente na lista.
 
 ---
 
