@@ -4,6 +4,78 @@ description: Estado da conversa, mudancas recentes, proximos passos pendentes. A
 type: project
 ---
 
+# Sessao 2026-08-28 - preco cadastrado que ninguem soma, e o teto que eu disse estar ok
+
+Pedido: proximo item. O plano de 12 nao tinha mais codigo; o check-list de
+escopo tinha — "payout cobre vendedor e tecnico, indicador e ponto ficam de
+fora".
+
+## O padrao se repetiu pela terceira vez em dois dias
+
+`installation_points.valor_por_instalacao` e `referrals.recompensa_valor`: dois
+numeros que a tela pede, o banco guarda e nenhum comportamento le. E o mesmo
+formato dos 26 parametros orfaos de 24/08, do `clients.periodicidade` que
+custava dinheiro, e do resultado da ativacao que voltava na resposta sem tela
+nenhuma para le-lo.
+
+**Vale como heuristica de busca:** procurar colunas de PRECO e conferir quem as
+soma encontra defeito com alta taxa de acerto.
+
+## A leitura obvia de uma coluna estava errada, e daria zero em silencio
+
+`recompensa_aplicada` parece dizer "ja pago" — filtrar por `= 0` seria o
+instinto. Mas `POST /referrals/:id/credit` grava o valor E a marca na MESMA
+chamada: ela diz "o valor foi decidido". O fechamento do indicador nasceria
+sempre vazio, **parecendo correto**.
+
+So descobri porque fui ler quem escreve a coluna antes de escrever a consulta
+que a le. Nome de coluna nao e especificacao.
+
+## O ternario que aguenta dois e mente com quatro
+
+`tipo === 'vendedor' ? A : B` estava certo com dois tipos. Com quatro, os dois
+novos cairiam no ELSE — a apuracao de TECNICO — e o fechamento sairia com o
+numero de outra pessoa. Pior que sair vazio.
+
+E o mesmo defeito estava na TELA, no rotulo: "Fechamento mensal de tecnicos"
+para qualquer tipo que nao fosse vendedor. Dois lugares, o mesmo ternario.
+
+## O aviso estava escrito, e eu ignorei
+
+Usei `Prisma.join` importado de '@prisma/client'. `config/database.ts` tem um
+comentario de vinte linhas explicando que os construtores do cliente ATIVO sao
+outros, e que misturar da erro no primeiro parametro. Custou uma rodada de
+teste (`operator does not exist: character varying = jsonb`).
+
+## O TETO DE LINT ESTAVA ESTOURADO, E MEU COMMIT DIZIA QUE NAO
+
+Medido num worktree limpo do HEAD: 208 avisos contra o teto de 207, com
+`npm run lint` FALHANDO. A entrega da vespera anunciou "0 erros, 207 avisos".
+
+Rodei o lint no MEIO do trabalho, quando estava em 207, e nao reconferi depois
+das ultimas mudancas. **A v6.8.5 ja tinha registrado exatamente este erro, com
+esta causa.** Duas vezes o mesmo descuido.
+
+Regra: o lint da entrega e o do FIM, junto da suite, e nao o do meio.
+
+## O check-list tem CINCO lugares, e minha propria regra dizia tres
+
+Ao marcar o item, encontrei a matriz de cobertura ainda dizendo "Inexistente"
+sobre coisas entregues no dia anterior, e a lista de lacunas dizendo que o
+reajuste nao existia. Minha regra de ontem listava tres lugares e faltavam
+dois.
+
+Pior: em duas substituicoes anteriores eu ACRESCENTEI o texto novo e deixei o
+antigo logo abaixo — o mesmo item afirmando as duas coisas. Corrigido, e a
+regra agora diz "substituindo, nao acrescentando".
+
+## Estado
+
+Escopo: 43 implementados, 1 parcial, 4 inexistentes. Plano: 5 de 12 fechados, e
+os SETE restantes sao acao do dono.
+
+---
+
 # Sessao 2026-08-27 (parte 7) - comissao paga antes de a empresa receber
 
 Pedido: item 11 — comissao por ativacao, e nao pelo cadastro.

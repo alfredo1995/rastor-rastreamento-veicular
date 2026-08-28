@@ -115,6 +115,90 @@ export function valorDaComissao(mensalidade: number, percentual: number): number
   return Math.round(mensalidade * percentual) / 100
 }
 
+interface Entrada {
+  tenantId: bigint
+  efeito: EfeitoNaAtivacao
+  osId: bigint
+  vehicleId: bigint
+  montagemId: bigint
+  agora: Date
+}
+
+/** O vendedor e o valor, quando existem — ou a razao para nao comissionar. */
+type Apuracao =
+  | { ok: true; sellerId: bigint; valor: number }
+  | { ok: false; recusa: ResultadoDaComissao }
+
+/**
+ * TODAS as razoes para nao comissionar, reunidas e em ordem.
+ *
+ * Separada de `comissionarAtivacao` pelo mesmo motivo que `gravarAtivacao` e
+ * separada de `ativarPelaConclusaoDaOs`, e que a v6.8.12 ja tinha aplicado a
+ * `dunning.reativacao`: aqui estao as recusas, la esta o ato. Intercaladas,
+ * a ultima razao ficava a trinta linhas da primeira, e a funcao passava do
+ * teto de tamanho e de complexidade do lint.
+ */
+async function apurar(p: Entrada): Promise<Apuracao> {
+  if (p.efeito !== EFEITO.NOVA) {
+    return { ok: false, recusa: {
+      status: 'nao_comissiona',
+      detalhe: 'a placa ja estava ativa: troca de equipamento nao e venda nova',
+    } }
+  }
+
+  // Idempotencia em codigo; o indice unico parcial de repetiveis/08 e o que
+  // garante quando duas conclusoes chegam juntas.
+  const ja = await prisma.seller_commissions.findFirst({
+    where: { tenant_id: p.tenantId, device_assignment_id: p.montagemId },
+    select: { id: true },
+  })
+  if (ja) {
+    return { ok: false, recusa: {
+      status: 'ja_comissionada',
+      detalhe: `comissao ${ja.id} ja existe para esta montagem`,
+    } }
+  }
+
+  const os = await prisma.service_orders.findFirst({
+    where: { id: p.osId, tenant_id: p.tenantId },
+    select: { seller_id: true },
+  })
+  if (!os?.seller_id) {
+    return { ok: false, recusa: {
+      status: 'sem_vendedor_na_os',
+      detalhe: 'a ordem nao tem vendedor: sem a quem comissionar',
+    } }
+  }
+
+  const vendedor = await prisma.sellers.findFirst({
+    where: { id: os.seller_id, tenant_id: p.tenantId, status: 'ativo' },
+    select: { id: true, comissao: true },
+  })
+  if (!vendedor) {
+    // O vendedor da ordem foi inativado entre a venda e a instalacao. Nao e
+    // erro: e informacao para quem for pagar decidir.
+    return { ok: false, recusa: {
+      status: 'vendedor_inativo',
+      detalhe: `vendedor ${os.seller_id} nao esta ativo`,
+    } }
+  }
+
+  const mensalidade = await precoDaPlaca(p.tenantId, p.vehicleId)
+  if (mensalidade === null) {
+    return { ok: false, recusa: {
+      status: 'sem_preco_na_placa',
+      detalhe: 'a placa nao tem plano: sem valor sobre o que comissionar',
+    } }
+  }
+
+  const percentual = Number(vendedor.comissao ?? 0)
+  if (percentual <= 0) {
+    return { ok: false, recusa: { status: 'percentual_zero', detalhe: 'o vendedor tem comissao 0%' } }
+  }
+
+  return { ok: true, sellerId: vendedor.id, valor: valorDaComissao(mensalidade, percentual) }
+}
+
 /**
  * Lanca a comissao da ativacao desta montagem.
  *
@@ -123,78 +207,22 @@ export function valorDaComissao(mensalidade: number, percentual: number): number
  * qual porta a OS foi fechada — que foi o defeito que a v6.8.14 corrigiu para
  * a propria ativacao.
  */
-export async function comissionarAtivacao(p: {
-  tenantId: bigint
-  efeito: EfeitoNaAtivacao
-  osId: bigint
-  vehicleId: bigint
-  montagemId: bigint
-  agora: Date
-}): Promise<ResultadoDaComissao> {
+export async function comissionarAtivacao(p: Entrada): Promise<ResultadoDaComissao> {
   try {
-    if (p.efeito !== EFEITO.NOVA) {
-      return {
-        status: 'nao_comissiona',
-        detalhe: 'a placa ja estava ativa: troca de equipamento nao e venda nova',
-      }
-    }
+    const apuracao = await apurar(p)
+    if (!apuracao.ok) return apuracao.recusa
 
-    // Idempotencia em codigo; o indice unico parcial de repetiveis/08 e o que
-    // garante quando duas conclusoes chegam juntas.
-    const ja = await prisma.seller_commissions.findFirst({
-      where: { tenant_id: p.tenantId, device_assignment_id: p.montagemId },
-      select: { id: true },
-    })
-    if (ja) {
-      return { status: 'ja_comissionada', detalhe: `comissao ${ja.id} ja existe para esta montagem` }
-    }
-
-    const os = await prisma.service_orders.findFirst({
-      where: { id: p.osId, tenant_id: p.tenantId },
-      select: { seller_id: true },
-    })
-    if (!os?.seller_id) {
-      return {
-        status: 'sem_vendedor_na_os',
-        detalhe: 'a ordem nao tem vendedor: sem a quem comissionar',
-      }
-    }
-
-    const vendedor = await prisma.sellers.findFirst({
-      where: { id: os.seller_id, tenant_id: p.tenantId, status: 'ativo' },
-      select: { id: true, comissao: true },
-    })
-    if (!vendedor) {
-      // O vendedor da ordem foi inativado entre a venda e a instalacao. Nao e
-      // erro: e informacao para quem for pagar decidir.
-      return { status: 'vendedor_inativo', detalhe: `vendedor ${os.seller_id} nao esta ativo` }
-    }
-
-    const mensalidade = await precoDaPlaca(p.tenantId, p.vehicleId)
-    if (mensalidade === null) {
-      return {
-        status: 'sem_preco_na_placa',
-        detalhe: 'a placa nao tem plano: sem valor sobre o que comissionar',
-      }
-    }
-
-    const percentual = Number(vendedor.comissao ?? 0)
-    if (percentual <= 0) {
-      return { status: 'percentual_zero', detalhe: 'o vendedor tem comissao 0%' }
-    }
-
-    const valor = valorDaComissao(mensalidade, percentual)
     const dataReceber = new Date(p.agora)
     dataReceber.setDate(dataReceber.getDate() + DIAS_PARA_RECEBER)
 
     const linha = await prisma.seller_commissions.create({
       data: {
         tenant_id: p.tenantId,
-        seller_id: vendedor.id,
+        seller_id: apuracao.sellerId,
         device_assignment_id: p.montagemId,
         vehicle_id: p.vehicleId,
         origem: 'ativacao',
-        valor,
+        valor: apuracao.valor,
         status: 'pendente',
         data_receber: dataReceber,
         created_at: p.agora,
@@ -209,18 +237,16 @@ export async function comissionarAtivacao(p: {
         os_id: String(p.osId),
         montagem_id: String(p.montagemId),
         vehicle_id: String(p.vehicleId),
-        seller_id: String(vendedor.id),
-        mensalidade,
-        percentual,
-        valor,
+        seller_id: String(apuracao.sellerId),
+        valor: apuracao.valor,
       },
       'comissao lancada pela ativacao da placa'
     )
 
     return {
       status: 'comissionada',
-      detalhe: `comissao ${linha.id} de R$ ${valor.toFixed(2)} para o vendedor ${vendedor.id}`,
-      valor,
+      detalhe: `comissao ${linha.id} de R$ ${apuracao.valor.toFixed(2)} para o vendedor ${apuracao.sellerId}`,
+      valor: apuracao.valor,
     }
   } catch (e: unknown) {
     const err = e as { message?: string }

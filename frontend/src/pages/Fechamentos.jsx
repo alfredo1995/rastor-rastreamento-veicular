@@ -47,7 +47,38 @@ function KpiBox({ label, value, color }) {
   )
 }
 
+/**
+ * Como cada tipo se apresenta — mapa, e não ternário.
+ *
+ * Até 27/08/2026 eram dois tipos e a tela decidia com
+ * `tipo === 'vendedor' ? ... : ...`. Com quatro, indicador e ponto cairiam no
+ * ramo do ELSE e a página se anunciaria como "Fechamento mensal de tecnicos",
+ * com o ícone e a cor de técnico. O número seria o certo e o rótulo, não.
+ *
+ * A explicação de cada um está aqui porque quem abre esta tela precisa saber
+ * de onde vem o valor antes de mandar pagar.
+ */
+const APRESENTACAO = {
+  vendedor: {
+    plural: 'vendedores', icone: 'FV', cor: 'pink',
+    origem: 'Comissões geradas no período — desde 27/08 elas nascem na ATIVAÇÃO da placa, e não no cadastro do cliente.',
+  },
+  tecnico: {
+    plural: 'técnicos', icone: 'FT', cor: 'orange',
+    origem: 'Soma do valor das ordens concluídas por cada técnico no período.',
+  },
+  indicador: {
+    plural: 'indicadores', icone: 'FI', cor: 'green',
+    origem: 'Recompensas creditadas a clientes que indicaram outros clientes, pela data da conversão. Quitar pode ser em dinheiro ou como desconto na fatura — registre em forma de pagamento.',
+  },
+  ponto: {
+    plural: 'pontos de instalação', icone: 'FP', cor: 'teal',
+    origem: 'Quantidade de instalações concluídas no ponto × o valor por instalação do cadastro dele. Só entram serviços que exigem montar equipamento; atendimento na casa do cliente não conta.',
+  },
+}
+
 export default function Fechamentos({ tipo, title, pageColor }) {
+  const apresentacao = APRESENTACAO[tipo] ?? APRESENTACAO.tecnico
   const [periodo, setPeriodo] = useState(todayMonth)
   const [items, setItems] = useState([])
   const [meta, setMeta] = useState({ counts: {}, total: 0, pago: 0, pendente: 0 })
@@ -195,9 +226,9 @@ export default function Fechamentos({ tipo, title, pageColor }) {
     <div>
       <PageHeader
         title={title}
-        subtitle={`Fechamento mensal de ${tipo === 'vendedor' ? 'vendedores' : 'tecnicos'}`}
-        icon={tipo === 'vendedor' ? 'FV' : 'FT'}
-        color={pageColor || (tipo === 'vendedor' ? 'pink' : 'orange')}
+        subtitle={`Fechamento mensal de ${apresentacao.plural}`}
+        icon={apresentacao.icone}
+        color={pageColor || apresentacao.cor}
         right={
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
             <input
@@ -213,6 +244,15 @@ export default function Fechamentos({ tipo, title, pageColor }) {
           </div>
         }
       />
+
+      {/* De onde vem o número. Mandar pagar sem saber a origem do valor é o
+          jeito mais fácil de pagar errado — e cada tipo apura de um jeito. */}
+      <div style={{
+        fontSize: 13, color: 'var(--color-text-secondary)', marginBottom: 14,
+        padding: '10px 14px', background: 'var(--color-bg-secondary)', borderRadius: 10,
+      }}>
+        {apresentacao.origem}
+      </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 12, marginBottom: 16 }}>
         <KpiBox label="Pessoas"  value={fmtNum(meta.counts?.todos || 0)} color="#007AFF" />

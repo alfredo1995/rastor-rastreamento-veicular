@@ -379,6 +379,82 @@ rastor-v1/
 
 ## Historico de Versoes
 
+### v6.8.27 (2026-08-28) - O fechamento passa a pagar o indicador e o ponto
+
+Item da vistoria: "payout cobre `vendedor` e `tecnico` — indicador e ponto
+ficam de fora. O indicador tem recompensa propria, aplicada a mao."
+
+- **Os dois tinham PRECO cadastrado e nenhum lugar que o somasse.**
+  `installation_points.valor_por_instalacao` (quanto a oficina recebe por
+  instalacao feita la) e `referrals.recompensa_valor` (quanto o cliente que
+  indicou recebe) eram numeros que a tela pedia, o banco guardava e nenhum
+  comportamento lia — a mesma classe dos 26 parametros orfaos de 24/08.
+
+- **O PONTO recebe QUANTIDADE x o preco DELE**, e nao a soma do valor das
+  ordens. O tecnico recebe `so.valor`, que e o que a empresa cobra do cliente;
+  o que a oficina cobra pelo espaco e pela mao de obra dela e outro numero, e
+  esta no cadastro dela.
+
+- **Contam so os servicos que exigem MONTAR equipamento** (`exigeMontagem`, o
+  predicado que ja existe no catalogo de tipos): instalacao e troca de
+  equipamento sim; manutencao, vistoria, retirada e suporte, nao. Nao usei
+  `EFEITO.NOVA` — que e o criterio de COBRANCA — porque migracao inicia a
+  prestacao **sem trabalho fisico nenhum** ("apontar para a nossa plataforma o
+  aparelho que ja esta no carro") e o ponto nao hospedou nada. E nao contei
+  toda ordem concluida porque a coluna se chama, e e, `valor_por_INSTALACAO`.
+
+- **O vinculo vem da COLUNA**, `installation_point_id` (v6.8.25). Ate ontem o
+  unico lugar que ligava OS a ponto adivinhava pelo nome dentro do endereco —
+  uma apuracao de PAGAMENTO sobre aquilo pagaria a oficina errada.
+
+- **O INDICADOR e um CLIENTE**, e nao alguem da equipe:
+  `referrals.indicador_client_id` aponta para `clients`. Entrou
+  `pessoa_origem: 'clients'`, origem nova num modulo que so conhecia gente da
+  folha.
+
+- **A leitura obvia de `recompensa_aplicada` estava errada, e daria zero
+  sempre.** `POST /referrals/:id/credit` grava `recompensa_valor` **e**
+  `recompensa_aplicada = 1` na MESMA chamada: a marca quer dizer "o valor foi
+  decidido", nao "o dinheiro saiu" — nao existe estado intermediario. Filtrar
+  por "ainda nao aplicada" faria o fechamento do indicador **nascer vazio
+  parecendo correto**, que e o silencio que este modulo existe para acabar. A
+  soma e por DATA DE CONVERSAO. Quitar segue sendo ato humano, com
+  `forma_pagamento` e comprovante — e e la que se registra se saiu em dinheiro
+  ou como desconto na fatura dele.
+
+- **O ternario virou despachante.** Com dois tipos, `tipo === 'vendedor' ? A :
+  B` funcionava; com quatro, indicador e ponto cairiam na apuracao de TECNICO
+  **em silencio**, e o fechamento sairia com o numero de outra pessoa — pior
+  que sair vazio. Vale para a TELA tambem: ela se anunciava como "Fechamento
+  mensal de tecnicos" pelo mesmo ternario, com o icone e a cor de tecnico.
+
+- **A tela passou a dizer DE ONDE vem o numero**, por tipo. Mandar pagar sem
+  saber a origem do valor e o jeito mais facil de pagar errado, e cada um dos
+  quatro apura de um jeito diferente.
+
+- **Nenhuma migracao**: `payouts.tipo` ja e `VARCHAR(20)` e o unico e
+  `(tenant_id, tipo, pessoa_id, periodo)` — os tipos novos coubem sem tocar no
+  banco.
+
+- Exercitado: com o ternario de volta, 8 testes reprovam; pagando a soma do
+  valor das ordens, 4; contando todo tipo de servico, 1; e filtrando por
+  recompensa nao aplicada, 2.
+
+**O TETO DE LINT ESTAVA ESTOURADO, E O COMMIT DE ONTEM DIZIA QUE NAO**
+
+- Medido num worktree limpo do HEAD: **208 avisos** contra o teto de 207, com
+  `npm run lint` FALHANDO. A v6.8.26 anunciou "0 erros, 207 avisos" e nao
+  reconferiu depois das ultimas mudancas — o mesmo descuido que a v6.8.5 ja
+  tinha registrado, e pela mesma causa: lint rodado no meio do trabalho e nao
+  no fim.
+
+- A causa era `comissionarAtivacao`, com 95 linhas e complexidade 12. Dividida
+  em `apurar` (todas as razoes para NAO comissionar, em ordem) e o ato de
+  comissionar — a mesma separacao que `ativarPelaConclusaoDaOs`/`gravarAtivacao`
+  ja tem, e que a v6.8.12 aplicou a `dunning.reativacao`. **Teto respeitado sem
+  subir teto**: 206 avisos.
+
+
 ### v6.8.26 (2026-08-27) - A comissao passa a nascer quando o servico comeca
 
 Item 11 da vistoria: "a comissao nasce quando o cliente e cadastrado, sobre um

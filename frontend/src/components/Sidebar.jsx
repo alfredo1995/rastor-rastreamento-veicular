@@ -170,6 +170,8 @@ const tenantSections = [
     items: [
       { path: '/fechamentos/vendedores', icon: 'FV', label: 'Vendedores' },
       { path: '/fechamentos/tecnicos',   icon: 'FT', label: 'Técnicos' },
+      { path: '/fechamentos/indicadores', icon: 'FI', label: 'Indicadores' },
+      { path: '/fechamentos/pontos',     icon: 'FP', label: 'Pontos' },
     ]
   },
   {

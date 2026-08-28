@@ -1,4 +1,19 @@
-// Modulo Fechamentos (payouts) - vendedores e tecnicos.
+// Modulo Fechamentos (payouts) - vendedor, tecnico, indicador e ponto.
+//
+// ─── Os dois que faltavam (v6.8.27) ──────────────────────────────────
+//
+// A vistoria de 27/08/2026 registrou: "payout cobre `vendedor` e `tecnico` —
+// indicador e ponto ficam de fora. O indicador tem recompensa propria,
+// aplicada a mao". Os dois tinham PRECO cadastrado e nenhum lugar que o
+// somasse:
+//
+//   installation_points.valor_por_instalacao  quanto o ponto recebe por
+//                                             instalacao feita la;
+//   referrals.recompensa_valor                quanto o cliente que indicou
+//                                             recebe.
+//
+// Preco que ninguem soma e a mesma classe de defeito dos 26 parametros orfaos
+// de 24/08: o cadastro pede o numero, a tela grava, e nenhum comportamento le.
 //
 // Modelagem: 1 fechamento por mes/pessoa/tipo. Idempotente via unique
 // (tenant_id, tipo, pessoa_id, periodo).
@@ -24,7 +39,13 @@ import multer from 'multer'
 import crypto from 'node:crypto'
 import path from 'node:path'
 import fs from 'node:fs'
-import { prisma, ehViolacaoDeUnicidade } from '../../config/database.js'
+// `join` daqui, e NAO de '@prisma/client': cada cliente gerado traz o proprio
+// construtor, e o importado direto nao e reconhecido como fragmento SQL pelo
+// cliente ativo — o array vira UM parametro jsonb e o PostgreSQL responde
+// "operator does not exist: character varying = jsonb". O aviso ja estava
+// escrito em config/database.ts; custou uma rodada de teste ignora-lo.
+import { prisma, ehViolacaoDeUnicidade, join } from '../../config/database.js'
+import { CHAVES_DE_TIPO, exigeMontagem } from '../service-orders/tipo-de-servico.catalogo.js'
 import { env } from '../../config/env.js'
 import { requireAuth } from '../../middleware/auth.js'
 import { requireTenant } from '../../middleware/tenant.js'
@@ -76,7 +97,7 @@ function tid(req: { auth?: { tenantId: number | null } }): number {
   return req.auth.tenantId
 }
 
-const TIPO = z.enum(['vendedor', 'tecnico'])
+const TIPO = z.enum(['vendedor', 'tecnico', 'indicador', 'ponto'])
 const PERIODO = z.string().regex(/^\d{4}-\d{2}$/, 'Periodo invalido (YYYY-MM)')
 
 function monthBounds(periodo: string): { dataDe: Date; dataAte: Date } {
@@ -88,7 +109,7 @@ function monthBounds(periodo: string): { dataDe: Date; dataAte: Date } {
 
 interface PreviewRow {
   pessoa_id: bigint
-  pessoa_origem: 'sellers' | 'installers' | 'users'
+  pessoa_origem: 'sellers' | 'installers' | 'users' | 'clients' | 'installation_points'
   pessoa_nome: string
   valor_total: number
 }
@@ -159,15 +180,131 @@ async function previewTecnicos(tenantId: bigint, periodo: string): Promise<Previ
   ]
 }
 
+/**
+ * INDICADOR — o cliente que trouxe outro cliente.
+ *
+ * ─── Quem e a "pessoa" aqui ──────────────────────────────────────────
+ *
+ * `referrals.indicador_client_id` aponta para `clients`: quem indica e um
+ * CLIENTE, e nao um funcionario. Por isso `pessoa_origem = 'clients'` — origem
+ * nova neste modulo, que ate hoje so conhecia gente da equipe.
+ *
+ * ─── O que a coluna `recompensa_aplicada` significa, e o que NAO ─────
+ *
+ * `POST /referrals/:id/credit` grava `recompensa_valor` **e**
+ * `recompensa_aplicada = 1` na MESMA chamada. Ou seja: a marca quer dizer "o
+ * valor foi decidido", e nao "o dinheiro saiu". Nao existe estado
+ * intermediario.
+ *
+ * Filtrar por `recompensa_aplicada = 0` daria SEMPRE zero, e o fechamento do
+ * indicador nasceria vazio parecendo correto — exatamente o tipo de silencio
+ * que este modulo existe para acabar. Entao a soma e por DATA DE CONVERSAO, e
+ * o fechamento e o extrato do que foi creditado no periodo.
+ *
+ * Quitar continua sendo ato humano, com `forma_pagamento` e comprovante — e e
+ * ai que se registra se saiu em dinheiro ou como desconto na fatura dele.
+ */
+async function previewIndicadores(tenantId: bigint, periodo: string): Promise<PreviewRow[]> {
+  const { dataDe, dataAte } = monthBounds(periodo)
+  const rows = await prisma.$queryRaw<Array<{ id: bigint; nome: string; total: unknown }>>`
+    SELECT c.id, c.nome,
+           COALESCE(SUM(r.recompensa_valor), 0) AS total
+    FROM referrals r
+    JOIN clients c ON c.id = r.indicador_client_id AND c.tenant_id = r.tenant_id
+    WHERE r.tenant_id = ${tenantId}
+      AND r.status = 'convertido'
+      AND r.data_conversao BETWEEN ${dataDe} AND ${dataAte}
+    GROUP BY c.id, c.nome
+    -- Ver a nota em previewVendedores: apelido no HAVING nao vale no PostgreSQL.
+    HAVING COALESCE(SUM(r.recompensa_valor), 0) > 0
+    ORDER BY total DESC
+  `
+  return rows.map((r) => ({
+    pessoa_id: r.id,
+    pessoa_origem: 'clients' as const,
+    pessoa_nome: r.nome,
+    valor_total: Math.round(Number(r.total ?? 0) * 100) / 100,
+  }))
+}
+
+/**
+ * PONTO DE INSTALACAO — a oficina parceira que hospedou o servico.
+ *
+ * ─── A conta e QUANTIDADE x PRECO, e nao a soma do valor da OS ───────
+ *
+ * O tecnico recebe `so.valor` (o preco daquele servico). O ponto tem preco
+ * PROPRIO por instalacao (`valor_por_instalacao`) — o que ele cobra pelo espaco
+ * e pela mao de obra dele nao e o que a empresa cobra do cliente.
+ *
+ * ─── Quais ordens contam: `exigeMontagem` ────────────────────────────
+ *
+ * O predicado ja existe no catalogo de tipos e diz exatamente "este servico
+ * exige montar equipamento": instalacao e troca_equipamento sim; migracao,
+ * manutencao, vistoria, retirada e suporte, nao.
+ *
+ * Nao usei `EFEITO.NOVA` — que e o criterio de COBRANCA — porque migracao
+ * inicia a prestacao sem trabalho fisico nenhum ("apontar para a nossa
+ * plataforma o aparelho que ja esta no carro"), e o ponto nao hospedou nada.
+ * E nao contei toda ordem concluida porque a coluna se chama, e e,
+ * valor_por_INSTALACAO.
+ *
+ * Ordens sem ponto nao entram: quem atendeu na casa do cliente nao usou
+ * oficina nenhuma. O vinculo vem da COLUNA `installation_point_id` (v6.8.25) —
+ * antes disso o relatorio adivinhava o ponto pelo nome dentro do endereco, e
+ * uma apuracao de pagamento sobre aquilo pagaria a oficina errada.
+ */
+async function previewPontos(tenantId: bigint, periodo: string): Promise<PreviewRow[]> {
+  const { dataDe, dataAte } = monthBounds(periodo)
+  const tiposQueMontam = CHAVES_DE_TIPO.filter((c) => exigeMontagem(c))
+  const rows = await prisma.$queryRaw<Array<{
+    id: bigint; nome: string; instalacoes: bigint; unitario: unknown
+  }>>`
+    SELECT ip.id, ip.nome,
+           COUNT(so.id) AS instalacoes,
+           COALESCE(ip.valor_por_instalacao, 0) AS unitario
+    FROM installation_points ip
+    JOIN service_orders so ON so.installation_point_id = ip.id
+      AND so.tenant_id = ip.tenant_id
+      AND so.status = 'concluida'
+      AND so.tipo_servico IN (${join(tiposQueMontam)})
+      AND so.data_conclusao BETWEEN ${dataDe} AND ${dataAte}
+    WHERE ip.tenant_id = ${tenantId} AND ip.status = 'ativo'
+    GROUP BY ip.id, ip.nome, ip.valor_por_instalacao
+    HAVING COUNT(so.id) > 0 AND COALESCE(ip.valor_por_instalacao, 0) > 0
+    ORDER BY instalacoes DESC
+  `
+  return rows.map((r) => ({
+    pessoa_id: r.id,
+    pessoa_origem: 'installation_points' as const,
+    pessoa_nome: r.nome,
+    valor_total: Math.round(Number(r.instalacoes) * Number(r.unitario ?? 0) * 100) / 100,
+  }))
+}
+
+/**
+ * Um despachante, e nao um ternario.
+ *
+ * Com dois tipos, `tipo === 'vendedor' ? a : b` funcionava. Com quatro, ele
+ * mandaria indicador e ponto para a apuracao de TECNICO em silencio — e o
+ * fechamento sairia com o numero de outra pessoa, que e pior que sair vazio.
+ */
+const APURACAO: Record<
+  z.infer<typeof TIPO>,
+  (tenantId: bigint, periodo: string) => Promise<PreviewRow[]>
+> = {
+  vendedor: previewVendedores,
+  tecnico: previewTecnicos,
+  indicador: previewIndicadores,
+  ponto: previewPontos,
+}
+
 // GET /payouts/preview
 payoutsRouter.get('/payouts/preview', async (req, res, next) => {
   try {
     const tipo = TIPO.parse(req.query.tipo)
     const periodo = PERIODO.parse(req.query.periodo)
     const tenantId = BigInt(tid(req))
-    const rows = tipo === 'vendedor'
-      ? await previewVendedores(tenantId, periodo)
-      : await previewTecnicos(tenantId, periodo)
+    const rows = await APURACAO[tipo](tenantId, periodo)
     success(res, { tipo, periodo, items: rows.map((r) => ({ ...r, pessoa_id: Number(r.pessoa_id) })) })
   } catch (e) { next(e) }
 })
@@ -211,9 +348,7 @@ payoutsRouter.post('/payouts/generate', async (req, res, next) => {
     const tipo = TIPO.parse(req.body?.tipo)
     const periodo = PERIODO.parse(req.body?.periodo)
     const tenantId = BigInt(tid(req))
-    const rows = tipo === 'vendedor'
-      ? await previewVendedores(tenantId, periodo)
-      : await previewTecnicos(tenantId, periodo)
+    const rows = await APURACAO[tipo](tenantId, periodo)
 
     let created = 0, updated = 0
     for (const r of rows) {
