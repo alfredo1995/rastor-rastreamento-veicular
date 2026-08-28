@@ -1374,7 +1374,12 @@ model payouts {
   created_at      DateTime?
   updated_at      DateTime?
 
-  @@unique([tenant_id, tipo, pessoa_id, periodo])
+  // `pessoa_origem` FAZ PARTE da identidade: `installers.id` e `users.id`
+  // sao sequencias independentes e colidem. Sem ela no unico, o tecnico
+  // apurado em R$ 540 era sobrescrito pela linha de `users` (que vale sempre
+  // 0) e o fechamento pagava zero a quem trabalhou. Ver o delta
+  // 2026-08-28-payout-por-origem.sql.
+  @@unique([tenant_id, tipo, pessoa_origem, pessoa_id, periodo])
   @@index([tenant_id, periodo])
   @@index([tenant_id, tipo])
   @@map("payouts")

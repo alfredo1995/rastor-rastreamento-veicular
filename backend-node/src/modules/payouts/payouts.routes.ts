@@ -353,7 +353,16 @@ payoutsRouter.post('/payouts/generate', async (req, res, next) => {
     let created = 0, updated = 0
     for (const r of rows) {
       const existing = await prisma.payouts.findFirst({
-        where: { tenant_id: tenantId, tipo, pessoa_id: r.pessoa_id, periodo },
+        // `pessoa_origem` ENTRA na busca. Sem ela, `installers.id` e `users.id`
+        // colidem — sao sequencias independentes — e a segunda origem e tratada
+        // como a mesma pessoa. Medido em 28/08/2026: o tecnico apurado em
+        // R$ 540,00 (origem `installers`) era sobrescrito pela linha de `users`,
+        // que vale sempre 0, e o fechamento saia pagando ZERO a quem trabalhou.
+        // Sem erro em lugar nenhum: um zero se le como 'nao produziu neste mes'.
+        where: {
+          tenant_id: tenantId, tipo, periodo,
+          pessoa_id: r.pessoa_id, pessoa_origem: r.pessoa_origem,
+        },
       })
       if (existing) {
         // Atualiza valor_total apenas; preserva status/forma/comprovante/nf.

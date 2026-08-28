@@ -44,6 +44,7 @@
 2026-08-27-unicidade-de-identidade.sql
 2026-08-28-anuais-restantes-viram-mensais-mariadb.sql
 2026-08-28-anuais-restantes-viram-mensais.sql
+2026-08-28-payout-por-origem.sql
 2026-08-28-segredo-cifrado-nao-cabe-em-255-mariadb.sql
 2026-08-28-segredo-cifrado-nao-cabe-em-255.sql
 antes-do-push/01-vehicles-sem-placa-deixa-de-ser-gerada.sql
