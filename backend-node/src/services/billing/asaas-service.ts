@@ -85,6 +85,13 @@ export interface AsaasMunicipalService {
 /** Status em que a nota ja saiu ou esta a caminho da prefeitura. */
 export const NFSE_STATUS_VIVOS = ['SCHEDULED', 'SYNCHRONIZED', 'AUTHORIZED']
 
+/**
+ * Quem esta chamando. O Asaas exige o cabecalho e usa o valor no painel de
+ * Logs de Requisicoes — um nome proprio faz a chamada do RASTOR ser
+ * distinguivel de qualquer outra integracao na mesma conta.
+ */
+const USER_AGENT = 'RASTOR/1.0 (+https://painel.rastor.com.br)'
+
 export const ASAAS_URL_PRODUCAO = 'https://api.asaas.com/v3'
 export const ASAAS_URL_SANDBOX = 'https://api-sandbox.asaas.com/v3'
 
@@ -129,6 +136,17 @@ export class AsaasService {
           access_token: this.apiKey,
           'Content-Type': 'application/json',
           Accept: 'application/json',
+          // OBRIGATORIO. O Asaas recusa a requisicao sem ele, com
+          // "E obrigatorio preencher User-Agent no cabecalho da requisicao" —
+          // e a recusa vem como erro de NEGOCIO, nao 400, entao aparece como
+          // se a cobranca tivesse sido rejeitada por outro motivo.
+          //
+          // Descoberto em 28/08/2026, na PRIMEIRA emissao real da historia
+          // deste sistema. O adaptador era o mais antigo do projeto e estava
+          // marcado `exercitado: false` desde 25/08 justamente porque nunca
+          // tinha falado com a API — este e o tipo de defeito que so o uso
+          // encontra, e o motivo de aquele campo existir.
+          'User-Agent': USER_AGENT,
         },
         bodyTimeout: timeoutSec * 1000,
         headersTimeout: 10_000,
