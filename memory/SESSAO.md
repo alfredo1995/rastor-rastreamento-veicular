@@ -4,6 +4,61 @@ description: Estado da conversa, mudancas recentes, proximos passos pendentes. A
 type: project
 ---
 
+# Sessao 2026-08-28 (parte 6) - a rede de vendas, e o item que codigo nenhum fecha
+
+Pedido: o ultimo item — zero em tecnicos, vendedores, pontos, vendas, comissoes
+e indicacoes.
+
+## Tentei cadastrar antes de aceitar que era so cadastro
+
+Duas vezes hoje "ninguem configurou" foi a explicacao errada: o gateway era
+IMPOSSIVEL de configurar (coluna curta demais), e o WhatsApp autenticava sem
+conseguir enviar. Entao, em vez de aceitar, exercitei a corrente inteira no
+sandbox:
+
+    cadastrar tecnico, vendedor e ponto
+      -> abrir OS atribuida aos tres
+        -> concluir -> ativar a placa -> comissao lancada
+          -> fechamento pagando os QUATRO papeis
+
+    VENDEDOR    R$   6,00
+    TECNICO     R$ 250,00
+    INDICADOR   R$  40,00
+    PONTO       R$  90,00
+
+**Nenhum defeito.** Aqui "ninguem cadastrou" e a explicacao CERTA, e o item e o
+UNICO da lista que codigo nenhum fecha.
+
+**Regra:** a suspeita vale a pena mesmo quando da em nada. Custou vinte minutos
+e transformou "acho que funciona" em "roda, e paga estes valores".
+
+## E eu tinha apagado ESTE item quatro horas antes, sem notar
+
+Ao marcar o payout (commit d84cd78), substitui "do inicio ate a proxima linha
+em branco" e engoli o item seguinte. Foi a MESMA falha que peguei mais tarde
+com o worker de faturas — mas esta aconteceu primeiro e passou despercebida.
+
+So apareceu porque fui procurar o item para marca-lo e ele nao existia mais.
+
+**Duas licoes, e a segunda e a que importa:**
+
+1. A regra que escrevi hoje ("nunca delimitar por linha em branco") nasceu da
+   segunda ocorrencia. A primeira ficou quatro horas no repositorio.
+2. **Contar itens antes e depois** e o unico jeito de pegar isso na hora. Fiz
+   isso ao restaurar: 60 antes, 60 depois. Se tivesse feito no d84cd78, teria
+   pego ali.
+
+O artefato NAO tinha perdido o item — so o arquivo do repositorio. Os dois
+documentos se conferem um ao outro, e desta vez foi o publicado que estava
+certo.
+
+## Estado
+
+Escopo: 47 prontos, 1 aberto — e ele e cadastro. Plano: 7 de 12, os cinco
+restantes sao do dono.
+
+---
+
 # Sessao 2026-08-28 (parte 5) - tres defeitos que so uma credencial real acha
 
 Pedido: fechar o item do gateway. O dono trouxe uma conta Asaas.
