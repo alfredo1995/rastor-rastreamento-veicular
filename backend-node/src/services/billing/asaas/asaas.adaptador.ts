@@ -79,6 +79,27 @@ const so = (v: string | null | undefined): string => (v ?? '').replace(/\D/g, ''
  */
 function corpoDoCliente(pagador: Pagador, doc: string): Record<string, unknown> {
   return {
+    // O ASAAS NAO AVISA O CLIENTE — QUEM AVISA E O RASTOR.
+    //
+    // Por padrao o Asaas liga OITO notificacoes por cliente (cobranca criada,
+    // vencendo, vencida, recebida, linha digitavel...) e as envia por conta
+    // propria. Conferido em 28/08/2026 no cliente que este sistema criou: as
+    // oito ativas, todas por e-mail.
+    //
+    // Dois estragos, e o segundo e o pior:
+    //
+    //   CUSTO   o Asaas cobra por notificacao enviada. E cobranca recorrente
+    //           sobre uma mensagem que a empresa nao pediu.
+    //
+    //   RUIDO   o RASTOR JA avisa: `envio-da-cobranca.ts` manda na emissao, e a
+    //           regua manda nos sete passos. O cliente receberia TUDO EM
+    //           DOBRO, com dois textos diferentes sobre a mesma fatura — e o
+    //           do Asaas nao passa pela regua, entao chega ate para quem a
+    //           empresa decidiu nao cobrar ainda.
+    //
+    // Desligar aqui, e nao so no painel, e o que faz valer para cliente novo:
+    // configuracao de painel se perde em migracao de conta e ninguem lembra.
+    notificationDisabled: true,
     name: pagador.nome,
     cpfCnpj: doc,
     email: pagador.email || undefined,
