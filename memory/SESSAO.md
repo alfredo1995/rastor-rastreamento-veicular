@@ -4,6 +4,52 @@ description: Estado da conversa, mudancas recentes, proximos passos pendentes. A
 type: project
 ---
 
+# Sessao 2026-08-28 (parte 11) - o aceite de ponta a ponta
+
+Dois dias de teste viraram uma tarde. **17 de 18 itens passaram**; o unico que
+sobra depende de um pagamento real compensar.
+
+## O achado que so o teste encontra
+
+O portal do cliente, aberto com uma fatura de verdade, revelou o defeito: a
+fatura criada pelo WORKER nascia **sem cobranca no gateway** — 97 faturas, 1
+com cobranca. Fatura pela tela emite; pelo worker, nao. Nao aparece como erro
+em lugar nenhum: a fatura existe, o total bate, e o cliente nao tem como pagar.
+
+**Regra:** a tela que diz a verdade e a que denuncia o defeito. O portal
+respondeu "esta cobranca ainda nao tem PIX ou boleto emitido" em vez de mostrar
+um botao morto — e foi por isso que o buraco apareceu.
+
+## SETE das oito falhas do roteiro eram MINHAS
+
+O roteiro de aceite comecou 12 de 20. Uma falha era falta de dado; as outras
+sete eram eu presumindo nome de rota e de campo:
+
+    /cobrancas/:id/baixa-manual        -> /cobrancas/faturas/:id/baixa-manual
+    /payouts/previa                    -> /payouts/preview
+    GET /service-orders/:id/checklist   -> /checklist-modelo
+    forma_pagamento 'pix'              -> 'pix_direto'
+    { valor_pago }                     -> { valor, data_pagamento }
+    x.valor                            -> x.valor_total
+    dunning_executions.dunning_rule_id -> a coluna NAO existe
+
+**A pior foi `x.valor`:** somando o campo errado, o fechamento imprimia
+**R$ 0,00 com comissao lancada**. Zero por nome errado passa por "nao ha nada" e
+esconde exatamente o defeito oposto. So apareceu porque estranhei o zero.
+
+**Regra:** quando o teste acusa o sistema, desconfie do teste primeiro. Cada
+'FALHOU' aqui parecia defeito de producao e era fixture mentindo — e o custo de
+acreditar seria abrir um chamado sobre codigo que funciona.
+
+## Simular antes de disparar, de novo
+
+A regua simulada (dry_run) mostrou o calendario sem mandar nada: 97 faturas
+avaliadas, **zero execucoes gravadas**. As 96 estao com 18 dias e nenhum passo
+casa com 18; em 30/08 completam 20 e o aviso sai. O casamento e por offset
+EXATO, entao passo vencido nao dispara retroativamente — o que evitou a rajada
+que eu temia.
+
+---
 # Sessao 2026-08-28 (parte 10) - o check-list fechou, e o sistema fatura
 
 96 faturas emitidas (R$ 19.131,41) e a regua ligada. Os 48 itens do escopo e os
