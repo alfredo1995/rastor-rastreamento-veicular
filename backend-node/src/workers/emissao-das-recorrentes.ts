@@ -86,11 +86,29 @@ const MAXIMO_POR_RODADA = 50
  * corpo `{errors:[...]}` que o Asaas usa, e quem le "403" pensa em permissao —
  * vai conferir a chave, que esta certa.
  *
- * 1,5s por cobranca poe uma rodada cheia (50) em ~2 minutos, o que e barato
- * para um job que roda uma vez por dia — e caro so para quem tenta emitir
- * centenas de uma vez, que e exatamente o caso que derruba.
+ * ─── De onde sai o numero, e como conferir ───────────────────────────
+ *
+ * NAO e chute. O Asaas publica o limite no cabecalho de toda resposta:
+ *
+ *     ratelimit-limit: 10
+ *     ratelimit-remaining: 9
+ *     ratelimit-reset: 9
+ *
+ * Dez requisicoes a cada ~9 segundos, ou seja ~1 por segundo. Como cada
+ * emissao sao ate QUATRO chamadas, uma cobranca a cada 5s fica em ~0,8 req/s
+ * — abaixo do teto com folga.
+ *
+ * A primeira tentativa usou 1,5s, e foi bloqueada de novo: 4 chamadas em 1,5s
+ * sao 2,7 req/s, quase o triplo do permitido. O erro foi meu, e a licao e que
+ * o limite estava publicado o tempo todo — bastava ler o cabecalho em vez de
+ * procurar o valor por tentativa e erro.
+ *
+ * Para reconferir num dia futuro: qualquer `GET /finance/balance` devolve
+ * esses tres cabecalhos.
+ *
+ * 5s poe uma rodada cheia (50) em ~4 minutos, barato para um job diario.
  */
-const PAUSA_ENTRE_COBRANCAS_MS = 1500
+export const PAUSA_ENTRE_COBRANCAS_MS = 5000
 
 const esperar = (ms: number) => new Promise((r) => { setTimeout(r, ms) })
 
@@ -104,7 +122,13 @@ const esperar = (ms: number) => new Promise((r) => { setTimeout(r, ms) })
  * agrupado em vez de somem no log — "12 falharam" sem o porque manda alguem
  * abrir 12 registros para descobrir que e o mesmo motivo.
  */
-export async function emitirCobrancasPendentes(tenantId: number): Promise<ResultadoDaEmissao> {
+export async function emitirCobrancasPendentes(
+  tenantId: number,
+  // A pausa entra por parametro SO para o teste poder medir o mecanismo sem
+  // levar 5s por cobranca. Producao nunca informa, e usa o valor real — que
+  // tem afirmacao propria em `emissao-das-recorrentes.pausa.test.ts`.
+  pausaMs: number = PAUSA_ENTRE_COBRANCAS_MS
+): Promise<ResultadoDaEmissao> {
   const r: ResultadoDaEmissao = { tenant_id: tenantId, emitidas: 0, ja_tinham: 0, falhas: {} }
 
   // Sem gateway configurado nao ha o que tentar, e tentar produziria uma falha
@@ -136,7 +160,7 @@ export async function emitirCobrancasPendentes(tenantId: number): Promise<Result
       // clique na tela) nao deve esperar 1,5s por nada.
       if (!primeira) {
         // eslint-disable-next-line no-await-in-loop
-        await esperar(PAUSA_ENTRE_COBRANCAS_MS)
+        await esperar(pausaMs)
       }
       primeira = false
       // eslint-disable-next-line no-await-in-loop

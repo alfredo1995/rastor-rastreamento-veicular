@@ -38,10 +38,15 @@ vi.mock('../modules/cobrancas/cobrancas.service.js', () => ({
   emitir: (...a: unknown[]) => emitirMock(...a),
 }))
 
-const { emitirCobrancasPendentes } = await import('./emissao-das-recorrentes.js')
+const { emitirCobrancasPendentes, PAUSA_ENTRE_COBRANCAS_MS } =
+  await import('./emissao-das-recorrentes.js')
 
-/** O intervalo declarado no worker. O teste afere o piso, e nao o valor exato. */
-const PAUSA_MS = 1500
+/**
+ * Pausa curta SO para medir o mecanismo. O valor de producao tem afirmacao
+ * propria mais abaixo — usa-lo aqui faria cada teste levar 10 segundos para
+ * provar a mesma coisa.
+ */
+const PAUSA_MS = 60
 
 beforeEach(() => {
   faturas.mockReset()
@@ -50,11 +55,29 @@ beforeEach(() => {
 })
 
 describe('emissao em lote', () => {
+  it('a pausa de producao respeita o limite que o Asaas publica', () => {
+    // Medido no cabecalho de toda resposta do Asaas:
+    //
+    //     ratelimit-limit: 10    ratelimit-reset: 9
+    //
+    // Dez requisicoes a cada ~9s, ou seja ~1 por segundo. Cada emissao sao ate
+    // QUATRO chamadas, entao o intervalo minimo seguro e 4s.
+    //
+    // A primeira versao usou 1,5s e foi bloqueada de novo — 4 chamadas em 1,5s
+    // sao 2,7 req/s. Esta afirmacao existe para que ninguem "otimize" o numero
+    // para baixo sem refazer a conta.
+    const CHAMADAS_POR_EMISSAO = 4
+    const REQ_POR_SEGUNDO_PERMITIDO = 10 / 9
+
+    const reqPorSegundo = CHAMADAS_POR_EMISSAO / (PAUSA_ENTRE_COBRANCAS_MS / 1000)
+    expect(reqPorSegundo).toBeLessThan(REQ_POR_SEGUNDO_PERMITIDO)
+  })
+
   it('espera entre uma cobranca e a seguinte', async () => {
     faturas.mockResolvedValue([{ id: 1n }, { id: 2n }, { id: 3n }])
 
     const t0 = Date.now()
-    const r = await emitirCobrancasPendentes(2)
+    const r = await emitirCobrancasPendentes(2, PAUSA_MS)
     const gasto = Date.now() - t0
 
     expect(r.emitidas).toBe(3)
@@ -69,7 +92,7 @@ describe('emissao em lote', () => {
     faturas.mockResolvedValue([{ id: 1n }])
 
     const t0 = Date.now()
-    await emitirCobrancasPendentes(2)
+    await emitirCobrancasPendentes(2, PAUSA_MS)
 
     expect(Date.now() - t0).toBeLessThan(PAUSA_MS)
   })
@@ -83,7 +106,7 @@ describe('emissao em lote', () => {
     emitirMock.mockRejectedValue(new Error('HTTP 403'))
 
     const t0 = Date.now()
-    const r = await emitirCobrancasPendentes(2)
+    const r = await emitirCobrancasPendentes(2, PAUSA_MS)
     const gasto = Date.now() - t0
 
     expect(r.emitidas).toBe(0)
