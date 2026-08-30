@@ -213,19 +213,33 @@ async function gravarCobrancaNaFatura(
     data: {
       provider,
       provider_id: c.id,
-      provider_customer_id: pagadorId,
+      // Vazio nao apaga o que ja existe. `sincronizar` chama esta funcao sem
+      // ter ido buscar o pagador — ela so consulta a cobranca —, e gravar ''
+      // ali cortaria o vinculo da fatura com o cliente no gateway.
+      ...(pagadorId ? { provider_customer_id: pagadorId } : {}),
       meio_pagamento: c.meio,
-      // Cada campo so e sobrescrito quando o gateway o devolveu: reemitir por
-      // PIX nao pode APAGAR o link do boleto que a fatura ja tinha.
-      ...(c.linkBoleto ? { link_boleto: c.linkBoleto } : {}),
-      ...(c.linkPagamento ? { pdf: c.linkPagamento } : {}),
-      ...(c.linhaDigitavel ? { linha_digitavel: c.linhaDigitavel } : {}),
-      ...(c.pix?.copiaECola ? { qr_code: c.pix.copiaECola } : {}),
-      ...(c.pix?.qrcodeBase64 ? { pix_qrcode_imagem: c.pix.qrcodeBase64 } : {}),
-      ...(c.pix?.expiraEm ? { pix_expira_em: new Date(c.pix.expiraEm) } : {}),
+      ...camposDoMeioDePagamento(c),
       updated_at: new Date(),
     },
   })
+}
+
+/**
+ * Os campos de COMO PAGAR, so os que o gateway devolveu.
+ *
+ * Cada um e condicional de proposito: reemitir por PIX nao pode APAGAR o link
+ * do boleto que a fatura ja tinha, e sincronizar uma cobranca antiga nao pode
+ * zerar o que ela ja tem so porque o gateway nao repetiu tudo.
+ */
+function camposDoMeioDePagamento(c: CobrancaNoGateway): Record<string, unknown> {
+  return {
+    ...(c.linkBoleto ? { link_boleto: c.linkBoleto } : {}),
+    ...(c.linkPagamento ? { pdf: c.linkPagamento } : {}),
+    ...(c.linhaDigitavel ? { linha_digitavel: c.linhaDigitavel } : {}),
+    ...(c.pix?.copiaECola ? { qr_code: c.pix.copiaECola } : {}),
+    ...(c.pix?.qrcodeBase64 ? { pix_qrcode_imagem: c.pix.qrcodeBase64 } : {}),
+    ...(c.pix?.expiraEm ? { pix_expira_em: new Date(c.pix.expiraEm) } : {}),
+  }
 }
 
 /** O nome que o cliente reconhece: o fantasia, e so entao a razao social. */
@@ -289,13 +303,28 @@ export async function sincronizar(tenantId: bigint, invoiceId: bigint) {
 
   const invoice = await prisma.invoices.findFirst({
     where: { id: invoiceId, tenant_id: tenantId },
-    select: { id: true, provider_id: true, status: true },
+    select: { id: true, provider_id: true, status: true, provider_customer_id: true },
   })
   if (!invoice) throw errors.notFound('Fatura nao encontrada.')
   if (!invoice.provider_id) throw errors.unprocessable('Fatura sem cobranca emitida.')
 
   const r = await gateway.consultarCobranca(invoice.provider_id)
   if (!r.ok) throw errors.unprocessable(r.erro)
+
+  // ─── O MEIO DE PAGAMENTO TAMBEM VOLTA, e nao so o status ────────────
+  //
+  // Ate 30/08/2026 esta funcao lia a resposta do gateway — que traz PIX, linha
+  // digitavel e links — e usava SO o status. O resto era descartado.
+  //
+  // O caso que isso deixava sem saida: cobranca emitida numa janela em que a
+  // conta ainda nao tinha chave PIX nasce sem PIX, e **nada jamais a
+  // preencheria**. O cliente abriria o portal e nao encontraria como pagar,
+  // para sempre, mesmo depois de a conta ser aprovada. Aconteceu neste mesmo
+  // dia: 3 cobrancas emitidas minutos antes de a chave existir.
+  //
+  // `gravarCobrancaNaFatura` so sobrescreve o que o gateway DEVOLVEU, entao
+  // sincronizar nao apaga o boleto de quem ja tinha.
+  await gravarCobrancaNaFatura(invoiceId, gateway.chave, invoice.provider_customer_id ?? '', r.dados)
 
   const mudou = r.dados.status !== invoice.status
   if (mudou) {
