@@ -15,7 +15,8 @@ import { AsaasService, type AsaasCharge, type AsaasBillingType } from '../asaas-
 import { carregarConfigAsaas } from '../asaas-gateway.js'
 import {
   type AssinaturaNoGateway, type Capacidades, type CobrancaNoGateway, type DadosPix,
-  type EventoDeCobranca, type GatewayDeCobranca, type MeioDePagamento, type Pagador,
+  type EstadoDoWebhook, type EventoDeCobranca, type GatewayDeCobranca, type MeioDePagamento,
+  type Pagador,
   type PedidoDeAssinatura, type PedidoDeCobranca, type Resultado, type StatusDeCobranca,
 } from '../porta.js'
 
@@ -121,6 +122,21 @@ function corpoDoCliente(pagador: Pagador, doc: string): Record<string, unknown> 
  * Meio-dia UTC, e nao meia-noite: a data vem sem hora, e meia-noite UTC cai no
  * dia anterior em qualquer fuso a oeste — inclusive o do Brasil.
  */
+/**
+ * Por que um webhook cadastrado nao entrega.
+ *
+ * Separado da consulta porque a MENSAGEM e o que chega a quem vai consertar:
+ * "desligado" se resolve na tela do Asaas, "interrompido apos falhas" quer
+ * dizer que o endereco esteve fora do ar e precisa ser reativado depois de
+ * conferir o endpoint. Confundir os dois manda a pessoa para o lugar errado.
+ */
+function porQueEstaMudo(w: { enabled?: boolean; interrupted?: boolean } | undefined): string {
+  const razoes: string[] = []
+  if (w?.enabled === false) razoes.push('desligado')
+  if (w?.interrupted === true) razoes.push('interrompido pelo Asaas apos falhas de entrega')
+  return razoes.length ? razoes.join(' e ') : 'nenhum webhook em condicoes de entregar'
+}
+
 function dataDoPagamento(pagamento: Record<string, unknown>): Date | null {
   const quando = (pagamento.clientPaymentDate ?? pagamento.paymentDate) as string | undefined
   return quando ? new Date(`${quando}T12:00:00Z`) : null
@@ -301,6 +317,39 @@ class AdaptadorAsaas implements GatewayDeCobranca {
    * fiscal e de transferencia no mesmo canal, e tratar isso como erro faria
    * ele reenviar para sempre um evento que ninguem precisava.
    */
+  /**
+   * Pergunta ao Asaas se ele ainda vai nos avisar.
+   *
+   * Duas bandeiras, e as DUAS precisam estar boas: `enabled` (alguem ligou) e
+   * `interrupted` (o Asaas desistiu por falhas seguidas). Olhar so a primeira
+   * deixaria passar exatamente o estado encontrado em 30/08/2026 — que tinha
+   * as duas erradas, mas poderia ter so a segunda.
+   *
+   * Sem webhook nenhum cadastrado tambem e "mudo": nao ha erro, e nao ha
+   * quem avise.
+   */
+  async estadoDoWebhook(): Promise<Resultado<EstadoDoWebhook>> {
+    const r = await this.api.listWebhooks()
+    if (!r.success) return { ok: false, erro: r.error ?? 'Nao foi possivel consultar os webhooks no Asaas.' }
+
+    const lista = r.data?.data ?? []
+    if (lista.length === 0) {
+      return { ok: true, dados: { ativo: false, url: null, motivo: 'nenhum webhook cadastrado na conta' } }
+    }
+
+    // Basta UM entregando. Contas com mais de um webhook sao comuns (um para
+    // cobranca, outro para nota fiscal), e exigir que todos estejam ligados
+    // acusaria uma conta saudavel.
+    const vivo = lista.find((w) => w.enabled === true && w.interrupted !== true)
+    if (vivo) return { ok: true, dados: { ativo: true, url: vivo.url ?? null } }
+
+    const primeiro = lista[0]
+    return {
+      ok: true,
+      dados: { ativo: false, url: primeiro?.url ?? null, motivo: porQueEstaMudo(primeiro) },
+    }
+  }
+
   interpretarWebhook(payload: Record<string, unknown>): EventoDeCobranca | null {
     const pagamento = payload.payment as Record<string, unknown> | undefined
     if (!pagamento?.id) return null

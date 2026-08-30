@@ -34,6 +34,7 @@ import { certificadosVencendo, DIAS_DE_AVISO } from './certificados-de-gateway.j
 import { diagnosticarIntegracao } from '../modules/integrations/integrations.routes.js'
 import { configDaPlataforma } from '../services/email/email-service.js'
 import { servidoresDeEmailQuebrados } from './conferir-email.js'
+import { webhooksDeCobrancaMudos } from './conferir-webhook-de-cobranca.js'
 
 /**
  * `critico` quebra invariante e derruba a rota de saude para 503 — e o que um
@@ -424,6 +425,40 @@ const VERIFICACOES: Verificacao[] = [
       `${n} servidor(es) de e-mail recusando a conexao. As empresas que dependem dele nao ` +
       `estao avisando ninguem — e nada mais no sistema acusa isso, porque falha de envio nao ` +
       `derruba a operacao. Procure 'email_nao_autentica' no log para o motivo que o servidor deu.`,
+  },
+  {
+    nome: 'webhook_de_cobranca_mudo',
+    gravidade: 'critico',
+    /**
+     * O gateway de pagamento parou de nos avisar quando alguem paga.
+     *
+     * Achado em 30/08/2026 na conta do Asaas desta instalacao:
+     * `enabled: false, interrupted: true`. O gateway tinha desistido de
+     * entregar em algum momento e ficado desligado desde entao.
+     *
+     * **E um estado que MENTE**, na mesma familia de
+     * `bloqueio_travado_pela_metade`: a empresa acredita que a baixa acontece
+     * sozinha, o cliente paga, e a fatura fica pendente para sempre — com a
+     * regua perseguindo quem ja pagou. Nao ha erro em lugar nenhum porque nao
+     * ha nem requisicao: o silencio E o defeito.
+     *
+     * `critico` por isso, e nao por urgencia de madrugada: e dinheiro que
+     * entrou e o sistema nao viu, e cada dia parado e mais cliente cobrado
+     * indevidamente.
+     *
+     * Nao confunda com "nao consegui verificar": gateway que nao sabe
+     * responder entra em `naoVerificaveis` e NAO conta aqui. Somar os dois
+     * repetiria o defeito que este mesmo dia corrigiu na sincronizacao, onde
+     * "recusado" e "vazio" tinham a mesma cara.
+     *
+     * Uma consulta por dia. Ver `workers/conferir-webhook-de-cobranca.ts`.
+     */
+    contar: () => webhooksDeCobrancaMudos(),
+    detalhe: (n) =>
+      `${n} gateway(s) de cobranca nao vao avisar quando o cliente pagar. A fatura fica ` +
+      `pendente para sempre e a regua continua cobrando quem ja pagou. Procure ` +
+      `'webhook_de_cobranca_mudo' no log para o motivo, e reative a notificacao no painel do ` +
+      `gateway — testar o nosso endpoint nao resolve, porque o que esta desligado e o remetente.`,
   },
   {
     nome: 'posicoes_paradas',

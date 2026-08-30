@@ -273,6 +273,42 @@ export interface GatewayDeCobranca {
    * que ninguem precisava.
    */
   resolverWebhook?(pendencia: ConsultaNecessaria): Promise<EventoDeCobranca | null>
+
+  /**
+   * O gateway ainda vai nos AVISAR quando alguem pagar?
+   *
+   * ─── Por que a pergunta precisa existir ───────────────────────────
+   *
+   * Em 30/08/2026 o webhook do Asaas desta instalacao estava
+   * `enabled: false, interrupted: true`: o gateway tinha desistido de entregar
+   * em algum momento e ficado desligado desde entao. O endereco estava certo,
+   * o endpoint respondia 200 quando testado por dentro, e **nada** no RASTOR
+   * sabia. O cliente podia pagar e a fatura ficaria pendente para sempre, com
+   * a regua perseguindo quem ja pagou.
+   *
+   * Testar o proprio endpoint nao responde isto: ele testa o ENDERECO, e o
+   * que estava desligado era o REMETENTE. O estado mora na conta do gateway.
+   *
+   * ─── Opcional, e por que isso nao repete o defeito do dia ─────────
+   *
+   * So o Asaas implementa hoje, porque so ele rodou em producao. Quem chama
+   * NAO pode ler a ausencia como "esta tudo bem" — `conferir-webhook-de-
+   * cobranca.ts` conta separado quem esta desligado e quem nao sabe
+   * responder, exatamente para que "nao verificavel" nao se confunda com
+   * "verificado e ok". Foi essa confusao, noutro lugar, que deixou a
+   * sincronizacao 42 horas quebrada com todo alarme verde.
+   */
+  estadoDoWebhook?(): Promise<Resultado<EstadoDoWebhook>>
+}
+
+/** O que o gateway responde sobre a propria entrega de notificacoes. */
+export interface EstadoDoWebhook {
+  /** Ligado E nao interrompido. Qualquer um dos dois falso significa mudo. */
+  ativo: boolean
+  /** Para conferir se aponta para ESTA instalacao, e nao para outra. */
+  url: string | null
+  /** O que exatamente esta desligado, quando o gateway distingue. */
+  motivo?: string
 }
 
 /** Capacidade nenhuma — base para quem declara so o que tem. */

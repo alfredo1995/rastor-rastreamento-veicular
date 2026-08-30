@@ -33,6 +33,20 @@ function asaasQueDevolve(charge: Record<string, unknown>): AsaasService {
   } as unknown as AsaasService
 }
 
+type WebhookDoAsaas = { id?: string; url?: string; enabled?: boolean; interrupted?: boolean }
+
+/** Um AsaasService que so sabe listar webhooks. */
+function asaasComWebhooks(lista: WebhookDoAsaas[] | null): AsaasService {
+  return {
+    listWebhooks: async () =>
+      lista === null
+        ? { success: false, data: null, error: 'HTTP 401' }
+        : { success: true, data: { data: lista } },
+  } as unknown as AsaasService
+}
+
+const LIGADO: WebhookDoAsaas = { id: 'w1', url: 'https://painel/api/webhooks/cobranca/asaas/2', enabled: true, interrupted: false }
+
 const BASE = {
   id: 'pay_x1',
   billingType: 'BOLETO',
@@ -90,5 +104,63 @@ describe('consulta ao Asaas: a data do pagamento vem junto', () => {
     if (!r.ok) return
     expect(r.dados.status).toBe('pendente')
     expect(r.dados.pagoEm).toBeNull()
+  })
+})
+
+describe('o gateway ainda vai avisar quando alguem pagar?', () => {
+  it('webhook ligado e nao interrompido esta ATIVO', async () => {
+    const r = await adaptadorAsaasCom(asaasComWebhooks([LIGADO])).estadoDoWebhook!()
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.dados.ativo).toBe(true)
+    expect(r.dados.url).toContain('/webhooks/cobranca/asaas/2')
+  })
+
+  it('DESLIGADO conta como mudo, e diz que esta desligado', async () => {
+    const r = await adaptadorAsaasCom(asaasComWebhooks([{ ...LIGADO, enabled: false }])).estadoDoWebhook!()
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.dados.ativo).toBe(false)
+    expect(r.dados.motivo).toContain('desligado')
+  })
+
+  it('INTERROMPIDO conta como mudo mesmo estando ligado', async () => {
+    // Este e o caso que uma leitura so de `enabled` deixaria passar: o Asaas
+    // desiste de entregar depois de falhas seguidas e marca `interrupted`,
+    // sem mexer em `enabled`. O estado achado em 30/08/2026 tinha os dois
+    // errados, mas poderia ter so este.
+    const r = await adaptadorAsaasCom(asaasComWebhooks([{ ...LIGADO, interrupted: true }])).estadoDoWebhook!()
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.dados.ativo).toBe(false)
+    expect(r.dados.motivo).toContain('interrompido')
+  })
+
+  it('nenhum webhook cadastrado tambem e mudo', async () => {
+    // Sem erro e sem quem avise. Ler lista vazia como "esta tudo bem" seria o
+    // mesmo defeito que custou 42 horas de mapa congelado noutro modulo.
+    const r = await adaptadorAsaasCom(asaasComWebhooks([])).estadoDoWebhook!()
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.dados.ativo).toBe(false)
+    expect(r.dados.motivo).toContain('nenhum webhook cadastrado')
+  })
+
+  it('basta UM entregando — conta com webhook de nota fiscal ao lado nao e acusada', async () => {
+    const r = await adaptadorAsaasCom(asaasComWebhooks([
+      { id: 'nf', url: 'https://outro', enabled: false },
+      LIGADO,
+    ])).estadoDoWebhook!()
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.dados.ativo).toBe(true)
+  })
+
+  it('consulta que falha NAO vira "ativo" nem "mudo" — vira erro', async () => {
+    // A diferenca importa: `ok: false` cai em `naoVerificaveis` no verificador,
+    // e nao no contador que o vigia usa. "Nao consegui perguntar" nao pode
+    // acusar ninguem nem absolver ninguem.
+    const r = await adaptadorAsaasCom(asaasComWebhooks(null)).estadoDoWebhook!()
+    expect(r.ok).toBe(false)
   })
 })

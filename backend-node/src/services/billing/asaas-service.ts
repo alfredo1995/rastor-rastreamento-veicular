@@ -289,6 +289,28 @@ export class AsaasService {
   balance() {
     return this.req<{ balance?: number; totalBalance?: number }>('GET', '/finance/balance', undefined, 15)
   }
+
+  /**
+   * Os webhooks cadastrados NA CONTA do Asaas.
+   *
+   * ─── Por que precisamos perguntar isto a eles ─────────────────────
+   *
+   * Em 30/08/2026 o webhook desta integracao estava `enabled: false,
+   * interrupted: true` — o Asaas tinha desistido de entregar em algum momento
+   * e ficado desligado desde entao. O endereco estava certo e o endpoint
+   * respondia 200 quando testado por dentro: **testar o endereco nao testa o
+   * remetente**. O estado da entrega mora na conta DELES, e so perguntando a
+   * eles se descobre.
+   *
+   * O efeito de nao saber e o pior possivel numa cobranca: o cliente paga, o
+   * RASTOR nao fica sabendo, a fatura segue pendente para sempre e a regua
+   * continua perseguindo quem ja pagou. Nada quebra em lugar nenhum.
+   */
+  listWebhooks() {
+    return this.req<{
+      data?: Array<{ id?: string; url?: string; enabled?: boolean; interrupted?: boolean }>
+    }>('GET', '/webhooks', undefined, 15)
+  }
 }
 
 /**

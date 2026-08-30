@@ -513,6 +513,44 @@ sintoma: os tres se pareciam com "esta tudo bem".
   portal do cliente e a ficha da fatura leem `payments`: o cliente veria "pago"
   numa cobranca que o gateway desfez.
 
+**O WEBHOOK DESLIGADO GANHOU VIGIA — O DEFEITO NAO SE REPETE CALADO**
+
+- Religar o webhook consertou o dia; nao impedia o proximo. **Nao havia
+  verificacao nenhuma** para "o gateway parou de nos avisar", e o estado nao
+  produz erro em lugar nenhum — nao produz nem requisicao. O silencio E o
+  defeito.
+
+- `estadoDoWebhook()` entrou no contrato da porta e o Asaas o implementa
+  consultando `GET /webhooks`. **As DUAS bandeiras contam**: `enabled` (alguem
+  ligou) e `interrupted` (o Asaas desistiu apos falhas). Ler so a primeira
+  deixaria passar o caso em que o gateway desiste sozinho — o estado achado
+  tinha as duas erradas, mas poderia ter so a segunda. Nenhum webhook
+  cadastrado tambem e mudo.
+
+- **`conferir-webhook-de-cobranca.ts` separa TRES coisas que se parecem**:
+  ativo, desligado (acusa) e **nao verificavel** (nao acusa e nao absolve).
+  Somar o terceiro ao primeiro repetiria, na cobranca, exatamente o defeito
+  que este mesmo dia corrigiu na sincronizacao. Os quatro gateways nao
+  exercitados caem em "nao verificavel" e ha teste cobrando que eles NAO
+  contem como ativos.
+
+- **Uma consulta por dia**, no desenho de `conferir-email.ts` — o vigia acorda
+  a cada 10 min, e perguntar ali seriam 144 chamadas diarias a um gateway de
+  pagamento para responder algo que muda por acao humana. Com rodada
+  compartilhada: a rota de saude e o vigia chamam a mesma funcao, e sem isso
+  as duas passariam pela guarda de 24h ao mesmo tempo. O ESLint pegou essa
+  corrida, como ja tinha pego a de `conferir-email` na v6.8.5.
+
+- `webhook_de_cobranca_mudo` e **critico**, na familia de
+  `bloqueio_travado_pela_metade`: e um estado que MENTE. A empresa acredita que
+  a baixa acontece sozinha, o cliente paga, e a regua continua cobrando quem ja
+  pagou.
+
+- **E a fila de sandbox foi desarmada**: 52 mensagens de NPS geradas no teste
+  de 28/08 nas empresas 1 e 5 estavam `pendente` desde entao — elas nao saiam
+  porque essas empresas nao tem WhatsApp, e teriam disparado contra cliente no
+  dia em que alguem configurasse. Canceladas com o motivo na linha.
+
 **O ERRO QUE EU COMETI NO CAMINHO, E QUE CUSTOU DADO DE PRODUCAO**
 
 - **Rodei a suite de testes contra o banco de PRODUCAO, duas vezes.** O `.env`
