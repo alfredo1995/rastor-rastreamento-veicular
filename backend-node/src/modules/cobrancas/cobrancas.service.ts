@@ -230,8 +230,12 @@ async function gravarCobrancaNaFatura(
  * Cada um e condicional de proposito: reemitir por PIX nao pode APAGAR o link
  * do boleto que a fatura ja tinha, e sincronizar uma cobranca antiga nao pode
  * zerar o que ela ja tem so porque o gateway nao repetiu tudo.
+ *
+ * Exportada porque `conferir-cobrancas` preenche o que faltou usando ESTA
+ * funcao. Uma segunda copia divergiria no primeiro campo novo — e o campo que
+ * faltasse na copia seria justamente o que o cliente precisa para pagar.
  */
-function camposDoMeioDePagamento(c: CobrancaNoGateway): Record<string, unknown> {
+export function camposDoMeioDePagamento(c: CobrancaNoGateway): Record<string, unknown> {
   return {
     ...(c.linkBoleto ? { link_boleto: c.linkBoleto } : {}),
     ...(c.linkPagamento ? { pdf: c.linkPagamento } : {}),

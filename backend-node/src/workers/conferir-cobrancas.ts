@@ -20,12 +20,33 @@
  *
  * Aqui so o STATUS da fatura muda — o suficiente para a regua parar de cobrar
  * e para a tela dizer a verdade.
+ *
+ * ─── E o COMO PAGAR que nasceu faltando ───────────────────────────────
+ *
+ * Emitir sao TRES idas ao gateway: criar a cobranca, buscar o PIX e buscar a
+ * linha digitavel. As duas ultimas sao tolerantes a falha de proposito —
+ * derrubar a emissao porque o QR Code nao veio trocaria cobranca incompleta
+ * por cobranca nenhuma. O preco disso e que a fatura pode nascer sem PIX e sem
+ * linha, e **nada jamais a preencheria**: o cliente abre o portal e nao acha
+ * como pagar, para sempre.
+ *
+ * Nao e hipotese. Em 30/08/2026 aconteceu duas vezes, por dois motivos
+ * diferentes: a chave PIX da conta foi criada as 13:05 e tres cobrancas ja
+ * emitidas ficaram do lado errado desse minuto; e o WAF do Asaas bloqueou a
+ * rajada, deixando a fatura 96 com cobranca criada e nenhum dos dois campos.
+ * `sincronizar` passou a preencher (ver `cobrancas.service`), mas ele e um
+ * botao — depende de alguem SUSPEITAR de uma fatura especifica, e o sintoma
+ * disto e silencio.
+ *
+ * Este worker ja consulta a cobranca todo dia e ja recebe os dois campos na
+ * resposta. Preenche-los aqui e o unico caminho que se conserta sozinho.
  */
 
 import { prisma } from '../config/database.js'
 import { logger } from '../utils/logger.js'
 import { gatewayDaEmpresa } from '../services/billing/registro.js'
-import type { GatewayDeCobranca } from '../services/billing/porta.js'
+import { camposDoMeioDePagamento } from '../modules/cobrancas/cobrancas.service.js'
+import type { CobrancaNoGateway, GatewayDeCobranca } from '../services/billing/porta.js'
 
 /**
  * Status que ainda podem mudar.
@@ -49,11 +70,20 @@ export interface ResultadoDaConferencia {
   tenant_id: number
   conferidas: number
   mudaram: number
+  /**
+   * Faturas que estavam sem PIX ou sem linha digitavel e ganharam agora.
+   *
+   * Conta separado de `mudaram` porque sao coisas diferentes: `mudaram` e
+   * dinheiro que se moveu sem o webhook avisar, e `completadas` e cobranca
+   * que existia sem o cliente ter como pagar. Somar as duas esconderia a
+   * segunda dentro da primeira.
+   */
+  completadas: number
   erros: number
 }
 
 export async function conferirCobrancasDoTenant(tenantId: bigint): Promise<ResultadoDaConferencia> {
-  const base = { tenant_id: Number(tenantId), conferidas: 0, mudaram: 0, erros: 0 }
+  const base = { tenant_id: Number(tenantId), conferidas: 0, mudaram: 0, completadas: 0, erros: 0 }
 
   const tenant = await prisma.tenants.findUnique({
     where: { id: tenantId },
@@ -73,7 +103,13 @@ export async function conferirCobrancasDoTenant(tenantId: bigint): Promise<Resul
     },
     orderBy: { vencimento: 'asc' },
     take: TETO_POR_EMPRESA,
-    select: { id: true, provider_id: true, status: true },
+    select: {
+      id: true, provider_id: true, status: true,
+      // O que a fatura JA tem de "como pagar". Sem isto nao da para saber se
+      // ha algo faltando, e a alternativa seria reescrever os seis campos
+      // todo dia em toda fatura em aberto.
+      qr_code: true, linha_digitavel: true, link_boleto: true,
+    },
   })
 
   for (const fatura of faturas) {
@@ -83,46 +119,120 @@ export async function conferirCobrancasDoTenant(tenantId: bigint): Promise<Resul
     // eslint-disable-next-line no-await-in-loop
     const passo = await conferirUma(r.gateway, fatura)
     base.conferidas++
-    if (passo === 'mudou') base.mudaram++
-    if (passo === 'erro') base.erros++
+    if (passo.status === 'mudou') base.mudaram++
+    if (passo.status === 'erro') base.erros++
+    if (passo.completou) base.completadas++
   }
 
   return base
 }
 
+interface FaturaConferida {
+  id: bigint
+  provider_id: string | null
+  status: string
+  qr_code: string | null
+  linha_digitavel: string | null
+  link_boleto: string | null
+}
+
+/**
+ * O gateway trouxe algo de "como pagar" que a fatura ainda nao tem?
+ *
+ * So o que FALTA conta. Um `update` incondicional gravaria os mesmos valores
+ * todo dia em toda fatura em aberto — carimbando `updated_at` sem nada ter
+ * mudado, o que faz a coluna deixar de responder "quando esta fatura mexeu
+ * pela ultima vez", que e a pergunta que se faz dela numa reclamacao.
+ */
+function faltaAlgumMeio(fatura: FaturaConferida, c: CobrancaNoGateway): boolean {
+  return (
+    (!fatura.qr_code && !!c.pix?.copiaECola) ||
+    (!fatura.linha_digitavel && !!c.linhaDigitavel) ||
+    (!fatura.link_boleto && !!c.linkBoleto)
+  )
+}
+
+interface PassoDaConferencia {
+  status: 'igual' | 'mudou' | 'erro'
+  completou: boolean
+}
+
 async function conferirUma(
   gateway: GatewayDeCobranca,
-  fatura: { id: bigint; provider_id: string | null; status: string }
-): Promise<'igual' | 'mudou' | 'erro'> {
-  if (!fatura.provider_id) return 'igual'
+  fatura: FaturaConferida
+): Promise<PassoDaConferencia> {
+  if (!fatura.provider_id) return { status: 'igual', completou: false }
 
   const r = await gateway.consultarCobranca(fatura.provider_id)
-  if (!r.ok) return 'erro'
-  if (r.dados.status === fatura.status) return 'igual'
+  if (!r.ok) return { status: 'erro', completou: false }
 
+  const mudouStatus = r.dados.status !== fatura.status
+  const completar = faltaAlgumMeio(fatura, r.dados)
+
+  // Nada a fazer: nem o status mudou, nem falta meio de pagamento. Sair aqui e
+  // o caso comum — 200 faturas em aberto nao viram 200 escritas por dia.
+  if (!mudouStatus && !completar) return { status: 'igual', completou: false }
+
+  // UMA escrita, mesmo quando as duas coisas mudaram: duas deixariam a fatura,
+  // por um instante, paga e sem como pagar — e dobrariam a ida ao banco numa
+  // rodada de ate 200 faturas por empresa.
   await prisma.invoices.update({
     where: { id: fatura.id },
     data: {
-      status: r.dados.status,
+      ...(mudouStatus ? { status: r.dados.status } : {}),
       // Data de pagamento so entra quando a cobranca virou paga E a fatura
       // ainda nao tinha uma: sobrescrever apagaria a data que o webhook (ou a
       // baixa manual) ja gravou com precisao maior.
-      ...(r.dados.status === 'pago' ? { data_pagamento: new Date() } : {}),
+      ...(mudouStatus && r.dados.status === 'pago' ? { data_pagamento: new Date() } : {}),
+      // Preenche o que faltou SEM apagar o que ja havia — a mesma funcao que a
+      // emissao e o `sincronizar` usam, e ela e condicional campo a campo.
+      ...(completar ? camposDoMeioDePagamento(r.dados) : {}),
       updated_at: new Date(),
     },
   })
 
-  // `warn`, e nao `info`: cada linha destas e um webhook que NAO chegou. Uma
-  // por semana e normal; dez por dia significa que o webhook da empresa esta
-  // quebrado, e o log e onde isso aparece.
-  logger.warn(
-    {
-      evento: 'cobranca_divergente', invoice_id: Number(fatura.id),
-      charge_id: fatura.provider_id, de: fatura.status, para: r.dados.status,
-    },
-    'status corrigido por conferencia — o webhook nao trouxe esta mudanca'
-  )
-  return 'mudou'
+  registrarNoLog(fatura, r.dados, { mudouStatus, completar })
+  return { status: mudouStatus ? 'mudou' : 'igual', completou: completar }
+}
+
+/**
+ * O que aconteceu, dito no log.
+ *
+ * Separado do ato porque sao dois eventos DIFERENTES e uma fatura pode
+ * disparar os dois na mesma volta — status que mudou sem o webhook avisar, e
+ * cobranca que existia sem o cliente ter como pagar. Juntar num evento so
+ * faria a contagem de webhooks perdidos incluir quem nunca perdeu webhook
+ * nenhum, e e por essa contagem que se decide investigar o gateway.
+ *
+ * Os dois sao `warn`, e nao `info`: nenhum dos dois e rotina. Um por semana e
+ * normal; dez por dia e defeito do lado do gateway.
+ */
+function registrarNoLog(
+  fatura: FaturaConferida,
+  dados: CobrancaNoGateway,
+  o: { mudouStatus: boolean; completar: boolean }
+): void {
+  if (o.completar) {
+    logger.warn(
+      {
+        evento: 'cobranca_sem_meio_completada', invoice_id: Number(fatura.id),
+        charge_id: fatura.provider_id,
+        ganhou_pix: !fatura.qr_code && !!dados.pix?.copiaECola,
+        ganhou_linha: !fatura.linha_digitavel && !!dados.linhaDigitavel,
+      },
+      'cobranca estava sem PIX ou sem linha digitavel — preenchida pela conferencia'
+    )
+  }
+
+  if (o.mudouStatus) {
+    logger.warn(
+      {
+        evento: 'cobranca_divergente', invoice_id: Number(fatura.id),
+        charge_id: fatura.provider_id, de: fatura.status, para: dados.status,
+      },
+      'status corrigido por conferencia — o webhook nao trouxe esta mudanca'
+    )
+  }
 }
 
 /**
@@ -149,7 +259,7 @@ export async function conferirCobrancasDeTodosOsTenants(): Promise<ResultadoDaCo
         { evento: 'conferencia_falhou', tenant_id: Number(e.id), erro: (erro as Error).message },
         'conferencia de cobrancas falhou para esta empresa'
       )
-      resultados.push({ tenant_id: Number(e.id), conferidas: 0, mudaram: 0, erros: 1 })
+      resultados.push({ tenant_id: Number(e.id), conferidas: 0, mudaram: 0, completadas: 0, erros: 1 })
     }
   }
   return resultados
@@ -161,6 +271,7 @@ export function somarConferencia(rs: ResultadoDaConferencia[]) {
     empresas: rs.length,
     conferidas: rs.reduce((a, r) => a + r.conferidas, 0),
     mudaram: rs.reduce((a, r) => a + r.mudaram, 0),
+    completadas: rs.reduce((a, r) => a + r.completadas, 0),
     erros: rs.reduce((a, r) => a + r.erros, 0),
   }
 }
