@@ -53,6 +53,34 @@ que nenhuma leitura tinha achado:
 **Regra:** o caminho inverso (estorno, cancelamento, desfazimento) quase nunca
 e exercitado, e e onde o estado fica meio revertido.
 
+## O erro que EU cometi, e que custou dado de producao
+
+Apontei a suite de testes para o banco de PRODUCAO e rodei duas vezes. O `.env`
+local ia para la por um tunel SSH e eu presumi que fosse desenvolvimento. Ela
+zerou `dunning_steps` (24 passos) e `plan_vehicle` (501 linhas). O sintoma
+apareceu disfarcado: a regua rodou as 09:00 dizendo `avaliadas: 0` contra 96
+previstos uma hora antes. Restaurado do backup automatico das 03:15,
+extraindo so as duas tabelas.
+
+**A regra:** conferir o DESTINO antes de rodar, e nao depois de estranhar o
+resultado. A suite deste projeto quer banco proprio — `rastor_test`, no mesmo
+Postgres, com schema + 24 deltas + os dois seeds. A producao tem senhas
+diferentes DE PROPOSITO, entao a suite **nunca** poderia passar contra ela: 53
+arquivos falhavam no `beforeAll` com 401. Isolada, deu 1630/1633.
+
+## Duas hipoteses minhas que cairam, e valem mais que o conserto
+
+1. "As falhas sao execucoes concorrentes disputando o banco" — o
+   `vitest.config.ts` **serializa os arquivos de proposito**. A hipotese era
+   impossivel, e eu nao tinha lido o config antes de afirmar.
+2. "O teste da comissao quebrou junto" — falha identico em `8cb103d`, antes de
+   tudo. E a causa nao era a que o nome dizia: a venda ESTAVA sendo registrada,
+   para OUTRO vendedor, porque `sellers.user_id` nao tem unicidade e o
+   `findFirst` pegava o do seed.
+
+Nos dois casos eu afirmei antes de medir. O padrao a corrigir e esse.
+
+
 ## O que ficou com o dono
 
 - **Senha da TrackMax** — 401 confirmado testando direto contra
