@@ -38,7 +38,7 @@ vi.mock('../modules/cobrancas/cobrancas.service.js', () => ({
   emitir: (...a: unknown[]) => emitirMock(...a),
 }))
 
-const { emitirCobrancasPendentes, PAUSA_ENTRE_COBRANCAS_MS } =
+const { emitirCobrancasPendentes, PAUSA_ENTRE_COBRANCAS_MS, ehBloqueioDeTaxa } =
   await import('./emissao-das-recorrentes.js')
 
 /**
@@ -98,19 +98,68 @@ describe('emissao em lote', () => {
   })
 
   it('cobranca que falha nao pula a pausa da seguinte', async () => {
-    // O 403 do WAF chega como FALHA de cada emissao. Se a pausa ficasse so no
-    // caminho de sucesso, uma rodada que comecou a ser bloqueada aceleraria
-    // justamente quando precisava desacelerar — e queimaria as 82 restantes,
-    // que foi o que aconteceu.
+    // Se a pausa ficasse so no caminho de sucesso, uma rodada cheia de falhas
+    // percorreria a fila na velocidade da rede — e falha tambem custa
+    // requisicao ao gateway.
+    //
+    // A falha aqui e de CADASTRO (documento faltando), e nao de taxa: 403
+    // encerra a rodada desde 30/08, entao usa-lo aqui mediria outra coisa. O
+    // teste envelheceu quando a regra mudou; o corrigido foi a preparacao.
     faturas.mockResolvedValue([{ id: 1n }, { id: 2n }, { id: 3n }])
-    emitirMock.mockRejectedValue(new Error('HTTP 403'))
+    emitirMock.mockRejectedValue(new Error('Cliente sem CPF/CNPJ — o Asaas exige o documento.'))
 
     const t0 = Date.now()
     const r = await emitirCobrancasPendentes(2, PAUSA_MS)
     const gasto = Date.now() - t0
 
     expect(r.emitidas).toBe(0)
-    expect(r.falhas['HTTP 403']).toBe(3)
+    expect(r.falhas['Cliente sem CPF/CNPJ — o Asaas exige o documento.']).toBe(3)
     expect(gasto).toBeGreaterThanOrEqual(PAUSA_MS * 2 * 0.9)
+  })
+})
+
+describe('bloqueio por limite de taxa', () => {
+  it('encerra a rodada em vez de queimar a fila', async () => {
+    // Em producao o laco continuou depois do primeiro 403 e tentou as outras
+    // 82, todas recusadas. Alem de perder a fila, cada tentativa e uma batida
+    // no WAF de um terceiro — e o bloqueio se mostrou CUMULATIVO.
+    faturas.mockResolvedValue([{ id: 1n }, { id: 2n }, { id: 3n }, { id: 4n }, { id: 5n }])
+    emitirMock
+      .mockResolvedValueOnce({ invoice_id: 1n })
+      .mockRejectedValue(new Error('HTTP 403'))
+
+    const r = await emitirCobrancasPendentes(2, PAUSA_MS)
+
+    expect(r.emitidas).toBe(1)
+    // Uma tentativa apos a que deu certo, e para. Sem isto seriam quatro.
+    expect(r.falhas['HTTP 403']).toBe(1)
+    expect(r.interrompida_por_limite).toBe(true)
+    expect(emitirMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('falha COMUM nao encerra — ela e da fatura, e nao do gateway', async () => {
+    // Cliente sem CPF/CNPJ recusa aquela cobranca e nao diz nada sobre as
+    // outras. Parar aqui deixaria de emitir para quem esta em ordem.
+    faturas.mockResolvedValue([{ id: 1n }, { id: 2n }, { id: 3n }])
+    emitirMock.mockRejectedValue(new Error('Cliente sem CPF/CNPJ — o Asaas exige o documento.'))
+
+    const r = await emitirCobrancasPendentes(2, PAUSA_MS)
+
+    expect(emitirMock).toHaveBeenCalledTimes(3)
+    expect(r.interrompida_por_limite).toBeUndefined()
+  })
+
+  it('reconhece as varias caras que o limite tem', () => {
+    // O Asaas devolve 403 do CloudFront, em HTML, sem o corpo de erro da API.
+    // Outros gateways usam 429. A frase do CloudFront e "Request blocked".
+    expect(ehBloqueioDeTaxa('HTTP 403')).toBe(true)
+    expect(ehBloqueioDeTaxa('HTTP 429 Too Many Requests')).toBe(true)
+    expect(ehBloqueioDeTaxa('403 ERROR Request blocked')).toBe(true)
+    expect(ehBloqueioDeTaxa('Rate limit exceeded')).toBe(true)
+
+    // E nao confunde com o que e da fatura.
+    expect(ehBloqueioDeTaxa('Cliente sem CPF/CNPJ — o Asaas exige o documento.')).toBe(false)
+    expect(ehBloqueioDeTaxa('O CPF/CNPJ informado e invalido.')).toBe(false)
+    expect(ehBloqueioDeTaxa('Nao e permitido data de vencimento inferior a hoje.')).toBe(false)
   })
 })

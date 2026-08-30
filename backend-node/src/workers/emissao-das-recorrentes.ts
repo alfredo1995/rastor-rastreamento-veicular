@@ -54,6 +54,15 @@ export interface ResultadoDaEmissao {
   ja_tinham: number
   /** Tentadas e recusadas pelo gateway, com o motivo agrupado. */
   falhas: Record<string, number>
+  /**
+   * A rodada parou no meio porque o gateway recusou por limite de taxa.
+   *
+   * Sai no resultado, e nao so no log, porque muda o significado dos numeros:
+   * `emitidas: 6` com este campo ligado quer dizer "6 de muitas, o resto sai
+   * amanha", e sem ele quer dizer "so havia 6". Quem le o relatorio precisa
+   * distinguir as duas coisas.
+   */
+  interrompida_por_limite?: boolean
 }
 
 /**
@@ -113,6 +122,62 @@ export const PAUSA_ENTRE_COBRANCAS_MS = 5000
 const esperar = (ms: number) => new Promise((r) => { setTimeout(r, ms) })
 
 /**
+ * O erro e "voce esta pedindo rapido demais"?
+ *
+ * ─── Por que reconhecer isto pelo TEXTO ──────────────────────────────
+ *
+ * O bloqueio do Asaas nao vem pela API: vem do CloudFront na frente dela, em
+ * HTML, sem o corpo `{errors:[...]}` que o gateway usa. Chega aqui como a
+ * frase que `motivoDaFalha` conseguiu extrair — e "403" sozinho faz pensar em
+ * permissao, nao em excesso. Quem investigar vai conferir a chave, que esta
+ * certa.
+ *
+ * Por isso o reconhecimento e por texto, e nao por um campo estruturado que
+ * nao existe. Vale para qualquer gateway: 429 e o codigo padrao, 403 e o que o
+ * WAF do Asaas devolve, e "Request blocked" e a frase que o CloudFront usa.
+ */
+/**
+ * Anota a falha e decide se a rodada continua.
+ *
+ * ─── Por que o bloqueio de taxa ENCERRA ──────────────────────────────
+ *
+ * Em 30/08/2026, ao ser bloqueado na nona cobranca, o laco continuou e tentou
+ * as outras 82 — todas recusadas. Nao so a fila foi queimada: cada tentativa a
+ * mais e uma batida no WAF de um terceiro, e o bloqueio se mostrou CUMULATIVO
+ * (a segunda rajada foi barrada mais cedo que a primeira).
+ *
+ * Continuar depois de um 403 e acelerar exatamente quando era preciso
+ * desacelerar. Sair deixa o resto para a proxima rodada, que e o comportamento
+ * que o teto por rodada ja pressupoe.
+ */
+function registrarFalha(
+  r: ResultadoDaEmissao,
+  tenantId: number,
+  e: unknown
+): 'siga' | 'pare' {
+  const motivo = e instanceof Error ? e.message : String(e)
+  r.falhas[motivo] = (r.falhas[motivo] ?? 0) + 1
+
+  if (!ehBloqueioDeTaxa(motivo)) return 'siga'
+
+  r.interrompida_por_limite = true
+  logger.warn(
+    { evento: 'emissao_interrompida', tenant_id: tenantId, emitidas: r.emitidas, motivo },
+    'gateway recusou por limite de requisicoes: rodada encerrada, o resto sai na proxima'
+  )
+  return 'pare'
+}
+
+export function ehBloqueioDeTaxa(motivo: string): boolean {
+  const m = motivo.toLowerCase()
+  return m.includes('429')
+    || m.includes('request blocked')
+    || m.includes('rate limit')
+    || m.includes('too many requests')
+    || m.includes('http 403')
+}
+
+/**
  * Emite a cobranca das faturas que ainda nao tem.
  *
  * So faturas PENDENTES e com cliente: fatura paga nao precisa de boleto, e sem
@@ -167,8 +232,7 @@ export async function emitirCobrancasPendentes(
       await emitir(BigInt(tenantId), f.id, { meio: 'indefinido' })
       r.emitidas++
     } catch (e) {
-      const motivo = e instanceof Error ? e.message : String(e)
-      r.falhas[motivo] = (r.falhas[motivo] ?? 0) + 1
+      if (registrarFalha(r, tenantId, e) === 'pare') break
     }
   }
 
