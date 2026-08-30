@@ -49,13 +49,21 @@ numa janela, e nao de taxa instantanea. Por isso ele nao manda os cabecalhos de
 ratelimit, e por isso nenhuma pausa razoavel o evita numa fila de 92 — so
 adiaria o bloqueio.
 
-**O que fica em aberto:** a conferencia continua a fila depois do 403, batendo
-no muro nas 15 restantes. A emissao ja sabe encerrar a rodada nesse caso
-(`ehBloqueioDeTaxa` + `interrompida_por_limite`); a conferencia nao. E mesmo
-encerrando, cobrir 92 faturas levaria dias — o caminho melhor e nao gastar as
-duas chamadas de PIX/linha em fatura que ja tem as duas, o que cortaria 3
-chamadas para 1 na maioria. Nao foi feito: muda o contrato da porta e o pedido
-era outro.
+**As duas medidas que resolveram, e o numero antes/depois.** Nao foi a pausa:
+
+    antes   25 conferidas · 6 erros · 159s     (3 chamadas por fatura)
+    depois  25 conferidas · 0 erros ·  63s     (1 chamada onde da)
+
+1. **Gastar uma chamada em vez de tres.** `consultarCobranca` ganhou
+   `{ comoPagar }` no contrato da porta. A fatura que ja tem PIX e linha
+   guardados nao precisa dos dois endpoints extras — e essa e a imensa maioria.
+   Padrao `true`, porque um padrao que omitisse devolveria o defeito de cima.
+2. **Encerrar a rodada no primeiro 403.** Continuar e acelerar exatamente quando
+   era preciso desacelerar: o bloqueio e CUMULATIVO, e a segunda rajada e
+   barrada mais cedo que a primeira.
+
+**A regra:** contra bloqueio por VOLUME, a resposta nao e esperar mais — e pedir
+menos e parar quando o primeiro chega.
 
 ---
 
