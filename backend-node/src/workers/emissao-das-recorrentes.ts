@@ -45,6 +45,7 @@ import { prisma } from '../config/database.js'
 import { env } from '../config/env.js'
 import { logger } from '../utils/logger.js'
 import { emitir, gatewayDoTenant } from '../modules/cobrancas/cobrancas.service.js'
+import { esperar, pausaParaChamadas } from '../services/billing/ritmo-do-asaas.js'
 
 export interface ResultadoDaEmissao {
   tenant_id: number
@@ -131,21 +132,10 @@ const MAXIMO_POR_RODADA = 50
 /** Idas ao gateway por cobranca emitida. Ver `cobrancas.service.emitir`. */
 const CHAMADAS_POR_EMISSAO = 5
 
-/** `ratelimit-limit: 10` a cada `ratelimit-reset: 9` segundos, medido. */
-const LIMITE_REQ_POR_SEGUNDO = 10 / 9
-
-/**
- * Quanto do teto usar. Metade: o limite e por IP e a VPS e compartilhada com
- * outros sistemas, entao consumi-lo inteiro deixaria o vizinho sem cota — e a
- * conta acima ja mostrou que margem apertada nao sobrevive a variacao de rede.
- */
-const FOLGA = 0.5
-
-export const PAUSA_ENTRE_COBRANCAS_MS = Math.ceil(
-  (CHAMADAS_POR_EMISSAO / (LIMITE_REQ_POR_SEGUNDO * FOLGA)) * 1000
-)
-
-const esperar = (ms: number) => new Promise((r) => { setTimeout(r, ms) })
+// O limite e da CONTA no gateway, e nao deste worker: a conferencia diaria
+// fala com o mesmo Asaas, pelo mesmo IP. A conta mora em `ritmo-do-asaas.ts`
+// para os dois nao envelhecerem separados — ver o cabecalho de la.
+export const PAUSA_ENTRE_COBRANCAS_MS = pausaParaChamadas(CHAMADAS_POR_EMISSAO)
 
 /**
  * O erro e "voce esta pedindo rapido demais"?

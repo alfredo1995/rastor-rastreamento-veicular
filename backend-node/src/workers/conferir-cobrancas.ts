@@ -46,6 +46,7 @@ import { prisma } from '../config/database.js'
 import { logger } from '../utils/logger.js'
 import { gatewayDaEmpresa } from '../services/billing/registro.js'
 import { camposDoMeioDePagamento } from '../modules/cobrancas/cobrancas.service.js'
+import { esperar, pausaParaChamadas } from '../services/billing/ritmo-do-asaas.js'
 import type { CobrancaNoGateway, GatewayDeCobranca } from '../services/billing/porta.js'
 
 /**
@@ -66,6 +67,33 @@ const STATUS_EM_ABERTO = ['pendente', 'atrasado']
  */
 const TETO_POR_EMPRESA = 200
 
+/**
+ * Idas ao gateway por fatura conferida.
+ *
+ * Consultar a cobranca traz o status; o copia-e-cola do PIX e a linha
+ * digitavel do boleto sao dois endpoints a mais (ver `montarCobranca` no
+ * adaptador do Asaas). Sao TRES, e nao uma — foi contando errado que a pausa
+ * da emissao falhou duas vezes em 30/08.
+ */
+const CHAMADAS_POR_FATURA = 3
+
+/**
+ * Pausa entre uma fatura e a proxima.
+ *
+ * O laco ja era sequencial de proposito, e o comentario dele dizia "o gateway
+ * limita requisicoes por minuto". **Sequencial nao basta** — foi o que a
+ * emissao descobriu no mesmo dia, levando HTTP 403 do CloudFront na nona
+ * cobranca e derrubando as 82 seguintes.
+ *
+ * Aqui nunca tinha aparecido porque a conferencia nunca rodou com volume: ate
+ * 30/08 havia UMA cobranca no gateway. Com 92 faturas em aberto sao ~276
+ * requisicoes em rajada, e a rodada de amanha bateria no mesmo muro — com o
+ * agravante de que esta rodada agora ESCREVE (preenche o meio de pagamento
+ * que faltou), entao ser bloqueada deixa cliente sem como pagar por mais um
+ * dia.
+ */
+export const PAUSA_ENTRE_FATURAS_MS = pausaParaChamadas(CHAMADAS_POR_FATURA)
+
 export interface ResultadoDaConferencia {
   tenant_id: number
   conferidas: number
@@ -82,7 +110,15 @@ export interface ResultadoDaConferencia {
   erros: number
 }
 
-export async function conferirCobrancasDoTenant(tenantId: bigint): Promise<ResultadoDaConferencia> {
+export async function conferirCobrancasDoTenant(
+  tenantId: bigint,
+  /**
+   * Parametro, e nao constante lida aqui dentro, pelo mesmo motivo da emissao:
+   * teste que espera 5,4s por fatura vira teste que ninguem roda. O padrao e o
+   * que vale em producao.
+   */
+  pausaMs: number = PAUSA_ENTRE_FATURAS_MS
+): Promise<ResultadoDaConferencia> {
   const base = { tenant_id: Number(tenantId), conferidas: 0, mudaram: 0, completadas: 0, erros: 0 }
 
   const tenant = await prisma.tenants.findUnique({
@@ -112,19 +148,35 @@ export async function conferirCobrancasDoTenant(tenantId: bigint): Promise<Resul
     },
   })
 
-  for (const fatura of faturas) {
-    // Sequencial de proposito: cada volta e uma chamada HTTP ao gateway. Em
-    // paralelo, duzentas de uma vez batem no limite de taxa dele — e a punicao
-    // costuma ser bloqueio temporario da conta inteira, nao da chamada.
+  for (const [i, fatura] of faturas.entries()) {
+    // Sequencial de proposito: cada volta sao tres chamadas HTTP ao gateway.
+    // Em paralelo, duzentas de uma vez batem no limite de taxa dele — e a
+    // punicao costuma ser bloqueio temporario da conta inteira, nao da chamada.
     // eslint-disable-next-line no-await-in-loop
     const passo = await conferirUma(r.gateway, fatura)
-    base.conferidas++
-    if (passo.status === 'mudou') base.mudaram++
-    if (passo.status === 'erro') base.erros++
-    if (passo.completou) base.completadas++
+    somar(base, passo)
+
+    // Depois de conferir, e nunca depois da ultima: um worker que roda de
+    // madrugada pode esperar, mas esperar sem ter proxima fatura e so somar
+    // tempo a rodada.
+    // eslint-disable-next-line no-await-in-loop
+    if (i < faturas.length - 1) await esperar(pausaMs)
   }
 
   return base
+}
+
+/**
+ * O que uma fatura conferida acrescenta ao placar da rodada.
+ *
+ * `completou` soma junto com o status, e nao no lugar dele: uma fatura pode ter
+ * mudado de status E estar sem meio de pagamento na mesma volta.
+ */
+function somar(base: ResultadoDaConferencia, passo: PassoDaConferencia): void {
+  base.conferidas++
+  if (passo.status === 'mudou') base.mudaram++
+  if (passo.status === 'erro') base.erros++
+  if (passo.completou) base.completadas++
 }
 
 interface FaturaConferida {

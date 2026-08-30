@@ -50,7 +50,11 @@ vi.mock('../services/billing/registro.js', () => ({
   }),
 }))
 
-const { conferirCobrancasDoTenant } = await import('./conferir-cobrancas.js')
+const { conferirCobrancasDoTenant, PAUSA_ENTRE_FATURAS_MS } =
+  await import('./conferir-cobrancas.js')
+
+/** Nos testes a pausa e zero: o que se afirma e o comportamento, nao o relogio. */
+const SEM_PAUSA = 0
 
 /** O que o gateway devolve para uma cobranca completa e ainda pendente. */
 const NO_GATEWAY = {
@@ -92,7 +96,7 @@ describe('conferencia diaria: o meio de pagamento que faltou', () => {
       { ...FATURA_COMPLETA, qr_code: null, linha_digitavel: null },
     ])
 
-    const r = await conferirCobrancasDoTenant(2n)
+    const r = await conferirCobrancasDoTenant(2n, SEM_PAUSA)
 
     expect(r.completadas).toBe(1)
     const d = ultimoData()
@@ -106,7 +110,7 @@ describe('conferencia diaria: o meio de pagamento que faltou', () => {
     // parecer maior do que e, e e por ele que se decide investigar o gateway.
     faturasEmAberto.mockResolvedValue([{ ...FATURA_COMPLETA, qr_code: null }])
 
-    const r = await conferirCobrancasDoTenant(2n)
+    const r = await conferirCobrancasDoTenant(2n, SEM_PAUSA)
 
     expect(r.completadas).toBe(1)
     expect(r.mudaram).toBe(0)
@@ -116,7 +120,7 @@ describe('conferencia diaria: o meio de pagamento que faltou', () => {
   it('nao escreve nada quando a fatura ja esta completa', async () => {
     faturasEmAberto.mockResolvedValue([FATURA_COMPLETA])
 
-    const r = await conferirCobrancasDoTenant(2n)
+    const r = await conferirCobrancasDoTenant(2n, SEM_PAUSA)
 
     expect(gravado).not.toHaveBeenCalled()
     expect(r.completadas).toBe(0)
@@ -132,7 +136,7 @@ describe('conferencia diaria: o meio de pagamento que faltou', () => {
     })
     faturasEmAberto.mockResolvedValue([{ ...FATURA_COMPLETA, linha_digitavel: null }])
 
-    await conferirCobrancasDoTenant(2n)
+    await conferirCobrancasDoTenant(2n, SEM_PAUSA)
 
     const d = ultimoData()
     expect(d.linha_digitavel).toBe('46191110000000000004')
@@ -148,7 +152,7 @@ describe('conferencia diaria: o meio de pagamento que faltou', () => {
     })
     faturasEmAberto.mockResolvedValue([{ ...FATURA_COMPLETA, qr_code: null }])
 
-    const r = await conferirCobrancasDoTenant(2n)
+    const r = await conferirCobrancasDoTenant(2n, SEM_PAUSA)
 
     expect(gravado).toHaveBeenCalledTimes(1)
     expect(r.mudaram).toBe(1)
@@ -162,10 +166,71 @@ describe('conferencia diaria: o meio de pagamento que faltou', () => {
     consulta.mockResolvedValue({ ok: false, erro: 'Cobranca nao encontrada no Asaas.' })
     faturasEmAberto.mockResolvedValue([{ ...FATURA_COMPLETA, qr_code: null }])
 
-    const r = await conferirCobrancasDoTenant(2n)
+    const r = await conferirCobrancasDoTenant(2n, SEM_PAUSA)
 
     expect(gravado).not.toHaveBeenCalled()
     expect(r.erros).toBe(1)
     expect(r.completadas).toBe(0)
+  })
+})
+
+describe('o ritmo que o gateway aceita', () => {
+  it('a pausa de producao respeita o limite que o Asaas publica', () => {
+    // Medido no cabecalho de toda resposta do Asaas:
+    //
+    //     ratelimit-limit: 10    ratelimit-reset: 9
+    //
+    // Dez requisicoes a cada ~9s, ou seja ~1,11 por segundo. Cada fatura
+    // conferida sao TRES chamadas: consultar, buscar o PIX, buscar a linha.
+    //
+    // Esta afirmacao existe para que ninguem "otimize" o intervalo para baixo
+    // sem refazer a conta — que foi como a emissao apanhou duas vezes no mesmo
+    // dia, com 1,5s e depois 5s escolhidos a dedo.
+    const CHAMADAS_POR_FATURA = 3
+    const REQ_POR_SEGUNDO_PERMITIDO = 10 / 9
+
+    const reqPorSegundo = CHAMADAS_POR_FATURA / (PAUSA_ENTRE_FATURAS_MS / 1000)
+
+    // Metade do teto, e nao "abaixo dele": o limite e por IP e a VPS e
+    // compartilhada com outros sistemas.
+    expect(reqPorSegundo).toBeLessThanOrEqual(REQ_POR_SEGUNDO_PERMITIDO * 0.5)
+  })
+
+  it('espera entre uma fatura e a seguinte', async () => {
+    // Sem a pausa isto fecha em milissegundos — e foi assim que o WAF do Asaas
+    // bloqueou a emissao em producao, com as 82 cobrancas seguintes falhando
+    // junto. Aqui o preco seria pior: a rodada tambem preenche o meio de
+    // pagamento, entao ser bloqueada deixa cliente sem como pagar mais um dia.
+    const PAUSA = 40
+    faturasEmAberto.mockResolvedValue([
+      FATURA_COMPLETA,
+      { ...FATURA_COMPLETA, id: 97n },
+      { ...FATURA_COMPLETA, id: 98n },
+    ])
+
+    const t0 = Date.now()
+    const r = await conferirCobrancasDoTenant(2n, PAUSA)
+
+    expect(r.conferidas).toBe(3)
+    // Tres faturas = duas pausas, nunca tres: esperar depois da ultima so
+    // soma tempo a rodada.
+    const gasto = Date.now() - t0
+    expect(gasto).toBeGreaterThanOrEqual(PAUSA * 2 * 0.9)
+    expect(gasto).toBeLessThan(PAUSA * 3)
+  })
+
+  it('fatura que falha nao pula a pausa da seguinte', async () => {
+    // Se a pausa ficasse so no caminho de sucesso, uma rodada cheia de falhas
+    // percorreria a fila na velocidade da rede — e falha tambem custa
+    // requisicao ao gateway, que e o que o limite conta.
+    const PAUSA = 40
+    consulta.mockResolvedValue({ ok: false, erro: 'HTTP 403' })
+    faturasEmAberto.mockResolvedValue([FATURA_COMPLETA, { ...FATURA_COMPLETA, id: 97n }])
+
+    const t0 = Date.now()
+    const r = await conferirCobrancasDoTenant(2n, PAUSA)
+
+    expect(r.erros).toBe(2)
+    expect(Date.now() - t0).toBeGreaterThanOrEqual(PAUSA * 0.9)
   })
 })
