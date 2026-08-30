@@ -60,17 +60,24 @@ describe('emissao em lote', () => {
     //
     //     ratelimit-limit: 10    ratelimit-reset: 9
     //
-    // Dez requisicoes a cada ~9s, ou seja ~1 por segundo. Cada emissao sao ate
-    // QUATRO chamadas, entao o intervalo minimo seguro e 4s.
+    // Dez requisicoes a cada ~9s, ou seja ~1,11 por segundo.
     //
-    // A primeira versao usou 1,5s e foi bloqueada de novo — 4 chamadas em 1,5s
-    // sao 2,7 req/s. Esta afirmacao existe para que ninguem "otimize" o numero
-    // para baixo sem refazer a conta.
-    const CHAMADAS_POR_EMISSAO = 4
+    // DUAS tentativas com numero escolhido a dedo foram bloqueadas: 1,5s e
+    // depois 5s. A segunda falhou porque eu contei QUATRO chamadas por
+    // emissao, e sao ate CINCO — procurar o pagador, cria-lo quando nao
+    // existe, criar a cobranca, buscar o PIX e buscar a linha digitavel.
+    //
+    // Esta afirmacao existe para que ninguem "otimize" o intervalo para baixo
+    // sem refazer a conta, e para que mudar o numero de chamadas obrigue a
+    // revisitar a pausa.
+    const CHAMADAS_POR_EMISSAO = 5
     const REQ_POR_SEGUNDO_PERMITIDO = 10 / 9
 
     const reqPorSegundo = CHAMADAS_POR_EMISSAO / (PAUSA_ENTRE_COBRANCAS_MS / 1000)
-    expect(reqPorSegundo).toBeLessThan(REQ_POR_SEGUNDO_PERMITIDO)
+
+    // Metade do teto, e nao "abaixo dele": o limite e por IP, a VPS e
+    // compartilhada, e margem de 10% ja se mostrou insuficiente na pratica.
+    expect(reqPorSegundo).toBeLessThanOrEqual(REQ_POR_SEGUNDO_PERMITIDO * 0.5)
   })
 
   it('espera entre uma cobranca e a seguinte', async () => {

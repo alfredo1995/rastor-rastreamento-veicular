@@ -115,9 +115,35 @@ const MAXIMO_POR_RODADA = 50
  * Para reconferir num dia futuro: qualquer `GET /finance/balance` devolve
  * esses tres cabecalhos.
  *
- * 5s poe uma rodada cheia (50) em ~4 minutos, barato para um job diario.
+ * ─── Por que a pausa e CALCULADA, e nao escolhida ────────────────────
+ *
+ * Duas tentativas com numero escolhido a dedo foram bloqueadas: 1,5s e depois
+ * 5s. A segunda falhou porque eu contei 4 chamadas por emissao, e sao ate
+ * CINCO — procurar o pagador, cria-lo quando nao existe, criar a cobranca,
+ * buscar o PIX e buscar a linha digitavel. Cinco em 5s da 1,0 req/s contra um
+ * teto de 1,11: margem de 10%, que qualquer variacao de rede estoura.
+ *
+ * Agora o intervalo SAI da conta, com folga declarada. Mudar quantas chamadas
+ * uma emissao faz muda a pausa junto, em vez de deixar um numero antigo
+ * mentindo — que foi exatamente o que aconteceu.
  */
-export const PAUSA_ENTRE_COBRANCAS_MS = 5000
+
+/** Idas ao gateway por cobranca emitida. Ver `cobrancas.service.emitir`. */
+const CHAMADAS_POR_EMISSAO = 5
+
+/** `ratelimit-limit: 10` a cada `ratelimit-reset: 9` segundos, medido. */
+const LIMITE_REQ_POR_SEGUNDO = 10 / 9
+
+/**
+ * Quanto do teto usar. Metade: o limite e por IP e a VPS e compartilhada com
+ * outros sistemas, entao consumi-lo inteiro deixaria o vizinho sem cota — e a
+ * conta acima ja mostrou que margem apertada nao sobrevive a variacao de rede.
+ */
+const FOLGA = 0.5
+
+export const PAUSA_ENTRE_COBRANCAS_MS = Math.ceil(
+  (CHAMADAS_POR_EMISSAO / (LIMITE_REQ_POR_SEGUNDO * FOLGA)) * 1000
+)
 
 const esperar = (ms: number) => new Promise((r) => { setTimeout(r, ms) })
 
