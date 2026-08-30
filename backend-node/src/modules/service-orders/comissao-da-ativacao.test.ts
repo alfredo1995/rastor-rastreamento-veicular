@@ -43,6 +43,8 @@ const lixo = {
   vendedores: [] as bigint[],
   planoDaPlaca: [] as bigint[],
   planos: [] as bigint[],
+  usuarios: [] as bigint[],
+  clientes: [] as bigint[],
 }
 
 const MENSALIDADE = 120
@@ -156,6 +158,10 @@ afterAll(async () => {
   await prisma.plan_vehicle.deleteMany({ where: { vehicle_id: veiculoId } })
   if (lixo.planos.length) await prisma.plans.deleteMany({ where: { id: { in: lixo.planos } } })
   if (lixo.vendedores.length) await prisma.sellers.deleteMany({ where: { id: { in: lixo.vendedores } } })
+  if (lixo.clientes.length) await prisma.seller_sales.deleteMany({ where: { client_id: { in: lixo.clientes } } })
+  if (lixo.clientes.length) await prisma.client_status_history.deleteMany({ where: { client_id: { in: lixo.clientes } } })
+  if (lixo.clientes.length) await prisma.clients.deleteMany({ where: { id: { in: lixo.clientes } } })
+  if (lixo.usuarios.length) await prisma.users.deleteMany({ where: { id: { in: lixo.usuarios } } })
   await api.encerrar()
 })
 
@@ -290,13 +296,35 @@ describe('o cadastro do cliente NAO comissiona mais', () => {
    * sobre `valor_mensal`, antes de qualquer instalacao.
    */
   it('cadastrar cliente com vendedor e valor mensal nao cria comissao', async () => {
-    const vendedorUser = await prisma.users.findFirst({
-      where: { tenant_id: BigInt(tenantA) }, select: { id: true },
+    // ─── Por que um usuario PROPRIO, e nao o primeiro da empresa ──────
+    //
+    // `registrarVenda` acha o vendedor por `sellers.findFirst({ user_id })`, e
+    // `sellers.user_id` NAO tem restricao de unicidade. Pegando o primeiro
+    // usuario da empresa, este teste disputava o `user_id` com o vendedor que
+    // o seed ja cria apontando para ele — o `findFirst` devolvia o do seed, a
+    // venda ia para ele, e a busca por `seller_id` do vendedor criado aqui
+    // vinha vazia. O teste acusava "a venda deixou de ser registrada" quando o
+    // que havia era ambiguidade de atribuicao.
+    //
+    // Medido em producao em 30/08/2026: ZERO vendedores tem `user_id`
+    // preenchido, entao a ambiguidade nao alcanca ninguem hoje. Fica
+    // registrada aqui porque no dia em que alguem vincular dois vendedores ao
+    // mesmo usuario, a venda vai para quem o banco devolver primeiro.
+    const vendedorUser = await prisma.users.create({
+      data: {
+        tenant_id: BigInt(tenantA), nome: 'USUARIO DO VENDEDOR',
+        email: `vendedor.comissao.${Date.now()}@teste.rastor`,
+        senha: 'nao-usada', perfil: 'vendedor', status: 'ativo',
+        created_at: new Date(), updated_at: new Date(),
+      },
+      select: { id: true },
     })
+    lixo.usuarios.push(vendedorUser.id)
+
     const s = await prisma.sellers.create({
       data: {
         tenant_id: BigInt(tenantA), nome: 'VENDEDOR DO CADASTRO', comissao: 10,
-        user_id: vendedorUser!.id, status: 'ativo',
+        user_id: vendedorUser.id, status: 'ativo',
         created_at: new Date(), updated_at: new Date(),
       },
       select: { id: true },
@@ -309,11 +337,12 @@ describe('o cadastro do cliente NAO comissiona mais', () => {
 
     const r = await api.post('/api/clients', {
       nome: `CLIENTE COMISSAO ${Date.now()}`,
-      vendedor_id: Number(vendedorUser!.id),
+      vendedor_id: Number(vendedorUser.id),
       valor_mensal: 500,
     })
     expect(r.status, `criar cliente devolveu ${r.status}: ${r.texto.slice(0, 200)}`).toBe(201)
     const clienteCriado = BigInt(r.json.data.id)
+    lixo.clientes.push(clienteCriado)
 
     const depois = await prisma.seller_commissions.count({
       where: { tenant_id: BigInt(tenantA), seller_id: s.id },
