@@ -369,7 +369,22 @@ export default function ApiDocs() {
   const [activeTab, setActiveTab] = useState('curl')
   const [copied, setCopied] = useState(null)
 
-  const baseUrl = window.location.origin + '/sistemas/rastor/rastor_v1'
+  // ─── Sem o caminho do cPanel ──────────────────────────────────────
+  //
+  // Ate 30/08/2026 esta linha era `window.location.origin +
+  // '/sistemas/rastor/rastor_v1'`, o caminho de quando o sistema morava numa
+  // subpasta do cPanel. Desde a v6.0.0 ele roda em dominio raiz e a API
+  // atende em `/api`.
+  //
+  // Medido: um POST ao caminho documentado devolve **405** — ele nem chega na
+  // API, cai no fallback do SPA e o servidor recusa POST num arquivo estatico.
+  // O caminho certo devolve 401, que e a API respondendo. Quem integrasse
+  // seguindo esta tela nao conectava, e o erro nao diria por que.
+  //
+  // `origin` sem sufixo nenhum: assim a tela vale em qualquer instalacao, e
+  // nao so nesta. Escrever o dominio aqui seria o defeito que a guarda de
+  // portabilidade (config/portabilidade.test.ts) existe para impedir.
+  const baseUrl = window.location.origin
   const isSuperAdmin = user?.perfil === 'super_admin'
 
   function copyToClipboard(text, key) {
