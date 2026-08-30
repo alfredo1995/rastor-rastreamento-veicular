@@ -288,6 +288,30 @@ function montarJobs(): Job[] {
     diariamenteAs('regua-cobranca', env.WORKER_REGUA_COBRANCA, env.WORKER_REGUA_HORARIO,
       rodarReguaDeCobranca),
 
+    /**
+     * O ALCANCE da emissao: cobranca para fatura que ja existe e nao tem.
+     *
+     * ─── Por que existe, alem do que ja sai com a fatura nova ─────────
+     *
+     * A emissao dentro de `faturas-recorrentes` (abaixo) cobre a fatura que
+     * NASCE — e continua ali de proposito, pelo motivo escrito la. O que ela
+     * nao cobre e o passivo: fatura que ja existe sem cobranca so voltaria a
+     * ter uma se o job de faturamento rodasse, e rodar o faturamento GERA
+     * fatura nova.
+     *
+     * Medido em 30/08/2026: 92 faturas pendentes e 16 com cobranca. Para
+     * alcancar as outras 76 era preciso ligar a geracao — que, rodando antes
+     * do dia 1o, criaria faturas vencendo no dia 10 do mes CORRENTE, ou seja
+     * ja vencidas, e o Asaas recusa boleto no passado. Um estado do qual nao
+     * se sai.
+     *
+     * Governado por `FATURAS_EMITEM_COBRANCA`, o mesmo interruptor: ele
+     * significa "esta instalacao pode emitir", e nao "emitir junto com
+     * faturar". Emitir custa por documento, e por isso nasce desligado.
+     */
+    diariamenteAs('emitir-cobrancas', env.FATURAS_EMITEM_COBRANCA, env.WORKER_EMISSAO_HORARIO,
+      async () => somarEmissoes(await emitirCobrancasDeTodosOsTenants())),
+
     diariamenteAs('faturas-recorrentes', env.WORKER_FATURAS_RECORRENTES, env.WORKER_FATURAS_HORARIO,
       async () => {
         const rs = await gerarFaturasDeTodosOsTenants()

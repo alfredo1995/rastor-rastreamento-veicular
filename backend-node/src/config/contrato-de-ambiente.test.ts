@@ -36,7 +36,34 @@ import { fileURLToPath } from 'node:url'
 const AQUI = path.dirname(fileURLToPath(import.meta.url))
 const RAIZ = path.resolve(AQUI, '../../..')
 
-const ler = (p: string) => fs.readFileSync(path.join(RAIZ, p), 'utf8')
+/**
+ * Le um arquivo do projeto NORMALIZANDO o fim de linha.
+ *
+ * ─── Por que o CR nao pode sobreviver aqui (achado em 30/08/2026) ─────
+ *
+ * Sem isto, toda guarda deste arquivo que usa `^...$` sobre linhas ficava CEGA
+ * num checkout Windows. O motivo e sutil: `.` em JavaScript NAO casa retorno
+ * de carro, e `$` sem a flag `m` casa so o fim da string. Numa linha CRLF
+ * sobra o CR depois do que `.+` conseguiu comer, e a expressao devolve `null`.
+ *
+ * Medido, com e sem o caractere no fim:
+ *
+ *     'WEBHOOK_PAGAMENTO_SEM_TOKEN=false'     -> casa
+ *     'WEBHOOK_PAGAMENTO_SEM_TOKEN=false' +CR -> null
+ *
+ * O efeito: a guarda "nao ha segredo real no molde versionado" percorria o
+ * arquivo inteiro, nao casava NENHUMA linha, achava zero suspeitos e passava.
+ * Ela nunca inspecionou nada — e o sintoma de guarda cega e identico ao de
+ * guarda satisfeita. Apareceu por acidente, quando uma edicao converteu o
+ * arquivo para LF e a guarda acordou acusando um falso positivo.
+ *
+ * E a quinta vez que este projeto paga por um caractere invisivel, e a segunda
+ * por CRLF. A primeira gerou `test-support/sem-comentarios.ts`, que existe
+ * exatamente para normalizar antes de qualquer regex — e esta guarda, escrita
+ * depois, nao o usava.
+ */
+const ler = (p: string) =>
+  fs.readFileSync(path.join(RAIZ, p), 'utf8').split('\r\n').join('\n').split('\r').join('\n')
 
 /**
  * As chaves que o `env.ts` realmente recebe.
@@ -120,6 +147,23 @@ describe('contrato de ambiente', () => {
     ).toEqual([])
   })
 
+  it('a leitura do molde ENXERGA — o regex casa as linhas de verdade', () => {
+    // Esta guarda existe porque a de baixo passou meses sem inspecionar nada.
+    // Com CRLF o `^([A-Z][A-Z0-9_]+)=(.+)$` nao casava NENHUMA linha, entao a
+    // lista de suspeitos vinha vazia e o teste passava — verde por cegueira, e
+    // indistinguivel de verde por estar tudo certo.
+    //
+    // Afirmar sobre a COLHEITA e o que separa os dois casos: se o regex voltar
+    // a nao casar, este numero cai a zero e o teste reprova ANTES de o outro
+    // dar um falso "ok".
+    const linhas = ler('.env.docker.example').split('\n')
+    const casadas = linhas.filter((l) => /^([A-Z][A-Z0-9_]+)=(.*)$/.test(l))
+
+    expect(casadas.length).toBeGreaterThan(50)
+    // E uma chave conhecida tem de estar entre elas.
+    expect(casadas.some((l) => l.startsWith('WORKER_FATURAS_HORARIO='))).toBe(true)
+  })
+
   it('nao ha segredo real no molde versionado', () => {
     const s = ler('.env.docker.example')
     const suspeitas: string[] = []
@@ -129,7 +173,15 @@ describe('contrato de ambiente', () => {
       const [, chave, valor] = m
       const ehSegredo = /KEY|SECRET|TOKEN|PASSWORD|PASS|DSN/.test(chave)
       // Molde legitimo: vazio, placeholder entre <>, ou instrucao de geracao.
-      const ehMolde = valor.trim() === '' || valor.includes('<') || valor.includes('GERAR')
+      //
+      // E tambem valor BOOLEANO ou numerico. A heuristica olha o NOME da
+      // chave, e `WEBHOOK_PAGAMENTO_SEM_TOKEN=false` carrega "TOKEN" no nome
+      // sendo um interruptor — foi o primeiro achado da guarda no dia em que
+      // ela deixou de ser cega, e era falso. Guarda que grita a toa e guarda
+      // que sera desligada.
+      const ehInterruptor = /^(true|false|[0-9]+)$/.test(valor.trim())
+      const ehMolde =
+        valor.trim() === '' || valor.includes('<') || valor.includes('GERAR') || ehInterruptor
       if (ehSegredo && !ehMolde) suspeitas.push(`${chave}=${valor.slice(0, 12)}...`)
     }
     expect(

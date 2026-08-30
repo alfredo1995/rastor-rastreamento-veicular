@@ -287,6 +287,16 @@ const schema = z.object({
     .default('false')
     .transform((v) => ['1', 'true', 'yes', 'on'].includes(v.toLowerCase())),
   WORKER_FATURAS_HORARIO: z.string().regex(/^\d{1,2}:\d{2}$/).default('06:00'),
+  /**
+   * Quando o job de ALCANCE da emissao roda.
+   *
+   * 07:30 fica entre `conferir-cobrancas` (07:00) e a `regua-cobranca`
+   * (09:00), e a ordem importa: a regua manda "pague por aqui", e o link so
+   * paga se a cobranca ja existir. Emitir depois dela deixaria a mensagem
+   * apontando para uma pagina que ainda nao tem boleto — que e exatamente o
+   * que 5 clientes reais receberam em 30/08/2026.
+   */
+  WORKER_EMISSAO_HORARIO: z.string().regex(/^\d{1,2}:\d{2}$/).default('07:30'),
 
   /**
    * Confere no gateway o status das cobrancas em aberto.
@@ -426,6 +436,7 @@ const decrypted = {
   WORKER_REGUA_HORARIO: process.env.WORKER_REGUA_HORARIO,
   WORKER_FATURAS_RECORRENTES: process.env.WORKER_FATURAS_RECORRENTES,
   WORKER_FATURAS_HORARIO: process.env.WORKER_FATURAS_HORARIO,
+  WORKER_EMISSAO_HORARIO: process.env.WORKER_EMISSAO_HORARIO,
   WORKER_CONFERIR_COBRANCAS: process.env.WORKER_CONFERIR_COBRANCAS,
   WORKER_CONFERIR_COBRANCAS_HORARIO: process.env.WORKER_CONFERIR_COBRANCAS_HORARIO,
   WORKER_RETENCAO: process.env.WORKER_RETENCAO,
