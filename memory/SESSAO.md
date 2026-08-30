@@ -4,6 +4,61 @@ description: Estado da conversa, mudancas recentes, proximos passos pendentes. A
 type: project
 ---
 
+# Sessao 2026-08-30 (parte 2) - a cobranca que nascia sem como pagar
+
+Pedido: "conclua todos os itens do check-list". Medi as cinco pendencias do
+aceite antes de mexer em nada, e DUAS ja estavam fechadas sem ninguem ter
+anotado: o PIX passou a funcionar (documentos aprovados, 1 chave ativa, 23 das
+25 cobrancas ja carregam copia-e-cola) e o preco simulado deixou de ser
+pendencia por decisao do dono, registrada no `.env` as 17:55.
+
+## O achado: o que "tolerante a falha" custa quando ninguem volta
+
+Emitir sao TRES idas ao Asaas — criar, buscar o PIX, buscar a linha digitavel.
+As duas ultimas sao tolerantes a falha de proposito. O preco, que ninguem tinha
+olhado: a fatura pode nascer so com o link da pagina, e **nada a preenchia
+depois**. A fatura 96 estava assim, emitida as 14:16.
+
+`sincronizar` passou a preencher hoje de manha, mas ele e um BOTAO — depende de
+alguem suspeitar de UMA fatura. A conferencia das 07:00 ja consultava a cobranca
+todo dia e ja recebia os dois campos na resposta: usava so o status. Passou a
+preencher, e a fatura 96 foi consertada em producao.
+
+**A regra:** tolerar falha e correto; nao ter caminho de volta e que nao e. Toda
+vez que um campo e "melhor esforco", pergunte quem o preenche depois.
+
+## O WAF do Asaas nao e o rate limit publicado, e a pausa nao resolve
+
+A emissao aprendeu de manha (403 na nona cobranca) e ganhou pausa calculada. A
+conferencia fala com o mesmo gateway e nao tinha nenhuma — nunca tinha rodado
+com volume. Ganhou a mesma pausa, com a conta num modulo so
+(`services/billing/ritmo-do-asaas.ts`), porque o limite e da CONTA e nao de um
+worker.
+
+**Mas a pausa nao bastou, e agora ha medicao.** Com 5,4s entre faturas (0,555
+req/s, metade do teto publicado `ratelimit-limit: 10 / reset: 10`), a rodada
+falhou em 6 de 25. Capturado em flagrante:
+
+    403 na 11a fatura, apos 30 chamadas em ~54s
+    content-type: text/html
+    x-cache: Error from cloudfront
+    ratelimit-*: ausentes
+
+Nao e a API do Asaas: e o **CloudFront na frente dela**, com regra de VOLUME
+numa janela, e nao de taxa instantanea. Por isso ele nao manda os cabecalhos de
+ratelimit, e por isso nenhuma pausa razoavel o evita numa fila de 92 — so
+adiaria o bloqueio.
+
+**O que fica em aberto:** a conferencia continua a fila depois do 403, batendo
+no muro nas 15 restantes. A emissao ja sabe encerrar a rodada nesse caso
+(`ehBloqueioDeTaxa` + `interrompida_por_limite`); a conferencia nao. E mesmo
+encerrando, cobrir 92 faturas levaria dias — o caminho melhor e nao gastar as
+duas chamadas de PIX/linha em fatura que ja tem as duas, o que cortaria 3
+chamadas para 1 na maioria. Nao foi feito: muda o contrato da porta e o pedido
+era outro.
+
+---
+
 # Sessao 2026-08-30 - tres defeitos que se pareciam com "esta tudo bem"
 
 O pedido era "continua o check-list, o sistema precisa ficar pronto hoje". Medi
