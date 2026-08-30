@@ -45,12 +45,12 @@ vi.mock('../config/database.js', () => ({
 const consulta = vi.fn()
 vi.mock('../services/billing/registro.js', () => ({
   gatewayDaEmpresa: async () => ({
-    gateway: { chave: 'asaas', consultarCobranca: () => consulta() },
+    gateway: { chave: 'asaas', consultarCobranca: (id: string, o?: unknown) => consulta(id, o) },
     registro: { capacidades: { consulta: true } },
   }),
 }))
 
-const { conferirCobrancasDoTenant, PAUSA_ENTRE_FATURAS_MS } =
+const { conferirCobrancasDoTenant, PAUSA_POR_CHAMADA_MS, somarConferencia } =
   await import('./conferir-cobrancas.js')
 
 /** Nos testes a pausa e zero: o que se afirma e o comportamento, nao o relogio. */
@@ -178,18 +178,18 @@ describe('o ritmo que o gateway aceita', () => {
   it('a pausa de producao respeita o limite que o Asaas publica', () => {
     // Medido no cabecalho de toda resposta do Asaas:
     //
-    //     ratelimit-limit: 10    ratelimit-reset: 9
+    //     ratelimit-limit: 10    ratelimit-reset: 10
     //
-    // Dez requisicoes a cada ~9s, ou seja ~1,11 por segundo. Cada fatura
-    // conferida sao TRES chamadas: consultar, buscar o PIX, buscar a linha.
+    // Dez requisicoes a cada ~10s, ou seja ~1,11 por segundo no pior caso
+    // medido. A pausa e POR CHAMADA porque as voltas custam diferente: uma
+    // requisicao quando a fatura ja sabe como ser paga, tres quando nao.
     //
     // Esta afirmacao existe para que ninguem "otimize" o intervalo para baixo
-    // sem refazer a conta — que foi como a emissao apanhou duas vezes no mesmo
-    // dia, com 1,5s e depois 5s escolhidos a dedo.
-    const CHAMADAS_POR_FATURA = 3
+    // sem refazer a conta -- que foi como a emissao apanhou duas vezes no
+    // mesmo dia, com 1,5s e depois 5s escolhidos a dedo.
     const REQ_POR_SEGUNDO_PERMITIDO = 10 / 9
 
-    const reqPorSegundo = CHAMADAS_POR_FATURA / (PAUSA_ENTRE_FATURAS_MS / 1000)
+    const reqPorSegundo = 1 / (PAUSA_POR_CHAMADA_MS / 1000)
 
     // Metade do teto, e nao "abaixo dele": o limite e por IP e a VPS e
     // compartilhada com outros sistemas.
@@ -197,10 +197,9 @@ describe('o ritmo que o gateway aceita', () => {
   })
 
   it('espera entre uma fatura e a seguinte', async () => {
-    // Sem a pausa isto fecha em milissegundos — e foi assim que o WAF do Asaas
-    // bloqueou a emissao em producao, com as 82 cobrancas seguintes falhando
-    // junto. Aqui o preco seria pior: a rodada tambem preenche o meio de
-    // pagamento, entao ser bloqueada deixa cliente sem como pagar mais um dia.
+    // Sem a pausa isto fecha em milissegundos -- e foi assim que o WAF do
+    // Asaas bloqueou a emissao em producao, com as 82 cobrancas seguintes
+    // falhando junto.
     const PAUSA = 40
     faturasEmAberto.mockResolvedValue([
       FATURA_COMPLETA,
@@ -212,19 +211,35 @@ describe('o ritmo que o gateway aceita', () => {
     const r = await conferirCobrancasDoTenant(2n, PAUSA)
 
     expect(r.conferidas).toBe(3)
-    // Tres faturas = duas pausas, nunca tres: esperar depois da ultima so
-    // soma tempo a rodada.
+    // Tres faturas COMPLETAS = uma chamada cada = duas pausas de uma unidade.
+    // Nunca tres: esperar depois da ultima so soma tempo a rodada.
     const gasto = Date.now() - t0
     expect(gasto).toBeGreaterThanOrEqual(PAUSA * 2 * 0.9)
     expect(gasto).toBeLessThan(PAUSA * 3)
   })
 
+  it('a espera e proporcional ao que a volta custou', async () => {
+    // A fatura sem PIX gasta TRES requisicoes; a completa, uma. Pausar igual
+    // nos dois casos seria cobrar da rodada um preco que nao foi pago -- e,
+    // pior, dar ao gateway menos folga justamente depois da volta mais cara.
+    const PAUSA = 40
+    faturasEmAberto.mockResolvedValue([
+      { ...FATURA_COMPLETA, qr_code: null, linha_digitavel: null },
+      { ...FATURA_COMPLETA, id: 97n },
+    ])
+
+    const t0 = Date.now()
+    await conferirCobrancasDoTenant(2n, PAUSA)
+
+    expect(Date.now() - t0).toBeGreaterThanOrEqual(PAUSA * 3 * 0.9)
+  })
+
   it('fatura que falha nao pula a pausa da seguinte', async () => {
     // Se a pausa ficasse so no caminho de sucesso, uma rodada cheia de falhas
-    // percorreria a fila na velocidade da rede — e falha tambem custa
+    // percorreria a fila na velocidade da rede -- e falha tambem custa
     // requisicao ao gateway, que e o que o limite conta.
     const PAUSA = 40
-    consulta.mockResolvedValue({ ok: false, erro: 'HTTP 403' })
+    consulta.mockResolvedValue({ ok: false, erro: 'Cobranca nao encontrada no Asaas.' })
     faturasEmAberto.mockResolvedValue([FATURA_COMPLETA, { ...FATURA_COMPLETA, id: 97n }])
 
     const t0 = Date.now()
@@ -232,5 +247,87 @@ describe('o ritmo que o gateway aceita', () => {
 
     expect(r.erros).toBe(2)
     expect(Date.now() - t0).toBeGreaterThanOrEqual(PAUSA * 0.9)
+  })
+})
+
+describe('gastar uma chamada em vez de tres', () => {
+  it('fatura que ja sabe como ser paga nao pede PIX nem linha', async () => {
+    // Esta e a diferenca entre a rodada alcancar 92 faturas ou parar na
+    // decima: o bloqueio do CloudFront conta VOLUME, e no caso comum dois
+    // tercos das requisicoes existiam para receber o que ja esta no banco.
+    faturasEmAberto.mockResolvedValue([FATURA_COMPLETA])
+
+    await conferirCobrancasDoTenant(2n, SEM_PAUSA)
+
+    expect(consulta).toHaveBeenCalledWith('pay_x', { comoPagar: false })
+  })
+
+  it('fatura sem PIX pede o como pagar', async () => {
+    // O inverso importa tanto quanto: economizar a chamada aqui devolveria o
+    // defeito que este worker existe para consertar.
+    faturasEmAberto.mockResolvedValue([{ ...FATURA_COMPLETA, qr_code: null }])
+
+    await conferirCobrancasDoTenant(2n, SEM_PAUSA)
+
+    expect(consulta).toHaveBeenCalledWith('pay_x', { comoPagar: true })
+  })
+
+  it('falta so a linha digitavel: tambem pede', async () => {
+    faturasEmAberto.mockResolvedValue([{ ...FATURA_COMPLETA, linha_digitavel: null }])
+
+    await conferirCobrancasDoTenant(2n, SEM_PAUSA)
+
+    expect(consulta).toHaveBeenCalledWith('pay_x', { comoPagar: true })
+  })
+})
+
+describe('bloqueio do gateway encerra a rodada', () => {
+  it('para no primeiro 403 em vez de bater no muro nas restantes', async () => {
+    // Medido em 30/08: continuar depois do bloqueio queimou as 82 faturas
+    // seguintes, e o bloqueio se mostrou CUMULATIVO -- a segunda rajada foi
+    // barrada mais cedo que a primeira. Insistir e acelerar exatamente quando
+    // era preciso desacelerar.
+    consulta
+      .mockResolvedValueOnce(NO_GATEWAY)
+      .mockResolvedValueOnce({ ok: false, erro: 'HTTP 403' })
+      .mockResolvedValue(NO_GATEWAY)
+    faturasEmAberto.mockResolvedValue([
+      FATURA_COMPLETA,
+      { ...FATURA_COMPLETA, id: 97n },
+      { ...FATURA_COMPLETA, id: 98n },
+      { ...FATURA_COMPLETA, id: 99n },
+    ])
+
+    const r = await conferirCobrancasDoTenant(2n, SEM_PAUSA)
+
+    expect(r.interrompida_por_limite).toBe(true)
+    expect(r.conferidas).toBe(2)
+    expect(consulta).toHaveBeenCalledTimes(2)
+  })
+
+  it('falha COMUM nao encerra — ela e da fatura, e nao do gateway', async () => {
+    // Uma cobranca apagada no painel do Asaas nao pode fazer a conferencia das
+    // outras 91 deixar de acontecer.
+    consulta
+      .mockResolvedValueOnce({ ok: false, erro: 'Cobranca nao encontrada no Asaas.' })
+      .mockResolvedValue(NO_GATEWAY)
+    faturasEmAberto.mockResolvedValue([FATURA_COMPLETA, { ...FATURA_COMPLETA, id: 97n }])
+
+    const r = await conferirCobrancasDoTenant(2n, SEM_PAUSA)
+
+    expect(r.interrompida_por_limite).toBeUndefined()
+    expect(r.conferidas).toBe(2)
+  })
+
+  it('o resumo diz quantas empresas ficaram pela metade', async () => {
+    // Sem isto o registro de execucoes mostraria "conferidas: 10" como rodada
+    // completa, e "so havia 10" e "10 de 92" pedem acoes diferentes.
+    const resumo = somarConferencia([
+      { tenant_id: 2, conferidas: 10, mudaram: 0, completadas: 1, erros: 1, interrompida_por_limite: true },
+      { tenant_id: 5, conferidas: 3, mudaram: 1, completadas: 0, erros: 0 },
+    ])
+
+    expect(resumo.interrompidas).toBe(1)
+    expect(resumo.conferidas).toBe(13)
   })
 })

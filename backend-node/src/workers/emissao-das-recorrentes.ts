@@ -45,7 +45,7 @@ import { prisma } from '../config/database.js'
 import { env } from '../config/env.js'
 import { logger } from '../utils/logger.js'
 import { emitir, gatewayDoTenant } from '../modules/cobrancas/cobrancas.service.js'
-import { esperar, pausaParaChamadas } from '../services/billing/ritmo-do-asaas.js'
+import { ehBloqueioDeTaxa, esperar, pausaParaChamadas } from '../services/billing/ritmo-do-asaas.js'
 
 export interface ResultadoDaEmissao {
   tenant_id: number
@@ -138,21 +138,6 @@ const CHAMADAS_POR_EMISSAO = 5
 export const PAUSA_ENTRE_COBRANCAS_MS = pausaParaChamadas(CHAMADAS_POR_EMISSAO)
 
 /**
- * O erro e "voce esta pedindo rapido demais"?
- *
- * ─── Por que reconhecer isto pelo TEXTO ──────────────────────────────
- *
- * O bloqueio do Asaas nao vem pela API: vem do CloudFront na frente dela, em
- * HTML, sem o corpo `{errors:[...]}` que o gateway usa. Chega aqui como a
- * frase que `motivoDaFalha` conseguiu extrair — e "403" sozinho faz pensar em
- * permissao, nao em excesso. Quem investigar vai conferir a chave, que esta
- * certa.
- *
- * Por isso o reconhecimento e por texto, e nao por um campo estruturado que
- * nao existe. Vale para qualquer gateway: 429 e o codigo padrao, 403 e o que o
- * WAF do Asaas devolve, e "Request blocked" e a frase que o CloudFront usa.
- */
-/**
  * Anota a falha e decide se a rodada continua.
  *
  * ─── Por que o bloqueio de taxa ENCERRA ──────────────────────────────
@@ -184,14 +169,6 @@ function registrarFalha(
   return 'pare'
 }
 
-export function ehBloqueioDeTaxa(motivo: string): boolean {
-  const m = motivo.toLowerCase()
-  return m.includes('429')
-    || m.includes('request blocked')
-    || m.includes('rate limit')
-    || m.includes('too many requests')
-    || m.includes('http 403')
-}
 
 /**
  * Emite a cobranca das faturas que ainda nao tem.

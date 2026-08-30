@@ -51,3 +51,42 @@ export function pausaParaChamadas(chamadasPorItem: number): number {
 
 export const esperar = (ms: number): Promise<void> =>
   new Promise((r) => { setTimeout(r, ms) })
+
+/**
+ * O erro e "voce esta pedindo demais"?
+ *
+ * ─── Por que reconhecer isto pelo TEXTO ──────────────────────────────
+ *
+ * O bloqueio nao vem da API: vem do CloudFront na frente dela, em HTML, sem o
+ * corpo `{errors:[...]}` que o Asaas usa. Chega aqui como a frase que
+ * `motivoDaFalha` conseguiu extrair — e "403" sozinho faz pensar em permissao,
+ * nao em excesso. Quem investigar vai conferir a chave, que esta certa.
+ *
+ * Capturado em flagrante em 30/08/2026, na 11a fatura de uma rodada de
+ * conferencia:
+ *
+ *     content-type: text/html
+ *     x-cache: Error from cloudfront
+ *     ratelimit-*: ausentes
+ *
+ * ─── A licao que o texto sozinho nao conta ───────────────────────────
+ *
+ * A ausencia dos cabecalhos `ratelimit-*` e o achado: **este bloqueio nao e o
+ * limite que o Asaas publica**. O publicado e de TAXA (10 a cada 10s) e a API
+ * o informa em toda resposta; este e de VOLUME numa janela, decidido antes de
+ * a requisicao chegar a API. Por isso respeitar a taxa publicada, com folga de
+ * metade, NAO evita o 403 — em 30/08 ele caiu depois de ~30 chamadas em ~54s,
+ * a 0,555 req/s.
+ *
+ * A consequencia pratica, e o motivo de esta funcao existir: contra bloqueio
+ * por volume, pausa maior so adia. O que resolve e **parar a rodada** quando
+ * ele aparece e **gastar menos chamadas por item**.
+ */
+export function ehBloqueioDeTaxa(motivo: string): boolean {
+  const m = motivo.toLowerCase()
+  return m.includes('429')
+    || m.includes('request blocked')
+    || m.includes('rate limit')
+    || m.includes('too many requests')
+    || m.includes('http 403')
+}

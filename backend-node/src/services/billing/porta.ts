@@ -241,7 +241,38 @@ export interface GatewayDeCobranca {
   garantirPagador(pagador: Pagador): Promise<Resultado<string>>
 
   criarCobranca(pedido: PedidoDeCobranca, pagadorId: string): Promise<Resultado<CobrancaNoGateway>>
-  consultarCobranca(chargeId: string): Promise<Resultado<CobrancaNoGateway>>
+
+  /**
+   * Como esta a cobranca no gateway.
+   *
+   * ─── Por que existe `comoPagar: false` ────────────────────────────
+   *
+   * O copia-e-cola do PIX e a linha digitavel do boleto quase nunca vem na
+   * resposta da cobranca: sao endpoints separados. Consultar UMA cobranca
+   * completa custa, no Asaas, TRES requisicoes.
+   *
+   * Isso importa porque o bloqueio do gateway e por VOLUME de requisicoes numa
+   * janela, e nao pela taxa que ele publica (ver `ritmo-do-asaas.ts`): em
+   * 30/08/2026 a conferencia diaria foi barrada na 11a fatura, depois de ~30
+   * chamadas, mesmo respeitando metade do teto publicado. Com 92 faturas em
+   * aberto, a rodada nunca chegaria ao fim.
+   *
+   * Quem so quer saber se a fatura foi paga — a conferencia diaria, no caso
+   * comum em que a fatura JA tem PIX e linha guardados — pede `false` e gasta
+   * uma requisicao em vez de tres, triplicando quantas faturas cabem numa
+   * rodada.
+   *
+   * O padrao e `true` de proposito: emitir e sincronizar existem justamente
+   * para trazer esses campos, e um padrao que os omitisse faria a cobranca
+   * nascer sem como pagar de novo — o defeito corrigido neste mesmo dia.
+   *
+   * Adaptador que ignore a opcao continua correto: ele so gasta mais.
+   */
+  consultarCobranca(
+    chargeId: string,
+    opcoes?: { comoPagar?: boolean }
+  ): Promise<Resultado<CobrancaNoGateway>>
+
   cancelarCobranca(chargeId: string): Promise<Resultado<void>>
 
   criarAssinatura(pedido: PedidoDeAssinatura, pagadorId: string): Promise<Resultado<AssinaturaNoGateway>>

@@ -46,7 +46,7 @@ import { prisma } from '../config/database.js'
 import { logger } from '../utils/logger.js'
 import { gatewayDaEmpresa } from '../services/billing/registro.js'
 import { camposDoMeioDePagamento } from '../modules/cobrancas/cobrancas.service.js'
-import { esperar, pausaParaChamadas } from '../services/billing/ritmo-do-asaas.js'
+import { ehBloqueioDeTaxa, esperar, pausaParaChamadas } from '../services/billing/ritmo-do-asaas.js'
 import type { CobrancaNoGateway, GatewayDeCobranca } from '../services/billing/porta.js'
 
 /**
@@ -68,31 +68,40 @@ const STATUS_EM_ABERTO = ['pendente', 'atrasado']
 const TETO_POR_EMPRESA = 200
 
 /**
- * Idas ao gateway por fatura conferida.
+ * Idas ao gateway por fatura, conforme o que ela precisa.
  *
- * Consultar a cobranca traz o status; o copia-e-cola do PIX e a linha
- * digitavel do boleto sao dois endpoints a mais (ver `montarCobranca` no
- * adaptador do Asaas). Sao TRES, e nao uma — foi contando errado que a pausa
- * da emissao falhou duas vezes em 30/08.
+ * Consultar a cobranca traz o status numa chamada; o copia-e-cola do PIX e a
+ * linha digitavel sao dois endpoints a mais (ver `montarCobranca` no adaptador
+ * do Asaas). **A fatura que ja tem os dois nao precisa deles**, e essa e a
+ * imensa maioria — pedir mesmo assim gastaria o triplo da cota para receber o
+ * que ja esta no banco.
  */
-const CHAMADAS_POR_FATURA = 3
+const CHAMADAS_SO_STATUS = 1
+const CHAMADAS_COM_COMO_PAGAR = 3
 
 /**
- * Pausa entre uma fatura e a proxima.
+ * Pausa por CHAMADA ao gateway.
  *
  * O laco ja era sequencial de proposito, e o comentario dele dizia "o gateway
  * limita requisicoes por minuto". **Sequencial nao basta** — foi o que a
- * emissao descobriu no mesmo dia, levando HTTP 403 do CloudFront na nona
- * cobranca e derrubando as 82 seguintes.
+ * emissao descobriu em 30/08, levando HTTP 403 do CloudFront na nona cobranca
+ * e derrubando as 82 seguintes.
  *
  * Aqui nunca tinha aparecido porque a conferencia nunca rodou com volume: ate
- * 30/08 havia UMA cobranca no gateway. Com 92 faturas em aberto sao ~276
- * requisicoes em rajada, e a rodada de amanha bateria no mesmo muro — com o
- * agravante de que esta rodada agora ESCREVE (preenche o meio de pagamento
- * que faltou), entao ser bloqueada deixa cliente sem como pagar por mais um
- * dia.
+ * 30/08 havia UMA cobranca no gateway.
+ *
+ * ─── E a pausa sozinha NAO resolve ───────────────────────────────────
+ *
+ * Medido no mesmo dia: com 5,4s entre faturas (0,555 req/s, metade do teto
+ * publicado), a rodada ainda foi bloqueada na 11a fatura, apos ~30 chamadas em
+ * ~54s. O bloqueio e do CloudFront e conta VOLUME numa janela — nao a taxa que
+ * a API publica. Por isso a pausa vem acompanhada das outras duas medidas:
+ * gastar uma chamada em vez de tres onde da, e encerrar a rodada no primeiro
+ * bloqueio em vez de bater no muro nas restantes.
+ *
+ * Por CHAMADA, e nao por fatura, porque agora as voltas custam diferente.
  */
-export const PAUSA_ENTRE_FATURAS_MS = pausaParaChamadas(CHAMADAS_POR_FATURA)
+export const PAUSA_POR_CHAMADA_MS = pausaParaChamadas(1)
 
 export interface ResultadoDaConferencia {
   tenant_id: number
@@ -108,18 +117,28 @@ export interface ResultadoDaConferencia {
    */
   completadas: number
   erros: number
+  /**
+   * A rodada parou no meio porque o gateway bloqueou por excesso.
+   *
+   * Sai no resultado, e nao so no log, pelo mesmo motivo da emissao: muda o
+   * significado dos numeros. `conferidas: 10` com este campo ligado quer dizer
+   * "10 de 92, o resto amanha"; sem ele, quer dizer "so havia 10".
+   */
+  interrompida_por_limite?: boolean
 }
 
 export async function conferirCobrancasDoTenant(
   tenantId: bigint,
   /**
    * Parametro, e nao constante lida aqui dentro, pelo mesmo motivo da emissao:
-   * teste que espera 5,4s por fatura vira teste que ninguem roda. O padrao e o
-   * que vale em producao.
+   * teste que espera segundos por fatura vira teste que ninguem roda. O padrao
+   * e o que vale em producao.
    */
-  pausaMs: number = PAUSA_ENTRE_FATURAS_MS
+  pausaMs: number = PAUSA_POR_CHAMADA_MS
 ): Promise<ResultadoDaConferencia> {
-  const base = { tenant_id: Number(tenantId), conferidas: 0, mudaram: 0, completadas: 0, erros: 0 }
+  const base: ResultadoDaConferencia = {
+    tenant_id: Number(tenantId), conferidas: 0, mudaram: 0, completadas: 0, erros: 0,
+  }
 
   const tenant = await prisma.tenants.findUnique({
     where: { id: tenantId },
@@ -149,18 +168,27 @@ export async function conferirCobrancasDoTenant(
   })
 
   for (const [i, fatura] of faturas.entries()) {
-    // Sequencial de proposito: cada volta sao tres chamadas HTTP ao gateway.
-    // Em paralelo, duzentas de uma vez batem no limite de taxa dele — e a
-    // punicao costuma ser bloqueio temporario da conta inteira, nao da chamada.
+    // Sequencial de proposito: cada volta e uma ou tres chamadas HTTP ao
+    // gateway. Em paralelo, duzentas de uma vez batem no limite dele — e a
+    // punicao e bloqueio temporario da conta inteira, nao da chamada.
     // eslint-disable-next-line no-await-in-loop
     const passo = await conferirUma(r.gateway, fatura)
     somar(base, passo)
 
-    // Depois de conferir, e nunca depois da ultima: um worker que roda de
-    // madrugada pode esperar, mas esperar sem ter proxima fatura e so somar
-    // tempo a rodada.
+    if (passo.bloqueado) {
+      base.interrompida_por_limite = true
+      logger.warn(
+        { evento: 'conferencia_interrompida', tenant_id: Number(tenantId), conferidas: base.conferidas },
+        'gateway bloqueou por excesso: rodada encerrada, o resto sai na proxima'
+      )
+      break
+    }
+
+    // A pausa e proporcional ao que a volta CUSTOU: fatura que ja tem PIX e
+    // linha gasta uma requisicao, e esperar por tres seria pagar um preco que
+    // nao foi cobrado. Nunca depois da ultima — ali so somaria tempo a rodada.
     // eslint-disable-next-line no-await-in-loop
-    if (i < faturas.length - 1) await esperar(pausaMs)
+    if (i < faturas.length - 1) await esperar(pausaMs * passo.chamadas)
   }
 
   return base
@@ -204,47 +232,92 @@ function faltaAlgumMeio(fatura: FaturaConferida, c: CobrancaNoGateway): boolean 
   )
 }
 
+/**
+ * A fatura ja sabe como ser paga?
+ *
+ * PIX e linha digitavel, e nao o link do boleto: o link vem na resposta da
+ * propria cobranca, sem chamada extra. Sao estes dois que custam uma
+ * requisicao cada, e so eles decidem se vale gasta-las.
+ */
+function jaSabeComoPagar(fatura: FaturaConferida): boolean {
+  return !!fatura.qr_code && !!fatura.linha_digitavel
+}
+
 interface PassoDaConferencia {
   status: 'igual' | 'mudou' | 'erro'
   completou: boolean
+  /** Quantas requisicoes esta volta custou — a pausa seguinte sai daqui. */
+  chamadas: number
+  /** O gateway bloqueou por excesso: insistir so alimenta o bloqueio. */
+  bloqueado: boolean
 }
 
 async function conferirUma(
   gateway: GatewayDeCobranca,
   fatura: FaturaConferida
 ): Promise<PassoDaConferencia> {
-  if (!fatura.provider_id) return { status: 'igual', completou: false }
+  if (!fatura.provider_id) {
+    return { status: 'igual', completou: false, chamadas: 0, bloqueado: false }
+  }
 
-  const r = await gateway.consultarCobranca(fatura.provider_id)
-  if (!r.ok) return { status: 'erro', completou: false }
+  // Pede o "como pagar" so quando falta. No caso comum — a fatura ja tem os
+  // dois — isto e UMA requisicao em vez de tres, e e o que decide se a rodada
+  // alcanca 92 faturas ou para na decima.
+  const comoPagar = !jaSabeComoPagar(fatura)
+  const r = await gateway.consultarCobranca(fatura.provider_id, { comoPagar })
+  const chamadas = comoPagar ? CHAMADAS_COM_COMO_PAGAR : CHAMADAS_SO_STATUS
+
+  if (!r.ok) {
+    // A falha da consulta e UMA chamada, tenha ou nao pedido o resto: as
+    // seguintes nem chegaram a sair.
+    return {
+      status: 'erro', completou: false, chamadas: CHAMADAS_SO_STATUS,
+      bloqueado: ehBloqueioDeTaxa(String(r.erro ?? '')),
+    }
+  }
 
   const mudouStatus = r.dados.status !== fatura.status
   const completar = faltaAlgumMeio(fatura, r.dados)
 
   // Nada a fazer: nem o status mudou, nem falta meio de pagamento. Sair aqui e
   // o caso comum — 200 faturas em aberto nao viram 200 escritas por dia.
-  if (!mudouStatus && !completar) return { status: 'igual', completou: false }
+  if (!mudouStatus && !completar) {
+    return { status: 'igual', completou: false, chamadas, bloqueado: false }
+  }
 
   // UMA escrita, mesmo quando as duas coisas mudaram: duas deixariam a fatura,
   // por um instante, paga e sem como pagar — e dobrariam a ida ao banco numa
   // rodada de ate 200 faturas por empresa.
   await prisma.invoices.update({
     where: { id: fatura.id },
-    data: {
-      ...(mudouStatus ? { status: r.dados.status } : {}),
-      // Data de pagamento so entra quando a cobranca virou paga E a fatura
-      // ainda nao tinha uma: sobrescrever apagaria a data que o webhook (ou a
-      // baixa manual) ja gravou com precisao maior.
-      ...(mudouStatus && r.dados.status === 'pago' ? { data_pagamento: new Date() } : {}),
-      // Preenche o que faltou SEM apagar o que ja havia — a mesma funcao que a
-      // emissao e o `sincronizar` usam, e ela e condicional campo a campo.
-      ...(completar ? camposDoMeioDePagamento(r.dados) : {}),
-      updated_at: new Date(),
-    },
+    data: oQueGravar(r.dados, { mudouStatus, completar }),
   })
 
   registrarNoLog(fatura, r.dados, { mudouStatus, completar })
-  return { status: mudouStatus ? 'mudou' : 'igual', completou: completar }
+  return {
+    status: mudouStatus ? 'mudou' : 'igual',
+    completou: completar, chamadas, bloqueado: false,
+  }
+}
+
+/**
+ * O que a escrita muda — so o que de fato mudou.
+ *
+ * Nada aqui e incondicional. `status` so entra se mudou; `data_pagamento` so
+ * quando a cobranca virou PAGA, e sobrescrever apagaria a data que o webhook
+ * ou a baixa manual gravaram com precisao maior; e o meio de pagamento so
+ * quando faltava, pela mesma funcao que a emissao e o `sincronizar` usam.
+ */
+function oQueGravar(
+  dados: CobrancaNoGateway,
+  o: { mudouStatus: boolean; completar: boolean }
+): Record<string, unknown> {
+  return {
+    ...(o.mudouStatus ? { status: dados.status } : {}),
+    ...(o.mudouStatus && dados.status === 'pago' ? { data_pagamento: new Date() } : {}),
+    ...(o.completar ? camposDoMeioDePagamento(dados) : {}),
+    updated_at: new Date(),
+  }
 }
 
 /**
@@ -325,5 +398,9 @@ export function somarConferencia(rs: ResultadoDaConferencia[]) {
     mudaram: rs.reduce((a, r) => a + r.mudaram, 0),
     completadas: rs.reduce((a, r) => a + r.completadas, 0),
     erros: rs.reduce((a, r) => a + r.erros, 0),
+    // Quantas empresas ficaram pela metade. Sem isto, o registro de execucoes
+    // mostraria "conferidas: 10" como rodada completa, e a diferenca entre
+    // "so havia 10" e "10 de 92" e justamente o que faz alguem investigar.
+    interrompidas: rs.filter((r) => r.interrompida_por_limite).length,
   }
 }

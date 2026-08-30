@@ -38,8 +38,12 @@ vi.mock('../modules/cobrancas/cobrancas.service.js', () => ({
   emitir: (...a: unknown[]) => emitirMock(...a),
 }))
 
-const { emitirCobrancasPendentes, PAUSA_ENTRE_COBRANCAS_MS, ehBloqueioDeTaxa } =
+const { emitirCobrancasPendentes, PAUSA_ENTRE_COBRANCAS_MS } =
   await import('./emissao-das-recorrentes.js')
+
+// O reconhecedor do bloqueio saiu deste worker: ele descreve o GATEWAY, e a
+// conferencia diaria precisa do mesmo. Mora em `ritmo-do-asaas.ts`.
+const { ehBloqueioDeTaxa } = await import('../services/billing/ritmo-do-asaas.js')
 
 /**
  * Pausa curta SO para medir o mecanismo. O valor de producao tem afirmacao

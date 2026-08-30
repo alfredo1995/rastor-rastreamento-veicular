@@ -210,12 +210,18 @@ class AdaptadorAsaas implements GatewayDeCobranca {
     return { ok: true, dados: await this.montarCobranca(r.data) }
   }
 
-  async consultarCobranca(chargeId: string): Promise<Resultado<CobrancaNoGateway>> {
+  async consultarCobranca(
+    chargeId: string,
+    opcoes?: { comoPagar?: boolean }
+  ): Promise<Resultado<CobrancaNoGateway>> {
     const r = await this.api.getCharge(chargeId)
     if (!r.success || !r.data?.id) {
       return { ok: false, erro: r.error ?? 'Cobranca nao encontrada no Asaas.' }
     }
-    return { ok: true, dados: await this.montarCobranca(r.data) }
+    // `comoPagar: false` corta as duas chamadas seguintes — de tres
+    // requisicoes para uma. Ver o contrato em `porta.ts` para por que isso
+    // decide se uma rodada de conferencia chega ao fim.
+    return { ok: true, dados: await this.montarCobranca(r.data, opcoes?.comoPagar !== false) }
   }
 
   async cancelarCobranca(chargeId: string): Promise<Resultado<void>> {
@@ -236,12 +242,14 @@ class AdaptadorAsaas implements GatewayDeCobranca {
    * e o link de pagamento funciona. Derrubar a emissao porque o QR Code nao
    * veio seria trocar uma cobranca incompleta por cobranca nenhuma.
    */
-  private async montarCobranca(charge: AsaasCharge): Promise<CobrancaNoGateway> {
+  private async montarCobranca(
+    charge: AsaasCharge,
+    comoPagar = true
+  ): Promise<CobrancaNoGateway> {
     const meio = ASAAS_PARA_MEIO[charge.billingType ?? 'UNDEFINED'] ?? 'indefinido'
     const id = String(charge.id)
 
-    const pix = await this.buscarPix(id, meio)
-    const linha = await this.buscarLinhaDigitavel(id, meio)
+    const { pix, linha } = await this.comoSePaga(id, meio, comoPagar)
 
     return {
       id,
@@ -254,6 +262,26 @@ class AdaptadorAsaas implements GatewayDeCobranca {
       linkBoleto: charge.bankSlipUrl ?? null,
       linhaDigitavel: linha,
       pix,
+    }
+  }
+
+  /**
+   * As duas chamadas EXTRAS, ou nenhuma.
+   *
+   * Quem pede `comoPagar: false` recebe os dois nulos — e nulo nao apaga nada,
+   * porque quem grava so escreve o que veio preenchido
+   * (`camposDoMeioDePagamento`). E a mesma regra que impede reemitir por PIX
+   * apagar o boleto de quem so paga por boleto.
+   */
+  private async comoSePaga(
+    id: string,
+    meio: MeioDePagamento,
+    comoPagar: boolean
+  ): Promise<{ pix: DadosPix | null; linha: string | null }> {
+    if (!comoPagar) return { pix: null, linha: null }
+    return {
+      pix: await this.buscarPix(id, meio),
+      linha: await this.buscarLinhaDigitavel(id, meio),
     }
   }
 
