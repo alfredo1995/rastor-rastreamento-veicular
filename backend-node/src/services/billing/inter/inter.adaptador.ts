@@ -166,6 +166,8 @@ class AdaptadorInter implements GatewayDeCobranca {
         meio: pedido.meio === 'indefinido' ? 'boleto' : pedido.meio,
         valor: pedido.valor,
         vencimento: dia(pedido.vencimento),
+        // Cobranca recem-criada nao esta paga.
+        pagoEm: null,
         linkPagamento: null, linkBoleto: null, linhaDigitavel: null, pix: null,
       },
     }
@@ -303,6 +305,11 @@ function montarCobranca(r: CobrancaInter, idPedido: string): CobrancaNoGateway {
     meio: 'boleto',
     valor: Number(c.valorNominal ?? 0),
     vencimento: c.dataVencimento ?? null,
+    // `null` de proposito: este adaptador esta `exercitado: false` no registro
+    // — nunca falou com a API real, e inventar o nome do campo de data a
+    // partir da documentacao produziria uma data errada, que e pior que data
+    // nenhuma. Quem exercitar preenche aqui.
+    pagoEm: null,
     // O Inter nao hospeda pagina de pagamento: o que ha e o PDF, buscado por
     // outro endpoint. Nulo aqui e honesto — inventar um link daria 404.
     linkPagamento: null,

@@ -125,7 +125,12 @@ async function conferirNoGateway(
     chargeId: r.dados.id,
     status: r.dados.status,
     valorPago: r.dados.status === 'pago' ? r.dados.valor : null,
-    pagoEm: null,
+    // Ate 30/08/2026 esta linha era `pagoEm: null`, e jogava fora a data que
+    // o proprio gateway acabara de informar. Quem gravava caia no relogio do
+    // momento, entao um pagamento recuperado dias depois por
+    // `conferir-cobrancas` entrava com a data de HOJE — e na virada do mes
+    // isso muda de qual mes a receita e.
+    pagoEm: r.dados.pagoEm,
     eventoOriginal,
   }
 }
@@ -152,9 +157,16 @@ async function aplicarEvento(
   const novo = STATUS_DA_FATURA[evento.status] ?? 'pendente'
   if (fatura.status === novo) return { autorizado: true, tratado: false, motivo: 'sem_mudanca' }
 
+  // `data_pagamento` acompanha o status, nos DOIS sentidos.
+  //
+  // Ate 30/08/2026 so o status era gravado: a fatura ficava "paga" sem dizer
+  // quando, e a coluna existia vazia. E no estorno o inverso — a fatura
+  // voltava a pendente carregando a data de um pagamento que foi desfeito.
+  const quandoPagou = novo === 'pago' ? (evento.pagoEm ?? new Date()) : null
+
   await prisma.invoices.update({
     where: { id: fatura.id },
-    data: { status: novo, updated_at: new Date() },
+    data: { status: novo, data_pagamento: quandoPagou, updated_at: new Date() },
   })
 
   if (evento.status === 'pago') {
@@ -167,6 +179,8 @@ async function aplicarEvento(
       pagoEm: evento.pagoEm ?? new Date(),
     })
     await reativarAposPagamento(tenantId, fatura.id)
+  } else if (fatura.status === 'pago') {
+    await estornarPagamentosDaFatura(tenantId, fatura.id, chave)
   }
 
   logger.info(
@@ -177,6 +191,43 @@ async function aplicarEvento(
     'fatura atualizada por notificacao de gateway'
   )
   return { autorizado: true, tratado: true }
+}
+
+/**
+ * Marca como estornados os pagamentos de uma fatura que DEIXOU de estar paga.
+ *
+ * ─── O que acontecia antes ────────────────────────────────────────────
+ *
+ * Medido em producao em 30/08/2026, exercitando o estorno de ponta a ponta:
+ * a notificacao `PAYMENT_RECEIVED_IN_CASH_UNDONE` devolvia a fatura para
+ * `pendente` e o pagamento continuava la, com `status: 'confirmado'`. Ficava
+ * uma fatura em aberto com um pagamento confirmado pendurado nela.
+ *
+ * O fluxo de caixa nao mente por causa disso — ele soma `invoices`, e nao
+ * `payments`. Quem mostra a linha errada e o portal do cliente e a ficha da
+ * fatura, que leem `payments`: o cliente veria "pago" numa cobranca que o
+ * gateway desfez, e ligaria para perguntar por que estao cobrando de novo.
+ *
+ * `updateMany` porque uma fatura pode ter mais de um pagamento (parcial, ou
+ * reentrega que criou dois): estornar so o ultimo deixaria os outros de pe.
+ * Restrito ao provedor que notificou — baixa MANUAL nao e desfeita por
+ * notificacao de gateway, ela e ato de uma pessoa e se desfaz na tela.
+ */
+async function estornarPagamentosDaFatura(
+  tenantId: bigint,
+  invoiceId: bigint,
+  provider: string
+): Promise<void> {
+  const r = await prisma.payments.updateMany({
+    where: { tenant_id: tenantId, invoice_id: invoiceId, provider, status: 'confirmado' },
+    data: { status: 'estornado' },
+  })
+  if (r.count) {
+    logger.info(
+      { evento: 'pagamento_estornado', tenant_id: String(tenantId), invoice_id: String(invoiceId), quantos: r.count },
+      'pagamentos marcados como estornados porque a fatura deixou de estar paga'
+    )
+  }
 }
 
 interface PagamentoDeGateway {

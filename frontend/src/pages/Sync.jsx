@@ -456,7 +456,38 @@ export default function Sync() {
               Sincronizado em: {new Date(syncResult.synced_at).toLocaleString('pt-BR')}
             </div>
           )}
-          {syncResult.results && Object.entries(syncResult.results).map(([key, r]) => (
+          {/*
+            As FALHAS vem antes de tudo, e com o motivo.
+
+            Ate 30/08/2026 `results.falhas` caia no laco generico abaixo: como
+            e um ARRAY, `r.label` era undefined e `r.total` tambem, entao a
+            tela imprimia a linha "falhas / Total: 0" — indistinguivel de uma
+            etapa que rodou e nao trouxe nada. O motivo (por exemplo
+            "HTTP 401: Unauthorized") nunca chegava a quem estava justamente
+            investigando por que o mapa nao atualiza.
+          */}
+          {Array.isArray(syncResult.results?.falhas) && syncResult.results.falhas.length > 0 && (
+            <div style={{
+              background: 'var(--color-red-light, rgba(255,59,48,.08))',
+              border: '1px solid var(--color-red, #ff3b30)',
+              borderRadius: 8, padding: 12, marginBottom: 12,
+            }}>
+              <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 6 }}>
+                {syncResult.results.falhas.length === 1
+                  ? 'Uma etapa nao trouxe dado'
+                  : `${syncResult.results.falhas.length} etapas nao trouxeram dado`}
+              </div>
+              {syncResult.results.falhas.map((f, i) => (
+                <div key={i} style={{ fontSize: 13, marginTop: 4 }}>
+                  <strong>{f.etapa}</strong>: {f.motivo}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {syncResult.results && Object.entries(syncResult.results)
+            .filter(([key]) => key !== 'falhas')
+            .map(([key, r]) => (
             <div key={key} style={{
               display: 'flex', justifyContent: 'space-between', alignItems: 'center',
               padding: '10px 0', borderBottom: '1px solid var(--color-separator)',
@@ -464,7 +495,9 @@ export default function Sync() {
               <div>
                 <div style={{ fontWeight: 500, fontSize: 14 }}>{r.label || key}</div>
                 <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
-                  Total: {r.total || 0}
+                  {r.status === 'error'
+                    ? <span style={{ color: 'var(--color-red, #ff3b30)' }}>{r.message}</span>
+                    : <>Total: {r.total || 0}</>}
                 </div>
               </div>
               <div style={{ textAlign: 'right' }}>

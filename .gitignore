@@ -9,6 +9,16 @@
 .env
 .env.backup
 .env.production
+# Qualquer variante de .env, e nao so as tres nomeadas acima.
+#
+# Em 30/08/2026 um `.env.bak-producao` — criado ao trocar o banco de destino da
+# suite, e contendo a senha do PostgreSQL de producao — apareceu no `git status`
+# pronto para ser commitado. As regras nomeadas uma a uma nao cobrem o nome que
+# alguem inventa na hora; o padrao cobre.
+.env.*
+!.env.example
+!.env.docker.example
+!.env.production.example
 /.fleet
 /.idea
 /.nova

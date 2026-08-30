@@ -431,6 +431,11 @@ function montarCobranca(p: PagamentoMp, meioPedido: MeioDePagamento): CobrancaNo
     valor: Number(p.transaction_amount ?? 0),
     // O MP devolve ISO com fuso; a porta quer so o dia.
     vencimento: p.date_of_expiration?.slice(0, 10) ?? null,
+    // `null` de proposito: este adaptador esta `exercitado: false` no registro
+    // — nunca falou com a API real, e inventar o nome do campo de data a
+    // partir da documentacao produziria uma data errada, que e pior que data
+    // nenhuma. Quem exercitar preenche aqui.
+    pagoEm: null,
     ...linksDoPagamento(p),
     linhaDigitavel: p.barcode?.content ?? null,
     pix: pixDoPagamento(p),

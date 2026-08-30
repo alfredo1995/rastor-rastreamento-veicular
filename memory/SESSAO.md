@@ -4,6 +4,64 @@ description: Estado da conversa, mudancas recentes, proximos passos pendentes. A
 type: project
 ---
 
+# Sessao 2026-08-30 - tres defeitos que se pareciam com "esta tudo bem"
+
+O pedido era "continua o check-list, o sistema precisa ficar pronto hoje". Medi
+producao antes de mexer em nada, e os tres achados do dia tem a MESMA forma:
+nenhum tinha sintoma. Nada estava vermelho.
+
+## O padrao, que vale alem destes tres
+
+**Verificacao alimentada pelo processo vigiado e cega por construcao.**
+`sync-cadastros` carimbava `tenants.ultima_sync` de forma incondicional, e a
+verificacao CRITICA `sincronizacao_atrasada` media esse carimbo. Com a
+plataforma recusando a credencial (401), nenhuma etapa rodava, o carimbo
+avancava, e o vigia dizia OK — **42 horas com o mapa congelado e todo alarme
+verde**. Virou memoria propria: `vigia-que-mede-o-proprio-carimbo`.
+
+O irmao disso, na mesma funcao: **"nao veio" e "veio vazio" produziam o mesmo
+resultado**. `listar()` devolvia `null` em qualquer falha e quem chamava
+escrevia `if (lista) { ... }` — o 401 pulava o bloco inteiro sem registrar
+nada, e o relatorio saia `0 registros, 0 falhas`, indistinguivel de "a
+plataforma nao tem cadastro". Retorno que nao carrega o motivo empurra quem
+chama a engolir o erro.
+
+## Testar o endereco nao testa o remetente
+
+O webhook do Asaas estava `enabled: false, interrupted: true`. A vistoria de
+28/08 dava a protecao dele como provada — e estava, mas provando com um POST
+feito por MIM ao endpoint. **Isso nao prova que o gateway esta configurado para
+chamar.** Um cliente podia pagar e o RASTOR nunca ficaria sabendo.
+
+Perguntar a API do provedor (`GET /webhooks`) respondeu em um segundo o que
+nenhuma leitura de codigo responderia. **Quando a integracao e com terceiro, o
+estado da configuracao mora LA, e se pergunta a ele.**
+
+## O que o exercicio de ponta a ponta encontrou sozinho
+
+Exercitar o pagamento de verdade (`receiveInCash` + `undoReceivedInCash` sobre
+a cobranca de teste de R$ 5,00, com autorizacao do dono) achou dois defeitos
+que nenhuma leitura tinha achado:
+
+- `conferirNoGateway` devolvia `pagoEm: null` FIXO — consultava o gateway, que
+  informa a data, e descartava. Como `conferir-cobrancas` existe justamente
+  para recuperar webhook perdido dias depois, o pagamento entrava com a data de
+  HOJE, na competencia errada.
+- o estorno devolvia a fatura para `pendente` e deixava a linha de `payments`
+  como `confirmado`.
+
+**Regra:** o caminho inverso (estorno, cancelamento, desfazimento) quase nunca
+e exercitado, e e onde o estado fica meio revertido.
+
+## O que ficou com o dono
+
+- **Senha da TrackMax** — 401 confirmado testando direto contra
+  `sistema.trackmax.com.br`. Sem ela o mapa nao volta.
+- **Chave do Asaas exposta** — medida como AINDA VALIDA (respondeu 200).
+- **PIX** — 0 chaves, `documentation` e `bankAccountInfo` PENDING.
+- **Preco real** — as 96 faturas carregam preco SIMULADO em 28/08 (multiplos
+  exatos de 79,90 / 69,90 / 54,90 / 44,90), endereçado a clientes reais.
+
 # Sessao 2026-08-28 (parte 11) - o aceite de ponta a ponta
 
 Dois dias de teste viraram uma tarde. **17 de 18 itens passaram**; o unico que

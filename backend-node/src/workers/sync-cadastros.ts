@@ -64,12 +64,28 @@ export async function sincronizarCadastrosDoTenant(tenantId: number): Promise<Re
 
     const cadastros = await sincronizarCadastros(traccar, tenantId)
 
-    // `ultima_sync` e o que a tela de Sincronizacao mostra. Gravar aqui faz o
-    // painel refletir a rodada automatica, e nao so o ultimo clique.
-    await prisma.tenants.update({
-      where: { id: BigInt(tenantId) },
-      data: { ultima_sync: new Date(), updated_at: new Date() },
-    })
+    // `ultima_sync` e o que a tela de Sincronizacao mostra, e e TAMBEM o que a
+    // verificacao critica `sincronizacao_atrasada` do vigia mede.
+    //
+    // ─── Por que a condicao ───────────────────────────────────────────
+    //
+    // Ate 30/08/2026 esta gravacao era incondicional. Com a credencial da
+    // plataforma recusada (HTTP 401), NENHUMA etapa rodava e mesmo assim o
+    // marcador avancava: o vigia via "sincronizou ha 3h" e dizia OK enquanto
+    // a APOLLOSAT estava ha 42 horas sem uma posicao nova. A verificacao
+    // critica ficava verde por construcao — ela media o carimbo, e o carimbo
+    // era posto por quem nao tinha sincronizado nada.
+    //
+    // Marcar so quando ALGUMA etapa chegou ao fim faz o carimbo voltar a
+    // significar o que o nome dele promete. Rodada parcial continua marcando:
+    // a plataforma pode legitimamente nao expor geocercas, e exigir as quatro
+    // etapas faria o alarme tocar para quem esta bem.
+    if (cadastros.etapas_ok > 0) {
+      await prisma.tenants.update({
+        where: { id: BigInt(tenantId) },
+        data: { ultima_sync: new Date(), updated_at: new Date() },
+      })
+    }
 
     return { tenant_id: tenantId, cadastros, sem_integracao: false }
   } catch (e) {

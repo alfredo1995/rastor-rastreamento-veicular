@@ -30,6 +30,7 @@
  */
 
 import { logger } from '../../utils/logger.js'
+import { motivoDaFalha, type HttpClientResult } from '../../services/http-client.js'
 import type { TraccarService } from '../../services/tracking/traccar-service.js'
 import { gravarClientes, gravarDispositivos, gravarGeocercas } from './sync.routes.js'
 import { sincronizarModelos } from '../device-models/device-models.service.js'
@@ -55,6 +56,16 @@ export interface ResultadoDosCadastros {
   documentos_em_conflito: number
   /** Etapas que falharam, com o motivo. Uma etapa nao derruba as outras. */
   falhas: Array<{ etapa: string; motivo: string }>
+  /**
+   * Quantas etapas chegaram ao fim.
+   *
+   * Existe para separar "a plataforma nao tem nada" de "a plataforma nao
+   * respondeu": as duas produzem zero em todos os contadores, e sem este
+   * numero quem le o resultado nao consegue distinguir uma da outra. E o
+   * `sync-cadastros` usa exatamente isto para decidir se atualiza
+   * `ultima_sync` — ver o comentario la.
+   */
+  etapas_ok: number
 }
 
 function vazio(): ResultadoDosCadastros {
@@ -70,6 +81,7 @@ function vazio(): ResultadoDosCadastros {
     veiculos_placa_em_conflito: 0,
     documentos_em_conflito: 0,
     falhas: [],
+    etapas_ok: 0,
   }
 }
 
@@ -87,7 +99,9 @@ async function etapa<T>(
   fn: () => Promise<T>
 ): Promise<T | null> {
   try {
-    return await fn()
+    const r = await fn()
+    resultado.etapas_ok += 1
+    return r
   } catch (e) {
     const motivo = e instanceof Error ? e.message : String(e)
     resultado.falhas.push({ etapa: nome, motivo })
@@ -96,13 +110,64 @@ async function etapa<T>(
   }
 }
 
-/** Lista da plataforma, ou null quando a resposta nao veio utilizavel. */
+/**
+ * Registra a etapa que nem chegou a rodar, porque a lista nao veio.
+ *
+ * ─── O defeito que isto existe para impedir ───────────────────────────
+ *
+ * Ate 30/08/2026 `listar` devolvia `null` em QUALQUER falha e quem chamava
+ * escrevia `if (lista) { await etapa(...) }`. Uma resposta HTTP 401 pulava o
+ * bloco inteiro sem registrar nada: o resultado saia com zero em todos os
+ * contadores, `falhas: []` e `etapas_com_falha: 0`.
+ *
+ * Isso e indistinguivel de "a plataforma nao tem nada cadastrado" — e foi
+ * exatamente assim que a APOLLOSAT passou 42 horas com o mapa congelado em
+ * 28/08 16:32 enquanto TODA verificacao do vigia dizia OK. Pior: como
+ * `sync-cadastros` atualizava `ultima_sync` mesmo assim, a verificacao
+ * CRITICA `sincronizacao_atrasada` ficava verde por construcao.
+ *
+ * Uma etapa que nao rodou e uma etapa que FALHOU. O motivo vem de
+ * `motivoDaFalha`, que le o corpo da resposta em vez de imprimir so o codigo
+ * — quem for investigar precisa saber se foi credencial, permissao ou rede.
+ */
+function naoVeio(nome: string, resultado: ResultadoDosCadastros, motivo: string): void {
+  resultado.falhas.push({ etapa: nome, motivo })
+  logger.warn({ etapa: nome, motivo }, 'sincronizacao de cadastros: a lista nao veio')
+}
+
+/**
+ * O que a plataforma devolveu, ou o MOTIVO de nao ter devolvido.
+ *
+ * Nao e `| null` de proposito: `null` obrigava quem chama a inventar um
+ * motivo, e na pratica fazia o chamador simplesmente pular a etapa em
+ * silencio. Com o motivo dentro do retorno, esquecer de trata-lo passa a ser
+ * visivel — ver `naoVeio`.
+ */
+type Listagem =
+  | { veio: true; itens: Array<Record<string, unknown>> }
+  | { veio: false; motivo: string }
+
 async function listar(
-  chamada: () => Promise<{ success: boolean; data: unknown }>
-): Promise<Array<Record<string, unknown>> | null> {
+  // `HttpClientResult`, e nao um tipo estrutural inventado aqui: e o que o
+  // `TraccarService` realmente devolve, e usar o tipo de verdade dispensa o
+  // `as never` que a primeira versao precisou para chamar `motivoDaFalha`.
+  // Um `as never` num ponto assim e o mesmo pedido para o compilador parar de
+  // olhar que escondeu o defeito da v6.8.34 por um dia inteiro.
+  chamada: () => Promise<HttpClientResult>
+): Promise<Listagem> {
   const r = await chamada()
-  if (!r.success || !Array.isArray(r.data)) return null
-  return r.data as Array<Record<string, unknown>>
+  if (!r.success) {
+    const codigo = r.http_code ? `HTTP ${r.http_code}` : 'sem resposta'
+    const detalhe = motivoDaFalha(r)
+    return { veio: false, motivo: detalhe && detalhe !== codigo ? `${codigo}: ${detalhe}` : codigo }
+  }
+  // Respondeu 2xx com algo que nao e lista. Nao e "vazio": e formato
+  // inesperado, e trata-lo como vazio apagaria os cadastros daqui na
+  // comparacao seguinte.
+  if (!Array.isArray(r.data)) {
+    return { veio: false, motivo: 'a plataforma respondeu, mas o corpo nao e uma lista' }
+  }
+  return { veio: true, itens: r.data as Array<Record<string, unknown>> }
 }
 
 /**
@@ -121,47 +186,71 @@ export async function sincronizarCadastros(
   const resultado = vazio()
 
   const grupos = await listar(() => traccar.getGroups())
-  if (grupos) {
+  if (grupos.veio) {
+    const itens = grupos.itens
     await etapa('clientes', resultado, async () => {
-      const c = await gravarClientes(grupos, tid)
-      resultado.clientes = { total: grupos.length, criados: c.criados, atualizados: c.atualizados }
+      const c = await gravarClientes(itens, tid)
+      resultado.clientes = { total: itens.length, criados: c.criados, atualizados: c.atualizados }
       resultado.documentos_em_conflito = c.documentos_em_conflito
     })
-  }
+  } else naoVeio('clientes', resultado, grupos.motivo)
 
   const cercas = await listar(() => traccar.getGeofences())
-  if (cercas) {
+  if (cercas.veio) {
+    const itens = cercas.itens
     await etapa('geocercas', resultado, async () => {
-      const g = await gravarGeocercas(cercas, tid)
+      const g = await gravarGeocercas(itens, tid)
       resultado.geocercas = {
-        total: cercas.length, criadas: g.criadas, atualizadas: g.atualizadas, ignoradas: g.ignoradas,
+        total: itens.length, criadas: g.criadas, atualizadas: g.atualizadas, ignoradas: g.ignoradas,
       }
     })
-  }
+  } else naoVeio('geocercas', resultado, cercas.motivo)
 
-  const aparelhos = await listar(() => traccar.getAllDevices())
-  if (aparelhos) {
-    await etapa('modelos', resultado, async () => {
-      const m = await sincronizarModelos(aparelhos, tenantId)
-      resultado.modelos = {
-        total: m.modelos_na_plataforma, criados: m.criados, atualizados: m.atualizados,
-      }
-    })
-
-    await etapa('aparelhos', resultado, async () => {
-      const d = await gravarDispositivos(aparelhos, tid)
-      resultado.veiculos = {
-        total: aparelhos.length, criados: d.veiculos_criados, atualizados: d.veiculos_atualizados,
-      }
-      resultado.rastreadores = {
-        criados: d.rastreadores_criados, atualizados: d.rastreadores_atualizados,
-      }
-      resultado.chips = { criados: d.chips_criados, atualizados: d.chips_atualizados }
-      resultado.montagens = { criadas: d.montagens_criadas, atualizadas: d.montagens_atualizadas }
-      resultado.chips_linha_em_conflito = d.chips_linha_em_conflito
-      resultado.veiculos_placa_em_conflito = d.veiculos_placa_em_conflito
-    })
-  }
+  await sincronizarAparelhos(traccar, tenantId, tid, resultado)
 
   return resultado
+}
+
+/**
+ * Modelos e aparelhos, que saem da MESMA lista.
+ *
+ * Separado por dois motivos: a lista alimenta duas etapas, e a ordem entre
+ * elas importa (ver o cabecalho de `sincronizarCadastros`).
+ */
+async function sincronizarAparelhos(
+  traccar: TraccarService,
+  tenantId: number,
+  tid: bigint,
+  resultado: ResultadoDosCadastros
+): Promise<void> {
+  const aparelhos = await listar(() => traccar.getAllDevices())
+  if (!aparelhos.veio) {
+    // As DUAS etapas dependem desta lista. Registrar so uma faria o resultado
+    // parecer meio bem-sucedido quando nenhuma das duas chegou a rodar.
+    naoVeio('modelos', resultado, aparelhos.motivo)
+    naoVeio('aparelhos', resultado, aparelhos.motivo)
+    return
+  }
+
+  const itens = aparelhos.itens
+  await etapa('modelos', resultado, async () => {
+    const m = await sincronizarModelos(itens, tenantId)
+    resultado.modelos = {
+      total: m.modelos_na_plataforma, criados: m.criados, atualizados: m.atualizados,
+    }
+  })
+
+  await etapa('aparelhos', resultado, async () => {
+    const d = await gravarDispositivos(itens, tid)
+    resultado.veiculos = {
+      total: itens.length, criados: d.veiculos_criados, atualizados: d.veiculos_atualizados,
+    }
+    resultado.rastreadores = {
+      criados: d.rastreadores_criados, atualizados: d.rastreadores_atualizados,
+    }
+    resultado.chips = { criados: d.chips_criados, atualizados: d.chips_atualizados }
+    resultado.montagens = { criadas: d.montagens_criadas, atualizadas: d.montagens_atualizadas }
+    resultado.chips_linha_em_conflito = d.chips_linha_em_conflito
+    resultado.veiculos_placa_em_conflito = d.veiculos_placa_em_conflito
+  })
 }

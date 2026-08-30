@@ -423,6 +423,122 @@ exercitariam a mesma tela tres vezes.
 
 ## Historico de Versoes
 
+### v6.8.37 (2026-08-30) - A sincronizacao que falhava calada, e o webhook que estava desligado
+
+Tres defeitos achados MEDINDO producao no dia do aceite, e nenhum deles tinha
+sintoma: os tres se pareciam com "esta tudo bem".
+
+**1. A PLATAFORMA RECUSAVA A CREDENCIAL HA 42 HORAS, E TODO ALARME ESTAVA VERDE**
+
+- `sync-posicoes` falhava a cada 2 minutos com **HTTP 401** desde 28/08 as 16:32.
+  Ultima posicao gravada: aquele instante. **O mapa do RASTOR passou dois dias
+  mostrando sexta-feira** — numa empresa de rastreamento, e no dia em que a regua
+  ia mandar "ultimo aviso antes da suspensao do rastreamento" para 52 clientes.
+
+- **O que escondeu foi o `sync-cadastros`.** Ele rodou, levou 32 segundos e
+  relatou `0 clientes, 0 veiculos, 0 falhas` — **`etapas_com_falha: 0`**. A causa
+  em `sync.cadastros.ts`:
+
+      const grupos = await listar(() => traccar.getGroups())
+      if (grupos) { await etapa('clientes', ...) }   // 401 -> null -> pulado
+
+  `listar` devolvia `null` em QUALQUER falha e o chamador pulava o bloco inteiro
+  **sem registrar nada**. E "a plataforma nao tem cadastro nenhum" produz
+  exatamente o mesmo resultado.
+
+- **Pior: `ultima_sync` era carimbado assim mesmo.** A verificacao CRITICA
+  `sincronizacao_atrasada` mede esse carimbo — entao ela era posta por quem nao
+  tinha sincronizado nada, e ficava verde **por construcao**. Alarme que nao pode
+  disparar e pior que alarme que nao existe, porque parece cobertura.
+
+- **A correcao separa RECUSA de AUSENCIA.** `listar` passou a devolver o motivo
+  junto (`HTTP 401: Unauthorized`, lido do corpo por `motivoDaFalha`), a lista que
+  nao veio virou FALHA registrada, e `ultima_sync` so avanca quando alguma etapa
+  chegou ao fim. Rodada PARCIAL continua carimbando: a plataforma pode nao expor
+  geocerca, e exigir as quatro faria o alarme tocar para quem esta bem.
+
+- `sync.cadastros.ts` **nao tinha teste nenhum** — o caminho que falhou em
+  silencio nunca teve cobertura. Sao 4 agora; com o defeito replantado, 3
+  reprovam. O quarto e o que impede alarme falso: lista VAZIA legitima nao e
+  acusada, e por isso ele continua passando com o defeito de volta.
+
+**2. O WEBHOOK DO ASAAS ESTAVA DESLIGADO, E O PAGAMENTO NUNCA CHEGARIA**
+
+- Perguntado a API do proprio Asaas, em vez de deduzido:
+  `enabled: false, interrupted: true`. O endereco estava certo e o endpoint
+  respondia 200 — o Asaas e que tinha desistido de entregar em algum momento e
+  ficado desligado desde entao.
+
+- **O efeito e o pior possivel numa cobranca:** o cliente paga, o RASTOR nao fica
+  sabendo, a fatura segue pendente para sempre e a regua continua perseguindo
+  quem ja pagou. Nada quebra em lugar nenhum.
+
+- A vistoria de 28/08 dava o webhook como "protecao provada, falta o caminho
+  feliz" — a protecao foi exercitada mandando um POST ao endpoint, **o que nao
+  prova que o Asaas esta configurado para chamar**. Testar o endereco nao testa
+  o remetente.
+
+- Religado e **exercitado de ponta a ponta**, com autorizacao do dono, sobre a
+  cobranca de teste de R$ 5,00: `receiveInCash` no Asaas -> notificacao entregue
+  pelos servidores deles (`User-Agent: Asaas_Prod/3.0`, IP 54.94.183.101) ->
+  RASTOR consultou, confirmou, deu baixa e gravou o pagamento. Depois
+  `undoReceivedInCash`, e a fatura voltou a pendente pelo evento
+  `PAYMENT_RECEIVED_IN_CASH_UNDONE`. Nenhum dinheiro se moveu.
+
+**3. A DATA DO PAGAMENTO ERA JOGADA FORA, E ISSO MUDA O MES DA RECEITA**
+
+- `conferirNoGateway` devolvia **`pagoEm: null` fixo**: consultava o gateway, que
+  informa a data, e descartava. Quem gravava caia no `new Date()` do momento.
+
+- Enquanto o webhook chega na hora, quase nao aparece. O caminho que expoe e o
+  outro: **`conferir-cobrancas` roda todo dia as 07:00 justamente para recuperar
+  notificacao PERDIDA**, e ali o pagamento pode ter acontecido dias antes.
+  Registrado com a data de hoje, ele entra na competencia errada.
+
+- `CobrancaNoGateway` nem tinha campo para isso. Entrou `pagoEm`, **obrigatorio e
+  nao opcional de proposito**: gateway novo que esqueca de preencher nao compila,
+  em vez de datar tudo como hoje em silencio. O compilador apontou SETE pontos de
+  construcao, tres a mais do que eu tinha achado lendo. Os quatro gateways
+  `exercitado: false` declaram `null` **com o motivo escrito** — inventar o nome
+  do campo a partir da documentacao produziria data errada, que e pior que data
+  nenhuma.
+
+- **E `invoices.data_pagamento` nunca era gravado pelo caminho do gateway.** A
+  coluna existia; o update so mexia em `status`. A fatura ficava "paga" sem dizer
+  quando. Agora acompanha o status nos DOIS sentidos.
+
+- **O estorno deixava o pagamento de pe** — visto ao exercitar o desfazimento:
+  a fatura voltava a `pendente` e a linha de `payments` continuava
+  `confirmado`. O fluxo de caixa nao mente por isso (ele soma `invoices`), mas o
+  portal do cliente e a ficha da fatura leem `payments`: o cliente veria "pago"
+  numa cobranca que o gateway desfez.
+
+**O ERRO QUE EU COMETI NO CAMINHO, E QUE CUSTOU DADO DE PRODUCAO**
+
+- **Rodei a suite de testes contra o banco de PRODUCAO, duas vezes.** O `.env`
+  local apontava para a producao por um tunel SSH e eu presumi que fosse um
+  banco de desenvolvimento. A suite zerou `dunning_steps` (24 passos) e
+  `plan_vehicle` (501 linhas, 393 delas o preco por placa da empresa 2).
+
+- **O sintoma apareceu como outra coisa:** a regua rodou as 09:00 e relatou
+  `avaliadas: 0, passos: 0`, contra 96 que a simulacao previa uma hora antes.
+  Sem os passos, ela nao tinha o que executar.
+
+- Restaurado do backup automatico das 03:15, anterior ao estrago, extraindo
+  **so as duas tabelas** — nada foi regerado. Conferido depois: os tres passos
+  de bloqueio voltaram com `ativo=0` (a suspensao continua desarmada) e as 393
+  placas somam os mesmos R$ 22.060,70/mes.
+
+- **A licao operacional:** conferir o DESTINO antes de rodar, e nao depois de
+  estranhar o resultado. E `.gitignore` passou a cobrir `.env.*` — o
+  `.env.bak-producao` que criei no meio disso, com a senha do banco, apareceu
+  no `git status` pronto para ser commitado.
+
+- Lint: 0 erros, 207 avisos (no teto, com `sincronizarCadastros` dividida em
+  vez de o teto subir). Testes dos modulos tocados, contra banco isolado:
+  sync 13 arquivos/178 testes, webhooks+cobranca 133, config 62 — todos verdes,
+  e as tres guardas novas exercitadas contra o defeito replantado.
+
 ### v6.8.36 (2026-08-28) - O sistema comeca a faturar, e a regua cobra sem cortar
 
 O check-list da vistoria FECHOU. O RASTOR emitiu as primeiras faturas da historia

@@ -233,6 +233,7 @@ class AdaptadorAsaas implements GatewayDeCobranca {
       meio,
       valor: Number(charge.value ?? 0),
       vencimento: charge.dueDate ?? null,
+      pagoEm: dataDoPagamento(charge as unknown as Record<string, unknown>),
       linkPagamento: charge.invoiceUrl ?? null,
       linkBoleto: charge.bankSlipUrl ?? null,
       linhaDigitavel: linha,

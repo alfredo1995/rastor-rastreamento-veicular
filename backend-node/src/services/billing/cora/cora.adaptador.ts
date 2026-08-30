@@ -350,6 +350,11 @@ function montarCobranca(f: FaturaCora, meioPedido: MeioDePagamento): CobrancaNoG
     meio: meioPedido === 'indefinido' ? 'boleto' : meioPedido,
     valor: emReais(Number(f.total_amount ?? 0)),
     vencimento: f.payment_terms?.due_date ?? null,
+    // `null` de proposito: este adaptador esta `exercitado: false` no
+    // registro — nunca falou com a API real, e inventar o nome do campo de
+    // data a partir da documentacao produziria uma data errada, que e pior
+    // que data nenhuma. Quem exercitar preenche aqui.
+    pagoEm: null,
     ...boletoDaFatura(f),
     pix: pixDaFatura(f),
   }

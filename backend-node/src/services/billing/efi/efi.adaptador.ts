@@ -213,6 +213,8 @@ class AdaptadorEfi implements GatewayDeCobranca {
         meio: 'boleto',
         valor: emReais(daParcela),
         vencimento: dia(pedido.vencimento),
+        // Cobranca recem-criada nao esta paga.
+        pagoEm: null,
         linkPagamento: carne.link ?? null,
         linkBoleto: carne.pdf?.carnet ?? null,
         linhaDigitavel: null,
@@ -252,6 +254,11 @@ class AdaptadorEfi implements GatewayDeCobranca {
       meio: c.payment === 'banking_billet' ? 'boleto' : meioPedido,
       valor: emReais(Number(c.total ?? 0)),
       vencimento: c.expire_at ?? null,
+      // `null` de proposito: este adaptador esta `exercitado: false` no
+      // registro — nunca falou com a API real, e inventar o nome do campo de
+      // data a partir da documentacao produziria uma data errada, que e pior
+      // que data nenhuma. Quem exercitar preenche aqui.
+      pagoEm: null,
       ...linksDaCobranca(c),
       linhaDigitavel: c.barcode ?? null,
       pix: pixDaResposta(c),

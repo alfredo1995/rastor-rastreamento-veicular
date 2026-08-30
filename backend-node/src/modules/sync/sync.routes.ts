@@ -6,6 +6,7 @@ import { requireTenant } from '../../middleware/tenant.js'
 import { requireProfile } from '../../middleware/profile.js'
 import { success, errors } from '../../core/response.js'
 import { TraccarClientFactory } from '../../services/tracking/traccar-client-factory.js'
+import { motivoDaFalha } from '../../services/http-client.js'
 import {
   combinaComTermo,
   dadosDoDispositivo,
@@ -803,26 +804,53 @@ syncRouter.post('/sync/execute', async (req, res, next) => {
     // Este clique continua existindo para quem quer ver o mapa atualizar
     // agora, sem esperar o proximo tick.
     const posRes = await traccar.getPositions()
+    let posicoesVieram = false
     if (posRes.success && Array.isArray(posRes.data)) {
       try {
         const r = await gravarPosicoes(posRes.data as Array<Record<string, unknown>>, tid_bn)
         results.positions = {
           total: r.recebidas, synced: r.gravadas, sem_veiculo: r.sem_veiculo, label: 'Posicoes',
         }
+        posicoesVieram = true
       } catch (err) {
         results.positions = { status: 'error', message: err instanceof Error ? err.message : String(err) }
       }
+    } else {
+      // Nao veio lista de posicoes. Antes isto nao aparecia em lugar nenhum:
+      // a resposta simplesmente nao trazia a linha, o que se le como "nao
+      // havia posicao nova" — e nao como "a plataforma recusou".
+      results.positions = { status: 'error', message: motivoDaFalha(posRes), label: 'Posicoes' }
     }
 
-    await prisma.tenants.update({
-      where: { id: tid_bn },
-      data: { ultima_sync: new Date(), updated_at: new Date() },
-    })
+    // ─── O carimbo e a mensagem so valem se algo ACONTECEU ──────────────
+    //
+    // Ate 30/08/2026 as duas linhas abaixo eram incondicionais: com a
+    // plataforma recusando a credencial (HTTP 401), esta rota respondia
+    // "Sincronizacao concluida." com `synced_at` de agora e carimbava
+    // `ultima_sync`. Quem clicou viu sucesso, nada tinha vindo, e a
+    // verificacao CRITICA do vigia — que mede esse carimbo — ficava verde
+    // por mais 26 horas.
+    //
+    // E o clique e pior que o job nisso: o job so engana o vigia, o clique
+    // engana uma PESSOA que estava justamente investigando.
+    const algoVeio = c.etapas_ok > 0 || posicoesVieram
+
+    if (algoVeio) {
+      await prisma.tenants.update({
+        where: { id: tid_bn },
+        data: { ultima_sync: new Date(), updated_at: new Date() },
+      })
+    }
 
     success(res, {
-      message: 'Sincronizacao concluida.',
+      message: algoVeio
+        ? 'Sincronizacao concluida.'
+        : 'A plataforma nao respondeu nada. Nenhum dado foi trazido — veja `falhas` para o motivo.',
+      ok: algoVeio,
       results,
-      synced_at: new Date().toISOString().replace('T', ' ').slice(0, 19),
+      // `null` quando nada veio: uma data aqui seria lida como "sincronizou
+      // agora", que e exatamente o oposto do que aconteceu.
+      synced_at: algoVeio ? new Date().toISOString().replace('T', ' ').slice(0, 19) : null,
     })
   } catch (e) { next(e) }
 })

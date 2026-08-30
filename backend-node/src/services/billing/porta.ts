@@ -97,6 +97,21 @@ export interface CobrancaNoGateway {
   valor: number
   /** AAAA-MM-DD. */
   vencimento: string | null
+  /**
+   * Quando o gateway diz que a cobranca foi paga. `null` quando nao foi.
+   *
+   * ─── Por que a consulta precisa carregar isto ─────────────────────
+   *
+   * O webhook traz a data no corpo, mas a consulta e o UNICO caminho de
+   * `conferir-cobrancas`, o worker que roda todo dia as 07:00 para recuperar
+   * notificacao perdida. Sem este campo ele so sabe "esta pago", e quem
+   * grava cai no relogio do momento: um pagamento de sexta entra como de
+   * hoje, e no dia 1o do mes isso joga a receita para o mes errado.
+   *
+   * Obrigatorio, e nao opcional, de proposito: gateway novo que esqueca de
+   * preencher nao compila, em vez de silenciosamente datar tudo como hoje.
+   */
+  pagoEm: Date | null
   /** Pagina de pagamento hospedada pelo gateway. */
   linkPagamento: string | null
   linkBoleto: string | null
