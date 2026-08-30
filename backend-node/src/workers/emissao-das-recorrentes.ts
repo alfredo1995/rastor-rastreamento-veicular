@@ -67,6 +67,34 @@ export interface ResultadoDaEmissao {
 const MAXIMO_POR_RODADA = 50
 
 /**
+ * Pausa entre uma cobranca e a seguinte.
+ *
+ * ─── O defeito que isto corrige, medido em 30/08/2026 ────────────────
+ *
+ * O laco abaixo ja era sequencial de proposito, com o comentario "o gateway
+ * limita requisicoes por minuto". **Sequencial nao bastava.** Cada emissao sao
+ * ate quatro idas ao Asaas (garantir pagador, criar cobranca, buscar PIX,
+ * buscar linha digitavel), e sem pausa elas saem tao rapido quanto a rede
+ * permite.
+ *
+ * Emitindo em producao, a nona cobranca levou **HTTP 403 do CloudFront** — o
+ * WAF do Asaas, e nao a API: `Request blocked`. As 82 restantes falharam
+ * todas. O bloqueio se soltou sozinho em menos de um minuto, o que confirma
+ * que era limite de taxa e nao credencial.
+ *
+ * O detalhe que engana: o erro NAO se parece com excesso. Vem em HTML, sem o
+ * corpo `{errors:[...]}` que o Asaas usa, e quem le "403" pensa em permissao —
+ * vai conferir a chave, que esta certa.
+ *
+ * 1,5s por cobranca poe uma rodada cheia (50) em ~2 minutos, o que e barato
+ * para um job que roda uma vez por dia — e caro so para quem tenta emitir
+ * centenas de uma vez, que e exatamente o caso que derruba.
+ */
+const PAUSA_ENTRE_COBRANCAS_MS = 1500
+
+const esperar = (ms: number) => new Promise((r) => { setTimeout(r, ms) })
+
+/**
  * Emite a cobranca das faturas que ainda nao tem.
  *
  * So faturas PENDENTES e com cliente: fatura paga nao precisa de boleto, e sem
@@ -99,10 +127,18 @@ export async function emitirCobrancasPendentes(tenantId: number): Promise<Result
     take: MAXIMO_POR_RODADA,
   })
 
+  let primeira = true
   for (const f of pendentes) {
     try {
-      // Sequencial de proposito: o gateway limita requisicoes por minuto, e
-      // paralelizar trocaria "demora" por "recusa por excesso".
+      // Sequencial E com pausa. Sequencial sozinho nao evitou o bloqueio do
+      // WAF do Asaas em 30/08/2026 — ver `PAUSA_ENTRE_COBRANCAS_MS`.
+      // A pausa vem ANTES da segunda em diante: emitir UMA cobranca (o caso do
+      // clique na tela) nao deve esperar 1,5s por nada.
+      if (!primeira) {
+        // eslint-disable-next-line no-await-in-loop
+        await esperar(PAUSA_ENTRE_COBRANCAS_MS)
+      }
+      primeira = false
       // eslint-disable-next-line no-await-in-loop
       await emitir(BigInt(tenantId), f.id, { meio: 'indefinido' })
       r.emitidas++
