@@ -558,6 +558,15 @@ export const CATALOGO: GrupoDoCatalogo[] = [
         tipo: 'inteiro', min: 0, max: 3650, padrao: 0,
         ajuda: 'Zero = não apaga. Lead nunca contratou nada: é a base legal mais frágil do sistema. Sugerido 365 dias.',
       },
+      {
+        chave: 'retencao_nps_dias', rotulo: 'Guardar respostas de pesquisa por (dias)',
+        tipo: 'inteiro', min: 0, max: 3650, padrao: 0,
+        // O levantamento da LGPD já declarava 24 meses para `nps_responses`, e
+        // até 30/08/2026 NENHUM código cumpria: não havia parâmetro nem
+        // descarte. Promessa escrita que o sistema não executa é pior que
+        // silêncio — manda o titular acreditar num prazo que não existe.
+        ajuda: 'Zero = não apaga. O comentário é texto livre e pode conter qualquer coisa que a pessoa resolveu escrever. Sugerido 730 dias (24 meses).',
+      },
     ],
   },
 

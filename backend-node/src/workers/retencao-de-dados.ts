@@ -44,6 +44,7 @@ const CHAVES = [
   'retencao_historico_rota_dias',
   'retencao_mensagens_dias',
   'retencao_leads_dias',
+  'retencao_nps_dias',
 ] as const
 
 export async function aplicarRetencaoDoTenant(tenantId: number): Promise<ResultadoDaRetencao> {
@@ -93,6 +94,26 @@ export async function aplicarRetencaoDoTenant(tenantId: number): Promise<Resulta
     // pessoa contratou, e ai o dado passa a ter a base legal do contrato.
     apagado.client_leads = (await prisma.client_leads.deleteMany({
       where: { tenant_id: tid, created_at: { lt: corte }, client_id: null },
+    })).count
+  }
+
+  if (prazos.retencao_nps_dias! > 0) {
+    const corte = somarDias(hoje, -prazos.retencao_nps_dias!)
+    // ─── A promessa que nao era cumprida ────────────────────────────
+    //
+    // O levantamento da LGPD declara 24 meses para `nps_responses` desde que
+    // existe, e ate 30/08/2026 NENHUM codigo apagava uma linha sequer: nao
+    // havia parametro nem descarte. O titular que lesse a tela de Privacidade
+    // acreditaria num prazo que o sistema nao tinha como cumprir.
+    //
+    // E o mesmo defeito que o historico de WhatsApp teve em 28/08, no arquivo
+    // acima: prazo declarado, dado guardado para sempre.
+    //
+    // O que torna esta tabela sensivel nao e a nota, e o COMENTARIO: e texto
+    // livre, e a pessoa escreve ali o que quiser — nome de terceiro, queixa
+    // sobre um funcionario, o que for.
+    apagado.nps_responses = (await prisma.nps_responses.deleteMany({
+      where: { tenant_id: tid, created_at: { lt: corte } },
     })).count
   }
 
