@@ -53,7 +53,7 @@ done
 
 [[ -f .env ]] || {
   echo "ERRO: .env ausente em $REPO_ROOT" >&2
-  echo "      Gere um com: ./deploy/vps/gen-secrets.sh" >&2
+  echo "      Gere um com: ./deploy/vps/gen-secrets.sh https://painel.suaempresa.com.br" >&2
   echo "      O molde de todas as variaveis esta em .env.docker.example" >&2
   exit 1
 }

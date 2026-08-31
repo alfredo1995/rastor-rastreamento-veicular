@@ -18,7 +18,6 @@
 .env.*
 !.env.example
 !.env.docker.example
-!.env.production.example
 /.fleet
 /.idea
 /.nova

@@ -423,6 +423,96 @@ exercitariam a mesma tela tres vezes.
 
 ## Historico de Versoes
 
+### v6.8.38 (2026-08-31) - O gerador do `.env` instalava o sistema errado
+
+A auditoria de 21/08 tirou o dominio de dentro do codigo e provou a
+reprodutibilidade comparando 905 colunas. **Ela nao olhou para quem ESCREVE a
+configuracao.** `deploy/vps/` continuava com dois arquivos do commit inicial
+(`57a2047`), e os dois descreviam um sistema que deixou de existir em 19/08.
+
+**OS TRES DEFEITOS DO `gen-secrets.sh`, EM ORDEM CRESCENTE DE SILENCIO**
+
+- **`APP_URL` nao era escrita.** O `deploy.sh` recusa sem ela e diz o nome da
+  variavel — o unico dos tres que se denunciava.
+
+- **`DB_PROVIDER` nao era escrita, e o padrao e `mysql`.** A instalacao nova
+  subia no **MariaDB**, que existe so como plano de volta e nao recebe escrita
+  desde 19/08. O unico sinal era a linha "banco ativo: mysql" no meio da saida
+  do deploy — invisivel para quem nao sabe que ha dois bancos. **O servidor novo
+  nascia no banco errado sem nada quebrar.**
+
+- **`CORS_ALLOWED_ORIGINS=https://painel.rastor.com.br` era gravado**, o dominio
+  da PRIMEIRA empresa. E o pior porque **nao produz sintoma nenhum**: o painel e
+  servido na mesma origem (`/api`), entao o CORS nunca e exercitado no uso
+  normal. So aparece no dia em que alguem integrar de outro dominio, meses
+  depois, sem ninguem ligar uma coisa a outra. **E exatamente o defeito que
+  `APP_URL` existe para impedir, cometido no arquivo que gera a configuracao.**
+
+**A REGRA QUE O GERADOR PASSOU A SEGUIR**
+
+- **Valor que pertence a esta instalacao vem de quem instala, ou o script para.**
+  O dominio e ARGUMENTO (`gen-secrets.sh https://painel.suaempresa.com.br`); sem
+  ele, pergunta se houver terminal e **recusa** se nao houver — assumir dominio
+  no CI seria o defeito 3 outra vez. `APP_URL` e `CORS_ALLOWED_ORIGINS` saem da
+  MESMA resposta: eram campos independentes, e foi o segundo que ficou apontando
+  para a empresa errada.
+
+- **O `.env` sai pronto para subir**: `DB_PROVIDER=postgres`, `PG_*`, `TZ`, e os
+  segredos frescos — incluindo `VIGIA_TOKEN`, que nao era gerado e sem o qual
+  `GET /health/vigia` responde 404. A ausencia dele nao e neutra: e a unica porta
+  que um monitor externo tem para ler o estado do sistema.
+
+- **O que NAO se gera fica vazio e DITO**: `SMTP_*` e `TELEGRAM_*` sao contas, e
+  as duas falham em silencio — sem a primeira nenhum e-mail sai, sem a segunda
+  ninguem e avisado de nada. O `.env` gerado carrega esse aviso escrito.
+
+**DOIS ARQUIVOS APAGADOS**
+
+- **`run-seeds.sh`** — MariaDB puro, chamando `docker exec rastor-db mariadb`
+  sobre 19 seeds de "showroom", e **nao era chamado por nada** desde que o
+  `deploy.sh` foi reescrito em 21/08. Quem o encontrasse na pasta do deploy e
+  rodasse encheria o banco que nao recebe escrita, nao veria efeito nenhum e
+  concluiria que o seed nao funciona.
+
+- **`.env.production.example`** — 13 das 63 variaveis, sem `APP_URL` nem `PG_*`,
+  com o mesmo CORS errado, e um aviso mandando **nao trocar o nome do banco
+  "porque quebra o run-seeds"**. Dois moldes para a mesma coisa divergem, e o que
+  divergiu foi justamente o que ficava na pasta que quem instala abre. O molde
+  vivo e `.env.docker.example`, conferido por teste contra o `env.ts` e o compose.
+
+**AS GUARDAS, E A PROVA DE QUE ENXERGAM**
+
+- **`deploy/vps/` entrou na varredura de dominio fixo.** Ela cobria backend,
+  painel e app — o codigo — e deixava de fora o lugar onde o `.env` nasce. O
+  escopo sao os arquivos que VIRAM configuracao (`.sh`, `.conf`, `.example`);
+  documentacao fica fora de proposito, porque o RUNBOOK e o `CLAUDE.md` citam
+  `painel.rastor.com.br` como o fato historico que e.
+
+- **A lista de variaveis obrigatorias sai do PROPRIO `deploy.sh`** (`${VAR:?}`),
+  e nao de uma copia: copia envelhece, e o dia em que o deploy exigir uma
+  variavel nova e exatamente o dia em que a guarda precisa saber dela. Mais duas
+  afirmacoes: `DB_PROVIDER` tem de ser escrita (a omissao silenciosa), e nenhuma
+  variavel do gerador pode faltar em `.env.docker.example` — nome errado produz
+  linha que ninguem le, com o padrao valendo em silencio.
+
+- **O extrator le SO o heredoc**, e ha teste para isso: o script tem dezenas de
+  atribuicoes proprias (`SCRIPT_DIR=`, `APP_KEY=`) que calculam valor e nao
+  gravam linha nenhuma. Contar as duas coisas juntas aprovaria um gerador que
+  apura tudo e nao escreve nada.
+
+- **Exercitadas contra o arquivo real de antes**, restaurado do git: tres testes
+  reprovam, nomeando `APP_URL` e `PG_PASSWORD` como ausentes e o CORS como
+  dominio embutido. E o comentario nao conta — o cabecalho do arquivo novo
+  EXPLICA o defeito, e guarda que acusa a propria documentacao vira guarda
+  desligada por barulho.
+
+- O gerador foi **rodado de verdade**, e nao so lido: `.env` gerado e conferido,
+  barra no fim removida, e as tres recusas exercitadas (arquivo existente, sem
+  dominio e sem terminal, URL com caminho).
+
+- Guardas de `src/config/`: 67 testes, verdes. Lint: 0 erros, 207 avisos (no
+  teto). `tsc --noEmit` limpo.
+
 ### v6.8.37 (2026-08-30) - A sincronizacao que falhava calada, e o webhook que estava desligado
 
 Tres defeitos achados MEDINDO producao no dia do aceite, e nenhum deles tinha

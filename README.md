@@ -118,9 +118,13 @@ Ver `docs/ORIENTACAO.md` §7.3.
 ## Configuração
 
 Toda variável é validada por Zod em `backend-node/src/config/env.ts`, e a API
-**falha no boot** se faltar algo essencial. Os exemplos ficam em
-`backend-node/.env.example`, `.env.docker.example` e
-`deploy/vps/.env.production.example`.
+**falha no boot** se faltar algo essencial. O molde de produção é
+`.env.docker.example` — as 63 variáveis, conferidas por teste contra o `env.ts`
+e o `docker-compose.yml`. Para desenvolvimento há `backend-node/.env.example`.
+
+Numa VPS nova o `.env` não se escreve a mão: `deploy/vps/gen-secrets.sh
+https://painel.suaempresa.com.br` gera tudo que a instalação exige, com
+segredos frescos.
 
 ⚠️ Variável nova precisa entrar **também** no bloco `environment:` do
 `docker-compose.yml` — ele enumera uma a uma, e o que não estiver lá não chega

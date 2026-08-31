@@ -95,9 +95,17 @@ proteção que `prisma/seed-base.mjs:56-63` fazia certo. E `public/debug.php`
 era servido em texto puro no domínio de produção com o token dele dentro.
 
 Configuração nova vai para `backend-node/src/config/env.ts` (validada por Zod,
-falha no boot se faltar) **e** para os três arquivos de exemplo:
-`backend-node/.env.example`, `.env.docker.example`,
-`deploy/vps/.env.production.example`.
+falha no boot se faltar) **e** para `.env.docker.example`, que é o molde de
+produção — os dois são conferidos entre si, e contra o `docker-compose.yml`,
+por `src/config/contrato-de-ambiente.test.ts`.
+
+`deploy/vps/.env.production.example` **não existe mais** (31/08/2026): era um
+segundo molde, com 13 das 63 variáveis, sem `APP_URL` nem `PG_*`, e com o
+domínio da primeira empresa gravado no `CORS_ALLOWED_ORIGINS`. Dois moldes para
+a mesma coisa divergem, e o que divergiu foi justamente o que ficava na pasta
+que quem instala abre. Quem gera `.env` de produção hoje é
+`deploy/vps/gen-secrets.sh`, e o que ele escreve é cobrado por
+`src/config/portabilidade.test.ts`.
 
 ### 2.3 Variável nova entra em TRÊS lugares
 

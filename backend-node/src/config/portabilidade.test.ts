@@ -35,6 +35,7 @@ const SRC = path.join(RAIZ_BACKEND, 'src')
 const PASTA_SQL = path.join(RAIZ_BACKEND, 'prisma', 'sql')
 const PUBLIC = path.resolve(RAIZ_BACKEND, '..', 'public')
 const RAIZ_REPO = path.resolve(RAIZ_BACKEND, '..')
+const PASTA_DEPLOY = path.join(RAIZ_REPO, 'deploy', 'vps')
 
 function arquivosDe(dir: string, ext: string[], acc: string[] = []): string[] {
   for (const entrada of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -410,7 +411,195 @@ describe('portabilidade do codigo', () => {
       'relativo; no app use `src/config.ts`, que le o `app.json`. ' + achados.join(' | ')
     ).toEqual([])
   })
+
+  /**
+   * A GUARDA DE DOMINIO NAO OLHAVA PARA QUEM ESCREVE A CONFIGURACAO.
+   *
+   * Ela cobria o backend, o painel e o app — o codigo. E deixava de fora
+   * `deploy/vps/`, que e onde o `.env` NASCE.
+   *
+   * Medido em 31/08/2026: `gen-secrets.sh` gravava
+   * `CORS_ALLOWED_ORIGINS=https://painel.rastor.com.br` em toda instalacao
+   * nova, e `.env.production.example` repetia o mesmo valor. Os dois eram do
+   * commit inicial e a auditoria de 21/08 — que tirou o dominio de dentro do
+   * codigo — nao os alcancou.
+   *
+   * E o pior caso da familia, porque nao produz sintoma: o painel e servido na
+   * MESMA origem (`/api`), entao o CORS nunca e exercitado no uso normal. O
+   * valor errado so aparece no dia em que alguem integrar de outro dominio,
+   * meses depois, sem ninguem ligar uma coisa a outra.
+   *
+   * O escopo sao os arquivos que VIRAM configuracao no servidor — script,
+   * vhost, molde de `.env`. Documentacao fica de fora de proposito: o RUNBOOK
+   * e o `CLAUDE.md` citam `painel.rastor.com.br` como o fato historico que e.
+   */
+  it('nenhum dominio do negocio nos arquivos que viram configuracao no servidor', () => {
+    const achados: string[] = []
+
+    for (const nome of fs.readdirSync(PASTA_DEPLOY)) {
+      if (!/\.(sh|conf|example)$/.test(nome)) continue
+      const conteudo = semComentariosShell(fs.readFileSync(path.join(PASTA_DEPLOY, nome), 'utf8'))
+      for (const [i, linha] of conteudo.split(String.fromCharCode(10)).entries()) {
+        if (DOMINIO_DO_NEGOCIO.test(linha)) achados.push(`deploy/vps/${nome}:${i + 1}  ${linha.trim()}`)
+      }
+    }
+
+    expect(
+      achados,
+      'Dominio da PRIMEIRA instalacao num arquivo que gera configuracao. Quem ' +
+      'instalar noutro servidor leva o valor embutido, e no caso do CORS isso ' +
+      'nao produz sintoma nenhum ate alguem integrar de fora. O dominio tem de ' +
+      'vir de quem instala.\n' + achados.join('\n')
+    ).toEqual([])
+  })
+
+  /**
+   * O GERADOR TEM DE ESCREVER TUDO SEM O QUE A INSTALACAO NAO SOBE.
+   *
+   * O `gen-secrets.sh` antigo nao escrevia `APP_URL` nem `DB_PROVIDER`. As duas
+   * ausencias custam coisas MUITO diferentes, e e por isso que as duas sao
+   * cobradas aqui:
+   *
+   *   `APP_URL`      o deploy recusa e diz o nome da variavel. Barulhento.
+   *   `DB_PROVIDER`  o padrao e `mysql`, entao a instalacao nova subia no
+   *                  MariaDB — que NAO e o banco de producao desde 19/08 — e o
+   *                  unico sinal era uma linha no meio da saida do deploy.
+   *
+   * A lista das obrigatorias sai do PROPRIO `deploy.sh` (`${VAR:?}`), e nao de
+   * uma copia escrita aqui: copia envelhece, e o dia em que o deploy exigir uma
+   * variavel nova e exatamente o dia em que esta guarda precisa saber dela.
+   */
+  it('gen-secrets escreve toda variavel sem a qual o deploy recusa', () => {
+    const deploy = fs.readFileSync(path.join(PASTA_DEPLOY, 'deploy.sh'), 'utf8')
+    const exigidas = [...deploy.matchAll(/\$\{([A-Z_][A-Z_0-9]*):\?/g)].map((m) => m[1]!)
+    const escritas = variaveisDoGerador()
+
+    // Colheita antes do resultado: guarda que varre zero arquivo tem o mesmo
+    // verde de guarda satisfeita, e isso ja aconteceu quatro vezes aqui.
+    expect(exigidas.length, 'nenhuma `${VAR:?}` encontrada em deploy.sh').toBeGreaterThan(3)
+    expect(escritas.size, 'nenhuma variavel encontrada no heredoc de gen-secrets.sh').toBeGreaterThan(10)
+    expect(exigidas, 'deploy.sh deixou de exigir APP_URL').toContain('APP_URL')
+
+    const faltando = [...new Set(exigidas)].filter((v) => !escritas.has(v)).sort()
+
+    expect(
+      faltando,
+      'gen-secrets.sh nao escreve variavel que o deploy.sh exige. O `.env` ' +
+      'gerado nao sobe, e quem instala descobre so na hora de rodar o deploy: ' +
+      faltando.join(', ')
+    ).toEqual([])
+
+    expect(
+      escritas.has('DB_PROVIDER'),
+      'gen-secrets.sh nao escreve DB_PROVIDER. Sem ela o padrao e `mysql` e a ' +
+      'instalacao nova sobe no MariaDB, que existe so como plano de volta e ' +
+      'nao recebe escrita. Nada quebra — o sistema so nasce no banco errado.'
+    ).toBe(true)
+  })
+
+  /**
+   * O gerador nao pode inventar nome de variavel.
+   *
+   * `.env.docker.example` ja e conferido contra o `env.ts` e o compose
+   * (contrato-de-ambiente.test.ts). Amarrar o gerador a ele fecha o circuito:
+   * uma letra trocada aqui produziria uma linha no `.env` que ninguem le, e o
+   * sintoma seria o valor padrao valendo em silencio.
+   */
+  it('gen-secrets nao escreve variavel que o sistema nao conhece', () => {
+    const exemplo = fs.readFileSync(path.join(RAIZ_REPO, '.env.docker.example'), 'utf8')
+    const conhecidas = new Set(
+      [...exemplo.matchAll(/^#?\s*([A-Z_][A-Z_0-9]*)=/gm)].map((m) => m[1]!)
+    )
+
+    expect(conhecidas.size, 'nenhuma variavel lida de .env.docker.example').toBeGreaterThan(30)
+
+    const desconhecidas = [...variaveisDoGerador()].filter((v) => !conhecidas.has(v)).sort()
+
+    expect(
+      desconhecidas,
+      'gen-secrets.sh escreve variavel que nao existe em `.env.docker.example`. ' +
+      'Ou o nome esta errado — e a linha nao vale nada —, ou a variavel e nova ' +
+      'e falta declara-la no molde: ' + desconhecidas.join(', ')
+    ).toEqual([])
+  })
+
+  /**
+   * A PROVA DE QUE AS DUAS GUARDAS ACIMA ENXERGAM.
+   *
+   * Guarda de texto que ninguem exercitou e indistinguivel de guarda
+   * satisfeita — foi assim que o byte 0x08 passou tres vezes neste projeto. O
+   * trecho abaixo e o `gen-secrets.sh` REAL de antes de 31/08/2026, reduzido as
+   * tres linhas que importam, e em CRLF, que e como este repositorio guarda
+   * tudo.
+   */
+  it('as guardas do gerador reprovam o arquivo antigo', () => {
+    const CRLF = String.fromCharCode(13) + String.fromCharCode(10)
+    const antigo = [
+      '# Gera o .env de producao com segredos FRESCOS para a VPS nova.',
+      'APP_KEY="base64:$(openssl rand -base64 32)"',
+      'CORS_ALLOWED_ORIGINS=https://painel.rastor.com.br',
+    ].join(CRLF)
+
+    const semCerca = semComentariosShell(antigo)
+    expect(
+      semCerca.split(String.fromCharCode(10)).some((l) => DOMINIO_DO_NEGOCIO.test(l)),
+      'o detector nao viu o dominio da primeira instalacao'
+    ).toBe(true)
+
+    // E o comentario nao pode contar: o cabecalho do arquivo novo EXPLICA o
+    // defeito, e a explicacao casaria com o padrao. Guarda que acusa a propria
+    // documentacao vira guarda desligada por barulho.
+    const soComentario = ['# escrevia CORS_ALLOWED_ORIGINS=https://painel.rastor.com.br', 'LOG_LEVEL=info'].join(CRLF)
+    expect(
+      semComentariosShell(soComentario).split(String.fromCharCode(10)).some((l) => DOMINIO_DO_NEGOCIO.test(l)),
+      'o detector acusou um comentario'
+    ).toBe(false)
+
+    // E o extrator de variaveis precisa ler o heredoc, e nao as atribuicoes do
+    // shell — `APP_KEY="base64:..."` acima e uma variavel do SCRIPT, nao uma
+    // linha do `.env`. Confundir as duas faria a guarda aprovar um gerador que
+    // calcula tudo e nao grava nada.
+    const escritas = variaveisDoGerador()
+    expect(escritas.has('APP_URL'), 'nao extraiu APP_URL do heredoc').toBe(true)
+    expect(escritas.has('SCRIPT_DIR'), 'extraiu variavel do shell como se fosse do .env').toBe(false)
+  })
 })
+
+/** O dominio da PRIMEIRA instalacao, em arquivo que gera configuracao. */
+const DOMINIO_DO_NEGOCIO = /https?:\/\/[a-z0-9.-]*\b(rastor\.com\.br|painel\.rastor)/i
+
+/**
+ * Tira as linhas de comentario do shell, com o fim de linha normalizado antes.
+ *
+ * Nem a `semComentarios` (JavaScript, `//`) nem a `semComentariosSql` (`--`)
+ * servem: shell comenta com `#`. Rodar qualquer uma das duas sobre um `.sh`
+ * nao removeria nada, e a guarda leria o cabecalho — que EXPLICA o defeito —
+ * como se fosse configuracao.
+ */
+function semComentariosShell(texto: string): string {
+  const LF = String.fromCharCode(10)
+  const CRLF = String.fromCharCode(13) + String.fromCharCode(10)
+  return texto
+    .split(CRLF).join(LF)
+    .split(LF)
+    .filter((l) => !l.trimStart().startsWith('#'))
+    .join(LF)
+}
+
+/**
+ * As variaveis que `gen-secrets.sh` grava no `.env`.
+ *
+ * Le SO o heredoc (`cat > "$OUT" <<EOF` ... `EOF`), e nao o arquivo inteiro: o
+ * script tem dezenas de atribuicoes proprias — `SCRIPT_DIR=`, `APP_KEY=` — que
+ * calculam valor e nao escrevem linha nenhuma. Contar as duas coisas juntas
+ * faria a guarda aprovar um gerador que apura tudo e nao grava nada.
+ */
+function variaveisDoGerador(): Set<string> {
+  const texto = fs.readFileSync(path.join(PASTA_DEPLOY, 'gen-secrets.sh'), 'utf8')
+  const bloco = /cat > "\$OUT" <<EOF([\s\S]*?)\nEOF/.exec(texto)
+  if (!bloco) throw new Error('heredoc de gen-secrets.sh nao encontrado — o formato do script mudou')
+  return new Set([...bloco[1]!.matchAll(/^([A-Z_][A-Z_0-9]*)=/gm)].map((m) => m[1]!))
+}
 
 /**
  * Tira as linhas de comentario do SQL, com o fim de linha normalizado antes.

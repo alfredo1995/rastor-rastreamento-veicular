@@ -44,19 +44,27 @@ bash deploy/vps/bootstrap.sh
 git clone <repo> /opt/rastor        # ou: git archive HEAD | ssh host "tar -x -C /opt/rastor"
 cd /opt/rastor
 
-# 3. Segredos frescos
-./deploy/vps/gen-secrets.sh          # gera .env com APP_KEY, JWT_SECRET e senhas novas
+# 3. Segredos frescos — o domínio desta instalação é ARGUMENTO, não opcional
+./deploy/vps/gen-secrets.sh https://painel.suaempresa.com.br
 ```
 
-Abra o `.env` e preencha o que é **desta** instalação — o molde comentado de
-todas as variáveis está em `.env.docker.example`:
+O `.env` sai pronto para subir: `APP_URL`, `CORS_ALLOWED_ORIGINS`,
+`DB_PROVIDER=postgres`, `TZ`, as senhas dos dois bancos, `APP_KEY`,
+`JWT_SECRET`, `VIGIA_TOKEN` e `DB_UPDATE_TOKEN` — todos frescos.
+
+> **O domínio não tem padrão, e isso é a correção de 31/08/2026.** O gerador
+> antigo escrevia `CORS_ALLOWED_ORIGINS=https://painel.rastor.com.br` — o
+> domínio da primeira empresa — e omitia `APP_URL` e `DB_PROVIDER`. A omissão
+> de `APP_URL` o deploy denuncia; a de `DB_PROVIDER` fazia a instalação nova
+> subir em **MariaDB**, e o CORS errado não produz sintoma nenhum, porque o
+> painel é servido na mesma origem.
+
+Falta preencher **a mão**, e as duas falham em silêncio — o molde comentado de
+todas as 63 variáveis está em `.env.docker.example`:
 
 ```ini
-DB_PROVIDER=postgres                             # banco de produção
-APP_URL=https://painel.suaempresa.com.br         # vai nos links enviados ao CLIENTE
-CORS_ALLOWED_ORIGINS=https://painel.suaempresa.com.br
-TZ=America/Sao_Paulo
-PLATE_API_TOKEN=<token wdapi2, do cofre>
+SMTP_HOST=… SMTP_PORT=… SMTP_USER=… SMTP_PASS=… SMTP_FROM=…   # sem isto, nenhum e-mail sai
+TELEGRAM_BOT_TOKEN=…  TELEGRAM_CHAT_ID=…                      # sem isto, o vigia não avisa ninguém
 ```
 
 > **`APP_KEY` perdido = credenciais de integração irrecuperáveis.** Elas ficam

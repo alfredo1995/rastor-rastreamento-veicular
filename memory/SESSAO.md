@@ -4,6 +4,70 @@ description: Estado da conversa, mudancas recentes, proximos passos pendentes. A
 type: project
 ---
 
+# Sessao 2026-08-31 (2) - a auditoria nao olhou para quem escreve o `.env`
+
+Pedido: "da para replicar a instalacao noutra VPS? faz o mapa da arquitetura".
+Levantei o repositorio inteiro (compose, `deploy/vps/`, `prisma/`, `env.ts`, CI)
+e o veredito foi **sim** — com os quatro achados todos no mesmo canto.
+
+## A licao, e ela vale alem deste caso
+
+**A auditoria de 21/08 provou que o CODIGO replica e nunca perguntou de onde vem
+a CONFIGURACAO.** Ela tirou o dominio de dentro do backend, do painel e do app,
+criou `APP_URL` sem padrao, e provou a reproducao comparando 905 colunas. E
+`deploy/vps/gen-secrets.sh` — o arquivo que ESCREVE o `.env` — continuava do
+commit inicial, gravando `CORS_ALLOWED_ORIGINS=https://painel.rastor.com.br`.
+
+O padrao: **guarda que cobre "o codigo" nao cobre quem gera a configuracao do
+codigo.** Vale procurar o mesmo em outros lugares — seed, script de migracao,
+molde de vhost.
+
+## O achado que eu quase nao classifiquei como defeito
+
+`DB_PROVIDER` ausente no `.env` gerado. Nao quebra: o padrao e `mysql`, entao a
+instalacao nova **sobe inteira, funcionando, no banco errado** — o MariaDB, que
+existe so como plano de volta. O unico sinal e "banco ativo: mysql" no meio da
+saida do deploy.
+
+Levei um tempo para ver que isso e pior que a falta do `APP_URL`, que aborta com
+o nome da variavel na tela. **Falha barulhenta e barata; falha que instala outro
+sistema e cara.** Ordenar achado por "quebra ou nao quebra" teria posto este por
+ultimo.
+
+## O susto que nao era
+
+Rodei `npx vitest run src/config/` e vi `banco: PostgreSQL` na saida — dois
+daqueles arquivos leem o banco de verdade, e um deles INSERE (cria empresa
+descartavel para provocar violacao de indice unico). O `.env` local aponta para
+`localhost:55432`, e eu ja tinha registrado que esse tunel podia ser producao.
+
+**Nao era.** Conferido antes de seguir: 1 empresa e 156 veiculos, contra as 5 e
+403 de producao. E um banco de teste, e o fixture limpou o que criou.
+
+Fica o habito, que estava certo: **conferir o destino no ato, e nao presumir nem
+para o bem nem para o mal.** O que a memoria guardava era "ja apontou para
+producao uma vez" — isso nao decide o hoje.
+
+(Sobra la, de sessoes antigas: 7 empresas `ISOLAMENTO_TESTE` orfas. Nao mexi.)
+
+## O que ficou aberto, e nao foi pedido
+
+- **`docker/mariadb/seeds/`** (19 arquivos) perdeu o unico consumidor com o
+  `run-seeds.sh`. Codigo morto que ainda parece vivo.
+- **`docker/mariadb/init/`** roda o schema do PHP de marco em toda instalacao
+  nova, num banco que ninguem usa.
+- **`backend-node/.env.example`** e um TERCEIRO molde: 34 variaveis, sem
+  `APP_URL`, com `DB_PROVIDER=mysql`. E o de desenvolvimento e a guarda nao o
+  cobre.
+- **`seed-precos.mjs` fica fora do deploy** — instalacao nova nasce com a tabela
+  de precos do master vazia, e sem motivo declarado (regua e contrato ficam de
+  fora COM motivo).
+
+Artefato com o mapa e os quatro achados:
+https://claude.ai/code/artifact/82483340-d965-4358-b07f-beda492018c9
+
+---
+
 # Sessao 2026-08-31 - a regua ia cobrar quem nao tinha como pagar
 
 Pedido: "continua o check-list". Os tres itens abertos do aceite dependem do

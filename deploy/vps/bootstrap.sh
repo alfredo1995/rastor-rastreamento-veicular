@@ -52,8 +52,8 @@ Bootstrap concluido. Proximos passos (ver RUNBOOK.md):
 
   1. Enviar o codigo para /opt/rastor
        git clone <repo> /opt/rastor        (ou scp do projeto)
-  2. Gerar segredos:
-       cd /opt/rastor && ./deploy/vps/gen-secrets.sh
+  2. Gerar segredos (o dominio desta instalacao e argumento obrigatorio):
+       cd /opt/rastor && ./deploy/vps/gen-secrets.sh https://painel.suaempresa.com.br
   3. Subir a stack + banco + seeds:
        ./deploy/vps/deploy.sh
   4. Vhost do nginx do host + SSL (troque pelo SEU dominio):
