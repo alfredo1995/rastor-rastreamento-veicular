@@ -84,6 +84,32 @@ os 403 chegaram `instalado` pela migracao.
 
 Sao 91 veiculos sem placa no total, 10 deles tambem sem cliente.
 
+**Os 4 foram liberados**, com autorizacao do dono, pela MESMA funcao que a tela
+usa (`vehicle-assembly.service.destroy`) e nao por UPDATE — escrever a regra de
+novo aqui criaria uma segunda implementacao que divergiria no primeiro ajuste.
+A guarda foi exercitada antes: apontada de proposito para uma montagem de
+veiculo COM placa e cliente, ela abortou sem tocar em nada.
+
+    antes   0 em estoque · 0 chips · 403 montagens
+    depois  4 em estoque · 4 chips · 399 montagens
+
+O motivo ficou gravado em `motivos_de_acao` com `usuario_id` NULO — nao foi
+pessoa clicando, e fingir que foi seria pior que nao registrar.
+
+**E ISTO VAI SER DESFEITO NO DIA EM QUE A TRACKMAX VOLTAR.** `sync-cadastros`
+grava `status: 'instalado'` em TODO aparelho que toca, e recria a montagem
+quando nao acha uma ativa. Consertar o item 5 desfaz o item 6 em silencio, na
+primeira rodada — e o estoque volta a zero sem ninguem entender por que.
+**A ordem importa: o sync precisa aprender a diferenca ANTES de a credencial
+ser consertada.**
+
+**Os outros 6 candidatos NAO sao rastreadores.** Mesma condicao no banco (sem
+placa, sem cliente, montados), mas na plataforma se chamam `TAGMAX V2 K302839`
+e `TAG V5 <MAC>` — sao TAGS, do produto irmao, sincronizadas para dentro da
+frota como se fossem veiculos. Ficaram intocadas. Por que elas estao no RASTOR
+e pergunta em aberto.
+
+
 # Sessao 2026-08-30 (parte 2) - a cobranca que nascia sem como pagar
 
 Pedido: "conclua todos os itens do check-list". Medi as cinco pendencias do
