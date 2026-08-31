@@ -4,6 +4,86 @@ description: Estado da conversa, mudancas recentes, proximos passos pendentes. A
 type: project
 ---
 
+# Sessao 2026-08-31 - a regua ia cobrar quem nao tinha como pagar
+
+Pedido: "continua o check-list". Os tres itens abertos do aceite dependem do
+dono, entao medi producao para achar o que estava na minha mao — e o que
+apareceu tinha data marcada.
+
+## O defeito: a promessa que a pagina nao cumpre
+
+92 faturas pendentes na empresa 2, **63 sem cobranca no gateway**, todas
+vencendo 10/09, com a regua disparando 07/09. As sete mensagens terminam em
+`{link}`; sem cobranca emitida a pagina publica abre sem PIX, sem boleto e sem
+linha digitavel.
+
+**O worker de emissao ja descrevia esse cenario no cabecalho como o motivo de
+existir.** Faltava a outra metade: ele pode nao alcancar a fatura a tempo, e ha
+fatura que ele NUNCA vai alcancar — a rodada de hoje emitiu 4 e parou no 403,
+com "Cliente sem CPF/CNPJ" e "CPF/CNPJ invalido" no meio. Recusa permanente,
+que nenhuma retentativa resolve. No ritmo de 4/dia, 63 faturas levam 16 dias; a
+regua dispara em 7.
+
+**A regra:** quando um worker existe para preencher um pre-requisito, pergunte
+o que acontece com quem ele nao alcancar. "Sai na proxima rodada" e verdade
+para a maioria e mentira para alguns — e sao os alguns que chegam ao cliente.
+
+## Consertar sem trocar o defeito de esconderijo
+
+A recusa sozinha faria o defeito parar de chegar ao cliente e passar a nao
+chegar a NINGUEM: a rodada relataria menos passos, que se parece com um dia de
+pouco movimento. Por isso a recusa e CONTADA (`sem_como_pagar`), sai em `warn`,
+aparece na frase da tela e virou verificacao do vigia — que ja acusou 63 em
+producao no primeiro ciclo.
+
+E a antecedencia importa: o vigia olha 10 dias a frente em vez da janela da
+regua. Preso a ela, o alerta chegaria no MESMO dia do disparo, tarde demais
+para emitir o que falta.
+
+## O que quase me mordeu de novo
+
+- **A suite apontava para PRODUCAO outra vez.** `DATABASE_URL_POSTGRES` tinha a
+  senha de producao byte a byte (md5 conferido) e o banco `rastor_test` vive
+  DENTRO do servidor de producao, mesmo usuario, ao lado do banco real. O que
+  me salvou foi um container local ocupando a porta 55432 e recusando a senha.
+  Repontei para o container local. **Nao repita: confira o DESTINO, e "banco de
+  teste" no nome nao quer dizer maquina de teste.**
+- **Um teste meu nasceu cego**, e so apareceu ao replantar o defeito: o que
+  afirmava sobre a fila de WhatsApp passava verde porque a empresa de teste nao
+  tem integracao ativa. Removido com o motivo escrito.
+- **Backtick dentro de template literal**, duas vezes: comentario SQL com
+  `nome` fechava a string. E `date + bigint` derrubava a consulta do vigia
+  inteira — pego pelo teste, antes de virar alarme quebrado.
+
+## O que a TrackMax respondeu (item 5)
+
+Com a sessao do dono no navegador, perguntei a plataforma em vez de deduzir:
+
+- a conta `apollo.pneus@hotmail.com` (id 19832) esta **ativa**, expira em
+  22/12/2099, limite de 410 dispositivos, e **tem token de API cadastrado**;
+- a plataforma esta viva: 404 aparelhos, **172 online**;
+- a credencial guardada e recusada nos DOIS modos (sessao e Basic): **so a
+  senha caducou**.
+
+`traccar-client-factory.ts` usa `api_token` como Bearer quando existe, e
+`tenants.api_token` esta vazio — ha um caminho de conserto sem senha. Ressalva:
+`/api/server` devolve campos de Traccar ANTIGO (`smtp_server`), e Bearer so
+entrou no Traccar 5; pode nao valer nessa versao.
+
+## O achado do item 6: o estoque existe, mal arquivado
+
+Os 4 rastreadores de reserva da plataforma (nomes `ID <numero>`, parados desde
+30/06) **estao no RASTOR** — como **veiculos sem placa, sem marca, sem modelo e
+sem cliente** (ids 2, 3, 4, 6), cada um com montagem ATIVA de rastreador + chip.
+
+A causa e estrutural: `sync-cadastros` transforma todo aparelho da plataforma
+em VEICULO, porque a unidade da plataforma e o aparelho. Rastreador na
+prateleira vira veiculo-fantasma, e o estoque marca zero enquanto 4 kits estao
+livres. `devices.status` ja tem o padrao `estoque`, e nada nunca passou por ele:
+os 403 chegaram `instalado` pela migracao.
+
+Sao 91 veiculos sem placa no total, 10 deles tambem sem cliente.
+
 # Sessao 2026-08-30 (parte 2) - a cobranca que nascia sem como pagar
 
 Pedido: "conclua todos os itens do check-list". Medi as cinco pendencias do
