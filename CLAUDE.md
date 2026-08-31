@@ -521,6 +521,10 @@ CPF/CNPJ errado". **Eram OITO**, e a causa eram dois defeitos encadeados.
   disparar — vazio aceito, documento bom aceito, fila limpa, e quem ja tem
   pagador no gateway.
 
+- Suite completa: **142 arquivos, 1751 testes, verde**. Lint: 0 erros, 207
+  avisos (no teto). `tsc --noEmit` limpo. Build do painel refeito, com a sobra
+  antiga removida do repositorio.
+
 ### v6.8.38 (2026-08-31) - O gerador do `.env` instalava o sistema errado
 
 A auditoria de 21/08 tirou o dominio de dentro do codigo e provou a
