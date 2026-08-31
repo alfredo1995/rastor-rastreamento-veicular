@@ -18,6 +18,7 @@ import { placaEmConflito, documentoJaUsado } from './conflito-de-identidade.js'
 import { dadosDaCerca, coordenadasEmJson } from './sync.geocerca.js'
 import { sincronizarModelos } from '../device-models/device-models.service.js'
 import { chaveDoModeloLocal } from '../device-models/device-models.catalogo.js'
+import { logger } from '../../utils/logger.js'
 import { gravarPosicoes } from './sync.posicao.js'
 import { sincronizarCadastros } from './sync.cadastros.js'
 import { criarUsuarioNaPlataforma, lerPedido, descreverResultado } from './usuario-da-plataforma.js'
@@ -49,6 +50,14 @@ interface Contagem {
   chips_linha_em_conflito: number
   /** Placas que ja pertenciam a outro veiculo daqui e por isso nao foram copiadas. */
   veiculos_placa_em_conflito: number
+  /**
+   * Rastreadores que estao em ESTOQUE aqui e por isso nao foram remontados.
+   *
+   * Sai no relatorio da rodada, e nao so no codigo: uma recusa silenciosa
+   * viraria "a sincronizacao nao fez nada com esse aparelho" — que e
+   * indistinguivel de defeito. Ver o bloco da montagem, abaixo.
+   */
+  rastreadores_em_estoque: number
 }
 
 function contagemZerada(): Contagem {
@@ -58,6 +67,7 @@ function contagemZerada(): Contagem {
     chips_criados: 0, chips_atualizados: 0,
     montagens_criadas: 0, montagens_atualizadas: 0,
     chips_linha_em_conflito: 0, veiculos_placa_em_conflito: 0,
+    rastreadores_em_estoque: 0,
   }
 }
 
@@ -221,6 +231,9 @@ async function gravarDispositivo(
   }
 
   let deviceId: bigint | null = null
+  // O rastreador esta na PRATELEIRA, e nao num carro. Ver a nota grande no
+  // bloco da montagem, mais abaixo.
+  let emEstoque = false
   if (m.rastreador) {
     const { imei, ...resto } = m.rastreador
     const modeloId = modelosPorChave?.get(
@@ -234,12 +247,24 @@ async function gravarDispositivo(
       updated_at: agora,
     }
     const devExistente = await tx.devices.findFirst({
-      where: { tenant_id: tenantId, imei }, select: { id: true },
+      where: { tenant_id: tenantId, imei }, select: { id: true, status: true },
     })
     if (devExistente) {
+      emEstoque = devExistente.status === 'estoque'
+      if (emEstoque) c.rastreadores_em_estoque++
+      // `status` sai do lote quando o aparelho esta em estoque: a plataforma
+      // nao tem como saber se ele esta num carro ou numa gaveta, e sobrescrever
+      // com 'instalado' apagaria o que uma PESSOA declarou. Todo o resto (IMEI,
+      // modelo, ultima comunicacao) continua sendo atualizado normalmente — o
+      // que a plataforma sabe de verdade nao esta em disputa.
+      const { status: _status, ...semStatus } = dadosDevice
+      void _status
       await tx.devices.update({
         where: { id: devExistente.id },
-        data: { ...somenteOPreenchido(dadosDevice), com_chip: chipId ? 1 : 0 },
+        data: {
+          ...somenteOPreenchido(emEstoque ? semStatus : dadosDevice),
+          com_chip: chipId ? 1 : 0,
+        },
       })
       deviceId = devExistente.id
       c.rastreadores_atualizados++
@@ -291,7 +316,52 @@ async function gravarDispositivo(
   // Nao ha adivinhacao aqui: veiculo e rastreador saem do MESMO dispositivo da
   // plataforma, no mesmo `m`. A plataforma sempre soube o par; era o RASTOR
   // que nao anotava.
-  if (deviceId !== null) {
+  //
+  // ─── O RASTREADOR QUE ESTA NA PRATELEIRA ────────────────────────────
+  //
+  // `estoque` e uma afirmacao que so uma PESSOA consegue fazer: a plataforma
+  // ve o aparelho, mas nao tem como saber se ele esta num carro ou numa
+  // gaveta. Quando alguem desmonta o conjunto (`vehicle-assembly.destroy`), o
+  // rastreador volta para `estoque` e a montagem vira `removido`.
+  //
+  // Sem esta guarda, a rodada seguinte da sincronizacao desfazia isso: o
+  // bloco abaixo nao acha montagem ativa, cria uma nova, e o aparelho volta a
+  // `instalado`. **O estoque voltava a zero sozinho, sem ninguem entender por
+  // que** — e a decisao de quem operou era apagada em silencio.
+  //
+  // Medido em 31/08/2026: a empresa 2 tinha 4 rastreadores de reserva que a
+  // sincronizacao havia arquivado como veiculos sem placa. Liberados a mao no
+  // mesmo dia, eles voltariam para "instalado" na primeira rodada bem
+  // sucedida.
+  //
+  // ─── Por que a decisao humana ganha aqui ────────────────────────────
+  //
+  // `device_assignments` e fato do RASTOR, e nao da plataforma — esta escrito
+  // no CLAUDE.md, e e a mesma divisao de sempre: a plataforma e a fonte da
+  // verdade do DISPOSITIVO, o RASTOR e a do NEGOCIO. A sincronizacao criar
+  // montagem foi um CONSERTO de migracao (403 aparelhos e uma montagem so),
+  // nao uma autoridade permanente: ela preenche lacuna, nao derruba escolha.
+  //
+  // O criterio e o status do rastreador, e nao a existencia de uma montagem
+  // `removido`, porque as duas remocoes sao diferentes: a de uma PESSOA poe o
+  // aparelho em `estoque`; a que a propria sincronizacao faz logo abaixo, ao
+  // resolver conflito de troca em campo, NAO mexe no status. Usar a linha
+  // `removido` como marca impediria o caso legitimo de um aparelho voltar
+  // para um veiculo onde ja esteve.
+  //
+  // O preco, dito na cara: rastreador que esta de fato instalado mas que
+  // alguem deixou marcado como `estoque` aqui nao sera remontado pela
+  // sincronizacao. Errar para esse lado e melhor — o aparelho aparece como
+  // disponivel e alguem repara, enquanto o erro contrario esconde equipamento
+  // para sempre, que e o defeito que este bloco existe para nao repetir.
+  if (deviceId !== null && emEstoque) {
+    logger.info(
+      { evento: 'rastreador_em_estoque_preservado', tenant_id: Number(tenantId), device_id: Number(deviceId) },
+      'rastreador esta em estoque no RASTOR: montagem nao recriada pela sincronizacao'
+    )
+  }
+
+  if (deviceId !== null && !emEstoque) {
     // Troca em campo e o caso normal, e ela chega aqui como conflito: o mesmo
     // rastreador aparecendo noutro veiculo, ou este veiculo com outro
     // rastreador. Soltar antes mantem no maximo um vinculo ativo de cada lado

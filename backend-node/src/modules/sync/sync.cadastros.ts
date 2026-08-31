@@ -52,6 +52,13 @@ export interface ResultadoDosCadastros {
   chips_linha_em_conflito: number
   /** Placas que ja pertenciam a outro veiculo daqui e por isso nao entraram. */
   veiculos_placa_em_conflito: number
+  /**
+   * Rastreadores que estao em ESTOQUE aqui e por isso nao foram remontados.
+   *
+   * Numero pequeno e importante: e a diferenca entre "a sincronizacao ignorou
+   * este aparelho" e "a sincronizacao respeitou uma decisao de quem opera".
+   */
+  rastreadores_em_estoque: number
   /** Documentos que ja pertenciam a outro cliente daqui e por isso nao entraram. */
   documentos_em_conflito: number
   /** Etapas que falharam, com o motivo. Uma etapa nao derruba as outras. */
@@ -79,6 +86,7 @@ function vazio(): ResultadoDosCadastros {
     montagens: { criadas: 0, atualizadas: 0 },
     chips_linha_em_conflito: 0,
     veiculos_placa_em_conflito: 0,
+    rastreadores_em_estoque: 0,
     documentos_em_conflito: 0,
     falhas: [],
     etapas_ok: 0,
@@ -252,5 +260,6 @@ async function sincronizarAparelhos(
     resultado.montagens = { criadas: d.montagens_criadas, atualizadas: d.montagens_atualizadas }
     resultado.chips_linha_em_conflito = d.chips_linha_em_conflito
     resultado.veiculos_placa_em_conflito = d.veiculos_placa_em_conflito
+    resultado.rastreadores_em_estoque = d.rastreadores_em_estoque
   })
 }
