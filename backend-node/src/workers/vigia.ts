@@ -35,6 +35,7 @@ import { diagnosticarIntegracao } from '../modules/integrations/integrations.rou
 import { configDaPlataforma } from '../services/email/email-service.js'
 import { servidoresDeEmailQuebrados } from './conferir-email.js'
 import { webhooksDeCobrancaMudos } from './conferir-webhook-de-cobranca.js'
+import { motivoQueOGatewayRecusa } from '../core/documento.js'
 
 /**
  * `critico` quebra invariante e derruba a rota de saude para 503 — e o que um
@@ -253,6 +254,52 @@ export const ANTECEDENCIA_SEM_COMO_PAGAR_DIAS = 10
  * `bloqueio_travado_pela_metade`: sem regua ativa ninguem sera cobrado, e nao
  * ha promessa a cumprir.
  */
+/**
+ * Faturas que o gateway NUNCA vai aceitar, por causa do cadastro do cliente.
+ *
+ * ─── Por que nao e uma consulta SQL, como as vizinhas ─────────────────
+ *
+ * O criterio inclui o DIGITO VERIFICADOR, e ele nao se escreve em SQL sem
+ * reimplementar a conta — que e exatamente o que nao pode divergir. A regra
+ * vem de `core/documento.ts`, a MESMA que a emissao usa para nao gastar
+ * requisicao com elas (`separarAsQueNaoPodemSair`). Se as duas discordassem, o
+ * alarme apontaria faturas que saem, ou ficaria mudo sobre as que nao saem.
+ *
+ * O volume permite: sao as faturas em aberto de uma empresa, nao a tabela toda.
+ *
+ * ─── A mesma isencao da emissao ───────────────────────────────────────
+ *
+ * Cliente que ja tem `provider_customer_id` nao conta, mesmo com documento
+ * ruim: o pagador ja existe no gateway e o documento nao e reenviado. Sem esta
+ * linha o vigia acusaria cobranca que o gateway aceita — e alarme que nao
+ * corresponde a risco e o que ensina a ignorar os outros doze.
+ */
+export async function contarFaturasBloqueadasPeloCadastro(): Promise<number> {
+  const pendentes = await prisma.invoices.findMany({
+    where: {
+      status: { in: ['pendente', 'atrasado'] },
+      client_id: { not: null },
+      OR: [{ provider_id: null }, { provider_id: '' }],
+    },
+    select: { client_id: true },
+  })
+  if (pendentes.length === 0) return 0
+
+  const ids = [...new Set(pendentes.map((f) => f.client_id).filter((x): x is bigint => x !== null))]
+  const clientes = await prisma.clients.findMany({
+    where: { id: { in: ids } },
+    select: { id: true, cpf_cnpj: true, provider_customer_id: true },
+  })
+  const bloqueado = new Map(
+    clientes.map((c) => [
+      c.id.toString(),
+      !c.provider_customer_id && motivoQueOGatewayRecusa(c.cpf_cnpj) !== null,
+    ])
+  )
+
+  return pendentes.filter((f) => f.client_id && bloqueado.get(f.client_id.toString())).length
+}
+
 export async function contarCobrancaSemComoPagar(): Promise<number> {
   return contarUm(prisma.$queryRaw<Array<{ n: bigint }>>`
     SELECT COUNT(*) AS n
@@ -546,6 +593,40 @@ const VERIFICACOES: Verificacao[] = [
       `boleto nem linha digitavel: a pagina do cliente abre sem forma de pagamento, e por isso a regua ` +
       `NAO as esta cobrando. Confira o log de 'cobrancas_emitidas' — recusa por CPF/CNPJ do cliente nao se ` +
       `resolve sozinha e precisa de correcao no cadastro; o resto sai na rodada diaria de emitir-cobrancas.`,
+  },
+  {
+    nome: 'cobranca_bloqueada_pelo_cadastro',
+    gravidade: 'aviso',
+    /**
+     * A fatura nao sai, e ESPERAR nao resolve.
+     *
+     * Irma de `cobranca_sem_como_pagar`, e a diferenca entre as duas e a acao.
+     * Aquela conta fatura que ainda nao foi emitida — a maioria sai sozinha na
+     * rodada diaria, e o alarme e sobre o PRAZO. Esta conta a que o gateway
+     * recusa por causa do documento do cliente: **nenhuma rodada futura
+     * resolve**, e sem alguem corrigir o cadastro ela fica parada para sempre.
+     *
+     * Medido em 31/08/2026 na empresa 2: das 68 faturas sem cobranca, OITO
+     * tinham cliente com documento que o Asaas recusa — seis com o campo vazio,
+     * duas com o digito verificador errado. Ate aquele dia elas eram tentadas
+     * todo dia e a falha se misturava, no mesmo agregado, com as recusas
+     * temporarias. Nada dizia que aquelas oito eram diferentes.
+     *
+     * Por que existe mesmo com a emissao ja pulando essas faturas: pular impede
+     * o desperdicio, e nao avisa ninguem. Sem esta verificacao, a fatura sai da
+     * fila em silencio e o efeito e o mesmo de antes — dinheiro que nao entra
+     * sem que nada acuse.
+     *
+     * `aviso`, e nao critico: nenhum estado MENTE aqui. A fatura aparece como
+     * pendente e ela esta pendente mesmo. O que falta e alguem saber por que.
+     */
+    contar: () => contarFaturasBloqueadasPeloCadastro(),
+    detalhe: (n) =>
+      `${n} fatura(s) nao podem ser cobradas enquanto o CPF/CNPJ do cliente nao for corrigido: ` +
+      `o gateway recusa documento ausente ou com digito verificador errado, e a recusa e ` +
+      `PERMANENTE — nenhuma rodada futura resolve. A emissao ja parou de gastar requisicao com ` +
+      `elas; procure 'emissao_impedida_pelo_cadastro' no log para o numero de cada fatura, e ` +
+      `corrija o cadastro do cliente.`,
   },
   {
     nome: 'posicoes_paradas',

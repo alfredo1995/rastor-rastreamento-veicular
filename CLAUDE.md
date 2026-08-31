@@ -423,6 +423,59 @@ exercitariam a mesma tela tres vezes.
 
 ## Historico de Versoes
 
+### v6.8.41 (2026-08-31) - Pular a fatura impossivel resolve o desperdicio, e nao avisa ninguem
+
+A v6.8.39 fez a emissao parar de gastar requisicao com as oito faturas que o
+gateway recusa pelo documento do cliente. **Isso conserta o desperdicio e cria
+outro silencio:** a fatura sai da fila sem que nada acuse, e o efeito para o
+dono e o mesmo de antes — dinheiro que nao entra, sem sintoma.
+
+**A 14a VERIFICACAO DO VIGIA, E A IRMA QUE ELA NAO PODE VIRAR**
+
+- `cobranca_bloqueada_pelo_cadastro` conta fatura em aberto cujo cliente tem
+  CPF/CNPJ ausente ou com digito verificador errado.
+
+- **A diferenca para `cobranca_sem_como_pagar` e a ACAO, e por isso sao duas:**
+
+      sem_como_pagar         fatura ainda nao emitida     resolve ESPERANDO
+      bloqueada_pelo_cadastro  gateway recusa o documento  resolve CORRIGINDO
+
+  A primeira e sobre PRAZO — a maioria sai sozinha na rodada diaria. A segunda
+  nao sai nunca sem alguem mexer no cadastro. Somadas, o alarme diria "espere"
+  para o caso em que esperar nao adianta.
+
+- **Nao e consulta SQL, ao contrario de todas as vizinhas.** O criterio inclui o
+  digito verificador, e escreve-lo em SQL seria reimplementar a conta —
+  exatamente o que nao pode divergir. Ela chama `motivoQueOGatewayRecusa`, a
+  MESMA funcao que a emissao usa para pular. Discordando, o alarme apontaria
+  fatura que sai, ou ficaria mudo sobre a que nao sai. O volume permite: sao as
+  faturas em aberto, e nao a tabela toda.
+
+- **A isencao do `provider_customer_id` e metade do trabalho.** Cliente com
+  documento ruim mas pagador ja criado no gateway NAO conta — a cobranca dele
+  sai, porque `garantirPagador` devolve o id gravado e o documento nem e
+  reenviado. Acusa-lo seria alarme que nao corresponde a risco, que e o que
+  ensina a ignorar os outros treze.
+
+- **`aviso`, e nao critico**: aqui nenhum estado MENTE. A fatura aparece como
+  pendente e esta pendente mesmo. O que faltava era alguem saber por que.
+
+- **A mensagem fecha o ciclo com o log da v6.8.39**: o vigia diz QUANTAS, e
+  aponta para `emissao_impedida_pelo_cadastro`, que diz QUAIS.
+
+- Conta por FATURA, e nao por cliente: um cliente com documento ruim e tres
+  faturas em aberto sao tres cobrancas que nao saem, e contar clientes
+  esconderia duas. Ha teste para isso.
+
+- Exercitado: trocando a contagem por uma que so mede COMPRIMENTO — o defeito
+  plausivel, e o que o sanitizador do sync fazia ate a v6.8.40 —, tres testes
+  reprovam, inclusive o que usa o CNPJ real do cliente 41. Os que continuam
+  passando sao os que existem para nao disparar: pagador ja no gateway, todo
+  mundo com documento bom, e fila vazia.
+
+- Suite completa: **143 arquivos, 1758 testes, verde**. Lint: 0 erros, 207
+  avisos (no teto). `tsc --noEmit` limpo.
+
 ### v6.8.40 (2026-08-31) - Consertar a plataforma desfaria a correcao do documento
 
 Continuacao direta da v6.8.39, e o achado veio de perguntar uma coisa so:

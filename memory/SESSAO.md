@@ -113,6 +113,22 @@ defeito; sem isso, teria embarcado um teste que nao ve nada.
 
 ---
 
+## Pular o impossivel resolve o desperdicio e cria outro silencio
+
+Depois de a emissao passar a PULAR as oito faturas que o gateway recusa, o item
+parecia resolvido do meu lado. Nao estava: **pular nao avisa ninguem.** A fatura
+sai da fila calada, e para quem opera o efeito e identico ao de antes — dinheiro
+que nao entra, sem sintoma.
+
+**A regra:** toda vez que o codigo passa a IGNORAR alguma coisa de proposito,
+pergunte quem fica sabendo. Filtro que protege o sistema costuma esconder o
+problema de quem precisa resolve-lo.
+
+Virou a 14a verificacao do vigia. E o cuidado que ela exigiu foi nao virar a
+irma dela: `cobranca_sem_como_pagar` conta o que resolve ESPERANDO, esta conta o
+que so resolve CORRIGINDO. Somadas, o alarme diria "espere" justamente onde
+esperar nao adianta.
+
 ## "Corrigir a mao" so vale se a correcao DURAR
 
 O dono colou o item dos oito documentos pela segunda vez. Eu ja tinha dito "so
