@@ -183,7 +183,16 @@ function Levantamento() {
     )
   })
 
-  const semPrazo = dados.tabelas.filter((t) => !t.retencao_ativa).length
+  /**
+   * As que TÊM interruptor e estão desligadas — não as 22.
+   *
+   * O cartão dizia 22, e esse número virou item de vistoria como se fossem 22
+   * proteções desligadas. Só seis tabelas têm descarte por prazo; nas outras o
+   * critério é o fim da relação, e contá-las aqui transformava uma decisão de
+   * negócio sobre 6 numa lacuna imaginária de 22.
+   */
+  const desligadas = dados.tabelas.filter((t) => t.tem_descarte_por_prazo && !t.retencao_ativa).length
+  const comPrazoPossivel = dados.tabelas.filter((t) => t.tem_descarte_por_prazo).length
   const bases = [...new Set(dados.tabelas.map((t) => t.base_legal))]
 
   return (
@@ -211,11 +220,11 @@ function Levantamento() {
           </div>
         </div>
         <div style={{ ...card, flex: '1 1 180px', borderColor: semPrazo ? '#FF9500' : undefined }}>
-          <div style={{ fontSize: 26, fontWeight: 700, color: semPrazo ? '#FF9500' : undefined }}>
-            {semPrazo}
+          <div style={{ fontSize: 26, fontWeight: 700, color: desligadas ? '#FF9500' : undefined }}>
+            {desligadas} <span style={{ fontSize: 15, fontWeight: 600, color: 'var(--color-text-secondary)' }}>de {comPrazoPossivel}</span>
           </div>
           <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
-            sem prazo de descarte ligado
+            com descarte por prazo, ainda desligado
           </div>
         </div>
       </div>
