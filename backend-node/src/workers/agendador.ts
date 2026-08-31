@@ -367,7 +367,7 @@ function montarJobs(): Job[] {
  * pura. `dry_run` false — o job existe para agir; quem quer ensaiar usa o
  * botao da tela.
  */
-async function rodarReguaDeCobranca(): Promise<{ empresas: number; avaliadas: number; passos: number }> {
+async function rodarReguaDeCobranca(): Promise<{ empresas: number; avaliadas: number; passos: number; sem_como_pagar: number }> {
   const comRegra = await prisma.dunning_rules.findMany({
     where: { ativo: 1 },
     select: { tenant_id: true },
@@ -376,17 +376,22 @@ async function rodarReguaDeCobranca(): Promise<{ empresas: number; avaliadas: nu
 
   let avaliadas = 0
   let passos = 0
+  // Faturas que tinham passo hoje e nao foram cobradas por nao terem como ser
+  // pagas. Sobe ate aqui porque o registro da rodada e o unico lugar onde
+  // "poucos passos" e "muitos clientes de fora" podem ser distinguidos depois.
+  let semComoPagar = 0
   for (const r of comRegra) {
     try {
       // eslint-disable-next-line no-await-in-loop
       const res = await runWorker(r.tenant_id, false, blockClientDevices)
       avaliadas += res.total_invoices_avaliadas
       passos += res.total_passos_executados
+      semComoPagar += res.sem_como_pagar
     } catch (e) {
       logger.error({ err: e, tenant_id: Number(r.tenant_id) }, 'regua de cobranca: empresa falhou')
     }
   }
-  return { empresas: comRegra.length, avaliadas, passos }
+  return { empresas: comRegra.length, avaliadas, passos, sem_como_pagar: semComoPagar }
 }
 
 /**

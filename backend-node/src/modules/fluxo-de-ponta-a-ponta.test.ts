@@ -393,7 +393,17 @@ describe('etapa 7 e 8 — regua, bloqueio e desbloqueio', () => {
     vencida.setDate(vencida.getDate() - 30)
     await prisma.invoices.update({
       where: { id: BigInt(venda.invoiceId) },
-      data: { vencimento: vencida, status: 'pendente' },
+      data: {
+        vencimento: vencida,
+        status: 'pendente',
+        // A linha digitavel representa o que `emitir-cobrancas` teria gravado
+        // na etapa anterior do fluxo. Sem ela a regua RECUSA a fatura, e com
+        // razao: desde 31/08/2026 ela nao cobra o que ninguem consegue pagar
+        // (`temComoPagar`). Antes disso a fixture pulava a emissao e mesmo
+        // assim chegava ao bloqueio — o teste de ponta a ponta atravessava um
+        // buraco do meio do fluxo sem notar.
+        linha_digitavel: `LINHA ${marca}`,
+      },
     })
 
     const regra = await prisma.dunning_rules.create({

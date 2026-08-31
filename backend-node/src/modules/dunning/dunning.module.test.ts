@@ -41,13 +41,30 @@ async function criarPasso(diasOffset: number, ordem: number): Promise<bigint> {
   return p.id
 }
 
-/** Cria uma fatura pendente vencendo ha `diasAtraso` dias (negativo = futuro). */
+/**
+ * Cria uma fatura pendente vencendo ha `diasAtraso` dias (negativo = futuro).
+ *
+ * ─── Por que a fatura nasce COM linha digitavel ──────────────────────
+ *
+ * Ate 31/08/2026 esta fixture criava fatura sem meio de pagamento nenhum, e os
+ * testes passavam porque nada impedia a regua de cobrar uma fatura impagavel.
+ * Com a guarda `temComoPagar`, essa fatura passou a ser corretamente RECUSADA —
+ * e os seis testes abaixo reprovaram.
+ *
+ * O que estava errado era a PREPARACAO, e nao a regra: o que estes testes
+ * afirmam e casamento de offset, idempotencia e nao repeticao, e nada disso
+ * tem a ver com a fatura ser pagavel. A fixture passou a representar uma
+ * cobranca de verdade — que e a unica que a regua deve alcancar.
+ *
+ * A recusa em si tem suite propria: `dunning.sem-como-pagar.test.ts`.
+ */
 async function criarFatura(diasAtraso: number): Promise<bigint> {
   const venc = somarDias(hojeComoDia(), -diasAtraso)
   const f = await prisma.invoices.create({
     data: {
       tenant_id: tenantId, client_id: clienteId, valor: 123.45,
       status: 'pendente', vencimento: venc,
+      linha_digitavel: `${MARCA}-LINHA-DIGITAVEL`,
       created_at: new Date(), updated_at: new Date(),
     },
   })

@@ -242,7 +242,14 @@ export default function Dunning() {
     try {
       const r = await api.post('/dunning/run', { dry_run: !!dryRun })
       const d = r.data.data
-      flash(`${d.total_passos_executados} passos sobre ${d.total_invoices_avaliadas} faturas${dryRun ? ' (simulado)' : ''}`)
+      // As que ficaram de fora entram na MESMA frase, e nao num aviso a parte:
+      // "4 passos sobre 92 faturas" lido sozinho parece uma rodada tranquila,
+      // quando o que aconteceu foi 59 clientes nao terem sido avisados por nao
+      // terem como pagar. Quem dispara a regua precisa ver os dois numeros juntos.
+      const foraDaCobranca = d.sem_como_pagar
+        ? ` · ${d.sem_como_pagar} sem PIX/boleto emitido, nao cobradas`
+        : ''
+      flash(`${d.total_passos_executados} passos sobre ${d.total_invoices_avaliadas} faturas${foraDaCobranca}${dryRun ? ' (simulado)' : ''}`)
       const [rExec, rStats] = await Promise.all([
         api.get('/dunning/executions', { params: { limit: 30 } }),
         api.get('/dunning/stats'),

@@ -212,6 +212,77 @@ export async function contarBloqueioTravadoPelaMetade(escritaTravada: boolean): 
   `)
 }
 
+/**
+ * Dias de antecedencia com que a cobranca sem meio de pagamento e acusada.
+ *
+ * A janela natural da regua nao serve para alertar: o primeiro passo e D-3, e
+ * uma verificacao que so acusasse dentro da janela avisaria no MESMO dia em
+ * que a mensagem errada sairia — tarde demais para emitir a cobranca que
+ * falta. A emissao anda devagar de proposito (o WAF do gateway corta a rodada
+ * no primeiro 403, e ela retoma so na rodada seguinte), entao uma fila de
+ * dezenas leva DIAS para vazar. Dez dias sao o menor prazo em que da para
+ * fazer alguma coisa a respeito.
+ */
+export const ANTECEDENCIA_SEM_COMO_PAGAR_DIAS = 10
+
+/**
+ * Faturas que a regua VAI cobrar e que ninguem consegue pagar.
+ *
+ * ─── O estado que isto acusa ─────────────────────────────────────────
+ *
+ * A fatura existe, aparece na tela, entra no total do mes — e nao tem cobranca
+ * no gateway. A pagina publica que a mensagem da regua manda abrir responde
+ * sem PIX, sem boleto e sem linha digitavel.
+ *
+ * Desde 31/08/2026 a regua RECUSA cobrar essas faturas (ver `temComoPagar` em
+ * `dunning.worker.ts`), e e justamente por isso que esta verificacao precisa
+ * existir: com a recusa, o defeito deixou de chegar ao cliente e passou a nao
+ * chegar a NINGUEM. A rodada relata menos passos, o que se parece com um dia
+ * de pouco movimento. **Trocar "o cliente recebe promessa falsa" por "ninguem
+ * fica sabendo" nao seria conserto, seria mudanca de esconderijo.**
+ *
+ * ─── Por que `aviso` e nao `critico` ─────────────────────────────────
+ *
+ * Nao ha crenca falsa em lugar nenhum depois da recusa, e ha caminho de volta
+ * automatico: `emitir-cobrancas` roda todo dia e vai preenchendo a fila. O que
+ * se perde e tempo, e o alerta existe para dar tempo — por isso a antecedencia
+ * acima. Fatura que a regua ainda nao alcanca nao e acusada: ela tem semanas
+ * para ser emitida, e acusa-la todo dia ensinaria a ignorar o alerta.
+ *
+ * Empresa com a regua DESLIGADA nao conta, pelo mesmo motivo de
+ * `bloqueio_travado_pela_metade`: sem regua ativa ninguem sera cobrado, e nao
+ * ha promessa a cumprir.
+ */
+export async function contarCobrancaSemComoPagar(): Promise<number> {
+  return contarUm(prisma.$queryRaw<Array<{ n: bigint }>>`
+    SELECT COUNT(*) AS n
+    FROM invoices i
+    WHERE i.status IN ('pendente', 'atrasado')
+      AND i.client_id IS NOT NULL
+      -- A mesma lista de temComoPagar (dunning.worker.ts), do lado do banco. As
+      -- duas precisam concordar: aqui ela decide o alarme, la a cobranca.
+      AND COALESCE(NULLIF(TRIM(i.provider_id), ''), NULLIF(TRIM(i.link_boleto), ''),
+                   NULLIF(TRIM(i.linha_digitavel), ''), NULLIF(TRIM(i.qr_code), ''),
+                   NULLIF(TRIM(i.pdf), '')) IS NULL
+      AND NOT EXISTS (
+        SELECT 1 FROM payment_links pl
+        WHERE pl.invoice_id = i.id AND pl.tenant_id = i.tenant_id AND pl.status = 'ativo'
+      )
+      -- So o que a regua ATIVA daquela empresa vai alcancar, com antecedencia.
+      AND EXISTS (
+        SELECT 1
+        FROM dunning_steps s
+        JOIN dunning_rules r ON r.id = s.dunning_rule_id AND r.tenant_id = s.tenant_id
+        WHERE s.tenant_id = i.tenant_id AND s.ativo = 1 AND r.ativo = 1
+          AND i.vencimento >= CURRENT_DATE - s.dias_offset
+          -- O ::int nao e enfeite: o Prisma liga o parametro como BIGINT, e
+          -- a soma date + bigint nao existe no PostgreSQL — a verificacao
+          -- inteira estourava. Pego pelo teste, antes de virar alarme quebrado.
+          AND i.vencimento <= CURRENT_DATE - s.dias_offset + (${ANTECEDENCIA_SEM_COMO_PAGAR_DIAS})::int
+      )
+  `)
+}
+
 const VERIFICACOES: Verificacao[] = [
   {
     nome: 'rastreador_instalado_sem_veiculo',
@@ -459,6 +530,22 @@ const VERIFICACOES: Verificacao[] = [
       `pendente para sempre e a regua continua cobrando quem ja pagou. Procure ` +
       `'webhook_de_cobranca_mudo' no log para o motivo, e reative a notificacao no painel do ` +
       `gateway — testar o nosso endpoint nao resolve, porque o que esta desligado e o remetente.`,
+  },
+  {
+    nome: 'cobranca_sem_como_pagar',
+    gravidade: 'aviso',
+    /**
+     * Medido em 31/08/2026 na empresa 2: 92 faturas pendentes, **63 sem
+     * cobranca nenhuma no gateway**, todas vencendo em 10/09 — com a regua
+     * programada para o primeiro toque em 07/09. Duas delas nunca seriam
+     * emitidas: o Asaas recusava por CPF/CNPJ ausente e invalido, todo dia.
+     */
+    contar: () => contarCobrancaSemComoPagar(),
+    detalhe: (n) =>
+      `${n} fatura(s) que a regua vai cobrar nos proximos ${ANTECEDENCIA_SEM_COMO_PAGAR_DIAS} dias nao tem PIX, ` +
+      `boleto nem linha digitavel: a pagina do cliente abre sem forma de pagamento, e por isso a regua ` +
+      `NAO as esta cobrando. Confira o log de 'cobrancas_emitidas' — recusa por CPF/CNPJ do cliente nao se ` +
+      `resolve sozinha e precisa de correcao no cadastro; o resto sai na rodada diaria de emitir-cobrancas.`,
   },
   {
     nome: 'posicoes_paradas',

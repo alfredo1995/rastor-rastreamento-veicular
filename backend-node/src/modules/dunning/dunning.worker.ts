@@ -31,6 +31,7 @@ import { enviarSms, isSmsConfigured } from '../../services/sms/sms-service.js'
 import { hojeComoDia, somarDias, diaDaColunaDate, diferencaEmDias, formatarDia } from '../../core/dates.js'
 import { linkDaFatura } from '../../core/url-publica.js'
 import { tokenPublicoDaFatura } from '../invoices/token-publico.js'
+import { logger } from '../../utils/logger.js'
 
 // ────────────────────────────────────────────────────────────
 // Tipos
@@ -55,11 +56,28 @@ export interface FaturaEmCobranca {
   client_telefone: string | null
   client_whatsapp: string | null
   client_email: string | null
+  // Como o cliente pagaria esta fatura. Sao exatamente os campos que a pagina
+  // publica le para montar `meios` — ver `temComoPagar`.
+  provider_id: string | null
+  link_boleto: string | null
+  linha_digitavel: string | null
+  qr_code: string | null
+  pdf: string | null
+  tem_link_de_pagamento: boolean
 }
 
 export interface RunResult {
   total_invoices_avaliadas: number
   total_passos_executados: number
+  /**
+   * Faturas que TINHAM passo para hoje e nao foram cobradas porque nao ha como
+   * paga-las. Ver `temComoPagar`.
+   *
+   * Sai no resultado, e nao so no log, porque sem ele a rodada mente por
+   * omissao: `passos: 4` num dia em que 63 clientes deveriam ter sido avisados
+   * se le como "havia pouco a fazer", e nao como "59 ficaram de fora".
+   */
+  sem_como_pagar: number
   detalhes: Array<{
     invoice_id: number
     dias_offset: number
@@ -131,13 +149,60 @@ export async function carregarFaturasNaJanela(tenantId: bigint, janela: { de: Da
            c.nome AS client_nome,
            c.telefone AS client_telefone,
            c.whatsapp AS client_whatsapp,
-           c.email AS client_email
+           c.email AS client_email,
+           i.provider_id, i.link_boleto, i.linha_digitavel, i.qr_code, i.pdf,
+           EXISTS (
+             SELECT 1 FROM payment_links pl
+             WHERE pl.invoice_id = i.id
+               AND pl.tenant_id = i.tenant_id
+               AND pl.status = 'ativo'
+           ) AS tem_link_de_pagamento
     FROM invoices i
     LEFT JOIN clients c ON c.id = i.client_id
     WHERE i.tenant_id = ${tenantId}
       AND i.status IN ('pendente', 'atrasado')
       AND i.vencimento BETWEEN ${janela.de} AND ${janela.ate}
   `
+}
+
+/**
+ * A FATURA PODE SER PAGA POR QUEM RECEBER A MENSAGEM?
+ *
+ * ─── O defeito que isto corrige, medido em 31/08/2026 ─────────────────
+ *
+ * A empresa 2 tinha 92 faturas pendentes e **63 sem nenhuma cobranca no
+ * gateway** — todas vencendo em 10/09, com a regua programada para o primeiro
+ * toque em 07/09. As sete mensagens da regua terminam em `{link}`, e o link
+ * leva a pagina publica da fatura. Sem cobranca emitida, aquela pagina abre
+ * **sem PIX, sem boleto e sem linha digitavel**: o cliente recebe "pague por
+ * aqui", clica, e nao encontra como pagar.
+ *
+ * O worker de emissao ja descrevia exatamente este cenario no cabecalho dele,
+ * como o motivo de existir. O que faltava era a outra metade: **a emissao pode
+ * nao alcancar a fatura a tempo, e ha fatura que ela nunca vai alcancar.** Na
+ * mesma medicao, duas faturas falhavam todo dia com "Cliente sem CPF/CNPJ" e
+ * "CPF/CNPJ invalido" — recusas permanentes, que nenhuma retentativa resolve.
+ * Sem esta guarda, esses dois clientes seriam cobrados para sempre por algo que
+ * nunca teve como ser pago.
+ *
+ * ─── Por que a pergunta e feita sobre os campos do PORTAL ─────────────
+ *
+ * A lista abaixo e a mesma que `fatura-publica.routes.ts` monta em `meios`. E
+ * de proposito: a regua promete o que aquela pagina mostra, e uma segunda
+ * definicao de "pagavel" divergiria no dia em que um meio novo entrasse so num
+ * dos lados — voltando a prometer o que nao existe.
+ *
+ * `provider_id` conta porque com ele a pagina busca no gateway o boleto e o
+ * link de pagamento na hora, mesmo que nada tenha sido gravado aqui.
+ */
+export function temComoPagar(inv: FaturaEmCobranca): boolean {
+  const preenchido = (v: string | null): boolean => (v ?? '').trim() !== ''
+  return preenchido(inv.provider_id)
+    || preenchido(inv.link_boleto)
+    || preenchido(inv.linha_digitavel)
+    || preenchido(inv.qr_code)
+    || preenchido(inv.pdf)
+    || inv.tem_link_de_pagamento === true
 }
 
 async function carregarIntegracoes(tenantId: bigint): Promise<Integracoes> {
@@ -342,15 +407,50 @@ function descreverExecucao(inv: FaturaEmCobranca, passo: PassoDaRegua, vars: Var
     + ` · venc ${vars.vencimento} · canal ${passo.canal} · acao ${passo.acao}`
 }
 
-/** Aplica a uma fatura os passos configurados para o seu dia de atraso. */
-async function processarFatura(ctx: ContextoDaExecucao, inv: FaturaEmCobranca): Promise<RunResult['detalhes']> {
+/**
+ * Aplica a uma fatura os passos configurados para o seu dia de atraso.
+ *
+ * Devolve tambem se a fatura foi RECUSADA por nao ter como ser paga — quem
+ * chama precisa contar isso, senao a rodada relata "poucos passos" quando o
+ * certo e "muitos clientes ficaram de fora".
+ */
+async function processarFatura(
+  ctx: ContextoDaExecucao,
+  inv: FaturaEmCobranca
+): Promise<{ executados: RunResult['detalhes']; semComoPagar: boolean }> {
   // `vencimento` e coluna DATE: comparar dias civis, nunca instantes. Ver
   // core/dates.ts — foi aqui que a regua andava um dia adiantada.
   const diasOff = diferencaEmDias(diaDaColunaDate(inv.vencimento), ctx.hoje)
   const doDia = ctx.passos.filter(
     (p) => p.dias_offset === diasOff && !ctx.jaExecutados.has(chaveExecucao(inv.id, p.id))
   )
-  if (doDia.length === 0) return []
+  if (doDia.length === 0) return { executados: [], semComoPagar: false }
+
+  // ─── A guarda ────────────────────────────────────────────────────────
+  //
+  // Vale para TODOS os passos, e nao so para os que interpolam `{link}`.
+  // Cobrar por algo que a empresa nunca tornou pagavel e injusto em qualquer
+  // canal, e o passo de BLOQUEIO e o caso extremo: suspender o rastreamento de
+  // quem nunca recebeu um boleto seria o pior desfecho que este arquivo pode
+  // produzir. Fosse a condicao "a mensagem cita {link}", a suspensao passaria
+  // — ela nao cita.
+  //
+  // A recusa vem ANTES de `montarVariaveis` de proposito: aquela funcao GRAVA
+  // o token publico da fatura sob demanda, e criar porta de entrada para uma
+  // cobranca que nao vai sair e abrir acesso que ninguem pediu.
+  //
+  // ─── Por que NAO se grava em `dunning_executions` ──────────────────
+  //
+  // Gravar marcaria o par (fatura, passo) como ja executado, e
+  // `carregarJaExecutados` impede repeticao — o passo nunca mais sairia,
+  // nem depois de a cobranca ser emitida. A recusa e de HOJE, e nao para
+  // sempre: amanha a emissao pode ter alcancado a fatura, e ai o passo
+  // daquele dia sai normalmente.
+  //
+  // O preco, dito na cara: o passo de HOJE se perde para esta fatura, porque
+  // a regua casa o offset EXATO e nao dispara retroativamente. Perder um
+  // "vence em breve" e melhor que enviar uma promessa que nao se cumpre.
+  if (!temComoPagar(inv)) return { executados: [], semComoPagar: true }
 
   const vars = await montarVariaveis(inv, ctx.dryRun)
   const executados: RunResult['detalhes'] = []
@@ -370,7 +470,7 @@ async function processarFatura(ctx: ContextoDaExecucao, inv: FaturaEmCobranca): 
       acao: passo.acao,
     })
   }
-  return executados
+  return { executados, semComoPagar: false }
 }
 
 /** Executa a acao do passo e registra o que aconteceu. */
@@ -396,7 +496,9 @@ export async function runWorker(
   dryRun: boolean,
   bloquearDispositivos: BloqueadorDeDispositivos
 ): Promise<RunResult> {
-  const result: RunResult = { total_invoices_avaliadas: 0, total_passos_executados: 0, detalhes: [] }
+  const result: RunResult = {
+    total_invoices_avaliadas: 0, total_passos_executados: 0, sem_como_pagar: 0, detalhes: [],
+  }
 
   const passos = await carregarPassosAtivos(tenantId)
   if (passos.length === 0) return result
@@ -417,9 +519,26 @@ export async function runWorker(
   for (const inv of faturas) {
     // Sequencial: ver a nota em processarFatura sobre carga nas integracoes.
     // eslint-disable-next-line no-await-in-loop
-    const executados = await processarFatura(ctx, inv)
+    const { executados, semComoPagar } = await processarFatura(ctx, inv)
     result.detalhes.push(...executados)
     result.total_passos_executados += executados.length
+    if (semComoPagar) result.sem_como_pagar++
+  }
+
+  // Em `warn`, e nao `info`: e um cliente que deveria ter sido avisado hoje e
+  // nao foi. O vigia acusa o estado de forma duravel (`cobranca_sem_como_pagar`),
+  // mas quem le o log da rodada precisa ver o numero ali, ao lado dos passos que
+  // sairam — senao a rodada parece pequena em vez de parecer incompleta.
+  if (result.sem_como_pagar > 0) {
+    logger.warn(
+      {
+        evento: 'regua_pulou_sem_como_pagar',
+        tenant_id: Number(tenantId),
+        faturas: result.sem_como_pagar,
+        dry_run: dryRun,
+      },
+      'regua nao cobrou faturas sem PIX, boleto ou linha digitavel: a mensagem prometeria um pagamento que a pagina nao oferece'
+    )
   }
 
   return result
