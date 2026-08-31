@@ -110,6 +110,34 @@ frota como se fossem veiculos. Ficaram intocadas. Por que elas estao no RASTOR
 e pergunta em aberto.
 
 
+## O aparelho sem dono deixou de virar veiculo — e a regra obvia era um desastre
+
+Fechei o outro lado do estoque, com aval do dono. A unidade da plataforma e o
+APARELHO; a do RASTOR e o veiculo, e a traducao um-para-um transformava
+rastreador de prateleira em veiculo-fantasma.
+
+**A regra obvia — "sem placa e estoque" — teria sumido com 67 veiculos ativos.**
+Medido na plataforma antes de escrever qualquer linha: 67 aparelhos nao tem
+placa no nome e SAO veiculos de verdade (`TRATOR NH TT75`, `PA CARREGADEIRA`,
+`MINI ESCAVADEIRA`), quase todos reportando posicao agora. **Maquina agricola
+nao tem placa.**
+
+**O criterio certo e o GRUPO**: na plataforma o grupo E o cliente, e e dali que
+a sincronizacao ja tira o `client_id`. Aparelho sem grupo nao e de ninguem —
+afirmacao estrutural da origem, nao leitura de texto. Pelo grupo o corte e
+exato: 10 sem grupo, e sao exatamente os 10 veiculos sem placa e sem cliente
+que ja existiam.
+
+**A regra vale so para CRIAR.** Veiculo que ja existe segue sendo atualizado:
+apagar os 10 seria destrutivo, e o que fazer com as 6 tags e pergunta do dono.
+
+**A licao que vale alem disto:** quando uma regra de classificacao parece obvia,
+meca a populacao que ela vai classificar ANTES de escreve-la. Os 67 tratores nao
+apareceriam em leitura de codigo nenhuma.
+
+Nota operacional: o efeito so aparece quando a credencial da TrackMax for
+consertada — hoje a sincronizacao esta desligada.
+
 ## A vitrine comercial errava nos DOIS sentidos
 
 `/info-updates` e material de VENDA. Nela:
