@@ -110,6 +110,30 @@ frota como se fossem veiculos. Ficaram intocadas. Por que elas estao no RASTOR
 e pergunta em aberto.
 
 
+## Geocercas: a frase da tela e que estava errada
+
+O relatorio dizia "21 cercas, 0 veiculos vinculados — cerca sem veiculo nao
+dispara alerta nenhum". **Medido, e falso**, e a frase saiu da propria tela.
+
+- Quem dispara e a PLATAFORMA, com os vinculos dela. `tracking_events` tem
+  **7 geofenceEnter e 7 geofenceExit** (27 e 28/08) — pararam junto com todo o
+  resto quando a credencial caiu, e por isso, nao por falta de vinculo.
+- `geofence_vehicles` e lido e escrito por UM arquivo so, a rota da propria
+  tela. Nenhuma automacao o consulta: cadastro sem consequencia.
+- O que estava pela metade era a outra ponta: `idsDeCerca` ja gravava o espelho
+  em `devices.geofence_ids` (10 aparelhos preenchidos), e **nenhuma tela
+  mostrava a coluna**. O comentario prometia "para o operador conferir se os
+  dois lados combinam", e nao havia onde conferir.
+
+**A regra que fica:** antes de repetir um numero de relatorio como defeito,
+pergunte QUEM consome aquele dado. "0 vinculos" so e lacuna se alguem ler os
+vinculos — e aqui ninguem lia.
+
+E o casamento ficou em TypeScript, nao em SQL: `15` casa dentro de `15577` num
+LIKE, e o veiculo iria para a cerca errada sem nada quebrar — o defeito de
+semelhanca de texto da v6.8.25 outra vez. Exercitado: com a comparacao por
+pedaco replantada, 2 testes reprovam.
+
 # Sessao 2026-08-30 (parte 2) - a cobranca que nascia sem como pagar
 
 Pedido: "conclua todos os itens do check-list". Medi as cinco pendencias do
