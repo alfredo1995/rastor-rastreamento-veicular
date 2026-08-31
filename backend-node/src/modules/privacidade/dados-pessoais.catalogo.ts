@@ -44,6 +44,20 @@ export type BaseLegal =
   | 'legitimo_interesse'     // art. 7, IX — precisa de teste de proporcionalidade
   | 'consentimento'          // art. 7, I — revogavel a qualquer tempo
 
+/**
+ * O parametro do cadastro da empresa que apaga esta tabela por PRAZO.
+ *
+ * `null` quer dizer que nao ha temporizador — e na maioria das tabelas isso
+ * esta CERTO: o criterio nao e tempo desde a criacao da linha, e sim o fim da
+ * relacao ("5 anos apos o fim do contrato", "enquanto houver comissao a
+ * apurar"). Um prazo fixo ali apagaria a prova de um contrato ainda vigente.
+ */
+export type ParametroDeDescarte =
+  | 'retencao_historico_rota_dias'
+  | 'retencao_mensagens_dias'
+  | 'retencao_leads_dias'
+  | 'retencao_nps_dias'
+
 export interface TabelaComDadoPessoal {
   tabela: string
   /** De quem e o dado. Escrito como a pessoa se reconheceria. */
@@ -56,6 +70,22 @@ export interface TabelaComDadoPessoal {
   campos: string[]
   /** 0 = nao apaga. Ver o cabecalho. */
   retencao_dias: number
+  /**
+   * QUEM apaga esta tabela, quando o dono ligar o prazo.
+   *
+   * ─── O defeito que este campo corrige ───────────────────────────────
+   *
+   * A tela mostrava "Retencao (dias)" nas 22 tabelas, e isso se lia como 22
+   * interruptores desligados. Sao SEIS: o worker `retencao-de-dados` apaga
+   * `position_history`, as tres de mensagem, `client_leads` e `nps_responses`,
+   * e mais nada. Nas outras 16 o numero podia ser preenchido e **nenhuma linha
+   * de codigo agiria** — prazo declarado que ninguem cumpre e pior que prazo
+   * nenhum, porque parece cumprido.
+   *
+   * `null` NAO e lacuna: e a afirmacao de que o descarte daquela tabela nao e
+   * por tempo. Ver `ParametroDeDescarte`.
+   */
+  descarte: ParametroDeDescarte | null
   /** O prazo que faz sentido, e o porque. Vira o texto da tela. */
   sugestao: string
   /** Some junto com o cliente quando o titular pede eliminacao? */
@@ -107,6 +137,7 @@ export const CATALOGO: TabelaComDadoPessoal[] = [
     campos: ['nome', 'nome_fantasia', 'cpf_cnpj', 'telefone', 'whatsapp', 'email',
       'email_secundario', 'endereco', 'complemento', 'bairro', 'cidade', 'cep'],
     retencao_dias: 0,
+    descarte: null,
     sugestao: '5 anos apos o fim do contrato, pelo prazo de cobranca do Codigo Civil.',
     segue_o_cliente: true,
   },
@@ -119,6 +150,7 @@ export const CATALOGO: TabelaComDadoPessoal[] = [
     campos: ['nome', 'cpf_cnpj', 'telefone', 'whatsapp', 'email', 'email_secundario',
       'endereco', 'cidade', 'cep'],
     retencao_dias: 0,
+    descarte: 'retencao_leads_dias',
     sugestao:
       '12 meses sem contato. Lead e o dado com base legal MAIS FRACA do sistema: ' +
       'a pessoa nunca contratou nada, e guardar para sempre e o que vira reclamacao.',
@@ -133,6 +165,7 @@ export const CATALOGO: TabelaComDadoPessoal[] = [
     finalidade: 'Mostrar onde o veiculo esta. E o servico contratado.',
     campos: ['latitude', 'longitude', 'endereco'],
     retencao_dias: 0,
+    descarte: null,
     sugestao: 'Guarda so a posicao ATUAL; nao acumula. Nao ha o que expirar.',
     segue_o_cliente: true,
     atencao:
@@ -147,6 +180,7 @@ export const CATALOGO: TabelaComDadoPessoal[] = [
     finalidade: 'Historico de rota, para conferir trajeto e apurar ocorrencia.',
     campos: ['latitude', 'longitude', 'endereco'],
     retencao_dias: 0,
+    descarte: 'retencao_historico_rota_dias',
     sugestao:
       '90 dias. E o dado que mais cresce e o que mais revela: 403 veiculos a cada ' +
       '120s dao ~290 mil linhas por dia. Guardar anos de trajeto de alguem exige ' +
@@ -165,6 +199,7 @@ export const CATALOGO: TabelaComDadoPessoal[] = [
     finalidade: 'Registrar onde o servico foi feito e quem o recebeu.',
     campos: ['endereco', 'assinatura', 'assinatura_nome'],
     retencao_dias: 0,
+    descarte: null,
     sugestao: '5 anos: e a prova de que o servico foi prestado, em disputa.',
     segue_o_cliente: true,
     atencao: '`assinatura` e a imagem do punho de alguem.',
@@ -177,6 +212,7 @@ export const CATALOGO: TabelaComDadoPessoal[] = [
     finalidade: 'Provar como a instalacao foi entregue.',
     campos: ['arquivo'],
     retencao_dias: 0,
+    descarte: null,
     sugestao: 'Acompanha a ordem de servico.',
     segue_o_cliente: true,
     atencao:
@@ -192,6 +228,7 @@ export const CATALOGO: TabelaComDadoPessoal[] = [
     finalidade: 'Guardar o contrato assinado e a prova de quem assinou.',
     campos: ['assinatura_ip', 'assinatura_nome', 'assinatura_cpf'],
     retencao_dias: 0,
+    descarte: null,
     sugestao: 'Enquanto o contrato puder ser discutido. Apagar aqui destroi prova.',
     segue_o_cliente: false,
     atencao: 'O IP da assinatura e o que torna a assinatura eletronica oponivel.',
@@ -204,6 +241,7 @@ export const CATALOGO: TabelaComDadoPessoal[] = [
     finalidade: 'Emitir cobranca; o gateway exige CPF e telefone do pagador.',
     campos: ['cpf_cliente', 'telefone_cliente'],
     retencao_dias: 0,
+    descarte: null,
     sugestao: '5 anos, prazo fiscal.',
     segue_o_cliente: false,
     atencao: 'Documento fiscal nao se apaga a pedido do titular.',
@@ -216,6 +254,7 @@ export const CATALOGO: TabelaComDadoPessoal[] = [
     finalidade: 'Entregar aviso de cobranca, agenda e pesquisa.',
     campos: ['numero', 'cliente_nome', 'texto'],
     retencao_dias: 0,
+    descarte: 'retencao_mensagens_dias',
     sugestao:
       '180 dias. O texto costuma trazer valor de fatura e vencimento — e o corpo da ' +
       'mensagem, e nao so o numero, que faz desta tabela dado pessoal.',
@@ -234,6 +273,7 @@ export const CATALOGO: TabelaComDadoPessoal[] = [
     // receberia o registro do que lhe foi dito com o texto em branco.
     campos: ['numero', 'direcao', 'mensagem'],
     retencao_dias: 0,
+    descarte: 'retencao_mensagens_dias',
     sugestao: '180 dias, igual a fila.',
     segue_o_cliente: true,
   },
@@ -245,6 +285,7 @@ export const CATALOGO: TabelaComDadoPessoal[] = [
     finalidade: 'Entregar aviso por SMS.',
     campos: ['numero', 'cliente_nome', 'texto'],
     retencao_dias: 0,
+    descarte: 'retencao_mensagens_dias',
     sugestao: '180 dias, igual ao WhatsApp.',
     segue_o_cliente: true,
   },
@@ -256,6 +297,7 @@ export const CATALOGO: TabelaComDadoPessoal[] = [
     finalidade: 'Medir satisfacao com o servico prestado.',
     campos: ['comentario'],
     retencao_dias: 0,
+    descarte: 'retencao_nps_dias',
     sugestao: '24 meses. O comentario e texto livre e pode conter qualquer coisa.',
     segue_o_cliente: true,
   },
@@ -267,6 +309,7 @@ export const CATALOGO: TabelaComDadoPessoal[] = [
     finalidade: 'Atender chamado de suporte.',
     campos: ['arquivo'],
     retencao_dias: 0,
+    descarte: null,
     sugestao:
       '24 meses apos o chamado fechar. E o prazo em que ainda se discute um ' +
       'atendimento; depois disso o anexo so ocupa risco.',
@@ -283,6 +326,7 @@ export const CATALOGO: TabelaComDadoPessoal[] = [
     finalidade: 'Autenticar e registrar quem fez o que.',
     campos: ['nome', 'email', 'telefone'],
     retencao_dias: 0,
+    descarte: null,
     sugestao: 'Enquanto houver acesso, mais o prazo trabalhista.',
     segue_o_cliente: false,
   },
@@ -294,6 +338,7 @@ export const CATALOGO: TabelaComDadoPessoal[] = [
     finalidade: 'Provar quem fez cada acao que mudou dado, e de qual endereco.',
     campos: ['usuario_nome', 'ip'],
     retencao_dias: 0,
+    descarte: null,
     sugestao:
       'Nao menos de 6 meses — e o prazo que o Marco Civil (art. 15) exige de ' +
       'registro de acesso a aplicacao. 24 meses cobre o ciclo em que ainda se ' +
@@ -316,6 +361,7 @@ export const CATALOGO: TabelaComDadoPessoal[] = [
     finalidade: 'Agendar e atribuir ordens de servico.',
     campos: ['nome', 'telefone', 'cidade'],
     retencao_dias: 0,
+    descarte: null,
     sugestao: 'Enquanto prestar servico, mais o prazo trabalhista.',
     segue_o_cliente: false,
   },
@@ -327,6 +373,7 @@ export const CATALOGO: TabelaComDadoPessoal[] = [
     finalidade: 'Atribuir venda e apurar comissao.',
     campos: ['nome', 'telefone', 'cidade'],
     retencao_dias: 0,
+    descarte: null,
     sugestao: 'Enquanto houver comissao a apurar ou pagar.',
     segue_o_cliente: false,
   },
@@ -341,6 +388,7 @@ export const CATALOGO: TabelaComDadoPessoal[] = [
     campos: ['nome_fantasia', 'cnpj', 'email', 'telefone', 'endereco', 'bairro',
       'cidade', 'cep', 'numero', 'complemento', 'responsavel'],
     retencao_dias: 0,
+    descarte: null,
     sugestao: '5 anos apos o encerramento do contrato.',
     segue_o_cliente: false,
     atencao: 'CNPJ nao e dado pessoal; o nome do RESPONSAVEL e.',
@@ -353,6 +401,7 @@ export const CATALOGO: TabelaComDadoPessoal[] = [
     finalidade: 'Comprar rastreador e chip.',
     campos: ['nome', 'contato', 'telefone', 'email'],
     retencao_dias: 0,
+    descarte: null,
     sugestao: 'Enquanto houver relacao comercial.',
     segue_o_cliente: false,
   },
@@ -364,6 +413,7 @@ export const CATALOGO: TabelaComDadoPessoal[] = [
     finalidade: 'Tratar da linha de dados dos chips.',
     campos: ['contato', 'telefone'],
     retencao_dias: 0,
+    descarte: null,
     sugestao: 'Enquanto houver relacao comercial.',
     segue_o_cliente: false,
   },
@@ -375,6 +425,7 @@ export const CATALOGO: TabelaComDadoPessoal[] = [
     finalidade: 'Encaminhar o cliente ao ponto certo.',
     campos: ['responsavel', 'telefone'],
     retencao_dias: 0,
+    descarte: null,
     sugestao: 'Enquanto o ponto estiver credenciado.',
     segue_o_cliente: false,
   },
@@ -386,6 +437,7 @@ export const CATALOGO: TabelaComDadoPessoal[] = [
     finalidade: 'Emitir nota fiscal do servico prestado a empresa.',
     campos: ['cnpj'],
     retencao_dias: 0,
+    descarte: null,
     sugestao: '5 anos, prazo fiscal.',
     segue_o_cliente: false,
   },

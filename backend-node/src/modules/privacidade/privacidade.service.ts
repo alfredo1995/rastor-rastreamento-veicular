@@ -289,6 +289,13 @@ export function catalogoParaTela() {
     ...t,
     // A tela mostra o prazo em uso, e destaca quando ele e "nao apaga".
     retencao_ativa: t.retencao_dias > 0,
+    // EXISTE mecanismo de descarte por prazo para esta tabela?
+    //
+    // Sem isto a tela mostrava "Retencao (dias)" nas 22 e se lia como 22
+    // interruptores desligados. Sao seis. Nas outras o criterio nao e tempo —
+    // e o fim da relacao —, e um numero ali seria promessa que nada cumpre.
+    tem_descarte_por_prazo: t.descarte !== null,
+    parametro_de_descarte: t.descarte,
   }))
 }
 

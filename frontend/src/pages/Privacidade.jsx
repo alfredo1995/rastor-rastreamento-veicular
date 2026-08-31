@@ -64,9 +64,28 @@ function Etiqueta({ texto, cor, titulo }) {
   )
 }
 
-/** "não apaga" é uma decisão, e a tela não pode mostrá-la como se fosse zero. */
+/**
+ * "não apaga" é uma decisão, e a tela não pode mostrá-la como se fosse zero.
+ *
+ * ─── E há DOIS "não apaga" diferentes, corrigido em 31/08/2026 ────────
+ *
+ * Antes, as 22 tabelas mostravam a mesma tarja laranja, e isso se lia como 22
+ * interruptores desligados. São **seis**: o worker `retencao-de-dados` só
+ * apaga histórico de rota, as três de mensagem, leads e NPS.
+ *
+ * Nas outras 16 não há temporizador — e está certo: o critério não é tempo
+ * desde a criação da linha, é o fim da relação ("5 anos após o fim do
+ * contrato", "enquanto houver comissão a apurar"). Um prazo fixo ali apagaria
+ * a prova de um contrato ainda vigente.
+ *
+ * Mostrar os dois casos iguais transformava uma decisão de negócio pendente
+ * (6) numa lacuna imaginária (22).
+ */
 function prazo(t) {
-  if (!t.retencao_ativa) return { texto: 'não apaga', cor: '#FF9500' }
+  if (!t.tem_descarte_por_prazo) {
+    return { texto: 'sem prazo — segue a relação', cor: '#8E8E93' }
+  }
+  if (!t.retencao_ativa) return { texto: 'desligado', cor: '#FF9500' }
   const d = t.retencao_dias
   if (d % 365 === 0) return { texto: `${d / 365} ano(s)`, cor: '#34C759' }
   return { texto: `${d} dias`, cor: '#34C759' }
@@ -108,6 +127,14 @@ const COLUNAS_CATALOGO = [
   { chave: 'finalidade', rotulo: 'Finalidade' },
   { chave: 'campos', rotulo: 'Campos', formatar: (v) => (v || []).join(', ') },
   { chave: 'retencao_dias', rotulo: 'Retenção (dias)' },
+  // Qual parâmetro do Cadastro da Empresa liga o descarte desta tabela — ou
+  // que não há um. É a diferença entre "falta alguém decidir" e "não se
+  // apaga por tempo aqui".
+  {
+    chave: 'parametro_de_descarte',
+    rotulo: 'Como se apaga',
+    formatar: (v) => v || 'não é por prazo — segue a relação',
+  },
   { chave: 'sugestao', rotulo: 'Prazo sugerido' },
   { chave: 'atencao', rotulo: 'Atenção' },
 ]
