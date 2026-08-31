@@ -296,28 +296,30 @@ campos `com_bateria`, `vida_util_anos`, `alimentacao`, `caracteristicas`).
 
 ---
 
-## SQL seeds organizados em `docker/mariadb/seeds/`
+## Popular o banco
 
-```
-showroom_seed.sql                  - 600 clients/1500 veh/1850 chips/etc
-populate_trackmax.sql              - 11 modelos + 4 fornecedores + APNs + etc
-ajustes_trackmax.sql               - protocolo TMAX, devices 70/30, chips formatados
-ajustes2_operadoras_tecnologias.sql - operadoras com fornecedor + tecnologias
-tagmax_seed.sql                    - 6 TAGMAX V1-V6 + 60 unidades
-plans_contracts_trackmax.sql       - 4 planos (12/24m) + 4 templates de contrato
-seed_vendas_ficticias.sql          - vendedores com user vinculado + commissions
-agenda_setup.sql                   - hora_agendada + 30 OS pra amanha
-installer_user.sql                 - user instalador demo + linka installer
-leads_pipeline.sql                 - 80 leads em 6 estagios
-dunning_create.sql                 - tabelas + regua padrao com 7 passos
-nps_create.sql                     - tabela nps_responses
-referrals_create.sql               - clients.referral_code + tabela referrals
-sms_create.sql                     - tabela sms_queue (gateway de SMS)
-asaas_gate.sql                     - colunas do gate Asaas + chave anti-duplicidade
-showroom_visual.sql                - 60 NPS + 40 indicacoes + refresh codigos
-```
+Os 19 seeds SQL que ficavam em `docker/mariadb/seeds/` **foram apagados em
+31/08/2026**. Eram MariaDB puro, escritos para o banco que deixou de receber
+escrita em 19/08, e o único script que os chamava (`deploy/vps/run-seeds.sh`)
+saiu junto — ele estava sem chamador desde 21/08. Quem os rodasse encheria o
+banco errado e não veria efeito nenhum no sistema.
 
-Todos idempotentes. Aplicar: `docker exec -i rastor-db mysql -uroot -p<senha> tracktvo_rastor_v1 < <arquivo>`.
+Nada de estrutura se perdeu com eles: as colunas e índices que aqueles arquivos
+criaram estão declarados nos dois `prisma/schema*.prisma` e nascem do
+`prisma db push`.
+
+O que popula o banco hoje, em `backend-node/prisma/`:
+
+| Script | O que semeia | Roda no deploy? |
+|---|---|---|
+| `seed-base.mjs` | empresa demonstração, super admin, admin e planos mínimos | sim |
+| `seed-demo.mjs` | dados de demonstração do tenant 1 | só com `--com-demo` |
+| `seed-precos.mjs` | tabela comercial: 18 faixas de mensalidade e 10 pacotes | não |
+| `seed-regua.mjs` | régua de cobrança de 7 passos, **desligada** | não |
+| `seed-contrato.mjs` | modelo de contrato de rastreamento | não |
+
+Os três últimos ficam de fora do deploy de propósito: régua e contrato falam
+com o cliente final, e ligá-los é decisão de quem opera.
 
 ---
 

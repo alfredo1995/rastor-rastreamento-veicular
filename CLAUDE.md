@@ -510,8 +510,36 @@ configuracao.** `deploy/vps/` continuava com dois arquivos do commit inicial
   barra no fim removida, e as tres recusas exercitadas (arquivo existente, sem
   dominio e sem terminal, URL com caminho).
 
-- Guardas de `src/config/`: 67 testes, verdes. Lint: 0 erros, 207 avisos (no
-  teto). `tsc --noEmit` limpo.
+**E OS 19 SEEDS QUE O `run-seeds.sh` DEIXOU ORFAOS**
+
+- `docker/mariadb/seeds/` (156 KB) perdeu o unico consumidor. Nao era montado
+  pelo compose — so `init/` e — e nenhum codigo o lia. Apagado.
+
+- **Antes de apagar, a pergunta certa nao e "quem chama?", e sim "o que so
+  existe aqui?"** Dois comentarios dos schemas Prisma citavam esses arquivos
+  como a ORIGEM de coisa viva em producao: o indice `uniq_provider_payment` de
+  `payments` e a coluna `hora_agendada` de `service_orders`. Conferido nos dois
+  schemas: **os dois estao declarados la e nascem do `db push`**. Nada de
+  estrutura se perdeu.
+
+- **Mas os comentarios passariam a apontar para o vazio**, que e o defeito de
+  `technical_history` outra vez — documentacao que manda procurar o que nao ha.
+  Reescritos nos DOIS schemas: o `map: "uniq_provider_payment"` continua sendo
+  necessario porque **e esse o nome do indice no banco de producao**, e o fato
+  sobrevive ao arquivo que o criou.
+
+- **Dois documentos ainda mandavam RODAR os arquivos.** `FEATURES.md` listava os
+  19 com o comando de aplicar, e `docs/11` dava um `docker exec ... < seeds/
+  sms_create.sql` para produzir DDL a mao. O primeiro passou a descrever o que
+  semeia hoje (`prisma/seed-*.mjs`, e quais rodam no deploy); o segundo ganhou
+  aviso de roteiro JA EXECUTADO, como o `docs/09` ja tinha.
+
+- O que restou citando a pasta e historia declarada: `deploy.sh` e o RUNBOOK
+  dizem "a versao anterior era inteiramente MariaDB, com seeds em...", e os
+  documentos datados tem banner. Historia nao vira mentira quando o arquivo sai.
+
+- Guardas de `src/config/`: 67 testes, verdes. Os dois schemas validam. Lint: 0
+  erros, 207 avisos (no teto). `tsc --noEmit` limpo.
 
 ### v6.8.37 (2026-08-30) - A sincronizacao que falhava calada, e o webhook que estava desligado
 

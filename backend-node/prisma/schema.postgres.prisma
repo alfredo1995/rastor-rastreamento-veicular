@@ -456,11 +456,15 @@ model payments {
   created_at      DateTime?
 
   // `name` e so o apelido no cliente Prisma; quem batiza o indice NO BANCO e
-  // `map`. Sem ele o db push cria `payments_provider_provider_id_key`, enquanto
-  // docker/mariadb/seeds/asaas_gate.sql cria `uniq_provider_payment` — mesmo
-  // indice com dois nomes conforme o servidor tenha nascido de um caminho ou
-  // do outro, e o .sql (que procura pelo nome) ainda acrescentaria um segundo
-  // indice redundante sobre as mesmas colunas.
+  // `map`. Sem ele o db push cria `payments_provider_provider_id_key`, e o
+  // indice que EXISTE em producao se chama `uniq_provider_payment` — nome que
+  // veio do seed MariaDB que o criou, e que continua sendo o nome no banco.
+  // Sem o `map`, o mesmo indice teria dois nomes conforme o servidor tenha
+  // nascido de um caminho ou do outro, e um servidor antigo ganharia um
+  // SEGUNDO indice redundante sobre as mesmas colunas.
+  //
+  // O seed foi apagado em 31/08/2026 (ficara sem chamador desde 21/08). Isto
+  // aqui e a unica declaracao do indice hoje, e e o `db push` que o cria.
   @@unique([provider, provider_id], name: "uniq_provider_payment", map: "uniq_provider_payment")
   @@index([tenant_id, invoice_id])
   @@map("payments")
@@ -795,8 +799,9 @@ model tecnologias {
   @@map("tecnologias")
 }
 
-// service_orders ja existe com data_agendada, mas sem hora_agendada.
-// Adicionado em agenda_setup.sql para suportar agenda granular.
+// `hora_agendada` nasceu num seed MariaDB (apagado em 31/08/2026), para dar
+// agenda granular a quem so tinha `data_agendada`. Hoje ela e declarada aqui e
+// criada pelo `db push`, como qualquer outra coluna.
 model service_orders {
   id                   BigInt    @id @default(autoincrement())
   tenant_id            BigInt

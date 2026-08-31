@@ -1,5 +1,21 @@
 # Deploy da auditoria de agosto/2026
 
+> ## ⚠️ Roteiro JÁ EXECUTADO — não é receita para hoje
+>
+> Este arquivo levou à produção os commits de 13/08/2026 e cumpriu o papel
+> dele. **Os comandos abaixo não rodam mais**, e um deles não roda por um
+> motivo que vale saber:
+>
+> | O que mudou | Onde está a verdade de hoje |
+> |---|---|
+> | `docker/mariadb/seeds/` **foi apagado** em 31/08/2026, com o `run-seeds.sh` | `backend-node/prisma/seed-*.mjs` |
+> | O banco de produção é **PostgreSQL** desde 19/08; os comandos aqui falam com `rastor-db` (MariaDB) | `CLAUDE.md`, seção "Banco e infra" |
+> | DDL não se aplica mais a mão: há schema, deltas e migrador | `deploy/vps/RUNBOOK.md` e `docs/ORIENTACAO.md` §2.4 |
+>
+> O que os dois `.sql` da seção 2.2 criavam — `sms_queue`, as colunas do gate
+> Asaas e o índice `uniq_provider_payment` — está declarado nos dois
+> `prisma/schema*.prisma` e nasce do `prisma db push`. Nada se perdeu.
+
 Roteiro para levar a produção os commits da branch
 `melhorias/auditoria-2026-08-13`.
 

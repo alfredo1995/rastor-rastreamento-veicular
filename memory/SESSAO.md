@@ -50,10 +50,31 @@ producao uma vez" — isso nao decide o hoje.
 
 (Sobra la, de sessoes antigas: 7 empresas `ISOLAMENTO_TESTE` orfas. Nao mexi.)
 
+## Apagar codigo morto: a pergunta nao e "quem chama?"
+
+Pedido depois: apagar `docker/mariadb/seeds/` (19 arquivos), ja sem consumidor.
+Levantar os chamadores foi facil e **nao era a pergunta que importava**.
+
+A que importava: **o que so existe aqui?** Dois comentarios dos schemas Prisma
+citavam esses arquivos como a ORIGEM de coisa viva em producao — o indice
+`uniq_provider_payment` e a coluna `hora_agendada`. Se qualquer um dos dois so
+existisse no seed, apagar teria tirado estrutura de toda instalacao futura, em
+silencio. Conferido: os dois estao declarados nos schemas e nascem do `db push`.
+
+E mesmo sem perda de estrutura, os comentarios passariam a **apontar para o
+vazio** — o defeito de `technical_history`, que mandava procurar tabela
+inexistente. Reescritos nos dois schemas, guardando o fato que sobrevive ao
+arquivo: `map:` continua necessario porque `uniq_provider_payment` e o nome do
+indice NO BANCO.
+
+Dois documentos ainda mandavam RODAR os arquivos (`FEATURES.md` e `docs/11`,
+este com `docker exec ... < seeds/sms_create.sql`). Corrigidos.
+
+**A regra:** antes de apagar, procurar quem DESCREVE o arquivo, e nao so quem o
+executa. Comentario que cita caminho apagado e pior que comentario ausente.
+
 ## O que ficou aberto, e nao foi pedido
 
-- **`docker/mariadb/seeds/`** (19 arquivos) perdeu o unico consumidor com o
-  `run-seeds.sh`. Codigo morto que ainda parece vivo.
 - **`docker/mariadb/init/`** roda o schema do PHP de marco em toda instalacao
   nova, num banco que ninguem usa.
 - **`backend-node/.env.example`** e um TERCEIRO molde: 34 variaveis, sem
