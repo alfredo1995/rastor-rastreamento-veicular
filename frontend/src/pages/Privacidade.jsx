@@ -219,7 +219,7 @@ function Levantamento() {
             somem junto com o titular
           </div>
         </div>
-        <div style={{ ...card, flex: '1 1 180px', borderColor: semPrazo ? '#FF9500' : undefined }}>
+        <div style={{ ...card, flex: '1 1 180px', borderColor: desligadas ? '#FF9500' : undefined }}>
           <div style={{ fontSize: 26, fontWeight: 700, color: desligadas ? '#FF9500' : undefined }}>
             {desligadas} <span style={{ fontSize: 15, fontWeight: 600, color: 'var(--color-text-secondary)' }}>de {comPrazoPossivel}</span>
           </div>
