@@ -40,7 +40,7 @@ vi.mock('./sync.routes.js', () => ({
     chips_criados: 0, chips_atualizados: 0,
     montagens_criadas: 0, montagens_atualizadas: 0,
     chips_linha_em_conflito: 0, veiculos_placa_em_conflito: 0,
-    rastreadores_em_estoque: 0,
+    rastreadores_em_estoque: 0, rastreadores_sem_dono: 0,
   })),
 }))
 

@@ -59,6 +59,8 @@ export interface ResultadoDosCadastros {
    * este aparelho" e "a sincronizacao respeitou uma decisao de quem opera".
    */
   rastreadores_em_estoque: number
+  /** Aparelhos sem grupo na plataforma: viraram rastreador, e nao veiculo. */
+  rastreadores_sem_dono: number
   /** Documentos que ja pertenciam a outro cliente daqui e por isso nao entraram. */
   documentos_em_conflito: number
   /** Etapas que falharam, com o motivo. Uma etapa nao derruba as outras. */
@@ -87,6 +89,7 @@ function vazio(): ResultadoDosCadastros {
     chips_linha_em_conflito: 0,
     veiculos_placa_em_conflito: 0,
     rastreadores_em_estoque: 0,
+    rastreadores_sem_dono: 0,
     documentos_em_conflito: 0,
     falhas: [],
     etapas_ok: 0,
@@ -261,5 +264,6 @@ async function sincronizarAparelhos(
     resultado.chips_linha_em_conflito = d.chips_linha_em_conflito
     resultado.veiculos_placa_em_conflito = d.veiculos_placa_em_conflito
     resultado.rastreadores_em_estoque = d.rastreadores_em_estoque
+    resultado.rastreadores_sem_dono = d.rastreadores_sem_dono
   })
 }

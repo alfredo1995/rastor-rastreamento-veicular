@@ -34,6 +34,11 @@ function aparelho(n: number, placa: string) {
     id: 970000 + n,
     name: placa,
     uniqueId: `CONFLITO${n}`,
+    // O grupo e o CLIENTE na plataforma, e desde 31/08/2026 aparelho sem
+    // grupo nao vira veiculo — ele e rastreador de prateleira. Um aparelho
+    // EM SERVICO sempre pertence a um grupo; sem isto a fixture representava
+    // um estado que a plataforma nao produz para veiculo em uso.
+    groupId: 9001,
     imeiequipamento: `86977000000000${n}`,
     placa,
     disabled: false,

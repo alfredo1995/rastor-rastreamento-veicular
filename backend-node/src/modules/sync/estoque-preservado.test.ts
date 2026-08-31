@@ -54,7 +54,11 @@ function daPlataforma(extId: number, imei: string, placa: string | null): Record
     uniqueId: imei,
     status: 'offline',
     disabled: false,
-    groupId: null,
+    // Os dois nascem EM SERVICO, num grupo — e o de prateleira so vai para a
+    // gaveta quando uma PESSOA desmonta o conjunto, que e o caso que esta
+    // suite existe para travar. Aparelho que chega SEM grupo tem suite
+    // propria (`sem-dono-nao-vira-veiculo`): la ele nem vira veiculo.
+    groupId: 9002,
     model: MARCA,
     lastUpdate: null,
   }

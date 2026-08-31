@@ -58,6 +58,14 @@ interface Contagem {
    * indistinguivel de defeito. Ver o bloco da montagem, abaixo.
    */
   rastreadores_em_estoque: number
+  /**
+   * Aparelhos que chegaram SEM GRUPO e por isso nao viraram veiculo.
+   *
+   * Sai no relatorio porque a diferenca importa: "a plataforma tem 404 e o
+   * RASTOR tem 400 veiculos" e uma pergunta que alguem vai fazer, e a resposta
+   * e este numero — quatro rastreadores de prateleira, e nao quatro sumidos.
+   */
+  rastreadores_sem_dono: number
 }
 
 function contagemZerada(): Contagem {
@@ -67,16 +75,21 @@ function contagemZerada(): Contagem {
     chips_criados: 0, chips_atualizados: 0,
     montagens_criadas: 0, montagens_atualizadas: 0,
     chips_linha_em_conflito: 0, veiculos_placa_em_conflito: 0,
-    rastreadores_em_estoque: 0,
+    rastreadores_em_estoque: 0, rastreadores_sem_dono: 0,
   }
 }
 
 export interface ResultadoGravacao {
   mapeado: DispositivoMapeado
-  vehicle_id: number
+  /**
+   * `null` quando o aparelho NAO virou veiculo — ver `semDono`, abaixo. E o
+   * estado de um rastreador que chegou da plataforma sem pertencer a ninguem:
+   * ele existe em `devices`, em estoque, e nao ha veiculo para apontar.
+   */
+  vehicle_id: number | null
   device_id: number | null
   chip_id: number | null
-  acao: 'criado' | 'atualizado'
+  acao: 'criado' | 'atualizado' | 'estoque'
 }
 
 /**
@@ -155,8 +168,44 @@ async function gravarDispositivo(
     c.veiculos_placa_em_conflito++
   }
 
-  let vehicleId: bigint
-  let acao: 'criado' | 'atualizado'
+  /**
+   * ─── O APARELHO QUE NAO E DE NINGUEM NAO VIRA VEICULO ───────────────
+   *
+   * A unidade da plataforma e o APARELHO; a do RASTOR e o veiculo. Ate
+   * 31/08/2026 a traducao era um-para-um, e um rastreador parado na
+   * prateleira virava um veiculo-fantasma: sem placa, sem marca, sem modelo,
+   * sem cliente, com montagem ativa. A tela marcava zero rastreadores em
+   * estoque enquanto havia quatro kits livres, e cliente novo nao tinha o que
+   * montar.
+   *
+   * ─── Por que o GRUPO, e nao a placa nem o nome ──────────────────────
+   *
+   * Na plataforma o grupo E o cliente — e daqui mesmo que sai `clientId`,
+   * logo acima. Aparelho sem grupo nao pertence a ninguem, e isso e
+   * afirmacao ESTRUTURAL da origem, nao leitura de texto.
+   *
+   * Medido em producao antes de escolher, e o numero derrubou a regra obvia:
+   * **67 aparelhos nao tem placa no nome e SAO veiculos de verdade** —
+   * `TRATOR NH TT75`, `PA CARREGADEIRA`, `MINI ESCAVADEIRA`, `JD 6190M` —,
+   * quase todos reportando posicao agora. Maquina agricola nao tem placa.
+   * Uma regra por "sem placa" os teria transformado em estoque e sumido com
+   * 67 veiculos ativos do painel.
+   *
+   * Pelo grupo, o corte e exato: **10 aparelhos sem grupo**, e sao exatamente
+   * os 10 veiculos sem placa e sem cliente que ja existiam aqui — os 4
+   * rastreadores de reserva e as 6 tags do produto irmao.
+   *
+   * ─── So a CRIACAO muda ──────────────────────────────────────────────
+   *
+   * Veiculo que ja existe continua sendo atualizado. Apagar os 10 seria
+   * destrutivo, e o que fazer com as tags e pergunta do dono, nao decisao de
+   * quem escreve a sincronizacao. O que esta regra impede e o proximo
+   * fantasma nascer.
+   */
+  const semDono = !m.group_id
+
+  let vehicleId: bigint | null = null
+  let acao: 'criado' | 'atualizado' | 'estoque'
   if (veiculoExistente) {
     await tx.vehicles.update({
       where: { id: veiculoExistente.id },
@@ -165,6 +214,10 @@ async function gravarDispositivo(
     vehicleId = veiculoExistente.id
     acao = 'atualizado'
     c.veiculos_atualizados++
+  } else if (semDono) {
+    // Nao cria veiculo: este aparelho entra como rastreador de estoque.
+    acao = 'estoque'
+    c.rastreadores_sem_dono++
   } else {
     const novo = await tx.vehicles.create({
       data: {
@@ -243,7 +296,10 @@ async function gravarDispositivo(
       ...resto,
       ...(modeloId ? { device_model_id: modeloId } : {}),
       com_chip: chipId ? 1 : 0,
-      status: 'instalado',
+      // Aparelho sem dono nasce na PRATELEIRA, e nao instalado: ele nao esta
+      // em veiculo nenhum — nem existe veiculo para ele. Vale so na criacao;
+      // aparelho que ja existe aqui conserva o que tem (ver `emEstoque`).
+      status: semDono ? 'estoque' : 'instalado',
       updated_at: agora,
     }
     const devExistente = await tx.devices.findFirst({
@@ -354,14 +410,24 @@ async function gravarDispositivo(
   // sincronizacao. Errar para esse lado e melhor — o aparelho aparece como
   // disponivel e alguem repara, enquanto o erro contrario esconde equipamento
   // para sempre, que e o defeito que este bloco existe para nao repetir.
-  if (deviceId !== null && emEstoque) {
+  // Sem veiculo nao ha o que montar. O TypeScript exigiu esta guarda ao
+  // `vehicle_id` virar anulavel — e ela e a mesma decisao: aparelho de
+  // prateleira nao tem montagem porque nao esta em carro nenhum.
+  if (deviceId !== null && vehicleId === null) {
+    logger.info(
+      { evento: 'rastreador_sem_dono', tenant_id: Number(tenantId), device_id: Number(deviceId) },
+      'aparelho sem grupo na plataforma: entrou como rastreador de estoque, sem veiculo'
+    )
+  }
+
+  if (deviceId !== null && vehicleId !== null && emEstoque) {
     logger.info(
       { evento: 'rastreador_em_estoque_preservado', tenant_id: Number(tenantId), device_id: Number(deviceId) },
       'rastreador esta em estoque no RASTOR: montagem nao recriada pela sincronizacao'
     )
   }
 
-  if (deviceId !== null && !emEstoque) {
+  if (deviceId !== null && vehicleId !== null && !emEstoque) {
     // Troca em campo e o caso normal, e ela chega aqui como conflito: o mesmo
     // rastreador aparecendo noutro veiculo, ou este veiculo com outro
     // rastreador. Soltar antes mantem no maximo um vinculo ativo de cada lado
@@ -416,7 +482,7 @@ async function gravarDispositivo(
 
   return {
     mapeado: m,
-    vehicle_id: Number(vehicleId),
+    vehicle_id: vehicleId === null ? null : Number(vehicleId),
     device_id: deviceId === null ? null : Number(deviceId),
     chip_id: chipId === null ? null : Number(chipId),
     acao,
