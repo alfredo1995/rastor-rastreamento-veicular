@@ -1,3 +1,6 @@
+<img width="1200" height="1599" alt="WhatsApp Image 2026-08-30 at 12 51 50" src="https://github.com/user-attachments/assets/9f290be9-bca9-4a2b-a11a-ac4cb9472547" />
+
+
 # RASTOR
 
 ERP SaaS multi-tenant para empresas de rastreamento veicular: cliente, veículo,
