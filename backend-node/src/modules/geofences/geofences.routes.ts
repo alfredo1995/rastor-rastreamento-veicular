@@ -8,6 +8,7 @@ import { requireProfile } from '../../middleware/profile.js'
 import { paginationSchema } from '../../utils/pagination.js'
 import { success, paginated, errors } from '../../core/response.js'
 import { contem } from '../../core/busca.js'
+import { vinculosDaPlataforma, contarNaPlataforma } from './geofences.espelho.js'
 
 export const geofencesRouter = Router()
 geofencesRouter.use('/geofences', requireAuth, requireTenant, requireProfile('admin', 'supervisor'))
@@ -54,7 +55,18 @@ geofencesRouter.get('/geofences', async (req, res, next) => {
         skip: (params.page - 1) * params.per_page, take: params.per_page,
       }),
     ])
-    paginated(res, items, total, params.page, params.per_page)
+
+    // O numero que a PLATAFORMA tem, ao lado do que o RASTOR registrou.
+    // Sozinho, "0 veiculos vinculados" se le como cerca que nao vigia
+    // ninguem — e nao e isso: quem dispara o alerta e a plataforma, com os
+    // vinculos dela. Ver `geofences.espelho.ts`.
+    const espelho = await vinculosDaPlataforma(tenantId)
+    const comEspelho = items.map((g) => ({
+      ...g,
+      vinculos_na_plataforma: contarNaPlataforma(espelho, g.id_externo),
+    }))
+
+    paginated(res, comEspelho, total, params.page, params.per_page)
   } catch (e) { next(e) }
 })
 
@@ -101,10 +113,20 @@ geofencesRouter.get('/geofences/:id', async (req, res, next) => {
       WHERE gv.geofence_id = ${BigInt(id)}
     `
 
+    // `vehicles` e o que o RASTOR registrou; `plataforma` e o que a origem
+    // informa. Os dois lado a lado de proposito: sao respostas de DONOS
+    // diferentes, e mistura-los faria parecer que o RASTOR sabe algo que ele
+    // so espelhou.
+    const espelho = await vinculosDaPlataforma(tenantId)
+    const plataforma = geo.id_externo == null
+      ? []
+      : espelho.get(String(geo.id_externo)) ?? []
+
     success(res, {
       ...geo,
       coordenadas: maybeParseCoords(geo.coordenadas),
       vehicles,
+      plataforma,
     })
   } catch (e) { next(e) }
 })
