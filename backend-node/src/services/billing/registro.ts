@@ -101,28 +101,41 @@ export const GATEWAYS: GatewayDoRegistro[] = [
     nome: 'Asaas',
     implementado: true,
     /**
-     * Era `true`, e o comentario do campo dizia "roda em producao ha meses".
-     * Em 25/08/2026 isso foi CONFERIDO no banco, e nao se sustenta:
+     * ─── Passou a `true` em 31/08/2026, e o campo diz exatamente quando ────
      *
-     *   invoices  0    invoices com provider_id  0    payments  0
+     * O contrato deste campo e "vira `true` depois de UMA emissao bem-sucedida
+     * de verdade". Aconteceu, e mais de uma vez:
      *
-     * Zero nos DOIS bancos — no PostgreSQL de producao e no MariaDB legado,
-     * que guarda tudo o que existiu antes do corte. Nenhuma cobranca jamais
-     * saiu deste sistema por gateway nenhum, e nenhuma empresa tem sequer a
-     * credencial cadastrada.
+     *   28/08  primeira cobranca real (fatura 2, R$ 5,00) — o RASTOR criou o
+     *          pagador na conta do Asaas, criou a cobranca, guardou o
+     *          `provider_id` e a linha digitavel;
+     *   30/08  o CICLO INTEIRO do pagamento, com o Asaas chamando o painel:
+     *          baixa recebida pelo webhook deles, fatura quitada e pagamento
+     *          gravado; depois desfeita, e a fatura voltou a pendente;
+     *   31/08  medido em producao — 29 faturas com cobranca no Asaas, 28 com
+     *          PIX copia-e-cola e 29 com linha digitavel.
      *
-     * A afirmacao vinha de o Asaas ser o unico adaptador antigo — a idade foi
-     * lida como prova de uso. E o defeito exato que este campo nasceu para
-     * impedir, cometido na entrada que servia de referencia para as outras.
+     * ─── Por que estava atrasado, e o que isso custava ────────────────
      *
-     * Volta a `true` depois de UMA emissao bem-sucedida de verdade.
+     * Este campo existe para a TELA avisar quem for ligar o gateway. Com
+     * `false`, ela marcava como "nao homologado" o unico gateway que ja tinha
+     * cobrado um cliente de verdade — e a vitrine de recursos, que le disto,
+     * dizia o contrario sobre os outros quatro.
+     *
+     * A licao: campo cujo criterio de virada esta escrito nao vira sozinho.
+     * O de 25/08 foi corrigido por alguem CONFERINDO o banco; este ficou
+     * atrasado seis dias porque ninguem voltou depois de a condicao ser
+     * cumprida.
+     *
+     * Os outros quatro seguem `false`: nenhum jamais falou com a API
+     * respectiva.
      */
-    exercitado: false,
+    exercitado: true,
     observacao:
-      'Adaptador antigo e completo, mas nunca exercitado NESTE sistema: em ' +
-      '25/08/2026 nao havia uma unica fatura emitida por gateway no banco. ' +
-      'A primeira cobranca real e tambem o primeiro teste — comece por uma, ' +
-      'de valor pequeno, e confira a baixa pelo webhook antes de ligar a regua.',
+      'Em producao: 29 cobrancas emitidas, com PIX e boleto, e a baixa ' +
+      'automatica provada de ponta a ponta com o Asaas chamando o painel ' +
+      '(30/08/2026). O PIX exige a conta aprovada e uma chave criada — sem ' +
+      'isso o Asaas recusa o meio e a cobranca sai so com boleto.',
     capacidades: {
       boleto: true, pix: true, cartao: true, assinatura: true,
       carne: true, cancelamento: true, consulta: true, webhook: true,
