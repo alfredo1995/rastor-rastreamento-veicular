@@ -110,6 +110,32 @@ frota como se fossem veiculos. Ficaram intocadas. Por que elas estao no RASTOR
 e pergunta em aberto.
 
 
+## A vitrine comercial errava nos DOIS sentidos
+
+`/info-updates` e material de VENDA. Nela:
+
+- **prometia demais**: "Pagamentos (MercadoPago / PayTrackMax) — IMPLEMENTADO".
+  Os quatro adaptadores tem `exercitado: false` — nenhum jamais falou com a API
+  do banco respectivo. E o defeito exato que o campo `exercitado` nasceu para
+  impedir em 23/08, cometido noutro arquivo: **a vitrine nao sabia que o campo
+  existe.**
+- **prometia de menos**: o Asaas seguia `exercitado: false` SEIS DIAS depois de a
+  condicao ter sido cumprida. O contrato do campo diz "vira `true` depois de UMA
+  emissao bem-sucedida de verdade", e houve a primeira cobranca em 28/08, o ciclo
+  inteiro do pagamento em 30/08 e 29 cobrancas medidas hoje.
+
+**A licao: campo cujo criterio de virada esta escrito nao vira sozinho.** O
+de 25/08 foi corrigido por alguem CONFERINDO o banco; este ficou para tras porque
+ninguem voltou depois de a condicao ser cumprida.
+
+A guarda cobre so o sentido que custa dinheiro (prometer demais) — nenhum teste
+sabe que uma cobranca real aconteceu.
+
+**E o resto do catalogo nao estava tao velho quanto o relatorio dizia.** Nove
+entradas foram atualizadas em 30/08 e o `PARCIAL` delas e deliberado, com o
+`falta` correto (o WhatsApp nao confirma entrega; o NPS nao tem agendador
+proprio). Reescrever as 42 por impressao teria PIORADO uma pagina de venda.
+
 ## LGPD: "22 sem prazo" eram SEIS
 
 Terceiro numero de relatorio que exagerava a lacuna no mesmo dia. O worker
