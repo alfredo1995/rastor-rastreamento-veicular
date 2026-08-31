@@ -423,6 +423,68 @@ exercitariam a mesma tela tres vezes.
 
 ## Historico de Versoes
 
+### v6.8.40 (2026-08-31) - Consertar a plataforma desfaria a correcao do documento
+
+Continuacao direta da v6.8.39, e o achado veio de perguntar uma coisa so:
+**corrigir os oito cadastros a mao DURA?** Para dois deles, nao duraria.
+
+**A SEQUENCIA QUE NINGUEM LIGARIA**
+
+- `cpfCnpjValido`, o sanitizador do que vem da plataforma, media **so o
+  comprimento**. `07795190000101` tem quatorze digitos e passava.
+
+- E `gravarUmCliente` faz `update` com `somenteOPreenchido`: a sincronizacao
+  **SOBRESCREVE** o cadastro com o que a plataforma informa. Entao:
+
+      1. alguem corrige o CPF do cliente na tela
+      2. a credencial da TrackMax e restabelecida (item 1 do check-list)
+      3. a primeira sincronizacao bem sucedida grava o ERRADO por cima
+
+  **Consertar a plataforma desfaria a correcao**, e os dois itens estao abertos
+  ao mesmo tempo. E o mesmo desenho do estoque em 31/08: a sincronizacao nao
+  pode desfazer o que uma pessoa decidiu.
+
+- O comentario da propria funcao ja continha o argumento: ela recusa o
+  documento TRUNCADO porque "nao identifica ninguem e ainda passa por
+  identificacao". Vale igual para o digito verificador — o que faltava era
+  aplicar a regra ate o fim.
+
+- **Devolver `null` e o que torna a correcao duravel**: `somenteOPreenchido`
+  descarta nulo, entao o valor digitado por uma pessoa sobrevive a rodada. E
+  **nao recusa a linha nem aborta a transacao** — so nao copia o campo, como ja
+  fazia com o truncado. Os seis clientes de campo VAZIO nunca correram esse
+  risco: a plataforma nao manda nada, e nulo nao sobrescreve.
+
+**EU ESCOLHI O PREDICADO ERRADO, E UM TESTE ANTIGO PEGOU**
+
+- Liguei o sync em `documentoValido` — que devolve **`true` para vazio**, e esta
+  certo assim: no CADASTRO o campo pode ficar em branco. Usado onde a pergunta e
+  "da para copiar este documento?", ele deixou a string vazia passar:
+  `cpfCnpjValido('')` voltou `''` em vez de `null`.
+
+- Construi as duas funcoes na v6.8.39 **justamente para evitar essa confusao** e
+  ainda peguei a errada. O que pegou foi um teste que ja existia desde a
+  v6.8.x — "recusa documento pela metade" cobre a string vazia.
+
+- Virou um TERCEIRO conceito, com nome que nao deixa errar:
+  **`documentoUtilizavel`** — ha documento E ele fecha. Quem copia, grava ou
+  cobra usa esta; quem valida formulario onde o campo pode ficar em branco usa
+  `motivoDeDocumentoInvalido`. O comentario dela guarda o erro que a originou.
+
+**MAIS DOIS FIXTURES QUE CODIFICAVAM O DEFEITO**
+
+- `sync.cliente.test.ts` usava `12345678901234` e `123.456.789-01`, e
+  `conflito-de-identidade.test.ts` usava `55666777000188` (o correto seria
+  `...81`). A INTENCAO dos tres continua valida — copiar o documento, procurar
+  no segundo campo, recusar o repetido —, so o valor de exemplo nao era um
+  documento. Corrigida a preparacao, e nao a regra, como na v6.8.20.
+
+- Exercitado: com a conferencia de digito removida do sync, o teste do CNPJ real
+  do cliente 41 reprova.
+
+- Suite completa: **142 arquivos, 1752 testes, verde**. Lint: 0 erros, 207
+  avisos (no teto). `tsc --noEmit` limpo.
+
 ### v6.8.39 (2026-08-31) - Ninguem validava CPF, e a rodada insistia no impossivel
 
 Achado ao ir conferir um item do check-list que dizia "duas faturas com

@@ -113,6 +113,38 @@ defeito; sem isso, teria embarcado um teste que nao ve nada.
 
 ---
 
+## "Corrigir a mao" so vale se a correcao DURAR
+
+O dono colou o item dos oito documentos pela segunda vez. Eu ja tinha dito "so
+voce resolve" — e a pergunta que faltava era outra: **corrigir a mao dura?**
+
+Para dois deles, nao duraria. O sanitizador do sync media so o COMPRIMENTO, e
+`gravarUmCliente` SOBRESCREVE o cadastro com o que a plataforma manda. Entao:
+corrigir na tela hoje + consertar a senha da TrackMax amanha = a sincronizacao
+grava o errado por cima. **Os dois itens estavam abertos ao mesmo tempo, e
+ninguem ligaria um ao outro.**
+
+**A regra:** antes de mandar alguem corrigir dado a mao, procure quem mais
+escreve naquela coluna. Se algo sincroniza, importa ou semeia, a correcao tem
+prazo de validade.
+
+## Errei escolhendo entre duas funcoes que eu mesmo criei para nao errar
+
+Na v6.8.39 separei `motivoDeDocumentoInvalido` (cadastro, vazio OK) de
+`motivoQueOGatewayRecusa` (cobranca, vazio NAO) exatamente para o ponto de
+chamada nao ter de decidir. Horas depois liguei o SYNC em `documentoValido` — a
+do cadastro — e `cpfCnpjValido('')` passou a devolver `''` em vez de `null`.
+
+Quem pegou foi um teste que **ja existia**. Nao foi tipo, nao foi lint, nao foi
+revisao: foi cobertura antiga sobre um caso de borda que parecia bobo ("recusa
+documento pela metade" cobre a string vazia).
+
+Duas licoes:
+- **Duas opcoes bem nomeadas ainda deixam escolher errado.** Virou um TERCEIRO
+  conceito — `documentoUtilizavel` — e o comentario dele guarda este erro.
+- Teste de caso de borda que parece obvio demais e o que pega o erro que a
+  revisao nao pega.
+
 ## Apagar codigo morto: a pergunta nao e "quem chama?"
 
 Pedido depois: apagar `docker/mariadb/seeds/` (19 arquivos), ja sem consumidor.

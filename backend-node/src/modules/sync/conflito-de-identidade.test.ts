@@ -110,7 +110,7 @@ describe('placa repetida na plataforma', () => {
 describe('documento repetido na plataforma', () => {
   it('grava os DOIS clientes, e so o segundo documento fica de fora', async () => {
     const r = await gravarClientes(
-      [grupo(1, '55.666.777/0001-88'), grupo(2, '55666777000188')],
+      [grupo(1, '55.666.777/0001-81'), grupo(2, '55666777000181')],
       TENANT
     )
 
@@ -125,6 +125,6 @@ describe('documento repetido na plataforma', () => {
     // documento na escrita (`cpfCnpjValido`). Conferido aqui de proposito — se
     // um dia essa limpeza sair, e este teste que avisa, porque a partir dai a
     // normalizacao do indice passa a ser a unica coisa segurando o duplicado.
-    expect(clientes.map((c) => c.cpf_cnpj)).toEqual(['55666777000188', null])
+    expect(clientes.map((c) => c.cpf_cnpj)).toEqual(['55666777000181', null])
   })
 })

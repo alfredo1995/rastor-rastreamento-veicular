@@ -115,6 +115,25 @@ export function documentoValido(valor: string | null | undefined): boolean {
 }
 
 /**
+ * Ha documento, E ele fecha a conta?
+ *
+ * A TERCEIRA pergunta, e ela existe porque eu errei ao escolher entre as duas
+ * primeiras. `documentoValido('')` devolve **`true`** — vazio nao tem o que
+ * conferir, que e o certo para o CADASTRO. Usado onde o que se quer e "da para
+ * gravar este documento?", ele deixa a string vazia passar adiante como se
+ * fosse um documento.
+ *
+ * Aconteceu em 31/08/2026, no sanitizador da sincronizacao: `cpfCnpjValido('')`
+ * passou a devolver `''` em vez de `null`, e um teste que ja existia pegou.
+ *
+ * Quem quer copiar, gravar ou cobrar usa ESTA. Quem esta validando um
+ * formulario onde o campo pode ficar em branco usa `motivoDeDocumentoInvalido`.
+ */
+export function documentoUtilizavel(valor: string | null | undefined): boolean {
+  return apenasDigitos(valor).length > 0 && documentoValido(valor)
+}
+
+/**
  * O GATEWAY vai recusar este documento? Devolve o motivo, ou `null`.
  *
  * Diferente da de cima em um ponto so, e e o ponto que importa: **ausente

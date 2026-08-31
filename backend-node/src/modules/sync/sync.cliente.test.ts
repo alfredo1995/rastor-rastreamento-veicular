@@ -25,9 +25,9 @@ import {
 
 describe('cpfCnpjValido', () => {
   it('aceita CPF e CNPJ, com ou sem mascara', () => {
-    expect(cpfCnpjValido('123.456.789-01')).toBe('12345678901')
-    expect(cpfCnpjValido('12345678901')).toBe('12345678901')
-    expect(cpfCnpjValido('12.345.678/9012-34')).toBe('12345678901234')
+    expect(cpfCnpjValido('529.982.247-25')).toBe('52998224725')
+    expect(cpfCnpjValido('52998224725')).toBe('52998224725')
+    expect(cpfCnpjValido('11.222.333/0001-81')).toBe('11222333000181')
   })
 
   it('recusa documento pela metade em vez de grava-lo torto', () => {
@@ -37,6 +37,26 @@ describe('cpfCnpjValido', () => {
     expect(cpfCnpjValido('123')).toBeNull()
     expect(cpfCnpjValido('ABC')).toBeNull()
     expect(cpfCnpjValido('')).toBeNull()
+  })
+
+  /**
+   * O DOCUMENTO QUE NAO FECHA A CONTA, E POR QUE ELE E PIOR AQUI.
+   *
+   * `07795190000101` e o CNPJ real do cliente 41 em producao: quatorze digitos,
+   * digito verificador errado. Ate 31/08/2026 esta funcao so media COMPRIMENTO,
+   * entao ele passava — e a sincronizacao SOBRESCREVE o cadastro.
+   *
+   * O estrago nao e gravar um numero torto: e que, corrigido a mao na tela, a
+   * primeira sincronizacao bem sucedida **grava o errado por cima**. Consertar
+   * a credencial da plataforma desfaria a correcao, e ninguem ligaria uma coisa
+   * a outra. Devolver `null` aqui e o que torna a correcao duravel, porque
+   * `somenteOPreenchido` descarta nulo.
+   */
+  it('recusa documento cujo digito verificador nao fecha', () => {
+    expect(cpfCnpjValido('07795190000101'), 'o CNPJ real do cliente 41 passou').toBeNull()
+    expect(cpfCnpjValido('28643674880'), 'o CPF real do cliente 64 passou').toBeNull()
+    // Todos iguais tem o tamanho certo e passa na conta — e e placeholder.
+    expect(cpfCnpjValido('11111111111')).toBeNull()
   })
 })
 
@@ -174,7 +194,7 @@ describe('dadosDoCliente', () => {
   const grupo = {
     id: 42,
     name: 'TRANSPORTES EXEMPLO LTDA',
-    cpfcnpj: '12.345.678/9012-34',
+    cpfcnpj: '11.222.333/0001-81',
     document: 'contrato assinado',
     email: 'contato@exemplo.com.br',
     phone: '11987654321',
@@ -195,7 +215,7 @@ describe('dadosDoCliente', () => {
   it('preenche o cadastro inteiro a partir do grupo', () => {
     expect(dadosDoCliente(grupo)).toEqual({
       nome: 'TRANSPORTES EXEMPLO LTDA',
-      cpf_cnpj: '12345678901234',
+      cpf_cnpj: '11222333000181',
       email: 'contato@exemplo.com.br',
       telefone: '11987654321',
       endereco: 'RUA DAS FLORES',
@@ -217,8 +237,8 @@ describe('dadosDoCliente', () => {
 
   it('usa `document` como segundo lugar do CPF/CNPJ', () => {
     // Em 3 cadastros o documento esta em `document` e `cpfcnpj` esta vazio.
-    const r = dadosDoCliente({ ...grupo, cpfcnpj: '', document: '123.456.789-01' })
-    expect(r.cpf_cnpj).toBe('12345678901')
+    const r = dadosDoCliente({ ...grupo, cpfcnpj: '', document: '529.982.247-25' })
+    expect(r.cpf_cnpj).toBe('52998224725')
   })
 
   it('grupo so com nome nao inventa o resto', () => {

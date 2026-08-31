@@ -25,6 +25,8 @@
  * percebe; cadastro errado, nao.
  */
 
+import { documentoUtilizavel } from '../../core/documento.js'
+
 /** Campo de texto aparado e limitado ao tamanho da coluna. */
 function texto(valor: unknown, max: number): string | null {
   const s = String(valor ?? '').trim().replace(/\s+/g, ' ')
@@ -45,13 +47,42 @@ function semAcento(valor: unknown): string {
 }
 
 /**
- * CPF (11) ou CNPJ (14). Qualquer outro comprimento e cadastro pela metade —
- * "12.345.678/9012" aparece uma vez na base — e nao vira documento: um
- * CPF/CNPJ truncado nao identifica ninguem e ainda passa por identificacao.
+ * CPF ou CNPJ que FECHA A CONTA. Qualquer outra coisa nao vira documento.
+ *
+ * ─── O que esta funcao ja recusava ────────────────────────────────────
+ *
+ * Comprimento errado: "12.345.678/9012" aparece uma vez na base, e um CPF/CNPJ
+ * truncado nao identifica ninguem — mas passa por identificacao.
+ *
+ * ─── O que ela passou a recusar em 31/08/2026, e por que ──────────────
+ *
+ * O MESMO argumento vale para o digito verificador. `07795190000101` tem
+ * quatorze digitos e nao e um CNPJ: nao identifica ninguem, e o gateway o
+ * recusa de forma permanente na hora de cobrar.
+ *
+ * O que obrigou a mudanca foi a INTERACAO com o resto do sistema. A
+ * sincronizacao SOBRESCREVE o cadastro com o que a plataforma informa
+ * (`gravarUmCliente` faz `update` com `somenteOPreenchido`). Entao, com o
+ * documento errado vindo de la:
+ *
+ *   1. alguem corrige o CPF do cliente a mao, na tela;
+ *   2. a credencial da plataforma e restabelecida;
+ *   3. a primeira sincronizacao bem sucedida **grava o errado por cima**.
+ *
+ * E ninguem ligaria uma coisa a outra — consertar a plataforma desfaria a
+ * correcao. E o mesmo desenho do estoque em 31/08: a sincronizacao nao pode
+ * desfazer o que uma pessoa decidiu.
+ *
+ * Devolver `null` e o que torna a correcao duravel: `somenteOPreenchido`
+ * descarta nulo, entao o valor digitado por uma pessoa sobrevive a rodada.
+ *
+ * **Isto NAO recusa a linha nem aborta a rodada** — apenas nao copia o campo,
+ * exatamente como ja fazia com o truncado. O cliente entra sem documento,
+ * visivel e corrigivel.
  */
 export function cpfCnpjValido(valor: unknown): string | null {
   const d = digitos(valor)
-  return d.length === 11 || d.length === 14 ? d : null
+  return documentoUtilizavel(d) ? d : null
 }
 
 /** Telefone brasileiro: 10 digitos (fixo) ou 11 (celular). */
