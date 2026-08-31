@@ -110,6 +110,32 @@ frota como se fossem veiculos. Ficaram intocadas. Por que elas estao no RASTOR
 e pergunta em aberto.
 
 
+## LGPD: "22 sem prazo" eram SEIS
+
+Terceiro numero de relatorio que exagerava a lacuna no mesmo dia. O worker
+`retencao-de-dados` apaga SEIS tabelas — historico de rota, as tres de mensagem,
+leads e NPS. Nas outras 16 o numero de retencao podia ser preenchido e **nenhuma
+linha de codigo agiria**.
+
+E as 16 estao CERTAS em nao ter temporizador: o criterio delas nao e tempo desde
+a criacao da linha, e sim o fim da relacao ("5 anos apos o fim do contrato",
+"enquanto houver comissao a apurar"). Prazo fixo ali apagaria a prova de um
+contrato vigente.
+
+Entrou `descarte` no catalogo (o parametro que apaga, ou `null`), e a guarda
+amarra catalogo e worker **nos dois sentidos, lendo o codigo do worker** — lista
+escrita a mao seria uma terceira verdade envelhecendo junto.
+
+**O padrao do dia, e vale guardar:** antes de tratar um numero de relatorio como
+defeito, pergunte QUEM consome aquele dado. Tres vezes hoje o numero descrevia um
+campo que ninguem lia — geocercas, estoque e agora retencao.
+
+## O erro que eu cometi na tela
+
+Renomeei `semPrazo` e sobrou um uso: a tela de Privacidade foi para producao **em
+branco**. O `vite build` passou — ele nao acusa referencia indefinida. Virou
+memoria propria: depois de mexer em tela, abrir a pagina e ler o console.
+
 ## O sync aprendeu a nao desfazer o estoque
 
 A liberacao dos 4 kits seria desfeita na primeira rodada bem sucedida: o sync
