@@ -13,6 +13,7 @@ import { requireProfile } from '../../middleware/profile.js'
 import { success, errors } from '../../core/response.js'
 import { mesesAtras } from '../../core/dates.js'
 import { contem } from '../../core/busca.js'
+import { motivoDeDocumentoInvalido } from '../../core/documento.js'
 
 export const leadsRouter = Router()
 leadsRouter.use('/leads', requireAuth, requireTenant, requireProfile('admin', 'supervisor', 'vendedor'))
@@ -37,7 +38,20 @@ function toBigIntOrNull(v: unknown): bigint | null {
 
 const baseSchema = z.object({
   nome: z.string().min(1).max(255),
-  cpf_cnpj: z.string().max(20).optional().nullable(),
+  // Mesma conferencia do cadastro de cliente, e pelo mesmo motivo: a conversao
+  // do lead COPIA `cpf_cnpj` para `clients` sem passar pela validacao de la
+  // (ver a criacao em `converter`). Sem esta linha, o lead seria a porta dos
+  // fundos para o documento errado que o gateway recusa meses depois.
+  // Vazio continua passando — lead novo quase sempre nasce sem documento.
+  cpf_cnpj: z
+    .string()
+    .max(20)
+    .optional()
+    .nullable()
+    .superRefine((v, ctx) => {
+      const motivo = motivoDeDocumentoInvalido(v)
+      if (motivo) ctx.addIssue({ code: z.ZodIssueCode.custom, message: motivo })
+    }),
   telefone: z.string().max(20).optional().nullable(),
   whatsapp: z.string().max(20).optional().nullable(),
   email: z.string().max(255).optional().nullable(),

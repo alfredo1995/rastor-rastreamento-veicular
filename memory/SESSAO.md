@@ -50,6 +50,69 @@ producao uma vez" — isso nao decide o hoje.
 
 (Sobra la, de sessoes antigas: 7 empresas `ISOLAMENTO_TESTE` orfas. Nao mexi.)
 
+## Um item do check-list dizia "duas". Eram oito.
+
+O dono colou um item do artefato — "corrigir o CPF/CNPJ de duas faturas que
+nunca vao sair". Fui medir antes de agir, e o numero estava errado **para
+menos**: sao oito.
+
+**A causa do erro de contagem e a licao:** "duas" era o que a EMISSAO ja tinha
+tentado. As outras seis nao tinham chegado a vez, porque o job so faz ~4 por
+dia. **Contar o que ja falhou nao conta o que vai falhar** — e num item de
+check-list a diferenca decide se alguem age ou espera.
+
+## O achado que so apareceu ao olhar a ORDEM
+
+As oito nao estavam paradas num canto: a fila e ordenada por vencimento, e as
+posicoes **1, 2, 3, 4 e 6** eram justamente elas. Toda rodada diaria COMECAVA
+queimando requisicoes em faturas impossiveis, contra um gateway que corta por
+volume — e conforme as boas saiam da fila, a fatia desperdicada crescia.
+
+Eu tinha o numero (8 de 68, ~12%) e ele parecia pequeno. **A posicao mudou o
+tamanho do problema**, e a posicao so aparece quando se pergunta pela ORDEM da
+consulta, e nao so pelo total. Vale para toda fila com teto por rodada.
+
+## O que estava por baixo
+
+Dois defeitos, e o segundo eu nao teria achado sem o primeiro:
+
+1. **Nada no RASTOR validava CPF ou CNPJ.** `z.string().max(20)`. A busca por
+   "digito verificador" no projeto nao devolvia um arquivo.
+2. **Recusa permanente era tratada como temporaria.** So o bloqueio por volume
+   encerra a rodada; o resto vira contagem e a fatura volta para a fila de
+   amanha, para sempre.
+
+## A distincao que evitou quebrar o cadastro
+
+A tentacao era uma funcao so, com um booleano `exigir`. Sao **duas perguntas**:
+
+    cadastro   aceita vazio   (6 dos 8 clientes reais estao assim, e a
+                               sincronizacao traz cliente sem documento)
+    gateway    recusa vazio   (exige o documento para criar o pagador)
+
+Com um booleano, a diferenca ficaria no ponto de chamada — que e onde ela
+importa. Exigir documento no cadastro faria uma edicao de TELEFONE ser recusada:
+trocaria um problema de cobranca por um de cadastro.
+
+## O seed plantava o proprio defeito
+
+`seed-demo.mjs` sorteava tambem os dois ultimos digitos — ~99% dos documentos
+da demonstracao nao fechavam. Nunca importou porque o seed grava direto pelo
+Prisma. **Passou a importar no minuto em que o cadastro ganhou conferencia.**
+
+Regra que fica: ao ligar uma validacao, procure quem gera aquele dado sem passar
+por ela. Seed, migracao e sincronizacao sao os suspeitos.
+
+## E um teste meu passou pelo motivo errado
+
+Ao exercitar contra o defeito replantado, o teste da EDICAO ficou verde — mas
+nao pela regra: sem validacao, os testes anteriores gravavam o mesmo
+`28643674880`, e o PUT batia no indice unico da v6.8.20. **422 por duplicidade e
+indistinguivel de 422 pela regra.** So apareceu porque eu exercito replantando o
+defeito; sem isso, teria embarcado um teste que nao ve nada.
+
+---
+
 ## Apagar codigo morto: a pergunta nao e "quem chama?"
 
 Pedido depois: apagar `docker/mariadb/seeds/` (19 arquivos), ja sem consumidor.

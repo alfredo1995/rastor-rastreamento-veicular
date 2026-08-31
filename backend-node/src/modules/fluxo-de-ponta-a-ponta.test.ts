@@ -56,6 +56,7 @@ import { prisma } from '../config/database.js'
 import { gerarFaturasDoTenant } from '../workers/faturas-recorrentes.js'
 import { runWorker } from './dunning/dunning.worker.js'
 import { reativarAposPagamento } from './dunning/dunning.reativacao.js'
+import { cpfComDigitos } from '../../prisma/documento-ficticio.mjs'
 
 let api: ApiDeTeste
 let tenant: number
@@ -153,7 +154,14 @@ describe('etapa 1 — cliente e venda', () => {
   it('cadastra o cliente e a placa', async () => {
     const c = await api.post('/api/clients', {
       nome: `CLIENTE ${marca}`,
-      cpf_cnpj: `000${marca.slice(-8)}`,
+      // Um CPF que FECHA A CONTA, e unico por rodada.
+      //
+      // Era `000` + a marca, que quase nunca fecha o digito verificador. Isso
+      // passou meses porque nada validava — e a partir de 31/08/2026 o cadastro
+      // recusa. O fixture codificava um estado que o sistema nao deve permitir,
+      // e uma VENDA DE VERDADE, que e o que esta suite percorre, tem documento
+      // valido. Corrigida a preparacao, e nao a regra.
+      cpf_cnpj: cpfComDigitos(`1${marca.slice(-8)}`),
       telefone: '18999990000',
       email: `${marca.toLowerCase()}@exemplo.test`,
       periodicidade: 'mensal',

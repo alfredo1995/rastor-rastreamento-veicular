@@ -8,6 +8,7 @@ import { success, errors } from '../../core/response.js'
 import { ident, placeholders, placeholder, placeholderDeTempo, paraTimestamp } from '../../config/dialeto.js'
 import { ehViolacaoDeUnicidade } from '../../config/database.js'
 import { mensagemDeDuplicado } from '../../core/registro-duplicado.js'
+import { motivoDeDocumentoInvalido } from '../../core/documento.js'
 
 /**
  * O que aparece na coluna de erro, ao lado do numero da linha da planilha.
@@ -199,6 +200,17 @@ async function importClients(tenantId: number, rows: Array<Record<string, unknow
       if (data.cpf_cnpj) {
         const cpf = String(data.cpf_cnpj).replace(/[^0-9]/g, '')
         data.cpf_cnpj = cpf
+        // Documento errado entra calado e so e recusado meses depois, pelo
+        // gateway, na hora de cobrar — quando nao ha retentativa que resolva.
+        // Numa planilha isso e pior que no formulario: ninguem confere linha a
+        // linha depois. Vira erro DA LINHA, com o numero dela, em vez de
+        // derrubar o lote.
+        const motivo = motivoDeDocumentoInvalido(cpf)
+        if (motivo) {
+          result.errors++
+          result.errorDetails.push({ line, message: `CPF/CNPJ "${String(rows[i]?.cpf_cnpj ?? '')}": ${motivo}` })
+          continue
+        }
         const dup = await prisma.clients.findFirst({
           where: { cpf_cnpj: cpf, tenant_id: BigInt(tenantId) }, select: { id: true },
         })

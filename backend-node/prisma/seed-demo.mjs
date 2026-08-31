@@ -25,6 +25,7 @@
  */
 import 'dotenv/config'
 import { clientePrisma, bancoEmUso } from './cliente.mjs'
+import { cpfComDigitos, cnpjComDigitos } from './documento-ficticio.mjs'
 
 const prisma = await clientePrisma()
 
@@ -49,8 +50,22 @@ const OPERADORAS = ['Vivo', 'Claro', 'TIM', 'Algar']
 
 const LETRAS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
 const placa = () => `${LETRAS[int(0, 25)]}${LETRAS[int(0, 25)]}${LETRAS[int(0, 25)]}${int(0, 9)}${LETRAS[int(0, 25)]}${int(0, 9)}${int(0, 9)}`
-const cpf = () => `${int(100, 999)}.${int(100, 999)}.${int(100, 999)}-${int(10, 99)}`
-const cnpj = () => `${int(10, 99)}.${int(100, 999)}.${int(100, 999)}/0001-${int(10, 99)}`
+/**
+ * CPF e CNPJ com o DIGITO VERIFICADOR CERTO.
+ *
+ * Ate 31/08/2026 os dois ultimos digitos eram sorteados, entao ~99% dos
+ * documentos da demonstracao nao fechavam a conta — e o cliente de demonstracao
+ * seria impossivel de cobrar. Ver `prisma/documento-ficticio.mjs`.
+ */
+const cpf = () => {
+  const d = cpfComDigitos(`${int(100, 999)}${int(100, 999)}${int(100, 999)}`)
+  return `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}`
+}
+
+const cnpj = () => {
+  const d = cnpjComDigitos(`${int(10, 99)}${int(100, 999)}${int(100, 999)}0001`)
+  return `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 8)}/${d.slice(8, 12)}-${d.slice(12)}`
+}
 const fone = () => `11${int(90000, 99999)}${int(1000, 9999)}`
 
 const NOW = new Date()

@@ -83,10 +83,17 @@ describe('emissao das recorrentes · nao gasta dinheiro sozinho', () => {
 describe('emissao das recorrentes · a conta que ela devolve', () => {
   it('soma o que aconteceu em todas as empresas', () => {
     const soma = somarEmissoes([
-      { tenant_id: 1, emitidas: 3, ja_tinham: 2, falhas: { 'gateway fora': 2 } },
-      { tenant_id: 2, emitidas: 1, ja_tinham: 0, falhas: { 'gateway fora': 1, 'sem pagador': 1 } },
+      { tenant_id: 1, emitidas: 3, ja_tinham: 2, falhas: { 'gateway fora': 2 }, impedidas: {} },
+      {
+        tenant_id: 2, emitidas: 1, ja_tinham: 0,
+        falhas: { 'gateway fora': 1, 'sem pagador': 1 },
+        // Impedida pelo CADASTRO: o gateway recusaria e retentativa nao
+        // resolve. Entra aqui para o teste abaixo provar que ela NAO e somada
+        // com as falhas — as duas sao "nao saiu", e a acao e oposta.
+        impedidas: { 'Cliente sem CPF/CNPJ': 3 },
+      },
     ])
-    expect(soma).toEqual({ empresas: 2, emitidas: 4, falhas: 4 })
+    expect(soma).toEqual({ empresas: 2, emitidas: 4, falhas: 4, impedidas: 3 })
   })
 
   /**
@@ -94,7 +101,7 @@ describe('emissao das recorrentes · a conta que ela devolve', () => {
    * manda alguem abrir doze registros para descobrir que e o mesmo motivo.
    */
   it('falhas iguais contam juntas, e o motivo sobrevive', () => {
-    const soma = somarEmissoes([{ tenant_id: 1, emitidas: 0, ja_tinham: 0, falhas: { x: 5 } }])
+    const soma = somarEmissoes([{ tenant_id: 1, emitidas: 0, ja_tinham: 0, falhas: { x: 5 }, impedidas: {} }])
     expect(soma.falhas).toBe(5)
   })
 })

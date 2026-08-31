@@ -46,6 +46,7 @@ import { env } from '../config/env.js'
 import { logger } from '../utils/logger.js'
 import { emitir, gatewayDoTenant } from '../modules/cobrancas/cobrancas.service.js'
 import { ehBloqueioDeTaxa, esperar, pausaParaChamadas } from '../services/billing/ritmo-do-asaas.js'
+import { motivoQueOGatewayRecusa } from '../core/documento.js'
 
 export interface ResultadoDaEmissao {
   tenant_id: number
@@ -55,6 +56,17 @@ export interface ResultadoDaEmissao {
   ja_tinham: number
   /** Tentadas e recusadas pelo gateway, com o motivo agrupado. */
   falhas: Record<string, number>
+  /**
+   * Nem tentadas: o gateway recusaria por causa do CADASTRO, e nenhuma
+   * retentativa conserta isso. Agrupadas pelo motivo, como `falhas`.
+   *
+   * Separado de `falhas` de proposito. As duas sao "nao saiu", e a acao e
+   * oposta: falha se resolve ESPERANDO (a proxima rodada tenta de novo),
+   * impedimento se resolve CORRIGINDO — e sem alguem corrigir, ela nao sai
+   * nunca. Somar as duas devolveria o silencio que este campo existe para
+   * acabar.
+   */
+  impedidas: Record<string, number>
   /**
    * A rodada parou no meio porque o gateway recusou por limite de taxa.
    *
@@ -138,6 +150,72 @@ const CHAMADAS_POR_EMISSAO = 5
 export const PAUSA_ENTRE_COBRANCAS_MS = pausaParaChamadas(CHAMADAS_POR_EMISSAO)
 
 /**
+ * Tira da rodada as faturas que o gateway recusaria pelo CADASTRO do cliente.
+ *
+ * ─── O defeito, medido em producao em 31/08/2026 ──────────────────────
+ *
+ * Oito das 68 faturas sem cobranca tinham cliente com documento que o Asaas
+ * recusa — seis com o campo vazio, duas com o digito verificador errado. A
+ * recusa dele e PERMANENTE: nenhuma retentativa conserta um CPF que nao fecha.
+ *
+ * E a fila e ordenada por vencimento. As posicoes **1, 2, 3, 4 e 6** eram
+ * justamente essas — ou seja, **toda rodada diaria COMECAVA gastando
+ * requisicoes em faturas que nao podiam sair**, contra um gateway que corta por
+ * volume (`ehBloqueioDeTaxa`). Conforme as boas iam sendo emitidas e deixando a
+ * fila, a fatia desperdicada crescia; no fim restariam as oito e a rodada seria
+ * 100% perdida, todo dia, para sempre.
+ *
+ * Nada acusava: cada tentativa virava uma linha em `falhas`, agrupada com as
+ * recusas temporarias, e a fatura continuava na fila para amanha.
+ *
+ * ─── A guarda contra o falso positivo ─────────────────────────────────
+ *
+ * Cliente que JA TEM `provider_customer_id` nao e barrado, mesmo com documento
+ * ruim. `garantirPagador` devolve o id gravado e nao cria pagador nenhum — o
+ * documento nem chega ao gateway. Barrar ali impediria a cobranca de um cliente
+ * que o gateway aceita, que e o oposto do trabalho desta funcao.
+ */
+async function separarAsQueNaoPodemSair(
+  tenantId: number,
+  pendentes: Array<{ id: bigint; client_id: bigint | null }>,
+  r: ResultadoDaEmissao
+): Promise<Array<{ id: bigint }>> {
+  const ids = pendentes.map((f) => f.client_id).filter((x): x is bigint => x !== null)
+  if (!ids.length) return pendentes
+
+  const clientes = await prisma.clients.findMany({
+    where: { id: { in: ids }, tenant_id: BigInt(tenantId) },
+    select: { id: true, cpf_cnpj: true, provider_customer_id: true },
+  })
+  const porId = new Map(clientes.map((c) => [c.id.toString(), c]))
+
+  const podem: Array<{ id: bigint }> = []
+  const barradas: Array<{ fatura: string; motivo: string }> = []
+
+  for (const f of pendentes) {
+    const c = f.client_id ? porId.get(f.client_id.toString()) : undefined
+    // Pagador ja existe no gateway: o documento nao sera reenviado.
+    const motivo = c && !c.provider_customer_id ? motivoQueOGatewayRecusa(c.cpf_cnpj) : null
+    if (!motivo) {
+      podem.push(f)
+      continue
+    }
+    r.impedidas[motivo] = (r.impedidas[motivo] ?? 0) + 1
+    barradas.push({ fatura: f.id.toString(), motivo })
+  }
+
+  if (barradas.length) {
+    // Os IDS saem no log, e nao so a contagem: "3 impedidas" manda alguem
+    // procurar quais, e e justamente a lista que resolve o problema.
+    logger.warn(
+      { evento: 'emissao_impedida_pelo_cadastro', tenant_id: tenantId, faturas: barradas },
+      'faturas fora da rodada: o gateway recusaria pelo cadastro do cliente, e retentativa nao resolve'
+    )
+  }
+  return podem
+}
+
+/**
  * Anota a falha e decide se a rodada continua.
  *
  * ─── Por que o bloqueio de taxa ENCERRA ──────────────────────────────
@@ -187,7 +265,7 @@ export async function emitirCobrancasPendentes(
   // tem afirmacao propria em `emissao-das-recorrentes.pausa.test.ts`.
   pausaMs: number = PAUSA_ENTRE_COBRANCAS_MS
 ): Promise<ResultadoDaEmissao> {
-  const r: ResultadoDaEmissao = { tenant_id: tenantId, emitidas: 0, ja_tinham: 0, falhas: {} }
+  const r: ResultadoDaEmissao = { tenant_id: tenantId, emitidas: 0, ja_tinham: 0, falhas: {}, impedidas: {} }
 
   // Sem gateway configurado nao ha o que tentar, e tentar produziria uma falha
   // por fatura dizendo a mesma coisa.
@@ -204,13 +282,15 @@ export async function emitirCobrancasPendentes(
       client_id: { not: null },
       OR: [{ provider_id: null }, { provider_id: '' }],
     },
-    select: { id: true },
+    select: { id: true, client_id: true },
     orderBy: { vencimento: 'asc' },
     take: MAXIMO_POR_RODADA,
   })
 
+  const aTentar = await separarAsQueNaoPodemSair(tenantId, pendentes, r)
+
   let primeira = true
-  for (const f of pendentes) {
+  for (const f of aTentar) {
     try {
       // Sequencial E com pausa. Sequencial sozinho nao evitou o bloqueio do
       // WAF do Asaas em 30/08/2026 — ver `PAUSA_ENTRE_COBRANCAS_MS`.
@@ -229,7 +309,7 @@ export async function emitirCobrancasPendentes(
     }
   }
 
-  if (r.emitidas || Object.keys(r.falhas).length) {
+  if (r.emitidas || Object.keys(r.falhas).length || Object.keys(r.impedidas).length) {
     logger.info({ evento: 'cobrancas_emitidas', ...r }, 'emissao das faturas recorrentes')
   }
   return r
@@ -252,10 +332,18 @@ export async function emitirCobrancasDeTodosOsTenants(): Promise<ResultadoDaEmis
   return saidas
 }
 
-export function somarEmissoes(rs: ResultadoDaEmissao[]): { empresas: number; emitidas: number; falhas: number } {
+export function somarEmissoes(
+  rs: ResultadoDaEmissao[]
+): { empresas: number; emitidas: number; falhas: number; impedidas: number } {
+  const somar = (pegar: (r: ResultadoDaEmissao) => Record<string, number>) =>
+    rs.reduce((a, r) => a + Object.values(pegar(r)).reduce((x, y) => x + y, 0), 0)
+
   return {
     empresas: rs.length,
     emitidas: rs.reduce((a, r) => a + r.emitidas, 0),
-    falhas: rs.reduce((a, r) => a + Object.values(r.falhas).reduce((x, y) => x + y, 0), 0),
+    falhas: somar((r) => r.falhas),
+    // Sai no resumo da rodada em coluna PROPRIA: somada a `falhas`, a
+    // diferenca que decide a acao — esperar ou corrigir — sumiria.
+    impedidas: somar((r) => r.impedidas),
   }
 }

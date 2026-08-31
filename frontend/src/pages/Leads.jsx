@@ -174,6 +174,24 @@ export default function Leads() {
     })
   }
 
+  /**
+   * O texto que o erro do servidor realmente diz.
+   *
+   * O 422 de validacao traz `message: 'Dados invalidos.'` e o motivo de
+   * verdade em `errors`, por campo. Lendo so `message`, a tela dizia "Dados
+   * invalidos" e a pessoa ficava sem saber QUAL campo — desde 31/08/2026 o
+   * CPF/CNPJ do lead e conferido aqui tambem (a conversao copia o documento
+   * para o cliente), entao esse caso deixou de ser hipotetico.
+   */
+  function mensagemDeErro(err, padrao) {
+    const data = err.response?.data
+    const porCampo = data?.errors && typeof data.errors === 'object'
+      ? Object.values(data.errors).flat().filter(Boolean)
+      : []
+    if (porCampo.length) return porCampo.join(' · ')
+    return data?.message || err.message || padrao
+  }
+
   async function handleSave() {
     setSaving(true)
     try {
@@ -183,7 +201,7 @@ export default function Leads() {
       flash('Lead salvo')
       await load()
     } catch (err) {
-      setError(err.response?.data?.message || 'Erro ao salvar')
+      setError(mensagemDeErro(err, 'Erro ao salvar'))
     } finally { setSaving(false) }
   }
 

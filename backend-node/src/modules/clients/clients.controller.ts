@@ -3,6 +3,30 @@ import { z } from 'zod'
 import * as svc from './clients.service.js'
 import { paginationSchema } from '../../utils/pagination.js'
 import { success, paginated, errors } from '../../core/response.js'
+import { motivoDeDocumentoInvalido } from '../../core/documento.js'
+
+/**
+ * CPF/CNPJ que fecha a conta — ou vazio.
+ *
+ * **Vazio passa, de proposito.** Em 31/08/2026, seis dos oito clientes cujo
+ * documento impedia a cobranca tinham o campo em BRANCO, e a sincronizacao
+ * traz cliente da plataforma sem documento. Exigir o campo faria uma edicao de
+ * telefone ser recusada por causa de um dado que ninguem tem a mao — trocaria
+ * um problema de cobranca por um de cadastro.
+ *
+ * O que se combate e o documento PREENCHIDO e errado: ate hoje o campo aceitava
+ * qualquer texto de ate vinte caracteres, e a recusa vinha meses depois, do
+ * gateway, quando nao ha mais retentativa que resolva. Ver `core/documento.ts`.
+ */
+const documento = z
+  .string()
+  .max(20)
+  .optional()
+  .nullable()
+  .superRefine((v, ctx) => {
+    const motivo = motivoDeDocumentoInvalido(v)
+    if (motivo) ctx.addIssue({ code: z.ZodIssueCode.custom, message: motivo })
+  })
 
 const FORMA_PGTO = z.enum(['boleto', 'pix', 'cartao', 'dinheiro', 'cortesia', 'em_teste'])
 const PERIODICIDADE = z.enum(['semanal', 'quinzenal', 'mensal', 'bimestral', 'trimestral', 'semestral', 'anual'])
@@ -23,7 +47,7 @@ const listSchema = paginationSchema.merge(filtrosSchema)
 const createSchema = z.object({
   nome: z.string().min(1).max(255),
   nome_fantasia: z.string().max(255).optional().nullable(),
-  cpf_cnpj: z.string().max(20).optional().nullable(),
+  cpf_cnpj: documento,
   telefone: z.string().max(20).optional().nullable(),
   whatsapp: z.string().max(20).optional().nullable(),
   telefone_fixo: z.string().max(20).optional().nullable(),

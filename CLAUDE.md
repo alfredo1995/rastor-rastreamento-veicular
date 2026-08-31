@@ -423,6 +423,104 @@ exercitariam a mesma tela tres vezes.
 
 ## Historico de Versoes
 
+### v6.8.39 (2026-08-31) - Ninguem validava CPF, e a rodada insistia no impossivel
+
+Achado ao ir conferir um item do check-list que dizia "duas faturas com
+CPF/CNPJ errado". **Eram OITO**, e a causa eram dois defeitos encadeados.
+
+**O NUMERO ERA MENOR PORQUE SO CONTAVA O QUE JA TINHA SIDO TENTADO**
+
+- Conferido o documento das 68 faturas sem cobranca, um a um, com o calculo do
+  digito verificador: **seis com o campo vazio e duas que nao fecham a conta** —
+  `28643674880` (cliente 64) e `07795190000101` (cliente 41). "Duas" era o que
+  a emissao ja tinha alcancado; as outras seis seriam recusadas igual.
+
+**1. NADA NO SISTEMA VALIDAVA CPF OU CNPJ**
+
+- `cpf_cnpj: z.string().max(20)` — qualquer texto de ate vinte caracteres. A
+  busca por "digito verificador" no projeto inteiro **nao devolvia um arquivo**.
+  Os dois documentos errados entraram pelo cadastro meses antes e so foram
+  recusados por um TERCEIRO, o Asaas, na hora de criar o pagador.
+
+- **`core/documento.ts` responde DUAS perguntas diferentes, e confundi-las
+  quebra alguma coisa dos dois lados**:
+
+      motivoDeDocumentoInvalido   o CADASTRO aceita?   vazio SIM
+      motivoQueOGatewayRecusa     a COBRANCA sai?      vazio NAO
+
+  **Vazio passa no cadastro de proposito**: seis dos oito clientes reais estao
+  assim, a sincronizacao traz cliente da plataforma sem documento, e exigir o
+  campo faria uma edicao de TELEFONE ser recusada — trocaria um problema de
+  cobranca por um de cadastro. Para o gateway, ausente e a mesma recusa
+  permanente que digito errado. Uma funcao so, com um booleano de "exigir",
+  esconderia a diferenca no ponto de chamada, que e onde ela importa.
+
+- **Digito repetido e recusado a parte**: `11111111111` **passa na conta** e e o
+  que alguem digita para vencer um campo obrigatorio sem ter o documento.
+
+- **Tres portas ganharam a conferencia, e a quarta nao**: cadastro de cliente,
+  LEAD (a conversao copia `cpf_cnpj` para `clients` sem passar pela validacao de
+  la — era a porta dos fundos) e importacao em lote, onde vira erro DA LINHA em
+  vez de derrubar o lote. **A sincronizacao fica de fora**: a plataforma e a
+  fonte da verdade do dispositivo, e recusar ali abortaria a transacao inteira,
+  que e o defeito que `conflito-de-identidade.ts` existe para evitar.
+
+**2. RECUSA PERMANENTE ERA TRATADA COMO TEMPORARIA — E ELAS ESTAVAM NA FRENTE**
+
+- `emissao-das-recorrentes` so encerra a rodada no bloqueio por volume; qualquer
+  outra falha virava linha no agregado `falhas` e a fatura **continuava na fila
+  para amanha**. Nenhuma retentativa conserta um CPF que nao fecha.
+
+- **O detalhe que multiplica o prejuizo:** a fila e ordenada por vencimento, e
+  as posicoes **1, 2, 3, 4 e 6** eram justamente as quebradas. Toda rodada
+  diaria COMECAVA gastando requisicoes em faturas impossiveis, contra um gateway
+  que corta por volume — e conforme as boas eram emitidas e saiam da fila, a
+  fatia desperdicada crescia. No fim restariam as oito e a rodada seria **100%
+  perdida, todo dia, para sempre**.
+
+- **`impedidas` e campo PROPRIO, e nao mais um balde em `falhas`.** As duas sao
+  "nao saiu" e a acao e oposta: falha se resolve ESPERANDO, impedimento se
+  resolve CORRIGINDO — e sem alguem corrigir, nao sai nunca. Soma-las devolveria
+  o silencio que o campo existe para acabar. Os IDS saem no log, e nao so a
+  contagem: "3 impedidas" manda alguem procurar quais.
+
+- **A guarda contra o falso positivo e metade do trabalho.** Cliente que ja tem
+  `provider_customer_id` NAO e barrado, mesmo com documento ruim:
+  `garantirPagador` devolve o id gravado e o documento nem chega ao gateway.
+  Barrar ali impediria a cobranca de quem o gateway ACEITA.
+
+**O PROPRIO SEED PLANTAVA O DEFEITO**
+
+- `seed-demo.mjs` sorteava tambem os dois ultimos digitos: **~99% dos documentos
+  da demonstracao nao fechavam**. Nada acusava, porque o seed grava direto pelo
+  Prisma. No dia em que o cadastro ganhou conferencia, ele passaria a plantar
+  exatamente o que o resto do sistema recusa — e o cliente de demonstracao seria
+  impossivel de cobrar.
+
+- A conta esta duplicada em `prisma/documento-ficticio.mjs` por necessidade (os
+  seeds rodam com `node`, sem o build do TypeScript), e **com coleira**: um
+  teste gera 300 documentos por la e exige que o validador de PRODUCAO aceite
+  todos. Divergiram, ele reprova. Modulo separado do seed porque `seed-demo.mjs`
+  executa `main()` ao ser importado — um teste que o importasse rodaria o seed
+  contra o banco.
+
+**DOIS FIXTURES CODIFICAVAM O DEFEITO, COMO NA v6.8.20**
+
+- `fluxo-de-ponta-a-ponta.test.ts` cadastrava o cliente com `000` + a marca, que
+  quase nunca fecha. Uma VENDA DE VERDADE — que e o que aquela suite percorre —
+  tem documento valido: corrigida a preparacao, e nao a regra.
+
+- E o teste da EDICAO passou verde contra o defeito replantado, **pelo motivo
+  errado**: sem validacao, os testes anteriores gravavam `28643674880` e o PUT
+  do mesmo numero batia no indice unico da v6.8.20 — 422 por duplicidade,
+  indistinguivel de 422 pela regra. Passou a usar um invalido diferente e a
+  conferir a MENSAGEM.
+
+- Exercitado: com a validacao removida, 4 testes de rota reprovam; com a triagem
+  removida, 3 da emissao. Os que continuam passando sao os que existem para nao
+  disparar — vazio aceito, documento bom aceito, fila limpa, e quem ja tem
+  pagador no gateway.
+
 ### v6.8.38 (2026-08-31) - O gerador do `.env` instalava o sistema errado
 
 A auditoria de 21/08 tirou o dominio de dentro do codigo e provou a

@@ -29,7 +29,15 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 const faturas = vi.fn()
 vi.mock('../config/database.js', () => ({
-  prisma: { invoices: { findMany: () => faturas() } },
+  prisma: {
+    invoices: { findMany: () => faturas() },
+    // Desde 31/08/2026 a rodada consulta o cadastro antes de tentar, para nao
+    // gastar requisicao em fatura que o gateway recusaria pelo documento do
+    // cliente. Lista vazia deixa TODAS passarem — o que este arquivo afirma e
+    // o RITMO (pausa e encerramento no bloqueio de taxa), e nao a triagem, que
+    // tem suite propria em `emissao-nao-insiste-no-impossivel.test.ts`.
+    clients: { findMany: async () => [] },
+  },
 }))
 
 const emitirMock = vi.fn()
