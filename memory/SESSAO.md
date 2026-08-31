@@ -110,6 +110,32 @@ frota como se fossem veiculos. Ficaram intocadas. Por que elas estao no RASTOR
 e pergunta em aberto.
 
 
+## O sync aprendeu a nao desfazer o estoque
+
+A liberacao dos 4 kits seria desfeita na primeira rodada bem sucedida: o sync
+gravava `status: 'instalado'` por cima e recriava a montagem que nao achava
+ativa. **Consertar o item 5 desfaria o item 6**, e ninguem ligaria uma coisa a
+outra.
+
+**O criterio e `devices.status = 'estoque'`, e a razao importa:** e uma
+afirmacao que so uma PESSOA consegue fazer. A plataforma ve o aparelho e nao
+tem como saber se ele esta num carro ou numa gaveta.
+
+**Nao usei a linha `removido` como marca**, e essa foi a decisao fina: a
+remocao de uma PESSOA (`destroy`) poe o aparelho em `estoque`; a que o proprio
+sync faz ao resolver conflito de troca em campo NAO mexe no status. Com
+`removido` como criterio, um aparelho que voltasse a um veiculo onde ja esteve
+nunca mais seria remontado.
+
+Isto nao inventou regra: esta no CLAUDE.md desde sempre — a plataforma e a
+fonte da verdade do DISPOSITIVO, o RASTOR e a do NEGOCIO, e `device_assignments`
+e do RASTOR. **O sync criar montagem foi um CONSERTO de migracao, nao autoridade
+permanente: ele preenche lacuna, nao derruba escolha.**
+
+O que ficou de fora de proposito: o sync continua criando veiculo-fantasma para
+aparelho de prateleira NOVO. Isso e mudanca de modelo, alcanca os 91 veiculos
+sem placa, e nao entra de carona numa correcao de estoque.
+
 ## Geocercas: a frase da tela e que estava errada
 
 O relatorio dizia "21 cercas, 0 veiculos vinculados — cerca sem veiculo nao
