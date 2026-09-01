@@ -21,3 +21,4 @@
 - [bug_router_use_2026_05_09.md](bug_router_use_2026_05_09.md): Por que /api/clients dava 403 mesmo com perfil correto. Router.use sem path.
 - [sidebar_apple_music_pills.md](sidebar_apple_music_pills.md): Padrão visual aprovado para menu lateral, pills/capsules iPhone-style.
 - [analise_seguranca_2026_05_07.md](analise_seguranca_2026_05_07.md): Auditoria completa v5.5.2 do PHP. 10 correções priorizadas, todas em v5.5.3.
+- [Incidente 01/09: cobrança com preço simulado](incidente_2026_09_01_cobranca_simulada.md) — preço de simulação virou boleto real para 32 clientes da APOLLOSAT; adiar vencimento não é cancelar.

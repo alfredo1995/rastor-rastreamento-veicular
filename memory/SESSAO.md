@@ -4,6 +4,88 @@ description: Estado da conversa, mudancas recentes, proximos passos pendentes. A
 type: project
 ---
 
+# Sessao 2026-09-01 - a simulacao cobrou 32 clientes reais
+
+Comecou com um print no WhatsApp: a APOLLOSAT publicando para a base inteira
+que a cobranca por e-mail dela era **tentativa de golpe**, com o print do
+e-mail e um X vermelho por cima. O e-mail era do RASTOR.
+
+## A cadeia
+
+1. **28/08 19:01** — `simular-empresa.mjs` rodou contra o **tenant 2**, que e a
+   APOLLOSAT: empresa REAL, 110 clientes reais. Ele criou 4 planos com preco
+   arbitrado por faixa de porte de frota (44,90 / 54,90 / 69,90 / 79,90) e os
+   aplicou a 393 placas. Os tenants 3, 4 e 5 existem exatamente para isso.
+2. **28/08** — o faturamento gerou 96 faturas sobre esses precos.
+3. **30/08** — o defeito foi identificado e 5 faturas canceladas, com a nota
+   certa gravada no cliente. **As outras 91 so tiveram o vencimento adiado**
+   de 10/08 para 10/09 — e `pendente` e o estado que a emissao procura.
+4. **30/08 a 01/09** — `emitir-cobrancas` (diario, 07:30) mandou 32 ao Asaas em
+   levas de ~14 (o WAF corta o resto). Cada emissao dispara e-mail automatico.
+5. **01/09 07:30** — mais uma leva; a empresa publicou o alerta de golpe.
+
+## As quatro licoes
+
+**1. Adiar nao e desfazer.** Em 30/08 a causa foi identificada com precisao e
+escrita na nota do cliente. Empurrar o vencimento custava o mesmo que cancelar,
+e deixou 91 faturas elegiveis para emissao.
+
+**2. Emitir e faturar sao DOIS interruptores.** `WORKER_FATURAS_RECORRENTES`
+estava `false` e `FATURAS_EMITEM_COBRANCA`, `true`. Quem desliga um achando que
+parou tudo, nao parou.
+
+**3. Script de simulacao nao pode escrever em empresa com dado real.** O nome
+descreve a intencao, nao a consequencia: o que ele grava e preco de verdade,
+numa tabela de verdade, que o faturamento le sem saber a origem. **Isto
+continua sem trava — e a causa, e segue aberta.**
+
+**4. O remetente nao parecia a empresa, e por isso ninguem ligou os pontos.**
+O e-mail sai do SMTP da plataforma (`alertas-email@alertas-email.com.br`), e a
+conta do Asaas esta em **pessoa fisica** (CPF 126.446.746-03, Belo Horizonte).
+Os clientes da APOLLOSAT, em Presidente Prudente, receberam boleto de um
+particular de outro estado. **A empresa nao errou ao desconfiar.**
+
+## Nenhum vigia cobre isto
+
+Sao 14 verificacoes e nenhuma pergunta "o preco desta fatura veio de onde?".
+A `sincronizacao_atrasada` seguia critica o dia todo por outro motivo (a
+credencial da TrackMax), e o alerta que importava nao existia.
+
+## O que foi medido, e o que foi feito
+
+- 32 cobrancas no Asaas (R$ 8.332,85) + 1 de teste; **24 clientes com e-mail**
+  receberam a mensagem; **5 receberam WhatsApp de "ultimo aviso antes da
+  suspensao"** em 30/08 por divida inexistente.
+- **Zero pagos. Zero rastreamentos suspensos. Zero negativados.** Custo total do
+  incidente: **R$ 0,99** de taxa de mensageria.
+- Desligado `FATURAS_EMITEM_COBRANCA`, desarmada a regua do tenant 2, canceladas
+  as 33 cobrancas no gateway, canceladas as 96 faturas com nota por cliente,
+  apagadas as 393 linhas de `plan_vehicle`, restaurados 9 `valor_mensal`.
+- Conferido na API do Asaas, e nao no banco do RASTOR: as 33 aparecem como
+  removidas, o link publico diz "Esta fatura foi removida pelo seu fornecedor.
+  Nao e possivel realizar o pagamento", e o extrato tem um lancamento so.
+
+## O que ficou aberto
+
+- **A trava que impede simulacao em empresa real.** E a causa. Nao foi feita.
+- **A retificacao publica.** O alerta de golpe continua no ar contra a propria
+  cobranca da empresa, e desqualifica a cobranca futura.
+- **Cliente 102, MUNICIPIO DE PIRAPOZINHO.** `valor_mensal` NAO foi restaurado:
+  a nota diz R$ 28.000,00 e o cadastro esta `mensal`. O delta de 26/08 excluiu
+  a prefeitura de proposito, dizendo "continua anual — a aritmetica dela fecha"
+  (28000/40 veiculos/12 = R$ 58,33 por placa/mes). **Hoje ela esta `mensal`, e
+  nenhum script escreve periodicidade de cliente** — algo mudou entre 26 e 28/08
+  e nao se sabe o que. Restaurar como esta cobraria 12x de uma prefeitura.
+  O dono vai conferir o contrato; nao ha contrato arquivado no sistema
+  (`contracts` = 0 no tenant inteiro).
+- **33 pagadores continuam cadastrados no Asaas**, com CPF/CNPJ e e-mail de
+  clientes da APOLLOSAT, numa conta pessoal.
+
+## Entregaveis
+
+`Downloads/dossie-incidente-cobranca-2026-09-01.pdf` (8 pag.) e
+`Downloads/cobrancas-emitidas-e-removidas-2026-09-01.pdf` (3 pag.).
+
 # Sessao 2026-08-31 (2) - a auditoria nao olhou para quem escreve o `.env`
 
 Pedido: "da para replicar a instalacao noutra VPS? faz o mapa da arquitetura".
