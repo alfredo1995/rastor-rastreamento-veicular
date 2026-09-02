@@ -18,10 +18,12 @@
 
 import { encode } from '../dist/core/jwt.js'
 import { prisma } from '../dist/config/database.js'
+import { exigirSandbox } from './exigir-sandbox.mjs'
 
 const TENANT = Number(process.env.BASE_TENANT ?? 5)
 const BASE = process.env.BASE_URL ?? 'http://127.0.0.1:3000'
-if (TENANT === 2) { console.error('recusado: empresa real'); process.exit(1) }
+// Era `if (TENANT === 2)` — lista de id, que envelhece na primeira empresa
+// real nova. Agora a empresa e quem responde. Ver exigir-sandbox.mjs.
 
 const resultados = []
 let TOKEN = ''
@@ -216,6 +218,7 @@ async function fechamento() {
 // ─── principal ─────────────────────────────────────────────────────────
 
 async function principal() {
+  await exigirSandbox(prisma, TENANT, 'percorrer a segunda leva do aceite')
   const u = await prisma.users.findFirst({
     where: { tenant_id: BigInt(TENANT), perfil: 'admin', status: 'ativo' }, select: { id: true, email: true },
   })

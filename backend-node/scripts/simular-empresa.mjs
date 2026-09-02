@@ -41,8 +41,14 @@
 
 import { encode } from '../dist/core/jwt.js'
 import { prisma } from '../dist/config/database.js'
+import { exigirSandbox } from './exigir-sandbox.mjs'
 
-const TENANT = Number(process.env.BASE_TENANT ?? 2)
+// SEM PADRAO, de proposito. Ate 01/09/2026 esta linha era `?? 2` — a empresa
+// REAL —, entao rodar o script sem variavel nenhuma apontava para ela. Foi
+// assim que 393 placas da APOLLOSAT receberam preco inventado. `exigirSandbox`
+// abaixo ja recusaria, mas um padrao que aponta para producao e uma armadilha
+// que nao precisa existir: agora quem roda declara a empresa.
+const TENANT = Number(process.env.BASE_TENANT ?? 0)
 const BASE = process.env.BASE_URL ?? 'http://127.0.0.1:3000'
 const SO_RESUMO = process.argv.includes('--resumo')
 
@@ -87,6 +93,7 @@ function planoDaFrota(qtd) {
 let TOKEN = ''
 
 async function autenticar() {
+  await exigirSandbox(prisma, TENANT, 'criar planos, equipe e preco por placa')
   const admin = await prisma.users.findFirst({
     where: { tenant_id: BigInt(TENANT), perfil: 'admin', status: 'ativo' },
     select: { id: true, email: true },

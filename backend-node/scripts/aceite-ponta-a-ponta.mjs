@@ -27,14 +27,15 @@
 
 import { encode } from '../dist/core/jwt.js'
 import { prisma } from '../dist/config/database.js'
+import { exigirSandbox } from './exigir-sandbox.mjs'
 
 const TENANT = Number(process.env.BASE_TENANT ?? 5)
 const BASE = process.env.BASE_URL ?? 'http://127.0.0.1:3000'
 
-if (TENANT === 2) {
-  console.error('recusado: a empresa 2 e a real. Use o sandbox (BASE_TENANT=5).')
-  process.exit(1)
-}
+// Aqui havia `if (TENANT === 2)`. A intencao estava certa e o mecanismo,
+// errado: lista de id envelhece — a segunda empresa REAL a ser cadastrada
+// nasce fora dela e passa. Agora a pergunta e feita a empresa, em
+// `tenants.ambiente`, com sandbox sendo opt-in. Ver exigir-sandbox.mjs.
 
 const resultados = []
 let TOKEN = ''
@@ -60,6 +61,7 @@ const get = (c, s) => chamar('GET', c, undefined, s)
 const post = (c, b, s) => chamar('POST', c, b, s)
 
 async function autenticar() {
+  await exigirSandbox(prisma, TENANT, 'percorrer o aceite de ponta a ponta')
   const u = await prisma.users.findFirst({
     where: { tenant_id: BigInt(TENANT), perfil: 'admin', status: 'ativo' },
     select: { id: true, email: true },

@@ -59,6 +59,24 @@ model tenants {
   platform_plan_id         BigInt?
   status                   tenants_status @default(ativo)
   modo_operacao            String?   @default("manual") @db.VarChar(20)
+  /// Esta empresa pode receber dado INVENTADO por script?
+  ///
+  /// `producao` (o padrao) ou `sandbox`. Nasceu em 01/09/2026, depois de
+  /// `simular-empresa.mjs` rodar contra a empresa 2 — real, 110 clientes — e
+  /// gravar preco arbitrado por faixa de frota em 393 placas. O faturamento
+  /// cobrou 32 clientes de verdade em cima disso.
+  ///
+  /// SANDBOX E OPT-IN, e essa e a decisao. O padrao protege: empresa nova
+  /// nasce `producao` e os scripts a recusam sem ninguem precisar lembrar de
+  /// nada. O contrario — marcar as reais — deixaria a proxima empresa real
+  /// desprotegida no dia em que fosse criada, que e exatamente o modo como a
+  /// trava antiga falhou: ela era `if (TENANT === 2)`, uma lista de ids que
+  /// envelhece na primeira empresa nova.
+  ///
+  /// Nao e derivavel do dado: em 28/08 a empresa 2 tinha ZERO faturas, igual
+  /// as de teste. Qualquer heuristica de "parece vazia, entao e sandbox" teria
+  /// aprovado justamente o caso que causou o estrago.
+  ambiente                 String    @default("producao") @db.VarChar(20)
   api_plataforma           String?   @db.VarChar(50)
   api_url                  String?   @db.VarChar(255)
   api_porta                String?   @db.VarChar(10)

@@ -37,6 +37,7 @@
 
 import { encode } from '../dist/core/jwt.js'
 import { prisma } from '../dist/config/database.js'
+import { exigirSandbox } from './exigir-sandbox.mjs'
 
 const TENANT = Number(process.env.BASE_TENANT ?? 1)
 const BASE = process.env.BASE_URL ?? 'http://127.0.0.1:3000'
@@ -138,6 +139,7 @@ let TOKEN = ''
  * `requireTenant` e `requireProfile` exatamente como a da tela.
  */
 async function autenticar() {
+  await exigirSandbox(prisma, TENANT, 'cadastrar estoque simulado')
   const admin = await prisma.users.findFirst({
     where: { tenant_id: BigInt(TENANT), perfil: 'admin', status: 'ativo' },
     select: { id: true, email: true },
