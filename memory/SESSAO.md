@@ -4,6 +4,165 @@ description: Estado da conversa, mudancas recentes, proximos passos pendentes. A
 type: project
 ---
 
+# Sessao 2026-09-02 (tarde) - vistoria de arquitetura, e o que ela destapou
+
+Pedido: **check-list da arquitetura de ponta a ponta.** Feita a vistoria completa
+(9 etapas + rede de vendas, 60 itens), medida no PostgreSQL de producao, no
+`.env` da VPS e na rota de saude. Relatorio em
+`memory/vistoria_arquitetura_2026_09_02.md`; artefato republicado em `d6bc02c5`.
+
+Depois o dono devolveu 7 itens para corrigir. Fechados: 1, 2 e 6.
+
+## A distincao que a vistoria estabeleceu
+
+**Implementado nao e armado, e as duas perguntas tem respostas opostas.** A
+vistoria de 27/08 media EXISTENCIA e fechou 48/48. Esta mede ARMAMENTO: nenhum
+dos 60 itens esta por implementar, e 9 estao desligados ou travados. Sao **oito
+travas — quatro no `.env` e quatro no banco**.
+
+## O que so apareceu ao medir
+
+- **`plan_vehicle` da empresa 2 esta em ZERO.** A pagina publicada dizia "393
+  placas, R$ 22.060,70/mes, rodando". As linhas foram apagadas ao desfazer o
+  incidente, e a unica empresa real virou a unica sem preco.
+- **O vigia estava VERDE sem nada ter sido consertado.** As tres verificacoes da
+  plataforma sao escopadas a `modo_operacao='api'`, e a empresa saiu desse modo.
+  Ultima posicao: 28/08 16:32.
+- **Producao estava um commit atras.** A 14a verificacao existia no codigo e nao
+  no ar. Publicada; sao **15 no ar** agora, e a de CPF/CNPJ ja acusa 9 faturas.
+- **`tenants.ambiente` e lido por 5 scripts e por NENHUM worker.** A trava de
+  01/09 fechou a porta de ESCRITA; a de LEITURA continua aberta.
+
+## O ponto cego da guarda de rotas (novo, aberto)
+
+Achado ao rever o item 6. `chamadaPorAlguem()` compara **so o caminho**; a
+direcao B usa o verbo. Rota em `DELETE` passa por coberta porque alguma tela faz
+`POST` no mesmo caminho.
+
+Medido: 38 candidatos brutos, **10** depois de excluir as bases de CRUD generico
+(que fazem os cinco verbos sem escrever caminho literal — a enxurrada que os
+comentarios da guarda existem para evitar). O caso vivo e
+`DELETE /billing/asaas/invoices/:id/charge`, que cancela a cobranca no gateway:
+**a operacao que faltou em 01/09** e teve de ser feita por script.
+
+Corolario: nao adianta tornar a direcao A estrita no verbo. `citados` colhe
+qualquer literal e nao tem verbo. Precisa ser uma TERCEIRA assercao, escopada a
+colheita que ja carrega verbo.
+
+## Duas armadilhas de ambiente que valem para a proxima sessao
+
+- **O banco local de teste estava sem a coluna `ambiente`** (schema de 01/09
+  nunca aplicado aqui). `npm run db:schema` + `npm run db:migrar` resolveram.
+  Antes de rodar, conferi que `localhost:55432` e container LOCAL e nao tunel —
+  provado comparando as contagens (77/156/556 contra 146/511/120 da producao).
+- **A arvore esta 2 avisos acima do teto de lint, e nao e desta sessao**: o
+  trabalho PAUSADO dos atos adiciona 1 aviso em `contracts.routes.ts` (3->4) e 1
+  em `faturas-recorrentes.ts` (2->3). Medido arquivo a arquivo contra o HEAD.
+  Minha mudanca e neutra: `vigia.ts` tinha 2 e tem 2.
+
+## O que o dono decidiu nesta sessao
+
+- **Cliente 102 (Pirapozinho): R$ 28.000 ANUAL.** Aplicado, com o motivo na
+  ficha. Conferido no codigo ANTES: `usarPlano` e falso para anual, o preco sai
+  de `valor_mensal` e a janela e de 12 meses. Fatura cancelada nao bloqueia a
+  janela — a cobranca nasce na primeira rodada em que o faturamento ligar.
+- **Precos virao por planilha.** 371 das 403 placas nao tem preco em lugar
+  nenhum; so 32 pertencem aos 9 clientes com valor restaurado. Nao ha fonte, e
+  arbitrar e o que causou o incidente.
+- **"zerar o banco" era ambiguo** e nao foi executado. Perguntado; a resposta foi
+  "recomecar so a tabela de precos", que ja esta em zero. Nada foi apagado.
+
+## Sobrou dos 7 itens
+
+3 (livro-razao dos atos), 4 (rastro de SQL), 5 (foto de OS nunca exercitada),
+7 (reajuste — **explicado e nao e defeito**: serie completa, 28 candidatas todas
+ativadas em 28/08, nenhuma faz aniversario; destrava com os precos), e o ponto
+cego do verbo.
+
+---
+
+# Sessao 2026-09-02 - a sincronizacao da APOLLOSAT foi desligada
+
+Pedido do dono: **desligar a sincronizacao da empresa 2 (APOLLOSAT), sem
+apagar nada.** Feito, e reversivel num UPDATE.
+
+## O que foi mexido
+
+`tenants.modo_operacao` da empresa 2: **`api` -> `manual`**. Uma linha, por SQL
+no `rastor-pg`.
+
+E o interruptor COMPLETO, e isso foi conferido no codigo antes: os tres
+workers (`sync-cadastros`, `sync-posicoes`, `sync-eventos`) selecionam
+`WHERE modo_operacao = 'api' AND status = 'ativo'`, e as sete rotas manuais da
+tela de Sincronizacao recusam com `modo_operacao !== 'api'`. Depois da
+mudanca, **nenhuma empresa e seleciona por esses workers** (contado: 0).
+
+## O que ninguem tinha ligado, e mudou o significado da operacao
+
+**1. O sync ja estava desligado no `.env`, e era ISSO que mantinha o vigia
+vermelho.** `WORKER_SYNC_CADASTROS`, `WORKER_SYNC_POSICOES` e
+`WORKER_SYNC_EVENTOS` estavam todos `false`. Como `sincronizacao_atrasada` mede
+a IDADE de `tenants.ultima_sync` sobre empresa `api`, desligar o worker sem
+tirar a empresa do modo `api` faz o carimbo envelhecer para sempre — o alarme
+critico estava denunciando uma decisao humana como se fosse defeito.
+
+**2. Desligar calou TRES alarmes de uma vez, e o vigia ficou verde sem nada ter
+sido consertado.** Os tres sao escopados a `modo_operacao = 'api'`:
+
+    antes:  HTTP 503 - critico sincronizacao_atrasada=1
+                       aviso   posicoes_paradas=1
+                       aviso   rastreador_calado=59
+    depois: HTTP 200 - 0 criticos, 0 avisos
+
+A credencial da TrackMax continua recusando (401 desde 28/08, v6.8.37). O que
+mudou e que o sistema parou de ESPERAR sincronizacao. **Alarme que nao pode
+disparar parece cobertura** — dito ao dono antes de executar, e ele confirmou.
+
+## O estado em que a producao ficou
+
+    modo_operacao      as 5 empresas em `manual` (empresa 2 era a unica `api`)
+    fila de escrita    `fila_de_sincronizacao` vazia — nada represado
+    regua              as 3 reguas com `ativo=0`; 7 passos ativos em cada
+    faturas empresa 2  96 canceladas (R$ 19.131,41) + 1 atrasada de R$ 5,00
+                       (o boleto de teste da v6.8.31; `atrasado` nao e
+                       `pendente`, entao a emissao nao a alcanca)
+    TRACKING_SOMENTE_LEITURA=false e WORKER_REGUA_COBRANCA=true — a escrita na
+    plataforma esta LIBERADA e a regua roda; o que segura e so
+    `dunning_rules.ativo=0`, uma linha de banco.
+
+## A licao, e ela e do mesmo tipo do incidente
+
+**Desligar um worker pelo `.env` nao conta ao resto do sistema que a decisao
+foi tomada.** O vigia continuou medindo, ficou vermelho por tres dias e o
+vermelho estava certo pelo motivo errado. Sao dois interruptores para a mesma
+intencao — `.env` e `modo_operacao` —, e so o segundo e visivel para quem
+mede. Mesma familia do `WORKER_FATURAS_RECORRENTES=false` com
+`FATURAS_EMITEM_COBRANCA=true` que deixou a cobranca sair no incidente.
+
+**Esta mudanca nao esta em `trilha_de_auditoria`.** Foi por SQL, e a trilha e
+um middleware de HTTP. Este registro e o unico rastro — que e exatamente o
+buraco que o trabalho de observabilidade pausado nesta sessao existe para
+fechar.
+
+## Pausado no meio: o livro-razao dos atos
+
+Escopo acertado com o dono (completo, "aponta e nao copia"), interrompido pelo
+pedido acima. Feito ate aqui, tudo local e nao commitado:
+
+- `atos_do_sistema` nos DOIS schemas Prisma + entrada em `SEM_DADO_PESSOAL`
+- `observabilidade/atos.ts` — `registrarAto()`, catalogo fechado de 7 atos,
+  nunca lanca, e `quemOrdenou()` tirando a autoria do `AsyncLocalStorage`
+- ligado a 6 pontos: emissao e cancelamento de cobranca, criacao de fatura,
+  whatsapp entregue, bloqueio/reativacao de rastreamento, contrato enfileirado
+- `tsc --noEmit` limpo
+
+Falta: verificacao de volume anomalo no vigia, worker de resumo diario, tela
+`/observabilidade`, e os testes — inclusive o que prova que o contexto de
+sessao ATRAVESSA a rota (se nao atravessar, clique humano vira "worker" em
+silencio).
+
+---
+
 # Sessao 2026-09-01 - a simulacao cobrou 32 clientes reais
 
 Comecou com um print no WhatsApp: a APOLLOSAT publicando para a base inteira
