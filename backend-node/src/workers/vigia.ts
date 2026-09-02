@@ -214,6 +214,64 @@ export async function contarBloqueioTravadoPelaMetade(escritaTravada: boolean): 
 }
 
 /**
+ * Empresas que o cadastro declara em modo `api` enquanto NINGUEM esta pedindo
+ * posicao a plataforma.
+ *
+ * ─── A segunda meia-chave do sistema ──────────────────────────────────
+ *
+ * `bloqueio_travado_pela_metade` (v6.8.30) resolveu isto para o bloqueio. Esta
+ * e a mesma familia, na sincronizacao — e ela ja cobrou tres dias de
+ * diagnostico errado.
+ *
+ * A intencao "esta empresa sincroniza" mora em DOIS lugares:
+ *
+ *   tenants.modo_operacao = 'api'   no banco, visivel na tela de Integracoes
+ *   WORKER_SYNC_POSICOES = true     no `.env`, invisivel para quem usa o painel
+ *
+ * Ligar so o primeiro e o caso que MENTE. A tela de Integracoes diz `api`, o
+ * mapa mostra a ultima posicao conhecida com cara de atual, e `ultima_sync`
+ * envelhece para sempre. `sincronizacao_atrasada` dispara — corretamente, e
+ * apontando para o lugar errado: quem le vai conferir credencial da
+ * plataforma, e a causa esta num arquivo do servidor.
+ *
+ * Foi exatamente o que aconteceu de 30/08 a 02/09/2026: alarme critico vermelho
+ * por tres dias, certo pelo motivo errado, ate alguem tirar a empresa do modo
+ * `api` — o que calou tres alarmes de uma vez sem nada ter sido consertado.
+ *
+ * ─── Por que so `sync-posicoes`, e nao os tres workers ────────────────
+ *
+ * `WORKER_SYNC_CADASTROS` nasce DESLIGADO de proposito: ele sobrescreve
+ * cadastro com o que a plataforma informa, e o agendador o classifica entre os
+ * que AGEM. Exigi-lo aqui faria a verificacao disparar numa instalacao nova e
+ * correta — alarme que nao corresponde a risco, que e o que ensina a ignorar
+ * os outros treze.
+ *
+ * `sync-posicoes` e o oposto: nasce ligado, so faz GET, e o agendador diz por
+ * que ele importa mais que os outros — "e o unico cuja ausencia faz o sistema
+ * MOSTRAR informacao errada em vez de apenas deixar de agir". Mapa parado tem
+ * exatamente a cara de mapa atual.
+ *
+ * ─── Por que so um sentido ────────────────────────────────────────────
+ *
+ * Worker ligado sem nenhuma empresa em `api` nao e acusado: nao ha o que
+ * sincronizar e ninguem esta esperando nada. Como na irma, a verificacao e
+ * para o estado que MENTE, e nao para todo estado incompleto.
+ *
+ * A trava chega por PARAMETRO pelo motivo escrito na irma: lida de `env` aqui
+ * dentro, a suite rodaria sempre com o padrao e o caso principal sairia pela
+ * porta dos fundos.
+ */
+export async function contarSincronizacaoPrometidaEDesligada(posicoesLigado: boolean): Promise<number> {
+  // Alguem esta pedindo posicao: a promessa do cadastro esta sendo cumprida.
+  if (posicoesLigado) return 0
+  return contarUm(prisma.$queryRaw<Array<{ n: bigint }>>`
+    SELECT COUNT(*) AS n
+    FROM tenants
+    WHERE modo_operacao = 'api' AND status = 'ativo'
+  `)
+}
+
+/**
  * Dias de antecedencia com que a cobranca sem meio de pagamento e acusada.
  *
  * A janela natural da regua nao serve para alertar: o primeiro passo e D-3, e
@@ -774,6 +832,35 @@ const VERIFICACOES: Verificacao[] = [
       `o cliente inadimplente continua com o rastreamento inteiro e o painel diz que foi bloqueado. ` +
       `Ou desligue o passo em Cobranca > Regua, ou ponha TRACKING_SOMENTE_LEITURA=false no .env da VPS ` +
       `e recrie a api — as duas chaves andam juntas.`,
+  },
+  {
+    nome: 'sincronizacao_prometida_e_desligada',
+    /**
+     * `aviso`, e nao critico, apesar de o efeito ser grave.
+     *
+     * Neste estado `sincronizacao_atrasada` (critico) ja esta disparando, e ela
+     * e quem carrega a urgencia. Um segundo critico sobre a MESMA situacao
+     * contaria o problema duas vezes e faria o placar mentir para cima.
+     *
+     * O que esta linha acrescenta nao e urgencia: e o DIAGNOSTICO. As duas tem
+     * acao oposta, que e o criterio deste projeto para separar verificacoes
+     * (mesma razao de `cobranca_sem_como_pagar` x
+     * `cobranca_bloqueada_pelo_cadastro`):
+     *
+     *   sincronizacao_atrasada          a plataforma nao responde  -> conferir credencial
+     *   sincronizacao_prometida...      ninguem esta perguntando   -> conferir o .env
+     *
+     * Sem ela, quem recebe o alerta vai investigar a plataforma — e foi o que
+     * custou tres dias em 30/08.
+     */
+    gravidade: 'aviso',
+    contar: () => contarSincronizacaoPrometidaEDesligada(env.WORKER_SYNC_POSICOES),
+    detalhe: (n) =>
+      `${n} empresa(s) com modo_operacao = 'api' e WORKER_SYNC_POSICOES desligado no .env. ` +
+      `A tela de Integracoes diz que a plataforma manda nesta empresa, e ninguem esta pedindo posicao: ` +
+      `o mapa mostra a ultima posicao conhecida com cara de atual e ultima_sync envelhece para sempre. ` +
+      `Decida de que lado esta a decisao — ou WORKER_SYNC_POSICOES=true no .env da VPS e recrie a api, ` +
+      `ou passe a empresa para modo manual em Empresas. As duas chaves andam juntas.`,
   },
 ]
 

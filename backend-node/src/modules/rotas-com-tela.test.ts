@@ -57,18 +57,52 @@ const MOBILE = path.join(RAIZ_REPO, 'mobile', 'src')
  * seria afrouxar o detector, e ai a proxima orfa passaria junto.
  */
 const SEM_TELA_AINDA: Record<string, string> = {
-  // ── Dependem de gateway de cobranca, que nao existe em nenhuma empresa ──
-  // Decidido com o dono em 25/08/2026: contrato e Asaas ficam para depois.
-  // Construir tela para isso agora seria tela que ninguem consegue usar, e o
-  // banco confirma o diagnostico: zero faturas, zero assinaturas, zero
-  // contratos em producao.
-  'GET /billing/asaas/balance': 'aguarda credencial de gateway (decisao de 25/08/2026)',
-  'POST /billing/asaas/clients/:id/customer': 'aguarda credencial de gateway',
-  'POST /cobrancas/faturas/:id/cancelar': 'aguarda credencial de gateway',
-  'GET /cobrancas/carnes/:carneId': 'aguarda credencial de gateway',
-  'POST /cobrancas/assinaturas': 'aguarda credencial de gateway',
-  'POST /cobrancas/assinaturas/:id/cancelar': 'aguarda credencial de gateway',
-  'GET /cobrancas/assinaturas': 'aguarda credencial de gateway',
+  // ── Cobranca: os motivos foram REESCRITOS em 02/09/2026 ──
+  //
+  // As sete linhas abaixo diziam "aguarda credencial de gateway", com a
+  // justificativa "zero faturas, zero assinaturas, zero contratos em
+  // producao". Isso venceu em 28/08/2026 e ninguem releu: medido hoje, a
+  // empresa 2 TEM gateway configurado (Asaas), 120 faturas e 4 contratos
+  // assinados. A tela de Cobrancas existe desde a v6.6.1.
+  //
+  // A guarda continuou verde porque ela confere que a ROTA nao tem tela — e
+  // isso segue verdadeiro. **Ela nao confere que o motivo ainda vale**, e nao
+  // tem como: motivo e prosa. O que impede a proxima defasagem e cada linha
+  // dizer um fato conferivel, e nao uma expectativa.
+  //
+  // Esta e a mais cara das sete, e o preco ja foi pago. A tela de Cobrancas
+  // EMITE e nao DESFAZ: em 01/09/2026, as 32 cobrancas geradas sobre preco
+  // simulado tiveram de ser canceladas por script, uma a uma, contra o WAF do
+  // gateway. Cancelar apaga link, PIX e linha digitavel — cobranca cancelada
+  // com link vivo e cliente pagando o que ninguem espera receber.
+  'POST /cobrancas/faturas/:id/cancelar':
+    'a tela de Cobrancas emite e nao desfaz; cancelar so existe por script, e foi assim que as 32 cobrancas indevidas de 01/09/2026 tiveram de ser canceladas. Falta o botao, com confirmacao e motivo',
+
+  // A tela CRIA carne (`POST /cobrancas/carnes`) e nao consegue abrir o que
+  // criou: doze faturas nascem e o grupo nao tem onde ser visto.
+  'GET /cobrancas/carnes/:carneId':
+    'a tela cria carne e nao mostra o grupo criado; falta a tela do carne, nao a credencial',
+
+  // Assinatura recorrente no gateway: `subscriptions` = 0 em producao, medido
+  // em 02/09/2026. A cobranca desta instalacao e fatura a fatura, gerada pelo
+  // worker mensal — ninguem assinou recorrencia no gateway ainda.
+  'POST /cobrancas/assinaturas': 'nenhuma empresa usa recorrencia no gateway (subscriptions = 0 em 02/09/2026)',
+  'POST /cobrancas/assinaturas/:id/cancelar': 'nenhuma empresa usa recorrencia no gateway (subscriptions = 0)',
+  'GET /cobrancas/assinaturas': 'nenhuma empresa usa recorrencia no gateway (subscriptions = 0)',
+
+  // ── /billing/asaas: modulo ANTERIOR a porta de gateway ──
+  // O resto deste modulo tem tela propria (`/billing/asaas`, Asaas.jsx), que
+  // fala Asaas diretamente — de antes da v6.6.0, quando "o modulo de cobranca
+  // ERA o Asaas". Estas duas rotas nao tem equivalente nessa tela e ja tem
+  // equivalente pela porta: o saldo aparece em `/cobrancas/gateway`, e o
+  // pagador e criado sozinho por `garantirPagador` na emissao.
+  //
+  // Nao foram apagadas aqui porque apagar rota de um modulo que ainda esta no
+  // menu e decisao sobre o modulo inteiro, e nao sobre duas rotas soltas.
+  'GET /billing/asaas/balance':
+    'anterior a porta de gateway; o saldo ja sai em /cobrancas/gateway. Avaliar a remocao do modulo /billing/asaas inteiro',
+  'POST /billing/asaas/clients/:id/customer':
+    'anterior a porta de gateway; garantirPagador cria o pagador sozinho na emissao. Avaliar junto com o modulo',
 
   // O contrato SAIU desta lista em 25/08/2026, no mesmo dia em que entrou: o
   // dono mudou de ideia, forneceu o modelo, e `generate`, `send-whatsapp` e
