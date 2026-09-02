@@ -36,8 +36,14 @@ parou tudo, nao parou.
 
 **3. Script de simulacao nao pode escrever em empresa com dado real.** O nome
 descreve a intencao, nao a consequencia: o que ele grava e preco de verdade,
-numa tabela de verdade, que o faturamento le sem saber a origem. **Isto
-continua sem trava — e a causa, e segue aberta.**
+numa tabela de verdade, que o faturamento le sem saber a origem. **Travado no
+mesmo dia** (973d302): a empresa passou a declarar `ambiente`, e sandbox e
+opt-in — o padrao e `producao`, entao empresa nova nasce protegida.
+
+**A trava ja existia, e pela metade**: dois dos cinco scripts recusavam com
+`if (TENANT === 2)`. Certa na intencao e errada no mecanismo — lista de id
+envelhece na primeira empresa real nova. E `simular-empresa.mjs` trazia `?? 2`
+como padrao: rodar sem variavel apontava para a real.
 
 **4. O remetente nao parecia a empresa, e por isso ninguem ligou os pontos.**
 O e-mail sai do SMTP da plataforma (`alertas-email@alertas-email.com.br`), e a
@@ -67,7 +73,10 @@ credencial da TrackMax), e o alerta que importava nao existia.
 
 ## O que ficou aberto
 
-- **A trava que impede simulacao em empresa real.** E a causa. Nao foi feita.
+- ~~A trava que impede simulacao em empresa real.~~ **FEITA** em 973d302, e
+  exercitada em PRODUCAO: empresa 2 recusada com saida 1, empresas 1, 3 e 5
+  liberadas, empresa inexistente recusada. Delta aplicado e registrado em
+  `schema_migrations`.
 - **A retificacao publica.** O alerta de golpe continua no ar contra a propria
   cobranca da empresa, e desqualifica a cobranca futura.
 - **Cliente 102, MUNICIPIO DE PIRAPOZINHO.** `valor_mensal` NAO foi restaurado:

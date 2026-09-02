@@ -82,3 +82,18 @@ metadata:
    cobrar.** Quem desliga um achando que parou tudo, nao parou.
 4. **Cancelar em lote esbarra no WAF do Asaas**, que e por VOLUME e cumulativo:
    ~14 chamadas por janela. Parar e voltar depois cancela; insistir nao.
+
+## A trava, feita no mesmo dia (973d302)
+
+`tenants.ambiente` — `producao` (padrao) ou `sandbox` —, e os cinco scripts que
+inventam dado consultam a coluna antes de emitir o token.
+
+- **Sandbox e opt-in**: empresa nova nasce protegida sem ninguem lembrar de
+  marcar nada. Marcar as reais teria a falha oposta.
+- **Nao e derivavel do dado**: em 28/08 a empresa 2 tinha ZERO faturas, igual as
+  de teste. Heuristica de "parece vazia" teria aprovado o caso do estrago.
+- **A trava ja existia pela metade**: `if (TENANT === 2)` em dois dos cinco.
+  Lista de id envelhece na primeira empresa real nova.
+- **Falha fechada** e **`$queryRaw` com template** (a API tipada exigiria o
+  client regerado, e a trava ficaria inerte em container antigo).
+- Exercitada em producao: empresa 2 recusada, 1/3/5 liberadas, 99 recusada.
