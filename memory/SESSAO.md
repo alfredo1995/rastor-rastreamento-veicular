@@ -4,6 +4,83 @@ description: Estado da conversa, mudancas recentes, proximos passos pendentes. A
 type: project
 ---
 
+# Sessao 2026-09-03 (parte 4) - o dono foi cadastrar a primeira empresa, e nao deu
+
+Ele mandou dois prints. O primeiro nao era do que eu achei que fosse.
+
+## O print que eu li errado, e a licao
+
+Mandou o Dashboard e eu comecei a investigar o **MRR R$ 0,00** — que e um achado
+de verdade, mas nao era a pergunta. A pergunta veio nas duas linhas seguintes:
+**"nao tem empresa / pra poder fazer o cadastro... em gestao"**. Ele estava
+procurando "Empresas" no menu Gestao DELE.
+
+- **Sao dois menus laterais diferentes** (`Sidebar.jsx:279`, por perfil), e os
+  dois tem uma secao chamada **"Gestao"**. O do admin da empresa vai de
+  Indicadores a Integracoes e NAO tem Empresas.
+- **Pior: os dois tem um item chamado "Planos"**, e sao coisas diferentes —
+  `/admin/platform-plans` (quantas placas a empresa pode ter) e `/plans` (o
+  plano de servico vendido ao cliente).
+- O guia que eu tinha feito dizia "Gestao > Empresas" com um selo "super admin"
+  que ele nao registrou. **Selo nao e aviso.** A imagem agora mostra os dois
+  menus lado a lado com Empresas destacado.
+
+## O que estava quebrado de verdade, no print seguinte
+
+Logado como Super Administrador, na tela certa: **Salvar nao salva e nao diz
+nada.**
+
+**1. A mensagem de erro era a palavra "Required"**
+
+- A API recusa com `errors: { empresa_nome: ['Required'], cnpj: [...], ... }` —
+  seis campos de uma vez — e a tela mostrava `Object.values(errors)[0]`. Uma
+  palavra em ingles, sem dizer qual campo. Reproduzido rodando o proprio schema
+  fora da API.
+- **E a faixa fica no TOPO do corpo do modal, que rola**, enquanto os campos
+  obrigatorios do ADMIN ficam no FIM. Quem clica Salvar de baixo nao ve
+  mensagem nenhuma. Daí "o Salvar nao faz nada".
+- Agora nomeia CADA campo com o rotulo da tela e traduz o validador; `min(1)`
+  vira "obrigatorio" e nao "minimo 1 caracteres"; e o corpo rola de volta ao
+  topo.
+
+**2. `site` e `dns_rastor` eram digitados e descartados**
+
+- Estao na tela, sao coluna no banco, a EDICAO grava — e faltavam no
+  `createSchema`. **`z.object` REMOVE chave desconhecida em vez de recusar**:
+  200, empresa criada, campos vazios.
+- **O comentario de `bairro`/`cep`, o MESMO defeito corrigido antes, estava
+  tres linhas acima.** Comentario nao impediu a segunda vez; por isso agora ha
+  teste.
+
+## A causa de fundo: o campo vivia em TRES copias
+
+`createSchema`, a interface `CreateTenantInput` escrita a mao no service, e o
+bloco `tenantData` que grava. A copia do meio morreu: o schema saiu para
+`tenants.schema.ts` e o tipo virou `z.infer`. **Foi o compilador que apontou a
+divergencia** assim que eu acrescentei os campos
+(`Property 'site' does not exist on type 'CreateTenantInput'`).
+
+A terceira copia (o `tenantData`) nao da para o compilador cobrir, entao a
+guarda LE o codigo do `create`: campo aceito que nao e copiado e o mesmo
+silencio um passo depois.
+
+## Regra que vale alem deste modulo
+
+**Campo que a edicao aceita e a criacao nao e um campo que a pessoa preenche e
+perde.** Vale para qualquer modulo com schema de create separado do de update —
+e `z.object` sem `.strict()` nunca vai avisar.
+
+## Proximo passo pendente
+
+- **MRR R$ 0,00 no Dashboard da Frota Segura**, com 61 placas precificadas: o
+  calculo le `clients.valor_mensal` (zerado) e nao `plan_vehicle`. E o mesmo
+  "o preco e da placa, nao do cliente", agora do lado do indicador. Levantado,
+  nao investigado — o dono nao pediu ainda.
+- Decidir se o frontend ganha teto de lint (32 erros de higiene, nenhum da
+  classe que derruba pagina).
+
+---
+
 # Sessao 2026-09-03 (parte 3) - percorrer o cadastro a mao achou o painel caindo
 
 O pedido era de USABILIDADE: ensinar a cadastrar empresa, cliente, veiculo e
