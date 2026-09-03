@@ -33,12 +33,66 @@ import { prisma } from '../../config/database.js'
  * Porque e a rota que o painel abre. Este projeto ja publicou um modulo inteiro
  * que respondia 403 para todo mundo com 17 testes de regra verdes
  * (`reajuste.routes.ts`, v6.8.34): testar a regra nao testa a porta.
+ *
+ * ─── Por que os dois clientes precisam de PLACA (03/09/2026) ──────────
+ *
+ * Ate esta data a preparacao criava so os dois cadastros. Isso bastava porque o
+ * MRR somava `clients.valor_mensal`, e o campo sozinho ja produzia numero.
+ *
+ * Com o MRR lendo a placa, cliente sem placa ATIVADA contribui ZERO — e esta
+ * certo assim: a fatura tambem nao sai para ele. Sem a montagem, o delta seria
+ * 0 e o teste reprovaria sem que a regra do anual tivesse nada de errado.
+ *
+ * Foi a PREPARACAO que foi corrigida, e nao a regra — como na v6.8.17 e na
+ * v6.8.20. Um cliente de verdade que paga mensalidade tem placa no ar; a
+ * fixture antiga descrevia um estado que o sistema nao fatura.
+ *
+ * As placas entram SEM plano de proposito: assim os dois caem no valor do
+ * cadastro, que e o caminho onde a periodicidade decide — que e o que este
+ * arquivo existe para afirmar.
  */
 
 let api: ApiDeTeste
 let tenantId: number
 let idMensal: bigint
 let idAnual: bigint
+const paraApagar = { montagens: [] as bigint[], veiculos: [] as bigint[], rastreadores: [] as bigint[] }
+
+/**
+ * Uma placa ativada para o cliente — montagem viva, com data de ativacao no
+ * passado. Sem `ativado_em` a placa esta instalada e nao faturada, que e outra
+ * coisa (v6.8.14).
+ */
+async function darUmaPlacaAtivada(clientId: bigint, marca: string, n: number): Promise<void> {
+  const agora = new Date()
+  const ontem = new Date(agora.getTime() - 86_400_000)
+
+  const v = await prisma.vehicles.create({
+    data: {
+      tenant_id: BigInt(tenantId), client_id: clientId,
+      placa: `MR${n}${marca.slice(-4)}`, status: 'ativo', created_at: agora, updated_at: agora,
+    },
+    select: { id: true },
+  })
+  const d = await prisma.devices.create({
+    data: {
+      tenant_id: BigInt(tenantId), imei: `9${n}${marca}${marca}`.slice(0, 15),
+      status: 'instalado', created_at: agora, updated_at: agora,
+    },
+    select: { id: true },
+  })
+  const m = await prisma.device_assignments.create({
+    data: {
+      tenant_id: BigInt(tenantId), device_id: d.id, vehicle_id: v.id,
+      status: 'ativo', ativado_em: ontem, created_at: agora, updated_at: agora,
+    },
+    select: { id: true },
+  })
+
+  paraApagar.veiculos.push(v.id)
+  paraApagar.rastreadores.push(d.id)
+  paraApagar.montagens.push(m.id)
+}
 
 const VALOR_MENSAL = 100
 const VALOR_ANUAL = 1200
@@ -62,6 +116,11 @@ beforeAll(async () => {
 })
 
 afterAll(async () => {
+  // Na ordem: montagem, veiculo e rastreador antes do cliente — as chaves
+  // estrangeiras da v6.8.15 recusam apagar o pai com filho vivo.
+  await prisma.device_assignments.deleteMany({ where: { id: { in: paraApagar.montagens } } })
+  await prisma.vehicles.deleteMany({ where: { id: { in: paraApagar.veiculos } } })
+  await prisma.devices.deleteMany({ where: { id: { in: paraApagar.rastreadores } } })
   await prisma.clients.deleteMany({ where: { id: { in: [idMensal, idAnual].filter(Boolean) } } })
   api.encerrar()
 })
@@ -90,6 +149,9 @@ describe('MRR com cliente anual', () => {
       select: { id: true },
     })
     idAnual = a.id
+
+    await darUmaPlacaAtivada(idMensal, marca, 1)
+    await darUmaPlacaAtivada(idAnual, marca, 2)
 
     const depois = await mrrEArr()
     const delta = Math.round((depois.mrr - antes.mrr) * 100) / 100

@@ -6,6 +6,10 @@ import { requireTenant } from '../../middleware/tenant.js'
 import { requireProfile } from '../../middleware/profile.js'
 import { success, errors } from '../../core/response.js'
 import { inicioDoMes, fimDoMes, hojeComoDia, mesesAtras } from '../../core/dates.js'
+import {
+  mrrDaEmpresa, placasFaturaveis, agruparPorCliente, placasEm, contribuicaoDoCliente,
+  proximaCompetencia,
+} from './mrr.js'
 
 export const reportsRouter = Router()
 reportsRouter.use('/reports', requireAuth, requireTenant)
@@ -297,34 +301,19 @@ reportsRouter.get('/reports/strategic', requireProfile('admin', 'financeiro'), a
 
     // ────────── MRR atual e ARPU ──────────
     //
-    // `valor_mensal` MENTE no nome quando o cliente e anual: para ele o campo
-    // guarda o valor do ANO. Isso nao e acidente — e a convencao que a v6.8.18
-    // fixou, junto com a decisao de que cliente anual recebe UMA fatura por
-    // ano, e `faturas-recorrentes` fatura exatamente assim.
+    // O calculo vive em `mrr.ts` porque ele TEM de ser o mesmo da cobranca. Era
+    // `SUM(clients.valor_mensal)` aqui dentro, e o preco deixou de morar no
+    // cliente e passou a morar na PLACA na v6.8.29/36 — o indicador ficou
+    // olhando para o campo antigo. Medido em 03/09/2026: RASTOR Demo anunciava
+    // R$ 0,00 de MRR com 24 placas ativadas e precificadas.
     //
-    // Somar os dois juntos conta o anual DOZE VEZES. E o estrago nao para no
-    // MRR: `arr_atual` e `mrr * 12`, entao o anual entrava no ARR **144
-    // vezes**, e o ARPU subia junto.
-    //
-    // Medido em 02/09/2026, quando o cadastro do cliente 102 foi corrigido
-    // para anual: o painel passou a anunciar **R$ 30.132,00** de MRR numa
-    // empresa cuja receita mensal de verdade e R$ 4.465,33. Os R$ 28.000 da
-    // prefeitura sao anuais — R$ 2.333,33 por mes.
-    //
-    // O criterio e o MESMO de `ehAnual` (minuscula, sem espaco). Divergir dele
-    // aqui faria o painel e a fatura discordarem sobre o mesmo cliente.
-    const mrrNow = await prisma.$queryRaw<Array<{ mrr: unknown; ativos: bigint }>>`
-      SELECT COALESCE(SUM(
-               CASE WHEN lower(trim(coalesce(periodicidade, ''))) = 'anual'
-                    THEN valor_mensal / 12
-                    ELSE valor_mensal
-               END
-             ), 0) AS mrr,
-             COUNT(*) AS ativos
-      FROM clients WHERE tenant_id = ${tenantId} AND status = 'ativo'
-    `
-    const mrr_atual = Number(mrrNow[0]?.mrr ?? 0)
-    const clientes_ativos = Number(mrrNow[0]?.ativos ?? 0)
+    // A correcao anterior (v6.8.18, o anual contado doze vezes) foi o mesmo
+    // defeito noutro campo: painel e fatura discordando sobre o mesmo cliente.
+    // Por isso a regra nao e reescrita aqui — ela e importada.
+    const competencia = proximaCompetencia()
+    const quadro = await mrrDaEmpresa(tenantId, competencia)
+    const mrr_atual = quadro.mrr
+    const clientes_ativos = quadro.clientes_ativos
     const arr_atual = mrr_atual * 12
     const arpu = clientes_ativos > 0 ? mrr_atual / clientes_ativos : 0
 
@@ -340,10 +329,44 @@ reportsRouter.get('/reports/strategic', requireProfile('admin', 'financeiro'), a
     // portavel, e menos trabalho para o banco. A contrapartida e trazer as
     // linhas para a aplicacao — aceitavel porque sao 4 colunas e o relatorio
     // e de uso esporadico, nao de tela aberta o tempo todo.
+    //
+    // A serie usa a MESMA decisao do MRR de hoje (`contribuicaoDoCliente`), e
+    // nao `valor_mensal` cru como fazia ate 03/09/2026. Sem isso, o ultimo
+    // ponto da curva discordaria do cartao de MRR logo acima dele — dois
+    // numeros contraditorios sobre o mesmo mes, na mesma tela.
+    //
+    // O que a serie NAO consegue reconstruir e o PRECO de cada mes: ela aplica
+    // o preco de hoje ao passado. Guardar o historico de preco por placa exigiria
+    // uma tabela que nao existe, e `reajustes` so cobre o que ja foi reajustado.
+    // O que ela mede com honestidade e QUANDO cada placa entrou e saiu do
+    // faturamento — que e o que desenha a forma da curva.
     const clientesDoTenant = await prisma.clients.findMany({
       where: { tenant_id: tenantId },
-      select: { created_at: true, updated_at: true, status: true, valor_mensal: true },
+      select: {
+        id: true, nome: true, created_at: true, updated_at: true, status: true,
+        periodicidade: true, valor_mensal: true, desconto: true,
+      },
     })
+
+    // O MESMO preco do cartao de MRR — buscar de novo com outro corte faria os
+    // dois numeros da mesma tela sairem de bases diferentes.
+    const placasPorCliente = agruparPorCliente(
+      await placasFaturaveis(tenantId, competencia.inicio)
+    )
+
+    const paraMrr = clientesDoTenant.map((c) => ({
+      created_at: c.created_at,
+      updated_at: c.updated_at,
+      status: c.status,
+      placas: placasPorCliente.get(Number(c.id)) ?? [],
+      cadastro: {
+        id: Number(c.id),
+        nome: c.nome ?? '',
+        periodicidade: c.periodicidade ?? null,
+        valor_mensal: Number(c.valor_mensal ?? 0),
+        desconto: Number(c.desconto ?? 0),
+      },
+    }))
 
     const mesesDaSerie: Array<{ ym: string; inicio: Date; fim: Date }> = []
     for (let i = meses - 1; i >= 0; i--) {
@@ -361,8 +384,10 @@ reportsRouter.get('/reports/strategic', requireProfile('admin', 'financeiro'), a
     const series = mesesDaSerie.map((m) => {
       let novos_qtd = 0, novos_mrr = 0, churn_qtd = 0, churn_mrr = 0, mrr_fim = 0
 
-      for (const c of clientesDoTenant) {
-        const valor = Number(c.valor_mensal ?? 0)
+      for (const c of paraMrr) {
+        // O que este cliente representava de receita NAQUELE mes — pelas placas
+        // que estavam faturaveis no fim dele.
+        const valor = contribuicaoDoCliente(c.cadastro, placasEm(c.placas, m.fim)).valor
 
         if (dentro(c.created_at, m.inicio, m.fim)) {
           novos_qtd++
@@ -500,6 +525,12 @@ reportsRouter.get('/reports/strategic', requireProfile('admin', 'financeiro'), a
       mrr_atual: Math.round(mrr_atual * 100) / 100,
       arr_atual: Math.round(arr_atual * 100) / 100,
       clientes_ativos,
+      // O MRR baixo costuma ter uma causa so, e ela e esta: placa instalada e
+      // nunca ATIVADA nao e faturada. Sem estes numeros ao lado, o cartao
+      // parece defeito em vez de diagnostico.
+      clientes_faturaveis: quadro.clientes_faturaveis,
+      placas_ativadas: quadro.placas_ativadas,
+      placas_montadas_sem_ativacao: quadro.placas_montadas_sem_ativacao,
       arpu: Math.round(arpu * 100) / 100,
       tempo_medio_meses,
       ltv,

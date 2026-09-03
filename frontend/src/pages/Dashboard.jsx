@@ -47,7 +47,12 @@ function RoadmapKpis({ extras, navigate }) {
       key: 'strategic',
       title: <T term="MRR">MRR</T>,
       value: fmtMoney(extras.strategic?.mrr_atual),
-      sub: `${fmtNum(extras.strategic?.clientes_ativos)} clientes ativos`,
+      // "N clientes ativos" escondia o que importa quando o MRR esta baixo:
+      // quantos deles a cobranca realmente alcanca. Cliente sem placa ATIVADA
+      // conta como ativo e nao gera fatura nenhuma.
+      sub: (extras.strategic?.clientes_faturaveis ?? 0) < (extras.strategic?.clientes_ativos ?? 0)
+        ? `${fmtNum(extras.strategic?.clientes_faturaveis)} de ${fmtNum(extras.strategic?.clientes_ativos)} clientes faturados`
+        : `${fmtNum(extras.strategic?.clientes_ativos)} clientes ativos`,
       color: '#007AFF',
       icon: 'dollar',
       onClick: () => navigate('/strategic'),

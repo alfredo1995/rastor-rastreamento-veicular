@@ -200,11 +200,23 @@ export default function Strategic() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           {/* KPIs Topo - linha grande */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
-            <KpiBox big label={<T term="MRR" />} value={fmtBRL(data.mrr_atual)} sublabel="Receita recorrente / mes" color="#007AFF" />
+            <KpiBox big label={<T term="MRR" />} value={fmtBRL(data.mrr_atual)} sublabel={`${fmtNum(data.placas_ativadas)} placas faturadas / mes`} color="#007AFF" />
             <KpiBox big label={<T term="ARR" />} value={fmtBRL(data.arr_atual)} sublabel="Anualizado" color="#5856D6" />
-            <KpiBox big label="Clientes Ativos" value={fmtNum(data.clientes_ativos)} sublabel={<><T term="ARPU" /> {fmtBRL(data.arpu)}</>} color="#34C759" />
+            <KpiBox big label="Clientes Ativos" value={fmtNum(data.clientes_ativos)} sublabel={<>{fmtNum(data.clientes_faturaveis)} faturados · <T term="ARPU" /> {fmtBRL(data.arpu)}</>} color="#34C759" />
             <KpiBox big label={<T term="LTV" />} value={fmtBRL(data.ltv)} sublabel={`vida media ${data.tempo_medio_meses} meses`} color="#AF52DE" />
           </div>
+
+          {data.placas_montadas_sem_ativacao > 0 && (
+            <div style={{
+              background: '#FFF4E5', border: '1px solid #FFD9A0', borderRadius: 12,
+              padding: '12px 14px', fontSize: 13, color: '#8A5A00', lineHeight: 1.5,
+            }}>
+              <strong>{fmtNum(data.placas_montadas_sem_ativacao)} placas estao no ar e nao entram no MRR.</strong>{' '}
+              Elas foram montadas, mas nunca ativadas comercialmente — e o sistema
+              nao fatura placa sem ativacao. A ativacao acontece ao CONCLUIR a ordem
+              de servico de instalacao daquela placa.
+            </div>
+          )}
 
           {/* KPIs CAC e Payback */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
