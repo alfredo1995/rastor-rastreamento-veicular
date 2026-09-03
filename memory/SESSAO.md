@@ -4,6 +4,98 @@ description: Estado da conversa, mudancas recentes, proximos passos pendentes. A
 type: project
 ---
 
+# Sessao 2026-09-03 (parte 3) - percorrer o cadastro a mao achou o painel caindo
+
+O pedido era de USABILIDADE: ensinar a cadastrar empresa, cliente, veiculo e
+chip para simular uma empresa. Percorri o fluxo inteiro no painel de producao,
+na empresa 5 (Frota Segura), e o passo que fecha o ciclo estava quebrado.
+
+## O defeito: abrir uma OS derrubava o painel inteiro, ha 7 dias
+
+- Clicar em **Abrir** em QUALQUER ordem de servico dava **tela branca**:
+  `ReferenceError: tipos is not defined`. `Detalhe` lia `tipos` do nada — e ele
+  e estado de `ServiceOrders`, nunca passado como prop. Entrou em **27/08**
+  (v6.8.22), na propria entrega que tirou a copia da lista de tipos da tela.
+- **O sintoma nao e campo vazio, e a tela toda**: a excecao acontece durante a
+  renderizacao e leva o React junto. Nem o menu volta, e nao ha mensagem de erro.
+- **O que ele bloqueava era o faturamento.** Sem abrir nao se CONCLUI, e concluir
+  e o ato que ativa a placa — de onde saem a primeira fatura (pro rata), a
+  vigencia do contrato e a comissao da ativacao. Nenhuma placa nova podia
+  comecar a ser cobrada por esse caminho.
+
+## O ESLint pegava, e a memoria dizia que nao
+
+- Exercitado no arquivo restaurado do HEAD:
+  `562:29 error 'tipos' is not defined  no-undef`. O corrigido sai limpo, e o
+  `vite build` compila as DUAS versoes igual.
+- A memoria `build-ok-nao-prova-que-abre` afirmava que `no-undef` "nao esta
+  ligada para JSX ali". **Estava ligada.** Corrigida: o problema e que
+  `npm run lint` do frontend nao e rodado.
+- **O frontend nao tem teto de lint nem CI**, ao contrario do backend (0 erros /
+  207 avisos): acumulou **32 erros e 4 avisos**. Varri procurando a mesma classe:
+  **nenhum outro `no-undef`** — o resto e higiene (`no-unused-vars`,
+  `no-useless-escape`, deps de hook) e nao derruba pagina. Lint que sempre falha
+  e lint que ninguem le; virar isso em teto exige tratar os 32 a parte.
+
+## Achado que ficou de fora: a data aparece um dia antes
+
+- Escolhi 03/09 na montagem, o cartao mostrou **02/09**, e o banco tem 03/09.
+  `new Date('2026-09-03')` e meia-noite UTC, e `toLocaleDateString('pt-BR')` sem
+  `timeZone: 'UTC'` mostra em Sao Paulo (-3h).
+- `ServiceOrders.jsx` (`dataBr`) ja faz certo; **Montar Veiculo, Agenda, Fluxo de
+  Caixa e Asaas** nao. So afeta a leitura de coluna DATE — para timestamp
+  (`created_at`, Auditoria) o fuso local e o certo, entao nao e um replace cego.
+- Nao corrigido: e varredura em varios arquivos, e o pedido era outro. Decisao do
+  dono.
+
+## E um delta ia ser APAGADO do servidor no proximo deploy
+
+- `prisma/sql/.manifesto` estava divergente e nao era meu: o delta
+  `2026-09-01-empresa-sandbox-ou-producao.sql` entrou em `973d302` sem ser
+  declarado. O deploy usa o manifesto para apagar delta **orfao** — nome faltando
+  ali faz ele apagar delta VALIDO. Guarda de portabilidade estava vermelha no
+  HEAD e ninguem tinha visto. Declarado; `src/config` inteiro verde (75 testes).
+
+## O ciclo, comprovado no banco
+
+Cliente -> veiculo com plano -> chip -> rastreador -> montagem -> OS concluida:
+
+    placa TUT1A23 | montagem ativo | ativado_em 2026-09-03 14:33:36
+    plano Frota Corporativa R$ 44,90
+
+## O que a simulacao ensinou sobre as telas (foi para o artefato)
+
+- **CNPJ antes do nome**: digitar o CNPJ consulta a Receita e SOBRESCREVE razao
+  social e endereco. Preencher o nome antes e trabalho perdido.
+- **O preco mora na placa, nao no cliente**: "Valor Mensal" nao aparece no
+  cadastro do cliente, e o campo Plano do veiculo fica travado ate escolher o
+  cliente ("Vincule o cliente primeiro").
+- **Precificar DEPOIS de concluir a OS nao paga o vendedor**: a comissao le o
+  preco da placa no instante da conclusao.
+- **Cadastro auxiliar se cria de dentro do formulario**: Operadora, Fornecedor,
+  Pacote, APN, Modelo e Tecnologia tem "+ Nao esta na lista? Criar...". Nao
+  precisa passar pelo menu Cadastros — e o dropdown de Operadora nasce VAZIO
+  mesmo com 60 chips mostrando VIVO/TIM/CLARO, porque aqueles sao texto livre.
+- **Fabricante do rastreador nao herda do modelo**: cadastrei ST310U/SUNTECH e a
+  lista mostrou fabricante em branco.
+- **A fatura nao sai sozinha**: `WORKER_FATURAS_RECORRENTES=false` em producao,
+  conferido no `.env`. Quem espera cobranca depois de concluir a OS espera em vao.
+
+## Registros deixados na Frota Segura (marcados TUTORIAL/TUT)
+
+Cliente TUTORIAL TRANSPORTES LTDA (44.770.001/0001-90), placa TUT1A23, chip
+89551000002376999001, rastreador 350000411099999 (id TUT0001), a montagem dos
+tres e a OS-000064 concluida. Mais Operadora VIVO, Modelo ST310U/SUNTECH e
+Tecnologia 4G no cadastro da empresa.
+
+## Proximo passo pendente
+
+- Decidir sobre a data um dia antes (varredura de `toLocaleDateString` sem
+  `timeZone: 'UTC'` nas colunas DATE).
+- Decidir se o frontend ganha teto de lint, tratando os 32 erros de higiene.
+
+---
+
 # Sessao 2026-09-03 (parte 2) - o livro-razao dos atos entrou no ar
 
 Item 3 dos sete. O que estava parado no diretorio desde 02/09 foi fechado e
