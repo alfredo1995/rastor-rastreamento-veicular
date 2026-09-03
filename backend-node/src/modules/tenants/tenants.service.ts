@@ -208,8 +208,13 @@ async function recusarSeJaExiste(input: CreateTenantInput) {
   if (emailEmUso) {
     throw errors.unprocessable('E-mail do admin ja esta em uso.', {
       admin_email: [
-        'Ja existe um usuario com este e-mail. O e-mail do admin e unico em TODO o ' +
-        'sistema, e nao so nesta empresa: escolha outro endereco.',
+        // O endereco vai ECOADO de proposito. O formulario tem DOIS campos de
+        // e-mail, e em 03/09/2026 a mensagem sem o valor levou a conferir o
+        // e-mail errado duas vezes seguidas. Dizer qual endereco foi recusado
+        // acaba com a duvida — e e o que a propria pessoa acabou de digitar.
+        `Ja existe um usuario com o e-mail ${input.admin_email}. ` +
+        'O e-mail do admin e unico em TODO o sistema, e nao so nesta empresa: ' +
+        'escolha outro endereco.',
       ],
     })
   }

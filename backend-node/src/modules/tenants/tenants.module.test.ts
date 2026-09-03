@@ -294,6 +294,36 @@ describe('e-mail do admin ja usado', () => {
     expect(criada, 'a empresa foi criada mesmo com o e-mail recusado').toBeNull()
   })
 
+  /**
+   * O CAMINHO FELIZ, QUE FALTAVA.
+   *
+   * Os dois testes acima passariam com uma conferencia que recusa TUDO — e a
+   * primeira versao deles nao provava que um e-mail novo e aceito. Guarda que
+   * so sabe dizer "nao" tem o mesmo verde de guarda correta.
+   */
+  it('e-mail novo passa: a conferencia nao recusa todo mundo', async () => {
+    const nome = 'EMPRESA COM EMAIL INEDITO'
+    const inedito = `admin-inedito-${Date.now()}@exemplo-que-nao-existe.com.br`
+
+    const r = await api.post('/api/admin/tenants', {
+      empresa_nome: nome,
+      cnpj: '98.765.432/0001-60',
+      email: 'contato-inedito@exemplo.com.br',
+      admin_nome: 'ADMIN INEDITO',
+      admin_email: inedito,
+      admin_senha: 'senha123',
+    }, { token: tokenSuper })
+
+    expect(r.status, `criacao com e-mail inedito recusada: ${JSON.stringify(r.json)}`).toBe(201)
+
+    const criada = await prisma.tenants.findFirst({ where: { empresa_nome: nome } })
+    expect(criada, 'a empresa nao foi criada').toBeTruthy()
+
+    // limpeza: usuario primeiro, que aponta para a empresa
+    await prisma.users.deleteMany({ where: { tenant_id: criada!.id } })
+    await prisma.tenants.delete({ where: { id: criada!.id } })
+  })
+
   it('a comparacao ignora maiusculas — o indice do banco tambem ignora', async () => {
     const jaExiste = await prisma.users.findFirst({ select: { email: true } })
     const r = await api.post('/api/admin/tenants', {
