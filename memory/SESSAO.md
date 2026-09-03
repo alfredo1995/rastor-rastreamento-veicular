@@ -4,6 +4,59 @@ description: Estado da conversa, mudancas recentes, proximos passos pendentes. A
 type: project
 ---
 
+# Sessao 2026-09-03 (parte 2) - o livro-razao dos atos entrou no ar
+
+Item 3 dos sete. O que estava parado no diretorio desde 02/09 foi fechado e
+publicado: testes, teto de lint, tabela em producao, deploy e a 16a verificacao.
+
+## O que faltava, e o que apareceu ao fechar
+
+- **O teste que a nota anterior nomeava como faltante passou**: a autoria
+  ATRAVESSA a rota. `quemOrdenou` le o `AsyncLocalStorage`, e se ele nao
+  chegasse ao ponto que grava, um clique humano viraria "worker" em silencio.
+  Exercitado ignorando a sessao: reprova com `worker:contratos`.
+- **A guarda do catalogo varre o codigo**: ato declarado que ninguem registra
+  faria o resumo diario prometer contagem que nunca sai de zero.
+- **O teto de lint voltou a 207 sem subir teto**: `gravarFatura` e
+  `mensagemDeAssinatura` sairam para fora, e o laco de `faturarCada` voltou a
+  ser so a triagem.
+
+## O `db push` teria derrubado as 14 chaves estrangeiras
+
+Antes de aplicar o schema em producao, rodei `prisma migrate diff` — e ele
+mostrou **21 DropForeignKey, 5 RenameIndex, 3 CreateIndex e 1 CreateTable**.
+
+As FKs vem de `repetiveis/03` e `04`, e nao do schema Prisma; o push as
+desconhece e as remove. O processo documentado (`db:schema` + `db:migrar`) as
+reconstroi logo depois, mas isso abre uma janela em producao e depende de a
+segunda etapa nao falhar.
+
+**Apliquei so o `CREATE TABLE` + os 3 indices, a mao.** Conferido depois: 24
+chaves estrangeiras de pe. A regra para a proxima vez: **nunca rodar `db push`
+em producao sem antes ver o `migrate diff`** — o que ele apaga nao aparece em
+lugar nenhum depois.
+
+## A 16a verificacao, e por que ela e diferente das outras 15
+
+`atos_em_volume_anomalo` e a **primeira que mede ato CERTO**. As quinze
+anteriores medem estado QUEBRADO, e por isso nenhuma podia pegar o incidente:
+a emissao funcionou, o gateway aceitou, o e-mail saiu. A unica pista era o
+volume.
+
+Ela e tambem a unica que pode estar olhando para trabalho legitimo — por isso
+`aviso`, e por isso a mensagem termina com "se foi voce que mandou, ignore".
+
+**O primeiro dia da regua vai disparar, e esta certo**: o dia em que o sistema
+comeca a falar com a base e o dia em que alguem deveria confirmar que era para
+falar.
+
+## Falta do item 3
+
+Tela `/observabilidade` e worker de resumo diario. O registro ja acontece; o
+que falta e o lugar de LER sem `psql`.
+
+---
+
 # Sessao 2026-09-03 - a frota de teste saiu, e o MRR contava o anual 12 vezes
 
 ## O mal-entendido que atrasou tudo, e a licao
