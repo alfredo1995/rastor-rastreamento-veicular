@@ -533,6 +533,7 @@ export default function ServiceOrders() {
         <Sobreposicao onFechar={() => setDetalhe(null)} largura={760}>
           <Detalhe
             dados={detalhe}
+            tipos={tipos}
             onFechar={() => setDetalhe(null)}
             onConcluir={() => concluir(detalhe.ordem)}
             onMudar={recarregarDetalhe}
@@ -548,7 +549,20 @@ export default function ServiceOrders() {
 
 // ============================================================
 
-function Detalhe({ dados, onFechar, onConcluir, onMudar, avisar }) {
+/**
+ * O detalhe da OS.
+ *
+ * `tipos` chega por PROP, e nao do escopo de cima: ele e estado de
+ * `ServiceOrders`, e ler o nome solto aqui derrubava a tela inteira com
+ * `ReferenceError: tipos is not defined` — tela BRANCA, e nao um campo vazio,
+ * porque a excecao acontece durante a renderizacao e leva o React junto.
+ *
+ * Achado em 03/09/2026 clicando em "Abrir" no painel de producao: nenhuma
+ * ordem de servico podia ser aberta, e sem abrir nao ha como CONCLUIR — que e
+ * o ato que ativa a placa e de onde saem a primeira fatura e a vigencia do
+ * contrato (clausulas 6.2, 12.2 e 13.1).
+ */
+function Detalhe({ dados, tipos, onFechar, onConcluir, onMudar, avisar }) {
   const { ordem, pendencias } = dados
   const encerrada = ordem.status === 'concluida' || ordem.status === 'cancelada'
 
