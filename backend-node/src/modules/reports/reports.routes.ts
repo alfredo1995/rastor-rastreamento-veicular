@@ -296,8 +296,31 @@ reportsRouter.get('/reports/strategic', requireProfile('admin', 'financeiro'), a
     const meses = mesesParam.success ? mesesParam.data : 12
 
     // ────────── MRR atual e ARPU ──────────
+    //
+    // `valor_mensal` MENTE no nome quando o cliente e anual: para ele o campo
+    // guarda o valor do ANO. Isso nao e acidente — e a convencao que a v6.8.18
+    // fixou, junto com a decisao de que cliente anual recebe UMA fatura por
+    // ano, e `faturas-recorrentes` fatura exatamente assim.
+    //
+    // Somar os dois juntos conta o anual DOZE VEZES. E o estrago nao para no
+    // MRR: `arr_atual` e `mrr * 12`, entao o anual entrava no ARR **144
+    // vezes**, e o ARPU subia junto.
+    //
+    // Medido em 02/09/2026, quando o cadastro do cliente 102 foi corrigido
+    // para anual: o painel passou a anunciar **R$ 30.132,00** de MRR numa
+    // empresa cuja receita mensal de verdade e R$ 4.465,33. Os R$ 28.000 da
+    // prefeitura sao anuais — R$ 2.333,33 por mes.
+    //
+    // O criterio e o MESMO de `ehAnual` (minuscula, sem espaco). Divergir dele
+    // aqui faria o painel e a fatura discordarem sobre o mesmo cliente.
     const mrrNow = await prisma.$queryRaw<Array<{ mrr: unknown; ativos: bigint }>>`
-      SELECT COALESCE(SUM(valor_mensal), 0) AS mrr, COUNT(*) AS ativos
+      SELECT COALESCE(SUM(
+               CASE WHEN lower(trim(coalesce(periodicidade, ''))) = 'anual'
+                    THEN valor_mensal / 12
+                    ELSE valor_mensal
+               END
+             ), 0) AS mrr,
+             COUNT(*) AS ativos
       FROM clients WHERE tenant_id = ${tenantId} AND status = 'ativo'
     `
     const mrr_atual = Number(mrrNow[0]?.mrr ?? 0)
