@@ -2067,6 +2067,69 @@ model job_runs {
   @@map("job_runs")
 }
 
+/// O QUE O SISTEMA FEZ PARA FORA, POR CONTA DA EMPRESA.
+///
+/// ─── A cegueira que isto fecha (incidente de 01/09/2026) ──────────────
+/// Entre 30/08 e 01/09 o RASTOR emitiu 32 cobrancas reais no Asaas e disparou
+/// 24 e-mails para clientes de uma empresa de verdade, sobre um preco que um
+/// script de simulacao tinha inventado. Levou TRES DIAS para alguem perceber,
+/// e quem percebeu foi a propria empresa — que, sem reconhecer o sistema,
+/// avisou a base de que a cobranca era golpe.
+///
+/// O dado nao estava escondido: estava em `logger.info({evento:
+/// 'cobrancas_emitidas'})`, que vive no log do container e some no primeiro
+/// `docker compose down -v`. Nenhuma TABELA registrava o ato.
+///
+/// A trilha de auditoria nao alcanca isto, e nao e falha dela: ela e um
+/// middleware de HTTP, e worker nao faz requisicao. Ela responde "quem alterou
+/// este cadastro"; esta tabela responde **"o que o sistema fez sozinho"**.
+///
+/// ─── A decisao que define esta tabela: aponta, nunca copia ────────────
+/// Guarda o TIPO do ato, para QUEM (por id), quanto em dinheiro, quem
+/// ordenou e se deu certo. Nunca o conteudo: nao ha texto de mensagem, nao ha
+/// e-mail de destino, nao ha telefone. Mesma regra da trilha de auditoria, e
+/// pelos mesmos dois motivos — nao virar a maior brecha do sistema, e nao
+/// sobreviver ao CPF de um titular que a LGPD mandou eliminar.
+///
+/// O custo, dito na cara: para ver o texto do que saiu, vai-se a tabela do
+/// modulo (`whatsapp_history`, `payments`, `dunning_executions`). Esta aqui da
+/// a LINHA DO TEMPO cruzada, que e o que nao existia em lugar nenhum.
+///
+/// `resumo` e frase curta e tambem nao carrega destino: diz "e-mail +
+/// whatsapp", nunca o endereco. Ver `observabilidade/atos.ts`.
+model atos_do_sistema {
+  id          BigInt   @id @default(autoincrement())
+  tenant_id   BigInt
+  /// Do catalogo fechado em `observabilidade/atos.ts`. Texto livre aqui faria
+  /// a contagem por tipo depender de quem digitou.
+  ato         String   @db.VarChar(40)
+  /// A tabela do alvo (`invoices`, `clients`, ...) e o id dentro dela.
+  entidade    String?  @db.VarChar(40)
+  registro_id String?  @db.VarChar(40)
+  /// Quem sofreu o ato. Separado de `registro_id` porque a pergunta mais cara
+  /// e "o que este sistema fez com ESTE cliente", e o alvo direto nem sempre e
+  /// ele (uma fatura, uma ordem de servico).
+  cliente_id  BigInt?
+  /// Quanto de dinheiro o ato move. Nulo quando nao move.
+  valor       Decimal? @db.Decimal(12, 2)
+  /// `worker:emissao-das-recorrentes` ou `usuario` — QUEM mandou fazer.
+  ///
+  /// E o campo que separa "uma pessoa clicou" de "a maquina decidiu sozinha",
+  /// que era exatamente a diferenca invisivel no incidente: as 32 cobrancas
+  /// sairam de uma rodada diaria, sem ninguem ter pedido naquele dia.
+  ordenante   String   @db.VarChar(60)
+  usuario_id  BigInt?
+  ok          Boolean
+  /// Frase curta, NUNCA conteudo nem destino.
+  resumo      String?  @db.VarChar(200)
+  criado_em   DateTime
+
+  @@index([tenant_id, criado_em], map: "idx_atos_data")
+  @@index([tenant_id, ato, criado_em], map: "idx_atos_tipo")
+  @@index([tenant_id, cliente_id, criado_em], map: "idx_atos_cliente")
+  @@map("atos_do_sistema")
+}
+
 // ============================================================
 // REAJUSTE ANUAL (clausula 12.3 do contrato)
 // ============================================================

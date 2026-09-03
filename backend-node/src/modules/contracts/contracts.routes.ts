@@ -15,6 +15,7 @@ import { contem } from '../../core/busca.js'
 import { parametros, variaveisDaEmpresa } from '../empresa/empresa.parametros.js'
 import { linkDeAssinatura, linkDeConferencia } from '../../core/url-publica.js'
 import { abrirOsPelaAssinatura } from './os-da-assinatura.js'
+import { registrarAto } from '../../observabilidade/atos.js'
 
 // ============================================================
 // ROUTES PUBLICAS (/contracts/sign/:token) - sem auth
@@ -432,6 +433,28 @@ contractsRouter.post('/contracts/:id/generate', async (req, res, next) => {
   } catch (e) { next(e) }
 })
 
+/**
+ * O texto que o cliente recebe com o link de assinatura.
+ *
+ * Fora do handler para ele continuar sendo so o FLUXO — achar o contrato,
+ * decidir o telefone, enfileirar, registrar. Aqui tambem fica obvio o que a
+ * mensagem NAO diz: nada sobre o conteudo do contrato, e nenhuma forma de
+ * pagamento (ver v6.8.32, em que duas mensagens da regua prometiam um PIX que
+ * a conta do gateway recusava).
+ */
+function mensagemDeAssinatura(contract: Record<string, unknown>, signUrl: string): string {
+  const expiraEm = contract.expires_at
+    ? new Date(String(contract.expires_at)).toLocaleDateString('pt-BR')
+    : '?'
+  return (
+    `Ola ${contract.client_nome ?? ''}!\n\n` +
+    `Seu contrato esta disponivel para assinatura digital.\n` +
+    `Acesse o link abaixo para visualizar e assinar:\n\n` +
+    `${signUrl}\n\n` +
+    `O link expira em ${expiraEm}.`
+  )
+}
+
 // POST /contracts/:id/send-whatsapp
 contractsRouter.post('/contracts/:id/send-whatsapp', async (req, res, next) => {
   try {
@@ -451,17 +474,8 @@ contractsRouter.post('/contracts/:id/send-whatsapp', async (req, res, next) => {
     const telefone = String(input.telefone || contract.client_telefone || '')
     if (!telefone) throw errors.unprocessable('Telefone do cliente nao informado.')
 
-    const expiresFmt = contract.expires_at
-      ? new Date(String(contract.expires_at)).toLocaleDateString('pt-BR')
-      : '?'
     const signUrl = linkDeAssinatura(String(contract.token))
-
-    const texto =
-      `Ola ${contract.client_nome ?? ''}!\n\n` +
-      `Seu contrato esta disponivel para assinatura digital.\n` +
-      `Acesse o link abaixo para visualizar e assinar:\n\n` +
-      `${signUrl}\n\n` +
-      `O link expira em ${expiresFmt}.`
+    const texto = mensagemDeAssinatura(contract, signUrl)
 
     await prisma.whatsapp_queue.create({
       data: {
@@ -472,6 +486,25 @@ contractsRouter.post('/contracts/:id/send-whatsapp', async (req, res, next) => {
         status: 'pendente',
         created_at: new Date(),
       },
+    })
+
+    /**
+     * O ato e "contrato posto a caminho", e nao "contrato entregue": quem
+     * entrega e o worker da fila, que grava o proprio `mensagem_ao_cliente`.
+     * Sao dois fatos, e o resumo diz qual e este — escrever "enviado" aqui
+     * repetiria na tabela a confusao que a tela ja teve de desfazer.
+     *
+     * `telefone` NAO entra: o livro-razao aponta e nao copia.
+     */
+    await registrarAto({
+      tenantId,
+      ato: 'contrato_enviado',
+      entidade: 'contracts',
+      registroId: contractId,
+      clienteId: contract.client_id == null ? null : BigInt(String(contract.client_id)),
+      ok: true,
+      resumo: 'link de assinatura enfileirado no whatsapp',
+      porConta: 'contratos',
     })
 
     success(res, { contract_id: contractId, telefone, sign_url: signUrl }, 'Contrato enfileirado para envio via WhatsApp.')

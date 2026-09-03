@@ -21,6 +21,7 @@ import {
   type CobrancaNoGateway, type MeioDePagamento, type Pagador, type StatusDeCobranca,
 } from '../../services/billing/porta.js'
 import { enviarCobranca, type ResultadoDoEnvio } from '../../services/billing/envio-da-cobranca.js'
+import { registrarAto } from '../../observabilidade/atos.js'
 import { reativarAposPagamento } from '../dunning/dunning.reativacao.js'
 
 // ────────────────────────────────────────────────────────────
@@ -179,7 +180,49 @@ export async function emitir(
     ? null
     : await avisarCliente(tenantId, invoiceId, r.dados)
 
+  /**
+   * ─── Por que o registro fica AQUI, e nao no worker ──────────────────
+   * Esta funcao e o unico funil da emissao: a rodada diaria passa por ela e o
+   * botao da tela tambem. Registrar no worker deixaria de fora a emissao
+   * feita a mao — e registrar nos dois produziria linha dobrada quando o
+   * worker chamasse.
+   *
+   * Quem ordenou sai do contexto de sessao (ver `observabilidade/atos.ts`),
+   * que e o que separa "uma pessoa clicou" de "o agendador decidiu" sem
+   * obrigar esta assinatura a carregar mais um parametro.
+   */
+  await registrarAto({
+    tenantId,
+    ato: 'cobranca_emitida',
+    entidade: 'invoices',
+    registroId: invoiceId,
+    clienteId: invoice.client_id,
+    valor: Number(invoice.valor),
+    // `ok` e sobre O ATO: a cobranca existe no gateway. Se o cliente foi ou
+    // nao avisado esta no resumo — sao duas perguntas, e junta-las esconderia
+    // a cobranca que saiu e nao alcancou ninguem.
+    ok: true,
+    resumo: resumoDoEnvio(envio),
+    porConta: 'emissao-das-recorrentes',
+  })
+
   return respostaDaEmissao(invoiceId, r.dados, envio)
+}
+
+/**
+ * Como o ato descreve o alcance ao cliente — por CANAL, nunca por destino.
+ *
+ * A regra do livro-razao e apontar sem copiar: "e-mail + whatsapp" responde a
+ * pergunta que se faz depois ("o cliente chegou a ser avisado?") sem por
+ * endereco de ninguem numa tabela que a eliminacao de titular nao alcanca.
+ */
+function resumoDoEnvio(envio: ResultadoDoEnvio | null): string {
+  if (!envio) return 'cobranca criada sem aviso (envio desligado nesta chamada)'
+  const canais = envio.enviados.filter((e) => e.enviado).map((e) => e.canal)
+  // A cobranca existe e pode ser paga; o cliente e que nao ficou sabendo. E o
+  // caso que merece aparecer inteiro no resumo diario.
+  if (!canais.length) return 'cobranca criada, cliente NAO avisado por nenhum canal'
+  return `cliente avisado por ${canais.join(' + ')}`
 }
 
 /** O que a tela recebe. Separado porque sao dez campos derivados de um objeto. */
@@ -352,7 +395,10 @@ export async function cancelar(tenantId: bigint, invoiceId: bigint) {
   const gateway = await exigirGateway(tenantId)
   const invoice = await prisma.invoices.findFirst({
     where: { id: invoiceId, tenant_id: tenantId },
-    select: { id: true, provider_id: true },
+    // `client_id` e `valor` entram so para o livro-razao poder dizer de quem
+    // era a cobranca desfeita. Em 01/09/2026 foram 32 cancelamentos em
+    // sequencia, e reconstruir quais tinham sido exigiu ler o gateway.
+    select: { id: true, provider_id: true, client_id: true, valor: true },
   })
   if (!invoice) throw errors.notFound('Fatura nao encontrada.')
   if (!invoice.provider_id) throw errors.unprocessable('Fatura sem cobranca emitida.')
@@ -371,6 +417,20 @@ export async function cancelar(tenantId: bigint, invoiceId: bigint) {
       updated_at: new Date(),
     },
   })
+  await registrarAto({
+    tenantId,
+    ato: 'cobranca_cancelada',
+    entidade: 'invoices',
+    registroId: invoiceId,
+    clienteId: invoice.client_id,
+    valor: Number(invoice.valor),
+    ok: true,
+    resumo: 'link, PIX e linha digitavel apagados',
+    // Cancelamento em massa hoje so acontece por gente na tela; o fallback
+    // existe para o dia em que um worker desfizer sozinho.
+    porConta: 'cancelamento',
+  })
+
   return { invoice_id: Number(invoiceId), cancelada: true }
 }
 

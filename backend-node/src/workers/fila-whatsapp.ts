@@ -59,6 +59,7 @@ import { prisma } from '../config/database.js'
 import { logger } from '../utils/logger.js'
 import { clienteDoProvedor, type ClienteDeWhatsApp } from '../services/whatsapp/provedor.js'
 import { descreverFalha } from '../services/http-client.js'
+import { registrarAto } from '../observabilidade/atos.js'
 
 /** Tentativas antes de desistir de uma mensagem. */
 export const MAX_TENTATIVAS = 4
@@ -291,6 +292,28 @@ async function registrarDesfecho(
       data: { status: 'enviado', enviado_em: agora, updated_at: agora, tentativas: tentativa, erro: null },
     })
     await registrarNoHistorico(m, agora)
+
+    /**
+     * ─── O ato, ao lado do historico e nao no lugar dele ────────────────
+     * `whatsapp_history` guarda O QUE foi dito, e e o que responde ao cliente
+     * e ao dossie da LGPD. O livro-razao guarda que a empresa FALOU com
+     * alguem hoje, na mesma linha do tempo das cobrancas e dos bloqueios —
+     * que e a pergunta do dia seguinte a um disparo em massa.
+     *
+     * `clienteId` fica nulo, e nao por esquecimento: `whatsapp_queue` nao tem
+     * coluna de cliente (so `numero` e `cliente_nome`), e o numero NAO entra
+     * aqui — poria telefone de pessoa numa tabela que a eliminacao de titular
+     * nao alcanca. Quem precisa do destinatario vai ao historico.
+     */
+    await registrarAto({
+      tenantId: m.tenant_id,
+      ato: 'mensagem_ao_cliente',
+      entidade: 'whatsapp_queue',
+      registroId: m.id,
+      ok: true,
+      resumo: 'whatsapp entregue ao provedor',
+      porConta: 'fila-whatsapp',
+    })
     resultado.enviadas++
     return
   }

@@ -28,6 +28,7 @@
 import { prisma } from '../config/database.js'
 import { logger } from '../utils/logger.js'
 import { parametros } from '../modules/empresa/empresa.parametros.js'
+import { registrarAto } from '../observabilidade/atos.js'
 import {
   calcularMensalidade, ehAnual,
   type Mensalidade, type Periodo,
@@ -337,26 +338,67 @@ async function faturarCada(
 
     // Sequencial: sao poucas por mes e o custo de paralelizar nao se paga.
     // eslint-disable-next-line no-await-in-loop
-    await prisma.invoices.create({
-      data: {
-        tenant_id: BigInt(ctx.tenantId),
-        client_id: c.id,
-        valor: m.valor,
-        vencimento: vencimentoDoCliente(c, ctx.vencimento, ctx.carencia),
-        periodo_inicio: periodo.inicio,
-        periodo_fim: periodo.fim,
-        descricao: descricao(periodo, m),
-        status: 'pendente',
-        cpf_cliente: c.cpf_cnpj,
-        telefone_cliente: c.telefone,
-        recorrente: 1,
-        created_at: new Date(),
-        updated_at: new Date(),
-      },
-    })
+    await gravarFatura(c, m, periodo, ctx)
   }
 
   return conta
+}
+
+/**
+ * Cria a fatura e registra o ato — os dois lados do mesmo fato.
+ *
+ * Separado de `faturarCada` para o laco continuar sendo so a TRIAGEM: quem le
+ * aquele bloco esta perguntando "quem entra e quem fica de fora", e a montagem
+ * das quinze colunas da fatura respondia outra pergunta no meio do caminho.
+ * Mesmo desenho de `apurar`/comissionar na v6.8.27.
+ */
+async function gravarFatura(
+  c: Candidato, m: Mensalidade, periodo: Periodo, ctx: ContextoDaRodada
+): Promise<void> {
+  const nova = await prisma.invoices.create({
+    data: {
+      tenant_id: BigInt(ctx.tenantId),
+      client_id: c.id,
+      valor: m.valor,
+      vencimento: vencimentoDoCliente(c, ctx.vencimento, ctx.carencia),
+      periodo_inicio: periodo.inicio,
+      periodo_fim: periodo.fim,
+      descricao: descricao(periodo, m),
+      status: 'pendente',
+      cpf_cliente: c.cpf_cnpj,
+      telefone_cliente: c.telefone,
+      recorrente: 1,
+      created_at: new Date(),
+      updated_at: new Date(),
+    },
+    select: { id: true },
+  })
+
+  /**
+   * ─── A fatura ainda nao saiu, e registra-la aqui e o ponto ──────────
+   * Criar fatura nao alcanca ninguem: quem alcanca e a emissao, que roda
+   * noutro job. Essa distancia foi de DOIS DIAS em 28/08/2026 — 96 faturas
+   * criadas num dia, 32 cobrancas chegando aos clientes a partir do outro.
+   *
+   * Sem o ato aqui, a unica pergunta respondivel seria "o que ja saiu", e a
+   * janela para reparar antes de sair continuaria sendo cega.
+   *
+   * Quem chama so chega aqui fora do ensaio (`ctx.ensaio` sai no `continue`
+   * la em cima) — simulacao que escreve deixa de ser simulacao.
+   */
+  await registrarAto({
+    tenantId: ctx.tenantId,
+    ato: 'fatura_criada',
+    entidade: 'invoices',
+    registroId: nova.id,
+    clienteId: c.id,
+    valor: m.valor,
+    ok: true,
+    resumo: m.placas_sem_plano?.length
+      ? `${m.placas_sem_plano.length} placa(s) sem plano, cobradas pelo cadastro do cliente`
+      : 'pelo preco por placa',
+    porConta: 'faturas-recorrentes',
+  })
 }
 
 export async function gerarFaturasDoTenant(

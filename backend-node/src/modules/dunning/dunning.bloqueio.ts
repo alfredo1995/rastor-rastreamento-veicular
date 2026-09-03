@@ -34,6 +34,7 @@ import { prisma } from '../../config/database.js'
 import { TraccarClientFactory } from '../../services/tracking/traccar-client-factory.js'
 import { enfileirarSeRepetivel, OPERACOES } from '../sync/fila-de-repique.js'
 import type { HttpClientResult } from '../../services/http-client.js'
+import { registrarAto } from '../../observabilidade/atos.js'
 
 /**
  * Suspende ou reativa o rastreamento dos veiculos do cliente.
@@ -71,7 +72,34 @@ export async function blockClientDevices(
     // eslint-disable-next-line no-await-in-loop
     await umDispositivo({ svc, tenantId, v, suspender, log, contagem })
   }
-  return statusFinal({ ...contagem, suspender })
+  const status = statusFinal({ ...contagem, suspender })
+
+  /**
+   * ─── O ato mais grave que este sistema pratica ──────────────────────
+   * Suspender rastreamento tira do cliente o servico que ele paga para ver.
+   * `dunning_executions` ja guarda o passo da REGUA que disparou isto; o
+   * livro-razao guarda o FATO, que tambem acontece pela tela e pela
+   * reativacao vinda de pagamento — caminhos que nao passam pela regua e nao
+   * deixariam linha nenhuma.
+   *
+   * `ok` e sobre a PLATAFORMA, e nao sobre a intencao: com
+   * `TRACKING_SOMENTE_LEITURA` ligada o RASTOR decide bloquear e nada
+   * acontece do outro lado. Gravar isso como sucesso repetiria, no
+   * livro-razao, exatamente a mentira que `bloqueio_travado_pela_metade`
+   * existe para denunciar.
+   */
+  await registrarAto({
+    tenantId,
+    ato: suspender ? 'rastreamento_bloqueado' : 'rastreamento_reativado',
+    entidade: 'clients',
+    registroId: clientId,
+    clienteId: clientId,
+    ok: contagem.ok > 0,
+    resumo: `${contagem.ok} de ${vehicles.length} aparelho(s) — ${status}`,
+    porConta: 'regua-de-cobranca',
+  })
+
+  return status
 }
 
 /** ok, falha da plataforma e recusa nossa — ver `statusFinal`. */

@@ -115,6 +115,12 @@ export const SEM_DADO_PESSOAL: Record<string, string> = {
   geofences: 'nome da cerca virtual',
   schema_migrations: 'nome do arquivo de migracao',
   job_runs: 'nome do job do agendador',
+  atos_do_sistema:
+    'aponta para cliente e usuario por ID e nunca copia dado deles. Nao ha nome, ' +
+    'e-mail, telefone nem texto de mensagem: o resumo diz o CANAL, nunca o ' +
+    'destino. Mesmo desenho da trilha de auditoria, e pelo mesmo motivo: uma ' +
+    'segunda copia do cadastro sobreviveria ao titular eliminado. O conteudo do ' +
+    'que saiu vive na tabela do modulo (whatsapp_history, payments).',
   fiscal_notes: 'numero da nota fiscal, nao de telefone',
   reports: 'caminho do arquivo de relatorio gerado pelo sistema',
   chips:
