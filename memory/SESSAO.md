@@ -4,6 +4,76 @@ description: Estado da conversa, mudancas recentes, proximos passos pendentes. A
 type: project
 ---
 
+# Sessao 2026-09-03 (parte 5) - o CEP entrou, e revelou tres copias da mesma busca
+
+Pedido: a tela de Nova Empresa nao tinha CEP; preencher o CEP deve preencher o
+endereco. Simples — e ao escrever a guarda, o chao cedeu.
+
+## O que a guarda revelou
+
+- Eram **TRES copias** da consulta ao ViaCEP: `Clients.jsx` (a que eu conhecia),
+  `CadastroEmpresa.jsx` (que eu nao conhecia) e a que eu ia escrever.
+- `CadastroEmpresa.jsx` gravava o endereco **COM acento e em caixa mista**,
+  enquanto as outras gravam em maiusculas sem acento. **Mesmo campo, dois
+  formatos, conforme a tela por onde a empresa foi cadastrada.** Ela tinha
+  ainda um `formatCEP` proprio a quatro linhas da propria chamada.
+
+## Por que a terceira copia estava invisivel
+
+**`test-support/sem-comentarios` cortava a linha em QUALQUER `//`** — entao
+`fetch('https://viacep.com.br/...')` virava `fetch('https:`. Qualquer guarda que
+procure ENDERECO no codigo ficava cega. A minha varreu o painel inteiro e nao
+achou uma chamada que estava a tres linhas de distancia.
+
+**E era por isso que `portabilidade.test.ts` mantinha uma copia PROPRIA da
+funcao**: a dela so remove a linha que COMECA com barra dupla, o que preserva a
+URL que ela procura — mas deixa passar comentario no fim da linha. Duas versoes
+do mesmo utilitario, com cegueiras simetricas, e o arquivo compartilhado tem um
+docstring inteiro explicando por que nao pode haver copias.
+
+A compartilhada passou a poupar `://` (lookbehind), `portabilidade` usa ela, e a
+copia local morreu. Dois testes: URL sobrevive, comentario no fim da linha
+continua removido.
+
+**Regra que fica:** guarda que procura URL nao pode passar por removedor de
+comentario ingenuo — `//` do esquema e igual ao `//` do comentario.
+
+## O que o dono achou antes disso, na mesma sessao
+
+- **Nao ha "Empresas" no menu Gestao dele.** Sao dois menus laterais por perfil,
+  os DOIS com uma secao chamada "Gestao", e os dois com um item "Planos" que
+  aponta para coisas diferentes.
+- **Salvar nao salvava e nao dizia por que**: a faixa mostrava a palavra
+  "Required" (uma so, sem o campo) e fica no TOPO de um modal que rola, enquanto
+  os campos obrigatorios do admin ficam no FIM.
+- **`site` e `dns_rastor` eram descartados na criacao** — o mesmo defeito de
+  `bairro`/`cep`, cujo comentario estava tres linhas acima.
+- **"Ja existe um registro com este e-mail" apontava para o campo errado**:
+  `tenants` nao tem unico de e-mail; quem recusou foi `users.email`, que e
+  GLOBAL, e o formulario tem dois campos de e-mail.
+
+## O diagnostico que faltava
+
+O log tinha `422` e o TAMANHO do corpo, e mais nada. Tentei deduzir o campo pelo
+numero de bytes: 83 batia em dois candidatos. **Diagnostico por contagem de
+bytes e sinal de que falta log.** O ramo do ZodError passou a registrar
+`campo: mensagem` — NOME do campo, nunca o valor, porque o corpo recusado
+carrega senha de admin e token de gateway.
+
+## Estado final
+
+Duas empresas criadas pelo dono (61 REST LTDA, 62 ALFREDO LTDA), com `site`
+gravado — antes ele se perdia. CEP conferido no painel: 31990055 preencheu
+logradouro, complemento, bairro, cidade e UF.
+
+## Proximo passo pendente
+
+- **MRR R$ 0,00 no Dashboard** com placas precificadas: le `clients.valor_mensal`
+  e nao `plan_vehicle`. Levantado, nao investigado.
+- Decidir se o frontend ganha teto de lint (32 erros de higiene).
+
+---
+
 # Sessao 2026-09-03 (parte 4) - o dono foi cadastrar a primeira empresa, e nao deu
 
 Ele mandou dois prints. O primeiro nao era do que eu achei que fosse.
