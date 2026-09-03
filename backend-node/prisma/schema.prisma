@@ -2105,3 +2105,26 @@ model reajustes {
   @@index([tenant_id, vehicle_id])
   @@map("reajustes")
 }
+
+/// A medicao periodica do tamanho do cadastro de cada empresa.
+///
+/// Existe porque estado nao guarda o que existia ontem: em 03/09/2026 a empresa
+/// 2 passou de 403 veiculos a ZERO e as 16 verificacoes do vigia ficaram
+/// verdes, porque o estado resultante era coerente — os rastreadores voltaram
+/// ao estoque junto, entao nao havia nenhum instalado sem veiculo. A unica
+/// pista era o VOLUME, e volume exige ter medido antes.
+///
+/// Sem chave estrangeira para `tenants` de proposito: a serie e o registro de
+/// que a empresa TINHA aquele tamanho, e apagar a empresa nao pode apagar a
+/// prova de quanto ela tinha.
+model censo_de_cadastro {
+  id         BigInt   @id @default(autoincrement())
+  tenant_id  BigInt
+  /// 'vehicles', 'clients', 'devices' — o codigo decide o que vale medir.
+  entidade   String   @db.VarChar(40)
+  quantidade Int
+  medido_em  DateTime @db.Timestamp(3)
+
+  @@index([tenant_id, entidade, medido_em], map: "censo_de_cadastro_busca_idx")
+  @@map("censo_de_cadastro")
+}

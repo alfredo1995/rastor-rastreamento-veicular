@@ -28,6 +28,10 @@ import { logger } from '../utils/logger.js'
 import { avisarNoTelegram, telegramLigado } from '../observabilidade/telegram.js'
 import { avisarPorEmail, emailLigado } from '../observabilidade/email.js'
 import { atosQueAlcancamOCliente } from '../observabilidade/atos.js'
+import {
+  contarQuedaBruscaDeCadastro,
+  detalharUltimaQueda,
+} from './queda-brusca-de-cadastro.js'
 import { certificadosVencendo, DIAS_DE_AVISO } from './certificados-de-gateway.js'
 // O criterio de "integracao usavel" vem de la de proposito: ele vive ao lado
 // de quem monta o cliente, e uma segunda copia divergiria no primeiro campo
@@ -988,6 +992,25 @@ const VERIFICACOES: Verificacao[] = [
       `o mapa mostra a ultima posicao conhecida com cara de atual e ultima_sync envelhece para sempre. ` +
       `Decida de que lado esta a decisao — ou WORKER_SYNC_POSICOES=true no .env da VPS e recrie a api, ` +
       `ou passe a empresa para modo manual em Empresas. As duas chaves andam juntas.`,
+  },
+  {
+    nome: 'queda_brusca_de_cadastro',
+    /**
+     * `critico`, e a escolha e diferente das outras.
+     *
+     * As dezesseis anteriores medem estado QUEBRADO ou ato certo sobre dado
+     * suspeito. Esta mede AUSENCIA — e ausencia de cadastro nao se conserta
+     * sozinha nem espera: o que existe para recuperar sao os backups, e eles
+     * giram. Em 03/09/2026 a janela entre a exclusao e o alarme foi de quase
+     * doze horas, e so nao custou os 403 veiculos porque um backup manual
+     * tinha sido feito minutos antes, por acaso.
+     *
+     * Um `aviso` aqui seria lido no dia seguinte, que e depois de o backup do
+     * dia ter sido tirado JA SEM os registros.
+     */
+    gravidade: 'critico',
+    contar: () => contarQuedaBruscaDeCadastro(prisma),
+    detalhe: () => detalharUltimaQueda(),
   },
 ]
 
