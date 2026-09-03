@@ -4,6 +4,69 @@ description: Estado da conversa, mudancas recentes, proximos passos pendentes. A
 type: project
 ---
 
+# Sessao 2026-09-03 - a frota de teste saiu, e o MRR contava o anual 12 vezes
+
+## O mal-entendido que atrasou tudo, e a licao
+
+O dono pediu "zerar o banco" e eu li como `DROP DATABASE` — perguntei, ele
+escolheu "recomecar so a tabela de precos", eu disse que ela ja estava em zero e
+nao fiz nada. Ele repetiu ("limpe o banco de dados") **com um print do painel e
+o quadro VEICULOS ATIVOS 403 circulado em vermelho**.
+
+**A licao nao e "obedecer mais rapido": e que a imagem respondia a pergunta que
+eu estava fazendo em texto.** Pedir para ele reformular custou uma volta inteira;
+abrir o anexo resolveu em um minuto. Quando o pedido vier com anexo, ler o anexo
+ANTES de perguntar.
+
+## O que foi apagado da empresa 2 (real, APOLLOSAT)
+
+Backup fresco antes: `rastor-pg-20260903-091116.sql.gz` (78 tabelas).
+
+    403 vehicles            (cascata levou 403 device_assignments)
+    400 last_positions      sem FK — ficariam orfas
+    6.823 tracking_events   sem FK — idem
+    399 devices             status 'instalado' -> 'estoque'
+
+**Ficaram de proposito**: 111 clients, 97 invoices, 377 chips, 21 geofences,
+403 devices. Clientes sao a lista real do cliente dele; a frota e que veio da
+sincronizacao de teste.
+
+**A mudanca de status dos devices nao e cosmetica**: rastreador `instalado` sem
+veiculo e um estado que MENTE, e `rastreador_instalado_sem_veiculo` e uma
+verificacao CRITICA. Sem o update, o vigia acusaria 399 no minuto seguinte.
+
+**E isto NAO e permanente sozinho.** Quem traduz aparelho da plataforma em
+veiculo e `sync-cadastros`: no dia em que a senha da TrackMax for corrigida e a
+empresa voltar ao modo `api`, **a frota volta**. Limpar a base e reconectar a
+plataforma sao decisoes que se contradizem, e isso esta dito no artefato.
+
+Antes, os 7 planos da empresa 2 foram apagados a pedido dele — os 4 da simulacao
+(criados em **28/08 19:01**, o instante que o registro do incidente nomeia) e 3
+"TESTE". Conferido que nada os referenciava: `plan_vehicle` nao tinha nenhum.
+
+## O defeito que EU acordei
+
+O print dele mostrava **MRR R$ 30.132,00**. `GET /reports/strategic` somava
+`clients.valor_mensal` sem olhar `periodicidade` — e para cliente anual esse
+campo guarda o valor do ANO. O anual entrava 12x no MRR e **144x no ARR**
+(`arr = mrr * 12`).
+
+**Estava dormindo ate eu corrigir o cliente 102 para anual**, na vespera. Ate
+ali o `valor_mensal` dele era 0,00 e o MRR saia 2.132. A correcao do cadastro
+estava certa; o painel e que nao sabia somar. Corrigido: **R$ 4.465,33**.
+
+Vale como padrao: **corrigir um dado pode acordar um defeito que so nao aparecia
+porque o dado estava zerado.** Depois de corrigir cadastro, olhar o que o soma.
+
+## Quase-erro de deploy
+
+O terceiro deploy do dia saiu as **09:18 BRT**, dentro da janela da regua
+(09:00-09:55), e o restart zera `diaAtendido` em memoria. O que segurou foi
+`dunning_rules.ativo=0` — **nao o meu relogio**. Nos dois deploys anteriores eu
+conferi a hora; neste, nao. Conferir SEMPRE antes de recriar a api.
+
+---
+
 # Sessao 2026-09-02 (tarde) - vistoria de arquitetura, e o que ela destapou
 
 Pedido: **check-list da arquitetura de ponta a ponta.** Feita a vistoria completa
