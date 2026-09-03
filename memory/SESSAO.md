@@ -32,6 +32,12 @@ Ele pediu de volta so essa — sem desfazer nada do que veio depois.
 7. **Conferir orfaos** — e saber que o super admin aparece como "orfao" por
    desenho, porque `tenant_id` dele e NULO.
 
+A empresa 61 (REST LTDA) foi devolvida logo depois, pelo mesmo roteiro. Ela
+tinha SO o usuario admin — nunca chegou a ser usada —, e ainda assim o passo de
+colisao valeu: o id do usuario era 20, e o maior em producao era 21 (do 62,
+recuperado minutos antes). **Olhar so o maior id teria dado "ocupado" para um id
+livre**; a pergunta certa e sobre AQUELE id, e nao sobre o topo.
+
 ## A licao
 
 **Restaurar tudo e recuperar uma parte sao operacoes diferentes.** A primeira e
