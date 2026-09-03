@@ -84,10 +84,31 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
   }
 
   if (err instanceof ZodError) {
+    const campos = err.flatten().fieldErrors
+
+    /**
+     * QUAL campo foi recusado — no log do servidor.
+     *
+     * Sem isto, "o Salvar nao salva" so podia ser diagnosticado adivinhando: o
+     * log registrava `statusCode: 422` e o TAMANHO do corpo, e nada mais. Em
+     * 03/09/2026 tentei deduzir o campo pelo numero de bytes da resposta, e
+     * dois candidatos davam exatamente 83 — nao dava para decidir.
+     *
+     * **Vai o NOME do campo e a mensagem do validador, NUNCA o valor.** O corpo
+     * recusado carrega senha de admin, credencial de gateway e CPF; joga-los no
+     * log seria trocar um problema de diagnostico por um vazamento. E a mesma
+     * regra de `trilha_de_auditoria`, que guarda campo e nao conteudo.
+     */
+    logger.warn({
+      evento: 'validacao_recusou',
+      rota: req.method + ' ' + req.originalUrl,
+      campos: Object.entries(campos).map(([campo, msgs]) => campo + ': ' + (msgs ?? []).join('; ')),
+    }, 'validacao recusou o corpo')
+
     res.status(422).json({
       success: false,
       message: 'Dados invalidos.',
-      errors: err.flatten().fieldErrors,
+      errors: campos,
     })
     return
   }
