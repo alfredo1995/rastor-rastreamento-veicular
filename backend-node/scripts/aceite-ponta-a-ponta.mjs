@@ -251,10 +251,33 @@ async function faturaEBaixa(clientId) {
 
 // ─── 4. NPS E INDICACAO ────────────────────────────────────────────────
 
-async function npsEIndicacao(clientId) {
-  const nps = await post('/nps/disparar', { client_id: Number(clientId) })
-  registrar('NPS · disparo', nps.status < 300 || nps.status === 404,
-    nps.status === 404 ? 'rota nao existe neste formato' : `HTTP ${nps.status} ${nps.json?.message ?? ''}`)
+/**
+ * O PASSO DO NPS APROVAVA A PROPRIA AUSENCIA.
+ *
+ * Ele chamava `POST /nps/disparar` e aceitava **404 como PASSOU**, com o
+ * detalhe "rota nao existe neste formato". Essa rota nunca existiu: o NPS nasce
+ * do gancho `aoConcluir` da ordem de servico, que grava uma linha em
+ * `nps_responses` com o token do link.
+ *
+ * Um passo que passa dizendo que nao encontrou o que procurava nao prova nada —
+ * e pior, engorda o "20 de 20" com um elo que ninguem verificou. Achado em
+ * 03/09/2026 lendo a saida do proprio aceite.
+ *
+ * Agora ele afirma sobre o EFEITO: concluir a OS tem de ter criado a pesquisa
+ * daquela ordem, com token, que e o que vai no link para o cliente.
+ */
+async function npsEIndicacao(clientId, osId) {
+  const pesquisa = osId
+    ? await prisma.nps_responses.findFirst({
+        where: { tenant_id: BigInt(TENANT), service_order_id: BigInt(osId) },
+        select: { id: true, token: true, client_id: true },
+      })
+    : null
+
+  registrar('NPS · a conclusao da OS criou a pesquisa', Boolean(pesquisa?.token),
+    pesquisa?.token
+      ? `pesquisa ${pesquisa.id}, token ${String(pesquisa.token).slice(0, 12)}…`
+      : 'nenhuma linha em nps_responses para esta OS — o gancho aoConcluir nao rodou')
 
   const ind = await get('/referrals')
   registrar('indicacoes · listagem', ind.status === 200,
@@ -295,7 +318,7 @@ async function principal() {
   console.log('')
   if (os?.client_id) await faturaEBaixa(os.client_id)
   console.log('')
-  if (os?.client_id) await npsEIndicacao(os.client_id)
+  if (os?.client_id) await npsEIndicacao(os.client_id, os.osId)
   console.log('')
   await fechamento()
 
