@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import api from '../services/api'
-import { copyToClipboard, MOTIVO_OPTIONS, removeAccents } from '../utils/formatting'
+import { copyToClipboard, MOTIVO_OPTIONS, removeAccents, dataBr } from '../utils/formatting'
 import { getStatusBadge, Toast } from '../utils/ui'
 import PageSizeSelect, { lerPorPaginaSalvo, salvarPorPagina } from '../components/PageSizeSelect'
 
@@ -296,7 +296,7 @@ export default function VehicleAssembly() {
                   fontSize: 13, color: 'var(--color-text-secondary)',
                 }}>
                   <span>Cliente: {item.client_nome || '-'}</span>
-                  <span>{item.data_instalacao ? new Date(item.data_instalacao).toLocaleDateString('pt-BR') : '-'}</span>
+                  <span>{dataBr(item.data_instalacao, '-')}</span>
                 </div>
               </div>
             ))}

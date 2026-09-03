@@ -15,11 +15,13 @@
 import { useEffect, useState } from 'react'
 import api from '../services/api'
 import { Toast } from '../utils/ui'
+import { dataBr } from '../utils/formatting'
 
 const dinheiro = (v) =>
   v == null ? '—' : `R$ ${Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
 
-const dataBr = (d) => (d ? new Date(d).toLocaleDateString('pt-BR', { timeZone: 'UTC' }) : '—')
+// `dataBr` vive em utils/formatting: quatro telas mantinham a mesma copia, e
+// as que NAO mantinham mostravam a data um dia antes.
 
 const CORES_DE_STATUS = {
   pendente: 'ios-badge-blue',

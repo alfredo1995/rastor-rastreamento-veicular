@@ -23,6 +23,7 @@ import PageHeader from '../components/PageHeader'
 import OrdemDeServicoCampo from '../components/OrdemDeServicoCampo'
 import SeletorComBusca from '../components/SeletorComBusca'
 import { Toast } from '../utils/ui'
+import { dataBr } from '../utils/formatting'
 
 /**
  * Reserva usada só enquanto `GET /service-orders/tipos` não respondeu.
@@ -62,7 +63,8 @@ const COR_DO_STATUS = {
 const dinheiro = (v) =>
   v == null ? '—' : `R$ ${Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
 
-const dataBr = (d) => (d ? new Date(d).toLocaleDateString('pt-BR', { timeZone: 'UTC' }) : '—')
+// `dataBr` vive em utils/formatting: quatro telas mantinham a mesma copia, e
+// as que NAO mantinham mostravam a data um dia antes.
 
 const rotuloDeTipo = (tipos, t) => tipos.find((x) => x.chave === t)?.rotulo ?? (t ?? '—')
 

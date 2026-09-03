@@ -12,6 +12,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import api from '../services/api'
 import PageHeader from '../components/PageHeader'
+import { dataBr } from '../utils/formatting'
 
 const card = { background: 'var(--color-bg-elevated, #fff)', borderRadius: 12, border: '1px solid var(--color-separator)', padding: '16px 18px' }
 const th = { padding: '10px 14px', textAlign: 'left', fontSize: 11, fontWeight: 700, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.4 }
@@ -21,7 +22,7 @@ const label = { fontSize: 12, fontWeight: 600, color: 'var(--color-text-secondar
 const btn = (cor = '#007AFF') => ({ padding: '10px 18px', borderRadius: 10, border: 'none', background: cor, color: '#fff', fontWeight: 700, cursor: 'pointer' })
 
 const fmtMoeda = (v) => v === null || v === undefined ? '—' : Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
-const fmtData = (d) => d ? new Date(d).toLocaleDateString('pt-BR') : '—'
+const fmtData = (d) => dataBr(d)
 
 const PACOTE_VAZIO = { nome: '', descricao: '', notas_incluidas: 50, valor_mensal: '', valor_excedente: '', status: 'ativo' }
 

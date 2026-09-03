@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import api from '../services/api'
 import TableScroller from '../components/TableScroller'
 import PageHeader from '../components/PageHeader'
+import { dataBr } from '../utils/formatting'
 
 export default function Cashflow() {
   const [data, setData] = useState(null)
@@ -75,7 +76,7 @@ export default function Cashflow() {
                       <td><span className={`ios-badge ${item.tipo === 'receita' ? 'ios-badge-green' : 'ios-badge-red'}`}>{item.tipo}</span></td>
                       <td>{item.descricao}</td>
                       <td>{fmt(item.valor)}</td>
-                      <td>{item.data ? new Date(item.data).toLocaleDateString('pt-BR') : '-'}</td>
+                      <td>{dataBr(item.data, '-')}</td>
                     </tr>
                   ))}
                 </tbody>

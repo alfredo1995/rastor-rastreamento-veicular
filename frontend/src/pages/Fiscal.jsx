@@ -16,6 +16,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import api from '../services/api'
 import PageHeader from '../components/PageHeader'
+import { dataBr } from '../utils/formatting'
 
 const card = { background: 'var(--color-bg-elevated, #fff)', borderRadius: 12, border: '1px solid var(--color-separator)', padding: '16px 18px' }
 const th = { padding: '10px 14px', textAlign: 'left', fontSize: 11, fontWeight: 700, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.4 }
@@ -24,7 +25,7 @@ const input = { width: '100%', padding: '10px 12px', borderRadius: 10, border: '
 const label = { fontSize: 12, fontWeight: 600, color: 'var(--color-text-secondary)', display: 'block', marginBottom: 4 }
 
 const fmtMoeda = (v) => Number(v ?? 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
-const fmtData = (d) => d ? new Date(d).toLocaleDateString('pt-BR') : '-'
+const fmtData = (d) => dataBr(d, '-')
 
 // Status do provedor traduzidos. O operador nao tem por que saber o vocabulario
 // da API para entender se a nota saiu.

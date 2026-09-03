@@ -17,7 +17,7 @@ const columns = [
   { key: 'assunto', label: 'Assunto' },
   { key: 'prioridade', label: 'Prioridade' },
   { key: 'status', label: 'Status' },
-  { key: 'created_at', label: 'Aberto em', date: true },
+  { key: 'created_at', label: 'Aberto em', instante: true },
 ]
 
 const formFields = [

@@ -1,6 +1,41 @@
 // Utilidades compartilhadas de formatação e UI
 // Consumido por CrudPage, Clients, Vehicles, VehicleAssembly, Tenants, PlatformPlans...
 
+/**
+ * Data de coluna DATE — a que representa um DIA, sem hora.
+ *
+ * `timeZone: 'UTC'` nao e enfeite. A API serializa coluna DATE como
+ * `2026-09-03T00:00:00.000Z` — meia-noite EM UTC. Sem forcar o fuso, o
+ * navegador mostra esse instante no fuso de quem le, e no Brasil (-3h) ele cai
+ * no DIA ANTERIOR.
+ *
+ * Achado em 03/09/2026 percorrendo o cadastro: montei um conjunto escolhendo
+ * 03/09 e o cartao de Montar Veiculo exibiu 02/09. O banco tinha 03/09 — quem
+ * errava era so a exibicao, e por isso ninguem tinha notado: nao ha erro, nao
+ * ha log, so uma data um dia atras num documento de instalacao.
+ *
+ * Use aqui: vencimento, competencia, data_instalacao, data_compra,
+ * data_agendada, cashflow.data, periodo_inicio/fim, vigencia.
+ * NAO use para campo que tem hora de verdade (created_at, assinado_em,
+ * respondido_em, expires_at, proxima_acao) — ali o fuso de quem le e o certo,
+ * e forcar UTC passaria a errar o dia no outro sentido, de noite.
+ */
+export function dataBr(v, vazio = '—') {
+  return v ? new Date(v).toLocaleDateString('pt-BR', { timeZone: 'UTC' }) : vazio
+}
+
+/**
+ * Data de um INSTANTE (coluna com hora), mostrada so como data.
+ *
+ * Aqui o fuso local e o CORRETO: um contrato assinado as 22h de 03/09 em
+ * Sao Paulo foi assinado no dia 3, e mostrar em UTC diria dia 4. Existe
+ * separada de `dataBr` para a escolha ficar visivel em quem chama — foi
+ * confundir as duas que produziu o defeito de 03/09/2026.
+ */
+export function dataDoInstanteBr(v, vazio = '—') {
+  return v ? new Date(v).toLocaleDateString('pt-BR') : vazio
+}
+
 export function removeAccents(str) {
   if (str == null) return ''
   return String(str).normalize('NFD').replace(/[\u0300-\u036f]/g, '')

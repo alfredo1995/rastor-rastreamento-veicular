@@ -7,6 +7,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import api from '../services/api'
 import PageHeader from '../components/PageHeader'
+import { dataBr, dataDoInstanteBr } from '../utils/formatting'
 
 const card = { background: 'var(--color-bg-elevated, #fff)', borderRadius: 12, border: '1px solid var(--color-separator)', padding: '16px 18px' }
 const th = { padding: '10px 14px', textAlign: 'left', fontSize: 11, fontWeight: 700, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.4 }
@@ -14,7 +15,9 @@ const td = { padding: '10px 14px' }
 
 const fmtNum = (v) => Number(v ?? 0).toLocaleString('pt-BR')
 const fmtMoeda = (v) => Number(v ?? 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
-const fmtData = (d) => d ? new Date(d).toLocaleDateString('pt-BR') : '-'
+// O PIX expira num INSTANTE (tem hora); o vencimento da fatura e um DIA.
+// Os dois usavam o mesmo formatador, e o segundo saia um dia atras.
+const fmtInstante = (d) => dataDoInstanteBr(d, '-')
 
 const STATUS_COR = { pago: '#34C759', pendente: '#FF9500', atrasado: '#FF3B30', cancelado: '#8E8E93' }
 
@@ -173,7 +176,7 @@ export default function Asaas() {
             <div style={card}>
               <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 10 }}>
                 PIX da fatura #{pix.id}
-                {pix.expira_em && <span style={{ fontWeight: 400, color: 'var(--color-text-secondary)' }}> · expira {fmtData(pix.expira_em)}</span>}
+                {pix.expira_em && <span style={{ fontWeight: 400, color: 'var(--color-text-secondary)' }}> · expira {fmtInstante(pix.expira_em)}</span>}
               </div>
               <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start', flexWrap: 'wrap' }}>
                 {pix.imagem_base64 && (
@@ -221,7 +224,7 @@ export default function Asaas() {
                           <td style={td}>{f.id}</td>
                           <td style={td}>{f.client_nome ?? '-'}</td>
                           <td style={td}>{fmtMoeda(f.valor)}</td>
-                          <td style={td}>{fmtData(f.vencimento)}</td>
+                          <td style={td}>{dataBr(f.vencimento, '-')}</td>
                           <td style={td}><StatusBadge status={f.status} /></td>
                           <td style={{ ...td, fontFamily: 'monospace', fontSize: 11, color: 'var(--color-text-secondary)' }}>
                             {temCobranca ? f.provider_id : '—'}

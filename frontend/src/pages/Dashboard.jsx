@@ -4,6 +4,7 @@ import api from '../services/api'
 import PageHeader from '../components/PageHeader'
 import { useAuth } from '../contexts/AuthContext'
 import T from '../components/Term'
+import { dataBr } from '../utils/formatting'
 
 // SVG icons inline (estilo SF Symbols / Feather).
 const Icons = {
@@ -156,11 +157,11 @@ function RoadmapKpis({ extras, navigate }) {
     </div>
   )
 }
+// Serve so ao vencimento da fatura, que e coluna DATE — por isso `dataBr`,
+// que forca UTC. Sem isso o vencimento aparecia um dia antes.
 function fmtDate(v) {
-  if (!v) return '-'
   try {
-    const d = new Date(v)
-    return d.toLocaleDateString('pt-BR')
+    return dataBr(v, '-')
   } catch { return String(v) }
 }
 

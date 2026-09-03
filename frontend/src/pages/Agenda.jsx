@@ -10,6 +10,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import api from '../services/api'
 import PageHeader from '../components/PageHeader'
+import { dataBr } from '../utils/formatting'
 
 const STATUS_COLOR = {
   aberta:           '#5AC8FA',
@@ -20,7 +21,7 @@ const STATUS_COLOR = {
   cancelada:        '#8E8E93',
 }
 
-const fmtDate = (d) => d ? new Date(d).toLocaleDateString('pt-BR') : '-'
+const fmtDate = (d) => dataBr(d, '-')
 const todayISO = () => new Date().toISOString().slice(0, 10)
 const tomorrowISO = () => { const d = new Date(); d.setDate(d.getDate() + 1); return d.toISOString().slice(0, 10) }
 const addDaysISO = (iso, n) => { const d = new Date(iso); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10) }
@@ -404,7 +405,7 @@ function WeekView({ data, onSelectDate }) {
             {days.map((d) => (
               <th key={d} style={{ padding: '10px 14px', textAlign: 'center', fontSize: 11, fontWeight: 700, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.4 }}>
                 <button onClick={() => onSelectDate(d)} style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: 'inherit' }}>
-                  {new Date(d + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit' }).replace('.', '')}
+                  {new Date(d).toLocaleDateString('pt-BR', { timeZone: 'UTC', weekday: 'short', day: '2-digit' }).replace('.', '')}
                 </button>
               </th>
             ))}

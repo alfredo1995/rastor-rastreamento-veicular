@@ -14,11 +14,13 @@ import { useCallback, useEffect, useState } from 'react'
 import api from '../services/api'
 import PageHeader from '../components/PageHeader'
 import { Toast } from '../utils/ui'
+import { dataBr } from '../utils/formatting'
 
 const dinheiro = (v) =>
   `R$ ${Number(v ?? 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
 
-const dataBr = (d) => (d ? new Date(d).toLocaleDateString('pt-BR', { timeZone: 'UTC' }) : '—')
+// `dataBr` vive em utils/formatting: quatro telas mantinham a mesma copia, e
+// as que NAO mantinham mostravam a data um dia antes.
 
 const mesAtual = () => {
   const d = new Date()

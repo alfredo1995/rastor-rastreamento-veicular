@@ -15,6 +15,8 @@ import {
   copyToClipboard,
   actionBtnStyle,
   MOTIVO_OPTIONS,
+  dataBr,
+  dataDoInstanteBr,
 } from '../utils/formatting'
 import { getStatusBadge, Toast } from '../utils/ui'
 
@@ -457,7 +459,11 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
     }
     if (col.key === 'status') return getStatusBadge(val)
     if (col.money) return val ? parseFloat(val).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : '-'
-    if (col.date) return val ? new Date(val).toLocaleDateString('pt-BR') : '-'
+    // `date` e coluna DATE (vencimento, competencia): mostrada em UTC, senao
+    // cai no dia anterior no Brasil. `instante` e coluna COM HORA mostrada so
+    // como data (created_at de um ticket): ali o fuso de quem le e o certo.
+    if (col.date) return dataBr(val, '-')
+    if (col.instante) return dataDoInstanteBr(val, '-')
     // Ultima comunicacao sem a hora nao serve: "hoje" nao diz se o rastreador
     // calou ha cinco minutos ou ha dez horas.
     if (col.datetime) return val ? new Date(val).toLocaleString('pt-BR') : '-'
