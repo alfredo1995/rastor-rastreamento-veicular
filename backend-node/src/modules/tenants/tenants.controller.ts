@@ -1,6 +1,7 @@
 import type { RequestHandler } from 'express'
 import { z } from 'zod'
 import * as svc from './tenants.service.js'
+import { createSchema } from './tenants.schema.js'
 import { paginationSchema } from '../../utils/pagination.js'
 import { success, paginated } from '../../core/response.js'
 import { TraccarClientFactory } from '../../services/tracking/traccar-client-factory.js'
@@ -10,34 +11,6 @@ const listQuerySchema = paginationSchema.extend({
   status: z.string().optional(),
 })
 
-const createSchema = z.object({
-  empresa_nome: z.string().min(1).max(255),
-  nome_fantasia: z.string().max(255).optional().nullable(),
-  cnpj: z.string().min(1).max(20),
-  email: z.string().email().max(255),
-  telefone: z.string().max(20).optional().nullable(),
-  endereco: z.string().max(255).optional().nullable(),
-  // bairro e cep existem no banco e na edicao, e faltavam AQUI: quem cadastrava
-  // a empresa preenchendo os dois via API os perdia em silencio, com resposta
-  // 200, e so descobria abrindo o cadastro depois.
-  bairro: z.string().max(255).optional().nullable(),
-  cep: z.string().max(10).optional().nullable(),
-  cidade: z.string().max(100).optional().nullable(),
-  estado: z.string().max(2).optional().nullable(),
-  plano: z.string().max(50).optional().nullable(),
-  platform_plan_id: z.coerce.number().int().positive().optional().nullable(),
-  modo_operacao: z.enum(['manual', 'api']).optional().nullable(),
-  api_plataforma: z.string().optional().nullable(),
-  api_url: z.string().optional().nullable(),
-  api_porta: z.string().optional().nullable(),
-  api_email: z.string().optional().nullable(),
-  api_senha: z.string().optional().nullable(),
-  api_token: z.string().optional().nullable(),
-  api_verify_tls: z.coerce.number().int().min(0).max(1).optional().nullable(),
-  admin_nome: z.string().min(1).max(255),
-  admin_email: z.string().email().max(255),
-  admin_senha: z.string().min(6),
-})
 
 export const list: RequestHandler = async (req, res, next) => {
   try {

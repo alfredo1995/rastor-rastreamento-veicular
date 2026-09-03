@@ -12,6 +12,74 @@ import AssinaturasDaEmpresa from '../components/AssinaturasDaEmpresa'
 const up = (v) => removeAccents(v || '').toUpperCase()
 
 /**
+ * O NOME DO CAMPO NA MENSAGEM DE ERRO.
+ *
+ * A API devolve `errors: { admin_senha: ['String must contain at least 6...'] }`.
+ * A tela mostrava `Object.values(errors)[0]` — com seis campos faltando, isso
+ * era a palavra **"Required"**, em ingles, sem dizer QUAL campo. E os campos
+ * obrigatorios do admin ficam no FIM do modal, entao a pessoa clicava Salvar,
+ * lia uma palavra que nao ajudava, e nao tinha como saber o que preencher.
+ *
+ * Achado em 03/09/2026, quando o dono foi cadastrar a primeira empresa pela
+ * tela e o Salvar "nao fazia nada".
+ */
+const ROTULO_DO_CAMPO = {
+  empresa_nome: 'Razao Social',
+  nome_fantasia: 'Nome Fantasia',
+  cnpj: 'CNPJ',
+  email: 'Email',
+  telefone: 'Telefone',
+  endereco: 'Endereco',
+  bairro: 'Bairro',
+  cep: 'CEP',
+  cidade: 'Cidade',
+  estado: 'UF',
+  site: 'Site da Empresa',
+  dns_rastor: 'DNS para o Rastor',
+  plano: 'Plano',
+  platform_plan_id: 'Plano da Plataforma',
+  modo_operacao: 'Modo de Operacao',
+  api_plataforma: 'Plataforma',
+  api_url: 'URL do Servidor',
+  api_porta: 'Porta',
+  api_email: 'Usuario / E-mail da plataforma',
+  api_senha: 'Senha da plataforma',
+  api_token: 'Token da plataforma',
+  api_verify_tls: 'Validar certificado TLS da plataforma',
+  admin_nome: 'Admin da Empresa - Nome',
+  admin_email: 'Admin da Empresa - Email',
+  admin_senha: 'Admin da Empresa - Senha',
+}
+
+/** As mensagens do validador chegam em ingles; aqui viram o que se le. */
+function traduzir(msg) {
+  const t = String(msg || '')
+  if (t === 'Required') return 'obrigatorio'
+  if (t.indexOf('Invalid email') === 0) return 'e-mail invalido'
+  const min = t.match(/at least (\d+) character/)
+  if (min) return min[1] === '1' ? 'obrigatorio' : 'minimo ' + min[1] + ' caracteres'
+  const max = t.match(/at most (\d+) character/)
+  if (max) return 'maximo ' + max[1] + ' caracteres'
+  return t
+}
+
+/**
+ * Monta a faixa vermelha nomeando CADA campo recusado.
+ *
+ * Lista todos, e nao so o primeiro: com seis faltando, corrigir um de cada vez
+ * significa seis viagens ate o fim do modal.
+ */
+function mensagemDeRecusa(errors, fallback) {
+  const campos = Object.keys(errors || {})
+  if (!campos.length) return fallback || 'Erro ao salvar'
+  const partes = campos.map((c) => {
+    const primeira = Array.isArray(errors[c]) ? errors[c][0] : errors[c]
+    return (ROTULO_DO_CAMPO[c] || c) + ': ' + traduzir(primeira)
+  })
+  return 'Corrija antes de salvar - ' + partes.join('  |  ')
+}
+
+/**
  * Um campo do formulário de empresa.
  *
  * ─── Por que virou componente ─────────────────────────────────────────
@@ -74,6 +142,7 @@ export default function Tenants() {
   const [formData, setFormData] = useState({})
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState('')
+  const corpoDoModal = useRef(null)
   // Empresa aberta no cadastro completo. O modal de edicao ao lado continua
   // servindo para CRIAR a empresa e para o ajuste rapido; o cadastro completo
   // e onde estao os parametros de todos os modulos.
@@ -119,6 +188,16 @@ export default function Tenants() {
     setShowModal(true)
   }
 
+  /**
+   * A faixa fica no TOPO do corpo do modal, e o Salvar fica no cabecalho fixo:
+   * quem clicou depois de rolar ate o fim (onde ficam os campos do admin) nao
+   * veria a mensagem. Rolar de volta e o que faz a recusa ser lida.
+   */
+  function mostrarRecusa(errors, message) {
+    setFormError(mensagemDeRecusa(errors, message))
+    if (corpoDoModal.current) corpoDoModal.current.scrollTop = 0
+  }
+
   async function handleSave(e) {
     if (e) e.preventDefault()
     setSaving(true)
@@ -132,17 +211,10 @@ export default function Tenants() {
       if (result.success) {
         setShowModal(false)
       } else {
-        setFormError(result.message || 'Erro ao salvar')
+        mostrarRecusa(result.errors, result.message)
       }
     } catch (err) {
-      const msg = err.response?.data?.message || 'Erro ao salvar'
-      const errors = err.response?.data?.errors
-      if (errors) {
-        const firstErr = Object.values(errors)[0]
-        setFormError(Array.isArray(firstErr) ? firstErr[0] : firstErr)
-      } else {
-        setFormError(msg)
-      }
+      mostrarRecusa(err.response?.data?.errors, err.response?.data?.message)
     } finally {
       setSaving(false)
     }
@@ -452,7 +524,7 @@ export default function Tenants() {
                 {saving ? '...' : 'Salvar'}
               </button>
             </div>
-            <div className="ios-modal-body">
+            <div className="ios-modal-body" ref={corpoDoModal}>
               {formError && (
                 <div style={{
                   padding: '10px 14px', marginBottom: 16,

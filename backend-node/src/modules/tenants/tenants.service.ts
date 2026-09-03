@@ -1,6 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto'
 import bcrypt from 'bcrypt'
 import type { Prisma } from '@prisma/client'
+import type { z } from 'zod'
+import { createSchema } from './tenants.schema.js'
 import { prisma } from '../../config/database.js'
 import { maybeEncrypt, maybeDecrypt } from '../../core/crypto.js'
 import { env } from '../../config/env.js'
@@ -181,31 +183,12 @@ export async function show(id: number) {
   })
 }
 
-export interface CreateTenantInput {
-  empresa_nome: string
-  nome_fantasia?: string | null
-  cnpj: string
-  email: string
-  telefone?: string | null
-  endereco?: string | null
-  bairro?: string | null
-  cep?: string | null
-  cidade?: string | null
-  estado?: string | null
-  plano?: string | null
-  platform_plan_id?: number | null
-  modo_operacao?: string | null
-  api_plataforma?: string | null
-  api_url?: string | null
-  api_porta?: string | null
-  api_email?: string | null
-  api_senha?: string | null
-  api_token?: string | null
-  api_verify_tls?: number | null
-  admin_nome: string
-  admin_email: string
-  admin_senha: string
-}
+/**
+ * Sai do `createSchema`, e nao de uma lista escrita a mao: a interface anterior
+ * era a copia do meio, e foi por ela que `site` e `dns_rastor` se perderam
+ * mesmo depois de entrarem no schema.
+ */
+export type CreateTenantInput = z.infer<typeof createSchema>
 
 export async function create(input: CreateTenantInput) {
   const exists = await prisma.tenants.findUnique({ where: { cnpj: input.cnpj } })
@@ -222,6 +205,8 @@ export async function create(input: CreateTenantInput) {
     cep: input.cep ?? null,
     cidade: input.cidade ?? null,
     estado: input.estado ?? null,
+    site: input.site ?? null,
+    dns_rastor: input.dns_rastor ?? null,
     plano: input.plano ?? 'basico',
     platform_plan_id: input.platform_plan_id ? BigInt(input.platform_plan_id) : null,
     status: 'ativo' as const,
@@ -257,7 +242,14 @@ export async function create(input: CreateTenantInput) {
   })
 }
 
-const UPDATABLE_FIELDS = [
+/**
+ * O que a EDICAO aceita.
+ *
+ * Exportada para `tenants.campos.test.ts`: campo que a edicao grava e a criacao
+ * nao aceita e um campo que a pessoa preenche no cadastro e perde sem aviso.
+ * Aconteceu duas vezes — `bairro`/`cep`, e depois `site`/`dns_rastor`.
+ */
+export const UPDATABLE_FIELDS = [
   'empresa_nome', 'nome_fantasia', 'cnpj', 'email', 'telefone', 'endereco',
   'bairro', 'cidade', 'estado', 'cep', 'logo', 'plano', 'site', 'dns_rastor',
   'platform_plan_id', 'status', 'modo_operacao',
