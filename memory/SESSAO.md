@@ -4,6 +4,63 @@ description: Estado da conversa, mudancas recentes, proximos passos pendentes. A
 type: project
 ---
 
+# Sessao 2026-09-03 (parte 7) - a 17a verificacao, e o erro que ela pegou de mim
+
+O dono pediu a verificacao de queda brusca de cadastro. Ela entrou — e, no
+mesmo dia, o vigia usou o mecanismo dele para acusar um estrago que EU tinha
+acabado de causar.
+
+## A verificacao
+
+`queda_brusca_de_cadastro`, **critica**, com tabela propria (`censo_de_cadastro`).
+Precisou de tabela porque **estado nao guarda o que existia ontem**: a linha
+apagada nao deixa rastro, e a trilha so registra o que passa pela API.
+
+Decisoes que fazem o alarme valer, todas com teste:
+
+- **Dois limiares (30% E 10 registros).** So percentual acusaria a empresa de 3
+  placas que perdeu 1; so absoluto deixaria passar a de 20 que perdeu 8.
+- **Contra o MAIOR das ultimas 24h**, e nao contra a leitura anterior — senao o
+  alarme dispara uma vez e some (na rodada seguinte 0 contra 0 nao e queda), e
+  dez minutos de alarme numa madrugada nao chegam a ninguem. Assim ele fica
+  visivel um dia e se apaga sozinho.
+- **Apura ANTES de gravar.** Gravando primeiro, o valor novo entra no proprio
+  maximo da janela e a queda para zero e comparada contra zero — cega do jeito
+  exato que ela existe para nao ser. Teste proprio; reprova com a ordem trocada.
+- **Empresa que sumiu do mapa conta como ZERO**, e nao "sem dado" — e o caso
+  mais grave e seria o primeiro a escapar.
+- **`critico`**, ao contrario das outras de volume: ausencia de cadastro nao
+  espera, porque o que recupera sao os backups e eles giram.
+
+## O ERRO QUE EU COMETI, E COMO ELE APARECEU
+
+Restaurar o backup das 09:11 **apagou em silencio uma tabela criada depois
+dele**: `atos_do_sistema`. `DROP DATABASE` + carga do dump nao e "voltar os
+dados" — e trocar o banco inteiro pelo que o dump conhece. O que nasceu depois
+do dump simplesmente deixa de existir, e a tabela vazia nao produz sintoma
+nenhum ate alguem consultar.
+
+**Quem acusou foi o vigia**, com o mecanismo que existe para isso:
+`atos_em_volume_anomalo` voltou `valor: -1` — "a propria verificacao falhou, o
+estado real e desconhecido". Sem esse ramo, a verificacao teria ficado verde por
+NAO TER OLHADO, que e o pior desfecho possivel.
+
+Conferido depois comparando a lista de tabelas do backup de seguranca com a de
+producao: **79 contra 79, e so `atos_do_sistema` faltava**. Devolvida com
+estrutura, indices e sequencia a partir do backup de seguranca.
+
+**Regra que fica:** depois de restaurar um backup, comparar a LISTA DE TABELAS
+com o estado anterior. Contagem de linhas nao pega isto — a tabela que some nao
+tem linha para faltar.
+
+## Estado
+
+17 verificacoes, todas verdes menos o aviso conhecido de 9 faturas com CPF/CNPJ
+ruim. Delta aplicado em producao pelo migrador (nao por `db push`, que
+derrubaria as 14 chaves estrangeiras); 24 FKs conferidas de pe depois.
+
+---
+
 # Sessao 2026-09-03 (parte 6) - a APOLLOSAT ficou sem veiculo, e foi restaurada
 
 Fui verificar o MRR zerado e encontrei outra coisa: **a empresa 2 estava com ZERO
