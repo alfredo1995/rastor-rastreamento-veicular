@@ -88,11 +88,55 @@ Cliente TUTORIAL TRANSPORTES LTDA (44.770.001/0001-90), placa TUT1A23, chip
 tres e a OS-000064 concluida. Mais Operadora VIVO, Modelo ST310U/SUNTECH e
 Tecnologia 4G no cadastro da empresa.
 
+## A data um dia antes: corrigida, e eram SETE telas
+
+O dono mandou corrigir. Nao era replace cego, e a classificacao veio de MEDIR o
+dado em producao — o schema por si nao respondia:
+
+    service_orders.data_agendada   25 de 33 linhas as 00:00:00  -> e um DIA
+    referrals.data_indicacao       3 de 3 com hora (23:04:58)   -> INSTANTE
+    nps_responses.respondido_em    3 de 3 com hora (23:04:57)   -> INSTANTE
+    contracts.expires_at           4 de 4 com hora (22:37:12)   -> INSTANTE
+
+- **`@db.Date` nao e o criterio.** `data_agendada` e `DateTime` sem `@db.Date` e
+  ainda assim guarda um DIA, porque o formulario a pede num `input type=date`.
+  E `proxima_acao` e o oposto: mesmo tipo, mas o input e `datetime-local`, entao
+  a hora foi escolhida e o fuso local e o certo. **O que decide e o INPUT e o
+  dado, nao o tipo da coluna.**
+- **Metade dos 26 pontos estava CERTA** em fuso local. Forcar UTC neles criaria o
+  mesmo defeito no sentido contrario: contrato assinado as 22h de 03/09 em Sao
+  Paulo viraria dia 4.
+- **O pior caso nao era a montagem, era a FATURA**: `invoices.vencimento` passa
+  pelo `CrudPage` e saia um dia antes em Faturas, Despesas, Dashboard e Asaas.
+  Conferido depois: banco `2026-09-06`, tela `06/09/2026`.
+- **No Asaas o MESMO formatador servia os dois casos** (`pix.expira_em` tem hora,
+  `f.vencimento` e um dia). Reuso assim e o que espalha o defeito.
+- **`col.date` do CrudPage tambem servia os dois.** Passou a significar coluna
+  DATE (UTC), e nasceu `col.instante`. `SupportTickets.created_at` migrou para o
+  novo mantendo a saida identica.
+- **Quatro telas ja faziam certo, cada uma com a SUA copia de `dataBr`** — foi
+  por serem copias que as outras sete puderam divergir. Agora e um lugar so, com
+  dois nomes que nao deixam confundir: `dataBr` (dia) e `dataDoInstanteBr`.
+
+**A guarda (`config/data-do-painel.test.ts`), e o erro que eu cometi nela**
+
+- O comportamento IMPORTA o arquivo do painel, e nao copia a regra no teste.
+- A prova de por que o fuso explicito resolve **nao depende do fuso da maquina**:
+  ele entra na afirmacao (`America/Sao_Paulo` -> 02/09). Sem isso a suite passaria
+  verde numa maquina em UTC com o defeito vivo.
+- **A primeira versao da guarda estava errada:** ela cobrava a presenca de
+  `VehicleAssembly` e `Cashflow` na colheita — e a correcao ESVAZIOU esses
+  arquivos (eles chamam `dataBr` agora e nao formatam nada). Corrigida a
+  afirmacao, nao a regra. A licao: colheita se prova pelo que FICOU.
+- Exercitada nas tres direcoes: defeito replantado reprova nomeando arquivo e
+  linha; copia local de `dataBr` reprova; excecao de INSTANTES inventada reprova.
+
+src/config: 84 testes (eram 75). `tsc` limpo. Lint backend no teto (207).
+
 ## Proximo passo pendente
 
-- Decidir sobre a data um dia antes (varredura de `toLocaleDateString` sem
-  `timeZone: 'UTC'` nas colunas DATE).
-- Decidir se o frontend ganha teto de lint, tratando os 32 erros de higiene.
+- Decidir se o frontend ganha teto de lint, tratando os 32 erros de higiene
+  (nenhum e da classe que derruba pagina — conferido).
 
 ---
 
