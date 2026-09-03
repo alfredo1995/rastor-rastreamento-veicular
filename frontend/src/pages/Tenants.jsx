@@ -143,6 +143,23 @@ export default function Tenants() {
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState('')
   const corpoDoModal = useRef(null)
+
+  /**
+   * SAIR DO MODAL SEM SER PELO "Cancelar".
+   *
+   * O padrao deste painel e o modal NAO fechar ao clicar fora, para nao apagar
+   * um formulario preenchido por um clique errado. Aqui a regra foi invertida a
+   * pedido do dono, em 03/09/2026: enquanto o Salvar recusava sem dizer por que,
+   * o Cancelar era a UNICA saida, e a tela dava sensacao de armadilha.
+   *
+   * O preco fica dito: clique fora ou Esc descartam o que estiver preenchido.
+   */
+  useEffect(() => {
+    if (!showModal) return undefined
+    const aoTeclar = (e) => { if (e.key === 'Escape') setShowModal(false) }
+    window.addEventListener('keydown', aoTeclar)
+    return () => window.removeEventListener('keydown', aoTeclar)
+  }, [showModal])
   // Empresa aberta no cadastro completo. O modal de edicao ao lado continua
   // servindo para CRIAR a empresa e para o ajuste rapido; o cadastro completo
   // e onde estao os parametros de todos os modulos.
@@ -515,7 +532,7 @@ export default function Tenants() {
       )}
 
       {showModal && (
-        <div className="ios-modal-overlay">
+        <div className="ios-modal-overlay" onClick={() => setShowModal(false)}>
           <div className="ios-modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 560 }}>
             <div className="ios-modal-header">
               <button className="ios-btn ios-btn-plain" onClick={() => setShowModal(false)}>Cancelar</button>

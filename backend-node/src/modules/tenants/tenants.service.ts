@@ -7,7 +7,7 @@ import { prisma } from '../../config/database.js'
 import { maybeEncrypt, maybeDecrypt } from '../../core/crypto.js'
 import { env } from '../../config/env.js'
 import { errors } from '../../core/response.js'
-import { contem } from '../../core/busca.js'
+import { contem, igual } from '../../core/busca.js'
 
 /**
  * Campos sensiveis cifrados antes de gravar (paridade com PHP).
@@ -190,9 +190,33 @@ export async function show(id: number) {
  */
 export type CreateTenantInput = z.infer<typeof createSchema>
 
-export async function create(input: CreateTenantInput) {
+/**
+ * As razoes para NAO criar a empresa, reunidas.
+ *
+ * Ficam separadas do ato de criar pelo mesmo motivo da comissao de ativacao
+ * (v6.8.26): intercaladas com a criacao, a ultima recusa acabava a trinta
+ * linhas da primeira, e a funcao estourava o teto de complexidade.
+ */
+async function recusarSeJaExiste(input: CreateTenantInput) {
   const exists = await prisma.tenants.findUnique({ where: { cnpj: input.cnpj } })
   if (exists) throw errors.unprocessable('CNPJ ja cadastrado.', { cnpj: ['Este CNPJ ja esta em uso.'] })
+
+  const emailEmUso = await prisma.users.findFirst({
+    where: { email: igual(input.admin_email) },
+    select: { id: true },
+  })
+  if (emailEmUso) {
+    throw errors.unprocessable('E-mail do admin ja esta em uso.', {
+      admin_email: [
+        'Ja existe um usuario com este e-mail. O e-mail do admin e unico em TODO o ' +
+        'sistema, e nao so nesta empresa: escolha outro endereco.',
+      ],
+    })
+  }
+}
+
+export async function create(input: CreateTenantInput) {
+  await recusarSeJaExiste(input)
 
   const tenantData = encryptSensitive({
     empresa_nome: input.empresa_nome,

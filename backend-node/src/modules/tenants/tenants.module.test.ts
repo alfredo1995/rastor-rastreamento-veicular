@@ -259,3 +259,53 @@ describe('credencial da plataforma na edicao da empresa', () => {
     expect(noBanco?.api_senha).toMatch(/^ENC:/)
   })
 })
+
+
+/**
+ * O E-MAIL QUE "JA EXISTE" SEM EXISTIR.
+ *
+ * `users_email_lower_key` e um indice GLOBAL. Sem a conferencia previa, repetir
+ * o e-mail do admin virava violacao crua do banco, traduzida para "Ja existe um
+ * registro com este e-mail." — e o formulario tem DOIS campos de e-mail. Em
+ * 03/09/2026 o dono conferiu o e-mail da EMPRESA, viu que nao existia em lugar
+ * nenhum, e a mensagem continuou dizendo que existia.
+ */
+describe('e-mail do admin ja usado', () => {
+  it('recusa nomeando admin_email, e nao cria empresa nenhuma', async () => {
+    const jaExiste = await prisma.users.findFirst({ select: { email: true } })
+    expect(jaExiste?.email, 'preciso de um usuario existente para o caso').toBeTruthy()
+
+    const nome = 'EMPRESA COM EMAIL REPETIDO'
+    const r = await api.post('/api/admin/tenants', {
+      empresa_nome: nome,
+      cnpj: '98.765.432/0001-98',
+      email: 'contato-que-nao-existe@exemplo.com.br',
+      admin_nome: 'ADMIN QUALQUER',
+      admin_email: jaExiste!.email,
+      admin_senha: 'senha123',
+    }, { token: tokenSuper })
+
+    expect(r.status).toBe(422)
+    // O campo TEM de vir nomeado: e o que faz a tela apontar para o lugar certo.
+    expect(r.json?.errors?.admin_email, 'a recusa nao nomeou admin_email').toBeTruthy()
+    expect(String(r.json.errors.admin_email[0])).toMatch(/TODO o sistema/i)
+
+    const criada = await prisma.tenants.findFirst({ where: { empresa_nome: nome } })
+    expect(criada, 'a empresa foi criada mesmo com o e-mail recusado').toBeNull()
+  })
+
+  it('a comparacao ignora maiusculas — o indice do banco tambem ignora', async () => {
+    const jaExiste = await prisma.users.findFirst({ select: { email: true } })
+    const r = await api.post('/api/admin/tenants', {
+      empresa_nome: 'EMPRESA COM EMAIL EM CAIXA ALTA',
+      cnpj: '98.765.432/0001-79',
+      email: 'outro-contato@exemplo.com.br',
+      admin_nome: 'ADMIN QUALQUER',
+      admin_email: jaExiste!.email.toUpperCase(),
+      admin_senha: 'senha123',
+    }, { token: tokenSuper })
+
+    expect(r.status).toBe(422)
+    expect(r.json?.errors?.admin_email).toBeTruthy()
+  })
+})
