@@ -27,6 +27,7 @@ import { env } from '../config/env.js'
 import { logger } from '../utils/logger.js'
 import { avisarNoTelegram, telegramLigado } from '../observabilidade/telegram.js'
 import { avisarPorEmail, emailLigado } from '../observabilidade/email.js'
+import { atosQueAlcancamOCliente } from '../observabilidade/atos.js'
 import { certificadosVencendo, DIAS_DE_AVISO } from './certificados-de-gateway.js'
 // O criterio de "integracao usavel" vem de la de proposito: ele vive ao lado
 // de quem monta o cliente, e uma segunda copia divergiria no primeiro campo
@@ -261,6 +262,103 @@ export async function contarBloqueioTravadoPelaMetade(escritaTravada: boolean): 
  * dentro, a suite rodaria sempre com o padrao e o caso principal sairia pela
  * porta dos fundos.
  */
+/**
+ * Quantos dias de historico a comparacao olha para tras.
+ *
+ * Catorze, e nao sete: a regua tem passos em D-3, D0, D+1, D+5, D+10, D+15 e
+ * D+20, entao uma janela de uma semana pegaria so parte do ciclo e chamaria de
+ * anomalia o pico normal do dia seguinte.
+ */
+const VOLUME_JANELA_DIAS = 14
+
+/**
+ * Quantas vezes acima do pior dia recente ja e anomalia.
+ *
+ * Tres, e nao dois: dobrar acontece por acaso quando um vencimento cai numa
+ * segunda-feira. Triplicar, nao.
+ */
+const VOLUME_MULTIPLO = 3
+
+/**
+ * Piso, para a comparacao nao disparar com numero pequeno.
+ *
+ * Sem ele, um dia com 1 ato depois de uma semana com 0 seria "infinitas vezes
+ * acima" — e o alarme tocaria toda vez que o sistema fizesse a primeira coisa
+ * depois de um feriado. Dez e o menor numero que ja constrange alguem a olhar.
+ */
+const VOLUME_PISO = 10
+
+/**
+ * Atos que ALCANCARAM O CLIENTE hoje, se forem muito acima do normal recente.
+ *
+ * ─── O estado que isto acusa ──────────────────────────────────────────
+ *
+ * Entre 30/08 e 01/09/2026 sairam 32 cobrancas reais e 24 e-mails sobre um
+ * preco que um script de simulacao tinha inventado. **Ninguem percebeu por
+ * tres dias**, e quem percebeu foi a propria empresa cobrada — que avisou a
+ * base de que aquilo era golpe.
+ *
+ * Nenhuma das quatorze verificacoes existentes podia pegar isso, e o motivo e
+ * estrutural: elas medem estado QUEBRADO, e ali nada estava quebrado. A
+ * emissao funcionou, o gateway aceitou, o e-mail saiu. Era **ato certo sobre
+ * dado errado** — e a unica pista era o VOLUME.
+ *
+ * ─── Por que so o que alcanca o cliente ───────────────────────────────
+ *
+ * Criar mil faturas e reversivel com um UPDATE. Mandar mil e-mails nao se
+ * desfaz. Contar os dois juntos faria o alarme tocar por trabalho interno e
+ * ensinaria a ignora-lo — e ele existe para o dia em que o irreversivel
+ * dispara sozinho.
+ *
+ * ─── Por que comparado, e nao um teto fixo ────────────────────────────
+ *
+ * Um teto fixo ("mais de 50 por dia") estaria errado nos dois sentidos: baixo
+ * demais para uma empresa com mil clientes, alto demais para uma com dez. O
+ * normal de cada instalacao e o que ela mesma fez nos ultimos dias.
+ *
+ * ─── O primeiro dia de verdade vai disparar, e esta certo ─────────────
+ *
+ * Quando a regua for ligada, ela falara com dezenas de clientes num dia depois
+ * de uma semana de zero — e isto vai acusar. Nao e falso positivo: o dia em
+ * que o sistema comeca a falar com a base e exatamente o dia em que alguem
+ * deveria confirmar que era para falar. Dispara uma vez e some.
+ */
+export async function contarAtosEmVolumeAnomalo(alcancam: string[]): Promise<number> {
+  if (alcancam.length === 0) return 0
+  const linhas = await prisma.$queryRaw<Array<{ n: bigint }>>`
+    WITH por_dia AS (
+      SELECT tenant_id,
+             -- criado_em ja e naive em UTC, como toda coluna de data deste
+             -- banco. Um AT TIME ZONE aqui converteria DE NOVO e jogaria o
+             -- corte do dia para outro horario — a armadilha dos tres relogios.
+             criado_em::date AS dia,
+             COUNT(*) AS atos
+        FROM atos_do_sistema
+       WHERE ok = true
+         AND ato = ANY(${alcancam})
+         AND criado_em > (NOW() AT TIME ZONE 'UTC') - (${VOLUME_JANELA_DIAS} || ' days')::interval
+       GROUP BY 1, 2
+    ),
+    hoje AS (
+      SELECT tenant_id, atos FROM por_dia
+       WHERE dia = (NOW() AT TIME ZONE 'UTC')::date
+    ),
+    antes AS (
+      -- O PIOR dia anterior, e nao a media: a media de treze zeros com um pico
+      -- fica perto de zero, e ai qualquer dia normal viraria anomalia.
+      SELECT tenant_id, MAX(atos) AS pico FROM por_dia
+       WHERE dia < (NOW() AT TIME ZONE 'UTC')::date
+       GROUP BY 1
+    )
+    SELECT COUNT(*) AS n
+      FROM hoje h
+      LEFT JOIN antes a ON a.tenant_id = h.tenant_id
+     WHERE h.atos >= ${VOLUME_PISO}
+       AND h.atos > COALESCE(a.pico, 0) * ${VOLUME_MULTIPLO}
+  `
+  return contarUm(Promise.resolve(linhas))
+}
+
 export async function contarSincronizacaoPrometidaEDesligada(posicoesLigado: boolean): Promise<number> {
   // Alguem esta pedindo posicao: a promessa do cadastro esta sendo cumprida.
   if (posicoesLigado) return 0
@@ -832,6 +930,35 @@ const VERIFICACOES: Verificacao[] = [
       `o cliente inadimplente continua com o rastreamento inteiro e o painel diz que foi bloqueado. ` +
       `Ou desligue o passo em Cobranca > Regua, ou ponha TRACKING_SOMENTE_LEITURA=false no .env da VPS ` +
       `e recrie a api — as duas chaves andam juntas.`,
+  },
+  {
+    nome: 'atos_em_volume_anomalo',
+    /**
+     * `aviso`, e a gravidade e uma escolha desconfortavel.
+     *
+     * O que ela acusa ja custou caro, mas ela tambem e a UNICA verificacao do
+     * sistema que pode estar olhando para trabalho legitimo: uma campanha de
+     * cobranca no dia do vencimento e exatamente isto — muitos atos alcancando
+     * clientes de uma vez.
+     *
+     * `critico` obrigaria a explicar o alarme toda vez que a empresa fizesse o
+     * trabalho dela, e em duas semanas ninguem leria mais nenhum dos quinze.
+     * `aviso` diz "olhe isto hoje", que e a acao certa: o dado para decidir
+     * esta em `atos_do_sistema`, e a decisao e de quem conhece o negocio.
+     *
+     * As outras quatorze medem estado QUEBRADO. Esta e a primeira que mede
+     * ato CERTO — e foi a falta dela que deixou 32 cobrancas com preco
+     * inventado passarem tres dias sem ninguem notar.
+     */
+    gravidade: 'aviso',
+    contar: () => contarAtosEmVolumeAnomalo(atosQueAlcancamOCliente()),
+    detalhe: (n) =>
+      `${n} empresa(s) falaram com o cliente hoje muito acima do normal delas — mais de ` +
+      `${VOLUME_MULTIPLO}x o pior dia dos ultimos ${VOLUME_JANELA_DIAS}. Nada esta quebrado: e ato certo ` +
+      `sobre dado possivelmente errado, que foi o que ninguem viu por tres dias em 01/09/2026, quando 32 ` +
+      `cobrancas com preco inventado chegaram a clientes reais. ` +
+      `Confira em Observabilidade, ou em atos_do_sistema: o campo 'ordenante' diz se uma PESSOA pediu ou ` +
+      `se a maquina decidiu sozinha, e 'ato' diz o que saiu. Se foi voce que mandou, ignore.`,
   },
   {
     nome: 'sincronizacao_prometida_e_desligada',
