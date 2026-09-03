@@ -12,6 +12,26 @@ import { describe, it, expect } from 'vitest'
 import { semComentarios } from './sem-comentarios.js'
 
 describe('semComentarios', () => {
+  /**
+   * URL NAO E COMENTARIO.
+   *
+   * `https://` tem barra dupla, e a versao anterior cortava a linha ali:
+   * `fetch('https://viacep.com.br/x')` virava `fetch('https:`. Qualquer guarda
+   * que procure um endereco no codigo ficava cega — foi o que aconteceu com a
+   * guarda da busca de CEP em 03/09/2026, e e por isso que
+   * `portabilidade.test.ts` mantinha uma copia propria desta funcao.
+   */
+  it('nao come o endereco de uma URL', () => {
+    const codigo = "const r = await fetch('https://viacep.com.br/ws/01001000/json/')"
+    expect(semComentarios(codigo)).toContain('viacep.com.br')
+    expect(semComentarios(codigo)).toBe(codigo)
+  })
+
+  it('ainda remove comentario no FIM da linha, que a copia local deixava passar', () => {
+    const codigo = 'const a = 1 // isto e comentario'
+    expect(semComentarios(codigo).trim()).toBe('const a = 1')
+  })
+
   it('remove comentario de linha em arquivo CRLF — o defeito real', () => {
     const crlf = '// chama minhaFuncao(a)\r\nconst x = 1\r\n'
     expect(semComentarios(crlf)).not.toContain('minhaFuncao')

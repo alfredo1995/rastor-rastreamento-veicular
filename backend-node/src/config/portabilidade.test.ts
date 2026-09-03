@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { semComentarios } from '../test-support/sem-comentarios.js'
 
 /**
  * O SISTEMA PRECISA PODER SER INSTALADO OUTRA VEZ, EM OUTRO LUGAR.
@@ -53,10 +54,11 @@ function fontesDeProducao(): string[] {
   )
 }
 
-/** Remove comentarios: explicar o defeito nao pode ser o defeito. */
-function semComentarios(codigo: string): string {
-  return codigo.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
-}
+// `semComentarios` vinha de uma copia local, com regra propria: ela so removia
+// a linha que COMECA com barra dupla. Isso preservava a URL que esta guarda
+// procura — mas deixava passar comentario no fim da linha, e mantinha duas
+// versoes da mesma funcao. A compartilhada passou a poupar `://` em
+// 03/09/2026, entao a copia deixou de ter motivo.
 
 const relativo = (p: string) => path.relative(RAIZ_BACKEND, p).replace(/\\/g, '/')
 

@@ -16,6 +16,7 @@ import {
   actionBtnStyle,
 } from '../utils/formatting'
 import { getStatusBadge, Toast } from '../utils/ui'
+import { buscarEnderecoPorCep, digitosDoCep, mascaraDeCep } from '../utils/cep'
 
 const DRAFT_KEY = 'rastor_client_draft'
 
@@ -432,28 +433,26 @@ export default function Clients() {
 
   // ─── CEP lookup ───
 
+  /**
+   * A busca em si vive em `utils/cep`: o cadastro de EMPRESA passou a precisar
+   * do mesmo comportamento em 03/09/2026, e duas copias divergiriam no primeiro
+   * ajuste. Aqui fica so o que e desta tela — ela tem `complemento`, e a de
+   * empresas nao.
+   */
   async function lookupCep(cep) {
-    const digits = cep.replace(/\D/g, '')
-    if (digits.length !== 8) return
     setLoadingCep(true)
-    try {
-      const res = await fetch(`https://viacep.com.br/ws/${digits}/json/`)
-      if (res.ok) {
-        const data = await res.json()
-        if (!data.erro) {
-          const up = (v) => v ? removeAccents(v).toUpperCase() : ''
-          setFormData(prev => ({
-            ...prev,
-            endereco: up(data.logradouro) || prev.endereco,
-            complemento: up(data.complemento) || prev.complemento,
-            bairro: up(data.bairro) || prev.bairro,
-            cidade: up(data.localidade) || prev.cidade,
-            estado: up(data.uf) || prev.estado,
-          }))
-        }
-      }
-    } catch { /* silently fail */ }
+    const achado = await buscarEnderecoPorCep(cep)
     setLoadingCep(false)
+    if (!achado) return
+
+    setFormData(prev => ({
+      ...prev,
+      endereco: achado.endereco || prev.endereco,
+      complemento: achado.complemento || prev.complemento,
+      bairro: achado.bairro || prev.bairro,
+      cidade: achado.cidade || prev.cidade,
+      estado: achado.estado || prev.estado,
+    }))
   }
 
   // ─── Validate ───
@@ -1022,10 +1021,8 @@ export default function Clients() {
                     {renderInput('cep', 'CEP', {
                       placeholder: '00000-000',
                       onChange: v => {
-                        const digits = v.replace(/\D/g, '').slice(0, 8)
-                        const formatted = digits.length > 5 ? digits.replace(/(\d{5})(\d{0,3})/, '$1-$2') : digits
-                        handleField('cep', formatted)
-                        if (digits.length === 8) lookupCep(digits)
+                        handleField('cep', mascaraDeCep(v))
+                        if (digitosDoCep(v).length === 8) lookupCep(v)
                       },
                       suffix: loadingCep && <div className="ios-spinner" style={{ width: 18, height: 18 }} />,
                     })}

@@ -5,6 +5,7 @@ import useCrud from '../hooks/useCrud'
 import api from '../services/api'
 import { removeAccents, copyToClipboard, MOTIVO_OPTIONS, actionBtnStyle } from '../utils/formatting'
 import { getStatusBadge, Toast } from '../utils/ui'
+import { buscarEnderecoPorCep, digitosDoCep, mascaraDeCep } from '../utils/cep'
 import TableScroller from '../components/TableScroller'
 import CadastroEmpresa from '../components/CadastroEmpresa'
 import AssinaturasDaEmpresa from '../components/AssinaturasDaEmpresa'
@@ -100,7 +101,7 @@ function mensagemDeRecusa(errors, fallback) {
  * ombro e visível em qualquer print — foi assim que uma chave de produção
  * acabou num screenshot. Campo de segredo se digita mascarado.
  */
-function CampoDaEmpresa({ field, valor, definido, aoMudar }) {
+function CampoDaEmpresa({ field, valor, definido, aoMudar, sufixo }) {
   if (field.type === 'select') {
     return (
       <div className="ios-form-row">
@@ -129,6 +130,7 @@ function CampoDaEmpresa({ field, valor, definido, aoMudar }) {
         required={field.required}
         style={field.upper ? { textTransform: 'uppercase' } : undefined}
       />
+      {sufixo}
     </div>
   )
 }
@@ -143,6 +145,37 @@ export default function Tenants() {
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState('')
   const corpoDoModal = useRef(null)
+  const [buscandoCep, setBuscandoCep] = useState(false)
+
+  /**
+   * O CEP preenche logradouro, bairro, cidade e UF.
+   *
+   * A busca dispara no OITAVO digito, e nao a cada tecla: antes disso o CEP nao
+   * identifica endereco nenhum, e consultar a cada letra seria oito chamadas
+   * para uma resposta so.
+   *
+   * O que vem do ViaCEP NAO sobrescreve o que ja estava preenchido — quem
+   * digitou o bairro a mao provavelmente sabe de algo que o CEP generico de
+   * cidade nao sabe. So preenche campo vazio.
+   */
+  async function aoMudarCep(valor) {
+    const digitos = digitosDoCep(valor)
+    handleField('cep', mascaraDeCep(valor))
+    if (digitos.length !== 8) return
+
+    setBuscandoCep(true)
+    const achado = await buscarEnderecoPorCep(digitos)
+    setBuscandoCep(false)
+    if (!achado) return
+
+    setFormData(prev => ({
+      ...prev,
+      endereco: prev.endereco || achado.endereco,
+      bairro: prev.bairro || achado.bairro,
+      cidade: prev.cidade || achado.cidade,
+      estado: prev.estado || achado.estado,
+    }))
+  }
 
   /**
    * SAIR DO MODAL SEM SER PELO "Cancelar".
@@ -561,6 +594,11 @@ export default function Tenants() {
                   { key: 'cnpj', label: 'CNPJ', required: true },
                   { key: 'email', label: 'Email', type: 'email', required: true },
                   { key: 'telefone', label: 'Telefone' },
+                  // O CEP vem ANTES do resto do endereco de proposito: e ele
+                  // que preenche os outros quatro.
+                  { key: 'cep', label: 'CEP', placeholder: '00000-000' },
+                  { key: 'endereco', label: 'Logradouro', upper: true, placeholder: 'Rua, Avenida...' },
+                  { key: 'bairro', label: 'Bairro', upper: true },
                   { key: 'cidade', label: 'Cidade', upper: true },
                   { key: 'estado', label: 'UF', upper: true },
                   { key: 'site', label: 'Site da Empresa', type: 'url', placeholder: 'https://www.empresa.com.br' },
@@ -571,7 +609,10 @@ export default function Tenants() {
                     field={field}
                     valor={formData[field.key]}
                     definido={formData[`${field.key}_definido`]}
-                    aoMudar={v => handleField(field.key, v)}
+                    aoMudar={v => (field.key === 'cep' ? aoMudarCep(v) : handleField(field.key, v))}
+                    sufixo={field.key === 'cep' && buscandoCep
+                      ? <div className="ios-spinner" style={{ width: 18, height: 18 }} />
+                      : null}
                   />
                 ))}
               </div>

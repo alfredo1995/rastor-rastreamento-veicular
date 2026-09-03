@@ -19,17 +19,13 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import api from '../services/api'
 import { Toast } from '../utils/ui'
 import { removeAccents, formatCpfCnpj, formatPhone } from '../utils/formatting'
-
-function formatCEP(v) {
-  const n = String(v || '').replace(/\D/g, '').slice(0, 8)
-  return n.length > 5 ? n.replace(/(\d{5})(\d+)/, '$1-$2') : n
-}
+import { buscarEnderecoPorCep, mascaraDeCep } from '../utils/cep'
 
 function aplicarMascara(mascara, valor) {
   if (!mascara) return valor
   if (mascara === 'cnpj' || mascara === 'cpf') return formatCpfCnpj(valor)
   if (mascara === 'telefone') return formatPhone(valor)
-  if (mascara === 'cep') return formatCEP(valor)
+  if (mascara === 'cep') return mascaraDeCep(valor)
   return valor
 }
 
@@ -117,24 +113,27 @@ export default function CadastroEmpresa({ tenantId = null, titulo = 'Cadastro da
     }
   }
 
+  /**
+   * A busca vive em `utils/cep`. Esta era a TERCEIRA copia da mesma consulta no
+   * painel, e a unica que gravava o endereco COM acento e em caixa mista —
+   * enquanto Clientes e Empresas gravam em maiusculas sem acento. Mesmo campo,
+   * dois formatos, conforme a tela por onde a empresa foi cadastrada.
+   *
+   * Ela ficou escondida ate 03/09/2026 porque o removedor de comentarios das
+   * guardas apagava a URL antes de procurar por ela.
+   */
   async function buscarCep() {
-    const cep = String(valorDe('cep') || '').replace(/\D/g, '')
-    if (cep.length !== 8) return
-    try {
-      const r = await fetch(`https://viacep.com.br/ws/${cep}/json/`)
-      const d = await r.json()
-      if (d.erro) return
-      setRascunho((s) => ({
-        ...s,
-        endereco: d.logradouro || s.endereco || valorDe('endereco'),
-        bairro: d.bairro || s.bairro || valorDe('bairro'),
-        cidade: d.localidade || s.cidade || valorDe('cidade'),
-        estado: d.uf || s.estado || valorDe('estado'),
-      }))
-      avisar('Endereço preenchido pelo CEP.')
-    } catch {
-      // Consulta de CEP e conveniencia: falhando, o operador digita.
-    }
+    const achado = await buscarEnderecoPorCep(valorDe('cep'))
+    if (!achado) return
+
+    setRascunho((s) => ({
+      ...s,
+      endereco: achado.endereco || s.endereco || valorDe('endereco'),
+      bairro: achado.bairro || s.bairro || valorDe('bairro'),
+      cidade: achado.cidade || s.cidade || valorDe('cidade'),
+      estado: achado.estado || s.estado || valorDe('estado'),
+    }))
+    avisar('Endereço preenchido pelo CEP.')
   }
 
   async function buscarCnpj() {

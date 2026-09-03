@@ -39,7 +39,18 @@ export function semComentarios(codigo: string): string {
     // Sem isto, tudo abaixo e decorativo em arquivo CRLF.
     .replace(/\r\n?/g, '\n')
     .replace(/\/\*[\s\S]*?\*\//g, ' ')
-    .replace(/\/\/[^\n]*/g, '')
+    // A barra dupla PRECEDIDA DE DOIS-PONTOS nao e comentario, e sim o esquema
+    // de uma URL. Sem essa ressalva, `fetch('https://viacep.com.br/...')` virava
+    // `fetch('https:` — e QUALQUER guarda que procure um endereco no codigo
+    // ficava cega, porque o endereco era apagado antes de ser procurado.
+    //
+    // Medido em 03/09/2026, ao escrever a guarda da busca de CEP: ela varreu o
+    // painel inteiro e nao achou uma unica chamada ao ViaCEP que estava a tres
+    // linhas de distancia. `portabilidade.test.ts` mantinha uma copia PROPRIA
+    // desta funcao justamente porque a de ca comia o dominio que ela procura —
+    // e a copia tinha o defeito simetrico: so removia a linha que COMECA com
+    // barra dupla, deixando passar comentario no fim da linha.
+    .replace(/(?<!:)\/\/[^\n]*/g, '')
 }
 
 /** Le um arquivo do projeto e devolve o codigo sem comentarios. */
