@@ -4,6 +4,80 @@ description: Estado da conversa, mudancas recentes, proximos passos pendentes. A
 type: project
 ---
 
+# Sessao 2026-09-03 (parte 6) - a APOLLOSAT ficou sem veiculo, e foi restaurada
+
+Fui verificar o MRR zerado e encontrei outra coisa: **a empresa 2 estava com ZERO
+veiculos**, com os 403 rastreadores devolvidos ao estoque e os 111 clientes
+intactos.
+
+## Como datei o evento sem ter log da exclusao
+
+A trilha de auditoria nao tinha NENHUMA exclusao de veiculo — e o unico codigo
+que apaga veiculo e a rota `DELETE /vehicles/:id`, que passaria por ela. Entao
+nao foi pela aplicacao.
+
+O que datou foi o `updated_at` dos RASTREADORES: **399 deles atualizados no
+mesmo minuto, 2026-09-03 09:11 (Sao Paulo)**. E ha um backup manual
+`rastor-pg-20260903-091116` — fora do horario automatico das 03:15 — feito
+naquele minuto. Backup manual seguido de operacao destrutiva e assinatura de ato
+humano, e nao de worker.
+
+**Nao fui eu:** minha sessao comecou por volta das 11:00, e tudo que rodei contra
+producao foi SELECT. O dono confirmou que tambem nao foi ele. **Continua sem
+autor conhecido** — quem tem SSH alcanca o banco (`127.0.0.1:5433`, fechado para
+fora).
+
+## A restauracao
+
+1. **Backup de seguranca ANTES** (`rastor-pg-ANTES-DA-RESTAURACAO-...`), que e o
+   que torna a operacao reversivel — sem ele nao se mexe.
+2. Backup das 09:11 carregado num banco SEPARADO (`rastor_09h11`) primeiro, para
+   conferir o conteudo e as colisoes de id sem tocar em producao. **Ids nao
+   colidiam**: veiculos 1..403 no backup contra 410..683 em producao.
+3. API parada, conexoes encerradas, `DROP DATABASE` + carga, API de volta.
+4. Conferido depois: 403 veiculos e 403 montagens na empresa 2, **zero montagem
+   orfa**, 24 chaves estrangeiras, 14 indices unicos, e todas as sequencias de id
+   A FRENTE do maior id (sequencia atrasada e o defeito classico pos-restauracao:
+   o proximo cadastro colide).
+
+## O que a restauracao CUSTOU, e que estava medido antes
+
+Tudo que nasceu depois das 09:11: **2 empresas** (61 REST LTDA, 62 ALFREDO
+TESTER TESTER), 2 usuarios admin, 2 clientes, 1 veiculo, 1 plano, 1 OS. Era
+material de teste do proprio dia de depuracao, e esta tudo no backup de
+seguranca.
+
+## O que a restauracao NAO devolveu
+
+**O backup das 09:11 tambem nao tinha `plan_vehicle` para a empresa 2.** As 393
+placas precificadas na v6.8.36 ja estavam perdidas ANTES das 09:11 — provavelmente
+desde o episodio de 31/08 em que a suite rodou contra producao. Entao a APOLLOSAT
+voltou com as placas, e sem preco nelas.
+
+## O MRR, que era a pergunta original
+
+`reports.routes.ts` soma `clients.valor_mensal` e **nao le `plan_vehicle`** —
+enquanto o preco mora na placa desde a v6.8.29/36. Medido:
+
+    RASTOR Demo    painel R$ 0,00   placas R$ 1.407,60 (24)
+    Rastreia Sul   painel R$ 0,00   placas R$   429,40 (6)
+    Guardiao       painel R$ 0,00   placas R$ 1.138,20 (18)
+    Frota Segura   painel R$ 0,00   placas R$ 3.198,90 (61)
+
+E nao e so o MRR: **ARR e `mrr * 12` e ARPU e `mrr / clientes`** — os tres saem
+do mesmo numero errado. Nao corrigido: muda o numero do painel, e a regra certa e
+somar o que a FATURA cobra (plano da placa, mais o valor do cliente so para quem
+nao tem placa precificada, senao conta duas vezes).
+
+## A licao que fica
+
+**Nenhuma das 16 verificacoes do vigia acusou uma empresa perder 403 veiculos.**
+`rastreador_instalado_sem_veiculo` ficou verde porque os aparelhos foram
+devolvidos ao ESTOQUE junto — o estado ficou coerente, e so o VOLUME denunciava.
+Falta uma verificacao de queda brusca de cadastro.
+
+---
+
 # Sessao 2026-09-03 (parte 5) - o CEP entrou, e revelou tres copias da mesma busca
 
 Pedido: a tela de Nova Empresa nao tinha CEP; preencher o CEP deve preencher o
