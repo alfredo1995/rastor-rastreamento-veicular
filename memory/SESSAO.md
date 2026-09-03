@@ -4,6 +4,43 @@ description: Estado da conversa, mudancas recentes, proximos passos pendentes. A
 type: project
 ---
 
+# Sessao 2026-09-03 (parte 8) - recuperar UMA empresa sem desfazer o resto
+
+A restauracao das 15:23 devolveu a APOLLOSAT e levou junto a empresa de teste
+que o dono tinha criado a tarde (62 · ALFREDO TESTER TESTER) com o cliente dela.
+Ele pediu de volta so essa — sem desfazer nada do que veio depois.
+
+## O roteiro, que vale para qualquer recuperacao pontual
+
+1. **Carregar o backup num banco SEPARADO** (`rastor_antes`), nunca por cima.
+2. **Levantar o que pertence a empresa**, varrendo `information_schema` por
+   tabelas com coluna `tenant_id` — e nao por uma lista escrita a mao, que
+   esquece justamente a tabela que ninguem lembra. Eram 8: `tenants`, `users`,
+   `plans`, `tenant_settings`, `tenant_parametros`, `clients`,
+   `client_status_history` e 9 linhas de `trilha_de_auditoria`.
+3. **Conferir COLISAO DE ID** antes de copiar: os ids do backup (tenant 62,
+   user 21, client 201, trilha 1431..1439) tinham de estar acima do que
+   producao ja usa. Estavam.
+4. **Conferir que as COLUNAS batem** nas duas pontas — schema que divergiu faz
+   o `COPY` embaralhar valor de coluna sem dar erro.
+5. **Copiar na ordem das chaves estrangeiras**: empresa, usuario, plano,
+   configuracoes, cliente, historico, trilha.
+6. **`setval` nas sequencias.** Inserir com id EXPLICITO nao move a sequencia:
+   sem isto o proximo cadastro pede um id ja ocupado e e recusado. Foi o mesmo
+   cuidado da restauracao completa, e aqui e obrigatorio porque os ids vieram
+   de fora.
+7. **Conferir orfaos** — e saber que o super admin aparece como "orfao" por
+   desenho, porque `tenant_id` dele e NULO.
+
+## A licao
+
+**Restaurar tudo e recuperar uma parte sao operacoes diferentes.** A primeira e
+"volte no tempo" e custa tudo que veio depois; a segunda e cirurgica e nao
+custa nada — mas exige o banco separado, a checagem de colisao e o `setval`.
+Ter feito o backup de seguranca ANTES foi o que deixou a segunda existir.
+
+---
+
 # Sessao 2026-09-03 (parte 7) - a 17a verificacao, e o erro que ela pegou de mim
 
 O dono pediu a verificacao de queda brusca de cadastro. Ela entrou — e, no
