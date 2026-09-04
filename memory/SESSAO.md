@@ -4,6 +4,73 @@ description: Estado da conversa, mudancas recentes, proximos passos pendentes. A
 type: project
 ---
 
+# Sessao 2026-09-04 - o alarme que nunca zerava, e por que ele desligava os outros
+
+O dono mandou um print do Telegram: `RASTOR com problema em vmi3454311 -
+posicoes paradas ha 9657 min`, repetido de cinco em cinco minutos. O pedido foi
+"fica estourando sem sentido".
+
+## O que a medicao mostrou, antes de mexer
+
+- `last_positions` com **zero linhas**; **zero** empresas em modo `api`; zero
+  veiculos, zero clientes. Nao havia nada para rastrear — a base foi zerada em
+  04/09 por decisao do dono.
+- O log do vigia tinha **2.019 mensagens** de problema, a primeira em 20/08.
+  Os numeros crescentes (9657, 9662, 9667...) eram a idade da ultima posicao de
+  28/08; as 83 ultimas, ja com `99999`, sao a tabela vazia.
+- **O relogio do log e Sao Paulo, e o do cron e Berlim.** O `.env` traz
+  `TZ=America/Sao_Paulo` e o script faz `set -a; . ./.env`, entao o `date` de
+  dentro dele sai em BRT. Foram alguns minutos achando que o vigia tinha parado
+  as 10:05 quando eram 15:05 CEST — a armadilha de
+  [[tres-relogios-vps-app-banco]], desta vez pela variavel exportada.
+
+## Os dois defeitos, e o segundo e o que importa
+
+1. **`COALESCE(..., 99999)` sobre a tabela inteira** dava a "nao ha nada para
+   chegar" a mesma cara de "parou de chegar". A pergunta certa ja existia do
+   outro lado: `workers/vigia.ts` so conta empresa em modo `api`, ativa, com
+   veiculo ativo. Nao foi regra nova — foi a regra ja decidida aplicada onde
+   faltava, nos DOIS dialetos.
+
+2. **O webhook repetia a cada rodada.** Esse e o defeito de verdade: quem recebe
+   a mesma linha de 5 em 5 minutos para de ler as outras cinco verificacoes,
+   inclusive a que aparecer no meio da enxurrada dizendo que o banco caiu.
+
+## O que ficou provado, e como
+
+- **Consulta**, num schema de rascunho com os seis casos que ela precisa
+  separar (fresca, de 5 dias, muda, manual, suspensa, sem veiculo ativo):
+  devolve `1|1`. Sobre os dados de hoje, a velha devolve `99999` e a nova `0|0`.
+- **Supressao**, na propria VPS com o webhook desviado para um ouvinte local:
+  **14 rodadas, 3 envios** (problema novo, lembrete apos 7h, conjunto alterado).
+  O "voltou ao normal" foi exercitado a parte, e depois em producao — o estado
+  foi semeado com uma assinatura falsa para que a primeira rodada limpa
+  avisasse pelo canal de verdade.
+- **Guarda** (`config/alarme-que-nunca-zera.test.ts`, 11 testes): `vigia.sh` nao
+  tinha teste nenhum. Reprova 9 dos 11 contra o arquivo antigo.
+
+## Detalhes que custaram tempo
+
+- **`git archive` nao foi usado no deploy**: so o `scripts/vigia.sh` foi
+  copiado, porque outras pessoas publicam na mesma VPS.
+- A guarda remove **so a linha inteira** de comentario. `${#PROBLEMAS[@]}` e
+  `%{http_code}` tem `#` no meio de codigo vivo, e o comentario do arquivo cita
+  a consulta velha de proposito — guarda que acusa a propria documentacao acaba
+  desligada por barulho.
+- **Heredoc grande pelo Bash tool falhou duas vezes** com "unexpected EOF"; o
+  arquivo de teste saiu pelo Write, e as edicoes do shell por script Python.
+  Atencao ao `\n` dentro de `$'...'`: passando por Python vira quebra literal —
+  o bash aceita, mas o arquivo fica ilegivel e fora do estilo do resto.
+
+## O que NAO foi feito, e por que
+
+- **Nao houve "desligar a verificacao".** Ela continua, e passa a acusar um caso
+  que nem o vigia de dentro ve: empresa que deveria reportar e nao tem NENHUMA
+  linha gravada (`mudas`).
+- **Nada foi ligado nem religado** na plataforma. A credencial da TrackMax segue
+  como estava; o silencio de posicoes hoje e consequencia da base vazia, e nao
+  um item a resolver.
+
 # Sessao 2026-09-03 (parte 8) - recuperar UMA empresa sem desfazer o resto
 
 A restauracao das 15:23 devolveu a APOLLOSAT e levou junto a empresa de teste
