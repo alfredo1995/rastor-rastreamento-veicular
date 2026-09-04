@@ -423,6 +423,91 @@ exercitariam a mesma tela tres vezes.
 
 ## Historico de Versoes
 
+### v6.8.42 (2026-09-04) - Tabela vazia nao e posicao parada, e o aviso parou de se repetir
+
+O vigia do host mandava, a cada 5 minutos, `posicoes paradas ha 99999 min`.
+Medido antes de mexer: **`last_positions` com ZERO linhas, ZERO empresas em
+modo `api`, zero veiculos** — o alarme cobrava posicao de um sistema em que
+nenhuma posicao poderia existir. Sao ~2.000 mensagens identicas no Telegram.
+
+**1. O `COALESCE(..., 99999)` DAVA A "NAO HA NADA" A CARA DE "PAROU DE CHEGAR"**
+
+- A consulta media a tabela INTEIRA, sem perguntar de quem era a posicao:
+
+      SELECT COALESCE(EXTRACT(... MAX(updated_at)) / 60, 99999) FROM last_positions
+
+  Tabela vazia virava "parado ha 69 dias". Sao fatos diferentes: um e defeito,
+  o outro nao e. E o irmao exato do que a v6.8.37 corrigiu no `sync-cadastros`
+  — **"nao veio" e "veio vazio" nao podem produzir o mesmo resultado**.
+
+- **A pergunta certa ja existia no proprio projeto, do outro lado.** O vigia de
+  DENTRO (`workers/vigia.ts`, `posicoes_paradas`) so conta empresa em modo
+  `api`, ativa, com veiculo ativo — modo manual nao tem plataforma alimentando
+  nada, e empresa suspensa sai da sincronizacao de proposito. O de FORA nunca
+  perguntou. Nao foi regra inventada: foi a regra ja decidida, aplicada onde
+  faltava. Os dois vigias continuam existindo e nao e duplicidade — o de dentro
+  cai junto com a API, e e quando a API cai que alguem precisa saber.
+
+- **`mudas` entrou como contagem PROPRIA, e nao somada a `paradas`.** Empresa
+  que deveria reportar e nao tem NENHUMA linha gravada e o caso grave: ou a
+  sincronizacao nunca escreveu, ou a tabela foi esvaziada. Somar esconderia
+  isso dentro de um numero com cara de rotina. **O vigia de dentro nao ve este
+  caso** — ele exige `EXISTS` em `last_positions` para contar a empresa.
+
+- **Consulta ensaiada num schema de rascunho**, com os seis casos lado a lado:
+  posicao fresca, posicao de 5 dias, empresa muda, modo manual, empresa
+  suspensa e empresa sem veiculo ativo. Devolve `1|1`. Sobre os dados de hoje,
+  a consulta velha devolve `99999` (o alarme falso) e a nova devolve `0|0`.
+
+- Os DOIS dialetos foram corrigidos. Consertar so o postgres deixaria o alarme
+  falso vivo do outro lado do `DB_PROVIDER`.
+
+**2. O AVISO SE REPETIA A CADA RODADA, E ISSO DESLIGA OS OUTROS CINCO**
+
+- O prejuizo nao e o incomodo. Quem recebe a mesma linha de cinco em cinco
+  minutos para de ler TODAS as outras verificacoes — inclusive a que aparecer
+  no meio da enxurrada dizendo que o banco caiu. **Alarme falso nao adiciona
+  ruido: ele desliga o alarme verdadeiro.**
+
+- O webhook passou a sair quando o CONJUNTO de problemas MUDA. Com dois
+  complementos, sem os quais a economia viraria cegueira — que e um defeito
+  pior, porque a enxurrada pelo menos e visivel:
+  - **lembrete** a cada `ALERTA_REPETIR_H` horas (padrao 6) enquanto durar,
+    senao "nao chegou mensagem" passaria a significar tanto "esta tudo bem"
+    quanto "esta quebrado ha uma semana";
+  - **VOLTOU AO NORMAL**, que nao existia: o fim do problema era silencioso, e
+    silencio ja era o estado normal.
+
+- **O journal e o log recebem TODA rodada, como antes.** So o destino externo e
+  poupado — a evidencia local continua completa.
+
+- **Falha do arquivo de estado volta ao comportamento antigo** (manda sempre):
+  barulho a mais, e nao aviso a menos.
+
+- **Ensaiado de ponta a ponta na VPS, com o webhook desviado para um ouvinte
+  local**: 14 rodadas, **3 envios** (problema novo, lembrete apos 7h, e conjunto
+  alterado) contra 14 antes. O "voltou ao normal" foi exercitado a parte.
+
+**A GUARDA, E A PROVA DE QUE ELA ENXERGA**
+
+- `config/alarme-que-nunca-zera.test.ts`, 11 testes. **`scripts/vigia.sh` nao
+  tinha teste nenhum** — um script que roda no cron do host, so falha em
+  producao, e a cada cinco minutos.
+
+- Ela remove **so a linha inteira** de comentario, e nao "do `#` ate o fim da
+  linha": `${#PROBLEMAS[@]}` e `%{http_code}` tem `#` no meio de codigo vivo, e
+  o comentario do arquivo CITA a consulta velha para preservar o motivo —
+  guarda que acusa a propria documentacao acaba desligada por barulho.
+
+- Afirma sobre a COLHEITA antes do resultado, e o teste do `99999` afirma que
+  ha o que olhar dentro dele proprio: era o unico que poderia dar verde por
+  bloco vazio.
+
+- Exercitada contra o arquivo antigo, restaurado do git: **9 dos 11 reprovam**.
+
+- Suite dos guardas de `config/` sem banco: 37 testes, verde. Lint: 0 erros,
+  206 avisos (um abaixo do teto). `tsc --noEmit` limpo.
+
 ### v6.8.41 (2026-08-31) - Pular a fatura impossivel resolve o desperdicio, e nao avisa ninguem
 
 A v6.8.39 fez a emissao parar de gastar requisicao com as oito faturas que o
