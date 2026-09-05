@@ -23,6 +23,7 @@ import path from 'node:path'
 import fs from 'node:fs'
 import { env } from '../../config/env.js'
 import { errors } from '../../core/response.js'
+import { formatoRealDaImagem } from '../../core/imagem.js'
 
 export const ORDENS_DIR = path.join(env.UPLOADS_DIR, 'ordens')
 fs.mkdirSync(ORDENS_DIR, { recursive: true })
@@ -78,7 +79,29 @@ export function gravarArquivo(
   tipo: 'foto' | 'assinatura',
   file: ArquivoRecebido
 ): string {
-  const ext = MIME_PERMITIDO[file.mimetype] ?? '.bin'
+  /**
+   * A EXTENSAO SAI DO CONTEUDO, e nao do que o cliente declarou.
+   *
+   * `MIME_PERMITIDO[file.mimetype]` e a declaracao de quem envia: o
+   * `fileFilter` do multer confere o cabecalho do form-data, que qualquer
+   * cliente escreve a mao. Como a extensao gravada aqui e o que decide o
+   * `Content-Type` com que o arquivo volta em
+   * `GET /service-orders/:id/photos/:photoId`, acreditar nela deixava quem
+   * envia escolher como o proprio conteudo seria servido depois.
+   *
+   * A conferencia por magic bytes ja existia no upload de LOGO desde que o SVG
+   * saiu da lista, e nao aqui — onde estao a foto que mostra ONDE o rastreador
+   * foi escondido e a assinatura que tem valor de prova. Agora e a mesma regra
+   * nos dois lados (core/imagem.ts).
+   *
+   * O `.bin` que existia como ultimo galho tambem morreu: gravar conteudo
+   * desconhecido com nome de anexo e pior que recusar, porque a linha do banco
+   * passa a prometer uma prova que ninguem consegue abrir.
+   */
+  const ext = formatoRealDaImagem(file.buffer)
+  if (!ext) {
+    throw errors.unprocessable('O arquivo enviado nao e uma imagem PNG, JPG ou WebP.')
+  }
   const nome = `${tenantId}-${orderId}-${tipo}-${crypto.randomBytes(6).toString('hex')}${ext}`
   fs.writeFileSync(path.join(ORDENS_DIR, nome), file.buffer)
   return `/uploads/ordens/${nome}`

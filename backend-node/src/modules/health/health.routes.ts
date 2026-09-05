@@ -3,6 +3,7 @@ import { prisma } from '../../config/database.js'
 import { env } from '../../config/env.js'
 import { logger } from '../../utils/logger.js'
 import { vigiar } from '../../workers/vigia.js'
+import { constantTimeEquals } from '../../core/crypto.js'
 
 export const healthRouter = Router()
 
@@ -50,7 +51,11 @@ healthRouter.get('/health', async (_req, res) => {
 healthRouter.get('/health/vigia', async (req, res) => {
   const segredo = env.VIGIA_TOKEN
   const enviado = req.header('x-vigia-token')
-  if (!segredo || enviado !== segredo) {
+  // Comparacao em tempo constante, como a do webhook de pagamento. `!==` sai
+  // no primeiro byte diferente, e o tempo da resposta passa a contar quantos
+  // caracteres do segredo estao certos — o mesmo `constantTimeEquals` ja
+  // existe no projeto e nao custa nada aqui.
+  if (!segredo || !enviado || !constantTimeEquals(enviado, segredo)) {
     res.status(404).json({ success: false, message: 'Nao encontrado' })
     return
   }
@@ -111,6 +116,12 @@ healthRouter.get('/', (_req, res) => {
     app: 'RASTOR API',
     version: '6.0.0-node',
     status: 'online',
-    runtime: `node ${process.version}`,
+    // A VERSAO EXATA DO NODE saiu daqui em 05/09/2026. Esta rota e publica e
+    // nao exige nada: ela entregava `node v22.x.y` a quem perguntasse, que e o
+    // primeiro dado que se procura para casar o servidor com uma CVE conhecida
+    // do runtime. Nao impede ataque nenhum sozinho — so para de fazer o
+    // trabalho de reconhecimento por quem tenta. Quem opera ve a versao cheia
+    // pelo log de inicializacao e por `docker compose exec api node -v`.
+    runtime: 'node',
   })
 })

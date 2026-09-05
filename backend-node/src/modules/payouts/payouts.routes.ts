@@ -453,8 +453,19 @@ const updateSchema = z.object({
   status: z.enum(['pendente', 'parcial', 'pago', 'cancelado']).optional(),
   forma_pagamento: z.string().max(30).optional().nullable(),
   ciclo: z.string().max(20).optional(),
-  comprovante_url: z.string().max(500).optional().nullable(),
-  nf_url: z.string().max(500).optional().nullable(),
+  // `comprovante_url` e `nf_url` SAIRAM daqui em 05/09/2026, e nao por
+  // arrumacao: elas eram texto livre vindo do cliente, e e delas que
+  // `baixarAnexo` tira o arquivo a entregar. Um admin podia gravar no PROPRIO
+  // fechamento o nome de um anexo de OUTRA empresa e baixa-lo por
+  // `GET /payouts/:id/comprovante` — a checagem de tenant do download confere
+  // a quem pertence o FECHAMENTO, e o fechamento era dele mesmo.
+  //
+  // Quem escreve as duas colunas passa a ser so o upload
+  // (`POST /payouts/:id/upload-comprovante` e `.../upload-nf`), que gera o
+  // nome e ja sabe de quem e. Nenhuma tela mandava esses campos no PUT
+  // (conferido no painel e no app), e o zod descarta chave desconhecida em
+  // vez de recusar — cliente antigo que insista nao quebra, so nao decide
+  // mais qual arquivo o servidor entrega.
   observacao: z.string().optional().nullable(),
   data_pagamento: z.string().optional().nullable(),
 })
@@ -473,8 +484,6 @@ payoutsRouter.put('/payouts/:id', async (req, res, next) => {
     if ('status' in input) data.status = input.status
     if ('forma_pagamento' in input) data.forma_pagamento = input.forma_pagamento
     if ('ciclo' in input && input.ciclo !== undefined) data.ciclo = input.ciclo
-    if ('comprovante_url' in input) data.comprovante_url = input.comprovante_url
-    if ('nf_url' in input) data.nf_url = input.nf_url
     if ('observacao' in input) data.observacao = input.observacao
     if ('data_pagamento' in input && input.data_pagamento) data.data_pagamento = new Date(input.data_pagamento)
 
@@ -586,6 +595,18 @@ async function baixarAnexo(
 
   const nome = nomeDeArquivoSeguro(kind === 'comprovante' ? payout.comprovante_url : payout.nf_url)
   if (!nome) throw errors.notFound('Anexo nao encontrado.')
+
+  // O ARQUIVO tambem tem de ser desta empresa, e nao so o fechamento.
+  //
+  // `handleUpload` nomeia sempre `<tenant>-<payout>-<tipo>-<aleatorio>.<ext>`,
+  // entao o dono esta no proprio nome. A conferencia acima olha de quem e o
+  // FECHAMENTO; enquanto o valor da coluna pudesse vir do corpo do PUT, apontar
+  // o proprio fechamento para o anexo de outra empresa passava por ela inteira.
+  // O campo saiu do PUT em 05/09/2026 — isto aqui e o que fecha as linhas que
+  // ja estivessem gravadas, e vale para qualquer caminho futuro de escrita.
+  if (!nome.startsWith(`${tenantId}-`)) {
+    throw errors.notFound('Anexo nao encontrado.')
+  }
 
   const caminho = path.join(PAYOUTS_DIR, nome)
   if (!caminho.startsWith(PAYOUTS_DIR) || !fs.existsSync(caminho)) {

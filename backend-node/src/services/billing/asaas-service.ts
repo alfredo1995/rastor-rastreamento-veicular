@@ -1,5 +1,6 @@
 import { request } from 'undici'
 import { urlPublica } from '../../core/url-publica.js'
+import { exigirDestinoPermitido } from '../destino-permitido.js'
 
 /**
  * Cliente da API do Asaas (v3) — cobranca, clientes, PIX e saldo.
@@ -144,8 +145,45 @@ export class AsaasService {
     body?: unknown,
     timeoutSec = 30
   ): Promise<AsaasResult<T>> {
+    const alvo = this.baseUrl + endpoint
+
+    /**
+     * PARA ONDE esta chamada vai, conferido antes de sair.
+     *
+     * ─── O buraco que isto fecha ──────────────────────────────────────
+     * `services/destino-permitido.ts` existe para que nenhuma URL vinda do
+     * BANCO alcance a rede interna. Toda saida do sistema passa por
+     * `httpRequest`, que o chama — menos esta classe, que fala com o undici
+     * direto desde que foi escrita.
+     *
+     * E a base dela NAO e constante: o construtor aceita a URL cadastrada pela
+     * empresa (`tenants.integ_billing_url` e `tenant_integrations.url`), que um
+     * admin de QUALQUER empresa edita pela tela de Integracoes. Bastava gravar
+     * `http://rastor-pg:5432` ou `http://169.254.169.254/latest/meta-data/` e
+     * clicar em "Testar": a API abria a conexao de dentro da rede do compose e
+     * devolvia o resultado na mensagem do teste — recusou, demorou ou
+     * respondeu isto. O endereco de metadados da nuvem e o caso classico,
+     * porque responde sem autenticacao e entrega credencial da instancia.
+     *
+     * A checagem mora aqui, no unico ponto por onde toda chamada ao Asaas
+     * passa, e nao em cada um dos ~20 metodos: metodo novo nasce protegido.
+     *
+     * A recusa volta como DADO (`http_code: 0`), no mesmo formato de rede fora
+     * do ar — quem chama ja trata falha de cobranca sem quebrar.
+     */
     try {
-      const res = await request(this.baseUrl + endpoint, {
+      await exigirDestinoPermitido(alvo)
+    } catch (err) {
+      return {
+        success: false,
+        http_code: 0,
+        data: null as T,
+        error: err instanceof Error ? err.message : String(err),
+      }
+    }
+
+    try {
+      const res = await request(alvo, {
         method: method as 'GET' | 'POST' | 'PUT' | 'DELETE',
         headers: {
           access_token: this.apiKey,

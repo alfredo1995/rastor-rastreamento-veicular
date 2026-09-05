@@ -182,9 +182,36 @@ trackingRouter.get('/tracking/events', broad, async (req, res, next) => {
 // veiculo possivelmente em movimento. A falha volta para quem mandou, e quem
 // mandou decide de novo. Ver o cabecalho de `modules/sync/fila-de-repique.ts`.
 // ============================================================
+/**
+ * Os comandos que esta rota aceita mandar.
+ *
+ * ─── Por que uma lista, e nao `z.string()` ────────────────────────────
+ * O valor ia CRU para o campo `type` do `/api/commands/send` da plataforma:
+ * qualquer texto que o Traccar (ou o TrackMax) entenda podia ser disparado
+ * daqui, incluindo o que este sistema nunca previu e portanto nao registra
+ * nem explica. Lista de PERMISSAO e nao de bloqueio, pelo mesmo motivo de
+ * `faturas-recorrentes`: comando novo fica de fora e APARECE como recusa, em
+ * vez de passar porque ninguem lembrou de mais um `if`.
+ *
+ * ─── E por que `engineStop` deixou de ser o padrao ────────────────────
+ * Ele era o valor que saia quando o corpo nao dizia comando nenhum — o unico
+ * comando do sistema com consequencia FISICA (corta a alimentacao do motor)
+ * era o que acontecia por omissao. Agora e obrigatorio dize-lo: cortar motor
+ * passa a exigir que alguem tenha escrito `engineStop`, e nao que tenha
+ * esquecido de escrever outra coisa.
+ */
+const COMANDOS_PERMITIDOS = [
+  'engineStop',      // corta a alimentacao do motor
+  'engineResume',    // devolve
+  'positionSingle',  // pede uma posicao agora
+  'rebootDevice',    // reinicia o rastreador
+  'alarmArm',
+  'alarmDisarm',
+] as const
+
 const commandSchema = z.object({
   vehicle_id: z.coerce.number().int().positive(),
-  command: z.string().default('engineStop'),
+  command: z.enum(COMANDOS_PERMITIDOS),
 })
 trackingRouter.post('/tracking/command', adminOnly, async (req, res, next) => {
   try {

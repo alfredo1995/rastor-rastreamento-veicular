@@ -69,13 +69,26 @@ afterAll(async () => {
 describe('o dono baixa o proprio anexo', () => {
   const CONTEUDO = 'comprovante-de-teste-conteudo-unico-9f3a'
   let arquivo: string | null = null
+  /**
+   * O nome imita o que o UPLOAD produz: `<tenant>-<payout>-<tipo>-<aleatorio>`.
+   *
+   * Antes era `teste-download-anexo.txt`, um nome que nenhuma linha do sistema
+   * geraria. Funcionava porque a rota so conferia o dono do FECHAMENTO, e o
+   * fechamento era mesmo do tenant A — mas a preparacao descrevia um estado
+   * impossivel, e por isso deixou de passar quando a rota passou a exigir que
+   * o ARQUIVO tambem fosse da empresa (05/09/2026). Corrigida a preparacao, e
+   * nao a regra: o que o teste afirma — o dono baixa o proprio anexo — segue
+   * igual.
+   */
+  let nomeDoArquivo = ''
 
   beforeAll(() => {
     // Mesma expressao da rota: se um dia o default mudar la, este teste
     // acompanha em vez de procurar o arquivo na pasta errada.
     const pasta = path.join(process.env.UPLOADS_DIR ?? '/app/storage/uploads', 'payouts')
     fs.mkdirSync(pasta, { recursive: true })
-    arquivo = path.join(pasta, 'teste-download-anexo.txt')
+    nomeDoArquivo = `${tenantA}-${payoutA}-comprovante-a1b2c3d4e5f6.txt`
+    arquivo = path.join(pasta, nomeDoArquivo)
     fs.writeFileSync(arquivo, CONTEUDO)
   })
 
@@ -86,7 +99,7 @@ describe('o dono baixa o proprio anexo', () => {
   it('entrega o arquivo com o conteudo intacto', async () => {
     await prisma.payouts.update({
       where: { id: payoutA },
-      data: { comprovante_url: '/uploads/payouts/teste-download-anexo.txt' },
+      data: { comprovante_url: `/uploads/payouts/${nomeDoArquivo}` },
     })
 
     const r = await api.get(`/api/payouts/${payoutA}/comprovante`)
@@ -100,7 +113,7 @@ describe('o dono baixa o proprio anexo', () => {
     // O app usa a extensao para escolher com que aplicativo abrir.
     await prisma.payouts.update({
       where: { id: payoutA },
-      data: { comprovante_url: '/uploads/payouts/teste-download-anexo.txt' },
+      data: { comprovante_url: `/uploads/payouts/${nomeDoArquivo}` },
     })
 
     const r = await api.get(`/api/payouts/${payoutA}/comprovante`)
@@ -162,6 +175,60 @@ describe('download de anexo de fechamento', () => {
     expect(r.texto).not.toMatch(/root:|bin\/bash/)
 
     await prisma.payouts.update({ where: { id: payoutA }, data: { comprovante_url: null } })
+  })
+
+  /**
+   * O FURO QUE ESTES DOIS FECHAM (05/09/2026).
+   *
+   * `comprovante_url` e `nf_url` eram texto livre aceito no corpo do
+   * `PUT /payouts/:id` — e sao elas que dizem ao download QUAL arquivo
+   * entregar. A conferencia de tenant olhava o FECHAMENTO, e o fechamento era
+   * do proprio atacante: bastava apontar o proprio fechamento para o nome de
+   * um anexo da outra empresa para receber comprovante de pagamento e nota
+   * fiscal alheios.
+   *
+   * A correcao tem duas partes, e cada uma tem o seu teste aqui: os campos
+   * sairam do corpo aceito, e o download passou a exigir que o NOME do arquivo
+   * comece pelo id da empresa — que e como `handleUpload` sempre nomeou.
+   */
+  it('nao entrega arquivo cujo nome pertence a outra empresa', async () => {
+    const pasta = path.join(process.env.UPLOADS_DIR ?? '/app/storage/uploads', 'payouts')
+    fs.mkdirSync(pasta, { recursive: true })
+    // Um anexo do vizinho, com o nome que o upload dele teria gerado.
+    const doVizinho = `${vizinho.tenantId}-777-comprovante-ffeeddccbbaa.txt`
+    const caminho = path.join(pasta, doVizinho)
+    fs.writeFileSync(caminho, 'documento-financeiro-do-vizinho')
+
+    try {
+      // O fechamento e MEU; so o arquivo apontado e do vizinho.
+      await prisma.payouts.update({
+        where: { id: payoutA },
+        data: { comprovante_url: `/uploads/payouts/${doVizinho}` },
+      })
+
+      const r = await api.get(`/api/payouts/${payoutA}/comprovante`)
+      expect(r.status, `entregou anexo de outra empresa (${r.status})`).toBe(404)
+      expect(r.texto).not.toContain('documento-financeiro-do-vizinho')
+    } finally {
+      await prisma.payouts.update({ where: { id: payoutA }, data: { comprovante_url: null } })
+      if (fs.existsSync(caminho)) fs.unlinkSync(caminho)
+    }
+  })
+
+  it('o PUT nao deixa mais escolher qual arquivo o download entrega', async () => {
+    // A outra metade: mesmo que a checagem acima fosse removida um dia, o
+    // valor nao pode voltar a chegar pelo corpo da requisicao.
+    const r = await api.put(`/api/payouts/${payoutA}`, {
+      comprovante_url: '/uploads/payouts/1-2-comprovante-deadbeefcafe.pdf',
+      nf_url: '/uploads/payouts/1-2-nf-deadbeefcafe.pdf',
+    })
+    expect([200, 422], `PUT respondeu ${r.status}`).toContain(r.status)
+
+    const depois = await prisma.payouts.findUnique({
+      where: { id: payoutA }, select: { comprovante_url: true, nf_url: true },
+    })
+    expect(depois?.comprovante_url, 'o corpo do PUT gravou comprovante_url').toBeNull()
+    expect(depois?.nf_url, 'o corpo do PUT gravou nf_url').toBeNull()
   })
 
   it('caminho absoluto na coluna tambem nao escapa', async () => {

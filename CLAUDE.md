@@ -423,6 +423,171 @@ exercitariam a mesma tela tres vezes.
 
 ## Historico de Versoes
 
+### v6.8.43 (2026-09-05) - A trava de saida nao valia para o Asaas, e os cabecalhos nao chegavam a quem pede
+
+Varredura de seguranca do sistema inteiro. A maior parte ja estava fechada — SQL
+sempre parametrizado, isolamento por empresa conferido rota a rota, segredo
+nunca devolvido, `req.ip` correto. **O que apareceu foram quatro caminhos em que
+uma protecao EXISTIA e nao alcancava o lugar que importava**, e e sempre a mesma
+forma de defeito: a defesa parece ligada e nao esta.
+
+**1. A TRAVA DE SSRF NAO VALIA PARA O CLIENTE DO ASAAS**
+
+- `services/destino-permitido.ts` existe para que nenhuma URL vinda do BANCO
+  alcance a rede interna, e toda saida do sistema passa por `httpRequest`, que o
+  chama. **Menos uma**: `asaas-service.ts` fala com o `undici` direto desde que
+  foi escrito, e por isso ficou fora da unica trava que havia. Medido: e o UNICO
+  arquivo do projeto, alem do proprio cliente HTTP, que importa `undici`.
+
+- E a base dele nao e constante. O construtor aceita a URL cadastrada pela
+  empresa — `tenants.integ_billing_url` e `tenant_integrations.url` —, que um
+  admin de QUALQUER empresa edita pela tela de Integracoes. Bastava gravar
+  `http://rastor-pg:5432` ou `http://169.254.169.254/latest/meta-data/` e clicar
+  em **Testar**: a API abria a conexao de dentro da rede do compose e devolvia o
+  resultado na mensagem do teste — recusou, demorou, ou respondeu ISTO. O
+  endereco de metadados da nuvem e o caso classico porque responde sem
+  autenticacao e entrega credencial da instancia.
+
+- A checagem entrou no unico ponto por onde toda chamada ao Asaas passa (`req`),
+  e nao nos ~20 metodos: metodo novo nasce protegido. A recusa volta como DADO
+  (`http_code: 0`), no mesmo formato de rede fora do ar — quem chama ja trata
+  falha de cobranca sem quebrar.
+
+- **A guarda afirma sobre a MENSAGEM, e nao so sobre o codigo.** `http_code: 0`
+  e o mesmo valor de uma conexao recusada pelo sistema operacional: com o guarda
+  removido, uma chamada a `127.0.0.1:9` devolveria `0` igual, e o teste passaria
+  verde sobre o defeito — a cegueira que ja aconteceu quatro vezes aqui. Quem
+  prova que a recusa veio do guarda e o texto. Exercitado: **3 dos 4 reprovam**
+  sem ele, e o quarto — o que existe para a trava nao virar "recusa tudo" —
+  continua passando.
+
+**2. OS CABECALHOS DE SEGURANCA NAO CHEGAVAM AO PAINEL NEM AOS UPLOADS**
+
+- O vhost do container declarava `nosniff`, `X-Frame-Options`, `Referrer-Policy`
+  e `Permissions-Policy` no nivel `server`, o que da toda a impressao de valer
+  para o site inteiro. **Nao valia.** A regra do nginx e taxativa: os cabecalhos
+  sao herdados *se e somente se* a location nao declarar `add_header` proprio. E
+  quatro declaravam, todas por `Cache-Control`:
+
+      location /            o index.html do painel
+      location /assets/     o bundle do React
+      location /uploads/    imagem enviada por usuario
+      location = /sw.js     o service worker
+
+- O efeito e o inverso do que a configuracao aparentava: o DOCUMENTO do painel
+  ia sem `X-Frame-Options`, e `/uploads/` — o unico caminho que serve conteudo
+  vindo de fora — ia sem `nosniff`, que e justamente onde ele mais importa. Os
+  cabecalhos so alcancavam o que ninguem pede: pagina de erro e `deny all`.
+
+- **Medido, e nao deduzido.** A configuracao antiga foi levantada num container
+  isolado na VPS e consultada: `curl` em `/` e em `/uploads/teste.png` devolveu
+  **so `Cache-Control`** — zero cabecalho de seguranca. Com a correcao, os
+  cinco saem nos dois caminhos, e `/uploads/payouts/` continua 404.
+
+- Nao ha "herdar e somar" no nginx. A fonte unica virou
+  `conf.d/snippets/seguranca.conf`, incluido em cada location que tenha
+  `add_header` proprio. **`/api/` fica de fora de proposito**: quem responde ali
+  e o Node, e o `helmet` ja poe os mesmos cabecalhos — incluir tambem no proxy
+  mandaria `X-Frame-Options` DUPLICADO, que parte dos navegadores trata como
+  conflito e ignora. Trocar um cabecalho por dois iguais e perde-lo.
+
+- `config/cabecalhos-de-seguranca.test.ts` reprova location que declare
+  `add_header` sem o include — porque foi assim que o buraco se abriu, e quem
+  acrescentar amanha uma location com `expires` o reabre sem nada quebrar. Ela
+  afirma sobre a COLHEITA antes do resultado. Exercitada contra o arquivo
+  antigo: **3 reprovam, nomeando as quatro locations**.
+
+**3. A CSP, QUE E A REDE DE BAIXO DO TOKEN**
+
+- O token da sessao vive em `localStorage`, entao qualquer execucao de script na
+  origem do painel o le e o leva embora. O projeto ja tinha tapado dois caminhos
+  para isso — o SVG saiu do upload de logo, os anexos deixaram de ser servidos
+  pelo nginx —, mas os dois eram remendos no buraco de cada dia.
+
+- Cada permissao saiu de conferencia no codigo, e nao de chute: `script-src`
+  proprio **sem `unsafe-inline` e sem `unsafe-eval`** porque o build do Vite nao
+  gera script inline e o bundle nao usa `eval` nem `new Function` (conferido em
+  `public/assets`); `style-src` com inline porque o painel usa `style={{...}}`
+  em quase toda tela; `img-src blob:` pelo pre-visualizador de anexo;
+  `tile.openstreetmap.org` pelo mapa; `viacep`/`brasilapi` porque as consultas
+  de CEP e CNPJ sao feitas pelo NAVEGADOR.
+
+- **Ensaiada contra o build de verdade**, e nao no papel: o `public/` foi servido
+  com o cabecalho e aberto no navegador — o painel renderizou inteiro (logo, CSS,
+  estilos em linha, bundle) com **zero violacao no console**.
+
+**4. O ANEXO FINANCEIRO QUE O PROPRIO PEDIDO ESCOLHIA**
+
+- `comprovante_url` e `nf_url` eram texto livre aceito no corpo do
+  `PUT /payouts/:id` — e sao elas que dizem ao download QUAL arquivo entregar. A
+  conferencia de empresa olhava o FECHAMENTO, e o fechamento era do proprio
+  atacante: bastava apontar o proprio fechamento para o nome de um anexo da
+  outra empresa para receber comprovante de pagamento e nota fiscal alheios.
+
+- Duas metades: os campos sairam do corpo aceito (quem escreve passa a ser so o
+  upload, que gera o nome e sabe de quem e), e o download passou a exigir que o
+  NOME comece pelo id da empresa — que e como `handleUpload` sempre nomeou. A
+  segunda fecha tambem as linhas que ja estivessem gravadas.
+
+- **Um fixture codificava o estado impossivel**, como na v6.8.20 e na v6.8.39:
+  o teste do download escrevia `teste-download-anexo.txt`, um nome que nenhuma
+  linha do sistema geraria. Corrigida a preparacao, e nao a regra — o que ele
+  afirma, o dono baixa o proprio anexo, segue igual.
+
+**O RESTO, em ordem de peso**
+
+- **`POST /tracking/command` aceitava comando ARBITRARIO**, com `engineStop` de
+  PADRAO. O texto ia cru para o `type` do `/api/commands/send` da plataforma, e
+  o unico comando com consequencia fisica — cortar a alimentacao do motor — era
+  o que acontecia por OMISSAO. Virou lista de permissao e campo obrigatorio:
+  cortar motor passa a exigir que alguem tenha escrito `engineStop`, e nao que
+  tenha esquecido de escrever outra coisa.
+
+- **A renovacao de token nao reconferia a conta.** `refreshJwt` olha assinatura
+  e janela, e mais nada — o token novo nascia do CONTEUDO do antigo, sem uma
+  consulta ao banco, e cada renovacao carimba `iat` novo. Consequencia:
+  **suspender uma empresa nao derrubava ninguem**. `login` recusa quando o
+  tenant nao esta ativo, e o `requireAuth` NAO reconfere o tenant — bastava o
+  navegador ir renovando. Agora vale a MESMA regra do login, e desativar conta
+  ou suspender empresa encerra a sessao em ate uma hora.
+
+- **Anexo de OS confiava no mimetype declarado.** O `fileFilter` conferia o que
+  o cliente escreveu no form-data, e a extensao gravada — que decide o
+  `Content-Type` da devolucao — saia dai. A conferencia por magic bytes existia
+  no upload de LOGO e nao aqui, onde estao a foto que mostra ONDE o rastreador
+  foi escondido e a assinatura com valor de prova. Virou `core/imagem.ts`, uma
+  regra para os dois. O `.bin` de ultimo galho morreu junto: gravar conteudo
+  desconhecido com nome de anexo promete uma prova que ninguem abre.
+
+- **`VIGIA_TOKEN` era comparado com `!==`**, que sai no primeiro byte diferente.
+  Passou a usar `constantTimeEquals`, que ja existia no projeto.
+
+- **`GET /` entregava a versao exata do Node** a quem perguntasse — o primeiro
+  dado que se procura para casar o servidor com uma CVE do runtime.
+
+- **`qs` 6.15.3 para 6.16.0** (duas falhas moderadas, uma delas DoS). So o
+  lockfile muda; `express` e `body-parser` ja aceitavam a versao nova.
+
+**O QUE FOI CONFERIDO E ESTAVA CERTO** — registrado para a proxima varredura nao
+repetir o caminho: nenhuma rota autenticada fora do prefixo protegido (varredura
+automatica de todos os `.routes.ts`); nenhuma consulta crua sem filtro de empresa
+(varredura das 140); `$executeRawUnsafe` sempre com tabela e coluna de whitelist
+e valor por parametro; `perfil` lido do BANCO e nunca do token; segredo nunca
+devolvido (`SAFE_SELECT`, `<campo>_configurado`); seed recusa senha publica em
+producao; usuario importado nasce bloqueado; `.env` fora do repositorio.
+
+- **A senha do PostgreSQL de producao tem 36 caracteres** e a porta esta presa
+  em `127.0.0.1`. Anotado porque o `.env` de DESENVOLVIMENTO tem outra, de 4
+  caracteres, apontando por tunel para o banco `rastor` — o de producao. Nao e
+  falha do sistema; e a mesma armadilha que em 30/08 fez a suite de testes
+  apagar `dunning_steps` e `plan_vehicle`.
+
+- Verificacao: `tsc --noEmit` limpo; lint **0 erros, 207 avisos** (no teto, com
+  `refreshToken` dividida em vez de o teto subir); guardas de arquivo verdes;
+  e as suites de banco que cobrem o alterado rodadas contra um banco
+  **descartavel** (criado, usado e apagado) — auth 52, anexos + OS de campo +
+  assinatura 42, payouts 33. `nginx -t` na propria VPS, em container isolado.
+
 ### v6.8.42 (2026-09-04) - Tabela vazia nao e posicao parada, e o aviso parou de se repetir
 
 O vigia do host mandava, a cada 5 minutos, `posicoes paradas ha 99999 min`.

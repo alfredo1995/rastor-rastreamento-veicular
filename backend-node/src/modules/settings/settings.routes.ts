@@ -11,6 +11,7 @@ import { requireAuth } from '../../middleware/auth.js'
 import { requireTenant } from '../../middleware/tenant.js'
 import { requireProfile } from '../../middleware/profile.js'
 import { success, errors } from '../../core/response.js'
+import { formatoRealDaImagem } from '../../core/imagem.js'
 
 export const settingsRouter = Router()
 settingsRouter.use('/settings', requireAuth, requireTenant, requireProfile('admin'))
@@ -47,16 +48,10 @@ const ALLOWED_MIME: Record<string, string> = {
  * chegar dizendo `image/png`. Conferir os primeiros bytes e o que garante que
  * o conteudo e mesmo imagem — sem isso, tirar o SVG da lista nao adiantaria
  * nada, bastaria enviar o SVG com o mimetype de PNG.
+ *
+ * A funcao mudou para `core/imagem.ts` em 05/09/2026, quando os anexos da
+ * ordem de servico passaram a precisar da MESMA regra. Ver o cabecalho de la.
  */
-function formatoRealDaImagem(buf: Buffer): '.png' | '.jpg' | '.webp' | null {
-  if (buf.length < 12) return null
-  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return '.png'
-  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return '.jpg'
-  if (buf.subarray(0, 4).toString('ascii') === 'RIFF' && buf.subarray(8, 12).toString('ascii') === 'WEBP') {
-    return '.webp'
-  }
-  return null
-}
 
 const upload = multer({
   storage: multer.memoryStorage(),
