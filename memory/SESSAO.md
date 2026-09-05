@@ -4,6 +4,86 @@ description: Estado da conversa, mudancas recentes, proximos passos pendentes. A
 type: project
 ---
 
+# Sessao 2026-09-05 - varredura de seguranca: a defesa que existe e nao alcanca
+
+Pedido: "teste todo o sistema e encontre vulnerabilidade para corrigir e ja a
+corrija". Varredura completa do backend, do frontend, do vhost e das
+dependencias.
+
+## O achado central, e ele se repetiu quatro vezes
+
+A maior parte do sistema ja estava fechada — SQL sempre parametrizado,
+isolamento por empresa conferido rota a rota, `perfil` lido do banco e nao do
+token, segredo nunca devolvido. **O que apareceu nao foi protecao AUSENTE: foi
+protecao que existe e nao alcanca o lugar que importa.** Vale como criterio para
+a proxima varredura — procurar a defesa que parece ligada, e conferir ONDE ela
+chega.
+
+1. **SSRF**: `services/destino-permitido.ts` protege toda saida do sistema
+   porque toda saida passa por `httpRequest`. `asaas-service.ts` fala com o
+   `undici` direto e por isso ficava de fora — e a base dele vem de
+   `integ_billing_url`, que um admin de qualquer empresa edita pela tela.
+
+2. **Cabecalhos do nginx**: declarados no nivel `server`, invisiveis para as
+   quatro locations que tinham `add_header` proprio. Ver
+   [[nginx-add-header-nao-soma]].
+
+3. **Anexo de fechamento**: a conferencia de empresa olhava o FECHAMENTO, e o
+   fechamento era do proprio atacante — quem escolhia o ARQUIVO era o corpo do
+   PUT.
+
+4. **Renovacao de token**: `login` recusa empresa suspensa, `requireAuth` nao
+   reconfere o tenant, e `refresh` nao consultava o banco. Suspender uma
+   empresa nao derrubava ninguem.
+
+## Como medir sem tocar em producao
+
+O `.env` de desenvolvimento aponta `DATABASE_URL_POSTGRES` para o banco
+**`rastor`** (producao) por um tunel na 55432 — a armadilha de
+[[suite-aponta-para-producao]], ainda de pe. As suites de banco foram rodadas
+contra um banco **descartavel** criado no proprio PostgreSQL da VPS
+(`rastor_seg_teste`), com `db push` + `migrar` + `seed-base` + `seed-demo`, e
+apagado no fim. A URL foi passada por variavel na linha de comando, que vence o
+`dotenv`.
+
+**A senha do PG de producao tem 36 caracteres** (lida de `/opt/rastor/.env`) e a
+porta esta presa em `127.0.0.1:5433`. A do `.env` local, de 4 caracteres, e
+outra coisa — quase virou um "achado" meu antes de eu conferir a fonte certa.
+
+## Como validar nginx sem derrubar o painel
+
+Docker Desktop nao existe nesta maquina, entao a validacao foi na VPS, em
+container isolado, ANTES de publicar:
+
+    docker run --rm --add-host api:127.0.0.1 \
+      -v /tmp/x:/etc/nginx/conf.d:ro nginx:alpine nginx -t
+
+O `--add-host` e necessario: `upstream rastor_api { server api:3000; }` faz o
+nginx resolver o nome no parse, e sem ele o teste falha por "host not found".
+Depois, o MESMO container levantado numa porta alta com `curl` provou os
+cabecalhos antes e depois — a configuracao antiga devolvia **so
+`Cache-Control`** em `/` e em `/uploads/`.
+
+## A CSP, e como ela foi conferida sem apanhar em producao
+
+O `public/` foi servido por um estatico local COM o cabecalho e aberto no
+navegador: painel inteiro renderizado, zero violacao no console. As permissoes
+saem do codigo, nao de chute — `tile.openstreetmap.org` (mapa), `viacep` e
+`brasilapi` (consultas feitas pelo NAVEGADOR no cadastro de cliente), `blob:`
+(pre-visualizador de anexo e exportacoes), `style-src` inline (o painel usa
+`style={{...}}` em quase toda tela). `script-src` ficou sem `unsafe-inline` e
+sem `unsafe-eval` porque o bundle do Vite nao precisa: conferido que nao ha
+script inline no `index.html` nem `eval`/`new Function` em `public/assets`.
+
+## Publicado
+
+Commit `5914659`, entregue e verificado ao vivo em
+https://painel.rastor.com.br — os cinco cabecalhos saem em `/`, em `/assets/` e
+em `/uploads/`, `/uploads/payouts/` segue 404, `/api/health` 200 e o log da API
+sem erro. Copia do vhost antigo em `/root/rastor.conf.antes-csp-20260905`.
+
+---
+
 # Sessao 2026-09-04 - o alarme que nunca zerava, e por que ele desligava os outros
 
 O dono mandou um print do Telegram: `RASTOR com problema em vmi3454311 -
