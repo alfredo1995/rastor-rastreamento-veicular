@@ -66,13 +66,31 @@ dunningRouter.post('/dunning/rules', async (req, res, next) => {
         tenant_id: tenantId,
         nome: input.nome,
         descricao: input.descricao ?? null,
-        ativo: Number(input.ativo ?? 1) ? 1 : 0,
+        /**
+         * A REGUA NASCE DESLIGADA.
+         *
+         * O padrao era `?? 1` — criada, ela ja entraria na rodada diaria das
+         * 09:00, com `dry_run: false`, e a PRIMEIRA execucao alcanca todo o
+         * passivo de uma vez: quem tem fatura vencida ha meses recebe a
+         * sequencia inteira de cobranca no mesmo dia, antes de alguem ter lido
+         * um texto sequer.
+         *
+         * `seed-regua.mjs` ja nascia com `ativo = 0`, por decisao de
+         * 25/08/2026 registrada no cabecalho dele. Eram duas portas para o
+         * mesmo objeto com padroes opostos — e a perigosa era a da API. Ela
+         * nunca cobrou o preco porque **nenhuma tela a chamava**; a tela de
+         * Regua so sabia listar. Isso muda agora, e por isso o padrao muda
+         * junto.
+         *
+         * Ligar continua sendo um ato explicito, no botao "Ligar regua".
+         */
+        ativo: Number(input.ativo ?? 0) ? 1 : 0,
         is_default: Number(input.is_default ?? 0) ? 1 : 0,
         created_at: new Date(),
         updated_at: new Date(),
       },
     })
-    success(res, rule, 'Regua criada.', 201)
+    success(res, rule, 'Regua criada — DESLIGADA. Confira os passos antes de liga-la.', 201)
   } catch (e) { next(e) }
 })
 

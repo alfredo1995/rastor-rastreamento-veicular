@@ -136,13 +136,49 @@ export default function Dunning() {
   const flash = (msg) => { setToast(msg); setTimeout(() => setToast(''), 1800) }
 
   /**
+   * Criar a régua — o que faltava para esta tela ter entrada.
+   *
+   * `POST /dunning/rules` existia desde sempre e NENHUMA tela o chamava
+   * (achado em 08/09/2026, ao tentar percorrer a cobrança numa empresa nova).
+   * Sem régua, a barra de abas não aparece e os controles de passo não
+   * existem: a tela mandava "adicione um passo" e não havia nada para clicar.
+   *
+   * Medido no mesmo dia: das sete empresas, só as três que vieram do seed
+   * tinham régua. As outras quatro não tinham como criar uma pelo painel.
+   *
+   * Nasce DESLIGADA (o servidor também passou a garantir isso): ligada, ela
+   * entraria na rodada das 09:00 e a primeira execução alcança todo o passivo
+   * de uma vez.
+   */
+  const [criandoRegua, setCriandoRegua] = useState(false)
+
+  async function criarRegua() {
+    setCriandoRegua(true)
+    setError('')
+    try {
+      await api.post('/dunning/rules', {
+        nome: 'Régua padrão',
+        descricao: 'Sequência de avisos antes e depois do vencimento.',
+        is_default: 1,
+        ativo: 0,
+      })
+      flash('Régua criada — desligada. Monte os passos e use "Simular" antes de ligar.')
+      await loadAll()
+    } catch (err) {
+      setError(err.response?.data?.message || 'Não foi possível criar a régua.')
+    } finally {
+      setCriandoRegua(false)
+    }
+  }
+
+  /**
    * Ligar/desligar e apagar a régua.
    *
    * `PUT` e `DELETE /dunning/rules/:id` existiam e nenhuma tela os chamava
-   * (achado em 25/08/2026). A tela criava régua e editava PASSOS, mas a régua
-   * em si, uma vez criada, não podia ser desligada nem removida pelo painel —
-   * e desligar é justamente o que se quer às pressas, quando a cobrança
-   * automática começa a mandar mensagem errada para a base inteira.
+   * (achado em 25/08/2026). A tela editava PASSOS, mas a régua em si, uma vez
+   * criada, não podia ser desligada nem removida pelo painel — e desligar é
+   * justamente o que se quer às pressas, quando a cobrança automática começa a
+   * mandar mensagem errada para a base inteira.
    */
   async function alternarAtiva(rule) {
     try {
@@ -355,6 +391,37 @@ export default function Dunning() {
           <div style={{ padding: 40, textAlign: 'center' }}>
             <div className="ios-spinner" style={{ margin: '0 auto 12px' }} />
             <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Carregando...</div>
+          </div>
+        ) : !activeRule ? (
+          /*
+            SEM REGUA NENHUMA — O BECO SEM SAIDA.
+
+            Ate 08/09/2026 esta tela dizia "Sem passos. Adicione um passo para
+            comecar." mesmo quando a empresa nao tinha regua alguma. E nao havia
+            NADA para clicar: a barra de reguas so aparece com
+            `rules.length > 0`, e os controles de passo so com `activeRule`.
+            `POST /dunning/rules` existia e nenhuma tela o chamava.
+
+            O efeito, medido: das sete empresas, so as tres que vieram do seed
+            tinham regua. As outras quatro nao tinham como criar uma pelo
+            painel — a cobranca automatica era inalcancavel para elas.
+          */
+          <div style={{ padding: 40, textAlign: 'center' }}>
+            <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 6 }}>
+              Esta empresa ainda não tem régua de cobrança.
+            </div>
+            <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginBottom: 18, maxWidth: 520, margin: '0 auto 18px' }}>
+              A régua é a sequência que avisa o cliente antes e depois do vencimento. Ela nasce
+              <strong> desligada</strong>: você monta os passos, confere no “Simular”, e só então liga.
+            </div>
+            <button
+              type="button"
+              className="ios-btn ios-btn-primary"
+              disabled={criandoRegua}
+              onClick={criarRegua}
+            >
+              {criandoRegua ? 'Criando...' : 'Criar régua de cobrança'}
+            </button>
           </div>
         ) : steps.length === 0 ? (
           <div style={{ padding: 40, textAlign: 'center', color: 'var(--color-text-secondary)' }}>
