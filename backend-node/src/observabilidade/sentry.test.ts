@@ -9,8 +9,19 @@ import { env } from '../config/env.js'
  * querer, manda dado de cliente para fora sem ninguem pedir; desligado sem
  * querer, o painel fica vazio e todo mundo conclui que nao ha erro nenhum.
  *
- * A suite roda sem `SENTRY_DSN`, entao o caminho exercitado aqui e o desligado
- * — que e exatamente o estado em que o sistema esta hoje em producao.
+ * A suite roda sem `SENTRY_DSN`, entao o caminho exercitado AQUI e o desligado —
+ * que e exatamente o estado em que o sistema esta hoje em producao.
+ *
+ * ─── O outro caminho tem arquivo proprio desde 08/09/2026 ────────────
+ *
+ * Este cabecalho dizia que o caminho LIGADO nao era exercitado, e isso era
+ * verdade: o unico que importa — o que vai valer no dia em que o DSN existir —
+ * nunca tinha rodado. `sentry.ligado.test.ts` o exercita contra um coletor HTTP
+ * local, num processo separado (o `init` roda no topo do modulo, e o SDK guarda
+ * estado global que `resetModules` nao desfaz).
+ *
+ * O DSN e so um endereco: se o envelope chega no coletor local, chegaria no
+ * Sentry de verdade. Nao ha conta, nao ha rede externa, e a prova e a mesma.
  */
 
 describe('sentry — inerte sem DSN', () => {
@@ -26,13 +37,13 @@ describe('sentry — inerte sem DSN', () => {
     expect(() => reportarErro(new Error('com contexto'), { rota: '/api/x' })).not.toThrow()
   })
 
-  // NAO COBERTO, e de proposito: o `try/catch` dentro de `reportarErro` so
-  // corre com o modulo LIGADO, e a suite roda sem DSN. Espionar o export do
-  // SDK nao e possivel em ESM — o namespace do modulo nao e configuravel.
+  // O `try/catch` dentro de `reportarErro` continua descoberto, e de proposito:
+  // ele so corre com o modulo LIGADO e com o SDK falhando, e forjar essa falha
+  // exigiria injetar a funcao de captura so para o teste ver — desenhar o
+  // codigo para o teste, e nao para o problema.
   //
-  // Ficaria a opcao de injetar a funcao de captura so para o teste ver, o que
-  // e desenhar o codigo para o teste em vez de para o problema. Preferi deixar
-  // descoberto e escrito aqui, em vez de uma cobertura que finge.
+  // O que NAO esta mais descoberto e o caminho ligado em si: ver
+  // `sentry.ligado.test.ts`.
 
   it('nao aceita valor nao-Error sem quebrar', () => {
     // `catch` pega qualquer coisa: string, objeto, undefined.
