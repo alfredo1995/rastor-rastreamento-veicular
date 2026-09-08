@@ -112,6 +112,51 @@ export async function parametros(
  * um campo novo entrar no cadastro, a variavel correspondente aparece no
  * contrato sem ninguem lembrar de atualizar duas listas.
  */
+/**
+ * OS NOMES QUE, NUM CONTRATO, SAO DO CLIENTE — E NAO DA EMPRESA.
+ *
+ * ─── O defeito, achado em 08/09/2026 ao gerar o primeiro contrato ─────
+ *
+ * A geracao monta as variaveis do CLIENTE e do VEICULO e depois espalha as da
+ * EMPRESA **por ultimo**, com o comentario "para que um dado da empresa nunca
+ * seja sobrescrito por homonimo do cliente". A intencao era boa; o efeito era o
+ * contrario do que um contrato precisa.
+ *
+ * O laco acima emite `{<chave>}` para TODA chave do catalogo da empresa — e
+ * sete delas tem exatamente o nome que o contrato usa para o cliente:
+ *
+ *     {telefone}  {email}  {endereco}  {bairro}  {cidade}  {estado}  {cep}
+ *
+ * Vencendo a da empresa, o bloco **CONTRATANTE** do contrato saia preenchido
+ * com o endereco, o telefone e o e-mail da **CONTRATADA**. O nome e o CPF
+ * ficavam certos (`{cliente_nome}` e `{cpf_cnpj}` nao colidem), entao o
+ * documento parecia perfeito.
+ *
+ * Nao e hipotese: o modelo que o proprio sistema entrega
+ * (`prisma/modelos/contrato-rastreamento.md`) usa os sete na secao
+ * "2. CONTRATANTE (cliente / beneficiario)" — e a linha logo acima dela usa
+ * `{empresa_telefone}` para a contratada, o que mostra a intencao do autor.
+ * Pior: a declaracao seguinte diz que "o CONTRATANTE declara que o endereco
+ * eletronico acima e valido, de seu uso pessoal", apontando para o e-mail da
+ * empresa.
+ *
+ * ─── Por que a saida e tirar a chave NUA, e nao inverter a ordem ──────
+ *
+ * Inverter faria o cliente vencer e quebraria o uso legitimo de `{cidade}` na
+ * linha de assinatura, que e a cidade da sede — o caso que o comentario
+ * original protegia. As duas leituras sao validas, e por isso o nome nao pode
+ * ser ambiguo: para estes sete, a empresa se escreve `{empresa_telefone}`,
+ * `{empresa_cidade}` e assim por diante, apelidos que ja existiam abaixo e que
+ * todo modelo ja usa.
+ *
+ * `contratos-sem-colisao.test.ts` reprova qualquer chave nova que volte a
+ * colidir — um campo de catalogo chamado `nome` ou `whatsapp` sequestraria a
+ * variavel do cliente do mesmo jeito, e em silencio.
+ */
+export const DO_CLIENTE = new Set([
+  'telefone', 'email', 'endereco', 'bairro', 'cidade', 'estado', 'cep',
+])
+
 export async function variaveisDaEmpresa(tenantId: number): Promise<Record<string, string>> {
   // TODAS as chaves do catalogo, e nao uma lista escrita a mao.
   //
@@ -134,7 +179,10 @@ export async function variaveisDaEmpresa(tenantId: number): Promise<Record<strin
   // valendo porque sao os nomes que os modelos de contrato ja usam — tirar um
   // deles quebraria contrato salvo em producao.
   const genericas: Record<string, string> = {}
-  for (const campo of CAMPOS) genericas[`{${campo.chave}}`] = texto(p[campo.chave])
+  for (const campo of CAMPOS) {
+    if (DO_CLIENTE.has(campo.chave)) continue
+    genericas[`{${campo.chave}}`] = texto(p[campo.chave])
+  }
 
   // Endereco numa linha, do jeito que entra no preambulo do contrato.
   const partes = [

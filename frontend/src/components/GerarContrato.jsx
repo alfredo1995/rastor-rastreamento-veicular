@@ -63,10 +63,28 @@ export default function GerarContrato({ modelo, aoFechar }) {
   const encontrados = useCallback(() => {
     const t = busca.trim().toLowerCase()
     if (!t) return []
+
+    /**
+     * A BUSCA POR DOCUMENTO SO VALE QUANDO HA DIGITO DIGITADO.
+     *
+     * Antes desta guarda, o ramo do CPF era
+     * `soDigitos(c.cpf_cnpj).includes(soDigitos(t))` — e `soDigitos` de um
+     * termo sem numero devolve string VAZIA. Em JavaScript
+     * `qualquerTexto.includes('')` e **sempre true**, entao toda busca por
+     * NOME casava com TODOS os clientes: o filtro por nome estava morto, e so
+     * a busca numerica filtrava de verdade.
+     *
+     * Achado em 08/09/2026 procurando por "DUPLICADO" e recebendo a lista
+     * inteira. Com dois clientes ninguem repara; com os 110 de uma empresa de
+     * verdade, quem digita o nome recebe uma lista que ignorou o que ele
+     * escreveu — e escolhe pela posicao. O resultado e um contrato gerado no
+     * nome do cliente errado, com link de assinatura valido.
+     */
+    const digitos = soDigitos(t)
     return clientes
       .filter((c) =>
         (c.nome || '').toLowerCase().includes(t) ||
-        soDigitos(c.cpf_cnpj).includes(soDigitos(t))
+        (digitos !== '' && soDigitos(c.cpf_cnpj).includes(digitos))
       )
       .slice(0, 15)
   }, [busca, clientes])
