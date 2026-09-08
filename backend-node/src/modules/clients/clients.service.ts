@@ -11,6 +11,7 @@ import {
   type Grupo,
 } from '../../core/facetas.js'
 import { contem, igual } from '../../core/busca.js'
+import { documentoJaUsado } from '../sync/conflito-de-identidade.js'
 
 const FILLABLE_FIELDS = [
   'nome', 'nome_fantasia', 'cpf_cnpj', 'telefone', 'whatsapp', 'telefone_fixo',
@@ -379,17 +380,58 @@ export async function destroy(id: number, tenantId: number, currentUserId: numbe
   ])
 }
 
+/**
+ * ESTA CHECAGEM RESPONDIA "NAO HA DUPLICATA" PARA TODO MUNDO, DESDE SEMPRE.
+ *
+ * ─── O defeito, achado no percurso de 08/09/2026 ──────────────────────
+ *
+ * O comentario que estava aqui dizia *"CPF/CNPJ nao precisa — sao digitos"*, e
+ * a comparacao era literal (`[field]: value`). Mas as duas metades da mesma
+ * tela discordavam do formato:
+ *
+ *     a tela consulta com   11144477735       (Clients.jsx manda `digits`)
+ *     o banco guarda        111.444.777-35    (a mesma tela grava com mascara)
+ *
+ * Como TODO cliente cadastrado pelo painel entra com mascara, a igualdade
+ * literal nunca casava. A checagem estava **estruturalmente garantida a nao
+ * encontrar nada** — para todo cliente, desde que existe.
+ *
+ * ─── Por que passou meses sem ninguem notar ───────────────────────────
+ *
+ * O desfecho ruim nunca acontecia: o indice unico normalizado da v6.8.20
+ * (`uk_clients_cpf_cnpj`) recusava o cadastro no fim, com uma mensagem boa. De
+ * fora, o recurso "funcionava" — ninguem conseguia duplicar.
+ *
+ * O que se perdia nao era a protecao: era o MOMENTO. Esta funcao existe para
+ * avisar ANTES de a pessoa preencher vinte campos, e virava uma ida ao
+ * servidor por campo perdido para sempre responder a mesma coisa. E o e-mail
+ * acertava (passa por `igual`), entao metade do recurso funcionava — que e o
+ * que fez ninguem desconfiar da outra metade.
+ *
+ * ─── Por que `documentoJaUsado`, e nao uma comparacao nova aqui ───────
+ *
+ * A expressao correta JA EXISTIA no projeto, em `sync/conflito-de-identidade`,
+ * repetindo exatamente a do indice. Escrever uma terceira versao aqui criaria
+ * mais um lugar para divergir — e divergir neste ponto e o proprio defeito.
+ *
+ * O e-mail continua por `igual`: no PostgreSQL a comparacao de texto diferencia
+ * maiusculas, e sem isso "Joao@x.com" e "joao@x.com" viram dois clientes com a
+ * tela avisando que esta tudo certo.
+ */
 export async function checkDuplicate(tenantId: number, field: 'cpf_cnpj' | 'email', value: string, excludeId?: number): Promise<boolean> {
   if (!value) return false
-  // E-mail passa por `igual` porque no PostgreSQL a comparacao de texto
-  // diferencia maiusculas: sem isso, "Joao@x.com" e "joao@x.com" viram dois
-  // clientes, e a tela avisa que esta tudo certo enquanto duplica o cadastro.
-  // CPF/CNPJ nao precisa — sao digitos.
+
+  const exceto = excludeId && excludeId > 0 ? BigInt(excludeId) : null
+
+  if (field === 'cpf_cnpj') {
+    return documentoJaUsado(prisma, BigInt(tenantId), value, exceto)
+  }
+
   const where: Prisma.clientsWhereInput = {
     tenant_id: BigInt(tenantId),
-    [field]: field === 'email' ? igual(value) : value,
+    email: igual(value),
   }
-  if (excludeId && excludeId > 0) where.NOT = { id: BigInt(excludeId) }
+  if (exceto !== null) where.NOT = { id: exceto }
   const found = await prisma.clients.findFirst({ where, select: { id: true } })
   return !!found
 }

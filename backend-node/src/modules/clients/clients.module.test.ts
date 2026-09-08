@@ -43,23 +43,114 @@ describe('clientes — regras do modulo', () => {
     expect(nomes.some((n) => n.toLowerCase().includes(termo.toLowerCase()))).toBe(true)
   })
 
-  it('detecta CPF/CNPJ ja cadastrado', async () => {
-    const existente = await prisma.clients.findFirst({
-      where: { tenant_id: BigInt(tenantId), cpf_cnpj: { not: null } },
-      select: { cpf_cnpj: true },
+  /**
+   * A CHECAGEM DE DUPLICIDADE, COM O FORMATO QUE A TELA REALMENTE MANDA.
+   *
+   * O teste que estava aqui lia o CPF **do banco** e o devolvia ao endpoint sem
+   * alterar. Ele sempre enviava o formato ARMAZENADO — entao a divergencia era
+   * impossivel de detectar por construcao, e ficou verde por meses sobre uma
+   * checagem que nunca encontrou nada.
+   *
+   * O que a tela faz de verdade (`Clients.jsx`): grava com mascara e consulta
+   * com `digits`. Sao formatos DIFERENTES, e a comparacao era literal.
+   *
+   * Ele tambem tinha um `if (!existente) return` — num banco sem cliente com
+   * documento, passava sem afirmar nada. A fixture abaixo e criada aqui, entao
+   * nao ha caminho em que este teste se satisfaca sem exercitar a regra.
+   */
+  const DOC_MASCARADO = '555.444.333-22'
+  const DOC_DIGITOS = '55544433322'
+
+  async function limparFixtureDeDocumento() {
+    await prisma.$executeRaw`
+      DELETE FROM clients
+       WHERE tenant_id = ${BigInt(tenantId)}
+         AND regexp_replace(cpf_cnpj, '[^0-9]', '', 'g') = ${DOC_DIGITOS}
+    `
+  }
+
+  it('acha o duplicado quando a tela consulta so com digitos', async () => {
+    await limparFixtureDeDocumento()
+    // Gravado COM mascara, que e como a tela grava.
+    await prisma.clients.create({
+      data: {
+        tenant_id: BigInt(tenantId),
+        nome: 'FIXTURE DUPLICIDADE POR FORMATO',
+        cpf_cnpj: DOC_MASCARADO,
+        status: 'ativo',
+      },
     })
-    if (!existente?.cpf_cnpj) return
-    const r = await api.get(
-      `/api/clients/check-duplicate?field=cpf_cnpj&value=${encodeURIComponent(existente.cpf_cnpj)}`
-    )
-    expect(r.status).toBe(200)
-    expect(r.json.data.exists).toBe(true)
+
+    try {
+      // Consultado SO COM DIGITOS, que e como a tela consulta.
+      const r = await api.get(`/api/clients/check-duplicate?field=cpf_cnpj&value=${DOC_DIGITOS}`)
+      expect(r.status).toBe(200)
+      expect(
+        r.json.data.exists,
+        'A checagem nao encontrou um documento que EXISTE. A tela manda so os ' +
+          'digitos e o banco guarda com mascara: comparando literal, ela responde ' +
+          '"nao ha duplicata" para todo cliente cadastrado pelo painel.',
+      ).toBe(true)
+    } finally {
+      await limparFixtureDeDocumento()
+    }
+  })
+
+  it('acha o duplicado no sentido inverso — gravado sem mascara, consultado com', async () => {
+    await limparFixtureDeDocumento()
+    await prisma.clients.create({
+      data: {
+        tenant_id: BigInt(tenantId),
+        nome: 'FIXTURE DUPLICIDADE POR FORMATO INVERSO',
+        cpf_cnpj: DOC_DIGITOS,
+        status: 'ativo',
+      },
+    })
+
+    try {
+      const r = await api.get(
+        `/api/clients/check-duplicate?field=cpf_cnpj&value=${encodeURIComponent(DOC_MASCARADO)}`,
+      )
+      expect(r.status).toBe(200)
+      // A importacao em lote e a sincronizacao gravam sem mascara. Cobrir so um
+      // sentido deixaria metade da base fora da checagem.
+      expect(r.json.data.exists).toBe(true)
+    } finally {
+      await limparFixtureDeDocumento()
+    }
   })
 
   it('nao acusa duplicidade para documento inedito', async () => {
+    // A guarda contra o oposto: normalizar dos dois lados nao pode virar
+    // "acusa tudo". Sem este, trocar a comparacao por um `true` fixo passaria.
     const r = await api.get('/api/clients/check-duplicate?field=cpf_cnpj&value=000.000.000-00')
     expect(r.status).toBe(200)
     expect(r.json.data.exists).toBe(false)
+  })
+
+  it('nao acusa o proprio cliente ao editar', async () => {
+    await limparFixtureDeDocumento()
+    const proprio = await prisma.clients.create({
+      data: {
+        tenant_id: BigInt(tenantId),
+        nome: 'FIXTURE DUPLICIDADE EXCLUDE',
+        cpf_cnpj: DOC_MASCARADO,
+        status: 'ativo',
+      },
+    })
+
+    try {
+      // Sem `exclude_id`, abrir o proprio cadastro e salvar acusaria o cliente
+      // de ser duplicata de si mesmo — e a normalizacao, que agora ENCONTRA o
+      // registro, e justamente o que torna esse risco real.
+      const r = await api.get(
+        `/api/clients/check-duplicate?field=cpf_cnpj&value=${DOC_DIGITOS}&exclude_id=${proprio.id}`,
+      )
+      expect(r.status).toBe(200)
+      expect(r.json.data.exists).toBe(false)
+    } finally {
+      await limparFixtureDeDocumento()
+    }
   })
 
   it('recusa campo fora do permitido na checagem de duplicidade', async () => {

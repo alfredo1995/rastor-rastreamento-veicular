@@ -19,6 +19,7 @@ import {
   dataDoInstanteBr,
 } from '../utils/formatting'
 import { getStatusBadge, Toast } from '../utils/ui'
+import { erroAoSalvar, rotulosDe } from '../utils/erroDeValidacao'
 
 /**
  * Valor do item "criar" dentro do seletor.
@@ -334,14 +335,12 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
         setFormError(result.message || 'Erro ao salvar')
       }
     } catch (err) {
-      const msg = err.response?.data?.message || 'Erro ao salvar'
-      const errors = err.response?.data?.errors
-      if (errors) {
-        const firstErr = Object.values(errors)[0]
-        setFormError(Array.isArray(firstErr) ? firstErr[0] : firstErr)
-      } else {
-        setFormError(msg)
-      }
+      // NOMEIA o campo, e TODOS eles. Antes daqui saia `Object.values(errors)[0]`,
+      // que descarta a chave: o usuario lia a palavra `Required`, em ingles e
+      // sozinha, sem saber a que campo se referia. Ver `utils/erroDeValidacao.js`
+      // — o mesmo defeito foi achado em 03/09 no cadastro de empresa e em 08/09
+      // no de rastreador, porque a correcao de marco ficou numa copia so.
+      setFormError(erroAoSalvar(err, rotulosDe(formFields)))
     } finally {
       setSaving(false)
     }
@@ -947,7 +946,16 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
                 <div className="ios-list">
                   {(formFields || []).map(field => (
                     <div key={field.key} className="ios-form-row">
-                      <label>{field.label}</label>
+                      {/*
+                        O asterisco. 44 campos do painel declaram `required: true`
+                        e NENHUM mostrava isso — o formulario sabia o que era
+                        obrigatorio e nao contava. Quem salvava vazio descobria
+                        pela recusa do servidor, que e o pior lugar para aprender
+                        a regra. O `required` do HTML ja estava no input e nao
+                        salva: o Salvar e um `onClick`, entao o navegador nunca
+                        chega a validar.
+                      */}
+                      <label>{field.label}{field.required && ' *'}</label>
                       {field.type === 'select' ? (
                         <select
                           value={formData[field.key] || ''}

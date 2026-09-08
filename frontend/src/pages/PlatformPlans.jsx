@@ -3,8 +3,23 @@ import useCrud from '../hooks/useCrud'
 import { removeAccents, copyToClipboard, MOTIVO_OPTIONS, actionBtnStyle } from '../utils/formatting'
 import { getStatusBadge, Toast } from '../utils/ui'
 import TableScroller from '../components/TableScroller'
+import { erroAoSalvar } from '../utils/erroDeValidacao'
 
 const up = (v) => removeAccents(v || '').toUpperCase()
+
+/**
+ * O formulario desta tela e escrito a mao, entao o rotulo nao sai de
+ * `formFields` como no `CrudPage` — precisa do mapa. Sao os campos EDITAVEIS:
+ * `valor_por_veiculo` fica de fora porque e calculado e somente leitura, e o
+ * servidor nunca o recusa.
+ */
+const ROTULO_DO_CAMPO = {
+  plataforma: 'Plataforma',
+  nome: 'Nome do Plano',
+  max_veiculos: 'Max Veículos',
+  valor: 'Valor Mensal (R$)',
+  status: 'Status',
+}
 
 export default function PlatformPlans() {
   const crud = useCrud('/admin/platform-plans')
@@ -55,14 +70,7 @@ export default function PlatformPlans() {
         setFormError(result.message || 'Erro ao salvar')
       }
     } catch (err) {
-      const msg = err.response?.data?.message || 'Erro ao salvar'
-      const errors = err.response?.data?.errors
-      if (errors) {
-        const firstErr = Object.values(errors)[0]
-        setFormError(Array.isArray(firstErr) ? firstErr[0] : firstErr)
-      } else {
-        setFormError(msg)
-      }
+      setFormError(erroAoSalvar(err, ROTULO_DO_CAMPO))
     } finally {
       setSaving(false)
     }

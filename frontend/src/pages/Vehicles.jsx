@@ -6,9 +6,33 @@ import useJanelaVirtual from '../hooks/useJanelaVirtual'
 import PageSizeSelect, { lerPorPaginaSalvo, salvarPorPagina } from '../components/PageSizeSelect'
 import { removeAccents, copyToClipboard, MOTIVO_OPTIONS, actionBtnStyle } from '../utils/formatting'
 import { getStatusBadge, Toast } from '../utils/ui'
+import { erroAoSalvar } from '../utils/erroDeValidacao'
 
 // Helper: normaliza input de texto (remove acentos + UPPERCASE)
 const up = (v) => removeAccents(v || '').toUpperCase()
+
+/**
+ * O formulario desta tela e escrito a mao, entao o rotulo nao sai de
+ * `formFields` como no `CrudPage`. Sao os mesmos textos que a tela desenha —
+ * nomear pela coluna do banco (`plan_id`, `client_id`) mandaria procurar um
+ * campo por um nome que nao aparece em lugar nenhum.
+ */
+const ROTULO_DO_CAMPO = {
+  placa: 'Placa',
+  marca: 'Marca',
+  modelo: 'Modelo',
+  tipo_veiculo: 'Tipo Veículo',
+  ano_fabricacao: 'Ano Fab.',
+  ano_modelo: 'Ano Modelo',
+  cor: 'Cor',
+  chassi: 'Chassi',
+  combustivel: 'Combustível',
+  municipio: 'Município',
+  uf: 'UF',
+  client_id: 'Cliente',
+  plan_id: 'Plano',
+  renavam: 'Renavam',
+}
 
 /**
  * O ano como se escreve: "2010/2011" quando ha fabricacao e modelo, so o ano
@@ -252,13 +276,7 @@ export default function Vehicles() {
         setFormError(data.message || 'Erro ao salvar')
       }
     } catch (err) {
-      const msg = err.response?.data?.message || 'Erro ao salvar'
-      const errors = err.response?.data?.errors
-      if (errors) {
-        setFormError(Object.values(errors).flat()[0])
-      } else {
-        setFormError(msg)
-      }
+      setFormError(erroAoSalvar(err, ROTULO_DO_CAMPO))
     } finally {
       setSaving(false)
     }

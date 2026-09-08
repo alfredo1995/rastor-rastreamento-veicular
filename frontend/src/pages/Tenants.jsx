@@ -6,6 +6,7 @@ import api from '../services/api'
 import { removeAccents, copyToClipboard, MOTIVO_OPTIONS, actionBtnStyle } from '../utils/formatting'
 import { getStatusBadge, Toast } from '../utils/ui'
 import { buscarEnderecoPorCep, digitosDoCep, mascaraDeCep } from '../utils/cep'
+import { mensagemDeRecusa as montarMensagemDeRecusa } from '../utils/erroDeValidacao'
 import TableScroller from '../components/TableScroller'
 import CadastroEmpresa from '../components/CadastroEmpresa'
 import AssinaturasDaEmpresa from '../components/AssinaturasDaEmpresa'
@@ -52,33 +53,20 @@ const ROTULO_DO_CAMPO = {
   admin_senha: 'Admin da Empresa - Senha',
 }
 
-/** As mensagens do validador chegam em ingles; aqui viram o que se le. */
-function traduzir(msg) {
-  const t = String(msg || '')
-  if (t === 'Required') return 'obrigatorio'
-  if (t.indexOf('Invalid email') === 0) return 'e-mail invalido'
-  const min = t.match(/at least (\d+) character/)
-  if (min) return min[1] === '1' ? 'obrigatorio' : 'minimo ' + min[1] + ' caracteres'
-  const max = t.match(/at most (\d+) character/)
-  if (max) return 'maximo ' + max[1] + ' caracteres'
-  return t
-}
-
 /**
- * Monta a faixa vermelha nomeando CADA campo recusado.
+ * `traduzir` e `mensagemDeRecusa` NASCERAM AQUI, em 03/09/2026, e ficaram aqui
+ * sozinhas ate 08/09 — quando o mesmo `Required` sem nome de campo apareceu no
+ * cadastro de rastreador, e a varredura mostrou vinte telas com o defeito
+ * intacto.
  *
- * Lista todos, e nao so o primeiro: com seis faltando, corrigir um de cada vez
- * significa seis viagens ate o fim do modal.
+ * Elas viveram numa copia so porque a correcao vinha ATADA a um mapa de
+ * rotulos escrito a mao: leva-la adiante significaria manter vinte mapas.
+ * `utils/erroDeValidacao.js` desfaz o no — o `CrudPage` extrai o mapa do
+ * proprio `formFields`, e quem monta o formulario a mao (esta tela) passa o
+ * seu, que e o que `ROTULO_DO_CAMPO` acima ja era.
  */
-function mensagemDeRecusa(errors, fallback) {
-  const campos = Object.keys(errors || {})
-  if (!campos.length) return fallback || 'Erro ao salvar'
-  const partes = campos.map((c) => {
-    const primeira = Array.isArray(errors[c]) ? errors[c][0] : errors[c]
-    return (ROTULO_DO_CAMPO[c] || c) + ': ' + traduzir(primeira)
-  })
-  return 'Corrija antes de salvar - ' + partes.join('  |  ')
-}
+const mensagemDeRecusa = (errors, fallback) =>
+  montarMensagemDeRecusa(errors, ROTULO_DO_CAMPO, fallback)
 
 /**
  * Um campo do formulário de empresa.
