@@ -9,6 +9,19 @@
 # estava certo — quem converte e o `git archive` com autocrlf=true, entao so
 # aparece do lado da VPS, depois de instalado.
 scripts/cron.d-*            text eol=lf
+# TERCEIRA vez que um arquivo do host escapa das regras acima, e sempre pelo
+# mesmo motivo: ele nao tem extensao. Agora foi o `logrotate.d-rastor`, no
+# deploy de 08/09/2026 — o `logrotate` e mais rigoroso que o `cron` e RECUSA a
+# configuracao inteira com `` no fim da linha:
+#
+#   error: /etc/logrotate.d/rastor:60 lines must begin with a keyword or a
+#   filename (possibly in double quotes)
+#
+# O arquivo scp-ado a mao funcionava (LF), e o que veio pelo `git archive`
+# quebrou — entao o defeito so aparece DEPOIS do deploy, e so no dia em que o
+# logrotate for rodar. Ha guarda em `config/fim-de-linha-do-host.test.ts`, que
+# cobre a pasta inteira em vez de mais um alvo por vez.
+scripts/logrotate.d-*       text eol=lf
 deploy/vps/gen-secrets.sh   text eol=lf
 deploy/vps/bootstrap.sh     text eol=lf
 deploy/vps/deploy.sh        text eol=lf
