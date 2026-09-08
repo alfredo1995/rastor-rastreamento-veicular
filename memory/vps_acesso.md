@@ -37,8 +37,19 @@ Conferido na rotacao: as outras duas chaves autorizadas na VPS
 (`claude-deploy@trackmax` e `s5willianmax@gmail.com`) sao de TERCEIROS e nao
 foram tocadas. Copia do arquivo em `/root/.ssh/authorized_keys.bak-24ago`.
 
-A chave original (ed25519) tinha sido autorizada em 14/08/2026. Login por senha
-segue habilitado; a senha root circulou em texto puro e **precisa ser trocada**.
+A chave original (ed25519) tinha sido autorizada em 14/08/2026.
+
+**Login por senha foi DESLIGADO em 08/09/2026.** `sshd -T` devolve
+`passwordauthentication no`, `permitrootlogin without-password` e
+`authenticationmethods publickey`; a tentativa por senha responde
+`Permission denied (publickey)`. O arquivo e
+`deploy/vps/sshd-endurecimento.conf`, instalado como
+`/etc/ssh/sshd_config.d/00-rastor-endurecimento.conf` — o prefixo `00-` importa,
+porque no sshd a PRIMEIRA ocorrencia vence e os drop-ins da imagem se
+contradizem. Procedimento na secao 8 do RUNBOOK.
+
+A senha do root circulou em texto puro e **continua valendo no console VNC do
+provedor**, que e a porta de resgate: troca-la segue pendente.
 
 ## Este servidor NAO e exclusivo do RASTOR
 
