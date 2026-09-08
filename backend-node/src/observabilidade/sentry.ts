@@ -19,6 +19,29 @@
  * rede, nada de custo. O dia em que a conta existir, e colar o DSN no `.env` e
  * reiniciar — mesmo desenho do `VIGIA_TOKEN`.
  *
+ * ─── ELE ESTA DESLIGADO POR DECISAO, e nao por esquecimento ──────────
+ *
+ * **Decidido pelo dono em 08/09/2026**, depois de eu apresentar as tres saidas
+ * (conta no sentry.io, GlitchTip na propria VPS, ou seguir sem). O sistema
+ * segue sem — e este paragrafo existe para que a proxima vistoria encontre a
+ * decisao, e nao um campo vazio que parece descuido.
+ *
+ * **O que se perde, dito na cara:** excecao nao tratada de producao continua
+ * morrendo no log do container, que rotaciona em 20 MB. Ninguem e avisado, e
+ * depois da rotacao nao ha onde procurar. O vigia responde "algum estado
+ * CONHECIDO esta errado?"; ele nao responde "o que quebrou as 3 da manha?".
+ *
+ * **O gatilho que revisa isto:** o primeiro incidente em que a pergunta "o que
+ * aconteceu?" nao tiver resposta no log — porque ele ja rotacionou, ou porque o
+ * erro nao deixou rastro suficiente. Nesse dia o custo de nao ter fica
+ * concreto, e a decisao se paga sozinha.
+ *
+ * **E ligar continua sendo uma linha.** A variavel ja existe VAZIA no `.env` de
+ * producao, e o caminho ligado esta exercitado em `sentry.ligado.test.ts`
+ * contra um coletor HTTP local — provado que liga, que o erro chega, que o
+ * contexto viaja e que excecao NAO TRATADA tambem chega. Nao ha nada a
+ * descobrir depois: so colar o valor e recriar a api.
+ *
  * ─── Por que este arquivo e importado PRIMEIRO no server.ts ──────────
  * O SDK instrumenta `http`, `express` e o driver do banco no momento do
  * `init`. Se qualquer um deles for carregado antes, fica sem instrumentacao —
