@@ -56,7 +56,7 @@ function aplicarCaixa(texto, caixa) {
  * quem pediu. Dizer "permanentemente, nao pode ser desfeita" ali seria assustar
  * com uma coisa e fazer outra.
  */
-export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoint, columns, formFields, renderForm, readOnly, statusFilters, extraFilters, facetFilters, facetsEndpoint, headerActions, avisoDeExclusao, rowActions }) {
+export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoint, columns, formFields, readOnly, statusFilters, extraFilters, facetFilters, facetsEndpoint, headerActions, avisoDeExclusao, rowActions }) {
   const crud = useCrud(endpoint)
   const refCorpo = useRef(null)
   const janela = useJanelaVirtual({ total: crud.items.length, refCorpo })
@@ -454,10 +454,20 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
     // conta do pro rata sob o valor da fatura: `R$ 9,00` virou `9`.
     if (col.sub) {
       const sub = subValue(item, col)
+      const principal = valorPrincipal(item, col)
+      // SUBTITULO IGUAL AO TITULO NAO E SUBTITULO.
+      // Em Rastreadores a coluna e "ID / IMEI": o principal e o `imei` e o
+      // subtitulo, o `identificador` da plataforma — que na quase totalidade
+      // dos aparelhos E o proprio IMEI. A celula imprimia o mesmo numero duas
+      // vezes, um sob o outro, sugerindo que sao dois numeros diferentes e
+      // que a diferenca importa.
+      // Repetido nao informa; escondido, o subtitulo volta a significar o que
+      // ele existe para dizer — que ali ha um SEGUNDO dado.
+      const repetido = sub != null && String(sub) === String(item[col.key])
       return (
         <>
-          <div>{valorPrincipal(item, col)}</div>
-          {sub ? <div className="ios-cell-sub">{sub}</div> : null}
+          <div>{principal}</div>
+          {sub && !repetido ? <div className="ios-cell-sub">{sub}</div> : null}
         </>
       )
     }
