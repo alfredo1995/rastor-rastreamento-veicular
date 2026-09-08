@@ -108,6 +108,8 @@ export default function Dunning() {
   const [stepForm, setStepForm] = useState({})
   const [toast, setToast] = useState('')
   const [showLog, setShowLog] = useState(false)
+  /** Resultado da ultima simulacao. `null` = nenhuma. Ver `runNow`. */
+  const [simulacao, setSimulacao] = useState(null)
 
   const loadAll = useCallback(async () => {
     setLoading(true)
@@ -286,6 +288,32 @@ export default function Dunning() {
         ? ` · ${d.sem_como_pagar} sem PIX/boleto emitido, nao cobradas`
         : ''
       flash(`${d.total_passos_executados} passos sobre ${d.total_invoices_avaliadas} faturas${foraDaCobranca}${dryRun ? ' (simulado)' : ''}`)
+
+      /**
+       * SIMULAR MOSTRA O QUE SAIRIA — E NAO O LOG, QUE ESTA VAZIO.
+       *
+       * Ate 08/09/2026 os dois botoes caiam no mesmo lugar: rodavam e abriam o
+       * "Log de Execucoes". Numa SIMULACAO esse log esta vazio **por
+       * definicao** — ela nao registra nada, que e o motivo de ela existir.
+       *
+       * O texto de ajuda da propria tela promete que "Simular mostra
+       * exatamente o que sairia", e o que a pessoa via era "Sem execucoes
+       * registradas". A unica protecao recomendada antes de a cobranca
+       * alcancar o cliente nao mostrava nada — e as contagens iam num aviso de
+       * tres segundos, encoberto pelo modal.
+       *
+       * O servidor sempre devolveu `detalhes`; era o painel que os descartava.
+       */
+      if (dryRun) {
+        setSimulacao({
+          detalhes: d.detalhes || [],
+          avaliadas: d.total_invoices_avaliadas,
+          passos: d.total_passos_executados,
+          semComoPagar: d.sem_como_pagar || 0,
+        })
+        return
+      }
+
       const [rExec, rStats] = await Promise.all([
         api.get('/dunning/executions', { params: { limit: 30 } }),
         api.get('/dunning/stats'),
@@ -538,6 +566,74 @@ export default function Dunning() {
       )}
 
       {/* MODAL: Log de Execucoes */}
+      {simulacao && (
+        <div className="ios-modal-overlay" onClick={() => setSimulacao(null)}>
+          <div className="ios-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 820 }}>
+            <div className="ios-modal-header">
+              <button className="ios-btn ios-btn-plain" onClick={() => setSimulacao(null)}>Fechar</button>
+              <h2>Simulação — o que sairia hoje</h2>
+              <span />
+            </div>
+            <div className="ios-modal-body">
+              <div style={{
+                padding: '10px 14px', borderRadius: 8, marginBottom: 14, fontSize: 13,
+                background: 'rgba(52,199,89,0.08)', color: 'var(--color-green, #248A3D)',
+              }}>
+                Nada foi enviado nem registrado. {simulacao.avaliadas} fatura(s) avaliada(s),
+                {' '}{simulacao.passos} passo(s) disparariam
+                {simulacao.semComoPagar > 0 && <> · {simulacao.semComoPagar} sem PIX/boleto emitido, não seriam cobradas</>}.
+              </div>
+
+              {simulacao.detalhes.length === 0 ? (
+                <div style={{ padding: 24, textAlign: 'center', color: 'var(--color-text-secondary)' }}>
+                  Nenhum passo cairia hoje. Ou nenhuma fatura está na janela de um passo ativo, ou
+                  todas já receberam esse passo.
+                </div>
+              ) : (
+                <div style={{ overflowX: 'auto' }}>
+                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12, minWidth: 620 }}>
+                    <thead>
+                      <tr style={{ background: 'var(--color-bg-secondary, #f5f5f7)' }}>
+                        {['Cliente', 'Fatura', 'Quando', 'Canal', 'Ação', 'Mensagem'].map((h) => (
+                          <th key={h} style={{ padding: '8px 10px', textAlign: 'left', fontSize: 10, fontWeight: 600, color: 'var(--color-text-secondary)', textTransform: 'uppercase' }}>{h}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {simulacao.detalhes.map((d, i) => (
+                        <tr key={i} style={{ borderTop: '1px solid var(--color-separator)' }}>
+                          <td style={{ padding: '8px 10px', fontWeight: 600 }}>{d.cliente}</td>
+                          <td style={{ padding: '8px 10px' }}>#{d.invoice_id}</td>
+                          <td style={{ padding: '8px 10px' }}>
+                            {d.dias_offset === 0 ? 'no vencimento'
+                              : d.dias_offset < 0 ? `${-d.dias_offset}d antes`
+                                : `${d.dias_offset}d depois`}
+                          </td>
+                          <td style={{ padding: '8px 10px' }}>
+                            {String(d.canal).toUpperCase()}
+                            {/* Canal sem integracao nao dispara — e melhor
+                                descobrir isso aqui do que no log depois. */}
+                            {d.sem_integracao && (
+                              <div style={{ fontSize: 10, color: 'var(--color-orange, #B36A00)', fontWeight: 600 }}>
+                                sem integração — seria pulado
+                              </div>
+                            )}
+                          </td>
+                          <td style={{ padding: '8px 10px' }}>{d.acao}</td>
+                          <td style={{ padding: '8px 10px', color: 'var(--color-text-secondary)', maxWidth: 300 }}>
+                            {d.mensagem || '—'}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {showLog && (
         <div className="ios-modal-overlay" onClick={() => setShowLog(false)}>
           <div className="ios-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 720 }}>

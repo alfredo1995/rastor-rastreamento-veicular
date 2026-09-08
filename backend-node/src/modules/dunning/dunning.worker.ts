@@ -78,12 +78,31 @@ export interface RunResult {
    * se le como "havia pouco a fazer", e nao como "59 ficaram de fora".
    */
   sem_como_pagar: number
+  /**
+   * O QUE SAIRIA, fatura a fatura — a resposta da SIMULACAO.
+   *
+   * A tela de Regua promete, no proprio texto de ajuda, que "Simular mostra
+   * exatamente o que sairia, sem enviar nem registrar nada". Ate 08/09/2026 o
+   * painel descartava esta lista, mostrava so as contagens num aviso de tres
+   * segundos e abria por cima o "Log de Execucoes" — que numa simulacao esta
+   * VAZIO POR DEFINICAO, porque ela nao registra.
+   *
+   * Ou seja: a unica protecao que a tela recomenda antes de a cobranca alcancar
+   * o cliente nao mostrava nada. Por isso `cliente`, `mensagem` e
+   * `sem_integracao` entraram aqui — sem eles a lista diria "passo 3 na fatura
+   * 12", que nao e "o que sairia".
+   */
   detalhes: Array<{
     invoice_id: number
     dias_offset: number
     step_id: number
     canal: string
     acao: string
+    cliente: string
+    /** Ja com as variaveis substituidas: e o texto que o cliente leria. */
+    mensagem: string
+    /** O canal nao tem integracao cadastrada — o passo seria PULADO. */
+    sem_integracao: boolean
   }>
 }
 
@@ -468,6 +487,11 @@ async function processarFatura(
       step_id: Number(passo.id),
       canal: passo.canal,
       acao: passo.acao,
+      cliente: inv.client_nome ?? 'Cliente',
+      mensagem: passo.mensagem ? renderMessage(passo.mensagem, vars) : '',
+      // `sistema` nao depende de integracao: a acao acontece aqui dentro.
+      sem_integracao: passo.canal !== 'sistema'
+        && !ctx.integracoes[passo.canal as 'whatsapp' | 'email' | 'sms'],
     })
   }
   return { executados, semComoPagar: false }
