@@ -343,6 +343,39 @@ contractsRouter.post('/contracts/:id/generate', async (req, res, next) => {
       orderBy: { id: 'asc' },
     })
 
+    /**
+     * O PRECO DO CONTRATO SAI DO PLANO DA PLACA, E SO DEPOIS DO CLIENTE.
+     *
+     * `{valor_mensal}` lia `clients.valor_mensal` e mais nada. Desde a v6.8.29 o
+     * preco vive em `plan_vehicle` — e uma empresa que siga o caminho
+     * recomendado (plano por placa) deixa `clients.valor_mensal` vazio.
+     *
+     * O resultado, medido em 08/09/2026 no primeiro contrato gerado: o cliente
+     * assinaria um documento dizendo **"Mensalidade de R$ 0,00"**. Nao ha erro
+     * em lugar nenhum — o campo esta vazio, e vazio virava zero.
+     *
+     * A ordem e a mesma que `faturas-recorrentes` usa para cobrar: o plano da
+     * placa manda, e o valor do cliente e o retorno para quem ainda nao migrou.
+     * Contrato e fatura discordando sobre o preco e a briga que ninguem quer.
+     */
+    const planoDaPlaca = vehicle
+      ? await prisma.plan_vehicle.findFirst({
+          where: { vehicle_id: vehicle.id, tenant_id: BigInt(tenantId) },
+          select: { plan_id: true },
+        })
+      : null
+
+    // Em duas consultas porque `plan_vehicle` nao declara relacao para `plans`
+    // no schema — o vinculo e por id, e o codigo do projeto le assim.
+    const plano = planoDaPlaca
+      ? await prisma.plans.findFirst({
+          where: { id: planoDaPlaca.plan_id, tenant_id: BigInt(tenantId) },
+          select: { valor: true },
+        })
+      : null
+
+    const mensalidade = Number(plano?.valor ?? client.valor_mensal ?? 0)
+
     // Dados da empresa e clausulas parametrizaveis vem do Cadastro da Empresa.
     //
     // Antes, o contrato conhecia da empresa exatamente DOIS campos, lidos de
@@ -370,7 +403,7 @@ contractsRouter.post('/contracts/:id/generate', async (req, res, next) => {
       '{cidade}': client.cidade ?? '',
       '{estado}': client.estado ?? '',
       '{cep}': client.cep ?? '',
-      '{valor_mensal}': fmtMoney(Number(client.valor_mensal ?? 0)),
+      '{valor_mensal}': fmtMoney(mensalidade),
       '{forma_pagamento}': client.forma_pagamento ?? '',
       '{placa}': vehicle?.placa ?? '',
       '{veiculo_marca}': vehicle?.marca ?? '',
