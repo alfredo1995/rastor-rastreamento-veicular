@@ -104,14 +104,50 @@ describe('cabecalhos de seguranca no vhost do container', () => {
   it('toda location com add_header proprio inclui o snippet', () => {
     const faltando = locations
       .filter((l) => /add_header/.test(l.corpo) && !l.corpo.includes(INCLUDE))
-      // `/api/` e a excecao declarada: quem responde ali e o Node, e o helmet
-      // ja poe os mesmos cabecalhos. Incluir tambem no proxy mandaria
-      // `X-Frame-Options` duplicado, que parte dos navegadores trata como
-      // conflito e ignora.
+      // `/api/` e a excecao declarada: quem responde ali e o Node. Ver o teste
+      // abaixo, que cobra o OUTRO lado da mesma regra.
       .filter((l) => !l.cabecalho.startsWith('location /api/'))
       .map((l) => l.cabecalho)
 
     expect(faltando, `estas locations descartam os cabecalhos herdados: ${faltando.join(', ')}`).toEqual([])
+  })
+
+  it('a API descarta o cabecalho que vem do Node, para nao sair em duplicidade', () => {
+    // ─── O OUTRO SENTIDO DA MESMA REGRA ──────────────────────────────
+    //
+    // O teste acima cobre a location que tem `add_header` proprio e por isso
+    // DESCARTA os herdados. Este cobre o inverso, que passou despercebido de
+    // 05/09 a 08/09/2026: `location /api/` nao declara `add_header` nenhum,
+    // entao HERDA os cinco do nivel `server` — ao lado dos que o `helmet` ja
+    // mandou. O comentario do vhost afirmava justamente que isso nao
+    // acontecia.
+    //
+    // Medido em producao, em `/api/health`:
+    //
+    //   x-frame-options: SAMEORIGIN                      (helmet)
+    //   x-frame-options: SAMEORIGIN                      (nginx, herdado)
+    //   referrer-policy: no-referrer                     (helmet)
+    //   referrer-policy: strict-origin-when-cross-origin (nginx, herdado)
+    //
+    // A `Referrer-Policy` saia com valores CONFLITANTES, e vale a ultima: o
+    // `no-referrer` do helmet — o mais rigoroso, e o certo para uma API — era
+    // rebaixado em silencio pelo cabecalho do painel.
+    //
+    // `proxy_hide_header` descarta o que vem do Node e deixa so o do nginx,
+    // fazendo do snippet a fonte unica de verdade para o site inteiro.
+    const api = locations.find((l) => l.cabecalho.startsWith('location /api/'))
+    expect(api, 'location /api/ sumiu do vhost').toBeDefined()
+
+    // Exatamente os que o snippet declara E o helmet tambem manda. Os que so o
+    // helmet manda (HSTS, X-DNS-Prefetch-Control) passam intactos: nao ha o
+    // que duplicar neles.
+    for (const cabecalho of ['X-Frame-Options', 'X-Content-Type-Options', 'Referrer-Policy']) {
+      expect(
+        api?.corpo ?? '',
+        `location /api/ precisa de "proxy_hide_header ${cabecalho};" — sem ele o ` +
+          'cabecalho sai duas vezes, uma do helmet e outra herdada do nivel server.',
+      ).toMatch(new RegExp(`proxy_hide_header\\s+${cabecalho}\\s*;`, 'i'))
+    }
   })
 
   it('a location que serve o painel inclui o snippet', () => {

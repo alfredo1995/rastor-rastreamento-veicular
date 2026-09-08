@@ -1,0 +1,194 @@
+import { describe, it, expect } from 'vitest'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { semComentarios } from '../test-support/sem-comentarios.js'
+
+/**
+ * TODA PORTA QUE GRAVA SENHA PASSA PELA MESMA POLITICA.
+ *
+ * ─── O defeito que este arquivo existe para pegar ─────────────────────
+ *
+ * A politica de 12 caracteres NAO e nova: `prisma/seed-base.mjs` ja a exigia
+ * para criar o primeiro login de um servidor de producao, desde que aquele
+ * arquivo foi escrito. Ela simplesmente nunca alcancou a API, que aceitava
+ * `z.string().min(6)` em tres lugares:
+ *
+ *   users.controller.ts   createSchema.senha        (criar usuario)
+ *   users.controller.ts   updateSchema.senha        (trocar senha)
+ *   tenants.schema.ts     admin_senha              (o admin da empresa nova)
+ *
+ * Uma regra escrita num lugar e copiada em nenhum e uma regra que vale so
+ * onde alguem lembrou. E a mesma forma dos outros achados de 08/09/2026: a
+ * defesa existe, esta correta, e nao alcanca o lugar por onde as contas
+ * realmente nascem.
+ *
+ * ─── Por que uma guarda de TEXTO ──────────────────────────────────────
+ *
+ * Os testes de `core/senha.test.ts` provam a REGRA. Eles continuariam verdes
+ * com a regra nao sendo chamada por ninguem — que era exatamente o estado ate
+ * hoje, e e a licao que a v6.8.34 pagou caro ("testar a regra nao testa a
+ * porta"). O que faz a politica valer e ela estar LIGADA em cada rota, e isso
+ * so se afirma olhando o arquivo.
+ *
+ * A guarda afirma sobre a COLHEITA antes do resultado: conta os campos de
+ * senha que achou e exige que os tres conhecidos estejam entre eles. Guarda
+ * que varre zero arquivo tem o mesmo verde de guarda satisfeita.
+ */
+
+const AQUI = path.dirname(fileURLToPath(import.meta.url))
+const SRC = path.resolve(AQUI, '..')
+const RAIZ = path.resolve(AQUI, '../../..')
+
+/** Os arquivos que definem o corpo aceito por uma rota. */
+function schemasDeRota(): string[] {
+  const achados: string[] = []
+  const andar = (dir: string) => {
+    for (const nome of fs.readdirSync(dir)) {
+      const cheio = path.join(dir, nome)
+      if (fs.statSync(cheio).isDirectory()) andar(cheio)
+      else if (/\.(routes|controller|schema)\.ts$/.test(nome) && !nome.endsWith('.test.ts')) {
+        achados.push(cheio)
+      }
+    }
+  }
+  andar(path.join(SRC, 'modules'))
+  return achados
+}
+
+/** Campo cujo nome termina em `senha`, numa definicao de schema Zod. */
+const CAMPO_DE_SENHA = /^\s*((?:nova_|admin_|confirmar_)?senha)\s*:\s*(.+)$/
+
+/**
+ * Campos que se CHAMAM senha e nao sao senha DESTE sistema.
+ *
+ * Declaradas uma a uma, com o motivo, e nao filtradas por um padrao esperto:
+ * a lista tem de doer para crescer. Um `senha:` novo num arquivo que nao esta
+ * aqui reprova, e quem for acrescenta-lo precisa escrever por que ele nao
+ * deve seguir a politica — que e a pergunta certa.
+ */
+const NAO_E_SENHA_DE_CONTA: Record<string, string> = {
+  // ─── Credencial de TERCEIRO ───────────────────────────────────────
+  // O RASTOR nao escolhe estas: ele guarda, cifrada, a que o provedor
+  // definiu. Exigir 12 caracteres recusaria uma credencial VALIDA do Asaas,
+  // da operadora ou do servidor SMTP por ser curta demais — e nao ha nada a
+  // fazer sobre isso a nao ser deixar de gravar a integracao.
+  'modules/apns/apns.routes.ts': 'senha do APN da operadora — credencial de terceiro',
+  'modules/integrations/integrations.routes.ts': 'credencial de gateway/WhatsApp/SMTP — de terceiro',
+
+  // ─── O login ──────────────────────────────────────────────────────
+  // Ele CONFERE senha ja gravada, nao grava nenhuma. Ver o teste proprio
+  // abaixo e o cabecalho de core/senha.ts.
+  'modules/auth/auth.controller.ts': 'login — confere hash existente, nao grava',
+}
+
+function ehExcecaoDeclarada(arquivo: string): string | undefined {
+  const normalizado = arquivo.split(path.sep).join('/')
+  for (const [chave, motivo] of Object.entries(NAO_E_SENHA_DE_CONTA)) {
+    if (normalizado.endsWith(chave)) return motivo
+  }
+  return undefined
+}
+
+interface Campo {
+  arquivo: string
+  nome: string
+  definicao: string
+}
+
+function camposDeSenha(): Campo[] {
+  const campos: Campo[] = []
+  for (const arquivo of schemasDeRota()) {
+    const linhas = semComentarios(fs.readFileSync(arquivo, 'utf8')).split('\n')
+    for (const linha of linhas) {
+      const m = linha.match(CAMPO_DE_SENHA)
+      if (!m) continue
+      // So definicao de schema Zod. `senha: hash` e atribuicao de objeto.
+      if (!/z\.|campoDeSenha/.test(m[2])) continue
+      campos.push({ arquivo: path.relative(RAIZ, arquivo), nome: m[1], definicao: m[2].trim() })
+    }
+  }
+  return campos
+}
+
+describe('politica de senha ligada em toda porta que grava', () => {
+  const campos = camposDeSenha()
+
+  it('a guarda achou os campos que devia achar', () => {
+    // A COLHEITA, antes do resultado.
+    expect(campos.length, 'nenhum campo de senha encontrado — a varredura quebrou').toBeGreaterThanOrEqual(3)
+
+    const conhecidos = [
+      'backend-node/src/modules/users/users.controller.ts',
+      'backend-node/src/modules/tenants/tenants.schema.ts',
+    ]
+    for (const arquivo of conhecidos) {
+      const achou = campos.some((c) => c.arquivo.split(path.sep).join('/').endsWith(arquivo.replace('backend-node/', '')))
+      expect(achou, `a varredura nao alcancou ${arquivo}`).toBe(true)
+    }
+  })
+
+  it('toda excecao declarada continua existindo', () => {
+    // Excecao que vence vira comentario velho. Se o arquivo sumir ou o campo
+    // deixar de existir, a linha sai da lista em vez de ficar protegendo nada.
+    for (const chave of Object.keys(NAO_E_SENHA_DE_CONTA)) {
+      const achou = campos.some((c) => c.arquivo.split(path.sep).join('/').endsWith(chave))
+      expect(achou, `${chave} esta declarado como excecao e nao tem mais campo de senha`).toBe(true)
+    }
+  })
+
+  it('nenhum campo de senha DE CONTA usa z.string() solto', () => {
+    const soltos = campos
+      .filter((c) => !ehExcecaoDeclarada(c.arquivo))
+      .filter((c) => !c.definicao.includes('campoDeSenha'))
+
+    expect(
+      soltos.map((c) => `${c.arquivo}: ${c.nome}: ${c.definicao}`),
+      'Estes campos gravam senha sem passar pela politica. Use `campoDeSenha()` de ' +
+        '`core/senha.ts`. Um `z.string().min(N)` proprio aqui recria a divergencia que ' +
+        'deixou o minimo de 12 do seed nunca chegar a API: comprimento sem teto de 72 ' +
+        'bytes (o bcrypt trunca em silencio) e sem recusar as senhas que estao escritas ' +
+        'neste repositorio.',
+    ).toEqual([])
+  })
+
+  it('o login NAO aplica a politica — de proposito', () => {
+    // Aplicar ali trancaria para fora quem tem senha antiga, sem melhorar
+    // nada: o login confere o hash do que ja esta gravado. Ver o cabecalho de
+    // core/senha.ts. Se um dia alguem "corrigir" isto por simetria, o teste
+    // explica por que nao.
+    const auth = semComentarios(fs.readFileSync(path.join(SRC, 'modules/auth/auth.controller.ts'), 'utf8'))
+
+    expect(auth).toMatch(/senha:\s*z\.string\(\)\.min\(1\)/)
+    expect(
+      auth.includes('campoDeSenha'),
+      'O login nao pode exigir a politica: ele confere senha JA GRAVADA. Exigir 12 ' +
+        'caracteres ali recusaria o login de toda conta criada antes de 08/09/2026 — ' +
+        'trocaria um problema de forca de senha por um de acesso.',
+    ).toBe(false)
+  })
+})
+
+describe('o seed e a API concordam sobre o minimo', () => {
+  it('o numero do seed e o numero de core/senha.ts', () => {
+    // Duas fontes para o mesmo numero divergem, e foi a divergencia que criou
+    // este item. O seed roda com `node` puro (sem o build do TypeScript),
+    // entao nao da para importar a constante — o que da para exigir e que os
+    // dois digam o mesmo, e que este teste quebre no dia em que um mudar.
+    const seed = fs.readFileSync(path.join(RAIZ, 'backend-node/prisma/seed-base.mjs'), 'utf8')
+    const noSeed = seed.match(/senha\.length\s*<\s*(\d+)/)
+
+    expect(noSeed, 'o seed deixou de conferir comprimento de senha').not.toBeNull()
+
+    const regra = fs.readFileSync(path.join(SRC, 'core/senha.ts'), 'utf8')
+    const naRegra = regra.match(/MINIMO_DE_CARACTERES\s*=\s*(\d+)/)
+
+    expect(naRegra).not.toBeNull()
+    expect(
+      noSeed![1],
+      `o seed exige ${noSeed![1]} e a API exige ${naRegra![1]}. O de baixo vence sem ` +
+        'ninguem perceber: quem instalar um servidor novo passa pelo seed e depois cria ' +
+        'os outros usuarios pela tela.',
+    ).toBe(naRegra![1])
+  })
+})

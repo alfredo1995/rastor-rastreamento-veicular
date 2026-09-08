@@ -16,6 +16,7 @@ import { healthRouter } from './modules/health/health.routes.js'
 import { tenantsRouter } from './modules/tenants/tenants.routes.js'
 import { usersRouter } from './modules/users/users.routes.js'
 import { platformPlansRouter } from './modules/platform-plans/platform-plans.routes.js'
+import { observabilidadeRouter } from './modules/observabilidade/observabilidade.routes.js'
 import { dashboardRouter } from './modules/dashboard/dashboard.routes.js'
 import { clientsRouter } from './modules/clients/clients.routes.js'
 import { vehiclesRouter } from './modules/vehicles/vehicles.routes.js'
@@ -147,6 +148,7 @@ export function createApp(): express.Express {
   api.use(precosRouter)           // super_admin: /admin/precos, /admin/assinaturas
   api.use(tenantsRouter)         // super_admin: /admin/tenants, /admin/stats
   api.use(platformPlansRouter)    // super_admin: /admin/platform-plans
+  api.use(observabilidadeRouter)  // super_admin: /admin/observabilidade
   api.use(bulkImportRouter)       // super_admin: POST /admin/bulk-import
   api.use(empresaRouter)          // admin do tenant: /empresa (cadastro central)
   api.use(cobrancasRouter)        // /cobrancas: emitir, carne, baixa manual

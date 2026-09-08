@@ -163,3 +163,86 @@ jobs:
           cache-dependency-path: mobile/package-lock.json
       - run: npm ci
       - run: npx tsc --noEmit
+
+  # ─────────────────────────────────────────────────────────────────────
+  # VARREDURA DE DEPENDENCIA
+  #
+  # Ate 08/09/2026 nao havia NENHUMA: nem `npm audit` aqui, nem Dependabot.
+  # Falha conhecida em pacote de terceiro entrava sem ninguem saber, e saia no
+  # dia em que alguem atualizasse por outro motivo. E o unico passo do CI que
+  # cobre codigo que nao e nosso — e sao 15 dependencias de producao no
+  # backend carregando tudo o que fala com a internet.
+  #
+  # ─── Por que uma arvore BARRA e a outra so RELATA ────────────────────
+  #
+  # Nao e falta de rigor com o app: e a diferenca entre o que roda exposto e o
+  # que roda na maquina de quem compila.
+  #
+  #   backend-node   responde na internet, com credencial de gateway,
+  #                  token de sessao e o banco atras. BARRA.
+  #   frontend       vai para o navegador do usuario. BARRA.
+  #   mobile         RELATA. Medido em 08/09/2026: 33 avisos, e as 17
+  #                  altas/criticas saem TODAS de `expo` -> `@expo/cli`,
+  #                  `metro`, `metro-config`, `postcss`, `browserslist`,
+  #                  `tar`, `shell-quote`. E o EMPACOTADOR, que roda na
+  #                  maquina de quem builda e nao entra no .apk nem no .ipa.
+  #                  `expo` figura como dependencia de producao no
+  #                  package.json porque o pacote e ao mesmo tempo o runtime e
+  #                  a CLI — o `npm audit` nao tem como separar os dois.
+  #
+  # Barrar no app deixaria o CI vermelho por 17 avisos que so somem quando o
+  # Expo publicar versao nova, e um vermelho permanente ensina a ignorar o X —
+  # inclusive o do backend, que e o que importa. E a mesma razao pela qual a
+  # regua de cobranca nao pode disparar alarme que nunca zera: alarme falso nao
+  # adiciona ruido, ele desliga o alarme verdadeiro.
+  #
+  # O que RESOLVE o app e a triagem que o dono ja fez a mao em 85fe671
+  # ("axios 1.16.0 -> 1.20.0, a unica falha que ia dentro do aplicativo"):
+  # olhar a lista e perguntar de cada uma se ela viaja para a loja. O relatorio
+  # abaixo existe para essa pergunta ter onde ser feita, e o `dependabot.yml`
+  # existe para ela ser feita sem depender de alguem lembrar.
+  #
+  # ─── Por que `--audit-level=moderate`, e nao `high` ──────────────────
+  #
+  # Porque hoje as duas arvores que barram estao em ZERO, entao nao ha divida
+  # herdada para tolerar — e o projeto ja tratou falha moderada como coisa a
+  # corrigir (v6.8.43, `qs` 6.15.3 -> 6.16.0, duas moderadas). Escolher `high`
+  # agora seria abrir uma faixa de tolerancia sem ter nada dentro dela.
+  #
+  # ─── `--omit=dev` ────────────────────────────────────────────────────
+  #
+  # Falha em ferramenta de teste ou de lint nao alcanca quem usa o sistema. O
+  # que interessa aqui e o que sobe no container.
+  dependencias:
+    name: Dependencias (npm audit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Backend — o que responde na internet
+        working-directory: backend-node
+        run: npm audit --omit=dev --audit-level=moderate
+
+      - name: Painel — o que vai para o navegador
+        working-directory: frontend
+        run: npm audit --omit=dev --audit-level=moderate
+
+      # Nao barra (ver o cabecalho). Escreve no RESUMO da execucao para a lista
+      # ficar visivel sem precisar abrir o log do passo — relatorio que exige
+      # tres cliques e relatorio que ninguem le.
+      - name: App — relatorio, sem barrar
+        working-directory: mobile
+        if: always()
+        run: |
+          echo '## App mobile — dependencias' >> "$GITHUB_STEP_SUMMARY"
+          echo '' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Nao barra o CI: a arvore alta/critica e o empacotador (Expo CLI, Metro),' >> "$GITHUB_STEP_SUMMARY"
+          echo 'que roda na maquina de quem compila e nao entra no aplicativo publicado.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'A pergunta a fazer sobre cada linha abaixo e: **esta viaja para a loja?**' >> "$GITHUB_STEP_SUMMARY"
+          echo '' >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          npm audit --omit=dev 2>&1 | tail -40 >> "$GITHUB_STEP_SUMMARY" || true
+          echo '```' >> "$GITHUB_STEP_SUMMARY"

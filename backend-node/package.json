@@ -20,6 +20,7 @@
     "db:schema:mysql": "prisma db push --schema prisma/schema.prisma --skip-generate",
     "db:migrar": "node prisma/migrar.mjs",
     "db:semear": "node prisma/seed-base.mjs",
+    "docs:dicionario": "node prisma/dicionario-de-dados.mjs",
     "db:semear:demo": "node prisma/seed-demo.mjs",
     "db:semear:regua": "node prisma/seed-regua.mjs",
     "db:semear:contrato": "node prisma/seed-contrato.mjs",

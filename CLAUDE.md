@@ -257,7 +257,7 @@ rastor-v1/
 ├── public/                            # Build output (Vite -> aqui)
 │   ├── index.html
 │   └── assets/                        # JS + CSS minificados
-├── .htaccess                          # Root: WAF + security headers + SPA routing + API proxy
+├── .htaccess                          # HISTORICO — nginx nao le .htaccess. Ver o topo do arquivo.
 ├── .env                               # APP_KEY + credenciais AES-256 criptografadas (ENC:)
 └── deploy/                            # ZIPs versionados
 ```
@@ -336,7 +336,18 @@ rastor-v1/
 - `instalador` - Ordens de servico
 - `suporte` - Tickets de suporte
 
-## Banco de Dados (~60 tabelas)
+## Banco de Dados (80 tabelas, 1.066 colunas)
+
+**O mapa completo e `docs/DICIONARIO-DE-DADOS.md`, e ele e GERADO** dos schemas
+Prisma (`npm run docs:dicionario`). Ele traz, por coluna, o tipo, se aceita
+nulo, o comentario `///` que explica por que a coluna existe, e a
+**sensibilidade** — quais nao podem sair num relatorio ou num print.
+
+A lista abaixo e um indice por assunto, e envelhece: quando ela discordar do
+dicionario, quem esta certo e o dicionario, porque ele nao consegue descrever
+tabela que o schema nao tem. Foi assim que `technical_history` ficou aqui da
+v3.0 ate 27/08/2026 sem nunca ter existido.
+
 - Schema: `api/sql/rastor_v2_schema.sql`
 - **Multi-Tenant:** tenants (modo_operacao, api_*), tenant_settings, tenant_integrations
 - **Usuarios:** users (tenant_id nullable), user_permissions, user_sessions
@@ -422,6 +433,187 @@ exercitariam a mesma tela tres vezes.
 - **HTTP externo:** SEMPRE enviar header Accept: application/json em todas chamadas cURL
 
 ## Historico de Versoes
+
+### v6.8.44 (2026-09-08) - Os nove pontos que nunca tinham sido feitos, e a linha que nao fazia nada
+
+Fecha os nove itens marcados **"nao existe"** na vistoria dos quatro eixos
+(04/09/2026). Um deles ja estava feito e a medicao provou; os outros oito
+entraram, e **quatro defeitos vivos apareceram no caminho** — todos da mesma
+familia: configuracao que parece ligada e nao esta.
+
+**O QUE A MEDICAO MUDOU ANTES DE COMECAR**
+
+- **A CSP ja estava no ar.** O item dizia "desligada por escrito"
+  (`helmet({ contentSecurityPolicy: false })`, que continua assim), mas a
+  v6.8.43 a ligou pelo nginx no dia SEGUINTE a vistoria. Conferido em
+  producao: `/`, `/assets/` e `/sw.js` devolvem os cinco cabecalhos. Item
+  fechado por medicao, e nao por trabalho.
+
+**1. `CRON_TZ` NUNCA FUNCIONOU — E O COMENTARIO AO LADO CONTAVA ESSE DEFEITO**
+
+- `scripts/cron.d-rastor` declarava `CRON_TZ=America/Sao_Paulo` e afirmava que
+  os horarios eram de Brasilia. **O cron do Debian/Ubuntu nao conhece essa
+  variavel**: o pacote e o `cron` 3.0pl1 (Vixie), e `man 5 crontab` na VPS nao
+  a menciona uma vez. Ela nao da erro e nao vai para log — e lida como
+  variavel de ambiente qualquer, e o agendador segue no fuso do sistema.
+
+- **O log escondia, em vez de denunciar.** As tres fontes so fecham juntas:
+
+      /etc/cron.d/rastor diz      15 3 * * *
+      rastor-backup.log           [2026-09-07 22:15:01]
+      journalctl -u cron          Sep 08 03:15:01 CRON[486711] (root) CMD
+
+  As duas ultimas sao o MESMO instante: o journal mostra Berlim e o script
+  escreve Sao Paulo (ele carrega o `.env`, que tem `TZ`). O backup roda 03:15
+  de BERLIM — 22:15 do dia anterior no Brasil.
+
+- E o comentario que estava ali contava, como cicatriz JA CURADA, exatamente
+  este defeito: em 21/08 um relatorio disparou "04:15" e era 23:15 BRT. **A
+  cicatriz estava certa; o curativo e que nunca pegou, e ninguem conferiu.**
+  Como nenhuma das tres tarefas depende de bater com o relogio de outra coisa,
+  o erro nao produziu sintoma nenhum em 18 dias.
+
+- Os horarios ficam OS MESMOS; o que muda e o arquivo dizer o que eles sao.
+  Quando alguma tarefa precisar de hora de Brasilia, a saida e um
+  `systemd.timer` (que aceita `Timezone=`), e nao outra variavel no cron — o
+  desvio oscila entre 4h e 5h duas vezes por ano.
+
+**2. LOG DO HOST SEM TETO**
+
+- `/etc/logrotate.d` nao tinha uma regra sequer para o RASTOR, e
+  `/var/lib/logrotate/status` nao tinha uma linha nossa: **nenhum dos dois
+  arquivos jamais foi rotacionado**. O do container tem `max-size: 20m`; o do
+  host, nada. Medido: 292 KB em 20 dias, e isso e o REGIME BOM — a linha de
+  rodada sadia tem 52 bytes, e quando uma verificacao quebra cada rodada passa
+  a escrever o relatorio inteiro.
+
+- **`copytruncate` NAO foi copiado do vizinho.** `/etc/logrotate.d/tagmax` usa,
+  e copiar seria errado: ele existe para processo que segura o arquivo aberto,
+  e cobra uma janela entre copiar e zerar em que toda linha se PERDE. Aqui cada
+  rodada do cron abre pelo nome (`>>`), entao renomear e recriar e seguro.
+
+- **O ensaio pegou o que teria ficado invisivel.** `logrotate -d` recusou os
+  dois arquivos: `/var/log` e `drwxrwxr-x root:syslog`, e sem `su root syslog`
+  o logrotate se nega a rotacionar ali. **A regra ficaria instalada, com cara
+  de resolvida, e os logs continuariam crescendo.** Corrigido e provado com
+  rotacao FORCADA de verdade — os dois rotacionaram, e o vigia voltou a
+  escrever no arquivo novo as 09:30.
+
+**3. A VERSAO DO NGINX SAIA EM TODA RESPOSTA**
+
+- Achado ao decidir o destino do `.htaccess`. O `server_tokens off` esta no
+  vhost do CONTAINER desde sempre — e **nao alcanca nada**: no `proxy_pass` o
+  nginx ESCONDE o `Server` que vem de cima e poe o dele. Quem responde ao
+  navegador e o vhost do HOST, e ele anunciava `nginx/1.24.0 (Ubuntu)`.
+  O `docs/09` dava o `server_tokens off` como aplicado.
+
+- E a MESMA forma da v6.8.43 e do `CRON_TZ`. Corrigido no bloco `server` do
+  vhost do painel (e nao no `http`, que e compartilhado com dois sites de
+  terceiros): agora sai `Server: nginx`, e os vizinhos seguem intactos.
+
+**4. O `/api/` RECEBIA CABECALHO DUPLICADO, COM VALORES CONFLITANTES**
+
+- A v6.8.43 deixou `/api/` FORA do include "de proposito, para nao duplicar".
+  **A regra do nginx engana nos DOIS sentidos**: uma location descarta os
+  herdados se declarar algum proprio — e esta nao declara nenhum, entao HERDA
+  os cinco, ao lado dos que o `helmet` ja mandou. Medido:
+
+      x-frame-options: SAMEORIGIN                        (helmet)
+      x-frame-options: SAMEORIGIN                        (nginx, herdado)
+      referrer-policy: no-referrer                       (helmet)
+      referrer-policy: strict-origin-when-cross-origin   (nginx, herdado)
+
+  O pior nao e a repeticao: e a `Referrer-Policy` com valores DIFERENTES. Vale
+  a ultima — o `no-referrer` do helmet, o mais rigoroso e o certo para uma API,
+  era rebaixado em silencio. Resolvido com `proxy_hide_header`, deixando o
+  snippet como fonte unica. Medido depois: um de cada.
+
+**OS OUTROS ITENS**
+
+- **Serie temporal dos workers.** `job_runs` guarda inicio, fim, desfecho e
+  erro desde 21/08 e ninguem nunca leu para outra coisa. Medido: **12.864
+  linhas em 4 dias, 7 jobs**. Entrou `/admin/observabilidade/workers` + tela no
+  master, com media (tendencia) e PIOR do dia (a travada, que a media esconde).
+  - **`super_admin`, e nao admin da empresa**: `job_runs` nao tem `tenant_id`.
+  - **Agrega no BANCO**: 30 dias sao ~96 mil linhas, e traze-las para o Node
+    faria a tela de diagnostico ser o processo mais pesado do sistema — bem
+    quando alguem a abre achando que esta lento.
+  - **`duracaoEmSegundos` no `dialeto.ts`**, porque no MariaDB `fim - inicio`
+    entre dois `datetime` NAO da duracao: converte para `YYYYMMDDHHMMSS` e
+    subtrai. Um minuto viraria 100. Numero plausivel e errado e o pior
+    desfecho, e ha teste que reprova a forma ingenua.
+  - **E `job_runs` nao era podada por nada** — 3.200 linhas/dia, ~1,2 milhao
+    por ano. A poda entrou junto (90 dias, casando com a janela da tela):
+    construir uma serie sobre tabela sem teto so adiaria o problema.
+
+- **SSH, preparado e NAO aplicado**, por decisao do dono. `sshd -T`:
+  `permitrootlogin yes`, `passwordauthentication yes`, com **13.452 tentativas
+  falhas e 2.017 IPs banidos** pelo fail2ban.
+  - **A armadilha que o arquivo documenta**: `/etc/ssh/sshd_config` faz o
+    `Include` na linha 12 e **no sshd a PRIMEIRA ocorrencia vence**. Os
+    drop-ins se contradizem — `50-cloud-init.conf` diz `yes`,
+    `60-cloudimg-settings.conf` diz `no`, e o 50 vence. Quem editar o arquivo
+    principal reinicia o servico e vai embora achando que resolveu, com o
+    `sshd -T` ainda dizendo `yes`. Por isso o arquivo e `00-`.
+  - Ensaiado na VPS numa arvore isolada, com `/etc/ssh` intacto: sintaxe ok e o
+    efetivo sai `prohibit-password` / `no` / `publickey`. Passo a passo no
+    RUNBOOK, secao 8.
+
+- **`.htaccess` declarado HISTORICO no topo.** Cada regra foi EXERCITADA contra
+  producao, e nao lida: arquivo oculto, extensao perigosa, codigo de servidor e
+  traversal codificado ja sao cobertos pelo nginx (404 e 400). O WAF de query
+  string **nao foi portado, de proposito** — ele inspeciona `QUERY_STRING`, e a
+  API recebe JSON no CORPO; a query chega a um `index.html` estatico; e o
+  Prisma parametriza. Portar so acrescentaria falso positivo (cliente com
+  "SELECT" no nome, endereco com `../`). Bloqueio por User-Agent idem:
+  `curl -A Mozilla` derruba a regra inteira.
+
+- **Varredura de dependencia.** `npm audit` no CI: **barra** backend e painel
+  (`--audit-level=moderate`, os dois em ZERO hoje), **relata** o app — as 17
+  altas/criticas dele saem todas do Expo CLI/Metro, que nao viajam para a loja,
+  e barrar ali deixaria o CI vermelho para sempre. Alarme permanente desliga o
+  alarme verdadeiro. Mais `dependabot.yml`, que dispara sem depender de haver
+  trabalho em curso.
+
+- **Politica de senha.** Era `z.string().min(6)` e mais nada. **O minimo de 12
+  nao foi inventado: ja era a regra de `seed-base.mjs`** para producao, e nunca
+  alcancou a API — a mesma forma de tudo acima.
+  - **Sem exigencia de maiuscula/numero/simbolo**, que produzem `Senha@2026`:
+    as tres senhas documentadas neste repositorio cumprem as tres regras.
+  - **O maximo de 72 BYTES e um defeito real, provado com o bcrypt do
+    projeto**: `compare('A'x72 + 'OUTRA-COISA', hashDe72As)` devolve **true**.
+    Sem maximo, duas senhas diferentes abrem a mesma conta.
+  - 2FA ficou de fora **por decisao do dono**, registrada aqui.
+  - Tres fixtures usavam `senha123`; corrigida a PREPARACAO, e nao a regra.
+
+- **Dicionario de dados, GERADO** (`npm run docs:dicionario`): 80 tabelas,
+  1.066 colunas, com o comentario `///` de cada uma e a sensibilidade. Existe
+  porque `technical_history` ficou no `CLAUDE.md` da v3.0 ate 27/08 sem nunca
+  ter existido — gerado, o dicionario nao consegue descrever tabela que nao ha.
+  Guarda reprova saida defasada.
+
+- **Sensibilidade**, ESTENDENDO o catalogo da LGPD e nao duplicando: `pessoal`
+  e DERIVADO de `CATALOGO`. Segredo e lista a mao (18 colunas em 7 tabelas,
+  alto custo de errar); financeiro e padrao com excecoes (50 colunas em 30
+  tabelas, lista a mao envelheceria calada). **Segredo VENCE pessoal** — senao
+  `users.senha` sairia no dossie que o titular pede.
+
+**VERIFICACAO**
+
+- `tsc --noEmit` limpo. Lint **0 erros, 207 avisos — NO TETO, sem subir o
+  teto**: os 2 que eu tinha acrescentado sairam extraindo funcao, e a medicao
+  do teto foi feita contra o HEAD limpo, e nao estimada.
+- **O lint pegou defeito meu**: dois imports sem uso denunciaram que a
+  conferencia de senha do admin e a poda de `job_runs` **nao tinham sido
+  ligadas** — as substituicoes falharam em silencio.
+- **A guarda de portabilidade pegou 2 bundles mortos** que meus builds
+  deixaram em `public/assets` — exatamente o que ela existe para pegar.
+- Suites contra banco DESCARTAVEL (criado, usado e apagado): config 21
+  arquivos/196 testes, users+tenants+auth+workers 250 verdes. **5 falhas em
+  `conferir-email` e `vigia.integration` sao PRE-EXISTENTES** — conferido
+  rodando as mesmas no HEAD, no mesmo banco: falham igual.
+- Toda guarda nova foi exercitada contra o defeito replantado: agendamento 3/6
+  reprovam, WAF 3/4, senha 1, sensibilidade 1, dicionario 2, cabecalhos 1.
 
 ### v6.8.43 (2026-09-05) - A trava de saida nao valia para o Asaas, e os cabecalhos nao chegavam a quem pede
 

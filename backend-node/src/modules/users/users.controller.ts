@@ -1,4 +1,5 @@
 import type { RequestHandler } from 'express'
+import { campoDeSenha } from '../../core/senha.js'
 import { z } from 'zod'
 import * as svc from './users.service.js'
 import { paginationSchema } from '../../utils/pagination.js'
@@ -15,7 +16,7 @@ const listSchema = paginationSchema.extend({
 const createSchema = z.object({
   nome: z.string().min(1).max(255),
   email: z.string().email().max(255),
-  senha: z.string().min(6),
+  senha: campoDeSenha(),
   telefone: z.string().max(20).optional().nullable(),
   perfil: PERFIL,
   comissao: z.coerce.number().min(0).max(100).optional().nullable(),
@@ -24,7 +25,7 @@ const createSchema = z.object({
 const updateSchema = z.object({
   nome: z.string().min(1).max(255).optional(),
   email: z.string().email().max(255).optional(),
-  senha: z.string().min(6).optional(),
+  senha: campoDeSenha().optional(),
   telefone: z.string().max(20).optional().nullable(),
   perfil: PERFIL.optional(),
   comissao: z.coerce.number().min(0).max(100).optional().nullable(),

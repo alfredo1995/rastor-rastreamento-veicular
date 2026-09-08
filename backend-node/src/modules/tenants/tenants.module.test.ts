@@ -282,7 +282,7 @@ describe('e-mail do admin ja usado', () => {
       email: 'contato-que-nao-existe@exemplo.com.br',
       admin_nome: 'ADMIN QUALQUER',
       admin_email: jaExiste!.email,
-      admin_senha: 'senha123',
+      admin_senha: 'SenhaDeTeste@2026',
     }, { token: tokenSuper })
 
     expect(r.status).toBe(422)
@@ -311,7 +311,7 @@ describe('e-mail do admin ja usado', () => {
       email: 'contato-inedito@exemplo.com.br',
       admin_nome: 'ADMIN INEDITO',
       admin_email: inedito,
-      admin_senha: 'senha123',
+      admin_senha: 'SenhaDeTeste@2026',
     }, { token: tokenSuper })
 
     expect(r.status, `criacao com e-mail inedito recusada: ${JSON.stringify(r.json)}`).toBe(201)
@@ -332,7 +332,7 @@ describe('e-mail do admin ja usado', () => {
       email: 'outro-contato@exemplo.com.br',
       admin_nome: 'ADMIN QUALQUER',
       admin_email: jaExiste!.email.toUpperCase(),
-      admin_senha: 'senha123',
+      admin_senha: 'SenhaDeTeste@2026',
     }, { token: tokenSuper })
 
     expect(r.status).toBe(422)

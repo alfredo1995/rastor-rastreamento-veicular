@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { semComentariosDeShell } from '../test-support/sem-comentarios.js'
 
 /**
  * ALARME QUE NUNCA ZERA LEVA OS OUTROS JUNTO PARA O LIXO.
@@ -47,25 +48,6 @@ const AQUI = path.dirname(fileURLToPath(import.meta.url))
 const RAIZ_REPO = path.resolve(AQUI, '../../..')
 const VIGIA = path.join(RAIZ_REPO, 'scripts', 'vigia.sh')
 
-/**
- * Tira SO a linha inteira de comentario, e nao "do # ate o fim da linha".
- *
- * Duas razoes, e a segunda e a que importa:
- *
- *  - `${#PROBLEMAS[@]}` e `%{http_code}` tem `#` no meio de codigo vivo, e a
- *    forma ingenua os mutilaria;
- *
- *  - o comentario do proprio arquivo CITA a consulta velha, com o 99999, para
- *    explicar o defeito. Uma guarda que procurasse no texto cru acusaria a
- *    documentacao que existe para preservar o motivo — e guarda que acusa
- *    comentario acaba desligada por barulho.
- */
-function semComentariosDeShell(texto: string): string {
-  return texto
-    .split('\n')
-    .filter((l) => !l.trimStart().startsWith('#'))
-    .join('\n')
-}
 
 const BRUTO = fs.readFileSync(VIGIA, 'utf8')
 const CODIGO = semComentariosDeShell(BRUTO)

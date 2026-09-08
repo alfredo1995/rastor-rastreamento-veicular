@@ -57,3 +57,40 @@ export function semComentarios(codigo: string): string {
 export function codigoDe(relativo: string): string {
   return semComentarios(readFileSync(join(process.cwd(), relativo), 'utf8'))
 }
+
+/**
+ * O mesmo, para arquivo de `#` — shell, cron, logrotate, nginx.
+ *
+ * ─── Tira SO a linha inteira, e nao "do `#` ate o fim da linha" ───────
+ *
+ * Duas razoes, e a segunda e a que importa:
+ *
+ *  - `${#PROBLEMAS[@]}` e `%{http_code}` tem `#` no meio de codigo VIVO, e a
+ *    forma ingenua os mutilaria — em `vigia.sh` isso apagaria justamente a
+ *    contagem que a guarda existe para conferir;
+ *
+ *  - os comentarios deste projeto CITAM o defeito que originaram a linha, e
+ *    varias vezes citam o codigo ERRADO para preservar o motivo (o `99999` do
+ *    vigia, o `CRON_TZ` do agendamento). Uma guarda que procurasse no texto
+ *    cru acusaria a documentacao que existe para explicar a correcao — e
+ *    guarda que acusa comentario acaba desligada por barulho, que e o mesmo
+ *    que guarda apagada.
+ *
+ * ─── Por que mora aqui, e nao em cada guarda ──────────────────────────
+ *
+ * Porque este arquivo nasceu exatamente desse erro: havia tres copias da
+ * remocao de `//` espalhadas, e duas estavam quebradas de jeitos diferentes
+ * (ver o cabecalho). A versao de `#` ja estava indo pelo mesmo caminho —
+ * escrita a mao dentro de `alarme-que-nunca-zera.test.ts`, e prestes a ser
+ * copiada para a segunda guarda. Uma implementacao, um lugar, um teste.
+ */
+export function semComentariosDeShell(texto: string): string {
+  return texto
+    // Pelo mesmo motivo da funcao acima: sem normalizar CRLF, `trimStart()`
+    // funciona mas qualquer regex de linha que venha a ser acrescentada aqui
+    // nasceria cega.
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .filter((l) => !l.trimStart().startsWith('#'))
+    .join('\n')
+}

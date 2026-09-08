@@ -1,4 +1,5 @@
 import bcrypt from 'bcrypt'
+import { motivoDeSenhaFraca } from '../../core/senha.js'
 import { prisma } from '../../config/database.js'
 import { errors } from '../../core/response.js'
 import { statusCounts } from '../../core/status-counts.js'
@@ -77,6 +78,8 @@ export async function create(input: CreateInput) {
     throw errors.unprocessable('Este e-mail ja esta cadastrado.', { email: ['E-mail ja em uso.'] })
   }
 
+  recusarSenhaQueEntregaAConta(input, { email: input.email, nome: input.nome })
+
   const senhaHash = await bcrypt.hash(input.senha, 12)
   return prisma.users.create({
     data: {
@@ -109,7 +112,12 @@ export interface UpdateInput {
 }
 
 export async function update(id: number, tenantId: number, input: UpdateInput) {
-  await findOrFail(id, tenantId)
+  const atual = await findOrFail(id, tenantId)
+
+  // A conta pode estar so trocando a senha, sem mandar nome nem e-mail. Sem
+  // cair no que ESTA gravado, a conferencia contra o proprio dado da conta
+  // ficaria cega exatamente na operacao mais comum: "esqueci minha senha".
+  recusarSenhaQueEntregaAConta(input, atual)
 
   if (input.email) {
     const dupe = await prisma.users.findFirst({
@@ -151,4 +159,30 @@ export async function softDelete(id: number, tenantId: number, currentUserId: nu
     where: { id: BigInt(id) },
     data: { status: 'inativo', updated_at: new Date() },
   })
+}
+
+/**
+ * Recusa senha que contenha o proprio nome ou e-mail da conta.
+ *
+ * Mora aqui, e nao no schema Zod, porque no Zod um campo nao enxerga os
+ * irmaos dele: `senha` nao tem como saber qual `email` veio no mesmo corpo.
+ * O resto da politica (comprimento, teto de bytes, lista de recusa) vive em
+ * `core/senha.ts` e ja rodou na validacao da rota.
+ */
+function recusarSenhaQueEntregaAConta(
+  input: { senha?: string; email?: string; nome?: string },
+  atual: { email: string; nome: string },
+) {
+  const senha = input.senha
+  // Os `??` moram AQUI, e nao no corpo de `update`: cada um deles conta como
+  // um ramo para o teto de complexidade, e o teto e uma catraca que se
+  // respeita dividindo, e nao subindo o numero.
+  const contexto = { email: input.email ?? atual.email, nome: input.nome ?? atual.nome }
+  // Senha ausente e uma edicao que nao mexe em senha, e nao uma senha vazia.
+  // O "se veio" mora aqui para `update` nao ganhar mais um ramo — o teto de
+  // complexidade do projeto e uma catraca, e o jeito de respeita-la e dividir,
+  // nao subir o numero.
+  if (senha === undefined) return
+  const motivo = motivoDeSenhaFraca(senha, contexto)
+  if (motivo) throw errors.unprocessable(motivo, { senha: [motivo] })
 }

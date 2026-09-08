@@ -169,3 +169,53 @@ export function somarRetencao(rs: ResultadoDaRetencao[]) {
     ...apagado,
   }
 }
+
+/**
+ * Quantos dias de historia de rodada de worker ficam guardados.
+ *
+ * ─── Por que NAO e parametro do cadastro da empresa ───────────────────
+ *
+ * Porque `job_runs` nao tem `tenant_id`: o agendador e um so para a instalacao
+ * inteira. Nao ha empresa a quem perguntar, e um parametro por empresa sobre
+ * uma tabela global seria pior que numero fixo — cada uma daria uma resposta e
+ * a ultima venceria.
+ *
+ * ─── Por que 90, e o que se perde ─────────────────────────────────────
+ *
+ * Medido em producao em 08/09/2026: **3.200 rodadas por dia** (a fila do
+ * WhatsApp sozinha acorda a cada 30s). Sem poda sao ~1,2 milhao de linhas por
+ * ano, numa tabela que a partir de hoje alimenta uma TELA — e a tela ficaria
+ * mais lenta exatamente na medida em que o historico ficasse mais util.
+ *
+ * 90 dias sao ~290 mil linhas e cobrem a janela maxima que a tela oferece
+ * (`DIAS_MAXIMO`). Os dois numeros andam juntos de proposito: guardar menos do
+ * que a tela pede faria a janela de 90 dias mostrar um pedaco e parecer que os
+ * workers pararam de rodar; guardar muito mais seria carregar peso que
+ * ninguem consulta.
+ *
+ * ─── Por que aqui, e nao em zero como os outros ───────────────────────
+ *
+ * Os outros prazos comecam em ZERO porque apagam DADO DE PESSOA, e escolher
+ * quanto tempo o dono do negocio consegue provar o que fez nao e decisao de
+ * quem escreve o worker. Este apaga o LOG DE EXECUCAO do proprio sistema: nao
+ * ha titular, nao ha prova de nada para ninguem, e o custo de nao decidir e
+ * uma tabela que cresce para sempre.
+ */
+export const DIAS_DE_HISTORIA_DE_RODADA = 90
+
+/**
+ * Apaga rodada de worker mais velha que a janela.
+ *
+ * Fora de `aplicarRetencaoDoTenant` porque nao e por empresa. Roda uma vez por
+ * rodada do worker, e nao uma vez por empresa — senao apagaria a mesma coisa N
+ * vezes e o numero relatado seria zero em todas menos na primeira.
+ */
+export async function podarHistoricoDeRodadas(): Promise<number> {
+  const limite = somarDias(hojeComoDia(), -DIAS_DE_HISTORIA_DE_RODADA)
+  const r = await prisma.job_runs.deleteMany({ where: { concluido_em: { lt: limite } } })
+  if (r.count > 0) {
+    logger.info({ evento: 'rodadas_podadas', apagadas: r.count, dias: DIAS_DE_HISTORIA_DE_RODADA },
+      'historico de rodadas de worker podado')
+  }
+  return r.count
+}

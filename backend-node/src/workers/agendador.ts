@@ -41,7 +41,7 @@ import { sincronizarCadastrosDeTodosOsTenants, somarCadastros } from './sync-cad
 import { lerEventosDeTodosOsTenants, somarEventos } from './sync-eventos.js'
 import { drenarFilaDeTodosOsTenants, somarFilaDePlataforma } from './fila-plataforma.js'
 import { conferirCobrancasDeTodosOsTenants, somarConferencia } from './conferir-cobrancas.js'
-import { aplicarRetencaoDeTodosOsTenants, somarRetencao } from './retencao-de-dados.js'
+import { aplicarRetencaoDeTodosOsTenants, somarRetencao, podarHistoricoDeRodadas } from './retencao-de-dados.js'
 import { vigiar } from './vigia.js'
 import { importarIpca } from '../modules/reajuste/ipca-do-ibge.js'
 import { emitirCobrancasDeTodosOsTenants, somarEmissoes } from './emissao-das-recorrentes.js'
@@ -355,7 +355,20 @@ function montarJobs(): Job[] {
     // "nao apaga". Roda as 03:00, ANTES do backup das 03:15, para o backup
     // do dia ja sair sem o que foi descartado.
     diariamenteAs('retencao-de-dados', env.WORKER_RETENCAO, env.WORKER_RETENCAO_HORARIO,
-      async () => somarRetencao(await aplicarRetencaoDeTodosOsTenants())),
+      async () => {
+        const porEmpresa = somarRetencao(await aplicarRetencaoDeTodosOsTenants())
+        // A poda de `job_runs` vai junto e NAO e por empresa: a tabela e
+        // global (nao tem tenant_id). Chamada uma vez por rodada, e nao
+        // dentro do laco das empresas, senao apagaria a mesma coisa N vezes
+        // e so a primeira relataria numero diferente de zero.
+        //
+        // Ela nao existia ate 08/09/2026 e a tabela crescia para sempre —
+        // 3.200 linhas por dia, medido em producao. Passou a importar quando
+        // `job_runs` deixou de ser so memoria do agendador e virou a fonte da
+        // tela de duracao dos workers: sem teto, a tela ficaria mais lenta na
+        // mesma medida em que o historico ficasse mais util.
+        return { ...porEmpresa, rodadas_de_worker_podadas: await podarHistoricoDeRodadas() }
+      }),
   ]
 }
 

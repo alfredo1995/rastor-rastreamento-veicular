@@ -64,6 +64,10 @@ const adminSections = [
       { path: '/admin/tenants', icon: 'E', label: 'Empresas' },
       { path: '/admin/platform-plans', icon: 'L', label: 'Planos' },
       { path: '/admin/precos', icon: 'TP', label: 'Tabela de Preços' },
+      // O vigia diz se algo esta quebrado AGORA; esta tela diz se algo esta
+      // piorando. Fica no master porque `job_runs` nao tem tenant_id: o
+      // agendador e um so para a instalacao inteira.
+      { path: '/admin/observabilidade', icon: 'OB', label: 'Duração dos Workers' },
       { path: '/admin/fiscal', icon: 'NF', label: 'Nota Fiscal (Pacotes)' },
       { path: '/admin/bulk-import', icon: 'IM', label: 'Migrações / Sincronismo' },
       { path: '/admin/migration-api', icon: 'MG', label: 'Migrar API' },

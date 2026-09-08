@@ -104,3 +104,42 @@ export function literal(texto: string): Prisma.Sql {
 export function paraTimestamp(d: Date): string {
   return d.toISOString().replace('T', ' ').replace('Z', '')
 }
+
+/**
+ * Quantos SEGUNDOS ha entre duas colunas de tempo.
+ *
+ * Nao ha nada em comum entre os dois bancos aqui, e a diferenca e do tipo que
+ * nao da erro — da NUMERO ERRADO:
+ *
+ *   PostgreSQL   EXTRACT(EPOCH FROM (fim - inicio))   subtracao vira intervalo
+ *   MariaDB      TIMESTAMPDIFF(MICROSECOND, ...)      subtracao vira NUMERO
+ *
+ * No MariaDB, `fim - inicio` entre dois `datetime` nao devolve duracao: ele
+ * converte as duas pontas para o numero `YYYYMMDDHHMMSS` e subtrai. Duas
+ * rodadas separadas por um minuto dao 100, e nao 60. Um grafico de duracao
+ * montado sobre isso ficaria plausivel e errado — que e o pior desfecho, porque
+ * ninguem confere um numero que parece razoavel.
+ *
+ * MICROSECOND e nao SECOND porque quase toda rodada deste sistema dura menos
+ * de um segundo (medido em producao: a fila do WhatsApp roda em 0,05s).
+ * `TIMESTAMPDIFF(SECOND, ...)` devolveria zero para praticamente tudo, e a
+ * serie inteira seria uma linha reta no chao.
+ */
+export function duracaoEmSegundos(inicio: string, fim: string): string {
+  if (ehPostgres) return `EXTRACT(EPOCH FROM (${ident(fim)} - ${ident(inicio)}))`
+  return `TIMESTAMPDIFF(MICROSECOND, ${ident(inicio)}, ${ident(fim)}) / 1000000`
+}
+
+/**
+ * O dia civil de uma coluna de tempo, como texto `YYYY-MM-DD`.
+ *
+ * Texto, e nao data, de proposito: e chave de agrupamento e vai direto para o
+ * JSON da resposta. Devolver `date` faria cada driver converter para `Date` do
+ * JavaScript e aplicar fuso — e as colunas deste banco sao SEM FUSO (ver
+ * `paraTimestamp`), entao a conversao inventaria um deslocamento que nao
+ * existe e o grafico mudaria de dia conforme o servidor.
+ */
+export function diaCivilDe(coluna: string): string {
+  if (ehPostgres) return `to_char(${ident(coluna)}, 'YYYY-MM-DD')`
+  return `DATE_FORMAT(${ident(coluna)}, '%Y-%m-%d')`
+}

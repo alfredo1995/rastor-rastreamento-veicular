@@ -315,6 +315,102 @@ junto, e o silêncio parece saúde.
 
 ---
 
+## 8. Endurecer o SSH — **pendente, e é a porta mais aberta que existe**
+
+> Medido em 08/09/2026 na VPS, com `sshd -T` (a configuração **efetiva**):
+> `permitrootlogin yes` e `passwordauthentication yes`. O fail2ban da mesma
+> máquina, no mesmo instante: **13.452 tentativas falhas, 2.017 IPs banidos**.
+> A senha de root circulou em texto puro e nunca foi trocada (`memory/vps_acesso.md`,
+> 24/08/2026). É o único ponto do sistema em que alguém de fora chega ao
+> servidor sem passar por nada do que o RASTOR construiu.
+
+O arquivo está pronto e ensaiado: **`deploy/vps/sshd-endurecimento.conf`**.
+Aplicá-lo ficou com o dono porque exige uma segunda sessão aberta — é a única
+mudança deste repositório que pode trancar quem a faz do lado de fora.
+
+### Antes de tudo: por que editar `sshd_config` **não** resolve
+
+`/etc/ssh/sshd_config` faz `Include /etc/ssh/sshd_config.d/*.conf` na linha 12,
+e **no sshd a PRIMEIRA ocorrência de uma opção vence** (ao contrário de quase
+toda configuração de Unix, onde ganha a última). Os drop-ins de hoje se
+contradizem:
+
+| arquivo | diz | efeito |
+|---|---|---|
+| `50-cloud-init.conf` | `PasswordAuthentication yes` | **vence** (ordena antes) |
+| `60-cloudimg-settings.conf` | `PasswordAuthentication no` | ignorado |
+
+A imagem do Ubuntu já vinha endurecida; o cloud-init reabriu. Quem escrever
+`PasswordAuthentication no` no arquivo principal reinicia o serviço, vai embora
+achando que resolveu, e **nada muda** — `sshd -T` continua dizendo `yes`. Por
+isso o arquivo se chama `00-` : ordena antes de todos, e sobrevive ao
+cloud-init reescrever o `50-`.
+
+### Os passos, nesta ordem
+
+```bash
+# 1. Levar o arquivo (NÃO instalar ainda)
+scp deploy/vps/sshd-endurecimento.conf rastor-tec:/tmp/00-rastor-endurecimento.conf
+
+# 2. Ensaiar numa árvore isolada — /etc/ssh continua intacto.
+#    Isto já foi feito em 08/09/2026 e o resultado está no fim desta seção.
+ssh rastor-tec '
+  rm -rf /tmp/ensaio-ssh && mkdir -p /tmp/ensaio-ssh/sshd_config.d
+  cp /etc/ssh/sshd_config.d/*.conf /tmp/ensaio-ssh/sshd_config.d/
+  cp /tmp/00-rastor-endurecimento.conf /tmp/ensaio-ssh/sshd_config.d/
+  sed "s|^Include /etc/ssh/sshd_config.d/\*.conf|Include /tmp/ensaio-ssh/sshd_config.d/*.conf|" \
+      /etc/ssh/sshd_config > /tmp/ensaio-ssh/sshd_config
+  sshd -t -f /tmp/ensaio-ssh/sshd_config && echo "sintaxe OK"
+  sshd -T -f /tmp/ensaio-ssh/sshd_config | grep -E "^permitrootlogin|^passwordauth|^authenticationmethods"
+'
+
+# 3. TROCAR A SENHA DO ROOT — antes de instalar, não depois.
+#    Ela deixa de abrir o SSH, mas continua valendo no console VNC do provedor,
+#    que é a única porta que sobra se algo der errado no passo 5.
+ssh rastor-tec 'passwd root'
+
+# 4. Instalar
+scp deploy/vps/sshd-endurecimento.conf rastor-tec:/tmp/00-rastor-endurecimento.conf
+ssh rastor-tec 'install -m 644 -o root -g root \
+    /tmp/00-rastor-endurecimento.conf /etc/ssh/sshd_config.d/00-rastor-endurecimento.conf
+  sshd -t && echo "config valida"'
+
+# 5. Recarregar — e NÃO FECHAR ESTA SESSÃO.
+ssh rastor-tec 'systemctl reload ssh && sshd -T | grep -E "^permitrootlogin|^passwordauth"'
+
+# 6. Numa sessão NOVA, com a atual ainda aberta, provar que a chave entra:
+ssh rastor-tec 'echo "entrei por chave"'
+
+# 7. Provar que a senha NÃO entra mais (deve responder "Permission denied (publickey)"):
+ssh -o PreferredAuthentications=password -o PubkeyAuthentication=no root@169.58.49.81
+```
+
+**Se o passo 6 falhar**, não feche a sessão do passo 5. Desfaça com
+`rm /etc/ssh/sshd_config.d/00-rastor-endurecimento.conf && systemctl reload ssh`.
+
+### O que o ensaio de 08/09/2026 devolveu
+
+```
+sintaxe OK
+permitrootlogin           without-password   (era: yes)
+passwordauthentication    no                 (era: yes)
+kbdinteractiveauthentication no
+authenticationmethods     publickey          (era: any)
+```
+
+`prohibit-password` e não `no`: **todo o acesso operacional desta VPS é root por
+chave** — `rastor-tec`, `claude-deploy@trackmax` e `s5willianmax@gmail.com` são
+as três autorizadas, e não há usuário não-root com sudo para assumir o lugar.
+`PermitRootLogin no` quebraria deploy e backup no mesmo minuto. Conferido antes
+de escrever: **nenhum dos três depende de senha.**
+
+> **A VPS é compartilhada** (`tec.trackmax.com.br`, `portal-tags.trackmax.com.br`).
+> O passo 4 fecha o login por senha para **todo mundo**, e não só para o RASTOR.
+> Os dois terceiros com chave autorizada continuam entrando; quem entrasse por
+> senha, não. Avise antes.
+
+---
+
 ## Armadilhas que já custaram caro
 
 | Armadilha | O que a evita hoje |

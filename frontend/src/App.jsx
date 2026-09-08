@@ -46,6 +46,7 @@ import AdminDashboard from './pages/AdminDashboard'
 import Tenants from './pages/Tenants'
 import PlatformPlans from './pages/PlatformPlans'
 import Precos from './pages/Precos'
+import Observabilidade from './pages/Observabilidade'
 import BulkImport from './pages/BulkImport'
 import ApiDocs from './pages/ApiDocs'
 import Fornecedores from './pages/Fornecedores'
@@ -110,6 +111,7 @@ export default function App() {
         <Route path="admin/tenants" element={<Tenants />} />
         <Route path="admin/platform-plans" element={<PlatformPlans />} />
         <Route path="admin/precos" element={<Precos />} />
+        <Route path="admin/observabilidade" element={<Observabilidade />} />
         <Route path="admin/fiscal" element={<FiscalPackages />} />
         <Route path="admin/bulk-import" element={<BulkImport />} />
         <Route path="admin/migration-api" element={<Migration />} />

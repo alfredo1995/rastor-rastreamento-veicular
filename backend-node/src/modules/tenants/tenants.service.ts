@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
+import { motivoDeSenhaFraca } from '../../core/senha.js'
 import bcrypt from 'bcrypt'
 import type { Prisma } from '@prisma/client'
 import type { z } from 'zod'
@@ -251,6 +252,12 @@ export async function create(input: CreateTenantInput) {
     updated_at: new Date(),
   })
 
+  // Fora da transacao, de proposito: recusar aqui e barato e nao deixa a
+  // empresa meio criada. O resto da politica de senha ja rodou no schema da
+  // rota; o que so pode ser conferido com o corpo inteiro e a senha conter o
+  // proprio nome ou e-mail do admin.
+  recusarSenhaDoAdmin(input)
+
   return prisma.$transaction(async (tx) => {
     const tenant = await tx.tenants.create({ data: tenantData })
 
@@ -355,4 +362,21 @@ export async function stats() {
       prisma.platform_plans.count({ where: { status: 'ativo' } }),
     ])
   return { tenants_ativos, tenants_inativos, total_usuarios, total_clientes, total_veiculos, total_planos }
+}
+
+/**
+ * Recusa senha de admin que contenha o proprio nome ou e-mail dele.
+ *
+ * Funcao propria, e nao um `if` dentro de `create`: o resto da politica ja
+ * rodou no schema da rota, e o que so pode ser conferido com o corpo inteiro
+ * e a relacao entre a senha e a conta — no Zod um campo nao enxerga os irmaos
+ * dele. Manter isto separado tambem respeita o teto de complexidade sem subir
+ * o teto, que e a regra deste repositorio.
+ */
+function recusarSenhaDoAdmin(input: { admin_senha: string; admin_email: string; admin_nome: string }) {
+  const motivo = motivoDeSenhaFraca(input.admin_senha, {
+    email: input.admin_email,
+    nome: input.admin_nome,
+  })
+  if (motivo) throw errors.unprocessable(motivo, { admin_senha: [motivo] })
 }

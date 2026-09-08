@@ -16,6 +16,7 @@
  * controller ja importa o service.
  */
 import { z } from 'zod'
+import { campoDeSenha } from '../../core/senha.js'
 
 export const createSchema = z.object({
   empresa_nome: z.string().min(1).max(255),
@@ -51,5 +52,5 @@ export const createSchema = z.object({
   api_verify_tls: z.coerce.number().int().min(0).max(1).optional().nullable(),
   admin_nome: z.string().min(1).max(255),
   admin_email: z.string().email().max(255),
-  admin_senha: z.string().min(6),
+  admin_senha: campoDeSenha(),
 })
