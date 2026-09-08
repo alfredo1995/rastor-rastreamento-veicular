@@ -52,6 +52,23 @@ export function traduzir(msg) {
   if (min) return min[1] === '1' ? 'obrigatório' : 'mínimo ' + min[1] + ' caracteres'
   const max = t.match(/at most (\d+) character/)
   if (max) return 'máximo ' + max[1] + ' caracteres'
+  // FAIXA NUMERICA.
+  // Achado em 08/09/2026 no cadastro de vendedor: comissao de 150% foi
+  // recusada com "Number must be less than or equal to 100" — num painel
+  // inteiro em portugues. O nome do campo ja vinha traduzido; o MOTIVO, nao.
+  // As quatro formas do Zod, e a ordem importa: "less than or equal to"
+  // precisa ser testada ANTES de "less than", senao a primeira nunca casa.
+  const ateNum = t.match(/Number must be less than or equal to ([\d.,-]+)/)
+  if (ateNum) return 'no máximo ' + ateNum[1]
+  const deNum = t.match(/Number must be greater than or equal to ([\d.,-]+)/)
+  if (deNum) return 'no mínimo ' + deNum[1]
+  const menor = t.match(/Number must be less than ([\d.,-]+)/)
+  if (menor) return 'precisa ser menor que ' + menor[1]
+  const maior = t.match(/Number must be greater than ([\d.,-]+)/)
+  if (maior) return 'precisa ser maior que ' + maior[1]
+  if (t === 'Invalid date') return 'data inválida'
+  if (t === 'Invalid url') return 'endereço inválido'
+  if (t === 'Invalid input' || t === 'Invalid') return 'valor inválido'
   return t
 }
 

@@ -33,6 +33,9 @@
  * `alarme-que-nunca-zera` na v6.8.42.
  */
 import { describe, expect, it } from 'vitest'
+import { z } from 'zod'
+// A peca de verdade, e nao uma copia das frases dela.
+import { traduzir } from '../../../frontend/src/utils/erroDeValidacao.js'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -180,5 +183,74 @@ describe('a guarda enxerga o defeito', () => {
       setFormError(erroAoSalvar(err, rotulos))
     `
     expect(DESCARTA_A_CHAVE.test(semComentarios(soComentario))).toBe(false)
+  })
+})
+
+/*
+ * ─── O MOTIVO TAMBEM PRECISA ESTAR EM PORTUGUES ───────────────────────
+ *
+ * Achado em 08/09/2026, no cadastro de vendedor: comissao de 150% foi recusada
+ * com "Comissão (%): Number must be less than or equal to 100". O NOME do
+ * campo ja vinha traduzido — era a correcao do mesmo dia funcionando —, e o
+ * MOTIVO chegava cru, em ingles, num painel inteiro em portugues.
+ *
+ * Estes testes nao comparam com uma copia das frases: eles pedem as mensagens
+ * ao PROPRIO Zod, que e quem as produz em producao. Assim a guarda reprova no
+ * dia em que uma atualizacao do Zod mudar o texto — que e exatamente o dia em
+ * que a traducao para de casar e volta a vazar ingles sem nada acusar.
+ */
+describe('o motivo da recusa chega em portugues', () => {
+  const zod = z
+
+  /** Pede ao Zod a mensagem real de uma recusa. */
+  function mensagemDoZod(schema: z.ZodTypeAny, valor: unknown): string {
+    const r = schema.safeParse(valor)
+    expect(r.success, 'o valor de teste PASSOU — nao ha recusa para traduzir').toBe(false)
+    if (r.success) return ''
+    return r.error.issues[0]!.message
+  }
+
+  const CASOS: Array<{ nome: string; schema: z.ZodTypeAny; valor: unknown; esperado: string }> = [
+    { nome: 'campo ausente', schema: zod.string(), valor: undefined, esperado: 'obrigatório' },
+    { nome: 'teto numerico', schema: zod.number().max(100), valor: 150, esperado: 'no máximo 100' },
+    { nome: 'piso numerico', schema: zod.number().min(0), valor: -5, esperado: 'no mínimo 0' },
+    { nome: 'menor que', schema: zod.number().lt(10), valor: 10, esperado: 'precisa ser menor que 10' },
+    { nome: 'maior que', schema: zod.number().gt(0), valor: 0, esperado: 'precisa ser maior que 0' },
+    { nome: 'tipo errado', schema: zod.number(), valor: 'abc', esperado: 'precisa ser um número' },
+    { nome: 'e-mail', schema: zod.string().email(), valor: 'nao-e-email', esperado: 'e-mail inválido' },
+    { nome: 'minimo de texto', schema: zod.string().min(12), valor: 'curta', esperado: 'mínimo 12 caracteres' },
+    { nome: 'maximo de texto', schema: zod.string().max(3), valor: 'texto longo', esperado: 'máximo 3 caracteres' },
+  ]
+
+  // A COLHEITA, antes do resultado: se `traduzir` nao for importavel, ou se o
+  // Zod deixar de recusar, os testes abaixo passariam sobre o nada.
+  it('a peca traduz, e o Zod recusa de verdade', () => {
+    expect(typeof traduzir).toBe('function')
+    for (const caso of CASOS) {
+      expect(mensagemDoZod(caso.schema, caso.valor).length, caso.nome).toBeGreaterThan(0)
+    }
+  })
+
+  it.each(CASOS)('traduz a recusa de $nome', ({ schema, valor, esperado }) => {
+    expect(traduzir(mensagemDoZod(schema, valor))).toBe(esperado)
+  })
+
+  it('nenhuma recusa do Zod escapa em ingles', () => {
+    // As palavras que denunciam texto nao traduzido. Nao e lista de mensagens
+    // (que envelheceria): e o vocabulario que so aparece quando a traducao
+    // nao casou e a frase crua passou inteira.
+    const INGLES = /\b(Number|Required|Invalid|Expected|String|must|greater|less|than|characters?)\b/
+    for (const caso of CASOS) {
+      const traduzida = traduzir(mensagemDoZod(caso.schema, caso.valor))
+      expect(INGLES.test(traduzida), `"${caso.nome}" vazou ingles: ${traduzida}`).toBe(false)
+    }
+  })
+
+  it('mensagem escrita a mao no backend passa inteira', () => {
+    // Nem tudo e do Zod. `motivoDeSenhaFraca` e o aviso de documento duplicado
+    // ja vem em portugues e explicam o que "obrigatorio" nao explicaria —
+    // traduzir por cima destruiria a explicacao.
+    const propria = 'Ja existe um rastreador com este IMEI nesta empresa.'
+    expect(traduzir(propria)).toBe(propria)
   })
 })
