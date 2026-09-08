@@ -137,12 +137,36 @@ export default function AssinarContrato() {
           <div style={{ textAlign: 'center', padding: '24px 8px' }}>
             <div style={{ fontSize: 48, lineHeight: 1, marginBottom: 12 }}>✓</div>
             <h1 style={{ fontSize: 22, margin: '0 0 8px' }}>Contrato assinado</h1>
+            {/*
+              QUEM ASSINOU E A PESSOA, E NAO A EMPRESA.
+
+              Ate 08/09/2026 esta linha mostrava `info.empresa` — a CONTRATADA.
+              Quem acabava de assinar lia "Assinatura registrada para ALFREDO
+              TESTER TESTER" e via o nome de OUTRO no lugar do seu, na ultima
+              tela do processo e sem nada para conferir. O dado gravado sempre
+              esteve certo (`assinatura_nome`); era so a exibicao.
+
+              `nome` e o que a pessoa acabou de digitar. `client_nome` cobre a
+              REVISITA: quando o contrato ja esta assinado, a pagina abre direto
+              nesta tela e o formulario nunca existiu, entao `nome` esta vazio.
+              A empresa continua dita, como a outra parte — que e a informacao
+              que ela de fato acrescenta aqui.
+            */}
             <p style={{ color: '#6e6e73', fontSize: 15, margin: 0 }}>
-              {info?.empresa ? <>Assinatura registrada para <strong>{info.empresa}</strong>.</> : 'Assinatura registrada.'}
+              {(nome || info?.client_nome)
+                ? <>Assinatura registrada em nome de <strong>{nome || info.client_nome}</strong>.</>
+                : 'Assinatura registrada.'}
             </p>
+            {info?.empresa && (
+              <p style={{ color: '#86868b', fontSize: 13, marginTop: 6 }}>
+                Contrato com {info.empresa}.
+              </p>
+            )}
             {assinado.assinado_em && (
               <p style={{ color: '#86868b', fontSize: 13, marginTop: 10 }}>
-                Em {String(assinado.assinado_em).replace('T', ' ').slice(0, 16)}
+                {/* No fuso de quem le. Fatiar o texto cru mostrava UTC, e o
+                    cliente via a propria assinatura tres horas no futuro. */}
+                Em {new Date(assinado.assinado_em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}
               </p>
             )}
             {/*

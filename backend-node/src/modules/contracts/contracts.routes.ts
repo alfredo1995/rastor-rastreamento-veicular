@@ -169,7 +169,18 @@ contractsPublicRouter.post('/contracts/sign/:token', async (req, res, next) => {
     success(res, {
       contract_id: Number(contract.id),
       status: 'assinado',
-      assinado_em: new Date().toISOString().replace('T', ' ').slice(0, 19),
+      // O INSTANTE, e nao um texto ja formatado.
+      //
+      // Isto devolvia `"2026-09-08 18:04:29"` — sem fuso. A pagina publica o
+      // exibia cru, e o cliente lia a assinatura dele **tres horas no futuro**;
+      // a pagina de conferencia, que recebe o instante de verdade, mostrava
+      // 15:04 para o MESMO contrato. Duas telas que a pessoa abre com minutos
+      // de diferenca discordando sobre quando ela assinou.
+      //
+      // E a mesma linha da tela recebe os dois: o GET (Prisma, ISO com `Z`) na
+      // revisita, e esta resposta na assinatura recem-feita. Um formato so, e
+      // quem formata e quem sabe o fuso de quem le.
+      assinado_em: new Date().toISOString(),
       // Volta na resposta para a pagina publica poder dizer ao cliente que a
       // instalacao ja foi encaminhada. Sem isso ele assina e fica sem saber o
       // que acontece a seguir, que era exatamente a sensacao de antes.
