@@ -25,7 +25,6 @@
  *   sistema   acao bloquear                                          -> desabilita rastreadores
  *             acao cancelar                                          -> marca cliente cancelado
  */
-import { Prisma } from '@prisma/client'
 import { prisma } from '../../config/database.js'
 import { sendEmail, isEmailConfigured } from '../../services/email/email-service.js'
 import { enviarSms, isSmsConfigured } from '../../services/sms/sms-service.js'
@@ -167,14 +166,25 @@ export async function carregarPassosAtivos(
   tenantId: bigint,
   incluirReguaDesligada = false
 ): Promise<PassoDaRegua[]> {
-  const filtroDaRegua = incluirReguaDesligada ? Prisma.empty : Prisma.sql`AND r.ativo = 1`
-  return prisma.$queryRaw<PassoDaRegua[]>`
-    SELECT s.id, s.ordem, s.dias_offset, s.canal, s.acao, s.assunto, s.mensagem
+  // O estado da regua vem como COLUNA e o corte acontece aqui, em JavaScript.
+  //
+  // A primeira versao montava o `WHERE` interpolando um fragmento SQL no
+  // `$queryRaw` — e o template do Prisma trata todo valor interpolado como
+  // PARAMETRO: o fragmento virou `$2` e o Postgres respondeu
+  // `syntax error at or near "$2"`. A rodada inteira passou a dar 500,
+  // inclusive a agendada.
+  //
+  // Uma consulta so, sem SQL dinamico, e sem duas versoes do mesmo texto para
+  // divergirem depois.
+  const linhas = await prisma.$queryRaw<Array<PassoDaRegua & { regua_ativa: number }>>`
+    SELECT s.id, s.ordem, s.dias_offset, s.canal, s.acao, s.assunto, s.mensagem,
+           r.ativo AS regua_ativa
     FROM dunning_steps s
     JOIN dunning_rules r ON r.id = s.dunning_rule_id AND r.tenant_id = s.tenant_id
-    WHERE s.tenant_id = ${tenantId} AND s.ativo = 1 ${filtroDaRegua}
+    WHERE s.tenant_id = ${tenantId} AND s.ativo = 1
     ORDER BY s.ordem
   `
+  return linhas.filter((l) => incluirReguaDesligada || Number(l.regua_ativa) === 1)
 }
 
 /**
