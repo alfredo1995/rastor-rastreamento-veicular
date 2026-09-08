@@ -3,6 +3,7 @@ import useCrud from '../hooks/useCrud'
 import useJanelaVirtual from '../hooks/useJanelaVirtual'
 import api, { carregarTodos } from '../services/api'
 import { baixarCsv } from '../utils/planilha'
+import { opcoesDeStatus } from '../utils/statusFilters'
 import PageHeader from './PageHeader'
 import StatusFilterCards from './StatusFilterCards'
 import FacetFilters from './FacetFilters'
@@ -530,8 +531,56 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
     }, 400)
   }
 
-  // Verifica se a coluna status existe nas columns (para mostrar select no form)
-  const hasStatusColumn = columns.some(c => c.key === 'status')
+  /*
+    O BLOCO DE STATUS GENERICO MENTIA EM TODO MODULO QUE NAO E ativo/inativo.
+
+    Achado em 08/09/2026 editando um rastreador EM ESTOQUE. O modal mostrava
+    DOIS campos chamados "Status", um sob o outro:
+
+        Status   Em estoque     <- o campo proprio do modulo, certo
+        Status   ATIVO          <- este bloco, com quatro opcoes fixas
+        [ Reativar ]            <- e um botao verde, no aparelho saudavel
+
+    O segundo nao estava certo nem por acaso: `estoque` nao e nenhuma das
+    quatro opcoes fixas, entao o navegador desenhava a PRIMEIRA — "ATIVO" —
+    para um registro que nao esta ativo. E `status !== 'ativo'` fazia o
+    "Reativar" aparecer, oferecendo gravar um valor que os cartoes de
+    Rastreadores nao contam: o aparelho sumiria de ESTOQUE, INSTALADOS,
+    MANUTENCAO e CANCELADOS de uma vez, continuando em TODOS.
+
+    Vale para Chips (`disponivel`), Faturas (`pago`), Contas a pagar,
+    Chamados e Ordens de Servico — todo modulo cujos estados nao sao
+    ativo/inativo. E o formulario de Usuarios oferecia SUSPENSO e CANCELADO,
+    que o ENUM do banco recusa: a pessoa so descobria no Salvar.
+
+    Tres decisoes, e as tres saem da mesma pergunta — "que estados ESTE
+    registro pode ter?":
+
+      1. nao desenhar nada quando a tela ja tem campo `status` proprio;
+      2. tirar as opcoes dos CARTOES da tela, que sao os estados que ela
+         conta, em vez de uma lista fixa;
+      3. incluir sempre o estado ATUAL do registro, mesmo fora da lista —
+         sem isso o seletor mostraria outro valor e salvar trocaria o estado
+         de quem ninguem mandou trocar.
+  */
+  const temCampoStatusProprio = (formFields || []).some(c => c && c.key === 'status')
+  const hasStatusColumn = columns.some(c => c.key === 'status') && !temCampoStatusProprio
+
+  // Os estados oferecidos, na ordem dos cartoes, com o atual garantido.
+  function opcoesDeStatusDoRegistro(atual) {
+    const base = statusFilters && statusFilters.length
+      ? opcoesDeStatus(statusFilters)
+      : [
+          { value: 'ativo', label: 'ATIVO' },
+          { value: 'inativo', label: 'INATIVO' },
+          { value: 'suspenso', label: 'SUSPENSO' },
+          { value: 'cancelado', label: 'CANCELADO' },
+        ]
+    if (atual && !base.some(o => o.value === atual)) {
+      return [...base, { value: atual, label: String(atual).toUpperCase() }]
+    }
+    return base
+  }
 
   /**
    * Exporta a listagem INTEIRA, e não a página que está na tela.
@@ -1151,10 +1200,9 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
                           }
                         }}
                       >
-                        <option value="ativo">ATIVO</option>
-                        <option value="inativo">INATIVO</option>
-                        <option value="suspenso">SUSPENSO</option>
-                        <option value="cancelado">CANCELADO</option>
+                        {opcoesDeStatusDoRegistro(editing && editing.status).map(o => (
+                          <option key={o.value} value={o.value}>{String(o.label).toUpperCase()}</option>
+                        ))}
                       </select>
                     </div>
                   </div>
@@ -1162,7 +1210,11 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
               </form>
 
               {/* Botao Reativar - aparece ao editar item nao-ativo */}
-              {editing && editing.status && editing.status !== 'ativo' && (
+              {/* So faz sentido onde "ativo" E um dos estados. Em Rastreadores ele
+                  aparecia sobre um aparelho em estoque, e reativar ali gravava
+                  um estado que nenhum cartao conta. */}
+              {editing && hasStatusColumn && editing.status && editing.status !== 'ativo' &&
+                opcoesDeStatusDoRegistro(editing.status).some(o => o.value === 'ativo') && (
                 <div style={{ marginTop: 16 }}>
                   <button
                     className="ios-btn"
