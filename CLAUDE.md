@@ -395,6 +395,13 @@ e concluir que o sistema esta quebrado.
 | admin@rastor.com.br | admin | 1 · RASTOR Demo | trocada, nao documentada |
 | apollopneus.2@hotmail.com | admin | 2 · APOLLOSAT | do dono |
 
+**Segundo fator (2FA) desde 08/09/2026**, na tela `Minha Conta`. Cada um liga na
+PROPRIA conta: nenhuma rota de `/auth/2fa` aceita id de usuario, entao um admin
+nao liga nem desliga o de outra pessoa — ligar exigiria entregar o segredo a
+ele, e desligar seria remover a protecao de terceiro. Quem perde o celular usa
+um dos dez codigos de resgate (mostrados UMA vez, guardados como hash); quem
+perde os dois perde a conta, e ela e recriada.
+
 **Senha nova nao se escreve aqui.** Quem precisar de acesso pede ao dono, ou o
 super_admin redefine pela tela de Usuarios. O que este arquivo guarda e QUAIS
 contas existem e a que empresa cada uma pertence — isso nao vaza nada e e o que
@@ -433,6 +440,136 @@ exercitariam a mesma tela tres vezes.
 - **HTTP externo:** SEMPRE enviar header Accept: application/json em todas chamadas cURL
 
 ## Historico de Versoes
+
+### v6.8.45 (2026-09-08) - O segundo fator, e o codigo conferido contra a RFC e nao contra ele mesmo
+
+O ultimo ponto que restava "nao existe" na vistoria dos quatro eixos. Ele tinha
+ficado de fora pela manha, por decisao do dono; a decisao mudou no mesmo dia.
+
+**O TOTP ESCRITO A MAO, E POR QUE ISSO E O CONTRARIO DE ARRISCADO**
+
+- `core/totp.ts` implementa a RFC 6238 (sobre a 4226): um HMAC, um truncamento
+  e um resto de divisao. ~40 linhas, e o HMAC vem do `node:crypto` — o que nao
+  se escreve a mao e a criptografia.
+
+- **A razao da escolha e a prova.** A RFC publica VETORES DE TESTE oficiais, e
+  `core/totp.test.ts` roda os dez do HOTP e os dezoito do TOTP (seis instantes
+  x tres algoritmos). Uma biblioteca daria a mesma resposta e **nao daria essa
+  prova** — e um teste que gera o codigo com a propria funcao e o confere com
+  ela passa mesmo com a implementacao inteira errada.
+
+- **E "errado" aqui nao daria erro:** daria um numero de seis digitos
+  igualmente plausivel, que nenhum autenticador do mundo produziria. O defeito
+  chegaria como "meu codigo esta certo e nao entra".
+
+- **O vetor de `t=20000000000` e o que denuncia contador de 32 bits.** Ele
+  passa de 2^32 passos; sem `BigInt`, e o unico dos dezoito que reprova.
+
+- **SHA-1, e isso esta certo.** Ele esta quebrado para ASSINATURA, e nao para
+  HMAC — e **todo autenticador real usa SHA-1 por padrao**. Escolher SHA-256
+  "porque e mais moderno" produziria um QR Code que a maioria dos aplicativos
+  le e valida ERRADO, em silencio.
+
+- **Zero dependencia nova de criptografia.** O unico pacote acrescentado foi
+  `qrcode-generator` (MIT, **zero dependencias transitivas**) — o `qrcode`
+  arrasta o `yargs` inteiro, que so serve a CLI dele. O `npm audit` do CI
+  continua em 0.
+
+**AS TRES DECISOES QUE DEFINEM O FLUXO**
+
+- **1. O segredo so vale depois de CONFIRMADO.** Entre ler o QR Code e digitar
+  o primeiro codigo, o segredo ja esta gravado. Se o 2FA valesse ali, quem
+  fechasse a tela no meio ficaria **trancado para fora** de uma conta cujo
+  segredo nenhum aplicativo guardou. Por isso a chave e `totp_ativado_em`, e
+  nao a existencia do segredo — e ha teste so para essa janela.
+
+- **2. O desafio do login NAO e uma sessao.** Com 2FA ligado, `POST
+  /auth/login` devolve um desafio assinado de 5 minutos **em vez** do JWT. Ele
+  nao chama rota nenhuma: se chamasse, o segundo fator seria opcional na
+  pratica — bastaria parar no meio e usar o que veio. Assinado com o `APP_KEY`
+  e nao com o `JWT_SECRET`, para nunca ser confundido com token por um `decode`
+  distraido. Ha teste que troca o id mantendo a assinatura.
+
+- **3. O limite de tentativas e o que segura a forca bruta, e nao a janela.**
+  Sao 10^6 codigos e a janela de ±30s aceita tres. A janela existe porque
+  relogio de celular nao bate com o do servidor — sem ela, a autenticacao falha
+  de forma intermitente e o suporte recebe "meu codigo esta certo". O que
+  protege sao 5 tentativas por 5 minutos, **por usuario E por IP**: sao dois
+  abusos diferentes (muitos IPs contra uma conta, um IP contra muitas contas) e
+  nenhuma contagem sozinha pega os dois.
+
+**O RESTO DAS DECISOES, EM ORDEM DE CONSEQUENCIA**
+
+- **O segredo vai CIFRADO** (`ENC:`, AES-256-CBC), em coluna `TEXT` e nao
+  `VarChar(255)` — o limite de 255 foi pensado para valor em claro, e foi assim
+  que a chave do Asaas nao coube na v6.8.31. Ha teste que le a coluna crua e
+  reprova texto puro. **O segredo vale MAIS que a senha:** nao expira, e a
+  pessoa nao tem como perceber que vazou.
+
+- **Codigos de resgate em TABELA, e como HASH.** Tabela porque cada um tem
+  estado proprio e uso unico — numa coluna JSON, duas sessoes gastando ao mesmo
+  tempo se sobrescreveriam. Hash bcrypt custo 12 porque **eles valem uma
+  senha**: quem tiver a lista entra sem o celular. Alfabeto sem `0`, `O`, `1`,
+  `I` e `L`, porque sao para imprimir.
+
+- **Uso unico garantido por `updateMany` condicional**, e nao por leitura +
+  escrita: duas requisicoes com o MESMO codigo so gastam uma vez, e quem perde
+  a corrida recebe `count 0` em vez de entrar tambem.
+
+- **A mesma porta para os dois codigos.** Quem perdeu o celular esta olhando
+  para uma tela que pede "o codigo"; mandar procurar outro campo numa hora
+  dessas e onde o suporte entra. O formato distingue sozinho.
+
+- **Desligar exige a SENHA**, e nao so a sessao: sem isso, um token roubado
+  bastaria para remover a protecao que existe justamente para o caso de ele
+  vazar. E apaga o segredo junto — guardar o segredo de um 2FA desligado e
+  manter credencial viva que ninguem vigia.
+
+- **Nenhuma rota aceita id de usuario.** Um admin nao liga nem desliga o 2FA de
+  outra pessoa: ligar exigiria entregar o segredo a ele, e desligar seria
+  remover a protecao de terceiro — que e o caminho que um invasor com conta de
+  admin usaria para chegar nas demais.
+
+- **`sessaoDoUsuario` reconfere a conta.** Entre a senha e o codigo passam ate
+  cinco minutos, e nesse intervalo o usuario pode ter sido inativado ou a
+  empresa suspensa. E a mesma cegueira que o `refresh` tinha ate a v6.8.43.
+
+- **O QR Code sai como SVG em `data:` URI**, desenhado aqui. SVG embutido viria
+  pelo `innerHTML`, que e o vetor que a propria CSP existe para fechar — nao se
+  abre um buraco para desenhar um quadrado. Preto no branco sempre, mesmo no
+  tema escuro: leitor de QR espera modulo escuro sobre fundo claro.
+
+**OS TRES CLIENTES, E O QUE ACONTECERIA SEM O TERCEIRO**
+
+- Painel: segundo passo no login + tela `Minha Conta` (nos DOIS menus, porque o
+  2FA e de todo perfil).
+- **App mobile tambem.** Sem isso ele cairia no ramo de "credenciais
+  invalidas" e mandaria conferir a senha que a pessoa acabou de acertar — o
+  `access_token` simplesmente nao vem. O tipo `requer_segundo_fator` entrou no
+  contrato compartilhado para o compilador cobrar isso.
+
+**O QUE AS GUARDAS DE HOJE PEGARAM DO MEU PROPRIO TRABALHO**
+
+Todas escritas horas antes, nesta mesma sessao:
+
+- **`sensibilidade.test.ts`** reprovou `users.totp_segredo` e
+  `totp_codigos_de_resgate.codigo_hash` como credencial sem classificacao.
+- **`dicionario-de-dados.test.ts`** reprovou o dicionario defasado (81 tabelas
+  no schema, 80 descritas).
+- **`rotas-com-tela.test.ts`** nomeou as cinco rotas novas sem tela.
+- **`portabilidade.test.ts`** pegou o delta novo **fora do `.manifesto`** — e o
+  deploy usa esse arquivo para apagar delta orfao do servidor: um nome faltando
+  ali faz o deploy **APAGAR um delta valido**, que foi o incidente de 21/08.
+  Pegou tambem dois bundles mortos dos meus builds.
+
+- Lint: 0 erros, **206 avisos, e o teto BAIXOU de 207 para 206** — os dois
+  `no-await-in-loop` do resgate ganharam `eslint-disable` com o motivo (bcrypt
+  custo 12 em paralelo travaria o event loop: seria um DoS que nos mesmos
+  escreveriamos). `tsc --noEmit` limpo nos tres projetos.
+
+- Suites contra banco **descartavel** (criado, usado e apagado): 35 arquivos,
+  **355 testes, verde** — config, core, auth, privacidade e a guarda de rotas.
+  Dentro deles, 32 do TOTP contra a RFC e 20 do fluxo de ponta a ponta.
 
 ### v6.8.44 (2026-09-08) - Os nove pontos que nunca tinham sido feitos, e a linha que nao fazia nada
 

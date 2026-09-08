@@ -56,6 +56,11 @@ const adminSections = [
     title: null,
     items: [
       { path: '/admin', icon: 'M', label: 'Painel Master' },
+      // Sem titulo de categoria, junto do Dashboard: e a conta de quem esta
+      // olhando, e nao um modulo do sistema. Aparece nos DOIS menus porque o
+      // segundo fator e de todo perfil — a API nem aceita id de usuario nessas
+      // rotas, e cada um so mexe na propria conta.
+      { path: '/minha-conta', icon: 'MC', label: 'Minha Conta' },
     ]
   },
   {
@@ -90,6 +95,11 @@ const tenantSections = [
     title: null,
     items: [
       { path: '/', icon: 'D', label: 'Dashboard' },
+      // Sem titulo de categoria, junto do Dashboard: e a conta de quem esta
+      // olhando, e nao um modulo do sistema. Aparece nos DOIS menus porque o
+      // segundo fator e de todo perfil — a API nem aceita id de usuario nessas
+      // rotas, e cada um so mexe na propria conta.
+      { path: '/minha-conta', icon: 'MC', label: 'Minha Conta' },
     ]
   },
   {

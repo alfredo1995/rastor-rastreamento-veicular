@@ -183,7 +183,9 @@ describe('a pergunta pratica: o que nao pode sair', () => {
 
   it('a lista completa cobre os sete lugares onde ha credencial', () => {
     const todos = todosOsSegredos()
-    expect(todos.length).toBeGreaterThanOrEqual(17)
-    expect(new Set(todos.map((t) => t.split('.')[0])).size).toBe(7)
+    expect(todos.length).toBeGreaterThanOrEqual(19)
+    // Oito desde 08/09/2026, quando o segundo fator trouxe `users.totp_segredo`
+    // e a tabela de codigos de resgate. Foi esta guarda que os cobrou.
+    expect(new Set(todos.map((t) => t.split('.')[0])).size).toBe(8)
   })
 })

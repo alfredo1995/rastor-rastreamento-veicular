@@ -47,6 +47,7 @@ import Tenants from './pages/Tenants'
 import PlatformPlans from './pages/PlatformPlans'
 import Precos from './pages/Precos'
 import Observabilidade from './pages/Observabilidade'
+import MinhaConta from './pages/MinhaConta'
 import BulkImport from './pages/BulkImport'
 import ApiDocs from './pages/ApiDocs'
 import Fornecedores from './pages/Fornecedores'
@@ -105,6 +106,10 @@ export default function App() {
         <PrivateRoute><Layout /></PrivateRoute>
       }>
         <Route index element={<SmartDashboard />} />
+
+        {/* Qualquer perfil, e sempre a PROPRIA conta: nenhuma rota de
+            /auth/2fa aceita id de usuario. */}
+        <Route path="minha-conta" element={<MinhaConta />} />
 
         {/* Super Admin */}
         <Route path="admin" element={<AdminDashboard />} />

@@ -76,11 +76,32 @@ export type LoginResponse = {
   data?: {
     access_token: string;
     user: { id: number; nome: string; email: string; perfil: string; tenant_id: number | null; modo_operacao?: string };
+    /**
+     * Com segundo fator ligado, a API responde ISTO no lugar do token.
+     *
+     * Opcional porque a MESMA rota devolve os dois formatos. Sem o campo
+     * declarado, o app cairia no ramo de "credenciais invalidas" e mostraria
+     * uma mensagem errada para quem digitou a senha certa.
+     */
+    requer_segundo_fator?: true;
+    desafio?: string;
+    resgates_restantes?: number | null;
   };
 };
 
 export async function login(email: string, senha: string): Promise<LoginResponse> {
   const { data } = await api.post<LoginResponse>('/auth/login', { email, senha });
+  return data;
+}
+
+/**
+ * O segundo passo do login: o codigo do aplicativo, ou um de resgate.
+ *
+ * O que autoriza aqui e o DESAFIO, e nao um token — o app ainda nao tem
+ * nenhum neste ponto.
+ */
+export async function loginSegundoFator(desafio: string, codigo: string): Promise<LoginResponse> {
+  const { data } = await api.post<LoginResponse>('/auth/login/2fa', { desafio, codigo });
   return data;
 }
 

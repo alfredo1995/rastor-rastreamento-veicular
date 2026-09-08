@@ -8,7 +8,7 @@
     "dev": "tsx watch src/server.ts",
     "build": "tsc -p tsconfig.json",
     "start": "node dist/server.js",
-    "lint": "eslint src --max-warnings=207",
+    "lint": "eslint src --max-warnings=206",
     "format": "prettier --write \"src/**/*.ts\"",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -42,6 +42,7 @@
     "pdfkit": "^0.20.1",
     "pino": "^9.5.0",
     "pino-http": "^10.3.0",
+    "qrcode-generator": "^2.0.4",
     "undici": "^8.10.0",
     "zod": "^3.23.8"
   },

@@ -7,6 +7,11 @@ export const authRouter = Router()
 // Publico
 authRouter.post('/auth/login', ctrl.login)
 
+// O segundo passo do login. PUBLICO, e tem de ser: quem chega aqui ainda nao
+// tem token — e o token e justamente o que esta rota entrega. Quem autoriza e
+// o desafio assinado, que carrega de quem ele e e quando morre.
+authRouter.post('/auth/login/2fa', ctrl.loginSegundoFator)
+
 // Protegido
 authRouter.post('/auth/logout', requireAuth, ctrl.logout)
 authRouter.get('/auth/me', requireAuth, ctrl.me)

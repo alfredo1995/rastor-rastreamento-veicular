@@ -9,11 +9,14 @@ import { colors, radius, spacing } from '../theme';
 import { useAuth } from '../contexts/AuthContext';
 
 export function LoginScreen() {
-  const { login } = useAuth();
+  const { login, entrarComSegundoFator } = useAuth();
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
   const [showPass, setShowPass] = useState(false);
   const [loading, setLoading] = useState(false);
+  // Enquanto for null, esta e a tela de sempre.
+  const [desafio, setDesafio] = useState<string | null>(null);
+  const [codigo, setCodigo] = useState('');
 
   async function handleLogin() {
     if (!email || !senha) {
@@ -23,7 +26,41 @@ export function LoginScreen() {
     setLoading(true);
     const r = await login(email.trim(), senha);
     setLoading(false);
-    if (!r.ok) Alert.alert('Login falhou', r.error ?? 'Erro desconhecido.');
+
+    if (r.ok) return;
+
+    // A senha estava certa e a conta tem segundo fator. A senha sai da
+    // memoria: ela nao e reenviada no segundo passo, e guardar o que nao se
+    // usa e so mais uma chance de vazar.
+    if (r.desafio) {
+      setSenha('');
+      setDesafio(r.desafio);
+      return;
+    }
+
+    Alert.alert('Login falhou', r.error ?? 'Erro desconhecido.');
+  }
+
+  async function handleCodigo() {
+    if (!codigo || !desafio) return;
+    setLoading(true);
+    const r = await entrarComSegundoFator(desafio, codigo.trim());
+    setLoading(false);
+
+    if (r.ok) {
+      if (r.resgatesRestantes != null) {
+        // Entrou por codigo de resgate: precisa saber quantos sobraram,
+        // porque quando acabarem e o celular nao voltar, a conta se perde.
+        Alert.alert(
+          'Codigo de resgate usado',
+          `Restam ${r.resgatesRestantes}. Reconfigure o aplicativo autenticador no painel para gerar codigos novos.`,
+        );
+      }
+      return;
+    }
+
+    setCodigo('');
+    Alert.alert('Codigo incorreto', r.error ?? 'Tente o codigo atual do aplicativo.');
   }
 
   return (
@@ -42,6 +79,50 @@ export function LoginScreen() {
             <Text style={styles.subtitle}>Rastreamento Veicular</Text>
           </View>
 
+          {desafio ? (
+            <View style={styles.form}>
+              <Text style={[styles.label, { marginBottom: spacing.sm }]}>
+                Digite o codigo de 6 digitos do seu aplicativo autenticador.
+                Perdeu o celular? Use um codigo de resgate.
+              </Text>
+              <TextInput
+                style={[styles.input, { fontSize: 20, letterSpacing: 2, textAlign: 'center' }]}
+                value={codigo}
+                onChangeText={setCodigo}
+                placeholder="000000"
+                placeholderTextColor={colors.textTertiary}
+                autoCapitalize="characters"
+                autoCorrect={false}
+                autoComplete="one-time-code"
+                textContentType="oneTimeCode"
+                returnKeyType="go"
+                onSubmitEditing={handleCodigo}
+                autoFocus
+              />
+
+              <Pill
+                label={loading ? '' : 'Confirmar'}
+                onPress={handleCodigo}
+                variant="primary"
+                disabled={loading}
+                style={{ marginTop: spacing.xl }}
+              />
+              <Pill
+                label="Voltar"
+                onPress={() => {
+                  setDesafio(null);
+                  setCodigo('');
+                }}
+                style={{ marginTop: spacing.sm }}
+              />
+              {loading && (
+                <ActivityIndicator
+                  color={colors.blue}
+                  style={{ position: 'absolute', alignSelf: 'center', bottom: 12 }}
+                />
+              )}
+            </View>
+          ) : (
           <View style={styles.form}>
             <Text style={styles.label}>E-mail</Text>
             <TextInput
@@ -98,6 +179,7 @@ export function LoginScreen() {
               />
             )}
           </View>
+          )}
 
           <Text style={styles.hint}>
             painel.rastor.com.br

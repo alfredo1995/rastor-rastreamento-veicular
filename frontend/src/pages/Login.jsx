@@ -7,7 +7,10 @@ export default function Login() {
   const [senha, setSenha] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
-  const { login } = useAuth()
+  // O desafio do segundo fator. Enquanto for null, a tela e a de sempre.
+  const [desafio, setDesafio] = useState(null)
+  const [codigo, setCodigo] = useState('')
+  const { login, loginSegundoFator } = useAuth()
   const navigate = useNavigate()
 
   async function handleSubmit(e) {
@@ -19,6 +22,12 @@ export default function Login() {
       const result = await login(email, senha)
       if (result.success) {
         navigate('/')
+      } else if (result.segundoFator) {
+        // A senha estava certa. A tela troca de passo e a SENHA sai da
+        // memoria: ela nao e reenviada no segundo passo, e guardar o que nao
+        // se usa e so mais uma chance de vazar.
+        setSenha('')
+        setDesafio(result.segundoFator.desafio)
       } else {
         setError(result.message || 'Erro ao fazer login')
       }
@@ -27,6 +36,43 @@ export default function Login() {
     } finally {
       setLoading(false)
     }
+  }
+
+  async function enviarCodigo(e) {
+    e.preventDefault()
+    setError('')
+    setLoading(true)
+
+    try {
+      const result = await loginSegundoFator(desafio, codigo)
+      if (result.success) {
+        if (result.resgatesRestantes != null) {
+          // Entrou por codigo de resgate: ela precisa saber quantos sobraram,
+          // porque quando acabarem e o celular nao voltar, a conta se perde.
+          alert(
+            `Voce entrou com um codigo de resgate. Restam ${result.resgatesRestantes}.
+
+` +
+            'Reconfigure o aplicativo autenticador em Minha Conta para gerar codigos novos.'
+          )
+        }
+        navigate('/')
+      } else {
+        setError(result.message || 'Codigo incorreto')
+        setCodigo('')
+      }
+    } catch (err) {
+      setError(err.response?.data?.message || 'Erro de conexao com o servidor')
+      setCodigo('')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  function voltarParaSenha() {
+    setDesafio(null)
+    setCodigo('')
+    setError('')
   }
 
   return (
@@ -42,6 +88,49 @@ export default function Login() {
           <p>Gestão para Empresas de Rastreamento Veicular e Ativos</p>
         </div>
 
+        {desafio ? (
+          <form className="login-form" onSubmit={enviarCodigo}>
+            {error && <div className="login-error">{error}</div>}
+
+            <p style={{ margin: '0 0 4px', fontSize: 14, color: 'var(--color-text-secondary)' }}>
+              Abra seu aplicativo autenticador e digite o codigo de 6 digitos.
+              Se voce perdeu o celular, digite um dos seus codigos de resgate.
+            </p>
+
+            <div className="ios-form-row">
+              <label>Codigo</label>
+              <input
+                type="text"
+                placeholder="000000"
+                value={codigo}
+                onChange={e => setCodigo(e.target.value)}
+                required
+                autoFocus
+                // `one-time-code` faz o iOS e o Android oferecerem o codigo do
+                // SMS/teclado; sem isso a pessoa alterna de aplicativo e volta.
+                autoComplete="one-time-code"
+                // `text` e nao `number`: o codigo de resgate tem letras e
+                // hifens, e `number` os recusaria em silencio no celular.
+                inputMode="text"
+                style={{ fontSize: 20, letterSpacing: 2, textAlign: 'center' }}
+              />
+            </div>
+
+            <div className="login-actions">
+              <button type="submit" className="ios-btn ios-btn-primary ios-btn-lg" disabled={loading}>
+                {loading ? 'Conferindo...' : 'Confirmar'}
+              </button>
+              <button
+                type="button"
+                onClick={voltarParaSenha}
+                className="ios-btn"
+                style={{ marginTop: 8, width: '100%' }}
+              >
+                Voltar
+              </button>
+            </div>
+          </form>
+        ) : (
         <form className="login-form" onSubmit={handleSubmit}>
           {error && <div className="login-error">{error}</div>}
 
@@ -78,6 +167,7 @@ export default function Login() {
             </button>
           </div>
         </form>
+        )}
       </div>
     </div>
   )

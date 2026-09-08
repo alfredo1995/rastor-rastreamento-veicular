@@ -19,11 +19,11 @@
 
 | | |
 |---|---|
-| Tabelas | **80** |
-| Colunas | **1066** |
-| Tabelas com o "por quê" escrito no schema | 20 |
+| Tabelas | **81** |
+| Colunas | **1075** |
+| Tabelas com o "por quê" escrito no schema | 21 |
 | Tabelas com dado pessoal | 22 |
-| Tabelas que guardam credencial | 7 |
+| Tabelas que guardam credencial | 8 |
 
 ## Como ler a coluna "sensibilidade"
 
@@ -113,12 +113,13 @@ para fora.
 | [`tenant_parametros`](#tenant-parametros) | Parametros da empresa que nao tem coluna propria — contratos, ordens de | 6 | 🟡 financeiro |
 | [`tenant_settings`](#tenant-settings) | — | 48 | 🟡 financeiro |
 | [`tenants`](#tenants) | — | 62 | 🔴 segredo 🟠 pessoal |
+| [`totp_codigos_de_resgate`](#totp-codigos-de-resgate) | Codigos de resgate do segundo fator — a saida para quem perdeu o celular. | 6 | 🔴 segredo |
 | [`tracking_accounts`](#tracking-accounts) | — | 8 | — |
 | [`tracking_commands`](#tracking-commands) | — | 7 | — |
 | [`tracking_devices`](#tracking-devices) | — | 6 | — |
 | [`tracking_events`](#tracking-events) | — | 8 | — |
 | [`trilha_de_auditoria`](#trilha-de-auditoria) | Quem fez o que, e quando — uma linha por acao que mudou estado. | 15 | 🟠 pessoal |
-| [`users`](#users) | ATENCAO: existe um indice que este schema NAO consegue declarar — | 14 | 🔴 segredo 🟠 pessoal 🟡 financeiro |
+| [`users`](#users) | ATENCAO: existe um indice que este schema NAO consegue declarar — | 17 | 🔴 segredo 🟠 pessoal 🟡 financeiro |
 | [`vehicles`](#vehicles) | — | 26 | — |
 | [`whatsapp_history`](#whatsapp-history) | — | 8 | 🟠 pessoal |
 | [`whatsapp_queue`](#whatsapp-queue) | — | 13 | 🟠 pessoal |
@@ -2078,6 +2079,35 @@ para fora.
 
 - `@@index([portal_api_token_hash], name: "tenants_portal_api_token_hash_idx")`
 
+### `totp_codigos_de_resgate`
+
+
+> Codigos de resgate do segundo fator — a saida para quem perdeu o celular.
+>
+> ─── Por que uma tabela, e nao uma coluna com a lista ─────────────────
+> Cada codigo tem estado PROPRIO: e de uso unico, e o dia em que foi gasto e
+> a informacao que interessa. Numa coluna JSON, marcar um como usado seria
+> reescrever a lista inteira — e duas sessoes gastando codigos ao mesmo tempo
+> se sobrescreveriam, com a ultima escrita apagando o consumo da outra.
+>
+> ─── Por que HASH, e nao o codigo ─────────────────────────────────────
+> Eles sao equivalentes a senha: quem tiver a lista entra sem o celular.
+> Guardados como bcrypt, o dump do banco nao os entrega — a mesma decisao de
+> `users.senha`.
+
+| Coluna | Tipo | Nulo | Sensibilidade | Observação |
+|---|---|---|---|---|
+| `id` | BigInt | não | — | 🔑 padrão `autoincrement(` |
+| `user_id` | BigInt | não | — | — |
+| `codigo_hash` | String (VarChar(255)) | não | 🔴 segredo | bcrypt do codigo de resgate. Cada um entra sem o celular, entao vale uma senha — e por isso e guardado como hash, e nao em claro. |
+| `usado_em` | DateTime | sim | — | Nulo = disponivel. A consulta e sempre "os nao usados deste usuario". |
+| `created_at` | DateTime | não | — | — |
+| `user` | users | não | — | — |
+
+**Índices:**
+
+- `@@index([user_id, usado_em])`
+
 ### `tracking_accounts`
 
 
@@ -2225,7 +2255,10 @@ para fora.
 | `last_login` | DateTime | sim | — | — |
 | `created_at` | DateTime | sim | — | — |
 | `updated_at` | DateTime | sim | — | — |
+| `totp_segredo` | String (Text) | sim | 🔴 segredo | segredo do segundo fator, em base32 e cifrado ENC:. Quem o tiver gera os codigos de 6 digitos daquela conta indefinidamente — ele vale MAIS que a senha, porque nao expira e a pessoa nao tem como perceber que vazou. |
+| `totp_ativado_em` | DateTime | sim | — | Quando o segundo fator passou a valer — e nao um booleano.  Separa segredo GERADO de segredo CONFIRMADO: entre pedir o QR Code e digitar o primeiro codigo, o segredo ja esta gravado e o 2FA ainda NAO vale. Sem essa distincao, quem fechasse a tela no meio ficaria trancado para fora com um segredo que nenhum aplicativo guardou. E responde "desde quando?", que e o que se pergunta numa auditoria de acesso. |
 | `tenant` | tenants | sim | — | — |
+| `totp_resgates` | totp_codigos_de_resgate[] | não | — | — |
 
 **Índices:**
 

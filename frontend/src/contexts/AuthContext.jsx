@@ -21,20 +21,58 @@ export function AuthProvider({ children }) {
     setLoading(false)
   }, [])
 
+  /**
+   * Guarda a sessao e devolve o desfecho para a tela.
+   *
+   * Existe porque ha DOIS caminhos ate uma sessao — a senha sozinha, e a senha
+   * mais o codigo do segundo fator. Duplicar isto faria os dois divergirem no
+   * primeiro campo novo, e o segundo login se comportaria como outro usuario.
+   */
+  function guardarSessao(payload) {
+    const { access_token, user: userData } = payload
+    localStorage.setItem('rastor_token', access_token)
+    localStorage.setItem('rastor_user', JSON.stringify(userData))
+    // Garante que toda categoria do menu lateral comeca recolhida apos
+    // login. A propria categoria da rota ativa e auto-expandida pelo
+    // useEffect do Sidebar.
+    localStorage.removeItem('rastor.sidebar.expanded')
+    setUser(userData)
+  }
+
   async function login(email, senha) {
     const { data } = await api.post('/auth/login', { email, senha })
-    if (data.success) {
-      const { access_token, user: userData } = data.data
-      localStorage.setItem('rastor_token', access_token)
-      localStorage.setItem('rastor_user', JSON.stringify(userData))
-      // Garante que toda categoria do menu lateral comeca recolhida apos
-      // login. A propria categoria da rota ativa e auto-expandida pelo
-      // useEffect do Sidebar.
-      localStorage.removeItem('rastor.sidebar.expanded')
-      setUser(userData)
-      return { success: true }
+    if (!data.success) return { success: false, message: data.message }
+
+    // ─── A senha estava certa, e isso ainda nao e entrar ────────────────
+    //
+    // Com segundo fator ligado, a API devolve um DESAFIO em vez do token — e
+    // ele nao serve para chamar rota nenhuma. Nada e gravado aqui: guardar
+    // qualquer coisa neste ponto faria o segundo fator ser opcional na
+    // pratica.
+    if (data.data?.requer_segundo_fator) {
+      return { success: false, segundoFator: { desafio: data.data.desafio } }
     }
-    return { success: false, message: data.message }
+
+    guardarSessao(data.data)
+    return { success: true }
+  }
+
+  /**
+   * O segundo passo: o codigo do aplicativo, ou um codigo de resgate.
+   *
+   * Os dois na mesma porta de proposito — quem perdeu o celular esta olhando
+   * para uma tela que pede "o codigo", e mandar procurar outro campo numa hora
+   * dessas e onde o suporte entra. Quem distingue e o formato.
+   */
+  async function loginSegundoFator(desafio, codigo) {
+    const { data } = await api.post('/auth/login/2fa', { desafio, codigo })
+    if (!data.success) return { success: false, message: data.message }
+
+    guardarSessao(data.data)
+    // `resgates_restantes` volta so quando a entrada foi por codigo de
+    // resgate: e o aviso de que os codigos estao acabando, e a tela precisa
+    // dele para dizer isso sem inventar.
+    return { success: true, resgatesRestantes: data.data.resgates_restantes ?? null }
   }
 
   /**
@@ -61,7 +99,7 @@ export function AuthProvider({ children }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout, isAuthenticated: !!user }}>
+    <AuthContext.Provider value={{ user, loading, login, loginSegundoFator, logout, isAuthenticated: !!user }}>
       {children}
     </AuthContext.Provider>
   )

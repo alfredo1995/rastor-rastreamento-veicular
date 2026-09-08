@@ -1,6 +1,7 @@
 import type { RequestHandler } from 'express'
 import { z } from 'zod'
 import * as authService from './auth.service.js'
+import * as totpService from './totp.service.js'
 import { success } from '../../core/response.js'
 import { ttlSeconds } from '../../core/jwt.js'
 import { errors } from '../../core/response.js'
@@ -41,6 +42,17 @@ export const login: RequestHandler = async (req, res, next) => {
 
     const result = await authService.login({ email: input.email, senha: input.senha, ip })
 
+    // ─── Parou no primeiro fator ────────────────────────────────────────
+    //
+    // A senha estava certa, e isso NAO e entrar. Nada de trilha ("entrou") e
+    // nada de zerar o limite de tentativas: os contadores existem para conter
+    // quem esta adivinhando, e quem tem a senha e nao tem o codigo e
+    // exatamente o caso que eles precisam continuar contando.
+    if ('requer_segundo_fator' in result) {
+      success(res, result, 'Digite o codigo do seu aplicativo autenticador.')
+      return
+    }
+
     // Sem isto o login entra na trilha ANONIMO: `/auth/login` e rota publica,
     // entao nao ha `req.auth` quando o gravador roda, e o evento mais
     // consultado de qualquer auditoria ("quem entrou, e de onde") ficaria sem
@@ -64,6 +76,62 @@ export const login: RequestHandler = async (req, res, next) => {
     ])
 
     success(res, result, 'Login realizado com sucesso.')
+  } catch (err) {
+    next(err)
+  }
+}
+
+/**
+ * O SEGUNDO PASSO do login.
+ *
+ * Rota PUBLICA, e tem de ser: quem chega aqui ainda nao tem token — e o token
+ * e justamente o que ela entrega. O que autoriza e o desafio assinado, que
+ * carrega de quem ele e e quando morre.
+ *
+ * O limite de tentativas do CODIGO vive no service (por usuario E por IP);
+ * aqui fica so o limite por IP da rota, contra quem dispara desafios em massa.
+ */
+const segundoFatorSchema = z.object({
+  desafio: z.string().min(1),
+  // `max` porque o codigo de resgate tem 14 caracteres com os hifens e o do
+  // aplicativo tem 6. Campo sem teto aceitaria um corpo de megabytes.
+  codigo: z.string().min(1).max(32),
+})
+
+export const loginSegundoFator: RequestHandler = async (req, res, next) => {
+  try {
+    const input = segundoFatorSchema.parse(req.body)
+    const ip = ipDoCliente(req)
+
+    if (!(await rateLimit('login_2fa_ip', ip, 20, 300))) {
+      throw errors.tooMany('Muitas tentativas. Tente novamente em alguns minutos.')
+    }
+
+    const userId = totpService.lerDesafio(input.desafio)
+    const via = await totpService.conferirNoLogin(userId, input.codigo, ip)
+
+    const result = await authService.sessaoDoUsuario(userId)
+
+    anotarNaTrilha(req, {
+      tenantId: result.tenant_id,
+      usuarioId: result.user.id,
+      usuarioNome: result.user.nome,
+      // O MEIO fica registrado: entrar por codigo de resgate significa que a
+      // pessoa perdeu o aplicativo, e e isso que se procura depois.
+      resumo: `entrou com segundo fator (${via}): ${result.user.email}`,
+    })
+
+    await clearRateLimit('login_2fa_ip', ip)
+
+    const restantes = via === 'resgate' ? await totpService.resgatesDisponiveis(userId) : null
+
+    success(
+      res,
+      { ...result, resgates_restantes: restantes },
+      restantes == null
+        ? 'Login realizado com sucesso.'
+        : `Login realizado com um codigo de resgate. Restam ${restantes}.`
+    )
   } catch (err) {
     next(err)
   }

@@ -79,6 +79,15 @@ export const SEGREDOS: Record<string, Record<string, string>> = {
   },
   users: {
     senha: 'hash bcrypt. Nao sai nem em dossie de LGPD: e credencial, nao dado do titular.',
+    totp_segredo:
+      'segredo do segundo fator, em base32 e cifrado ENC:. Quem o tiver gera os ' +
+      'codigos de 6 digitos daquela conta indefinidamente — ele vale MAIS que a ' +
+      'senha, porque nao expira e a pessoa nao tem como perceber que vazou.',
+  },
+  totp_codigos_de_resgate: {
+    codigo_hash:
+      'bcrypt do codigo de resgate. Cada um entra sem o celular, entao vale uma ' +
+      'senha — e por isso e guardado como hash, e nao em claro.',
   },
   apns: {
     senha: 'senha do ponto de acesso da operadora — credencial de terceiro',

@@ -4,11 +4,25 @@ import { decode, encode, refresh as refreshJwt } from '../../core/jwt.js'
 import { errors } from '../../core/response.js'
 import { logger } from '../../utils/logger.js'
 import { igual } from '../../core/busca.js'
+import { exigeSegundoFator, criarDesafio, DESAFIO_EM_SEGUNDOS } from './totp.service.js'
 
 export interface LoginInput {
   email: string
   senha: string
   ip: string
+}
+
+/**
+ * O login com segundo fator ligado NAO devolve token.
+ *
+ * Devolve um desafio de 5 minutos que **nao serve para chamar rota nenhuma** —
+ * se servisse, o segundo fator seria opcional na pratica: bastaria parar no
+ * meio e usar o que veio. Ver `totp.service.ts`.
+ */
+export interface DesafioDeSegundoFator {
+  requer_segundo_fator: true
+  desafio: string
+  expira_em: number
 }
 
 export interface LoginOutput {
@@ -41,15 +55,27 @@ export function normalizarHashBcrypt(hash: string): string {
   return hash.startsWith('$2y$') ? `$2b$${hash.slice(4)}` : hash
 }
 
-export async function login(input: LoginInput): Promise<LoginOutput> {
-  const user = await prisma.users.findFirst({
-    // `igual` e nao `input.email` direto: no PostgreSQL a comparacao de texto
+/**
+ * O usuario como o login o carrega — derivado da PROPRIA consulta.
+ *
+ * Escrito a mao, ele divergiria do `include` no primeiro campo novo, e o erro
+ * apareceria como um campo `undefined` na resposta, e nao como erro de tipo.
+ */
+type UsuarioDoLogin = NonNullable<Awaited<ReturnType<typeof carregarParaLogin>>>
+
+function carregarParaLogin(email: string) {
+  return prisma.users.findFirst({
+    // `igual` e nao `email` direto: no PostgreSQL a comparacao de texto
     // diferencia maiusculas, entao quem digitasse "Super@rastor.com.br" para um
     // cadastro gravado em minusculas ouvia "Credenciais invalidas" e ia procurar
     // a senha. O teclado do celular capitaliza a primeira letra sozinho.
-    where: { email: igual(input.email) },
+    where: { email: igual(email) },
     include: { tenant: { select: { status: true, modo_operacao: true, empresa_nome: true, nome_fantasia: true } } },
   })
+}
+
+export async function login(input: LoginInput): Promise<LoginOutput | DesafioDeSegundoFator> {
+  const user = await carregarParaLogin(input.email)
 
   // Mensagem generica para nao vazar existencia do email
   if (!user) throw errors.unauthorized('Credenciais invalidas.')
@@ -78,6 +104,34 @@ export async function login(input: LoginInput): Promise<LoginOutput> {
     }
   }
 
+  // ─── O segundo fator entra AQUI, e a posicao e a regra ──────────────
+  //
+  // Depois de senha, status, `must_change_password` e empresa ativa: quem nao
+  // passou nessas nao merece nem saber que a conta tem 2FA. E ANTES do token,
+  // que e o ponto inteiro — o JWT so nasce com os dois fatores conferidos.
+  //
+  // `last_login` tambem fica para depois: parar no primeiro fator nao e
+  // entrar, e carimbar aqui poria no historico um acesso que nao aconteceu.
+  if (await exigeSegundoFator(Number(user.id))) {
+    return {
+      requer_segundo_fator: true,
+      desafio: criarDesafio(Number(user.id)),
+      expira_em: DESAFIO_EM_SEGUNDOS,
+    }
+  }
+
+  return montarSessao(user)
+}
+
+/**
+ * O que sai quando os fatores exigidos ja foram conferidos.
+ *
+ * Separada de `login` porque ha DOIS caminhos ate aqui — a senha sozinha, e a
+ * senha mais o codigo. Duplicar a montagem faria as duas respostas divergirem
+ * no primeiro campo novo, e a tela trataria o segundo login como se fosse
+ * outro usuario.
+ */
+export async function montarSessao(user: UsuarioDoLogin): Promise<LoginOutput> {
   // Atualiza last_login (sem await crítico para nao atrasar response)
   prisma.users.update({ where: { id: user.id }, data: { last_login: new Date() } }).catch((err) => {
     logger.warn({ err, userId: user.id }, 'falha ao atualizar last_login')
@@ -119,6 +173,32 @@ export async function login(input: LoginInput): Promise<LoginOutput> {
     },
     tenant_id: tenantIdAsNumber,
   }
+}
+
+/**
+ * A sessao de um usuario que JA passou pelos dois fatores.
+ *
+ * ─── Por que reconfere a conta ────────────────────────────────────────
+ *
+ * Entre a senha e o codigo passam ate cinco minutos, e nesse intervalo um
+ * administrador pode ter inativado o usuario ou a empresa pode ter sido
+ * suspensa. Confiar no que foi conferido no primeiro passo daria uma sessao a
+ * quem perdeu o acesso enquanto digitava — a mesma cegueira que o `refresh`
+ * tinha ate a v6.8.43, quando renovar nao reconferia nada.
+ */
+export async function sessaoDoUsuario(userId: number): Promise<LoginOutput> {
+  const user = await prisma.users.findUnique({
+    where: { id: BigInt(userId) },
+    include: { tenant: { select: { status: true, modo_operacao: true, empresa_nome: true, nome_fantasia: true } } },
+  })
+
+  if (!user) throw errors.unauthorized('Credenciais invalidas.')
+  if (user.status !== 'ativo') throw errors.forbidden('Usuario inativo. Contate o administrador.')
+  if (user.perfil !== 'super_admin' && (!user.tenant_id || user.tenant?.status !== 'ativo')) {
+    throw errors.forbidden('Conta da empresa suspensa.')
+  }
+
+  return montarSessao(user)
 }
 
 /**
