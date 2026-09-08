@@ -4,6 +4,7 @@ import { env } from '../../config/env.js'
 import { logger } from '../../utils/logger.js'
 import { vigiar } from '../../workers/vigia.js'
 import { constantTimeEquals } from '../../core/crypto.js'
+import { versaoDoCodigo, versaoDoModelo } from './versao.js'
 
 export const healthRouter = Router()
 
@@ -26,6 +27,18 @@ healthRouter.get('/health', async (_req, res) => {
     version: '6.0.0-node',
     runtime: 'node',
     env: env.NODE_ENV,
+    // QUAL codigo esta no ar, e em que ponto o banco esta.
+    //
+    // Ate 08/09/2026 `version` era a unica resposta, e ela e fixa desde maio:
+    // descobrir o que estava publicado exigia `md5sum` arquivo por arquivo, e
+    // foi assim que a vistoria achou um commit atrasado em producao.
+    //
+    // Publico DE PROPOSITO, ao contrario da versao do Node (que a v6.8.43
+    // tirou daqui): o hash de um commit nao diz a ninguem qual CVE tentar — ele
+    // so identifica o que este servidor esta rodando. E quem precisa desta
+    // resposta as pressas, num incidente, e justamente quem nao tem token.
+    codigo: versaoDoCodigo(),
+    modelo: dbOk ? await versaoDoModelo() : null,
     db: { ok: dbOk, ...(dbError ? { error: dbError } : {}) },
     now: new Date().toISOString(),
   })

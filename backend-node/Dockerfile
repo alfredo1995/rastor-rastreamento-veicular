@@ -45,6 +45,15 @@ COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/node_modules/.prisma ./node_modules/.prisma
 COPY --from=builder /app/prisma ./prisma
 
+# Qual codigo esta nesta imagem.
+#
+# O arquivo vem do repositorio com `$Format:%h %cI$` dentro, e o `git archive`
+# do deploy o substitui pelo hash de verdade (ver `.gitattributes`). Copiado do
+# CONTEXTO e nao do builder de proposito: ele nao e produto de build, e assim
+# uma imagem construida a mao, sem passar pelo archive, carrega o texto literal
+# — que `versao.ts` le como "nao sei" em vez de mentir um hash.
+COPY COMMIT ./
+
 # O CLI do Prisma vai junto, DE PROPOSITO.
 #
 # Ele e devDependency — `npm ci --omit=dev` acima nao o instala. Ainda assim

@@ -30,3 +30,16 @@ deploy/vps/deploy.sh        text eol=lf
 # linha casar — o passo de faxina apagaria os deltas VALIDOS. Aconteceu em
 # 21/08/2026, na estreia do passo: sete arquivos apagados do servidor.
 backend-node/prisma/sql/.manifesto  text eol=lf
+
+# O arquivo que responde "qual codigo esta no ar".
+#
+# `/opt/rastor` NAO e um clone git — o deploy e `git archive | tar -x` — entao
+# o servidor nao tem como calcular o hash sozinho. `export-subst` faz o proprio
+# `git archive` substituir `$Format:%h %cI$` no momento de empacotar.
+#
+# Na copia de trabalho ele fica com o texto literal, e isso e correto: uma
+# maquina de desenvolvimento nao passou por deploy nenhum, e `versao.ts` le
+# isso como "nao sei" em vez de inventar um hash.
+#
+# `eol=lf` pelo mesmo motivo de todo o resto: ele e lido por codigo no Linux.
+backend-node/COMMIT         text eol=lf export-subst
