@@ -965,7 +965,26 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
               <form onSubmit={handleSave} autoComplete="off">
                 <div className="ios-list">
                   {(formFields || []).map(field => (
-                    <div key={field.key} className="ios-form-row">
+                    <div
+                      key={field.key}
+                      className="ios-form-row"
+                      /*
+                        A DICA ZERAVA O CAMPO.
+                        Achado em 08/09/2026 em Chips: o ICCID, que e o unico
+                        campo obrigatorio do chip, media ZERO de largura. O
+                        valor entrava por teclado fisico e por colagem, mas nao
+                        havia onde clicar — a pessoa via a dica em cinza no
+                        lugar do campo e concluia que o formulario estava
+                        travado.
+                        A causa e a soma de duas coisas certas: `.ios-form-row`
+                        e um flex que NAO quebra, e a dica e um irmao com
+                        `width: 100%`. Ela toma a linha inteira, e o input, que
+                        tem `min-width: 0` (posto para o <select> nao estourar
+                        o modal em Montar Veiculo), aceita encolher ate sumir.
+                        Sem o `wrap` a dica so cabe expulsando o campo.
+                      */
+                      style={field.ajuda ? { flexWrap: 'wrap' } : undefined}
+                    >
                       {/*
                         O asterisco. 44 campos do painel declaram `required: true`
                         e NENHUM mostrava isso — o formulario sabia o que era
@@ -1088,7 +1107,11 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
                       {field.ajuda && (
                         <div style={{
                           fontSize: 12, color: 'var(--color-text-secondary)',
-                          marginTop: 4, width: '100%', textAlign: 'right',
+                          marginTop: 4, textAlign: 'right',
+                          // `flexBasis` e nao so `width`: e ele que manda a
+                          // dica para a linha DE BAIXO em vez de disputar a
+                          // de cima com o campo.
+                          flexBasis: '100%',
                         }}>
                           {field.ajuda}
                         </div>
