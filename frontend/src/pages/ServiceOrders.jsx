@@ -16,7 +16,7 @@
  * repete a regra por conta própria, senão haveria duas versões da mesma
  * exigência e uma delas ficaria para trás.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import api, { carregarTodos } from '../services/api'
 import PageHeader from '../components/PageHeader'
@@ -111,6 +111,10 @@ function desfechoDaConclusao(ativacao) {
   return aviso ? `${base} ${aviso}` : base
 }
 
+/** Duracao do aviso: a rotina, e a do desfecho da conclusao. Ver `avisar`. */
+const SEGUNDOS_NORMAL = 3200
+const SEGUNDOS_DESFECHO = 12000
+
 const FORM_VAZIO = {
   tipo_servico: 'instalacao',
   client_id: '',
@@ -146,7 +150,28 @@ export default function ServiceOrders() {
   const [pontos, setPontos] = useState([])
   const [vendedores, setVendedores] = useState([])
 
-  const avisar = useCallback((m) => { setToast(m); setTimeout(() => setToast(''), 3200) }, [])
+  /**
+   * O AVISO DA CONCLUSAO PRECISA DAR TEMPO DE SER LIDO.
+   *
+   * 3,2 s e a duracao certa para "Ordem criada." — uma confirmacao do que a
+   * pessoa acabou de fazer e ja sabe. A mensagem da CONCLUSAO e outra coisa:
+   * ela e o unico lugar onde o sistema conta os dois fatos caros e invisiveis
+   * da operacao — que a placa passou a faturar, e que nasceu uma comissao no
+   * nome de alguem. E as variantes de FALHA ("a comissao nao pode ser
+   * lancada. Confira em Vendedores.") sao justamente as que exigem acao.
+   *
+   * Em 08/09/2026, no percurso de usabilidade, ela sumiu antes de eu conseguir
+   * ler — e eu sabia que ela existia e estava esperando por ela.
+   */
+  const relogioDoAviso = useRef(null)
+  const avisar = useCallback((m, duracao = SEGUNDOS_NORMAL) => {
+    // Sem limpar o anterior, dois avisos seguidos fazem o timer curto do
+    // primeiro apagar o segundo antes da hora — e o segundo e sempre o mais
+    // recente, que e o que a pessoa esta esperando ver.
+    clearTimeout(relogioDoAviso.current)
+    setToast(m)
+    relogioDoAviso.current = setTimeout(() => setToast(''), duracao)
+  }, [])
 
   const carregar = useCallback(async () => {
     setCarregando(true)
@@ -291,7 +316,7 @@ export default function ServiceOrders() {
   async function concluir(ordem) {
     try {
       const { data } = await api.post(`/service-orders/${ordem.id}/finish`, {})
-      avisar(desfechoDaConclusao(data?.data?.ativacao))
+      avisar(desfechoDaConclusao(data?.data?.ativacao), SEGUNDOS_DESFECHO)
       setDetalhe(null)
       await carregar()
     } catch (e) {

@@ -49,6 +49,8 @@ export default function CadastroEmpresa({ tenantId = null, titulo = 'Cadastro da
   const [salvando, setSalvando] = useState(false)
   const [erro, setErro] = useState('')
   const [toast, setToast] = useState('')
+  // `null` = ainda nao sabemos (rota nao respondeu). Ver `LigadoAquiDesligadoLa`.
+  const [workers, setWorkers] = useState(null)
   const timerToast = useRef(null)
 
   function avisar(msg) {
@@ -66,6 +68,17 @@ export default function CadastroEmpresa({ tenantId = null, titulo = 'Cadastro da
       setCadastro(d.data.data)
       setRascunho({})
       setGrupoAtivo((g) => g || c.data.data.grupos[0]?.chave || null)
+
+      // O estado dos workers vem SEPARADO e DEPOIS, de proposito: ele alimenta
+      // um aviso, e nao o formulario. Se entrasse no `Promise.all`, uma rota
+      // indisponivel (servidor antigo, permissao) derrubaria o cadastro inteiro
+      // — trocando um aviso a menos por uma tela que nao abre.
+      try {
+        const w = await api.get('/automations/workers')
+        setWorkers(w.data?.data ?? [])
+      } catch {
+        setWorkers(null)
+      }
     } catch (e) {
       setErro(e?.response?.data?.message || 'Nao foi possivel carregar o cadastro.')
     } finally {
@@ -174,6 +187,12 @@ export default function CadastroEmpresa({ tenantId = null, titulo = 'Cadastro da
         prontidao={cadastro.prontidao}
         onIr={(g) => setGrupoAtivo(g)}
         grupos={catalogo.grupos}
+      />
+
+      <LigadoAquiDesligadoLa
+        cadastro={cadastro}
+        workers={workers}
+        onIr={(g) => setGrupoAtivo(g)}
       />
 
       {erro ? (
@@ -287,6 +306,89 @@ function Cabecalho({ cadastro, titulo }) {
  * inscricao municipal, sem regua de cobranca e sem modelo de contrato — e
  * nenhuma tela dizia isso.
  */
+/**
+ * LIGADO AQUI, DESLIGADO NA PLATAFORMA.
+ *
+ * ─── O defeito que originou este aviso ────────────────────────────────
+ *
+ * Em 08/09/2026 esta tela dizia **"Gerar faturas automaticamente: Sim"**, com a
+ * explicação de que, desligado, as faturas só sairiam pelo botão em Automações.
+ * O parâmetro estava mesmo ligado. E nenhuma fatura sairia:
+ * `WORKER_FATURAS_RECORRENTES=false` no servidor.
+ *
+ * Quem lê "Sim" conclui que a fatura nasce sozinha no dia 10, e espera. A
+ * verdade existia — em **Automações**, noutra tela, como "DESLIGADO · ainda não
+ * rodou" — e nada aqui apontava para lá.
+ *
+ * ─── Por que um aviso PRÓPRIO, e não mais uma linha em `Prontidao` ────
+ *
+ * Porque a causa e a ação são outras. `Prontidao` diz "falta preencher", e quem
+ * preenche é quem está lendo. Aqui o campo ESTÁ preenchido: o que falta é uma
+ * chave do servidor, que o admin da empresa não alcança. Misturar os dois faria
+ * a pessoa procurar um campo em branco que não existe.
+ *
+ * ─── Por que o worker desligado não é um defeito ──────────────────────
+ *
+ * É decisão registrada (v6.8.11): a primeira execução de um worker que AGE
+ * alcança todo o passivo de uma vez, e não desfaz. O defeito nunca foi ele
+ * estar desligado — foi isso ser invisível de onde se configura.
+ */
+const PARAMETRO_DEPENDE_DO_WORKER = [
+  {
+    chave: 'gerar_fatura_automatica',
+    grupo: 'cobranca',
+    worker: 'faturas-recorrentes',
+    rotulo: 'Gerar faturas automaticamente',
+    recado:
+      'Está ligado para esta empresa, mas a rotina que cria as faturas está desligada na plataforma — '
+      + 'nenhuma fatura vai nascer sozinha. Até religarem, elas só saem pelo botão "Gerar Faturas '
+      + 'Recorrentes", em Automações.',
+  },
+]
+
+function LigadoAquiDesligadoLa({ cadastro, workers, onIr }) {
+  // `workers` nulo = a rota não respondeu (servidor antigo, ou sem permissão).
+  // Sem resposta não se afirma nada: dizer "desligado" sem saber seria trocar
+  // um silêncio por uma mentira.
+  if (!workers) return null
+
+  const estadoDoWorker = new Map(workers.map((w) => [w.nome, w.ligado]))
+  const avisos = PARAMETRO_DEPENDE_DO_WORKER.filter((p) => {
+    const valor = cadastro?.valores?.[p.chave]
+    const ligadoAqui = valor === true || valor === 1 || valor === '1' || valor === 'sim'
+    return ligadoAqui && estadoDoWorker.get(p.worker) === false
+  })
+
+  if (!avisos.length) return null
+
+  return (
+    <div className="ios-card" style={{ padding: 18, marginBottom: 16, borderLeft: '4px solid var(--color-red, #FF3B30)' }}>
+      <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 4 }}>
+        Ligado aqui, desligado na plataforma
+      </div>
+      <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginBottom: 12 }}>
+        A configuração está certa; quem executa é que está parado. Isso não se resolve nesta tela.
+      </div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        {avisos.map((a) => (
+          <div key={a.chave}>
+            <button
+              type="button"
+              onClick={() => onIr(a.grupo)}
+              style={{
+                border: 'none', cursor: 'pointer', fontSize: 12, fontWeight: 600,
+                padding: '3px 10px', borderRadius: 12, marginBottom: 6,
+                background: 'rgba(255,59,48,0.14)', color: '#B3261E',
+              }}
+            >{a.rotulo}</button>
+            <div style={{ fontSize: 13 }}>{a.recado}</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 function Prontidao({ prontidao, grupos, onIr }) {
   const pendentes = prontidao.filter((p) => !p.pronto)
   if (!pendentes.length) {

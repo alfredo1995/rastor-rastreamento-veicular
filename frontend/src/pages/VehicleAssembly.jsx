@@ -444,16 +444,29 @@ export default function VehicleAssembly() {
                     </div>
                   </div>
 
-                  {/* Preview da montagem */}
-                  {(selectedVehicle || selectedDevice || selectedChip) && (
-                    <div style={{
-                      marginTop: 20, padding: 16, borderRadius: 12,
-                      background: 'var(--color-bg-tertiary)',
-                    }}>
-                      <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 12, color: 'var(--color-text-secondary)' }}>
-                        Preview da Montagem
-                      </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
+                  {/*
+                    O PREVIEW E SEMPRE RENDERIZADO, mesmo vazio.
+                    Ate 08/09/2026 ele so aparecia depois da primeira escolha —
+                    e o modal e centrado verticalmente, entao surgir do nada
+                    empurrava TODOS os campos de baixo para cima. No percurso de
+                    usabilidade meu clique seguinte, no rastreador, caiu no
+                    campo errado, com o formulario parecendo preenchido.
+                    Reservar a altura desde o inicio custa uma caixa cinza e
+                    impede a montagem sair com o rastreador de outro.
+                  */}
+                  <div style={{
+                    marginTop: 20, padding: 16, borderRadius: 12,
+                    background: 'var(--color-bg-tertiary)',
+                  }}>
+                    <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 12, color: 'var(--color-text-secondary)' }}>
+                      Preview da Montagem
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', justifyContent: 'center', minHeight: 46 }}>
+                      {!selectedVehicle && !selectedDevice && !selectedChip && (
+                        <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
+                          Escolha o veiculo e o rastreador acima.
+                        </div>
+                      )}
                         {selectedVehicle && (
                           <div style={{
                             padding: '8px 14px', borderRadius: 10,
@@ -494,9 +507,8 @@ export default function VehicleAssembly() {
                             </div>
                           </>
                         )}
-                      </div>
                     </div>
-                  )}
+                  </div>
                 </form>
               )}
             </div>

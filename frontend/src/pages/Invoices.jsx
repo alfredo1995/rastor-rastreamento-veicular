@@ -22,7 +22,17 @@ import { STATUS_FILTERS_INVOICES } from '../utils/statusFilters'
 
 const columns = [
   { key: 'client_nome', label: 'Cliente' },
-  { key: 'valor', label: 'Valor', money: true },
+  // A DESCRICAO FICA SOB O VALOR, e nao em coluna propria.
+  //
+  // Ela e o que EXPLICA o numero: a primeira fatura de uma placa sai
+  // proporcional aos dias desde a ativacao (clausula 12.2 do contrato), e a
+  // descricao carrega a conta — "Mensalidade 09/2026 (proporcional, 23 de 30
+  // dias)". Em 08/09/2026 esse texto era calculado, gravado, e nao aparecia em
+  // lugar nenhum da tela: quem visse R$ 7,67 num plano de R$ 10,00 nao tinha
+  // como responder ao cliente por que.
+  //
+  // Sob o valor, e nao ao lado, porque e ali que a pergunta e feita.
+  { key: 'valor', label: 'Valor', money: true, sub: 'descricao' },
   { key: 'vencimento', label: 'Vencimento', date: true },
   { key: 'status', label: 'Status' },
 ]

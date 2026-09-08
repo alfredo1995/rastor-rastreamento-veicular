@@ -90,9 +90,51 @@ const automations = [
   { key: 'notify-payment-email', label: 'Confirmar Pagamento (E-mail)', desc: 'Envia e-mail confirmando pagamento recebido', color: '#27AE60', icon: '@' },
 ]
 
+/**
+ * O QUE PEDE CONFIRMACAO, E POR QUE.
+ *
+ * Achado em 08/09/2026: um clique em "Gerar Faturas Recorrentes" criou duas
+ * faturas na hora, sem uma pergunta e sem um total. Ali eram duas; numa frota
+ * de quatrocentas placas sao quatrocentas, do mesmo clique.
+ *
+ * O sistema ja sabe fazer melhor — a atribuicao de plano em lote da v6.8.29
+ * mostra quantas placas e quanto por mes ANTES de aplicar, com o argumento de
+ * que decidir sem ver o total e decidir no escuro. A acao que literalmente
+ * cobra o cliente nao tinha o mesmo cuidado.
+ *
+ * O criterio e ALCANCE, e nao gravidade sentida: entra tudo que sai do painel
+ * — cria documento financeiro ou chega ao cliente. `marcar-inadimplentes` fica
+ * de fora porque so muda um rotulo no CRM (o proprio texto dele diz que o
+ * veiculo continua rodando), e confirmar o que nao sai daqui ensina a clicar
+ * "sim" sem ler, que e o que estraga a confirmacao das outras.
+ *
+ * NAO ha previa com numeros porque nenhuma destas rotas tem simulacao — invocar
+ * uma so para contar exigiria backend novo. Entao a confirmacao diz o que vai
+ * acontecer, que e o minimo honesto: prometer um total que nao se sabe seria
+ * pior que nao mostrar total nenhum.
+ */
+const CONSEQUENCIA = {
+  'generate-invoices':
+    'Cria faturas de verdade para todos os clientes com mensalidade que ainda nao receberam a deste ciclo. Nao ha desfazer em lote.',
+  'process-whatsapp-queue':
+    'ENVIA agora as mensagens que estao na fila. Elas chegam ao WhatsApp do cliente.',
+  'notify-overdue': 'Manda WhatsApp para TODOS os clientes com fatura vencida.',
+  'notify-due-soon': 'Manda WhatsApp para todos os clientes com fatura perto do vencimento.',
+  'notify-payment': 'Manda WhatsApp para todos os clientes com pagamento confirmado.',
+  'notify-overdue-sms': 'Manda SMS para TODOS os clientes com fatura vencida — e SMS tem custo por mensagem.',
+  'notify-due-soon-sms': 'Manda SMS para todos os clientes com fatura perto do vencimento — SMS tem custo por mensagem.',
+  'notify-payment-sms': 'Manda SMS para todos os clientes com pagamento confirmado — SMS tem custo por mensagem.',
+  'notify-overdue-email': 'Manda e-mail de cobranca para TODOS os clientes com fatura vencida.',
+  'notify-due-soon-email': 'Manda e-mail para todos os clientes com fatura perto do vencimento.',
+  'notify-payment-email': 'Manda e-mail para todos os clientes com pagamento confirmado.',
+}
+
 export default function Automations() {
   const [results, setResults] = useState({})
   const [running, setRunning] = useState({})
+  // Qual acao esta esperando confirmacao. Uma de cada vez: abrir a segunda
+  // fecha a primeira, e ninguem confirma no cartao errado.
+  const [confirmando, setConfirmando] = useState(null)
   const [workers, setWorkers] = useState(null)
 
   const carregarWorkers = useCallback(async () => {
@@ -108,6 +150,7 @@ export default function Automations() {
   useEffect(() => { carregarWorkers() }, [carregarWorkers])
 
   async function run(auto) {
+    setConfirmando(null)
     setRunning(prev => ({ ...prev, [auto.key]: true }))
     try {
       const res = await api.post(`/automations/${auto.key}`)
@@ -139,13 +182,37 @@ export default function Automations() {
           <div style={{ fontWeight: 600, fontSize: 15 }}>{auto.label}</div>
         </div>
         <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginBottom: 16 }}>{auto.desc}</div>
-        <button
-          className="ios-btn ios-btn-primary ios-btn-sm"
-          onClick={() => run(auto)}
-          disabled={running[auto.key]}
-        >
-          {running[auto.key] ? 'Executando...' : 'Executar'}
-        </button>
+        {confirmando === auto.key ? (
+          <div style={{
+            padding: '12px 14px', borderRadius: 8, marginBottom: 10,
+            background: 'rgba(255,149,0,0.10)', border: '1px solid rgba(255,149,0,0.35)',
+          }}>
+            <div style={{ fontSize: 13, marginBottom: 12, color: 'var(--color-text)' }}>
+              {CONSEQUENCIA[auto.key]}
+            </div>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button
+                className="ios-btn ios-btn-danger ios-btn-sm"
+                onClick={() => run(auto)}
+                disabled={running[auto.key]}
+              >
+                {running[auto.key] ? 'Executando...' : 'Confirmar'}
+              </button>
+              <button className="ios-btn ios-btn-sm" onClick={() => setConfirmando(null)}>
+                Cancelar
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button
+            className="ios-btn ios-btn-primary ios-btn-sm"
+            // Acao que sai do painel pergunta antes; a que so mexe no CRM, nao.
+            onClick={() => (CONSEQUENCIA[auto.key] ? setConfirmando(auto.key) : run(auto))}
+            disabled={running[auto.key]}
+          >
+            {running[auto.key] ? 'Executando...' : 'Executar'}
+          </button>
+        )}
         {results[auto.key] && (
           <div style={{
             marginTop: 10, padding: '8px 12px', borderRadius: 8, fontSize: 13,

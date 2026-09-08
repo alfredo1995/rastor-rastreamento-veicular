@@ -942,7 +942,10 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
                 </div>
               )}
 
-              <form onSubmit={handleSave}>
+              {/* `autoComplete="off"` no formulario inteiro alem de campo a
+                  campo: sem ele o navegador ainda trata o conjunto como um
+                  login e oferece o par e-mail+senha da sessao aberta. */}
+              <form onSubmit={handleSave} autoComplete="off">
                 <div className="ios-list">
                   {(formFields || []).map(field => (
                     <div key={field.key} className="ios-form-row">
@@ -1042,6 +1045,23 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
                             handleField(field.key, v)
                           }}
                           required={field.required}
+                          /*
+                            O GERENCIADOR DE SENHAS NAO PODE PREENCHER ESTE
+                            FORMULARIO.
+                            Achado em 08/09/2026: o modal de "Novo Usuario" abria
+                            com o e-mail E a senha do ADMIN que esta com a sessao
+                            aberta, oferecidos pelo navegador — sao um campo de
+                            e-mail e um `type="password"` na MESMA origem em que
+                            a pessoa tem login salvo, que e exatamente o par que
+                            dispara o preenchimento.
+                            Quem nao reparasse criaria um segundo usuario com a
+                            propria credencial, e o formulario ainda pareceria
+                            pronto — que e o que faz nao reparar.
+                            `new-password` e o que o navegador respeita de
+                            verdade num campo de senha; `off` sozinho e ignorado
+                            por Chrome em campo de usuario ha anos.
+                          */
+                          autoComplete={field.type === 'password' ? 'new-password' : 'off'}
                           step={field.step}
                           maxLength={field.maxLength}
                           inputMode={field.soDigitos ? 'numeric' : undefined}

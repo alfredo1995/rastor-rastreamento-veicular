@@ -328,12 +328,45 @@ export default function Clients() {
 
   // ─── CPF/CNPJ ───
 
+  /**
+   * O ERRO DO CAMPO TEM DE SUMIR QUANDO O CAMPO MUDA.
+   *
+   * Achado em 08/09/2026: recusado um CPF duplicado, eu troquei por outro
+   * valido e inedito — e a faixa vermelha CONTINUOU. Todos os ramos de
+   * `handleCpfCnpj` apenas DEFINIAM o erro; nenhum o limpava. A leitura natural
+   * e que o numero novo tambem esta duplicado, entao a pessoa desfaz o acerto e
+   * tenta um terceiro.
+   */
+  function limparErroDoCampo(field) {
+    setFieldErrors(prev => {
+      if (!prev[field]) return prev
+      const proximo = { ...prev }
+      delete proximo[field]
+      return proximo
+    })
+  }
+
+  /**
+   * Qual valor foi o ULTIMO consultado em cada campo.
+   *
+   * A consulta e assincrona e agora escreve nos DOIS sentidos (acusa e limpa),
+   * entao uma resposta atrasada pode chegar depois de o campo ja ter mudado. Sem
+   * esta conferencia, um "nao existe" antigo apagaria o aviso de um documento
+   * que ESTA duplicado — trocando um alarme falso por um silencio, que e pior.
+   */
+  const ultimaConsulta = useRef({})
+
   async function checkDuplicate(field, value) {
+    ultimaConsulta.current[field] = value
     try {
       const res = await api.get('/clients/check-duplicate', { params: { field, value, exclude_id: editing?.id } })
+      // A resposta so vale se ela ainda descreve o que esta no campo.
+      if (ultimaConsulta.current[field] !== value) return
       if (res.data.data?.exists) {
         const msg = field === 'cpf_cnpj' ? 'CPF/CNPJ ja cadastrado nesta empresa' : 'Email ja cadastrado nesta empresa'
         setFieldErrors(prev => ({ ...prev, [field]: msg }))
+      } else {
+        limparErroDoCampo(field)
       }
     } catch { /* silent */ }
   }
@@ -342,6 +375,11 @@ export default function Clients() {
     const formatted = formatCpfCnpj(raw)
     handleField('cpf_cnpj', formatted)
     const digits = raw.replace(/\D/g, '')
+
+    // O veredito anterior era sobre OUTRO numero. Limpar antes de decidir
+    // impede que ele sobreviva a correcao — inclusive enquanto a consulta de
+    // duplicidade ainda esta no ar.
+    limparErroDoCampo('cpf_cnpj')
 
     if (digits.length === 11) {
       if (!validaCPF(digits)) {
