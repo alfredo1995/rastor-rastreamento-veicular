@@ -4,6 +4,60 @@ description: Estado da conversa, mudancas recentes, proximos passos pendentes. A
 type: project
 ---
 
+# Sessao 2026-09-08 (tarde) - o percurso de usabilidade: a tela que mostra uma coisa e faz outra
+
+Continuacao do roteiro `Da porta ao bloqueio` (artefato `c0eb7d0c`), atos 3 e 4.
+Pedido: percorrer o check-list marcando cada item ao terminar, sem usar cliente
+real (empresa 62, ROTEIRO DE USABILIDADE).
+
+## O criterio que os cinco achados tem em comum
+
+Na varredura de 05/09 o padrao era *a defesa que existe e nao alcanca*. Aqui e o
+irmao dele, um andar acima: **a tela mostra uma coisa e o sistema faz outra, e
+nenhum dos casos produz erro.** Nada quebra, nada vai para log, nada acusa — e
+por isso todos os cinco sobreviveram a suites verdes e a lint limpo.
+
+O que os encontrou foi CLICAR. Nenhum apareceria em teste de codigo:
+
+1. **campo com largura zero** — o `input` existe, tem valor, aceita colagem, e
+   nao tem onde clicar. `ajuda` em campo existia em DOIS lugares do painel e o
+   recurso nunca funcionou uma vez.
+2. **dois campos "Status" na mesma tela**, um deles desenhando a PRIMEIRA opcao
+   de uma lista a que o valor real nao pertence — e um "Reativar" verde
+   oferecido sobre um registro saudavel, que gravaria um estado que nenhum
+   cartao conta.
+3. **"Vendedor" com dois significados** em duas telas, de duas tabelas, e a
+   coluna que as liga aceita por `FILLABLE` sem tela nenhuma que a ofereca.
+4. **recusa em portugues com motivo em ingles** — o nome do campo traduzido, a
+   razao crua.
+5. **subtitulo repetindo o titulo** na coluna ID / IMEI.
+
+## O que aprendi para as proximas vezes
+
+- **Medir a geometria, e nao so o valor.** O ICCID so se revelou porque perguntei
+  ao navegador a largura do elemento. `value` estava certo o tempo todo; o que
+  estava errado era o `getBoundingClientRect().width`. Ver
+  [[campo-pode-existir-e-nao-ter-onde-clicar]].
+- **Correcao certa num lugar vira defeito noutro.** O `min-width: 0` que impede o
+  `<select>` de estourar o modal em Montar Veiculo e o mesmo que autoriza o
+  input a sumir. Nao foi erro: foi o preco nao percebido.
+- **Guarda que pede a frase a fonte vale mais que guarda com copia.** A traducao
+  do Zod passou a ser testada montando o schema e provocando a recusa de
+  verdade — assim ela reprova no dia em que o Zod mudar o texto, que e o dia em
+  que a traducao para de casar.
+- **A peca compartilhada existir nao significa que o caminho padrao a use.**
+  `opcoesDeStatus` foi escrita depois de as listas divergirem uma vez, e o
+  seletor generico continuava com lista fixa ao lado dela.
+
+## Estado ao encerrar
+
+- 17 de 58 tarefas do roteiro marcadas. Ato 4 ficou com T4.2 (instalador e ponto
+  de instalacao) por fazer: **a extensao do Chrome caiu no meio** e o percurso
+  depende dela.
+- 6 commits, todos publicados na VPS e conferidos em producao
+  (`index-Cn_4Wkh_.js`, HTTP 200).
+- Detalhe de cada achado no `CLAUDE.md`, v6.8.46.
+
 # Sessao 2026-09-05 - varredura de seguranca: a defesa que existe e nao alcanca
 
 Pedido: "teste todo o sistema e encontre vulnerabilidade para corrigir e ja a

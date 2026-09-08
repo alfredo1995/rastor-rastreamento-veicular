@@ -441,6 +441,125 @@ exercitariam a mesma tela tres vezes.
 
 ## Historico de Versoes
 
+### v6.8.46 (2026-09-08) - O percurso de usabilidade, e o campo que nao existia
+
+Continuacao do roteiro `Da porta ao bloqueio` (artefato `c0eb7d0c`): uma pessoa
+senta e tenta OPERAR o sistema do comeco ao fim. Os achados desta leva sao
+todos da mesma familia — **a tela mostra uma coisa e o sistema faz outra** —, e
+tres deles so aparecem para quem CLICA, porque nenhum produz erro.
+
+**1. O CAMPO OBRIGATORIO DO CHIP TINHA LARGURA ZERO**
+
+- Cadastrar chip parecia travado: Linha e ICCID mostravam a dica em cinza no
+  lugar do valor, e clicar ali nao dava foco em nada. Medido no navegador:
+  `width: 0` nos dois. O valor ENTRAVA por teclado fisico e por colagem — so
+  nao havia onde clicar. **O ICCID e o unico campo obrigatorio do chip: por
+  esta tela, ninguem cadastrava chip.**
+
+- A causa e a soma de tres coisas certas em separado: `.ios-form-row` e um flex
+  que NAO quebra linha; o input carrega `min-width: 0`, posto de proposito para
+  o `<select>` nao estourar o modal em Montar Veiculo; e a dica e um IRMAO de
+  flex com `width: 100%`. A dica pede a linha inteira e o campo, autorizado a
+  encolher ate zero, some.
+
+- **`ajuda` em campo existia em EXATAMENTE DOIS lugares no painel inteiro, e
+  sao estes dois.** O recurso "campo com dica" nunca funcionou uma vez desde
+  que foi escrito.
+
+**2. DOIS CAMPOS "STATUS" NA MESMA TELA, E UM DELES MENTIA**
+
+- Editando um rastreador EM ESTOQUE:
+
+      Status   Em estoque     <- o campo proprio do modulo, certo
+      Status   ATIVO          <- o bloco generico, com quatro opcoes fixas
+      [ Reativar ]            <- um botao verde, no aparelho saudavel
+
+- O segundo nao estava certo nem por acaso: `estoque` nao e nenhuma das quatro
+  opcoes fixas, entao o navegador desenhava a PRIMEIRA. E `status !== 'ativo'`
+  fazia o "Reativar" aparecer. **Clicar nele gravaria `ativo` num rastreador —
+  estado que NENHUM cartao de Rastreadores conta: o aparelho sumiria de EM
+  ESTOQUE, INSTALADOS, MANUTENCAO e CANCELADOS ao mesmo tempo.** Um botao
+  verde, oferecido por padrao, que corrompe um registro saudavel.
+
+- Vale para Chips (`disponivel`), Faturas (`pago`), Contas a pagar, Chamados e
+  Ordens de Servico. E no caminho contrario, o formulario de Usuarios oferecia
+  SUSPENSO e CANCELADO, que o **ENUM `users_status` do banco RECUSA**.
+
+- Tres decisoes, todas da mesma pergunta ("que estados ESTE registro pode
+  ter?"): o bloco nao aparece quando a tela ja tem campo `status` proprio; as
+  opcoes saem dos CARTOES da tela; e o estado ATUAL entra sempre, mesmo fora da
+  lista — sem isso salvar trocaria o estado de quem ninguem mandou trocar.
+
+- **`opcoesDeStatus` ja existia desde que as duas listas divergiram uma vez.**
+  O que faltava era o caminho PADRAO usa-la.
+
+**3. "VENDEDOR" SIGNIFICA DUAS COISAS, E NENHUMA TELA DIZIA QUAL**
+
+- Duas listas chamadas "Vendedor", em telas diferentes, de TABELAS diferentes:
+  o **Funil** lista `users` com perfil vendedor; a **OS** lista `sellers`. Quem
+  esta numa nao aparece na outra.
+
+- E a coluna que as liga, `sellers.user_id`, **esta em `FILLABLE` desde sempre
+  e nenhuma tela a oferecia**. Vinculo que so da para gravar por `curl` e o
+  mesmo que vinculo que nao existe.
+
+- Equipe > Vendedores ganhou "Usuário do painel" com a explicacao — entra ali
+  porque e ali que o conceito mora: quem RECEBE comissao e o cadastro
+  comercial, e ele existe mesmo sem login. E o do funil virou "Responsável",
+  dizendo de onde a lista sai.
+
+**4. A RECUSA NOMEAVA O CAMPO EM PORTUGUES E DAVA O MOTIVO EM INGLES**
+
+- Comissao de 150%: *"Comissão (%): Number must be less than or equal to 100"*.
+  O NOME ja vinha traduzido — a correcao da manha funcionando —, e o MOTIVO
+  chegava cru. `traduzir` cobria `Required`, e-mail, tipo e tamanho de texto, e
+  nao cobria FAIXA NUMERICA, que e o que aparece em todo campo de percentual,
+  valor e quantidade.
+
+- **A guarda pede as mensagens ao PROPRIO ZOD**, e nao a uma copia das frases:
+  monta o schema, provoca a recusa e traduz o que voltou. Assim ela reprova no
+  dia em que uma atualizacao mudar o texto — que e exatamente o dia em que a
+  traducao para de casar. Mais uma afirmacao geral: nenhuma recusa pode conter
+  o vocabulario que so existe em frase nao traduzida. E uma que protege o
+  contrario: mensagem escrita a mao no backend passa INTEIRA.
+
+**5. O SUBTITULO QUE REPETIA O TITULO**
+
+- A coluna "ID / IMEI" imprimia `869000000000002` e, logo abaixo, o mesmo
+  numero — o subtitulo e o `identificador` da plataforma, que quase sempre E o
+  IMEI. Repetido nao informa, e ainda faz pensar que sao dois numeros
+  diferentes. Vale para toda coluna com `sub`.
+
+**O QUE FOI CONFERIDO E ESTAVA CERTO**
+
+- IMEI repetido recusado com a regra explicada ("a comparacao usa so os
+  digitos, entao pontuacao nao cria um IMEI diferente"), e o primeiro visivel
+  na lista.
+- "Quantos rastreadores livres para instalar?" se responde num relance: o
+  cartao EM ESTOQUE fica no alto e e o proprio filtro.
+- O formulario de chip herda o valor do pacote de dados escolhido.
+
+**O QUE FICA ANOTADO E NAO FOI MEXIDO**
+
+- Os cartoes de Vendedores nao fecham: TODOS 4, ATIVOS 3, INATIVOS 0 — ha um
+  SUSPENSO que nao cai em balde nenhum. **Nenhum numero mente** (cada rotulo
+  descreve o que conta), mas um registro fica sem cartao. Nao foi corrigido
+  porque a saida obvia — acrescentar dois cartoes as onze telas que usam o
+  preset — troca um problema pequeno por ruido em todas elas.
+
+**VERIFICACAO**
+
+- Guardas novas: `dica-nao-engole-o-campo` (4) e
+  `status-que-o-registro-pode-ter` (7), mais 6 casos em
+  `erro-de-validacao-nomeia-o-campo`. **Todas exercitadas contra o defeito
+  replantado** — 3/4, 6/7 e 5/19 reprovam, e o que continua passando em cada
+  uma e o teste da COLHEITA, que e o que prova que a guarda achou o alvo.
+- As 19 guardas de texto de `src/config/` verdes. As duas que leem o BANCO nao
+  rodaram (`the database system is starting up`), e nao foram forcadas: o
+  `.env` local aponta para producao por tunel.
+- Lint do painel: 36 -> 35 problemas (saiu `renderForm`, prop que o `CrudPage`
+  declarava e ignorava, e que nenhuma tela passa).
+
 ### v6.8.45 (2026-09-08) - O segundo fator, e o codigo conferido contra a RFC e nao contra ele mesmo
 
 O ultimo ponto que restava "nao existe" na vistoria dos quatro eixos. Ele tinha
