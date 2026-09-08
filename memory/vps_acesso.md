@@ -48,8 +48,19 @@ A chave original (ed25519) tinha sido autorizada em 14/08/2026.
 porque no sshd a PRIMEIRA ocorrencia vence e os drop-ins da imagem se
 contradizem. Procedimento na secao 8 do RUNBOOK.
 
-A senha do root circulou em texto puro e **continua valendo no console VNC do
-provedor**, que e a porta de resgate: troca-la segue pendente.
+**A senha do root foi TROCADA em 08/09/2026**, fechando a pendencia aberta em
+24/08. Ela agora so serve ao console VNC do provedor — o SSH nao a aceita.
+
+Como foi feita, e por que assim: gerada NO SERVIDOR (`openssl rand`, 32
+caracteres), aplicada por `chpasswd` lendo do stdin — sem passar por argumento
+de linha de comando, que apareceria em `ps`, e **sem ir para stdout**. O motivo
+e literal: a senha anterior estava comprometida por ter circulado em texto puro,
+e imprimi-la numa conversa repetiria o incidente que a troca existe para
+encerrar.
+
+O valor ficou em `/root/senha-root-nova.txt` (modo 600). **Quem o le e o dono,
+do proprio terminal, e apaga o arquivo depois.** O hash anterior esta em
+`/root/.shadow-root.bak-08set`, tambem 600, para a troca ser reversivel.
 
 ## Este servidor NAO e exclusivo do RASTOR
 
