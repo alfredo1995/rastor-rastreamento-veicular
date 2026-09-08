@@ -443,19 +443,29 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
   }
 
   function renderCellValue(item, col) {
-    const val = item[col.key]
     // Celula agrupada: dois campos relacionados numa coluna so, um sob o
     // outro. E o que tira a barra de rolagem lateral sem esconder dado —
     // "Modelo/Tecnologia" ocupa a largura de uma coluna e mostra duas.
+    //
+    // O VALOR PRINCIPAL PASSA PELA MESMA FORMATACAO com `sub` e sem.
+    // Ate 08/09/2026 este ramo devolvia `val` CRU e saia antes de tudo o que
+    // vem abaixo — entao qualquer coluna que ganhasse um subtitulo perdia
+    // calada o `money`, o `date` e o badge de status. Apareceu ao pendurar a
+    // conta do pro rata sob o valor da fatura: `R$ 9,00` virou `9`.
     if (col.sub) {
       const sub = subValue(item, col)
       return (
         <>
-          <div>{val ?? '-'}</div>
+          <div>{valorPrincipal(item, col)}</div>
           {sub ? <div className="ios-cell-sub">{sub}</div> : null}
         </>
       )
     }
+    return valorPrincipal(item, col)
+  }
+
+  function valorPrincipal(item, col) {
+    const val = item[col.key]
     if (col.key === 'status') return getStatusBadge(val)
     if (col.money) return val ? parseFloat(val).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : '-'
     // `date` e coluna DATE (vencimento, competencia): mostrada em UTC, senao
@@ -483,12 +493,19 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
     return val ?? '-'
   }
 
+  /** O que vai para a area de transferencia ao clicar na celula. */
   function getCellText(item, col) {
     const val = item[col.key]
-    if (col.sub) return [val, subValue(item, col)].filter(Boolean).join(' ') || null
+    // Formatado tambem aqui, pelo mesmo motivo de `renderCellValue`: sem isto,
+    // copiar uma celula com subtitulo entregava o numero cru (`9`) enquanto a
+    // tela mostrava `R$ 9,00` — a pessoa cola no WhatsApp do cliente outra
+    // coisa do que leu.
+    const principal = col.money && val
+      ? parseFloat(val).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+      : val
+    if (col.sub) return [principal, subValue(item, col)].filter(Boolean).join(' ') || null
     if (col.key === 'status') return null
-    if (col.money) return val ? parseFloat(val).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : null
-    return val || null
+    return principal || null
   }
 
   // useRef, e nao `let`: uma variavel do corpo do componente e reinicializada
