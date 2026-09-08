@@ -422,12 +422,19 @@ export default function Leads() {
                     {ORIGENS.map((o) => <option key={o} value={o}>{o.replace(/_/g, ' ')}</option>)}
                   </select>
                 </div>
-                <div className="ios-form-row">
-                  <label>Vendedor</label>
+                {/* Esta lista sai de `users` (perfil vendedor/admin/supervisor), e
+                    NAO de Equipe > Vendedores, que e outra tabela. As duas se
+                    chamavam "Vendedor" e ninguem podia saber qual era qual —
+                    quem esta so no cadastro comercial nao aparece aqui. */}
+                <div className="ios-form-row" style={{ flexWrap: 'wrap' }}>
+                  <label>Responsável</label>
                   <select value={form.vendedor_id || ''} onChange={(e) => setForm({ ...form, vendedor_id: e.target.value })}>
                     <option value="">-</option>
                     {vendedores.map((v) => <option key={v.id} value={v.id}>{v.nome}</option>)}
                   </select>
+                  <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginTop: 4, textAlign: 'right', flexBasis: '100%' }}>
+                    Usuários do painel. O cadastro comercial fica em Equipe › Vendedores.
+                  </div>
                 </div>
                 <div className="ios-form-row"><label>Próxima Ação</label><input type="datetime-local" value={form.proxima_acao || ''} onChange={(e) => setForm({ ...form, proxima_acao: e.target.value })} /></div>
                 <div className="ios-form-row"><label>Observação</label><textarea rows={3} value={form.observacao || ''} onChange={(e) => setForm({ ...form, observacao: e.target.value })} /></div>

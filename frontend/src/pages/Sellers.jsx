@@ -23,6 +23,34 @@ const formFields = [
   { key: 'cidade', label: 'Cidade' },
   { key: 'comissao', label: 'Comissão (%)', type: 'number' },
   { key: 'meta_mensal', label: 'Meta Mensal', type: 'number' },
+  /*
+    "VENDEDOR" SIGNIFICA DUAS COISAS NO SISTEMA, E NADA DIZIA ISSO.
+
+    Achado em 08/09/2026 no percurso de usabilidade. Ha duas listas chamadas
+    "Vendedor", em telas diferentes, alimentadas por TABELAS diferentes:
+
+        Leads              lista `users` com perfil vendedor/admin/supervisor
+        Ordem de Servico   lista `sellers`, o cadastro desta tela
+
+    Quem esta numa NAO aparece na outra. Cadastrar alguem so aqui e depois
+    procura-lo no Lead nao acha; criar o usuario com perfil vendedor e
+    procura-lo na OS tambem nao. As duas telas dizem "Vendedor" e nenhuma diz
+    de qual das duas coisas esta falando.
+
+    A coluna que as liga (`sellers.user_id`) EXISTIA e a API sempre aceitou —
+    e nenhuma tela a oferecia. Vinculo que so da para gravar por `curl` e o
+    mesmo que vinculo que nao existe.
+
+    O campo entra aqui, e nao em Usuarios, porque e aqui que o conceito mora:
+    quem RECEBE comissao e o cadastro comercial, e ele existe mesmo sem login.
+  */
+  {
+    key: 'user_id',
+    label: 'Usuário do painel',
+    type: 'select',
+    endpoint: '/users',
+    ajuda: 'Opcional. Este cadastro é o COMERCIAL — quem recebe comissão — e vale mesmo sem login. Ligue a um usuário só se a mesma pessoa também entra no painel.',
+  },
 ]
 
 const acoes = [
