@@ -315,18 +315,68 @@ junto, e o silêncio parece saúde.
 
 ---
 
-## 8. Endurecer o SSH — **pendente, e é a porta mais aberta que existe**
+## 8. Endurecer o SSH — **APLICADO em 08/09/2026**
 
-> Medido em 08/09/2026 na VPS, com `sshd -T` (a configuração **efetiva**):
-> `permitrootlogin yes` e `passwordauthentication yes`. O fail2ban da mesma
-> máquina, no mesmo instante: **13.452 tentativas falhas, 2.017 IPs banidos**.
-> A senha de root circulou em texto puro e nunca foi trocada (`memory/vps_acesso.md`,
-> 24/08/2026). É o único ponto do sistema em que alguém de fora chega ao
-> servidor sem passar por nada do que o RASTOR construiu.
+> **Estado atual, medido com `sshd -T`** (a configuração *efetiva*, e não o arquivo):
+>
+> ```
+> permitrootlogin        without-password
+> passwordauthentication no
+> authenticationmethods  publickey
+> ```
+>
+> Antes eram `yes` / `yes` / `any`, com **13.452 tentativas de força bruta** contadas
+> pelo fail2ban. A senha do root deixou de abrir o SSH.
 
-O arquivo está pronto e ensaiado: **`deploy/vps/sshd-endurecimento.conf`**.
-Aplicá-lo ficou com o dono porque exige uma segunda sessão aberta — é a única
-mudança deste repositório que pode trancar quem a faz do lado de fora.
+**Falta uma coisa, e ela é do dono:** a senha do root circulou em texto puro
+(`memory/vps_acesso.md`, 24/08/2026) e **continua valendo no console VNC do
+provedor**, que é a porta de resgate. Trocá-la fecha o assunto:
+
+```bash
+ssh rastor-tec 'passwd root'
+```
+
+O arquivo aplicado é **`deploy/vps/sshd-endurecimento.conf`**, instalado como
+`/etc/ssh/sshd_config.d/00-rastor-endurecimento.conf`.
+
+### Como foi aplicado com segurança, e por que assim
+
+Cada comando do deploy abre e fecha a própria sessão SSH — **não há uma sessão
+aberta para desfazer à mão** se a chave parar de entrar. A saída foi uma rede de
+segurança temporária: um processo que desfaria o endurecimento sozinho depois de
+10 minutos, cancelado só depois de o teste passar.
+
+```bash
+# 1. Arma a rede ANTES de mexer em qualquer coisa
+ssh rastor-tec 'cat > /root/desfazer-ssh.sh <<"EOF"
+#!/bin/bash
+sleep 600
+if [[ -f /etc/ssh/sshd_config.d/00-rastor-endurecimento.conf ]]; then
+  rm -f /etc/ssh/sshd_config.d/00-rastor-endurecimento.conf
+  systemctl reload ssh
+fi
+EOF
+chmod +x /root/desfazer-ssh.sh
+setsid nohup /root/desfazer-ssh.sh >/dev/null 2>&1 < /dev/null &'
+
+# 2. Instala e recarrega
+ssh rastor-tec 'install -m 644 -o root -g root     /opt/rastor/deploy/vps/sshd-endurecimento.conf     /etc/ssh/sshd_config.d/00-rastor-endurecimento.conf
+  sshd -t && systemctl reload ssh'
+
+# 3. PROVA que a chave entra, numa sessão nova
+ssh -o ControlMaster=no -o ControlPath=none rastor-tec 'echo entrei'
+
+# 4. PROVA que a senha não entra (esperado: "Permission denied (publickey)")
+ssh -o PubkeyAuthentication=no -o PreferredAuthentications=password     -o NumberOfPasswordPrompts=0 root@SEU_IP 'echo nao deveria'
+
+# 5. Só então cancela a rede — e repare no `[d]` do padrão
+ssh rastor-tec 'pkill -f "[d]esfazer-ssh.sh"; rm -f /root/desfazer-ssh.sh'
+```
+
+**O `[d]` do passo 5 não é firula.** Sem ele o padrão do `pkill` casa com a
+*própria* linha de comando da sessão que o executa, e ela se mata — devolvendo
+`exit 255`. Aconteceu aqui em 08/09: o cancelamento funcionou, a sessão caiu
+junto, e foi preciso reconectar para conferir o estado.
 
 ### Antes de tudo: por que editar `sshd_config` **não** resolve
 
