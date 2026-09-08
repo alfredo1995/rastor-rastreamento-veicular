@@ -92,9 +92,25 @@ contractsPublicRouter.get('/contracts/sign/:token', async (req, res, next) => {
     if (!contract) throw errors.notFound('Contrato nao encontrado.')
 
     if (contract.status === 'assinado') {
+      /**
+       * QUEM VOLTA AO LINK PRECISA VER O PROPRIO NOME.
+       *
+       * Isto devolvia so `status` e `assinado_em`, e a pagina caia num
+       * "Assinatura registrada." sem sujeito — o cliente reabre o link para se
+       * certificar de que assinou, e nao encontrava a confirmacao que
+       * procurava. Vao junto o nome de quem assinou e a empresa contratada, que
+       * e o par que responde "eu assinei com quem?".
+       *
+       * Nao vaza nada: e o dado DELE, num link que so ele tem, e a assinatura
+       * dele proprio. (A pagina PUBLICA de conferencia, essa sim, mascara nome
+       * e CPF — la quem consulta pode ser qualquer um.)
+       */
       success(res, {
         status: 'assinado',
         assinado_em: contract.assinado_em,
+        assinatura_nome: contract.assinatura_nome,
+        client_nome: contract.client_nome,
+        empresa: contract.empresa_nome,
         message: 'Este contrato ja foi assinado.',
       })
       return

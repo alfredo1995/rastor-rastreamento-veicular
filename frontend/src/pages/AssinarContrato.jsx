@@ -153,8 +153,8 @@ export default function AssinarContrato() {
               que ela de fato acrescenta aqui.
             */}
             <p style={{ color: '#6e6e73', fontSize: 15, margin: 0 }}>
-              {(nome || info?.client_nome)
-                ? <>Assinatura registrada em nome de <strong>{nome || info.client_nome}</strong>.</>
+              {(nome || info?.assinatura_nome || info?.client_nome)
+                ? <>Assinatura registrada em nome de <strong>{nome || info.assinatura_nome || info.client_nome}</strong>.</>
                 : 'Assinatura registrada.'}
             </p>
             {info?.empresa && (
