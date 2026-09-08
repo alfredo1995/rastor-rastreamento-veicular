@@ -25,6 +25,7 @@
  *   sistema   acao bloquear                                          -> desabilita rastreadores
  *             acao cancelar                                          -> marca cliente cancelado
  */
+import { Prisma } from '@prisma/client'
 import { prisma } from '../../config/database.js'
 import { sendEmail, isEmailConfigured } from '../../services/email/email-service.js'
 import { enviarSms, isSmsConfigured } from '../../services/sms/sms-service.js'
@@ -137,12 +138,41 @@ type Variaveis = Record<string, string>
 // Consultas
 // ────────────────────────────────────────────────────────────
 
-export async function carregarPassosAtivos(tenantId: bigint): Promise<PassoDaRegua[]> {
+/**
+ * A SIMULACAO ENXERGA A REGUA DESLIGADA; A RODADA DE VERDADE, NAO.
+ *
+ * ─── O circulo que isto desfaz ────────────────────────────────────────
+ *
+ * A tela de Regua instrui, com todas as letras: *"Ela nasce desligada: voce
+ * monta os passos, confere no 'Simular', e so entao liga."*
+ *
+ * E o filtro era `r.ativo = 1` para TODOS os casos — inclusive a simulacao.
+ * Com a regua desligada, que e o estado em que se e mandado simular, o worker
+ * carregava ZERO passos e a simulacao respondia **"0 passos disparariam"**.
+ *
+ * Isso nao e so inutil: e falso conforto. "0 passos" se le como "nada
+ * aconteceria", quando o que houve foi a conferencia nao ter olhado para nada.
+ * Quem seguisse a propria instrucao da tela ligaria a regua com essa
+ * tranquilidade — e a primeira rodada alcanca todo o passivo de uma vez.
+ *
+ * ─── Por que o ramo, e nao tirar o filtro ─────────────────────────────
+ *
+ * `r.ativo` continua mandando na rodada REAL: ela e o interruptor da cobranca,
+ * e desligar a regua tem de parar o disparo no mesmo instante. O que muda e so
+ * a PREVIA, que por definicao nao age. Sao duas perguntas diferentes — "isto
+ * deve disparar hoje?" e "o que dispararia se estivesse ligada?" — e ate aqui
+ * as duas usavam a mesma consulta.
+ */
+export async function carregarPassosAtivos(
+  tenantId: bigint,
+  incluirReguaDesligada = false
+): Promise<PassoDaRegua[]> {
+  const filtroDaRegua = incluirReguaDesligada ? Prisma.empty : Prisma.sql`AND r.ativo = 1`
   return prisma.$queryRaw<PassoDaRegua[]>`
     SELECT s.id, s.ordem, s.dias_offset, s.canal, s.acao, s.assunto, s.mensagem
     FROM dunning_steps s
     JOIN dunning_rules r ON r.id = s.dunning_rule_id AND r.tenant_id = s.tenant_id
-    WHERE s.tenant_id = ${tenantId} AND s.ativo = 1 AND r.ativo = 1
+    WHERE s.tenant_id = ${tenantId} AND s.ativo = 1 ${filtroDaRegua}
     ORDER BY s.ordem
   `
 }
@@ -524,7 +554,8 @@ export async function runWorker(
     total_invoices_avaliadas: 0, total_passos_executados: 0, sem_como_pagar: 0, detalhes: [],
   }
 
-  const passos = await carregarPassosAtivos(tenantId)
+  // Na simulacao, a regua desligada tambem entra — ver `carregarPassosAtivos`.
+  const passos = await carregarPassosAtivos(tenantId, dryRun)
   if (passos.length === 0) return result
 
   const hoje = hojeComoDia()
