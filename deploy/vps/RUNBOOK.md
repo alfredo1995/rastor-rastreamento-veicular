@@ -1,4 +1,4 @@
-# RUNBOOK — instalar, atualizar, salvar, restaurar e voltar atrás
+# RUNBOOK — instalar, atualizar, migrar, salvar, restaurar e voltar atrás
 
 Procedimentos operacionais do RASTOR. Tudo aqui é reproduzível a partir do
 código-fonte oficial: não há passo manual que não esteja escrito.
@@ -458,6 +458,85 @@ de escrever: **nenhum dos três depende de senha.**
 > O passo 4 fecha o login por senha para **todo mundo**, e não só para o RASTOR.
 > Os dois terceiros com chave autorizada continuam entrando; quem entrasse por
 > senha, não. Avise antes.
+
+---
+
+## 9. Migrar para outro servidor (cutover com DNS)
+
+Mudar a produção de máquina — o caso concreto: **sair da Contabo/França
+(169.58.49.81) para um servidor no Brasil**, pela latência (medida em 09/09:
+~850 ms por requisição do Brasil, contra 6–48 ms de dentro) e pela
+transferência internacional de dado pessoal.
+
+Os dados são pequenos (banco ~19 MB, uploads ~108 KB): mover é trivial. O que
+exige cuidado é o `APP_KEY`, o DNS e o certificado. **O servidor antigo fica
+intacto até o novo ser aprovado — ele é o rollback.**
+
+> **A armadilha central: NÃO rode `gen-secrets.sh` no servidor novo.** Ele gera
+> um `APP_KEY` novo, e com chave diferente da que cifrou o banco toda credencial
+> de integração (`ENC:`) vira lixo ilegível — o sistema sobe, o login funciona,
+> e a sincronização/cobrança param sem mensagem que explique. Migrar é
+> **copiar o `.env` do servidor atual**, não gerar um. Ver seção 5.
+
+### Pré-requisitos (só o dono provê)
+
+- **Servidor de destino** no Brasil: Ubuntu 22.04/24.04, acesso root/SSH. (São
+  Paulo dá a menor latência.)
+- **Controle do DNS** de `painel.rastor.com.br` — para trocar o registro A.
+- **Reduzir o TTL do DNS** para 300 s com um dia de antecedência: encurta a
+  janela de propagação no dia do corte.
+
+### Preparar o novo (sem downtime — o antigo segue servindo)
+
+```bash
+# no NOVO servidor
+bash deploy/vps/bootstrap.sh                       # Docker, nginx do host, certbot, firewall
+git archive HEAD | ssh NOVO "tar -x -C /opt/rastor"   # do repositorio, o commit em producao
+
+# .env: COPIAR do antigo, preservando APP_KEY/JWT_SECRET — nunca gerar novo
+scp rastor-tec:/opt/rastor/.env /tmp/env-antigo && scp /tmp/env-antigo NOVO:/opt/rastor/.env
+
+# certificado: copiar o do antigo evita a janela sem HTTPS (o cert vale pelo
+# DOMINIO, nao pela maquina; o certbot renova depois, ja no novo)
+ssh rastor-tec "tar czf - -C /etc/letsencrypt ." | ssh NOVO "mkdir -p /etc/letsencrypt && tar xzf - -C /etc/letsencrypt"
+
+# vhost do painel + subir a stack
+ssh NOVO "cp /opt/rastor/deploy/vps/nginx-painel.modelo.conf /etc/nginx/sites-available/painel.rastor.com.br && \
+          ln -sf ../sites-available/painel.rastor.com.br /etc/nginx/sites-enabled/ && nginx -t && systemctl reload nginx && \
+          cd /opt/rastor && docker compose up -d --build"
+```
+
+Restaurar um dump recente e **validar por IP** antes de tocar no DNS (o
+`--resolve` finge o domínio sem mudar o DNS de verdade):
+
+```bash
+# dump recente do antigo -> novo (ver seção 5 para o comando completo)
+curl --resolve painel.rastor.com.br:443:IP_DO_NOVO https://painel.rastor.com.br/api/health
+```
+
+### O corte (downtime de minutos)
+
+```bash
+ssh rastor-tec "cd /opt/rastor && docker compose stop api"   # antigo para de escrever
+# dump FINAL do antigo -> restaurar no novo (secao 5) -> migrar.mjs no novo
+# só então: trocar o registro A de painel.rastor.com.br para IP_DO_NOVO
+```
+
+Com o TTL baixo, a propagação é de minutos. Validar no novo: os cinco
+cabeçalhos, o `/api/health` com o commit certo, o vigia limpo (seção 7), e um
+login real.
+
+### Depois
+
+- **Guardar o backup permanente** e o `.env` como manda
+  `dados-reais-em-backup-banco-limpo` — o `.env` do novo tem de ter o mesmo
+  `APP_KEY`.
+- **Não apagar o servidor antigo por alguns dias.** Rollback = reapontar o
+  registro A de volta para 169.58.49.81 (que ficou intacto). Só desligar
+  depois de o novo rodar um ciclo completo (backup, régua se ligada, sync).
+- **Rever o `server_tokens`/HSTS** e conferir que os vhosts de terceiros
+  (`tec.trackmax.com.br`, `portal-tags`) **não** precisam ir junto — eles são
+  de outros sites e ficam onde estão.
 
 ---
 
