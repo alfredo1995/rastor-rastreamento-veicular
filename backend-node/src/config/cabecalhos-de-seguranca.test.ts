@@ -189,13 +189,18 @@ describe('o snippet', () => {
   const linhaDe = (nome: string): string | undefined =>
     snippet.split(/\r?\n/).find((l) => l.trim().startsWith(`add_header ${nome}`))
 
-  it('declara os cinco cabecalhos, sempre', () => {
+  it('declara os seis cabecalhos, sempre', () => {
     for (const h of [
       'X-Content-Type-Options',
       'X-Frame-Options',
       'Referrer-Policy',
       'Permissions-Policy',
       'Content-Security-Policy',
+      // Entrou em 09/09/2026: o helmet ja mandava HSTS, mas so em `/api/` — e
+      // `/api/` e a unica location que NAO inclui este snippet. O documento do
+      // painel e o bundle iam sem HSTS sob HTTPS, deixando aberta a janela do
+      // primeiro acesso em HTTP.
+      'Strict-Transport-Security',
     ]) {
       const linha = linhaDe(h)
       expect(linha, `${h} nao esta no snippet`).toBeDefined()
@@ -203,6 +208,16 @@ describe('o snippet', () => {
       // mais serve.
       expect((linha ?? '').trim().endsWith('always;'), `${h} sem "always"`).toBe(true)
     }
+  })
+
+  it('o HSTS dura pelo menos um ano e nao entra na lista de preload', () => {
+    const hsts = linhaDe('Strict-Transport-Security') ?? ''
+    // max-age curto reabre a janela cedo demais; um ano e o piso recomendado.
+    const maxAge = Number(/max-age=(\d+)/.exec(hsts)?.[1] ?? 0)
+    expect(maxAge, 'HSTS com max-age menor que um ano').toBeGreaterThanOrEqual(31536000)
+    // `preload` e irreversivel por meses e passaria a exigir HTTPS de TODO
+    // subdominio futuro de rastor.com.br — decisao que nao se toma num snippet.
+    expect(hsts, 'HSTS nao deve declarar preload').not.toContain('preload')
   })
 
   it('a CSP nao devolve com uma mao o que tira com a outra', () => {
