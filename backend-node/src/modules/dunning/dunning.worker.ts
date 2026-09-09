@@ -26,6 +26,8 @@
  *             acao cancelar                                          -> marca cliente cancelado
  */
 import { prisma } from '../../config/database.js'
+import { raw } from '../../config/database.js'
+import { comoDataNativa } from '../../config/dialeto.js'
 import { sendEmail, isEmailConfigured } from '../../services/email/email-service.js'
 import { enviarSms, isSmsConfigured } from '../../services/sms/sms-service.js'
 import { hojeComoDia, somarDias, diaDaColunaDate, diferencaEmDias, formatarDia } from '../../core/dates.js'
@@ -51,6 +53,14 @@ export interface FaturaEmCobranca {
   id: bigint
   valor: unknown
   vencimento: Date
+  /**
+   * A data a partir da qual a regua conta o atraso: `max(vencimento, criacao)`.
+   *
+   * NAO e o vencimento cru. Uma fatura nao pode estar "atrasada" antes de
+   * existir, e foi por confundir os dois que a regua disparou o aviso de
+   * suspensao em massa em 30/08/2026 — ver `processarFatura`.
+   */
+  base_regua: Date
   client_id: bigint | null
   client_nome: string | null
   client_telefone: string | null
@@ -203,8 +213,16 @@ export function janelaDeVencimentos(passos: PassoDaRegua[], hoje = hojeComoDia()
 }
 
 export async function carregarFaturasNaJanela(tenantId: bigint, janela: { de: Date; ate: Date }): Promise<FaturaEmCobranca[]> {
+  // A data-base da regua e `GREATEST(vencimento, criacao)`, e nao o vencimento.
+  // A JANELA filtra por ela — senao uma fatura recem-criada com vencimento
+  // muito antigo cairia fora da janela (que ate 09/09 olhava so o vencimento) e
+  // perderia os avisos gentis que passam a valer a partir da criacao. GREATEST
+  // existe nos dois bancos; so a conversao de `created_at` para DATE muda de
+  // dialeto (ver `comoDataNativa`). Interpolado por `raw` porque e fragmento de
+  // SQL, e nao valor — valor viraria parametro e quebraria a expressao.
+  const baseRegua = raw(`GREATEST(i.vencimento, ${comoDataNativa('i.created_at')})`)
   return prisma.$queryRaw<FaturaEmCobranca[]>`
-    SELECT i.id, i.valor, i.vencimento, i.client_id,
+    SELECT i.id, i.valor, i.vencimento, ${baseRegua} AS base_regua, i.client_id,
            c.nome AS client_nome,
            c.telefone AS client_telefone,
            c.whatsapp AS client_whatsapp,
@@ -220,7 +238,7 @@ export async function carregarFaturasNaJanela(tenantId: bigint, janela: { de: Da
     LEFT JOIN clients c ON c.id = i.client_id
     WHERE i.tenant_id = ${tenantId}
       AND i.status IN ('pendente', 'atrasado')
-      AND i.vencimento BETWEEN ${janela.de} AND ${janela.ate}
+      AND ${baseRegua} BETWEEN ${janela.de} AND ${janela.ate}
   `
 }
 
@@ -477,9 +495,25 @@ async function processarFatura(
   ctx: ContextoDaExecucao,
   inv: FaturaEmCobranca
 ): Promise<{ executados: RunResult['detalhes']; semComoPagar: boolean }> {
-  // `vencimento` e coluna DATE: comparar dias civis, nunca instantes. Ver
-  // core/dates.ts — foi aqui que a regua andava um dia adiantada.
-  const diasOff = diferencaEmDias(diaDaColunaDate(inv.vencimento), ctx.hoje)
+  // O ATRASO CONTA DA DATA-BASE, e nao do vencimento cru.
+  //
+  // ─── O incidente que isto trava (28-30/08/2026) ──────────────────────
+  // Em 28/08 o faturamento emitiu 96 faturas com vencimento 18 dias no
+  // passado (decisao do dono de "emitir vencido"). A regua, contando pelo
+  // vencimento, tratou-as como atrasadas ha 18 dias — e em 30/08 o passo
+  // D+20, "ultimo aviso antes da suspensao", casou para as 96 de uma vez,
+  // como PRIMEIRO e unico contato com clientes que nunca tinham recebido a
+  // fatura. Foi o disparo em massa de cobranca indevida que fez o dono
+  // desligar a cobranca. O proprio changelog da v6.8.36 previu o efeito por
+  // escrito, e a regua foi ligada assim mesmo.
+  //
+  // `base_regua` = `max(vencimento, criacao)`: uma fatura nao pode estar
+  // atrasada antes de existir. Fatura criada hoje vencendo no passado comeca
+  // em D0 e recebe os avisos na ordem gentil; nunca salta para a ameaca de
+  // suspensao. Para a fatura normal (criada ate o vencimento) a base E o
+  // vencimento, e nada muda. `diaDaColunaDate` normaliza para dia civil, como
+  // era feito com o vencimento — ver core/dates.ts.
+  const diasOff = diferencaEmDias(diaDaColunaDate(inv.base_regua), ctx.hoje)
   const doDia = ctx.passos.filter(
     (p) => p.dias_offset === diasOff && !ctx.jaExecutados.has(chaveExecucao(inv.id, p.id))
   )

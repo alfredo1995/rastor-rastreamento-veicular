@@ -60,12 +60,23 @@ async function criarPasso(diasOffset: number, ordem: number): Promise<bigint> {
  */
 async function criarFatura(diasAtraso: number): Promise<bigint> {
   const venc = somarDias(hojeComoDia(), -diasAtraso)
+  // A fatura em ATRASO REAL nasceu quando venceu (ou antes) — nao hoje. Este
+  // detalhe da preparacao passou a importar quando a regua deixou de contar o
+  // atraso pelo vencimento cru e passou a contar de `max(vencimento, criacao)`
+  // (ver dunning.worker.ts): uma fatura vencida ha 7 dias mas CRIADA hoje e
+  // retroativa, e de proposito nao casa mais com o passo D+7 — foi assim que a
+  // regua disparou o aviso de suspensao em massa em 30/08. O que estes testes
+  // afirmam e o casamento de offset para atraso REAL, entao a fixture recua a
+  // criacao junto com o vencimento. Correcao da PREPARACAO, nao da regra —
+  // como o cabecalho acima ja fez uma vez com temComoPagar. A fatura futura
+  // (offset negativo) nasce hoje, que e o correto: ela ainda vai vencer.
+  const criadaEm = venc < hojeComoDia() ? venc : new Date()
   const f = await prisma.invoices.create({
     data: {
       tenant_id: tenantId, client_id: clienteId, valor: 123.45,
       status: 'pendente', vencimento: venc,
       linha_digitavel: `${MARCA}-LINHA-DIGITAVEL`,
-      created_at: new Date(), updated_at: new Date(),
+      created_at: criadaEm, updated_at: criadaEm,
     },
   })
   return f.id

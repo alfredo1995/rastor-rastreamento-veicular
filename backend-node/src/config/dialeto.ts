@@ -143,3 +143,18 @@ export function diaCivilDe(coluna: string): string {
   if (ehPostgres) return `to_char(${ident(coluna)}, 'YYYY-MM-DD')`
   return `DATE_FORMAT(${ident(coluna)}, '%Y-%m-%d')`
 }
+
+/**
+ * Uma expressao de tempo (timestamp/datetime) reduzida ao DIA como DATE nativa,
+ * para comparar e passar por `GREATEST` ao lado de uma coluna `date`.
+ *
+ * Diferente de `diaCivilDe`, que devolve TEXTO 'YYYY-MM-DD': aqui o resultado
+ * continua sendo uma data do banco. Usado pela regua para nao tratar uma fatura
+ * como atrasada antes de ela existir — ver `dunning.worker.ts`.
+ *
+ * Aceita a expressao com o alias ja embutido (`i.created_at`), porque quem
+ * chama a interpola dentro de um `GREATEST(...)` num `$queryRaw`.
+ */
+export function comoDataNativa(expr: string): string {
+  return ehPostgres ? `(${expr})::date` : `DATE(${expr})`
+}
