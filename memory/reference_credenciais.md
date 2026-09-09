@@ -1,124 +1,139 @@
 ---
-name: credenciais e contas demo do RASTOR
-description: Logins, IPs, paths, comandos rápidos pra acessar VPS e cada perfil de usuário
+name: credenciais e contas do RASTOR
+description: Todos os usuários (produção e local), IPs, paths e comandos rápidos pra acessar VPS e cada perfil.
 type: reference
 ---
 
 # Credenciais e referências do RASTOR
+
+> **Este arquivo vai para o repositório (não é ignorado).** Por isso ele guarda
+> QUAIS contas existem e a que empresa cada uma pertence — nunca uma senha de
+> produção. Senha de produção não se escreve aqui: já mentiu antes
+> (`Super@2025` documentado depois de trocado, até 21/08/2026). Ver o
+> `CLAUDE.md`, seção Credenciais.
 
 ## URLs
 
 - **Painel produção:** https://painel.rastor.com.br
 - **GitHub:** https://github.com/alfredo1995/rastor-rastreamento-veicular (privado)
 - **VPS:** root@169.58.49.81 (`tec.trackmax.com.br`, Ubuntu 24.04) — alias
-  `ssh rastor-tec`. Producao mudou de servidor em 14/08/2026; 161.97.163.168
-  (Contabo) NAO serve mais o painel. Detalhes em [[vps_acesso]].
+  `ssh rastor-tec`. Contabo, Lauterbourg/França. 161.97.163.168 NÃO serve mais
+  o painel. Detalhes em [[vps_acesso]].
 
-## Logins do painel
+## Todos os usuários — PRODUÇÃO (painel.rastor.com.br)
 
-**As senhas de PRODUCAO nao sao as de baixo.** Elas foram trocadas, e este
-arquivo dizia o contrario ate 21/08/2026 — tentar `Super@2025` em
-painel.rastor.com.br devolve "Credenciais invalidas". Pedir ao Alfredo quando
-precisar; nao ficam escritas aqui.
+Censo conferido no banco em 09/09/2026. **As senhas NÃO estão aqui, por
+princípio** — a coluna diz apenas onde obtê-las.
 
-As senhas abaixo valem no BANCO LOCAL de desenvolvimento, criado por
-`prisma/seed-base.mjs`, e sao as que a suite de testes usa:
+| id | e-mail | perfil | empresa | 2FA | senha |
+|---|---|---|---|---|---|
+| 1  | super@rastor.com.br | super_admin | plataforma | não | trocada — pedir ao dono, ou o super redefine pela tela de Usuários |
+| 2  | admin@rastor.com.br | admin | 1 · RASTOR Demo | não | trocada — idem |
+| 3  | apollopneus.2@hotmail.com | admin | 2 · APOLLOSAT | não | do dono (empresa real) |
+| 5  | admin@rastreiasul.com.br | admin | 3 · Rastreia Sul | não | `Teste@2026` (empresa fictícia) |
+| 6  | admin@guardiaorastreamento.com.br | admin | 4 · Guardião | não | `Teste@2026` (fictícia) |
+| 7  | admin@frotasegura.com.br | admin | 5 · Frota Segura | não | `Teste@2026` (fictícia) |
+| 8  | tecnico8@frotasegura.com.br | instalador | 5 · Frota Segura | não | `Teste@2026` (fictícia) |
+| 20 | sela@rastor.com.br | admin | 61 · REST LTDA | não | do dono |
+| 21 | alfredoltda@gmail.com | admin | 62 · ALFREDO TESTER | **sim** | do dono (perdeu o 2FA → código de resgate) |
+| 22 | roteiro@teste.local | admin | 62 · ALFREDO TESTER | **sim** | do dono |
 
-```
-super@rastor.com.br        / Super@2025         (super_admin, tenant=NULL)
-admin@rastor.com.br        / Admin@2025         (admin do tenant 1 RASTOR Demo)
-instalador@rastor.com.br   / Instalador@2025    (perfil instalador, mobile RN)
-```
+- **As 3 senhas `Teste@2026`** ficam escritas de propósito: empresas fictícias,
+  feitas para descartar (ver `CLAUDE.md`).
+- **A empresa 62 é a de teste** (modo manual) — usar SEMPRE ela para exercícios,
+  nunca a 2/APOLLOSAT. Ver [[nunca-testar-com-cliente-real]]. Os dois usuários
+  dela têm 2FA: sem o celular do dono, não há login por senha.
+- **Quem esqueceu a senha:** o super_admin redefine pela tela de Usuários. Não
+  há por que uma senha de produção viver neste arquivo.
+
+## Todos os usuários — BANCO LOCAL de desenvolvimento
+
+Criados por `prisma/seed-base.mjs` + `prisma/seed-demo.mjs`. Estas senhas são
+públicas por design (estão no seed, no repositório) e são as que a suite usa.
+
+| e-mail | perfil | empresa | senha |
+|---|---|---|---|
+| super@rastor.com.br | super_admin | plataforma | `Super@2025` ✔ confere |
+| admin@rastor.com.br | admin | 1 | `Admin@2025` ✔ confere |
+| vendedor1..4@demo.rastor.local | vendedor | 1 | **desconhecida** — ver aviso |
+| instalador1..3@demo.rastor.local | instalador | 1 | **desconhecida** — ver aviso |
+
+- **Aviso medido em 09/09/2026:** o comentário do `seed-demo.mjs` diz que os
+  usuários demo têm senha `Demo@2025`, mas o hash gravado **não confere** com
+  ela (nem com `Demo@2026`/`Teste@2026`). É documentação errada dentro do
+  código — não confie no comentário. Para entrar como um deles no local, use
+  `node prisma/seed-base.mjs --redefinir-senhas` ou redefina o hash à mão.
+- `NODE_ENV=production` faz o `seed-base` se recusar a rodar com senha padrão —
+  em produção ele exige `SEED_SUPER_SENHA`/`SEED_ADMIN_SENHA` de fora.
 
 ## SSH
 
-A chave id_ed25519 do Windows local está autorizada em /root/.ssh/authorized_keys.
-Comandos diretos:
-
 ```bash
-ssh rastor-tec          # alias em ~/.ssh/config, chave ~/.ssh/rastor_tec
+ssh rastor-tec          # alias em ~/.ssh/config, chave ~/.ssh/rastor_tec_novo
 ```
+
+Desde 08/09/2026 o SSH aceita **só chave** — senha não entra. Ver [[ssh-so-por-chave]].
 
 ## Banco
 
 ```bash
-# Senha root do MariaDB vive em /opt/rastor/.env
-# O banco de producao e PostgreSQL desde 19/08/2026 (container rastor-pg):
-ssh rastor-tec "cd /opt/rastor && docker compose exec -T postgres psql -U rastor -d rastor"
+# PRODUÇÃO é PostgreSQL desde 19/08/2026 (container rastor-pg):
+ssh rastor-tec "docker exec -i rastor-pg psql -U rastor -d rastor"
 
-# MariaDB (rastor-db) segue de pe como plano de volta, e NAO recebe mais
-# escrita — nao leia dado de la achando que e atual:
+# LOCAL é o container Docker na porta 55432 (NÃO é túnel — é máquina de teste):
+docker exec -i rastor-pg psql -U rastor -d rastor
+#   provar que é local: tenants sem coluna 'nome', ids de cliente ~4.500
+
+# MariaDB (rastor-db) segue de pé como plano de volta e NÃO recebe escrita —
+# não leia dado de lá achando que é atual:
 DBPW=$(ssh rastor-tec 'grep DB_ROOT_PASSWORD /opt/rastor/.env | cut -d= -f2')
 ssh rastor-tec "docker exec -i rastor-db mysql -uroot -p$DBPW tracktvo_rastor_v1"
 ```
 
-Database: `tracktvo_rastor_v1`. Usuário aplicação: `tracktvo_rastor_v1` (também).
+⚠️ **Antes de rodar a suite, conferir o destino do `.env`** — ele já apontou
+para produção duas vezes e apagou dados. Ver [[suite-aponta-para-producao]].
 
-## Stack viva
-
-```bash
-ssh root@161.97.163.168
-cd /opt/rastor
-docker compose ps           # 3 containers: rastor-api, rastor-web, rastor-db
-docker compose logs -f api  # tail do backend Node
-docker compose up -d --build api    # rebuild api após scp de arquivos
-docker compose restart web  # restart nginx (após scp em public/)
-```
-
-## Aplicar SQL seed
+## Vigia (estado do sistema, sem login)
 
 ```bash
-scp docker/mariadb/seeds/<seed>.sql root@161.97.163.168:/tmp/
-ssh root@161.97.163.168 'DBPW=$(grep DB_ROOT_PASSWORD /opt/rastor/.env | cut -d= -f2) && \
-  docker exec -i rastor-db mysql -uroot -p"$DBPW" tracktvo_rastor_v1 < /tmp/<seed>.sql'
+ssh rastor-tec 'cd /opt/rastor && T=$(grep -E "^VIGIA_TOKEN=" .env | cut -d= -f2-) \
+  && curl -s -H "X-Vigia-Token: $T" https://painel.rastor.com.br/api/health/vigia'
 ```
 
-## Deploy frontend
+## Deploy (código não chega por git pull)
 
 ```bash
-cd frontend && npm run build
-# Sai em ../public/
-NEW_JS=$(ls public/assets/index-*.js | head -1)
-scp public/index.html "$NEW_JS" root@161.97.163.168:/tmp/
-ssh root@161.97.163.168 "mv /tmp/index.html /opt/rastor/public/ && \
-  mv /tmp/index-*.js /opt/rastor/public/assets/ && \
-  docker exec rastor-web nginx -s reload"
+# backend / código em geral:
+git archive HEAD | ssh rastor-tec "tar -x -C /opt/rastor"
+ssh rastor-tec "cd /opt/rastor && docker compose up -d --build api"
+
+# recarregar nginx do container (após mexer em public/):
+ssh rastor-tec "docker exec rastor-web nginx -s reload"
 ```
 
-## Deploy backend
+Ver [[deploy-vps-conferir-antes]] — o archive sobrescreve tudo, e outras
+pessoas também publicam ali.
 
-```bash
-scp backend-node/src/<file> root@161.97.163.168:/opt/rastor/backend-node/src/<path>
-ssh root@161.97.163.168 "cd /opt/rastor && docker compose up -d --build api"
-```
+## Ambiente local: subir a API para testar o fluxo
 
-## Tokens de teste API
+- Porta 3000 é de **outro projeto** (sabemi) — usar `PORT=3999`.
+- Subir com **todos os workers desligados** por variável de ambiente, senão a
+  régua e a fila falam para fora. Ver [[bateria-09-09-prontidao]].
+
+## Token de teste da API (produção, precisa de senha válida)
 
 ```bash
 TOKEN=$(curl -s -X POST https://painel.rastor.com.br/api/auth/login \
   -H 'Content-Type: application/json' \
-  -d '{"email":"admin@rastor.com.br","senha":"Admin@2025"}' \
+  -d '{"email":"admin@rastor.com.br","senha":"<a-senha-de-producao>"}' \
   | sed -n 's/.*"access_token":"\([^"]*\)".*/\1/p')
-
-curl -s "https://painel.rastor.com.br/api/dashboard" \
-  -H "Authorization: Bearer $TOKEN" | head -c 200
+# contas com 2FA (empresa 62) NÃO devolvem token aqui — devolvem um desafio.
 ```
 
 ## Mobile RN
 
 ```bash
-cd mobile && npm install
-npx expo start            # dev rapido (Expo Go)
-npx expo prebuild         # gera ios/ android/
-npx expo run:ios          # ou run:android
-# Dist: npx eas build (precisa conta Expo)
+cd mobile && npm install && npx expo start
 ```
 
-API base configurada em `mobile/app.json` `extra.apiBaseUrl` =
-`https://painel.rastor.com.br/api`.
-
-## Tooltips frontend
-
-Componente `<T term="MRR">MRR</T>` em `frontend/src/components/Term.jsx`,
-dicionário em `frontend/src/utils/glossary.js`. Adicionar termo: editar
-`GLOSSARY` ou `ALIASES`. Sem definição = passthrough sem markup.
+API base em `mobile/app.json` → `extra.apiBaseUrl` = `https://painel.rastor.com.br/api`.
