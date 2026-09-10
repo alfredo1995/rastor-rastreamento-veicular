@@ -36,6 +36,8 @@ import { DO_CLIENTE } from '../modules/empresa/empresa.parametros.js'
 import { semComentarios } from '../test-support/sem-comentarios.js'
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url))
+const CATALOGO_DO_DOCUMENTO = path.resolve(AQUI, '../modules/contracts/contracts.variaveis.ts')
+/** A rota ainda importa para UMA coisa: a ORDEM do espalhamento, que vive la. */
 const ROTA = path.resolve(AQUI, '../modules/contracts/contracts.routes.ts')
 
 /**
@@ -46,15 +48,19 @@ const ROTA = path.resolve(AQUI, '../modules/contracts/contracts.routes.ts')
  * guarda precisa saber dela.
  */
 function variaveisDoClienteEVeiculo(): string[] {
-  const codigo = semComentarios(fs.readFileSync(ROTA, 'utf8'))
-  const inicio = codigo.indexOf('const vars: Record<string, string> = {')
-  expect(inicio, 'nao achei o mapa `vars` em contracts.routes.ts').toBeGreaterThan(-1)
-  // Ate o espalhamento das variaveis da empresa: dali para baixo ja e da empresa.
-  const fim = codigo.indexOf('...varsEmpresa', inicio)
-  expect(fim, 'nao achei o espalhamento `...varsEmpresa`').toBeGreaterThan(inicio)
+  // Elas moravam como literais `'{chave}':` dentro do mapa `vars` da rota. Em
+  // 10/09/2026 viraram catalogo em `contracts.variaveis.ts`, para que a TELA
+  // pudesse lista-las sem manter copia — e esta guarda reprovou na hora,
+  // dizendo que nao lia variavel de cliente nenhuma. Era a assercao de
+  // colheita fazendo o servico dela: sem ela, o extrator teria passado a ler
+  // ZERO chaves e o teste ficaria verde por cegueira, afirmando "nenhuma
+  // colisao" sobre um conjunto vazio.
+  const codigo = semComentarios(fs.readFileSync(CATALOGO_DO_DOCUMENTO, 'utf8'))
+  const inicio = codigo.indexOf('export const VARIAVEIS_DO_DOCUMENTO')
+  expect(inicio, 'nao achei VARIAVEIS_DO_DOCUMENTO em contracts.variaveis.ts').toBeGreaterThan(-1)
 
-  const trecho = codigo.slice(inicio, fim)
-  return [...trecho.matchAll(/'\{([a-z_]+)\}'\s*:/g)].map((m) => m[1]!).sort()
+  const trecho = codigo.slice(inicio)
+  return [...trecho.matchAll(/chave:\s*'([a-z_]+)'/g)].map((m) => m[1]!).sort()
 }
 
 const PARAMETROS = path.resolve(AQUI, '../modules/empresa/empresa.parametros.ts')

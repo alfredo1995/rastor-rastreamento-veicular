@@ -13,6 +13,8 @@ import { ipDoCliente } from '../../core/ip-do-cliente.js'
 import { conferir, impressaoValida, impressaoDoTexto } from './conferencia-do-contrato.js'
 import { contem } from '../../core/busca.js'
 import { parametros, variaveisDaEmpresa } from '../empresa/empresa.parametros.js'
+import { CAMPOS } from '../empresa/empresa.catalogo.js'
+import { VARIAVEIS_DO_DOCUMENTO, valoresDoDocumento } from './contracts.variaveis.js'
 import { linkDeAssinatura, linkDeConferencia } from '../../core/url-publica.js'
 import { abrirOsPelaAssinatura } from './os-da-assinatura.js'
 import { registrarAto } from '../../observabilidade/atos.js'
@@ -242,6 +244,57 @@ function tid(req: { auth?: { tenantId: number | null } }): number {
   return req.auth.tenantId
 }
 
+/**
+ * As variaveis que a geracao entrega, para a tela listar, validar e
+ * pre-visualizar — as TRES a partir desta resposta.
+ *
+ * Existe porque o painel mantinha uma lista propria, escrita a mao, que ficou
+ * parada em 21 chaves enquanto a geracao passava de 100. O efeito nao era so
+ * ruido: o `Analisar` acusava 13 variaveis "invalidas" no contrato PADRAO do
+ * sistema, e o `Visualizar` mostrava `{multa_atraso}` cru — as duas mandando
+ * a pessoa consertar um documento que estava certo.
+ *
+ * As de empresa saem com o VALOR REAL da empresa como exemplo, e nao com um
+ * inventado: e o proprio cadastro de quem esta olhando, e ver o proprio CNPJ
+ * no lugar certo e o que prova que a secao esta preenchida. Campo em branco
+ * sai em branco de proposito — e assim que ele vai sair no contrato, e
+ * esconder isso atras de um exemplo bonito e o que faz alguem descobrir a
+ * lacuna depois da assinatura.
+ *
+ * ANTES de `/contracts/:id`, senao o Express casa "variaveis" como um id.
+ */
+contractsRouter.get('/contracts/variaveis', async (req, res, next) => {
+  try {
+    const tenantId = tid(req)
+    const daEmpresa = await variaveisDaEmpresa(tenantId)
+
+    // O rotulo de cada chave sai do catalogo do Cadastro da Empresa. Os
+    // apelidos (`{empresa_cnpj}`, `{foro}`) nao estao la — eles ganham um
+    // rotulo legivel derivado da propria chave, que e melhor que nao aparecer.
+    const rotulos = new Map(CAMPOS.map((c) => [c.chave, c.rotulo]))
+    const legivel = (chave: string) =>
+      rotulos.get(chave) ??
+      chave.replace(/^empresa_/, '').replace(/_/g, ' ').replace(/^./, (m) => m.toUpperCase())
+
+    const empresa = Object.entries(daEmpresa)
+      .map(([marcador, valor]) => {
+        const chave = marcador.slice(1, -1)
+        return { chave, rotulo: legivel(chave), exemplo: valor }
+      })
+      .sort((a, b) => a.rotulo.localeCompare(b.rotulo, 'pt-BR'))
+
+    return success(res, {
+      grupos: [
+        ...VARIAVEIS_DO_DOCUMENTO.map((g) => ({
+          grupo: g.grupo,
+          variaveis: g.variaveis.map(({ chave, rotulo, exemplo }) => ({ chave, rotulo, exemplo })),
+        })),
+        { grupo: 'Empresa', variaveis: empresa },
+      ],
+    })
+  } catch (e) { next(e) }
+})
+
 // signed ANTES de :id
 contractsRouter.get('/contracts/signed', async (req, res, next) => {
   try {
@@ -413,33 +466,17 @@ contractsRouter.post('/contracts/:id/generate', async (req, res, next) => {
     // contrato, e nada avisava.
     const varsEmpresa = await variaveisDaEmpresa(tenantId)
 
-    const meses = ['janeiro','fevereiro','marco','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro']
-    const today = new Date()
-    const dataAtual = `${String(today.getDate()).padStart(2, '0')}/${String(today.getMonth() + 1).padStart(2, '0')}/${today.getFullYear()}`
-    const dataExtenso = `${String(today.getDate()).padStart(2, '0')} de ${meses[today.getMonth()]} de ${today.getFullYear()}`
-
-    const fmtMoney = (n: number) => n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-
     const vars: Record<string, string> = {
-      '{cliente_nome}': client.nome ?? '',
-      '{cpf_cnpj}': client.cpf_cnpj ?? '',
-      '{telefone}': client.telefone ?? '',
-      '{email}': client.email ?? '',
-      '{endereco}': client.endereco ?? '',
-      '{bairro}': client.bairro ?? '',
-      '{cidade}': client.cidade ?? '',
-      '{estado}': client.estado ?? '',
-      '{cep}': client.cep ?? '',
-      '{valor_mensal}': fmtMoney(mensalidade),
-      '{forma_pagamento}': client.forma_pagamento ?? '',
-      '{placa}': vehicle?.placa ?? '',
-      '{veiculo_marca}': vehicle?.marca ?? '',
-      '{veiculo_modelo}': vehicle?.modelo ?? '',
-      '{veiculo_ano}': vehicle?.ano ?? '',
-      '{veiculo_cor}': vehicle?.cor ?? '',
-      '{chassi}': vehicle?.chassi ?? '',
-      '{data_atual}': dataAtual,
-      '{data_extenso}': dataExtenso,
+      // Cliente, veiculo e data saem do MESMO catalogo que a tela lista em
+      // `GET /contracts/variaveis`. Eram literais aqui, e o painel mantinha
+      // uma copia a mao que ficou parada em 21 chaves enquanto a geracao
+      // crescia — ver o cabecalho de `contracts.variaveis.ts`.
+      ...valoresDoDocumento({
+        cliente: client,
+        veiculo: vehicle,
+        mensalidade,
+        hoje: new Date(),
+      }),
       // Por ultimo para que um dado da empresa nunca seja sobrescrito por
       // homonimo do cliente ou do veiculo.
       ...varsEmpresa,

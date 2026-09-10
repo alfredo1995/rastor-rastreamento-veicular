@@ -28,7 +28,7 @@ import { fileURLToPath } from 'node:url'
 const AQUI = path.dirname(fileURLToPath(import.meta.url))
 const RAIZ = path.resolve(AQUI, '../../..')
 const MODELO = path.join(RAIZ, 'prisma', 'modelos', 'contrato-rastreamento.md')
-const GERADOR = path.join(AQUI, 'contracts.routes.ts')
+const VARIAVEIS = path.join(AQUI, 'contracts.variaveis.ts')
 const EMPRESA = path.resolve(AQUI, '..', 'empresa')
 
 const modelo = () => fs.readFileSync(MODELO, 'utf8')
@@ -43,9 +43,15 @@ const modelo = () => fs.readFileSync(MODELO, 'utf8')
 function chavesEntregues(): Set<string> {
   const chaves = new Set<string>()
 
-  // 1. cliente, veiculo e data — literais em `contracts.routes.ts`
-  const gerador = fs.readFileSync(GERADOR, 'utf8')
-  for (const m of gerador.matchAll(/'\{(\w+)\}':/g)) chaves.add(m[1] ?? '')
+  // 1. cliente, veiculo e data — o catalogo de `contracts.variaveis.ts`
+  //
+  // Eram literais `'{chave}':` dentro de `contracts.routes.ts` ate 10/09/2026,
+  // quando viraram catalogo para que a TELA pudesse lista-los sem manter copia
+  // (ver o cabecalho daquele arquivo). Esta guarda reprovou na hora da
+  // mudanca, dizendo que nao achava `cliente_nome` — que e exatamente o
+  // servico que se espera dela.
+  const catalogoDoDocumento = fs.readFileSync(VARIAVEIS, 'utf8')
+  for (const m of catalogoDoDocumento.matchAll(/chave:\s*'(\w+)'/g)) chaves.add(m[1] ?? '')
 
   // 2. apelidos de empresa — literais em `empresa.parametros.ts`
   const params = fs.readFileSync(path.join(EMPRESA, 'empresa.parametros.ts'), 'utf8')

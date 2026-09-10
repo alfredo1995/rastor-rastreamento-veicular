@@ -4,61 +4,29 @@ import PageSizeSelect from '../components/PageSizeSelect'
 import useCrud from '../hooks/useCrud'
 import api from '../services/api'
 
-const templateVars = [
-  { group: 'Cliente', vars: [
-    { key: '{cliente_nome}', desc: 'Nome / Razão Social' },
-    { key: '{cpf_cnpj}', desc: 'CPF ou CNPJ' },
-    { key: '{telefone}', desc: 'Telefone' },
-    { key: '{email}', desc: 'Email' },
-    { key: '{endereco}', desc: 'Endereço' },
-    { key: '{bairro}', desc: 'Bairro' },
-    { key: '{cidade}', desc: 'Cidade' },
-    { key: '{estado}', desc: 'UF' },
-    { key: '{cep}', desc: 'CEP' },
-    { key: '{valor_mensal}', desc: 'Valor Mensal' },
-    { key: '{forma_pagamento}', desc: 'Forma de Pagamento' },
-  ]},
-  { group: 'Veículo', vars: [
-    { key: '{placa}', desc: 'Placa' },
-    { key: '{veiculo_marca}', desc: 'Marca' },
-    { key: '{veiculo_modelo}', desc: 'Modelo' },
-    { key: '{veiculo_ano}', desc: 'Ano' },
-    { key: '{veiculo_cor}', desc: 'Cor' },
-    { key: '{chassi}', desc: 'Chassi' },
-  ]},
-  { group: 'Empresa', vars: [
-    { key: '{empresa_nome}', desc: 'Nome da Empresa' },
-    { key: '{empresa_cnpj}', desc: 'CNPJ da Empresa' },
-  ]},
-  { group: 'Sistema', vars: [
-    { key: '{data_atual}', desc: 'Data Atual (dd/mm/aaaa)' },
-    { key: '{data_extenso}', desc: 'Data por Extenso' },
-  ]},
-]
-
-const sampleData = {
-  '{cliente_nome}': 'JOÃO DA SILVA LTDA',
-  '{cpf_cnpj}': '12.345.678/0001-90',
-  '{telefone}': '(11) 99999-0000',
-  '{email}': 'joao@empresa.com',
-  '{endereco}': 'Rua das Flores, 123',
-  '{bairro}': 'Centro',
-  '{cidade}': 'São Paulo',
-  '{estado}': 'SP',
-  '{cep}': '01000-000',
-  '{valor_mensal}': 'R$ 89,90',
-  '{forma_pagamento}': 'Boleto',
-  '{placa}': 'ABC-1234',
-  '{veiculo_marca}': 'Fiat',
-  '{veiculo_modelo}': 'Strada',
-  '{veiculo_ano}': '2023',
-  '{veiculo_cor}': 'Branco',
-  '{chassi}': '9BWZZZ377VT004251',
-  '{empresa_nome}': 'RASTOR RASTREAMENTO',
-  '{empresa_cnpj}': '00.000.000/0001-00',
-  '{data_atual}': new Date().toLocaleDateString('pt-BR'),
-  '{data_extenso}': new Date().toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', year: 'numeric' }),
-}
+/**
+ * AS VARIÁVEIS VÊM DO SERVIDOR, E NÃO DE UMA CÓPIA AQUI.
+ *
+ * Havia duas listas nesta altura do arquivo — `templateVars` (o painel, o
+ * Analisar) e `sampleData` (o Visualizar) —, as duas escritas à mão, com 21
+ * chaves cada. A geração, do outro lado, entregava mais de 100: as de empresa
+ * são derivadas do catálogo do Cadastro da Empresa desde a v6.3.0, e esta
+ * cópia ficou parada nas duas que existiam antes dela (nome e CNPJ).
+ *
+ * Medido em 10/09/2026, no contrato PADRÃO do próprio sistema: o Analisar
+ * acusava **13 variáveis "inválidas"** que a geração entrega normalmente
+ * — {multa_atraso}, {juros_atraso}, {foro}, {empresa_endereco}… — e o
+ * Visualizar as mostrava cruas na pré-visualização. As duas telas mandando
+ * consertar um documento que estava certo, que é pior que não avisar nada.
+ *
+ * Agora as três coisas saem de `GET /contracts/variaveis`, que responde a
+ * partir do MESMO objeto que a geração usa para gravar. Não há como uma
+ * variável entrar na geração sem aparecer aqui, nem o contrário.
+ *
+ * **Não reintroduza uma lista de reserva para "funcionar offline".** Ela seria
+ * exatamente a cópia que envelheceu e produziu este defeito. Sem a lista, o
+ * Analisar se recusa a opinar — ver `analyzeContract`.
+ */
 
 const cardStyle = { background: 'var(--color-bg-elevated, #fff)', borderRadius: 12, border: '1px solid var(--color-separator)', padding: '16px 20px' }
 const sectionTitle = { fontSize: 12, fontWeight: 700, color: 'var(--color-text-secondary)', padding: '14px 0 6px', textTransform: 'uppercase', letterSpacing: 0.5 }
@@ -79,6 +47,31 @@ export default function Contracts() {
   const [selectedTemplate, setSelectedTemplate] = useState(null)
   const [showVarsPanel, setShowVarsPanel] = useState(true)
   const [uploadMsg, setUploadMsg] = useState('')
+
+  /**
+   * As variáveis que a geração entrega — pedidas ao servidor, nunca copiadas.
+   * Ver o comentário no topo do arquivo.
+   *
+   * `null` = ainda não sei quais são. É diferente de "lista vazia", e a
+   * diferença importa: com `null` o Analisar não opina, em vez de chamar de
+   * inválida toda variável do contrato.
+   */
+  const [grupos, setGrupos] = useState(null)
+  const [erroVars, setErroVars] = useState('')
+
+  useEffect(() => {
+    let vivo = true
+    api.get('/contracts/variaveis')
+      .then(({ data }) => { if (vivo) setGrupos(data?.data?.grupos ?? []) })
+      .catch(() => { if (vivo) setErroVars('Não foi possível carregar a lista de variáveis.') })
+    return () => { vivo = false }
+  }, [])
+
+  /** `{chave}` -> valor de exemplo, para a pré-visualização. */
+  const exemplos = (grupos ?? []).reduce((acc, g) => {
+    for (const v of g.variaveis) acc[`{${v.chave}}`] = v.exemplo
+    return acc
+  }, {})
 
   /**
    * Gerar e acompanhar — o meio do fluxo, que não existia.
@@ -278,14 +271,40 @@ export default function Contracts() {
 
   function renderPreview(conteudo) {
     let text = conteudo || ''
-    Object.entries(sampleData).forEach(([key, val]) => { text = text.split(key).join(val) })
+    Object.entries(exemplos).forEach(([key, val]) => { text = text.split(key).join(val) })
     return text
   }
 
   function analyzeContract(conteudo) {
     const text = conteudo || ''
     const results = []
-    const allVars = templateVars.flatMap(g => g.vars.map(v => v.key))
+    const allVars = (grupos ?? []).flatMap(g => g.variaveis.map(v => `{${v.chave}}`))
+
+    /**
+     * Sem a lista, o Analisar NÃO opina sobre validade.
+     *
+     * Opinar com lista incompleta é o defeito que esta tela cometeu por meses:
+     * ela chamava de inválida a variável que a geração entrega, e mandava
+     * consertar contrato que estava certo. Não saber e dizer que não sabe é
+     * melhor que um diagnóstico errado num documento que alguém assina.
+     */
+    if (allVars.length === 0) {
+      return {
+        usedVars: [], unusedVars: [], invalidVars: [],
+        charCount: text.length,
+        lineCount: text.split('\n').length,
+        wordCount: text.split(/\s+/).filter(Boolean).length,
+        clausulas: [],
+        semLista: true,
+        results: [{
+          type: 'warning',
+          msg: erroVars
+            ? `${erroVars} Sem ela não dá para dizer se uma variável é válida — recarregue a página.`
+            : 'Carregando a lista de variáveis do servidor...',
+        }],
+      }
+    }
+
     const usedVars = allVars.filter(v => text.includes(v))
     const unusedVars = allVars.filter(v => !text.includes(v))
     const foundVars = text.match(/\{[a-z_]+\}/g) || []
@@ -349,7 +368,7 @@ export default function Contracts() {
       </style></head><body>
       <h1>${nome}</h1>
       ${preview.split('\n').map(l => l.trim() ? `<p>${l}</p>` : '').join('')}
-      <div class="date">${sampleData['{cidade}']} - ${sampleData['{estado}']}, ${sampleData['{data_extenso}']}</div>
+      <div class="date">${exemplos['{cidade}']} - ${exemplos['{estado}']}, ${exemplos['{data_extenso}']}</div>
       <div class="footer"><div class="sig">CONTRATANTE</div><div class="sig">CONTRATADA</div></div>
       </body></html>`)
     win.document.close()
@@ -752,23 +771,40 @@ export default function Contracts() {
                 <div style={{ fontSize: 11, color: 'var(--color-text-secondary)', marginBottom: 14 }}>
                   Clique para inserir na posição do cursor
                 </div>
-                {templateVars.map(group => (
-                  <div key={group.group} style={{ marginBottom: 14 }}>
-                    <div style={sectionTitle}>{group.group}</div>
-                    {group.vars.map(v => (
-                      <div key={v.key} onClick={() => insertVar(v.key)}
-                        style={{
-                          padding: '5px 8px', marginBottom: 2, borderRadius: 6, cursor: 'pointer',
-                          fontSize: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-                          background: formData.conteudo.includes(v.key) ? 'rgba(52,199,89,0.1)' : 'var(--color-bg-secondary, #f5f5f7)',
-                          border: formData.conteudo.includes(v.key) ? '1px solid rgba(52,199,89,0.3)' : '1px solid transparent',
-                          transition: 'all 0.15s',
-                        }}
-                      >
-                        <code style={{ color: formData.conteudo.includes(v.key) ? 'var(--color-green)' : 'var(--color-blue)', fontWeight: 600, fontSize: 10 }}>{v.key}</code>
-                        <span style={{ color: 'var(--color-text-secondary)', fontSize: 10 }}>{v.desc}</span>
-                      </div>
-                    ))}
+                {grupos === null && !erroVars && (
+                  <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>Carregando...</div>
+                )}
+                {erroVars && (
+                  <div style={{ fontSize: 12, color: 'var(--color-red)' }}>
+                    {erroVars} Recarregue a página — digitar a variável à mão sem conferir a
+                    grafia é como ela acaba literal no contrato assinado.
+                  </div>
+                )}
+                {(grupos ?? []).map(group => (
+                  <div key={group.grupo} style={{ marginBottom: 14 }}>
+                    <div style={sectionTitle}>{group.grupo}</div>
+                    {group.variaveis.map(v => {
+                      const marcador = `{${v.chave}}`
+                      const emUso = formData.conteudo.includes(marcador)
+                      return (
+                        <div key={marcador} onClick={() => insertVar(marcador)}
+                          /* O exemplo no title: no grupo Empresa ele é o valor REAL
+                             da empresa, então passar o mouse mostra o que vai sair
+                             no contrato — e denuncia campo do cadastro em branco. */
+                          title={v.exemplo ? `${v.rotulo} — sai como: ${v.exemplo}` : `${v.rotulo} — em branco no cadastro da empresa`}
+                          style={{
+                            padding: '5px 8px', marginBottom: 2, borderRadius: 6, cursor: 'pointer',
+                            fontSize: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6,
+                            background: emUso ? 'rgba(52,199,89,0.1)' : 'var(--color-bg-secondary, #f5f5f7)',
+                            border: emUso ? '1px solid rgba(52,199,89,0.3)' : '1px solid transparent',
+                            transition: 'all 0.15s',
+                          }}
+                        >
+                          <code style={{ color: emUso ? 'var(--color-green)' : 'var(--color-blue)', fontWeight: 600, fontSize: 10 }}>{marcador}</code>
+                          <span style={{ color: 'var(--color-text-secondary)', fontSize: 10, textAlign: 'right' }}>{v.rotulo}</span>
+                        </div>
+                      )
+                    })}
                   </div>
                 ))}
               </div>
@@ -809,7 +845,7 @@ export default function Contracts() {
             ))}
           </div>
           <div style={{ textAlign: 'center', marginTop: 50, fontSize: 13, color: 'var(--color-text-secondary)' }}>
-            {sampleData['{cidade}']} - {sampleData['{estado}']}, {sampleData['{data_extenso}']}
+            {exemplos['{cidade}']} - {exemplos['{estado}']}, {exemplos['{data_extenso}']}
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 70 }}>
             <div style={{ borderTop: '1px solid #333', width: 220, textAlign: 'center', paddingTop: 8, fontSize: 13 }}>CONTRATANTE</div>
