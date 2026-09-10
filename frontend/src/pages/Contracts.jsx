@@ -800,8 +800,16 @@ export default function Contracts() {
                             transition: 'all 0.15s',
                           }}
                         >
-                          <code style={{ color: emUso ? 'var(--color-green)' : 'var(--color-blue)', fontWeight: 600, fontSize: 10 }}>{marcador}</code>
-                          <span style={{ color: 'var(--color-text-secondary)', fontSize: 10, textAlign: 'right' }}>{v.rotulo}</span>
+                          {/* O marcador nunca encolhe: é ele que se copia.
+                              O rótulo cede e vira reticências — com 130 variáveis,
+                              rótulo longo quebrando em três linhas faz a lista
+                              deixar de ser varrível, que é para o que ela serve.
+                              O texto inteiro, e o valor de exemplo, estão no title. */}
+                          <code style={{ color: emUso ? 'var(--color-green)' : 'var(--color-blue)', fontWeight: 600, fontSize: 10, flexShrink: 0 }}>{marcador}</code>
+                          <span style={{
+                            color: 'var(--color-text-secondary)', fontSize: 10, textAlign: 'right',
+                            whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+                          }}>{v.rotulo}</span>
                         </div>
                       )
                     })}
