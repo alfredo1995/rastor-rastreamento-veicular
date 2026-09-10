@@ -3,6 +3,7 @@ import { z } from 'zod'
 import * as svc from './invoices.service.js'
 import { paginationSchema } from '../../utils/pagination.js'
 import { success, paginated, errors } from '../../core/response.js'
+import { exigirClienteDoTenant } from '../../core/vinculos.js'
 
 const listSchema = paginationSchema.extend({
   search: z.string().optional(),
@@ -41,16 +42,32 @@ export const list: RequestHandler = async (req, res, next) => {
 export const show: RequestHandler = async (req, res, next) => {
   try { success(res, await svc.show(Number(req.params.id), tid(req))) } catch (e) { next(e) }
 }
+/**
+ * O CLIENTE DA FATURA TEM DE SER DESTA EMPRESA.
+ *
+ * A chave estrangeira `fk_invoices_client_id` garante que o cliente EXISTE, e
+ * nao que ele e seu — o `CLAUDE.md` da v6.8.15 ja avisava disso ao criar as 14
+ * FKs. Em 10/09/2026 a Frota Segura emitiu uma fatura para o cliente 1, da
+ * empresa 62, digitando o id a mao; a listagem, que resolve o nome por
+ * `LEFT JOIN clients`, passou a mostrar o nome do cliente alheio na tela.
+ *
+ * Vale para o POST e para o PUT: quem so protege a criacao deixa a edicao
+ * repontar a fatura para fora depois.
+ */
 export const create: RequestHandler = async (req, res, next) => {
   try {
     const input = createSchema.parse(req.body)
-    success(res, await svc.create(input as Record<string, unknown>, tid(req)), 'Fatura criada com sucesso.', 201)
+    const tenantId = tid(req)
+    await exigirClienteDoTenant(input.client_id, tenantId)
+    success(res, await svc.create(input as Record<string, unknown>, tenantId), 'Fatura criada com sucesso.', 201)
   } catch (e) { next(e) }
 }
 export const update: RequestHandler = async (req, res, next) => {
   try {
     const input = updateSchema.parse(req.body ?? {})
-    success(res, await svc.update(Number(req.params.id), tid(req), input as Record<string, unknown>), 'Fatura atualizada com sucesso.')
+    const tenantId = tid(req)
+    await exigirClienteDoTenant(input.client_id, tenantId)
+    success(res, await svc.update(Number(req.params.id), tenantId, input as Record<string, unknown>), 'Fatura atualizada com sucesso.')
   } catch (e) { next(e) }
 }
 export const markAsPaid: RequestHandler = async (req, res, next) => {

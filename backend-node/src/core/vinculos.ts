@@ -36,14 +36,43 @@ async function exigir(
   if (!existe) throw errors.notFound(`${rotulo} nao encontrado.`)
 }
 
+/**
+ * Id que chegou do corpo, em qualquer forma, virando `bigint`.
+ *
+ * ─── Por que a coercao mora AQUI, e nao em cada chamada ───────────────
+ *
+ * Metade dos schemas do sistema declara o id como `z.coerce.number()` e a
+ * outra metade como `z.union([z.number(), z.string()])` — formulario manda
+ * texto, e as duas formas convivem. Exigir `number` obrigaria cada ponto de
+ * chamada a lembrar de converter, e o ponto que esquecer nao ganha erro de
+ * compilacao: ganha uma checagem que nunca roda.
+ *
+ * Foi o que quase aconteceu em 10/09/2026 — o compilador reclamou em tres
+ * lugares, e "resolver" com `Number(x)` em cada um teria funcionado ate o
+ * quarto.
+ *
+ * Texto que nao e numero devolve `null` e a checagem RECUSA: um id ilegivel
+ * nao pertence a empresa nenhuma.
+ */
+type IdDoCorpo = number | bigint | string | null | undefined
+
+function paraId(v: IdDoCorpo): bigint | null {
+  if (v === null || v === undefined || v === '') return null
+  try {
+    const n = typeof v === 'bigint' ? v : BigInt(Math.trunc(Number(v)))
+    return n > 0n ? n : null
+  } catch { return null }
+}
+
 /** Usuario do proprio tenant. `null`/`undefined` passa: o campo e opcional. */
 export async function exigirUsuarioDoTenant(
-  userId: number | bigint | null | undefined,
+  userId: IdDoCorpo,
   tenantId: number | bigint
 ): Promise<void> {
-  if (userId === null || userId === undefined) return
+  const alvo = paraId(userId)
+  if (alvo === null) return
   const achou = await prisma.users.findFirst({
-    where: { id: BigInt(userId), tenant_id: BigInt(tenantId) },
+    where: { id: alvo, tenant_id: BigInt(tenantId) },
     select: { id: true },
   })
   await exigir(!!achou, 'Usuario')
@@ -51,12 +80,13 @@ export async function exigirUsuarioDoTenant(
 
 /** Cliente do proprio tenant. */
 export async function exigirClienteDoTenant(
-  clientId: number | bigint | null | undefined,
+  clientId: IdDoCorpo,
   tenantId: number | bigint
 ): Promise<void> {
-  if (clientId === null || clientId === undefined) return
+  const alvo = paraId(clientId)
+  if (alvo === null) return
   const achou = await prisma.clients.findFirst({
-    where: { id: BigInt(clientId), tenant_id: BigInt(tenantId) },
+    where: { id: alvo, tenant_id: BigInt(tenantId) },
     select: { id: true },
   })
   await exigir(!!achou, 'Cliente')
@@ -70,12 +100,13 @@ export async function exigirClienteDoTenant(
  * igualdade simples.
  */
 export async function exigirOperadoraDoTenant(
-  operadoraId: number | bigint | null | undefined,
+  operadoraId: IdDoCorpo,
   tenantId: number | bigint
 ): Promise<void> {
-  if (operadoraId === null || operadoraId === undefined) return
+  const alvo = paraId(operadoraId)
+  if (alvo === null) return
   const achou = await prisma.operadoras.findFirst({
-    where: { id: BigInt(operadoraId), tenant_id: BigInt(tenantId) },
+    where: { id: alvo, tenant_id: BigInt(tenantId) },
     select: { id: true },
   })
   await exigir(!!achou, 'Operadora')
@@ -83,12 +114,13 @@ export async function exigirOperadoraDoTenant(
 
 /** Chip do proprio tenant. */
 export async function exigirChipDoTenant(
-  chipId: number | bigint | null | undefined,
+  chipId: IdDoCorpo,
   tenantId: number | bigint
 ): Promise<void> {
-  if (chipId === null || chipId === undefined) return
+  const alvo = paraId(chipId)
+  if (alvo === null) return
   const achou = await prisma.chips.findFirst({
-    where: { id: BigInt(chipId), tenant_id: BigInt(tenantId) },
+    where: { id: alvo, tenant_id: BigInt(tenantId) },
     select: { id: true },
   })
   await exigir(!!achou, 'Chip')
@@ -96,12 +128,13 @@ export async function exigirChipDoTenant(
 
 /** Veiculo do proprio tenant. */
 export async function exigirVeiculoDoTenant(
-  vehicleId: number | bigint | null | undefined,
+  vehicleId: IdDoCorpo,
   tenantId: number | bigint
 ): Promise<void> {
-  if (vehicleId === null || vehicleId === undefined) return
+  const alvo = paraId(vehicleId)
+  if (alvo === null) return
   const achou = await prisma.vehicles.findFirst({
-    where: { id: BigInt(vehicleId), tenant_id: BigInt(tenantId) },
+    where: { id: alvo, tenant_id: BigInt(tenantId) },
     select: { id: true },
   })
   await exigir(!!achou, 'Veiculo')
@@ -109,12 +142,13 @@ export async function exigirVeiculoDoTenant(
 
 /** Instalador do proprio tenant. */
 export async function exigirInstaladorDoTenant(
-  installerId: number | bigint | null | undefined,
+  installerId: IdDoCorpo,
   tenantId: number | bigint
 ): Promise<void> {
-  if (installerId === null || installerId === undefined) return
+  const alvo = paraId(installerId)
+  if (alvo === null) return
   const achou = await prisma.installers.findFirst({
-    where: { id: BigInt(installerId), tenant_id: BigInt(tenantId) },
+    where: { id: alvo, tenant_id: BigInt(tenantId) },
     select: { id: true },
   })
   await exigir(!!achou, 'Instalador')
@@ -122,25 +156,76 @@ export async function exigirInstaladorDoTenant(
 
 /** Vendedor do proprio tenant. */
 export async function exigirVendedorDoTenant(
-  sellerId: number | bigint | null | undefined,
+  sellerId: IdDoCorpo,
   tenantId: number | bigint
 ): Promise<void> {
-  if (sellerId === null || sellerId === undefined) return
+  const alvo = paraId(sellerId)
+  if (alvo === null) return
   const achou = await prisma.sellers.findFirst({
-    where: { id: BigInt(sellerId), tenant_id: BigInt(tenantId) },
+    where: { id: alvo, tenant_id: BigInt(tenantId) },
     select: { id: true },
   })
   await exigir(!!achou, 'Vendedor')
 }
 
-/** Ponto de instalacao do proprio tenant. */
-export async function exigirPontoDeInstalacaoDoTenant(
-  pontoId: number | bigint | null | undefined,
+/**
+ * Cliente do proprio tenant, quando ele e a PESSOA de um fechamento.
+ *
+ * Mesma consulta de `exigirClienteDoTenant`, com outro rotulo: num fechamento
+ * a pessoa e o INDICADOR, e "Cliente nao encontrado" mandaria procurar na tela
+ * errada.
+ */
+async function exigirIndicadorDoTenant(
+  clientId: IdDoCorpo,
   tenantId: number | bigint
 ): Promise<void> {
-  if (pontoId === null || pontoId === undefined) return
+  const alvo = paraId(clientId)
+  const achou = alvo === null ? null : await prisma.clients.findFirst({
+    where: { id: alvo, tenant_id: BigInt(tenantId) },
+    select: { id: true },
+  })
+  await exigir(!!achou, 'Indicador')
+}
+
+/**
+ * A PESSOA de um fechamento — vinculo POLIMORFICO.
+ *
+ * `payouts.pessoa_id` aponta para quatro tabelas diferentes conforme o `tipo`,
+ * e por isso NAO ha chave estrangeira que o proteja: nao existe FK que aponte
+ * para "uma de quatro tabelas". A unica defesa possivel e esta, no codigo.
+ *
+ * Achado em 10/09/2026 pela varredura: `POST /payouts` aceitava o vendedor de
+ * outra empresa e devolvia 201. O fechamento e uma ordem de PAGAMENTO — a
+ * linha nasce com `pessoa_nome` que o proprio pedido escolhe, entao um id
+ * alheio produz um pagamento em nome de alguem que nao e da empresa.
+ *
+ * O `default` NAO passa: tipo novo entra recusando, e nao aceitando. Um
+ * `switch` que ignora o que nao conhece e o mesmo que nao ter switch.
+ */
+export async function exigirPessoaDoFechamento(
+  tipo: string,
+  pessoaId: IdDoCorpo,
+  tenantId: number | bigint
+): Promise<void> {
+  if (paraId(pessoaId) === null) return
+  switch (tipo) {
+    case 'vendedor': return exigirVendedorDoTenant(pessoaId, tenantId)
+    case 'tecnico': return exigirInstaladorDoTenant(pessoaId, tenantId)
+    case 'indicador': return exigirIndicadorDoTenant(pessoaId, tenantId)
+    case 'ponto': return exigirPontoDeInstalacaoDoTenant(pessoaId, tenantId)
+    default: throw errors.notFound('Pessoa nao encontrada.')
+  }
+}
+
+/** Ponto de instalacao do proprio tenant. */
+export async function exigirPontoDeInstalacaoDoTenant(
+  pontoId: IdDoCorpo,
+  tenantId: number | bigint
+): Promise<void> {
+  const alvo = paraId(pontoId)
+  if (alvo === null) return
   const achou = await prisma.installation_points.findFirst({
-    where: { id: BigInt(pontoId), tenant_id: BigInt(tenantId) },
+    where: { id: alvo, tenant_id: BigInt(tenantId) },
     select: { id: true },
   })
   await exigir(!!achou, 'Ponto de instalacao')

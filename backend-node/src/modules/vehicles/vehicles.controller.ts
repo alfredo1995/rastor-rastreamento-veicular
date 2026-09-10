@@ -4,6 +4,7 @@ import * as svc from './vehicles.service.js'
 import { aplicarPlanoEmLote } from './plano-da-placa.js'
 import { paginationSchema } from '../../utils/pagination.js'
 import { success, paginated, errors } from '../../core/response.js'
+import { exigirClienteDoTenant, exigirUsuarioDoTenant } from '../../core/vinculos.js'
 
 const listSchema = paginationSchema.extend({
   search: z.string().optional(),
@@ -78,7 +79,13 @@ export const show: RequestHandler = async (req, res, next) => {
 export const create: RequestHandler = async (req, res, next) => {
   try {
     const input = createSchema.parse(req.body)
-    const v = await svc.create(input as Record<string, unknown>, tid(req))
+    const tenantId = tid(req)
+    // A FK garante que o cliente EXISTE, e nao que ele e desta empresa. Sem
+    // isto, gravar `client_id` alheio faz a listagem — que resolve o nome por
+    // JOIN — devolver o nome do cliente de outra empresa. Ver core/vinculos.ts.
+    await exigirClienteDoTenant(input.client_id, tenantId)
+    await exigirUsuarioDoTenant(input.vendedor_id, tenantId)
+    const v = await svc.create(input as Record<string, unknown>, tenantId)
     success(res, v, 'Veiculo criado com sucesso.', 201)
   } catch (err) { next(err) }
 }
@@ -86,7 +93,10 @@ export const create: RequestHandler = async (req, res, next) => {
 export const update: RequestHandler = async (req, res, next) => {
   try {
     const input = updateSchema.parse(req.body ?? {})
-    const v = await svc.update(Number(req.params.id), tid(req), input as Record<string, unknown>)
+    const tenantId = tid(req)
+    await exigirClienteDoTenant(input.client_id, tenantId)
+    await exigirUsuarioDoTenant(input.vendedor_id, tenantId)
+    const v = await svc.update(Number(req.params.id), tenantId, input as Record<string, unknown>)
     success(res, v, 'Veiculo atualizado com sucesso.')
   } catch (err) { next(err) }
 }

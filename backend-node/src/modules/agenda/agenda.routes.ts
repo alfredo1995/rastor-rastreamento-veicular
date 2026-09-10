@@ -23,6 +23,7 @@ import { success, errors } from '../../core/response.js'
 import { inicioDoDia, fimDoDia } from '../../core/dates.js'
 import { enfileirarNpsSeAusente } from '../nps/nps.routes.js'
 import { concluir as concluirOrdem } from '../service-orders/service-orders.service.js'
+import { exigirInstaladorDoTenant } from '../../core/vinculos.js'
 
 export const agendaRouter = Router()
 agendaRouter.use('/agenda', requireAuth, requireTenant, requireProfile('admin', 'supervisor', 'instalador'))
@@ -256,6 +257,7 @@ agendaRouter.post('/agenda/optimize', async (req, res, next) => {
   try {
     const input = optimizeSchema.parse(req.body)
     const tenantId = BigInt(tid(req))
+    await exigirInstaladorDoTenant(input.installer_id, tenantId)
     const installerId = BigInt(Number(input.installer_id))
     const dataDe = startOfDay(input.date)
     const dataAte = endOfDay(input.date)
@@ -303,6 +305,10 @@ agendaRouter.post('/agenda/reorder', async (req, res, next) => {
   try {
     const input = reorderSchema.parse(req.body)
     const tenantId = BigInt(tid(req))
+    // A reordenacao ja e escopada pelas OS, mas o instalador vinha do corpo
+    // sem dono e voltava ECOADO na resposta. Aceitar id alheio numa rota que
+    // se chama "a rota deste instalador" e confirmar que ele existe.
+    await exigirInstaladorDoTenant(input.installer_id, tenantId)
     const updates: Array<{ id: number; hora: string }> = []
 
     for (let i = 0; i < input.ordered_so_ids.length; i++) {

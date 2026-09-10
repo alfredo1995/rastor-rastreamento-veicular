@@ -24,12 +24,40 @@ const PERIODO = '2026-07'
  * A tabela tem UNIQUE em (tenant_id, tipo, pessoa_id, periodo) — a trava que
  * impede pagar a mesma pessoa duas vezes pelo mesmo mes. Cada caso usa uma
  * pessoa propria para nao esbarrar nela.
+ *
+ * ─── A pessoa e um VENDEDOR DE VERDADE, e nao um numero ───────────────
+ *
+ * Isto era `pessoa_id: ++proximaPessoa` — 9001, 9002, 9003 —, ids que nao
+ * correspondiam a vendedor nenhum. A fixture codificava um estado que o
+ * sistema nao deve permitir: uma ordem de PAGAMENTO em nome de alguem que nao
+ * existe.
+ *
+ * Passou a reprovar em 10/09/2026, quando `exigirPessoaDoFechamento` passou a
+ * conferir o dono — `payouts.pessoa_id` e polimorfico e nao tem chave
+ * estrangeira que o proteja, entao a unica defesa e no codigo. Corrigida a
+ * PREPARACAO, e nao a regra: o que estes testes afirmam (nasce pendente, aceita
+ * parcial, recusa duplicado) nao depende de a pessoa ser ficticia.
  */
-let proximaPessoa = 9000
+let vendedoresDaFixture: bigint[] = []
+async function pessoaDeTeste(): Promise<number> {
+  const v = await prisma.sellers.create({
+    data: {
+      tenant_id: BigInt(tenantA),
+      nome: 'VENDEDOR DE FECHAMENTO ' + vendedoresDaFixture.length,
+      status: 'ativo',
+      created_at: new Date(),
+      updated_at: new Date(),
+    },
+    select: { id: true },
+  })
+  vendedoresDaFixture.push(v.id)
+  return Number(v.id)
+}
+
 async function criarFechamento(valor = 500, periodo = PERIODO): Promise<number> {
   const r = await api.post('/api/payouts', {
     tipo: 'vendedor',
-    pessoa_id: ++proximaPessoa,
+    pessoa_id: await pessoaDeTeste(),
     pessoa_origem: 'sellers',
     pessoa_nome: 'Teste de Fechamento',
     periodo,
@@ -51,6 +79,11 @@ beforeAll(async () => {
 afterAll(async () => {
   if (criados.length) await prisma.payouts.deleteMany({ where: { id: { in: criados } } })
   await prisma.payouts.deleteMany({ where: { pessoa_nome: 'Teste de Fechamento' } })
+  // Os vendedores da fixture saem DEPOIS dos fechamentos: a ordem importa
+  // porque o fechamento aponta para eles.
+  if (vendedoresDaFixture.length) {
+    await prisma.sellers.deleteMany({ where: { id: { in: vendedoresDaFixture } } })
+  }
   await removerTenantVizinho(vizinho)
   await api.encerrar()
 })
@@ -91,7 +124,7 @@ describe('fechamentos — listagem e criacao', () => {
   it('recusa fechamento duplicado com mensagem clara, nao com erro interno', async () => {
     // A trava de banco impede pagar a mesma pessoa duas vezes pelo mesmo mes.
     // O usuario precisa entender o motivo — antes via "Erro interno do servidor".
-    const pessoa = ++proximaPessoa
+    const pessoa = await pessoaDeTeste()
     const corpo = {
       tipo: 'vendedor', pessoa_id: pessoa, pessoa_origem: 'sellers',
       pessoa_nome: 'Teste de Fechamento', periodo: PERIODO, valor_total: 300,

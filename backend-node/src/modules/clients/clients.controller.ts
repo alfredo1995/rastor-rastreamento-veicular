@@ -4,6 +4,7 @@ import * as svc from './clients.service.js'
 import { paginationSchema } from '../../utils/pagination.js'
 import { success, paginated, errors } from '../../core/response.js'
 import { motivoDeDocumentoInvalido } from '../../core/documento.js'
+import { exigirUsuarioDoTenant } from '../../core/vinculos.js'
 
 /**
  * CPF/CNPJ que fecha a conta — ou vazio.
@@ -143,6 +144,9 @@ export const create: RequestHandler = async (req, res, next) => {
   try {
     const { tenantId, userId } = ensureTenant(req)
     const input = createSchema.parse(req.body)
+    // `vendedor_id` aponta para `users`, e vinha do corpo sem dono conferido:
+    // a listagem resolve o nome por JOIN e viraria oraculo enumeravel.
+    await exigirUsuarioDoTenant(input.vendedor_id, tenantId)
     const client = await svc.create(input as Record<string, unknown>, tenantId, userId)
     success(res, client, 'Cliente criado com sucesso.', 201)
   } catch (err) { next(err) }
@@ -152,6 +156,7 @@ export const update: RequestHandler = async (req, res, next) => {
   try {
     const { tenantId } = ensureTenant(req)
     const input = updateSchema.parse(req.body ?? {})
+    await exigirUsuarioDoTenant(input.vendedor_id, tenantId)
     const client = await svc.update(Number(req.params.id), tenantId, input as Record<string, unknown>)
     success(res, client, 'Cliente atualizado com sucesso.')
   } catch (err) { next(err) }

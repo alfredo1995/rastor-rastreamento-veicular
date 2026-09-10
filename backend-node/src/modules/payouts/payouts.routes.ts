@@ -52,6 +52,7 @@ import { requireTenant } from '../../middleware/tenant.js'
 import { requireProfile } from '../../middleware/profile.js'
 import { success, errors } from '../../core/response.js'
 import { receberArquivo } from '../../core/multipart.js'
+import { exigirPessoaDoFechamento } from '../../core/vinculos.js'
 
 export const payoutsRouter = Router()
 payoutsRouter.use('/payouts', requireAuth, requireTenant, requireProfile('admin', 'financeiro'))
@@ -416,6 +417,8 @@ payoutsRouter.post('/payouts', async (req, res, next) => {
   try {
     const input = createSchema.parse(req.body ?? {})
     const tenantId = BigInt(tid(req))
+    // `pessoa_id` e polimorfico: nao ha FK que o proteja. Ver core/vinculos.ts.
+    await exigirPessoaDoFechamento(input.tipo, Number(input.pessoa_id), tenantId)
     const item = await prisma.payouts.create({
       data: {
         tenant_id: tenantId,

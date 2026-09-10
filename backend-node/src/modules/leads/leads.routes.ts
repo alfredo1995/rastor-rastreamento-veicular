@@ -14,6 +14,7 @@ import { success, errors } from '../../core/response.js'
 import { mesesAtras } from '../../core/dates.js'
 import { contem } from '../../core/busca.js'
 import { motivoDeDocumentoInvalido } from '../../core/documento.js'
+import { exigirUsuarioDoTenant } from '../../core/vinculos.js'
 
 export const leadsRouter = Router()
 leadsRouter.use('/leads', requireAuth, requireTenant, requireProfile('admin', 'supervisor', 'vendedor'))
@@ -231,6 +232,9 @@ leadsRouter.post('/leads', async (req, res, next) => {
   try {
     const input = baseSchema.parse(req.body)
     const tenantId = BigInt(tid(req))
+    // O responsavel do funil e um `users`, e vinha do corpo sem dono
+    // conferido. A listagem resolve o nome por JOIN — oraculo enumeravel.
+    await exigirUsuarioDoTenant(input.vendedor_id, tenantId)
     const lead = await prisma.client_leads.create({
       data: {
         tenant_id: tenantId,
@@ -285,7 +289,10 @@ leadsRouter.put('/leads/:id', async (req, res, next) => {
     }
     if ('veiculo_quantidade' in input && input.veiculo_quantidade !== undefined) data.veiculo_quantidade = Number(input.veiculo_quantidade)
     if ('valor_estimado' in input && input.valor_estimado !== undefined) data.valor_estimado = Number(input.valor_estimado)
-    if ('vendedor_id' in input) data.vendedor_id = toBigIntOrNull(input.vendedor_id)
+    if ('vendedor_id' in input) {
+      await exigirUsuarioDoTenant(input.vendedor_id, BigInt(tid(req)))
+      data.vendedor_id = toBigIntOrNull(input.vendedor_id)
+    }
     if ('proxima_acao' in input) data.proxima_acao = input.proxima_acao ? new Date(input.proxima_acao) : null
     if ('estagio' in input) {
       data.status = input.estagio === 'ganho' ? 'convertido' : input.estagio === 'perdido' ? 'descartado' : 'novo'
