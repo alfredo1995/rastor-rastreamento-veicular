@@ -21,7 +21,14 @@ const columns = [
 ]
 
 const formFields = [
-  { key: 'client_id', label: 'ID Cliente', type: 'number', required: true },
+  // Mesmo defeito de Faturas, achado pela guarda no mesmo dia: pedia o id do
+  // cliente, que o painel não mostra em lugar nenhum. Ver Invoices.jsx.
+  {
+    key: 'client_id', label: 'Cliente', type: 'busca', required: true,
+    endpoint: '/clients', optionLabel: 'nome', optionDetail: 'cpf_cnpj',
+    placeholder: 'Digite o nome ou o CPF/CNPJ',
+    vazio: 'Nenhum cliente cadastrado nesta empresa',
+  },
   { key: 'assunto', label: 'Assunto', required: true },
   { key: 'mensagem', label: 'Mensagem', required: true },
   { key: 'prioridade', label: 'Prioridade', type: 'select', options: [

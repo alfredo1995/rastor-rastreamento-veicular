@@ -5,7 +5,7 @@ import { reportarErro } from '../observabilidade/sentry.js'
 import { logger } from '../utils/logger.js'
 import { env } from '../config/env.js'
 import { ipDoCliente } from '../core/ip-do-cliente.js'
-import { ehViolacaoDeUnicidade, ehValorLongoDemais } from '../config/database.js'
+import { ehViolacaoDeUnicidade, ehValorLongoDemais, ehVinculoInexistente, mensagemDeVinculoInexistente } from '../config/database.js'
 import { mensagemDeDuplicado } from '../core/registro-duplicado.js'
 
 /**
@@ -157,6 +157,16 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
         'gravada CIFRADA e ocupa cerca de 35% a mais que o texto digitado. ' +
         'Confira o campo mais longo do formulario.',
     })
+    return
+  }
+
+  // VINCULO PARA REGISTRO QUE NAO EXISTE (P2003).
+  //
+  // Ver `ehVinculoInexistente`. Fica aqui, junto dos outros dois, pelo mesmo
+  // motivo: e o unico ponto por onde todo erro passa, entao vale para rota
+  // nova, importacao em lote e worker sem ninguem lembrar de repetir.
+  if (ehVinculoInexistente(err)) {
+    res.status(422).json({ success: false, message: mensagemDeVinculoInexistente(err) })
     return
   }
 

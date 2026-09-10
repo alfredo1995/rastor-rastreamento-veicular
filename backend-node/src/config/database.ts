@@ -104,6 +104,69 @@ export const ehViolacaoDeUnicidade = (e: unknown): boolean => erroPrismaComCodig
  */
 export const ehValorLongoDemais = (e: unknown): boolean => erroPrismaComCodigo(e, 'P2000')
 
+/**
+ * O banco recusou um VINCULO para registro que nao existe (P2003).
+ *
+ * Achado em 10/09/2026 durante o percurso manual: criar fatura pela tela
+ * informando `ID Cliente = 21` numa empresa que tem ZERO clientes devolveu
+ * 500 com "Estamos passando por uma instabilidade". No log:
+ *
+ *     Foreign key constraint violated: `fk_invoices_client_id (index)`
+ *
+ * A chave estrangeira fez o trabalho dela — barrou uma fatura orfa, que e
+ * exatamente o motivo de ela existir desde a v6.8.15. Quem falhou foi a
+ * mensagem: um erro de PREENCHIMENTO virou "acione o suporte tecnico", e quem
+ * usa fica esperando o sistema voltar de uma falha que nao existe.
+ *
+ * Mesma familia de P2002 e P2000: restricao que a pessoa nao entende bloqueia
+ * sem ensinar.
+ */
+export const ehVinculoInexistente = (e: unknown): boolean => erroPrismaComCodigo(e, 'P2003')
+
+/**
+ * De qual VINCULO o banco reclamou, em português.
+ *
+ * O Prisma entrega o nome da restricao em `meta.field_name`, e o formato
+ * DIFERE por banco — no PostgreSQL veio `fk_invoices_client_id (index)`, e o
+ * MariaDB costuma devolver so a coluna. Por isso a leitura e por SUFIXO
+ * conhecido, e nao por um formato fixo que quebraria ao trocar de banco.
+ *
+ * Sem nome reconhecido, a frase NAO inventa um: diz que ha um vinculo
+ * apontando para registro inexistente e manda conferir os campos de seleção.
+ * Prometer o campo errado e pior que nao prometer nenhum.
+ */
+export function mensagemDeVinculoInexistente(e: unknown): string {
+  const bruto = typeof e === 'object' && e !== null && 'meta' in e
+    ? String((e as { meta?: { field_name?: unknown } }).meta?.field_name ?? '')
+    : ''
+
+  const conhecidos: Array<[string, string]> = [
+    ['client_id', 'o cliente informado nao existe nesta empresa'],
+    ['vehicle_id', 'o veiculo informado nao existe nesta empresa'],
+    ['invoice_id', 'a fatura informada nao existe nesta empresa'],
+    ['device_id', 'o rastreador informado nao existe nesta empresa'],
+    ['chip_id', 'o chip informado nao existe nesta empresa'],
+    ['seller_id', 'o vendedor informado nao existe nesta empresa'],
+    ['installer_id', 'o instalador informado nao existe nesta empresa'],
+    ['installation_point_id', 'o ponto de instalacao informado nao existe nesta empresa'],
+    ['plan_id', 'o plano informado nao existe nesta empresa'],
+    ['template_id', 'o modelo informado nao existe nesta empresa'],
+    ['tenant_id', 'a empresa informada nao existe'],
+  ]
+
+  // Do mais especifico para o mais generico: `installation_point_id` contem
+  // `point_id`, e `invoice_id` nao pode ser confundido com `device_id`.
+  const achado = conhecidos
+    .slice()
+    .sort((a, b) => b[0].length - a[0].length)
+    .find(([coluna]) => bruto.includes(coluna))
+
+  return achado
+    ? `Nao foi possivel salvar: ${achado[1]}. Escolha um registro existente.`
+    : 'Nao foi possivel salvar: um dos vinculos aponta para um registro que nao existe. '
+      + 'Confira os campos de selecao do formulario.'
+}
+
 export async function disconnectPrisma(): Promise<void> {
   try {
     await prisma.$disconnect()

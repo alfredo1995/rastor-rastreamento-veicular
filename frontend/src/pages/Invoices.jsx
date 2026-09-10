@@ -38,7 +38,29 @@ const columns = [
 ]
 
 const formFields = [
-  { key: 'client_id', label: 'ID Cliente', type: 'number', required: true },
+  /**
+   * O CLIENTE SE ESCOLHE PELO NOME, E NÃO PELO ID.
+   *
+   * Era `type: 'number'` com o rótulo "ID Cliente", e o painel **não mostra o
+   * id do cliente em lugar nenhum** — nem na lista de Clientes, nem no
+   * detalhe, nem na exportação. Quem quisesse emitir uma fatura tinha de
+   * adivinhar o número.
+   *
+   * Achado em 10/09/2026, no percurso manual: o dono digitou `21` numa empresa
+   * com ZERO clientes. A chave estrangeira barrou — corretamente, é para isso
+   * que ela existe desde a v6.8.15 — e a resposta foi 500 com "Estamos
+   * passando por uma instabilidade". Um erro de preenchimento mandando acionar
+   * o suporte técnico. (A tradução do P2003 entrou junto, em `error.ts`.)
+   *
+   * O detalhe é o CPF/CNPJ porque nome de cliente repete: dois "JOÃO DA SILVA"
+   * na lista são indistinguíveis, e escolher o errado cobra a pessoa errada.
+   */
+  {
+    key: 'client_id', label: 'Cliente', type: 'busca', required: true,
+    endpoint: '/clients', optionLabel: 'nome', optionDetail: 'cpf_cnpj',
+    placeholder: 'Digite o nome ou o CPF/CNPJ',
+    vazio: 'Nenhum cliente cadastrado nesta empresa',
+  },
   { key: 'valor', label: 'Valor', type: 'number', required: true },
   { key: 'vencimento', label: 'Vencimento', type: 'date', required: true },
   { key: 'provider', label: 'Provider' },

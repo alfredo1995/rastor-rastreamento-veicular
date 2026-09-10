@@ -9,6 +9,7 @@ import StatusFilterCards from './StatusFilterCards'
 import FacetFilters from './FacetFilters'
 import TableScroller from './TableScroller'
 import PageSizeSelect from './PageSizeSelect'
+import SeletorComBusca from './SeletorComBusca'
 import {
   removeAccents,
   formatCpfCnpj,
@@ -255,15 +256,33 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
   useEffect(() => {
     if (!formFields) return
     formFields.forEach(field => {
-      if ((field.type === 'select' || field.type === 'multi-select') && field.endpoint) {
-        api.get(field.endpoint).then(({ data }) => {
-          const items = data.data || data || []
-          const opts = items.map(item => ({
-            value: String(item[field.optionValue || 'id']),
-            label: item[field.optionLabel || 'nome'],
-          }))
-          setDynamicOptions(prev => ({ ...prev, [field.key]: opts }))
-        }).catch(() => {})
+      if ((field.type === 'select' || field.type === 'multi-select' || field.type === 'busca') && field.endpoint) {
+        const paraOpcoes = items => items.map(item => ({
+          value: String(item[field.optionValue || 'id']),
+          label: item[field.optionLabel || 'nome'],
+          // O detalhe desempata homônimo: dois "JOÃO DA SILVA" numa lista são
+          // indistinguíveis sem o CPF ao lado, e escolher o errado numa fatura
+          // cobra a pessoa errada.
+          detalhe: field.optionDetail ? item[field.optionDetail] : undefined,
+        }))
+
+        /*
+          `busca` pagina; `select` não.
+
+          O seletor com busca existe justamente para lista grande, e uma única
+          página traria os 100 primeiros e esconderia o resto — o cliente 101
+          simplesmente não apareceria, sem nada avisar. `carregarTodos` respeita
+          o teto de 100 por página da API: pedir `per_page=500` devolve 422 e
+          deixa o seletor VAZIO, defeito que já impediu vincular veículo a
+          cliente uma vez.
+        */
+        const promessa = field.type === 'busca'
+          ? carregarTodos(field.endpoint).then(paraOpcoes)
+          : api.get(field.endpoint).then(({ data }) => paraOpcoes(data.data || data || []))
+
+        promessa
+          .then(opts => setDynamicOptions(prev => ({ ...prev, [field.key]: opts })))
+          .catch(() => {})
       }
     })
   }, [])
@@ -1054,7 +1073,42 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
                         chega a validar.
                       */}
                       <label>{field.label}{field.required && ' *'}</label>
-                      {field.type === 'select' ? (
+                      {/*
+                        `busca` para lista que não cabe num <select>.
+
+                        Nasceu em 10/09/2026: o formulário de Fatura pedia
+                        `ID Cliente` como NÚMERO, e o painel não mostra o id do
+                        cliente em lugar nenhum — nem na lista, nem no detalhe,
+                        nem na exportação. Quem tentava faturar tinha de
+                        adivinhar; errando, a chave estrangeira barrava e a
+                        resposta era "Estamos passando por uma instabilidade".
+
+                        A peça já existia: `SeletorComBusca`, escrita para a
+                        tela de Ordens de Serviço pelo mesmo motivo (110
+                        clientes e 403 veículos não cabem numa lista rolável).
+                        Aqui ela passa a valer para toda tela montada por
+                        CrudPage.
+                      */}
+                      {field.type === 'busca' ? (
+                        <SeletorComBusca
+                          /* CrudPage fala {value,label}; SeletorComBusca fala
+                             {valor,rotulo}. A tradução mora aqui, num lugar só. */
+                          itens={opcoesDoCampo(field).map(o => ({
+                            valor: o.value, rotulo: o.label, detalhe: o.detalhe,
+                          }))}
+                          valor={formData[field.key] ?? ''}
+                          obrigatorio={field.required}
+                          placeholder={field.placeholder || 'Digite para buscar'}
+                          vazio={field.vazio || 'Nenhum resultado'}
+                          aoEscolher={(v) => {
+                            handleField(field.key, v)
+                            if (field.aoEscolher) {
+                              const extra = field.aoEscolher(v, formData)
+                              if (extra) setFormData(prev => ({ ...prev, ...extra }))
+                            }
+                          }}
+                        />
+                      ) : field.type === 'select' ? (
                         <select
                           value={formData[field.key] || ''}
                           onChange={e => {
