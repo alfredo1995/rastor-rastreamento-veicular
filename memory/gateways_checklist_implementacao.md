@@ -4,6 +4,55 @@ Companheiro de `memory/gateways_de_cobranca_pesquisa_api.md` (a pesquisa) e de
 `services/billing/porta.ts` (o contrato). Este arquivo e o **como fazer**, na
 ordem, medido contra o unico adaptador que existe e roda: o do Asaas.
 
+## Estado em 11/09/2026 — PRONTO, AGUARDANDO O TOKEN
+
+Os adaptadores foram escritos a partir da documentacao em 23/08. O que faltava
+desde entao **nao era codigo de gateway: era como a credencial chega ate ele.**
+Isso fechou hoje.
+
+### O que existe agora (conferido em producao)
+
+- **O painel oferece os cinco.** Ate hoje o `select` trazia tres opcoes escritas
+  a mao, e uma delas (`paytrackmax`) nao existe no registro. Efi, Cora e Inter
+  nao eram escolhiveis por tela nenhuma.
+- **Ha onde digitar a credencial.** Os campos saem de `registro.credenciais` — o
+  mesmo lugar que o adaptador consome — e sao gravados cifrados em
+  `tenant_integrations`, que e a tabela que os quatro leem. Campo fora da
+  declaracao e recusado pelo nome.
+- **A escolha e da EMPRESA**, em Cobrancas (perfil `admin`), e tambem do
+  super_admin em Empresas, para o suporte.
+- **`Testar conexao`** autentica contra o banco sem escrever nada. Exercitado
+  em producao: com gateway escolhido e sem credencial, responde "escolhido, mas
+  sem credencial configurada".
+- **O endereco de webhook aparece pronto para copiar**, por empresa:
+  `https://<APP_URL>/api/webhooks/cobranca/<gateway>/<tenantId>`. Sem ele, quem
+  abre a conta nao tem como saber o que cadastrar no painel do banco — e errar
+  nao produz erro: o pagamento e confirmado la e a fatura fica pendente aqui.
+
+### O que fazer quando o token chegar (por gateway)
+
+1. Cobrancas > Gateway de cobranca > escolher o banco.
+2. Colar a credencial. **Na Efi, por o `-h` na URL** — sem isso a cobranca de
+   teste sai em PRODUCAO, contra cliente de verdade. No Mercado Pago nao ha o
+   que mudar na URL: o que separa teste de producao e o prefixo `TEST-` do
+   token, e nada na tela muda ao troca-lo.
+3. **Salvar** e **Testar conexao**. So depois de passar, emitir.
+4. Copiar o endereco de webhook e cadastra-lo no painel do banco.
+5. Emitir UMA cobranca de teste e conferir a baixa.
+
+### O que so a primeira emissao real responde
+
+Segue valendo a lista abaixo (secao "O que a primeira homologacao tem de
+responder"): nomes de campo, formato do QR Code, se o carne da Efi emite todas
+as parcelas de uma vez. Nenhuma delas se responde lendo documentacao — foi por
+isso que `exercitado` virou campo, e os quatro continuam `false`.
+
+**Ordem por atrito, inalterada:** Efi (homologacao abre sozinha, sem
+certificado) > Mercado Pago (credencial de teste imediata) > Cora e Inter
+(dependem de abrir conta PJ).
+
+---
+
 ## Estado em 23/08/2026 (fechamento)
 
 **57 de 75 itens feitos. Os 18 abertos exigem CONTA — nenhum e codigo.**
