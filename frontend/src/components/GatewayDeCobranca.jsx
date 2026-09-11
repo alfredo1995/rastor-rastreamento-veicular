@@ -35,11 +35,18 @@ import api from '../services/api'
  * certa e errada só apareceria na primeira cobrança de um cliente real.
  */
 
-/** Verde = já cobrou de verdade; laranja = tem código e nunca falou com a API. */
+/**
+ * Verde = já falou com a API de verdade; laranja = tem código e nunca falou.
+ *
+ * Diz "exercitado", e não "em produção": o Mercado Pago foi exercitado em
+ * 11/09/2026 contra a API de TESTE, e chamar isso de produção seria a tela
+ * afirmando mais do que aconteceu. O quanto cada um andou está na `observacao`,
+ * que aparece logo abaixo do seletor.
+ */
 function selo(g) {
   if (!g) return null
   return g.exercitado
-    ? <span className="ios-badge ios-badge-green">em produção</span>
+    ? <span className="ios-badge ios-badge-green">exercitado</span>
     : <span className="ios-badge ios-badge-orange">não homologado</span>
 }
 

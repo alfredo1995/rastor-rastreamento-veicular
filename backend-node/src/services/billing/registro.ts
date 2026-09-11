@@ -181,7 +181,27 @@ export const GATEWAYS: GatewayDoRegistro[] = [
     // Emite por `/v1/payments`, e nao pela Orders API mais nova: o webhook
     // casa `data.id` (id do PAGAMENTO) contra `invoices.provider_id`, e a
     // Orders API devolveria um id de ORDEM. Ver o cabecalho do adaptador.
-    exercitado: false,
+    /**
+     * ─── Passou a `true` em 11/09/2026 ────────────────────────────────
+     *
+     * O contrato deste campo e "vira `true` depois de UMA emissao bem-sucedida
+     * de verdade". Aconteceu, contra a API de teste do Mercado Pago, com o
+     * adaptador de producao e nao com cliente falso:
+     *
+     *   pagador criado .... 3683714940-zsJh8yZaiVz139
+     *   PIX emitido ....... pagamento 1351820089, com copia-e-cola de
+     *                       `br.gov.bcb.pix` e QR de 3.736 bytes
+     *   consulta .......... leu de volta o que acabou de nascer
+     *   webhook ........... `interpretarWebhook` + `resolverWebhook` sobre o
+     *                       corpo real (`action: payment.updated`)
+     *   PAGAMENTO ......... pagamento 1351820189 aprovado no MP e reconhecido
+     *                       como `pago` pelos DOIS caminhos, com a data certa
+     *
+     * O que NAO foi exercitado, e por isso a `observacao` continua existindo:
+     * producao (isto foi sandbox), e a emissao por cartao — que o adaptador
+     * recusa de proposito, porque o token do cartao so nasce no navegador.
+     */
+    exercitado: true,
     // Assinatura existe (`/v1/preapproval`). Carne NAO existe: seriam N
     // cobrancas montadas deste lado, e isso e decisao, nao detalhe do adaptador.
     capacidades: {
@@ -195,7 +215,7 @@ export const GATEWAYS: GatewayDoRegistro[] = [
     // ATENCAO: nao ha host de sandbox. Producao e teste sao a MESMA URL, e o
     // que separa e a credencial (`TEST-...` contra `APP_USR-...`). Nos outros
     // gateways da para ver o ambiente na URL; aqui nao da.
-    observacao: 'Adaptador escrito, ainda não exercitado contra a API real. Atenção: não há host de sandbox — o que separa teste de produção é a credencial (TEST-...), e nada na tela muda ao trocá-la.',
+    observacao: 'Exercitado contra a API de teste em 11/09/2026: PIX emitido com QR Code e pagamento aprovado reconhecido pela consulta e pelo webhook. Ainda não rodou em produção. Atenção: não há host de sandbox — o que separa teste de produção é a credencial (TEST-...), e nada na tela muda ao trocá-la.',
     montar: criarAdaptadorMercadoPago,
   },
   {

@@ -251,10 +251,16 @@ async function verDetalhe(id, setDetalhe, setErro) {
  * Três estados, e não dois.
  *
  * "Tem código" e "esse código já falou com a API" são perguntas diferentes, e
- * a lista as separa: verde é o que roda em produção, laranja é o que está
- * escrito mas ainda não foi exercitado, cinza é o que nem existe. Juntar os
- * dois primeiros faria o operador escolher um gateway não homologado achando
- * que era igual ao Asaas.
+ * a lista as separa: verde é o que já foi exercitado contra a API de verdade,
+ * laranja é o que está escrito e nunca falou com ela, cinza é o que nem
+ * existe. Juntar os dois primeiros faria o operador escolher um gateway não
+ * homologado achando que era igual ao Asaas.
+ *
+ * O verde NÃO quer dizer "em produção", e dizia até 11/09/2026. O Mercado Pago
+ * foi exercitado nesse dia contra a API de TESTE — emissão, consulta, webhook e
+ * pagamento aprovado —, e chamar isso de produção seria a tela afirmando mais
+ * do que aconteceu. Quanto cada um andou está na `observacao`, que aparece
+ * logo abaixo.
  */
 function corDoGateway(g) {
   if (!g.implementado) return 'ios-badge-gray'
@@ -320,7 +326,7 @@ function SituacaoDoGateway({ gateway }) {
         {(gateway.disponiveis ?? []).map((g) => (
           <span
             key={g.chave}
-            title={g.observacao || (g.exercitado ? 'Em produção' : 'Disponível')}
+            title={g.observacao || (g.exercitado ? 'Exercitado contra a API' : 'Disponível')}
             className={`ios-badge ${corDoGateway(g)}`}
           >
             {g.nome}{rotuloDoGateway(g)}

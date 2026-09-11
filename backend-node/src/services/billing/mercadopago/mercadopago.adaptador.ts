@@ -214,6 +214,13 @@ class AdaptadorMercadoPago implements GatewayDeCobranca {
   async garantirPagador(pagador: Pagador): Promise<Resultado<string>> {
     if (!pagador.email) {
       return { ok: false, erro: 'Cliente sem e-mail — o Mercado Pago identifica o pagador por ele.' }
+      // ARMADILHA, medida em 11/09/2026: o MP recusa DOMINIOS que considera
+      // invalidos, e nao so e-mail malformado. `@testuser.com` — o dominio dos
+      // usuarios de teste dele proprio — volta como
+      // `invalid domain user email` na criacao do cliente e como
+      // `Payer email forbidden` na emissao. Sao dois erros diferentes para a
+      // mesma causa, e nenhum deles diz "o dominio". Quem for homologar com
+      // e-mail de teste perde a tarde nisso.
     }
 
     const busca = await this.api.chamar<{ results?: Array<{ id?: string }> }>(
@@ -438,6 +445,23 @@ function pixDoPagamento(p: PagamentoMp): DadosPix | null {
   }
 }
 
+/**
+ * Quando o Mercado Pago aprovou o pagamento.
+ *
+ * Descoberto em 11/09/2026, ao exercitar contra a API de teste: `date_approved`
+ * vem no corpo, e era o MESMO campo que `resolverWebhook` ja lia. Eram duas
+ * leituras da mesma resposta, e so uma sabia a data — a outra devolvia `null`
+ * com o motivo escrito ("quem exercitar preenche aqui").
+ *
+ * Importa no worker `conferir-cobrancas`, que roda todo dia as 07:00 para
+ * recuperar notificacao perdida: sem a data, quem grava cai no relogio do
+ * momento, e um pagamento de sexta entra como de hoje. No dia 1o do mes isso
+ * joga a receita para o mes errado.
+ */
+function dataDeAprovacao(p: PagamentoMp): Date | null {
+  return p.date_approved ? new Date(p.date_approved) : null
+}
+
 function montarCobranca(p: PagamentoMp, meioPedido: MeioDePagamento): CobrancaNoGateway {
   return {
     id: String(p.id),
@@ -446,11 +470,8 @@ function montarCobranca(p: PagamentoMp, meioPedido: MeioDePagamento): CobrancaNo
     valor: Number(p.transaction_amount ?? 0),
     // O MP devolve ISO com fuso; a porta quer so o dia.
     vencimento: p.date_of_expiration?.slice(0, 10) ?? null,
-    // `null` de proposito: este adaptador esta `exercitado: false` no registro
-    // — nunca falou com a API real, e inventar o nome do campo de data a
-    // partir da documentacao produziria uma data errada, que e pior que data
-    // nenhuma. Quem exercitar preenche aqui.
-    pagoEm: null,
+    // Ver `dataDeAprovacao`: exercitar contra a API real mostrou o campo.
+    pagoEm: dataDeAprovacao(p),
     ...linksDoPagamento(p),
     linhaDigitavel: p.barcode?.content ?? null,
     pix: pixDoPagamento(p),

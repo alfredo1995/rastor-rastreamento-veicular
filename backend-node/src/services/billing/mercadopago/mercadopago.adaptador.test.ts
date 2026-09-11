@@ -86,6 +86,37 @@ describe('Mercado Pago — status', () => {
   })
 })
 
+describe('Mercado Pago — data do pagamento', () => {
+  /**
+   * A consulta devolvia `pagoEm: null` FIXO, com o motivo escrito: o adaptador
+   * nunca tinha falado com a API, e inventar o nome do campo produziria data
+   * errada. Exercitar contra a API de teste em 11/09/2026 mostrou que o campo
+   * e `date_approved`, e que `resolverWebhook` ja o lia — eram duas leituras da
+   * mesma resposta, e so uma sabia a data.
+   *
+   * Onde isso custa: `conferir-cobrancas` roda todo dia as 07:00 justamente
+   * para recuperar notificacao perdida, e ali o pagamento pode ter acontecido
+   * dias antes. Sem a data, quem grava cai no relogio do momento e a receita
+   * entra no mes errado.
+   */
+  it('a consulta traz a data que o Mercado Pago informou, e nao a de hoje', async () => {
+    const { api } = mpFalso({
+      'GET /v1/payments': {
+        id: 1, status: 'approved', transaction_amount: 10,
+        date_approved: '2026-09-11T10:30:40.762-04:00',
+      },
+    })
+    const r = await adaptadorMercadoPagoCom(api).consultarCobranca('1')
+    expect(r.ok && r.dados.pagoEm?.toISOString()).toBe('2026-09-11T14:30:40.762Z')
+  })
+
+  it('cobranca ainda nao paga nao ganha data', async () => {
+    const { api } = mpFalso({ 'GET /v1/payments': { id: 1, status: 'pending', transaction_amount: 10 } })
+    const r = await adaptadorMercadoPagoCom(api).consultarCobranca('1')
+    expect(r.ok && r.dados.pagoEm).toBeNull()
+  })
+})
+
 describe('Mercado Pago — vencimento', () => {
   /**
    * Duas armadilhas de fuso numa linha so. Meia-noite faria o boleto vencer
