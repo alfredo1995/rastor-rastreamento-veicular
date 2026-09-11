@@ -4,6 +4,40 @@ Companheiro de `memory/gateways_de_cobranca_pesquisa_api.md` (a pesquisa) e de
 `services/billing/porta.ts` (o contrato). Este arquivo e o **como fazer**, na
 ordem, medido contra o unico adaptador que existe e roda: o do Asaas.
 
+## Mercado Pago: EXERCITADO em 11/09/2026
+
+Primeiro dos quatro a falar com a API de verdade. Rodado com o adaptador de
+PRODUCAO sobre a API de teste, sem banco e sem painel:
+
+    conexao ....... 20 meios de pagamento habilitados
+    pagador ....... 3683714940-zsJh8yZaiVz139
+    PIX emitido ... pagamento 1351820089, copia-e-cola e QR de 3.736 bytes
+    consulta ...... leu de volta o que acabou de nascer
+    webhook ....... interpretar + resolver sobre o corpo real
+    PAGAMENTO ..... 1351820189 aprovado no MP, lido como `pago` pelos dois
+                    caminhos (consulta diaria e webhook), com a data certa
+
+### O que so o exercicio achou
+
+1. **`pagoEm` estava fixo em `null` na consulta.** O campo e `date_approved`, e
+   `resolverWebhook` JA o lia — duas leituras da mesma resposta, e so uma sabia
+   a data. Corrigido, com guarda propria.
+2. **O MP recusa DOMINIOS de e-mail.** `@testuser.com`, o dominio dos usuarios
+   de teste dele proprio, volta como `invalid domain user email` na criacao do
+   cliente e `Payer email forbidden` na emissao — dois erros diferentes para a
+   mesma causa, nenhum deles citando o dominio.
+3. **PIX em sandbox nao se aprova por API.** Quem paga e uma pessoa no app do
+   banco. Para ter um pagamento APROVADO e provar a leitura, o caminho e o
+   cartao de teste do proprio MP (nome do portador `APRO`).
+
+### O que continua nao provado no Mercado Pago
+
+- **producao** — isto foi sandbox;
+- **cartao** — o adaptador recusa de proposito: o token so nasce no navegador;
+- **carne** — nao existe no MP, e esta declarado `false`.
+
+---
+
 ## Estado em 11/09/2026 — PRONTO, AGUARDANDO O TOKEN
 
 Os adaptadores foram escritos a partir da documentacao em 23/08. O que faltava

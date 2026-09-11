@@ -85,6 +85,46 @@ Nenhum dos quatro cobra mensalidade nem setup; o custo e por transacao.
 O barato de ENTRAR (Efi, MP: conta em minutos) e o caro de OPERAR; o caro de
 entrar (Cora, Inter: conta PJ) e o barato de operar.
 
+## ADENDO — o Mercado Pago foi exercitado no mesmo dia
+
+O dono trouxe a credencial de teste e pediu para provar emissao E pagamento.
+Feito, com o adaptador de PRODUCAO contra a API de teste (sobre
+`adaptadorMercadoPagoCom`, sem banco e sem painel):
+
+    PIX emitido ... pagamento 1351820089, copia-e-cola e QR de 3.736 bytes
+    PAGAMENTO ..... 1351820189 aprovado no MP, lido como `pago` pelos dois
+                    caminhos (consulta diaria e webhook), com a data certa
+
+**`exercitado` do Mercado Pago virou `true`** — o primeiro dos quatro.
+
+### Tres coisas que so o exercicio ensinou
+
+1. **`pagoEm` estava fixo em `null` na consulta**, com o motivo escrito ("quem
+   exercitar preenche aqui"). O campo e `date_approved`, e `resolverWebhook` JA
+   o lia: duas leituras da mesma resposta, e so uma sabia a data. Custa no
+   worker das 07:00, que existe para recuperar notificacao perdida — ali o
+   pagamento pode ter sido dias antes.
+2. **O MP recusa DOMINIOS de e-mail**, e nao so e-mail malformado.
+   `@testuser.com` volta como `invalid domain user email` num endpoint e
+   `Payer email forbidden` no outro. Nenhum dos dois diz "o dominio".
+3. **PIX em sandbox nao se aprova por API** — quem paga e uma pessoa no app do
+   banco. Para ter pagamento aprovado, o caminho e o cartao de teste do proprio
+   MP, com o nome do portador `APRO`.
+
+### E o selo verde deixou de dizer "em producao"
+
+Ele dizia isso desde que o campo nasceu, quando so o Asaas era verde. Com o MP
+exercitado em SANDBOX, a tela estaria afirmando mais do que aconteceu. Passou a
+dizer "exercitado", e o quanto cada um andou fica na `observacao`.
+
+### O erro que eu cometi no caminho
+
+Meu primeiro script de prova leu `c.chargeId`, e o campo se chama `id`. Ele
+imprimiu "cobranca criada: undefined" e eu quase registrei como defeito do
+adaptador — que estava certo. O `tsx` nao checa tipos, entao o campo inexistente
+passou; `tsc` teria reprovado. **Script de investigacao tambem precisa compilar**
+antes de virar diagnostico.
+
 ## O que falta, e nao e codigo
 
 **Nenhum dos quatro falou com a API de verdade** — `exercitado: false` nos
