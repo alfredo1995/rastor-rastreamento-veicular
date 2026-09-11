@@ -33,7 +33,7 @@ import {
 } from '../porta.js'
 import { MercadoPagoCliente, type ConfigMercadoPago } from './mercadopago-cliente.js'
 import { carregarConfigMercadoPago } from './mercadopago-config.js'
-import { urlPublica } from '../../../core/url-publica.js'
+import { urlPublica, urlDeWebhookDeCobranca } from '../../../core/url-publica.js'
 
 const CAPACIDADES: Capacidades = {
   boleto: true, pix: true, cartao: true, assinatura: true,
@@ -230,7 +230,15 @@ class AdaptadorMercadoPago implements GatewayDeCobranca {
   readonly nome = 'Mercado Pago'
   readonly capacidades = CAPACIDADES
 
-  constructor(private readonly api: MercadoPagoCliente) {}
+  /**
+   * `tenantId` existe para o AVISO DE PAGAMENTO, e nao para cobrar.
+   *
+   * Ver `notificationUrl` abaixo: o endereco do webhook carrega o id da
+   * empresa, porque o corpo da notificacao nao diz de quem e a credencial.
+   * Fica opcional para o teste poder montar o adaptador sobre um cliente falso
+   * sem inventar empresa — e sem empresa a cobranca sai igual, so sem o aviso.
+   */
+  constructor(private readonly api: MercadoPagoCliente, private readonly tenantId?: bigint) {}
 
   // ── Pagador ─────────────────────────────────────────────────
 
@@ -313,6 +321,7 @@ class AdaptadorMercadoPago implements GatewayDeCobranca {
       date_of_expiration: vencimentoParaMp(pedido.vencimento),
       external_reference: pedido.referenciaExterna,
       payer: corpoDoPagador(pedido.pagador),
+      ...notificationUrl(this.tenantId),
     }
 
     const r = await this.api.chamar<PagamentoMp>('POST', '/v1/payments', corpo, pedido.referenciaExterna)
@@ -524,16 +533,43 @@ function montarCobranca(p: PagamentoMp, meioPedido: MeioDePagamento): CobrancaNo
   }
 }
 
+/**
+ * Cada cobranca leva o endereco para onde o aviso de pagamento deve vir.
+ *
+ * ─── Por que a cobranca carrega o proprio aviso ───────────────────────
+ *
+ * O Mercado Pago tem DOIS caminhos para notificar: o webhook cadastrado no
+ * painel dele (que vale para a conta inteira) e o `notification_url` que vai
+ * em cada pagamento. O primeiro depende de alguem ter cadastrado o endereco
+ * certo la — e errar isso **nao produz erro nenhum**: o cliente paga, a
+ * notificacao nao chega, a fatura fica pendente para sempre e a regua continua
+ * cobrando quem ja pagou. Foi o que aconteceu com o Asaas em 28/08/2026, sem
+ * sintoma por dois dias.
+ *
+ * Indo na cobranca, o aviso nao depende de configuracao nenhuma: a cobranca
+ * que o RASTOR criou sabe para onde avisar. Os dois caminhos convivem — se a
+ * empresa tambem cadastrar o webhook no painel, a notificacao chega pelos dois
+ * e o tratador e idempotente (ele consulta o gateway e so escreve quando o
+ * estado MUDOU).
+ *
+ * O id da empresa vai no endereco porque o corpo da notificacao nao diz de
+ * quem e a credencial — ver `urlDeWebhookDeCobranca`.
+ */
+function notificationUrl(tenantId?: bigint): { notification_url?: string } {
+  if (tenantId === undefined) return {}
+  return { notification_url: urlDeWebhookDeCobranca('mercadopago', tenantId) }
+}
+
 /** Monta o adaptador com a credencial DA EMPRESA. `null` quando nao configurou. */
 export async function criarAdaptadorMercadoPago(tenantId: bigint): Promise<GatewayDeCobranca | null> {
   const cfg = await carregarConfigMercadoPago(tenantId)
   if (!cfg) return null
-  return new AdaptadorMercadoPago(new MercadoPagoCliente(cfg))
+  return new AdaptadorMercadoPago(new MercadoPagoCliente(cfg), tenantId)
 }
 
 /** Exportado para teste: permite montar o adaptador sobre um cliente falso. */
-export function adaptadorMercadoPagoCom(api: MercadoPagoCliente): GatewayDeCobranca {
-  return new AdaptadorMercadoPago(api)
+export function adaptadorMercadoPagoCom(api: MercadoPagoCliente, tenantId?: bigint): GatewayDeCobranca {
+  return new AdaptadorMercadoPago(api, tenantId)
 }
 
 export { type ConfigMercadoPago }

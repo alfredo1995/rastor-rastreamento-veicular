@@ -340,6 +340,42 @@ describe('Mercado Pago — pagador', () => {
   })
 })
 
+describe('Mercado Pago — aviso de pagamento', () => {
+  /**
+   * A cobranca leva o endereco do aviso, para nao depender do painel do MP.
+   *
+   * Webhook so no painel do gateway e configuracao que, errada, nao produz
+   * erro: o cliente paga, a notificacao vai para um 404 e a fatura fica
+   * pendente para sempre — com a regua cobrando quem ja pagou. Aconteceu com o
+   * Asaas em 28/08/2026 e passou dois dias sem sintoma.
+   */
+  it('manda o `notification_url` da empresa na cobrança', async () => {
+    const { api, chamadas } = mpFalso({ 'POST /v1/payments': { id: 1, status: 'pending' } })
+    await adaptadorMercadoPagoCom(api, 5n).criarCobranca(PEDIDO, 'cli-1')
+
+    const corpo = chamadas[0].corpo as Record<string, unknown>
+    // O dominio sai de `APP_URL` e muda por instalacao — cravar um aqui seria
+    // o mesmo dominio fixo que a guarda de portabilidade existe para pegar. O
+    // que este teste afirma e o CAMINHO: gateway certo, empresa certa.
+    const aviso = String(corpo.notification_url)
+    expect(aviso.startsWith('http')).toBe(true)
+    expect(aviso.endsWith('/api/webhooks/cobranca/mercadopago/5')).toBe(true)
+  })
+
+  /**
+   * Sem empresa nao ha para onde avisar, e mandar um endereco sem o id faria o
+   * tratador nao saber de qual credencial e a notificacao. A cobranca sai
+   * igual — o campo simplesmente nao vai.
+   */
+  it('sem empresa, a cobrança sai sem o campo em vez de sair com endereço quebrado', async () => {
+    const { api, chamadas } = mpFalso({ 'POST /v1/payments': { id: 1, status: 'pending' } })
+    const r = await adaptadorMercadoPagoCom(api).criarCobranca(PEDIDO, 'cli-1')
+
+    expect(r.ok).toBe(true)
+    expect(chamadas[0].corpo).not.toHaveProperty('notification_url')
+  })
+})
+
 describe('Mercado Pago — webhook', () => {
   /**
    * O corpo e `{ action, data: { id } }` — sem status e sem valor. Dizer
