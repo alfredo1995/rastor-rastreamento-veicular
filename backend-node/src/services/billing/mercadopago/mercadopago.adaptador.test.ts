@@ -340,6 +340,46 @@ describe('Mercado Pago — pagador', () => {
   })
 })
 
+describe('Mercado Pago — o endereço que o boleto exige', () => {
+  /**
+   * O Mercado Pago exige os SEIS campos do endereco para boleto registrado, e
+   * a recusa dele lista os seis sempre — faltando um ou faltando todos. Quem
+   * le nao descobre qual falta, e por isso a conferencia e daqui.
+   *
+   * Medido em 11/09/2026 emitindo para um cliente real de teste sem numero:
+   * a conferencia deixou passar e o MP respondeu a lista inteira.
+   */
+  const OBRIGATORIOS: Array<[keyof typeof COMPLETO, string]> = [
+    ['cep', 'CEP'],
+    ['endereco', 'endereço'],
+    ['numero', 'número do endereço'],
+    ['bairro', 'bairro'],
+    ['cidade', 'cidade'],
+    ['uf', 'UF'],
+  ]
+
+  for (const [campo, rotulo] of OBRIGATORIOS) {
+    it(`recusa boleto sem ${rotulo}, dizendo o nome do campo`, async () => {
+      const { api, chamadas } = mpFalso({ 'POST /v1/payments': { id: 1, status: 'pending' } })
+      const r = await adaptadorMercadoPagoCom(api).criarCobranca(
+        { ...PEDIDO, meio: 'boleto', pagador: { ...COMPLETO, [campo]: null } }, 'cli-1')
+
+      expect(r.ok).toBe(false)
+      expect(!r.ok && r.erro).toContain(rotulo)
+      expect(chamadas.length, 'nem chega a chamar o gateway').toBe(0)
+    })
+  }
+
+  /** PIX nao imprime boleto nenhum: exigir endereco ali barraria cobranca que sai. */
+  it('PIX não exige endereço', async () => {
+    const { api } = mpFalso({ 'POST /v1/payments': { id: 1, status: 'pending' } })
+    const r = await adaptadorMercadoPagoCom(api).criarCobranca(
+      { ...PEDIDO, meio: 'pix', pagador: { ...COMPLETO, cep: null, endereco: null, numero: null, bairro: null } },
+      'cli-1')
+    expect(r.ok).toBe(true)
+  })
+})
+
 describe('Mercado Pago — aviso de pagamento', () => {
   /**
    * A cobranca leva o endereco do aviso, para nao depender do painel do MP.

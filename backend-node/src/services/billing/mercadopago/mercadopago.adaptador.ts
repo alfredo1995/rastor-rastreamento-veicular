@@ -113,21 +113,40 @@ function vencimentoParaMp(d: Date): string {
  * O pagador como o Mercado Pago exige — que e MAIS que os outros gateways.
  *
  * Boleto no Mercado Pago exige `first_name`, `last_name`, `identification` e
- * `address` com CEP. Na porta esses campos sao OPCIONAIS, porque Asaas e Efi
+ * `address` COMPLETO. Na porta esses campos sao OPCIONAIS, porque Asaas e Efi
  * se viram sem eles. Recusar aqui, dizendo qual campo falta, e melhor que
  * deixar o Mercado Pago responder 400 com mensagem generica.
+ *
+ * ─── A lista estava incompleta, e isso anulava a defesa (11/09/2026) ──
+ *
+ * Faltavam NUMERO e BAIRRO. Emitindo boleto para um cliente sem numero, esta
+ * conferencia dizia que estava tudo certo e o Mercado Pago respondia:
+ *
+ *     To generate a registered boleto the following parameters are required:
+ *     payer.address.zip_code , payer.address.street_name ,
+ *     payer.address.street_number , payer.address.neighborhood , ...
+ *
+ * Ele lista os SEIS campos sempre, faltando um ou faltando todos — entao a
+ * mensagem nao diz qual falta, que e exatamente o que esta funcao existe para
+ * dizer. Uma guarda que cobre cinco dos seis campos nao cobre 83%: ela cobre
+ * zero, porque quem passa por ela continua batendo no mesmo 400 ilegivel.
  */
+const EXIGIDOS_NO_BOLETO: Array<[(p: Pagador) => boolean, string]> = [
+  [(p) => !p.nome?.trim(), 'nome'],
+  [(p) => !so(p.cep), 'CEP'],
+  [(p) => !p.endereco, 'endereço'],
+  [(p) => !p.numero, 'número do endereço'],
+  [(p) => !p.bairro, 'bairro'],
+  [(p) => !p.cidade, 'cidade'],
+  [(p) => !p.uf, 'UF'],
+]
+
 function faltaNoPagador(pagador: Pagador, meio: MeioDePagamento): string | null {
   if (!so(pagador.documento)) return 'CPF/CNPJ'
   if (!pagador.email) return 'e-mail'
   // PIX se contenta com muito menos: nao ha impressao de boleto envolvida.
   if (meio === 'pix') return null
-  if (!pagador.nome?.trim()) return 'nome'
-  if (!so(pagador.cep)) return 'CEP'
-  if (!pagador.endereco) return 'endereço'
-  if (!pagador.cidade) return 'cidade'
-  if (!pagador.uf) return 'UF'
-  return null
+  return EXIGIDOS_NO_BOLETO.find(([falta]) => falta(pagador))?.[1] ?? null
 }
 
 /**
