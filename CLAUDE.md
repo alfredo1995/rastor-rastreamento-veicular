@@ -441,6 +441,95 @@ exercitariam a mesma tela tres vezes.
 
 ## Historico de Versoes
 
+### v6.8.48 (2026-09-11) - O Mercado Pago inteiro pelo painel, e o acento que derrubava a cobranca
+
+De manha o adaptador foi exercitado por SCRIPT. A tarde, pelo SISTEMA: a
+credencial gravada pela tela, a cobranca emitida a partir de uma fatura do
+banco, e o gateway avisando de volta. Na empresa **5 (Frota Segura,
+ficticia)**, pela regra de nunca testar com cliente real.
+
+**O QUE FICOU PROVADO EM PRODUCAO**
+
+    credencial .... gravada por Cobrancas > Gateway, cifrada
+    conexao ....... OK (teste) — 20 meios de pagamento habilitados
+    PIX ........... fatura 6 — pagamento 1351821151, QR de 3.744 bytes,
+                    copia-e-cola gravado, e-mail enviado ao cliente
+    boleto ........ fatura 7 — pagamento 1328151632, linha digitavel gravada
+    WEBHOOK ....... o PROPRIO Mercado Pago chamou o RASTOR (User-Agent
+                    `MercadoPago WebHook v1.0 payment`, IP 54.88.218.97, com
+                    x-signature); consultamos, e a fatura mudou em <10s
+
+**1. O ACENTO NO NOME DERRUBAVA A EMISSAO, E A TELA NAO DIZIA NADA**
+
+- A primeira emissao respondeu `HTTP 400 - invalid parameters` e parou ali.
+  Quem recusa e `POST /v1/customers`, com `cause: [{ code: 108, description:
+  'the last_name is invalid' }]`. Medido caso a caso contra a API:
+
+      JOSÉ / André Gonçalves   acento        RECUSADO
+      TESTE 10/09/2026         digito, barra RECUSADO
+      3 IRMAOS LTDA            digito        RECUSADO
+      SILVA JR. / J PERES & CIA ponto, &     RECUSADO
+      MARIA D'ARC / TESTE-SILVA              aceitos
+
+- **O acento e o que custa caro**: metade dos nomes brasileiros tem um. Em
+  producao, cobrar um cliente chamado Jose falharia com uma mensagem que nao
+  cita nome, campo nem caractere. O acento e TIRADO (`JOSÉ` -> `JOSE`): quem
+  paga reconhece o proprio nome sem acento, e nao reconhece cobranca que nao
+  existe. A mesma grafia vai para o cadastro e para o `payer` do pagamento.
+
+**2. A LISTA DE CAUSAS ERA JOGADA FORA**
+
+- `motivoDaFalha` ficava com `message` — a unica parte da resposta que nao
+  informa nada — e descartava `cause[]`, que diz o campo e o motivo. Agora as
+  duas saem juntas. Vale para o Asaas tambem, cujo `errors[]` caia no JSON cru.
+
+**3. A CONFERENCIA DE ENDERECO COBRIA 5 DOS 6 CAMPOS DO BOLETO**
+
+- Faltavam numero e bairro. E o Mercado Pago **lista os seis sempre**, faltando
+  um ou faltando todos — entao a recusa dele nao diz qual falta, que e
+  exatamente o que a conferencia existe para dizer. Guarda que cobre cinco de
+  seis nao cobre 83%: cobre ZERO. Os seis viraram lista, e a lista mantem a
+  funcao dentro do teto de complexidade em vez de o teto de lint subir.
+
+**4. A COBRANCA PASSOU A CARREGAR O ENDERECO DO PROPRIO AVISO**
+
+- O webhook dependia de alguem cadastrar o endereco no painel do MP, e errar
+  isso **nao produz erro nenhum**: o cliente paga, a fatura fica pendente e a
+  regua cobra quem ja pagou — foi o incidente do Asaas em 28/08. Agora cada
+  cobranca vai com `notification_url`. Os dois caminhos convivem: o tratador
+  consulta o gateway e so escreve quando o estado MUDOU.
+- O painel de desenvolvedor do MP exige segundo fator para cadastrar webhook, e
+  senha nao se digita por automacao — o `notification_url` resolveu sem isso, e
+  a prova e que o MP chamou de verdade.
+
+**5. SALVAR O GATEWAY NAO CONTAVA PARA O RESTO DA TELA**
+
+- O quadro dizia "Gateway salvo e credencial gravada" e, dez centimetros acima,
+  a faixa continuava dizendo "Sem gateway de pagamento". As faturas seguiam sem
+  botao de emitir. Quem salvou le a contradicao e conclui que nao salvou — e a
+  saida (recarregar a pagina) ninguem adivinha.
+
+**MEDIDAS QUE VALEM PARA A PROXIMA HOMOLOGACAO**
+
+- **O PIX do sandbox caiu no meio do percurso**: passou a responder `500 fill
+  and validate error list: communication_error : 400` para qualquer pagador,
+  inclusive com o corpo que funcionara minutos antes. Boleto seguiu emitindo. E
+  do lado deles.
+- **Sandbox nao deixa pagar** (nem PIX nem boleto): o ciclo com pagamento
+  APROVADO continua provado so por API, com cartao de teste `APRO`.
+
+**VERIFICACAO**
+
+- `tsc --noEmit` limpo. Lint do backend **0 erros, 206 avisos — no teto, sem
+  subir o teto**; lint do painel em 35, o mesmo do HEAD.
+- Guardas novas exercitadas contra o defeito replantado: nome (10 reprovam),
+  endereco do boleto (2), `notification_url` (1). Os que continuam passando sao
+  os que existem para a correcao nao virar excesso — hifen e apostrofo
+  preservados, PIX sem endereco, causa igual ao generico.
+- `services` 13 arquivos/188 testes e as guardas de gateway/portabilidade/rotas
+  verdes. As suites de `src/config` que leem BANCO nao rodaram (nao ha
+  PostgreSQL local) — as de texto, sim.
+
 ### v6.8.47 (2026-09-11) - O painel oferecia tres gateways, e um deles nao existe
 
 **O SELECT ESCRITO A MAO DIVERGIU NOS DOIS SENTIDOS**

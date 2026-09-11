@@ -215,7 +215,7 @@ export const GATEWAYS: GatewayDoRegistro[] = [
     // ATENCAO: nao ha host de sandbox. Producao e teste sao a MESMA URL, e o
     // que separa e a credencial (`TEST-...` contra `APP_USR-...`). Nos outros
     // gateways da para ver o ambiente na URL; aqui nao da.
-    observacao: 'Exercitado contra a API de teste em 11/09/2026: PIX emitido com QR Code e pagamento aprovado reconhecido pela consulta e pelo webhook. Ainda não rodou em produção. Atenção: não há host de sandbox — o que separa teste de produção é a credencial (TEST-...), e nada na tela muda ao trocá-la.',
+    observacao: 'Exercitado contra a API de teste em 11/09/2026, pelo painel: credencial gravada, PIX e boleto emitidos, e o próprio Mercado Pago chamou o webhook do RASTOR, que deu baixa. Pagamento APROVADO só foi lido em teste de API (o sandbox não deixa pagar PIX nem boleto). Ainda não rodou em produção. Atenção: não há host de sandbox — o que separa teste de produção é a credencial (TEST-...), e nada na tela muda ao trocá-la.',
     montar: criarAdaptadorMercadoPago,
   },
   {

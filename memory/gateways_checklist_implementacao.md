@@ -4,7 +4,60 @@ Companheiro de `memory/gateways_de_cobranca_pesquisa_api.md` (a pesquisa) e de
 `services/billing/porta.ts` (o contrato). Este arquivo e o **como fazer**, na
 ordem, medido contra o unico adaptador que existe e roda: o do Asaas.
 
-## Mercado Pago: EXERCITADO em 11/09/2026
+## Mercado Pago: EXERCITADO PELO PAINEL em 11/09/2026 (tarde)
+
+O primeiro gateway a percorrer o caminho inteiro **pelo sistema**, e nao por
+script: credencial gravada pela tela, cobranca emitida a partir de uma fatura
+do banco, e o proprio Mercado Pago chamando o RASTOR de volta.
+
+    credencial .... gravada por Cobrancas > Gateway, cifrada em
+                    tenant_integrations (empresa 5, de teste)
+    conexao ....... "OK (teste) — 20 meios de pagamento habilitados"
+    PIX ........... fatura 6: pagamento 1351821151, QR de 3.744 bytes,
+                    copia-e-cola gravado, e-mail enviado ao cliente
+    boleto ........ fatura 7: pagamento 1328151632, linha digitavel gravada
+    WEBHOOK ....... cancelada a cobranca no MP, ele chamou
+                    POST /api/webhooks/cobranca/mercadopago/5 sozinho
+                    (User-Agent `MercadoPago WebHook v1.0 payment`, IP
+                    54.88.218.97, com x-signature), o RASTOR consultou e a
+                    fatura virou `cancelado` em menos de 10 segundos
+
+### Os quatro defeitos que so este percurso achou
+
+1. **Acento no nome derrubava a emissao.** `POST /v1/customers` recusa acento,
+   digito, ponto, barra e e-comercial em `first_name`/`last_name` — `JOSÉ` e
+   recusado. A tela dizia so `HTTP 400 - invalid parameters`.
+2. **A lista de causas era jogada fora.** O motivo vinha em `cause[]` e o
+   sistema mostrava so o `message` generico. Vale tambem para o Asaas
+   (`errors[]`).
+3. **A conferencia de endereco cobria 5 dos 6 campos** que o boleto exige
+   (faltavam numero e bairro) — e o MP lista os seis sempre, entao a recusa
+   dele nao diz qual falta.
+4. **Salvar o gateway nao atualizava a tela em volta** — a faixa continuava
+   dizendo "sem gateway" e as faturas ficavam sem botao de emitir.
+
+### Duas medidas que valem para quem for homologar
+
+- **PIX do sandbox caiu no meio do percurso**: `POST /v1/payments` com
+  `payment_method_id: pix` passou a responder `500 fill and validate error
+  list: communication_error : 400` para QUALQUER pagador, inclusive com o corpo
+  que tinha funcionado minutos antes. Boleto continuou emitindo normalmente.
+  E do lado deles.
+- **O `notification_url` por cobranca funciona** e dispensa cadastrar webhook
+  no painel do MP (o painel de desenvolvedor exige re-autenticacao com segundo
+  fator, que ninguem automatiza).
+
+### O que continua nao provado
+
+- **producao** — tudo isto foi com credencial `TEST-`;
+- **pagamento APROVADO pelo ciclo completo** — o sandbox nao deixa pagar PIX
+  nem boleto; a leitura de `approved` foi provada por API (cartao de teste
+  `APRO`) e nao pelo webhook;
+- **cartao** e **carne**, pelos motivos ja registrados abaixo.
+
+---
+
+## Mercado Pago: EXERCITADO em 11/09/2026 (manha, por script)
 
 Primeiro dos quatro a falar com a API de verdade. Rodado com o adaptador de
 PRODUCAO sobre a API de teste, sem banco e sem painel:

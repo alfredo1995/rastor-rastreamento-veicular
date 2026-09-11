@@ -4,7 +4,86 @@ description: Estado da conversa, mudancas recentes, proximos passos pendentes. A
 type: project
 ---
 
-# Sessao 2026-09-11 - o painel oferecia tres gateways, e um deles nao existe
+# Sessao 2026-09-11 (tarde) - o Mercado Pago inteiro pelo painel, e o acento que derrubava a cobranca
+
+Pedido: o dono trouxe de novo a credencial de teste do Mercado Pago. O que
+faltava nao era o adaptador (provado de manha, por script): era o caminho que
+uma pessoa percorre — gravar a credencial pela tela, emitir a partir de uma
+fatura do banco, e o gateway avisar de volta.
+
+Feito na empresa **5 (Frota Segura, ficticia)**, seguindo
+[[nunca-testar-com-cliente-real]].
+
+## O que ficou provado, em producao
+
+    credencial .... gravada por Cobrancas > Gateway (cifrada)
+    conexao ....... OK (teste) — 20 meios habilitados
+    PIX ........... fatura 6 — QR de 3.744 bytes, copia-e-cola, e-mail ao cliente
+    boleto ........ fatura 7 — linha digitavel gravada
+    WEBHOOK ....... o proprio MP chamou o RASTOR (User-Agent `MercadoPago
+                    WebHook v1.0 payment`, IP 54.88.218.97) e a fatura mudou
+                    sozinha em menos de 10 segundos
+
+## Os quatro defeitos, e o que eles tem em comum
+
+Nenhum apareceria sem CLICAR, e tres deles sao a mesma familia: **a defesa
+existe e nao alcanca**.
+
+1. **O acento no nome derrubava a emissao.** `POST /v1/customers` do MP recusa
+   acento, digito, ponto, barra e e-comercial — `JOSÉ` e recusado, e metade dos
+   clientes brasileiros tem acento no nome. Em producao isso seria "a cobranca
+   de fulano nao sai e ninguem sabe por que". Medido caso a caso contra a API,
+   e nao lido: hifen e apostrofo passam.
+
+2. **A lista de causas era jogada fora.** O MP devolve `message: "invalid
+   parameters"` (que nao informa nada) e `cause: [{ description }]` (que diz
+   tudo). `motivoDaFalha` ficava so com o primeiro. Vale para o Asaas tambem,
+   cujo `errors[]` caia no JSON cru.
+
+3. **A conferencia de endereco cobria 5 dos 6 campos do boleto.** Faltavam
+   numero e bairro — e como o MP lista os seis sempre, a recusa dele nao diz
+   qual falta, que e exatamente o que a conferencia existe para dizer. Guarda
+   que cobre 5 de 6 nao cobre 83%: cobre zero.
+
+4. **Salvar o gateway nao contava para o resto da tela.** O quadro dizia
+   "gateway salvo" e a faixa acima continuava dizendo "sem gateway"; as faturas
+   ficavam sem botao de emitir ate alguem recarregar a pagina.
+
+## A decisao nova: a cobranca carrega o endereco do proprio aviso
+
+O webhook do MP dependia de alguem cadastrar o endereco no painel DELES — e
+errar isso nao produz erro nenhum (o pagamento e confirmado no banco, a fatura
+fica pendente, a regua cobra quem ja pagou). Agora cada cobranca vai com
+`notification_url`. Os dois caminhos convivem; o tratador consulta o gateway e
+so escreve quando o estado mudou.
+
+**Nao cadastrei o webhook no painel do Mercado Pago**, apesar de autorizado: o
+painel de desenvolvedor pediu segundo fator (senha/SMS/QR), e senha nao se
+digita por mim. O `notification_url` resolveu sem depender disso — e a prova e
+que o MP chamou de verdade.
+
+## Medidas que valem para a proxima homologacao
+
+- **O PIX do sandbox caiu no meio do percurso**: passou a responder `500 fill
+  and validate error list: communication_error : 400` para qualquer pagador,
+  inclusive com o corpo que tinha funcionado minutos antes. Boleto seguiu
+  normal. E do lado deles — nao adianta procurar no nosso codigo.
+- **Sandbox nao deixa pagar**, nem PIX nem boleto. Por isso o ciclo com
+  pagamento APROVADO continua provado so por API (cartao `APRO`), e nao pelo
+  webhook.
+
+## Um achado que nao e desta sessao, e continua aberto
+
+A fatura 4 da empresa 5 aponta para o cliente 1, que e da empresa **62** — a
+sobra de 10/09 ([[fk-nao-protege-multi-empresa]]). A listagem faz
+`LEFT JOIN clients c ON c.id = inv.client_id` **sem filtro de empresa**, entao
+a tela da Frota Segura mostra o nome e o CPF de um cliente alheio; a emissao,
+que confere direito, responde "Cliente nao encontrado". A rota ja foi fechada
+em 10/09; a linha antiga e o JOIN seguem como estavam.
+
+---
+
+# Sessao 2026-09-11 (manha) - o painel oferecia tres gateways, e um deles nao existe
 
 Pedido: conferir se da para testar pagamento em sandbox nos outros quatro
 gateways (Efi, Mercado Pago, Cora, Inter) e, depois, corrigir o painel para
