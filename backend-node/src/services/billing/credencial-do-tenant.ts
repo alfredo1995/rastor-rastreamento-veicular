@@ -37,6 +37,7 @@ import { prisma } from '../../config/database.js'
 import { maybeEncrypt } from '../../core/crypto.js'
 import { env } from '../../config/env.js'
 import { errors } from '../../core/response.js'
+import { urlDeWebhookDeCobranca } from '../../core/url-publica.js'
 import { GATEWAY_POR_CHAVE, gatewayDaEmpresa, registroParaTela } from './registro.js'
 
 /**
@@ -96,6 +97,25 @@ function camposComValor(
   return definidos
 }
 
+/**
+ * A credencial de Asaas que mora nas colunas ANTIGAS do cadastro ainda e a que
+ * vale?
+ *
+ * `carregarConfigAsaas` tenta `tenant_integrations` PRIMEIRO e so cai em
+ * `tenants.integ_billing_*` quando nao acha linha. Enquanto for de la que a
+ * cobranca sai, a tela precisa dizer — senao o formulario novo aparece vazio
+ * para uma empresa que esta emitindo normalmente, e alguem "conserta" o que
+ * nao esta quebrado.
+ */
+function usaCredencialLegada(
+  escolhido: string,
+  linha: unknown | null,
+  tokenAntigo: string | null
+): boolean {
+  if (escolhido !== 'asaas' || linha) return false
+  return (tokenAntigo ?? '').trim().length > 0
+}
+
 export async function situacaoDoGateway(tenantId: number) {
   const tenant = await empresa(tenantId)
   const escolhido = (tenant.integ_billing_tipo ?? '').trim()
@@ -111,16 +131,14 @@ export async function situacaoDoGateway(tenantId: number) {
     disponiveis: registroParaTela(),
     escolhido: escolhido || null,
     definidos: camposComValor(registro?.credenciais ?? [], linha),
+    legado: usaCredencialLegada(escolhido, linha, tenant.integ_billing_token),
     /**
-     * A credencial de Asaas que mora nas colunas ANTIGAS do cadastro.
-     *
-     * `carregarConfigAsaas` tenta `tenant_integrations` PRIMEIRO e so cai em
-     * `tenants.integ_billing_*` quando nao acha linha. Enquanto for daqui que
-     * a cobranca sai, a tela precisa dizer — senao o formulario novo aparece
-     * vazio para uma empresa que esta emitindo normalmente, e alguem "conserta"
-     * o que nao esta quebrado.
+     * O endereco a colar no painel do gateway. Sai daqui, e nao e montado na
+     * tela: o id da empresa nao e mostrado em lugar nenhum do painel, e o
+     * dominio vem de `APP_URL` — escrever qualquer um dos dois no navegador
+     * faria a segunda instalacao apontar o webhook para o painel da primeira.
      */
-    legado: escolhido === 'asaas' && !linha && (tenant.integ_billing_token ?? '').trim().length > 0,
+    webhook: escolhido ? urlDeWebhookDeCobranca(escolhido, tenantId) : null,
   }
 }
 

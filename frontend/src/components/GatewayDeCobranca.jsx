@@ -177,6 +177,44 @@ export default function GatewayDeCobranca({ base, urlTeste, catalogo, titulo = '
         </ul>
       )}
 
+      {/*
+        O endereço que a empresa cola no painel do banco.
+        Sem ele, quem abre a conta não tem como saber o que cadastrar — o id da
+        empresa não aparece em lugar nenhum do painel. E errar não dá erro
+        visível: o banco entrega a um 404, desiste, e a partir daí o cliente
+        paga e a fatura fica pendente para sempre, com a régua perseguindo quem
+        já pagou. Foi o que aconteceu em 28/08/2026 com o Asaas.
+      */}
+      {dados.webhook && (
+        <div style={{ marginTop: 14 }}>
+          <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>
+            Cadastre este endereço no painel do gateway (notificações / webhook):
+          </div>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <code style={{
+              flex: 1, fontSize: 12, padding: '8px 10px', borderRadius: 8, overflowX: 'auto',
+              background: 'var(--color-fill-secondary, rgba(120,120,128,0.12))', whiteSpace: 'nowrap',
+            }}>
+              {dados.webhook}
+            </code>
+            <button
+              type="button"
+              className="ios-btn ios-btn-plain"
+              onClick={() => {
+                navigator.clipboard?.writeText(dados.webhook)
+                setAviso({ ok: true, texto: 'Endereço copiado.' })
+              }}
+            >
+              Copiar
+            </button>
+          </div>
+          <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginTop: 6 }}>
+            Sem ele o pagamento é confirmado no banco e o RASTOR não fica sabendo: a fatura
+            continua pendente e a cobrança segue indo para quem já pagou.
+          </div>
+        </div>
+      )}
+
       {!base && (
         <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginTop: 10 }}>
           Salve a empresa primeiro — a credencial é gravada depois que ela existe.

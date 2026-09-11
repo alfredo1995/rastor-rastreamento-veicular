@@ -86,3 +86,23 @@ export const linkDeAssinatura = (token: string) => urlPublica(`/portal/contrato/
  */
 export const linkDeConferencia = (impressao?: string) =>
   urlPublica(impressao ? `/portal/conferir/${impressao}` : '/portal/conferir')
+
+/**
+ * O endereco que a EMPRESA cadastra no painel do gateway dela.
+ *
+ * ─── Por que isto precisa aparecer na tela (11/09/2026) ───────────────
+ *
+ * A rota e `POST /api/webhooks/cobranca/:gateway/:tenantId`, e o id da empresa
+ * vai no caminho porque o corpo nao diz de quem e a credencial. So que **o
+ * painel nunca mostrou o id da empresa a ela** — nem o endereco montado. Quem
+ * abrisse a conta na Efi nao tinha como saber o que colar no campo de webhook
+ * do banco, e o caminho natural e adivinhar.
+ *
+ * Errar esse endereco nao produz erro visivel: o gateway entrega a notificacao
+ * a um 404, desiste depois de algumas tentativas, e a partir dai **o cliente
+ * paga e a fatura fica pendente para sempre**, com a regua perseguindo quem ja
+ * pagou. Foi exatamente o que aconteceu em 28/08/2026, com o webhook do Asaas
+ * desligado do lado deles — sem sintoma nenhum por dias.
+ */
+export const urlDeWebhookDeCobranca = (gateway: string, tenantId: number | bigint) =>
+  urlPublica(`/api/webhooks/cobranca/${gateway}/${tenantId}`)
