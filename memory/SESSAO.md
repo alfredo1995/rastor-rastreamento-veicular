@@ -72,14 +72,25 @@ que o MP chamou de verdade.
   pagamento APROVADO continua provado so por API (cartao `APRO`), e nao pelo
   webhook.
 
-## Um achado que nao e desta sessao, e continua aberto
+## E o JOIN da lista de faturas foi fechado no fim da sessao
 
-A fatura 4 da empresa 5 aponta para o cliente 1, que e da empresa **62** — a
-sobra de 10/09 ([[fk-nao-protege-multi-empresa]]). A listagem faz
-`LEFT JOIN clients c ON c.id = inv.client_id` **sem filtro de empresa**, entao
-a tela da Frota Segura mostra o nome e o CPF de um cliente alheio; a emissao,
-que confere direito, responde "Cliente nao encontrado". A rota ja foi fechada
-em 10/09; a linha antiga e o JOIN seguem como estavam.
+A fatura 4 da empresa 5 aponta para o cliente 1, da empresa **62** (sobra de
+10/09, ver [[fk-nao-protege-multi-empresa]]). A rota ja estava fechada; a
+LISTAGEM resolvia o nome sem filtro de empresa, entao a tela mostrava o nome e
+o CPF de um cliente alheio enquanto a emissao respondia "Cliente nao
+encontrado" para a mesma linha.
+
+**O detalhe que decide a correcao**: a condicao vai no `ON`, nunca no `WHERE`.
+Medido com a consulta real contra producao: no `ON` sobram 4 faturas (a #4 sem
+nome); no `WHERE` sobram **3**, porque o LEFT vira INNER e a fatura sem cliente
+some da lista e dos contadores.
+
+**A varredura achou mais 29 juncoes iguais em 18 arquivos.** Ficaram declaradas
+em `AINDA_ABERTO`, com contagem exata, na guarda
+`config/nome-de-cliente-por-empresa.test.ts`: fechar uma faz a guarda reprovar
+ate alguem baixar o numero. Nao foram fechadas de uma vez porque `JOIN` puro
+passa a DESCARTAR a linha em vez de mostra-la sem nome, e isso e decisao de
+cada tela.
 
 ---
 

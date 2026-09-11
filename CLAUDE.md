@@ -441,6 +441,53 @@ exercitariam a mesma tela tres vezes.
 
 ## Historico de Versoes
 
+### v6.8.49 (2026-09-11) - A lista de faturas dizia o nome de um cliente de outra empresa
+
+Fecha o achado que sobrou do percurso do Mercado Pago. A ROTA foi fechada em
+10/09 (`exigirClienteDoTenant`); a LISTAGEM nao.
+
+**O ESTADO QUE MENTIA, E MENTIA DE DOIS JEITOS AO MESMO TEMPO**
+
+- `LEFT JOIN clients c ON c.id = inv.client_id`, sem filtro de empresa. A tela
+  da Frota Segura (empresa 5) exibia o nome e o CPF/CNPJ do cliente 1, que e da
+  empresa **62** — e a emissao, que SEMPRE conferiu, respondia "Cliente nao
+  encontrado" para a mesma linha. Duas respostas contraditorias na mesma tela.
+
+- A chave estrangeira nao ajuda: garante que o cliente EXISTE, nao que e seu.
+
+**A CONDICAO VAI NO `ON`, E NUNCA NO `WHERE` — MEDIDO**
+
+      ON  ... AND c.tenant_id = inv.tenant_id   ->  4 faturas (a #4 sem nome)
+      WHERE ... c.tenant_id = inv.tenant_id     ->  3 faturas (a #4 SUMIU)
+
+  Num LEFT JOIN, condicao sobre a tabela da direita no `WHERE` transforma o
+  LEFT em INNER: as faturas sem cliente sairiam da lista E dos contadores. No
+  `ON`, o cliente alheio nao casa e o nome sai vazio — "nao sei" no lugar do
+  dado de outra empresa. Os dois numeros acima saem da MESMA consulta que o
+  codigo roda, contra os dados reais de producao.
+
+- Sao as TRES consultas do modulo: a contagem da paginacao, as linhas, e a
+  lista de vencidas (que alimenta a cobranca por telefone).
+
+**A GUARDA DECLARA A DIVIDA QUE SOBRA, EM VEZ DE FINGIR QUE ACABOU**
+
+- A varredura dos 47 modulos achou **29 juncoes iguais em 18 arquivos**. Elas
+  entram em `AINDA_ABERTO` com **contagem exata**: fechar uma faz a guarda
+  reprovar ate alguem baixar o numero — e assim divida declarada some em vez de
+  virar comentario velho. Juncao nova em arquivo ja listado tambem reprova,
+  porque a contagem sobe.
+- Fechar as 29 nao e mecanico: `JOIN` puro (sem LEFT) passa a DESCARTAR a linha
+  em vez de mostra-la sem nome, e isso e decisao de cada tela.
+- Ela tira os comentarios antes de procurar — senao acusaria o proprio texto
+  que EXPLICA o defeito, citado em `invoices.service.ts`.
+- Exercitada contra o defeito replantado: **3 dos 4 reprovam**, e o que continua
+  passando e o da COLHEITA, que e o que prova que ela enxerga.
+
+**VERIFICACAO**
+
+- `tsc --noEmit` limpo; lint 0 erros, 206 avisos (no teto). Publicado e
+  conferido no ar: o `dist` do container tem as tres juncoes com filtro.
+
 ### v6.8.48 (2026-09-11) - O Mercado Pago inteiro pelo painel, e o acento que derrubava a cobranca
 
 De manha o adaptador foi exercitado por SCRIPT. A tarde, pelo SISTEMA: a
