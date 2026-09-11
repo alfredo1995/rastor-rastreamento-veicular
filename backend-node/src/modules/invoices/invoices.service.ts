@@ -60,6 +60,31 @@ function filtroDeSituacao(status: string | undefined, hoje: Date) {
   return sql`AND inv.status = ${status}`
 }
 
+/**
+ * O NOME DO CLIENTE SO PODE VIR DE UM CLIENTE DESTA EMPRESA.
+ *
+ * ─── O que aconteceu (10/09/2026, visto de novo em 11/09) ─────────────
+ *
+ * A Frota Segura (empresa 5) emitiu a fatura 4 para o cliente 1, que e da
+ * empresa 62, digitando o id a mao numa tela que pedia o numero cru. A rota
+ * foi fechada no mesmo dia (`exigirClienteDoTenant`), e a LISTAGEM continuou
+ * resolvendo o nome por `LEFT JOIN clients c ON c.id = inv.client_id`, **sem
+ * filtro de empresa** — entao a tela de uma empresa mostrava o nome e o
+ * CPF/CNPJ de um cliente de outra.
+ *
+ * A linha antiga ainda existe, e a tela ficava dizendo duas coisas que se
+ * contradizem: a lista exibia "CLIENTE DEMONSTRACAO PASSO A PASSO" e a emissao
+ * respondia "Cliente nao encontrado" — porque a emissao SEMPRE conferiu a
+ * empresa. Quem olha conclui que o sistema esta quebrado.
+ *
+ * ─── Por que a condicao vai no ON, e nunca no WHERE ───────────────────
+ *
+ * Num `LEFT JOIN`, condicao sobre a tabela da DIREITA colocada no `WHERE`
+ * transforma o LEFT em INNER: as faturas SEM cliente (`client_id` nulo, que
+ * existem) sumiriam da lista e dos contadores. No `ON`, o cliente alheio
+ * simplesmente nao casa e o nome sai vazio — "nao sei" no lugar do dado de
+ * outra empresa, que e a resposta certa.
+ */
 export async function list(p: ListParams) {
   const tid = BigInt(p.tenantId)
   const search = p.search ? `%${p.search}%` : null
@@ -80,7 +105,7 @@ export async function list(p: ListParams) {
   const totalRows = await prisma.$queryRaw<Array<{ total: bigint }>>`
     SELECT COUNT(*) AS total
     FROM invoices inv
-    LEFT JOIN clients c ON c.id = inv.client_id
+    LEFT JOIN clients c ON c.id = inv.client_id AND c.tenant_id = inv.tenant_id
     WHERE inv.tenant_id = ${tid} ${filterSearch} ${filterStatus} ${filterClient} ${filterDe} ${filterAte}
   `
   const total = Number(totalRows[0]?.total ?? 0)
@@ -89,7 +114,7 @@ export async function list(p: ListParams) {
     prisma.$queryRaw`
       SELECT inv.*, c.nome AS client_nome, c.cpf_cnpj AS client_cpf_cnpj
       FROM invoices inv
-      LEFT JOIN clients c ON c.id = inv.client_id
+      LEFT JOIN clients c ON c.id = inv.client_id AND c.tenant_id = inv.tenant_id
       WHERE inv.tenant_id = ${tid} ${filterSearch} ${filterStatus} ${filterClient} ${filterDe} ${filterAte}
       ORDER BY inv.vencimento DESC
       LIMIT ${p.per_page} OFFSET ${(p.page - 1) * p.per_page}
@@ -293,7 +318,7 @@ export async function overdue(tenantId: number) {
   const linhas = await prisma.$queryRaw<Array<Record<string, unknown> & { vencimento: Date | null }>>`
     SELECT inv.*, c.nome AS client_nome, c.telefone AS client_telefone
     FROM invoices inv
-    LEFT JOIN clients c ON c.id = inv.client_id
+    LEFT JOIN clients c ON c.id = inv.client_id AND c.tenant_id = inv.tenant_id
     WHERE inv.tenant_id = ${BigInt(tenantId)}
       AND inv.status = 'pendente'
       AND inv.vencimento < ${hoje}
