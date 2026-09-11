@@ -61,6 +61,15 @@ describe('o webhook anunciado e o webhook atendido', () => {
     }
   })
 
+  it('ha um endereco POR gateway, e nao um so', () => {
+    // A tela mostra o endereco do gateway SELECIONADO, que nem sempre e o
+    // gravado. Com um endereco so, quem trocasse de gateway sem salvar veria o
+    // do anterior e o colaria no painel do novo — endereco plausivel, aceito
+    // pelo gateway, que nunca casaria com cobranca nenhuma.
+    const enderecos = new Set(CHAVES_DE_GATEWAY.map((c) => urlDeWebhookDeCobranca(c, 7)))
+    expect(enderecos.size).toBe(CHAVES_DE_GATEWAY.length)
+  })
+
   it('o endereco e absoluto e sai de APP_URL — nao de dominio escrito no codigo', () => {
     const u = new URL(urlDeWebhookDeCobranca('efi', 7))
     expect(u.protocol).toMatch(/^https?:$/)

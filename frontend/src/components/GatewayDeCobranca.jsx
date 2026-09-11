@@ -185,14 +185,18 @@ export default function GatewayDeCobranca({ base, urlTeste, catalogo, titulo = '
       )}
 
       {/*
-        O endereço que a empresa cola no painel do banco.
+        O endereço que a empresa cola no painel do banco — do gateway
+        SELECIONADO, e não do gravado. Mostrar o do gravado fazia a tela exibir
+        o endereço da Efí com "Mercado Pago" escolhido logo acima: um endereço
+        plausível, que o gateway aceita cadastrar e que nunca casaria com
+        cobrança nenhuma.
         Sem ele, quem abre a conta não tem como saber o que cadastrar — o id da
         empresa não aparece em lugar nenhum do painel. E errar não dá erro
         visível: o banco entrega a um 404, desiste, e a partir daí o cliente
         paga e a fatura fica pendente para sempre, com a régua perseguindo quem
         já pagou. Foi o que aconteceu em 28/08/2026 com o Asaas.
       */}
-      {dados.webhook && (
+      {tipo && dados.webhooks?.[tipo] && (
         <div style={{ marginTop: 14 }}>
           <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>
             Cadastre este endereço no painel do gateway (notificações / webhook):
@@ -202,13 +206,13 @@ export default function GatewayDeCobranca({ base, urlTeste, catalogo, titulo = '
               flex: 1, fontSize: 12, padding: '8px 10px', borderRadius: 8, overflowX: 'auto',
               background: 'var(--color-fill-secondary, rgba(120,120,128,0.12))', whiteSpace: 'nowrap',
             }}>
-              {dados.webhook}
+              {dados.webhooks[tipo]}
             </code>
             <button
               type="button"
               className="ios-btn ios-btn-plain"
               onClick={() => {
-                navigator.clipboard?.writeText(dados.webhook)
+                navigator.clipboard?.writeText(dados.webhooks[tipo])
                 setAviso({ ok: true, texto: 'Endereço copiado.' })
               }}
             >

@@ -38,7 +38,7 @@ import { maybeEncrypt } from '../../core/crypto.js'
 import { env } from '../../config/env.js'
 import { errors } from '../../core/response.js'
 import { urlDeWebhookDeCobranca } from '../../core/url-publica.js'
-import { GATEWAY_POR_CHAVE, gatewayDaEmpresa, registroParaTela } from './registro.js'
+import { CHAVES_DE_GATEWAY, GATEWAY_POR_CHAVE, gatewayDaEmpresa, registroParaTela } from './registro.js'
 
 /**
  * As colunas cifradas de `tenant_integrations`.
@@ -133,12 +133,22 @@ export async function situacaoDoGateway(tenantId: number) {
     definidos: camposComValor(registro?.credenciais ?? [], linha),
     legado: usaCredencialLegada(escolhido, linha, tenant.integ_billing_token),
     /**
-     * O endereco a colar no painel do gateway. Sai daqui, e nao e montado na
-     * tela: o id da empresa nao e mostrado em lugar nenhum do painel, e o
-     * dominio vem de `APP_URL` — escrever qualquer um dos dois no navegador
-     * faria a segunda instalacao apontar o webhook para o painel da primeira.
+     * O endereco a colar no painel do gateway, de CADA UM.
+     *
+     * Sai daqui, e nao e montado na tela: o id da empresa nao aparece em lugar
+     * nenhum do painel, e o dominio vem de `APP_URL` — escrever qualquer um
+     * dos dois no navegador faria a segunda instalacao apontar o webhook para
+     * o painel da primeira.
+     *
+     * Um por gateway, e nao so o do escolhido: a tela mostra o endereco do que
+     * esta SELECIONADO no momento, que nem sempre e o gravado. Com um so, quem
+     * trocasse de gateway sem salvar veria o endereco do anterior e o colaria
+     * no painel do novo — um endereco plausivel, que o gateway aceita cadastrar
+     * e que nunca vai casar com cobranca nenhuma.
      */
-    webhook: escolhido ? urlDeWebhookDeCobranca(escolhido, tenantId) : null,
+    webhooks: Object.fromEntries(
+      CHAVES_DE_GATEWAY.map((c) => [c, urlDeWebhookDeCobranca(c, tenantId)])
+    ) as Record<string, string>,
   }
 }
 
