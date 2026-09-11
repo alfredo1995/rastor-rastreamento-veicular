@@ -441,6 +441,93 @@ exercitariam a mesma tela tres vezes.
 
 ## Historico de Versoes
 
+### v6.8.47 (2026-09-11) - O painel oferecia tres gateways, e um deles nao existe
+
+**O SELECT ESCRITO A MAO DIVERGIU NOS DOIS SENTIDOS**
+
+- `Tenants.jsx` trazia a lista com TRES opcoes — Asaas, MercadoPago e
+  PayTrackMax — contra os CINCO de `registro.ts`:
+  - **Efi, Cora e Inter nao eram escolhiveis por tela nenhuma**, apesar de terem
+    adaptador escrito, ligado e testado desde 23/08/2026;
+  - **`paytrackmax` era escolhivel e nao existe**: quem escolhesse recebia
+    `Gateway "paytrackmax" nao existe no RASTOR` — uma recusa sobre a opcao que
+    o proprio painel acabou de oferecer, com cara de defeito do sistema.
+
+- Nada quebrava: as opcoes eram plausiveis, o valor gravava, e o erro so
+  aparecia na hora de emitir. **A lista agora e UMA** — a tela pergunta
+  `registroParaTela()` e nao guarda copia.
+
+**ESCOLHER SEM PODER PREENCHER NAO E ESCOLHER**
+
+- Corrigir so o `select` entregaria "escolha a Efi" seguido de "sem credencial
+  configurada", **sem lugar nenhum onde digitar**: `tenants.integ_billing_*` sao
+  TRES colunas e so servem ao Asaas, enquanto a Cora precisa de tres segredos e
+  o Inter de quatro. Os quatro adaptadores leem `tenant_integrations`, e
+  `POST /integrations` e da PROPRIA empresa — o super_admin nao tem `tenantId`
+  para usa-la, e por isso nenhuma tela jamais escreveu credencial para eles.
+
+- `services/billing/credencial-do-tenant.ts` grava na tabela que o adaptador le,
+  e **so os campos que o gateway declara** em `registro.credenciais`. Campo fora
+  da declaracao e recusado pelo nome: campo que ninguem le daria ao operador a
+  impressao de ter configurado algo.
+
+- **Linha vazia NAO e criada.** `carregarConfigAsaas` tenta `tenant_integrations`
+  primeiro e so cai nas colunas antigas quando nao acha: uma linha em branco
+  ESCONDERIA a credencial legada e o Asaas pararia de emitir sem ninguem ter
+  tocado numa credencial. Salvar o cadastro nao pode derrubar a cobranca.
+
+**QUEM ESCOLHE O BANCO E A EMPRESA, E NAO A PLATAFORMA**
+
+- A conta e dela, o dinheiro cai nela e a tarifa e paga por ela. Ate aqui a
+  UNICA tela que escolhia gateway era a de Empresas, do super_admin. O mesmo
+  componente passou a aparecer em **Cobrancas** (admin da empresa) e em
+  **Empresas** (super_admin, para o suporte conferir sem entrar na conta dela).
+
+**`testarConexao` — O QUE SEPARA SALVO DE FUNCIONANDO**
+
+- Entrou na porta (opcional, como `estadoDoWebhook`) e nos cinco adaptadores.
+  **Autentica e nao escreve**: nao cria pagador, nao emite cobranca, nao move um
+  centavo. Ate aqui, a diferenca entre credencial certa e errada so aparecia na
+  primeira cobranca de um cliente REAL.
+
+- **Efi, Cora e Inter**: o proprio endpoint de token, com o cache **esquecido
+  antes** — senao "Testar" responderia OK do proprio bolso, inclusive depois de
+  a credencial ser revogada do outro lado.
+- **Mercado Pago**: `/v1/payment_methods`, porque nao ha endpoint de
+  autenticacao — o `access_token` E a credencial. O ambiente sai dela (`TEST-`),
+  e nao da URL: producao e teste usam o mesmo host.
+- **Asaas**: o saldo. O comentario que ja estava la explicava por que consultar
+  cobranca inexistente nao serve — **404 com chave boa OU ruim**, e um teste que
+  responde o mesmo nos dois casos nao testa nada.
+
+**AS GUARDAS, E O QUE ELAS PEGARAM DO MEU PROPRIO TRABALHO**
+
+- `config/gateways-no-painel.test.ts`: nenhum arquivo do painel cita dois
+  gateways, e `paytrackmax` nao volta. As chaves saem do REGISTRO — guarda com
+  copia da lista envelheceria igual ao painel. Replantando o bloco antigo,
+  **2 dos 5 reprovam**.
+- `services/billing/testar-conexao.test.ts`: os cinco respondem ao teste e a
+  traducao esta certa. Removendo o metodo de UM adaptador, **3 dos 4 reprovam**.
+- **`rotas-com-tela` reprovou as duas rotas de teste**: o caminho concatenado e
+  invisivel para ela, e ela estava certa — rota que so aparece concatenada e
+  rota que ninguem encontra ao procurar quem a usa.
+- **Criei um GET com duas formas**: o componente esperava `{escolhido,
+  definidos}` e `GET /cobrancas/gateway` devolvia `situacaoParaTela` — o
+  `select` nasceria em "Nenhum" com gateway escolhido. Unificado.
+- A guarda de **portabilidade** pegou o bundle morto do meu proprio build.
+
+**VERIFICACAO**
+
+- `tsc --noEmit` limpo. Lint do backend **0 erros, 206 avisos — NO TETO, sem
+  subir o teto**: os 2 avisos de complexidade que eu acrescentei sairam
+  extraindo `camposComValor` e `paraGravar`. Lint do painel em 35, o mesmo do
+  HEAD.
+- Suites: billing 10 arquivos/128 testes, `config/` 24/192, `rotas-com-tela` 8 —
+  verdes. Publicado e conferido no ar: as tres rotas novas respondem **401**
+  (rota inexistente responde 404, entao o 401 significa alguma coisa).
+- **O que NAO foi feito, e depende de conta**: nenhum dos quatro falou com a API
+  de verdade. `exercitado` segue `false` nos quatro, e a tela avisa.
+
 ### v6.8.46 (2026-09-08) - O percurso de usabilidade, e o campo que nao existia
 
 Continuacao do roteiro `Da porta ao bloqueio` (artefato `c0eb7d0c`): uma pessoa

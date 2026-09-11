@@ -4,6 +4,100 @@ description: Estado da conversa, mudancas recentes, proximos passos pendentes. A
 type: project
 ---
 
+# Sessao 2026-09-11 - o painel oferecia tres gateways, e um deles nao existe
+
+Pedido: conferir se da para testar pagamento em sandbox nos outros quatro
+gateways (Efi, Mercado Pago, Cora, Inter) e, depois, corrigir o painel para
+poder escolher os cinco. No meio, o dono esclareceu o que muda o desenho:
+**quem decide banco e taxa e o CLIENTE** (a empresa de rastreamento).
+
+## O achado: duas listas para a mesma coisa, divergindo nos DOIS sentidos
+
+`Tenants.jsx` trazia o `select` escrito a mao com tres opcoes — Asaas,
+MercadoPago e PayTrackMax — contra os CINCO de `registro.ts`:
+
+- Efi, Cora e Inter tinham adaptador escrito, ligado e testado desde 23/08 e
+  **nao eram escolhiveis por tela nenhuma**;
+- `paytrackmax` era escolhivel e **nao existe**: escolher devolvia
+  `Gateway "paytrackmax" nao existe no RASTOR` — uma recusa sobre a opcao que o
+  proprio painel ofereceu, com cara de defeito do sistema.
+
+Nada quebrava. As opcoes eram plausiveis, o valor gravava, e o erro so aparecia
+na hora de emitir. E a mesma familia de sempre: **a configuracao existe, nao da
+erro e nao faz efeito.**
+
+## O que so apareceu ao ir corrigir
+
+Corrigir o `select` sozinho entregaria "escolha a Efi" seguido de "sem
+credencial configurada", **sem lugar nenhum onde digitar**: as colunas
+`tenants.integ_billing_*` sao TRES e so servem ao Asaas, enquanto a Cora precisa
+de tres segredos e o Inter de quatro. Os quatro adaptadores leem
+`tenant_integrations`, e `POST /integrations` e da PROPRIA empresa
+(`requireTenant` + `tid`) — o super_admin nao tem `tenantId` para usa-la. Por
+isso nenhuma tela jamais escreveu credencial para eles.
+
+## As tres decisoes
+
+1. **A lista vem do backend.** Uma segunda lista foi exatamente o que divergiu.
+2. **Os campos saem de `registro.credenciais`** — o mesmo lugar que o adaptador
+   consome. Campo fora da declaracao e recusado com o nome: campo que ninguem le
+   daria ao operador a impressao de ter configurado algo.
+3. **A escolha e da EMPRESA**, e nao da plataforma: a conta e dela, o dinheiro
+   cai nela, a tarifa e paga por ela. O mesmo componente aparece em Cobrancas
+   (admin da empresa) e em Empresas (super_admin, para o suporte).
+
+## `testarConexao`: o que separa SALVO de FUNCIONANDO
+
+Entrou na porta (opcional, como `estadoDoWebhook`) e nos cinco adaptadores.
+**Autentica e nao escreve** — nao cria pagador, nao emite, nao move um centavo.
+
+- Efi, Cora e Inter: o proprio endpoint de token, **com o cache esquecido
+  antes**. Sem isso "Testar" responderia OK do proprio bolso, inclusive depois
+  de a credencial ser revogada do outro lado.
+- Mercado Pago: `/v1/payment_methods`, porque nao ha endpoint de autenticacao —
+  o `access_token` E a credencial. O ambiente sai da CREDENCIAL (`TEST-`), nao
+  da URL: producao e teste usam o mesmo host.
+- Asaas: o saldo. O comentario que ja estava no codigo explicava por que nao
+  serve consultar cobranca inexistente — 404 com chave boa OU ruim, e um teste
+  que responde o mesmo nos dois casos nao testa nada.
+
+## Tres defeitos meus, pegos por guardas do proprio projeto
+
+1. **`rotas-com-tela`** reprovou as duas rotas de teste: `api.post(base +
+   "/testar")` e invisivel para ela. Estava certa — rota que so aparece
+   concatenada e rota que ninguem encontra ao procurar quem a usa. O caminho
+   passou a vir pronto da tela.
+2. **Criei um `GET` com duas formas diferentes**: o componente esperava
+   `{escolhido, definidos}` e `GET /cobrancas/gateway` devolvia
+   `situacaoParaTela`. O `select` nasceria em "Nenhum" com um gateway escolhido.
+   Unificado numa forma so, e a rota `/gateway/credenciais` morreu junto.
+3. A guarda de **portabilidade** pegou o bundle morto do meu proprio build.
+
+## O estado das tarifas, conferido nos sites em 11/09
+
+Nenhum dos quatro cobra mensalidade nem setup; o custo e por transacao.
+
+    Cora     100 boletos liquidados/mes gratis, R$ 1,90 no excedente; PIX gratis
+    Inter    emissao gratis, liquidacao com gratuidade anunciada como ilimitada
+    Efi      R$ 3,45 por boleto pago; PIX 1,19%; cartao 3,49%-4,39%
+    MP       R$ 3,49 por boleto pago; PIX 0,99%; cartao 3,98%-4,98%
+
+O barato de ENTRAR (Efi, MP: conta em minutos) e o caro de OPERAR; o caro de
+entrar (Cora, Inter: conta PJ) e o barato de operar.
+
+## O que falta, e nao e codigo
+
+**Nenhum dos quatro falou com a API de verdade** — `exercitado: false` nos
+quatro, e a tela avisa. A primeira homologacao possivel hoje e a da **Efi**
+(homologacao abre sozinha ao criar a aplicacao, sem certificado) e a do
+**Mercado Pago** (credencial `TEST-` sai na hora). Cora e Inter dependem de
+abrir conta PJ.
+
+A lista do que a primeira homologacao tem de responder esta em
+`memory/gateways_checklist_implementacao.md` e continua valendo.
+
+---
+
 # Sessao 2026-09-08 (tarde) - o percurso de usabilidade: a tela que mostra uma coisa e faz outra
 
 Continuacao do roteiro `Da porta ao bloqueio` (artefato `c0eb7d0c`), atos 3 e 4.
