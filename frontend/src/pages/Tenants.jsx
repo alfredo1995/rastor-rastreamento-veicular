@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
+import GatewayDeCobranca from '../components/GatewayDeCobranca'
 import PageSizeSelect from '../components/PageSizeSelect'
 import useJanelaVirtual from '../hooks/useJanelaVirtual'
 import useCrud from '../hooks/useCrud'
@@ -242,9 +243,14 @@ export default function Tenants() {
     setFormError('')
 
     try {
+      // `integ_billing_tipo` sai do corpo: quem grava o gateway agora é o
+      // componente, pela rota própria. Mandá-lo aqui faria o Salvar reescrever
+      // o valor que estava na tela quando ela abriu — desfazendo a escolha
+      // recém-gravada, sem nada acusar.
+      const { integ_billing_tipo: _gatewayGravadoAParte, ...corpo } = formData
       const result = editing
-        ? await crud.update(editing.id, formData)
-        : await crud.create(formData)
+        ? await crud.update(editing.id, corpo)
+        : await crud.create(corpo)
 
       if (result.success) {
         setShowModal(false)
@@ -779,26 +785,20 @@ export default function Tenants() {
                   </div>
 
                   <div className="ios-list-header" style={{ marginTop: 16 }}>Integrações - Pagamento</div>
-                  <div className="ios-list">
-                    {[
-                      { key: 'integ_billing_tipo', label: 'Gateway', type: 'select', options: [
-                        { value: '', label: 'Nenhum' },
-                        { value: 'asaas', label: 'Asaas' },
-                        { value: 'mercadopago', label: 'MercadoPago' },
-                        { value: 'paytrackmax', label: 'PayTrackMax' },
-                      ]},
-                      { key: 'integ_billing_url', label: 'URL/Endpoint' },
-                      { key: 'integ_billing_token', label: 'API Key/Token' , segredo: true },
-                    ].map(field => (
-                      <CampoDaEmpresa
-                        key={field.key}
-                        field={field}
-                        valor={formData[field.key]}
-                        definido={formData[`${field.key}_definido`]}
-                        aoMudar={v => handleField(field.key, v)}
-                      />
-                    ))}
-                  </div>
+                  {/*
+                    A lista de gateways NÃO mora mais aqui. Ela era escrita à mão
+                    com três opções — Asaas, MercadoPago e PayTrackMax — contra os
+                    cinco do registro, e `paytrackmax` não existe em nenhum deles:
+                    escolhê-lo devolvia "Gateway não existe no RASTOR", sobre uma
+                    opção que esta tela ofereceu. Agora vem do backend, e a
+                    credencial é gravada onde o adaptador a lê.
+                  */}
+                  <GatewayDeCobranca
+                    base={editing ? `/admin/tenants/${editing.id}/gateway` : null}
+                    urlTeste={editing ? `/admin/tenants/${editing.id}/gateway/testar` : null}
+                    catalogo="/admin/gateways"
+                    titulo="Gateway de cobrança da empresa"
+                  />
 
                   <div className="ios-list-header" style={{ marginTop: 16 }}>Integrações - Servidor de E-mail (SMTP)</div>
                   <div className="ios-list">

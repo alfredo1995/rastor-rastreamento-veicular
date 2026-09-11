@@ -22,6 +22,9 @@ import { anotarNaTrilha } from '../../middleware/trilha-de-auditoria.js'
 import { success, errors } from '../../core/response.js'
 import * as svc from './cobrancas.service.js'
 import { registroParaTela } from '../../services/billing/registro.js'
+import {
+  situacaoDoGateway, gravarCredencialDeCobranca, escolherGateway, testarGatewayDaEmpresa,
+} from '../../services/billing/credencial-do-tenant.js'
 
 export const cobrancasRouter = Router()
 cobrancasRouter.use('/cobrancas', requireAuth, requireTenant, requireProfile('admin', 'financeiro'))
@@ -83,8 +86,55 @@ function situacaoParaTela(r: Awaited<ReturnType<typeof svc.gatewayDoTenant>>) {
  */
 cobrancasRouter.get('/cobrancas/gateway', async (req, res, next) => {
   try {
-    const r = await svc.gatewayDoTenant(tid(req))
-    success(res, situacaoParaTela(r))
+    const tenantId = Number(tid(req))
+    const r = await svc.gatewayDoTenant(BigInt(tenantId))
+    // Uma forma so, e nao duas rotas: a tela que mostra a situacao e a mesma
+    // que configura o gateway, e duas respostas diferentes para a mesma
+    // pergunta fariam o `select` nascer em "Nenhum" com um gateway escolhido.
+    success(res, { ...(await situacaoDoGateway(tenantId)), ...situacaoParaTela(r) })
+  } catch (e) { next(e) }
+})
+
+/**
+ * A empresa escolhe o proprio gateway e grava a credencial dele.
+ *
+ * ─── Por que isto e da EMPRESA, e nao da plataforma ───────────────────
+ *
+ * A conta do gateway e dela: o dinheiro cai na conta dela, a tarifa e paga por
+ * ela, e qual banco usar e decisao comercial dela. Ate 11/09/2026 a unica tela
+ * que escolhia gateway era a de Empresas, do super_admin — a plataforma
+ * decidindo em que banco o cliente recebe.
+ *
+ * `admin` e nao `financeiro`: trocar o gateway redireciona para onde o dinheiro
+ * entra, e credencial errada para a cobranca inteira.
+ *
+ * Cada campo declarado em `registro.credenciais` e recusado se nao for do
+ * gateway escolhido — ver `gravarCredencialDeCobranca`.
+ */
+const gatewaySchema = z.object({
+  // Vazio desliga a cobranca automatica sem apagar a credencial gravada.
+  tipo: z.string(),
+  credenciais: z.record(z.unknown()).default({}),
+})
+
+cobrancasRouter.put('/cobrancas/gateway', requireProfile('admin'), async (req, res, next) => {
+  try {
+    const tenantId = Number(tid(req))
+    const input = gatewaySchema.parse(req.body ?? {})
+    await escolherGateway(tenantId, input.tipo)
+    const r = input.tipo
+      ? await gravarCredencialDeCobranca(tenantId, input.tipo, input.credenciais)
+      : { alterados: [] }
+    success(res, await situacaoDoGateway(tenantId), r.alterados.length > 0
+      ? `Gateway salvo e credencial gravada (${r.alterados.join(', ')}).`
+      : 'Gateway salvo. Nenhuma credencial nova — a que estava gravada continua valendo.')
+  } catch (e) { next(e) }
+})
+
+/** Ver `testarGatewayDaEmpresa` — a regra e o motivo moram no servico. */
+cobrancasRouter.post('/cobrancas/gateway/testar', requireProfile('admin'), async (req, res, next) => {
+  try {
+    success(res, await testarGatewayDaEmpresa(Number(tid(req))))
   } catch (e) { next(e) }
 })
 

@@ -1,0 +1,253 @@
+/**
+ * O gateway de cobranca da empresa, pela tela de Empresas.
+ *
+ * ─── O defeito que originou este arquivo (11/09/2026) ─────────────────
+ *
+ * O painel oferecia TRES gateways — Asaas, MercadoPago e PayTrackMax — numa
+ * lista escrita a mao em `Tenants.jsx`. O registro (`billing/registro.ts`) tem
+ * CINCO, e nenhum deles se chama `paytrackmax`:
+ *
+ *   - Efi, Cora e Inter nao eram escolhiveis por tela nenhuma, apesar de terem
+ *     adaptador escrito, ligado e com teste desde 23/08/2026;
+ *   - `paytrackmax` ERA escolhivel e nao existe no registro: quem escolhesse
+ *     recebia `Gateway "paytrackmax" nao existe no RASTOR` — uma recusa sobre
+ *     uma opcao que o proprio painel acabou de oferecer.
+ *
+ * Duas listas para a mesma coisa divergem, e foi exatamente o que aconteceu:
+ * uma ficou com tres gateways a menos e um fantasma a mais. A lista passa a
+ * ser UMA — a tela pergunta `registroParaTela()` e nao guarda copia.
+ *
+ * ─── Escolher sem poder preencher nao e escolher ──────────────────────
+ *
+ * Corrigir so o `select` deixaria o operador escolher a Efi e receber
+ * "sem credencial configurada", sem lugar nenhum onde digitar. As colunas
+ * `tenants.integ_billing_*` sao TRES e so servem ao Asaas: a Cora precisa de
+ * tres segredos e o Inter de quatro. Os quatro adaptadores novos leem
+ * `tenant_integrations`, e ate hoje NENHUMA tela escrevia ali para eles —
+ * `POST /integrations` e da propria empresa (`requireTenant` + `tid`), e o
+ * super_admin nao tem `tenantId` para usa-la.
+ *
+ * Por isso este arquivo grava na tabela que os adaptadores leem, e SO os
+ * campos que o gateway escolhido declara em `registro.credenciais`: campo fora
+ * da declaracao e campo que o adaptador nunca le, e aceita-lo daria ao
+ * operador a impressao de ter configurado algo.
+ */
+
+import { prisma } from '../../config/database.js'
+import { maybeEncrypt } from '../../core/crypto.js'
+import { env } from '../../config/env.js'
+import { errors } from '../../core/response.js'
+import { GATEWAY_POR_CHAVE, gatewayDaEmpresa, registroParaTela } from './registro.js'
+
+/**
+ * As colunas cifradas de `tenant_integrations`.
+ *
+ * A lista e a MESMA de `integrations.routes.ts` (`ENCRYPTED_FIELDS`), e nao
+ * pode ser outra: um campo cifrado aqui e lido cru la — ou o contrario —
+ * devolveria `ENC:...` ao gateway como se fosse a credencial.
+ */
+const CIFRADOS = ['api_key', 'api_secret', 'senha', 'token'] as const
+
+/**
+ * O que de fato vai para o banco, ja cifrado onde precisa.
+ *
+ * Campo em branco quer dizer "nao mexi", e nunca "apague": a tela nunca recebe
+ * segredo de volta, entao ela devolve vazio em tudo que nao foi digitado. Sem
+ * esta guarda, corrigir a URL apagaria a chave de API.
+ */
+function paraGravar(credenciais: Record<string, unknown>): Record<string, unknown> {
+  const dados: Record<string, unknown> = {}
+  for (const [campo, valor] of Object.entries(credenciais)) {
+    const texto = String(valor ?? '').trim()
+    if (!texto) continue
+    dados[campo] = (CIFRADOS as readonly string[]).includes(campo)
+      ? maybeEncrypt(texto, env.APP_KEY)
+      : texto
+  }
+  return dados
+}
+
+/** O gateway escolhido e quais campos dele ja tem valor. Nunca os valores. */
+async function empresa(tenantId: number) {
+  const t = await prisma.tenants.findUnique({
+    where: { id: BigInt(tenantId) },
+    select: { integ_billing_tipo: true, integ_billing_token: true },
+  })
+  if (!t) throw errors.notFound('Empresa nao encontrada.')
+  return t
+}
+
+/**
+ * Quais campos ja tem valor gravado.
+ *
+ * NOME de campo, nunca valor — a mesma regra de `prepararParaEdicao`, pelo
+ * mesmo motivo: sem isto a tela mostra o campo vazio e quem configurou conclui
+ * que nao salvou. Aconteceu com a chave do Asaas em 28/08/2026.
+ */
+function camposComValor(
+  declarados: ReadonlyArray<{ campo: string }>,
+  linha: Record<string, unknown> | null
+): Record<string, boolean> {
+  const definidos: Record<string, boolean> = {}
+  for (const c of declarados) {
+    const v = linha?.[c.campo]
+    definidos[c.campo] = typeof v === 'string' && v.trim().length > 0
+  }
+  return definidos
+}
+
+export async function situacaoDoGateway(tenantId: number) {
+  const tenant = await empresa(tenantId)
+  const escolhido = (tenant.integ_billing_tipo ?? '').trim()
+  const registro = escolhido ? GATEWAY_POR_CHAVE.get(escolhido) : undefined
+
+  const linha = escolhido
+    ? await prisma.tenant_integrations.findFirst({
+        where: { tenant_id: BigInt(tenantId), tipo: escolhido },
+      })
+    : null
+
+  return {
+    disponiveis: registroParaTela(),
+    escolhido: escolhido || null,
+    definidos: camposComValor(registro?.credenciais ?? [], linha),
+    /**
+     * A credencial de Asaas que mora nas colunas ANTIGAS do cadastro.
+     *
+     * `carregarConfigAsaas` tenta `tenant_integrations` PRIMEIRO e so cai em
+     * `tenants.integ_billing_*` quando nao acha linha. Enquanto for daqui que
+     * a cobranca sai, a tela precisa dizer — senao o formulario novo aparece
+     * vazio para uma empresa que esta emitindo normalmente, e alguem "conserta"
+     * o que nao esta quebrado.
+     */
+    legado: escolhido === 'asaas' && !linha && (tenant.integ_billing_token ?? '').trim().length > 0,
+  }
+}
+
+/**
+ * Grava a credencial do gateway na tabela que os adaptadores leem.
+ *
+ * Recusa campo que o gateway nao declara: `registro.credenciais` e o que a
+ * tela renderiza E o que o adaptador consome, entao aceitar qualquer coluna
+ * aqui criaria campo preenchido que ninguem le.
+ */
+export async function gravarCredencialDeCobranca(
+  tenantId: number,
+  tipo: string,
+  credenciais: Record<string, unknown>
+): Promise<{ alterados: string[] }> {
+  await empresa(tenantId)
+
+  const registro = GATEWAY_POR_CHAVE.get(tipo)
+  if (!registro) throw errors.unprocessable(`Gateway "${tipo}" nao existe no RASTOR.`)
+
+  const declarados = new Set(registro.credenciais.map((c) => c.campo))
+  const desconhecidos = Object.keys(credenciais).filter((k) => !declarados.has(k))
+  if (desconhecidos.length > 0) {
+    throw errors.unprocessable(
+      `${registro.nome} nao usa ${desconhecidos.join(', ')} — o adaptador nunca leria esse campo.`
+    )
+  }
+
+  const dados = paraGravar(credenciais)
+
+  const existente = await prisma.tenant_integrations.findFirst({
+    where: { tenant_id: BigInt(tenantId), tipo },
+    select: { id: true },
+  })
+
+  /**
+   * Nada digitado e nenhuma linha: NAO cria.
+   *
+   * Linha vazia em `tenant_integrations` nao e neutra. `carregarConfigAsaas`
+   * tenta essa tabela primeiro, entao uma linha em branco ESCONDERIA a
+   * credencial legada do cadastro — e o Asaas pararia de emitir sem ninguem
+   * ter tocado numa credencial. Salvar o cadastro da empresa nao pode derrubar
+   * a cobranca dela.
+   */
+  if (!existente && Object.keys(dados).length === 0) return { alterados: [] }
+
+  if (existente) {
+    if (Object.keys(dados).length === 0) return { alterados: [] }
+    await prisma.tenant_integrations.update({
+      where: { id: existente.id },
+      data: { ...dados, status: 'ativo', updated_at: new Date() },
+    })
+  } else {
+    await prisma.tenant_integrations.create({
+      data: {
+        tenant_id: BigInt(tenantId),
+        tipo,
+        ...dados,
+        status: 'ativo',
+        created_at: new Date(),
+        updated_at: new Date(),
+      },
+    })
+  }
+
+  return { alterados: Object.keys(dados) }
+}
+
+/**
+ * Qual gateway esta empresa usa.
+ *
+ * Vive em `tenants.integ_billing_tipo` — a mesma coluna que `gatewayDoTenant`
+ * le. Recusa chave que o registro nao conhece: era assim que `paytrackmax`
+ * podia ser gravado, e o operador so descobria na hora de emitir, com uma
+ * recusa que parecia defeito do sistema.
+ *
+ * Vazio e um valor VALIDO: e como se desliga a cobranca automatica de uma
+ * empresa sem apagar a credencial dela.
+ */
+export async function escolherGateway(tenantId: number, tipo: string): Promise<void> {
+  const escolha = (tipo ?? '').trim()
+  if (escolha && !GATEWAY_POR_CHAVE.has(escolha)) {
+    throw errors.unprocessable(`Gateway "${escolha}" nao existe no RASTOR.`)
+  }
+  await empresa(tenantId)
+  await prisma.tenants.update({
+    where: { id: BigInt(tenantId) },
+    data: { integ_billing_tipo: escolha || null, updated_at: new Date() },
+  })
+}
+
+/**
+ * O RASTOR alcanca o gateway desta empresa com a credencial gravada?
+ *
+ * ─── O que prova, e o que nao faz ─────────────────────────────────────
+ *
+ * AUTENTICA e nao escreve: nao cria pagador, nao emite cobranca, nao move um
+ * centavo. E a unica pergunta que se responde sem envolver cliente de verdade
+ * — ate aqui, a diferenca entre "salvo" e "funcionando" so aparecia na
+ * primeira cobranca real, que e o pior lugar para descobrir.
+ *
+ * Mora aqui, e nao na rota, porque as DUAS telas perguntam o mesmo: a empresa
+ * pela tela de Cobrancas, e o suporte pela tela de Empresas. Duas copias
+ * divergiriam, e a do suporte e justamente a que se usa quando algo ja esta
+ * errado.
+ */
+export async function testarGatewayDaEmpresa(tenantId: number): Promise<{
+  ok: boolean; mensagem: string; ambiente?: string; naoSuportado?: boolean
+}> {
+  const t = await empresa(tenantId)
+  const r = await gatewayDaEmpresa(BigInt(tenantId), t.integ_billing_tipo)
+
+  if (!r.gateway) return { ok: false, mensagem: r.mensagem ?? 'Sem gateway de cobranca.' }
+
+  // Gateway sem teste responde "nao suportado", e nao um verde inventado: a
+  // tela precisa separar "nao consegui perguntar" de "perguntei e esta bom".
+  if (!r.gateway.testarConexao) {
+    return { ok: false, naoSuportado: true, mensagem: `${r.gateway.nome} nao sabe responder a um teste de conexao.` }
+  }
+
+  const teste = await r.gateway.testarConexao()
+  if (!teste.ok) return { ok: false, mensagem: `${r.gateway.nome} recusou: ${teste.erro}` }
+
+  const detalhe = teste.dados.detalhe ? ` — ${teste.dados.detalhe}` : ''
+  return {
+    ok: true,
+    ambiente: teste.dados.ambiente,
+    mensagem: `Conexao com ${r.gateway.nome} OK (${teste.dados.ambiente})${detalhe}.`,
+  }
+}

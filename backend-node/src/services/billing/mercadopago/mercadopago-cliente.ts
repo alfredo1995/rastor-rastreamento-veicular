@@ -57,6 +57,24 @@ export class MercadoPagoCliente {
   }
 
   /**
+   * Autentica e nao faz mais nada — a prova barata de que a credencial serve.
+   *
+   * Aqui nao ha token a esquecer: o Mercado Pago nao tem endpoint de
+   * autenticacao — o `access_token` E a credencial, entao o teste precisa de
+   * uma leitura que a exija. `/v1/payment_methods` e a mais barata, e ainda
+   * diz quantos meios a conta tem habilitados.
+   *
+   * O ambiente sai da CREDENCIAL, e nao da URL: producao e teste usam o mesmo
+   * host, e so o prefixo `TEST-` separa os dois.
+   */
+  async testarConexao(): Promise<{ ok: boolean; ambiente: string; erro?: string; meios?: number }> {
+    const ambiente = pareceCredencialDeTeste(this.cfg.accessToken) ? 'teste' : 'producao'
+    const r = await this.chamar<unknown[]>('GET', '/v1/payment_methods')
+    if (!r.success) return { ok: false, ambiente, erro: r.error ?? `HTTP ${r.http_code}` }
+    return { ok: true, ambiente, meios: Array.isArray(r.data) ? r.data.length : undefined }
+  }
+
+  /**
    * Chamada autenticada.
    *
    * `idempotencia` vira o header `X-Idempotency-Key`, obrigatorio na criacao.

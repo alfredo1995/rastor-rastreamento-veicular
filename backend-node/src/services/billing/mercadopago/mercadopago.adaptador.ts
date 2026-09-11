@@ -189,6 +189,21 @@ class AdaptadorMercadoPago implements GatewayDeCobranca {
   // ── Pagador ─────────────────────────────────────────────────
 
   /**
+   * Autentica contra o gateway, sem criar nada. Ver `testarConexao` na porta.
+   */
+  async testarConexao(): Promise<Resultado<{ ambiente: string; detalhe?: string }>> {
+    const r = await this.api.testarConexao()
+    if (!r.ok) return { ok: false, erro: r.erro ?? 'credencial recusada' }
+    return {
+      ok: true,
+      dados: {
+        ambiente: r.ambiente,
+        detalhe: r.meios !== undefined ? `${r.meios} meios de pagamento habilitados` : undefined,
+      },
+    }
+  }
+
+  /**
    * O Mercado Pago TEM cadastro de cliente, e a busca e por e-mail.
    *
    * Nao ha busca por documento — entao a idempotencia que a porta pede

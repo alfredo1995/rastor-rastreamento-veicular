@@ -99,6 +99,25 @@ export class CoraCliente {
   }
 
   /**
+   * Autentica e nao faz mais nada — a prova barata de que a credencial serve.
+   *
+   * **Esquece o token antes de pedir**, e isso nao e detalhe: com o cache
+   * quente, "Testar" devolveria OK sem encostar na rede, e continuaria
+   * devolvendo OK depois de a credencial ser revogada do outro lado. Teste
+   * que responde do proprio bolso e teste cego.
+   */
+  async testarConexao(): Promise<{ ok: boolean; ambiente: string; erro?: string }> {
+    const ambiente = this.cfg.stage ? 'stage' : 'producao'
+    try {
+      esquecerToken('cora', this.cfg.tenantId)
+      await this.token()
+      return { ok: true, ambiente }
+    } catch (e) {
+      return { ok: false, ambiente, erro: e instanceof Error ? e.message : String(e) }
+    }
+  }
+
+  /**
    * Chamada autenticada, com UMA retentativa em 401.
    *
    * `timeoutSegundos` e parametro porque a emissao de carne pode levar ~40 s:

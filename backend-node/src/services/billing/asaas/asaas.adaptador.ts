@@ -152,6 +152,24 @@ class AdaptadorAsaas implements GatewayDeCobranca {
   // ── Pagador ─────────────────────────────────────────────────
 
   /**
+   * Autentica contra o gateway, sem criar nada. Ver `testarConexao` na porta.
+   */
+  async testarConexao(): Promise<Resultado<{ ambiente: string; detalhe?: string }>> {
+    // O saldo e a leitura mais barata que EXIGE a chave. Consultar uma
+    // cobranca inexistente nao serviria: o Asaas responde 404 com chave boa
+    // ou ruim, e o teste diria a mesma coisa nos dois casos.
+    const r = await this.api.balance()
+    if (!r.success) return { ok: false, erro: r.error ?? 'credencial recusada' }
+    return {
+      ok: true,
+      dados: {
+        ambiente: this.api.sandbox ? 'sandbox' : 'producao',
+        detalhe: r.data?.balance !== undefined ? `saldo ${r.data.balance}` : undefined,
+      },
+    }
+  }
+
+  /**
    * Procura pelo documento antes de criar.
    *
    * Sem isso, cada cobranca criaria um cadastro novo e o painel do Asaas

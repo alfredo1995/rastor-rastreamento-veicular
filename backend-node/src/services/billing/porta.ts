@@ -279,6 +279,26 @@ export interface GatewayDeCobranca {
   cancelarAssinatura(assinaturaId: string): Promise<Resultado<void>>
 
   /**
+   * Autentica contra o gateway e NAO cria nada.
+   *
+   * ─── Por que nao e "consultar uma cobranca qualquer" ──────────────
+   *
+   * Foi o que o teste do Asaas fazia, e nao servia: ele consultava a cobranca
+   * `test` e o Asaas responde 404 para ela **mesmo com a chave certa** — o
+   * 404 nao distingue "credencial boa, id inexistente" de "credencial ruim".
+   * Teste que responde a mesma coisa nos dois casos nao testa nada.
+   *
+   * O que separa os dois e a AUTENTICACAO: nos tres gateways com OAuth (Efi,
+   * Cora, Inter) e o proprio endpoint de token, e nos outros dois e a leitura
+   * mais barata que exige credencial. Nenhum deles escreve — "testar" nao pode
+   * deixar pagador nem cobranca para tras na conta do cliente.
+   *
+   * Opcional pelo mesmo motivo de `estadoDoWebhook`: gateway que nao souber
+   * responder devolve `naoSuportado` em vez de a tela inventar um verde.
+   */
+  testarConexao?(): Promise<Resultado<{ ambiente: string; detalhe?: string }>>
+
+  /**
    * Traduz o webhook. Sincrono e sem I/O de proposito: a autenticacao e a
    * gravacao sao de quem chama, e um adaptador que fizesse as duas coisas
    * teria de conhecer o banco.

@@ -128,6 +128,15 @@ class AdaptadorEfi implements GatewayDeCobranca {
   // ── Pagador ─────────────────────────────────────────────────
 
   /**
+   * Autentica contra o gateway, sem criar nada. Ver `testarConexao` na porta.
+   */
+  async testarConexao(): Promise<Resultado<{ ambiente: string; detalhe?: string }>> {
+    const r = await this.api.testarConexao()
+    if (!r.ok) return { ok: false, erro: r.erro ?? 'credencial recusada' }
+    return { ok: true, dados: { ambiente: r.ambiente } }
+  }
+
+  /**
    * A Efi NAO tem cadastro de cliente separado.
    *
    * O pagador vai no corpo de cada cobranca. Devolver o proprio documento como

@@ -1,0 +1,212 @@
+import { useEffect, useState, useCallback } from 'react'
+import api from '../services/api'
+
+/**
+ * Escolher o gateway de cobrança e preencher a credencial dele.
+ *
+ * ─── O defeito que originou este componente (11/09/2026) ──────────────
+ *
+ * O painel oferecia TRÊS gateways, numa lista escrita à mão em `Tenants.jsx`:
+ * Asaas, MercadoPago e PayTrackMax. O registro do backend tem CINCO, e nenhum
+ * deles se chama `paytrackmax`:
+ *
+ *   - Efí, Cora e Inter não eram escolhíveis por tela nenhuma, apesar de terem
+ *     adaptador escrito, ligado e testado desde 23/08/2026;
+ *   - `paytrackmax` ERA escolhível e não existe: quem escolhesse recebia
+ *     `Gateway "paytrackmax" nao existe no RASTOR` — uma recusa sobre a opção
+ *     que o próprio painel acabou de oferecer.
+ *
+ * Por isso a lista vem do BACKEND e não há cópia aqui. Uma segunda lista foi
+ * exatamente o que divergiu.
+ *
+ * ─── E escolher sem poder preencher não é escolher ────────────────────
+ *
+ * Só o `select` deixaria o operador escolher a Efí e receber "sem credencial
+ * configurada", sem lugar nenhum onde digitar: `tenants.integ_billing_*` são
+ * três colunas e só servem ao Asaas, enquanto a Cora precisa de três segredos
+ * e o Inter de quatro. Os campos saem de `credenciais`, declarado pelo mesmo
+ * registro que o adaptador consome — campo que aparece aqui é campo que
+ * alguém lê do outro lado.
+ *
+ * ─── "Testar" é o que separa salvo de funcionando ─────────────────────
+ *
+ * O botão AUTENTICA contra o banco e não escreve nada: não cria pagador, não
+ * emite cobrança, não move um centavo. Sem ele, a diferença entre credencial
+ * certa e errada só apareceria na primeira cobrança de um cliente real.
+ */
+
+/** Verde = já cobrou de verdade; laranja = tem código e nunca falou com a API. */
+function selo(g) {
+  if (!g) return null
+  return g.exercitado
+    ? <span className="ios-badge ios-badge-green">em produção</span>
+    : <span className="ios-badge ios-badge-orange">não homologado</span>
+}
+
+export default function GatewayDeCobranca({ base, urlTeste, catalogo, titulo = 'Gateway de cobrança' }) {
+  const [dados, setDados] = useState(null)
+  const [tipo, setTipo] = useState('')
+  const [credenciais, setCredenciais] = useState({})
+  const [salvando, setSalvando] = useState(false)
+  const [testando, setTestando] = useState(false)
+  const [aviso, setAviso] = useState(null)
+
+  // Sem `base` a empresa ainda não existe (cadastro novo): dá para ver o
+  // catálogo e escolher, mas não há onde gravar credencial ainda.
+  const url = base || catalogo
+
+  const carregar = useCallback(async () => {
+    try {
+      const { data } = await api.get(url)
+      setDados(data.data)
+      setTipo(data.data.escolhido || '')
+      setCredenciais({})
+    } catch (e) {
+      setAviso({ ok: false, texto: e?.response?.data?.message || 'Não foi possível carregar os gateways.' })
+    }
+  }, [url])
+
+  useEffect(() => { carregar() }, [carregar])
+
+  const escolhido = (dados?.disponiveis ?? []).find(g => g.chave === tipo) ?? null
+
+  async function salvar() {
+    if (!base) return
+    setSalvando(true)
+    setAviso(null)
+    try {
+      const { data } = await api.put(base, { tipo, credenciais })
+      // Segredo nunca volta do servidor: limpar os campos depois de gravar é o
+      // que faz o marcador "Gravado — digite para trocar" aparecer, em vez de
+      // o valor digitado ficar na tela parecendo que veio de lá.
+      setCredenciais({})
+      setAviso({ ok: true, texto: data.message || 'Gateway salvo.' })
+      await carregar()
+    } catch (e) {
+      setAviso({ ok: false, texto: e?.response?.data?.message || 'Não foi possível salvar.' })
+    } finally {
+      setSalvando(false)
+    }
+  }
+
+  /**
+   * O caminho do teste vem PRONTO da tela, e não montado aqui.
+   *
+   * Não é estilo: `api.post(base + '/testar')` é invisível para a guarda
+   * `rotas-com-tela`, que varre o painel procurando caminhos literais. Ela
+   * reprovou as duas rotas de teste como "rota que nenhuma tela chama" — e
+   * estaria certa, porque uma rota que só aparece concatenada é uma rota que
+   * ninguém encontra ao procurar quem a usa.
+   */
+  async function testar() {
+    if (!urlTeste) return
+    setTestando(true)
+    setAviso(null)
+    try {
+      const { data } = await api.post(urlTeste)
+      setAviso({ ok: Boolean(data.data?.ok), texto: data.data?.mensagem || 'Sem resposta do gateway.' })
+    } catch (e) {
+      setAviso({ ok: false, texto: e?.response?.data?.message || 'Falha ao testar a conexão.' })
+    } finally {
+      setTestando(false)
+    }
+  }
+
+  if (!dados) return null
+
+  return (
+    <div className="ios-card" style={{ padding: 18, marginBottom: 16 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
+        <div style={{ fontWeight: 700 }}>{titulo}</div>
+        {selo(escolhido)}
+      </div>
+
+      <div className="ios-form-row">
+        <label>Gateway</label>
+        <select value={tipo} onChange={e => { setTipo(e.target.value); setCredenciais({}); setAviso(null) }}>
+          <option value="">Nenhum</option>
+          {dados.disponiveis.map(g => (
+            <option key={g.chave} value={g.chave}>
+              {g.nome}{g.exercitado ? '' : ' (não homologado)'}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {escolhido?.observacao && (
+        <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', margin: '8px 0 4px' }}>
+          {escolhido.observacao}
+        </div>
+      )}
+
+      {/* A credencial antiga do Asaas mora nas colunas do cadastro da empresa, e
+          é de lá que a cobrança sai enquanto não houver credencial aqui. Sem
+          este aviso, o formulário apareceria vazio para quem está emitindo
+          normalmente — e alguém "consertaria" o que não está quebrado. */}
+      {dados.legado && (
+        <div style={{ fontSize: 13, color: 'var(--color-orange, #FF9500)', margin: '8px 0' }}>
+          A credencial em uso é a antiga, gravada no cadastro da empresa. Preencher abaixo passa a valer no lugar dela.
+        </div>
+      )}
+
+      {escolhido && (
+        <div className="ios-list" style={{ marginTop: 8 }}>
+          {escolhido.credenciais.map(c => (
+            <div className="ios-form-row" key={c.campo}>
+              <label>{c.rotulo}</label>
+              <input
+                type={c.segredo ? 'password' : 'text'}
+                value={credenciais[c.campo] ?? ''}
+                placeholder={
+                  c.segredo && dados.definidos?.[c.campo]
+                    ? 'Gravado — digite para trocar'
+                    : (c.ajuda || c.rotulo)
+                }
+                onChange={e => setCredenciais({ ...credenciais, [c.campo]: e.target.value })}
+              />
+            </div>
+          ))}
+        </div>
+      )}
+
+      {escolhido && escolhido.credenciais.some(c => c.ajuda) && (
+        <ul style={{ fontSize: 12, color: 'var(--color-text-secondary)', margin: '10px 0 0 18px' }}>
+          {escolhido.credenciais.filter(c => c.ajuda).map(c => (
+            <li key={c.campo}><strong>{c.rotulo}:</strong> {c.ajuda}</li>
+          ))}
+        </ul>
+      )}
+
+      {!base && (
+        <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginTop: 10 }}>
+          Salve a empresa primeiro — a credencial é gravada depois que ela existe.
+        </div>
+      )}
+
+      {aviso && (
+        <div style={{
+          marginTop: 12, padding: '10px 12px', borderRadius: 8, fontSize: 13,
+          background: aviso.ok ? 'rgba(52,199,89,0.12)' : 'rgba(255,59,48,0.10)',
+          color: aviso.ok ? 'var(--color-green, #34C759)' : 'var(--color-red, #FF3B30)',
+        }}>
+          {aviso.texto}
+        </div>
+      )}
+
+      {base && (
+        <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
+          <button type="button" className="ios-btn ios-btn-primary" onClick={salvar} disabled={salvando}>
+            {salvando ? 'Salvando...' : 'Salvar gateway'}
+          </button>
+          {/* Só aparece depois de escolhido e salvo: sem gateway ativo não há o
+              que testar, e um botão que só sabe falhar ensina a ignorá-lo. */}
+          {dados.escolhido && urlTeste && (
+            <button type="button" className="ios-btn ios-btn-plain" onClick={testar} disabled={testando}>
+              {testando ? 'Testando...' : 'Testar conexão'}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}

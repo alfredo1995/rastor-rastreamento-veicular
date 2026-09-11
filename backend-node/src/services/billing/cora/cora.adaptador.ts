@@ -131,6 +131,15 @@ class AdaptadorCora implements GatewayDeCobranca {
   // ── Pagador ─────────────────────────────────────────────────
 
   /**
+   * Autentica contra o gateway, sem criar nada. Ver `testarConexao` na porta.
+   */
+  async testarConexao(): Promise<Resultado<{ ambiente: string; detalhe?: string }>> {
+    const r = await this.api.testarConexao()
+    if (!r.ok) return { ok: false, erro: r.erro ?? 'credencial recusada' }
+    return { ok: true, dados: { ambiente: r.ambiente } }
+  }
+
+  /**
    * A Cora NAO tem cadastro de cliente separado — o pagador vai no corpo de
    * cada fatura, como na Efi. Devolver o proprio documento como id mantem o
    * contrato da porta sem inventar um cadastro inexistente.

@@ -16,6 +16,8 @@ import { useEffect, useState } from 'react'
 import api from '../services/api'
 import { Toast } from '../utils/ui'
 import { dataBr } from '../utils/formatting'
+import { useAuth } from '../contexts/AuthContext'
+import GatewayDeCobranca from '../components/GatewayDeCobranca'
 
 const dinheiro = (v) =>
   v == null ? '—' : `R$ ${Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
@@ -49,6 +51,7 @@ const FORMAS = [
 ]
 
 export default function Cobrancas() {
+  const { user } = useAuth()
   const [gateway, setGateway] = useState(null)
   const [faturas, setFaturas] = useState([])
   const [carregando, setCarregando] = useState(true)
@@ -160,6 +163,16 @@ export default function Cobrancas() {
       </div>
 
       <SituacaoDoGateway gateway={gateway} />
+
+      {/*
+        Quem escolhe o banco é a EMPRESA, e não a plataforma: a conta é dela, o
+        dinheiro cai nela e a tarifa é paga por ela. Até 11/09/2026 a única tela
+        que escolhia gateway era a de Empresas, do super_admin.
+        Só `admin`: trocar o gateway redireciona para onde o dinheiro entra.
+      */}
+      {user?.perfil === 'admin' && (
+        <GatewayDeCobranca base="/cobrancas/gateway" urlTeste="/cobrancas/gateway/testar" />
+      )}
 
       {erro ? (
         <div style={{ background: 'rgba(255,59,48,0.1)', color: 'var(--color-red)', padding: '12px 16px', borderRadius: 10, marginBottom: 16, fontSize: 14 }}>{erro}</div>
@@ -292,8 +305,8 @@ function SituacaoDoGateway({ gateway }) {
   }
 
   const acao = {
-    nao_escolhido: 'Escolha um gateway em Configurações › Integrações.',
-    sem_credencial: 'Preencha a credencial em Configurações › Integrações.',
+    nao_escolhido: 'Escolha um gateway no quadro abaixo.',
+    sem_credencial: 'Preencha a credencial no quadro abaixo.',
     nao_implementado: 'Escolha outro gateway enquanto este não sai.',
   }[gateway.motivo] ?? ''
 

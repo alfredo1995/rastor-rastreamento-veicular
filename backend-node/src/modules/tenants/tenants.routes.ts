@@ -8,6 +8,10 @@ export const tenantsRouter = Router()
 // Todas as rotas exigem auth + perfil super_admin
 tenantsRouter.use('/admin', requireAuth, requireProfile('super_admin'))
 
+// O catalogo de gateways. Antes desta rota o painel guardava a propria lista,
+// e ela divergiu: tres gateways a menos e um inexistente a mais.
+tenantsRouter.get('/admin/gateways', ctrl.gateways)
+
 tenantsRouter.get('/admin/stats', ctrl.stats)
 tenantsRouter.get('/admin/tenants', ctrl.list)
 tenantsRouter.post('/admin/tenants', ctrl.create)
@@ -17,3 +21,11 @@ tenantsRouter.delete('/admin/tenants/:id', ctrl.destroy)
 tenantsRouter.post('/admin/tenants/:id/generate-portal-token', ctrl.generatePortalToken)
 // Testa a integracao com a credencial gravada — a senha nao trafega pelo navegador.
 tenantsRouter.post('/admin/tenants/:id/test-connection', ctrl.testConnection)
+
+// O gateway de cobranca da empresa: qual e, e a credencial dele.
+// A credencial nao cabe em `PUT /admin/tenants/:id` porque nao mora em
+// `tenants` — Cora precisa de tres segredos e o Inter de quatro, e as colunas
+// `integ_billing_*` sao tres e so servem ao Asaas.
+tenantsRouter.get('/admin/tenants/:id/gateway', ctrl.gateway)
+tenantsRouter.put('/admin/tenants/:id/gateway', ctrl.saveGateway)
+tenantsRouter.post('/admin/tenants/:id/gateway/testar', ctrl.testGateway)

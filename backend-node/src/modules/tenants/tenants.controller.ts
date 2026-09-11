@@ -5,6 +5,10 @@ import { createSchema } from './tenants.schema.js'
 import { paginationSchema } from '../../utils/pagination.js'
 import { success, paginated } from '../../core/response.js'
 import { TraccarClientFactory } from '../../services/tracking/traccar-client-factory.js'
+import { registroParaTela } from '../../services/billing/registro.js'
+import {
+  situacaoDoGateway, gravarCredencialDeCobranca, escolherGateway, testarGatewayDaEmpresa,
+} from '../../services/billing/credencial-do-tenant.js'
 
 const listQuerySchema = paginationSchema.extend({
   search: z.string().optional(),
@@ -120,4 +124,67 @@ export const testConnection: RequestHandler = async (req, res, next) => {
         : `Falha na conexao: ${r.error ?? `HTTP ${r.http_code ?? '?'}`}`,
     })
   } catch (e) { next(e) }
+}
+
+/**
+ * O catalogo de gateways, sem empresa nenhuma.
+ *
+ * Existe para o cadastro de empresa NOVA, que ainda nao tem id e portanto nao
+ * pode perguntar pelo caminho abaixo. A tela precisa da lista antes de existir
+ * a empresa — senao o `select` nasceria vazio e alguem escreveria de novo uma
+ * copia da lista no painel, que e o defeito que este trabalho corrigiu.
+ */
+export const gateways: RequestHandler = async (_req, res, next) => {
+  try {
+    success(res, { disponiveis: registroParaTela() })
+  } catch (err) {
+    next(err)
+  }
+}
+
+/** O catalogo mais o que ESTA empresa ja escolheu e preencheu. */
+export const gateway: RequestHandler = async (req, res, next) => {
+  try {
+    const id = Number(req.params.id)
+    success(res, await situacaoDoGateway(id))
+  } catch (err) {
+    next(err)
+  }
+}
+
+const gatewaySchema = z.object({
+  // Vazio e valido: e como se desliga a cobranca automatica sem apagar a
+  // credencial gravada.
+  tipo: z.string(),
+  credenciais: z.record(z.unknown()).default({}),
+})
+
+export const saveGateway: RequestHandler = async (req, res, next) => {
+  try {
+    const id = Number(req.params.id)
+    const input = gatewaySchema.parse(req.body ?? {})
+    // A escolha primeiro: sem gateway escolhido, credencial gravada nao emite
+    // nada, e a tela mostraria "sem gateway" logo depois de salvar.
+    await escolherGateway(id, input.tipo)
+    const r = input.tipo
+      ? await gravarCredencialDeCobranca(id, input.tipo, input.credenciais)
+      : { alterados: [] }
+    // Diz QUAIS campos mudaram, e nao so "ok": com campo em branco valendo
+    // "nao mexi", uma resposta generica nao distingue "gravou a chave" de
+    // "nao gravou nada porque tudo veio vazio".
+    success(res, r, r.alterados.length > 0
+      ? `Credencial gravada (${r.alterados.join(', ')}).`
+      : 'Nenhum campo novo — a credencial gravada continua valendo.')
+  } catch (err) {
+    next(err)
+  }
+}
+
+/** O mesmo teste da tela de Cobrancas, para o suporte conferir sem entrar na conta do cliente. */
+export const testGateway: RequestHandler = async (req, res, next) => {
+  try {
+    success(res, await testarGatewayDaEmpresa(Number(req.params.id)))
+  } catch (err) {
+    next(err)
+  }
 }
