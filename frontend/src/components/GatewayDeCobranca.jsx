@@ -50,7 +50,21 @@ function selo(g) {
     : <span className="ios-badge ios-badge-orange">não homologado</span>
 }
 
-export default function GatewayDeCobranca({ base, urlTeste, catalogo, titulo = 'Gateway de cobrança' }) {
+/**
+ * `aoMudar` avisa a TELA, e não só este quadro.
+ *
+ * Medido em 11/09/2026, ligando o Mercado Pago pela primeira vez: salvar
+ * gravava a credencial e recarregava este componente — e a tela em volta
+ * continuava com o estado antigo. O quadro dizia "Gateway salvo e credencial
+ * gravada" enquanto a faixa acima dele dizia "Sem gateway de pagamento,
+ * preencha a credencial no quadro abaixo", e as faturas seguiam sem os botões
+ * de emitir, que só aparecem quando a tela sabe que há gateway.
+ *
+ * Quem acabou de salvar lê a contradição e conclui que não salvou — e a saída
+ * (recarregar a página) ninguém adivinha. Recarregar só a si mesmo não basta
+ * para um quadro cuja escolha muda o que o resto da tela oferece.
+ */
+export default function GatewayDeCobranca({ base, urlTeste, catalogo, aoMudar, titulo = 'Gateway de cobrança' }) {
   const [dados, setDados] = useState(null)
   const [tipo, setTipo] = useState('')
   const [credenciais, setCredenciais] = useState({})
@@ -89,6 +103,7 @@ export default function GatewayDeCobranca({ base, urlTeste, catalogo, titulo = '
       setCredenciais({})
       setAviso({ ok: true, texto: data.message || 'Gateway salvo.' })
       await carregar()
+      await aoMudar?.()
     } catch (e) {
       setAviso({ ok: false, texto: e?.response?.data?.message || 'Não foi possível salvar.' })
     } finally {

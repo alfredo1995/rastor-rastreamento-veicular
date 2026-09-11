@@ -171,7 +171,13 @@ export default function Cobrancas() {
         Só `admin`: trocar o gateway redireciona para onde o dinheiro entra.
       */}
       {user?.perfil === 'admin' && (
-        <GatewayDeCobranca base="/cobrancas/gateway" urlTeste="/cobrancas/gateway/testar" />
+        <GatewayDeCobranca
+          base="/cobrancas/gateway"
+          urlTeste="/cobrancas/gateway/testar"
+          // Escolher o gateway muda a faixa do topo E os botões de emitir de
+          // cada fatura. Sem isto, os dois ficam com a resposta anterior.
+          aoMudar={carregar}
+        />
       )}
 
       {erro ? (
