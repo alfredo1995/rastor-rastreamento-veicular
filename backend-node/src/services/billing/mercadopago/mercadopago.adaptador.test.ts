@@ -267,6 +267,77 @@ describe('Mercado Pago — pagador', () => {
     const r = await adaptadorMercadoPagoCom(mpFalso({}).api).garantirPagador({ ...COMPLETO, email: null })
     expect(r.ok).toBe(false)
   })
+
+  /**
+   * O NOME QUE O MERCADO PAGO RECUSA — medido contra a API em 11/09/2026.
+   *
+   * `POST /v1/customers` devolve `400 invalid parameters` com
+   * `cause: [{ code: 108, description: 'the last_name is invalid' }]` para
+   * acento, digito, ponto, barra e e-comercial. Aceita letra, espaco, hifen e
+   * apostrofo.
+   *
+   * O caso caro e o ACENTO: `JOSÉ` e recusado, e metade dos clientes
+   * brasileiros tem um. Sem a limpeza, a emissao falha para eles com uma
+   * mensagem que nao cita nome, campo nem caractere.
+   *
+   * Estes sao os valores EXATOS que a API respondeu — nao exemplos inventados.
+   */
+  const NOMES_QUE_O_MP_RECUSA: Array<[string, string, string]> = [
+    ['JOSÉ DA SILVA', 'JOSE', 'DA SILVA'],
+    ['André Gonçalves', 'Andre', 'Goncalves'],
+    ['ALFREDO TESTE 10/09/2026', 'ALFREDO', 'TESTE'],
+    ['TRANSPORTES 3 IRMAOS LTDA', 'TRANSPORTES', 'IRMAOS LTDA'],
+    ['JOAO SILVA JR.', 'JOAO', 'SILVA JR'],
+    ['COMERCIAL J PERES & CIA', 'COMERCIAL', 'J PERES CIA'],
+  ]
+
+  for (const [nome, primeiro, resto] of NOMES_QUE_O_MP_RECUSA) {
+    it(`limpa "${nome}" antes de mandar ao Mercado Pago`, async () => {
+      const { api, chamadas } = mpFalso({
+        'GET /v1/customers/search': { results: [] },
+        'POST /v1/customers': { id: 'cus_novo' },
+        'POST /v1/payments': { id: 1, status: 'pending' },
+      })
+      const adaptador = adaptadorMercadoPagoCom(api)
+
+      await adaptador.garantirPagador({ ...COMPLETO, nome })
+      const cadastro = chamadas[1].corpo as Record<string, unknown>
+      expect(cadastro.first_name, 'o cadastro e o endpoint mais rigoroso').toBe(primeiro)
+      expect(cadastro.last_name).toBe(resto)
+
+      await adaptador.criarCobranca({ ...PEDIDO, pagador: { ...COMPLETO, nome } }, 'cli-1')
+      const pagador = (chamadas[2].corpo as Record<string, Record<string, unknown>>).payer
+      expect(pagador.first_name, 'o pagamento leva a MESMA grafia do cadastro').toBe(primeiro)
+      expect(pagador.last_name).toBe(resto)
+    })
+  }
+
+  /** Hifen e apostrofo o Mercado Pago ACEITA — limpar demais estragaria o nome. */
+  it('preserva hifen e apostrofo', async () => {
+    const { api, chamadas } = mpFalso({ 'POST /v1/payments': { id: 1, status: 'pending' } })
+    await adaptadorMercadoPagoCom(api).criarCobranca(
+      { ...PEDIDO, pagador: { ...COMPLETO, nome: "MARIA D'ARC TESTE-SILVA" } }, 'cli-1')
+
+    const pagador = (chamadas[0].corpo as Record<string, Record<string, unknown>>).payer
+    expect(pagador.first_name).toBe('MARIA')
+    expect(pagador.last_name).toBe("D'ARC TESTE-SILVA")
+  })
+
+  /**
+   * Nome que nao sobrevive a limpeza — so digitos ou simbolos. A cobranca sai
+   * com rotulo generico em vez de nao sair: quem paga esta identificado pelo
+   * CPF e pelo e-mail, que sao os campos que o gateway usa para achar gente.
+   */
+  it('nome so de digitos vira rotulo generico, e nao derruba a emissao', async () => {
+    const { api, chamadas } = mpFalso({ 'POST /v1/payments': { id: 1, status: 'pending' } })
+    const r = await adaptadorMercadoPagoCom(api).criarCobranca(
+      { ...PEDIDO, pagador: { ...COMPLETO, nome: '12345 / 67' } }, 'cli-1')
+
+    expect(r.ok).toBe(true)
+    const pagador = (chamadas[0].corpo as Record<string, Record<string, unknown>>).payer
+    expect(pagador.first_name).toBe('CLIENTE')
+    expect(pagador.last_name).toBe('CLIENTE')
+  })
 })
 
 describe('Mercado Pago — webhook', () => {

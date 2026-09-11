@@ -131,14 +131,60 @@ function faltaNoPagador(pagador: Pagador, meio: MeioDePagamento): string | null 
 }
 
 /**
- * `MARIA DA SILVA` -> primeiro nome e o resto, que e como o MP separa.
+ * O nome como o Mercado Pago aceita — e ele aceita MENOS do que parece.
  *
- * Nome de uma palavra so repete nos dois campos: `last_name` vazio e recusado
- * pelo Mercado Pago, e um cliente cadastrado como "MARIA" (sem sobrenome) e
- * comum o bastante para nao poder derrubar a emissao.
+ * ─── Medido contra a API em 11/09/2026, e nao lido ────────────────────
+ *
+ * `POST /v1/customers` responde `400 invalid parameters` com
+ * `cause: [{ code: 108, description: 'the last_name is invalid' }]` para:
+ *
+ *     JOSÉ            acento          RECUSADO
+ *     André Gonçalves acento nos dois RECUSADO (as duas causas juntas)
+ *     TESTE 10/09/26  digito e barra  RECUSADO
+ *     3 IRMAOS LTDA   digito          RECUSADO
+ *     SILVA JR.       ponto           RECUSADO
+ *     J PERES & CIA   e-comercial     RECUSADO
+ *     MARIA D'ARC     apostrofo       aceito
+ *     TESTE-SILVA     hifen           aceito
+ *     JOSE DA SILVA   so letras       aceito
+ *
+ * **O acento e o caso que custa caro**: metade dos nomes brasileiros tem um, e
+ * a recusa vem como "invalid parameters" — que nao cita nome, nem campo, nem
+ * caractere. Sem esta limpeza, cobrar um cliente chamado Jose ou uma empresa
+ * com numero na razao social falha, e quem esta na tela nao tem como saber por
+ * que. O acento e TIRADO (`JOSÉ` -> `JOSE`) em vez de o nome ser recusado:
+ * quem paga reconhece o proprio nome sem o acento, e nao reconhece cobranca
+ * nenhuma que nao existe.
+ *
+ * O mesmo nome vai para `/v1/customers` e para o `payer` do pagamento. O
+ * segundo endpoint e mais tolerante (aceitou `TESTE 10/09/2026` na medicao),
+ * e mandar duas grafias do mesmo cliente para o mesmo gateway e pedir para um
+ * dia alguem procurar pela grafia que nao esta la.
+ *
+ * ─── Nome de uma palavra so ───────────────────────────────────────────
+ *
+ * Repete nos dois campos: `last_name` vazio e recusado pelo Mercado Pago, e um
+ * cliente cadastrado como "MARIA" (sem sobrenome) e comum o bastante para nao
+ * poder derrubar a emissao.
  */
+function limparNomeParaMp(nome: string): string {
+  return (nome ?? '')
+    // A faixa dos acentos vai por `\p{Diacritic}` (escape), e nao pelos
+    // caracteres combinantes escritos direto: eles sao INVISIVEIS no editor, e
+    // este projeto ja quase embarcou um deles mais de uma vez.
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    // Sobra o que o Mercado Pago aceita: letra, espaco, hifen e apostrofo.
+    .replace(/[^A-Za-z '-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
 function partirNome(nome: string): { first_name: string; last_name: string } {
-  const partes = (nome ?? '').trim().split(/\s+/).filter(Boolean)
+  const partes = limparNomeParaMp(nome).split(' ').filter(Boolean)
+  // Nome que nao sobrevive a limpeza e nome so de digitos ou simbolos. Vale o
+  // mesmo do nome vazio: a cobranca sai com um rotulo generico, em vez de nao
+  // sair.
   if (partes.length === 0) return { first_name: 'CLIENTE', last_name: 'CLIENTE' }
   const primeiro = partes[0] as string
   if (partes.length === 1) return { first_name: primeiro, last_name: primeiro }

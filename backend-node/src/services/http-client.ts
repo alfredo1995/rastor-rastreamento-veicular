@@ -74,7 +74,46 @@ export interface HttpClientResult {
  * Procura as chaves que os provedores usam na pratica, nesta ordem, e cai
  * para o JSON cru quando nenhuma serve. Corta em 300 caracteres: a coluna
  * `erro` da fila tem limite e um HTML de erro inteiro nao ajuda ninguem.
+ *
+ * ─── A LISTA DE CAUSAS, e por que ela nao podia ficar de fora ─────────
+ *
+ * Medido em 11/09/2026, emitindo a primeira cobranca real pelo Mercado Pago:
+ *
+ *     { "message": "invalid parameters", "error": "bad_request",
+ *       "cause": [{ "code": "108", "description": "the last_name is invalid" }] }
+ *
+ * A tela mostrava `HTTP 400 - invalid parameters` — o `message` sozinho, que
+ * e a unica parte da resposta que NAO diz nada. Qual parametro, de qual
+ * campo, por que: tudo estava em `cause`, e era jogado fora. O operador ficou
+ * com um erro que nao aponta para lugar nenhum, num gateway recem-ligado, sem
+ * ter como saber se o problema era a credencial, a fatura ou o cadastro.
+ *
+ * Nao e so do Mercado Pago: o Asaas manda `errors: [{ code, description }]` e
+ * caia no JSON cru aqui. A lista de causas entra JUNTO do `message`, e nao no
+ * lugar dele — o generico da o assunto, o detalhe diz o que fazer.
  */
+function causasDoCorpo(obj: Record<string, unknown>): string {
+  for (const chave of ['cause', 'causes', 'errors']) {
+    const lista = obj[chave]
+    if (!Array.isArray(lista)) continue
+    const textos = lista
+      .map((item) => {
+        if (typeof item === 'string') return item.trim()
+        if (item && typeof item === 'object') {
+          const c = item as Record<string, unknown>
+          for (const k of ['description', 'message', 'detail', 'erro']) {
+            const v = c[k]
+            if (typeof v === 'string' && v.trim()) return v.trim()
+          }
+        }
+        return ''
+      })
+      .filter(Boolean)
+    if (textos.length) return textos.join('; ')
+  }
+  return ''
+}
+
 export function motivoDaFalha(r: HttpClientResult): string {
   if (r.error) return r.error.slice(0, 300)
 
@@ -83,15 +122,26 @@ export function motivoDaFalha(r: HttpClientResult): string {
 
   if (d && typeof d === 'object') {
     const obj = d as Record<string, unknown>
+    const causas = causasDoCorpo(obj)
+
     for (const chave of ['message', 'error', 'erro', 'msg', 'detail', 'description']) {
       const v = obj[chave]
-      if (typeof v === 'string' && v.trim()) return v.trim().slice(0, 300)
+      let geral = ''
+      if (typeof v === 'string' && v.trim()) geral = v.trim()
       // Alguns devolvem { error: { message: '...' } }.
-      if (v && typeof v === 'object') {
+      else if (v && typeof v === 'object') {
         const aninhado = (v as Record<string, unknown>).message
-        if (typeof aninhado === 'string' && aninhado.trim()) return aninhado.trim().slice(0, 300)
+        if (typeof aninhado === 'string' && aninhado.trim()) geral = aninhado.trim()
       }
+      if (!geral) continue
+      // A causa repetindo o generico viraria "X: X". Acontece em provedor que
+      // poe a mesma frase nos dois lugares.
+      const junto = causas && causas !== geral ? `${geral}: ${causas}` : geral
+      return junto.slice(0, 300)
     }
+
+    if (causas) return causas.slice(0, 300)
+
     try {
       return JSON.stringify(d).slice(0, 300)
     } catch {
