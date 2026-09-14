@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import api from '../services/api'
 import PageHeader from '../components/PageHeader'
 
@@ -89,7 +89,8 @@ export default function Fechamentos({ tipo, title, pageColor }) {
   const [editForm, setEditForm] = useState({})
   const [saving, setSaving] = useState(false)
   const [uploadingKind, setUploadingKind] = useState(null)
-  const fileRef = useRef(null)
+  // `fileRef` saiu: o upload cria o <input type="file"> na hora (ver abaixo),
+  // entao a referencia nunca era usada.
   const [toast, setToast] = useState('')
 
   const fetchList = useCallback(async () => {

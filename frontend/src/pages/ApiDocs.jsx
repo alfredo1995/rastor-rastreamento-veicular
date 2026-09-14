@@ -1,3 +1,13 @@
+/* eslint-disable no-useless-escape --
+ * Esta tela mostra EXEMPLOS DE CODIGO em Kotlin, Dart e JavaScript para quem
+ * vai integrar. O `\$` dentro deles produz `$`, que nessas linguagens e
+ * interpolacao — o exemplo esta certo como esta, e quem copia depende disso.
+ *
+ * A barra e redundante para o JavaScript DESTE arquivo, e so. Tentar
+ * remove-la em 14/09/2026 apagou tambem os `\${...}`, que sao OBRIGATORIOS
+ * (escapam a interpolacao do template literal) — o exemplo passou a interpolar
+ * variaveis inexistentes. Nao vale o risco por uma barra invisivel.
+ */
 import { useState } from 'react'
 import { useAuth } from '../contexts/AuthContext'
 import TableScroller from '../components/TableScroller'

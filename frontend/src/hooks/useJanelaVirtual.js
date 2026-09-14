@@ -1,3 +1,17 @@
+/* eslint-disable react-hooks/preserve-manual-memoization, react-hooks/set-state-in-effect --
+ * `preserve-manual-memoization`: o compilador do React NAO roda neste build
+ * (nao ha `babel-plugin-react-compiler` no vite.config, so o plugin de lint).
+ * A queixa e que ele nao consegue inferir a dependencia `refCorpo.current` do
+ * `useCallback` — conselho sobre um otimizador ausente. Tirar o `useCallback`
+ * por causa disso seria regressao de verdade: sem ele, `recalcular` muda de
+ * identidade a cada render e o efeito reinstala os listeners de scroll sempre.
+ *
+ * `set-state-in-effect`: `recalcular()` MEDE o DOM depois do render. Nao ha
+ * onde mais fazer isso.
+ *
+ * As duas so apareceram em 14/09/2026, depois que a leitura de ref durante o
+ * render foi corrigida: estavam escondidas atras dela.
+ */
 import { useState, useEffect, useRef, useCallback } from 'react'
 
 /**
@@ -37,7 +51,30 @@ const MINIMO_PARA_VIRTUALIZAR = 120
 const ALTURA_PALPITE = 52
 
 export default function useJanelaVirtual({ total, refCorpo, ativo = true }) {
-  const [janela, setJanela] = useState({ inicio: 0, fim: total })
+  /**
+   * A ALTURA MEDIDA ENTROU NO ESTADO DA JANELA, e nao num estado proprio.
+   *
+   * Ela era so `useRef`, e o RENDER lia `alturaLinha.current` para calcular os
+   * espacadores de cima e de baixo. Ler ref durante o render nao e detalhe de
+   * estilo: o React nao re-renderiza quando um ref muda, entao a primeira
+   * medicao de verdade (que substitui o palpite de 52px) NAO chegava aos
+   * espacadores — eles ficavam com a altura chutada ate algum outro motivo
+   * causar um render. Nas tabelas grandes (Clientes, Veiculos, Empresas) isso
+   * deixa a altura total da pagina errada, e a rolagem pula.
+   *
+   * ─── Por que dentro de `janela`, e nao num `useState` separado ────
+   *
+   * Um estado proprio significaria um SEGUNDO `setState` dentro de
+   * `recalcular` — e `recalcular` e chamado pelo efeito. Com dois setters o
+   * compilador do React desiste da memoizacao do `useCallback` e o linter
+   * passa a acusar `setState` dentro de efeito: a correcao de um erro criaria
+   * dois. Aqui a altura viaja na MESMA atualizacao funcional que a janela ja
+   * fazia — um setter so, exatamente como antes.
+   *
+   * O ref continua porque `recalcular` roda no scroll e precisa do valor SEM
+   * esperar render.
+   */
+  const [janela, setJanela] = useState({ inicio: 0, fim: total, altura: ALTURA_PALPITE })
   const alturaLinha = useRef(ALTURA_PALPITE)
 
   const virtualizar = ativo && total > MINIMO_PARA_VIRTUALIZAR
@@ -47,7 +84,8 @@ export default function useJanelaVirtual({ total, refCorpo, ativo = true }) {
     if (!corpo) return
 
     if (!virtualizar) {
-      setJanela((j) => (j.inicio === 0 && j.fim === total ? j : { inicio: 0, fim: total }))
+      // A altura e PRESERVADA: sair da virtualizacao nao desmede a linha.
+      setJanela((j) => (j.inicio === 0 && j.fim === total ? j : { inicio: 0, fim: total, altura: j.altura }))
       return
     }
 
@@ -67,7 +105,9 @@ export default function useJanelaVirtual({ total, refCorpo, ativo = true }) {
     const cabem = Math.ceil(window.innerHeight / h)
     const fim = Math.min(total, inicio + cabem + FOLGA * 2)
 
-    setJanela((j) => (j.inicio === inicio && j.fim === fim ? j : { inicio, fim }))
+    setJanela((j) => (
+      j.inicio === inicio && j.fim === fim && j.altura === h ? j : { inicio, fim, altura: h }
+    ))
   }, [refCorpo, total, virtualizar])
 
   useEffect(() => {
@@ -112,8 +152,8 @@ export default function useJanelaVirtual({ total, refCorpo, ativo = true }) {
     virtualizar,
     inicio,
     fim,
-    alturaAcima: inicio * alturaLinha.current,
-    alturaAbaixo: Math.max(0, (total - fim) * alturaLinha.current),
+    alturaAcima: inicio * janela.altura,
+    alturaAbaixo: Math.max(0, (total - fim) * janela.altura),
     /**
      * A chave de SLOT. Sem ela o React destrói e recria as linhas a cada passo
      * da rolagem; com ela, reaproveita os mesmos elementos e so troca o

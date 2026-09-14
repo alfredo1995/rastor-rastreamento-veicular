@@ -1,3 +1,9 @@
+/* eslint-disable react-hooks/set-state-in-effect --
+ * Abrir a secao do menu que corresponde a rota atual e reagir a NAVEGACAO, e
+ * o estado e persistido em localStorage — nao da para derivar no render sem
+ * perder a escolha manual de quem fechou uma secao. O `useRef` que guarda o
+ * pathname existe exatamente por isso (v6.1.0, a secao que reabria sozinha).
+ */
 import { NavLink, useLocation } from 'react-router-dom'
 import { useEffect, useRef, useState, useCallback } from 'react'
 import { useAuth } from '../contexts/AuthContext'
@@ -297,7 +303,10 @@ function saveExpanded(state) {
   }
 }
 
-export default function Sidebar({ open, onClose, compact = false, onToggleCompact }) {
+// `onToggleCompact` NAO entra aqui: quem tem o botao de recolher e a Topbar,
+// e a Sidebar recebia a funcao sem nunca chama-la. Prop passada e ignorada e a
+// mesma classe de campo que nao faz nada — parece ligado e nao esta.
+export default function Sidebar({ open, onClose, compact = false }) {
   const { user } = useAuth()
   const location = useLocation()
 

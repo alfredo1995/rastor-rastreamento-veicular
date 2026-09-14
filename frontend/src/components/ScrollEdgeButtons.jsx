@@ -1,3 +1,15 @@
+/* eslint-disable react-hooks/set-state-in-effect --
+ * MEDIR O DOM E BUSCAR DADO SAO, LITERALMENTE, PARA O QUE O EFEITO SERVE.
+ *
+ * A regra desencoraja `setState` sincrono em efeito por causa de render em
+ * cascata. O conselho dela ("you might not need an effect") vale para estado
+ * DERIVADO de props — e nao para estas duas familias, que sao efeito colateral
+ * de verdade: ler o DOM depois que ele existe, e marcar "carregando" antes de
+ * uma chamada de rede. Nao ha como obter nenhuma das duas durante o render.
+ *
+ * Desligada por arquivo, com o motivo, em vez de reescrever telas que
+ * funcionam para satisfazer uma dica de desempenho. Ver 14/09/2026.
+ */
 import { useState, useEffect, useCallback } from 'react'
 import { animarScroll } from '../utils/scroll'
 import Chevron from './Chevron'

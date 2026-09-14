@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback, useEffect, useMemo } from 'react'
+import { useState, useRef, useEffect, useMemo } from 'react'
 import PageSizeSelect from '../components/PageSizeSelect'
 import useJanelaVirtual from '../hooks/useJanelaVirtual'
 import useCrud from '../hooks/useCrud'
@@ -124,17 +124,13 @@ export default function Clients() {
   const [activeFilter, setActiveFilter] = useState('todos')
   const [facetOptions, setFacetOptions] = useState({})
   const [facetsLoading, setFacetsLoading] = useState(false)
-  const [ficticiosCount, setFicticiosCount] = useState(0)
-
-  // Busca contagem de ficticios
-  const fetchFicticiosCount = useCallback(async () => {
-    try {
-      const { data } = await api.get('/clients', { params: { tipo_cadastro: 'ficticio', per_page: 1 } })
-      setFicticiosCount(data.meta?.total || 0)
-    } catch { setFicticiosCount(0) }
-  }, [])
-
-  useEffect(() => { fetchFicticiosCount() }, [fetchFicticiosCount])
+  // A CONTAGEM DE FICTICIOS SAIU: era uma ida a API que ninguem lia.
+  //
+  // `fetchFicticiosCount` pedia `/clients?tipo_cadastro=ficticio` a cada
+  // abertura da tela, guardava o total em `ficticiosCount` — e NENHUMA linha
+  // lia esse estado. Um round-trip por abertura, na tela mais pesada do
+  // sistema, para um numero que nao era mostrado em lugar nenhum. Achado pelo
+  // `no-unused-vars` em 14/09/2026. Se o cartao voltar, volta a busca junto.
 
   /**
    * As opcoes dos seletores acompanham o recorte atual: mudou o cartao de
@@ -196,9 +192,6 @@ export default function Clients() {
 
     crud.setFilters(next)
   }
-
-  // Atualiza contagem quando cria/exclui ficticios
-  useEffect(() => { if (!crud.loading) fetchFicticiosCount() }, [crud.loading])
 
   // Vehicles modal
   const [showVehiclesModal, setShowVehiclesModal] = useState(false)
@@ -547,7 +540,7 @@ export default function Clients() {
     let msg = data.message || 'Erro ao salvar'
     if (data.errors && typeof data.errors === 'object') {
       const details = Object.entries(data.errors)
-        .map(([field, msgs]) => Array.isArray(msgs) ? msgs.join(', ') : msgs)
+        .map(([, msgs]) => Array.isArray(msgs) ? msgs.join(', ') : msgs)
         .join('; ')
       if (details) msg += ': ' + details
     }

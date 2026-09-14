@@ -239,7 +239,6 @@ export default function Dashboard() {
       api.get('/payouts',            { params: { tipo: 'vendedor', periodo } }),
     ]).then((results) => {
       const get = (i) => results[i].status === 'fulfilled' ? (results[i].value?.data?.data ?? null) : null
-      const meta = (i) => results[i].status === 'fulfilled' ? (results[i].value?.data?.meta ?? null) : null
       const agendaItems = Array.isArray(get(5)) ? get(5) : []
       const payouts = Array.isArray(get(6)) ? get(6) : []
       setExtras({

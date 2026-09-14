@@ -31,7 +31,6 @@ export default function Layout() {
         open={sidebarOpen}
         compact={sidebarCompact}
         onClose={() => setSidebarOpen(false)}
-        onToggleCompact={toggleCompact}
       />
       <main className={`app-main ${sidebarCompact ? 'sidebar-compact' : ''}`}>
         <Topbar

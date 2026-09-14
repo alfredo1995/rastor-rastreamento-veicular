@@ -1,3 +1,12 @@
+/* eslint-disable react-hooks/set-state-in-effect, react-refresh/only-export-components --
+ * `set-state-in-effect`: a sessao e lida do localStorage no mount. Fonte
+ * externa ao React, que so pode ser consultada em efeito.
+ *
+ * `only-export-components`: o arquivo exporta o Provider E o hook `useAuth`,
+ * que e como todo contexto de React e escrito. Separar em dois arquivos
+ * mudaria o import de trinta telas para agradar o fast-refresh do modo
+ * desenvolvimento, sem efeito nenhum em producao.
+ */
 import { createContext, useContext, useState, useEffect } from 'react'
 import api from '../services/api'
 
@@ -6,6 +15,29 @@ const AuthContext = createContext(null)
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
   const [loading, setLoading] = useState(true)
+
+  /**
+   * Sair.
+   *
+   * ─── Por que avisa o servidor, se o JWT e stateless ───────────────
+   * `POST /auth/logout` nao invalida token nenhum — o proprio controlador diz
+   * isso, e devolve 200 e mais nada. O motivo de chama-lo e outro: desde
+   * 25/08/2026 existe trilha de auditoria, e ela grava todo metodo que muda
+   * estado. Sem esta chamada, a trilha responde "quem entrou" e nao responde
+   * "quem saiu, e quando" — que e metade da pergunta em qualquer apuracao de
+   * acesso indevido.
+   *
+   * A limpeza local acontece de qualquer jeito: se a rede cair ou o token ja
+   * estiver vencido, quem clicou em Sair TEM de sair. Prender a pessoa dentro
+   * do sistema porque o registro falhou seria trocar o essencial pelo
+   * acessorio.
+   */
+  function logout() {
+    api.post('/auth/logout').catch(() => {})
+    localStorage.removeItem('rastor_token')
+    localStorage.removeItem('rastor_user')
+    setUser(null)
+  }
 
   useEffect(() => {
     const token = localStorage.getItem('rastor_token')
@@ -75,28 +107,6 @@ export function AuthProvider({ children }) {
     return { success: true, resgatesRestantes: data.data.resgates_restantes ?? null }
   }
 
-  /**
-   * Sair.
-   *
-   * ─── Por que avisa o servidor, se o JWT e stateless ───────────────
-   * `POST /auth/logout` nao invalida token nenhum — o proprio controlador diz
-   * isso, e devolve 200 e mais nada. O motivo de chama-lo e outro: desde
-   * 25/08/2026 existe trilha de auditoria, e ela grava todo metodo que muda
-   * estado. Sem esta chamada, a trilha responde "quem entrou" e nao responde
-   * "quem saiu, e quando" — que e metade da pergunta em qualquer apuracao de
-   * acesso indevido.
-   *
-   * A limpeza local acontece de qualquer jeito: se a rede cair ou o token ja
-   * estiver vencido, quem clicou em Sair TEM de sair. Prender a pessoa dentro
-   * do sistema porque o registro falhou seria trocar o essencial pelo
-   * acessorio.
-   */
-  function logout() {
-    api.post('/auth/logout').catch(() => {})
-    localStorage.removeItem('rastor_token')
-    localStorage.removeItem('rastor_user')
-    setUser(null)
-  }
 
   return (
     <AuthContext.Provider value={{ user, loading, login, loginSegundoFator, logout, isAuthenticated: !!user }}>

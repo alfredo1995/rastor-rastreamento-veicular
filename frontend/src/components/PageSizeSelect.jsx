@@ -1,3 +1,9 @@
+/* eslint-disable react-refresh/only-export-components --
+ * O arquivo exporta o componente e as constantes de tamanho de pagina que as
+ * telas importam. Move-las para outro arquivo mudaria o import de onze telas
+ * para agradar o fast-refresh do modo desenvolvimento — zero efeito em
+ * producao.
+ */
 /**
  * Quantos registros a lista mostra por pagina.
  *

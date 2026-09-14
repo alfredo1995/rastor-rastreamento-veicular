@@ -1,3 +1,8 @@
+/* eslint-disable react-refresh/only-export-components --
+ * `utils/ui.jsx` e, por desenho, o lugar das ajudas de interface: exporta
+ * componente (`Toast`) e funcao (`getStatusBadge`) lado a lado. Foi criado
+ * assim na v5.5.1 justamente para ser UMA fonte; separar desfaria isso.
+ */
 import { STATUS_BADGE_MAP } from './formatting'
 
 export function getStatusBadge(status) {

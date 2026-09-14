@@ -214,6 +214,11 @@ export default function Contracts() {
           // DOC: ler como texto e limpar
           const textReader = new FileReader()
           textReader.onload = (te) => {
+            // A faixa de caracteres de controle e o ALVO, e nao um descuido:
+            // isto e um sanitizador de arquivo importado. Sem ele o conteudo
+            // do contrato carrega bytes que nenhum leitor mostra e que quebram
+            // a impressao SHA-256 usada para conferir o documento assinado.
+            // eslint-disable-next-line no-control-regex
             let text = te.target.result.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '').trim()
             setFormData(prev => ({
               ...prev,
@@ -312,7 +317,7 @@ export default function Contracts() {
     const charCount = text.length
     const lineCount = text.split('\n').length
     const wordCount = text.split(/\s+/).filter(Boolean).length
-    const clausulas = text.split('\n').filter(l => /^(CLAUSULA|Clausula|clausula|CL[AÁ]USULA|\d+[\.\)]\s)/.test(l.trim()))
+    const clausulas = text.split('\n').filter(l => /^(CLAUSULA|Clausula|clausula|CL[AÁ]USULA|\d+[.)]\s)/.test(l.trim()))
 
     if (charCount < 200) results.push({ type: 'warning', msg: 'Contrato muito curto (menos de 200 caracteres)' })
     if (usedVars.length === 0) results.push({ type: 'warning', msg: 'Nenhuma variável dinâmica utilizada' })
@@ -334,7 +339,7 @@ export default function Contracts() {
     const items = []
     text.split('\n').forEach(line => {
       const trimmed = line.trim()
-      if (/^(CLAUSULA|Clausula|clausula|CL[AÁ]USULA|\d+[\.\)]\s)/.test(trimmed) && trimmed.length > 10) {
+      if (/^(CLAUSULA|Clausula|clausula|CL[AÁ]USULA|\d+[.)]\s)/.test(trimmed) && trimmed.length > 10) {
         items.push({ text: trimmed })
       }
     })
@@ -848,7 +853,7 @@ export default function Contracts() {
           <div style={{ lineHeight: 1.9, fontSize: 14, textAlign: 'justify' }}>
             {preview.split('\n').map((line, i) => (
               line.trim()
-                ? <p key={i} style={{ marginBottom: 8, ...((/^(CLAUSULA|CL[AÁ]USULA|\d+[\.\)])/i.test(line.trim())) ? { fontWeight: 700, marginTop: 16 } : {}) }}>{line}</p>
+                ? <p key={i} style={{ marginBottom: 8, ...((/^(CLAUSULA|CL[AÁ]USULA|\d+[.)])/i.test(line.trim())) ? { fontWeight: 700, marginTop: 16 } : {}) }}>{line}</p>
                 : <br key={i} />
             ))}
           </div>

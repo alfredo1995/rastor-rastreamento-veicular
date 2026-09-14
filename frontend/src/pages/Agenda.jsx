@@ -23,7 +23,6 @@ const STATUS_COLOR = {
 
 const fmtDate = (d) => dataBr(d, '-')
 const todayISO = () => new Date().toISOString().slice(0, 10)
-const tomorrowISO = () => { const d = new Date(); d.setDate(d.getDate() + 1); return d.toISOString().slice(0, 10) }
 const addDaysISO = (iso, n) => { const d = new Date(iso); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10) }
 
 const card = { background: 'var(--color-bg-elevated, #fff)', borderRadius: 12, border: '1px solid var(--color-separator)', padding: '16px 18px' }
