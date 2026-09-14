@@ -51,7 +51,6 @@ import { privacidadeRouter } from './modules/privacidade/privacidade.routes.js'
 import { smsRouter } from './modules/sms/sms.routes.js'
 import { asaasRouter } from './modules/billing/asaas.routes.js'
 import { fiscalRouter } from './modules/fiscal/fiscal.routes.js'
-import { fiscalAdminRouter } from './modules/fiscal/fiscal-admin.routes.js'
 import { botRouter, botPublicRouter } from './modules/bot/bot.routes.js'
 import { platesRouter } from './modules/plates/plates.routes.js'
 import { clientPortalRouter } from './modules/client-portal/client-portal.routes.js'
@@ -168,7 +167,6 @@ export function createApp(): express.Express {
   api.use(invoicesRouter)             // /invoices + overdue + calculate + pay
   api.use(asaasRouter)                // /billing/asaas (gate de cobranca)
   api.use(fiscalRouter)               // /fiscal/* (NFS-e: status, config, notas)
-  api.use(fiscalAdminRouter)          // /admin/fiscal/* (pacotes e contratos)
   api.use(expensesRouter)             // /expenses + pay
   api.use(cashflowRouter)             // /cashflow
   api.use(plansRouter)                // /plans (admin)

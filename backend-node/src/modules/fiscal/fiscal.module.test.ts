@@ -35,16 +35,27 @@ let pacoteSemExcedente: bigint
 const hoje = () => new Date()
 const emDias = (n: number) => new Date(Date.now() + n * 24 * 60 * 60 * 1000)
 
+/**
+ * A PREPARACAO PASSOU A USAR O SISTEMA NOVO.
+ *
+ * Ela montava contrato em `fiscal_contracts` e pacote em `fiscal_packages` — as
+ * tabelas que a v6.5.0 migrou e esvaziou. Enquanto o `nfse-service` tambem as
+ * lia, a suite ficava verde sobre um modulo que, em producao, respondia "nao
+ * contratada" para toda empresa: os testes e o defeito concordavam.
+ *
+ * Corrigida a PREPARACAO, e nao a regra: o que cada teste afirma — franquia,
+ * excedente, contrato vencido, nota que nao consome — continua identico.
+ */
 async function limparFiscal(t: bigint) {
   await prisma.fiscal_notes.deleteMany({ where: { tenant_id: t } })
-  await prisma.fiscal_contracts.deleteMany({ where: { tenant_id: t } })
+  await prisma.tenant_assinaturas.deleteMany({ where: { tenant_id: t, modulo: 'nfe' } })
   await prisma.fiscal_settings.deleteMany({ where: { tenant_id: t } })
 }
 
 async function contratar(t: bigint, packageId: bigint, inicio = hoje(), fim: Date | null = null) {
-  return prisma.fiscal_contracts.create({
+  return prisma.tenant_assinaturas.create({
     data: {
-      tenant_id: t, cnpj: '00.000.000/0001-00', package_id: packageId,
+      tenant_id: t, modulo: 'nfe', pacote_id: packageId,
       status: 'ativo', inicio, fim, created_at: hoje(), updated_at: hoje(),
     },
   })
@@ -80,11 +91,12 @@ beforeAll(async () => {
   vizinho = await criarTenantVizinho()
 
   const agora = hoje()
-  const comExc = await prisma.fiscal_packages.create({
-    data: { nome: 'TESTE com excedente', notas_incluidas: 2, valor_mensal: 50, valor_excedente: 1.5, status: 'ativo', created_at: agora, updated_at: agora },
+  // `franquia` no catalogo novo e o que `notas_incluidas` era no legado.
+  const comExc = await prisma.catalogo_pacotes.create({
+    data: { modulo: 'nfe', nome: 'TESTE com excedente', franquia: 2, valor_mensal: 50, valor_excedente: 1.5, status: 'ativo', created_at: agora, updated_at: agora },
   })
-  const semExc = await prisma.fiscal_packages.create({
-    data: { nome: 'TESTE sem excedente', notas_incluidas: 2, valor_mensal: 30, valor_excedente: null, status: 'ativo', created_at: agora, updated_at: agora },
+  const semExc = await prisma.catalogo_pacotes.create({
+    data: { modulo: 'nfe', nome: 'TESTE sem excedente', franquia: 2, valor_mensal: 30, valor_excedente: null, status: 'ativo', created_at: agora, updated_at: agora },
   })
   pacoteComExcedente = comExc.id
   pacoteSemExcedente = semExc.id
@@ -93,7 +105,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await limparFiscal(tenantId)
   await limparFiscal(vizinho.tenantId)
-  await prisma.fiscal_packages.deleteMany({ where: { id: { in: [pacoteComExcedente, pacoteSemExcedente] } } })
+  await prisma.catalogo_pacotes.deleteMany({ where: { id: { in: [pacoteComExcedente, pacoteSemExcedente] } } })
   await removerTenantVizinho(vizinho)
   await api.encerrar()
 })
@@ -295,8 +307,16 @@ describe('isolamento entre empresas', () => {
 })
 
 describe('venda do servico (super_admin)', () => {
+  /**
+   * O catalogo de pacotes de NF-e mudou de lugar em 14/09/2026.
+   *
+   * Era `/admin/fiscal/pacotes`, que escrevia em `fiscal_packages` — tabela
+   * que ninguem mais le. Agora e `/admin/precos/tabela`, a mesma de todos os
+   * modulos. O que este teste afirma nao mudou: empresa comum nao mexe no
+   * catalogo.
+   */
   it('empresa comum nao mexe no catalogo de pacotes', async () => {
-    const r = await api.get('/api/admin/fiscal/pacotes', { token })
+    const r = await api.get('/api/admin/precos/tabela', { token })
     expect(r.status).toBe(403)
   })
 

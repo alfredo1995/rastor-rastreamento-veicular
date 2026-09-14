@@ -33,16 +33,23 @@ const hoje = () => new Date()
 
 async function limpar(t: bigint) {
   await prisma.fiscal_notes.deleteMany({ where: { tenant_id: t } })
-  await prisma.fiscal_contracts.deleteMany({ where: { tenant_id: t } })
+  await prisma.tenant_assinaturas.deleteMany({ where: { tenant_id: t, modulo: 'nfe' } })
   await prisma.fiscal_settings.deleteMany({ where: { tenant_id: t } })
   await prisma.tenant_integrations.deleteMany({ where: { tenant_id: t, tipo: 'captureservices' } })
   limparSessoes()
 }
 
+/**
+ * O contrato vem do sistema NOVO desde 14/09/2026 — ver `nfse-service`.
+ *
+ * O CNPJ saiu daqui junto: ele nao e mais copiado para o contrato, e sim lido
+ * do cadastro da empresa. Estes testes conferem a identificacao da equipe no
+ * CaptureServices, e ela passa a usar o CNPJ do tenant de teste.
+ */
 async function contratar(t: bigint) {
-  return prisma.fiscal_contracts.create({
+  return prisma.tenant_assinaturas.create({
     data: {
-      tenant_id: t, cnpj: '00.000.000/0001-00', package_id: pacote,
+      tenant_id: t, modulo: 'nfe', pacote_id: pacote,
       status: 'ativo', inicio: hoje(), fim: null, created_at: hoje(), updated_at: hoje(),
     },
   })
@@ -67,9 +74,9 @@ beforeAll(async () => {
   token = await api.autenticar()
   tenantId = BigInt(await tenantDeTeste())
 
-  const p = await prisma.fiscal_packages.create({
+  const p = await prisma.catalogo_pacotes.create({
     data: {
-      nome: 'TESTE capture', notas_incluidas: 2, valor_mensal: 40,
+      modulo: 'nfe', nome: 'TESTE capture', franquia: 2, valor_mensal: 40,
       valor_excedente: null, status: 'ativo', created_at: hoje(), updated_at: hoje(),
     },
   })
@@ -78,7 +85,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await limpar(tenantId)
-  await prisma.fiscal_packages.deleteMany({ where: { id: pacote } })
+  await prisma.catalogo_pacotes.deleteMany({ where: { id: pacote } })
   await api.encerrar()
 })
 

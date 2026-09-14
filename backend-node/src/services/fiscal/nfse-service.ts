@@ -76,15 +76,109 @@ export function periodoAtual(agora = new Date()): string {
   return `${agora.getFullYear()}-${String(agora.getMonth() + 1).padStart(2, '0')}`
 }
 
-export async function contratoVigente(tenantId: bigint, agora = new Date()) {
-  const contrato = await prisma.fiscal_contracts.findFirst({
-    where: { tenant_id: tenantId, status: 'ativo' },
+/**
+ * O CONTRATO DE NF-e VEM DO SISTEMA NOVO — `tenant_assinaturas`.
+ *
+ * ─── O defeito que isto corrige ───────────────────────────────────────
+ *
+ * A v6.5.0 generalizou `fiscal_packages`/`fiscal_contracts` em
+ * `catalogo_pacotes`/`tenant_assinaturas` e MIGROU o contrato existente — as
+ * duas tabelas antigas ficaram com ZERO linhas. Esta funcao continuou lendo as
+ * antigas, e por isso:
+ *
+ *   "Plano e modulos" da APOLLOSAT .... NF-e CONTRATADO, R$ 49,90
+ *   emitir uma nota .................. "nao contratada para esta empresa"
+ *
+ * Duas respostas contraditorias sobre o MESMO fato, e a errada era a que
+ * decidia. E o motivo de `fiscal_notes` estar em ZERO no sistema inteiro: nao
+ * era falta de uso, era impossibilidade — ninguem conseguia emitir.
+ *
+ * Achado em 14/09/2026, ao responder "onde se habilitam os modulos".
+ *
+ * ─── O que muda de semantica, e nao so de tabela ──────────────────────
+ *
+ * O legado exigia `package_id`; o novo aceita `pacote_id` NULO, que significa
+ * AVULSO — paga por nota, sem franquia. Traduzir isso como franquia zero e
+ * mais nada faria toda empresa avulsa cair em `franquia_esgotada` na primeira
+ * nota, que e o oposto do que ela contratou. Por isso o avulso vira franquia 0
+ * COM excedente admitido: cada nota sai, e cada uma e cobrada.
+ *
+ * `valor_negociado` da assinatura NAO entra aqui: ele e o preco da
+ * MENSALIDADE, e esta funcao so decide se PODE emitir e quantas cabem na
+ * franquia. Misturar os dois faria desconto virar franquia.
+ */
+export async function contratoVigente(tenantId: bigint, _agora = new Date()) {
+  const assinatura = await prisma.tenant_assinaturas.findFirst({
+    where: { tenant_id: tenantId, modulo: 'nfe', status: 'ativo' },
     orderBy: { id: 'desc' },
   })
-  if (!contrato) return null
+  if (!assinatura) return null
 
-  const pacote = await prisma.fiscal_packages.findUnique({ where: { id: contrato.package_id } })
-  return { contrato, pacote }
+  const pacote = assinatura.pacote_id
+    ? await prisma.catalogo_pacotes.findUnique({ where: { id: assinatura.pacote_id } })
+    : null
+
+  // O CNPJ sai do CADASTRO da empresa, e nao mais de uma copia congelada no
+  // contrato. `tenant_assinaturas` e generica (serve aos seis modulos) e nao
+  // carrega CNPJ — e congelar o do dia da venda nunca foi defensavel para a
+  // nota em si: quem valida a NFS-e e a prefeitura, contra o CNPJ ATUAL do
+  // emitente. Nenhum valor se perde na troca: `fiscal_contracts` esta vazia.
+  const empresa = await prisma.tenants.findUnique({
+    where: { id: tenantId },
+    select: { cnpj: true },
+  })
+
+  const contrato = {
+    id: assinatura.id,
+    cnpj: empresa?.cnpj ?? '',
+    inicio: assinatura.inicio,
+    fim: assinatura.fim,
+  }
+
+  if (!pacote) {
+    // Avulso: sem franquia, e cada nota entra como excedente. `valor_excedente`
+    // precisa ser um NUMERO (e nao null) porque e ele que diz "admite
+    // excedente" — com null, a primeira nota seria recusada.
+    return {
+      contrato,
+      pacote: {
+        id: assinatura.id,
+        nome: 'NF-e avulsa',
+        notas_incluidas: 0,
+        valor_excedente: await valorAvulsoDeNfe(),
+      },
+    }
+  }
+
+  return {
+    contrato,
+    pacote: {
+      id: pacote.id,
+      nome: pacote.nome,
+      // `franquia` no catalogo novo e o que `notas_incluidas` era no legado.
+      notas_incluidas: pacote.franquia,
+      valor_excedente: pacote.valor_excedente === null ? null : Number(pacote.valor_excedente),
+    },
+  }
+}
+
+/**
+ * Quanto custa a nota de quem esta no avulso.
+ *
+ * Sai do pacote avulso do catalogo (`valor_avulso`), que e onde o preco por
+ * nota e mantido. Nao achando, devolve 0 — que ainda ADMITE a emissao, porque
+ * o que a empresa contratou foi "pagar por nota". Recusar por nao saber o
+ * preco puniria o cliente por uma lacuna de cadastro nossa.
+ */
+async function valorAvulsoDeNfe(): Promise<number> {
+  const avulso = await prisma.catalogo_pacotes.findFirst({
+    where: { modulo: 'nfe', status: 'ativo', valor_avulso: { not: null } },
+    orderBy: { id: 'asc' },
+    select: { valor_avulso: true },
+  })
+  return avulso?.valor_avulso === null || avulso?.valor_avulso === undefined
+    ? 0
+    : Number(avulso.valor_avulso)
 }
 
 export async function usoDoPeriodo(tenantId: bigint, periodo = periodoAtual()): Promise<number> {
@@ -419,17 +513,20 @@ async function gravarRetorno(notaId: bigint, nf: AsaasInvoice): Promise<void> {
 }
 
 /**
- * CNPJ sob o qual o servico foi contratado. O CaptureServices identifica a
- * equipe por ele, e o do CONTRATO e o certo: o cadastro da empresa pode ter
- * mudado depois da venda, mas a nota sai sob o que foi contratado.
+ * CNPJ do emitente. O CaptureServices identifica a equipe por ele.
+ *
+ * Saia do `fiscal_contracts` ate 14/09/2026, com o argumento de que "a nota sai
+ * sob o que foi contratado". O argumento caiu junto com a tabela, que esta
+ * vazia desde a migracao da v6.5.0 — e ele nunca foi bom para a NOTA: quem
+ * valida a NFS-e e a prefeitura, contra o CNPJ ATUAL do emitente. Emitir sob um
+ * CNPJ antigo produziria nota recusada, ou pior, aceita no lugar errado.
  */
 async function cnpjDoContrato(tenantId: bigint): Promise<string | null> {
-  const contrato = await prisma.fiscal_contracts.findFirst({
-    where: { tenant_id: tenantId, status: 'ativo' },
-    orderBy: { id: 'desc' },
+  const empresa = await prisma.tenants.findUnique({
+    where: { id: tenantId },
     select: { cnpj: true },
   })
-  const cnpj = (contrato?.cnpj ?? '').replace(/\D/g, '')
+  const cnpj = (empresa?.cnpj ?? '').replace(/\D/g, '')
   return cnpj || null
 }
 

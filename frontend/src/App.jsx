@@ -24,7 +24,6 @@ import WhatsAppMassa from './pages/WhatsAppMassa'
 import Sms from './pages/Sms'
 import Asaas from './pages/Asaas'
 import Fiscal from './pages/Fiscal'
-import FiscalPackages from './pages/FiscalPackages'
 import Tracking from './pages/Tracking'
 import Geofences from './pages/Geofences'
 import Notifications from './pages/Notifications'
@@ -117,7 +116,6 @@ export default function App() {
         <Route path="admin/platform-plans" element={<PlatformPlans />} />
         <Route path="admin/precos" element={<Precos />} />
         <Route path="admin/observabilidade" element={<Observabilidade />} />
-        <Route path="admin/fiscal" element={<FiscalPackages />} />
         <Route path="admin/bulk-import" element={<BulkImport />} />
         <Route path="admin/migration-api" element={<Migration />} />
         <Route path="admin/api-docs" element={<ApiDocs />} />

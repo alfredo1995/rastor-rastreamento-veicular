@@ -146,7 +146,6 @@ const SEM_TELA_AINDA: Record<string, string> = {
   'GET /fiscal/servicos-municipais': 'modulo fiscal sem uso em producao (nenhuma nota emitida)',
   'GET /fiscal/notas/:id': 'modulo fiscal sem uso em producao',
   'POST /fiscal/notas/:id/autorizar': 'modulo fiscal sem uso em producao',
-  'GET /admin/fiscal/consumo': 'modulo fiscal sem uso em producao',
 }
 
 /**

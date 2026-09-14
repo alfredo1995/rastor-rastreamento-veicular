@@ -186,13 +186,16 @@ fiscalRouter.post('/fiscal/provedor/testar', async (req, res, next) => {
       return
     }
 
-    const contrato = await prisma.fiscal_contracts.findFirst({
-      where: { tenant_id: tenantId, status: 'ativo' },
-      orderBy: { id: 'desc' },
+    // O CNPJ do emitente sai do CADASTRO da empresa desde 14/09/2026: o
+    // `fiscal_contracts` que ficava aqui esta vazio desde a migracao da v6.5.0,
+    // entao este teste mandava SEMPRE `null` e nunca identificava a equipe no
+    // CaptureServices. Ver `nfse-service.contratoVigente`.
+    const empresa = await prisma.tenants.findUnique({
+      where: { id: tenantId },
       select: { cnpj: true },
     })
 
-    const r = await testarCredencial(tenantId, contrato?.cnpj ?? null)
+    const r = await testarCredencial(tenantId, empresa?.cnpj ?? null)
     success(res, { provedor, ok: r.ok, mensagem: r.mensagem, team_id: r.team_id ?? null })
   } catch (e) { next(e) }
 })
