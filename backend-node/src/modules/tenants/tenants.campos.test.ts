@@ -17,6 +17,7 @@
  * Comentario nao impede a terceira vez. Este teste impede.
  */
 import { describe, expect, it } from 'vitest'
+import { camposDoDestino } from '../empresa/empresa.catalogo.js'
 import { createSchema } from './tenants.schema.js'
 import { UPDATABLE_FIELDS } from './tenants.service.js'
 
@@ -161,6 +162,94 @@ describe('cadastro de empresa: nenhum campo se perde entre criar e editar', () =
       'Campo aceito pelo createSchema que `create` nao copia para `tenantData`. ' +
       'Ele passa na validacao e mesmo assim nao chega ao banco — o mesmo ' +
       'silencio, um passo depois. ' + semGravar.join(', ')
+    ).toEqual([])
+  })
+})
+
+/**
+ * O TERCEIRO PONTO DE APOIO: O CATALOGO.
+ *
+ * Os testes acima comparam CRIACAO com EDICAO, e as duas sao copias escritas a
+ * mao do mesmo fato. Copia contra copia fica VERDE quando as duas esquecem o
+ * mesmo campo — e foi exatamente isso em 12/09/2026: `numero` e `complemento`
+ * existem no banco desde 21/08, o catalogo os declara, a tela de Cadastro da
+ * Empresa os grava, e o cadastro de Nova Empresa nao os tinha em lista nenhuma.
+ * A guarda passava sobre os dois lados errados.
+ *
+ * `empresa.catalogo.ts` e a fonte unica do cadastro da empresa desde a v6.3.0.
+ * Comparar com ele e o que enxerga o campo que NINGUEM copiou.
+ *
+ * Nao e uma ordem para o formulario de Nova Empresa pedir tudo: metade do
+ * catalogo e dado que a empresa so tem depois do primeiro dia. O que a guarda
+ * exige e que a ausencia seja DECLARADA, com o motivo — porque a diferenca
+ * entre "nao pedimos de proposito" e "esquecemos" nao esta escrita em lugar
+ * nenhum, e sem ela o esquecimento tem a mesma cara da decisao.
+ */
+/*
+ * Todos estes SAO gravaveis — por `PUT /empresa`, que escreve qualquer campo do
+ * catalogo com destino `tenants` (empresa.service). O que a declaracao afirma e
+ * que eles nao pertencem ao formulario de CRIAR a empresa, e nao que se perdem.
+ */
+const SO_NO_CADASTRO_COMPLETO: Record<string, string> = {
+  pais: 'coluna tem padrao "Brasil"; pedir no primeiro dia seria um campo que ja vem respondido',
+  responsavel: 'quem responde pela empresa se preenche no cadastro completo, junto do CPF e da data de abertura',
+  cpf_responsavel: 'idem',
+  data_abertura: 'idem',
+  email_financeiro: 'em branco cai no e-mail principal, que a criacao ja exige',
+  whatsapp: 'canal de envio; se configura junto das integracoes, depois que a empresa existe',
+  logo_url: 'upload de arquivo, que nao existe no formulario de criacao (mesmo motivo de `logo`)',
+  inscricao_estadual: 'dado fiscal: so faz falta para quem emite nota, e ha empresa que nunca emite',
+  inscricao_municipal: 'idem',
+  cnae: 'idem',
+  regime_tributario: 'idem',
+}
+
+describe('cadastro de empresa: o catalogo nao tem campo que ninguem copiou', () => {
+  const doCatalogo = () => camposDoDestino('tenants').map((c) => c.chave)
+
+  it('a guarda enxerga o catalogo', () => {
+    const chaves = doCatalogo()
+    expect(chaves.length).toBeGreaterThan(25)
+    // os campos do defeito de 12/09/2026 tem de estar nos TRES lados
+    for (const campo of ['numero', 'complemento']) {
+      expect(chaves, `catalogo perdeu ${campo}`).toContain(campo)
+      expect(UPDATABLE_FIELDS as readonly string[], `edicao perdeu ${campo}`).toContain(campo)
+      expect(chavesDeCriacao(), `criacao perdeu ${campo}`).toContain(campo)
+    }
+  })
+
+  it('todo campo do catalogo que grava em tenants e aceito aqui — ou esta declarado', () => {
+    const edicao = new Set(UPDATABLE_FIELDS as readonly string[])
+    const criacao = chavesDeCriacao()
+
+    const orfaos = doCatalogo()
+      .filter((chave) => !edicao.has(chave) && !criacao.has(chave))
+      .filter((chave) => !(chave in SO_NO_CADASTRO_COMPLETO))
+      .sort()
+
+    expect(
+      orfaos,
+      'Campo que o catalogo declara gravando em `tenants` e que nem a criacao ' +
+      'nem a edicao de empresa aceitam. Quem o preencher pela tela de Nova ' +
+      'Empresa ou por PUT /admin/tenants/:id o perde em silencio. Acrescente ' +
+      'aos dois lados, ou declare em SO_NO_CADASTRO_COMPLETO com o motivo. ' +
+      orfaos.join(', ')
+    ).toEqual([])
+  })
+
+  it('nenhuma excecao de SO_NO_CADASTRO_COMPLETO esta vencida', () => {
+    const edicao = new Set(UPDATABLE_FIELDS as readonly string[])
+    const criacao = chavesDeCriacao()
+    const catalogo = new Set(doCatalogo())
+
+    const vencidas = Object.keys(SO_NO_CADASTRO_COMPLETO)
+      .filter((c) => !catalogo.has(c) || edicao.has(c) || criacao.has(c))
+      .sort()
+
+    expect(
+      vencidas,
+      'Excecao que deixou de ser verdade: o campo saiu do catalogo, ou passou ' +
+      'a ser aceito. Tire da lista. ' + vencidas.join(', ')
     ).toEqual([])
   })
 })

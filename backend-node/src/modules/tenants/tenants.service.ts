@@ -231,6 +231,8 @@ export async function create(input: CreateTenantInput) {
     email: input.email,
     telefone: input.telefone ?? null,
     endereco: input.endereco ?? null,
+    numero: input.numero ?? null,
+    complemento: input.complemento ?? null,
     bairro: input.bairro ?? null,
     cep: input.cep ?? null,
     cidade: input.cidade ?? null,
@@ -287,6 +289,7 @@ export async function create(input: CreateTenantInput) {
  */
 export const UPDATABLE_FIELDS = [
   'empresa_nome', 'nome_fantasia', 'cnpj', 'email', 'telefone', 'endereco',
+  'numero', 'complemento',
   'bairro', 'cidade', 'estado', 'cep', 'logo', 'plano', 'site', 'dns_rastor',
   'platform_plan_id', 'status', 'modo_operacao',
   'api_plataforma', 'api_url', 'api_porta', 'api_email', 'api_senha', 'api_token',

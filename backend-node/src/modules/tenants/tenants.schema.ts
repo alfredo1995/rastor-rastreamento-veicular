@@ -25,6 +25,15 @@ export const createSchema = z.object({
   email: z.string().email().max(255),
   telefone: z.string().max(20).optional().nullable(),
   endereco: z.string().max(255).optional().nullable(),
+  // `numero` e `complemento` sao o TERCEIRO caso do mesmo defeito, e o mais
+  // caro: as colunas existem desde 21/08/2026 e faltavam na tela, no schema, no
+  // `tenantData` e em `UPDATABLE_FIELDS` ao mesmo tempo — entao a guarda, que
+  // compara criacao com edicao, ficava verde sobre os dois lados errados.
+  // Logradouro sem numero nao identifica imovel nenhum, e e esse endereco que
+  // sai no preambulo do contrato assinado e no prestador da nota fiscal.
+  // Achado em 12/09/2026 pelo dono, cadastrando empresa pela tela.
+  numero: z.string().max(20).optional().nullable(),
+  complemento: z.string().max(100).optional().nullable(),
   // bairro e cep existem no banco e na edicao, e faltavam AQUI: quem cadastrava
   // a empresa preenchendo os dois via API os perdia em silencio, com resposta
   // 200, e so descobria abrindo o cadastro depois.

@@ -33,6 +33,8 @@ const ROTULO_DO_CAMPO = {
   email: 'Email',
   telefone: 'Telefone',
   endereco: 'Endereco',
+  numero: 'Numero',
+  complemento: 'Complemento',
   bairro: 'Bairro',
   cep: 'CEP',
   cidade: 'Cidade',
@@ -137,7 +139,10 @@ export default function Tenants() {
   const [buscandoCep, setBuscandoCep] = useState(false)
 
   /**
-   * O CEP preenche logradouro, bairro, cidade e UF.
+   * O CEP preenche logradouro, complemento, bairro, cidade e UF.
+   *
+   * NUNCA o numero: o ViaCEP responde por LOGRADOURO, e nao por imovel. Quem
+   * preenche o numero e a pessoa, sempre.
    *
    * A busca dispara no OITAVO digito, e nao a cada tecla: antes disso o CEP nao
    * identifica endereco nenhum, e consultar a cada letra seria oito chamadas
@@ -160,6 +165,7 @@ export default function Tenants() {
     setFormData(prev => ({
       ...prev,
       endereco: prev.endereco || achado.endereco,
+      complemento: prev.complemento || achado.complemento,
       bairro: prev.bairro || achado.bairro,
       cidade: prev.cidade || achado.cidade,
       estado: prev.estado || achado.estado,
@@ -592,6 +598,17 @@ export default function Tenants() {
                   // que preenche os outros quatro.
                   { key: 'cep', label: 'CEP', placeholder: '00000-000' },
                   { key: 'endereco', label: 'Logradouro', upper: true, placeholder: 'Rua, Avenida...' },
+                  // NUMERO E COMPLEMENTO FALTAVAM AQUI, e as colunas existem
+                  // desde 21/08/2026 (o cadastro central da v6.3.0). Logradouro
+                  // sem numero nao e endereco: e o que vai no preambulo do
+                  // contrato que o cliente assina ({empresa_endereco}) e no
+                  // prestador da nota fiscal. A tela mostrava CEP, Logradouro,
+                  // Bairro, Cidade e UF — cinco dos oito campos do grupo
+                  // `endereco` do catalogo — e por parecer completa ninguem
+                  // procurava o que faltava. Achado em 12/09/2026 pelo dono,
+                  // cadastrando empresa pela tela.
+                  { key: 'numero', label: 'Numero', placeholder: 'S/N' },
+                  { key: 'complemento', label: 'Complemento', upper: true, placeholder: 'Sala, andar...' },
                   { key: 'bairro', label: 'Bairro', upper: true },
                   { key: 'cidade', label: 'Cidade', upper: true },
                   { key: 'estado', label: 'UF', upper: true },
