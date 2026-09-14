@@ -162,31 +162,81 @@ describe('token do portal', () => {
  * cadastrava a empresa mandando os dois perdia ambos em silencio, com resposta
  * 200, e so descobria abrindo o cadastro depois. Achado ao cadastrar uma
  * empresa real.
+ *
+ * `numero` e `complemento` sao o mesmo defeito, achado em 12/09/2026 — e desta
+ * vez a PREPARACAO deste teste codificava o improviso que o defeito obrigava:
+ * ela mandava `endereco: 'AVENIDA JOAQUIM CONSTANTINO, 4851'`, com o numero
+ * enfiado dentro do logradouro, porque nao havia onde mais por. Endereco assim
+ * nao serve a nota fiscal nem a gateway nenhum, que pedem o numero em campo
+ * proprio. Corrigida a preparacao, e nao a regra — os quatro campos que o teste
+ * ja afirmava seguem afirmados.
+ *
+ * `tenants.campos.test.ts` compara as LISTAS; so uma chamada de verdade prova
+ * que o valor chega ao banco e volta.
  */
 describe('cadastro de empresa preserva o endereco inteiro', () => {
-  it('bairro e cep sobrevivem a criacao', async () => {
+  const ENDERECO = {
+    endereco: 'AVENIDA JOAQUIM CONSTANTINO',
+    numero: '4851',
+    complemento: 'SALA 3',
+    bairro: 'PARQUE CEDRAL',
+    cep: '19067-550',
+    cidade: 'PRESIDENTE PRUDENTE',
+    estado: 'SP',
+  }
+
+  async function criarComEndereco() {
     const sufixo = String(Date.now()).slice(-9)
     const r = await api.post('/api/admin/tenants', {
       empresa_nome: `ENDERECO TESTE ${sufixo}`,
       cnpj: `11.${sufixo.slice(0, 3)}.${sufixo.slice(3, 6)}/0001-${sufixo.slice(6, 8)}`,
       email: `endereco.${sufixo}@teste.local`,
-      endereco: 'AVENIDA JOAQUIM CONSTANTINO, 4851',
-      bairro: 'PARQUE CEDRAL',
-      cep: '19067-550',
-      cidade: 'PRESIDENTE PRUDENTE',
-      estado: 'SP',
+      ...ENDERECO,
       admin_nome: 'Administrador',
       admin_email: `admin.endereco.${sufixo}@teste.local`,
       admin_senha: 'SenhaDeTeste@2026',
     }, { token: tokenSuper })
+    return r
+  }
 
-    expect(r.status).toBe(201)
-    expect(r.json.data.bairro, 'bairro descartado na criacao').toBe('PARQUE CEDRAL')
-    expect(r.json.data.cep, 'cep descartado na criacao').toBe('19067-550')
-
-    const id = BigInt(r.json.data.id)
+  async function apagar(id: bigint) {
     await prisma.users.deleteMany({ where: { tenant_id: id } })
     await prisma.tenants.delete({ where: { id } })
+  }
+
+  it('o endereco inteiro sobrevive a criacao', async () => {
+    const r = await criarComEndereco()
+    expect(r.status).toBe(201)
+
+    for (const [campo, valor] of Object.entries(ENDERECO)) {
+      expect(r.json.data[campo], `${campo} descartado na criacao`).toBe(valor)
+    }
+
+    // A resposta pode ecoar o que foi enviado sem ter gravado. Quem decide e o
+    // banco.
+    const id = BigInt(r.json.data.id)
+    const noBanco = await prisma.tenants.findUniqueOrThrow({ where: { id } })
+    expect(noBanco.numero, 'numero nao chegou ao banco').toBe('4851')
+    expect(noBanco.complemento, 'complemento nao chegou ao banco').toBe('SALA 3')
+
+    await apagar(id)
+  })
+
+  it('o endereco inteiro sobrevive a edicao', async () => {
+    const criada = await criarComEndereco()
+    const id = BigInt(criada.json.data.id)
+
+    const r = await api.put(`/api/admin/tenants/${id}`, {
+      numero: '900',
+      complemento: 'BLOCO B',
+    }, { token: tokenSuper })
+    expect(r.status).toBe(200)
+
+    const noBanco = await prisma.tenants.findUniqueOrThrow({ where: { id } })
+    expect(noBanco.numero, 'numero descartado na edicao').toBe('900')
+    expect(noBanco.complemento, 'complemento descartado na edicao').toBe('BLOCO B')
+
+    await apagar(id)
   })
 })
 
