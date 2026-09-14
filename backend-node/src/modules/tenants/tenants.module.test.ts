@@ -389,3 +389,110 @@ describe('e-mail do admin ja usado', () => {
     expect(r.json?.errors?.admin_email).toBeTruthy()
   })
 })
+
+/**
+ * MODULOS CONTRATADOS NO CADASTRO DA EMPRESA.
+ *
+ * Ate 14/09/2026 o cadastro terminava no plano da plataforma e os modulos so
+ * podiam ser contratados depois, noutra tela. Quem cadastra a empresa vendeu o
+ * pacote inteiro na mesma conversa — e o que nao se lembra de voltar para
+ * fazer nao e cobrado.
+ *
+ * A empresa nao existe quando a escolha e feita, entao ela viaja no corpo e as
+ * assinaturas nascem na MESMA transacao do `tenants.create`. Estes testes
+ * passam pela ROTA, e nao pelo service: e a porta que o painel usa, e testar a
+ * regra nao testa a porta (v6.8.34).
+ */
+describe('cadastro de empresa contrata modulos', () => {
+  async function pacoteDe(modulo: string) {
+    const p = await prisma.catalogo_pacotes.findFirst({ where: { modulo, status: 'ativo' } })
+    return p ? Number(p.id) : null
+  }
+
+  async function cadastrar(modulos: unknown[] | undefined, marca: string) {
+    const sufixo = String(Date.now()).slice(-9)
+    return api.post('/api/admin/tenants', {
+      empresa_nome: `${marca} ${sufixo}`,
+      cnpj: `12.${sufixo.slice(0, 3)}.${sufixo.slice(3, 6)}/0001-${sufixo.slice(6, 8)}`,
+      email: `mod.${sufixo}@teste.local`,
+      ...(modulos === undefined ? {} : { modulos }),
+      admin_nome: 'Administrador',
+      admin_email: `admin.mod.${sufixo}@teste.local`,
+      admin_senha: 'SenhaDeTeste@2026',
+    }, { token: tokenSuper })
+  }
+
+  async function apagar(id: bigint) {
+    await prisma.tenant_assinaturas.deleteMany({ where: { tenant_id: id } })
+    await prisma.users.deleteMany({ where: { tenant_id: id } })
+    await prisma.tenants.delete({ where: { id } })
+  }
+
+  it('a assinatura nasce junto da empresa', async () => {
+    const pacote = await pacoteDe('nfe')
+    expect(pacote, 'a suite precisa de um pacote de nfe no catalogo').not.toBeNull()
+
+    const r = await cadastrar([{ modulo: 'nfe', pacote_id: pacote }], 'MODULOS')
+    expect(r.status).toBe(201)
+
+    const id = BigInt(r.json.data.id)
+    const assinaturas = await prisma.tenant_assinaturas.findMany({ where: { tenant_id: id } })
+    expect(assinaturas, 'o modulo escolhido no cadastro nao virou assinatura').toHaveLength(1)
+    expect(assinaturas[0]!.modulo).toBe('nfe')
+    expect(Number(assinaturas[0]!.pacote_id)).toBe(pacote)
+    expect(assinaturas[0]!.status).toBe('ativo')
+
+    await apagar(id)
+  })
+
+  it('cadastro sem modulo nenhum continua valendo', async () => {
+    // Quem so quer a plataforma de rastreamento nao pode ser obrigado a
+    // contratar modulo — e era assim antes desta mudanca.
+    const r = await cadastrar(undefined, 'SEM MODULOS')
+    expect(r.status).toBe(201)
+
+    const id = BigInt(r.json.data.id)
+    expect(await prisma.tenant_assinaturas.count({ where: { tenant_id: id } })).toBe(0)
+
+    await apagar(id)
+  })
+
+  it('pacote de OUTRO modulo e recusado, e a empresa nao nasce', async () => {
+    // Gravar isso daria uma assinatura de WhatsApp cobrando pela tabela de
+    // NF-e, e o erro so apareceria no fechamento do mes.
+    const pacoteNfe = await pacoteDe('nfe')
+    const r = await cadastrar([{ modulo: 'whatsapp', pacote_id: pacoteNfe }], 'PACOTE TROCADO')
+
+    expect(r.status).toBe(422)
+    expect(r.texto).toContain('nfe')
+
+    // A recusa acontece ANTES da transacao: nada pode ter sido criado.
+    const sobrou = await prisma.tenants.findFirst({ where: { empresa_nome: { startsWith: 'PACOTE TROCADO' } } })
+    expect(sobrou, 'a empresa foi criada apesar da recusa').toBeNull()
+  })
+
+  it('modulo repetido e recusado antes de estourar o indice', async () => {
+    // `tenant_assinaturas` tem unico parcial em (tenant_id, modulo) entre as
+    // ativas: sem esta conferencia, a segunda linha abortaria a transacao e a
+    // empresa nao nasceria, com uma mensagem do BANCO em vez de uma explicacao.
+    const pacote = await pacoteDe('nfe')
+    const r = await cadastrar([
+      { modulo: 'nfe', pacote_id: pacote },
+      { modulo: 'nfe', pacote_id: pacote },
+    ], 'MODULO REPETIDO')
+
+    expect(r.status).toBe(422)
+    expect(r.texto.toLowerCase()).toContain('uma vez')
+
+    const sobrou = await prisma.tenants.findFirst({ where: { empresa_nome: { startsWith: 'MODULO REPETIDO' } } })
+    expect(sobrou).toBeNull()
+  })
+
+  it('modulo que nao existe no catalogo e recusado', async () => {
+    const r = await cadastrar([{ modulo: 'inventado', pacote_id: null }], 'MODULO INVENTADO')
+    expect(r.status).toBe(422)
+
+    const sobrou = await prisma.tenants.findFirst({ where: { empresa_nome: { startsWith: 'MODULO INVENTADO' } } })
+    expect(sobrou).toBeNull()
+  })
+})

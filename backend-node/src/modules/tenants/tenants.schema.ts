@@ -17,6 +17,33 @@
  */
 import { z } from 'zod'
 import { campoDeSenha } from '../../core/senha.js'
+import { MODULOS } from '../precos/precos.catalogo.js'
+
+/**
+ * OS MODULOS QUE A EMPRESA JA CONTRATA NO PRIMEIRO DIA.
+ *
+ * O cadastro terminava no plano da plataforma, e os modulos (NF-e, Cobranca,
+ * Captura de Notas, Consulta de Placa, WhatsApp, SMS) so podiam ser
+ * contratados DEPOIS, noutra tela. Quem cadastra a empresa vendeu o pacote
+ * inteiro na mesma conversa — separar as duas coisas obriga a lembrar de
+ * voltar, e o que nao se lembra nao e cobrado.
+ *
+ * A chave sai do CATALOGO (`precos.catalogo.ts`), e nao de uma lista escrita
+ * aqui: modulo novo passa a ser aceito sem ninguem editar dois lugares, e
+ * modulo que sair deixa de ser aceito em vez de virar assinatura de algo que
+ * nao existe.
+ *
+ * `pacote_id` nulo NAO e "nao contratar" — e contratar no AVULSO, que e como
+ * `POST /admin/assinaturas` ja trata. Quem nao quer o modulo simplesmente nao
+ * manda a entrada.
+ */
+const CHAVES_DE_MODULO = MODULOS.map((m) => m.chave) as [string, ...string[]]
+
+const moduloContratado = z.object({
+  modulo: z.enum(CHAVES_DE_MODULO),
+  pacote_id: z.coerce.number().int().positive().nullable().optional(),
+  valor_negociado: z.coerce.number().min(0).max(99999999).nullable().optional(),
+})
 
 export const createSchema = z.object({
   empresa_nome: z.string().min(1).max(255),
@@ -59,6 +86,11 @@ export const createSchema = z.object({
   api_senha: z.string().optional().nullable(),
   api_token: z.string().optional().nullable(),
   api_verify_tls: z.coerce.number().int().min(0).max(1).optional().nullable(),
+  /**
+   * Opcional de proposito: cadastro sem modulo nenhum continua valendo, que e
+   * o caso de quem so quer a plataforma de rastreamento.
+   */
+  modulos: z.array(moduloContratado).max(MODULOS.length).optional(),
   admin_nome: z.string().min(1).max(255),
   admin_email: z.string().email().max(255),
   admin_senha: campoDeSenha(),

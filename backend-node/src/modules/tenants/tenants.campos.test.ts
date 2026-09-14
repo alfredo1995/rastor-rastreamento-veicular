@@ -85,6 +85,42 @@ describe('cadastro de empresa: nenhum campo se perde entre criar e editar', () =
     ).toEqual([])
   })
 
+  /**
+   * `modulos` esta na lista acima porque grava NOUTRA tabela. Se um dia ele
+   * deixar de gravar em lugar nenhum, a excecao vira exatamente o silencio que
+   * esta suite existe para pegar — e ninguem notaria, porque a lista o isenta.
+   */
+  it('`modulos` grava em tenant_assinaturas, e nao so passa pela validacao', async () => {
+    const fs = await import('node:fs')
+    const path = await import('node:path')
+    const { fileURLToPath } = await import('node:url')
+    const aqui = path.dirname(fileURLToPath(import.meta.url))
+    const codigo = fs.readFileSync(path.join(aqui, 'tenants.service.ts'), 'utf8')
+
+    // Afirma sobre o ARQUIVO, e nao sobre o corpo de `create`: a gravacao vive
+    // numa funcao extraida (`contratarModulos`, tirada de la para caber no
+    // teto de linhas do lint), e amarrar a guarda ao corpo faria um refactor
+    // legitimo parecer defeito — que e como guarda vira ruido e e desligada.
+    expect(codigo.length, 'nao achei o service').toBeGreaterThan(1000)
+    expect(
+      codigo,
+      '`modulos` e aceito pelo createSchema e esta isento de `tenantData`. ' +
+      'Se ele nao virar linha em tenant_assinaturas, o operador escolhe os ' +
+      'modulos no cadastro e eles somem em silencio, com resposta 201.'
+    ).toContain('tenant_assinaturas.createMany')
+
+    // E a gravacao precisa estar LIGADA ao create: a funcao pode existir e
+    // ninguem chama-la — foi o caso de `interpretarWebhook` na v6.7.0, codigo
+    // morto que parecia vivo.
+    const corpo = codigo.split('export async function create(')[1] ?? ''
+    expect(corpo.length, 'nao achei o corpo de create()').toBeGreaterThan(200)
+    expect(
+      corpo,
+      'create() nao passa `input.modulos` adiante: a escolha do operador nao ' +
+      'chega a quem grava.'
+    ).toContain('input.modulos')
+  })
+
   it('nenhuma excecao de SO_NA_EDICAO esta vencida', () => {
     const edicao = new Set(UPDATABLE_FIELDS as readonly string[])
     const criacao = chavesDeCriacao()
@@ -149,8 +185,16 @@ describe('cadastro de empresa: nenhum campo se perde entre criar e editar', () =
     const tenantData = corpo.split('return prisma.$transaction')[0] ?? ''
     expect(tenantData.length, 'nao achei o bloco tenantData de create()').toBeGreaterThan(200)
 
-    // Campos que `create` resolve de outro jeito, e nao por `input.<campo>`.
-    const naoVemDoInput = new Set(['admin_nome', 'admin_email', 'admin_senha', 'status', 'logo'])
+    /**
+     * Campos que `create` resolve de outro jeito, e nao por `input.<campo>`.
+     *
+     * `modulos` nao e coluna de `tenants`: ele vira linha em
+     * `tenant_assinaturas`, gravada na MESMA transacao logo abaixo do
+     * `tenants.create`. Declarar aqui e o preco de nao afrouxar a guarda — ela
+     * existe para o campo que passa na validacao e nao chega a lugar NENHUM, e
+     * este chega, so que a outra tabela.
+     */
+    const naoVemDoInput = new Set(['admin_nome', 'admin_email', 'admin_senha', 'status', 'logo', 'modulos'])
 
     const semGravar = [...chavesDeCriacao()]
       .filter((campo) => !naoVemDoInput.has(campo))

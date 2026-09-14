@@ -221,8 +221,125 @@ async function recusarSeJaExiste(input: CreateTenantInput) {
   }
 }
 
+/**
+ * Os pacotes escolhidos existem, e sao do modulo que dizem ser?
+ *
+ * Roda ANTES da transacao, de proposito: recusar aqui e barato e nao deixa a
+ * empresa meio criada — o mesmo criterio de `recusarSenhaDoAdmin`.
+ *
+ * `pacote_id` nulo e valido e significa AVULSO (paga por unidade, sem
+ * franquia), como em `POST /admin/assinaturas`. So o id que aponta para um
+ * pacote de OUTRO modulo e recusado: gravar isso daria uma assinatura de
+ * WhatsApp cobrando pela tabela de NF-e, e o erro so apareceria no fechamento
+ * do mes.
+ */
+async function conferirModulos(input: CreateTenantInput) {
+  const escolhidos = input.modulos ?? []
+  if (!escolhidos.length) return
+
+  const repetidos = escolhidos
+    .map((m) => m.modulo)
+    .filter((m, i, todos) => todos.indexOf(m) !== i)
+  if (repetidos.length) {
+    // `tenant_assinaturas` tem unico parcial em (tenant_id, modulo) para as
+    // ativas. Sem esta conferencia, a segunda linha estouraria a transacao
+    // inteira e a empresa nao seria criada — com uma mensagem do banco.
+    throw errors.unprocessable('Modulo repetido na lista.', {
+      modulos: [`Cada modulo so pode ser contratado uma vez: ${[...new Set(repetidos)].join(', ')}.`],
+    })
+  }
+
+  const ids = escolhidos.map((m) => m.pacote_id).filter((id): id is number => !!id)
+  if (!ids.length) return
+
+  const pacotes = await prisma.catalogo_pacotes.findMany({
+    where: { id: { in: ids.map((id) => BigInt(id)) } },
+    select: { id: true, modulo: true, nome: true },
+  })
+  const porId = new Map(pacotes.map((p) => [String(p.id), p]))
+
+  for (const escolha of escolhidos) {
+    if (!escolha.pacote_id) continue
+    const pacote = porId.get(String(escolha.pacote_id))
+    if (!pacote) {
+      throw errors.unprocessable('Pacote nao encontrado.', {
+        modulos: [`O pacote ${escolha.pacote_id} (${escolha.modulo}) nao existe.`],
+      })
+    }
+    if (pacote.modulo !== escolha.modulo) {
+      throw errors.unprocessable('Pacote de outro modulo.', {
+        modulos: [`O pacote "${pacote.nome}" e do modulo ${pacote.modulo}, nao de ${escolha.modulo}.`],
+      })
+    }
+  }
+}
+
+/**
+ * As assinaturas nascem JUNTO da empresa, na MESMA transacao.
+ *
+ * Fora dela, uma falha aqui deixaria a empresa criada e os modulos nao — e o
+ * operador, que escolheu tudo numa tela so, nao teria como saber quais
+ * entraram. Ou a empresa nasce inteira, ou nao nasce. Por isso recebe o `tx`,
+ * e nao o `prisma`.
+ *
+ * Extraida de `create` para caber no teto de linhas, e nao para o teto subir.
+ */
+async function contratarModulos(
+  tx: Pick<typeof prisma, 'tenant_assinaturas'>,
+  tenantId: bigint,
+  escolhidos: NonNullable<CreateTenantInput['modulos']>,
+) {
+  if (!escolhidos.length) return
+
+  const agora = new Date()
+  await tx.tenant_assinaturas.createMany({
+    data: escolhidos.map((m) => ({
+      tenant_id: tenantId,
+      modulo: m.modulo,
+      pacote_id: m.pacote_id ? BigInt(m.pacote_id) : null,
+      valor_negociado: m.valor_negociado ?? null,
+      status: 'ativo',
+      // A vigencia comeca hoje: e o dia em que a empresa passou a ter o
+      // modulo. Datar de outro jeito faria o uso do mes ser medido numa janela
+      // que nao corresponde ao que foi contratado.
+      inicio: agora,
+      observacao: 'Contratado no cadastro da empresa.',
+      created_at: agora,
+      updated_at: agora,
+    })),
+  })
+}
+
+/**
+ * O primeiro login da empresa, dentro da mesma transacao.
+ *
+ * Extraida de `create` para caber no teto de linhas, e nao para o teto subir —
+ * mesmo criterio da v6.8.27. Fica ao lado de `contratarModulos` porque as duas
+ * sao "o que mais nasce junto da empresa".
+ */
+async function criarAdmin(
+  tx: Pick<typeof prisma, 'users'>,
+  tenantId: bigint,
+  input: CreateTenantInput,
+) {
+  const agora = new Date()
+  return tx.users.create({
+    data: {
+      tenant_id: tenantId,
+      nome: input.admin_nome,
+      email: input.admin_email,
+      senha: await bcrypt.hash(input.admin_senha, 12),
+      perfil: 'admin',
+      status: 'ativo',
+      created_at: agora,
+      updated_at: agora,
+    },
+  })
+}
+
 export async function create(input: CreateTenantInput) {
   await recusarSeJaExiste(input)
+  await conferirModulos(input)
 
   const tenantData = encryptSensitive({
     empresa_nome: input.empresa_nome,
@@ -263,19 +380,9 @@ export async function create(input: CreateTenantInput) {
   return prisma.$transaction(async (tx) => {
     const tenant = await tx.tenants.create({ data: tenantData })
 
-    const senhaHash = await bcrypt.hash(input.admin_senha, 12)
-    const admin = await tx.users.create({
-      data: {
-        tenant_id: tenant.id,
-        nome: input.admin_nome,
-        email: input.admin_email,
-        senha: senhaHash,
-        perfil: 'admin',
-        status: 'ativo',
-        created_at: new Date(),
-        updated_at: new Date(),
-      },
-    })
+    const admin = await criarAdmin(tx, tenant.id, input)
+    await contratarModulos(tx, tenant.id, input.modulos ?? [])
+
     return { ...tenant, admin }
   })
 }

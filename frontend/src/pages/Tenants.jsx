@@ -56,6 +56,7 @@ const ROTULO_DO_CAMPO = {
   dns_rastor: 'DNS para o Rastor',
   plano: 'Plano',
   platform_plan_id: 'Plano da Plataforma',
+  modulos: 'Modulos e servicos adicionais',
   modo_operacao: 'Modo de Operacao',
   api_plataforma: 'Plataforma',
   api_url: 'URL do Servidor',
@@ -230,9 +231,64 @@ export default function Tenants() {
       .catch(() => {})
   }, [])
 
+  /**
+   * Os modulos que a empresa pode contratar, e os pacotes de cada um.
+   *
+   * Vem da MESMA rota que a aba "Plano e modulos" usa
+   * (`/admin/precos/tabela`), e nao de uma lista escrita aqui: foi assim que o
+   * `select` de gateway divergiu do registro e passou a oferecer um que nao
+   * existe (v6.8.47). Modulo novo aparece nas duas telas sem ninguem editar
+   * nada.
+   *
+   * Falhar NAO trava o cadastro: a empresa pode ser criada sem modulo nenhum,
+   * e a tela diz onde contratar depois. Recusar o cadastro porque a tabela de
+   * precos nao carregou trocaria um problema pequeno por um bloqueio.
+   */
+  const [modulosDisponiveis, setModulosDisponiveis] = useState([])
+  const [carregandoModulos, setCarregandoModulos] = useState(true)
+  const [modulosEscolhidos, setModulosEscolhidos] = useState({})
+
+  useEffect(() => {
+    api.get('/admin/precos/tabela')
+      .then(r => {
+        const dados = r.data?.data || {}
+        const pacotes = dados.pacotes || []
+        const lista = (dados.catalogo?.modulos || [])
+          .map(m => ({ ...m, pacotes: pacotes.filter(p => p.modulo === m.chave) }))
+          // Modulo sem pacote nenhum nao tem o que oferecer — e o caso do SMS,
+          // cujos pacotes sao contratados fora do RASTOR. Mostrar um `select`
+          // com uma opcao so ("Nao contratar") daria a entender que ha escolha.
+          .filter(m => m.pacotes.length > 0)
+        setModulosDisponiveis(lista)
+      })
+      .catch(() => setModulosDisponiveis([]))
+      .finally(() => setCarregandoModulos(false))
+  }, [])
+
+  /** Guarda o pacote escolhido, ou tira o modulo quando volta a "Nao contratar". */
+  function escolherModulo(chave, valor) {
+    setModulosEscolhidos(prev => {
+      const proximo = { ...prev }
+      if (!valor) delete proximo[chave]
+      else proximo[chave] = valor
+      return proximo
+    })
+  }
+
+  // So a MENSALIDADE. Pacote avulso cobra por uso, e um total que fingisse
+  // prever isso mentiria antes mesmo de a empresa existir.
+  const totalDosModulos = Object.entries(modulosEscolhidos).reduce((soma, [chave, id]) => {
+    const m = modulosDisponiveis.find(x => x.chave === chave)
+    const p = m?.pacotes.find(x => String(x.id) === String(id))
+    return soma + (p?.valor_mensal || 0)
+  }, 0)
+
   function openCreate() {
     setEditing(null)
     setFormData({ modo_operacao: 'manual' })
+    // Sem isto, a SEGUNDA empresa cadastrada na mesma sessao nasceria com os
+    // modulos da primeira ja marcados — e quem nao rolasse ate la nao veria.
+    setModulosEscolhidos({})
     setFormError('')
     setApiTestResult(null)
     setShowModal(true)
@@ -267,6 +323,23 @@ export default function Tenants() {
       // o valor que estava na tela quando ela abriu — desfazendo a escolha
       // recém-gravada, sem nada acusar.
       const { integ_billing_tipo: _gatewayGravadoAParte, ...corpo } = formData
+
+      // Os modulos viajam SO na criacao, e so quando ha algum escolhido.
+      //
+      // A empresa ainda nao existe aqui — a assinatura precisa do `tenant_id`,
+      // que nasce no `tenants.create`. Por isso a escolha vai no corpo e o
+      // backend grava as linhas na MESMA transacao: ou a empresa nasce com os
+      // modulos que foram vendidos, ou nao nasce.
+      //
+      // Na EDICAO nao vai nada: quem manda ali e a aba "Plano e modulos", que
+      // tambem encerra e negocia valor. Mandar daqui sobrescreveria a escolha
+      // feita la, que e o mesmo defeito do `integ_billing_tipo` acima.
+      if (!editing) {
+        const escolhidos = Object.entries(modulosEscolhidos)
+          .map(([modulo, id]) => ({ modulo, pacote_id: Number(id) }))
+        if (escolhidos.length) corpo.modulos = escolhidos
+      }
+
       const result = editing
         ? await crud.update(editing.id, corpo)
         : await crud.create(corpo)
@@ -794,35 +867,84 @@ export default function Tenants() {
                 })()}
               </div>
 
-              <div
-                className="ios-list"
-                style={{ padding: '10px 14px', fontSize: 12, lineHeight: 1.5, color: 'var(--color-text-secondary)' }}
-              >
-                {/*
-                  O PLANO DA PLATAFORMA NAO E O UNICO QUE A EMPRESA CONTRATA.
+              {/*
+                MODULOS E SERVICOS ADICIONAIS, NO CADASTRO.
 
-                  NF-e, Cobranca Digital, Captura de Notas, Consulta de Placa,
-                  WhatsApp e SMS sao contratados a parte, em `tenant_assinaturas`,
-                  com 11 pacotes em `catalogo_pacotes`. A tela existe e funciona
-                  (`AssinaturasDaEmpresa`, aba "Plano e modulos") — mas ESTE modal
-                  terminava no plano e nao dizia isso. Quem cadastra a empresa ve
-                  "Plano da Plataforma", nao ve modulo nenhum e conclui que o
-                  sistema nao tem. E a mesma forma do numero do endereco: a tela
-                  parece completa, entao ninguem procura o que falta.
+                Ate 14/09/2026 esta secao era um AVISO dizendo onde contratar
+                depois. O dono recusou duas vezes: quem cadastra a empresa
+                vendeu o pacote inteiro na mesma conversa, e mandar voltar
+                noutra tela e o mesmo que nao ter — o que nao se lembra nao e
+                cobrado.
 
-                  O aviso APONTA em vez de trazer o formulario para ca, por tres
-                  razoes: a empresa ainda nao existe (a assinatura precisa do
-                  `tenant_id`), contratar modulo e decisao comercial que muda todo
-                  mes e nao pertence ao cadastro inicial, e sao 11 pacotes com
-                  valor negociavel dentro de um modal que ja tem mais de vinte
-                  campos.
-                */}
-                <strong style={{ color: 'var(--color-text-primary)' }}>Módulos e serviços adicionais</strong>
-                {' '}— NF-e, Cobrança Digital, Captura de Notas, Consulta de Placa,
-                WhatsApp e SMS — são contratados depois que a empresa existe, em{' '}
-                <strong style={{ color: 'var(--color-text-primary)' }}>Empresas › botão C › aba “Plano e módulos”</strong>.
-                O plano acima cobre só a plataforma de rastreamento.
-              </div>
+                A empresa ainda nao existe quando isto e preenchido, e a
+                assinatura precisa do `tenant_id`. Por isso a escolha VIAJA no
+                corpo do cadastro (`modulos`) e as linhas nascem na MESMA
+                transacao do `tenants.create`: ou a empresa nasce inteira, ou
+                nao nasce.
+
+                Na EDICAO a secao nao aparece: ali vale a aba "Plano e modulos"
+                (`AssinaturasDaEmpresa`), que faz mais do que contratar — mostra
+                o uso do mes, permite encerrar e negociar valor. Duas telas
+                escrevendo a mesma coisa divergiriam no primeiro ajuste.
+              */}
+              {!editing && (
+                <>
+                  <div className="ios-list-header" style={{ marginTop: 16 }}>Módulos e serviços adicionais</div>
+                  <div className="ios-list">
+                    {carregandoModulos ? (
+                      <div style={{ padding: '14px', fontSize: 13, color: 'var(--color-text-secondary)' }}>
+                        Carregando a tabela de preços...
+                      </div>
+                    ) : modulosDisponiveis.length === 0 ? (
+                      <div style={{ padding: '14px', fontSize: 13, color: 'var(--color-text-secondary)' }}>
+                        Não foi possível carregar os módulos. A empresa pode ser cadastrada assim mesmo —
+                        eles são contratados depois em <strong>Empresas › botão C › “Plano e módulos”</strong>.
+                      </div>
+                    ) : modulosDisponiveis.map(m => (
+                      <div key={m.chave} className="ios-form-row">
+                        <label>{m.icone ? `${m.icone} ` : ''}{m.nome}</label>
+                        <select
+                          value={modulosEscolhidos[m.chave] ?? ''}
+                          onChange={e => escolherModulo(m.chave, e.target.value)}
+                        >
+                          <option value="">Não contratar</option>
+                          {m.pacotes.map(p => (
+                            <option key={p.id} value={String(p.id)}>
+                              {p.nome} — {p.valor_mensal > 0
+                                ? `R$ ${p.valor_mensal.toFixed(2)}/mês`
+                                : p.valor_avulso != null
+                                  ? `R$ ${p.valor_avulso.toFixed(2)} por ${m.unidade}`
+                                  : 'sem mensalidade'}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    ))}
+                    {/*
+                      O TOTAL EXISTE PORQUE ESCOLHER SEM VER O DINHEIRO E
+                      DECIDIR NO ESCURO — o mesmo motivo do modal de preco por
+                      placa (v6.8.29). Ele soma so a MENSALIDADE: pacote avulso
+                      cobra por uso, e um numero que fingisse prever isso
+                      mentiria.
+                    */}
+                    {totalDosModulos > 0 && (
+                      <div style={{
+                        padding: '10px 14px', fontSize: 13, fontWeight: 600,
+                        borderTop: '1px solid var(--color-separator)',
+                        display: 'flex', justifyContent: 'space-between',
+                      }}>
+                        <span>Total mensal dos módulos</span>
+                        <span>R$ {totalDosModulos.toFixed(2)}</span>
+                      </div>
+                    )}
+                  </div>
+                  <div style={{ padding: '8px 14px', fontSize: 12, lineHeight: 1.5, color: 'var(--color-text-secondary)' }}>
+                    O plano acima cobre só a plataforma de rastreamento. Depois de criada, a empresa
+                    tem estes módulos em <strong>Empresas › botão C › “Plano e módulos”</strong>,
+                    onde também aparece o uso do mês.
+                  </div>
+                </>
+              )}
 
               {/* Integrações */}
               {editing && (
