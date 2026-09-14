@@ -441,6 +441,75 @@ exercitariam a mesma tela tres vezes.
 
 ## Historico de Versoes
 
+### v6.8.52 (2026-09-14) - Os modulos existem, e o cadastro nao dizia onde
+
+Pergunta do dono: **onde se habilitam os Modulos e Servicos adicionais?** A
+resposta e que o lugar EXISTE, esta armado e funciona — e o modal de Nova
+Empresa, que e onde ele foi procurar, terminava no plano e nao dizia isso.
+
+**MEDIDO EM PRODUCAO, ANTES DE RESPONDER**
+
+    catalogo_pacotes ..... 11 pacotes, nos 6 modulos da tabela de precos
+    tenant_assinaturas ... 1 ativa (APOLLOSAT, NF-e)
+    tela ................. AssinaturasDaEmpresa, aba "Plano e modulos"
+    rotas ................ GET/POST /admin/assinaturas/:tenantId, PUT item/:id
+
+Nao e um recurso por fazer: e um recurso que ninguem encontra.
+
+**POR QUE O AVISO APONTA, EM VEZ DE TRAZER O FORMULARIO**
+
+- **A empresa ainda nao existe.** `tenant_assinaturas` precisa do `tenant_id`,
+  que so nasce no Salvar.
+- **Contratar modulo nao e cadastro, e decisao comercial** — muda todo mes, e
+  nao pertence ao primeiro dia. Mesmo criterio de `SO_NA_EDICAO`.
+- **Sao 11 pacotes com valor negociavel** dentro de um modal que ja tem mais de
+  vinte campos. A separacao entre "quanto custa" (Tabela de Precos) e "quanto
+  ESTA empresa paga" (Plano e modulos) e o que permite `valor_negociado`, e o
+  comentario do componente ja explicava isso.
+
+O modal ganhou, logo abaixo do plano, a frase que faltava: os seis modulos, o
+caminho exato (`Empresas › botao C › aba "Plano e modulos"`), e o aviso de que
+o plano de cima cobre so a plataforma de rastreamento. **E a mesma forma do
+numero do endereco da v6.8.50: a tela parece completa, entao ninguem procura o
+que falta.**
+
+**E O CAMPO DE SENHA DO MESMO MODAL PROMETIA O DOBRO DO PERMITIDO AO CONTRARIO**
+
+- O placeholder dizia **"Min. 6 caracteres"**. A API recusa abaixo de **12**
+  desde 08/09/2026 (v6.8.44), quando o minimo que o `seed-base.mjs` ja aplicava
+  em producao finalmente alcancou a rota. O texto da tela ficou para tras.
+- Quem digitasse seis levava uma recusa por uma regra que a tela **acabara de
+  dizer que nao existia** — e o caminho de volta e adivinhar quanto e "o
+  suficiente".
+- **Guarda, e nao so o numero trocado**: o painel nao importa de
+  `backend-node/`, entao o minimo e escrito a mao dos dois lados. Foi assim que
+  divergiu. `config/minimo-da-senha.test.ts` le os DOIS e compara — o terceiro
+  ponto de apoio da v6.8.50.
+- **E ela reprovou o proprio comentario que EXPLICA o defeito**, que cita "Min.
+  6 caracteres" para preservar o motivo. Passou a usar `semComentarios`
+  (v6.8.13), que normaliza o fim de linha antes de qualquer regex — guarda que
+  acusa a documentacao vira guarda desligada por barulho, licao da v6.8.49.
+- Exercitada devolvendo o `6`: reprova, dizendo os dois numeros.
+
+**O QUE FICA ANOTADO E NAO FOI MEXIDO**
+
+- **A unica assinatura viva do sistema aponta para um pacote chamado
+  `TESTE - NF Essencial`** (R$ 49,90, franquia 50), em `catalogo_pacotes`, e
+  quem a tem e a **APOLLOSAT** — empresa real. Nao foi apagado nem renomeado:
+  ha assinatura ativa em cima dele, e mexer mudaria o que uma empresa real
+  paga. E decisao comercial do dono.
+- **O modulo `sms` nao tem pacote em `catalogo_pacotes`**, e a propria tabela de
+  precos explica: os pacotes de SMS sao contratados a parte, em
+  sms.trackmax.com.br. Registrado para a proxima leitura nao ler como falta.
+
+**VERIFICACAO**
+
+- `tsc --noEmit` limpo. Lint do backend **0 erros, 206 avisos** (abaixo do teto
+  de 207); painel em 35 problemas, o mesmo do HEAD, com `Tenants.jsx` limpo.
+- `src/config/` e `precos`: 28 arquivos, 226 testes, verdes.
+- VPS conferida antes de publicar: os `.ts` batiam byte a byte com o HEAD.
+  Bundle antigo removido do repositorio e do servidor.
+
 ### v6.8.51 (2026-09-14) - As cinco falhas antigas, e a que nao era defeito nenhum
 
 Varredura da suite inteira: **4 arquivos e 5 testes falhando em 2.099**. Nenhum

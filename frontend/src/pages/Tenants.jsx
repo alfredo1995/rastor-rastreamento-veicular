@@ -26,6 +26,19 @@ const up = (v) => removeAccents(v || '').toUpperCase()
  * Achado em 03/09/2026, quando o dono foi cadastrar a primeira empresa pela
  * tela e o Salvar "nao fazia nada".
  */
+/**
+ * O MINIMO QUE A API EXIGE — e que a tela prometia errado.
+ *
+ * O campo dizia "Min. 6 caracteres" e a API recusa abaixo de 12 desde
+ * 08/09/2026 (v6.8.44, `core/senha.ts`). Quem digitasse seis levava uma recusa
+ * por uma regra que a tela nunca contou.
+ *
+ * `config/minimo-da-senha.test.ts` compara este numero com
+ * `MINIMO_DE_CARACTERES` do backend: o painel nao importa de la, e duas copias
+ * que ninguem confronta e exatamente como esta divergiu.
+ */
+const MINIMO_DA_SENHA = 12
+
 const ROTULO_DO_CAMPO = {
   empresa_nome: 'Razao Social',
   nome_fantasia: 'Nome Fantasia',
@@ -781,6 +794,36 @@ export default function Tenants() {
                 })()}
               </div>
 
+              <div
+                className="ios-list"
+                style={{ padding: '10px 14px', fontSize: 12, lineHeight: 1.5, color: 'var(--color-text-secondary)' }}
+              >
+                {/*
+                  O PLANO DA PLATAFORMA NAO E O UNICO QUE A EMPRESA CONTRATA.
+
+                  NF-e, Cobranca Digital, Captura de Notas, Consulta de Placa,
+                  WhatsApp e SMS sao contratados a parte, em `tenant_assinaturas`,
+                  com 11 pacotes em `catalogo_pacotes`. A tela existe e funciona
+                  (`AssinaturasDaEmpresa`, aba "Plano e modulos") — mas ESTE modal
+                  terminava no plano e nao dizia isso. Quem cadastra a empresa ve
+                  "Plano da Plataforma", nao ve modulo nenhum e conclui que o
+                  sistema nao tem. E a mesma forma do numero do endereco: a tela
+                  parece completa, entao ninguem procura o que falta.
+
+                  O aviso APONTA em vez de trazer o formulario para ca, por tres
+                  razoes: a empresa ainda nao existe (a assinatura precisa do
+                  `tenant_id`), contratar modulo e decisao comercial que muda todo
+                  mes e nao pertence ao cadastro inicial, e sao 11 pacotes com
+                  valor negociavel dentro de um modal que ja tem mais de vinte
+                  campos.
+                */}
+                <strong style={{ color: 'var(--color-text-primary)' }}>Módulos e serviços adicionais</strong>
+                {' '}— NF-e, Cobrança Digital, Captura de Notas, Consulta de Placa,
+                WhatsApp e SMS — são contratados depois que a empresa existe, em{' '}
+                <strong style={{ color: 'var(--color-text-primary)' }}>Empresas › botão C › aba “Plano e módulos”</strong>.
+                O plano acima cobre só a plataforma de rastreamento.
+              </div>
+
               {/* Integrações */}
               {editing && (
                 <>
@@ -993,7 +1036,7 @@ export default function Tenants() {
                     <div className="ios-form-row">
                       <label>Senha</label>
                       <input
-                        type="password" placeholder="Min. 6 caracteres"
+                        type="password" placeholder={`Mínimo de ${MINIMO_DA_SENHA} caracteres`}
                         value={formData.admin_senha || ''}
                         onChange={e => handleField('admin_senha', e.target.value)}
                         required
