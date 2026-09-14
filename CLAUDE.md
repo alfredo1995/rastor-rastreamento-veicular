@@ -441,6 +441,99 @@ exercitariam a mesma tela tres vezes.
 
 ## Historico de Versoes
 
+### v6.8.51 (2026-09-14) - As cinco falhas antigas, e a que nao era defeito nenhum
+
+Varredura da suite inteira: **4 arquivos e 5 testes falhando em 2.099**. Nenhum
+era defeito de produto — **quatro eram teste que ficou para tras de uma decisao
+deliberada**, e o quinto era uma guarda fazendo a pergunta errada.
+
+**O PADRAO, E POR QUE ELES CONVIVIAM**
+
+Vermelho que se explica como "pre-existente, nao e meu" vira paisagem — e ai a
+proxima falha de verdade passa despercebida no meio.
+
+**1. `{cep}` — O TESTE NAO DESCONTAVA UMA SUPRESSAO DE PROPOSITO**
+
+- `variaveisDaEmpresa` NAO emite `{cep}`, `{telefone}`, `{email}`,
+  `{endereco}`, `{bairro}`, `{cidade}` nem `{estado}`. E deliberado: esses sete
+  nomes sao os que o contrato usa para o **CLIENTE**, e a empresa vencia a
+  colisao — o bloco CONTRATANTE saia preenchido com o endereco, o telefone e o
+  e-mail da CONTRATADA, **com o nome e o CPF certos ao lado**, entao o
+  documento parecia perfeito.
+- O teste exigia `{<chave>}` para TODA chave do catalogo e reprovava em `{cep}`
+  desde que a supressao existe.
+- **A correcao troca a pergunta, e nao afrouxa**: para os sete, cobra o APELIDO
+  (`{empresa_cep}`) — que e justamente o que torna a supressao segura. Sem ele
+  a empresa ficaria inalcancavel num contrato, e **nada pegava isso**.
+- **Mapa declarado, e nao `{empresa_<chave>}`**: `estado` vira
+  **`{empresa_uf}`**, e `{empresa_estado}` nao existe — a regra por
+  concatenacao reprovaria um campo certo. Mais um teste cobra que o mapa cubra
+  exatamente `DO_CLIENTE`: chave nova que colidir entra na supressao e sumiria
+  deste teste em silencio, que e como a colisao original passou.
+- Exercitada removendo `{empresa_cep}` do gerador: reprova.
+
+**2. A REGUA NO FLUXO DE PONTA A PONTA — A TRAVA DE 09/09 PASSOU AO LARGO**
+
+- A fixture envelhecia **so o `vencimento`** (30 dias) e deixava `created_at`
+  hoje. Desde a trava de 09/09 (`fd889b8`) a regua conta por
+  `GREATEST(vencimento, criacao)` — uma fatura nao pode estar atrasada antes de
+  existir —, entao a base dava HOJE, `diasOff` zero, e o passo de
+  `dias_offset: 30` nunca casava. A segunda falha (`PAGAR devolve o
+  rastreamento`) era cascata: sem bloqueio, nao ha o que reativar.
+- **`dunning.module.test.ts` foi corrigido naquele dia; este arquivo, nao** — o
+  MESMO estado impossivel, noutro lugar. Corrigida a PREPARACAO (a criacao
+  recua junto), e nao a regra: o que o teste quer representar e atraso REAL de
+  30 dias, e atraso real tem a fatura criada antes de vencer.
+- A trava segue de pe: as 6 suites de `dunning/` verdes, 44 testes.
+
+**3. AS FAIXAS DE IP DO TOTP — A COLISAO DA v6.8.13, REPLANTADA INTEIRA**
+
+- `totp.module.test.ts` (08/09) escrevia **21 enderecos a mao**, dois deles em
+  faixa alheia: `198.18.1` e a **trilha de auditoria**, `198.18.2` e o
+  **ip-do-cliente**. E `ip-do-cliente` AFIRMA que nao existe linha de auditoria
+  na faixa dele — enquanto o TOTP fazia login ali, e login grava na trilha.
+- A suite nasceu um mes DEPOIS da regra, e por isso a guarda de v6.8.13 estava
+  reprovando com razao. Entrou `FAIXA_TOTP` no registro e os 21 viraram
+  `geradorDeIp` — nenhum teste dali depende de valor especifico; o que eles
+  precisam e que sejam DISTINTOS.
+
+**4. O WEBHOOK DE COBRANCA — A GUARDA COBRAVA TELA DE UMA URL DE MAQUINA**
+
+- `links-publicos` diz, no proprio cabecalho, "todo link que vai ao CLIENTE
+  FINAL". O detector, porem, colhe **toda** `urlPublica` de `url-publica.ts` — e
+  a v6.8.48 acrescentou `urlDeWebhookDeCobranca`, que vai no corpo da cobranca
+  para o **gateway** chamar de volta. Exigir tela do painel para ela e a
+  pergunta errada.
+- **Nao entrou em `SEM_TELA_AINDA`**: aquela lista diz *ainda*, e promete que a
+  tela nasce um dia. Esta nunca tera. Excecao com o motivo errado vira, na
+  leitura seguinte, tarefa que ninguem deveria fazer — entrou
+  `PARA_OUTRO_PROGRAMA`, o mesmo vocabulario que `rotas-com-tela` ja usa.
+- **E a pergunta CERTA passou a ser cobrada, porque ninguem a fazia**: o
+  endereco precisa casar com uma rota que a API SIRVA. Errar isso e mais
+  silencioso que o link de pessoa — o gateway entrega a 404, desiste, e a
+  partir dai **o cliente paga e a fatura fica pendente para sempre**, com a
+  regua perseguindo quem ja pagou. Foi o incidente de 28/08/2026, dias sem
+  sintoma. Renomear o endereco sem a rota compila e passa na suite.
+- Exercitada trocando UMA letra na rota (`cobranca` -> `cobrancas`): reprova.
+
+**O FALSO VERDE QUE APARECEU NO CAMINHO**
+
+- `vitest run --reporter=basic` nao existe no vitest 4: a suite **nem roda** e
+  ainda assim sai com **exit 0**. Quem confiar no codigo de saida conclui que
+  esta tudo verde sobre uma rodada que nao aconteceu. Confira `Test Files` e
+  `Tests` na saida.
+
+**VERIFICACAO**
+
+- **181 arquivos, 2.102 testes, ZERO falhas** — contra 4 arquivos / 5 testes na
+  linha de base, medida na mesma maquina antes de tocar em nada.
+- `tsc --noEmit` limpo; lint **0 erros, 206 avisos** (abaixo do teto de 207).
+- Banco LOCAL conferido antes de rodar (11 empresas, 175 veiculos, ids de
+  cliente em 4.9k — producao tem 7/3/~120), pela regra que nasceu do acidente
+  de 30/08.
+- **Nenhuma linha de codigo de PRODUCAO mudou**: as cinco correcoes sao de
+  teste, de fixture e de registro de faixa.
+
 ### v6.8.50 (2026-09-14) - O cadastro pedia o logradouro e nao pedia o numero
 
 O dono foi cadastrar empresa pela tela e o formulario de **Nova Empresa**

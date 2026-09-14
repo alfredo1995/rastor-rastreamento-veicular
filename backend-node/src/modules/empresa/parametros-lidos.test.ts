@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { CAMPOS } from './empresa.catalogo.js'
+import { DO_CLIENTE } from './empresa.parametros.js'
 
 /**
  * TODO PARAMETRO DO CADASTRO PRECISA SER LIDO POR ALGUEM.
@@ -133,6 +134,53 @@ describe('nenhum parametro do cadastro e enfeite', () => {
     ).toEqual([])
   })
 
+  /**
+   * OS SETE QUE NAO TEM CHAVE NUA, E O APELIDO QUE OS SALVA.
+   *
+   * `variaveisDaEmpresa` NAO emite `{cep}`, `{telefone}`, `{email}`,
+   * `{endereco}`, `{bairro}`, `{cidade}` nem `{estado}` — de proposito, e a
+   * razao esta escrita em `empresa.parametros.ts`: esses sete nomes sao os que
+   * o contrato usa para o CLIENTE, e a empresa vencia a colisao. O bloco
+   * CONTRATANTE saia preenchido com o endereco, o telefone e o e-mail da
+   * CONTRATADA, com o nome e o CPF certos ao lado — um documento que parecia
+   * perfeito.
+   *
+   * Este teste exigia `{<chave>}` para TODA chave do catalogo e nao descontava
+   * a supressao, entao reprovava em `{cep}` desde que ela existe. Produto
+   * certo, teste incompleto — e teste que falha por estar errado ensina a
+   * ignorar a suite, que e o unico jeito de a proxima falha de verdade passar
+   * despercebida.
+   *
+   * ─── Por que o APELIDO e cobrado, e nao so a excecao ──────────────
+   *
+   * Pular os sete devolveria o verde e deixaria um buraco: e o apelido
+   * `{empresa_cep}` que torna a supressao segura. Sem ele, a empresa ficaria
+   * inalcancavel num contrato, e NADA pegaria isso hoje. Cobrando os dois, a
+   * guarda passa a afirmar o que realmente importa — todo campo do catalogo
+   * chega ao documento por ALGUM nome.
+   *
+   * ─── Por que um mapa declarado, e nao `{empresa_<chave>}` ─────────
+   *
+   * Porque `estado` vira **`{empresa_uf}`**, e `{empresa_estado}` nao existe.
+   * A regra por concatenacao reprovaria um campo que esta certo.
+   */
+  const APELIDO_DA_EMPRESA: Record<string, string> = {
+    telefone: '{empresa_telefone}',
+    email: '{empresa_email}',
+    endereco: '{empresa_endereco}',
+    bairro: '{empresa_bairro}',
+    cidade: '{empresa_cidade}',
+    estado: '{empresa_uf}',
+    cep: '{empresa_cep}',
+  }
+
+  it('o mapa de apelidos cobre exatamente as chaves suprimidas', () => {
+    // Chave nova que colidir com o cliente entra em DO_CLIENTE e some do
+    // contrato. Sem esta afirmacao, ela sumiria tambem deste teste — em
+    // silencio, que e como a colisao original passou.
+    expect([...DO_CLIENTE].sort()).toEqual(Object.keys(APELIDO_DA_EMPRESA).sort())
+  })
+
   it('quem se diz "documento" chega mesmo ao documento', async () => {
     // A marca `uso: 'documento'` so vale porque `variaveisDaEmpresa` expoe
     // TODA chave do catalogo. Se alguem voltar a escrever ali uma lista a mao,
@@ -140,8 +188,20 @@ describe('nenhum parametro do cadastro e enfeite', () => {
     // passaria a ser exatamente a desculpa que ela nao pode ser.
     const { variaveisDaEmpresa } = await import('./empresa.parametros.js')
     const vars = await variaveisDaEmpresa(1)
+
+    // Afirma sobre a COLHEITA antes do resultado: um objeto vazio daria o
+    // mesmo verde de "nada colide".
+    expect(Object.keys(vars).length).toBeGreaterThan(50)
+
     for (const c of CAMPOS) {
-      expect(Object.keys(vars), `{${c.chave}} precisa existir como variavel`).toContain(`{${c.chave}}`)
+      const nome = DO_CLIENTE.has(c.chave) ? APELIDO_DA_EMPRESA[c.chave] : `{${c.chave}}`
+      expect(
+        Object.keys(vars),
+        DO_CLIENTE.has(c.chave)
+          ? `${nome} precisa existir: "${c.chave}" e suprimido por colidir com a ` +
+            'variavel do CLIENTE, e o apelido e o unico caminho que sobra para a empresa'
+          : `{${c.chave}} precisa existir como variavel`
+      ).toContain(nome)
     }
   })
 

@@ -53,6 +53,17 @@ export const FAIXA_TRILHA = '198.18.1'
 export const FAIXA_IP_DO_CLIENTE = '198.18.2'
 
 /**
+ * RFC 2544 — segundo fator (ativacao, login e codigos de resgate).
+ *
+ * A suite do TOTP nasceu em 08/09/2026, um mes DEPOIS desta regra, e escrevia
+ * as faixas a mao — inclusive `198.18.1` e `198.18.2`, que ja eram da trilha e
+ * do ip-do-cliente. Nao era so desarrumacao: `ip-do-cliente` AFIRMA que nao
+ * existe linha de auditoria na faixa dele, e o TOTP fazia login ali — e login
+ * grava na trilha. A colisao da v6.8.13, replantada inteira.
+ */
+export const FAIXA_TOTP = '198.18.3'
+
+/**
  * Toda faixa que pertence a ALGUMA suite.
  *
  * Uma limpeza de rate limit nunca pode apagar identificador que comece por um
@@ -65,6 +76,7 @@ export const FAIXAS_RESERVADAS: readonly string[] = [
   FAIXA_CONTRATOS,
   FAIXA_TRILHA,
   FAIXA_IP_DO_CLIENTE,
+  FAIXA_TOTP,
 ]
 
 /**

@@ -61,6 +61,27 @@ const SEM_TELA_AINDA: Record<string, string> = {
   // escrever a linha.
 }
 
+/**
+ * Endereços de `url-publica.ts` que NAO vao para uma pessoa.
+ *
+ * Nem toda URL publica e um link que alguem clica. `urlDeWebhookDeCobranca`
+ * entrou em 12/09/2026 (v6.8.48) e vai no corpo da COBRANCA, para o gateway
+ * chamar de volta — exigir tela do painel para ela e a pergunta errada, e a
+ * guarda reprovava por isso.
+ *
+ * NAO cabe em `SEM_TELA_AINDA`: aquela lista diz "ainda", e promete que a tela
+ * nasce um dia. Esta diz "nunca" — e a diferenca importa, porque uma excecao
+ * com o motivo errado vira, na proxima leitura, uma tarefa que ninguem deveria
+ * fazer. E o mesmo vocabulario que `rotas-com-tela.test.ts` ja usa para
+ * webhook, bot e health: portas para outro programa.
+ *
+ * O valor delas nao e menor — e OUTRO, e esta cobrado abaixo: elas precisam
+ * casar com uma rota que a API sirva.
+ */
+const PARA_OUTRO_PROGRAMA: Record<string, string> = {
+  '/api/webhooks/cobranca': 'o gateway chama de volta; quem responde e a API, e nao o painel',
+}
+
 /** Os caminhos que `core/url-publica.ts` promete, sem o parametro final. */
 function linksDeclarados(): Array<{ helper: string; prefixo: string }> {
   const fonte = ler('backend-node/src/core/url-publica.ts')
@@ -92,6 +113,8 @@ describe('links publicos: quem recebe o link encontra uma tela', () => {
   })
 
   for (const { helper, prefixo } of linksDeclarados()) {
+    if (PARA_OUTRO_PROGRAMA[prefixo]) continue
+
     it(`${helper} (${prefixo}) tem rota no painel`, () => {
       const temRota = rotas.some((r) => r === prefixo || r.startsWith(`${prefixo}/`))
       if (SEM_TELA_AINDA[prefixo]) {
@@ -119,5 +142,70 @@ describe('o link de assinatura nao volta a apontar para a API', () => {
     // `base_url` continua aceito para nao quebrar integracao antiga, mas nao
     // pode voltar a DECIDIR para onde o cliente vai.
     expect(contratos).not.toContain('input.base_url ??')
+  })
+})
+
+/**
+ * O ENDERECO QUE VAI PARA A MAQUINA TAMBEM PRECISA LEVAR A ALGUM LUGAR.
+ *
+ * Tirar o webhook da cobranca de tela nao pode virar tirar de conferencia. O
+ * erro dele e mais silencioso que o do link de pessoa: o gateway entrega a
+ * notificacao a um 404, desiste depois de algumas tentativas, e a partir dai o
+ * cliente PAGA e a fatura fica pendente para sempre, com a regua perseguindo
+ * quem ja pagou. Foi o incidente de 28/08/2026, e passou dias sem sintoma.
+ *
+ * Ninguem ligava as duas pontas: o endereco e montado em `url-publica.ts` e a
+ * rota vive em `webhooks.routes.ts`. Renomear uma sem a outra compila, passa
+ * na suite, e so aparece quando um cliente reclama de cobranca ja paga.
+ */
+describe('endereco para outro programa: a API atende quem for chamado', () => {
+  const rotasDaApi = (() => {
+    const dir = path.join(RAIZ, 'backend-node/src/modules')
+    const caminhos: string[] = []
+    const varrer = (d: string) => {
+      for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+        const full = path.join(d, e.name)
+        if (e.isDirectory()) varrer(full)
+        else if (e.name.endsWith('.routes.ts')) {
+          const fonte = fs.readFileSync(full, 'utf8')
+          for (const m of fonte.matchAll(/\.(?:get|post|put|patch|delete)\(\s*'([^']+)'/g)) {
+            caminhos.push(m[1]!)
+          }
+        }
+      }
+    }
+    varrer(dir)
+    return caminhos
+  })()
+
+  it('a varredura enxerga as rotas da API', () => {
+    // Sem isto, um regex quebrado faria todo o bloco abaixo passar por vazio.
+    expect(rotasDaApi.length).toBeGreaterThan(100)
+    expect(Object.keys(PARA_OUTRO_PROGRAMA).length).toBeGreaterThan(0)
+  })
+
+  for (const [prefixo, motivo] of Object.entries(PARA_OUTRO_PROGRAMA)) {
+    it(`${prefixo} e servido pela API (${motivo})`, () => {
+      // O helper monta o endereco completo, com `/api`; a rota e declarada sem
+      // ele, porque o router inteiro e montado sob `/api`.
+      const semApi = prefixo.replace(/^\/api/, '')
+      const atendida = rotasDaApi.some((r) => r === semApi || r.startsWith(`${semApi}/`))
+      expect(
+        atendida,
+        `${prefixo} e enviado para um programa de fora, e nenhuma rota da API ` +
+        'responde nesse caminho. Quem chamar recebe 404 — e no caso do webhook ' +
+        'de cobranca isso significa fatura paga que fica pendente para sempre.'
+      ).toBe(true)
+    })
+  }
+
+  it('nenhuma excecao de PARA_OUTRO_PROGRAMA esta vencida', () => {
+    const declarados = linksDeclarados().map((d) => d.prefixo)
+    const orfas = Object.keys(PARA_OUTRO_PROGRAMA).filter((p) => !declarados.includes(p))
+    expect(
+      orfas,
+      'Excecao que deixou de ser verdade: o endereco saiu de url-publica.ts. ' +
+      'Tire da lista. ' + orfas.join(', ')
+    ).toEqual([])
   })
 })

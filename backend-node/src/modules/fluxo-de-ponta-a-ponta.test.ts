@@ -397,12 +397,28 @@ describe('etapa 7 e 8 — regua, bloqueio e desbloqueio', () => {
     // A fatura recem-criada vence no dia do mes configurado. Para exercitar o
     // passo de bloqueio ela e envelhecida aqui: o alvo do teste e a DECISAO da
     // regua, e nao a passagem do tempo.
+    //
+    // A CRIACAO RECUA JUNTO COM O VENCIMENTO, e isso nao e detalhe.
+    //
+    // Desde a trava de 09/09/2026 (`fd889b8`) a regua conta o atraso por
+    // `GREATEST(vencimento, criacao)`: uma fatura nao pode estar atrasada antes
+    // de existir. Envelhecer so o vencimento produz a fatura RETROATIVA —
+    // criada hoje, vencida no passado —, que de proposito comeca em D0 e
+    // recebe os avisos na ordem, sem nunca saltar para a suspensao. Foi
+    // exatamente esse salto que disparou ameaca de suspensao em massa para ~96
+    // clientes em 30/08/2026.
+    //
+    // A fixture da regua (`dunning.module.test.ts`) foi corrigida naquele dia;
+    // esta, que codificava o MESMO estado impossivel, passou despercebida. O
+    // que ela quer representar e um atraso REAL de 30 dias — e atraso real tem
+    // a fatura criada antes de vencer. Corrigida a preparacao, e nao a regra.
     const vencida = new Date()
     vencida.setDate(vencida.getDate() - 30)
     await prisma.invoices.update({
       where: { id: BigInt(venda.invoiceId) },
       data: {
         vencimento: vencida,
+        created_at: vencida,
         status: 'pendente',
         // A linha digitavel representa o que `emitir-cobrancas` teria gravado
         // na etapa anterior do fluxo. Sem ela a regua RECUSA a fatura, e com
