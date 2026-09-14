@@ -441,6 +441,87 @@ exercitariam a mesma tela tres vezes.
 
 ## Historico de Versoes
 
+### v6.8.50 (2026-09-14) - O cadastro pedia o logradouro e nao pedia o numero
+
+O dono foi cadastrar empresa pela tela e o formulario de **Nova Empresa**
+mostrava CEP, Logradouro, Bairro, Cidade e UF — **cinco dos oito campos** do
+grupo `endereco` do catalogo. Justamente por PARECER completo, ninguem
+procurava o que faltava.
+
+**O TERCEIRO CASO DA FAMILIA, E O PRIMEIRO QUE A GUARDA NAO PEGOU**
+
+- `tenants.numero` e `tenants.complemento` existem desde 21/08/2026 (o cadastro
+  central da v6.3.0) e o catalogo as declara. Faltavam em QUATRO lugares ao
+  mesmo tempo: a tela, o `createSchema`, o `tenantData` do service e
+  `UPDATABLE_FIELDS`. `POST /admin/tenants` e `PUT /admin/tenants/:id`
+  descartavam os dois **em silencio** — `z.object` REMOVE chave desconhecida em
+  vez de recusar, e a resposta e 200.
+
+- Os dois casos anteriores (`bairro`/`cep`, depois `site`/`dns_rastor`) foram
+  pegos por `tenants.campos.test.ts`, que compara CRIACAO com EDICAO. Aqui ela
+  ficou **VERDE**: as duas listas sao copias escritas a mao do mesmo fato, e
+  **copia contra copia concorda quando as duas esquecem o mesmo campo**.
+
+**LOGRADOURO SEM NUMERO NAO IDENTIFICA IMOVEL NENHUM**
+
+- E esse endereco que sai no preambulo do contrato que o cliente assina
+  (`{empresa_endereco}`, que monta `nº {numero}`) e no prestador da nota
+  fiscal. A CONTRATADA se identificava por um endereco que nao existe, e nada
+  quebrava em lugar nenhum.
+
+**O TERCEIRO PONTO DE APOIO: O CATALOGO**
+
+- `empresa.catalogo.ts` e a fonte unica do cadastro da empresa desde a v6.3.0,
+  e `camposDoDestino('tenants')` responde quais campos gravam la. A guarda nova
+  compara as duas listas com ELE — o unico jeito de enxergar o campo que
+  ninguem copiou.
+
+- **Ela nao manda o formulario de criacao pedir tudo**: metade do catalogo e
+  dado que a empresa so tem depois do primeiro dia. O que ela exige e que a
+  ausencia seja DECLARADA com o motivo, porque sem isso o esquecimento tem
+  exatamente a mesma cara da decisao. Achou outros **ONZE** campos — fiscal (IE,
+  IM, CNAE, regime), responsavel/CPF/data de abertura, e-mail financeiro,
+  WhatsApp, logo e `pais` (que ja tem padrao "Brasil" na coluna) —, todos
+  gravaveis por `PUT /empresa` e todos do cadastro completo. Declarados, e nao
+  corrigidos.
+
+- Exercitada contra o defeito replantado: **2 dos 3 testes novos reprovam, e os
+  CINCO antigos continuam verdes** — que e a demonstracao de que o circuito
+  fechado entre as duas copias era cego.
+
+**A PORTA, E O FIXTURE QUE CODIFICAVA O IMPROVISO**
+
+- Comparar LISTAS nao prova que o valor chega ao banco e volta, e "testar a
+  regra nao testa a porta" ja custou um modulo inteiro aqui (v6.8.34). O
+  round-trip de `bairro`/`cep` ja existia — e a PREPARACAO dele mandava
+  `endereco: 'AVENIDA JOAQUIM CONSTANTINO, 4851'`, **com o numero enfiado
+  dentro do logradouro**, que e o improviso de quem nao tem campo. Corrigida a
+  preparacao e nao a regra (v6.8.20, v6.8.39).
+
+- **Duas portas, porque eram duas**: criacao e edicao. E a criacao confere o
+  BANCO, e nao so a resposta — o corpo devolvido pode ecoar o que foi enviado
+  sem ter gravado nada, e seria o mesmo verde. Com o defeito replantado, os
+  dois reprovam: `expected null to be '4851'`.
+
+**O COMPLEMENTO VEM JUNTO, E O NUMERO NUNCA VEM DO CEP**
+
+- `buscarEnderecoPorCep` ja devolvia `complemento` e esta tela o descartava (o
+  comentario do util dizia que a tela de Empresas "nao tem complemento" —
+  passou a ter). O **numero NAO** entra no preenchimento automatico: o ViaCEP
+  responde por LOGRADOURO, e nao por imovel.
+
+**VERIFICACAO**
+
+- `tsc --noEmit` limpo; ESLint da tela sem apontamentos. Lint do backend **0
+  erros, 206 avisos** — abaixo do teto de 207, sem subir teto.
+- `tenants` 32 testes verdes; `empresa` verde. A falha de `{cep}` em
+  `parametros-lidos.test.ts` e **PRE-EXISTENTE** — conferida no HEAD limpo,
+  falha igual.
+- VPS conferida ANTES de publicar: os 416 `.ts` batiam byte a byte com
+  `HEAD~1`, nenhuma divergencia de terceiro. Publicado e conferido no ar —
+  bundle novo servido como `application/javascript`, health 200, vigia com as
+  17 verificacoes OK, e os vizinhos do host intactos.
+
 ### v6.8.49 (2026-09-11) - A lista de faturas dizia o nome de um cliente de outra empresa
 
 Fecha o achado que sobrou do percurso do Mercado Pago. A ROTA foi fechada em
