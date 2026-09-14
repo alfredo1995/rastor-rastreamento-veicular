@@ -151,7 +151,7 @@ export default function Precos() {
   return (
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
-        <h1 className="app-page-title" style={{ marginBottom: 0 }}>Tabela de Preços</h1>
+        <h1 className="app-page-title" style={{ marginBottom: 0 }}>Módulos e Preços</h1>
         <div style={{ display: 'flex', gap: 8 }}>
           <button className="ios-btn ios-btn-secondary" onClick={verConsumo} disabled={carregandoConsumo}>
             {carregandoConsumo ? 'Apurando...' : 'Consumo do mês'}

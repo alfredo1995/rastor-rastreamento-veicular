@@ -534,11 +534,15 @@ export default function Tenants() {
                     </td>
                     <td>
                       <div>{getPlanLabel(item)}</div>
-                      {item.plano_valor && (
+                      {item.plano_sob_consulta ? (
+                        <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
+                          Sob consulta
+                        </div>
+                      ) : item.plano_valor ? (
                         <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
                           R$ {parseFloat(item.plano_valor).toFixed(2)}/mês
                         </div>
-                      )}
+                      ) : null}
                     </td>
                     <td>
                       <span style={{ color: overLimit ? 'var(--color-red)' : 'inherit', fontWeight: overLimit ? 600 : 400 }}>
@@ -843,14 +847,18 @@ export default function Tenants() {
                     <optgroup label="TrackMax">
                       {plans.filter(p => p.plataforma === 'trackmax' && p.status === 'ativo').map(p => (
                         <option key={p.id} value={p.id}>
-                          {p.nome} - R$ {parseFloat(p.valor).toFixed(2)}/mês ({p.max_veiculos} veículos)
+                          {p.nome} - {p.sob_consulta
+                            ? 'sob consulta'
+                            : `R$ ${parseFloat(p.valor).toFixed(2)}/mês`} ({p.max_veiculos} veículos)
                         </option>
                       ))}
                     </optgroup>
                     <optgroup label="Traccar">
                       {plans.filter(p => p.plataforma === 'traccar' && p.status === 'ativo').map(p => (
                         <option key={p.id} value={p.id}>
-                          {p.nome} - R$ {parseFloat(p.valor).toFixed(2)}/mês ({p.max_veiculos} veículos)
+                          {p.nome} - {p.sob_consulta
+                            ? 'sob consulta'
+                            : `R$ ${parseFloat(p.valor).toFixed(2)}/mês`} ({p.max_veiculos} veículos)
                         </option>
                       ))}
                     </optgroup>

@@ -68,12 +68,29 @@ const adminSections = [
     items: [
       { path: '/admin/tenants', icon: 'E', label: 'Empresas' },
       { path: '/admin/platform-plans', icon: 'L', label: 'Planos' },
-      { path: '/admin/precos', icon: 'TP', label: 'Tabela de Preços' },
+      // "Tabela de Precos" escondia o que a tela faz: e ali que os MODULOS
+      // (NF-e, Cobranca, Captura de Notas, Consulta de Placa, WhatsApp, SMS)
+      // sao criados e precificados. O menu mostrava "Planos" e mais nada, e o
+      // dono procurou os modulos duas vezes sem achar — a capacidade existia,
+      // o nome e que nao dizia.
+      { path: '/admin/precos', icon: 'TP', label: 'Módulos e Preços' },
       // O vigia diz se algo esta quebrado AGORA; esta tela diz se algo esta
       // piorando. Fica no master porque `job_runs` nao tem tenant_id: o
       // agendador e um so para a instalacao inteira.
       { path: '/admin/observabilidade', icon: 'OB', label: 'Duração dos Workers' },
-      { path: '/admin/fiscal', icon: 'NF', label: 'Nota Fiscal (Pacotes)' },
+      // LEGADO, e o rotulo precisa dizer isso.
+      //
+      // Esta tela escreve em `fiscal_packages`/`fiscal_contracts`, as tabelas
+      // que a v6.5.0 migrou para `catalogo_pacotes`/`tenant_assinaturas` e
+      // esvaziou. Ao lado de "Modulos e Precos", que mexe nas tabelas NOVAS,
+      // ela parece a mesma coisa — e nao e: um pacote criado aqui nao aparece
+      // em "Plano e modulos" de empresa nenhuma.
+      //
+      // NAO foi removida porque `nfse-service.contratoVigente` ainda LE
+      // `fiscal_contracts`: hoje ela e o unico caminho que faz a emissao de
+      // NF-e parar de responder "nao contratada". Enquanto isso nao for
+      // unificado, tirar do menu tiraria a unica saida.
+      { path: '/admin/fiscal', icon: 'NF', label: 'NF-e (sistema antigo)' },
       { path: '/admin/bulk-import', icon: 'IM', label: 'Migrações / Sincronismo' },
       { path: '/admin/migration-api', icon: 'MG', label: 'Migrar API' },
       { path: '/admin/api-docs', icon: 'AP', label: 'API Portal Cliente' },

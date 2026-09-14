@@ -61,7 +61,7 @@ export async function list(params: ListTenantsParams) {
       take: params.per_page,
       include: {
         platform_plan: {
-          select: { id: true, nome: true, plataforma: true, max_veiculos: true, valor: true },
+          select: { id: true, nome: true, plataforma: true, max_veiculos: true, valor: true, sob_consulta: true },
         },
       },
     }),
@@ -82,6 +82,13 @@ export async function list(params: ListTenantsParams) {
         plataforma: t.platform_plan?.plataforma ?? null,
         max_veiculos: t.platform_plan?.max_veiculos ?? null,
         plano_valor: t.platform_plan?.valor ?? null,
+        // "Sob consulta" e "de graca" sao coisas diferentes, e a coluna `valor`
+        // guarda ZERO nos dois casos. Sem este campo a tela imprime
+        // "R$ 0.00/mes" para a faixa acima de 10.000 placas, que e a mais cara
+        // do catalogo — e quem le conclui que a maior empresa do sistema nao
+        // paga nada. `platform_plans.sob_consulta` existe desde a v6.5.0
+        // justamente porque "marcar e diferente de gravar zero".
+        plano_sob_consulta: Boolean(t.platform_plan?.sob_consulta),
         users_count,
         clients_count,
         vehicles_count,
