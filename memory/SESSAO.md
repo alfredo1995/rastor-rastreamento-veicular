@@ -4,6 +4,87 @@ description: Estado da conversa, mudancas recentes, proximos passos pendentes. A
 type: project
 ---
 
+# Sessao 2026-09-15 - a Cora so podia ser configurada em producao
+
+Pedido: sugestoes de melhoria (artefato `de04f648`) e, escolhida entre elas,
+**integrar a Cora**. O dono trouxe o Client ID `int-1XBVFNEzpHSkIOsYDWpWu` e o
+print do painel da Cora (Conta > Integracoes via APIs > Integracao Direta,
+**ambiente de producao**, conta MAX PRODUTOS E SERVICOS LTDA). Decisao dele no
+meio: **Asaas e Mercado Pago ficam como estao**; o trabalho e a Cora.
+
+## O adaptador ja estava escrito — o que faltava era poder escolher o ambiente
+
+907 linhas em `services/billing/cora/`, 23 testes, desde 23/08. O que a sessao
+achou foi outra coisa:
+
+    carregarConfigCora:  stage = integ.url.includes('stage')   -> em branco = PRODUCAO
+    registro.credenciais da cora: api_key, api_secret, token   -> SEM url
+
+A tela monta o formulario a partir de `registro.credenciais` (v6.8.47) e
+`credencial-do-tenant` **recusa campo fora da declaracao**. Ou seja: nao havia
+caminho nenhum, por tela, para apontar o stage. Quem colasse a credencial e
+clicasse em emitir para conferir emitiria **cobranca de verdade** — boleto
+registrado, link vivo, contra o CPF do cadastro.
+
+`inter` estava igual. Os dois ficaram de fora em 11/09, no dia em que os cinco
+gateways ganharam tela: `asaas` e `efi` declararam `url`, estes nao. E a
+divergencia nao produz erro em lugar nenhum.
+
+## O que entrou
+
+- `url` nas credenciais de `cora` e `inter`, com a ajuda dizendo que em branco
+  significa PRODUCAO e a cobranca e real.
+- `ambiente-escolhivel.test.ts` — le os CARREGADORES, e nao uma lista minha, e
+  exige `url` na tela de todo gateway que derive bandeira de ambiente dela.
+  **NAO acusa o mercadopago**, que le a url sem decidir ambiente por ela (ali
+  quem separa teste de producao e o prefixo `TEST-`): e o teste que prova que o
+  detector discrimina. Exercitada com o defeito replantado no arquivo real —
+  2 dos 7 reprovam, nomeando `cora`.
+- `situacaoDoGateway` devolve `abertos`, o VALOR dos campos nao-segredo.
+  "Definido: true" nao responde em que ambiente a empresa esta, e essa e a
+  unica pergunta que precisa de resposta ANTES de emitir. Segredo continua
+  nunca voltando.
+
+## A medicao que corrigiu um comentario do codigo
+
+Do container de producao, contra os dois hosts da Cora, **sem certificado**:
+
+    POST https://matls-clients.api.cora.com.br/token        -> HTTP 401
+    POST https://matls-clients.api.stage.cora.com.br/token  -> HTTP 401
+
+O comentario de `cora-cliente.ts` previa `socket hang up` ("a conexao nem se
+estabelece"). Nao e o que acontece quando NENHUM certificado e enviado: o
+handshake fecha e a recusa vem da aplicacao. Isso muda o diagnostico — um 401
+da Cora nao quer dizer "client_id errado", quer dizer, com a mesma chance, "o
+certificado nao foi enviado". O caso de certificado ERRADO segue sem medicao, e
+ficou dito no codigo que nao foi medido.
+
+## O deploy achou um orfao, e a conferencia previa e que achou
+
+Comparando os 417 `.ts` da VPS com o commit publicado (`54d4622`), **416
+batiam byte a byte e sobrava um**: `modules/fiscal/fiscal-admin.routes.ts` —
+apagado pelo proprio `54d4622`, cujo titulo e "o antigo sai de cena". No
+servidor ele nao saiu, porque **`tar -x` nunca apaga**. Removido no deploy,
+junto do bundle antigo em `public/assets`. Depois: zero divergencias em 418
+arquivos.
+
+## O que fica BLOQUEADO, e nao e codigo
+
+- **Nao ha credencial ativa na Cora.** O print diz, com todas as letras:
+  "Atualmente nao ha credencial ativa". O Client ID sozinho **nao autentica** —
+  a Integracao Direta e mTLS, e faltam o certificado e a chave privada, que so
+  nascem clicando em "Gerar uma nova credencial" no painel deles.
+- **A credencial e de PRODUCAO.** Emitir com ela cobra de verdade. Para
+  exercitar sem risco e preciso a credencial de **stage**, que e um par
+  distinto ([[nunca-testar-com-cliente-real]]).
+- **A conta e MAX PRODUTOS E SERVICOS LTDA**, que nao e nenhuma das 7 empresas
+  do sistema (a 2 e COMERCIAL J PERES). Falta dizer qual empresa do RASTOR
+  recebe essa credencial.
+- **O webhook da Cora chega SEM CORPO** e sem assinatura documentada: a
+  autenticidade depende de a URL ser secreta. Decidir isso antes de ligar.
+
+---
+
 # Sessao 2026-09-11 (tarde) - o Mercado Pago inteiro pelo painel, e o acento que derrubava a cobranca
 
 Pedido: o dono trouxe de novo a credencial de teste do Mercado Pago. O que
