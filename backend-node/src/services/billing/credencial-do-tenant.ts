@@ -38,7 +38,10 @@ import { maybeEncrypt } from '../../core/crypto.js'
 import { env } from '../../config/env.js'
 import { errors } from '../../core/response.js'
 import { urlDeWebhookDeCobranca } from '../../core/url-publica.js'
-import { CHAVES_DE_GATEWAY, GATEWAY_POR_CHAVE, gatewayDaEmpresa, registroParaTela } from './registro.js'
+import {
+  CHAVES_DE_GATEWAY, GATEWAY_POR_CHAVE, gatewayDaEmpresa, registroParaTela,
+  type CampoDeCredencial,
+} from './registro.js'
 
 /**
  * As colunas cifradas de `tenant_integrations`.
@@ -98,6 +101,39 @@ function camposComValor(
 }
 
 /**
+ * O valor dos campos que o registro declara como ABERTOS.
+ *
+ * ─── Por que isto nao contraria a regra de cima ──────────────────────
+ *
+ * `camposComValor` existe para nunca devolver SEGREDO. Este devolve o que o
+ * proprio registro diz que nao e segredo — hoje o Client ID e a URL da API —,
+ * e a distincao nao e cosmetica: a URL e o campo que diz EM QUE AMBIENTE a
+ * empresa esta, e "definido: true" nao responde isso. A pessoa precisa ler
+ * `stage` antes de clicar em emitir; do contrario a unica forma de descobrir
+ * que estava em producao e a cobranca real chegando no cliente.
+ *
+ * Campo cifrado nunca passa por aqui, porque `segredo: true` o exclui na
+ * origem — a mesma lista que monta o formulario.
+ *
+ * O que continua valendo: campo em branco no PUT quer dizer "nao mexi", e nao
+ * "apague". Isso significa que, pela tela, da para SAIR de producao (digitando
+ * a URL de stage) e nao da para voltar apagando o campo — para voltar,
+ * digite a URL de producao do gateway. E o sentido seguro dos dois.
+ */
+function valoresAbertos(
+  declarados: ReadonlyArray<CampoDeCredencial>,
+  linha: Record<string, unknown> | null
+): Record<string, string> {
+  const abertos: Record<string, string> = {}
+  for (const c of declarados) {
+    if (c.segredo) continue
+    const v = linha?.[c.campo]
+    if (typeof v === 'string' && v.trim()) abertos[c.campo] = v.trim()
+  }
+  return abertos
+}
+
+/**
  * A credencial de Asaas que mora nas colunas ANTIGAS do cadastro ainda e a que
  * vale?
  *
@@ -131,6 +167,7 @@ export async function situacaoDoGateway(tenantId: number) {
     disponiveis: registroParaTela(),
     escolhido: escolhido || null,
     definidos: camposComValor(registro?.credenciais ?? [], linha),
+    abertos: valoresAbertos(registro?.credenciais ?? [], linha),
     legado: usaCredencialLegada(escolhido, linha, tenant.integ_billing_token),
     /**
      * O endereco a colar no painel do gateway, de CADA UM.

@@ -4,10 +4,26 @@
  * ─── O que distingue a Cora dos outros quatro ─────────────────────────
  *
  * **mTLS obrigatorio.** Nao e "TLS com verificacao": o servidor confere o
- * NOSSO certificado tambem. Sem ele a conexao nem se estabelece — o erro nao e
- * 401, e falha de handshake, que costuma aparecer como "socket hang up" e nao
- * parece problema de credencial. O prefixo `matls-` no host e literal e existe
+ * NOSSO certificado tambem. O prefixo `matls-` no host e literal e existe
  * justamente para marcar isso.
+ *
+ * ─── O que foi MEDIDO em 15/09/2026, do container de producao ────────
+ *
+ * Este comentario dizia que sem o certificado "a conexao nem se estabelece" e
+ * que o erro apareceria como `socket hang up`. **Nao e o que acontece quando
+ * nenhum certificado e apresentado:**
+ *
+ *     POST https://matls-clients.api.cora.com.br/token        -> HTTP 401
+ *     POST https://matls-clients.api.stage.cora.com.br/token  -> HTTP 401
+ *
+ * O handshake fecha e a recusa vem da aplicacao. Isso importa no diagnostico:
+ * um 401 da Cora NAO significa "client_id errado" — significa, com a mesma
+ * probabilidade, "o certificado nao foi enviado". `descreverFalha` mostra o
+ * 401 e o operador procuraria no lugar errado.
+ *
+ * O caso de certificado ERRADO (apresentado e recusado) continua sem medicao,
+ * porque exige um par valido de outra conta. Ali a falha de handshake segue
+ * plausivel — e ate alguem medir, fica dito que nao foi medido.
  *
  * **Valores em centavos inteiros.** R$ 10,01 vai como `1001`. O RASTOR guarda
  * reais decimais; a conversao mora aqui, e errar cobra cem vezes o valor. E o

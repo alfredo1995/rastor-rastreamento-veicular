@@ -178,7 +178,19 @@ export default function GatewayDeCobranca({ base, urlTeste, catalogo, aoMudar, t
               <label>{c.rotulo}</label>
               <input
                 type={c.segredo ? 'password' : 'text'}
-                value={credenciais[c.campo] ?? ''}
+                /*
+                 * Campo ABERTO volta preenchido; segredo, nunca.
+                 *
+                 * O que obrigou a separar os dois foi a URL da API: é ela que
+                 * diz em que ambiente a empresa está, e "Gravado" não responde
+                 * isso. Quem não consegue LER a URL só descobre que estava em
+                 * produção quando a cobrança de teste chega ao cliente.
+                 *
+                 * Não digitar continua significando "não mexi": o valor
+                 * mostrado não entra em `credenciais`, então o PUT não o
+                 * reenvia e o gravado permanece.
+                 */
+                value={credenciais[c.campo] ?? (c.segredo ? '' : (dados.abertos?.[c.campo] ?? ''))}
                 placeholder={
                   c.segredo && dados.definidos?.[c.campo]
                     ? 'Gravado — digite para trocar'

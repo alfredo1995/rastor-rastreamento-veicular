@@ -43,6 +43,23 @@ import { criarAdaptadorCora } from './cora/cora.adaptador.js'
 import { criarAdaptadorInter } from './inter/inter.adaptador.js'
 import { type Capacidades, type GatewayDeCobranca, SEM_CAPACIDADES } from './porta.js'
 
+/**
+ * Um campo que a empresa preenche para ligar o gateway.
+ *
+ * E a fonte UNICA do formulario: a tela de Cobrancas monta os campos a partir
+ * desta lista (v6.8.47) e `credencial-do-tenant.ts` recusa gravar qualquer
+ * campo que nao esteja declarada aqui. Campo esquecido nesta lista nao e um
+ * campo a menos na tela: e um campo que o adaptador le e que **ninguem tem
+ * como preencher** — foi o que aconteceu com a `url` da Cora e do Inter, cujo
+ * carregador trata ausencia como PRODUCAO (ver `ambiente-escolhivel.test.ts`).
+ */
+export interface CampoDeCredencial {
+  campo: string
+  rotulo: string
+  segredo: boolean
+  ajuda?: string
+}
+
 export interface GatewayDoRegistro {
   chave: string
   nome: string
@@ -69,7 +86,7 @@ export interface GatewayDoRegistro {
   exercitado: boolean
   capacidades: Capacidades
   /** O que a empresa precisa preencher para ligar. Alimenta a tela. */
-  credenciais: Array<{ campo: string; rotulo: string; segredo: boolean; ajuda?: string }>
+  credenciais: CampoDeCredencial[]
   /**
    * Monta o adaptador com a credencial DA EMPRESA. `null` quando ela nao
    * configurou — e a diferenca entre "nao contratou" e "esta fora do ar".
@@ -230,9 +247,16 @@ export const GATEWAYS: GatewayDoRegistro[] = [
       carne: true, cancelamento: true, consulta: true, webhook: true,
     },
     credenciais: [
-      { campo: 'api_key', rotulo: 'Client ID', segredo: false },
+      { campo: 'api_key', rotulo: 'Client ID', segredo: false, ajuda: 'Conta Cora › Integrações via APIs › Integração Direta. Começa com "int-".' },
       { campo: 'api_secret', rotulo: 'Certificado (PEM)', segredo: true, ajuda: 'Conteúdo do certificado. Distinto por ambiente: o de stage não serve em produção.' },
       { campo: 'token', rotulo: 'Chave privada (PEM)', segredo: true },
+      // Sem este campo NAO HA COMO escolher stage pela tela, e `carregarConfigCora`
+      // trata a ausencia como PRODUCAO. Ficou de fora desde 11/09/2026, quando os
+      // cinco gateways ganharam tela: `asaas` e `efi` declararam `url`, `cora` e
+      // `inter` nao — e sao justamente os dois cujo carregador decide o ambiente
+      // por ela. O efeito e o pior possivel num gateway: a primeira cobranca de
+      // teste sai VERDADEIRA, contra o CPF que estiver no cadastro.
+      { campo: 'url', rotulo: 'URL da API', segredo: false, ajuda: 'Em branco usa PRODUÇÃO, e a cobrança é real. Contendo "stage", usa o ambiente de testes — que exige certificado próprio de stage.' },
     ],
     // Ha ambiente de stage, mas certificado e chave saem da conta Cora
     // (Integracoes via APIs) — nao ha teste sem conta aberta. Dois avisos que
@@ -258,6 +282,9 @@ export const GATEWAYS: GatewayDoRegistro[] = [
       { campo: 'api_secret', rotulo: 'Client Secret', segredo: true },
       { campo: 'token', rotulo: 'Certificado (PEM)', segredo: true, ajuda: 'Vale 1 ano e NÃO renova no lugar: vencido, exige gerar nova aplicação no Internet Banking.' },
       { campo: 'senha', rotulo: 'Chave privada (PEM)', segredo: true },
+      // Mesmo motivo da Cora: `carregarConfigInter` decide o ambiente por esta
+      // coluna, e sem o campo na tela toda credencial gravada vale como producao.
+      { campo: 'url', rotulo: 'URL da API', segredo: false, ajuda: 'Em branco usa PRODUÇÃO, e a cobrança é real. Contendo "sandbox" ou "uatinter", usa homologação.' },
     ],
     // HA sandbox (cdpj-sandbox.partners.uatinter.co) — o que falta e a conta
     // PJ, de onde saem chaves e certificado (Internet Banking › Soluções para
