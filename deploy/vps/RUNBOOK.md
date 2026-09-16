@@ -25,9 +25,16 @@ código-fonte oficial: não há passo manual que não esteja escrito.
 | Configuração | `.env` na raiz | `gen-secrets.sh` + edição |
 | SSL / domínio | nginx **do host** | `nginx-painel.modelo.conf` |
 
-**Não há nada fora desta lista.** Cron do host, arquivo solto no `/opt`,
-comando digitado uma vez: se aparecer, é defeito — o agendador vive dentro da
-API justamente para não depender do crontab (ver `docs/ORIENTACAO.md` §8).
+| Agendamentos do host | `scripts/cron.d-rastor`, `scripts/logrotate.d-rastor` | **à mão**: `install -m 644 … /etc/cron.d/rastor` e `/etc/logrotate.d/rastor` |
+
+**Não há nada fora desta lista.** Arquivo solto no `/opt`, comando digitado uma
+vez: se aparecer, é defeito. Os jobs de negócio vivem dentro da API justamente
+para não depender do crontab (ver `docs/ORIENTACAO.md` §8); no cron do host
+ficam só as três tarefas que precisam rodar mesmo com a API fora do ar —
+backup, prova de restauração e o vigia externo (`scripts/vigia.sh`).
+
+> O `git archive | tar -x` **não instala** os dois arquivos do host: ele só os
+> coloca em `/opt/rastor/scripts`. Depois de alterá-los, reinstale à mão.
 
 ---
 
@@ -131,22 +138,51 @@ git archive HEAD | ssh <host> "tar -x -C /opt/rastor"   # do seu computador
 ./deploy/vps/deploy.sh                                   # no servidor
 ```
 
-`deploy.sh` faz, nesta ordem: build da imagem → espera os containers →
-`prisma db push` → **`prisma/migrar.mjs`** → `seed-base.mjs`.
+`deploy.sh` faz, nesta ordem: **0/5** faxina (apaga do servidor os `.sql` de
+`prisma/sql/` que não estão em `prisma/sql/.manifesto` e os bundles de
+`public/assets` que o `index.html` não referencia) → **1/5** `docker compose up -d
+--build` (ou `--sem-build`) → **2/5** espera o banco ativo e a `rastor-api`
+ficarem *healthy* → **3/5** `migrar.mjs --antes-do-push` + `prisma db push`
+(sem `--accept-data-loss`) → **4/5** **`prisma/migrar.mjs`** → **5/5**
+`seed-base.mjs` (`--com-demo` popula a demonstração).
 
 A ordem não é arbitrária. `db push` reconcilia o banco com o schema e **desfaz
 o que não conhece** — índice sobre expressão, coluna gerada. O migrador roda
 depois porque `prisma/sql/repetiveis/` existe para reconstruir exatamente isso.
 
 > **`tar -x` não apaga nada.** Arquivo removido num commit continua no
-> servidor. Se um arquivo saiu do repositório, apague-o à mão lá.
+> servidor. O passo 0 do `deploy.sh` só cobre deltas SQL e bundles de
+> `public/assets`; qualquer outro arquivo que saiu do repositório, apague-o à
+> mão lá. O `archive` também perde o `chmod +x` dos scripts — por isso o cron
+> os chama com `bash` na frente.
 
 ### Antes de atualizar
 
 ```bash
 ./scripts/backup-banco.sh            # dump datado em /opt/rastor/backups
-git -C /opt/rastor rev-parse HEAD    # anote: é para onde o rollback volta
+curl -s https://SEU_DOMINIO/api/health   # anote "codigo.commit": é para onde o rollback volta
+docker tag rastor-api:latest rastor-api:antes-<motivo>   # imagem de volta, sem rebuild
 ```
+
+`/opt/rastor` **não é um clone git** (o código chega por `git archive`), então
+`git -C /opt/rastor …` não funciona lá. O commit publicado vem do arquivo
+`backend-node/COMMIT`, preenchido pelo `export-subst` do `git archive` e exposto
+em `/api/health`.
+
+### Mudança que pede ação fora do servidor (16/09/2026)
+
+> **Vale a partir do deploy que levar esta mudança.** Em 16/09/2026 ela estava
+> só no código local; a produção seguia em `349b3ad`, com o endereço antigo
+> ainda aberto. Confira `codigo.commit` em `/api/health`.
+
+O webhook do bot de WhatsApp mudou de endereço: `POST /api/bot/webhook` passou a
+responder **410**. Cada empresa precisa apontar o provedor para
+`POST /api/bot/webhook/<id da empresa>` e cadastrar o token no campo
+`api_secret` da integração `whatsapp` — enviado pelo provedor no header
+`x-webhook-token` ou em `?token=`. `GET /api/bot/config` mostra a URL certa
+(`webhook_url`) e se há token (`webhook_token_cadastrado`). No mesmo dia, os
+eventos `INVOICE_*` do Asaas em `/api/webhooks/payments` passaram a exigir o
+`asaas-access-token`, como os `PAYMENT_*`.
 
 ---
 
@@ -194,21 +230,48 @@ os dois bancos enquanto o MariaDB seguir de pé.
 ./scripts/backup-banco.sh /outro/destino
 ```
 
-No crontab do host (é o único cron legítimo, porque salvar o banco não pode
-depender da API estar viva):
+No cron do host, pelo arquivo versionado `scripts/cron.d-rastor` instalado em
+`/etc/cron.d/rastor` (salvar o banco não pode depender da API estar viva):
 
 ```cron
-0 3 * * * /opt/rastor/scripts/backup-banco.sh >> /var/log/rastor-backup.log 2>&1
+15 3 * * * root cd /opt/rastor && bash scripts/backup-banco.sh >> /var/log/rastor-backup.log 2>&1
 ```
 
+> **O horário é do relógio do HOST (Berlim, CEST/CET), não de Brasília:** 03:15
+> no host são 22:15 ou 23:15 do dia anterior em São Paulo. O cron do
+> Ubuntu não entende `CRON_TZ` — a variável existiu no arquivo e nunca teve
+> efeito; `backend-node/src/config/agendamento-do-host.test.ts` agora reprova
+> quem a recolocar. O log mostra hora de São Paulo porque o script carrega o
+> `TZ` do `.env`.
+
 Retenção padrão: 14 dias (`MANTER_DIAS`).
+
+**Cópia fora da VPS (script de 16/09/2026 — ainda NÃO ativada em produção
+naquela data: faltavam o deploy do script, a chave autorizada na VPS de backup
+e as duas variáveis no `.env`):** com `BACKUP_REMOTO_CIFRADO` e
+`BACKUP_CHAVE_ARQUIVO` no `.env`, cada dump é cifrado com GPG (AES-256), reaberto
+para conferir e só então enviado por `scp`. A variável antiga `BACKUP_REMOTO`
+(que mandava em claro) é **recusada**: se ainda estiver no `.env`, nada é
+enviado por ela e o script sai com erro. Sem chave legível, também nada é
+enviado. Os `.gpg` locais são apagados depois do envio; do lado remoto nada é
+apagado (não há retenção lá). Em produção o destino é o alias
+`rastor-backup` do `/root/.ssh/config` (usuário `rastorbkp` na VPS de backup,
+chave `/root/.ssh/rastor_backup_ed25519`). A frase-senha fica em
+`/root/.rastor-backup-chave` **e precisa existir num cofre fora do servidor** —
+sem ela, a cópia externa não abre. (Destino, alias e caminhos da chave de
+produção: não verificável no código.)
+
+```bash
+# restaurar a partir da cópia externa
+gpg -d rastor-pg-AAAAMMDD-HHMMSS.sql.gz.gpg | zcat | docker compose exec -T -e PGPASSWORD="$PG_PASSWORD" postgres psql -U rastor -d rastor
+```
 
 **O que o backup do banco NÃO cobre:**
 
 | Item | Onde está | Como salvar |
 |---|---|---|
 | `.env` (inclui `APP_KEY`) | `/opt/rastor/.env` | cofre, à mão. **Sem ele o dump é inútil** para credenciais cifradas |
-| Uploads (logos, anexos) | volume `rastor_uploads` | `docker run --rm -v rastor_uploads:/d -v $PWD:/b alpine tar czf /b/uploads.tgz -C /d .` |
+| Uploads (logos, anexos) | volume `rastor_rastor_uploads` (o compose prefixa o nome do projeto; existe também um `rastor_uploads` órfão e vazio — não é ele) | `docker run --rm -v rastor_rastor_uploads:/d -v $PWD:/b alpine tar czf /b/uploads.tgz -C /d .` |
 | Certificado SSL | `/etc/letsencrypt` | o certbot reemite; não é crítico |
 
 ### Provar que o backup restaura
@@ -217,7 +280,8 @@ Retenção padrão: 14 dias (`MANTER_DIAS`).
 ./scripts/testar-restauracao.sh    # restaura numa base descartável e confere
 ```
 
-Semanal, no crontab. Backup que nunca foi restaurado é esperança, não garantia:
+Semanal, no mesmo `/etc/cron.d/rastor` (`40 3 * * 0`, domingo 03:40 do relógio
+do host). Backup que nunca foi restaurado é esperança, não garantia:
 dump truncado, senha errada, extensão faltando — nada disso aparece na hora de
 gravar, só no dia em que se precisa.
 
@@ -229,13 +293,14 @@ gravar, só no dia em que se precisa.
 cd /opt/rastor
 docker compose stop api                       # ninguém escrevendo durante a restauração
 
-# PostgreSQL
-zcat backups/rastor-pg-AAAAMMDD-HHMM.sql.gz \
-  | docker compose exec -T postgres psql -U rastor -d rastor
-
-# MariaDB (se DB_PROVIDER=mysql)
 set -a; . ./.env; set +a
-zcat backups/rastor-db-AAAAMMDD-HHMM.sql.gz \
+
+# PostgreSQL
+zcat backups/rastor-pg-AAAAMMDD-HHMMSS.sql.gz \
+  | docker compose exec -T -e PGPASSWORD="$PG_PASSWORD" postgres psql -U rastor -d rastor
+
+# MariaDB (se DB_PROVIDER=mysql) — o dump dele se chama rastor-AAAAMMDD-HHMMSS.sql.gz
+zcat backups/rastor-AAAAMMDD-HHMMSS.sql.gz \
   | docker exec -i rastor-db mariadb -u root -p"$DB_ROOT_PASSWORD" "$DB_DATABASE"
 
 docker exec rastor-api node prisma/migrar.mjs   # repõe o que o dump não trouxe
@@ -257,10 +322,14 @@ O código é a parte fácil; o banco é a que exige cuidado.
 ### Só código (o caso comum)
 
 ```bash
-cd /opt/rastor
-git -C . checkout <commit-anterior> -- .    # ou reenvie o archive do commit bom
-./deploy/vps/deploy.sh
+# do seu computador: reenviar o archive do commit bom (/opt/rastor não tem .git)
+git archive <commit-anterior> | ssh <host> "tar -x -C /opt/rastor"
+ssh <host> "cd /opt/rastor && ./deploy/vps/deploy.sh"
 ```
+
+Mais rápido, quando a imagem anterior foi etiquetada (seção 2): apontar
+`rastor-api:latest` de volta para `rastor-api:antes-<motivo>` e recriar a `api`
+sem build. O painel (`public/`) só volta reenviando o archive.
 
 Seguro quando a atualização **não mexeu no banco**. Os deltas são aditivos:
 uma coluna a mais não atrapalha o código antigo.
@@ -272,8 +341,8 @@ Deltas não têm desfazer automático, de propósito — `DROP COLUMN` gerado so
 
 ```bash
 docker compose stop api
-zcat backups/<dump-de-antes-da-atualizacao>.sql.gz | docker compose exec -T postgres psql -U rastor -d rastor
-git -C /opt/rastor checkout <commit-anterior> -- .
+zcat backups/<dump-de-antes-da-atualizacao>.sql.gz | docker compose exec -T -e PGPASSWORD="$PG_PASSWORD" postgres psql -U rastor -d rastor
+# do seu computador: git archive <commit-anterior> | ssh <host> "tar -x -C /opt/rastor"
 ./deploy/vps/deploy.sh
 ```
 
@@ -328,16 +397,14 @@ junto, e o silêncio parece saúde.
 > Antes eram `yes` / `yes` / `any`, com **13.452 tentativas de força bruta** contadas
 > pelo fail2ban. A senha do root deixou de abrir o SSH.
 
-**Falta uma coisa, e ela é do dono:** a senha do root circulou em texto puro
-(`memory/vps_acesso.md`, 24/08/2026) e **continua valendo no console VNC do
-provedor**, que é a porta de resgate. Trocá-la fecha o assunto:
-
-```bash
-ssh rastor-tec 'passwd root'
-```
+**A senha do root**, que circulou em texto puro (24/08/2026), foi **trocada em
+08/09/2026** segundo `memory/vps_acesso.md` — hoje só serve ao console VNC do
+provedor. Não verificável no código.
 
 O arquivo aplicado é **`deploy/vps/sshd-endurecimento.conf`**, instalado como
-`/etc/ssh/sshd_config.d/00-rastor-endurecimento.conf`.
+`/etc/ssh/sshd_config.d/00-rastor-endurecimento.conf`. O cabeçalho desse arquivo
+ainda diz "ESTE ARQUIVO NAO ESTA APLICADO" — é o texto de antes da aplicação; o
+estado efetivo é o desta seção.
 
 ### Como foi aplicado com segurança, e por que assim
 
@@ -468,7 +535,9 @@ Mudar a produção de máquina — o caso concreto: **sair da Contabo/França
 ~850 ms por requisição do Brasil, contra 6–48 ms de dentro) e pela
 transferência internacional de dado pessoal.
 
-Os dados são pequenos (banco ~19 MB, uploads ~108 KB): mover é trivial. O que
+Os dados são pequenos (medido em 09/09: banco ~19 MB, uploads ~108 KB; em 16/09
+o mapa de arquitetura registra PostgreSQL com 26 MB e uploads com 192 KB): mover
+é trivial. O que
 exige cuidado é o `APP_KEY`, o DNS e o certificado. **O servidor antigo fica
 intacto até o novo ser aprovado — ele é o rollback.**
 
@@ -550,5 +619,6 @@ login real.
 | Variável nova não chega ao container | `src/config/contrato-de-ambiente.test.ts` compara as três listas |
 | Domínio fixo no código manda cliente para o painel errado | `APP_URL` obrigatória + `src/config/portabilidade.test.ts` |
 | Seed indo para o banco errado em silêncio | os `.mjs` carregam `dotenv` e respeitam `DB_PROVIDER` |
-| `tar -x` não apaga arquivo removido | apagar à mão; conferir antes de publicar |
-| Cron do host fora do repositório | o agendador vive dentro da API; só backup fica no cron |
+| `tar -x` não apaga arquivo removido | passo 0 do `deploy.sh` para deltas SQL e bundles; o resto, apagar à mão |
+| Cron do host fora do repositório | jobs de negócio dentro da API; backup, restauração e vigia em `scripts/cron.d-rastor`, versionado |
+| `CRON_TZ` que parece funcionar e não funciona | horários do cron escritos como hora do host; `config/agendamento-do-host.test.ts` reprova a variável |

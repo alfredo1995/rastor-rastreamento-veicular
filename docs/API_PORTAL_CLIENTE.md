@@ -2,9 +2,11 @@
 
 ## Documentacao de Integracao para Aplicativos de Rastreamento
 
-**Versao:** 1.0.0
-**Data:** 2026-03-07
-**Base URL:** `https://trackmax.com.br/sistemas/rastor/rastor_v1/api`
+**Versao:** 1.1.0
+**Data:** 2026-03-07 (revalidado contra o backend Node em 2026-09-16)
+**Base URL:** `https://painel.rastor.com.br/api` (em outra instalacao: `<APP_URL>/api`)
+
+> Implementacao: `backend-node/src/modules/client-portal/client-portal.routes.ts`. A URL antiga do cPanel (`trackmax.com.br/sistemas/rastor/rastor_v1/api`) nao responde mais: o backend PHP foi desligado.
 
 ---
 
@@ -52,6 +54,8 @@ O documento pode ser enviado em qualquer formato:
 | 401 | Token e documento do cliente sao obrigatorios. | Headers ausentes |
 | 401 | Token invalido ou empresa inativa. | Token nao existe ou empresa suspensa |
 | 404 | Cliente nao encontrado ou inativo. | CPF/CNPJ nao cadastrado ou cliente inativo |
+| 429 | Muitas tentativas. Tente novamente em 5 minutos. | Mais de 60 requisicoes do mesmo IP em 5 minutos |
+| 429 | Muitas tentativas para este token. Tente novamente em 5 minutos. | Mais de 200 requisicoes do mesmo token em 5 minutos |
 
 ---
 
@@ -82,6 +86,8 @@ Todas as respostas seguem o padrao JSON:
   "success": true,
   "data": [ ... ],
   "meta": {
+    "total": 42,
+    "page": 1,
     "current_page": 1,
     "per_page": 15,
     "total": 42,
@@ -187,7 +193,13 @@ X-Client-Doc: {cpf_ou_cnpj}
       "pdf": null,
       "provider": "asaas",
       "recorrente": 1,
-      "created_at": "2026-03-01 10:00:00"
+      "created_at": "2026-03-01 10:00:00",
+      "pix_qrcode_imagem": "iVBORw0KGgo...(PNG em base64, sem prefixo data:)",
+      "pix_expira_em": "2026-03-10T23:59:59.000Z",
+      "linha_digitavel": "23793.38128 ...",
+      "descricao": "Mensalidade rastreamento",
+      "parcela": null,
+      "total_parcelas": null
     },
     {
       "id": 98,
@@ -213,6 +225,8 @@ X-Client-Doc: {cpf_ou_cnpj}
   }
 }
 ```
+
+Alem dos campos do exemplo, cada item traz `pix_qrcode_imagem`, `pix_expira_em`, `linha_digitavel`, `descricao`, `parcela` e `total_parcelas` (mostrados no primeiro item). Ordenacao: `vencimento` decrescente. O `meta` tambem traz `total` e `page` (ver secao 3).
 
 **Observacao sobre `status_real`:**
 
@@ -260,8 +274,7 @@ X-Client-Doc: {cpf_ou_cnpj}
       "proximo_vencimento": "2026-03-10",
       "created_at": "2026-02-01 10:00:00",
       "updated_at": "2026-02-01 10:00:00",
-      "cliente_nome": "Joao da Silva",
-      "cliente_documento": "123.456.789-00"
+      "...": "demais colunas da tabela invoices"
     },
     "pagamentos": [
       {
@@ -295,6 +308,8 @@ X-Client-Doc: {cpf_ou_cnpj}
 }
 ```
 
+`fatura` traz todas as colunas da fatura, **exceto** `provider_id`, `provider_customer_id` e `notification_id`. Nao ha `cliente_nome` nem `cliente_documento` (o backend Node nao faz esse JOIN; use `POST /portal/auth`).
+
 **Campos de multa_juros (somente quando fatura esta atrasada):**
 
 | Campo | Tipo | Descricao |
@@ -313,7 +328,7 @@ Quando a fatura nao esta atrasada, o campo `multa_juros` sera `null`.
 
 ### 4.4 GET /portal/invoices/{id}/segunda-via
 
-Retorna os dados para pagamento da fatura (segunda via). Inclui boleto, PIX, PDF e link de pagamento. Quando integrado com Asaas, busca dados atualizados em tempo real.
+Retorna os dados para pagamento da fatura (segunda via). Inclui boleto, PIX, PDF e link de pagamento. Somente quando a fatura foi emitida pelo **Asaas** (`provider = asaas`) o link do boleto e o link de pagamento sao reconsultados no gateway em tempo real; para os demais gateways (Efi, Cora, Inter, Mercado Pago) os dados vem do que ja esta gravado na fatura.
 
 **Request:**
 ```http
@@ -330,8 +345,14 @@ X-Client-Doc: {cpf_ou_cnpj}
     "fatura_id": 101,
     "valor": 89.90,
     "vencimento": "2026-03-10",
+    "descricao": "Mensalidade rastreamento",
+    "parcela": null,
+    "total_parcelas": null,
     "link_boleto": "https://www.asaas.com/b/pdf/abc123",
+    "linha_digitavel": "23793.38128 ...",
     "qr_code_pix": "00020126580014br.gov.bcb.pix0136...",
+    "qr_code_imagem": "iVBORw0KGgo...",
+    "pix_expira_em": "2026-03-10T23:59:59.000Z",
     "pdf": null,
     "link_pagamento": "https://www.asaas.com/c/abc123",
     "link_expira_em": "2026-03-15 23:59:59"
@@ -346,8 +367,13 @@ X-Client-Doc: {cpf_ou_cnpj}
 | fatura_id | int | ID da fatura |
 | valor | float | Valor da fatura |
 | vencimento | string (date) | Data de vencimento (YYYY-MM-DD) |
+| descricao | string/null | Descricao da fatura |
+| parcela / total_parcelas | int/null | "3 de 12" quando a fatura e parcela de um carne |
 | link_boleto | string/null | URL do boleto em PDF |
-| qr_code_pix | string/null | Codigo PIX copia e cola para gerar QR Code |
+| linha_digitavel | string/null | Linha digitavel do boleto |
+| qr_code_pix | string/null | Codigo PIX copia e cola |
+| qr_code_imagem | string/null | Imagem do QR Code PIX, PNG em base64 **sem** o prefixo `data:image/png;base64,` |
+| pix_expira_em | string/null | Expiracao do PIX |
 | pdf | string/null | URL de PDF alternativo |
 | link_pagamento | string/null | Link de pagamento online (gateway) |
 | link_expira_em | string/null | Data/hora de expiracao do link |
@@ -362,7 +388,7 @@ X-Client-Doc: {cpf_ou_cnpj}
 
 **Como usar no app:**
 
-1. Se `qr_code_pix` existir: gere um QR Code a partir da string para pagamento via PIX
+1. Se `qr_code_imagem` existir: exiba a imagem (`data:image/png;base64,` + valor); senao, se `qr_code_pix` existir, gere o QR Code a partir da string
 2. Se `link_boleto` existir: abra no navegador do celular para visualizar/baixar o boleto
 3. Se `link_pagamento` existir: abra no navegador para pagamento online (cartao, PIX, boleto)
 
@@ -500,6 +526,7 @@ X-Client-Doc: {cpf_ou_cnpj}
 | 200 | Sucesso |
 | 401 | Nao autorizado (token/documento invalido) |
 | 404 | Recurso nao encontrado |
+| 429 | Limite de requisicoes excedido (ver secao 9) |
 | 422 | Erro de validacao / regra de negocio |
 | 500 | Erro interno do servidor |
 
@@ -511,22 +538,22 @@ X-Client-Doc: {cpf_ou_cnpj}
 
 ```bash
 # Autenticar e obter resumo
-curl -X POST https://trackmax.com.br/sistemas/rastor/rastor_v1/api/portal/auth \
+curl -X POST https://painel.rastor.com.br/api/portal/auth \
   -H "X-Tenant-Token: SEU_TOKEN_AQUI" \
   -H "X-Client-Doc: 123.456.789-00"
 
 # Listar faturas pendentes
-curl -X GET "https://trackmax.com.br/sistemas/rastor/rastor_v1/api/portal/invoices?status=pendente" \
+curl -X GET "https://painel.rastor.com.br/api/portal/invoices?status=pendente" \
   -H "X-Tenant-Token: SEU_TOKEN_AQUI" \
   -H "X-Client-Doc: 123.456.789-00"
 
 # Segunda via da fatura 101
-curl -X GET https://trackmax.com.br/sistemas/rastor/rastor_v1/api/portal/invoices/101/segunda-via \
+curl -X GET https://painel.rastor.com.br/api/portal/invoices/101/segunda-via \
   -H "X-Tenant-Token: SEU_TOKEN_AQUI" \
   -H "X-Client-Doc: 123.456.789-00"
 
 # Historico de pagamentos
-curl -X GET https://trackmax.com.br/sistemas/rastor/rastor_v1/api/portal/payments \
+curl -X GET https://painel.rastor.com.br/api/portal/payments \
   -H "X-Tenant-Token: SEU_TOKEN_AQUI" \
   -H "X-Client-Doc: 123.456.789-00"
 ```
@@ -534,7 +561,7 @@ curl -X GET https://trackmax.com.br/sistemas/rastor/rastor_v1/api/portal/payment
 ### 6.2 JavaScript / React Native / Expo
 
 ```javascript
-const API_BASE = 'https://trackmax.com.br/sistemas/rastor/rastor_v1/api';
+const API_BASE = 'https://painel.rastor.com.br/api';
 const TENANT_TOKEN = 'SEU_TOKEN_AQUI';
 
 const headers = {
@@ -691,7 +718,12 @@ final invoices = data['data'] as List;
 
 ## 9. Rate Limiting
 
-Atualmente nao ha rate limiting implementado. Recomendamos:
+Ha rate limiting em todas as rotas `/portal/*` autenticadas (`backend-node/src/core/security.ts`, contador em tabela):
+
+- **60 requisicoes por IP a cada 5 minutos**
+- **200 requisicoes por token a cada 5 minutos**
+
+Acima disso a resposta e **HTTP 429**. Recomendamos:
 - Cachear respostas do `/portal/auth` por 5 minutos
 - Nao fazer polling em intervalos menores que 30 segundos
 - Cachear segunda via por pelo menos 1 minuto
@@ -706,9 +738,9 @@ O token (`X-Tenant-Token`) e gerado pelo administrador da plataforma RASTOR:
 2. Menu Empresas > Editar empresa
 3. Secao "Portal do Cliente (API App Rastreamento)"
 4. Clicar em "Gerar Token"
-5. Copiar o token de 64 caracteres gerado
+5. Copiar o token de 64 caracteres gerado — **ele e mostrado uma unica vez**
 
-Cada empresa tem seu proprio token. Se o token for regenerado, o anterior e invalidado imediatamente.
+O sistema guarda apenas o hash SHA-256 do token (`tenants.portal_api_token_hash`); nao ha como consultar o token depois. Rota: `POST /api/admin/tenants/:id/generate-portal-token` (super_admin). Cada empresa tem seu proprio token. Se o token for regenerado, o anterior e invalidado imediatamente.
 
 ---
 
@@ -717,5 +749,5 @@ Cada empresa tem seu proprio token. Se o token for regenerado, o anterior e inva
 Para duvidas sobre a integracao ou solicitar acesso:
 
 - **Plataforma:** RASTOR ERP
-- **URL:** https://trackmax.com.br/sistemas/rastor/rastor_v1
+- **URL:** https://painel.rastor.com.br
 - **Suporte tecnico:** Entrar em contato com o administrador da plataforma

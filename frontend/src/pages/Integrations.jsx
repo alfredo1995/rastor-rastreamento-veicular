@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import api from '../services/api'
 import { Toast } from '../utils/ui'
+import { copyToClipboard } from '../utils/formatting'
 
 /**
  * Integracoes da empresa.
@@ -44,7 +45,15 @@ export default function Integrations() {
   const [showModal, setShowModal] = useState(false)
   const [salvando, setSalvando] = useState(false)
   const [erroForm, setErroForm] = useState('')
-  const [form, setForm] = useState({ provedor: 'zapmax', token: '', url: '', session_id: '', status: 'ativo' })
+  const [form, setForm] = useState({ provedor: 'zapmax', token: '', tokenWebhook: '', url: '', session_id: '', status: 'ativo' })
+  /**
+   * Endereco e estado do token do webhook do bot (`GET /bot/config`).
+   *
+   * Desde 16/09/2026 o webhook do bot so aceita chamada com o token que a
+   * empresa cadastra — e ate esta data a tela nao tinha onde cadastrar: quem
+   * ligasse o bot levaria 401 em toda mensagem, sem pista do motivo.
+   */
+  const [botWebhook, setBotWebhook] = useState(null)
 
   const [showSmtp, setShowSmtp] = useState(false)
   const [formSmtp, setFormSmtp] = useState({
@@ -106,18 +115,29 @@ export default function Integrations() {
   })()
   const provedorWhats = PROVEDORES_WHATSAPP[cfgWhats.provedor] ? cfgWhats.provedor : 'wppconnect'
 
+  /** 32 bytes aleatorios em base64url — forte o bastante e seguro em URL. */
+  function gerarTokenWebhook() {
+    const bytes = new Uint8Array(32)
+    crypto.getRandomValues(bytes)
+    const b64 = btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+    setForm(f => ({ ...f, tokenWebhook: b64 }))
+  }
+
   function abrirModal() {
     setErroForm('')
+    setBotWebhook(null)
+    api.get('/bot/config').then(r => setBotWebhook(r.data?.data ?? null)).catch(() => setBotWebhook(null))
     if (linhaWhats) {
       setForm({
         provedor: provedorWhats,
         token: '', // nunca vem do servidor; em branco = manter o atual
+        tokenWebhook: '', // idem
         url: linhaWhats.url || '',
         session_id: linhaWhats.session_id || '',
         status: linhaWhats.status || 'ativo',
       })
     } else {
-      setForm({ provedor: 'zapmax', token: '', url: '', session_id: '', status: 'ativo' })
+      setForm({ provedor: 'zapmax', token: '', tokenWebhook: '', url: '', session_id: '', status: 'ativo' })
     }
     setShowModal(true)
   }
@@ -153,6 +173,9 @@ export default function Integrations() {
     // O token vai no `api_key`, que o backend cifra antes de gravar. Campo
     // ausente no PUT = mantem o que estava.
     if (form.token.trim()) corpo.api_key = form.token.trim()
+    // Token do webhook do bot: vai em `api_secret`, que o backend tambem cifra.
+    // Mesma regra — em branco mantem o atual.
+    if (form.tokenWebhook.trim()) corpo.api_secret = form.tokenWebhook.trim()
 
     setSalvando(true)
     try {
@@ -568,6 +591,42 @@ export default function Integrations() {
                   </div>
                 </>
               )}
+
+              <div style={{ marginBottom: 14, paddingTop: 12, borderTop: '1px solid var(--color-separator, rgba(60,60,67,0.12))' }}>
+                <label style={{ display: 'block', fontSize: 13, color: 'var(--color-text-secondary)', marginBottom: 6 }}>
+                  Token do webhook do bot{' '}
+                  {botWebhook?.webhook_token_cadastrado
+                    ? <span style={{ opacity: 0.7 }}>— cadastrado; em branco mantém o atual</span>
+                    : <span style={{ color: 'var(--color-orange)' }}>— não cadastrado</span>}
+                </label>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <input
+                    className="ios-input"
+                    type="text"
+                    autoComplete="off"
+                    spellCheck={false}
+                    placeholder={botWebhook?.webhook_token_cadastrado ? '••••••••' : 'Gere ou cole um token'}
+                    value={form.tokenWebhook}
+                    onChange={e => setForm(f => ({ ...f, tokenWebhook: e.target.value }))}
+                    style={{ flex: 1, minWidth: 0 }}
+                  />
+                  <button type="button" className="ios-btn ios-btn-secondary" onClick={gerarTokenWebhook}>Gerar</button>
+                </div>
+                <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginTop: 6, lineHeight: 1.5 }}>
+                  Só é usado se o bot de WhatsApp estiver ligado. Configure no provedor o endereço abaixo e envie
+                  este token no cabeçalho <code>x-webhook-token</code> (ou, se o provedor não permitir cabeçalho,
+                  como <code>?token=</code> no endereço). Copie o token antes de salvar: ele não é mostrado de novo.
+                </div>
+                {botWebhook?.webhook_url && (
+                  <div
+                    style={{ marginTop: 8, padding: '8px 12px', background: 'rgba(0,122,255,0.06)', borderRadius: 8, fontSize: 12, fontFamily: 'ui-monospace, Menlo, monospace', wordBreak: 'break-all', cursor: 'pointer' }}
+                    title="Clique para copiar"
+                    onClick={() => copyToClipboard(botWebhook.webhook_url, setToast)}
+                  >
+                    {botWebhook.webhook_url}
+                  </div>
+                )}
+              </div>
 
               {form.provedor === 'zapmax' && (
                 <div style={{ padding: '10px 14px', marginBottom: 14, background: 'rgba(0,122,255,0.06)', borderRadius: 8, fontSize: 12, color: 'var(--color-text-secondary)', lineHeight: 1.6 }}>

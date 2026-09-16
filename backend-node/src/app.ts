@@ -9,7 +9,7 @@ import cors from 'cors'
 import helmet from 'helmet'
 import { pinoHttp } from 'pino-http'
 import { env } from './config/env.js'
-import { logger } from './utils/logger.js'
+import { logger, urlSemSegredo } from './utils/logger.js'
 import { errorHandler, notFoundHandler } from './middleware/error.js'
 import { authRouter } from './modules/auth/auth.routes.js'
 import { healthRouter } from './modules/health/health.routes.js'
@@ -105,6 +105,14 @@ export function createApp(): express.Express {
     pinoHttp({
       logger,
       autoLogging: { ignore: (req) => req.url === '/api/health' },
+      // O redact do logger nao alcanca texto DENTRO de uma string: o token do
+      // webhook do bot mandado como `?token=` sairia inteiro em `req.url`.
+      serializers: {
+        req: (req: { url?: string }) => {
+          if (typeof req.url === 'string') req.url = urlSemSegredo(req.url)
+          return req
+        },
+      },
       customLogLevel: (_req, res, err) => {
         if (err || res.statusCode >= 500) return 'error'
         if (res.statusCode >= 400) return 'warn'

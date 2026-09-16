@@ -6,6 +6,7 @@ import { requireTenant } from '../../middleware/tenant.js'
 import { requireProfile } from '../../middleware/profile.js'
 import { success, errors } from '../../core/response.js'
 import { statusCounts } from '../../core/status-counts.js'
+import { exigirFornecedorDoTenant } from '../../core/vinculos.js'
 
 export const operadorasRouter = Router()
 operadorasRouter.use('/operadoras', requireAuth, requireTenant, requireProfile('admin', 'supervisor'))
@@ -57,6 +58,7 @@ operadorasRouter.get('/operadoras', async (req, res, next) => {
 operadorasRouter.post('/operadoras', async (req, res, next) => {
   try {
     const input = createSchema.parse(req.body)
+    await exigirFornecedorDoTenant(input.fornecedor_id, tid(req))
     const item = await prisma.operadoras.create({
       data: {
         tenant_id: BigInt(tid(req)),
@@ -97,6 +99,7 @@ operadorasRouter.put('/operadoras/:id', async (req, res, next) => {
     const data: Record<string, unknown> = { updated_at: new Date() }
     if ('nome' in input) data.nome = input.nome
     if ('tipo' in input) data.tipo = input.tipo
+    await exigirFornecedorDoTenant(input.fornecedor_id, tenantId)
     if ('fornecedor_id' in input) data.fornecedor_id = toNullableBigInt(input.fornecedor_id)
     if ('tecnologias' in input) data.tecnologias = input.tecnologias
     if ('contato' in input) data.contato = input.contato
@@ -121,7 +124,10 @@ operadorasRouter.delete('/operadoras/:id', async (req, res, next) => {
     const pacotesCount = await prisma.pacotes_mb.count({ where: { operadora_id: id, tenant_id: BigInt(tenantId) } })
     if (pacotesCount > 0) throw errors.unprocessable('Operadora em uso por Pacotes MB. Remova os vinculos primeiro.')
 
-    await prisma.operadoras.deleteMany({ where: { id, tenant_id: BigInt(tenantId) } })
+    const removidos = await prisma.operadoras.deleteMany({ where: { id, tenant_id: BigInt(tenantId) } })
+    // 404 quando nada foi apagado: id inexistente OU de outra empresa, com a
+    // mesma resposta. Antes devolvia 200 "removido" sem ter removido nada.
+    if (removidos.count === 0) throw errors.notFound('Registro nao encontrado.')
     success(res, null, 'Operadora removida.')
   } catch (e) { next(e) }
 })

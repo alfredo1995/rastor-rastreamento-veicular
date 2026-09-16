@@ -1,166 +1,162 @@
-> ## ⚠️ Fotografia de 05/08/2026 — o sistema mudou desde então
+> Revalidado contra o código em 2026-09-16. Substitui a fotografia de 05/08/2026 (commit `8ab369d`), que descrevia 3 containers, MariaDB como banco, a VPS antiga `161.97.163.168`, o cPanel PHP como ambiente vivo e arquivos de deploy que não existem mais (`run-seeds.sh`, `nginx-painel.rastor.com.br.conf`).
 >
-> Este arquivo é um retrato datado, e **não** foi atualizado. Ele descreve o
-> RASTOR como ele era no commit `8ab369d`. Entre 13 e 21/08/2026 mudaram coisas
-> que contradizem partes do que está escrito aqui:
->
-> | Mudou | Onde está a verdade de hoje |
-> |---|---|
-> | **PostgreSQL virou o banco de produção** (19/08); o MariaDB é plano de volta | `CLAUDE.md`, seção "Banco e infra" |
-> | Instalação, atualização, backup, restauração e rollback | `deploy/vps/RUNBOOK.md` |
-> | Deltas de banco e o migrador | `docs/ORIENTACAO.md` §2.4 |
-> | Variáveis de ambiente | `.env.docker.example` e `backend-node/src/config/env.ts` |
-> | Cadastro da empresa, preços e cobranças (módulos novos) | `CLAUDE.md`, histórico de versões |
->
-> **Antes de confiar numa afirmação daqui, confira na fonte da linha
-> correspondente.** Mantido porque o retrato ainda ajuda a entender COMO o
-> sistema chegou onde está — reescrevê-lo a cada mudança faria dele mais uma
-> documentação que envelhece em silêncio, que é o defeito que este aviso evita.
-
-> Gerado em 2026-08-05 · Commit 8ab369d · RASTOR (produto TrackMax Hub) · Somente leitura
+> Passo a passo operacional: `deploy/vps/RUNBOOK.md`. Mapa verificado (código + levantamento na VPS): `docs/arquitetura/arquitetura-rastor.json`, chaves `infraestrutura`, `deploy`, `jobs_e_agendamentos`. Itens marcados "levantamento de 16/09/2026" vêm da VPS e **não são verificáveis no código**.
 
 # Infraestrutura e Deploy
 
-Documento da infraestrutura do RASTOR: a stack Docker de 3 serviços, a imagem multi-stage do backend Node, a configuração do nginx interno, a topologia real de produção (VPS Node + cPanel PHP legado), as variáveis de ambiente (nomes, nunca valores) e o kit de deploy em `deploy/vps/`.
+Stack Docker de 4 serviços, imagem multi-stage do backend Node, nginx interno, topologia de produção, variáveis de ambiente (nomes, nunca valores), agendamentos do host e kit de deploy em `deploy/vps/`.
 
-Regra de segredos: valores sensíveis usam prefixo `ENC:` (AES-256-CBC, chave mestra `APP_KEY`) e são decifrados em runtime. Aqui listamos apenas nomes de variável e a localização dos moldes, nunca os valores.
+Regra de segredos: valores sensíveis podem usar prefixo `ENC:` (AES-256-CBC, chave mestra `APP_KEY`), decifrados no boot por `backend-node/src/config/env.ts`. Aqui só nomes.
 
 ---
 
 ## 1. Stack Docker (`docker-compose.yml`)
 
-Três serviços numa rede bridge dedicada `rastor` (`docker-compose.yml:85-87`). Subir com `docker compose up -d --build`; logs com `docker compose logs -f api`.
+Quatro serviços na rede bridge `rastor`. Subir com `docker compose up -d --build`; logs com `docker compose logs -f api`. Todos com log `json-file` limitado a 20 MB × 5.
 
-### Serviços
+| Serviço | Container | Imagem/Build | Portas (host) | Volumes |
+|---|---|---|---|---|
+| `postgres` | `rastor-pg` | `postgres:16` | `127.0.0.1:${PG_PORT_HOST:-5432}:5432` | `postgres_data` |
+| `mariadb` | `rastor-db` | `mariadb:10.11` | `127.0.0.1:${DB_PORT_HOST:-3306}:3306` | `mariadb_data`; init `./docker/mariadb/init` (ro) |
+| `api` | `rastor-api` | build `./backend-node/Dockerfile` | `expose 3000` (só rede interna) | `rastor_uploads` → `${UPLOADS_DIR:-/app/storage/uploads}` |
+| `web` | `rastor-web` | `nginx:alpine` | `127.0.0.1:8080:80` | `./docker/nginx/conf.d` (ro), `./public` (ro), `rastor_uploads` (ro), `nginx_logs` |
 
-| Serviço | Container | Imagem/Build | Portas (host) | Volumes | Ref. |
-|---|---|---|---|---|---|
-| **rastor-db** | `rastor-db` | `mariadb:10.11` | `127.0.0.1:3306:3306` (loopback; comentário diz para não expor em prod) | `mariadb_data` → `/var/lib/mysql`; init SQL `./docker/mariadb/init` (ro) | `docker-compose.yml:8-29` |
-| **rastor-api** | `rastor-api` | build `./backend-node/Dockerfile` | `expose 3000` (sem porta publicada; só rede interna) | `rastor_uploads` → `/app/storage/uploads` | `docker-compose.yml:31-59` |
-| **rastor-web** | `rastor-web` | `nginx:alpine` | `127.0.0.1:8080:80` (host faz 443→8080) | conf `./docker/nginx/conf.d` (ro); build React `./public` (ro); `rastor_uploads` (ro); `nginx_logs` | `docker-compose.yml:61-78` |
-
-Detalhes relevantes:
-- `api` só sobe depois do banco `healthy` (`docker-compose.yml:37-39`); healthcheck do MariaDB em `:23-27`.
-- `web` depende de `api` (`:65-66`) e serve o build React estático + faz proxy `/api`.
-- O SSL **não** termina no container: o nginx do container escuta só HTTP na 80, publicado em `127.0.0.1:8080`; o nginx **do host** faz 443→8080 (comentário em `docker-compose.yml:68-71`).
-- Volumes nomeados: `mariadb_data`, `nginx_logs`, `rastor_uploads` (`:80-83`).
+- **Banco ativo = `DB_PROVIDER`.** PostgreSQL 16 é o banco de produção desde 19/08/2026; o MariaDB fica ao lado, populado, como plano de volta (trocar `DB_PROVIDER=mysql` e recriar a api). **Atenção:** o default de `DB_PROVIDER` no compose e em `env.ts` é `mysql`; o `.env` gerado por `deploy/vps/gen-secrets.sh` grava `postgres`.
+- `api` depende dos **dois** bancos `healthy`; `web` depende de `api`.
+- `APP_URL` é obrigatória (o compose recusa carregar sem ela); `DB_PASSWORD` e `DB_ROOT_PASSWORD` também. `PG_PASSWORD` vazia faz o container do Postgres recusar subir.
+- SSL **não** termina no container: nginx do host faz 443 → `127.0.0.1:8080`.
+- Produção (levantamento de 16/09/2026): `DB_PORT_HOST=3307` e `PG_PORT_HOST=5433`, porque a VPS tem MariaDB nativo na 3306. O comentário do compose sobre o vizinho `vl01.trackmax.com.br` está desatualizado: os vizinhos atuais são `tec.trackmax.com.br` e `portal-tags.trackmax.com.br`.
 
 ### Imagem do backend (`backend-node/Dockerfile`, multi-stage)
+- **builder**: `node:22-alpine` + `python3 make g++ openssl`; `npm ci`; `prisma generate` para **os dois** schemas (`schema.prisma` e `schema.postgres.prisma`); `npm run build`.
+- **runtime**: `node:22-alpine` + `tini openssl tzdata`; `npm ci --omit=dev`; copia `dist`, `node_modules/.prisma`, `prisma/`, `COMMIT` (preenchido pelo `git archive` via `export-subst`) e a CLI do Prisma + engines (usadas pelo `prisma db push` do deploy); usuário não-root `rastor` (uid 1001); pré-cria `/app/storage/uploads/logos`; `HEALTHCHECK` em `/api/health` (30 s); `ENTRYPOINT tini`, `CMD node dist/server.js`.
 
-- **Builder** (`Dockerfile:5-19`): `node:22-alpine`; instala toolchain para o binding nativo do `bcrypt` (`python3 make g++ openssl`, `:9`); `npm ci`; `npx prisma generate` (`:18`); `npm run build` (`:19`).
-- **Runtime** (`Dockerfile:22-53`): `node:22-alpine` enxuto; `tini` como PID 1 (`:26,52`); `npm ci --omit=dev` (`:32`); copia `dist`, `.prisma` e `prisma` do builder (`:34-36`); usuário não-root `rastor` (uid 1001, `:39,45`); pré-cria `/app/storage/uploads/logos` com owner correto (`:43`); `HEALTHCHECK` bate em `/api/health` (`:49-50`); `CMD ["node","dist/server.js"]` (`:53`).
-
-### Nginx interno do container (`docker/nginx/conf.d/rastor.conf`)
-
-- Upstream `rastor_api` → `api:3000` com keepalive (`rastor.conf:4-7`).
-- `server` na porta 80 (`:9-12`); `client_max_body_size 10m` (`:15`); gzip (`:18-22`).
-- Headers de segurança replicando o `.htaccess` do PHP: `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, `server_tokens off` (`:25-29`).
-- Bloqueio de arquivos sensíveis: dotfiles `.env/.git/.claude/...` (`:35-38`) e extensões perigosas `.env/.sql/.sh/.yml/.md/...` (`:40-43`).
-- **Proxy `/api/`** → `http://rastor_api` com headers `X-Real-IP`/`X-Forwarded-*`, `proxy_buffering off`, timeout 60s, upload de logo até 3m (`:46-58`).
-- `/uploads/` servidos do volume compartilhado com cache curto de 1h (`:62-68`).
-- `/sw.js` sem cache (service worker sempre da rede), antes do bloco de assets (`:73-78`).
-- `/assets/*` com cache imutável de 30d (hash no nome invalida) (`:81-86`).
-- **SPA fallback**: qualquer rota não casada cai em `index.html` sem cache (`:89-93`).
+### Nginx interno (`docker/nginx/conf.d/rastor.conf` + `snippets/seguranca.conf`)
+- Upstream `rastor_api` → `api:3000`, keepalive 32; `client_max_body_size 10m` no server, `3m` em `/api/`; gzip.
+- Cabeçalhos de segurança numa fonte única (`snippets/seguranca.conf`, incluído em cada location); em `/api/` o nginx esconde (`proxy_hide_header`) os equivalentes do helmet para não duplicar.
+- Bloqueia dotfiles, extensões sensíveis (`.env .sql .sh .yml .md` …) e **qualquer código de servidor** (`.php .phtml .phar .py` …) → 404.
+- `/uploads/payouts/` e `/uploads/ordens/` → 404 (servidos só pela API com checagem de empresa); `/uploads/` público com cache 1 h.
+- `/sw.js` sem cache; `/assets/*` cache 30 d imutável; SPA fallback em `index.html` sem cache.
+- O `public/sw.js` atual é um **kill switch** que se desregistra e limpa caches; não há PWA offline.
 
 ---
 
 ## 2. Topologia de produção
 
-Há dois ambientes vivos, distintos:
-
-- **VPS (Node, produção atual)**: `https://painel.rastor.com.br`, servida pela stack Docker acima em `/opt/rastor`. Nginx do host termina SSL (Let's Encrypt/certbot) e faz proxy reverso para `127.0.0.1:8080` (container web). O container web serve o build React e faz proxy `/api` para o container `rastor-api` (Node), que fala com o `rastor-db` (MariaDB) pela rede interna do compose.
-- **cPanel (PHP, legado)**: `https://trackmax.com.br/sistemas/rastor/rastor_v1`, PHP 8.1.33 em LiteSpeed, deploy por ZIP no File Manager. Mesmo domínio de banco lógico (`tracktvo_rastor_v1`), mantido para não quebrar a produção antiga.
+- **Painel + API**: `https://painel.rastor.com.br`, VPS `169.58.49.81` (`tec.trackmax.com.br`, Ubuntu 24.04), stack em `/opt/rastor`. VPS **compartilhada**: no mesmo host rodam nginx 1.24, PHP-FPM 8.4 e MariaDB nativo dos sistemas TrackMax/TAGMAX (`tec.trackmax.com.br`, `portal-tags.trackmax.com.br`, entrada OsmAnd na 5055) e vsftpd (levantamento de 16/09/2026).
+- **Site institucional**: `rastor.com.br` em hospedagem cPanel separada (`31.170.162.227`), ver `site/README.md`.
+- **PHP legado (`api/`)**: não roda em lugar nenhum. A antiga URL `trackmax.com.br/sistemas/rastor/rastor_v1` responde 404 (ver `api/LEIA-ME.md`).
+- **VPS antiga `161.97.163.168`**: fora de uso; o DNS não aponta mais para ela.
 
 ```mermaid
 flowchart TB
     subgraph CLIENTES [Clientes]
-      W[Navegador PWA / App mobile]
+      W[Navegador / App mobile]
+      G[Gateways, provedores de WhatsApp]
     end
 
-    subgraph VPS [VPS Ubuntu 24.04 - painel.rastor.com.br]
-      HOST[nginx do HOST\nSSL Lets Encrypt\n443 -> 127.0.0.1:8080]
+    subgraph VPS [VPS 169.58.49.81 - Ubuntu 24.04 - compartilhada]
+      HOST[nginx do HOST\nLet's Encrypt\n443 -> 127.0.0.1:8080]
       subgraph COMPOSE [Docker Compose - rede rastor]
         WEB[rastor-web\nnginx:alpine :80\nSPA + proxy /api]
-        API[rastor-api\nNode 22 :3000]
-        DB[(rastor-db\nMariaDB 10.11)]
+        API[rastor-api\nNode 22 :3000\n+ agendador de jobs]
+        PG[(rastor-pg\nPostgreSQL 16\nATIVO)]
+        DB[(rastor-db\nMariaDB 10.11\nplano de volta)]
       end
+      CRON[cron do host\nbackup, restauracao, vigia.sh]
       HOST --> WEB
       WEB -- /api --> API
-      API --> DB
-    end
-
-    subgraph CPANEL [cPanel LiteSpeed - trackmax.com.br]
-      PHP[PHP 8.1.33\napi/ legado]
+      API --> PG
+      API -. DB_PROVIDER=mysql .-> DB
+      CRON --> PG
+      CRON --> DB
     end
 
     W -- HTTPS painel.rastor.com.br --> HOST
-    W -. HTTPS trackmax.com.br/sistemas/rastor .-> PHP
-    API -- outbound --> EXT[Traccar/TrackMax · Asaas · WhatsApp · SMTP · wdapi2]
+    G -- webhooks HTTPS --> HOST
+    API -- saída --> EXT[Traccar/TrackMax · Asaas · Efí · Cora · Inter · Mercado Pago · CaptureServices · ZapMax/WPPConnect · SMS TrackMax · SMTP · wdapi2 · IBGE · Telegram · Sentry]
 ```
-
-Notas de coexistência: o mesmo nginx do host também serve `vl01.trackmax.com.br` (sistema pré-existente), por isso a stack RASTOR fica isolada em `127.0.0.1:8080` e não disputa a 443 diretamente (contexto em `docker-compose.yml:68-71` e RUNBOOK).
 
 ---
 
 ## 3. Variáveis de ambiente
 
-Somente **nomes**. Valores sensíveis podem vir com prefixo `ENC:` (AES-256-CBC, `APP_KEY`), decifrados em runtime por `backend-node/src/config/env.ts` (`decryptIfNeeded`, `:15-18,52,57`). O boot valida o shape com Zod e falha duro se algo crítico faltar (`env.ts:61-65`).
+Fonte da verdade: `backend-node/src/config/env.ts` (Zod; falha no boot se algo crítico faltar). Molde completo do compose: `.env.docker.example` (raiz). Molde para rodar o backend fora do Docker: `backend-node/.env.example`. **O bloco `environment:` do serviço `api` enumera as variáveis uma a uma: o que não estiver lá não chega ao container.**
 
-### Molde do compose — `.env.docker.example` (raiz)
-`DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`, `DB_ROOT_PASSWORD`, `APP_KEY`, `LOG_LEVEL`, `JWT_SECRET`, `JWT_TTL_MINUTES`, `JWT_REFRESH_TTL_MINUTES`, `CORS_ALLOWED_ORIGINS`, `HTTP_TLS_VERIFY_DEFAULT`, `PLATE_API_TOKEN`, `DB_UPDATE_TOKEN` (`.env.docker.example:8-29`).
+| Grupo | Variáveis |
+|---|---|
+| Banco | `DB_PROVIDER` (`mysql`\|`postgres`), `DATABASE_URL` (MariaDB), `DATABASE_URL_POSTGRES`, `PG_DATABASE`, `PG_USERNAME`, `PG_PASSWORD`, `PG_HOST`, `PG_PORT`, `PG_PORT_HOST`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`, `DB_ROOT_PASSWORD`, `DB_PORT_HOST`, `DB_POOL_LIMIT`, `DB_POOL_TIMEOUT` |
+| Aplicação | `NODE_ENV`, `PORT`, `LOG_LEVEL`, `TZ`, `APP_KEY`, `APP_URL`, `UPLOADS_DIR` |
+| Autenticação | `JWT_SECRET`, `JWT_TTL_MINUTES` (60), `JWT_REFRESH_TTL_MINUTES` (2880 = 48 h), `CORS_ALLOWED_ORIGINS` |
+| Saída HTTP e travas | `HTTP_TLS_VERIFY_DEFAULT`, `HTTP_PERMITIR_REDE_INTERNA`, `TRACKING_SOMENTE_LEITURA`, `WEBHOOK_PAGAMENTO_SEM_TOKEN` |
+| Integrações globais | `PLATE_API_TOKEN`, `DB_UPDATE_TOKEN` |
+| Observabilidade | `VIGIA_TOKEN`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `ALERTA_EMAILS`, `SENTRY_DSN` |
+| Jobs | `WORKER_FILA_WHATSAPP(_SEGUNDOS)`, `WORKER_SYNC_POSICOES(_SEGUNDOS)`, `WORKER_SYNC_EVENTOS(_SEGUNDOS)`, `WORKER_FILA_PLATAFORMA(_SEGUNDOS)`, `WORKER_VIGIA(_SEGUNDOS)`, `WORKER_SYNC_CADASTROS(_HORARIO)`, `WORKER_REGUA_COBRANCA`/`WORKER_REGUA_HORARIO`, `WORKER_FATURAS_RECORRENTES`/`WORKER_FATURAS_HORARIO`, `WORKER_EMISSAO_HORARIO`, `WORKER_CONFERIR_COBRANCAS(_HORARIO)`, `WORKER_RETENCAO(_HORARIO)`, `WORKER_IPCA(_HORARIO)`, `FATURAS_EMITEM_COBRANCA` |
+| Só scripts do host (lidas do `.env`) | `ALERTA_WEBHOOK` (vigia.sh), `BACKUP_REMOTO_CIFRADO`, `BACKUP_CHAVE_ARQUIVO`, `MANTER_DIAS` (backup-banco.sh) |
 
-### Molde do backend — `backend-node/.env.example`
-`NODE_ENV`, `PORT`, `LOG_LEVEL`, `APP_KEY`, `DATABASE_URL` (aceita `ENC:` na senha), `JWT_SECRET`, `JWT_TTL_MINUTES`, `JWT_REFRESH_TTL_MINUTES`, `CORS_ALLOWED_ORIGINS`, `HTTP_TLS_VERIFY_DEFAULT`, `PLATE_API_TOKEN`, `DB_UPDATE_TOKEN` (`backend-node/.env.example:5-32`).
-
-### Injetadas nos containers — `docker-compose.yml`
-No serviço `api` (`docker-compose.yml:40-53`): `NODE_ENV`, `PORT`, `LOG_LEVEL`, `APP_KEY`, `DATABASE_URL` (montada a partir de `DB_USERNAME`/`DB_PASSWORD`/`DB_DATABASE`), `JWT_SECRET`, `JWT_TTL_MINUTES`, `JWT_REFRESH_TTL_MINUTES`, `CORS_ALLOWED_ORIGINS`, `HTTP_TLS_VERIFY_DEFAULT`, `PLATE_API_TOKEN`, `DB_UPDATE_TOKEN`, `UPLOADS_DIR`. No serviço `mariadb` (`:12-16`): `MARIADB_ROOT_PASSWORD`, `MARIADB_DATABASE`, `MARIADB_USER`, `MARIADB_PASSWORD`.
-
-### Resumo por variável
-
-| Variável | Função | Sensível / `ENC:` |
-|---|---|---|
-| `APP_KEY` | Chave mestra AES-256 (decifra `ENC:`); formato `base64:...` | Sim; sem ela, credenciais cifradas no banco ficam irrecuperáveis (`gen-secrets.sh:51-52`) |
-| `DATABASE_URL` | Conexão Prisma (MariaDB) | Sim (senha pode ser `ENC:`) |
-| `DB_DATABASE` / `DB_USERNAME` / `DB_PASSWORD` / `DB_ROOT_PASSWORD` | Credenciais do MariaDB | Sim |
-| `JWT_SECRET` | Assinatura JWT HS256 | Sim (aceita `ENC:`) |
-| `JWT_TTL_MINUTES` / `JWT_REFRESH_TTL_MINUTES` | Validade dos tokens | Não |
-| `CORS_ALLOWED_ORIGINS` | Allowlist CORS (separada por vírgula) | Não |
-| `HTTP_TLS_VERIFY_DEFAULT` | TLS verify default nas chamadas outbound (Traccar etc.) | Não |
-| `PLATE_API_TOKEN` | Token wdapi2 (placas) | Sim (aceita `ENC:`) |
-| `DB_UPDATE_TOKEN` | Protege rota admin de migrations | Sim |
-| `LOG_LEVEL` / `NODE_ENV` / `PORT` / `UPLOADS_DIR` | Operacionais | Não |
-
-Os moldes são versionados e **não** contêm segredos reais; `deploy/vps/gen-secrets.sh` gera um `.env` com valores frescos.
+Sensíveis: `APP_KEY` (perdê-la torna irrecuperáveis as credenciais `ENC:` do banco), senhas de banco, `JWT_SECRET`, `PLATE_API_TOKEN`, `DB_UPDATE_TOKEN`, `VIGIA_TOKEN`, `TELEGRAM_BOT_TOKEN`, `SMTP_PASS`, `SENTRY_DSN`.
 
 ---
 
-## 4. Kit de deploy (`deploy/vps/`)
+## 4. Jobs e agendamentos
 
-Kit para provisionar uma VPS nova e subir o RASTOR de forma repetível (showroom, sem dados reais). Passo a passo humano em `deploy/vps/RUNBOOK.md`.
+### Dentro do processo da API (`backend-node/src/workers/agendador.ts`)
+`setInterval` em memória, **sem lock distribuído** (supõe uma réplica). Execuções gravadas em `job_runs`; estado em `GET /api/admin/observabilidade/workers` e `GET /api/automations/workers`.
+
+| Job | Default no código | Agenda default | Produção (levantamento 16/09/2026) |
+|---|---|---|---|
+| `fila-whatsapp` | ligado | 30 s | desligado |
+| `sync-posicoes` | ligado | 120 s | desligado |
+| `sync-eventos` | ligado | 900 s | desligado |
+| `fila-plataforma` | ligado | 120 s | **ligado** |
+| `vigia` | ligado | 600 s | **ligado** |
+| `sync-cadastros` | desligado | 04:00 | desligado |
+| `conferir-cobrancas` | ligado | 07:00 | **ligado** |
+| `emitir-cobrancas` | desligado (`FATURAS_EMITEM_COBRANCA`) | 07:30 | desligado |
+| `ipca` | ligado | 08:00 | **ligado** |
+| `regua-cobranca` | desligado | 09:00 | desligado |
+| `faturas-recorrentes` | desligado | 06:00 | desligado |
+| `retencao-de-dados` | ligado | 03:00 | **ligado** |
+
+Horários do agendador seguem `TZ` do processo (`America/Sao_Paulo`).
+
+### Cron do host (`scripts/cron.d-rastor` → `/etc/cron.d/rastor`, instalado à mão)
+| Linha | Script |
+|---|---|
+| `15 3 * * *` | `scripts/backup-banco.sh` |
+| `40 3 * * 0` | `scripts/testar-restauracao.sh` |
+| `*/5 * * * *` | `scripts/vigia.sh` (curl em `/api/health` e `/`; falha → `ALERTA_WEBHOOK`) |
+
+**Os horários são do relógio do host (Berlim, CEST/CET), não de Brasília.** `CRON_TZ` nunca funcionou no cron do Ubuntu (Vixie 3.0pl1) e é reprovado por `backend-node/src/config/agendamento-do-host.test.ts`. `scripts/conferir-sync-diaria.sh` existe mas não está no cron versionado.
+
+### Backup (`scripts/backup-banco.sh`)
+Dump do PostgreSQL (`pg_dump --clean --if-exists --no-owner`) e do MariaDB (`mysqldump --single-transaction`) em `/opt/rastor/backups`, gzip, validação do dump, retenção `MANTER_DIAS` (14). Cópia externa **cifrada com GPG** (AES256, frase-senha em `BACKUP_CHAVE_ARQUIVO`) enviada para `BACKUP_REMOTO_CIFRADO`; a volta (decifrar + `gzip -t`) é conferida antes do envio. A variável antiga `BACKUP_REMOTO` (cópia em claro) agora é **recusada** com erro. Produção (levantamento de 16/09/2026): sem cópia externa configurada — backups só na própria VPS.
+
+---
+
+## 5. Kit de deploy (`deploy/vps/`)
 
 | Arquivo | O que faz |
 |---|---|
-| `bootstrap.sh` | Provisiona a VPS (rodar como root, idempotente): apt update/upgrade, Docker Engine + compose plugin, nginx do host + certbot, firewall ufw (22/80/443), cria `/opt/rastor` (`bootstrap.sh:13-46`). |
-| `gen-secrets.sh` | Gera o `.env` de produção com segredos frescos via `openssl`: `APP_KEY`, `JWT_SECRET`, `DB_PASSWORD`, `DB_ROOT_PASSWORD`, `DB_UPDATE_TOKEN`, e pergunta o `PLATE_API_TOKEN` (`gen-secrets.sh:21-27`). **Não** sobrescreve `.env` existente (`:14-17`); grava com `chmod 600` (`:49`). |
-| `deploy.sh` | Sobe a stack do zero em 6 passos: `docker compose up --build`; espera banco `healthy`; aplica schema com `prisma db push` (container node descartável, `:38-49`); carrega login essencial + `platform_plans` (`:51-61`); regenera hashes bcrypt de super/admin para o formato `$2b$` do Node (`:63-69`); roda `run-seeds.sh`; valida `/api/health` e contagem de users (`:74-78`). |
-| `run-seeds.sh` | Popula o **showroom** completo em ordem de dependência (cleanup → seed base → cadastros → ajustes → vendas → funil → agenda → instalador → dunning/payouts/nps/referrals → visual), 15 seeds (`run-seeds.sh:34-49`). Idempotente (cleanup antes do seed). |
-| `nginx-painel.rastor.com.br.conf` | Vhost do nginx **do host**: server HTTP 80 que faz `proxy_pass` para `127.0.0.1:8080` com headers `X-Forwarded-*` (`:13-32`). O `certbot --nginx` injeta depois o bloco 443 + redirect 80→443 (`:35-37`). |
-| `RUNBOOK.md` | Runbook de migração para VPS nova: DNS, bootstrap, envio do código, segredos, subir stack + showroom, SSL/certbot, validação, switchover e rollback; inclui tabela das 8 armadilhas já tratadas (`RUNBOOK.md:83-94`). |
+| `bootstrap.sh` | Provisiona VPS Ubuntu nova (root, idempotente): upgrade, Docker CE + compose plugin, nginx do host + certbot, ufw (OpenSSH/80/443), cria `/opt/rastor`. |
+| `gen-secrets.sh` | Gera `.env` de instalação nova (recusa sobrescrever): `APP_URL` obrigatória como argumento; `openssl` gera `APP_KEY`, `JWT_SECRET`, `DB_PASSWORD`, `DB_ROOT_PASSWORD`, `PG_PASSWORD`, `DB_UPDATE_TOKEN`, `VIGIA_TOKEN`; grava `DB_PROVIDER=postgres`; `umask 077`. |
+| `deploy.sh` | Implantação oficial (nova e atualização): exige `.env` com `APP_KEY`/`JWT_SECRET`/`APP_URL`; escolhe container e schema pelo `DB_PROVIDER`; passo 0 remove deltas SQL fora de `backend-node/prisma/sql/.manifesto` e bundles velhos de `public/assets`; `docker compose up -d --build` (ou `--sem-build`); espera banco; `prisma db push`; deltas (`prisma/migrar.mjs`); seed base (`--com-demo` opcional); verificação. |
+| `nginx-painel.modelo.conf` | Modelo do vhost do nginx **do host** (`SEU_DOMINIO`): HTTP 80 → `127.0.0.1:8080`, `client_max_body_size 5m`; `certbot --nginx` acrescenta o 443. |
+| `sshd-endurecimento.conf` | Drop-in do sshd: só chave pública. Aplicado em 08/09/2026 (RUNBOOK §8). |
+| `RUNBOOK.md` | Instalar, atualizar, mudança de banco, backup, restaurar, rollback, trocar PG↔MariaDB, verificações, SSH, migrar de servidor. |
 
-### Fluxo de deploy resumido
+### Fluxo de atualização (produção)
 
 ```mermaid
 flowchart LR
-    B[bootstrap.sh\nDocker+nginx+certbot+ufw] --> C[git clone / scp\npara /opt/rastor]
-    C --> G[gen-secrets.sh\n.env com segredos frescos]
-    G --> D[deploy.sh\nup --build + prisma db push\n+ login + seeds + healthcheck]
-    D --> N[vhost host + certbot\nSSL painel.rastor.com.br]
-    N --> V[curl /api/health OK]
+    A[máquina dev\ngit archive HEAD] -->|ssh tar -x| B[/opt/rastor]
+    B --> D[deploy.sh\nup --build + db push\n+ deltas + seed base]
+    D --> V[curl /api/health]
 ```
 
-Pontos de atenção documentados no kit:
-- Nome do banco é **fixo** `tracktvo_rastor_v1` (os seeds têm `USE`); não alterar `DB_DATABASE` (`RUNBOOK.md:98`).
-- Porta do banco exposta só em loopback; considerar remover o mapeamento em produção (`RUNBOOK.md:99`).
-- Login demo (`admin@rastor.com.br`, `super@rastor.com.br`) é público no repo; **trocar após validar** (`RUNBOOK.md:65-66`, `deploy.sh:94`).
-- Schema vem de `prisma db push` (superset das 56 tabelas), não do init automático do MariaDB (`deploy.sh:38-49`; RUNBOOK "armadilhas").
-- Rollback: a VPS antiga (Contabo) fica intacta até o desligamento; reverter = reapontar o DNS (`RUNBOOK.md:77-79`).
+Pontos de atenção:
+- Não há CI/CD de deploy: `.github/workflows/ci.yml` só testa (backend em PostgreSQL, build do frontend, `tsc` do mobile, `npm audit`).
+- `git archive | tar -x` **não remove** arquivos apagados do repositório e não preserva `chmod +x` (por isso o cron chama `bash script.sh`).
+- O frontend entra no ar ao extrair (`public/` montado ro); a API exige rebuild da imagem.
+- Rollback de código: tags de imagem `rastor-api:antes-*` (RUNBOOK §6).
+- Arquivos do host instalados à mão: `scripts/cron.d-rastor`, `scripts/logrotate.d-rastor`.

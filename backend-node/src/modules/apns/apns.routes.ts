@@ -34,7 +34,7 @@ apnsRouter.get('/apns', async (req, res, next) => {
       prisma.$queryRaw`
         SELECT a.*, o.nome AS operadora_nome
         FROM apns a
-        LEFT JOIN operadoras o ON o.id = a.operadora_id
+        LEFT JOIN operadoras o ON o.id = a.operadora_id AND o.tenant_id = a.tenant_id
         WHERE a.tenant_id = ${BigInt(tenantId)}
         ORDER BY a.nome ASC
       `,
@@ -100,9 +100,12 @@ apnsRouter.put('/apns/:id', async (req, res, next) => {
 
 apnsRouter.delete('/apns/:id', async (req, res, next) => {
   try {
-    await prisma.apns.deleteMany({
+    const removidos = await prisma.apns.deleteMany({
       where: { id: BigInt(Number(req.params.id)), tenant_id: BigInt(tid(req)) },
     })
+    // 404 quando nada foi apagado: id inexistente OU de outra empresa, com a
+    // mesma resposta. Antes devolvia 200 "removido" sem ter removido nada.
+    if (removidos.count === 0) throw errors.notFound('Registro nao encontrado.')
     success(res, null, 'APN removida.')
   } catch (e) { next(e) }
 })

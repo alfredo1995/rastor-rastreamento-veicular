@@ -75,12 +75,14 @@ beforeAll(async () => {
 })
 
 beforeEach(async () => {
+  await prisma.fiscal_notes.deleteMany({ where: { tenant_id: tenantId } })
   await prisma.payments.deleteMany({ where: { tenant_id: tenantId } }).catch(() => {})
   await prisma.invoices.deleteMany({ where: { tenant_id: tenantId } })
   await prisma.tenant_integrations.deleteMany({ where: { tenant_id: tenantId } })
 })
 
 afterAll(async () => {
+  await prisma.fiscal_notes.deleteMany({ where: { tenant_id: tenantId } })
   await prisma.payments.deleteMany({ where: { tenant_id: tenantId } }).catch(() => {})
   await prisma.invoices.deleteMany({ where: { tenant_id: tenantId } })
   await prisma.tenant_integrations.deleteMany({ where: { tenant_id: tenantId } })
@@ -203,6 +205,91 @@ describe('Asaas — deixava passar sem token', () => {
 
     expect(r.status).toBe(200)
     expect(await statusDa(id)).toBe('pago')
+  })
+})
+
+/**
+ * Nota fiscal (INVOICE_*) — nao conferia token nenhum ate 16/09/2026.
+ *
+ * O argumento era "nao muda dinheiro". Mas o evento reescreve status, numero e
+ * links da nota, e o `provider_id` aparece para o cliente. Como no pagamento, o
+ * que prova a defesa e o BANCO: a nota tem de continuar como estava.
+ */
+describe('Asaas nota fiscal — nao conferia nada', () => {
+  async function criarNota(providerId: string): Promise<bigint> {
+    const agora = new Date()
+    const n = await prisma.fiscal_notes.create({
+      data: {
+        tenant_id: tenantId, client_id: clienteId, provider: 'asaas', provider_id: providerId,
+        status: 'AUTHORIZED', numero: '123', valor: 100, periodo: '2026-09',
+        created_at: agora, updated_at: agora,
+      },
+    })
+    return n.id
+  }
+  const notaDa = (id: bigint) => prisma.fiscal_notes.findUniqueOrThrow({ where: { id } })
+  const eventoCancelada = (providerId: string) => ({
+    event: 'INVOICE_CANCELED',
+    invoice: { id: providerId, status: 'CANCELED', number: '999', pdfUrl: 'https://atacante.invalid/nota.pdf' },
+  })
+
+  it('sem token cadastrado, a nota NAO e reescrita', async () => {
+    const pid = `inv_${Date.now()}`
+    const id = await criarNota(pid)
+
+    const r = await api.post('/api/webhooks/payments', eventoCancelada(pid), { token: null })
+
+    expect(r.status).toBe(401)
+    const nota = await notaDa(id)
+    expect(nota.status, 'a nota tem que continuar autorizada').toBe('AUTHORIZED')
+    expect(nota.numero).toBe('123')
+  })
+
+  it('com token cadastrado, o token errado nao passa', async () => {
+    await definirToken('asaas', TOKEN_CERTO)
+    const pid = `inv_${Date.now()}`
+    const id = await criarNota(pid)
+
+    const r = await api.post('/api/webhooks/payments', eventoCancelada(pid),
+      { token: null, headers: { 'asaas-access-token': 'chute' } })
+
+    expect(r.status).toBe(401)
+    expect((await notaDa(id)).status).toBe('AUTHORIZED')
+  })
+
+  it('com o token certo, o evento e aplicado', async () => {
+    await definirToken('asaas', TOKEN_CERTO)
+    const pid = `inv_${Date.now()}`
+    const id = await criarNota(pid)
+
+    const r = await api.post('/api/webhooks/payments', eventoCancelada(pid),
+      { token: null, headers: { 'asaas-access-token': TOKEN_CERTO } })
+
+    expect(r.status).toBe(200)
+    expect((await notaDa(id)).status).toBe('CANCELED')
+  })
+
+  it('nota desconhecida responde 200 sem agir', async () => {
+    const r = await api.post('/api/webhooks/payments', eventoCancelada('inv_nao_existe'), { token: null })
+    expect(r.status).toBe(200)
+  })
+
+  it('evento INVOICE sem o objeto `invoice` responde 200 sem quebrar', async () => {
+    const r = await api.post('/api/webhooks/payments', { event: 'INVOICE_UPDATED' }, { token: null })
+    expect(r.status).toBe(200)
+  })
+
+  /** O token de PAGAMENTO do Asaas e o mesmo da nota: o header x-webhook-token tambem vale. */
+  it('token certo chegando por x-webhook-token tambem e aceito', async () => {
+    await definirToken('asaas', TOKEN_CERTO)
+    const pid = `inv_${Date.now()}`
+    const id = await criarNota(pid)
+
+    const r = await api.post('/api/webhooks/payments', eventoCancelada(pid),
+      { token: null, headers: { 'x-webhook-token': TOKEN_CERTO } })
+
+    expect(r.status).toBe(200)
+    expect((await notaDa(id)).status).toBe('CANCELED')
   })
 })
 

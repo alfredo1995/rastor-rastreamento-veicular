@@ -51,7 +51,35 @@ const createSchema = z.object({
   descricao_problema: z.string().optional().nullable(),
   observacoes: z.string().optional().nullable(),
 })
-const updateSchema = createSchema.partial().extend({ status: z.string().optional() })
+/**
+ * `status` pela edicao so anda entre os estados ABERTOS.
+ *
+ * Ate 16/09/2026 era `z.string()`: um PUT com `status: concluida` fechava a
+ * ordem sem passar por `concluir()` — sem check-list, fotos, assinatura,
+ * montagem, ativacao da placa nem comissao — e `cancelada` contornava o
+ * DELETE, que e so de admin e supervisor. Concluir tem rota propria
+ * (`/finish`), cancelar tambem (`DELETE`).
+ */
+const STATUS_EDITAVEL = z.enum(['aberta', 'agendada', 'em_andamento'])
+const updateSchema = createSchema.partial().extend({ status: STATUS_EDITAVEL.optional() })
+
+/**
+ * Campos da ordem que so a GESTAO altera.
+ *
+ * `valor` entra no fechamento do tecnico (payouts soma `so.valor` das
+ * concluidas), `seller_id` decide quem recebe a comissao da ativacao, e
+ * `installer_id`/`client_id`/`installation_point_id` mudam a quem a ordem e
+ * atribuida. O instalador usa a edicao para o que e de campo — endereco, data,
+ * observacao, veiculo — e ate 16/09/2026 tambem podia apontar a comissao para
+ * outro vendedor ou aumentar o valor do proprio servico.
+ */
+const CAMPOS_DA_GESTAO = ['valor', 'seller_id', 'installer_id', 'client_id', 'installation_point_id'] as const
+
+function recusarCamposDaGestao(req: { auth?: { perfil: string } }, input: Record<string, unknown>): void {
+  if (req.auth?.perfil !== 'instalador') return
+  const proibidos = CAMPOS_DA_GESTAO.filter((f) => input[f] !== undefined)
+  if (proibidos.length) throw errors.forbidden(`Perfil sem permissao para alterar: ${proibidos.join(', ')}.`)
+}
 
 const itemSchema = z.object({
   descricao: z.string().min(1).max(255),
@@ -110,6 +138,7 @@ export const create: RequestHandler = async (req, res, next) => {
 export const update: RequestHandler = async (req, res, next) => {
   try {
     const input = updateSchema.parse(req.body ?? {})
+    recusarCamposDaGestao(req, input)
     success(res, await svc.update(Number(req.params.id), tid(req), input as Record<string, unknown>), 'Ordem de servico atualizada com sucesso.')
   } catch (e) { next(e) }
 }

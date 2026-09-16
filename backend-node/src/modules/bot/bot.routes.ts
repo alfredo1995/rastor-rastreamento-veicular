@@ -1,6 +1,10 @@
 import { Router } from 'express'
 import { z } from 'zod'
 import { prisma } from '../../config/database.js'
+import { env } from '../../config/env.js'
+import { urlPublica } from '../../core/url-publica.js'
+import { maybeDecrypt, constantTimeEquals } from '../../core/crypto.js'
+import { logger } from '../../utils/logger.js'
 import { requireAuth } from '../../middleware/auth.js'
 import { requireTenant } from '../../middleware/tenant.js'
 import { requireProfile } from '../../middleware/profile.js'
@@ -8,11 +12,58 @@ import { success, errors } from '../../core/response.js'
 import { limitarRotaPublica, LIMITES } from '../../middleware/public-rate-limit.js'
 
 // ============================================================
-// PUBLIC ROUTER (sem auth) - webhook do WhatsApp
+// PUBLIC ROUTER (sem JWT) - webhook do WhatsApp
 // ============================================================
+//
+// ─── O defeito que isto corrige (16/09/2026) ──────────────────────────
+// Ate esta data o webhook era `POST /bot/webhook`, sem autenticacao nenhuma.
+// Qualquer um na internet mandava `{ number, message }` e o handler varria
+// TODAS as empresas com bot ligado, achava o cliente pelo telefone e
+// respondia: faturas pendentes com valor e chave PIX, veiculos e placas,
+// carta de apresentacao — enfileirado para o numero informado — e abria
+// ticket de suporte. Era vazamento de dado de cliente e fabrica de ticket.
+//
+// Agora a empresa vai na URL e a chamada so e aceita com o token do webhook
+// que ELA cadastrou (`tenant_integrations` tipo `whatsapp`, campo
+// `api_secret`, cifrado — a mesma convencao dos webhooks de pagamento).
+// Sem token cadastrado, recusa: nao ha "modo aberto".
+//
+// O token vem no header `x-webhook-token` ou, para provedor que nao deixa
+// configurar header, na query `?token=`. A query aparece em log de acesso
+// (nginx e o log de requisicao da API); por isso o header e o preferido.
+//
+// Onde a empresa cadastra o token: por ora so pela API de integracoes
+// (`POST /api/integrations` com `tipo: 'whatsapp'` e `api_secret`). A tela de
+// Integracoes do painel ainda nao tem esse campo — ver
+// docs/REVISAO-ALTERACOES-2026-09-16.md.
 
 export const botPublicRouter = Router()
 botPublicRouter.use('/bot/webhook', limitarRotaPublica(LIMITES.webhookBot))
+
+/** Token do webhook do bot cadastrado pela empresa, ja decifrado. */
+async function tokenDoWebhookDoBot(tenantId: bigint): Promise<string | null> {
+  const integ = await prisma.tenant_integrations.findFirst({
+    where: { tenant_id: tenantId, tipo: 'whatsapp', status: 'ativo' },
+    select: { api_secret: true },
+  })
+  if (!integ?.api_secret) return null
+  return maybeDecrypt(integ.api_secret, env.APP_KEY).trim() || null
+}
+
+function tokenRecebido(req: { headers: Record<string, unknown>; query: Record<string, unknown> }): string | null {
+  const h = req.headers['x-webhook-token']
+  if (typeof h === 'string' && h.trim()) return h.trim()
+  const q = req.query.token
+  if (typeof q === 'string' && q.trim()) return q.trim()
+  return null
+}
+
+/**
+ * Id de empresa aceitavel na URL. Ate 18 digitos cabe em BIGINT com folga;
+ * acima disso o banco recusaria o numero e a rota responderia 500 em vez do
+ * mesmo 401 de empresa inexistente — e 500 diferencia o caso.
+ */
+const ID_DE_EMPRESA = /^\d{1,18}$/
 
 interface ClientRow {
   id: bigint
@@ -136,81 +187,141 @@ async function processCommand(
   return 'Desculpe, nao entendi. Digite *menu* para ver as opcoes disponiveis.'
 }
 
-botPublicRouter.post('/bot/webhook', async (req, res, next) => {
+/**
+ * Endereco antigo, sem empresa e sem token. Fica respondendo 410 em vez de
+ * sumir (404) para que quem ainda aponta o provedor para ele leia no log do
+ * provedor o que mudou — e para que nenhuma varredura volte a funcionar.
+ */
+botPublicRouter.post('/bot/webhook', (req, res) => {
+  logger.warn({ evento: 'webhook_bot_endereco_antigo', ip: req.ip }, 'webhook do bot chamado no endereco desativado')
+  res.status(410).json({
+    success: false,
+    message: 'Endereco desativado. Use /api/bot/webhook/<id da empresa> com o token do webhook (header x-webhook-token).',
+  })
+})
+
+/**
+ * A empresa cujo token confere, ou `null`.
+ *
+ * Mesma resposta (null) para empresa inexistente, sem token cadastrado e token
+ * errado: diferenciar diria a quem varre quais ids de empresa existem.
+ */
+async function empresaAutenticada(req: {
+  params: Record<string, unknown>; headers: Record<string, unknown>; query: Record<string, unknown>; ip?: string
+}): Promise<bigint | null> {
+  const tenantParam = String(req.params.tenantId ?? '')
+  const esperado = ID_DE_EMPRESA.test(tenantParam) ? await tokenDoWebhookDoBot(BigInt(tenantParam)) : null
+  const recebido = tokenRecebido(req)
+  if (esperado && recebido && constantTimeEquals(esperado, recebido)) return BigInt(tenantParam)
+
+  logger.warn(
+    { evento: 'webhook_bot_negado', tenant: tenantParam, ip: req.ip, token_cadastrado: !!esperado },
+    'webhook do bot recusado'
+  )
+  return null
+}
+
+const textoOuNulo = (v: unknown): string | null => (typeof v === 'string' && v ? v : null)
+
+function numeroDoRemetente(data: Record<string, unknown>, body: Record<string, unknown>): string | null {
+  const key = (data.key ?? {}) as Record<string, unknown>
+  return textoOuNulo(key.remoteJid) ?? textoOuNulo(body.number)
+}
+
+function textoDaMensagem(data: Record<string, unknown>, body: Record<string, unknown>): string | null {
+  const msg = (data.message ?? {}) as Record<string, unknown>
+  const ext = (msg.extendedTextMessage ?? {}) as Record<string, unknown>
+  return textoOuNulo(msg.conversation) ?? textoOuNulo(ext.text) ?? textoOuNulo(body.message)
+}
+
+/**
+ * Numero e texto da mensagem, no formato Evolution/Baileys (`data.key`,
+ * `data.message`) ou no simples (`number`, `message`). So string conta: um
+ * `number` numerico no JSON derrubava o `.replace` com 500.
+ */
+function mensagemRecebida(body: Record<string, unknown>): { number: string; message: string } | null {
+  const data = (body.data ?? {}) as Record<string, unknown>
+  const number = numeroDoRemetente(data, body)
+  const message = textoDaMensagem(data, body)
+  if (!number || !message) return null
+  return { number: number.replace(/@.*$/, '').replace(/\D/g, ''), message }
+}
+
+botPublicRouter.post('/bot/webhook/:tenantId', async (req, res, next) => {
   try {
-    const body = (req.body ?? {}) as Record<string, unknown>
-    const data = body.data as Record<string, unknown> | undefined
+    const tenantId = await empresaAutenticada(
+      req as unknown as { params: Record<string, unknown>; headers: Record<string, unknown>; query: Record<string, unknown>; ip?: string }
+    )
+    if (tenantId === null) {
+      res.status(401).json({ success: false, message: 'Notificacao nao autorizada.' })
+      return
+    }
 
-    let number =
-      ((data?.key as Record<string, unknown> | undefined)?.remoteJid as string | undefined) ??
-      (body.number as string | undefined) ??
-      null
-    let message =
-      ((data?.message as Record<string, unknown> | undefined)?.conversation as string | undefined) ??
-      (((data?.message as Record<string, unknown> | undefined)?.extendedTextMessage as Record<string, unknown> | undefined)?.text as string | undefined) ??
-      (body.message as string | undefined) ??
-      null
-
-    if (!number || !message) {
+    const recebida = mensagemRecebida((req.body ?? {}) as Record<string, unknown>)
+    if (!recebida) {
       success(res, null, 'Ignorado.')
       return
     }
+    const { number, message } = recebida
 
-    number = number.replace(/@.*$/, '').replace(/\D/g, '')
-
-    // Tenants com bot ativo
-    const tenants = await prisma.$queryRaw<Array<{ tenant_id: bigint; bot_whatsapp_ativo: number | null }>>`
-      SELECT ti.tenant_id, ts.bot_whatsapp_ativo
-      FROM tenant_integrations ti
-      LEFT JOIN tenant_settings ts ON ts.tenant_id = ti.tenant_id
-      WHERE ti.tipo = 'whatsapp' AND ti.status = 'ativo'
-    `
-
-    for (const t of tenants) {
-      if (!t.bot_whatsapp_ativo) continue
-
-      const cleanNumber = number.startsWith('55') ? number.slice(2) : number
-      const clients = await prisma.$queryRaw<Array<ClientRow>>`
-        SELECT c.id, c.nome, c.telefone, c.status FROM clients c
-        WHERE c.tenant_id = ${t.tenant_id} AND (
-          REPLACE(REPLACE(REPLACE(REPLACE(c.telefone, '(', ''), ')', ''), '-', ''), ' ', '') LIKE ${'%' + cleanNumber + '%'}
-          OR REPLACE(REPLACE(REPLACE(REPLACE(c.telefone, '(', ''), ')', ''), '-', ''), ' ', '') LIKE ${'%' + number + '%'}
-        )
-        LIMIT 1
-      `
-      const client = clients[0]
-      if (!client) continue
-
-      const msgLower = message.trim().toLowerCase()
-      const resposta = await processCommand(msgLower, client, t.tenant_id)
-      if (resposta) {
-        await prisma.$transaction([
-          prisma.whatsapp_queue.create({
-            data: {
-              tenant_id: t.tenant_id,
-              numero: number,
-              cliente_nome: client.nome,
-              texto: resposta,
-              status: 'pendente',
-              created_at: new Date(),
-            },
-          }),
-          prisma.whatsapp_history.create({
-            data: {
-              tenant_id: t.tenant_id,
-              numero: number,
-              direcao: 'recebida',
-              mensagem: message,
-              created_at: new Date(),
-            },
-          }),
-        ])
-      }
-      success(res, null, 'Processado.')
+    // So a empresa autenticada — antes eram todas as que tivessem bot ligado.
+    const settings = await prisma.tenant_settings.findFirst({
+      where: { tenant_id: tenantId },
+      select: { bot_whatsapp_ativo: true },
+    })
+    if (!settings?.bot_whatsapp_ativo) {
+      success(res, null, 'Bot desligado.')
       return
     }
 
-    success(res, null, 'Cliente nao identificado.')
+    // Numero curto casaria com qualquer telefone que o contenha (`LIKE %1%`).
+    // Abaixo de 10 digitos (DDD + numero) nao ha como identificar ninguem.
+    const cleanNumber = number.startsWith('55') ? number.slice(2) : number
+    if (cleanNumber.length < 10) {
+      success(res, null, 'Cliente nao identificado.')
+      return
+    }
+
+    const clients = await prisma.$queryRaw<Array<ClientRow>>`
+      SELECT c.id, c.nome, c.telefone, c.status FROM clients c
+      WHERE c.tenant_id = ${tenantId} AND (
+        REPLACE(REPLACE(REPLACE(REPLACE(c.telefone, '(', ''), ')', ''), '-', ''), ' ', '') LIKE ${'%' + cleanNumber + '%'}
+        OR REPLACE(REPLACE(REPLACE(REPLACE(c.telefone, '(', ''), ')', ''), '-', ''), ' ', '') LIKE ${'%' + number + '%'}
+      )
+      LIMIT 1
+    `
+    const client = clients[0]
+    if (!client) {
+      success(res, null, 'Cliente nao identificado.')
+      return
+    }
+
+    const msgLower = message.trim().toLowerCase()
+    const resposta = await processCommand(msgLower, client, tenantId)
+    if (resposta) {
+      await prisma.$transaction([
+        prisma.whatsapp_queue.create({
+          data: {
+            tenant_id: tenantId,
+            numero: number,
+            cliente_nome: client.nome,
+            texto: resposta,
+            status: 'pendente',
+            created_at: new Date(),
+          },
+        }),
+        prisma.whatsapp_history.create({
+          data: {
+            tenant_id: tenantId,
+            numero: number,
+            direcao: 'recebida',
+            mensagem: message,
+            created_at: new Date(),
+          },
+        }),
+      ])
+    }
+    success(res, null, 'Processado.')
   } catch (e) { next(e) }
 })
 
@@ -238,11 +349,21 @@ botRouter.get('/bot/config', async (req, res, next) => {
         hora_fim_disparo: true,
       },
     })
-    success(res, config ?? {
-      bot_whatsapp_ativo: 0,
-      texto_bot_whatsapp: null,
-      hora_inicio_disparo: '08:00',
-      hora_fim_disparo: '20:00',
+    // O endereco que a empresa cadastra no provedor de WhatsApp. O token em si
+    // nunca volta por aqui: e cadastrado (e trocado) pela API de integracoes
+    // (`api_secret` da integracao `whatsapp`).
+    const webhook = {
+      webhook_url: urlPublica(`/api/bot/webhook/${tenantId}`),
+      webhook_token_cadastrado: !!(await tokenDoWebhookDoBot(BigInt(tenantId))),
+    }
+    success(res, {
+      ...(config ?? {
+        bot_whatsapp_ativo: 0,
+        texto_bot_whatsapp: null,
+        hora_inicio_disparo: '08:00',
+        hora_fim_disparo: '20:00',
+      }),
+      ...webhook,
     })
   } catch (e) { next(e) }
 })

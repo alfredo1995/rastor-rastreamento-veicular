@@ -191,7 +191,7 @@ export async function placasFaturaveis(
              p.valor
            ) AS preco
       FROM device_assignments da
-      JOIN vehicles v ON v.id = da.vehicle_id
+      JOIN vehicles v ON v.id = da.vehicle_id AND v.tenant_id = da.tenant_id
       LEFT JOIN plan_vehicle pv ON pv.vehicle_id = v.id AND pv.tenant_id = da.tenant_id
       LEFT JOIN plans p ON p.id = pv.plan_id AND p.tenant_id = da.tenant_id
      WHERE da.tenant_id = ${tenantId}

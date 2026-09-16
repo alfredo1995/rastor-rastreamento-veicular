@@ -154,7 +154,7 @@ leadsRouter.get('/leads/funnel', async (req, res, next) => {
                SUM(CASE WHEN cl.estagio = 'ganho' THEN 1 ELSE 0 END) AS ganhos,
                COALESCE(SUM(CASE WHEN cl.estagio = 'ganho' THEN cl.valor_estimado ELSE 0 END), 0) AS total
         FROM client_leads cl
-        LEFT JOIN users u ON u.id = cl.vendedor_id
+        LEFT JOIN users u ON u.id = cl.vendedor_id AND u.tenant_id = cl.tenant_id
         WHERE cl.tenant_id = ${tenantId}
           AND cl.created_at >= ${mesesAtras(m)}
         GROUP BY cl.vendedor_id, u.nome
@@ -401,7 +401,10 @@ leadsRouter.delete('/leads/:id', async (req, res, next) => {
   try {
     const id = BigInt(Number(req.params.id))
     const tenantId = BigInt(tid(req))
-    await prisma.client_leads.deleteMany({ where: { id, tenant_id: tenantId } })
+    const removidos = await prisma.client_leads.deleteMany({ where: { id, tenant_id: tenantId } })
+    // 404 quando nada foi apagado: id inexistente OU de outra empresa, com a
+    // mesma resposta. Antes devolvia 200 "removido" sem ter removido nada.
+    if (removidos.count === 0) throw errors.notFound('Registro nao encontrado.')
     success(res, null, 'Lead removido.')
   } catch (e) { next(e) }
 })

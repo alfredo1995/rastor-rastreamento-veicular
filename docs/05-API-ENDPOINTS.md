@@ -1,22 +1,27 @@
-> ## ⚠️ Fotografia de 05/08/2026 — o sistema mudou desde então
+> ## ⚠️ Fotografia de 05/08/2026 — conferida contra o código em 16/09/2026
 >
-> Este arquivo é um retrato datado, e **não** foi atualizado. Ele descreve o
-> RASTOR como ele era no commit `8ab369d`. Entre 13 e 21/08/2026 mudaram coisas
-> que contradizem partes do que está escrito aqui:
+> O corpo deste arquivo é um retrato datado (commit `8ab369d`) e **não** foi
+> reescrito: ele ajuda a entender COMO o sistema chegou onde está. Em 16/09/2026
+> o retrato foi conferido contra o código. A tabela abaixo lista o que ele diz
+> e que **não vale mais** — quando o corpo contradisser a tabela, vale a tabela.
+> Referências `arquivo:linha` do corpo podem ter se deslocado desde agosto.
 >
-> | Mudou | Onde está a verdade de hoje |
-> |---|---|
-> | **PostgreSQL virou o banco de produção** (19/08); o MariaDB é plano de volta | `CLAUDE.md`, seção "Banco e infra" |
-> | **`/automations/block-overdue` NÃO bloqueia veículo** — só muda o status no CRM. Renomeado para `marcar-inadimplentes` em 24/08; o caminho antigo segue atendendo | `automations.routes.ts`, cabeçalho de `marcarInadimplentes` |
-> | Instalação, atualização, backup, restauração e rollback | `deploy/vps/RUNBOOK.md` |
-> | Deltas de banco e o migrador | `docs/ORIENTACAO.md` §2.4 |
-> | Variáveis de ambiente | `.env.docker.example` e `backend-node/src/config/env.ts` |
-> | Cadastro da empresa, preços e cobranças (módulos novos) | `CLAUDE.md`, histórico de versões |
+> | O retrato diz | O código diz hoje (16/09/2026) | Fonte |
+> |---|---|---|
+> | MariaDB 10.11 é o banco | **PostgreSQL 16 é o banco de produção** desde 19/08/2026 (`DB_PROVIDER=postgres`); o MariaDB segue no compose como plano de volta. Atenção: o *default* do código e do compose ainda é `mysql` | `docker-compose.yml` (serviços `postgres`/`mariadb`, `DB_PROVIDER`), `backend-node/src/config/database.ts:56` |
+> | O backend PHP (`api/`) ainda roda no cPanel | O PHP **não roda em lugar nenhum**; é só referência de compatibilidade (crypto `ENC:`, JWT). O nginx do container nega `*.php` | `api/LEIA-ME.md`, `docker/nginx/conf.d/rastor.conf:61` |
+> | **`/automations/block-overdue` NÃO bloqueia veículo** — só muda o status no CRM | Continua valendo: renomeado para `marcar-inadimplentes` em 24/08; o caminho antigo segue atendendo | `automations.routes.ts` |
+> | ~283 rotas | **374** endpoints em 58 módulos. Os que faltam neste catálogo estão no apêndice "Estado em 16/09/2026" no fim do arquivo | `backend-node/src/modules/*/*.routes.ts` |
+> | `POST /devices/:id/assign`, `POST /service-orders/:id/cancel`, `GET /sms/balance`, `/admin/fiscal/*` | **Removidos** (os três primeiros em 25/08/2026; `/admin/fiscal/*` virou `/admin/precos/*` + `/admin/assinaturas/*`) | `devices.routes.ts:19`, `service-orders.routes.ts:34`, `sms.routes.ts:76`, commit `54d4622` |
+> | `POST /bot/webhook` público sem autenticação | Responde **410**. O bot usa `POST /bot/webhook/:tenantId` com o token da empresa (`tenant_integrations` tipo `whatsapp`, campo `api_secret`) em `x-webhook-token` ou `?token=`; `GET /bot/config` devolve `webhook_url` e `webhook_token_cadastrado` | `bot.routes.ts:191`, `:199`, `:310` |
+> | Eventos `INVOICE_*` (NFS-e Asaas) aplicados sem conferir token | No código desde 16/09/2026 (deploy pendente naquela data) exigem o `asaas-access-token` da empresa, igual aos `PAYMENT_*` | `webhooks.routes.ts:150-170` |
+> | (listas exaustivas) | Mapa verificado de endpoints, jobs, integrações e banco | `docs/arquitetura/arquitetura-rastor.json` (373 endpoints + `POST /api/bot/webhook/:tenantId`, criado em 16/09/2026 = **374**) |
+> | (operação) | Instalação, atualização, backup, restauração e rollback | `deploy/vps/RUNBOOK.md` |
+> | (banco) | Deltas de banco e o migrador | `backend-node/prisma/migrar.mjs`, `backend-node/prisma/sql/`, `docs/ORIENTACAO.md` §2.4 |
+> | (ambiente) | Variáveis de ambiente | `.env.docker.example`, `backend-node/.env.example`, `backend-node/src/config/env.ts` |
 >
-> **Antes de confiar numa afirmação daqui, confira na fonte da linha
-> correspondente.** Mantido porque o retrato ainda ajuda a entender COMO o
-> sistema chegou onde está — reescrevê-lo a cada mudança faria dele mais uma
-> documentação que envelhece em silêncio, que é o defeito que este aviso evita.
+> **Antes de confiar numa afirmação do corpo, confira na fonte da linha
+> correspondente.**
 
 # 05 - Catálogo de Endpoints da API
 
@@ -63,8 +68,10 @@ O backend Node usa três middlewares encadeados, cada rota (ou grupo de rotas) d
 | POST | `/auth/refresh` | pública | body: refresh token | novo JWT | frontend web, mobile | `auth.routes.ts:12` | `index.php:146` (sob auth no PHP) |
 | GET | `/contracts/sign/:token` | pública (token na URL) | path: token | página/dados do contrato p/ assinar | portal público (link contrato) | `contracts.routes.ts:18` | `index.php:120` |
 | POST | `/contracts/sign/:token` | pública (token na URL) | path: token; body: assinatura | confirma assinatura digital | portal público | `contracts.routes.ts:67` | `index.php:121` |
-| POST | `/bot/webhook` | pública | body: payload WhatsApp bot | resposta automática | webhook externo (bot WhatsApp) | `bot.routes.ts:137` | `index.php:119` |
-| POST | `/webhooks/payments` | pública | body: payload provedor | ACK; detecta Asaas/MercadoPago/PayTrackMax | webhook externo (gateways) | `webhooks.routes.ts:28` | `index.php:118` |
+| POST | `/bot/webhook` | pública | — | **410** "Endereco desativado" (no código desde 16/09/2026; deploy pendente naquela data) | ninguém (endereço antigo) | `bot.routes.ts:191` | `index.php:119` |
+| POST | `/bot/webhook/:tenantId` | token da empresa em `x-webhook-token` ou `?token=` (comparação em tempo constante; 401 igual para empresa inexistente, sem token ou token errado) | path: tenantId; body: payload Evolution/Baileys (`data.key.remoteJid`, `data.message.conversation`) ou `{number, message}` | resposta automática só para a empresa autenticada | provedor de WhatsApp | `bot.routes.ts:199` | — |
+| POST | `/webhooks/payments` | pública; Asaas `PAYMENT_*` **e `INVOICE_*`** exigem `asaas-access-token` da empresa; Mercado Pago por `x-signature` (HMAC); PayTrackMax por `x-webhook-token` | body: payload provedor | ACK; detecta Asaas/MercadoPago/PayTrackMax pelo formato | webhook externo (gateways) | `webhooks.routes.ts:137` | `index.php:118` |
+| POST | `/webhooks/cobranca/:gateway/:tenantId` | pública; `gateway` ∈ asaas, efi, mercadopago, cora, inter; nada é aceito sem reconsultar o gateway | path: gateway, tenantId | 404 para endereço inválido | Efí, Cora, Inter | `webhooks.routes.ts:109` | — |
 | GET | `/portal/nps/:token` | pública (token na URL) | path: token | dados da pesquisa NPS | portal público (link NPS) | `nps.routes.ts:21` | — (roadmap; sem PHP) |
 | POST | `/portal/nps/:token` | pública (token na URL) | path: token; body: nota, comentário | registra resposta NPS | portal público | `nps.routes.ts:71` | — |
 | GET | `/portal/indique/:code` | pública (código na URL) | path: code | dados da landing de indicação | portal público (link indicação) | `referrals.routes.ts:25` | — |
@@ -158,7 +165,7 @@ Cadeia base: `requireAuth` + `requireTenant` (`clients.routes.ts:9`); perfil por
 | GET | `/devices/:id` | admin,supervisor | path: id | detalhe | frontend web | `devices.routes.ts:13` | `index.php:177` |
 | PUT | `/devices/:id` | admin,supervisor | path: id; body | atualizado | frontend web | `devices.routes.ts:14` | `index.php:177` |
 | DELETE | `/devices/:id` | admin,supervisor | path: id | remoção | frontend web | `devices.routes.ts:15` | `index.php:177` |
-| POST | `/devices/:id/assign` | admin,supervisor | path: id; body | vincula device (assignment) | frontend web | `devices.routes.ts:16` | `index.php:178` |
+| ~~POST~~ | ~~`/devices/:id/assign`~~ | — | — | **REMOVIDA em 25/08/2026** (`devices.routes.ts:19`); vínculo passa pela montagem (`/vehicle-assembly`) | — | — | `index.php:178` |
 | GET | `/device-models` | admin,supervisor | — | lista de modelos | frontend web (DeviceModels), mobile | `device-models.routes.ts:11` | `index.php:233` |
 | POST | `/device-models` | admin,supervisor | body | criado | frontend web | `device-models.routes.ts:12` | `index.php:233` |
 | GET | `/device-models/:id` | admin,supervisor | path: id | detalhe | frontend web | `device-models.routes.ts:13` | `index.php:233` |
@@ -200,7 +207,7 @@ Base OS: `requireAuth` + `requireTenant` (`service-orders.routes.ts:8`); `broad`
 | PUT | `/service-orders/:id` | admin,supervisor,instalador | path: id; body | atualizada | frontend web | `service-orders.routes.ts:16` | `index.php:181` |
 | DELETE | `/service-orders/:id` | admin,supervisor | path: id | remoção | frontend web | `service-orders.routes.ts:17` | `index.php:181` |
 | POST | `/service-orders/:id/finish` | admin,supervisor,instalador | path: id | finaliza OS | frontend web, mobile | `service-orders.routes.ts:19` | `index.php:182` |
-| POST | `/service-orders/:id/cancel` | admin,supervisor | path: id | cancela OS | frontend web | `service-orders.routes.ts:20` | `index.php:183` |
+| ~~POST~~ | ~~`/service-orders/:id/cancel`~~ | — | — | **REMOVIDA em 25/08/2026** (`service-orders.routes.ts:34`): fazia o mesmo que `DELETE /service-orders/:id` | — | — | `index.php:183` |
 | POST | `/service-orders/:id/items` | admin,supervisor,instalador | path: id; body: item | adiciona item | frontend web | `service-orders.routes.ts:22` | `index.php:184` |
 | DELETE | `/service-orders/:id/items` | admin,supervisor | path: id; body: item_id | remove item | frontend web | `service-orders.routes.ts:23` | `index.php:185` |
 | POST | `/service-orders/:id/checklist` | admin,supervisor,instalador | path: id; body: checklist | salva checklist | frontend web, mobile | `service-orders.routes.ts:25` | `index.php:186` |
@@ -335,13 +342,13 @@ Todos: `requireAuth` + `requireTenant` + `requireProfile('admin')` — exceto `/
 | POST | `/whatsapp/send-media` | admin | body: numero, mídia | envia mídia | frontend web | `whatsapp.routes.ts:94` | `index.php:289` |
 | GET | `/whatsapp/history` | admin | query: filtros | histórico | frontend web | `whatsapp.routes.ts:109` | `index.php:290` |
 | GET | `/sms/status` | admin,financeiro,suporte | — | configurado? saldo, enviados, falhas | frontend web (Sms) | `sms.routes.ts:38` | — (sem PHP) |
-| GET | `/sms/balance` | admin,financeiro,suporte | — | créditos no gateway | frontend web | `sms.routes.ts:77` | — |
+| ~~GET~~ | ~~`/sms/balance`~~ | — | — | **REMOVIDA em 25/08/2026** (`sms.routes.ts:76`): o saldo vem em `/sms/status` | — | — | — |
 | POST | `/sms/send` | admin,financeiro,suporte | body: numero, mensagem, client_id?, invoice_id? | envia 1 SMS + grava em `sms_queue` | frontend web, régua de cobrança | `sms.routes.ts:100` | — |
 | POST | `/sms/send-bulk` | admin,financeiro,suporte | body: numeros[] (máx. 1000), mensagem | envio em lote | frontend web | `sms.routes.ts:147` | — |
 | GET | `/sms/history` | admin,financeiro,suporte | query: page, per_page, status | histórico local (paginado) | frontend web | `sms.routes.ts:203` | — |
 | GET | `/sms/gateway-history` | admin,financeiro,suporte | query: limit, offset | histórico do próprio gateway | frontend web | `sms.routes.ts:226` | — |
 | GET | `/sms/:id/delivery` | admin,financeiro,suporte | path: id | consulta DLR e atualiza a linha local | frontend web | `sms.routes.ts:239` | — |
-| GET | `/bot/config` | admin | — | config do bot | frontend web | `bot.routes.ts:227` | `index.php:282` |
+| GET | `/bot/config` | admin | — | config do bot + `webhook_url` e `webhook_token_cadastrado` (o token em si nunca volta) | frontend web | `bot.routes.ts:310` | `index.php:282` |
 | PUT | `/bot/config` | admin | body | atualiza config | frontend web | `bot.routes.ts:254` | `index.php:283` |
 | POST | `/automations/block-overdue` | admin | — | bloqueia inadimplentes | frontend web (Automations) / cron | `automations.routes.ts:28` | `index.php:293` |
 | POST | `/automations/generate-invoices` | admin | — | gera faturas recorrentes | frontend web / cron | `automations.routes.ts:78` | `index.php:294` |
@@ -492,7 +499,8 @@ Base: `requireAuth` + `requireTenant` + `requireProfile('admin','supervisor','ve
 
 **Webhooks externos** (server-to-server, sem JWT):
 - Gateways de pagamento **Asaas / MercadoPago / PayTrackMax** → `POST /webhooks/payments` (o handler detecta o provedor pelo payload, `webhooks.routes.ts:28`).
-- **Bot WhatsApp** → `POST /bot/webhook` (`bot.routes.ts:137`).
+- **Bot WhatsApp** → `POST /bot/webhook/:tenantId` com token da empresa (`bot.routes.ts:199`); o antigo `POST /bot/webhook` responde 410.
+- **Gateways Efí, Cora, Inter** → `POST /webhooks/cobranca/:gateway/:tenantId` (`webhooks.routes.ts:109`).
 
 **Jobs/cron** (chamadas internas autenticadas como admin) tipicamente acionam `/automations/*`, `/dunning/run` e `/agenda/confirm-d1`.
 
@@ -530,22 +538,69 @@ distinguir "nao contratou" de "acabou a franquia" para oferecer a acao certa.
 
 ### Plataforma (super_admin)
 
-| Metodo | Rota | O que faz |
-|---|---|---|
-| GET/POST | `/admin/fiscal/pacotes` | catalogo (franquia, mensalidade, excedente) |
-| PUT | `/admin/fiscal/pacotes/:id` | edita pacote |
-| GET/POST | `/admin/fiscal/contratos` | contratacao por CNPJ |
-| PUT | `/admin/fiscal/contratos/:id/status` | ativo / suspenso / cancelado |
-| GET | `/admin/fiscal/consumo` | consumo de todas as empresas (base para faturar) |
+> **REMOVIDO:** as rotas `/admin/fiscal/{pacotes,contratos,consumo}` não existem mais (commit `54d4622`, 14/09/2026). A contratação da NF-e virou um módulo do catálogo geral: `/admin/precos/catalogo`, `/admin/precos/tabela`, `/admin/precos/pacotes`, `/admin/precos/consumo` e `/admin/assinaturas/:tenantId` (ver apêndice). Falta também nesta seção `POST /fiscal/provedor/testar`.
 
 ### Webhook
 
 `INVOICE_CREATED`, `INVOICE_AUTHORIZED`, `INVOICE_CANCELED`, `INVOICE_ERROR`
 chegam na mesma `/webhooks/payments`, com o objeto `invoice` no corpo. A nota e
 localizada pelo id do provedor; evento sobre id desconhecido e ignorado.
+**No código desde 16/09/2026 (deploy pendente naquela data) o evento so e aplicado com o `asaas-access-token` da empresa
+dona da nota** (antes nao conferia nada), igual aos eventos `PAYMENT_*`
+(`webhooks.routes.ts:150-170`).
 
 ### Duas regras que valem registrar
 
 - **Nota recusada (`ERROR`) NAO consome franquia** — nada foi emitido.
 - **Nota cancelada CONTINUA consumindo** — a emissao aconteceu. Devolver o
   credito abriria a porta para emitir e cancelar sem limite.
+
+---
+
+## Apêndice — Estado em 16/09/2026 (conferido contra o código)
+
+Total real: **374 endpoints** em 58 módulos (`backend-node/src/modules/*/*.routes.ts`; 373 no mapa `docs/arquitetura/arquitetura-rastor.json` + `POST /bot/webhook/:tenantId`, criado em 16/09/2026). Perfis e detalhes por rota: ver o JSON (`api.modulos`).
+
+### Removidos desde o retrato
+
+| Rota | Quando / onde |
+|---|---|
+| `POST /devices/:id/assign` | 25/08/2026 — `devices.routes.ts:19` |
+| `POST /service-orders/:id/cancel` | 25/08/2026 — `service-orders.routes.ts:34` |
+| `GET /sms/balance` | 25/08/2026 — `sms.routes.ts:76` (saldo em `/sms/status`) |
+| `/admin/fiscal/pacotes`, `/admin/fiscal/contratos`, `/admin/fiscal/consumo` | 14/09/2026 — commit `54d4622` (substituídos por `/admin/precos/*` e `/admin/assinaturas/*`) |
+| `POST /bot/webhook` (funcional) | 16/09/2026 — responde 410; usar `/bot/webhook/:tenantId` |
+
+### Endpoints que existem e não estão nas seções acima (90)
+
+| Módulo | Rotas |
+|---|---|
+| auth (2FA) | `POST /auth/login/2fa` (pública), `GET /auth/2fa`, `POST /auth/2fa/iniciar`, `POST /auth/2fa/confirmar`, `POST /auth/2fa/desligar` |
+| health | `GET /health/vigia` (exige `x-vigia-token`; sem `VIGIA_TOKEN` responde 404) |
+| users | `GET /users`, `POST /users`, `GET /users/:id`, `PUT /users/:id`, `DELETE /users/:id` (admin) |
+| tenants (super_admin) | `GET /admin/gateways`, `POST /admin/tenants/:id/test-connection`, `GET/PUT /admin/tenants/:id/gateway`, `POST /admin/tenants/:id/gateway/testar` |
+| empresa | `GET /empresa`, `PUT /empresa`, `GET /empresa/catalogo` (admin, financeiro); `GET /admin/empresa/catalogo`, `GET/PUT /admin/empresa/:id` (super_admin) |
+| precos (super_admin) | `GET /admin/precos/catalogo`, `GET /admin/precos/tabela`, `POST /admin/precos/pacotes`, `PUT /admin/precos/pacotes/:id`, `GET /admin/precos/consumo`, `GET/POST /admin/assinaturas/:tenantId`, `PUT /admin/assinaturas/item/:id` |
+| observabilidade (super_admin) | `GET /admin/observabilidade/workers` |
+| cobrancas | `GET/PUT /cobrancas/gateway`, `POST /cobrancas/gateway/testar`, `GET /cobrancas/faturas/:id`, `GET /cobrancas/faturas/:id/pagamentos`, `POST /cobrancas/faturas/:id/{emitir,cancelar,sincronizar,baixa-manual}`, `POST /cobrancas/carnes`, `GET /cobrancas/carnes/:carneId`, `GET/POST /cobrancas/assinaturas`, `POST /cobrancas/assinaturas/:id/cancelar` |
+| webhooks | `POST /webhooks/cobranca/:gateway/:tenantId` |
+| bot | `POST /bot/webhook/:tenantId` |
+| client-portal | `GET /portal/fatura/:token` (pública, link da régua) |
+| contracts | `GET /contracts/sign/:token/pdf`, `GET /contracts/verificar/:impressao` (públicas); `GET /contracts/variaveis`, `GET /contracts/:id/pdf` |
+| clients / devices / device-models / chips | `GET /clients/facets`, `GET /devices/facets`, `GET /device-models/facets`, `POST /device-models/sync`, `GET /chips/facets`, `GET /chips/para-vincular`, `POST /chips/vinculos`, `DELETE /chips/:id/vinculo` |
+| vehicles | `POST /vehicles/plano-em-lote` |
+| service-orders | `GET /service-orders/tipos`, `GET /service-orders/:id/pendencias`, `GET /service-orders/:id/checklist-modelo`, `DELETE /service-orders/:id/items/:itemId`, `GET/DELETE /service-orders/:id/photos/:photoId`, `GET/POST /service-orders/:id/assinatura` |
+| sync | `POST /sync/clients`, `POST /sync/geofences`, `POST /sync/device`, `POST /sync/platform-user` |
+| fiscal | `POST /fiscal/provedor/testar` |
+| whatsapp | `POST /whatsapp/massa` |
+| automations | `POST /automations/marcar-inadimplentes`, `GET /automations/workers` |
+| payouts | `GET /payouts/:id/comprovante`, `GET /payouts/:id/nf` |
+| reajuste | `GET /reajustes`, `GET /reajustes/preview`, `POST /reajustes/aplicar`, `GET /indices`, `POST /indices` |
+| privacidade | `GET /privacidade/catalogo`, `GET /privacidade/titular/:clientId`, `POST /privacidade/titular/:clientId/eliminar` |
+| auditoria | `GET /auditoria`, `GET /auditoria/filtros`, `GET /auditoria/:entidade/:registroId` |
+
+Observações:
+
+- `DELETE /service-orders/:id/items` e `DELETE /service-orders/:id/photos` (com id no corpo, só admin/supervisor) continuam existindo ao lado das novas versões com id no caminho, que aceitam também `instalador`.
+- `/referrals/code/:client_id` está no código como `/referrals/code/:clientId`.
+- Referências `arquivo:linha` das seções 2–19 são de 05/08/2026 e se deslocaram.

@@ -204,7 +204,7 @@ async function candidatos(id: bigint, inicioDoMes: Date, umAnoAtras: Date): Prom
     WHERE c.tenant_id = ${id} AND c.status = 'ativo'
       AND EXISTS (
         SELECT 1 FROM device_assignments da
-          JOIN vehicles v ON v.id = da.vehicle_id
+          JOIN vehicles v ON v.id = da.vehicle_id AND v.tenant_id = da.tenant_id
          WHERE da.tenant_id = ${id}
            AND da.status = 'ativo'
            AND da.ativado_em IS NOT NULL

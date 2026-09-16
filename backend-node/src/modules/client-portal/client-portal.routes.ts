@@ -297,7 +297,7 @@ clientPortalRouter.get('/portal/payments', async (req, res, next) => {
 
     const totalRows = await prisma.$queryRaw<Array<{ total: bigint }>>`
       SELECT COUNT(*) AS total
-      FROM payments p JOIN invoices i ON i.id = p.invoice_id
+      FROM payments p JOIN invoices i ON i.id = p.invoice_id AND i.tenant_id = p.tenant_id
       WHERE p.tenant_id = ${auth.tenantId} AND i.client_id = ${auth.client.id}
     `
     const total = Number(totalRows[0]?.total ?? 0)
@@ -305,7 +305,7 @@ clientPortalRouter.get('/portal/payments', async (req, res, next) => {
     const rows = await prisma.$queryRaw<Array<Record<string, unknown>>>`
       SELECT p.id, p.valor, p.metodo, p.status, p.data_pagamento, p.created_at,
              i.id AS fatura_id, i.vencimento AS fatura_vencimento, i.valor AS fatura_valor
-      FROM payments p JOIN invoices i ON i.id = p.invoice_id
+      FROM payments p JOIN invoices i ON i.id = p.invoice_id AND i.tenant_id = p.tenant_id
       WHERE p.tenant_id = ${auth.tenantId} AND i.client_id = ${auth.client.id}
       ORDER BY p.data_pagamento DESC, p.created_at DESC
       LIMIT ${params.per_page} OFFSET ${(params.page - 1) * params.per_page}

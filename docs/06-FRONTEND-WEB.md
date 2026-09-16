@@ -1,21 +1,29 @@
-> ## ⚠️ Fotografia de 05/08/2026 — o sistema mudou desde então
+> ## ⚠️ Fotografia de 05/08/2026 — conferida contra o código em 16/09/2026
 >
-> Este arquivo é um retrato datado, e **não** foi atualizado. Ele descreve o
-> RASTOR como ele era no commit `8ab369d`. Entre 13 e 21/08/2026 mudaram coisas
-> que contradizem partes do que está escrito aqui:
+> O corpo deste arquivo é um retrato datado (commit `8ab369d`) e **não** foi
+> reescrito: ele ajuda a entender COMO o sistema chegou onde está. Em 16/09/2026
+> o retrato foi conferido contra o código. A tabela abaixo lista o que ele diz
+> e que **não vale mais** — quando o corpo contradisser a tabela, vale a tabela.
+> Referências `arquivo:linha` do corpo podem ter se deslocado desde agosto.
 >
-> | Mudou | Onde está a verdade de hoje |
-> |---|---|
-> | **PostgreSQL virou o banco de produção** (19/08); o MariaDB é plano de volta | `CLAUDE.md`, seção "Banco e infra" |
-> | Instalação, atualização, backup, restauração e rollback | `deploy/vps/RUNBOOK.md` |
-> | Deltas de banco e o migrador | `docs/ORIENTACAO.md` §2.4 |
-> | Variáveis de ambiente | `.env.docker.example` e `backend-node/src/config/env.ts` |
-> | Cadastro da empresa, preços e cobranças (módulos novos) | `CLAUDE.md`, histórico de versões |
+> | O retrato diz | O código diz hoje (16/09/2026) | Fonte |
+> |---|---|---|
+> | MariaDB 10.11 é o banco | **PostgreSQL 16 é o banco de produção** desde 19/08/2026 (`DB_PROVIDER=postgres`); o MariaDB segue no compose como plano de volta. Atenção: o *default* do código e do compose ainda é `mysql` | `docker-compose.yml` (serviços `postgres`/`mariadb`, `DB_PROVIDER`), `backend-node/src/config/database.ts:56` |
+> | O backend PHP (`api/`) ainda roda no cPanel | O PHP **não roda em lugar nenhum**; é só referência de compatibilidade (crypto `ENC:`, JWT). O nginx do container nega `*.php` | `api/LEIA-ME.md`, `docker/nginx/conf.d/rastor.conf:61` |
+> | Runtime só axios/react/react-dom/react-router-dom; "sem biblioteca de mapa" | Runtime inclui **`leaflet`**; `Tracking.jsx` usa `components/MapaDispositivos.jsx` | `frontend/package.json`, `frontend/src/pages/Tracking.jsx:2` |
+> | 3 rotas públicas (login, NPS, indicação) | **7**: `/login`, `/portal/nps/:token`, `/portal/indique/:code`, `/portal/contrato/:token`, `/portal/fatura/:token`, `/portal/conferir`, `/portal/conferir/:impressao` | `frontend/src/App.jsx:90-102` |
+> | Rotas autenticadas (lista de ~48) | Entraram, entre outras: `/minha-conta`, `/admin/precos`, `/admin/observabilidade`, `/cobrancas`, `/reajustes`, `/billing/asaas`, `/fiscal`, `/whatsapp/massa`, `/sms`, `/comissoes`, `/fechamentos/indicadores`, `/fechamentos/pontos`, `/auditoria`, `/privacidade`, `/info-updates`. **Saiu** `/api-docs` (só `/admin/api-docs`) | `frontend/src/App.jsx:104-194` |
+> | 401 apaga a sessão e manda para `/login` | 401 tenta **uma** renovação em `POST /api/auth/refresh` (single-flight) e repete a requisição; só depois encerra a sessão. No `/auth/login`, 401 é "senha errada" | `frontend/src/services/api.js:28-108` |
+> | `login`/`logout` só locais | Login tem segundo fator (`POST /auth/login/2fa`); `logout` chama `POST /auth/logout` (trilha de auditoria) | `frontend/src/contexts/AuthContext.jsx:35-36`, `:100` |
+> | 7 componentes, 4 utils; `cupertino.css` ~2189 linhas; `CrudPage` ~560 linhas; `useCrud` `per_page: 15` fixo | 20 componentes, 8 utils; `cupertino.css` 2743 linhas; `CrudPage.jsx` 1374 linhas; `useCrud` usa `per_page` configurável (`perPage`) | `frontend/src/components/`, `frontend/src/utils/`, `frontend/src/hooks/useCrud.js:48` |
+> | Sem gate de perfil por rota no front | **Continua valendo**: o controle é só no backend | `frontend/src/App.jsx` |
+> | (listas exaustivas) | Mapa verificado de endpoints, jobs, integrações e banco | `docs/arquitetura/arquitetura-rastor.json` (373 endpoints + `POST /api/bot/webhook/:tenantId`, criado em 16/09/2026 = **374**) |
+> | (operação) | Instalação, atualização, backup, restauração e rollback | `deploy/vps/RUNBOOK.md` |
+> | (banco) | Deltas de banco e o migrador | `backend-node/prisma/migrar.mjs`, `backend-node/prisma/sql/`, `docs/ORIENTACAO.md` §2.4 |
+> | (ambiente) | Variáveis de ambiente | `.env.docker.example`, `backend-node/.env.example`, `backend-node/src/config/env.ts` |
 >
-> **Antes de confiar numa afirmação daqui, confira na fonte da linha
-> correspondente.** Mantido porque o retrato ainda ajuda a entender COMO o
-> sistema chegou onde está — reescrevê-lo a cada mudança faria dele mais uma
-> documentação que envelhece em silêncio, que é o defeito que este aviso evita.
+> **Antes de confiar numa afirmação do corpo, confira na fonte da linha
+> correspondente.**
 
 > Gerado em 2026-08-05 · Commit 8ab369d · RASTOR (produto TrackMax Hub) · Somente leitura
 
@@ -45,7 +53,7 @@ Dependências de runtime são deliberadamente enxutas: apenas `axios`, `react`, 
 Instância axios com base `/api` e `Content-Type: application/json` (`frontend/src/services/api.js:3-6`). Dois interceptores:
 
 - **Request**: lê o token de `localStorage` sob a chave `rastor_token` e injeta `Authorization: Bearer <token>` (`frontend/src/services/api.js:9-15`).
-- **Response**: em qualquer `401`, remove `rastor_token` e `rastor_user` do `localStorage` e redireciona o browser para `/login` (`frontend/src/services/api.js:18-28`). O 401 desloga de forma global, sem passar pelo contexto React.
+- **Response** *(corrigido em 16/09/2026)*: em `401` tenta uma única renovação por `POST /api/auth/refresh` com o token atual (single-flight entre requisições simultâneas) e repete a requisição; se a renovação falhar ou o 401 se repetir, `encerrarSessao()` limpa `rastor_token`/`rastor_user` e manda para `/login`. Em `/auth/login` o 401 é repassado (senha errada). Sem resposta de rede, sintetiza status 0 com mensagem de instabilidade (`frontend/src/services/api.js:28-108`).
 
 ---
 
@@ -187,7 +195,7 @@ Hook genérico de CRUD parametrizado por `endpoint`. Estados: `items`, `meta`, `
 
 O design system é a folha `frontend/src/styles/cupertino.css` (~2189 linhas), no estilo iOS/Cupertino, com variáveis de cor SF system (`--color-blue #007AFF`, `--color-green`, etc.) e suporte a dark mode via `@media (prefers-color-scheme: dark)` (`cupertino.css:66`).
 
-**Sem bibliotecas de mapa ou gráfico.** As dependências de runtime em `frontend/package.json:12-17` são só `axios`, `react`, `react-dom`, `react-router-dom`. Não há Leaflet, MapLibre, Chart.js, Recharts nem similar. Gráficos (barras de uso de plano, KPIs do dashboard) são construídos com `div` + CSS puro; classes como `.kpi-grid`, `.dashboard-mini-grid`, `.finance-grid`, `.cm-stat-carousel` no CSS confirmam isso (`cupertino.css:1318`, `1397`, `1443`, `1507-1509`). O mapa da tela de rastreamento (`Tracking.jsx`) abre em modal/host externo, não uma lib no bundle.
+**Sem bibliotecas de gráfico.** *(Corrigido em 16/09/2026: `leaflet` entrou nas dependências e o mapa de `Tracking.jsx` é `components/MapaDispositivos.jsx`; o texto original dizia "não há Leaflet".)* Não há Chart.js, Recharts nem similar. Gráficos (barras de uso de plano, KPIs do dashboard) são construídos com `div` + CSS puro; classes como `.kpi-grid`, `.dashboard-mini-grid`, `.finance-grid`, `.cm-stat-carousel` no CSS confirmam isso (`cupertino.css:1318`, `1397`, `1443`, `1507-1509`). O mapa da tela de rastreamento (`Tracking.jsx`) abre em modal/host externo, não uma lib no bundle.
 
 ---
 

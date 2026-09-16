@@ -21,10 +21,10 @@ export async function list(p: ListParams) {
 
   const totalRows = await prisma.$queryRaw<Array<{ total: bigint }>>`
     SELECT COUNT(*) AS total FROM device_assignments da
-    LEFT JOIN vehicles v ON v.id = da.vehicle_id
-    LEFT JOIN devices d ON d.id = da.device_id
-    LEFT JOIN chips ch ON ch.id = da.chip_id
-    LEFT JOIN clients c ON c.id = v.client_id
+    LEFT JOIN vehicles v ON v.id = da.vehicle_id AND v.tenant_id = da.tenant_id
+    LEFT JOIN devices d ON d.id = da.device_id AND d.tenant_id = da.tenant_id
+    LEFT JOIN chips ch ON ch.id = da.chip_id AND ch.tenant_id = da.tenant_id
+    LEFT JOIN clients c ON c.id = v.client_id AND c.tenant_id = v.tenant_id
     WHERE da.tenant_id = ${tid} ${filterSearch} ${filterStatus}
   `
   const total = Number(totalRows[0]?.total ?? 0)
@@ -37,10 +37,10 @@ export async function list(p: ListParams) {
            ch.iccid, ch.numero AS chip_numero, ch.operadora,
            c.nome AS client_nome, c.id AS client_id
     FROM device_assignments da
-    LEFT JOIN vehicles v ON v.id = da.vehicle_id
-    LEFT JOIN devices d ON d.id = da.device_id
-    LEFT JOIN chips ch ON ch.id = da.chip_id
-    LEFT JOIN clients c ON c.id = v.client_id
+    LEFT JOIN vehicles v ON v.id = da.vehicle_id AND v.tenant_id = da.tenant_id
+    LEFT JOIN devices d ON d.id = da.device_id AND d.tenant_id = da.tenant_id
+    LEFT JOIN chips ch ON ch.id = da.chip_id AND ch.tenant_id = da.tenant_id
+    LEFT JOIN clients c ON c.id = v.client_id AND c.tenant_id = v.tenant_id
     WHERE da.tenant_id = ${tid} ${filterSearch} ${filterStatus}
     ORDER BY da.created_at DESC
     LIMIT ${p.per_page} OFFSET ${(p.page - 1) * p.per_page}
@@ -55,7 +55,7 @@ export async function available(tenantId: number) {
     prisma.$queryRaw`
       SELECT v.id, v.placa, v.marca, v.modelo, v.cor, v.ano, c.nome AS client_nome
       FROM vehicles v
-      LEFT JOIN clients c ON c.id = v.client_id
+      LEFT JOIN clients c ON c.id = v.client_id AND c.tenant_id = v.tenant_id
       WHERE v.tenant_id = ${tid} AND v.status = 'ativo'
         AND v.id NOT IN (
           SELECT vehicle_id FROM device_assignments WHERE tenant_id = ${tid} AND status = 'ativo'
@@ -212,10 +212,10 @@ export async function create(input: CreateInput, tenantId: number) {
            ch.iccid, ch.numero AS chip_numero, ch.operadora,
            c.nome AS client_nome
     FROM device_assignments da
-    LEFT JOIN vehicles v ON v.id = da.vehicle_id
-    LEFT JOIN devices d ON d.id = da.device_id
-    LEFT JOIN chips ch ON ch.id = da.chip_id
-    LEFT JOIN clients c ON c.id = v.client_id
+    LEFT JOIN vehicles v ON v.id = da.vehicle_id AND v.tenant_id = da.tenant_id
+    LEFT JOIN devices d ON d.id = da.device_id AND d.tenant_id = da.tenant_id
+    LEFT JOIN chips ch ON ch.id = da.chip_id AND ch.tenant_id = da.tenant_id
+    LEFT JOIN clients c ON c.id = v.client_id AND c.tenant_id = v.tenant_id
     WHERE da.id = ${created.id}
   `
   return detail[0]

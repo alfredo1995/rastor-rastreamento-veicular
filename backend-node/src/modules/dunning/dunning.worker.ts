@@ -235,7 +235,7 @@ export async function carregarFaturasNaJanela(tenantId: bigint, janela: { de: Da
                AND pl.status = 'ativo'
            ) AS tem_link_de_pagamento
     FROM invoices i
-    LEFT JOIN clients c ON c.id = i.client_id
+    LEFT JOIN clients c ON c.id = i.client_id AND c.tenant_id = i.tenant_id
     WHERE i.tenant_id = ${tenantId}
       AND i.status IN ('pendente', 'atrasado')
       AND ${baseRegua} BETWEEN ${janela.de} AND ${janela.ate}
@@ -433,10 +433,14 @@ async function acaoSistema({ ctx, inv, passo }: Alvo): Promise<ResultadoAcao> {
 
   if (passo.acao === 'cancelar') {
     if (!inv.client_id) return { status: 'simulado_cancelar', detalhe: '' }
-    await prisma.clients.update({
-      where: { id: inv.client_id },
+    // `updateMany` com a empresa, e nao `update` por id: a fatura pode ser
+    // legado com `client_id` de OUTRA empresa (ver invoices.service.ts), e a
+    // regua de uma empresa nao pode cancelar o cliente de outra.
+    const cancelados = await prisma.clients.updateMany({
+      where: { id: inv.client_id, tenant_id: ctx.tenantId },
       data: { status: 'cancelado', updated_at: new Date() },
     })
+    if (cancelados.count === 0) return { status: 'simulado_cancelar', detalhe: ' · cliente nao pertence a empresa' }
     return { status: 'cliente_cancelado', detalhe: ` · client_id=${inv.client_id} -> status=cancelado` }
   }
 

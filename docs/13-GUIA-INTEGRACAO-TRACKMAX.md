@@ -444,7 +444,7 @@ interpretada como UTC e nasce deslocada em três horas.
 | Assunto | Documento |
 |---|---|
 | CRUD detalhado com exemplos | `API VERIFICAR/api-cadastros-integracao.md` |
-| Mapa dos 24 resources REST | `docs/03-API.md` |
+| Mapa dos 24 resources REST | `docs/03-API.md` do repositório/pasta da TrackMax (**não existe neste repositório**; aqui `docs/03-BACKEND-NODE.md` é outra coisa) |
 | Campos reais de Device/Group/User | `memory/reference_api_campos_device_group_user.md` |
 | Colunas custom do Device e sujeira de dado | `memory/project_trackmax_device_model.md` |
 | Auditoria `/loginfo` | `api-auditoria.md` e `memory/reference_auditoria_loginfo.md` |
@@ -457,6 +457,14 @@ interpretada como UTC e nasce deslocada em três horas.
 
 Levantamento feito ao arquivar o guia, contra o código deste repositório.
 `arquivo:linha` aqui aponta para **este** repositório, não para o jar.
+
+> **Revalidado contra o código em 2026-09-16.** Mudanças desde 14/08: (a) existe a trava global
+> `TRACKING_SOMENTE_LEITURA` (`backend-node/src/config/env.ts`), que recusa qualquer PUT/POST/DELETE na
+> plataforma; (b) o bloqueio saiu de `dunning.routes.ts` para `modules/dunning/dunning.bloqueio.ts`,
+> chamado pela rota `POST /dunning/run` (com `dry_run`) e pelo job `regua-cobranca`; (c) escrita que falha
+> por queda da plataforma vai para `fila_de_sincronizacao` e é repetida pelo job `fila-plataforma`, em
+> série; (d) o vigia denuncia `atos_em_volume_anomalo` e `bloqueio_travado_pela_metade` (alerta, não
+> disjuntor); (e) `deleteDevice` ganhou chamadores. Os itens abaixo foram ajustados a isso.
 
 ### Já cumprido
 
@@ -471,15 +479,22 @@ Levantamento feito ao arquivar o guia, contra o código deste repositório.
 
 ### Ainda NÃO cumprido — não ligar escrita antes de resolver
 
-1. **O bloqueio da régua grava no lugar errado.** `modules/dunning/dunning.routes.ts` chama
-   `safeUpdateDeviceAttrs(id, { disabled: true })`, e esse método mescla o que recebe dentro de
+1. **O bloqueio da régua grava no lugar errado — AINDA VALE em 16/09/2026.** `modules/dunning/dunning.bloqueio.ts` chama
+   `safeUpdateDeviceAttrs(id, { disabled: suspender })`, e esse método mescla o que recebe dentro de
    `attributes`. O resultado é `attributes.disabled`, não a coluna nativa `disabled` — a armadilha 6
    deste guia. A plataforma responde 200 e **nada é bloqueado**. Além disso, a §6.2 diz que bloqueio
    de cobrança é `disabled` no **usuário**, não no device.
 2. **`id` do corpo não é validado contra o da URL** (armadilha 2). `updateDevice` monta
    `{ ...data, id: Number(deviceId) }`, o que na prática usa o id da URL — mas não há guarda que
    recuse divergência declarada pelo chamador.
-3. **Sem disjuntor de volume**, sem modo de simulação e sem fila serializada para escrita.
+3. **Sem disjuntor de volume** que interrompa o lote (o vigia só alerta, depois). Modo de simulação existe
+   na régua (`dry_run`) e a repetição de escrita falha é serializada pelo job `fila-plataforma`; a trava
+   global `TRACKING_SOMENTE_LEITURA` cobre o caso "não escrever nada".
 4. **`photo` não normalizado** em `createUser` (armadilha 3).
-5. **`deleteDevice` existe no cliente** (`traccar-service.ts`) sem nenhum chamador no backend Node.
-   Código morto que a §3.2 pede para não existir em rotina.
+5. **`deleteDevice` agora tem chamadores** — `modules/vehicles/vehicles.service.ts` (exclusão de veículo
+   pela tela, ação manual de um registro) e `workers/fila-plataforma.ts` (repete a exclusão que falhou por
+   queda). A §3.2 proíbe `DELETE` em rotina automática: o repique no job é automático, ainda que só
+   repita uma exclusão pedida por humano. Conferir contra a política antes de ligar escrita.
+6. **`enableUser`/`disableUser` mandam PUT parcial** (`{ id, disabled }`) em `traccar-service.ts` —
+   exatamente a substituição total da §1, que zeraria o usuário. Hoje **não têm chamador** no backend;
+   não usar sem trocar por GET-merge-PUT.

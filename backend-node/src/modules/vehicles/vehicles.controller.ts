@@ -104,6 +104,11 @@ export const update: RequestHandler = async (req, res, next) => {
 export const destroy: RequestHandler = async (req, res, next) => {
   try {
     const { action } = destroyQuerySchema.parse(req.query)
+    // Excluir de vez (e da plataforma de rastreamento) nao tem volta: so admin.
+    // O supervisor segue podendo inativar, que e o que a operacao pede.
+    if (action !== 'inativar' && req.auth?.perfil !== 'admin') {
+      throw errors.forbidden('Somente o administrador exclui veiculo definitivamente.')
+    }
     const msg = await svc.destroy(Number(req.params.id), tid(req), action)
     success(res, null, msg)
   } catch (err) { next(err) }

@@ -84,9 +84,12 @@ fornecedoresRouter.put('/fornecedores/:id', async (req, res, next) => {
 
 fornecedoresRouter.delete('/fornecedores/:id', async (req, res, next) => {
   try {
-    await prisma.fornecedores.deleteMany({
+    const removidos = await prisma.fornecedores.deleteMany({
       where: { id: BigInt(Number(req.params.id)), tenant_id: BigInt(tid(req)) },
     })
+    // 404 quando nada foi apagado: id inexistente OU de outra empresa, com a
+    // mesma resposta. Antes devolvia 200 "removido" sem ter removido nada.
+    if (removidos.count === 0) throw errors.notFound('Registro nao encontrado.')
     success(res, null, 'Fornecedor removido.')
   } catch (e) { next(e) }
 })

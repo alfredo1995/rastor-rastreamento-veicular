@@ -93,7 +93,9 @@ const APLICAR = z.object({
 reajusteRouter.post('/reajustes/aplicar', async (req, res, next) => {
   try {
     const body = APLICAR.parse(req.body)
-    const usuarioId = (req as { user?: { id?: number } }).user?.id
+    // `req.auth`, e nao `req.user`: o middleware so preenche o primeiro, e o
+    // reajuste era gravado sem autor.
+    const usuarioId = req.auth?.userId
     const r = await aplicarReajuste(tid(req), body.vehicle_ids, {
       ...(body.indice ? { indice: body.indice } : {}),
       ...(usuarioId ? { usuarioId } : {}),
@@ -132,19 +134,28 @@ reajusteRouter.post('/indices', async (req, res, next) => {
     const agora = new Date()
     const competencia = new Date(`${body.competencia}-01T00:00:00Z`)
 
-    // Atualiza em vez de recusar: o IBGE revisa numero divulgado, e a serie
-    // tem de poder acompanhar. O historico de quem ja foi reajustado nao muda
-    // — `reajustes` guarda o acumulado que foi usado no dia.
-    const linha = await prisma.indices_economicos.upsert({
+    // So ACRESCENTA mes que falta — nunca sobrescreve.
+    //
+    // `indices_economicos` nao tem `tenant_id`: a serie e UMA para todas as
+    // empresas, e e dela que `/reajustes/preview` e `/reajustes/aplicar` de
+    // cada empresa tiram o percentual. Ate 16/09/2026 esta rota fazia upsert,
+    // e o admin ou o financeiro de QUALQUER empresa podia trocar a variacao de
+    // um mes ja publicado — inflando o reajuste proposto a todas as outras.
+    //
+    // Correcao do IBGE continua entrando: `importarIpca` (agendador) faz o
+    // upsert com a fonte oficial e sobrescreve inclusive o que foi digitado
+    // aqui. O que a tela nao pode mais e reescrever o que ja esta na serie.
+    const existente = await prisma.indices_economicos.findUnique({
       where: { indice_competencia: { indice: body.indice, competencia } },
-      update: {
-        variacao_pct: body.variacao_pct,
-        ...(body.fonte ? { fonte: body.fonte } : {}),
-        updated_at: agora,
-      },
-      create: {
+      select: { id: true },
+    })
+    if (existente) {
+      throw errors.conflict('Esse mes ja esta na serie. A serie e compartilhada e corrigida pela importacao do IBGE; nao pode ser alterada por aqui.')
+    }
+    const linha = await prisma.indices_economicos.create({
+      data: {
         indice: body.indice, competencia, variacao_pct: body.variacao_pct,
-        ...(body.fonte ? { fonte: body.fonte } : {}),
+        fonte: `informado pela empresa ${tid(req)}${body.fonte ? ': ' + body.fonte : ''}`.slice(0, 255),
         created_at: agora, updated_at: agora,
       },
     })

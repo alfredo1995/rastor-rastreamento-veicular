@@ -11,6 +11,9 @@
 > | `docker/mariadb/seeds/` **foi apagado** em 31/08/2026, com o `run-seeds.sh` | `backend-node/prisma/seed-*.mjs` |
 > | O banco de produção é **PostgreSQL** desde 19/08; os comandos aqui falam com `rastor-db` (MariaDB) | `CLAUDE.md`, seção "Banco e infra" |
 > | DDL não se aplica mais a mão: há schema, deltas e migrador | `deploy/vps/RUNBOOK.md` e `docs/ORIENTACAO.md` §2.4 |
+> | O serviço `postgres` do compose **não está mais atrás de profile** (seção 8): sobe com `docker compose up -d`, e a `api` depende dos dois bancos saudáveis. São 4 containers (`rastor-api`, `rastor-web`, `rastor-pg`, `rastor-db`) | `docker-compose.yml` |
+> | A produção roda na VPS `169.58.49.81` (`tec.trackmax.com.br`), com `DB_PORT_HOST=3307` / `PG_PORT_HOST=5433` porque o host tem MariaDB nativo | `docs/09-INFRAESTRUTURA-DEPLOY.md` |
+> | Os schemas Prisma têm hoje 81 modelos, não 61 (seção 8) | `backend-node/prisma/schema.postgres.prisma` |
 >
 > O que os dois `.sql` da seção 2.2 criavam — `sms_queue`, as colunas do gate
 > Asaas e o índice `uniq_provider_payment` — está declarado nos dois

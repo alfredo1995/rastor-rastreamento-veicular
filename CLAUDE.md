@@ -1,4 +1,19 @@
-# RASTOR V6.2 - ERP SaaS Multi-Tenant para Rastreamento Veicular
+# RASTOR V6.8 - ERP SaaS Multi-Tenant para Rastreamento Veicular
+
+> **Estado conferido contra o codigo em 16/09/2026** (secoes de estado atual,
+> do topo ate "Convencoes de Codigo"). O "Historico de Versoes" abaixo e
+> registro do que foi dito em cada entrega e NAO foi reescrito — quando ele
+> discordar das secoes de cima, valem as de cima. Inventario exaustivo (374
+> endpoints, 81 tabelas, integracoes, jobs, infra): `docs/arquitetura/arquitetura-rastor.json`.
+> Relatorio da conferencia: `docs/VALIDACAO-DOCUMENTACAO-2026-09-16.md`.
+>
+> **Codigo x producao em 16/09/2026:** as secoes abaixo descrevem o CODIGO da
+> pasta de trabalho. Varias correcoes daquele dia (webhook do bot por empresa
+> com token, token nos eventos `INVOICE_*` do Asaas, isolamento multi-tenant,
+> backup externo cifrado) ainda **nao estavam no Git nem em producao**, que
+> seguia no commit `349b3ad`. Antes de afirmar que algo "ja esta no ar", confira
+> `codigo.commit` em `https://painel.rastor.com.br/api/health`. Relatorios:
+> `docs/REVISAO-ALTERACOES-2026-09-16.md`, `docs/SEGURANCA-MULTITENANT-2026-09-16.md`.
 
 ## O que e este sistema
 
@@ -34,7 +49,8 @@ rastreador→veiculo) e problema do RASTOR: a plataforma nunca soube dele.
 
 ### Onde esta hoje
 
-Producao em **painel.rastor.com.br**, com duas empresas:
+Producao em **painel.rastor.com.br**, com cinco empresas (dado de producao,
+levantado em 28/08/2026 — nao verificavel no codigo; contagens envelhecem):
 
 | Tenant | Empresa | Modo | Escala |
 |---|---|---|---|
@@ -58,7 +74,8 @@ CERTA — o login era o da RASTOR Demo, que e manual mesmo.
 ### Repositorio irmao
 
 `alfredo1995/rastor-vigia-externo` (privado) — vigilancia externa do painel,
-a cada 30 min, no GitHub Actions. Existe porque os dois vigias deste
+a cada 30 min, no GitHub Actions (outro repositorio: nao verificavel a partir
+deste codigo). Existe porque os dois vigias deste
 repositorio rodam DENTRO da VPS: se ela cair, caem junto e o silencio parece
 saude. Ver `memory/SESSAO.md`.
 
@@ -74,318 +91,281 @@ prejuizo concreto que a linha esta impedindo.
 
 ## Stack Tecnologica
 
-**Backend Node (em producao desde 2026-05-08):**
-- Node 22 LTS + TypeScript 5.7 strict + Express 5 + Prisma 5
-- Auth: JWT HS256 + bcrypt cost 12 (compat com PHP)
-- Crypto: AES-256-CBC (compat bit-a-bit com PHP via prefixo `ENC:`)
-- HTTP Client: undici
-- Testing: Vitest
+**Backend Node (`backend-node/`, em producao desde 2026-05-08):**
+- Node >=22.19 + TypeScript 5.7 strict (ESM) + Express 5 + Prisma 5.22 + zod
+- Auth: JWT HS256 (`jose`) + bcrypt cost 12 (compat com PHP) + 2FA TOTP opcional (`/api/auth/2fa`)
+- Crypto: AES-256-CBC (compat bit-a-bit com PHP via prefixo `ENC:`) para `.env` e credenciais de integracao
+- HTTP Client: undici (`services/http-client.ts`, sempre `Accept: application/json`, trava de destino interno em `services/destino-permitido.ts`)
+- Logs: pino/pino-http; erros opcionais no Sentry (`SENTRY_DSN`, vazio = inerte)
+- Testing: Vitest 4 contra banco real (CI: PostgreSQL 16)
+- `GET /api/health` devolve `version: '6.0.0-node'` FIXO; a versao real sai de `codigo.commit` (arquivo `backend-node/COMMIT`, preenchido pelo `git archive`)
 
 **Backend PHP (legado, NAO esta mais em producao):**
-- PHP 8.1.33 puro (sem framework, sem Composer). Codigo em `api/`.
+- PHP 8.1.33 puro (sem framework, sem Composer). Codigo em `api/` (41 controllers, 16 models).
 - **Nada ali roda.** Conferido em 21/08/2026: `index.php` no cPanel devolve
   404, a pasta tem UM commit em toda a historia (a copia inicial) e nenhum
-  arquivo do Node ou do frontend a executa. A linha anterior desta secao dizia
-  "ainda no cPanel", e isso deixou de ser verdade em algum momento sem ninguem
-  atualizar.
+  arquivo do Node ou do frontend a executa. O nginx do container nega `*.php`.
 - **Fica no repositorio de proposito**, como especificacao executavel: os
   comentarios de `core/crypto.ts`, `core/jwt.ts` e `dashboard.service.ts`
   apontam para ele, e em 21/08 ainda havia dado `ENC:` em producao cifrado
   pelo esquema definido la. Ver `api/LEIA-ME.md` para as condicoes de apagar.
+- O WAF do `.htaccess` e o scanner `Core\Security::scanRequest` do PHP **nao
+  foram portados** para o Node: hoje so ha rate limit por rota (tabela
+  `rate_limits`, fail-open se o banco falhar).
 
-**Frontend Web (PWA):**
-- React 19 + Vite 7 + Cupertino (iOS) Design - pills/capsules iPhone-style
-- baseURL `/api`, BrowserRouter sem basename (deploy em painel.rastor.com.br)
-- PWA standalone: manifest, service worker offline, apple-touch-icon, safe-area insets
+**Frontend Web (`frontend/`, build em `public/`):**
+- React 19 + Vite 7 + react-router 7 + axios + leaflet, em JSX (sem TypeScript, sem lib de UI)
+- Design Cupertino (iOS) proprio em `src/styles/cupertino.css` (~2.700 linhas, claro/escuro)
+- baseURL `/api`, BrowserRouter sem basename, `vite.config.js` com `base: '/'`
+- 64 paginas em `src/pages/`, 69 rotas em `App.jsx` (7 publicas em `/portal/*` + `/login`)
+- Controle de acesso por perfil e so no backend: o web esconde menu, nao guarda rota
+- **PWA sem offline:** `public/manifest.json` + icones continuam (instalavel), mas
+  `public/sw.js` e um KILL SWITCH que se desregistra e apaga caches, e
+  `main.jsx` desregistra qualquer service worker a cada carga (desde 09/05/2026)
 - Mobile-ready: drawer com overlay+blur, touch targets >=44pt, tabelas scroll horizontal sticky, modais sheet fullscreen
 
-**Mobile App (React Native):**
-- Pasta `mobile/` com Expo SDK 54 + RN 0.81 + TypeScript
+**Mobile App (`mobile/`, React Native — NAO publicado nas lojas):**
+- Expo SDK 54 + RN 0.81 + TypeScript 5.9
 - React Navigation Drawer + native-stack + AsyncStorage + axios
-- Mesma API (`painel.rastor.com.br/api`) e JWT do web
-- Bundle id `com.trackmax.rastor` para iOS/Android
-- 30+ telas portadas usando `<ListScreen>` generico (componentes-base em `mobile/src/components/`)
-- Drawer com secoes coloridas iguais ao painel web
-- **Como adicionar nova tela:** ver `memory/mobile_padrao_porte.md` (3 passos: api factory + ListScreen one-liner + registro no drawer)
-- Detalhes em `memory/mobile_react_native.md`
+- Mesma API (`https://painel.rastor.com.br/api`, em `app.json > extra.apiBaseUrl`) e JWT do web
+- Bundle id / package `com.trackmax.rastor`, versao 1.0.0
+- Telas: 6 proprias em `screens/` (Login, Dashboard, Reports, Fechamentos,
+  InstallerHome, InstallerOSDetail), 26 listagens `<ListScreen>` em `screens/listings.tsx`
+  e 10 placeholders em `screens/placeholders.tsx`
+- Defasado em relacao ao web (mapa de 16/09/2026: faltam ~20 modulos, sem refresh de token);
+  publicacao adiada — ver `mobile/PUBLICACAO.md`
+- **Como adicionar nova tela:** ver `memory/mobile_padrao_porte.md`
+
+**Site institucional (`site/`):** HTML estatico + `enviar-lead.php`, em
+hospedagem cPanel separada (rastor.com.br). Ver `site/README.md`.
 
 **Banco e infra:**
 - **PostgreSQL 16 e o banco de producao desde 19/08/2026** (container `rastor-pg`).
   Quem manda e `DB_PROVIDER` no `.env`: `postgres` (atual) ou `mysql`.
+  **Atencao:** o default no codigo (`config/env.ts`) e no `docker-compose.yml`
+  continua `mysql` — um `.env` sem `DB_PROVIDER` sobe no MariaDB legado em silencio.
+  `deploy/vps/gen-secrets.sh` grava `DB_PROVIDER=postgres`.
 - MariaDB 10.11 (container `rastor-db`) segue de pe, populado, como plano de
   volta — trocar `DB_PROVIDER` para `mysql` e recriar a api desfaz o corte sem
   deploy. Ele NAO recebe mais escrita: nao leia dado de la achando que e atual.
 - Os dois schemas do Prisma sao gerados na imagem: `prisma/schema.prisma`
-  (MariaDB) e `prisma/schema.postgres.prisma`. Mudanca de banco vai nos DOIS.
-- Docker Compose (`rastor-pg` + `rastor-db` + `rastor-api` + `rastor-web`)
-- VPS Ubuntu 24.04 `169.58.49.81` (desde 14/08/2026; compartilhada com outros sites do host)
-- Nginx do host faz SSL (Let's Encrypt) e proxy 443 -> `127.0.0.1:8080` do container
+  (MariaDB) e `prisma/schema.postgres.prisma`, mantidos a mao em paralelo
+  (81 models cada). Mudanca de banco vai nos DOIS. Sem `prisma migrate`:
+  estrutura por `prisma db push` + deltas SQL em `prisma/sql/` aplicados por
+  `prisma/migrar.mjs` (`npm run db:migrar`, controle em `schema_migrations`,
+  lista oficial em `prisma/sql/.manifesto`).
+- Docker Compose com 4 containers: `rastor-pg` + `rastor-db` + `rastor-api` + `rastor-web` (nginx:alpine)
+- VPS Ubuntu 24.04 `169.58.49.81` (`tec.trackmax.com.br`), compartilhada com os
+  sistemas PHP TrackMax/TAGMAX do host. A VPS antiga `161.97.163.168` nao e mais usada.
+- Nginx do host faz SSL (Let's Encrypt) e proxy 443 -> `127.0.0.1:8080` do `rastor-web`,
+  que serve `public/` e faz proxy `/api/` -> `api:3000`
+- Sem Redis/filas externas: filas sao tabelas (`whatsapp_queue`, `sms_queue`, `fila_de_sincronizacao`)
+
+**Jobs (agendador dentro do processo da API, `src/workers/agendador.ts`, sem lock
+distribuido — nao escalar a API para 2+ replicas):**
+
+| job | variavel | default no codigo | producao (levantamento 16/09/2026, nao verificavel no codigo) |
+|---|---|---|---|
+| fila-whatsapp | `WORKER_FILA_WHATSAPP` | ligado, 30s | desligado |
+| sync-posicoes | `WORKER_SYNC_POSICOES` | ligado, 120s | desligado |
+| sync-eventos | `WORKER_SYNC_EVENTOS` | ligado, 900s | desligado |
+| fila-plataforma | `WORKER_FILA_PLATAFORMA` | ligado, 120s | **ligado** |
+| vigia (checagens de invariantes -> Telegram + e-mail) | `WORKER_VIGIA` | ligado, 600s | **ligado** |
+| sync-cadastros | `WORKER_SYNC_CADASTROS` | desligado, 04:00 | desligado |
+| conferir-cobrancas | `WORKER_CONFERIR_COBRANCAS` | ligado, 07:00 | **ligado** |
+| emitir-cobrancas | `FATURAS_EMITEM_COBRANCA` | desligado, 07:30 | desligado |
+| ipca (IBGE) | `WORKER_IPCA` | ligado, 08:00 | **ligado** |
+| regua-cobranca | `WORKER_REGUA_COBRANCA` | desligado, 09:00 | desligado |
+| faturas-recorrentes | `WORKER_FATURAS_RECORRENTES` | desligado, 06:00 | desligado |
+| retencao-de-dados | `WORKER_RETENCAO` | ligado, 03:00 | **ligado** |
+
+Cron do HOST (`scripts/cron.d-rastor` -> `/etc/cron.d/rastor`, instalado a mao):
+backup `15 3 * * *`, teste de restauracao `40 3 * * 0`, `vigia.sh` a cada 5 min.
+**Roda no relogio do host** (hoje CEST): `CRON_TZ` nao e suportado pelo cron do
+Ubuntu e nunca funcionou.
+
+**Integracoes externas** (credenciais por empresa em `tenant_integrations`, cifradas `ENC:`):
+Traccar/TrackMax (rastreamento), Asaas (cobranca + NFS-e), Efi, Cora, Banco Inter,
+Mercado Pago, PayTrackMax (webhook legado), CaptureServices (NFS-e SOAP), ZapMax
+Brasil e WPPConnect (WhatsApp; `wppconnect` e o padrao quando a integracao nao indica), SMS TrackMax, SMTP por empresa, wdapi2 (placas,
+`PLATE_API_TOKEN`), IBGE SIDRA (IPCA), Telegram e SMTP da operacao (vigia), Sentry.
+Detalhe em `docs/08-INTEGRACOES.md` e no JSON de arquitetura.
 
 ## Deploy producao
 
 - **URL:** https://painel.rastor.com.br
+- **Passo a passo oficial:** `deploy/vps/RUNBOOK.md` (instalar, atualizar, backup,
+  restauracao, rollback, troca PG<->MariaDB, migrar de servidor)
 - **Detalhes operacionais:** ver `memory/vps_acesso.md` (servidor ATUAL) e
-  `memory/deploy_vps_2026_05_08.md` (historico do primeiro deploy)
+  `memory/deploy_vps_2026_05_08.md` (historico do primeiro deploy, na VPS antiga)
 - **Codigo nao chega por git pull:** `git archive HEAD | ssh rastor-tec "tar -x -C /opt/rastor"`,
-  depois `docker compose up -d --build api` — o container roda o codigo da imagem.
+  depois `./deploy/vps/deploy.sh` no servidor (compose up --build, `prisma db push`, deltas,
+  seed base) ou so `docker compose up -d --build api` — o container roda o codigo da imagem.
+  `tar -x` nao apaga arquivo removido do repositorio; o `deploy.sh` so faxina
+  deltas SQL fora do manifesto e bundles antigos de `public/assets`.
+- **Frontend:** `public/` (build do Vite) e versionado e montado read-only no
+  `rastor-web` — entra no ar ao extrair, sem rebuild.
 - **Stack viva em:** `/opt/rastor` na VPS
 - **Subir:** `cd /opt/rastor && docker compose up -d`
 - **Logs:** `docker compose logs -f api`
+- **Backup:** `scripts/backup-banco.sh` (dump em `/opt/rastor/backups`, 14 dias).
+  Copia fora da VPS so cifrada com GPG: `BACKUP_REMOTO_CIFRADO` + `BACKUP_CHAVE_ARQUIVO`;
+  a variavel antiga `BACKUP_REMOTO` (dump em claro) agora e recusada.
+- **CI:** `.github/workflows/ci.yml` (backend em Postgres: tsc, lint, Vitest;
+  frontend: build; mobile: tsc; npm audit). Nao ha deploy automatico.
 
 ## Estrutura do Projeto
 ```
 rastor-v1/
-├── api/                               # Backend PHP Puro
-│   ├── index.php                      # Entry point + definicao de rotas
-│   ├── autoload.php                   # PSR-4 autoloader proprio
-│   ├── .htaccess                      # Rewrite para index.php
-│   ├── test.html                      # Painel de testes da API
-│   ├── config/
-│   │   ├── app.php                    # JWT, CORS, configs gerais
-│   │   └── database.php              # Credenciais PDO
-│   ├── core/                          # Framework proprio (12 classes)
-│   │   ├── Auth.php                   # Estado usuario autenticado (static)
-│   │   ├── Crypto.php                 # AES-256-CBC encrypt/decrypt (ENC: prefix)
-│   │   ├── Database.php               # PDO Singleton
-│   │   ├── Debug.php                  # Debug F12 (queries, timeline, memory)
-│   │   ├── Env.php                    # Parser .env + auto-decrypt ENC: values
-│   │   ├── JWT.php                    # HS256 encode/decode/refresh
-│   │   ├── Model.php                  # ORM base: CRUD, paginate, tenant scope
-│   │   ├── Request.php                # HTTP Request (body, query, headers, bearer)
-│   │   ├── Response.php               # JSON responses + debug injection
-│   │   ├── Router.php                 # REST router: groups, middleware, closures
-│   │   ├── Security.php               # Rate limiting + injection scanner + WAF
-│   │   └── Validator.php              # Validacao (required, email, unique, exists...)
-│   ├── migrations.php                  # Sistema de migrations via browser
-│   ├── controllers/                   # 40 Controllers REST
-│   │   ├── AuthController.php         # login (rate limited), logout, refresh, me
-│   │   ├── TenantController.php       # CRUD tenants + stats + modo_operacao/api
-│   │   ├── PlatformPlanController.php # CRUD planos plataforma (super_admin)
-│   │   ├── BulkImportController.php   # Importacao em lote via planilha (super_admin)
-│   │   ├── DashboardController.php    # 18 KPIs + uso veiculos/plano
-│   │   ├── UserController.php         # CRUD + bcrypt + email unique
-│   │   ├── ClientController.php       # CRUD + payments/history/tickets/notes/vehicles/inactivate/reactivate/check-duplicate
-│   │   ├── VehicleController.php      # CRUD + client JOIN + limite plano + delete 3 opcoes
-│   │   ├── DeviceController.php       # CRUD + assign()
-│   │   ├── ServiceOrderController.php # CRUD + finish/cancel + items/checklist/photos
-│   │   ├── InvoiceController.php      # CRUD + markAsPaid + calculate + overdue + Asaas
-│   │   ├── ExpenseController.php      # CRUD contas a pagar (7 categorias)
-│   │   ├── CashflowController.php     # Fluxo de caixa consolidado
-│   │   ├── PlanController.php         # CRUD
-│   │   ├── SellerController.php       # CRUD + ranking + commissions + pay
-│   │   ├── InstallerController.php    # CRUD
-│   │   ├── InstallationPointController.php # CRUD pontos de instalacao
-│   │   ├── ContractController.php     # CRUD templates + generate + sign + WhatsApp
-│   │   ├── SupportTicketController.php # CRUD + reply + close
-│   │   ├── NotificationController.php # CRUD + unreadCount
-│   │   ├── ChipController.php         # CRUD chips de operadora
-│   │   ├── DeviceModelController.php  # CRUD modelos de rastreador
-│   │   ├── FornecedorController.php   # CRUD fornecedores de rastreadores
-│   │   ├── ApnController.php          # CRUD APNs (Access Point Name)
-│   │   ├── OperadoraController.php    # CRUD operadoras de telefonia
-│   │   ├── PacoteMbController.php     # CRUD pacotes de dados MB
-│   │   ├── TecnologiaController.php   # CRUD tecnologias de rastreamento
-│   │   ├── TrackingController.php     # positions, events, history, command
-│   │   ├── GeofenceController.php     # CRUD cercas virtuais + veiculos
-│   │   ├── ReportController.php       # financial, sellers, installations, clients
-│   │   ├── AutomationController.php   # bloqueio, faturas, WhatsApp notifications
-│   │   ├── WhatsAppController.php     # status, qrcode, send, history
-│   │   ├── BotController.php          # Webhook + respostas automaticas
-│   │   ├── PlateController.php        # Consulta placas via wdapi2 + cache
-│   │   ├── SyncController.php         # Sincronizacao com plataforma (Traccar/TrackMax)
-│   │   ├── VehicleAssemblyController.php # Montar Veiculo (device+chip+vehicle)
-│   │   ├── MigrationController.php    # Migracao de dados de plataformas
-│   │   ├── TenantSettingsController.php   # Config do tenant (multa, juros, pix, bot)
-│   │   ├── TenantIntegrationsController.php # CRUD integracoes + test
-│   │   └── WebhookController.php      # Asaas/MercadoPago/PayTrackMax
-│   ├── middleware/                    # 3 Middlewares
-│   │   ├── AuthMiddleware.php         # JWT + user load + super_admin support
-│   │   ├── TenantMiddleware.php       # Tenant check + super_admin bypass
-│   │   └── ProfileMiddleware.php      # Role-based access (profile:super_admin)
-│   ├── models/                        # 16 Models (extends Core\Model)
-│   │   ├── Tenant.php                 # multiTenant=false (+modo_operacao, api_*)
-│   │   ├── PlatformPlan.php           # multiTenant=false, planos por plataforma
-│   │   ├── User.php, Client.php, Vehicle.php, Device.php
-│   │   ├── DeviceAssignment.php, Plan.php, Seller.php
-│   │   ├── Installer.php, Invoice.php, ServiceOrder.php
-│   │   ├── Expense.php, SupportTicket.php, ContractTemplate.php
-│   │   └── Notification.php
-│   ├── services/                      # 4 Servicos externos
-│   │   ├── HttpClient.php             # cURL wrapper (Accept: application/json auto)
-│   │   ├── billing/AsaasService.php
-│   │   ├── tracking/TraccarService.php
-│   │   └── whatsapp/WhatsAppService.php
-│   └── sql/
-│       ├── rastor_v2_schema.sql       # Schema completo V2 (todas tabelas + seeder)
-│       ├── platform_plans.sql         # 12 planos pre-cadastrados
-│       ├── migration_v4.sql           # installation_points
-│       ├── migration_v5.sql           # geofences, contracts, position_history
-│       └── create_super_admin.sql     # SQL avulso para super admin
-├── frontend/                          # React + Vite
-│   ├── vite.config.js                 # base: /sistemas/rastor/rastor_v1/
+├── backend-node/                      # API em producao (Node + TS + Express + Prisma)
 │   ├── src/
-│   │   ├── main.jsx                   # Entry point + BrowserRouter
-│   │   ├── App.jsx                    # Routes + PrivateRoute + SmartDashboard
-│   │   ├── styles/cupertino.css       # Design system iOS (700+ lines)
-│   │   ├── services/api.js            # Axios + JWT interceptors
-│   │   ├── contexts/AuthContext.jsx   # Auth state (login/logout/localStorage)
-│   │   ├── hooks/useCrud.js           # Reusable CRUD hook
-│   │   ├── components/
-│   │   │   ├── Layout.jsx             # Sidebar + Topbar + Outlet
-│   │   │   ├── Sidebar.jsx            # Condicional: admin vs tenant menu
-│   │   │   ├── Topbar.jsx             # Glass-effect topbar
-│   │   │   └── CrudPage.jsx           # Reusable CRUD page component
-│   │   └── pages/                     # 30+ paginas
-│   │       ├── Login.jsx
-│   │       ├── Dashboard.jsx          # 8 KPIs + barra uso veiculos/plano
-│   │       ├── AdminDashboard.jsx     # 5 KPIs plataforma (super_admin)
-│   │       ├── Tenants.jsx            # CRUD empresas + modo manual/api
-│   │       ├── PlatformPlans.jsx      # CRUD planos por plataforma (super_admin)
-│   │       ├── BulkImport.jsx         # Migrar em lote via planilha (super_admin)
-│   │       ├── Vehicles.jsx           # CRUD + consulta placa + delete 3 opcoes + reativar
-│   │       ├── VehicleAssembly.jsx    # Montar veiculo (device+chip+vehicle)
-│   │       ├── Sync.jsx               # Sincronizacao com plataforma
-│   │       ├── Clients.jsx             # CRUD customizado + duplicidade + inativar/reativar/excluir com motivo + ver veiculos + historico + cadastro ficticio
-│   │       ├── Devices.jsx, Chips.jsx, DeviceModels.jsx
-│   │       ├── Fornecedores.jsx, Apns.jsx, Operadoras.jsx, PacotesMb.jsx, Tecnologias.jsx
-│   │       ├── Plans.jsx, ServiceOrders.jsx, Invoices.jsx, Expenses.jsx
-│   │       ├── Cashflow.jsx, Sellers.jsx, Installers.jsx, Users.jsx
-│   │       ├── Tracking.jsx, Geofences.jsx, Contracts.jsx
-│   │       ├── WhatsApp.jsx, SupportTickets.jsx, Notifications.jsx
-│   │       ├── Reports.jsx, Automations.jsx, Settings.jsx
-│   │       ├── Integrations.jsx, InstallationPoints.jsx, Migration.jsx
-├── public/                            # Build output (Vite -> aqui)
-│   ├── index.html
-│   └── assets/                        # JS + CSS minificados
-├── .htaccess                          # HISTORICO — nginx nao le .htaccess. Ver o topo do arquivo.
-├── .env                               # APP_KEY + credenciais AES-256 criptografadas (ENC:)
-└── deploy/                            # ZIPs versionados
+│   │   ├── server.ts                  # Boot: Sentry, banco, agendador, listen :3000
+│   │   ├── app.ts                     # Monta os ~58 routers sob /api (publicos antes do auth)
+│   │   ├── config/                    # env.ts (zod), database.ts (escolhe client por DB_PROVIDER), dialeto.ts + testes-guarda do repo
+│   │   ├── core/                      # jwt, crypto (ENC:), response, security (rate limit), totp, senha, documento...
+│   │   ├── middleware/                # auth, tenant, profile, error, public-rate-limit, trilha-de-auditoria, motivo-da-acao
+│   │   ├── modules/<modulo>/          # <modulo>.routes.ts + controller/service + testes (58 modulos)
+│   │   ├── services/                  # http-client, billing/{asaas,efi,cora,inter,mercadopago}, fiscal, whatsapp, sms, email, tracking
+│   │   ├── workers/                   # agendador + jobs (ver tabela acima) + checagens do vigia
+│   │   └── observabilidade/           # sentry, telegram, email de alerta, atos_do_sistema
+│   ├── prisma/                        # schema.prisma (MariaDB) + schema.postgres.prisma, sql/ (deltas), migrar.mjs, seeds, dicionario-de-dados.mjs
+│   ├── scripts/                       # criar-empresas-de-teste, aceites, simulacoes (so contra sandbox)
+│   ├── tools/                         # migrar-dados-para-postgres, loadtest, analyze-code...
+│   ├── COMMIT                         # $Format$ preenchido pelo git archive (versao no /api/health)
+│   └── Dockerfile                     # node:22-alpine multi-stage, usuario nao-root
+├── frontend/                          # React 19 + Vite 7 (build -> ../public)
+│   └── src/
+│       ├── main.jsx                   # BrowserRouter + AuthProvider; desregistra service workers
+│       ├── App.jsx                    # 69 rotas + PrivateRoute + SmartDashboard
+│       ├── styles/cupertino.css       # Design system iOS
+│       ├── services/api.js            # Axios /api + Bearer + refresh single-flight + carregarTodos()
+│       ├── contexts/AuthContext.jsx   # login, login/2fa, logout (localStorage rastor_token/rastor_user)
+│       ├── hooks/useCrud.js
+│       ├── components/                # Layout, Sidebar, Topbar, CrudPage, GatewayDeCobranca, GerarContrato, MapaDispositivos...
+│       └── pages/                     # 64 paginas
+├── public/                            # Build do Vite (versionado) + manifest.json + sw.js (kill switch) + icones
+├── mobile/                            # Expo + React Native (nao publicado)
+├── site/                              # Site institucional rastor.com.br (cPanel separado)
+├── api/                               # Backend PHP LEGADO — nao roda; referencia de crypto/JWT (ver api/LEIA-ME.md)
+├── docker/                            # nginx/conf.d (rastor.conf + snippets/seguranca.conf), mariadb/init
+├── docker-compose.yml                 # rastor-db, rastor-pg, rastor-api, rastor-web
+├── deploy/vps/                        # bootstrap.sh, deploy.sh, gen-secrets.sh, RUNBOOK.md, modelos nginx/sshd
+├── deploy/                            # (legado) build_zip.ps1 + ZIPs do cPanel, nao versionados
+├── scripts/                           # scripts do HOST: backup-banco, testar-restauracao, vigia.sh, cron.d, logrotate.d
+├── docs/                              # documentacao (arquitetura/ = mapa verificado; DICIONARIO-DE-DADOS.md gerado)
+├── memory/                            # notas operacionais e de decisao (datadas)
+├── .github/                           # workflows/ci.yml + dependabot.yml
+└── .htaccess                          # HISTORICO — nginx nao le .htaccess. Ver o topo do arquivo.
 ```
 
-## API Endpoints (195+ rotas)
+## API Endpoints (374 endpoints em 58 modulos)
 
-### Publicas
-| Metodo | URI | Handler |
-|--------|-----|---------|
-| GET | /api/ | Info da API (version, status) |
-| POST | /api/auth/login | AuthController::login |
-| POST | /api/webhooks/payments | WebhookController::payments |
-| POST | /api/bot/webhook | BotController::webhook (WhatsApp bot) |
-| GET | /api/contracts/sign/:token | ContractController::signPage |
-| POST | /api/contracts/sign/:token | ContractController::sign |
+Tudo sob `/api`. A lista completa (metodo, caminho, perfis) esta em
+`docs/arquitetura/arquitetura-rastor.json` (`api.modulos`) — gerada do codigo em
+16/09/2026 com 373 endpoints, antes de `POST /api/bot/webhook/:tenantId` existir.
+A fonte da verdade e `backend-node/src/app.ts` + `src/modules/*/*.routes.ts`.
+Nao duplique a lista aqui: ela envelhece.
 
-### Super Admin (middleware: auth + profile:super_admin)
-| Base URI | Controller | Metodos |
-|----------|------------|---------|
-| /api/admin/stats | TenantController | GET stats |
-| /api/admin/tenants | TenantController | CRUD |
-| /api/admin/platform-plans | PlatformPlanController | CRUD |
-| /api/admin/bulk-import | BulkImportController | POST import |
+Por tipo de acesso: 306 por perfil, 31 super_admin, 12 so autenticados, 19 publicos, 6 do portal do cliente.
 
-### CRUD Resources (GET, POST, GET/:id, PUT/:id, DELETE/:id)
-| Base URI | Controller | Perfis | Extras |
-|----------|------------|--------|--------|
-| /api/users | UserController | admin | - |
-| /api/clients | ClientController | admin,financeiro,supervisor,vendedor | payments, history, tickets, notes, vehicles, check-duplicate, inactivate, reactivate |
-| /api/vehicles | VehicleController | admin,supervisor | limite plano, delete 3 acoes |
-| /api/devices | DeviceController | admin,supervisor | POST /{id}/assign |
-| /api/service-orders | ServiceOrderController | admin,supervisor,instalador | finish, cancel, items, checklist, photos |
-| /api/invoices | InvoiceController | admin,financeiro | pay, calculate, overdue, Asaas auto |
-| /api/expenses | ExpenseController | admin,financeiro | POST /{id}/pay |
-| /api/plans | PlanController | admin | - |
-| /api/sellers | SellerController | admin,supervisor,vendedor | ranking, commissions, pay |
-| /api/installers | InstallerController | admin,supervisor | - |
-| /api/installation-points | InstallationPointController | admin,supervisor | - |
-| /api/contracts | ContractController | admin | generate, signed, send-whatsapp |
-| /api/support-tickets | SupportTicketController | admin,suporte | reply, close |
-| /api/chips | ChipController | admin,supervisor | - |
-| /api/device-models | DeviceModelController | admin,supervisor | - |
-| /api/geofences | GeofenceController | admin,supervisor | vehicles add/remove |
-| /api/fornecedores | FornecedorController | admin,supervisor | - |
-| /api/apns | ApnController | admin,supervisor | JOIN operadora |
-| /api/operadoras | OperadoraController | admin,supervisor | - |
-| /api/pacotes-mb | PacoteMbController | admin,supervisor | JOIN operadora |
-| /api/tecnologias | TecnologiaController | admin,supervisor | - |
+### Publicas (sem login)
+| Metodo | URI | Autenticacao |
+|--------|-----|--------------|
+| GET | /api/, /api/health | nenhuma (`version` fixa `6.0.0-node`) |
+| GET | /api/health/vigia | header `x-vigia-token` = `VIGIA_TOKEN` (sem ele: 404) |
+| POST | /api/auth/login, /api/auth/login/2fa, /api/auth/refresh | rate limit por IP/e-mail |
+| POST | /api/webhooks/payments | token do webhook por empresa (`asaas-access-token` / `x-webhook-token`); vale para eventos `PAYMENT_*` **e** `INVOICE_*` (NFS-e) do Asaas desde 16/09/2026. `WEBHOOK_PAGAMENTO_SEM_TOKEN=true` aceitaria empresa sem token (default false) |
+| POST | /api/webhooks/cobranca/:gateway/:tenantId | Efi, Cora, Inter, Mercado Pago (reconsulta no gateway / HMAC no MP) |
+| POST | /api/bot/webhook/:tenantId | token por empresa: `tenant_integrations` tipo `whatsapp`, campo `api_secret`, via header `x-webhook-token` ou `?token=`; sem token cadastrado recusa |
+| POST | /api/bot/webhook | **desativado: responde 410** (endereco antigo, sem empresa nem token) |
+| GET/POST | /api/contracts/sign/:token (+ `/pdf`), GET /api/contracts/verificar/:impressao | token opaco do link |
+| GET/POST | /api/portal/nps/:token, /api/portal/indique/:code, GET /api/portal/fatura/:token | token opaco do link |
+| * | /api/portal/{auth,invoices,invoices/:id,invoices/:id/segunda-via,payments,subscription} | `X-Tenant-Token` (hash SHA-256) + `X-Client-Doc` |
 
-### Endpoints Especiais (admin)
-| Metodo | URI | Handler |
-|--------|-----|---------|
-| GET/PUT | /api/settings | TenantSettingsController (config tenant) |
-| CRUD+test | /api/integrations | TenantIntegrationsController |
-| GET/PUT | /api/bot/config | BotController (config bot) |
-| GET | /api/cashflow | CashflowController |
-| GET | /api/tracking/* | TrackingController (positions, history, events) |
-| POST | /api/tracking/command | TrackingController::sendCommand |
-| GET | /api/reports/* | ReportController (financial, sellers, installations, clients) |
-| GET | /api/whatsapp/* | WhatsAppController (status, qrcode, history) |
-| POST | /api/whatsapp/send | WhatsAppController::send |
-| POST | /api/automations/* | AutomationController (6 endpoints) |
-| GET | /api/notifications | NotificationController (CRUD + unreadCount) |
-| GET | /api/plates/lookup | PlateController (consulta placa + cache) |
-| GET | /api/plates/saldo | PlateController (saldo creditos API) |
-| GET/POST | /api/sync/* | SyncController (status, test, execute) |
-| GET/POST/DELETE | /api/vehicle-assembly/* | VehicleAssemblyController |
-| GET/POST | /api/migration/* | MigrationController (plataformas, test, read, execute) |
+### Super Admin (`/api/admin/*` inteiro exige super_admin)
+`/admin/stats`, `/admin/tenants` (CRUD + gerar token do portal etc.),
+`/admin/platform-plans`, `/admin/empresa/:id`, `/admin/precos`, `/admin/assinaturas`,
+`/admin/gateways`, `/admin/observabilidade/workers`, `/admin/bulk-import`.
+Tambem `/api/auditoria/*` e `/api/plates/saldo` aceitam super_admin.
+
+### Modulos autenticados (por perfil)
+agenda, apns, auditoria, automations, billing (`/billing/asaas`), bot (`/bot/config`),
+cashflow, chips, clients, cobrancas, contracts, dashboard, device-models, devices,
+dunning (regua), empresa, expenses, fiscal (NFS-e), fornecedores, geofences,
+installation-points, installers, integrations, invoices, leads, migration, notifications,
+nps, operadoras, pacotes-mb, payouts (fechamentos), plans, plates, privacidade (LGPD),
+reajuste (`/reajustes`, `/indices`), referrals, reports, sellers, service-orders,
+settings, sms, support-tickets, sync, tecnologias, tracking, users, vehicle-assembly,
+vehicles, whatsapp, e `/auth/me`, `/auth/logout`, `/auth/2fa/*`.
+
+Notas que ja enganaram:
+- **Nao existem no Node:** `POST /devices/:id/assign`, `/service-orders/:id/cancel`,
+  `/migration/test` e `/migration/read` (os reais sao `test-connection` e `read-tables`).
+- `GET /api/bot/config` devolve tambem `webhook_url` (endereco a cadastrar no provedor)
+  e `webhook_token_cadastrado` (booleano; o token nunca sai).
+- `requireTenant` deixa super_admin passar, mas `requireProfile` nao tem bypass:
+  super_admin recebe 403 nas rotas de empresa que nao o listam.
+- Paginacao: `per_page` default 20, maximo 1000 (`utils/pagination.ts`; acima disso 422).
 
 ## Perfis de Usuario
 - `super_admin` - Gestao da plataforma, CRUD tenants (tenant_id=NULL)
 - `admin` - Acesso total dentro do tenant
 - `financeiro` - Contas a receber/pagar
 - `supervisor` - Acompanhamento vendas/instalacoes
-- `vendedor` - Cadastro clientes, comissoes
-- `instalador` - Ordens de servico
+- `vendedor` - Cadastro clientes, comissoes (hoje tambem pode criar/editar/excluir vendedores)
+- `instalador` - Ordens de servico e agenda de campo
 - `suporte` - Tickets de suporte
 
-## Banco de Dados (80 tabelas, 1.066 colunas)
+## Banco de Dados (81 tabelas)
 
-**O mapa completo e `docs/DICIONARIO-DE-DADOS.md`, e ele e GERADO** dos schemas
-Prisma (`npm run docs:dicionario`). Ele traz, por coluna, o tipo, se aceita
+**O mapa completo e `docs/DICIONARIO-DE-DADOS.md`, e ele e GERADO** do schema
+Prisma de producao (`node backend-node/prisma/dicionario-de-dados.mjs`, ou
+`npm run docs:dicionario`). Ele traz, por coluna, o tipo, se aceita
 nulo, o comentario `///` que explica por que a coluna existe, e a
 **sensibilidade** — quais nao podem sair num relatorio ou num print.
+Numero de colunas: consulte o cabecalho do dicionario (nao repita aqui).
 
 A lista abaixo e um indice por assunto, e envelhece: quando ela discordar do
 dicionario, quem esta certo e o dicionario, porque ele nao consegue descrever
 tabela que o schema nao tem. Foi assim que `technical_history` ficou aqui da
-v3.0 ate 27/08/2026 sem nunca ter existido.
+v3.0 ate 27/08/2026 sem nunca ter existido — e, ate 16/09/2026, tambem
+`user_permissions`, `user_sessions`, `client_contacts`, `vehicle_documents`,
+`sms_templates`, `billing_providers`, `audit_logs`, `api_logs` e `files`, que
+vinham do schema PHP e nao existem no Prisma.
 
-- Schema: `api/sql/rastor_v2_schema.sql`
-- **Multi-Tenant:** tenants (modo_operacao, api_*), tenant_settings, tenant_integrations
-- **Usuarios:** users (tenant_id nullable), user_permissions, user_sessions
-- **CRM:** clients (id_externo, usuario_plataforma, tipo_cadastro), client_contacts, client_notes, client_status_history (motivo_tipo), client_leads
-- **Planos Plataforma:** platform_plans (plataforma, nome, max_veiculos, valor, valor_por_veiculo)
-- **Veiculos:** vehicles (ano_fabricacao, ano_modelo, tipo_veiculo, combustivel, municipio, uf), vehicle_documents
-- **Dispositivos/Rastreadores:** device_models, devices, chips, device_assignments, fornecedores, apns, operadoras, pacotes_mb, tecnologias
-- **Rastreamento:** tracking_accounts, tracking_devices, last_positions, tracking_events, tracking_commands, sms_templates
-- **Tecnico:** plans, plan_vehicle, installers, service_orders, service_order_items,
-  service_order_photos, service_order_checklists
-  - `technical_history` **nao existe** — estava listada aqui desde a v3.0 e nunca
-    foi criada, nem no schema nem no banco (conferido em 27/08/2026 nos dois).
-    O historico de troca de rastreador, chip e veiculo vive em
+- Schema: `backend-node/prisma/schema.postgres.prisma` (producao) e `schema.prisma` (MariaDB). `api/sql/rastor_v2_schema.sql` e so do PHP legado.
+- **Plataforma/Multi-Tenant:** tenants (modo_operacao, api_*), tenant_settings, tenant_parametros, tenant_integrations, platform_plans, catalogo_pacotes, tenant_assinaturas, consumo_eventos
+- **Usuarios/Auth:** users (tenant_id nullable), totp_codigos_de_resgate, rate_limits
+- **CRM/Vendas:** clients, client_status_history, client_leads, client_notes, sellers, seller_sales, seller_commissions, referrals, nps_responses, payouts
+- **Veiculos:** vehicles, plan_vehicle, plate_cache, censo_de_cadastro
+- **Dispositivos/Rastreadores:** devices, device_models, device_models_ocultos, device_assignments, chips, fornecedores, operadoras, apns, pacotes_mb, tecnologias
+  - O historico de troca de rastreador, chip e veiculo vive em
     `device_assignments`: remover uma montagem e baixa logica
     (`status='removido'` + `data_remocao`), entao a linha antiga fica.
-    Documentacao que promete tabela inexistente e pior que documentacao
-    ausente — manda procurar o que nao ha.
-- **Vendas:** sellers, seller_sales, seller_commissions
-- **Financeiro:** invoices, payments, subscriptions, payment_links, billing_providers, expenses, cashflow
-- **Rastreamento extra:** geofences, geofence_vehicles, position_history
+    (`technical_history` **nao existe**.)
+- **Rastreamento:** tracking_accounts, tracking_devices, tracking_commands, tracking_events, last_positions, position_history, geofences, geofence_vehicles, fila_de_sincronizacao, sync_marcas
+- **Tecnico:** service_orders, service_order_items, service_order_photos, service_order_checklists, installation_points, installers
+- **Planos/Reajuste:** plans, indices_economicos, reajustes
+- **Financeiro:** invoices, payments, subscriptions, payment_links, expenses, cashflow, dunning_rules, dunning_steps, dunning_executions
+- **Fiscal (NFS-e):** fiscal_packages, fiscal_contracts, fiscal_settings, fiscal_notes
 - **Contratos:** contract_templates, contracts (assinatura digital)
-- **Cache:** plate_cache (consulta de placas)
 - **Suporte:** support_tickets, support_messages
-- **Notificacoes:** notifications, whatsapp_queue, whatsapp_history, audit_logs, api_logs, reports, files
+- **Mensageria:** notifications, whatsapp_queue, whatsapp_history, sms_queue
+- **Auditoria/Operacao:** trilha_de_auditoria, atos_do_sistema, motivos_de_acao, job_runs, schema_migrations, reports
 
-## Deploy e Servidor
-- **URL:** https://trackmax.com.br/sistemas/rastor/rastor_v1
-- **PHP:** 8.1.33 (LiteSpeed SAPI)
-- **DB:** tracktvo_rastor_v1 @ localhost
-- **Deploy:** ZIP via cPanel File Manager (upload + extract)
-- **Versao atual:** v5.5.0
-- **DB Migrations:** /api/migrations.php (browser)
+## Deploy e Servidor (legado cPanel — NAO e mais usado)
+Ate maio/2026 o sistema rodava em `https://trackmax.com.br/sistemas/rastor/rastor_v1`
+(PHP 8.1 LiteSpeed, banco `tracktvo_rastor_v1`, deploy por ZIP no cPanel, migrations
+por `/api/migrations.php`). Nada disso esta no ar (conferido 21/08/2026: 404).
+O deploy atual esta em "Deploy producao", acima. O nome `tracktvo_rastor_v1`
+sobrevive como nome do banco MariaDB de fallback no `docker-compose.yml`.
 
 ## Credenciais
 
 **As senhas que estavam escritas aqui NAO VALEM MAIS.** Conferidas contra o banco
-em 28/08/2026 comparando o hash bcrypt: tanto `Super@2025` quanto `Admin@2025`
-foram trocadas em algum momento, e a documentacao continuou afirmando as antigas.
+em 28/08/2026 comparando o hash bcrypt: as senhas de demo antigas de
+`super@` e `admin@` foram trocadas em algum momento, e a documentacao continuou
+afirmando as antigas.
 Documentacao que promete uma senha errada manda a pessoa bater numa porta fechada
 e concluir que o sistema esta quebrado.
 
@@ -394,6 +374,8 @@ e concluir que o sistema esta quebrado.
 | super@rastor.com.br | super_admin | plataforma | trocada, nao documentada |
 | admin@rastor.com.br | admin | 1 · RASTOR Demo | trocada, nao documentada |
 | apollopneus.2@hotmail.com | admin | 2 · APOLLOSAT | do dono |
+
+(Contas e empresas sao dado de producao: nao verificavel no codigo.)
 
 **Segundo fator (2FA) desde 08/09/2026**, na tela `Minha Conta`. Cada um liga na
 PROPRIA conta: nenhuma rota de `/auth/2fa` aceita id de usuario, entao um admin
@@ -410,34 +392,41 @@ realmente se procura ao abrir esta secao.
 ### Empresas de teste (criadas em 28/08/2026)
 
 Tres empresas ficticias, criadas pelo cadastro de verdade
-(`scripts/criar-empresas-de-teste.mjs`) para exercitar o ONBOARDING — o caminho
+(`backend-node/scripts/criar-empresas-de-teste.mjs`) para exercitar o ONBOARDING — o caminho
 que uma empresa nova percorre no primeiro dia, e que nunca tinha sido percorrido
 em toda a historia do sistema: ate entao existiam DUAS empresas, uma do seed e
 outra vinda de migracao.
 
 | empresa | porte | admin | senha |
 |---|---|---|---|
-| 3 · Rastreia Sul | 3 clientes, 6 placas | admin@rastreiasul.com.br | `Teste@2026` |
-| 4 · Guardiao | 8 clientes, 18 placas | admin@guardiaorastreamento.com.br | `Teste@2026` |
-| 5 · Frota Segura | 12 clientes, 60 placas | admin@frotasegura.com.br | `Teste@2026` |
+| 3 · Rastreia Sul | 3 clientes, 6 placas | admin@rastreiasul.com.br | ver o script de criacao |
+| 4 · Guardiao | 8 clientes, 18 placas | admin@guardiaorastreamento.com.br | ver o script de criacao |
+| 5 · Frota Segura | 12 clientes, 60 placas | admin@frotasegura.com.br | ver o script de criacao |
 
-Estas senhas ficam escritas de proposito: sao empresas ficticias, feitas para
-serem descartadas, e o valor delas e o dono conseguir entrar sem depender de
-ninguem. Portes diferentes tambem sao decisao — tres copias do mesmo tamanho
+A senha em texto puro foi retirada desta tabela em 16/09/2026: este arquivo e
+carregado em toda sessao e o repositorio e publicado no GitHub, e as tres contas
+entram no painel de PRODUCAO. Ela continua no script de criacao e no historico
+do git — se essas empresas forem mantidas, **troque a senha** delas.
+Portes diferentes sao decisao — tres copias do mesmo tamanho
 exercitariam a mesma tela tres vezes.
 - **Tenant Demo:** RASTOR Demo (CNPJ: 00.000.000/0001-00)
 
 ## Convencoes de Codigo
-- **Namespaces:** Core\, Models\, Controllers\, Middleware\, Services\
-- **Models:** PascalCase singular (Client, ServiceOrder)
-- **Tabelas:** snake_case plural (clients, service_orders)
-- **Senhas:** password_hash(PASSWORD_BCRYPT, cost=12) - NUNCA base64
-- **Validacao:** Validator::check() nos controllers
-- **Respostas:** Response::success(), Response::error(), Response::paginated()
-- **Controllers:** (Request $request, Router $router): void
-- **Router handler:** array [Controller::class, 'method'] ou Closure
+Backend Node (o que vale hoje):
+- **Modulos:** `src/modules/<nome>/<nome>.routes.ts` (+ `.controller.ts`/`.service.ts` quando cresce); router exportado e montado em `app.ts`
+- **Router com middleware:** SEMPRE com prefixo — `router.use('/clients', requireAuth, requireTenant)`; `Router.use(mw)` sem path captura todo `/api` (ver `memory/bug_router_use_2026_05_09.md`)
+- **Acesso:** `requireAuth` -> `requireTenant` -> `requireProfile('admin', ...)` por rota
+- **Validacao:** zod; **Respostas:** `success()`, `paginated()`, `HttpError`/`errors` de `core/response.ts`
+- **Tabelas:** snake_case plural (clients, service_orders), iguais nos dois schemas Prisma
+- **Senhas:** bcrypt cost 12 (`core/senha.ts` aplica politica e teto de 72 bytes) - NUNCA base64
+- **Credencial de integracao:** gravar com `maybeEncrypt`, ler com `maybeDecrypt` (`core/crypto.ts`)
+- **Testes:** Vitest ao lado do codigo (`*.test.ts`), contra banco real
 - **Frontend:** Cupertino (iOS) design, useCrud hook, CrudPage component
-- **HTTP externo:** SEMPRE enviar header Accept: application/json em todas chamadas cURL
+- **HTTP externo:** sempre por `services/http-client.ts` (injeta `Accept: application/json`)
+- **Comentario:** escreva o porque e o defeito real que a linha evita (ver "O habito que sustenta o codigo")
+
+PHP legado (so para ler `api/`): namespaces `Core\`, `Models\`, `Controllers\`...,
+`Validator::check()`, `Response::success()`, controllers `(Request $request, Router $router): void`.
 
 ## Historico de Versoes
 

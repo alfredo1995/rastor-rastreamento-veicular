@@ -1,95 +1,75 @@
-> ## ⚠️ Fotografia de 05/08/2026 — o sistema mudou desde então
->
-> Este arquivo é um retrato datado, e **não** foi atualizado. Ele descreve o
-> RASTOR como ele era no commit `8ab369d`. Entre 13 e 21/08/2026 mudaram coisas
-> que contradizem partes do que está escrito aqui:
->
-> | Mudou | Onde está a verdade de hoje |
-> |---|---|
-> | **PostgreSQL virou o banco de produção** (19/08); o MariaDB é plano de volta | `CLAUDE.md`, seção "Banco e infra" |
-> | Instalação, atualização, backup, restauração e rollback | `deploy/vps/RUNBOOK.md` |
-> | Deltas de banco e o migrador | `docs/ORIENTACAO.md` §2.4 |
-> | Variáveis de ambiente | `.env.docker.example` e `backend-node/src/config/env.ts` |
-> | Cadastro da empresa, preços e cobranças (módulos novos) | `CLAUDE.md`, histórico de versões |
->
-> **Antes de confiar numa afirmação daqui, confira na fonte da linha
-> correspondente.** Mantido porque o retrato ainda ajuda a entender COMO o
-> sistema chegou onde está — reescrevê-lo a cada mudança faria dele mais uma
-> documentação que envelhece em silêncio, que é o defeito que este aviso evita.
+> Revalidado contra o código em 2026-09-16. Substitui a versão de 05/08/2026, que mandava subir MariaDB, falava em 331 testes, em 5 jobs, em deploy do frontend por `scp` e descrevia uma topologia de produção (`webserver-chr5` / `tmax-rastor` / `179.127.20.109:4000`) que não é a atual.
 
 # Onboarding do Desenvolvedor — RASTOR
 
-> Gerado em 2026-08-05 · **RASTOR**, produto do **TrackMax Hub de Soluções e Tecnologias** · Leia isto e a pasta `docs/` antes de tocar no código.
+> **RASTOR**, produto do **TrackMax Hub de Soluções e Tecnologias** · Leia isto e `docs/ORIENTACAO.md` antes de tocar no código.
 
 RASTOR é o ERP SaaS multi-tenant de **gestão** para empresas de rastreamento. Ele integra por API com a plataforma de rastreamento (Traccar/TrackMax); **não** recebe GPS nem decodifica protocolo.
 
 ## 1. Acesso ao código (GitHub)
 
-- Repositório privado: `github.com/alfredo1995/rastor-rastreamento-veicular`.
+- Repositório privado: `github.com/alfredo1995/rastor-rastreamento-veicular` (branch principal `main`).
 - O responsável precisa te adicionar como **colaborador** (Settings → Collaborators).
 - `git clone https://github.com/alfredo1995/rastor-rastreamento-veicular.git`
-- Branch de trabalho: `master` (trunk). Nada de `push --force` / `reset --hard` sem combinar.
+- Nada de `push --force` / `reset --hard` sem combinar. Regras de commit em `docs/ORIENTACAO.md`.
 
 ## 2. Rodar localmente
 
-Pré-requisitos: Node 22, Docker (opcional), MariaDB 10.11 (ou via Docker).
+Pré-requisitos: Node `>=22.19`, Docker (recomendado), PostgreSQL 16 (via Docker ou nativo).
 
 **Opção A — Docker (mais simples):**
 ```
-cp .env.docker.example .env   # preencha os segredos (ver deploy/vps/gen-secrets.sh)
-docker compose up -d --build  # sobe db + api + web
+cp .env.docker.example .env   # preencha os segredos; APP_URL é obrigatória
+docker compose up -d --build  # sobe rastor-pg + rastor-db + rastor-api + rastor-web
 # app em http://localhost:8080  ·  api em /api
 ```
+O banco usado é o de `DB_PROVIDER` (`postgres` para espelhar a produção; o default do código é `mysql`). A `api` só sobe com os **dois** bancos saudáveis.
 
 **Opção B — sem Docker:**
 ```
-# Backend Node (produção)
-cd backend-node && npm install && npx prisma generate
-cp .env.example .env          # ajuste DATABASE_URL/segredos
+# Backend Node
+cd backend-node && npm ci
+npx prisma generate --schema prisma/schema.postgres.prisma
+cp .env.example .env          # DB_PROVIDER=postgres, DATABASE_URL_POSTGRES, APP_KEY, APP_URL, JWT_SECRET
 npm run dev                   # http://localhost:3000/api
 
-# Frontend
-cd ../frontend && npm install && npm run dev
+# Frontend (proxy /api -> 127.0.0.1:3000)
+cd ../frontend && npm ci && npm run dev
 
-# Mobile (opcional)
-cd ../mobile && npm install && npx expo start
+# Mobile (opcional, não publicado)
+cd ../mobile && npm ci && npx expo start
 ```
 
-**Banco vazio? Este é o caminho completo, do zero até a suíte verde:**
+**Banco vazio? Caminho completo, do zero até a suíte verde (o mesmo do CI):**
 
 ```
 cd backend-node
 npx prisma generate --schema prisma/schema.prisma
-npx prisma db push --schema prisma/schema.prisma --skip-generate   # cria as tabelas
-node prisma/seed-base.mjs    # empresa, super admin, admin, planos padrão
-node prisma/seed-demo.mjs    # dados de demonstração (dashboard sai do zero)
-npm test                     # 331 testes
+npx prisma generate --schema prisma/schema.postgres.prisma
+npm run db:schema          # prisma db push no schema PostgreSQL
+npm run db:migrar          # deltas SQL de prisma/sql (o push não sabe fazer tudo)
+npm run db:semear          # empresa, super admin, admin, planos padrão
+npm run db:semear:demo     # dados de demonstração
+npm test                   # Vitest (~187 arquivos *.test.ts, contra banco real)
 ```
 
-O `seed-base` é obrigatório: sem ele o banco tem tabelas e nenhuma linha, e a
-suíte não consegue autenticar. Para PostgreSQL, troque o schema por
-`prisma/schema.postgres.prisma` e exporte `DB_PROVIDER=postgres`.
+Para MariaDB: `npm run db:schema:mysql` e `DB_PROVIDER=mysql`. O `db:semear` é obrigatório: sem ele a suíte não consegue autenticar. **Com `NODE_ENV=production` o seed base se recusa a rodar**, porque as senhas padrão estão no repositório.
 
-Credenciais criadas: `super@rastor.com.br` / `Super@2025` e
-`admin@rastor.com.br` / `Admin@2025`.
+Credenciais do seed **local**: `super@rastor.com.br` / `Super@2025` e `admin@rastor.com.br` / `Admin@2025`. Não valem para produção.
 
 > Não use `api/sql/rastor_v2_schema.sql` para bootstrap. Ele grava o **mesmo
-> hash** para os dois usuários, e esse hash é de `Super@2025` — apesar de o
-> comentário na linha do admin dizer `Admin@2025`. Quem sobe por ali fica com um
-> admin cuja senha não é a documentada, e a suíte inteira falha no login sem
-> motivo aparente.
+> hash** para os dois usuários (o de `Super@2025`), e a suíte falha no login.
 
-O backend PHP legado (`api/`) roda em cPanel/LiteSpeed; para a maioria das tarefas, trabalhe no **backend Node** (`backend-node/`), que é a produção atual.
+O backend PHP legado (`api/`) **não roda em lugar nenhum**; trabalhe no **backend Node** (`backend-node/`).
 
 ## 3. Documentação é a fonte de verdade
 
 **Leia `docs/` antes de ler código.** Índice em `docs/README.md`. Destaques:
-- `01-ARQUITETURA.md` — visão geral + diagramas.
-- `03-BACKEND-NODE.md` / `02-BACKEND-PHP.md` — os dois backends.
-- `04-BANCO-DE-DADOS.md` · `05-API-ENDPOINTS.md` · `06-FRONTEND-WEB.md`.
-- `08-INTEGRACOES.md` — Traccar/TrackMax, Asaas, WhatsApp, etc.
-- `09-INFRAESTRUTURA-DEPLOY.md` — Docker, nginx, VPS.
-- `arquitetura-rastor.html` — mapa navegável.
+- `ORIENTACAO.md` — as regras do projeto.
+- `docs/arquitetura/arquitetura-rastor.json` e `.html` — mapa verificado (373+ endpoints, jobs, integrações, infra).
+- `01-ARQUITETURA.md`, `03-BACKEND-NODE.md`, `04-BANCO-DE-DADOS.md`, `05-API-ENDPOINTS.md`, `06-FRONTEND-WEB.md`.
+- `08-INTEGRACOES.md` — gateways, WhatsApp, SMS, NFS-e, Traccar/TrackMax.
+- `09-INFRAESTRUTURA-DEPLOY.md` — Docker, nginx, jobs, cron, VPS.
 
 Se a doc divergir do código, **o código vence** — e a doc deve ser corrigida na mesma tarefa.
 
@@ -99,47 +79,24 @@ Se a doc divergir do código, **o código vence** — e a doc deve ser corrigida
 - Toda afirmação técnica com `arquivo:linha`.
 - Dados de negócio no banco: MAIÚSCULO sem acento (nomes, cidades, placas).
 - **Nunca** commitar credenciais. Se achar uma, reporte como `<arquivo>:<linha>` sem copiar o valor.
-- Visual: **Cupertino claro** (design iOS), não tema escuro. Toda tela nova precisa ser responsiva (celular + tablet).
+- Visual: **Cupertino** (design iOS). Toda tela nova precisa ser responsiva (celular + tablet).
 - Mudança estrutural (novo endpoint/tabela/tela) → atualizar `docs/` na mesma tarefa.
 - Alteração com risco em produção → apresentar plano antes de aplicar.
 
 ## 5. Produção (VPS)
 
-- Painel: **https://painel.rastor.com.br** (login demo `admin@rastor.com.br` / `Admin@2025` — troque).
-- Topologia: um **nginx reverso** (`webserver-chr5`) termina o SSL e faz proxy para o **box do RASTOR** (`tmax-rastor`, IP interno `13.2.0.252`), onde rodam 3 containers Docker (`/opt/rastor`). Detalhe em `docs/09-INFRAESTRUTURA-DEPLOY.md`.
-- Acesso SSH ao box: **por chave** (ver seção 6). Porta 4000.
-- **Deploy do frontend** (sem rebuild de container, o web serve `./public`):
-  ```
-  cd frontend && npx vite build
-  scp public/index.html rastor-vps:/opt/rastor/public/index.html
-  scp public/assets/index-*.js rastor-vps:/opt/rastor/public/assets/
-  ```
-- **Deploy completo / banco**: `deploy/vps/RUNBOOK.md` e `deploy/vps/deploy.sh`.
-- Regra de ouro: alteração não versionada **no VPS** é o pior cenário (some no próximo deploy). Traga tudo para o git.
+- Painel: **https://painel.rastor.com.br**. Não há login demo em produção (o seed recusa `NODE_ENV=production`).
+- Servidor: VPS `169.58.49.81` (`tec.trackmax.com.br`), compartilhada com sistemas PHP da TrackMax. O nginx **do host** termina o SSL e faz proxy para `127.0.0.1:8080` (container `rastor-web`). Stack em `/opt/rastor`, 4 containers: `rastor-api`, `rastor-web`, `rastor-pg` (PostgreSQL 16, ativo), `rastor-db` (MariaDB, plano de volta). Detalhe em `docs/09-INFRAESTRUTURA-DEPLOY.md`.
+- **Deploy** (não há CI/CD de deploy): da máquina de desenvolvimento, `git archive HEAD | ssh <host> tar -x -C /opt/rastor` e, no servidor, `./deploy/vps/deploy.sh`. O bundle do frontend (`public/`) é versionado no git e entra no ar ao extrair; a API exige rebuild da imagem. Passo a passo em `deploy/vps/RUNBOOK.md` §2.
+- `git archive | tar -x` **não apaga** arquivos removidos do repositório — ver RUNBOOK.
+- Regra de ouro: alteração não versionada **na VPS** é o pior cenário (some no próximo deploy). Traga tudo para o git.
 
-## 6. Acesso SSH à VPS (chave)
+## 6. Acesso SSH à VPS
 
-O acesso é por chave ed25519, **sem senha**. A chave dedicada para outro desenvolvedor já está **autorizada** no servidor.
-
-- Chave pública (fingerprint): `SHA256:8BX1vIFHuNtvIbenL4gH5/mcsCNBS92v3hrZrlXauYE`
-- Arquivos no ambiente do responsável: `~/.ssh/rastor_vps_pc2` (privada) e `.pub`.
-
-No computador do dev, coloque a chave privada em `~/.ssh/rastor_vps_dev` (`chmod 600`) e configure o `~/.ssh/config`:
-```
-Host rastor-vps
-    HostName 179.127.20.109
-    Port 4000
-    User root
-    IdentityFile ~/.ssh/rastor_vps_dev
-    IdentitiesOnly yes
-```
-Depois: `ssh rastor-vps` conecta direto. A chave é revogável a qualquer momento (remover a linha correspondente de `~/.ssh/authorized_keys` no servidor).
-
-> Melhor prática: o dev gera a própria chave (`ssh-keygen -t ed25519`) e envia só a **pública**, que é autorizada no servidor. A privada nunca deveria trafegar.
+Somente por chave pública (senha desligada no sshd desde 08/09/2026 — `deploy/vps/sshd-endurecimento.conf`, RUNBOOK §8). O dev gera a própria chave (`ssh-keygen -t ed25519`) e envia só a **pública** ao responsável, que a autoriza no servidor. Host, porta e alias de SSH ficam fora deste repositório público de documentação (**não verificável no código**; notas operacionais em `memory/vps_acesso.md`).
 
 ## 7. Backlog atual (pendências)
 
-**Operação:** ~~worker consumidor de `whatsapp_queue` + crons~~ — **feito em 19/08/2026**. O agendador (`backend-node/src/workers/agendador.ts`) roda dentro da API com cinco jobs: fila de WhatsApp, sincronização de posições, sincronização de cadastros, régua de cobrança e faturas recorrentes. Estado visível em Gestão → Automações. Falta: nenhuma empresa tem integração de WhatsApp cadastrada, então a fila anda sem entregar.
-**Segurança:** trocar senhas demo/root, SSH só por chave, rate limit no login do Node, rotacionar `PLATE_API_TOKEN`, HMAC nos webhooks.
-**Bugs:** mapa do Tracking (chave Google Maps vazia), consulta de placa (token vazio no `.env`).
-**Produto:** recompensa de indicação vira desconto na fatura, push notifications, empacotar app do instalador.
+**Operação:** o agendador (`backend-node/src/workers/agendador.ts`) tem **12 jobs** dentro da API; em produção só 5 estão ligados (`fila-plataforma`, `vigia`, `conferir-cobrancas`, `ipca`, `retencao-de-dados` — levantamento de 16/09/2026). Desligados: `fila-whatsapp`, `sync-posicoes`, `sync-eventos`, `sync-cadastros`, `emitir-cobrancas`, `faturas-recorrentes`, `regua-cobranca`. Estado em Gestão → Automações e `GET /api/admin/observabilidade/workers`. Backup só na própria VPS enquanto `BACKUP_REMOTO_CIFRADO` não for configurado.
+**Segurança:** refresh de JWT com janela deslizante e logout sem revogação; rate limit em tabela *fail-open*; sem WAF no Node; `memory/` com credenciais versionadas. (Feitos: rate limit no login, SSH só por chave, token/assinatura em todos os webhooks de pagamento, token por empresa no webhook do bot e nos eventos `INVOICE_*` do Asaas.)
+**Produto:** recompensa de indicação vira desconto na fatura, push notifications, publicação do app mobile.

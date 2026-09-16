@@ -24,6 +24,7 @@ import {
   exigirInstaladorDoTenant,
   exigirVendedorDoTenant,
   exigirPontoDeInstalacaoDoTenant,
+  exigirDispositivoDoTenant,
 } from '../../core/vinculos.js'
 
 const FILLABLE = [
@@ -111,6 +112,7 @@ async function exigirVinculosDoTenant(
     exigirInstaladorDoTenant(id('installer_id'), tenantId),
     exigirVendedorDoTenant(id('seller_id'), tenantId),
     exigirPontoDeInstalacaoDoTenant(id('installation_point_id'), tenantId),
+    exigirDispositivoDoTenant(id('device_id'), tenantId),
   ])
 }
 
@@ -142,7 +144,7 @@ export async function list(p: ListParams) {
   const totalRows = await prisma.$queryRaw<Array<{ total: bigint }>>`
     SELECT COUNT(*) AS total
     FROM service_orders so
-    LEFT JOIN clients c ON c.id = so.client_id
+    LEFT JOIN clients c ON c.id = so.client_id AND c.tenant_id = so.tenant_id
     WHERE so.tenant_id = ${tid} ${filterSearch} ${filterStatus} ${filterTipo} ${filterClient}
   `
   const total = Number(totalRows[0]?.total ?? 0)
@@ -154,13 +156,13 @@ export async function list(p: ListParams) {
              i.nome AS installer_nome,
              ip.nome AS ponto_nome, s.nome AS seller_nome
       FROM service_orders so
-      LEFT JOIN clients c ON c.id = so.client_id
-      LEFT JOIN vehicles v ON v.id = so.vehicle_id
-      LEFT JOIN installers i ON i.id = so.installer_id
+      LEFT JOIN clients c ON c.id = so.client_id AND c.tenant_id = so.tenant_id
+      LEFT JOIN vehicles v ON v.id = so.vehicle_id AND v.tenant_id = so.tenant_id
+      LEFT JOIN installers i ON i.id = so.installer_id AND i.tenant_id = so.tenant_id
       -- Pelo ID, e nao pelo nome dentro do endereco: era assim que o
       -- relatorio adivinhava o ponto ate 27/08/2026.
-      LEFT JOIN installation_points ip ON ip.id = so.installation_point_id
-      LEFT JOIN sellers s ON s.id = so.seller_id
+      LEFT JOIN installation_points ip ON ip.id = so.installation_point_id AND ip.tenant_id = so.tenant_id
+      LEFT JOIN sellers s ON s.id = so.seller_id AND s.tenant_id = so.tenant_id
       WHERE so.tenant_id = ${tid} ${filterSearch} ${filterStatus} ${filterTipo} ${filterClient}
       ORDER BY so.created_at DESC
       LIMIT ${p.per_page} OFFSET ${(p.page - 1) * p.per_page}

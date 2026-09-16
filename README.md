@@ -24,7 +24,7 @@ relatórios.
 |---|---|
 | Mexer no código | **[`docs/ORIENTACAO.md`](docs/ORIENTACAO.md)** — as regras do projeto. Comece por aqui |
 | Rodar o projeto local | [`docs/ONBOARDING-DEV.md`](docs/ONBOARDING-DEV.md) |
-| Entender a arquitetura | [`docs/01-ARQUITETURA.md`](docs/01-ARQUITETURA.md) |
+| Entender a arquitetura | [`docs/01-ARQUITETURA.md`](docs/01-ARQUITETURA.md) e o mapa verificado [`docs/arquitetura/arquitetura-rastor.json`](docs/arquitetura/arquitetura-rastor.json) (374 endpoints, 81 tabelas, integrações, jobs, infra) |
 | Saber a dívida técnica atual | [`docs/revisao-2026-08/`](docs/revisao-2026-08/) |
 | Publicar uma alteração | `docs/ORIENTACAO.md`, seção 7 |
 
@@ -33,19 +33,24 @@ relatórios.
 ## Arquitetura em uma tela
 
 ```
-Navegador ──► nginx (SSL, host) ──► nginx (container) ──► API Node ──► MariaDB
+Navegador ──► nginx (SSL, host) ──► nginx (container) ──► API Node ──► PostgreSQL 16
                                           │                  │
                                     serve o painel      plataforma de
                                     React de public/    rastreamento (HTTP)
 ```
 
-- Um container `api` (Node), um `web` (nginx servindo o build do React) e um
-  `mariadb`. O nginx do host termina o SSL e faz proxy para `127.0.0.1:8080`.
+- Quatro containers: `rastor-api` (Node), `rastor-web` (nginx servindo o build do
+  React e fazendo proxy de `/api/`), `rastor-pg` (PostgreSQL 16, banco ativo) e
+  `rastor-db` (MariaDB 10.11, plano de volta sem escrita). O nginx do host termina
+  o SSL e faz proxy para `127.0.0.1:8080`.
 - **Não existe** Redis, fila externa (SQS/RabbitMQ), WebSocket nem
-  armazenamento de objetos. Cache não há; a fila é uma tabela; o painel faz
-  polling; os arquivos vão para um volume Docker.
-- Rotinas automáticas rodam **dentro do processo da API**
-  (`backend-node/src/workers/agendador.ts`), não no crontab.
+  armazenamento de objetos. Cache externo não há (só caches em memória do
+  processo, como tokens OAuth dos gateways, e a tabela `plate_cache`); as filas
+  são tabelas; o painel faz polling; os arquivos vão para um volume Docker.
+- Rotinas de negócio rodam **dentro do processo da API**
+  (`backend-node/src/workers/agendador.ts`), não no crontab. Só backup, teste de
+  restauração e o `vigia.sh` rodam no cron do host (`scripts/cron.d-rastor`, no
+  relógio do host — `CRON_TZ` não funciona ali).
 
 ## Tecnologias
 
@@ -53,8 +58,8 @@ Navegador ──► nginx (SSL, host) ──► nginx (container) ──► API 
 |---|---|
 | Backend | Node 22, TypeScript strict, Express 5, Prisma 5, Vitest |
 | Frontend | React 19, Vite 7, design Cupertino. Build sai em `public/` |
-| Mobile | React Native + Expo |
-| Banco | PostgreSQL |
+| Mobile | React Native + Expo (não publicado nas lojas) |
+| Banco | PostgreSQL 16 (produção) · MariaDB 10.11 (plano de volta) |
 | Infra | Docker Compose, nginx, VPS Ubuntu |
 
 ## Estrutura
@@ -64,13 +69,15 @@ backend-node/     API em produção — é aqui que se mexe
   src/modules/    um diretório por recurso (rotas, e às vezes controller+service)
   src/workers/    o agendador e os jobs
   src/core/       JWT, crypto, datas, respostas, escopo de tenant
-  prisma/         schema.prisma (a estrutura) e sql/ (os deltas)
+  prisma/         schema.postgres.prisma + schema.prisma (a estrutura, nos dois) e sql/ (os deltas)
 frontend/         painel React; o build vai para ../public
 public/           saída do build, VERSIONADA (o deploy é git archive)
-mobile/           app React Native
+mobile/           app React Native (não publicado)
+site/             site institucional rastor.com.br (hospedagem cPanel separada)
+scripts/          scripts do host: backup, teste de restauração, vigia, cron.d
 docs/             documentação técnica
-deploy/           scripts e runbook de instalação
-docker/           nginx e seeds do banco
+deploy/vps/       scripts e runbook de instalação
+docker/           nginx do container e init SQL do MariaDB legado
 api/              backend PHP legado — MORTO, nenhum container o serve
 ```
 
@@ -86,6 +93,9 @@ Receita completa em [`docs/ONBOARDING-DEV.md`](docs/ONBOARDING-DEV.md). Resumo:
 git clone https://github.com/alfredo1995/rastor-rastreamento-veicular.git
 cd rastor-rastreamento-veicular
 
+cp .env.docker.example .env            # na RAIZ: preencha ao menos DB_ROOT_PASSWORD, DB_PASSWORD,
+                                       # PG_PASSWORD e APP_URL — o compose interpola o arquivo
+                                       # inteiro e recusa QUALQUER comando sem as obrigatórias
 docker compose up -d postgres          # o mesmo banco da produção
 cd backend-node
 cp .env.example .env                   # gere APP_KEY e JWT_SECRET; sem eles a API não sobe
@@ -188,16 +198,18 @@ explicando **por quê**. Tipos: `feat` `fix` `refactor` `docs` `test` `perf`
 
 ## Branches
 
-`main` é a branch de trabalho e a que vai para produção.
+`main` (no GitHub `alfredo1995/rastor-rastreamento-veicular`) é a branch de trabalho.
+O que está em produção é o que foi enviado por `git archive` — não há deploy
+automático nem `.git` em `/opt/rastor`; confira `codigo.commit` em `GET /api/health`.
 
 ## Problemas comuns
 
 | Sintoma | Causa |
 |---|---|
 | API não sobe | `APP_KEY` ou `JWT_SECRET` ausente no `.env` — falha no boot de propósito |
-| Testes falham em massa | MariaDB local sem seed |
+| Testes falham em massa | PostgreSQL local sem schema/deltas/seed, ou `DB_PROVIDER` ausente (cai no MariaDB) |
 | Painel publicado ≠ código | Faltou rodar o build e commitar `public/` |
-| Alteração não aparece | Service worker antigo — `Ctrl+Shift+R` |
+| Alteração não aparece | Cache do navegador — `Ctrl+Shift+R`. Não há mais service worker ativo: `public/sw.js` é um kill switch que se desregistra |
 | Data errada por um dia | Coluna `DATE` comparada com data local; use `core/dates.ts` |
 | Variável de ambiente ignorada | Não foi declarada no `docker-compose.yml` |
 

@@ -4,7 +4,7 @@
 # 🛠️ Documentação Técnica — RASTOR
 
 > **Produto do TrackMax Hub de Soluções**  
-> 📅 **Gerado em:** 18 de Agosto de 2026 · 🔖 **Commit:** `8ab369d`  
+> 📅 **Gerado em:** 18 de Agosto de 2026 · 🔖 **Commit:** `8ab369d` · **Índice revalidado em 16/09/2026** (ver [`VALIDACAO-DOCUMENTACAO-2026-09-16.md`](./VALIDACAO-DOCUMENTACAO-2026-09-16.md))  
 > 📌 *Os documentos desta pasta são de **somente leitura** e servem para orientação técnica sem necessidade de reinterpretar todo o código-fonte.*
 
 ---
@@ -21,9 +21,13 @@ defeito real que a originou. **Leia antes de escrever a primeira linha.**
 arquitetura, segurança, banco, repositório, testes e dependências, com prova em
 `arquivo:linha`. É onde está a dívida técnica conhecida.
 
-> ⚠️ O índice mais abaixo tem links quebrados e nomes de arquivo defasados.
-> Está registrado na revisão e ainda não foi corrigido — confira a pasta antes
-> de concluir que um documento não existe.
+**[`arquitetura/`](./arquitetura/)** — mapa verificado em 16/09/2026 contra o código
+e a VPS de produção (`arquitetura-rastor.json` + `.html`): endpoints, jobs,
+integrações, bancos, infraestrutura e divergências. É a lista exaustiva que os
+demais documentos não repetem.
+
+> Os links do índice abaixo foram conferidos em 16/09/2026 e apontam para
+> arquivos existentes.
 
 ---
 
@@ -42,15 +46,13 @@ O **RASTOR** é um **ERP SaaS Multi-tenant** que gerencia a operação completa 
 | **Backend** | ![NodeJS](https://img.shields.io/badge/Node.js_22-339933?style=flat&logo=nodedotjs&logoColor=white) ![Express](https://img.shields.io/badge/Express_5-000000?style=flat&logo=express&logoColor=white) ![Prisma](https://img.shields.io/badge/Prisma_ORM-2D3748?style=flat&logo=prisma&logoColor=white) |
 | **Frontend Web** | ![React](https://img.shields.io/badge/React_19-61DAFB?style=flat&logo=react&logoColor=black) ![Vite](https://img.shields.io/badge/Vite-646CFF?style=flat&logo=vite&logoColor=white) |
 | **Mobile** | ![React Native](https://img.shields.io/badge/React_Native-61DAFB?style=flat&logo=react&logoColor=black) ![Expo](https://img.shields.io/badge/Expo-000000?style=flat&logo=expo&logoColor=white) |
-| **Banco de Dados** | ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?style=flat&logo=postgresql&logoColor=white) / ![MySQL](https://img.shields.io/badge/MySQL-4479A1?style=flat&logo=mysql&logoColor=white) *(Gerenciado via Prisma)* |
+| **Banco de Dados** | ![PostgreSQL](https://img.shields.io/badge/PostgreSQL_16-4169E1?style=flat&logo=postgresql&logoColor=white) *(produção)* / ![MariaDB](https://img.shields.io/badge/MariaDB_10.11-003545?style=flat&logo=mariadb&logoColor=white) *(plano de volta)* — via Prisma |
 
 ---
 
 ## 🚀 Guia de Início Rápido para Desenvolvedores
 
 Se você é novo na equipe, siga este fluxo de leitura:
-
-## 🚀 Guia de leitura
 
 1. [`00-INVENTARIO.md`](./00-INVENTARIO.md) — a escala do sistema.
 2. [`01-ARQUITETURA.md`](./01-ARQUITETURA.md) — visão geral e fluxos.
@@ -72,8 +74,8 @@ Se você é novo na equipe, siga este fluxo de leitura:
 | [`05-API-ENDPOINTS.md`](./05-API-ENDPOINTS.md) | Catálogo de rotas, autenticação, DTOs e validações |
 | [`06-FRONTEND-WEB.md`](./06-FRONTEND-WEB.md) | Painel React 19 + Vite, hooks, estado e PWA |
 | [`07-MOBILE.md`](./07-MOBILE.md) | App React Native / Expo |
-| [`08-INTEGRACOES.md`](./08-INTEGRACOES.md) | Traccar, TrackMax, Asaas, MercadoPago, WhatsApp, SMTP, ViaCEP |
-| [`09-INFRAESTRUTURA-DEPLOY.md`](./09-INFRAESTRUTURA-DEPLOY.md) | Containers, nginx, CI, variáveis de ambiente |
+| [`08-INTEGRACOES.md`](./08-INTEGRACOES.md) | Traccar/TrackMax, gateways (Asaas, Efí, Cora, Inter, Mercado Pago), webhooks, NFS-e, WhatsApp, bot, SMS, SMTP, placas, IBGE, Telegram, Sentry |
+| [`09-INFRAESTRUTURA-DEPLOY.md`](./09-INFRAESTRUTURA-DEPLOY.md) | Containers, nginx, jobs, cron do host, backup, variáveis de ambiente, deploy |
 | [`10-COMPATIBILIDADES.md`](./10-COMPATIBILIDADES.md) | Requisitos de versão e navegadores |
 | [`11-MODULOS.md`](./11-MODULOS.md) | Módulos funcionais, um a um, com o estado real de cada |
 | [`11-DEPLOY-AUDITORIA-2026-08.md`](./11-DEPLOY-AUDITORIA-2026-08.md) | Auditoria do deploy de agosto/2026 |
@@ -81,6 +83,9 @@ Se você é novo na equipe, siga este fluxo de leitura:
 | [`13-GUIA-INTEGRACAO-TRACKMAX.md`](./13-GUIA-INTEGRACAO-TRACKMAX.md) | Contrato da API TrackMax, campo a campo, e o que ela **não** tem |
 | [`API_PORTAL_CLIENTE.md`](./API_PORTAL_CLIENTE.md) | API do portal do cliente final |
 | [`revisao-2026-08/`](./revisao-2026-08/) | Revisão de 19/08/2026: arquitetura, segurança, banco, repositório |
+| [`DICIONARIO-DE-DADOS.md`](./DICIONARIO-DE-DADOS.md) | Tabelas e colunas, **gerado** por `npm run docs:dicionario` (não editar à mão) |
+| [`privacidade/`](./privacidade/) | LGPD: catálogo de dados pessoais e minuta de política de privacidade |
+| [`arquitetura/`](./arquitetura/) | Mapa verificado de 16/09/2026 (JSON + HTML) |
 
 > Dois arquivos com o prefixo `11` convivem por acidente histórico
 > (`11-MODULOS` e `11-DEPLOY-AUDITORIA-2026-08`). Renomear quebraria as
@@ -90,16 +95,16 @@ Se você é novo na equipe, siga este fluxo de leitura:
 > e está aqui por engano. Não use como referência.
 
 ### 🎨 Recursos Visuais
-- 🗺️ [`arquitetura-rastor.html`](./arquitetura-rastor.html) — Mapa interativo de arquitetura.
-- 📊 [`arquitetura-rastor.json`](./arquitetura-rastor.json) — Dados estruturados da arquitetura.
+- 🗺️ [`arquitetura/arquitetura-rastor.html`](./arquitetura/arquitetura-rastor.html) — Mapa interativo de arquitetura.
+- 📊 [`arquitetura/arquitetura-rastor.json`](./arquitetura/arquitetura-rastor.json) — Dados estruturados da arquitetura.
 
 ---
 
 ## 📐 Convenções da Documentação
 
-- **`[EXPRESS-ROUTER]`** — Define arquivos de roteamento e middlewares do Express 5 em `backend/src/routes/`.
-- **`[PRISMA-SERVICE]`** — Indica uso de modelos, schemas e consultas via Prisma Client em `prisma/schema.prisma`.
+- **`[EXPRESS-ROUTER]`** — Define arquivos de roteamento e middlewares do Express 5 em `backend-node/src/modules/<modulo>/<modulo>.routes.ts` (montados em `backend-node/src/app.ts`) e `backend-node/src/middleware/`.
+- **`[PRISMA-SERVICE]`** — Indica uso de modelos, schemas e consultas via Prisma Client em `backend-node/prisma/schema.postgres.prisma` (ativo) e `schema.prisma` (MariaDB).
 - **`[REACT-HOOK]`** — Refere-se a hooks customizados ou novidades do React 19 no frontend.
-- **Referências de Código:** Utilizam sempre a notação `caminho/arquivo:linha` (ex: `backend/src/services/auth.ts:42`).
+- **Referências de Código:** Utilizam sempre a notação `caminho/arquivo:linha` (ex: `backend-node/src/modules/auth/auth.service.ts:42`).
 - **Segurança:** Credenciais são tratadas como referências de variáveis de ambiente (`process.env.VAR`), nunca como valores legíveis.
 - **`NÃO DETERMINADO`:** Utilizado para indicar trechos sem evidência explícita no código.

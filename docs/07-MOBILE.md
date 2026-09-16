@@ -1,21 +1,26 @@
-> ## ⚠️ Fotografia de 05/08/2026 — o sistema mudou desde então
+> ## ⚠️ Fotografia de 05/08/2026 — conferida contra o código em 16/09/2026
 >
-> Este arquivo é um retrato datado, e **não** foi atualizado. Ele descreve o
-> RASTOR como ele era no commit `8ab369d`. Entre 13 e 21/08/2026 mudaram coisas
-> que contradizem partes do que está escrito aqui:
+> O corpo deste arquivo é um retrato datado (commit `8ab369d`) e **não** foi
+> reescrito: ele ajuda a entender COMO o sistema chegou onde está. Em 16/09/2026
+> o retrato foi conferido contra o código. A tabela abaixo lista o que ele diz
+> e que **não vale mais** — quando o corpo contradisser a tabela, vale a tabela.
+> Referências `arquivo:linha` do corpo podem ter se deslocado desde agosto.
 >
-> | Mudou | Onde está a verdade de hoje |
-> |---|---|
-> | **PostgreSQL virou o banco de produção** (19/08); o MariaDB é plano de volta | `CLAUDE.md`, seção "Banco e infra" |
-> | Instalação, atualização, backup, restauração e rollback | `deploy/vps/RUNBOOK.md` |
-> | Deltas de banco e o migrador | `docs/ORIENTACAO.md` §2.4 |
-> | Variáveis de ambiente | `.env.docker.example` e `backend-node/src/config/env.ts` |
-> | Cadastro da empresa, preços e cobranças (módulos novos) | `CLAUDE.md`, histórico de versões |
+> | O retrato diz | O código diz hoje (16/09/2026) | Fonte |
+> |---|---|---|
+> | MariaDB 10.11 é o banco | **PostgreSQL 16 é o banco de produção** desde 19/08/2026 (`DB_PROVIDER=postgres`); o MariaDB segue no compose como plano de volta. Atenção: o *default* do código e do compose ainda é `mysql` | `docker-compose.yml` (serviços `postgres`/`mariadb`, `DB_PROVIDER`), `backend-node/src/config/database.ts:56` |
+> | O backend PHP (`api/`) ainda roda no cPanel | O PHP **não roda em lugar nenhum**; é só referência de compatibilidade (crypto `ENC:`, JWT). O nginx do container nega `*.php` | `api/LEIA-ME.md`, `docker/nginx/conf.d/rastor.conf:61` |
+> | Checklist "Fotografar instalação" sem captura nativa; "não há dependência de câmera" | `expo-image-picker` está nas dependências e `InstallerOSDetailScreen` fotografa (câmera ou galeria) e colhe assinatura do cliente (`QuadroDeAssinatura`) | `mobile/package.json`, `mobile/src/screens/InstallerOSDetailScreen.tsx:11`, `:91-108`, `:139` |
+> | 8 componentes-base; ~25 listagens; ~10 placeholders | 9 componentes (+`QuadroDeAssinatura`), 26 listagens em `listings.tsx`, 10 placeholders em `placeholders.tsx`, 7 telas nativas | `mobile/src/components/`, `mobile/src/screens/` |
+> | `axios` ^1.16.0; dependências listadas | `axios` ^1.20.0; entraram `expo-file-system`, `expo-image-picker`, `expo-sharing`, `react-native-svg` | `mobile/package.json` |
+> | (não citado) | Sem renovação de token: 401 força logout. App **não publicado** nas lojas (publicação adiada) e defasado em relação ao web (faltam módulos como cobranças, fiscal, auditoria, 2FA) | `mobile/src/contexts/AuthContext.tsx:61`, `mobile/PUBLICACAO.md` |
+> | (listas exaustivas) | Mapa verificado de endpoints, jobs, integrações e banco | `docs/arquitetura/arquitetura-rastor.json` (373 endpoints + `POST /api/bot/webhook/:tenantId`, criado em 16/09/2026 = **374**) |
+> | (operação) | Instalação, atualização, backup, restauração e rollback | `deploy/vps/RUNBOOK.md` |
+> | (banco) | Deltas de banco e o migrador | `backend-node/prisma/migrar.mjs`, `backend-node/prisma/sql/`, `docs/ORIENTACAO.md` §2.4 |
+> | (ambiente) | Variáveis de ambiente | `.env.docker.example`, `backend-node/.env.example`, `backend-node/src/config/env.ts` |
 >
-> **Antes de confiar numa afirmação daqui, confira na fonte da linha
-> correspondente.** Mantido porque o retrato ainda ajuda a entender COMO o
-> sistema chegou onde está — reescrevê-lo a cada mudança faria dele mais uma
-> documentação que envelhece em silêncio, que é o defeito que este aviso evita.
+> **Antes de confiar numa afirmação do corpo, confira na fonte da linha
+> correspondente.**
 
 > Gerado em 2026-08-05 · Commit 8ab369d · RASTOR (produto TrackMax Hub) · Somente leitura
 
@@ -159,6 +164,6 @@ O módulo Agenda do instalador no `api.ts` expõe `getMyAgenda`, `startServiceOr
 
 - **Mapa**: a tela de rastreamento é placeholder; o comentário indica que o mapa só chega quando `react-native-maps` for adicionado (`mobile/src/screens/placeholders.tsx:65`, `77-80`). Não há dependência de mapa hoje.
 - **Automations**: marcada "Em breve" (toggles de bloqueio, faturas recorrentes, disparos WhatsApp) (`placeholders.tsx:169-183`).
-- **Câmera**: não há dependência de câmera. O `InstallerOSDetailScreen` tem item de checklist "Fotografar instalação" (`InstallerOSDetailScreen.tsx:35`), mas a captura de foto nativa não está implementada; o upload de comprovante/NF nos Fechamentos usa `FormData` genérico, sem picker de câmera declarado (`api.ts:306-320`). NÃO DETERMINADO se há picker em outro ponto.
+- **Câmera** *(corrigido em 16/09/2026)*: `expo-image-picker` está instalado e `InstallerOSDetailScreen` captura foto pela câmera ou galeria (`InstallerOSDetailScreen.tsx:91-108`) e colhe a assinatura do cliente com `QuadroDeAssinatura` (`:139`). Nos Fechamentos o upload de comprovante/NF continua remetendo ao painel web (`FechamentosScreen.tsx:156`).
 - **Push notifications**: não há dependência de push (`expo-notifications` ausente do `package.json`). Não há evidência de push implementado. NÃO DETERMINADO plano futuro.
 - **Vehicle Assembly / migrações**: `VehicleAssembly`, `BulkImport`, `MigrationApi` são placeholders que redirecionam ao web (`placeholders.tsx:245-275`, `listings.tsx:142-157`).

@@ -230,3 +230,100 @@ export async function exigirPontoDeInstalacaoDoTenant(
   })
   await exigir(!!achou, 'Ponto de instalacao')
 }
+
+/*
+ * ─── Acrescimos da revisao multi-tenant de 16/09/2026 ─────────────────
+ * Cinco FKs do corpo que ainda eram gravadas sem conferir a empresa: nenhuma
+ * resolvia nome por JOIN no dia da revisao (por isso nao vazavam), mas cada uma
+ * deixava no banco uma referencia cruzada — e o primeiro JOIN escrito sem o
+ * filtro vira o oraculo de nome descrito no topo deste arquivo.
+ */
+
+/** Fatura do proprio tenant. */
+export async function exigirFaturaDoTenant(
+  invoiceId: IdDoCorpo,
+  tenantId: number | bigint
+): Promise<void> {
+  const alvo = paraId(invoiceId)
+  if (alvo === null) return
+  const achou = await prisma.invoices.findFirst({
+    where: { id: alvo, tenant_id: BigInt(tenantId) },
+    select: { id: true },
+  })
+  await exigir(!!achou, 'Fatura')
+}
+
+/** Rastreador do proprio tenant. */
+export async function exigirDispositivoDoTenant(
+  deviceId: IdDoCorpo,
+  tenantId: number | bigint
+): Promise<void> {
+  const alvo = paraId(deviceId)
+  if (alvo === null) return
+  const achou = await prisma.devices.findFirst({
+    where: { id: alvo, tenant_id: BigInt(tenantId) },
+    select: { id: true },
+  })
+  await exigir(!!achou, 'Rastreador')
+}
+
+/** Regua de cobranca do proprio tenant. */
+export async function exigirReguaDoTenant(
+  ruleId: IdDoCorpo,
+  tenantId: number | bigint
+): Promise<void> {
+  const alvo = paraId(ruleId)
+  if (alvo === null) return
+  const achou = await prisma.dunning_rules.findFirst({
+    where: { id: alvo, tenant_id: BigInt(tenantId) },
+    select: { id: true },
+  })
+  await exigir(!!achou, 'Regua')
+}
+
+/**
+ * Modelo de rastreador do proprio tenant OU do catalogo padrao.
+ *
+ * Diferente das outras: `device_models.tenant_id` NULL e o catalogo
+ * compartilhado, que toda empresa pode usar (e ninguem pode editar).
+ */
+export async function exigirModeloDeRastreadorVisivel(
+  modelId: IdDoCorpo,
+  tenantId: number | bigint
+): Promise<void> {
+  const alvo = paraId(modelId)
+  if (alvo === null) return
+  const achou = await prisma.device_models.findFirst({
+    where: { id: alvo, OR: [{ tenant_id: BigInt(tenantId) }, { tenant_id: null }] },
+    select: { id: true },
+  })
+  await exigir(!!achou, 'Modelo de rastreador')
+}
+
+/** Fornecedor do proprio tenant. */
+export async function exigirFornecedorDoTenant(
+  fornecedorId: IdDoCorpo,
+  tenantId: number | bigint
+): Promise<void> {
+  const alvo = paraId(fornecedorId)
+  if (alvo === null) return
+  const achou = await prisma.fornecedores.findFirst({
+    where: { id: alvo, tenant_id: BigInt(tenantId) },
+    select: { id: true },
+  })
+  await exigir(!!achou, 'Fornecedor')
+}
+
+/** Modelo de contrato do proprio tenant. */
+export async function exigirModeloDeContratoDoTenant(
+  templateId: IdDoCorpo,
+  tenantId: number | bigint
+): Promise<void> {
+  const alvo = paraId(templateId)
+  if (alvo === null) return
+  const achou = await prisma.contract_templates.findFirst({
+    where: { id: alvo, tenant_id: BigInt(tenantId) },
+    select: { id: true },
+  })
+  await exigir(!!achou, 'Modelo de contrato')
+}

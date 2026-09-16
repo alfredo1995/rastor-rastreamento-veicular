@@ -4,6 +4,7 @@ import { Prisma } from '@prisma/client'
 import { prisma, sql, empty } from '../../config/database.js'
 import { requireAuth } from '../../middleware/auth.js'
 import { requireTenant } from '../../middleware/tenant.js'
+import { requireProfile } from '../../middleware/profile.js'
 import { paginationSchema } from '../../utils/pagination.js'
 import { success, paginated, errors } from '../../core/response.js'
 import { exigirClienteDoTenant } from '../../core/vinculos.js'
@@ -56,7 +57,7 @@ notificationsRouter.get('/notifications', async (req, res, next) => {
       prisma.$queryRaw`
         SELECT n.*, c.nome AS client_nome
         FROM notifications n
-        LEFT JOIN clients c ON c.id = n.client_id
+        LEFT JOIN clients c ON c.id = n.client_id AND c.tenant_id = n.tenant_id
         WHERE n.tenant_id = ${BigInt(tenantId)}
           ${params.status ? sql`AND n.status = ${params.status}` : empty}
           ${params.tipo ? sql`AND n.tipo = ${params.tipo}` : empty}
@@ -68,7 +69,11 @@ notificationsRouter.get('/notifications', async (req, res, next) => {
   } catch (e) { next(e) }
 })
 
-notificationsRouter.post('/notifications', async (req, res, next) => {
+// Criar notificacao e so do admin. Nenhuma tela cria por aqui, e a lista e da
+// EMPRESA inteira (todos os perfis a leem): ate 16/09/2026 o instalador ou o
+// vendedor podiam publicar aviso com o texto que quisessem, apresentado como
+// mensagem do sistema a todos os colegas.
+notificationsRouter.post('/notifications', requireProfile('admin'), async (req, res, next) => {
   try {
     const tenantId = tid(req)
     const input = createSchema.parse(req.body)

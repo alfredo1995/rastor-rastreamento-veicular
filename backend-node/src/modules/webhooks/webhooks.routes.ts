@@ -4,7 +4,7 @@ import { prisma } from '../../config/database.js'
 import { success } from '../../core/response.js'
 import { logger } from '../../utils/logger.js'
 import { env } from '../../config/env.js'
-import { maybeDecrypt } from '../../core/crypto.js'
+import { maybeDecrypt, constantTimeEquals } from '../../core/crypto.js'
 import { limitarRotaPublica, LIMITES } from '../../middleware/public-rate-limit.js'
 import { registrarPagamento } from '../../services/billing/asaas-gateway.js'
 import type { AsaasInvoice } from '../../services/billing/asaas-service.js'
@@ -150,13 +150,19 @@ webhooksRouter.post('/webhooks/payments', async (req, res, next) => {
     // INVOICE_* sao os eventos de nota fiscal. Chegam pela mesma URL dos
     // eventos de cobranca, com o objeto `invoice` no lugar de `payment`.
     //
-    // Nao ha conferencia de token aqui de proposito: diferente do evento de
-    // pagamento, este nao muda dinheiro nem libera nada — so copia o status
-    // que a prefeitura devolveu para uma nota que ESTE sistema criou (a busca
-    // e pelo id do provedor). Evento forjado sobre id inexistente e ignorado.
+    // ─── Por que agora confere o token (16/09/2026) ───────────────────
+    // Ate esta data este ramo nao conferia nada, com o argumento de que nota
+    // fiscal "nao muda dinheiro". Mas o evento REESCREVE a nota: status, numero,
+    // codigo de verificacao, links de PDF/XML e motivo de cancelamento. Com o
+    // `provider_id` de uma nota real — que aparece no PDF e no e-mail do
+    // cliente — um POST forjado marcava nota autorizada como cancelada, ou
+    // trocava o link do PDF por outro. O Asaas manda o MESMO
+    // `asaas-access-token` em todos os eventos do webhook, entao a regra passa
+    // a ser a do pagamento: sem token certo da empresa dona da nota, recusa.
     if (event && event.startsWith('INVOICE')) {
       const nf = payload.invoice as Record<string, unknown> | undefined
-      const r = nf ? await aplicarEventoWebhook(nf as AsaasInvoice) : { atualizada: false }
+      const r = await handleNotaFiscalAsaas(nf, tokenDoHeader(req), req.ip)
+      if (!r.autorizado) { recusar(res, 'asaas-nfse', req.ip); return }
       logger.info(
         { evento: 'webhook_nfse', event, provider_id: nf?.id ?? null, atualizada: r.atualizada },
         'evento de nota fiscal recebido'
@@ -260,13 +266,12 @@ async function notificacaoAutorizada(
   return conferir(esperado)
 }
 
-/** Comparacao em tempo constante — evita descobrir o token byte a byte. */
-function tokensConferem(esperado: string, recebido: string): boolean {
-  const a = Buffer.from(esperado)
-  const b = Buffer.from(recebido)
-  if (a.length !== b.length) return false
-  return crypto.timingSafeEqual(a, b)
-}
+/**
+ * Comparacao em tempo constante — evita descobrir o token byte a byte.
+ * Era uma copia local de `constantTimeEquals`; o webhook do bot precisava da
+ * mesma coisa e ganharia a terceira copia.
+ */
+const tokensConferem = constantTimeEquals
 
 /**
  * A assinatura do Mercado Pago — que NAO e um token compartilhado.
@@ -363,6 +368,37 @@ async function handleAsaas(
   }
 
   return { autorizado: true }
+}
+
+/**
+ * Evento de nota fiscal do Asaas, com a mesma autenticacao do pagamento.
+ *
+ * A empresa dona da nota sai do BANCO (pelo id do provedor), nunca do corpo:
+ * o corpo e justamente o que um atacante controla. Nota desconhecida responde
+ * 200 sem agir, pelo mesmo motivo da fatura desconhecida — erro faria o Asaas
+ * reenviar para sempre um evento que nunca vai casar.
+ */
+async function handleNotaFiscalAsaas(
+  nf: Record<string, unknown> | undefined,
+  tokenRecebido: string | null,
+  ip?: string
+): Promise<{ autorizado: boolean; atualizada: boolean }> {
+  const providerId = nf?.id ? String(nf.id) : null
+  if (!providerId) return { autorizado: true, atualizada: false }
+
+  const nota = await prisma.fiscal_notes.findFirst({
+    where: { provider: 'asaas', provider_id: providerId },
+    select: { tenant_id: true },
+  })
+  if (!nota) return { autorizado: true, atualizada: false }
+
+  const confereToken = (esperado: string) => !!tokenRecebido && tokensConferem(esperado, tokenRecebido)
+  if (!(await notificacaoAutorizada(nota.tenant_id, 'asaas', confereToken, ip))) {
+    return { autorizado: false, atualizada: false }
+  }
+
+  const r = await aplicarEventoWebhook(nf as unknown as AsaasInvoice)
+  return { autorizado: true, atualizada: r.atualizada }
 }
 
 function dataDoPagamento(payment: Record<string, unknown> | undefined): Date {

@@ -3,6 +3,33 @@
 > Feita em 19/08/2026 sobre o commit `75596f1` (o HEAD avançou de `28c3e37` para `75596f1` durante a revisão; os dois foram conferidos e nada aqui muda por causa disso). Toda afirmação foi conferida no código. O que não deu para confirmar está marcado **NÃO VERIFICADO**.
 > Escopo: somente leitura. Nenhum arquivo foi alterado, movido ou removido.
 
+> **Estado em 16/09/2026** — este relatório é um retrato de 19/08 e fica como
+> está. Reconferido no código para quem chega agora; não reavaliado = não rodado de novo.
+>
+> - **Números do resumo, hoje:** 374 endpoints em 58 módulos (não 315/51); 81 models em
+>   cada schema (não 65); o `schema.postgres.prisma` é mantido **à mão** (não mais gerado);
+>   CI **só PostgreSQL** (a matriz com MariaDB saiu em 19/08); o PostgreSQL é o banco de
+>   **produção** desde 19/08 (a tabela §1 diz MariaDB ativo).
+> - **Resolvidos:** #1 (`public/` sem `.php`; nginx nega `*.php` com 404); #2 (motivo
+>   gravado por `middleware/motivo-da-acao.ts`, `CrudPage.jsx` envia `motivo_tipo`); #3
+>   (as pendências de worker saíram de `11-MODULOS.md` e `ONBOARDING-DEV.md`); #6 (deltas
+>   aplicados por `prisma/migrar.mjs` com controle em `schema_migrations`; `deploy.sh` sem
+>   `--accept-data-loss`); #7 (onboarding aponta `alfredo1995/rastor-rastreamento-veicular`,
+>   `main`); #13 (`searchTimer` com `useRef` nos 4 arquivos); #14 (`UPLOADS_DIR` no Zod,
+>   `env.ts`); #15 (`DB_PROVIDER=postgres` exige `DATABASE_URL_POSTGRES`); #16
+>   (`.env.docker.example` com 63 variáveis e guarda `contrato-de-ambiente.test.ts`); #21
+>   (`ApiDocs.jsx` usa `/api`); `frontend/bloco.tmp` removido; §10.3 e §10.5 resolvidos.
+> - **Parciais:** #9 (MRR extraído para `modules/reports/mrr.ts` com testes; o resto do
+>   handler não reavaliado); #19 (`bloco.tmp` saiu; `api/sql/`, `deploy/build_zip.ps1` e o
+>   proxy `/sistemas/rastor/rastor_v1/api` do `vite.config.js` continuam); #26 (`bot` e
+>   `client-portal` ganharam testes).
+> - **Ainda abertos:** #17 (`withCounts` sem consumidor); #18 (`map-consumidores.mjs` com
+>   caminho absoluto); #20 (`varsIgnorePattern: '^[A-Z_]'`); #24 (zero testes no painel);
+>   #25 (`public/assets` versionado — hoje decisão mantida, com faxina no `deploy.sh`).
+> - **Não reavaliados:** #4/#5 (CLAUDE.md e `docs/README.md`: ver
+>   `docs/VALIDACAO-DOCUMENTACAO-2026-09-16.md`), #8, #10, #11, #12, #22, #23 (métricas de
+>   ESLint e duplicação não foram rodadas de novo).
+
 ---
 
 ## Resumo executivo

@@ -138,7 +138,7 @@ automationsRouter.post('/automations/notify-overdue', async (req, res, next) => 
     const faturas = await prisma.$queryRaw<Array<{ id: bigint; nome: string; telefone: string | null; invoice_id: bigint; valor: unknown; vencimento: Date }>>`
       SELECT c.id, c.nome, c.telefone, inv.id AS invoice_id, inv.valor, inv.vencimento
       FROM invoices inv
-      JOIN clients c ON c.id = inv.client_id
+      JOIN clients c ON c.id = inv.client_id AND c.tenant_id = inv.tenant_id
       WHERE inv.tenant_id = ${BigInt(tenantId)} AND inv.status = 'pendente' AND inv.vencimento < ${hoje}
         AND c.telefone IS NOT NULL AND c.telefone != ''
       ORDER BY inv.vencimento ASC
@@ -181,7 +181,7 @@ automationsRouter.post('/automations/notify-due-soon', async (req, res, next) =>
     const faturas = await prisma.$queryRaw<Array<{ id: bigint; nome: string; telefone: string | null; invoice_id: bigint; valor: unknown; vencimento: Date }>>`
       SELECT c.id, c.nome, c.telefone, inv.id AS invoice_id, inv.valor, inv.vencimento
       FROM invoices inv
-      JOIN clients c ON c.id = inv.client_id
+      JOIN clients c ON c.id = inv.client_id AND c.tenant_id = inv.tenant_id
       WHERE inv.tenant_id = ${BigInt(tenantId)} AND inv.status = 'pendente'
         AND inv.vencimento BETWEEN ${hojeComoDia()} AND ${somarDias(hojeComoDia(), dias)}
         AND c.telefone IS NOT NULL AND c.telefone != ''
@@ -247,9 +247,27 @@ automationsRouter.post('/automations/process-whatsapp-queue', async (req, res, n
 // passaram meses paradas sem ninguem notar.
 automationsRouter.get('/automations/workers', async (_req, res, next) => {
   try {
-    success(res, estadoDosJobs())
+    success(res, estadoDosJobs().map((j) => ({ ...j, ultimo_resultado: semListaDeEmpresas(j.ultimo_resultado) })))
   } catch (e) { next(e) }
 })
+
+/**
+ * O resultado do job, com as LISTAS trocadas pela contagem.
+ *
+ * O agendador roda para TODAS as empresas, e os jobs de sincronizacao guardam
+ * no resultado quais ids de empresa falharam, estao sem integracao ou
+ * atrasados (`sync-posicoes`, `sync-eventos`). Esta rota e do admin de UMA
+ * empresa, e ate 16/09/2026 devolvia essas listas inteiras — ids e quantidade
+ * de clientes da plataforma que nao sao dele. A tela so exibe contadores
+ * (`resumoDoResultado` em Automations.jsx), entao o numero basta; a lista
+ * completa continua em `/admin/observabilidade`, que e do super_admin.
+ */
+function semListaDeEmpresas(resultado: unknown): unknown {
+  if (!resultado || typeof resultado !== 'object' || Array.isArray(resultado)) return resultado
+  return Object.fromEntries(
+    Object.entries(resultado as Record<string, unknown>).map(([k, v]) => [k, Array.isArray(v) ? v.length : v])
+  )
+}
 
 // POST /automations/notify-payment
 const notifyPaymentSchema = z.object({ invoice_id: z.coerce.number().int().positive() })
@@ -261,7 +279,7 @@ automationsRouter.post('/automations/notify-payment', async (req, res, next) => 
 
     const rows = await prisma.$queryRaw<Array<{ nome: string; telefone: string | null; valor: unknown; vencimento: Date | null }>>`
       SELECT c.nome, c.telefone, inv.valor, inv.vencimento
-      FROM invoices inv JOIN clients c ON c.id = inv.client_id
+      FROM invoices inv JOIN clients c ON c.id = inv.client_id AND c.tenant_id = inv.tenant_id
       WHERE inv.id = ${BigInt(input.invoice_id)} AND inv.tenant_id = ${BigInt(tenantId)}
     `
     const data = rows[0]

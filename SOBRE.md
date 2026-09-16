@@ -2,11 +2,13 @@
 
 Plataforma de gestão para empresas de rastreamento veicular.
 
+> Texto de apresentação. As afirmações técnicas foram conferidas contra o código em 16/09/2026 e corrigidas onde divergiam; números de uso e benefícios comerciais não são verificáveis no código.
+
 ## O que é
 
 O RASTOR é um ERP SaaS multi-tenant que reúne em um só lugar tudo o que uma empresa de rastreamento precisa para operar e crescer. Cobre o ciclo inteiro do negócio: do primeiro contato com o lead até a régua de cobrança automatizada, passando por instalação no campo, monitoramento dos veículos, faturamento recorrente, suporte ao cliente e gestão financeira mensal.
 
-A plataforma é entregue em três frentes: um painel web (PWA pronto para uso em celular), um aplicativo nativo iOS/Android com tela dedicada para o técnico instalador, e uma API REST documentada que pode ser consumida por sistemas externos do cliente final.
+A plataforma é entregue em três frentes: um painel web (responsivo e instalável no celular), um aplicativo nativo iOS/Android com tela dedicada para o técnico instalador (ainda não publicado nas lojas), e a API do Portal do Cliente, documentada, para apps e sistemas da própria empresa mostrarem faturas ao cliente final.
 
 ## Para quem é
 
@@ -34,7 +36,7 @@ Toda empresa de rastreamento ganha ou perde dinheiro em quatro pontos: o quanto 
 - **Painel NPS** com pontuação consolidada, distribuição promotores/neutros/detratores, histograma de respostas e tabela com comentários textuais.
 - **Indicadores SaaS estratégicos** que mostram saúde real do negócio: MRR (receita recorrente mensal), ARR, ARPU, LTV, CAC, Payback, Churn nos últimos 3, 6 e 12 meses, e Retention Cohort por mês de cadastro.
 - **Histórico de status do cliente**: cada inativação, suspensão, cancelamento ou reativação fica registrada com data, usuário responsável e motivo categorizado (inadimplente, serviços cancelados, outros).
-- **Suporte com tickets**: clientes podem abrir chamados, técnicos respondem, fica histórico completo da conversa.
+- **Suporte com tickets**: a equipe registra os chamados do cliente no painel, o suporte responde, fica histórico completo da conversa.
 
 ### Entregar serviço com eficiência
 
@@ -43,18 +45,18 @@ Toda empresa de rastreamento ganha ou perde dinheiro em quatro pontos: o quanto 
 - **Confirmação D-1** automática: o cliente recebe um WhatsApp de lembrete um dia antes da visita técnica, com horário e nome do técnico.
 - **App nativo do instalador**: o técnico abre o aplicativo no celular e vê apenas as OS dele para o dia, sem o ERP completo. Tem acesso ao endereço com link para o Maps, telefone do cliente clicável (ligar ou WhatsApp), checklist de instalação com 11 itens marcáveis, campo de observações e assinatura digital. Iniciar e concluir a OS é direto no app, e a conclusão dispara automaticamente a pesquisa NPS.
 - **Vehicle Assembly (Montar Veículo)**: operação única que combina dispositivo, chip e veículo em uma transação só, com validação de IMEI, ICCID e placa.
-- **Service Orders detalhadas**: items de peças utilizadas, photos antes/depois, checklist por tipo de serviço, technical history vinculado ao veículo.
+- **Service Orders detalhadas**: items de peças utilizadas, photos antes/depois, checklist por tipo de serviço; o histórico de troca de rastreador, chip e veículo fica nas montagens (`device_assignments`).
 - **Pontos de Instalação** cadastrados (oficinas parceiras) com cidade, UF, capacidade e horários de atendimento.
-- **Sincronização com plataformas de tracking** (Traccar v5/v6 e TrackMax): posições em tempo real, histórico de rotas com cálculo Haversine, geocercas, comandos remotos (bloqueio engineStop, desbloqueio engineStart, reset, status).
+- **Sincronização com plataformas de tracking** (Traccar v5/v6 e TrackMax): posições sincronizadas periodicamente (job de 2 em 2 minutos, ligado por instalação), eventos, histórico de rotas com cálculo Haversine, geocercas, e comando remoto ao rastreador pela API (`POST /tracking/command`, sem tela no painel por decisão: cortar motor exige ato humano).
 
 ### Cobrar com consistência
 
 - **Régua de Cobrança configurável**: o gestor define até 7 passos da régua, do D-3 (lembrete amigável antes do vencimento) até o D+30 (cancelamento automático), passando por D+1 atraso, D+3 e-mail formal, D+5 último aviso, D+10 bloqueio do rastreador.
-- **Disparo real**: WhatsApp via integração com WPPConnect ou Wuzapi, e-mail via SMTP do tenant, bloqueio do rastreador via API do Traccar (define o atributo `disabled=true` no veículo), e atualização do status do cliente para cancelado.
+- **Disparo real**: WhatsApp via ZapMax Brasil ou servidor compatível com WPPConnect/Wuzapi (o padrão quando a integração não indica o provedor), e-mail via SMTP do tenant, SMS, suspensão do rastreamento na plataforma, e atualização do status do cliente para cancelado. A execução diária automática existe e é ligada por instalação (vem desligada).
 - **Mensagens com variáveis dinâmicas**: o texto de cada passo aceita placeholders como `{cliente_nome}`, `{valor}`, `{vencimento}`, `{numero}` e `{link}` que são substituídos no momento do envio.
 - **Log de execuções** com auditoria completa: cada ação ficou registrada, com canal usado, data, status (sucesso, falha, simulado, sem integração) e detalhes textuais. Anti-duplicação garante que a mesma ação não rode duas vezes na mesma fatura.
-- **Múltiplos provedores de cobrança**: Asaas, MercadoPago e PayTrackMax simultâneos por tenant. Geração automática de boleto e PIX no momento da fatura.
-- **Subscriptions e payment links**: assinaturas recorrentes com renovação automática, links públicos de pagamento, segunda via gerada por demanda.
+- **Múltiplos gateways de cobrança**: Asaas, Efí, Cora, Banco Inter e Mercado Pago (além do webhook legado PayTrackMax). Emissão de boleto, PIX e carnê pela tela de Cobranças; a emissão automática para faturas recorrentes é opcional (`FATURAS_EMITEM_COBRANCA`, desligada por padrão).
+- **Assinaturas e links de pagamento**: consulta de assinatura e segunda via pelo Portal do Cliente, e fatura pública por link (`/portal/fatura/:token`).
 
 ---
 
@@ -71,7 +73,7 @@ Toda empresa de rastreamento ganha ou perde dinheiro em quatro pontos: o quanto 
 
 ### Operação no campo
 - Ordens de serviço completas (instalação, manutenção, retirada, troca, vistoria, suporte técnico)
-- Items de OS, photos antes/depois, checklist por tipo, technical history
+- Items de OS, photos antes/depois, checklist por tipo, histórico de montagens
 - Agenda visual com otimização de rota
 - Confirmação D-1 automática por WhatsApp
 - App nativo do instalador com checklist e assinatura digital
@@ -89,32 +91,33 @@ Toda empresa de rastreamento ganha ou perde dinheiro em quatro pontos: o quanto 
 - Linha completa de TAGs Bluetooth (V1 a V6) com autonomia de até 3 anos, certificação IP67, fixação magnética, formato chaveiro ou cabeada para frota
 
 ### Rastreamento
-- Mapa de posições em tempo real
+- Mapa de posições (última posição sincronizada da plataforma)
 - Histórico de rotas com cálculo Haversine
 - Geocercas (cercas virtuais) com vinculação por veículo
-- Comandos remotos: engineStop (bloqueio), engineStart (desbloqueio), reset, status
-- Sincronização com Traccar v5/v6 e TrackMax (groups, devices, positions)
+- Comando remoto ao rastreador via API (sem tela no painel)
+- Sincronização com Traccar v5/v6 e TrackMax (clientes, geocercas, modelos, dispositivos, posições e eventos)
 - Position history com retenção configurável
 
 ### Financeiro
 - Faturas com cobrança automática, segunda via, link de pagamento
-- Régua de Cobrança configurável com disparo real (WhatsApp + e-mail + bloqueio do rastreador + cancelamento)
+- Régua de Cobrança configurável com disparo real (WhatsApp + e-mail + SMS + suspensão do rastreamento + cancelamento)
 - Despesas em 7 categorias (instalação, comissão, marketing, plataforma, operacional, equipamento, outros)
 - Fluxo de caixa consolidado
 - Fechamento mensal de comissões a vendedores e pagamentos a técnicos
 - Upload de comprovantes e notas fiscais (PDF, PNG, JPG, WebP)
-- Subscriptions (assinaturas recorrentes) com renovação automática
-- Payment links públicos
-- Múltiplos provedores: Asaas, MercadoPago, PayTrackMax
+- Fatura pública por link e segunda via pelo Portal do Cliente
+- Múltiplos gateways: Asaas, Efí, Cora, Banco Inter, Mercado Pago (+ webhook PayTrackMax)
+- NFS-e (Asaas ou CaptureServices) e reajuste de contrato por IPCA
 
 ### Comunicação
 - WhatsApp integrado com fila de envio, histórico, status (pendente/enviado/erro)
 - Bot WhatsApp configurável: texto da mensagem, hora de início e fim de disparo, ativação/desativação
-- Webhook público para receber respostas automáticas
+- Webhook para receber mensagens do provedor, por empresa e protegido por token (`/api/bot/webhook/:tenantId`)
 - NPS pós-OS automático
-- Suporte com tickets, mensagens, anexos, prioridade configurável (baixa/média/alta/urgente)
+- Suporte com tickets, mensagens e prioridade configurável (baixa/média/alta/urgente)
 - Central de notificações com unread count e marcação como lida
-- E-mail SMTP plugável por tenant (Gmail, SendGrid, Mailgun)
+- E-mail SMTP plugável por tenant (Gmail, SendGrid, Mailgun), com o SMTP da plataforma como reserva
+- SMS (gateway SMS TrackMax)
 
 ### Gestão estratégica
 - Painel "Indicadores Estratégicos" com MRR, ARR, ARPU, LTV, CAC, Payback, Churn rate (3m/6m/12m), Retention Cohort por mês de cadastro
@@ -122,7 +125,7 @@ Toda empresa de rastreamento ganha ou perde dinheiro em quatro pontos: o quanto 
 - Movimentação detalhada de MRR mês a mês
 - Relatórios mensais segmentados em Financeiro, Vendedores, Instalações e Clientes
 - Dashboard inicial com 8 cards do roadmap completo, todos clicáveis para drill-down
-- Tooltips automáticos em todos os termos técnicos (MRR, LTV, Churn, IMEI, ICCID, BLE, IP67, etc.)
+- Tooltips em termos técnicos (MRR, LTV, Churn, IMEI, ICCID, etc.) nas telas que usam o componente `Term`
 
 ### Equipe
 - Sete perfis de usuário (super_admin, admin, financeiro, supervisor, vendedor, instalador, suporte)
@@ -155,64 +158,68 @@ Toda empresa de rastreamento ganha ou perde dinheiro em quatro pontos: o quanto 
 ### Multi-tenancy e administração da plataforma
 - **Painel Master** (super_admin) com 5 KPIs consolidados (tenants ativos, MRR total, novos do mês, churn, etc.)
 - **CRUD de Empresas (Tenants)**: criar, editar, suspender, configurar modo de operação (manual ou via API), DNS personalizado
-- **Platform Plans**: 12 planos pré-cadastrados (6 TrackMax + 6 Traccar) com limite de veículos (50 a 2000), valor base e valor por veículo
+- **Platform Plans / Tabela de preços**: faixas de mensalidade por quantidade de veículos e pacotes, semeadas por `prisma/seed-precos.mjs` (18 faixas e 10 pacotes); assinaturas por empresa com controle de uso
 - **Bulk Import**: importação em lote via planilha CSV/TSV (veículos, clientes, dispositivos, chips), com mapeamento de colunas, verificação de duplicatas, relatório de importados/ignorados/erros
 - **Migrar API**: wizard de 4 etapas para puxar dados de plataformas externas (Traccar/TrackMax, ERP antigo) com seleção de tenant destino
-- **API Portal Cliente**: documentação interativa com endpoints, exemplos em 5 linguagens (cURL, JavaScript, PHP, Python, Java), fluxo de autenticação, geração de token
+- **API Portal Cliente**: documentação interativa com endpoints, exemplos de código (cURL, JavaScript, Kotlin, Dart), fluxo de autenticação, geração de token
 
 ### Páginas públicas (sem login)
 - Avaliação NPS por link único
 - Landing de Indicação com formulário simplificado
 - Assinatura digital de contrato (registra IP e data)
-- Portal do Cliente API: 6 endpoints públicos para apps de cliente (autenticação por X-Tenant-Token + X-Client-Doc, faturas, segunda via, histórico de pagamentos, assinaturas)
+- Fatura pública por link e conferência de autenticidade do contrato impresso
+- Portal do Cliente API: 6 endpoints para apps de cliente (autenticação por X-Tenant-Token + X-Client-Doc, faturas, segunda via, histórico de pagamentos, assinaturas)
 
 ### Automações
-- Bloqueio automático por inadimplência configurável (D+N dias)
-- Geração automática de faturas recorrentes
-- Disparos WhatsApp programados (lembretes, parabéns, promoções)
-- 12 automações em 4 canais (Sistema, WhatsApp, SMS, E-mail) configuráveis no painel
+- Rotinas automáticas dentro da API, cada uma ligada ou desligada por instalação: fila de WhatsApp, posições e eventos da plataforma, sincronização de cadastros, régua de cobrança, faturas recorrentes, emissão de cobrança, conferência de cobranças no gateway, índice IPCA, retenção de dados (LGPD) e o vigia de invariantes
+- Tela de Automações mostra o estado e o histórico de execução das rotinas
 
 ---
 
 ## Diferenciais técnicos
 
 ### Construído para produção
-Backend em Node 22 com TypeScript estrito e Prisma 5 sobre MariaDB 10.11. Mais de 60 tabelas modeladas. Deploy em containers Docker numa VPS dedicada, sem dependência de infraestrutura de terceiros para a operação core.
+Backend em Node 22 com TypeScript estrito e Prisma 5 sobre PostgreSQL 16 (MariaDB 10.11 mantido como plano de volta). 81 tabelas modeladas. Deploy em containers Docker numa VPS dedicada, sem dependência de infraestrutura de terceiros para a operação core.
 
 Segurança aplicada em camadas:
 - HTTPS via Let's Encrypt
 - JWT HS256 nos tokens
 - bcrypt com custo 12 em todas as senhas
 - Criptografia AES-256-CBC com prefixo `ENC:` em credenciais sensíveis no banco
-- WAF inline no nginx (bloqueio de SQL injection, XSS, path traversal, null bytes, PHP wrappers, bad bots)
+- Cabeçalhos de segurança e CSP no nginx; bloqueio de arquivos sensíveis e de scripts de servidor no docroot (o WAF de SQLi/XSS do antigo `.htaccess` não foi portado para o nginx)
 - Rate limiting no login (5 tentativas/IP/5min, 10/email/15min)
 - Rate limiting no portal do cliente (60/IP/5min, 200/token/5min)
 - Anti-enumeração de CPF
+- Segundo fator (TOTP) opcional por usuário, com códigos de resgate
+- Webhooks de cobrança e do bot WhatsApp autenticados por token por empresa
 - Token de portal hasheado SHA-256 (texto plano mostrado uma única vez)
-- Scanner de injection runtime em toda requisição
-- Audit logs e API logs
+- Trilha de auditoria de toda alteração (quem, quando, quais campos) e registro dos atos externos do sistema (cobranças, mensagens)
 
 ### Apresentação visual diferenciada
-Design system inspirado no iOS (Cupertino) com pills, cards arredondados, modais sheet, transições suaves. PWA standalone instalável no celular, com service worker para shell offline. Tooltips automáticos em todos os termos técnicos com explicação em português ao passar o mouse. Glossary com 40+ definições integradas.
+Design system inspirado no iOS (Cupertino) com pills, cards arredondados, modais sheet, transições suaves. Instalável no celular (manifest PWA), sem modo offline: o service worker foi desativado em maio/2026. Tooltips automáticos em todos os termos técnicos com explicação em português ao passar o mouse. Glossary com 40+ definições integradas.
 
 Apresentação responsiva: drawer com overlay+blur em mobile, touch targets >= 44pt, tabelas com scroll horizontal e primeira coluna sticky, modais sheet fullscreen slide-up, suporte a iPhone com notch (safe-area insets), apple-touch-icon, manifest PWA, theme color por modo claro/escuro.
 
 ### Mobile nativo de verdade
-App em React Native via Expo com mais de 27 telas portadas, drawer customizado com seções coloridas iguais ao painel web. Perfil instalador entra em um stack simplificado (`InstallerStack`), sem o ERP completo, projetado para uso prático no campo. A mesma API e o mesmo JWT funcionam no web e no mobile. Bundle ID `com.trackmax.rastor` para iOS/Android.
+App em React Native via Expo (ainda não publicado nas lojas) com mais de 30 telas, a maioria listagens,, drawer customizado com seções coloridas iguais ao painel web. Perfil instalador entra em um stack simplificado (`InstallerStack`), sem o ERP completo, projetado para uso prático no campo. A mesma API e o mesmo JWT funcionam no web e no mobile. Bundle ID `com.trackmax.rastor` para iOS/Android.
 
 ### Aberto a integrações
-- **WhatsApp**: WPPConnect e Wuzapi
+- **WhatsApp**: ZapMax Brasil e servidores compatíveis com WPPConnect/Wuzapi (padrão quando a integração não indica o provedor)
+- **SMS**: SMS TrackMax
+- **NFS-e**: Asaas e CaptureServices
+- **Índices**: IBGE (IPCA)
 - **E-mail**: SMTP genérico (Gmail, SendGrid, Mailgun, etc.)
 - **Tracking**: Traccar v5 e v6, TrackMax (com TraccarClientFactory que carrega configuração de três fontes priorizadas)
-- **Pagamento**: Asaas, MercadoPago, PayTrackMax
+- **Pagamento**: Asaas, Efí, Cora, Banco Inter, Mercado Pago, PayTrackMax
 - **Marketing**: Google Analytics, Google Tag Manager, Facebook Pixel
 - **Consulta de placas**: wdapi2 com cache automático
-- **API REST documentada** com autenticação JWT, escopo por perfil de usuário e rate limiting
+- **API REST** com autenticação JWT e escopo por perfil de usuário; para terceiros, só a API do Portal do Cliente (token por empresa)
 
-### Operação 24/7 (em desenvolvimento)
-- Worker WhatsApp que processa fila de envio em background (planejado)
-- Cron diário da régua de cobrança (planejado)
-- Cron mensal de geração de faturas recorrentes (planejado)
+### Operação 24/7
+- Worker WhatsApp que processa a fila de envio em background (implementado; ligado por instalação)
+- Execução diária da régua de cobrança (implementada; ligada por instalação)
+- Geração de faturas recorrentes (implementada; ligada por instalação)
+- Vigia de invariantes com alerta por Telegram e e-mail (implementado)
 - Notificações push para web e mobile (planejado)
 
 ---

@@ -78,15 +78,18 @@ npsPublicRouter.post('/portal/nps/:token', async (req, res, next) => {
     const nps = await prisma.nps_responses.findUnique({ where: { token } })
     if (!nps) throw errors.notFound('Pesquisa nao encontrada.')
     if (nps.nota != null) throw errors.unprocessable('Pesquisa ja respondida.')
-    const updated = await prisma.nps_responses.update({
-      where: { token },
+    // So grava se ainda nao ha nota: duas respostas simultaneas passavam pela
+    // conferencia acima e a segunda sobrescrevia a primeira.
+    const gravou = await prisma.nps_responses.updateMany({
+      where: { token, nota: null },
       data: {
         nota: Number(input.nota),
-        comentario: input.comentario ?? null,
+        comentario: input.comentario ? input.comentario.slice(0, 2000) : null,
         respondido_em: new Date(),
       },
     })
-    success(res, { id: Number(updated.id), nota: updated.nota }, 'Obrigado pela resposta!')
+    if (gravou.count !== 1) throw errors.unprocessable('Pesquisa ja respondida.')
+    success(res, { id: Number(nps.id), nota: Number(input.nota) }, 'Obrigado pela resposta!')
   } catch (e) { next(e) }
 })
 
@@ -225,7 +228,7 @@ export async function enqueueNpsForOS(
            c.telefone AS client_telefone,
            c.whatsapp AS client_whatsapp
     FROM service_orders so
-    LEFT JOIN clients c ON c.id = so.client_id
+    LEFT JOIN clients c ON c.id = so.client_id AND c.tenant_id = so.tenant_id
     WHERE so.id = ${serviceOrderId} AND so.tenant_id = ${tenantId}
     LIMIT 1
   `

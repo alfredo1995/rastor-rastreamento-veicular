@@ -822,7 +822,7 @@ const VERIFICACOES: Verificacao[] = [
       contarUm(prisma.$queryRaw<Array<{ n: bigint }>>`
         SELECT COUNT(*) AS n
         FROM last_positions p
-        JOIN vehicles v ON v.id = p.vehicle_id
+        JOIN vehicles v ON v.id = p.vehicle_id AND v.tenant_id = p.tenant_id
         JOIN tenants t ON t.id = p.tenant_id
         -- Empresa em modo manual nao tem plataforma alimentando posicao, e
         -- empresa suspensa deixa de ser sincronizada: nos dois casos o dado

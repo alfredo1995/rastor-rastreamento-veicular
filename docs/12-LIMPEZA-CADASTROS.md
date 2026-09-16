@@ -11,25 +11,29 @@ inofensivo.
 
 ## 0. Backup — antes de qualquer coisa em produção
 
-Não havia rotina de backup deste banco. O script novo:
+Rode um backup manual antes:
 
 ```bash
-/opt/rastor/scripts/backup-banco.sh
+cd /opt/rastor && bash scripts/backup-banco.sh
 ```
 
-Ele conclui verificando que o arquivo não está vazio nem corrompido —
-`mysqldump` pode falhar *depois* de já ter escrito bytes, e um dump truncado
-passa por backup válido até o dia em que você precisa dele.
+Ele faz `pg_dump` do PostgreSQL (banco ativo) e `mysqldump` do MariaDB (plano de volta) e conclui verificando que cada arquivo não está vazio nem corrompido — um dump pode falhar *depois* de já ter escrito bytes, e um dump truncado passa por backup válido até o dia em que você precisa dele.
 
-Deixe rodando sozinho, independentemente desta limpeza:
+O backup diário já está agendado em `scripts/cron.d-rastor` (instalado em `/etc/cron.d/rastor`):
 
 ```
-0 3 * * * /opt/rastor/scripts/backup-banco.sh >> /var/log/rastor-backup.log 2>&1
+15 3 * * * root cd /opt/rastor && bash scripts/backup-banco.sh >> /var/log/rastor-backup.log 2>&1
 ```
+
+O horário é do relógio do host (Berlim), não de Brasília. Detalhes, cópia externa cifrada (`BACKUP_REMOTO_CIFRADO` + `BACKUP_CHAVE_ARQUIVO`) e restauração: `deploy/vps/RUNBOOK.md` §4-5.
 
 ---
 
 ## 1. Distinguir: quais cadastros são simulados?
+
+> **Onde rodar.** A imagem da API (`backend-node/Dockerfile`) **não copia a pasta `tools/`** — só `dist`, `prisma/` e `COMMIT`. Por isso `docker compose exec api node tools/...` falha com "Cannot find module". Rode a ferramenta de uma cópia do repositório com `node_modules` instalado, apontando para o banco (`DB_PROVIDER` + `DATABASE_URL_POSTGRES` ou `DATABASE_URL`). Os comandos abaixo mantêm a forma `docker compose exec api` só como referência histórica; troque por `node tools/limpar-cadastros.mjs ...` no ambiente certo.
+>
+> A ferramenta funciona nos dois bancos: descobre as chaves estrangeiras por `information_schema` no dialeto de `DB_PROVIDER`.
 
 ```bash
 docker compose exec api node tools/limpar-cadastros.mjs --tenant <id> --auditar
@@ -115,9 +119,9 @@ node tools/limpar-cadastros.mjs --tenant 2 --tudo --remover-empresa --confirmar
 - A cascata foi exercitada com um cliente fictício real: apagou o cliente, seu
   veículo e sua fatura — e **só** eles, deixando os outros 69 clientes, 143
   veículos e 384 faturas intactos.
-- A ordem de exclusão sai de `information_schema`. O schema Prisma **não**
-  serve para isso: declara 2 relações, enquanto o banco tem 96 chaves
-  estrangeiras. Uma primeira versão desta ferramenta usava o schema e produzia
+- A ordem de exclusão sai de `information_schema` (MariaDB ou PostgreSQL, conforme `DB_PROVIDER`). O schema Prisma **não**
+  serve para isso: na época declarava 2 relações, enquanto o banco tinha 96 chaves
+  estrangeiras (números da verificação original, não reconferidos em 16/09/2026). Uma primeira versão desta ferramenta usava o schema e produzia
   ordem errada — apagaria `clients` antes de `vehicles`.
 - Limpeza total e restauração do seed testadas no banco local: 331/331 antes,
   331/331 depois.

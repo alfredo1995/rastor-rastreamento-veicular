@@ -108,8 +108,10 @@ geofencesRouter.get('/geofences/:id', async (req, res, next) => {
     const vehicles = await prisma.$queryRaw`
       SELECT gv.vehicle_id, v.placa, v.modelo, c.nome AS client_nome
       FROM geofence_vehicles gv
-      LEFT JOIN vehicles v ON v.id = gv.vehicle_id
-      LEFT JOIN clients c ON c.id = v.client_id
+      -- geofence_vehicles nao tem tenant_id: a empresa vem da cerca, ja
+      -- conferida acima.
+      LEFT JOIN vehicles v ON v.id = gv.vehicle_id AND v.tenant_id = ${BigInt(tenantId)}
+      LEFT JOIN clients c ON c.id = v.client_id AND c.tenant_id = v.tenant_id
       WHERE gv.geofence_id = ${BigInt(id)}
     `
 

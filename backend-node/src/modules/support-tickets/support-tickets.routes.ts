@@ -8,7 +8,7 @@ import { requireProfile } from '../../middleware/profile.js'
 import { paginationSchema } from '../../utils/pagination.js'
 import { success, paginated, errors } from '../../core/response.js'
 import { statusCounts } from '../../core/status-counts.js'
-import { exigirClienteDoTenant } from '../../core/vinculos.js'
+import { exigirClienteDoTenant, exigirUsuarioDoTenant } from '../../core/vinculos.js'
 
 export const supportTicketsRouter = Router()
 supportTicketsRouter.use('/support-tickets', requireAuth, requireTenant, requireProfile('admin', 'suporte'))
@@ -58,7 +58,7 @@ supportTicketsRouter.get('/support-tickets', async (req, res, next) => {
     const totalRows = await prisma.$queryRaw<Array<{ total: bigint }>>`
       SELECT COUNT(*) AS total
       FROM support_tickets t
-      LEFT JOIN clients c ON c.id = t.client_id
+      LEFT JOIN clients c ON c.id = t.client_id AND c.tenant_id = t.tenant_id
       WHERE t.tenant_id = ${BigInt(tenantId)} ${filterSearch} ${filterStatus} ${filterPrio}
     `
     const total = Number(totalRows[0]?.total ?? 0)
@@ -67,8 +67,8 @@ supportTicketsRouter.get('/support-tickets', async (req, res, next) => {
       prisma.$queryRaw`
         SELECT t.*, c.nome AS client_nome, u.nome AS user_nome
         FROM support_tickets t
-        LEFT JOIN clients c ON c.id = t.client_id
-        LEFT JOIN users u ON u.id = t.user_id
+        LEFT JOIN clients c ON c.id = t.client_id AND c.tenant_id = t.tenant_id
+        LEFT JOIN users u ON u.id = t.user_id AND u.tenant_id = t.tenant_id
         WHERE t.tenant_id = ${BigInt(tenantId)} ${filterSearch} ${filterStatus} ${filterPrio}
         ORDER BY t.created_at DESC
         LIMIT ${params.per_page} OFFSET ${(params.page - 1) * params.per_page}
@@ -142,6 +142,10 @@ supportTicketsRouter.put('/support-tickets/:id', async (req, res, next) => {
     if (input.assunto !== undefined) data.assunto = input.assunto
     if (input.prioridade !== undefined) data.prioridade = input.prioridade
     if (input.status !== undefined) data.status = input.status
+    // O responsavel vem do corpo e a listagem resolve o nome dele por JOIN:
+    // sem conferir a empresa, gravar o id de um usuario alheio virava oraculo
+    // de nome (revisao multi-tenant de 16/09/2026).
+    await exigirUsuarioDoTenant(input.user_id, tenantId)
     if (input.user_id !== undefined) data.user_id = input.user_id ? BigInt(input.user_id) : null
 
     const ticket = await prisma.support_tickets.update({ where: { id }, data })

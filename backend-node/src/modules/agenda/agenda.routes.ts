@@ -85,8 +85,8 @@ agendaRouter.get('/agenda/me', async (req, res, next) => {
              so.data_agendada, so.hora_agendada,
              so.status, so.valor, so.observacoes, so.descricao_problema
       FROM service_orders so
-      LEFT JOIN clients c ON c.id = so.client_id
-      LEFT JOIN vehicles v ON v.id = so.vehicle_id
+      LEFT JOIN clients c ON c.id = so.client_id AND c.tenant_id = so.tenant_id
+      LEFT JOIN vehicles v ON v.id = so.vehicle_id AND v.tenant_id = so.tenant_id
       WHERE so.tenant_id = ${tenantId}
         AND so.installer_id = ${installer.id}
         AND so.data_agendada BETWEEN ${dateFrom} AND ${dateTo}
@@ -182,9 +182,9 @@ agendaRouter.get('/agenda', async (req, res, next) => {
              so.data_agendada, so.hora_agendada,
              so.status, so.valor, so.observacoes
       FROM service_orders so
-      LEFT JOIN installers i ON i.id = so.installer_id
-      LEFT JOIN clients c ON c.id = so.client_id
-      LEFT JOIN vehicles v ON v.id = so.vehicle_id
+      LEFT JOIN installers i ON i.id = so.installer_id AND i.tenant_id = so.tenant_id
+      LEFT JOIN clients c ON c.id = so.client_id AND c.tenant_id = so.tenant_id
+      LEFT JOIN vehicles v ON v.id = so.vehicle_id AND v.tenant_id = so.tenant_id
       WHERE ${whereSql}
       ORDER BY so.data_agendada ASC, so.hora_agendada ASC, so.id ASC
     `)
@@ -211,7 +211,7 @@ agendaRouter.get('/agenda/week', async (req, res, next) => {
       SELECT so.installer_id, i.nome AS installer_nome,
              DATE(so.data_agendada) AS data_agendada, COUNT(*) AS qtd
       FROM service_orders so
-      LEFT JOIN installers i ON i.id = so.installer_id
+      LEFT JOIN installers i ON i.id = so.installer_id AND i.tenant_id = so.tenant_id
       WHERE so.tenant_id = ${tenantId}
         AND so.data_agendada BETWEEN ${baseDate} AND ${weekEnd}
         AND so.status NOT IN ('cancelada', 'concluida')
@@ -364,8 +364,8 @@ agendaRouter.post('/agenda/confirm-d1', async (req, res, next) => {
              c.nome AS client_nome, c.telefone AS client_telefone,
              i.nome AS installer_nome, so.endereco
       FROM service_orders so
-      LEFT JOIN clients c ON c.id = so.client_id
-      LEFT JOIN installers i ON i.id = so.installer_id
+      LEFT JOIN clients c ON c.id = so.client_id AND c.tenant_id = so.tenant_id
+      LEFT JOIN installers i ON i.id = so.installer_id AND i.tenant_id = so.tenant_id
       WHERE so.tenant_id = ${tenantId}
         AND so.data_agendada BETWEEN ${dataDe} AND ${dataAte}
         AND so.status = 'agendada'

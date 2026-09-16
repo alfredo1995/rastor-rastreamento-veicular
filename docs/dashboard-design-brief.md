@@ -1,3 +1,5 @@
+> **Não descreve o RASTOR.** Este briefing é do sistema CentralMax e está nesta pasta por engano (ver `docs/README.md`). Conferido em 16/09/2026: não há rota `/dashboard` no painel RASTOR (o dashboard do tenant é `/` e o do super_admin é `/admin`, em `frontend/src/App.jsx`). Não use como referência do código deste repositório.
+
 # Dashboard CentralMax, Briefing Visual
 
 Documento de referência para replicar a aparência, hierarquia e comportamento da página `/dashboard` em outro sistema. Linguagem de design: Cupertino (iOS-inspired), com efeito frosted glass nas barras laterais, modo escuro automático e tipografia da família SF Pro.

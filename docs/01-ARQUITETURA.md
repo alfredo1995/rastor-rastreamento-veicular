@@ -1,21 +1,28 @@
-> ## ⚠️ Fotografia de 05/08/2026 — o sistema mudou desde então
+> ## ⚠️ Fotografia de 05/08/2026 — conferida contra o código em 16/09/2026
 >
-> Este arquivo é um retrato datado, e **não** foi atualizado. Ele descreve o
-> RASTOR como ele era no commit `8ab369d`. Entre 13 e 21/08/2026 mudaram coisas
-> que contradizem partes do que está escrito aqui:
+> O corpo deste arquivo é um retrato datado (commit `8ab369d`) e **não** foi
+> reescrito: ele ajuda a entender COMO o sistema chegou onde está. Em 16/09/2026
+> o retrato foi conferido contra o código. A tabela abaixo lista o que ele diz
+> e que **não vale mais** — quando o corpo contradisser a tabela, vale a tabela.
+> Referências `arquivo:linha` do corpo podem ter se deslocado desde agosto.
 >
-> | Mudou | Onde está a verdade de hoje |
-> |---|---|
-> | **PostgreSQL virou o banco de produção** (19/08); o MariaDB é plano de volta | `CLAUDE.md`, seção "Banco e infra" |
-> | Instalação, atualização, backup, restauração e rollback | `deploy/vps/RUNBOOK.md` |
-> | Deltas de banco e o migrador | `docs/ORIENTACAO.md` §2.4 |
-> | Variáveis de ambiente | `.env.docker.example` e `backend-node/src/config/env.ts` |
-> | Cadastro da empresa, preços e cobranças (módulos novos) | `CLAUDE.md`, histórico de versões |
+> | O retrato diz | O código diz hoje (16/09/2026) | Fonte |
+> |---|---|---|
+> | MariaDB 10.11 é o banco | **PostgreSQL 16 é o banco de produção** desde 19/08/2026 (`DB_PROVIDER=postgres`); o MariaDB segue no compose como plano de volta. Atenção: o *default* do código e do compose ainda é `mysql` | `docker-compose.yml` (serviços `postgres`/`mariadb`, `DB_PROVIDER`), `backend-node/src/config/database.ts:56` |
+> | O backend PHP (`api/`) ainda roda no cPanel | O PHP **não roda em lugar nenhum**; é só referência de compatibilidade (crypto `ENC:`, JWT). O nginx do container nega `*.php` | `api/LEIA-ME.md`, `docker/nginx/conf.d/rastor.conf:61` |
+> | 48 módulos Node; services externos = traccar, asaas, whatsapp, email | **58** módulos; integrações a mais: Efí, Cora, Banco Inter, Mercado Pago, ZapMax (WhatsApp), CaptureServices (NFS-e), SMS TrackMax, IBGE (IPCA), Telegram e SMTP (alertas), Sentry | `backend-node/src/app.ts`, `backend-node/src/services/`, `backend-node/src/observabilidade/` |
+> | Docker Compose com 3 serviços (`rastor-db`, `rastor-api`, `rastor-web`) | **4** serviços: `rastor-api`, `rastor-web`, `rastor-pg` (PostgreSQL 16, ativo) e `rastor-db` (MariaDB, plano de volta) | `docker-compose.yml` |
+> | PWA com service worker offline | `public/sw.js` é um *kill switch* que se desregistra; `main.jsx` desregistra qualquer SW e limpa caches. **Não há modo offline** | `public/sw.js`, `frontend/src/main.jsx:12-16` |
+> | `super_admin` faz bypass de tenant | Só no `requireTenant`. O `requireProfile` **não** tem bypass: super_admin recebe 403 em rota de tenant que não o liste | `backend-node/src/middleware/profile.ts:11` |
+> | Públicas: portal, contrato, NPS, indicação, `POST /api/bot/webhook`, `POST /api/webhooks/payments` | `POST /api/bot/webhook` responde **410** desde 16/09/2026; o bot entra por `POST /api/bot/webhook/:tenantId` com token da empresa (`x-webhook-token` ou `?token=`). Públicas novas: `/api/portal/fatura/:token`, `/api/contracts/verificar/:impressao`, `/api/webhooks/cobranca/:gateway/:tenantId`, `/api/health/vigia` (token) | `backend-node/src/modules/bot/bot.routes.ts:191-199`, `backend-node/src/app.ts` |
+> | (não citado) | Agendador de 12 jobs roda **dentro do processo da API** (`setInterval`, sem lock). Quais estão ligados em produção não é verificável no código (em 16/09/2026, na VPS: 5 de 12) | `backend-node/src/workers/agendador.ts`, `backend-node/src/server.ts` |
+> | (listas exaustivas) | Mapa verificado de endpoints, jobs, integrações e banco | `docs/arquitetura/arquitetura-rastor.json` (373 endpoints + `POST /api/bot/webhook/:tenantId`, criado em 16/09/2026 = **374**) |
+> | (operação) | Instalação, atualização, backup, restauração e rollback | `deploy/vps/RUNBOOK.md` |
+> | (banco) | Deltas de banco e o migrador | `backend-node/prisma/migrar.mjs`, `backend-node/prisma/sql/`, `docs/ORIENTACAO.md` §2.4 |
+> | (ambiente) | Variáveis de ambiente | `.env.docker.example`, `backend-node/.env.example`, `backend-node/src/config/env.ts` |
 >
-> **Antes de confiar numa afirmação daqui, confira na fonte da linha
-> correspondente.** Mantido porque o retrato ainda ajuda a entender COMO o
-> sistema chegou onde está — reescrevê-lo a cada mudança faria dele mais uma
-> documentação que envelhece em silêncio, que é o defeito que este aviso evita.
+> **Antes de confiar numa afirmação do corpo, confira na fonte da linha
+> correspondente.**
 
 > Gerado em 2026-08-05 · Commit 8ab369d · RASTOR (produto TrackMax Hub) · Somente leitura
 
@@ -51,7 +58,7 @@ O `requireAuth` carrega o usuário do banco a cada request, exige `status = 'ati
 
 O sistema tem **dois backends** que servem o mesmo frontend, as mesmas URLs `/api`, o mesmo JWT e o mesmo schema de banco:
 
-- **Backend PHP (legado)** em `api/`: PHP 8.1 puro, micro-framework próprio (12 classes em `api/core/`), ainda hospedado no cPanel em `trackmax.com.br/sistemas/rastor/rastor_v1`. Versão declarada `5.5.4` (segundo `00-INVENTARIO.md:34`).
+- **Backend PHP (legado)** em `api/`: PHP 8.1 puro, micro-framework próprio (12 classes em `api/core/`). *(Corrigido em 16/09/2026: não roda mais em lugar nenhum — ver `api/LEIA-ME.md`. Na data do retrato ainda estava no cPanel.)* Versão declarada `5.5.4` (segundo `00-INVENTARIO.md:34`).
 - **Backend Node (produção atual)** em `backend-node/`: Node 22 + TypeScript 5.7 + Express 5 + Prisma 5, rodando na VPS que serve `painel.rastor.com.br`. Versão declarada `6.0.0-node` (`backend-node/src/modules/health/health.routes.ts:20`).
 
 A evolução principal (roadmap v6.3: régua, NPS, indicação, agenda, funil, indicadores SaaS) está no Node. Compatibilidade bit-a-bit foi projetada: AES-256-CBC, JWT HS256 e bcrypt cost 12 lêem os mesmos segredos que o PHP, de modo que tokens e credenciais cifradas são intercambiáveis (ver `10-COMPATIBILIDADES.md` e `backend-node/src/config/env.ts:52` que decifra `JWT_SECRET` cifrado com `APP_KEY`).
@@ -60,7 +67,7 @@ Todas as rotas Node vivem sob o prefixo `/api`, montadas em um único `express.R
 
 ### Frontend Web (PWA)
 
-React 19 + Vite 7 + react-router-dom 7 (`frontend/package.json:13`-`:16`). Design Cupertino (iOS). PWA standalone com manifest, service worker offline e safe-area insets (documentado em `memory/SESSAO.md` e `CLAUDE.md`). As rotas das telas do roadmap estão em `frontend/src/App.jsx` (por exemplo `strategic` em `:134`, `leads` em `:92`, `dunning` em `:113`, `agenda` em `:107`, `nps` em `:126`, `referrals` em `:93`). As páginas públicas `NpsRespond` e `ReferralLanding` são servidas fora do layout autenticado (`frontend/src/App.jsx:75`-`:76`).
+React 19 + Vite 7 + react-router-dom 7 (`frontend/package.json:13`-`:16`). Design Cupertino (iOS). PWA standalone com manifest e safe-area insets *(corrigido em 16/09/2026: o service worker é um kill switch, sem offline — `public/sw.js`)* (documentado em `memory/SESSAO.md` e `CLAUDE.md`). As rotas das telas do roadmap estão em `frontend/src/App.jsx` (por exemplo `strategic` em `:134`, `leads` em `:92`, `dunning` em `:113`, `agenda` em `:107`, `nps` em `:126`, `referrals` em `:93`). As páginas públicas `NpsRespond` e `ReferralLanding` são servidas fora do layout autenticado (`frontend/src/App.jsx:75`-`:76`).
 
 ### Mobile App (React Native / Expo)
 
@@ -68,7 +75,7 @@ Pasta `mobile/`: Expo SDK 54 + React Native 0.81 + React Navigation 7 (`mobile/p
 
 ### Banco e infraestrutura
 
-MariaDB 10.11, Prisma como ORM no Node (schema em `backend-node/prisma/schema.prisma`, 56 models segundo `00-INVENTARIO.md:43`). Deploy via Docker Compose com três serviços: `rastor-db` (MariaDB), `rastor-api` (Node na porta 3000, exposta só internamente) e `rastor-web` (nginx alpine servindo o build React e fazendo proxy `/api` para a API), conforme `docker-compose.yml:8`, `:31`, `:61`. O container web escuta HTTP em `127.0.0.1:8080` do host; o SSL termina no nginx do host (`docker-compose.yml:71`). Detalhes de topologia real (Mikrotik, reverse proxy `webserver-chr5`, certbot) em `memory/SESSAO.md` e `09-INFRAESTRUTURA-DEPLOY.md`.
+*(Corrigido em 16/09/2026: banco de produção é PostgreSQL 16 — `schema.postgres.prisma`, 81 models — com MariaDB como plano de volta; o compose tem quatro serviços, incluindo `rastor-pg`.)* Texto de 05/08: MariaDB 10.11, Prisma como ORM no Node (schema em `backend-node/prisma/schema.prisma`, 56 models segundo `00-INVENTARIO.md:43`). Deploy via Docker Compose com três serviços: `rastor-db` (MariaDB), `rastor-api` (Node na porta 3000, exposta só internamente) e `rastor-web` (nginx alpine servindo o build React e fazendo proxy `/api` para a API), conforme `docker-compose.yml:8`, `:31`, `:61`. O container web escuta HTTP em `127.0.0.1:8080` do host; o SSL termina no nginx do host (`docker-compose.yml:71`). Detalhes de topologia real (Mikrotik, reverse proxy `webserver-chr5`, certbot) em `memory/SESSAO.md` e `09-INFRAESTRUTURA-DEPLOY.md`.
 
 ## Multi-tenant
 
@@ -85,7 +92,7 @@ flowchart TB
     end
 
     subgraph Externos["Serviços externos entrando"]
-        WH["Gateways de cobrança<br/>Asaas / MercadoPago<br/>(webhooks)"]
+        WH["Gateways de cobrança<br/>Asaas / Mercado Pago / Efí / Cora / Inter<br/>(webhooks)"]
         BOT["WhatsApp bot<br/>(webhook)"]
     end
 
@@ -95,10 +102,10 @@ flowchart TB
 
     subgraph API["API (produção: Node · legado: PHP)"]
         NODE["backend-node<br/>Express 5 · /api/*"]
-        PHP["api/ PHP 8.1<br/>(cPanel, legado)"]
+        PHP["api/ PHP 8.1<br/>(legado, não roda)"]
     end
 
-    DB[("MariaDB 10.11<br/>~56 tabelas")]
+    DB[("PostgreSQL 16 (ativo)<br/>MariaDB 10.11 (plano de volta)<br/>81 tabelas")]
 
     subgraph Rastreio["Plataformas de rastreamento (externas)"]
         TRACCAR["Traccar / TrackMax<br/>(posições, comandos, bloqueio)"]
@@ -107,13 +114,11 @@ flowchart TB
     OP -->|HTTPS + JWT| NGX
     MOB -->|HTTPS + JWT| NGX
     CLI -->|X-Tenant-Token + X-Client-Doc| NGX
-    WH -->|POST /api/webhooks/payments| NGX
-    BOT -->|POST /api/bot/webhook| NGX
+    WH -->|POST /api/webhooks/payments<br/>POST /api/webhooks/cobranca/:gateway/:tenantId| NGX
+    BOT -->|POST /api/bot/webhook/:tenantId + token| NGX
 
     NGX -->|/api -> :3000| NODE
-    NGX -.legado.-> PHP
     NODE --> DB
-    PHP --> DB
 
     NODE <-->|REST: posições / comandos / disabled| TRACCAR
 ```
@@ -129,12 +134,12 @@ flowchart LR
     PORTAL["Portal público<br/>/api/portal/*"] --> APIP
 
     APIP --> MW["Middlewares<br/>auth · tenant · profile · error"]
-    MW --> MODS["48 módulos<br/>src/modules/*"]
+    MW --> MODS["58 módulos<br/>src/modules/*"]
     MODS --> CORE["Core<br/>crypto · jwt · response · security"]
     MODS --> SVC["Services externos<br/>traccar · asaas · whatsapp · email · http-client"]
     MODS --> PRISMA["Prisma Client"]
-    PRISMA --> DB[("MariaDB")]
-    SVC --> EXT["Traccar/TrackMax · Asaas ·<br/>MercadoPago · SMTP · wdapi2"]
+    PRISMA --> DB[("PostgreSQL 16<br/>(MariaDB = plano de volta)")]
+    SVC --> EXT["Traccar/TrackMax · Asaas · Efí · Cora · Inter ·<br/>Mercado Pago · ZapMax · SMS · CaptureServices ·<br/>SMTP · wdapi2 · IBGE"]
 
     CORE --> ENV["config/env.ts<br/>(Zod + decrypt ENC:)"]
 ```

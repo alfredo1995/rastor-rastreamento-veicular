@@ -63,24 +63,9 @@ const RAIZ = join(process.cwd(), 'src', 'modules')
  * tela, nao detalhe de sintaxe.
  */
 const AINDA_ABERTO: Record<string, number> = {
-  'agenda/agenda.routes.ts': 3,
-  'automations/automations.routes.ts': 3,
-  'contracts/contracts.routes.ts': 3,
-  'dashboard/dashboard.service.ts': 1,
-  'devices/devices.service.ts': 1,
-  'dunning/dunning.worker.ts': 1,
-  'geofences/geofences.espelho.ts': 1,
-  'geofences/geofences.routes.ts': 1,
-  'notifications/notifications.routes.ts': 1,
-  'nps/nps.routes.ts': 1,
-  'reajuste/reajuste.ts': 1,
-  'reports/reports.routes.ts': 1,
-  'sellers/sellers.service.ts': 1,
-  'service-orders/service-orders.service.ts': 2,
-  'support-tickets/support-tickets.routes.ts': 2,
-  'tracking/tracking.routes.ts': 1,
-  'vehicle-assembly/vehicle-assembly.service.ts': 4,
-  'vehicles/vehicles.service.ts': 1,
+  // Vazia desde 16/09/2026: a revisao multi-tenant fechou as 29 juncoes
+  // (docs/SEGURANCA-MULTITENANT-2026-09-16.md, achado M-3). A partir daqui
+  // qualquer juncao sem empresa reprova — nao ha mais divida a declarar.
 }
 
 const JUNCAO = /JOIN\s+clients\s+\w+\s+ON\s+([^\n]*)/gi

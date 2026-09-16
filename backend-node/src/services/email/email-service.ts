@@ -11,6 +11,7 @@ import nodemailer, { Transporter } from 'nodemailer'
 import { prisma } from '../../config/database.js'
 import { maybeDecrypt } from '../../core/crypto.js'
 import { env } from '../../config/env.js'
+import { exigirDestinoPermitido, DestinoRecusado } from '../destino-permitido.js'
 
 export interface EmailResult {
   success: boolean
@@ -173,7 +174,22 @@ async function carregarConfig(tenantId: bigint): Promise<DiagnosticoSmtp> {
 }
 
 async function loadConfig(tenantId: bigint): Promise<SmtpConfig | null> {
-  return (await carregarConfig(tenantId)).cfg
+  const { cfg, origem } = await carregarConfig(tenantId)
+  // O servidor que a EMPRESA cadastrou passa pela mesma trava de SSRF das
+  // integracoes HTTP. O nodemailer abre TCP direto, sem `httpRequest`, e ate
+  // 16/09/2026 um admin gravava `mariadb:3306` ou um IP da rede do Docker e
+  // usava o "testar" como varredor de portas — a mensagem de erro dizia se a
+  // porta estava aberta. O servidor da PLATAFORMA (env) fica de fora: e
+  // configurado por quem opera o servidor, e pode legitimamente ser interno.
+  if (cfg && origem === 'empresa') {
+    try {
+      await exigirDestinoPermitido(`http://${cfg.host}:${cfg.port}/`)
+    } catch (e) {
+      if (e instanceof DestinoRecusado) return null
+      throw e
+    }
+  }
+  return cfg
 }
 
 /**

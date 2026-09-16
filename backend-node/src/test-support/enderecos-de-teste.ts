@@ -63,6 +63,12 @@ export const FAIXA_IP_DO_CLIENTE = '198.18.2'
  */
 export const FAIXA_TOTP = '198.18.3'
 
+/** RFC 2544 — autenticacao do webhook do bot de WhatsApp (16/09/2026). */
+export const FAIXA_WEBHOOK_BOT = '198.18.4'
+
+/** RFC 2544 — isolamento entre empresas (IDOR/BOLA, acesso cruzado de tenant). */
+export const FAIXA_ISOLAMENTO_TENANT = '198.18.5'
+
 /**
  * Toda faixa que pertence a ALGUMA suite.
  *
@@ -77,6 +83,8 @@ export const FAIXAS_RESERVADAS: readonly string[] = [
   FAIXA_TRILHA,
   FAIXA_IP_DO_CLIENTE,
   FAIXA_TOTP,
+  FAIXA_WEBHOOK_BOT,
+  FAIXA_ISOLAMENTO_TENANT,
 ]
 
 /**

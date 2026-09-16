@@ -3,6 +3,7 @@ import { prisma } from '../../config/database.js'
 import { errors } from '../../core/response.js'
 import { statusCounts } from '../../core/status-counts.js'
 import { contem } from '../../core/busca.js'
+import { exigirModeloDeContratoDoTenant } from '../../core/vinculos.js'
 
 const FILLABLE = [
   'nome', 'descricao', 'valor', 'periodicidade', 'tempo_contrato',
@@ -63,6 +64,7 @@ export async function findOrFail(id: number, tenantId: number) {
 export async function create(input: Record<string, unknown>, tenantId: number) {
   const data = pick(input, FILLABLE)
   coerceTypes(data)
+  await exigirModeloDeContratoDoTenant(data.modelo_contrato_id as bigint | undefined, tenantId)
   return prisma.plans.create({
     data: {
       tenant_id: BigInt(tenantId), status: 'ativo',
@@ -77,6 +79,7 @@ export async function update(id: number, tenantId: number, input: Record<string,
   await findOrFail(id, tenantId)
   const data = pick(input, UPDATABLE)
   coerceTypes(data)
+  await exigirModeloDeContratoDoTenant(data.modelo_contrato_id as bigint | undefined, tenantId)
   return prisma.plans.update({
     where: { id: BigInt(id) },
     data: { ...data, updated_at: new Date() } as Prisma.plansUncheckedUpdateInput,

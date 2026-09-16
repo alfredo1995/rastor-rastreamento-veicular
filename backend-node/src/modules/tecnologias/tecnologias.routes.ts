@@ -74,9 +74,12 @@ tecnologiasRouter.put('/tecnologias/:id', async (req, res, next) => {
 
 tecnologiasRouter.delete('/tecnologias/:id', async (req, res, next) => {
   try {
-    await prisma.tecnologias.deleteMany({
+    const removidos = await prisma.tecnologias.deleteMany({
       where: { id: BigInt(Number(req.params.id)), tenant_id: BigInt(tid(req)) },
     })
+    // 404 quando nada foi apagado: id inexistente OU de outra empresa, com a
+    // mesma resposta. Antes devolvia 200 "removido" sem ter removido nada.
+    if (removidos.count === 0) throw errors.notFound('Registro nao encontrado.')
     success(res, null, 'Tecnologia removida.')
   } catch (e) { next(e) }
 })

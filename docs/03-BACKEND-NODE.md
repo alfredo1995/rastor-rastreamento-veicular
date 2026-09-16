@@ -1,27 +1,37 @@
-> ## ⚠️ Fotografia de 05/08/2026 — o sistema mudou desde então
+> ## ⚠️ Fotografia de 05/08/2026 — conferida contra o código em 16/09/2026
 >
-> Este arquivo é um retrato datado, e **não** foi atualizado. Ele descreve o
-> RASTOR como ele era no commit `8ab369d`. Entre 13 e 21/08/2026 mudaram coisas
-> que contradizem partes do que está escrito aqui:
+> O corpo deste arquivo é um retrato datado (commit `8ab369d`) e **não** foi
+> reescrito: ele ajuda a entender COMO o sistema chegou onde está. Em 16/09/2026
+> o retrato foi conferido contra o código. A tabela abaixo lista o que ele diz
+> e que **não vale mais** — quando o corpo contradisser a tabela, vale a tabela.
+> Referências `arquivo:linha` do corpo podem ter se deslocado desde agosto.
 >
-> | Mudou | Onde está a verdade de hoje |
-> |---|---|
-> | **PostgreSQL virou o banco de produção** (19/08); o MariaDB é plano de volta | `CLAUDE.md`, seção "Banco e infra" |
-> | Instalação, atualização, backup, restauração e rollback | `deploy/vps/RUNBOOK.md` |
-> | Deltas de banco e o migrador | `docs/ORIENTACAO.md` §2.4 |
-> | Variáveis de ambiente | `.env.docker.example` e `backend-node/src/config/env.ts` |
-> | Cadastro da empresa, preços e cobranças (módulos novos) | `CLAUDE.md`, histórico de versões |
+> | O retrato diz | O código diz hoje (16/09/2026) | Fonte |
+> |---|---|---|
+> | MariaDB 10.11 é o banco | **PostgreSQL 16 é o banco de produção** desde 19/08/2026 (`DB_PROVIDER=postgres`); o MariaDB segue no compose como plano de volta. Atenção: o *default* do código e do compose ainda é `mysql` | `docker-compose.yml` (serviços `postgres`/`mariadb`, `DB_PROVIDER`), `backend-node/src/config/database.ts:56` |
+> | O backend PHP (`api/`) ainda roda no cPanel | O PHP **não roda em lugar nenhum**; é só referência de compatibilidade (crypto `ENC:`, JWT). O nginx do container nega `*.php` | `api/LEIA-ME.md`, `docker/nginx/conf.d/rastor.conf:61` |
+> | 48 módulos, ~283 rotas | **58** módulos (60 `*.routes.ts`), **374** endpoints | `backend-node/src/app.ts`, `docs/arquitetura/arquitetura-rastor.json` |
+> | `trust proxy` = 1 | `trust proxy` = **2** (com 1, `req.ip` era o gateway do Docker) | `backend-node/src/app.ts:83` |
+> | Login **sem** rate limit no Node | Login tem rate limit: 5/IP/5min e 10/e-mail/15min; 2FA 20/IP/5min; TOTP por usuário e IP | `backend-node/src/modules/auth/auth.controller.ts:36-39`, `:106`, `auth/totp.service.ts:351-352` |
+> | Boot: `bigint` → `createApp` → `listen` | Primeiro `import './observabilidade/sentry.js'`, depois `bigint`; `iniciarAgendador()` sobe os jobs internos; o shutdown chama `pararAgendador()` antes do `close` | `backend-node/src/server.ts` |
+> | Públicos antes do auth: health, contratos, NPS, indicação, `POST /bot/webhook`, webhooks, portal | Entraram `registrarNaTrilha` (trilha de auditoria, antes de tudo), `faturaPublicaRouter` (`/portal/fatura/:token`), `/contracts/verificar/:impressao`, `/webhooks/cobranca/:gateway/:tenantId`, `/health/vigia`; `POST /bot/webhook` responde **410** e o bot usa `POST /bot/webhook/:tenantId` com token; depois do `authRouter` entra `registrarMotivoDaAcao` | `backend-node/src/app.ts`, `backend-node/src/modules/bot/bot.routes.ts:191-199` |
+> | 6 services externos | 34 arquivos em `src/services` (gateways Asaas, Efí, Cora, Inter, Mercado Pago; NFS-e Asaas/CaptureServices; ZapMax e WPPConnect; SMS TrackMax; e-mail; `destino-permitido.ts` anti-SSRF) | `backend-node/src/services/` |
+> | 12 variáveis de ambiente | 106 chaves em `env.ts` (inclui `DB_PROVIDER`, `DATABASE_URL_POSTGRES`, `APP_URL` obrigatório, `WORKER_*`, `VIGIA_TOKEN`, `TELEGRAM_*`, `SMTP_*`, `SENTRY_DSN`, `TRACKING_SOMENTE_LEITURA`, `WEBHOOK_PAGAMENTO_SEM_TOKEN`, `UPLOADS_DIR`) | `backend-node/src/config/env.ts` |
+> | Prisma singleton único | Dois clients: MySQL (`@prisma/client`) ou PostgreSQL (`.prisma/client-postgres`), escolhido por `DB_PROVIDER` no boot | `backend-node/src/config/database.ts` |
+> | Versão em `health.controller.ts`; engines `>=22.0.0`; `undici` ^6, `nodemailer` ^8 | Arquivo é `health.routes.ts` (versão fixa `6.0.0-node` + `codigo.commit` vindo do arquivo `COMMIT`); engines `>=22.19.0`; `undici` ^8, `nodemailer` ^9, `vitest` ^4, `@sentry/node` ^10 | `backend-node/src/modules/health/health.routes.ts:27`, `backend-node/package.json` |
+> | (listas exaustivas) | Mapa verificado de endpoints, jobs, integrações e banco | `docs/arquitetura/arquitetura-rastor.json` (373 endpoints + `POST /api/bot/webhook/:tenantId`, criado em 16/09/2026 = **374**) |
+> | (operação) | Instalação, atualização, backup, restauração e rollback | `deploy/vps/RUNBOOK.md` |
+> | (banco) | Deltas de banco e o migrador | `backend-node/prisma/migrar.mjs`, `backend-node/prisma/sql/`, `docs/ORIENTACAO.md` §2.4 |
+> | (ambiente) | Variáveis de ambiente | `.env.docker.example`, `backend-node/.env.example`, `backend-node/src/config/env.ts` |
 >
-> **Antes de confiar numa afirmação daqui, confira na fonte da linha
-> correspondente.** Mantido porque o retrato ainda ajuda a entender COMO o
-> sistema chegou onde está — reescrevê-lo a cada mudança faria dele mais uma
-> documentação que envelhece em silêncio, que é o defeito que este aviso evita.
+> **Antes de confiar numa afirmação do corpo, confira na fonte da linha
+> correspondente.**
 
 > Gerado em 2026-08-05 · Commit 8ab369d · RASTOR (produto TrackMax Hub) · Somente leitura
 
 # 03 · Backend Node
 
-Backend em produção na VPS Contabo (`https://painel.rastor.com.br`). Reescrita do backend PHP puro (`api/`) para Node, preservando compatibilidade bit-a-bit de JWT, AES-256-CBC e bcrypt, mesmas URLs sob `/api` e mesmo shape JSON. A versão reportada pela própria API é `6.0.0-node` (`backend-node/src/modules/health/health.controller.ts:20` e `:32`), enquanto o `package.json` ainda carrega `version: "0.1.0"` (`backend-node/package.json:3`), divergência que vale registrar.
+Backend em produção na VPS Contabo (`https://painel.rastor.com.br`). Reescrita do backend PHP puro (`api/`) para Node, preservando compatibilidade bit-a-bit de JWT, AES-256-CBC e bcrypt, mesmas URLs sob `/api` e mesmo shape JSON. A versão reportada pela própria API é `6.0.0-node` (`backend-node/src/modules/health/health.routes.ts:27` e `:130`; desde 08/09/2026 o `/api/health` também devolve `codigo.commit`), enquanto o `package.json` ainda carrega `version: "0.1.0"` (`backend-node/package.json:3`), divergência que vale registrar.
 
 Todos os caminhos abaixo são relativos a `backend-node/`.
 
@@ -84,7 +94,7 @@ Definida em `src/app.ts:57-155`. Toda a API vive sob o prefixo `/api`, montado a
 
 | Ordem | Middleware | Config | Linha |
 |---|---|---|---|
-| 1 | `trust proxy` = 1 | necessário atrás do Nginx para `req.ip` correto | `src/app.ts:60` |
+| 1 | `trust proxy` = 2 *(era 1 no retrato)* | dois proxies (nginx do host + nginx do container) para `req.ip` correto | `src/app.ts:83` |
 | 2 | `x-powered-by` desabilitado | oculta assinatura do Express | `src/app.ts:61` |
 | 3 | `helmet(...)` | `contentSecurityPolicy: false`, `crossOriginEmbedderPolicy: false` | `src/app.ts:63` |
 | 4 | `cors(...)` | allowlist por função (ver abaixo) | `src/app.ts:65-76` |
@@ -108,7 +118,7 @@ Os routers públicos são montados primeiro, entre `src/app.ts:95` e `:102`, ant
 - `contractsPublicRouter` — `/contracts/sign/:token` (`:97`)
 - `npsPublicRouter` — `/nps/:token` público (`:98`)
 - `referralsPublicRouter` — `/portal/indique/:code` (`:99`)
-- `botPublicRouter` — `POST /bot/webhook` (`:100`)
+- `botPublicRouter` — `POST /bot/webhook` *(hoje responde 410)* e `POST /bot/webhook/:tenantId` com token da empresa
 - `webhooksRouter` — `POST /webhooks/payments` (`:101`)
 - `clientPortalRouter` — `/portal/*`, com auth própria por `X-Tenant-Token` + `X-Client-Doc` (`:102`)
 
@@ -159,10 +169,10 @@ São **48** módulos, cada um com `*.routes.ts` (e tipicamente `*.controller.ts`
 | notifications | 4 | `requireAuth` + `requireTenant` (sem perfil) | `notifications.routes.ts:11` |
 | automations | 8 | `requireAuth` + `requireTenant` + `requireProfile('admin')` | `automations.routes.ts:13` |
 | whatsapp | 5 | `requireAuth` + `requireTenant` + `requireProfile('admin')` | `whatsapp.routes.ts:14` |
-| bot | 1 pública + 3 protegidas | público: `POST /bot/webhook`; config `requireAuth`+`requireTenant`+`requireProfile('admin')` | `bot.routes.ts:137`, `:220` |
+| bot | 2 públicas + 2 protegidas | público: `POST /bot/webhook` (410) e `POST /bot/webhook/:tenantId` (token `x-webhook-token`/`?token=`); `GET/PUT /bot/config` `requireAuth`+`requireTenant`+`requireProfile('admin')` | `bot.routes.ts:191`, `:199`, `:303` |
 | plates | 2 | `requireAuth` + `requireTenant`, perfis por rota (admin, supervisor) | `plates.routes.ts:12` |
 | client-portal | 6 públicas | sem `requireAuth`; auth por token (`X-Tenant-Token` + `X-Client-Doc`) + rate limit | `client-portal.routes.ts:19-273` |
-| webhooks | 1 | público (provedores de pagamento) | `webhooks.routes.ts:28` |
+| webhooks | 2 | público: `/webhooks/payments` (Asaas `PAYMENT_*` e `INVOICE_*` exigem token; Mercado Pago por assinatura; PayTrackMax por token) e `/webhooks/cobranca/:gateway/:tenantId` | `webhooks.routes.ts:109`, `:137` |
 | settings | 4 | `requireAuth` + `requireTenant` + `requireProfile('admin')` | `settings.routes.ts:15` |
 | integrations | 5 | `requireAuth` + `requireTenant` + `requireProfile('admin')` | `integrations.routes.ts:16` |
 | reports | 5 | `requireAuth` + `requireTenant`, perfis por rota (admin/financeiro/supervisor) | `reports.routes.ts:10-33` |
@@ -218,6 +228,8 @@ Login compara com `bcrypt.compare` e comenta a compatibilidade `$2y$`/`$2a$` do 
 
 `src/modules/auth/auth.service.ts:31-93`: busca user por email, `bcrypt.compare`, valida `status = 'ativo'` e status do tenant (super_admin dispensa tenant), atualiza `last_login` sem bloquear a resposta, agrega branding (logo/nome do tenant) e emite o token via `encode`. Mensagens genéricas para não vazar existência de email (`:38`, `:42`).
 
+> **Corrigido em 16/09/2026:** o login do painel TEM rate limit hoje (`auth.controller.ts:36-39`: 5/IP/5min e 10/e-mail/15min; 2FA em `:106`). A nota original abaixo descreve o estado de 05/08.
+>
 > Nota: `core/security.ts` traz `rateLimit`/`clearRateLimit` (DB-based, tabela `rate_limits` auto-criada), mas neste backend Node ele está ligado **apenas** ao portal do cliente (`client-portal.routes.ts:28` e `:39`), e **não** à rota `/auth/login` (`auth.controller.ts:14-24` não invoca `rateLimit`). Diferente do PHP, onde o login é rate-limited. Vale sinalizar como consequência de segunda ordem: o brute-force no login do painel não está limitado nesta camada de aplicação (pode haver mitigação no Nginx, NÃO DETERMINADO aqui).
 
 ### Middlewares de auth/tenant/profile

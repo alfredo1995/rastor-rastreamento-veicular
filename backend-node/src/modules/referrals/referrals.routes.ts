@@ -212,7 +212,10 @@ const creditSchema = z.object({
   valor: z.union([z.number(), z.string()]),
   observacao: z.string().optional().nullable(),
 })
-referralsRouter.post('/referrals/:id/credit', async (req, res, next) => {
+// Creditar recompensa e ato FINANCEIRO: so admin. O router libera tambem
+// supervisor e vendedor para acompanhar indicacoes, e ate 16/09/2026 o vendedor
+// creditava qualquer valor em qualquer indicacao da empresa.
+referralsRouter.post('/referrals/:id/credit', requireProfile('admin'), async (req, res, next) => {
   try {
     const id = BigInt(Number(req.params.id))
     const tenantId = BigInt(req.auth?.tenantId ?? 0)

@@ -27,6 +27,27 @@ const updateSchema = createSchema.partial().extend({
   status: z.enum(['pendente', 'pago', 'cancelado', 'atrasado']).optional(),
 })
 
+/**
+ * Declarar uma fatura PAGA sem o gateway confirmar e ato do `admin`.
+ *
+ * A regra ja estava escrita em `POST /cobrancas/faturas/:id/baixa-manual`
+ * (so admin, com valor, data, forma e observacao). Mas havia dois atalhos
+ * abertos ao `financeiro` que faziam o mesmo sem nada disso: o `PUT` com
+ * `status: pago` e o `POST /invoices/:id/pay`. E o mesmo `PUT` desfazia um
+ * pagamento — voltava `pago` para `pendente`, devolvendo a fatura a regua de
+ * cobranca e ao bloqueio de quem ja pagou (revisao de 16/09/2026).
+ */
+async function recusarBaixaForaDoAdmin(
+  req: { auth?: { perfil: string } }, id: number, tenantId: number, status: string | undefined
+): Promise<void> {
+  if (status === undefined || req.auth?.perfil === 'admin') return
+  if (status === 'pago') throw errors.forbidden('Somente o administrador da baixa manual em fatura.')
+  const atual = await svc.findOrFail(id, tenantId)
+  if (atual.status === 'pago' && status !== 'pago') {
+    throw errors.forbidden('Somente o administrador altera o status de fatura ja paga.')
+  }
+}
+
 function tid(req: { auth?: { tenantId: number | null } }): number {
   if (!req.auth?.tenantId) throw errors.forbidden('Tenant nao definido.')
   return req.auth.tenantId
@@ -67,6 +88,7 @@ export const update: RequestHandler = async (req, res, next) => {
     const input = updateSchema.parse(req.body ?? {})
     const tenantId = tid(req)
     await exigirClienteDoTenant(input.client_id, tenantId)
+    await recusarBaixaForaDoAdmin(req, Number(req.params.id), tenantId, input.status)
     success(res, await svc.update(Number(req.params.id), tenantId, input as Record<string, unknown>), 'Fatura atualizada com sucesso.')
   } catch (e) { next(e) }
 }

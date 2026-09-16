@@ -190,8 +190,8 @@ async function ultimoEventoDeSuspensao(
   const rows = await prisma.$queryRaw<Array<{ dunning_step_id: bigint; status: string }>>`
     SELECT e.dunning_step_id, e.status
       FROM dunning_executions e
-      JOIN dunning_steps s ON s.id = e.dunning_step_id
-      JOIN invoices i      ON i.id = e.invoice_id
+      JOIN dunning_steps s ON s.id = e.dunning_step_id AND s.tenant_id = e.tenant_id
+      JOIN invoices i      ON i.id = e.invoice_id AND i.tenant_id = e.tenant_id
      WHERE e.tenant_id = ${tenantId}
        AND i.client_id = ${clientId}
        AND s.acao IN ('bloquear', 'desbloquear')

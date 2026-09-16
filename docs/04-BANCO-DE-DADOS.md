@@ -1,21 +1,28 @@
-> ## ⚠️ Fotografia de 05/08/2026 — o sistema mudou desde então
+> ## ⚠️ Fotografia de 05/08/2026 — conferida contra o código em 16/09/2026
 >
-> Este arquivo é um retrato datado, e **não** foi atualizado. Ele descreve o
-> RASTOR como ele era no commit `8ab369d`. Entre 13 e 21/08/2026 mudaram coisas
-> que contradizem partes do que está escrito aqui:
+> O corpo deste arquivo é um retrato datado (commit `8ab369d`) e **não** foi
+> reescrito: ele ajuda a entender COMO o sistema chegou onde está. Em 16/09/2026
+> o retrato foi conferido contra o código. A tabela abaixo lista o que ele diz
+> e que **não vale mais** — quando o corpo contradisser a tabela, vale a tabela.
+> Referências `arquivo:linha` do corpo podem ter se deslocado desde agosto.
 >
-> | Mudou | Onde está a verdade de hoje |
-> |---|---|
-> | **PostgreSQL virou o banco de produção** (19/08); o MariaDB é plano de volta | `CLAUDE.md`, seção "Banco e infra" |
-> | Instalação, atualização, backup, restauração e rollback | `deploy/vps/RUNBOOK.md` |
-> | Deltas de banco e o migrador | `docs/ORIENTACAO.md` §2.4 |
-> | Variáveis de ambiente | `.env.docker.example` e `backend-node/src/config/env.ts` |
-> | Cadastro da empresa, preços e cobranças (módulos novos) | `CLAUDE.md`, histórico de versões |
+> | O retrato diz | O código diz hoje (16/09/2026) | Fonte |
+> |---|---|---|
+> | MariaDB 10.11 é o banco | **PostgreSQL 16 é o banco de produção** desde 19/08/2026 (`DB_PROVIDER=postgres`); o MariaDB segue no compose como plano de volta. Atenção: o *default* do código e do compose ainda é `mysql` | `docker-compose.yml` (serviços `postgres`/`mariadb`, `DB_PROVIDER`), `backend-node/src/config/database.ts:56` |
+> | O backend PHP (`api/`) ainda roda no cPanel | O PHP **não roda em lugar nenhum**; é só referência de compatibilidade (crypto `ENC:`, JWT). O nginx do container nega `*.php` | `api/LEIA-ME.md`, `docker/nginx/conf.d/rastor.conf:61` |
+> | 56 models Prisma, provider `mysql` só | **Dois schemas mantidos à mão em paralelo**: `schema.prisma` (MariaDB) e `schema.postgres.prisma` (PostgreSQL, produção), **81 models** cada, 5 enums | `backend-node/prisma/schema.postgres.prisma:1-20` |
+> | Só duas `@relation` no Prisma; demais ligações são lógicas | 4 `@relation` no schema (`tenants.platform_plan`, `users.tenant`, `totp_codigos_de_resgate.user`, `tenant_assinaturas.pacote`); **FKs reais são criadas por SQL** repetível | `schema.postgres.prisma:133,188,215,326`, `backend-node/prisma/sql/repetiveis/03-chaves-estrangeiras.sql`, `04-chaves-estrangeiras-do-fluxo.sql` |
+> | Migrations via `api/migrations.php` + init do MariaDB | Estrutura por `prisma db push` (`npm run db:schema`), deltas em `backend-node/prisma/sql/*.sql` (51 arquivos com cabeçalho de dialeto) aplicados por `npm run db:migrar` com controle em `schema_migrations`; `repetiveis/` e `antes-do-push/`; seeds em `prisma/seed-*.mjs` | `backend-node/prisma/migrar.mjs`, `backend-node/package.json:19-26` |
+> | Seeds em `docker/mariadb/seeds/` (19 arquivos) | **Pasta removida** (commit `ca30f23`); só resta `docker/mariadb/init/` (01, 02, 04, 05) | `docker/mariadb/init/` |
+> | Tabelas `reports`, `plan_vehicle`, `rate_limits` ausentes do Prisma (NÃO DETERMINADO) | As três existem como model hoje; `audit_logs`, `api_logs`, `files`, `sms_templates`, `vehicle_documents`, `user_permissions`, `user_sessions`, `client_contacts`, `billing_providers`, `technical_history` continuam sem model | `schema.postgres.prisma` |
+> | (não citado) | Models novos desde agosto, entre outros: `trilha_de_auditoria`, `atos_do_sistema`, `motivos_de_acao`, `job_runs`, `schema_migrations`, `catalogo_pacotes`, `tenant_assinaturas`, `consumo_eventos`, `tenant_parametros`, `fiscal_*`, `indices_economicos`, `reajustes`, `fila_de_sincronizacao`, `sync_marcas`, `censo_de_cadastro`, `sms_queue`, `totp_codigos_de_resgate`. Dicionário completo gerado por `npm run docs:dicionario` | `docs/DICIONARIO-DE-DADOS.md`, `docs/arquitetura/arquitetura-rastor.json` (`bancos_de_dados`) |
+> | (listas exaustivas) | Mapa verificado de endpoints, jobs, integrações e banco | `docs/arquitetura/arquitetura-rastor.json` (373 endpoints + `POST /api/bot/webhook/:tenantId`, criado em 16/09/2026 = **374**) |
+> | (operação) | Instalação, atualização, backup, restauração e rollback | `deploy/vps/RUNBOOK.md` |
+> | (banco) | Deltas de banco e o migrador | `backend-node/prisma/migrar.mjs`, `backend-node/prisma/sql/`, `docs/ORIENTACAO.md` §2.4 |
+> | (ambiente) | Variáveis de ambiente | `.env.docker.example`, `backend-node/.env.example`, `backend-node/src/config/env.ts` |
 >
-> **Antes de confiar numa afirmação daqui, confira na fonte da linha
-> correspondente.** Mantido porque o retrato ainda ajuda a entender COMO o
-> sistema chegou onde está — reescrevê-lo a cada mudança faria dele mais uma
-> documentação que envelhece em silêncio, que é o defeito que este aviso evita.
+> **Antes de confiar numa afirmação do corpo, confira na fonte da linha
+> correspondente.**
 
 > Gerado em 2026-08-05 · Commit 8ab369d · RASTOR (produto TrackMax Hub) · Somente leitura
 
@@ -23,7 +30,7 @@
 
 ## Engine e fonte de verdade
 
-O banco roda em **MariaDB 10.11** (`docker/mariadb`, imagem `mariadb:10.11` no `docker-compose.yml`). O acesso pelo backend Node é via **Prisma com `provider = "mysql"`**, declarado em `backend-node/prisma/schema.prisma:11-14` (`datasource db { provider = "mysql" }`). O nome do banco em produção/legado é `tracktvo_rastor_v1`, referenciado nos seeds (`docker/mariadb/seeds/nps_create.sql:8` usa `USE tracktvo_rastor_v1;`).
+*(Corrigido em 16/09/2026: o banco de produção é **PostgreSQL 16** — serviço `postgres`/`rastor-pg` e `schema.postgres.prisma`; o MariaDB abaixo é o plano de volta.)* O banco roda em **MariaDB 10.11** (`docker/mariadb`, imagem `mariadb:10.11` no `docker-compose.yml`). O acesso pelo backend Node é via **Prisma com `provider = "mysql"`**, declarado em `backend-node/prisma/schema.prisma:11-14` (`datasource db { provider = "mysql" }`). O nome do banco em produção/legado é `tracktvo_rastor_v1`, referenciado nos seeds (`docker/mariadb/seeds/nps_create.sql:8` usa `USE tracktvo_rastor_v1;`).
 
 Existem **duas descrições do MESMO banco físico**, não dois bancos distintos:
 
@@ -261,6 +268,8 @@ O backend PHP não versiona migrations em arquivos SQL numerados; ele as executa
 > Não há `03_*` no init: o `03_super_admin.sql` foi removido por causar duplicidade (o `01_schema.sql` já faz o seed do super_admin), conforme SESSAO.md do deploy 2026-05-08.
 
 ### Seeds (`docker/mariadb/seeds/`) — dados de demonstração/produção do tenant 1
+
+> **Removido:** a pasta `docker/mariadb/seeds/` não existe mais (commit `ca30f23`). Os seeds atuais são `backend-node/prisma/seed-base.mjs`, `seed-demo.mjs`, `seed-regua.mjs`, `seed-contrato.mjs` e `seed-precos.mjs`. A tabela abaixo é histórica.
 
 Todos idempotentes e escopados ao tenant 1 (`RASTOR Demo`):
 

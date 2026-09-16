@@ -26,7 +26,9 @@ healthRouter.get('/health', async (_req, res) => {
     app: 'RASTOR API',
     version: '6.0.0-node',
     runtime: 'node',
-    env: env.NODE_ENV,
+    // `env` (NODE_ENV) saiu em 16/09/2026: rota publica, e dizer a quem
+    // pergunta se o servidor roda em `development` e reconhecimento gratis —
+    // e o modo em que o handler de erro devolve a mensagem crua.
     // QUAL codigo esta no ar, e em que ponto o banco esta.
     //
     // Ate 08/09/2026 `version` era a unica resposta, e ela e fixa desde maio:

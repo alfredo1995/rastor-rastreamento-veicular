@@ -17,6 +17,7 @@ import { requireAuth } from '../../middleware/auth.js'
 import { requireTenant } from '../../middleware/tenant.js'
 import { requireProfile } from '../../middleware/profile.js'
 import { success, paginated, errors } from '../../core/response.js'
+import { exigirFaturaDoTenant, exigirClienteDoTenant } from '../../core/vinculos.js'
 import { servicoAsaas } from '../../services/billing/asaas-gateway.js'
 import {
   avaliar, emitir, sincronizar, cancelar, autorizar, usoDoPeriodo, periodoAtual,
@@ -258,6 +259,10 @@ fiscalRouter.post('/fiscal/notas', async (req, res, next) => {
   try {
     const tenantId = tid(req)
     const p = emitirSchema.parse(req.body)
+    // Fatura e cliente vem do corpo. A emissao ja falhava com ids alheios, mas
+    // DEPOIS de gravar a nota com eles; recusar aqui nao deixa a linha nascer.
+    await exigirFaturaDoTenant(p.invoice_id, tenantId)
+    await exigirClienteDoTenant(p.client_id, tenantId)
 
     const r = await emitir({
       tenantId,

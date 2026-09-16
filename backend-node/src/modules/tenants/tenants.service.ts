@@ -9,6 +9,7 @@ import { maybeEncrypt, maybeDecrypt } from '../../core/crypto.js'
 import { env } from '../../config/env.js'
 import { errors } from '../../core/response.js'
 import { contem, igual } from '../../core/busca.js'
+import { TraccarClientFactory } from '../../services/tracking/traccar-client-factory.js'
 
 /**
  * Campos sensiveis cifrados antes de gravar (paridade com PHP).
@@ -440,7 +441,10 @@ export async function update(id: number, input: Record<string, unknown>) {
   const encrypted = encryptSensitive(data)
   encrypted.updated_at = new Date()
 
-  return prisma.tenants.update({ where: { id: BigInt(id) }, data: encrypted })
+  const atualizado = await prisma.tenants.update({ where: { id: BigInt(id) }, data: encrypted })
+  // Credencial ou modo da plataforma podem ter mudado: o proximo uso rele.
+  TraccarClientFactory.invalidar(id)
+  return atualizado
 }
 
 export async function softDelete(id: number) {

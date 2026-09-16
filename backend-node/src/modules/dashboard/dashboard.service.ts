@@ -216,7 +216,7 @@ export async function snapshot(tenantId: number) {
   const top_planos = await prisma.$queryRaw<Array<{ nome: string; total: bigint }>>`
     SELECT COALESCE(p.nome, 'Sem plano') AS nome, COUNT(pv.id) AS total
     FROM plan_vehicle pv
-    LEFT JOIN plans p ON p.id = pv.plan_id
+    LEFT JOIN plans p ON p.id = pv.plan_id AND p.tenant_id = pv.tenant_id
     WHERE pv.tenant_id = ${tid} AND pv.created_at >= ${start90Days}
     GROUP BY pv.plan_id, p.nome
     ORDER BY total DESC
@@ -232,7 +232,7 @@ export async function snapshot(tenantId: number) {
     SELECT i.id, i.valor, i.vencimento, i.status, i.created_at,
            c.nome AS client_nome
     FROM invoices i
-    LEFT JOIN clients c ON c.id = i.client_id
+    LEFT JOIN clients c ON c.id = i.client_id AND c.tenant_id = i.tenant_id
     WHERE i.tenant_id = ${tid}
     -- Desempate por id: varias faturas sao criadas no mesmo instante (geracao
     -- em lote) e, sem criterio secundario, a ordem fica a cargo do banco. A

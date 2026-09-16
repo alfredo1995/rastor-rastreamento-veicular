@@ -156,7 +156,7 @@ async function placasAtivadas(
            p.nome AS plano_nome,
            COALESCE(r.valor_novo, p.valor) AS plano_valor
       FROM device_assignments da
-      JOIN vehicles v ON v.id = da.vehicle_id
+      JOIN vehicles v ON v.id = da.vehicle_id AND v.tenant_id = da.tenant_id
       LEFT JOIN plan_vehicle pv ON pv.vehicle_id = v.id AND pv.tenant_id = ${tenantId}
       LEFT JOIN plans p ON p.id = pv.plan_id AND p.tenant_id = ${tenantId}
       -- O REAJUSTE ANUAL (clausula 12.3), quando ja houve.

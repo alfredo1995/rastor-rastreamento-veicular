@@ -15,5 +15,6 @@ invoicesRouter.post('/invoices', ctrl.create)
 invoicesRouter.get('/invoices/:id', ctrl.show)
 invoicesRouter.put('/invoices/:id', ctrl.update)
 invoicesRouter.delete('/invoices/:id', ctrl.destroy)
-invoicesRouter.post('/invoices/:id/pay', ctrl.markAsPaid)
+// So admin — ver `recusarBaixaForaDoAdmin` em invoices.controller.ts.
+invoicesRouter.post('/invoices/:id/pay', requireProfile('admin'), ctrl.markAsPaid)
 invoicesRouter.get('/invoices/:id/calculate', ctrl.calculate)

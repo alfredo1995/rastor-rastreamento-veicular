@@ -1,27 +1,32 @@
-> ## ⚠️ Fotografia de 05/08/2026 — o sistema mudou desde então
+> ## ⚠️ Fotografia de 05/08/2026 — conferida contra o código em 16/09/2026
 >
-> Este arquivo é um retrato datado, e **não** foi atualizado. Ele descreve o
-> RASTOR como ele era no commit `8ab369d`. Entre 13 e 21/08/2026 mudaram coisas
-> que contradizem partes do que está escrito aqui:
+> O corpo deste arquivo é um retrato datado (commit `8ab369d`) e **não** foi
+> reescrito: ele ajuda a entender COMO o sistema chegou onde está. Em 16/09/2026
+> o retrato foi conferido contra o código. A tabela abaixo lista o que ele diz
+> e que **não vale mais** — quando o corpo contradisser a tabela, vale a tabela.
+> Referências `arquivo:linha` do corpo podem ter se deslocado desde agosto.
 >
-> | Mudou | Onde está a verdade de hoje |
-> |---|---|
-> | **PostgreSQL virou o banco de produção** (19/08); o MariaDB é plano de volta | `CLAUDE.md`, seção "Banco e infra" |
-> | Instalação, atualização, backup, restauração e rollback | `deploy/vps/RUNBOOK.md` |
-> | Deltas de banco e o migrador | `docs/ORIENTACAO.md` §2.4 |
-> | Variáveis de ambiente | `.env.docker.example` e `backend-node/src/config/env.ts` |
-> | Cadastro da empresa, preços e cobranças (módulos novos) | `CLAUDE.md`, histórico de versões |
+> | O retrato diz | O código diz hoje (16/09/2026) | Fonte |
+> |---|---|---|
+> | MariaDB 10.11 é o banco | **PostgreSQL 16 é o banco de produção** desde 19/08/2026 (`DB_PROVIDER=postgres`); o MariaDB segue no compose como plano de volta. Atenção: o *default* do código e do compose ainda é `mysql` | `docker-compose.yml` (serviços `postgres`/`mariadb`, `DB_PROVIDER`), `backend-node/src/config/database.ts:56` |
+> | O backend PHP (`api/`) ainda roda no cPanel | O PHP **não roda em lugar nenhum**; é só referência de compatibilidade (crypto `ENC:`, JWT). O nginx do container nega `*.php` | `api/LEIA-ME.md`, `docker/nginx/conf.d/rastor.conf:61` |
+> | "backend PHP legado do RASTOR, que ainda roda no cPanel/LiteSpeed" | Não roda: `trackmax.com.br/sistemas/rastor/rastor_v1/index.php` responde 404 (verificado em 21/08/2026, registrado em `api/LEIA-ME.md`); o compose não tem serviço PHP. O código de `api/` não mudou desde a cópia inicial, então as referências a `api/*` deste arquivo continuam valendo | `api/LEIA-ME.md`, `docker-compose.yml`, `git log -- api` |
+> | `.htaccess:109` reescreve `^api` para `api/index.php`; WAF em `.htaccess:11-146` | O `.htaccess` da raiz ganhou um cabeçalho "ESTE ARQUIVO NAO PROTEGE NADA. NAO E LIDO POR NINGUEM" e as linhas deslocaram (rewrite agora em `.htaccess:190`). O WAF **não foi portado** para o nginx/Node | `.htaccess:1-8`, `.htaccess:190` |
+> | Migrations: contagem e tabela de controle "NÃO DETERMINADO" | 28 migrations nomeadas; controle em `rastor_migrations` (criada em `api/migrations.php:557-563`, lida em `:573`, gravada em `:619`) | `api/migrations.php` |
+> | Contagens (41 controllers, 16 models, 12 core, 3 middlewares, 5 services, 217 rotas expandidas) | Conferem com `api/` hoje | `api/controllers/`, `api/models/`, `api/core/`, `api/services/` |
+> | (listas exaustivas) | Mapa verificado de endpoints, jobs, integrações e banco | `docs/arquitetura/arquitetura-rastor.json` (373 endpoints + `POST /api/bot/webhook/:tenantId`, criado em 16/09/2026 = **374**) |
+> | (operação) | Instalação, atualização, backup, restauração e rollback | `deploy/vps/RUNBOOK.md` |
+> | (banco) | Deltas de banco e o migrador | `backend-node/prisma/migrar.mjs`, `backend-node/prisma/sql/`, `docs/ORIENTACAO.md` §2.4 |
+> | (ambiente) | Variáveis de ambiente | `.env.docker.example`, `backend-node/.env.example`, `backend-node/src/config/env.ts` |
 >
-> **Antes de confiar numa afirmação daqui, confira na fonte da linha
-> correspondente.** Mantido porque o retrato ainda ajuda a entender COMO o
-> sistema chegou onde está — reescrevê-lo a cada mudança faria dele mais uma
-> documentação que envelhece em silêncio, que é o defeito que este aviso evita.
+> **Antes de confiar numa afirmação do corpo, confira na fonte da linha
+> correspondente.**
 
 > Gerado em 2026-08-05 · Commit 8ab369d · RASTOR (produto TrackMax Hub) · Somente leitura
 
 # 02 · Backend PHP (legado `api/`)
 
-Documentação do backend PHP legado do RASTOR, que ainda roda no cPanel/LiteSpeed. Toda afirmação abaixo está ancorada em `arquivo:linha`. Marcações:
+Documentação do backend PHP legado do RASTOR. **Ele não roda em lugar nenhum desde 08/05/2026** (substituído por `backend-node/`); o texto original dizia "que ainda roda no cPanel/LiteSpeed". Toda afirmação abaixo está ancorada em `arquivo:linha`. Marcações:
 
 - **[FRAMEWORK-PRÓPRIO]** — código de infraestrutura próprio em `api/core/`, reaproveitável entre projetos.
 - **[APLICAÇÃO]** — código específico do domínio RASTOR (controllers, models, services, rotas).
@@ -38,7 +43,7 @@ O backend é PHP 8.1 puro, **sem Composer, sem vendor/, sem framework**. O ponto
 |---|---|---|
 | Entry point | Bootstrap, handlers de erro, CORS, security headers, definição de rotas, dispatch | `api/index.php:43` (autoload), `api/index.php:325` (dispatch) |
 | Autoload próprio | PSR-4 manual via `spl_autoload_register`, mapeia namespaces para pastas | `api/autoload.php:14` [FRAMEWORK-PRÓPRIO] |
-| Rewrite / WAF | `.htaccess` na raiz reescreve `^api(/.*)?$ → api/index.php` | `.htaccess:109` |
+| Rewrite / WAF | `.htaccess` na raiz reescreve `^api(/.*)?$ → api/index.php` (arquivo não é lido por ninguém hoje) | `.htaccess:190` |
 | Timezone | `America/Sao_Paulo` fixo | `api/index.php:40` |
 | Erros | `display_errors=0`; exception handler devolve JSON 500, expõe trace só com `APP_DEBUG=true` | `api/index.php:11`, `api/index.php:13-33` |
 | `.env` | Carregado por `Core\Env::load()` com auto-descriptografia de valores `ENC:` | `api/index.php:46-47` |
@@ -307,7 +312,7 @@ Funcionamento:
 
 1. **Acesso protegido** — exige `DB_UPDATE_TOKEN`. Sem token no `.env`, responde 503 e bloqueia tudo (`api/migrations.php:22-28`). O token pode vir por `?token=` ou header `X-DB-Token`, comparado com `hash_equals` (timing-safe); divergência resulta em 403 + log em `api/storage/logs/db_update_blocked_*.log` (`api/migrations.php:30-50`). `display_errors=0` para nunca vazar stack trace (`api/migrations.php:14`).
 2. **Registro declarativo** — cada migration é uma chave única mapeando para um array de comandos SQL (`api/migrations.php:58` em diante). Muitas usam padrão idempotente: `CREATE TABLE IF NOT EXISTS`, ou checagem em `INFORMATION_SCHEMA.COLUMNS` + `PREPARE/EXECUTE` para adicionar coluna só se não existir (`api/migrations.php:82-86`), e `INSERT ... SELECT ... WHERE NOT EXISTS` para seeds (`api/migrations.php:88-107`).
-3. **Rastreamento** — a tabela `rastor_migrations` marca o que já foi executado, evitando reaplicação (conforme convenção do projeto; a lógica de controle vive na segunda metade de `api/migrations.php`).
+3. **Rastreamento** — a tabela `rastor_migrations` marca o que já foi executado, evitando reaplicação: criada em `api/migrations.php:557-563`, lida em `:573`, gravada com `INSERT IGNORE` em `:619`. São 28 migrations nomeadas.
 
 O bootstrap carrega o mesmo autoload e `Core\Env` do app principal (`api/migrations.php:18-19`), então valores `ENC:` do `.env` já vêm descriptografados para a conexão de DB.
 
@@ -315,5 +320,5 @@ O bootstrap carrega o mesmo autoload e `Core\Env` do app principal (`api/migrati
 
 ### NÃO DETERMINADO
 
-- Contagem exata e ordem final de execução das migrations além do trecho lido (`api/migrations.php:1-120`); a montagem da tabela `rastor_migrations` e o loop de execução estão na parte não lida do arquivo.
+- ~~Contagem exata das migrations e tabela de controle~~ — resolvido em 16/09/2026 (ver seção 9).
 - Regras de validação específicas por controller (ex.: quais campos cada `store`/`update` valida) não foram exaustivamente inventariadas; a mecânica de validação está coberta em `Core\Validator`.

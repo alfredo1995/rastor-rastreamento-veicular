@@ -39,7 +39,8 @@ Qualquer um destes:
    assinatura do cliente na tela — tudo isso acontece na rua, e o `mobile/` já
    tem essas telas.
 2. **Uma segunda empresa entrar em operação com equipe própria de instalação.**
-3. **O painel web deixar de servir no celular.** Hoje ele é PWA e serve; se
+3. **O painel web deixar de servir no celular.** Hoje ele é PWA instalável (sem
+   modo offline: `public/sw.js` é um *kill switch*) e serve; se
    alguma tela deixar de funcionar no navegador do telefone, o app deixa de ser
    redundante.
 
@@ -53,8 +54,9 @@ Este é o risco real da espera, e ele está coberto:
   fez o segundo fator entrar no app no mesmo dia em que entrou no painel: sem o
   tipo, ele cairia em "credenciais inválidas" e mandaria conferir a senha que a
   pessoa acabou de acertar.
-- **`config/portabilidade.test.ts` cobre `mobile/src`** — nenhum domínio escrito
-  no código. Isso importa mais aqui do que no servidor: o app é **compilado**, e
+- **`backend-node/src/config/portabilidade.test.ts` cobre `mobile/src`** — nenhum
+  domínio escrito no código (a exceção declarada é `mobile/src/config.ts`, que lê
+  `app.json` → `extra.apiBaseUrl`/`webUrl`). Isso importa mais aqui do que no servidor: o app é **compilado**, e
   um domínio embutido viajaria para a loja apontando para o painel da primeira
   empresa.
 - **`npm audit` do app é relatado no CI**, sem barrar. As falhas abertas são do
@@ -62,8 +64,9 @@ Este é o risco real da espera, e ele está coberto:
 
 ## Se a decisão mudar
 
-O caminho é `eas build`. Antes dele, quatro coisas para conferir — nenhuma está
-feita, e nenhuma precisa estar enquanto a decisão for esta:
+O caminho é `eas build` (ainda não há `eas.json` no projeto; `eas build:configure`
+o cria). Antes dele, cinco coisas para conferir — nenhuma está feita, e nenhuma
+precisa estar enquanto a decisão for esta (reconferido em 16/09/2026):
 
 1. `app.json`: `version` está em `1.0.0` e nunca foi incrementada; `ios.buildNumber`
    e `android.versionCode` não existem, e a loja os exige.
@@ -71,4 +74,9 @@ feita, e nenhuma precisa estar enquanto a decisão for esta:
 3. Política de privacidade publicada numa URL — as duas lojas exigem, e o app
    trata dado pessoal (posição de veículo, cadastro de cliente).
 4. As permissões declaradas precisam bater com o que o app usa de verdade;
-   permissão pedida e não usada é motivo de recusa na revisão.
+   permissão pedida e não usada é motivo de recusa na revisão. Hoje o `app.json`
+   declara câmera e fotos pelo plugin `expo-image-picker` (usado na foto da OS) e
+   bloqueia `RECORD_AUDIO` no Android.
+5. O app está atrás do painel: o mapa de 16/09/2026
+   (`docs/arquitetura/arquitetura-rastor.json`) conta 7 telas reais, 26 de
+   listagem e 10 *placeholders* que só abrem o painel web.

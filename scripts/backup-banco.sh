@@ -165,16 +165,94 @@ fi
 # `find` apaga no lugar errado, e essa e a classe de erro que nao tem volta.
 # O custo de nao apagar e conhecido e pequeno: ~256 KB por dia, uns 90 MB por
 # ano. Fica declarado aqui em vez de virar surpresa.
-if [ -n "${BACKUP_REMOTO:-}" ] && [ -n "$ULTIMO_ARQUIVO" ]; then
-  echo "enviando para $BACKUP_REMOTO"
-  # `-o BatchMode=yes` explicito: se a chave nao servir, o scp falha na hora em
-  # vez de esperar por uma senha que ninguem vai digitar num cron.
-  if scp -q -o BatchMode=yes "$DESTINO"/*-"$CARIMBO".sql.gz "$BACKUP_REMOTO/"; then
-    echo "copia remota ok"
-  else
-    echo "ERRO: a copia remota para $BACKUP_REMOTO falhou." >&2
-    echo "       O backup LOCAL existe; o de FORA da maquina, nao." >&2
+#
+# ─── Por que a copia de fora e CIFRADA (16/09/2026) ───────────────────
+# O dump tem cliente, CPF, telefone, fatura — e credenciais de integracao
+# (cifradas com APP_KEY, mas o resto nao). Mandar isso em claro para outra
+# maquina e multiplicar onde o dado de cliente vive. Antes desta data a copia
+# de fora nunca tinha sido ligada, entao nao ha arquivo em claro espalhado.
+#
+# A variavel mudou de nome de proposito: `BACKUP_REMOTO` era lida pela versao
+# que mandava em claro. Com um nome novo, um deploy que traga o script ANTIGO
+# de volta simplesmente nao envia nada — em vez de voltar a enviar em claro.
+#
+#   BACKUP_REMOTO_CIFRADO=rastor-backup:/srv/backups/rastor   (alias do ~/.ssh/config)
+#   BACKUP_CHAVE_ARQUIVO=/root/.rastor-backup-chave           (frase-senha, chmod 600)
+#
+# A frase-senha tem de existir TAMBEM fora da VPS (cofre de senhas). Se a VPS
+# for perdida — o cenario para o qual a copia existe — sem ela os arquivos de
+# fora sao ilegiveis. Restaurar:
+#   gpg -d rastor-pg-AAAAMMDD-HHMMSS.sql.gz.gpg | zcat | psql ...
+if [ -n "${BACKUP_REMOTO:-}" ]; then
+  echo "ERRO: BACKUP_REMOTO nao e mais usado (mandava o dump em claro)." >&2
+  echo "       Use BACKUP_REMOTO_CIFRADO + BACKUP_CHAVE_ARQUIVO. Nada foi enviado por ele." >&2
+  FALHAS=$((FALHAS + 1))
+fi
+
+if [ -n "${BACKUP_REMOTO_CIFRADO:-}" ] && [ -n "$ULTIMO_ARQUIVO" ]; then
+  # `-s` e nao so `-r`: arquivo de chave VAZIO nao e chave. (Revisao 16/09.)
+  if [ -z "${BACKUP_CHAVE_ARQUIVO:-}" ] || [ ! -r "$BACKUP_CHAVE_ARQUIVO" ] || [ ! -s "$BACKUP_CHAVE_ARQUIVO" ]; then
+    echo "ERRO: BACKUP_REMOTO_CIFRADO definido, mas BACKUP_CHAVE_ARQUIVO ausente, vazio ou ilegivel." >&2
+    echo "       Nada foi enviado: sem chave, a unica opcao seria mandar em claro." >&2
     FALHAS=$((FALHAS + 1))
+  else
+    # A frase-senha e o segredo de TODAS as copias de fora. Nao impede o
+    # backup, mas precisa aparecer no log se estiver legivel por outros.
+    PERM_CHAVE="$(stat -c %a "$BACKUP_CHAVE_ARQUIVO" 2>/dev/null || echo '?')"
+    case "$PERM_CHAVE" in
+      600|400) ;;
+      *) echo "AVISO: $BACKUP_CHAVE_ARQUIVO com permissao $PERM_CHAVE — use chmod 600." >&2 ;;
+    esac
+
+    # .gpg de uma tentativa interrompida (kill, disco cheio no meio) nao pode
+    # ficar para tras: nao casa com a limpeza por idade la embaixo, que so olha
+    # `.sql.gz`, e ficaria no disco para sempre.
+    trap 'rm -f "$DESTINO"/*-"$CARIMBO".sql.gz.gpg' EXIT
+
+    CIFRADOS=()
+    CIFRAGEM_OK=1
+    for dump in "$DESTINO"/*-"$CARIMBO".sql.gz; do
+      [ -f "$dump" ] || continue
+      # --pinentry-mode loopback: no cron nao ha terminal para pedir a frase.
+      # --no-symkey-cache: sem isso o gpg-agent guarda a frase-senha em memoria
+      # depois do script terminar — e a conferencia abaixo poderia abrir o
+      # arquivo pelo cache, e nao pela frase do arquivo.
+      if gpg --batch --yes --quiet --pinentry-mode loopback --no-symkey-cache --symmetric --cipher-algo AES256 \
+           --passphrase-file "$BACKUP_CHAVE_ARQUIVO" -o "$dump.gpg" "$dump" </dev/null \
+         && gpg --batch --quiet --pinentry-mode loopback --no-symkey-cache --passphrase-file "$BACKUP_CHAVE_ARQUIVO" \
+              -d "$dump.gpg" </dev/null 2>/dev/null | gzip -t 2>/dev/null; then
+        # A volta (decifrar + gzip -t) e conferida ANTES de enviar: um .gpg que
+        # nao abre com a frase guardada e pior que nenhum, porque parece backup.
+        CIFRADOS+=("$dump.gpg")
+      else
+        echo "ERRO: nao foi possivel cifrar (ou reabrir) $dump." >&2
+        # O .gpg que nao passou na conferencia nao entra em CIFRADOS — e sem
+        # esta linha ficaria no disco, parecendo backup.
+        rm -f "$dump.gpg"
+        CIFRAGEM_OK=0
+      fi
+    done
+
+    if [ "${#CIFRADOS[@]}" -eq 0 ] && [ "$CIFRAGEM_OK" -eq 1 ]; then
+      echo "ERRO: nenhum dump deste carimbo ($CARIMBO) encontrado para cifrar." >&2
+    fi
+
+    if [ "$CIFRAGEM_OK" -eq 1 ] && [ "${#CIFRADOS[@]}" -gt 0 ]; then
+      echo "enviando ${#CIFRADOS[@]} arquivo(s) cifrado(s) para $BACKUP_REMOTO_CIFRADO"
+      # `-o BatchMode=yes` explicito: se a chave nao servir, o scp falha na hora
+      # em vez de esperar por uma senha que ninguem vai digitar num cron.
+      if scp -q -o BatchMode=yes "${CIFRADOS[@]}" "$BACKUP_REMOTO_CIFRADO/"; then
+        echo "copia remota ok"
+      else
+        echo "ERRO: a copia remota para $BACKUP_REMOTO_CIFRADO falhou." >&2
+        echo "       O backup LOCAL existe; o de FORA da maquina, nao." >&2
+        FALHAS=$((FALHAS + 1))
+      fi
+    else
+      FALHAS=$((FALHAS + 1))
+    fi
+    # O .gpg local e so veiculo: o dump em claro ja fica em $DESTINO.
+    rm -f "${CIFRADOS[@]}"
   fi
 fi
 

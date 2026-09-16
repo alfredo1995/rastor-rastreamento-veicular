@@ -107,25 +107,30 @@ describe('programa de indicacao', () => {
   })
 })
 
+/**
+ * Ate 16/09/2026 o webhook do bot respondia 200 a qualquer um, sem token, e
+ * estes testes provavam exatamente isso. A autenticacao em si esta coberta em
+ * `bot/bot.webhook.test.ts`; aqui fica o que e da borda publica.
+ */
 describe('webhook do bot', () => {
-  it('aceita corpo vazio sem quebrar', async () => {
-    const r = await api.post('/api/bot/webhook', {}, { token: null, ip: novoIp() })
-    expect(r.status).toBe(200)
+  it('o endereco antigo, sem empresa e sem token, esta desativado', async () => {
+    const r = await api.post('/api/bot/webhook', { number: '11999999999', message: 'oi' }, { token: null, ip: novoIp() })
+    expect(r.status).toBe(410)
   })
 
-  it('ignora payload sem numero ou mensagem', async () => {
-    const r = await api.post('/api/bot/webhook', { data: {} }, { token: null, ip: novoIp() })
-    expect(r.status).toBe(200)
-    expect(r.json.success).toBe(true)
+  it('sem token, o endereco por empresa recusa', async () => {
+    const r = await api.post('/api/bot/webhook/1', { number: '11999999999', message: 'oi' }, { token: null, ip: novoIp() })
+    expect(r.status).toBe(401)
   })
 
   it('tem limite mais folgado, compativel com rajada do provedor', async () => {
     // O provedor de WhatsApp entrega em lote; 50 chamadas seguidas sao uso
-    // normal e nao podem ser bloqueadas.
+    // normal e nao podem virar 429 (aqui recusadas por token, que e o que
+    // um provedor mal configurado veria — nunca por limite).
     const ip = novoIp()
     for (let i = 0; i < 50; i++) {
-      const r = await api.post('/api/bot/webhook', { number: '11999999999', message: 'oi' }, { token: null, ip })
-      expect(r.status, `chamada ${i + 1} nao deveria ser bloqueada`).toBe(200)
+      const r = await api.post('/api/bot/webhook/1', { number: '11999999999', message: 'oi' }, { token: null, ip })
+      expect(r.status, `chamada ${i + 1} nao deveria ser bloqueada por limite`).not.toBe(429)
     }
   })
 })
@@ -157,7 +162,7 @@ describe('escopo dos middlewares publicos', () => {
     expect(contrato.status, 'contrato foi bloqueado pelo limite da indicacao').toBe(404)
 
     const bot = await api.post('/api/bot/webhook', {}, { token: null, ip })
-    expect(bot.status, 'webhook foi bloqueado pelo limite da indicacao').toBe(200)
+    expect(bot.status, 'webhook foi bloqueado pelo limite da indicacao').toBe(410)
 
     const saude = await api.get('/api/health', { token: null, ip })
     expect(saude.status, 'health foi bloqueado pelo limite da indicacao').toBe(200)

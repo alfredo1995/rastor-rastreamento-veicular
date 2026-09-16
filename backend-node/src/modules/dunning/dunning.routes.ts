@@ -21,6 +21,7 @@ import { requireTenant } from '../../middleware/tenant.js'
 import { requireProfile } from '../../middleware/profile.js'
 import { success, errors } from '../../core/response.js'
 import { runWorker } from './dunning.worker.js'
+import { exigirReguaDoTenant } from '../../core/vinculos.js'
 import { blockClientDevices } from './dunning.bloqueio.js'
 import { inicioDoMes, hojeComoDia } from '../../core/dates.js'
 
@@ -115,7 +116,10 @@ dunningRouter.delete('/dunning/rules/:id', async (req, res, next) => {
   try {
     const id = BigInt(Number(req.params.id))
     const tenantId = BigInt(tid(req))
-    await prisma.dunning_rules.deleteMany({ where: { id, tenant_id: tenantId } })
+    const removidos = await prisma.dunning_rules.deleteMany({ where: { id, tenant_id: tenantId } })
+    // 404 quando nada foi apagado: id inexistente OU de outra empresa, com a
+    // mesma resposta. Antes devolvia 200 "removido" sem ter removido nada.
+    if (removidos.count === 0) throw errors.notFound('Registro nao encontrado.')
     success(res, null, 'Regua removida.')
   } catch (e) { next(e) }
 })
@@ -152,6 +156,9 @@ dunningRouter.post('/dunning/steps', async (req, res, next) => {
     const input = stepSchema.parse(req.body)
     const tenantId = BigInt(tid(req))
     const ruleId = BigInt(Number(input.dunning_rule_id))
+    // A regua vem do corpo: sem conferir, o passo nascia pendurado na regua de
+    // outra empresa (revisao multi-tenant de 16/09/2026).
+    await exigirReguaDoTenant(ruleId, tenantId)
     const step = await prisma.dunning_steps.create({
       data: {
         tenant_id: tenantId,
@@ -195,7 +202,10 @@ dunningRouter.delete('/dunning/steps/:id', async (req, res, next) => {
   try {
     const id = BigInt(Number(req.params.id))
     const tenantId = BigInt(tid(req))
-    await prisma.dunning_steps.deleteMany({ where: { id, tenant_id: tenantId } })
+    const removidos = await prisma.dunning_steps.deleteMany({ where: { id, tenant_id: tenantId } })
+    // 404 quando nada foi apagado: id inexistente OU de outra empresa, com a
+    // mesma resposta. Antes devolvia 200 "removido" sem ter removido nada.
+    if (removidos.count === 0) throw errors.notFound('Registro nao encontrado.')
     success(res, null, 'Passo removido.')
   } catch (e) { next(e) }
 })
@@ -241,7 +251,7 @@ dunningRouter.get('/dunning/executions', async (req, res, next) => {
       SELECT e.id, e.invoice_id, e.dunning_step_id, e.executado_em, e.status, e.detalhes,
              s.canal AS step_canal, s.acao AS step_acao, s.dias_offset AS step_dias_offset
       FROM dunning_executions e
-      LEFT JOIN dunning_steps s ON s.id = e.dunning_step_id
+      LEFT JOIN dunning_steps s ON s.id = e.dunning_step_id AND s.tenant_id = e.tenant_id
       WHERE e.tenant_id = ${tenantId}
       ORDER BY e.executado_em DESC
       LIMIT ${limit}

@@ -88,6 +88,8 @@ const updateSchema = createSchema.partial().extend({
   status: z.enum(['ativo', 'inativo', 'suspenso', 'cancelado', 'inadimplente']).optional(),
 })
 
+const PODE_MUDAR_STATUS = new Set(['admin', 'financeiro'])
+
 const destroySchema = z.object({
   motivo_tipo: z.string().min(1).max(50),
   motivo_detalhe: z.string().max(500).optional(),
@@ -165,6 +167,17 @@ export const update: RequestHandler = async (req, res, next) => {
     const { tenantId } = ensureTenant(req)
     const input = updateSchema.parse(req.body ?? {})
     await exigirUsuarioDoTenant(input.vendedor_id, tenantId)
+    // MUDAR o status pela edicao e do financeiro. Inativar e reativar tem rota
+    // propria (admin/financeiro, com motivo e historico); ate 16/09/2026 o
+    // vendedor e o supervisor reativavam um inadimplente — ou um cliente
+    // excluido — mandando `status: ativo` no PUT, sem historico. A tela sempre
+    // reenvia o status atual, entao status IGUAL ao gravado segue aceito.
+    if (input.status !== undefined && !PODE_MUDAR_STATUS.has(req.auth?.perfil ?? '')) {
+      const atual = await svc.findOrFail(Number(req.params.id), tenantId)
+      if (atual.status !== input.status) {
+        throw errors.forbidden('Perfil sem permissao para mudar o status do cliente.')
+      }
+    }
     const client = await svc.update(Number(req.params.id), tenantId, input as Record<string, unknown>)
     success(res, client, 'Cliente atualizado com sucesso.')
   } catch (err) { next(err) }

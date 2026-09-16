@@ -5,6 +5,38 @@
 >
 > **Nota de andamento:** durante a revisão o repositório avançou para `01a321de1a24bce2874ca5803141464041706ba4` ("security(painel): remove fonte PHP servida em texto puro no docroot"), que **já corrigiu o problema #10** — `public/debug.php`, `public/index.php` e `public/test.php` foram apagados e `docker/nginx/conf.d/rastor.conf:58-61` passou a negar `.php|.phtml|.phar|.asp|.jsp|.cgi|.pl|.py|.rb`. O #10 fica registrado como histórico. Nenhum outro achado deste documento foi afetado pelos dois commits novos. As linhas de `rastor.conf` citadas abaixo são as do arquivo atual.
 
+> **Estado em 16/09/2026** — o relatório abaixo é o retrato de 19/08 e não foi reescrito.
+> Reconferido no código:
+>
+> - **Resolvidos:** #1 (`deploy.sh` não regrava senha; `seed-base.mjs` recusa rodar em
+>   produção sem `SEED_*_SENHA` forte); #2 (`device-models.service.ts` `update`/`remove`
+>   exigem registro próprio); #3 (`vehicle-assembly.service.ts` busca veículo, rastreador e
+>   chip com `tenant_id`); #4 (`core/ip-do-cliente.ts` + `trust proxy 2`); #5 e #9
+>   (`services/destino-permitido.ts`, `HTTP_PERMITIR_REDE_INTERNA=false`); #6 (logo só
+>   PNG/JPEG com conferência de bytes + CSP em `docker/nginx/conf.d/snippets/seguranca.conf`);
+>   #7 (senha aleatória no importador e `must_change_password` lido em `auth.service.ts`);
+>   #8 (Mercado Pago e PayTrackMax conferem token; `WEBHOOK_PAGAMENTO_SEM_TOKEN` padrão
+>   `false`; desde 16/09 os eventos Asaas `INVOICE_*` também exigem o token); #11 (vínculo
+>   de `user_id` filtrado por empresa); #13 (redação de cabeçalhos e campos em
+>   `utils/logger.ts`); #14 (`SAFE_SELECT`); #17 (deltas com `migrar.mjs` e sem
+>   `--accept-data-loss`); #19 (`idx_invoices_provider`); #20 (compose exige as senhas);
+>   #22 (health devolve só "banco inacessivel"); #25 (`.env.*`, `*.pem`, `*.key`, `*.p12`,
+>   `*.pfx` no `.gitignore`); #26 (`area_plataforma` no schema PostgreSQL); #27 (CSP);
+>   #29 (`trilha_de_auditoria`).
+> - **Provável resolvido, não reexercitado:** #12 (`core/vinculos.ts` e
+>   `seguranca.vinculo-cruzado.test.ts` existem).
+> - **Parciais:** #15 (`POST /notifications` exige admin; `GET /dashboard` e
+>   `GET /notifications` seguem sem `requireProfile`); #18 (4 `@relation` no schema; as
+>   FKs vêm de `prisma/sql/repetiveis/03-*` e `04-*`).
+> - **Ainda abertos:** #21 (portal = token da empresa + CPF); #23 (rate limit fail-open);
+>   #24 (`maybeEncrypt` devolve texto puro se a cifragem falhar; CBC sem autenticação);
+>   #28 (sem revogação de `jti`; refresh desliza a janela de 48h); #30 (`geofence_vehicles`
+>   sem `tenant_id`, coluna `tenants.portal_api_token` ainda existe).
+> - **Não verificado:** #16 (`Contracts.jsx` ainda monta a janela de impressão com
+>   `document.write` e interpolação; o escape não foi confirmado).
+> - **Novo, fora deste relatório:** até 16/09 `POST /api/bot/webhook` não tinha autenticação;
+>   hoje responde 410 e o webhook por empresa exige token (`bot.routes.ts`).
+
 ---
 
 ## Resumo executivo

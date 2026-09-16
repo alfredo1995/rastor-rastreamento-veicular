@@ -193,8 +193,8 @@ async function candidatas(tenantId: number, agora: Date): Promise<LinhaCandidata
            r.vigencia AS ultimo_reajuste,
            COALESCE(r.valor_novo, p.valor) AS valor_vigente
       FROM device_assignments da
-      JOIN vehicles v ON v.id = da.vehicle_id
-      JOIN clients  c ON c.id = v.client_id
+      JOIN vehicles v ON v.id = da.vehicle_id AND v.tenant_id = da.tenant_id
+      JOIN clients  c ON c.id = v.client_id AND c.tenant_id = v.tenant_id
       LEFT JOIN plan_vehicle pv ON pv.vehicle_id = v.id AND pv.tenant_id = da.tenant_id
       LEFT JOIN plans p ON p.id = pv.plan_id AND p.tenant_id = da.tenant_id
       LEFT JOIN LATERAL (

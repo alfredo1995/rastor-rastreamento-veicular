@@ -1,21 +1,27 @@
-> ## ⚠️ Fotografia de 05/08/2026 — o sistema mudou desde então
+> ## ⚠️ Fotografia de 05/08/2026 — conferida contra o código em 16/09/2026
 >
-> Este arquivo é um retrato datado, e **não** foi atualizado. Ele descreve o
-> RASTOR como ele era no commit `8ab369d`. Entre 13 e 21/08/2026 mudaram coisas
-> que contradizem partes do que está escrito aqui:
+> O corpo deste arquivo é um retrato datado (commit `8ab369d`) e **não** foi
+> reescrito: ele ajuda a entender COMO o sistema chegou onde está. Em 16/09/2026
+> o retrato foi conferido contra o código. A tabela abaixo lista o que ele diz
+> e que **não vale mais** — quando o corpo contradisser a tabela, vale a tabela.
+> Referências `arquivo:linha` do corpo podem ter se deslocado desde agosto.
 >
-> | Mudou | Onde está a verdade de hoje |
-> |---|---|
-> | **PostgreSQL virou o banco de produção** (19/08); o MariaDB é plano de volta | `CLAUDE.md`, seção "Banco e infra" |
-> | Instalação, atualização, backup, restauração e rollback | `deploy/vps/RUNBOOK.md` |
-> | Deltas de banco e o migrador | `docs/ORIENTACAO.md` §2.4 |
-> | Variáveis de ambiente | `.env.docker.example` e `backend-node/src/config/env.ts` |
-> | Cadastro da empresa, preços e cobranças (módulos novos) | `CLAUDE.md`, histórico de versões |
+> | O retrato diz | O código diz hoje (16/09/2026) | Fonte |
+> |---|---|---|
+> | MariaDB 10.11 é o banco | **PostgreSQL 16 é o banco de produção** desde 19/08/2026 (`DB_PROVIDER=postgres`); o MariaDB segue no compose como plano de volta. Atenção: o *default* do código e do compose ainda é `mysql` | `docker-compose.yml` (serviços `postgres`/`mariadb`, `DB_PROVIDER`), `backend-node/src/config/database.ts:56` |
+> | O backend PHP (`api/`) ainda roda no cPanel | O PHP **não roda em lugar nenhum**; é só referência de compatibilidade (crypto `ENC:`, JWT). O nginx do container nega `*.php` | `api/LEIA-ME.md`, `docker/nginx/conf.d/rastor.conf:61` |
+> | Backend Node: 48 módulos, 48 `*.routes.ts`, ~274 endpoints, 6 services, 56 models, ~13,1 mil linhas | **58** pastas de módulo, **60** `*.routes.ts`, **374** endpoints, 34 arquivos `.ts` em `src/services` (sem testes), **81** models em cada schema Prisma (`schema.prisma` e `schema.postgres.prisma`), 5 enums, ~53,2 mil linhas `.ts` fora testes + 187 arquivos `*.test.ts` | `backend-node/src/modules/`, `backend-node/prisma/` |
+> | Frontend: 48 páginas, 7 componentes, 4 utils, ~14 mil linhas; runtime só axios/react/react-dom/react-router-dom | **64** páginas, **20** componentes, **8** utils, ~30,2 mil linhas; runtime inclui também `leaflet` (mapa em `MapaDispositivos.jsx`) | `frontend/src/`, `frontend/package.json` |
+> | Mobile: 8 componentes-base | 9 componentes (entrou `QuadroDeAssinatura`); telas: 7 nativas, 26 listagens, 10 placeholders | `mobile/src/components/`, `mobile/src/screens/` |
+> | Branch `master`, 450 arquivos versionados | 915 arquivos versionados (branch de trabalho `alfredo-main`) | `git ls-files` |
+> | Dois backends funcionalmente equivalentes | Só o Node está em uso; ele cresceu muito além do PHP (agenda, auditoria, cobranças/gateways, régua, empresa, fiscal, 2FA, preços, privacidade, reajuste, SMS, observabilidade, agendador de jobs) | `backend-node/src/app.ts` |
+> | (listas exaustivas) | Mapa verificado de endpoints, jobs, integrações e banco | `docs/arquitetura/arquitetura-rastor.json` (373 endpoints + `POST /api/bot/webhook/:tenantId`, criado em 16/09/2026 = **374**) |
+> | (operação) | Instalação, atualização, backup, restauração e rollback | `deploy/vps/RUNBOOK.md` |
+> | (banco) | Deltas de banco e o migrador | `backend-node/prisma/migrar.mjs`, `backend-node/prisma/sql/`, `docs/ORIENTACAO.md` §2.4 |
+> | (ambiente) | Variáveis de ambiente | `.env.docker.example`, `backend-node/.env.example`, `backend-node/src/config/env.ts` |
 >
-> **Antes de confiar numa afirmação daqui, confira na fonte da linha
-> correspondente.** Mantido porque o retrato ainda ajuda a entender COMO o
-> sistema chegou onde está — reescrevê-lo a cada mudança faria dele mais uma
-> documentação que envelhece em silêncio, que é o defeito que este aviso evita.
+> **Antes de confiar numa afirmação do corpo, confira na fonte da linha
+> correspondente.**
 
 # 00 — Inventário da Plataforma RASTOR
 
@@ -81,6 +87,8 @@ RASTOR é um **ERP SaaS multi-tenant de gestão para empresas de rastreamento ve
 | Stack | Expo SDK 54 · RN 0.81 · React Navigation 7 |
 
 ## Observação sobre os dois backends
+
+> **Corrigido em 16/09/2026:** o PHP não roda mais em lugar nenhum (o endereço do cPanel responde 404, ver `api/LEIA-ME.md`) e o Node deixou de ser "equivalente" — tem 374 endpoints contra 217 rotas do PHP. O parágrafo abaixo é o texto original de 05/08.
 
 O sistema tem **dois backends funcionalmente equivalentes**: o **PHP** (legado, ainda no cPanel em `trackmax.com.br/sistemas/rastor/rastor_v1`) e o **Node** (produção atual em `painel.rastor.com.br`, na VPS). Ambos servem o mesmo frontend, mesmas URLs `/api`, mesmo JWT e mesmo schema de banco. A evolução principal está no Node. Detalhes em `02-BACKEND-PHP.md` e `03-BACKEND-NODE.md`.
 

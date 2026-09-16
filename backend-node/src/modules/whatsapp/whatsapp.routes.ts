@@ -93,7 +93,11 @@ whatsappRouter.get('/whatsapp/qrcode', async (req, res, next) => {
         `e aqui so se cadastra o token. Nao ha o que ler nesta tela.`
       )
     }
+    // O nome da sessao entra no CAMINHO da URL do provedor
+    // (`/api/<sessao>/start-session`). Sem restringir, `..` e `/` alcancavam
+    // outros caminhos do servidor WPPConnect da empresa com o token dela.
     const session = String(req.query.instance ?? 'default')
+    if (!/^[\w-]{1,64}$/.test(session)) throw errors.unprocessable('Nome de instancia invalido.')
     const result = await svc.getQrCode(session)
     success(res, result)
   } catch (e) { next(e) }

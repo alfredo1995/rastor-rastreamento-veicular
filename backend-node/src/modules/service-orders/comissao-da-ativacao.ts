@@ -94,7 +94,7 @@ async function precoDaPlaca(tenantId: bigint, vehicleId: bigint): Promise<number
   const linhas = await prisma.$queryRaw<Array<{ valor: unknown }>>`
     SELECT p.valor
       FROM plan_vehicle pv
-      JOIN plans p ON p.id = pv.plan_id
+      JOIN plans p ON p.id = pv.plan_id AND p.tenant_id = pv.tenant_id
      WHERE pv.tenant_id = ${tenantId} AND pv.vehicle_id = ${vehicleId}
      LIMIT 1
   `

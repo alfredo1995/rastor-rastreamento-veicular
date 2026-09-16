@@ -37,10 +37,13 @@ export interface ListParams {
   per_page: number
   search?: string
   status?: string
+  /** Quando preenchido, so o cadastro vinculado a este usuario (perfil vendedor). */
+  somenteDoUsuario?: number | null
 }
 
 export async function list(p: ListParams) {
   const where: Prisma.sellersWhereInput = { tenant_id: BigInt(p.tenantId) }
+  if (p.somenteDoUsuario) where.user_id = BigInt(p.somenteDoUsuario)
   if (p.search) {
     where.OR = [{ nome: contem(p.search) }, { telefone: contem(p.search) }]
   }
@@ -61,6 +64,16 @@ export async function findOrFail(id: number, tenantId: number) {
   const s = await prisma.sellers.findFirst({ where: { id: BigInt(id), tenant_id: BigInt(tenantId) } })
   if (!s) throw errors.notFound('Vendedor nao encontrado.')
   return s
+}
+
+/**
+ * Vendedor so abre o proprio cadastro. Mesma resposta de id inexistente: quem
+ * varre ids nao distingue "e de um colega" de "nao existe".
+ */
+export async function exigirProprioSeVendedor(id: number, tenantId: number, userId: number | null): Promise<void> {
+  if (userId === null) return
+  const s = await findOrFail(id, tenantId)
+  if (s.user_id === null || s.user_id !== BigInt(userId)) throw errors.notFound('Vendedor nao encontrado.')
 }
 
 export async function show(id: number, tenantId: number) {
@@ -204,8 +217,8 @@ export async function commissions(id: number, tenantId: number, status?: string)
   return prisma.$queryRaw`
     SELECT sc.*, i.vencimento, i.valor AS fatura_valor, c.nome AS client_nome
     FROM seller_commissions sc
-    LEFT JOIN invoices i ON i.id = sc.invoice_id
-    LEFT JOIN clients c ON c.id = i.client_id
+    LEFT JOIN invoices i ON i.id = sc.invoice_id AND i.tenant_id = sc.tenant_id
+    LEFT JOIN clients c ON c.id = i.client_id AND c.tenant_id = i.tenant_id
     WHERE sc.tenant_id = ${BigInt(tenantId)}
       AND sc.seller_id = ${BigInt(id)}
       ${status ? sql`AND sc.status = ${status}` : empty}

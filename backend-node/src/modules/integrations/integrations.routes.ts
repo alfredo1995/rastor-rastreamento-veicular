@@ -2,6 +2,7 @@ import { Router } from 'express'
 import { z } from 'zod'
 import type { Prisma } from '@prisma/client'
 import { prisma } from '../../config/database.js'
+import { TraccarClientFactory } from '../../services/tracking/traccar-client-factory.js'
 import { requireAuth } from '../../middleware/auth.js'
 import { requireTenant } from '../../middleware/tenant.js'
 import { requireProfile } from '../../middleware/profile.js'
@@ -212,6 +213,7 @@ integrationsRouter.post('/integrations', async (req, res, next) => {
       filtered.updated_at = new Date()
 
       await prisma.tenant_integrations.update({ where: { id: existing.id }, data: filtered as Prisma.tenant_integrationsUncheckedUpdateInput })
+      TraccarClientFactory.invalidar(tenantId)
       const item = await prisma.tenant_integrations.findUnique({ where: { id: existing.id }, select: SAFE_SELECT })
       success(res, item, 'Integracao atualizada.')
     } else {
@@ -267,6 +269,7 @@ integrationsRouter.put('/integrations/:id', async (req, res, next) => {
     encrypted.updated_at = new Date()
 
     await prisma.tenant_integrations.update({ where: { id }, data: encrypted as Prisma.tenant_integrationsUncheckedUpdateInput })
+    TraccarClientFactory.invalidar(tenantId)
     const item = await prisma.tenant_integrations.findUnique({ where: { id }, select: SAFE_SELECT })
     success(res, item, 'Integracao atualizada.')
   } catch (e) { next(e) }

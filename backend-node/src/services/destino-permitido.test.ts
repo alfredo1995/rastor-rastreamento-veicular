@@ -44,6 +44,25 @@ describe('classificacao de endereco', () => {
     expect(_ehInterno('2001:4860:4860::8888')).toBe(false)
   })
 
+  /**
+   * O furo de 16/09/2026: o `URL` do Node reescreve `[::ffff:127.0.0.1]` como
+   * `::ffff:7f00:1`, e a regex antiga so reconhecia a forma com pontos.
+   */
+  it('recusa IPv4 mapeado escrito em hexadecimal, compativel e NAT64', () => {
+    for (const ip of [
+      '::ffff:7f00:1',            // 127.0.0.1
+      '::ffff:a9fe:a9fe',         // 169.254.169.254
+      '::ffff:ac11:2',            // 172.17.0.2 (Docker)
+      '0:0:0:0:0:ffff:0a00:0001', // 10.0.0.1 por extenso
+      '::7f00:1',                 // ::/96 compativel
+      '64:ff9b::a9fe:a9fe',       // NAT64 para os metadados
+      '::', 'ff02::1',
+    ]) {
+      expect(_ehInterno(ip), `${ip} deveria ser recusado`).toBe(true)
+    }
+    expect(_ehInterno('::ffff:808:808'), '8.8.8.8 mapeado e publico').toBe(false)
+  })
+
   it('recusa o que nao consegue interpretar, em vez de deixar passar', () => {
     expect(_ehInterno('nao-e-ip')).toBe(true)
     expect(_ehInterno('10.0.0')).toBe(true)
@@ -65,6 +84,9 @@ describe('destino de requisicao', () => {
     await recusa('http://192.168.1.1/')
     await recusa('http://169.254.169.254/latest/meta-data/')
     await recusa('http://[::1]:8080/')
+    // A URL que o Node normaliza para hexadecimal antes de chegar a checagem.
+    await recusa('http://[::ffff:127.0.0.1]:3000/')
+    await recusa('http://[::ffff:169.254.169.254]/latest/meta-data/')
   })
 
   it('recusa nome de servico da rede do compose', async () => {

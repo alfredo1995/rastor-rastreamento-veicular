@@ -143,11 +143,11 @@ export async function list(p: ListParams) {
       SELECT v.*, c.nome AS client_nome, c.cpf_cnpj AS client_cpf_cnpj,
              pv.plan_id, p.nome AS plano_nome, p.valor AS plano_valor
       FROM vehicles v
-      LEFT JOIN clients c ON c.id = v.client_id
+      LEFT JOIN clients c ON c.id = v.client_id AND c.tenant_id = v.tenant_id
       -- O plano entra na LISTA, e nao so no detalhe: e olhando a frota inteira
       -- que se percebe a placa que ficou sem preco — uma por uma, ninguem nota.
       LEFT JOIN plan_vehicle pv ON pv.vehicle_id = v.id AND pv.tenant_id = v.tenant_id
-      LEFT JOIN plans p ON p.id = pv.plan_id
+      LEFT JOIN plans p ON p.id = pv.plan_id AND p.tenant_id = pv.tenant_id
       WHERE ${filtro}
       -- Veiculo sem placa por ultimo. No MySQL o NULL vem na FRENTE no ASC, e
       -- com 91 maquinas agricolas sem placa as primeiras paginas vinham
@@ -199,7 +199,7 @@ export async function show(id: number, tenantId: number) {
   const device_assignments = await prisma.$queryRaw`
     SELECT da.*, d.imei, d.modelo AS device_modelo
     FROM device_assignments da
-    LEFT JOIN devices d ON d.id = da.device_id
+    LEFT JOIN devices d ON d.id = da.device_id AND d.tenant_id = da.tenant_id
     WHERE da.vehicle_id = ${BigInt(id)} AND da.tenant_id = ${BigInt(tenantId)}
     ORDER BY da.created_at DESC
   `
@@ -218,8 +218,15 @@ export async function show(id: number, tenantId: number) {
   }
 }
 
-export async function create(input: Record<string, unknown>, tenantId: number) {
-  // Verificar limite do plano
+/**
+ * O plano da plataforma ainda tem vaga para mais um veiculo nao cancelado?
+ *
+ * Mora numa funcao porque sao DOIS caminhos que ocupam vaga: criar e
+ * reativar. Ate 16/09/2026 so a criacao conferia — com a cota cheia, bastava
+ * cancelar N placas, cadastrar N novas e depois devolver as canceladas para
+ * `ativo` pelo PUT, passando do `max_veiculos` contratado.
+ */
+async function exigirVagaNoPlano(tenantId: number): Promise<void> {
   const tenant = await prisma.tenants.findUnique({
     where: { id: BigInt(tenantId) },
     include: { platform_plan: { select: { max_veiculos: true, nome: true } } },
@@ -234,6 +241,10 @@ export async function create(input: Record<string, unknown>, tenantId: number) {
       )
     }
   }
+}
+
+export async function create(input: Record<string, unknown>, tenantId: number) {
+  await exigirVagaNoPlano(tenantId)
 
   const data = pickFields(input, FILLABLE)
   truncateYears(data)
@@ -284,8 +295,11 @@ async function aplicarPlano(
 }
 
 export async function update(id: number, tenantId: number, input: Record<string, unknown>) {
-  await findOrFail(id, tenantId)
+  const atual = await findOrFail(id, tenantId)
   const data = pickFields(input, UPDATABLE)
+  if (atual.status === 'cancelado' && data.status !== undefined && data.status !== 'cancelado') {
+    await exigirVagaNoPlano(tenantId)
+  }
   truncateYears(data)
   if (data.client_id && typeof data.client_id === 'number') data.client_id = BigInt(data.client_id)
   else if (!data.client_id && 'client_id' in data) delete data.client_id

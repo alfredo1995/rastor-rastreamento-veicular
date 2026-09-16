@@ -1,3 +1,16 @@
+> **OBSOLETO — NÃO SIGA ESTE ARQUIVO.** Conferido em 16/09/2026.
+>
+> Descreve o deploy da **v1.0.0 em Laravel** no cPanel (março/2026). Essa stack
+> foi abandonada em 06/03/2026 (v2.0 reescreveu em PHP puro) e o PHP também não
+> roda mais em lugar nenhum desde 08/05/2026 (`api/LEIA-ME.md`). Não existe
+> `artisan`, `composer.json` nem `vendor/` neste repositório.
+>
+> O deploy real é por Docker na VPS: `deploy/vps/deploy.sh`, com o passo a passo
+> em `deploy/vps/RUNBOOK.md`. Mantido só como registro histórico.
+>
+> A senha de banco que aparecia no passo 3 foi substituída por um marcador em
+> 16/09/2026; ela continua no histórico do git e deve ser tratada como vazada.
+
 # RASTOR V1.0.0 - Instruções de Deploy
 
 ## Arquivo: rastor-v1.0.0.zip (26.6 MB, 9861 arquivos)
@@ -60,7 +73,7 @@ O arquivo .env já vem configurado com:
 DB_HOST=localhost
 DB_DATABASE=tracktvo_rastor_v1
 DB_USERNAME=tracktvo_rastor_v1
-DB_PASSWORD=@maxrastor_v1
+DB_PASSWORD=<REDIGIDO — ver aviso no topo>
 ```
 Ajuste se necessário.
 

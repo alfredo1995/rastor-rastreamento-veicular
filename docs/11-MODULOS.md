@@ -1,23 +1,6 @@
-> ## ⚠️ Fotografia de 05/08/2026 — o sistema mudou desde então
+> Revalidado contra o código em 2026-09-16: rotas, perfis, jobs e estado de produção abaixo foram conferidos. As referências `arquivo:linha` herdadas da fotografia de 05/08/2026 (commit `8ab369d`) podem estar deslocadas — confie no nome do arquivo e da rota, não no número da linha. Lista completa de rotas: `docs/arquitetura/arquitetura-rastor.json` (`api.modulos`).
 >
-> Este arquivo é um retrato datado, e **não** foi atualizado. Ele descreve o
-> RASTOR como ele era no commit `8ab369d`. Entre 13 e 21/08/2026 mudaram coisas
-> que contradizem partes do que está escrito aqui:
->
-> | Mudou | Onde está a verdade de hoje |
-> |---|---|
-> | **PostgreSQL virou o banco de produção** (19/08); o MariaDB é plano de volta | `CLAUDE.md`, seção "Banco e infra" |
-> | Instalação, atualização, backup, restauração e rollback | `deploy/vps/RUNBOOK.md` |
-> | Deltas de banco e o migrador | `docs/ORIENTACAO.md` §2.4 |
-> | Variáveis de ambiente | `.env.docker.example` e `backend-node/src/config/env.ts` |
-> | Cadastro da empresa, preços e cobranças (módulos novos) | `CLAUDE.md`, histórico de versões |
->
-> **Antes de confiar numa afirmação daqui, confira na fonte da linha
-> correspondente.** Mantido porque o retrato ainda ajuda a entender COMO o
-> sistema chegou onde está — reescrevê-lo a cada mudança faria dele mais uma
-> documentação que envelhece em silêncio, que é o defeito que este aviso evita.
-
-> Gerado em 2026-08-05 · Commit 8ab369d · RASTOR (produto TrackMax Hub) · Somente leitura
+> Itens marcados "produção (levantamento de 16/09/2026)" vêm da VPS e **não são verificáveis no código**.
 
 # 11 — Módulos criados à parte (roadmap v6.3 e auxiliares)
 
@@ -25,7 +8,7 @@ Fichas dos módulos de gestão que evoluíram no backend Node (roadmap v6.3) e d
 
 **Convenção de estado:** `EM USO` (funciona ponta a ponta), `PARCIAL` (implementado, mas depende de peça ausente para produção real), `DEMO/SEED` (existe com dados de showroom).
 
-**Nota transversal sobre disparos:** vários módulos (régua, NPS, agenda D-1) **enfileiram** mensagens em `whatsapp_queue`. Desde 19/08/2026 existe um worker que consome essa fila — `backend-node/src/workers/fila-whatsapp.ts`, rodando a cada 30s pelo agendador (`workers/agendador.ts`), com retentativa e backoff. A fila anda; o que ainda não sai é mensagem de empresa **sem integração de WhatsApp cadastrada**, e hoje nenhuma tem. E-mail via SMTP e bloqueio via Traccar disparam de fato quando o tenant tem a integração configurada.
+**Nota transversal sobre disparos:** vários módulos (régua, NPS, agenda D-1) **enfileiram** mensagens em `whatsapp_queue`. Existe um worker que consome essa fila — `backend-node/src/workers/fila-whatsapp.ts`, a cada 30 s pelo agendador (`workers/agendador.ts`), com retentativa e backoff; nasce ligado por padrão (`WORKER_FILA_WHATSAPP`). Produção (levantamento de 16/09/2026): o job está **desligado**, então a fila só anda por `POST /api/automations/process-whatsapp-queue`. Mensagem de empresa sem integração de WhatsApp cadastrada não sai de jeito nenhum. E-mail via SMTP e bloqueio via Traccar disparam de fato quando o tenant tem a integração configurada.
 
 ---
 
@@ -51,11 +34,11 @@ Fichas dos módulos de gestão que evoluíram no backend Node (roadmap v6.3) e d
 
 ## 3. Régua de Cobrança / Dunning (`/dunning`)
 
-- **Propósito:** automação de cobrança por passos temporais (D-3 a D+30) em canais WhatsApp/e-mail/sistema.
+- **Propósito:** automação de cobrança por passos temporais (D-3 a D+30) em canais WhatsApp/e-mail/SMS/sistema.
 - **Stack/arquivos:** `backend-node/src/modules/dunning/dunning.routes.ts`. Router com `requireProfile('admin','financeiro')` (`:27`). Três tabelas: `dunning_rules`, `dunning_steps`, `dunning_executions` (modelo descrito em `:1`-`:13`). Página `frontend/src/pages/Dunning.jsx`, rota `frontend/src/App.jsx:113`.
-- **Conexão com o núcleo:** o worker `POST /dunning/run` (`:405`) percorre `invoices` pendentes/atrasadas, calcula `dias_offset` vs vencimento e executa passos ainda não registrados para a fatura (anti-duplicação por `count` em `dunning_executions`, `:313`). Ações reais: `whatsapp` enfileira em `whatsapp_queue` (`:334`), `email` dispara via `sendEmail` SMTP quando configurado (`:352`), `sistema/bloquear` chama `TraccarService.safeUpdateDeviceAttrs({disabled:true})` nos veículos do cliente com `id_traccar` (`blockClientDevices`, `:211`-`:248`), `sistema/cancelar` marca `clients.status='cancelado'` (`:369`).
+- **Conexão com o núcleo:** a lógica mora em `dunning.worker.ts`, chamada por `POST /dunning/run` e pelo job diário. Percorre `invoices` pendentes/atrasadas, calcula `dias_offset` vs vencimento e executa passos ainda não registrados para a fatura (os já executados são carregados de uma vez de `dunning_executions`; um passo roda uma vez por fatura). Ações por canal (`executarAcao`): `whatsapp` enfileira em `whatsapp_queue`, `email` envia por SMTP, `sms` envia pelo gateway SMS TrackMax, `sistema` bloqueia rastreadores (`blockClientDevices` em `dunning.bloqueio.ts`, via `TraccarService.safeUpdateDeviceAttrs`) ou marca `clients.status='cancelado'`. Pagamento confirmado por webhook reativa (`dunning.reativacao.ts`).
 - **Fluxo:** CRUD de regras e passos + `run` (com `dry_run` opcional) + `/dunning/executions` (log) + `/dunning/stats` (KPIs).
-- **Estado:** EM USO, com ressalva. O worker da fila de WhatsApp existe desde 19/08/2026, e **há job diário** chamando `run` (`workers/agendador.ts`, job `regua-cobranca`, padrão 09:00). O job nasce DESLIGADO (`WORKER_REGUA_COBRANCA=false`) porque a primeira execução alcança todo o passivo de uma vez, sem desfazer — ligar é decisão de quem opera. Em produção ele está ligado e sem nada a fazer: zero regras de régua cadastradas.
+- **Estado:** EM USO, com ressalva. O worker da fila de WhatsApp existe desde 19/08/2026, e **há job diário** chamando `run` (`workers/agendador.ts`, job `regua-cobranca`, padrão 09:00). O job nasce DESLIGADO (`WORKER_REGUA_COBRANCA=false`) porque a primeira execução alcança todo o passivo de uma vez, sem desfazer — ligar é decisão de quem opera. Produção (levantamento de 16/09/2026): o job `regua-cobranca` está **desligado**.
 
 ---
 
@@ -75,7 +58,7 @@ Fichas dos módulos de gestão que evoluíram no backend Node (roadmap v6.3) e d
 - **Stack/arquivos:** `backend-node/src/modules/nps/nps.routes.ts`. Router público `npsPublicRouter` com `GET/POST /portal/nps/:token` (`:21`, `:71`). Router admin `npsRouter` com `requireProfile('admin','supervisor','suporte')` (`:94`), `GET /nps/stats` (`:97`) e `GET /nps` (`:156`). Tabela `nps_responses` (token único 48 hex, nota, comentário, `whatsapp_enviado`). Web: `frontend/src/pages/Nps.jsx` (admin, rota `App.jsx:126`) e `frontend/src/pages/NpsRespond.jsx` (público, rota `App.jsx:75`).
 - **Conexão com o núcleo:** helper exportado `enqueueNpsForOS(tenantId, serviceOrderId)` (`:186`) é chamado por `agenda/os/:id/finish`. Cria `nps_responses` pendente com token `crypto.randomBytes(24)` (`:211`) e enfileira WhatsApp com link `/portal/nps/<token>` (`:229`). `stats` calcula nps_score = (promotores − detratores)/respondidos (`:137`).
 - **Fluxo:** OS concluída → NPS criado + WhatsApp enfileirado → cliente responde 0-10 na página pública → admin vê KPIs/histograma.
-- **Estado:** PARCIAL. Registro e resposta EM USO. O convite via WhatsApp é enfileirado e o worker o entrega (desde 19/08/2026), desde que a empresa tenha integração cadastrada. NPS por e-mail para quem não tem WhatsApp continua não implementado. Seed: 60 respostas, score 60.
+- **Estado:** PARCIAL. Registro e resposta EM USO. O convite via WhatsApp é enfileirado e o worker `fila-whatsapp` o entrega quando ligado e com integração cadastrada (em produção o worker está desligado — levantamento de 16/09/2026). NPS por e-mail para quem não tem WhatsApp continua não implementado. Seed: 60 respostas, score 60.
 
 ---
 
@@ -92,17 +75,17 @@ Fichas dos módulos de gestão que evoluíram no backend Node (roadmap v6.3) e d
 ## 7. Fechamentos / Payouts (`/payouts`)
 
 - **Propósito:** fechamento mensal financeiro de vendedores e técnicos (comissões e pagamentos), com anexos de comprovante e nota fiscal.
-- **Stack/arquivos:** `backend-node/src/modules/payouts/payouts.routes.ts`. Router com `requireProfile('admin','financeiro')` (`:33`). Endpoints: `/payouts/preview`, `/payouts`, `/payouts/generate`, `POST /payouts`, `PUT /payouts/:id`, `/payouts/:id/upload-comprovante`, `/payouts/:id/upload-nf`, `DELETE /payouts/:id` (contrato em `:6`-`:18`). Uploads via `multer` para `UPLOADS_DIR/payouts` (`:35`-`:37`), MIME permitido PDF/PNG/JPG/WEBP (`:39`-`:45`). Tabela `payouts` com unique `(tenant_id, tipo, pessoa_id, periodo)`. Web: `frontend/src/pages/Fechamentos.jsx`, rotas `App.jsx:136`-`:137` (vendedores/técnicos).
+- **Stack/arquivos:** `backend-node/src/modules/payouts/payouts.routes.ts`. Router com `requireProfile('admin','financeiro')` (`:33`). Endpoints: `GET /payouts/preview`, `GET /payouts`, `POST /payouts/generate`, `POST /payouts`, `PUT /payouts/:id`, `DELETE /payouts/:id`, `POST /payouts/:id/upload-comprovante`, `POST /payouts/:id/upload-nf`, `GET /payouts/:id/comprovante`, `GET /payouts/:id/nf` (os anexos só saem pela API; o nginx nega `/uploads/payouts/`). Uploads via `multer` para `UPLOADS_DIR/payouts` (`:35`-`:37`), MIME permitido PDF/PNG/JPG/WEBP (`:39`-`:45`). Tabela `payouts` com unique `(tenant_id, tipo, pessoa_id, periodo)`. Web: `frontend/src/pages/Fechamentos.jsx`, rotas `fechamentos/vendedores`, `fechamentos/tecnicos`, `fechamentos/indicadores`, `fechamentos/pontos`.
 - **Conexão com o núcleo:** `generate` agrega valores por pessoa no período (comissões de vendedores, serviços de técnicos) e cria/atualiza `payouts` idempotentemente sem sobrescrever comprovantes/status já anexados (`:11`-`:14`).
 - **Fluxo:** preview do mês → gerar/atualizar → anexar comprovante e NF → controle de status.
-- **Estado:** EM USO. Requer `UPLOADS_DIR` gravável (`/app/storage/uploads` no container; volume `rastor_uploads` em `docker-compose.yml:55`).
+- **Estado:** EM USO. Requer `UPLOADS_DIR` gravável (`/app/storage/uploads` no container; volume `rastor_uploads` em `docker-compose.yml`).
 
 ---
 
 ## 8. Portal do Cliente (`/portal/*`, público)
 
 - **Propósito:** API pública para o app/portal do cliente final consultar faturas, segunda via, pagamentos e assinatura.
-- **Stack/arquivos:** `backend-node/src/modules/client-portal/client-portal.routes.ts`. Montado antes da cadeia de auth (`backend-node/src/app.ts:102`). Endpoints: `POST /portal/auth` (`:71`), `GET /portal/invoices` (`:113`), `/portal/invoices/:id` (`:147`), `/portal/invoices/:id/segunda-via` (`:209`), `/portal/payments` (`:275`), `/portal/subscription` (`:305`).
+- **Stack/arquivos:** `backend-node/src/modules/client-portal/client-portal.routes.ts`. Montado antes da cadeia de auth (`backend-node/src/app.ts`). Endpoints: `POST /portal/auth`, `GET /portal/invoices`, `/portal/invoices/:id`, `/portal/invoices/:id/segunda-via`, `/portal/payments`, `/portal/subscription`. À parte, sem `X-Tenant-Token`: `GET /portal/fatura/:token` (`fatura-publica.routes.ts`, link da fatura enviado ao cliente, montado antes do portal em `app.ts`).
 - **Conexão com o núcleo:** autenticação por headers `X-Tenant-Token` (hash SHA-256 contra `tenants.portal_api_token_hash`) + `X-Client-Doc` (CPF/CNPJ) (`:43`-`:50`). Rate limit em duas dimensões: 60/IP/5min e 200/token/5min (`:28`, `:39`). A segunda via usa `AsaasService` (import `:10`), decifrando o token de cobrança do tenant.
 - **Fluxo:** app autentica com token do tenant + documento do cliente → lê faturas/pagamentos → gera segunda via (boleto/PIX/link).
 - **Estado:** EM USO. Documentação de contrato externa em `docs/API_PORTAL_CLIENTE.md`.
@@ -126,7 +109,7 @@ Fichas dos módulos de gestão que evoluíram no backend Node (roadmap v6.3) e d
   - **Sync:** `backend-node/src/modules/sync/sync.routes.ts`, router `requireProfile('admin')` (`:11`). `GET /sync/status` retorna "modo manual" se `tenants.modo_operacao !== 'api'` (`:29`), senão monta `TraccarClientFactory.forTenant` e conta veículos/clientes/dispositivos (`:38`). Web: `frontend/src/pages/Sync.jsx`, rota `App.jsx:143`.
   - **Migração:** `backend-node/src/modules/migration/migration.routes.ts`, router `requireProfile('admin')` (`:12`). Catálogo de plataformas em `:19`; endpoints `/migration/platforms` (`:189`), `/migration/test-connection` (`:211`), `/migration/read-tables` (`:240`), `/migration/rastor-tables` (`:265`), `/migration/mapping` (`:290`), `/migration/execute` (`:308`). Web: `frontend/src/pages/Migration.jsx`, rota `App.jsx:88` (`admin/migration-api`).
 - **Conexão com o núcleo:** ambos usam a plataforma externa via `TraccarClientFactory`/`httpRequest` (`sync.routes.ts:7`-`:8`, `migration.routes.ts:8`). Sync escreve datas normalizadas em UTC ISO8601 (`utcIso8601`, `sync.routes.ts:8`). É o ponto onde o RASTOR de fato conversa com Traccar/TrackMax; ele consome, não recebe GPS.
-- **Fluxo (migração):** listar plataformas → testar conexão → ler tabelas de origem → mapear para tabelas RASTOR → executar. **Fluxo (sync):** status → test → execute (groups/devices/positions em transações isoladas, ver `memory/MEMORY.md`).
+- **Fluxo (migração):** listar plataformas → testar conexão → ler tabelas de origem → mapear para tabelas RASTOR → executar. **Fluxo (sync):** endpoints `GET /sync/status`, `POST /sync/test`, `/sync/clients`, `/sync/geofences`, `/sync/device`, `/sync/execute`, `/sync/platform-user`. Além das rotas manuais há os jobs `sync-posicoes`, `sync-eventos`, `sync-cadastros` e `fila-plataforma` (em produção só `fila-plataforma` está ligado — levantamento de 16/09/2026). Escrita na plataforma respeita `TRACKING_SOMENTE_LEITURA`.
 - **Estado:** EM USO para tenants em `modo_operacao='api'`. Desabilitado em modo manual. Depende de credenciais de plataforma configuradas no tenant (ver `10-COMPATIBILIDADES.md`).
 
 ---
@@ -137,13 +120,13 @@ Fichas dos módulos de gestão que evoluíram no backend Node (roadmap v6.3) e d
 |---|---|---|
 | Indicadores SaaS | EM USO/DEMO | — (leitura pura) |
 | Funil / Leads | EM USO/DEMO | — |
-| Régua / Dunning | EM USO | Worker e job diário existem desde 19/08/2026; falta integração de WhatsApp cadastrada |
+| Régua / Dunning | EM USO | Job diário `regua-cobranca` existe mas está desligado em produção; WhatsApp depende do job `fila-whatsapp` (desligado em produção) |
 | Agenda + App Instalador | PARCIAL | Sem GPS real; app não empacotado; D-1 depende de worker |
-| NPS | PARCIAL | Convite WhatsApp só enfileira; NPS por e-mail ausente |
+| NPS | PARCIAL | Convite WhatsApp depende de `fila-whatsapp` ligado + integração; NPS por e-mail ausente |
 | Indicação / Referrals | PARCIAL | Recompensa não vira desconto em fatura |
 | Fechamentos / Payouts | EM USO | Requer `UPLOADS_DIR` gravável |
 | Portal do Cliente | EM USO | — |
 | Bulk Import | EM USO | Parse de planilha no frontend |
 | Migração / Sync | EM USO (modo api) | Requer credenciais de plataforma |
 
-Pendências transversais críticas (fonte: `memory/project_estado_v6_3.md:96`-`:106`): (1) worker que processe `whatsapp_queue`, (2) cron diário da régua, (3) cron mensal de faturas recorrentes, (4) empacotamento do app do instalador, (5) recompensa de indicação como desconto, (6) push/auditoria/NPS por e-mail.
+Pendências transversais (revisadas em 16/09/2026): (1) worker de `whatsapp_queue`, (2) job diário da régua, (3) job de faturas recorrentes e a auditoria **existem no código** (`workers/fila-whatsapp.ts`, job `regua-cobranca`, `workers/faturas-recorrentes.ts`, módulo `auditoria` + trilha) — os três jobs estão desligados em produção. Continuam pendentes: (4) publicação do app (mobile não publicado), (5) recompensa de indicação como desconto em fatura, push e NPS por e-mail.

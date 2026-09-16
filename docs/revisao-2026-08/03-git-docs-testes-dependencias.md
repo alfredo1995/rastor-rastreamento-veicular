@@ -5,6 +5,32 @@
 > Toda afirmação tem `arquivo:linha` ou a saída do comando. O que não foi confirmado está marcado **NÃO VERIFICADO**.
 > Complementa `docs/revisao-2026-08/01-arquitetura-e-codigo.md` (arquitetura e código); aqui não se repete o que já está lá.
 
+> **Estado em 16/09/2026** — retrato de 19/08, mantido como está. Reconferido no código:
+>
+> - **Resolvidos:** #3 (`bcrypt ^6.0.0`); #4 (`README.md` na raiz); #5 e #6 nos documentos
+>   de `docs/` e na raiz (repositório e IP certos; as notas de `memory/` continuam com os
+>   antigos); #10 (`npm audit` no CI — barra backend e frontend, só relata no mobile); #13
+>   (`public/debug.php` removido); #18 (`.env.docker.example` sincronizado, guarda
+>   `contrato-de-ambiente.test.ts`); #22 (`dashboard-design-brief.md` com aviso no topo);
+>   #29 (`frontend/README.md` reescrito em 16/09); #30 (regras de Laravel fora do
+>   `.gitignore`). O "histórico de 2 dias" (#24) cresceu: 408 commits em 16/09.
+> - **Parciais:** #2 (continua sem `prisma migrate`, mas há `prisma/migrar.mjs` com
+>   `schema_migrations` e o push não usa `--accept-data-loss`); #12 (commit publicado
+>   aparece em `/api/health` via `backend-node/COMMIT` + `export-subst`; rollback por imagem
+>   `rastor-api:antes-*`; ainda sem trava contra deploys concorrentes); #21 (há tags git
+>   `v1.0.0`…`v6.0.0`, mas `/api/health` segue fixo em `6.0.0-node`); #23
+>   (`deploy/INSTRUCOES_DEPLOY.md` marcado como obsoleto, não removido); #26 (`bloco.tmp`,
+>   `setup_*.sql` e `public/test.php` saíram; `deploy/build_zip.ps1` continua).
+> - **Ainda abertos:** #1 (`deploy/README_DEPLOY.txt` ainda traz o token do `migrations.php`
+>   em texto puro; valores sensíveis também em `memory/SESSAO.md` e
+>   `memory/deploy_vps_2026_05_08.md`); #11 (`.gitattributes` sem `export-ignore`); #14
+>   (sem teste no módulo `tracking`); #15 (zero testes no painel e no app); #16 (sem
+>   coverage no CI); #19 (`backend-node/Dockerfile` não copia `tools/`); #20 (o changelog
+>   continua no `CLAUDE.md`); #25 (`tools/package.json` com `sharp ^0.34.5`); #28 (dois
+>   `docs/11-*`); #31 (`npm run lint` do painel fora do CI); #32 (sem `LICENSE`,
+>   `CONTRIBUTING.md`, `CODEOWNERS`, `.nvmrc`, `.editorconfig`).
+> - **Não reavaliados:** #7, #8, #9, #17, #27, #33, #34, #35.
+
 ---
 
 ## Resumo executivo

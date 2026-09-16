@@ -7,6 +7,9 @@
 > Escrito em 19/08/2026, a partir da revisão em [`revisao-2026-08/`](revisao-2026-08/).
 > **Quando código e documento divergirem, o código vence** — e o documento é
 > corrigido no mesmo commit que revelou a divergência.
+>
+> Revalidado contra o código em 16/09/2026 (ver `docs/VALIDACAO-DOCUMENTACAO-2026-09-16.md`):
+> §0, §2.2, §4, §5.2, §8, §8.1, §9 e §10 foram ajustados ao estado atual.
 
 ---
 
@@ -24,14 +27,13 @@ Quem está em produção:
 | `backend-node/` | API Node 22 + TypeScript strict + Express 5 + Prisma 5 | **Em produção.** É aqui que se mexe |
 | `frontend/` | Painel React 19 + Vite. O build sai em `public/` | **Em produção** |
 | `public/` | Saída do build do frontend, **versionada** (ver §7.3) | Servida pelo nginx |
-| `mobile/` | App React Native + Expo | Existe, sem testes |
+| `mobile/` | App React Native + Expo | Existe, sem testes, **não publicado** |
 | `api/` | Backend PHP da era cPanel | **Morto.** Nenhum container o serve. Não mexa |
-| `docs/` | Documentação técnica | Parcialmente desatualizada (ver §9) |
+| `docs/` | Documentação técnica | Revalidada em 16/09/2026; mapa exaustivo em `docs/arquitetura/` |
 | `memory/` | Diários de sessão de IA | **Não é documentação.** Ver §10 |
 
-Rodar local está em [`ONBOARDING-DEV.md`](ONBOARDING-DEV.md) §"Rodando local"
-— é a receita correta, mas **o repositório que ele manda clonar está errado**;
-o certo é `alfredo1995/rastor-rastreamento-veicular`, branch `main`.
+Rodar local está em [`ONBOARDING-DEV.md`](ONBOARDING-DEV.md) §2
+(repositório `alfredo1995/rastor-rastreamento-veicular`, branch `main`).
 
 ---
 
@@ -56,7 +58,7 @@ Não crie uma segunda arquitetura porque não achou a primeira em cinco minutos.
 
 ## 2. Regras invioláveis
 
-Estas cinco não têm exceção. Quebrar qualquer uma delas já causou incidente.
+Estas não têm exceção. Quebrar qualquer uma delas já causou incidente.
 
 ### 2.1 Toda consulta que toca dado de empresa filtra por `tenant_id`
 
@@ -89,9 +91,9 @@ existe".
 
 Nem em `.sql` de seed, nem em `.sh` de deploy, nem em `.md`, nem em comentário.
 
-Já aconteceu: `deploy/vps/deploy.sh:66-69` **reescreve a senha do super_admin a
+Já aconteceu: a versão de `deploy/vps/deploy.sh` anterior a 21/08/2026 **reescrevia a senha do super_admin a
 cada deploy** para um valor que está no próprio repositório — anulando a
-proteção que `prisma/seed-base.mjs:56-63` fazia certo. E `public/debug.php`
+proteção que `prisma/seed-base.mjs` fazia certo. (O `deploy.sh` atual não sobrescreve senha de quem já existe, e em produção o seed recusa rodar sem senha forte vinda de fora.) E `public/debug.php`
 era servido em texto puro no domínio de produção com o token dele dentro.
 
 Configuração nova vai para `backend-node/src/config/env.ts` (validada por Zod,
@@ -293,9 +295,8 @@ Ao tocar numa página, migre-a.
 
 ## 4. Testes
 
-Rodar: `cd backend-node && npx vitest run` — **684 testes, exigem um banco local
-populado** (receita em `ONBOARDING-DEV.md`). O CI roda o mesmo em matriz
-MariaDB × PostgreSQL, e a suite passa nos dois.
+Rodar: `cd backend-node && npx vitest run` — **~187 arquivos `*.test.ts` (na casa de 1.900 casos, contagem aproximada em 16/09/2026), exigem um banco local
+populado** (receita em `ONBOARDING-DEV.md`). O CI (`.github/workflows/ci.yml`) roda **só em PostgreSQL** desde 19/08/2026 — a matriz com MariaDB foi removida (o motivo está no próprio `ci.yml`).
 
 Rodar contra o banco de produção (PostgreSQL) é o que vale: foi assim que
 apareceram os três defeitos que só existiam num dos lados — `ON CONFLICT` não
@@ -318,7 +319,7 @@ Duas armadilhas conhecidas: os testes de IDOR varrem ids **na URL** (não pegam
 id vindo no corpo), e o fixture `dois-tenants.ts` não cria todos os recursos —
 `device_models` não estava lá, e foi por isso que aquele IDOR passou.
 
-Frontend e mobile **não têm teste nenhum**. O CI só faz `build`.
+Frontend e mobile **não têm teste nenhum**. O CI só faz `build` do frontend e `tsc --noEmit` do mobile, além de `npm audit`.
 
 ---
 
@@ -340,15 +341,11 @@ e foi o que travou a migração no meio. Uma coluna, em 66 modelos.
 
 ### 5.2 O que discorda dele hoje
 
-- `docker/mariadb/init/01_schema.sql` declara **96 foreign keys**; o
-  `schema.prisma` tem **2 relações**. O `db push` desfaz as FKs — a integridade
-  de 63 tabelas depende só da aplicação.
-- 7 índices existem só em `prisma/sql/` e somem a cada deploy, incluindo
-  `uk_chips_device` e `uk_geofences_externo`.
-- Não há UNIQUE de banco para placa, IMEI, ICCID nem CPF — tudo é
-  `findFirst` → `create`, que não resiste a duas execuções simultâneas.
+- Os schemas Prisma declaram poucas relações (4 `@relation` em `schema.postgres.prisma`). As chaves estrangeiras reais vivem em `prisma/sql/repetiveis/03-chaves-estrangeiras.sql` e `04-chaves-estrangeiras-do-fluxo.sql`, **reaplicadas a cada `db:migrar`** porque o `db push` as desfaz.
+- Unicidade de identidade (placa, IMEI, CPF/CNPJ normalizados) é índice sobre expressão em `prisma/sql/repetiveis/06-unicidade-de-identidade.sql` — também reaplicado a cada migração. ICCID tem `@@unique([tenant_id, iccid])` no schema.
+- Entre o `db push` e o migrador, por alguns segundos, esses índices e FKs não existem: por isso o `deploy.sh` roda os dois em sequência, sempre.
 
-Enquanto isso não for resolvido: **declare no `schema.prisma`**.
+O que o schema Prisma consegue expressar: **declare no schema**. O que não consegue: `prisma/sql/repetiveis/`.
 
 ### 5.3 Índice
 
@@ -426,15 +423,22 @@ compartilham o mesmo nginx.
 ## 8. Coisas que agem sozinhas
 
 O agendador roda **dentro do processo da API** (`workers/agendador.ts`), com
-tick de 10s. Estado visível em **Gestão → Automações**.
+tick de 10s e sem lock distribuído (uma réplica só). Estado visível em **Gestão → Automações** e em `GET /api/admin/observabilidade/workers`.
 
-| Job | Padrão | Por quê |
-|---|---|---|
-| `fila-whatsapp` | **ligado** | Só entrega o que já foi decidido; não faz nada sem integração ativa |
-| `sync-posicoes` | **ligado** | Só faz `GET` na plataforma; não altera a base do cliente |
-| `sync-cadastros` | desligado | Escreve cliente, veículo e geocerca vindos da plataforma |
-| `regua-cobranca` | **ligado** | Liberado pelo dono do sistema em 19/08/2026; **cobra, bloqueia rastreador e cancela cliente** |
-| `faturas-recorrentes` | desligado | **Cria fatura em nome da empresa** |
+| Job | Padrão no código | Produção (levantamento 16/09/2026) | Por quê |
+|---|---|---|---|
+| `fila-whatsapp` | **ligado** | desligado | Só entrega o que já foi decidido; não faz nada sem integração ativa |
+| `sync-posicoes` | **ligado** | desligado | Só faz `GET` na plataforma; não altera a base do cliente |
+| `sync-eventos` | **ligado** | desligado | Só faz `GET` e grava em `tracking_events` |
+| `fila-plataforma` | **ligado** | ligado | Repete escrita que falhou por queda; inerte com `TRACKING_SOMENTE_LEITURA` |
+| `vigia` | **ligado** | ligado | Só conta e alerta (Telegram + e-mail) |
+| `conferir-cobrancas` | **ligado** | ligado | Só consulta o gateway e corrige status |
+| `ipca` | **ligado** | ligado | Importa o IPCA do IBGE |
+| `retencao-de-dados` | **ligado** | ligado | Apaga dado pessoal além da retenção da empresa |
+| `sync-cadastros` | desligado | desligado | Escreve cliente, veículo e geocerca vindos da plataforma |
+| `regua-cobranca` | desligado | desligado | **Cobra, bloqueia rastreador e cancela cliente** |
+| `faturas-recorrentes` | desligado | desligado | **Cria fatura em nome da empresa** |
+| `emitir-cobrancas` | desligado (`FATURAS_EMITEM_COBRANCA`) | desligado | **Emite cobrança no gateway** |
 
 **A regra de ligar:** job que só lê ou só entrega pode nascer ligado. Job que
 **age para fora** nasce desligado, porque a primeira execução alcança todo o
@@ -443,12 +447,15 @@ passivo de uma vez e não existe desfazer.
 ### 8.1 Fora do processo: o crontab da VPS
 
 Nem tudo cabe dentro da API — o que precisa funcionar **quando a API está
-fora** não pode morar dentro dela. Dois itens, no crontab do root:
+fora** não pode morar dentro dela. Três itens, em `scripts/cron.d-rastor` (instalado à mão em `/etc/cron.d/rastor`, não no crontab do root, que é compartilhado):
 
-| Quando | O quê | Por quê aqui e não no agendador |
+| Quando (relógio do **host**, Berlim) | O quê | Por quê aqui e não no agendador |
 |---|---|---|
-| 03:15 | `scripts/backup-banco.sh` | Backup que depende da API viva é backup que falta justamente no dia em que ela cai |
+| 03:15 diário | `scripts/backup-banco.sh` | Backup que depende da API viva é backup que falta justamente no dia em que ela cai |
+| 03:40 domingo | `scripts/testar-restauracao.sh` | Prova que o backup restaura |
 | a cada 5 min | `scripts/vigia.sh` | Quem avisa que a API caiu não pode ser a API |
+
+**Os horários são do fuso do host (CEST/CET), não de Brasília.** `CRON_TZ` não funciona no cron do Ubuntu e há teste que o reprova (`src/config/agendamento-do-host.test.ts`). A cópia externa do backup é cifrada com GPG (`BACKUP_REMOTO_CIFRADO` + `BACKUP_CHAVE_ARQUIVO`); a variável antiga `BACKUP_REMOTO` é recusada.
 
 O vigia confere API e banco, painel, containers, **idade da última posição**,
 disco e backup recente. Avisa no journal (`journalctl -t rastor-vigia`) e, se
@@ -457,10 +464,8 @@ disco e backup recente. Avisa no journal (`journalctl -t rastor-vigia`) e, se
 A posição está ali porque é a falha que ninguém enxerga: mapa parado tem
 exatamente a cara de mapa atual.
 
-**Os dois são chamados pelo caminho absoluto, então o bit de execução tem que
-estar no git.** Todo `git archive | tar -x` reescreve o arquivo com o modo do
-repositório — um `.sh` gravado como `100644` perde o `+x` no primeiro deploy e
-o cron passa a falhar em silêncio, por causa do deploy.
+**O cron chama os scripts por `bash script.sh`, e não pelo caminho executável.** Todo `git archive | tar -x` reescreve o arquivo com o modo do
+repositório, e o bit `+x` já se perdeu duas vezes assim (deixando o sistema sem vigia). Chamando pelo interpretador, o modo do arquivo deixa de importar.
 
 Há uma trava global, `TRACKING_SOMENTE_LEITURA`. Ligada, nenhum `PUT`/`POST`/
 `DELETE` sai para a plataforma de rastreamento. Ela existe porque lá o `PUT` é
@@ -480,11 +485,11 @@ As que já custaram tempo de alguém:
 | `Router.use(mw)` sem path | Captura **todas** as requisições `/api/*`, não só as do router. Já derrubou 37 rotas de uma vez. Sempre `Router.use('/prefixo', mw)` |
 | Tela que mostra dado velho | Mapa parado tem a mesma cara de mapa atual. Toda tela de dado que envelhece precisa dizer **quando** foi atualizado |
 | `TZ` sem `tzdata` na alpine | Container roda em UTC calado, e "o dia de hoje" fica errado |
-| Service worker | Guarda o pacote antigo. Ao conferir publicação, `Ctrl+Shift+R` |
-| Documentação invertida | Cinco afirmações da `docs/` dizem que **não existe** algo que existe (rate limit de login, worker de WhatsApp, cron da régua). Confirme no código antes de planejar |
+| Service worker | Hoje `public/sw.js` é um *kill switch* que se desregistra e limpa caches, e `main.jsx` desregistra SW a cada carga. Navegador que ainda guarde pacote antigo: `Ctrl+Shift+R` |
+| Default `DB_PROVIDER=mysql` | Em `env.ts` e no compose. `.env` incompleto sobe calado no MariaDB legado |
+| Documentação invertida | Afirmações antigas da `docs/` diziam que **não existe** algo que existe (rate limit de login, worker de WhatsApp, cron da régua). Corrigidas em 16/09/2026; confirme no código antes de planejar |
 | `docs/dashboard-design-brief.md` | É de **outro sistema** (CentralMax). Ignore |
-| `docs/README.md` | O índice tem 9 links mortos |
-| Não existe `README.md` na raiz | Foi renomeado para `documentacao-tecnica.md` e nada ocupou o lugar |
+
 
 ### 9.1 Comparação de texto: a armadilha que o corte de banco criou
 
@@ -513,7 +518,7 @@ Não vale para CPF/CNPJ, IMEI e ICCID: são dígitos.
 Nada dá erro. A tela responde normalmente — só responde errado. E os testes
 rodando apenas no MariaDB passariam todos.
 
-Por isso a suíte roda nos dois bancos, e por isso todo teste desta família foi
+Por isso a suíte rodou nos dois bancos durante o corte (hoje o CI roda só PostgreSQL), e por isso todo teste desta família foi
 conferido **ao contrário**: desligando a correção e confirmando que ele falha no
 PostgreSQL. Teste que passa dos dois jeitos não prova nada.
 
@@ -527,7 +532,8 @@ lados foi digitado por uma pessoa?* Se sim, use o helper.
 | Pergunta | Onde a resposta é válida |
 |---|---|
 | O que o sistema **faz** | O código |
-| Estrutura do banco | `prisma/schema.prisma` (com as ressalvas de §5.2) |
+| Estrutura do banco | `prisma/schema.postgres.prisma` + `prisma/sql/` (com as ressalvas de §5.2) |
+| Mapa verificado do sistema inteiro | `docs/arquitetura/arquitetura-rastor.json` (16/09/2026) |
 | Configuração necessária | `backend-node/src/config/env.ts` + os `.env.example` |
 | O que não pode quebrar | Os testes, principalmente `seguranca.*.test.ts` |
 | Como publicar | Este documento, §7 |
@@ -535,9 +541,7 @@ lados foi digitado por uma pessoa?* Se sim, use o helper.
 | Achados e dívida atual | `docs/revisao-2026-08/` |
 
 **`memory/` e `CLAUDE.md` não são fonte da verdade.** São diários de sessão de
-IA e instrução para agente. `CLAUDE.md` está congelado num estado anterior a
-este repositório: descreve a árvore sem `backend-node/`, deploy por ZIP no
-cPanel, e não menciona 7 módulos que hoje rodam em produção. A `docs/` cita
+IA e instrução para agente. O histórico de versões do `CLAUDE.md` é registro, não descrição do estado atual; confira no código. A `docs/` cita
 `memory/SESSAO.md` como autoridade em ~20 pontos — **isso é defeito, não
 padrão.** Ao encontrar informação só lá, traga para `docs/` e cite o código.
 

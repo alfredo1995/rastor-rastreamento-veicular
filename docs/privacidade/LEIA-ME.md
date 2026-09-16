@@ -1,6 +1,6 @@
 # Privacidade e LGPD — o que existe, e o que falta
 
-Levantado em 24/08/2026, junto com o módulo `privacidade`.
+Levantado em 24/08/2026, junto com o módulo `privacidade`. Revalidado contra o código em 16/09/2026 (tabela "O que falta" e prazos atualizados).
 
 ## O que este diretório NÃO é
 
@@ -61,8 +61,9 @@ duas etapas. Fica registrado no histórico do cliente e no log estruturado.
 
 ### 4. Parâmetros no cadastro da empresa
 
-Grupo **Privacidade e LGPD**: encarregado (nome e e-mail) e três prazos de
-retenção.
+Grupo **Privacidade e LGPD**: encarregado (nome e e-mail) e quatro prazos de
+retenção (`retencao_historico_rota_dias`, `retencao_mensagens_dias`,
+`retencao_leads_dias`, `retencao_nps_dias` — `modules/empresa/empresa.catalogo.ts`).
 
 **Todos os prazos nascem em zero, que significa "não apaga".** Apagar é
 irreversível, e escolher o prazo no lugar do dono do negócio seria decidir
@@ -74,20 +75,23 @@ quanto tempo ele consegue provar o que fez. Ligar cada um é ato deliberado.
 |---|---|---|
 | **Revisão jurídica das minutas** | A política publicada é a promessa pela qual se responde | Advogado |
 | **Teste de proporcionalidade** do legítimo interesse | Base legal de leads e NPS depende dele | Advogado |
-| **Worker de retenção** | Os prazos existem no cadastro e nada os aplica ainda | Engenharia |
-| **Trilha de auditoria** | Não existe `audit_logs`. "Quem alterou isto" não tem resposta | Engenharia |
+| ~~Worker de retenção~~ | **Feito:** `backend-node/src/workers/retencao-de-dados.ts`, job diário 03:00 (`WORKER_RETENCAO`, ligado em produção segundo levantamento de 16/09/2026). Apaga `position_history`, mensagens já enviadas (`whatsapp_queue`, `whatsapp_history`, `sms_queue`), `client_leads` e `nps_responses` além do prazo; prazo zero = não apaga | — |
+| ~~Trilha de auditoria~~ | **Feito:** tabela `trilha_de_auditoria` gravada por `middleware/trilha-de-auditoria.ts` (quem, quando, quais campos — nunca valores), consultável em `GET /api/auditoria`; atos externos em `atos_do_sistema` | — |
 | **Aceite registrado** | Não há onde guardar que o titular leu e aceitou, nem quando | Engenharia |
 | **Contrato RASTOR × empresa** | Precisa dizer, por escrito, o que é operador e o que é controlador | Advogado |
 | **Plano de incidente** | O art. 48 exige comunicar a ANPD e o titular | Os dois |
 
-**A ordem sugerida:** revisão jurídica primeiro. Construir o worker de
-retenção antes de os prazos estarem validados é escrever código que apaga
-dado com prazo que pode estar errado — e esse erro não tem volta.
+**A ordem sugerida:** revisão jurídica primeiro. O worker de retenção já
+existe, mas só apaga quando a empresa define um prazo maior que zero — definir
+prazo antes da validação jurídica é apagar dado com prazo que pode estar errado,
+e esse erro não tem volta.
 
 ## Uma decisão a tomar antes de ligar o histórico de rota
 
 `position_history` está declarada no catálogo, com prazo sugerido de 90 dias,
-e **hoje nada escreve nela** — o worker grava só a posição atual.
+e **hoje nada escreve nela** (conferido em 16/09/2026: só há leitura em
+`tracking.routes.ts` e exclusão na retenção/eliminação) — o job `sync-posicoes`
+grava só a posição atual em `last_positions`.
 
 Ligar o histórico é decisão de volume e de retenção ao mesmo tempo: 403
 veículos a cada 120 segundos dão cerca de 290 mil linhas por dia. É mais fácil

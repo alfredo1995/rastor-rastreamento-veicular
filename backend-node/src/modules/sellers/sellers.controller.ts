@@ -17,7 +17,7 @@ const createSchema = z.object({
   meta_mensal: z.coerce.number().nonnegative().optional().nullable(),
   user_id: z.coerce.number().int().positive().optional().nullable(),
 })
-const updateSchema = createSchema.partial().extend({ status: z.string().optional() })
+const updateSchema = createSchema.partial().extend({ status: z.enum(['ativo', 'inativo']).optional() })
 
 const rankingSchema = z.object({ mes: z.string().regex(/^\d{4}-\d{2}$/).optional() })
 const commissionsQuerySchema = z.object({ status: z.string().optional() })
@@ -27,15 +27,30 @@ function tid(req: { auth?: { tenantId: number | null } }): number {
   return req.auth.tenantId
 }
 
+/**
+ * Para o perfil `vendedor`, o usuario logado — e `null` para os demais.
+ *
+ * O vendedor enxerga o PROPRIO cadastro (vinculado por `sellers.user_id`), e
+ * nao o dos colegas: comissao, meta, vendas do mes e a lista de comissoes com
+ * o nome do cliente de cada fatura sao dado de remuneracao de outra pessoa.
+ * Ate 16/09/2026 bastava trocar o id na URL.
+ */
+function vendedorLogado(req: { auth?: { perfil: string; userId: number } }): number | null {
+  return req.auth?.perfil === 'vendedor' ? req.auth.userId : null
+}
+
 export const list: RequestHandler = async (req, res, next) => {
   try {
     const params = listSchema.parse(req.query)
-    const r = await svc.list({ tenantId: tid(req), ...params })
+    const r = await svc.list({ tenantId: tid(req), ...params, somenteDoUsuario: vendedorLogado(req) })
     paginated(res, r.items, r.total, params.page, params.per_page, { counts: r.counts })
   } catch (e) { next(e) }
 }
 export const show: RequestHandler = async (req, res, next) => {
-  try { success(res, await svc.show(Number(req.params.id), tid(req))) } catch (e) { next(e) }
+  try {
+    await svc.exigirProprioSeVendedor(Number(req.params.id), tid(req), vendedorLogado(req))
+    success(res, await svc.show(Number(req.params.id), tid(req)))
+  } catch (e) { next(e) }
 }
 export const create: RequestHandler = async (req, res, next) => {
   try {
@@ -63,6 +78,7 @@ export const ranking: RequestHandler = async (req, res, next) => {
 export const commissions: RequestHandler = async (req, res, next) => {
   try {
     const params = commissionsQuerySchema.parse(req.query)
+    await svc.exigirProprioSeVendedor(Number(req.params.id), tid(req), vendedorLogado(req))
     const data = await svc.commissions(Number(req.params.id), tid(req), params.status)
     success(res, data)
   } catch (e) { next(e) }

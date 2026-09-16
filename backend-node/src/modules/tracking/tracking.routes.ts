@@ -76,8 +76,8 @@ trackingRouter.get('/tracking/positions', broad, async (req, res, next) => {
       prisma.$queryRaw`
         SELECT lp.*, v.placa, v.modelo AS veiculo_modelo, c.nome AS client_nome
         FROM last_positions lp
-        LEFT JOIN vehicles v ON v.id = lp.vehicle_id
-        LEFT JOIN clients c ON c.id = v.client_id
+        LEFT JOIN vehicles v ON v.id = lp.vehicle_id AND v.tenant_id = lp.tenant_id
+        LEFT JOIN clients c ON c.id = v.client_id AND c.tenant_id = v.tenant_id
         WHERE lp.tenant_id = ${BigInt(tenantId)}
         ORDER BY lp.updated_at DESC
         LIMIT ${limit} OFFSET ${offset}
@@ -107,7 +107,7 @@ trackingRouter.get('/tracking/positions/:id', broad, async (req, res, next) => {
     const rows = await prisma.$queryRaw<Array<Record<string, unknown>>>`
       SELECT lp.*, v.placa, v.modelo AS veiculo_modelo
       FROM last_positions lp
-      LEFT JOIN vehicles v ON v.id = lp.vehicle_id
+      LEFT JOIN vehicles v ON v.id = lp.vehicle_id AND v.tenant_id = lp.tenant_id
       WHERE lp.vehicle_id = ${BigInt(vehicleId)} AND lp.tenant_id = ${BigInt(tenantId)}
       LIMIT 1
     `
@@ -146,7 +146,7 @@ trackingRouter.get('/tracking/events', broad, async (req, res, next) => {
       prisma.$queryRaw`
         SELECT te.*, v.placa
         FROM tracking_events te
-        LEFT JOIN vehicles v ON v.id = te.vehicle_id
+        LEFT JOIN vehicles v ON v.id = te.vehicle_id AND v.tenant_id = te.tenant_id
         WHERE te.tenant_id = ${BigInt(tenantId)}
           ${params.vehicle_id ? sql`AND te.vehicle_id = ${BigInt(params.vehicle_id)}` : empty}
         ORDER BY te.data_hora DESC, te.id DESC

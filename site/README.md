@@ -1,7 +1,13 @@
 # RASTOR — Site Institucional
 
 Landing page institucional do RASTOR (uma das soluções da TrackMax Hub).
-Single-page HTML+CSS standalone, sem framework, sem build.
+Single-page HTML+CSS+JS inline (`index.html`), sem framework, sem build, mais
+um PHP pequeno (`enviar-lead.php`) para o formulário de preços.
+
+Em produção fica em **https://rastor.com.br** (`sitemap.xml`, `robots.txt`),
+numa hospedagem cPanel separada da VPS do painel — publicação por FTPS; o
+endereço do servidor e as credenciais não estão no repositório (não
+verificável no código). O painel (`painel.rastor.com.br`) é outro sistema.
 
 ## Como hospedar
 
@@ -64,7 +70,13 @@ e grava uma cópia em `leads/leads-AAAA-MM.csv`.
   checagem de MX do domínio, bloqueio de e-mail descartável, WhatsApp com
   DDD válido e 9 dígitos
 - Sanitização anti-header-injection nos campos que vão para o e-mail
-- `leads/` bloqueada para acesso web
+- `leads/` bloqueada para acesso web (`leads/.htaccess`; `leads/.gitignore` impede
+  que CSVs e contadores `.rate-*` entrem no git)
+
+**Limite conhecido:** o IP do rate limit vem de `CF-Connecting-IP`, depois de
+`X-Forwarded-For` e só então de `REMOTE_ADDR` (`enviar-lead.php`), sem conferir se
+a requisição passou mesmo por um proxy. Quem forjar esses cabeçalhos escapa do
+limite por IP; o honeypot e o tempo mínimo continuam valendo.
 
 ### Editar os valores da tabela
 
@@ -107,19 +119,19 @@ error_page 404 /index.html;
 
 ## Editar conteúdo
 
-Tudo está em **`index.html`** (HTML + CSS no `<style>` interno).
+Tudo está em **`index.html`** (HTML + CSS no `<style>` interno + JS no `<script>`
+do fim da página, incluindo o gate de preços).
 
 Pra alterar:
 - **Texto principal**: procure os títulos de seção e edite
 - **Cores**: variáveis CSS no topo do `<style>` (`--blue`, `--indigo`, etc)
-- **Contato**: links `mailto:suporte@trackmax.com.br`
+- **Contato**: links `mailto:comercial@trackmax.com.br` e `mailto:suporte@trackmax.com.br`
 - **Footer**: rodapé da seção `<footer>`
 
-## Domínio sugerido
+## Domínio
 
-`rastor.com.br` ou `rastor.trackmax.com.br`
-
-Atualize o `sitemap.xml` e `robots.txt` com a URL final.
+Publicado em `rastor.com.br` — é a URL de `sitemap.xml` e `robots.txt`. Se mudar,
+atualize os dois.
 
 ## Suporte
 

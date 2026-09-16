@@ -66,7 +66,7 @@ reportsRouter.get('/reports/financial', requireProfile('admin', 'financeiro'), a
       prisma.$queryRaw`
         SELECT s.nome, COALESCE(SUM(sc.valor), 0) AS total_comissao, sc.status
         FROM seller_commissions sc
-        JOIN sellers s ON s.id = sc.seller_id
+        JOIN sellers s ON s.id = sc.seller_id AND s.tenant_id = sc.tenant_id
         WHERE sc.tenant_id = ${tenantId} AND sc.created_at BETWEEN ${dataDe} AND ${dataAte}
         GROUP BY s.id, s.nome, sc.status
       `,
@@ -112,8 +112,7 @@ reportsRouter.get('/reports/sellers', requireProfile('admin', 'supervisor'), asy
               WHERE sc2.seller_id = s.id AND sc2.status = 'pago'
                 AND sc2.data_recebido BETWEEN ${dataDe} AND ${dataAte}) AS comissao_paga
       FROM sellers s
-      LEFT JOIN clients c ON c.vendedor_id = s.user_id
-        AND c.tenant_id = s.tenant_id
+      LEFT JOIN clients c ON c.vendedor_id = s.user_id AND c.tenant_id = s.tenant_id
         AND c.created_at BETWEEN ${dataDe} AND ${dataAte}
       WHERE s.tenant_id = ${tenantId} AND s.status = 'ativo'
       GROUP BY s.id, s.nome, s.comissao, s.meta_mensal
@@ -267,7 +266,7 @@ reportsRouter.get('/reports/clients', requireProfile('admin', 'financeiro'), asy
                COUNT(inv.id) AS faturas_atrasadas,
                COALESCE(SUM(inv.valor), 0) AS valor_total_atraso
         FROM clients c
-        JOIN invoices inv ON inv.client_id = c.id AND inv.status = 'pendente' AND inv.vencimento < ${hojeComoDia()}
+        JOIN invoices inv ON inv.client_id = c.id AND inv.status = 'pendente' AND inv.vencimento < ${hojeComoDia()} AND inv.tenant_id = c.tenant_id
         WHERE c.tenant_id = ${tenantId}
         GROUP BY c.id, c.nome, c.telefone
         ORDER BY valor_total_atraso DESC

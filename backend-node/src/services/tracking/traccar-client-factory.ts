@@ -15,19 +15,42 @@ import { comecaCom } from '../../core/busca.js'
  * via Crypto.maybeDecrypt (compat com valores ENC: gravados em v5.5.3).
  */
 
-const cache = new Map<number, TraccarService | null>()
+/**
+ * Cache POR EMPRESA e com prazo.
+ *
+ * A chave sempre foi o `tenantId` — um tenant nunca recebe o cliente de outro.
+ * O que faltava era validade: ate 16/09/2026 a entrada vivia ate o processo
+ * reiniciar. Trocar a URL, a senha ou o token da plataforma (ou passar a
+ * empresa para modo manual) nao tinha efeito: sincronizacao, bloqueio da regua,
+ * comandos e o proprio "testar conexao" seguiam usando a credencial REVOGADA,
+ * contra um servidor que a empresa talvez nem usasse mais. E `null` ("sem
+ * plataforma") tambem ficava gravado para sempre, entao configurar a
+ * integracao so valia depois de um deploy.
+ *
+ * Agora a entrada expira em 60 s e `null` nao e guardado. `invalidar(tenant)`
+ * existe para quem grava credencial e quer efeito imediato.
+ */
+const VALIDADE_MS = 60_000
+const cache = new Map<number, { svc: TraccarService; ate: number }>()
 
 export class TraccarClientFactory {
   static async forTenant(tenantId: number): Promise<TraccarService | null> {
-    if (cache.has(tenantId)) return cache.get(tenantId) ?? null
+    const guardado = cache.get(tenantId)
+    if (guardado && guardado.ate > Date.now()) return guardado.svc
 
-    let svc =
+    const svc =
       (await tryFromTenants(tenantId)) ??
       (await tryFromIntegrations(tenantId)) ??
       (await tryFromTrackingAccounts(tenantId))
 
-    cache.set(tenantId, svc)
+    if (svc) cache.set(tenantId, { svc, ate: Date.now() + VALIDADE_MS })
+    else cache.delete(tenantId)
     return svc
+  }
+
+  /** Descarta o cliente de UMA empresa — chamar ao gravar credencial dela. */
+  static invalidar(tenantId: number | bigint): void {
+    cache.delete(Number(tenantId))
   }
 
   static reset(): void {

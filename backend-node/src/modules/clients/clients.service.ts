@@ -513,7 +513,7 @@ export async function payments(id: number, tenantId: number) {
     SELECT inv.id, inv.valor, inv.vencimento, inv.status, inv.created_at,
            p.id AS payment_id, p.valor AS valor_pago, p.metodo, p.data_pagamento
     FROM invoices inv
-    LEFT JOIN payments p ON p.invoice_id = inv.id
+    LEFT JOIN payments p ON p.invoice_id = inv.id AND p.tenant_id = inv.tenant_id
     WHERE inv.client_id = ${BigInt(id)} AND inv.tenant_id = ${BigInt(tenantId)}
     ORDER BY inv.vencimento DESC
   `

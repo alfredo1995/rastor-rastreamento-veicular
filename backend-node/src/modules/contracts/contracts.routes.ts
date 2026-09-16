@@ -85,8 +85,8 @@ contractsPublicRouter.get('/contracts/sign/:token', async (req, res, next) => {
       SELECT c.*, ct.nome AS template_nome, cl.nome AS client_nome, cl.cpf_cnpj,
              t.empresa_nome
       FROM contracts c
-      LEFT JOIN contract_templates ct ON ct.id = c.template_id
-      LEFT JOIN clients cl ON cl.id = c.client_id
+      LEFT JOIN contract_templates ct ON ct.id = c.template_id AND ct.tenant_id = c.tenant_id
+      LEFT JOIN clients cl ON cl.id = c.client_id AND cl.tenant_id = c.tenant_id
       LEFT JOIN tenants t ON t.id = c.tenant_id
       WHERE c.token = ${req.params.token}
     `
@@ -161,8 +161,14 @@ contractsPublicRouter.post('/contracts/sign/:token', async (req, res, next) => {
     const input = signSchema.parse(req.body)
     const ip = ipDoCliente(req)
 
-    await prisma.contracts.update({
-      where: { id: contract.id },
+    // Condicional ao status `pendente`, e nao por id so. A conferencia acima e
+    // uma leitura; duas requisicoes simultaneas passavam as duas por ela, a
+    // segunda sobrescrevia nome, CPF e IP de quem assinou (a prova juridica) e
+    // cada uma abria a sua ordem de instalacao. Com a condicao no UPDATE, so
+    // uma grava — a outra ve `count = 0` e recebe a mesma resposta de
+    // contrato ja assinado.
+    const gravou = await prisma.contracts.updateMany({
+      where: { id: contract.id, status: 'pendente' },
       data: {
         status: 'assinado',
         assinado_em: new Date(),
@@ -172,6 +178,7 @@ contractsPublicRouter.post('/contracts/sign/:token', async (req, res, next) => {
         updated_at: new Date(),
       },
     })
+    if (gravou.count !== 1) throw errors.unprocessable('Este contrato ja foi assinado.')
 
     // A ASSINATURA ABRE A ORDEM DE INSTALACAO — a Ruptura 2 da vistoria de
     // 26/08/2026. Ate aqui o aceite era gravado e nada acontecia depois: a
@@ -311,8 +318,8 @@ contractsRouter.get('/contracts/signed', async (req, res, next) => {
                c.assinado_em, c.assinatura_nome, c.expires_at, c.created_at,
                cl.nome AS client_nome, ct.nome AS template_nome
         FROM contracts c
-        LEFT JOIN clients cl ON cl.id = c.client_id
-        LEFT JOIN contract_templates ct ON ct.id = c.template_id
+        LEFT JOIN clients cl ON cl.id = c.client_id AND cl.tenant_id = c.tenant_id
+        LEFT JOIN contract_templates ct ON ct.id = c.template_id AND ct.tenant_id = c.tenant_id
         WHERE c.tenant_id = ${BigInt(tenantId)}
           ${params.status ? sql`AND c.status = ${params.status}` : empty}
         ORDER BY c.created_at DESC
@@ -562,7 +569,7 @@ contractsRouter.post('/contracts/:id/send-whatsapp', async (req, res, next) => {
     const rows = await prisma.$queryRaw<Array<Record<string, unknown>>>`
       SELECT c.*, cl.nome AS client_nome, cl.telefone AS client_telefone
       FROM contracts c
-      LEFT JOIN clients cl ON cl.id = c.client_id
+      LEFT JOIN clients cl ON cl.id = c.client_id AND cl.tenant_id = c.tenant_id
       WHERE c.id = ${BigInt(contractId)} AND c.tenant_id = ${BigInt(tenantId)}
     `
     const contract = rows[0]

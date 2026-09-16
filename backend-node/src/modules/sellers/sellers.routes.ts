@@ -16,10 +16,14 @@ const financeiroVendedor = requireProfile('admin', 'financeiro', 'vendedor')
 sellersRouter.get('/sellers/ranking', supervisorAdmin, ctrl.ranking)
 
 sellersRouter.get('/sellers', broad, ctrl.list)
-sellersRouter.post('/sellers', broad, ctrl.create)
+// Criar, editar e desativar vendedor e ato de GESTAO: o cadastro carrega o
+// percentual de comissao e a meta, e e dele que `comissao-da-ativacao.ts` le
+// quanto pagar. Com `broad`, o proprio vendedor subia a propria comissao para
+// 100% e desativava colegas (revisao multi-tenant de 16/09/2026).
+sellersRouter.post('/sellers', supervisorAdmin, ctrl.create)
 sellersRouter.get('/sellers/:id', broad, ctrl.show)
-sellersRouter.put('/sellers/:id', broad, ctrl.update)
-sellersRouter.delete('/sellers/:id', broad, ctrl.destroy)
+sellersRouter.put('/sellers/:id', supervisorAdmin, ctrl.update)
+sellersRouter.delete('/sellers/:id', supervisorAdmin, ctrl.destroy)
 
 sellersRouter.get('/sellers/:id/commissions', financeiroVendedor, ctrl.commissions)
 sellersRouter.post('/sellers/:id/commissions/pay', financeiro, ctrl.payCommissions)

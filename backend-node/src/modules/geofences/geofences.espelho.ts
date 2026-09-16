@@ -92,8 +92,8 @@ export async function vinculosDaPlataforma(
     -- na cerca quando o aparelho saiu dele.
     LEFT JOIN device_assignments a
       ON a.device_id = d.id AND a.status = 'ativo' AND a.tenant_id = d.tenant_id
-    LEFT JOIN vehicles v ON v.id = a.vehicle_id
-    LEFT JOIN clients c ON c.id = v.client_id
+    LEFT JOIN vehicles v ON v.id = a.vehicle_id AND v.tenant_id = a.tenant_id
+    LEFT JOIN clients c ON c.id = v.client_id AND c.tenant_id = v.tenant_id
     WHERE d.tenant_id = ${BigInt(tenantId)}
       AND d.geofence_ids IS NOT NULL
   `

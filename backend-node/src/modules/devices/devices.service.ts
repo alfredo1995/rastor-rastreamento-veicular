@@ -10,7 +10,7 @@ import {
   type DelegadoAgrupavel,
   type Grupo,
 } from '../../core/facetas.js'
-import { exigirChipDoTenant } from '../../core/vinculos.js'
+import { exigirChipDoTenant, exigirModeloDeRastreadorVisivel } from '../../core/vinculos.js'
 
 const FILLABLE = [
   'imei', 'identificador', 'device_model_id', 'modelo', 'fabricante',
@@ -232,8 +232,8 @@ export async function show(id: number, tenantId: number) {
   const assignments = await prisma.$queryRaw`
     SELECT da.*, v.placa, v.modelo AS veiculo_modelo, c.nome AS client_nome
     FROM device_assignments da
-    LEFT JOIN vehicles v ON v.id = da.vehicle_id
-    LEFT JOIN clients c ON c.id = v.client_id
+    LEFT JOIN vehicles v ON v.id = da.vehicle_id AND v.tenant_id = da.tenant_id
+    LEFT JOIN clients c ON c.id = v.client_id AND c.tenant_id = v.tenant_id
     WHERE da.device_id = ${BigInt(id)} AND da.tenant_id = ${BigInt(tenantId)}
     ORDER BY da.created_at DESC
   `
@@ -243,6 +243,7 @@ export async function show(id: number, tenantId: number) {
 export async function create(input: Record<string, unknown>, tenantId: number) {
   const data = pickFields(input, FILLABLE)
   coerceTypes(data)
+  await exigirModeloDeRastreadorVisivel(data.device_model_id as bigint | undefined, tenantId)
 
   return prisma.devices.create({
     data: {
@@ -262,6 +263,7 @@ export async function update(id: number, tenantId: number, input: Record<string,
   await findOrFail(id, tenantId)
   const data = pickFields(input, UPDATABLE)
   coerceTypes(data)
+  await exigirModeloDeRastreadorVisivel(data.device_model_id as bigint | undefined, tenantId)
   return prisma.devices.update({
     where: { id: BigInt(id) },
     data: { ...data, updated_at: new Date() } as Prisma.devicesUncheckedUpdateInput,

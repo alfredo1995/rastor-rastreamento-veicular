@@ -17,6 +17,10 @@
 >
 > **Publicar isto sem revisão é pior do que não ter política**: a política
 > publicada é a promessa pela qual se responde.
+>
+> **Conferência factual contra o código em 16/09/2026:** seções 3, 4, 5 e 8
+> ajustadas (bloqueio de rastreamento pela régua, prazo de NPS, trilha de
+> auditoria existente, prazo de cadastro que não é parâmetro do sistema).
 
 ---
 
@@ -91,11 +95,17 @@ e-mail, além das respostas de pesquisa de satisfação.
 - Não usamos sua localização para finalidade diferente da contratada.
 - Não fazemos decisão automatizada que afete você sem revisão humana.
 
-> **Ponto que exige atenção da revisão jurídica:** o sistema tem uma rotina
-> que marca clientes com fatura vencida como inadimplentes. Ela **não**
-> bloqueia veículo nem interrompe rastreamento por conta própria — mas é uma
-> classificação automatizada, e o art. 20 da LGPD dá ao titular o direito de
-> pedir revisão.
+> **Ponto que exige atenção da revisão jurídica:** o sistema tem duas rotinas
+> automatizadas sobre inadimplência. (1) `marcar-inadimplentes` só muda a
+> classificação do cliente — não bloqueia nada. (2) A **régua de cobrança**,
+> quando a empresa a configura com um passo de bloqueio e liga o job diário,
+> **suspende o rastreamento** (o cliente deixa de ver o veículo; o veículo não
+> é imobilizado) e pode marcar o cliente como cancelado, sem revisão humana
+> caso a caso (`backend-node/src/modules/dunning/dunning.worker.ts` e
+> `dunning.bloqueio.ts`; o job vem desligado por padrão). As duas são decisões
+> automatizadas no sentido do art. 20 da LGPD. A afirmação "Não fazemos decisão
+> automatizada que afete você sem revisão humana" acima **só é verdadeira** se a
+> empresa não ligar a régua com bloqueio.
 
 ## 4. Por quanto tempo guardamos
 
@@ -105,11 +115,18 @@ e-mail, além das respostas de pesquisa de satisfação.
 | Histórico de rota | {{retencao_historico_rota_dias}} |
 | Mensagens enviadas | {{retencao_mensagens_dias}} |
 | Interessados que não contrataram | {{retencao_leads_dias}} |
+| Respostas de pesquisa de satisfação | {{retencao_nps_dias}} |
 | Faturas e notas fiscais | 5 anos (prazo fiscal) |
 | Contratos assinados | Enquanto puderem ser discutidos |
 
 > Quando um prazo aparecer como **"não apaga"**, é porque ele ainda não foi
 > definido no sistema — e isso precisa ser resolvido antes de publicar.
+>
+> Nota técnica (16/09/2026): os prazos de rota, mensagens, interessados e
+> pesquisa são parâmetros da empresa e aplicados pelo job diário
+> `retencao-de-dados`. **Não existe** parâmetro `retencao_cadastro` no sistema:
+> o prazo do cadastro precisa ser preenchido à mão, e nada o aplica
+> automaticamente (o descarte do cadastro é pela eliminação a pedido do titular).
 
 ## 5. Com quem compartilhamos
 
@@ -117,7 +134,7 @@ Apenas com quem é necessário para o serviço funcionar:
 
 - **Plataforma de rastreamento** — recebe e devolve a posição do veículo.
 - **Gateway de pagamento** — recebe nome, CPF e valor para emitir a cobrança.
-- **Provedor de mensagens** — recebe o número e o texto da mensagem.
+- **Provedor de mensagens** — recebe o número e o texto da mensagem (WhatsApp, SMS ou servidor de e-mail, conforme a empresa configurar).
 - **Emissor de nota fiscal** — recebe os dados exigidos pela legislação.
 
 Nenhum deles recebe mais do que precisa para a própria função.
@@ -167,13 +184,12 @@ O que o sistema faz hoje, de fato:
 - Fotos de instalação e assinaturas **não** acessíveis por link público:
   o acesso passa pela API, que confere a empresa dona do registro.
 - CPF e segredos removidos dos registros de log.
-- Isolamento entre empresas verificado por 25 testes automáticos.
+- Isolamento entre empresas verificado por testes automáticos.
 - Backup diário, com restauração testada toda semana.
 
-> **Pendência conhecida, e dita aqui de propósito:** o sistema ainda não tem
-> trilha de auditoria (quem alterou o quê, e quando). As ações mais sensíveis
-> — eliminação de titular e disparo em massa — ficam registradas no log
-> estruturado, mas isso não substitui uma trilha consultável.
+- Trilha de auditoria: o sistema registra quem alterou o quê, e quando (sem
+  gravar os valores alterados), e mantém registro dos atos enviados para fora
+  — cobranças, mensagens, bloqueios.
 
 ## 9. Mudanças nesta política
 

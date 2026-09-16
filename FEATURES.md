@@ -1,7 +1,14 @@
 # RASTOR — Documentação de Features
 
 Sistema ERP SaaS multi-tenant para empresas de rastreamento veicular.
-Versão atual: **v6.3.0** (em produção: https://painel.rastor.com.br).
+Versão deste sumário: **v6.3.0** (maio/2026). O código já está na v6.8.x (ver
+`CLAUDE.md`, "Historico de Versoes") — em produção: https://painel.rastor.com.br.
+
+> **Conferido contra o código em 16/09/2026.** As seções de stack, deploy,
+> páginas, credenciais e pendências foram corrigidas. As contagens do
+> "showroom" (clientes, faturas, NPS...) são dado de banco de demonstração e
+> **não são verificáveis no código**. Inventário exaustivo e atual:
+> `docs/arquitetura/arquitetura-rastor.json`.
 
 Este documento é o sumário executivo das features implementadas e do que
 ainda falta. Para detalhes de stack, deploy e operação da VPS, ver
@@ -15,18 +22,21 @@ ainda falta. Para detalhes de stack, deploy e operação da VPS, ver
 |---|---|
 | Frontend Web | React 19 + Vite 7 + Cupertino design (iOS-style) |
 | Backend | Node 22 + TypeScript 5.7 + Express 5 + Prisma 5 |
-| Banco | MariaDB 10.11 (60+ tabelas) |
-| Mobile App | React Native + Expo SDK 54 (iOS/Android) |
-| Hospedagem | VPS Contabo Ubuntu 24.04, Docker Compose |
+| Banco | PostgreSQL 16 em produção desde 19/08/2026 (81 tabelas); MariaDB 10.11 fica como plano de volta |
+| Mobile App | React Native + Expo SDK 54 (iOS/Android) — não publicado nas lojas |
+| Hospedagem | VPS Ubuntu 24.04 `169.58.49.81` (tec.trackmax.com.br), Docker Compose com 4 containers |
 | Domínio | painel.rastor.com.br (Let's Encrypt) |
-| Repo | github.com/alfredo1995/rastor-rastreamento-veicular (privado) |
+| Repo | github.com/alfredo1995/rastor-rastreamento-veicular (visibilidade não verificável no código) |
 
 ## Como rodar localmente
 
+Receita completa (banco, `.env`, schema, deltas, seed): `README.md` e
+`docs/ONBOARDING-DEV.md`. Sem banco preparado a API não sobe.
+
 ```bash
 git clone https://github.com/alfredo1995/rastor-rastreamento-veicular.git
-cd rastor-v1
-# Backend
+cd rastor-rastreamento-veicular
+# Backend (depois de preparar o PostgreSQL e o .env)
 cd backend-node && npm install && npm run dev
 # Frontend
 cd ../frontend && npm install && npm run dev
@@ -36,12 +46,15 @@ cd ../mobile && npm install && npx expo start
 
 ## Como deployar produção
 
+A VPS `161.97.163.168` não é mais usada. O processo oficial está em
+`deploy/vps/RUNBOOK.md`:
+
 ```bash
-ssh root@161.97.163.168
-cd /opt/rastor
-docker compose up -d --build api
-docker compose restart web
+git archive HEAD | ssh rastor-tec "tar -x -C /opt/rastor"
+ssh rastor-tec "cd /opt/rastor && ./deploy/vps/deploy.sh"
 ```
+
+O `web` não precisa de restart: `public/` é montado read-only e entra no ar ao extrair.
 
 ---
 
@@ -63,7 +76,7 @@ docker compose restart web
 - **`/fornecedores`**, **`/operadoras`** (com fornecedor + tecnologias pills), **`/apns`**, **`/pacotes-mb`**, **`/tecnologias`** (com Conexão/Dados)
 
 ### Rastreamento
-- **`/tracking`** — Mapa de posições (placeholder)
+- **`/tracking`** — Posições com mapa Leaflet (`components/MapaDispositivos.jsx`)
 - **`/geofences`** — Cercas virtuais
 - **`/sync`** — Sincronização com plataforma Traccar/TrackMax
 
@@ -74,34 +87,43 @@ docker compose restart web
 
 ### Financeiro
 - **`/invoices`** — Faturas
-- **`/dunning`** — Régua de Cobrança configurável. 7 passos default (D-3, D-1, D+1, D+3, D+5, D+10 bloquear, D+30 cancelar). Worker dispara WhatsApp/Email/Traccar/Cancelamento real (canal por canal)
+- **`/cobrancas`** — Emissão de cobrança por gateway (Asaas, Efí, Cora, Inter, Mercado Pago), carnê e baixa manual
+- **`/reajustes`** — Reajuste de contrato por IPCA
+- **`/billing/asaas`** — Gate de cobrança Asaas: saldo, saúde da integração, reconciliação das faturas em aberto (a credencial fica em `/integrations`)
+- **`/fiscal`** — NFS-e (Asaas ou CaptureServices)
+- **`/dunning`** — Régua de Cobrança configurável. 7 passos default (D-3, D-1, D+1, D+3, D+5, D+10 bloquear, D+30 cancelar). Worker dispara WhatsApp/E-mail/SMS/bloqueio na plataforma/cancelamento (canal por canal); o job diário `regua-cobranca` existe mas vem **desligado** (`WORKER_REGUA_COBRANCA=false`)
 - **`/expenses`** — Despesas
 - **`/cashflow`** — Fluxo de caixa
 
 ### Comunicação
-- **`/whatsapp`**, **`/support-tickets`**, **`/notifications`**
+- **`/whatsapp`**, **`/whatsapp/massa`**, **`/sms`**, **`/support-tickets`**, **`/notifications`**
 - **`/nps`** — Pesquisa NPS pós-OS. KPIs (score, promotores/neutros/detratores), histograma 0-10, lista de respostas. Showroom: 60 respostas, score 60, nota média 8.4
 
 ### Equipe
-- **`/sellers`**, **`/installers`**, **`/users`**
+- **`/sellers`**, **`/comissoes`**, **`/installers`**, **`/users`**
 
 ### Fechamentos (nova categoria)
 - **`/fechamentos/vendedores`** — Fechamento mensal de comissões. KPIs, lista por pessoa, botão Pagar/Editar, anexar comprovante e NF
 - **`/fechamentos/tecnicos`** — Fechamento de técnicos. Mesma UI
+- **`/fechamentos/indicadores`** e **`/fechamentos/pontos`** — fechamento de quem indicou e dos pontos de instalação
 
 ### Gestão
 - **`/strategic`** — Indicadores SaaS (MRR, ARR, ARPU, LTV, CAC, Payback, Churn 3m/6m/12m, Retention Cohort, série mês a mês com gráfico de barras)
 - **`/plans`**, **`/contracts`** (com 4 templates pré-cadastrados)
 - **`/reports`** — Relatórios (Financeiro/Vendedores/Instalações/Clientes)
-- **`/automations`**, **`/settings`**, **`/integrations`**
+- **`/automations`**, **`/settings`**, **`/integrations`**, **`/auditoria`** (trilha de auditoria), **`/privacidade`** (LGPD), **`/info-updates`** (catálogo de recursos), **`/vehicle-assembly`**, **`/sync`**
+- **`/minha-conta`** — segundo fator (2FA) da própria conta
 
 ### Páginas Públicas (sem login)
 - **`/portal/nps/:token`** — Cliente avalia OS (0-10 + comentário)
 - **`/portal/indique/:code`** — Landing de indicação (formulário cria lead + referral)
-- **`/portal/cliente/...`** — Portal do cliente (já existente)
+- **`/portal/contrato/:token`** — Assinatura digital do contrato
+- **`/portal/fatura/:token`** — Fatura pública (link da régua)
+- **`/portal/conferir`** e **`/portal/conferir/:impressao`** — Conferir autenticidade do contrato impresso
+- O portal do cliente para integração (`/api/portal/*` com `X-Tenant-Token`) é só API — não há tela `/portal/cliente` no painel (ver `docs/API_PORTAL_CLIENTE.md`)
 
 ### Super Admin (perfil `super_admin`)
-- **`/admin`**, **`/admin/tenants`**, **`/admin/platform-plans`**, **`/admin/bulk-import`**, **`/admin/migration-api`**, **`/admin/api-docs`**
+- **`/admin`**, **`/admin/tenants`**, **`/admin/platform-plans`**, **`/admin/precos`**, **`/admin/observabilidade`**, **`/admin/bulk-import`**, **`/admin/migration-api`**, **`/admin/api-docs`**
 
 ---
 
@@ -226,6 +248,8 @@ PUT    /api/payouts/:id
 DELETE /api/payouts/:id
 POST   /api/payouts/:id/upload-comprovante  (multipart)
 POST   /api/payouts/:id/upload-nf           (multipart)
+GET    /api/payouts/:id/comprovante
+GET    /api/payouts/:id/nf
 
 # NPS
 GET    /api/portal/nps/:token       (publico, info do envio)
@@ -247,11 +271,15 @@ GET    /api/referrals/code/:client_id
 
 ## Credenciais e contas demo
 
-```
-admin@rastor.com.br        / Admin@2025         (admin do tenant 1)
-super@rastor.com.br        / Super@2025         (super_admin)
-instalador@rastor.com.br   / Instalador@2025    (perfil instalador, app mobile)
-```
+As senhas que estavam aqui foram retiradas em 16/09/2026: `Admin@2025` e
+`Super@2025` **não valem mais** (conferido contra o hash em 28/08/2026, ver
+`CLAUDE.md` "Credenciais"), e senha não se escreve em documento versionado.
+
+| conta | perfil |
+|---|---|
+| admin@rastor.com.br | admin do tenant 1 |
+| super@rastor.com.br | super_admin |
+| instalador@rastor.com.br | instalador (app mobile) — não é criado por nenhum seed atual (`backend-node/prisma/`); existência em produção não verificável no código |
 
 Tenant 1: **RASTOR Demo** (CNPJ 00.000.000/0001-00)
 
@@ -325,7 +353,16 @@ com o cliente final, e ligá-los é decisão de quem opera.
 
 ## Pendências honestas (não implementadas)
 
-### Crítico (bloqueia operação real 24/7)
+> **Estado em 16/09/2026:** os três itens "críticos" abaixo foram implementados
+> depois da v6.3 — `workers/fila-whatsapp.ts`, job `regua-cobranca`
+> (`modules/dunning/dunning.worker.ts`) e `workers/faturas-recorrentes.ts`, todos
+> no agendador da API. Em produção eles estão **desligados** por decisão de
+> operação (levantamento de 16/09/2026, não verificável no código). A auditoria
+> hoje é `trilha_de_auditoria` (`middleware/trilha-de-auditoria.ts`) — `audit_logs`
+> não existe no schema. Backup diário existe (`scripts/backup-banco.sh`, cron do host).
+> O app mobile continua sem publicação.
+
+### Crítico (bloqueia operação real 24/7) — texto original da v6.3
 
 - **Worker WhatsApp**: enfileiramento em `whatsapp_queue` está pronto em todo lugar (régua, NPS, agenda D-1), mas **ninguém processa a fila**. `WhatsAppService.sendText()` existe; falta um worker em loop ou cron de 1 min lendo `status='pendente'` e disparando.
 - **Cron diário da régua**: hoje só roda quando alguém clica "Executar Agora". Pra automatizar precisa `node-cron` no API ou crontab no host chamando `POST /dunning/run`.

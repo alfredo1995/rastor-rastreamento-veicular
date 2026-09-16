@@ -52,6 +52,49 @@ function registrarAcessoNegado(req: Request, status: number, motivo: string): vo
 }
 
 /**
+ * Registro nao encontrado para um usuario AUTENTICADO.
+ *
+ * Tentar o id de outra empresa responde 404 — de proposito igual ao id
+ * inexistente, para nao confirmar existencia (ver `core/vinculos.ts`). O efeito
+ * colateral era que a tentativa nao deixava rastro nenhum: `acesso_negado` so
+ * via 401/403, e varrer `/clients/1..N` com um token valido passava em
+ * silencio.
+ *
+ * Distinguir "e de outra empresa" de "nao existe" custaria uma consulta extra
+ * sem filtro de tenant em cada 404 — exatamente o tipo de consulta que este
+ * sistema evita. Nao e preciso: o sinal de varredura e a SEQUENCIA de 404 do
+ * mesmo usuario, e isso o log mostra com os campos abaixo. Sem corpo nem query
+ * (podem conter documento), como em `registrarAcessoNegado`.
+ */
+function registrarNaoEncontrado(req: Request, motivo: string): void {
+  logger.warn(
+    {
+      evento: 'registro_nao_encontrado',
+      status: 404,
+      motivo,
+      metodo: req.method,
+      rota: req.originalUrl.split('?')[0],
+      ip: ipDe(req),
+      usuario_id: req.auth?.userId ?? null,
+      tenant_id: req.auth?.tenantId ?? null,
+      perfil: req.auth?.perfil ?? null,
+    },
+    'registro nao encontrado para usuario autenticado'
+  )
+}
+
+/** Qual registro de seguranca a recusa merece — nenhum, acesso negado ou 404. */
+function registrarRecusa(req: Request, err: HttpError): void {
+  if (STATUS_DE_ACESSO_NEGADO.has(err.status)) registrarAcessoNegado(req, err.status, err.message)
+  else if (err.status === 404 && req.auth) registrarNaoEncontrado(req, err.message)
+}
+
+/** `BigInt(...)` recusou o id da URL: texto, fracao ou vazio. */
+function ehIdIlegivel(err: unknown): boolean {
+  return (err instanceof RangeError || err instanceof SyntaxError) && /BigInt/i.test(err.message)
+}
+
+/**
  * O que o usuario le quando o sistema falha de um jeito que ninguem previu.
  *
  * "Erro interno do servidor" nao ajuda quem esta operando: nao diz o que fazer,
@@ -72,9 +115,7 @@ export const MENSAGEM_INSTABILIDADE =
 
 export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
   if (err instanceof HttpError) {
-    if (STATUS_DE_ACESSO_NEGADO.has(err.status)) {
-      registrarAcessoNegado(req, err.status, err.message)
-    }
+    registrarRecusa(req, err)
     res.status(err.status).json({
       success: false,
       message: err.message,
@@ -167,6 +208,20 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
   // nova, importacao em lote e worker sem ninguem lembrar de repetir.
   if (ehVinculoInexistente(err)) {
     res.status(422).json({ success: false, message: mensagemDeVinculoInexistente(err) })
+    return
+  }
+
+  // ID ILEGIVEL NA URL (`/clients/abc`, `/invoices/1.5`).
+  //
+  // Quase toda rota converte `req.params.id` com `BigInt(Number(...))`, que
+  // lanca RangeError/SyntaxError para o que nao e inteiro. Isso caia no 500
+  // abaixo: "instabilidade" para quem so digitou errado, e um evento no Sentry
+  // por requisicao — o que transforma varredura de ids em ruido de alerta.
+  // Um id que nao e numero nao identifica registro nenhum: 404, igual ao id
+  // inexistente e ao id de outra empresa.
+  if (ehIdIlegivel(err)) {
+    logger.warn({ evento: 'id_ilegivel', rota: req.method + ' ' + req.originalUrl.split('?')[0] }, 'id ilegivel na requisicao')
+    res.status(404).json({ success: false, message: 'Registro nao encontrado.' })
     return
   }
 

@@ -34,7 +34,7 @@ pacotesMbRouter.get('/pacotes-mb', async (req, res, next) => {
       prisma.$queryRaw`
         SELECT p.*, o.nome AS operadora_nome
         FROM pacotes_mb p
-        LEFT JOIN operadoras o ON o.id = p.operadora_id
+        LEFT JOIN operadoras o ON o.id = p.operadora_id AND o.tenant_id = p.tenant_id
         WHERE p.tenant_id = ${BigInt(tenantId)}
         ORDER BY p.nome ASC
       `,
@@ -100,9 +100,12 @@ pacotesMbRouter.put('/pacotes-mb/:id', async (req, res, next) => {
 
 pacotesMbRouter.delete('/pacotes-mb/:id', async (req, res, next) => {
   try {
-    await prisma.pacotes_mb.deleteMany({
+    const removidos = await prisma.pacotes_mb.deleteMany({
       where: { id: BigInt(Number(req.params.id)), tenant_id: BigInt(tid(req)) },
     })
+    // 404 quando nada foi apagado: id inexistente OU de outra empresa, com a
+    // mesma resposta. Antes devolvia 200 "removido" sem ter removido nada.
+    if (removidos.count === 0) throw errors.notFound('Registro nao encontrado.')
     success(res, null, 'Pacote removido.')
   } catch (e) { next(e) }
 })

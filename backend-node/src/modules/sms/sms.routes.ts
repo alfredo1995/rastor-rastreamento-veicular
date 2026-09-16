@@ -142,7 +142,10 @@ const bulkSchema = z.object({
 })
 
 // POST /sms/send-bulk — uma chamada ao gateway para ate 1000 numeros
-smsRouter.post('/sms/send-bulk', async (req, res, next) => {
+// So admin: ate 1000 numeros digitados, pagos com o credito da empresa. O
+// envio em massa por WhatsApp (`/whatsapp/massa`) ja era so do admin; ate
+// 16/09/2026 o SMS em massa ficava aberto a financeiro e suporte.
+smsRouter.post('/sms/send-bulk', requireProfile('admin'), async (req, res, next) => {
   try {
     const tenantId = tid(req)
     const input = bulkSchema.parse(req.body)
