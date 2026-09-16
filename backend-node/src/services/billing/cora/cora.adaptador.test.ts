@@ -7,8 +7,16 @@ import { precisaConsultar, type ConsultaNecessaria } from '../porta.js'
  * O QUE ESTES TESTES PROVAM — E O QUE ELES NAO PROVAM.
  *
  * Provam a TRADUCAO: centavos, status, o carne, o webhook que vem SEM CORPO e
- * o `emv` sem imagem de QR Code. **Nao provam** os nomes de campo — nao ha
- * conta Cora, entao o cliente e falso. `registro.ts` marca `exercitado: false`.
+ * o `emv` sem imagem de QR Code.
+ *
+ * **Nao provam os nomes de campo**, porque o cliente aqui e falso — e foi
+ * exatamente por isso que estes 23 testes conviveram, por 24 dias, com um
+ * adaptador em que NENHUMA emissao podia dar certo: a Cora exige UUID no
+ * `Idempotency-Key` e ele mandava `String(invoice.id)`, e um cliente falso
+ * aceita qualquer string num cabecalho.
+ *
+ * Quem prova a porta e `scripts/exercicio-cora.mjs`, contra a API real em
+ * stage. Desde 16/09/2026 `registro.ts` marca `exercitado: true`.
  */
 
 function coraFalso(respostas: Record<string, unknown>) {
@@ -283,5 +291,76 @@ describe('Cora — capacidades', () => {
       descricao: 'x', referenciaExterna: 'y', meio: 'boleto', pagador: PAGADOR,
     }, 'x')
     expect(!r.ok && r.naoSuportado).toBe(true)
+  })
+})
+
+// ────────────────────────────────────────────────────────────
+
+describe('Cora — o webhook esta cadastrado?', () => {
+  const ENDPOINT_BOM = {
+    id: 'end_1', url: 'https://painel.rastor.com.br/api/webhooks/cobranca/cora/62',
+    resource: 'invoice', trigger: '*', active: true,
+  }
+
+  it('reconhece o endpoint que cobre invoice/paid', async () => {
+    const { api } = coraFalso({ 'GET /endpoints': [ENDPOINT_BOM] })
+    const r = await adaptadorCoraCom(api).estadoDoWebhook!()
+    expect(r.ok).toBe(true)
+    expect(r.ok && r.dados.ativo).toBe(true)
+    // A url volta para quem confere se aponta para ESTA instalacao, e nao
+    // para o painel de outra empresa.
+    expect(r.ok && r.dados.url).toContain('/webhooks/cobranca/cora/62')
+  })
+
+  it('aceita o gatilho `paid` explicito, e nao so o `*`', async () => {
+    const { api } = coraFalso({ 'GET /endpoints': [{ ...ENDPOINT_BOM, trigger: 'paid' }] })
+    const r = await adaptadorCoraCom(api).estadoDoWebhook!()
+    expect(r.ok && r.dados.ativo).toBe(true)
+  })
+
+  it('conta vazia e MUDA, e diz isso', async () => {
+    const { api } = coraFalso({ 'GET /endpoints': [] })
+    const r = await adaptadorCoraCom(api).estadoDoWebhook!()
+    expect(r.ok && r.dados.ativo).toBe(false)
+    expect(r.ok && r.dados.motivo).toContain('nenhum endpoint')
+  })
+
+  it('endpoint de OUTRO RECURSO nao conta como ativo', async () => {
+    // O caso que a logica do Asaas ("basta um ativo") aprovaria: a conta tem
+    // webhook vivo, e ele nunca vai disparar num pagamento. Esta e a razao de
+    // o metodo existir separado, e nao copiado.
+    const { api } = coraFalso({
+      'GET /endpoints': [{ ...ENDPOINT_BOM, resource: 'transfer', trigger: '*' }],
+    })
+    const r = await adaptadorCoraCom(api).estadoDoWebhook!()
+    expect(r.ok && r.dados.ativo).toBe(false)
+    expect(r.ok && r.dados.motivo).toContain('transfer/*')
+  })
+
+  it('endpoint de invoice com gatilho que NAO cobre pagamento e mudo', async () => {
+    // `created` dispara quando a fatura nasce e nunca quando ela e paga —
+    // que e o unico evento capaz de dar baixa.
+    const { api } = coraFalso({
+      'GET /endpoints': [{ ...ENDPOINT_BOM, trigger: 'created' }],
+    })
+    const r = await adaptadorCoraCom(api).estadoDoWebhook!()
+    expect(r.ok && r.dados.ativo).toBe(false)
+    expect(r.ok && r.dados.motivo).toContain('invoice/created')
+  })
+
+  it('endpoint certo porem INATIVO e mudo', async () => {
+    const { api } = coraFalso({ 'GET /endpoints': [{ ...ENDPOINT_BOM, active: false }] })
+    const r = await adaptadorCoraCom(api).estadoDoWebhook!()
+    expect(r.ok && r.dados.ativo).toBe(false)
+    expect(r.ok && r.dados.motivo).toContain('inativo')
+  })
+
+  it('falha de rede NAO vira "mudo" — vira "nao sei"', async () => {
+    // A diferenca importa: `conferir-webhook-de-cobranca` conta separado quem
+    // esta desligado e quem nao soube responder. Confundir os dois foi o que
+    // deixou a sincronizacao 42 horas quebrada com todo alarme verde.
+    const { api } = coraFalso({})
+    const r = await adaptadorCoraCom(api).estadoDoWebhook!()
+    expect(r.ok).toBe(false)
   })
 })

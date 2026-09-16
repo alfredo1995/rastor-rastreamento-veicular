@@ -20,7 +20,8 @@
 
 import {
   type AssinaturaNoGateway, type Capacidades, type CobrancaNoGateway, type ConsultaNecessaria,
-  type EventoDeCobranca, type GatewayDeCobranca, type LeituraDeWebhook, type MeioDePagamento,
+  type EstadoDoWebhook, type EventoDeCobranca, type GatewayDeCobranca, type LeituraDeWebhook,
+  type MeioDePagamento,
   type Pagador, type PedidoDeAssinatura, type PedidoDeCobranca, type Resultado,
   type StatusDeCobranca, naoSuportado,
 } from '../porta.js'
@@ -114,6 +115,15 @@ interface FaturaCora {
   }
   pix?: { emv?: string }
   payments?: Array<{ amount?: number; paid_at?: string; date?: string }>
+}
+
+/** Um endpoint de notificacao cadastrado na Cora (`GET /endpoints`). */
+interface EndpointCora {
+  id?: string
+  url?: string
+  resource?: string
+  trigger?: string
+  active?: boolean
 }
 
 interface CarneCora {
@@ -279,6 +289,67 @@ class AdaptadorCora implements GatewayDeCobranca {
    * proposito: quem for ligar isso em producao precisa saber que a protecao e
    * essa e nao outra.
    */
+  /**
+   * A Cora esta configurada para nos avisar?
+   *
+   * ─── Por que isto pode existir agora ──────────────────────────────
+   *
+   * Ate 16/09/2026 este adaptador nao implementava o metodo, e por isso
+   * `conferir-webhook-de-cobranca` classificava a Cora como **nao
+   * verificavel** — que nao acusa e nao absolve. Estava certo enquanto nao se
+   * sabia perguntar; o que faltava era saber que `GET /endpoints` existe.
+   *
+   * O estado que isto vigia e o pior que uma cobranca pode ter: o cliente
+   * paga, o RASTOR nao fica sabendo, a fatura segue pendente para sempre e a
+   * regua persegue quem ja pagou. Nao ha erro em lugar nenhum — nao ha nem
+   * requisicao. O silencio E o defeito, e foi o incidente do Asaas em
+   * 28/08/2026, dias sem sintoma.
+   *
+   * ─── O que se confere, e por que nao basta "tem algum ativo" ───────
+   *
+   * Na Cora um endpoint e registrado por RECURSO e por GATILHO. Uma conta
+   * pode ter um webhook ativo de `transfer` e NENHUM de `invoice`: olhar so
+   * `active` diria "esta tudo bem" sobre uma conta que nunca vai avisar de um
+   * pagamento. E dentro de `invoice`, um endpoint registrado so em `created`
+   * nunca dispara no pagamento — que e exatamente o evento que importa.
+   *
+   * Entao a pergunta e especifica: ha endpoint ATIVO, de recurso `invoice`
+   * (ou `*`), com gatilho `paid` (ou `*`)? Qualquer coisa menos que isso e
+   * mudo para efeito de cobranca, e o `motivo` diz o que foi encontrado no
+   * lugar — sem isso o operador recebe "mudo" e nao sabe o que corrigir.
+   */
+  async estadoDoWebhook(): Promise<Resultado<EstadoDoWebhook>> {
+    const r = await this.api.chamar<EndpointCora[]>('GET', '/endpoints')
+    if (!r.success) return { ok: false, erro: r.error ?? 'Nao foi possivel consultar os endpoints na Cora.' }
+
+    const lista = Array.isArray(r.data) ? r.data : []
+    if (lista.length === 0) {
+      return { ok: true, dados: { ativo: false, url: null, motivo: 'nenhum endpoint cadastrado na conta' } }
+    }
+
+    const cobre = (e: EndpointCora) =>
+      e.active === true &&
+      (e.resource === 'invoice' || e.resource === '*') &&
+      (e.trigger === 'paid' || e.trigger === '*')
+
+    const vivo = lista.find(cobre)
+    if (vivo) return { ok: true, dados: { ativo: true, url: vivo.url ?? null } }
+
+    // Ha endpoint, e nenhum serve. Dizer O QUE existe e o que torna o alerta
+    // acionavel: "mudo" sozinho manda o operador procurar no escuro.
+    const resumo = lista
+      .map((e) => `${e.resource ?? '?'}/${e.trigger ?? '?'}${e.active === false ? ' (inativo)' : ''}`)
+      .join(', ')
+    return {
+      ok: true,
+      dados: {
+        ativo: false,
+        url: lista[0]?.url ?? null,
+        motivo: `nenhum endpoint cobre invoice/paid — cadastrados: ${resumo}`,
+      },
+    }
+  }
+
   interpretarWebhook(_payload: Record<string, unknown>, cabecalhos: Record<string, unknown>): LeituraDeWebhook {
     const tipo = String(cabecalhos['webhook-event-type'] ?? '').toLowerCase()
     const recurso = cabecalhos['webhook-resource-id']

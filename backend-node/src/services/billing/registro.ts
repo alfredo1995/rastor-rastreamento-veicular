@@ -239,7 +239,31 @@ export const GATEWAYS: GatewayDoRegistro[] = [
     chave: 'cora',
     nome: 'Cora',
     implementado: true,
-    exercitado: false,
+    /**
+     * Exercitado de ponta a ponta em STAGE, em 16/09/2026.
+     *
+     *   conexao ........... mTLS + POST /token
+     *   ambiente .......... stage, reconhecido pela coluna `url`
+     *   emissao ........... boleto com linha digitavel e PDF
+     *   consulta .......... leu de volta o que acabou de nascer
+     *   cancelamento ...... 200 em duas faturas
+     *   PAGAMENTO ......... `POST /v2/invoices/pay` liquidou a fatura
+     *   WEBHOOK ........... a Cora chamou o painel (User-Agent `Cora-Webhook`,
+     *                       IP 34.123.249.235, `webhook-event-type:
+     *                       invoice.PAID`) e a fatura foi de pendente a paga,
+     *                       com o pagamento gravado em `payments`
+     *
+     * O que fez este campo valer a pena: a primeira emissao REAL respondeu
+     * `HTTP 400 — Idempotency-Key must be a valid UUID`. Nenhuma cobranca
+     * pela Cora jamais poderia ter sido emitida, e os 23 testes seguiam
+     * verdes porque cliente falso aceita qualquer string em cabecalho.
+     *
+     * O que NAO foi exercitado, e por isso a `observacao` continua existindo:
+     * producao (isto foi stage) e o PIX — que NAO e limitacao do adaptador:
+     * a documentacao da Cora diz que sem chave Pix cadastrada na conta o QR
+     * Code simplesmente nao e gerado, e a API devolve `pix: { emv: null }`.
+     */
+    exercitado: true,
     // Carne de ate 24 parcelas (`POST /v2/invoices/installments`) — era o que
     // o `PLANEJADO` compartilhado escondia. Sem cartao e sem assinatura.
     capacidades: {
@@ -263,7 +287,12 @@ export const GATEWAYS: GatewayDoRegistro[] = [
     // custam caro e ficam registrados aqui: valores vao em CENTAVOS INTEIROS
     // (R$ 10,01 = 1001), e o webhook chega SEM CORPO, so com cabecalhos, o que
     // obriga a consultar a fatura para saber quanto entrou.
-    observacao: 'Adaptador escrito, ainda não exercitado contra a API real. Precisa de certificado e chave (PEM) da conta Cora — os de stage não servem em produção.',
+    observacao:
+      'Exercitado em STAGE (16/09/2026): boleto emitido, pago e a baixa '+
+      'automática provada com a Cora chamando o painel. Produção ainda não '+
+      'foi exercitada, e o PIX exige uma chave Pix cadastrada na conta — '+
+      'sem ela a Cora não gera o QR Code e a cobrança sai só com boleto. O '+
+      'certificado vale 1 ano e NÃO renova no lugar.',
     montar: criarAdaptadorCora,
   },
   {
