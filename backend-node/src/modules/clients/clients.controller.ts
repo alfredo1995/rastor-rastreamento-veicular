@@ -45,15 +45,7 @@ const filtrosSchema = z.object({
 
 const listSchema = paginationSchema.merge(filtrosSchema)
 
-/**
- * Exportado para guarda: `z.object` REMOVE chave desconhecida em vez de
- * recusar, entao um corpo com o nome errado responde 200 e perde o campo em
- * silencio. `config/fixture-que-o-schema-descarta.test.ts` compara o que os
- * roteiros de exercicio mandam com o que ESTE schema aceita — e so da para
- * comparar com ele proprio; uma lista de nomes escrita no teste seria a copia
- * que ja concordou com o erro antes (v6.8.50).
- */
-export const createSchema = z.object({
+const createSchema = z.object({
   nome: z.string().min(1).max(255),
   nome_fantasia: z.string().max(255).optional().nullable(),
   cpf_cnpj: documento,
