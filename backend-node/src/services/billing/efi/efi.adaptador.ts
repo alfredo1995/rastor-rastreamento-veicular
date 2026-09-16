@@ -27,6 +27,7 @@ import {
 } from '../porta.js'
 import { EfiCliente, emCentavos, emReais, type ConfigEfi } from './efi-cliente.js'
 import { carregarConfigEfi } from './efi-config.js'
+import { urlDeWebhookDeCobranca } from '../../../core/url-publica.js'
 
 const CAPACIDADES: Capacidades = {
   boleto: true, pix: true, cartao: true, assinatura: true,
@@ -155,6 +156,37 @@ class AdaptadorEfi implements GatewayDeCobranca {
 
   // ── Cobranca ────────────────────────────────────────────────
 
+  /**
+   * O `metadata` de toda cobranca — e o `notification_url` nao e enfeite.
+   *
+   * ─── O defeito que isto corrige (16/09/2026) ──────────────────────
+   *
+   * Ate hoje ia so o `custom_id`. Na Efi a notificacao e **por cobranca**: o
+   * endereco vai em `metadata.notification_url`, e nao ha nada no painel que
+   * supra a ausencia dele. Sem este campo a Efi **nunca avisa** — o cliente
+   * paga, a fatura fica pendente para sempre e a regua persegue quem ja pagou.
+   * Nao ha erro em lugar nenhum: nao ha nem requisicao.
+   *
+   * E o mesmo defeito que o Mercado Pago tinha ate 11/09/2026, e la ele so
+   * apareceu quando alguem foi medir por que nenhuma baixa automatica
+   * acontecia.
+   *
+   * ─── A URL sai de `APP_URL` e do tenant, e nunca de fora ──────────
+   *
+   * `urlDeWebhookDeCobranca` monta `<APP_URL>/api/webhooks/cobranca/efi/<id>`.
+   * O id da empresa vai NO ENDERECO: apontar para o tenant errado faz a
+   * notificacao chegar no lugar errado, o tratador consultar uma cobranca que
+   * nao e dele, nao achar, e o pagamento ficar sem baixa — em silencio. Por
+   * isso ela nasce aqui, do `tenantId` da propria credencial, e nao de um
+   * parametro que alguem possa preencher errado.
+   */
+  private metadata(referencia: string): Record<string, unknown> {
+    return {
+      custom_id: referencia,
+      notification_url: urlDeWebhookDeCobranca('efi', Number(this.api.tenantId)),
+    }
+  }
+
   async criarCobranca(pedido: PedidoDeCobranca, _pagadorId: string): Promise<Resultado<CobrancaNoGateway>> {
     const parcelas = pedido.parcelas && pedido.parcelas > 1 ? Math.trunc(pedido.parcelas) : null
     if (parcelas) return this.criarCarne(pedido, parcelas)
@@ -175,7 +207,7 @@ class AdaptadorEfi implements GatewayDeCobranca {
           message: pedido.descricao.slice(0, 255),
         },
       },
-      metadata: { custom_id: pedido.referenciaExterna },
+      metadata: this.metadata(pedido.referenciaExterna),
     }
 
     const r = await this.api.chamar<CobrancaEfi>('POST', '/v1/charge/one-step', corpo)
@@ -204,7 +236,7 @@ class AdaptadorEfi implements GatewayDeCobranca {
       // `split_items: false` — uma parcela por boleto, e nao os itens
       // repartidos entre elas.
       split_items: false,
-      metadata: { custom_id: pedido.referenciaExterna },
+      metadata: this.metadata(pedido.referenciaExterna),
     }
 
     const r = await this.api.chamar<CarneEfi>('POST', '/v1/carnet', corpo)
@@ -310,7 +342,7 @@ class AdaptadorEfi implements GatewayDeCobranca {
             customer: corpoDoCliente(pedido.pagador),
           },
         },
-        metadata: { custom_id: pedido.referenciaExterna },
+        metadata: this.metadata(pedido.referenciaExterna),
       }
     )
     if (!assinatura.success || !assinatura.data?.subscription_id) {
