@@ -24,6 +24,7 @@ import * as svc from './cobrancas.service.js'
 import { registroParaTela } from '../../services/billing/registro.js'
 import {
   situacaoDoGateway, gravarCredencialDeCobranca, escolherGateway, testarGatewayDaEmpresa,
+  registrarWebhookDaEmpresa,
 } from '../../services/billing/credencial-do-tenant.js'
 
 export const cobrancasRouter = Router()
@@ -135,6 +136,22 @@ cobrancasRouter.put('/cobrancas/gateway', requireProfile('admin'), async (req, r
 cobrancasRouter.post('/cobrancas/gateway/testar', requireProfile('admin'), async (req, res, next) => {
   try {
     success(res, await testarGatewayDaEmpresa(Number(tid(req))))
+  } catch (e) { next(e) }
+})
+
+/**
+ * Cadastra o webhook NO gateway — para quem nao tem painel onde cadastrar.
+ *
+ * Nao recebe endereco nenhum de proposito: ver `registrarWebhookDaEmpresa`. O
+ * corpo da requisicao e ignorado, e isso e a diferenca entre um botao e um
+ * caminho para apontar o aviso de pagamento de uma empresa para outra.
+ *
+ * `admin` pelo mesmo motivo de `PUT /cobrancas/gateway`: e onde o dinheiro
+ * entra, e quem recebe o aviso decide quando a fatura vira paga.
+ */
+cobrancasRouter.post('/cobrancas/gateway/webhook', requireProfile('admin'), async (req, res, next) => {
+  try {
+    success(res, await registrarWebhookDaEmpresa(Number(tid(req))))
   } catch (e) { next(e) }
 })
 
