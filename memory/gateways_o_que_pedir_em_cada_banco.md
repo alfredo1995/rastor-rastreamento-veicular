@@ -51,15 +51,26 @@ Webhook no painel deles e OPCIONAL desde 11/09: cada cobranca leva
 
 **Mesma URL nos dois ambientes** — nada na tela muda ao trocar a credencial.
 
-## Efi — o de menor atrito dos que faltam
+## Efi — FEITA em 16/09/2026, e o caminho fica registrado
 
-    conta Efi > API > Aplicacoes > criar
-    HABILITAR a API de Cobrancas (Emissoes)   <- sem isso autentica e nao emite
-    copiar Client_Id e Client_Secret
+    conta Efi > "Efi para negocios" > upgrade para **Efi Pro**   <- o passo que faltava
+    API > Aplicacoes > Criar aplicacao > escopo "Emissao de cobrancas"
+    copiar o par de HOMOLOGACAO (cada aplicacao nasce com dois)
 
     URL da API ........ https://cobrancas-h.api.efipay.com.br   (o "-h" e a homologacao)
 
-**Nao pede certificado.** O `.p12` da documentacao e da API Pix, que e outra.
+**A area de API so aparece na modalidade Efi Pro.** Conta "Efi Para voce" (PF
+comum) nao tem o menu. O upgrade e gratuito, vale para PESSOA FISICA (nao pede
+CNPJ), acontece na mesma conta sem perda de dado, e e **IRREVERSIVEL**. Pede o
+tipo de negocio e termina com a **assinatura eletronica** do titular.
+
+**Nao pede certificado.** O `.p12` e da API Pix e da API Pagamentos, que sao
+outras — a propria tela avisa isso depois de criar a aplicacao.
+
+**A emissao leva ~16 segundos.** Quem mexer em timeout precisa saber.
+
+**Sem chave Pix cadastrada na conta, o boleto sai sem QR Code.** Medido: a
+conta tinha zero chaves, e o campo `pix` simplesmente nao veio na resposta.
 
 ## Banco Inter — depende de conta PJ, e isso foi MEDIDO em 16/09/2026
 

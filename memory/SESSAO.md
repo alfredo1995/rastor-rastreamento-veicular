@@ -4,6 +4,49 @@ description: Estado da conversa, mudancas recentes, proximos passos pendentes. A
 type: project
 ---
 
+# Sessao 2026-09-16 (fim de tarde) - a Efi homologada em boleto, e o PIX que depende de uma chave
+
+Pedido, depois de o Inter travar em conta PJ: **integrar e homologar a Efi**,
+com PIX, boleto e demais meios.
+
+## O caminho ate a credencial e metade do trabalho
+
+A conta era **Efi Para voce** (PF) e nao tinha area de API. A API de cobrancas
+exige **Efi Pro** — que, ao contrario do Inter, **existe para pessoa fisica** e
+nao pede CNPJ. Gratuito, mesma conta, sem perda de dado, e **IRREVERSIVEL** —
+isso so aparece na ultima tela, e foi reconfirmado antes do clique.
+
+Depois: API > Aplicacoes > Criar > escopo "Emissao de cobrancas" > assinatura
+eletronica do titular. Dois pares nascem (producao e homologacao).
+
+## O que so a emissao real achou
+
+- **A Efi nunca avisaria um pagamento.** A notificacao dela e POR COBRANCA
+  (`metadata.notification_url`); o adaptador mandava so `custom_id`, e nao ha
+  campo no painel que supra. Mesmo defeito do Mercado Pago ate 11/09.
+- **`headersTimeout` estava FIXO em 10 s** e o `timeoutSec` do chamador so
+  alcancava o corpo. **A emissao da Efi leva ~16 s** — medido com sonda que
+  mandou as duas formas (com e sem `notification_url`: 17.031 contra 16.391 ms,
+  ou seja, e ela mesma). Toda emissao morria nos 10 s **com a cobranca ja
+  criada do outro lado**. E o `timeoutSegundos: 90` da Cora nunca valeu nada.
+- **O carne do adaptador e inalcancavel:** `emitir()` nunca passa `parcelas`. O
+  carne do RASTOR e feito no servico (12 criadas, 1 emitida — conferido). Isso
+  aposenta a pergunta aberta de 23/08 sobre o `/v1/carnet`.
+
+## O PIX parou numa chave, e nao em codigo
+
+Medido no painel: **zero chaves Pix cadastradas**. Sem chave, o boleto sai sem
+QR Code — identico ao que a Cora fez em stage. O roteiro trata isso como FALHA
+e nao como detalhe, que foi a licao da Cora.
+
+## Estado
+
+Efi `exercitado: true`, com a ressalva escrita: PIX, pagamento, webhook real,
+cartao e producao seguem sem prova. Inter continua `false` por falta de conta
+PJ. Cora homologada de manha.
+
+---
+
 # Sessao 2026-09-16 (tarde) - o Inter fica pronto, e o que falta nao e codigo
 
 Pedido: **implementar e homologar o Banco Inter**. A primeira metade foi feita

@@ -5,18 +5,34 @@
  * `repeats`, centavos — para NESTE arquivo. Fora dele o sistema so conhece
  * `boleto`/`pendente`/`parcelas`/`pix`, que e o contrato de `porta.ts`.
  *
- * ─── ATENCAO: escrito contra a documentacao, ainda NAO exercitado ─────
+ * ─── EXERCITADO em homologacao, 16/09/2026 ────────────────────────────
  *
- * Nao havia conta Efi quando este arquivo foi escrito (23/08/2026), entao
- * nenhuma linha aqui chegou a falar com a API de verdade. Os testes o
- * exercitam sobre um cliente FALSO: eles provam a TRADUCAO (status, meio,
- * centavos, datas, carne), que e o que este arquivo acrescenta — e nao provam
- * que os nomes de campo estao certos.
+ * Emissao, consulta, carne e cancelamento provados contra a API real — 11/11
+ * passos, por `scripts/exercicio-efi.mjs`. Os nomes de campo que este arquivo
+ * le (`charge_id`, `barcode`, `link`, `billet_link`, `pdf.charge`,
+ * `expire_at`, `status`, `total`, `payment`) foram conferidos contra a
+ * resposta de verdade, e estao certos.
  *
- * Por isso `registro.ts` o marca `exercitado: false`, e a tela avisa. O que
- * falta e uma emissao em homologacao (`cobrancas-h.api.efipay.com.br`), que
- * abre sozinha ao criar a aplicacao no painel. Ver
- * `memory/gateways_checklist_implementacao.md`.
+ * ─── O que continua SEM prova, e por que importa aqui ─────────────────
+ *
+ * - **PIX.** A conta nao tem chave Pix cadastrada (medido), e sem ela o boleto
+ *   sai sem `pix` na resposta. `pixDaResposta` supoe que a imagem venha como
+ *   data URI (`data:image/png;base64,...`) — **isso continua no papel**.
+ * - **Pagamento.** Nenhuma cobranca paga foi observada, e e por isso que
+ *   `montarCobranca` ainda devolve `pagoEm: null`: o webhook le a data, a
+ *   consulta nao, e inventar o nome do campo produziria data errada. E o
+ *   mesmo desenho que o Mercado Pago tinha ate 30/08.
+ * - **Cartao** — recusado de proposito: o `payment_token` so nasce no
+ *   navegador do pagador.
+ * - **Producao.**
+ *
+ * ─── E o carne daqui NUNCA e chamado ──────────────────────────────────
+ *
+ * `criarCarne` exige `pedido.parcelas > 1`, e `emitir()` — o unico caminho de
+ * producao que monta um `PedidoDeCobranca` — nao passa esse campo em hipotese
+ * nenhuma. O carne do RASTOR e feito no servico: N faturas locais, so a
+ * primeira ao gateway (conferido: 12 criadas, 1 emitida). O codigo abaixo fica
+ * porque a porta o preve, mas hoje ele e inalcancavel.
  */
 
 import {
