@@ -353,29 +353,6 @@ export const GATEWAYS: GatewayDoRegistro[] = [
       // Mesmo motivo da Cora: `carregarConfigInter` decide o ambiente por esta
       // coluna, e sem o campo na tela toda credencial gravada vale como producao.
       { campo: 'url', rotulo: 'URL da API', segredo: false, ajuda: 'Em branco usa PRODUÇÃO, e a cobrança é real. Contendo "sandbox" ou "uatinter", usa homologação.' },
-      /**
-       * A conta corrente — o TERCEIRO caso da familia, achado em 16/09/2026.
-       *
-       * `carregarConfigInter` le `integ.usuario` desde 23/08/2026 e o cliente
-       * manda o valor no cabecalho `x-conta-corrente`. So que `usuario` nunca
-       * foi declarado aqui, e `gravarCredencialDeCobranca` **recusa pelo nome**
-       * todo campo fora desta lista: era um campo que o adaptador le e que
-       * NENHUMA tela podia preencher. Mesma forma do `url` da Cora, e do
-       * numero do endereco da empresa na v6.8.50 — a tela parece completa,
-       * entao ninguem procura o que falta.
-       *
-       * O custo nao e teorico: quando a aplicacao do Inter tem acesso a mais
-       * de uma conta, ele **recusa toda requisicao** sem o cabecalho — e a
-       * recusa fala de conta, nao de credencial. Nao havia caminho, por tela,
-       * para corrigir.
-       *
-       * Fica em BRANCO por padrao de proposito: mandar o cabecalho vazio faz o
-       * Inter recusar tambem, e por isso o cliente so o acrescenta quando ha
-       * valor (ver `inter-cliente.ts`). Aberto, e nao segredo: e um numero de
-       * conta que o operador precisa CONFERIR contra o Internet Banking, e
-       * segredo nao volta para a tela.
-       */
-      { campo: 'usuario', rotulo: 'Conta corrente', segredo: false, ajuda: 'Só quando a aplicação tem acesso a mais de uma conta. Em branco, o Inter usa a conta única da aplicação; preenchida com a conta errada, ele recusa todas as chamadas.' },
     ],
     // HA sandbox (cdpj-sandbox.partners.uatinter.co) — o que falta e a conta
     // PJ, de onde saem chaves e certificado (Internet Banking › Soluções para

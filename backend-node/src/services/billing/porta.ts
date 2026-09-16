@@ -350,26 +350,6 @@ export interface GatewayDeCobranca {
    * sincronizacao 42 horas quebrada com todo alarme verde.
    */
   estadoDoWebhook?(): Promise<Resultado<EstadoDoWebhook>>
-
-  /**
-   * Cadastra no gateway o endereco que ele deve chamar.
-   *
-   * ─── Opcional porque a maioria nao precisa, e nao porque e detalhe ──
-   *
-   * Em Asaas, Efi, Mercado Pago e Cora o webhook se cadastra no PAINEL do
-   * gateway, e o RASTOR nunca teve o que fazer. O Banco Inter nao tem painel
-   * de webhook: o endereco so entra por API, e **quem nao chamar isto fica sem
-   * aviso para sempre**. Sem o metodo na porta, esse passo viveria num script
-   * de bastidor e a empresa que liga o gateway pela tela nao teria como saber
-   * que ele existe — configuracao invisivel e configuracao que ninguem faz.
-   *
-   * Quem implementa NAO deve aceitar a URL de fonte nenhuma que nao seja
-   * `urlDeWebhookDeCobranca`: o endereco carrega o id da empresa, e apontar
-   * para o id errado faz a notificacao chegar no tenant errado — o tratador
-   * consulta uma cobranca que nao e dele, nao acha, e o pagamento fica sem
-   * baixa, em silencio.
-   */
-  registrarWebhook?(url: string): Promise<Resultado<{ url: string }>>
 }
 
 /** O que o gateway responde sobre a propria entrega de notificacoes. */

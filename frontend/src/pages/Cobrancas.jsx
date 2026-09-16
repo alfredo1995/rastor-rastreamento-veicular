@@ -174,8 +174,6 @@ export default function Cobrancas() {
         <GatewayDeCobranca
           base="/cobrancas/gateway"
           urlTeste="/cobrancas/gateway/testar"
-          // O Inter nao tem painel de webhook: o endereco so entra por API.
-          urlWebhook="/cobrancas/gateway/webhook"
           // Escolher o gateway muda a faixa do topo E os botões de emitir de
           // cada fatura. Sem isto, os dois ficam com a resposta anterior.
           aoMudar={carregar}
