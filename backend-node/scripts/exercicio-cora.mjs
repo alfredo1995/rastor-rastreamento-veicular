@@ -315,18 +315,46 @@ async function garantirCliente() {
   return id
 }
 
-/** 3. Uma fatura por meio de pagamento — boleto e PIX sao caminhos diferentes na Cora. */
-async function garantirFatura(clientId, descricao) {
-  const existente = await prisma.invoices.findFirst({
-    where: { tenant_id: BigInt(TENANT), client_id: BigInt(clientId), descricao },
-    select: { id: true, provider_id: true, status: true },
+/**
+ * 3. Uma fatura por meio de pagamento — boleto e PIX sao caminhos diferentes.
+ *
+ * ─── Por que a procura NAO e pela descricao ───────────────────────────
+ *
+ * A primeira versao criava a fatura com `descricao: 'Exercicio Cora — boleto'`
+ * e procurava por ela para ser idempotente. **A descricao nunca chegava ao
+ * banco:** o `createSchema` de `POST /invoices` nao declara esse campo, e
+ * `z.object` REMOVE chave desconhecida em vez de recusar — resposta 200, campo
+ * descartado em silencio. E a familia da v6.8.50.
+ *
+ * O efeito era o oposto de idempotente: a procura nunca casava e cada rodada
+ * criava duas faturas novas. Sobraram quatro na empresa 62 antes de isto ser
+ * notado, e so foram notadas porque o banco foi conferido — o resumo do script
+ * dizia OK nas duas vezes.
+ *
+ * A procura passa a ser por CLIENTE + VALOR, que sao os dois campos que o
+ * `createSchema` realmente aceita. O cliente e ficticio e exclusivo deste
+ * script, entao nao ha como colher fatura de outra origem.
+ */
+async function garantirFaturas(clientId) {
+  const existentes = await prisma.invoices.findMany({
+    where: { tenant_id: BigInt(TENANT), client_id: BigInt(clientId), valor: VALOR },
+    select: { id: true, provider_id: true },
+    orderBy: { id: 'asc' },
+    take: 2,
   })
-  if (existente) return { id: Number(existente.id), jaEmitida: Boolean(existente.provider_id) }
 
-  const vencimento = new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10)
-  const r = await post('/invoices', { client_id: clientId, valor: VALOR, vencimento, descricao })
-  if (r.status >= 300) throw new Error(`fatura "${descricao}": HTTP ${r.status} ${r.json?.message ?? ''}`)
-  return { id: Number(r.json?.data?.id), jaEmitida: false }
+  const faturas = existentes.map((f) => ({ id: Number(f.id), jaEmitida: Boolean(f.provider_id) }))
+
+  while (faturas.length < 2) {
+    const vencimento = new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10)
+    const r = await post('/invoices', { client_id: clientId, valor: VALOR, vencimento })
+    if (r.status >= 300) throw new Error(`criar fatura: HTTP ${r.status} ${r.json?.message ?? ''}`)
+    faturas.push({ id: Number(r.json?.data?.id), jaEmitida: false })
+  }
+
+  registrar('faturas do exercicio', true,
+    faturas.map((f) => `${f.id}${f.jaEmitida ? ' (ja emitida)' : ''}`).join(', '))
+  return faturas
 }
 
 /** 4. A emissao — e o unico passo que alcanca a Cora de forma irreversivel. */
@@ -343,12 +371,39 @@ async function emitir(fatura, meio) {
     return registrar(`emitir ${meio}`, false, `HTTP ${r.status} ${r.json?.message ?? JSON.stringify(r.json).slice(0, 300)}`)
   }
 
-  const d = r.json?.data ?? {}
+  // O que a EMISSAO devolveu nao basta: o que vale e o que ficou GRAVADO, e
+  // e por isso que a conferencia vai ao banco. Uma resposta pode ecoar o que
+  // foi enviado sem ter persistido nada, e seria o mesmo verde (v6.8.50).
+  const gravada = await prisma.invoices.findFirst({
+    where: { id: BigInt(fatura.id) },
+    select: { provider: true, provider_id: true, linha_digitavel: true, qr_code: true, link_boleto: true },
+  })
+
   const detalhes = []
-  if (d.provider_id) detalhes.push(`id ${d.provider_id}`)
-  if (d.linha_digitavel) detalhes.push('linha digitavel gravada')
-  if (d.pix_copia_cola) detalhes.push('copia-e-cola gravado')
-  if (d.qr_code || d.pix_qrcode_imagem) detalhes.push('QR Code gravado')
+  if (gravada?.provider_id) detalhes.push(`id ${gravada.provider_id}`)
+  if (gravada?.linha_digitavel) detalhes.push('linha digitavel')
+  if (gravada?.link_boleto) detalhes.push('PDF do boleto')
+  if (gravada?.qr_code) detalhes.push('copia-e-cola PIX')
+
+  // ─── Emitir "pix" e nao sair PIX e uma FALHA, e nao um detalhe ───────
+  //
+  // A primeira versao deste script relatava OK e listava "linha digitavel
+  // gravada" para uma emissao PIX que nao produziu PIX nenhum. Alarme que
+  // aprova o que nao aconteceu e pior que alarme nenhum: ele ensina a
+  // confiar no resumo em vez de olhar o banco.
+  //
+  // Medido em 16/09/2026: a Cora de stage devolve `pix: { emv: null }` —
+  // a conta nao tem chave PIX registrada. O adaptador acerta ao nao gravar
+  // nada (inventar seria pior); quem erra e um relatorio que chama isso de
+  // sucesso.
+  if (meio === 'pix' && !gravada?.qr_code) {
+    return registrar(`emitir ${meio}`, false,
+      `cobranca criada (${detalhes.join(', ') || 'sem dados de pagamento'}), mas SEM PIX — a Cora devolveu emv nulo`)
+  }
+  if (meio === 'boleto' && !gravada?.linha_digitavel) {
+    return registrar(`emitir ${meio}`, false, 'cobranca criada, mas SEM linha digitavel')
+  }
+
   return registrar(`emitir ${meio}`, true, detalhes.join(', ') || 'emitida')
 }
 
@@ -405,11 +460,11 @@ async function main() {
   const clientId = await garantirCliente()
   if (!clientId) return resumo()
 
-  const fBoleto = await garantirFatura(clientId, 'Exercicio Cora — boleto')
+  const [fBoleto, fPix] = await garantirFaturas(clientId)
+
   await emitir(fBoleto, 'boleto')
   await consultar(fBoleto, 'boleto')
 
-  const fPix = await garantirFatura(clientId, 'Exercicio Cora — PIX')
   await emitir(fPix, 'pix')
   await consultar(fPix, 'PIX')
 
