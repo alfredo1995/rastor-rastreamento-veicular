@@ -608,6 +608,6 @@ Nao e o mais dificil tecnicamente — e o de maior **custo continuo**.
       passa a oferecer o que o novo gateway declara. Capacidade declarada a
       mais vira erro na mao do operador
       **FEITO** — três estados (verde/laranja/cinza) em vez de dois, e o aviso de não homologado na faixa do gateway ativo.
-- [x] `memory/SESSAO.md` com o que se aprendeu — inclusive onde a documentacao
+- [x] `memory/arquivo/SESSAO-ate-2026-09-16.md` com o que se aprendeu — inclusive onde a documentacao
       mentiu, que foi o achado mais util desta pesquisa
       **FEITO**.

@@ -3,7 +3,8 @@
 ## Estado atual
 - [vistoria_2026_08_27.md](vistoria_2026_08_27.md): **O check-list do que vamos fazer** (12 itens por impacto) + vistoria completa de 27/08: 48 itens, matriz de cobertura, fluxo, integrações, critério de aceite.
 - [project_estado_v6_3.md](project_estado_v6_3.md): v6.3.0 - Roadmap completo (3 fases) + showroom visual. Estado atual da plataforma.
-- [SESSAO.md](SESSAO.md): sessões cronológicas, último estado da conversa.
+- [ESTADO-ATUAL.md](ESTADO-ATUAL.md): **LER NO INICIO.** Onde as coisas estao, o que mudou por ultimo, pendencias e regras que economizam contexto. Curto de proposito.
+- [arquivo/SESSAO-ate-2026-09-16.md](arquivo/SESSAO-ate-2026-09-16.md): diario antigo (~92 mil tokens). NAO ler inteiro — so `grep`.
 
 ## Referências e credenciais
 - [reference_credenciais.md](reference_credenciais.md): Logins (admin/super/instalador), URLs, comandos VPS, deploy, smoke API.

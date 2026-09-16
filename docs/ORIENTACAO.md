@@ -542,7 +542,7 @@ lados foi digitado por uma pessoa?* Se sim, use o helper.
 
 **`memory/` e `CLAUDE.md` não são fonte da verdade.** São diários de sessão de
 IA e instrução para agente. O histórico de versões do `CLAUDE.md` é registro, não descrição do estado atual; confira no código. A `docs/` cita
-`memory/SESSAO.md` como autoridade em ~20 pontos — **isso é defeito, não
+`memory/arquivo/SESSAO-ate-2026-09-16.md` como autoridade em ~20 pontos — **isso é defeito, não
 padrão.** Ao encontrar informação só lá, traga para `docs/` e cite o código.
 
 Nenhuma documentação deste projeto pode responder "pergunte à IA", "veja a

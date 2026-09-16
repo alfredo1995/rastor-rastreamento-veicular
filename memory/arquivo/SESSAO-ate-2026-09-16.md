@@ -1,3 +1,7 @@
+> **ARQUIVO MORTO desde 16/09/2026.** Diario de sessoes ate essa data. Nao leia
+> inteiro (~92 mil tokens): use `grep`. O estado atual esta em
+> `memory/ESTADO-ATUAL.md`.
+
 ---
 name: SESSAO atual + ultimas sessoes
 description: Estado da conversa, mudancas recentes, proximos passos pendentes. Atualizado a cada encerramento.

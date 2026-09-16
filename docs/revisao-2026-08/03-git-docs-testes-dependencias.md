@@ -22,7 +22,7 @@
 >   (`deploy/INSTRUCOES_DEPLOY.md` marcado como obsoleto, não removido); #26 (`bloco.tmp`,
 >   `setup_*.sql` e `public/test.php` saíram; `deploy/build_zip.ps1` continua).
 > - **Ainda abertos:** #1 (`deploy/README_DEPLOY.txt` ainda traz o token do `migrations.php`
->   em texto puro; valores sensíveis também em `memory/SESSAO.md` e
+>   em texto puro; valores sensíveis também em `memory/arquivo/SESSAO-ate-2026-09-16.md` e
 >   `memory/deploy_vps_2026_05_08.md`); #11 (`.gitattributes` sem `export-ignore`); #14
 >   (sem teste no módulo `tracking`); #15 (zero testes no painel e no app); #16 (sem
 >   coverage no CI); #19 (`backend-node/Dockerfile` não copia `tools/`); #20 (o changelog
@@ -137,7 +137,7 @@ O segundo commit do repositório é `57a2047 cloning project rastor-v1` — **55
 **Consequência prática:**
 - `git blame` em qualquer arquivo anterior a 18/08 devolve `57a2047` — não diz quem, quando nem por quê.
 - `git bisect` só funciona dentro da janela de 2 dias.
-- A pergunta "por que esta linha existe?" só tem resposta em `memory/SESSAO.md` (1.179 linhas de diário de sessão de IA) ou em `CLAUDE.md`.
+- A pergunta "por que esta linha existe?" só tem resposta em `memory/arquivo/SESSAO-ate-2026-09-16.md` (1.179 linhas de diário de sessão de IA) ou em `CLAUDE.md`.
 - `docs/05-API-ENDPOINTS.md:3` e mais 10 documentos citam o commit `8ab369d` como âncora — **`git cat-file -t 8ab369d` → `fatal: Not a valid object name`**. É hash do repositório antigo. A rastreabilidade da documentação inteira aponta para o vazio.
 
 **Qualidade das mensagens — há evolução clara.**
@@ -250,7 +250,7 @@ E `docs/ONBOARDING-DEV.md:67` manda o dev novo justamente para este índice.
 
 O que o RASTOR herdou é só o esqueleto visual: `frontend/src/styles/cupertino.css:1760` (`Dashboard - layout CentralMax adaptado (.cm-*)`) e `Dashboard.jsx:254`.
 
-Isso **já era conhecido**: `docs/arquitetura-rastor.json` registra o veredito *"DIVERGE - é referência de skin visual, não doc de conteúdo"*, e `memory/SESSAO.md:209` diz o mesmo. O arquivo continua em `docs/` sem qualquer aviso no topo.
+Isso **já era conhecido**: `docs/arquitetura-rastor.json` registra o veredito *"DIVERGE - é referência de skin visual, não doc de conteúdo"*, e `memory/arquivo/SESSAO-ate-2026-09-16.md:209` diz o mesmo. O arquivo continua em `docs/` sem qualquer aviso no topo.
 
 ### O padrão de fundo
 
@@ -478,7 +478,7 @@ Lacunas: nenhum `npm audit` (§7); nenhuma medição de cobertura; nenhum job de
 ```
 $ grep -rn "git archive" --include=*.md --include=*.sh --include=*.yml .
 CLAUDE.md:43
-memory/SESSAO.md:37,172
+memory/arquivo/SESSAO-ate-2026-09-16.md:37,172
 memory/vps_acesso.md:81,86,96,103
 ```
 
@@ -521,7 +521,7 @@ $ find . -iname "CHANGELOG*" -not -path "*/node_modules/*"    → (vazio)
 
 **O histórico de versões vive dentro do arquivo de instruções da IA.** `CLAUDE.md:296-610` — **314 linhas, 51% do arquivo** — são o changelog completo v1.0.0 → v6.2.0, com detalhe por item. É o único registro de o quê mudou e por quê nas versões v4.x e v5.x.
 
-Um dev humano só chega lá se abrir um arquivo de 44 KB chamado `CLAUDE.md`, e mesmo então: **a última entrada é v6.2.0 de 09/05/2026** — três meses antes do HEAD. Toda a v6.3 (7 módulos novos em produção) e tudo de agosto estão fora. O resumo mais atual são 11 linhas em `FEATURES.md:429-443`, e o registro real do que aconteceu em agosto é `memory/SESSAO.md` — 1.179 linhas de diário de sessão de IA.
+Um dev humano só chega lá se abrir um arquivo de 44 KB chamado `CLAUDE.md`, e mesmo então: **a última entrada é v6.2.0 de 09/05/2026** — três meses antes do HEAD. Toda a v6.3 (7 módulos novos em produção) e tudo de agosto estão fora. O resumo mais atual são 11 linhas em `FEATURES.md:429-443`, e o registro real do que aconteceu em agosto é `memory/arquivo/SESSAO-ate-2026-09-16.md` — 1.179 linhas de diário de sessão de IA.
 
 **Não há fonte única de versão.** Seis valores conflitantes hoje:
 
@@ -563,9 +563,9 @@ Um dev humano só chega lá se abrir um arquivo de 44 KB chamado `CLAUDE.md`, e 
 | 17 | **MÉDIO** | 29 pontos nos testes | `if (!x) return` transforma o caso em no-op silencioso quando o seed não tem o dado (`invoices.module.test.ts:44,60,79`; `clients.module.test.ts:38,51,86`; `chips.facets.integration.test.ts` ×7) | Em banco magro, o teste passa sem verificar nada | Trocar por `expect(x).toBeDefined()` ou `test.skipIf` explícito |
 | 18 | **MÉDIO** | `.env.docker.example` | 20 variáveis atrás do `docker-compose.yml`, incluindo as 8 `WORKER_*` e `DB_PROVIDER` | Já causou o `d223f56` ("o compose nao entregava as chaves do agendador"). Quem sobe do molde recebe workers em default silencioso | Sincronizar com o compose; considerar um teste que compare as duas listas |
 | 19 | **MÉDIO** | `docs/12-LIMPEZA-CADASTROS.md:35,63,66` | Manda `docker compose exec api node tools/limpar-cadastros.mjs`; o `backend-node/Dockerfile:41-43` copia só `dist`, `.prisma` e `prisma` — **`tools/` não existe na imagem** | Comando de limpeza de dados documentado que falha com "Cannot find module" | Copiar `tools/` na imagem, ou documentar via `docker run` com bind-mount |
-| 20 | **MÉDIO** | `CLAUDE.md:296-610` | 51% do arquivo é o único changelog detalhado do projeto (v1.0→v6.2), dentro de um arquivo de instruções de IA — e parado em 09/05/2026 | Um dev humano não encontra o histórico; e o que encontra tem 3 meses de buraco | Extrair para `CHANGELOG.md`, mesclando com `FEATURES.md:429-443` e com o que está em `memory/SESSAO.md` |
+| 20 | **MÉDIO** | `CLAUDE.md:296-610` | 51% do arquivo é o único changelog detalhado do projeto (v1.0→v6.2), dentro de um arquivo de instruções de IA — e parado em 09/05/2026 | Um dev humano não encontra o histórico; e o que encontra tem 3 meses de buraco | Extrair para `CHANGELOG.md`, mesclando com `FEATURES.md:429-443` e com o que está em `memory/arquivo/SESSAO-ate-2026-09-16.md` |
 | 21 | **MÉDIO** | 6 fontes de versão | `V6.2` / `v6.3.0` / `6.0.0-node` / `5.5.4` / `0.1.0` / `0.0.0`. Sem tags git | Ninguém consegue responder "o que está em produção?" | Eleger `backend-node/package.json` como fonte, propagar para `/api/health` e criar tags |
-| 22 | **MÉDIO** | `docs/dashboard-design-brief.md` | 263 linhas descrevendo o dashboard do **CentralMax** (Atendimentos, Prestadores, Beneficiários), em `docs/`, sem aviso | Quem abrir conclui que é o dashboard do RASTOR e implementa a tela errada. **Já era conhecido** (`arquitetura-rastor.json`, `memory/SESSAO.md:209`) e não foi tratado | Mover para `docs/referencias/` com cabeçalho de 2 linhas, ou remover |
+| 22 | **MÉDIO** | `docs/dashboard-design-brief.md` | 263 linhas descrevendo o dashboard do **CentralMax** (Atendimentos, Prestadores, Beneficiários), em `docs/`, sem aviso | Quem abrir conclui que é o dashboard do RASTOR e implementa a tela errada. **Já era conhecido** (`arquitetura-rastor.json`, `memory/arquivo/SESSAO-ate-2026-09-16.md:209`) e não foi tratado | Mover para `docs/referencias/` com cabeçalho de 2 linhas, ou remover |
 | 23 | **MÉDIO** | `deploy/INSTRUCOES_DEPLOY.md` | Documenta deploy **Laravel** (artisan, composer, vendor) — stack descartada em 06/03/2026 | Quem seguir procura `composer install` num projeto que nunca teve Composer | Remover |
 | 24 | **BAIXO** | `git log` | Histórico de 2 dias; `57a2047` achatou 550 arquivos / 108k linhas. Os 11 docs citam o commit `8ab369d`, que não existe neste repo | `git blame` e `git bisect` inúteis antes de 18/08. A âncora de rastreabilidade da documentação inteira aponta para o vazio | Não há como recuperar. Substituir o "Commit 8ab369d" dos cabeçalhos por uma data, para não prometer rastreabilidade que não existe |
 | 25 | **BAIXO** | `tools/package.json` | `sharp@^0.34.5` no manifesto; `sharp <0.35.0` carrega 4 CVEs do libvips. `node_modules` ausente | Quem rodar `npm install` hoje instala software vulnerável | Corrigir para `^0.35.3` **antes** de instalar |

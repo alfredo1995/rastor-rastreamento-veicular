@@ -16,9 +16,9 @@ Fichas dos módulos de gestão que evoluíram no backend Node (roadmap v6.3) e d
 
 - **Propósito:** quadro estratégico de métricas SaaS: MRR, ARR, ARPU, LTV, CAC, Payback, Churn 3m/6m/12m, série mês a mês e retention cohort 12m.
 - **Stack/arquivos:** endpoint dentro do módulo reports, `backend-node/src/modules/reports/reports.routes.ts:233` (`reportsRouter.get('/reports/strategic', requireProfile('admin','financeiro'), ...)`, comentário do contrato em `:220`). Página `frontend/src/pages/Strategic.jsx`, rota `frontend/src/App.jsx:134` (`strategic`).
-- **Conexão com o núcleo:** consome `clients` (status, `valor_mensal`, `created_at`), comissões e marketing para CAC. Cálculos descritos em `memory/SESSAO.md` (Item 1): MRR = soma de `valor_mensal` dos ativos; LTV = ARPU × tempo médio de vida; série via `WITH RECURSIVE`; cohort de 12 meses.
+- **Conexão com o núcleo:** consome `clients` (status, `valor_mensal`, `created_at`), comissões e marketing para CAC. Cálculos descritos em `memory/arquivo/SESSAO-ate-2026-09-16.md` (Item 1): MRR = soma de `valor_mensal` dos ativos; LTV = ARPU × tempo médio de vida; série via `WITH RECURSIVE`; cohort de 12 meses.
 - **Fluxo:** leitura agregada por SQL, sem escrita. Requer perfil `admin` ou `financeiro`.
-- **Estado:** EM USO / DEMO. Validado com dados de showroom (MRR ~R$ 81 mil, ARR ~R$ 972 mil), `memory/SESSAO.md`.
+- **Estado:** EM USO / DEMO. Validado com dados de showroom (MRR ~R$ 81 mil, ARR ~R$ 972 mil), `memory/arquivo/SESSAO-ate-2026-09-16.md`.
 
 ---
 
@@ -26,7 +26,7 @@ Fichas dos módulos de gestão que evoluíram no backend Node (roadmap v6.3) e d
 
 - **Propósito:** pipeline kanban de 6 estágios (`novo → qualificado → proposta → negociacao → ganho/perdido`), com conversão lead→cliente em um clique.
 - **Stack/arquivos:** `backend-node/src/modules/leads/leads.routes.ts` (router com `requireProfile('admin','supervisor','vendedor')` em `:16`; enums de estágio, origem e motivo de perda em `:18`-`:20`). Página `frontend/src/pages/Leads.jsx`, rota `frontend/src/App.jsx:92`. Tabela `client_leads` estendida (`estagio`, `origem`, `valor_estimado`, `motivo_perda`, `client_id`, `data_conversao`), ver `memory/project_estado_v6_3.md:84`.
-- **Conexão com o núcleo:** `convert` cria um registro em `clients` a partir do lead e marca o lead como `ganho` com `client_id` (`memory/SESSAO.md` Item 2). Endpoints incluem `/leads`, `/leads/funnel`, `/leads/:id/transition`, `/leads/:id/convert` (`memory/project_estado_v6_3.md:72`).
+- **Conexão com o núcleo:** `convert` cria um registro em `clients` a partir do lead e marca o lead como `ganho` com `client_id` (`memory/arquivo/SESSAO-ate-2026-09-16.md` Item 2). Endpoints incluem `/leads`, `/leads/funnel`, `/leads/:id/transition`, `/leads/:id/convert` (`memory/project_estado_v6_3.md:72`).
 - **Fluxo:** CRUD + transição de estágio + métricas de funil (stages, origem, vendedor, win rate).
 - **Estado:** EM USO / DEMO (81 leads de showroom em 6 colunas, `memory/project_estado_v6_3.md`).
 

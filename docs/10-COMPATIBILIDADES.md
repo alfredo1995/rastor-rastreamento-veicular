@@ -54,7 +54,7 @@ O PHP (`api/`) não roda, mas continua sendo a especificação de compatibilidad
 - **JWT HS256** com o mesmo formato de payload (`backend-node/src/core/jwt.ts`).
 - **bcrypt**: o Node normaliza o prefixo `$2y$` do PHP ao comparar senha.
 
-`memory/SESSAO.md` registra que a `APP_KEY` de produção e a de desenvolvimento são diferentes: valor cifrado para produção precisa da chave de produção (**não verificável no código**).
+`memory/arquivo/SESSAO-ate-2026-09-16.md` registra que a `APP_KEY` de produção e a de desenvolvimento são diferentes: valor cifrado para produção precisa da chave de produção (**não verificável no código**).
 
 As limitações da hospedagem cPanel (PHP 8.1, `disable_functions`, ModSecurity) só valem para o legado e o site institucional; não afetam o sistema em produção.
 

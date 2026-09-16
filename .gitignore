@@ -59,3 +59,6 @@ backend-node/storage/
 *.p12
 *.pfx
 *.jks
+
+# Saida completa do npm run test:resumo (scripts/testar-resumo.mjs)
+backend-node/.teste.log

@@ -40,7 +40,7 @@ Os problemas não estão na qualidade do código novo. Estão em três lugares:
 
 1. **A documentação virou passivo.** `docs/README.md` tem 10 de 13 links quebrados; `CLAUDE.md` — o documento que orienta qualquer agente ou dev que chega — está congelado no estado anterior à criação deste repositório e não menciona 7 módulos que hoje rodam em produção (`fiscal`, `dunning`, `nps`, `referrals`, `payouts`, `agenda`, `client-portal`). Pior: `docs/11-MODULOS.md:9` ainda declara como "pendência crítica número 1" o worker de WhatsApp que foi implementado ontem.
 2. **A camada de serviço só existe em 1/3 dos módulos.** 35 dos 52 arquivos `.routes.ts` consultam o Prisma diretamente; 16 módulos têm `controller` + `service`, 35 não têm nenhum dos dois. É por isso que a complexidade ciclomática se concentra em rotas (`integrations.routes.ts:179` tem 45).
-3. **A história do projeto não está no repositório.** O git começa em 18/08/2026 com um commit "cloning project rastor-v1" — 28 commits no total. `git blame` não serve para nada anterior a isso, e a `docs/` cita `memory/SESSAO.md` (notas de sessão de IA) como fonte autoritativa.
+3. **A história do projeto não está no repositório.** O git começa em 18/08/2026 com um commit "cloning project rastor-v1" — 28 commits no total. `git blame` não serve para nada anterior a isso, e a `docs/` cita `memory/arquivo/SESSAO-ate-2026-09-16.md` (notas de sessão de IA) como fonte autoritativa.
 
 Um achado de segurança concreto: **`public/debug.php` é servido em texto puro** pelo nginx no domínio de produção. Um de funcionalidade: **o "motivo obrigatório" de inativação é coletado e descartado em ~21 telas.**
 
@@ -302,11 +302,11 @@ As contagens de PHP em `00-INVENTARIO.md:26-34` (41 controllers, 16 models, 85 a
 
 **O histórico.** `git rev-list --count HEAD` → **28 commits**. O primeiro é de 18/08/2026 e o segundo é `57a2047 "cloning project rastor-v1"`, que importou o projeto inteiro de uma vez. Tudo anterior — v1.0 até v6.3, a migração Laravel→PHP puro→Node, o corte do cPanel para VPS, as decisões de compatibilidade bit-a-bit com o PHP — **não está aqui**. `git blame` em qualquer arquivo importado devolve o mesmo commit e a mesma data.
 
-**A documentação oficial cita notas de sessão de IA como fonte.** `docs/` referencia `memory/SESSAO.md` (1.179 linhas) e `memory/project_estado_v6_3.md` em pelo menos 20 pontos, tratando-os como autoridade:
-- `docs/11-MODULOS.md:9` — "(`memory/project_estado_v6_3.md:98-100`, `memory/SESSAO.md`)"
-- `docs/11-MODULOS.md:17` — "Cálculos descritos em `memory/SESSAO.md` (Item 1): MRR = soma de `valor_mensal` dos ativos; LTV = ARPU × tempo médio de vida"
-- `docs/10-COMPATIBILIDADES.md:42` — "golden test citado em `memory/SESSAO.md`"
-- `docs/10-COMPATIBILIDADES.md:82` — "`memory/SESSAO.md` e `memory/MEMORY.md` registram que a APP_KEY mestra… esteve versionada"
+**A documentação oficial cita notas de sessão de IA como fonte.** `docs/` referencia `memory/arquivo/SESSAO-ate-2026-09-16.md` (1.179 linhas) e `memory/project_estado_v6_3.md` em pelo menos 20 pontos, tratando-os como autoridade:
+- `docs/11-MODULOS.md:9` — "(`memory/project_estado_v6_3.md:98-100`, `memory/arquivo/SESSAO-ate-2026-09-16.md`)"
+- `docs/11-MODULOS.md:17` — "Cálculos descritos em `memory/arquivo/SESSAO-ate-2026-09-16.md` (Item 1): MRR = soma de `valor_mensal` dos ativos; LTV = ARPU × tempo médio de vida"
+- `docs/10-COMPATIBILIDADES.md:42` — "golden test citado em `memory/arquivo/SESSAO-ate-2026-09-16.md`"
+- `docs/10-COMPATIBILIDADES.md:82` — "`memory/arquivo/SESSAO-ate-2026-09-16.md` e `memory/MEMORY.md` registram que a APP_KEY mestra… esteve versionada"
 
 Ou seja: a definição de negócio de **MRR e LTV** — que o código implementa em `reports.routes.ts:242-300` — está registrada numa nota de sessão, não numa especificação.
 

@@ -11,6 +11,7 @@
     "lint": "eslint src --max-warnings=203",
     "format": "prettier --write \"src/**/*.ts\"",
     "test": "vitest run",
+    "test:resumo": "node scripts/testar-resumo.mjs",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage --coverage.include=src/**",
     "analyze": "node tools/analyze-code.mjs",

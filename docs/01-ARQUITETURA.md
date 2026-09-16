@@ -67,7 +67,7 @@ Todas as rotas Node vivem sob o prefixo `/api`, montadas em um único `express.R
 
 ### Frontend Web (PWA)
 
-React 19 + Vite 7 + react-router-dom 7 (`frontend/package.json:13`-`:16`). Design Cupertino (iOS). PWA standalone com manifest e safe-area insets *(corrigido em 16/09/2026: o service worker é um kill switch, sem offline — `public/sw.js`)* (documentado em `memory/SESSAO.md` e `CLAUDE.md`). As rotas das telas do roadmap estão em `frontend/src/App.jsx` (por exemplo `strategic` em `:134`, `leads` em `:92`, `dunning` em `:113`, `agenda` em `:107`, `nps` em `:126`, `referrals` em `:93`). As páginas públicas `NpsRespond` e `ReferralLanding` são servidas fora do layout autenticado (`frontend/src/App.jsx:75`-`:76`).
+React 19 + Vite 7 + react-router-dom 7 (`frontend/package.json:13`-`:16`). Design Cupertino (iOS). PWA standalone com manifest e safe-area insets *(corrigido em 16/09/2026: o service worker é um kill switch, sem offline — `public/sw.js`)* (documentado em `memory/arquivo/SESSAO-ate-2026-09-16.md` e `CLAUDE.md`). As rotas das telas do roadmap estão em `frontend/src/App.jsx` (por exemplo `strategic` em `:134`, `leads` em `:92`, `dunning` em `:113`, `agenda` em `:107`, `nps` em `:126`, `referrals` em `:93`). As páginas públicas `NpsRespond` e `ReferralLanding` são servidas fora do layout autenticado (`frontend/src/App.jsx:75`-`:76`).
 
 ### Mobile App (React Native / Expo)
 
@@ -75,7 +75,7 @@ Pasta `mobile/`: Expo SDK 54 + React Native 0.81 + React Navigation 7 (`mobile/p
 
 ### Banco e infraestrutura
 
-*(Corrigido em 16/09/2026: banco de produção é PostgreSQL 16 — `schema.postgres.prisma`, 81 models — com MariaDB como plano de volta; o compose tem quatro serviços, incluindo `rastor-pg`.)* Texto de 05/08: MariaDB 10.11, Prisma como ORM no Node (schema em `backend-node/prisma/schema.prisma`, 56 models segundo `00-INVENTARIO.md:43`). Deploy via Docker Compose com três serviços: `rastor-db` (MariaDB), `rastor-api` (Node na porta 3000, exposta só internamente) e `rastor-web` (nginx alpine servindo o build React e fazendo proxy `/api` para a API), conforme `docker-compose.yml:8`, `:31`, `:61`. O container web escuta HTTP em `127.0.0.1:8080` do host; o SSL termina no nginx do host (`docker-compose.yml:71`). Detalhes de topologia real (Mikrotik, reverse proxy `webserver-chr5`, certbot) em `memory/SESSAO.md` e `09-INFRAESTRUTURA-DEPLOY.md`.
+*(Corrigido em 16/09/2026: banco de produção é PostgreSQL 16 — `schema.postgres.prisma`, 81 models — com MariaDB como plano de volta; o compose tem quatro serviços, incluindo `rastor-pg`.)* Texto de 05/08: MariaDB 10.11, Prisma como ORM no Node (schema em `backend-node/prisma/schema.prisma`, 56 models segundo `00-INVENTARIO.md:43`). Deploy via Docker Compose com três serviços: `rastor-db` (MariaDB), `rastor-api` (Node na porta 3000, exposta só internamente) e `rastor-web` (nginx alpine servindo o build React e fazendo proxy `/api` para a API), conforme `docker-compose.yml:8`, `:31`, `:61`. O container web escuta HTTP em `127.0.0.1:8080` do host; o SSL termina no nginx do host (`docker-compose.yml:71`). Detalhes de topologia real (Mikrotik, reverse proxy `webserver-chr5`, certbot) em `memory/arquivo/SESSAO-ate-2026-09-16.md` e `09-INFRAESTRUTURA-DEPLOY.md`.
 
 ## Multi-tenant
 
