@@ -34,7 +34,7 @@
  */
 
 import { prisma } from '../../config/database.js'
-import { maybeEncrypt } from '../../core/crypto.js'
+import { maybeDecrypt, maybeEncrypt } from '../../core/crypto.js'
 import { env } from '../../config/env.js'
 import { errors } from '../../core/response.js'
 import { urlDeWebhookDeCobranca } from '../../core/url-publica.js'
@@ -128,7 +128,27 @@ function valoresAbertos(
   for (const c of declarados) {
     if (c.segredo) continue
     const v = linha?.[c.campo]
-    if (typeof v === 'string' && v.trim()) abertos[c.campo] = v.trim()
+    if (typeof v !== 'string' || !v.trim()) continue
+
+    // DECIFRA antes de mostrar, e isto nao e detalhe de formatacao.
+    //
+    // `gravarCredencialDeCobranca` cifra por COLUNA (`ENCRYPTED_FIELDS`), e nao
+    // por "e segredo?": `api_key` entra cifrada mesmo sendo `segredo: false`.
+    // Sem decifrar aqui, o Client ID da Cora aparecia na tela como
+    // `ENC:QmObT3+r//uhpiVcQ6WCIed3MwE+/eF...` — visto em 16/09/2026, na
+    // primeira empresa a ter a credencial gravada.
+    //
+    // O estrago nao e so feio. Este campo e declarado aberto EXATAMENTE para
+    // o operador conferir contra o painel do banco antes de emitir, e um
+    // texto cifrado nao se confere contra nada: quem visse aquilo concluiria
+    // que a credencial foi gravada errada e a regravaria, ou pior, copiaria o
+    // `ENC:...` de volta para o campo achando que era o valor.
+    //
+    // So alcanca campo NAO-segredo: o `continue` acima ja barrou os demais, e
+    // segredo continua saindo como `<campo>_definido: true`. `maybeDecrypt`
+    // devolve o proprio texto quando ele nao tem o prefixo, entao credencial
+    // antiga gravada em claro segue funcionando.
+    abertos[c.campo] = maybeDecrypt(v.trim(), env.APP_KEY).trim()
   }
   return abertos
 }
