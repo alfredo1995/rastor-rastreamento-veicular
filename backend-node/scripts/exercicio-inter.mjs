@@ -59,13 +59,26 @@
  * procurado pelo CPF antes de criado, e fatura com `provider_id` nao e
  * reemitida.
  *
- * Uso, DE DENTRO do container da api:
- *   docker exec rastor-api node /app/exercicio-inter.mjs
- *   docker exec rastor-api node /app/exercicio-inter.mjs --so-conexao
- *   docker exec rastor-api node /app/exercicio-inter.mjs --webhook
- *   docker exec rastor-api node /app/exercicio-inter.mjs --pagar
- *   docker exec rastor-api node /app/exercicio-inter.mjs --callbacks
- *   docker exec rastor-api node /app/exercicio-inter.mjs --cancelar
+ * Uso. Os scripts NAO viajam na imagem (ela so leva dist/, prisma/ e
+ * node_modules/), entao primeiro eles entram — e em `/app/scripts`, e nao em
+ * `/app`: os imports sao relativos (`../dist`, `../prisma`) e precisam de um
+ * irmao. Da VPS:
+ *
+ *   docker cp /opt/rastor/backend-node/scripts/. rastor-api:/app/scripts
+ *
+ * A BARRA-PONTO no fim nao e detalhe: sem ela o `docker cp` copia a PASTA
+ * para dentro do destino quando ele ja existe, criando `/app/scripts/scripts`.
+ * O primeiro envio funciona, o segundo nao substitui nada — e o script velho
+ * continua rodando com cara de novo. Medido em 16/09/2026: a correcao do
+ * endereco do pagador foi enviada, o exercicio rodou, e nada mudou.
+ *
+ * Depois, com BASE_TENANT dito em voz alta:
+ *   docker exec rastor-api node /app/scripts/exercicio-inter.mjs
+ *   docker exec rastor-api node /app/scripts/exercicio-inter.mjs --so-conexao
+ *   docker exec rastor-api node /app/scripts/exercicio-inter.mjs --webhook
+ *   docker exec rastor-api node /app/scripts/exercicio-inter.mjs --pagar
+ *   docker exec rastor-api node /app/scripts/exercicio-inter.mjs --callbacks
+ *   docker exec rastor-api node /app/scripts/exercicio-inter.mjs --cancelar
  */
 
 import { encode } from '../dist/core/jwt.js'
@@ -91,7 +104,7 @@ if (!Number.isInteger(TENANT)) {
   console.error('')
   console.error('  Diga a empresa. Este script EMITE COBRANCA de verdade:')
   console.error('')
-  console.error('    BASE_TENANT=62 node /app/exercicio-inter.mjs')
+  console.error('    BASE_TENANT=62 node /app/scripts/exercicio-inter.mjs')
   console.error('')
   console.error('  Ela precisa estar marcada como sandbox em tenants.ambiente,')
   console.error('  e a credencial do Inter precisa apontar para o sandbox.')
@@ -252,7 +265,7 @@ async function exigirSandboxDoInter() {
     ])
   }
 
-  console.log(`sandbox confirmado: ${cfg.baseUrl || 'https://cdpj-sandbox.partners.uatinter.co'}`)
+  console.log(`credencial de sandbox confirmada: ${cfg.baseUrl || 'https://cdpj-sandbox.partners.uatinter.co'}`)
   return cfg
 }
 
@@ -276,6 +289,77 @@ async function testarConexao() {
 }
 
 /** 2. O pagador ficticio, criado pela API. */
+/**
+ * Os campos do endereco que o BOLETO carrega.
+ *
+ * Nao e a lista do cadastro: e a lista do documento. Um boleto sai com o
+ * endereco do sacado impresso, e e por ele que a cobranca se prova dirigida a
+ * alguem.
+ */
+const ENDERECO_DO_BOLETO = ['endereco', 'numero_endereco', 'bairro', 'cidade', 'estado', 'cep']
+
+/**
+ * Cliente ficticio que ja existe tambem precisa estar COMPLETO.
+ *
+ * ─── O defeito que isto conserta, achado em 16/09/2026 ───────────────
+ *
+ * A primeira versao deste passo mandava `numero: '100'` no `POST /clients`. O
+ * `createSchema` declara **`numero_endereco`**, e `z.object` REMOVE chave
+ * desconhecida em vez de recusar: resposta 200, campo descartado em silencio.
+ * O cliente nascia sem NUMERO, e o boleto saia com um logradouro que nao
+ * identifica imovel nenhum — a v6.8.50 replantada dentro do exercicio.
+ *
+ * Medido na empresa 62: o pagador do exercicio da Cora, criado em 16/09, esta
+ * com `numero_endereco` VAZIO ate hoje, e o boleto emitido contra ele tambem.
+ *
+ * Corrigir so o `POST` nao bastaria: o script e idempotente, entao o cliente
+ * que ja existe nunca mais passaria pela criacao — o defeito ficaria congelado
+ * exatamente onde ele ja aconteceu. Por isso a garantia e sobre o ESTADO, e
+ * nao sobre o ato: existir com o endereco pela metade tambem e recusado, e
+ * reparado.
+ */
+async function completarEndereco(id, cadastro) {
+  const atual = await prisma.clients.findFirst({
+    where: { id: BigInt(id) },
+    select: { endereco: true, numero_endereco: true, bairro: true, cidade: true, estado: true, cep: true },
+  })
+  const faltando = ENDERECO_DO_BOLETO.filter((c) => !String(atual?.[c] ?? '').trim())
+  if (faltando.length === 0) return true
+
+  // Pela API, e nao por SQL: o que se prova aqui e a PORTA.
+  const r = await chamar('PUT', `/clients/${id}`, cadastro)
+  if (r.status >= 300) {
+    return registrar('completar endereco do pagador', false,
+      `faltava ${faltando.join(', ')} e o PUT falhou: HTTP ${r.status} ${r.json?.message ?? ''}`)
+  }
+  return registrar('completar endereco do pagador', true, `preenchido: ${faltando.join(', ')}`)
+}
+
+/** O cadastro do pagador, num lugar so: a criacao e o reparo mandam o MESMO corpo. */
+function cadastroDoPagador(cpf) {
+  return {
+    nome: PAGADOR.nome,
+    cpf_cnpj: cpf,
+    // E-mail em dominio reservado (RFC 2606): nao existe e nunca vai existir,
+    // entao mensagem que escape por engano nao chega em ninguem.
+    email: 'exercicio-inter@example.invalid',
+    whatsapp: '18999990002',
+    // O Inter exige endereco COMPLETO do pagador e recusa com 400 generico
+    // quando falta qualquer parte — entao vao todos preenchidos.
+    cep: '19010000',
+    endereco: 'RUA DOS EXERCICIOS',
+    // `numero_endereco`, e nao `numero`: o schema declara este nome, e
+    // `z.object` descarta chave desconhecida EM SILENCIO (200, campo perdido).
+    numero_endereco: '100',
+    bairro: 'CENTRO',
+    cidade: PAGADOR.cidade,
+    estado: PAGADOR.estado,
+    tipo_cadastro: 'ficticio',
+    forma_pagamento: 'boleto',
+    periodicidade: 'mensal',
+  }
+}
+
 async function garantirCliente() {
   const cpf = cpfComDigitos(PAGADOR.base9)
 
@@ -291,28 +375,11 @@ async function garantirCliente() {
   const existente = achados?.[0]
   if (existente) {
     registrar('cliente ficticio', true, `ja existia (id ${existente.id}, CPF ${cpf})`)
+    await completarEndereco(Number(existente.id), cadastroDoPagador(cpf))
     return Number(existente.id)
   }
 
-  const r = await post('/clients', {
-    nome: PAGADOR.nome,
-    cpf_cnpj: cpf,
-    // E-mail em dominio reservado (RFC 2606): nao existe e nunca vai existir,
-    // entao mensagem que escape por engano nao chega em ninguem.
-    email: 'exercicio-inter@example.invalid',
-    whatsapp: '18999990002',
-    // O Inter exige endereco COMPLETO do pagador e recusa com 400 generico
-    // quando falta qualquer parte — entao vao todos preenchidos.
-    cep: '19010000',
-    endereco: 'RUA DOS EXERCICIOS',
-    numero: '100',
-    bairro: 'CENTRO',
-    cidade: PAGADOR.cidade,
-    estado: PAGADOR.estado,
-    tipo_cadastro: 'ficticio',
-    forma_pagamento: 'boleto',
-    periodicidade: 'mensal',
-  })
+  const r = await post('/clients', cadastroDoPagador(cpf))
   if (r.status >= 300) {
     registrar('cliente ficticio', false, `HTTP ${r.status} ${r.json?.message ?? JSON.stringify(r.json).slice(0, 200)}`)
     return null
