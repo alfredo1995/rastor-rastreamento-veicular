@@ -61,12 +61,31 @@ Webhook no painel deles e OPCIONAL desde 11/09: cada cobranca leva
 
 **Nao pede certificado.** O `.p12` da documentacao e da API Pix, que e outra.
 
-## Banco Inter — depende de conta PJ
+## Banco Inter — depende de conta PJ, e isso foi MEDIDO em 16/09/2026
+
+**A conta que existe hoje e PESSOA FISICA, e nela o caminho abaixo nao existe.**
+O Internet Banking foi aberto e percorrido nesse dia: o menu e Inicio / Conta
+Digital / Transacoes / Cartoes / Investir / Inter Shop, e **nao ha "Solucoes
+para sua empresa" nem area de integracao** — a API Banking e produto de PJ.
+Nao adianta procurar noutro menu: nao esta escondido, nao esta la.
+
+O login tambem nao tem senha: e QR Code lido pelo Super App. Nao ha "mandar
+token para o celular" — o celular E o segundo fator, e so o dono entra.
+
+Duas vezes nesse dia a resposta "tenho a credencial" se referia, sem querer, a
+credencial da CORA: os dois `.zip` em Downloads (`cert_key_cora_stage` e
+`cert_key_cora_production`) tem emissor `O=CoraBank`. **Conferir o emissor do
+certificado antes de gastar o dia** resolve em dez segundos:
+
+    openssl x509 -in certificate.pem -noout -issuer
+
+Quando a conta PJ existir:
 
     Internet Banking PJ > Solucoes para sua empresa > Nova Integracao (API)
-    escopo de cobranca (boleto e PIX)
-    guardar client_id e client_secret
+    escopo de cobranca: boleto-cobranca.read E boleto-cobranca.write
+    guardar client_id e client_secret (o SECRET aparece UMA vez)
     baixar certificado (.crt) e chave privada (.key), em PEM
+    ambiente SANDBOX: https://cdpj-sandbox.partners.uatinter.co
 
 Os quatro campos sao colados como TEXTO (o conteudo inteiro do PEM, do
 `-----BEGIN` ao `-----END`); arquivo nao sobe. Sandbox existe

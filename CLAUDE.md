@@ -441,6 +441,116 @@ exercitariam a mesma tela tres vezes.
 
 ## Historico de Versoes
 
+### v6.8.53 (2026-09-16) - O Inter fica pronto, e o que falta nao e codigo
+
+Pedido: implementar e homologar o Banco Inter. A primeira metade foi feita
+inteira; a segunda parou num impedimento que **foi medido, e nao deduzido**.
+
+**A REVISAO VEIO ANTES DA API, PELA LICAO QUE A CORA TINHA DADO HORAS ANTES**
+
+A primeira emissao real da Cora, na mesma manha, respondeu `HTTP 400 —
+Idempotency-Key must be a valid UUID`: **nenhuma cobranca pela Cora jamais
+poderia ter sido emitida**, e os 23 testes seguiam verdes o tempo todo. Por
+isso o adaptador do Inter foi lido inteiro ANTES de encostar na credencial —
+e tinha tres defeitos da mesma familia.
+
+**1. A CONTA CORRENTE ERA UM CAMPO QUE NENHUMA TELA PODIA PREENCHER**
+
+- `carregarConfigInter` le `integ.usuario` desde 23/08 e manda em
+  `x-conta-corrente`. So que `usuario` nunca esteve em `registro.credenciais`,
+  e `gravarCredencialDeCobranca` **recusa pelo nome** todo campo fora daquela
+  lista. Aplicacao do Inter com acesso a mais de uma conta recusa TODA
+  requisicao sem o cabecalho — e a recusa fala de conta, nao de credencial.
+- **Terceiro caso da mesma forma**: o `url` da Cora e do Inter (15/09) e o
+  numero do endereco da empresa (v6.8.50). A tela parece completa porque
+  mostra varios campos, entao ninguem procura o que falta.
+- A guarda nova pergunta ao **schema** quais colunas existem, ao
+  **carregador** quais ele le, e ao **registro** quais a tela pede. Lista
+  escrita no teste seria a terceira copia, e copia contra copia concorda
+  quando as duas esquecem o mesmo campo.
+
+**2. A EMISSAO NAO ESPERAVA O BOLETO FICAR REGISTRADO**
+
+- A documentacao do Inter diz que a inclusao e **assincrona**: o POST devolve
+  so o `codigoSolicitacao`, e linha digitavel e copia-e-cola so existem depois
+  do registro. O adaptador consultava UMA vez, imediatamente — o resultado
+  quase certo e `EM_PROCESSAMENTO`, **sem nada que o cliente possa pagar**. E
+  `emitir()` manda e-mail e WhatsApp na sequencia.
+- Espera ate ~8s em pausas crescentes e **nunca falha no fim**: a cobranca ja
+  existe no banco desde o POST, e recusar deixaria boleto orfao — a cobranca
+  v3 do Inter **nao tem chave de idempotencia**, entao a reemissao criaria um
+  segundo boleto vivo.
+- **A espera deixou a suite em 25 segundos** (19 testes dormindo 8s cada), e
+  suite lenta e o que leva alguem a zerar a constante de PRODUCAO. As pausas
+  viraram injetaveis, com teste cobrando que o padrao continue real. Voltou a
+  1,8s com 32 testes.
+
+**3. O WEBHOOK NAO TINHA COMO SER CADASTRADO**
+
+- O Inter e o **unico dos cinco sem painel de webhook**: so
+  `PUT /cobranca/v3/cobrancas/webhook`, e **um por conta** — registrar
+  SUBSTITUI o anterior sem aviso. Quem nao chamar fica sem aviso para sempre:
+  o cliente paga, a fatura segue pendente e a regua persegue quem ja pagou.
+- Entrou `registrarWebhook?` na porta, a rota `POST /cobrancas/gateway/webhook`
+  e o botao na tela. **A URL nao vem do corpo**: e montada com `APP_URL` e o id
+  da empresa da sessao — aceita-la de fora deixaria apontar o aviso para o id
+  de OUTRA empresa, e a notificacao chegaria no tenant errado, em silencio.
+- `estadoDoWebhook` tambem entrou, com **404 valendo "conta muda"** e nao
+  falha: trata-lo como erro deixaria o vigia sem acusar o unico caso que ele
+  existe para acusar.
+
+**O QUE O PROPRIO EXERCICIO ACHOU, ANTES DE QUALQUER CREDENCIAL**
+
+- **O pagador ficticio nascia sem numero de endereco.** O roteiro mandava
+  `numero` e o schema declara `numero_endereco`; `z.object` descarta chave
+  desconhecida em silencio, com resposta 200. Medido: o cliente 6 da empresa
+  62 estava assim desde 16/09, e **o boleto da Cora saiu com um logradouro que
+  nao identifica imovel nenhum** — a v6.8.50 replantada dentro do roteiro que
+  existe para provar que a cobranca funciona. Corrigido, reparado em producao
+  e fechado com guarda que consulta o `.shape` do proprio schema.
+- **O comando documentado nos dois roteiros apontava para um caminho
+  inexistente**, e o `docker cp` sem barra-ponto **aninha a pasta**: o primeiro
+  envio funciona e o segundo nao substitui nada. Aconteceu no meio do
+  trabalho — a correcao foi enviada, o exercicio rodou, e o passo novo
+  simplesmente nao apareceu, com todos os outros passos OK.
+- **O guarda de portabilidade pegou um defeito de 16/09 na hora certa:**
+  `.manifesto` nao tinha o delta `2026-09-16-empresa-62-e-sandbox.sql`, e o
+  `deploy.sh` usa esse arquivo para APAGAR delta orfao do servidor. O deploy
+  que eu ia rodar em seguida teria apagado um delta valido.
+
+**O IMPEDIMENTO, MEDIDO NO NAVEGADOR**
+
+Internet Banking aberto e percorrido com o dono: **a conta e PESSOA FISICA**.
+O menu e Inicio / Conta Digital / Transacoes / Cartoes / Investir / Inter
+Shop, e **nao existe "Solucoes para sua empresa" nem area de integracao** — a
+API Banking e produto de PJ. Nao ha de onde tirar client_id, client_secret,
+certificado e chave.
+
+Duas armadilhas do dia, anotadas para a proxima tentativa: os dois `.zip` de
+certificado em Downloads eram da **Cora** (`openssl x509 -noout -issuer`
+responde em dez segundos), e o login do Inter e **QR Code lido pelo Super
+App** — nao ha senha e nao ha "token para o celular".
+
+**`exercitado` segue `false`, e e exatamente para isto que o campo existe.**
+O roteiro `scripts/exercicio-inter.mjs` esta pronto, com as duas travas
+exercitadas contra producao, e mede o que a documentacao nao responde: o tempo
+de cada emissao, o `valorNominal` lido de volta (reais decimais aqui, centavos
+inteiros na Cora e na Efi) e, com `--callbacks`, o corpo REAL do aviso. Com
+`--pagar`, o sandbox liquida a cobranca e fecha a volta inteira.
+
+**VERIFICACAO**
+
+- `tsc --noEmit` limpo. Lint **0 erros, 203 avisos — no teto, sem subir o
+  teto**: os 3 avisos que eu acrescentei sairam extraindo funcao.
+- 17 arquivos, 211 testes verdes nas suites tocadas. Inter: 32 testes (19
+  antigos + 13 novos). Toda guarda nova exercitada contra o defeito
+  replantado: conta corrente 3/5 reprovam, espera do registro 3/7, endereco do
+  pagador 3/5 — e os que continuam passando sao os da colheita, que provam que
+  o detector enxerga.
+- VPS conferida ANTES de publicar: os 420 `.ts` batiam byte a byte com o HEAD.
+  Publicado e conferido no ar — health 200, rota nova respondendo 401 (rota
+  inexistente responde 404), bundle novo servido, vizinhos intactos.
+
 ### v6.8.52 (2026-09-14) - Os modulos existem, e o cadastro nao dizia onde
 
 Pergunta do dono: **onde se habilitam os Modulos e Servicos adicionais?** A
