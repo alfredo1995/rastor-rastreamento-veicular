@@ -58,17 +58,6 @@ export interface ConfigEfi {
 export class EfiCliente {
   constructor(private readonly cfg: ConfigEfi) {}
 
-  /**
-   * De qual empresa e esta credencial.
-   *
-   * O adaptador precisa disto para montar o endereco de webhook, que carrega o
-   * id do tenant. Sai daqui, e nao de um parametro novo em `criarCobranca`:
-   * quem sabe de quem e a credencial e quem a carregou.
-   */
-  get tenantId(): bigint {
-    return this.cfg.tenantId
-  }
-
   private get base(): string {
     if (this.cfg.baseUrl) return this.cfg.baseUrl.replace(/\/+$/, '')
     return this.cfg.homologacao ? BASE_HOMOLOGACAO : BASE_PRODUCAO
