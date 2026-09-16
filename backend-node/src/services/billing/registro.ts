@@ -282,13 +282,23 @@ export const GATEWAYS: GatewayDoRegistro[] = [
      *
      * ─── O que continua SEM exercicio ────────────────────────────────
      *
-     * Em producao, PAGAMENTO e WEBHOOK. E ha um detalhe operacional que nao
-     * se resolve sozinho: **o webhook esta registrado so no STAGE**. Trocar
-     * uma empresa para a credencial de producao NAO leva o endpoint junto —
-     * `POST /endpoints/` e por ambiente. Sem registrar la, o cliente paga, o
-     * RASTOR nao fica sabendo, e a regua persegue quem ja pagou. Antes de
-     * ligar producao para valer, registre o endpoint e confira com
-     * `estadoDoWebhook`.
+     * Em producao, o PAGAMENTO — e so ele. O webhook JA esta registrado nos
+     * DOIS ambientes (`estadoDoWebhook` responde `ativo: true` em cada um),
+     * porque `POST /endpoints/` vale por ambiente e trocar a credencial NAO
+     * leva o endpoint junto. Faltava o de producao ate 16/09/2026.
+     *
+     * ─── A armadilha que sobra, e que nenhum codigo resolve ──────────
+     *
+     * Os dois endpoints apontam para `.../cobranca/cora/62` — **o id da
+     * empresa vai na URL**. A 62 e a empresa de TESTE, e era a unica com Cora
+     * configurada quando isto foi registrado.
+     *
+     * No dia em que a credencial de producao for para OUTRA empresa, o
+     * endpoint de producao tem de ser refeito com o id dela. Sem isso a
+     * notificacao chega no tenant errado, o tratador monta o adaptador com a
+     * credencial da 62 e consulta uma cobranca que nao e dela — nao acha, nao
+     * atualiza nada, e o pagamento fica sem baixa. Falha silenciosa, que e a
+     * unica que a regua transforma em cobranca de quem ja pagou.
      */
     exercitado: true,
     // Carne de ate 24 parcelas (`POST /v2/invoices/installments`) — era o que
@@ -318,8 +328,9 @@ export const GATEWAYS: GatewayDoRegistro[] = [
       'Exercitado em 16/09/2026. STAGE: boleto emitido, pago, e a baixa '+
       'automática provada com a Cora chamando o painel. PRODUÇÃO: emissão '+
       'com boleto E PIX, e cancelamento — pagamento e webhook ainda não. '+
-      'ATENÇÃO: o webhook é registrado POR AMBIENTE; o de produção ainda '+
-      'não existe, e sem ele o pagamento não dá baixa sozinho. O PIX exige '+
+      'O webhook está registrado nos DOIS ambientes, apontando para a '+
+      'empresa 62 — se a credencial de produção for para outra empresa, o '+
+      'endpoint precisa ser refeito com o id dela. O PIX exige '+
       'uma chave Pix na conta, e o certificado vale 1 ano sem renovar no lugar.',
     montar: criarAdaptadorCora,
   },
