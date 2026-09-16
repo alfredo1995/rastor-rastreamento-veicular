@@ -168,55 +168,11 @@ export const GATEWAYS: GatewayDoRegistro[] = [
     chave: 'efi',
     nome: 'Efí Bank',
     implementado: true,
-    /**
-     * Exercitado em HOMOLOGACAO, em 16/09/2026 — 11/11 passos.
-     *
-     *   conexao ....... `POST /v1/authorize` em 447 ms
-     *   emissao ....... boleto 45022877, com linha digitavel e PDF
-     *   consulta ...... leu de volta o que acabou de nascer
-     *   carne ......... 12 parcelas criadas, **1** emitida no gateway
-     *   cancelamento .. duas cobrancas baixadas
-     *
-     * ─── O que este percurso achou, e nao era da Efi ──────────────────
-     *
-     * A primeira emissao real falhou com `HTTP 0 - headers timeout after
-     * 10000`. A Efi leva **~16 s** para responder a emissao (16.391 ms
-     * medidos), e `httpRequest` tinha `headersTimeout` FIXO em 10 s — o
-     * `timeoutSec` do chamador so alcancava o corpo. Toda emissao morria ali,
-     * com a cobranca JA CRIADA do outro lado: boleto orfao, sem `provider_id`
-     * deste lado.
-     *
-     * E a Efi nunca avisaria pagamento nenhum: a notificacao dela e POR
-     * COBRANCA (`metadata.notification_url`) e o adaptador mandava so o
-     * `custom_id`. Nao ha campo no painel que supra isso.
-     *
-     * ─── Os nomes de campo, conferidos contra a resposta real ─────────
-     *
-     * `charge_id`, `barcode`, `link`, `billet_link`, `pdf.charge`, `expire_at`,
-     * `status`, `total` e `payment` sao exatamente os que o adaptador le. Era
-     * a pergunta aberta desde 23/08, e a resposta e: estao certos.
-     *
-     * ─── O CARNE do adaptador e inalcancavel, e isso esta certo ───────
-     *
-     * `POST /v1/carnet` nunca e chamado: ele exige `pedido.parcelas > 1`, e
-     * `emitir()` — o unico caminho de producao — nao passa esse campo. O carne
-     * do RASTOR e feito no servico (N faturas locais, so a primeira ao
-     * gateway), e o exercicio confirmou: 12 criadas, 1 emitida. A pergunta
-     * "a Efi emite todas de uma vez?" ficou sem objeto.
-     *
-     * ─── O que NAO foi exercitado ─────────────────────────────────────
-     *
-     * O PIX, e a causa esta MEDIDA na conta: **zero chaves Pix cadastradas**.
-     * Sem chave, o boleto sai sem QR Code — o mesmo que a Cora fez em stage, e
-     * pelo mesmo motivo. Nao e defeito do adaptador, e o roteiro trata a
-     * ausencia como FALHA em vez de relatar OK.
-     *
-     * Tambem nao: o PAGAMENTO (e portanto o webhook de verdade), o cartao
-     * (que o adaptador recusa de proposito — o token so nasce no navegador) e
-     * a PRODUCAO. Por isso `pagoEm` segue `null` na consulta: nenhuma cobranca
-     * paga foi observada, e inventar o nome do campo produziria data errada.
-     */
-    exercitado: true,
+    // Escrito contra a documentacao e testado sobre cliente falso (26 testes),
+    // mas NUNCA falou com a API de verdade — nao havia conta em 23/08/2026.
+    // A traducao esta provada; os nomes de campo, nao. Ver o comentario de
+    // `exercitado` acima e o cabecalho de `efi/efi.adaptador.ts`.
+    exercitado: false,
     // O mais completo depois do Asaas: boleto que ja nasce com QR Code PIX
     // embutido, alem de cartao, carne (`/v1/carnet`) e assinatura.
     capacidades: {
@@ -232,15 +188,7 @@ export const GATEWAYS: GatewayDoRegistro[] = [
     // (cobrancas.api.efipay.com.br) autentica so por Client_Id/Client_Secret,
     // e o boleto dela ja sai com QR Code PIX. A homologacao
     // (cobrancas-h.api.efipay.com.br) abre sozinha ao criar a aplicacao.
-    observacao:
-      'Exercitado em HOMOLOGAÇÃO em 16/09/2026: boleto emitido com linha ' +
-      'digitável e PDF, consulta, carnê (12 parcelas criadas, 1 emitida) e ' +
-      'cancelamento — 11/11 passos. O PIX NÃO saiu, e a causa está medida na ' +
-      'conta: nenhuma chave Pix cadastrada; sem ela o boleto vai sem QR Code. ' +
-      'Pagamento, webhook real e PRODUÇÃO ainda não foram exercitados. ' +
-      'Atenção: a emissão da Efí leva ~16s para responder — quem for mexer em ' +
-      'timeout precisa saber disso. E a API de Cobranças NÃO pede certificado: ' +
-      'o P12 é da API Pix, que é outra.',
+    observacao: 'Adaptador escrito, ainda não exercitado contra a API real. Emita uma cobrança em homologação (URL com "-h") antes de usar em produção.',
     montar: criarAdaptadorEfi,
   },
   {

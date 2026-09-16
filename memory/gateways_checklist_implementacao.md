@@ -4,63 +4,6 @@ Companheiro de `memory/gateways_de_cobranca_pesquisa_api.md` (a pesquisa) e de
 `services/billing/porta.ts` (o contrato). Este arquivo e o **como fazer**, na
 ordem, medido contra o unico adaptador que existe e roda: o do Asaas.
 
-## Efi: EXERCITADA em HOMOLOGACAO em 16/09/2026 — 11/11 passos
-
-    conexao ....... POST /v1/authorize em 447 ms
-    emissao ....... boleto 45022877, linha digitavel e PDF
-    consulta ...... leu de volta o que acabou de nascer
-    carne ......... 12 parcelas criadas, 1 emitida no gateway
-    cancelamento .. duas cobrancas baixadas
-
-### O caminho ate a credencial (vale para qualquer CPF)
-
-A conta era **Efi Para voce** (PF) e nao tinha area de API. A API de cobrancas
-exige a modalidade **Efi Pro** — que existe para PESSOA FISICA, e nao pede
-CNPJ. O upgrade e gratuito, na MESMA conta, sem perda de dado, e
-**irreversivel** (nao da para voltar a "Para voce"). Ele pede o tipo de
-negocio, e o passo final e a **assinatura eletronica** do titular.
-
-Depois: API > Aplicacoes > Criar aplicacao > escopo **Emissao de cobrancas**.
-Cada aplicacao nasce com DOIS pares — producao e homologacao. O aviso de
-"certificado ativo" na tela e so para **API Pagamentos e API Pix**; a de
-Cobrancas autentica so pelo par, como o adaptador ja dizia.
-
-### Os tres defeitos que este percurso achou
-
-1. **A Efi nunca avisaria um pagamento.** A notificacao dela e POR COBRANCA
-   (`metadata.notification_url`) e o adaptador mandava so `custom_id`. Mesmo
-   defeito do Mercado Pago ate 11/09. Corrigido nos TRES caminhos (avulsa,
-   carne, assinatura).
-2. **`headersTimeout` estava FIXO em 10 s** em `http-client.ts`, e o
-   `timeoutSec` do chamador so alcancava o corpo. **A emissao da Efi leva ~16
-   s** (16.391 ms medidos; com `notification_url`, 17.031 — ou seja, e ela, e
-   nao o campo). Toda emissao morria nos 10 s com a cobranca JA CRIADA do
-   outro lado. E o `timeoutSegundos: 90` que a Cora passa no carne nunca valeu
-   um segundo.
-3. **O carne do adaptador e inalcancavel.** `POST /v1/carnet` exige
-   `pedido.parcelas > 1` e `emitir()` — o unico caminho de producao — nunca
-   passa esse campo. O carne do RASTOR e feito no servico. Isso **aposenta** a
-   pergunta aberta de 23/08 ("a Efi emite todas as parcelas de uma vez?"): nao
-   chamamos aquele endpoint. Vale igual para `/v2/invoices/installments` da
-   Cora.
-
-### Perguntas abertas de 23/08, respondidas
-
-- `charge_id`, `barcode`, `pdf.charge`, `link`, `billet_link`, `expire_at`,
-  `status`, `total`, `payment` — **conferidos contra a resposta real, todos
-  certos**.
-- `qrcode_image` vem como data URI? **Continua sem resposta**: o PIX nao saiu.
-
-### O que NAO foi exercitado, e por que
-
-- **PIX.** Medido no painel: **zero chaves Pix cadastradas**. Sem chave o
-  boleto sai sem QR Code — o mesmo que a Cora em stage, e pela mesma razao.
-  Nao e defeito do adaptador.
-- **Pagamento e webhook de verdade**, **cartao** (o adaptador recusa: o token
-  so nasce no navegador) e **PRODUCAO**.
-
----
-
 ## Banco Inter: PREPARADO em 16/09/2026 — falta a CONTA, e so ela
 
 O adaptador foi revisado inteiro antes de encostar na API, pela licao que a

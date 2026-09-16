@@ -40,36 +40,24 @@ import { httpRequest } from './http-client.js'
 
 let servidor: Server | null = null
 
-/**
- * Sobe um servidor que SEGURA a resposta pelo tempo pedido.
- *
- * O servidor e montado numa variavel LOCAL e so entao guardado na de modulo:
- * atribuir antes do `await` e o que o `require-atomic-updates` acusa, e com
- * razao — duas chamadas concorrentes deixariam um servidor sem quem o feche,
- * e a porta ficaria presa ate o processo morrer.
- */
+/** Sobe um servidor que SEGURA a resposta pelo tempo pedido. */
 async function servidorLento(atrasoMs: number): Promise<string> {
   await fechar()
-  const novo = createServer((_req, res) => {
+  servidor = createServer((_req, res) => {
     setTimeout(() => {
       res.writeHead(200, { 'content-type': 'application/json' })
       res.end(JSON.stringify({ ok: true }))
     }, atrasoMs)
   })
-  await new Promise<void>((r) => novo.listen(0, '127.0.0.1', r))
-  servidor = novo
-  const porta = (novo.address() as { port: number }).port
+  await new Promise<void>((r) => servidor!.listen(0, '127.0.0.1', r))
+  const porta = (servidor!.address() as { port: number }).port
   return `http://127.0.0.1:${porta}/`
 }
 
 async function fechar(): Promise<void> {
-  // Solta a referencia ANTES de esperar o fechamento: zerar depois do `await`
-  // e o que o `require-atomic-updates` acusa, porque o valor lido pode ja nao
-  // ser o atual quando a atribuicao acontece.
-  const atual = servidor
+  if (!servidor) return
+  await new Promise<void>((r) => servidor!.close(() => r()))
   servidor = null
-  if (!atual) return
-  await new Promise<void>((r) => atual.close(() => r()))
 }
 
 afterAll(fechar)
