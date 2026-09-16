@@ -258,10 +258,37 @@ export const GATEWAYS: GatewayDoRegistro[] = [
      * pela Cora jamais poderia ter sido emitida, e os 23 testes seguiam
      * verdes porque cliente falso aceita qualquer string em cabecalho.
      *
-     * O que NAO foi exercitado, e por isso a `observacao` continua existindo:
-     * producao (isto foi stage) e o PIX — que NAO e limitacao do adaptador:
-     * a documentacao da Cora diz que sem chave Pix cadastrada na conta o QR
-     * Code simplesmente nao e gerado, e a API devolve `pix: { emv: null }`.
+     * ─── E a PRODUCAO, no mesmo dia ──────────────────────────────────
+     *
+     * Emissao e cancelamento tambem foram exercitados em PRODUCAO, com o
+     * cliente ficticio e uma cobranca de R$ 5,01 cancelada em seguida. Foi
+     * ali que o PIX apareceu:
+     *
+     *     linha digitavel .. sim
+     *     copia-e-cola ..... 179 chars, `00020101021226810014br.gov.bcb.pix...`
+     *
+     * O PIX nao saia em STAGE, e **nao era limitacao do adaptador**: a
+     * documentacao da Cora diz que sem chave Pix cadastrada na conta o QR
+     * Code nao e gerado, e a API devolve `pix: { emv: null }`. A conta de
+     * stage e OUTRA conta (a tela de teste publica um CPF; a empresa e CNPJ),
+     * entao a chave registrada na conta real nao valia la. Com a chave, o
+     * mesmo codigo devolveu boleto E PIX na mesma cobranca — zero linha
+     * mudou.
+     *
+     * Testado no caminho e descartado: mandar `payment_forms: ['PIX']`
+     * sozinho, como a pagina "Emissao de QR code Pix" sugere. A Cora responde
+     * **422 Bank slip not registered in CIP**. O par `['BANK_SLIP','PIX']`
+     * que o adaptador manda esta certo.
+     *
+     * ─── O que continua SEM exercicio ────────────────────────────────
+     *
+     * Em producao, PAGAMENTO e WEBHOOK. E ha um detalhe operacional que nao
+     * se resolve sozinho: **o webhook esta registrado so no STAGE**. Trocar
+     * uma empresa para a credencial de producao NAO leva o endpoint junto —
+     * `POST /endpoints/` e por ambiente. Sem registrar la, o cliente paga, o
+     * RASTOR nao fica sabendo, e a regua persegue quem ja pagou. Antes de
+     * ligar producao para valer, registre o endpoint e confira com
+     * `estadoDoWebhook`.
      */
     exercitado: true,
     // Carne de ate 24 parcelas (`POST /v2/invoices/installments`) — era o que
@@ -288,11 +315,12 @@ export const GATEWAYS: GatewayDoRegistro[] = [
     // (R$ 10,01 = 1001), e o webhook chega SEM CORPO, so com cabecalhos, o que
     // obriga a consultar a fatura para saber quanto entrou.
     observacao:
-      'Exercitado em STAGE (16/09/2026): boleto emitido, pago e a baixa '+
-      'automática provada com a Cora chamando o painel. Produção ainda não '+
-      'foi exercitada, e o PIX exige uma chave Pix cadastrada na conta — '+
-      'sem ela a Cora não gera o QR Code e a cobrança sai só com boleto. O '+
-      'certificado vale 1 ano e NÃO renova no lugar.',
+      'Exercitado em 16/09/2026. STAGE: boleto emitido, pago, e a baixa '+
+      'automática provada com a Cora chamando o painel. PRODUÇÃO: emissão '+
+      'com boleto E PIX, e cancelamento — pagamento e webhook ainda não. '+
+      'ATENÇÃO: o webhook é registrado POR AMBIENTE; o de produção ainda '+
+      'não existe, e sem ele o pagamento não dá baixa sozinho. O PIX exige '+
+      'uma chave Pix na conta, e o certificado vale 1 ano sem renovar no lugar.',
     montar: criarAdaptadorCora,
   },
   {
