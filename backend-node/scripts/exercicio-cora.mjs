@@ -482,9 +482,13 @@ function resumo() {
   console.log(`  ${ok}/${passos.length} passos OK`)
   if (ok === passos.length && passos.length > 3) {
     console.log('')
-    console.log('  A traducao esta provada contra a API real. Falta ainda o WEBHOOK:')
-    console.log('  ele so se prova com a Cora chamando o RASTOR de verdade, e por isso')
-    console.log('  `exercitado` do registro so vira true DEPOIS disso — nao agora.')
+    console.log('  Emissao, consulta e webhook provados contra a API real em 16/09/2026')
+    console.log('  (`exercitado: true` no registro). O que este roteiro NAO cobre:')
+    console.log('')
+    console.log('    PIX ....... a conta precisa de uma chave Pix cadastrada; sem ela a')
+    console.log('                Cora devolve `pix: { emv: null }` e nao gera QR Code.')
+    console.log('    PRODUCAO .. isto e stage. O par certificado+chave e outro, e a')
+    console.log('                cobranca passa a ser real.')
   }
   console.log('')
   process.exit(passos.every((p) => p.ok) ? 0 : 1)
