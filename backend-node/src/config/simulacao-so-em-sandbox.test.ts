@@ -57,6 +57,11 @@ const QUE_INVENTAM_DADO = [
   'fluxo-simulado.mjs',
   'aceite-ponta-a-ponta.mjs',
   'aceite-segunda-leva.mjs',
+  // Este e o unico da lista que alcanca um BANCO: cada emissao vira cobranca
+  // registrada na Cora. Alem da trava de sandbox, ele tem a propria
+  // (`exigirStage`), porque as duas perguntas sao diferentes — "posso inventar
+  // dado nesta empresa?" e "isto vai virar boleto no mundo?".
+  'exercicio-cora.mjs',
 ]
 
 function ler(nome: string): string {

@@ -34,6 +34,7 @@
  * de rede de virar um segundo boleto para a mesma fatura.
  */
 
+import { createHash } from 'node:crypto'
 import { httpRequest, descreverFalha } from '../../http-client.js'
 import { tokenDoGateway, esquecerToken } from '../cache-de-token.js'
 
@@ -57,6 +58,73 @@ export function emCentavos(reais: number): number {
 /** Centavos inteiros -> reais decimais. */
 export function emReais(centavos: number): number {
   return Math.round(centavos) / 100
+}
+
+/**
+ * A chave de idempotencia, no formato que a Cora aceita.
+ *
+ * ─── O defeito que isto corrige (medido em 16/09/2026) ────────────────
+ *
+ * O adaptador mandava `pedido.referenciaExterna` cru no `Idempotency-Key`, e
+ * essa referencia e `String(invoice.id)` — "7". A Cora recusa:
+ *
+ *   HTTP 400 — The Idempotency-Key|x-idempotency-id header must be a valid UUID.
+ *
+ * Ou seja: **toda emissao pela Cora falhava**, sempre, desde que o adaptador
+ * foi escrito em 23/08/2026. Os 23 testes seguiam verdes porque o cliente
+ * falso aceita qualquer string no cabecalho — e era exatamente isso que
+ * `exercitado: false` avisava, no registro e na tela: a traducao estava
+ * provada, os nomes e formatos que a API exige nao.
+ *
+ * ─── Por que DETERMINISTA, e nao `randomUUID()` ───────────────────────
+ *
+ * Trocar por um UUID aleatorio faria a Cora aceitar e destruiria a unica coisa
+ * que o cabecalho existe para garantir. A chave de idempotencia serve para que
+ * uma REPETICAO da mesma requisicao — timeout de rede, retentativa da fila,
+ * duplo clique — seja reconhecida como a mesma, e nao vire uma segunda
+ * cobranca. Com valor sorteado a cada chamada, cada tentativa e "nova": o
+ * cliente receberia dois boletos da mesma fatura, e o segundo continuaria
+ * aberto depois de o primeiro ser pago.
+ *
+ * Entao a chave e DERIVADA: mesma fatura, mesma empresa -> sempre o mesmo
+ * UUID, hoje e daqui a um mes.
+ *
+ * ─── Por que a empresa entra na conta ─────────────────────────────────
+ *
+ * Duas empresas do RASTOR podem ter, cada uma, a fatura de id 7. Derivar so do
+ * id daria a mesma chave para as duas. Hoje isso nao colidiria, porque cada
+ * empresa usa a credencial dela e o espaco de chaves da Cora e por conta — mas
+ * e uma protecao que custa uma string e evita um desfecho que ninguem
+ * depuraria: a emissao de uma empresa devolvendo a cobranca de outra.
+ *
+ * ─── UUIDv5, e nao um formato parecido ────────────────────────────────
+ *
+ * E o jeito padrao de derivar UUID de um nome (RFC 4122, secao 4.3): SHA-1 do
+ * namespace + nome, com os bits de versao e variante ajustados. Escrito a mao
+ * porque sao dez linhas sobre o `node:crypto` — e porque uma string com a
+ * CARA de UUID que nao respeite esses bits pode ser recusada por quem valida
+ * de verdade, que e o defeito que estamos consertando.
+ */
+export function chaveDeIdempotencia(tenantId: bigint | number, referencia: string): string {
+  // Namespace proprio do RASTOR para cobranca na Cora. Qualquer UUID fixo
+  // serve; o que importa e ele NAO mudar, senao a derivacao muda junto e a
+  // idempotencia se perde exatamente nas faturas ja emitidas.
+  const NAMESPACE = '6f1b2c34-5d6e-4a7b-8c9d-0e1f2a3b4c5d'
+
+  const bytesDoNamespace = Buffer.from(NAMESPACE.replace(/-/g, ''), 'hex')
+  const nome = Buffer.from(`cora:${String(tenantId)}:${referencia}`, 'utf8')
+
+  const h = createHash('sha1').update(Buffer.concat([bytesDoNamespace, nome])).digest()
+  // `writeUInt8`/`readUInt8` em vez de `h[6] = ...`: com
+  // `noUncheckedIndexedAccess` o acesso por indice e `number | undefined`, e
+  // um `!` aqui calaria o compilador exatamente onde os bits de versao e
+  // variante sao definidos — que e o que separa um UUID valido de uma string
+  // parecida com um.
+  h.writeUInt8((h.readUInt8(6) & 0x0f) | 0x50, 6) // versao 5
+  h.writeUInt8((h.readUInt8(8) & 0x3f) | 0x80, 8) // variante RFC 4122
+
+  const x = h.subarray(0, 16).toString('hex')
+  return `${x.slice(0, 8)}-${x.slice(8, 12)}-${x.slice(12, 16)}-${x.slice(16, 20)}-${x.slice(20, 32)}`
 }
 
 export interface ConfigCora {
@@ -168,7 +236,15 @@ export class CoraCliente {
     }
 
     const cabecalhos = [`Authorization: Bearer ${token}`, 'Content-Type: application/json']
-    if (opcoes.idempotencia) cabecalhos.push(`Idempotency-Key: ${opcoes.idempotencia}`)
+    // A derivacao mora AQUI, e nao no adaptador, de proposito: este e o unico
+    // ponto por onde todo cabecalho da Cora sai. No adaptador, cada chamada
+    // nova teria de lembrar de derivar — e "lembrar" foi exatamente o que
+    // falhou por 24 dias. `opcoes.idempotencia` e a REFERENCIA do RASTOR
+    // (`String(invoice.id)`); o UUID que a Cora exige nasce dela.
+    if (opcoes.idempotencia) {
+      const chave = chaveDeIdempotencia(this.cfg.tenantId, opcoes.idempotencia)
+      cabecalhos.push(`Idempotency-Key: ${chave}`)
+    }
 
     const r = await httpRequest(
       metodo,
