@@ -377,35 +377,10 @@ export const GATEWAYS: GatewayDoRegistro[] = [
        */
       { campo: 'usuario', rotulo: 'Conta corrente', segredo: false, ajuda: 'Só quando a aplicação tem acesso a mais de uma conta. Em branco, o Inter usa a conta única da aplicação; preenchida com a conta errada, ele recusa todas as chamadas.' },
     ],
-    /**
-     * ─── MEDIDO em 16/09/2026: o impedimento e a CONTA, e nao o codigo ──
-     *
-     * O Internet Banking foi aberto e percorrido neste dia, com login feito
-     * pelo dono. A conta e **PESSOA FISICA** (menu Inicio / Conta Digital /
-     * Transacoes / Cartoes / Investir / Inter Shop), e nela **nao existe**
-     * "Solucoes para sua empresa" nem area de integracao: a API Banking e
-     * produto de PJ. Nao ha, portanto, de onde tirar client_id, client_secret,
-     * certificado e chave.
-     *
-     * Fica registrado porque "tenho a credencial" ja pareceu verdade duas
-     * vezes hoje, e as duas vezes o que havia era a credencial da CORA. A
-     * distincao que resolve, e que a tela do banco nao diz: **conta PF nao
-     * gera integracao, em nenhum menu**.
-     *
-     * ─── O que FOI feito no mesmo dia, e por que importa ───────────────
-     *
-     * O adaptador deixou de ter tres defeitos que a primeira cobranca real
-     * teria encontrado — a conta corrente que nenhuma tela podia preencher, a
-     * emissao que nao esperava o boleto registrar (a inclusao do Inter e
-     * ASSINCRONA), e o webhook que nao tinha como ser cadastrado, ja que o
-     * Inter e o unico dos cinco sem painel para isso. Mais `estadoDoWebhook`,
-     * `pagoEm` na consulta e o roteiro `scripts/exercicio-inter.mjs`, com as
-     * duas travas exercitadas contra producao.
-     *
-     * Ou seja: o que falta e UMA conta PJ. No dia em que ela existir, o
-     * percurso inteiro esta escrito e pronto para rodar.
-     */
-    observacao: 'Adaptador escrito e revisado, ainda NÃO exercitado contra a API real. Medido em 16/09/2026: só há conta PF, e a API de cobrança do Inter é produto de conta PJ — não existe "Nova Integração" em conta física, então não há de onde tirar a credencial. O roteiro de homologação (scripts/exercicio-inter.mjs) está pronto e aguarda só isso. Atenção: o certificado VENCE EM 1 ANO sem renovar no lugar — vencido, é preciso gerar nova aplicação.',
+    // HA sandbox (cdpj-sandbox.partners.uatinter.co) — o que falta e a conta
+    // PJ, de onde saem chaves e certificado (Internet Banking › Soluções para
+    // sua empresa › Nova Integração). O impedimento e comercial.
+    observacao: 'Adaptador escrito, ainda não exercitado contra a API real. Exige conta PJ no Inter, e o certificado VENCE EM 1 ANO sem renovar no lugar: vencido, é preciso gerar nova aplicação.',
     montar: criarAdaptadorInter,
   },
 ]

@@ -4,65 +4,6 @@ Companheiro de `memory/gateways_de_cobranca_pesquisa_api.md` (a pesquisa) e de
 `services/billing/porta.ts` (o contrato). Este arquivo e o **como fazer**, na
 ordem, medido contra o unico adaptador que existe e roda: o do Asaas.
 
-## Banco Inter: PREPARADO em 16/09/2026 — falta a CONTA, e so ela
-
-O adaptador foi revisado inteiro antes de encostar na API, pela licao que a
-Cora deu horas antes: a primeira emissao real dela respondeu `HTTP 400 —
-Idempotency-Key must be a valid UUID`, ou seja, **nenhuma cobranca pela Cora
-jamais poderia ter sido emitida**, com 23 testes verdes o tempo todo.
-
-### Os tres defeitos achados sem falar com a API
-
-1. **A conta corrente era um campo que nenhuma tela podia preencher.**
-   `carregarConfigInter` le `integ.usuario` (vai em `x-conta-corrente`) e
-   `usuario` nao estava em `registro.credenciais` — e `gravarCredencialDeCobranca`
-   **recusa pelo nome** todo campo nao declarado. Aplicacao com mais de uma
-   conta recusaria TODA requisicao, sem conserto por tela. Terceiro caso da
-   familia do `url` da Cora. Guarda nova: `credencial-sem-onde-digitar.test.ts`,
-   que pergunta ao SCHEMA, ao CARREGADOR e ao REGISTRO — nunca a uma lista.
-
-2. **A emissao nao esperava o boleto registrar.** A inclusao do Inter e
-   ASSINCRONA (a doc diz isso com todas as letras): o POST devolve so o
-   `codigoSolicitacao`. O adaptador consultava UMA vez e devolvia uma cobranca
-   sem nada pagavel — e `emitir()` manda e-mail e WhatsApp na sequencia. Agora
-   espera ~8s, em pausas crescentes, e nunca FALHA no fim (a cobranca ja existe
-   no banco desde o POST; recusar deixaria boleto orfao, e a v3 **nao tem chave
-   de idempotencia**).
-
-3. **O webhook nao tinha como ser cadastrado.** O Inter e o unico dos cinco sem
-   painel de webhook: so `PUT /cobranca/v3/cobrancas/webhook`, e **um por
-   conta** — registrar SUBSTITUI o anterior sem aviso. Entrou `registrarWebhook?`
-   na porta, a rota `POST /cobrancas/gateway/webhook` e o botao na tela. A URL
-   e montada pelo servidor, nunca recebida no corpo.
-
-Mais: `estadoDoWebhook` (404 = conta muda, e nao falha), `pagoEm` na consulta
-(era `null` fixo), e webhook em LISTA deixando de ser descartado em silencio.
-
-### O impedimento, MEDIDO e nao deduzido
-
-Internet Banking aberto e percorrido em 16/09/2026: **a conta e PESSOA
-FISICA**, e nela nao existe "Solucoes para sua empresa" nem area de
-integracao. A API Banking e produto de PJ — nao ha de onde tirar a credencial.
-
-Duas armadilhas do dia, que valem para a proxima tentativa:
-
-- **Os `.zip` de certificado em Downloads eram da CORA.** `openssl x509 -noout
-  -issuer` responde em dez segundos (`O=CoraBank` contra `O=Banco Inter`).
-- **O login do Inter e QR Code lido pelo Super App.** Nao ha senha e nao ha
-  "token para o celular": o celular E o segundo fator.
-
-### O que ja esta pronto para o dia em que houver conta PJ
-
-`scripts/exercicio-inter.mjs`, com as duas travas EXERCITADAS contra producao
-(empresa em `producao` recusa; empresa sandbox sem credencial recusa; sem
-`BASE_TENANT` recusa antes de tudo). Ele mede o que a doc nao responde: o tempo
-de cada emissao, o `valorNominal` lido de volta (reais decimais aqui, centavos
-inteiros na Cora e na Efi — errar cobra cem vezes) e, com `--callbacks`, o
-corpo REAL do aviso. Com `--pagar`, o sandbox liquida a cobranca e fecha a
-volta inteira.
-
----
-
 ## Mercado Pago: EXERCITADO PELO PAINEL em 11/09/2026 (tarde)
 
 O primeiro gateway a percorrer o caminho inteiro **pelo sistema**, e nao por
