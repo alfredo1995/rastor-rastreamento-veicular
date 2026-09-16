@@ -5,18 +5,38 @@
  * `repeats`, centavos — para NESTE arquivo. Fora dele o sistema so conhece
  * `boleto`/`pendente`/`parcelas`/`pix`, que e o contrato de `porta.ts`.
  *
- * ─── ATENCAO: escrito contra a documentacao, ainda NAO exercitado ─────
+ * ─── EXERCITADO em homologacao, 16/09/2026 ────────────────────────────
  *
- * Nao havia conta Efi quando este arquivo foi escrito (23/08/2026), entao
- * nenhuma linha aqui chegou a falar com a API de verdade. Os testes o
- * exercitam sobre um cliente FALSO: eles provam a TRADUCAO (status, meio,
- * centavos, datas, carne), que e o que este arquivo acrescenta — e nao provam
- * que os nomes de campo estao certos.
+ * Emissao, consulta, carne e cancelamento provados contra a API real — 11/11
+ * passos, por `scripts/exercicio-efi.mjs`. Os nomes de campo que este arquivo
+ * le (`charge_id`, `barcode`, `link`, `billet_link`, `pdf.charge`,
+ * `expire_at`, `status`, `total`, `payment`) foram conferidos contra a
+ * resposta de verdade, e estao certos.
  *
- * Por isso `registro.ts` o marca `exercitado: false`, e a tela avisa. O que
- * falta e uma emissao em homologacao (`cobrancas-h.api.efipay.com.br`), que
- * abre sozinha ao criar a aplicacao no painel. Ver
- * `memory/gateways_checklist_implementacao.md`.
+ * ─── O que continua SEM prova, e por que importa aqui ─────────────────
+ *
+ * - **PIX.** Uma chave aleatoria foi cadastrada na conta em 16/09 e o campo
+ *   `pix` **continuou sem vir** — ou seja, a explicacao "falta chave", que
+ *   valeu para a Cora, nao valeu aqui. Em HOMOLOGACAO a Efi nao gera o Bolix:
+ *   o `barcode` de la e so zeros, o ambiente fabrica boleto sem registrar
+ *   nada. Consequencia: `pixDaResposta` supoe que a imagem venha como data URI
+ *   (`data:image/png;base64,...`) e **isso continua no papel** — o dia em que
+ *   o PIX sair, confira antes de confiar.
+ * - **Pagamento.** Nenhuma cobranca paga foi observada, e e por isso que
+ *   `montarCobranca` ainda devolve `pagoEm: null`: o webhook le a data, a
+ *   consulta nao, e inventar o nome do campo produziria data errada. E o
+ *   mesmo desenho que o Mercado Pago tinha ate 30/08.
+ * - **Cartao** — recusado de proposito: o `payment_token` so nasce no
+ *   navegador do pagador.
+ * - **Producao.**
+ *
+ * ─── E o carne daqui NUNCA e chamado ──────────────────────────────────
+ *
+ * `criarCarne` exige `pedido.parcelas > 1`, e `emitir()` — o unico caminho de
+ * producao que monta um `PedidoDeCobranca` — nao passa esse campo em hipotese
+ * nenhuma. O carne do RASTOR e feito no servico: N faturas locais, so a
+ * primeira ao gateway (conferido: 12 criadas, 1 emitida). O codigo abaixo fica
+ * porque a porta o preve, mas hoje ele e inalcancavel.
  */
 
 import {
@@ -27,6 +47,7 @@ import {
 } from '../porta.js'
 import { EfiCliente, emCentavos, emReais, type ConfigEfi } from './efi-cliente.js'
 import { carregarConfigEfi } from './efi-config.js'
+import { urlDeWebhookDeCobranca } from '../../../core/url-publica.js'
 
 const CAPACIDADES: Capacidades = {
   boleto: true, pix: true, cartao: true, assinatura: true,
@@ -155,6 +176,37 @@ class AdaptadorEfi implements GatewayDeCobranca {
 
   // ── Cobranca ────────────────────────────────────────────────
 
+  /**
+   * O `metadata` de toda cobranca — e o `notification_url` nao e enfeite.
+   *
+   * ─── O defeito que isto corrige (16/09/2026) ──────────────────────
+   *
+   * Ate hoje ia so o `custom_id`. Na Efi a notificacao e **por cobranca**: o
+   * endereco vai em `metadata.notification_url`, e nao ha nada no painel que
+   * supra a ausencia dele. Sem este campo a Efi **nunca avisa** — o cliente
+   * paga, a fatura fica pendente para sempre e a regua persegue quem ja pagou.
+   * Nao ha erro em lugar nenhum: nao ha nem requisicao.
+   *
+   * E o mesmo defeito que o Mercado Pago tinha ate 11/09/2026, e la ele so
+   * apareceu quando alguem foi medir por que nenhuma baixa automatica
+   * acontecia.
+   *
+   * ─── A URL sai de `APP_URL` e do tenant, e nunca de fora ──────────
+   *
+   * `urlDeWebhookDeCobranca` monta `<APP_URL>/api/webhooks/cobranca/efi/<id>`.
+   * O id da empresa vai NO ENDERECO: apontar para o tenant errado faz a
+   * notificacao chegar no lugar errado, o tratador consultar uma cobranca que
+   * nao e dele, nao achar, e o pagamento ficar sem baixa — em silencio. Por
+   * isso ela nasce aqui, do `tenantId` da propria credencial, e nao de um
+   * parametro que alguem possa preencher errado.
+   */
+  private metadata(referencia: string): Record<string, unknown> {
+    return {
+      custom_id: referencia,
+      notification_url: urlDeWebhookDeCobranca('efi', Number(this.api.tenantId)),
+    }
+  }
+
   async criarCobranca(pedido: PedidoDeCobranca, _pagadorId: string): Promise<Resultado<CobrancaNoGateway>> {
     const parcelas = pedido.parcelas && pedido.parcelas > 1 ? Math.trunc(pedido.parcelas) : null
     if (parcelas) return this.criarCarne(pedido, parcelas)
@@ -175,7 +227,7 @@ class AdaptadorEfi implements GatewayDeCobranca {
           message: pedido.descricao.slice(0, 255),
         },
       },
-      metadata: { custom_id: pedido.referenciaExterna },
+      metadata: this.metadata(pedido.referenciaExterna),
     }
 
     const r = await this.api.chamar<CobrancaEfi>('POST', '/v1/charge/one-step', corpo)
@@ -204,7 +256,7 @@ class AdaptadorEfi implements GatewayDeCobranca {
       // `split_items: false` — uma parcela por boleto, e nao os itens
       // repartidos entre elas.
       split_items: false,
-      metadata: { custom_id: pedido.referenciaExterna },
+      metadata: this.metadata(pedido.referenciaExterna),
     }
 
     const r = await this.api.chamar<CarneEfi>('POST', '/v1/carnet', corpo)
@@ -310,7 +362,7 @@ class AdaptadorEfi implements GatewayDeCobranca {
             customer: corpoDoCliente(pedido.pagador),
           },
         },
-        metadata: { custom_id: pedido.referenciaExterna },
+        metadata: this.metadata(pedido.referenciaExterna),
       }
     )
     if (!assinatura.success || !assinatura.data?.subscription_id) {

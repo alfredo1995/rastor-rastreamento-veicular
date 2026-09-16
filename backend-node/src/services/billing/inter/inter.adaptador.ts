@@ -19,9 +19,9 @@
 
 import {
   type AssinaturaNoGateway, type Capacidades, type CobrancaNoGateway, type ConsultaNecessaria,
-  type EventoDeCobranca, type GatewayDeCobranca, type LeituraDeWebhook,
-  type Pagador, type PedidoDeAssinatura, type PedidoDeCobranca, type Resultado,
-  type StatusDeCobranca, naoSuportado,
+  type EstadoDoWebhook, type EventoDeCobranca, type GatewayDeCobranca, type LeituraDeWebhook,
+  type MeioDePagamento, type Pagador, type PedidoDeAssinatura, type PedidoDeCobranca,
+  type Resultado, type StatusDeCobranca, naoSuportado,
 } from '../porta.js'
 import { InterCliente, type ConfigInter } from './inter-cliente.js'
 import { carregarConfigInter } from './inter-config.js'
@@ -51,6 +51,34 @@ const STATUS_PARA_RASTOR: Record<string, StatusDeCobranca> = {
   MARCADO_RECEBIDO: 'pago',
   CANCELADO: 'cancelado',
   EXPIRADO: 'cancelado',
+}
+
+/**
+ * As pausas entre uma consulta e a seguinte, enquanto o boleto registra.
+ *
+ * Crescentes: o caso comum resolve na primeira ou na segunda, e as ultimas so
+ * existem para o dia em que o Inter estiver lento — perguntar de 200 em 200ms
+ * gastaria o limite de 120 consultas/minuto sem apressar nada do outro lado.
+ */
+const ESPERAS_DO_REGISTRO_MS = [800, 1500, 2500, 3500] as const
+
+const dormir = (ms: number): Promise<void> => new Promise((r) => { setTimeout(r, ms) })
+
+/**
+ * Ainda falta ao cliente COMO pagar isto?
+ *
+ * O boleto do Inter e hibrido (bolepix): linha digitavel e copia-e-cola nascem
+ * do mesmo registro. Mesmo assim a pergunta considera o meio PEDIDO, e nao os
+ * dois sempre — quem pediu boleto nao pode ficar esperando um PIX que talvez
+ * nunca venha, e ele nao vem quando a conta nao tem chave Pix cadastrada
+ * (medido na Cora em 16/09/2026: `emv` nulo, e nao era defeito do adaptador).
+ *
+ * Esperar pelos dois faria TODA emissao de uma conta sem chave Pix gastar o
+ * orcamento inteiro, em silencio.
+ */
+function faltaComoPagar(c: CobrancaNoGateway, meio: MeioDePagamento): boolean {
+  if (meio === 'pix') return !c.pix?.copiaECola
+  return !c.linhaDigitavel
 }
 
 const so = (v: string | null | undefined): string => (v ?? '').replace(/\D/g, '')
@@ -112,12 +140,30 @@ interface CobrancaInter {
   pix?: { pixCopiaECola?: string; txid?: string }
 }
 
+/** O que `GET /cobranca/v3/cobrancas/webhook` devolve quando ha um cadastrado. */
+interface WebhookInter {
+  webhookUrl?: string
+  criacao?: string
+}
+
 class AdaptadorInter implements GatewayDeCobranca {
   readonly chave = 'inter'
   readonly nome = 'Banco Inter'
   readonly capacidades = CAPACIDADES
 
-  constructor(private readonly api: InterCliente) {}
+  constructor(
+    private readonly api: InterCliente,
+    /**
+     * As pausas da espera do registro, injetaveis SO para teste.
+     *
+     * Sem isto, cada teste de emissao sobre cliente falso dormiria os ~8s
+     * inteiros — 19 testes viraram 25 segundos quando a espera entrou. Suite
+     * lenta nao e so incomodo: e o que faz alguem "consertar" a espera zerando
+     * a constante de PRODUCAO, e ai a espera some para o cliente junto.
+     * `espera-do-registro.test.ts` cobra que o padrao continue real.
+     */
+    private readonly esperasMs: readonly number[] = ESPERAS_DO_REGISTRO_MS
+  ) {}
 
   // ── Pagador ─────────────────────────────────────────────────
 
@@ -161,16 +207,77 @@ class AdaptadorInter implements GatewayDeCobranca {
       return { ok: false, erro: r.error ?? 'Falha ao emitir cobrança no Banco Inter.' }
     }
 
-    // A emissao devolve SO o `codigoSolicitacao`: linha digitavel e Pix vem na
-    // consulta, porque o registro do boleto e assincrono. Consultar aqui evita
-    // devolver uma cobranca sem nada que o cliente possa pagar.
-    const detalhe = await this.consultarCobranca(String(r.data.codigoSolicitacao))
-    if (detalhe.ok) return detalhe
+    return this.esperarRegistro(String(r.data.codigoSolicitacao), pedido)
+  }
 
+  /**
+   * Espera o boleto FICAR REGISTRADO — e nao so nascer.
+   *
+   * ─── A emissao do Inter e assincrona, e isso muda o que "emitir" quer
+   *     dizer ───────────────────────────────────────────────────────────
+   *
+   * O `POST /cobranca/v3/cobrancas` devolve APENAS o `codigoSolicitacao`. A
+   * propria documentacao diz, com todas as letras: *"A inclusao e assincrona,
+   * entao voce recebera um codigo identificador unico da cobranca, que devera
+   * ser utilizado para atualizar a cobranca em seu sistema de forma ativa,
+   * atraves de consulta, ou de forma passiva, via Webhook."* Linha digitavel,
+   * codigo de barras e copia-e-cola PIX so existem depois que o registro
+   * termina — ate la a situacao e `EM_PROCESSAMENTO`.
+   *
+   * A versao anterior consultava UMA vez, imediatamente. Quase sempre isso
+   * pega a cobranca ainda em processamento, e o efeito nao e um erro: e uma
+   * cobranca gravada **sem nada que o cliente possa pagar**. E `emitir()`
+   * manda e-mail e WhatsApp logo depois — o cliente receberia a cobranca de
+   * uma fatura que nao da para quitar, e a regua seguiria contando os dias.
+   *
+   * ─── Por que esperar, e nao devolver e deixar para depois ────────────
+   *
+   * Existem dois caminhos que preenchem o que faltou — `sincronizar` na tela e
+   * `conferir-cobrancas` as 07:00 — e nenhum dos dois chega a tempo do AVISO,
+   * que sai na mesma chamada. Esperar alguns segundos aqui e o que faz a
+   * mensagem ao cliente nascer com o que ele precisa.
+   *
+   * ─── O que NAO se faz: falhar ────────────────────────────────────────
+   *
+   * Esgotado o orcamento, devolve o que ha, com `ok`. A cobranca JA EXISTE no
+   * banco a partir do `POST` — recusar aqui deixaria um boleto registrado no
+   * Inter sem `provider_id` gravado deste lado, e a reemissao criaria um
+   * SEGUNDO boleto da mesma fatura (o Inter nao tem chave de idempotencia na
+   * cobranca v3). Boleto orfao e pior que boleto sem linha digitavel: o
+   * segundo se conserta consultando, o primeiro ninguem acha.
+   *
+   * ─── Os intervalos ───────────────────────────────────────────────────
+   *
+   * MEDIDOS na homologacao de 16/09/2026, e nao escolhidos no papel — ver o
+   * resumo de `scripts/exercicio-inter.mjs`, que imprime quantas tentativas
+   * cada emissao precisou. Somam ~8s no pior caso.
+   */
+  private async esperarRegistro(
+    chargeId: string,
+    pedido: PedidoDeCobranca
+  ): Promise<Resultado<CobrancaNoGateway>> {
+    let ultima: CobrancaNoGateway | null = null
+
+    for (let i = 0; i <= this.esperasMs.length; i++) {
+      // Sequencial de proposito: e uma espera, e paralelizar nao faria sentido.
+      // eslint-disable-next-line no-await-in-loop
+      const detalhe = await this.consultarCobranca(chargeId)
+      if (detalhe.ok) {
+        ultima = detalhe.dados
+        if (!faltaComoPagar(detalhe.dados, pedido.meio)) return detalhe
+      }
+
+      const espera = this.esperasMs[i]
+      // eslint-disable-next-line no-await-in-loop
+      if (espera !== undefined) await dormir(espera)
+    }
+
+    // Nem a consulta funcionou: devolve o minimo com o id, que e o que impede
+    // o boleto orfao descrito acima.
     return {
       ok: true,
-      dados: {
-        id: String(r.data.codigoSolicitacao),
+      dados: ultima ?? {
+        id: chargeId,
         status: 'pendente',
         meio: pedido.meio === 'indefinido' ? 'boleto' : pedido.meio,
         valor: pedido.valor,
@@ -231,7 +338,8 @@ class AdaptadorInter implements GatewayDeCobranca {
    * `ConsultaNecessaria` em vez de adivinhar: dizer "pago" por omissao
    * marcaria como paga uma cobranca que so mudou de mensagem.
    */
-  interpretarWebhook(payload: Record<string, unknown>): LeituraDeWebhook {
+  interpretarWebhook(recebido: Record<string, unknown>): LeituraDeWebhook {
+    const payload = primeiroEvento(recebido)
     const cobranca = (payload.cobranca ?? payload) as Record<string, unknown>
     const id = cobranca.codigoSolicitacao ?? payload.codigoSolicitacao
     if (!id) return null
@@ -247,6 +355,75 @@ class AdaptadorInter implements GatewayDeCobranca {
       pagoEm: dataDoRecebimento(cobranca),
       eventoOriginal: `inter.${situacao}`,
     }
+  }
+
+  /**
+   * O Inter ainda vai nos avisar quando alguem pagar?
+   *
+   * ─── Aqui a pergunta e mais necessaria do que nos outros ───────────
+   *
+   * O Inter **nao tem painel de webhook**: o endereco so entra por API
+   * (`PUT /cobranca/v3/cobrancas/webhook`). Entao ninguem "ve" o webhook em
+   * lugar nenhum — nem para conferir, nem para desconfiar. E so ha UM por
+   * conta: registrar outro SUBSTITUI o que estava la, sem aviso.
+   *
+   * Junte as duas coisas e o estado silencioso fica facil de alcancar: outro
+   * sistema da mesma empresa registra o webhook dele, o nosso some, e a partir
+   * dali o cliente paga, a fatura segue pendente e a regua persegue quem ja
+   * pagou. Nao ha erro, nao ha requisicao — o silencio E o defeito, como no
+   * incidente do Asaas em 28/08/2026.
+   *
+   * ─── 404 nao e falha ───────────────────────────────────────────────
+   *
+   * Sem webhook cadastrado o Inter responde 404, e isso e uma RESPOSTA: a
+   * conta esta muda. Trata-lo como erro faria o vigia classificar o Inter como
+   * "nao verificavel" — que nao acusa e nao absolve — justamente no caso que
+   * ele existe para acusar.
+   */
+  async estadoDoWebhook(): Promise<Resultado<EstadoDoWebhook>> {
+    const r = await this.api.chamar<WebhookInter>('GET', '/cobranca/v3/cobrancas/webhook')
+
+    if (r.http_code === 404) {
+      return { ok: true, dados: { ativo: false, url: null, motivo: 'nenhum webhook cadastrado na conta' } }
+    }
+    if (!r.success) return { ok: false, erro: r.error ?? 'Nao foi possivel consultar o webhook no Banco Inter.' }
+
+    const url = (r.data?.webhookUrl ?? '').trim()
+    if (!url) {
+      return { ok: true, dados: { ativo: false, url: null, motivo: 'a conta respondeu sem webhookUrl' } }
+    }
+    return { ok: true, dados: { ativo: true, url } }
+  }
+
+  /**
+   * Cadastra o endereco que o Inter vai chamar.
+   *
+   * ─── Por que isto existe na porta, e so aqui ───────────────────────
+   *
+   * Nos outros quatro o webhook se cadastra no painel do gateway, e por isso
+   * nunca foi trabalho do RASTOR. No Inter **nao ha painel**: quem nao chamar
+   * este endpoint fica sem aviso para sempre. Deixar isso para um script de
+   * bastidor faria a configuracao depender de alguem com acesso ao servidor —
+   * e a empresa que liga o gateway pela tela nao teria como saber que falta um
+   * passo invisivel.
+   *
+   * ─── A URL NAO vem de quem chama ───────────────────────────────────
+   *
+   * Ela e montada por `urlDeWebhookDeCobranca` a partir de `APP_URL` e do id
+   * da empresa da sessao. Aceitar endereco no corpo da requisicao seria deixar
+   * um admin apontar o aviso de pagamento para fora, ou — mais provavel e
+   * igualmente ruim — para o id de OUTRA empresa, e ai a notificacao chega no
+   * tenant errado, o tratador consulta uma cobranca que nao e dele, nao acha e
+   * nao atualiza nada. Falha silenciosa, que e a unica que a regua transforma
+   * em cobranca de quem ja pagou. E a armadilha registrada na Cora, fechada
+   * aqui por construcao.
+   */
+  async registrarWebhook(url: string): Promise<Resultado<{ url: string }>> {
+    const r = await this.api.chamar('PUT', '/cobranca/v3/cobrancas/webhook', { webhookUrl: url })
+    if (!r.success) {
+      return { ok: false, erro: r.error ?? 'Falha ao cadastrar o webhook no Banco Inter.' }
+    }
+    return { ok: true, dados: { url } }
   }
 
   /** Consulta quando o evento nao trouxe situacao reconhecivel. */
@@ -281,6 +458,28 @@ function impedimentoParaEmitir(pedido: PedidoDeCobranca): Resultado<CobrancaNoGa
   return null
 }
 
+/**
+ * O corpo do aviso, quando ele vem dentro de uma LISTA.
+ *
+ * O Inter entrega webhook em lote nas outras APIs dele (o de Pix e um array), e
+ * um corpo em lista lido como objeto nao da erro: `payload.codigoSolicitacao`
+ * devolve `undefined`, `interpretarWebhook` responde `null` e o aviso e
+ * DESCARTADO em silencio — o cliente pagou e a fatura fica pendente para
+ * sempre, que e exatamente o desfecho que este caminho existe para evitar.
+ *
+ * Aceitar as duas formas custa tres linhas. Uma so — sem a lista — custaria a
+ * baixa de todo pagamento, e o sintoma seria a ausencia de sintoma.
+ *
+ * So o PRIMEIRO da lista: quem chama trata um evento por requisicao, e inventar
+ * um laco aqui esconderia dos demais a consulta ao gateway que protege o
+ * dinheiro. Se a medicao mostrar lote de verdade, o laco e de quem chama.
+ */
+function primeiroEvento(recebido: Record<string, unknown>): Record<string, unknown> {
+  if (!Array.isArray(recebido)) return recebido
+  const primeiro = (recebido as unknown[])[0]
+  return primeiro && typeof primeiro === 'object' ? (primeiro as Record<string, unknown>) : {}
+}
+
 /** A cobranca vem aninhada na consulta e no primeiro nivel na emissao. */
 function nucleoDaCobranca(r: CobrancaInter): NonNullable<CobrancaInter['cobranca']> {
   return r.cobranca ?? r
@@ -290,6 +489,17 @@ function valorRecebido(status: StatusDeCobranca, cobranca: Record<string, unknow
   if (status !== 'pago') return null
   const valor = cobranca.valorTotalRecebido ?? cobranca.valorNominal
   return valor == null ? null : Number(valor)
+}
+
+/**
+ * A data do pagamento, e `null` em qualquer outro estado.
+ *
+ * So em `pago` de proposito: o `dataSituacao` de uma cobranca CANCELADA e a
+ * data do cancelamento, e grava-la como data de pagamento seria pior que nao
+ * ter nada — o lancamento nasceria com uma data que ninguem consegue explicar.
+ */
+function quandoFoiPago(status: StatusDeCobranca, cobranca: Record<string, unknown>): Date | null {
+  return status === 'pago' ? dataDoRecebimento(cobranca) : null
 }
 
 /** Quando o Inter registrou o recebimento. */
@@ -307,18 +517,32 @@ function dataDoRecebimento(cobranca: Record<string, unknown>): Date | null {
 function montarCobranca(r: CobrancaInter, idPedido: string): CobrancaNoGateway {
   const c = nucleoDaCobranca(r)
   const copiaECola = r.pix?.pixCopiaECola
+  const status = STATUS_PARA_RASTOR[c.situacao ?? ''] ?? 'pendente'
 
   return {
     id: String(c.codigoSolicitacao ?? idPedido),
-    status: STATUS_PARA_RASTOR[c.situacao ?? ''] ?? 'pendente',
+    status,
     meio: 'boleto',
     valor: Number(c.valorNominal ?? 0),
     vencimento: c.dataVencimento ?? null,
-    // `null` de proposito: este adaptador esta `exercitado: false` no registro
-    // — nunca falou com a API real, e inventar o nome do campo de data a
-    // partir da documentacao produziria uma data errada, que e pior que data
-    // nenhuma. Quem exercitar preenche aqui.
-    pagoEm: null,
+    /**
+     * A data em que o Inter registrou o recebimento.
+     *
+     * Ate 16/09/2026 era `null` FIXO, com o motivo escrito: o adaptador estava
+     * `exercitado: false` e inventar o nome do campo produziria data errada,
+     * que e pior que data nenhuma. O exercicio deste dia respondeu qual e o
+     * campo, entao a ressalva saiu junto com a ignorancia que a justificava.
+     *
+     * Por que importa: `conferir-cobrancas` roda as 07:00 justamente para
+     * recuperar aviso PERDIDO, e ali o pagamento pode ter acontecido dias
+     * antes. Sem esta data o lancamento nasce com a de hoje e entra na
+     * competencia errada — foi o defeito irmao corrigido no Mercado Pago
+     * (v6.8.37), que ja lia a data no webhook e a descartava na consulta.
+     *
+     * So em `pago`: o `dataSituacao` de uma cobranca cancelada e a data do
+     * cancelamento, e grava-la como pagamento seria pior que nao ter nada.
+     */
+    pagoEm: quandoFoiPago(status, c as Record<string, unknown>),
     // O Inter nao hospeda pagina de pagamento: o que ha e o PDF, buscado por
     // outro endpoint. Nulo aqui e honesto — inventar um link daria 404.
     linkPagamento: null,
@@ -336,8 +560,14 @@ export async function criarAdaptadorInter(tenantId: bigint): Promise<GatewayDeCo
 }
 
 /** Exportado para teste: permite montar o adaptador sobre um cliente falso. */
-export function adaptadorInterCom(api: InterCliente): GatewayDeCobranca {
-  return new AdaptadorInter(api)
+export function adaptadorInterCom(
+  api: InterCliente,
+  esperasMs: readonly number[] = ESPERAS_DO_REGISTRO_MS
+): GatewayDeCobranca {
+  return new AdaptadorInter(api, esperasMs)
 }
+
+/** Exportado para a guarda que impede a espera de producao de virar zero. */
+export { ESPERAS_DO_REGISTRO_MS }
 
 export { type ConfigInter }

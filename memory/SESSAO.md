@@ -4,6 +4,126 @@ description: Estado da conversa, mudancas recentes, proximos passos pendentes. A
 type: project
 ---
 
+# Sessao 2026-09-16 (fim de tarde) - a Efi homologada em boleto, e o PIX que depende de uma chave
+
+Pedido, depois de o Inter travar em conta PJ: **integrar e homologar a Efi**,
+com PIX, boleto e demais meios.
+
+## O caminho ate a credencial e metade do trabalho
+
+A conta era **Efi Para voce** (PF) e nao tinha area de API. A API de cobrancas
+exige **Efi Pro** — que, ao contrario do Inter, **existe para pessoa fisica** e
+nao pede CNPJ. Gratuito, mesma conta, sem perda de dado, e **IRREVERSIVEL** —
+isso so aparece na ultima tela, e foi reconfirmado antes do clique.
+
+Depois: API > Aplicacoes > Criar > escopo "Emissao de cobrancas" > assinatura
+eletronica do titular. Dois pares nascem (producao e homologacao).
+
+## O que so a emissao real achou
+
+- **A Efi nunca avisaria um pagamento.** A notificacao dela e POR COBRANCA
+  (`metadata.notification_url`); o adaptador mandava so `custom_id`, e nao ha
+  campo no painel que supra. Mesmo defeito do Mercado Pago ate 11/09.
+- **`headersTimeout` estava FIXO em 10 s** e o `timeoutSec` do chamador so
+  alcancava o corpo. **A emissao da Efi leva ~16 s** — medido com sonda que
+  mandou as duas formas (com e sem `notification_url`: 17.031 contra 16.391 ms,
+  ou seja, e ela mesma). Toda emissao morria nos 10 s **com a cobranca ja
+  criada do outro lado**. E o `timeoutSegundos: 90` da Cora nunca valeu nada.
+- **O carne do adaptador e inalcancavel:** `emitir()` nunca passa `parcelas`. O
+  carne do RASTOR e feito no servico (12 criadas, 1 emitida — conferido). Isso
+  aposenta a pergunta aberta de 23/08 sobre o `/v1/carnet`.
+
+## O PIX parou numa chave, e nao em codigo
+
+Medido no painel: **zero chaves Pix cadastradas**. Sem chave, o boleto sai sem
+QR Code — identico ao que a Cora fez em stage. O roteiro trata isso como FALHA
+e nao como detalhe, que foi a licao da Cora.
+
+## Estado
+
+Efi `exercitado: true`, com a ressalva escrita: PIX, pagamento, webhook real,
+cartao e producao seguem sem prova. Inter continua `false` por falta de conta
+PJ. Cora homologada de manha.
+
+---
+
+# Sessao 2026-09-16 (tarde) - o Inter fica pronto, e o que falta nao e codigo
+
+Pedido: **implementar e homologar o Banco Inter**. A primeira metade foi feita
+inteira; a segunda parou numa conta que nao existe — e isso foi MEDIDO, com o
+Internet Banking aberto, e nao deduzido.
+
+## A ordem que valeu a pena: revisar ANTES de ter a credencial
+
+A Cora tinha sido homologada horas antes, e a primeira emissao real dela
+respondeu `HTTP 400 — Idempotency-Key must be a valid UUID`: **nenhuma cobranca
+pela Cora jamais poderia ter sido emitida**, com 23 testes verdes o tempo todo.
+Por isso o adaptador do Inter foi lido inteiro antes de encostar em qualquer
+credencial. Tinha tres defeitos, e nenhum deles apareceria em teste:
+
+1. **`integ.usuario` (conta corrente) nao estava em `registro.credenciais`** —
+   campo que o adaptador le e que NENHUMA tela podia preencher, porque
+   `gravarCredencialDeCobranca` recusa pelo nome. Terceiro caso da familia do
+   `url` da Cora e do numero do endereco da empresa.
+2. **A emissao do Inter e ASSINCRONA** e o adaptador consultava uma vez so —
+   devolvia cobranca sem nada pagavel, e `emitir()` avisa o cliente na
+   sequencia.
+3. **O Inter e o unico dos cinco sem painel de webhook.** So
+   `PUT /cobranca/v3/cobrancas/webhook`, e **um por conta**: registrar
+   substitui o anterior sem aviso.
+
+## O que o proprio exercicio achou, antes de qualquer credencial
+
+- **O pagador ficticio nascia sem numero de endereco.** O roteiro mandava
+  `numero` e o schema declara `numero_endereco`; `z.object` descarta em
+  silencio. O cliente 6 da empresa 62 estava assim, e **o boleto da Cora saiu
+  com endereco pela metade**. Corrigido, reparado em producao, e o reparo
+  ficou no roteiro — porque ele e idempotente, entao so consertar o `POST`
+  congelaria o defeito onde ele ja aconteceu.
+- **`docker cp <dir> :/app/scripts` ANINHA a pasta** quando o destino existe.
+  O primeiro envio funciona, o segundo nao substitui nada — e o script velho
+  roda com cara de novo. Custou uma rodada inteira achando que a logica estava
+  errada. O certo tem **barra-ponto**: `scripts/.`.
+- **Os scripts nao viajam na imagem** (ela leva `dist/`, `prisma/` e
+  `node_modules/`), e o destino tem de ser `/app/scripts` — os imports sao
+  relativos. O comando documentado nos dois roteiros apontava para `/app`.
+- **`.manifesto` nao tinha o delta de 16/09**, e o `deploy.sh` usa esse arquivo
+  para APAGAR delta orfao do servidor. O deploy que eu ia rodar em seguida
+  teria apagado um delta valido. A guarda pegou na hora exata.
+
+## O impedimento: conta PF nao gera integracao
+
+Internet Banking aberto com o dono (login por **QR Code lido pelo Super App** —
+nao ha senha, nao ha "token para o celular"). A conta e **pessoa fisica**:
+menu Inicio / Conta Digital / Transacoes / Cartoes / Investir / Inter Shop, e
+**nenhuma area de integracao**. A API Banking e produto de PJ.
+
+**Duas vezes no dia "tenho a credencial" se referiu, sem querer, a credencial
+da CORA.** Os dois `.zip` em Downloads sao dela, e dez segundos de `openssl`
+resolvem a duvida:
+
+    openssl x509 -in certificate.pem -noout -issuer
+    -> O=CoraBank, CN=Cora Integracao Direta Intermediate
+
+**De brinde:** os certificados de stage e de producao da Cora tem o **mesmo
+titular** (`int-1XBVFNEzpHSkIOsYDWpWu`). O Client ID e o mesmo nos dois
+ambientes; o que muda e o par certificado+chave. A nota de 16/09 que dizia "a
+conta de stage e OUTRA conta" esta imprecisa nesse ponto.
+
+## Estado
+
+`exercitado` do Inter segue **false**, e e para isto que o campo existe. O
+roteiro `scripts/exercicio-inter.mjs` esta pronto e com as duas travas
+exercitadas contra producao (empresa `producao` recusa, empresa sandbox sem
+credencial recusa, sem `BASE_TENANT` recusa antes de tudo). No dia em que
+houver conta PJ, o percurso inteiro roda — inclusive `--pagar`, que o sandbox
+do Inter permite e fecha a volta com o webhook.
+
+Dois commits publicados e conferidos no ar. Lint no teto (203), 211 testes
+verdes nas suites tocadas.
+
+---
+
 # Sessao 2026-09-15 - a Cora so podia ser configurada em producao
 
 Pedido: sugestoes de melhoria (artefato `de04f648`) e, escolhida entre elas,

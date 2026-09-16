@@ -64,12 +64,13 @@ function selo(g) {
  * (recarregar a página) ninguém adivinha. Recarregar só a si mesmo não basta
  * para um quadro cuja escolha muda o que o resto da tela oferece.
  */
-export default function GatewayDeCobranca({ base, urlTeste, catalogo, aoMudar, titulo = 'Gateway de cobrança' }) {
+export default function GatewayDeCobranca({ base, urlTeste, urlWebhook, catalogo, aoMudar, titulo = 'Gateway de cobrança' }) {
   const [dados, setDados] = useState(null)
   const [tipo, setTipo] = useState('')
   const [credenciais, setCredenciais] = useState({})
   const [salvando, setSalvando] = useState(false)
   const [testando, setTestando] = useState(false)
+  const [cadastrando, setCadastrando] = useState(false)
   const [aviso, setAviso] = useState(null)
 
   // Sem `base` a empresa ainda não existe (cadastro novo): dá para ver o
@@ -131,6 +132,37 @@ export default function GatewayDeCobranca({ base, urlTeste, catalogo, aoMudar, t
       setAviso({ ok: false, texto: e?.response?.data?.message || 'Falha ao testar a conexão.' })
     } finally {
       setTestando(false)
+    }
+  }
+
+  /**
+   * Cadastra o webhook NO gateway — só para quem não tem painel onde fazê-lo.
+   *
+   * O Banco Inter é o único dos cinco sem painel de webhook: o endereço só
+   * entra por API. Sem este botão, o passo dependeria de alguém com acesso ao
+   * servidor rodar um script — e quem liga o gateway por aqui não teria como
+   * saber que ele existe. Configuração invisível é configuração que ninguém
+   * faz, e o resultado é o pior estado de uma cobrança: o cliente paga, a
+   * fatura fica pendente e a régua persegue quem já pagou.
+   *
+   * O endereço NÃO é enviado: quem o monta é o servidor, com o id da empresa
+   * da sessão. Ver `registrarWebhookDaEmpresa`.
+   *
+   * Caminho literal, e não `base + '/webhook'`: concatenação é invisível para
+   * a guarda `rotas-com-tela`, e rota que só aparece concatenada é rota que
+   * ninguém encontra ao procurar quem a usa.
+   */
+  async function cadastrarWebhook() {
+    if (!urlWebhook) return
+    setCadastrando(true)
+    setAviso(null)
+    try {
+      const { data } = await api.post(urlWebhook)
+      setAviso({ ok: Boolean(data.data?.ok), texto: data.data?.mensagem || 'Sem resposta do gateway.' })
+    } catch (e) {
+      setAviso({ ok: false, texto: e?.response?.data?.message || 'Falha ao cadastrar o webhook.' })
+    } finally {
+      setCadastrando(false)
     }
   }
 
@@ -279,6 +311,14 @@ export default function GatewayDeCobranca({ base, urlTeste, catalogo, aoMudar, t
           {dados.escolhido && urlTeste && (
             <button type="button" className="ios-btn ios-btn-plain" onClick={testar} disabled={testando}>
               {testando ? 'Testando...' : 'Testar conexão'}
+            </button>
+          )}
+          {/* `cadastraWebhook` vem do ADAPTADOR montado, e não de uma lista
+              nesta tela: quem cadastra no painel do banco não recebe um botão
+              que só sabe responder "aqui não". */}
+          {dados.escolhido && urlWebhook && dados.cadastraWebhook && (
+            <button type="button" className="ios-btn ios-btn-plain" onClick={cadastrarWebhook} disabled={cadastrando}>
+              {cadastrando ? 'Cadastrando...' : 'Cadastrar webhook'}
             </button>
           )}
         </div>

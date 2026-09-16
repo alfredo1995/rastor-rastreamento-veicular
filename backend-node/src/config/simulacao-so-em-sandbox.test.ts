@@ -62,6 +62,10 @@ const QUE_INVENTAM_DADO = [
   // (`exigirStage`), porque as duas perguntas sao diferentes — "posso inventar
   // dado nesta empresa?" e "isto vai virar boleto no mundo?".
   'exercicio-cora.mjs',
+  // Mesmo caso da Cora, com um agravante: a cobranca v3 do Inter NAO tem chave
+  // de idempotencia, entao uma segunda emissao da mesma fatura vira um SEGUNDO
+  // boleto vivo — e o cadastro dele aparece no DDA do sacado.
+  'exercicio-inter.mjs',
 ]
 
 function ler(nome: string): string {

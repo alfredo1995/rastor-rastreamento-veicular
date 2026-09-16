@@ -172,6 +172,24 @@ function usaCredencialLegada(
   return (tokenAntigo ?? '').trim().length > 0
 }
 
+/**
+ * Este gateway cadastra o proprio webhook por API?
+ *
+ * Sai do ADAPTADOR montado, e nao de uma bandeira escrita no registro: uma
+ * declaracao a mao seria uma segunda copia do fato "o adaptador implementa
+ * `registrarWebhook`" — e copia divergindo do codigo foi como a tela passou a
+ * oferecer tres gateways que o registro nao tinha (v6.8.47).
+ *
+ * A tela usa isto para NAO oferecer o botao a quem cadastra no painel do
+ * banco: ali o caminho certo e copiar o endereco, e um botao que so sabe
+ * responder "aqui nao" ensina a ignorar os outros.
+ */
+async function cadastraOProprioWebhook(tenantId: number, escolhido: string): Promise<boolean> {
+  if (!escolhido) return false
+  const montado = await gatewayDaEmpresa(BigInt(tenantId), escolhido)
+  return Boolean(montado.gateway?.registrarWebhook)
+}
+
 export async function situacaoDoGateway(tenantId: number) {
   const tenant = await empresa(tenantId)
   const escolhido = (tenant.integ_billing_tipo ?? '').trim()
@@ -183,7 +201,24 @@ export async function situacaoDoGateway(tenantId: number) {
       })
     : null
 
+  /**
+   * Este gateway cadastra o proprio webhook por API?
+   *
+   * Sai do ADAPTADOR montado, e nao de uma bandeira escrita no registro: uma
+   * declaracao a mao seria uma segunda copia do fato "o adaptador implementa
+   * `registrarWebhook`" — e copia divergindo do codigo foi como a tela passou
+   * a oferecer tres gateways que o registro nao tinha (v6.8.47).
+   *
+   * Vive AQUI, e nao na rota de Cobrancas, porque as duas telas perguntam o
+   * mesmo: a empresa e o suporte. Em duas copias, a do suporte divergiria — e
+   * ela e justamente a que se usa quando algo ja esta errado.
+   *
+   * A tela usa isto para NAO oferecer o botao a quem cadastra no painel do
+   * banco: ali o caminho certo e copiar o endereco, e um botao que so sabe
+   * responder "aqui nao" ensina a ignorar os outros.
+   */
   return {
+    cadastraWebhook: await cadastraOProprioWebhook(tenantId, escolhido),
     disponiveis: registroParaTela(),
     escolhido: escolhido || null,
     definidos: camposComValor(registro?.credenciais ?? [], linha),
@@ -312,6 +347,98 @@ export async function escolherGateway(tenantId: number, tipo: string): Promise<v
  * divergiriam, e a do suporte e justamente a que se usa quando algo ja esta
  * errado.
  */
+/**
+ * Cadastra no gateway o endereco que ele deve chamar ao receber o pagamento.
+ *
+ * ─── Por que existe, sendo que nos outros quatro isso e feito no painel ──
+ *
+ * O Banco Inter **nao tem painel de webhook**. O endereco so entra por API, e
+ * quem nao o cadastrar fica sem aviso para sempre: o cliente paga, a fatura
+ * segue pendente e a regua persegue quem ja pagou. Nao ha erro, nao ha nem
+ * requisicao — o silencio E o defeito, como no incidente do Asaas em 28/08.
+ *
+ * Sem este caminho, o cadastro dependeria de alguem com acesso ao servidor
+ * rodar um script — e a empresa que liga o gateway pela tela nao teria como
+ * saber que existe um passo invisivel. Configuracao que so um script faz e
+ * configuracao que ninguem faz.
+ *
+ * ─── A URL nao vem do corpo da requisicao, e isso e deliberado ──────────
+ *
+ * Ela sai de `urlDeWebhookDeCobranca`, com o dominio de `APP_URL` e o id da
+ * empresa DA SESSAO. Aceita-la de fora deixaria um admin apontar o aviso de
+ * pagamento para outro lugar — ou, mais provavel, para o id de OUTRA empresa:
+ * ai a notificacao chega no tenant errado, o tratador monta o adaptador com a
+ * credencial dele, consulta uma cobranca que nao e dele, nao acha e nao
+ * atualiza nada. E a armadilha que ficou registrada na Cora (o endpoint de
+ * producao aponta para a empresa 62), fechada aqui por construcao.
+ *
+ * ─── Cadastrar e diferente de estar valendo ────────────────────────────
+ *
+ * Por isso a resposta CONFERE depois, com `estadoDoWebhook`, e devolve o que o
+ * proprio gateway diz. No Inter so ha UM webhook por conta: registrar
+ * substitui o que estava la, sem aviso — e a confirmacao e o unico jeito de
+ * saber qual endereco ficou valendo.
+ */
+export async function registrarWebhookDaEmpresa(tenantId: number): Promise<{
+  ok: boolean; mensagem: string; url?: string; naoSuportado?: boolean
+}> {
+  const t = await empresa(tenantId)
+  const r = await gatewayDaEmpresa(BigInt(tenantId), t.integ_billing_tipo)
+
+  const recusa = porQueNaoDaParaCadastrar(r)
+  if (recusa) return recusa
+
+  const gateway = r.gateway!
+  const url = urlDeWebhookDeCobranca(gateway.chave, tenantId)
+  const feito = await gateway.registrarWebhook!(url)
+  if (!feito.ok) return { ok: false, mensagem: `${gateway.nome} recusou: ${feito.erro}` }
+
+  return confirmarCadastro(gateway, url)
+}
+
+/** As duas razoes de nem tentar, reunidas: sem gateway, e gateway com painel proprio. */
+function porQueNaoDaParaCadastrar(
+  r: Awaited<ReturnType<typeof gatewayDaEmpresa>>
+): { ok: false; mensagem: string; naoSuportado?: boolean } | null {
+  if (!r.gateway) return { ok: false, mensagem: r.mensagem ?? 'Sem gateway de cobranca.' }
+  if (!r.gateway.registrarWebhook) {
+    return {
+      ok: false,
+      naoSuportado: true,
+      mensagem:
+        `O webhook do ${r.gateway.nome} se cadastra no painel dele, e nao por aqui. ` +
+        `Copie o endereco mostrado nesta tela e cole la.`,
+    }
+  }
+  return null
+}
+
+/**
+ * Cadastrado nao e o mesmo que VALENDO — entao pergunta ao proprio gateway.
+ *
+ * No Inter so ha UM webhook por conta, e registrar SUBSTITUI o que estava la
+ * sem aviso nenhum. Confirmar e o unico jeito de saber qual endereco ficou — e
+ * de perceber, no mesmo instante, se ele nao ficou.
+ */
+async function confirmarCadastro(
+  gateway: NonNullable<Awaited<ReturnType<typeof gatewayDaEmpresa>>['gateway']>,
+  url: string
+): Promise<{ ok: boolean; mensagem: string; url?: string }> {
+  const estado = gateway.estadoDoWebhook ? await gateway.estadoDoWebhook() : null
+
+  if (estado?.ok && !estado.dados.ativo) {
+    const porque = estado.dados.motivo ? ` (${estado.dados.motivo})` : ''
+    return {
+      ok: false,
+      url,
+      mensagem: `${gateway.nome} aceitou o cadastro e continua sem webhook ativo${porque}.`,
+    }
+  }
+
+  const confirmada = (estado?.ok ? estado.dados.url : null) ?? url
+  return { ok: true, url: confirmada, mensagem: `Webhook cadastrado no ${gateway.nome}: ${confirmada}` }
+}
+
 export async function testarGatewayDaEmpresa(tenantId: number): Promise<{
   ok: boolean; mensagem: string; ambiente?: string; naoSuportado?: boolean
 }> {

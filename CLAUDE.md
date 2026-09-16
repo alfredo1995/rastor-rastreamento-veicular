@@ -441,6 +441,207 @@ exercitariam a mesma tela tres vezes.
 
 ## Historico de Versoes
 
+### v6.8.54 (2026-09-16) - A Efi homologada, e o timeout que nunca valeu
+
+Pedido: integrar e homologar a Efi, com PIX, boleto e demais meios. O boleto
+fechou o ciclo; o PIX parou numa conta sem chave. E o caminho ate a primeira
+emissao achou um defeito que nao era da Efi.
+
+**O CAMINHO ATE A CREDENCIAL, QUE E METADE DO TRABALHO**
+
+- A conta era **Efi Para voce** (PF) e nao tinha area de API. A API de
+  cobrancas exige a modalidade **Efi Pro** — que existe para PESSOA FISICA e
+  nao pede CNPJ, ao contrario do Inter. O upgrade e gratuito, na mesma conta,
+  sem perda de dado, e **irreversivel**: isso so aparece na ultima tela, e foi
+  reconfirmado com o dono antes do clique.
+- Aplicacao `RASTOR` criada com escopo **Emissao de cobrancas**. Cada aplicacao
+  nasce com DOIS pares; o de HOMOLOGACAO foi gravado cifrado na empresa 62 pela
+  MESMA rota que a tela usa, com `url` apontando para `cobrancas-h`.
+
+**1. A EFI NUNCA AVISARIA UM PAGAMENTO**
+
+- Na Efi a notificacao e **por cobranca**: o endereco vai em
+  `metadata.notification_url`, no corpo da emissao, e **nao ha campo no painel
+  que supra a ausencia dele**. O adaptador mandava so `custom_id`.
+- Sem isso: o cliente paga, a fatura segue pendente para sempre e a regua
+  persegue quem ja pagou. Nao ha erro — nao ha nem requisicao. E o mesmo
+  defeito que o Mercado Pago carregava ate 11/09.
+- A URL sai de `APP_URL` + o `tenantId` da PROPRIA credencial, e os TRES
+  caminhos mandam (avulsa, carne e assinatura). Cobrir so a emissao deixaria a
+  assinatura — a que cobra todo mes, para sempre — sem aviso, com teste verde.
+
+**2. O TIMEOUT PEDIDO NAO VALIA PARA O PRIMEIRO BYTE**
+
+- A primeira emissao real falhou com `HTTP 0 - headers timeout after 10000`.
+  A causa nao era a Efi: `httpRequest` passava `timeoutSec` so ao
+  `bodyTimeout`, e o `headersTimeout` era **10_000, fixo**.
+- **MEDIDO com sonda propria**, mandando as duas formas de proposito porque a
+  suspeita natural era o `notification_url`:
+
+      authorize ......................    447 ms
+      emissao SEM notification_url ...  16.391 ms   HTTP 200
+      emissao COM notification_url ...  17.031 ms   HTTP 200
+
+  A Efi leva ~16 s. A diferenca do campo e de 600 ms — nao e ele.
+- O estrago tinha forma pior que "falhou": a Efi responde 200 DEPOIS, entao a
+  cobranca ja existia quando o nosso lado desistiu. Boleto orfao, sem
+  `provider_id` deste lado.
+- **E o `timeoutSegundos: 90` da Cora nunca valeu um segundo.** O comentario
+  dela explica que o carne "pode levar ~40 s e um timeout curto marcaria como
+  falha um carne que deu certo"; os 10 s cortavam antes. Configuracao que
+  existe, nao da erro e nao faz efeito — sexta aparicao da familia.
+- A guarda usa **servidor de verdade**: teto de 1 s contra atraso de 1,6 s tem
+  de FALHAR. Com o defeito de volta, o atraso cabia nos 10 s fixos e passava.
+
+**3. O CARNE DO ADAPTADOR E INALCANCAVEL — E ISSO APOSENTA UMA PERGUNTA**
+
+- `POST /v1/carnet` exige `pedido.parcelas > 1`, e `emitir()` — o UNICO caminho
+  de producao que monta um `PedidoDeCobranca` — nao passa esse campo em
+  hipotese nenhuma. Vale igual para `/v2/invoices/installments` da Cora.
+- O carne do RASTOR e feito no servico: N faturas locais, sobra dos centavos na
+  PRIMEIRA, e so a primeira vai ao gateway. O exercicio confirmou: **12 criadas,
+  1 emitida**.
+- Com isso a pergunta aberta desde 23/08 — "a Efi emite todas as parcelas de
+  uma vez?" — fica **sem objeto**. A resposta veio do nosso proprio codigo.
+
+**O QUE FICOU PROVADO, E O QUE NAO**
+
+    conexao ....... 447 ms
+    emissao ....... boleto 45022877, linha digitavel e PDF
+    consulta ...... leu de volta o que acabou de nascer
+    carne ......... 12 parcelas, 1 emitida
+    cancelamento .. duas cobrancas baixadas          11/11 passos
+
+- **Os nomes de campo foram conferidos** contra a resposta real: `charge_id`,
+  `barcode`, `link`, `billet_link`, `pdf.charge`, `expire_at`, `status`,
+  `total`, `payment`. Era pergunta aberta desde 23/08; estao todos certos.
+- **O PIX nao saiu**, e a causa esta medida no painel: **zero chaves Pix
+  cadastradas**. Sem chave, o boleto vai sem QR Code — o mesmo que a Cora fez
+  em stage. Nao e defeito do adaptador, e o roteiro trata a ausencia como
+  FALHA em vez de relatar OK, que foi a correcao que a Cora ensinou.
+- Nao exercitados: pagamento, webhook real, cartao (recusado de proposito — o
+  token so nasce no navegador) e PRODUCAO. Por isso `pagoEm` segue `null` na
+  consulta: nenhuma cobranca paga foi observada.
+
+**VERIFICACAO**
+
+- `tsc --noEmit` limpo. Lint **0 erros, 203 avisos — no teto**. O lint pegou
+  defeito meu: duas corridas (`require-atomic-updates`) no servidor de teste.
+- `services/billing`: 15 arquivos, 189 testes. Efi: 31 (26 antigos + 5 novos).
+- Guardas exercitadas contra o defeito replantado: aviso de pagamento 4/5
+  reprovam, timeout 1/3 — e os que seguem passando sao os que impedem a
+  correcao virar excesso.
+
+### v6.8.53 (2026-09-16) - O Inter fica pronto, e o que falta nao e codigo
+
+Pedido: implementar e homologar o Banco Inter. A primeira metade foi feita
+inteira; a segunda parou num impedimento que **foi medido, e nao deduzido**.
+
+**A REVISAO VEIO ANTES DA API, PELA LICAO QUE A CORA TINHA DADO HORAS ANTES**
+
+A primeira emissao real da Cora, na mesma manha, respondeu `HTTP 400 —
+Idempotency-Key must be a valid UUID`: **nenhuma cobranca pela Cora jamais
+poderia ter sido emitida**, e os 23 testes seguiam verdes o tempo todo. Por
+isso o adaptador do Inter foi lido inteiro ANTES de encostar na credencial —
+e tinha tres defeitos da mesma familia.
+
+**1. A CONTA CORRENTE ERA UM CAMPO QUE NENHUMA TELA PODIA PREENCHER**
+
+- `carregarConfigInter` le `integ.usuario` desde 23/08 e manda em
+  `x-conta-corrente`. So que `usuario` nunca esteve em `registro.credenciais`,
+  e `gravarCredencialDeCobranca` **recusa pelo nome** todo campo fora daquela
+  lista. Aplicacao do Inter com acesso a mais de uma conta recusa TODA
+  requisicao sem o cabecalho — e a recusa fala de conta, nao de credencial.
+- **Terceiro caso da mesma forma**: o `url` da Cora e do Inter (15/09) e o
+  numero do endereco da empresa (v6.8.50). A tela parece completa porque
+  mostra varios campos, entao ninguem procura o que falta.
+- A guarda nova pergunta ao **schema** quais colunas existem, ao
+  **carregador** quais ele le, e ao **registro** quais a tela pede. Lista
+  escrita no teste seria a terceira copia, e copia contra copia concorda
+  quando as duas esquecem o mesmo campo.
+
+**2. A EMISSAO NAO ESPERAVA O BOLETO FICAR REGISTRADO**
+
+- A documentacao do Inter diz que a inclusao e **assincrona**: o POST devolve
+  so o `codigoSolicitacao`, e linha digitavel e copia-e-cola so existem depois
+  do registro. O adaptador consultava UMA vez, imediatamente — o resultado
+  quase certo e `EM_PROCESSAMENTO`, **sem nada que o cliente possa pagar**. E
+  `emitir()` manda e-mail e WhatsApp na sequencia.
+- Espera ate ~8s em pausas crescentes e **nunca falha no fim**: a cobranca ja
+  existe no banco desde o POST, e recusar deixaria boleto orfao — a cobranca
+  v3 do Inter **nao tem chave de idempotencia**, entao a reemissao criaria um
+  segundo boleto vivo.
+- **A espera deixou a suite em 25 segundos** (19 testes dormindo 8s cada), e
+  suite lenta e o que leva alguem a zerar a constante de PRODUCAO. As pausas
+  viraram injetaveis, com teste cobrando que o padrao continue real. Voltou a
+  1,8s com 32 testes.
+
+**3. O WEBHOOK NAO TINHA COMO SER CADASTRADO**
+
+- O Inter e o **unico dos cinco sem painel de webhook**: so
+  `PUT /cobranca/v3/cobrancas/webhook`, e **um por conta** — registrar
+  SUBSTITUI o anterior sem aviso. Quem nao chamar fica sem aviso para sempre:
+  o cliente paga, a fatura segue pendente e a regua persegue quem ja pagou.
+- Entrou `registrarWebhook?` na porta, a rota `POST /cobrancas/gateway/webhook`
+  e o botao na tela. **A URL nao vem do corpo**: e montada com `APP_URL` e o id
+  da empresa da sessao — aceita-la de fora deixaria apontar o aviso para o id
+  de OUTRA empresa, e a notificacao chegaria no tenant errado, em silencio.
+- `estadoDoWebhook` tambem entrou, com **404 valendo "conta muda"** e nao
+  falha: trata-lo como erro deixaria o vigia sem acusar o unico caso que ele
+  existe para acusar.
+
+**O QUE O PROPRIO EXERCICIO ACHOU, ANTES DE QUALQUER CREDENCIAL**
+
+- **O pagador ficticio nascia sem numero de endereco.** O roteiro mandava
+  `numero` e o schema declara `numero_endereco`; `z.object` descarta chave
+  desconhecida em silencio, com resposta 200. Medido: o cliente 6 da empresa
+  62 estava assim desde 16/09, e **o boleto da Cora saiu com um logradouro que
+  nao identifica imovel nenhum** — a v6.8.50 replantada dentro do roteiro que
+  existe para provar que a cobranca funciona. Corrigido, reparado em producao
+  e fechado com guarda que consulta o `.shape` do proprio schema.
+- **O comando documentado nos dois roteiros apontava para um caminho
+  inexistente**, e o `docker cp` sem barra-ponto **aninha a pasta**: o primeiro
+  envio funciona e o segundo nao substitui nada. Aconteceu no meio do
+  trabalho — a correcao foi enviada, o exercicio rodou, e o passo novo
+  simplesmente nao apareceu, com todos os outros passos OK.
+- **O guarda de portabilidade pegou um defeito de 16/09 na hora certa:**
+  `.manifesto` nao tinha o delta `2026-09-16-empresa-62-e-sandbox.sql`, e o
+  `deploy.sh` usa esse arquivo para APAGAR delta orfao do servidor. O deploy
+  que eu ia rodar em seguida teria apagado um delta valido.
+
+**O IMPEDIMENTO, MEDIDO NO NAVEGADOR**
+
+Internet Banking aberto e percorrido com o dono: **a conta e PESSOA FISICA**.
+O menu e Inicio / Conta Digital / Transacoes / Cartoes / Investir / Inter
+Shop, e **nao existe "Solucoes para sua empresa" nem area de integracao** — a
+API Banking e produto de PJ. Nao ha de onde tirar client_id, client_secret,
+certificado e chave.
+
+Duas armadilhas do dia, anotadas para a proxima tentativa: os dois `.zip` de
+certificado em Downloads eram da **Cora** (`openssl x509 -noout -issuer`
+responde em dez segundos), e o login do Inter e **QR Code lido pelo Super
+App** — nao ha senha e nao ha "token para o celular".
+
+**`exercitado` segue `false`, e e exatamente para isto que o campo existe.**
+O roteiro `scripts/exercicio-inter.mjs` esta pronto, com as duas travas
+exercitadas contra producao, e mede o que a documentacao nao responde: o tempo
+de cada emissao, o `valorNominal` lido de volta (reais decimais aqui, centavos
+inteiros na Cora e na Efi) e, com `--callbacks`, o corpo REAL do aviso. Com
+`--pagar`, o sandbox liquida a cobranca e fecha a volta inteira.
+
+**VERIFICACAO**
+
+- `tsc --noEmit` limpo. Lint **0 erros, 203 avisos — no teto, sem subir o
+  teto**: os 3 avisos que eu acrescentei sairam extraindo funcao.
+- 17 arquivos, 211 testes verdes nas suites tocadas. Inter: 32 testes (19
+  antigos + 13 novos). Toda guarda nova exercitada contra o defeito
+  replantado: conta corrente 3/5 reprovam, espera do registro 3/7, endereco do
+  pagador 3/5 — e os que continuam passando sao os da colheita, que provam que
+  o detector enxerga.
+- VPS conferida ANTES de publicar: os 420 `.ts` batiam byte a byte com o HEAD.
+  Publicado e conferido no ar — health 200, rota nova respondendo 401 (rota
+  inexistente responde 404), bundle novo servido, vizinhos intactos.
+
 ### v6.8.52 (2026-09-14) - Os modulos existem, e o cadastro nao dizia onde
 
 Pergunta do dono: **onde se habilitam os Modulos e Servicos adicionais?** A

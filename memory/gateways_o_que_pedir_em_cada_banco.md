@@ -51,22 +51,52 @@ Webhook no painel deles e OPCIONAL desde 11/09: cada cobranca leva
 
 **Mesma URL nos dois ambientes** — nada na tela muda ao trocar a credencial.
 
-## Efi — o de menor atrito dos que faltam
+## Efi — FEITA em 16/09/2026, e o caminho fica registrado
 
-    conta Efi > API > Aplicacoes > criar
-    HABILITAR a API de Cobrancas (Emissoes)   <- sem isso autentica e nao emite
-    copiar Client_Id e Client_Secret
+    conta Efi > "Efi para negocios" > upgrade para **Efi Pro**   <- o passo que faltava
+    API > Aplicacoes > Criar aplicacao > escopo "Emissao de cobrancas"
+    copiar o par de HOMOLOGACAO (cada aplicacao nasce com dois)
 
     URL da API ........ https://cobrancas-h.api.efipay.com.br   (o "-h" e a homologacao)
 
-**Nao pede certificado.** O `.p12` da documentacao e da API Pix, que e outra.
+**A area de API so aparece na modalidade Efi Pro.** Conta "Efi Para voce" (PF
+comum) nao tem o menu. O upgrade e gratuito, vale para PESSOA FISICA (nao pede
+CNPJ), acontece na mesma conta sem perda de dado, e e **IRREVERSIVEL**. Pede o
+tipo de negocio e termina com a **assinatura eletronica** do titular.
 
-## Banco Inter — depende de conta PJ
+**Nao pede certificado.** O `.p12` e da API Pix e da API Pagamentos, que sao
+outras — a propria tela avisa isso depois de criar a aplicacao.
+
+**A emissao leva ~16 segundos.** Quem mexer em timeout precisa saber.
+
+**Sem chave Pix cadastrada na conta, o boleto sai sem QR Code.** Medido: a
+conta tinha zero chaves, e o campo `pix` simplesmente nao veio na resposta.
+
+## Banco Inter — depende de conta PJ, e isso foi MEDIDO em 16/09/2026
+
+**A conta que existe hoje e PESSOA FISICA, e nela o caminho abaixo nao existe.**
+O Internet Banking foi aberto e percorrido nesse dia: o menu e Inicio / Conta
+Digital / Transacoes / Cartoes / Investir / Inter Shop, e **nao ha "Solucoes
+para sua empresa" nem area de integracao** — a API Banking e produto de PJ.
+Nao adianta procurar noutro menu: nao esta escondido, nao esta la.
+
+O login tambem nao tem senha: e QR Code lido pelo Super App. Nao ha "mandar
+token para o celular" — o celular E o segundo fator, e so o dono entra.
+
+Duas vezes nesse dia a resposta "tenho a credencial" se referia, sem querer, a
+credencial da CORA: os dois `.zip` em Downloads (`cert_key_cora_stage` e
+`cert_key_cora_production`) tem emissor `O=CoraBank`. **Conferir o emissor do
+certificado antes de gastar o dia** resolve em dez segundos:
+
+    openssl x509 -in certificate.pem -noout -issuer
+
+Quando a conta PJ existir:
 
     Internet Banking PJ > Solucoes para sua empresa > Nova Integracao (API)
-    escopo de cobranca (boleto e PIX)
-    guardar client_id e client_secret
+    escopo de cobranca: boleto-cobranca.read E boleto-cobranca.write
+    guardar client_id e client_secret (o SECRET aparece UMA vez)
     baixar certificado (.crt) e chave privada (.key), em PEM
+    ambiente SANDBOX: https://cdpj-sandbox.partners.uatinter.co
 
 Os quatro campos sao colados como TEXTO (o conteudo inteiro do PEM, do
 `-----BEGIN` ao `-----END`); arquivo nao sobe. Sandbox existe

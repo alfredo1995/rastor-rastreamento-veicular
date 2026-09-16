@@ -168,11 +168,70 @@ export const GATEWAYS: GatewayDoRegistro[] = [
     chave: 'efi',
     nome: 'Efí Bank',
     implementado: true,
-    // Escrito contra a documentacao e testado sobre cliente falso (26 testes),
-    // mas NUNCA falou com a API de verdade — nao havia conta em 23/08/2026.
-    // A traducao esta provada; os nomes de campo, nao. Ver o comentario de
-    // `exercitado` acima e o cabecalho de `efi/efi.adaptador.ts`.
-    exercitado: false,
+    /**
+     * Exercitado em HOMOLOGACAO, em 16/09/2026 — 11/11 passos.
+     *
+     *   conexao ....... `POST /v1/authorize` em 447 ms
+     *   emissao ....... boleto 45022877, com linha digitavel e PDF
+     *   consulta ...... leu de volta o que acabou de nascer
+     *   carne ......... 12 parcelas criadas, **1** emitida no gateway
+     *   cancelamento .. duas cobrancas baixadas
+     *
+     * ─── O que este percurso achou, e nao era da Efi ──────────────────
+     *
+     * A primeira emissao real falhou com `HTTP 0 - headers timeout after
+     * 10000`. A Efi leva **~16 s** para responder a emissao (16.391 ms
+     * medidos), e `httpRequest` tinha `headersTimeout` FIXO em 10 s — o
+     * `timeoutSec` do chamador so alcancava o corpo. Toda emissao morria ali,
+     * com a cobranca JA CRIADA do outro lado: boleto orfao, sem `provider_id`
+     * deste lado.
+     *
+     * E a Efi nunca avisaria pagamento nenhum: a notificacao dela e POR
+     * COBRANCA (`metadata.notification_url`) e o adaptador mandava so o
+     * `custom_id`. Nao ha campo no painel que supra isso.
+     *
+     * ─── Os nomes de campo, conferidos contra a resposta real ─────────
+     *
+     * `charge_id`, `barcode`, `link`, `billet_link`, `pdf.charge`, `expire_at`,
+     * `status`, `total` e `payment` sao exatamente os que o adaptador le. Era
+     * a pergunta aberta desde 23/08, e a resposta e: estao certos.
+     *
+     * ─── O CARNE do adaptador e inalcancavel, e isso esta certo ───────
+     *
+     * `POST /v1/carnet` nunca e chamado: ele exige `pedido.parcelas > 1`, e
+     * `emitir()` — o unico caminho de producao — nao passa esse campo. O carne
+     * do RASTOR e feito no servico (N faturas locais, so a primeira ao
+     * gateway), e o exercicio confirmou: 12 criadas, 1 emitida. A pergunta
+     * "a Efi emite todas de uma vez?" ficou sem objeto.
+     *
+     * ─── O que NAO foi exercitado ─────────────────────────────────────
+     *
+     * O PIX. E aqui a primeira explicacao estava ERRADA, e foi a medicao que
+     * desmentiu: a conta nao tinha chave Pix, entao a conclusao natural era a
+     * mesma da Cora ("sem chave, sem QR"). **Uma chave aleatoria foi
+     * cadastrada, e o campo `pix` continuou sem vir.**
+     *
+     * O que sobrou como explicacao, e que o exercicio sustenta: em
+     * HOMOLOGACAO a Efi nao gera o Bolix. O `barcode` que ela devolve la e
+     * `00000.00000 00000.000000 00000.000000 0 00000000000000` — zeros. O
+     * ambiente FABRICA um boleto sem registrar nada, e um QR Code Pix exigiria
+     * uma chave registrada de verdade no DICT e um EMV valido.
+     *
+     * A documentacao da Efi nao declara essa limitacao em lugar nenhum
+     * (procurado). Entao isto fica como o que e: **medicao, e nao certeza**.
+     * Quem quiser fechar responde com UMA cobranca real em producao, de valor
+     * baixo, cancelada em seguida — foi como a Cora respondeu a mesma
+     * pergunta em 16/09.
+     *
+     * O roteiro trata a ausencia de PIX como FALHA em vez de relatar OK, que
+     * foi a correcao que a Cora ensinou no mesmo dia.
+     *
+     * Tambem nao: o PAGAMENTO (e portanto o webhook de verdade), o cartao
+     * (que o adaptador recusa de proposito — o token so nasce no navegador) e
+     * a PRODUCAO. Por isso `pagoEm` segue `null` na consulta: nenhuma cobranca
+     * paga foi observada, e inventar o nome do campo produziria data errada.
+     */
+    exercitado: true,
     // O mais completo depois do Asaas: boleto que ja nasce com QR Code PIX
     // embutido, alem de cartao, carne (`/v1/carnet`) e assinatura.
     capacidades: {
@@ -188,7 +247,16 @@ export const GATEWAYS: GatewayDoRegistro[] = [
     // (cobrancas.api.efipay.com.br) autentica so por Client_Id/Client_Secret,
     // e o boleto dela ja sai com QR Code PIX. A homologacao
     // (cobrancas-h.api.efipay.com.br) abre sozinha ao criar a aplicacao.
-    observacao: 'Adaptador escrito, ainda não exercitado contra a API real. Emita uma cobrança em homologação (URL com "-h") antes de usar em produção.',
+    observacao:
+      'Exercitado em HOMOLOGAÇÃO em 16/09/2026: boleto emitido com linha ' +
+      'digitável e PDF, consulta, carnê (12 parcelas criadas, 1 emitida) e ' +
+      'cancelamento — 11/11 passos. O PIX NÃO saiu, e nem depois de cadastrar ' +
+      'uma chave Pix na conta: em homologação a Efí não gera o Bolix (o código ' +
+      'de barras de lá é só zeros). Falta medir isso em produção. ' +
+      'Pagamento, webhook real e PRODUÇÃO ainda não foram exercitados. ' +
+      'Atenção: a emissão da Efí leva ~16s para responder — quem for mexer em ' +
+      'timeout precisa saber disso. E a API de Cobranças NÃO pede certificado: ' +
+      'o P12 é da API Pix, que é outra.',
     montar: criarAdaptadorEfi,
   },
   {
@@ -353,11 +421,59 @@ export const GATEWAYS: GatewayDoRegistro[] = [
       // Mesmo motivo da Cora: `carregarConfigInter` decide o ambiente por esta
       // coluna, e sem o campo na tela toda credencial gravada vale como producao.
       { campo: 'url', rotulo: 'URL da API', segredo: false, ajuda: 'Em branco usa PRODUÇÃO, e a cobrança é real. Contendo "sandbox" ou "uatinter", usa homologação.' },
+      /**
+       * A conta corrente — o TERCEIRO caso da familia, achado em 16/09/2026.
+       *
+       * `carregarConfigInter` le `integ.usuario` desde 23/08/2026 e o cliente
+       * manda o valor no cabecalho `x-conta-corrente`. So que `usuario` nunca
+       * foi declarado aqui, e `gravarCredencialDeCobranca` **recusa pelo nome**
+       * todo campo fora desta lista: era um campo que o adaptador le e que
+       * NENHUMA tela podia preencher. Mesma forma do `url` da Cora, e do
+       * numero do endereco da empresa na v6.8.50 — a tela parece completa,
+       * entao ninguem procura o que falta.
+       *
+       * O custo nao e teorico: quando a aplicacao do Inter tem acesso a mais
+       * de uma conta, ele **recusa toda requisicao** sem o cabecalho — e a
+       * recusa fala de conta, nao de credencial. Nao havia caminho, por tela,
+       * para corrigir.
+       *
+       * Fica em BRANCO por padrao de proposito: mandar o cabecalho vazio faz o
+       * Inter recusar tambem, e por isso o cliente so o acrescenta quando ha
+       * valor (ver `inter-cliente.ts`). Aberto, e nao segredo: e um numero de
+       * conta que o operador precisa CONFERIR contra o Internet Banking, e
+       * segredo nao volta para a tela.
+       */
+      { campo: 'usuario', rotulo: 'Conta corrente', segredo: false, ajuda: 'Só quando a aplicação tem acesso a mais de uma conta. Em branco, o Inter usa a conta única da aplicação; preenchida com a conta errada, ele recusa todas as chamadas.' },
     ],
-    // HA sandbox (cdpj-sandbox.partners.uatinter.co) — o que falta e a conta
-    // PJ, de onde saem chaves e certificado (Internet Banking › Soluções para
-    // sua empresa › Nova Integração). O impedimento e comercial.
-    observacao: 'Adaptador escrito, ainda não exercitado contra a API real. Exige conta PJ no Inter, e o certificado VENCE EM 1 ANO sem renovar no lugar: vencido, é preciso gerar nova aplicação.',
+    /**
+     * ─── MEDIDO em 16/09/2026: o impedimento e a CONTA, e nao o codigo ──
+     *
+     * O Internet Banking foi aberto e percorrido neste dia, com login feito
+     * pelo dono. A conta e **PESSOA FISICA** (menu Inicio / Conta Digital /
+     * Transacoes / Cartoes / Investir / Inter Shop), e nela **nao existe**
+     * "Solucoes para sua empresa" nem area de integracao: a API Banking e
+     * produto de PJ. Nao ha, portanto, de onde tirar client_id, client_secret,
+     * certificado e chave.
+     *
+     * Fica registrado porque "tenho a credencial" ja pareceu verdade duas
+     * vezes hoje, e as duas vezes o que havia era a credencial da CORA. A
+     * distincao que resolve, e que a tela do banco nao diz: **conta PF nao
+     * gera integracao, em nenhum menu**.
+     *
+     * ─── O que FOI feito no mesmo dia, e por que importa ───────────────
+     *
+     * O adaptador deixou de ter tres defeitos que a primeira cobranca real
+     * teria encontrado — a conta corrente que nenhuma tela podia preencher, a
+     * emissao que nao esperava o boleto registrar (a inclusao do Inter e
+     * ASSINCRONA), e o webhook que nao tinha como ser cadastrado, ja que o
+     * Inter e o unico dos cinco sem painel para isso. Mais `estadoDoWebhook`,
+     * `pagoEm` na consulta e o roteiro `scripts/exercicio-inter.mjs`, com as
+     * duas travas exercitadas contra producao.
+     *
+     * Ou seja: o que falta e UMA conta PJ. No dia em que ela existir, o
+     * percurso inteiro esta escrito e pronto para rodar.
+     */
+    observacao: 'Adaptador escrito e revisado, ainda NÃO exercitado contra a API real. Medido em 16/09/2026: só há conta PF, e a API de cobrança do Inter é produto de conta PJ — não existe "Nova Integração" em conta física, então não há de onde tirar a credencial. O roteiro de homologação (scripts/exercicio-inter.mjs) está pronto e aguarda só isso. Atenção: o certificado VENCE EM 1 ANO sem renovar no lugar — vencido, é preciso gerar nova aplicação.',
     montar: criarAdaptadorInter,
   },
 ]
