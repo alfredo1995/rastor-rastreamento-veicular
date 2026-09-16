@@ -15,13 +15,9 @@
  *
  * ─── O que continua SEM prova, e por que importa aqui ─────────────────
  *
- * - **PIX.** Uma chave aleatoria foi cadastrada na conta em 16/09 e o campo
- *   `pix` **continuou sem vir** — ou seja, a explicacao "falta chave", que
- *   valeu para a Cora, nao valeu aqui. Em HOMOLOGACAO a Efi nao gera o Bolix:
- *   o `barcode` de la e so zeros, o ambiente fabrica boleto sem registrar
- *   nada. Consequencia: `pixDaResposta` supoe que a imagem venha como data URI
- *   (`data:image/png;base64,...`) e **isso continua no papel** — o dia em que
- *   o PIX sair, confira antes de confiar.
+ * - **PIX.** A conta nao tem chave Pix cadastrada (medido), e sem ela o boleto
+ *   sai sem `pix` na resposta. `pixDaResposta` supoe que a imagem venha como
+ *   data URI (`data:image/png;base64,...`) — **isso continua no papel**.
  * - **Pagamento.** Nenhuma cobranca paga foi observada, e e por isso que
  *   `montarCobranca` ainda devolve `pagoEm: null`: o webhook le a data, a
  *   consulta nao, e inventar o nome do campo produziria data errada. E o

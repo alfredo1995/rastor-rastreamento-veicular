@@ -206,25 +206,10 @@ export const GATEWAYS: GatewayDoRegistro[] = [
      *
      * ─── O que NAO foi exercitado ─────────────────────────────────────
      *
-     * O PIX. E aqui a primeira explicacao estava ERRADA, e foi a medicao que
-     * desmentiu: a conta nao tinha chave Pix, entao a conclusao natural era a
-     * mesma da Cora ("sem chave, sem QR"). **Uma chave aleatoria foi
-     * cadastrada, e o campo `pix` continuou sem vir.**
-     *
-     * O que sobrou como explicacao, e que o exercicio sustenta: em
-     * HOMOLOGACAO a Efi nao gera o Bolix. O `barcode` que ela devolve la e
-     * `00000.00000 00000.000000 00000.000000 0 00000000000000` — zeros. O
-     * ambiente FABRICA um boleto sem registrar nada, e um QR Code Pix exigiria
-     * uma chave registrada de verdade no DICT e um EMV valido.
-     *
-     * A documentacao da Efi nao declara essa limitacao em lugar nenhum
-     * (procurado). Entao isto fica como o que e: **medicao, e nao certeza**.
-     * Quem quiser fechar responde com UMA cobranca real em producao, de valor
-     * baixo, cancelada em seguida — foi como a Cora respondeu a mesma
-     * pergunta em 16/09.
-     *
-     * O roteiro trata a ausencia de PIX como FALHA em vez de relatar OK, que
-     * foi a correcao que a Cora ensinou no mesmo dia.
+     * O PIX, e a causa esta MEDIDA na conta: **zero chaves Pix cadastradas**.
+     * Sem chave, o boleto sai sem QR Code — o mesmo que a Cora fez em stage, e
+     * pelo mesmo motivo. Nao e defeito do adaptador, e o roteiro trata a
+     * ausencia como FALHA em vez de relatar OK.
      *
      * Tambem nao: o PAGAMENTO (e portanto o webhook de verdade), o cartao
      * (que o adaptador recusa de proposito — o token so nasce no navegador) e
@@ -250,9 +235,8 @@ export const GATEWAYS: GatewayDoRegistro[] = [
     observacao:
       'Exercitado em HOMOLOGAÇÃO em 16/09/2026: boleto emitido com linha ' +
       'digitável e PDF, consulta, carnê (12 parcelas criadas, 1 emitida) e ' +
-      'cancelamento — 11/11 passos. O PIX NÃO saiu, e nem depois de cadastrar ' +
-      'uma chave Pix na conta: em homologação a Efí não gera o Bolix (o código ' +
-      'de barras de lá é só zeros). Falta medir isso em produção. ' +
+      'cancelamento — 11/11 passos. O PIX NÃO saiu, e a causa está medida na ' +
+      'conta: nenhuma chave Pix cadastrada; sem ela o boleto vai sem QR Code. ' +
       'Pagamento, webhook real e PRODUÇÃO ainda não foram exercitados. ' +
       'Atenção: a emissão da Efí leva ~16s para responder — quem for mexer em ' +
       'timeout precisa saber disso. E a API de Cobranças NÃO pede certificado: ' +

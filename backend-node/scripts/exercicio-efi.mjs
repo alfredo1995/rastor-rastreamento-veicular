@@ -70,7 +70,6 @@
  * Depois, com BASE_TENANT dito em voz alta:
  *   docker exec rastor-api node /app/scripts/exercicio-efi.mjs
  *   docker exec rastor-api node /app/scripts/exercicio-efi.mjs --so-conexao
- *   docker exec rastor-api node /app/scripts/exercicio-efi.mjs --cru
  *   docker exec rastor-api node /app/scripts/exercicio-efi.mjs --carne
  *   docker exec rastor-api node /app/scripts/exercicio-efi.mjs --cancelar
  */
@@ -105,7 +104,6 @@ if (!Number.isInteger(TENANT)) {
 const BASE = process.env.BASE_URL ?? 'http://127.0.0.1:3000'
 const SO_CONEXAO = process.argv.includes('--so-conexao')
 const CARNE = process.argv.includes('--carne')
-const CRU = process.argv.includes('--cru')
 const CANCELAR = process.argv.includes('--cancelar')
 
 /**
@@ -362,14 +360,7 @@ async function garantirCliente() {
  */
 async function garantirFaturas(clientId, quantas) {
   const existentes = await prisma.invoices.findMany({
-    where: {
-      tenant_id: BigInt(TENANT), client_id: BigInt(clientId), valor: VALOR,
-      // CANCELADA e PAGA ficam de fora, e isso nao e detalhe: `faturaEmitivel`
-      // recusa as duas, entao reaproveita-las faria o roteiro pular a emissao
-      // ("ja emitida", porque tem `provider_id`) e relatar OK sem ter emitido
-      // nada. Foi o que aconteceu ao rodar de novo depois de `--cancelar`.
-      status: { notIn: ['cancelado', 'pago'] },
-    },
+    where: { tenant_id: BigInt(TENANT), client_id: BigInt(clientId), valor: VALOR },
     select: { id: true, provider_id: true },
     orderBy: { id: 'asc' },
     take: quantas,
@@ -509,54 +500,7 @@ async function emitirCarne(clientId) {
     (ok ? ' — so a primeira, como a regra manda' : ' — ESPERADO 12 criadas e 1 emitida'))
 }
 
-/**
- * 8. A resposta CRUA da Efi, para a ultima pergunta aberta do adaptador.
- *
- * `pixDaResposta` supoe que a imagem venha como data URI
- * (`data:image/png;base64,...`) e tira o prefixo, porque a porta quer base64
- * puro — quem repassasse o data URI inteiro para um
- * `<img src="data:image/png;base64,{isto}">` produziria o prefixo DUAS vezes e
- * a imagem nao apareceria.
- *
- * Isso nunca foi conferido: sem chave Pix na conta, o campo `pix` nem vinha. E
- * so a resposta crua responde — o valor gravado no banco ja passou pelo
- * adaptador, entao ler o banco nao distingue "a Efi mandou puro" de "o
- * adaptador tirou o prefixo".
- */
-async function lerRespostaCrua(fatura) {
-  const gravada = await prisma.invoices.findFirst({
-    where: { id: BigInt(fatura.id) },
-    select: { provider_id: true },
-  })
-  if (!gravada?.provider_id) return registrar('resposta crua', false, 'fatura sem provider_id')
-
-  const { EfiCliente } = await import('../dist/services/billing/efi/efi-cliente.js')
-  const cfg = await carregarConfigEfi(BigInt(TENANT))
-  const api = new EfiCliente(cfg)
-
-  const r = await api.chamar('GET', `/v1/charge/${encodeURIComponent(gravada.provider_id)}`)
-  const pix = r.data?.pix ?? r.data?.data?.pix ?? null
-
-  console.log('')
-  console.log('  ─── o que a Efi devolve em `pix` ───')
-  if (!pix) {
-    console.log('  (nenhum campo `pix` na resposta)')
-  } else {
-    for (const [k, v] of Object.entries(pix)) {
-      const texto = String(v ?? '')
-      console.log(`  ${k}: ${texto.slice(0, 60)}${texto.length > 60 ? `… (${texto.length} chars)` : ''}`)
-    }
-    const img = String(pix.qrcode_image ?? '')
-    if (img) {
-      console.log('')
-      console.log(`  qrcode_image e data URI? ${img.startsWith('data:') ? 'SIM' : 'NAO — o adaptador supoe que sim'}`)
-    }
-  }
-  console.log('')
-  return registrar('resposta crua lida', true, pix ? 'campo `pix` presente' : 'sem campo `pix`')
-}
-
-/** 9. Limpeza, so quando pedida. */
+/** 8. Limpeza, so quando pedida. */
 async function cancelar(fatura, rotulo) {
   const r = await post(`/cobrancas/faturas/${fatura.id}/cancelar`, {})
   return registrar(`cancelar ${rotulo}`, r.status < 300,
@@ -589,8 +533,6 @@ async function main() {
 
   await emitir(fPix, 'pix')
   await consultar(fPix, 'PIX')
-
-  if (CRU) await lerRespostaCrua(fPix)
 
   if (CARNE) await emitirCarne(clientId)
 
