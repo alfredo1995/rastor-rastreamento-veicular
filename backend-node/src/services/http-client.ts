@@ -257,7 +257,39 @@ export async function httpRequest(
       headers: headerObj,
       body,
       bodyTimeout: timeoutSec * 1000,
-      headersTimeout: 10_000,
+      /**
+       * O tempo ate o PRIMEIRO byte de resposta — e ele acompanha o timeout
+       * pedido, e nao um numero proprio.
+       *
+       * ─── O defeito que isto corrige (16/09/2026) ──────────────────
+       *
+       * Era `10_000`, fixo. `timeoutSec` so alcancava o `bodyTimeout`, entao
+       * quem pedia 30 s, 60 s ou 90 s recebia dez — e a requisicao morria
+       * como `HTTP 0 - headers timeout after 10000`, que nao se parece com
+       * "o outro lado e lento", e sim com rede caida.
+       *
+       * MEDIDO: a emissao da Efi em homologacao leva **~16 s** para o
+       * primeiro byte (16.391 ms sem `notification_url`, 17.031 ms com ele —
+       * ou seja, e ela mesma, e nao o campo). Toda emissao pela Efi falhava
+       * nos 10 s, com a cobranca JA CRIADA do outro lado: o boleto nascia e o
+       * RASTOR nao ficava com o `provider_id`. Boleto orfao.
+       *
+       * E o estrago nao era so da Efi. `cora-cliente.ts` aceita
+       * `timeoutSegundos` e a emissao de carne passa **90**, com o comentario
+       * explicando que "a chamada pode levar ~40 s e um timeout curto marcaria
+       * como falha um carne que deu certo". Aquele 90 nunca valeu: os 10 s
+       * daqui cortavam antes. Configuracao que existe, nao da erro e nao faz
+       * efeito — a familia de defeito mais cara deste projeto.
+       *
+       * ─── Por que nao deixar o padrao do undici ────────────────────
+       *
+       * O padrao dele e 300 s. Um servidor que aceita a conexao e nunca
+       * responde penduraria a chamada por cinco minutos — e ha caminho aqui
+       * (o vigia, a rodada de faturamento) em que isso trava a fila inteira.
+       * Seguir `timeoutSec` da a quem chama a decisao, que e onde ela deve
+       * estar: o padrao segue 30 s para todo mundo que nao pedir nada.
+       */
+      headersTimeout: timeoutSec * 1000,
       dispatcher: options.mtls
         ? dispatcherMtls(verifyTls, options.mtls.cert, options.mtls.key)
         : dispatcher(verifyTls),
