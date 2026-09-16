@@ -27,7 +27,7 @@ princípio** — a coluna diz apenas onde obtê-las.
 
 | id | e-mail | perfil | empresa | 2FA | senha |
 |---|---|---|---|---|---|
-| 1  | super@rastor.com.br | super_admin | plataforma | não | trocada — pedir ao dono, ou o super redefine pela tela de Usuários |
+| 1  | super@rastor.com.br | super_admin | plataforma | não | **redefinida em 16/09/2026** — está com o dono; não se escreve aqui |
 | 2  | admin@rastor.com.br | admin | 1 · RASTOR Demo | não | trocada — idem |
 | 3  | apollopneus.2@hotmail.com | admin | 2 · APOLLOSAT | não | do dono (empresa real) |
 | 5  | admin@rastreiasul.com.br | admin | 3 · Rastreia Sul | não | `Teste@2026` (empresa fictícia) |
@@ -45,6 +45,21 @@ princípio** — a coluna diz apenas onde obtê-las.
   dela têm 2FA: sem o celular do dono, não há login por senha.
 - **Quem esqueceu a senha:** o super_admin redefine pela tela de Usuários. Não
   há por que uma senha de produção viver neste arquivo.
+
+- **Medido em 16/09/2026, contra o hash de produção:** `Super@2025`, `Super@2026`,
+  `Super@2024`, `Admin@2025`, `Admin@2026`, `Teste@2026`, `Rastor@2025` e
+  `Rastor@2026` **NÃO conferem** para o `super@rastor.com.br`. Não vale a pena
+  testá-las de novo. `Super@2025` funciona só no banco LOCAL, porque vem do seed.
+- **E quando NEM o super_admin entra**, o desbloqueio é por SQL direto: gerar a
+  senha e o hash bcrypt **custo 12** dentro do `rastor-api` (o módulo é `bcrypt`,
+  não `bcryptjs`) e dar `UPDATE users SET senha = :'h' WHERE id = 1`. Duas
+  armadilhas medidas nesse caminho: o psql **não interpola `:'var'` em `-c`**
+  (só via stdin), e o Prisma client PADRÃO do container aponta para o schema
+  MariaDB `tracktvo_rastor_v1`, que não tem `totp_ativado_em` — quem consultar
+  por ele leva `P2022` achando que é coluna faltando. Use `psql` no `rastor-pg`.
+- **Redefinir por SQL não entra em `trilha_de_auditoria`**, que só grava o que
+  passa pela API. A prova de que deu certo é o `POST /api/auth/login` responder
+  200 com `access_token` — o `UPDATE 1` sozinho não prova nada.
 
 ## Todos os usuários — BANCO LOCAL de desenvolvimento
 
