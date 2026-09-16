@@ -246,9 +246,12 @@ No cron do host, pelo arquivo versionado `scripts/cron.d-rastor` instalado em
 
 Retenção padrão: 14 dias (`MANTER_DIAS`).
 
-**Cópia fora da VPS (script de 16/09/2026 — ainda NÃO ativada em produção
-naquela data: faltavam o deploy do script, a chave autorizada na VPS de backup
-e as duas variáveis no `.env`):** com `BACKUP_REMOTO_CIFRADO` e
+**Cópia fora da VPS (ATIVA desde 16/09/2026 17:53):** destino é a VPS de
+backup `169.58.236.147`, usuário `rastorbkp` — só SFTP (`ForceCommand
+internal-sftp`), preso em `ChrootDirectory /srv/backups-rastor`, chave aceita só
+a partir de `169.58.49.81`; os arquivos ficam em `/srv/backups-rastor/rastor/`
+(sem limpeza automática lá, ~750 KB por dia). Primeira cópia conferida: baixada
+de volta, decifrada e idêntica byte a byte ao dump local. com `BACKUP_REMOTO_CIFRADO` e
 `BACKUP_CHAVE_ARQUIVO` no `.env`, cada dump é cifrado com GPG (AES-256), reaberto
 para conferir e só então enviado por `scp`. A variável antiga `BACKUP_REMOTO`
 (que mandava em claro) é **recusada**: se ainda estiver no `.env`, nada é

@@ -536,7 +536,7 @@
       "frequencia": "diaria",
       "retencao_dias": 14,
       "teste_restauracao": "semanal",
-      "offsite": "NAO configurado. No .env de producao nao existem BACKUP_REMOTO, BACKUP_REMOTO_CIFRADO nem BACKUP_CHAVE_ARQUIVO; /root/.rastor-backup-chave nao existe; gpg instalado. Chaves SSH: /root/.ssh/rastor_backup_ed25519 (16/09) + Host rastor-backup (169.58.236.147, user rastorbkp) e uma chave anterior /root/.ssh/backup_offsite (24/08). O script em producao ainda e o de 349b3ad (BACKUP_REMOTO em claro); a versao GPG so existe no working tree local.",
+      "offsite": "ATIVO desde 16/09/2026: GPG AES-256 -> rastorbkp@169.58.236.147:/srv/backups-rastor/rastor (SFTP em chroot, from=169.58.49.81); frase-senha em /root/.rastor-backup-chave e copia fora da VPS",
       "ultimo_dump": "rastor-pg-20260915-221501.sql.gz (608K, 81 tabelas) + rastor-20260915-221501.sql.gz MariaDB (104K, 67 tabelas); horario de SP no nome = 03:15 CEST",
       "arquivos": 51
     },
@@ -8428,12 +8428,12 @@
       "status": "corrigido no codigo local; pendente de commit, push e deploy"
     },
     {
-      "sev": "alta",
+      "sev": "resolvido",
       "area": "continuidade",
       "titulo": "Backup somente na mesma VPS",
       "detalhe": "Sem BACKUP_REMOTO/BACKUP_REMOTO_CIFRADO no .env; dumps so em /opt/rastor/backups. Chave rastor_backup_ed25519 e Host rastor-backup ja existem, mas falta autorizar a chave na VPS de backup, criar a frase-senha e implantar o script GPG (hoje so local). Ha ainda uma chave antiga backup_offsite (24/08) sem uso aparente.",
       "fonte": "vps",
-      "status": "script cifrado pronto no codigo local; pendente: deploy do script, chave autorizada na VPS de backup (169.58.236.147), frase-senha e variaveis no .env"
+      "status": "RESOLVIDO em 16/09/2026 17:53: copia cifrada (GPG AES-256) diaria para a VPS 169.58.236.147, usuario rastorbkp so SFTP em chroot, chave restrita ao IP da producao; restauracao conferida byte a byte"
     },
     {
       "sev": "media",
@@ -8666,11 +8666,11 @@
         "documentacao": "RUNBOOK/docs 09 (working tree): copia cifrada GPG via BACKUP_REMOTO_CIFRADO; docs 09 ja registra que producao nao tem copia",
         "codigo": "working tree local: backup-banco.sh com GPG e recusa BACKUP_REMOTO",
         "git": "349b3ad: BACKUP_REMOTO em claro, opcional",
-        "producao": "script 349b3ad; nenhuma variavel de copia remota; sem frase-senha; chave rastor_backup_ed25519 + Host rastor-backup criados, chave antiga backup_offsite tambem presente",
-        "tipo": "codigo≠git≠producao; configuracao pendente",
-        "severidade": "alta",
+        "producao": "ativo (16/09 17:53), restauracao conferida",
+        "tipo": "igual",
+        "severidade": "info",
         "acao_sugerida": "Autorizar a chave na VPS 169.58.236.147, criar /root/.rastor-backup-chave, implantar o script, definir BACKUP_REMOTO_CIFRADO e conferir o primeiro envio",
-        "status": "diverge"
+        "status": "igual"
       },
       {
         "item": "CI (GitHub Actions)",
