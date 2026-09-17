@@ -17,6 +17,87 @@ commit ou num documento proprio em `docs/`, nao aqui nem no `CLAUDE.md`.
 
 ## Historico de Versoes
 
+### v6.8.55 (2026-09-17) - A Efi cobra de verdade: emitiu, foi paga, e avisou
+
+Pedido: dar continuidade a integracao e homologacao da Efi. O ciclo fechou em
+PRODUCAO, pelo sistema — e achou tres defeitos que so uma cobranca real acha.
+Nenhum deles dava erro; os tres viviam em codigo com teste verde.
+
+**O QUE ACONTECEU, NA ORDEM**
+
+    emissao ....... producao, empresa 62, fatura 31, cobranca 1065310713,
+                    R$ 5,00, boleto REGISTRADO e PIX (barcode de verdade,
+                    e nao os zeros da homologacao)
+    QR Code ....... aparece na fatura publica, a tela que o CLIENTE abre
+    pagamento ..... PIX pago as 11:32, dinheiro na conta Efi
+    aviso ......... a Efi chamou /api/webhooks/cobranca/efi/62 sozinha, duas
+                    vezes (criacao e pagamento), 200 nas duas
+    baixa ......... fatura `pago`, `data_pagamento` 11:32:40, e um `payments`
+                    com origem `gateway` — quem deu a baixa foi a Efi
+
+**1. A EFI AVISAVA, E A FATURA CONTINUAVA PENDENTE**
+
+- O `status` de cada entrada da notificacao e um OBJETO
+  (`{ current: 'paid', previous: 'waiting' }`). O adaptador procurava
+  `STATUS_PARA_RASTOR[String(ultima.status)]`, ou seja a chave
+  `'[object Object]'`. `resolverWebhook` devolvia `null`, o tratador registrava
+  **"notificacao consultada e sem mudanca de dinheiro"** e respondia 200.
+- Em producao isso e a regua de cobranca perseguindo e bloqueando quem ja
+  pagou, sem nenhum erro em lugar nenhum.
+- Os testes de webhook existiam desde 23/08 e montavam o corpo a partir da
+  DOCUMENTACAO (`status: 'paid'`, string): provavam o casador, nunca o formato.
+  A guarda nova usa o corpo REAL de `GET /v1/notification/:token`.
+
+**2. A CONSULTA E A EMISSAO TEM FORMATOS DIFERENTES**
+
+- Emissao: `payment` e a string `banking_billet`, e `barcode`, `link`, `pdf`,
+  `expire_at` e `pix` vem no TOPO.
+- Consulta: `payment` e um OBJETO e os mesmos campos vem dentro de
+  `payment.banking_billet` — nenhum deles no topo.
+- O adaptador so conhecia a primeira forma. Toda consulta devolvia cobranca sem
+  linha digitavel, sem link, sem PIX e com `meio: 'indefinido'` — e
+  `sincronizar` grava `meio_pagamento` sem condicao, entao rebaixava boleto
+  para indefinido (as faturas 17-20 da empresa 62 estao assim). O
+  `conferir-cobrancas`, que existe para COMPLETAR o que falta, gastaria tres
+  requisicoes por fatura, nunca completaria nada e repetiria o mesmo aviso todo
+  dia.
+- O exercicio de 16/09 passou por cima: o passo de consulta confere id, status
+  e valor, os tres campos que ficam no topo nas DUAS formas.
+
+**3. O FUSO DA DATA DE PAGAMENTO VINHA DO CONTAINER**
+
+- A Efi manda `2026-09-17 11:32:40`, sem fuso. `new Date()` sobre isso usa o
+  fuso do PROCESSO: hoje `TZ=America/Sao_Paulo` acerta; num container em UTC
+  gravaria o pagamento tres horas antes, calado. Agora o `-03:00` vai escrito.
+
+**E O QR CODE DO PIX, QUE SO PRODUCAO MOSTRA**
+
+- A Efi manda a imagem como `data:image/svg+xml;base64,...` — data URI inteiro,
+  e SVG. As duas telas acrescentavam `data:image/png;base64,` por cima: o
+  prefixo saia duas vezes e o cliente via um quadrado vazio. Corrigido em
+  `fonteDoQrCode` (uma funcao, duas telas), e **o bundle publicado ainda era o
+  antigo** — o `public/` foi reconstruido e republicado.
+- O adaptador parou de tentar tirar o prefixo: o TIPO da imagem so viaja ali
+  dentro, e o `\w` do regex antigo nunca casou com `svg+xml` de qualquer forma.
+
+**O BANCO INTER, MEDIDO NO MESMO DIA**
+
+- A conta PJ agora EXISTE (CNPJ 57.076.422, conta 559298250) — o impedimento de
+  16/09 caiu. Mas o Internet Banking dela **nao expoe area de API**: nao ha
+  "Aplicacoes" em menu nenhum, a busca do proprio banco nao acha "integra" nem
+  "api", e `/aplicacoes` e `/integracao` respondem "pagina nao encontrada" com
+  a sessao valida. Conta PJ era necessario e nao foi suficiente: falta habilitar
+  a API de cobranca na conta.
+
+**VERIFICACAO**
+
+- `tsc --noEmit` limpo. `services/billing/efi`: 47 testes (era 31).
+  `billing` + `cobrancas` + `client-portal`: 241, verdes.
+- Defeito replantado, um de cada vez: o status por `String()` reprova 3 de 6 da
+  guarda nova; o "como pagar" lido no topo reprova 2 de 4 da outra.
+- Producao em `dfa18b4`, conferida por `/api/health`.
+
+
 ### v6.8.54 (2026-09-16) - A Efi homologada, e o timeout que nunca valeu
 
 Pedido: integrar e homologar a Efi, com PIX, boleto e demais meios. O boleto

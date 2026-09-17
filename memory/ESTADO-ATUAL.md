@@ -5,7 +5,7 @@
 > `grep`, nunca inteiro. **Mantenha este arquivo CURTO (< 100 linhas):** ao fim
 > de uma sessao, atualize as secoes abaixo no lugar em vez de acrescentar diario.
 
-Atualizado em: 16/09/2026
+Atualizado em: 17/09/2026
 
 ## Onde as coisas estao
 
@@ -13,8 +13,8 @@ Atualizado em: 16/09/2026
 - **Producao:** `https://painel.rastor.com.br`, VPS `169.58.49.81` (`ssh rastor-tec`),
   stack Docker em `/opt/rastor` (sem `.git`; codigo chega por `git archive`).
   Commit publicado: `codigo.commit` em `/api/health`.
-- **Git = producao = copia local** conferido por hash em 16/09 (commit `a478318`;
-  a imagem da API e do `4132df9`, o commit seguinte so mudou docs).
+- **Git = producao = copia local** em 17/09: `/api/health` responde `dfa18b4`,
+  que e o HEAD do `main` (a imagem foi reconstruida depois da correcao da Efi).
 - **Banco ativo:** PostgreSQL 16 (`rastor-pg`). MariaDB `rastor-db` e fallback com
   dados DIFERENTES (voltar para ele troca a base, nao desfaz).
 - **Backup:** diario 03:15 (relogio do host) em `/opt/rastor/backups` + copia
@@ -22,6 +22,21 @@ Atualizado em: 16/09/2026
   (so SFTP, chroot). Frase-senha em `/root/.rastor-backup-chave` e num cofre fora
   da VPS. Rollback de imagem: `rastor-api:antes-16-09`.
 - **Mapa verificado:** `docs/arquitetura/arquitetura-rastor.{html,json}`.
+
+## O que mudou em 17/09
+
+- **A Efi cobra de verdade.** Ciclo fechado em PRODUCAO pelo sistema: fatura 31
+  da empresa 62, cobranca 1065310713, R$ 5,00, paga por PIX, a Efi avisou o
+  webhook sozinha e a fatura virou `pago` com a data certa. Detalhe em
+  `docs/HISTORICO-DE-VERSOES.md` (v6.8.55) e em
+  `memory/gateways_checklist_implementacao.md`.
+- Tres defeitos que so a cobranca real acha, todos corrigidos: o `status` da
+  notificacao e um OBJETO (a baixa NUNCA acontecia), a consulta e a emissao tem
+  formatos diferentes, e o fuso da data de pagamento vinha do container.
+- O QR Code do PIX (SVG em data URI) agora aparece na fatura publica — o
+  `public/` publicado ainda era o bundle antigo.
+- **Inter:** a conta PJ existe (CNPJ 57.076.422, conta 559298250), mas o
+  Internet Banking dela nao expoe area de API. Ver as pendencias.
 
 ## O que mudou em 16/09 (ver os relatorios)
 
@@ -36,15 +51,28 @@ Atualizado em: 16/09/2026
 
 ## Pendencias abertas
 
+- **Inter: falta HABILITAR a API na conta PJ.** A conta existe (CNPJ
+  57.076.422, conta 559298250) e o adaptador esta pronto desde 16/09, com
+  roteiro (`scripts/exercicio-inter.mjs`). Medido em 17/09: o Internet Banking
+  nao tem "Aplicacoes" em menu nenhum, a busca do banco nao acha "integra" nem
+  "api", e `/aplicacoes` e `/integracao` dao "pagina nao encontrada" com sessao
+  valida. O dono vai habilitar pelo Super App.
+- **A credencial de PRODUCAO da Efi esta gravada na empresa 62**, que e de
+  TESTE (`ambiente: sandbox`). Enquanto estiver assim, emissao pela tela nessa
+  empresa cobra de verdade. A de homologacao esta guardada em
+  `/root/efi-homologacao-backup-36.txt` na VPS. Decidir: manter ou voltar.
 - **CI do GitHub** em `startup_failure` desde 26/08: `ci.yml` valido; bloqueio de
   conta (billing/minutos/politica de Actions) do dono. Issue #2.
-- **Alfredo** avisado (issue #2) de que os reverts de 16/09 15:15 foram desfeitos.
 - **Senhas** de root das duas VPS passaram por chat: trocar (adiado pelo dono).
 - **Decisoes de produto** da revisao de seguranca: instalador ve todas as OS;
   OS concluida editavel; financeiro cria regra de regua que bloqueia/cancela;
   cache de placa compartilhado entre empresas; vendedor edita preco/apaga lead.
 - **Teste antigo falhando:** `fluxo-de-ponta-a-ponta` (2 casos: fatura duplicada
   e reativacao apos pagamento) — ja falhava antes de 16/09.
+- **Aviso que chega e nao faz nada e invisivel.** `webhook_gateway_sem_efeito`
+  so existe no log: nenhuma tabela, nenhuma verificacao do vigia. Foi por isso
+  que a Efi passou horas avisando pagamento sem dar baixa. Vale uma checagem
+  nova no vigia.
 
 ## Regras de trabalho que economizam contexto
 

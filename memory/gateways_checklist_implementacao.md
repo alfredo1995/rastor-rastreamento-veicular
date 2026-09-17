@@ -4,13 +4,57 @@ Companheiro de `memory/gateways_de_cobranca_pesquisa_api.md` (a pesquisa) e de
 `services/billing/porta.ts` (o contrato). Este arquivo e o **como fazer**, na
 ordem, medido contra o unico adaptador que existe e roda: o do Asaas.
 
-## Efi: EXERCITADA em HOMOLOGACAO em 16/09/2026 — 11/11 passos
+## Efi: HOMOLOGADA EM PRODUCAO em 17/09/2026 — emitiu, foi paga, avisou
 
-    conexao ....... POST /v1/authorize em 447 ms
-    emissao ....... boleto 45022877, linha digitavel e PDF
-    consulta ...... leu de volta o que acabou de nascer
-    carne ......... 12 parcelas criadas, 1 emitida no gateway
-    cancelamento .. duas cobrancas baixadas
+    emissao ....... producao, fatura 31 da empresa 62, cobranca 1065310713,
+                    R$ 5,00, com boleto registrado E PIX
+    QR Code ....... aparece na fatura publica, que e a tela que o CLIENTE abre
+    PAGAMENTO ..... pago por PIX as 11:32, dinheiro na conta Efi
+    AVISO ......... a Efi chamou /api/webhooks/cobranca/efi/62 sozinha, duas
+                    vezes (criacao e pagamento), 200 nas duas
+    baixa ......... fatura `pago`, com a data do pagamento (depois da correcao)
+
+O ciclo inteiro pelo SISTEMA, e nao por script: credencial gravada pela mesma
+rota da tela, fatura criada, cobranca emitida, cliente pagando pelo link
+publico e a Efi avisando de volta.
+
+### Os tres defeitos que SO a cobranca real achou
+
+Nenhum deles dava erro. Os tres viviam em codigo com teste verde.
+
+1. **O `status` da notificacao e um OBJETO** — `{ current: 'paid', previous:
+   'waiting' }`. O adaptador fazia `String(ultima.status)`, procurava a chave
+   `'[object Object]'`, nao achava, e `resolverWebhook` devolvia `null`. O log
+   dizia "notificacao consultada e sem mudanca de dinheiro" — a frase de
+   quando esta tudo bem. **A Efi avisava e a fatura continuava pendente**, com
+   a regua livre para perseguir e bloquear quem ja tinha pago.
+
+   Os testes de webhook existiam desde 23/08 e montavam o corpo a partir da
+   DOCUMENTACAO (`status: 'paid'`, string). Provavam o casador, nunca o
+   formato.
+
+2. **A CONSULTA e a EMISSAO tem formatos diferentes.** Na emissao `payment` e
+   a string `banking_billet` e `barcode`/`link`/`pdf`/`expire_at`/`pix` vem no
+   topo; na consulta `payment` e um objeto e os mesmos campos vem dentro de
+   `payment.banking_billet`. O adaptador so conhecia a primeira forma, entao
+   toda consulta devolvia cobranca sem linha digitavel, sem link, sem PIX e com
+   `meio: 'indefinido'` — e `sincronizar` grava `meio_pagamento` sem condicao.
+
+3. **O fuso da data de pagamento vinha do container.** A Efi manda
+   `2026-09-17 11:32:40`, sem fuso; `new Date()` usa o do processo. Hoje
+   acerta; num container em UTC gravaria tres horas antes, calado.
+
+### O QR Code do PIX: SVG, e data URI inteiro
+
+    data:image/svg+xml;base64,PHN2ZyB4bWxucz0i...    (4.118 chars)
+
+Asaas e Mercado Pago mandam base64 puro de PNG. As telas prefixavam
+`data:image/png;base64,` por cima e o cliente via um quadrado vazio. Corrigido
+em `fonteDoQrCode` (frontend) — e o adaptador parou de tentar tirar o prefixo,
+que e informacao (o tipo da imagem so viaja ali dentro).
+
+**Em HOMOLOGACAO nada disso aparece**: la a Efi nao gera o Bolix (o codigo de
+barras e so zeros) e o campo `pix` nao vem — nem com chave Pix cadastrada.
 
 ### O caminho ate a credencial (vale para qualquer CPF)
 
@@ -25,57 +69,77 @@ Cada aplicacao nasce com DOIS pares — producao e homologacao. O aviso de
 "certificado ativo" na tela e so para **API Pagamentos e API Pix**; a de
 Cobrancas autentica so pelo par, como o adaptador ja dizia.
 
-### Os tres defeitos que este percurso achou
+### Os tres defeitos que o percurso de 16/09 (homologacao) tinha achado
 
 1. **A Efi nunca avisaria um pagamento.** A notificacao dela e POR COBRANCA
    (`metadata.notification_url`) e o adaptador mandava so `custom_id`. Mesmo
    defeito do Mercado Pago ate 11/09. Corrigido nos TRES caminhos (avulsa,
-   carne, assinatura).
+   carne, assinatura) — e em 17/09 a consulta crua confirmou o campo gravado
+   na cobranca real.
 2. **`headersTimeout` estava FIXO em 10 s** em `http-client.ts`, e o
-   `timeoutSec` do chamador so alcancava o corpo. **A emissao da Efi leva ~16
-   s** (16.391 ms medidos; com `notification_url`, 17.031 — ou seja, e ela, e
-   nao o campo). Toda emissao morria nos 10 s com a cobranca JA CRIADA do
-   outro lado. E o `timeoutSegundos: 90` que a Cora passa no carne nunca valeu
-   um segundo.
+   `timeoutSec` do chamador so alcancava o corpo. A emissao da Efi levou
+   ~16 s naquele dia (em 17/09 levou 2 s — o tempo dela varia, e e ela, nao o
+   `notification_url`). Toda emissao morria nos 10 s com a cobranca JA CRIADA
+   do outro lado.
 3. **O carne do adaptador e inalcancavel.** `POST /v1/carnet` exige
    `pedido.parcelas > 1` e `emitir()` — o unico caminho de producao — nunca
    passa esse campo. O carne do RASTOR e feito no servico. Isso **aposenta** a
-   pergunta aberta de 23/08 ("a Efi emite todas as parcelas de uma vez?"): nao
-   chamamos aquele endpoint. Vale igual para `/v2/invoices/installments` da
-   Cora.
+   pergunta aberta de 23/08 ("a Efi emite todas as parcelas de uma vez?").
 
-### Perguntas abertas de 23/08, respondidas
+### Perguntas abertas de 23/08, todas respondidas
 
 - `charge_id`, `barcode`, `pdf.charge`, `link`, `billet_link`, `expire_at`,
-  `status`, `total`, `payment` — **conferidos contra a resposta real, todos
-  certos**.
-- `qrcode_image` vem como data URI? **Continua sem resposta**: o PIX nao saiu.
+  `status`, `total`, `payment` — conferidos contra a resposta real. **Certos,
+  com a ressalva do item 2 acima: na consulta eles mudam de lugar.**
+- `qrcode_image` vem como data URI? **Vem — e em SVG.**
 
-### O que NAO foi exercitado, e por que
+### O que continua sem prova
 
-- **PIX.** Medido no painel: **zero chaves Pix cadastradas**. Sem chave o
-  boleto sai sem QR Code — o mesmo que a Cora em stage, e pela mesma razao.
-  Nao e defeito do adaptador.
-- **Pagamento e webhook de verdade**, **cartao** (o adaptador recusa: o token
-  so nasce no navegador) e **PRODUCAO**.
+- **Cartao** (o adaptador recusa: o token so nasce no navegador do pagador);
+- **assinatura recorrente** e **carne** no gateway (o carne nem e chamado);
+- **estorno/contestacao** (`refunded`, `contested`) — mapeados, nunca vistos.
 
 ---
 
-## Banco Inter: PREPARADO em 16/09/2026 — falta a CONTA, e so ela
+## Banco Inter: falta o BANCO liberar a cobranca (medido em 17/09/2026)
 
-O adaptador foi revisado inteiro antes de encostar na API, pela licao que a
-Cora deu horas antes: a primeira emissao real dela respondeu `HTTP 400 —
+A conta PJ existe (CNPJ 57.076.422, conta 559298250) — o impedimento de 16/09
+caiu. E apareceu outro, um passo ANTES do que se imaginava.
+
+### O que foi medido no Internet Banking da conta PJ
+
+- Nao ha "Aplicacoes" nem "Integracoes" em menu nenhum.
+- A busca do PROPRIO banco responde "Nao encontramos o que voce precisa" para
+  `integra` e para `api`.
+- `/aplicacoes` e `/integracao` dao "pagina nao encontrada" **com a sessao
+  valida** — nao e falta de login.
+- "Cobrar ou Receber > Gestao de Cobranca" abre um **Termo de Adesao ao
+  Servico de Boletos de Cobranca** que a conta ainda nao tinha aceitado.
+
+Aceito o termo em 17/09, a tela passou a **"Acesso a emissao de cobrancas em
+analise"**, e o proprio termo avisa: a aprovacao leva ate 1 dia.
+
+**A licao, que vale para o proximo banco:** conta PJ era necessario e nao
+suficiente. Sem o servico de cobranca CONTRATADO nao ha aplicacao de API para
+criar — e, portanto, nao ha client_id, client_secret, certificado nem chave. O
+menu de API nao existir nao quer dizer "a conta e errada": pode ser produto
+nao contratado.
+
+### O que ja esta pronto, do nosso lado
+
+O adaptador foi revisado inteiro em 16/09, antes de encostar na API, pela licao
+que a Cora deu horas antes: a primeira emissao real dela respondeu `HTTP 400 —
 Idempotency-Key must be a valid UUID`, ou seja, **nenhuma cobranca pela Cora
 jamais poderia ter sido emitida**, com 23 testes verdes o tempo todo.
 
-### Os tres defeitos achados sem falar com a API
+Os tres defeitos achados sem falar com a API:
 
 1. **A conta corrente era um campo que nenhuma tela podia preencher.**
    `carregarConfigInter` le `integ.usuario` (vai em `x-conta-corrente`) e
    `usuario` nao estava em `registro.credenciais` — e `gravarCredencialDeCobranca`
    **recusa pelo nome** todo campo nao declarado. Aplicacao com mais de uma
    conta recusaria TODA requisicao, sem conserto por tela. Terceiro caso da
-   familia do `url` da Cora. Guarda nova: `credencial-sem-onde-digitar.test.ts`,
+   familia do `url` da Cora. Guarda: `credencial-sem-onde-digitar.test.ts`,
    que pergunta ao SCHEMA, ao CARREGADOR e ao REGISTRO — nunca a uma lista.
 
 2. **A emissao nao esperava o boleto registrar.** A inclusao do Inter e
@@ -95,20 +159,16 @@ jamais poderia ter sido emitida**, com 23 testes verdes o tempo todo.
 Mais: `estadoDoWebhook` (404 = conta muda, e nao falha), `pagoEm` na consulta
 (era `null` fixo), e webhook em LISTA deixando de ser descartado em silencio.
 
-### O impedimento, MEDIDO e nao deduzido
-
-Internet Banking aberto e percorrido em 16/09/2026: **a conta e PESSOA
-FISICA**, e nela nao existe "Solucoes para sua empresa" nem area de
-integracao. A API Banking e produto de PJ — nao ha de onde tirar a credencial.
-
-Duas armadilhas do dia, que valem para a proxima tentativa:
+### Duas armadilhas do acesso, que continuam valendo
 
 - **Os `.zip` de certificado em Downloads eram da CORA.** `openssl x509 -noout
   -issuer` responde em dez segundos (`O=CoraBank` contra `O=Banco Inter`).
 - **O login do Inter e QR Code lido pelo Super App.** Nao ha senha e nao ha
-  "token para o celular": o celular E o segundo fator.
+  "token para o celular": o celular E o segundo fator. O QR so nasce na aba
+  que o usuario esta olhando — numa aba dirigida por automacao ele veio em
+  branco, e quem tem de escanear e a pessoa.
 
-### O que ja esta pronto para o dia em que houver conta PJ
+### O que roda no dia em que a credencial existir
 
 `scripts/exercicio-inter.mjs`, com as duas travas EXERCITADAS contra producao
 (empresa em `producao` recusa; empresa sandbox sem credencial recusa; sem
@@ -118,6 +178,10 @@ inteiros na Cora e na Efi — errar cobra cem vezes) e, com `--callbacks`, o
 corpo REAL do aviso. Com `--pagar`, o sandbox liquida a cobranca e fecha a
 volta inteira.
 
+**E o que a Efi ensinou em 17/09, que vale para o Inter:** o roteiro tem de
+conferir a CONSULTA campo a campo contra a EMISSAO, e o webhook tem de ser
+provado com o corpo REAL — foi exatamente ali que os tres defeitos da Efi
+estavam, todos com teste verde.
 ---
 
 ## Mercado Pago: EXERCITADO PELO PAINEL em 11/09/2026 (tarde)

@@ -27,15 +27,26 @@
  * imagem pergunta se ja ha prefixo (`fonteDoQrCode`, no painel). Guarda:
  * `qrcode-do-pix.test.ts`, com a string REAL.
  *
+ * ─── O CICLO REAL, em PRODUCAO, em 17/09/2026 ─────────────────────────
+ *
+ * Cobranca 1065310713 (fatura 31, empresa 62): emitida com boleto REGISTRADO
+ * e PIX, paga por PIX as 11:32, a Efi chamou o webhook sozinha e a fatura
+ * recebeu baixa automatica com a data certa.
+ *
+ * Foi esse percurso que achou os tres defeitos corrigidos no mesmo dia — o
+ * `status` da notificacao que e um OBJETO (`statusDoEvento`), o "como pagar"
+ * que muda de lugar entre emissao e consulta (`comoPagarDaEfi`) e o fuso da
+ * data de pagamento herdado do container (`dataDoEvento`). Nenhum dava erro.
+ *
  * ─── O que continua SEM prova, e por que importa aqui ─────────────────
  *
- * - **Pagamento.** Nenhuma cobranca paga foi observada, e e por isso que
- *   `montarCobranca` ainda devolve `pagoEm: null`: o webhook le a data, a
- *   consulta nao, e inventar o nome do campo produziria data errada. E o
- *   mesmo desenho que o Mercado Pago tinha ate 30/08.
+ * - **`pagoEm` na CONSULTA.** Continua `null`, agora por medicao: a resposta
+ *   de uma cobranca PAGA traz `paid_value` e a frase "Pagamento de R$ 5,00
+ *   efetuado em ..." dentro de `history`, e **nenhum campo de data**. Quem
+ *   sabe a data e o webhook, que a le do evento.
  * - **Cartao** — recusado de proposito: o `payment_token` so nasce no
  *   navegador do pagador.
- * - **Producao.**
+ * - **Assinatura recorrente, carne no gateway e estorno.**
  *
  * ─── E o carne daqui NUNCA e chamado ──────────────────────────────────
  *

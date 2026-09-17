@@ -222,19 +222,35 @@ export const GATEWAYS: GatewayDoRegistro[] = [
      * as telas prefixavam `data:image/png;base64,` por cima, e o QR aparecia
      * como quadrado vazio. Ver `efi/qrcode-do-pix.test.ts`.
      *
+     * ─── O CICLO REAL, em PRODUCAO, em 17/09/2026 ─────────────────────
+     *
+     *   emissao ..... fatura 31 da empresa 62, cobranca 1065310713, R$ 5,00,
+     *                 boleto REGISTRADO e PIX (barcode de verdade)
+     *   QR Code ..... aparece na fatura publica, a tela que o CLIENTE abre
+     *   pagamento ... PIX pago as 11:32
+     *   aviso ....... a Efi chamou `/api/webhooks/cobranca/efi/62` sozinha,
+     *                 duas vezes (criacao e pagamento)
+     *   baixa ....... fatura `pago`, data 11:32:40, e um `payments` com
+     *                 origem `gateway`
+     *
+     * Tudo pelo SISTEMA — credencial gravada pela mesma rota da tela, fatura
+     * criada, cobranca emitida, cliente pagando pelo link publico.
+     *
+     * E foi esse percurso que achou os tres defeitos que nenhum teste pegaria:
+     * o `status` da notificacao e um OBJETO (a baixa NUNCA acontecia), a
+     * consulta devolve o "como pagar" em lugar diferente da emissao, e o fuso
+     * da data de pagamento vinha do container. Ver `efi.adaptador.ts`.
+     *
      * ─── O que NAO foi exercitado ─────────────────────────────────────
      *
-     * O PAGAMENTO — e portanto o webhook de verdade. Por isso `pagoEm` segue
-     * `null` na consulta: nenhuma cobranca paga foi observada, e inventar o
-     * nome do campo produziria data errada.
-     *
      * O cartao, que o adaptador recusa de proposito (o token so nasce no
-     * navegador do pagador).
+     * navegador do pagador), a assinatura recorrente, o carne no gateway (que
+     * nem chega a ser chamado) e o estorno.
      *
-     * E o percurso de producao PELO PAINEL: a unica credencial gravada e a de
-     * homologacao (empresa 62, `url` em `cobrancas-h`). O que falta para
-     * fechar e o mesmo que fechou a Cora — UMA cobranca real de valor baixo,
-     * paga, com o aviso chegando sozinho, e cancelada em seguida.
+     * `pagoEm` segue `null` na CONSULTA, e agora por medicao e nao por
+     * suposicao: a resposta de uma cobranca paga traz `paid_value` e o texto
+     * "Pagamento de R$ 5,00 efetuado em ..." dentro de `history`, e **nenhum
+     * campo de data**. Quem sabe a data e o webhook, que a le do evento.
      */
     exercitado: true,
     // O mais completo depois do Asaas: boleto que ja nasce com QR Code PIX
@@ -253,13 +269,14 @@ export const GATEWAYS: GatewayDoRegistro[] = [
     // e o boleto dela ja sai com QR Code PIX. A homologacao
     // (cobrancas-h.api.efipay.com.br) abre sozinha ao criar a aplicacao.
     observacao:
-      'Exercitado em HOMOLOGAÇÃO em 16/09/2026: boleto emitido com linha ' +
-      'digitável e PDF, consulta, carnê (12 parcelas criadas, 1 emitida) e ' +
-      'cancelamento — 11/11 passos. O PIX não sai em homologação (lá a Efí ' +
-      'não gera o Bolix: o código de barras é só zeros), e nem com chave Pix ' +
-      'cadastrada — mas em PRODUÇÃO sai: medido em 16/09, o QR Code vem como ' +
-      'data URI de SVG, e não como PNG puro. Pagamento e webhook real ainda ' +
-      'não foram exercitados, e a única credencial gravada é a de homologação. ' +
+      'HOMOLOGADA EM PRODUÇÃO em 17/09/2026, pelo sistema: cobrança real ' +
+      'emitida com boleto registrado e PIX, paga por PIX, a Efí avisou o ' +
+      'webhook sozinha e a fatura recebeu baixa automática com a data certa. ' +
+      'Antes disso, 11/11 passos em homologação (boleto, consulta, carnê e ' +
+      'cancelamento) — mas atenção: em homologação a Efí NÃO gera o Bolix (o ' +
+      'código de barras é só zeros e o campo PIX não vem, nem com chave Pix ' +
+      'cadastrada), então ela não prova nem o QR Code nem o pagamento. O QR ' +
+      'Code vem como data URI de SVG, e não como PNG puro. ' +
       'Atenção: a emissão da Efí leva ~16s para responder — quem for mexer em ' +
       'timeout precisa saber disso. E a API de Cobranças NÃO pede certificado: ' +
       'o P12 é da API Pix, que é outra.',
@@ -452,19 +469,32 @@ export const GATEWAYS: GatewayDoRegistro[] = [
       { campo: 'usuario', rotulo: 'Conta corrente', segredo: false, ajuda: 'Só quando a aplicação tem acesso a mais de uma conta. Em branco, o Inter usa a conta única da aplicação; preenchida com a conta errada, ele recusa todas as chamadas.' },
     ],
     /**
-     * ─── MEDIDO em 16/09/2026: o impedimento e a CONTA, e nao o codigo ──
+     * ─── MEDIDO em 17/09/2026: a conta PJ existe, e ainda nao basta ─────
      *
-     * O Internet Banking foi aberto e percorrido neste dia, com login feito
-     * pelo dono. A conta e **PESSOA FISICA** (menu Inicio / Conta Digital /
-     * Transacoes / Cartoes / Investir / Inter Shop), e nela **nao existe**
-     * "Solucoes para sua empresa" nem area de integracao: a API Banking e
-     * produto de PJ. Nao ha, portanto, de onde tirar client_id, client_secret,
-     * certificado e chave.
+     * A conta PJ foi aberta (CNPJ 57.076.422, conta 559298250) e o Internet
+     * Banking dela foi percorrido. O impedimento de 16/09 caiu — e apareceu
+     * outro, um passo antes do que se imaginava:
      *
-     * Fica registrado porque "tenho a credencial" ja pareceu verdade duas
-     * vezes hoje, e as duas vezes o que havia era a credencial da CORA. A
-     * distincao que resolve, e que a tela do banco nao diz: **conta PF nao
-     * gera integracao, em nenhum menu**.
+     *   - nao ha "Aplicacoes" nem "Integracoes" em menu nenhum;
+     *   - a busca do PROPRIO banco responde "Nao encontramos o que voce
+     *     precisa" para `integra` e para `api`;
+     *   - `/aplicacoes` e `/integracao` dao "pagina nao encontrada" com a
+     *     sessao valida (ou seja, nao e falta de login);
+     *   - e "Cobrar ou Receber > Gestao de Cobranca" abre um **Termo de
+     *     Adesao ao Servico de Boletos de Cobranca** que a conta ainda nao
+     *     tinha aceitado. Aceito em 17/09, a tela passou a "Acesso a emissao
+     *     de cobrancas em analise" — o proprio termo avisa que leva ate 1 dia.
+     *
+     * Ou seja: **conta PJ era necessario e nao suficiente**. Sem o servico de
+     * cobranca liberado nao ha aplicacao de API para criar, e sem aplicacao
+     * nao ha client_id, client_secret, certificado nem chave.
+     *
+     * ─── MEDIDO em 16/09/2026, e ja superado ───────────────────────────
+     *
+     * Naquele dia so havia conta PESSOA FISICA, e nela nao existe area de
+     * integracao em menu nenhum. Fica registrado porque "tenho a credencial"
+     * ja pareceu verdade duas vezes naquele dia, e as duas vezes o que havia
+     * era a credencial da CORA.
      *
      * ─── O que FOI feito no mesmo dia, e por que importa ───────────────
      *
@@ -479,7 +509,7 @@ export const GATEWAYS: GatewayDoRegistro[] = [
      * Ou seja: o que falta e UMA conta PJ. No dia em que ela existir, o
      * percurso inteiro esta escrito e pronto para rodar.
      */
-    observacao: 'Adaptador escrito e revisado, ainda NÃO exercitado contra a API real. Medido em 16/09/2026: só há conta PF, e a API de cobrança do Inter é produto de conta PJ — não existe "Nova Integração" em conta física, então não há de onde tirar a credencial. O roteiro de homologação (scripts/exercicio-inter.mjs) está pronto e aguarda só isso. Atenção: o certificado VENCE EM 1 ANO sem renovar no lugar — vencido, é preciso gerar nova aplicação.',
+    observacao: 'Adaptador escrito e revisado, ainda NÃO exercitado contra a API real. Medido em 17/09/2026: a conta PJ já existe, mas o Internet Banking dela não tem área de API — e a causa está um passo antes: o serviço de Boletos de Cobrança ainda não estava contratado. O termo de adesão foi aceito em 17/09 e o acesso ficou "em análise" (o banco diz até 1 dia). Sem cobrança liberada não há aplicação de API para criar, e portanto não há credencial. O roteiro de homologação (scripts/exercicio-inter.mjs) está pronto e aguarda só isso. Atenção: o certificado VENCE EM 1 ANO sem renovar no lugar — vencido, é preciso gerar nova aplicação.',
     montar: criarAdaptadorInter,
   },
 ]
