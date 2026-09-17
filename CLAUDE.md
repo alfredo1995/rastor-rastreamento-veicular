@@ -120,7 +120,9 @@ prejuizo concreto que a linha esta impedindo.
 - Design Cupertino (iOS) proprio em `src/styles/cupertino.css` (~2.700 linhas, claro/escuro)
 - baseURL `/api`, BrowserRouter sem basename, `vite.config.js` com `base: '/'`
 - 64 paginas em `src/pages/`, 69 rotas em `App.jsx` (7 publicas em `/portal/*` + `/login`)
-- Controle de acesso por perfil e so no backend: o web esconde menu, nao guarda rota
+- Controle de acesso por perfil e so no BACKEND. O menu **nao** esconde por perfil
+  (`Sidebar.jsx` so separa super_admin e modo manual): vendedor e instalador veem
+  itens que respondem 403. Conferido em 17/09/2026 — a frase anterior dizia o contrario
 - **PWA sem offline:** `public/manifest.json` + icones continuam (instalavel), mas
   `public/sw.js` e um KILL SWITCH que se desregistra e apaga caches, e
   `main.jsx` desregistra qualquer service worker a cada carga (desde 09/05/2026)
@@ -131,7 +133,7 @@ prejuizo concreto que a linha esta impedindo.
 - React Navigation Drawer + native-stack + AsyncStorage + axios
 - Mesma API (`https://painel.rastor.com.br/api`, em `app.json > extra.apiBaseUrl`) e JWT do web
 - Bundle id / package `com.trackmax.rastor`, versao 1.0.0
-- Telas: 6 proprias em `screens/` (Login, Dashboard, Reports, Fechamentos,
+- Telas: 6 proprias em `mobile/src/screens/` (Login, Dashboard, Reports, Fechamentos,
   InstallerHome, InstallerOSDetail), 26 listagens `<ListScreen>` em `screens/listings.tsx`
   e 10 placeholders em `screens/placeholders.tsx`
 - Defasado em relacao ao web (mapa de 16/09/2026: faltam ~20 modulos, sem refresh de token);
@@ -260,7 +262,7 @@ rastor-v1/
 └── .htaccess                          # HISTORICO — nginx nao le .htaccess. Ver o topo do arquivo.
 ```
 
-## API Endpoints (374 endpoints em 58 modulos)
+## API Endpoints (376 endpoints em 58 modulos)
 
 Tudo sob `/api`. A lista completa (metodo, caminho, perfis) esta em
 `docs/arquitetura/arquitetura-rastor.json` (`api.modulos`) — gerada do codigo em
@@ -268,7 +270,10 @@ Tudo sob `/api`. A lista completa (metodo, caminho, perfis) esta em
 A fonte da verdade e `backend-node/src/app.ts` + `src/modules/*/*.routes.ts`.
 Nao duplique a lista aqui: ela envelhece.
 
-Por tipo de acesso: 306 por perfil, 31 super_admin, 12 so autenticados, 19 publicos, 6 do portal do cliente.
+Por tipo de acesso (contagem de 16/09/2026, do mapa; ela envelhece a cada rota nova):
+306 por perfil, 31 super_admin, 12 so autenticados, 19 publicos, 6 do portal do cliente.
+Desde entao entraram `POST /api/bot/webhook/:tenantId`,
+`POST /api/cobrancas/gateway/webhook` e `POST /api/service-orders/:id/reabrir`.
 
 ### Publicas (sem login)
 | Metodo | URI | Autenticacao |
@@ -314,7 +319,8 @@ Notas que ja enganaram:
 - `admin` - Acesso total dentro do tenant
 - `financeiro` - Contas a receber/pagar
 - `supervisor` - Acompanhamento vendas/instalacoes
-- `vendedor` - Cadastro clientes, comissoes (hoje tambem pode criar/editar/excluir vendedores)
+- `vendedor` - Cadastro clientes, comissoes (NAO cria nem edita vendedores desde
+  16/09/2026: `sellers.routes.ts` exige admin ou supervisor)
 - `instalador` - Ordens de servico e agenda de campo
 - `suporte` - Tickets de suporte
 
