@@ -123,19 +123,75 @@ function corpoDoCliente(pagador: Pagador): Record<string, unknown> {
   return base
 }
 
-/** O que a Efi devolve numa cobranca, na parte que interessa. */
-interface CobrancaEfi {
-  charge_id?: number | string
-  status?: string
-  total?: number
-  custom_id?: string
+/**
+ * O bloco "COMO PAGAR": o que o cliente usa para quitar a cobranca.
+ *
+ * Esta separado porque a Efi o devolve em DOIS lugares diferentes — ver
+ * `comoPagarDaEfi`, logo abaixo de `CobrancaEfi`.
+ */
+interface ComoPagarEfi {
   barcode?: string
   link?: string
   billet_link?: string
   pdf?: { charge?: string }
   expire_at?: string
-  payment?: string
   pix?: { qrcode?: string; qrcode_image?: string }
+}
+
+/** O que a Efi devolve numa cobranca, na parte que interessa. */
+interface CobrancaEfi extends ComoPagarEfi {
+  charge_id?: number | string
+  status?: string
+  total?: number
+  custom_id?: string
+  /**
+   * `payment` tem DUAS formas, e disso dependem todos os campos acima.
+   *
+   * Na EMISSAO (`POST /v1/charge/one-step`) ele e a string `'banking_billet'`,
+   * e `barcode`, `link`, `pdf`, `expire_at` e `pix` vem no TOPO da resposta.
+   *
+   * Na CONSULTA (`GET /v1/charge/:id`) ele e um OBJETO
+   * (`{ method, created_at, message, banking_billet: { ... } }`) e os mesmos
+   * campos vem aninhados dentro de `banking_billet` — nao ha nenhum deles no
+   * topo. Medido em producao em 17/09/2026, na cobranca 1065310713.
+   */
+  payment?: string | { method?: string; banking_billet?: ComoPagarEfi }
+}
+
+/**
+ * O "como pagar", venha ele de onde vier.
+ *
+ * ─── O defeito que isto conserta ──────────────────────────────────────
+ *
+ * Ate 17/09/2026 o adaptador lia os campos SEMPRE no topo, que e a forma da
+ * emissao. A consulta, que devolve a outra forma, entao respondia:
+ *
+ *     linhaDigitavel: null   linkBoleto: null   pix: null
+ *     meio: 'indefinido'  (porque `c.payment === 'banking_billet'` compara
+ *                          uma string com um objeto, e da falso sempre)
+ *
+ * Duas consequencias reais, e nenhuma delas parecia defeito:
+ *
+ *   1. `POST /cobrancas/faturas/:id/sincronizar` grava `meio_pagamento` SEM
+ *      condicao — entao sincronizar uma cobranca de boleto a rebaixava para
+ *      `indefinido`. As faturas 17 a 20 da empresa 62 estao assim.
+ *   2. `conferir-cobrancas`, o job que existe justamente para preencher o que
+ *      falta, nunca preencheria nada de Efi: gastaria TRES requisicoes por
+ *      fatura (pede o "como pagar") e registraria um `warn` de "cobranca sem
+ *      como pagar" todo dia, para sempre, sobre a mesma fatura.
+ *
+ * O exercicio de 16/09 passou por cima disso — o passo de consulta conferia
+ * id, status e valor, que sao os tres campos que ficam no topo nas DUAS
+ * formas.
+ */
+function comoPagarDaEfi(c: CobrancaEfi): ComoPagarEfi {
+  if (c.payment && typeof c.payment === 'object') return c.payment.banking_billet ?? {}
+  return c
+}
+
+/** O metodo de pagamento, nas duas formas de `payment`. */
+function metodoDaEfi(c: CobrancaEfi): string | undefined {
+  return typeof c.payment === 'string' ? c.payment : c.payment?.method
 }
 
 interface CarneEfi {
@@ -314,22 +370,26 @@ class AdaptadorEfi implements GatewayDeCobranca {
    * QR Code. Aqui `barcode`, `pdf` e `pix` vem juntos na resposta da emissao.
    */
   private montarCobranca(c: CobrancaEfi, meioPedido: MeioDePagamento): CobrancaNoGateway {
+    // O "como pagar" muda de lugar entre a emissao e a consulta. Ler `c`
+    // direto funcionava so na emissao — ver `comoPagarDaEfi`.
+    const d = comoPagarDaEfi(c)
     return {
       id: String(c.charge_id),
       status: statusDaEfi(c.status),
       // `banking_billet` da Efi ja inclui o Pix; o meio pedido manda quando a
       // resposta nao diz.
-      meio: c.payment === 'banking_billet' ? 'boleto' : meioPedido,
+      meio: metodoDaEfi(c) === 'banking_billet' ? 'boleto' : meioPedido,
       valor: emReais(Number(c.total ?? 0)),
-      vencimento: c.expire_at ?? null,
-      // `null` de proposito: este adaptador esta `exercitado: false` no
-      // registro — nunca falou com a API real, e inventar o nome do campo de
-      // data a partir da documentacao produziria uma data errada, que e pior
-      // que data nenhuma. Quem exercitar preenche aqui.
+      vencimento: d.expire_at ?? null,
+      // `null` de proposito: nenhuma cobranca PAGA da Efi foi observada ainda,
+      // e inventar o nome do campo de data a partir da documentacao produziria
+      // uma data errada, que e pior que data nenhuma. O webhook (`resolverWebhook`)
+      // le a data do evento; quem observar uma cobranca paga na CONSULTA
+      // preenche aqui.
       pagoEm: null,
-      ...linksDaCobranca(c),
-      linhaDigitavel: c.barcode ?? null,
-      pix: pixDaResposta(c),
+      ...linksDaCobranca(d),
+      linhaDigitavel: d.barcode ?? null,
+      pix: pixDaResposta(d),
     }
   }
 
@@ -428,7 +488,8 @@ class AdaptadorEfi implements GatewayDeCobranca {
     const chargeId = chargeIdDoEvento(ultima)
     if (!chargeId) return null
 
-    const status = STATUS_PARA_RASTOR[String(ultima.status ?? '')] ?? null
+    const bruto = statusDoEvento(ultima)
+    const status = STATUS_PARA_RASTOR[bruto] ?? null
     if (!status) return null
 
     return {
@@ -436,7 +497,7 @@ class AdaptadorEfi implements GatewayDeCobranca {
       status,
       valorPago: valorPagoDoEvento(status, ultima),
       pagoEm: dataDoEvento(ultima),
-      eventoOriginal: `efi.${String(ultima.status ?? 'desconhecido')}`,
+      eventoOriginal: `efi.${bruto || 'desconhecido'}`,
     }
   }
 }
@@ -458,7 +519,7 @@ const MESES_POR_PERIODICIDADE: Record<PedidoDeAssinatura['periodicidade'], numbe
  * Quem monta a `<img>` e que pergunta se ja ha prefixo. Sao tres portas hoje:
  * o painel (`fonteDoQrCode`), a fatura publica e o portal do cliente.
  */
-function pixDaResposta(c: CobrancaEfi): DadosPix | null {
+function pixDaResposta(c: ComoPagarEfi): DadosPix | null {
   const copiaECola = c.pix?.qrcode
   if (!copiaECola) return null
   return { copiaECola, qrcodeBase64: c.pix?.qrcode_image || null, expiraEm: c.expire_at ?? null }
@@ -476,7 +537,7 @@ function statusDaEfi(status: string | undefined): StatusDeCobranca {
  * `pdf.charge` juntos, e uma cobranca sem NENHUM link e uma cobranca que o
  * cliente nao tem como pagar.
  */
-function linksDaCobranca(c: CobrancaEfi): { linkPagamento: string | null; linkBoleto: string | null } {
+function linksDaCobranca(c: ComoPagarEfi): { linkPagamento: string | null; linkBoleto: string | null } {
   return {
     linkPagamento: c.link ?? c.billet_link ?? null,
     linkBoleto: c.pdf?.charge ?? c.billet_link ?? null,
@@ -486,6 +547,43 @@ function linksDaCobranca(c: CobrancaEfi): { linkPagamento: string | null; linkBo
 /** Os ids das parcelas do carne, na ordem em que a Efi as devolveu. */
 function idsDasParcelas(carne: CarneEfi): string[] {
   return (carne.charges ?? []).map((c) => String(c.charge_id ?? '')).filter(Boolean)
+}
+
+/**
+ * O status dentro de uma entrada de notificacao — que NAO e uma string.
+ *
+ * ─── O defeito, medido em producao em 17/09/2026 ─────────────────────
+ *
+ * A Efi manda cada entrada assim:
+ *
+ *     { id: 3, type: 'charge', custom_id: '31',
+ *       status: { current: 'paid', previous: 'waiting' },
+ *       identifiers: { charge_id: 1065310713 },
+ *       created_at: '2026-09-17 11:32:40', value: 500 }
+ *
+ * `status` e um OBJETO. Ate hoje o adaptador fazia
+ * `STATUS_PARA_RASTOR[String(ultima.status ?? '')]`, e `String({...})` e
+ * `'[object Object]'` — que nao esta no mapa. `resolverWebhook` devolvia
+ * `null`, o tratador registrava "notificacao consultada e sem mudanca de
+ * dinheiro" e respondia 200.
+ *
+ * Ou seja: **a Efi avisava, o RASTOR agradecia e nao dava baixa em nada.** A
+ * fatura 31 foi paga as 11:32 e continuou `pendente`, com a regua de cobranca
+ * livre para perseguir quem ja tinha pago. Nao havia erro em lugar nenhum: o
+ * webhook chegava, a consulta funcionava, e o log dizia que estava tudo bem.
+ *
+ * E o TERCEIRO defeito desta familia no mesmo adaptador — o primeiro foi a
+ * notificacao que nunca era pedida (`notification_url`, 16/09) e o segundo, a
+ * consulta lida na forma errada (`comoPagarDaEfi`, hoje de manha). Os tres so
+ * aparecem contra a API de verdade.
+ *
+ * Aceita string tambem: se a Efi simplificar o formato um dia, o adaptador
+ * nao volta a ficar mudo.
+ */
+function statusDoEvento(evento: Record<string, unknown>): string {
+  const s = evento.status
+  if (s && typeof s === 'object') return String((s as { current?: unknown }).current ?? '')
+  return String(s ?? '')
 }
 
 /** O id da cobranca dentro de uma entrada de notificacao. */
@@ -537,11 +635,27 @@ function ultimaDoHistorico(dados: unknown): Record<string, unknown> | null {
  * Meio-dia UTC quando so ha data, e nao meia-noite: meia-noite UTC cai no dia
  * anterior em qualquer fuso a oeste — inclusive o do Brasil. Mesma razao do
  * Asaas.
+ *
+ * ─── O fuso vai ESCRITO, e nao herdado do container ──────────────────
+ *
+ * A Efi manda `2026-09-17 11:32:40` — com espaco, e sem fuso nenhum (medido em
+ * producao em 17/09/2026). `new Date()` sobre uma string assim usa o fuso DO
+ * PROCESSO. Hoje o container roda com `TZ=America/Sao_Paulo` e a conta sai
+ * certa; num container em UTC a mesma linha gravaria o pagamento tres horas
+ * antes, sem erro nenhum e sem ninguem notar — e a data de pagamento e o que
+ * decide juros, relatorio de caixa e a regua de cobranca.
+ *
+ * A Efi responde em horario de Brasilia (o proprio `user-agent` do webhook diz
+ * `GMT-0300`), e o Brasil nao tem mais horario de verao desde 2019 — entao
+ * `-03:00` e uma constante, e nao um palpite.
  */
 function dataDoEvento(evento: Record<string, unknown>): Date | null {
   const quando = evento.created_at ?? evento.custom_id_date ?? evento.date
   if (typeof quando !== 'string' || !quando) return null
-  return quando.length === 10 ? new Date(`${quando}T12:00:00Z`) : new Date(quando)
+  if (quando.length === 10) return new Date(`${quando}T12:00:00Z`)
+  // Ja tem fuso (`Z` ou `+hh:mm`)? Entao a string se explica sozinha.
+  if (/[zZ]$|[+-]\d{2}:?\d{2}$/.test(quando)) return new Date(quando)
+  return new Date(`${quando.replace(' ', 'T')}-03:00`)
 }
 
 /** Monta o adaptador com a credencial DA EMPRESA. `null` quando nao configurou. */
