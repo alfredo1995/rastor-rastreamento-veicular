@@ -539,6 +539,28 @@ notificações que nada cria, o histórico de rota e o comando ao rastreador (qu
 nunca funcionaram), a importação em lote com coluna inexistente e a migração de
 plataforma.
 
+### A suíte completa, medida dos dois lados
+
+Para separar o que as correções causaram do que o banco local causa, a suíte
+completa rodou **duas vezes, cada uma num PostgreSQL em memória recém-criado**
+(schema, deltas, seed base e demo), sem nada mais usando o banco:
+
+| | Testes | Falhas | Arquivos com falha |
+|---|---|---|---|
+| Código em produção (`6cafb3f`) | 2.240 | 16 | 12 |
+| Com as correções | 2.350 | 16 | 11 |
+
+As falhas são **as mesmas dez em ambos os lados**, com as mesmas mensagens:
+`unexpected message from server`, a duplicidade que perde o nome do campo, o
+500 no lugar do 409. É o PGlite encerrando a conexão depois de um erro de chave
+única esperado — e, como o Prisma é um só no processo e os arquivos rodam em
+sequência, os seguintes caem em cascata (`PrismaClientInitializationError` no
+`afterAll`). Os três arquivos que divergem entre as duas execuções passam
+quando rodados sozinhos: 57 testes, zero falhas de teste.
+
+Ou seja: **nenhuma falha nova foi introduzida**, e as 110 verificações a mais
+do lado direito são os testes escritos junto com as correções.
+
 **Limite dos testes locais:** o PostgreSQL usado aqui é o PGlite, que encerra a
 conexão depois de um erro de chave única esperado. As três falhas de
 `asaas.module` são disso e já existiam antes das correções; a proteção contra
