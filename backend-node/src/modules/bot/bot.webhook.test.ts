@@ -188,6 +188,37 @@ describe('webhook do bot — com o token certo', () => {
     expect(await filaDe(tenantB)).toBe(0)
   })
 
+  /**
+   * O LACO QUE O BOT PODIA ENTRAR (17/09/2026).
+   *
+   * O Evolution entrega tambem o que o PROPRIO numero enviou. Como as
+   * respostas do bot contem as palavras que disparam os comandos — "Status da
+   * sua conta" casa com /status/ —, cada resposta virava um evento novo e o
+   * par ficava conversando sozinho no WhatsApp do cliente.
+   */
+  it('mensagem enviada por nos (fromMe) nao vira resposta', async () => {
+    const r = await api.post(`/api/bot/webhook/${tenantA}`, {
+      event: 'messages.upsert',
+      data: {
+        key: { remoteJid: `${NUMERO}@s.whatsapp.net`, fromMe: true },
+        message: { conversation: 'Status da sua conta: ativo. Faturas pendentes: 0' },
+      },
+    }, { token: null, ip: novoIp(), headers: { 'x-webhook-token': TOKEN_A } })
+
+    expect(r.status).toBe(200)
+    expect(await filaDe(tenantA), 'responder a propria mensagem e o laco').toBe(0)
+  })
+
+  it('evento de ENVIO tambem e ignorado', async () => {
+    const r = await api.post(`/api/bot/webhook/${tenantA}`, {
+      event: 'send.message',
+      data: { key: { remoteJid: `${NUMERO}@s.whatsapp.net` }, message: { conversation: 'fatura' } },
+    }, { token: null, ip: novoIp(), headers: { 'x-webhook-token': TOKEN_A } })
+
+    expect(r.status).toBe(200)
+    expect(await filaDe(tenantA)).toBe(0)
+  })
+
   it('aceita o token pela query, para provedor que nao envia header', async () => {
     const r = await api.post(`/api/bot/webhook/${tenantA}?token=${encodeURIComponent(TOKEN_A)}`, mensagem,
       { token: null, ip: novoIp() })

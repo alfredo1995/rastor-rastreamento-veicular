@@ -203,6 +203,10 @@ export async function limparRateLimit(email: string = CREDENCIAIS.admin.email): 
     where: {
       OR: [
         { action: 'login_email', identifier: email },
+        // O limite por conta passou a ser por (e-mail + IP) em 17/09/2026 —
+        // so por e-mail, qualquer um trancava a conta de qualquer outro. O
+        // identificador e `email|ip`, entao a limpeza vai por prefixo.
+        { action: 'login_email_ip', identifier: { startsWith: `${email}|` } },
         {
           action: 'login_ip',
           // AND de negacoes: o identificador nao pode comecar por NENHUMA das

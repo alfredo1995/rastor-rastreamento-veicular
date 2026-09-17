@@ -1,5 +1,6 @@
 import bcrypt from 'bcrypt'
 import { motivoDeSenhaFraca } from '../../core/senha.js'
+import { agoraParaRevogacao } from '../../middleware/auth.js'
 import { prisma } from '../../config/database.js'
 import { errors } from '../../core/response.js'
 import { statusCounts } from '../../core/status-counts.js'
@@ -135,6 +136,10 @@ export async function update(id: number, tenantId: number, input: UpdateInput) {
   if (input.status !== undefined) data.status = input.status
   if (input.senha) {
     data.senha = await bcrypt.hash(input.senha, 12)
+    // Senha nova derruba as sessoes antigas. Sem isto, trocar a senha depois de
+    // um vazamento nao tirava ninguem de dentro: o token seguia valido, e
+    // renovavel por `/auth/refresh` indefinidamente (17/09/2026).
+    data.sessoes_validas_apos = agoraParaRevogacao()
     // Definir senha e o que libera a conta importada: sem isto, `login`
     // continuaria recusando para sempre (ver auth.service.ts).
     data.must_change_password = 0

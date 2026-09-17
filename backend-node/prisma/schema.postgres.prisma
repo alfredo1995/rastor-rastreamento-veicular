@@ -167,6 +167,18 @@ model users {
   comissao              Decimal   @default(0.00) @db.Decimal(5, 2)
   status                users_status @default(ativo)
   last_login            DateTime?
+  /// Sessoes emitidas ANTES deste instante nao valem mais.
+  ///
+  /// Ate 17/09/2026 nao havia como derrubar um token: `logout` so limpava o
+  /// navegador, e trocar a senha nao invalidava nada. Um token vazado (XSS,
+  /// maquina compartilhada, print) seguia renovavel por `/auth/refresh` para
+  /// sempre — cada renovacao gera um `iat` novo e a janela recomeca. So
+  /// desativar o usuario, suspender a empresa ou trocar `JWT_SECRET` (que
+  /// derruba todo mundo) resolviam.
+  ///
+  /// `requireAuth` e `/auth/refresh` comparam o `iat` do token com esta
+  /// coluna. Sair da conta e trocar a senha gravam `now()` aqui.
+  sessoes_validas_apos      DateTime?
   created_at            DateTime?
   updated_at            DateTime?
 

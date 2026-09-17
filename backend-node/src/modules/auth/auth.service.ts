@@ -5,6 +5,7 @@ import { errors } from '../../core/response.js'
 import { logger } from '../../utils/logger.js'
 import { igual } from '../../core/busca.js'
 import { exigeSegundoFator, criarDesafio, DESAFIO_EM_SEGUNDOS } from './totp.service.js'
+import { sessaoRevogada } from '../../middleware/auth.js'
 
 export interface LoginInput {
   email: string
@@ -265,5 +266,18 @@ export async function refreshToken(token: string): Promise<string> {
   }
 
   await exigirContaRenovavel(userId)
+
+  // A renovacao tambem respeita a revogacao. Sem esta checagem, o token antigo
+  // continuaria trocavel por um novo — e o token novo, com `iat` de agora,
+  // passaria por `requireAuth` como se nada tivesse acontecido.
+  const anterior = await decode(token)
+  const dono = await prisma.users.findUnique({
+    where: { id: BigInt(userId) },
+    select: { sessoes_validas_apos: true },
+  })
+  if (sessaoRevogada(anterior?.iat, dono?.sessoes_validas_apos ?? null)) {
+    throw errors.unauthorized('Sessao encerrada. Entre novamente.')
+  }
+
   return newToken
 }

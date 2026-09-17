@@ -6,6 +6,7 @@ import { success } from '../../core/response.js'
 import { ttlSeconds } from '../../core/jwt.js'
 import { errors } from '../../core/response.js'
 import { prisma } from '../../config/database.js'
+import { agoraParaRevogacao } from '../../middleware/auth.js'
 import { rateLimit, clearRateLimit } from '../../core/security.js'
 import { ipDoCliente } from '../../core/ip-do-cliente.js'
 import { anotarNaTrilha } from '../../middleware/trilha-de-auditoria.js'
@@ -25,7 +26,21 @@ const loginSchema = z.object({
  * era feita, deixando o login sem freio algum.
  */
 const LIMITE_IP = { acao: 'login_ip', tentativas: 5, janelaSegundos: 300 }
-const LIMITE_EMAIL = { acao: 'login_email', tentativas: 10, janelaSegundos: 900 }
+/**
+ * O limite por conta e por (E-MAIL + IP), e nao so por e-mail.
+ *
+ * So por e-mail, qualquer pessoa da internet trancava a conta de qualquer
+ * outra: dez senhas erradas a cada quinze minutos e o dono nunca mais entra,
+ * mesmo digitando a senha certa. Inclusive o super_admin. Isso e negacao de
+ * servico com dez requisicoes (analise de 17/09/2026).
+ *
+ * Por par, o atacante de outro IP nao alcanca a sessao do dono — ele so
+ * queima a propria cota. E o ataque dirigido a uma conta a partir de VARIOS
+ * IPs, que era o motivo do limite por e-mail, continua contido pelo teto
+ * abaixo, cinco vezes maior: passar dele exige uma botnet, nao um script.
+ */
+const LIMITE_EMAIL_IP = { acao: 'login_email_ip', tentativas: 10, janelaSegundos: 900 }
+const LIMITE_EMAIL_GLOBAL = { acao: 'login_email', tentativas: 50, janelaSegundos: 900 }
 
 export const login: RequestHandler = async (req, res, next) => {
   try {
@@ -36,7 +51,11 @@ export const login: RequestHandler = async (req, res, next) => {
     if (!(await rateLimit(LIMITE_IP.acao, ip, LIMITE_IP.tentativas, LIMITE_IP.janelaSegundos))) {
       throw errors.tooMany('Muitas tentativas de login. Tente novamente em alguns minutos.')
     }
-    if (!(await rateLimit(LIMITE_EMAIL.acao, email, LIMITE_EMAIL.tentativas, LIMITE_EMAIL.janelaSegundos))) {
+    const chaveEmailIp = `${email}|${ip}`
+    if (!(await rateLimit(LIMITE_EMAIL_IP.acao, chaveEmailIp, LIMITE_EMAIL_IP.tentativas, LIMITE_EMAIL_IP.janelaSegundos))) {
+      throw errors.tooMany('Muitas tentativas de login. Tente novamente em alguns minutos.')
+    }
+    if (!(await rateLimit(LIMITE_EMAIL_GLOBAL.acao, email, LIMITE_EMAIL_GLOBAL.tentativas, LIMITE_EMAIL_GLOBAL.janelaSegundos))) {
       throw errors.tooMany('Muitas tentativas de login. Tente novamente em alguns minutos.')
     }
 
@@ -72,7 +91,8 @@ export const login: RequestHandler = async (req, res, next) => {
     // por tentativas anteriores (proprias ou de terceiros no mesmo IP).
     await Promise.all([
       clearRateLimit(LIMITE_IP.acao, ip),
-      clearRateLimit(LIMITE_EMAIL.acao, email),
+      clearRateLimit(LIMITE_EMAIL_IP.acao, `${email}|${ip}`),
+      clearRateLimit(LIMITE_EMAIL_GLOBAL.acao, email),
     ])
 
     success(res, result, 'Login realizado com sucesso.')
@@ -234,9 +254,30 @@ export const me: RequestHandler = async (req, res, next) => {
   }
 }
 
-export const logout: RequestHandler = (_req, res) => {
-  // JWT stateless: logout limpa client-side. Aqui so confirma 200.
-  success(res, null, 'Logout realizado com sucesso.')
+/**
+ * Sair da conta DERRUBA as sessoes daquele usuario.
+ *
+ * Ate 17/09/2026 esta rota so respondia 200 ("JWT stateless: logout limpa
+ * client-side"). Quem clicava em Sair por desconfiar de um acesso indevido
+ * nao desfazia nada: o token continuava valendo, e renovavel para sempre.
+ *
+ * Derruba TODAS as sessoes do usuario, e nao so a que chamou: quem sai por
+ * suspeita quer exatamente isso, e o JWT nao carrega identidade de sessao.
+ * O preco e o celular do proprio dono pedir login de novo.
+ */
+export const logout: RequestHandler = async (req, res, next) => {
+  try {
+    const userId = req.auth?.userId
+    if (userId) {
+      await prisma.users.update({
+        where: { id: BigInt(userId) },
+        data: { sessoes_validas_apos: agoraParaRevogacao(), updated_at: new Date() },
+      })
+    }
+    success(res, null, 'Logout realizado com sucesso.')
+  } catch (err) {
+    next(err)
+  }
 }
 
 export const refresh: RequestHandler = async (req, res, next) => {

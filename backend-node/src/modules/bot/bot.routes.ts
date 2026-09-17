@@ -239,8 +239,26 @@ function textoDaMensagem(data: Record<string, unknown>, body: Record<string, unk
  * `data.message`) ou no simples (`number`, `message`). So string conta: um
  * `number` numerico no JSON derrubava o `.replace` com 500.
  */
+/**
+ * A mensagem foi mandada POR NOS?
+ *
+ * O Evolution entrega tambem o que o proprio numero enviou (`key.fromMe`, e
+ * eventos como `send.message`). Como as respostas do bot contem as palavras
+ * que disparam os comandos — "Status da sua conta..." casa com /status/, "Suas
+ * faturas pendentes" casa com /fatura/ —, cada resposta virava um evento novo
+ * e o par entrava em LACO no WhatsApp do cliente. O limite de 300/min por IP
+ * nao segura isso (analise de 17/09/2026).
+ */
+function ehMensagemNossa(data: Record<string, unknown>, body: Record<string, unknown>): boolean {
+  const key = (data.key ?? {}) as Record<string, unknown>
+  if (key.fromMe === true || body.fromMe === true) return true
+  const evento = String(body.event ?? body.type ?? '').toLowerCase()
+  return evento.includes('send') || evento.includes('enviad')
+}
+
 function mensagemRecebida(body: Record<string, unknown>): { number: string; message: string } | null {
   const data = (body.data ?? {}) as Record<string, unknown>
+  if (ehMensagemNossa(data, body)) return null
   const number = numeroDoRemetente(data, body)
   const message = textoDaMensagem(data, body)
   if (!number || !message) return null
