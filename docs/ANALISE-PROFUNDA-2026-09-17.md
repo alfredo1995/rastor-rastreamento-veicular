@@ -507,11 +507,37 @@ nas empresas de teste 5 e 62; nenhuma fatura paga sem `payments`.
 | 6 B1 — `deploy.sh` aborta em banco vazio | `antes-do-push/03` ganhou guarda `to_regclass`; a versão MariaDB foi separada em arquivo próprio e registrada no `.manifesto` | `migrar.mjs --antes-do-push` num PostgreSQL vazio: falha antes, passa depois |
 | 6 A0 — suíte sem trava contra produção | `globalSetup` do vitest exige banco marcado como descartável | cenários exercitados (sem marca, nome errado, volume de produção, porta sem banco) |
 
+### Segunda rodada (mesmo dia, lotes 1 a 4)
+
+| Achado | O que mudou |
+|---|---|
+| 3.2 A1 — comissão paga duas vezes | A apuração do fechamento soma só comissão `pendente`, e quitar o fechamento marca as do período como pagas. Os dois caminhos passam a escrever na mesma coluna |
+| 3.1 A5 — botão "$" e DELETE de fatura | O botão faz a baixa inteira (pagamento, data, reativação, nota); fatura paga não é baixada de novo nem cancelada pelo DELETE |
+| 3.1 M6 — juros do portal 30× maiores | Portal e painel usam a mesma conta (`encargosDeAtraso`): juros por mês, com carência |
+| 3.1 M5 — fluxo de caixa | Receita pela `data_pagamento`; despesas por categoria somam só o que foi pago |
+| 3.1 A4 — NFS-e só na baixa manual | Sai também na baixa por gateway (módulo `nota-automatica.ts`) |
+| 3.4 A1 — sessão irrevogável | Coluna `users.sessoes_validas_apos` + delta: sair da conta e trocar a senha derrubam os tokens, inclusive o refresh |
+| 3.4 A2 — qualquer um trancava a conta | O limite de conta passou a ser por (e-mail + IP), com teto global cinco vezes maior |
+| 3.4 A4 — bot em laço | Webhook ignora `fromMe` e eventos de envio |
+| 3.2 A4 — portal bloqueava inadimplente | Inadimplente e suspenso entram; cancelado segue fora |
+| 3.2 A3 — fechamento do técnico | Apurado pela `data_conclusao`, como o de ponto já era |
+| 3.2 M4 — ranking de comissões | Soma `seller_commissions`, a mesma tabela que o fechamento paga |
+| 4 A2 — técnico sem escopo (decisão) | Campo "Usuário do app" na tela de Instaladores; com o vínculo, a lista traz só as ordens dele. Sem vínculo, nada muda |
+| 4 C1 — reabrir OS (decisão) | `POST /service-orders/:id/reabrir`: só admin, com motivo gravado em `motivos_de_acao`. Não desfaz ativação nem comissão |
+| 3.2 A2 — eliminação LGPD incompleta | Mais nove campos do cadastro, histórico de WhatsApp, mensagens de suporte e anotações; busca por telefone em todas as formas |
+| 6 A1 — vigia da instância nova | `vigia.sh` lê o `.env` antes de decidir o endereço; `VIGIA_URL` entrou no molde |
+| 6 M1 — molde do `.env` | `ALERTA_EMAILS` sem endereços reais; `WORKER_SYNC_CADASTROS=false`, como o código |
+
+**Decidido não mexer agora:** a **migração de outra plataforma** (3.3 M5) grava
+em colunas que não existem e responde "concluída" com tudo falhando. Consertar
+exige uma plataforma real para validar o mapeamento; meio conserto ali é pior
+que o estado atual, porque daria a impressão de que a importação funciona.
+
 **Continuam em aberto**, entre os itens de maior gravidade: reabrir OS concluída
-(decisão de negócio: exigiria desfazer ativação e comissão), escopo do
-instalador por técnico (a tela não liga instalador a usuário), sessão
-irrevogável (3.4 A1), comissão paga em dobro (3.2 A1), CI parado (6 B2) e o
-vigia de instância nova apontando para a produção atual (6 A1).
+CI parado (6 B2), o app do técnico que desloga a cada 60 minutos, as
+notificações que nada cria, o histórico de rota e o comando ao rastreador (que
+nunca funcionaram), a importação em lote com coluna inexistente e a migração de
+plataforma.
 
 **Limite dos testes locais:** o PostgreSQL usado aqui é o PGlite, que encerra a
 conexão depois de um erro de chave única esperado. As três falhas de
