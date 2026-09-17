@@ -22,7 +22,7 @@ import { requireProfile } from '../../middleware/profile.js'
 import { success, errors } from '../../core/response.js'
 import { inicioDoDia, fimDoDia } from '../../core/dates.js'
 import { enfileirarNpsSeAusente } from '../nps/nps.routes.js'
-import { concluir as concluirOrdem } from '../service-orders/service-orders.service.js'
+import { concluir as concluirOrdem, exigirOrdemAberta } from '../service-orders/service-orders.service.js'
 import { exigirInstaladorDoTenant } from '../../core/vinculos.js'
 
 export const agendaRouter = Router()
@@ -113,6 +113,16 @@ agendaRouter.post('/agenda/os/:id/start', async (req, res, next) => {
       select: { id: true, status: true },
     })
     if (!exists) throw errors.notFound('OS nao encontrada.')
+    // "Iniciar" numa ordem concluida ou cancelada a devolvia para
+    // `em_andamento`, de onde ela podia ser concluida de novo. Ver
+    // `STATUS_ENCERRADOS` em service-orders.service.ts.
+    exigirOrdemAberta(exists, 'iniciar')
+    // Ja iniciada: devolve como esta. Regravar `data_inicio` a cada toque
+    // apagaria a hora em que o tecnico realmente comecou.
+    if (exists.status === 'em_andamento') {
+      success(res, await prisma.service_orders.findFirst({ where: { id, tenant_id: tenantId } }), 'OS ja estava iniciada.')
+      return
+    }
     const so = await prisma.service_orders.update({
       where: { id },
       data: { status: 'em_andamento', data_inicio: new Date(), updated_at: new Date() } as Record<string, unknown>,

@@ -540,7 +540,10 @@ describe('os dois caminhos de conclusao', () => {
   it('concluir pelos dois caminhos nao manda duas pesquisas ao cliente', async () => {
     const id = await criarOrdem()
     await api.post(`/api/agenda/os/${id}/finish`, {})
-    await api.post(`/api/service-orders/${id}/finish`, {})
+    const segunda = await api.post(`/api/service-orders/${id}/finish`, {})
+    // Desde 17/09/2026 a segunda conclusao e RECUSADA: antes ela regravava
+    // `data_conclusao` e avisava o cliente de novo.
+    expect(segunda.status).toBe(422)
     const pesquisas = await prisma.nps_responses.count({
       where: { service_order_id: BigInt(id) },
     })

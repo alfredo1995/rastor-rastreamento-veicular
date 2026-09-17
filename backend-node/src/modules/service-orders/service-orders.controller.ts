@@ -81,6 +81,27 @@ function recusarCamposDaGestao(req: { auth?: { perfil: string } }, input: Record
   if (proibidos.length) throw errors.forbidden(`Perfil sem permissao para alterar: ${proibidos.join(', ')}.`)
 }
 
+/**
+ * Na CRIACAO, o instalador nao define o que vira dinheiro.
+ *
+ * A trava acima so valia na edicao, e o instalador pode criar ordem. Ate
+ * 17/09/2026 ele abria uma "manutencao" com `valor: 5000` em nome dele —
+ * manutencao nao exige montagem — concluia na hora, e o valor entrava no
+ * fechamento dele (payouts soma `so.valor` das concluidas).
+ *
+ * Aqui so `valor` e `seller_id`, e nao a lista inteira: sem `client_id` nao se
+ * abre ordem, e `installer_id`/ponto sao a atribuicao que ele precisa informar
+ * para a ordem aparecer na agenda. Na instalacao, o valor padrao da empresa
+ * continua sendo aplicado pelo service quando o campo vem vazio.
+ */
+const CAMPOS_DE_DINHEIRO_NA_CRIACAO = ['valor', 'seller_id'] as const
+
+function recusarDinheiroNaCriacao(req: { auth?: { perfil: string } }, input: Record<string, unknown>): void {
+  if (req.auth?.perfil !== 'instalador') return
+  const proibidos = CAMPOS_DE_DINHEIRO_NA_CRIACAO.filter((f) => input[f] !== undefined && input[f] !== null)
+  if (proibidos.length) throw errors.forbidden(`Perfil sem permissao para definir: ${proibidos.join(', ')}.`)
+}
+
 const itemSchema = z.object({
   descricao: z.string().min(1).max(255),
   valor: z.coerce.number().nonnegative().optional().nullable(),
@@ -132,6 +153,7 @@ export const show: RequestHandler = async (req, res, next) => {
 export const create: RequestHandler = async (req, res, next) => {
   try {
     const input = createSchema.parse(req.body)
+    recusarDinheiroNaCriacao(req, input)
     success(res, await svc.create(input as Record<string, unknown>, tid(req)), 'Ordem de servico criada com sucesso.', 201)
   } catch (e) { next(e) }
 }

@@ -180,6 +180,41 @@ export async function findOrFail(id: number, tenantId: number) {
   return o
 }
 
+/**
+ * Estados em que a ordem TERMINOU. Dali ela nao sai, e nada nela muda.
+ *
+ * ─── O defeito (analise de 17/09/2026) ───────────────────────────────
+ *
+ * Nenhuma funcao conferia o status atual antes de agir:
+ *
+ *   - `concluir` concluia ordem CANCELADA — e concluir ativa a placa e gera
+ *     comissao (`ativacao-comercial.ts`), entao uma ordem cancelada passava a
+ *     cobrar do cliente;
+ *   - `POST /agenda/os/:id/start` devolvia uma ordem concluida para
+ *     `em_andamento`, e o `PUT` para `aberta`; concluida de novo, ela ganhava
+ *     outra `data_conclusao` (e mudava de mes no fechamento do tecnico) e o
+ *     cliente recebia outro aviso de conclusao;
+ *   - o `DELETE` cancelava ordem ja concluida, tirando o valor do fechamento
+ *     do tecnico com a placa continuando ativa;
+ *   - check-list, fotos e assinatura seguiam editaveis depois de concluida — e
+ *     reassinar APAGA o arquivo anterior. A prova do estado do veiculo, que e
+ *     o que se consulta numa reclamacao de avaria, podia ser reescrita depois.
+ *
+ * A tela web ja escondia esses botoes numa ordem encerrada; a API aceitava.
+ *
+ * Reabrir uma ordem encerrada NAO existe de proposito: desfazer uma conclusao
+ * teria de desfazer ativacao e comissao junto, e isso e decisao de negocio que
+ * ainda nao foi tomada. Ate la, o erro diz o que aconteceu em vez de deixar o
+ * dado mudar em silencio.
+ */
+export const STATUS_ENCERRADOS = ['concluida', 'cancelada'] as const
+
+export function exigirOrdemAberta(ordem: { status: string }, acao: string): void {
+  if ((STATUS_ENCERRADOS as readonly string[]).includes(ordem.status)) {
+    throw errors.unprocessable(`Ordem de servico ${ordem.status}: nao e possivel ${acao}.`)
+  }
+}
+
 export async function show(id: number, tenantId: number) {
   const order = await findOrFail(id, tenantId)
   const tid = BigInt(tenantId)
@@ -278,7 +313,7 @@ export async function create(input: Record<string, unknown>, tenantId: number) {
 }
 
 export async function update(id: number, tenantId: number, input: Record<string, unknown>) {
-  await findOrFail(id, tenantId)
+  exigirOrdemAberta(await findOrFail(id, tenantId), 'editar')
   const data = pick(input, UPDATABLE)
   coerceFKs(data)
   await exigirVinculosDoTenant(data, tenantId)
@@ -526,21 +561,32 @@ export async function concluir(
   dados: DadosDeConclusao = {},
   aoConcluir?: (orderId: bigint) => Promise<void>
 ) {
+  exigirOrdemAberta(await findOrFail(id, tenantId), 'concluir')
+
   const pendencias = await pendenciasParaConcluir(id, tenantId)
   if (pendencias.length) {
     throw errors.unprocessable(pendencias.map((p) => p.mensagem).join(' '), { pendencias })
   }
 
-  const ordem = await prisma.service_orders.update({
-    where: { id: BigInt(id) },
+  // Condicional NO BANCO, e nao so a conferencia acima: dois toques em
+  // "Concluir" (ou a rota da agenda e a de service-orders ao mesmo tempo)
+  // passariam os dois pela leitura e concluiriam duas vezes — dois avisos ao
+  // cliente e duas rodadas de ativacao. So um `updateMany` com o status na
+  // condicao garante que exatamente um deles grava.
+  const gravou = await prisma.service_orders.updateMany({
+    where: { id: BigInt(id), tenant_id: BigInt(tenantId), status: { notIn: [...STATUS_ENCERRADOS] } },
     data: {
       status: 'concluida',
       data_conclusao: new Date(),
       observacoes: dados.observacoes ?? undefined,
       assinatura_nome: dados.assinatura_nome ?? undefined,
       updated_at: new Date(),
-    } as Prisma.service_ordersUncheckedUpdateInput,
+    } as Prisma.service_ordersUncheckedUpdateManyInput,
   })
+  if (gravou.count === 0) {
+    throw errors.unprocessable('Ordem de servico ja encerrada: nao e possivel concluir.')
+  }
+  const ordem = await findOrFail(id, tenantId)
 
   // ATIVACAO COMERCIAL — dentro de `concluir`, e nao como gancho opcional.
   //
@@ -646,11 +692,17 @@ async function avisarCliente(
 }
 
 export async function cancel(id: number, tenantId: number) {
-  await findOrFail(id, tenantId)
-  return prisma.service_orders.update({
-    where: { id: BigInt(id) },
+  // Cancelar ordem CONCLUIDA tirava o valor do fechamento do tecnico e deixava
+  // a placa ativa e cobrando. Ver `STATUS_ENCERRADOS`.
+  exigirOrdemAberta(await findOrFail(id, tenantId), 'cancelar')
+  const gravou = await prisma.service_orders.updateMany({
+    where: { id: BigInt(id), tenant_id: BigInt(tenantId), status: { notIn: [...STATUS_ENCERRADOS] } },
     data: { status: 'cancelada', updated_at: new Date() },
   })
+  if (gravou.count === 0) {
+    throw errors.unprocessable('Ordem de servico ja encerrada: nao e possivel cancelar.')
+  }
+  return findOrFail(id, tenantId)
 }
 
 // ============================================================
@@ -658,7 +710,7 @@ export async function cancel(id: number, tenantId: number) {
 // ============================================================
 
 export async function addItem(orderId: number, tenantId: number, input: { descricao: string; valor?: number; quantidade?: number }) {
-  await findOrFail(orderId, tenantId)
+  exigirOrdemAberta(await findOrFail(orderId, tenantId), 'incluir item')
   return prisma.service_order_items.create({
     data: {
       tenant_id: BigInt(tenantId),
@@ -672,7 +724,7 @@ export async function addItem(orderId: number, tenantId: number, input: { descri
 }
 
 export async function removeItem(orderId: number, tenantId: number, itemId: number) {
-  await findOrFail(orderId, tenantId)
+  exigirOrdemAberta(await findOrFail(orderId, tenantId), 'remover item')
   await prisma.service_order_items.deleteMany({
     where: { id: BigInt(itemId), service_order_id: BigInt(orderId), tenant_id: BigInt(tenantId) },
   })
@@ -781,7 +833,9 @@ export async function salvarChecklist(
   respostas: RespostaDeChecklist[],
   momento: MomentoDoChecklist = MOMENTO.ANTES
 ) {
-  await findOrFail(orderId, tenantId)
+  // O check-list e a prova do estado do veiculo na chegada e na saida. Depois
+  // de encerrada a ordem, regrava-lo e reescrever essa prova.
+  exigirOrdemAberta(await findOrFail(orderId, tenantId), 'alterar o check-list')
   if (!respostas.length) throw errors.unprocessable('Informe as respostas do checklist.')
 
   const modelo = modeloDeChecklist(forma)
@@ -861,7 +915,7 @@ export async function anexarFoto(
   const { descricao } = dados
   const geo = dados.geo ?? { latitude: null, longitude: null, precisao_m: null }
 
-  await findOrFail(orderId, tenantId)
+  exigirOrdemAberta(await findOrFail(orderId, tenantId), 'anexar foto')
   const url = gravarArquivo(tenantId, orderId, 'foto', file)
   return prisma.service_order_photos.create({
     data: {
@@ -890,6 +944,7 @@ export async function fotoDaOrdem(orderId: number, tenantId: number, photoId: nu
 }
 
 export async function removerFoto(orderId: number, tenantId: number, photoId: number) {
+  exigirOrdemAberta(await findOrFail(orderId, tenantId), 'remover foto')
   const foto = await fotoDaOrdem(orderId, tenantId, photoId)
   await prisma.service_order_photos.delete({ where: { id: foto.id } })
   // Depois de apagar a linha: se o disco falhar, sobra arquivo orfao, que so
@@ -917,6 +972,9 @@ export async function registrarAssinatura(
   geo: Geolocalizacao = { latitude: null, longitude: null, precisao_m: null }
 ) {
   const ordem = await findOrFail(orderId, tenantId)
+  // Antes de gravar o arquivo: reassinar uma ordem encerrada APAGAVA a
+  // assinatura que o cliente deu na conclusao (ver o fim desta funcao).
+  exigirOrdemAberta(ordem, 'alterar a assinatura')
   const url = gravarArquivo(tenantId, orderId, 'assinatura', file)
   const atualizada = await prisma.service_orders.update({
     where: { id: BigInt(orderId) },
