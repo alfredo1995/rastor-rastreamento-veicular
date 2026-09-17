@@ -85,7 +85,20 @@ export interface PedidoDeCobranca {
 export interface DadosPix {
   /** O "copia e cola" — o payload EMV que o app do banco le. */
   copiaECola: string
-  /** PNG em base64, sem o prefixo `data:`. Nulo quando o gateway nao devolve. */
+  /**
+   * A IMAGEM do QR Code, em UMA das duas formas que os gateways usam:
+   *
+   *   - base64 puro de um PNG (Asaas, Mercado Pago);
+   *   - o data URI inteiro (**Efi**: `data:image/svg+xml;base64,...`, medido
+   *     em producao em 16/09/2026).
+   *
+   * O nome ficou do primeiro caso e engana; normalizar para um so formato nao
+   * da, porque o TIPO da imagem so viaja dentro do data URI, e a da Efi e SVG.
+   * Por isso quem monta a `<img>` pergunta antes de prefixar — ver
+   * `fonteDoQrCode` no painel e `efi/qrcode-do-pix.test.ts`.
+   *
+   * Nulo quando o gateway nao devolve imagem (Cora, Inter: so o copia-e-cola).
+   */
   qrcodeBase64: string | null
   expiraEm: string | null
 }

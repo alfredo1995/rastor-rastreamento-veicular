@@ -13,15 +13,22 @@
  * `expire_at`, `status`, `total`, `payment`) foram conferidos contra a
  * resposta de verdade, e estao certos.
  *
+ * ─── O PIX, medido em PRODUCAO em 16/09/2026 ──────────────────────────
+ *
+ * Em HOMOLOGACAO a Efi nao gera o Bolix, e nem com chave Pix cadastrada: o
+ * `barcode` de la e so zeros, o ambiente fabrica boleto sem registrar nada. O
+ * campo `pix` simplesmente nao vem. So em producao ele existe — e a imagem
+ * chega assim:
+ *
+ *     data:image/svg+xml;base64,PHN2ZyB4bWxucz0i...    (3.790 chars)
+ *
+ * **SVG, e como data URI** — nao o `image/png` que o Asaas e o Mercado Pago
+ * mandam. Por isso `pixDaResposta` nao mexe mais no que recebe, e quem monta a
+ * imagem pergunta se ja ha prefixo (`fonteDoQrCode`, no painel). Guarda:
+ * `qrcode-do-pix.test.ts`, com a string REAL.
+ *
  * ─── O que continua SEM prova, e por que importa aqui ─────────────────
  *
- * - **PIX.** Uma chave aleatoria foi cadastrada na conta em 16/09 e o campo
- *   `pix` **continuou sem vir** — ou seja, a explicacao "falta chave", que
- *   valeu para a Cora, nao valeu aqui. Em HOMOLOGACAO a Efi nao gera o Bolix:
- *   o `barcode` de la e so zeros, o ambiente fabrica boleto sem registrar
- *   nada. Consequencia: `pixDaResposta` supoe que a imagem venha como data URI
- *   (`data:image/png;base64,...`) e **isso continua no papel** — o dia em que
- *   o PIX sair, confira antes de confiar.
  * - **Pagamento.** Nenhuma cobranca paga foi observada, e e por isso que
  *   `montarCobranca` ainda devolve `pagoEm: null`: o webhook le a data, a
  *   consulta nao, e inventar o nome do campo produziria data errada. E o
@@ -441,16 +448,20 @@ const MESES_POR_PERIODICIDADE: Record<PedidoDeAssinatura['periodicidade'], numbe
 /**
  * Os dados de PIX da resposta, se houver.
  *
- * A Efi manda a imagem como data URI (`data:image/png;base64,...`) e a porta
- * quer o base64 puro — quem repassasse o data URI inteiro para um `<img
- * src="data:image/png;base64,{isto}">` produziria o prefixo duas vezes e a
- * imagem nao apareceria.
+ * **A imagem passa inteira, como veio.** Ate 17/09/2026 havia aqui um
+ * `.replace(/^data:image\/\w+;base64,/, '')` para entregar "base64 puro" a
+ * porta. Ele nunca fez efeito: `\w` nao aceita o `+` de `svg+xml`, que e o
+ * unico formato que a Efi manda (medido em producao). E se um dia casasse
+ * seria PIOR que inutil — tirar o prefixo de um SVG e declara-lo PNG na tela
+ * nao renderiza nada, e o tipo so viaja DENTRO do data URI.
+ *
+ * Quem monta a `<img>` e que pergunta se ja ha prefixo. Sao tres portas hoje:
+ * o painel (`fonteDoQrCode`), a fatura publica e o portal do cliente.
  */
 function pixDaResposta(c: CobrancaEfi): DadosPix | null {
   const copiaECola = c.pix?.qrcode
   if (!copiaECola) return null
-  const imagem = (c.pix?.qrcode_image ?? '').replace(/^data:image\/\w+;base64,/, '')
-  return { copiaECola, qrcodeBase64: imagem || null, expiraEm: c.expire_at ?? null }
+  return { copiaECola, qrcodeBase64: c.pix?.qrcode_image || null, expiraEm: c.expire_at ?? null }
 }
 
 /** Status da Efi no vocabulario do RASTOR; desconhecido vira pendente. */

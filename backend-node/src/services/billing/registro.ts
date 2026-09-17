@@ -204,32 +204,37 @@ export const GATEWAYS: GatewayDoRegistro[] = [
      * gateway), e o exercicio confirmou: 12 criadas, 1 emitida. A pergunta
      * "a Efi emite todas de uma vez?" ficou sem objeto.
      *
+     * ─── O PIX: a homologacao mentia, e producao respondeu ────────────
+     *
+     * Em homologacao o campo `pix` nunca veio, **nem depois de cadastrar uma
+     * chave Pix na conta** — a explicacao "sem chave, sem QR", que valeu para
+     * a Cora, nao valia aqui. O que sobrou: naquele ambiente a Efi nao gera o
+     * Bolix (o `barcode` de la e so zeros; ele FABRICA boleto sem registrar
+     * nada).
+     *
+     * Em PRODUCAO o PIX sai. Medido em 16/09/2026, `pix.qrcode_image` veio
+     * como
+     *
+     *     data:image/svg+xml;base64,PHN2ZyB4bWxucz0i...   (3.790 chars)
+     *
+     * **SVG, e data URI inteiro** — e nao o PNG puro do Asaas. Isso fechou a
+     * pergunta aberta desde 23/08 e achou um defeito que so o cliente veria:
+     * as telas prefixavam `data:image/png;base64,` por cima, e o QR aparecia
+     * como quadrado vazio. Ver `efi/qrcode-do-pix.test.ts`.
+     *
      * ─── O que NAO foi exercitado ─────────────────────────────────────
      *
-     * O PIX. E aqui a primeira explicacao estava ERRADA, e foi a medicao que
-     * desmentiu: a conta nao tinha chave Pix, entao a conclusao natural era a
-     * mesma da Cora ("sem chave, sem QR"). **Uma chave aleatoria foi
-     * cadastrada, e o campo `pix` continuou sem vir.**
+     * O PAGAMENTO — e portanto o webhook de verdade. Por isso `pagoEm` segue
+     * `null` na consulta: nenhuma cobranca paga foi observada, e inventar o
+     * nome do campo produziria data errada.
      *
-     * O que sobrou como explicacao, e que o exercicio sustenta: em
-     * HOMOLOGACAO a Efi nao gera o Bolix. O `barcode` que ela devolve la e
-     * `00000.00000 00000.000000 00000.000000 0 00000000000000` — zeros. O
-     * ambiente FABRICA um boleto sem registrar nada, e um QR Code Pix exigiria
-     * uma chave registrada de verdade no DICT e um EMV valido.
+     * O cartao, que o adaptador recusa de proposito (o token so nasce no
+     * navegador do pagador).
      *
-     * A documentacao da Efi nao declara essa limitacao em lugar nenhum
-     * (procurado). Entao isto fica como o que e: **medicao, e nao certeza**.
-     * Quem quiser fechar responde com UMA cobranca real em producao, de valor
-     * baixo, cancelada em seguida — foi como a Cora respondeu a mesma
-     * pergunta em 16/09.
-     *
-     * O roteiro trata a ausencia de PIX como FALHA em vez de relatar OK, que
-     * foi a correcao que a Cora ensinou no mesmo dia.
-     *
-     * Tambem nao: o PAGAMENTO (e portanto o webhook de verdade), o cartao
-     * (que o adaptador recusa de proposito — o token so nasce no navegador) e
-     * a PRODUCAO. Por isso `pagoEm` segue `null` na consulta: nenhuma cobranca
-     * paga foi observada, e inventar o nome do campo produziria data errada.
+     * E o percurso de producao PELO PAINEL: a unica credencial gravada e a de
+     * homologacao (empresa 62, `url` em `cobrancas-h`). O que falta para
+     * fechar e o mesmo que fechou a Cora — UMA cobranca real de valor baixo,
+     * paga, com o aviso chegando sozinho, e cancelada em seguida.
      */
     exercitado: true,
     // O mais completo depois do Asaas: boleto que ja nasce com QR Code PIX
@@ -250,10 +255,11 @@ export const GATEWAYS: GatewayDoRegistro[] = [
     observacao:
       'Exercitado em HOMOLOGAÇÃO em 16/09/2026: boleto emitido com linha ' +
       'digitável e PDF, consulta, carnê (12 parcelas criadas, 1 emitida) e ' +
-      'cancelamento — 11/11 passos. O PIX NÃO saiu, e nem depois de cadastrar ' +
-      'uma chave Pix na conta: em homologação a Efí não gera o Bolix (o código ' +
-      'de barras de lá é só zeros). Falta medir isso em produção. ' +
-      'Pagamento, webhook real e PRODUÇÃO ainda não foram exercitados. ' +
+      'cancelamento — 11/11 passos. O PIX não sai em homologação (lá a Efí ' +
+      'não gera o Bolix: o código de barras é só zeros), e nem com chave Pix ' +
+      'cadastrada — mas em PRODUÇÃO sai: medido em 16/09, o QR Code vem como ' +
+      'data URI de SVG, e não como PNG puro. Pagamento e webhook real ainda ' +
+      'não foram exercitados, e a única credencial gravada é a de homologação. ' +
       'Atenção: a emissão da Efí leva ~16s para responder — quem for mexer em ' +
       'timeout precisa saber disso. E a API de Cobranças NÃO pede certificado: ' +
       'o P12 é da API Pix, que é outra.',

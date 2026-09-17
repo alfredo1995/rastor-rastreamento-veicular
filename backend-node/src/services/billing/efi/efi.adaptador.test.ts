@@ -201,8 +201,12 @@ describe('Efí — emissão', () => {
     expect(r.dados.linhaDigitavel).toContain('34191')
     expect(r.dados.linkBoleto).toBe('https://efi/boleto/5.pdf')
     expect(r.dados.pix?.copiaECola).toBe('00020126...5204')
-    // O prefixo `data:` sai: a porta pede base64 puro.
-    expect(r.dados.pix?.qrcodeBase64).toBe('AAAA')
+    // A imagem passa INTEIRA, prefixo e tudo. Ate 17/09/2026 este teste exigia
+    // `'AAAA'` — o adaptador tentava tirar o `data:`. Em producao a Efi manda
+    // `data:image/svg+xml;base64,...`, e o tipo so existe dentro do prefixo:
+    // tira-lo perde a informacao de que aquilo NAO e um PNG. Quem monta a
+    // imagem e que pergunta (ver `qrcode-do-pix.test.ts`).
+    expect(r.dados.pix?.qrcodeBase64).toBe('data:image/png;base64,AAAA')
   })
 
   /**

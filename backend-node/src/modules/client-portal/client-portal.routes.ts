@@ -245,8 +245,13 @@ clientPortalRouter.get('/portal/invoices/:id/segunda-via', async (req, res, next
       // `qr_code_pix` e o COPIA-E-COLA (o nome vem da coluna, e fica por
       // compatibilidade — o app e o painel ja o leem assim).
       qr_code_pix: invoice.qr_code,
-      // A IMAGEM, que e outra coisa: PNG em base64, sem o prefixo `data:`.
-      // Quem monta a tela acrescenta `data:image/png;base64,`.
+      // A IMAGEM, que e outra coisa — e vem em DUAS formas, conforme o
+      // gateway: base64 puro de um PNG (Asaas, Mercado Pago) ou o data URI
+      // inteiro (Efi: `data:image/svg+xml;base64,...`, medido em producao em
+      // 16/09/2026). Esta rota e consumida por sistema de FORA, entao a regra
+      // vai escrita: prefixe com `data:image/png;base64,` **somente** se o
+      // valor ainda nao comecar com `data:`. Prefixar por cima produz o
+      // prefixo duas vezes e a imagem nao aparece.
       qr_code_imagem: invoice.pix_qrcode_imagem,
       pix_expira_em: invoice.pix_expira_em,
       pdf: invoice.pdf,

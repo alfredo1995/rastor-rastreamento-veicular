@@ -86,9 +86,13 @@ async function meiosDePagamento(fatura: FaturaPublica): Promise<Record<string, u
     link_boleto: fatura.link_boleto,
     linha_digitavel: fatura.linha_digitavel,
     pdf: fatura.pdf,
-    // `qr_code` e o COPIA-E-COLA; `pix_qrcode_imagem` e o PNG em base64, sem o
-    // prefixo `data:`. Os nomes se parecem e sao coisas diferentes: um se cola
-    // no aplicativo do banco, o outro se aponta a camera.
+    // `qr_code` e o COPIA-E-COLA; `pix_qrcode_imagem` e a IMAGEM. Os nomes se
+    // parecem e sao coisas diferentes: um se cola no aplicativo do banco, o
+    // outro se aponta a camera.
+    //
+    // A imagem vem em duas formas — base64 puro (Asaas, Mercado Pago) ou data
+    // URI inteiro (Efi, em SVG). Quem monta a `<img>` daqui e o
+    // `FaturaPublica.jsx`, que pergunta antes de prefixar (`fonteDoQrCode`).
     pix_copia_e_cola: fatura.qr_code,
     pix_imagem: fatura.pix_qrcode_imagem,
     pix_expira_em: fatura.pix_expira_em,
