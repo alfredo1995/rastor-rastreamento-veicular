@@ -437,8 +437,15 @@ trabalho: `memory/ESTADO-ATUAL.md`.
 
 ## Como rodar os testes sem gastar contexto
 
+**A suite apaga linhas reais e so roda em banco MARCADO como descartavel**
+(trava em `scripts/trava-do-banco-de-teste.mjs`, desde 17/09/2026). Motivo: o
+`.env` de uma maquina apontava para `127.0.0.1:55432`, que era um **tunel SSH
+para o PostgreSQL de producao**. Antes de marcar, confira que a porta do `.env`
+e um banco local (`docker compose ps`), nunca um `ssh -L`. Marcar e uma vez por banco:
+
 ```bash
 cd backend-node
+npm run test:marcar-banco -- --banco rastor    # recusa banco com volume de producao
 npm run test:resumo -- src/modules/clients     # so o que foi tocado, durante o trabalho
 npm run test:resumo                             # suite completa: UMA vez, antes do deploy
 ```

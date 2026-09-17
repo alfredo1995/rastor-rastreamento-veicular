@@ -109,6 +109,11 @@ jobs:
           npm run db:semear
           npm run db:semear:demo
 
+      # A suite recusa banco sem esta marca (scripts/trava-do-banco-de-teste.mjs).
+      # O banco do CI nasce vazio a cada execucao: e descartavel por definicao.
+      - name: Marcar o banco como descartavel
+        run: npm run test:marcar-banco -- --banco rastor
+
       - name: Tipos
         run: npx tsc --noEmit
 

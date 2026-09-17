@@ -22,6 +22,11 @@ process.env.HTTP_PERMITIR_REDE_INTERNA ??= 'true'
 
 export default defineConfig({
   test: {
+    // Antes de qualquer suite: o banco precisa estar MARCADO como descartavel.
+    // Em 17/09/2026 a porta do `.env` de uma maquina era um tunel SSH para o
+    // PostgreSQL de producao, e a suite apaga linhas reais. Ver o arquivo.
+    globalSetup: ['./scripts/trava-do-banco-de-teste.mjs'],
+
     // Varias suites sao de integracao e compartilham o MESMO banco: elas criam
     // e limpam linhas em tabelas reais (rate_limits, por exemplo). Rodando os
     // arquivos em paralelo, a limpeza de uma suite apaga o estado que outra

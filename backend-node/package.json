@@ -12,6 +12,7 @@
     "format": "prettier --write \"src/**/*.ts\"",
     "test": "vitest run",
     "test:resumo": "node scripts/testar-resumo.mjs",
+    "test:marcar-banco": "node scripts/banco-de-teste.mjs",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage --coverage.include=src/**",
     "analyze": "node tools/analyze-code.mjs",
