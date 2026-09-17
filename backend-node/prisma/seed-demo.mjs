@@ -120,8 +120,33 @@ async function main() {
     await prisma.tenants.update({ where: { id: TENANT_ID }, data: { platform_plan_id: platPlan.id, modo_operacao: 'manual' } })
   }
 
-  const planos = await prisma.plans.findMany({ orderBy: { id: 'asc' } })
-  const modelos = await prisma.device_models.findMany({ take: 6 })
+  /**
+   * Plano e modelo de rastreador SO DA EMPRESA QUE ESTA SENDO SEMEADA.
+   *
+   * Ate 17/09/2026 as duas consultas varriam a tabela inteira, sem
+   * `tenant_id`. O seed entao dava, a empresa 1, plano e modelo de OUTRA
+   * empresa — e nao so como texto:
+   *
+   *   - `plan_vehicle` nasce com `tenant_id` da empresa 1 e `plan_id` de
+   *     outra. E o dashboard calcula MRR a partir dali, ou seja, com o preco
+   *     de terceiros (ver `memory/mrr-le-o-plano-da-placa.md`);
+   *   - `devices.device_model_id` aponta para modelo alheio;
+   *   - e o campo TEXTO `client_leads.plano` guarda o nome copiado.
+   *
+   * O estrago apareceu de um jeito que ninguem ligaria ao seed: a guarda de
+   * isolamento multi-tenant acusou **`GET /leads` devolvendo dado da empresa
+   * B**. Nao devolvia. O que havia era um plano residual chamado "Plano
+   * ISOLAMENTO_TESTE", sobra de um fixture cuja limpeza falhou, que o seed
+   * sorteou e copiou para onze leads da empresa 1 — e a guarda procura essa
+   * palavra no texto da resposta. Alarme falso que custa a mesma investigacao
+   * que um vazamento de verdade.
+   *
+   * Vazio e ERRO, e nao silencio: semear sem plano produziria demonstracao sem
+   * receita, e a causa (seed-base nao rodou) so apareceria muito depois.
+   */
+  const planos = await prisma.plans.findMany({ where: { tenant_id: TENANT_ID }, orderBy: { id: 'asc' } })
+  if (!planos.length) throw new Error(`empresa ${TENANT_ID} nao tem planos — rode o seed-base antes`)
+  const modelos = await prisma.device_models.findMany({ where: { tenant_id: TENANT_ID }, take: 6 })
 
   // ── equipe: vendedores e instaladores (com user vinculado) ──
   const VENDEDORES = ['Marcos Antunes', 'Elaine Prado', 'Douglas Serra', 'Natalia Beltrao']
