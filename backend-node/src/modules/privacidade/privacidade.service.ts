@@ -45,8 +45,40 @@ const cadastroAnonimo = (): Record<string, unknown> => ({
   nome: ANONIMO, nome_fantasia: null, cpf_cnpj: null,
   email: null, email_secundario: null, telefone: null, whatsapp: null,
   endereco: null, complemento: null, bairro: null, cep: null,
+  // Acrescentados em 17/09/2026. Todos sao dado pessoal e todos ficavam para
+  // tras — a empresa respondia ao titular que apagou, e o telefone do contato
+  // de emergencia, a cidade e o usuario na plataforma continuavam no banco. O
+  // proprio catalogo desta pasta ja listava `cidade` como dado pessoal.
+  telefone_fixo: null, contato_emergencia: null, telefone_emergencia: null,
+  numero_endereco: null, cidade: null, estado: null,
+  referencia: null, usuario_plataforma: null,
+  // O id do pagador no gateway aponta para um cadastro COM nome e documento do
+  // lado de la. Mantido o historico de cobranca (que a lei manda guardar), mas
+  // sem o ponteiro que reidentifica a pessoa.
+  provider_customer_id: null,
   status: 'cancelado', updated_at: new Date(),
 })
+
+/**
+ * As formas em que o MESMO telefone aparece no banco.
+ *
+ * Do cadastro vem com mascara; das filas e do historico vem so digitos, com ou
+ * sem o 55 do pais. Todas apontam para a mesma pessoa.
+ */
+export function variacoesDeNumero(brutos: Array<string | null | undefined>): string[] {
+  const saida = new Set<string>()
+  for (const bruto of brutos) {
+    if (!bruto) continue
+    const limpo = bruto.trim()
+    if (limpo) saida.add(limpo)
+    const digitos = limpo.replace(/\D/g, '')
+    if (!digitos) continue
+    saida.add(digitos)
+    if (digitos.startsWith('55')) saida.add(digitos.slice(2))
+    else saida.add(`55${digitos}`)
+  }
+  return [...saida]
+}
 
 async function clienteOuFalha(tenantId: number, clientId: number) {
   const c = await prisma.clients.findFirst({
@@ -181,7 +213,12 @@ export async function eliminarTitular(
 
   const tid = BigInt(tenantId)
   const cid = BigInt(clientId)
-  const numeros = [cliente.telefone, cliente.whatsapp].filter(Boolean) as string[]
+  // As filas e o historico guardam o numero como o PROVEDOR mandou (so
+  // digitos, as vezes com o 55 na frente), e o cadastro guarda como a pessoa
+  // digitou — "(11) 98765-4321". Procurar so pela forma do cadastro deixava a
+  // conversa inteira no banco e a resposta ao titular dizia que apagou
+  // (17/09/2026).
+  const numeros = variacoesDeNumero([cliente.telefone, cliente.whatsapp])
 
   const veiculos = await prisma.vehicles.findMany({
     where: { tenant_id: tid, client_id: cid }, select: { id: true },
@@ -247,6 +284,35 @@ async function apagarEAnonimizar(
       apagado.sms_queue = (await tx.sms_queue.deleteMany({ where: onde })).count
     }
     apagado.nps_responses = (await tx.nps_responses.deleteMany({
+      where: { tenant_id: tid, client_id: cid },
+    })).count
+
+    // O HISTORICO do que foi conversado, que ficava inteiro (17/09/2026).
+    // `whatsapp_queue` e `sms_queue` sao a fila — o que ainda nao saiu. O que
+    // JA foi trocado com a pessoa mora em `whatsapp_history` e nas mensagens
+    // de suporte, e o catalogo desta pasta marca as duas como "segue o
+    // cliente".
+    if (numeros.length) {
+      apagado.whatsapp_history = (await tx.whatsapp_history.deleteMany({
+        where: { tenant_id: tid, numero: { in: numeros } },
+      })).count
+    }
+    const tickets = await tx.support_tickets.findMany({
+      where: { tenant_id: tid, client_id: cid }, select: { id: true },
+    })
+    if (tickets.length) {
+      apagado.support_messages = (await tx.support_messages.deleteMany({
+        where: { tenant_id: tid, ticket_id: { in: tickets.map((t) => t.id) } },
+      })).count
+      // O chamado FICA (e registro de atendimento prestado), sem o texto que
+      // a pessoa escreveu.
+      await tx.support_tickets.updateMany({
+        where: { tenant_id: tid, client_id: cid },
+        data: { descricao: ANONIMO },
+      })
+    }
+    // As anotacoes internas sobre a pessoa.
+    apagado.client_notes = (await tx.client_notes.deleteMany({
       where: { tenant_id: tid, client_id: cid },
     })).count
 

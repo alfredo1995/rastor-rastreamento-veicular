@@ -48,14 +48,20 @@
 set -uo pipefail
 
 COMPOSE_DIR="${COMPOSE_DIR:-/opt/rastor}"
+
+cd "$COMPOSE_DIR" || exit 1
+# O .env vem ANTES dos padroes. Ate 17/09/2026 o `URL` era resolvido acima
+# desta linha: um `VIGIA_URL` posto no .env era ignorado, e o vigia de uma
+# instalacao NOVA vigiava o painel da primeira empresa — dizendo "tudo ok"
+# sobre um sistema que nao e o dela. O `:-` de cada padrao continua valendo
+# para quem nao declarou nada.
+[ -f .env ] && { set -a; . ./.env; set +a; }
+
 URL="${VIGIA_URL:-https://painel.rastor.com.br}"
 # Quanto tempo sem posicao nova ate reclamar. O job roda a cada 120s; um teto
 # de 30 min tolera indisponibilidade curta da plataforma sem virar barulho.
 POSICOES_MAX_MIN="${POSICOES_MAX_MIN:-30}"
 DISCO_MAX_PCT="${DISCO_MAX_PCT:-85}"
-
-cd "$COMPOSE_DIR" || exit 1
-[ -f .env ] && { set -a; . ./.env; set +a; }
 
 PROBLEMAS=()
 anotar() { PROBLEMAS+=("$1"); }
