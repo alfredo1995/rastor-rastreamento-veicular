@@ -1,5 +1,6 @@
-#!/usr/bin/env node
 /* global process, console */
+// Sem shebang de proposito: este arquivo tambem e IMPORTADO pela trava
+// (globalSetup), e um `#!` num modulo importado quebra o carregador de testes.
 /**
  * Marca o banco configurado no .env como DESCARTAVEL — a unica condicao em
  * que a suite de testes aceita rodar.
