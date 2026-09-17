@@ -189,6 +189,19 @@ export async function ranking(tenantId: number, yyyymm?: string) {
       ])
       const valor_vendas = Number(agg._sum.valor_mensal ?? 0)
       const comissao_percent = Number(s.comissao)
+
+      // A COMISSAO SAI DE `seller_commissions`, e nao de uma conta feita aqui.
+      //
+      // O ranking multiplicava `clients.valor_mensal` pelo percentual do
+      // vendedor. Desde a v6.8.26 a comissao nasce na ATIVACAO da montagem
+      // (`comissao-da-ativacao.ts`) e no modelo de plano por placa
+      // `valor_mensal` fica vazio — entao a tela mostrava zero, ou um valor que
+      // nao existe em lugar nenhum. Quem paga e o fechamento, que le esta mesma
+      // tabela: as duas telas passam a dizer o mesmo numero (17/09/2026).
+      const comissoes = await prisma.seller_commissions.aggregate({
+        where: { tenant_id: BigInt(tenantId), seller_id: s.id, created_at: { gte: start, lte: end } },
+        _sum: { valor: true },
+      })
       const meta_mensal = Number(s.meta_mensal ?? 0)
       return {
         id: Number(s.id),
@@ -197,7 +210,7 @@ export async function ranking(tenantId: number, yyyymm?: string) {
         meta_mensal,
         vendas_mes,
         valor_vendas,
-        comissao_gerada: Math.round(valor_vendas * comissao_percent) / 100,
+        comissao_gerada: Math.round(Number(comissoes._sum.valor ?? 0) * 100) / 100,
         meta_atingida: meta_mensal > 0 ? Math.round((valor_vendas / meta_mensal) * 1000) / 10 : null,
       }
     })

@@ -54,10 +54,14 @@ async function authenticate(req: Parameters<Parameters<typeof clientPortalRouter
     FROM clients
     WHERE tenant_id = ${tenant.id}
       AND REPLACE(REPLACE(REPLACE(cpf_cnpj, '.', ''), '-', ''), '/', '') = ${doc}
-      AND status = 'ativo'
+      AND status IN ('ativo', 'inadimplente', 'suspenso')
     LIMIT 1
   `
   const client = rows[0]
+  // `ativo` APENAS barrava justamente quem mais precisa entrar: o cliente
+  // marcado `inadimplente` ou `suspenso` abria o portal para pegar a segunda
+  // via e recebia "cliente nao encontrado" (analise de 17/09/2026). Quem
+  // encerrou o contrato (`cancelado`, `excluido`) continua fora.
   if (!client) throw errors.notFound('Cliente nao encontrado ou inativo.')
 
   return { tenantId: tenant.id, client }

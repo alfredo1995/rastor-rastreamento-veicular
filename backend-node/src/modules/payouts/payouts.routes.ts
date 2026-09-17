@@ -161,9 +161,14 @@ async function previewTecnicos(tenantId: bigint, periodo: string): Promise<Previ
     SELECT i.id, i.nome,
            COALESCE(SUM(CASE WHEN so.status = 'concluida' THEN so.valor ELSE 0 END), 0) AS total
     FROM installers i
+    -- Pela data de CONCLUSAO, e nao pela de abertura (17/09/2026): uma OS
+    -- aberta em 28/08 e concluida em 03/09 nao entrava em nenhum fechamento —
+    -- em agosto ainda nao estava concluida, e em setembro nao tinha sido
+    -- criada. O tecnico simplesmente nao recebia por ela. O fechamento de
+    -- ponto (previewPontos) ja usava data_conclusao.
     LEFT JOIN service_orders so ON so.installer_id = i.id
       AND so.tenant_id = i.tenant_id
-      AND so.created_at BETWEEN ${dataDe} AND ${dataAte}
+      AND so.data_conclusao BETWEEN ${dataDe} AND ${dataAte}
     WHERE i.tenant_id = ${tenantId} AND i.status = 'ativo'
     GROUP BY i.id, i.nome
     -- Ver a nota em previewVendedores: apelido no HAVING nao vale no PostgreSQL.

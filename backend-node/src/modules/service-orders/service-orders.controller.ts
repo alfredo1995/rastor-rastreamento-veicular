@@ -143,7 +143,9 @@ function tid(req: { auth?: { tenantId: number | null } }): number {
 export const list: RequestHandler = async (req, res, next) => {
   try {
     const params = listSchema.parse(req.query)
-    const r = await svc.list({ tenantId: tid(req), ...params })
+    // O tecnico ve as ordens DELE quando o vinculo com o usuario existe.
+    const installer_id = await svc.instaladorDaSessao(tid(req), req.auth?.perfil, req.auth?.userId)
+    const r = await svc.list({ tenantId: tid(req), ...params, installer_id })
     paginated(res, r.items as unknown[], r.total, params.page, params.per_page, { counts: r.counts })
   } catch (e) { next(e) }
 }
@@ -164,6 +166,19 @@ export const update: RequestHandler = async (req, res, next) => {
     success(res, await svc.update(Number(req.params.id), tid(req), input as Record<string, unknown>), 'Ordem de servico atualizada com sucesso.')
   } catch (e) { next(e) }
 }
+/** Reabrir exige MOTIVO: e ele que a tela de Auditoria mostra depois. */
+const reabrirSchema = z.object({
+  motivo: z.string().trim().min(5, 'Descreva em poucas palavras por que a ordem esta sendo reaberta.').max(500),
+})
+
+export const reabrir: RequestHandler = async (req, res, next) => {
+  try {
+    const input = reabrirSchema.parse(req.body ?? {})
+    const ordem = await svc.reabrir(Number(req.params.id), tid(req), input.motivo, req.auth?.userId)
+    success(res, ordem, 'Ordem de servico reaberta.')
+  } catch (e) { next(e) }
+}
+
 export const finish: RequestHandler = async (req, res, next) => {
   try {
     const input = finishSchema.parse(req.body ?? {})

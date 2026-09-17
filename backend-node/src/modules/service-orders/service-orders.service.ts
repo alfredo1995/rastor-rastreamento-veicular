@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client'
 import { prisma, sql, empty } from '../../config/database.js'
 import { errors } from '../../core/response.js'
+import { logger } from '../../utils/logger.js'
 import { statusCounts } from '../../core/status-counts.js'
 import { parametros } from '../empresa/empresa.parametros.js'
 import { apagarArquivo, gravarArquivo, type ArquivoRecebido } from './service-orders.anexos.js'
@@ -124,6 +125,33 @@ export interface ListParams {
   status?: string
   tipo_servico?: string
   client_id?: number
+  /** Escopo do tecnico: so as ordens deste instalador. Ver `instaladorDaSessao`. */
+  installer_id?: bigint | null
+}
+
+/**
+ * O instalador ve as ordens DELE — quando o vinculo existe.
+ *
+ * O perfil instalador listava, abria e editava TODAS as ordens da empresa, com
+ * endereco e telefone de todos os clientes (analise de 17/09/2026). O escopo
+ * sai de `installers.user_id`, o mesmo vinculo que a agenda do app ja usa.
+ *
+ * Sem vinculo cadastrado, a lista continua como era. E de proposito: o campo
+ * so passou a existir na tela de Instaladores hoje, e cegar o tecnico de uma
+ * empresa que ainda nao o preencheu seria trocar "ve demais" por "nao trabalha".
+ * O vigia dessa pendencia e a propria tela, que agora mostra o campo.
+ */
+export async function instaladorDaSessao(
+  tenantId: number,
+  perfil: string | undefined,
+  userId: number | undefined
+): Promise<bigint | null> {
+  if (perfil !== 'instalador' || !userId) return null
+  const i = await prisma.installers.findFirst({
+    where: { tenant_id: BigInt(tenantId), user_id: BigInt(userId) },
+    select: { id: true },
+  })
+  return i?.id ?? null
 }
 
 export async function list(p: ListParams) {
@@ -140,12 +168,13 @@ export async function list(p: ListParams) {
   const filterStatus = p.status ? sql`AND so.status = ${p.status}` : empty
   const filterTipo = p.tipo_servico ? sql`AND so.tipo_servico = ${p.tipo_servico}` : empty
   const filterClient = p.client_id ? sql`AND so.client_id = ${BigInt(p.client_id)}` : empty
+  const filterInstalador = p.installer_id ? sql`AND so.installer_id = ${p.installer_id}` : empty
 
   const totalRows = await prisma.$queryRaw<Array<{ total: bigint }>>`
     SELECT COUNT(*) AS total
     FROM service_orders so
     LEFT JOIN clients c ON c.id = so.client_id AND c.tenant_id = so.tenant_id
-    WHERE so.tenant_id = ${tid} ${filterSearch} ${filterStatus} ${filterTipo} ${filterClient}
+    WHERE so.tenant_id = ${tid} ${filterSearch} ${filterStatus} ${filterTipo} ${filterClient} ${filterInstalador}
   `
   const total = Number(totalRows[0]?.total ?? 0)
 
@@ -163,7 +192,7 @@ export async function list(p: ListParams) {
       -- relatorio adivinhava o ponto ate 27/08/2026.
       LEFT JOIN installation_points ip ON ip.id = so.installation_point_id AND ip.tenant_id = so.tenant_id
       LEFT JOIN sellers s ON s.id = so.seller_id AND s.tenant_id = so.tenant_id
-      WHERE so.tenant_id = ${tid} ${filterSearch} ${filterStatus} ${filterTipo} ${filterClient}
+      WHERE so.tenant_id = ${tid} ${filterSearch} ${filterStatus} ${filterTipo} ${filterClient} ${filterInstalador}
       ORDER BY so.created_at DESC
       LIMIT ${p.per_page} OFFSET ${(p.page - 1) * p.per_page}
     `,
@@ -689,6 +718,61 @@ async function avisarCliente(
       },
     })
   } catch { /* aviso nao desfaz a ordem */ }
+}
+
+/**
+ * Reabre uma ordem ENCERRADA — so o admin, e com motivo.
+ *
+ * Quando as travas de estado entraram (17/09/2026), reabrir deixou de existir:
+ * `concluida` e `cancelada` viraram finais. Isso resolvia o defeito (qualquer
+ * um reabria pelo PUT, sem registro) e criava outro problema — a ordem
+ * concluida por engano ficava assim para sempre.
+ *
+ * Reabrir volta a existir com as tres condicoes que faltavam: perfil admin,
+ * MOTIVO obrigatorio gravado em `motivos_de_acao`, e nada de silencio.
+ *
+ * O QUE REABRIR **NAO** DESFAZ, e precisa estar claro para quem clica: a
+ * ativacao comercial da placa e a comissao do vendedor continuam como estao.
+ * Desfaze-las seria mexer em cobranca ja emitida e em fechamento possivelmente
+ * pago; isso e decisao de quem cuida do financeiro, na tela de Cobrancas e na
+ * de Fechamentos. `data_conclusao` tambem fica: ela e o registro de quando a
+ * ordem FOI concluida, e sera regravada se ela for concluida de novo.
+ */
+export async function reabrir(id: number, tenantId: number, motivo: string, usuarioId?: number) {
+  const ordem = await findOrFail(id, tenantId)
+  if (!(STATUS_ENCERRADOS as readonly string[]).includes(ordem.status)) {
+    throw errors.unprocessable(`Ordem de servico ${ordem.status}: so ordem encerrada pode ser reaberta.`)
+  }
+
+  const gravou = await prisma.service_orders.updateMany({
+    where: { id: BigInt(id), tenant_id: BigInt(tenantId), status: { in: [...STATUS_ENCERRADOS] } },
+    data: { status: 'em_andamento', updated_at: new Date() },
+  })
+  if (gravou.count === 0) throw errors.unprocessable('Ordem de servico ja foi reaberta.')
+
+  // O motivo vai para a mesma tabela que a tela de Auditoria le. `POST` nao
+  // passa pelo middleware `registrarMotivoDaAcao`, que so trata PUT/DELETE.
+  await prisma.motivos_de_acao.create({
+    data: {
+      tenant_id: BigInt(tenantId),
+      usuario_id: usuarioId ? BigInt(usuarioId) : null,
+      entidade: 'service-orders',
+      registro_id: String(id),
+      acao: 'reabrir',
+      motivo_tipo: 'reabertura_de_os',
+      motivo_detalhe: motivo.slice(0, 500),
+      created_at: new Date(),
+    },
+  })
+
+  logger.warn(
+    {
+      evento: 'os_reaberta', tenant_id: tenantId, service_order_id: id,
+      de: ordem.status, usuario_id: usuarioId ?? null,
+    },
+    'ordem de servico encerrada foi reaberta por um admin'
+  )
+  return findOrFail(id, tenantId)
 }
 
 export async function cancel(id: number, tenantId: number) {

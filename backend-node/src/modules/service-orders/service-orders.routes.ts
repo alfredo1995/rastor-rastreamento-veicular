@@ -31,6 +31,9 @@ serviceOrdersRouter.delete('/service-orders/:id', supervisorAdmin, ctrl.destroy)
 
 serviceOrdersRouter.get('/service-orders/:id/pendencias', broad, ctrl.pendencias)
 serviceOrdersRouter.post('/service-orders/:id/finish', broad, ctrl.finish)
+// Reabrir ordem encerrada: so admin, e com motivo. Ver `reabrir` no service —
+// ela NAO desfaz ativacao da placa nem comissao.
+serviceOrdersRouter.post('/service-orders/:id/reabrir', requireProfile('admin'), ctrl.reabrir)
 // `POST /service-orders/:id/cancel` foi REMOVIDA em 25/08/2026.
 //
 // `ctrl.cancel` e `ctrl.destroy` chamavam a MESMA funcao (`svc.cancel`), entao
