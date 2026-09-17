@@ -102,6 +102,25 @@ function chavesDoExemplo(): Set<string> {
  */
 const DEFINIDAS_NA_IMAGEM = new Set(['NODE_ENV', 'PORT'])
 
+/**
+ * O que os scripts do HOST leem do mesmo `.env`.
+ *
+ * `scripts/` roda no cron do servidor, fora do container e fora do Node —
+ * `vigia.sh` carrega o `/opt/rastor/.env` e usa `VIGIA_URL`, `POSICOES_MAX_MIN`
+ * e companhia. Sem olhar para eles, esta guarda chamava de "configuracao
+ * inutil" justamente a variavel que impede o vigia de uma instalacao nova
+ * vigiar o painel de outra empresa (17/09/2026).
+ */
+function chavesDosScriptsDoHost(): Set<string> {
+  const dir = path.join(RAIZ, 'scripts')
+  const chaves = new Set<string>()
+  for (const arquivo of fs.readdirSync(dir)) {
+    const conteudo = ler(path.join('scripts', arquivo))
+    for (const m of conteudo.matchAll(/\$\{([A-Z][A-Z0-9_]+)/g)) chaves.add(m[1] as string)
+  }
+  return chaves
+}
+
 describe('contrato de ambiente', () => {
   it('toda variavel validada pelo env.ts e repassada pelo docker-compose', () => {
     const faltando = [...chavesDoEnvTs()]
@@ -134,8 +153,9 @@ describe('contrato de ambiente', () => {
   it('o molde nao documenta variavel que ninguem le', () => {
     const lidas = chavesLidasDoEnv()
     const doEnvTs = chavesDoEnvTs()
+    const doHost = chavesDosScriptsDoHost()
     const sobrando = [...chavesDoExemplo()]
-      .filter((k) => !lidas.has(k) && !doEnvTs.has(k))
+      .filter((k) => !lidas.has(k) && !doEnvTs.has(k) && !doHost.has(k))
       .sort()
 
     expect(

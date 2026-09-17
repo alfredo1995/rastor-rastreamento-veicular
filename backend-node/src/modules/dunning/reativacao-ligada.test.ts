@@ -26,11 +26,21 @@
 import { describe, it, expect } from 'vitest'
 import { semComentarios, codigoDe } from '../../test-support/sem-comentarios.js'
 
-/** Arquivos que transicionam uma fatura para `pago`. */
+/**
+ * Arquivos que transicionam uma fatura para `pago`.
+ *
+ * A lista mudou em 17/09/2026, junto com a baixa: `webhook-de-gateway.ts`
+ * deixou de gravar e passou a chamar `cobrancas/baixa-pelo-gateway.ts`, que e
+ * o caminho unico do webhook, da conferencia diaria e do botao "Conferir". E o
+ * botao "$" da tela de Faturas (`invoices.service.ts`), que antes so gravava
+ * `status: 'pago'`, agora faz a baixa inteira — entrou na lista pelo mesmo
+ * motivo que os outros.
+ */
 const CAMINHOS_DE_PAGAMENTO = [
   'src/modules/webhooks/webhooks.routes.ts',
-  'src/modules/webhooks/webhook-de-gateway.ts',
+  'src/modules/cobrancas/baixa-pelo-gateway.ts',
   'src/modules/cobrancas/cobrancas.service.ts',
+  'src/modules/invoices/invoices.service.ts',
 ]
 
 const CHAMADA = 'reativarAposPagamento'
@@ -46,7 +56,7 @@ describe('a reativacao por pagamento esta ligada', () => {
       expect(codigo.length, `${rel} ficou vazio apos remover comentarios`).toBeGreaterThan(500)
       expect(codigo, `${rel} deveria conter 'pago'`).toContain('pago')
     }
-    expect(CAMINHOS_DE_PAGAMENTO.length).toBe(3)
+    expect(CAMINHOS_DE_PAGAMENTO.length).toBe(4)
   })
 
   it.each(CAMINHOS_DE_PAGAMENTO)('%s chama a reativacao em CODIGO, nao em comentario', (rel) => {

@@ -20,7 +20,7 @@
 | | |
 |---|---|
 | Tabelas | **81** |
-| Colunas | **1075** |
+| Colunas | **1076** |
 | Tabelas com o "por quê" escrito no schema | 21 |
 | Tabelas com dado pessoal | 22 |
 | Tabelas que guardam credencial | 8 |
@@ -119,7 +119,7 @@ para fora.
 | [`tracking_devices`](#tracking-devices) | — | 6 | — |
 | [`tracking_events`](#tracking-events) | — | 8 | — |
 | [`trilha_de_auditoria`](#trilha-de-auditoria) | Quem fez o que, e quando — uma linha por acao que mudou estado. | 15 | 🟠 pessoal |
-| [`users`](#users) | ATENCAO: existe um indice que este schema NAO consegue declarar — | 17 | 🔴 segredo 🟠 pessoal 🟡 financeiro |
+| [`users`](#users) | ATENCAO: existe um indice que este schema NAO consegue declarar — | 18 | 🔴 segredo 🟠 pessoal 🟡 financeiro |
 | [`vehicles`](#vehicles) | — | 26 | — |
 | [`whatsapp_history`](#whatsapp-history) | — | 8 | 🟠 pessoal |
 | [`whatsapp_queue`](#whatsapp-queue) | — | 13 | 🟠 pessoal |
@@ -2253,6 +2253,7 @@ para fora.
 | `comissao` | Decimal (Decimal(5, 2)) | não | 🟡 financeiro | padrão `0.00` |
 | `status` | users_status | não | — | padrão `ativo` |
 | `last_login` | DateTime | sim | — | — |
+| `sessoes_validas_apos` | DateTime | sim | — | Sessoes emitidas ANTES deste instante nao valem mais.  Ate 17/09/2026 nao havia como derrubar um token: `logout` so limpava o navegador, e trocar a senha nao invalidava nada. Um token vazado (XSS, maquina compartilhada, print) seguia renovavel por `/auth/refresh` para sempre — cada renovacao gera um `iat` novo e a janela recomeca. So desativar o usuario, suspender a empresa ou trocar `JWT_SECRET` (que derruba todo mundo) resolviam.  `requireAuth` e `/auth/refresh` comparam o `iat` do token com esta coluna. Sair da conta e trocar a senha gravam `now()` aqui. |
 | `created_at` | DateTime | sim | — | — |
 | `updated_at` | DateTime | sim | — | — |
 | `totp_segredo` | String (Text) | sim | 🔴 segredo | segredo do segundo fator, em base32 e cifrado ENC:. Quem o tiver gera os codigos de 6 digitos daquela conta indefinidamente — ele vale MAIS que a senha, porque nao expira e a pessoa nao tem como perceber que vazou. |

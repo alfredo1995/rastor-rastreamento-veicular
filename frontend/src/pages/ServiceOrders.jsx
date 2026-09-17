@@ -23,6 +23,7 @@ import PageHeader from '../components/PageHeader'
 import OrdemDeServicoCampo from '../components/OrdemDeServicoCampo'
 import SeletorComBusca from '../components/SeletorComBusca'
 import { Toast } from '../utils/ui'
+import { useAuth } from '../contexts/AuthContext'
 import { dataBr } from '../utils/formatting'
 
 /**
@@ -130,6 +131,8 @@ const FORM_VAZIO = {
 }
 
 export default function ServiceOrders() {
+  // Reabrir ordem encerrada e so do admin (a API tambem recusa os outros).
+  const { user } = useAuth()
   const [ordens, setOrdens] = useState([])
   const [carregando, setCarregando] = useState(true)
   const [erro, setErro] = useState('')
@@ -311,6 +314,31 @@ export default function ServiceOrders() {
 
   async function recarregarDetalhe() {
     if (detalhe?.ordem) await abrirDetalhe(detalhe.ordem)
+  }
+
+  /**
+   * Reabrir ordem encerrada — so admin, e com motivo.
+   *
+   * O motivo nao e formalidade: ele fica em `motivos_de_acao` e e o que a tela
+   * de Auditoria mostra depois. Reabrir NAO desfaz a ativacao da placa nem a
+   * comissao, e o aviso abaixo diz isso antes de a pessoa confirmar — quem
+   * reabre precisa saber que a cobranca do cliente continua de pe.
+   */
+  async function reabrir(ordem) {
+    const motivo = window.prompt(
+      'Por que esta ordem está sendo reaberta?\n\n'
+      + 'Reabrir NÃO desfaz a ativação da placa nem a comissão do vendedor — '
+      + 'isso se ajusta em Cobranças e Fechamentos.'
+    )
+    if (motivo === null) return
+    try {
+      await api.post(`/service-orders/${ordem.id}/reabrir`, { motivo })
+      avisar('Ordem reaberta. O motivo ficou registrado na auditoria.')
+      setDetalhe(null)
+      await carregar()
+    } catch (e) {
+      avisar(e.response?.data?.message ?? 'Não foi possível reabrir.')
+    }
   }
 
   async function concluir(ordem) {
@@ -563,6 +591,8 @@ export default function ServiceOrders() {
             tipos={tipos}
             onFechar={() => setDetalhe(null)}
             onConcluir={() => concluir(detalhe.ordem)}
+            onReabrir={() => reabrir(detalhe.ordem)}
+            podeReabrir={user?.perfil === 'admin'}
             onMudar={recarregarDetalhe}
             avisar={avisar}
           />
@@ -589,7 +619,7 @@ export default function ServiceOrders() {
  * o ato que ativa a placa e de onde saem a primeira fatura e a vigencia do
  * contrato (clausulas 6.2, 12.2 e 13.1).
  */
-function Detalhe({ dados, tipos, onFechar, onConcluir, onMudar, avisar }) {
+function Detalhe({ dados, tipos, onFechar, onConcluir, onReabrir, podeReabrir, onMudar, avisar }) {
   const { ordem, pendencias } = dados
   const encerrada = ordem.status === 'concluida' || ordem.status === 'cancelada'
 
@@ -676,6 +706,11 @@ function Detalhe({ dados, tipos, onFechar, onConcluir, onMudar, avisar }) {
 
       <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
         <button className="ios-btn ios-btn-secondary" onClick={onFechar}>Fechar</button>
+        {encerrada && podeReabrir && (
+          <button className="ios-btn ios-btn-secondary" onClick={onReabrir}>
+            Reabrir ordem
+          </button>
+        )}
         {!encerrada && (
           <button className="ios-btn ios-btn-primary" onClick={onConcluir}
             disabled={pendencias ? !pendencias.pode_concluir : false}>
