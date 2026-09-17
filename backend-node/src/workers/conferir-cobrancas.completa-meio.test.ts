@@ -29,6 +29,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 const faturasEmAberto = vi.fn()
 const gravado = vi.fn()
+const pagamento = vi.fn()
 vi.mock('../config/database.js', () => ({
   prisma: {
     tenants: {
@@ -39,7 +40,16 @@ vi.mock('../config/database.js', () => ({
       findMany: () => faturasEmAberto(),
       update: (a: unknown) => { gravado(a); return Promise.resolve({}) },
     },
+    payments: {
+      create: (a: unknown) => { pagamento(a); return Promise.resolve({}) },
+      updateMany: async () => ({ count: 0 }),
+    },
   },
+}))
+
+const reativar = vi.fn()
+vi.mock('../modules/dunning/dunning.reativacao.js', () => ({
+  reativarAposPagamento: (t: bigint, i: bigint) => { reativar(t, i); return Promise.resolve({}) },
 }))
 
 const consulta = vi.fn()
@@ -70,7 +80,7 @@ const NO_GATEWAY = {
 
 /** A fatura como ela esta no banco antes da rodada. */
 const FATURA_COMPLETA = {
-  id: 96n, provider_id: 'pay_x', status: 'pendente',
+  id: 96n, provider_id: 'pay_x', status: 'pendente', valor: 79.9, provider: 'asaas',
   qr_code: '00020101021226800014br.gov.bcb.pix',
   linha_digitavel: '46191110000000000004',
   link_boleto: 'https://asaas/b/x',
@@ -79,6 +89,8 @@ const FATURA_COMPLETA = {
 beforeEach(() => {
   faturasEmAberto.mockReset()
   gravado.mockReset()
+  pagamento.mockReset()
+  reativar.mockReset()
   consulta.mockReset()
   consulta.mockResolvedValue(NO_GATEWAY)
 })
@@ -148,7 +160,7 @@ describe('conferencia diaria: o meio de pagamento que faltou', () => {
     // — e dobrariam a ida ao banco por fatura numa rodada de ate 200.
     consulta.mockResolvedValue({
       ok: true,
-      dados: { ...NO_GATEWAY.dados, status: 'atrasado' },
+      dados: { ...NO_GATEWAY.dados, status: 'cancelado' },
     })
     faturasEmAberto.mockResolvedValue([{ ...FATURA_COMPLETA, qr_code: null }])
 
@@ -158,7 +170,7 @@ describe('conferencia diaria: o meio de pagamento que faltou', () => {
     expect(r.mudaram).toBe(1)
     expect(r.completadas).toBe(1)
     const d = ultimoData()
-    expect(d.status).toBe('atrasado')
+    expect(d.status).toBe('cancelado')
     expect(d.qr_code).toBe('00020101021226800014br.gov.bcb.pix')
   })
 
@@ -329,5 +341,80 @@ describe('bloqueio do gateway encerra a rodada', () => {
 
     expect(resumo.interrompidas).toBe(1)
     expect(resumo.conferidas).toBe(13)
+  })
+})
+
+/**
+ * A CONFERENCIA FAZ A BAIXA INTEIRA (17/09/2026).
+ *
+ * Ate aqui ela so trocava o status: a fatura virava paga sem `payments`, sem
+ * reativar o cliente suspenso e com a data de HOJE. E o webhook que chegasse
+ * depois encontrava a fatura ja paga e nao gravava nada — o caso de webhook
+ * perdido, que e a razao deste worker, ficava sem registro do dinheiro.
+ */
+describe('conferencia diaria: pagamento que o webhook nao trouxe', () => {
+  const PAGO_EM = new Date('2026-08-30T15:20:00Z')
+
+  it('grava o pagamento com a data do GATEWAY e reativa o cliente', async () => {
+    consulta.mockResolvedValue({
+      ok: true,
+      dados: { ...NO_GATEWAY.dados, status: 'pago', valor: 79.9, pagoEm: PAGO_EM },
+    })
+    faturasEmAberto.mockResolvedValue([FATURA_COMPLETA])
+
+    const r = await conferirCobrancasDoTenant(2n, SEM_PAUSA)
+
+    expect(r.mudaram).toBe(1)
+    const d = ultimoData()
+    expect(d.status).toBe('pago')
+    // A data do gateway, e nao a da rodada: pagamento de dia 30 conferido no
+    // dia 1 continua sendo receita do mes em que foi pago.
+    expect(d.data_pagamento).toEqual(PAGO_EM)
+
+    expect(pagamento).toHaveBeenCalledTimes(1)
+    const p = (pagamento.mock.calls[0][0] as { data: Record<string, unknown> }).data
+    expect(p.provider).toBe('asaas')
+    expect(p.provider_id).toBe('pay_x')
+    expect(p.data_pagamento).toEqual(PAGO_EM)
+    expect(p.valor).toBe(79.9)
+
+    expect(reativar).toHaveBeenCalledWith(2n, 96n)
+  })
+
+  it('o pagamento sai em nome do gateway QUE EMITIU, nao do atual', async () => {
+    // Empresa que trocou de gateway: a fatura antiga foi emitida pela Efi. O
+    // pagamento em nome do gateway atual furaria a chave unica
+    // (provider, provider_id), que e o que impede a duplicata com o webhook.
+    consulta.mockResolvedValue({ ok: true, dados: { ...NO_GATEWAY.dados, status: 'pago', pagoEm: PAGO_EM } })
+    faturasEmAberto.mockResolvedValue([{ ...FATURA_COMPLETA, provider: 'efi' }])
+
+    await conferirCobrancasDoTenant(2n, SEM_PAUSA)
+
+    const p = (pagamento.mock.calls[0][0] as { data: Record<string, unknown> }).data
+    expect(p.provider).toBe('efi')
+  })
+
+  it('cobranca VENCIDA no gateway nao muda a fatura pendente', async () => {
+    // O Asaas marca OVERDUE no dia seguinte ao vencimento. Copiar `atrasado`
+    // para a fatura tirava ela da tela de Faturas, dos contadores e da regua,
+    // que calculam o atraso pela data a partir de `pendente`.
+    consulta.mockResolvedValue({ ok: true, dados: { ...NO_GATEWAY.dados, status: 'atrasado' } })
+    faturasEmAberto.mockResolvedValue([FATURA_COMPLETA])
+
+    const r = await conferirCobrancasDoTenant(2n, SEM_PAUSA)
+
+    expect(gravado).not.toHaveBeenCalled()
+    expect(r.mudaram).toBe(0)
+    expect(pagamento).not.toHaveBeenCalled()
+  })
+
+  it('fatura gravada como `atrasado` no passado volta a `pendente`', async () => {
+    consulta.mockResolvedValue({ ok: true, dados: { ...NO_GATEWAY.dados, status: 'atrasado' } })
+    faturasEmAberto.mockResolvedValue([{ ...FATURA_COMPLETA, status: 'atrasado' }])
+
+    const r = await conferirCobrancasDoTenant(2n, SEM_PAUSA)
+
+    expect(r.mudaram).toBe(1)
+    expect(ultimoData().status).toBe('pendente')
   })
 })

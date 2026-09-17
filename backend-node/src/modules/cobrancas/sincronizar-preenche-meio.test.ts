@@ -26,6 +26,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 const faturaAtual = vi.fn()
 const gravado = vi.fn()
+const pagamento = vi.fn()
 vi.mock('../../config/database.js', () => ({
   prisma: {
     // `gatewayDoTenant` le a empresa antes de montar o gateway.
@@ -34,7 +35,16 @@ vi.mock('../../config/database.js', () => ({
       findFirst: () => faturaAtual(),
       update: (a: unknown) => { gravado(a); return Promise.resolve({}) },
     },
+    payments: {
+      create: (a: unknown) => { pagamento(a); return Promise.resolve({}) },
+      updateMany: async () => ({ count: 0 }),
+    },
   },
+}))
+
+const reativar = vi.fn()
+vi.mock('../dunning/dunning.reativacao.js', () => ({
+  reativarAposPagamento: (t: bigint, i: bigint) => { reativar(t, i); return Promise.resolve({}) },
 }))
 
 const consulta = vi.fn()
@@ -60,9 +70,12 @@ const COBRANCA_COM_PIX = {
 beforeEach(() => {
   faturaAtual.mockReset()
   gravado.mockReset()
+  pagamento.mockReset()
+  reativar.mockReset()
   consulta.mockReset()
   faturaAtual.mockResolvedValue({
     id: 1n, provider_id: 'pay_x', status: 'pendente', provider_customer_id: 'cus_1',
+    valor: 69.9, provider: 'asaas',
   })
 })
 
@@ -109,6 +122,7 @@ describe('sincronizar uma cobranca', () => {
     // gateway: a proxima emissao criaria um cliente duplicado la.
     faturaAtual.mockResolvedValue({
       id: 1n, provider_id: 'pay_x', status: 'pendente', provider_customer_id: null,
+      valor: 69.9, provider: 'asaas',
     })
     consulta.mockResolvedValue(COBRANCA_COM_PIX)
 
@@ -134,5 +148,34 @@ describe('sincronizar uma cobranca', () => {
     expect(r.status).toBe('pago')
     // Duas gravacoes: a do meio de pagamento e a do status.
     expect(gravado.mock.calls.length).toBeGreaterThanOrEqual(2)
+  })
+
+  /**
+   * Ate 17/09/2026 o botao "Conferir" so trocava o status: a fatura ficava paga
+   * sem `payments`, sem data e com o cliente suspenso.
+   */
+  it('pagamento conferido vira baixa inteira: data, pagamento e reativacao', async () => {
+    const pagoEm = new Date('2026-09-01T12:00:00Z')
+    consulta.mockResolvedValue({
+      ...COBRANCA_COM_PIX, dados: { ...COBRANCA_COM_PIX.dados, status: 'pago', pagoEm },
+    })
+
+    await sincronizar(2n, 1n)
+
+    expect(ultimoData().data_pagamento).toEqual(pagoEm)
+    expect(pagamento).toHaveBeenCalledTimes(1)
+    expect(reativar).toHaveBeenCalledWith(2n, 1n)
+  })
+
+  it('cobranca vencida no gateway nao grava `atrasado` na fatura', async () => {
+    consulta.mockResolvedValue({ ...COBRANCA_COM_PIX, dados: { ...COBRANCA_COM_PIX.dados, status: 'atrasado' } })
+
+    const r = await sincronizar(2n, 1n)
+
+    expect(r.mudou).toBe(false)
+    expect(r.status).toBe('pendente')
+    for (const [chamada] of gravado.mock.calls as Array<[{ data: Record<string, unknown> }]>) {
+      expect(chamada.data.status).not.toBe('atrasado')
+    }
   })
 })

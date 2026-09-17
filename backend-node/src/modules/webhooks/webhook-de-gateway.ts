@@ -46,16 +46,7 @@ import { prisma } from '../../config/database.js'
 import { logger } from '../../utils/logger.js'
 import { gatewayDaEmpresa } from '../../services/billing/registro.js'
 import { precisaConsultar, type EventoDeCobranca, type GatewayDeCobranca } from '../../services/billing/porta.js'
-import { reativarAposPagamento } from '../dunning/dunning.reativacao.js'
-
-/** Status do RASTOR -> o que a coluna `invoices.status` guarda. */
-const STATUS_DA_FATURA: Record<string, string> = {
-  pendente: 'pendente',
-  pago: 'pago',
-  atrasado: 'atrasado',
-  cancelado: 'cancelado',
-  estornado: 'cancelado',
-}
+import { aplicarEstadoDoGateway } from '../cobrancas/baixa-pelo-gateway.js'
 
 export interface ResultadoDoWebhook {
   /** A notificacao pode agir? `false` vira 401. */
@@ -154,128 +145,18 @@ async function aplicarEvento(
   })
   if (!fatura) return { autorizado: true, tratado: false, motivo: 'fatura_desconhecida' }
 
-  const novo = STATUS_DA_FATURA[evento.status] ?? 'pendente'
-  if (fatura.status === novo) return { autorizado: true, tratado: false, motivo: 'sem_mudanca' }
-
-  // `data_pagamento` acompanha o status, nos DOIS sentidos.
-  //
-  // Ate 30/08/2026 so o status era gravado: a fatura ficava "paga" sem dizer
-  // quando, e a coluna existia vazia. E no estorno o inverso — a fatura
-  // voltava a pendente carregando a data de um pagamento que foi desfeito.
-  const quandoPagou = novo === 'pago' ? (evento.pagoEm ?? new Date()) : null
-
-  await prisma.invoices.update({
-    where: { id: fatura.id },
-    data: { status: novo, data_pagamento: quandoPagou, updated_at: new Date() },
-  })
-
-  if (evento.status === 'pago') {
-    await registrarPagamentoDeGateway({
-      tenantId,
-      invoiceId: fatura.id,
-      provider: chave,
-      providerId: evento.chargeId,
-      valor: evento.valorPago ?? Number(fatura.valor),
-      pagoEm: evento.pagoEm ?? new Date(),
-    })
-    await reativarAposPagamento(tenantId, fatura.id)
-  } else if (fatura.status === 'pago') {
-    await estornarPagamentosDaFatura(tenantId, fatura.id, chave)
-  }
+  // A baixa inteira — status, data, pagamento, reativacao, estorno — mora em
+  // `cobrancas/baixa-pelo-gateway.ts`, a mesma que a conferencia diaria e o
+  // botao "Conferir" usam. Ver o cabecalho de la.
+  const { mudou, para } = await aplicarEstadoDoGateway(tenantId, fatura, chave, evento)
+  if (!mudou) return { autorizado: true, tratado: false, motivo: 'sem_mudanca' }
 
   logger.info(
     {
       evento: 'webhook_gateway_aplicado', gateway: chave, tenant_id: String(tenantId),
-      invoice_id: String(fatura.id), de: fatura.status, para: novo, origem: evento.eventoOriginal,
+      invoice_id: String(fatura.id), de: fatura.status, para, origem: evento.eventoOriginal,
     },
     'fatura atualizada por notificacao de gateway'
   )
   return { autorizado: true, tratado: true }
-}
-
-/**
- * Marca como estornados os pagamentos de uma fatura que DEIXOU de estar paga.
- *
- * ─── O que acontecia antes ────────────────────────────────────────────
- *
- * Medido em producao em 30/08/2026, exercitando o estorno de ponta a ponta:
- * a notificacao `PAYMENT_RECEIVED_IN_CASH_UNDONE` devolvia a fatura para
- * `pendente` e o pagamento continuava la, com `status: 'confirmado'`. Ficava
- * uma fatura em aberto com um pagamento confirmado pendurado nela.
- *
- * O fluxo de caixa nao mente por causa disso — ele soma `invoices`, e nao
- * `payments`. Quem mostra a linha errada e o portal do cliente e a ficha da
- * fatura, que leem `payments`: o cliente veria "pago" numa cobranca que o
- * gateway desfez, e ligaria para perguntar por que estao cobrando de novo.
- *
- * `updateMany` porque uma fatura pode ter mais de um pagamento (parcial, ou
- * reentrega que criou dois): estornar so o ultimo deixaria os outros de pe.
- * Restrito ao provedor que notificou — baixa MANUAL nao e desfeita por
- * notificacao de gateway, ela e ato de uma pessoa e se desfaz na tela.
- */
-async function estornarPagamentosDaFatura(
-  tenantId: bigint,
-  invoiceId: bigint,
-  provider: string
-): Promise<void> {
-  const r = await prisma.payments.updateMany({
-    where: { tenant_id: tenantId, invoice_id: invoiceId, provider, status: 'confirmado' },
-    data: { status: 'estornado' },
-  })
-  if (r.count) {
-    logger.info(
-      { evento: 'pagamento_estornado', tenant_id: String(tenantId), invoice_id: String(invoiceId), quantos: r.count },
-      'pagamentos marcados como estornados porque a fatura deixou de estar paga'
-    )
-  }
-}
-
-interface PagamentoDeGateway {
-  tenantId: bigint
-  invoiceId: bigint
-  provider: string
-  providerId: string
-  valor: number
-  pagoEm: Date
-}
-
-/**
- * Grava o pagamento — com o PROVEDOR certo.
- *
- * `registrarPagamento` em `asaas-gateway.ts` grava `provider: 'asaas'` fixo, o
- * que estava certo enquanto so havia um gateway. Reaproveita-la aqui gravaria
- * pagamento da Cora como se fosse do Asaas, e a chave unica
- * `(provider, provider_id)` deixaria de proteger contra duplicata entre
- * gateways diferentes.
- *
- * A violacao de chave unica (P2002) NAO e erro: e a reentrega do gateway
- * chegando duas vezes, que e o comportamento normal deles. Tratar como falha
- * faria o gateway reenviar para sempre.
- */
-async function registrarPagamentoDeGateway(dados: PagamentoDeGateway): Promise<boolean> {
-  try {
-    await prisma.payments.create({
-      data: {
-        tenant_id: dados.tenantId,
-        invoice_id: dados.invoiceId,
-        valor: dados.valor,
-        metodo: 'gateway',
-        status: 'confirmado',
-        data_pagamento: dados.pagoEm,
-        provider: dados.provider,
-        provider_id: dados.providerId,
-        created_at: new Date(),
-      },
-    })
-    return true
-  } catch (err) {
-    if (typeof err === 'object' && err !== null && (err as { code?: string }).code === 'P2002') {
-      return false
-    }
-    logger.warn(
-      { err, invoice_id: String(dados.invoiceId), gateway: dados.provider },
-      'falha ao registrar pagamento de gateway'
-    )
-    throw err
-  }
 }

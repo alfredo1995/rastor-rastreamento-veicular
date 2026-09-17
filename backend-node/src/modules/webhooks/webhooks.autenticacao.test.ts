@@ -138,7 +138,36 @@ describe('MercadoPago — nao conferia nada', () => {
       { token: null, headers: { 'x-signature': `ts=${ts},v1=${v1}`, 'x-request-id': requestId } })
 
     expect(r.status).toBe(200)
-    expect(await statusDa(id)).toBe('pago')
+    // Ate 17/09/2026 esperava 'pago': assinatura valida bastava para dar baixa.
+    // O teste codificava o defeito — o Mercado Pago avisa que o pagamento
+    // MUDOU, nao que foi aprovado. Agora a baixa so sai se a CONSULTA ao
+    // gateway confirmar; esta empresa nao tem credencial de consulta, entao a
+    // notificacao autenticada e aceita e a fatura continua como estava.
+    expect(await statusDa(id)).toBe('pendente')
+  })
+
+  /**
+   * O defeito de 17/09/2026, no caso exato: `payment.created` sai quando o PIX
+   * e GERADO. Tratado como pagamento, toda cobranca emitida virava paga no
+   * mesmo segundo e desbloqueava o cliente sem um centavo recebido.
+   */
+  it('payment.created autenticado NAO vira pagamento sem consulta', async () => {
+    await definirToken('mercadopago', TOKEN_CERTO)
+    const id = await criarFatura('mercadopago', `mp-${Date.now()}`)
+    const inv = await prisma.invoices.findUniqueOrThrow({ where: { id } })
+
+    const requestId = 'req-teste-criado'
+    const ts = '1704908011'
+    const manifesto = `id:${String(inv.provider_id).toLowerCase()};request-id:${requestId};ts:${ts};`
+    const v1 = crypto.createHmac('sha256', TOKEN_CERTO).update(manifesto).digest('hex')
+
+    const r = await api.post('/api/webhooks/payments',
+      { action: 'payment.created', data: { id: inv.provider_id } },
+      { token: null, headers: { 'x-signature': `ts=${ts},v1=${v1}`, 'x-request-id': requestId } })
+
+    expect(r.status).toBe(200)
+    expect(await statusDa(id)).toBe('pendente')
+    expect(await prisma.payments.count({ where: { invoice_id: id } })).toBe(0)
   })
 
   /** O caminho antigo, agora provado morto. */

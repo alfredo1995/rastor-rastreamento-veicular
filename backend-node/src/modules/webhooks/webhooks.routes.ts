@@ -10,7 +10,8 @@ import { registrarPagamento } from '../../services/billing/asaas-gateway.js'
 import type { AsaasInvoice } from '../../services/billing/asaas-service.js'
 import { aplicarEventoWebhook } from '../../services/fiscal/nfse-service.js'
 import { processarWebhookDeGateway } from './webhook-de-gateway.js'
-import { ehGatewayConhecido } from '../../services/billing/registro.js'
+import { ehGatewayConhecido, gatewayDaEmpresa } from '../../services/billing/registro.js'
+import { aplicarEstadoDoGateway } from '../cobrancas/baixa-pelo-gateway.js'
 import { reativarAposPagamento } from '../dunning/dunning.reativacao.js'
 
 /**
@@ -75,7 +76,10 @@ const ASAAS_STATUS_MAP: Record<string, string> = {
   PAYMENT_RECEIVED: 'pago',
   PAYMENT_CONFIRMED: 'pago',
   PAYMENT_RECEIVED_IN_CASH: 'pago',
-  PAYMENT_OVERDUE: 'atrasado',
+  // `pendente`, e nao `atrasado`: a fatura nao grava atraso, ela o calcula pelo
+  // vencimento. Gravado, tirava a fatura da tela de Faturas e da regua. Ver
+  // services/billing/status-da-fatura.ts.
+  PAYMENT_OVERDUE: 'pendente',
   PAYMENT_DELETED: 'cancelado',
   PAYMENT_REFUNDED: 'cancelado',
   PAYMENT_CHARGEBACK_REQUESTED: 'cancelado',
@@ -89,7 +93,7 @@ const ASAAS_EVENTOS_PAGOS = new Set([
 const PAYTRACKMAX_STATUS_MAP: Record<string, string> = {
   paid: 'pago',
   approved: 'pago',
-  overdue: 'atrasado',
+  overdue: 'pendente', // ver PAYMENT_OVERDUE acima
   cancelled: 'cancelado',
   refunded: 'cancelado',
 }
@@ -419,7 +423,7 @@ async function handleMercadoPago(
 ): Promise<{ autorizado: boolean }> {
   const inv = await prisma.invoices.findFirst({
     where: { provider: 'mercadopago', provider_id: providerId },
-    select: { id: true, tenant_id: true },
+    select: { id: true, tenant_id: true, status: true, valor: true },
   })
   // Fatura desconhecida: nada a fazer e nada a proteger.
   if (!inv) return { autorizado: true }
@@ -432,10 +436,31 @@ async function handleMercadoPago(
   }
 
   if (action === 'payment.updated' || action === 'payment.created') {
-    await prisma.invoices.update({
-      where: { id: inv.id }, data: { status: 'pago', updated_at: new Date() },
+    // O Mercado Pago avisa que o pagamento MUDOU, nao que foi aprovado.
+    //
+    // Ate 17/09/2026 este ramo gravava `status: 'pago'` para qualquer um dos
+    // dois eventos. `payment.created` sai no instante em que o PIX e GERADO:
+    // toda cobranca emitida virava paga no mesmo segundo, saia da regua e
+    // desbloqueava o cliente — sem um centavo recebido. A assinatura HMAC
+    // conferida acima nao protege disso: o evento e legitimo, so nao diz
+    // "pago". O webhook por gateway (`webhook-de-gateway.ts`) sempre consultou;
+    // este caminho antigo passa a consultar tambem, e a baixa e a mesma.
+    const { gateway } = await gatewayDaEmpresa(inv.tenant_id, 'mercadopago')
+    if (!gateway) return { autorizado: true }
+    const r = await gateway.consultarCobranca(providerId)
+    if (!r.ok) {
+      logger.warn(
+        { evento: 'webhook_mp_sem_consulta', invoice_id: String(inv.id), erro: r.erro },
+        'notificacao do Mercado Pago nao pode ser conferida — fatura nao alterada'
+      )
+      return { autorizado: true }
+    }
+    await aplicarEstadoDoGateway(inv.tenant_id, inv, 'mercadopago', {
+      chargeId: providerId,
+      status: r.dados.status,
+      valorPago: r.dados.status === 'pago' ? r.dados.valor : null,
+      pagoEm: r.dados.pagoEm,
     })
-    await reativarAposPagamento(inv.tenant_id, inv.id)
   }
   return { autorizado: true }
 }

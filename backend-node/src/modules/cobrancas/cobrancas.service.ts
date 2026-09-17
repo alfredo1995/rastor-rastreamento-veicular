@@ -23,6 +23,7 @@ import {
 import { enviarCobranca, type ResultadoDoEnvio } from '../../services/billing/envio-da-cobranca.js'
 import { registrarAto } from '../../observabilidade/atos.js'
 import { reativarAposPagamento } from '../dunning/dunning.reativacao.js'
+import { aplicarEstadoDoGateway } from './baixa-pelo-gateway.js'
 
 // ────────────────────────────────────────────────────────────
 // Qual gateway esta ativo
@@ -350,7 +351,7 @@ export async function sincronizar(tenantId: bigint, invoiceId: bigint) {
 
   const invoice = await prisma.invoices.findFirst({
     where: { id: invoiceId, tenant_id: tenantId },
-    select: { id: true, provider_id: true, status: true, provider_customer_id: true },
+    select: { id: true, provider_id: true, status: true, provider_customer_id: true, valor: true, provider: true },
   })
   if (!invoice) throw errors.notFound('Fatura nao encontrada.')
   if (!invoice.provider_id) throw errors.unprocessable('Fatura sem cobranca emitida.')
@@ -373,22 +374,30 @@ export async function sincronizar(tenantId: bigint, invoiceId: bigint) {
   // sincronizar nao apaga o boleto de quem ja tinha.
   await gravarCobrancaNaFatura(invoiceId, gateway.chave, invoice.provider_customer_id ?? '', r.dados)
 
-  const mudou = r.dados.status !== invoice.status
+  // A baixa e a mesma do webhook e da conferencia diaria: status traduzido,
+  // data do gateway, `payments` e reativacao. Ate 17/09/2026 este botao so
+  // trocava o status — a fatura ficava paga sem pagamento registrado, sem data
+  // e com o cliente suspenso. A duplicata que o comentario antigo temia nao
+  // acontece: ver `baixa-pelo-gateway.ts`.
+  const { mudou, de, para } = await aplicarEstadoDoGateway(
+    tenantId,
+    invoice,
+    invoice.provider ?? gateway.chave,
+    {
+      chargeId: invoice.provider_id,
+      status: r.dados.status,
+      valorPago: r.dados.status === 'pago' ? r.dados.valor : null,
+      pagoEm: r.dados.pagoEm,
+    }
+  )
   if (mudou) {
-    await prisma.invoices.update({
-      where: { id: invoiceId },
-      data: { status: r.dados.status, updated_at: new Date() },
-    })
-    // O pagamento em si e registrado pelo webhook, com a chave unica que impede
-    // duplicata. Aqui so o status da fatura muda — criar um `payments` daqui
-    // faria o mesmo dinheiro entrar duas vezes quando o webhook chegasse depois.
     logger.info(
-      { evento: 'cobranca_sincronizada', invoice_id: Number(invoiceId), de: invoice.status, para: r.dados.status },
+      { evento: 'cobranca_sincronizada', invoice_id: Number(invoiceId), de, para },
       'status da cobranca atualizado por consulta ao gateway'
     )
   }
 
-  return { invoice_id: Number(invoiceId), status: r.dados.status, mudou }
+  return { invoice_id: Number(invoiceId), status: para, mudou }
 }
 
 export async function cancelar(tenantId: bigint, invoiceId: bigint) {

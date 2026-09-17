@@ -12,14 +12,23 @@
  * Este worker e a rede de seguranca. Ele nao substitui o webhook: roda uma vez
  * por dia, enquanto o webhook chega em segundos.
  *
- * ─── O que ele NAO faz ────────────────────────────────────────────────
+ * ─── A baixa e a MESMA do webhook ─────────────────────────────────────
  *
- * Nao registra pagamento. Quem grava `payments` e o webhook, com a chave unica
- * (provider, provider_id) que impede duplicata. Se este worker tambem gravasse,
- * o mesmo dinheiro entraria duas vezes quando o webhook chegasse atrasado.
+ * Ate 17/09/2026 este worker so trocava o STATUS, com a justificativa de que
+ * gravar `payments` aqui faria o mesmo dinheiro entrar duas vezes quando o
+ * webhook chegasse atrasado. O resultado era o oposto do pretendido: a fatura
+ * virava paga sem pagamento registrado, sem reativar o cliente suspenso e com
+ * a data de HOJE — e o webhook atrasado encontrava a fatura ja paga e nao
+ * gravava nada. Justo o caso de webhook perdido, que e a razao deste worker,
+ * ficava sem registro do dinheiro.
  *
- * Aqui so o STATUS da fatura muda — o suficiente para a regua parar de cobrar
- * e para a tela dizer a verdade.
+ * A duplicata nao acontece: a chave unica `(provider, provider_id)` barra a
+ * segunda linha e a violacao e tratada como reentrega. Por isso a baixa agora
+ * e `aplicarEstadoDoGateway`, a mesma do webhook e do botao "Conferir".
+ *
+ * O status do gateway e TRADUZIDO antes de comparar: `atrasado` na cobranca e
+ * `pendente` na fatura (ver `services/billing/status-da-fatura.ts`). Copiado
+ * cru, toda fatura vencida sumia da tela de Faturas as 07:00.
  *
  * ─── E o COMO PAGAR que nasceu faltando ───────────────────────────────
  *
@@ -46,6 +55,8 @@ import { prisma } from '../config/database.js'
 import { logger } from '../utils/logger.js'
 import { gatewayDaEmpresa } from '../services/billing/registro.js'
 import { camposDoMeioDePagamento } from '../modules/cobrancas/cobrancas.service.js'
+import { aplicarEstadoDoGateway } from '../modules/cobrancas/baixa-pelo-gateway.js'
+import { statusDaFatura } from '../services/billing/status-da-fatura.js'
 import { ehBloqueioDeTaxa, esperar, pausaParaChamadas } from '../services/billing/ritmo-do-asaas.js'
 import type { CobrancaNoGateway, GatewayDeCobranca } from '../services/billing/porta.js'
 
@@ -54,6 +65,9 @@ import type { CobrancaNoGateway, GatewayDeCobranca } from '../services/billing/p
  *
  * `pago` e `cancelado` sao finais: reconsultar uma fatura paga gastaria
  * chamada de API todo dia, para sempre, sem chance de mudar nada.
+ *
+ * `atrasado` continua na lista mesmo sem ser mais gravado: faturas gravadas
+ * assim antes de 17/09/2026 precisam ser conferidas para voltar a `pendente`.
  */
 const STATUS_EM_ABERTO = ['pendente', 'atrasado']
 
@@ -159,7 +173,7 @@ export async function conferirCobrancasDoTenant(
     orderBy: { vencimento: 'asc' },
     take: TETO_POR_EMPRESA,
     select: {
-      id: true, provider_id: true, status: true,
+      id: true, provider_id: true, status: true, valor: true, provider: true,
       // O que a fatura JA tem de "como pagar". Sem isto nao da para saber se
       // ha algo faltando, e a alternativa seria reescrever os seis campos
       // todo dia em toda fatura em aberto.
@@ -172,7 +186,7 @@ export async function conferirCobrancasDoTenant(
     // gateway. Em paralelo, duzentas de uma vez batem no limite dele — e a
     // punicao e bloqueio temporario da conta inteira, nao da chamada.
     // eslint-disable-next-line no-await-in-loop
-    const passo = await conferirUma(r.gateway, fatura)
+    const passo = await conferirUma(tenantId, r.gateway, fatura)
     somar(base, passo)
 
     if (passo.bloqueado) {
@@ -211,6 +225,9 @@ interface FaturaConferida {
   id: bigint
   provider_id: string | null
   status: string
+  valor: unknown
+  /** Gateway que emitiu a cobranca — o pagamento e registrado em nome dele. */
+  provider: string | null
   qr_code: string | null
   linha_digitavel: string | null
   link_boleto: string | null
@@ -253,6 +270,7 @@ interface PassoDaConferencia {
 }
 
 async function conferirUma(
+  tenantId: bigint,
   gateway: GatewayDeCobranca,
   fatura: FaturaConferida
 ): Promise<PassoDaConferencia> {
@@ -276,7 +294,10 @@ async function conferirUma(
     }
   }
 
-  const mudouStatus = r.dados.status !== fatura.status
+  // Compara o que a FATURA guardaria, e nao o status cru da cobranca: sem a
+  // traducao, `atrasado` (gateway) diferente de `pendente` (fatura) contaria
+  // como mudanca todo dia, em toda fatura vencida.
+  const mudouStatus = statusDaFatura(r.dados.status) !== fatura.status
   const completar = faltaAlgumMeio(fatura, r.dados)
 
   // Nada a fazer: nem o status mudou, nem falta meio de pagamento. Sair aqui e
@@ -286,37 +307,28 @@ async function conferirUma(
   }
 
   // UMA escrita, mesmo quando as duas coisas mudaram: duas deixariam a fatura,
-  // por um instante, paga e sem como pagar — e dobrariam a ida ao banco numa
-  // rodada de ate 200 faturas por empresa.
-  await prisma.invoices.update({
-    where: { id: fatura.id },
-    data: oQueGravar(r.dados, { mudouStatus, completar }),
-  })
+  // por um instante, paga e sem como pagar. O meio de pagamento vai como
+  // `extras` da baixa, que grava tudo junto.
+  await aplicarEstadoDoGateway(
+    tenantId,
+    fatura,
+    fatura.provider ?? gateway.chave,
+    {
+      chargeId: fatura.provider_id,
+      status: r.dados.status,
+      valorPago: r.dados.status === 'pago' ? r.dados.valor : null,
+      // A data que o GATEWAY informou. Ate 17/09/2026 era `new Date()`: um
+      // pagamento de dia 30 recuperado no dia 1 entrava como receita do mes
+      // seguinte.
+      pagoEm: r.dados.pagoEm,
+    },
+    completar ? camposDoMeioDePagamento(r.dados) : {}
+  )
 
   registrarNoLog(fatura, r.dados, { mudouStatus, completar })
   return {
     status: mudouStatus ? 'mudou' : 'igual',
     completou: completar, chamadas, bloqueado: false,
-  }
-}
-
-/**
- * O que a escrita muda — so o que de fato mudou.
- *
- * Nada aqui e incondicional. `status` so entra se mudou; `data_pagamento` so
- * quando a cobranca virou PAGA, e sobrescrever apagaria a data que o webhook
- * ou a baixa manual gravaram com precisao maior; e o meio de pagamento so
- * quando faltava, pela mesma funcao que a emissao e o `sincronizar` usam.
- */
-function oQueGravar(
-  dados: CobrancaNoGateway,
-  o: { mudouStatus: boolean; completar: boolean }
-): Record<string, unknown> {
-  return {
-    ...(o.mudouStatus ? { status: dados.status } : {}),
-    ...(o.mudouStatus && dados.status === 'pago' ? { data_pagamento: new Date() } : {}),
-    ...(o.completar ? camposDoMeioDePagamento(dados) : {}),
-    updated_at: new Date(),
   }
 }
 
@@ -353,7 +365,7 @@ function registrarNoLog(
     logger.warn(
       {
         evento: 'cobranca_divergente', invoice_id: Number(fatura.id),
-        charge_id: fatura.provider_id, de: fatura.status, para: dados.status,
+        charge_id: fatura.provider_id, de: fatura.status, para: statusDaFatura(dados.status),
       },
       'status corrigido por conferencia — o webhook nao trouxe esta mudanca'
     )

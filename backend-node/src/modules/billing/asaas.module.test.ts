@@ -131,7 +131,9 @@ describe('mapa de status', () => {
     expect(STATUS_ASAAS_PARA_FATURA.RECEIVED).toBe('pago')
     expect(STATUS_ASAAS_PARA_FATURA.CONFIRMED).toBe('pago')
     expect(STATUS_ASAAS_PARA_FATURA.PENDING).toBe('pendente')
-    expect(STATUS_ASAAS_PARA_FATURA.OVERDUE).toBe('atrasado')
+    // Vencida continua `pendente`: a fatura calcula o atraso pela data, e uma
+    // gravada como `atrasado` sumia da tela de Faturas e da regua (17/09/2026).
+    expect(STATUS_ASAAS_PARA_FATURA.OVERDUE).toBe('pendente')
     // Estorno nao pode continuar contando como receita.
     expect(STATUS_ASAAS_PARA_FATURA.REFUNDED).toBe('cancelado')
   })

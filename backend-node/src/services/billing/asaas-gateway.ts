@@ -307,7 +307,9 @@ export const STATUS_ASAAS_PARA_FATURA: Record<string, string> = {
   RECEIVED: 'pago',
   CONFIRMED: 'pago',
   RECEIVED_IN_CASH: 'pago',
-  OVERDUE: 'atrasado',
+  // `pendente`: a fatura calcula o atraso pelo vencimento e nao o grava. Ver
+  // services/billing/status-da-fatura.ts.
+  OVERDUE: 'pendente',
   REFUNDED: 'cancelado',
   REFUND_REQUESTED: 'cancelado',
   CHARGEBACK_REQUESTED: 'cancelado',
