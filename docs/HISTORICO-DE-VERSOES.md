@@ -80,14 +80,29 @@ Nenhum deles dava erro; os tres viviam em codigo com teste verde.
 - O adaptador parou de tentar tirar o prefixo: o TIPO da imagem so viaja ali
   dentro, e o `\w` do regex antigo nunca casou com `svg+xml` de qualquer forma.
 
-**O BANCO INTER, MEDIDO NO MESMO DIA**
+**O BANCO INTER, MEDIDO NO MESMO DIA: MEI NAO TEM API**
 
-- A conta PJ agora EXISTE (CNPJ 57.076.422, conta 559298250) — o impedimento de
-  16/09 caiu. Mas o Internet Banking dela **nao expoe area de API**: nao ha
-  "Aplicacoes" em menu nenhum, a busca do proprio banco nao acha "integra" nem
-  "api", e `/aplicacoes` e `/integracao` respondem "pagina nao encontrada" com
-  a sessao valida. Conta PJ era necessario e nao foi suficiente: falta habilitar
-  a API de cobranca na conta.
+Tres degraus num dia, e o ultimo nao se resolve com cliques.
+
+1. A conta de CNPJ existe (57.076.422, conta 559298250): o impedimento de
+   16/09 — so havia conta PF — caiu.
+2. O servico de **Boletos de Cobranca** nao estava contratado. O termo de
+   adesao foi aceito, ficou "em analise" e LIBEROU: a gestao de cobrancas abre
+   e funciona.
+3. E mesmo assim nao ha area de API: nenhum menu "Aplicacoes", a busca do
+   PROPRIO banco responde "Nao encontramos o que voce precisa" para `api`,
+   `aplica` e `integra`, e `/aplicacoes` da "pagina nao encontrada" com sessao
+   valida. **Logout e login novo depois da liberacao: identico** — nao era
+   sessao com permissao velha.
+
+A causa e o TIPO DA CONTA. A doc do Inter manda usar "Solucoes para sua
+empresa > Nova Integracao", menu que esta conta nao tem, e a razao social e
+`57 076 422 ALFREDO GOMES PEREIRA DE` — CNPJ mais nome do titular, a forma de
+razao social de um **MEI**. PF e MEI nao tem integracao por API; ela e de conta
+PJ. O MEI emite boleto pela TELA; o que ele nao tem e a porta programavel.
+
+O degrau, portanto, nao e habilitar nem contratar: e ter empresa que nao seja
+MEI. O adaptador e o roteiro continuam prontos para o dia em que houver.
 
 **VERIFICACAO**
 

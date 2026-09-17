@@ -101,29 +101,46 @@ Cobrancas autentica so pelo par, como o adaptador ja dizia.
 
 ---
 
-## Banco Inter: falta o BANCO liberar a cobranca (medido em 17/09/2026)
+## Banco Inter: MEI nao tem API (medido em 17/09/2026)
 
-A conta PJ existe (CNPJ 57.076.422, conta 559298250) — o impedimento de 16/09
-caiu. E apareceu outro, um passo ANTES do que se imaginava.
+Tres degraus foram descidos num dia so, e o ultimo nao se resolve com cliques.
 
-### O que foi medido no Internet Banking da conta PJ
+### O percurso, na ordem
 
-- Nao ha "Aplicacoes" nem "Integracoes" em menu nenhum.
-- A busca do PROPRIO banco responde "Nao encontramos o que voce precisa" para
-  `integra` e para `api`.
-- `/aplicacoes` e `/integracao` dao "pagina nao encontrada" **com a sessao
-  valida** — nao e falta de login.
-- "Cobrar ou Receber > Gestao de Cobranca" abre um **Termo de Adesao ao
-  Servico de Boletos de Cobranca** que a conta ainda nao tinha aceitado.
+1. **A conta de CNPJ existe** (57.076.422, conta 559298250). O impedimento de
+   16/09 — so havia conta PF — caiu.
+2. **O servico de Boletos de Cobranca nao estava contratado.** "Cobrar ou
+   Receber > Gestao de Cobranca" abria um **Termo de Adesao**. Aceito, a tela
+   passou a "Acesso a emissao de cobrancas em analise" (o termo diz ate 1 dia)
+   e em seguida LIBEROU: a gestao de cobrancas abre e funciona.
+3. **E mesmo assim nao ha area de API.** Nenhum menu "Aplicacoes" ou
+   "Integracoes"; a busca do PROPRIO banco responde "Nao encontramos o que
+   voce precisa" para `api`, `aplica` e `integra`; `/aplicacoes` da "pagina
+   nao encontrada" com sessao valida. **Logout e login novo depois da
+   liberacao: identico.** Nao era sessao velha.
 
-Aceito o termo em 17/09, a tela passou a **"Acesso a emissao de cobrancas em
-analise"**, e o proprio termo avisa: a aprovacao leva ate 1 dia.
+### A causa, e por que ela encerra o assunto
 
-**A licao, que vale para o proximo banco:** conta PJ era necessario e nao
-suficiente. Sem o servico de cobranca CONTRATADO nao ha aplicacao de API para
-criar — e, portanto, nao ha client_id, client_secret, certificado nem chave. O
-menu de API nao existir nao quer dizer "a conta e errada": pode ser produto
-nao contratado.
+A documentacao do Inter manda criar a integracao em **"Solucoes para sua
+empresa > Nova Integracao"** — menu que esta conta nao tem. E quem integra com
+eles registra a regra que a doc do banco nao diz: **PF e MEI nao tem
+integracao bancaria por API; ela e de conta PJ.**
+
+A razao social da conta e `57 076 422 ALFREDO GOMES PEREIRA DE` — CNPJ mais
+nome do titular, que e exatamente a forma de razao social de um **MEI**.
+
+Fontes (17/09/2026): `developers.inter.co/references/token` (o caminho do
+menu) e a central de ajuda da Conta Azul, que afirma a exclusao de PF e MEI.
+
+**O degrau, entao, nao e habilitar nem contratar: e ter empresa que nao seja
+MEI.** O MEI emite boleto — pela TELA do banco. O que ele nao tem e a porta
+programavel.
+
+**A licao que vale para o proximo banco:** "o menu de API nao existe" tem tres
+causas possiveis, e elas se parecem: conta do tipo errado, produto nao
+contratado, ou sessao com permissao velha. Separar as tres custa um logout e
+uma leitura de razao social — e foi o que evitou concluir errado duas vezes
+neste mesmo caso.
 
 ### O que ja esta pronto, do nosso lado
 

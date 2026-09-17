@@ -469,25 +469,32 @@ export const GATEWAYS: GatewayDoRegistro[] = [
       { campo: 'usuario', rotulo: 'Conta corrente', segredo: false, ajuda: 'Só quando a aplicação tem acesso a mais de uma conta. Em branco, o Inter usa a conta única da aplicação; preenchida com a conta errada, ele recusa todas as chamadas.' },
     ],
     /**
-     * ─── MEDIDO em 17/09/2026: a conta PJ existe, e ainda nao basta ─────
+     * ─── MEDIDO em 17/09/2026: a conta e MEI, e MEI nao tem API ─────────
      *
-     * A conta PJ foi aberta (CNPJ 57.076.422, conta 559298250) e o Internet
-     * Banking dela foi percorrido. O impedimento de 16/09 caiu — e apareceu
-     * outro, um passo antes do que se imaginava:
+     * A conta de CNPJ foi aberta (57.076.422, conta 559298250) e percorrida.
+     * O impedimento de 16/09 (so havia conta PF) caiu — e o que apareceu
+     * embaixo dele foi mais fundo do que "falta habilitar":
      *
-     *   - nao ha "Aplicacoes" nem "Integracoes" em menu nenhum;
-     *   - a busca do PROPRIO banco responde "Nao encontramos o que voce
-     *     precisa" para `integra` e para `api`;
-     *   - `/aplicacoes` e `/integracao` dao "pagina nao encontrada" com a
-     *     sessao valida (ou seja, nao e falta de login);
-     *   - e "Cobrar ou Receber > Gestao de Cobranca" abre um **Termo de
-     *     Adesao ao Servico de Boletos de Cobranca** que a conta ainda nao
-     *     tinha aceitado. Aceito em 17/09, a tela passou a "Acesso a emissao
-     *     de cobrancas em analise" — o proprio termo avisa que leva ate 1 dia.
+     *   1. O servico de **Boletos de Cobranca** nao estava contratado. O
+     *      termo de adesao foi aceito, o acesso ficou "em analise" e depois
+     *      LIBEROU: "Gestao de cobrancas" abre e funciona.
+     *   2. Mesmo assim, **nao existe area de API**: nenhum menu "Aplicacoes"
+     *      ou "Integracoes", a busca do PROPRIO banco responde "Nao
+     *      encontramos o que voce precisa" para `api`, `aplica` e `integra`,
+     *      e `/aplicacoes` da "pagina nao encontrada" com sessao valida.
+     *   3. Nao e sessao velha: foi feito logout e login novo DEPOIS da
+     *      liberacao da cobranca, e o resultado e identico.
      *
-     * Ou seja: **conta PJ era necessario e nao suficiente**. Sem o servico de
-     * cobranca liberado nao ha aplicacao de API para criar, e sem aplicacao
-     * nao ha client_id, client_secret, certificado nem chave.
+     * A causa e o TIPO DA CONTA. A documentacao do Inter manda ir em
+     * "Solucoes para sua empresa > Nova Integracao" — menu que esta conta nao
+     * tem —, e quem integra com eles registra a regra que a doc nao diz: **PF
+     * e MEI nao tem integracao bancaria por API; ela e de conta PJ**. A razao
+     * social aqui e `57 076 422 ALFREDO GOMES PEREIRA DE`, que e a forma
+     * exata da razao social de um MEI: CNPJ + nome do titular.
+     *
+     * Ou seja, o degrau nao e "habilitar" nem "contratar": e ter uma empresa
+     * que nao seja MEI. Emitir boleto, o MEI emite — pela TELA do banco. O que
+     * ele nao tem e a porta programavel.
      *
      * ─── MEDIDO em 16/09/2026, e ja superado ───────────────────────────
      *
@@ -509,7 +516,7 @@ export const GATEWAYS: GatewayDoRegistro[] = [
      * Ou seja: o que falta e UMA conta PJ. No dia em que ela existir, o
      * percurso inteiro esta escrito e pronto para rodar.
      */
-    observacao: 'Adaptador escrito e revisado, ainda NÃO exercitado contra a API real. Medido em 17/09/2026: a conta PJ já existe, mas o Internet Banking dela não tem área de API — e a causa está um passo antes: o serviço de Boletos de Cobrança ainda não estava contratado. O termo de adesão foi aceito em 17/09 e o acesso ficou "em análise" (o banco diz até 1 dia). Sem cobrança liberada não há aplicação de API para criar, e portanto não há credencial. O roteiro de homologação (scripts/exercicio-inter.mjs) está pronto e aguarda só isso. Atenção: o certificado VENCE EM 1 ANO sem renovar no lugar — vencido, é preciso gerar nova aplicação.',
+    observacao: 'Adaptador escrito e revisado, ainda NÃO exercitado contra a API real — e o que falta não é código. Medido em 17/09/2026: a conta de CNPJ existe e o serviço de boletos foi contratado e liberado (a tela de cobranças funciona), mas continua sem QUALQUER área de API, inclusive depois de sair e entrar de novo. A conta é MEI (a razão social é o CNPJ + o nome do titular), e a integração por API do Inter é de conta PJ — o menu "Soluções para sua empresa > Nova Integração", que a documentação manda usar, não existe para MEI. O degrau, portanto, é ter empresa que não seja MEI. O roteiro de homologação (scripts/exercicio-inter.mjs) está pronto e roda no dia em que houver credencial. Atenção: o certificado VENCE EM 1 ANO sem renovar no lugar — vencido, é preciso gerar nova aplicação.',
     montar: criarAdaptadorInter,
   },
 ]

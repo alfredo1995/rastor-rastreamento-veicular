@@ -51,12 +51,13 @@ Atualizado em: 17/09/2026
 
 ## Pendencias abertas
 
-- **Inter: falta HABILITAR a API na conta PJ.** A conta existe (CNPJ
-  57.076.422, conta 559298250) e o adaptador esta pronto desde 16/09, com
-  roteiro (`scripts/exercicio-inter.mjs`). Medido em 17/09: o Internet Banking
-  nao tem "Aplicacoes" em menu nenhum, a busca do banco nao acha "integra" nem
-  "api", e `/aplicacoes` e `/integracao` dao "pagina nao encontrada" com sessao
-  valida. O dono vai habilitar pelo Super App.
+- **Inter: a conta e MEI, e MEI nao tem API.** Medido em 17/09: a conta de
+  CNPJ existe (57.076.422), o servico de boletos foi contratado e LIBERADO (a
+  tela de cobrancas funciona) e ainda assim nao ha area de API — nem depois de
+  logout e login novo. A razao social e "CNPJ + nome do titular", forma de MEI,
+  e a integracao por API do Inter e de conta PJ. O adaptador esta pronto desde
+  16/09 com roteiro (`scripts/exercicio-inter.mjs`): o que falta e uma empresa
+  que nao seja MEI.
 - **A credencial de PRODUCAO da Efi esta gravada na empresa 62**, que e de
   TESTE (`ambiente: sandbox`). Enquanto estiver assim, emissao pela tela nessa
   empresa cobra de verdade. A de homologacao esta guardada em
