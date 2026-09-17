@@ -79,7 +79,11 @@ const importSchema = z.object({
 const ALLOWED_FIELDS: Record<Entity, readonly string[]> = {
   vehicles: ['placa', 'marca', 'modelo', 'ano', 'ano_fabricacao', 'ano_modelo', 'cor', 'chassi', 'tipo_veiculo', 'combustivel', 'municipio', 'uf', 'renavam', 'status'],
   clients: ['nome', 'cpf_cnpj', 'email', 'telefone', 'endereco', 'cidade', 'estado', 'cep'],
-  devices: ['imei', 'modelo', 'numero_serie', 'status'],
+  // `numero_serie` NAO existe em `devices` — a coluna equivalente e
+  // `identificador`. Ate 17/09/2026 a planilha oferecia "Nº Série", o valor
+  // passava pela lista de permitidos e o INSERT quebrava na coluna
+  // inexistente: TODA linha preenchida ali virava erro. Ver `APELIDOS` abaixo.
+  devices: ['imei', 'identificador', 'modelo', 'fabricante', 'status'],
   // `pacote_dados` e o motivo desta planilha existir. `linha`, `telefone`,
   // `fornecedor` e `valor` vem junto porque a planilha da operadora costuma
   // trazer tudo na mesma exportacao, e pedir para apagar coluna antes de
@@ -87,9 +91,27 @@ const ALLOWED_FIELDS: Record<Entity, readonly string[]> = {
   chips: ['iccid', 'numero', 'linha', 'telefone', 'operadora', 'apn', 'pacote_dados', 'fornecedor', 'valor', 'status'],
 }
 
-function filterFields(row: Record<string, unknown>, allowed: readonly string[]): Record<string, string> {
+/**
+ * O nome que a PLANILHA usa -> a coluna que existe no banco.
+ *
+ * A planilha e preenchida por quem opera, e o cabecalho dela vem do fornecedor
+ * do equipamento. Renomear a coluna da tela resolveria pela metade: as
+ * planilhas ja distribuidas continuariam chegando com o nome antigo, e cada
+ * linha viraria erro em vez de importar.
+ */
+const APELIDOS: Record<string, Record<string, string>> = {
+  devices: { numero_serie: 'identificador', serie: 'identificador' },
+}
+
+function filterFields(
+  row: Record<string, unknown>,
+  allowed: readonly string[],
+  entity?: string
+): Record<string, string> {
+  const apelidos = entity ? APELIDOS[entity] ?? {} : {}
   const out: Record<string, string> = {}
-  for (const [k, v] of Object.entries(row)) {
+  for (const [bruto, v] of Object.entries(row)) {
+    const k = apelidos[bruto] ?? bruto
     if (allowed.includes(k) && v !== '' && v !== null && v !== undefined) {
       out[k] = String(v).trim()
     }
@@ -234,7 +256,7 @@ async function importDevices(tenantId: number, rows: Array<Record<string, unknow
   for (let i = 0; i < rows.length; i++) {
     const line = i + 2
     try {
-      const data: Record<string, string | number | bigint> = filterFields(rows[i] ?? {}, ALLOWED_FIELDS.devices)
+      const data: Record<string, string | number | bigint> = filterFields(rows[i] ?? {}, ALLOWED_FIELDS.devices, 'devices')
       if (!data.imei) { result.skipped++; continue }
       // So digito, como a placa e o documento logo acima ja faziam — e como o
       // indice unico compara desde 27/08/2026. Sem isto, `860.111...` passaria

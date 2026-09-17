@@ -31,6 +31,8 @@ const ENTITY_TYPES = [
   { value: 'devices', label: 'Dispositivos', fields: [
     { key: 'imei', label: 'IMEI', required: true },
     { key: 'modelo', label: 'Modelo' },
+    // Gravado em `devices.identificador` — a coluna `numero_serie` nunca
+    // existiu, e ate 17/09/2026 toda linha preenchida aqui virava erro.
     { key: 'numero_serie', label: 'Nº Série' },
     { key: 'status', label: 'Status' },
   ]},

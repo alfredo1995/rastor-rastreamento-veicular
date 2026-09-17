@@ -32,9 +32,58 @@ export function setOnUnauthorized(handler: Unauthorized | null): void {
   onUnauthorized = handler;
 }
 
+/**
+ * 401 TENTA RENOVAR ANTES DE DESLOGAR (17/09/2026).
+ *
+ * `refreshToken()` existia neste arquivo e NINGUEM a chamava: qualquer 401
+ * derrubava a sessao. Como o token dura 60 minutos, o tecnico era deslogado no
+ * meio do dia, em campo, muitas vezes sem sinal para digitar a senha de novo —
+ * e a OS ficava sem checklist e sem assinatura. O painel web renova desde
+ * sempre; o app nao.
+ *
+ * Uma renovacao por vez (`renovando`): com quatro chamadas simultaneas caindo
+ * juntas no 401, quatro refreshes disputariam, tres tokens seriam descartados e
+ * o ultimo poderia ser o mais antigo.
+ *
+ * Nao renova o que veio de `/auth/`: 401 no proprio login ou num refresh que
+ * falhou e resposta final. Desde 17/09/2026 o refresh tambem recusa sessao
+ * revogada (logout ou troca de senha), e ai o certo e deslogar mesmo.
+ */
+let renovando: Promise<string | null> | null = null;
+
+async function renovarUmaVezSo(): Promise<string | null> {
+  renovando ??= (async () => {
+    try {
+      const atualizado = await refreshToken();
+      const novo = atualizado?.access_token ?? null;
+      if (novo) await AsyncStorage.setItem('rastor.token', novo);
+      return novo;
+    } catch {
+      return null;
+    } finally {
+      // Libera a proxima tentativa so depois desta terminar.
+      setTimeout(() => { renovando = null; }, 0);
+    }
+  })();
+  return renovando;
+}
+
 api.interceptors.response.use(
   (res) => res,
-  (err: AxiosError) => {
+  async (err: AxiosError) => {
+    const pedido = err.config as (InternalAxiosRequestConfig & { _jaRenovou?: boolean }) | undefined;
+    const ehAuth = (pedido?.url ?? '').includes('/auth/');
+
+    if (err.response?.status === 401 && pedido && !pedido._jaRenovou && !ehAuth) {
+      const novo = await renovarUmaVezSo();
+      if (novo) {
+        pedido._jaRenovou = true;
+        pedido.headers = pedido.headers ?? {};
+        pedido.headers.Authorization = `Bearer ${novo}`;
+        return api.request(pedido);
+      }
+    }
+
     if (err.response?.status === 401 && onUnauthorized) onUnauthorized();
     return Promise.reject(err);
   }
