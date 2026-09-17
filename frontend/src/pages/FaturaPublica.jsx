@@ -47,6 +47,7 @@
 import { useState, useEffect } from 'react'
 import { useParams } from 'react-router-dom'
 import api from '../services/api'
+import { fonteDoQrCode } from '../utils/formatting'
 
 /** Sem sessão: o cliente não tem login, e o header vazio evita mandar token de outra aba. */
 const SEM_AUTH = { headers: { Authorization: '' } }
@@ -219,7 +220,7 @@ export default function FaturaPublica() {
                     {fatura.pix_imagem && (
                       <div style={{ textAlign: 'center', margin: '14px 0' }}>
                         <img
-                          src={`data:image/png;base64,${fatura.pix_imagem}`}
+                          src={fonteDoQrCode(fatura.pix_imagem)}
                           alt="QR Code do PIX"
                           style={{ width: 200, height: 200, maxWidth: '100%' }}
                         />

@@ -148,3 +148,23 @@ export function ignicaoFrase(v) {
   if (v === null || v === undefined) return 'ignição não informada'
   return v ? 'ignição ligada' : 'ignição desligada'
 }
+
+/**
+ * A fonte da IMAGEM do QR Code do PIX — que vem em duas formas.
+ *
+ * Asaas e Mercado Pago mandam base64 puro (PNG). A **Efí manda o data URI
+ * inteiro, e em SVG** (`data:image/svg+xml;base64,...`) — medido em produção
+ * em 16/09/2026, e só em produção: a homologação dela não devolve PIX nenhum.
+ *
+ * Acrescentar `data:image/png;base64,` por cima de um data URI produz o
+ * prefixo DUAS vezes e a imagem não aparece; declarar `png` para um SVG também
+ * não renderiza. Perguntar custa uma linha, e o defeito é invisível até alguém
+ * abrir a fatura e ver um quadrado vazio.
+ *
+ * Vive aqui, e não numa das telas, porque são DUAS que montam essa imagem: a
+ * de Cobranças e a Fatura Pública — e a segunda é a que o CLIENTE abre. Uma
+ * cópia divergiria na primeira correção.
+ */
+export function fonteDoQrCode(imagem) {
+  return String(imagem).startsWith('data:') ? imagem : `data:image/png;base64,${imagem}`
+}

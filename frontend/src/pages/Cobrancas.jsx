@@ -15,7 +15,7 @@
 import { useEffect, useState } from 'react'
 import api from '../services/api'
 import { Toast } from '../utils/ui'
-import { dataBr } from '../utils/formatting'
+import { dataBr, fonteDoQrCode } from '../utils/formatting'
 import { useAuth } from '../contexts/AuthContext'
 import GatewayDeCobranca from '../components/GatewayDeCobranca'
 
@@ -423,9 +423,8 @@ function Detalhe({ dados, onFechar, avisar }) {
 
         {dados.pix_qrcode_imagem ? (
           <div style={{ textAlign: 'center', marginBottom: 14 }}>
-            {/* base64 sem o prefixo — quem monta a tela o acrescenta. */}
             <img
-              src={`data:image/png;base64,${dados.pix_qrcode_imagem}`}
+              src={fonteDoQrCode(dados.pix_qrcode_imagem)}
               alt="QR Code do PIX"
               style={{ width: 190, height: 190, imageRendering: 'pixelated' }}
             />
