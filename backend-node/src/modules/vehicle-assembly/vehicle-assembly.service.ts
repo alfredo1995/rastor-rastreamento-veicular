@@ -248,19 +248,45 @@ export async function destroy(id: number, tenantId: number) {
   if (!assignment) throw errors.notFound('Montagem nao encontrada.')
 
   await prisma.$transaction(async (tx) => {
-    await tx.device_assignments.update({
-      where: { id: aid },
+    // CONDICIONAL: so a remocao que de fato acontecer devolve o equipamento.
+    //
+    // Ate 17/09/2026 a busca nao filtrava status e o update era incondicional.
+    // Uma segunda remocao da MESMA montagem (duplo clique, requisicao repetida)
+    // devolvia ao estoque um rastreador que ja tinha sido montado em outro
+    // veiculo — e dali em diante o estoque mentia: o aparelho aparecia
+    // disponivel estando em campo, e a sincronizacao deixava de remonta-lo.
+    const removida = await tx.device_assignments.updateMany({
+      where: { id: aid, tenant_id: BigInt(tenantId), status: 'ativo' },
       data: { status: 'removido', data_remocao: new Date(), updated_at: new Date() },
     })
-    await tx.devices.update({
-      where: { id: assignment.device_id },
-      data: { status: 'estoque', updated_at: new Date() },
+    if (removida.count === 0) {
+      throw errors.unprocessable('Esta montagem ja foi removida.')
+    }
+
+    // O rastreador so volta ao estoque se nao estiver em OUTRA montagem ativa:
+    // depois de remontado, quem manda e a montagem nova.
+    const aindaMontado = await tx.device_assignments.findFirst({
+      where: { tenant_id: BigInt(tenantId), device_id: assignment.device_id, status: 'ativo' },
+      select: { id: true },
     })
-    if (assignment.chip_id) {
-      await tx.chips.update({
-        where: { id: assignment.chip_id },
-        data: { status: 'disponivel', updated_at: new Date() },
+    if (!aindaMontado) {
+      await tx.devices.update({
+        where: { id: assignment.device_id },
+        data: { status: 'estoque', updated_at: new Date() },
       })
+    }
+
+    if (assignment.chip_id) {
+      const chipEmUso = await tx.device_assignments.findFirst({
+        where: { tenant_id: BigInt(tenantId), chip_id: assignment.chip_id, status: 'ativo' },
+        select: { id: true },
+      })
+      if (!chipEmUso) {
+        await tx.chips.update({
+          where: { id: assignment.chip_id },
+          data: { status: 'disponivel', updated_at: new Date() },
+        })
+      }
     }
   })
 }

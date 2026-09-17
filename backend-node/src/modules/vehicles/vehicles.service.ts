@@ -315,6 +315,47 @@ export async function update(id: number, tenantId: number, input: Record<string,
 
 export type DestroyAction = 'inativar' | 'excluir' | 'excluir_api'
 
+/**
+ * Excluir o veiculo DEVOLVE o rastreador e o chip ao estoque.
+ *
+ * Ate 17/09/2026 a exclusao apagava as montagens e pronto: o rastreador ficava
+ * `instalado` e o chip `em_uso` para sempre, apontando para um veiculo que nao
+ * existe mais. Como a lista de disponiveis para montar so oferece
+ * `estoque`/`ativo`, o aparelho sumia do estoque — sem estar em lugar nenhum.
+ * Sumia junto o historico (`ativado_em`), que e o que diz desde quando a placa
+ * cobrava.
+ *
+ * O `deleteMany` fica: a montagem nao sobrevive ao veiculo, e a baixa logica
+ * (que preserva historico) e a de `vehicle-assembly`, nao esta.
+ */
+async function excluirComEstoque(id: number, tenantId: number): Promise<void> {
+  const tid = BigInt(tenantId)
+  const vid = BigInt(id)
+  const ativas = await prisma.device_assignments.findMany({
+    where: { tenant_id: tid, vehicle_id: vid, status: 'ativo' },
+    select: { device_id: true, chip_id: true },
+  })
+  const devices = ativas.map((a) => a.device_id)
+  const chips = ativas.map((a) => a.chip_id).filter((c): c is bigint => c != null)
+
+  await prisma.$transaction([
+    ...(devices.length
+      ? [prisma.devices.updateMany({
+          where: { tenant_id: tid, id: { in: devices } },
+          data: { status: 'estoque', updated_at: new Date() },
+        })]
+      : []),
+    ...(chips.length
+      ? [prisma.chips.updateMany({
+          where: { tenant_id: tid, id: { in: chips } },
+          data: { status: 'disponivel', updated_at: new Date() },
+        })]
+      : []),
+    prisma.device_assignments.deleteMany({ where: { vehicle_id: vid, tenant_id: tid } }),
+    prisma.vehicles.delete({ where: { id: vid } }),
+  ])
+}
+
 export async function destroy(id: number, tenantId: number, action: DestroyAction): Promise<string> {
   const vehicle = await findOrFail(id, tenantId)
 
@@ -327,17 +368,11 @@ export async function destroy(id: number, tenantId: number, action: DestroyActio
       return 'Veiculo inativado com sucesso.'
 
     case 'excluir':
-      await prisma.$transaction([
-        prisma.device_assignments.deleteMany({ where: { vehicle_id: BigInt(id), tenant_id: BigInt(tenantId) } }),
-        prisma.vehicles.delete({ where: { id: BigInt(id) } }),
-      ])
+      await excluirComEstoque(id, tenantId)
       return 'Veiculo excluido do banco com sucesso.'
 
     case 'excluir_api': {
-      await prisma.$transaction([
-        prisma.device_assignments.deleteMany({ where: { vehicle_id: BigInt(id), tenant_id: BigInt(tenantId) } }),
-        prisma.vehicles.delete({ where: { id: BigInt(id) } }),
-      ])
+      await excluirComEstoque(id, tenantId)
       return 'Veiculo excluido do banco. ' + (await removerDaPlataforma(vehicle, tenantId))
     }
   }
