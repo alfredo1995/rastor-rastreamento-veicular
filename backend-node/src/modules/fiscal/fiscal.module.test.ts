@@ -28,6 +28,7 @@ import { avaliar, periodoAtual, usoDoPeriodo } from '../../services/fiscal/nfse-
 let api: ApiDeTeste
 let token: string
 let tenantId: bigint
+let clienteId: number
 let vizinho: TenantVizinho
 let pacoteComExcedente: bigint
 let pacoteSemExcedente: bigint
@@ -84,11 +85,36 @@ async function notasNoPeriodo(t: bigint, quantidade: number, status = 'AUTHORIZE
   }
 }
 
+/**
+ * Um cliente DA PROPRIA empresa, para as tentativas de emissao.
+ *
+ * Os testes mandavam `client_id: 1` fixo. Funcionava por acidente, so em banco
+ * virgem: o `seed-demo` apaga e recria os clientes da empresa 1 a cada rodada,
+ * e as ids avancam — hoje elas comecam em 419. Com id inexistente, a rota
+ * responde **404** (`exigirClienteDoTenant`, da revisao de 16/09/2026, que
+ * recusa vinculo alheio ANTES de gravar) e nunca chega ao 422 que estes testes
+ * afirmam. O produto esta certo; a pergunta e que estava mal feita.
+ */
+async function clienteDoTenant(t: bigint): Promise<number> {
+  const existente = await prisma.clients.findFirst({
+    where: { tenant_id: t }, select: { id: true }, orderBy: { id: 'asc' },
+  })
+  if (existente) return Number(existente.id)
+  const novo = await prisma.clients.create({
+    data: {
+      tenant_id: t, nome: 'CLIENTE FISCAL DE TESTE', status: 'ativo',
+      tipo_cadastro: 'completo', created_at: new Date(), updated_at: new Date(),
+    },
+  })
+  return Number(novo.id)
+}
+
 beforeAll(async () => {
   api = await subirApi()
   token = await api.autenticar()
   tenantId = BigInt(await tenantDeTeste())
   vizinho = await criarTenantVizinho()
+  clienteId = await clienteDoTenant(tenantId)
 
   const agora = hoje()
   // `franquia` no catalogo novo e o que `notas_incluidas` era no legado.
@@ -126,7 +152,7 @@ describe('o servico e opcional: sem contrato, nao emite', () => {
   })
 
   it('a emissao e recusada com motivo legivel por maquina', async () => {
-    const r = await api.post('/api/fiscal/notas', { client_id: 1 }, { token })
+    const r = await api.post('/api/fiscal/notas', { client_id: clienteId }, { token })
 
     expect(r.status).toBe(422)
     expect(r.json.motivo).toBe('sem_contrato')
@@ -173,7 +199,7 @@ describe('franquia do pacote', () => {
     expect(a.motivo).toBe('franquia_esgotada')
     expect(a.mensagem).toMatch(/2\/2/)
 
-    const r = await api.post('/api/fiscal/notas', { client_id: 1 }, { token })
+    const r = await api.post('/api/fiscal/notas', { client_id: clienteId }, { token })
     expect(r.status).toBe(422)
     expect(r.json.motivo).toBe('franquia_esgotada')
   })
@@ -254,7 +280,7 @@ describe('emissao para antes de sair para a internet quando falta gateway', () =
     await contratar(tenantId, pacoteComExcedente)
     await configurar(tenantId)
 
-    const r = await api.post('/api/fiscal/notas', { client_id: 1, valor: 100 }, { token })
+    const r = await api.post('/api/fiscal/notas', { client_id: clienteId, valor: 100 }, { token })
 
     expect(r.status).toBe(422)
     expect(r.json.motivo).toBe('sem_provedor')

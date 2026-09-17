@@ -27,6 +27,7 @@ import { limparSessoes } from '../../services/fiscal/captureservices-gateway.js'
 let api: ApiDeTeste
 let token: string
 let tenantId: bigint
+let clienteId: number
 let pacote: bigint
 
 const hoje = () => new Date()
@@ -69,10 +70,35 @@ async function configurar(t: bigint, extra: Record<string, unknown> = {}) {
   })
 }
 
+/**
+ * Um cliente DA PROPRIA empresa, para as tentativas de emissao.
+ *
+ * Os testes mandavam `client_id: 1` fixo. Funcionava por acidente, so em banco
+ * virgem: o `seed-demo` apaga e recria os clientes da empresa 1 a cada rodada,
+ * e as ids avancam — hoje elas comecam em 419. Com id inexistente, a rota
+ * responde **404** (`exigirClienteDoTenant`, da revisao de 16/09/2026, que
+ * recusa vinculo alheio ANTES de gravar) e nunca chega ao 422 que estes testes
+ * afirmam. O produto esta certo; a pergunta e que estava mal feita.
+ */
+async function clienteDoTenant(t: bigint): Promise<number> {
+  const existente = await prisma.clients.findFirst({
+    where: { tenant_id: t }, select: { id: true }, orderBy: { id: 'asc' },
+  })
+  if (existente) return Number(existente.id)
+  const novo = await prisma.clients.create({
+    data: {
+      tenant_id: t, nome: 'CLIENTE FISCAL DE TESTE', status: 'ativo',
+      tipo_cadastro: 'completo', created_at: new Date(), updated_at: new Date(),
+    },
+  })
+  return Number(novo.id)
+}
+
 beforeAll(async () => {
   api = await subirApi()
   token = await api.autenticar()
   tenantId = BigInt(await tenantDeTeste())
+  clienteId = await clienteDoTenant(tenantId)
 
   const p = await prisma.catalogo_pacotes.create({
     data: {
@@ -222,7 +248,7 @@ describe('o provedor troca o transporte, nao a regra do pacote', () => {
     expect(a.pode).toBe(false)
     expect(a.motivo).toBe('franquia_esgotada')
 
-    const r = await api.post('/api/fiscal/notas', { client_id: 1 }, { token })
+    const r = await api.post('/api/fiscal/notas', { client_id: clienteId }, { token })
     expect(r.status).toBe(422)
     expect(r.json.motivo).toBe('franquia_esgotada')
   })
@@ -251,7 +277,7 @@ describe('configuracao propria do CaptureServices', () => {
     await contratar(tenantId)
     await configurar(tenantId)
 
-    const r = await api.post('/api/fiscal/notas', { client_id: 1 }, { token })
+    const r = await api.post('/api/fiscal/notas', { client_id: clienteId }, { token })
     expect(r.status).toBe(422)
     expect(r.json.motivo).toBe('sem_provedor')
     expect(r.json.message).toMatch(/CaptureServices/i)
