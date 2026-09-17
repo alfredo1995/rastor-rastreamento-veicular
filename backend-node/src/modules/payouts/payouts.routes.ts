@@ -45,6 +45,7 @@ import fs from 'node:fs'
 // "operator does not exist: character varying = jsonb". O aviso ja estava
 // escrito em config/database.ts; custou uma rodada de teste ignora-lo.
 import { prisma, ehViolacaoDeUnicidade, join } from '../../config/database.js'
+import { logger } from '../../utils/logger.js'
 import { CHAVES_DE_TIPO, exigeMontagem } from '../service-orders/tipo-de-servico.catalogo.js'
 import { env } from '../../config/env.js'
 import { requireAuth } from '../../middleware/auth.js'
@@ -115,15 +116,28 @@ interface PreviewRow {
   valor_total: number
 }
 
+/**
+ * SO COMISSAO PENDENTE ENTRA NO FECHAMENTO (17/09/2026).
+ *
+ * Ate aqui somava "pagas + pendentes", e havia DOIS caminhos de pagamento que
+ * nao se enxergavam: o botao "$" da tela de Vendedores
+ * (`POST /sellers/:id/commissions/pay`, que marca as pendentes como pagas) e o
+ * fechamento do mes. Quem clicasse no botao e depois quitasse o fechamento
+ * pagava o MESMO dinheiro duas vezes, sem nenhum aviso.
+ *
+ * Agora os dois caminhos olham a mesma coluna: o que ja foi pago nao volta a
+ * ser apurado, e quitar o fechamento marca as comissoes do periodo como pagas
+ * (ver o PUT abaixo).
+ */
 async function previewVendedores(tenantId: bigint, periodo: string): Promise<PreviewRow[]> {
   const { dataDe, dataAte } = monthBounds(periodo)
-  // Soma de comissoes geradas (pagas + pendentes) no periodo, por seller
   const rows = await prisma.$queryRaw<Array<{ id: bigint; nome: string; total: unknown }>>`
     SELECT s.id, s.nome,
            COALESCE(SUM(sc.valor), 0) AS total
     FROM sellers s
     LEFT JOIN seller_commissions sc ON sc.seller_id = s.id
       AND sc.tenant_id = s.tenant_id
+      AND sc.status = 'pendente'
       AND sc.created_at BETWEEN ${dataDe} AND ${dataAte}
     WHERE s.tenant_id = ${tenantId} AND s.status = 'ativo'
     GROUP BY s.id, s.nome
@@ -503,6 +517,35 @@ payoutsRouter.put('/payouts/:id', async (req, res, next) => {
     }
 
     const item = await prisma.payouts.update({ where: { id }, data })
+
+    // Fechamento de vendedor QUITADO marca as comissoes do periodo como pagas.
+    //
+    // Sem isto, o outro caminho (o botao "$" da tela de Vendedores) tornaria a
+    // apurar as mesmas comissoes no mes seguinte — e, do outro lado, o
+    // fechamento pagaria de novo o que o botao ja tinha pago. As duas metades
+    // precisam escrever na mesma coluna.
+    if (data.status === 'pago' && item.tipo === 'vendedor' && item.pessoa_origem === 'sellers') {
+      const { dataDe, dataAte } = monthBounds(item.periodo)
+      const marcadas = await prisma.seller_commissions.updateMany({
+        where: {
+          tenant_id: tenantId,
+          seller_id: item.pessoa_id,
+          status: 'pendente',
+          created_at: { gte: dataDe, lte: dataAte },
+        },
+        data: { status: 'pago', data_recebido: data.data_pagamento as Date ?? new Date(), updated_at: new Date() },
+      })
+      if (marcadas.count) {
+        logger.info(
+          {
+            evento: 'comissoes_quitadas_pelo_fechamento', tenant_id: Number(tenantId),
+            payout_id: Number(id), seller_id: Number(item.pessoa_id), quantas: marcadas.count,
+          },
+          'comissoes do periodo marcadas como pagas pelo fechamento'
+        )
+      }
+    }
+
     success(res, item, 'Fechamento atualizado.')
   } catch (e) { next(e) }
 })

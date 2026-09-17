@@ -141,7 +141,7 @@ async function aplicarEvento(
 ): Promise<ResultadoDoWebhook> {
   const fatura = await prisma.invoices.findFirst({
     where: { tenant_id: tenantId, provider: chave, provider_id: evento.chargeId },
-    select: { id: true, status: true, valor: true },
+    select: { id: true, status: true, valor: true, client_id: true },
   })
   if (!fatura) return { autorizado: true, tratado: false, motivo: 'fatura_desconhecida' }
 

@@ -6,6 +6,7 @@ import { prisma } from '../../config/database.js'
 import { success, paginated, errors, HttpError } from '../../core/response.js'
 import { rateLimit } from '../../core/security.js'
 import { hojeComoDia, estaVencida, diasDeAtraso } from '../../core/dates.js'
+import { encargosDeAtraso } from '../invoices/invoices.service.js'
 import { servicoAsaas } from '../../services/billing/asaas-gateway.js'
 import { logger } from '../../utils/logger.js'
 import { ipDoCliente } from '../../core/ip-do-cliente.js'
@@ -178,24 +179,21 @@ clientPortalRouter.get('/portal/invoices/:id', async (req, res, next) => {
     // Comparar coluna DATE com meia-noite LOCAL fazia a fatura que vence HOJE
     // ser tratada como atrasada — e o cliente via multa e juros indevidos.
     if (invoice.status === 'pendente' && estaVencida(invoice.vencimento, hoje)) {
-      const settings = await prisma.tenant_settings.findFirst({
-        where: { tenant_id: auth.tenantId },
-        select: { multa_atraso: true, juros_atraso: true },
-      })
-      const multa = Number(settings?.multa_atraso ?? 0)
-      const juros = Number(settings?.juros_atraso ?? 0)
+      // A MESMA conta do painel (`encargosDeAtraso`): juros por mes, com a
+      // carencia da empresa. A formula propria daqui cobrava juros por DIA e
+      // ignorava a tolerancia — com 1% ao mes, o cliente via trinta vezes o
+      // valor que a empresa cobra (17/09/2026).
       const valor = Number(invoice.valor)
       const diasAtraso = diasDeAtraso(invoice.vencimento!, hoje)
-      const valorMulta = valor * (multa / 100)
-      const valorJuros = valor * (juros / 100) * diasAtraso
+      const e = await encargosDeAtraso(Number(auth.tenantId), valor, diasAtraso)
       multa_juros = {
         dias_atraso: diasAtraso,
-        multa_percent: multa,
-        juros_percent: juros,
+        multa_percent: e.multa_percent,
+        juros_percent: e.juros_percent,
         valor_original: valor,
-        valor_multa: Math.round(valorMulta * 100) / 100,
-        valor_juros: Math.round(valorJuros * 100) / 100,
-        total_atualizado: Math.round((valor + valorMulta + valorJuros) * 100) / 100,
+        valor_multa: Math.round(e.multa * 100) / 100,
+        valor_juros: Math.round(e.juros * 100) / 100,
+        total_atualizado: Math.round((valor + e.multa + e.juros) * 100) / 100,
       }
     }
 

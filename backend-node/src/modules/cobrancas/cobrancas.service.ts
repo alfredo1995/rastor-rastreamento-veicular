@@ -24,6 +24,7 @@ import { enviarCobranca, type ResultadoDoEnvio } from '../../services/billing/en
 import { registrarAto } from '../../observabilidade/atos.js'
 import { reativarAposPagamento } from '../dunning/dunning.reativacao.js'
 import { aplicarEstadoDoGateway } from './baixa-pelo-gateway.js'
+import { emitirNotaSeAutomatico } from './nota-automatica.js'
 
 // ────────────────────────────────────────────────────────────
 // Qual gateway esta ativo
@@ -351,7 +352,10 @@ export async function sincronizar(tenantId: bigint, invoiceId: bigint) {
 
   const invoice = await prisma.invoices.findFirst({
     where: { id: invoiceId, tenant_id: tenantId },
-    select: { id: true, provider_id: true, status: true, provider_customer_id: true, valor: true, provider: true },
+    select: {
+      id: true, provider_id: true, status: true, provider_customer_id: true,
+      valor: true, provider: true, client_id: true,
+    },
   })
   if (!invoice) throw errors.notFound('Fatura nao encontrada.')
   if (!invoice.provider_id) throw errors.unprocessable('Fatura sem cobranca emitida.')
@@ -588,38 +592,6 @@ export interface BaixaManual {
  * uma investigacao abre primeiro — e baixa manual e o unico caminho pelo qual
  * dinheiro entra sem ninguem de fora conferir.
  */
-/**
- * Emite a nota fiscal do servico, quando a empresa pediu que fosse automatico.
- *
- * `emitir_nota_automatica` estava no cadastro desde a v6.3.0 e nada o lia. A
- * empresa ligava "emitir nota ao confirmar pagamento", o pagamento era
- * confirmado, e nenhuma nota saia — o que so aparece na apuracao do mes, com o
- * prazo de emissao ja vencido.
- *
- * Nunca derruba a baixa: o dinheiro entrou, e falhar a confirmacao do
- * pagamento porque a prefeitura estava fora do ar seria trocar um problema
- * pequeno por um grande. A nota fica para emissao manual, que a tela ja tem.
- */
-async function emitirNotaSeAutomatico(
-  tenantId: bigint, invoiceId: bigint, clientId: bigint | null, valor: number
-): Promise<void> {
-  try {
-    const cfg = await parametros(Number(tenantId), ['emitir_nota_automatica'])
-    if (!cfg.emitir_nota_automatica) return
-    const r = await emitirNotaFiscal({ tenantId, invoiceId, clientId, valor })
-    if (!r.emitida) {
-      logger.warn(
-        { evento: 'nfse_automatica_recusada', tenant_id: Number(tenantId), invoice_id: Number(invoiceId), motivo: r.motivo },
-        'nota automatica nao saiu; a fatura continua paga'
-      )
-    }
-  } catch (e) {
-    logger.error(
-      { evento: 'nfse_automatica_falhou', tenant_id: Number(tenantId), invoice_id: Number(invoiceId), erro: String(e) },
-      'nota automatica falhou; a fatura continua paga'
-    )
-  }
-}
 
 /**
  * PAGAMENTO PARCIAL: a empresa decide se aceita.

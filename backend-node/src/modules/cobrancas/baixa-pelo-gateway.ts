@@ -30,11 +30,14 @@ import { prisma } from '../../config/database.js'
 import { logger } from '../../utils/logger.js'
 import { statusDaFatura } from '../../services/billing/status-da-fatura.js'
 import { reativarAposPagamento } from '../dunning/dunning.reativacao.js'
+import { emitirNotaSeAutomatico } from './nota-automatica.js'
 
 export interface FaturaNaBaixa {
   id: bigint
   status: string
   valor: unknown
+  /** Dono da fatura — a NFS-e automatica precisa dele. */
+  client_id?: bigint | null
 }
 
 export interface EstadoNoGateway {
@@ -96,6 +99,11 @@ export async function aplicarEstadoDoGateway(
       pagoEm: estado.pagoEm ?? new Date(),
     })
     await reativarAposPagamento(tenantId, fatura.id)
+    // A nota automatica saia SO na baixa manual: pagamento confirmado por
+    // webhook ou pela conferencia diaria nunca emitia nota, mesmo com a opcao
+    // ligada. Nao derruba a baixa se falhar.
+    await emitirNotaSeAutomatico(
+      tenantId, fatura.id, fatura.client_id ?? null, estado.valorPago ?? Number(fatura.valor))
   } else if (fatura.status === 'pago') {
     await estornarPagamentosDaFatura(tenantId, fatura.id, provider)
   }

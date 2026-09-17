@@ -423,7 +423,7 @@ async function handleMercadoPago(
 ): Promise<{ autorizado: boolean }> {
   const inv = await prisma.invoices.findFirst({
     where: { provider: 'mercadopago', provider_id: providerId },
-    select: { id: true, tenant_id: true, status: true, valor: true },
+    select: { id: true, tenant_id: true, status: true, valor: true, client_id: true },
   })
   // Fatura desconhecida: nada a fazer e nada a proteger.
   if (!inv) return { autorizado: true }

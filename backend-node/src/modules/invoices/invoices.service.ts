@@ -5,6 +5,8 @@ import { diasDeAtraso, hojeComoDia, diferencaEmDias, diaDaColunaDate } from '../
 import { asaasConfigurado, emitirCobranca } from '../../services/billing/asaas-gateway.js'
 import { logger } from '../../utils/logger.js'
 import { parametros } from '../empresa/empresa.parametros.js'
+import { reativarAposPagamento } from '../dunning/dunning.reativacao.js'
+import { emitirNotaSeAutomatico } from '../cobrancas/nota-automatica.js'
 
 const FILLABLE = [
   'client_id', 'valor', 'vencimento', 'provider',
@@ -204,16 +206,68 @@ export async function update(id: number, tenantId: number, input: Record<string,
   })
 }
 
+/**
+ * Baixa pelo botao "$" da tela de Faturas.
+ *
+ * Ate 17/09/2026 gravava so `status: 'pago'`: sem linha em `payments` (o
+ * portal e o historico nao mostravam o pagamento), sem `data_pagamento` (a
+ * receita ficava sem mes), sem reativar o cliente suspenso e sem a nota
+ * automatica. A baixa da tela de Cobrancas ja fazia tudo isso — eram duas
+ * portas para o mesmo ato, e uma delas fazia um quarto do trabalho.
+ *
+ * Continua sendo so do admin (ver `recusarBaixaForaDoAdmin`). Fatura ja paga
+ * nao e baixada de novo: gravaria um segundo pagamento do mesmo dinheiro.
+ */
 export async function markAsPaid(id: number, tenantId: number) {
-  await findOrFail(id, tenantId)
-  return prisma.invoices.update({
-    where: { id: BigInt(id) },
-    data: { status: 'pago', updated_at: new Date() },
+  const invoice = await findOrFail(id, tenantId)
+  if (invoice.status === 'pago') {
+    throw errors.unprocessable('Fatura ja esta paga.')
+  }
+  if (invoice.status === 'cancelado') {
+    throw errors.unprocessable('Fatura cancelada: reabra antes de dar baixa.')
+  }
+
+  const agora = new Date()
+  const valor = Number(invoice.valor)
+  const atualizada = await prisma.$transaction(async (tx) => {
+    await tx.payments.create({
+      data: {
+        tenant_id: BigInt(tenantId),
+        invoice_id: BigInt(id),
+        valor,
+        metodo: 'manual',
+        status: 'confirmado',
+        data_pagamento: agora,
+        created_at: agora,
+      },
+    })
+    return tx.invoices.update({
+      where: { id: BigInt(id) },
+      data: { status: 'pago', data_pagamento: agora, updated_at: agora },
+    })
   })
+
+  await reativarAposPagamento(BigInt(tenantId), BigInt(id))
+  await emitirNotaSeAutomatico(BigInt(tenantId), BigInt(id), invoice.client_id ?? null, valor)
+  return atualizada
 }
 
+/**
+ * Cancelamento LOCAL da fatura.
+ *
+ * Recusa fatura PAGA: ate 17/09/2026 o `DELETE` cancelava uma fatura ja
+ * quitada — a receita sumia do mes e o pagamento continuava pendurado nela —, e
+ * essa rota esta aberta ao perfil financeiro, enquanto declarar pago e so do
+ * admin. Desfazer uma baixa e ato de admin, pela tela de Cobrancas.
+ *
+ * Continua sendo so local: se houver cobranca no gateway, ela permanece
+ * pagavel. Cancelar no gateway e `POST /cobrancas/:id/cancelar`.
+ */
 export async function softDelete(id: number, tenantId: number) {
-  await findOrFail(id, tenantId)
+  const invoice = await findOrFail(id, tenantId)
+  if (invoice.status === 'pago') {
+    throw errors.unprocessable('Fatura paga nao pode ser cancelada. Desfaca a baixa primeiro.')
+  }
   await prisma.invoices.update({
     where: { id: BigInt(id) },
     data: { status: 'cancelado', updated_at: new Date() },
@@ -231,6 +285,36 @@ export async function softDelete(id: number, tenantId: number) {
  * catalogo, a tela mostra qual valor esta em uso, e este arquivo nao decide
  * regra de negocio sozinho.
  */
+/**
+ * Multa e juros de uma fatura vencida — a MESMA conta em toda tela.
+ *
+ * O portal do cliente tinha a formula dele: `juros% x dias`, sem carencia,
+ * lendo `tenant_settings` direto. O painel usa `juros% x meses` com tolerancia.
+ * Com 1% ao mes, o cliente via no portal TRINTA VEZES o juro que o painel
+ * cobrava — e e o portal que ele usa para pagar (analise de 17/09/2026).
+ */
+export async function encargosDeAtraso(
+  tenantId: number,
+  valor: number,
+  diasAtraso: number
+): Promise<{ multa: number; juros: number; dias_cobraveis: number; multa_percent: number; juros_percent: number }> {
+  const cfg = await parametros(tenantId, ['multa_atraso', 'juros_atraso', 'tolerancia_atraso_dias'])
+  const multaPct = Number(cfg.multa_atraso)
+  const jurosPct = Number(cfg.juros_atraso)
+  const diasCobraveis = Math.max(0, diasAtraso - Number(cfg.tolerancia_atraso_dias))
+
+  if (diasCobraveis <= 0) {
+    return { multa: 0, juros: 0, dias_cobraveis: 0, multa_percent: multaPct, juros_percent: jurosPct }
+  }
+  return {
+    multa: Math.round(valor * multaPct) / 100,
+    juros: Math.round(valor * jurosPct * Math.ceil(diasCobraveis / 30)) / 100,
+    dias_cobraveis: diasCobraveis,
+    multa_percent: multaPct,
+    juros_percent: jurosPct,
+  }
+}
+
 export async function calculate(id: number, tenantId: number) {
   const invoice = await findOrFail(id, tenantId)
   // `vencimento` e coluna DATE. A conta anterior misturava meia-noite local

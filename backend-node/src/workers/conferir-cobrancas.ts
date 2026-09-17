@@ -173,7 +173,7 @@ export async function conferirCobrancasDoTenant(
     orderBy: { vencimento: 'asc' },
     take: TETO_POR_EMPRESA,
     select: {
-      id: true, provider_id: true, status: true, valor: true, provider: true,
+      id: true, provider_id: true, status: true, valor: true, provider: true, client_id: true,
       // O que a fatura JA tem de "como pagar". Sem isto nao da para saber se
       // ha algo faltando, e a alternativa seria reescrever os seis campos
       // todo dia em toda fatura em aberto.
@@ -226,6 +226,7 @@ interface FaturaConferida {
   provider_id: string | null
   status: string
   valor: unknown
+  client_id: bigint | null
   /** Gateway que emitiu a cobranca — o pagamento e registrado em nome dele. */
   provider: string | null
   qr_code: string | null

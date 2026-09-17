@@ -37,14 +37,20 @@ cashflowRouter.get('/cashflow', async (req, res, next) => {
     const dataDeDate = new Date(`${dataDe}T00:00:00`)
     const dataAteDate = new Date(`${dataAte}T23:59:59.999`)
 
-    // Receitas: faturas pagas atualizadas no periodo
+    // Receitas: faturas pagas NO periodo — pela data do PAGAMENTO.
+    //
+    // Ate 17/09/2026 o filtro era `updated_at`: qualquer edicao numa fatura
+    // paga (uma observacao, a nota fiscal chegando) movia a receita de mes, e
+    // um estorno a apagava do mes em que o dinheiro entrou. `data_pagamento` e
+    // gravada por todas as baixas desde hoje; `updated_at` fica de reserva para
+    // as faturas antigas, que nao a tem.
     const receitas = await prisma.$queryRaw`
-      SELECT id, client_id, valor, vencimento AS data, 'fatura' AS origem,
+      SELECT id, client_id, valor, COALESCE(data_pagamento, vencimento) AS data, 'fatura' AS origem,
              CONCAT('Fatura #', id) AS descricao
       FROM invoices
       WHERE tenant_id = ${tid} AND status = 'pago'
-        AND updated_at BETWEEN ${startDt} AND ${endDt}
-      ORDER BY updated_at
+        AND COALESCE(data_pagamento, updated_at) BETWEEN ${startDt} AND ${endDt}
+      ORDER BY COALESCE(data_pagamento, updated_at)
     `
 
     const despesas = await prisma.$queryRaw`
@@ -58,10 +64,14 @@ cashflowRouter.get('/cashflow', async (req, res, next) => {
     const totalReceitas = (receitas as Array<{ valor: unknown }>).reduce((s, r) => s + Number(r.valor ?? 0), 0)
     const totalDespesas = (despesas as Array<{ valor: unknown }>).reduce((s, d) => s + Number(d.valor ?? 0), 0)
 
+    // `status = 'pago'`, igual ao total de despesas logo acima. Com
+    // `!= 'cancelado'` a soma por categoria incluia conta a PAGAR, e nao
+    // fechava com o total do periodo — a primeira coisa que alguem confere
+    // quando desconfia do numero (17/09/2026).
     const despesasPorCategoria = await prisma.$queryRaw`
       SELECT categoria, COUNT(*) AS qtd, COALESCE(SUM(valor), 0) AS total
       FROM expenses
-      WHERE tenant_id = ${tid} AND status != 'cancelado'
+      WHERE tenant_id = ${tid} AND status = 'pago'
         AND data BETWEEN ${dataDeDate} AND ${dataAteDate}
       GROUP BY categoria
       ORDER BY total DESC
