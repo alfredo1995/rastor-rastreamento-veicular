@@ -16,7 +16,8 @@ está em produção e não altera nenhum achado abaixo.
 gravidade foram reconferidos no código antes de entrar aqui.
 
 **Legenda:** *verificado* = lido no código; *suspeita* = depende de comportamento
-externo ou de dado de produção. Caminhos relativos a `backend-node/src/` salvo
+externo ou de dado de produção. **✅ corrigido** marca o que já foi consertado
+depois desta análise (ver "Correções aplicadas", no fim). Caminhos relativos a `backend-node/src/` salvo
 indicação. Números de linha valem para `35fdb3d`.
 
 ---
@@ -485,3 +486,35 @@ com banco vazio. Integrações sem credencial ficam inertes e não derrubam a su
 - Assinatura de contrato e resposta de NPS com gravação condicional contra corrida; impressão SHA-256 conferível.
 - 2FA, cifragem de credenciais, trava SSRF, agendador e vigia.
 - Os dois schemas Prisma idênticos; deltas idempotentes; painel versionado reproduzível.
+
+---
+
+## 8. Correções aplicadas (17/09/2026, após a análise)
+
+Base conferida antes de mexer: produção roda `35fdb3d`, com o código-fonte da
+VPS idêntico ao commit e os 228 arquivos do `dist` idênticos aos compilados
+aqui. Impacto medido no banco de produção em leitura: faturas e OS só existem
+nas empresas de teste 5 e 62; nenhuma fatura paga sem `payments`.
+
+| Achado | O que mudou | Provado por |
+|---|---|---|
+| 3.1 C1 — pagamento recuperado sem registro | Conferência diária e botão "Conferir" passam pela mesma baixa do webhook (`modules/cobrancas/baixa-pelo-gateway.ts`): gravam `payments` com a data do gateway, reativam o cliente e usam o gateway que **emitiu** a fatura | 4 testes novos; defeito replantado (com o arquivo de produção, os 4 falham) |
+| 3.1 A1 — `atrasado` gravado na fatura | Tradução única em `services/billing/status-da-fatura.ts` (`atrasado`→`pendente`, `estornado`→`cancelado`), aplicada nos cinco caminhos que gravavam | teste da tradução + testes de conferência e de "Conferir" |
+| 3.1 C2 — Mercado Pago pelo webhook antigo | `payment.created`/`payment.updated` passam a consultar o gateway antes de qualquer baixa | teste de `payment.created` autenticado que não vira pagamento |
+| 4 C1 — OS sem máquina de estados | `concluida` e `cancelada` travam edição, itens, checklist, fotos, assinatura, conclusão, cancelamento e o "Iniciar"; concluir e cancelar são condicionais no banco (`updateMany`) | `modules/service-orders/ordem-encerrada.test.ts` |
+| 4 C2 — instalador cria OS com valor | `valor` e `seller_id` recusados na criação para o perfil instalador | mesmo arquivo de teste |
+| 4 C3 — provas editáveis após concluída | Coberto pela trava acima (inclui não apagar a assinatura anterior) | mesmo arquivo de teste |
+| 6 B1 — `deploy.sh` aborta em banco vazio | `antes-do-push/03` ganhou guarda `to_regclass`; a versão MariaDB foi separada em arquivo próprio e registrada no `.manifesto` | `migrar.mjs --antes-do-push` num PostgreSQL vazio: falha antes, passa depois |
+| 6 A0 — suíte sem trava contra produção | `globalSetup` do vitest exige banco marcado como descartável | cenários exercitados (sem marca, nome errado, volume de produção, porta sem banco) |
+
+**Continuam em aberto**, entre os itens de maior gravidade: reabrir OS concluída
+(decisão de negócio: exigiria desfazer ativação e comissão), escopo do
+instalador por técnico (a tela não liga instalador a usuário), sessão
+irrevogável (3.4 A1), comissão paga em dobro (3.2 A1), CI parado (6 B2) e o
+vigia de instância nova apontando para a produção atual (6 A1).
+
+**Limite dos testes locais:** o PostgreSQL usado aqui é o PGlite, que encerra a
+conexão depois de um erro de chave única esperado. As três falhas de
+`asaas.module` são disso e já existiam antes das correções; a proteção contra
+pagamento duplicado, que depende justamente do P2002, **não foi provada
+localmente** — depende do CI, hoje parado.

@@ -150,6 +150,15 @@ A ordem não é arbitrária. `db push` reconcilia o banco com o schema e **desfa
 o que não conhece** — índice sobre expressão, coluna gerada. O migrador roda
 depois porque `prisma/sql/repetiveis/` existe para reconstruir exatamente isso.
 
+Os arquivos de `antes-do-push/` rodam num banco que pode estar **vazio**: numa
+instalação nova, nenhuma tabela existe ainda no passo 3/5. Por isso cada um
+age só se a tabela dele existir (`to_regclass`). Até 17/09/2026 o arquivo `03`
+não fazia essa guarda, e a **primeira instalação em qualquer servidor novo
+parava aqui** com `relation "plan_vehicle" does not exist` — o `set -e` do
+`deploy.sh` encerrava o deploy. Ao acrescentar arquivo nesta pasta, mantenha a
+guarda e registre o nome em `prisma/sql/.manifesto` (sem isso a faxina 0/5
+apaga o arquivo do servidor).
+
 > **`tar -x` não apaga nada.** Arquivo removido num commit continua no
 > servidor. O passo 0 do `deploy.sh` só cobre deltas SQL e bundles de
 > `public/assets`; qualquer outro arquivo que saiu do repositório, apague-o à

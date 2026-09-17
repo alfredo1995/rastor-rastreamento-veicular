@@ -1,4 +1,4 @@
--- dialeto: ambos
+-- dialeto: postgres
 
 -- UMA PLACA, UM PLANO — criado ANTES do push
 --
@@ -32,6 +32,32 @@
 -- mudanca nenhuma. Os deltas versionados rodam DEPOIS do push e nao serviriam.
 -- Mesmo caminho de `platform_plans.referencia` (arquivo 02 desta pasta).
 --
--- Idempotente. Num banco NOVO a tabela nasce vazia e o indice se cria igual.
+-- Idempotente.
+--
+-- ─── Banco NOVO: a tabela ainda nao existe (17/09/2026) ──────────────
+--
+-- Esta pasta roda ANTES do push, e numa instalacao nova o push ainda nao criou
+-- `plan_vehicle`. Ate 17/09 este arquivo era um `CREATE UNIQUE INDEX` solto,
+-- com o comentario "num banco NOVO o indice se cria igual" — e nao se criava:
+--
+--   ERROR: relation "plan_vehicle" does not exist   (42P01)
+--
+-- O `IF NOT EXISTS` vale para o INDICE, nao para a tabela. Com `set -e` no
+-- `deploy.sh`, a primeira instalacao do sistema em qualquer servidor novo
+-- parava no passo 3, antes de existir uma tabela sequer. Reproduzido numa
+-- copia limpa do commit 35fdb3d contra PostgreSQL vazio. Producao nunca viu o
+-- erro porque a tabela ja existia quando o arquivo entrou (27/08).
+--
+-- Mesma guarda do arquivo 02: so age se a tabela existir. Em banco novo o push
+-- cria a tabela vazia, e os deltas/repetiveis cuidam do resto.
+--
+-- O MariaDB (plano de volta) fica no arquivo `-mariadb` ao lado: la nao ha
+-- bloco `DO`, e o comportamento de antes foi mantido.
 
-CREATE UNIQUE INDEX IF NOT EXISTS uq_plan_vehicle_placa ON plan_vehicle (tenant_id, vehicle_id);
+DO $$
+BEGIN
+  IF to_regclass('public.plan_vehicle') IS NOT NULL THEN
+    CREATE UNIQUE INDEX IF NOT EXISTS uq_plan_vehicle_placa ON plan_vehicle (tenant_id, vehicle_id);
+  END IF;
+END
+$$;

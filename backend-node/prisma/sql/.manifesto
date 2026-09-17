@@ -55,6 +55,7 @@
 antes-do-push/01-vehicles-sem-placa-deixa-de-ser-gerada.sql
 antes-do-push/02-precos-unico-de-referencia.sql
 antes-do-push/03-plan-vehicle-uma-placa-um-plano.sql
+antes-do-push/03-plan-vehicle-uma-placa-um-plano-mariadb.sql
 repetiveis/01-email-sem-diferenciar-maiuscula.sql
 repetiveis/02-vehicles-sem-placa.sql
 repetiveis/03-chaves-estrangeiras.sql
