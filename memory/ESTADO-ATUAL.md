@@ -67,9 +67,11 @@ Atualizado em: 18/09/2026
   TESTE (`ambiente: sandbox`). Enquanto estiver assim, emissao pela tela nessa
   empresa cobra de verdade. A de homologacao esta guardada em
   `/root/efi-homologacao-backup-36.txt` na VPS. Decidir: manter ou voltar.
-- **CI do GitHub do ALFREDO** segue em `startup_failure` (0s): billing travado
-  por fatura velha, conserto so em Settings -> Billing, por ele. **O CI do
-  repositorio do usuario roda normal e fecha verde** — e o termometro a usar.
+- ~~**CI do GitHub do ALFREDO** em `startup_failure`~~ — RESOLVIDO em 18/09: o
+  billing foi destravado e a esteira fechou VERDE nos DOIS repositorios. Se o
+  sintoma voltar (0s, sem anotacao, API sem motivo), suspeite de fatura
+  recusada antes de procurar defeito no `ci.yml`. Execucao em
+  `startup_failure` NAO se reexecuta — use `gh workflow run ci.yml`.
 - **Os dois repositorios nao tem parentesco de git.** `origin/master` e a linha
   do Alfredo tem raizes diferentes e zero ancestral comum. Push ao `origin` vai
   para a branch `alfredo-main`, nunca para o `master`.
