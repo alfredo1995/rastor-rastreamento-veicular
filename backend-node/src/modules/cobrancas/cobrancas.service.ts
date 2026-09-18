@@ -11,7 +11,6 @@
  */
 
 import { parametros } from '../empresa/empresa.parametros.js'
-import { emitir as emitirNotaFiscal } from '../../services/fiscal/nfse-service.js'
 import { randomUUID } from 'node:crypto'
 import { prisma } from '../../config/database.js'
 import { errors } from '../../core/response.js'

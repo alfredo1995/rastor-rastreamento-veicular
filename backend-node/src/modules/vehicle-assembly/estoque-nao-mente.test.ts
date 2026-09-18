@@ -24,8 +24,6 @@ import { prisma } from '../../config/database.js'
  *     (`repetiveis/09-uma-montagem-ativa.sql`).
  */
 
-const MARCA = 'ESTOQUE_NAO_MENTE'
-
 let api: ApiDeTeste
 let tenant: bigint
 let clienteId: bigint

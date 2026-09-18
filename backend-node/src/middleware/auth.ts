@@ -54,42 +54,66 @@ function recusaDaEmpresa(user: { perfil: string; tenant_id: bigint | null; tenan
   return null
 }
 
-export const requireAuth: RequestHandler = async (req, res, next) => {
-  const auth = req.headers.authorization ?? ''
-  const match = auth.match(/Bearer\s+(.+)/i)
-  if (!match || !match[1]) return next(errors.unauthorized('Token nao fornecido.'))
+/**
+ * As colunas que a sessao precisa. Fica fora de `requireAuth` porque doze
+ * linhas de `select` nao sao decisao nenhuma e so inflavam a funcao.
+ */
+const CAMPOS_DA_SESSAO = {
+  id: true,
+  tenant_id: true,
+  nome: true,
+  email: true,
+  telefone: true,
+  perfil: true,
+  comissao: true,
+  status: true,
+  last_login: true,
+  created_at: true,
+  sessoes_validas_apos: true,
+  tenant: { select: { status: true } },
+} as const
+
+type TokenLido =
+  | { ok: true; id: number; iat: number | undefined }
+  | { ok: false; recusa: ReturnType<typeof errors.unauthorized> }
+
+/**
+ * Le o header `Authorization` e devolve o id do usuario, ou a recusa exata.
+ *
+ * As tres recusas tem mensagens DIFERENTES de proposito — falta de token,
+ * token que nao decodifica, e token sem `sub` utilizavel. Quem depura
+ * autenticacao precisa saber qual das tres aconteceu, entao elas nao podem
+ * virar uma so. Saem de `requireAuth` porque sao tres ramos que existem
+ * apenas para chegar a um numero.
+ */
+async function lerToken(authorization: string): Promise<TokenLido> {
+  const match = authorization.match(/Bearer\s+(.+)/i)
+  if (!match || !match[1]) return { ok: false, recusa: errors.unauthorized('Token nao fornecido.') }
 
   const payload = await decode(match[1])
-  if (!payload) return next(errors.unauthorized('Token invalido ou expirado.'))
+  if (!payload) return { ok: false, recusa: errors.unauthorized('Token invalido ou expirado.') }
 
-  const userId = Number(payload.sub)
-  if (!Number.isInteger(userId) || userId <= 0) {
-    return next(errors.unauthorized('Token invalido: usuario nao identificado.'))
+  const id = Number(payload.sub)
+  if (!Number.isInteger(id) || id <= 0) {
+    return { ok: false, recusa: errors.unauthorized('Token invalido: usuario nao identificado.') }
   }
+  return { ok: true, id, iat: payload.iat }
+}
+
+export const requireAuth: RequestHandler = async (req, res, next) => {
+  const token = await lerToken(req.headers.authorization ?? '')
+  if (!token.ok) return next(token.recusa)
 
   const user = await prisma.users.findFirst({
-    where: { id: userId, status: 'ativo' },
-    select: {
-      id: true,
-      tenant_id: true,
-      nome: true,
-      email: true,
-      telefone: true,
-      perfil: true,
-      comissao: true,
-      status: true,
-      last_login: true,
-      created_at: true,
-      sessoes_validas_apos: true,
-      tenant: { select: { status: true } },
-    },
+    where: { id: token.id, status: 'ativo' },
+    select: CAMPOS_DA_SESSAO,
   })
   if (!user) return next(errors.unauthorized('Usuario nao encontrado ou inativo.'))
 
   const recusa = recusaDaEmpresa(user)
   if (recusa) return next(recusa)
 
-  if (sessaoRevogada(payload.iat, user.sessoes_validas_apos)) {
+  if (sessaoRevogada(token.iat, user.sessoes_validas_apos)) {
     return next(errors.unauthorized('Sessao encerrada. Entre novamente.'))
   }
 
