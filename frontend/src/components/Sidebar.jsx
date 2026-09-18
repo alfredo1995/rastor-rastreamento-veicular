@@ -151,7 +151,6 @@ const tenantSections = [
     title: 'Rastreamento',
     items: [
       { path: '/tracking', icon: 'MP', label: 'Mapa / Posições' },
-      { path: '/geofences', icon: 'GC', label: 'Geocercas' },
       { path: '/sync', icon: 'SY', label: 'Sincronização' },
     ]
   },

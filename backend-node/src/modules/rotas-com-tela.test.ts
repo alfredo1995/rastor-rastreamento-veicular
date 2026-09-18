@@ -57,6 +57,28 @@ const MOBILE = path.join(RAIZ_REPO, 'mobile', 'src')
  * seria afrouxar o detector, e ai a proxima orfa passaria junto.
  */
 const SEM_TELA_AINDA: Record<string, string> = {
+  // ── Geocercas: a TELA saiu em 18/09/2026, por decisao do dono ──
+  //
+  // Nao e "falta fazer": e que a cerca NAO E DAQUI. Quem dispara o alerta e a
+  // plataforma (TrackMax/Traccar), que mantem os proprios vinculos
+  // aparelho -> cerca; os eventos chegam prontos em `tracking_events`. O
+  // cadastro do RASTOR nunca chegava ate la — `geofence_vehicles` era lido e
+  // escrito so pela propria tela de CRUD, e nenhuma automacao, notificacao ou
+  // regra o consultava (medido em 31/08/2026, ver `geofences.espelho.ts`).
+  //
+  // Uma tela que cadastra cerca sem cercar nada promete vigilancia que nao
+  // existe — e o operador so descobre quando o alerta que ele esperava nao
+  // chega. As rotas FICAM: `geofences.espelho.ts` e a sincronizacao leem a
+  // tabela para conferir os dois lados, e apagar a API seria decidir tambem
+  // isso. O que saiu foi a promessa na tela.
+  'GET /geofences': 'cerca e da plataforma; a tela saiu em 18/09/2026 e a API fica para o espelho de conferencia',
+  'POST /geofences': 'cerca se cadastra na plataforma, que e quem dispara o alerta',
+  'GET /geofences/:id': 'sem tela desde 18/09/2026 — ver o bloco acima',
+  'PUT /geofences/:id': 'editar aqui nunca chegou na plataforma; cerca se edita la',
+  'DELETE /geofences/:id': 'sem tela desde 18/09/2026 — ver o bloco acima',
+  'POST /geofences/:id/vehicles': 'o vinculo que vale e o da plataforma; este era espelho sem leitor',
+  'DELETE /geofences/:id/vehicles': 'o vinculo que vale e o da plataforma; este era espelho sem leitor',
+
   // ── Cobranca: os motivos foram REESCRITOS em 02/09/2026 ──
   //
   // As sete linhas abaixo diziam "aguarda credencial de gateway", com a

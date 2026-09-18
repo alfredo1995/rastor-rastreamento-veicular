@@ -25,7 +25,6 @@ import Sms from './pages/Sms'
 import Asaas from './pages/Asaas'
 import Fiscal from './pages/Fiscal'
 import Tracking from './pages/Tracking'
-import Geofences from './pages/Geofences'
 import Notifications from './pages/Notifications'
 import Reports from './pages/Reports'
 import Automations from './pages/Automations'
@@ -153,7 +152,6 @@ export default function App() {
 
         {/* Rastreamento */}
         <Route path="tracking" element={<Tracking />} />
-        <Route path="geofences" element={<Geofences />} />
 
         {/* Comunicacao */}
         <Route path="whatsapp" element={<WhatsApp />} />

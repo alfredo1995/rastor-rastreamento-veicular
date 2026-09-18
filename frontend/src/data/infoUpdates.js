@@ -109,9 +109,20 @@ export const FEATURES = [
     tec: 'Preenche dados do veículo a partir da placa, com cache para agilizar cadastro e importação.',
     falta: 'Franquia de 100 consultas por mês sem contratar nada; acima disso depende do pacote. O cache evita repetir a mesma placa.',
     compat: WEB, ref: 'modules/plates (wdapi2) · tabela plate_cache', atualizado: '2026-08-30' },
-  { id: 'geocercas', cat: 'rastreamento', nome: 'Cercas Virtuais', status: 'IMPLEMENTADO',
-    tec: 'Cadastro de cercas virtuais (geocercas) e vínculo com veículos.',
-    compat: WEB, ref: 'modules/geofences · pages/Geofences.jsx · tabelas geofences, geofence_vehicles', atualizado: '2026-05-09' },
+  // A TELA SAIU EM 18/09/2026, e o catálogo precisa dizer isso.
+  //
+  // Quem dispara o alerta de cerca é a PLATAFORMA (TrackMax/Traccar), que
+  // mantém os próprios vínculos aparelho→cerca; os eventos chegam prontos em
+  // `tracking_events`. O cadastro daqui nunca chegou até lá — `geofence_vehicles`
+  // era lido e escrito só pela própria tela de CRUD, e nenhuma automação,
+  // notificação ou regra o consultava (medido em 31/08/2026,
+  // `modules/geofences/geofences.espelho.ts`).
+  //
+  // Uma tela que cadastra cerca sem cercar nada é pior que nenhuma: ela promete
+  // vigilância que não existe. Cerca se cadastra na plataforma.
+  { id: 'geocercas', cat: 'rastreamento', nome: 'Cercas Virtuais', status: 'NA PLATAFORMA',
+    tec: 'Cercas e alertas ficam na plataforma de rastreamento, que é quem dispara. O RASTOR apenas recebe os eventos (tracking_events) e espelha os vínculos para conferência.',
+    compat: WEB, ref: 'plataforma TrackMax/Traccar · modules/geofences (API) · geofences.espelho.ts', atualizado: '2026-09-18' },
 
   // ===== Retenção e Satisfação =====
   { id: 'nps', cat: 'retencao', nome: 'Pesquisa de Satisfação', status: 'PARCIAL',

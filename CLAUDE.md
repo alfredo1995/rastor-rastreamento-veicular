@@ -131,7 +131,8 @@ prejuizo concreto que a linha esta impedindo.
 - React 19 + Vite 7 + react-router 7 + axios + leaflet, em JSX (sem TypeScript, sem lib de UI)
 - Design Cupertino (iOS) proprio em `src/styles/cupertino.css` (~2.700 linhas, claro/escuro)
 - baseURL `/api`, BrowserRouter sem basename, `vite.config.js` com `base: '/'`
-- 64 paginas em `src/pages/`, 69 rotas em `App.jsx` (7 publicas em `/portal/*` + `/login`)
+- 63 paginas em `src/pages/`, 69 rotas em `App.jsx` (7 publicas em `/portal/*` + `/login`).
+  Conferido em 18/09/2026 — a contagem anterior dizia 69 rotas quando havia 70
 - Controle de acesso por perfil e so no BACKEND. O menu **nao** esconde por perfil
   (`Sidebar.jsx` so separa super_admin e modo manual): vendedor e instalador veem
   itens que respondem 403. Conferido em 17/09/2026 — a frase anterior dizia o contrario
@@ -318,7 +319,8 @@ Tambem `/api/auditoria/*` e `/api/plates/saldo` aceitam super_admin.
 ### Modulos autenticados (por perfil)
 agenda, apns, auditoria, automations, billing (`/billing/asaas`), bot (`/bot/config`),
 cashflow, chips, clients, cobrancas, contracts, dashboard, device-models, devices,
-dunning (regua), empresa, expenses, fiscal (NFS-e), fornecedores, geofences,
+dunning (regua), empresa, expenses, fiscal (NFS-e), fornecedores, geofences (API sem tela
+desde 18/09/2026 — a cerca e da plataforma; ver `SEM_TELA_AINDA` em `rotas-com-tela.test.ts`),
 installation-points, installers, integrations, invoices, leads, migration, notifications,
 nps, operadoras, pacotes-mb, payouts (fechamentos), plans, plates, privacidade (LGPD),
 reajuste (`/reajustes`, `/indices`), referrals, reports, sellers, service-orders,
