@@ -1431,7 +1431,7 @@ para fora.
 
 **Índices:**
 
-- `@@unique([tenant_id, vehicle_id, data_hora])`
+- `@@index([tenant_id, vehicle_id, data_hora])`
 - `@@index([data_hora])`
 
 ### `rate_limits`

@@ -1634,11 +1634,12 @@ model position_history {
   endereco    String?   @db.VarChar(255)
   data_hora   DateTime
 
-  /// UNICO, e nao so indice: a sincronizacao roda a cada 120s e a plataforma
-  /// devolve a MESMA posicao enquanto o veiculo nao se move. Sem a restricao,
-  /// um carro parado gravaria a mesma linha 30 vezes por hora e o historico
-  /// de rota viraria uma pilha de repeticoes. Ver `sync.posicao.ts`.
-  @@unique([tenant_id, vehicle_id, data_hora])
+  /// O UNICO de verdade nao mora aqui: ele e criado por
+  /// `prisma/sql/repetiveis/10-uma-posicao-por-momento.sql`, porque
+  /// `prisma db push` RECUSA adicionar restricao unica sem
+  /// `--accept-data-loss` — e o `deploy.sh` nao passa essa bandeira, de
+  /// proposito. Este indice comum fica para a consulta da tela de historico.
+  @@index([tenant_id, vehicle_id, data_hora])
   @@index([data_hora])
   @@map("position_history")
 }

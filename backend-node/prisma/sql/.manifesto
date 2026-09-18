@@ -67,3 +67,4 @@ repetiveis/06-unicidade-de-identidade.sql
 repetiveis/07-uma-resposta-por-item-por-momento.sql
 repetiveis/08-uma-comissao-por-montagem.sql
 repetiveis/09-uma-montagem-ativa.sql
+repetiveis/10-uma-posicao-por-momento.sql
