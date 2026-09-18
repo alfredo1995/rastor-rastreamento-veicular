@@ -25,6 +25,16 @@ Atualizado em: 18/09/2026
 
 ## O que mudou em 18/09
 
+- **Tres telas que nunca tiveram dado passaram a ter:** historico de rota
+  (`position_history` nunca foi escrito por nada), comando ao rastreador (lia
+  `tracking_devices`, vazia; o vinculo e `vehicles.id_traccar`) e notificacoes
+  (a regua passa a registrar o que despachou). Cliente `excluido` saiu da
+  listagem padrao.
+- **Restricao unica NOVA nao pode ir no schema Prisma:** o `db push` do deploy
+  recusa sem `--accept-data-loss`, e o CI nao pega porque la o banco nasce
+  vazio. Vai em `prisma/sql/repetiveis/` — ver
+  `repetiveis/10-uma-posicao-por-momento.sql`.
+
 - **A automacao foi LIGADA em producao** para a primeira empresa funcionar
   sozinha: faturas recorrentes (06:00), emissao de cobranca (07:30), regua
   (09:00) e sync de posicoes/eventos. `sync-cadastros` ficou DESLIGADO — e o
