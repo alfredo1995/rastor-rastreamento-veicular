@@ -108,9 +108,25 @@ function analyzeFile(file) {
   const imports = []
 
   for (const st of sf.statements) {
-    if (ts.isImportDeclaration(st) && ts.isStringLiteral(st.moduleSpecifier)) {
-      imports.push(st.moduleSpecifier.text)
-    }
+    if (!ts.isImportDeclaration(st) || !ts.isStringLiteral(st.moduleSpecifier)) continue
+
+    // `import type` NAO e dependencia em tempo de execucao.
+    //
+    // O TypeScript apaga esses imports na compilacao: o `.js` que roda nao
+    // tem require nenhum para o arquivo citado. Conta-los inventava ciclo
+    // onde nao ha — medido em 18/09/2026, o "ciclo"
+    // zapmax-service -> provedor -> whatsapp-service era exatamente isto: os
+    // dois servicos so pegam a INTERFACE `ClienteDeWhatsApp` de `provedor`,
+    // com `import type`, e o provedor instancia os dois.
+    //
+    // Importa distinguir porque ciclo de tipo nao tem os riscos do ciclo de
+    // verdade (ordem de inicializacao, export `undefined` em tempo de carga),
+    // e relatorio que acusa problema inexistente ensina a ignorar o relatorio.
+    const clausula = st.importClause
+    const soTipo = clausula?.isTypeOnly === true
+    if (soTipo) continue
+
+    imports.push(st.moduleSpecifier.text)
   }
 
   /** Percorre o corpo de UMA funcao, sem descer em funcoes aninhadas. */
