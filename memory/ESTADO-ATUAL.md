@@ -23,61 +23,42 @@ Atualizado em: 18/09/2026
   da VPS. Rollback de imagem: `rastor-api:antes-16-09`.
 - **Mapa verificado:** `docs/arquitetura/arquitetura-rastor.{html,json}`.
 
-## O que mudou em 18/09
+## O que mudou em 18/09 (detalhe nos relatorios citados)
 
-- **Os tres "parcial" do CRM/estoque cairam:** conversao de lead agora e
-  atomica e usa o MESMO cadastro de cliente (antes o convertido nascia sem
-  codigo de indicacao, sem historico e sem venda); contrato ganhou
-  `POST /contracts/:id/cancelar` (so admin, com motivo — antes o link de
-  assinatura ficava vivo para sempre); e `devices.com_chip` deixou de ser
-  editavel, porque o vinculo de verdade e `chips.device_id`.
-- **Tres telas que nunca tiveram dado passaram a ter:** historico de rota
-  (`position_history` nunca foi escrito por nada), comando ao rastreador (lia
-  `tracking_devices`, vazia; o vinculo e `vehicles.id_traccar`) e notificacoes
-  (a regua passa a registrar o que despachou). Cliente `excluido` saiu da
-  listagem padrao.
-- **Restricao unica NOVA nao pode ir no schema Prisma:** o `db push` do deploy
-  recusa sem `--accept-data-loss`, e o CI nao pega porque la o banco nasce
-  vazio. Vai em `prisma/sql/repetiveis/` — ver
-  `repetiveis/10-uma-posicao-por-momento.sql`.
+- **CI voltou e fecha VERDE nos dois repositorios** — o primeiro desde 26/08,
+  com ~2.380 testes. Ate aqui o X vinha do Lint, que corre ANTES dos Testes.
+- **Producao: `35fdb3d` -> `9c79ae7`**, com a AUTOMACAO LIGADA (faturas
+  recorrentes, emissao, regua, sync de posicoes/eventos). So `sync-cadastros`
+  segue desligado: e o unico que escreve por cima do cadastro.
+- **Empresa nova nasce funcionando**: regua ligada + modelo de contrato
+  (`modules/tenants/padroes-da-empresa.ts`). Antes nascia muda.
+- **Defeito de dinheiro corrigido** (anterior a estes commits): a competencia
+  era gravada em UTC e conferida em horario LOCAL, entao a geracao DUPLICAVA a
+  fatura a cada execucao — e a duplicata, vencida, fazia o sistema RECUSAR
+  reativar quem pagou. Ver `docs/HISTORICO-DE-VERSOES.md`.
+- **Tres telas que nunca tiveram dado passaram a ter**: historico de rota,
+  comando ao rastreador e notificacoes. Cliente `excluido` saiu da listagem.
+- **Tres "parcial" do CRM/estoque cairam**: conversao de lead atomica pelo
+  mesmo cadastro de cliente, `POST /contracts/:id/cancelar`, e `com_chip` com
+  uma fonte so.
+- **Geocercas saiu do painel e do app** — a cerca e da PLATAFORMA, que dispara
+  o alerta. As 7 rotas ficam, em `SEM_TELA_AINDA` com o motivo.
+- **Qualidade**: `docs/ANALISE-QUALIDADE-2026-09-18.md`. Complexidade media
+  3,31; a catraca de avisos nao via funcao indo de 10 para 49, e agora
+  `scripts/teto-de-complexidade.mjs` afirma sobre o PIOR CASO dentro do
+  `npm run lint`. O `switch` de `/integrations/:id/test` virou tabela: 49 -> 3.
+- **Guardas novas contra documentacao envelhecida**: `mapa-de-arquitetura.test.ts`
+  (codigo x mapa, 377 = 377) e o teto por funcao. `.env` mudado NAO chega ao
+  processo sem RECRIAR a api — conferir pelo log do agendador, nunca pelo `.env`.
+- **Restricao unica nova nao vai no schema Prisma**: o `db push` do deploy
+  recusa sem `--accept-data-loss`, e o CI nao pega (la o banco nasce vazio).
+  Vai em `prisma/sql/repetiveis/`.
 
-- **A automacao foi LIGADA em producao** para a primeira empresa funcionar
-  sozinha: faturas recorrentes (06:00), emissao de cobranca (07:30), regua
-  (09:00) e sync de posicoes/eventos. `sync-cadastros` ficou DESLIGADO — e o
-  unico que escreve por cima do cadastro. Copia do `.env` anterior em
-  `/opt/rastor/.env.antes-workers-18-09`; imagem `rastor-api:antes-workers`.
-- **A empresa nova nasce com regua LIGADA e modelo de contrato**
-  (`modules/tenants/padroes-da-empresa.ts`). Antes nascia muda: nada a gerar em
-  Contratos, nenhum aviso ao inadimplente, porque os padroes so existiam em
-  seeds rodados a mao.
-- **`.env` mudado nao chega ao processo sem RECRIAR a api** (`up -d api`): o
-  Compose injeta variavel por variavel. Conferir sempre pelo log do agendador
-  (`job registrado`, campo `ligado`), nunca pelo `.env`.
+## Antes disso
 
-- **O CI voltou a rodar, e fechou VERDE** — o primeiro desde 26/08/2026, com
-  2349 testes executados. Ate aqui o X vermelho vinha do Lint, que morre ANTES
-  dos Testes: a suite inteira nao rodava havia tres semanas.
-- Os 19 commits parados subiram, mais os de conserto. Producao: `35fdb3d` ->
-  o HEAD do dia.
-- **Defeito de dinheiro achado pelo CI** (anterior aos 19 commits): a geracao
-  de faturas gravava a competencia em UTC e a conferia em horario LOCAL, entao
-  duplicava a fatura a cada execucao — e a duplicata, vencida, fazia
-  `reativarAposPagamento` RECUSAR: quem pagava continuava suspenso. Detalhe em
-  `docs/HISTORICO-DE-VERSOES.md`.
-- Quatro suites consertadas (indice de montagem unica, tsconfig do Expo em dois
-  arquivos, catalogo de pacotes sem seed).
-
-## Antes disso (resumo; detalhe em `docs/HISTORICO-DE-VERSOES.md`)
-
-- **17/09 — a Efi cobra de verdade.** Ciclo fechado EM PRODUCAO pelo sistema
-  (fatura 31 da empresa 62, R$ 5,00, PIX, webhook deu a baixa sozinho). Tres
-  defeitos que so a cobranca real acha, corrigidos; QR Code do PIX na fatura
-  publica. v6.8.55 e `memory/gateways_checklist_implementacao.md`.
-- **16/09 — webhook do bot por empresa com token** (`/api/bot/webhook` responde
-  410), **isolamento multi-tenant** (29 correcoes +
-  `isolamento-tenant.test.ts`) e ajustes de perfil. Relatorios:
-  `docs/SEGURANCA-MULTITENANT-2026-09-16.md`,
-  `docs/VALIDACAO-DOCUMENTACAO-2026-09-16.md`.
+17/09 a Efi fechou ciclo real de cobranca em producao; 16/09 webhook do bot por
+empresa com token e isolamento multi-tenant (29 correcoes). Detalhe em
+`docs/HISTORICO-DE-VERSOES.md` e nos relatorios de 16/09 em `docs/`.
 
 ## Pendencias abertas
 
@@ -92,11 +73,9 @@ Atualizado em: 18/09/2026
   TESTE (`ambiente: sandbox`). Enquanto estiver assim, emissao pela tela nessa
   empresa cobra de verdade. A de homologacao esta guardada em
   `/root/efi-homologacao-backup-36.txt` na VPS. Decidir: manter ou voltar.
-- ~~**CI do GitHub do ALFREDO** em `startup_failure`~~ — RESOLVIDO em 18/09: o
-  billing foi destravado e a esteira fechou VERDE nos DOIS repositorios. Se o
-  sintoma voltar (0s, sem anotacao, API sem motivo), suspeite de fatura
-  recusada antes de procurar defeito no `ci.yml`. Execucao em
-  `startup_failure` NAO se reexecuta — use `gh workflow run ci.yml`.
+- **`startup_failure` em 0s, sem anotacao e sem motivo na API, e BILLING** —
+  nao defeito do `ci.yml`. E execucao nesse estado nao se reexecuta: use
+  `gh workflow run ci.yml`. (Aconteceu de 26/08 a 18/09 no repo do Alfredo.)
 - **Os dois repositorios nao tem parentesco de git.** `origin/master` e a linha
   do Alfredo tem raizes diferentes e zero ancestral comum. Push ao `origin` vai
   para a branch `alfredo-main`, nunca para o `master`.
@@ -107,8 +86,17 @@ Atualizado em: 18/09/2026
 - **Decisoes de produto** da revisao de seguranca: instalador ve todas as OS;
   OS concluida editavel; financeiro cria regra de regua que bloqueia/cancela;
   cache de placa compartilhado entre empresas; vendedor edita preco/apaga lead.
-- ~~**Teste antigo falhando:** `fluxo-de-ponta-a-ponta`~~ — RESOLVIDO em 18/09.
-  Nao era teste frouxo: era o defeito do fuso na geracao de faturas, acima.
+- **CRITICO — o agendador nao tem lock distribuido.** Escalar a API para 2+
+  replicas faz TODO job rodar duplicado, inclusive faturamento e regua. Hoje o
+  unico aviso e um comentario em `workers/agendador.ts`.
+- **Divida de complexidade, na ordem do relatorio**
+  (`docs/ANALISE-QUALIDADE-2026-09-18.md` §3): `gravarDispositivo` (CC 40, 375
+  linhas), `emitir` (fiscal), `httpRequest`, `PUT /payouts/:id` (dinheiro, prof
+  5) e `processCommand`. Nenhuma tocada em 18/09 de proposito — sao caminhos de
+  dinheiro e integracao, e a producao tinha acabado de subir.
+- **Um ciclo de import real:** `sync.cadastros` ⇄ `sync.routes` (logica de
+  dominio na camada HTTP). Conserto: extrair `gravar*` para `sync.gravacao.ts`.
+- **`site/precos-lead`**: 6 commits de 21/08 que so existem nesta maquina.
 - **Aviso que chega e nao faz nada e invisivel.** `webhook_gateway_sem_efeito`
   so existe no log: nenhuma tabela, nenhuma verificacao do vigia. Foi por isso
   que a Efi passou horas avisando pagamento sem dar baixa. Vale uma checagem
