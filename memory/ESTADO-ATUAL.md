@@ -41,19 +41,15 @@ Atualizado em: 18/09/2026
 - **O CI voltou a rodar, e fechou VERDE** — o primeiro desde 26/08/2026, com
   2349 testes executados. Ate aqui o X vermelho vinha do Lint, que morre ANTES
   dos Testes: a suite inteira nao rodava havia tres semanas.
-- Os 19 commits parados desde 17/09 subiram, mais 5 de conserto. Producao saiu
-  de `35fdb3d` para `9a67f1b`.
-- **Defeito de dinheiro achado pelo CI** (anterior aos 19 commits): a geracao de
-  faturas gravava a competencia em UTC e a conferia em horario LOCAL. Com
-  `TZ=America/Sao_Paulo`, o limite ficava 3h acima da fatura que devia achar, e
-  ela sumia do `NOT EXISTS`: **fatura duplicada da mesma competencia a cada
-  execucao**. A duplicata nascia vencida e fazia `reativarAposPagamento`
-  RECUSAR — quem pagava continuava suspenso.
-- Quatro suites consertadas: o indice novo `09-uma-montagem-ativa` invalidava
-  fixtures que criavam duas montagens ativas no mesmo rastreador; dois arquivos
-  do backend nao carregavam por causa do tsconfig do Expo (quebrados desde
-  24/08, invisiveis com o CI parado); e o catalogo de pacotes dependia de um
-  seed que nem o CI nem o deploy rodam.
+- Os 19 commits parados subiram, mais os de conserto. Producao: `35fdb3d` ->
+  o HEAD do dia.
+- **Defeito de dinheiro achado pelo CI** (anterior aos 19 commits): a geracao
+  de faturas gravava a competencia em UTC e a conferia em horario LOCAL, entao
+  duplicava a fatura a cada execucao — e a duplicata, vencida, fazia
+  `reativarAposPagamento` RECUSAR: quem pagava continuava suspenso. Detalhe em
+  `docs/HISTORICO-DE-VERSOES.md`.
+- Quatro suites consertadas (indice de montagem unica, tsconfig do Expo em dois
+  arquivos, catalogo de pacotes sem seed).
 
 ## Antes disso (resumo; detalhe em `docs/HISTORICO-DE-VERSOES.md`)
 
