@@ -407,9 +407,28 @@ export async function gerarFaturasDoTenant(
 ): Promise<ResultadoDasFaturas> {
   const id = BigInt(tenantId)
   const hoje = new Date()
-  const inicioDoMes = new Date(hoje.getFullYear(), hoje.getMonth(), 1)
+  // ─── A JANELA E EM UTC, COMO A COMPETENCIA QUE ELA COMPARA ──────────
+  //
+  // Estes dois valores sao o limite do "ja foi cobrado" da consulta, e sao
+  // comparados com `invoices.periodo_inicio` — gravado por `competencia()`,
+  // que usa `Date.UTC`. Ate 18/09/2026 eles eram montados com os componentes
+  // LOCAIS, e a regua dos dois lados era diferente.
+  //
+  // O estrago, com o `TZ=America/Sao_Paulo` que o CI e a producao usam: a
+  // fatura da competencia guarda o dia 1 as 00:00 UTC, e o limite virava o dia
+  // 1 as 03:00 UTC. A fatura ficava ABAIXO do limite, sumia do `NOT EXISTS` e
+  // o cliente entrava na rodada de novo — segunda fatura da MESMA competencia,
+  // a cada execucao. E como ela nasce vencida (dia de vencimento ja passado),
+  // ela ainda fazia `reativarAposPagamento` recusar: quem pagava continuava
+  // suspenso, porque "outra fatura continua vencida" era a duplicata.
+  //
+  // E a mesma licao da nota dos tres relogios em `invoices/mensalidade.ts`:
+  // os dois lados da comparacao precisam da mesma regua.
+  const inicioDoMes = new Date(Date.UTC(hoje.getUTCFullYear(), hoje.getUTCMonth(), 1))
   // Um ano menos um dia — ver o comentario dentro da consulta.
-  const umAnoAtras = new Date(hoje.getFullYear() - 1, hoje.getMonth(), hoje.getDate() + 1)
+  const umAnoAtras = new Date(Date.UTC(
+    hoje.getUTCFullYear() - 1, hoje.getUTCMonth(), hoje.getUTCDate() + 1
+  ))
 
   // QUATRO PARAMETROS QUE ESTAVAM NO CADASTRO E NINGUEM LIA.
   //
