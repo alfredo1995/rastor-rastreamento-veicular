@@ -4,6 +4,7 @@ import bcrypt from 'bcrypt'
 import type { Prisma } from '@prisma/client'
 import type { z } from 'zod'
 import { createSchema } from './tenants.schema.js'
+import { provisionarPadroes } from './padroes-da-empresa.js'
 import { prisma } from '../../config/database.js'
 import { maybeEncrypt, maybeDecrypt } from '../../core/crypto.js'
 import { env } from '../../config/env.js'
@@ -385,7 +386,7 @@ export async function create(input: CreateTenantInput) {
   // proprio nome ou e-mail do admin.
   recusarSenhaDoAdmin(input)
 
-  return prisma.$transaction(async (tx) => {
+  const criado = await prisma.$transaction(async (tx) => {
     const tenant = await tx.tenants.create({ data: tenantData })
 
     const admin = await criarAdmin(tx, tenant.id, input)
@@ -393,6 +394,19 @@ export async function create(input: CreateTenantInput) {
 
     return { ...tenant, admin }
   })
+
+  // A REGUA E O MODELO DE CONTRATO, fora da transacao de proposito.
+  //
+  // Ate 18/09/2026 a empresa nascia sem os dois, e o primeiro dia de uso era
+  // mudo: nada a gerar em Contratos, nenhum aviso ao inadimplente. Os padroes
+  // existiam so nos seeds rodados a mao.
+  //
+  // Fora da transacao porque um padrao que falha nao pode impedir a empresa de
+  // existir — dentro dela, um erro ao ler o modelo de contrato responderia 500
+  // ao cadastro. `provisionarPadroes` nao lanca; registra no log.
+  await provisionarPadroes(criado.id)
+
+  return criado
 }
 
 /**

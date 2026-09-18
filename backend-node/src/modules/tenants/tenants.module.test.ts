@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
+import { PASSOS_DA_REGUA } from './padroes-da-empresa.js'
 import { createHash } from 'node:crypto'
 import { subirApi, type ApiDeTeste } from '../../test-support/api.js'
 import { criarTenantVizinho, removerTenantVizinho, type TenantVizinho } from '../../test-support/dois-tenants.js'
@@ -450,10 +451,55 @@ describe('cadastro de empresa contrata modulos', () => {
   }
 
   async function apagar(id: bigint) {
+    // A REGUA E O MODELO entram nesta lista desde 18/09/2026, quando o
+    // cadastro passou a provisiona-los. Sem isto o `tenants.delete` abaixo
+    // esbarra na chave estrangeira e reprova a suite na limpeza, com todos os
+    // casos ja verdes — o passo e filho da regra, entao sai antes.
+    await prisma.dunning_steps.deleteMany({ where: { tenant_id: id } })
+    await prisma.dunning_rules.deleteMany({ where: { tenant_id: id } })
+    await prisma.contract_templates.deleteMany({ where: { tenant_id: id } })
     await prisma.tenant_assinaturas.deleteMany({ where: { tenant_id: id } })
     await prisma.users.deleteMany({ where: { tenant_id: id } })
     await prisma.tenants.delete({ where: { id } })
   }
+
+  /**
+   * O PRIMEIRO DIA DA EMPRESA NOVA NAO PODE SER MUDO.
+   *
+   * Ate 18/09/2026 o cadastro criava tenant, admin e modulos — e nada mais. A
+   * empresa nascia sem regua e sem modelo de contrato: a tela de Contratos nao
+   * tinha o que gerar e o inadimplente nao recebia aviso nenhum. Os padroes
+   * existiam so em seeds rodados A MAO, entao quem cadastrasse a segunda
+   * empresa sem saber disso teria um sistema calado.
+   */
+  it('a empresa nova ja nasce com regua ligada e modelo de contrato', async () => {
+    const r = await cadastrar(undefined, 'PADROES')
+    expect(r.status, r.texto).toBe(201)
+
+    const id = BigInt(r.json.data.id)
+    try {
+      const regra = await prisma.dunning_rules.findFirst({
+        where: { tenant_id: id },
+        select: { id: true, ativo: true, nome: true },
+      })
+      expect(regra, 'empresa nova sem regua de cobranca').not.toBeNull()
+      expect(regra?.ativo, 'a regua nasceu desligada').toBe(1)
+
+      const passos = await prisma.dunning_steps.count({
+        where: { tenant_id: id, dunning_rule_id: regra!.id },
+      })
+      expect(passos, 'a regua nasceu sem passos').toBe(PASSOS_DA_REGUA.length)
+
+      const modelo = await prisma.contract_templates.findFirst({
+        where: { tenant_id: id },
+        select: { conteudo: true },
+      })
+      expect(modelo, 'empresa nova sem modelo de contrato').not.toBeNull()
+      expect((modelo?.conteudo ?? '').length, 'o modelo veio vazio').toBeGreaterThan(1000)
+    } finally {
+      await apagar(id)
+    }
+  })
 
   it('a assinatura nasce junto da empresa', async () => {
     const pacote = await pacoteDe('nfe')
