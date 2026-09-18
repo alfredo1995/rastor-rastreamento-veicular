@@ -122,7 +122,18 @@ beforeAll(async () => {
  */
 const LIMPEZA: Array<[keyof typeof lixo, (ids: bigint[]) => Promise<unknown>]> = [
   ['execucoes', (ids) => prisma.dunning_executions.deleteMany({ where: { id: { in: ids } } })],
-  ['faturas', (ids) => prisma.invoices.deleteMany({ where: { id: { in: ids } } })],
+  // O PAGAMENTO E FILHO DA FATURA, e sai em dois passos como a regua.
+  //
+  // Ate 18/09/2026 esta linha apagava so `invoices`, e passava — porque a
+  // etapa 8 nunca chegava a gravar pagamento: a reativacao era recusada pela
+  // fatura duplicada que o bug do fuso criava. Com o fluxo inteiro
+  // funcionando, `payments` passa a existir e apagar a fatura primeiro esbarra
+  // em `fk_payments_invoice_id`, reprovando a suite na LIMPEZA, depois de
+  // todos os casos terem passado.
+  ['faturas', async (ids) => {
+    await prisma.payments.deleteMany({ where: { invoice_id: { in: ids } } })
+    return prisma.invoices.deleteMany({ where: { id: { in: ids } } })
+  }],
   ['montagens', (ids) => prisma.device_assignments.deleteMany({ where: { id: { in: ids } } })],
   ['ordens', (ids) => prisma.service_orders.deleteMany({ where: { id: { in: ids } } })],
   ['contratos', (ids) => prisma.contracts.deleteMany({ where: { id: { in: ids } } })],
