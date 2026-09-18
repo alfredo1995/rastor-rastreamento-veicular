@@ -575,6 +575,68 @@ async function processarFatura(
   return { executados, semComoPagar: false }
 }
 
+/**
+ * O QUE SAIU DAQUI PARA O CLIENTE — e por canal.
+ *
+ * So estes tres status significam que uma mensagem foi mesmo despachada. Os
+ * outros sao "nao tinha integracao", "nao tinha telefone", "simulado" ou
+ * falha — e registrar esses como notificacao enviada faria a tela mentir na
+ * direcao mais cara: dizendo que o cliente foi avisado quando nao foi.
+ */
+const CANAL_DO_ENVIO: Record<string, string> = {
+  enfileirado_whatsapp: 'whatsapp',
+  email_enviado: 'email',
+  sms_enviado: 'sms',
+}
+
+/**
+ * A NOTIFICACAO, que ate 18/09/2026 nunca nascia.
+ *
+ * `notifications` estava VAZIA em producao e a tela de Notificacoes nunca teve
+ * o que mostrar — os quatro desencontros de campo dela foram corrigidos em
+ * 25/08, e ainda assim ela continuou vazia, porque o que faltava nao era a
+ * tela: era **alguem criar a linha**.
+ *
+ * A regua e quem fala com o cliente por conta propria, entao e daqui que o
+ * registro sai. Nao substitui `dunning_executions` (que conta o que a REGUA
+ * fez, passo a passo, inclusive o que nao fez e por que) nem
+ * `whatsapp_queue`/`whatsapp_history` (que contam o que o CANAL fez). Isto
+ * responde outra pergunta, que e a da tela: o que este cliente recebeu.
+ *
+ * Nao lanca: um registro que falha nao pode impedir a cobranca de seguir. A
+ * execucao ja foi gravada quando isto roda.
+ */
+async function registrarNotificacao(
+  { ctx, inv, passo, vars, mensagem }: Alvo, acao: ResultadoAcao
+): Promise<void> {
+  const canal = CANAL_DO_ENVIO[acao.status]
+  if (!canal) return
+
+  const destinatario = canal === 'email' ? inv.client_email : inv.client_telefone
+
+  try {
+    await prisma.notifications.create({
+      data: {
+        tenant_id: ctx.tenantId,
+        client_id: inv.client_id,
+        tipo: 'cobranca',
+        // `canal` repete o meio porque o dashboard filtra por ele — ver a rota
+        // de criacao manual, que faz o mesmo.
+        canal,
+        assunto: passo.assunto ? renderMessage(passo.assunto, vars) : null,
+        mensagem,
+        destinatario,
+        // `enviado` conta como NAO LIDA na tela; `lido` e o que o botao grava.
+        status: 'enviado',
+        created_at: new Date(),
+        updated_at: new Date(),
+      },
+    })
+  } catch (err) {
+    logger.warn({ err, invoiceId: String(inv.id) }, 'regua: notificacao nao registrada')
+  }
+}
+
 /** Executa a acao do passo e registra o que aconteceu. */
 async function aplicarPasso(
   ctx: ContextoDaExecucao, inv: FaturaEmCobranca, passo: PassoDaRegua, vars: Variaveis
@@ -591,6 +653,7 @@ async function aplicarPasso(
       detalhes: descreverExecucao(inv, passo, vars) + acao.detalhe,
     },
   })
+  await registrarNotificacao({ ctx, inv, passo, vars, mensagem }, acao)
 }
 
 export async function runWorker(

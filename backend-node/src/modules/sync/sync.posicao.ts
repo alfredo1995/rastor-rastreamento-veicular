@@ -41,7 +41,8 @@
 
 import { prisma } from '../../config/database.js'
 import { utcIso8601 } from '../../services/http-client.js'
-import { ident, placeholder, placeholderDeTempo, inserirOuAtualizar, paraTimestamp } from '../../config/dialeto.js'
+import { ident, placeholder, placeholderDeTempo, inserirOuAtualizar, paraTimestamp, inserirIgnorandoRepetido
+} from '../../config/dialeto.js'
 
 /** Quantas posicoes por INSERT. */
 const BLOCO = 200
@@ -205,6 +206,69 @@ async function gravarBloco(tenantId: bigint, linhas: LinhaPronta[]): Promise<voi
 }
 
 /** Grava as posicoes de uma empresa. */
+/**
+ * O HISTORICO DE ROTA — a tela que sempre voltou vazia.
+ *
+ * `position_history` existia no schema desde o inicio, a tela de Historico
+ * consultava, a retencao ja sabia apagar dela e a LGPD ja a listava como dado
+ * pessoal. **Nada nunca escreveu nela.** Ate 18/09/2026 a sincronizacao so
+ * mantinha `last_positions`, que e a ULTIMA posicao conhecida e por definicao
+ * nao guarda por onde o veiculo passou.
+ *
+ * ─── Por que TODAS as posicoes, e nao a ultima de cada veiculo ───────
+ *
+ * `last_positions` recebe `unicas` (uma por veiculo) porque e um retrato. O
+ * historico e o oposto: se a plataforma devolveu tres posicoes do mesmo carro
+ * nesta leva, as tres sao o trajeto. Guardar so a ultima transformaria a rota
+ * numa reta entre dois pontos distantes.
+ *
+ * ─── Por que ignorar repetido, e nao atualizar ───────────────────────
+ *
+ * A sincronizacao roda a cada 120s e a plataforma devolve a MESMA posicao
+ * enquanto o carro esta parado. Com `ON CONFLICT DO UPDATE`, um veiculo parado
+ * reescreveria a mesma linha o dia inteiro; com `DO NOTHING`, a primeira fica
+ * e as repetidas custam nada. A chave e (empresa, veiculo, momento), que e o
+ * que define uma posicao — e ela e UNICA no schema desde 18/09/2026.
+ *
+ * Dentro da MESMA leva a deduplicacao tambem e necessaria: no PostgreSQL um
+ * `ON CONFLICT` nao pode atingir a mesma linha duas vezes no mesmo comando, e
+ * o INSERT inteiro falharia — o mesmo defeito que o comentario de
+ * `gravarPosicoes` descreve para `last_positions`.
+ */
+async function gravarHistorico(tenantId: bigint, linhas: LinhaPronta[]): Promise<void> {
+  const porMomento = new Map<string, LinhaPronta>()
+  for (const l of linhas) porMomento.set(`${l.vehicleId}|${l.dataHora.getTime()}`, l)
+  const unicas = [...porMomento.values()]
+
+  const COLUNAS = [
+    'tenant_id', 'vehicle_id', 'latitude', 'longitude', 'velocidade',
+    'ignicao', 'curso', 'endereco', 'data_hora',
+  ]
+
+  for (let i = 0; i < unicas.length; i += BLOCO) {
+    const bloco = unicas.slice(i, i + BLOCO)
+    const parametros: unknown[] = []
+    const tuplas: string[] = []
+    for (const l of bloco) {
+      const base = parametros.length + 1
+      tuplas.push('(' + COLUNAS.map((c, j) =>
+        c === 'data_hora' ? placeholderDeTempo(base + j) : placeholder(base + j)
+      ).join(', ') + ')')
+      parametros.push(tenantId, l.vehicleId, l.lat, l.lng, l.velocidade, l.ignicao, l.curso,
+        l.endereco, paraTimestamp(l.dataHora))
+    }
+
+    // eslint-disable-next-line no-await-in-loop
+    await prisma.$executeRawUnsafe(
+      `INSERT INTO ${ident('position_history')}
+         (${COLUNAS.map(ident).join(', ')})
+       VALUES ${tuplas.join(', ')}
+       ${inserirIgnorandoRepetido(['tenant_id', 'vehicle_id', 'data_hora'])}`,
+      ...(parametros as never[])
+    )
+  }
+}
+
 export async function gravarPosicoes(
   brutas: Array<Record<string, unknown>>,
   tenantId: bigint
@@ -239,6 +303,8 @@ export async function gravarPosicoes(
     // eslint-disable-next-line no-await-in-loop
     await gravarBloco(tenantId, unicas.slice(i, i + BLOCO))
   }
+
+  await gravarHistorico(tenantId, prontas)
 
   return { recebidas: brutas.length, gravadas: prontas.length, sem_veiculo: semVeiculo }
 }

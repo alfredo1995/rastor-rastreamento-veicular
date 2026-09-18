@@ -83,6 +83,28 @@ export function inserirOuAtualizar(colunas: string[], chaveDeConflito: string[])
   return `ON DUPLICATE KEY UPDATE ${sets}`
 }
 
+/**
+ * INSERIR, e nao fazer nada se a linha ja existe.
+ *
+ * MariaDB     ON DUPLICATE KEY UPDATE tenant_id = tenant_id   (atualizacao vazia)
+ * PostgreSQL  ON CONFLICT (chave) DO NOTHING
+ *
+ * O MariaDB nao tem `DO NOTHING`; `INSERT IGNORE` existe mas muda o comeco do
+ * comando e engole QUALQUER erro, inclusive dado invalido e chave estrangeira
+ * quebrada. A atualizacao vazia ignora so o conflito de chave, que e o que se
+ * quer — o mesmo alcance do `DO NOTHING`.
+ *
+ * `chaveDeConflito` so e usada no PostgreSQL, que exige saber sobre qual
+ * restricao unica o conflito acontece; o MariaDB descobre sozinho.
+ */
+export function inserirIgnorandoRepetido(chaveDeConflito: string[]): string {
+  if (ehPostgres) {
+    return `ON CONFLICT (${chaveDeConflito.map(ident).join(', ')}) DO NOTHING`
+  }
+  const col = ident(chaveDeConflito[0] ?? 'id')
+  return `ON DUPLICATE KEY UPDATE ${col} = ${col}`
+}
+
 /** Trecho literal de SQL, ja no formato que o cliente ativo aceita. */
 export function literal(texto: string): Prisma.Sql {
   return raw(texto)

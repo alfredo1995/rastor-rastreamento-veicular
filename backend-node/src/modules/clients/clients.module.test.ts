@@ -22,6 +22,49 @@ describe('clientes — regras do modulo', () => {
   })
   afterAll(() => api.encerrar())
 
+  /**
+   * O EXCLUIDO SAI DA LISTA, MAS CONTINUA CONSULTAVEL.
+   *
+   * Excluir cliente e baixa logica: a linha fica, porque fatura, veiculo e
+   * ordem de servico apontam para ela. Ate 18/09/2026 a listagem nao filtrava,
+   * entao quem clicava em Excluir via o cliente continuar ali — e a edicao
+   * dele responde 403. Quem usa conclui que o botao nao funcionou, clica de
+   * novo, e "falha" de novo.
+   *
+   * O cartao "Excluidos" manda `status=excluido` e precisa continuar levando a
+   * eles: sumir de vez seria trocar um defeito por outro, o de nao haver como
+   * conferir o que foi excluido.
+   */
+  it('cliente excluido sai da listagem padrao e volta com o filtro', async () => {
+    const agora = new Date()
+    const sufixo = String(Date.now()).slice(-9)
+    const alvo = await prisma.clients.create({
+      data: {
+        tenant_id: BigInt(tenantId),
+        nome: `EXCLUIDO DA LISTA ${sufixo}`,
+        status: 'excluido',
+        created_at: agora, updated_at: agora,
+      },
+      select: { id: true, nome: true },
+    })
+
+    try {
+      const padrao = await api.get('/api/clients?per_page=1000')
+      expect(padrao.status).toBe(200)
+      const nomes = (itensDa(padrao.json) as any[]).map((c) => c.nome)
+      expect(nomes, 'o cliente excluido continuou na listagem padrao')
+        .not.toContain(alvo.nome)
+
+      const filtrado = await api.get('/api/clients?status=excluido&per_page=1000')
+      expect(filtrado.status).toBe(200)
+      const doFiltro = (itensDa(filtrado.json) as any[]).map((c) => c.nome)
+      expect(doFiltro, 'o filtro de excluidos deixou de achar o excluido')
+        .toContain(alvo.nome)
+    } finally {
+      await prisma.clients.delete({ where: { id: alvo.id } })
+    }
+  })
+
   it('filtra por status', async () => {
     const r = await api.get('/api/clients?status=ativo')
     expect(r.status).toBe(200)

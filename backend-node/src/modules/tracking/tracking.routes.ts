@@ -220,15 +220,28 @@ trackingRouter.post('/tracking/command', adminOnly, async (req, res, next) => {
     const svc = await TraccarClientFactory.forTenant(tenantId)
     if (!svc) throw errors.unprocessable('Traccar nao configurado.')
 
-    const td = await prisma.tracking_devices.findFirst({
-      where: { vehicle_id: BigInt(input.vehicle_id), tenant_id: BigInt(tenantId) },
-      select: { platform_device_id: true },
+    // O VINCULO MORA EM `vehicles.id_traccar`, e nao em `tracking_devices`.
+    //
+    // Esta rota respondia 422 SEMPRE. Ela procurava o aparelho em
+    // `tracking_devices`, e nada no sistema jamais escreveu nessa tabela —
+    // zero linhas em producao em 18/09/2026, e este era o UNICO lugar que a
+    // lia. O vinculo de verdade e `vehicles.id_traccar`: e dele que a
+    // sincronizacao de posicoes se serve para saber de quem e cada posicao
+    // (`sync.posicao.ts`, `mapaDeVeiculos`), e ele e preenchido pelo cadastro
+    // e pela sincronizacao com a plataforma.
+    //
+    // Ler da tabela vazia era manter DUAS fontes da verdade para o mesmo
+    // vinculo, com a errada sendo a consultada.
+    const veiculo = await prisma.vehicles.findFirst({
+      where: { id: BigInt(input.vehicle_id), tenant_id: BigInt(tenantId) },
+      select: { id_traccar: true },
     })
-    if (!td?.platform_device_id) {
+    if (!veiculo) throw errors.notFound('Veiculo nao encontrado.')
+    if (veiculo.id_traccar === null) {
       throw errors.unprocessable('Veiculo nao vinculado a plataforma de rastreamento.')
     }
 
-    const result = await svc.sendCommand(td.platform_device_id, input.command)
+    const result = await svc.sendCommand(String(veiculo.id_traccar), input.command)
 
     await prisma.tracking_commands.create({
       data: {

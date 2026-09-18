@@ -83,10 +83,12 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await prisma.last_positions.deleteMany({ where: { tenant_id: { in: [tenantId, vizinhoId] } } })
+  await prisma.position_history.deleteMany({ where: { tenant_id: { in: [tenantId, vizinhoId] } } })
 })
 
 afterAll(async () => {
   await prisma.last_positions.deleteMany({ where: { tenant_id: { in: [tenantId, vizinhoId] } } })
+  await prisma.position_history.deleteMany({ where: { tenant_id: { in: [tenantId, vizinhoId] } } })
   await prisma.vehicles.deleteMany({ where: { tenant_id: { in: [tenantId, vizinhoId] } } })
   await prisma.tenants.deleteMany({ where: { id: { in: [tenantId, vizinhoId] } } })
 })
@@ -258,5 +260,82 @@ describe('leitura da ignicao', () => {
       deviceTime: '2026-08-27T12:06:43.000+00:00',
     }
     expect(ignicaoDaPosicao(real)).toBe(1)
+  })
+})
+
+/**
+ * O HISTORICO DE ROTA, que ate 18/09/2026 nunca foi escrito.
+ *
+ * `position_history` existia no schema, a tela de Historico consultava, a
+ * retencao sabia apagar dela e a LGPD a listava como dado pessoal — e a tabela
+ * tinha ZERO linhas em producao, porque nada escrevia. A tela nunca teve como
+ * parecer errada: ela sempre respondeu "nenhum ponto no periodo".
+ */
+describe('historico de rota', () => {
+  const historico = (veiculo: bigint) =>
+    prisma.position_history.findMany({
+      where: { vehicle_id: veiculo }, orderBy: { data_hora: 'asc' },
+    })
+
+  it('cada posicao sincronizada vira um ponto do trajeto', async () => {
+    await gravarPosicoes([posicao(900001), posicao(900002)], tenantId)
+
+    const pontos = await historico(veiculoA)
+    expect(pontos.length, 'a posicao nao virou ponto do historico').toBe(1)
+    expect(Number(pontos[0]!.latitude)).toBeCloseTo(-22.13, 4)
+    expect((await historico(veiculoB)).length).toBe(1)
+  })
+
+  /**
+   * O TRAJETO SAO TODAS AS POSICOES, e nao a ultima de cada veiculo.
+   *
+   * `last_positions` recebe uma por veiculo porque e um retrato. Guardar so a
+   * ultima aqui transformaria a rota numa reta entre dois pontos distantes —
+   * exatamente o que o operador abre a tela para NAO ver.
+   */
+  it('guarda todos os momentos da leva, nao so o ultimo', async () => {
+    await gravarPosicoes([
+      posicao(900001, { deviceTime: '2026-08-19T12:00:00Z', latitude: -22.10 }),
+      posicao(900001, { deviceTime: '2026-08-19T12:05:00Z', latitude: -22.11 }),
+      posicao(900001, { deviceTime: '2026-08-19T12:10:00Z', latitude: -22.12 }),
+    ], tenantId)
+
+    const pontos = await historico(veiculoA)
+    expect(pontos.length, 'o trajeto perdeu pontos pelo caminho').toBe(3)
+    expect(Number(pontos[0]!.latitude)).toBeCloseTo(-22.10, 4)
+    expect(Number(pontos[2]!.latitude)).toBeCloseTo(-22.12, 4)
+  })
+
+  /**
+   * O JOB RODA A CADA 120s, E O CARRO PARADO DEVOLVE A MESMA POSICAO.
+   *
+   * Sem a unicidade (empresa, veiculo, momento), um veiculo parado gravaria a
+   * mesma linha 30 vezes por hora e o historico viraria uma pilha de
+   * repeticoes — com a retencao apagando trajeto de verdade para dar lugar a
+   * elas.
+   */
+  it('sincronizar de novo NAO repete o mesmo ponto', async () => {
+    await gravarPosicoes([posicao(900001)], tenantId)
+    await gravarPosicoes([posicao(900001)], tenantId)
+    await gravarPosicoes([posicao(900001)], tenantId)
+
+    expect((await historico(veiculoA)).length, 'o carro parado duplicou o historico').toBe(1)
+  })
+
+  /**
+   * Repetido DENTRO da mesma leva tambem precisa ser tratado: no PostgreSQL um
+   * `ON CONFLICT` nao pode atingir a mesma linha duas vezes no mesmo comando, e
+   * o INSERT inteiro falharia — a leva toda se perderia, e so no PostgreSQL.
+   */
+  it('aguenta a mesma posicao repetida dentro de uma leva', async () => {
+    await gravarPosicoes([posicao(900001), posicao(900001), posicao(900001)], tenantId)
+
+    expect((await historico(veiculoA)).length).toBe(1)
+  })
+
+  it('o veiculo de outra empresa nao entra neste historico', async () => {
+    await gravarPosicoes([posicao(900001)], tenantId)
+
+    expect((await historico(veiculoVizinho)).length).toBe(0)
   })
 })

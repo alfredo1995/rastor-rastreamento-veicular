@@ -1634,7 +1634,11 @@ model position_history {
   endereco    String?   @db.VarChar(255)
   data_hora   DateTime
 
-  @@index([tenant_id, vehicle_id, data_hora])
+  /// UNICO, e nao so indice: a sincronizacao roda a cada 120s e a plataforma
+  /// devolve a MESMA posicao enquanto o veiculo nao se move. Sem a restricao,
+  /// um carro parado gravaria a mesma linha 30 vezes por hora e o historico
+  /// de rota viraria uma pilha de repeticoes. Ver `sync.posicao.ts`.
+  @@unique([tenant_id, vehicle_id, data_hora])
   @@index([data_hora])
   @@map("position_history")
 }

@@ -80,14 +80,34 @@ function montarWhere(tenantId: number, p: Filtros, ignorar?: CampoFacetado): Pri
       { cidade: contem(p.search) },
     ]
   }
-  if (p.status) where.status = p.status
+  const foraDaListagem: Prisma.clientsWhereInput[] = []
+
+  if (p.status) {
+    where.status = p.status
+  } else {
+    // O EXCLUIDO SAI DA LISTAGEM PADRAO.
+    //
+    // Excluir cliente e baixa logica (`status = 'excluido'`, ver `remove`): a
+    // linha fica, porque fatura, veiculo e ordem de servico apontam para ela e
+    // apagar de verdade levaria o historico junto. So que a listagem nao
+    // filtrava, entao quem clicava em Excluir via o cliente continuar ali — e
+    // a edicao dele responde 403. A conclusao obvia de quem usa e que o botao
+    // nao funcionou, e a segunda tentativa tambem "falha".
+    //
+    // Sai so quando NAO ha filtro explicito de status: o cartao "Excluidos"
+    // manda `status=excluido` e continua levando a eles, que e como se
+    // consulta o que foi excluido.
+    foraDaListagem.push({ status: 'excluido' })
+  }
 
   if (p.tipo_cadastro) {
     where.tipo_cadastro = p.tipo_cadastro
   } else {
     // Sem filtro explicito de tipo: exclui ficticios da listagem padrao
-    where.NOT = [{ tipo_cadastro: 'ficticio' }]
+    foraDaListagem.push({ tipo_cadastro: 'ficticio' })
   }
+
+  if (foraDaListagem.length > 0) where.NOT = foraDaListagem
 
   // Enum: a chave e o proprio valor do banco. O grupo dos sem valor pega o
   // nulo e o texto vazio, que convivem na mesma coluna.
