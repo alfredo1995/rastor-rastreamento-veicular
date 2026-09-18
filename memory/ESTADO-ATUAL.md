@@ -25,6 +25,19 @@ Atualizado em: 18/09/2026
 
 ## O que mudou em 18/09
 
+- **A automacao foi LIGADA em producao** para a primeira empresa funcionar
+  sozinha: faturas recorrentes (06:00), emissao de cobranca (07:30), regua
+  (09:00) e sync de posicoes/eventos. `sync-cadastros` ficou DESLIGADO — e o
+  unico que escreve por cima do cadastro. Copia do `.env` anterior em
+  `/opt/rastor/.env.antes-workers-18-09`; imagem `rastor-api:antes-workers`.
+- **A empresa nova nasce com regua LIGADA e modelo de contrato**
+  (`modules/tenants/padroes-da-empresa.ts`). Antes nascia muda: nada a gerar em
+  Contratos, nenhum aviso ao inadimplente, porque os padroes so existiam em
+  seeds rodados a mao.
+- **`.env` mudado nao chega ao processo sem RECRIAR a api** (`up -d api`): o
+  Compose injeta variavel por variavel. Conferir sempre pelo log do agendador
+  (`job registrado`, campo `ligado`), nunca pelo `.env`.
+
 - **O CI voltou a rodar, e fechou VERDE** — o primeiro desde 26/08/2026, com
   2349 testes executados. Ate aqui o X vermelho vinha do Lint, que morre ANTES
   dos Testes: a suite inteira nao rodava havia tres semanas.

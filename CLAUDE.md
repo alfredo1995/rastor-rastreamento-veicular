@@ -180,20 +180,28 @@ hospedagem cPanel separada (rastor.com.br). Ver `site/README.md`.
 **Jobs (agendador dentro do processo da API, `src/workers/agendador.ts`, sem lock
 distribuido — nao escalar a API para 2+ replicas):**
 
-| job | variavel | default no codigo | producao (levantamento 16/09/2026, nao verificavel no codigo) |
+| job | variavel | default no codigo | producao (lido do agendador em 18/09/2026, nao verificavel no codigo) |
 |---|---|---|---|
-| fila-whatsapp | `WORKER_FILA_WHATSAPP` | ligado, 30s | desligado |
-| sync-posicoes | `WORKER_SYNC_POSICOES` | ligado, 120s | desligado |
-| sync-eventos | `WORKER_SYNC_EVENTOS` | ligado, 900s | desligado |
+| fila-whatsapp | `WORKER_FILA_WHATSAPP` | ligado, 30s | **ligado** |
+| sync-posicoes | `WORKER_SYNC_POSICOES` | ligado, 120s | **ligado** |
+| sync-eventos | `WORKER_SYNC_EVENTOS` | ligado, 900s | **ligado** |
 | fila-plataforma | `WORKER_FILA_PLATAFORMA` | ligado, 120s | **ligado** |
 | vigia (checagens de invariantes -> Telegram + e-mail) | `WORKER_VIGIA` | ligado, 600s | **ligado** |
-| sync-cadastros | `WORKER_SYNC_CADASTROS` | desligado, 04:00 | desligado |
+| sync-cadastros | `WORKER_SYNC_CADASTROS` | desligado, 04:00 | desligado (o unico que SOBRESCREVE cadastro) |
 | conferir-cobrancas | `WORKER_CONFERIR_COBRANCAS` | ligado, 07:00 | **ligado** |
-| emitir-cobrancas | `FATURAS_EMITEM_COBRANCA` | desligado, 07:30 | desligado |
+| emitir-cobrancas | `FATURAS_EMITEM_COBRANCA` | desligado, 07:30 | **ligado** |
 | ipca (IBGE) | `WORKER_IPCA` | ligado, 08:00 | **ligado** |
-| regua-cobranca | `WORKER_REGUA_COBRANCA` | desligado, 09:00 | desligado |
-| faturas-recorrentes | `WORKER_FATURAS_RECORRENTES` | desligado, 06:00 | desligado |
+| regua-cobranca | `WORKER_REGUA_COBRANCA` | desligado, 09:00 | **ligado** |
+| faturas-recorrentes | `WORKER_FATURAS_RECORRENTES` | desligado, 06:00 | **ligado** |
 | retencao-de-dados | `WORKER_RETENCAO` | ligado, 03:00 | **ligado** |
+
+**Em 18/09/2026 a automacao foi LIGADA em producao**, para que a primeira
+empresa cadastrada funcione sozinha: faturas recorrentes, emissao de cobranca,
+regua, e sincronizacao de posicoes e eventos. So `sync-cadastros` ficou de
+fora, por ser o unico que escreve por cima do cadastro do RASTOR. Conferido no
+log do agendador (`job registrado`, campo `ligado`), e nao no `.env`: o Compose
+injeta variavel por variavel, entao `.env` mudado sem **recriar** a api nao
+chega ao processo. Copia do `.env` anterior: `/opt/rastor/.env.antes-workers-18-09`.
 
 Cron do HOST (`scripts/cron.d-rastor` -> `/etc/cron.d/rastor`, instalado a mao):
 backup `15 3 * * *`, teste de restauracao `40 3 * * 0`, `vigia.sh` a cada 5 min.
