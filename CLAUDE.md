@@ -51,23 +51,32 @@ rastreador→veiculo) e problema do RASTOR: a plataforma nunca soube dele.
 
 ### Onde esta hoje
 
-Producao em **painel.rastor.com.br**, com cinco empresas (dado de producao,
-levantado em 28/08/2026 — nao verificavel no codigo; contagens envelhecem):
+Producao em **painel.rastor.com.br**, com tres empresas (dado de producao,
+conferido em 18/09/2026 — nao verificavel no codigo; contagens envelhecem):
 
-| Tenant | Empresa | Modo | Escala |
+| Tenant | Empresa | Ambiente | Escala |
 |---|---|---|---|
-| 1 | RASTOR Demo | manual | vazia — serve de sandbox |
-| 2 | COMERCIAL J PERES / **APOLLOSAT** | api / trackmax | 403 veiculos, 110 clientes |
-| 3 | Rastreia Sul | manual | teste — 3 clientes, 6 placas |
-| 4 | Guardiao | manual | teste — 8 clientes, 18 placas |
-| 5 | Frota Segura | manual | teste — 12 clientes, 60 placas |
+| 1 | RASTOR Demo | sandbox | vazia — serve de sandbox |
+| 2 | COMERCIAL J PERES / **APOLLOSAT** | producao | **vazia hoje** (0 clientes, 0 veiculos) |
+| 61 | REST LTDA | producao | vazia |
 
-As tres ultimas nasceram em 28/08/2026 para exercitar o **onboarding**, que nunca
-tinha sido percorrido: ate entao o sistema so conhecia duas empresas, uma do seed
-e outra vinda de migracao. Elas tambem sao a unica prova pratica de que os indices
-unicos sao POR EMPRESA — a placa `AFC2J64` existe em duas delas ao mesmo tempo, e
-isso e correto (ver v6.8.20). O isolamento foi conferido: o admin de uma recebe
-**404** ao tentar ler ou editar cliente e veiculo de outra.
+**O que mudou em 18/09/2026, e por que a tabela encolheu:** as empresas 3
+(Rastreia Sul), 4 (Guardiao), 5 (Frota Segura) e 62 (Alfredo Tester) foram
+APAGADAS a pedido do dono, com tudo que pertencia a elas — clientes, veiculos,
+30 faturas, 2 pagamentos e as ordens de servico. Backup imediatamente antes:
+`rastor-pg-20260918-083915.sql.gz`, com copia cifrada fora da VPS.
+
+Some com elas o que essas empresas provavam: as tres primeiras eram a unica
+prova pratica de que os indices unicos sao POR EMPRESA (a placa `AFC2J64`
+existia em duas ao mesmo tempo, e isso era correto — ver v6.8.20), e a 62 era
+onde Cora e Efi foram homologadas, com as unicas cobrancas reais do sistema.
+Quem precisar exercitar onboarding de novo usa
+`backend-node/scripts/criar-empresas-de-teste.mjs`.
+
+A empresa 2 aparecia aqui como "403 veiculos, 110 clientes" desde 28/08. Nao e
+mais verdade: hoje ela esta vazia. **Confira antes de concluir qualquer coisa
+a partir de numeros deste arquivo** — a conferencia leva um comando
+(`SELECT COUNT(*) ... GROUP BY tenant_id`) e ja evitou conclusao errada antes.
 
 **Confira em qual empresa a sessao esta antes de julgar qualquer tela.** Isso ja
 custou uma conclusao errada: a tela de Integracoes mostrando "manual" estava
