@@ -67,8 +67,22 @@ async function veiculoMontado(): Promise<number> {
     where: { tenant_id: tid, vehicle_id: veiculo.id, status: 'ativo' }, select: { id: true },
   })
   if (!jaMontado) {
-    const device = await prisma.devices.findFirst({ where: { tenant_id: tid }, select: { id: true } })
-    if (!device) throw new Error('semente sem rastreador para a empresa de teste')
+    // UM RASTREADOR LIVRE, e nao o primeiro da semente.
+    //
+    // Desde `repetiveis/09-uma-montagem-ativa.sql` o banco so admite uma
+    // montagem ATIVA por rastreador. A guarda acima olhava so o VEICULO, e o
+    // primeiro rastreador da empresa costuma ja estar em campo em outro: o
+    // INSERT morria em `Unique constraint failed on (tenant_id, device_id)` e
+    // derrubava os 25 casos deste arquivo. Procurar um aparelho fora de uso e
+    // o que uma instalacao de verdade faz — sai do estoque, nao de outro carro.
+    const ocupados = await prisma.device_assignments.findMany({
+      where: { tenant_id: tid, status: 'ativo' }, select: { device_id: true },
+    })
+    const device = await prisma.devices.findFirst({
+      where: { tenant_id: tid, id: { notIn: ocupados.map((o) => o.device_id) } },
+      select: { id: true },
+    })
+    if (!device) throw new Error('semente sem rastreador LIVRE para a empresa de teste')
     const m = await prisma.device_assignments.create({
       data: {
         tenant_id: tid, device_id: device.id, vehicle_id: veiculo.id,
