@@ -7,15 +7,18 @@
 > endpoints, 81 tabelas, integracoes, jobs, infra): `docs/arquitetura/arquitetura-rastor.json`.
 > Relatorio da conferencia: `docs/VALIDACAO-DOCUMENTACAO-2026-09-16.md`.
 >
-> **Codigo x producao em 17/09/2026:** producao roda o commit `35fdb3d`
-> (publicado 17/09 12:27; o Git ja tem commits depois dele), que inclui as correcoes
-> de 16/09 (webhook do bot por empresa com token, token nos eventos `INVOICE_*`
-> do Asaas, isolamento multi-tenant, backup externo cifrado) e as da Efi de
-> 17/09 (QR Code do PIX em SVG, baixa pelo aviso de pagamento). Em 16/09 a
-> producao ficou atras do Git (`349b3ad`) — por isso, antes de afirmar que algo
-> "ja esta no ar", confira `codigo.commit` em
-> `https://painel.rastor.com.br/api/health`. Relatorios:
-> `docs/REVISAO-ALTERACOES-2026-09-16.md`, `docs/SEGURANCA-MULTITENANT-2026-09-16.md`.
+> **Codigo x producao:** as secoes abaixo descrevem o CODIGO da pasta de
+> trabalho, que pode estar a frente do que esta no ar. **Antes de afirmar que
+> algo "ja esta no ar", confira `codigo.commit` em
+> `https://painel.rastor.com.br/api/health`** e compare com o `git log` — hash
+> anotado aqui envelhece no deploy seguinte, e este paragrafo mesmo passou um
+> dia inteiro dizendo que producao seguia no `349b3ad` depois que ela ja tinha
+> avancado. O health nao envelhece. Em 17/09/2026 ele confirmou EM PRODUCAO as
+> correcoes de 16/09 (webhook do bot por empresa com token, token nos eventos
+> `INVOICE_*` do Asaas, isolamento multi-tenant, backup externo cifrado) e as
+> da Efi de 17/09 (QR Code do PIX em SVG, baixa pelo aviso de pagamento).
+> Relatorios: `docs/REVISAO-ALTERACOES-2026-09-16.md`,
+> `docs/SEGURANCA-MULTITENANT-2026-09-16.md`.
 
 ## O que e este sistema
 
