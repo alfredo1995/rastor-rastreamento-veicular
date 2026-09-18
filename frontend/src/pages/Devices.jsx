@@ -180,10 +180,15 @@ export default function Devices() {
     // grava nem filtra e NAO oferecia `instalado`, que e o de todos os 403
     // rastreadores do parque. Editar um deles abria o status em branco.
     { key: 'status', label: 'Status', type: 'select', options: opcoesDeStatus(STATUS_FILTERS_DEVICES) },
-    { key: 'com_chip', label: 'Com Chip', type: 'select', options: [
-      { value: '0', label: 'Não' },
-      { value: '1', label: 'Sim' },
-    ]},
+    // "Com Chip" saiu do FORMULÁRIO em 18/09/2026 — continua na listagem.
+    //
+    // Quem sabe se o aparelho tem chip é `chips.device_id`, com único no banco.
+    // Editar aqui era uma segunda fonte da verdade escrita à mão: dava para
+    // marcar "Sim" num rastreador sem chip nenhum. O backend deixou de aceitar
+    // o campo; deixá-lo na tela faria o valor voltar ao anterior ao salvar,
+    // que é pior do que não oferecer.
+    //
+    // Para vincular ou desvincular, a tela é a de Chips.
     { key: 'contingencia', label: 'Contingência', placeholder: 'Informação de contingência' },
     { key: 'valor', label: 'Valor', type: 'number' },
     { key: 'lote', label: 'Lote' },

@@ -559,6 +559,78 @@ function mensagemDeAssinatura(contract: Record<string, unknown>, signUrl: string
   )
 }
 
+/**
+ * CANCELAR UM CONTRATO ENVIADO.
+ *
+ * O contrato so tinha caminho de ida. Gerado e enviado, ficava `pendente` para
+ * sempre, e o link de assinatura seguia VIVO: negocio perdido, cliente que
+ * desistiu, contrato enviado por engano ou com o valor errado — em todos, quem
+ * tivesse o token ainda podia assinar, e a assinatura valeria. O unico
+ * encerramento existente era a expiracao, que depende do relogio e nao de uma
+ * decisao.
+ *
+ * A metade que LE ja estava pronta: `GET /contracts/sign/:token` responde 410
+ * "Este contrato foi cancelado" desde sempre. Faltava quem gravasse o status —
+ * o `DELETE /contracts/:id` deste arquivo apaga MODELO, nao contrato.
+ *
+ * ─── Por que so `pendente`, e condicional no banco ───────────────────
+ *
+ * Contrato ASSINADO nao se cancela por aqui: a assinatura e um fato, com IP,
+ * momento e impressao conferivel na pagina publica. Desfazer isso e distrato,
+ * que e outro documento — e apagaria a prova que a conferencia publica
+ * promete. `updateMany` com o status na clausula resolve a corrida entre
+ * cancelar e assinar no mesmo instante: quem chegar segundo nao muda nada, e
+ * `count === 0` diz isso em voz alta em vez de fingir sucesso.
+ *
+ * So admin, e com motivo, como a reabertura de OS — o motivo vai para a mesma
+ * tabela que a tela de Auditoria le.
+ */
+const cancelarSchema = z.object({
+  motivo: z.string().min(3).max(500),
+})
+
+contractsRouter.post('/contracts/:id/cancelar', requireProfile('admin'), async (req, res, next) => {
+  try {
+    const tenantId = tid(req)
+    const id = BigInt(Number(req.params.id))
+    const { motivo } = cancelarSchema.parse(req.body ?? {})
+
+    const contrato = await prisma.contracts.findFirst({
+      where: { id, tenant_id: BigInt(tenantId) },
+      select: { id: true, status: true },
+    })
+    if (!contrato) throw errors.notFound('Contrato nao encontrado.')
+    if (contrato.status === 'assinado') {
+      throw errors.unprocessable('Contrato assinado nao pode ser cancelado: a assinatura e um fato registrado.')
+    }
+
+    const gravou = await prisma.contracts.updateMany({
+      where: { id, tenant_id: BigInt(tenantId), status: 'pendente' },
+      data: { status: 'cancelado', updated_at: new Date() },
+    })
+    if (gravou.count === 0) {
+      throw errors.unprocessable(`Contrato ${contrato.status}: so contrato pendente pode ser cancelado.`)
+    }
+
+    // `POST` nao passa pelo middleware `registrarMotivoDaAcao`, que so trata
+    // PUT e DELETE — por isso o motivo e gravado aqui, a mao.
+    await prisma.motivos_de_acao.create({
+      data: {
+        tenant_id: BigInt(tenantId),
+        usuario_id: req.auth?.userId ? BigInt(req.auth.userId) : null,
+        entidade: 'contracts',
+        registro_id: String(Number(req.params.id)),
+        acao: 'cancelar',
+        motivo_tipo: 'cancelamento_de_contrato',
+        motivo_detalhe: motivo.slice(0, 500),
+        created_at: new Date(),
+      },
+    })
+
+    success(res, { id: Number(id), status: 'cancelado' }, 'Contrato cancelado. O link de assinatura deixou de valer.')
+  } catch (e) { next(e) }
+})
+
 // POST /contracts/:id/send-whatsapp
 contractsRouter.post('/contracts/:id/send-whatsapp', async (req, res, next) => {
   try {

@@ -109,6 +109,79 @@ describe('modelos de contrato', () => {
   })
 })
 
+/**
+ * CANCELAR — o contrato so tinha caminho de ida.
+ *
+ * Gerado e enviado, ficava `pendente` para sempre e o link de assinatura
+ * seguia VIVO. Negocio perdido, cliente que desistiu, contrato com o valor
+ * errado: quem tivesse o token ainda assinava, e a assinatura valia. O unico
+ * encerramento era a expiracao, que depende do relogio e nao de uma decisao.
+ *
+ * A metade que LE ja existia: a rota publica respondia 410 para `cancelado`.
+ * Faltava quem gravasse o status.
+ */
+describe('cancelamento de contrato', () => {
+  it('cancela o pendente e derruba o link de assinatura', async () => {
+    const { id, token } = await gerarContrato()
+
+    const r = await api.post(`/api/contracts/${id}/cancelar`, { motivo: 'cliente desistiu do negocio' })
+    expect(r.status, r.texto).toBe(200)
+
+    const c = await prisma.contracts.findUnique({ where: { id: BigInt(id) } })
+    expect(c!.status).toBe('cancelado')
+
+    await limparRateLimitPublico()
+    const publico = await api.get(`/api/contracts/sign/${token}`, { token: null })
+    expect(publico.status, 'o link continuou aceitando assinatura apos o cancelamento').toBe(410)
+  })
+
+  it('o motivo fica registrado para a Auditoria', async () => {
+    const { id } = await gerarContrato()
+    await api.post(`/api/contracts/${id}/cancelar`, { motivo: 'enviado com o valor errado' })
+
+    const motivo = await prisma.motivos_de_acao.findFirst({
+      where: { entidade: 'contracts', registro_id: String(id), acao: 'cancelar' },
+      select: { motivo_detalhe: true },
+    })
+    expect(motivo, 'cancelou sem deixar o porque').not.toBeNull()
+    expect(motivo!.motivo_detalhe).toContain('valor errado')
+  })
+
+  it('exige motivo', async () => {
+    const { id } = await gerarContrato()
+    const r = await api.post(`/api/contracts/${id}/cancelar`, {})
+    expect(r.status).toBe(422)
+  })
+
+  /**
+   * A assinatura e um FATO, com IP, momento e impressao conferivel na pagina
+   * publica. Desfazer isso e distrato — outro documento —, e apagaria a prova
+   * que a conferencia publica promete.
+   */
+  it('recusa cancelar contrato ja assinado', async () => {
+    const { id, token } = await gerarContrato()
+    await limparRateLimitPublico()
+    const assinou = await api.post(`/api/contracts/sign/${token}`,
+      { nome: 'Fulano de Tal', cpf: '123.456.789-00' },
+      { token: null, ip: `${FAIXA_CONTRATOS}.91` })
+    expect(assinou.status, assinou.texto).toBe(200)
+
+    const r = await api.post(`/api/contracts/${id}/cancelar`, { motivo: 'tentativa indevida' })
+    expect(r.status, 'deixou cancelar um contrato assinado').toBe(422)
+
+    const c = await prisma.contracts.findUnique({ where: { id: BigInt(id) } })
+    expect(c!.status).toBe('assinado')
+  })
+
+  it('cancelar duas vezes nao finge sucesso', async () => {
+    const { id } = await gerarContrato()
+    await api.post(`/api/contracts/${id}/cancelar`, { motivo: 'primeira vez' })
+
+    const r = await api.post(`/api/contracts/${id}/cancelar`, { motivo: 'segunda vez' })
+    expect(r.status).toBe(422)
+  })
+})
+
 describe('geracao de contrato', () => {
   it('gera contrato a partir do modelo, com token forte', async () => {
     const { id, token } = await gerarContrato()

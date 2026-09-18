@@ -30,7 +30,6 @@ const createSchema = z.object({
   fornecedor: z.string().max(100).optional().nullable(),
   data_compra: z.string().optional().nullable(),
   valor: z.coerce.number().nonnegative().optional().nullable(),
-  com_chip: z.union([z.boolean(), z.string(), z.number()]).optional().nullable(),
   contingencia: z.string().max(100).optional().nullable(),
   lote: z.string().max(50).optional().nullable(),
   observacoes: z.string().optional().nullable(),

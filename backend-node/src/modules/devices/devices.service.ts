@@ -12,10 +12,25 @@ import {
 } from '../../core/facetas.js'
 import { exigirChipDoTenant, exigirModeloDeRastreadorVisivel } from '../../core/vinculos.js'
 
+/**
+ * `com_chip` NAO esta aqui, e e de proposito.
+ *
+ * Quem sabe se o aparelho tem chip e `chips.device_id` — com unico no banco
+ * (`uk_chips_device`), um chip por rastreador. `devices.com_chip` e o espelho
+ * disso, mantido por `chips/chips.vinculo.ts` ao vincular e desvincular, e
+ * pela sincronizacao.
+ *
+ * Ate 18/09/2026 ele tambem era EDITAVEL no formulario de rastreadores (havia
+ * um select "Com Chip" na tela). Duas fontes da verdade para o mesmo fato, e
+ * uma delas escrita a mao: dava para marcar "com chip" num aparelho sem chip
+ * nenhum, e desmarcar um que tinha. Quem conferisse estoque pela coluna veria
+ * uma conta que nao fecha com a lista de chips — e as duas telas estariam
+ * "certas", cada uma lendo a sua fonte.
+ */
 const FILLABLE = [
   'imei', 'identificador', 'device_model_id', 'modelo', 'fabricante',
   'tecnologia', 'comodato', 'fornecedor', 'data_compra', 'valor',
-  'com_chip', 'contingencia', 'lote', 'observacoes',
+  'contingencia', 'lote', 'observacoes',
   // Bloco tecnico que a sincronizacao traz da plataforma. Editavel aqui
   // porque a instalacao feita fora da plataforma tambem precisa registrar
   // tecnico, local e data.
@@ -41,7 +56,6 @@ function toBool01(v: unknown): number {
 
 function coerceTypes(data: Record<string, unknown>): void {
   if ('comodato' in data) data.comodato = toBool01(data.comodato)
-  if ('com_chip' in data) data.com_chip = toBool01(data.com_chip)
   if (data.device_model_id && typeof data.device_model_id === 'number') {
     data.device_model_id = BigInt(data.device_model_id)
   }
@@ -252,7 +266,9 @@ export async function create(input: Record<string, unknown>, tenantId: number) {
       ...data,
       imei: data.imei as string,
       comodato: ('comodato' in data ? (data.comodato as number) : 0),
-      com_chip: ('com_chip' in data ? (data.com_chip as number) : 0),
+      // Nasce sem chip: quem marca e o vinculo (`chips.vinculo.ts`), nunca o
+      // formulario. Ver o comentario de FILLABLE.
+      com_chip: 0,
       created_at: new Date(),
       updated_at: new Date(),
     } as Prisma.devicesUncheckedCreateInput,

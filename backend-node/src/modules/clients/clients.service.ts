@@ -252,7 +252,26 @@ async function aplicarPadroesComerciais(
   }
 }
 
-export async function create(input: Record<string, unknown>, tenantId: number, currentUserId: number) {
+/**
+ * O CLIENTE E TUDO QUE NASCE COM ELE, dentro da transacao de QUEM CHAMA.
+ *
+ * Exportada porque ha um segundo caminho que cria cliente: a conversao de lead
+ * (`POST /leads/:id/convert`). Ate 18/09/2026 ela fazia um `clients.create`
+ * proprio, e o que nascia por ali era um cliente PIOR — sem codigo de
+ * indicacao (e a pagina publica `/portal/indique/:code` depende dele), sem a
+ * linha de historico e sem o registro da venda do vendedor que trouxe o
+ * negocio. Dois caminhos que criam a mesma coisa de jeitos diferentes divergem
+ * sempre; o que muda e so quanto tempo leva.
+ *
+ * Recebe a transacao em vez de abrir a propria para que quem converte possa
+ * marcar o lead no MESMO commit — ver a rota de conversao.
+ */
+export async function criarNaTransacao(
+  tx: Prisma.TransactionClient,
+  input: Record<string, unknown>,
+  tenantId: number,
+  currentUserId: number
+) {
   const data = pickFields(input, FILLABLE_FIELDS)
 
   await aplicarPadroesComerciais(data, tenantId)
@@ -268,7 +287,7 @@ export async function create(input: Record<string, unknown>, tenantId: number, c
   // fora, e um formato sequencial tornaria a base varrivel. Ver core/referral-code.ts.
   const referral_code = await gerarCodigoIndicacaoUnico()
 
-  return prisma.$transaction(async (tx) => {
+  {
     const client = await tx.clients.create({
       data: {
         tenant_id: BigInt(tenantId),
@@ -298,7 +317,11 @@ export async function create(input: Record<string, unknown>, tenantId: number, c
     await registrarVenda(tx, tenantId, client.id, data)
 
     return client
-  })
+  }
+}
+
+export async function create(input: Record<string, unknown>, tenantId: number, currentUserId: number) {
+  return prisma.$transaction((tx) => criarNaTransacao(tx, input, tenantId, currentUserId))
 }
 
 /**

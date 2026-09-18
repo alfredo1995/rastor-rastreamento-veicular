@@ -13,6 +13,7 @@ import { requireProfile } from '../../middleware/profile.js'
 import { success, errors } from '../../core/response.js'
 import { mesesAtras } from '../../core/dates.js'
 import { contem } from '../../core/busca.js'
+import { criarNaTransacao as criarClienteNaTransacao } from '../clients/clients.service.js'
 import { motivoDeDocumentoInvalido } from '../../core/documento.js'
 import { exigirUsuarioDoTenant } from '../../core/vinculos.js'
 
@@ -24,6 +25,19 @@ const ORIGEM = z.enum(['site', 'whatsapp', 'indicacao', 'instagram', 'google_ads
 const MOTIVO_PERDA = z.enum(['preco', 'sem_interesse', 'concorrente', 'sem_contato', 'plano_nao_serve', 'outros'])
 
 const ESTAGIOS_VALIDOS = ['novo', 'qualificado', 'proposta', 'negociacao', 'ganho', 'perdido'] as const
+
+/**
+ * Quem esta convertendo — vai para a linha de historico do cliente.
+ *
+ * Recusa em vez de cair para zero: `client_status_history.user_id` nao tem
+ * chave estrangeira, entao um zero entraria calado e o historico passaria a
+ * dizer que a conversao foi feita por um usuario que nao existe. `requireAuth`
+ * sempre preenche isto, entao a recusa e uma rede, nao um caminho.
+ */
+function usuarioAtual(req: { auth?: { userId?: number } }): number {
+  if (!req.auth?.userId) throw errors.forbidden('Usuario nao identificado.')
+  return req.auth.userId
+}
 
 function tid(req: { auth?: { tenantId: number | null } }): number {
   if (!req.auth?.tenantId) throw errors.forbidden('Tenant nao definido.')
@@ -355,39 +369,48 @@ leadsRouter.post('/leads/:id/convert', async (req, res, next) => {
       }
     }
 
-    // Cria cliente com dados do lead
-    const client = await prisma.clients.create({
-      data: {
-        tenant_id: tenantId,
+    // ─── UMA TRANSACAO, E O MESMO CADASTRO DE CLIENTE DE SEMPRE ────────
+    //
+    // Eram duas escritas soltas: criava o cliente, depois marcava o lead. Se a
+    // segunda falhasse, o cliente existia e o lead continuava aberto — e
+    // converter de novo criaria um SEGUNDO cliente para a mesma pessoa, porque
+    // a guarda de "ja convertido" depende justamente do `client_id` que a
+    // escrita perdida gravaria.
+    //
+    // E o cliente nascia PIOR do que pelo cadastro normal: sem codigo de
+    // indicacao (a pagina publica `/portal/indique/:code` depende dele), sem
+    // linha de historico e sem o registro da venda do vendedor que trouxe o
+    // negocio. Agora passa por `clients.service.criarNaTransacao`, que e o
+    // mesmo caminho do cadastro — inclusive os padroes comerciais da empresa.
+    const client = await prisma.$transaction(async (tx) => {
+      const criado = await criarClienteNaTransacao(tx, {
         nome: lead.nome,
-        cpf_cnpj: lead.cpf_cnpj ?? null,
-        telefone: lead.telefone ?? null,
-        whatsapp: lead.whatsapp ?? null,
-        email: lead.email ?? null,
-        endereco: lead.endereco ?? null,
-        cidade: lead.cidade ?? null,
-        estado: lead.estado ?? null,
-        cep: lead.cep ?? null,
-        valor_mensal: lead.valor_estimado ?? null,
-        vendedor_id: lead.vendedor_id ?? null,
-        modelo_contrato: lead.plano ?? null,
-        status: 'ativo',
+        cpf_cnpj: lead.cpf_cnpj ?? undefined,
+        telefone: lead.telefone ?? undefined,
+        whatsapp: lead.whatsapp ?? undefined,
+        email: lead.email ?? undefined,
+        endereco: lead.endereco ?? undefined,
+        cidade: lead.cidade ?? undefined,
+        estado: lead.estado ?? undefined,
+        cep: lead.cep ?? undefined,
+        valor_mensal: lead.valor_estimado ?? undefined,
+        vendedor_id: lead.vendedor_id ?? undefined,
+        modelo_contrato: lead.plano ?? undefined,
         tipo_cadastro: 'completo',
-        created_at: new Date(),
-        updated_at: new Date(),
-      },
-    })
+      }, Number(tenantId), usuarioAtual(req))
 
-    // Atualiza lead pra ganho com client_id
-    await prisma.client_leads.update({
-      where: { id },
-      data: {
-        estagio: 'ganho',
-        status: 'convertido',
-        client_id: client.id,
-        data_conversao: new Date(),
-        updated_at: new Date(),
-      },
+      await tx.client_leads.update({
+        where: { id },
+        data: {
+          estagio: 'ganho',
+          status: 'convertido',
+          client_id: criado.id,
+          data_conversao: new Date(),
+          updated_at: new Date(),
+        },
+      })
+
+      return criado
     })
 
     success(res, { client, lead_id: Number(id), client_id: Number(client.id) }, 'Lead convertido em cliente.', 201)
