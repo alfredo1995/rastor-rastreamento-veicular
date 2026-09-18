@@ -76,9 +76,33 @@ async function criarOrdem(sellerId: bigint | null): Promise<bigint> {
   return o.id
 }
 
+/**
+ * A montagem de cada caso — e o ENCERRAMENTO da anterior.
+ *
+ * Desde `repetiveis/09-uma-montagem-ativa.sql` (17/09/2026) o banco admite uma
+ * unica montagem ATIVA por rastreador e uma por veiculo (indice unico parcial,
+ * `WHERE status = 'ativo'`). Todos os casos deste arquivo dividem o mesmo
+ * veiculo de proposito — a comissao sai do preco da PLACA, e as assercoes
+ * comparam com ele —, entao a partir do segundo caso havia duas ativas no
+ * mesmo veiculo e o banco recusava com
+ * `Unique constraint failed on (tenant_id, device_id)`.
+ *
+ * Encerrar a anterior nao e contorno de teste: e o que acontece de verdade
+ * numa troca de equipamento, e e baixa logica (`status='removido'` +
+ * `data_remocao`), entao a linha antiga continua la, que e o proposito da
+ * tabela. Nenhum caso aqui depende de existir montagem ativa previa: quando
+ * o assunto e troca, o efeito vem por parametro (`EFEITO.HERDA`).
+ */
 async function criarMontagem(): Promise<bigint> {
   const device = await prisma.devices.findFirst({
     where: { tenant_id: BigInt(tenantA) }, select: { id: true },
+  })
+  await prisma.device_assignments.updateMany({
+    where: {
+      tenant_id: BigInt(tenantA), status: 'ativo',
+      OR: [{ vehicle_id: veiculoId }, { device_id: device!.id }],
+    },
+    data: { status: 'removido', data_remocao: new Date(), updated_at: new Date() },
   })
   const m = await prisma.device_assignments.create({
     data: {

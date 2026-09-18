@@ -404,9 +404,36 @@ describe('e-mail do admin ja usado', () => {
  * regra nao testa a porta (v6.8.34).
  */
 describe('cadastro de empresa contrata modulos', () => {
+  /**
+   * O pacote do catalogo — criado aqui quando o banco nao tiver nenhum.
+   *
+   * `catalogo_pacotes` e populado por `seed-precos.mjs`, que NAO roda no CI
+   * (que semeia apenas `seed-base --com-demo`) nem no deploy (passo 5/5, o
+   * mesmo seed-base): em producao ele foi rodado a mao, uma vez. Enquanto a
+   * suite so rodava em maquina cujo banco ja tinha o catalogo, a dependencia
+   * passou despercebida — no CI o `findFirst` volta `null` e dois casos
+   * morriam em "a suite precisa de um pacote de nfe no catalogo".
+   *
+   * Criar o proprio fixture e o que o resto da suite faz; nenhum outro teste
+   * depende de seed opcional. `referencia` e unica, entao o upsert deixa isto
+   * idempotente entre execucoes no mesmo banco.
+   */
   async function pacoteDe(modulo: string) {
-    const p = await prisma.catalogo_pacotes.findFirst({ where: { modulo, status: 'ativo' } })
-    return p ? Number(p.id) : null
+    const existente = await prisma.catalogo_pacotes.findFirst({
+      where: { modulo, status: 'ativo' },
+    })
+    if (existente) return Number(existente.id)
+
+    const criado = await prisma.catalogo_pacotes.upsert({
+      where: { referencia: `teste:catalogo:${modulo}` },
+      update: { status: 'ativo' },
+      create: {
+        modulo, nome: `Pacote de ${modulo} (suite)`, franquia: 30,
+        status: 'ativo', referencia: `teste:catalogo:${modulo}`,
+        created_at: new Date(), updated_at: new Date(),
+      },
+    })
+    return Number(criado.id)
   }
 
   async function cadastrar(modulos: unknown[] | undefined, marca: string) {
