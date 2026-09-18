@@ -406,26 +406,22 @@ super_admin redefine pela tela de Usuarios. O que este arquivo guarda e QUAIS
 contas existem e a que empresa cada uma pertence — isso nao vaza nada e e o que
 realmente se procura ao abrir esta secao.
 
-### Empresas de teste (criadas em 28/08/2026)
+### Empresas de teste (criadas em 28/08/2026, APAGADAS em 18/09/2026)
 
-Tres empresas ficticias, criadas pelo cadastro de verdade
-(`backend-node/scripts/criar-empresas-de-teste.mjs`) para exercitar o ONBOARDING — o caminho
-que uma empresa nova percorre no primeiro dia, e que nunca tinha sido percorrido
-em toda a historia do sistema: ate entao existiam DUAS empresas, uma do seed e
-outra vinda de migracao.
+Tres empresas ficticias — 3 (Rastreia Sul), 4 (Guardiao) e 5 (Frota Segura) —
+criadas pelo cadastro de verdade (`backend-node/scripts/criar-empresas-de-teste.mjs`)
+para exercitar o ONBOARDING, o caminho que uma empresa nova percorre no primeiro
+dia e que nunca tinha sido percorrido: ate entao existiam DUAS empresas, uma do
+seed e outra vinda de migracao.
 
-| empresa | porte | admin | senha |
-|---|---|---|---|
-| 3 · Rastreia Sul | 3 clientes, 6 placas | admin@rastreiasul.com.br | ver o script de criacao |
-| 4 · Guardiao | 8 clientes, 18 placas | admin@guardiaorastreamento.com.br | ver o script de criacao |
-| 5 · Frota Segura | 12 clientes, 60 placas | admin@frotasegura.com.br | ver o script de criacao |
+**Nao existem mais**: foram apagadas em 18/09/2026, junto com a 62, a pedido do
+dono (ver a tabela de empresas no topo deste arquivo). Portes diferentes eram
+decisao — tres copias do mesmo tamanho exercitariam a mesma tela tres vezes —, e
+o script continua la para quem precisar refazer o percurso.
 
-A senha em texto puro foi retirada desta tabela em 16/09/2026: este arquivo e
-carregado em toda sessao e o repositorio e publicado no GitHub, e as tres contas
-entram no painel de PRODUCAO. Ela continua no script de criacao e no historico
-do git — se essas empresas forem mantidas, **troque a senha** delas.
-Portes diferentes sao decisao — tres copias do mesmo tamanho
-exercitariam a mesma tela tres vezes.
+Se elas forem recriadas, **troque a senha**: a que o script usa esta no historico
+do git, e as contas entram no painel de PRODUCAO.
+
 - **Tenant Demo:** RASTOR Demo (CNPJ: 00.000.000/0001-00)
 
 ## Convencoes de Codigo
