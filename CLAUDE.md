@@ -147,7 +147,7 @@ prejuizo concreto que a linha esta impedindo.
 - Mesma API (`https://painel.rastor.com.br/api`, em `app.json > extra.apiBaseUrl`) e JWT do web
 - Bundle id / package `com.trackmax.rastor`, versao 1.0.0
 - Telas: 6 proprias em `mobile/src/screens/` (Login, Dashboard, Reports, Fechamentos,
-  InstallerHome, InstallerOSDetail), 26 listagens `<ListScreen>` em `screens/listings.tsx`
+  InstallerHome, InstallerOSDetail), 25 listagens `<ListScreen>` em `screens/listings.tsx`
   e 10 placeholders em `screens/placeholders.tsx`
 - Defasado em relacao ao web (mapa de 16/09/2026: faltam ~20 modulos, sem refresh de token);
   publicacao adiada — ver `mobile/PUBLICACAO.md`

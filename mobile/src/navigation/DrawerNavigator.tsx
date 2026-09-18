@@ -31,7 +31,6 @@ import {
   DevicesScreen, ChipsScreen, VehicleAssemblyScreen,
   DeviceModelsScreen, FornecedoresScreen, ApnsScreen,
   OperadorasScreen, PacotesMbScreen, TecnologiasScreen,
-  GeofencesScreen,
   ServiceOrdersScreen, InstallationPointsScreen,
   InvoicesScreen, ExpensesScreen,
   SmsScreen,
@@ -86,7 +85,6 @@ const tenantSections: Section[] = [
   {
     title: 'Rastreamento', color: colors.blue, items: [
       { route: 'Tracking', label: 'Mapa / Posicoes', letter: 'MP', color: colors.blue, component: TrackingScreen },
-      { route: 'Geofences', label: 'Geocercas', letter: 'GC', color: colors.orange, component: GeofencesScreen },
       { route: 'Sync', label: 'Sincronizacao', letter: 'SY', color: colors.cyan, component: SyncScreen },
     ],
   },

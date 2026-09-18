@@ -23,7 +23,6 @@ import {
   listInvoices, Invoice,
   listExpenses, Expense,
   listPlans, Plan,
-  listGeofences, Geofence,
   listContracts, Contract,
   listSupportTickets, SupportTicket,
   listNotifications, Notification,
@@ -268,18 +267,11 @@ export function TecnologiasScreen() {
 // Rastreamento
 // ============================================================
 
-export function GeofencesScreen() {
-  return (
-    <ListScreen<Geofence>
-      title="Geocercas"
-      fetcher={listGeofences}
-      mapItem={(g) => ({
-        id: g.id, title: g.nome ?? '-', subtitle: g.tipo ?? '',
-        avatarLetter: 'GC', avatarColor: colors.orange, status: g.status,
-      })}
-    />
-  );
-}
+// GEOCERCAS saiu em 18/09/2026, junto com a tela do web.
+//
+// Quem dispara o alerta e a plataforma (TrackMax/Traccar), que mantem os
+// proprios vinculos aparelho -> cerca; o cadastro do RASTOR nunca chegava ate
+// la. Listar cercas aqui mostraria um cadastro que nao vigia nada.
 
 // ============================================================
 // Operacional

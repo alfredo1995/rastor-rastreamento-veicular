@@ -247,7 +247,6 @@ export type Plan = WithId & {
   periodicidade?: string; tempo_contrato?: number;
 };
 
-export type Geofence = WithId & { nome?: string; tipo?: string; status?: string };
 export type Contract = WithId & { titulo?: string; tipo?: string; status?: string };
 export type SupportTicket = WithId & { assunto?: string; prioridade?: string; status?: string; client_nome?: string };
 export type Notification = WithId & { titulo?: string; mensagem?: string; canal?: string; lida?: boolean; created_at?: string };
@@ -287,7 +286,6 @@ export const listInvoices = createListResource<Invoice>('/invoices');
 export const listExpenses = createListResource<Expense>('/expenses');
 export const listPlans = createListResource<Plan>('/plans');
 
-export const listGeofences = createListResource<Geofence>('/geofences');
 export const listContracts = createListResource<Contract>('/contracts');
 export const listSupportTickets = createListResource<SupportTicket>('/support-tickets');
 export const listNotifications = createListResource<Notification>('/notifications');
