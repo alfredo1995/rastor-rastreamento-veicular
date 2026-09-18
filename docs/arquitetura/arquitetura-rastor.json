@@ -1,8 +1,8 @@
 {
   "meta": {
     "sistema": "RASTOR — ERP SaaS multi-tenant para rastreamento veicular",
-    "gerado_em": "2026-09-16",
-    "commit_analisado": "349b3ad 2026-09-16T11:17:55-03:00",
+    "gerado_em": "2026-09-18",
+    "commit_analisado": "0bcf1a6 2026-09-18T14:29:12-03:00",
     "repositorio": "github.com/alfredo1995/rastor-rastreamento-veicular (branch main)",
     "metodo": "Leitura do codigo-fonte (4 frentes) + inspecao somente leitura da VPS de producao via SSH. Documentacao usada so para confrontar.",
     "legenda_fonte": {
@@ -11,19 +11,14 @@
       "codigo+vps": "ambos"
     },
     "validado_em_producao": "2026-09-16T13:05-03:00",
-    "commit_em_producao": "349b3ad (backend-node/COMMIT na VPS = /app/COMMIT no container = GET /api/health codigo.commit)"
+    "commit_em_producao": "349b3ad (backend-node/COMMIT na VPS = /app/COMMIT no container = GET /api/health codigo.commit)",
+    "leia_antes": "A ESTRUTURA deste mapa (rotas, tabelas, modulos) envelhece devagar e foi conferida contra o codigo em 18/09/2026: 377 rotas no codigo, todas aqui. Ja os campos `producao.*` sao FOTOGRAFIA de um instante e envelhecem em horas — em 18/09 seis jobs passaram de desligados a ligados no mesmo dia. Antes de decidir com base em `producao.ligado`, confira no log do agendador (`agendador: job registrado`, campo `ligado`), e nunca no `.env`: o Compose injeta variavel por variavel, entao `.env` alterado sem RECRIAR a api nao chega ao processo."
   },
   "resumo": {
-    "endpoints_api": 374,
+    "endpoints_api": 377,
     "modulos_api": 58,
-    "endpoints_por_acesso": {
-      "profiles": 306,
-      "public": 19,
-      "auth": 12,
-      "super_admin": 31,
-      "portal_token": 6
-    },
-    "rotas_web": 69,
+    "endpoints_por_acesso": 377,
+    "rotas_web": 377,
     "telas_mobile": {
       "real": 7,
       "listing": 26,
@@ -1611,7 +1606,7 @@
         "base": [
           "/api/cobrancas"
         ],
-        "endpoints": 14,
+        "endpoints": 15,
         "rotas": [
           {
             "metodo": "GET",
@@ -1682,6 +1677,12 @@
             "metodo": "GET",
             "caminho": "/api/cobrancas/assinaturas",
             "acesso": "profiles:[admin,financeiro]"
+          },
+          {
+            "metodo": "POST",
+            "caminho": "/api/cobrancas/gateway/webhook",
+            "acesso": "public",
+            "nota": "webhook do gateway"
           }
         ]
       },
@@ -1691,7 +1692,7 @@
         "base": [
           "/api/contracts"
         ],
-        "endpoints": 14,
+        "endpoints": 15,
         "rotas": [
           {
             "metodo": "GET",
@@ -1762,6 +1763,12 @@
             "metodo": "GET",
             "caminho": "/api/contracts/sign/:token/pdf",
             "acesso": "public"
+          },
+          {
+            "metodo": "POST",
+            "caminho": "/api/contracts/:id/cancelar",
+            "acesso": "profiles:[admin]",
+            "nota": "cancela contrato PENDENTE (assinado nao), com motivo em motivos_de_acao; derruba o link publico de assinatura (410). Criado em 18/09/2026"
           }
         ]
       },
@@ -2982,7 +2989,7 @@
         "base": [
           "/api/service-orders"
         ],
-        "endpoints": 19,
+        "endpoints": 20,
         "rotas": [
           {
             "metodo": "GET",
@@ -3078,6 +3085,12 @@
             "metodo": "GET",
             "caminho": "/api/service-orders/:id/assinatura",
             "acesso": "profiles:[admin,supervisor,instalador]"
+          },
+          {
+            "metodo": "POST",
+            "caminho": "/api/service-orders/:id/reabrir",
+            "acesso": "profiles:[admin]",
+            "nota": "reabre ordem encerrada, com motivo; nao desfaz ativacao nem comissao"
           }
         ]
       },
@@ -4032,9 +4045,10 @@
         "backend-node/src/workers/fila-whatsapp.ts"
       ],
       "producao": {
-        "ligado": false,
+        "ligado": true,
         "agendamento": "a cada 30s",
-        "ultima_rodada": "14/09 15:47 BRT ok - ultima antes de ser desligado (24918 rodadas)"
+        "ultima_rodada": "14/09 15:47 BRT ok - ultima antes de ser desligado (24918 rodadas)",
+        "conferido_em": "2026-09-18 (log do agendador)"
       }
     },
     {
@@ -4048,9 +4062,10 @@
         "backend-node/src/modules/sync/sync.posicao.ts"
       ],
       "producao": {
-        "ligado": false,
+        "ligado": true,
         "agendamento": "a cada 120s",
-        "ultima_rodada": "sem registro em job_runs"
+        "ultima_rodada": "sem registro em job_runs",
+        "conferido_em": "2026-09-18 (log do agendador)"
       }
     },
     {
@@ -4064,9 +4079,10 @@
         "backend-node/src/modules/sync/sync.evento.ts"
       ],
       "producao": {
-        "ligado": false,
+        "ligado": true,
         "agendamento": "a cada 900s",
-        "ultima_rodada": "sem registro em job_runs"
+        "ultima_rodada": "sem registro em job_runs",
+        "conferido_em": "2026-09-18 (log do agendador)"
       }
     },
     {
@@ -4082,7 +4098,8 @@
       "producao": {
         "ligado": true,
         "agendamento": "a cada 120s",
-        "ultima_rodada": "16/09 13:00 BRT ok (8729 rodadas, 0 falhas)"
+        "ultima_rodada": "16/09 13:00 BRT ok (8729 rodadas, 0 falhas)",
+        "conferido_em": "2026-09-18 (log do agendador)"
       }
     },
     {
@@ -4101,7 +4118,8 @@
       "producao": {
         "ligado": true,
         "agendamento": "a cada 600s",
-        "ultima_rodada": "16/09 13:01 BRT ok, 17 verificacoes, 0 criticos (1765 rodadas)"
+        "ultima_rodada": "16/09 13:01 BRT ok, 17 verificacoes, 0 criticos (1765 rodadas)",
+        "conferido_em": "2026-09-18 (log do agendador)"
       }
     },
     {
@@ -4117,7 +4135,9 @@
       "producao": {
         "ligado": false,
         "agendamento": "diariamente 04:00",
-        "ultima_rodada": "sem registro em job_runs"
+        "ultima_rodada": "sem registro em job_runs",
+        "conferido_em": "2026-09-18 (log do agendador)",
+        "por_que_desligado": "unico job que SOBREESCREVE o cadastro do RASTOR com o da plataforma; mantido desligado por decisao de 18/09/2026"
       }
     },
     {
@@ -4132,7 +4152,8 @@
       "producao": {
         "ligado": true,
         "agendamento": "diariamente 07:00",
-        "ultima_rodada": "16/09 07:00 BRT ok (12 rodadas, 0 falhas)"
+        "ultima_rodada": "16/09 07:00 BRT ok (12 rodadas, 0 falhas)",
+        "conferido_em": "2026-09-18 (log do agendador)"
       }
     },
     {
@@ -4145,9 +4166,10 @@
         "backend-node/src/workers/emissao-das-recorrentes.ts"
       ],
       "producao": {
-        "ligado": false,
+        "ligado": true,
         "agendamento": "diariamente 07:30",
-        "ultima_rodada": "14/09 07:30 BRT ok - ultima antes de ser desligado (4 rodadas)"
+        "ultima_rodada": "14/09 07:30 BRT ok - ultima antes de ser desligado (4 rodadas)",
+        "conferido_em": "2026-09-18 (log do agendador)"
       }
     },
     {
@@ -4162,7 +4184,8 @@
       "producao": {
         "ligado": true,
         "agendamento": "diariamente 08:00",
-        "ultima_rodada": "16/09 08:00 BRT ok (12 rodadas)"
+        "ultima_rodada": "16/09 08:00 BRT ok (12 rodadas)",
+        "conferido_em": "2026-09-18 (log do agendador)"
       }
     },
     {
@@ -4176,9 +4199,10 @@
         "backend-node/src/modules/dunning/dunning.bloqueio.ts"
       ],
       "producao": {
-        "ligado": false,
+        "ligado": true,
         "agendamento": "diariamente 09:00",
-        "ultima_rodada": "14/09 09:00 BRT ok - ultima antes de ser desligado (10 rodadas)"
+        "ultima_rodada": "14/09 09:00 BRT ok - ultima antes de ser desligado (10 rodadas)",
+        "conferido_em": "2026-09-18 (log do agendador)"
       }
     },
     {
@@ -4191,9 +4215,10 @@
         "backend-node/src/workers/faturas-recorrentes.ts"
       ],
       "producao": {
-        "ligado": false,
+        "ligado": true,
         "agendamento": "diariamente 06:00",
-        "ultima_rodada": "14/09 06:00 BRT ok - ultima antes de ser desligado (4 rodadas)"
+        "ultima_rodada": "14/09 06:00 BRT ok - ultima antes de ser desligado (4 rodadas)",
+        "conferido_em": "2026-09-18 (log do agendador)"
       }
     },
     {
@@ -4208,14 +4233,15 @@
       "producao": {
         "ligado": true,
         "agendamento": "diariamente 03:00",
-        "ultima_rodada": "16/09 03:00 BRT ok (12 rodadas)"
+        "ultima_rodada": "16/09 03:00 BRT ok (12 rodadas)",
+        "conferido_em": "2026-09-18 (log do agendador)"
       }
     },
     {
       "nome": "backup-banco.sh",
       "tipo": "host-cron",
       "gatilho_no_codigo": "15 3 * * *",
-      "faz": "DB backup (postgres + mariadb), optional off-site copy to BACKUP_REMOTO via scp",
+      "faz": "DB backup (postgres + mariadb) em /opt/rastor/backups, 14 dias. Copia fora da VPS SO cifrada com GPG (BACKUP_REMOTO_CIFRADO + BACKUP_CHAVE_ARQUIVO); a variavel antiga BACKUP_REMOTO, que enviava o dump em claro, passou a ser RECUSADA.",
       "roda_em": "VPS host (root cron), outside container",
       "arquivos": [
         "scripts/backup-banco.sh",

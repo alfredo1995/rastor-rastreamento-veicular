@@ -286,6 +286,178 @@ integrationsRouter.delete('/integrations/:id', async (req, res, next) => {
   } catch (e) { next(e) }
 })
 
+/**
+ * O TESTE DE CONEXAO, UM TIPO POR FUNCAO.
+ *
+ * Isto era um `switch` de 105 linhas dentro do proprio handler, com
+ * complexidade ciclomatica 49 — a maior do projeto em 18/09/2026, contra um
+ * teto de 10. Cada tipo novo de integracao acrescentava ramos ao mesmo corpo,
+ * e ler o caso do Asaas obrigava a atravessar o do WhatsApp.
+ *
+ * O comportamento NAO mudou: cada ramo ja produzia o mesmo par
+ * `{ success, message }` e saia com `break`. Cada um virou funcao com nome, e
+ * o `switch` virou a tabela `TESTES`. Acrescentar provedor agora e escrever
+ * uma funcao e uma linha na tabela, sem tocar no que ja funciona.
+ */
+interface ResultadoDoTeste {
+  success: boolean
+  message: string
+}
+
+type IntegracaoGravada = NonNullable<
+  Awaited<ReturnType<typeof prisma.tenant_integrations.findFirst>>
+>
+
+interface ContextoDoTeste {
+  integration: IntegracaoGravada
+  /** `api_key` ja decifrada — varios provedores a usam com nomes diferentes. */
+  apiKey: string
+  tenantId: bigint
+  corpo: Record<string, unknown>
+}
+
+function textoDoCorpo(corpo: Record<string, unknown>, campo: string): string {
+  const v = corpo[campo]
+  return typeof v === 'string' ? v.trim() : ''
+}
+
+async function testarWhatsApp(ctx: ContextoDoTeste): Promise<ResultadoDoTeste> {
+  const cliente = clienteDoProvedor(ctx.integration)
+  if (!cliente) {
+    return {
+      success: false,
+      message: 'Integracao incompleta: falta o token (e a URL, no caso do WPPConnect).',
+    }
+  }
+
+  if (cliente.suporta('qrcode') && cliente instanceof WhatsAppService) {
+    const session = sessaoDaIntegracao(ctx.integration.session_id, ctx.integration.config_extra)
+    const r = await cliente.getQrCode(session)
+    // Antes o resultado era `true` fixo: a resposta do provedor era descartada
+    // e a tela dizia "Conexao WhatsApp OK" mesmo com URL errada ou token
+    // vencido. `httpRequest` nao lanca em HTTP 4xx/5xx — devolve
+    // `success: false` —, entao o `await` sozinho nunca reprovava nada. Teste
+    // que sempre passa e pior que teste nenhum.
+    return {
+      success: r.success,
+      message: r.success
+        ? `Conexao WhatsApp OK (${cliente.provedor}, sessao "${session}").`
+        : `Falha no WhatsApp: ${descreverFalha(r)}`,
+    }
+  }
+
+  // ZapMax e afins: a documentacao expoe so o endpoint de envio, entao nao ha
+  // como provar a credencial sem mandar uma mensagem. Pedimos o numero em vez
+  // de fingir um "OK" que nao foi verificado.
+  const destino = textoDoCorpo(ctx.corpo, 'numero')
+  if (!destino) {
+    return {
+      success: false,
+      message:
+        `O provedor "${cliente.provedor}" nao tem endpoint de status: a unica prova e enviar. ` +
+        `Reenvie o teste com {"numero":"5585999998888"} para receber uma mensagem de verificacao.`,
+    }
+  }
+
+  const r = await cliente.sendText(destino, 'RASTOR: mensagem de teste da integracao de WhatsApp.')
+  return {
+    success: r.success,
+    message: r.success
+      ? `Mensagem de teste aceita pelo ${cliente.provedor}. Confira o aparelho ${destino}.`
+      : `Falha no ${cliente.provedor}: ${descreverFalha(r)}`,
+  }
+}
+
+/**
+ * Ate 24/08/2026 nao havia teste de SMTP: cadastrar servidor de e-mail caia no
+ * "teste nao implementado". A empresa preenchia host, usuario e senha e **nao
+ * tinha como saber** se funcionava — descobria dias depois, quando uma fatura
+ * nao chegou.
+ *
+ * O destino e opcional de proposito; ver `verificarSmtp`.
+ */
+async function testarSmtp(ctx: ContextoDoTeste): Promise<ResultadoDoTeste> {
+  const destino = textoDoCorpo(ctx.corpo, 'email')
+  const r = await verificarSmtp(ctx.tenantId, destino || undefined)
+  return { success: r.success, message: r.message }
+}
+
+/** Excecao: testa ESTA linha (nao usa a Factory, que devolve a config ativa). */
+async function testarTraccar(ctx: ContextoDoTeste): Promise<ResultadoDoTeste> {
+  const version = ctx.integration.tipo.replace('traccar_', '') as 'v4' | 'v5' | 'v6'
+  const v: 'v5' | 'v6' = version === 'v5' ? 'v5' : 'v6'
+  const tr = new TraccarService(ctx.integration.url ?? '', ctx.apiKey, v)
+  await tr.getPositions([])
+  return { success: true, message: 'Conexao Traccar OK.' }
+}
+
+async function testarSms(ctx: ContextoDoTeste): Promise<ResultadoDoTeste> {
+  // O token pode estar em `api_key` ou em `token` — os dois campos existem no
+  // formulario e o gateway aceita um Bearer so.
+  const bearer = ctx.apiKey || maybeDecrypt(ctx.integration.token ?? '', env.APP_KEY)
+  const sms = new SmsService(bearer, (ctx.integration.url ?? '').trim() || SMS_BASE_URL_PADRAO)
+  const saldo = await sms.balance()
+  return {
+    success: saldo.success,
+    message: saldo.success
+      ? `Conexao SMS OK. Creditos: ${saldo.credits ?? '-'}`
+      : 'Falha no gateway de SMS: ' + (saldo.error ?? 'erro desconhecido'),
+  }
+}
+
+/**
+ * Antes o teste consultava a cobranca 'test': o Asaas responde 404 para ela
+ * mesmo com credencial valida, e o 404 nao distingue "chave certa" de "chave
+ * errada". O saldo responde 200 so quando a credencial e boa, e ainda diz
+ * quanto ha na conta.
+ */
+async function testarAsaas(ctx: ContextoDoTeste): Promise<ResultadoDoTeste> {
+  const a = new AsaasService(ctx.apiKey, (ctx.integration.url ?? '').trim())
+  const saldo = await a.balance()
+  return {
+    success: saldo.success,
+    message: saldo.success
+      ? `Conexao Asaas OK (${a.sandbox ? 'sandbox' : 'producao'}). Saldo: ${saldo.data?.balance ?? '-'}`
+      : 'Falha no Asaas: ' + (saldo.error ?? 'erro desconhecido'),
+  }
+}
+
+/**
+ * Autentica de verdade (Auth), sem emitir nada: a resposta do login e a unica
+ * prova barata de que usuario e senha do portal servem.
+ */
+async function testarCaptureServices(ctx: ContextoDoTeste): Promise<ResultadoDoTeste> {
+  const usuario = maybeDecrypt(ctx.integration.usuario ?? '', env.APP_KEY).trim()
+  const senha = maybeDecrypt(ctx.integration.senha ?? '', env.APP_KEY).trim()
+  if (!usuario || !senha) {
+    return { success: false, message: 'Informe usuario e senha do portal CaptureServices.' }
+  }
+
+  const r = await auth({
+    endpoint: (ctx.integration.url ?? '').trim() || CAPTURE_ENDPOINT_PADRAO,
+    usuario, senha, verifyTls: true, timeoutSec: 30,
+  })
+  const ok = r.ok && Boolean(r.texto.trim())
+  return {
+    success: ok,
+    message: ok
+      ? 'Conexao CaptureServices OK (chave de acesso obtida).'
+      : 'Falha no CaptureServices: ' + (r.erro ?? 'sem chave de acesso no retorno'),
+  }
+}
+
+/** Tipo de integracao -> como se prova que ela funciona. */
+const TESTES: Record<string, (ctx: ContextoDoTeste) => Promise<ResultadoDoTeste>> = {
+  whatsapp: testarWhatsApp,
+  smtp: testarSmtp,
+  traccar_v4: testarTraccar,
+  traccar_v5: testarTraccar,
+  traccar_v6: testarTraccar,
+  sms: testarSms,
+  asaas: testarAsaas,
+  captureservices: testarCaptureServices,
+}
+
 integrationsRouter.post('/integrations/:id/test', async (req, res, next) => {
   try {
     const tenantId = BigInt(tid(req))
@@ -293,130 +465,34 @@ integrationsRouter.post('/integrations/:id/test', async (req, res, next) => {
     const integration = await prisma.tenant_integrations.findFirst({ where: { id, tenant_id: tenantId } })
     if (!integration) throw errors.notFound('Integracao nao encontrada.')
 
-    const result: { tipo: string; success: boolean; message: string } = {
-      tipo: integration.tipo, success: false, message: '',
+    const testar = TESTES[integration.tipo]
+    if (!testar) {
+      success(res, {
+        tipo: integration.tipo,
+        success: false,
+        message: 'Teste nao implementado para tipo: ' + integration.tipo,
+      })
+      return
     }
 
+    // O catch vira MENSAGEM, e nao 500: quem clicou em "Testar" quer saber o
+    // que o provedor respondeu, e um erro de rede aqui e resposta legitima do
+    // teste, nao falha do RASTOR.
+    let resultado: ResultadoDoTeste
     try {
-      const apiKey = maybeDecrypt(integration.api_key ?? '', env.APP_KEY)
-
-      switch (integration.tipo) {
-        case 'whatsapp': {
-          const cliente = clienteDoProvedor(integration)
-          if (!cliente) {
-            result.message =
-              'Integracao incompleta: falta o token (e a URL, no caso do WPPConnect).'
-            break
-          }
-
-          if (cliente.suporta('qrcode') && cliente instanceof WhatsAppService) {
-            const session = sessaoDaIntegracao(integration.session_id, integration.config_extra)
-            const r = await cliente.getQrCode(session)
-            // Antes o resultado era `true` fixo: a resposta do provedor era
-            // descartada e a tela dizia "Conexao WhatsApp OK" mesmo com URL
-            // errada ou token vencido. `httpRequest` nao lanca em HTTP 4xx/5xx
-            // — devolve `success: false` —, entao o `await` sozinho nunca
-            // reprovava nada. Teste que sempre passa e pior que teste nenhum.
-            result.success = r.success
-            result.message = r.success
-              ? `Conexao WhatsApp OK (${cliente.provedor}, sessao "${session}").`
-              : `Falha no WhatsApp: ${descreverFalha(r)}`
-            break
-          }
-
-          // ZapMax e afins: a documentacao expoe so o endpoint de envio, entao
-          // nao ha como provar a credencial sem mandar uma mensagem. Pedimos o
-          // numero em vez de fingir um "OK" que nao foi verificado.
-          const destino = typeof req.body?.numero === 'string' ? req.body.numero.trim() : ''
-          if (!destino) {
-            result.message =
-              `O provedor "${cliente.provedor}" nao tem endpoint de status: a unica prova e enviar. ` +
-              `Reenvie o teste com {"numero":"5585999998888"} para receber uma mensagem de verificacao.`
-            break
-          }
-          const r = await cliente.sendText(destino, 'RASTOR: mensagem de teste da integracao de WhatsApp.')
-          result.success = r.success
-          result.message = r.success
-            ? `Mensagem de teste aceita pelo ${cliente.provedor}. Confira o aparelho ${destino}.`
-            : `Falha no ${cliente.provedor}: ${descreverFalha(r)}`
-          break
-        }
-        case 'smtp': {
-          // Ate 24/08/2026 este `case` nao existia: cadastrar servidor de
-          // e-mail caia no `default` ("teste nao implementado"). A empresa
-          // preenchia host, usuario e senha e **nao tinha como saber** se
-          // funcionava — descobria dias depois, quando uma fatura nao chegou.
-          //
-          // O destino e opcional de proposito; ver `verificarSmtp`.
-          const destino = typeof req.body?.email === 'string' ? req.body.email.trim() : ''
-          const r = await verificarSmtp(BigInt(tid(req)), destino || undefined)
-          result.success = r.success
-          result.message = r.message
-          break
-        }
-        case 'traccar_v4':
-        case 'traccar_v5':
-        case 'traccar_v6': {
-          // Excecao: testa esta linha (nao usa Factory que retorna config ativa).
-          const version = integration.tipo.replace('traccar_', '') as 'v4' | 'v5' | 'v6'
-          const v: 'v5' | 'v6' = version === 'v5' ? 'v5' : 'v6'
-          const tr = new TraccarService(integration.url ?? '', apiKey, v)
-          await tr.getPositions([])
-          result.success = true
-          result.message = 'Conexao Traccar OK.'
-          break
-        }
-        case 'sms': {
-          // O token pode estar em api_key ou em token — os dois campos existem
-          // no formulario e o gateway aceita um Bearer so.
-          const bearer = apiKey || maybeDecrypt(integration.token ?? '', env.APP_KEY)
-          const sms = new SmsService(bearer, (integration.url ?? '').trim() || SMS_BASE_URL_PADRAO)
-          const saldo = await sms.balance()
-          result.success = saldo.success
-          result.message = saldo.success
-            ? `Conexao SMS OK. Creditos: ${saldo.credits ?? '-'}`
-            : 'Falha no gateway de SMS: ' + (saldo.error ?? 'erro desconhecido')
-          break
-        }
-        case 'asaas': {
-          // Antes o teste consultava a cobranca 'test': o Asaas responde 404
-          // para ela mesmo com credencial valida, e o 404 nao distingue
-          // "chave certa" de "chave errada". O saldo responde 200 so quando a
-          // credencial e boa, e ainda diz quanto ha na conta.
-          const a = new AsaasService(apiKey, (integration.url ?? '').trim())
-          const saldo = await a.balance()
-          result.success = saldo.success
-          result.message = saldo.success
-            ? `Conexao Asaas OK (${a.sandbox ? 'sandbox' : 'producao'}). Saldo: ${saldo.data?.balance ?? '-'}`
-            : 'Falha no Asaas: ' + (saldo.error ?? 'erro desconhecido')
-          break
-        }
-        case 'captureservices': {
-          // Autentica de verdade (Auth), sem emitir nada: a resposta do login
-          // e a unica prova barata de que usuario e senha do portal servem.
-          const usuario = maybeDecrypt(integration.usuario ?? '', env.APP_KEY).trim()
-          const senha = maybeDecrypt(integration.senha ?? '', env.APP_KEY).trim()
-          if (!usuario || !senha) {
-            result.message = 'Informe usuario e senha do portal CaptureServices.'
-            break
-          }
-          const r = await auth({
-            endpoint: (integration.url ?? '').trim() || CAPTURE_ENDPOINT_PADRAO,
-            usuario, senha, verifyTls: true, timeoutSec: 30,
-          })
-          result.success = r.ok && Boolean(r.texto.trim())
-          result.message = result.success
-            ? 'Conexao CaptureServices OK (chave de acesso obtida).'
-            : 'Falha no CaptureServices: ' + (r.erro ?? 'sem chave de acesso no retorno')
-          break
-        }
-        default:
-          result.message = 'Teste nao implementado para tipo: ' + integration.tipo
-      }
+      resultado = await testar({
+        integration,
+        apiKey: maybeDecrypt(integration.api_key ?? '', env.APP_KEY),
+        tenantId,
+        corpo: (req.body ?? {}) as Record<string, unknown>,
+      })
     } catch (err) {
-      result.message = 'Erro: ' + (err instanceof Error ? err.message : String(err))
+      resultado = {
+        success: false,
+        message: 'Erro: ' + (err instanceof Error ? err.message : String(err)),
+      }
     }
 
-    success(res, result)
+    success(res, { tipo: integration.tipo, ...resultado })
   } catch (e) { next(e) }
 })
