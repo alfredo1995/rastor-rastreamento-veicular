@@ -25,6 +25,12 @@ Atualizado em: 18/09/2026
 
 ## O que mudou em 18/09
 
+- **Os tres "parcial" do CRM/estoque cairam:** conversao de lead agora e
+  atomica e usa o MESMO cadastro de cliente (antes o convertido nascia sem
+  codigo de indicacao, sem historico e sem venda); contrato ganhou
+  `POST /contracts/:id/cancelar` (so admin, com motivo — antes o link de
+  assinatura ficava vivo para sempre); e `devices.com_chip` deixou de ser
+  editavel, porque o vinculo de verdade e `chips.device_id`.
 - **Tres telas que nunca tiveram dado passaram a ter:** historico de rota
   (`position_history` nunca foi escrito por nada), comando ao rastreador (lia
   `tracking_devices`, vazia; o vinculo e `vehicles.id_traccar`) e notificacoes
