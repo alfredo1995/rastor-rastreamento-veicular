@@ -14,6 +14,17 @@ on:
   push:
     branches: ['**']
   pull_request:
+  # DISPARO MANUAL, pela aba Actions ou `gh workflow run ci.yml`.
+  #
+  # Existe porque uma execucao que morre em `startup_failure` NAO pode ser
+  # reexecutada ("This workflow run cannot be retried"), e `startup_failure` e
+  # exatamente o que o GitHub devolve quando a conta esta com billing travado —
+  # zero segundo, nenhuma anotacao, e a API nao diz o motivo.
+  #
+  # Foi o caso deste repositorio de 26/08 a 18/09/2026. Quando o billing foi
+  # destravado, nao havia nenhuma forma de CONFERIR se o CI tinha voltado sem
+  # inventar um commit so para disparar a esteira. Agora ha.
+  workflow_dispatch:
 
 # Push seguido de push na mesma branch cancela a execucao anterior: o resultado
 # do commit velho nao interessa mais.
