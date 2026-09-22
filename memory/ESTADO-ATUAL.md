@@ -176,6 +176,14 @@ empresa com token e isolamento multi-tenant (29 correcoes). Detalhe em
   serve token em cache. `gh auth status` mostrar o escopo novo nao basta —
   empurre com `git -c credential.helper='!gh auth git-credential' push ...`.
 - **Senhas** de root das duas VPS passaram por chat: trocar (adiado pelo dono).
+- **`super@rastor.com.br` e a UNICA conta super_admin, e esta SEM 2FA.** Em
+  22/09 ela nao logava: conta ativa, sem 2FA, sem bloqueio — a senha e que nao
+  conferia com o hash (o log so diz `Credenciais invalidas`). Nao havia outro
+  super_admin para redefinir pela tela, entao a senha foi gravada direto no
+  banco (bcrypt custo 12) e `sessoes_validas_apos` recebeu `now()`. Duas
+  licoes: perder essa senha tranca a plataforma inteira, e conferir hash com
+  `bcrypt.compare` separa senha errada de defeito em um minuto. Os limites de
+  login ficam em `rate_limits` (IP: 5/5min; e-mail+IP: 10/15min).
 - **Decisoes de produto** da revisao de seguranca: instalador ve todas as OS;
   OS concluida editavel; financeiro cria regra de regua que bloqueia/cancela;
   cache de placa compartilhado entre empresas; vendedor edita preco/apaga lead.
