@@ -1528,9 +1528,12 @@ body.tem-atalho-rolagem .app-content {
   /* Mesmos 28px do desktop e da seta da tabela — um tamanho so em todo lugar.
    * Havia aqui um aumento para 44px, o minimo de toque acessivel; foi retirado
    * a pedido, em favor da consistencia. */
-  /* 28 do botao + 14 da margem + folga. O cartao tambem tem as acoes a
-   * direita, entao a faixa faz falta aqui do mesmo jeito. */
-  body.tem-atalho-rolagem .app-content { padding-right: 50px; }
+  /* No celular a faixa lateral descentralizava os cartoes: 12px de um lado e
+   * 50px do outro, numa tela de 375px, parecia erro de layout (reclamado em
+   * 22/09/2026 com print da tela de OS). A folga passa para BAIXO: os botoes
+   * flutuam sobre o conteudo durante a rolagem, e no fim da pagina o ultimo
+   * cartao sobe acima deles, entao as acoes dele continuam clicaveis. */
+  body.tem-atalho-rolagem .app-content { padding-right: 12px; padding-bottom: 96px; }
 }
 
 /* Quantos registros por pagina. Fica junto de Anterior/Proximo porque e a
@@ -2597,6 +2600,36 @@ body.tem-atalho-rolagem .app-content {
 .hamburger-btn:active { background: rgba(0,0,0,0.1); }
 @media (max-width: 768px) {
   .hamburger-btn { display: inline-flex; }
+}
+
+/* Linha de filtros de uma lista (busca + selects) em tamanho reduzido.
+ * Com o `.ios-input` de formulario (17px, 44px de altura) tres filtros no
+ * celular ocupavam um terco da tela antes do primeiro registro. */
+.ios-filtros-compactos {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 0 0 16px;
+}
+.ios-filtros-compactos .ios-input {
+  width: auto;
+  padding: 7px 12px;
+  font-size: 14px;
+  letter-spacing: 0;
+  border-radius: 10px;
+}
+.ios-filtros-compactos input.ios-input { flex: 0 1 260px; }
+.ios-filtros-compactos select.ios-input { flex: 0 1 170px; }
+@media (max-width: 600px) {
+  /* Busca na linha inteira, os dois selects dividindo a de baixo. */
+  .ios-filtros-compactos input.ios-input { flex: 1 1 100%; }
+  .ios-filtros-compactos select.ios-input { flex: 1 1 0; min-width: 0; }
+}
+/* O bloco de celular abaixo impoe 16px + 44px de altura a todo campo. Os 16px
+ * ficam (abaixo disso o Safari da zoom ao tocar no campo); a altura cai para
+ * 36px, que e o que de fato encolhe a linha de filtros. */
+@media (max-width: 768px) {
+  .ios-filtros-compactos .ios-input { min-height: 36px; padding: 6px 12px; }
 }
 
 /* ============================================

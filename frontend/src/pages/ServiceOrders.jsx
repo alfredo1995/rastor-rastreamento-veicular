@@ -380,18 +380,20 @@ export default function ServiceOrders() {
         )}
       />
 
-      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', margin: '0 0 16px' }}>
+      {/* Filtros compactos: no celular os tres em altura cheia empurravam a
+          primeira ordem para baixo da dobra, e o tecnico abria a tela sem ver
+          nenhuma OS. */}
+      <div className="ios-filtros-compactos">
         <input className="ios-input" placeholder="Buscar por número ou cliente"
-          value={busca} onChange={(e) => setBusca(e.target.value)}
-          style={{ maxWidth: 280 }} />
+          value={busca} onChange={(e) => setBusca(e.target.value)} />
         <select className="ios-input" value={status} onChange={(e) => setStatus(e.target.value)}
-          style={{ maxWidth: 200 }}>
+          aria-label="Status">
           {STATUS.map((s) => <option key={s.valor} value={s.valor}>{s.rotulo}</option>)}
         </select>
         {/* Instalacao e manutencao sao dias diferentes para o tecnico: uma leva
             equipamento novo, a outra vai ao carro que ja tem. */}
         <select className="ios-input" value={tipo} onChange={(e) => setTipo(e.target.value)}
-          style={{ maxWidth: 200 }} aria-label="Tipo de serviço">
+          aria-label="Tipo de serviço">
           <option value="">Todos os tipos</option>
           {tipos.map((t) => <option key={t.chave} value={t.chave}>{t.rotulo}</option>)}
         </select>
@@ -421,19 +423,19 @@ export default function ServiceOrders() {
               <tbody>
                 {ordens.map((o) => (
                   <tr key={o.id}>
-                    <td style={{ fontWeight: 600 }}>{o.numero_os ?? `#${o.id}`}</td>
-                    <td>{rotuloDeTipo(tipos, o.tipo_servico)}</td>
-                    <td>{o.client_nome ?? '—'}</td>
-                    <td>{o.vehicle_placa ?? '—'}</td>
-                    <td>{o.installer_nome ?? '—'}</td>
-                    <td>{dataBr(o.data_agendada)}</td>
-                    <td>{dinheiro(o.valor)}</td>
-                    <td>
+                    <td data-label="OS" style={{ fontWeight: 600 }}>{o.numero_os ?? `#${o.id}`}</td>
+                    <td data-label="Tipo">{rotuloDeTipo(tipos, o.tipo_servico)}</td>
+                    <td data-label="Cliente">{o.client_nome ?? '—'}</td>
+                    <td data-label="Veículo">{o.vehicle_placa ?? '—'}</td>
+                    <td data-label="Instalador">{o.installer_nome ?? '—'}</td>
+                    <td data-label="Agendada">{dataBr(o.data_agendada)}</td>
+                    <td data-label="Valor">{dinheiro(o.valor)}</td>
+                    <td data-label="Status">
                       <span className={`ios-badge ${COR_DO_STATUS[o.status] ?? 'ios-badge-gray'}`}>
                         {String(o.status ?? '').replace(/_/g, ' ')}
                       </span>
                     </td>
-                    <td style={{ whiteSpace: 'nowrap' }}>
+                    <td data-label="" style={{ whiteSpace: 'nowrap' }}>
                       <button className="ios-btn ios-btn-secondary ios-btn-sm"
                         onClick={() => abrirDetalhe(o)}>Abrir</button>
                       {!ehTecnico && ' '}
