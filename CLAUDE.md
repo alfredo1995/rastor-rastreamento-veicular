@@ -133,9 +133,10 @@ prejuizo concreto que a linha esta impedindo.
 - baseURL `/api`, BrowserRouter sem basename, `vite.config.js` com `base: '/'`
 - 63 paginas em `src/pages/`, 69 rotas em `App.jsx` (7 publicas em `/portal/*` + `/login`).
   Conferido em 18/09/2026 — a contagem anterior dizia 69 rotas quando havia 70
-- Controle de acesso por perfil e so no BACKEND. O menu **nao** esconde por perfil
-  (`Sidebar.jsx` so separa super_admin e modo manual): vendedor e instalador veem
-  itens que respondem 403. Conferido em 17/09/2026 — a frase anterior dizia o contrario
+- Controle de acesso por perfil e so no BACKEND. O menu esconde por perfil SO para
+  o instalador (desde 22/09/2026: Minhas Ordens, Agenda, Notificacoes, Minha Conta,
+  e o login dele cai em `/service-orders`); `Sidebar.jsx` separa tambem super_admin
+  e modo manual. Os demais perfis (vendedor, financeiro...) veem itens que respondem 403
 - **PWA sem offline:** `public/manifest.json` + icones continuam (instalavel), mas
   `public/sw.js` e um KILL SWITCH que se desregistra e apaga caches, e
   `main.jsx` desregistra qualquer service worker a cada carga (desde 09/05/2026)

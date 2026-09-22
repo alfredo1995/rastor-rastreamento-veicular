@@ -248,7 +248,7 @@ export async function show(id: number, tenantId: number) {
   const order = await findOrFail(id, tenantId)
   const tid = BigInt(tenantId)
 
-  const [client, vehicle, installer, items, photos, checklists] = await Promise.all([
+  const [client, vehicle, installer, items, photos, checklists, installation_point] = await Promise.all([
     order.client_id
       ? prisma.clients.findFirst({
           where: { id: order.client_id, tenant_id: tid },
@@ -272,7 +272,18 @@ export async function show(id: number, tenantId: number) {
     prisma.service_order_checklists.findMany({
       where: { service_order_id: BigInt(id), tenant_id: tid },
     }),
+    // O PONTO vem no detalhe porque e para la que o tecnico vai (22/09/2026).
+    // A lista de pontos e da gestao e fica fechada a ele — ela traz
+    // `valor_por_instalacao`, que e o que a empresa paga ao ponto. Aqui sai so
+    // o que serve para chegar e ser atendido.
+    order.installation_point_id
+      ? prisma.installation_points.findFirst({
+          where: { id: order.installation_point_id, tenant_id: tid },
+          select: { id: true, nome: true, responsavel: true, endereco: true, cidade: true, estado: true, telefone: true },
+        })
+      : null,
   ])
+  const montagem = await montagemDaOrdem(order.vehicle_id, tid)
 
   // A comparacao sai JUNTO com o detalhe, e nao numa rota a parte.
   //
@@ -284,7 +295,46 @@ export async function show(id: number, tenantId: number) {
   // Nao custa consulta nova: as linhas ja vieram acima.
   const comparacao = compararPassagens(checklists as unknown as RespostaGravada[])
 
-  return { ...order, client, vehicle, installer, items, photos, checklists, comparacao }
+  return { ...order, client, vehicle, installer, installation_point, montagem, items, photos, checklists, comparacao }
+}
+
+/**
+ * O conjunto que a gestao montou para esta placa — o que o TECNICO confere.
+ *
+ * Quem monta (rastreador + chip + placa) e a gestao, em Montar Veiculo; o
+ * tecnico nao monta, ele RECEBE o conjunto e confere, na mao, se o IMEI e o
+ * ICCID da tela sao os do equipamento que levou (decisao do dono, 22/09/2026).
+ * Ate aqui o dado so existia na tela de montagem, fechada a ele: o tecnico
+ * instalava sem ter como saber se o aparelho no carro era o do cadastro — e o
+ * que a plataforma rastreia e o IMEI do cadastro.
+ *
+ * So campos de identificacao e instalacao: `valor`, `fornecedor` e dados de
+ * compra ficam de fora, porque o detalhe da OS e aberto pelo tecnico.
+ */
+async function montagemDaOrdem(vehicleId: bigint | null, tid: bigint) {
+  if (!vehicleId) return null
+  const m = await prisma.device_assignments.findFirst({
+    where: { tenant_id: tid, vehicle_id: vehicleId, status: 'ativo' },
+    orderBy: { id: 'desc' },
+    select: { id: true, device_id: true, chip_id: true, data_instalacao: true, service_order_id: true },
+  })
+  if (!m) return null
+  const [device, chip] = await Promise.all([
+    prisma.devices.findFirst({
+      where: { id: m.device_id, tenant_id: tid },
+      select: {
+        id: true, imei: true, identificador: true, modelo: true, fabricante: true,
+        tecnologia: true, local_instalacao: true, info_instalacao: true,
+      },
+    }),
+    m.chip_id
+      ? prisma.chips.findFirst({
+          where: { id: m.chip_id, tenant_id: tid },
+          select: { id: true, iccid: true, linha: true, operadora: true, apn: true },
+        })
+      : null,
+  ])
+  return { ...m, device, chip }
 }
 
 export async function create(input: Record<string, unknown>, tenantId: number) {

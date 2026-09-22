@@ -133,11 +133,20 @@ const FORM_VAZIO = {
 export default function ServiceOrders() {
   // Reabrir ordem encerrada e so do admin (a API tambem recusa os outros).
   const { user } = useAuth()
+  /**
+   * O tecnico so EXECUTA a ordem: criar e editar sao da gestao, e a API recusa
+   * os campos que o formulario sempre manda (cliente, instalador, valor). Com
+   * os botoes a mostra, "Editar" abria vazio e terminava em "Perfil sem
+   * permissao para alterar: valor, seller_id..." — e a tela avisava "Nao foi
+   * possivel carregar os cadastros dos seletores" toda vez que abria.
+   */
+  const ehTecnico = user?.perfil === 'instalador'
   const [ordens, setOrdens] = useState([])
   const [carregando, setCarregando] = useState(true)
   const [erro, setErro] = useState('')
   const [toast, setToast] = useState('')
   const [status, setStatus] = useState('')
+  const [tipo, setTipo] = useState('')
   const [busca, setBusca] = useState('')
 
   const [form, setForm] = useState(null)
@@ -181,13 +190,13 @@ export default function ServiceOrders() {
     setErro('')
     try {
       const { data } = await api.get('/service-orders', {
-        params: { per_page: 100, status: status || undefined, search: busca || undefined },
+        params: { per_page: 100, status: status || undefined, tipo_servico: tipo || undefined, search: busca || undefined },
       })
       setOrdens(data?.data ?? [])
     } catch (e) {
       setErro(e.response?.data?.message ?? 'Não foi possível carregar as ordens.')
     } finally { setCarregando(false) }
-  }, [status, busca])
+  }, [status, tipo, busca])
 
   useEffect(() => { void carregar() }, [carregar])
 
@@ -196,20 +205,23 @@ export default function ServiceOrders() {
   // que foi o defeito que já impediu vincular veículo a cliente.
   useEffect(() => {
     void (async () => {
-      try {
-        const [c, v, i, p, s] = await Promise.all([
-          carregarTodos('/clients'),
-          carregarTodos('/vehicles'),
-          carregarTodos('/installers'),
-          carregarTodos('/installation-points'),
-          carregarTodos('/sellers'),
-        ])
-        setClientes(c)
-        setVeiculos(v)
-        setInstaladores(i)
-        setPontos(p)
-        setVendedores(s)
-      } catch { avisar('Não foi possível carregar os cadastros dos seletores.') }
+      // O tecnico nao tem formulario, e essas cinco listas sao fechadas a ele.
+      if (!ehTecnico) {
+        try {
+          const [c, v, i, p, s] = await Promise.all([
+            carregarTodos('/clients'),
+            carregarTodos('/vehicles'),
+            carregarTodos('/installers'),
+            carregarTodos('/installation-points'),
+            carregarTodos('/sellers'),
+          ])
+          setClientes(c)
+          setVeiculos(v)
+          setInstaladores(i)
+          setPontos(p)
+          setVendedores(s)
+        } catch { avisar('Não foi possível carregar os cadastros dos seletores.') }
+      }
 
       // Separado do resto de propósito: uma falha aqui não pode derrubar os
       // seletores de cliente e veículo, que é o que trava a tela.
@@ -218,7 +230,7 @@ export default function ServiceOrders() {
         if (Array.isArray(data?.data) && data.data.length) setTipos(data.data)
       } catch { /* segue com a reserva */ }
     })()
-  }, [avisar])
+  }, [avisar, ehTecnico])
 
   /**
    * Só os veículos do cliente escolhido. Uma lista de 403 placas sem filtro
@@ -362,10 +374,10 @@ export default function ServiceOrders() {
         icon="OS"
         color="indigo"
         subtitle="Agendamento, execução em campo e conclusão."
-        right={
+        right={ehTecnico ? null : (
           <button className="ios-btn ios-btn-primary"
             onClick={() => setForm({ ...FORM_VAZIO })}>Nova ordem</button>
-        }
+        )}
       />
 
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', margin: '0 0 16px' }}>
@@ -376,6 +388,13 @@ export default function ServiceOrders() {
           style={{ maxWidth: 200 }}>
           {STATUS.map((s) => <option key={s.valor} value={s.valor}>{s.rotulo}</option>)}
         </select>
+        {/* Instalacao e manutencao sao dias diferentes para o tecnico: uma leva
+            equipamento novo, a outra vai ao carro que ja tem. */}
+        <select className="ios-input" value={tipo} onChange={(e) => setTipo(e.target.value)}
+          style={{ maxWidth: 200 }} aria-label="Tipo de serviço">
+          <option value="">Todos os tipos</option>
+          {tipos.map((t) => <option key={t.chave} value={t.chave}>{t.rotulo}</option>)}
+        </select>
       </div>
 
       {erro && <div className="ios-card" style={{ padding: 16, marginBottom: 16 }}>{erro}</div>}
@@ -385,7 +404,9 @@ export default function ServiceOrders() {
       ) : ordens.length === 0 ? (
         <div className="ios-empty">
           <div className="ios-empty-title">Nenhuma ordem de serviço</div>
-          <div className="ios-empty-text">Crie a primeira em &quot;Nova ordem&quot;.</div>
+          <div className="ios-empty-text">
+            {ehTecnico ? 'Nenhuma ordem atribuída a você.' : <>Crie a primeira em &quot;Nova ordem&quot;.</>}
+          </div>
         </div>
       ) : (
         <div className="ios-table-wrapper">
@@ -415,8 +436,8 @@ export default function ServiceOrders() {
                     <td style={{ whiteSpace: 'nowrap' }}>
                       <button className="ios-btn ios-btn-secondary ios-btn-sm"
                         onClick={() => abrirDetalhe(o)}>Abrir</button>
-                      {' '}
-                      <button className="ios-btn ios-btn-secondary ios-btn-sm"
+                      {!ehTecnico && ' '}
+                      {!ehTecnico && <button className="ios-btn ios-btn-secondary ios-btn-sm"
                         onClick={() => setForm({
                           id: o.id,
                           tipo_servico: o.tipo_servico ?? 'instalacao',
@@ -430,7 +451,7 @@ export default function ServiceOrders() {
                           data_agendada: (o.data_agendada ?? '').slice(0, 10),
                           descricao_problema: o.descricao_problema ?? '',
                           observacoes: o.observacoes ?? '',
-                        })}>Editar</button>
+                        })}>Editar</button>}
                     </td>
                   </tr>
                 ))}
@@ -593,6 +614,7 @@ export default function ServiceOrders() {
             onConcluir={() => concluir(detalhe.ordem)}
             onReabrir={() => reabrir(detalhe.ordem)}
             podeReabrir={user?.perfil === 'admin'}
+            ehTecnico={ehTecnico}
             onMudar={recarregarDetalhe}
             avisar={avisar}
           />
@@ -619,7 +641,7 @@ export default function ServiceOrders() {
  * o ato que ativa a placa e de onde saem a primeira fatura e a vigencia do
  * contrato (clausulas 6.2, 12.2 e 13.1).
  */
-function Detalhe({ dados, tipos, onFechar, onConcluir, onReabrir, podeReabrir, onMudar, avisar }) {
+function Detalhe({ dados, tipos, onFechar, onConcluir, onReabrir, podeReabrir, ehTecnico, onMudar, avisar }) {
   const { ordem, pendencias } = dados
   const encerrada = ordem.status === 'concluida' || ordem.status === 'cancelada'
 
@@ -649,10 +671,11 @@ function Detalhe({ dados, tipos, onFechar, onConcluir, onReabrir, podeReabrir, o
           <Dado rotulo="Concluída" valor={ordem.data_conclusao ? dataBr(ordem.data_conclusao) : '—'} />
         </dl>
 
-        {ordem.endereco && (
-          <p style={{ margin: '14px 0 0', fontSize: 14 }}>{ordem.endereco}</p>
-        )}
+        {/* O endereco saiu daqui: aparece em "Onde e com quem", junto do ponto. */}
       </section>
+
+      <OndeIr ordem={ordem} />
+      <ConjuntoMontado ordem={ordem} tipos={tipos} />
 
       {!encerrada && pendencias && (
         <section className="ios-card" style={{ padding: 16 }}>
@@ -676,7 +699,7 @@ function Detalhe({ dados, tipos, onFechar, onConcluir, onReabrir, podeReabrir, o
               sozinho — e, achando, montava sem vínculo com esta ordem. Com o
               link, a montagem nasce amarrada à OS, e é por esse vínculo que a
               ativação comercial encontra a montagem certa no fechamento. */}
-          {pendencias.pendencias.some((p) => p.chave === 'montagem') && (
+          {!ehTecnico && pendencias.pendencias.some((p) => p.chave === 'montagem') && (
             <Link
               className="ios-btn ios-btn-primary"
               style={{ marginTop: 12, display: 'inline-block', textDecoration: 'none' }}
@@ -684,6 +707,11 @@ function Detalhe({ dados, tipos, onFechar, onConcluir, onReabrir, podeReabrir, o
             >
               Montar o conjunto desta ordem
             </Link>
+          )}
+          {ehTecnico && pendencias.pendencias.some((p) => p.chave === 'montagem') && (
+            <p style={{ margin: '10px 0 0', fontSize: 13, color: 'var(--color-text-secondary)' }}>
+              Quem monta o conjunto é a gestão. Avise o escritório antes de sair para a instalação.
+            </p>
           )}
         </section>
       )}
@@ -721,6 +749,90 @@ function Detalhe({ dados, tipos, onFechar, onConcluir, onReabrir, podeReabrir, o
     </div>
   )
 }
+
+/**
+ * Para onde o tecnico vai, e com quem fala (22/09/2026).
+ *
+ * O ponto de instalacao existia na OS e so a gestao o via: a lista de pontos e
+ * fechada ao tecnico, porque traz o que a empresa paga a cada ponto. O detalhe
+ * traz so o que serve para chegar. Telefone vira link — no celular, um toque liga.
+ */
+function OndeIr({ ordem }) {
+  const p = ordem.installation_point
+  const tel = (t) => (t ? <a href={`tel:${String(t).replace(/\D/g, '')}`}>{t}</a> : null)
+  const enderecoDoPonto = p
+    ? [p.endereco, [p.cidade, p.estado].filter(Boolean).join('/')].filter(Boolean).join(' — ')
+    : ''
+  return (
+    <section className="ios-card" style={{ padding: 16 }}>
+      <h3 style={TITULO_DE_BLOCO}>Onde e com quem</h3>
+      <dl style={GRADE}>
+        {p && <Dado rotulo="Ponto de instalação" valor={p.nome} />}
+        {p && <Dado rotulo="Endereço do ponto" valor={enderecoDoPonto} />}
+        {p?.responsavel && <Dado rotulo="Responsável no ponto" valor={p.responsavel} />}
+        {p?.telefone && <Dado rotulo="Telefone do ponto" valor={tel(p.telefone)} />}
+        {!p && <Dado rotulo="Atendimento" valor={ordem.endereco || 'No cliente — endereço não informado'} />}
+        <Dado rotulo="Cliente" valor={ordem.client?.nome} />
+        {ordem.client?.telefone && <Dado rotulo="Telefone do cliente" valor={tel(ordem.client.telefone)} />}
+        <Dado rotulo="Veículo"
+          valor={[ordem.vehicle?.placa, ordem.vehicle?.marca, ordem.vehicle?.modelo].filter(Boolean).join(' · ')} />
+      </dl>
+      {ordem.descricao_problema && (
+        <p style={{ margin: '12px 0 0', fontSize: 14 }}>{ordem.descricao_problema}</p>
+      )}
+    </section>
+  )
+}
+
+/**
+ * O conjunto que a gestao montou — o tecnico CONFERE, nao monta.
+ *
+ * Decisao do dono (22/09/2026): montar e da gestao, em Montar Veiculo; o
+ * tecnico recebe os dados para validar em campo. O IMEI da tela e o que a
+ * plataforma vai rastrear — instalar outro aparelho deixa a placa ativa e
+ * cobrando com um rastreador que nunca reporta.
+ */
+function ConjuntoMontado({ ordem, tipos }) {
+  const m = ordem.montagem
+  const exige = ['instalacao', 'troca_equipamento'].includes(ordem.tipo_servico)
+  if (!m && !exige) return null
+  const tipo = tipos.find((t) => t.chave === ordem.tipo_servico)
+  return (
+    <section className="ios-card" style={{ padding: 16 }}>
+      <h3 style={TITULO_DE_BLOCO}>Conjunto montado</h3>
+      {!m ? (
+        <p style={{ margin: 0, fontSize: 14, color: 'var(--color-orange, #FF9500)' }}>
+          Ainda não há conjunto montado para esta placa. {tipo?.rotulo ?? 'Esta ordem'} precisa do
+          rastreador e do chip montados pela gestão antes da instalação.
+        </p>
+      ) : (
+        <>
+          <dl style={GRADE}>
+            <Dado rotulo="IMEI do rastreador" valor={m.device?.imei} />
+            <Dado rotulo="Modelo" valor={[m.device?.fabricante, m.device?.modelo].filter(Boolean).join(' ')} />
+            <Dado rotulo="ICCID do chip" valor={m.chip?.iccid ?? 'sem chip'} />
+            <Dado rotulo="Linha · operadora" valor={[m.chip?.linha, m.chip?.operadora].filter(Boolean).join(' · ')} />
+            {m.device?.local_instalacao && <Dado rotulo="Local de instalação" valor={m.device.local_instalacao} />}
+            <Dado rotulo="Montado em" valor={dataBr(m.data_instalacao)} />
+          </dl>
+          {m.device?.info_instalacao && (
+            <p style={{ margin: '12px 0 0', fontSize: 14 }}>{m.device.info_instalacao}</p>
+          )}
+          <p style={{ margin: '12px 0 0', fontSize: 13, color: 'var(--color-text-secondary)' }}>
+            Confira o IMEI e o ICCID com a etiqueta do equipamento antes de instalar. Se não
+            baterem, não instale: avise o escritório.
+          </p>
+        </>
+      )}
+    </section>
+  )
+}
+
+const TITULO_DE_BLOCO = {
+  margin: '0 0 10px', fontSize: 12, fontWeight: 700, letterSpacing: '.06em',
+  textTransform: 'uppercase', color: 'var(--color-text-secondary)',
+}
+const GRADE = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12, margin: 0 }
 
 function Dado({ rotulo, valor }) {
   return (

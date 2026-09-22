@@ -107,6 +107,27 @@ const adminSections = [
   },
 ]
 
+/**
+ * O menu do TECNICO (22/09/2026): so o que ele abre em campo, sem categoria.
+ *
+ * Antes ele recebia o menu inteiro da empresa — Clientes, Financeiro,
+ * Dispositivos — e quase tudo respondia "Perfil sem permissao". Pior: a
+ * recusa aparecia como "Nenhum registro", e o tecnico concluia que a empresa
+ * nao tinha cliente nenhum. Ordens de Servico vem primeiro porque e a tela
+ * inicial dele (ver `SmartDashboard` em App.jsx).
+ */
+const instaladorSections = [
+  {
+    title: null,
+    items: [
+      { path: '/service-orders', icon: 'OS', label: 'Minhas Ordens' },
+      { path: '/agenda', icon: 'AG', label: 'Agenda' },
+      { path: '/notifications', icon: 'NO', label: 'Notificações' },
+      { path: '/minha-conta', icon: 'MC', label: 'Minha Conta' },
+    ]
+  },
+]
+
 const tenantSections = [
   {
     title: null,
@@ -310,6 +331,7 @@ export default function Sidebar({ open, onClose, compact = false }) {
   const location = useLocation()
 
   const isSuperAdmin = user?.perfil === 'super_admin'
+  const isInstalador = user?.perfil === 'instalador'
   const isManual = user?.modo_operacao === 'manual' || !user?.modo_operacao
   const baseSections = isSuperAdmin
     ? adminSections
@@ -317,7 +339,7 @@ export default function Sidebar({ open, onClose, compact = false }) {
       ? tenantSections.filter(s => s.title !== 'Rastreamento')
       : tenantSections
 
-  const menuSections = isSuperAdmin
+  const menuSections = isInstalador ? instaladorSections : isSuperAdmin
     ? baseSections
     : baseSections.map(s => ({
         ...s,

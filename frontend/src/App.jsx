@@ -80,6 +80,12 @@ function SmartDashboard() {
   if (user?.perfil === 'super_admin') {
     return <Navigate to="/admin" replace />
   }
+  // O tecnico caia no painel gerencial (MRR, churn, funil), com tudo em zero
+  // porque essas consultas sao fechadas a ele. O que ele abre no celular e a
+  // lista das ordens dele.
+  if (user?.perfil === 'instalador') {
+    return <Navigate to="/service-orders" replace />
+  }
   return <Dashboard />
 }
 

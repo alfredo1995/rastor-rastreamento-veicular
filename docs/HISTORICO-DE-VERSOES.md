@@ -17,6 +17,27 @@ commit ou num documento proprio em `docs/`, nao aqui nem no `CLAUDE.md`.
 
 ## Historico de Versoes
 
+### v6.8.56 (2026-09-22) - O tecnico no celular: ve as ordens dele, para onde ir e o conjunto que vai conferir
+
+Pedido do dono: o tecnico entra pelo celular com o usuario cadastrado para ele
+e ve as OS dele (instalacao e manutencao), o ponto de instalacao e a montagem.
+**Ele NAO monta** — a gestao monta em Montar Veiculo; o tecnico recebe os
+dados montados para validar em campo.
+
+- Login do instalador cai em Ordens de Servico (antes: Dashboard gerencial com
+  tudo em zero). Menu do instalador: Minhas Ordens, Agenda, Notificacoes,
+  Minha Conta (antes: o menu inteiro, quase tudo 403).
+- `GET /service-orders/:id` traz `installation_point` (sem
+  `valor_por_instalacao`) e `montagem` (IMEI, modelo, ICCID, linha, operadora,
+  local de instalacao — sem `valor`). Tela: cartoes "Onde e com quem" e
+  "Conjunto montado", com o aviso de conferir IMEI/ICCID antes de instalar.
+- Lista: filtro por tipo de servico; para o instalador somem "Nova ordem",
+  "Editar", o aviso falso "Nao foi possivel carregar os cadastros dos
+  seletores" e o atalho "Montar o conjunto" (vira "avise o escritorio").
+- Verificacao: `tsc` e lint limpos, build do painel refeito. Teste novo
+  `tecnico-confere-conjunto.test.ts` escrito e NAO rodado (maquina sem banco).
+  Telas conferidas em celular 390x844 com API simulada.
+
 ### v6.8.55 (2026-09-17) - A Efi cobra de verdade: emitiu, foi paga, e avisou
 
 Pedido: dar continuidade a integracao e homologacao da Efi. O ciclo fechou em
