@@ -62,15 +62,23 @@ conferido em 18/09/2026 — nao verificavel no codigo; contagens envelhecem):
 | 1 | RASTOR Demo | sandbox | vazia — serve de sandbox |
 | 2 | COMERCIAL J PERES / **APOLLOSAT** | producao | **vazia hoje** (0 clientes, 0 veiculos) |
 | 61 | REST LTDA | producao | vazia |
-| 63 | EMPRESA TESTE TECNICO LTDA | producao | 1 cliente, 2 veiculos, 2 OS (caso montado em 23/09) |
+| 63 | EMPRESA TESTE TECNICO LTDA | producao | 2 clientes, 2 veiculos, 2 OS, 3 leads, 3 planos (montado em 23/09) |
 
-A **63 e a empresa onde o celular do tecnico e exercitado** (criada 22/09/2026,
+A **63 e a empresa onde o CELULAR e exercitado** (criada 22/09/2026,
 `ambiente: producao` — entao os scripts de simulacao a RECUSAM, de proposito).
-Ela tem o par admin + instalador, um ponto de instalacao, dois veiculos com
-rastreador e chip montados pela GESTAO, e duas ordens (instalacao e
-manutencao) atribuidas ao tecnico. O caso serve para abrir a OS no celular e
-conferir IMEI/ICCID contra o aparelho — que e o que o tecnico faz em campo.
-Nada ali pertence a ninguem real. Ver `memory/ESTADO-ATUAL.md`.
+Ela tem quatro logins: admin, instalador, vendedor, e nada ali pertence a
+ninguem real.
+
+- **Tecnico:** um ponto de instalacao, dois veiculos com rastreador e chip
+  montados pela GESTAO, e duas ordens (instalacao e manutencao) atribuidas a
+  ele — para abrir a OS no celular e conferir IMEI/ICCID contra o aparelho.
+- **Vendedor:** cadastro em `sellers` ligado ao login por `user_id` (sem esse
+  vinculo, Minhas Comissoes so sabe dizer que ele nao tem cadastro), tres
+  planos como tabela de precos, e tres leads em estagios diferentes (novo,
+  proposta, negociacao). Comissao lancada ainda e zero: ela nasce na ATIVACAO
+  da placa, depois da OS concluida.
+
+Ver `memory/ESTADO-ATUAL.md`.
 
 **O que mudou em 18/09/2026, e por que a tabela encolheu:** as empresas 3
 (Rastreia Sul), 4 (Guardiao), 5 (Frota Segura) e 62 (Alfredo Tester) foram
