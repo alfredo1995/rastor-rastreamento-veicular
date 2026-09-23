@@ -62,6 +62,15 @@ conferido em 18/09/2026 — nao verificavel no codigo; contagens envelhecem):
 | 1 | RASTOR Demo | sandbox | vazia — serve de sandbox |
 | 2 | COMERCIAL J PERES / **APOLLOSAT** | producao | **vazia hoje** (0 clientes, 0 veiculos) |
 | 61 | REST LTDA | producao | vazia |
+| 63 | EMPRESA TESTE TECNICO LTDA | producao | 1 cliente, 2 veiculos, 2 OS (caso montado em 23/09) |
+
+A **63 e a empresa onde o celular do tecnico e exercitado** (criada 22/09/2026,
+`ambiente: producao` — entao os scripts de simulacao a RECUSAM, de proposito).
+Ela tem o par admin + instalador, um ponto de instalacao, dois veiculos com
+rastreador e chip montados pela GESTAO, e duas ordens (instalacao e
+manutencao) atribuidas ao tecnico. O caso serve para abrir a OS no celular e
+conferir IMEI/ICCID contra o aparelho — que e o que o tecnico faz em campo.
+Nada ali pertence a ninguem real. Ver `memory/ESTADO-ATUAL.md`.
 
 **O que mudou em 18/09/2026, e por que a tabela encolheu:** as empresas 3
 (Rastreia Sul), 4 (Guardiao), 5 (Frota Segura) e 62 (Alfredo Tester) foram
@@ -133,10 +142,17 @@ prejuizo concreto que a linha esta impedindo.
 - baseURL `/api`, BrowserRouter sem basename, `vite.config.js` com `base: '/'`
 - 63 paginas em `src/pages/`, 69 rotas em `App.jsx` (7 publicas em `/portal/*` + `/login`).
   Conferido em 18/09/2026 — a contagem anterior dizia 69 rotas quando havia 70
-- Controle de acesso por perfil e so no BACKEND. O menu esconde por perfil SO para
-  o instalador (desde 22/09/2026: Minhas Ordens, Agenda, Notificacoes, Minha Conta,
-  e o login dele cai em `/service-orders`); `Sidebar.jsx` separa tambem super_admin
-  e modo manual. Os demais perfis (vendedor, financeiro...) veem itens que respondem 403
+- Controle de acesso por perfil e so no BACKEND. O menu esconde por perfil para
+  DOIS perfis (desde 22/09/2026): instalador (Minhas Ordens, Agenda, Notificacoes,
+  Minha Conta — login cai em `/service-orders`) e vendedor (Funil, Clientes,
+  Tabela de Precos, Indicacoes, Minhas Comissoes, Notificacoes, Minha Conta —
+  login cai em `/leads`). `Sidebar.jsx` separa tambem super_admin e modo manual.
+  Os demais perfis (financeiro, supervisor, suporte) veem itens que respondem 403.
+  **O menu encurtado nao e a protecao** — ela e o 403: medido em producao em
+  23/09/2026, o instalador alcanca `service-orders`, `agenda` e `notifications`,
+  e leva 403 em clients, vehicles, devices, chips, invoices, plans, users,
+  installation-points, sellers, expenses, cashflow, contracts, leads e
+  `vehicle-assembly` (GET e POST — quem monta o conjunto e a gestao)
 - **PWA sem offline:** `public/manifest.json` + icones continuam (instalavel), mas
   `public/sw.js` e um KILL SWITCH que se desregistra e apaga caches, e
   `main.jsx` desregistra qualquer service worker a cada carga (desde 09/05/2026)
