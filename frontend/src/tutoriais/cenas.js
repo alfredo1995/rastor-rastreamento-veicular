@@ -25,16 +25,20 @@
  *
  * ─── Como uma cena e escrita ──────────────────────────────────────────
  *
- * Sete tipos cobrem os 15 tutoriais (47 cenas, ~26 min no total). Escrever um tutorial novo e escrever
+ * Seis tipos cobrem os 15 tutoriais. Escrever um tutorial novo e escrever
  * texto; o movimento vem do tipo:
  *
  *   comparacao  dois paineis lado a lado (o que e do RASTOR x da plataforma)
- *   passos      lista numerada que aparece em sequencia (o dia do tecnico)
  *   corrente    nos ligados por seta, acendendo em ordem
  *   fichas      cartoes com codigo (IMEI, ICCID, competencia) -> um alvo
  *   juncao      tres pecas que se juntam num conjunto (a montagem)
  *   estado      antes/depois com o resultado (a ativacao)
  *   aviso       cartao de alerta (a regua, as duas portas de comissao)
+ *   tela        o PAINEL desenhado — menu, cabecalho, tabela ou formulario —
+ *               com halo piscando no ponto que a fala explica. E replica
+ *               esquematica, nao captura: mostra ONDE a coisa fica sem
+ *               depender do pixel, entao sobrevive a ajuste de layout. Uma
+ *               captura quebraria na primeira mudanca de cor de botao.
  *
  * `dur` e a duracao da cena em segundos. `falas` sao a legenda, com tempo
  * RELATIVO ao inicio da cena — os mesmos textos de
@@ -66,6 +70,23 @@ export const TUTORIAIS = [
           { t: 0, txt: 'O sistema tem uma ordem, e ela não é opcional.' },
           { t: 8, txt: 'Cada etapa parece funcionar sozinha: você cadastra, salva, tudo aceita.' },
           { t: 16, txt: 'E no fim não aparece cobrança nenhuma, porque um elo lá atrás não foi feito.' },
+        ] },
+      { dur: 25, tipo: 'tela', titulo: 'Onde cada elo mora no menu',
+        tela: {
+          menu: ['Dashboard', 'Clientes', 'Veículos', 'Rastreadores', 'Ordens de Serviço', 'Montar Veículo', 'Faturas', 'Cobranças'],
+          menuAtivo: 0,
+          topo: { t: 'Dashboard', s: 'visão geral da empresa' },
+          corpo: { tipo: 'cartoes', cartoes: [
+            { t: 'Clientes ativos', s: '—' },
+            { t: 'Receita do mês', s: '—' },
+          ] },
+          destaque: 'menu-4',
+          nota: 'A ordem do negócio é também a ordem do menu, de cima para baixo.',
+        },
+        falas: [
+          { t: 0, txt: 'No painel, essa ordem está no menu da esquerda, quase de cima para baixo.' },
+          { t: 9, txt: 'Cadastros primeiro, depois o trabalho de campo, e o financeiro embaixo.' },
+          { t: 17, txt: 'No celular esse menu fica no botão de três traços, no alto.' },
         ] },
       { dur: 30, tipo: 'corrente', titulo: 'Primeiro o preço, depois quem paga',
         nos: [{ b: 'Plano', s: 'R$ 99,90 / mês', aceso: true }, { b: 'Cliente', s: 'quem contrata', aceso: true }, { b: 'Veículo', s: 'placa do cliente', aceso: true }],
@@ -127,6 +148,23 @@ export const TUTORIAIS = [
           { t: 10, txt: 'O seu login cai direto em Minhas Ordens: o que aparece ali é o que foi atribuído a você.' },
           { t: 21, txt: 'Abra a ordem do dia para ver o cliente, o veículo e o serviço.' },
         ] },
+      { dur: 25, tipo: 'tela', titulo: 'É esta a tela que abre no seu celular',
+        tela: {
+          celular: true,
+          topo: { t: 'Minhas Ordens', s: '2 ordens para hoje' },
+          corpo: { tipo: 'cartoes', cartoes: [
+            { t: 'OS 7 · Instalação', s: 'RSA1T23 · Transportadora Modelo' },
+            { t: 'OS 8 · Manutenção', s: 'RSB2U45 · sem reportar desde ontem' },
+          ] },
+          destaque: 'cartao-0',
+          nota: 'Toque na ordem para abrir o serviço do dia.',
+        },
+        rodape: 'No celular a lista vira cartão — mesmo dado, outra forma.',
+        falas: [
+          { t: 0, txt: 'É esta a tela que abre quando você entra: as suas ordens, em cartões.' },
+          { t: 9, txt: 'Cada cartão traz o número da ordem, o tipo do serviço, a placa e o cliente.' },
+          { t: 17, txt: 'Toque na ordem do dia para abrir. O menu lateral não aparece no celular: ele fica no botão de três traços.' },
+        ] },
       { dur: 30, tipo: 'fichas', titulo: 'O que a ordem te mostra',
         fichas: [
           { b: 'Cliente e veículo', cod: 'RSA1T23 · Strada 2024' },
@@ -150,6 +188,25 @@ export const TUTORIAIS = [
           { t: 0, txt: 'Esta é a parte que mais importa: o conjunto que a gestão montou aparece na ordem.' },
           { t: 10, txt: 'Confira o IMEI e o ICCID da tela contra o aparelho que você levou, dígito por dígito.' },
           { t: 21, txt: 'Se não bater, pare. O que a plataforma rastreia é o IMEI do cadastro — instalar outro é perder o carro de vista.' },
+        ] },
+      { dur: 25, tipo: 'tela', titulo: 'Onde o conjunto aparece na ordem',
+        tela: {
+          celular: true,
+          topo: { t: 'OS 7 · Instalação', s: 'RSA1T23 · Strada 2024' },
+          corpo: { tipo: 'campos', campos: [
+            { r: 'Ponto de instalação', v: 'Oficina Centro — Presidente Prudente' },
+            { r: 'Rastreador (IMEI)', v: '356938035643809' },
+            { r: 'Chip (ICCID)', v: '89550312345678901234' },
+          ] },
+          destaque: 'campo-1',
+          nota: 'Compare com a etiqueta do aparelho antes de instalar.',
+          aviso: true,
+        },
+        rodape: 'Os dois números ficam no detalhe da ordem, abaixo do ponto.',
+        falas: [
+          { t: 0, txt: 'Descendo na ordem, você encontra o conjunto que a gestão montou para esta placa.' },
+          { t: 10, txt: 'O IMEI aparece aqui, e o ICCID logo abaixo — os dois vêm do cadastro.' },
+          { t: 18, txt: 'É contra a etiqueta do aparelho na sua mão que eles precisam bater.' },
         ] },
       { dur: 30, tipo: 'passos', titulo: 'Antes de concluir',
         passos: [
@@ -186,6 +243,40 @@ export const TUTORIAIS = [
           { t: 0, txt: 'O seu login abre no funil: cada lead é uma conversa em andamento.' },
           { t: 10, txt: 'Mova o lead de etapa conforme ele avança — novo, qualificado, proposta, negociação.' },
           { t: 20, txt: 'Funil desatualizado engana você primeiro: some o que já foi ganho e o que já era perdido.' },
+        ] },
+      { dur: 25, tipo: 'tela', titulo: 'O funil no seu celular',
+        tela: {
+          celular: true,
+          topo: { t: 'Funil de Vendas', s: '3 leads em andamento', botao: '+ Novo' },
+          corpo: { tipo: 'cartoes', cartoes: [
+            { t: 'Mercado São João', s: 'novo · R$ 159,80 · 2 veículos' },
+            { t: 'Construtora Horizonte', s: 'proposta · R$ 419,40 · 6 veículos' },
+            { t: 'Locadora Centro Oeste', s: 'negociação · R$ 838,80 · 12 veículos' },
+          ] },
+          destaque: 'cartao-1',
+          nota: 'Abra o lead para mudar a etapa ou registrar o contato.',
+        },
+        falas: [
+          { t: 0, txt: 'O funil abre assim: um cartão por lead, com a etapa e o valor estimado.' },
+          { t: 10, txt: 'O botão Novo, no alto à direita, cadastra o lead que você acabou de conhecer.' },
+          { t: 18, txt: 'Abrindo o lead você muda a etapa, registra o contato e agenda o próximo passo.' },
+        ] },
+      { dur: 25, tipo: 'tela', titulo: 'A tabela de preços, sempre à mão',
+        tela: {
+          celular: true,
+          topo: { t: 'Tabela de Preços', s: 'valores vigentes' },
+          corpo: { tipo: 'tabela', colunas: ['Plano', 'Valor'], linhas: [
+            ['Rastreamento Básico', 'R$ 79,90'],
+            ['Rastreamento Plus', 'R$ 99,90'],
+            ['Frota (5+ placas)', 'R$ 69,90'],
+          ] },
+          destaque: 'linha-2',
+          nota: 'Sem botão de editar: aqui você lê, não altera.',
+        },
+        falas: [
+          { t: 0, txt: 'A Tabela de Preços é uma lista simples: plano, valor e periodicidade.' },
+          { t: 9, txt: 'Repare que não há botão de editar — aqui você lê, e quem muda preço é a gestão.' },
+          { t: 18, txt: 'É o preço vigente, não o do mês passado. Abra antes de falar valor com o cliente.' },
         ] },
       { dur: 25, tipo: 'fichas', titulo: 'O preço não se combina de cabeça',
         fichas: [
@@ -228,6 +319,24 @@ export const TUTORIAIS = [
     sub: 'Contas a receber da empresa', perfis: ['financeiro'], auto: true,
     resumo: 'Anatomia da fatura, baixa, conciliação — e o cuidado com a régua.',
     cenas: [
+      { dur: 30, tipo: 'tela', titulo: 'A lista de faturas',
+        tela: {
+          menu: ['Faturas', 'Cobranças', 'Régua', 'Despesas', 'Fluxo de Caixa'], menuAtivo: 0,
+          topo: { t: 'Faturas', s: 'contas a receber', botao: 'Exportar' },
+          corpo: { tipo: 'tabela', colunas: ['Cliente', 'Competência', 'Vencimento', 'Situação'], linhas: [
+            ['Transportadora Modelo', 'set/2026', '10/out', 'aberta'],
+            ['Oficina do Zé', 'set/2026', '05/out', 'paga'],
+            ['Locadora Centro Oeste', 'ago/2026', '10/set', 'vencida'],
+          ] },
+          destaque: 'coluna-1',
+          nota: 'Competência é o mês da mensalidade — não o do vencimento.',
+        },
+        rodape: 'A mesma fatura tem duas datas, e elas quase nunca são iguais.',
+        falas: [
+          { t: 0, txt: 'A tela de Faturas é uma lista: cliente, competência, vencimento e situação.' },
+          { t: 10, txt: 'Olhe as duas colunas do meio: a fatura de setembro vence em outubro.' },
+          { t: 20, txt: 'É por isso que filtrar "faturas de outubro" pode trazer coisa diferente do que você espera.' },
+        ] },
       { dur: 35, tipo: 'fichas', titulo: 'Os dois campos que se confundem', destaqueFichas: true,
         fichas: [
           { b: 'Competência', cod: 'setembro — o mês a que se refere' },
@@ -283,6 +392,23 @@ export const TUTORIAIS = [
           { t: 0, txt: 'Primeiro dia de sistema: três cadastros, nesta ordem.' },
           { t: 8, txt: 'Começa pelo plano, e isso não é óbvio — quase todo mundo quer cadastrar o cliente primeiro.' },
           { t: 19, txt: 'Sem plano, o cliente entra no sistema e não há de onde tirar o valor da mensalidade.' },
+        ] },
+      { dur: 25, tipo: 'tela', titulo: 'O cadastro do plano',
+        tela: {
+          menu: ['Dashboard', 'Clientes', 'Veículos', 'Planos', 'Contratos'], menuAtivo: 3,
+          topo: { t: 'Planos', s: 'o que a empresa vende', botao: '+ Novo' },
+          corpo: { tipo: 'campos', campos: [
+            { r: 'Nome do plano', v: 'Rastreamento Plus' },
+            { r: 'Valor', v: 'R$ 99,90' },
+            { r: 'Periodicidade', v: 'mensal' },
+          ] },
+          destaque: 'campo-2',
+          nota: 'A periodicidade decide de quanto em quanto tempo a fatura nasce.',
+        },
+        falas: [
+          { t: 0, txt: 'O formulário do plano é curto: nome, valor e periodicidade.' },
+          { t: 9, txt: 'A periodicidade decide de quanto em quanto tempo a fatura daquele contrato nasce.' },
+          { t: 18, txt: 'Escolher mensal onde era anual gera doze cobranças no lugar de uma.' },
         ] },
       { dur: 35, tipo: 'fichas', titulo: 'O cliente, e o campo que mais custa caro', destaqueFichas: true,
         fichas: [
@@ -360,6 +486,25 @@ export const TUTORIAIS = [
           { t: 21, txt: 'O ponto de instalação é onde o serviço acontece: a oficina, o parceiro.' },
           { t: 28, txt: 'O cadastro do ponto guarda quanto a empresa paga por instalação, e por isso fica fechado ao técnico.' },
         ] },
+      { dur: 25, tipo: 'tela', titulo: 'A tela Montar Veículo',
+        tela: {
+          menu: ['Ordens de Serviço', 'Montar Veículo', 'Rastreadores', 'Chips', 'Pontos Instalação'], menuAtivo: 1,
+          topo: { t: 'Montar Veículo', s: 'conjunto rastreador + chip + placa', botao: '+ Montar' },
+          corpo: { tipo: 'campos', campos: [
+            { r: 'Veículo', v: 'RSA1T23 — Fiat Strada' },
+            { r: 'Rastreador', v: 'GT06N · IMEI 356938035643809' },
+            { r: 'Chip', v: 'Vivo · ICCID 89550312345678901234' },
+            { r: 'Ordem de serviço', v: 'OS 7 — instalação' },
+          ] },
+          destaque: 'campo-3',
+          nota: 'Ligue a montagem à OS: é assim que ela aparece para o técnico.',
+        },
+        rodape: 'Esta tela é da gestão — o instalador recebe 403 nela.',
+        falas: [
+          { t: 0, txt: 'A tela Montar Veículo pede quatro coisas: veículo, rastreador, chip e a ordem de serviço.' },
+          { t: 11, txt: 'É o campo da ordem que faz o conjunto aparecer no celular do técnico.' },
+          { t: 18, txt: 'E esta tela é da gestão: no acesso do instalador ela nem aparece no menu.' },
+        ] },
       { dur: 35, tipo: 'juncao', titulo: 'Montar Veículo: o conjunto',
         partes: [{ b: 'Rastreador', cod: 'IMEI' }, { b: 'Chip', cod: 'ICCID' }, { b: 'Veículo', cod: 'RSA1T23' }],
         rodape: 'Diga isto à sua equipe: quem monta é a GESTÃO, nesta tela.',
@@ -425,6 +570,25 @@ export const TUTORIAIS = [
           { t: 11, txt: 'Gateway é a empresa que emite o boleto e o PIX e avisa quando o pagamento entra.' },
           { t: 21, txt: 'Cada empresa configura o seu. Sem gateway, a fatura existe aqui e não existe para o cliente.' },
         ] },
+      { dur: 30, tipo: 'tela', titulo: 'A tela de Cobranças',
+        tela: {
+          menu: ['Faturas', 'Cobranças', 'Régua', 'Nota Fiscal', 'Fluxo de Caixa'], menuAtivo: 1,
+          topo: { t: 'Cobranças', s: 'emitir, acompanhar e dar baixa', botao: 'Emitir' },
+          corpo: { tipo: 'tabela', colunas: ['Cliente', 'Documento', 'Venc.', 'Situação'], linhas: [
+            ['Transportadora Modelo', 'boleto + PIX', '10/out', 'aguardando'],
+            ['Oficina do Zé', 'PIX', '05/out', 'pago'],
+            ['Locadora Centro Oeste', '—', '10/set', 'não emitida'],
+          ] },
+          destaque: 'botao',
+          nota: 'Emitir cria cobrança de verdade e avisa o cliente.',
+          aviso: true,
+        },
+        rodape: 'Emitir é o botão que sai do sistema e chega ao cliente.',
+        falas: [
+          { t: 0, txt: 'Na tela de Cobranças, cada linha é uma fatura e o documento que o cliente recebeu.' },
+          { t: 10, txt: 'O botão Emitir, no alto, é o que manda a cobrança ao gateway e avisa o cliente.' },
+          { t: 20, txt: 'Enquanto estiver aprendendo, olhe a lista e não emita: isso cria cobrança de verdade.' },
+        ] },
       { dur: 30, tipo: 'fichas', titulo: 'Baixa e segunda via',
         fichas: [
           { b: 'Baixa automática', cod: 'o gateway avisou o pagamento' },
@@ -454,6 +618,24 @@ export const TUTORIAIS = [
     sub: 'Um exemplo de cadastro simples', perfis: ['gestao'], auto: false,
     resumo: 'Aprendendo uma, você aprendeu doze: o padrão de todas as telas de apoio.',
     cenas: [
+      { dur: 30, tipo: 'tela', titulo: 'Uma tela de cadastro por dentro',
+        tela: {
+          menu: ['Operadoras', 'APN', 'Pacotes MB', 'Tecnologias', 'Modelos', 'Fornecedores'], menuAtivo: 0,
+          topo: { t: 'Operadoras', s: 'cadastro de apoio', botao: '+ Novo' },
+          corpo: { tipo: 'tabela', colunas: ['Nome', 'Tipo', 'Situação'], linhas: [
+            ['Vivo', 'operadora', 'ativo'],
+            ['Claro', 'operadora', 'ativo'],
+            ['Arqia', 'MVNO', 'ativo'],
+          ] },
+          destaque: 'botao',
+          nota: 'Busca em cima, Novo à direita, clique na linha para editar.',
+        },
+        rodape: 'Troque o nome do menu e a tela é a mesma, em doze lugares.',
+        falas: [
+          { t: 0, txt: 'Esta é a cara de todas elas: lista no meio, busca em cima, botão Novo à direita.' },
+          { t: 11, txt: 'Clicar numa linha abre a mesma janela do Novo, já preenchida para editar.' },
+          { t: 21, txt: 'Troque o nome no menu — APN, pacotes, tecnologias — e a tela é essa de novo.' },
+        ] },
       { dur: 45, tipo: 'passos', titulo: 'O mesmo padrão, doze vezes',
         passos: [
           { t: 'Busca no topo', s: 'por qualquer parte do texto' },
@@ -484,6 +666,23 @@ export const TUTORIAIS = [
     sub: 'Vale para qualquer lista do sistema', perfis: ['todos'], auto: false,
     resumo: 'Os três controles que se repetem em todas as listagens.',
     cenas: [
+      { dur: 30, tipo: 'tela', titulo: 'Os três controles, na tela',
+        tela: {
+          menu: ['Clientes', 'Veículos', 'Rastreadores', 'Faturas'], menuAtivo: 0,
+          topo: { t: 'Clientes', s: '2 de 2 · filtro: ativos', botao: 'Exportar' },
+          corpo: { tipo: 'tabela', colunas: ['Nome', 'Documento', 'Cidade', 'Situação'], linhas: [
+            ['Transportadora Modelo', '12.345.678/0001-97', 'Pres. Prudente', 'ativo'],
+            ['Oficina do Zé', '19.131.243/0001-97', 'Pres. Prudente', 'ativo'],
+          ] },
+          destaque: 'botao',
+          nota: 'Exportar leva o que o filtro está mostrando — não a base inteira.',
+        },
+        rodape: 'Repare no "2 de 2": é o filtro dizendo quanto ficou de fora.',
+        falas: [
+          { t: 0, txt: 'Toda listagem tem busca no alto, filtros ao lado e o botão de exportar.' },
+          { t: 10, txt: 'O subtítulo diz quantos registros o filtro está mostrando do total.' },
+          { t: 19, txt: 'E a exportação segue o filtro: planilha curta quase sempre é filtro, não base pequena.' },
+        ] },
       { dur: 45, tipo: 'passos', titulo: 'Três controles, todas as telas',
         passos: [
           { t: 'Buscar', s: 'qualquer parte do nome, documento ou placa' },

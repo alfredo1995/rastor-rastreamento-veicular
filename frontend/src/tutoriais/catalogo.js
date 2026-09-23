@@ -85,7 +85,7 @@ export const TUTORIAIS = [
     rota: '/',
     perfis: ['admin', 'supervisor', 'financeiro'],
     abreSozinho: true,
-    duracaoAlvo: '3:00',
+    duracaoAlvo: '3:25',
     arquivo: null,
     // Conceito: quase nao mostra tela, entao quase nao envelhece.
     paginas: ['frontend/src/pages/Dashboard.jsx'],
@@ -99,7 +99,7 @@ export const TUTORIAIS = [
     rota: '/clients',
     perfis: ['admin', 'supervisor', 'vendedor'],
     abreSozinho: true,
-    duracaoAlvo: '1:30',
+    duracaoAlvo: '1:55',
     arquivo: null,
     paginas: [
       'frontend/src/pages/Plans.jsx',
@@ -129,7 +129,7 @@ export const TUTORIAIS = [
     rota: '/service-orders',
     perfis: ['admin', 'supervisor'],
     abreSozinho: true,
-    duracaoAlvo: '1:40',
+    duracaoAlvo: '2:05',
     arquivo: null,
     paginas: [
       'frontend/src/pages/ServiceOrders.jsx',
@@ -159,7 +159,7 @@ export const TUTORIAIS = [
     rota: '/cobrancas',
     perfis: ['admin', 'financeiro'],
     abreSozinho: true,
-    duracaoAlvo: '1:35',
+    duracaoAlvo: '2:05',
     arquivo: null,
     paginas: ['frontend/src/pages/Cobrancas.jsx', 'frontend/src/pages/Dunning.jsx'],
     telaMudouEm: '2026-09-17',
@@ -174,7 +174,7 @@ export const TUTORIAIS = [
     rota: '/service-orders',
     perfis: ['instalador'],
     abreSozinho: true,
-    duracaoAlvo: '2:30',
+    duracaoAlvo: '3:20',
     arquivo: null,
     paginas: ['frontend/src/pages/ServiceOrders.jsx'],
     telaMudouEm: '2026-09-22',
@@ -187,7 +187,7 @@ export const TUTORIAIS = [
     rota: '/leads',
     perfis: ['vendedor'],
     abreSozinho: true,
-    duracaoAlvo: '2:00',
+    duracaoAlvo: '2:50',
     arquivo: null,
     paginas: [
       'frontend/src/pages/Leads.jsx',
@@ -204,7 +204,7 @@ export const TUTORIAIS = [
     rota: '/invoices',
     perfis: ['financeiro'],
     abreSozinho: true,
-    duracaoAlvo: '2:00',
+    duracaoAlvo: '2:30',
     arquivo: null,
     paginas: [
       'frontend/src/pages/Invoices.jsx',
@@ -223,7 +223,7 @@ export const TUTORIAIS = [
     rota: '/operadoras',
     perfis: ['admin', 'supervisor'],
     abreSozinho: false,
-    duracaoAlvo: '1:30',
+    duracaoAlvo: '2:00',
     arquivo: null,
     // Doze telas com o mesmo formato. Vigiamos o COMPONENTE que as gera:
     // e ele que muda quando o formato muda.
@@ -238,7 +238,7 @@ export const TUTORIAIS = [
     rota: '/clients',
     perfis: ['admin', 'supervisor', 'financeiro', 'vendedor'],
     abreSozinho: false,
-    duracaoAlvo: '1:30',
+    duracaoAlvo: '2:00',
     arquivo: null,
     paginas: ['frontend/src/components/CrudPage.jsx'],
     telaMudouEm: '2026-09-18',

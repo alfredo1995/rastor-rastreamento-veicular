@@ -58,7 +58,7 @@ const PASTA_LOCAL = join(RAIZ, 'midia/tutoriais')
 const estrito = process.argv.includes('--estrito')
 
 /** Os tipos de cena que o player sabe desenhar (ver o cabecalho de `cenas.js`). */
-const TIPOS_DE_CENA = new Set(['comparacao', 'corrente', 'fichas', 'juncao', 'passos', 'estado', 'aviso'])
+const TIPOS_DE_CENA = new Set(['comparacao', 'corrente', 'fichas', 'juncao', 'passos', 'estado', 'aviso', 'tela'])
 
 /** Perfis que o sistema realmente tem (ver `CLAUDE.md` e `middleware/profile.ts`). */
 const PERFIS = new Set([
