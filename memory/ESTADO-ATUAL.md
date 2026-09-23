@@ -13,8 +13,12 @@ Atualizado em: 23/09/2026
 - **Producao:** `https://painel.rastor.com.br`, VPS `169.58.49.81` (`ssh rastor-tec`),
   stack Docker em `/opt/rastor` (sem `.git`; codigo chega por `git archive`).
   Commit publicado: `codigo.commit` em `/api/health`.
-- **Git = producao = copia local** em 23/09: `/api/health` responde `311e9d8`,
-  que e o HEAD do `main`. (Em 18/09 era `9c79ae7`: os tres commits de 22/09
+- **Producao em 23/09: `/api/health` responde `311e9d8`**, o ultimo commit de
+  CODIGO. O `main` esta a frente por commits so de documentacao — e eles nao
+  vao ao ar: `codigo.commit` sai do arquivo `backend-node/COMMIT` embutido na
+  IMAGEM, entao mudar `.md` exigiria reconstruir e reiniciar a api por nada.
+  Ao comparar health com `git log`, compare com o ultimo commit que toca
+  `backend-node/` ou `public/`. (Em 18/09 era `9c79ae7`: os tres commits de 22/09
   ficaram QUATRO DIAS so no GitHub, e o efeito disso apareceu como "credencial
   invalida" no celular do tecnico — a tela dele nao estava no ar.)
 - **Banco ativo:** PostgreSQL 16 (`rastor-pg`). MariaDB `rastor-db` e fallback com
