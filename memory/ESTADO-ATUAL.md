@@ -70,6 +70,15 @@ empresa com token e isolamento multi-tenant (29 correcoes). Detalhe em
 
 ## Pendencias abertas
 
+- **Tutorial para usuario novo: mapeado, nao comecado.** Plano executavel em
+  `docs/PLANO-GLOSSARIO.md` (2-3 dias, so frontend), com os verbetes ja
+  escritos para colar e a medicao automatizada em
+  `npm run medir:glossario` (dentro de `frontend/`). Dois achados que economizam
+  horas: embrulhar rotulo de coluna do `CrudPage` com `<T>` quebra o CSV e o
+  `data-label` do celular (use `col.termo`), e `<T term="X">` sem verbete falha
+  CALADO. O tour guiado de primeiro acesso fica depois — `last_login` ja
+  permite detecta-lo, `must_change_password` NAO (ele bloqueia o login).
+
 - **Inter: a conta e MEI, e MEI nao tem API.** Medido em 17/09: a conta de
   CNPJ existe (57.076.422), o servico de boletos foi contratado e LIBERADO (a
   tela de cobrancas funciona) e ainda assim nao ha area de API — nem depois de
