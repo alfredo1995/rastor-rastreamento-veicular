@@ -222,6 +222,36 @@ custo volta a cada mudanca de tela.
 Tela sem video nao mostra botao nenhum — entao os nove restantes podem entrar
 um por semana sem deixar buraco visivel.
 
+## MUDANCA DE FORMATO — 23/09/2026, depois de ver a animacao pronta
+
+Os 15 deixaram de ser "video a gravar" e passaram a ser **animacao**, escrita
+e commitada. O dono viu o primeiro tocando e aprovou o formato; o restante
+seguiu no mesmo motor.
+
+- **O conteudo esta em `frontend/src/tutoriais/cenas.js`**: 15 tutoriais, 47
+  cenas, ~26 minutos no total. Sete tipos de cena cobrem tudo (comparacao,
+  corrente, fichas, juncao, passos, estado, aviso) — escrever um tutorial novo
+  e escrever texto, nao desenhar.
+- **Pre-visualizacao tocando**, com o player e os tres botoes:
+  https://claude.ai/code/artifact/e0c93fb0-6b59-4712-b889-faa8cdd8c4aa
+- `catalogo.js` ganhou `formato: 'animacao'` em todos, e `duracaoAlvo` passou
+  a ser a soma REAL das cenas (a guarda reprova se divergir mais de 25%).
+- A guarda agora confere tambem: tutorial marcado como animacao sem cenas,
+  cena escrita fora do catalogo, tipo de cena que o player nao desenha, e fala
+  com tempo depois do fim da propria cena (erro facil ao encurtar uma cena).
+
+**O que a animacao resolve e o video nao:** nao ha arquivo para hospedar —
+logo, nao passa pelo volume que esta fora do backup, e nao fica publico a quem
+descobrir o endereco. Pesa kilobytes em vez de megabytes no 4G. Ja nasce
+legendado, porque sem audio a narracao E a legenda. E ensina a ordem e o
+porque, que sobrevivem a qualquer redesenho de tela.
+
+**O que continua valendo para video:** quatro assuntos ganhariam com uma
+gravacao curta mostrando a tela de verdade — telas de cadastro, buscar e
+filtrar, contrato e reajuste. O catalogo aceita os dois no mesmo item
+(`formato` + `arquivo`), e a narracao desses ja esta escrita em
+`docs/NARRACAO-TUTORIAL-VIDEO.md`.
+
 ## O que JA esta preparado (23/09/2026, sem implementar)
 
 O dono pediu para deixar tudo pronto e **nao implementar ainda**. Esta
@@ -234,13 +264,17 @@ commitado e conferido:
 | guarda de envelhecimento | `frontend/scripts/conferir-tutoriais.mjs` | roda: `npm run conferir:tutoriais` |
 | envio do video ao servidor | `scripts/enviar-tutorial.sh` | pronto, com conferencia de que o arquivo esta servindo |
 | roteiros de gravacao | `docs/ROTEIROS-TUTORIAL-VIDEO.md` | os 15, com o que dizer e o que NAO fazer |
+| **conteudo dos 15, em cenas** | `frontend/src/tutoriais/cenas.js` | **escrito** — 47 cenas, ~26 min, nada importado por tela nenhuma |
+| narracao palavra por palavra | `docs/NARRACAO-TUTORIAL-VIDEO.md` | os 6 do nucleo, para o dia em que houver gravacao |
 
 Nada disso muda o comportamento do painel: o catalogo nao e importado por
 nenhuma tela, entao nao entra no bundle. Conferido com `npm run lint`
 (0 erros) e `npm run build` (bundle identico).
 
-**Falta, no dia de implementar:** o componente do player, o botao via `right`
-do `PageHeader`, os tres estados em `localStorage`, e gravar. As quatro
+**Falta, no dia de implementar:** o componente do player (que desenha os sete
+tipos de cena), o botao via `right` do `PageHeader`, e os tres estados em
+`localStorage`. **Gravacao nao e mais pre-requisito de nada** — o conteudo dos
+15 ja existe. As quatro
 primeiras linhas da tabela acima ja respondem por ~1 dia do trabalho.
 
 ## Check-list

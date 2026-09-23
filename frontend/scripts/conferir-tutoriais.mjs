@@ -21,12 +21,19 @@
  *   - slug repetido;
  *   - arquivo de video que o catalogo promete e que nao esta na pasta local
  *     de trabalho (aviso, nao erro: em producao ele vive no volume);
- *   - peso total acima do teto — a conta do 4G da oficina, nao a do escritorio.
+ *   - peso total acima do teto — a conta do 4G da oficina, nao a do escritorio;
+ *   - tutorial marcado como animacao SEM cenas escritas (botao que abriria o
+ *     player vazio), e cena escrita que nao esta no catalogo (trabalho que
+ *     ninguem ve);
+ *   - tipo de cena que o player nao sabe desenhar;
+ *   - fala com tempo depois do fim da propria cena: ela nunca apareceria, e
+ *     esse e o erro mais facil de cometer ao encurtar uma cena.
  *
  * ─── Estado em 23/09/2026 ─────────────────────────────────────────────
  *
- * O catalogo existe e NENHUM video foi gravado: o dono pediu para preparar e
- * nao implementar. Neste estado o script informa o que falta e sai com 0 —
+ * Os 15 tutoriais existem como ANIMACAO (cenas em `cenas.js`), nenhum video
+ * foi gravado, e nada esta ligado no painel: o dono pediu para preparar e nao
+ * implementar. Neste estado o script informa o que falta e sai com 0 —
  * catalogo sem video nao e defeito, e ainda nao ha nada no ar para mentir.
  *
  * Uso, de `frontend/`:
@@ -38,7 +45,8 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { TUTORIAIS, TETO_DE_PESO_MB } from '../src/tutoriais/catalogo.js'
+import { TUTORIAIS, TETO_DE_PESO_MB, FORMATOS } from '../src/tutoriais/catalogo.js'
+import { TUTORIAIS as CENAS } from '../src/tutoriais/cenas.js'
 
 const AQUI = dirname(fileURLToPath(import.meta.url))
 const FRONTEND = resolve(AQUI, '..')
@@ -48,6 +56,9 @@ const APP_JSX = join(FRONTEND, 'src/App.jsx')
 const PASTA_LOCAL = join(RAIZ, 'midia/tutoriais')
 
 const estrito = process.argv.includes('--estrito')
+
+/** Os tipos de cena que o player sabe desenhar (ver o cabecalho de `cenas.js`). */
+const TIPOS_DE_CENA = new Set(['comparacao', 'corrente', 'fichas', 'juncao', 'passos', 'estado', 'aviso'])
 
 /** Perfis que o sistema realmente tem (ver `CLAUDE.md` e `middleware/profile.ts`). */
 const PERFIS = new Set([
@@ -139,17 +150,81 @@ if (existsSync(PASTA_LOCAL) && pesoTotal > TETO_DE_PESO_MB) {
   erros.push(`peso total ${pesoTotal.toFixed(1)} MB acima do teto de ${TETO_DE_PESO_MB} MB.`)
 }
 
+// ─── As cenas: conteudo sem catalogo, e catalogo sem conteudo ─────────
+//
+// Os dois arquivos existem separados de proposito — o catalogo diz ONDE o
+// tutorial aparece, as cenas dizem O QUE ele mostra. Separados, eles podem
+// divergir em silencio: tutorial no catalogo sem cena nenhuma vira botao que
+// abre o player vazio, e cena sem catalogo e trabalho escrito que ninguem ve.
+
+const porSlug = new Map(CENAS.map((c) => [c.slug, c]))
+let cenasTotal = 0
+let duracaoTotal = 0
+
+for (const t of TUTORIAIS) {
+  if (!FORMATOS.includes(t.formato)) {
+    erros.push(`${t.slug}: formato "${t.formato}" desconhecido (use ${FORMATOS.join(' ou ')}).`)
+  }
+  if (t.formato !== 'animacao') continue
+
+  const anim = porSlug.get(t.slug)
+  if (!anim) {
+    erros.push(`${t.slug}: marcado como animacao e nao tem cenas em cenas.js.`)
+    continue
+  }
+
+  let dur = 0
+  anim.cenas.forEach((c, i) => {
+    cenasTotal++
+    dur += c.dur
+    if (!TIPOS_DE_CENA.has(c.tipo)) {
+      erros.push(`${t.slug} cena ${i + 1}: tipo "${c.tipo}" nao existe no player.`)
+    }
+    // Fala depois do fim da cena nunca aparece: o player troca de cena antes.
+    for (const f of c.falas || []) {
+      if (f.t >= c.dur) {
+        erros.push(`${t.slug} cena ${i + 1}: fala em ${f.t}s, mas a cena dura ${c.dur}s — ela nunca seria lida.`)
+      }
+    }
+    if (!(c.falas || []).length) {
+      avisos.push(`${t.slug} cena ${i + 1}: sem falas — a cena passa muda (nao ha audio).`)
+    }
+  })
+  duracaoTotal += dur
+
+  // O alvo do catalogo e uma promessa exibida no botao ("Tutorial · 2:30").
+  const [mm, ss] = String(t.duracaoAlvo || '0:00').split(':').map(Number)
+  const alvo = mm * 60 + ss
+  if (alvo && Math.abs(dur - alvo) > alvo * 0.25) {
+    avisos.push(`${t.slug}: cenas somam ${dur}s, e o catalogo promete ${t.duracaoAlvo}.`)
+  }
+}
+
+for (const c of CENAS) {
+  if (!TUTORIAIS.some((t) => t.slug === c.slug)) {
+    erros.push(`cenas.js tem "${c.slug}", que nao existe no catalogo — conteudo escrito que ninguem ve.`)
+  }
+}
+
 // ─── Relatorio ────────────────────────────────────────────────────────
 
 console.log('CATALOGO DE TUTORIAIS EM VIDEO\n')
 console.log(`  itens no catalogo ............. ${TUTORIAIS.length}`)
 console.log(`  gravados ...................... ${TUTORIAIS.length - semArquivo.length}`)
 console.log(`  abrem sozinhos (1a visita) .... ${TUTORIAIS.filter((t) => t.abreSozinho).length}`)
+console.log(`  animacoes com cenas escritas .. ${TUTORIAIS.filter((t) => t.formato === 'animacao' && porSlug.has(t.slug)).length}`)
+console.log(`  cenas no total ................ ${cenasTotal} (${Math.round(duracaoTotal / 60)} min de tutorial)`)
 if (existsSync(PASTA_LOCAL)) console.log(`  peso local .................... ${pesoTotal.toFixed(1)} MB de ${TETO_DE_PESO_MB} MB`)
 
-if (semArquivo.length) {
-  console.log(`\n  ainda por gravar (${semArquivo.length}):`)
-  for (const s of semArquivo) console.log(`    ${s}`)
+// Um tutorial sem arquivo de video NAO esta faltando: os 15 sao animacao.
+// O que falta de verdade e o que nao tem nem cena escrita nem arquivo.
+const semNada = semArquivo.filter((slug) => {
+  const t = TUTORIAIS.find((x) => x.slug === slug)
+  return !(t.formato === 'animacao' && porSlug.has(slug))
+})
+if (semNada.length) {
+  console.log(`\n  sem conteudo nenhum (${semNada.length}):`)
+  for (const s of semNada) console.log(`    ${s}`)
 }
 
 if (desatualizados.length) {
@@ -174,7 +249,7 @@ if (erros.length || desatualizadosQueImportam.length) {
   process.exit(1)
 }
 
-console.log('\nOK: catalogo coerente com o codigo.')
+console.log('\nOK: catalogo, cenas e codigo coerentes.')
 if (semArquivo.length === TUTORIAIS.length) {
-  console.log('    (nenhum video gravado ainda — preparado em 23/09/2026, sem implementar)')
+  console.log('    (nenhum video GRAVADO — os 15 sao animacao, e nada esta ligado no painel)')
 }
