@@ -222,13 +222,34 @@ custo volta a cada mudanca de tela.
 Tela sem video nao mostra botao nenhum — entao os nove restantes podem entrar
 um por semana sem deixar buraco visivel.
 
+## O que JA esta preparado (23/09/2026, sem implementar)
+
+O dono pediu para deixar tudo pronto e **nao implementar ainda**. Esta
+commitado e conferido:
+
+| preparado | onde | estado |
+|---|---|---|
+| catalogo dos 15 tutoriais | `frontend/src/tutoriais/catalogo.js` | pronto — **ninguem importa**, e dado inerte; `arquivo: null` em todos |
+| datas das telas para a guarda | o mesmo arquivo, campo `telaMudouEm` | preenchidas com `git log -1` de cada pagina |
+| guarda de envelhecimento | `frontend/scripts/conferir-tutoriais.mjs` | roda: `npm run conferir:tutoriais` |
+| envio do video ao servidor | `scripts/enviar-tutorial.sh` | pronto, com conferencia de que o arquivo esta servindo |
+| roteiros de gravacao | `docs/ROTEIROS-TUTORIAL-VIDEO.md` | os 15, com o que dizer e o que NAO fazer |
+
+Nada disso muda o comportamento do painel: o catalogo nao e importado por
+nenhuma tela, entao nao entra no bundle. Conferido com `npm run lint`
+(0 erros) e `npm run build` (bundle identico).
+
+**Falta, no dia de implementar:** o componente do player, o botao via `right`
+do `PageHeader`, os tres estados em `localStorage`, e gravar. As quatro
+primeiras linhas da tabela acima ja respondem por ~1 dia do trabalho.
+
 ## Check-list
 
-- [ ] `frontend/src/tutoriais/catalogo.js` com os 15 itens (arquivo pode nao existir ainda)
+- [x] `frontend/src/tutoriais/catalogo.js` com os 15 itens (feito em 23/09, `arquivo: null`)
 - [ ] `components/TutorialEmVideo.jsx` + botao via `right` do `PageHeader`
 - [ ] estados `visto` / `pulado` / `nunca` em `rastor.tutoriais`
 - [ ] `preload="none"` e `<track kind="captions">` no player
-- [ ] guarda: data do ultimo commit da pagina x `telaMudouEm`
+- [x] guarda: data do ultimo commit da pagina x `telaMudouEm` (`npm run conferir:tutoriais`)
 - [ ] `rastor_uploads` na rotina de backup
 - [ ] gravar na empresa 63 — nunca com dado de cliente real
 - [ ] `npm run lint` e `npm run build` no `frontend/`
