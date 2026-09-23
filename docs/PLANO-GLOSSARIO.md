@@ -226,6 +226,66 @@ ferramenta que pegaria isso esta configurada para ignorar exatamente esse caso.
 - [ ] `npm run lint` e `npm run build` no `frontend/`
 - [ ] Deploy: `git archive` + `deploy/vps/deploy.sh` (ver `deploy/vps/RUNBOOK.md`)
 
+## Midia animada (video MP4, GIF) — TESTADO no servidor em 23/09/2026
+
+Pergunta do dono: da para fazer tutorial em video, GIF ou algo animado? **Da,
+e sem mudar nada de infraestrutura** — desde que a midia seja servida pela
+PROPRIA origem do painel. Isto nao e deducao: foi exercitado em producao,
+colocando dois arquivos em `/app/storage/uploads/teste-midia/` (volume
+`rastor_uploads`) e pedindo pelo endereco publico. Resultado:
+
+| pergunta | medido |
+|---|---|
+| nginx serve `.mp4` com o tipo certo? | sim — `Content-Type: video/mp4` |
+| `.gif` e `.webm`? | sim — `image/gif`, `video/webm` estao no `mime.types` |
+| da para arrastar a barra do video (seek)? | sim — pedido de faixa devolveu **206** com exatamente os bytes pedidos |
+| a CSP deixa tocar? | sim — `media-src 'self'` cobre a propria origem; `img-src 'self'` cobre GIF/WebP |
+| precisa de login para baixar? | **nao — respondeu 200 sem token nenhum** |
+
+Os arquivos de teste foram removidos ao fim (`404` conferido).
+
+### As quatro consequencias praticas
+
+1. **`/uploads/` e publico.** Quem tiver o endereco baixa o arquivo sem
+   sessao. Logo: **nunca gravar tela com dado de cliente real** — nome, CPF,
+   placa, telefone. Grave na empresa 63, que existe para isso e nao tem
+   ninguem real dentro ([[nunca-testar-com-cliente-real]] no memory).
+2. **O volume nao entra no backup.** `scripts/backup-banco.sh` so copia o
+   banco; nenhum script do host toca em `rastor_uploads`. Video gravado la
+   some se o servidor for refeito. Antes de produzir midia: incluir o volume
+   na rotina, ou aceitar ter de reenviar.
+3. **MP4 sim, GIF quase nunca.** O mesmo trecho de tela de 60 segundos dá algo
+   como 2 a 5 MB em MP4 (H.264) e 15 a 40 MB em GIF, porque GIF nao comprime
+   movimento — e o tecnico abre isso no 4G da oficina. GIF so vale para um
+   detalhe de 3 a 5 segundos, sem som, tipo "onde fica este botao".
+4. **`preload="none"`** no `<video>`, sempre. Sem isso o navegador comeca a
+   baixar o video quando a tela abre, mesmo que ninguem clique em tocar.
+
+### Onde a midia deve morar
+
+- **`/uploads/tutoriais/`** (volume, entregue por `docker cp`): fora do git,
+  servido direto pelo nginx, cache de 1h. **Recomendado** — com nome de
+  arquivo versionado (`ativar-placa-v2.mp4`) para trocar sem esperar cache.
+- **`public/`**: NAO. A pasta e versionada no git; um video de 20 MB fica no
+  historico para sempre, em todo clone.
+- **YouTube, Vimeo, Loom**: bloqueado. A CSP tem `frame-src 'none'`, e afrouxar
+  isso mexe na protecao do token da sessao, que vive no `localStorage`.
+
+### Animacao sem arquivo nenhum
+
+Para o caso de "mostrar o caminho do clique", ha uma saida mais barata que
+video e que nao tem nenhuma das quatro consequencias acima: **animar em CSS ou
+SVG dentro do proprio painel** — o halo piscando sobre o botao certo, a seta
+que desliza do menu ate o campo. Nao tem arquivo, nao tem download, nao
+envelhece por resolucao de tela e funciona no 4G. E o que o tour guiado de
+primeiro acesso usaria.
+
+**Lembrete que vale mais que todos os anteriores:** video envelhece sozinho.
+Cada tela que muda invalida o trecho gravado, e ninguem regrava — e ai o
+tutorial ensina, com confianca, um caminho que nao existe mais. Por isso ele
+fica por ultimo no plano, e so para o que muda pouco (o fluxo do negocio),
+nunca para "onde fica o botao".
+
 ## O que este plano NAO resolve
 
 - **A ordem entre as telas.** O glossario ensina o que cada coisa e; nao ensina
