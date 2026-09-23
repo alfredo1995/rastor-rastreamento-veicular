@@ -41,7 +41,7 @@ export default function PageHeader({
         <div className="app-page-header-title">{title}</div>
         {subtitle ? <div className="app-page-header-sub">{subtitle}</div> : null}
       </div>
-      {right ? <div style={{ flexShrink: 0 }}>{right}</div> : null}
+      {right ? <div className="app-page-header-acoes">{right}</div> : null}
     </div>
   )
 }

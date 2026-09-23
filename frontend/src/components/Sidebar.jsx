@@ -128,6 +128,30 @@ const instaladorSections = [
   },
 ]
 
+/**
+ * O menu do VENDEDOR (22/09/2026): o que ele usa na rua, pelo celular.
+ *
+ * Mesmo defeito do tecnico: recebia o menu inteiro da empresa, e Veiculos,
+ * Rastreadores, Faturas, Planos... respondiam "Perfil sem permissao" — ou
+ * "Nenhum registro", que ele lia como empresa vazia. Funil vem primeiro
+ * porque e a tela inicial dele (ver `SmartDashboard` em App.jsx), e a Tabela
+ * de Precos e a lista de planos SO PARA LER: preco quem decide e o admin.
+ */
+const vendedorSections = [
+  {
+    title: null,
+    items: [
+      { path: '/leads', icon: 'LD', label: 'Funil de Vendas' },
+      { path: '/clients', icon: 'C', label: 'Clientes' },
+      { path: '/plans', icon: 'PL', label: 'Tabela de Preços' },
+      { path: '/referrals', icon: 'IX', label: 'Indicações' },
+      { path: '/comissoes', icon: 'CM', label: 'Minhas Comissões' },
+      { path: '/notifications', icon: 'NO', label: 'Notificações' },
+      { path: '/minha-conta', icon: 'MC', label: 'Minha Conta' },
+    ]
+  },
+]
+
 const tenantSections = [
   {
     title: null,
@@ -332,6 +356,7 @@ export default function Sidebar({ open, onClose, compact = false }) {
 
   const isSuperAdmin = user?.perfil === 'super_admin'
   const isInstalador = user?.perfil === 'instalador'
+  const isVendedor = user?.perfil === 'vendedor'
   const isManual = user?.modo_operacao === 'manual' || !user?.modo_operacao
   const baseSections = isSuperAdmin
     ? adminSections
@@ -339,7 +364,7 @@ export default function Sidebar({ open, onClose, compact = false }) {
       ? tenantSections.filter(s => s.title !== 'Rastreamento')
       : tenantSections
 
-  const menuSections = isInstalador ? instaladorSections : isSuperAdmin
+  const menuSections = isInstalador ? instaladorSections : isVendedor ? vendedorSections : isSuperAdmin
     ? baseSections
     : baseSections.map(s => ({
         ...s,

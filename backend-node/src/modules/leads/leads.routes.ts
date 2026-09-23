@@ -51,6 +51,20 @@ function toBigIntOrNull(v: unknown): bigint | null {
   return BigInt(n)
 }
 
+/**
+ * Lead aberto PELO vendedor e dele. A lista de responsaveis da tela vem de
+ * `/users`, que o vendedor nao le — sem isto o lead nascia sem dono e, na
+ * conversao, o cliente tambem (22/09/2026). Fora de `POST /leads` para nao
+ * engordar uma funcao que ja passa do teto de complexidade.
+ */
+function responsavelDoLead(
+  req: { auth?: { perfil?: string; userId?: number } },
+  informado: number | string | null | undefined,
+): number | string | null | undefined {
+  if (req.auth?.perfil === 'vendedor' && !informado) return req.auth.userId
+  return informado
+}
+
 const baseSchema = z.object({
   nome: z.string().min(1).max(255),
   // Mesma conferencia do cadastro de cliente, e pelo mesmo motivo: a conversao
@@ -246,6 +260,7 @@ leadsRouter.post('/leads', async (req, res, next) => {
   try {
     const input = baseSchema.parse(req.body)
     const tenantId = BigInt(tid(req))
+    input.vendedor_id = responsavelDoLead(req, input.vendedor_id)
     // O responsavel do funil e um `users`, e vinha do corpo sem dono
     // conferido. A listagem resolve o nome por JOIN — oraculo enumeravel.
     await exigirUsuarioDoTenant(input.vendedor_id, tenantId)

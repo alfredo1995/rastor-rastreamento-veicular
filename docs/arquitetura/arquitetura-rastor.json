@@ -2661,7 +2661,7 @@
           {
             "metodo": "GET",
             "caminho": "/api/plans",
-            "acesso": "profiles:[admin]"
+            "acesso": "profiles:[admin,supervisor,vendedor]"
           },
           {
             "metodo": "POST",
@@ -2671,7 +2671,7 @@
           {
             "metodo": "GET",
             "caminho": "/api/plans/:id",
-            "acesso": "profiles:[admin]"
+            "acesso": "profiles:[admin,supervisor,vendedor]"
           },
           {
             "metodo": "PUT",

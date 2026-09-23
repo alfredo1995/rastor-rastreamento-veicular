@@ -12,6 +12,7 @@
  */
 import { useCallback, useEffect, useState } from 'react'
 import api from '../services/api'
+import { useAuth } from '../contexts/AuthContext'
 import PageHeader from '../components/PageHeader'
 import { Toast } from '../utils/ui'
 import { dataBr } from '../utils/formatting'
@@ -35,6 +36,130 @@ const COR_DA_COMISSAO = {
 }
 
 export default function Comissoes() {
+  const { user } = useAuth()
+  // O ranking (`/sellers/ranking`) e da gestao: o vendedor recebia "Perfil sem
+  // permissao" na tela inteira e nao via nem a PROPRIA comissao, que a API
+  // sempre deixou ele ler (`/sellers/:id` e `/commissions`, so o dele).
+  if (user?.perfil === 'vendedor') return <MinhasComissoes />
+  return <RankingDeComissoes />
+}
+
+/**
+ * A comissao do proprio vendedor: o mes corrente e o que ja foi lancado.
+ *
+ * O cadastro comercial (Equipe > Vendedores) e ligado ao login por
+ * `sellers.user_id`. Sem esse vinculo `/sellers` volta vazio para ele — e a
+ * tela diz isso com todas as letras, porque "nenhuma comissao" seria mentira:
+ * a comissao existe, so nao esta ligada a este login.
+ */
+function MinhasComissoes() {
+  const [carregando, setCarregando] = useState(true)
+  const [erro, setErro] = useState('')
+  const [cadastro, setCadastro] = useState(null)
+  const [comissoes, setComissoes] = useState([])
+  const [semVinculo, setSemVinculo] = useState(false)
+
+  useEffect(() => {
+    let vivo = true
+    ;(async () => {
+      try {
+        const { data } = await api.get('/sellers')
+        const meu = (data?.data ?? [])[0]
+        if (!meu) { if (vivo) setSemVinculo(true); return }
+        const [resumo, lista] = await Promise.all([
+          api.get(`/sellers/${meu.id}`),
+          api.get(`/sellers/${meu.id}/commissions`),
+        ])
+        if (!vivo) return
+        setCadastro(resumo.data?.data ?? meu)
+        setComissoes(lista.data?.data ?? [])
+      } catch (e) {
+        if (vivo) setErro(e.response?.data?.message ?? 'Não foi possível carregar as suas comissões.')
+      } finally { if (vivo) setCarregando(false) }
+    })()
+    return () => { vivo = false }
+  }, [])
+
+  return (
+    <div>
+      <PageHeader title="Minhas Comissões" icon="CM" color="pink"
+        subtitle="O que você vendeu no mês e o que tem a receber." />
+
+      {carregando ? (
+        <div className="ios-loading"><div className="ios-spinner" /></div>
+      ) : erro ? (
+        <div className="ios-card" style={{ padding: 16 }}>{erro}</div>
+      ) : semVinculo ? (
+        <div className="ios-empty">
+          <div className="ios-empty-title">Seu login não está ligado a um cadastro de vendedor</div>
+          <div className="ios-empty-text">
+            Peça ao administrador para abrir Equipe › Vendedores e escolher o seu usuário no cadastro.
+            Enquanto isso, as vendas são registradas, mas a comissão não aparece aqui.
+          </div>
+        </div>
+      ) : (
+        <>
+          <div style={{
+            display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+            gap: 12, marginBottom: 16,
+          }}>
+            <Indicador rotulo="Vendas no mês" valor={cadastro?.vendas_mes ?? 0} />
+            <Indicador rotulo="Vendido no mês" valor={dinheiro(cadastro?.valor_vendas_mes)} />
+            <Indicador rotulo="Sua comissão" valor={`${Number(cadastro?.comissao ?? 0)}%`} />
+            <Indicador rotulo="A receber" valor={dinheiro(cadastro?.comissoes?.pendente)} destaque />
+            <Indicador rotulo="Já recebido" valor={dinheiro(cadastro?.comissoes?.pago)} />
+          </div>
+
+          {Number(cadastro?.meta_mensal ?? 0) > 0 && (
+            <div className="ios-card" style={{ padding: 16, marginBottom: 16 }}>
+              <div style={{ fontSize: 13, marginBottom: 8 }}>
+                Meta do mês: <strong>{dinheiro(cadastro.meta_mensal)}</strong>
+              </div>
+              <BarraDaMeta percentual={Number(cadastro.meta_atingida ?? 0)} />
+            </div>
+          )}
+
+          <p style={{ fontSize: 13, color: 'var(--color-text-secondary)', margin: '0 0 12px' }}>
+            A comissão é lançada quando o rastreador é instalado e a placa é ativada, e não no cadastro do cliente.
+          </p>
+
+          {comissoes.length === 0 ? (
+            <div className="ios-empty">
+              <div className="ios-empty-title">Nenhuma comissão lançada ainda</div>
+              <div className="ios-empty-text">Ela aparece aqui quando a instalação da sua venda for concluída.</div>
+            </div>
+          ) : (
+            <div className="ios-table-wrapper">
+              <div className="ios-table-scroller">
+                <table className="ios-table">
+                  <thead>
+                    <tr><th>Referência</th><th>Valor</th><th>Status</th><th>Pago em</th></tr>
+                  </thead>
+                  <tbody>
+                    {comissoes.map((c) => (
+                      <tr key={c.id}>
+                        <td>{c.descricao ?? c.referencia ?? dataBr(c.created_at)}</td>
+                        <td>{dinheiro(c.valor)}</td>
+                        <td>
+                          <span className={`ios-badge ${COR_DA_COMISSAO[c.status] ?? 'ios-badge-gray'}`}>
+                            {c.status ?? '—'}
+                          </span>
+                        </td>
+                        <td>{dataBr(c.pago_em ?? c.data_pagamento)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  )
+}
+
+function RankingDeComissoes() {
   const [mes, setMes] = useState(mesAtual())
   const [ranking, setRanking] = useState([])
   const [carregando, setCarregando] = useState(true)

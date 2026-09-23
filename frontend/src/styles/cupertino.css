@@ -2335,6 +2335,13 @@ body.tem-atalho-rolagem .app-content {
   color: var(--color-text-secondary);
   margin-top: 2px;
 }
+/* As acoes nao encolhem, e ate 22/09/2026 tambem nao quebravam linha: no
+ * celular, "Cadastro Ficticio" + "+ Novo" em Clientes passavam POR CIMA do
+ * titulo. Com `flex-wrap`, o bloco desce para a linha de baixo so quando nao
+ * cabe — um botao sozinho (o "+ Novo Lead" do Funil) continua ao lado. */
+.app-page-header { flex-wrap: wrap; }
+.app-page-header-text { flex: 1 1 140px; }
+.app-page-header-acoes { flex-shrink: 0; margin-left: auto; }
 
 /* Scrollbar */
 ::-webkit-scrollbar { width: 6px; }

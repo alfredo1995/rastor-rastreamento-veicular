@@ -807,7 +807,9 @@ export default function Clients() {
         icon="C"
         color="green"
         right={
-          <div style={{ display: 'flex', gap: 8 }}>
+          // `flexWrap`: no celular os dois botoes lado a lado nao cabiam e
+          // passavam por cima do titulo (visto no percurso do vendedor, 22/09).
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
             <button className="ios-btn ios-btn-secondary" onClick={openFicticio}>Cadastro Ficticio</button>
             <button className="ios-btn ios-btn-primary" onClick={openCreate}>+ Novo</button>
           </div>
@@ -882,16 +884,16 @@ export default function Clients() {
               )}
               {crud.items.slice(janela.inicio, janela.fim).map((item, i) => (
                 <tr key={janela.chaveDoSlot(janela.inicio + i)} data-linha>
-                  <td>{displayName(item)}</td>
-                  <td style={{ cursor: item.cpf_cnpj ? 'pointer' : 'default', whiteSpace: 'nowrap' }} title={item.cpf_cnpj ? 'Clique para copiar' : ''} onClick={() => copyToClipboard(item.cpf_cnpj, setToastMsg)}>{item.cpf_cnpj || '-'}</td>
-                  <td style={{ cursor: item.whatsapp ? 'pointer' : 'default' }} title={item.whatsapp ? 'Clique para copiar' : ''} onClick={() => copyToClipboard(item.whatsapp, setToastMsg)}>{item.whatsapp || '-'}</td>
-                  <td style={{ cursor: item.email ? 'pointer' : 'default' }} title={item.email ? 'Clique para copiar' : ''} onClick={() => copyToClipboard(item.email, setToastMsg)}>{item.email || '-'}</td>
-                  <td style={{ cursor: item.cidade ? 'pointer' : 'default' }} title={item.cidade ? 'Clique para copiar' : ''} onClick={() => copyToClipboard(item.cidade, setToastMsg)}>{item.cidade || '-'}</td>
-                  <td style={{ cursor: item.estado ? 'pointer' : 'default' }} title={item.estado ? 'Clique para copiar' : ''} onClick={() => copyToClipboard(item.estado, setToastMsg)}>{item.estado || '-'}</td>
-                  <td>{ROTULO_FORMA[item.forma_pagamento] || item.forma_pagamento || '-'}</td>
-                  <td>{ROTULO_PERIODICIDADE[item.periodicidade] || item.periodicidade || '-'}</td>
-                  <td>{getStatusBadge(item.status)}</td>
-                  <td>
+                  <td data-label="Cliente">{displayName(item)}</td>
+                  <td data-label="CPF/CNPJ" style={{ cursor: item.cpf_cnpj ? 'pointer' : 'default', whiteSpace: 'nowrap' }} title={item.cpf_cnpj ? 'Clique para copiar' : ''} onClick={() => copyToClipboard(item.cpf_cnpj, setToastMsg)}>{item.cpf_cnpj || '-'}</td>
+                  <td data-label="WhatsApp" style={{ cursor: item.whatsapp ? 'pointer' : 'default' }} title={item.whatsapp ? 'Clique para copiar' : ''} onClick={() => copyToClipboard(item.whatsapp, setToastMsg)}>{item.whatsapp || '-'}</td>
+                  <td data-label="Email" style={{ cursor: item.email ? 'pointer' : 'default' }} title={item.email ? 'Clique para copiar' : ''} onClick={() => copyToClipboard(item.email, setToastMsg)}>{item.email || '-'}</td>
+                  <td data-label="Cidade" style={{ cursor: item.cidade ? 'pointer' : 'default' }} title={item.cidade ? 'Clique para copiar' : ''} onClick={() => copyToClipboard(item.cidade, setToastMsg)}>{item.cidade || '-'}</td>
+                  <td data-label="UF" style={{ cursor: item.estado ? 'pointer' : 'default' }} title={item.estado ? 'Clique para copiar' : ''} onClick={() => copyToClipboard(item.estado, setToastMsg)}>{item.estado || '-'}</td>
+                  <td data-label="Pagamento">{ROTULO_FORMA[item.forma_pagamento] || item.forma_pagamento || '-'}</td>
+                  <td data-label="Periodicidade">{ROTULO_PERIODICIDADE[item.periodicidade] || item.periodicidade || '-'}</td>
+                  <td data-label="Status">{getStatusBadge(item.status)}</td>
+                  <td data-label="">
                     <div style={{ display: 'flex', gap: 5 }}>
                       <button className="crud-action-btn" onClick={() => openView(item)} title="Ver" style={actionBtnStyle('var(--color-blue)')}>V</button>
                       <button className="crud-action-btn" onClick={() => openEdit(item)} title="Editar" style={actionBtnStyle('var(--color-orange)')}>E</button>

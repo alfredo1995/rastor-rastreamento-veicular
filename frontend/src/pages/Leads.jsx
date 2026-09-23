@@ -10,6 +10,7 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import api from '../services/api'
+import { useAuth } from '../contexts/AuthContext'
 import PageHeader from '../components/PageHeader'
 import T from '../components/Term'
 
@@ -130,12 +131,22 @@ export default function Leads() {
 
   useEffect(() => { load() }, [load])
 
+  const { user } = useAuth()
+  const ehVendedor = user?.perfil === 'vendedor'
+
   useEffect(() => {
+    // `/users` e so do admin: para o vendedor a chamada era um 403 a cada
+    // visita e o seletor "Responsavel" ficava vazio. O responsavel do lead
+    // que ele abre e ele mesmo (a API tambem preenche, se vier vazio).
+    if (ehVendedor) {
+      setVendedores([{ id: user.id, nome: user.nome }])
+      return
+    }
     api.get('/users').then((r) => {
       const list = r.data.data || []
       setVendedores(list.filter((u) => ['vendedor', 'admin', 'supervisor'].includes(u.perfil)))
     }).catch(() => {})
-  }, [])
+  }, [ehVendedor, user?.id, user?.nome])
 
   const flash = (msg) => { setToast(msg); setTimeout(() => setToast(''), 1800) }
 
@@ -145,7 +156,7 @@ export default function Leads() {
       nome: '', telefone: '', whatsapp: '', email: '', cidade: '', estado: '',
       veiculo_modelo: '', veiculo_marca: '', veiculo_quantidade: 1,
       plano: '', valor_estimado: 0, origem: 'site', estagio: 'novo',
-      observacao: '', proxima_acao: '', vendedor_id: '',
+      observacao: '', proxima_acao: '', vendedor_id: ehVendedor ? user.id : '',
     })
   }
 
@@ -274,19 +285,23 @@ export default function Leads() {
         subtitle={<><T term="PIPELINE">Pipeline</T> de <T term="LEAD">leads</T> em 6 estágios</>}
         icon="LD"
         color="indigo"
-        right={
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-            <input type="text" placeholder="Buscar..." value={search} onChange={(e) => setSearch(e.target.value)}
-              style={{ padding: '8px 12px', borderRadius: 10, border: '1px solid var(--color-separator)', fontSize: 14, minWidth: 160 }} />
-            <select value={origem} onChange={(e) => setOrigem(e.target.value)}
-              style={{ padding: '8px 12px', borderRadius: 10, border: '1px solid var(--color-separator)', fontSize: 14, minWidth: 140 }}>
-              <option value="">Todas origens</option>
-              {ORIGENS.map((o) => <option key={o} value={o}>{o.replace(/_/g, ' ')}</option>)}
-            </select>
-            <button className="ios-btn ios-btn-primary" onClick={openCreate}>+ Novo Lead</button>
-          </div>
-        }
+        right={<button className="ios-btn ios-btn-primary" onClick={openCreate}>+ Novo Lead</button>}
       />
+
+      {/* Filtros FORA do cabecalho (22/09/2026): no celular, busca e origem
+          dentro do `right` espremiam o titulo numa coluna de uma palavra por
+          linha, e o select cobria o "+ Novo Lead" — o vendedor, cuja tela
+          inicial e esta, nao conseguia abrir um lead. Mesmo arranjo da lista
+          de OS. */}
+      <div className="ios-filtros-compactos">
+        <input className="ios-input" placeholder="Buscar por nome, documento ou telefone"
+          value={search} onChange={(e) => setSearch(e.target.value)} />
+        <select className="ios-input" value={origem} onChange={(e) => setOrigem(e.target.value)}
+          aria-label="Origem">
+          <option value="">Todas origens</option>
+          {ORIGENS.map((o) => <option key={o} value={o}>{o.replace(/_/g, ' ')}</option>)}
+        </select>
+      </div>
 
       {/* KPIs do funil (ultimos 3 meses) */}
       {funnel && (

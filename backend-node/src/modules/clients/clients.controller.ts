@@ -154,6 +154,10 @@ export const create: RequestHandler = async (req, res, next) => {
   try {
     const { tenantId, userId } = ensureTenant(req)
     const input = createSchema.parse(req.body)
+    // Cliente cadastrado PELO vendedor e venda dele. O formulario nao tem o
+    // campo "vendedor" (22/09/2026), entao o cadastro saia sem dono e a venda
+    // nao entrava na conta de ninguem — nem no ranking, nem no funil.
+    if (req.auth?.perfil === 'vendedor' && !input.vendedor_id) input.vendedor_id = userId
     // `vendedor_id` aponta para `users`, e vinha do corpo sem dono conferido:
     // a listagem resolve o nome por JOIN e viraria oraculo enumeravel.
     await exigirUsuarioDoTenant(input.vendedor_id, tenantId)

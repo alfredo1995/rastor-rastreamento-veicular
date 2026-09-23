@@ -86,6 +86,11 @@ function SmartDashboard() {
   if (user?.perfil === 'instalador') {
     return <Navigate to="/service-orders" replace />
   }
+  // Mesmo caso com o vendedor: o painel gerencial e quase todo fechado a ele.
+  // O que ele abre no celular e o proprio funil.
+  if (user?.perfil === 'vendedor') {
+    return <Navigate to="/leads" replace />
+  }
   return <Dashboard />
 }
 
