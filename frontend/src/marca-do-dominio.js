@@ -23,6 +23,25 @@
  * custava um deploy por cliente, e esse preco e maior.
  */
 
+/**
+ * A marca deste dominio, pedida UMA vez por carga da pagina.
+ *
+ * A promessa e compartilhada de proposito: a moldura (aba, icone) e a tela de
+ * login perguntam a mesma coisa, e duas chamadas dariam duas respostas iguais
+ * e um piscar a mais.
+ */
+let pedido = null
+
+export function marcaDoDominio() {
+  if (!pedido) {
+    pedido = fetch('/api/marca', { headers: { Accept: 'application/json' } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => j?.data ?? null)
+      .catch(() => null)
+  }
+  return pedido
+}
+
 /** Troca (ou cria) um `<link rel="...">` do `<head>`. */
 function trocarLink(rel, href, extras = {}) {
   if (!href) return
@@ -47,9 +66,7 @@ function trocarLink(rel, href, extras = {}) {
  */
 export async function aplicarMarcaDoDominio() {
   try {
-    const r = await fetch('/api/marca', { headers: { Accept: 'application/json' } })
-    if (!r.ok) return
-    const marca = (await r.json())?.data
+    const marca = await marcaDoDominio()
     if (!marca?.proprio) return
 
     if (marca.titulo) document.title = marca.titulo

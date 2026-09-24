@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
+import { marcaDoDominio } from '../marca-do-dominio'
 
 export default function Login() {
   const [email, setEmail] = useState('')
@@ -12,6 +13,19 @@ export default function Login() {
   const [codigo, setCodigo] = useState('')
   const { login, loginSegundoFator } = useAuth()
   const navigate = useNavigate()
+
+  /**
+   * O logo de QUEM E o endereco que a pessoa abriu.
+   *
+   * Aqui nao ha sessao — e essa e a questao. O logo do painel vem do usuario
+   * logado (`tenant_logo_url`), e na tela de login ainda nao existe usuario:
+   * quem abrisse o dominio da propria empresa era recebido pela marca de
+   * outra, no primeiro contato e na tela que mais parece "sistema de quem?".
+   * O dominio e a unica coisa conhecida nesse momento.
+   */
+  const [marca, setMarca] = useState(null)
+  useEffect(() => { marcaDoDominio().then(setMarca) }, [])
+  const proprio = marca?.proprio && marca?.logo_url
 
   async function handleSubmit(e) {
     e.preventDefault()
@@ -80,8 +94,8 @@ export default function Login() {
       <div className="login-card">
         <div className="login-logo">
           <img
-            src="/logo-vertical.svg"
-            alt="RASTOR Gestão"
+            src={proprio ? marca.logo_url : '/logo-vertical.svg'}
+            alt={proprio ? marca.nome : 'RASTOR Gestão'}
             className="login-logo-img"
             draggable={false}
           />
