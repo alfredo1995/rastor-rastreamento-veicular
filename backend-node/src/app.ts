@@ -55,6 +55,7 @@ import { botRouter, botPublicRouter } from './modules/bot/bot.routes.js'
 import { platesRouter } from './modules/plates/plates.routes.js'
 import { clientPortalRouter } from './modules/client-portal/client-portal.routes.js'
 import { faturaPublicaRouter } from './modules/client-portal/fatura-publica.routes.js'
+import { marcaRouter } from './modules/marca/marca.routes.js'
 import { webhooksRouter } from './modules/webhooks/webhooks.routes.js'
 import { settingsRouter } from './modules/settings/settings.routes.js'
 import { empresaRouter, empresaAdminRouter } from './modules/empresa/empresa.routes.js'
@@ -133,6 +134,9 @@ export function createApp(): express.Express {
 
   api.use(healthRouter)
   // Rotas publicas (sem auth) - DEVEM vir antes dos middlewares de auth
+  // /marca — nome, logo e icone DO DOMINIO, para a aba e o PWA. E pedida
+  // antes de existir login, entao nao pode depender de sessao nenhuma.
+  api.use(marcaRouter)
   api.use(contractsPublicRouter)  // /contracts/sign/:token (GET + POST)
   api.use(npsPublicRouter)        // /nps/:token (publico, resposta do cliente)
   api.use(referralsPublicRouter)  // /portal/indique/:code (publico, landing de indicacao)

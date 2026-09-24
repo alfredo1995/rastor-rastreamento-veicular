@@ -242,6 +242,7 @@ const SO_NO_CADASTRO_COMPLETO: Record<string, string> = {
   email_financeiro: 'em branco cai no e-mail principal, que a criacao ja exige',
   whatsapp: 'canal de envio; se configura junto das integracoes, depois que a empresa existe',
   logo_url: 'upload de arquivo, que nao existe no formulario de criacao (mesmo motivo de `logo`)',
+  icone_url: 'upload de arquivo, igual ao logo — e no primeiro dia a empresa ainda nem tem dominio proprio onde a aba apareceria',
   inscricao_estadual: 'dado fiscal: so faz falta para quem emite nota, e ha empresa que nunca emite',
   inscricao_municipal: 'idem',
   cnae: 'idem',

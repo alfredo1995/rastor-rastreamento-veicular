@@ -204,8 +204,12 @@ interface Rota {
  * As publicas ficam de fora: `/portal/*`, webhook e assinatura de contrato sao
  * chamadas pelo CLIENTE FINAL ou por outro programa, e a guarda dos links
  * publicos (`links-publicos.test.ts`) e quem cuida delas.
+ *
+ * `/marca` tambem: ela nao serve uma tela, serve a MOLDURA de todas — a aba
+ * do navegador e o manifesto do PWA, pedidos pelo `index.html` antes de haver
+ * login. Exigir tela para ela e a pergunta errada, como era para o webhook.
  */
-const IGNORAR = /^\/(webhooks|bot|health|portal|contracts\/sign)(\/|$)|^\/$/
+const IGNORAR = /^\/(webhooks|bot|health|portal|contracts\/sign|marca)(\/|$)|^\/$/
 
 function rotasDaApi(): Rota[] {
   const saida: Rota[] = []

@@ -240,10 +240,26 @@ export default function CadastroEmpresa({ tenantId = null, titulo = 'Cadastro da
         </div>
 
         {grupo.chave === 'contato' && !tenantId ? (
-          <EnvioDeLogo
-            atual={valorDe('logo_url')}
-            onChange={(url) => { mudar('logo_url', url || ''); avisar(url ? 'Logo enviado.' : 'Logo removido.') }}
-          />
+          <>
+            <EnvioDeImagem
+              campo="logo"
+              rotulo="logo"
+              dica="Aparece no painel, no portal do cliente e no contrato. Formato livre — o horizontal é o mais comum."
+              atual={valorDe('logo_url')}
+              onChange={(url) => { mudar('logo_url', url || ''); avisar(url ? 'Logo enviado.' : 'Logo removido.') }}
+            />
+            {/* O ícone e o logo sao coisas diferentes, e por isso sao dois
+                envios: o logo e horizontal e vive DENTRO do painel; o icone e
+                quadrado e vive na ABA e no atalho do celular. Reduzir um logo
+                de 900x219 a 32x32 da uma tira ilegivel. */}
+            <EnvioDeImagem
+              campo="icone"
+              rotulo="ícone"
+              dica="QUADRADO, 512x512. É o que aparece na aba do navegador e no atalho instalado no celular."
+              atual={valorDe('icone_url')}
+              onChange={(url) => { mudar('icone_url', url || ''); avisar(url ? 'Ícone enviado.' : 'Ícone removido.') }}
+            />
+          </>
         ) : null}
       </div>
 
@@ -603,13 +619,24 @@ function BarraDeSalvar({ sujos, salvando, onSalvar, onDescartar }) {
   )
 }
 
-function EnvioDeLogo({ atual, onChange }) {
+/**
+ * Envio de imagem da empresa — o logo e o icone, pela mesma mecanica.
+ *
+ * Eram um so (`EnvioDeLogo`) ate 24/09/2026. Viraram dois porque a pergunta e
+ * outra: o logo e a marca DENTRO do painel e costuma ser horizontal; o icone e
+ * a marca ANTES do painel — aba, atalho no celular, PWA — e precisa ser
+ * quadrado. Derivar um do outro nao funciona: o navegador reduz bem, mas nao
+ * inventa o recorte quadrado de uma imagem larga.
+ */
+function EnvioDeImagem({ campo, rotulo, dica, atual, onChange }) {
   const [enviando, setEnviando] = useState(false)
   const [erro, setErro] = useState('')
 
   function guardarNoNavegador(url) {
     // Sidebar e Login leem o logo do usuario em localStorage; sem atualizar
-    // aqui, o logo novo so apareceria no proximo login.
+    // aqui, o logo novo so apareceria no proximo login. Vale so para o logo:
+    // o icone quem le e a aba, por `/api/marca`, e nao a sessao.
+    if (campo !== 'logo') return
     const u = JSON.parse(localStorage.getItem('rastor_user') || '{}')
     u.tenant_logo_url = url
     localStorage.setItem('rastor_user', JSON.stringify(u))
@@ -623,8 +650,8 @@ function EnvioDeLogo({ atual, onChange }) {
     setEnviando(true); setErro('')
     try {
       const fd = new FormData()
-      fd.append('logo', file)
-      const { data } = await api.post('/settings/logo', fd, { headers: { 'Content-Type': 'multipart/form-data' } })
+      fd.append(campo, file)
+      const { data } = await api.post(`/settings/${campo}`, fd, { headers: { 'Content-Type': 'multipart/form-data' } })
       if (data.success && data.data?.url) { onChange(data.data.url); guardarNoNavegador(data.data.url) }
       else setErro(data.message || 'Erro no envio.')
     } catch (err) {
@@ -634,7 +661,7 @@ function EnvioDeLogo({ atual, onChange }) {
 
   async function remover() {
     try {
-      await api.delete('/settings/logo')
+      await api.delete(`/settings/${campo}`)
       onChange(''); guardarNoNavegador(null)
     } catch (err) {
       setErro(err?.response?.data?.message || 'Erro ao remover.')
@@ -643,9 +670,10 @@ function EnvioDeLogo({ atual, onChange }) {
 
   return (
     <div style={{ marginTop: 16, paddingTop: 16, borderTop: '1px solid var(--color-separator, #e5e5e7)' }}>
-      <label style={{ fontSize: 13, fontWeight: 600, display: 'block', marginBottom: 10 }}>
-        Enviar arquivo do logo (PNG, JPG ou WebP, máx 2 MB)
+      <label style={{ fontSize: 13, fontWeight: 600, display: 'block', marginBottom: 4 }}>
+        Enviar arquivo do {rotulo} (PNG, JPG ou WebP, máx 2 MB)
       </label>
+      <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginBottom: 10 }}>{dica}</div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
         <div style={{
           width: 88, height: 88, borderRadius: 12, flexShrink: 0,
@@ -654,19 +682,19 @@ function EnvioDeLogo({ atual, onChange }) {
           display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden',
         }}>
           {atual
-            ? <img src={atual} alt="Logo" style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} />
-            : <span style={{ color: 'var(--color-text-tertiary)', fontSize: 12 }}>Sem logo</span>}
+            ? <img src={atual} alt={rotulo} style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} />
+            : <span style={{ color: 'var(--color-text-tertiary)', fontSize: 12 }}>Sem {rotulo}</span>}
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           <label className="ios-btn ios-btn-primary" style={{ cursor: 'pointer', textAlign: 'center' }}>
-            {enviando ? 'Enviando…' : atual ? 'Trocar logo' : 'Enviar logo'}
+            {enviando ? 'Enviando…' : atual ? `Trocar ${rotulo}` : `Enviar ${rotulo}`}
             {/* SVG fora da lista de proposito: e servido na mesma origem do
                 painel e pode conter <script>. Ver settings.routes.ts. */}
             <input type="file" accept="image/png,image/jpeg,image/webp" onChange={enviar} disabled={enviando} style={{ display: 'none' }} />
           </label>
           {atual ? (
             <button type="button" className="ios-btn ios-btn-plain" onClick={remover} style={{ color: 'var(--color-red)' }}>
-              Remover logo
+              Remover {rotulo}
             </button>
           ) : null}
         </div>

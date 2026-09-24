@@ -4,6 +4,7 @@ import { BrowserRouter } from 'react-router-dom'
 import { AuthProvider } from './contexts/AuthContext'
 import App from './App'
 import './styles/cupertino.css'
+import { aplicarMarcaDoDominio } from './marca-do-dominio'
 
 // PWA Service Worker - DESLIGADO (2026-05-09).
 // O SW antigo cacheava assets versionados e em alguns paths fazia fallback
@@ -19,6 +20,10 @@ if ('serviceWorker' in navigator) {
     caches.keys().then((keys) => keys.forEach((k) => caches.delete(k))).catch(() => {})
   }
 }
+
+// A aba e o icone saem do DOMINIO, e nao da sessao: no login ainda nao ha
+// empresa nenhuma, e e ali que a marca ja precisa estar certa.
+aplicarMarcaDoDominio()
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>

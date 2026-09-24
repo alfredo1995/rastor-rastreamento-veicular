@@ -17,6 +17,35 @@ commit ou num documento proprio em `docs/`, nao aqui nem no `CLAUDE.md`.
 
 ## Historico de Versoes
 
+### v6.8.58 (2026-09-24) - A aba tambem e da empresa: marca por dominio, e o primeiro dominio de cliente no ar
+
+A v6.8.57 fez os LINKS sairem no dominio da empresa. Faltava o que se ve antes
+de qualquer link: a aba do navegador dizia "Rastor - Rastreamento Veicular" e o
+icone era o do RASTOR — inclusive no dominio proprio, e inclusive no atalho
+instalado no celular. Em white-label e o detalhe que denuncia tudo, porque e o
+unico pedaco da tela que ninguem atribui a "ainda nao configurei".
+
+- `GET /api/marca` (publica) responde pelo **dominio**, e nao pela sessao: no
+  login ainda nao ha empresa, e e ali que a aba ja precisa estar certa. Devolve
+  nome, logo e icone; dominio que ninguem declarou recebe a marca do RASTOR.
+  `GET /api/marca/manifest.webmanifest` monta o manifesto do PWA na hora.
+- **O `Host` continua nao autenticando nada.** A empresa de uma sessao sai do
+  JWT, sempre. O que a rota devolve e o que a empresa tornou publico ao apontar
+  o proprio dominio para ca — e um `Host` forjado recebe o padrao, com teste
+  que cobra exatamente isso.
+- Coluna nova `tenants.icone_url` + envio em Cadastro da Empresa: o icone e
+  QUADRADO e e outra coisa que o logo, que e horizontal. Reduzir 900x219 a
+  32x32 da uma tira ilegivel, e por isso nao ha "derivar um do outro".
+- Sem icone proprio, o manifesto mantem os icones do RASTOR: `icons: []` faz o
+  navegador recusar a instalacao, o que seria trocar "icone errado" por "nao da
+  para instalar".
+- **Primeiro dominio de cliente no ar:** `rastor.driverastreamento.com.br`
+  (empresa 65, DRIVE RASTREAMENTO, criada pelo cadastro de verdade, em modo
+  manual), com vhost e certificado proprios na VPS.
+- Preco declarado: a aba nasce com o titulo padrao e troca alguns
+  milissegundos depois. Servir um `index.html` por dominio evitaria o piscar e
+  custaria um bloco de nginx e um deploy A CADA empresa.
+
 ### v6.8.57 (2026-09-24) - O dominio proprio da empresa deixa de ser um campo decorativo
 
 `tenants.dns_rastor` existia desde o PHP, aparecia na tela como "Dominio

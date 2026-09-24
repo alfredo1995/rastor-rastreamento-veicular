@@ -84,4 +84,10 @@ export const LIMITES = {
   // transformaria a rota em varredura de hash. Os 16 caracteres do rodape sao
   // 64 bits — adivinhar e inviavel —, mas o limite tira ate a tentativa.
   conferenciaContrato: { acao: 'pub_conferencia', tentativas: 20, janelaSegundos: 300 },
+  // Marca do dominio (aba, icone, manifesto do PWA). Folgado de proposito: e
+  // chamado a CADA carga do painel, inclusive antes do login e por quem so
+  // deixou a tela aberta e voltou. Um limite apertado aqui nao protege nada —
+  // a resposta e a mesma que a tela de login ja mostra — e transformaria
+  // recarregar a pagina em "muitas requisicoes".
+  marca: { acao: 'pub_marca', tentativas: 240, janelaSegundos: 300 },
 } as const

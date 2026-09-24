@@ -214,6 +214,11 @@ export const CATALOGO: GrupoDoCatalogo[] = [
         chave: 'logo_url', rotulo: 'Logo', tipo: 'texto', tamanho: 500, largo: true,
         ajuda: 'Enviada em Configurações › Logo. Aparece no painel, no portal do cliente e no contrato.',
       },
+      {
+        chave: 'icone_url', rotulo: 'Ícone (aba e celular)', tipo: 'texto', tamanho: 500, largo: true,
+        ajuda: 'PNG QUADRADO, 512x512. É o que aparece na aba do navegador e no atalho '
+          + 'instalado no celular. O logo não serve: reduzido a 32x32 ele vira uma tira.',
+      },
     ],
   },
 
@@ -687,7 +692,18 @@ export const CATALOGO: GrupoDoCatalogo[] = [
         ],
         padrao: 'ativo',
       },
-      { chave: 'dns_rastor', rotulo: 'Domínio próprio', tipo: 'texto', tamanho: 255, restrito: true, largo: true },
+      {
+        chave: 'dns_rastor', rotulo: 'Domínio próprio', tipo: 'texto', tamanho: 255,
+        restrito: true, largo: true,
+        // A ajuda existe porque preencher este campo NAO faz o dominio
+        // funcionar — ele so muda o endereco escrito nos links. Sem esta
+        // linha, quem digita um dominio que ainda nao aponta para o servidor
+        // fica com links que nao abrem e sem nada que explique o porque.
+        ajuda: 'Ex.: painel.suaempresa.com.br. Os links enviados ao cliente passam a sair '
+          + 'neste endereço. Antes de preencher, o domínio precisa apontar para o servidor '
+          + 'e ter certificado — veja RUNBOOK 8.1. Errado ou sem certificado, o cliente '
+          + 'recebe link que não abre.',
+      },
     ],
   },
 ]

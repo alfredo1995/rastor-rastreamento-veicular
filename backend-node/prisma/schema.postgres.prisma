@@ -120,6 +120,17 @@ model tenants {
   email_financeiro         String?   @db.VarChar(255)
   whatsapp                 String?   @db.VarChar(20)
   logo_url                 String?   @db.VarChar(500)
+  /// O icone QUADRADO da empresa — aba do navegador, atalho no celular, PWA.
+  ///
+  /// Nao e o `logo_url`: aquele e horizontal (900x219 no primeiro caso real) e
+  /// vira uma tira ilegivel quando o navegador o reduz a 32x32. Era por isso
+  /// que a aba continuava dizendo "RASTOR" mesmo com o logo da empresa dentro
+  /// do painel — a marca chegava depois do login, e nao antes.
+  ///
+  /// Um PNG quadrado grande basta para todos os tamanhos: o navegador reduz
+  /// bem, e o que ele nao faz e inventar o recorte quadrado de uma imagem
+  /// larga. Nulo = usa o icone do RASTOR, como sempre foi.
+  icone_url                String?   @db.VarChar(500)
   inscricao_estadual       String?   @db.VarChar(30)
   inscricao_municipal      String?   @db.VarChar(30)
   regime_tributario        String?   @db.VarChar(30)

@@ -63,6 +63,8 @@ conferido em 18/09/2026 — nao verificavel no codigo; contagens envelhecem):
 | 2 | COMERCIAL J PERES / **APOLLOSAT** | producao | **vazia hoje** (0 clientes, 0 veiculos) |
 | 61 | REST LTDA | producao | vazia |
 | 63 | EMPRESA TESTE TECNICO LTDA | producao | 2 clientes, 2 veiculos, 2 OS, 3 leads, 3 planos (montado em 23/09) |
+| 64 | ROTEIRO TESTE RASTREAMENTO LTDA | producao | do roteiro de usabilidade (24/09) |
+| 65 | **DRIVE RASTREAMENTO** | producao | vazia — a primeira com DOMINIO PROPRIO (`rastor.driverastreamento.com.br`), modo manual |
 
 A **63 e a empresa onde o CELULAR e exercitado** (criada 22/09/2026,
 `ambiente: producao` — entao os scripts de simulacao a RECUSAM, de proposito).
@@ -253,6 +255,9 @@ Detalhe em `docs/08-INTEGRACOES.md` e no JSON de arquitetura.
   webhooks continuam em `APP_URL`, de proposito. O campo so muda o TEXTO do link —
   DNS e certificado sao trabalho de servidor: `RUNBOOK.md` secao 8.1. O dominio
   **nao** autentica ninguem: a empresa sai do JWT, nunca do `Host`.
+  A MARCA tambem sai do dominio: `GET /api/marca` (publica) entrega nome, logo e
+  `icone_url` para a aba e o manifesto do PWA, antes de existir login. Primeiro
+  dominio de cliente no ar: `rastor.driverastreamento.com.br` (empresa 65).
 - **Codigo nao chega por git pull:** `git archive HEAD | ssh rastor-tec "tar -x -C /opt/rastor"`,
   depois `./deploy/vps/deploy.sh` no servidor (compose up --build, `prisma db push`, deltas,
   seed base) ou so `docker compose up -d --build api` — o container roda o codigo da imagem.

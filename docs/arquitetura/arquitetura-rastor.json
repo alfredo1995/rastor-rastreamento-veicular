@@ -1071,17 +1071,17 @@
       }
     ],
     "totais": {
-      "modules": 58,
-      "module_dirs_note": "59 diretorios de modulo com rotas (60 arquivos *.routes.ts; client-portal tem 2, auth tem 2)",
+      "modules": 59,
+      "module_dirs_note": "60 diretorios de modulo com rotas (61 arquivos *.routes.ts; client-portal tem 2, auth tem 2). Contagem conferida em 24/09/2026, quando `marca` entrou — o bloco estava 4 rotas atrasado desde 16/09.",
       "router_objects_mounted": 66,
-      "endpoints": 374,
-      "endpoints_public": 24,
+      "endpoints": 382,
+      "endpoints_public": 22,
       "endpoints_by_auth": {
-        "profiles": 306,
-        "public": 18,
         "auth": 12,
-        "super_admin": 31,
-        "portal_token": 6
+        "portal_token": 6,
+        "profiles": 311,
+        "public": 22,
+        "super_admin": 31
       }
     },
     "modulos": [
@@ -2410,6 +2410,26 @@
         ]
       },
       {
+        "nome": "marca",
+        "proposito": "Nome, logo e icone DO DOMINIO — a aba do navegador e o manifesto do PWA, pedidos antes de existir login. Responde pelo Host, que nunca autentica nada: dominio nao declarado recebe a marca do RASTOR.",
+        "base": [
+          "/api/marca"
+        ],
+        "endpoints": 2,
+        "rotas": [
+          {
+            "metodo": "GET",
+            "caminho": "/api/marca",
+            "acesso": "public"
+          },
+          {
+            "metodo": "GET",
+            "caminho": "/api/marca/manifest.webmanifest",
+            "acesso": "public"
+          }
+        ]
+      },
+      {
         "nome": "migration",
         "proposito": "Migracao de dados de outras plataformas (conexao, leitura, mapeamento, execucao)",
         "base": [
@@ -3101,11 +3121,11 @@
       },
       {
         "nome": "settings",
-        "proposito": "Configuracoes do tenant + logo",
+        "proposito": "Configuracoes do tenant + logo e icone (marca)",
         "base": [
           "/api/settings"
         ],
-        "endpoints": 4,
+        "endpoints": 6,
         "rotas": [
           {
             "metodo": "GET",
@@ -3125,6 +3145,16 @@
           {
             "metodo": "DELETE",
             "caminho": "/api/settings/logo",
+            "acesso": "profiles:[admin]"
+          },
+          {
+            "metodo": "POST",
+            "caminho": "/api/settings/icone",
+            "acesso": "profiles:[admin]"
+          },
+          {
+            "metodo": "DELETE",
+            "caminho": "/api/settings/icone",
             "acesso": "profiles:[admin]"
           }
         ]

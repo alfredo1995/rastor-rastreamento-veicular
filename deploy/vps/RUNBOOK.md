@@ -566,6 +566,21 @@ curl -sI https://$D/api/health | head -1       # 200, e sem aviso de certificado
 # 3. Só agora, no painel: Cadastro da Empresa -> Domínio próprio
 ```
 
+**A marca (24/09/2026).** Com o domínio de pé, o painel naquele endereço já
+nasce com a marca da empresa — inclusive na aba e no atalho do celular, que
+antes eram fixos "RASTOR". Quem entrega isso é `GET /api/marca`, que responde
+pelo **domínio** e não pela sessão, porque a aba precisa estar certa antes do
+login existir. São dois arquivos, em Cadastro da Empresa › Contato:
+
+| campo | forma | onde aparece |
+|---|---|---|
+| Logo | livre (horizontal é o comum) | painel, portal do cliente, contrato |
+| Ícone | **quadrado, 512x512** | aba do navegador, atalho no celular, PWA |
+
+O logo não serve de ícone: reduzido a 32x32, um logo de 900x219 vira uma tira
+ilegível. Sem ícone próprio cadastrado, ficam os do RASTOR — nunca uma lista
+vazia, porque manifesto sem ícone faz o navegador recusar a instalação.
+
 Detalhes que já seriam armadilha:
 
 - **O domínio não autentica ninguém.** A empresa continua saindo do JWT, e não
@@ -584,6 +599,9 @@ Detalhes que já seriam armadilha:
   Certificado vencido lá derrubaria a baixa de pagamento aqui, do jeito mais
   silencioso que existe. Ele continua em `APP_URL`. Vale o mesmo para o webhook
   do bot.
+- **A aba pisca com o nome antigo por alguns milissegundos.** O `index.html` é
+  um só e estático; a marca chega por JavaScript logo depois. A alternativa era
+  um bloco de nginx e um deploy por empresa — esse preço é maior.
 - **Nada vigia o certificado do domínio da empresa.** Se ele vencer, o cliente
   recebe link que abre com aviso de segurança e ninguém aqui fica sabendo.
   Certbot renova sozinho o que estiver instalado nesta VPS; domínio apontado

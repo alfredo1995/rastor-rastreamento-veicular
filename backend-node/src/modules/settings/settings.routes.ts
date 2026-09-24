@@ -24,6 +24,16 @@ const LOGOS_DIR = path.join(UPLOADS_DIR, 'logos')
 fs.mkdirSync(LOGOS_DIR, { recursive: true })
 
 /**
+ * O icone quadrado da empresa — aba, atalho no celular, PWA.
+ *
+ * Pasta separada da do logo de proposito: os dois sao nomeados por
+ * `<tenant>-<hash>`, e a faxina de re-envio apaga TUDO que comeca com o id da
+ * empresa. Na mesma pasta, subir um icone novo apagaria o logo dela.
+ */
+const ICONES_DIR = path.join(UPLOADS_DIR, 'icones')
+fs.mkdirSync(ICONES_DIR, { recursive: true })
+
+/**
  * Formatos aceitos para o logo.
  *
  * SVG SAIU DA LISTA. O arquivo e servido pelo nginx em `/uploads/logos/...`,
@@ -250,3 +260,78 @@ settingsRouter.delete('/settings/logo', async (req, res, next) => {
     success(res, { url: null }, 'Logo removido.')
   } catch (e) { next(e) }
 })
+
+/**
+ * O ICONE — mesma mecanica do logo, outra pergunta.
+ *
+ * O logo e a marca DENTRO do painel, e e horizontal. O icone e a marca ANTES
+ * do painel: a aba do navegador, o atalho na tela do celular, o PWA. Reduzir
+ * um logo de 900x219 a 32x32 da uma tira ilegivel — por isso sao dois campos,
+ * e nao um redimensionamento.
+ *
+ * Quem entrega os dois ao navegador e `GET /api/marca`, que responde pelo
+ * DOMINIO e nao pela sessao: a aba precisa da marca certa antes de existir
+ * login. Ver `modules/marca/marca.routes.ts`.
+ */
+settingsRouter.post('/settings/icone', upload.single('icone'), async (req, res, next) => {
+  try {
+    const tenantId = BigInt(tid(req))
+    const file = req.file
+    if (!file) throw errors.unprocessable('Arquivo "icone" nao enviado.')
+
+    const ext = formatoRealDaImagem(file.buffer)
+    if (!ext) {
+      throw errors.unprocessable('O arquivo enviado nao e uma imagem PNG, JPG ou WebP.')
+    }
+
+    const url = gravarImagemDaEmpresa(ICONES_DIR, 'icones', tenantId, file.buffer, ext)
+    await prisma.tenants.update({
+      where: { id: tenantId },
+      data: { icone_url: url, updated_at: new Date() },
+    })
+
+    success(res, { url, size: file.size, mime: file.mimetype }, 'Icone atualizado.')
+  } catch (e) { next(e) }
+})
+
+settingsRouter.delete('/settings/icone', async (req, res, next) => {
+  try {
+    const tenantId = BigInt(tid(req))
+    apagarImagensDaEmpresa(ICONES_DIR, tenantId)
+    await prisma.tenants.update({
+      where: { id: tenantId },
+      data: { icone_url: null, updated_at: new Date() },
+    })
+    success(res, { url: null }, 'Icone removido.')
+  } catch (e) { next(e) }
+})
+
+/**
+ * Grava a imagem da empresa e devolve a URL publica.
+ *
+ * O nome sai de `<empresa>-<hash do conteudo>`: opaco (nao revela quem e a
+ * empresa para quem so viu a URL) e com troca de cache automatica — arquivo
+ * novo, nome novo, sem `?v=` pendurado.
+ */
+function gravarImagemDaEmpresa(
+  dir: string, prefixo: string, tenantId: bigint, buffer: Buffer, ext: string
+): string {
+  const hash = crypto.createHash('sha256')
+    .update(String(tenantId))
+    .update(buffer)
+    .digest('hex')
+    .slice(0, 16)
+  const filename = `${tenantId}-${hash}${ext}`
+  apagarImagensDaEmpresa(dir, tenantId, filename)
+  fs.writeFileSync(path.join(dir, filename), buffer)
+  return `/uploads/${prefixo}/${filename}`
+}
+
+/** Apaga o que ficou de envios anteriores desta empresa. */
+function apagarImagensDaEmpresa(dir: string, tenantId: bigint, manter?: string): void {
+  try {
+    for (const f of fs.readdirSync(dir)) {
+      if (f.startsWith(`${tenantId}-`) && f !== manter) fs.unlinkSync(path.join(dir, f))
+    }
+  } catch { /* faxina que falha nao pode derrubar o envio */ }
+}

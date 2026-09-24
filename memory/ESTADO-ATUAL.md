@@ -57,6 +57,17 @@ Atualizado em: 24/09/2026
   schema. 25 testes de contrato falhavam com "column `contracts.assinatura_imagem`
   does not exist" — ambiente, nao defeito. `npm run db:schema` antes de julgar
   vermelho.
+- **A marca tambem sai do dominio** (`modules/marca`, `tenants.icone_url`). A
+  aba e o atalho do celular eram fixos "RASTOR" porque `index.html` e
+  `manifest.json` sao estaticos; agora `GET /api/marca` responde pelo Host,
+  antes do login. O `Host` continua sem autenticar nada — dominio que ninguem
+  declarou recebe a marca padrao, e ha teste que forja Host para cobrar isso.
+  Icone e QUADRADO e nao se deriva do logo (900x219 reduzido a 32x32 e uma
+  tira). Primeiro dominio de cliente no ar: `rastor.driverastreamento.com.br`,
+  empresa **65 DRIVE RASTREAMENTO**, criada pelo cadastro de verdade
+  (`POST /admin/tenants`, com JWT assinado dentro do container — nao precisa da
+  senha do super_admin). CNPJ `55555555000191` e PLACEHOLDER: trocar antes de
+  qualquer cobranca.
 - **O dominio proprio da empresa passou a valer** (`core/dominio-do-tenant.ts`).
   `tenants.dns_rastor` era gravado pela tela e lido por ninguem desde o PHP.
   Agora fatura, NPS, indicacao, contrato e o endereco de conferencia do PDF

@@ -20,7 +20,7 @@
 | | |
 |---|---|
 | Tabelas | **81** |
-| Colunas | **1077** |
+| Colunas | **1078** |
 | Tabelas com o "por quê" escrito no schema | 21 |
 | Tabelas com dado pessoal | 22 |
 | Tabelas que guardam credencial | 8 |
@@ -112,7 +112,7 @@ para fora.
 | [`tenant_integrations`](#tenant-integrations) | — | 14 | 🔴 segredo |
 | [`tenant_parametros`](#tenant-parametros) | Parametros da empresa que nao tem coluna propria — contratos, ordens de | 6 | 🟡 financeiro |
 | [`tenant_settings`](#tenant-settings) | — | 48 | 🟡 financeiro |
-| [`tenants`](#tenants) | — | 62 | 🔴 segredo 🟠 pessoal |
+| [`tenants`](#tenants) | — | 63 | 🔴 segredo 🟠 pessoal |
 | [`totp_codigos_de_resgate`](#totp-codigos-de-resgate) | Codigos de resgate do segundo fator — a saida para quem perdeu o celular. | 6 | 🔴 segredo |
 | [`tracking_accounts`](#tracking-accounts) | — | 8 | — |
 | [`tracking_commands`](#tracking-commands) | — | 7 | — |
@@ -2065,6 +2065,7 @@ para fora.
 | `email_financeiro` | String (VarChar(255)) | sim | — | — |
 | `whatsapp` | String (VarChar(20)) | sim | — | — |
 | `logo_url` | String (VarChar(500)) | sim | — | — |
+| `icone_url` | String (VarChar(500)) | sim | — | O icone QUADRADO da empresa — aba do navegador, atalho no celular, PWA.  Nao e o `logo_url`: aquele e horizontal (900x219 no primeiro caso real) e vira uma tira ilegivel quando o navegador o reduz a 32x32. Era por isso que a aba continuava dizendo "RASTOR" mesmo com o logo da empresa dentro do painel — a marca chegava depois do login, e nao antes.  Um PNG quadrado grande basta para todos os tamanhos: o navegador reduz bem, e o que ele nao faz e inventar o recorte quadrado de uma imagem larga. Nulo = usa o icone do RASTOR, como sempre foi. |
 | `inscricao_estadual` | String (VarChar(30)) | sim | — | — |
 | `inscricao_municipal` | String (VarChar(30)) | sim | — | — |
 | `regime_tributario` | String (VarChar(30)) | sim | — | — |
