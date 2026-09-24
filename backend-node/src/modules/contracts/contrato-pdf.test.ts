@@ -155,4 +155,40 @@ describe('PDF do contrato', () => {
     const paginas = (pdf.toString('latin1').match(/\/Type \/Page[^s]/g) ?? []).length
     expect(paginas).toBeGreaterThan(3)
   })
+
+  /**
+   * NENHUMA FOLHA EM BRANCO NO FIM.
+   *
+   * ─── O defeito que este caso planta ──────────────────────────────────
+   *
+   * Medido em 24/09/2026 num contrato real de producao: o PDF saia com **42
+   * paginas, das quais 28 vazias**, e o rodape da ultima dizia "Pagina 14 de
+   * 14". O cliente recebia 14 folhas de contrato e 28 de papel em branco.
+   *
+   * A causa era o rodape ser escrito 8 pt ABAIXO da margem inferior: o pdfkit
+   * le margem estourada como fim de pagina e abre outra, uma por `doc.text`.
+   * Duas chamadas por pagina, e o total triplicava — exatamente 14 → 42.
+   *
+   * ─── Por que o teste anterior nao pegou ──────────────────────────────
+   *
+   * Porque ele perguntava "tem mais de 3 paginas?". Um documento com o TRIPLO
+   * de paginas responde que sim com entusiasmo. A pergunta que pega o defeito
+   * nao e "tem paginas" — e "tem paginas A MAIS do que o texto justifica".
+   *
+   * O intervalo e largo de proposito: fonte, entrelinha e quebras podem mudar
+   * o total honesto em uma ou duas folhas, e um teste que quebra a cada ajuste
+   * de layout vira ruido. O que ele nao pode e deixar passar um multiplo.
+   */
+  it('nao gera folhas em branco no fim — o rodape ja triplicou o documento', async () => {
+    const longo = Array.from({ length: 600 }, (_, i) =>
+      i % 20 === 0 ? `## Clausula ${i}` : `Paragrafo ${i} com texto suficiente para ocupar linha.`
+    ).join('\n')
+    const pdf = await gerarPdfDoContrato({ ...BASE, conteudo: longo })
+
+    // `/Count` no no de paginas: o total que o leitor de PDF vai mostrar.
+    const total = Number(/\/Count (\d+)/.exec(pdf.toString('latin1'))?.[1] ?? 0)
+    expect(total).toBeGreaterThan(5)
+    expect(total, `${total} paginas para 600 linhas: ha folha em branco sobrando`)
+      .toBeLessThan(18)
+  })
 })

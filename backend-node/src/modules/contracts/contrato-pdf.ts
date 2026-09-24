@@ -372,17 +372,37 @@ function desenharOTraco(doc: Doc, dados: DadosDoContrato): void {
  * Pagina solta de contrato circula. Sem "3 de 12" nao da para saber se falta
  * folha, e sem a impressao nao da para provar que aquela folha veio deste
  * documento. `bufferPages` existe para isso: so no fim se sabe o total.
+ *
+ * ─── A margem zerada, e o defeito que ela conserta ───────────────────
+ *
+ * Medido em 24/09/2026 num contrato real de producao: o PDF saia com **42
+ * paginas, das quais 28 em branco**, e o rodape da ultima dizia "Pagina 14 de
+ * 14". Um contrato de 14 folhas chegava ao cliente com 28 folhas vazias atras.
+ *
+ * A causa esta em escrever o rodape ABAIXO da margem inferior (`height -
+ * MARGEM + 8`, que cai 8 pt dentro dela). O pdfkit trata margem estourada como
+ * fim de pagina e abre uma nova — uma por `doc.text`, duas por pagina, o que
+ * da exatamente o triplo: 14 viram 42. `lineBreak: false` nao evita, porque
+ * ele so impede a quebra de LINHA, nao a de PAGINA.
+ *
+ * Zerar `margins.bottom` durante o rodape diz ao pdfkit que ali embaixo ainda
+ * e esta pagina. E restaurado logo depois porque `doc` continua sendo o mesmo
+ * objeto — deixar zerado seria trocar um defeito visivel por um invisivel.
  */
 function rodapeEmTodasAsPaginas(doc: Doc, dados: DadosDoContrato): void {
   const impressao = impressaoDoConteudo(dados.conteudo).slice(0, 16)
   const faixa = doc.bufferedPageRange()
   for (let i = 0; i < faixa.count; i++) {
     doc.switchToPage(faixa.start + i)
+
+    const margemDeBaixo = doc.page.margins.bottom
+    doc.page.margins.bottom = 0
     const y = doc.page.height - MARGEM + 8
     doc.font('Helvetica').fontSize(7).fillColor('#888')
     doc.text(`${dados.referencia} · conteudo ${impressao}`, MARGEM, y, { width: LARGURA * 0.7, lineBreak: false })
     doc.text(`Pagina ${i + 1} de ${faixa.count}`, MARGEM + LARGURA * 0.7, y, {
       width: LARGURA * 0.3, align: 'right', lineBreak: false,
     })
+    doc.page.margins.bottom = margemDeBaixo
   }
 }
