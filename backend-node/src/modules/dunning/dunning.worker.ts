@@ -32,6 +32,7 @@ import { sendEmail, isEmailConfigured } from '../../services/email/email-service
 import { enviarSms, isSmsConfigured } from '../../services/sms/sms-service.js'
 import { hojeComoDia, somarDias, diaDaColunaDate, diferencaEmDias, formatarDia } from '../../core/dates.js'
 import { linkDaFatura } from '../../core/url-publica.js'
+import { baseDoTenant } from '../../core/dominio-do-tenant.js'
 import { tokenPublicoDaFatura } from '../invoices/token-publico.js'
 import { logger } from '../../utils/logger.js'
 
@@ -317,9 +318,14 @@ export function renderMessage(template: string, vars: Variaveis): string {
  *
  * Na simulacao o link sai como um marcador visivel: quem le o resultado
  * precisa ver que ali VAI um link, sem que um seja criado.
+ *
+ * `base` e o dominio da empresa (`core/dominio-do-tenant.ts`), resolvido uma
+ * vez por fatura e nao por mensagem: o mesmo `{link}` serve os tres canais do
+ * passo, e a empresa nao troca de dominio no meio de uma rodada.
  */
 export async function montarVariaveis(
   inv: FaturaEmCobranca,
+  base: string,
   dryRun = false
 ): Promise<Variaveis> {
   return {
@@ -329,7 +335,7 @@ export async function montarVariaveis(
     numero: String(inv.id),
     link: dryRun
       ? '[link da fatura — nao gerado em simulacao]'
-      : linkDaFatura(await tokenPublicoDaFatura(inv.id)),
+      : linkDaFatura(await tokenPublicoDaFatura(inv.id), base),
   }
 }
 
@@ -549,7 +555,7 @@ async function processarFatura(
   // "vence em breve" e melhor que enviar uma promessa que nao se cumpre.
   if (!temComoPagar(inv)) return { executados: [], semComoPagar: true }
 
-  const vars = await montarVariaveis(inv, ctx.dryRun)
+  const vars = await montarVariaveis(inv, await baseDoTenant(ctx.tenantId), ctx.dryRun)
   const executados: RunResult['detalhes'] = []
 
   for (const passo of doDia) {

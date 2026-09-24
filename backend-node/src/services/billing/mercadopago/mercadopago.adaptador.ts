@@ -34,6 +34,7 @@ import {
 import { MercadoPagoCliente, type ConfigMercadoPago } from './mercadopago-cliente.js'
 import { carregarConfigMercadoPago } from './mercadopago-config.js'
 import { urlPublica, urlDeWebhookDeCobranca } from '../../../core/url-publica.js'
+import { baseDoTenant } from '../../../core/dominio-do-tenant.js'
 
 const CAPACIDADES: Capacidades = {
   boleto: true, pix: true, cartao: true, assinatura: true,
@@ -394,7 +395,7 @@ class AdaptadorMercadoPago implements GatewayDeCobranca {
         reason: pedido.descricao.slice(0, 255),
         external_reference: pedido.referenciaExterna,
         payer_email: pedido.pagador.email,
-        back_url: urlDeRetorno(),
+        back_url: await urlDeRetorno(this.tenantId),
         auto_recurring: {
           frequency: MESES_POR_PERIODICIDADE[pedido.periodicidade],
           frequency_type: 'months',
@@ -484,9 +485,14 @@ const MESES_POR_PERIODICIDADE: Record<PedidoDeAssinatura['periodicidade'], numbe
  * defeito que a v6.4.0 corrigiu em tres funcoes, e que a guarda de
  * portabilidade existe para pegar. `process.env` solto tambem e reprovado por
  * ela, entao nem a leitura da variavel mora aqui.
+ *
+ * Desde 24/09/2026 prefere o dominio proprio da empresa, quando ela tem um:
+ * esta e a primeira pagina que o pagador ve DEPOIS de autorizar o debito, e
+ * cair num dominio com outra marca logo apos pagar e onde a duvida "paguei
+ * para quem?" nasce. Sem dominio proprio, `APP_URL`, como sempre foi.
  */
-function urlDeRetorno(): string {
-  return urlPublica('/portal')
+async function urlDeRetorno(tenantId?: bigint): Promise<string> {
+  return urlPublica('/portal', await baseDoTenant(tenantId))
 }
 
 /** CPF ou CNPJ, como o Mercado Pago nomeia os dois. */

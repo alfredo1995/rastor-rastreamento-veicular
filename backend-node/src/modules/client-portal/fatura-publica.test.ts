@@ -4,6 +4,7 @@ import { prisma } from '../../config/database.js'
 import { hojeComoDia, somarDias } from '../../core/dates.js'
 import { tokenPublicoDaFatura, novoTokenPublico } from '../invoices/token-publico.js'
 import { montarVariaveis } from '../dunning/dunning.worker.js'
+import { env } from '../../config/env.js'
 
 /**
  * A fatura que o cliente abre pelo link da regua — a quarta rota publica.
@@ -157,6 +158,7 @@ describe('a simulacao da regua nao abre porta publica', () => {
         vencimento: somarDias(hojeComoDia(), -3),
         client_nome: 'FULANO',
       } as Parameters<typeof montarVariaveis>[0],
+      env.APP_URL,
       true
     )
 
@@ -178,6 +180,7 @@ describe('a simulacao da regua nao abre porta publica', () => {
         vencimento: somarDias(hojeComoDia(), -3),
         client_nome: 'FULANO',
       } as Parameters<typeof montarVariaveis>[0],
+      env.APP_URL,
       false
     )
 

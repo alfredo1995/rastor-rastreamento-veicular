@@ -248,6 +248,11 @@ Detalhe em `docs/08-INTEGRACOES.md` e no JSON de arquitetura.
   restauracao, rollback, troca PG<->MariaDB, migrar de servidor)
 - **Detalhes operacionais:** ver `memory/vps_acesso.md` (servidor ATUAL) e
   `memory/deploy_vps_2026_05_08.md` (historico do primeiro deploy, na VPS antiga)
+- **Dominio proprio por empresa (desde 24/09/2026):** `tenants.dns_rastor` faz os
+  links que vao ao CLIENTE FINAL sairem no dominio dela (`core/dominio-do-tenant.ts`);
+  webhooks continuam em `APP_URL`, de proposito. O campo so muda o TEXTO do link —
+  DNS e certificado sao trabalho de servidor: `RUNBOOK.md` secao 8.1. O dominio
+  **nao** autentica ninguem: a empresa sai do JWT, nunca do `Host`.
 - **Codigo nao chega por git pull:** `git archive HEAD | ssh rastor-tec "tar -x -C /opt/rastor"`,
   depois `./deploy/vps/deploy.sh` no servidor (compose up --build, `prisma db push`, deltas,
   seed base) ou so `docker compose up -d --build api` — o container roda o codigo da imagem.

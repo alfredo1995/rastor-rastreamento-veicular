@@ -540,6 +540,57 @@ de escrever: **nenhum dos três depende de senha.**
 
 ---
 
+## 8.1 Domínio próprio de uma empresa (white-label)
+
+Desde 24/09/2026 cada empresa pode ter os links que vão ao **cliente final**
+saindo no domínio dela — fatura, pesquisa de satisfação, indicação, contrato
+para assinar e o endereço de conferência impresso no PDF. O campo é
+`tenants.dns_rastor`, editável só pelo super_admin no Cadastro da Empresa
+("Domínio próprio"), e é lido por `backend-node/src/core/dominio-do-tenant.ts`.
+
+**Preencher o campo não faz o domínio funcionar.** Ele muda o que o sistema
+escreve no link; quem faz o link ABRIR é o servidor. Os três passos, nesta
+ordem — e o campo é o ÚLTIMO:
+
+```bash
+# 1. A empresa aponta o DNS dela para esta VPS (registro A -> 169.58.49.81).
+dig +short painel.empresax.com.br      # tem de devolver o IP da VPS
+
+# 2. Vhost e certificado, iguais aos do painel principal
+D=painel.empresax.com.br
+sed "s/SEU_DOMINIO/$D/g" deploy/vps/nginx-painel.modelo.conf > /etc/nginx/sites-available/$D
+ln -sf ../sites-available/$D /etc/nginx/sites-enabled/
+nginx -t && systemctl reload nginx && certbot --nginx -d $D
+curl -sI https://$D/api/health | head -1       # 200, e sem aviso de certificado
+
+# 3. Só agora, no painel: Cadastro da Empresa -> Domínio próprio
+```
+
+Detalhes que já seriam armadilha:
+
+- **O domínio não autentica ninguém.** A empresa continua saindo do JWT, e não
+  do `Host` — cabeçalho que qualquer um forja. O domínio é só a marca com que o
+  link sai. Por isso qualquer domínio apontado para cá abre o painel inteiro:
+  isso não é vazamento, é o mesmo painel, com o mesmo login.
+- **Valor inválido cai no `APP_URL` em silêncio para o cliente, e com aviso no
+  log.** `painel.empresax.com.br/painel`, `http://...` e espaço no meio são
+  recusados de propósito: honrar o que foi digitado mandaria o cliente para um
+  link que não abre, e ninguém ligaria uma coisa à outra. Procure
+  `dominio proprio invalido` no log da api.
+- **A troca leva até 60 s para valer** — o domínio fica lembrado em memória
+  para não consultar o banco a cada mensagem da régua.
+- **O webhook de cobrança NÃO usa o domínio próprio**, de propósito: ele é
+  chamado por um programa, e depende de certificado que está com a empresa.
+  Certificado vencido lá derrubaria a baixa de pagamento aqui, do jeito mais
+  silencioso que existe. Ele continua em `APP_URL`. Vale o mesmo para o webhook
+  do bot.
+- **Nada vigia o certificado do domínio da empresa.** Se ele vencer, o cliente
+  recebe link que abre com aviso de segurança e ninguém aqui fica sabendo.
+  Certbot renova sozinho o que estiver instalado nesta VPS; domínio apontado
+  para cá mas com certificado emitido em outro lugar é problema de quem emitiu.
+
+---
+
 ## 9. Migrar para outro servidor (cutover com DNS)
 
 Mudar a produção de máquina — o caso concreto: **sair da Contabo/França

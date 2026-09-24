@@ -47,12 +47,24 @@ Atualizado em: 24/09/2026
   chega a rodar. Divida antiga (`app.ts`, `sync.routes`, `nfse-service`...). Ou
   se reduz 4 avisos, ou se sobe o teto — decisao do dono. Enquanto isso,
   NENHUM teste do projeto roda automaticamente.
-- **Como rodar a suite sem Docker local:** container `postgres:16` efemero na
-  VPS numa porta propria + tunel SSH + `db push`, deltas, seeds e
-  `test:marcar-banco`. Funciona, mas a latencia e de ~360 ms por query: a
-  suite de contratos leva 262 s e as transacoes interativas do Prisma (a
-  eliminacao da LGPD) ESTOURAM o timeout de 5 s e falham com
-  "Transaction not found" — falha de ambiente, nao de codigo.
+- **HA Docker local, e a suite roda nele.** O `.env` aponta para
+  `localhost:55432`, e essa porta e o container `rastor-pg` do Docker Desktop
+  (volume `rastor-rastreamento-veicular_postgres_data`), NAO um tunel para
+  producao — conferi pelo dono do socket (`com.docker.backend`) antes de rodar,
+  que e a conferencia que [[suite-aponta-para-producao]] exige. A saida pelo
+  tunel SSH descrita aqui antes continua valendo como plano B, e e ~30x mais
+  lenta. O que morde no banco local e outra coisa: ele fica para tras do
+  schema. 25 testes de contrato falhavam com "column `contracts.assinatura_imagem`
+  does not exist" — ambiente, nao defeito. `npm run db:schema` antes de julgar
+  vermelho.
+- **O dominio proprio da empresa passou a valer** (`core/dominio-do-tenant.ts`).
+  `tenants.dns_rastor` era gravado pela tela e lido por ninguem desde o PHP.
+  Agora fatura, NPS, indicacao, contrato e o endereco de conferencia do PDF
+  saem no dominio da empresa; webhook de cobranca e do bot NAO, porque o
+  certificado deles esta com a empresa e vencer la derrubaria a baixa de
+  pagamento aqui em silencio. O campo so muda o TEXTO do link: apontar DNS e
+  emitir certificado e trabalho de servidor (RUNBOOK 8.1), e nada vigia o
+  certificado de dominio de terceiro.
 
 ## O que mudou em 22-23/09
 

@@ -21,6 +21,7 @@ import { success, errors } from '../../core/response.js'
 import { mesesAtras } from '../../core/dates.js'
 import { limitarRotaPublica, LIMITES } from '../../middleware/public-rate-limit.js'
 import { linkDeIndicacao } from '../../core/url-publica.js'
+import { baseDoTenant } from '../../core/dominio-do-tenant.js'
 
 // Router publico - landing page do indicado
 export const referralsPublicRouter = Router()
@@ -275,7 +276,7 @@ referralsRouter.get('/referrals/code/:client_id', async (req, res, next) => {
       client_id: Number(c.id),
       nome: c.nome,
       referral_code: c.referral_code,
-      link: c.referral_code ? linkDeIndicacao(c.referral_code) : null,
+      link: c.referral_code ? linkDeIndicacao(c.referral_code, await baseDoTenant(tenantId)) : null,
     })
   } catch (e) { next(e) }
 })

@@ -16,6 +16,7 @@ import { success, errors } from '../../core/response.js'
 import { mesesAtras } from '../../core/dates.js'
 import { limitarRotaPublica, LIMITES } from '../../middleware/public-rate-limit.js'
 import { linkDoNps } from '../../core/url-publica.js'
+import { baseDoTenant } from '../../core/dominio-do-tenant.js'
 
 // Router publico (sem auth) - cliente clica no link e responde
 export const npsPublicRouter = Router()
@@ -252,7 +253,7 @@ export async function enqueueNpsForOS(
   // Enfileira WhatsApp se tiver telefone
   const numero = (row.client_whatsapp ?? row.client_telefone ?? '').replace(/\D/g, '')
   if (numero) {
-    const link = linkDoNps(token)
+    const link = linkDoNps(token, await baseDoTenant(tenantId))
     const texto = `Olá ${row.client_nome ?? ''}! Gostaríamos da sua opinião sobre nosso atendimento da ${row.numero_os ? `OS ${row.numero_os}` : 'última visita técnica'}. De 0 a 10, quanto você nos recomendaria? Avalie em: ${link}`
     await prisma.whatsapp_queue.create({
       data: {

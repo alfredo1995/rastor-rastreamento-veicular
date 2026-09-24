@@ -16,6 +16,7 @@ import { parametros, variaveisDaEmpresa } from '../empresa/empresa.parametros.js
 import { CAMPOS } from '../empresa/empresa.catalogo.js'
 import { VARIAVEIS_DO_DOCUMENTO, valoresDoDocumento } from './contracts.variaveis.js'
 import { linkDeAssinatura, linkDeConferencia } from '../../core/url-publica.js'
+import { baseDoTenant } from '../../core/dominio-do-tenant.js'
 import { abrirOsPelaAssinatura } from './os-da-assinatura.js'
 import { assinaturaDesenhada } from './assinatura-desenhada.js'
 import {
@@ -656,7 +657,7 @@ contractsRouter.post('/contracts/:id/generate', async (req, res, next) => {
       token,
       // URL completa, da pagina do painel — nao o caminho da API. Quem le esta
       // resposta copia e manda para o cliente. Ver core/url-publica.ts.
-      sign_url: linkDeAssinatura(token),
+      sign_url: linkDeAssinatura(token, await baseDoTenant(tenantId)),
       expires_at: expiresAt,
       conteudo,
     })
@@ -817,7 +818,7 @@ contractsRouter.post('/contracts/:id/enviar', async (req, res, next) => {
 
     success(
       res,
-      { contract_id: contractId, sign_url: linkDeAssinatura(contrato.token), ...r },
+      { contract_id: contractId, sign_url: linkDeAssinatura(contrato.token, await baseDoTenant(tenantId)), ...r },
       `Contrato a caminho por ${canais}.`
     )
   } catch (e) { next(e) }
@@ -841,7 +842,7 @@ contractsRouter.post('/contracts/:id/send-whatsapp', async (req, res, next) => {
     const telefone = String(input.telefone || contract.client_telefone || '')
     if (!telefone) throw errors.unprocessable('Telefone do cliente nao informado.')
 
-    const signUrl = linkDeAssinatura(String(contract.token))
+    const signUrl = linkDeAssinatura(String(contract.token), await baseDoTenant(tenantId))
     const texto = mensagemDeAssinatura(contract, signUrl)
 
     await prisma.whatsapp_queue.create({
@@ -906,13 +907,21 @@ contractsRouter.post('/contracts/:id/send-whatsapp', async (req, res, next) => {
  */
 const textoOuNulo = (v: unknown): string | null => (v ? String(v) : null)
 
-/** Monta o PDF a partir da linha do banco, para as duas rotas abaixo. */
+/**
+ * Monta o PDF a partir da linha do banco, para as duas rotas abaixo.
+ *
+ * O dominio de conferencia sai de `contract.tenant_id`, e nao da sessao: uma
+ * das duas rotas e PUBLICA (o cliente baixando a propria via, sem login), e ali
+ * nao ha sessao nenhuma de onde tirar a empresa. A linha do contrato sempre
+ * sabe de quem ele e.
+ */
 async function pdfDaLinha(contract: Record<string, unknown>): Promise<Buffer> {
   const { gerarPdfDoContrato } = await import('./contrato-pdf.js')
   const data = contract.assinado_em
+  const base = await baseDoTenant(contract.tenant_id == null ? null : BigInt(String(contract.tenant_id)))
   return gerarPdfDoContrato({
     conteudo: String(contract.conteudo ?? ''),
-    url_de_conferencia: linkDeConferencia(),
+    url_de_conferencia: linkDeConferencia(null, base),
     empresa: String(contract.empresa_nome ?? 'RASTOR'),
     referencia: `CT-${String(contract.id ?? '').padStart(6, '0')}`,
     status: String(contract.status ?? 'pendente'),

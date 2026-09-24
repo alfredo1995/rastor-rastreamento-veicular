@@ -45,6 +45,7 @@ import { prisma } from '../../config/database.js'
 import { logger } from '../../utils/logger.js'
 import { sendEmail } from '../../services/email/email-service.js'
 import { linkDeAssinatura, urlPublica } from '../../core/url-publica.js'
+import { baseDoTenant } from '../../core/dominio-do-tenant.js'
 
 /** O desfecho de UM canal. `detalhe` e o que a tela mostra. */
 export interface ResultadoDoCanal {
@@ -177,7 +178,7 @@ export async function enviarLinkAoCliente(
   destinos: { telefone?: string | null; email?: string | null } = {}
 ): Promise<ResultadoDaEntrega> {
   const nome = String(contrato.client_nome ?? '')
-  const url = linkDeAssinatura(String(contrato.token))
+  const url = linkDeAssinatura(String(contrato.token), await baseDoTenant(tenantId))
   const expira = dataBr(contrato.expires_at)
   const texto = textoDoConvite(nome, url, expira)
 
@@ -285,7 +286,7 @@ export async function registrarChegadaDoContrato(
           texto:
             `Contrato assinado com sucesso, ${nome}!\n\n` +
             `Sua via fica neste mesmo link, e la tem o botao para baixar o PDF:\n\n` +
-            `${linkDeAssinatura(String(contrato.token))}\n\n` +
+            `${linkDeAssinatura(String(contrato.token), await baseDoTenant(tenantId))}\n\n` +
             `Guarde este link.`,
           status: 'pendente',
           created_at: new Date(),
@@ -314,10 +315,11 @@ export async function enviarEmailsDaAssinatura(
 ): Promise<void> {
   const nome = String(contrato.client_nome ?? 'cliente')
   const referencia = `#${String(contrato.id)}`
-  const linkDoCliente = linkDeAssinatura(String(contrato.token))
+  const base = await baseDoTenant(tenantId)
+  const linkDoCliente = linkDeAssinatura(String(contrato.token), base)
   // A empresa vai para o PAINEL, e nao para o link publico: la ela tem o PDF
   // autenticado, o cadastro do cliente e a ordem que acabou de abrir.
-  const linkDaEmpresa = urlPublica('/contracts')
+  const linkDaEmpresa = urlPublica('/contracts', base)
 
   const daEmpresa = emailUtil(emailDaEmpresa)
   if (daEmpresa) {

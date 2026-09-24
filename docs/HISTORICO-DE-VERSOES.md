@@ -17,6 +17,38 @@ commit ou num documento proprio em `docs/`, nao aqui nem no `CLAUDE.md`.
 
 ## Historico de Versoes
 
+### v6.8.57 (2026-09-24) - O dominio proprio da empresa deixa de ser um campo decorativo
+
+`tenants.dns_rastor` existia desde o PHP, aparecia na tela como "Dominio
+proprio" e **nao era lido por nenhuma linha do sistema**: o super_admin
+digitava, salvava, nao dava erro, e todo link continuava saindo no dominio da
+instalacao. Sexta ocorrencia do mesmo formato — a configuracao existe, nao
+reclama e nao faz efeito.
+
+- Novo `core/dominio-do-tenant.ts`: `baseDoTenant(tenantId)` devolve o dominio
+  da empresa ou o `APP_URL`, nunca vazio e nunca lancando (erro de banco no
+  meio do envio nao pode virar mensagem que deixou de sair). Cache de 60 s —
+  sem ele, uma rodada de regua com 500 faturas faria 500 consultas iguais.
+- Passaram a sair no dominio da empresa: fatura, NPS, indicacao, link de
+  assinatura do contrato, endereco de conferencia impresso no PDF, o aviso de
+  contrato assinado e o `back_url` do Mercado Pago.
+- Os helpers de `url-publica.ts` agora **exigem** a base: link novo que esqueca
+  a empresa nao compila. Era a alternativa a uma guarda de regex, e e mais
+  forte que ela.
+- Dominio invalido (`http://`, com caminho, com espaco) cai no `APP_URL` e
+  grava aviso no log — honrar o que foi digitado mandaria o cliente para um
+  link que nao abre.
+- **Webhook de cobranca e do bot ficaram de fora, de proposito:** quem os chama
+  e um programa, e o certificado do dominio proprio esta com a empresa.
+  Vencido la, derrubaria a baixa de pagamento aqui em silencio — o incidente de
+  28/08/2026.
+- O dominio continua sem autenticar nada: a empresa sai do JWT, nunca do
+  `Host`. Apontar o DNS e emitir o certificado sao trabalho de servidor:
+  passo a passo em `deploy/vps/RUNBOOK.md`, secao 8.1.
+- Verificacao: `tsc` limpo, lint em 203 avisos (os mesmos de antes, nenhum
+  novo), 11 testes novos em `core/dominio-do-tenant.test.ts` e a suite inteira
+  em banco local descartavel.
+
 ### v6.8.56 (2026-09-22) - O tecnico no celular: ve as ordens dele, para onde ir e o conjunto que vai conferir
 
 Pedido do dono: o tecnico entra pelo celular com o usuario cadastrado para ele

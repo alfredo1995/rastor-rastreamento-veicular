@@ -28,12 +28,23 @@ import { env } from '../config/env.js'
 /**
  * Monta uma URL publica a partir de um caminho.
  *
+ * `base` e o dominio da EMPRESA, vindo de `core/dominio-do-tenant.ts`. Omitido,
+ * vale o da instalacao (`APP_URL`) — e e assim que ficam os enderecos que nao
+ * pertencem a uma empresa so: o webhook que o gateway chama de volta, o
+ * endereco do bot, o User-Agent da API.
+ *
+ * Os links que vao a uma PESSOA nao tem esse padrao de proposito: os helpers
+ * abaixo exigem a base, e quem esquecer nao compila. A alternativa — base
+ * opcional em toda parte — significaria que um link novo nasce com o dominio
+ * da instalacao sem ninguem decidir isso, que e exatamente o estado que se
+ * esta corrigindo.
+ *
  * @example urlPublica('/portal/faturas/12')  ->  https://painel.x.com.br/portal/faturas/12
  */
-export function urlPublica(caminho: string): string {
-  const base = env.APP_URL.replace(/\/+$/, '')
+export function urlPublica(caminho: string, base?: string): string {
+  const raiz = (base ?? env.APP_URL).replace(/\/+$/, '')
   const rota = caminho.startsWith('/') ? caminho : `/${caminho}`
-  return `${base}${rota}`
+  return `${raiz}${rota}`
 }
 
 /**
@@ -46,13 +57,13 @@ export function urlPublica(caminho: string): string {
  * `modules/invoices/token-publico.ts` — o token nasce sob demanda, na hora de
  * montar o link.
  */
-export const linkDaFatura = (token: string) => urlPublica(`/portal/fatura/${token}`)
+export const linkDaFatura = (token: string, base: string) => urlPublica(`/portal/fatura/${token}`, base)
 
 /** Link da pesquisa de satisfacao. */
-export const linkDoNps = (token: string) => urlPublica(`/portal/nps/${token}`)
+export const linkDoNps = (token: string, base: string) => urlPublica(`/portal/nps/${token}`, base)
 
 /** Link de indicacao que o cliente compartilha. */
-export const linkDeIndicacao = (codigo: string) => urlPublica(`/portal/indique/${codigo}`)
+export const linkDeIndicacao = (codigo: string, base: string) => urlPublica(`/portal/indique/${codigo}`, base)
 
 /**
  * Link de assinatura do contrato — o QUARTO link que vai ao cliente final, e o
@@ -74,7 +85,7 @@ export const linkDeIndicacao = (codigo: string) => urlPublica(`/portal/indique/$
  *
  * Agora aponta para a pagina publica do painel, que consome essa mesma API.
  */
-export const linkDeAssinatura = (token: string) => urlPublica(`/portal/contrato/${token}`)
+export const linkDeAssinatura = (token: string, base: string) => urlPublica(`/portal/contrato/${token}`, base)
 
 /**
  * A pagina onde qualquer pessoa confere um contrato pela impressao do rodape.
@@ -83,9 +94,14 @@ export const linkDeAssinatura = (token: string) => urlPublica(`/portal/contrato/
  * numero que ninguem sabe onde checar — que foi exatamente o estado ate
  * 27/08/2026. Quem recebe o documento por e-mail ou em papel precisa
  * conseguir conferir sem ter acesso ao painel.
+ *
+ * `impressao` vem antes da base, e `null` e um valor legitimo dela: o PDF as
+ * vezes imprime so o endereco da pagina, sem a impressao. A ordem e a mesma de
+ * todos os helpers daqui — o que se manda primeiro, o dominio por ultimo —,
+ * para que trocar os dois de lugar nao compile.
  */
-export const linkDeConferencia = (impressao?: string) =>
-  urlPublica(impressao ? `/portal/conferir/${impressao}` : '/portal/conferir')
+export const linkDeConferencia = (impressao: string | null, base: string) =>
+  urlPublica(impressao ? `/portal/conferir/${impressao}` : '/portal/conferir', base)
 
 /**
  * O endereco que a EMPRESA cadastra no painel do gateway dela.
@@ -103,6 +119,24 @@ export const linkDeConferencia = (impressao?: string) =>
  * paga e a fatura fica pendente para sempre**, com a regua perseguindo quem ja
  * pagou. Foi exatamente o que aconteceu em 28/08/2026, com o webhook do Asaas
  * desligado do lado deles — sem sintoma nenhum por dias.
+ *
+ * ─── Por que ele NAO usa o dominio proprio da empresa (24/09/2026) ────
+ *
+ * Quando `dns_rastor` passou a valer, este endereco ficou de fora de
+ * proposito, e a diferenca e quem esta do outro lado: os outros links sao
+ * lidos por uma PESSOA, que reconhece a marca; este e chamado por um PROGRAMA,
+ * que nao liga para marca nenhuma.
+ *
+ * O que ele ganharia era estetico — aparecer bonito na tela de configuracao. O
+ * que ele arriscaria e o paragrafo acima: o dominio proprio depende de DNS e
+ * de certificado que estao com a EMPRESA, e nao conosco. Certificado vencido
+ * la derrubaria a notificacao de pagamento aqui, do jeito mais silencioso que
+ * existe — o gateway desiste, o cliente paga, e a fatura fica pendente com a
+ * regua perseguindo quem ja pagou. `APP_URL` e o unico dominio cujo
+ * certificado o RUNBOOK cuida e o vigia acompanha.
+ *
+ * Vale o mesmo para o webhook do bot (`modules/bot/bot.routes.ts`) e para o
+ * User-Agent mandado ao Asaas.
  */
 export const urlDeWebhookDeCobranca = (gateway: string, tenantId: number | bigint) =>
   urlPublica(`/api/webhooks/cobranca/${gateway}/${tenantId}`)
