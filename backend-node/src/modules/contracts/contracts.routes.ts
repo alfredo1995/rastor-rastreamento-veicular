@@ -17,7 +17,53 @@ import { CAMPOS } from '../empresa/empresa.catalogo.js'
 import { VARIAVEIS_DO_DOCUMENTO, valoresDoDocumento } from './contracts.variaveis.js'
 import { linkDeAssinatura, linkDeConferencia } from '../../core/url-publica.js'
 import { abrirOsPelaAssinatura } from './os-da-assinatura.js'
+import {
+  enviarLinkAoCliente,
+  registrarChegadaDoContrato,
+  enviarEmailsDaAssinatura,
+  type ContratoParaEntrega,
+} from './entrega-do-contrato.js'
 import { registrarAto } from '../../observabilidade/atos.js'
+import { logger } from '../../utils/logger.js'
+
+/**
+ * A linha que a entrega precisa: o contrato, o contato do CLIENTE e o e-mail
+ * da EMPRESA, numa consulta so.
+ *
+ * O join em `clients` carrega `tenant_id` de proposito. A chave estrangeira
+ * garante que o cliente existe, e nao de quem ele e — foi assim que oito
+ * rotas aceitaram vinculo de outra empresa ate 10/09/2026.
+ */
+async function linhaParaEntrega(
+  contractId: bigint | number,
+  tenantId: bigint | number
+): Promise<(ContratoParaEntrega & { empresa_email: string | null }) | null> {
+  const rows = await prisma.$queryRaw<Array<Record<string, unknown>>>`
+    SELECT c.id, c.token, c.client_id, c.expires_at,
+           cl.nome     AS client_nome,
+           cl.whatsapp AS client_whatsapp,
+           cl.telefone AS client_telefone,
+           cl.email    AS client_email,
+           t.email     AS empresa_email
+    FROM contracts c
+    LEFT JOIN clients cl ON cl.id = c.client_id AND cl.tenant_id = c.tenant_id
+    LEFT JOIN tenants t  ON t.id = c.tenant_id
+    WHERE c.id = ${BigInt(contractId)} AND c.tenant_id = ${BigInt(tenantId)}
+  `
+  const r = rows[0]
+  if (!r) return null
+  return {
+    id: r.id as bigint,
+    token: String(r.token ?? ''),
+    client_id: (r.client_id as bigint | null) ?? null,
+    client_nome: r.client_nome == null ? null : String(r.client_nome),
+    client_whatsapp: r.client_whatsapp == null ? null : String(r.client_whatsapp),
+    client_telefone: r.client_telefone == null ? null : String(r.client_telefone),
+    client_email: r.client_email == null ? null : String(r.client_email),
+    expires_at: (r.expires_at as Date | null) ?? null,
+    empresa_email: r.empresa_email == null ? null : String(r.empresa_email),
+  }
+}
 
 // ============================================================
 // ROUTES PUBLICAS (/contracts/sign/:token) - sem auth
@@ -191,6 +237,23 @@ contractsPublicRouter.post('/contracts/sign/:token', async (req, res, next) => {
       client_id: contract.client_id,
     })
 
+    /**
+     * O AVISO DOS DOIS LADOS — a outra metade da Ruptura 2.
+     *
+     * A assinatura abria a ordem e nao avisava ninguem: a empresa so descobria
+     * entrando em Contratos emitidos, e o cliente ficava sem a via a menos que
+     * guardasse o link. Contrato assinado as 23h de sabado esperava alguem
+     * lembrar de olhar.
+     *
+     * Aqui ficam so as escritas no banco LOCAL (alerta no painel + via do
+     * cliente na fila), que sao rapidas e sao o registro duravel. Os e-mails
+     * saem depois da resposta — ver `enviarEmailsDaAssinatura`.
+     */
+    const paraEntrega = await linhaParaEntrega(contract.id, contract.tenant_id).catch(() => null)
+    if (paraEntrega) {
+      await registrarChegadaDoContrato(Number(contract.tenant_id), paraEntrega, input.nome)
+    }
+
     success(res, {
       contract_id: Number(contract.id),
       status: 'assinado',
@@ -211,6 +274,34 @@ contractsPublicRouter.post('/contracts/sign/:token', async (req, res, next) => {
       // que acontece a seguir, que era exatamente a sensacao de antes.
       ordem_de_servico: ordem,
     }, 'Contrato assinado com sucesso.')
+
+    /**
+     * Os e-mails saem AQUI, com a resposta ja entregue.
+     *
+     * `void` de proposito, e com `catch` proprio: SMTP e chamada de rede que
+     * pode travar, e quem esta esperando na outra ponta e o cliente que acabou
+     * de apertar "Assinar contrato". Fazer ele aguardar o servidor de e-mail
+     * da empresa transformaria uma assinatura gravada com sucesso na
+     * aparencia de falha. Promessa sem `catch` aqui derrubaria o processo.
+     */
+    if (paraEntrega) {
+      void enviarEmailsDaAssinatura(
+        Number(contract.tenant_id),
+        paraEntrega,
+        input.nome,
+        paraEntrega.empresa_email
+      ).catch((e: unknown) => {
+        logger.warn(
+          {
+            evento: 'emails_da_assinatura_falharam',
+            tenant_id: String(contract.tenant_id),
+            contrato_id: String(contract.id),
+            erro: e instanceof Error ? e.message : String(e),
+          },
+          'contrato assinado, mas os e-mails de aviso nao sairam'
+        )
+      })
+    }
   } catch (e) { next(e) }
 })
 
@@ -230,6 +321,16 @@ const createSchema = z.object({
 const updateSchema = createSchema.partial()
 const generateSchema = z.object({ client_id: z.coerce.number().int().positive() })
 const signedQuery = paginationSchema.extend({ status: z.string().optional() })
+/**
+ * Os dois destinos do botao unico. AMBOS opcionais: vazio significa "usa o
+ * cadastro", que e o caso normal e o motivo de o botao existir. Preencher e a
+ * excecao — quem assina as vezes e outra pessoa da empresa do cliente.
+ */
+const enviarSchema = z.object({
+  telefone: z.string().optional().nullable(),
+  email: z.string().optional().nullable(),
+})
+
 const sendWhatsAppSchema = z.object({
   telefone: z.string().optional().nullable(),
   /**
@@ -632,6 +733,71 @@ contractsRouter.post('/contracts/:id/cancelar', requireProfile('admin'), async (
 })
 
 // POST /contracts/:id/send-whatsapp
+/**
+ * POST /contracts/:id/enviar — WhatsApp E e-mail, do cadastro, num botao so.
+ *
+ * ─── Por que substitui o /send-whatsapp ───────────────────────────────
+ *
+ * A rota antiga exigia o telefone DIGITADO e so falava WhatsApp. O cadastro do
+ * cliente ja tem os tres campos; redigitar e a chance de mandar o contrato
+ * para o numero errado — com link de assinatura valido dentro. E o e-mail nao
+ * tinha por onde sair, embora a clausula 2a do contrato padrao prometa a
+ * entrega dos documentos por e-mail.
+ *
+ * `/send-whatsapp` continua de pe e nao muda: ela e o que a tela antiga chama,
+ * e quebra-la trocaria um envio manual por nenhum.
+ *
+ * ─── 422 so quando NADA saiu ──────────────────────────────────────────
+ *
+ * Um canal indisponivel nao derruba o outro: cliente sem e-mail recebe pelo
+ * WhatsApp e a resposta diz exatamente isso. O 422 fica para o caso em que
+ * nao ha por onde enviar — e ai dizer "enviado" seria mentira.
+ */
+contractsRouter.post('/contracts/:id/enviar', async (req, res, next) => {
+  try {
+    const tenantId = tid(req)
+    const contractId = Number(req.params.id)
+    const input = enviarSchema.parse(req.body ?? {})
+
+    const contrato = await linhaParaEntrega(contractId, tenantId)
+    if (!contrato) throw errors.notFound('Contrato nao encontrado.')
+
+    const r = await enviarLinkAoCliente(tenantId, contrato, input)
+
+    if (!r.whatsapp.ok && !r.email.ok) {
+      throw errors.unprocessable(
+        `Nao ha por onde enviar este contrato. WhatsApp: ${r.whatsapp.detalhe} E-mail: ${r.email.detalhe}`
+      )
+    }
+
+    /**
+     * UM ato, e nao um por canal: o fato e "o contrato foi posto a caminho".
+     * O resumo diz por onde; os destinos NAO entram — o livro-razao aponta e
+     * nao copia, senao e-mail e telefone de cliente parariam numa tabela que a
+     * eliminacao de titular da LGPD nao alcanca.
+     */
+    const canais = [r.whatsapp.ok ? 'whatsapp' : null, r.email.ok ? 'e-mail' : null]
+      .filter(Boolean)
+      .join(' + ')
+    await registrarAto({
+      tenantId,
+      ato: 'contrato_enviado',
+      entidade: 'contracts',
+      registroId: contractId,
+      clienteId: contrato.client_id == null ? null : BigInt(String(contrato.client_id)),
+      ok: true,
+      resumo: `link de assinatura a caminho por ${canais}`,
+      porConta: 'contratos',
+    })
+
+    success(
+      res,
+      { contract_id: contractId, sign_url: linkDeAssinatura(contrato.token), ...r },
+      `Contrato a caminho por ${canais}.`
+    )
+  } catch (e) { next(e) }
+})
+
 contractsRouter.post('/contracts/:id/send-whatsapp', async (req, res, next) => {
   try {
     const tenantId = tid(req)

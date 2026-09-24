@@ -38,6 +38,27 @@ const campo = {
 
 const soDigitos = (v) => String(v ?? '').replace(/\D/g, '')
 
+/**
+ * Uma linha de desfecho por canal.
+ *
+ * O destino vem MASCARADO do backend (`1190…00`, `cl…@empresa.com`): confirma
+ * que foi para quem devia sem repetir o cadastro numa tela que alguém
+ * fotografa para mandar no grupo.
+ */
+function Canal({ rotulo, r, destino }) {
+  if (!r) return null
+  const cor = r.ok ? 'var(--color-green)' : 'var(--color-text-secondary)'
+  return (
+    <div style={{ display: 'flex', gap: 8, alignItems: 'baseline', marginTop: 4 }}>
+      <span style={{ color: cor, fontWeight: 700, minWidth: 14 }}>{r.ok ? '✓' : '—'}</span>
+      <span style={{ fontWeight: 600, minWidth: 72 }}>{rotulo}</span>
+      <span style={{ color: 'var(--color-text-secondary)' }}>
+        {destino ? `${destino} · ` : ''}{r.detalhe}
+      </span>
+    </div>
+  )
+}
+
 export default function GerarContrato({ modelo, aoFechar }) {
   const [clientes, setClientes] = useState([])
   const [carregando, setCarregando] = useState(true)
@@ -49,8 +70,11 @@ export default function GerarContrato({ modelo, aoFechar }) {
   const [erro, setErro] = useState('')
 
   const [telefone, setTelefone] = useState('')
+  const [email, setEmail] = useState('')
   const [enviando, setEnviando] = useState(false)
-  const [enviado, setEnviado] = useState('')
+  // O resultado vem POR CANAL, e não como uma frase só: cliente sem e-mail
+  // recebe pelo WhatsApp, e quem opera precisa saber por onde foi.
+  const [entrega, setEntrega] = useState(null)
   const [copiado, setCopiado] = useState(false)
 
   useEffect(() => {
@@ -96,10 +120,12 @@ export default function GerarContrato({ modelo, aoFechar }) {
     try {
       const r = await api.post(`/contracts/${modelo.id}/generate`, { client_id: escolhido.id })
       setGerado(r.data.data)
-      // O telefone vem preenchido do cadastro, e continua editável: o número
-      // do cadastro é do titular, e quem assina às vezes é outra pessoa da
-      // empresa. Obrigar a redigitar seria pior; não deixar trocar, também.
+      // Os dois destinos vêm preenchidos do cadastro, e continuam editáveis: o
+      // contato do cadastro é do titular, e quem assina às vezes é outra
+      // pessoa da empresa. Obrigar a redigitar seria pior; não deixar trocar,
+      // também. Vazio aqui não é problema — o backend usa o cadastro.
       setTelefone(escolhido.whatsapp || escolhido.telefone || '')
+      setEmail(escolhido.email || '')
     } catch (err) {
       setErro(err.response?.data?.message || 'Não foi possível gerar o contrato.')
     } finally {
@@ -111,15 +137,17 @@ export default function GerarContrato({ modelo, aoFechar }) {
     setEnviando(true)
     setErro('')
     try {
-      const r = await api.post(`/contracts/${gerado.contract_id}/send-whatsapp`, {
-        telefone: soDigitos(telefone),
+      // UM botão, DOIS canais. A rota decide o que dá para usar e devolve o
+      // desfecho de cada um: WhatsApp ENFILEIRA (quem entrega é o worker
+      // `fila-whatsapp`, a cada 30s) e e-mail sai por SMTP na hora. São dois
+      // fatos diferentes, e a tela não os chama pela mesma palavra.
+      const r = await api.post(`/contracts/${gerado.contract_id}/enviar`, {
+        telefone: soDigitos(telefone) || null,
+        email: email.trim() || null,
       })
-      // A rota ENFILEIRA — quem envia é o worker `fila-whatsapp`, que roda a
-      // cada 30s. Dizer "enviado" aqui seria prometer o que esta tela não viu
-      // acontecer; o histórico em Comunicação › WhatsApp mostra o que saiu.
-      setEnviado(r.data.message || 'Contrato enfileirado para envio.')
+      setEntrega(r.data.data)
     } catch (err) {
-      setErro(err.response?.data?.message || 'Não foi possível enfileirar o envio.')
+      setErro(err.response?.data?.message || 'Não foi possível enviar o contrato.')
     } finally {
       setEnviando(false)
     }
@@ -266,38 +294,54 @@ export default function GerarContrato({ modelo, aoFechar }) {
 
               <div style={{ borderTop: '1px solid var(--color-separator)', marginTop: 18, paddingTop: 18 }}>
                 <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 6 }}>
-                  Enviar por WhatsApp
+                  Enviar ao cliente
                 </label>
+                <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginBottom: 10, lineHeight: 1.5 }}>
+                  Vem do cadastro. Só mexa se quem assina for outra pessoa.
+                </div>
+
                 <input
-                  style={campo}
+                  style={{ ...campo, marginBottom: 8 }}
                   value={telefone}
                   onChange={(e) => setTelefone(e.target.value)}
-                  placeholder="Número com DDD"
+                  placeholder="WhatsApp com DDD"
+                  disabled={!!entrega}
+                />
+                <input
+                  style={campo}
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="E-mail"
+                  disabled={!!entrega}
                 />
 
-                {enviado ? (
+                {entrega ? (
                   <div style={{
                     marginTop: 12, padding: 12, borderRadius: 10, fontSize: 13, lineHeight: 1.6,
-                    border: '1px solid var(--color-green)', background: 'rgba(52,199,89,0.06)',
+                    border: '1px solid var(--color-separator)',
                   }}>
-                    {enviado}
-                    {/* Enfileirado não é entregue. A fila é processada a cada
-                        30s pelo worker; se ele estiver parado ou a integração
-                        de WhatsApp faltar, a mensagem espera ali — e o único
-                        lugar que mostra isso é o histórico. */}
-                    <div style={{ color: 'var(--color-text-secondary)', marginTop: 6 }}>
-                      A mensagem entrou na fila. O envio de verdade aparece em
-                      Comunicação › WhatsApp, no histórico.
-                    </div>
+                    {/* Um canal por linha, cada um com o seu desfecho. Uma
+                        frase só ("enviado") esconderia que o e-mail falhou
+                        enquanto o WhatsApp foi — e quem opera descobriria
+                        pelo cliente ligando. */}
+                    <Canal rotulo="WhatsApp" r={entrega.whatsapp} destino={entrega.destinos?.whatsapp} />
+                    <Canal rotulo="E-mail" r={entrega.email} destino={entrega.destinos?.email} />
+
+                    {entrega.whatsapp?.ok && (
+                      <div style={{ color: 'var(--color-text-secondary)', marginTop: 8, fontSize: 12 }}>
+                        O WhatsApp entrou na fila. O envio de verdade aparece em
+                        Comunicação › WhatsApp, no histórico.
+                      </div>
+                    )}
                   </div>
                 ) : (
                   <button
                     className="ios-btn"
                     style={{ marginTop: 10 }}
                     onClick={enviar}
-                    disabled={enviando || soDigitos(telefone).length < 10}
+                    disabled={enviando || (soDigitos(telefone).length < 10 && !email.trim())}
                   >
-                    {enviando ? 'Enfileirando...' : 'Enviar por WhatsApp'}
+                    {enviando ? 'Enviando...' : 'Enviar ao cliente'}
                   </button>
                 )}
               </div>

@@ -319,7 +319,10 @@ Nao duplique a lista aqui: ela envelhece.
 Por tipo de acesso (contagem de 16/09/2026, do mapa; ela envelhece a cada rota nova):
 306 por perfil, 31 super_admin, 12 so autenticados, 19 publicos, 6 do portal do cliente.
 Desde entao entraram `POST /api/bot/webhook/:tenantId`,
-`POST /api/cobrancas/gateway/webhook` e `POST /api/service-orders/:id/reabrir`.
+`POST /api/cobrancas/gateway/webhook`, `POST /api/service-orders/:id/reabrir` e
+`POST /api/contracts/:id/enviar` (WhatsApp + e-mail do cadastro num botao so;
+`/send-whatsapp` continua de pe para a tela antiga — ver
+`modules/contracts/entrega-do-contrato.ts`).
 
 ### Publicas (sem login)
 | Metodo | URI | Autenticacao |

@@ -1688,11 +1688,11 @@
       },
       {
         "nome": "contracts",
-        "proposito": "Modelos de contrato, geracao, envio WhatsApp, PDF e assinatura/conferencia publica por token",
+        "proposito": "Modelos de contrato, geracao, envio ao cliente (WhatsApp + e-mail), PDF e assinatura/conferencia publica por token",
         "base": [
           "/api/contracts"
         ],
-        "endpoints": 15,
+        "endpoints": 16,
         "rotas": [
           {
             "metodo": "GET",
@@ -1747,6 +1747,11 @@
           {
             "metodo": "POST",
             "caminho": "/api/contracts/:id/generate",
+            "acesso": "profiles:[admin]"
+          },
+          {
+            "metodo": "POST",
+            "caminho": "/api/contracts/:id/enviar",
             "acesso": "profiles:[admin]"
           },
           {

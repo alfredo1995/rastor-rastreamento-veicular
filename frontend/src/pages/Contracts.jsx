@@ -87,6 +87,34 @@ export default function Contracts() {
   const [carregandoEmitidos, setCarregandoEmitidos] = useState(false)
   const [filtroEmitidos, setFiltroEmitidos] = useState('')
 
+  /**
+   * REENVIO A PARTIR DA LISTA.
+   *
+   * Sem isto, o envio só existia no instante da geração, dentro do modal:
+   * fechou a janela, o contrato ficava com um link vivo e nenhuma tela por
+   * onde mandá-lo. O caso comum — "o cliente disse que não recebeu" — não
+   * tinha resposta, e a saída era gerar um SEGUNDO contrato para o mesmo
+   * cliente só para reaproveitar o botão.
+   */
+  const [enviandoId, setEnviandoId] = useState(null)
+  const [entregaPorId, setEntregaPorId] = useState({})
+
+  async function enviarContrato(c) {
+    setEnviandoId(c.id)
+    try {
+      // Corpo vazio: os destinos saem do cadastro do cliente.
+      const r = await api.post(`/contracts/${c.id}/enviar`, {})
+      setEntregaPorId((m) => ({ ...m, [c.id]: r.data.data }))
+    } catch (err) {
+      setEntregaPorId((m) => ({
+        ...m,
+        [c.id]: { erro: err.response?.data?.message || 'Não foi possível enviar.' },
+      }))
+    } finally {
+      setEnviandoId(null)
+    }
+  }
+
   const carregarEmitidos = useCallback(async () => {
     setCarregandoEmitidos(true)
     try {
@@ -607,7 +635,7 @@ export default function Contracts() {
                         </div>
                       )}
                     </td>
-                    <td style={{ whiteSpace: 'nowrap', display: 'flex', gap: 6 }}>
+                    <td style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
                       {c.token && (
                         <a
                           className="ios-btn ios-btn-secondary ios-btn-sm"
@@ -642,6 +670,48 @@ export default function Contracts() {
                         >
                           PDF
                         </a>
+                      )}
+                      {/*
+                        Só para quem ainda pode assinar. Reenviar um contrato
+                        já assinado mandaria o cliente de volta a uma página
+                        que não aceita mais assinatura; num link expirado,
+                        mandaria para um 410. Nos dois casos ele receberia uma
+                        mensagem dizendo "assine aqui" e bateria numa porta
+                        fechada — pior do que não ter o botão.
+                      */}
+                      {c.status !== 'assinado' && !venceu(c) && (
+                        <button
+                          className="ios-btn ios-btn-sm"
+                          onClick={() => enviarContrato(c)}
+                          disabled={enviandoId === c.id}
+                          title="Manda o link para o WhatsApp e o e-mail do cadastro"
+                        >
+                          {enviandoId === c.id ? 'Enviando...' : 'Enviar'}
+                        </button>
+                      )}
+                      {/*
+                        O desfecho POR CANAL, na própria linha. "Enviado" sem
+                        dizer por onde esconderia que o e-mail falhou enquanto
+                        o WhatsApp foi — e quem opera só descobriria pelo
+                        cliente ligando para dizer que não recebeu.
+                      */}
+                      {entregaPorId[c.id] && (
+                        <div style={{ width: '100%', fontSize: 11, lineHeight: 1.5, marginTop: 2 }}>
+                          {entregaPorId[c.id].erro ? (
+                            <span style={{ color: 'var(--color-red)' }}>{entregaPorId[c.id].erro}</span>
+                          ) : (
+                            <>
+                              <div style={{ color: entregaPorId[c.id].whatsapp?.ok ? 'var(--color-green)' : 'var(--color-text-secondary)' }}>
+                                {entregaPorId[c.id].whatsapp?.ok ? '✓' : '—'} WhatsApp{' '}
+                                {entregaPorId[c.id].destinos?.whatsapp || ''}
+                              </div>
+                              <div style={{ color: entregaPorId[c.id].email?.ok ? 'var(--color-green)' : 'var(--color-text-secondary)' }}>
+                                {entregaPorId[c.id].email?.ok ? '✓' : '—'} E-mail{' '}
+                                {entregaPorId[c.id].destinos?.email || ''}
+                              </div>
+                            </>
+                          )}
+                        </div>
                       )}
                     </td>
                   </tr>
