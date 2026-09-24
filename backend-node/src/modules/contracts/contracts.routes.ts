@@ -896,6 +896,16 @@ contractsRouter.post('/contracts/:id/send-whatsapp', async (req, res, next) => {
 // token e quem recebeu o link.
 // ============================================================
 
+/**
+ * Coluna opcional como texto: o valor, ou `null` quando vazio.
+ *
+ * Existe porque `$queryRaw` devolve `unknown` e cada campo do bloco de aceite
+ * repetia o mesmo ternario. Cinco copias da mesma linha somavam complexidade
+ * em `pdfDaLinha` sem dizer nada — e a sexta, a da assinatura desenhada,
+ * estourou o teto do lint.
+ */
+const textoOuNulo = (v: unknown): string | null => (v ? String(v) : null)
+
 /** Monta o PDF a partir da linha do banco, para as duas rotas abaixo. */
 async function pdfDaLinha(contract: Record<string, unknown>): Promise<Buffer> {
   const { gerarPdfDoContrato } = await import('./contrato-pdf.js')
@@ -907,10 +917,10 @@ async function pdfDaLinha(contract: Record<string, unknown>): Promise<Buffer> {
     referencia: `CT-${String(contract.id ?? '').padStart(6, '0')}`,
     status: String(contract.status ?? 'pendente'),
     assinado_em: data instanceof Date ? data : data ? new Date(String(data)) : null,
-    assinatura_nome: contract.assinatura_nome ? String(contract.assinatura_nome) : null,
-    assinatura_cpf: contract.assinatura_cpf ? String(contract.assinatura_cpf) : null,
-    assinatura_ip: contract.assinatura_ip ? String(contract.assinatura_ip) : null,
-    assinatura_imagem: contract.assinatura_imagem ? String(contract.assinatura_imagem) : null,
+    assinatura_nome: textoOuNulo(contract.assinatura_nome),
+    assinatura_cpf: textoOuNulo(contract.assinatura_cpf),
+    assinatura_ip: textoOuNulo(contract.assinatura_ip),
+    assinatura_imagem: textoOuNulo(contract.assinatura_imagem),
   })
 }
 

@@ -20,7 +20,7 @@
 | | |
 |---|---|
 | Tabelas | **81** |
-| Colunas | **1076** |
+| Colunas | **1077** |
 | Tabelas com o "por quê" escrito no schema | 21 |
 | Tabelas com dado pessoal | 22 |
 | Tabelas que guardam credencial | 8 |
@@ -54,7 +54,7 @@ para fora.
 | [`clients`](#clients) | — | 40 | 🟠 pessoal 🟡 financeiro |
 | [`consumo_eventos`](#consumo-eventos) | Uso dos modulos que nao tinham registro proprio — consulta de placa, | 8 | — |
 | [`contract_templates`](#contract-templates) | — | 7 | — |
-| [`contracts`](#contracts) | — | 15 | 🔴 segredo 🟠 pessoal |
+| [`contracts`](#contracts) | — | 16 | 🔴 segredo 🟠 pessoal |
 | [`device_assignments`](#device-assignments) | — | 12 | — |
 | [`device_models`](#device-models) | — | 16 | — |
 | [`device_models_ocultos`](#device-models-ocultos) | Modelos do catalogo GLOBAL que uma empresa nao quer mais ver. | 5 | — |
@@ -515,6 +515,7 @@ para fora.
 | `assinatura_ip` | String (VarChar(45)) | sim | 🟠 pessoal | — |
 | `assinatura_nome` | String (VarChar(255)) | sim | 🟠 pessoal | — |
 | `assinatura_cpf` | String (VarChar(20)) | sim | 🟠 pessoal | — |
+| `assinatura_imagem` | String (Text) | sim | 🟠 pessoal | O TRACO DE PROPRIO PUNHO, desenhado na pagina publica de assinatura.  Data URL `data:image/png;base64,...`, e SO isso — a rota recusa qualquer outro tipo. A coluna vai direto para o `src` de uma `<img>` e para o PDF; aceitar `data:text/html` aqui seria abrir XSS na via do cliente.  E a IMAGEM achatada, nunca a sequencia de pontos do gesto: coordenada com tempo seria dado biometrico comportamental (LGPD Art. 5o, II), que exige base legal propria.  Nulo em contrato assinado antes da v6.8.41 e em quem assinou sem desenhar (a rota aceita; quem exige o traco e a tela). A prova juridica continua sendo nome + CPF + data + IP — esta coluna acrescenta, nao substitui. Ver prisma/sql/2026-09-24-assinatura-desenhada.sql. |
 | `expires_at` | DateTime | sim | — | — |
 | `impressao` | String (VarChar(64)) | sim | — | SHA-256 do `conteudo`, para quem tem o documento poder conferir.  NAO e fonte de verdade: e INDICE. A conferencia publica usa esta coluna para achar o candidato e entao RECALCULA o hash de `conteudo` antes de confirmar — coluna adulterada nao produz confirmacao falsa, produz "nao confere". A verdade continua sendo o texto congelado.  Nulo em contrato gerado antes da v6.8.24. Ver prisma/sql/2026-08-27-impressao-do-contrato.sql. |
 | `created_at` | DateTime | sim | — | — |
