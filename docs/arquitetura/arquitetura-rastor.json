@@ -1074,12 +1074,12 @@
       "modules": 59,
       "module_dirs_note": "60 diretorios de modulo com rotas (61 arquivos *.routes.ts; client-portal tem 2, auth tem 2). Contagem conferida em 24/09/2026, quando `marca` entrou — o bloco estava 4 rotas atrasado desde 16/09.",
       "router_objects_mounted": 66,
-      "endpoints": 382,
+      "endpoints": 383,
       "endpoints_public": 22,
       "endpoints_by_auth": {
         "auth": 12,
         "portal_token": 6,
-        "profiles": 311,
+        "profiles": 312,
         "public": 22,
         "super_admin": 31
       }
@@ -3121,11 +3121,11 @@
       },
       {
         "nome": "settings",
-        "proposito": "Configuracoes do tenant + logo e icone (marca)",
+        "proposito": "Configuracoes do tenant + logo e icone (marca), inclusive puxados do site da empresa",
         "base": [
           "/api/settings"
         ],
-        "endpoints": 6,
+        "endpoints": 7,
         "rotas": [
           {
             "metodo": "GET",
@@ -3155,6 +3155,11 @@
           {
             "metodo": "DELETE",
             "caminho": "/api/settings/icone",
+            "acesso": "profiles:[admin]"
+          },
+          {
+            "metodo": "POST",
+            "caminho": "/api/settings/marca-do-site",
             "acesso": "profiles:[admin]"
           }
         ]

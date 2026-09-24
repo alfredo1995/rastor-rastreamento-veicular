@@ -12,6 +12,7 @@ import { requireTenant } from '../../middleware/tenant.js'
 import { requireProfile } from '../../middleware/profile.js'
 import { success, errors } from '../../core/response.js'
 import { formatoRealDaImagem } from '../../core/imagem.js'
+import { buscarMarcaDoSite, type ArquivoDaMarca, type MarcaDoSite } from '../../services/marca-do-site.js'
 
 export const settingsRouter = Router()
 settingsRouter.use('/settings', requireAuth, requireTenant, requireProfile('admin'))
@@ -305,6 +306,100 @@ settingsRouter.delete('/settings/icone', async (req, res, next) => {
     success(res, { url: null }, 'Icone removido.')
   } catch (e) { next(e) }
 })
+
+/**
+ * PUXAR A MARCA DO SITE DA PROPRIA EMPRESA.
+ *
+ * O logo e o icone sempre existem — no site dela, publicados, nos tamanhos
+ * certos. O que falta na hora do cadastro e a PESSOA com os arquivos na mao:
+ * ela tem o endereco do site, e o resto esta "com o pessoal do marketing".
+ *
+ * Sem `site` no corpo, usa o que esta no cadastro da empresa. E, quando acha,
+ * ja grava — pedir "agora salve" depois de mostrar o que achou seria um passo
+ * a mais para dizer sim ao que a pessoa acabou de pedir.
+ *
+ * A busca em si, e o porque de cada limite (SSRF, redirect reconferido, teto
+ * de bytes, formato pelos magic bytes), esta em `services/marca-do-site.ts`.
+ */
+const marcaDoSiteSchema = z.object({ site: z.string().max(255).optional().nullable() })
+
+/** O site pedido no corpo, ou o do cadastro. Vazio nos dois e 422. */
+async function siteAlvo(tenantId: bigint, pedido: string | null | undefined): Promise<string> {
+  const doCorpo = (pedido ?? '').trim()
+  if (doCorpo) return doCorpo
+
+  const empresa = await prisma.tenants.findUnique({
+    where: { id: tenantId },
+    select: { site: true },
+  })
+  const doCadastro = (empresa?.site ?? '').trim()
+  if (doCadastro) return doCadastro
+
+  throw errors.unprocessable('Informe o site da empresa — ou preencha o campo Site no cadastro.')
+}
+
+/**
+ * O que a tela recebe.
+ *
+ * `origem_logo` e `origem_icone` existem porque quem receber o logo errado
+ * precisa saber QUAL imagem do site foi escolhida — sem isso a unica saida e
+ * adivinhar, e o botao vira loteria.
+ */
+function respostaDaMarca(marca: MarcaDoSite, gravado: { logo_url?: string; icone_url?: string }) {
+  return {
+    site: marca.site,
+    logo_url: gravado.logo_url ?? null,
+    icone_url: gravado.icone_url ?? null,
+    origem_logo: marca.logo?.origem ?? null,
+    origem_icone: marca.icone?.origem ?? null,
+    avisos: marca.avisos,
+  }
+}
+
+settingsRouter.post('/settings/marca-do-site', async (req, res, next) => {
+  try {
+    const tenantId = BigInt(tid(req))
+    const input = marcaDoSiteSchema.parse(req.body ?? {})
+
+    const marca = await buscarMarcaDoSite(await siteAlvo(tenantId, input.site))
+    const gravado = await gravarMarcaDoSite(tenantId, marca)
+    const achou = Boolean(gravado.logo_url ?? gravado.icone_url)
+
+    success(
+      res,
+      respostaDaMarca(marca, gravado),
+      achou ? 'Marca trazida do site.' : 'Nada foi encontrado no site.'
+    )
+  } catch (e) { next(e) }
+})
+
+/**
+ * Grava o que veio do site, e devolve o que de fato foi gravado.
+ *
+ * Site sem logo (ou sem icone) nao apaga o que ja estava la: quem tinha o
+ * arquivo certo enviado a mao perderia a marca por ter clicado num botao que
+ * promete ACRESCENTAR.
+ */
+async function gravarMarcaDoSite(
+  tenantId: bigint,
+  marca: { logo: ArquivoDaMarca | null; icone: ArquivoDaMarca | null }
+): Promise<{ logo_url?: string; icone_url?: string }> {
+  const gravado: { logo_url?: string; icone_url?: string } = {}
+
+  if (marca.logo) {
+    gravado.logo_url = gravarImagemDaEmpresa(LOGOS_DIR, 'logos', tenantId, marca.logo.bytes, marca.logo.ext)
+  }
+  if (marca.icone) {
+    gravado.icone_url = gravarImagemDaEmpresa(ICONES_DIR, 'icones', tenantId, marca.icone.bytes, marca.icone.ext)
+  }
+  if (gravado.logo_url || gravado.icone_url) {
+    await prisma.tenants.update({
+      where: { id: tenantId },
+      data: { ...gravado, updated_at: new Date() },
+    })
+  }
+  return gravado
+}
 
 /**
  * Grava a imagem da empresa e devolve a URL publica.

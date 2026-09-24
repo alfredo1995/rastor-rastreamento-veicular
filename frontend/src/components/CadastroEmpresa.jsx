@@ -241,6 +241,17 @@ export default function CadastroEmpresa({ tenantId = null, titulo = 'Cadastro da
 
         {grupo.chave === 'contato' && !tenantId ? (
           <>
+            {/* Vem ANTES dos dois envios de propósito: na maioria das vezes
+                ele resolve os dois de uma vez, e quem já tem os arquivos na
+                mão continua com os botões logo abaixo. */}
+            <MarcaDoSite
+              site={valorDe('site')}
+              onAchou={({ logo_url, icone_url }) => {
+                if (logo_url) mudar('logo_url', logo_url)
+                if (icone_url) mudar('icone_url', icone_url)
+              }}
+              avisar={avisar}
+            />
             <EnvioDeImagem
               campo="logo"
               rotulo="logo"
@@ -628,6 +639,67 @@ function BarraDeSalvar({ sujos, salvando, onSalvar, onDescartar }) {
  * quadrado. Derivar um do outro nao funciona: o navegador reduz bem, mas nao
  * inventa o recorte quadrado de uma imagem larga.
  */
+/**
+ * Puxar o logo e o ícone do SITE da empresa.
+ *
+ * O caminho normal para configurar a marca era: pedir os arquivos a alguém,
+ * esperar, e enviar dois PNGs. Mas eles já estão publicados no site da
+ * empresa, nos tamanhos certos — o que falta é a pessoa tê-los na mão na hora
+ * do cadastro.
+ *
+ * O botão não substitui os envios manuais logo abaixo: um site pode não ter
+ * as tags, ou ter um logo que não serve. Por isso o resultado vem com a ORIGEM
+ * de cada arquivo — quem receber o logo errado precisa saber qual imagem do
+ * site foi escolhida, senão a única saída é adivinhar.
+ */
+function MarcaDoSite({ site, onAchou, avisar }) {
+  const [buscando, setBuscando] = useState(false)
+  const [resultado, setResultado] = useState(null)
+  const [erro, setErro] = useState('')
+
+  async function buscar() {
+    setBuscando(true); setErro(''); setResultado(null)
+    try {
+      const { data } = await api.post('/settings/marca-do-site', { site: site || undefined })
+      if (!data.success) { setErro(data.message || 'Não foi possível ler o site.'); return }
+      setResultado(data.data)
+      onAchou(data.data)
+      avisar(data.message)
+    } catch (err) {
+      setErro(err?.response?.data?.message || 'Não foi possível ler o site.')
+    } finally { setBuscando(false) }
+  }
+
+  return (
+    <div style={{ marginTop: 16, paddingTop: 16, borderTop: '1px solid var(--color-separator, #e5e5e7)' }}>
+      <label style={{ fontSize: 13, fontWeight: 600, display: 'block', marginBottom: 4 }}>
+        Trazer a marca do site da empresa
+      </label>
+      <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginBottom: 10 }}>
+        Lê o site preenchido no campo <strong>Site</strong> acima e traz o logo e o ícone que ele publica.
+      </div>
+      <button type="button" className="ios-btn ios-btn-secondary" onClick={buscar} disabled={buscando || !site}>
+        {buscando ? 'Lendo o site…' : 'Buscar do site'}
+      </button>
+      {!site ? (
+        <div style={{ fontSize: 12, color: 'var(--color-text-tertiary)', marginTop: 8 }}>
+          Preencha o campo Site acima para habilitar.
+        </div>
+      ) : null}
+      {erro ? <div style={{ color: 'var(--color-red)', fontSize: 13, marginTop: 8 }}>{erro}</div> : null}
+      {resultado ? (
+        <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginTop: 8, lineHeight: 1.6 }}>
+          {resultado.origem_logo ? <div>Logo: {resultado.origem_logo}</div> : null}
+          {resultado.origem_icone ? <div>Ícone: {resultado.origem_icone}</div> : null}
+          {(resultado.avisos || []).map((a) => (
+            <div key={a} style={{ color: 'var(--color-orange, #ff9500)' }}>{a}</div>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
 function EnvioDeImagem({ campo, rotulo, dica, atual, onChange }) {
   const [enviando, setEnviando] = useState(false)
   const [erro, setErro] = useState('')

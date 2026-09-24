@@ -17,6 +17,39 @@ commit ou num documento proprio em `docs/`, nao aqui nem no `CLAUDE.md`.
 
 ## Historico de Versoes
 
+### v6.8.59 (2026-09-24) - A marca vem do site da propria empresa, num botao
+
+Para o painel sair com a marca da empresa faltavam dois arquivos — e eles
+SEMPRE existem, no site dela, publicados e nos tamanhos certos. O que nao
+existe e a pessoa com os arquivos na mao na hora do cadastro: ela tem o
+endereco do site, e o resto esta "com o pessoal do marketing".
+
+- `POST /api/settings/marca-do-site` (admin) le o site do cadastro e traz o
+  logo e o icone. O campo `site` ja existia; o que faltava era o botao, que
+  entrou em Cadastro da Empresa > Contato, acima dos dois envios manuais.
+- **O endereco pode ser a pagina OU o arquivo.** Caso real no mesmo dia: a
+  empresa subiu `logo-fundo-preto.png` ao servidor dela e NAO o referenciou em
+  pagina nenhuma — o extrator de HTML nao acharia nunca. Colar o endereco do
+  arquivo agora funciona; "icon"/"favicon" no nome entra como icone, o resto
+  como logo.
+- A escolha do logo e por PONTUACAO, e nao pelo primeiro `<img>`: um site real
+  tem o logo do topo, o do rodape, o de celular e o cartao de
+  compartilhamento. `-mobile` e `og-image` perdem pontos.
+- **A primeira versao escolhia o logo do RODAPE**, e o motivo e bonito de
+  errado: a classe dele e `footer__logo`, que casa "logo" e somava um ponto —
+  a classe que identifica o rodape estava ajudando o rodape a vencer. Ha teste
+  cobrando que o topo ganhe.
+- **SSRF:** a URL vem do cadastro, digitada por um admin qualquer, e quem
+  busca e o servidor. Passa por `exigirDestinoPermitido` — a mesma trava das
+  integracoes — **e cada redirecionamento passa de novo**, que era o furo
+  obvio da versao ingenua (302 para `127.0.0.1`). Teste tenta `127.0.0.1` e
+  `169.254.169.254` e exige recusa. Tetos: 1 MB de HTML, 2 MB por imagem,
+  formato pelos magic bytes e nao pelo `Content-Type`, SVG fora.
+- Descoberta que vale para a proxima empresa: as QUATRO versoes do logo da
+  primeira empresa real eram texto branco sobre transparencia — feitas para o
+  site dela, que e escuro. Num painel claro o logo some. Nao ha deteccao disso
+  no codigo: a saida foi a empresa publicar uma versao com fundo.
+
 ### v6.8.58 (2026-09-24) - A aba tambem e da empresa: marca por dominio, e o primeiro dominio de cliente no ar
 
 A v6.8.57 fez os LINKS sairem no dominio da empresa. Faltava o que se ve antes

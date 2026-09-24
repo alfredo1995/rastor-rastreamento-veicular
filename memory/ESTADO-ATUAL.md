@@ -57,6 +57,18 @@ Atualizado em: 24/09/2026
   schema. 25 testes de contrato falhavam com "column `contracts.assinatura_imagem`
   does not exist" — ambiente, nao defeito. `npm run db:schema` antes de julgar
   vermelho.
+- **A marca vem do site da empresa, num botao** (`services/marca-do-site.ts`,
+  `POST /settings/marca-do-site`). Duas licoes: (1) o extrator escolhia o logo
+  do RODAPE, porque `class="footer__logo"` casa "logo" e somava ponto — a
+  classe que identifica o rodape ajudava o rodape a vencer; (2) arquivo que
+  existe no servidor mas NAO e referenciado no HTML e invisivel para quem le a
+  pagina, entao o endereco tambem pode ser o do arquivo. SSRF fechado com a
+  trava das integracoes, reconferida A CADA redirecionamento.
+- **Logo de empresa de rastreamento costuma ser para fundo ESCURO.** As quatro
+  versoes da Drive eram texto branco sobre transparencia: no painel claro o
+  logo some e sobra o simbolo. Nao ha deteccao no codigo (o Node do projeto nao
+  tem biblioteca de imagem); a saida foi a empresa publicar
+  `logo-fundo-preto.png`. Vai se repetir na proxima empresa.
 - **A marca tambem sai do dominio** (`modules/marca`, `tenants.icone_url`). A
   aba e o atalho do celular eram fixos "RASTOR" porque `index.html` e
   `manifest.json` sao estaticos; agora `GET /api/marca` responde pelo Host,
