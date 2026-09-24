@@ -232,12 +232,19 @@ export const CATALOGO: TabelaComDadoPessoal[] = [
     papel: 'operador',
     base_legal: 'obrigacao_legal',
     finalidade: 'Guardar o contrato assinado e a prova de quem assinou.',
-    campos: ['assinatura_ip', 'assinatura_nome', 'assinatura_cpf'],
+    campos: ['assinatura_ip', 'assinatura_nome', 'assinatura_cpf', 'assinatura_imagem'],
     retencao_dias: 0,
     descarte: null,
     sugestao: 'Enquanto o contrato puder ser discutido. Apagar aqui destroi prova.',
     segue_o_cliente: false,
-    atencao: 'O IP da assinatura e o que torna a assinatura eletronica oponivel.',
+    atencao:
+      'O IP da assinatura e o que torna a assinatura eletronica oponivel. ' +
+      '`assinatura_imagem` e a assinatura MANUSCRITA reproduzida: sai do sistema ' +
+      'toda vez que o PDF sai, e e o unico campo daqui que alguem pode copiar e ' +
+      'colar em outro documento. Ela e a IMAGEM achatada, e nao a sequencia de ' +
+      'pontos do gesto — coordenada com tempo seria dado biometrico ' +
+      'comportamental (Art. 5o, II), com base legal e avaliacao de impacto ' +
+      'proprias, e foi decisao nao coletar isso.',
   },
   {
     tabela: 'invoices',

@@ -17,6 +17,7 @@ import { CAMPOS } from '../empresa/empresa.catalogo.js'
 import { VARIAVEIS_DO_DOCUMENTO, valoresDoDocumento } from './contracts.variaveis.js'
 import { linkDeAssinatura, linkDeConferencia } from '../../core/url-publica.js'
 import { abrirOsPelaAssinatura } from './os-da-assinatura.js'
+import { assinaturaDesenhada } from './assinatura-desenhada.js'
 import {
   enviarLinkAoCliente,
   registrarChegadaDoContrato,
@@ -157,6 +158,12 @@ contractsPublicRouter.get('/contracts/sign/:token', async (req, res, next) => {
         status: 'assinado',
         assinado_em: contract.assinado_em,
         assinatura_nome: contract.assinatura_nome,
+        // O PROPRIO TRACO, na revisita. Quem reabre o link para se certificar
+        // de que assinou reconhece a assinatura mais depressa do que le o
+        // nome — e ela so existe aqui e no PDF. Nao vaza: e o dado dela
+        // mesma, num link que so ela tem. (A pagina publica de CONFERENCIA,
+        // essa sim, mascara tudo: la quem consulta pode ser qualquer um.)
+        assinatura_imagem: contract.assinatura_imagem,
         client_nome: contract.client_nome,
         empresa: contract.empresa_nome,
         message: 'Este contrato ja foi assinado.',
@@ -188,6 +195,19 @@ contractsPublicRouter.get('/contracts/sign/:token', async (req, res, next) => {
 const signSchema = z.object({
   nome: z.string().min(1).max(255),
   cpf: z.string().min(1).max(20),
+  /**
+   * O traco desenhado no quadro da pagina, em PNG.
+   *
+   * `unknown` aqui, e nao `z.string()`: quem confere e
+   * `assinaturaDesenhada()`, que e uma barreira de seguranca com cinco
+   * decisoes dentro (tipo, base64, bytes magicos, teto e piso). Um
+   * `z.string().max(...)` nesta linha pareceria validacao suficiente e deixaria
+   * passar `data:image/svg+xml` — que carrega `<script>` e roda na origem do
+   * painel toda vez que alguem abrisse o contrato.
+   *
+   * OPCIONAL de proposito. Ver `assinatura-desenhada.ts`.
+   */
+  assinatura_imagem: z.unknown().optional(),
 })
 
 contractsPublicRouter.post('/contracts/sign/:token', async (req, res, next) => {
@@ -205,6 +225,10 @@ contractsPublicRouter.post('/contracts/sign/:token', async (req, res, next) => {
     }
 
     const input = signSchema.parse(req.body)
+    // ANTES do UPDATE, e nao depois: imagem recusada com o contrato ja gravado
+    // como assinado deixaria o aceite valendo e o traco de fora, sem que a
+    // pessoa pudesse refazer — o link nao aceita segunda assinatura.
+    const traco = assinaturaDesenhada(input.assinatura_imagem)
     const ip = ipDoCliente(req)
 
     // Condicional ao status `pendente`, e nao por id so. A conferencia acima e
@@ -221,6 +245,7 @@ contractsPublicRouter.post('/contracts/sign/:token', async (req, res, next) => {
         assinatura_ip: ip,
         assinatura_nome: input.nome,
         assinatura_cpf: input.cpf,
+        assinatura_imagem: traco,
         updated_at: new Date(),
       },
     })
@@ -885,6 +910,7 @@ async function pdfDaLinha(contract: Record<string, unknown>): Promise<Buffer> {
     assinatura_nome: contract.assinatura_nome ? String(contract.assinatura_nome) : null,
     assinatura_cpf: contract.assinatura_cpf ? String(contract.assinatura_cpf) : null,
     assinatura_ip: contract.assinatura_ip ? String(contract.assinatura_ip) : null,
+    assinatura_imagem: contract.assinatura_imagem ? String(contract.assinatura_imagem) : null,
   })
 }
 

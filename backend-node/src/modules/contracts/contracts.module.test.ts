@@ -307,6 +307,59 @@ describe('assinatura digital', () => {
     expect(r.texto).not.toMatch(/select|from |cpf_cnpj/i)
   })
 
+  /**
+   * O TRACO DESENHADO, pela ROTA.
+   *
+   * `assinatura-desenhada.test.ts` ja prova a guarda em si. Estes dois casos
+   * provam a PORTA: que o campo chega ate o banco no caminho feliz, e que a
+   * recusa acontece ANTES de o contrato virar assinado. Guarda testada sozinha
+   * fica verde mesmo quando ninguem a chamou — foi o que ja aconteceu neste
+   * projeto (ver `testar-a-regra-nao-testa-a-porta`).
+   */
+  const PNG_DE_TESTE =
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+
+  it('grava o traco desenhado junto com a assinatura', async () => {
+    await limparRateLimitPublico()
+    const { id, token } = await gerarContrato()
+
+    const r = await api.post(`/api/contracts/sign/${token}`,
+      { nome: 'Quem Desenhou', cpf: '444.444.444-44', assinatura_imagem: PNG_DE_TESTE },
+      { token: null })
+    expect(r.status).toBe(200)
+
+    const c = await prisma.contracts.findUnique({ where: { id } })
+    expect(c!.assinatura_imagem, 'o traco nao chegou ao banco').toBe(PNG_DE_TESTE)
+
+    // E volta para quem reabre o link: a revisita abre direto na tela de
+    // confirmacao, onde reconhecer a propria assinatura vale mais que ler o
+    // proprio nome.
+    const revisita = await api.get(`/api/contracts/sign/${token}`, { token: null })
+    expect(revisita.json.data.assinatura_imagem).toBe(PNG_DE_TESTE)
+  })
+
+  it('recusa imagem que nao e PNG SEM dar o contrato por assinado', async () => {
+    await limparRateLimitPublico()
+    const { id, token } = await gerarContrato()
+
+    // SVG carrega `<script>` e rodaria na origem do painel a cada abertura do
+    // contrato.
+    const r = await api.post(`/api/contracts/sign/${token}`,
+      {
+        nome: 'Espertinho', cpf: '555.555.555-55',
+        assinatura_imagem: 'data:image/svg+xml;base64,PHN2Zz48c2NyaXB0PmFsZXJ0KDEpPC9zY3JpcHQ+PC9zdmc+',
+      },
+      { token: null })
+    expect(r.status).toBe(422)
+
+    // O que importa aqui: o contrato NAO pode ter sido gravado como assinado.
+    // Recusar depois do UPDATE deixaria o aceite valendo, o traco de fora e a
+    // pessoa sem poder refazer — o link nao aceita segunda assinatura.
+    const c = await prisma.contracts.findUnique({ where: { id } })
+    expect(c!.status).toBe('pendente')
+    expect(c!.assinatura_nome).toBeNull()
+  })
+
   it('exige nome e CPF para assinar', async () => {
     await limparRateLimitPublico()
     const { token } = await gerarContrato()

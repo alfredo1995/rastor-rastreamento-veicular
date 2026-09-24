@@ -38,6 +38,7 @@
 
 import PDFDocument from 'pdfkit'
 import { createHash } from 'node:crypto'
+import { pngDaAssinatura } from './assinatura-desenhada.js'
 
 export interface DadosDoContrato {
   /** Texto do contrato, com as variaveis ja substituidas. */
@@ -50,6 +51,25 @@ export interface DadosDoContrato {
   assinatura_nome?: string | null
   assinatura_cpf?: string | null
   assinatura_ip?: string | null
+  /**
+   * O traco de proprio punho, em data URL de PNG, quando houve.
+   *
+   * ─── Por que ele entra no PDF, e nao so no banco ───────────────────
+   *
+   * Porque o PDF e o documento que sai daqui — e o que vai para o processo,
+   * para o e-mail do cliente, para a mesa de quem vai discutir o contrato. Um
+   * bloco de metadados prova tanto quanto antes, mas quem le um contrato
+   * procura a assinatura no lugar onde ela sempre esteve.
+   *
+   * ─── O que ele NAO faz ─────────────────────────────────────────────
+   *
+   * Nao entra na impressao SHA-256 do rodape, que e do `conteudo` — do TEXTO
+   * do contrato. Misturar a imagem ali mudaria o significado da impressao (que
+   * hoje responde "este texto e aquele texto?") e quebraria a conferencia de
+   * todo contrato ja emitido. O traco acrescenta; a prova continua sendo nome,
+   * CPF, data e IP.
+   */
+  assinatura_imagem?: string | null
   /**
    * Onde qualquer pessoa confere esta impressao. Impresso no bloco de
    * assinatura.
@@ -286,10 +306,63 @@ function blocoDeAssinatura(doc: Doc, dados: DadosDoContrato): void {
     return
   }
 
+  desenharOTraco(doc, dados)
+
   for (const [rotulo, valor] of linhasDoAceite(dados)) {
     doc.font('Helvetica-Bold').text(`${rotulo}: `, { continued: true })
     doc.font('Helvetica').fontSize(rotulo.startsWith('Impressao') ? 7.5 : 9).text(valor)
     doc.fontSize(9)
+  }
+}
+
+/**
+ * A assinatura desenhada, acima das linhas do aceite.
+ *
+ * ─── Por que o traco vem ANTES dos metadados ─────────────────────────
+ *
+ * Porque e nessa ordem que um contrato se le: a assinatura sobre a linha, e
+ * embaixo quem assinou. Invertido, o traco viraria rodape do rodape.
+ *
+ * ─── Por que nada aqui pode derrubar o PDF ───────────────────────────
+ *
+ * `pngDaAssinatura` ja devolve `null` para imagem que nao confere, e o
+ * `try/catch` cobre o resto: PNG bem formado no cabecalho e corrompido no meio
+ * faz o pdfkit lancar la dentro. Este documento e de um contrato ASSINADO, e a
+ * prova esta nas linhas logo abaixo — deixar de entregar o contrato inteiro
+ * por causa de uma imagem quebrada seria trocar um defeito visual por um
+ * documento indisponivel. Quando o traco nao sai, o PDF sai sem ele, e o
+ * aceite continua dizendo tudo o que sempre disse.
+ */
+function desenharOTraco(doc: Doc, dados: DadosDoContrato): void {
+  const png = pngDaAssinatura(dados.assinatura_imagem ?? null)
+  if (!png) return
+
+  const ALTURA = 60
+  const LARGURA_MAX = 200
+
+  try {
+    // Espaco para a imagem, a linha e o rotulo — senao o traco cai numa pagina
+    // e a linha que ele assina, na seguinte.
+    quebrarSePreciso(doc, ALTURA + 40)
+    doc.moveDown(0.4)
+
+    const topo = doc.y
+    // `fit` e nao `width`: a proporcao do canvas depende de quanto a pessoa
+    // desenhou, e esticar uma assinatura a deforma — que e exatamente o que
+    // nao se pode fazer com o traco de alguem.
+    doc.image(png, MARGEM, topo, { fit: [LARGURA_MAX, ALTURA] })
+    doc.y = topo + ALTURA
+
+    doc.moveTo(MARGEM, doc.y).lineTo(MARGEM + LARGURA_MAX + 40, doc.y)
+       .strokeColor('#333').lineWidth(0.5).stroke()
+    doc.moveDown(0.25)
+    doc.font('Helvetica').fontSize(7.5).fillColor('#666')
+       .text('Assinatura do contratante, tracada no ato do aceite', MARGEM, doc.y, { width: LARGURA })
+    doc.moveDown(0.6)
+    doc.fillColor('#000').fontSize(9)
+  } catch {
+    // Ver o cabecalho: o contrato sai sem o traco, e nunca deixa de sair.
+    doc.fillColor('#000').fontSize(9)
   }
 }
 

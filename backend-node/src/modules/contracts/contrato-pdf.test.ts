@@ -107,6 +107,43 @@ describe('PDF do contrato', () => {
     expect(vazio.subarray(0, 5).toString('latin1')).toBe(ASSINATURA_PDF)
   })
 
+  /**
+   * O TRACO DESENHADO dentro do PDF.
+   *
+   * O PDF e o documento que sai do sistema — e para ele que a assinatura
+   * desenhada foi feita. Provar que ela chegou la e o unico jeito de saber que
+   * o traco nao parou no banco.
+   */
+  const PNG_1X1 =
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+
+  it('desenha a assinatura no PDF quando ela existe', async () => {
+    const com = await gerarPdfDoContrato({ ...BASE, assinatura_imagem: PNG_1X1 })
+    const sem = await gerarPdfDoContrato(BASE)
+
+    expect(com.subarray(0, 5).toString('latin1')).toBe(ASSINATURA_PDF)
+    // A imagem entra como XObject — e a marca de que ha imagem no arquivo, e
+    // nao so texto. Sem ela, "gerou um PDF maior" poderia ser qualquer coisa.
+    expect(com.toString('latin1')).toContain('/Subtype /Image')
+    expect(sem.toString('latin1'), 'contrato sem traco nao pode carregar imagem')
+      .not.toContain('/Subtype /Image')
+  })
+
+  it('imagem quebrada NAO impede o contrato de sair', async () => {
+    // O documento e de um contrato assinado, e a prova esta no bloco de aceite.
+    // Deixar de entregar o contrato por causa de um enfeite quebrado seria
+    // trocar um defeito visual por um documento indisponivel.
+    for (const ruim of [
+      'data:image/png;base64,bm9wZQ==',              // bytes que nao sao PNG
+      'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=',  // formato recusado
+      'nem data url',
+    ]) {
+      const pdf = await gerarPdfDoContrato({ ...BASE, assinatura_imagem: ruim })
+      expect(pdf.subarray(0, 5).toString('latin1')).toBe(ASSINATURA_PDF)
+      expect(pdf.length).toBeGreaterThan(2000)
+    }
+  })
+
   it('aguenta contrato longo — o real tem ~575 linhas', async () => {
     const longo = Array.from({ length: 600 }, (_, i) =>
       i % 20 === 0 ? `## Clausula ${i}` : `Paragrafo ${i} com texto suficiente para ocupar linha.`
