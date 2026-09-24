@@ -5,7 +5,7 @@
 > `grep`, nunca inteiro. **Mantenha este arquivo CURTO (< 100 linhas):** ao fim
 > de uma sessao, atualize as secoes abaixo no lugar em vez de acrescentar diario.
 
-Atualizado em: 23/09/2026
+Atualizado em: 24/09/2026
 
 ## Onde as coisas estao
 
@@ -28,6 +28,31 @@ Atualizado em: 23/09/2026
   (so SFTP, chroot). Frase-senha em `/root/.rastor-backup-chave` e num cofre fora
   da VPS. Rollback de imagem: `rastor-api:antes-16-09`.
 - **Mapa verificado:** `docs/arquitetura/arquitetura-rastor.{html,json}`.
+
+## O que mudou em 24/09
+
+- **O cliente ASSINA na tela** (`b9f86bb`, `3eec62c`, `2c8830b`, no ar). A
+  pagina publica ganhou um quadro onde se desenha com o dedo/caneta/mouse; o
+  traco vai para `contracts.assinatura_imagem` (PNG), volta na revisita do link
+  e sai no PDF sobre a linha do contratante. A prova juridica NAO mudou: nome +
+  CPF + data + IP, e a impressao SHA-256 continua sendo do TEXTO. A rota aceita
+  assinatura sem traco de proposito (leitor de tela); quem exige e a tela.
+- **O PDF do contrato saia com o TRIPLO de paginas** — 14 de conteudo e 28 em
+  branco, desde sempre. O rodape era escrito 8 pt abaixo da margem inferior, e
+  o pdfkit le margem estourada como fim de pagina: uma pagina nova por
+  `doc.text`, duas por folha. `lineBreak: false` nao evita (ele corta a LINHA,
+  nao a PAGINA). Conserto: zerar `margins.bottom` durante o rodape.
+- **O CI esta vermelho desde antes de 24/09, e a causa nao e teste:** o lint
+  tem 203 avisos contra o teto de `--max-warnings=200`, e o passo de testes nem
+  chega a rodar. Divida antiga (`app.ts`, `sync.routes`, `nfse-service`...). Ou
+  se reduz 4 avisos, ou se sobe o teto — decisao do dono. Enquanto isso,
+  NENHUM teste do projeto roda automaticamente.
+- **Como rodar a suite sem Docker local:** container `postgres:16` efemero na
+  VPS numa porta propria + tunel SSH + `db push`, deltas, seeds e
+  `test:marcar-banco`. Funciona, mas a latencia e de ~360 ms por query: a
+  suite de contratos leva 262 s e as transacoes interativas do Prisma (a
+  eliminacao da LGPD) ESTOURAM o timeout de 5 s e falham com
+  "Transaction not found" — falha de ambiente, nao de codigo.
 
 ## O que mudou em 22-23/09
 
