@@ -3,6 +3,7 @@ import { subirApi, tenantDeTeste, type ApiDeTeste } from '../../test-support/api
 import { criarTenantVizinho, removerTenantVizinho, type TenantVizinho } from '../../test-support/dois-tenants.js'
 import { prisma } from '../../config/database.js'
 import { FAIXA_CONTRATOS } from '../../test-support/enderecos-de-teste.js'
+import { textoDoAviso } from './entrega-do-contrato.js'
 
 /**
  * Entrega do contrato — o envio automatico e o aviso da assinatura.
@@ -132,6 +133,33 @@ afterAll(async () => {
   await prisma.contract_templates.deleteMany({ where: { tenant_id: tenantA, nome: MARCA } })
   await prisma.clients.deleteMany({ where: { tenant_id: tenantA, nome: NOME_DO_CLIENTE } })
   await removerTenantVizinho(vizinho)
+})
+
+describe('a frase do aviso nao se repete', () => {
+  /**
+   * O defeito medido em producao em 24/09/2026, no contrato #6: o aviso dizia
+   * "CLIENTE X assinou o contrato #6 em nome de CLIENTE X". O caso comum e
+   * justamente esse — a pagina publica ja chega com o nome do cadastro
+   * preenchido, entao quase sempre os dois nomes sao iguais.
+   */
+  it('mesmo nome: nao diz "em nome de"', () => {
+    const t = textoDoAviso('CLIENTE DEMONSTRACAO', '#6', 'CLIENTE DEMONSTRACAO')
+    expect(t).toBe('CLIENTE DEMONSTRACAO assinou o contrato #6. A ordem de instalacao foi aberta.')
+  })
+
+  it('nome diferente: diz quem assinou — e essa e a informacao que importa', () => {
+    const t = textoDoAviso('TRANSPORTADORA XYZ', '#7', 'Maria Souza')
+    expect(t).toContain('por Maria Souza')
+  })
+
+  /**
+   * Quem assina DIGITA o nome a mao. Sem normalizar, "Joao da Silva" e
+   * "JOAO DA SILVA " seriam pessoas diferentes e a frase voltaria a se
+   * repetir — o mesmo defeito, so que disfarcado de caso legitimo.
+   */
+  it('caixa, acento e espaco sobrando nao criam uma segunda pessoa', () => {
+    expect(textoDoAviso('João da Silva', '#8', '  JOAO  DA SILVA ')).not.toContain('por ')
+  })
 })
 
 describe('envio automatico do link', () => {

@@ -102,6 +102,48 @@ function mascarar(valor: string, tipo: 'telefone' | 'email'): string {
   return `${antes.slice(0, 2)}…@${dominio}`
 }
 
+/**
+ * Duas grafias do mesmo nome, para comparar.
+ *
+ * Quem assina digita o proprio nome a mao na pagina publica: "Joao da Silva"
+ * e "JOAO DA SILVA " sao a mesma pessoa, e tratar como diferentes faria o
+ * aviso dizer "Joao da Silva assinou em nome de JOAO DA SILVA" — que e o
+ * defeito que esta funcao existe para evitar, so que disfarcado.
+ */
+function mesmoNome(a: string, b: string): boolean {
+  const normal = (v: string) =>
+    v
+      .normalize('NFD')
+      // \u0300-\u036f = os acentos que o NFD separou da letra. Escrito
+      // escapado de proposito: o intervalo literal sao marcas COMBINANTES,
+      // invisiveis no editor e faceis de quebrar numa edicao seguinte.
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toLowerCase()
+  return normal(a) !== '' && normal(a) === normal(b)
+}
+
+/**
+ * O aviso da assinatura, em UMA frase que nao se repete.
+ *
+ * O texto dizia sempre "X assinou o contrato #N em nome de Y". Quando o
+ * cliente e o signatario sao a mesma pessoa — que e o caso comum, porque a
+ * pagina publica ja chega com o nome do cadastro preenchido — isso vira
+ * "CLIENTE X assinou em nome de CLIENTE X". Medido em producao em
+ * 24/09/2026, no contrato #6.
+ *
+ * O "em nome de" carrega informacao REAL e nao pode sumir: e como a empresa
+ * descobre que quem assinou foi o socio, o procurador ou o gerente, e nao o
+ * titular do cadastro. Ele so precisa aparecer quando ha diferenca.
+ */
+export function textoDoAviso(nome: string, referencia: string, assinadoPor: string): string {
+  const fim = 'A ordem de instalacao foi aberta.'
+  return mesmoNome(nome, assinadoPor)
+    ? `${nome} assinou o contrato ${referencia}. ${fim}`
+    : `${nome} assinou o contrato ${referencia}, por ${assinadoPor}. ${fim}`
+}
+
 function dataBr(v: Date | string | null): string {
   if (!v) return '?'
   const d = v instanceof Date ? v : new Date(String(v))
@@ -219,9 +261,7 @@ export async function registrarChegadaDoContrato(
         // canal e a rota de criar notificacao ja fazia a mesma copia.
         canal: 'sistema',
         assunto: `Contrato ${referencia} assinado`,
-        mensagem:
-          `${nome} assinou o contrato ${referencia} em nome de ${assinadoPor}. ` +
-          `A ordem de instalacao foi aberta.`,
+        mensagem: textoDoAviso(nome, referencia, assinadoPor),
         status: 'pendente',
         created_at: new Date(),
       },
@@ -285,8 +325,10 @@ export async function enviarEmailsDaAssinatura(
       BigInt(tenantId),
       daEmpresa,
       `Contrato ${referencia} assinado por ${nome}`,
-      `${nome} assinou o contrato ${referencia}.\n\n` +
-        `Assinado em nome de: ${assinadoPor}\n\n` +
+      // Mesma regra da notificacao: a linha "assinado por" so entra quando
+      // ha diferenca. Repetir o nome do cliente ali nao informa nada e faz o
+      // aviso parecer gerado por engano.
+      `${textoDoAviso(nome, referencia, assinadoPor)}\n\n` +
         `O contrato assinado e a ordem de instalacao estao no painel:\n${linkDaEmpresa}\n`
     )
     if (!r.success) {

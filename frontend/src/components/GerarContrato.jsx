@@ -166,6 +166,20 @@ export default function GerarContrato({ modelo, aoFechar }) {
 
   const lista = encontrados()
 
+  /**
+   * NÃO HÁ PARA ONDE ENVIAR — e a tela precisa DIZER isso.
+   *
+   * Medido em produção em 24/09/2026: gerando contrato para um cliente sem
+   * WhatsApp e sem e-mail no cadastro, os dois campos vinham vazios e o botão
+   * ficava cinza, **mudo**. Quem está na frente olha para um botão que não
+   * responde e não tem como adivinhar o motivo — a conclusão natural é que a
+   * tela está quebrada.
+   *
+   * O backend já tem a frase certa (422, "Não há por onde enviar este
+   * contrato"), e ela nunca chegava aqui porque a requisição não era feita.
+   */
+  const semDestino = soDigitos(telefone).length < 10 && !email.trim()
+
   return (
     <div className="ios-modal-overlay">
       <div className="ios-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 560 }}>
@@ -335,14 +349,29 @@ export default function GerarContrato({ modelo, aoFechar }) {
                     )}
                   </div>
                 ) : (
-                  <button
-                    className="ios-btn"
-                    style={{ marginTop: 10 }}
-                    onClick={enviar}
-                    disabled={enviando || (soDigitos(telefone).length < 10 && !email.trim())}
-                  >
-                    {enviando ? 'Enviando...' : 'Enviar ao cliente'}
-                  </button>
+                  <>
+                    <button
+                      className="ios-btn"
+                      style={{ marginTop: 10 }}
+                      onClick={enviar}
+                      disabled={enviando || semDestino}
+                    >
+                      {enviando ? 'Enviando...' : 'Enviar ao cliente'}
+                    </button>
+                    {semDestino && (
+                      <div style={{
+                        marginTop: 10, fontSize: 12, lineHeight: 1.5,
+                        color: 'var(--color-orange)',
+                      }}>
+                        Este cliente não tem WhatsApp nem e-mail no cadastro. Preencha um
+                        dos campos acima para enviar agora — ou complete o cadastro em
+                        CRM › Clientes, e da próxima vez o envio sai sozinho.
+                        {/* O link continua logo acima, para copiar: quem não tem
+                            nenhum dos dois canais ainda consegue entregar o
+                            contrato por onde puder. */}
+                      </div>
+                    )}
+                  </>
                 )}
               </div>
 
