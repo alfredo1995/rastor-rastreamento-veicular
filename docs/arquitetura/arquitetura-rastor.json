@@ -3385,6 +3385,16 @@
             "acesso": "super_admin"
           },
           {
+            "metodo": "POST",
+            "caminho": "/api/admin/tenants/test-connection",
+            "acesso": "super_admin"
+          },
+          {
+            "metodo": "POST",
+            "caminho": "/api/admin/tenants/:id/users/:userId/reset-password",
+            "acesso": "super_admin"
+          },
+          {
             "metodo": "GET",
             "caminho": "/api/admin/tenants/:id/gateway",
             "acesso": "super_admin"
