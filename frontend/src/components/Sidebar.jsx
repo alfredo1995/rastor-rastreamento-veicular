@@ -212,7 +212,20 @@ const tenantSections = [
     items: [
       { path: '/invoices', icon: 'FA', label: 'Faturas' },
       { path: '/cobrancas', icon: 'CO', label: 'Cobranças' },
-      { path: '/billing/asaas', icon: 'AS', label: 'Cobrança Asaas' },
+      // "Cobrança Asaas" (`/billing/asaas`) SAIU do menu em 25/09/2026, a
+      // pedido do dono. Ela era a tela do tempo em que o Asaas era o único
+      // gateway: um menu com o nome de UM fornecedor, ao lado de "Cobranças",
+      // que é a tela genérica — esta pergunta ao backend o que o gateway da
+      // empresa sabe fazer (`/cobrancas/gateway`) e serve às cinco
+      // integrações. Duas portas para a mesma coisa, e a que tinha nome
+      // próprio dava a entender que as outras não tinham tela.
+      //
+      // A ROTA E A PÁGINA CONTINUAM DE PÉ (`App.jsx`, `pages/Asaas.jsx`): ali
+      // ainda moram o saldo da conta Asaas e a reconciliação em lote
+      // (`POST /billing/asaas/sync`), que a tela genérica não tem. Tirar o
+      // link sem ter para onde mandar quem precisa disso seria esconder a
+      // capacidade, não removê-la. Quando houver equivalente genérico, some a
+      // rota, a página e o módulo juntos.
       { path: '/fiscal', icon: 'NF', label: 'Nota Fiscal' },
       { path: '/dunning', icon: 'RC', label: 'Régua de Cobrança' },
       { path: '/reajustes', icon: 'RJ', label: 'Reajuste Anual' },
