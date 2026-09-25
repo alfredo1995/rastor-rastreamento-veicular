@@ -1962,6 +1962,11 @@
             "acesso": "profiles:[admin,financeiro]"
           },
           {
+            "metodo": "GET",
+            "caminho": "/api/empresa/plano",
+            "acesso": "profiles:[admin,financeiro]"
+          },
+          {
             "metodo": "PUT",
             "caminho": "/api/empresa",
             "acesso": "profiles:[admin,financeiro]"

@@ -3,6 +3,7 @@ import { Outlet } from 'react-router-dom'
 import Sidebar from './Sidebar'
 import Topbar from './Topbar'
 import ScrollEdgeButtons from './ScrollEdgeButtons'
+import AvisoDeLimiteDoPlano from './AvisoDeLimiteDoPlano'
 
 const COMPACT_KEY = 'rastor.sidebar.compact'
 
@@ -47,6 +48,12 @@ export default function Layout() {
           qualquer relatorio comprido. Fora do <main> para o `position: fixed`
           nao depender de nenhum ancestral com transform ou overflow. */}
       <ScrollEdgeButtons />
+      {/* Também fora do <main>, e pelo mesmo motivo do de cima: estourar o
+          plano não é assunto de uma tela. A pessoa cadastra a placa 102 em
+          Veículos, e é ali que ela precisa saber — não só no Dashboard, que
+          ela pode passar a semana sem abrir. O componente decide sozinho se
+          aparece (perfil, estouro, e se já foi dispensado hoje). */}
+      <AvisoDeLimiteDoPlano />
     </div>
   )
 }

@@ -18,6 +18,7 @@ import { requireTenant } from '../../middleware/tenant.js'
 import { requireProfile } from '../../middleware/profile.js'
 import { success, errors } from '../../core/response.js'
 import * as svc from './empresa.service.js'
+import { usoDoPlano } from './empresa.plano.js'
 import { CAMPOS, type CampoResolvido } from './empresa.catalogo.js'
 
 export const empresaRouter = Router()
@@ -103,6 +104,26 @@ empresaRouter.get('/empresa/catalogo', (req, res) => {
 empresaRouter.get('/empresa', async (req, res, next) => {
   try {
     success(res, await svc.obter(tenantDaSessao(req)))
+  } catch (e) { next(e) }
+})
+
+/**
+ * Uso do plano: quantas placas cabem, quantas ha, e se passou.
+ *
+ * Rota PROPRIA, e nao um campo a mais em `GET /empresa`, porque as duas sao
+ * chamadas em momentos opostos: o cadastro so abre quando alguem entra em
+ * Configuracoes, e este aqui e consultado em TODA carga do painel, para o
+ * aviso de estouro. Pendurar isso no cadastro faria cada carga arrastar
+ * parametros, settings e a prontidao dos modulos — tudo para ler dois
+ * numeros.
+ *
+ * Fica sob `/empresa` (admin e financeiro) de proposito: sao os dois perfis
+ * que podem fazer algo a respeito. Mostrar "aumente seu plano" ao tecnico e
+ * pedir uma acao que ele nao tem como tomar.
+ */
+empresaRouter.get('/empresa/plano', async (req, res, next) => {
+  try {
+    success(res, await usoDoPlano(tenantDaSessao(req)))
   } catch (e) { next(e) }
 })
 
