@@ -9,7 +9,7 @@ Atualizado em: 25/09/2026
 
 ## O que mudou em 25/09
 
-- **O MENU LATERAL foi redesenhado** (`da89c5f`, no ar). Pai e filho tinham a
+- **O MENU LATERAL foi redesenhado** (`c3da065`, no ar). Pai e filho tinham a
   MESMA silhueta — pilula de capsula total, mesma altura, mesmo raio, sem
   recuo — e toda linha vinha tingida com 10% da propria cor, entao nenhuma se
   destacava e o item ativo perdia para o conjunto. Agora o titulo da categoria
