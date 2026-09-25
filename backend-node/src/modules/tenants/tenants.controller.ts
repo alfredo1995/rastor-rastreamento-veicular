@@ -9,6 +9,7 @@ import { registroParaTela } from '../../services/billing/registro.js'
 import {
   situacaoDoGateway, gravarCredencialDeCobranca, escolherGateway, testarGatewayDaEmpresa,
 } from '../../services/billing/credencial-do-tenant.js'
+import { testConnSchema, testarConexaoDePlataforma } from '../migration/migration.routes.js'
 
 const listQuerySchema = paginationSchema.extend({
   search: z.string().optional(),
@@ -123,6 +124,41 @@ export const testConnection: RequestHandler = async (req, res, next) => {
         ? `Conectado! ${total} dispositivos encontrados na plataforma.`
         : `Falha na conexao: ${r.error ?? `HTTP ${r.http_code ?? '?'}`}`,
     })
+  } catch (e) { next(e) }
+}
+
+/**
+ * Testa a conexao com credenciais SOLTAS (empresa nova, ou senha recem-digitada).
+ *
+ * Gemea de `testConnection`, mas para quando ainda nao ha `:id` gravado. E o que
+ * conserta o "Falhou - Perfil sem permissao": a tela de Empresas so existe para
+ * super_admin, e antes caia em `/migration/test-connection`, que exige perfil
+ * `admin` de empresa — 403 garantido. Aqui a rota ja e super_admin (ver
+ * tenants.routes.ts) e a logica de plataforma vem de `migration`, sem copia.
+ */
+export const testConnectionRaw: RequestHandler = async (req, res, next) => {
+  try {
+    const input = testConnSchema.parse(req.body ?? {})
+    success(res, await testarConexaoDePlataforma(input))
+  } catch (e) { next(e) }
+}
+
+const resetSenhaSchema = z.object({ senha: z.string() })
+
+/**
+ * Redefine a senha de um usuario da empresa, pelo super_admin.
+ *
+ * A senha atual NAO pode ser mostrada (e hash irreversivel), entao o painel de
+ * Empresas oferece "redefinir", nao "ver". `:id` e a empresa, `:userId` o
+ * usuario; o service confere que o usuario pertence aquela empresa.
+ */
+export const resetUserPassword: RequestHandler = async (req, res, next) => {
+  try {
+    const tenantId = Number(req.params.id)
+    const userId = Number(req.params.userId)
+    const { senha } = resetSenhaSchema.parse(req.body ?? {})
+    const r = await svc.resetarSenhaDeUsuario(tenantId, userId, senha)
+    success(res, r)
   } catch (e) { next(e) }
 }
 

@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { motivoDeSenhaFraca } from '../../core/senha.js'
+import { agoraParaRevogacao } from '../../middleware/auth.js'
 import bcrypt from 'bcrypt'
 import type { Prisma } from '@prisma/client'
 import type { z } from 'zod'
@@ -105,6 +106,47 @@ export async function findById(id: number) {
   const tenant = await prisma.tenants.findUnique({ where: { id: BigInt(id) } })
   if (!tenant) throw errors.notFound('Empresa nao encontrada.')
   return tenant
+}
+
+/**
+ * Redefine a senha de um usuario de UMA empresa, pelo super_admin.
+ *
+ * Existe porque a senha e hash bcrypt de mao unica: nem o super_admin consegue
+ * ler a senha atual de um admin de empresa para "conferir na tela". Quando esse
+ * admin perde o acesso, a unica saida e gravar uma senha NOVA. Antes disso so
+ * dava para redefinir de dentro da propria empresa (rota `/users`, perfil
+ * admin), e o super_admin ficava sem meio de destravar um cliente.
+ *
+ * O `where` amarra `id` E `tenant_id`: o super_admin so mexe em usuario que
+ * pertence AQUELA empresa. Assim esta rota nunca alcanca outra conta
+ * super_admin (tenant_id nulo) nem um usuario de outra empresa por id trocado.
+ */
+export async function resetarSenhaDeUsuario(tenantId: number, userId: number, senha: string) {
+  const alvo = await prisma.users.findFirst({
+    where: { id: BigInt(userId), tenant_id: BigInt(tenantId) },
+    select: { id: true, email: true, nome: true },
+  })
+  if (!alvo) throw errors.notFound('Usuario nao encontrado nesta empresa.')
+
+  // Mesma politica do cadastro de usuario: a senha nao pode conter o proprio
+  // e-mail/nome nem ser fraca. Recusar aqui evita gravar uma senha que o
+  // proprio login depois rejeitaria por politica.
+  const motivo = motivoDeSenhaFraca(senha, { email: alvo.email, nome: alvo.nome })
+  if (motivo) throw errors.unprocessable(motivo)
+
+  await prisma.users.update({
+    where: { id: BigInt(userId) },
+    data: {
+      senha: await bcrypt.hash(senha, 12),
+      // Senha nova derruba as sessoes antigas: um token vazado dessa conta para
+      // de renovar por `/auth/refresh`. Mesma razao de users.service.ts.
+      sessoes_validas_apos: agoraParaRevogacao(),
+      // Libera o login de conta importada, que nascia com este flag em 1.
+      must_change_password: 0,
+      updated_at: new Date(),
+    },
+  })
+  return { id: Number(alvo.id), email: alvo.email }
 }
 
 /**

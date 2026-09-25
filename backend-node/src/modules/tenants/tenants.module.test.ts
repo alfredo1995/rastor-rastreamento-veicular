@@ -2,7 +2,8 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { PASSOS_DA_REGUA } from './padroes-da-empresa.js'
 import { createHash } from 'node:crypto'
 import { subirApi, type ApiDeTeste } from '../../test-support/api.js'
-import { criarTenantVizinho, removerTenantVizinho, type TenantVizinho } from '../../test-support/dois-tenants.js'
+import { criarTenantVizinho, removerTenantVizinho, SENHA_INTRUSO, type TenantVizinho } from '../../test-support/dois-tenants.js'
+import bcrypt from 'bcrypt'
 import { itensDa } from '../../test-support/contrato-crud.js'
 import { prisma } from '../../config/database.js'
 import { encode } from '../../core/jwt.js'
@@ -567,5 +568,89 @@ describe('cadastro de empresa contrata modulos', () => {
 
     const sobrou = await prisma.tenants.findFirst({ where: { empresa_nome: { startsWith: 'MODULO INVENTADO' } } })
     expect(sobrou).toBeNull()
+  })
+})
+
+/**
+ * Redefinicao de senha de usuario da empresa, pelo super_admin.
+ *
+ * O super_admin nao consegue LER a senha de um admin de empresa (e hash); a
+ * unica forma de destravar um cliente que perdeu o acesso e gravar uma nova.
+ * Estas rotas so existem para super_admin — um admin de empresa que as
+ * alcancasse trocaria a senha de contas que nao sao dele.
+ */
+describe('super_admin redefine a senha do admin da empresa', () => {
+  it('admin de empresa NAO alcanca a rota de reset (403)', async () => {
+    const r = await api.post(
+      `/api/admin/tenants/${vizinho.tenantId}/users/${vizinho.recursos.users}/reset-password`,
+      { senha: 'NovaSenhaForte@2026' },
+    )
+    expect(r.status).toBe(403)
+
+    // A senha original tem de continuar valendo: a recusa nao pode ter gravado nada.
+    const u = await prisma.users.findUnique({ where: { id: vizinho.recursos.users }, select: { senha: true } })
+    expect(await bcrypt.compare(SENHA_INTRUSO, u!.senha)).toBe(true)
+  })
+
+  it('super_admin grava a senha nova, e ela passa a valer', async () => {
+    const nova = 'TrocadaPeloSuper@2026'
+    const antes = await prisma.users.findUnique({
+      where: { id: vizinho.recursos.users }, select: { sessoes_validas_apos: true },
+    })
+
+    const r = await api.post(
+      `/api/admin/tenants/${vizinho.tenantId}/users/${vizinho.recursos.users}/reset-password`,
+      { senha: nova }, { token: tokenSuper },
+    )
+    expect(r.status).toBe(200)
+
+    const depois = await prisma.users.findUnique({
+      where: { id: vizinho.recursos.users }, select: { senha: true, sessoes_validas_apos: true, must_change_password: true },
+    })
+    expect(await bcrypt.compare(nova, depois!.senha), 'a senha nova precisa abrir a conta').toBe(true)
+    expect(await bcrypt.compare(SENHA_INTRUSO, depois!.senha), 'a senha antiga nao pode mais valer').toBe(false)
+    // Sessoes antigas derrubadas: sem isto, um token vazado seguiria renovavel.
+    expect(depois!.sessoes_validas_apos, 'reset precisa revogar as sessoes').not.toBeNull()
+    if (antes?.sessoes_validas_apos) {
+      expect(depois!.sessoes_validas_apos!.getTime()).toBeGreaterThanOrEqual(antes.sessoes_validas_apos.getTime())
+    }
+    expect(depois!.must_change_password).toBe(0)
+  })
+
+  it('recusa senha fraca (422) sem tocar na senha gravada', async () => {
+    const r = await api.post(
+      `/api/admin/tenants/${vizinho.tenantId}/users/${vizinho.recursos.users}/reset-password`,
+      { senha: '123' }, { token: tokenSuper },
+    )
+    expect(r.status).toBe(422)
+  })
+
+  it('nao alcanca usuario de OUTRA empresa por id trocado (404)', async () => {
+    // O usuario existe, mas nao pertence ao tenant 1: o `where` casa id E
+    // tenant_id, entao a resposta e "nao encontrado nesta empresa".
+    const r = await api.post(
+      `/api/admin/tenants/1/users/${vizinho.recursos.users}/reset-password`,
+      { senha: 'OutraSenhaForte@2026' }, { token: tokenSuper },
+    )
+    expect(r.status).toBe(404)
+  })
+})
+
+describe('teste de conexao do super_admin (empresa nova / senha digitada)', () => {
+  it('admin de empresa NAO alcanca /admin/tenants/test-connection (403)', async () => {
+    const r = await api.post('/api/admin/tenants/test-connection', {
+      platform: 'trackmax', url: 'http://exemplo.invalido', email: 'x@y.com', password: 'z',
+    })
+    expect(r.status).toBe(403)
+  })
+
+  it('super_admin alcanca a rota (nao leva 403 de perfil)', async () => {
+    // O destino e invalido de proposito: o que importa e NAO ser 403. A
+    // conexao em si falha (connected:false), que e o 200 com corpo de falha.
+    const r = await api.post('/api/admin/tenants/test-connection', {
+      platform: 'trackmax', url: 'http://127.0.0.1:1', email: 'x@y.com', password: 'z',
+    }, { token: tokenSuper })
+    expect(r.status).toBe(200)
+    expect(r.json.data.connected).toBe(false)
   })
 })

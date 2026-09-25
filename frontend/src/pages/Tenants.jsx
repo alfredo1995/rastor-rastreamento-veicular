@@ -152,6 +152,14 @@ export default function Tenants() {
   const corpoDoModal = useRef(null)
   const [buscandoCep, setBuscandoCep] = useState(false)
 
+  // Acesso do admin da empresa (painel do super_admin). A senha atual e hash e
+  // nunca aparece — o painel so lista quem sao os usuarios e redefine a senha.
+  const [usuariosDaEmpresa, setUsuariosDaEmpresa] = useState([])
+  const [resetParaUsuario, setResetParaUsuario] = useState(null) // id do usuario em edicao de senha
+  const [novaSenha, setNovaSenha] = useState('')
+  const [resetSalvando, setResetSalvando] = useState(false)
+  const [resetAviso, setResetAviso] = useState(null) // { ok, texto }
+
   /**
    * O CEP preenche logradouro, complemento, bairro, cidade e UF.
    *
@@ -283,6 +291,13 @@ export default function Tenants() {
     return soma + (p?.valor_mensal || 0)
   }, 0)
 
+  function limparAcessoDoAdmin() {
+    setUsuariosDaEmpresa([])
+    setResetParaUsuario(null)
+    setNovaSenha('')
+    setResetAviso(null)
+  }
+
   function openCreate() {
     setEditing(null)
     setFormData({ modo_operacao: 'manual' })
@@ -291,15 +306,23 @@ export default function Tenants() {
     setModulosEscolhidos({})
     setFormError('')
     setApiTestResult(null)
+    limparAcessoDoAdmin()
     setShowModal(true)
   }
 
-  function openEdit(item) {
+  async function openEdit(item) {
     setEditing(item)
     setFormData({ ...item })
     setFormError('')
     setApiTestResult(null)
+    limparAcessoDoAdmin()
     setShowModal(true)
+    // O item da lista nao traz os usuarios; o `show` traz. Sem isto o painel de
+    // acesso do admin abriria vazio mesmo com admin cadastrado.
+    try {
+      const { data } = await api.get(`/admin/tenants/${item.id}`)
+      setUsuariosDaEmpresa(data?.data?.users || [])
+    } catch { /* silencioso: o resto do modal funciona sem a lista */ }
   }
 
   /**
@@ -405,7 +428,9 @@ export default function Tenants() {
         setApiTestResult({ connected: false, message: 'Preencha URL, Email e Senha.' })
         return
       }
-      const { data } = await api.post('/migration/test-connection', {
+      // Rota do super_admin, e nao /migration: esta tela e super_admin-only, e
+      // /migration exige perfil `admin` de empresa (403 "Perfil sem permissao").
+      const { data } = await api.post('/admin/tenants/test-connection', {
         platform: formData.api_plataforma || 'trackmax',
         url: formData.api_url,
         port: formData.api_porta || '',
@@ -418,6 +443,29 @@ export default function Tenants() {
       setApiTestResult({ connected: false, message: err.response?.data?.message || 'Erro ao testar.' })
     } finally {
       setTestingApi(false)
+    }
+  }
+
+  function abrirResetDeSenha(userId) {
+    setResetParaUsuario(userId)
+    setNovaSenha('')
+    setResetAviso(null)
+  }
+
+  async function redefinirSenha(userId) {
+    if (!editing?.id || !novaSenha) return
+    setResetSalvando(true)
+    setResetAviso(null)
+    try {
+      await api.post(`/admin/tenants/${editing.id}/users/${userId}/reset-password`, { senha: novaSenha })
+      setResetAviso({ ok: true, texto: 'Senha redefinida. As sessões antigas desse usuário foram encerradas.' })
+      setResetParaUsuario(null)
+      setNovaSenha('')
+    } catch (err) {
+      // A API recusa senha fraca com a explicação em `message`; mostrar ela crua.
+      setResetAviso({ ok: false, texto: err.response?.data?.message || 'Não foi possível redefinir a senha.' })
+    } finally {
+      setResetSalvando(false)
     }
   }
 
@@ -1089,9 +1137,80 @@ export default function Tenants() {
                 </>
               )}
 
-              {/* Status (somente ao editar) */}
+              {/* Acesso do admin (somente ao editar).
+                  A senha atual e hash irreversivel: nao ha "ver senha", so
+                  redefinir. Mostra os usuarios da empresa e permite gravar uma
+                  senha nova para qualquer um deles. */}
               {editing && (
                 <>
+                  <div className="ios-list-header" style={{ marginTop: 16 }}>Acesso dos usuários</div>
+                  <div className="ios-list">
+                    {usuariosDaEmpresa.length === 0 && (
+                      <div style={{ padding: '12px 14px', fontSize: 13, color: 'var(--color-text-secondary)' }}>
+                        Nenhum usuário cadastrado nesta empresa.
+                      </div>
+                    )}
+                    {usuariosDaEmpresa.map(u => (
+                      <div key={u.id} style={{ padding: '10px 14px', borderTop: '1px solid var(--color-separator)' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ fontSize: 14, fontWeight: 600, overflowWrap: 'anywhere' }}>{u.email}</div>
+                            <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
+                              {u.nome} · {String(u.perfil || '').toUpperCase()}
+                              {u.status && u.status !== 'ativo' ? ` · ${u.status}` : ''}
+                            </div>
+                          </div>
+                          {resetParaUsuario !== u.id && (
+                            <button
+                              type="button"
+                              className="ios-btn ios-btn-plain"
+                              style={{ fontWeight: 600, whiteSpace: 'nowrap' }}
+                              onClick={() => abrirResetDeSenha(u.id)}
+                            >
+                              Redefinir senha
+                            </button>
+                          )}
+                        </div>
+                        {resetParaUsuario === u.id && (
+                          <div style={{ marginTop: 10, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                            <input
+                              type="text"
+                              autoComplete="new-password"
+                              placeholder={`Nova senha (mín. ${MINIMO_DA_SENHA} caracteres)`}
+                              value={novaSenha}
+                              onChange={e => setNovaSenha(e.target.value)}
+                              style={{ flex: '1 1 220px', minWidth: 0 }}
+                            />
+                            <button
+                              type="button"
+                              className="ios-btn ios-btn-primary"
+                              disabled={resetSalvando || !novaSenha}
+                              onClick={() => redefinirSenha(u.id)}
+                            >
+                              {resetSalvando ? 'Salvando...' : 'Salvar senha'}
+                            </button>
+                            <button
+                              type="button"
+                              className="ios-btn ios-btn-plain"
+                              onClick={() => { setResetParaUsuario(null); setNovaSenha(''); setResetAviso(null) }}
+                            >
+                              Cancelar
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                    {resetAviso && (
+                      <div style={{
+                        padding: '10px 14px', fontSize: 13, fontWeight: 500,
+                        borderTop: '1px solid var(--color-separator)',
+                        color: resetAviso.ok ? 'var(--color-green)' : 'var(--color-red)',
+                      }}>
+                        {resetAviso.texto}
+                      </div>
+                    )}
+                  </div>
+
                   <div className="ios-list-header" style={{ marginTop: 16 }}>Status</div>
                   <div className="ios-list">
                     <div className="ios-form-row">

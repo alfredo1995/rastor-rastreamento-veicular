@@ -201,7 +201,7 @@ migrationRouter.get('/migration/platforms', async (_req, res, next) => {
   } catch (e) { next(e) }
 })
 
-const testConnSchema = z.object({
+export const testConnSchema = z.object({
   platform: z.string(),
   url: z.string().optional(),
   port: z.string().optional(),
@@ -209,33 +209,52 @@ const testConnSchema = z.object({
   password: z.string().optional(),
   token: z.string().optional(),
 })
+export type TesteDeConexaoInput = z.infer<typeof testConnSchema>
+
+/**
+ * Testa a conexao com uma plataforma a partir de credenciais SOLTAS (as que
+ * estao no formulario), sem depender de empresa gravada.
+ *
+ * Exportada porque a tela de Empresas (super_admin) precisa testar a conexao de
+ * uma empresa NOVA — que ainda nao tem id — e da senha recem-digitada. Antes
+ * essa tela chamava esta MESMA rota (`/migration/test-connection`), que exige
+ * perfil `admin` de dentro de uma empresa; o super_admin nao e `admin` e nao
+ * tem tenant, entao levava 403 e a tela dizia "Falhou - Perfil sem permissao",
+ * acusando a conta em vez de apontar o teste no lugar errado. Agora o super_admin
+ * tem rota propria (`/admin/tenants/test-connection`) que chama esta funcao, e
+ * a logica de autenticacao por plataforma continua num lugar so.
+ */
+/** Monta a mensagem da leitura de dispositivos — separada para nao inflar a
+ *  complexidade de `testarConexaoDePlataforma` (os `??`/ternarios contam). */
+function mensagemDaLeitura(platform: PlatformDef, r: { success: boolean; data?: unknown; http_code?: number }): string {
+  if (!r.success) return `Autenticou mas falhou ao ler dados: HTTP ${r.http_code ?? '?'}`
+  const total = Array.isArray(r.data) ? r.data.length : '?'
+  return `Conexao com ${platform.nome} estabelecida! (${total} devices encontrados)`
+}
+
+export async function testarConexaoDePlataforma(input: TesteDeConexaoInput) {
+  const platform = PLATFORMS[input.platform]
+  if (!platform) throw errors.unprocessable('Plataforma nao suportada.')
+
+  const baseUrl = buildBaseUrl(input.url ?? '', input.port ?? '')
+  const auth = await authenticate(platform, baseUrl, input as unknown as Record<string, unknown>)
+
+  if (!auth.success) {
+    return {
+      connected: false,
+      message: 'Falha na autenticacao: ' + (auth.error ?? `HTTP ${auth.http_code ?? '?'}`),
+      http_code: auth.http_code ?? 0,
+    }
+  }
+
+  const r = await authedGet(baseUrl + '/api/devices', auth)
+  return { connected: r.success, message: mensagemDaLeitura(platform, r), http_code: r.http_code }
+}
 
 migrationRouter.post('/migration/test-connection', async (req, res, next) => {
   try {
     const input = testConnSchema.parse(req.body ?? {})
-    const platform = PLATFORMS[input.platform]
-    if (!platform) throw errors.unprocessable('Plataforma nao suportada.')
-
-    const baseUrl = buildBaseUrl(input.url ?? '', input.port ?? '')
-    const auth = await authenticate(platform, baseUrl, input as unknown as Record<string, unknown>)
-
-    if (!auth.success) {
-      success(res, {
-        connected: false,
-        message: 'Falha na autenticacao: ' + (auth.error ?? `HTTP ${auth.http_code ?? '?'}`),
-        http_code: auth.http_code ?? 0,
-      })
-      return
-    }
-
-    const r = await authedGet(baseUrl + '/api/devices', auth)
-    success(res, {
-      connected: r.success,
-      message: r.success
-        ? `Conexao com ${platform.nome} estabelecida! (${Array.isArray(r.data) ? r.data.length : '?'} devices encontrados)`
-        : `Autenticou mas falhou ao ler dados: HTTP ${r.http_code ?? '?'}`,
-      http_code: r.http_code,
-    })
+    success(res, await testarConexaoDePlataforma(input))
   } catch (e) { next(e) }
 })
 
