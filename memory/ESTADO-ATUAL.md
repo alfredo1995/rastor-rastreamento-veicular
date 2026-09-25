@@ -9,25 +9,26 @@ Atualizado em: 25/09/2026
 
 ## O que mudou em 25/09
 
+- **Producao esta em `c804076` (25/09), tudo o que estava so no GitHub foi ao
+  ar.** Deploy pelo `deploy.sh`: schema/deltas foram no-op (nada de banco mudou
+  no delta), seed recusado (correto para atualizacao), health publico confirmou
+  `c804076`. Backup antes: `rastor-pg-20260925-155344.sql.gz` + copia cifrada.
 - **Super_admin ve o acesso dos usuarios da empresa e redefine senha** (commit
-  `881e49c`, no ar? **NAO** — ver aviso abaixo). No modal de Empresas ha "Acesso
-  dos usuarios": lista e-mail/perfil e um botao "Redefinir senha" por usuario. A
-  senha ATUAL nunca aparece (hash irreversivel); so existe redefinir. Rota
+  `881e49c`, NO AR). No modal de Empresas ha "Acesso dos usuarios": lista
+  e-mail/perfil e um botao "Redefinir senha" por usuario. A senha ATUAL nunca
+  aparece (hash irreversivel); so existe redefinir. Rota
   `POST /admin/tenants/:id/users/:userId/reset-password` — bcrypt 12, politica
   de senha forte, derruba sessoes, `where` casa id E tenant_id (nao alcanca
   outra empresa). Junto: **"Testar Conexao" parou de dar "Perfil sem permissao"**
   — o super_admin caia em `/migration` (perfil `admin`); agora tem rota propria
-  `/admin/tenants/test-connection`. Sem aumentar o lint (as funcoes novas tem 0
-  aviso; o total segue 204, divida antiga).
-- **AVISO (Alfredo): 25/09 tem trabalho SO no GitHub, ainda nao publicado.**
-  Producao responde `a5f5847` (sua leva de marca/dominio, 24/09). O `main` tem
-  por cima: `b2dad77` (empresa-teste 66) e agora `881e49c` (super_admin acima) —
-  nenhum dos dois no ar. Deploy: `git archive` + `deploy.sh` (RUNBOOK). O
-  super_admin de producao teve a senha redefinida em 22/09 (ver pendencia no
-  fim). Git conferido em sincronia: producao/`main`/local batendo, sem commit
-  perdido; as branches antigas suas (`feat/chips-filtros`, `melhorias/auditoria`)
-  ficam, ja incorporadas — contagem de "commits a mais" delas e falso positivo
-  das historias sem ancestral comum.
+  `/admin/tenants/test-connection`.
+- **AVISO (Alfredo): sua leva de 24/09 (`a5f5847`) foi ao ar SEM o CI verde** —
+  o CI vivia vermelho no lint e a suite nunca rodava. Agora que Testes e Lint
+  sao jobs separados (ver secao do CI), a suite roda: rode-a verde antes do
+  proximo deploy. Git conferido em sincronia (producao/`main`/local batendo,
+  sem commit perdido); as branches antigas suas (`feat/chips-filtros`,
+  `melhorias/auditoria`) ficam, ja incorporadas — contagem de "commits a mais"
+  delas e falso positivo das historias sem ancestral comum.
 - **Empresa 66 (TESTE GERAL) e a base de teste COMPLETA**, criada pelo cadastro
   de verdade com `scripts/criar-empresa-teste-geral.mjs` (idempotente: rodar de
   novo nao duplica nada). Ela existe porque a 63 provou que login que funciona e
@@ -47,14 +48,13 @@ Atualizado em: 25/09/2026
 - **Producao:** `https://painel.rastor.com.br`, VPS `169.58.49.81` (`ssh rastor-tec`),
   stack Docker em `/opt/rastor` (sem `.git`; codigo chega por `git archive`).
   Commit publicado: `codigo.commit` em `/api/health`.
-- **Producao em 23/09: `/api/health` responde `311e9d8`**, o ultimo commit de
-  CODIGO. O `main` esta a frente por commits so de documentacao — e eles nao
-  vao ao ar: `codigo.commit` sai do arquivo `backend-node/COMMIT` embutido na
-  IMAGEM, entao mudar `.md` exigiria reconstruir e reiniciar a api por nada.
-  Ao comparar health com `git log`, compare com o ultimo commit que toca
-  `backend-node/` ou `public/`. (Em 18/09 era `9c79ae7`: os tres commits de 22/09
-  ficaram QUATRO DIAS so no GitHub, e o efeito disso apareceu como "credencial
-  invalida" no celular do tecnico — a tela dele nao estava no ar.)
+- **Producao em 25/09: `/api/health` responde `c804076`** (deploy desta sessao,
+  `main` inteiro no ar). Ao comparar health com `git log`, lembre que
+  `codigo.commit` sai de `backend-node/COMMIT` embutido na IMAGEM pelo
+  `git archive` — commit so de `.md` nao muda o que roda, entao compare com o
+  ultimo commit que toca `backend-node/` ou `public/`. (Em 18/09 era `9c79ae7`:
+  os tres commits de 22/09 ficaram QUATRO DIAS so no GitHub, e o efeito apareceu
+  como "credencial invalida" no celular do tecnico — a tela nao estava no ar.)
 - **Banco ativo:** PostgreSQL 16 (`rastor-pg`). MariaDB `rastor-db` e fallback com
   dados DIFERENTES (voltar para ele troca a base, nao desfaz).
 - **Backup:** diario 03:15 (relogio do host) em `/opt/rastor/backups` + copia
