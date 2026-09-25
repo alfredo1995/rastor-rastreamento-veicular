@@ -325,26 +325,63 @@ const iconColors = {
   'PV': 'var(--color-purple)',
 }
 
-// Persistencia do estado de expansao por categoria.
-// Default: tudo RECOLHIDO. Auto-expande apenas a categoria da rota ativa.
-// Operador clica no titulo para expandir/recolher manualmente.
+/**
+ * UMA categoria aberta por vez (25/09/2026).
+ *
+ * Antes o estado era um mapa `{ CRM: true, Financeiro: true, Equipe: true }`:
+ * cada clique abria mais uma e nenhuma se fechava sozinha. Com tres abertas o
+ * menu passava de 30 linhas, o titulo da categoria saia da tela por cima e o
+ * filho de uma secao encostava no pai da seguinte — que e exatamente a queixa
+ * de "nao da para saber o que e menu e o que e submenu". Guardar o TITULO da
+ * aberta, e nao um mapa, torna a regra impossivel de violar: nao existe
+ * estado em que duas estejam abertas.
+ *
+ * Continua valendo o resto: nasce tudo recolhido, a navegacao abre a
+ * categoria da rota, e o clique no titulo abre/fecha a mao.
+ */
 const STORAGE_KEY = 'rastor.sidebar.expanded'
 
-function loadExpanded() {
+function carregarAberta() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    return raw ? JSON.parse(raw) : {}
+    const bruto = localStorage.getItem(STORAGE_KEY)
+    if (!bruto) return null
+    const valor = JSON.parse(bruto)
+    if (typeof valor === 'string') return valor
+    // Formato antigo, ainda no navegador de quem ja usava o painel: um mapa
+    // com varias abertas. Fica a primeira — abrir tres de uma vez na primeira
+    // carga seria justamente o defeito que esta mudanca remove.
+    if (valor && typeof valor === 'object') return Object.keys(valor).find((t) => valor[t]) ?? null
+    return null
   } catch {
-    return {}
+    return null
   }
 }
 
-function saveExpanded(state) {
+function salvarAberta(titulo) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(titulo))
   } catch {
     // localStorage indisponivel: estado nao persiste, nao quebra
   }
+}
+
+/**
+ * A categoria dona da rota atual.
+ *
+ * Usada em DOIS lugares — para abrir a secao ao navegar e para marcar com um
+ * ponto o titulo da secao que contem a tela aberta quando ela esta recolhida.
+ * O ponto existe por causa do acordeao exclusivo: abrir outra categoria agora
+ * ESCONDE o item ativo, e sem nenhuma marca a pessoa perde a referencia de
+ * onde esta.
+ */
+function secaoDaRota(sections, pathname) {
+  return sections.find((s) =>
+    s.title && s.items.some((item) =>
+      item.path === '/'
+        ? pathname === '/'
+        : pathname === item.path || pathname.startsWith(item.path + '/')
+    )
+  )
 }
 
 // `onToggleCompact` NAO entra aqui: quem tem o botao de recolher e a Topbar,
@@ -371,8 +408,12 @@ export default function Sidebar({ open, onClose, compact = false }) {
         items: s.items.filter(item => !item.apiOnly || !isManual),
       })).filter(s => s.items.length > 0)
 
-  // Estado: { [titleCategoria]: true } quando EXPANDIDA. Default = recolhida.
-  const [expanded, setExpanded] = useState(loadExpanded)
+  // Estado: o TITULO da unica categoria aberta, ou null. Ver `carregarAberta`.
+  const [aberta, setAberta] = useState(carregarAberta)
+
+  // De qual categoria e a tela que esta aberta agora. Serve para o ponto no
+  // titulo recolhido — ver `secaoDaRota`.
+  const secaoAtiva = secaoDaRota(menuSections, location.pathname)?.title ?? null
 
   // Auto-expandir SOMENTE quando a rota MUDA (navegacao). Sem isto, todo
   // render reabriria a categoria da rota atual, conflitando com clique
@@ -382,28 +423,20 @@ export default function Sidebar({ open, onClose, compact = false }) {
   useEffect(() => {
     if (lastPathRef.current === location.pathname) return
     lastPathRef.current = location.pathname
-
-    const activeSection = menuSections.find(s =>
-      s.title && s.items.some(item =>
-        item.path === '/'
-          ? location.pathname === '/'
-          : location.pathname === item.path || location.pathname.startsWith(item.path + '/')
-      )
-    )
-    if (!activeSection) return
-    setExpanded(prev => {
-      if (prev[activeSection.title]) return prev
-      const next = { ...prev, [activeSection.title]: true }
-      saveExpanded(next)
-      return next
+    if (!secaoAtiva) return
+    setAberta((atual) => {
+      if (atual === secaoAtiva) return atual
+      salvarAberta(secaoAtiva)
+      return secaoAtiva
     })
-  }, [location.pathname, menuSections])
+  }, [location.pathname, secaoAtiva])
 
-  const toggleSection = useCallback((title) => {
-    setExpanded(prev => {
-      const next = { ...prev, [title]: !prev[title] }
-      saveExpanded(next)
-      return next
+  // Abrir uma FECHA a que estava aberta: o estado nao comporta duas.
+  const alternarSecao = useCallback((titulo) => {
+    setAberta((atual) => {
+      const proxima = atual === titulo ? null : titulo
+      salvarAberta(proxima)
+      return proxima
     })
   }, [])
 
@@ -435,38 +468,49 @@ export default function Sidebar({ open, onClose, compact = false }) {
             // Categoria sem titulo (Dashboard / Painel Master) sempre visivel.
             // Categorias com titulo: visiveis somente quando expandidas
             // (default recolhido). Em modo compact tudo aparece como icones.
-            const isOpen = !section.title || compact || expanded[section.title] === true
+            const isOpen = !section.title || compact || aberta === section.title
+            const meta = SECTION_META[section.title] ?? { kind: 'default', color: 'var(--color-blue)' }
+            const temAtiva = section.title != null && section.title === secaoAtiva
             return (
-              <div key={si} className="app-sidebar-section">
-                {section.title && !compact && (() => {
-                  const meta = SECTION_META[section.title] ?? { kind: 'default', color: 'var(--color-blue)' }
-                  return (
-                    <button
-                      type="button"
-                      className={`app-sidebar-section-title ${isOpen ? 'open' : 'collapsed'}`}
-                      onClick={() => toggleSection(section.title)}
-                      aria-expanded={isOpen}
-                      aria-controls={`sidebar-section-${si}`}
-                    >
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
-                        <span
-                          className="app-sidebar-section-icon"
-                          aria-hidden="true"
-                          style={{ color: meta.color }}
-                        >
-                          <SectionIcon kind={meta.kind} />
-                        </span>
-                        <span>{section.title}</span>
+              <div
+                key={si}
+                className="app-sidebar-section"
+                style={{ '--secao-cor': meta.color }}
+              >
+                {section.title && !compact && (
+                  <button
+                    type="button"
+                    className={`app-sidebar-section-title ${isOpen ? 'open' : 'collapsed'} ${temAtiva ? 'com-ativa' : ''}`}
+                    onClick={() => alternarSecao(section.title)}
+                    aria-expanded={isOpen}
+                    aria-controls={`sidebar-section-${si}`}
+                  >
+                    <span className="app-sidebar-section-titulo">
+                      <span className="app-sidebar-section-icon" aria-hidden="true">
+                        <SectionIcon kind={meta.kind} />
                       </span>
-                      <span className="app-sidebar-section-chevron" aria-hidden="true">›</span>
-                    </button>
-                  )
-                })()}
+                      <span>{section.title}</span>
+                    </span>
+                    {/* O ponto so aparece com a secao RECOLHIDA: aberta, quem
+                        diz onde voce esta e a propria linha azul la dentro. */}
+                    <span className="app-sidebar-section-marca" aria-hidden="true" />
+                    <span className="app-sidebar-section-chevron" aria-hidden="true">›</span>
+                  </button>
+                )}
                 {section.title && compact && (
                   <div className="app-sidebar-section-divider" aria-hidden="true" />
                 )}
                 {isOpen && (
-                  <div id={`sidebar-section-${si}`} className="app-sidebar-section-items">
+                  <div
+                    id={`sidebar-section-${si}`}
+                    /* `aninhado` e o que produz a distincao que faltava: os
+                       filhos vivem numa lista agrupada RECUADA, com fundo
+                       proprio e um trilho na cor da categoria. Secao sem
+                       titulo (Dashboard, Minha Conta) e raiz e nao recua —
+                       recuar item que nao tem pai inventaria uma hierarquia
+                       que nao existe. */
+                    className={`app-sidebar-section-items ${section.title ? 'aninhado' : 'raiz'}`}
+                  >
                     {section.items.map((item) => {
                       const itemColor = iconColors[item.icon] || 'var(--color-blue)'
                       return (
@@ -483,14 +527,10 @@ export default function Sidebar({ open, onClose, compact = false }) {
                         >
                           <span
                             className="app-sidebar-item-icon"
-                            style={{
-                              width: 26, height: 26, borderRadius: 13,
-                              display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                              background: itemColor,
-                              color: 'white', fontSize: item.icon.length > 1 ? 10 : 13, fontWeight: 700,
-                              flexShrink: 0,
-                              boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.20)',
-                            }}
+                            /* Quadrado arredondado, e nao circulo: e o
+                               desenho de icone do iOS, e da ao filho uma
+                               silhueta diferente da do circulo do topo. */
+                            style={{ fontSize: item.icon.length > 1 ? 10 : 13 }}
                           >
                             {item.icon}
                           </span>

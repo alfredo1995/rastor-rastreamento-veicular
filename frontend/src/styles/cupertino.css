@@ -925,36 +925,57 @@ a:hover { color: var(--color-blue-hover); }
    Sidebar - Pills/Capsules (iPhone Cupertino)
    ============================================ */
 
+/* O CABECALHO DA CATEGORIA — o "pai".
+ *
+ * Ate 25/09/2026 ele era uma pilula cinza de capsula total, exatamente a
+ * mesma silhueta do item de menu logo abaixo: mesma altura, mesmo raio, mesmo
+ * peso. Nada na forma dizia quem era pai e quem era filho, e com duas ou tres
+ * categorias abertas o menu virava uma coluna de dezoito capsulas coloridas.
+ *
+ * A separacao agora vem de onde o iOS a tira: o cabecalho e TEXTO pequeno em
+ * caixa alta, discreto, sem preenchimento; o conteudo e que ganha caixa. E o
+ * mesmo contraste de "Ajustes" do iPhone, onde o titulo da secao flutua sobre
+ * a lista agrupada. */
 .app-sidebar-section-title {
-  /* Cabecalho da categoria como pill cinza, capsule total. */
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 8px;
   width: calc(100% - 16px);
-  margin: 14px 8px 6px;
-  padding: 9px 16px;
-  font-size: 12px;
+  margin: 12px 8px 2px;
+  padding: 7px 10px 7px 9px;
+  font-size: 11px;
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.6px;
-  /* Segue o tema do sistema. Preto fixo aqui sumia no escuro: a categoria
-     fechada virava uma pilula com o icone e nenhum texto. */
-  color: var(--color-text-primary);
-  background: rgba(120,120,128,0.12);
+  letter-spacing: 0.7px;
+  /* Secundaria de proposito: o titulo ORIENTA, o item e que se clica para
+     trabalhar. Preto cheio aqui competia com o nome da tela. */
+  color: var(--color-text-secondary);
+  background: transparent;
   border: 0;
   cursor: pointer;
   text-align: left;
   font-family: inherit;
   transition: background var(--transition-fast), color var(--transition-fast);
   user-select: none;
-  border-radius: 9999px;
+  border-radius: 10px;
+}
+.app-sidebar-section-titulo {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  flex: 1;
+  min-width: 0;
 }
 .app-sidebar-section-title:hover {
-  background: rgba(120,120,128,0.20);
+  background: rgba(120,120,128,0.12);
+  color: var(--color-text-primary);
 }
+/* Aberta: assume a cor da categoria e encosta na lista de baixo — os dois
+   cantos inferiores param de arredondar para o par ler como UMA peca. */
 .app-sidebar-section-title.open {
-  background: rgba(0,122,255,0.12);
-  color: var(--color-blue);
+  color: var(--secao-cor, var(--color-blue));
+  background: color-mix(in srgb, var(--secao-cor, #007AFF) 12%, transparent);
+  border-radius: 10px 10px 3px 3px;
 }
 .app-sidebar-section-title:focus-visible {
   outline: 2px solid var(--color-blue);
@@ -967,7 +988,7 @@ a:hover { color: var(--color-blue-hover); }
   font-weight: 700;
   transform: rotate(0deg);
   transition: transform var(--transition-fast);
-  opacity: 0.5;
+  opacity: 0.45;
 }
 .app-sidebar-section-icon {
   display: inline-flex;
@@ -976,14 +997,45 @@ a:hover { color: var(--color-blue-hover); }
   width: 18px;
   height: 18px;
   flex-shrink: 0;
+  color: var(--secao-cor, var(--color-blue));
 }
 .app-sidebar-section-title.open .app-sidebar-section-chevron {
   transform: rotate(90deg);
   opacity: 0.9;
 }
+/* O ponto da categoria que contem a tela aberta, visivel so quando ela esta
+   RECOLHIDA. Com acordeao exclusivo, abrir outra categoria esconde o item
+   ativo; sem esta marca a pessoa perde a referencia de onde esta. */
+.app-sidebar-section-marca {
+  width: 6px;
+  height: 6px;
+  border-radius: 3px;
+  flex-shrink: 0;
+  background: transparent;
+}
+.app-sidebar-section-title.com-ativa.collapsed .app-sidebar-section-marca {
+  background: var(--secao-cor, var(--color-blue));
+}
+
+/* A LISTA AGRUPADA DOS FILHOS — o "submenu".
+ *
+ * Tres sinais somados, e nenhum deles e cor de fundo por item:
+ *   1. RECUO a esquerda, que e o sinal universal de subordinacao;
+ *   2. uma CAIXA propria, que diz onde a categoria comeca e onde termina;
+ *   3. um TRILHO na cor da categoria, ligando os filhos ao pai.
+ * Era a cor por item que fazia o menu parecer confuso: quatro pasteis
+ * diferentes empilhados tem o mesmo peso visual, entao nenhum se destaca e a
+ * lista inteira vira ruido. */
 .app-sidebar-section-items {
   display: flex;
   flex-direction: column;
+}
+.app-sidebar-section-items.aninhado {
+  margin: 0 8px 6px 22px;
+  padding: 4px;
+  background: rgba(120,120,128,0.08);
+  border-left: 2px solid color-mix(in srgb, var(--secao-cor, #007AFF) 50%, transparent);
+  border-radius: 4px 12px 12px 4px;
 }
 
 /* ============================================
@@ -1019,6 +1071,16 @@ a:hover { color: var(--color-blue-hover); }
   margin: 8px 12px;
   background: var(--color-separator, rgba(0,0,0,0.08));
 }
+/* Sem titulo de categoria na barra estreita, nao ha pai visivel — entao a
+   caixa recuada dos filhos nao teria a que se referir, e so comeria os 72px
+   de largura. A separacao ali e feita pelo divisor. */
+.app-sidebar.compact .app-sidebar-section-items.aninhado {
+  margin: 0;
+  padding: 0;
+  background: none;
+  border-left: 0;
+  border-radius: 0;
+}
 /* Items: so o icone, centralizado. Label oculta (tooltip cobre via title). */
 .app-sidebar.compact .app-sidebar-item {
   justify-content: center;
@@ -1051,6 +1113,16 @@ a:hover { color: var(--color-blue-hover); }
   .app-sidebar.compact .app-sidebar-section-divider {
     display: none;
   }
+  /* Aqui o titulo da categoria VOLTA a aparecer (regra acima), entao a caixa
+     dos filhos tem de voltar junto: pai visivel sem a caixa deixaria o
+     submenu solto de novo, que e o defeito que ela existe para evitar. */
+  .app-sidebar.compact .app-sidebar-section-items.aninhado {
+    margin: 0 8px 6px 22px;
+    padding: 4px;
+    background: rgba(120,120,128,0.08);
+    border-left: 2px solid color-mix(in srgb, var(--secao-cor, #007AFF) 50%, transparent);
+    border-radius: 4px 12px 12px 4px;
+  }
   .app-sidebar.compact .app-sidebar-item {
     justify-content: flex-start;
     padding: 8px 12px;
@@ -1065,9 +1137,12 @@ a:hover { color: var(--color-blue-hover); }
 }
 
 .app-sidebar-item {
-  /* Pill colorida iPhone-style. Cor vem do --item-color injetada inline.
-     Inativa: tint da cor (10% alpha) + texto na cor do tema.
-     Ativa: pill azul preenchido + texto branco.
+  /* Linha de menu. O FUNDO E TRANSPARENTE em repouso, de proposito.
+     Ate 25/09/2026 cada item vinha tingido com 10% da propria cor — e como
+     toda linha estava tingida, nenhuma se destacava: o "selecionado" perdia
+     para o conjunto, e quatro pasteis seguidos liam como confusao. Hoje a
+     cor mora no icone (um objeto pequeno, que identifica) e o fundo fica
+     reservado para dizer UMA coisa: onde voce esta.
 
      O texto acompanha o tema do sistema. Preto fixo funcionava no claro e
      desaparecia no escuro — o menu inteiro ficava so de icones coloridos,
@@ -1075,8 +1150,8 @@ a:hover { color: var(--color-blue-hover); }
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 7px 14px 7px 6px;
-  border-radius: 9999px;
+  padding: 7px 12px 7px 7px;
+  border-radius: 8px;
   color: var(--color-text-primary);
   font-size: 14px;
   font-weight: 500;
@@ -1084,32 +1159,50 @@ a:hover { color: var(--color-blue-hover); }
   cursor: pointer;
   transition: background var(--transition-fast), color var(--transition-fast);
   text-decoration: none;
-  margin: 2px 8px;
-  background: color-mix(in srgb, var(--item-color, #007AFF) 10%, transparent);
+  margin: 1px 8px;
+  background: transparent;
+}
+/* Dentro da lista agrupada o item ja esta recuado pela caixa: margem lateral
+   zera, e o texto encolhe meio ponto para o filho nunca pesar mais que o pai. */
+.app-sidebar-section-items.aninhado .app-sidebar-item {
+  margin: 1px 0;
+  font-size: 13.5px;
 }
 
 .app-sidebar-item:hover {
-  background: color-mix(in srgb, var(--item-color, #007AFF) 22%, transparent);
+  background: color-mix(in srgb, var(--item-color, #007AFF) 14%, transparent);
 }
 
 .app-sidebar-item.active {
+  /* Capsula cheia: e a UNICA linha preenchida da barra inteira. */
   background: var(--color-blue);
   color: white;
   font-weight: 600;
+  border-radius: 9999px;
 }
 
 .app-sidebar-item.active .app-sidebar-item-icon {
   /* Ativo: icone perde cor pra ficar branco sobre azul, mantendo o pill limpo. */
-  background: rgba(255,255,255,0.22) !important;
-  color: white !important;
-  box-shadow: none !important;
+  background: rgba(255,255,255,0.22);
+  color: white;
+  box-shadow: none;
 }
 
 .app-sidebar-item-icon {
-  width: 20px;
-  text-align: center;
-  font-size: 16px;
-  opacity: 0.85;
+  /* Quadrado arredondado (squircle), como o icone de app do iOS — silhueta
+     diferente do circulo, que aqui ficou reservado para outra coisa. */
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: var(--item-color, var(--color-blue));
+  color: #fff;
+  font-weight: 700;
+  line-height: 1;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.20);
 }
 
 .app-sidebar-footer {
@@ -2486,10 +2579,17 @@ body.tem-atalho-rolagem .app-content {
     font-size: 15px;
     min-height: 44px;
   }
+  /* O item aninhado e mais discreto no desktop (13.5px), e essa regra vence
+     a de cima por especificidade. No celular isso deixaria o SUBMENU — que e
+     quase tudo que o tecnico toca — abaixo do tamanho de leitura confortavel,
+     entao aqui ele volta ao mesmo corpo do item de raiz. */
+  .app-sidebar-section-items.aninhado .app-sidebar-item {
+    font-size: 15px;
+  }
   .app-sidebar-section-title {
-    padding: 12px 18px;
+    padding: 12px 14px 12px 12px;
     min-height: 44px;
-    font-size: 13px;
+    font-size: 12px;
   }
 
   /* Botoes em geral: respeito ao 44pt minimo */
