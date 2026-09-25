@@ -65,6 +65,7 @@ conferido em 18/09/2026 — nao verificavel no codigo; contagens envelhecem):
 | 63 | EMPRESA TESTE TECNICO LTDA | producao | 2 clientes, 2 veiculos, 2 OS, 3 leads, 3 planos (montado em 23/09) |
 | 64 | ROTEIRO TESTE RASTREAMENTO LTDA | producao | do roteiro de usabilidade (24/09) |
 | 65 | **DRIVE RASTREAMENTO** | producao | vazia — a primeira com DOMINIO PROPRIO (`rastor.driverastreamento.com.br`), modo manual |
+| 66 | **TESTE GERAL** | producao | a empresa de TESTE COMPLETA (25/09): seis logins, um por perfil, e dado para cada um exercitar. Modo manual, regua DESLIGADA |
 
 A **63 e a empresa onde o CELULAR e exercitado** (criada 22/09/2026,
 `ambiente: producao` — entao os scripts de simulacao a RECUSAM, de proposito).

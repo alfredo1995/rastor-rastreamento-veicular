@@ -5,7 +5,22 @@
 > `grep`, nunca inteiro. **Mantenha este arquivo CURTO (< 100 linhas):** ao fim
 > de uma sessao, atualize as secoes abaixo no lugar em vez de acrescentar diario.
 
-Atualizado em: 24/09/2026
+Atualizado em: 25/09/2026
+
+## O que mudou em 25/09
+
+- **Empresa 66 (TESTE GERAL) e a base de teste COMPLETA**, criada pelo cadastro
+  de verdade com `scripts/criar-empresa-teste-geral.mjs` (idempotente: rodar de
+  novo nao duplica nada). Ela existe porque a 63 provou que login que funciona e
+  tela VAZIA parecem a mesma coisa na agenda: la o financeiro e o suporte
+  entravam em telas sem nenhum registro. Aqui cada um dos seis perfis tem dado
+  proprio — 3 clientes, 4 placas montadas, 3 OS do tecnico, 4 leads, 3 planos,
+  3 faturas (uma vencida), 3 despesas, 2 tickets.
+- **A regua dessa empresa foi DESLIGADA antes de existir a primeira fatura**, e
+  a ordem importa: empresa nova nasce com regua LIGADA desde 18/09
+  (`padroes-da-empresa.ts`) e `regua-cobranca` roda 09:00 em producao. O script
+  se recusa a faturar se sobrar alguma regua ativa. Zero integracoes na 66,
+  entao nada alcanca ninguem de fora.
 
 ## Onde as coisas estao
 
