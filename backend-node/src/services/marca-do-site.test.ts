@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   normalizarSite, iconesDeclarados, logosDeclarados, buscarMarcaDoSite, marcaDeUmaImagem,
 } from './marca-do-site.js'
+import { _validarDestino } from './destino-permitido.js'
 
 /**
  * O QUE SE ESCOLHE DO SITE, E O QUE NAO SE BUSCA DE JEITO NENHUM.
@@ -134,8 +135,16 @@ describe('para onde a busca NAO vai', () => {
    * e o endereco de metadados da nuvem devolve credencial sem pedir senha.
    */
   it('recusa endereco da rede interna', async () => {
+    // Testa a REGRA (`_validarDestino`), e nao `buscarMarcaDoSite`: a suite
+    // roda com `HTTP_PERMITIR_REDE_INTERNA` ligado (vitest.config.ts) para os
+    // testes de rastreamento falarem com servidor local, e essa chave DESLIGA
+    // o guard. Passando por `buscarMarcaDoSite` o teste so "passava" onde nao
+    // havia rota para esses IPs; no CI (runner em nuvem) o 169.254.169.254
+    // RESPONDE e a busca resolvia. `_validarDestino` e exportado justamente
+    // para verificar a regra sem a chave que a liga/desliga — mesmo padrao de
+    // `destino-permitido.test.ts`.
     for (const alvo of ['http://127.0.0.1:3000/', 'http://169.254.169.254/latest/meta-data/']) {
-      await expect(buscarMarcaDoSite(alvo), `aceitou ${alvo}`).rejects.toThrow()
+      await expect(_validarDestino(alvo), `aceitou ${alvo}`).rejects.toThrow()
     }
   })
 
