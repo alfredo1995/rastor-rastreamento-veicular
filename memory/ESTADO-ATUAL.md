@@ -26,6 +26,14 @@ Atualizado em: 25/09/2026
   2. **A leitura e AO VIVO na plataforma, nao de `last_positions`** — aquela
      tabela e alimentada pelo `sync-posicoes` a cada 2 min e a empresa pode ter
      o job desligado; perguntar a ela mediria o job, nao o aparelho.
+  O VERDE NAO FOI VISTO CONTRA PLATAFORMA REAL, e nao por falta de codigo:
+  medido em 25/09, NENHUMA das sete empresas tem placa com `id_traccar`, e
+  `last_positions` esta zerada. A chamada ao vivo FUNCIONA — a credencial da
+  empresa 2 respondeu HTTP 200 com **418 aparelhos na plataforma** —, e do
+  lado do RASTOR a empresa 2 tem ZERO veiculos. Ou seja: o dado existe la e
+  nao veio para ca, porque `sync-cadastros` segue desligado (o unico job que
+  escreve por cima do cadastro). Enquanto isso, o teste responde `sem_vinculo`
+  para qualquer placa dessa empresa — que e a resposta CERTA.
   3. **Nao virou linha de check-list, e nao podia**: `salvarChecklist` faz
      `deleteMany` da passagem inteira antes de regravar, entao a resposta
      sumiria no proximo "Salvar" sem erro nenhum. Foi para colunas proprias em
