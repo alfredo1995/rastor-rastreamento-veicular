@@ -333,7 +333,12 @@ Desde entao entraram `POST /api/bot/webhook/:tenantId`,
 `POST /api/cobrancas/gateway/webhook`, `POST /api/service-orders/:id/reabrir` e
 `POST /api/contracts/:id/enviar` (WhatsApp + e-mail do cadastro num botao so;
 `/send-whatsapp` continua de pe para a tela antiga — ver
-`modules/contracts/entrega-do-contrato.ts`).
+`modules/contracts/entrega-do-contrato.ts`) e
+`POST /api/service-orders/:id/transmissao` (o rastreador esta falando? Responde
+**200 mesmo quando nao esta**: aparelho mudo e medicao bem-sucedida, nao erro
+da chamada. O veredito vem em `status`/`transmitindo`, e `transmitindo` e
+`null` — nunca `false` — quando nao deu para medir. Ver
+`modules/service-orders/transmissao.ts`).
 
 ### Publicas (sem login)
 | Metodo | URI | Autenticacao |

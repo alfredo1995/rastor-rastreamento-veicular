@@ -335,7 +335,135 @@ function Checklist({ id, aoMudar, avisar }) {
         style={{ marginTop: 14 }} disabled={salvando} onClick={salvar}>
         {salvando ? 'Salvando...' : `Salvar check-list ${momento === 'depois' ? 'DEPOIS' : 'ANTES'}`}
       </button>
+
+      <TesteDeTransmissao id={id} aoMudar={aoMudar} />
     </Bloco>
+  )
+}
+
+// ============================================================
+// O RASTREADOR ESTÁ TRANSMITINDO?
+// ============================================================
+
+/**
+ * Como cada resultado é pintado.
+ *
+ * ─── Três cores, e não duas ──────────────────────────────────────────
+ *
+ * Vermelho é reprovação MEDIDA: o aparelho está na plataforma e está calado.
+ * Âmbar é "não deu para medir" — a empresa é manual, a placa não tem par lá,
+ * a plataforma não respondeu. Pintar isso de vermelho mandaria o técnico
+ * desmontar o painel do carro por causa de um servidor fora do ar; pintar de
+ * verde encerraria a instalação de um aparelho mudo. As duas cores erradas
+ * custam caro, em direções opostas.
+ *
+ * É a mesma separação que o backend faz em `transmissao.ts`, onde
+ * `transmitindo` é `true | false | null` — aqui ela só ganha cor.
+ */
+const CORES_DA_TRANSMISSAO = {
+  transmitindo:            { cor: '#34C759', rotulo: 'Transmitindo' },
+  sem_posicao:             { cor: '#FF3B30', rotulo: 'Sem posição' },
+  posicao_antiga:          { cor: '#FF3B30', rotulo: 'Posição antiga' },
+  sem_montagem:            { cor: '#FF9500', rotulo: 'Falta montar' },
+  sem_veiculo:             { cor: '#FF9500', rotulo: 'Sem placa' },
+  sem_vinculo:             { cor: '#FF9500', rotulo: 'Sem par na plataforma' },
+  sem_plataforma:          { cor: '#8E8E93', rotulo: 'Modo manual' },
+  plataforma_indisponivel: { cor: '#FF9500', rotulo: 'Plataforma fora do ar' },
+}
+
+/**
+ * O único item do check-list que a MÁQUINA responde.
+ *
+ * Os outros 21 são o técnico olhando para o farol e para a seta; este é a
+ * plataforma de rastreamento dizendo se o aparelho recém-instalado falou. Por
+ * isso ele fica no fim do bloco, e não no meio da lista: só faz sentido
+ * DEPOIS que o conjunto foi montado, e perguntar antes disso responde sempre
+ * "falta montar".
+ */
+function TesteDeTransmissao({ id, aoMudar }) {
+  const [resultado, setResultado] = useState(null)
+  const [conferindo, setConferindo] = useState(false)
+
+  // O último resultado gravado volta do detalhe da OS: quem reabre a ordem
+  // precisa ver o que já foi medido, e não um quadro em branco que convida a
+  // gastar outra chamada na plataforma.
+  useEffect(() => {
+    let vivo = true
+    api.get(`/service-orders/${id}`).then(({ data }) => {
+      const o = data?.data
+      if (!vivo || !o?.transmissao_status) return
+      setResultado({
+        status: o.transmissao_status,
+        mensagem: o.transmissao_detalhe,
+        medido_em: o.transmissao_em,
+      })
+    }).catch(() => { /* o bloco continua útil sem o histórico */ })
+    return () => { vivo = false }
+  }, [id])
+
+  async function conferir() {
+    setConferindo(true)
+    try {
+      const { data } = await api.post(`/service-orders/${id}/transmissao`)
+      setResultado(data?.data ?? null)
+      aoMudar?.()
+    } catch (e) {
+      // A rota responde 200 mesmo com o rastreador mudo — cair aqui é a rede
+      // do celular ou a sessão, e NÃO um veredito sobre o equipamento. Dizer
+      // "não transmite" neste ponto seria inventar uma medição que não houve.
+      setResultado({
+        status: 'plataforma_indisponivel',
+        mensagem: e.response?.data?.message
+          ?? 'Não foi possível conferir agora. Isto não diz nada sobre o rastreador — tente de novo.',
+        medido_em: new Date().toISOString(),
+      })
+    } finally { setConferindo(false) }
+  }
+
+  const visual = CORES_DA_TRANSMISSAO[resultado?.status] ?? null
+
+  return (
+    <div style={{
+      marginTop: 18, paddingTop: 14, borderTop: '1px solid var(--color-separator)',
+    }}>
+      <div style={{
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+        gap: 12, flexWrap: 'wrap',
+      }}>
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontSize: 14, fontWeight: 600 }}>O rastreador está transmitindo?</div>
+          <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginTop: 2 }}>
+            Confira depois de montar o conjunto, antes de sair do local.
+          </div>
+        </div>
+        <button type="button" className="ios-btn ios-btn-secondary"
+          style={{ padding: '7px 14px', fontSize: 13, flexShrink: 0 }}
+          disabled={conferindo} onClick={conferir}>
+          {conferindo ? 'Consultando...' : 'Conferir agora'}
+        </button>
+      </div>
+
+      {visual && (
+        <div style={{
+          marginTop: 12, padding: '10px 12px', borderRadius: 10,
+          border: `1px solid ${visual.cor}`,
+          background: `color-mix(in srgb, ${visual.cor} 10%, transparent)`,
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <span style={{
+              width: 10, height: 10, borderRadius: 5, background: visual.cor, flexShrink: 0,
+            }} />
+            <strong style={{ fontSize: 13, color: visual.cor }}>{visual.rotulo}</strong>
+            {resultado.medido_em && (
+              <span style={{ fontSize: 11, color: 'var(--color-text-secondary)', marginLeft: 'auto' }}>
+                {new Date(resultado.medido_em).toLocaleString('pt-BR')}
+              </span>
+            )}
+          </div>
+          <div style={{ fontSize: 13, marginTop: 6, lineHeight: 1.45 }}>{resultado.mensagem}</div>
+        </div>
+      )}
+    </div>
   )
 }
 

@@ -20,7 +20,7 @@
 | | |
 |---|---|
 | Tabelas | **81** |
-| Colunas | **1078** |
+| Colunas | **1081** |
 | Tabelas com o "por quê" escrito no schema | 21 |
 | Tabelas com dado pessoal | 22 |
 | Tabelas que guardam credencial | 8 |
@@ -101,7 +101,7 @@ para fora.
 | [`service_order_checklists`](#service-order-checklists) | — | 9 | — |
 | [`service_order_items`](#service-order-items) | — | 7 | 🟡 financeiro |
 | [`service_order_photos`](#service-order-photos) | — | 10 | 🟠 pessoal |
-| [`service_orders`](#service-orders) | — | 28 | 🟠 pessoal 🟡 financeiro |
+| [`service_orders`](#service-orders) | — | 31 | 🟠 pessoal 🟡 financeiro |
 | [`sms_queue`](#sms-queue) | — | 16 | 🟠 pessoal |
 | [`subscriptions`](#subscriptions) | — | 13 | 🟡 financeiro |
 | [`support_messages`](#support-messages) | — | 7 | 🟠 pessoal |
@@ -1725,6 +1725,9 @@ para fora.
 | `assinatura_longitude` | Decimal (Decimal(10, 7)) | sim | — | — |
 | `assinatura_precisao_m` | Int | sim | — | — |
 | `checklist_forma` | String (VarChar(10)) | sim | — | — |
+| `transmissao_status` | String (VarChar(30)) | sim | — | O rastreador estava falando quando o tecnico foi embora?  Guarda o que se SABIA no fim da instalacao, e nao o estado de agora — medir de novo uma semana depois responde outra pergunta (o aparelho pode ter emudecido, ou ter sido arrancado num furto). Ver `modules/service-orders/transmissao.ts`.  Sao tres colunas e nao um booleano porque "nao transmite" e "nao sei" nao podem ter a mesma cara: o status diz QUAL elo faltou (`sem_montagem`, `sem_plataforma`, `sem_vinculo`, `plataforma_indisponivel`, `sem_posicao`, `posicao_antiga`, `transmitindo`) e o detalhe traz a frase medida, com a idade da ultima posicao. Nulo = ninguem rodou o teste; nao se deduz reprovacao dele. |
+| `transmissao_detalhe` | String (VarChar(255)) | sim | — | — |
+| `transmissao_em` | DateTime | sim | — | — |
 | `descricao_problema` | String (Text) | sim | — | — |
 | `observacoes` | String (Text) | sim | — | — |
 | `status` | String (VarChar(50)) | não | — | — |

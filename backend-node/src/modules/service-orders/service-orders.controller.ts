@@ -252,6 +252,21 @@ export const saveChecklist: RequestHandler = async (req, res, next) => {
   } catch (e) { next(e) }
 }
 
+/**
+ * Responde 200 mesmo quando o rastreador nao esta falando.
+ *
+ * "O aparelho esta mudo" e uma MEDICAO bem-sucedida, nao um erro da chamada.
+ * Devolver 4xx faria o axios da tela cair no `catch`, e o tecnico veria um
+ * aviso generico de falha em vez do diagnostico — que e justamente o unico
+ * valor desta rota. O veredito vem no corpo, em `status` e `transmitindo`.
+ */
+export const conferirTransmissao: RequestHandler = async (req, res, next) => {
+  try {
+    const r = await svc.conferirTransmissao(Number(req.params.id), tid(req))
+    success(res, r, r.mensagem)
+  } catch (e) { next(e) }
+}
+
 export const addPhoto: RequestHandler = async (req, res, next) => {
   try {
     const file = (req as unknown as { file?: { mimetype: string; buffer: Buffer } }).file

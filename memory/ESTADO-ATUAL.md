@@ -9,6 +9,29 @@ Atualizado em: 25/09/2026
 
 ## O que mudou em 25/09
 
+- **A instalacao passou a conferir se o rastreador TRANSMITE**
+  (`modules/service-orders/transmissao.ts`, `POST /service-orders/:id/transmissao`,
+  botao no fim do bloco de check-list). O check-list provava o estado do
+  VEICULO — farol, seta, buzina — e nao tinha uma linha sobre o equipamento
+  que a instalacao existe para instalar: quem descobria que o aparelho nunca
+  reportou era o cliente, dias depois, com a OS concluida, a placa ativada e a
+  fatura emitida. Tres coisas que nao sao obvias e economizam horas:
+  1. **O resultado tem SETE estados, e cinco significam "nao deu para medir"**
+     (`sem_montagem`, `sem_plataforma`, `sem_vinculo`,
+     `plataforma_indisponivel`, mais `sem_veiculo`). `transmitindo` e
+     `true|false|null`, nunca `false` por falta de dado — um vermelho por
+     plataforma fora do ar manda o tecnico desmontar o painel do carro por
+     nada. A tela usa TRES cores pela mesma razao (vermelho = medido, ambar =
+     nao medido). Ha teste que replanta o defeito e prova que reprova.
+  2. **A leitura e AO VIVO na plataforma, nao de `last_positions`** — aquela
+     tabela e alimentada pelo `sync-posicoes` a cada 2 min e a empresa pode ter
+     o job desligado; perguntar a ela mediria o job, nao o aparelho.
+  3. **Nao virou linha de check-list, e nao podia**: `salvarChecklist` faz
+     `deleteMany` da passagem inteira antes de regravar, entao a resposta
+     sumiria no proximo "Salvar" sem erro nenhum. Foi para colunas proprias em
+     `service_orders` (`transmissao_status/detalhe/em`, delta de 25/09 nos dois
+     dialetos). OS encerrada MEDE mas nao regrava: o que a coluna guarda e o
+     que se sabia quando o tecnico foi embora.
 - **O MENU LATERAL foi redesenhado** (`c3da065`, no ar). Pai e filho tinham a
   MESMA silhueta — pilula de capsula total, mesma altura, mesmo raio, sem
   recuo — e toda linha vinha tingida com 10% da propria cor, entao nenhuma se

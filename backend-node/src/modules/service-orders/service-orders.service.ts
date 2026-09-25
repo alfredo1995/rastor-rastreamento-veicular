@@ -17,6 +17,7 @@ import {
   type RespostaGravada,
 } from './checklist.catalogo.js'
 import { ativarPelaConclusaoDaOs } from './ativacao-comercial.js'
+import { medirTransmissao } from './transmissao.js'
 import { exigeMontagem } from './tipo-de-servico.catalogo.js'
 import { type Geolocalizacao } from './geolocalizacao.js'
 import {
@@ -1012,6 +1013,59 @@ export async function salvarChecklist(
       orderBy: { id: 'asc' },
     })
   })
+}
+
+// ============================================================
+// TESTE DE TRANSMISSAO
+// ============================================================
+
+/**
+ * Pergunta a plataforma se o rastreador montado nesta placa esta falando, e
+ * grava a resposta na ordem.
+ *
+ * A medicao inteira vive em `transmissao.ts`, inclusive a razao de o
+ * resultado ter sete estados em vez de um booleano. Aqui fica so a decisao de
+ * GRAVAR — que tem uma regra propria:
+ *
+ * ─── Ordem encerrada mede, mas nao regrava ───────────────────────────
+ *
+ * O que a coluna guarda e "o que se sabia quando o tecnico foi embora". Uma
+ * conferencia feita uma semana depois responde outra pergunta: o aparelho
+ * pode ter emudecido no caminho, ou ter sido arrancado num furto, e nenhuma
+ * das duas coisas diz nada sobre a instalacao. Deixar a medicao nova
+ * sobrescrever a antiga apagaria a unica prova de como a instalacao foi
+ * entregue — e apagaria justamente no caso em que alguem foi conferir porque
+ * havia reclamacao.
+ *
+ * Entao: enquanto a OS esta aberta, medir grava. Depois de encerrada, medir
+ * responde e nao toca no registro. Diferente do check-list, que simplesmente
+ * RECUSA alteracao (`exigirOrdemAberta`), porque la a escrita e o unico
+ * efeito e aqui a leitura tem valor sozinha.
+ */
+export async function conferirTransmissao(id: number, tenantId: number) {
+  const ordem = await findOrFail(id, tenantId)
+  const medida = await medirTransmissao({
+    id: ordem.id,
+    tenant_id: ordem.tenant_id,
+    vehicle_id: ordem.vehicle_id,
+  })
+
+  const encerrada = ordem.status === 'concluida' || ordem.status === 'cancelada'
+  if (!encerrada) {
+    await prisma.service_orders.update({
+      where: { id: BigInt(id) },
+      data: {
+        transmissao_status: medida.status,
+        // A frase medida cabe em 255; cortar aqui evita que uma mensagem de
+        // erro longa da plataforma derrube a gravacao inteira.
+        transmissao_detalhe: medida.mensagem.slice(0, 255),
+        transmissao_em: medida.medido_em,
+        updated_at: new Date(),
+      } as Prisma.service_ordersUncheckedUpdateInput,
+    })
+  }
+
+  return { ...medida, registrado: !encerrada }
 }
 
 // ============================================================

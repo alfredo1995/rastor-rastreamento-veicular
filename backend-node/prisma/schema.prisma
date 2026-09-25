@@ -891,6 +891,12 @@ model service_orders {
   assinatura_longitude Decimal? @db.Decimal(10, 7)
   assinatura_precisao_m Int?
   checklist_forma      String?   @db.VarChar(10)
+  /// O rastreador estava falando quando o tecnico foi embora? Ver o mesmo
+  /// campo no `schema.postgres.prisma` (banco de producao) para o porque de
+  /// serem tres colunas e nao um booleano.
+  transmissao_status   String?   @db.VarChar(30)
+  transmissao_detalhe  String?   @db.VarChar(255)
+  transmissao_em       DateTime?
   descricao_problema   String?   @db.Text
   observacoes          String?   @db.Text
   status               String    @db.VarChar(50)

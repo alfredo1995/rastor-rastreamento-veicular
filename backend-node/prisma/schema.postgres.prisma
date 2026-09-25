@@ -921,6 +921,22 @@ model service_orders {
   assinatura_longitude Decimal? @db.Decimal(10, 7)
   assinatura_precisao_m Int?
   checklist_forma      String?   @db.VarChar(10)
+  /// O rastreador estava falando quando o tecnico foi embora?
+  ///
+  /// Guarda o que se SABIA no fim da instalacao, e nao o estado de agora —
+  /// medir de novo uma semana depois responde outra pergunta (o aparelho pode
+  /// ter emudecido, ou ter sido arrancado num furto). Ver
+  /// `modules/service-orders/transmissao.ts`.
+  ///
+  /// Sao tres colunas e nao um booleano porque "nao transmite" e "nao sei" nao
+  /// podem ter a mesma cara: o status diz QUAL elo faltou (`sem_montagem`,
+  /// `sem_plataforma`, `sem_vinculo`, `plataforma_indisponivel`, `sem_posicao`,
+  /// `posicao_antiga`, `transmitindo`) e o detalhe traz a frase medida, com a
+  /// idade da ultima posicao. Nulo = ninguem rodou o teste; nao se deduz
+  /// reprovacao dele.
+  transmissao_status   String?   @db.VarChar(30)
+  transmissao_detalhe  String?   @db.VarChar(255)
+  transmissao_em       DateTime?
   descricao_problema   String?   @db.Text
   observacoes          String?   @db.Text
   status               String    @db.VarChar(50)

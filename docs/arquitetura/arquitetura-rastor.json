@@ -3083,6 +3083,11 @@
           },
           {
             "metodo": "POST",
+            "caminho": "/api/service-orders/:id/transmissao",
+            "acesso": "profiles:[admin,supervisor,instalador]"
+          },
+          {
+            "metodo": "POST",
             "caminho": "/api/service-orders/:id/photos",
             "acesso": "profiles:[admin,supervisor,instalador]"
           },

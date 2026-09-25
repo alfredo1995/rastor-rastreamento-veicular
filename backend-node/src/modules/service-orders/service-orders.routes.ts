@@ -49,6 +49,13 @@ serviceOrdersRouter.delete('/service-orders/:id/items', supervisorAdmin, ctrl.re
 serviceOrdersRouter.get('/service-orders/:id/checklist-modelo', broad, ctrl.checklistModelo)
 serviceOrdersRouter.post('/service-orders/:id/checklist', broad, ctrl.saveChecklist)
 
+// "O rastreador esta transmitindo?" — a pergunta que a instalacao fechava sem
+// responder. POST, e nao GET: a chamada sai para a plataforma de rastreamento
+// e GRAVA o resultado na ordem (`transmissao_status`), entao nao e a leitura
+// repetivel e sem efeito que um GET promete. `broad` inclui o INSTALADOR de
+// proposito: quem precisa da resposta e quem esta ao lado do carro.
+serviceOrdersRouter.post('/service-orders/:id/transmissao', broad, ctrl.conferirTransmissao)
+
 // Fotos e assinatura sao MULTIPART. O `uploadDeImagem` le o arquivo do campo
 // `file` para a memoria; ver service-orders.anexos.ts para os limites e para o
 // motivo de o download passar pela API em vez do nginx.

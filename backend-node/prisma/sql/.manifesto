@@ -58,6 +58,8 @@
 2026-09-24-assinatura-desenhada-postgres.sql
 2026-09-24-icone-da-empresa-mariadb.sql
 2026-09-24-icone-da-empresa-postgres.sql
+2026-09-25-teste-de-transmissao-mariadb.sql
+2026-09-25-teste-de-transmissao-postgres.sql
 antes-do-push/01-vehicles-sem-placa-deixa-de-ser-gerada.sql
 antes-do-push/02-precos-unico-de-referencia.sql
 antes-do-push/03-plan-vehicle-uma-placa-um-plano.sql
