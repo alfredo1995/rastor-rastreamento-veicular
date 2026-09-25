@@ -22,27 +22,44 @@ type: reference
 
 ## Todos os usuários — PRODUÇÃO (painel.rastor.com.br)
 
-Censo conferido no banco em 09/09/2026. **As senhas NÃO estão aqui, por
-princípio** — a coluna diz apenas onde obtê-las.
+Censo conferido no banco em **25/09/2026** — 14 contas. **As senhas NÃO estão
+aqui, por princípio** — a coluna diz apenas onde obtê-las.
 
-| id | e-mail | perfil | empresa | 2FA | senha |
-|---|---|---|---|---|---|
-| 1  | super@rastor.com.br | super_admin | plataforma | não | **redefinida em 16/09/2026** — está com o dono; não se escreve aqui |
-| 2  | admin@rastor.com.br | admin | 1 · RASTOR Demo | não | trocada — idem |
-| 3  | apollopneus.2@hotmail.com | admin | 2 · APOLLOSAT | não | do dono (empresa real) |
-| 5  | admin@rastreiasul.com.br | admin | 3 · Rastreia Sul | não | `Teste@2026` (empresa fictícia) |
-| 6  | admin@guardiaorastreamento.com.br | admin | 4 · Guardião | não | `Teste@2026` (fictícia) |
-| 7  | admin@frotasegura.com.br | admin | 5 · Frota Segura | não | `Teste@2026` (fictícia) |
-| 8  | tecnico8@frotasegura.com.br | instalador | 5 · Frota Segura | não | `Teste@2026` (fictícia) |
-| 20 | sela@rastor.com.br | admin | 61 · REST LTDA | não | do dono |
-| 21 | alfredoltda@gmail.com | admin | 62 · ALFREDO TESTER | **sim** | do dono (perdeu o 2FA → código de resgate) |
-| 22 | roteiro@teste.local | admin | 62 · ALFREDO TESTER | **sim** | do dono |
+| e-mail | perfil | empresa | senha |
+|---|---|---|---|
+| super@rastor.com.br | super_admin | plataforma | redefinida em 16/09/2026 — está com o dono |
+| admin@rastor.com.br | admin | 1 · RASTOR Demo | redefinida em 25/09 com o lote de teste |
+| apollopneus.2@hotmail.com | admin | 2 · APOLLOSAT | do dono (**empresa real** — não redefinir por iniciativa própria) |
+| sela@rastor.com.br | admin | 61 · REST LTDA | redefinida em 25/09 com o lote de teste |
+| admin.tecteste@rastor.com.br | admin | 63 · Teste Técnico | lote de teste de 25/09 |
+| financeiro.teste@rastor.com.br | financeiro | 63 | criada em 25/09 (lote de teste) |
+| supervisor.teste@rastor.com.br | supervisor | 63 | criada em 25/09 (lote de teste) |
+| vendedor.teste@rastor.com.br | vendedor | 63 | lote de teste de 25/09 |
+| tecnico.teste@rastor.com.br | instalador | 63 | lote de teste de 25/09 |
+| suporte.teste@rastor.com.br | suporte | 63 | criada em 25/09 (lote de teste) |
+| admin@roteiroteste.local | admin | 64 · Roteiro Teste | lote de teste de 25/09 |
+| vendedor@roteiroteste.local | vendedor | 64 | lote de teste de 25/09 |
+| instalador@roteiroteste.local | instalador | 64 | lote de teste de 25/09 |
+| admin@driverastreamento.com.br | admin | 65 · Drive Rastreamento | do cliente (**empresa real** — não redefinir) |
 
-- **As 3 senhas `Teste@2026`** ficam escritas de propósito: empresas fictícias,
-  feitas para descartar (ver `CLAUDE.md`).
-- **A empresa 62 é a de teste** (modo manual) — usar SEMPRE ela para exercícios,
-  nunca a 2/APOLLOSAT. Ver [[nunca-testar-com-cliente-real]]. Os dois usuários
-  dela têm 2FA: sem o celular do dono, não há login por senha.
+- **"Lote de teste de 25/09"** = onze contas com uma senha única, montadas para
+  a reunião de entrega. A senha foi entregue ao dono NO CHAT e não se escreve
+  aqui — ver [[entregar-credencial-do-que-eu-crio]]. A empresa **63 tem um login
+  por perfil**, os seis que existem dentro de um tenant, e o mapa de 403 medido
+  está em [[seis-perfis-de-teste-na-63]].
+- **Nenhuma conta do sistema tem 2FA ligado** (medido em 25/09/2026). O arquivo
+  afirmou por duas semanas que duas contas da empresa 62 tinham — a 62 foi
+  apagada em 18/09 e as contas com ela.
+- **A empresa de teste é a 63**, em modo manual — nunca a 2/APOLLOSAT nem a
+  65/Drive. Ver [[nunca-testar-com-cliente-real]].
+- **Sumiram no expurgo de 18/09/2026**, com as empresas 3, 4, 5 e 62:
+  `admin@rastreiasul.com.br`, `admin@guardiaorastreamento.com.br`,
+  `admin@frotasegura.com.br`, `tecnico8@frotasegura.com.br`,
+  `alfredoltda@gmail.com` e `roteiro@teste.local`. As senhas `Teste@2026` que
+  este arquivo documentava eram delas e não abrem mais nada.
+- **`instalador@rastor.com.br` / `Instalador@2025` NÃO EXISTE em produção**,
+  apesar de `memory/project_estado_v6_3.md` e `docs/04-BANCO-DE-DADOS.md` ainda
+  o prometerem. Vinha do delta `installer_user.sql`, que nunca rodou aqui.
 - **Quem esqueceu a senha:** o super_admin redefine pela tela de Usuários. Não
   há por que uma senha de produção viver neste arquivo.
 

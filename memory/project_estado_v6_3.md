@@ -6,6 +6,19 @@ type: project
 
 # RASTOR v6.3.0 — estado atual
 
+> **ISTO É UM RETRATO DE 10/05/2026, NÃO O ESTADO DE HOJE.** O título mente por
+> herança: quando foi escrito, era o estado atual. Duas coisas aqui mandam a
+> pessoa bater em porta fechada, conferidas contra o banco em 25/09/2026:
+>
+> - **O login `instalador@rastor.com.br / Instalador@2025` NÃO EXISTE** em
+>   produção, e nunca existiu neste servidor — vinha do delta `installer_user.sql`,
+>   que não foi aplicado aqui. Quem quiser entrar como instalador usa a conta de
+>   teste da empresa 63; ver [[reference_credenciais]].
+> - **O repositório não é mais `s5willianmax-design/rastor-v1`, nem a branch
+>   `master`.** Hoje é `alfredo1995/rastor-rastreamento-veicular`, branch `main`.
+>
+> O resto do arquivo vale como registro do que a v6.3.0 entregou.
+
 **Em produção:** https://painel.rastor.com.br
 **Repo:** github.com/s5willianmax-design/rastor-v1 (privado)
 **Branch:** master
