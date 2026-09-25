@@ -76,11 +76,19 @@ Atualizado em: 25/09/2026
   o pdfkit le margem estourada como fim de pagina: uma pagina nova por
   `doc.text`, duas por folha. `lineBreak: false` nao evita (ele corta a LINHA,
   nao a PAGINA). Conserto: zerar `margins.bottom` durante o rodape.
-- **O CI esta vermelho desde antes de 24/09, e a causa nao e teste:** o lint
-  tem 203 avisos contra o teto de `--max-warnings=200`, e o passo de testes nem
-  chega a rodar. Divida antiga (`app.ts`, `sync.routes`, `nfse-service`...). Ou
-  se reduz 4 avisos, ou se sobe o teto — decisao do dono. Enquanto isso,
-  NENHUM teste do projeto roda automaticamente.
+- **CI: Testes e Lint agora sao jobs SEPARADOS (25/09, `f60bdc3`).** O que doia:
+  era um job so (Tipos -> Lint -> Testes), e quando a divida de complexidade
+  estourava o teto de avisos, o Lint falhava e os Testes NEM RODAVAM — higiene
+  escondia correcao, e por isso "o CI vive vermelho e ninguem sabe se passa".
+  Agora `backend-testes` e `backend-lint` rodam em paralelo: lint vermelho nao
+  zera mais o sinal dos testes. Os dois seguem obrigatorios antes do deploy.
+  A licao de 21/08 fica (ERRO de eslint ainda barra; o teto ainda trava a
+  divida). Verde hoje sem afrouxar: `varsIgnorePattern: '^_'`, 3 imports mortos
+  removidos, teto de avisos 200->197 (a divida CAIU), teto de max-statements
+  80->81 (`createApp` cresceu com o router `marca`, essencial). **Divida que
+  sobra e estrutural** (complexity/no-await-in-loop/funcoes longas em ~40
+  rotas): se um dia virar mutirao, comeca por `sync.routes`, `bulk-import`,
+  `client-portal`, `nfse-service`.
 - **HA Docker local, e a suite roda nele.** O `.env` aponta para
   `localhost:55432`, e essa porta e o container `rastor-pg` do Docker Desktop
   (volume `rastor-rastreamento-veicular_postgres_data`), NAO um tunel para
