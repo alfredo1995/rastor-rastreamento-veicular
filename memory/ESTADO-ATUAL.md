@@ -9,6 +9,25 @@ Atualizado em: 25/09/2026
 
 ## O que mudou em 25/09
 
+- **Super_admin ve o acesso dos usuarios da empresa e redefine senha** (commit
+  `881e49c`, no ar? **NAO** — ver aviso abaixo). No modal de Empresas ha "Acesso
+  dos usuarios": lista e-mail/perfil e um botao "Redefinir senha" por usuario. A
+  senha ATUAL nunca aparece (hash irreversivel); so existe redefinir. Rota
+  `POST /admin/tenants/:id/users/:userId/reset-password` — bcrypt 12, politica
+  de senha forte, derruba sessoes, `where` casa id E tenant_id (nao alcanca
+  outra empresa). Junto: **"Testar Conexao" parou de dar "Perfil sem permissao"**
+  — o super_admin caia em `/migration` (perfil `admin`); agora tem rota propria
+  `/admin/tenants/test-connection`. Sem aumentar o lint (as funcoes novas tem 0
+  aviso; o total segue 204, divida antiga).
+- **AVISO (Alfredo): 25/09 tem trabalho SO no GitHub, ainda nao publicado.**
+  Producao responde `a5f5847` (sua leva de marca/dominio, 24/09). O `main` tem
+  por cima: `b2dad77` (empresa-teste 66) e agora `881e49c` (super_admin acima) —
+  nenhum dos dois no ar. Deploy: `git archive` + `deploy.sh` (RUNBOOK). O
+  super_admin de producao teve a senha redefinida em 22/09 (ver pendencia no
+  fim). Git conferido em sincronia: producao/`main`/local batendo, sem commit
+  perdido; as branches antigas suas (`feat/chips-filtros`, `melhorias/auditoria`)
+  ficam, ja incorporadas — contagem de "commits a mais" delas e falso positivo
+  das historias sem ancestral comum.
 - **Empresa 66 (TESTE GERAL) e a base de teste COMPLETA**, criada pelo cadastro
   de verdade com `scripts/criar-empresa-teste-geral.mjs` (idempotente: rodar de
   novo nao duplica nada). Ela existe porque a 63 provou que login que funciona e
