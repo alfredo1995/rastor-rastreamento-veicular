@@ -16,7 +16,6 @@ import {
 import { dadosDoCliente } from './sync.cliente.js'
 import { placaEmConflito, documentoJaUsado } from './conflito-de-identidade.js'
 import { dadosDaCerca, coordenadasEmJson } from './sync.geocerca.js'
-import { sincronizarModelos } from '../device-models/device-models.service.js'
 import { chaveDoModeloLocal } from '../device-models/device-models.catalogo.js'
 import { logger } from '../../utils/logger.js'
 import { gravarPosicoes } from './sync.posicao.js'

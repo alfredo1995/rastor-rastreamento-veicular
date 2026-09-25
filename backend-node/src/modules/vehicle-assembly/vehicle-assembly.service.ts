@@ -1,4 +1,3 @@
-import { Prisma } from '@prisma/client'
 import { prisma, sql, empty } from '../../config/database.js'
 import { errors } from '../../core/response.js'
 

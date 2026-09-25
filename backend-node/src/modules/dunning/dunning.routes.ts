@@ -14,7 +14,6 @@
 
 import { Router } from 'express'
 import { z } from 'zod'
-import { Prisma } from '@prisma/client'
 import { prisma, sql } from '../../config/database.js'
 import { requireAuth } from '../../middleware/auth.js'
 import { requireTenant } from '../../middleware/tenant.js'

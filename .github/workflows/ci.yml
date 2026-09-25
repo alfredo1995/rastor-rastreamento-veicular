@@ -33,8 +33,21 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  backend:
-    name: Backend (PostgreSQL)
+  # ─── TESTES e LINT sao jobs SEPARADOS, de proposito (25/09/2026) ──────
+  #
+  # Ate aqui eram um job so, na ordem Tipos -> Lint -> Testes. O Lint tem um
+  # TETO de avisos (`--max-warnings`); quando a divida de complexidade crescia
+  # e estourava o teto, o passo falhava e os Testes NEM RODAVAM — uma questao
+  # de HIGIENE (estilo/complexidade) escondia o sinal de CORRECAO (a suite).
+  # O time levava um X vermelho sem saber se o codigo funcionava.
+  #
+  # Agora o teste roda na propria raia, independente do lint. Os dois seguem
+  # OBRIGATORIOS antes do deploy — mas um lint vermelho nunca mais zera o sinal
+  # dos testes. A licao de 21/08 continua de pe: um ERRO de eslint (nao aviso)
+  # derruba o job de lint, e o teto impede a divida crescer. So deixaram de
+  # estar amarrados um no outro.
+  backend-testes:
+    name: Backend — testes (PostgreSQL)
     runs-on: ubuntu-latest
 
     # So PostgreSQL, por decisao do dono do sistema em 19/08/2026: e o banco de
@@ -128,11 +141,33 @@ jobs:
       - name: Tipos
         run: npx tsc --noEmit
 
+      - name: Testes
+        run: npm test
+
+  # Lint na PROPRIA raia: nao precisa de banco, seed nem Prisma gerado (a config
+  # do eslint nao e type-aware e `teto-de-complexidade.mjs` e analise estatica).
+  # Por isso e rapido e roda em paralelo aos testes, sem um bloquear o outro.
+  backend-lint:
+    name: Backend — lint
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend-node
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend-node/package-lock.json
+      - run: npm ci
+
       # `npm run lint` tem um TETO de avisos (`--max-warnings`), e nao apenas
       # "zero erros". A razao esta em 21/08/2026: um unico erro de eslint ficou
       # invisivel no meio de 210 avisos permanentes e derrubou este passo por
-      # TRES DIAS. Como o Lint vem antes do Testes, a suite inteira nao rodava —
-      # e o sinal disso era um X vermelho igual a qualquer outro.
+      # TRES DIAS. Enquanto Lint e Testes eram o mesmo job, a suite inteira nao
+      # rodava junto — hoje sao jobs separados (ver o topo), entao um lint
+      # vermelho aponta a divida sem esconder se o codigo passa.
       #
       # O teto e uma catraca: impede a divida CRESCER sem exigir mutirao para
       # zerar. Ao consertar avisos, baixe o numero em `backend-node/package.json`
@@ -155,9 +190,6 @@ jobs:
       # dois numeros juntos.
       - name: Lint
         run: npm run lint
-
-      - name: Testes
-        run: npm test
 
   frontend:
     name: Frontend

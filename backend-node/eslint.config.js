@@ -41,7 +41,13 @@ export default [
 
       // ── armadilhas reais, nao estilo ──
       'no-unused-vars': 'off',
-      '@typescript-eslint/no-unused-vars': ['warn', { argsIgnorePattern: '^_' }],
+      // `_` no inicio marca "existe de proposito, nao uso": vale para argumento
+      // (argsIgnorePattern) E para variavel. Sem `varsIgnorePattern`, o idioma
+      // que descarta campos sensiveis por destructuring — `const { senha: _s,
+      // ...rest } = user` — era acusado de "variavel nao usada", quando a
+      // variavel esta justamente TIRANDO o campo do `rest`. Apagar o `_s`
+      // vazaria o campo; o aviso e que estava errado, nao o codigo.
+      '@typescript-eslint/no-unused-vars': ['warn', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
       eqeqeq: ['warn', 'smart'],
       'no-await-in-loop': 'warn',                 // costuma indicar N+1
       'require-atomic-updates': 'error',

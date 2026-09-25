@@ -37,7 +37,12 @@ import { execFileSync } from 'node:child_process'
 const TETO = {
   complexity: 40,             // sync.routes.ts > gravarDispositivo
   'max-lines-per-function': 255, // dashboard.service.ts > snapshot
-  'max-statements': 80,       // app.ts > createApp
+  // app.ts > createApp. 80 -> 81 em 25/09: `createApp` e uma LISTA de registro
+  // de routers (`app.use(...)`), e cresce 1 statement por modulo novo — aqui,
+  // o router `marca` (feature de 24/09). E crescimento essencial, nao divida
+  // acidental. Se este numero virar tripwire a cada modulo, a saida real e
+  // montar os routers por um laco sobre uma lista, e nao subir o teto de novo.
+  'max-statements': 81,
 }
 
 /** De que jeito cada regra anuncia o numero na mensagem. */
