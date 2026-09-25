@@ -211,6 +211,16 @@ empresa com token e isolamento multi-tenant (29 correcoes). Detalhe em
   licoes: perder essa senha tranca a plataforma inteira, e conferir hash com
   `bcrypt.compare` separa senha errada de defeito em um minuto. Os limites de
   login ficam em `rate_limits` (IP: 5/5min; e-mail+IP: 10/15min).
+- **AVISO (Alfredo) — acessos em 25/09.** Auditoria pelos backups mostrou que
+  entre 24/09 e 25/09 tres hashes de senha mudaram: `super@` (resetado 2x —
+  22/09 pelo fix, e de novo em 25/09, provavelmente pelo painel novo de
+  redefinir senha) e **`admin@` (tenant 1) e `sela@` (tenant 61), reescritos por
+  um SCRIPT de empresa-teste** (carregam o hash de teste comum `51d8…`, o mesmo
+  dos usuarios `*.teste`/`*.geral`). O `super@` foi devolvido a senha conhecida
+  do dono a pedido dele; `admin@` e `sela@` ficaram com o hash de teste — se
+  algum login real depender deles, redefina por senha conhecida. Nenhuma senha
+  fica escrita aqui (regra do CLAUDE.md). Cuidado ao rodar `criar-empresa-*.mjs`
+  em PRODUCAO: eles tocam contas existentes.
 - **Decisoes de produto** da revisao de seguranca: instalador ve todas as OS;
   OS concluida editavel; financeiro cria regra de regua que bloqueia/cancela;
   cache de placa compartilhado entre empresas; vendedor edita preco/apaga lead.
