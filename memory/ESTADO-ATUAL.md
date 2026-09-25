@@ -9,6 +9,28 @@ Atualizado em: 25/09/2026
 
 ## O que mudou em 25/09
 
+- **O MENU LATERAL foi redesenhado** (`da89c5f`, no ar). Pai e filho tinham a
+  MESMA silhueta — pilula de capsula total, mesma altura, mesmo raio, sem
+  recuo — e toda linha vinha tingida com 10% da propria cor, entao nenhuma se
+  destacava e o item ativo perdia para o conjunto. Agora o titulo da categoria
+  e texto pequeno em caixa alta, sem preenchimento, e os FILHOS e que ganham
+  caixa: lista agrupada recuada 22px, com trilho na cor da categoria. A cor por
+  item mudou de lugar, nao sumiu — mora no icone (quadrado arredondado, o
+  desenho do iOS), e o fundo ficou para dizer uma coisa so: onde voce esta.
+  **Uma categoria aberta por vez**: o estado deixou de ser um mapa e passou a
+  ser o TITULO da aberta, entao nao existe estado com duas abertas. O preco
+  disso e que abrir outra esconde o item ativo — por isso o cabecalho recolhido
+  da secao que contem a tela aberta ganhou um ponto na cor dela.
+- **As senhas de `super@` e `admin@rastor.com.br` foram redefinidas** (direto
+  no banco, bcrypt custo 12, sem mexer em `sessoes_validas_apos` para nao
+  derrubar quem estava logado). O dono estava trancado para fora: o hash do
+  `super@` tinha sido reescrito em 22/09 e o do `admin@` hoje as 12:28 UTC, num
+  lote com `sela@` e as tres contas da empresa 64 — e a senha nova nunca chegou
+  a ele. Diagnostico em um minuto, e vale repetir: `users` (status, 2FA,
+  `updated_at`) + `rate_limits` (bloqueio) + `trilha_de_auditoria` (o `resumo`
+  separa `entrou:` de `tentativa:`, e o `status_http` mostrou que a redefinicao
+  pela tela nova tinha respondido 401 por sessao expirada). Nao foi o deploy:
+  nenhum arquivo de `modules/auth`, `core` ou `middleware` mudou nos 8 commits.
 - **Producao esta em `c804076` (25/09), tudo o que estava so no GitHub foi ao
   ar.** Deploy pelo `deploy.sh`: schema/deltas foram no-op (nada de banco mudou
   no delta), seed recusado (correto para atualizacao), health publico confirmou
