@@ -7,7 +7,9 @@
  * existe. Achado em 25/08/2026 pela guarda de contrato de rotas.
  */
 
+import { useState } from 'react'
 import CrudPage from '../components/CrudPage'
+import ConversaDoChamado from '../components/ConversaDoChamado'
 import api from '../services/api'
 import { STATUS_FILTERS_TICKETS } from '../utils/statusFilters'
 
@@ -51,7 +53,18 @@ const formFields = [
   ]},
 ]
 
-const acoes = [
+function acoesDoChamado(abrirConversa) {
+  return [
+  {
+    // V — ver a conversa inteira: abertura, respostas e tratativas, com autor
+    // e perfil. Ver ConversaDoChamado.jsx.
+    chave: 'ver',
+    rotulo: 'V',
+    titulo: 'Ver as mensagens e as tratativas do chamado',
+    cor: 'var(--color-indigo, #5856D6)',
+    soLeitura: true,
+    aoClicar: async (item) => { abrirConversa(item.id) },
+  },
   {
     chave: 'responder',
     rotulo: 'R',
@@ -79,11 +92,18 @@ const acoes = [
     aparece: (item) => item.status !== 'fechado',
     aoClicar: (item) => api.post(`/support-tickets/${item.id}/close`),
   },
-]
+  ]
+}
 
 export default function SupportTickets() {
+  const [conversa, setConversa] = useState(null)
+  // A lista recarrega ao fechar a conversa: responder por ela muda o status
+  // (aberto -> em andamento), e a linha tem de mostrar isso.
+  const [versao, setVersao] = useState(0)
   return (
+    <>
     <CrudPage
+      key={versao}
       title="Suporte / Tickets"
       pageIcon="SU"
       pageColor="purple"
@@ -91,7 +111,14 @@ export default function SupportTickets() {
       columns={columns}
       formFields={formFields}
       statusFilters={STATUS_FILTERS_TICKETS}
-      rowActions={acoes}
+      rowActions={acoesDoChamado(setConversa)}
     />
+    {conversa && (
+      <ConversaDoChamado
+        chamadoId={conversa}
+        onFechar={(mudou) => { setConversa(null); if (mudou) setVersao((v) => v + 1) }}
+      />
+    )}
+    </>
   )
 }

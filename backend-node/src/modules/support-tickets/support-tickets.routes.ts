@@ -169,14 +169,20 @@ supportTicketsRouter.get('/support-tickets/:id', async (req, res, next) => {
         select: { id: true, nome: true, telefone: true, email: true },
       })
     }
+    // `user_perfil` vai junto para a conversa mostrar QUEM respondeu — tecnico,
+    // suporte, admin — e nao so o nome: e o que responde "a tratativa ja foi
+    // dada?" sem abrir o cadastro de ninguem (tela V, 26/09/2026).
     const messages = await prisma.$queryRaw`
-      SELECT sm.*, u.nome AS user_nome
+      SELECT sm.*, u.nome AS user_nome, u.perfil AS user_perfil
       FROM support_messages sm
-      LEFT JOIN users u ON u.id = sm.user_id
+      LEFT JOIN users u ON u.id = sm.user_id AND u.tenant_id = sm.tenant_id
       WHERE sm.ticket_id = ${id} AND sm.tenant_id = ${BigInt(tenantId)}
       ORDER BY sm.created_at ASC
     `
-    success(res, { ...ticket, client, messages })
+    const responsavel = ticket.user_id
+      ? await prisma.users.findFirst({ where: { id: ticket.user_id, tenant_id: BigInt(tenantId) }, select: { nome: true, perfil: true } })
+      : null
+    success(res, { ...ticket, client, responsavel, messages })
   } catch (e) { next(e) }
 })
 
