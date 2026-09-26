@@ -404,7 +404,7 @@ function salvarAberta(titulo) {
  * pessoa abrir gavetas para achar a propria tela.
  */
 const ROTULO_POR_PERFIL = {
-  instalador: { '/service-orders': 'Minhas Ordens' },
+  instalador: { '/service-orders': 'Minhas Ordens', '/agenda': 'Minha Agenda' },
   vendedor: { '/plans': 'Tabela de Preços', '/comissoes': 'Minhas Comissões' },
 }
 
@@ -421,6 +421,36 @@ function menuPelasPermissoes(sections, efetivas, perfil, isManual) {
   const total = filtradas.reduce((n, s) => n + s.items.length, 0)
   if (total > 8) return filtradas
   return [{ title: null, items: filtradas.flatMap((s) => s.items) }]
+}
+
+/**
+ * A tela aberta pelo ENDERECO respeita o mesmo recorte do menu.
+ *
+ * Esconder o item do menu nao impedia ninguem de digitar `/invoices`: a
+ * pagina abria vazia (a API recusa com 403 e nao entrega dado nenhum), mas
+ * com "Novo" e "Exportar" na tela — visto em 26/09/2026 entrando como
+ * vendedor. Nao vazava, mas ensinava que a tela era dele e so "estava vazia".
+ *
+ * Mesma regra de `menuPelasPermissoes`, sobre as mesmas `tenantSections`, para
+ * o menu e a guarda de rota nunca discordarem. `/` fica de fora: e o painel
+ * inicial, que ja redireciona cada perfil para a tela dele.
+ */
+export function rotaLiberada(user, pathname) {
+  if (!user || user.perfil === 'admin' || user.perfil === 'super_admin') return true
+  const efetivas = user.permissoes?.efetivas
+  if (!efetivas) return true
+  if (pathname === '/' || pathname === '/minha-conta') return true
+  let melhor = null
+  for (const s of tenantSections) {
+    for (const item of s.items) {
+      if (item.path === '/') continue
+      const casa = pathname === item.path || pathname.startsWith(item.path + '/')
+      if (casa && (!melhor || item.path.length > melhor.path.length)) melhor = item
+    }
+  }
+  if (!melhor) return true
+  if (!melhor.tela) return false
+  return (efetivas[melhor.tela] ?? 'nenhum') !== 'nenhum'
 }
 
 function secaoDaRota(sections, pathname) {

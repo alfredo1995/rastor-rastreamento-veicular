@@ -1,6 +1,7 @@
 import { useState, useCallback } from 'react'
-import { Outlet } from 'react-router-dom'
-import Sidebar from './Sidebar'
+import { Outlet, useLocation, Link } from 'react-router-dom'
+import Sidebar, { rotaLiberada } from './Sidebar'
+import { useAuth } from '../contexts/AuthContext'
 import Topbar from './Topbar'
 import ScrollEdgeButtons from './ScrollEdgeButtons'
 import AvisoDeLimiteDoPlano from './AvisoDeLimiteDoPlano'
@@ -11,7 +12,24 @@ function loadCompact() {
   try { return localStorage.getItem(COMPACT_KEY) === 'true' } catch { return false }
 }
 
+/** O que aparece no lugar de uma tela fora do acesso da conta. */
+function SemAcesso() {
+  return (
+    <div className="ios-card" style={{ maxWidth: 520, margin: '60px auto', padding: 28, textAlign: 'center' }}>
+      <h2 style={{ margin: '0 0 8px', fontSize: 20 }}>Sem acesso a esta tela</h2>
+      <p style={{ color: 'var(--color-text-secondary)', fontSize: 14, margin: '0 0 16px' }}>
+        Seu usuário não tem permissão para esta área. Se precisar dela, peça ao administrador
+        da sua empresa para liberar em Usuários › Permissões.
+      </p>
+      <Link to="/" className="ios-btn ios-btn-primary">Voltar ao início</Link>
+    </div>
+  )
+}
+
 export default function Layout() {
+  const { user } = useAuth()
+  const { pathname } = useLocation()
+  const liberada = rotaLiberada(user, pathname)
   // sidebarOpen: drawer mobile (<=768px). sidebarCompact: modo recolhido (desktop).
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [sidebarCompact, setSidebarCompact] = useState(loadCompact)
@@ -40,7 +58,7 @@ export default function Layout() {
           sidebarCompact={sidebarCompact}
         />
         <div className="app-content">
-          <Outlet />
+          {liberada ? <Outlet /> : <SemAcesso />}
         </div>
       </main>
       {/* Fica no Layout, e nao em cada tela: o problema e da rolagem da pagina,

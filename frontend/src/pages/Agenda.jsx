@@ -9,6 +9,7 @@
 
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import api from '../services/api'
+import { useAuth } from '../contexts/AuthContext'
 import PageHeader from '../components/PageHeader'
 import { dataBr } from '../utils/formatting'
 
@@ -69,6 +70,11 @@ function OsRow({ os, onAction }) {
 }
 
 export default function Agenda() {
+  // O tecnico ve so a agenda DELE (a API ja recorta, 26/09/2026). O seletor de
+  // instaladores e a confirmacao da D-1 sao da gestao: para ele, o primeiro
+  // nao tem o que listar e o segundo responde 403.
+  const { user } = useAuth()
+  const ehTecnico = user?.perfil === 'instalador'
   const [view, setView] = useState('day')   // 'day' | 'week'
   const [date, setDate] = useState(todayISO)
   const [installerId, setInstallerId] = useState('')
@@ -220,15 +226,15 @@ export default function Agenda() {
   return (
     <div>
       <PageHeader
-        title="Agenda de Técnicos"
-        subtitle="Roteirização e confirmação automática D-1"
+        title={ehTecnico ? 'Minha Agenda' : 'Agenda de Técnicos'}
+        subtitle={ehTecnico ? 'Suas ordens do dia e da semana' : 'Roteirização e confirmação automática D-1'}
         icon="AG"
         color="orange"
         right={
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
             <input type="date" value={date} onChange={(e) => setDate(e.target.value)}
               style={{ padding: '8px 12px', borderRadius: 10, border: '1px solid var(--color-separator)', fontSize: 14, minWidth: 160 }} />
-            {view === 'day' && (
+            {view === 'day' && !ehTecnico && (
               <select value={installerId} onChange={(e) => setInstallerId(e.target.value)}
                 style={{ padding: '8px 12px', borderRadius: 10, border: '1px solid var(--color-separator)', fontSize: 14, minWidth: 180 }}>
                 <option value="">Todos instaladores</option>
@@ -238,9 +244,11 @@ export default function Agenda() {
             <button className="ios-btn ios-btn-secondary" onClick={() => setView(view === 'day' ? 'week' : 'day')}>
               {view === 'day' ? 'Ver Semana' : 'Ver Dia'}
             </button>
-            <button className="ios-btn ios-btn-primary" onClick={handleConfirmD1} disabled={busy}>
-              {busy ? '...' : 'Confirmar D-1 (lembretes WhatsApp)'}
-            </button>
+            {!ehTecnico && (
+              <button className="ios-btn ios-btn-primary" onClick={handleConfirmD1} disabled={busy}>
+                {busy ? '...' : 'Confirmar D-1 (lembretes WhatsApp)'}
+              </button>
+            )}
           </div>
         }
       />
