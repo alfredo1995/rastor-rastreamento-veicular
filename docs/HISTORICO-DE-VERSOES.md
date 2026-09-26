@@ -17,6 +17,27 @@ commit ou num documento proprio em `docs/`, nao aqui nem no `CLAUDE.md`.
 
 ## Historico de Versoes
 
+### v6.8.61 (2026-09-26) - Permissoes por usuario, tela a tela, com Ver e Alterar
+
+- **Usuarios > P (Permissoes):** caixinhas por tela agrupadas como o menu,
+  "Todos" por grupo, "Aplicar um perfil", "Acesso total", "Somente
+  visualizacao", "Nenhum" e "Voltar ao padrao". `users.permissoes` (JSON, nulo
+  = padrao do perfil — nenhuma conta existente muda).
+- **A API obedece** (`core/permissoes.ts`): `requireAuth` RECUSA tela
+  desmarcada (inclusive rotas sem `requireProfile`); `requireProfile` LIBERA
+  tela marcada alem do perfil. Nunca libera rota so de admin, e admin ve tudo.
+  Telas administrativas (Usuarios, Configuracoes, Integracoes, Automacoes,
+  Auditoria, Privacidade, Sincronizacao, WhatsApp, Disparo, Contratos) ficam
+  fora do catalogo.
+- **Menu de cada perfil** montado pelas permissoes efetivas (`/auth/me`):
+  financeiro, supervisor e suporte deixam de ver o sistema inteiro. CrudPage
+  vira so-leitura para quem tem "Ver".
+- Padrao de cada perfil no catalogo tirado da matriz real de `requireProfile`
+  (levantada rota a rota). Teste puro `core/permissoes.test.ts` (15 casos).
+- Achados NAO corrigidos (escopo de DADO, nao de tela): instalador abre OS de
+  outro tecnico por id e usa a agenda inteira; vendedor ve todos os leads e
+  clientes da empresa; notificacoes sao da empresa, nao do usuario.
+
 ### v6.8.60 (2026-09-26) - Minha Conta vira a contratacao; indicador parceiro ganha cadastro
 
 - **Minha Conta** mostra plano, faixa, mensalidade, modulos ativos e os que

@@ -1,3 +1,5 @@
+import { useAuth } from '../contexts/AuthContext'
+import { nivelDoEndpoint } from '../utils/permissoes'
 import { useState, useEffect, useRef } from 'react'
 import useCrud from '../hooks/useCrud'
 import useJanelaVirtual from '../hooks/useJanelaVirtual'
@@ -58,8 +60,13 @@ function aplicarCaixa(texto, caixa) {
  * quem pediu. Dizer "permanentemente, nao pode ser desfeita" ali seria assustar
  * com uma coisa e fazer outra.
  */
-export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoint, columns, formFields, readOnly, statusFilters, extraFilters, facetFilters, facetsEndpoint, headerActions, avisoDeExclusao, rowActions }) {
+export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoint, columns, formFields, readOnly: readOnlyDaTela, statusFilters, extraFilters, facetFilters, facetsEndpoint, headerActions, avisoDeExclusao, rowActions }) {
   const crud = useCrud(endpoint)
+  // "Somente visualização" (permissão por usuário, 26/09/2026): quem só VÊ
+  // esta tela não recebe os botões de criar, editar e excluir. A API recusa
+  // de qualquer jeito; esconder evita o clique que só daria erro.
+  const { user: usuarioDaSessao } = useAuth()
+  const readOnly = readOnlyDaTela || nivelDoEndpoint(usuarioDaSessao, endpoint) === 'ver'
   const refCorpo = useRef(null)
   const janela = useJanelaVirtual({ total: crud.items.length, refCorpo })
   // As linhas vazias precisam atravessar a tabela inteira, senao criam uma

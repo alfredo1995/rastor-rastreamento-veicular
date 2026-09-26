@@ -1,3 +1,5 @@
+import { permissoesEfetivas, type MapaDePermissoes } from '../../core/permissoes.js'
+import { TELAS } from '../../core/permissoes.catalogo.js'
 import type { RequestHandler } from 'express'
 import { z } from 'zod'
 import * as authService from './auth.service.js'
@@ -248,7 +250,15 @@ export const me: RequestHandler = async (req, res, next) => {
         tenant = visivel
       }
     }
-    success(res, { ...req.auth.user, tenant, tenant_logo_url, tenant_nome, modo_operacao })
+    // O menu e as telas leem daqui o que esta conta ve e altera — o MESMO
+    // calculo que a API usa para recusar (`core/permissoes.ts`). `telas` leva
+    // os prefixos para a tela descobrir a propria permissao pelo endpoint.
+    const permissoes = {
+      personalizado: !!req.auth.permissoes,
+      efetivas: permissoesEfetivas(req.auth.perfil, (req.auth.permissoes ?? null) as MapaDePermissoes | null),
+      telas: TELAS.map((t) => ({ chave: t.chave, prefixos: t.prefixos })),
+    }
+    success(res, { ...req.auth.user, tenant, tenant_logo_url, tenant_nome, modo_operacao, permissoes })
   } catch (err) {
     next(err)
   }

@@ -144,6 +144,13 @@ model users {
   must_change_password  Int       @default(0) @db.TinyInt
   telefone              String?   @db.VarChar(20)
   perfil                users_perfil @default(admin)
+  /// Permissoes POR TELA desta conta, em JSON: {"clientes":"ver","faturas":"alterar",...}.
+  /// NULO = vale o padrao do perfil (`core/permissoes.catalogo.ts`), que e o
+  /// comportamento de antes de 26/09/2026 — conta antiga nao muda nada ate
+  /// alguem abrir o cadastro dela e salvar permissoes. Preenchido, e a ultima
+  /// palavra dentro das telas do catalogo; as administrativas (Usuarios,
+  /// Configuracoes, Integracoes...) nao estao no catalogo e seguem so do admin.
+  permissoes               String?   @db.Text
   comissao              Decimal   @default(0.00) @db.Decimal(5, 2)
   status                users_status @default(ativo)
   last_login            DateTime?

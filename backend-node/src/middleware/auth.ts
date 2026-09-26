@@ -2,6 +2,7 @@ import type { RequestHandler } from 'express'
 import { decode } from '../core/jwt.js'
 import { runWithAuth } from '../core/auth-context.js'
 import { errors } from '../core/response.js'
+import { lerPermissoes, recusadoPelaPermissao } from '../core/permissoes.js'
 import { prisma } from '../config/database.js'
 
 /**
@@ -70,6 +71,7 @@ const CAMPOS_DA_SESSAO = {
   last_login: true,
   created_at: true,
   sessoes_validas_apos: true,
+  permissoes: true,
   tenant: { select: { status: true } },
 } as const
 
@@ -126,6 +128,8 @@ export const requireAuth: RequestHandler = async (req, res, next) => {
     userId: userIdNum,
     tenantId: tenantIdNum,
     perfil: user.perfil as string,
+    // Por tela, quando a conta foi personalizada. Ver `core/permissoes.ts`.
+    permissoes: lerPermissoes(user.permissoes),
     user: {
       id: userIdNum,
       nome: user.nome,
@@ -138,9 +142,13 @@ export const requireAuth: RequestHandler = async (req, res, next) => {
       created_at: user.created_at,
     },
   }
-  // `req` e exclusivo desta requisicao; nao ha estado compartilhado entre
-  // chamadas concorrentes, entao o aviso de race condition e falso-positivo.
-  // eslint-disable-next-line require-atomic-updates
+  // A conta personalizada que TIROU esta tela recebe 403 aqui, e nao so no
+  // menu: muitas rotas nao tem `requireProfile` (a lista de clientes, por
+  // exemplo), e esconder o item sem recusar na API nao protege nada.
+  if (recusadoPelaPermissao(req, state)) {
+    return next(errors.forbidden('Sem permissao para esta tela.'))
+  }
+
   req.auth = state
   runWithAuth(state, () => next())
 }

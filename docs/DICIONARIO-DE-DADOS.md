@@ -20,7 +20,7 @@
 | | |
 |---|---|
 | Tabelas | **82** |
-| Colunas | **1096** |
+| Colunas | **1097** |
 | Tabelas com o "por quê" escrito no schema | 22 |
 | Tabelas com dado pessoal | 23 |
 | Tabelas que guardam credencial | 8 |
@@ -120,7 +120,7 @@ para fora.
 | [`tracking_devices`](#tracking-devices) | — | 6 | — |
 | [`tracking_events`](#tracking-events) | — | 8 | — |
 | [`trilha_de_auditoria`](#trilha-de-auditoria) | Quem fez o que, e quando — uma linha por acao que mudou estado. | 15 | 🟠 pessoal |
-| [`users`](#users) | ATENCAO: existe um indice que este schema NAO consegue declarar — | 18 | 🔴 segredo 🟠 pessoal 🟡 financeiro |
+| [`users`](#users) | ATENCAO: existe um indice que este schema NAO consegue declarar — | 19 | 🔴 segredo 🟠 pessoal 🟡 financeiro |
 | [`vehicles`](#vehicles) | — | 26 | — |
 | [`whatsapp_history`](#whatsapp-history) | — | 8 | 🟠 pessoal |
 | [`whatsapp_queue`](#whatsapp-queue) | — | 13 | 🟠 pessoal |
@@ -2288,6 +2288,7 @@ para fora.
 | `must_change_password` | Int (SmallInt) | não | — | padrão `0` |
 | `telefone` | String (VarChar(20)) | sim | 🟠 pessoal | — |
 | `perfil` | users_perfil | não | — | padrão `admin` |
+| `permissoes` | String (Text) | sim | — | Permissoes POR TELA desta conta, em JSON: {"clientes":"ver","faturas":"alterar",...}. NULO = vale o padrao do perfil (`core/permissoes.catalogo.ts`), que e o comportamento de antes de 26/09/2026 — conta antiga nao muda nada ate alguem abrir o cadastro dela e salvar permissoes. Preenchido, e a ultima palavra dentro das telas do catalogo; as administrativas (Usuarios, Configuracoes, Integracoes...) nao estao no catalogo e seguem so do admin. |
 | `comissao` | Decimal (Decimal(5, 2)) | não | 🟡 financeiro | padrão `0.00` |
 | `status` | users_status | não | — | padrão `ativo` |
 | `last_login` | DateTime | sim | — | — |

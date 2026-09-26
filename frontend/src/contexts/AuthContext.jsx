@@ -46,12 +46,34 @@ export function AuthProvider({ children }) {
     if (token && savedUser) {
       try {
         setUser(JSON.parse(savedUser))
+        atualizarPermissoes()
       } catch {
         logout()
       }
     }
     setLoading(false)
   }, [])
+
+  /**
+   * As permissoes por tela vem do `/auth/me`, a cada carga do painel.
+   *
+   * O login nao as traz, e guardar so o que veio no login faria a mudanca
+   * feita pelo admin em Usuarios nunca chegar ao menu de quem ja estava
+   * logado — a API recusaria, e o menu continuaria oferecendo. Uma recarga
+   * basta para o menu alcancar a API.
+   */
+  function atualizarPermissoes() {
+    api.get('/auth/me').then((r) => {
+      const permissoes = r.data?.data?.permissoes
+      if (!permissoes) return
+      setUser((atual) => {
+        if (!atual) return atual
+        const novo = { ...atual, permissoes }
+        localStorage.setItem('rastor_user', JSON.stringify(novo))
+        return novo
+      })
+    }).catch(() => {})
+  }
 
   /**
    * Guarda a sessao e devolve o desfecho para a tela.
@@ -69,6 +91,7 @@ export function AuthProvider({ children }) {
     // useEffect do Sidebar.
     localStorage.removeItem('rastor.sidebar.expanded')
     setUser(userData)
+    atualizarPermissoes()
   }
 
   async function login(email, senha) {

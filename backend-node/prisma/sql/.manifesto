@@ -64,6 +64,8 @@
 2026-09-26-indicadores-postgres.sql
 2026-09-26-lead-do-indicador-mariadb.sql
 2026-09-26-lead-do-indicador-postgres.sql
+2026-09-26-permissoes-por-usuario-mariadb.sql
+2026-09-26-permissoes-por-usuario-postgres.sql
 antes-do-push/01-vehicles-sem-placa-deixa-de-ser-gerada.sql
 antes-do-push/02-precos-unico-de-referencia.sql
 antes-do-push/03-plan-vehicle-uma-placa-um-plano.sql

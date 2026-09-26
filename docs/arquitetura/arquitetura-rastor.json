@@ -3517,7 +3517,7 @@
         "base": [
           "/api/users"
         ],
-        "endpoints": 5,
+        "endpoints": 8,
         "rotas": [
           {
             "metodo": "GET",
@@ -3542,6 +3542,21 @@
           {
             "metodo": "DELETE",
             "caminho": "/api/users/:id",
+            "acesso": "profiles:[admin]"
+          },
+          {
+            "metodo": "GET",
+            "caminho": "/api/users/permissoes/catalogo",
+            "acesso": "profiles:[admin]"
+          },
+          {
+            "metodo": "GET",
+            "caminho": "/api/users/:id/permissoes",
+            "acesso": "profiles:[admin]"
+          },
+          {
+            "metodo": "PUT",
+            "caminho": "/api/users/:id/permissoes",
             "acesso": "profiles:[admin]"
           }
         ]

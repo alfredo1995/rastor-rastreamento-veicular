@@ -156,7 +156,7 @@ const tenantSections = [
   {
     title: null,
     items: [
-      { path: '/', icon: 'D', label: 'Dashboard' },
+      { path: '/', tela: 'dashboard', icon: 'D', label: 'Dashboard' },
       // Sem titulo de categoria, junto do Dashboard: e a conta de quem esta
       // olhando, e nao um modulo do sistema. Aparece nos DOIS menus porque o
       // segundo fator e de todo perfil — a API nem aceita id de usuario nessas
@@ -167,51 +167,51 @@ const tenantSections = [
   {
     title: 'CRM',
     items: [
-      { path: '/leads', icon: 'LD', label: 'Funil de Vendas' },
-      { path: '/referrals', icon: 'IX', label: 'Indicações' },
-      { path: '/clients', icon: 'C', label: 'Clientes' },
+      { path: '/leads', tela: 'funil', icon: 'LD', label: 'Funil de Vendas' },
+      { path: '/referrals', tela: 'indicacoes', icon: 'IX', label: 'Indicações' },
+      { path: '/clients', tela: 'clientes', icon: 'C', label: 'Clientes' },
     ]
   },
   {
     title: 'Dispositivos',
     items: [
-      { path: '/vehicles', icon: 'V', label: 'Veículos' },
-      { path: '/devices', icon: 'DI', label: 'Rastreadores' },
-      { path: '/chips', icon: 'CH', label: 'Chips' },
-      { path: '/vehicle-assembly', icon: 'MT', label: 'Montar Veículo' },
+      { path: '/vehicles', tela: 'veiculos', icon: 'V', label: 'Veículos' },
+      { path: '/devices', tela: 'rastreadores', icon: 'DI', label: 'Rastreadores' },
+      { path: '/chips', tela: 'chips', icon: 'CH', label: 'Chips' },
+      { path: '/vehicle-assembly', tela: 'montagem', icon: 'MT', label: 'Montar Veículo' },
     ]
   },
   {
     title: 'Cadastros',
     items: [
-      { path: '/device-models', icon: 'MO', label: 'Modelos' },
-      { path: '/fornecedores', icon: 'FN', label: 'Fornecedores' },
-      { path: '/apns', icon: 'AN', label: 'APN' },
-      { path: '/operadoras', icon: 'OP', label: 'Operadoras' },
-      { path: '/pacotes-mb', icon: 'PM', label: 'Pacotes MB' },
-      { path: '/tecnologias', icon: 'TC', label: 'Tecnologias' },
+      { path: '/device-models', tela: 'modelos', icon: 'MO', label: 'Modelos' },
+      { path: '/fornecedores', tela: 'fornecedores', icon: 'FN', label: 'Fornecedores' },
+      { path: '/apns', tela: 'apns', icon: 'AN', label: 'APN' },
+      { path: '/operadoras', tela: 'operadoras', icon: 'OP', label: 'Operadoras' },
+      { path: '/pacotes-mb', tela: 'pacotes_mb', icon: 'PM', label: 'Pacotes MB' },
+      { path: '/tecnologias', tela: 'tecnologias', icon: 'TC', label: 'Tecnologias' },
     ]
   },
   {
     title: 'Rastreamento',
     items: [
-      { path: '/tracking', icon: 'MP', label: 'Mapa / Posições' },
+      { path: '/tracking', tela: 'mapa', icon: 'MP', label: 'Mapa / Posições' },
       { path: '/sync', icon: 'SY', label: 'Sincronização' },
     ]
   },
   {
     title: 'Operacional',
     items: [
-      { path: '/agenda', icon: 'AG', label: 'Agenda Técnicos' },
-      { path: '/service-orders', icon: 'OS', label: 'Ordens de Serviço' },
-      { path: '/installation-points', icon: 'PI', label: 'Pontos Instalação' },
+      { path: '/agenda', tela: 'agenda', icon: 'AG', label: 'Agenda Técnicos' },
+      { path: '/service-orders', tela: 'ordens', icon: 'OS', label: 'Ordens de Serviço' },
+      { path: '/installation-points', tela: 'pontos', icon: 'PI', label: 'Pontos Instalação' },
     ]
   },
   {
     title: 'Financeiro',
     items: [
-      { path: '/invoices', icon: 'FA', label: 'Faturas' },
-      { path: '/cobrancas', icon: 'CO', label: 'Cobranças' },
+      { path: '/invoices', tela: 'faturas', icon: 'FA', label: 'Faturas' },
+      { path: '/cobrancas', tela: 'cobrancas', icon: 'CO', label: 'Cobranças' },
       // "Cobrança Asaas" (`/billing/asaas`) SAIU do menu em 25/09/2026, a
       // pedido do dono. Ela era a tela do tempo em que o Asaas era o único
       // gateway: um menu com o nome de UM fornecedor, ao lado de "Cobranças",
@@ -226,11 +226,11 @@ const tenantSections = [
       // link sem ter para onde mandar quem precisa disso seria esconder a
       // capacidade, não removê-la. Quando houver equivalente genérico, some a
       // rota, a página e o módulo juntos.
-      { path: '/fiscal', icon: 'NF', label: 'Nota Fiscal' },
-      { path: '/dunning', icon: 'RC', label: 'Régua de Cobrança' },
-      { path: '/reajustes', icon: 'RJ', label: 'Reajuste Anual' },
-      { path: '/expenses', icon: 'DE', label: 'Despesas' },
-      { path: '/cashflow', icon: 'FC', label: 'Fluxo de Caixa' },
+      { path: '/fiscal', tela: 'nota_fiscal', icon: 'NF', label: 'Nota Fiscal' },
+      { path: '/dunning', tela: 'regua', icon: 'RC', label: 'Régua de Cobrança' },
+      { path: '/reajustes', tela: 'reajuste', icon: 'RJ', label: 'Reajuste Anual' },
+      { path: '/expenses', tela: 'despesas', icon: 'DE', label: 'Despesas' },
+      { path: '/cashflow', tela: 'fluxo_de_caixa', icon: 'FC', label: 'Fluxo de Caixa' },
     ]
   },
   {
@@ -238,38 +238,38 @@ const tenantSections = [
     items: [
       { path: '/whatsapp', icon: 'WA', label: 'WhatsApp' },
       { path: '/whatsapp/massa', icon: 'DM', label: 'Disparo em Massa' },
-      { path: '/sms', icon: 'SM', label: 'SMS' },
-      { path: '/support-tickets', icon: 'SU', label: 'Suporte' },
-      { path: '/notifications', icon: 'NO', label: 'Notificações' },
-      { path: '/nps', icon: 'NP', label: 'NPS' },
+      { path: '/sms', tela: 'sms', icon: 'SM', label: 'SMS' },
+      { path: '/support-tickets', tela: 'suporte', icon: 'SU', label: 'Suporte' },
+      { path: '/notifications', tela: 'notificacoes', icon: 'NO', label: 'Notificações' },
+      { path: '/nps', tela: 'nps', icon: 'NP', label: 'NPS' },
     ]
   },
   {
     title: 'Equipe',
     items: [
-      { path: '/sellers', icon: 'VE', label: 'Vendedores' },
-      { path: '/comissoes', icon: 'CM', label: 'Comissões' },
-      { path: '/installers', icon: 'IN', label: 'Instaladores' },
-      { path: '/indicadores', icon: 'ID', label: 'Indicadores (parceiros)' },
+      { path: '/sellers', tela: 'vendedores', icon: 'VE', label: 'Vendedores' },
+      { path: '/comissoes', tela: 'comissoes', icon: 'CM', label: 'Comissões' },
+      { path: '/installers', tela: 'instaladores', icon: 'IN', label: 'Instaladores' },
+      { path: '/indicadores', tela: 'indicadores', icon: 'ID', label: 'Indicadores (parceiros)' },
       { path: '/users', icon: 'US', label: 'Usuários' },
     ]
   },
   {
     title: 'Fechamentos',
     items: [
-      { path: '/fechamentos/vendedores', icon: 'FV', label: 'Vendedores' },
-      { path: '/fechamentos/tecnicos',   icon: 'FT', label: 'Técnicos' },
-      { path: '/fechamentos/indicadores', icon: 'FI', label: 'Indicadores' },
-      { path: '/fechamentos/pontos',     icon: 'FP', label: 'Pontos' },
+      { path: '/fechamentos/vendedores', tela: 'fechamentos', icon: 'FV', label: 'Vendedores' },
+      { path: '/fechamentos/tecnicos', tela: 'fechamentos',   icon: 'FT', label: 'Técnicos' },
+      { path: '/fechamentos/indicadores', tela: 'fechamentos', icon: 'FI', label: 'Indicadores' },
+      { path: '/fechamentos/pontos', tela: 'fechamentos',     icon: 'FP', label: 'Pontos' },
     ]
   },
   {
     title: 'Gestão',
     items: [
-      { path: '/strategic', icon: 'IE', label: 'Indicadores' },
-      { path: '/plans', icon: 'PL', label: 'Planos' },
+      { path: '/strategic', tela: 'estrategico', icon: 'IE', label: 'Indicadores' },
+      { path: '/plans', tela: 'planos', icon: 'PL', label: 'Planos' },
       { path: '/contracts', icon: 'CT', label: 'Contratos' },
-      { path: '/reports', icon: 'RE', label: 'Relatórios' },
+      { path: '/reports', tela: 'relatorios', icon: 'RE', label: 'Relatórios' },
       { path: '/automations', icon: 'AU', label: 'Automações' },
       { path: '/auditoria', icon: 'AD', label: 'Auditoria' },
       // Nasceu sem tela em 24/08/2026 e ficou um dia so por `curl`. Um pedido
@@ -388,6 +388,41 @@ function salvarAberta(titulo) {
  * ESCONDE o item ativo, e sem nenhuma marca a pessoa perde a referencia de
  * onde esta.
  */
+/**
+ * O MENU DE QUEM NAO E ADMIN — montado pelas permissoes efetivas.
+ *
+ * Ate 26/09/2026 so o instalador e o vendedor tinham menu proprio, escrito a
+ * mao; financeiro, supervisor e suporte viam o sistema inteiro e levavam 403
+ * ao clicar. Agora o menu mostra a tela quando a conta pode VER — o mesmo
+ * calculo que a API usa para recusar (`/auth/me` -> `permissoes.efetivas`).
+ *
+ * Item sem `tela` e administrativo (Usuarios, Configuracoes, Integracoes...):
+ * so o admin ve, e nenhuma caixinha libera. Minha Conta e de todo mundo.
+ *
+ * Com poucos itens, o menu vira uma lista so, sem categorias — como o do
+ * tecnico sempre foi: quatro itens espalhados em quatro categorias fazem a
+ * pessoa abrir gavetas para achar a propria tela.
+ */
+const ROTULO_POR_PERFIL = {
+  instalador: { '/service-orders': 'Minhas Ordens' },
+  vendedor: { '/plans': 'Tabela de Preços', '/comissoes': 'Minhas Comissões' },
+}
+
+function menuPelasPermissoes(sections, efetivas, perfil, isManual) {
+  const rotulos = ROTULO_POR_PERFIL[perfil] ?? {}
+  const filtradas = sections.map((s) => ({
+    ...s,
+    items: s.items
+      .filter((item) => item.path === '/minha-conta' || (item.tela && (efetivas[item.tela] ?? 'nenhum') !== 'nenhum'))
+      .filter((item) => !item.apiOnly || !isManual)
+      .map((item) => (rotulos[item.path] ? { ...item, label: rotulos[item.path] } : item)),
+  })).filter((s) => s.items.length > 0)
+
+  const total = filtradas.reduce((n, s) => n + s.items.length, 0)
+  if (total > 8) return filtradas
+  return [{ title: null, items: filtradas.flatMap((s) => s.items) }]
+}
+
 function secaoDaRota(sections, pathname) {
   return sections.find((s) =>
     s.title && s.items.some((item) =>
@@ -415,12 +450,18 @@ export default function Sidebar({ open, onClose, compact = false }) {
       ? tenantSections.filter(s => s.title !== 'Rastreamento')
       : tenantSections
 
-  const menuSections = isInstalador ? instaladorSections : isVendedor ? vendedorSections : isSuperAdmin
+  const efetivas = user?.permissoes?.efetivas
+  const menuSections = isSuperAdmin
     ? baseSections
-    : baseSections.map(s => ({
-        ...s,
-        items: s.items.filter(item => !item.apiOnly || !isManual),
-      })).filter(s => s.items.length > 0)
+    : user?.perfil !== 'admin' && efetivas
+      ? menuPelasPermissoes(baseSections, efetivas, user.perfil, isManual)
+      // Sessao de antes das permissoes (26/09/2026), ainda sem `/auth/me`:
+      // o recorte fixo de sempre, ate a proxima carga trazer as efetivas.
+      : isInstalador ? instaladorSections : isVendedor ? vendedorSections
+      : baseSections.map(s => ({
+          ...s,
+          items: s.items.filter(item => !item.apiOnly || !isManual),
+        })).filter(s => s.items.length > 0)
 
   // Estado: o TITULO da unica categoria aberta, ou null. Ver `carregarAberta`.
   const [aberta, setAberta] = useState(carregarAberta)

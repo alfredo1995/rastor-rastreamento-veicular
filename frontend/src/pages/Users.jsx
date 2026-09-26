@@ -1,4 +1,6 @@
+import { useState } from 'react'
 import CrudPage from '../components/CrudPage'
+import PermissoesDoUsuario from '../components/PermissoesDoUsuario'
 import { STATUS_FILTERS_ATIVO_INATIVO } from '../utils/statusFilters'
 
 const columns = [
@@ -24,5 +26,42 @@ const formFields = [
 ]
 
 export default function Users() {
-  return <CrudPage title="Usuários" pageIcon="US" pageColor="blue" endpoint="/users" columns={columns} formFields={formFields} statusFilters={STATUS_FILTERS_ATIVO_INATIVO} />
+  // O usuário cujas permissões estão abertas. As permissões ficam num modal
+  // PRÓPRIO, e não no formulário de cadastro: são trinta e tantas telas, e o
+  // formulário de nome/e-mail/senha viraria uma página de rolagem.
+  const [permissoesDe, setPermissoesDe] = useState(null)
+  const [aviso, setAviso] = useState('')
+
+  const rowActions = [
+    {
+      chave: 'permissoes',
+      rotulo: 'P',
+      titulo: 'Permissões: o que esta pessoa vê e altera',
+      cor: 'var(--color-indigo, #5856D6)',
+      soLeitura: true,
+      aoClicar: async (item) => { setAviso(''); setPermissoesDe(item) },
+    },
+  ]
+
+  return (
+    <>
+      {aviso && <div className="ios-alert" style={{ margin: '12px 20px 0' }}>{aviso}</div>}
+      <CrudPage
+        title="Usuários"
+        pageIcon="US"
+        pageColor="blue"
+        endpoint="/users"
+        columns={columns}
+        formFields={formFields}
+        statusFilters={STATUS_FILTERS_ATIVO_INATIVO}
+        rowActions={rowActions}
+      />
+      {permissoesDe && (
+        <PermissoesDoUsuario
+          usuario={permissoesDe}
+          onFechar={(msg) => { setPermissoesDe(null); if (msg) setAviso(msg) }}
+        />
+      )}
+    </>
+  )
 }

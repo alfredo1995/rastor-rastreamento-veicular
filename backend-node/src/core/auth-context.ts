@@ -10,6 +10,8 @@ export interface AuthState {
   userId: number
   tenantId: number | null
   perfil: string
+  /** Permissoes por tela salvas na conta; nulo = padrao do perfil. */
+  permissoes?: Partial<Record<string, 'nenhum' | 'ver' | 'alterar'>> | null
   user: {
     id: number
     nome: string
