@@ -122,7 +122,7 @@ export const TELAS = [
     padrao: { supervisor: V, vendedor: V } },
   { chave: 'relatorios', rotulo: 'Relatórios', grupo: 'Gestão', prefixos: ['/reports'], soVer: true,
     padrao: { financeiro: V, supervisor: V } },
-  { chave: 'estrategico', rotulo: 'Indicadores da empresa', grupo: 'Gestão', prefixos: ['/reports/strategic'], soVer: true,
+  { chave: 'estrategico', rotulo: 'Métricas', grupo: 'Gestão', prefixos: ['/reports/strategic'], soVer: true,
     padrao: { financeiro: V } },
 ] as const satisfies readonly TelaDoCatalogo[]
 

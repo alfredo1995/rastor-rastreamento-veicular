@@ -18,6 +18,7 @@ import PageHeader from '../components/PageHeader'
 import PageSizeSelect, { lerPorPaginaSalvo, salvarPorPagina } from '../components/PageSizeSelect'
 import TableScroller from '../components/TableScroller'
 import { baixarCsv } from '../utils/planilha'
+import { nomeDaAcao, nomeDoModulo, nomeDoPerfil } from '../utils/termosDaAuditoria'
 
 const card = {
   background: 'var(--color-bg-elevated, #fff)',
@@ -64,17 +65,23 @@ function Etiqueta({ texto, cor }) {
   )
 }
 
+// O metodo HTTP em palavras. `POST` nao diz nada a quem nao programa.
+const METODO = { GET: 'consulta', POST: 'envio', PUT: 'alteração', PATCH: 'alteração', DELETE: 'exclusão' }
+// O codigo de link publico (assinatura de contrato, portal) nao sai da tela
+// nem da planilha: e o segredo do link. Ver utils/termosDaAuditoria.js.
+const semCodigo = (rota) => String(rota ?? '').replace(/\/[0-9a-f]{16,}(?=\/|$)/gi, '/…')
+
 const COLUNAS_CSV = [
   { chave: 'criado_em', rotulo: 'Quando', formatar: (v) => quando(v) },
   { chave: 'usuario_nome', rotulo: 'Quem' },
-  { chave: 'perfil', rotulo: 'Perfil' },
-  { chave: 'acao', rotulo: 'Ação' },
-  { chave: 'entidade', rotulo: 'Onde' },
+  { chave: 'perfil', rotulo: 'Perfil', formatar: (v) => nomeDoPerfil(v) },
+  { chave: 'acao', rotulo: 'Ação', formatar: (v) => nomeDaAcao(v) },
+  { chave: 'entidade', rotulo: 'Onde', formatar: (v) => nomeDoModulo(v) },
   { chave: 'registro_id', rotulo: 'Registro' },
   { chave: 'campos', rotulo: 'Campos enviados' },
   { chave: 'resumo', rotulo: 'Resumo' },
-  { chave: 'metodo', rotulo: 'Método' },
-  { chave: 'rota', rotulo: 'Rota' },
+  { chave: 'metodo', rotulo: 'Tipo', formatar: (v) => METODO[v] ?? v },
+  { chave: 'rota', rotulo: 'Endereço', formatar: (v) => semCodigo(v) },
   { chave: 'status_http', rotulo: 'Status' },
   { chave: 'ip', rotulo: 'IP' },
 ]
@@ -198,7 +205,7 @@ export default function Auditoria() {
         <div style={{ ...card, marginBottom: 16 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 10 }}>
             <strong>
-              {ficha.entidade} #{ficha.registro_id}
+              {nomeDoModulo(ficha.entidade)} #{ficha.registro_id}
               {carregandoFicha && <span style={{ fontWeight: 400, color: 'var(--color-text-secondary)' }}> · carregando…</span>}
             </strong>
             <button className="ios-btn ios-btn-secondary" onClick={() => setFicha(null)}>Fechar</button>
@@ -215,7 +222,7 @@ export default function Auditoria() {
                 <div key={`a${a.id}`} style={{ fontSize: 13, padding: '5px 0', borderTop: '1px solid var(--color-separator)' }}>
                   <span style={{ color: 'var(--color-text-secondary)' }}>{quando(a.criado_em)}</span>
                   {' · '}<strong>{a.usuario_nome || 'sem sessão'}</strong>
-                  {' · '}{a.acao}
+                  {' · '}{nomeDaAcao(a.acao)}
                   {a.campos && <span style={{ color: 'var(--color-text-secondary)' }}> ({a.campos})</span>}
                 </div>
               ))}
@@ -244,14 +251,14 @@ export default function Auditoria() {
         <select style={input} value={filtros.entidade} onChange={(e) => mudar('entidade', e.target.value)}>
           <option value="">Todos os módulos</option>
           {opcoes.entidades.map((e) => (
-            <option key={e.valor} value={e.valor}>{e.valor} ({e.total})</option>
+            <option key={e.valor} value={e.valor}>{nomeDoModulo(e.valor)} ({e.total})</option>
           ))}
         </select>
 
         <select style={input} value={filtros.acao} onChange={(e) => mudar('acao', e.target.value)}>
           <option value="">Todas as ações</option>
           {opcoes.acoes.map((a) => (
-            <option key={a.valor} value={a.valor}>{a.valor} ({a.total})</option>
+            <option key={a.valor} value={a.valor}>{nomeDaAcao(a.valor)} ({a.total})</option>
           ))}
         </select>
 
@@ -301,11 +308,11 @@ export default function Auditoria() {
                     <td>
                       <div style={{ fontWeight: 600 }}>{l.usuario_nome || '—'}</div>
                       <div style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>
-                        {l.perfil || 'sem sessão'}
+                        {nomeDoPerfil(l.perfil)}
                       </div>
                     </td>
                     <td>
-                      <Etiqueta texto={l.acao} cor={corDoStatus(l.status_http)} />
+                      <Etiqueta texto={nomeDaAcao(l.acao)} cor={corDoStatus(l.status_http)} />
                       {l.status_http >= 400 && (
                         <div style={{ fontSize: 11, color: '#FF3B30', marginTop: 3 }}>
                           negado ({l.status_http})
@@ -313,7 +320,7 @@ export default function Auditoria() {
                       )}
                     </td>
                     <td style={{ whiteSpace: 'nowrap' }}>
-                      <div style={{ fontWeight: 600 }}>{l.entidade}</div>
+                      <div style={{ fontWeight: 600 }}>{nomeDoModulo(l.entidade)}</div>
                       {/* Só vira link quando HÁ registro: linha de login negado
                           não tem id, e um link morto ali ensina a não clicar. */}
                       {l.registro_id ? (
@@ -327,7 +334,7 @@ export default function Auditoria() {
                           #{l.registro_id}
                         </button>
                       ) : (
-                        <div style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>{l.metodo}</div>
+                        <div style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>{METODO[l.metodo] ?? l.metodo}</div>
                       )}
                     </td>
                     <td style={{ fontSize: 12, color: 'var(--color-text-secondary)', maxWidth: 280 }}>

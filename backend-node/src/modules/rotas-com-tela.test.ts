@@ -79,6 +79,17 @@ const SEM_TELA_AINDA: Record<string, string> = {
   'POST /geofences/:id/vehicles': 'o vinculo que vale e o da plataforma; este era espelho sem leitor',
   'DELETE /geofences/:id/vehicles': 'o vinculo que vale e o da plataforma; este era espelho sem leitor',
 
+  // ── Privacidade: a TELA saiu em 26/09/2026, por decisao do dono ──
+  //
+  // As rotas de LGPD FICAM: e a capacidade de responder a um pedido de
+  // titular (acesso, portabilidade, eliminacao) dentro do prazo legal, e
+  // apaga-las seria decidir tambem que a empresa nao atende mais esse pedido.
+  // Hoje so por `curl`, que e exatamente o que a tela de 25/08 veio resolver —
+  // se o pedido de titular voltar a acontecer, a tela volta.
+  'GET /privacidade/catalogo': 'tela de Privacidade saiu do menu em 26/09/2026; a API de LGPD fica',
+  'GET /privacidade/titular/:clientId': 'sem tela desde 26/09/2026 — ver o bloco acima',
+  'POST /privacidade/titular/:clientId/eliminar': 'sem tela desde 26/09/2026 — ver o bloco acima',
+
   // ── Segundo fator: a TELA saiu em 26/09/2026, por decisao do dono ──
   //
   // Minha Conta passou a mostrar a contratacao da empresa (plano, modulos
@@ -548,7 +559,8 @@ describe('contrato de rotas entre a API e o painel', () => {
     expect(chamadaPorAlguem(inventada, cliente)).toBe(false)
 
     // E uma que EXISTE de verdade continua sendo vista.
-    const real = rotasDaApi().find((r) => r.caminho === '/privacidade/catalogo')
+    // Era `/privacidade/catalogo` ate a tela de Privacidade sair (26/09/2026).
+    const real = rotasDaApi().find((r) => r.caminho === '/support-tickets/opcoes/responsaveis')
     expect(real, 'a rota de referencia sumiu — ajuste o teste').toBeTruthy()
     if (real) expect(chamadaPorAlguem(real, cliente)).toBe(true)
   })

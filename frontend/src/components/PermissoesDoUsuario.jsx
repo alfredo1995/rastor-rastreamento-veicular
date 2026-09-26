@@ -184,8 +184,8 @@ export default function PermissoesDoUsuario({ usuario, onFechar }) {
               })}
               <p style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
                 O perfil é a base; o que estiver marcado aqui tem a última palavra, e a API obedece.
-                Telas administrativas (Usuários, Configurações, Integrações, Automações, Auditoria,
-                Privacidade) ficam sempre só com o administrador. Desmarcar uma tela também tira as
+                Telas administrativas (Usuários, Configurações, Integrações, Automações e
+                Auditoria) ficam sempre só com o administrador. Desmarcar uma tela também tira as
                 listas dela dos formulários de outras telas.
               </p>
             </>

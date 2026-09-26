@@ -98,10 +98,9 @@ const adminSections = [
       // (webhook, assinatura por link, login negado) — que nao aparecem para
       // ninguem mais. Ver modules/auditoria/auditoria.routes.ts.
       { path: '/auditoria', icon: 'AD', label: 'Auditoria' },
-      // Nasceu sem tela em 24/08/2026 e ficou um dia so por `curl`. Um pedido
-      // de titular tem prazo legal para ser respondido: nao da para depender
-      // de alguem com acesso ao terminal estar disponivel.
-      { path: '/privacidade', icon: 'PV', label: 'Privacidade' },
+      // Privacidade SAIU do menu em 26/09/2026, a pedido do dono. A API de LGPD
+      // (`/privacidade/*`) continua de pe — ver SEM_TELA_AINDA em
+      // rotas-com-tela.test.ts.
       { path: '/info-updates', icon: 'IU', label: 'Info / Updates' },
     ]
   },
@@ -266,16 +265,17 @@ const tenantSections = [
   {
     title: 'Gestão',
     items: [
-      { path: '/strategic', tela: 'estrategico', icon: 'IE', label: 'Indicadores' },
+      // "Metricas", e nao "Indicadores" (26/09/2026, pedido do dono): o menu ja
+      // tinha Indicadores (parceiros) em Equipe e o Fechamento de Indicadores.
+      { path: '/strategic', tela: 'estrategico', icon: 'ME', label: 'Métricas' },
       { path: '/plans', tela: 'planos', icon: 'PL', label: 'Planos' },
       { path: '/contracts', icon: 'CT', label: 'Contratos' },
       { path: '/reports', tela: 'relatorios', icon: 'RE', label: 'Relatórios' },
       { path: '/automations', icon: 'AU', label: 'Automações' },
       { path: '/auditoria', icon: 'AD', label: 'Auditoria' },
-      // Nasceu sem tela em 24/08/2026 e ficou um dia so por `curl`. Um pedido
-      // de titular tem prazo legal para ser respondido: nao da para depender
-      // de alguem com acesso ao terminal estar disponivel.
-      { path: '/privacidade', icon: 'PV', label: 'Privacidade' },
+      // Privacidade SAIU do menu em 26/09/2026, a pedido do dono. A API de LGPD
+      // (`/privacidade/*`) continua de pe — ver SEM_TELA_AINDA em
+      // rotas-com-tela.test.ts.
       { path: '/settings', icon: 'CF', label: 'Configurações' },
       { path: '/info-updates', icon: 'IU', label: 'Info / Updates' },
       { path: '/integrations', icon: 'IT', label: 'Integrações' },
@@ -329,6 +329,7 @@ const iconColors = {
   'FV': 'var(--color-pink)',
   'FT': 'var(--color-orange)',
   'IE': 'var(--color-indigo)',
+  'ME': 'var(--color-indigo)',
   'LD': 'var(--color-indigo)',
   'RC': 'var(--color-red)',
   'AG': 'var(--color-orange)',

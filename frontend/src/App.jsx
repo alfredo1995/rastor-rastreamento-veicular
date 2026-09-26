@@ -33,7 +33,6 @@ import DeviceModels from './pages/DeviceModels'
 import InstallationPoints from './pages/InstallationPoints'
 import Settings from './pages/Settings'
 import Auditoria from './pages/Auditoria'
-import Privacidade from './pages/Privacidade'
 import FaturaPublica from './pages/FaturaPublica'
 import ConferirContrato from './pages/ConferirContrato'
 import Integrations from './pages/Integrations'
@@ -190,7 +189,6 @@ export default function App() {
         <Route path="automations" element={<Automations />} />
         <Route path="settings" element={<Settings />} />
         <Route path="auditoria" element={<Auditoria />} />
-        <Route path="privacidade" element={<Privacidade />} />
         <Route path="info-updates" element={<InfoUpdates />} />
         <Route path="integrations" element={<Integrations />} />
         {/* `api-docs` NAO tem rota de empresa desde 21/08/2026. Tirar so do

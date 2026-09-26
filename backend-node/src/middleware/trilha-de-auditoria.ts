@@ -144,8 +144,13 @@ function alvoDaRota(caminho: string, metodo: string): Alvo {
   const entidade = partes[0] ?? 'desconhecido'
   const registroId = partes.find((p, i) => i > 0 && /^\d+$/.test(p)) ?? null
   const ultimo = partes[partes.length - 1] ?? ''
+  // Codigo de link publico (`/contracts/sign/<40 hex>`) NAO e acao: ate
+  // 26/09/2026 ele entrava na coluna `acao`, e a trilha guardava o segredo do
+  // link de assinatura em texto puro, visivel a qualquer admin na Auditoria.
+  // Numero e codigo sao tratados igual: identificam O QUE, nao dizem o que se fez.
+  const ehIdentificador = (p: string) => /^\d+$/.test(p) || /^[0-9a-f]{16,}$/i.test(p)
   const acao =
-    partes.length > 1 && !/^\d+$/.test(ultimo) ? ultimo : (VERBO[metodo] ?? metodo.toLowerCase())
+    partes.length > 1 && !ehIdentificador(ultimo) ? ultimo : (VERBO[metodo] ?? metodo.toLowerCase())
 
   return {
     entidade: entidade.slice(0, 60),
@@ -247,7 +252,8 @@ export const registrarNaTrilha: RequestHandler = (req, res, next) => {
     const dados = {
       ...quemFez(req, anotado),
       metodo: req.method.slice(0, 10),
-      rota: caminho.slice(0, 200),
+      // O codigo do link sai tambem do endereco gravado: ver `alvoDaRota`.
+      rota: caminho.replace(/\/[0-9a-f]{16,}(?=\/|$)/gi, '/:codigo').slice(0, 200),
       entidade: alvo.entidade,
       registro_id: alvo.registroId,
       acao: alvo.acao,
