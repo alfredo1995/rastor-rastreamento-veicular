@@ -6,6 +6,7 @@ import { errors } from '../../core/response.js'
 import { statusCounts } from '../../core/status-counts.js'
 import type { Prisma } from '@prisma/client'
 import { contem, igual } from '../../core/busca.js'
+import { garantirCadastroDeCampo } from './cadastro-de-campo.js'
 
 const PERFIL_USER = ['admin', 'financeiro', 'supervisor', 'vendedor', 'instalador', 'suporte'] as const
 type PerfilUser = (typeof PERFIL_USER)[number]
@@ -82,7 +83,7 @@ export async function create(input: CreateInput) {
   recusarSenhaQueEntregaAConta(input, { email: input.email, nome: input.nome })
 
   const senhaHash = await bcrypt.hash(input.senha, 12)
-  return prisma.users.create({
+  const criada = await prisma.users.create({
     data: {
       tenant_id: BigInt(input.tenantId),
       nome: input.nome,
@@ -100,6 +101,10 @@ export async function create(input: CreateInput) {
       perfil: true, comissao: true, status: true, created_at: true,
     },
   })
+  // Instalador e vendedor precisam do cadastro de campo ligado a conta, ou
+  // abrem o celular vazio. Ver `cadastro-de-campo.ts`.
+  await garantirCadastroDeCampo(criada)
+  return criada
 }
 
 export interface UpdateInput {
@@ -145,7 +150,7 @@ export async function update(id: number, tenantId: number, input: UpdateInput) {
     data.must_change_password = 0
   }
 
-  return prisma.users.update({
+  const salva = await prisma.users.update({
     where: { id: BigInt(id) },
     data,
     select: {
@@ -153,6 +158,10 @@ export async function update(id: number, tenantId: number, input: UpdateInput) {
       perfil: true, comissao: true, status: true,
     },
   })
+  // Roda em toda edicao, e nao so na troca de perfil: e assim que a conta
+  // criada ANTES desta regra ganha o vinculo — basta salvar ela uma vez.
+  await garantirCadastroDeCampo(salva)
+  return salva
 }
 
 export async function softDelete(id: number, tenantId: number, currentUserId: number) {

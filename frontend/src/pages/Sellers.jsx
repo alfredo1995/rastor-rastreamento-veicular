@@ -41,16 +41,13 @@ const formFields = [
     e nenhuma tela a oferecia. Vinculo que so da para gravar por `curl` e o
     mesmo que vinculo que nao existe.
 
-    O campo entra aqui, e nao em Usuarios, porque e aqui que o conceito mora:
-    quem RECEBE comissao e o cadastro comercial, e ele existe mesmo sem login.
+    Em 17/09 o vinculo virou campo desta tela; em 26/09 saiu dela e passou a
+    ser feito sozinho ao criar a conta — ver o comentario abaixo.
   */
-  {
-    key: 'user_id',
-    label: 'Usuário do painel',
-    type: 'select',
-    endpoint: '/users',
-    ajuda: 'Opcional. Este cadastro é o COMERCIAL — quem recebe comissão — e vale mesmo sem login. Ligue a um usuário só se a mesma pessoa também entra no painel.',
-  },
+  // O campo "Usuario do painel" saiu em 26/09/2026: a conta com perfil
+  // vendedor, criada em Usuarios, ja nasce ligada a este cadastro (ou adota o
+  // de mesmo nome). Ver `backend-node/src/modules/users/cadastro-de-campo.ts`.
+  // Vendedor SEM login (so recebe comissao) continua sendo cadastrado aqui.
 ]
 
 const acoes = [
