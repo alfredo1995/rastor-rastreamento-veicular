@@ -258,7 +258,11 @@ agendaRouter.get('/agenda/week', async (req, res, next) => {
         AND so.status NOT IN ('cancelada', 'concluida')
         ${filtroDoTecnico}
       GROUP BY so.installer_id, i.nome, DATE(so.data_agendada)
-      ORDER BY i.nome ASC, so.data_agendada ASC
+      -- Ordena pela MESMA expressao do agrupamento. Com so.data_agendada
+      -- crua, o PostgreSQL recusa (42803: coluna fora do GROUP BY) — o MariaDB
+      -- aceitava, e a grade da semana respondeu 500 desde a troca de banco em
+      -- 19/08/2026 ate ser vista em 26/09.
+      ORDER BY i.nome ASC, DATE(so.data_agendada) ASC
     `
 
     // Lista todos instaladores ativos pra mostrar mesmo sem OS
