@@ -1,5 +1,6 @@
 import { permissoesEfetivas, type MapaDePermissoes } from '../../core/permissoes.js'
 import { TELAS } from '../../core/permissoes.catalogo.js'
+import { modulosContratados } from '../../core/modulos-contratados.js'
 import type { RequestHandler } from 'express'
 import { z } from 'zod'
 import * as authService from './auth.service.js'
@@ -258,7 +259,10 @@ export const me: RequestHandler = async (req, res, next) => {
       efetivas: permissoesEfetivas(req.auth.perfil, (req.auth.permissoes ?? null) as MapaDePermissoes | null),
       telas: TELAS.map((t) => ({ chave: t.chave, prefixos: t.prefixos })),
     }
-    success(res, { ...req.auth.user, tenant, tenant_logo_url, tenant_nome, modo_operacao, permissoes })
+    // Os modulos pagos que a empresa contratou: o menu esconde o que nao foi
+    // (Nota Fiscal, por exemplo). Ver core/modulos-contratados.ts.
+    const modulos_contratados = req.auth.tenantId ? await modulosContratados(req.auth.tenantId) : []
+    success(res, { ...req.auth.user, tenant, tenant_logo_url, tenant_nome, modo_operacao, permissoes, modulos_contratados })
   } catch (err) {
     next(err)
   }

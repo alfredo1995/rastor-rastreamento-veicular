@@ -66,9 +66,10 @@ export function AuthProvider({ children }) {
     api.get('/auth/me').then((r) => {
       const permissoes = r.data?.data?.permissoes
       if (!permissoes) return
+      const modulos_contratados = r.data?.data?.modulos_contratados ?? []
       setUser((atual) => {
         if (!atual) return atual
-        const novo = { ...atual, permissoes }
+        const novo = { ...atual, permissoes, modulos_contratados }
         localStorage.setItem('rastor_user', JSON.stringify(novo))
         return novo
       })

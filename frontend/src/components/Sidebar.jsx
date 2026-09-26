@@ -226,7 +226,9 @@ const tenantSections = [
       // link sem ter para onde mandar quem precisa disso seria esconder a
       // capacidade, não removê-la. Quando houver equivalente genérico, some a
       // rota, a página e o módulo juntos.
-      { path: '/fiscal', tela: 'nota_fiscal', icon: 'NF', label: 'Nota Fiscal' },
+      // So para quem CONTRATOU a NFS-e (26/09/2026): e servico opcional, por
+      // CNPJ. Ver `modulo` em `soOContratado` e core/modulos-contratados.ts.
+      { path: '/fiscal', tela: 'nota_fiscal', modulo: 'nfe', icon: 'NF', label: 'Nota Fiscal' },
       { path: '/dunning', tela: 'regua', icon: 'RC', label: 'Régua de Cobrança' },
       { path: '/reajustes', tela: 'reajuste', icon: 'RJ', label: 'Reajuste Anual' },
       { path: '/expenses', tela: 'despesas', icon: 'DE', label: 'Despesas' },
@@ -454,6 +456,21 @@ export function rotaLiberada(user, pathname) {
   return (efetivas[melhor.tela] ?? 'nenhum') !== 'nenhum'
 }
 
+/**
+ * Tira do menu o item de modulo PAGO que a empresa nao contratou (Nota Fiscal).
+ *
+ * Vale para todo perfil, admin inclusive: nao contratar e decisao da empresa,
+ * e o admin e quem mais estranharia um menu com o que ela nao paga. Enquanto
+ * o `/auth/me` nao respondeu (`contratados` ausente), o item fica: esconder e
+ * mostrar de novo na mesma carga pisca o menu.
+ */
+function soOContratado(sections, contratados) {
+  if (!Array.isArray(contratados)) return sections
+  return sections
+    .map((s) => ({ ...s, items: s.items.filter((i) => !i.modulo || contratados.includes(i.modulo)) }))
+    .filter((s) => s.items.length > 0)
+}
+
 function secaoDaRota(sections, pathname) {
   return sections.find((s) =>
     s.title && s.items.some((item) =>
@@ -482,7 +499,7 @@ export default function Sidebar({ open, onClose, compact = false }) {
       : tenantSections
 
   const efetivas = user?.permissoes?.efetivas
-  const menuSections = isSuperAdmin
+  const menuSections = soOContratado(isSuperAdmin
     ? baseSections
     : user?.perfil !== 'admin' && efetivas
       ? menuPelasPermissoes(baseSections, efetivas, user.perfil, isManual)
@@ -492,7 +509,7 @@ export default function Sidebar({ open, onClose, compact = false }) {
       : baseSections.map(s => ({
           ...s,
           items: s.items.filter(item => !item.apiOnly || !isManual),
-        })).filter(s => s.items.length > 0)
+        })).filter(s => s.items.length > 0), isSuperAdmin ? undefined : user?.modulos_contratados)
 
   // Caminhos do menu que tem outro item abaixo deles (ex.: /whatsapp e
   // /whatsapp/massa). Usado no `end` do NavLink.
