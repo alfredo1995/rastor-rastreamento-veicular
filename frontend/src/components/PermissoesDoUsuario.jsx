@@ -114,11 +114,14 @@ export default function PermissoesDoUsuario({ usuario, onFechar }) {
 
   return (
     <div className="ios-modal-overlay" onClick={() => !salvando && onFechar()}>
-      <div className="ios-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 900, width: '100%' }}>
+      {/* Coluna: cabeçalho e rodapé fixos, só a grade rola. Com a rolagem do
+          próprio .ios-modal por fora e a da grade por dentro, Salvar ficava
+          abaixo da borda em tela de notebook — visto no print de 26/09. */}
+      <div className="ios-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 900, width: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
         <div className="ios-modal-header">
           <h2>Permissões · {usuario.nome}</h2>
         </div>
-        <div className="ios-modal-body" style={{ maxHeight: '70vh', overflowY: 'auto' }}>
+        <div className="ios-modal-body" style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
           {erro && <div className="ios-alert ios-alert-error" style={{ marginBottom: 12 }}>{erro}</div>}
           {ehAdmin && (
             <p style={{ fontSize: 14 }}>
@@ -188,7 +191,7 @@ export default function PermissoesDoUsuario({ usuario, onFechar }) {
             </>
           )}
         </div>
-        <div className="ios-modal-body" style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap', paddingTop: 0 }}>
+        <div className="ios-modal-body" style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap', paddingTop: 12, borderTop: '1px solid var(--color-separator)', flexShrink: 0 }}>
           {!ehAdmin && personalizado && (
             <button type="button" className="ios-btn" disabled={salvando} onClick={() => salvar(true)} style={{ marginRight: 'auto' }}>
               Voltar ao padrão do perfil
