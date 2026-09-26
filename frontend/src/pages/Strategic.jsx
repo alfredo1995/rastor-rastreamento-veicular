@@ -165,9 +165,9 @@ export default function Strategic() {
   return (
     <div>
       <PageHeader
-        title="Métricas"
+        title="Indicadores Estratégicos"
         subtitle={<><T term="MRR" /> · <T term="ARR" /> · <T term="CHURN" /> · <T term="LTV" /> · <T term="CAC" /> · <T term="PAYBACK">Payback</T> · <T term="RETENTION" /></>}
-        icon="ME"
+        icon="IE"
         color="indigo"
         right={
           <select

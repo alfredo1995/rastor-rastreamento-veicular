@@ -53,6 +53,7 @@ const SECTION_META = {
   'Equipe':             { kind: 'equipe', color: 'var(--color-pink)' },
   'Fechamentos':        { kind: 'financeiro', color: 'var(--color-pink)' },
   'Gestão':             { kind: 'gestao', color: 'var(--color-cyan, #32ADE6)' },
+  'Métricas':           { kind: 'gestao', color: 'var(--color-cyan, #32ADE6)' },
   'Gestao Plataforma':  { kind: 'gestao-plataforma', color: 'var(--color-teal)' },
   'Painel Master':      { kind: 'gestao-plataforma', color: 'var(--color-indigo)' },
 }
@@ -263,11 +264,11 @@ const tenantSections = [
     ]
   },
   {
-    title: 'Gestão',
+    // "Metricas", e nao "Gestao" (26/09/2026, pedido do dono). So no menu
+    // das EMPRESAS: o Painel Master continua com a sua "Gestao".
+    title: 'Métricas',
     items: [
-      // "Metricas", e nao "Indicadores" (26/09/2026, pedido do dono): o menu ja
-      // tinha Indicadores (parceiros) em Equipe e o Fechamento de Indicadores.
-      { path: '/strategic', tela: 'estrategico', icon: 'ME', label: 'Métricas' },
+      { path: '/strategic', tela: 'estrategico', icon: 'IE', label: 'Indicadores' },
       { path: '/plans', tela: 'planos', icon: 'PL', label: 'Planos' },
       { path: '/contracts', icon: 'CT', label: 'Contratos' },
       { path: '/reports', tela: 'relatorios', icon: 'RE', label: 'Relatórios' },
@@ -329,7 +330,6 @@ const iconColors = {
   'FV': 'var(--color-pink)',
   'FT': 'var(--color-orange)',
   'IE': 'var(--color-indigo)',
-  'ME': 'var(--color-indigo)',
   'LD': 'var(--color-indigo)',
   'RC': 'var(--color-red)',
   'AG': 'var(--color-orange)',

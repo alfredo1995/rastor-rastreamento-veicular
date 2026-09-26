@@ -117,12 +117,12 @@ export const TELAS = [
   // ── Fechamentos ──
   { chave: 'fechamentos', rotulo: 'Fechamentos', grupo: 'Fechamentos', prefixos: ['/payouts'], padrao: { financeiro: A } },
 
-  // ── Gestão ──
-  { chave: 'planos', rotulo: 'Planos / Tabela de Preços', grupo: 'Gestão', prefixos: ['/plans'], soVer: true,
+  // ── Métricas (a antiga Gestao do menu) ──
+  { chave: 'planos', rotulo: 'Planos / Tabela de Preços', grupo: 'Métricas', prefixos: ['/plans'], soVer: true,
     padrao: { supervisor: V, vendedor: V } },
-  { chave: 'relatorios', rotulo: 'Relatórios', grupo: 'Gestão', prefixos: ['/reports'], soVer: true,
+  { chave: 'relatorios', rotulo: 'Relatórios', grupo: 'Métricas', prefixos: ['/reports'], soVer: true,
     padrao: { financeiro: V, supervisor: V } },
-  { chave: 'estrategico', rotulo: 'Métricas', grupo: 'Gestão', prefixos: ['/reports/strategic'], soVer: true,
+  { chave: 'estrategico', rotulo: 'Indicadores da empresa', grupo: 'Métricas', prefixos: ['/reports/strategic'], soVer: true,
     padrao: { financeiro: V } },
 ] as const satisfies readonly TelaDoCatalogo[]
 
