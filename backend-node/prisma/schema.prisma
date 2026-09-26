@@ -462,11 +462,19 @@ model client_leads {
   observacao          String?   @db.Text
   client_id           BigInt?   @db.UnsignedBigInt
   data_conversao      DateTime?
+  /// O parceiro (tabela `indicadores`) que trouxe este lead. Nulo = ninguem,
+  /// ou indicacao de CLIENTE, que continua em `referrals`.
+  indicador_id        BigInt?   @db.UnsignedBigInt
+  /// A recompensa CONGELADA na conversao. Copia de
+  /// `indicadores.recompensa_padrao` no dia em que o lead virou ganho: sem
+  /// ela, subir o valor combinado hoje mudaria o fechamento de meses ja pagos.
+  indicador_recompensa Decimal? @db.Decimal(10, 2)
   created_at          DateTime?
   updated_at          DateTime?
 
   @@index([tenant_id])
   @@index([tenant_id, estagio])
+  @@index([tenant_id, indicador_id])
   @@map("client_leads")
 }
 

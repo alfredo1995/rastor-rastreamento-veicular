@@ -20,7 +20,7 @@
 | | |
 |---|---|
 | Tabelas | **82** |
-| Colunas | **1094** |
+| Colunas | **1096** |
 | Tabelas com o "por quê" escrito no schema | 22 |
 | Tabelas com dado pessoal | 23 |
 | Tabelas que guardam credencial | 8 |
@@ -48,7 +48,7 @@ para fora.
 | [`catalogo_pacotes`](#catalogo-pacotes) | Preco de cada pacote de modulo — NF-e, cobranca digital, captura de notas, | 14 | 🟡 financeiro |
 | [`censo_de_cadastro`](#censo-de-cadastro) | A medicao periodica do tamanho do cadastro de cada empresa. | 5 | — |
 | [`chips`](#chips) | — | 16 | 🟡 financeiro |
-| [`client_leads`](#client-leads) | — | 31 | 🟠 pessoal 🟡 financeiro |
+| [`client_leads`](#client-leads) | — | 33 | 🟠 pessoal 🟡 financeiro |
 | [`client_notes`](#client-notes) | — | 6 | — |
 | [`client_status_history`](#client-status-history) | — | 9 | — |
 | [`clients`](#clients) | — | 40 | 🟠 pessoal 🟡 financeiro |
@@ -355,6 +355,8 @@ para fora.
 | `observacao` | String (Text) | sim | — | — |
 | `client_id` | BigInt | sim | — | — |
 | `data_conversao` | DateTime | sim | — | — |
+| `indicador_id` | BigInt | sim | — | O parceiro (tabela `indicadores`) que trouxe este lead. Nulo = ninguem, ou indicacao de CLIENTE, que continua em `referrals`. |
+| `indicador_recompensa` | Decimal (Decimal(10, 2)) | sim | — | A recompensa CONGELADA na conversao. Copia de `indicadores.recompensa_padrao` no dia em que o lead virou ganho: sem ela, subir o valor combinado hoje mudaria o fechamento de meses ja pagos. |
 | `created_at` | DateTime | sim | — | — |
 | `updated_at` | DateTime | sim | — | — |
 
@@ -362,6 +364,7 @@ para fora.
 
 - `@@index([tenant_id])`
 - `@@index([tenant_id, estagio])`
+- `@@index([tenant_id, indicador_id])`
 
 ### `client_notes`
 

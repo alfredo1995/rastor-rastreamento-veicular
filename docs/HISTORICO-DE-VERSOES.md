@@ -29,8 +29,15 @@ commit ou num documento proprio em `docs/`, nao aqui nem no `CLAUDE.md`.
   (`users/cadastro-de-campo.ts`: o ja ligado, o de mesmo nome sem conta, ou
   cria).
 - **Indicadores (parceiros)**, em Equipe: tabela `indicadores` nova (deltas
-  nos dois dialetos), CRUD `/indicadores`, catalogada na privacidade. Ainda
-  NAO liga ao lead nem ao Fechamento de Indicadores, que seguem so com cliente.
+  nos dois dialetos), CRUD `/indicadores`, catalogada na privacidade.
+- **Lead -> indicador -> fechamento:** `client_leads.indicador_id` e
+  `indicador_recompensa` (valor CONGELADO na conversao, pelos quatro caminhos
+  que tornam o lead ganho: cadastro, edicao, `/transition`, `/convert`).
+  Seletor "Indicado por" no lead (lista enxuta `GET /leads/indicadores`, para o
+  vendedor). O Fechamento de Indicadores soma clientes (`referrals`) E
+  parceiros, com `pessoa_origem = 'indicadores'`; `POST /payouts` confere a
+  pessoa pela origem. Bonus: editar o lead para ganho passou a gravar
+  `data_conversao`, que antes ficava nula.
 - Verificacao: tsc limpo; guardas estaticas (mapa, rotas-com-tela,
   privacidade, portabilidade) 49/49; suite com banco nao rodou (sem banco local).
 

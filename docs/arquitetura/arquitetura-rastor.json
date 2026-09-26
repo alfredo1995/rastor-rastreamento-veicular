@@ -2415,7 +2415,7 @@
         "base": [
           "/api/leads"
         ],
-        "endpoints": 8,
+        "endpoints": 9,
         "rotas": [
           {
             "metodo": "GET",
@@ -2455,6 +2455,11 @@
           {
             "metodo": "DELETE",
             "caminho": "/api/leads/:id",
+            "acesso": "profiles:[admin,supervisor,vendedor]"
+          },
+          {
+            "metodo": "GET",
+            "caminho": "/api/leads/indicadores",
             "acesso": "profiles:[admin,supervisor,vendedor]"
           }
         ]

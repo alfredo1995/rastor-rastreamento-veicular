@@ -15,7 +15,8 @@ import { mesesAtras } from '../../core/dates.js'
 import { contem } from '../../core/busca.js'
 import { criarNaTransacao as criarClienteNaTransacao } from '../clients/clients.service.js'
 import { motivoDeDocumentoInvalido } from '../../core/documento.js'
-import { exigirUsuarioDoTenant } from '../../core/vinculos.js'
+import { exigirUsuarioDoTenant, exigirIndicadorParceiroDoTenant } from '../../core/vinculos.js'
+import { camposDaConversao } from './indicacao-do-lead.js'
 
 export const leadsRouter = Router()
 leadsRouter.use('/leads', requireAuth, requireTenant, requireProfile('admin', 'supervisor', 'vendedor'))
@@ -96,6 +97,9 @@ const baseSchema = z.object({
   veiculo_placa: z.string().max(10).optional().nullable(),
   plano: z.string().max(255).optional().nullable(),
   vendedor_id: z.union([z.number(), z.string()]).optional().nullable(),
+  // O parceiro que trouxe o lead (cadastro Indicadores, em Equipe). Vazio da
+  // tela chega como '' e vira nulo em `toBigIntOrNull`.
+  indicador_id: z.union([z.number(), z.string()]).optional().nullable(),
   estagio: ESTAGIO.optional(),
   origem: ORIGEM.optional().nullable(),
   valor_estimado: z.union([z.number(), z.string()]).optional(),
@@ -144,6 +148,25 @@ leadsRouter.get('/leads', async (req, res, next) => {
     }
 
     res.json({ success: true, data: items, meta: { stageCounts, total: items.length } })
+  } catch (e) { next(e) }
+})
+
+// ============================================================
+// GET /leads/indicadores - o seletor "Indicado por" do formulario
+// ============================================================
+// So `id` e `nome`, dos ATIVOS. O cadastro completo (`/indicadores`) traz CPF
+// e chave PIX e e de admin, supervisor e financeiro; o vendedor, que e quem
+// mais abre lead, levaria 403 e o seletor ficaria vazio. Declarada ANTES de
+// `/leads/:id`, que a engoliria.
+leadsRouter.get('/leads/indicadores', async (req, res, next) => {
+  try {
+    const itens = await prisma.indicadores.findMany({
+      where: { tenant_id: BigInt(tid(req)), status: 'ativo' },
+      select: { id: true, nome: true },
+      orderBy: { nome: 'asc' },
+      take: 1000,
+    })
+    success(res, itens)
   } catch (e) { next(e) }
 })
 
@@ -264,6 +287,9 @@ leadsRouter.post('/leads', async (req, res, next) => {
     // O responsavel do funil e um `users`, e vinha do corpo sem dono
     // conferido. A listagem resolve o nome por JOIN — oraculo enumeravel.
     await exigirUsuarioDoTenant(input.vendedor_id, tenantId)
+    await exigirIndicadorParceiroDoTenant(input.indicador_id, tenantId)
+    const indicadorId = toBigIntOrNull(input.indicador_id)
+    const conversao = input.estagio === 'ganho' ? await camposDaConversao(tenantId, indicadorId, null) : {}
     const lead = await prisma.client_leads.create({
       data: {
         tenant_id: tenantId,
@@ -284,6 +310,8 @@ leadsRouter.post('/leads', async (req, res, next) => {
         veiculo_placa: input.veiculo_placa ?? null,
         plano: input.plano ?? null,
         vendedor_id: toBigIntOrNull(input.vendedor_id),
+        indicador_id: indicadorId,
+        ...conversao,
         estagio: input.estagio ?? 'novo',
         origem: input.origem ?? null,
         valor_estimado: Number(input.valor_estimado ?? 0),
@@ -298,6 +326,38 @@ leadsRouter.post('/leads', async (req, res, next) => {
   } catch (e) { next(e) }
 })
 
+/**
+ * O que muda na indicacao quando o lead e editado.
+ *
+ * Troca de indicador e conferida como o vendedor. Se o lead TERMINA a edicao
+ * ganho — porque acabou de virar, ou porque ja era e o indicador mudou —, a
+ * recompensa e congelada de novo: senao o fechamento pagaria o parceiro
+ * antigo, ou pagaria zero ao novo.
+ */
+async function indicacaoNaEdicao(
+  tenantId: bigint,
+  atual: { status: string; indicador_id: bigint | null; data_conversao: Date | null },
+  input: { indicador_id?: number | string | null },
+  novoStatus: string | undefined
+): Promise<Record<string, unknown>> {
+  const saida: Record<string, unknown> = {}
+  let indicadorId = atual.indicador_id
+  if ('indicador_id' in input) {
+    await exigirIndicadorParceiroDoTenant(input.indicador_id, tenantId)
+    indicadorId = toBigIntOrNull(input.indicador_id)
+    saida.indicador_id = indicadorId
+  }
+  const ficaGanho = (novoStatus ?? atual.status) === 'convertido'
+  const virouAgora = novoStatus === 'convertido' && atual.status !== 'convertido'
+  const trocouIndicador = 'indicador_id' in input && indicadorId !== atual.indicador_id
+  if (ficaGanho && (virouAgora || trocouIndicador)) {
+    // Virou ganho AGORA: a conversao e de hoje, mesmo que uma passagem antiga
+    // pelo ganho tenha deixado data gravada.
+    Object.assign(saida, await camposDaConversao(tenantId, indicadorId, virouAgora ? null : atual.data_conversao))
+  }
+  return saida
+}
+
 // ============================================================
 // PUT /leads/:id
 // ============================================================
@@ -305,7 +365,10 @@ leadsRouter.put('/leads/:id', async (req, res, next) => {
   try {
     const id = BigInt(Number(req.params.id))
     const tenantId = BigInt(tid(req))
-    const exists = await prisma.client_leads.findFirst({ where: { id, tenant_id: tenantId }, select: { id: true } })
+    const exists = await prisma.client_leads.findFirst({
+      where: { id, tenant_id: tenantId },
+      select: { id: true, status: true, indicador_id: true, data_conversao: true },
+    })
     if (!exists) throw errors.notFound('Lead nao encontrado.')
 
     const input = baseSchema.partial().parse(req.body ?? {})
@@ -326,6 +389,7 @@ leadsRouter.put('/leads/:id', async (req, res, next) => {
     if ('estagio' in input) {
       data.status = input.estagio === 'ganho' ? 'convertido' : input.estagio === 'perdido' ? 'descartado' : 'novo'
     }
+    Object.assign(data, await indicacaoNaEdicao(tenantId, exists, input, data.status as string | undefined))
 
     const lead = await prisma.client_leads.update({ where: { id }, data })
     success(res, lead, 'Lead atualizado.')
@@ -345,7 +409,7 @@ leadsRouter.post('/leads/:id/transition', async (req, res, next) => {
   try {
     const id = BigInt(Number(req.params.id))
     const tenantId = BigInt(tid(req))
-    const exists = await prisma.client_leads.findFirst({ where: { id, tenant_id: tenantId }, select: { id: true } })
+    const exists = await prisma.client_leads.findFirst({ where: { id, tenant_id: tenantId }, select: { id: true, indicador_id: true } })
     if (!exists) throw errors.notFound('Lead nao encontrado.')
     const input = transitionSchema.parse(req.body ?? {})
 
@@ -359,7 +423,7 @@ leadsRouter.post('/leads/:id/transition', async (req, res, next) => {
       data.motivo_detalhe = input.motivo_detalhe ?? null
     }
     if (input.estagio === 'ganho') {
-      data.data_conversao = new Date()
+      Object.assign(data, await camposDaConversao(tenantId, exists.indicador_id, new Date()))
     }
 
     const lead = await prisma.client_leads.update({ where: { id }, data })
@@ -397,6 +461,7 @@ leadsRouter.post('/leads/:id/convert', async (req, res, next) => {
     // linha de historico e sem o registro da venda do vendedor que trouxe o
     // negocio. Agora passa por `clients.service.criarNaTransacao`, que e o
     // mesmo caminho do cadastro — inclusive os padroes comerciais da empresa.
+    const conversao = await camposDaConversao(tenantId, lead.indicador_id, new Date())
     const client = await prisma.$transaction(async (tx) => {
       const criado = await criarClienteNaTransacao(tx, {
         nome: lead.nome,
@@ -420,7 +485,7 @@ leadsRouter.post('/leads/:id/convert', async (req, res, next) => {
           estagio: 'ganho',
           status: 'convertido',
           client_id: criado.id,
-          data_conversao: new Date(),
+          ...conversao,
           updated_at: new Date(),
         },
       })

@@ -69,12 +69,23 @@ const APRESENTACAO = {
   },
   indicador: {
     plural: 'indicadores', icone: 'FI', cor: 'green',
-    origem: 'Recompensas creditadas a clientes que indicaram outros clientes, pela data da conversão. Quitar pode ser em dinheiro ou como desconto na fatura — registre em forma de pagamento.',
+    origem: 'Duas fontes, pela data da conversão: recompensas creditadas a CLIENTES que indicaram (tela Indicações) e a recompensa combinada com PARCEIROS de Equipe › Indicadores, por lead indicado que virou ganho. Quitar pode ser em dinheiro ou como desconto na fatura — registre em forma de pagamento.',
   },
   ponto: {
     plural: 'pontos de instalação', icone: 'FP', cor: 'teal',
     origem: 'Quantidade de instalações concluídas no ponto × o valor por instalação do cadastro dele. Só entram serviços que exigem montar equipamento; atendimento na casa do cliente não conta.',
   },
+}
+
+// De onde a pessoa veio, em palavras. Indicador tem duas origens e os ids
+// colidem: "clients 3" e "indicadores 3" são pessoas diferentes.
+const NOME_DA_ORIGEM = {
+  clients: 'Cliente',
+  indicadores: 'Parceiro',
+  sellers: 'Vendedor',
+  installers: 'Instalador',
+  users: 'Usuário',
+  installation_points: 'Ponto de instalação',
 }
 
 export default function Fechamentos({ tipo, title, pageColor }) {
@@ -305,7 +316,7 @@ export default function Fechamentos({ tipo, title, pageColor }) {
                 <tr key={p.id} style={{ borderTop: '1px solid var(--color-separator)' }}>
                   <td style={{ padding: '12px 14px' }}>
                     <div style={{ fontWeight: 500 }}>{p.pessoa_nome}</div>
-                    <div style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>{p.pessoa_origem || '-'}</div>
+                    <div style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>{NOME_DA_ORIGEM[p.pessoa_origem] || p.pessoa_origem || '-'}</div>
                   </td>
                   <td style={{ padding: '12px 14px', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{fmtBRL(p.valor_total)}</td>
                   <td style={{ padding: '12px 14px', textAlign: 'right', color: '#34C759', fontVariantNumeric: 'tabular-nums' }}>{fmtBRL(p.valor_pago)}</td>

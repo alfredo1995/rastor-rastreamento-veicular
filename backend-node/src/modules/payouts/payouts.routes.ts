@@ -111,7 +111,7 @@ function monthBounds(periodo: string): { dataDe: Date; dataAte: Date } {
 
 interface PreviewRow {
   pessoa_id: bigint
-  pessoa_origem: 'sellers' | 'installers' | 'users' | 'clients' | 'installation_points'
+  pessoa_origem: 'sellers' | 'installers' | 'users' | 'clients' | 'installation_points' | 'indicadores'
   pessoa_nome: string
   valor_total: number
 }
@@ -239,9 +239,43 @@ async function previewIndicadores(tenantId: bigint, periodo: string): Promise<Pr
     HAVING COALESCE(SUM(r.recompensa_valor), 0) > 0
     ORDER BY total DESC
   `
-  return rows.map((r) => ({
+  const clientes = rows.map((r) => ({
     pessoa_id: r.id,
     pessoa_origem: 'clients' as const,
+    pessoa_nome: r.nome,
+    valor_total: Math.round(Number(r.total ?? 0) * 100) / 100,
+  }))
+  const parceiros = await previewIndicadoresParceiros(tenantId, dataDe, dataAte)
+  return [...clientes, ...parceiros].sort((a, b) => b.valor_total - a.valor_total)
+}
+
+/**
+ * INDICADOR PARCEIRO — quem trouxe o lead sem ser cliente (desde 26/09/2026).
+ *
+ * Soma a recompensa CONGELADA no lead (`indicador_recompensa`), e nao o valor
+ * combinado de hoje: ver `leads/indicacao-do-lead.ts`. Conta so lead ganho
+ * (`status = 'convertido'`) com a conversao dentro do mes.
+ *
+ * `pessoa_origem = 'indicadores'`: os ids de `indicadores` e de `clients` sao
+ * sequencias independentes e colidem — sem a origem, o parceiro 3 e o
+ * cliente 3 virariam a mesma linha no fechamento, o mesmo defeito que ja
+ * zerou o pagamento de tecnico (ver o unico de `payouts`).
+ */
+async function previewIndicadoresParceiros(tenantId: bigint, dataDe: Date, dataAte: Date): Promise<PreviewRow[]> {
+  const rows = await prisma.$queryRaw<Array<{ id: bigint; nome: string; total: unknown }>>`
+    SELECT i.id, i.nome,
+           COALESCE(SUM(l.indicador_recompensa), 0) AS total
+    FROM client_leads l
+    JOIN indicadores i ON i.id = l.indicador_id AND i.tenant_id = l.tenant_id
+    WHERE l.tenant_id = ${tenantId}
+      AND l.status = 'convertido'
+      AND l.data_conversao BETWEEN ${dataDe} AND ${dataAte}
+    GROUP BY i.id, i.nome
+    HAVING COALESCE(SUM(l.indicador_recompensa), 0) > 0
+  `
+  return rows.map((r) => ({
+    pessoa_id: r.id,
+    pessoa_origem: 'indicadores' as const,
     pessoa_nome: r.nome,
     valor_total: Math.round(Number(r.total ?? 0) * 100) / 100,
   }))
@@ -437,7 +471,7 @@ payoutsRouter.post('/payouts', async (req, res, next) => {
     const input = createSchema.parse(req.body ?? {})
     const tenantId = BigInt(tid(req))
     // `pessoa_id` e polimorfico: nao ha FK que o proteja. Ver core/vinculos.ts.
-    await exigirPessoaDoFechamento(input.tipo, Number(input.pessoa_id), tenantId)
+    await exigirPessoaDoFechamento(input.tipo, Number(input.pessoa_id), tenantId, input.pessoa_origem)
     const item = await prisma.payouts.create({
       data: {
         tenant_id: tenantId,

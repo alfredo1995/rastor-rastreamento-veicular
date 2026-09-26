@@ -205,13 +205,20 @@ async function exigirIndicadorDoTenant(
 export async function exigirPessoaDoFechamento(
   tipo: string,
   pessoaId: IdDoCorpo,
-  tenantId: number | bigint
+  tenantId: number | bigint,
+  origem?: string | null
 ): Promise<void> {
   if (paraId(pessoaId) === null) return
   switch (tipo) {
     case 'vendedor': return exigirVendedorDoTenant(pessoaId, tenantId)
     case 'tecnico': return exigirInstaladorDoTenant(pessoaId, tenantId)
-    case 'indicador': return exigirIndicadorDoTenant(pessoaId, tenantId)
+    // Indicador tem DUAS origens desde 26/09/2026: o cliente (`referrals`) e o
+    // parceiro (`indicadores`). Os ids colidem, entao a origem decide a tabela
+    // — conferir o parceiro 3 contra `clients` aprovaria o cliente 3.
+    case 'indicador':
+      return origem === 'indicadores'
+        ? exigirIndicadorParceiroDoTenant(pessoaId, tenantId)
+        : exigirIndicadorDoTenant(pessoaId, tenantId)
     case 'ponto': return exigirPontoDeInstalacaoDoTenant(pessoaId, tenantId)
     default: throw errors.notFound('Pessoa nao encontrada.')
   }
@@ -326,4 +333,22 @@ export async function exigirModeloDeContratoDoTenant(
     select: { id: true },
   })
   await exigir(!!achou, 'Modelo de contrato')
+}
+
+/**
+ * O parceiro que indicou o lead. Vem do corpo, como o vendedor: sem conferir
+ * o dono, apontar para o indicador de outra empresa faria o fechamento DESTA
+ * pagar recompensa a quem ela nunca contratou.
+ */
+export async function exigirIndicadorParceiroDoTenant(
+  indicadorId: IdDoCorpo,
+  tenantId: number | bigint
+): Promise<void> {
+  const alvo = paraId(indicadorId)
+  if (alvo === null) return
+  const achou = await prisma.indicadores.findFirst({
+    where: { id: alvo, tenant_id: BigInt(tenantId) },
+    select: { id: true },
+  })
+  await exigir(!!achou, 'Indicador')
 }

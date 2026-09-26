@@ -62,6 +62,8 @@
 2026-09-25-teste-de-transmissao-postgres.sql
 2026-09-26-indicadores-mariadb.sql
 2026-09-26-indicadores-postgres.sql
+2026-09-26-lead-do-indicador-mariadb.sql
+2026-09-26-lead-do-indicador-postgres.sql
 antes-do-push/01-vehicles-sem-placa-deixa-de-ser-gerada.sql
 antes-do-push/02-precos-unico-de-referencia.sql
 antes-do-push/03-plan-vehicle-uma-placa-um-plano.sql

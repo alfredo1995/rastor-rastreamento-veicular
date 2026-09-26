@@ -108,6 +108,7 @@ export default function Leads() {
   const [showLost, setShowLost] = useState(null)
   const [perdaForm, setPerdaForm] = useState({ motivo_perda: '', motivo_detalhe: '' })
   const [vendedores, setVendedores] = useState([])
+  const [indicadores, setIndicadores] = useState([])
   const [toast, setToast] = useState('')
 
   const load = useCallback(async () => {
@@ -148,6 +149,12 @@ export default function Leads() {
     }).catch(() => {})
   }, [ehVendedor, user?.id, user?.nome])
 
+  // Os parceiros de Equipe › Indicadores. Lista enxuta (id e nome) para o
+  // vendedor também enxergar — o cadastro completo tem CPF e chave PIX.
+  useEffect(() => {
+    api.get('/leads/indicadores').then((r) => setIndicadores(r.data.data || [])).catch(() => {})
+  }, [])
+
   const flash = (msg) => { setToast(msg); setTimeout(() => setToast(''), 1800) }
 
   function openCreate() {
@@ -156,7 +163,7 @@ export default function Leads() {
       nome: '', telefone: '', whatsapp: '', email: '', cidade: '', estado: '',
       veiculo_modelo: '', veiculo_marca: '', veiculo_quantidade: 1,
       plano: '', valor_estimado: 0, origem: 'site', estagio: 'novo',
-      observacao: '', proxima_acao: '', vendedor_id: ehVendedor ? user.id : '',
+      observacao: '', proxima_acao: '', vendedor_id: ehVendedor ? user.id : '', indicador_id: '',
     })
   }
 
@@ -182,6 +189,7 @@ export default function Leads() {
       observacao: lead.observacao || '',
       proxima_acao: lead.proxima_acao ? String(lead.proxima_acao).slice(0, 16) : '',
       vendedor_id: lead.vendedor_id || '',
+      indicador_id: lead.indicador_id || '',
     })
   }
 
@@ -449,6 +457,22 @@ export default function Leads() {
                   </select>
                   <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginTop: 4, textAlign: 'right', flexBasis: '100%' }}>
                     Usuários do painel. O cadastro comercial fica em Equipe › Vendedores.
+                  </div>
+                </div>
+                {/* O parceiro que trouxe o lead. É ele que entra no Fechamento
+                    de Indicadores quando o lead vira GANHO, com a recompensa
+                    combinada no cadastro dele congelada naquele dia. */}
+                <div className="ios-form-row" style={{ flexWrap: 'wrap' }}>
+                  <label>Indicado por</label>
+                  <select
+                    value={form.indicador_id || ''}
+                    onChange={(e) => setForm({ ...form, indicador_id: e.target.value, ...(e.target.value ? { origem: 'indicacao' } : {}) })}
+                  >
+                    <option value="">Ninguém</option>
+                    {indicadores.map((i) => <option key={i.id} value={i.id}>{i.nome}</option>)}
+                  </select>
+                  <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginTop: 4, textAlign: 'right', flexBasis: '100%' }}>
+                    Parceiros de Equipe › Indicadores. Quando o lead vira ganho, a recompensa dele entra no fechamento.
                   </div>
                 </div>
                 <div className="ios-form-row"><label>Próxima Ação</label><input type="datetime-local" value={form.proxima_acao || ''} onChange={(e) => setForm({ ...form, proxima_acao: e.target.value })} /></div>
