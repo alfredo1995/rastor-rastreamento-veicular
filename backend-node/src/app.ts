@@ -27,6 +27,7 @@ import { vehicleAssemblyRouter } from './modules/vehicle-assembly/vehicle-assemb
 import { serviceOrdersRouter } from './modules/service-orders/service-orders.routes.js'
 import { installationPointsRouter } from './modules/installation-points/installation-points.routes.js'
 import { installersRouter } from './modules/installers/installers.routes.js'
+import { indicadoresRouter } from './modules/indicadores/indicadores.routes.js'
 import { sellersRouter } from './modules/sellers/sellers.routes.js'
 import { invoicesRouter } from './modules/invoices/invoices.routes.js'
 import { expensesRouter } from './modules/expenses/expenses.routes.js'
@@ -175,6 +176,7 @@ export function createApp(): express.Express {
   api.use(serviceOrdersRouter)        // /service-orders + sub-resources
   api.use(installationPointsRouter)   // /installation-points
   api.use(installersRouter)           // /installers
+  api.use(indicadoresRouter)          // /indicadores (Equipe)
   api.use(sellersRouter)              // /sellers + ranking + commissions
   api.use(invoicesRouter)             // /invoices + overdue + calculate + pay
   api.use(asaasRouter)                // /billing/asaas (gate de cobranca)

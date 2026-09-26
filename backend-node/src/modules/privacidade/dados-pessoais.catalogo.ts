@@ -379,6 +379,18 @@ export const CATALOGO: TabelaComDadoPessoal[] = [
     segue_o_cliente: false,
   },
   {
+    tabela: 'indicadores',
+    titular: 'Indicador (parceiro que traz cliente, sem ser cliente)',
+    papel: 'operador',
+    base_legal: 'execucao_de_contrato',
+    finalidade: 'Saber quem indicou e pagar a recompensa combinada.',
+    campos: ['nome', 'cpf_cnpj', 'telefone', 'email', 'cidade', 'chave_pix'],
+    retencao_dias: 0,
+    descarte: null,
+    sugestao: 'Enquanto houver recompensa a apurar ou pagar, mais o prazo fiscal do pagamento.',
+    segue_o_cliente: false,
+  },
+  {
     tabela: 'sellers',
     titular: 'Vendedor (funcionario ou parceiro)',
     papel: 'operador',

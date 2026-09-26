@@ -19,10 +19,10 @@
 
 | | |
 |---|---|
-| Tabelas | **81** |
-| Colunas | **1081** |
-| Tabelas com o "por quê" escrito no schema | 21 |
-| Tabelas com dado pessoal | 22 |
+| Tabelas | **82** |
+| Colunas | **1094** |
+| Tabelas com o "por quê" escrito no schema | 22 |
+| Tabelas com dado pessoal | 23 |
 | Tabelas que guardam credencial | 8 |
 
 ## Como ler a coluna "sensibilidade"
@@ -71,6 +71,7 @@ para fora.
 | [`fornecedores`](#fornecedores) | — | 12 | 🟠 pessoal |
 | [`geofence_vehicles`](#geofence-vehicles) | — | 4 | — |
 | [`geofences`](#geofences) | — | 16 | — |
+| [`indicadores`](#indicadores) | Quem INDICA cliente para a empresa sem ser cliente dela: mecanico, | 13 | 🟠 pessoal 🟡 financeiro |
 | [`indices_economicos`](#indices-economicos) | A variacao mensal de um indice economico. | 7 | — |
 | [`installation_points`](#installation-points) | — | 12 | 🟠 pessoal 🟡 financeiro |
 | [`installers`](#installers) | — | 11 | 🟠 pessoal 🟡 financeiro |
@@ -956,6 +957,35 @@ para fora.
 
 - `@@index([tenant_id])`
 - `@@unique([tenant_id, id_externo], map: "uk_geofences_externo")`
+
+### `indicadores`
+
+
+> Quem INDICA cliente para a empresa sem ser cliente dela: mecanico,
+> despachante, corretor de seguro, frentista. Ate 26/09/2026 indicador so
+> podia ser CLIENTE (`referrals.indicador_client_id`), e o parceiro que mais
+> traz placa nao tinha onde ser cadastrado — nem para saber quanto trouxe,
+> nem para pagar o que se combinou com ele.
+
+| Coluna | Tipo | Nulo | Sensibilidade | Observação |
+|---|---|---|---|---|
+| `id` | BigInt | não | — | 🔑 padrão `autoincrement(` |
+| `tenant_id` | BigInt | não | — | — |
+| `nome` | String (VarChar(255)) | não | 🟠 pessoal | — |
+| `cpf_cnpj` | String (VarChar(20)) | sim | 🟠 pessoal | — |
+| `telefone` | String (VarChar(20)) | sim | 🟠 pessoal | — |
+| `email` | String (VarChar(255)) | sim | 🟠 pessoal | — |
+| `cidade` | String (VarChar(100)) | sim | 🟠 pessoal | — |
+| `chave_pix` | String (VarChar(120)) | sim | 🟠 pessoal | Para onde vai a recompensa. E dado pessoal: CPF, telefone ou e-mail. |
+| `recompensa_padrao` | Decimal (Decimal(10, 2)) | sim | 🟡 financeiro | Quanto se combinou pagar por cliente indicado que FECHOU. Nulo = sem valor combinado, e nao zero: zero seria "combinamos nao pagar". |
+| `observacao` | String (Text) | sim | — | — |
+| `status` | String (VarChar(20)) | não | — | padrão `"ativo"` |
+| `created_at` | DateTime | sim | — | — |
+| `updated_at` | DateTime | sim | — | — |
+
+**Índices:**
+
+- `@@index([tenant_id, status])`
 
 ### `indices_economicos`
 

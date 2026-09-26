@@ -17,6 +17,23 @@ commit ou num documento proprio em `docs/`, nao aqui nem no `CLAUDE.md`.
 
 ## Historico de Versoes
 
+### v6.8.60 (2026-09-26) - Minha Conta vira a contratacao; indicador parceiro ganha cadastro
+
+- **Minha Conta** mostra plano, faixa, mensalidade, modulos ativos e os que
+  faltam, com "Quero ativar" (e-mail ao comercial@trackmax.com.br pelo SMTP da
+  plataforma, um pedido por modulo a cada 24h). Reusa `situacaoDaEmpresa`, o
+  mesmo calculo da tela do master. O segundo fator saiu da tela; as rotas
+  `/auth/2fa` ficam porque o login ainda o exige de quem ligou.
+- **Instaladores e Vendedores** sem o campo "Usuario do app": criar ou editar
+  a conta com perfil instalador/vendedor liga o cadastro de campo sozinho
+  (`users/cadastro-de-campo.ts`: o ja ligado, o de mesmo nome sem conta, ou
+  cria).
+- **Indicadores (parceiros)**, em Equipe: tabela `indicadores` nova (deltas
+  nos dois dialetos), CRUD `/indicadores`, catalogada na privacidade. Ainda
+  NAO liga ao lead nem ao Fechamento de Indicadores, que seguem so com cliente.
+- Verificacao: tsc limpo; guardas estaticas (mapa, rotas-com-tela,
+  privacidade, portabilidade) 49/49; suite com banco nao rodou (sem banco local).
+
 ### v6.8.59 (2026-09-24) - A marca vem do site da propria empresa, num botao
 
 Para o painel sair com a marca da empresa faltavam dois arquivos — e eles

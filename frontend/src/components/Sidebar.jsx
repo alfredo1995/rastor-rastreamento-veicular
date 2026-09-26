@@ -250,6 +250,7 @@ const tenantSections = [
       { path: '/sellers', icon: 'VE', label: 'Vendedores' },
       { path: '/comissoes', icon: 'CM', label: 'Comissões' },
       { path: '/installers', icon: 'IN', label: 'Instaladores' },
+      { path: '/indicadores', icon: 'ID', label: 'Indicadores (parceiros)' },
       { path: '/users', icon: 'US', label: 'Usuários' },
     ]
   },

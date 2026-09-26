@@ -1027,6 +1027,33 @@ model installation_points {
   @@map("installation_points")
 }
 
+/// Quem INDICA cliente para a empresa sem ser cliente dela: mecanico,
+/// despachante, corretor de seguro, frentista. Ate 26/09/2026 indicador so
+/// podia ser CLIENTE (`referrals.indicador_client_id`), e o parceiro que mais
+/// traz placa nao tinha onde ser cadastrado — nem para saber quanto trouxe,
+/// nem para pagar o que se combinou com ele.
+model indicadores {
+  id                BigInt    @id @default(autoincrement())
+  tenant_id         BigInt
+  nome              String    @db.VarChar(255)
+  cpf_cnpj          String?   @db.VarChar(20)
+  telefone          String?   @db.VarChar(20)
+  email             String?   @db.VarChar(255)
+  cidade            String?   @db.VarChar(100)
+  /// Para onde vai a recompensa. E dado pessoal: CPF, telefone ou e-mail.
+  chave_pix         String?   @db.VarChar(120)
+  /// Quanto se combinou pagar por cliente indicado que FECHOU. Nulo = sem
+  /// valor combinado, e nao zero: zero seria "combinamos nao pagar".
+  recompensa_padrao Decimal?  @db.Decimal(10, 2)
+  observacao        String?   @db.Text
+  status            String    @default("ativo") @db.VarChar(20)
+  created_at        DateTime?
+  updated_at        DateTime?
+
+  @@index([tenant_id, status])
+  @@map("indicadores")
+}
+
 model installers {
   id                BigInt    @id @default(autoincrement())
   tenant_id         BigInt

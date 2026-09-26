@@ -1949,7 +1949,7 @@
           "/api/empresa",
           "/api/admin/empresa"
         ],
-        "endpoints": 6,
+        "endpoints": 9,
         "rotas": [
           {
             "metodo": "GET",
@@ -1985,6 +1985,16 @@
             "metodo": "PUT",
             "caminho": "/api/admin/empresa/:id",
             "acesso": "super_admin"
+          },
+          {
+            "metodo": "GET",
+            "caminho": "/api/empresa/contratacao",
+            "acesso": "profiles:[admin,financeiro]"
+          },
+          {
+            "metodo": "POST",
+            "caminho": "/api/empresa/contratacao/interesse",
+            "acesso": "profiles:[admin,financeiro]"
           }
         ]
       },
@@ -2266,6 +2276,41 @@
             "metodo": "DELETE",
             "caminho": "/api/installers/:id",
             "acesso": "profiles:[admin,supervisor]"
+          }
+        ]
+      },
+      {
+        "nome": "indicadores",
+        "proposito": "CRUD de indicadores parceiros (quem indica cliente sem ser cliente)",
+        "base": [
+          "/api/indicadores"
+        ],
+        "endpoints": 5,
+        "rotas": [
+          {
+            "metodo": "GET",
+            "caminho": "/api/indicadores",
+            "acesso": "profiles:[admin,supervisor,financeiro]"
+          },
+          {
+            "metodo": "GET",
+            "caminho": "/api/indicadores/:id",
+            "acesso": "profiles:[admin,supervisor,financeiro]"
+          },
+          {
+            "metodo": "POST",
+            "caminho": "/api/indicadores",
+            "acesso": "profiles:[admin,supervisor,financeiro]"
+          },
+          {
+            "metodo": "PUT",
+            "caminho": "/api/indicadores/:id",
+            "acesso": "profiles:[admin,supervisor,financeiro]"
+          },
+          {
+            "metodo": "DELETE",
+            "caminho": "/api/indicadores/:id",
+            "acesso": "profiles:[admin,supervisor,financeiro]"
           }
         ]
       },

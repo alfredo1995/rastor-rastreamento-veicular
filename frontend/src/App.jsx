@@ -46,6 +46,7 @@ import PlatformPlans from './pages/PlatformPlans'
 import Precos from './pages/Precos'
 import Observabilidade from './pages/Observabilidade'
 import MinhaConta from './pages/MinhaConta'
+import Indicadores from './pages/Indicadores'
 import BulkImport from './pages/BulkImport'
 import ApiDocs from './pages/ApiDocs'
 import Fornecedores from './pages/Fornecedores'
@@ -176,6 +177,7 @@ export default function App() {
         <Route path="sellers" element={<Sellers />} />
         <Route path="comissoes" element={<Comissoes />} />
         <Route path="installers" element={<Installers />} />
+        <Route path="indicadores" element={<Indicadores />} />
         <Route path="users" element={<Users />} />
 
         {/* Gestao */}
