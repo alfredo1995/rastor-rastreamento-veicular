@@ -493,6 +493,11 @@ export default function Sidebar({ open, onClose, compact = false }) {
           items: s.items.filter(item => !item.apiOnly || !isManual),
         })).filter(s => s.items.length > 0)
 
+  // Caminhos do menu que tem outro item abaixo deles (ex.: /whatsapp e
+  // /whatsapp/massa). Usado no `end` do NavLink.
+  const todosOsCaminhos = menuSections.flatMap((sec) => sec.items.map((i) => i.path))
+  const caminhosComFilho = new Set(todosOsCaminhos.filter((c) => todosOsCaminhos.some((o) => o !== c && o.startsWith(c + '/'))))
+
   // Estado: o TITULO da unica categoria aberta, ou null. Ver `carregarAberta`.
   const [aberta, setAberta] = useState(carregarAberta)
 
@@ -602,7 +607,10 @@ export default function Sidebar({ open, onClose, compact = false }) {
                         <NavLink
                           key={item.path}
                           to={item.path}
-                          end={item.path === '/' || item.path === '/admin'}
+                          // `end` quando outro item do menu mora DENTRO deste caminho:
+                          // sem isso, em /whatsapp/massa ficavam acesos "WhatsApp" e
+                          // "Disparo em Massa" ao mesmo tempo (visto em 26/09/2026).
+                          end={item.path === '/' || item.path === '/admin' || caminhosComFilho.has(item.path)}
                           className={({ isActive }) =>
                             `app-sidebar-item ${isActive ? 'active' : ''}`
                           }
