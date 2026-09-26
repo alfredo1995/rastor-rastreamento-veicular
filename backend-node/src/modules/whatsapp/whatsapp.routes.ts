@@ -9,7 +9,7 @@ import { success, paginated, errors } from '../../core/response.js'
 import type { ClienteDeWhatsApp } from '../../services/whatsapp/provedor.js'
 import { WhatsAppService } from '../../services/whatsapp/whatsapp-service.js'
 import { servicoDeWhatsAppDoTenant } from '../../workers/fila-whatsapp.js'
-import { massaSchema, dispararEmMassa } from './whatsapp.massa.js'
+import { massaMulticanalSchema, dispararPorCanais } from './comunicacao.massa.js'
 import { anotarNaTrilha } from '../../middleware/trilha-de-auditoria.js'
 
 export const whatsappRouter = Router()
@@ -57,25 +57,28 @@ whatsappRouter.post('/whatsapp/massa', async (req, res, next) => {
   try {
     const tenantId = tid(req)
     const usuarioId = (req as { auth?: { userId?: number } }).auth?.userId ?? 0
-    const entrada = massaSchema.parse(req.body ?? {})
-    const r = await dispararEmMassa(tenantId, usuarioId, entrada)
+    // Desde 26/09/2026 o disparo escolhe o CANAL — WhatsApp, SMS, e-mail, ou
+    // varios. Ver comunicacao.massa.ts. Sem `canais`, vale WhatsApp, como antes.
+    const entrada = massaMulticanalSchema.parse(req.body ?? {})
+    const r = await dispararPorCanais(tenantId, usuarioId, entrada)
+    const resumo = r.canais.map((c) => `${c.canal} ${r.confirmado ? c.enviados : c.destinatarios}`).join(', ')
 
     // A trilha ve so a requisicao, e as duas chamadas desta rota sao a MESMA
     // requisicao: previa e disparo de verdade so diferem por `confirmar`.
     // Sem esta anotacao, o dia em que alguem perguntar "quem mandou mensagem
     // para a base inteira" a trilha responderia "alguem chamou /whatsapp/massa"
-    // — sem dizer se saiu mensagem e para quantos.
+    // — sem dizer se saiu mensagem, por qual canal e para quantos.
     anotarNaTrilha(req, {
       resumo: r.confirmado
-        ? `${r.enfileiradas} destinatario(s) — publico "${entrada.publico}"`
-        : `apenas previa (${r.destinatarios} destinatarios), nada enfileirado`,
+        ? `${resumo} — publico "${entrada.publico}"`
+        : `apenas previa (${resumo}), nada enviado`,
     })
 
     success(
       res, r,
       r.confirmado
-        ? `${r.enfileiradas} mensagem(ns) na fila. A entrega e feita pelo worker.`
-        : `Previa: ${r.destinatarios} receberiam, ${r.descartados} ficariam de fora. Nada foi enfileirado.`
+        ? `Disparo confirmado: ${resumo}.`
+        : `Previa: ${resumo}. Nada foi enviado.`
     )
   } catch (e) { next(e) }
 })

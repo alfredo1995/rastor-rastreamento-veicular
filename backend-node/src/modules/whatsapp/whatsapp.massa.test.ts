@@ -187,3 +187,33 @@ describe('limites e isolamento', () => {
     expect(montarTexto('{cliente_nome}, ola {cliente_nome}', 'ANA')).toBe('ANA, ola ANA')
   })
 })
+
+/**
+ * O CANAL (26/09/2026): WhatsApp, SMS e/ou e-mail. Ver comunicacao.massa.ts.
+ */
+describe('disparo por canal', () => {
+  it('e-mail sem assunto e recusado antes de qualquer coisa', async () => {
+    const r = await api.post('/api/whatsapp/massa', { mensagem: TEXTO, publico: 'ativos', canais: ['email'] })
+    expect(r.status).toBe(422)
+  })
+
+  it('a previa traz um bloco por canal, e diz se o canal esta configurado', async () => {
+    const r = await api.post('/api/whatsapp/massa', {
+      mensagem: TEXTO, publico: 'todos', canais: ['whatsapp', 'sms', 'email'], assunto: 'Aviso de teste',
+    })
+    expect(r.status, r.texto.slice(0, 200)).toBe(200)
+    const canais = r.json.data.canais as Array<{ canal: string; configurado: boolean; destinatarios: number }>
+    expect(canais.map((c) => c.canal).sort()).toEqual(['email', 'sms', 'whatsapp'])
+    for (const c of canais) expect(typeof c.configurado).toBe('boolean')
+    expect(r.json.data.confirmado).toBe(false)
+  })
+
+  it('SMS sem configuracao nao confirma: sairia na hora e falharia inteiro', async () => {
+    const previa = await api.post('/api/whatsapp/massa', { mensagem: TEXTO, publico: 'todos', canais: ['sms'] })
+    const sms = (previa.json.data.canais as Array<{ canal: string; configurado: boolean }>)[0]
+    if (sms?.configurado) return // ambiente com SMS configurado: o caso nao se aplica
+    const r = await api.post('/api/whatsapp/massa', { mensagem: TEXTO, publico: 'todos', canais: ['sms'], confirmar: true })
+    expect(r.status).toBe(422)
+    expect(r.json.message).toContain('sem configuracao')
+  })
+})
