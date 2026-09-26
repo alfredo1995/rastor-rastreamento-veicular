@@ -430,7 +430,7 @@ export default function Integrations() {
       <h1 className="app-page-title">Integrações</h1>
 
       <div style={{ padding: '10px 14px', marginBottom: 20, background: 'rgba(0,122,255,0.06)', borderRadius: 10, fontSize: 13, color: 'var(--color-text-secondary)' }}>
-        Visão geral das integrações da sua empresa. O WhatsApp e o servidor de e-mail você
+        Situação das integrações da sua empresa. O WhatsApp e o servidor de e-mail você
         configura aqui mesmo — e confere pelo botão <strong>Testar envio</strong>, que é o
         que separa "salvo" de "funcionando". As demais, fale com o administrador da plataforma.
       </div>
@@ -456,32 +456,13 @@ export default function Integrations() {
                 </span>
               </div>
 
-              {integ.usage !== undefined && integ.usage !== null && (
-                <div style={{
-                  padding: '10px 14px', marginBottom: 12, borderRadius: 8,
-                  background: 'rgba(0,122,255,0.06)',
-                  display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                }}>
-                  <span style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>{integ.usageLabel}</span>
-                  <span style={{ fontSize: 20, fontWeight: 700, color: 'var(--color-blue)' }}>{integ.usage}</span>
-                </div>
-              )}
-
-              {configured ? (
-                <div style={{ display: 'grid', gap: 6 }}>
-                  {integ.fields.filter(f => f.value).map(f => (
-                    <div key={f.label} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
-                      <span style={{ color: 'var(--color-text-secondary)' }}>{f.label}</span>
-                      <span style={{ fontWeight: 500, maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.value}</span>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', textAlign: 'center', padding: '8px 0' }}>
-                  Não configurado
-                </div>
-              )}
-
+              {/* SO O STATUS (26/09/2026, pedido do dono). Provedor, URL, sessao,
+                  servidor, usuario e remetente sairam do cartao: sao detalhe
+                  tecnico, e a pergunta de quem abre esta tela e "esta
+                  funcionando?". Os dados continuam no formulario de edicao, para
+                  quem vai mexer neles. A lista `fields` de cada integracao
+                  ficou no codigo de proposito, como documentacao de onde cada
+                  status sai. */}
               {integ.linha?.completa === false && integ.linha.falta?.length > 0 && (
                 <div style={{
                   marginTop: 12, padding: '8px 12px', borderRadius: 8, fontSize: 12.5,
