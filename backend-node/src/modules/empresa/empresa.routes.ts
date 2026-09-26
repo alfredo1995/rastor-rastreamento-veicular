@@ -19,6 +19,8 @@ import { requireProfile } from '../../middleware/profile.js'
 import { success, errors } from '../../core/response.js'
 import * as svc from './empresa.service.js'
 import { usoDoPlano } from './empresa.plano.js'
+import { contratacaoDaEmpresa, pedirAtivacao } from './empresa.contratacao.js'
+import { ehModuloCobravel, type ModuloCobravel } from '../precos/precos.catalogo.js'
 import { CAMPOS, type CampoResolvido } from './empresa.catalogo.js'
 
 export const empresaRouter = Router()
@@ -124,6 +126,36 @@ empresaRouter.get('/empresa', async (req, res, next) => {
 empresaRouter.get('/empresa/plano', async (req, res, next) => {
   try {
     success(res, await usoDoPlano(tenantDaSessao(req)))
+  } catch (e) { next(e) }
+})
+
+/**
+ * Minha Conta: plano, modulos ativos e os que a empresa ainda nao tem.
+ * Ver `empresa.contratacao.ts` — e o MESMO calculo da tela do master.
+ */
+empresaRouter.get('/empresa/contratacao', async (req, res, next) => {
+  try {
+    success(res, await contratacaoDaEmpresa(tenantDaSessao(req)))
+  } catch (e) { next(e) }
+})
+
+const pedidoSchema = z.object({
+  modulo: z.custom<ModuloCobravel>(ehModuloCobravel, 'Modulo desconhecido.'),
+  mensagem: z.string().max(1000).optional().nullable(),
+})
+
+/** "Quero ativar": avisa o comercial por e-mail. Nao ativa nada. */
+empresaRouter.post('/empresa/contratacao/interesse', async (req, res, next) => {
+  try {
+    const entrada = pedidoSchema.parse(req.body ?? {})
+    const u = req.auth!.user
+    const r = await pedirAtivacao({
+      tenantId: tenantDaSessao(req),
+      modulo: entrada.modulo,
+      usuario: { nome: u.nome, email: u.email, perfil: u.perfil },
+      mensagem: entrada.mensagem,
+    })
+    success(res, r, 'Pedido enviado ao comercial.')
   } catch (e) { next(e) }
 })
 

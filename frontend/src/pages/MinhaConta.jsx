@@ -1,289 +1,281 @@
 /**
- * Minha Conta — hoje, o segundo fator.
+ * Minha Conta — o que a empresa contratou, e o que ainda pode ter.
  *
- * ─── Por que uma tela PRÓPRIA, e não dentro de Usuários ───────────────
+ * ─── Por que esta tela deixou de ser o segundo fator ──────────────────
  *
- * Porque ninguém liga o segundo fator de outra pessoa. Em Usuários, um admin
- * edita as contas da empresa; aqui, cada um mexe só na sua — e a API recusa
- * qualquer outra coisa: nenhuma rota de `/auth/2fa` aceita um id de usuário.
+ * Em 26/09/2026 o dono pediu: o cliente abre "Minha Conta" querendo saber o
+ * que ele PAGA — plano, faixa, módulos ativos — e não encontrava nada disso em
+ * lugar nenhum. Os módulos que ele não tem ficam à mostra, com "Quero ativar",
+ * porque módulo que o cliente não sabe que existe é venda que nunca começa.
  *
- * Ligar por outro exigiria entregar o segredo a ele; desligar por outro seria
- * remover a proteção de terceiro, que é exatamente o caminho que um invasor
- * com conta de admin usaria para chegar nas demais.
+ * "Quero ativar" NÃO ativa: avisa o comercial por e-mail. Ativar mexe em preço
+ * e cobrança, e isso é conversa — ver `empresa.contratacao.ts`.
+ *
+ * A contratação só aparece para admin e financeiro, os perfis que a API deixa
+ * ler `/empresa`. Mostrar ao técnico um "quero ativar" é pedir uma decisão que
+ * ele não tem como tomar.
  */
 import { useEffect, useState } from 'react'
 import api from '../services/api'
 import { useAuth } from '../contexts/AuthContext'
 
+const PERFIS_QUE_VEEM_A_CONTRATACAO = ['admin', 'financeiro']
+
+const NOME_DO_PERFIL = {
+  admin: 'Administrador',
+  financeiro: 'Financeiro',
+  supervisor: 'Supervisor',
+  vendedor: 'Vendedor',
+  instalador: 'Técnico instalador',
+  suporte: 'Suporte',
+  super_admin: 'Administrador da plataforma',
+}
+
+function dinheiro(v) {
+  if (v == null) return '—'
+  return Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+}
+
+function data(iso) {
+  if (!iso) return '—'
+  return new Date(iso).toLocaleDateString('pt-BR')
+}
+
+const cartao = { padding: 20, marginTop: 16 }
+const secundario = { color: 'var(--color-text-secondary)', fontSize: 13 }
+
+function Linha({ rotulo, valor }) {
+  return (
+    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '8px 0', borderBottom: '1px solid var(--color-border, rgba(0,0,0,.06))' }}>
+      <span style={secundario}>{rotulo}</span>
+      <span style={{ fontWeight: 600, textAlign: 'right' }}>{valor}</span>
+    </div>
+  )
+}
+
+function Selo({ ativo }) {
+  return (
+    <span
+      style={{
+        fontSize: 11,
+        fontWeight: 700,
+        padding: '2px 8px',
+        borderRadius: 99,
+        whiteSpace: 'nowrap',
+        color: ativo ? 'var(--color-green, #16a34a)' : 'var(--color-text-secondary)',
+        background: ativo ? 'var(--color-green-bg, #e7f6ec)' : 'var(--color-bg-secondary, #f2f2f7)',
+      }}
+    >
+      {ativo ? 'ATIVO' : 'NÃO CONTRATADO'}
+    </span>
+  )
+}
+
 export default function MinhaConta() {
   const { user } = useAuth()
-  const [estado, setEstado] = useState(null)
-  const [carregando, setCarregando] = useState(true)
+  const veContratacao = PERFIS_QUE_VEEM_A_CONTRATACAO.includes(user?.perfil)
+
+  const [dados, setDados] = useState(null)
+  const [carregando, setCarregando] = useState(veContratacao)
   const [erro, setErro] = useState('')
-  const [aviso, setAviso] = useState('')
 
-  // O passo a passo da ativação.
-  const [setup, setSetup] = useState(null)
-  const [codigo, setCodigo] = useState('')
-  const [resgates, setResgates] = useState(null)
-
-  // O desligamento pede a senha.
-  const [desligando, setDesligando] = useState(false)
-  const [senha, setSenha] = useState('')
-
-  async function carregar() {
-    setCarregando(true)
-    setErro('')
-    try {
-      const r = await api.get('/auth/2fa')
-      setEstado(r.data?.data ?? null)
-    } catch (e) {
-      setErro(e.response?.data?.message || 'Não foi possível ler o estado da sua conta.')
-    } finally {
-      setCarregando(false)
-    }
-  }
+  // O pedido de ativação em andamento: qual módulo, a mensagem, e o resultado.
+  const [pedindo, setPedindo] = useState(null)
+  const [mensagem, setMensagem] = useState('')
+  const [enviando, setEnviando] = useState(false)
+  const [pedidos, setPedidos] = useState({})
 
   useEffect(() => {
-    carregar()
-  }, [])
+    if (!veContratacao) return
+    api
+      .get('/empresa/contratacao')
+      .then((r) => setDados(r.data?.data ?? null))
+      .catch((e) => setErro(e.response?.data?.message || 'Não foi possível carregar os dados da contratação.'))
+      .finally(() => setCarregando(false))
+  }, [veContratacao])
 
-  async function iniciar() {
-    setErro('')
-    try {
-      const r = await api.post('/auth/2fa/iniciar')
-      setSetup(r.data?.data ?? null)
-      setCodigo('')
-    } catch (e) {
-      setErro(e.response?.data?.message || 'Não foi possível iniciar a configuração.')
-    }
-  }
-
-  async function confirmar(e) {
+  async function enviarPedido(e) {
     e.preventDefault()
-    setErro('')
+    const modulo = pedindo
+    setEnviando(true)
     try {
-      const r = await api.post('/auth/2fa/confirmar', { codigo })
-      // Os códigos vêm UMA vez: são gravados como hash, e nem o suporte
-      // consegue mostrá-los de novo. Por isso eles substituem a tela inteira
-      // em vez de aparecerem num canto.
-      setResgates(r.data?.data?.codigos_de_resgate ?? [])
-      setSetup(null)
-      await carregar()
-    } catch (e) {
-      setErro(e.response?.data?.message || 'Código incorreto.')
-      setCodigo('')
+      await api.post('/empresa/contratacao/interesse', { modulo: modulo.modulo, mensagem })
+      setPedidos((p) => ({ ...p, [modulo.modulo]: { ok: true, texto: 'Pedido enviado! Nosso comercial vai entrar em contato.' } }))
+      setPedindo(null)
+      setMensagem('')
+    } catch (err) {
+      setPedidos((p) => ({
+        ...p,
+        [modulo.modulo]: { ok: err.response?.status === 429, texto: err.response?.data?.message || 'Não foi possível enviar o pedido.' },
+      }))
+      setPedindo(null)
+    } finally {
+      setEnviando(false)
     }
   }
 
-  async function desligar(e) {
-    e.preventDefault()
-    setErro('')
-    try {
-      await api.post('/auth/2fa/desligar', { senha })
-      setSenha('')
-      setDesligando(false)
-      setAviso('Segundo fator desligado. Sua conta passa a depender só da senha.')
-      await carregar()
-    } catch (e) {
-      setErro(e.response?.data?.message || 'Não foi possível desligar.')
-    }
-  }
+  const ativos = dados?.modulos?.filter((m) => m.contratado) ?? []
+  const disponiveis = dados?.modulos?.filter((m) => !m.contratado) ?? []
 
   return (
-    <div style={{ padding: 20, maxWidth: 640, margin: '0 auto' }}>
+    <div style={{ padding: 20, maxWidth: 760, margin: '0 auto' }}>
       <h1 style={{ margin: 0, fontSize: 24, fontWeight: 650 }}>Minha conta</h1>
-      <p style={{ color: 'var(--color-text-secondary)', marginTop: 4, fontSize: 14 }}>
-        {user?.nome} · {user?.email}
+      <p style={{ ...secundario, marginTop: 4, fontSize: 14 }}>
+        {user?.nome} · {user?.email} · {NOME_DO_PERFIL[user?.perfil] ?? user?.perfil}
       </p>
 
       {erro && <div className="ios-alert ios-alert-error" style={{ margin: '16px 0' }}>{erro}</div>}
-      {aviso && <div className="ios-alert" style={{ margin: '16px 0' }}>{aviso}</div>}
+      {carregando && <p style={secundario}>Carregando…</p>}
 
-      {carregando && <p style={{ color: 'var(--color-text-secondary)' }}>Carregando…</p>}
-
-      {/* Os códigos de resgate, logo depois de ligar. */}
-      {resgates && (
-        <div className="ios-card" style={{ padding: 20, marginTop: 16, borderColor: 'var(--color-orange, #f59e0b)' }}>
-          <h2 style={{ margin: 0, fontSize: 17 }}>Guarde estes códigos agora</h2>
-          <p style={{ fontSize: 14, color: 'var(--color-text-secondary)' }}>
-            Eles <strong>não serão mostrados outra vez</strong> — o sistema guarda só o resumo
-            criptográfico deles, e nem o suporte consegue recuperá-los. Cada um serve{' '}
-            <strong>uma vez</strong>, e é o que te faz entrar se você perder o celular.
+      {!veContratacao && (
+        <div className="ios-card" style={cartao}>
+          <p style={{ margin: 0, fontSize: 14 }}>
+            Os detalhes do plano contratado ficam com o administrador da sua empresa.
           </p>
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))',
-              gap: 8,
-              fontFamily: 'var(--font-mono, monospace)',
-              fontSize: 15,
-              margin: '14px 0',
-            }}
-          >
-            {resgates.map((c) => (
-              <div key={c} style={{ padding: '6px 8px', background: 'var(--color-bg-secondary, #f2f2f7)', borderRadius: 6 }}>
-                {c}
+        </div>
+      )}
+
+      {dados && (
+        <>
+          {/* A contratação: quem é, desde quando, quanto paga. */}
+          <div className="ios-card" style={cartao}>
+            <h2 style={{ margin: '0 0 8px', fontSize: 17 }}>Sua contratação</h2>
+            <Linha rotulo="Empresa" valor={dados.empresa.nome} />
+            <Linha rotulo="CNPJ" valor={dados.empresa.cnpj} />
+            <Linha rotulo="Cliente desde" valor={data(dados.empresa.cliente_desde)} />
+            <Linha rotulo="Plano" valor={dados.plano.nome ?? 'Sem plano definido'} />
+            {dados.plano.faixa && <Linha rotulo="Faixa" valor={dados.plano.faixa} />}
+            <Linha rotulo="Veículos cadastrados" valor={dados.veiculos} />
+            <Linha
+              rotulo="Mensalidade do plano"
+              valor={dados.plano.sob_consulta ? 'Sob consulta' : dinheiro(dados.plano.valor_mensal)}
+            />
+            <Linha rotulo="Total mensal (plano + módulos)" valor={dinheiro(dados.total_mensal)} />
+            {dados.faixa_sugerida && (
+              <p style={{ ...secundario, color: 'var(--color-orange, #b45309)', marginTop: 10 }}>
+                Pela quantidade de veículos, sua frota se encaixa na faixa <strong>{dados.faixa_sugerida.nome}</strong>.
+              </p>
+            )}
+          </div>
+
+          {/* O que já está ativo. */}
+          <div className="ios-card" style={cartao}>
+            <h2 style={{ margin: '0 0 4px', fontSize: 17 }}>Módulos ativos</h2>
+            {ativos.length === 0 && (
+              <p style={{ ...secundario, margin: '8px 0 0' }}>Nenhum módulo adicional contratado ainda.</p>
+            )}
+            {ativos.map((m) => (
+              <div key={m.modulo} style={{ display: 'flex', gap: 12, alignItems: 'flex-start', padding: '12px 0', borderBottom: '1px solid var(--color-border, rgba(0,0,0,.06))' }}>
+                <span style={{ fontSize: 22 }}>{m.icone}</span>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                    <strong>{m.nome}</strong>
+                    <Selo ativo />
+                  </div>
+                  <div style={secundario}>
+                    {m.pacote ? `Pacote ${m.pacote.nome}` : 'Avulso'}
+                    {m.valor_mensal > 0 && ` · ${dinheiro(m.valor_mensal)}/mês`}
+                    {m.inicio && ` · desde ${data(m.inicio)}`}
+                  </div>
+                  {m.se_mede && (
+                    <div style={secundario}>
+                      Uso no mês: {m.uso} {m.uso === 1 ? m.unidade : m.unidade_plural}
+                      {m.franquia_total > 0 && ` de ${m.franquia_total} inclusas`}
+                    </div>
+                  )}
+                </div>
               </div>
             ))}
           </div>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button
-              className="ios-btn"
-              onClick={() => navigator.clipboard?.writeText(resgates.join('\n'))}
-            >
-              Copiar
-            </button>
-            <button className="ios-btn" onClick={() => window.print()}>
-              Imprimir
-            </button>
-            <button className="ios-btn ios-btn-primary" onClick={() => setResgates(null)}>
-              Já guardei
-            </button>
-          </div>
-        </div>
-      )}
 
-      {/* O passo a passo da ativação. */}
-      {setup && (
-        <div className="ios-card" style={{ padding: 20, marginTop: 16 }}>
-          <h2 style={{ margin: 0, fontSize: 17 }}>1. Leia o código no seu aplicativo</h2>
-          <p style={{ fontSize: 14, color: 'var(--color-text-secondary)' }}>
-            Google Authenticator, Authy, 1Password ou Microsoft Authenticator — qualquer um serve.
-          </p>
-
-          <div style={{ display: 'flex', gap: 20, flexWrap: 'wrap', alignItems: 'flex-start', margin: '12px 0' }}>
-            {/* Fundo branco sempre: leitor de QR espera módulo escuro sobre
-                claro, e no tema escuro o cartão em volta é escuro. */}
-            <img
-              src={setup.qrcode}
-              alt="QR Code para o aplicativo autenticador"
-              width={190}
-              height={190}
-              style={{ background: '#fff', padding: 8, borderRadius: 8 }}
-            />
-            <div style={{ flex: 1, minWidth: 220 }}>
-              <p style={{ fontSize: 13, color: 'var(--color-text-secondary)', margin: '0 0 6px' }}>
-                Se a câmera não ler, digite este código no aplicativo:
+          {/* A vitrine: o que ainda não tem. */}
+          {disponiveis.length > 0 && (
+            <div className="ios-card" style={cartao}>
+              <h2 style={{ margin: '0 0 4px', fontSize: 17 }}>Leve mais para sua operação</h2>
+              <p style={{ ...secundario, marginTop: 0 }}>
+                Módulos que sua empresa ainda não tem. Clique em <strong>Quero ativar</strong> e nosso
+                comercial entra em contato — nada é cobrado sem a sua confirmação.
               </p>
-              <code
-                style={{
-                  display: 'block',
-                  wordBreak: 'break-all',
-                  padding: '8px 10px',
-                  background: 'var(--color-bg-secondary, #f2f2f7)',
-                  borderRadius: 6,
-                  fontSize: 14,
-                }}
-              >
-                {setup.segredo}
-              </code>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 12, marginTop: 12 }}>
+                {disponiveis.map((m) => {
+                  const pedido = pedidos[m.modulo]
+                  const aPartirDe = dados.a_partir_de?.[m.modulo]
+                  return (
+                    <div
+                      key={m.modulo}
+                      style={{
+                        border: '1px solid var(--color-border, rgba(0,0,0,.08))',
+                        borderRadius: 12,
+                        padding: 14,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 6,
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                        <span style={{ fontSize: 26 }}>{m.icone}</span>
+                        <Selo ativo={false} />
+                      </div>
+                      <strong>{m.nome}</strong>
+                      <span style={secundario}>{m.descricao}</span>
+                      {m.observacao && <span style={{ ...secundario, fontSize: 12 }}>{m.observacao}</span>}
+                      {aPartirDe != null && (
+                        <span style={{ fontSize: 13 }}>
+                          a partir de <strong>{dinheiro(aPartirDe)}</strong>/mês
+                        </span>
+                      )}
+                      <div style={{ flex: 1 }} />
+                      {pedido ? (
+                        <span style={{ fontSize: 13, color: pedido.ok ? 'var(--color-green, #16a34a)' : 'var(--color-red)' }}>
+                          {pedido.texto}
+                        </span>
+                      ) : (
+                        <button className="ios-btn ios-btn-primary" onClick={() => { setPedindo(m); setMensagem('') }}>
+                          Quero ativar
+                        </button>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
             </div>
-          </div>
-
-          <h2 style={{ margin: '18px 0 0', fontSize: 17 }}>2. Digite o código que ele mostra</h2>
-          <p style={{ fontSize: 14, color: 'var(--color-text-secondary)' }}>
-            Isso prova que o aplicativo guardou o segredo. <strong>O segundo fator só passa a valer
-            depois deste passo</strong> — se você fechar esta tela agora, nada muda na sua conta.
-          </p>
-          <form onSubmit={confirmar} style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
-            <input
-              value={codigo}
-              onChange={(e) => setCodigo(e.target.value)}
-              placeholder="000000"
-              required
-              autoFocus
-              autoComplete="one-time-code"
-              inputMode="numeric"
-              style={{ fontSize: 18, letterSpacing: 2, textAlign: 'center', width: 140 }}
-            />
-            <button type="submit" className="ios-btn ios-btn-primary">Confirmar e ligar</button>
-            <button type="button" className="ios-btn" onClick={() => setSetup(null)}>Cancelar</button>
-          </form>
-        </div>
+          )}
+        </>
       )}
 
-      {/* O estado atual. */}
-      {!carregando && !setup && estado && (
-        <div className="ios-card" style={{ padding: 20, marginTop: 16 }}>
-          <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
-            <h2 style={{ margin: 0, fontSize: 17 }}>Segundo fator</h2>
-            <span
-              style={{
-                fontSize: 12,
-                fontWeight: 600,
-                padding: '2px 8px',
-                borderRadius: 99,
-                color: estado.ativo ? 'var(--color-green, #16a34a)' : 'var(--color-text-secondary)',
-                background: estado.ativo ? 'var(--color-green-bg, #e7f6ec)' : 'var(--color-bg-secondary, #f2f2f7)',
-              }}
-            >
-              {estado.ativo ? 'LIGADO' : 'DESLIGADO'}
-            </span>
-          </div>
-
-          {estado.ativo ? (
-            <>
-              <p style={{ fontSize: 14, color: 'var(--color-text-secondary)' }}>
-                Ligado em {new Date(estado.ativado_em).toLocaleString('pt-BR')}. Todo login nesta
-                conta passa a pedir o código do aplicativo.
-              </p>
-              <p style={{ fontSize: 14 }}>
-                Códigos de resgate disponíveis: <strong>{estado.resgates_disponiveis}</strong>
-                {estado.resgates_disponiveis <= 2 && (
-                  <span style={{ color: 'var(--color-red)' }}>
-                    {' '}— estão acabando. Desligue e ligue de novo para gerar dez novos.
-                  </span>
-                )}
-              </p>
-
-              {desligando ? (
-                <form onSubmit={desligar} style={{ marginTop: 12 }}>
-                  <p style={{ fontSize: 14, color: 'var(--color-text-secondary)' }}>
-                    Digite sua senha para confirmar. Sem ela, um token roubado bastaria para
-                    remover a proteção que existe justamente para o caso de ele vazar.
-                  </p>
-                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                    <input
-                      type="password"
-                      value={senha}
-                      onChange={(e) => setSenha(e.target.value)}
-                      placeholder="Sua senha"
-                      required
-                      autoFocus
-                    />
-                    <button type="submit" className="ios-btn" style={{ color: 'var(--color-red)' }}>
-                      Desligar
-                    </button>
-                    <button type="button" className="ios-btn" onClick={() => { setDesligando(false); setSenha('') }}>
-                      Cancelar
-                    </button>
-                  </div>
-                </form>
-              ) : (
-                <button className="ios-btn" style={{ marginTop: 10 }} onClick={() => setDesligando(true)}>
-                  Desligar segundo fator
-                </button>
-              )}
-            </>
-          ) : (
-            <>
-              <p style={{ fontSize: 14, color: 'var(--color-text-secondary)' }}>
-                Com ele ligado, saber sua senha não basta para entrar na sua conta. Senha vaza por
-                reuso, por phishing e por vazamento de outro serviço — o segundo fator é o que faz
-                a senha sozinha não bastar.
-              </p>
-              {estado.configuracao_pendente && (
-                <p style={{ fontSize: 14, color: 'var(--color-orange, #b45309)' }}>
-                  Você começou a configurar e não confirmou o código. Comece de novo — o segredo
-                  anterior é substituído.
+      {/* Confirmação do pedido, com espaço para o cliente dizer o que precisa. */}
+      {pedindo && (
+        <div className="ios-modal-overlay" onClick={() => !enviando && setPedindo(null)}>
+          <div className="ios-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 480 }}>
+            <div className="ios-modal-header">
+              <h2>{pedindo.icone} Quero ativar {pedindo.nome}</h2>
+            </div>
+            <form onSubmit={enviarPedido}>
+              <div className="ios-modal-body">
+                <p style={{ fontSize: 14, marginTop: 0 }}>
+                  Vamos avisar nosso comercial ({dados?.email_do_comercial}) que sua empresa deseja
+                  ativar este módulo. Você recebe o contato no e-mail <strong>{user?.email}</strong>.
                 </p>
-              )}
-              <button className="ios-btn ios-btn-primary" style={{ marginTop: 10 }} onClick={iniciar}>
-                Ligar segundo fator
-              </button>
-            </>
-          )}
+                <label style={{ fontSize: 13, ...secundario }}>Quer contar algo a mais? (opcional)</label>
+                <textarea
+                  value={mensagem}
+                  onChange={(e) => setMensagem(e.target.value)}
+                  maxLength={1000}
+                  rows={4}
+                  placeholder="Ex.: preciso emitir cerca de 200 notas por mês"
+                  style={{ width: '100%', marginTop: 6 }}
+                />
+              </div>
+              <div className="ios-modal-body" style={{ display: "flex", gap: 8, justifyContent: "flex-end", paddingTop: 0 }}>
+                <button type="button" className="ios-btn" disabled={enviando} onClick={() => setPedindo(null)}>
+                  Cancelar
+                </button>
+                <button type="submit" className="ios-btn ios-btn-primary" disabled={enviando}>
+                  {enviando ? 'Enviando…' : 'Enviar pedido'}
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
     </div>

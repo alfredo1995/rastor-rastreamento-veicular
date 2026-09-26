@@ -79,6 +79,18 @@ const SEM_TELA_AINDA: Record<string, string> = {
   'POST /geofences/:id/vehicles': 'o vinculo que vale e o da plataforma; este era espelho sem leitor',
   'DELETE /geofences/:id/vehicles': 'o vinculo que vale e o da plataforma; este era espelho sem leitor',
 
+  // ── Segundo fator: a TELA saiu em 26/09/2026, por decisao do dono ──
+  //
+  // Minha Conta passou a mostrar a contratacao da empresa (plano, modulos
+  // ativos e "quero ativar"), e o dono pediu o segundo fator fora dela. As
+  // rotas FICAM: o login continua pedindo o codigo a quem ja o tinha ligado
+  // (`POST /auth/login/2fa`), e apagar a API derrubaria essas contas. Quem
+  // tem 2FA ligado e quer desligar, hoje, depende do super_admin no banco.
+  'GET /auth/2fa': 'tela do segundo fator saiu de Minha Conta em 26/09/2026; o login ainda o exige de quem ligou',
+  'POST /auth/2fa/iniciar': 'sem tela desde 26/09/2026 — ver o bloco acima',
+  'POST /auth/2fa/confirmar': 'sem tela desde 26/09/2026 — ver o bloco acima',
+  'POST /auth/2fa/desligar': 'sem tela desde 26/09/2026; quem tem 2FA ligado so desliga pelo super_admin',
+
   // ── Cobranca: os motivos foram REESCRITOS em 02/09/2026 ──
   //
   // As sete linhas abaixo diziam "aguarda credencial de gateway", com a

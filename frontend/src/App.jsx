@@ -116,8 +116,8 @@ export default function App() {
       }>
         <Route index element={<SmartDashboard />} />
 
-        {/* Qualquer perfil, e sempre a PROPRIA conta: nenhuma rota de
-            /auth/2fa aceita id de usuario. */}
+        {/* Qualquer perfil. A contratacao da empresa so aparece para admin
+            e financeiro — ver o topo de MinhaConta.jsx. */}
         <Route path="minha-conta" element={<MinhaConta />} />
 
         {/* Super Admin */}
