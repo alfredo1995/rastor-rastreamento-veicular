@@ -3270,7 +3270,7 @@
         "base": [
           "/api/support-tickets"
         ],
-        "endpoints": 7,
+        "endpoints": 9,
         "rotas": [
           {
             "metodo": "GET",
@@ -3305,6 +3305,16 @@
           {
             "metodo": "DELETE",
             "caminho": "/api/support-tickets/:id",
+            "acesso": "profiles:[admin,suporte]"
+          },
+          {
+            "metodo": "GET",
+            "caminho": "/api/support-tickets/opcoes/clientes",
+            "acesso": "profiles:[admin,suporte]"
+          },
+          {
+            "metodo": "GET",
+            "caminho": "/api/support-tickets/opcoes/responsaveis",
             "acesso": "profiles:[admin,suporte]"
           }
         ]

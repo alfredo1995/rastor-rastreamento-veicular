@@ -12,8 +12,11 @@ import api from '../services/api'
 import { STATUS_FILTERS_TICKETS } from '../utils/statusFilters'
 
 const columns = [
-  { key: 'protocolo', label: 'Protocolo' },
+  // `protocolo` nao existe na tabela: a coluna vinha sempre vazia. O numero do
+  // chamado e o id.
+  { key: 'id', label: 'Nº' },
   { key: 'client_nome', label: 'Cliente' },
+  { key: 'user_nome', label: 'Responsável' },
   { key: 'assunto', label: 'Assunto' },
   { key: 'prioridade', label: 'Prioridade' },
   { key: 'status', label: 'Status' },
@@ -25,12 +28,21 @@ const formFields = [
   // cliente, que o painel não mostra em lugar nenhum. Ver Invoices.jsx.
   {
     key: 'client_id', label: 'Cliente', type: 'busca', required: true,
-    endpoint: '/clients', optionLabel: 'nome', optionDetail: 'cpf_cnpj',
+    // Lista propria do modulo, e nao `/clients`: o perfil suporte nao le
+    // `/clients`, e o seletor vinha VAZIO justamente para quem abre chamado.
+    endpoint: '/support-tickets/opcoes/clientes', optionLabel: 'nome', optionDetail: 'cpf_cnpj',
     placeholder: 'Digite o nome ou o CPF/CNPJ',
     vazio: 'Nenhum cliente cadastrado nesta empresa',
   },
   { key: 'assunto', label: 'Assunto', required: true },
-  { key: 'mensagem', label: 'Mensagem', required: true },
+  // A API pede `descricao`. O campo se chamava `mensagem` e o chamado nao
+  // era criado: a validacao recusava com "dados invalidos" (26/09/2026).
+  { key: 'descricao', label: 'Mensagem', required: true },
+  {
+    key: 'user_id', label: 'Responsável', type: 'select',
+    endpoint: '/support-tickets/opcoes/responsaveis', optionLabel: 'nome', optionValue: 'id',
+    ajuda: 'Quem vai cuidar deste chamado. Deixe vazio para ficar com você.',
+  },
   { key: 'prioridade', label: 'Prioridade', type: 'select', options: [
     { value: 'baixa', label: 'Baixa' },
     { value: 'media', label: 'Media' },

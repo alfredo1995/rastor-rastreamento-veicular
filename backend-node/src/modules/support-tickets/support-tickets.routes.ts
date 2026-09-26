@@ -9,6 +9,7 @@ import { paginationSchema } from '../../utils/pagination.js'
 import { success, paginated, errors } from '../../core/response.js'
 import { statusCounts } from '../../core/status-counts.js'
 import { exigirClienteDoTenant, exigirUsuarioDoTenant } from '../../core/vinculos.js'
+import { contem } from '../../core/busca.js'
 
 export const supportTicketsRouter = Router()
 supportTicketsRouter.use('/support-tickets', requireAuth, requireTenant, requireProfile('admin', 'suporte'))
@@ -18,18 +19,25 @@ const listSchema = paginationSchema.extend({
   status: z.string().optional(),
   prioridade: z.string().optional(),
 })
+// O seletor da tela manda '' quando volta para "vazio"; coerce faria disso 0 e
+// a validacao recusaria o chamado inteiro. Vazio = sem escolha.
+const responsavel = z.preprocess((v) => (v === '' ? null : v), z.coerce.number().int().positive().nullable()).optional()
 const PRIORIDADE = z.enum(['baixa', 'media', 'alta', 'urgente'])
 const createSchema = z.object({
   client_id: z.coerce.number().int().positive(),
   assunto: z.string().min(1).max(255),
   descricao: z.string().min(1),
   prioridade: PRIORIDADE.optional().nullable(),
+  // O responsavel pelo chamado (26/09/2026). Vazio = quem abriu, como sempre
+  // foi. Existe porque quem registra o chamado (a recepcao, o admin) quase
+  // nunca e quem vai resolver.
+  user_id: responsavel,
 })
 const updateSchema = z.object({
   assunto: z.string().min(1).max(255).optional(),
   prioridade: PRIORIDADE.optional(),
   status: z.string().optional(),
-  user_id: z.coerce.number().int().positive().optional().nullable(),
+  user_id: responsavel,
 })
 const replySchema = z.object({
   mensagem: z.string().min(1),
@@ -86,11 +94,12 @@ supportTicketsRouter.post('/support-tickets', async (req, res, next) => {
     // `client_id` vem do corpo: sem conferir, o ticket apontava para cliente de
     // outra empresa e a listagem devolvia o nome dele pelo JOIN.
     await exigirClienteDoTenant(input.client_id, tenantId)
+    await exigirUsuarioDoTenant(input.user_id, tenantId)
     const ticket = await prisma.support_tickets.create({
       data: {
         tenant_id: BigInt(tenantId),
         client_id: BigInt(input.client_id),
-        user_id: BigInt(userId),
+        user_id: BigInt(input.user_id ?? userId),
         assunto: input.assunto,
         descricao: input.descricao,
         prioridade: input.prioridade ?? 'media',
@@ -100,6 +109,47 @@ supportTicketsRouter.post('/support-tickets', async (req, res, next) => {
       },
     })
     success(res, ticket, 'Ticket criado.', 201)
+  } catch (e) { next(e) }
+})
+
+// ─── As listas do formulario (26/09/2026) ─────────────────────────────
+// Declaradas ANTES de `/support-tickets/:id`, que as engoliria como id.
+//
+// O suporte abre chamado para CLIENTE e o atribui a um USUARIO, mas as duas
+// listas completas sao de outros perfis: `/clients` nao aceita suporte, e
+// `/users` e so do admin. O seletor de cliente vinha VAZIO para o suporte — o
+// perfil que mais abre chamado nao conseguia abrir nenhum. Aqui sai so o que o
+// seletor mostra: id, nome e documento; id e nome.
+
+/** Clientes para o seletor, com busca e paginacao no formato de `/clients`. */
+supportTicketsRouter.get('/support-tickets/opcoes/clientes', async (req, res, next) => {
+  try {
+    const { tenantId } = tid(req)
+    const p = paginationSchema.extend({ search: z.string().optional() }).parse(req.query)
+    const where: Prisma.clientsWhereInput = { tenant_id: BigInt(tenantId), status: { not: 'excluido' } }
+    if (p.search) where.OR = [{ nome: contem(p.search) }, { cpf_cnpj: contem(p.search) }]
+    const [total, items] = await Promise.all([
+      prisma.clients.count({ where }),
+      prisma.clients.findMany({
+        where, select: { id: true, nome: true, cpf_cnpj: true }, orderBy: { nome: 'asc' },
+        skip: (p.page - 1) * p.per_page, take: p.per_page,
+      }),
+    ])
+    paginated(res, items, total, p.page, p.per_page)
+  } catch (e) { next(e) }
+})
+
+/** Usuarios ativos da empresa que podem ser responsaveis pelo chamado. */
+supportTicketsRouter.get('/support-tickets/opcoes/responsaveis', async (req, res, next) => {
+  try {
+    const { tenantId } = tid(req)
+    const itens = await prisma.users.findMany({
+      where: { tenant_id: BigInt(tenantId), status: 'ativo' },
+      select: { id: true, nome: true, perfil: true },
+      orderBy: { nome: 'asc' },
+      take: 500,
+    })
+    success(res, itens)
   } catch (e) { next(e) }
 })
 
