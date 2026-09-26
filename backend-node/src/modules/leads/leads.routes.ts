@@ -6,7 +6,8 @@
 import { Router } from 'express'
 import { z } from 'zod'
 import { Prisma } from '@prisma/client'
-import { prisma } from '../../config/database.js'
+import { prisma, sql, empty } from '../../config/database.js'
+import { soODono, escopoDoVendedor } from '../../core/escopo-do-dono.js'
 import { requireAuth } from '../../middleware/auth.js'
 import { requireTenant } from '../../middleware/tenant.js'
 import { requireProfile } from '../../middleware/profile.js'
@@ -20,6 +21,23 @@ import { camposDaConversao } from './indicacao-do-lead.js'
 
 export const leadsRouter = Router()
 leadsRouter.use('/leads', requireAuth, requireTenant, requireProfile('admin', 'supervisor', 'vendedor'))
+
+// O vendedor so alcanca o lead DELE — abrir, editar, mover no funil,
+// converter, excluir. Ver `core/escopo-do-dono.ts`.
+leadsRouter.use('/leads/:id', soODono(
+  escopoDoVendedor,
+  async (id, tenantId) => (await prisma.client_leads.findFirst({
+    where: { id, tenant_id: tenantId }, select: { vendedor_id: true },
+  }))?.vendedor_id,
+  'Lead'
+))
+
+/** O recorte do vendedor em SQL cru: so os leads dele. Vazio para a gestao. */
+function soDoVendedor(req: Parameters<typeof escopoDoVendedor>[0], coluna: 'vendedor_id' | 'cl.vendedor_id') {
+  const e = escopoDoVendedor(req)
+  if (!e.restrito || e.dono === null) return empty
+  return coluna === 'cl.vendedor_id' ? sql`AND cl.vendedor_id = ${e.dono}` : sql`AND vendedor_id = ${e.dono}`
+}
 
 const ESTAGIO = z.enum(['novo', 'qualificado', 'proposta', 'negociacao', 'ganho', 'perdido'])
 const ORIGEM = z.enum(['site', 'whatsapp', 'indicacao', 'instagram', 'google_ads', 'facebook_ads', 'telefone', 'outdoor', 'outros'])
@@ -118,6 +136,8 @@ leadsRouter.get('/leads', async (req, res, next) => {
     const search = typeof req.query.search === 'string' ? req.query.search : null
 
     const where: Prisma.client_leadsWhereInput = { tenant_id: tenantId }
+    const escopo = escopoDoVendedor(req)
+    if (escopo.restrito && escopo.dono !== null) where.vendedor_id = escopo.dono
     if (estagio) where.estagio = estagio
     if (origem) where.origem = origem
     if (search) {
@@ -135,10 +155,11 @@ leadsRouter.get('/leads', async (req, res, next) => {
       take: 500,
     })
 
-    // counts por estagio (sempre todos do tenant, ignora filtros aplicados)
+    // counts por estagio (todos do tenant — ou todos DO VENDEDOR —, ignora
+    // os filtros aplicados)
     const counts = await prisma.$queryRaw<Array<{ estagio: string; qtd: bigint; total: unknown }>>`
       SELECT estagio, COUNT(*) AS qtd, COALESCE(SUM(valor_estimado), 0) AS total
-      FROM client_leads WHERE tenant_id = ${tenantId}
+      FROM client_leads WHERE tenant_id = ${tenantId} ${soDoVendedor(req, 'vendedor_id')}
       GROUP BY estagio
     `
     const stageCounts: Record<string, { qtd: number; total: number }> = {}
@@ -178,6 +199,10 @@ leadsRouter.get('/leads/funnel', async (req, res, next) => {
     const tenantId = BigInt(tid(req))
     const meses = z.coerce.number().int().min(1).max(24).default(3).safeParse(req.query.meses)
     const m = meses.success ? meses.data : 3
+    // O funil do vendedor e o DELE: estagios, origens e conversao so dos
+    // leads dele, e o ranking so com a linha dele.
+    const doVendedor = soDoVendedor(req, 'vendedor_id')
+    const doVendedorCl = soDoVendedor(req, 'cl.vendedor_id')
 
     const [byStage, byOrigem, bySeller, conversao] = await Promise.all([
       // Por estagio (qtd + valor)
@@ -186,6 +211,7 @@ leadsRouter.get('/leads/funnel', async (req, res, next) => {
         FROM client_leads
         WHERE tenant_id = ${tenantId}
           AND created_at >= ${mesesAtras(m)}
+          ${doVendedor}
         GROUP BY estagio
       `,
       // Por origem (qtd, ganhos, taxa conversao)
@@ -195,6 +221,7 @@ leadsRouter.get('/leads/funnel', async (req, res, next) => {
         FROM client_leads
         WHERE tenant_id = ${tenantId}
           AND created_at >= ${mesesAtras(m)}
+          ${doVendedor}
         GROUP BY origem
         ORDER BY qtd DESC
       `,
@@ -208,6 +235,7 @@ leadsRouter.get('/leads/funnel', async (req, res, next) => {
         LEFT JOIN users u ON u.id = cl.vendedor_id AND u.tenant_id = cl.tenant_id
         WHERE cl.tenant_id = ${tenantId}
           AND cl.created_at >= ${mesesAtras(m)}
+          ${doVendedorCl}
         GROUP BY cl.vendedor_id, u.nome
         ORDER BY qtd DESC
       `,
@@ -220,6 +248,7 @@ leadsRouter.get('/leads/funnel', async (req, res, next) => {
         FROM client_leads
         WHERE tenant_id = ${tenantId}
           AND created_at >= ${mesesAtras(m)}
+          ${doVendedor}
       `,
     ])
 
@@ -284,6 +313,9 @@ leadsRouter.post('/leads', async (req, res, next) => {
     const input = baseSchema.parse(req.body)
     const tenantId = BigInt(tid(req))
     input.vendedor_id = responsavelDoLead(req, input.vendedor_id)
+    // Lead aberto pelo vendedor e SEMPRE dele (26/09/2026): ele so ve os
+    // proprios leads, e um lead em nome de colega sumiria da tela ao salvar.
+    if (req.auth?.perfil === 'vendedor') input.vendedor_id = req.auth.userId
     // O responsavel do funil e um `users`, e vinha do corpo sem dono
     // conferido. A listagem resolve o nome por JOIN — oraculo enumeravel.
     await exigirUsuarioDoTenant(input.vendedor_id, tenantId)
@@ -381,6 +413,8 @@ leadsRouter.put('/leads/:id', async (req, res, next) => {
     }
     if ('veiculo_quantidade' in input && input.veiculo_quantidade !== undefined) data.veiculo_quantidade = Number(input.veiculo_quantidade)
     if ('valor_estimado' in input && input.valor_estimado !== undefined) data.valor_estimado = Number(input.valor_estimado)
+    // O vendedor nao passa o lead dele para outro: distribuir e da gestao.
+    if (req.auth?.perfil === 'vendedor') delete input.vendedor_id
     if ('vendedor_id' in input) {
       await exigirUsuarioDoTenant(input.vendedor_id, BigInt(tid(req)))
       data.vendedor_id = toBigIntOrNull(input.vendedor_id)

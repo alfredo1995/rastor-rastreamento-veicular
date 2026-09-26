@@ -32,6 +32,11 @@ export interface Filtros {
   tipo_cadastro?: string
   forma_pagamento?: string
   periodicidade?: string
+  /**
+   * So os clientes DESTE vendedor (`users.id`). Nao vem da query: o controller
+   * preenche a partir da sessao — ver `core/escopo-do-dono.ts`.
+   */
+  vendedor_id?: bigint
 }
 
 export interface ListParams extends Filtros {
@@ -69,6 +74,7 @@ const clientes = () => prisma.clients as unknown as DelegadoAgrupavel
  */
 function montarWhere(tenantId: number, p: Filtros, ignorar?: CampoFacetado): Prisma.clientsWhereInput {
   const where: Prisma.clientsWhereInput = { tenant_id: BigInt(tenantId) }
+  if (p.vendedor_id !== undefined) where.vendedor_id = p.vendedor_id
 
   if (p.search) {
     where.OR = [
@@ -159,7 +165,7 @@ export async function list(p: ListParams) {
         take: p.per_page,
       }),
     ]),
-    contarPorStatus(p.tenantId),
+    contarPorStatus(p.tenantId, p.vendedor_id),
   ])
   return { items, total, counts }
 }
@@ -173,16 +179,18 @@ export async function list(p: ListParams) {
  */
 const STATUS_DE_CLIENTE = ['ativo', 'inativo', 'suspenso', 'cancelado', 'inadimplente'] as const
 
-async function contarPorStatus(tenantId: number): Promise<Record<string, number>> {
+async function contarPorStatus(tenantId: number, vendedorId?: bigint): Promise<Record<string, number>> {
   const tid = BigInt(tenantId)
+  // Os cartoes do vendedor contam so os clientes dele, como a lista.
+  const doVendedor = vendedorId !== undefined ? { vendedor_id: vendedorId } : {}
 
   const [porStatus, ficticios] = await Promise.all([
     prisma.clients.groupBy({
       by: ['status'],
-      where: { tenant_id: tid, tipo_cadastro: { not: 'ficticio' } },
+      where: { tenant_id: tid, tipo_cadastro: { not: 'ficticio' }, ...doVendedor },
       _count: { _all: true },
     }),
-    prisma.clients.count({ where: { tenant_id: tid, tipo_cadastro: 'ficticio' } }),
+    prisma.clients.count({ where: { tenant_id: tid, tipo_cadastro: 'ficticio', ...doVendedor } }),
   ])
 
   const counts: Record<string, number> = { todos: 0, ficticio: ficticios }

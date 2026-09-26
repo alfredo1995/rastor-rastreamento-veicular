@@ -13,7 +13,8 @@
 
 import { Router } from 'express'
 import { z } from 'zod'
-import { prisma } from '../../config/database.js'
+import { prisma, sql, empty } from '../../config/database.js'
+import { escopoDoVendedor } from '../../core/escopo-do-dono.js'
 import { requireAuth } from '../../middleware/auth.js'
 import { requireTenant } from '../../middleware/tenant.js'
 import { requireProfile } from '../../middleware/profile.js'
@@ -115,6 +116,20 @@ referralsPublicRouter.post('/portal/indique/:code', async (req, res, next) => {
 export const referralsRouter = Router()
 referralsRouter.use('/referrals', requireAuth, requireTenant, requireProfile('admin', 'supervisor', 'vendedor'))
 
+/**
+ * As indicacoes do vendedor: as que envolvem um cliente ou um lead DELE —
+ * quem indicou e cliente da carteira dele, ou o indicado caiu no funil dele.
+ * Ver `core/escopo-do-dono.ts`. Espera o apelido `r` para `referrals`.
+ */
+function soDoVendedor(req: Parameters<typeof escopoDoVendedor>[0]) {
+  const e = escopoDoVendedor(req)
+  if (!e.restrito || e.dono === null) return empty
+  return sql`AND (
+    EXISTS (SELECT 1 FROM clients cv WHERE cv.id = r.indicador_client_id AND cv.tenant_id = r.tenant_id AND cv.vendedor_id = ${e.dono})
+    OR EXISTS (SELECT 1 FROM client_leads lv WHERE lv.id = r.indicado_lead_id AND lv.tenant_id = r.tenant_id AND lv.vendedor_id = ${e.dono})
+  )`
+}
+
 // GET /referrals/stats
 referralsRouter.get('/referrals/stats', async (req, res, next) => {
   try {
@@ -122,6 +137,7 @@ referralsRouter.get('/referrals/stats', async (req, res, next) => {
     if (!tenantId) throw errors.forbidden('Tenant nao definido.')
     const meses = z.coerce.number().int().min(1).max(24).default(3).safeParse(req.query.meses)
     const m = meses.success ? meses.data : 3
+    const doVendedor = soDoVendedor(req)
 
     const [agg, top] = await Promise.all([
       prisma.$queryRaw<Array<{
@@ -134,9 +150,10 @@ referralsRouter.get('/referrals/stats', async (req, res, next) => {
                SUM(CASE WHEN status = 'cancelado'  THEN 1 ELSE 0 END) AS canceladas,
                COALESCE(SUM(recompensa_valor), 0) AS recompensa_total,
                COALESCE(SUM(CASE WHEN recompensa_aplicada = 1 THEN recompensa_valor ELSE 0 END), 0) AS recompensa_paga
-        FROM referrals
-        WHERE tenant_id = ${tenantId}
-          AND created_at >= ${mesesAtras(m)}
+        FROM referrals r
+        WHERE r.tenant_id = ${tenantId}
+          AND r.created_at >= ${mesesAtras(m)}
+          ${doVendedor}
       `,
       prisma.$queryRaw<Array<{
         indicador_client_id: bigint; indicador_nome: string | null;
@@ -149,6 +166,7 @@ referralsRouter.get('/referrals/stats', async (req, res, next) => {
         LEFT JOIN clients c ON c.id = r.indicador_client_id AND c.tenant_id = r.tenant_id
         WHERE r.tenant_id = ${tenantId}
           AND r.created_at >= ${mesesAtras(m)}
+          ${doVendedor}
         GROUP BY r.indicador_client_id, c.nome
         ORDER BY qtd DESC
         LIMIT 10
@@ -201,6 +219,7 @@ referralsRouter.get('/referrals', async (req, res, next) => {
       LEFT JOIN clients c ON c.id = r.indicador_client_id AND c.tenant_id = r.tenant_id
       LEFT JOIN client_leads l ON l.id = r.indicado_lead_id AND l.tenant_id = r.tenant_id
       WHERE r.tenant_id = ${tenantId}
+        ${soDoVendedor(req)}
       ORDER BY r.data_indicacao DESC
       LIMIT 200
     `
@@ -250,8 +269,11 @@ referralsRouter.put('/referrals/:id', async (req, res, next) => {
     const tenantId = BigInt(req.auth?.tenantId ?? 0)
     if (!tenantId) throw errors.forbidden('Tenant nao definido.')
     const input = updateSchema.parse(req.body)
-    const exists = await prisma.referrals.findFirst({ where: { id, tenant_id: tenantId }, select: { id: true } })
-    if (!exists) throw errors.notFound('Indicacao nao encontrada.')
+    // A mesma pergunta da lista: o vendedor so altera indicacao que ele ve.
+    const visivel = await prisma.$queryRaw<Array<{ id: bigint }>>`
+      SELECT r.id FROM referrals r WHERE r.id = ${id} AND r.tenant_id = ${tenantId} ${soDoVendedor(req)}
+    `
+    if (!visivel.length) throw errors.notFound('Indicacao nao encontrada.')
     const data: Record<string, unknown> = { updated_at: new Date() }
     if (input.status) data.status = input.status
     if (input.observacao != null) data.observacao = input.observacao
@@ -267,8 +289,10 @@ referralsRouter.get('/referrals/code/:client_id', async (req, res, next) => {
     const tenantId = BigInt(req.auth?.tenantId ?? 0)
     const clientId = BigInt(Number(req.params.client_id))
     if (!tenantId) throw errors.forbidden('Tenant nao definido.')
+    // O link de indicacao e do cliente da carteira DELE.
+    const e = escopoDoVendedor(req)
     const c = await prisma.clients.findFirst({
-      where: { id: clientId, tenant_id: tenantId },
+      where: { id: clientId, tenant_id: tenantId, ...(e.restrito && e.dono !== null ? { vendedor_id: e.dono } : {}) },
       select: { id: true, nome: true, referral_code: true },
     })
     if (!c) throw errors.notFound('Cliente nao encontrado.')

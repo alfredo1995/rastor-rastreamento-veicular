@@ -130,30 +130,8 @@ export interface ListParams {
   installer_id?: bigint | null
 }
 
-/**
- * O instalador ve as ordens DELE — quando o vinculo existe.
- *
- * O perfil instalador listava, abria e editava TODAS as ordens da empresa, com
- * endereco e telefone de todos os clientes (analise de 17/09/2026). O escopo
- * sai de `installers.user_id`, o mesmo vinculo que a agenda do app ja usa.
- *
- * Sem vinculo cadastrado, a lista continua como era. E de proposito: o campo
- * so passou a existir na tela de Instaladores hoje, e cegar o tecnico de uma
- * empresa que ainda nao o preencheu seria trocar "ve demais" por "nao trabalha".
- * O vigia dessa pendencia e a propria tela, que agora mostra o campo.
- */
-export async function instaladorDaSessao(
-  tenantId: number,
-  perfil: string | undefined,
-  userId: number | undefined
-): Promise<bigint | null> {
-  if (perfil !== 'instalador' || !userId) return null
-  const i = await prisma.installers.findFirst({
-    where: { tenant_id: BigInt(tenantId), user_id: BigInt(userId) },
-    select: { id: true },
-  })
-  return i?.id ?? null
-}
+// O escopo do tecnico (so as ordens dele) mora em `core/escopo-do-dono.ts`
+// desde 26/09/2026; aqui chega apenas o `installer_id` ja resolvido.
 
 export async function list(p: ListParams) {
   const tid = BigInt(p.tenantId)

@@ -66,7 +66,8 @@ beforeAll(async () => {
   instaladores.push(i.id)
   tokenInstalador = await encode({ sub: Number(userDoTecnico), tenant_id: Number(tenant), perfil: 'instalador' })
 
-  // Segundo tecnico, SEM vinculo: o comportamento dele nao pode mudar.
+  // Segundo tecnico, SEM vinculo: desde 26/09/2026 ele ve NADA (antes via
+  // tudo). Ver `core/escopo-do-dono.ts`.
   const outro = await usuarioInstalador('ESCOPO tecnico sem vinculo')
   tokenOutroInstalador = await encode({ sub: Number(outro), tenant_id: Number(tenant), perfil: 'instalador' })
 }, 60_000)
@@ -156,12 +157,27 @@ describe('o tecnico ve as ordens dele', () => {
     expect(ids, 'ordem de outro tecnico nao pode aparecer').not.toContain(deOutro)
   })
 
-  it('sem vinculo cadastrado, o tecnico continua vendo a lista como antes', async () => {
+  it('sem vinculo cadastrado, o tecnico ve NADA — e nao a empresa inteira', async () => {
     const qualquer = await novaOrdem()
     const r = await api.get('/api/service-orders?per_page=100', { token: tokenOutroInstalador })
     expect(r.status).toBe(200)
     const ids = (r.json.data as Array<{ id: unknown }>).map((o) => Number(o.id))
-    expect(ids).toContain(qualquer)
+    expect(ids).not.toContain(qualquer)
+    expect((await api.get(`/api/service-orders/${qualquer}`, { token: tokenOutroInstalador })).status).toBe(404)
+  })
+
+  it('pelo numero, a ordem de outro tecnico nao abre, nao edita e nao conclui', async () => {
+    const deOutro = await novaOrdem()
+    const tk = { token: tokenInstalador }
+    expect((await api.get(`/api/service-orders/${deOutro}`, tk)).status).toBe(404)
+    expect((await api.put(`/api/service-orders/${deOutro}`, { observacoes: 'invadida' }, tk)).status).toBe(404)
+    expect((await api.post(`/api/service-orders/${deOutro}/finish`, {}, tk)).status).toBe(404)
+    expect((await api.post(`/api/agenda/os/${deOutro}/start`, {}, tk)).status).toBe(404)
+  })
+
+  it('a propria ordem continua abrindo', async () => {
+    const minha = await novaOrdem({ installer_id: Number(installerId) })
+    expect((await api.get(`/api/service-orders/${minha}`, { token: tokenInstalador })).status).toBe(200)
   })
 
   it('o admin continua vendo todas', async () => {

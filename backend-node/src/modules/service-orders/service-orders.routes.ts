@@ -5,9 +5,21 @@ import { receberArquivo } from '../../core/multipart.js'
 import { requireAuth } from '../../middleware/auth.js'
 import { requireTenant } from '../../middleware/tenant.js'
 import { requireProfile } from '../../middleware/profile.js'
+import { prisma } from '../../config/database.js'
+import { soODono, escopoDoTecnico } from '../../core/escopo-do-dono.js'
 
 export const serviceOrdersRouter = Router()
 serviceOrdersRouter.use('/service-orders', requireAuth, requireTenant)
+
+// O tecnico so alcanca a ordem DELE, por qualquer sub-rota: abrir, editar,
+// fotos, check-list, assinatura, concluir. Ver `core/escopo-do-dono.ts`.
+serviceOrdersRouter.use('/service-orders/:id', soODono(
+  escopoDoTecnico,
+  async (id, tenantId) => (await prisma.service_orders.findFirst({
+    where: { id, tenant_id: tenantId }, select: { installer_id: true },
+  }))?.installer_id,
+  'Ordem de servico'
+))
 
 const broad = requireProfile('admin', 'supervisor', 'instalador')
 const supervisorAdmin = requireProfile('admin', 'supervisor')

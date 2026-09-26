@@ -17,6 +17,23 @@ commit ou num documento proprio em `docs/`, nao aqui nem no `CLAUDE.md`.
 
 ## Historico de Versoes
 
+### v6.8.62 (2026-09-26) - Tecnico e vendedor veem so os dados deles
+
+- `core/escopo-do-dono.ts`: guarda `soODono` em `/<recurso>/:id` (e tudo
+  abaixo), 404 fora do dono. Tecnico: ordens com `installer_id` do cadastro
+  ligado ao login (lista, abrir, editar, fotos, check-list, assinatura,
+  concluir, iniciar/concluir pela agenda); agenda e grade da semana so dele;
+  otimizar/reordenar so a rota dele (reorder agora so mexe em ordem daquele
+  instalador); confirmar D-1 virou da gestao; ordem criada pelo tecnico e dele.
+- Vendedor: leads, funil, clientes (lista, cartoes, filtros, cada cliente e
+  sub-rotas) e indicacoes (as que envolvem cliente ou lead dele) so dele; lead
+  e cliente criados por ele sao sempre dele; nao reatribui a outro.
+- Conta sem vinculo agora ve NADA (antes via tudo): medido em producao, toda
+  conta ativa de tecnico e vendedor ja estava ligada.
+- Testes: `core/escopo-do-dono.test.ts` (8, sem banco); `reabrir-e-escopo`
+  reescrito para o novo contrato (+ ordem de colega pelo numero da 404);
+  `ordem-encerrada` liga o tecnico de teste ao cadastro.
+
 ### v6.8.61 (2026-09-26) - Permissoes por usuario, tela a tela, com Ver e Alterar
 
 - **Usuarios > P (Permissoes):** caixinhas por tela agrupadas como o menu,

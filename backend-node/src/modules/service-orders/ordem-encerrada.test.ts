@@ -48,6 +48,7 @@ let tokenInstalador: string
 let clienteId: number
 const ordens: bigint[] = []
 const usuarios: bigint[] = []
+const instaladores: bigint[] = []
 
 beforeAll(async () => {
   api = await subirApi()
@@ -66,6 +67,13 @@ beforeAll(async () => {
     },
   })
   usuarios.push(u.id)
+  // Ligado a um cadastro de instalador, como toda conta de tecnico nasce
+  // desde 26/09/2026: sem vinculo o tecnico nao ve nem abre ordem nenhuma.
+  const i = await prisma.installers.create({
+    data: { tenant_id: tenant, nome: 'ENCERRADA instalador', user_id: u.id, status: 'ativo', created_at: agora, updated_at: agora },
+    select: { id: true },
+  })
+  instaladores.push(i.id)
   tokenInstalador = await encode({ sub: Number(u.id), tenant_id: Number(tenant), perfil: 'instalador' })
 }, 60_000)
 
@@ -77,6 +85,7 @@ afterAll(async () => {
     await prisma.whatsapp_queue.deleteMany({ where: { tenant_id: tenant, texto: { contains: 'ENCERRADA' } } }).catch(() => {})
     await prisma.service_orders.deleteMany({ where: { id: { in: ordens } } })
   }
+  if (instaladores.length) await prisma.installers.deleteMany({ where: { id: { in: instaladores } } })
   if (usuarios.length) await prisma.users.deleteMany({ where: { id: { in: usuarios } } })
   await api.encerrar()
 })

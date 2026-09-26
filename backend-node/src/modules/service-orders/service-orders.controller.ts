@@ -1,3 +1,4 @@
+import { escopoDoTecnico } from '../../core/escopo-do-dono.js'
 import type { RequestHandler } from 'express'
 import { z } from 'zod'
 import { CHAVES_DE_TIPO, TIPOS_DE_SERVICO } from './tipo-de-servico.catalogo.js'
@@ -143,8 +144,14 @@ function tid(req: { auth?: { tenantId: number | null } }): number {
 export const list: RequestHandler = async (req, res, next) => {
   try {
     const params = listSchema.parse(req.query)
-    // O tecnico ve as ordens DELE quando o vinculo com o usuario existe.
-    const installer_id = await svc.instaladorDaSessao(tid(req), req.auth?.perfil, req.auth?.userId)
+    // O tecnico ve as ordens DELE — e, sem vinculo com o cadastro, nenhuma.
+    // Ver `core/escopo-do-dono.ts` ("Sem vinculo, ve NADA").
+    const escopo = await escopoDoTecnico(req)
+    if (escopo.restrito && escopo.dono === null) {
+      paginated(res, [], 0, params.page, params.per_page, { counts: {} })
+      return
+    }
+    const installer_id = escopo.restrito ? escopo.dono : null
     const r = await svc.list({ tenantId: tid(req), ...params, installer_id })
     paginated(res, r.items as unknown[], r.total, params.page, params.per_page, { counts: r.counts })
   } catch (e) { next(e) }
@@ -156,6 +163,13 @@ export const create: RequestHandler = async (req, res, next) => {
   try {
     const input = createSchema.parse(req.body)
     recusarDinheiroNaCriacao(req, input)
+    // Ordem aberta PELO tecnico e dele. Sem isto ele criaria a ordem para um
+    // colega e, com o escopo acima, nao a veria mais depois de salvar.
+    const escopo = await escopoDoTecnico(req)
+    if (escopo.restrito) {
+      if (escopo.dono === null) throw errors.forbidden('Seu usuario nao esta ligado a um cadastro de instalador. Peca ao administrador.')
+      ;(input as Record<string, unknown>).installer_id = Number(escopo.dono)
+    }
     success(res, await svc.create(input as Record<string, unknown>, tid(req)), 'Ordem de servico criada com sucesso.', 201)
   } catch (e) { next(e) }
 }

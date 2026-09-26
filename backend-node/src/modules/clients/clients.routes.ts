@@ -3,10 +3,22 @@ import * as ctrl from './clients.controller.js'
 import { requireAuth } from '../../middleware/auth.js'
 import { requireTenant } from '../../middleware/tenant.js'
 import { requireProfile } from '../../middleware/profile.js'
+import { prisma } from '../../config/database.js'
+import { soODono, escopoDoVendedor } from '../../core/escopo-do-dono.js'
 
 export const clientsRouter = Router()
 
 clientsRouter.use('/clients', requireAuth, requireTenant)
+
+// O vendedor so alcanca o cliente DELE — abrir, editar, veiculos, notas,
+// pagamentos. Ver `core/escopo-do-dono.ts`.
+clientsRouter.use('/clients/:id', soODono(
+  escopoDoVendedor,
+  async (id, tenantId) => (await prisma.clients.findFirst({
+    where: { id, tenant_id: tenantId }, select: { vendedor_id: true },
+  }))?.vendedor_id,
+  'Cliente'
+))
 
 const broadProfile = requireProfile('admin', 'financeiro', 'supervisor', 'vendedor')
 const financeiroProfile = requireProfile('admin', 'financeiro')

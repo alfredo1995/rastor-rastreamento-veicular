@@ -1,3 +1,4 @@
+import { escopoDoVendedor } from '../../core/escopo-do-dono.js'
 import type { RequestHandler } from 'express'
 import { z } from 'zod'
 import * as svc from './clients.service.js'
@@ -114,11 +115,17 @@ function ensureTenant(req: { auth?: { tenantId: number | null; userId: number } 
   return { tenantId: req.auth.tenantId, userId: req.auth.userId }
 }
 
+/** O recorte do vendedor: so os clientes dele. Ver `core/escopo-do-dono.ts`. */
+function doVendedor(req: Parameters<typeof escopoDoVendedor>[0]): { vendedor_id?: bigint } {
+  const e = escopoDoVendedor(req)
+  return e.restrito && e.dono !== null ? { vendedor_id: e.dono } : {}
+}
+
 export const list: RequestHandler = async (req, res, next) => {
   try {
     const { tenantId } = ensureTenant(req)
     const params = listSchema.parse(req.query)
-    const result = await svc.list({ tenantId, ...params })
+    const result = await svc.list({ tenantId, ...params, ...doVendedor(req) })
     // Este controlador montava o `meta` a mao por causa dos `counts` — que o
     // `paginated` sempre soube receber. A copia ja custou dois defeitos: ficou
     // de fora da correcao do `current_page` (a lista travava na primeira
@@ -138,7 +145,7 @@ export const facets: RequestHandler = async (req, res, next) => {
   try {
     const { tenantId } = ensureTenant(req)
     const filtros = filtrosSchema.parse(req.query)
-    success(res, await svc.facets(tenantId, filtros))
+    success(res, await svc.facets(tenantId, { ...filtros, ...doVendedor(req) }))
   } catch (err) { next(err) }
 }
 
@@ -157,7 +164,11 @@ export const create: RequestHandler = async (req, res, next) => {
     // Cliente cadastrado PELO vendedor e venda dele. O formulario nao tem o
     // campo "vendedor" (22/09/2026), entao o cadastro saia sem dono e a venda
     // nao entrava na conta de ninguem — nem no ranking, nem no funil.
-    if (req.auth?.perfil === 'vendedor' && !input.vendedor_id) input.vendedor_id = userId
+    //
+    // Desde 26/09/2026 e SEMPRE dele, e nao so quando vinha vazio: o vendedor
+    // ve apenas os proprios clientes, entao cadastrar em nome de um colega
+    // faria o cliente sumir da tela dele no instante em que salvou.
+    if (req.auth?.perfil === 'vendedor') input.vendedor_id = userId
     // `vendedor_id` aponta para `users`, e vinha do corpo sem dono conferido:
     // a listagem resolve o nome por JOIN e viraria oraculo enumeravel.
     await exigirUsuarioDoTenant(input.vendedor_id, tenantId)
@@ -170,6 +181,8 @@ export const update: RequestHandler = async (req, res, next) => {
   try {
     const { tenantId } = ensureTenant(req)
     const input = updateSchema.parse(req.body ?? {})
+    // O vendedor nao passa o cliente dele para outro: a carteira e da gestao.
+    if (req.auth?.perfil === 'vendedor') delete (input as Record<string, unknown>).vendedor_id
     await exigirUsuarioDoTenant(input.vendedor_id, tenantId)
     // MUDAR o status pela edicao e do financeiro. Inativar e reativar tem rota
     // propria (admin/financeiro, com motivo e historico); ate 16/09/2026 o

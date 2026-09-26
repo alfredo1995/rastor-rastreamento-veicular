@@ -15,7 +15,7 @@
 import { Router } from 'express'
 import { z } from 'zod'
 import { Prisma } from '@prisma/client'
-import { prisma, sql, join } from '../../config/database.js'
+import { prisma, sql, join, empty } from '../../config/database.js'
 import { requireAuth } from '../../middleware/auth.js'
 import { requireTenant } from '../../middleware/tenant.js'
 import { requireProfile } from '../../middleware/profile.js'
@@ -24,9 +24,35 @@ import { inicioDoDia, fimDoDia } from '../../core/dates.js'
 import { enfileirarNpsSeAusente } from '../nps/nps.routes.js'
 import { concluir as concluirOrdem, exigirOrdemAberta } from '../service-orders/service-orders.service.js'
 import { exigirInstaladorDoTenant } from '../../core/vinculos.js'
+import { soODono, escopoDoTecnico } from '../../core/escopo-do-dono.js'
 
 export const agendaRouter = Router()
 agendaRouter.use('/agenda', requireAuth, requireTenant, requireProfile('admin', 'supervisor', 'instalador'))
+
+// O tecnico so inicia e conclui a ordem DELE. Ver `core/escopo-do-dono.ts`.
+agendaRouter.use('/agenda/os/:id', soODono(
+  escopoDoTecnico,
+  async (id, tenantId) => (await prisma.service_orders.findFirst({
+    where: { id, tenant_id: tenantId }, select: { installer_id: true },
+  }))?.installer_id,
+  'OS'
+))
+
+/**
+ * O instalador que o tecnico pode consultar ou reorganizar: so ele mesmo.
+ * Devolve o filtro a aplicar — o do tecnico, ou o pedido por quem e gestao.
+ * `-1` e o "ninguem" do tecnico sem vinculo: a consulta volta vazia.
+ */
+async function instaladorPermitido(
+  req: Parameters<typeof escopoDoTecnico>[0],
+  pedido: bigint | null
+): Promise<bigint | null> {
+  const e = await escopoDoTecnico(req)
+  if (!e.restrito) return pedido
+  const proprio = e.dono ?? BigInt(-1)
+  if (pedido !== null && pedido !== proprio) throw errors.notFound('Instalador nao encontrado.')
+  return proprio
+}
 
 const DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 
@@ -170,7 +196,9 @@ agendaRouter.get('/agenda', async (req, res, next) => {
     const tenantId = BigInt(tid(req))
     const dateFrom = typeof req.query.date_from === 'string' && DATE.safeParse(req.query.date_from).success ? startOfDay(req.query.date_from) : startOfDay(new Date().toISOString().slice(0, 10))
     const dateTo = typeof req.query.date_to === 'string' && DATE.safeParse(req.query.date_to).success ? endOfDay(req.query.date_to) : endOfDay(addDays(dateFrom, 7).toISOString().slice(0, 10))
-    const installerId = typeof req.query.installer_id === 'string' && req.query.installer_id ? BigInt(Number(req.query.installer_id)) : null
+    const pedido = typeof req.query.installer_id === 'string' && req.query.installer_id ? BigInt(Number(req.query.installer_id)) : null
+    // O tecnico ve a agenda DELE, mesmo sem pedir filtro.
+    const installerId = await instaladorPermitido(req, pedido)
 
     const conds: Prisma.Sql[] = [sql`so.tenant_id = ${tenantId}`,
       sql`so.data_agendada BETWEEN ${dateFrom} AND ${dateTo}`]
@@ -213,6 +241,9 @@ agendaRouter.get('/agenda/week', async (req, res, next) => {
       ? startOfDay(req.query.date)
       : startOfDay(new Date().toISOString().slice(0, 10))
     const weekEnd = endOfDay(addDays(baseDate, 6).toISOString().slice(0, 10))
+    // A grade da semana mostra todos os tecnicos; o tecnico ve so a linha dele.
+    const soDoTecnico = await instaladorPermitido(req, null)
+    const filtroDoTecnico = soDoTecnico === null ? empty : sql`AND so.installer_id = ${soDoTecnico}`
 
     const grid = await prisma.$queryRaw<Array<{
       installer_id: bigint | null; installer_nome: string | null;
@@ -225,6 +256,7 @@ agendaRouter.get('/agenda/week', async (req, res, next) => {
       WHERE so.tenant_id = ${tenantId}
         AND so.data_agendada BETWEEN ${baseDate} AND ${weekEnd}
         AND so.status NOT IN ('cancelada', 'concluida')
+        ${filtroDoTecnico}
       GROUP BY so.installer_id, i.nome, DATE(so.data_agendada)
       ORDER BY i.nome ASC, so.data_agendada ASC
     `
@@ -268,7 +300,8 @@ agendaRouter.post('/agenda/optimize', async (req, res, next) => {
     const input = optimizeSchema.parse(req.body)
     const tenantId = BigInt(tid(req))
     await exigirInstaladorDoTenant(input.installer_id, tenantId)
-    const installerId = BigInt(Number(input.installer_id))
+    // O tecnico organiza a rota DELE, e nao a de um colega.
+    const installerId = (await instaladorPermitido(req, BigInt(Number(input.installer_id)))) as bigint
     const dataDe = startOfDay(input.date)
     const dataAte = endOfDay(input.date)
 
@@ -319,14 +352,17 @@ agendaRouter.post('/agenda/reorder', async (req, res, next) => {
     // sem dono e voltava ECOADO na resposta. Aceitar id alheio numa rota que
     // se chama "a rota deste instalador" e confirmar que ele existe.
     await exigirInstaladorDoTenant(input.installer_id, tenantId)
+    const installerId = (await instaladorPermitido(req, BigInt(Number(input.installer_id)))) as bigint
     const updates: Array<{ id: number; hora: string }> = []
 
     for (let i = 0; i < input.ordered_so_ids.length; i++) {
       const soId = BigInt(Number(input.ordered_so_ids[i]))
       const hour = 8 + i
       const hora = `${String(Math.min(hour, 19)).padStart(2, '0')}:00`
+      // So as ordens DESTE instalador. A lista vem do corpo: sem o filtro,
+      // "reordenar a rota do Joao" mudava a hora de ordens de qualquer um.
       const exists = await prisma.service_orders.findFirst({
-        where: { id: soId, tenant_id: tenantId },
+        where: { id: soId, tenant_id: tenantId, installer_id: installerId },
         select: { id: true },
       })
       if (!exists) continue
@@ -350,6 +386,9 @@ const confirmSchema = z.object({
 
 agendaRouter.post('/agenda/confirm-d1', async (req, res, next) => {
   try {
+    // Confirmar a D-1 manda WhatsApp aos clientes de TODOS os tecnicos: e
+    // trabalho da gestao, e nao de quem esta em campo.
+    if (req.auth?.perfil === 'instalador') throw errors.forbidden('A confirmacao da vespera e feita pela gestao.')
     const input = confirmSchema.parse(req.body ?? {})
     const tenantId = BigInt(tid(req))
 
