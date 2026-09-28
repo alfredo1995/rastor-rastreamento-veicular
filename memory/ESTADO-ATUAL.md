@@ -5,7 +5,28 @@
 > `grep`, nunca inteiro. **Mantenha este arquivo CURTO (< 100 linhas):** ao fim
 > de uma sessao, atualize as secoes abaixo no lugar em vez de acrescentar diario.
 
-Atualizado em: 25/09/2026
+Atualizado em: 28/09/2026
+
+## O que mudou em 28/09
+
+- **A empresa 66 (TESTE GERAL) ganhou PASSADO** (`2f5b1c5`, so script — nada da
+  aplicacao mudou, entao nao houve deploy). Cadastro nao enche cinco telas que
+  dependem de coisas TEREM ACONTECIDO: Indicadores, Minhas Comissoes, Fluxo de
+  caixa, Reajuste anual e Notificacoes. Entrou uma instalacao de 13 meses
+  atras, concluida pela rota de verdade — e ela que ativa a placa, lanca a
+  comissao (R$ 6,99) e da historico ao tecnico —, com as datas recuadas SO
+  DEPOIS. Reajuste anual agora mostra `TGU4F26` R$ 69,90 -> R$ 73,01 pelo IPCA.
+- **Dois defeitos do proprio script, achados na SEGUNDA rodada:** (1) a fatura
+  era procurada pelo VENCIMENTO, que vem de `dia(+10)` e muda todo dia — tres
+  dias depois nao achava nada e duplicou as tres faturas de 25/09 (apagadas);
+  (2) os clientes nasciam sem `vendedor_id`, e desde 26/09 o vendedor so ve o
+  que e dele: a tela dele respondia 200 com ZERO registros, que na tela e
+  identico a "a empresa esta vazia". Ver `memory/` (empresa-66-teste-geral).
+- **`/app/scripts` NAO existe na imagem** — criar com `docker exec -u root
+  rastor-api mkdir -p /app/scripts` antes do `docker cp`.
+- **Havia trabalho de OUTRA sessao na pasta** (transmissao/local-da-instalacao,
+  Sidebar, deltas SQL de 28/09) sem commit. Ficou como estava: o commit desta
+  sessao levou so o script.
 
 ## O que mudou em 25/09
 
