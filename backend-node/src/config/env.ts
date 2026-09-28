@@ -65,7 +65,16 @@ const schema = z.object({
   // Transicao MariaDB -> PostgreSQL. Ver config/database.ts.
   // Trocar o valor alterna o banco sem alterar codigo — e permite voltar
   // atras sem deploy se o corte der problema.
-  DB_PROVIDER: z.enum(['mysql', 'postgres']).default('mysql'),
+  //
+  // O DEFAULT e `postgres`, o banco de PRODUCAO desde 19/08/2026 — e nao mais
+  // `mysql`. O default antigo era um alcapao: um `.env` que perdesse a linha
+  // `DB_PROVIDER` (regenerado, editado a mao, instalacao sem gen-secrets) subia
+  // a API no MariaDB LEGADO, que tem dados ANTIGOS e NAO recebe escrita. O
+  // efeito visivel era "um update PERDEU todos os acessos" — na verdade a API
+  // estava lendo outro banco, em silencio. Apontar o default para o banco vivo
+  // fecha esse alcapao; a volta ao MariaDB continua possivel, mas so EXPLICITA
+  // (`DB_PROVIDER=mysql`). O compose repassa o mesmo default (docker-compose.yml).
+  DB_PROVIDER: z.enum(['mysql', 'postgres']).default('postgres'),
 
   JWT_SECRET: z.string().min(16),
   JWT_TTL_MINUTES: z.coerce.number().int().positive().default(60),

@@ -187,9 +187,12 @@ hospedagem cPanel separada (rastor.com.br). Ver `site/README.md`.
 **Banco e infra:**
 - **PostgreSQL 16 e o banco de producao desde 19/08/2026** (container `rastor-pg`).
   Quem manda e `DB_PROVIDER` no `.env`: `postgres` (atual) ou `mysql`.
-  **Atencao:** o default no codigo (`config/env.ts`) e no `docker-compose.yml`
-  continua `mysql` — um `.env` sem `DB_PROVIDER` sobe no MariaDB legado em silencio.
-  `deploy/vps/gen-secrets.sh` grava `DB_PROVIDER=postgres`.
+  **Desde 28/09/2026 o default no codigo (`config/env.ts`) e no `docker-compose.yml`
+  e `postgres`** — antes era `mysql`, e um `.env` sem `DB_PROVIDER` subia a API no
+  MariaDB LEGADO (dados antigos) em silencio, com o sintoma de "um update perdeu
+  os acessos". Agora um `.env` sem a linha aponta para o banco vivo; voltar ao
+  MariaDB exige `DB_PROVIDER=mysql` EXPLICITO. `deploy/vps/gen-secrets.sh` grava
+  `DB_PROVIDER=postgres` de todo jeito. Ver [[rastor-deploy-nao-perde-acessos]].
 - MariaDB 10.11 (container `rastor-db`) segue de pe, populado, como plano de
   volta — trocar `DB_PROVIDER` para `mysql` e recriar a api desfaz o corte sem
   deploy. Ele NAO recebe mais escrita: nao leia dado de la achando que e atual.

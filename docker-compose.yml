@@ -150,7 +150,13 @@ services:
       # PG_HOST e o servico `postgres` deste arquivo; troque se o banco for
       # externo. Sem PG_PASSWORD a URL nasce sem senha de proposito — melhor
       # falhar a conexao do que carregar um default plausivel.
-      DB_PROVIDER: ${DB_PROVIDER:-mysql}
+      #
+      # O default e `postgres`, o banco de PRODUCAO — e nao `mysql`. Antes, um
+      # `.env` sem `DB_PROVIDER` fazia o container subir no MariaDB LEGADO (dados
+      # antigos, sem escrita), e o sintoma era "um update perdeu os acessos":
+      # a API lia outro banco em silencio. Casado com o default do env.ts. A
+      # volta ao MariaDB continua possivel, mas so com `DB_PROVIDER=mysql` no .env.
+      DB_PROVIDER: ${DB_PROVIDER:-postgres}
       DATABASE_URL_POSTGRES: "postgresql://${PG_USERNAME:-rastor}:${PG_PASSWORD:-}@${PG_HOST:-postgres}:${PG_PORT:-5432}/${PG_DATABASE:-rastor}?connection_limit=${DB_POOL_LIMIT:-32}&pool_timeout=${DB_POOL_TIMEOUT:-20}"
       JWT_SECRET: ${JWT_SECRET}
       JWT_TTL_MINUTES: ${JWT_TTL_MINUTES:-60}
