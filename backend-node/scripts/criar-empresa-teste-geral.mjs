@@ -587,6 +587,23 @@ async function completar(tenantId, tk, base) {
     conta.criados++
   }
 
+  // ── Um cadastro FICTICIO ──
+  //
+  // `tipo_cadastro: 'ficticio'` e o cliente anotado as pressas — so o nome, sem
+  // documento. Ele fica FORA da listagem padrao e fora da contagem por status
+  // (clients.service), e por isso a unica forma de conferir que o recorte
+  // funciona e ter um: sem nenhum, o filtro "Ficticios" abre vazio tanto se
+  // estiver certo quanto se estiver quebrado.
+  const FICTICIO = 'CONTATO DA FEIRA — ORCAMENTO DE 6 CAMINHOES'
+  const ficticio = await garantir(`cliente ficticio`,
+    async () => achou((await prisma.clients.findFirst({ where: { tenant_id: t, tipo_cadastro: 'ficticio' }, select: { id: true } }))?.id),
+    () => post('/clients', {
+      nome: FICTICIO, tipo_cadastro: 'ficticio',
+      whatsapp: '44999660000', observacoes: 'Pediu proposta na feira. Documento ainda nao informado.',
+      vendedor_id: base.equipe.vendedor,
+    }, tk))
+  marcar(ficticio)
+
   // ── Avisos (Notificacoes) ──
   //
   // `tipo: sistema` de proposito: whatsapp/sms/email nesta tela sao registro
