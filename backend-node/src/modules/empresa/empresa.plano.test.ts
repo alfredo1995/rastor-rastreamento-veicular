@@ -1,6 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest'
 import { prisma } from '../../config/database.js'
-import { tenantDeTeste } from '../../test-support/api.js'
 import { usoDoPlano } from './empresa.plano.js'
 
 /**
@@ -10,14 +9,13 @@ import { usoDoPlano } from './empresa.plano.js'
  * dispara sem ter o que fazer ensina a ignorar todos os outros, e o primeiro
  * a ser ignorado sera justamente o que importa.
  *
- * Os cenarios sao montados trocando o PLANO da empresa de teste e criando
- * placas de verdade — e nao chamando a funcao com numeros inventados. O que
- * se quer provar e a contagem, e contagem remendada nao prova contagem.
+ * Os cenarios sao montados trocando o PLANO de uma empresa so deste arquivo e
+ * criando placas de verdade — e nao chamando a funcao com numeros inventados.
+ * O que se quer provar e a contagem, e contagem remendada nao prova contagem.
  */
 
 let tenant: bigint
 const limpar = { veiculos: [] as bigint[], planos: [] as bigint[] }
-let planoOriginal: bigint | null = null
 
 /** Cria um plano de faixa e aponta a empresa de teste para ele. */
 async function comPlano(opcoes: { min: number; max: number; sobConsulta?: boolean }) {
@@ -60,21 +58,48 @@ async function comPlacas(quantidade: number, status = 'ativo') {
 }
 
 beforeAll(async () => {
-  tenant = BigInt(await tenantDeTeste())
-  const t = await prisma.tenants.findUnique({ where: { id: tenant }, select: { platform_plan_id: true } })
-  planoOriginal = t?.platform_plan_id ?? null
-  // A empresa de teste pode ter placas de outros arquivos. O teste mede a
-  // DIFERENCA que ele mesmo cria, e por isso zera o ponto de partida aqui.
-  await prisma.vehicles.deleteMany({ where: { tenant_id: tenant } })
+  // ─── Empresa PROPRIA, e nao a empresa de teste compartilhada ──────────
+  //
+  // Os casos afirmam numeros absolutos (`usados === 3`), entao so fecham se a
+  // empresa comecar sem placa nenhuma. A primeira versao conseguia isso
+  // apagando as placas da empresa de teste — e o estrago nao ficava neste
+  // arquivo: `checklist-antes-e-depois.test.ts` e `service-orders.campo.test.ts`
+  // procuram uma placa da semente, e passaram a morrer com "semente sem
+  // veiculo" em TODA execucao seguinte, ate alguem rodar `db:semear:demo` de
+  // novo. Uma empresa so deste arquivo custa uma linha e nao alcanca ninguem.
+  const sufixo = String(Date.now()).slice(-8)
+  const agora = new Date()
+  const t = await prisma.tenants.create({
+    data: {
+      empresa_nome: `PLANO_TESTE ${sufixo}`,
+      cnpj: `98.${sufixo.slice(0, 3)}.${sufixo.slice(3, 6)}/0001-98`,
+      email: `plano.${sufixo}@plano-teste.local`,
+      status: 'ativo',
+      plano: 'basico',
+      created_at: agora,
+      updated_at: agora,
+    },
+    select: { id: true },
+  })
+  tenant = t.id
 }, 60_000)
 
 afterEach(async () => {
-  await prisma.vehicles.deleteMany({ where: { id: { in: limpar.veiculos } } })
-  limpar.veiculos.length = 0
+  // Tira a lista da mao ANTES de esperar o banco. Zerar depois do `await`
+  // apagaria tambem o que outro teste tivesse empilhado enquanto a exclusao
+  // corria — e a placa ficaria para tras, estourando a contagem do teste
+  // seguinte, que mede exatamente a diferenca que ele mesmo cria.
+  const ids = limpar.veiculos.splice(0)
+  await prisma.vehicles.deleteMany({ where: { id: { in: ids } } })
 })
 
 afterAll(async () => {
-  await prisma.tenants.update({ where: { id: tenant }, data: { platform_plan_id: planoOriginal } })
+  // A empresa e deste arquivo: sai inteira, nao se "devolve" a um estado
+  // anterior que nunca existiu. A ORDEM importa — enquanto o tenant existir,
+  // `platform_plan_id` ainda aponta para os planos de teste e apagar os planos
+  // primeiro esbarra na chave estrangeira.
+  await prisma.vehicles.deleteMany({ where: { tenant_id: tenant } })
+  await prisma.tenants.delete({ where: { id: tenant } })
   await prisma.platform_plans.deleteMany({ where: { id: { in: limpar.planos } } })
 })
 
