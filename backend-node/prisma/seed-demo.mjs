@@ -95,6 +95,16 @@ async function wipe() {
   await prisma.service_orders.deleteMany({ where: { tenant_id: t } })
   await prisma.invoices.deleteMany({ where: { tenant_id: t } })
   await prisma.expenses.deleteMany({ where: { tenant_id: t } })
+  // Estes tres faltavam, e cada um trava o seed inteiro num `P2003` quando a
+  // empresa de demo ja tem o dado: `contracts` aponta para `clients`, e
+  // `device_assignments` e `geofence_vehicles` apontam para `vehicles`
+  // (alem de `devices` e `chips`, apagados logo abaixo). Enquanto faltaram,
+  // bastava um contrato gerado uma vez para `npm run db:semear:demo` nunca
+  // mais rodar — e a suite depende dele para ter placa na empresa de teste.
+  await prisma.contracts.deleteMany({ where: { tenant_id: t } })
+  await prisma.device_assignments.deleteMany({ where: { tenant_id: t } })
+  // `geofence_vehicles` nao tem tenant_id: o recorte vem pela placa.
+  await prisma.$executeRaw`DELETE FROM geofence_vehicles WHERE vehicle_id IN (SELECT id FROM vehicles WHERE tenant_id = ${t})`
   await prisma.vehicles.deleteMany({ where: { tenant_id: t } })
   await prisma.clients.deleteMany({ where: { tenant_id: t } })
   await prisma.devices.deleteMany({ where: { tenant_id: t } })
