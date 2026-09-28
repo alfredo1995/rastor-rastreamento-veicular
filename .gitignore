@@ -62,3 +62,8 @@ backend-node/storage/
 
 # Saida completa do npm run test:resumo (scripts/testar-resumo.mjs)
 backend-node/.teste.log
+
+# O cofre de senhas fica NESTA pasta, visivel no editor, e nunca no GitHub:
+# commit com senha entra no historico do repositorio para sempre, e sai no
+# `git archive` que publica na VPS. Ver memory/senhas.md.
+memory/senhas.md
