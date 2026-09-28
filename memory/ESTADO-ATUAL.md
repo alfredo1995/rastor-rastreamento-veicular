@@ -94,7 +94,24 @@ Atualizado em: 28/09/2026
   2013), 2 rastreadores, 2 chips, 2 modelos, 2 montagens, 2 geocercas e 2
   posicoes. As montagens nasceram `ativo` com `ativado_em` VAZIO — entao nao
   faturam e nao entram no MRR ate a ativacao ([[mrr-le-o-plano-da-placa]]), e
-  as duas placas estao "sem plano" apesar dos tres planos criados.
+  as duas placas estavam "sem plano" apesar dos tres planos criados.
+  **Plano atribuido as 19:12 UTC** (`POST /vehicles/plano-em-lote`, 200, na
+  trilha): PLANO DRIVE 59,90 nas DUAS de uma vez, R$ 119,80/mes, zero placas
+  sem plano. Em lote de proposito, por causa do "todas ou nenhuma" de
+  `invoices/mensalidade.ts`: bastaria UMA placa ativada sem plano para o preco
+  por placa inteiro ser descartado e a fatura voltar a sair de
+  `clients.valor_mensal` — que nesses dois clientes esta vazio. O valor veio do
+  `valorplano` que a plataforma traz nos dois grupos (59,90), confirmado pelo
+  dono.
+  **Falta so a ATIVACAO, e ela nao tem tela.** Varrido o codigo: o unico
+  escritor de `ativado_em` e `service-orders/ativacao-comercial.ts`, chamado
+  por `concluir()` — nao existe botao "ativar placa". E a data e
+  `new Date()`, sem parametro: concluir a OS hoje grava HOJE. A plataforma diz
+  que os dois carros foram instalados em 19/09, e a clausula 12.2 manda cobrar
+  pro rata da ativacao — entao a Drive perde 9 dias por placa.
+  **O buraco de produto que isto revela:** o sistema nao tem como RECEBER uma
+  base que ja existia. Toda empresa migrada vai bater nisto. O conserto e um
+  campo "data de ativacao" na conclusao da OS.
   **Dois achados do caminho, que valem para a proxima empresa:**
   (1) o botao "Sincronizar Agora" chama `confirm()` nativo (`Sync.jsx`
   `handleSync`) — dialogo do navegador TRAVA a automacao do Chrome, entao o
