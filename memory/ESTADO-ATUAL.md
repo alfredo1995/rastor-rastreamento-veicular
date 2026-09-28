@@ -221,8 +221,16 @@ Atualizado em: 28/09/2026
   tira). Primeiro dominio de cliente no ar: `rastor.driverastreamento.com.br`,
   empresa **65 DRIVE RASTREAMENTO**, criada pelo cadastro de verdade
   (`POST /admin/tenants`, com JWT assinado dentro do container — nao precisa da
-  senha do super_admin). CNPJ `55555555000191` e PLACEHOLDER: trocar antes de
-  qualquer cobranca.
+  senha do super_admin). **Cadastro real carregado em 28/09/2026**: razao
+  social `67.882 WEVERTON BRANDAO FARIA`, CNPJ `67882199000108`, responsavel
+  legal Weverton Brandao Faria (CPF `472.329.248-95`), endereco Rua dos
+  Jequitibas 101 SALA A, Jardim Oriental, Sao Paulo/SP, CEP 04321-090,
+  telefone e WhatsApp `11994593430`. O CNPJ `55555555000191` que constava aqui
+  era placeholder e nao existe mais. **Continuam vazios, por nao haver coluna:**
+  RG e data de nascimento do responsavel, "precisa de nota fiscal" e "dia de
+  faturamento 15" — os dois ultimos sao do contrato PLATAFORMA -> empresa, que
+  `tenant_assinaturas` nao modela (ela guarda modulo, pacote e valor, sem dia
+  de vencimento). Inscricao estadual veio em branco na ficha.
 - **O dominio proprio da empresa passou a valer** (`core/dominio-do-tenant.ts`).
   `tenants.dns_rastor` era gravado pela tela e lido por ninguem desde o PHP.
   Agora fatura, NPS, indicacao, contrato e o endereco de conferencia do PDF
