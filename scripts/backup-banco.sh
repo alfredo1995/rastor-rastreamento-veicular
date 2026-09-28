@@ -41,7 +41,7 @@ set -a; . ./.env; set +a
 
 mkdir -p "$DESTINO"
 CARIMBO="$(date +%Y%m%d-%H%M%S)"
-ATIVO="${DB_PROVIDER:-mysql}"
+ATIVO="${DB_PROVIDER:-postgres}"
 
 # ─── Conferencias de um dump ──────────────────────────────────────────
 # Um dump pode falhar DEPOIS de ja ter escrito bytes; sem estas checagens um

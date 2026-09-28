@@ -93,7 +93,7 @@ for s in api web; do
   echo "$RODANDO" | grep -qx "$s" || anotar "container '$s' NAO esta rodando"
 done
 # O banco esperado depende de qual esta ativo.
-BANCO_ATIVO="postgres"; [ "${DB_PROVIDER:-mysql}" = "mysql" ] && BANCO_ATIVO="mariadb"
+BANCO_ATIVO="postgres"; [ "${DB_PROVIDER:-postgres}" = "mysql" ] && BANCO_ATIVO="mariadb"
 echo "$RODANDO" | grep -qx "$BANCO_ATIVO" || anotar "container do banco ativo ('$BANCO_ATIVO') NAO esta rodando"
 
 # 4. Posicoes — o coracao do produto. Mapa parado tem cara de mapa atual, entao
@@ -133,7 +133,7 @@ echo "$RODANDO" | grep -qx "$BANCO_ATIVO" || anotar "container do banco ativo ('
 #    script chamado por `ssh 'bash -s' < vigia-e-mais-coisas.sh` engole o resto
 #    do script e as linhas seguintes somem sem erro. No cron nao morde (stdin
 #    ja e /dev/null), mas quem depurar daqui de fora leva o susto.
-if [ "${DB_PROVIDER:-mysql}" = "postgres" ]; then
+if [ "${DB_PROVIDER:-postgres}" = "postgres" ]; then
   CONTAGEM="$(docker compose exec -T -e PGPASSWORD="${PG_PASSWORD:-}" postgres     psql -U "${PG_USERNAME:-rastor}" -d "${PG_DATABASE:-rastor}" -tAc     "SELECT COUNT(*) FILTER (WHERE tem_posicao AND NOT tem_recente) || '|' ||
             COUNT(*) FILTER (WHERE NOT tem_posicao)
        FROM (
