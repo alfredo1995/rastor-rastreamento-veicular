@@ -176,7 +176,9 @@ describe('gravacao', () => {
     expect(r.status, r.texto.slice(0, 200)).toBe(200)
     const lido = await api.get('/api/empresa')
     expect(lido.json.data.valores.vigencia_meses).toBe(24)
-    expect(lido.json.data.valores.foro_comarca).toBe('Presidente Prudente')
+    // Volta em caixa alta porque a padronizacao e do servidor, nao da tela —
+    // ver o bloco "caixa do texto" no fim deste arquivo.
+    expect(lido.json.data.valores.foro_comarca).toBe('PRESIDENTE PRUDENTE')
   })
 
   /**
@@ -402,5 +404,52 @@ describe('o banco nao e a ultima linha de defesa', () => {
     })
     const r = await api.put('/api/empresa', { cnpj: meu!.cnpj })
     expect(r.status, r.texto.slice(0, 160)).toBe(200)
+  })
+})
+
+// ────────────────────────────────────────────────────────────
+
+/**
+ * Caixa do texto — a padronizacao e do SERVIDOR.
+ *
+ * O painel inteiro grava texto em maiusculas sem acento (`aplicarCaixa`, em
+ * CrudPage.jsx), e este cadastro era o unico de fora: a mesma aba de Endereco
+ * mostrava "JARDIM ORIENTAL" ao lado de "Rua dos Jequitibas" e "São Paulo",
+ * conforme quem digitou e conforme o campo ter vindo de busca automatica.
+ *
+ * Os testes abaixo guardam as DUAS metades da regra, e a segunda e a que
+ * importa: caixa alta em campo que o computador le nao padroniza nada, quebra.
+ * `America/Sao_Paulo` em maiusculas nao e fuso horario nenhum.
+ */
+describe('caixa do texto', () => {
+  it('texto livre volta em caixa alta, sem acento', async () => {
+    const r = await api.put('/api/empresa', { bairro: 'Jardim São José', cidade: 'São Paulo' })
+    expect(r.status, r.texto.slice(0, 200)).toBe(200)
+    const lido = await api.get('/api/empresa')
+    expect(lido.json.data.valores.bairro).toBe('JARDIM SAO JOSE')
+    expect(lido.json.data.valores.cidade).toBe('SAO PAULO')
+  })
+
+  it('campo que o computador le nao e mexido', async () => {
+    const r = await api.put('/api/empresa', { timezone: 'America/Sao_Paulo' })
+    expect(r.status, r.texto.slice(0, 200)).toBe(200)
+    const lido = await api.get('/api/empresa')
+    expect(lido.json.data.valores.timezone).toBe('America/Sao_Paulo')
+  })
+
+  /**
+   * A tela nao decide sozinha o que e maiusculo: ela le `caixa` do catalogo.
+   * Sem este campo na resposta, ela teria que deduzir do tipo — e deduzir
+   * "texto, entao maiusculo" e exatamente o que quebraria dominio e URL.
+   */
+  it('o catalogo entrega a caixa resolvida de cada campo', async () => {
+    const r = await api.get('/api/empresa/catalogo')
+    const campos = r.json.data.grupos.flatMap((g: { campos: Array<Record<string, unknown>> }) => g.campos)
+    const porChave = new Map(campos.map((c: Record<string, unknown>) => [c.chave as string, c]))
+    expect(campos.every((c: Record<string, unknown>) => c.caixa === 'alta' || c.caixa === 'livre')).toBe(true)
+    expect(porChave.get('cidade')?.caixa).toBe('alta')
+    expect(porChave.get('dns_rastor')?.caixa).toBe('livre')
+    expect(porChave.get('email_financeiro')?.caixa).toBe('livre')
+    expect(porChave.get('texto_contrato')?.caixa).toBe('livre')
   })
 })

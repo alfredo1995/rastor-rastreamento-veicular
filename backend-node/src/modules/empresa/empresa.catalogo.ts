@@ -45,6 +45,21 @@ export interface OpcaoDeSelecao {
   rotulo: string
 }
 
+/**
+ * Caixa do texto gravado — `alta` e o padrao do painel inteiro (ver
+ * `aplicarCaixa` em CrudPage.jsx), e este cadastro era o unico lugar que ficava
+ * de fora: a mesma aba mostrava "JARDIM ORIENTAL" ao lado de "Rua dos
+ * Jequitibas" e "São Paulo", porque cada um digitou como quis e o preenchimento
+ * automatico do CEP devolve o texto dos Correios como veio.
+ *
+ * `livre` NAO e capricho: ha campo de texto cujo conteudo o computador le, e
+ * em que a caixa muda o significado — dominio, URL, e-mail, fuso horario
+ * (`America/Sao_Paulo`), chave PIX aleatoria, id de rastreador de marketing.
+ * Maiuscula neles nao padroniza nada: quebra. Por isso a excecao e declarada
+ * campo a campo, e nao deduzida.
+ */
+export type CaixaDoTexto = 'alta' | 'livre'
+
 export interface CampoDoCatalogo {
   chave: string
   rotulo: string
@@ -74,6 +89,8 @@ export interface CampoDoCatalogo {
   /** maxlength — casado com o VarChar da coluna, quando ha coluna. */
   tamanho?: number
   mascara?: 'cnpj' | 'cpf' | 'cep' | 'telefone' | 'dinheiro' | 'percentual'
+  /** So se declara para pedir excecao (`'livre'`); ver `caixaDoCampo`. */
+  caixa?: CaixaDoTexto
   /** So o super_admin grava. Para o admin do tenant o campo aparece travado. */
   restrito?: boolean
   /**
@@ -184,7 +201,11 @@ export const CATALOGO: GrupoDoCatalogo[] = [
       { chave: 'bairro', rotulo: 'Bairro', tipo: 'texto', tamanho: 255 },
       { chave: 'cidade', rotulo: 'Cidade', tipo: 'texto', tamanho: 255, exigidoPor: ['contratos', 'nfse'] },
       { chave: 'estado', rotulo: 'UF', tipo: 'selecao', opcoes: UFS, exigidoPor: ['contratos', 'nfse'] },
-      { chave: 'pais', rotulo: 'País', tipo: 'texto', tamanho: 50, padrao: 'Brasil' },
+      // Padrao em caixa alta porque e a caixa em que o campo grava: deixar
+      // "Brasil" aqui poria o padrao em caixa mista ao lado do que foi
+      // digitado, na mesma linha da tela — a diferenca que esta regra veio
+      // acabar.
+      { chave: 'pais', rotulo: 'País', tipo: 'texto', tamanho: 50, padrao: 'BRASIL' },
     ],
   },
 
@@ -211,11 +232,11 @@ export const CATALOGO: GrupoDoCatalogo[] = [
       },
       { chave: 'site', rotulo: 'Site', tipo: 'url', tamanho: 255 },
       {
-        chave: 'logo_url', rotulo: 'Logo', tipo: 'texto', tamanho: 500, largo: true,
+        chave: 'logo_url', rotulo: 'Logo', tipo: 'texto', caixa: 'livre', tamanho: 500, largo: true,
         ajuda: 'Enviada em Configurações › Logo. Aparece no painel, no portal do cliente e no contrato.',
       },
       {
-        chave: 'icone_url', rotulo: 'Ícone (aba e celular)', tipo: 'texto', tamanho: 500, largo: true,
+        chave: 'icone_url', rotulo: 'Ícone (aba e celular)', tipo: 'texto', caixa: 'livre', tamanho: 500, largo: true,
         ajuda: 'PNG QUADRADO, 512x512. É o que aparece na aba do navegador e no atalho '
           + 'instalado no celular. O logo não serve: reduzido a 32x32 ele vira uma tira.',
       },
@@ -302,7 +323,7 @@ export const CATALOGO: GrupoDoCatalogo[] = [
         tipo: 'inteiro', destino: 'parametros', min: 0, max: 60, padrao: 0,
       },
       {
-        chave: 'chave_pix', rotulo: 'Chave PIX', tipo: 'texto', tamanho: 255,
+        chave: 'chave_pix', rotulo: 'Chave PIX', tipo: 'texto', caixa: 'livre', tamanho: 255,
         exigidoPor: ['pix'], largo: true,
       },
       {
@@ -539,7 +560,7 @@ export const CATALOGO: GrupoDoCatalogo[] = [
         ajuda: 'A LGPD exige indicar quem atende o titular. Sem nome aqui, a política de privacidade sai sem responsável.',
       },
       {
-        chave: 'encarregado_email', uso: 'documento', rotulo: 'E-mail do encarregado', tipo: 'texto', tamanho: 150,
+        chave: 'encarregado_email', uso: 'documento', rotulo: 'E-mail do encarregado', tipo: 'texto', caixa: 'livre', tamanho: 150,
         padrao: '',
         ajuda: 'É o canal que o titular usa para pedir acesso ou eliminação. Precisa ser lido por alguém.',
       },
@@ -584,7 +605,7 @@ export const CATALOGO: GrupoDoCatalogo[] = [
     destino: 'tenant_settings',
     campos: [
       {
-        chave: 'timezone', rotulo: 'Fuso Horário', tipo: 'texto', tamanho: 255,
+        chave: 'timezone', rotulo: 'Fuso Horário', tipo: 'texto', caixa: 'livre', tamanho: 255,
         padrao: 'America/Sao_Paulo',
         ajuda: 'Define a hora que o cliente vê e a hora em que os disparos acontecem.',
       },
@@ -626,10 +647,10 @@ export const CATALOGO: GrupoDoCatalogo[] = [
     icone: '📣',
     destino: 'tenant_settings',
     campos: [
-      { chave: 'google_analytics_id', rotulo: 'Google Analytics', tipo: 'texto', tamanho: 50 },
-      { chave: 'google_tag_manager_id', rotulo: 'Google Tag Manager', tipo: 'texto', tamanho: 50 },
-      { chave: 'facebook_pixel_id', rotulo: 'Facebook Pixel', tipo: 'texto', tamanho: 50 },
-      { chave: 'link_afiliado', rotulo: 'Link de Afiliado', tipo: 'texto', tamanho: 500, largo: true },
+      { chave: 'google_analytics_id', rotulo: 'Google Analytics', tipo: 'texto', caixa: 'livre', tamanho: 50 },
+      { chave: 'google_tag_manager_id', rotulo: 'Google Tag Manager', tipo: 'texto', caixa: 'livre', tamanho: 50 },
+      { chave: 'facebook_pixel_id', rotulo: 'Facebook Pixel', tipo: 'texto', caixa: 'livre', tamanho: 50 },
+      { chave: 'link_afiliado', rotulo: 'Link de Afiliado', tipo: 'texto', caixa: 'livre', tamanho: 500, largo: true },
       { chave: 'newsletter_ativo', rotulo: 'Newsletter ativa', tipo: 'booleano', padrao: false },
     ],
   },
@@ -660,8 +681,8 @@ export const CATALOGO: GrupoDoCatalogo[] = [
         exigidoPor: ['rastreamento'],
       },
       { chave: 'api_url', rotulo: 'URL do Servidor', tipo: 'url', tamanho: 255, restrito: true, exigidoPor: ['rastreamento'], largo: true },
-      { chave: 'api_porta', rotulo: 'Porta', tipo: 'texto', tamanho: 10, restrito: true },
-      { chave: 'api_email', rotulo: 'Usuário / E-mail', tipo: 'texto', tamanho: 255, restrito: true, exigidoPor: ['rastreamento'] },
+      { chave: 'api_porta', rotulo: 'Porta', tipo: 'texto', caixa: 'livre', tamanho: 10, restrito: true },
+      { chave: 'api_email', rotulo: 'Usuário / E-mail', tipo: 'texto', caixa: 'livre', tamanho: 255, restrito: true, exigidoPor: ['rastreamento'] },
       { chave: 'api_senha', rotulo: 'Senha', tipo: 'segredo', tamanho: 255, restrito: true, exigidoPor: ['rastreamento'] },
       { chave: 'api_token', rotulo: 'Token', tipo: 'segredo', tamanho: 255, restrito: true },
       {
@@ -693,7 +714,7 @@ export const CATALOGO: GrupoDoCatalogo[] = [
         padrao: 'ativo',
       },
       {
-        chave: 'dns_rastor', rotulo: 'Domínio próprio', tipo: 'texto', tamanho: 255,
+        chave: 'dns_rastor', rotulo: 'Domínio próprio', tipo: 'texto', caixa: 'livre', tamanho: 255,
         restrito: true, largo: true,
         // A ajuda existe porque preencher este campo NAO faz o dominio
         // funcionar — ele so muda o endereco escrito nos links. Sem esta
@@ -716,6 +737,41 @@ export interface CampoResolvido extends CampoDoCatalogo {
   destino: Destino
   grupo: string
   restrito: boolean
+  /** Sempre resolvida: a tela le daqui, nao deduz. */
+  caixa: CaixaDoTexto
+}
+
+/**
+ * Qual a caixa deste campo — decidida UMA vez, aqui, e enviada resolvida para
+ * a tela dentro do catalogo.
+ *
+ * O padrao e `alta` para texto livre. Quem escolheu foi o campo: tipo que o
+ * computador le (`email`, `url`, `segredo`) ou que ja tem forma propria
+ * (`selecao`, numero, data, hora) nunca entra; texto com mascara tambem nao,
+ * porque a mascara so deixa digito passar; e `texto_longo` fica de fora de
+ * proposito — sao os modelos de contrato, de fatura e do bot, que vao para o
+ * CLIENTE, e em caixa alta viram grito.
+ */
+export function caixaDoCampo(campo: CampoDoCatalogo): CaixaDoTexto {
+  if (campo.caixa) return campo.caixa
+  if (campo.tipo !== 'texto' || campo.mascara) return 'livre'
+  return 'alta'
+}
+
+/**
+ * Normaliza o texto de um campo de caixa alta.
+ *
+ * Sem acento pelo mesmo motivo do resto do painel: "SÃO PAULO" e "SAO PAULO"
+ * sao a mesma cidade, e guardar as duas grafias faz busca e agrupamento
+ * tratarem como duas.
+ *
+ * Mora no catalogo — e nao so na tela — porque valor tambem chega por
+ * importacao e pela API, e regra de padronizacao que so existe no navegador e
+ * regra que nao vale.
+ */
+export function aplicarCaixaDoCampo(campo: CampoResolvido, valor: string): string {
+  if (campo.caixa !== 'alta') return valor
+  return valor.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
 }
 
 /**
@@ -744,6 +800,7 @@ export const CAMPOS: CampoResolvido[] = (() => {
         destino: campo.destino ?? grupo.destino,
         grupo: grupo.chave,
         restrito: campo.restrito ?? grupo.restrito ?? false,
+        caixa: caixaDoCampo(campo),
       })
     }
   }

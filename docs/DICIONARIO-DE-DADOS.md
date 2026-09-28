@@ -2098,7 +2098,7 @@ para fora.
 | `integ_sms_remetente` | String (VarChar(50)) | sim | — | — |
 | `numero` | String (VarChar(20)) | sim | 🟠 pessoal | — |
 | `complemento` | String (VarChar(100)) | sim | 🟠 pessoal | — |
-| `pais` | String (VarChar(50)) | sim | — | padrão `"Brasil"` |
+| `pais` | String (VarChar(50)) | sim | — | padrão `"BRASIL"` |
 | `responsavel` | String (VarChar(255)) | sim | 🟠 pessoal | — |
 | `cpf_responsavel` | String (VarChar(14)) | sim | — | — |
 | `data_abertura` | DateTime (Date) | sim | — | — |

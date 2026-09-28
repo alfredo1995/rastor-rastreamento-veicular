@@ -21,7 +21,7 @@ import { env } from '../../config/env.js'
 import { errors } from '../../core/response.js'
 import {
   CATALOGO, CAMPOS, CAMPO_POR_CHAVE, PADROES, EXIGENCIAS, NOME_DO_MODULO,
-  camposDoDestino,
+  camposDoDestino, aplicarCaixaDoCampo, caixaDoCampo,
   type CampoResolvido, type ModuloDoSistema, type TipoCampo,
 } from './empresa.catalogo.js'
 
@@ -80,6 +80,11 @@ function paraEscrita(campo: CampoResolvido, valor: unknown): unknown {
     const ligado = valor === true || valor === 1 || valor === '1'
     return booleanoViraInteiro(campo) ? (ligado ? 1 : 0) : ligado
   }
+  // Caixa alta ANTES da conversao de tipo, e no servidor: a tela ja digita
+  // assim, mas o mesmo valor entra por importacao e pela API, e padronizacao
+  // que so existe no navegador nao padroniza nada. Ver `aplicarCaixaDoCampo`.
+  if (typeof valor === 'string') valor = aplicarCaixaDoCampo(campo, valor)
+
   const converter = ESCRITA_POR_TIPO[campo.tipo]
   return converter ? converter(valor) : valor
 }
@@ -534,6 +539,11 @@ export function catalogoParaTela(ehSuperAdmin: boolean) {
         destino: c.destino ?? g.destino,
         restrito: c.restrito ?? g.restrito ?? false,
         editavel: !(c.restrito ?? g.restrito ?? false) || ehSuperAdmin,
+        // Resolvida aqui tambem, e nao so em CAMPOS: esta resposta e montada a
+        // partir de CATALOGO (o declarado), e o que falta nela a tela nao tem
+        // de onde deduzir — deduzir "texto, entao maiusculo" quebraria dominio,
+        // URL e fuso horario.
+        caixa: caixaDoCampo(c),
       })),
     })),
     modulos: Object.entries(NOME_DO_MODULO).map(([chave, nome]) => ({ chave, nome })),

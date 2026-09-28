@@ -90,7 +90,7 @@ model tenants {
   // ninguem lia. Ver prisma/sql/2026-08-21-cadastro-central-da-empresa.sql.
   numero                   String?   @db.VarChar(20)
   complemento              String?   @db.VarChar(100)
-  pais                     String?   @default("Brasil") @db.VarChar(50)
+  pais                     String?   @default("BRASIL") @db.VarChar(50)
   responsavel              String?   @db.VarChar(255)
   cpf_responsavel          String?   @db.VarChar(14)
   data_abertura            DateTime? @db.Date

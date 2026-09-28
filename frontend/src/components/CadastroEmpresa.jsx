@@ -21,6 +21,22 @@ import { Toast } from '../utils/ui'
 import { removeAccents, formatCpfCnpj, formatPhone } from '../utils/formatting'
 import { buscarEnderecoPorCep, mascaraDeCep } from '../utils/cep'
 
+/**
+ * Caixa alta — o formato do painel inteiro, e agora tambem deste cadastro.
+ *
+ * QUEM decide nao e esta tela: cada campo chega do catalogo com `caixa` ja
+ * resolvida (`empresa.catalogo.ts`), porque ha texto que o computador le e em
+ * que maiuscula quebra — dominio proprio, URL do logo, e-mail, fuso horario,
+ * chave PIX aleatoria. Deduzir aqui "e texto, entao e maiusculo" transformaria
+ * `America/Sao_Paulo` em `AMERICA/SAO_PAULO` e derrubaria o agendamento.
+ *
+ * O servidor aplica a mesma regra ao gravar; esta linha existe para a pessoa
+ * VER o que vai ser gravado enquanto digita, e nao descobrir na proxima carga.
+ */
+function caixaDoPainel(campo, valor) {
+  return campo.caixa === 'alta' ? String(valor).toUpperCase() : valor
+}
+
 function aplicarMascara(mascara, valor) {
   if (!mascara) return valor
   if (mascara === 'cnpj' || mascara === 'cpf') return formatCpfCnpj(valor)
@@ -99,6 +115,25 @@ export default function CadastroEmpresa({ tenantId = null, titulo = 'Cadastro da
     setRascunho((r) => ({ ...r, [chave]: valor }))
   }
 
+  const campoPorChave = useMemo(() => {
+    const m = new Map()
+    for (const g of catalogo?.grupos ?? []) for (const c of g.campos) m.set(c.chave, c)
+    return m
+  }, [catalogo])
+
+  /**
+   * Valor que veio de FORA (Receita, ViaCEP) posto no formato do campo.
+   *
+   * O que a pessoa digita ja passa por `caixaDoPainel`; o que chega pronto de
+   * um servico, nao. Foi assim que a mesma aba acabou mostrando "JARDIM
+   * ORIENTAL" ao lado de "São Paulo" — dois preenchimentos, dois formatos.
+   */
+  function comoOCampoGrava(chave, valor) {
+    const campo = campoPorChave.get(chave)
+    if (!campo || typeof valor !== 'string') return valor
+    return caixaDoPainel(campo, removeAccents(valor))
+  }
+
   const sujos = useMemo(() => Object.keys(rascunho), [rascunho])
 
   async function salvar() {
@@ -158,8 +193,8 @@ export default function CadastroEmpresa({ tenantId = null, titulo = 'Cadastro da
       const d = await r.json()
       setRascunho((s) => ({
         ...s,
-        empresa_nome: d.razao_social || s.empresa_nome || valorDe('empresa_nome'),
-        nome_fantasia: d.nome_fantasia || s.nome_fantasia || valorDe('nome_fantasia'),
+        empresa_nome: comoOCampoGrava('empresa_nome', d.razao_social) || s.empresa_nome || valorDe('empresa_nome'),
+        nome_fantasia: comoOCampoGrava('nome_fantasia', d.nome_fantasia) || s.nome_fantasia || valorDe('nome_fantasia'),
         cnae: d.cnae_fiscal ? String(d.cnae_fiscal) : (s.cnae || valorDe('cnae')),
         data_abertura: d.data_inicio_atividade || s.data_abertura || valorDe('data_abertura'),
       }))
@@ -515,7 +550,7 @@ function Campo({ campo, valor, definido, usandoPadrao, alterado, onChange, onBlu
   function texto(e) {
     let v = e.target.value
     if (campo.mascara) v = aplicarMascara(campo.mascara, v)
-    else if (campo.tipo === 'texto' && !campo.opcoes) v = removeAccents(v)
+    else if (campo.tipo === 'texto' && !campo.opcoes) v = caixaDoPainel(campo, removeAccents(v))
     onChange(v)
   }
 

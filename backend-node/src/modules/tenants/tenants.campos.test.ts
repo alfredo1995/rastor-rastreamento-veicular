@@ -235,7 +235,7 @@ describe('cadastro de empresa: nenhum campo se perde entre criar e editar', () =
  * que eles nao pertencem ao formulario de CRIAR a empresa, e nao que se perdem.
  */
 const SO_NO_CADASTRO_COMPLETO: Record<string, string> = {
-  pais: 'coluna tem padrao "Brasil"; pedir no primeiro dia seria um campo que ja vem respondido',
+  pais: 'coluna tem padrao "BRASIL"; pedir no primeiro dia seria um campo que ja vem respondido',
   responsavel: 'quem responde pela empresa se preenche no cadastro completo, junto do CPF e da data de abertura',
   cpf_responsavel: 'idem',
   data_abertura: 'idem',
