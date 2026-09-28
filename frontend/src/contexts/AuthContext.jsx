@@ -39,21 +39,6 @@ export function AuthProvider({ children }) {
     setUser(null)
   }
 
-  useEffect(() => {
-    const token = localStorage.getItem('rastor_token')
-    const savedUser = localStorage.getItem('rastor_user')
-
-    if (token && savedUser) {
-      try {
-        setUser(JSON.parse(savedUser))
-        atualizarPermissoes()
-      } catch {
-        logout()
-      }
-    }
-    setLoading(false)
-  }, [])
-
   /**
    * As permissoes por tela vem do `/auth/me`, a cada carga do painel.
    *
@@ -61,6 +46,12 @@ export function AuthProvider({ children }) {
    * feita pelo admin em Usuarios nunca chegar ao menu de quem ja estava
    * logado — a API recusaria, e o menu continuaria oferecendo. Uma recarga
    * basta para o menu alcancar a API.
+   *
+   * Declarada ANTES do efeito que a chama de proposito: hoisting de `function`
+   * faz o codigo rodar de qualquer jeito, mas o lint do React trata leitura
+   * antes da declaracao como erro — e com razao, porque basta alguem trocar
+   * isto por `const atualizarPermissoes = () => ...` para o efeito passar a
+   * estourar no mount, em producao, sem nada ter mudado de aparencia.
    */
   function atualizarPermissoes() {
     api.get('/auth/me').then((r) => {
@@ -75,6 +66,21 @@ export function AuthProvider({ children }) {
       })
     }).catch(() => {})
   }
+
+  useEffect(() => {
+    const token = localStorage.getItem('rastor_token')
+    const savedUser = localStorage.getItem('rastor_user')
+
+    if (token && savedUser) {
+      try {
+        setUser(JSON.parse(savedUser))
+        atualizarPermissoes()
+      } catch {
+        logout()
+      }
+    }
+    setLoading(false)
+  }, [])
 
   /**
    * Guarda a sessao e devolve o desfecho para a tela.

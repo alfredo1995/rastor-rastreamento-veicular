@@ -8,7 +8,16 @@ import type { Prisma } from '@prisma/client'
 import { contem, igual } from '../../core/busca.js'
 import { garantirCadastroDeCampo } from './cadastro-de-campo.js'
 
-const PERFIL_USER = ['admin', 'financeiro', 'supervisor', 'vendedor', 'instalador', 'suporte'] as const
+/**
+ * Os perfis que uma conta de EMPRESA pode ter (super_admin nao entra: ele nao
+ * pertence a empresa nenhuma).
+ *
+ * Exportada porque o `z.enum` do controlador nascia desta mesma lista escrita
+ * a mao, e duas copias da mesma lista so ficam iguais ate alguem acrescentar
+ * um perfil em uma delas — a partir dai a validacao aceitaria o que o tipo
+ * proibe, ou o contrario.
+ */
+export const PERFIL_USER = ['admin', 'financeiro', 'supervisor', 'vendedor', 'instalador', 'suporte'] as const
 type PerfilUser = (typeof PERFIL_USER)[number]
 
 export interface ListParams {

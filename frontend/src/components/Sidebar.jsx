@@ -1,8 +1,17 @@
-/* eslint-disable react-hooks/set-state-in-effect --
- * Abrir a secao do menu que corresponde a rota atual e reagir a NAVEGACAO, e
- * o estado e persistido em localStorage — nao da para derivar no render sem
- * perder a escolha manual de quem fechou uma secao. O `useRef` que guarda o
- * pathname existe exatamente por isso (v6.1.0, a secao que reabria sozinha).
+/* eslint-disable react-hooks/set-state-in-effect, react-refresh/only-export-components --
+ * `set-state-in-effect`: abrir a secao do menu que corresponde a rota atual e
+ * reagir a NAVEGACAO, e o estado e persistido em localStorage — nao da para
+ * derivar no render sem perder a escolha manual de quem fechou uma secao. O
+ * `useRef` que guarda o pathname existe exatamente por isso (v6.1.0, a secao
+ * que reabria sozinha).
+ *
+ * `only-export-components`: o arquivo exporta o Sidebar E `rotaLiberada`, a
+ * guarda de rota que o Layout usa. As duas leem as MESMAS `tenantSections`, de
+ * proposito: enquanto o menu escondia um item por uma lista e a guarda de rota
+ * decidia por outra, digitar `/invoices` abria a tela vazia com "Novo" e
+ * "Exportar" para o vendedor (26/09/2026). Separar em dois arquivos so para
+ * agradar o fast-refresh do modo desenvolvimento e o comeco dessa divergencia
+ * de novo, sem efeito nenhum em producao.
  */
 import { NavLink, useLocation } from 'react-router-dom'
 import { useEffect, useRef, useState, useCallback } from 'react'

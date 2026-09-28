@@ -5,7 +5,8 @@ import * as svc from './users.service.js'
 import { paginationSchema } from '../../utils/pagination.js'
 import { success, paginated, errors } from '../../core/response.js'
 
-const PERFIL = z.enum(['admin', 'financeiro', 'supervisor', 'vendedor', 'instalador', 'suporte'])
+// A lista vem do service, e nao repetida aqui: ver `PERFIL_USER`.
+const PERFIL = z.enum(svc.PERFIL_USER)
 
 const listSchema = paginationSchema.extend({
   search: z.string().optional(),

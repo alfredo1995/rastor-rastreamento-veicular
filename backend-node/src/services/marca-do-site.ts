@@ -32,14 +32,18 @@ import { logger } from '../utils/logger.js'
  * furo obvio da versao ingenua: o site responde 302 para `http://127.0.0.1` e
  * a segunda requisicao ja nao foi conferida por ninguem.
  *
- * Os outros limites: 1 MB de HTML, 2 MB por imagem (o mesmo teto do envio
- * manual), e o formato conferido pelos BYTES, nunca pelo `Content-Type` que o
+ * Os outros limites: 2 MB por download (o mesmo teto do envio manual de
+ * imagem), e o formato conferido pelos BYTES, nunca pelo `Content-Type` que o
  * outro lado declarou. SVG fica de fora pela mesma razao do envio manual — ele
  * e XML e pode conter `<script>`, e o arquivo e servido na mesma origem do
  * painel.
+ *
+ * Houve um teto separado de 1 MB para o HTML. Ele saiu porque o endereco pode
+ * apontar direto para a imagem (ver `buscarMarcaDoSite`), e ai o teto que vale
+ * e o da imagem — a constante ficou sem nenhum uso, dizendo aqui em cima que o
+ * HTML era cortado em 1 MB quando nunca mais foi.
  */
 
-const LIMITE_HTML = 1024 * 1024
 const LIMITE_IMAGEM = 2 * 1024 * 1024
 const MAXIMO_DE_REDIRECTS = 3
 

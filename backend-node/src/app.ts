@@ -76,65 +76,19 @@ import { registrarMotivoDaAcao } from './middleware/motivo-da-acao.js'
 import { registrarNaTrilha } from './middleware/trilha-de-auditoria.js'
 import { auditoriaRouter } from './modules/auditoria/auditoria.routes.js'
 
-export function createApp(): express.Express {
-  const app = express()
-
-  // DOIS proxies, e nao um. Ver core/ip-do-cliente.ts para o estrago que o
-  // numero errado causa — em 25/08/2026 ele era 1, e `req.ip` devolvia
-  // `172.18.0.1` (o gateway do Docker) para TODA requisicao de producao.
-  app.set('trust proxy', 2)
-  app.disable('x-powered-by')
-
-  app.use(helmet({ contentSecurityPolicy: false, crossOriginEmbedderPolicy: false }))
-
-  app.use(
-    cors({
-      origin: (origin, cb) => {
-        if (!origin) return cb(null, true) // requests sem Origin (server-to-server, mobile)
-        if (env.CORS_ALLOWED_ORIGINS.includes(origin)) return cb(null, true)
-        return cb(null, false)
-      },
-      credentials: true,
-      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-      allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'X-Tenant-Token', 'X-Client-Doc', 'X-DB-Token'],
-    })
-  )
-
-  app.use(express.json({ limit: '10mb' }))
-  app.use(express.urlencoded({ extended: true, limit: '10mb' }))
-
-  app.use(
-    pinoHttp({
-      logger,
-      autoLogging: { ignore: (req) => req.url === '/api/health' },
-      // O redact do logger nao alcanca texto DENTRO de uma string: o token do
-      // webhook do bot mandado como `?token=` sairia inteiro em `req.url`.
-      serializers: {
-        req: (req: { url?: string }) => {
-          if (typeof req.url === 'string') req.url = urlSemSegredo(req.url)
-          return req
-        },
-      },
-      customLogLevel: (_req, res, err) => {
-        if (err || res.statusCode >= 500) return 'error'
-        if (res.statusCode >= 400) return 'warn'
-        return 'info'
-      },
-    })
-  )
-
-  // Todas as rotas vivem sob /api (mesmo prefixo do PHP atual)
-  const api = express.Router()
-
-  // A trilha de auditoria entra ANTES de tudo, inclusive das rotas publicas.
-  // As tres perguntas mais caras de uma auditoria acontecem sem sessao no
-  // painel: quem TENTOU entrar, quem assinou o contrato pelo link e qual
-  // webhook marcou a fatura como paga. Ela so olha metodo que muda estado e
-  // grava depois da resposta. Ver middleware/trilha-de-auditoria.ts.
-  api.use(registrarNaTrilha)
-
+/**
+ * As rotas que respondem SEM sessao.
+ *
+ * Estao numa funcao propria, e nao soltas em `createApp`, porque a ORDEM entre
+ * esta e `montarRotasAutenticadas` e a protecao: no Express o que vale e a
+ * ordem de montagem, e `registrarMotivoDaAcao` entra ENTRE as duas. Com tudo
+ * no mesmo corpo, quem precisasse acrescentar uma rota publica encontrava um
+ * bloco de sessenta linhas e tinha metade de chance de por a linha do lado
+ * errado da fronteira — do lado de la, o portal do cliente passaria a exigir
+ * uma sessao que ele nunca tem.
+ */
+function montarRotasPublicas(api: express.Router): void {
   api.use(healthRouter)
-  // Rotas publicas (sem auth) - DEVEM vir antes dos middlewares de auth
   // /marca — nome, logo e icone DO DOMINIO, para a aba e o PWA. E pedida
   // antes de existir login, entao nao pode depender de sessao nenhuma.
   api.use(marcaRouter)
@@ -150,13 +104,21 @@ export function createApp(): express.Express {
   api.use(faturaPublicaRouter)
   api.use(clientPortalRouter)     // /portal/* (auth via X-Tenant-Token + X-Client-Doc)
   api.use(authRouter)
+}
 
-  // Daqui para baixo tudo e rota autenticada. O registro do motivo entra aqui,
-  // antes dos routers, para valer em todos de uma vez: sao 24 telas atingindo
-  // mais de 20 modulos, e repetir a gravacao em cada um faria a proxima rota
-  // nova nascer esquecida. Ver middleware/motivo-da-acao.ts.
-  api.use(registrarMotivoDaAcao)
-
+/**
+ * As rotas que exigem sessao. Cada router traz a propria corrente
+ * `requireAuth -> requireTenant -> requireProfile`; o que esta funcao garante e
+ * que nenhuma delas seja alcancada antes dos middlewares montados acima.
+ */
+/* eslint-disable max-statements, max-lines-per-function --
+ * Sao 57 linhas iguais, uma por modulo, e a unica decisao no corpo e a ORDEM.
+ * Quebrar em pedacos menores so para caber no teto criaria fronteiras
+ * arbitrarias entre grupos de routers — e a fronteira que importa neste
+ * arquivo, a que separa publico de autenticado, e justamente a que existe.
+ * Uma sublista a mais seria uma fronteira falsa concorrendo com a verdadeira.
+ */
+function montarRotasAutenticadas(api: express.Router): void {
   api.use(empresaAdminRouter)     // super_admin: /admin/empresa/:id (cadastro central)
   api.use(precosRouter)           // super_admin: /admin/precos, /admin/assinaturas
   api.use(tenantsRouter)         // super_admin: /admin/tenants, /admin/stats
@@ -214,6 +176,75 @@ export function createApp(): express.Express {
   api.use(agendaRouter)               // /agenda (agenda + roteirizacao tecnicos)
   api.use(npsRouter)                  // /nps (admin: stats + lista)
   api.use(referralsRouter)            // /referrals (programa de indicacao)
+}
+
+export function createApp(): express.Express {
+  const app = express()
+
+  // DOIS proxies, e nao um. Ver core/ip-do-cliente.ts para o estrago que o
+  // numero errado causa — em 25/08/2026 ele era 1, e `req.ip` devolvia
+  // `172.18.0.1` (o gateway do Docker) para TODA requisicao de producao.
+  app.set('trust proxy', 2)
+  app.disable('x-powered-by')
+
+  app.use(helmet({ contentSecurityPolicy: false, crossOriginEmbedderPolicy: false }))
+
+  app.use(
+    cors({
+      origin: (origin, cb) => {
+        if (!origin) return cb(null, true) // requests sem Origin (server-to-server, mobile)
+        if (env.CORS_ALLOWED_ORIGINS.includes(origin)) return cb(null, true)
+        return cb(null, false)
+      },
+      credentials: true,
+      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+      allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'X-Tenant-Token', 'X-Client-Doc', 'X-DB-Token'],
+    })
+  )
+
+  app.use(express.json({ limit: '10mb' }))
+  app.use(express.urlencoded({ extended: true, limit: '10mb' }))
+
+  app.use(
+    pinoHttp({
+      logger,
+      autoLogging: { ignore: (req) => req.url === '/api/health' },
+      // O redact do logger nao alcanca texto DENTRO de uma string: o token do
+      // webhook do bot mandado como `?token=` sairia inteiro em `req.url`.
+      serializers: {
+        req: (req: { url?: string }) => {
+          if (typeof req.url === 'string') req.url = urlSemSegredo(req.url)
+          return req
+        },
+      },
+      customLogLevel: (_req, res, err) => {
+        if (err || res.statusCode >= 500) return 'error'
+        if (res.statusCode >= 400) return 'warn'
+        return 'info'
+      },
+    })
+  )
+
+  // Todas as rotas vivem sob /api (mesmo prefixo do PHP atual)
+  const api = express.Router()
+
+  // A trilha de auditoria entra ANTES de tudo, inclusive das rotas publicas.
+  // As tres perguntas mais caras de uma auditoria acontecem sem sessao no
+  // painel: quem TENTOU entrar, quem assinou o contrato pelo link e qual
+  // webhook marcou a fatura como paga. Ela so olha metodo que muda estado e
+  // grava depois da resposta. Ver middleware/trilha-de-auditoria.ts.
+  api.use(registrarNaTrilha)
+
+  // Rotas publicas (sem auth) - DEVEM vir antes dos middlewares de auth
+  montarRotasPublicas(api)
+
+  // Daqui para baixo tudo e rota autenticada. O registro do motivo entra aqui,
+  // antes dos routers, para valer em todos de uma vez: sao 24 telas atingindo
+  // mais de 20 modulos, e repetir a gravacao em cada um faria a proxima rota
+  // nova nascer esquecida. Ver middleware/motivo-da-acao.ts.
+  api.use(registrarMotivoDaAcao)
+
+  montarRotasAutenticadas(api)
 
   app.use('/api', api)
 
