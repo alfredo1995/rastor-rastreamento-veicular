@@ -172,6 +172,11 @@ agendaRouter.post('/agenda/os/:id/start', async (req, res, next) => {
 // assinou. Texto digitado no lugar da imagem era o que havia antes, e nao
 // provava nada.
 // ============================================================
+//
+// `ativado_em` (a data em que a cobranca comeca) NAO entra aqui, e a ausencia
+// e a decisao: esta e a porta do instalador em campo, que conclui no dia em
+// que instalou. Datar a ativacao e receber base antiga — ato da gestao, com o
+// contrato do cliente na mao. Ver `ativacao-comercial.conferirAtivacaoInformada`.
 const finishSchema = z.object({
   observacoes: z.string().optional().nullable(),
   assinatura_nome: z.string().max(150).optional().nullable(),

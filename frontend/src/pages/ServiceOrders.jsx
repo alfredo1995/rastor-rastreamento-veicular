@@ -354,9 +354,13 @@ export default function ServiceOrders() {
     }
   }
 
-  async function concluir(ordem) {
+  async function concluir(ordem, ativadoEm) {
     try {
-      const { data } = await api.post(`/service-orders/${ordem.id}/finish`, {})
+      // Campo ausente (e nao string vazia) quando nao ha data escolhida: o
+      // servidor le a AUSENCIA como "hoje", e mandar "" faria o zod recusar a
+      // conclusao inteira por formato.
+      const { data } = await api.post(`/service-orders/${ordem.id}/finish`,
+        ativadoEm ? { ativado_em: ativadoEm } : {})
       avisar(desfechoDaConclusao(data?.data?.ativacao), SEGUNDOS_DESFECHO)
       setDetalhe(null)
       await carregar()
@@ -618,7 +622,7 @@ export default function ServiceOrders() {
             dados={detalhe}
             tipos={tipos}
             onFechar={() => setDetalhe(null)}
-            onConcluir={() => concluir(detalhe.ordem)}
+            onConcluir={(dia) => concluir(detalhe.ordem, dia)}
             onReabrir={() => reabrir(detalhe.ordem)}
             podeReabrir={user?.perfil === 'admin'}
             ehTecnico={ehTecnico}
@@ -651,6 +655,34 @@ export default function ServiceOrders() {
 function Detalhe({ dados, tipos, onFechar, onConcluir, onReabrir, podeReabrir, ehTecnico, onMudar, avisar }) {
   const { ordem, pendencias } = dados
   const encerrada = ordem.status === 'concluida' || ordem.status === 'cancelada'
+
+  /**
+   * INICIO DA COBRANCA — a data que a clausula 12.2 usa no pro rata.
+   *
+   * Ate 28/09/2026 nao havia campo: a ativacao era sempre o instante do
+   * clique, e por isso nao havia como RECEBER uma base que ja existia. A
+   * primeira empresa migrada (DRIVE) tinha dois carros instalados nove dias
+   * antes de o cadastro chegar aqui — nove dias de mensalidade que se perdiam
+   * em cada placa.
+   *
+   * Nasce preenchido com a data da MONTAGEM, que e quando o equipamento foi
+   * para o carro. Na instalacao normal a montagem e do mesmo dia e o campo ja
+   * mostra hoje — nada muda para quem conclui no dia. Quem recebe base antiga
+   * ve a data real, vinda do proprio sistema, em vez de digitar de memoria.
+   */
+  const diaDaMontagem = String(ordem.montagem?.data_instalacao ?? '').slice(0, 10)
+  const [ativadoEm, setAtivadoEm] = useState(diaDaMontagem)
+
+  /**
+   * O efeito vem da API (`GET /service-orders/tipos`), do mesmo catalogo que o
+   * servidor usa — e nao de uma lista repetida aqui. Ordem antiga com
+   * `tipo_servico` em texto livre ("Instalacao inicial") nao casa por chave e
+   * simplesmente nao mostra o campo: o servidor continua gravando hoje, como
+   * sempre fez. Esconder de menos seria pior que esconder demais, porque este
+   * campo move dinheiro.
+   */
+  const iniciaCobranca = tipos.find((t) => t.chave === ordem.tipo_servico)?.efeito === 'nova'
+  const podeDatar = !encerrada && !ehTecnico && iniciaCobranca
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -739,6 +771,26 @@ function Detalhe({ dados, tipos, onFechar, onConcluir, onReabrir, podeReabrir, e
         </section>
       )}
 
+      {podeDatar && (
+        <section className="ios-card" style={{ padding: 16 }}>
+          <label className="ios-label" htmlFor="os-ativado-em">Início da cobrança</label>
+          <input
+            id="os-ativado-em"
+            className="ios-input"
+            type="date"
+            value={ativadoEm}
+            max={new Date().toISOString().slice(0, 10)}
+            onChange={(e) => setAtivadoEm(e.target.value)}
+            style={{ maxWidth: 220 }}
+          />
+          <p style={{ margin: '8px 0 0', fontSize: 13, color: 'var(--color-text-secondary)' }}>
+            A partir desta data a placa entra na mensalidade, proporcional aos dias
+            (cláusula 12.2 do contrato). Em branco, vale hoje.
+            {diaDaMontagem && ` O equipamento foi instalado em ${dataBr(diaDaMontagem)}.`}
+          </p>
+        </section>
+      )}
+
       <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
         <button className="ios-btn ios-btn-secondary" onClick={onFechar}>Fechar</button>
         {encerrada && podeReabrir && (
@@ -747,7 +799,7 @@ function Detalhe({ dados, tipos, onFechar, onConcluir, onReabrir, podeReabrir, e
           </button>
         )}
         {!encerrada && (
-          <button className="ios-btn ios-btn-primary" onClick={onConcluir}
+          <button className="ios-btn ios-btn-primary" onClick={() => onConcluir(podeDatar ? ativadoEm : '')}
             disabled={pendencias ? !pendencias.pode_concluir : false}>
             Concluir ordem
           </button>

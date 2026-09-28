@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client'
 import { prisma, sql, empty } from '../../config/database.js'
 import { errors } from '../../core/response.js'
+import { hojeComoDia } from '../../core/dates.js'
 import { logger } from '../../utils/logger.js'
 import { statusCounts } from '../../core/status-counts.js'
 import { parametros } from '../empresa/empresa.parametros.js'
@@ -16,7 +17,7 @@ import {
   type MomentoDoChecklist,
   type RespostaGravada,
 } from './checklist.catalogo.js'
-import { ativarPelaConclusaoDaOs } from './ativacao-comercial.js'
+import { ativarPelaConclusaoDaOs, conferirAtivacaoInformada, diaInformadoComoData } from './ativacao-comercial.js'
 import { medirTransmissao } from './transmissao.js'
 import { exigeMontagem } from './tipo-de-servico.catalogo.js'
 import { type Geolocalizacao } from './geolocalizacao.js'
@@ -601,6 +602,17 @@ export interface DadosDeConclusao {
   observacoes?: string | null
   /** Nome de quem assinou. A imagem entra por `registrarAssinatura`. */
   assinatura_nome?: string | null
+  /**
+   * Dia `AAAA-MM-DD` em que a prestacao passa a valer. Ausente = hoje.
+   *
+   * Existe para RECEBER uma base que ja estava instalada: sem ele a cobranca
+   * so pode comecar no instante do clique. Quem pode informa-lo e o que
+   * acontece se a data nao fizer sentido estao em
+   * `ativacao-comercial.conferirAtivacaoInformada`.
+   */
+  ativado_em?: string | null
+  /** Perfil de quem esta concluindo — so a gestao data a ativacao. */
+  perfil?: string | null
 }
 
 /**
@@ -613,18 +625,50 @@ export interface DadosDeConclusao {
  * a rota ve o gancho, e quem concluir uma OS por outro caminho (uma correcao
  * administrativa, por exemplo) escolhe nao disparar pesquisa nenhuma.
  */
+/**
+ * A data de ativacao informada faz sentido? — conferida ANTES de concluir.
+ *
+ * Extraida de `concluir` so por tamanho; o motivo de rodar aqui, e nao depois
+ * de gravar, esta em `ativacao-comercial.conferirAtivacaoInformada`: uma data
+ * recusada no meio do caminho deixaria a OS fechada e a placa sem ativacao,
+ * que e o estado que a ativacao comercial existe para acabar.
+ */
+/** O dia informado como `Date`, ou nada — e ai a ativacao e hoje. */
+function dataInformadaDe(dados: DadosDeConclusao): Date | undefined {
+  if (!dados.ativado_em) return undefined
+  return diaInformadoComoData(dados.ativado_em)
+}
+
+async function conferirDataInformada(
+  tenantId: number,
+  ordem: { id: bigint; tipo_servico: string | null; vehicle_id: bigint | null },
+  dados: DadosDeConclusao
+): Promise<void> {
+  if (!dados.ativado_em) return
+  await conferirAtivacaoInformada({
+    tenantId: BigInt(tenantId),
+    ordem: { id: ordem.id, tipo_servico: ordem.tipo_servico ?? null, vehicle_id: ordem.vehicle_id ?? null },
+    dia: dados.ativado_em,
+    perfil: dados.perfil,
+    hoje: hojeComoDia(),
+  })
+}
+
 export async function concluir(
   id: number,
   tenantId: number,
   dados: DadosDeConclusao = {},
   aoConcluir?: (orderId: bigint) => Promise<void>
 ) {
-  exigirOrdemAberta(await findOrFail(id, tenantId), 'concluir')
+  const antes = await findOrFail(id, tenantId)
+  exigirOrdemAberta(antes, 'concluir')
 
   const pendencias = await pendenciasParaConcluir(id, tenantId)
   if (pendencias.length) {
     throw errors.unprocessable(pendencias.map((p) => p.mensagem).join(' '), { pendencias })
   }
+
+  await conferirDataInformada(tenantId, antes, dados)
 
   // Condicional NO BANCO, e nao so a conferencia acima: dois toques em
   // "Concluir" (ou a rota da agenda e a de service-orders ao mesmo tempo)
@@ -653,11 +697,16 @@ export async function concluir(
   // E o significado de concluir uma instalacao. Deixar de fora por qual porta a
   // OS foi fechada devolveria o defeito original — placa instalada, OS fechada,
   // e o ERP sem saber que o servico comecou. Ver `ativacao-comercial.ts`.
-  const ativacao = await ativarPelaConclusaoDaOs(BigInt(tenantId), {
-    id: ordem.id,
-    tipo_servico: ordem.tipo_servico ?? null,
-    vehicle_id: ordem.vehicle_id ?? null,
-  })
+  const ativacao = await ativarPelaConclusaoDaOs(
+    BigInt(tenantId),
+    {
+      id: ordem.id,
+      tipo_servico: ordem.tipo_servico ?? null,
+      vehicle_id: ordem.vehicle_id ?? null,
+    },
+    new Date(),
+    dataInformadaDe(dados)
+  )
 
   await avisarCliente(tenantId, ordem, 'conclusao')
 

@@ -33,6 +33,8 @@
  */
 
 import { prisma } from '../../config/database.js'
+import { errors } from '../../core/response.js'
+import { diaDaColunaDate, formatarDia } from '../../core/dates.js'
 import { logger } from '../../utils/logger.js'
 import { EFEITO, efeitoNaAtivacao, type EfeitoNaAtivacao } from './tipo-de-servico.catalogo.js'
 import { comissionarAtivacao } from './comissao-da-ativacao.js'
@@ -91,10 +93,112 @@ async function dataDeAtivacao(
   efeito: EfeitoNaAtivacao,
   tenantId: bigint,
   vehicleId: bigint,
-  agora: Date
+  agora: Date,
+  informada: Date | null | undefined
 ): Promise<Date | null> {
-  if (efeito !== EFEITO.HERDA) return agora
+  if (efeito !== EFEITO.HERDA) return informada ?? agora
   return primeiraAtivacaoDoVeiculo(tenantId, vehicleId)
+}
+
+/**
+ * Meia-noite UTC do dia `AAAA-MM-DD` informado.
+ *
+ * UTC e nao local porque este projeto tem tres relogios (VPS em Berlim,
+ * processo em Sao Paulo, colunas naive em UTC) e `invoices/mensalidade.ts` le
+ * `ativado_em` pelos componentes UTC para contar os dias do pro rata. Montar a
+ * data em hora local faria "19/09" virar 18/09 la dentro — um dia a menos de
+ * mensalidade, em silencio, por causa do fuso.
+ */
+export function diaInformadoComoData(dia: string): Date {
+  const [ano = 0, mes = 1, d = 1] = dia.split('-').map(Number)
+  return new Date(Date.UTC(ano, mes - 1, d))
+}
+
+/**
+ * A ordem pode receber uma data de ativacao informada? E qual o estrago se
+ * puder.
+ *
+ * ─── Por que esta conferencia existe ─────────────────────────────────
+ *
+ * Ate 28/09/2026 a data de ativacao era sempre `new Date()`: a placa comecava
+ * a valer no instante em que alguem clicou "Concluir". Isso torna impossivel
+ * RECEBER uma base que ja existia — foi o que apareceu ao trazer a primeira
+ * empresa migrada (DRIVE, 28/09): dois carros instalados em 19/09, cadastro
+ * importado da plataforma nove dias depois, e a clausula 12.2 manda cobrar
+ * "pro rata die a contar da data de ativacao". Concluir a OS hoje cobraria a
+ * partir de hoje e a empresa perderia nove dias em cada placa.
+ *
+ * ─── Por que RECUSA em vez de ignorar ────────────────────────────────
+ *
+ * Nos tres casos abaixo a pessoa acredita estar decidindo quando a cobranca
+ * comeca. Aceitar a data e nao usa-la seria mais uma "configuracao que nao faz
+ * nada": a tela confirma, o banco guarda outra coisa, e a diferenca so aparece
+ * na fatura do mes seguinte — quando ja virou dinheiro.
+ *
+ * ─── Por que a conferencia roda ANTES de concluir ────────────────────
+ *
+ * Recusar depois do `updateMany` deixaria a OS concluida e a placa sem
+ * ativacao, que e exatamente o estado que esta versao existe para acabar.
+ */
+/**
+ * So faz sentido datar a ativacao de uma ordem que INICIA a prestacao.
+ *
+ * Os dois casos recusados aqui enganam de formas diferentes: na troca de
+ * equipamento a data informada seria descartada em favor da original (e quem
+ * digitou acharia que mudou o inicio da cobranca); nos tipos que nao ativam
+ * ela nao teria onde ser gravada.
+ */
+function exigirTipoQueIniciaCobranca(tipoServico: string | null): void {
+  const efeito = efeitoNaAtivacao(tipoServico)
+  if (efeito === EFEITO.HERDA) {
+    throw errors.unprocessable(
+      'Troca de equipamento herda a data original da placa: informar outra reiniciaria a vigencia do contrato.'
+    )
+  }
+  if (efeito !== EFEITO.NOVA) {
+    throw errors.unprocessable(
+      `Ordem do tipo "${tipoServico ?? '-'}" nao inicia cobranca, entao nao tem data de ativacao.`
+    )
+  }
+}
+
+export async function conferirAtivacaoInformada(p: {
+  tenantId: bigint
+  ordem: { id: bigint; tipo_servico: string | null; vehicle_id: bigint | null }
+  dia: string
+  perfil: string | null | undefined
+  hoje: Date
+}): Promise<void> {
+  // A data vira dinheiro, e o instalador conclui em campo, no dia. Quem
+  // recebe uma base antiga e a GESTAO — e e ela que responde pelo numero.
+  if (p.perfil !== 'admin' && p.perfil !== 'supervisor') {
+    throw errors.forbidden('A data de ativacao e informada pela gestao, nao no atendimento em campo.')
+  }
+
+  const informada = diaInformadoComoData(p.dia)
+
+  if (informada.getTime() > p.hoje.getTime()) {
+    // Ativar no futuro nasceria faturando um servico que ainda nao comecou, e
+    // a regua de cobranca trataria a fatura como vencida antes de existir.
+    throw errors.unprocessable('A data de ativacao nao pode ser futura.')
+  }
+
+  exigirTipoQueIniciaCobranca(p.ordem.tipo_servico)
+  if (!p.ordem.vehicle_id) {
+    throw errors.unprocessable('Ordem sem veiculo nao tem o que ativar.')
+  }
+
+  // A montagem e quem sabe QUANDO o equipamento foi para o carro. Cobrar de
+  // antes disso seria faturar servico que nao estava prestado — e na empresa
+  // que motivou esta versao o `data_instalacao` veio da propria plataforma de
+  // rastreamento, entao a data certa ja estava no sistema.
+  const montagem = await montagemAtivaDoVeiculo(p.tenantId, p.ordem.vehicle_id, p.ordem.id)
+  const instalada = montagem?.data_instalacao
+  if (instalada && informada.getTime() < diaDaColunaDate(instalada).getTime()) {
+    throw errors.unprocessable(
+      `A ativacao nao pode ser anterior a instalacao do equipamento (${formatarDia(instalada)}).`
+    )
+  }
 }
 
 /**
@@ -108,11 +212,13 @@ async function gravarAtivacao(p: {
   tenantId: bigint
   efeito: EfeitoNaAtivacao
   agora: Date
+  /** Dia escolhido por quem concluiu. Nulo = hoje, que e o caso comum. */
+  informada: Date | null | undefined
   osId: bigint
   vehicleId: bigint
   montagemId: bigint
 }): Promise<ResultadoDaAtivacao> {
-  const desde = await dataDeAtivacao(p.efeito, p.tenantId, p.vehicleId, p.agora)
+  const desde = await dataDeAtivacao(p.efeito, p.tenantId, p.vehicleId, p.agora, p.informada)
   if (!desde) {
     // Troca numa placa que NUNCA foi ativada — o caso das 57 montagens que a
     // v6.8.14 deixou sem data de proposito. Inventar uma aqui seria escolher no
@@ -123,6 +229,9 @@ async function gravarAtivacao(p: {
     }
   }
 
+  // `ativado_em` pode ser uma data antiga; `updated_at` nunca. Um diz desde
+  // quando o CLIENTE paga, o outro quando esta linha foi escrita — retroagir
+  // o segundo apagaria o rastro de que a mudanca aconteceu hoje.
   await prisma.device_assignments.update({
     where: { id: p.montagemId },
     data: { ativado_em: desde, updated_at: p.agora },
@@ -162,7 +271,15 @@ async function gravarAtivacao(p: {
 export async function ativarPelaConclusaoDaOs(
   tenantId: bigint,
   ordem: { id: bigint; tipo_servico: string | null; vehicle_id: bigint | null },
-  agora: Date = new Date()
+  agora: Date = new Date(),
+  /**
+   * Dia informado por quem concluiu (ver `conferirAtivacaoInformada`). Ausente
+   * e o caso comum — instalacao feita hoje, concluida hoje.
+   *
+   * Sem valor padrao de proposito: default de parametro conta no teto de
+   * complexidade do lint, e a ausencia ja significa "hoje" la dentro.
+   */
+  informada?: Date | null
 ): Promise<ResultadoDaAtivacao> {
   try {
     const efeito = efeitoNaAtivacao(ordem.tipo_servico)
@@ -193,7 +310,7 @@ export async function ativarPelaConclusaoDaOs(
     }
 
     return gravarAtivacao({
-      tenantId, efeito, agora,
+      tenantId, efeito, agora, informada,
       osId: ordem.id, vehicleId: ordem.vehicle_id, montagemId: montagem.id,
     })
   } catch (e: unknown) {
@@ -234,17 +351,17 @@ async function montagemAtivaDoVeiculo(
   tenantId: bigint,
   vehicleId: bigint,
   ordemId: bigint
-): Promise<{ id: bigint; ativado_em: Date | null } | null> {
+): Promise<{ id: bigint; ativado_em: Date | null; data_instalacao: Date | null } | null> {
   const daOrdem = await prisma.device_assignments.findFirst({
     where: { tenant_id: tenantId, service_order_id: ordemId, status: 'ativo' },
-    select: { id: true, ativado_em: true },
+    select: { id: true, ativado_em: true, data_instalacao: true },
     orderBy: { id: 'desc' },
   })
   if (daOrdem) return daOrdem
 
   return prisma.device_assignments.findFirst({
     where: { tenant_id: tenantId, vehicle_id: vehicleId, status: 'ativo' },
-    select: { id: true, ativado_em: true },
+    select: { id: true, ativado_em: true, data_instalacao: true },
     orderBy: { id: 'desc' },
   })
 }

@@ -128,6 +128,16 @@ const checklistSchema = z.object({
 const finishSchema = z.object({
   observacoes: z.string().optional().nullable(),
   assinatura_nome: z.string().max(150).optional().nullable(),
+  /**
+   * Dia em que a prestacao passa a valer. Ausente = hoje, que e o caso comum.
+   *
+   * O formato e conferido aqui porque `diaInformadoComoData` monta a data
+   * pelos pedacos: "19/09/2026" viraria `Date(Invalid)` e gravaria NULL sem
+   * ninguem perceber. As regras de NEGOCIO (quem pode, que datas fazem
+   * sentido) ficam em `ativacao-comercial.conferirAtivacaoInformada`, porque
+   * valem por qualquer porta que conclua a ordem.
+   */
+  ativado_em: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Data de ativacao deve ser AAAA-MM-DD.').optional().nullable(),
 })
 
 const assinaturaSchema = z.object({
@@ -196,7 +206,11 @@ export const reabrir: RequestHandler = async (req, res, next) => {
 export const finish: RequestHandler = async (req, res, next) => {
   try {
     const input = finishSchema.parse(req.body ?? {})
-    const ordem = await svc.concluir(Number(req.params.id), tid(req), input, (id) => enfileirarNps(tid(req), id))
+    const ordem = await svc.concluir(
+      Number(req.params.id), tid(req),
+      { ...input, perfil: req.auth?.perfil },
+      (id) => enfileirarNps(tid(req), id)
+    )
     success(res, ordem, 'Ordem de servico concluida com sucesso.')
   } catch (e) { next(e) }
 }
