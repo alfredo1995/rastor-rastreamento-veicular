@@ -34,7 +34,6 @@ let api: ApiDeTeste
 let tenantA: number
 let clienteId: bigint
 let veiculoId: bigint
-let planoId: bigint
 
 const lixo = {
   comissoes: [] as bigint[],
@@ -124,7 +123,6 @@ async function darPrecoAPlaca(valor = MENSALIDADE): Promise<void> {
     },
     select: { id: true },
   })
-  planoId = p.id
   lixo.planos.push(p.id)
   const pv = await prisma.plan_vehicle.create({
     data: {

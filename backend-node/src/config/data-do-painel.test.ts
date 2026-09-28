@@ -80,8 +80,6 @@ const INSTANTES: Record<string, string> = {
     'proxima_acao vem de um input datetime-local: a hora foi escolhida',
   'frontend/src/pages/Nps.jsx':
     'respondido_em e o instante da resposta (medido: 23:04:57)',
-  'frontend/src/pages/Privacidade.jsx':
-    'mostra data E hora, no fuso de quem le',
   'frontend/src/pages/Referrals.jsx':
     'data_indicacao e o instante da indicacao (medido: 23:04:58)',
   'frontend/src/utils/formatting.js':

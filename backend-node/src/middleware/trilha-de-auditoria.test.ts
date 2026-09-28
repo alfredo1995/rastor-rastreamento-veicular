@@ -115,11 +115,26 @@ describe('o gravador esta montado antes de todas as rotas', () => {
   })
 
   it('vem antes do primeiro router montado', () => {
-    const gravador = app.indexOf('api.use(registrarNaTrilha)')
-    const primeiroRouter = app.search(/api\.use\(\w+Router\)/)
-    expect(primeiroRouter).toBeGreaterThan(-1)
-    expect(gravador).toBeGreaterThan(-1)
-    expect(gravador).toBeLessThan(primeiroRouter)
+    // ─── Mede o CORPO de createApp, e nao o arquivo inteiro ─────────────
+    //
+    // Desde 28/09/2026 os `api.use(<x>Router)` moram em `montarRotasPublicas`
+    // e `montarRotasAutenticadas`, DECLARADAS acima de `createApp` e CHAMADAS
+    // dentro dele. Procurar no arquivo todo passou a comparar a declaracao (la
+    // em cima) com a chamada do gravador (aqui embaixo) e reprovava um arquivo
+    // em que a ordem de execucao estava certa. O que importa e a ordem em que
+    // `createApp` monta as coisas — e e so isso que se olha aqui.
+    const inicio = app.indexOf('export function createApp')
+    expect(inicio, 'createApp sumiu de app.ts').toBeGreaterThan(-1)
+    const corpo = app.slice(inicio)
+
+    const gravador = corpo.indexOf('api.use(registrarNaTrilha)')
+    // Router montado direto no corpo, OU um grupo inteiro montado de uma vez.
+    // Os dois contam: acrescentar `montarRotasPublicas(api)` antes do gravador
+    // tira da trilha exatamente as rotas que mais importam nela.
+    const primeiraRota = corpo.search(/api\.use\(\w+Router\)|montarRotas\w+\(api\)/)
+    expect(primeiraRota, 'createApp nao monta rota nenhuma — o extrator cegou').toBeGreaterThan(-1)
+    expect(gravador, 'a linha do gravador sumiu de createApp').toBeGreaterThan(-1)
+    expect(gravador).toBeLessThan(primeiraRota)
   })
 })
 

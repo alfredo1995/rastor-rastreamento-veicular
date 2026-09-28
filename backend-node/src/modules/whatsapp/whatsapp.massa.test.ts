@@ -52,7 +52,11 @@ describe('a previa nao manda nada', () => {
     expect(r.status).toBe(200)
     expect(r.json.data.confirmado).toBe(false)
     expect(r.json.data.enfileiradas).toBe(0)
-    expect(r.json.message).toContain('Nada foi enfileirado')
+    // "enviado", e nao "enfileirado": desde 26/09/2026 o disparo escolhe o
+    // canal (WhatsApp, SMS, e-mail), e so o WhatsApp passa por fila. Quem le a
+    // previa precisa saber que NADA saiu por canal nenhum — "nada foi
+    // enfileirado" deixaria o e-mail de fora da promessa.
+    expect(r.json.message).toContain('Nada foi enviado')
 
     const depois = await prisma.whatsapp_queue.count({ where: { tenant_id: BigInt(tenantA) } })
     expect(depois).toBe(antes)

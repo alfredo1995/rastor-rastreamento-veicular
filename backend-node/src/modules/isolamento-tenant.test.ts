@@ -50,6 +50,7 @@ const segredosB: string[] = ['ISOLAMENTO_TESTE', 'SIGILO', 'CONFIDENCIAL']
 const criadosA = {
   users: [] as bigint[], sellers: [] as bigint[], clients: [] as bigint[], invoices: [] as bigint[],
   tickets: [] as bigint[], ordens: [] as bigint[], modelos: [] as bigint[], contratos: [] as bigint[],
+  instaladores: [] as bigint[],
 }
 const tokens: Record<string, string> = {}
 
@@ -199,6 +200,7 @@ afterAll(async () => {
   await prisma.client_status_history.deleteMany({ where: { tenant_id: A, client_id: { in: criadosA.clients } } })
   await prisma.clients.deleteMany({ where: { tenant_id: A, id: { in: criadosA.clients } } })
   await prisma.sellers.deleteMany({ where: { tenant_id: A, id: { in: criadosA.sellers } } })
+  await prisma.installers.deleteMany({ where: { tenant_id: A, id: { in: criadosA.instaladores } } })
   await prisma.users.deleteMany({ where: { tenant_id: A, id: { in: criadosA.users } } })
   await prisma.indices_economicos.deleteMany({ where: { indice: 'teste_iso' } })
   await api.encerrar()
@@ -525,8 +527,26 @@ describe('perfis: o que cada um NAO pode fazer (revisao de 16/09/2026)', () => {
     vendedorColega = colega.id
     criadosA.sellers.push(proprio.id, colega.id)
 
+    // ─── O cliente e a ordem sao DO ATOR, de proposito ──────────────────
+    //
+    // Desde 26/09/2026 (`core/escopo-do-dono.ts`) o vendedor so alcanca o
+    // cliente dele e o tecnico so a ordem dele; fora disso a resposta e 404,
+    // para o numero do registro nao virar um jeito de contar a base.
+    //
+    // Com um cliente de outro, os casos abaixo passariam a receber 404 em vez
+    // do 403 que esperam — e, pior, passariam a provar o ESCOPO em vez da
+    // regra de campo que dizem proteger ("vendedor nao muda status", "tecnico
+    // nao muda valor"). Essas regras ficariam sem guarda nenhuma, e o vermelho
+    // apareceria como se fosse defeito do escopo. Sendo o registro dele, o
+    // escopo passa e quem responde e a regra sob teste.
+    const instalador = await prisma.users.findFirst({ where: { id: { in: criadosA.users }, perfil: 'instalador' }, select: { id: true } })
+    const cadastroDoTecnico = await prisma.installers.create({
+      data: { ...t, nome: `${MARCA_A} tecnico`, user_id: instalador!.id },
+    })
+    criadosA.instaladores.push(cadastroDoTecnico.id)
+
     const c = await prisma.clients.create({
-      data: { tenant_id: tenantA, nome: `${MARCA_A} perfis`, status: 'inadimplente', tipo_cadastro: 'completo', created_at: agora(), updated_at: agora() },
+      data: { tenant_id: tenantA, nome: `${MARCA_A} perfis`, status: 'inadimplente', tipo_cadastro: 'completo', vendedor_id: eu!.id, created_at: agora(), updated_at: agora() },
     })
     clienteA = c.id
     criadosA.clients.push(c.id)
@@ -536,7 +556,7 @@ describe('perfis: o que cada um NAO pode fazer (revisao de 16/09/2026)', () => {
     faturaA = f.id
     criadosA.invoices.push(f.id)
     const o = await prisma.service_orders.create({
-      data: { tenant_id: tenantA, numero_os: `OS-ISO16-${randomBytes(3).toString('hex')}`, tipo_servico: 'manutencao', client_id: c.id, valor: 50, status: 'aberta', created_at: agora(), updated_at: agora() },
+      data: { tenant_id: tenantA, numero_os: `OS-ISO16-${randomBytes(3).toString('hex')}`, tipo_servico: 'manutencao', client_id: c.id, valor: 50, status: 'aberta', installer_id: cadastroDoTecnico.id, created_at: agora(), updated_at: agora() },
     })
     ordemA = o.id
     criadosA.ordens.push(o.id)

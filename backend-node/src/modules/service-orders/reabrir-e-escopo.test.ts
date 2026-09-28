@@ -127,8 +127,13 @@ describe('reabrir ordem encerrada', () => {
     expect(await statusDa(id)).toBe('concluida')
   })
 
-  it('o instalador nao reabre', async () => {
-    const id = await novaOrdem()
+  it('o instalador nao reabre nem a ordem DELE', async () => {
+    // A ordem e dele de proposito. Com uma ordem de outro, quem responde e o
+    // escopo (`soODono`, 404 para nao confirmar que a ordem existe) e o teste
+    // passaria sem nunca ter encostado no `requireProfile('admin')` — que e a
+    // regra que este caso existe para provar. Foi o que aconteceu quando o
+    // escopo entrou, em 26/09/2026: o 403 virou 404 e a garantia sumiu junto.
+    const id = await novaOrdem({ installer_id: Number(installerId) })
     await api.post(`/api/service-orders/${id}/finish`, {})
 
     const r = await api.post(`/api/service-orders/${id}/reabrir`,

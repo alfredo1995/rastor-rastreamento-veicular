@@ -179,16 +179,29 @@ describe('o catalogo e as listas que dependem dele', () => {
    * sintoma engana: sem token a rota responde 401 — parece existir e funcionar
    * —, mas com token a tela nunca recebia a lista e caia na reserva de dois
    * itens, sem erro visivel. Foi preciso abrir o `select` em producao para ver.
+   *
+   * ─── O que conta como "/:id", e o que nao conta ──────────────────────
+   *
+   * So os HANDLERS (`.get('/service-orders/:id'`). O `router.use` de escopo do
+   * tecnico (26/09/2026) tambem e registrado em `/service-orders/:id`, e vem
+   * la em cima — mas ele nao responde nada: `idDoCaminho`, em
+   * `core/escopo-do-dono.ts`, so age em id NUMERICO e deixa `tipos` seguir.
+   * A primeira versao desta guarda procurava a string do caminho solta, achava
+   * esse `use` e reprovava um arquivo correto. Guarda que aponta para o lugar
+   * errado gasta o mesmo tempo de quem vai investigar, e ensina a ignora-la.
    */
-  it('a rota de tipos e registrada antes de /:id', () => {
+  it('a rota de tipos e registrada antes do handler de /:id', () => {
     const aqui = path.dirname(fileURLToPath(import.meta.url))
     const fonte = fs.readFileSync(path.join(aqui, 'service-orders.routes.ts'), 'utf8')
 
-    const tipos = fonte.indexOf("'/service-orders/tipos'")
-    const porId = fonte.indexOf("'/service-orders/:id'")
+    const tipos = fonte.indexOf(".get('/service-orders/tipos'")
+    const porId = fonte.indexOf(".get('/service-orders/:id'")
 
-    expect(tipos, 'a rota de tipos sumiu').toBeGreaterThan(-1)
-    expect(porId, 'a rota por id sumiu').toBeGreaterThan(-1)
+    // Os dois `toBeGreaterThan(-1)` provam o EXTRATOR, e nao so a ordem: sem
+    // eles, renomear a rota faria os dois `indexOf` devolverem -1 e a
+    // comparacao passaria verde com as duas rotas inexistentes.
+    expect(tipos, 'a rota de tipos sumiu, ou deixou de ser registrada com .get(').toBeGreaterThan(-1)
+    expect(porId, 'a rota por id sumiu, ou deixou de ser registrada com .get(').toBeGreaterThan(-1)
     expect(
       tipos,
       'a rota de tipos ficou DEPOIS de /:id: o Express vai casar "tipos" como id ' +

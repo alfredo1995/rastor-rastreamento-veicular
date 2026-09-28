@@ -68,7 +68,8 @@ function camposDeVinculo(): CampoDeVinculo[] {
       const chave = m[1]!
       // O bloco da declaracao: do `key` ate a chave que a fecha. 400
       // caracteres cobrem com folga a maior declaracao do painel (a de
-      // `user_id` em Sellers, com `ajuda` longa) sem alcancar o campo seguinte.
+      // `user_id` em SupportTickets, com `endpoint` e `ajuda` em linhas
+      // proprias) sem alcancar o campo seguinte.
       const bloco = codigo.slice(m.index!, m.index! + 400)
       const fim = bloco.indexOf('},')
       const declaracao = fim > 0 ? bloco.slice(0, fim) : bloco
@@ -159,12 +160,30 @@ describe('vinculo se escolhe pelo nome, nao se digita', () => {
 
     expect(todos.length, 'nao li campo `_id` nenhum das telas').toBeGreaterThan(3)
 
-    // Sellers declara `user_id` com o `type` TRES linhas abaixo da `key`. Se o
-    // extrator lesse linha a linha, ele viria com tipo nulo e seria acusado —
-    // este caso prova que a leitura por bloco funciona.
-    const doVendedor = todos.find((c) => c.arquivo === 'Sellers.jsx' && c.chave === 'user_id')
-    expect(doVendedor, 'nao achei user_id em Sellers.jsx').toBeTruthy()
-    expect(doVendedor!.tipo, 'o extrator nao leu o type de uma declaracao multilinha').toBe('select')
+    // ─── A ancora da leitura por BLOCO ──────────────────────────────────
+    //
+    // Era `user_id` em Sellers.jsx, que saiu em 26/09/2026 junto com o campo
+    // (`66e55ec`: a conta de vendedor ja nasce ligada, entao nao ha mais o que
+    // escolher a mao). A guarda ficou apontando para uma tela que nao existe e
+    // reprovava por isso — ancora de auto-teste nao pode morrer em silencio.
+    //
+    // A substituta e `user_id` em SupportTickets.jsx, a maior declaracao do
+    // painel: `endpoint` e `ajuda` em linhas proprias. Se o extrator lesse so
+    // a linha da `key`, ele pararia antes delas — e a asercao de que a
+    // declaracao REALMENTE ocupa mais de uma linha e o que impede a ancora de
+    // virar um caso trivial sem ninguem perceber.
+    const doChamado = todos.find((c) => c.arquivo === 'SupportTickets.jsx' && c.chave === 'user_id')
+    expect(doChamado, 'nao achei user_id em SupportTickets.jsx').toBeTruthy()
+    expect(doChamado!.tipo, 'o extrator nao leu o type de uma declaracao multilinha').toBe('select')
+
+    const fonte = semComentarios(fs.readFileSync(path.join(TELAS, 'SupportTickets.jsx'), 'utf8'))
+    const inicio = fonte.indexOf("key: 'user_id'")
+    const fimDaLinha = fonte.indexOf(String.fromCharCode(10), inicio)
+    expect(
+      fonte.slice(inicio, fimDaLinha).includes('},'),
+      'a declaracao de user_id virou uma linha so: esta ancora parou de provar a ' +
+      'leitura por bloco. Escolha outra declaracao multilinha e troque aqui.'
+    ).toBe(false)
 
     // E os dois que foram corrigidos hoje continuam sendo vistos.
     for (const arquivo of ['Invoices.jsx', 'SupportTickets.jsx']) {
