@@ -23,6 +23,23 @@ Atualizado em: 28/09/2026
   pela regra da aplicacao. O que ja estava gravado foi padronizado por
   `backend-node/scripts/padronizar-caixa-do-cadastro.mjs --aplicar` (20 valores
   em 7 empresas, backup `rastor-pg-20260928-132718.sql.gz` antes).
+- **A mesma caixa nas DEMAIS telas** (commit `691936d`, no ar). A regra estava
+  escrita em CINCO lugares, cada um com a sua lista de excecoes; virou uma:
+  `caixaDoPainel`, em `frontend/src/utils/formatting.js`. Entraram na regra o
+  Funil de Vendas (nao padronizava nada alem da UF, e e a porta de entrada do
+  cadastro — "Converter em Cliente" copia para `clients`), Ordens de Servico
+  (endereco e descricao, que saem impressos), a importacao em massa (so
+  `vehicles` subia) e o Numero do endereco em Nova Empresa. Um campo estava
+  maiusculado ERRADO: `protocolo` em Modelos de Rastreador, que vem da
+  plataforma minusculo — duas grafias do mesmo protocolo no filtro. No
+  servidor, `core/caixa-do-cadastro.ts` aplica em clientes e leads, com as
+  excecoes DECLARADAS (e-mail/usuario em minusculas; `status`,
+  `forma_pagamento`, `periodicidade`, `tipo_cadastro`, `estagio` e `origem`
+  intocados, porque sao codigos COMPARADOS pelo codigo). Mais 24 valores
+  padronizados em clientes e leads (backup `rastor-pg-20260928-142220.sql.gz`).
+  **O que nao da para conferir por print:** as telas de tenant (Funil, OS,
+  Clientes) so abrem com login de empresa, e a sessao do navegador e a de
+  super_admin.
 - **A empresa 65 (DRIVE RASTREAMENTO) estava com a plataforma INALCANCAVEL, e
   ninguem sabia.** `api_url` em `https://sis.driverastreamento.com.br/` e
   `api_porta` em `8082`. O `buildBaseUrl` junta os dois e monta
