@@ -111,6 +111,32 @@ model tenants {
   inscricao_estadual       String?   @db.VarChar(30)
   inscricao_municipal      String?   @db.VarChar(30)
   regime_tributario        String?   @db.VarChar(30)
+  /// O dia do mes em que a PLATAFORMA fatura esta empresa.
+  ///
+  /// Nao confundir com `tenant_parametros` grupo `cobranca`
+  /// (`dia_vencimento_padrao`): aquele e o dia em que a EMPRESA cobra os
+  /// CLIENTES dela. Sao as duas pontas opostas da mesma palavra, e gravar uma
+  /// no lugar da outra muda o vencimento das faturas de quem nao pediu nada.
+  ///
+  /// Nasceu em 28/09/2026 com a ficha da DRIVE RASTREAMENTO (empresa 65), que
+  /// trazia "dia de faturamento 15" e "precisa de nota fiscal: sim" — dois
+  /// campos do contrato sem nenhuma coluna no sistema.
+  ///
+  /// Editavel so pelo super_admin, e por isso fora de `empresa.catalogo.ts`:
+  /// no catalogo, a propria empresa mudaria pela tela de Cadastro da Empresa o
+  /// dia em que ela e cobrada.
+  ///
+  /// Nulo e o normal nas empresas anteriores a esta data: ninguem declarou.
+  /// Quem for ler para faturar trata nulo como "nao combinado", nunca zero.
+  faturamento_dia          Int?      @db.SmallInt
+  /// A fatura que a PLATAFORMA emite para esta empresa sai com nota fiscal?
+  /// 1 = sim, 0 = nao, NULO = nao combinado.
+  ///
+  /// Tres estados, e nao booleano, porque "acordamos que nao emite" e "ninguem
+  /// perguntou" levam a acoes diferentes de quem fatura a mao. SMALLINT segue
+  /// `api_verify_tls`, que e como este schema ja escreve sim/nao nos dois
+  /// bancos. Ver `faturamento_dia` para o resto do porque.
+  faturamento_emite_nota   Int?      @db.SmallInt
   cnae                     String?   @db.VarChar(20)
   portal_api_token         String?   @db.VarChar(64)
   portal_api_token_hash    String?   @db.Char(64)

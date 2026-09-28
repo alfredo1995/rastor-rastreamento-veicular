@@ -418,6 +418,12 @@ export async function create(input: CreateTenantInput) {
     api_senha: input.api_senha ?? null,
     api_token: input.api_token ?? null,
     api_verify_tls: input.api_verify_tls ?? 1,
+    // Sem padrao, e essa e a decisao: `?? 15` ou `?? 0` fariam o cadastro
+    // AFIRMAR um combinado que ninguem fez, e "dia 15" na tela e
+    // indistinguivel de "dia 15 acordado com o cliente". Nulo mostra "nao
+    // informado", que e a verdade sobre empresa cadastrada as pressas.
+    faturamento_dia: input.faturamento_dia ?? null,
+    faturamento_emite_nota: input.faturamento_emite_nota ?? null,
     created_at: new Date(),
     updated_at: new Date(),
   })
@@ -463,6 +469,7 @@ export const UPDATABLE_FIELDS = [
   'numero', 'complemento',
   'bairro', 'cidade', 'estado', 'cep', 'logo', 'plano', 'site', 'dns_rastor',
   'platform_plan_id', 'status', 'modo_operacao',
+  'faturamento_dia', 'faturamento_emite_nota',
   'api_plataforma', 'api_url', 'api_porta', 'api_email', 'api_senha', 'api_token',
   'api_verify_tls',
   'integ_whatsapp_url', 'integ_whatsapp_token', 'integ_whatsapp_session',
@@ -471,6 +478,26 @@ export const UPDATABLE_FIELDS = [
   'integ_smtp_criptografia', 'integ_smtp_remetente',
   'integ_sms_provedor', 'integ_sms_url', 'integ_sms_token', 'integ_sms_remetente',
 ] as const
+
+/**
+ * COLUNA INT QUE A TELA PREENCHE, NUMA ROTA QUE NAO PASSA POR ZOD.
+ *
+ * `PUT /admin/tenants/:id` entrega `req.body` cru ao service — nao ha schema
+ * de edicao. O <select> manda STRING ('15', ou '' quando ninguem escolheu), e
+ * string em coluna Int faz o Prisma estourar 500, que a tela mostra como
+ * "instabilidade" ao salvar QUALQUER campo da empresa. O 422 educado nao
+ * existe aqui.
+ *
+ * '' vira NULO de proposito, e nao 0: zero em `faturamento_emite_nota`
+ * significa "combinado que NAO emite nota", que e uma afirmacao diferente de
+ * "ninguem informou".
+ */
+const NUMERICOS_SEM_ZOD = ['faturamento_dia', 'faturamento_emite_nota'] as const
+
+const numeroOuNulo = (bruto: unknown): number | null => {
+  const numero = Number(bruto)
+  return bruto === '' || bruto == null || Number.isNaN(numero) ? null : numero
+}
 
 export async function update(id: number, input: Record<string, unknown>) {
   await findById(id)
@@ -488,6 +515,10 @@ export async function update(id: number, input: Record<string, unknown>) {
 
     data[f] = input[f]
   }
+  for (const campo of NUMERICOS_SEM_ZOD) {
+    if (campo in data) data[campo] = numeroOuNulo(data[campo])
+  }
+
   if (typeof data.platform_plan_id === 'number') {
     data.platform_plan_id = BigInt(data.platform_plan_id)
   } else if (data.platform_plan_id == null) {

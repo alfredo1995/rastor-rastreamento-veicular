@@ -20,7 +20,7 @@
 | | |
 |---|---|
 | Tabelas | **82** |
-| Colunas | **1101** |
+| Colunas | **1103** |
 | Tabelas com o "por quê" escrito no schema | 22 |
 | Tabelas com dado pessoal | 23 |
 | Tabelas que guardam credencial | 8 |
@@ -113,7 +113,7 @@ para fora.
 | [`tenant_integrations`](#tenant-integrations) | — | 14 | 🔴 segredo |
 | [`tenant_parametros`](#tenant-parametros) | Parametros da empresa que nao tem coluna propria — contratos, ordens de | 6 | 🟡 financeiro |
 | [`tenant_settings`](#tenant-settings) | — | 48 | 🟡 financeiro |
-| [`tenants`](#tenants) | — | 63 | 🔴 segredo 🟠 pessoal |
+| [`tenants`](#tenants) | — | 65 | 🔴 segredo 🟠 pessoal |
 | [`totp_codigos_de_resgate`](#totp-codigos-de-resgate) | Codigos de resgate do segundo fator — a saida para quem perdeu o celular. | 6 | 🔴 segredo |
 | [`tracking_accounts`](#tracking-accounts) | — | 8 | — |
 | [`tracking_commands`](#tracking-commands) | — | 7 | — |
@@ -2109,6 +2109,8 @@ para fora.
 | `inscricao_estadual` | String (VarChar(30)) | sim | — | — |
 | `inscricao_municipal` | String (VarChar(30)) | sim | — | — |
 | `regime_tributario` | String (VarChar(30)) | sim | — | — |
+| `faturamento_dia` | Int (SmallInt) | sim | — | O dia do mes em que a PLATAFORMA fatura esta empresa.  Nao confundir com `tenant_parametros` grupo `cobranca` (`dia_vencimento_padrao`): aquele e o dia em que a EMPRESA cobra os CLIENTES dela. Sao as duas pontas opostas da mesma palavra, e gravar uma no lugar da outra muda o vencimento das faturas de quem nao pediu nada.  Nasceu em 28/09/2026 com a ficha da DRIVE RASTREAMENTO (empresa 65), que trazia "dia de faturamento 15" e "precisa de nota fiscal: sim" — dois campos do contrato sem nenhuma coluna no sistema.  Editavel so pelo super_admin, e por isso fora de `empresa.catalogo.ts`: no catalogo, a propria empresa mudaria pela tela de Cadastro da Empresa o dia em que ela e cobrada.  Nulo e o normal nas empresas anteriores a esta data: ninguem declarou. Quem for ler para faturar trata nulo como "nao combinado", nunca zero. |
+| `faturamento_emite_nota` | Int (SmallInt) | sim | — | A fatura que a PLATAFORMA emite para esta empresa sai com nota fiscal? 1 = sim, 0 = nao, NULO = nao combinado.  Tres estados, e nao booleano, porque "acordamos que nao emite" e "ninguem perguntou" levam a acoes diferentes de quem fatura a mao. SMALLINT segue `api_verify_tls`, que e como este schema ja escreve sim/nao nos dois bancos. Ver `faturamento_dia` para o resto do porque. |
 | `cnae` | String (VarChar(20)) | sim | — | — |
 | `portal_api_token` | String (VarChar(64)) | sim | 🔴 segredo | segredo DA EMPRESA para o portal do cliente. Desde a v5.5.3 so o hash e gravado; a coluna em texto puro fica zerada e sobrevive por compatibilidade. |
 | `portal_api_token_hash` | String (Char(64)) | sim | 🔴 segredo | SHA-256 do token do portal — e por ele que a busca acontece |

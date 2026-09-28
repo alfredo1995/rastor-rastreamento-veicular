@@ -56,6 +56,8 @@ const ROTULO_DO_CAMPO = {
   dns_rastor: 'DNS para o Rastor',
   plano: 'Plano',
   platform_plan_id: 'Plano da Plataforma',
+  faturamento_dia: 'Dia do Faturamento',
+  faturamento_emite_nota: 'Emitir nota fiscal para a empresa',
   modulos: 'Modulos e servicos adicionais',
   modo_operacao: 'Modo de Operacao',
   api_plataforma: 'Plataforma',
@@ -921,6 +923,61 @@ export default function Tenants() {
                     </div>
                   )
                 })()}
+              </div>
+
+
+              {/*
+                FATURAMENTO DA PLATAFORMA — o combinado que só existia no papel.
+
+                A ficha do contratante pede "dia de faturamento" e "precisa de
+                nota fiscal", e até 28/09/2026 não havia onde guardar: o
+                cadastro sabia QUEM é a empresa e QUANTO ela paga, nunca QUANDO
+                a fatura sai. A ficha da DRIVE RASTREAMENTO chegou com os dois
+                preenchidos e eles ficaram de fora do sistema.
+
+                Fica aqui, e não no Cadastro da Empresa (`empresa.catalogo.ts`),
+                porque é o combinado da PLATAFORMA com a empresa: no outro lugar
+                a própria empresa mudaria o dia em que ela é cobrada.
+
+                E NÃO é o `dia_vencimento_padrao` de Configurações › Cobrança,
+                que é o dia em que a EMPRESA cobra os CLIENTES dela. Mesma
+                palavra, pontas opostas do negócio.
+              */}
+              <div className="ios-list-header" style={{ marginTop: 16 }}>Faturamento da Plataforma</div>
+              <div className="ios-list">
+                <div className="ios-form-row">
+                  <label>Dia do faturamento</label>
+                  <select
+                    value={formData.faturamento_dia ?? ''}
+                    onChange={e => handleField('faturamento_dia', e.target.value || null)}
+                  >
+                    <option value="">Não informado</option>
+                    {Array.from({ length: 31 }, (_, i) => i + 1).map(d => (
+                      <option key={d} value={d}>Dia {d}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="ios-form-row">
+                  <label>Emitir nota fiscal</label>
+                  <select
+                    value={formData.faturamento_emite_nota ?? ''}
+                    onChange={e => handleField('faturamento_emite_nota', e.target.value || null)}
+                  >
+                    <option value="">Não informado</option>
+                    <option value="1">Sim</option>
+                    <option value="0">Não</option>
+                  </select>
+                </div>
+              </div>
+              <div style={{
+                padding: '10px 14px', margin: '8px 0 0', borderRadius: 8,
+                background: 'rgba(142,142,147,0.08)',
+                fontSize: 13, color: 'var(--color-text-secondary)',
+              }}>
+                Quando o RASTOR fatura <strong>esta empresa</strong>, e se a fatura sai com nota.
+                Não confunda com o dia de vencimento que a empresa usa para cobrar os clientes
+                dela (Configurações &rsaquo; Cobrança). Hoje nada é emitido automaticamente a
+                partir daqui: o campo registra o contrato para quem fatura à mão.
               </div>
 
               {/*

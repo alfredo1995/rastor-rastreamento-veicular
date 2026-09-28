@@ -66,6 +66,8 @@
 2026-09-26-lead-do-indicador-postgres.sql
 2026-09-26-permissoes-por-usuario-mariadb.sql
 2026-09-26-permissoes-por-usuario-postgres.sql
+2026-09-28-faturamento-da-plataforma-mariadb.sql
+2026-09-28-faturamento-da-plataforma-postgres.sql
 2026-09-28-transmitindo-de-onde-mariadb.sql
 2026-09-28-transmitindo-de-onde-postgres.sql
 antes-do-push/01-vehicles-sem-placa-deixa-de-ser-gerada.sql

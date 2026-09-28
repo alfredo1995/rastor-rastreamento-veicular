@@ -45,6 +45,22 @@ const moduloContratado = z.object({
   valor_negociado: z.coerce.number().min(0).max(99999999).nullable().optional(),
 })
 
+/**
+ * `<select>` VAZIO MANDA STRING VAZIA, e `z.coerce.number()` a converte para
+ * ZERO — que passa por `min(0)` e reprova em `min(1)`. Nos dois casos o valor
+ * e uma invencao: ninguem escolheu nada.
+ *
+ * O `preprocess` transforma '' (e o `undefined` de campo ausente) em nulo
+ * ANTES da regra, entao "nao informado" atravessa intacto; o resto vira numero
+ * de verdade (o <select> manda '15', nao 15) e continua sendo conferido —
+ * texto que nao e numero vira NaN, que `z.number()` recusa.
+ */
+const numeroDeSelecao = (regra: z.ZodNumber) =>
+  z.preprocess(
+    (v) => (v === '' || v === undefined || v === null ? null : Number(v)),
+    regra.nullable(),
+  ).optional()
+
 export const createSchema = z.object({
   empresa_nome: z.string().min(1).max(255),
   nome_fantasia: z.string().max(255).optional().nullable(),
@@ -79,6 +95,21 @@ export const createSchema = z.object({
   plano: z.string().max(50).optional().nullable(),
   platform_plan_id: z.coerce.number().int().positive().optional().nullable(),
   modo_operacao: z.enum(['manual', 'api']).optional().nullable(),
+  /**
+   * COMO A PLATAFORMA COBRA ESTA EMPRESA — o combinado que vinha na ficha de
+   * papel do contratante e nao tinha onde morar (28/09/2026, DRIVE
+   * RASTREAMENTO).
+   *
+   * `faturamento_dia` NAO e `dia_vencimento_padrao` de `tenant_parametros`:
+   * aquele e o dia em que a empresa cobra os CLIENTES dela. Mesma palavra,
+   * pontas opostas do negocio.
+   *
+   * `faturamento_emite_nota` e 1/0 e nao booleano por causa da coluna, que
+   * segue `api_verify_tls` (SMALLINT nos dois bancos). Ausente = nao
+   * combinado, e e diferente de 0 ("combinado que NAO emite").
+   */
+  faturamento_dia: numeroDeSelecao(z.number().int().min(1).max(31)),
+  faturamento_emite_nota: numeroDeSelecao(z.number().int().min(0).max(1)),
   api_plataforma: z.string().optional().nullable(),
   api_url: z.string().optional().nullable(),
   api_porta: z.string().optional().nullable(),

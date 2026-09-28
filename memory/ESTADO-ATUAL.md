@@ -226,11 +226,21 @@ Atualizado em: 28/09/2026
   legal Weverton Brandao Faria (CPF `472.329.248-95`), endereco Rua dos
   Jequitibas 101 SALA A, Jardim Oriental, Sao Paulo/SP, CEP 04321-090,
   telefone e WhatsApp `11994593430`. O CNPJ `55555555000191` que constava aqui
-  era placeholder e nao existe mais. **Continuam vazios, por nao haver coluna:**
-  RG e data de nascimento do responsavel, "precisa de nota fiscal" e "dia de
-  faturamento 15" — os dois ultimos sao do contrato PLATAFORMA -> empresa, que
-  `tenant_assinaturas` nao modela (ela guarda modulo, pacote e valor, sem dia
-  de vencimento). Inscricao estadual veio em branco na ficha.
+  era placeholder e nao existe mais. Inscricao estadual veio em branco na ficha.
+- **O contrato da plataforma com a empresa ganhou onde morar.** A ficha da
+  DRIVE trazia "dia de faturamento 15" e "precisa de nota fiscal: sim", e nao
+  havia coluna para nenhum dos dois: o cadastro sabia QUEM e a empresa e
+  QUANTO ela paga, nunca QUANDO a fatura sai. Agora sao
+  `tenants.faturamento_dia` e `tenants.faturamento_emite_nota`, editaveis na
+  tela de Empresas (super_admin), secao "Faturamento da Plataforma".
+  **Nao confundir com `tenant_parametros` grupo `cobranca`
+  (`dia_vencimento_padrao`)**: aquele e o dia em que a EMPRESA cobra os
+  CLIENTES dela — mesma palavra, pontas opostas, e ha teste provando que
+  gravar um nao encosta no outro. Nada le as colunas ainda: elas registram o
+  combinado para quem fatura a mao, e nulo significa "nao combinado", nunca
+  zero. A DRIVE esta com 15 / sim.
+- **Sem coluna ainda, e sem pedido de criar:** RG e data de nascimento do
+  responsavel legal (a ficha do contratante pede os dois).
 - **O dominio proprio da empresa passou a valer** (`core/dominio-do-tenant.ts`).
   `tenants.dns_rastor` era gravado pela tela e lido por ninguem desde o PHP.
   Agora fatura, NPS, indicacao, contrato e o endereco de conferencia do PDF
