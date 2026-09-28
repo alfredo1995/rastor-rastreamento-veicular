@@ -40,15 +40,24 @@ aqui, por princípio** — a coluna diz apenas onde obtê-las.
 | admin@roteiroteste.local | admin | 64 · Roteiro Teste | lote de teste de 25/09 |
 | vendedor@roteiroteste.local | vendedor | 64 | lote de teste de 25/09 |
 | instalador@roteiroteste.local | instalador | 64 | lote de teste de 25/09 |
-| admin@driverastreamento.com.br | admin | 65 · Drive Rastreamento | **redefinida em 28/09/2026** com autorização do dono — entregue a ele no chat |
+| admin@driverastreamento.com.br | admin | 65 · Drive Rastreamento | **igualada à senha da PLATAFORMA dela em 28/09/2026**, a pedido do dono — a senha viva é `tenants.api_senha` da empresa 65 |
 
-- **A senha do admin da Drive (65) foi trocada em 28/09/2026**, por SQL dentro do
-  `rastor-api` (bcrypt custo 12), a pedido do dono, para conferir se a empresa
-  estava pronta para iniciar. **O cliente tinha logado naquele mesmo dia às
-  15:15** — ou seja, a senha que ele conhecia parou de funcionar. Entregue no
-  chat na mesma resposta. Continua valendo a regra: esta é empresa REAL, e
-  redefinir a senha dela sem autorização explícita derruba o acesso de alguém
-  que está usando o sistema.
+- **A senha do admin da Drive (65) foi trocada DUAS VEZES em 28/09/2026**, por
+  SQL dentro do `rastor-api` (bcrypt custo 12), a pedido do dono. O estado
+  final: ela é **a mesma senha que a empresa usa na plataforma de
+  rastreamento** — quem precisar dela lê `tenants.api_senha` da empresa 65 e
+  decifra com a `APP_KEY`, em vez de procurar um valor escrito aqui.
+  **Duas consequências que não são descuido, e sim decisão registrada:**
+  (1) ela tem 9 caracteres e o mínimo do sistema é 12
+  (`core/senha.ts:65`), então foi gravada POR CIMA de `motivoDeSenhaFraca` — a
+  tela de Minha Conta recusaria essa mesma senha se o cliente tentasse
+  redigitá-la; (2) painel e plataforma passaram a abrir com a mesma chave, e a
+  da plataforma vive no banco do RASTOR (cifrada, mas reversível com a
+  `APP_KEY`).
+  **O cliente tinha logado naquele mesmo dia às 15:15** — a senha que ele
+  conhecia parou de funcionar na primeira troca. Continua valendo a regra:
+  esta é empresa REAL, e redefinir a senha dela sem autorização explícita
+  derruba o acesso de alguém que está usando o sistema.
 
 - **"Lote de teste de 25/09"** = onze contas com uma senha única, montadas para
   a reunião de entrega. A senha foi entregue ao dono NO CHAT e não se escreve
