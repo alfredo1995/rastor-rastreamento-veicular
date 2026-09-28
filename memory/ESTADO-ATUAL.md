@@ -109,9 +109,22 @@ Atualizado em: 28/09/2026
   `new Date()`, sem parametro: concluir a OS hoje grava HOJE. A plataforma diz
   que os dois carros foram instalados em 19/09, e a clausula 12.2 manda cobrar
   pro rata da ativacao — entao a Drive perde 9 dias por placa.
-  **O buraco de produto que isto revela:** o sistema nao tem como RECEBER uma
-  base que ja existia. Toda empresa migrada vai bater nisto. O conserto e um
-  campo "data de ativacao" na conclusao da OS.
+  **O buraco de produto que isto revelou — CONSERTADO no mesmo dia** (commit
+  `4566c2a`, no ar): `POST /service-orders/:id/finish` aceita `ativado_em`, e a
+  tela ganhou "Inicio da cobranca" no detalhe da OS, ja preenchido com a data
+  da MONTAGEM. Quem conclui no dia nao ve diferenca (montagem de hoje,
+  ativacao hoje). Recusa quatro datas, e RECUSA em vez de ignorar porque em
+  todas a pessoa acredita estar decidindo quando a cobranca comeca: futura,
+  anterior a instalacao do equipamento, troca de equipamento (que herda a
+  original) e tipo que nao inicia cobranca. Tres decisoes que valem reler no
+  codigo: a conferencia roda ANTES do `updateMany` (recusar depois deixaria a
+  OS concluida e a placa sem ativacao); `ativado_em` retroage mas `updated_at`
+  NUNCA; e a porta da AGENDA nao aceita o campo, de proposito — la quem
+  conclui e o instalador em campo, no dia.
+  **Usado para valer na DRIVE:** duas OS de migracao (20 e 21) concluidas com
+  `ativado_em = 2026-09-19`. Conferido no banco: `ativado_em` em 19/09 e
+  `updated_at` em 28/09, nas duas. As R$ 119,80/mes agora entram em fatura e
+  no MRR, contando do dia em que os carros foram realmente instalados.
   **Dois achados do caminho, que valem para a proxima empresa:**
   (1) o botao "Sincronizar Agora" chama `confirm()` nativo (`Sync.jsx`
   `handleSync`) — dialogo do navegador TRAVA a automacao do Chrome, entao o
