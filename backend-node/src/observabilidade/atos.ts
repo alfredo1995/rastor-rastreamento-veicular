@@ -101,6 +101,15 @@ export const ATOS = {
     alcanca_o_cliente: true,
     dinheiro: false,
   },
+  placa_ativada_comercialmente: {
+    rotulo: 'placa ativada comercialmente pelo gestor',
+    // Nao alcanca o cliente sozinha (nao envia nada), mas e DINHEIRO: e o
+    // marco da clausula 12.2 — a partir daqui a placa entra na proxima fatura.
+    // Fica auditavel porque foi ela que faltou quando a DRIVE foi ativada por
+    // SQL na mao e ninguem soube (28/09/2026).
+    alcanca_o_cliente: false,
+    dinheiro: true,
+  },
 } as const satisfies Record<string, DefinicaoDeAto>
 
 export type TipoDeAto = keyof typeof ATOS

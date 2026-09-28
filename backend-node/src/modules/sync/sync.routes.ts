@@ -471,6 +471,18 @@ async function gravarDispositivo(
           // da sincronizacao inventaria um fato que ninguem verificou.
           data_instalacao: m.rastreador?.data_instalacao ?? null,
           status: 'ativo',
+          // `ativado_em` fica NULO DE PROPOSITO — e a regra, nao um esquecimento.
+          //
+          // `status='ativo'` aqui significa "montagem montada, nao removida", e
+          // NAO "cobranca iniciada". Quem inicia cobranca e a ATIVACAO comercial
+          // (`ativado_em`), que o worker de faturas exige (`ativado_em IS NOT
+          // NULL`). Sincronizar traz o que a plataforma sabe; ATIVAR e decisao
+          // de gestao — pela conclusao de OS ou pela tela Montar Veiculo
+          // (`POST /vehicle-assembly/ativar`). Setar `ativado_em` aqui faria o
+          // simples ato de sincronizar gerar cobranca automatica: foi o que
+          // aconteceu com a empresa 65 (DRIVE) em 28/09/2026, ativada por SQL na
+          // mao, prestes a faturar sem ninguem decidir. `estoque-nao-mente.test`
+          // trava esta invariante.
           created_at: agora,
           updated_at: agora,
         },

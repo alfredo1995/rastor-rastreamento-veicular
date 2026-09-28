@@ -23,6 +23,14 @@ const createSchema = z.object({
   service_order_id: z.coerce.number().int().positive().optional().nullable(),
 })
 
+const ativarSchema = z.object({
+  // Uma ou mais placas montadas (device_assignments) a ativar de uma vez.
+  ids: z.array(z.coerce.number().int().positive()).min(1, 'Selecione ao menos uma placa.'),
+  // Opcional; default hoje no service. Recusa futuro la, porque a data vira
+  // dinheiro na primeira mensalidade (pro rata da clausula 12.2).
+  ativar_em: z.string().optional().nullable(),
+})
+
 function tid(req: { auth?: { tenantId: number | null } }): number {
   if (!req.auth?.tenantId) throw errors.forbidden('Tenant nao definido.')
   return req.auth.tenantId
@@ -55,5 +63,21 @@ export const destroy: RequestHandler = async (req, res, next) => {
   try {
     await svc.destroy(Number(req.params.id), tid(req))
     success(res, null, 'Montagem removida com sucesso.')
+  } catch (err) { next(err) }
+}
+
+/**
+ * Ativa comercialmente uma ou mais placas montadas — ato de GESTAO.
+ *
+ * O sync monta e NAO ativa; ativar inicia a cobranca (clausula 12.2), entao e
+ * decisao do gestor, nunca do sync. Ver `ativarMontagens` no service.
+ */
+export const ativar: RequestHandler = async (req, res, next) => {
+  try {
+    const input = ativarSchema.parse(req.body)
+    const r = await svc.ativarMontagens({ tenantId: tid(req), ids: input.ids, ativarEm: input.ativar_em ?? null })
+    success(res, r, r.ativadas > 0
+      ? `${r.ativadas} placa(s) ativada(s) desde ${r.desde}.`
+      : 'Nenhuma placa nova ativada (verifique se ja estavam ativas).')
   } catch (err) { next(err) }
 }

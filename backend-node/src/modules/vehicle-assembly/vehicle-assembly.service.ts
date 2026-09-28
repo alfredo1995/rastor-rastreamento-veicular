@@ -1,5 +1,10 @@
 import { prisma, sql, empty } from '../../config/database.js'
 import { errors } from '../../core/response.js'
+import { logger } from '../../utils/logger.js'
+import { registrarAto } from '../../observabilidade/atos.js'
+
+/** Data -> 'YYYY-MM-DD', o formato que a tela e a fatura usam. */
+const iso = (d: Date) => d.toISOString().slice(0, 10)
 
 export interface ListParams {
   tenantId: number
@@ -30,7 +35,7 @@ export async function list(p: ListParams) {
 
   const items = await prisma.$queryRaw`
     SELECT da.id, da.device_id, da.vehicle_id, da.chip_id,
-           da.data_instalacao, da.data_remocao, da.status,
+           da.data_instalacao, da.data_remocao, da.status, da.ativado_em,
            v.placa, v.marca, v.modelo AS veiculo_modelo, v.cor, v.ano,
            d.imei, d.modelo AS device_modelo, d.fabricante,
            ch.iccid, ch.numero AS chip_numero, ch.operadora,
@@ -236,6 +241,111 @@ async function conferirOrdem(tid: bigint, id: number | null | undefined): Promis
   })
   if (!ordem) throw errors.notFound('Ordem de servico nao encontrada.')
   return ordem.id
+}
+
+/**
+ * Ativacao comercial de placas PELO GESTOR — o ato que o sync NAO faz.
+ *
+ * ─── Por que existe ───────────────────────────────────────────────────
+ *
+ * Sincronizar o cadastro da plataforma monta o conjunto (device_assignments
+ * com `status='ativo'`) mas deixa `ativado_em` NULO de proposito: montar nao e
+ * comecar a cobrar. Quem inicia a cobranca e a ATIVACAO, e ela e decisao de
+ * gestao — nunca um efeito colateral de sincronizar. Ate 28/09/2026 a unica
+ * forma de ativar era concluir uma OS (`ativarPelaConclusaoDaOs`); placa vinda
+ * do sync, sem OS, so era ativavel por SQL na mao — foi assim que a empresa 65
+ * (DRIVE) entrou faturavel sem ninguem decidir. Esta funcao fecha o buraco: o
+ * gestor marca uma ou mais placas montadas e ATIVA.
+ *
+ * ─── Por que NAO comissiona ───────────────────────────────────────────
+ *
+ * A comissao mora na conclusao da OS (`comissao-da-ativacao.ts`), presa a uma
+ * venda/vendedor. Placa trazida pelo sync nao tem OS nem venda rastreada aqui —
+ * comissionar seria inventar credito para vendedor nenhum. Se um dia essas
+ * placas precisarem de comissao, ela entra pela ordem de servico, nao por aqui.
+ *
+ * ─── A data ───────────────────────────────────────────────────────────
+ *
+ * `ativarEm` (opcional) e o marco da clausula 12.2 (primeira mensalidade pro
+ * rata) e 13.1 (vigencia). Default: hoje. Recusa data no FUTURO — ativar
+ * "amanha" cobraria por um servico que ainda nao comecou. Idempotente: placa
+ * que ja tem `ativado_em` nao e mexida (a data que a fatura ja usou nao se
+ * move).
+ */
+export interface AtivarInput {
+  tenantId: number
+  ids: number[]
+  ativarEm?: string | null
+}
+
+interface MontagemAlvo { id: bigint; status: string; ativado_em: Date | null; vehicle_id: bigint | null }
+
+/** A data do marco (12.2/13.1). Default hoje; futuro recusado. */
+function dataDeAtivacao(ativarEm: string | null | undefined, agora: Date): Date {
+  if (!ativarEm) return agora
+  const d = new Date(`${ativarEm}T00:00:00`)
+  if (Number.isNaN(d.getTime())) throw errors.unprocessable('Data de ativacao invalida.')
+  // Futuro nao: a data vira dinheiro na primeira fatura (pro rata da 12.2).
+  if (d.getTime() > agora.getTime()) throw errors.unprocessable('A data de ativacao nao pode ser no futuro.')
+  return d
+}
+
+/** O desfecho de UMA placa, sem tocar no banco — so a leitura ja classifica. */
+function classificar(rawId: number, m: MontagemAlvo | undefined, desde: Date): { id: number; status: string; detalhe: string } {
+  if (!m) return { id: rawId, status: 'nao_encontrada', detalhe: 'montagem nao e desta empresa ou nao existe' }
+  if (m.status !== 'ativo') return { id: rawId, status: 'removida', detalhe: 'montagem removida nao ativa' }
+  if (m.ativado_em) return { id: rawId, status: 'ja_ativada', detalhe: `ativa desde ${iso(m.ativado_em)}` }
+  return { id: rawId, status: 'ativada', detalhe: `ativa desde ${iso(desde)}` }
+}
+
+/** Auditoria de UMA ativacao — cliente para dizer de quem e a cobranca que comeca. */
+async function auditarAtivacao(tenantId: number, tid: bigint, m: MontagemAlvo, desde: Date): Promise<void> {
+  const veiculo = m.vehicle_id
+    ? await prisma.vehicles.findFirst({ where: { id: m.vehicle_id, tenant_id: tid }, select: { client_id: true } })
+    : null
+  await registrarAto({
+    tenantId,
+    ato: 'placa_ativada_comercialmente',
+    entidade: 'device_assignments',
+    registroId: m.id,
+    clienteId: veiculo?.client_id ? Number(veiculo.client_id) : null,
+    ok: true,
+    resumo: `ativada desde ${iso(desde)} pelo gestor`,
+    porConta: 'ativacao-manual',
+  })
+}
+
+export async function ativarMontagens(p: AtivarInput) {
+  const tid = BigInt(p.tenantId)
+  const agora = new Date()
+  const desde = dataDeAtivacao(p.ativarEm, agora)
+
+  // Uma leitura so (nada de N+1): traz as montagens desta empresa entre as
+  // pedidas. `classificar` responde por cada id — inclusive as que nao vieram.
+  const encontradas = await prisma.device_assignments.findMany({
+    where: { id: { in: p.ids.map((n) => BigInt(n)) }, tenant_id: tid },
+    select: { id: true, status: true, ativado_em: true, vehicle_id: true },
+  })
+  const porId = new Map(encontradas.map((m) => [Number(m.id), m]))
+  const resultados = p.ids.map((rawId) => classificar(rawId, porId.get(rawId), desde))
+
+  // So as montadas e ainda NAO ativadas. O `ativado_em: null` no updateMany
+  // torna a operacao idempotente no BANCO: duplo clique ou corrida nao move a
+  // data que a fatura ja usou.
+  const paraAtivar = encontradas.filter((m) => m.status === 'ativo' && !m.ativado_em)
+  if (paraAtivar.length > 0) {
+    await prisma.device_assignments.updateMany({
+      where: { id: { in: paraAtivar.map((m) => m.id) }, tenant_id: tid, ativado_em: null },
+      data: { ativado_em: desde, updated_at: agora },
+    })
+    await Promise.all(paraAtivar.map((m) => auditarAtivacao(p.tenantId, tid, m, desde)))
+    logger.info(
+      { evento: 'ativacao_comercial_pelo_gestor', tenant_id: String(tid), quantidade: paraAtivar.length, desde: iso(desde) },
+      'placas ativadas comercialmente pelo gestor (sem OS, sem comissao)'
+    )
+  }
+
+  return { ativadas: paraAtivar.length, total: p.ids.length, desde: iso(desde), resultados }
 }
 
 export async function destroy(id: number, tenantId: number) {

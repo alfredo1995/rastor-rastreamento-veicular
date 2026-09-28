@@ -110,6 +110,53 @@ const statusDoDevice = async () =>
 const statusDoChip = async () =>
   (await prisma.chips.findUniqueOrThrow({ where: { id: chipId }, select: { status: true } })).status
 
+describe('ativacao comercial e ato de GESTAO, nunca efeito do sync', () => {
+  // A invariante que este bloco trava: MONTAR (aqui e no sync) nao inicia
+  // cobranca; ATIVAR inicia. Ate 28/09/2026 sincronizar a DRIVE deixou placas
+  // faturaveis sem ninguem decidir, porque `ativado_em` foi setado a mao.
+
+  it('montagem nasce SEM ativacao comercial (ativado_em nulo)', async () => {
+    const id = await montar(veiculoA)
+    const da = await prisma.device_assignments.findUniqueOrThrow({
+      where: { id: BigInt(id) }, select: { ativado_em: true, status: true },
+    })
+    expect(da.status).toBe('ativo')
+    expect(da.ativado_em, 'montar/sincronizar NAO pode ativar comercialmente').toBeNull()
+    await api.delete(`/api/vehicle-assembly/${id}`)
+  })
+
+  it('o gestor ativa a placa, e ativar de novo nao move a data (idempotente)', async () => {
+    const id = await montar(veiculoA)
+    const r = await api.post('/api/vehicle-assembly/ativar', { ids: [id] })
+    expect(r.status, r.texto.slice(0, 200)).toBe(200)
+    const da = await prisma.device_assignments.findUniqueOrThrow({
+      where: { id: BigInt(id) }, select: { ativado_em: true },
+    })
+    expect(da.ativado_em, 'ativar precisa gravar ativado_em').not.toBeNull()
+
+    const antes = da.ativado_em!.getTime()
+    const r2 = await api.post('/api/vehicle-assembly/ativar', { ids: [id] })
+    expect(r2.status).toBe(200)
+    const depois = await prisma.device_assignments.findUniqueOrThrow({
+      where: { id: BigInt(id) }, select: { ativado_em: true },
+    })
+    expect(depois.ativado_em!.getTime(), 'a data que a fatura usa nao pode mover').toBe(antes)
+    await api.delete(`/api/vehicle-assembly/${id}`)
+  })
+
+  it('recusa ativar com data no FUTURO (cobraria servico que nao comecou)', async () => {
+    const id = await montar(veiculoA)
+    const amanha = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)
+    const r = await api.post('/api/vehicle-assembly/ativar', { ids: [id], ativar_em: amanha })
+    expect(r.status).toBe(422)
+    const da = await prisma.device_assignments.findUniqueOrThrow({
+      where: { id: BigInt(id) }, select: { ativado_em: true },
+    })
+    expect(da.ativado_em, 'data futura nao pode ativar').toBeNull()
+    await api.delete(`/api/vehicle-assembly/${id}`)
+  })
+})
+
 describe('desmontar', () => {
   it('a segunda remocao da mesma montagem e recusada', async () => {
     const id = await montar(veiculoA)

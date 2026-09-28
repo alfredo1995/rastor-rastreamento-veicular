@@ -47,7 +47,41 @@ export default function VehicleAssembly() {
   const [motivoTipo, setMotivoTipo] = useState('')
   const [motivoDetalhe, setMotivoDetalhe] = useState('')
 
+  // Ativacao comercial pelo gestor: montar NAO ativa (senao sincronizar geraria
+  // cobranca sozinho — o caso da DRIVE, 28/09). Aqui o gestor marca uma ou mais
+  // placas montadas-mas-nao-ativadas e ATIVA; so entao elas entram em fatura.
+  const [selecionadas, setSelecionadas] = useState(() => new Set())
+  const [ativarEm, setAtivarEm] = useState(new Date().toISOString().split('T')[0])
+  const [ativando, setAtivando] = useState(false)
+
   const copy = (text) => copyToClipboard(text, setToastMsg)
+
+  function toggleSelecionada(id) {
+    setSelecionadas(prev => {
+      const n = new Set(prev)
+      if (n.has(id)) n.delete(id); else n.add(id)
+      return n
+    })
+  }
+
+  async function ativarSelecionadas() {
+    if (selecionadas.size === 0) return
+    if (!window.confirm(`Ativar ${selecionadas.size} placa(s) desde ${ativarEm}? A partir da ativacao elas entram em cobranca.`)) return
+    setAtivando(true)
+    try {
+      const { data } = await api.post('/vehicle-assembly/ativar', {
+        ids: [...selecionadas],
+        ativar_em: ativarEm,
+      })
+      setToastMsg(data.message || 'Placas ativadas.')
+      setSelecionadas(new Set())
+      fetchAssemblies()
+    } catch (err) {
+      alert(err.response?.data?.message || 'Erro ao ativar placas.')
+    } finally {
+      setAtivando(false)
+    }
+  }
 
   // Trocar o tamanho da pagina volta para a primeira: quem esta na pagina 8 e
   // passa para 50 por pagina cairia numa pagina que nao existe mais.
@@ -192,6 +226,56 @@ export default function VehicleAssembly() {
         />
       </div>
 
+      {/* Barra de ativacao comercial — so aparece quando ha placa montada e nao
+          ativada nesta pagina. Ativar e o gatilho de cobranca (clausula 12.2),
+          por isso e um ato deliberado do gestor, e nunca efeito do sync. */}
+      {(() => {
+        const naoAtivadas = assemblies.filter(a => a.status === 'ativo' && !a.ativado_em)
+        if (naoAtivadas.length === 0) return null
+        const todasMarcadas = naoAtivadas.every(a => selecionadas.has(a.id))
+        return (
+          <div className="ios-card" style={{ padding: 14, marginBottom: 16, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+            <div style={{ fontSize: 14, fontWeight: 600 }}>
+              Ativação comercial
+              <div style={{ fontSize: 12, fontWeight: 400, color: 'var(--color-text-secondary)' }}>
+                {naoAtivadas.length} placa(s) montada(s) e ainda não ativada(s). Ativar inicia a cobrança.
+              </div>
+            </div>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={todasMarcadas}
+                onChange={() => setSelecionadas(prev => {
+                  const n = new Set(prev)
+                  if (todasMarcadas) naoAtivadas.forEach(a => n.delete(a.id))
+                  else naoAtivadas.forEach(a => n.add(a.id))
+                  return n
+                })}
+              />
+              Selecionar todas
+            </label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
+              Ativar desde
+              <input
+                type="date"
+                value={ativarEm}
+                max={new Date().toISOString().split('T')[0]}
+                onChange={e => setAtivarEm(e.target.value)}
+                style={{ padding: '4px 8px' }}
+              />
+            </label>
+            <button
+              className="ios-btn ios-btn-primary"
+              style={{ marginLeft: 'auto' }}
+              disabled={selecionadas.size === 0 || ativando}
+              onClick={ativarSelecionadas}
+            >
+              {ativando ? 'Ativando...' : `Ativar selecionadas (${selecionadas.size})`}
+            </button>
+          </div>
+        )
+      })()}
+
       {loading ? (
         <div className="ios-loading"><div className="ios-spinner" /></div>
       ) : assemblies.length === 0 ? (
@@ -210,7 +294,17 @@ export default function VehicleAssembly() {
               <div key={item.id} className="ios-card" style={{ padding: 16 }}>
                 {/* Header com status */}
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-                  {getStatusBadge(item.status)}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    {item.status === 'ativo' && !item.ativado_em && (
+                      <input
+                        type="checkbox"
+                        title="Selecionar para ativar comercialmente"
+                        checked={selecionadas.has(item.id)}
+                        onChange={() => toggleSelecionada(item.id)}
+                      />
+                    )}
+                    {getStatusBadge(item.status)}
+                  </div>
                   {item.status === 'ativo' && (
                     <button
                       className="ios-btn ios-btn-destructive ios-btn-sm"
@@ -287,6 +381,20 @@ export default function VehicleAssembly() {
                     </div>
                   </div>
                 </div>
+
+                {/* Ativacao comercial: e o que decide se a placa entra em
+                    fatura. Montada e nao ativada NAO cobra — de proposito. */}
+                {item.status === 'ativo' && (
+                  <div style={{
+                    borderTop: '1px solid var(--color-separator)',
+                    paddingTop: 10, marginTop: 4, fontSize: 13, fontWeight: 600,
+                    color: item.ativado_em ? 'var(--color-green)' : 'var(--color-orange)',
+                  }}>
+                    {item.ativado_em
+                      ? `● Ativada em ${dataBr(item.ativado_em, '-')}`
+                      : '○ Não ativada — não gera cobrança'}
+                  </div>
+                )}
 
                 {/* Cliente e data */}
                 <div style={{
