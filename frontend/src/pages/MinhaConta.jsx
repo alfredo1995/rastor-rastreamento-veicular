@@ -18,6 +18,7 @@
 import { useEffect, useState } from 'react'
 import api from '../services/api'
 import { useAuth } from '../contexts/AuthContext'
+import { dataBr, dataDoInstanteBr } from '../utils/formatting'
 
 const PERFIS_QUE_VEEM_A_CONTRATACAO = ['admin', 'financeiro']
 
@@ -36,10 +37,20 @@ function dinheiro(v) {
   return Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 }
 
-function data(iso) {
-  if (!iso) return '—'
-  return new Date(iso).toLocaleDateString('pt-BR')
-}
+/*
+ * As duas datas desta tela NAO sao do mesmo tipo, e um formatador so errava as
+ * duas por motivos opostos:
+ *
+ *   "Cliente desde"  e `tenants.created_at`, um INSTANTE — o fuso de quem le e
+ *                    o certo: quem se cadastrou as 22h de 03/09 em Sao Paulo
+ *                    virou cliente no dia 3, e em UTC apareceria dia 4;
+ *   "desde <inicio>" e `tenant_assinaturas.inicio`, coluna DATE — sem
+ *                    `timeZone: 'UTC'` o dia 01/09 aparece como 31/08 no
+ *                    Brasil, e a assinatura parece ter comecado no mes anterior.
+ *
+ * Por isso os dois formatadores vem de `utils/formatting`, onde a escolha fica
+ * visivel em quem chama. Ver `config/data-do-painel.test.ts`.
+ */
 
 const cartao = { padding: 20, marginTop: 16 }
 const secundario = { color: 'var(--color-text-secondary)', fontSize: 13 }
@@ -142,7 +153,7 @@ export default function MinhaConta() {
             <h2 style={{ margin: '0 0 8px', fontSize: 17 }}>Sua contratação</h2>
             <Linha rotulo="Empresa" valor={dados.empresa.nome} />
             <Linha rotulo="CNPJ" valor={dados.empresa.cnpj} />
-            <Linha rotulo="Cliente desde" valor={data(dados.empresa.cliente_desde)} />
+            <Linha rotulo="Cliente desde" valor={dataDoInstanteBr(dados.empresa.cliente_desde)} />
             <Linha rotulo="Plano" valor={dados.plano.nome ?? 'Sem plano definido'} />
             {dados.plano.faixa && <Linha rotulo="Faixa" valor={dados.plano.faixa} />}
             <Linha rotulo="Veículos cadastrados" valor={dados.veiculos} />
@@ -175,7 +186,7 @@ export default function MinhaConta() {
                   <div style={secundario}>
                     {m.pacote ? `Pacote ${m.pacote.nome}` : 'Avulso'}
                     {m.valor_mensal > 0 && ` · ${dinheiro(m.valor_mensal)}/mês`}
-                    {m.inicio && ` · desde ${data(m.inicio)}`}
+                    {m.inicio && ` · desde ${dataBr(m.inicio)}`}
                   </div>
                   {m.se_mede && (
                     <div style={secundario}>
