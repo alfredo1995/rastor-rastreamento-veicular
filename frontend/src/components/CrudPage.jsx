@@ -21,6 +21,7 @@ import {
   MOTIVO_OPTIONS,
   dataBr,
   dataDoInstanteBr,
+  caixaDoPainel,
 } from '../utils/formatting'
 import { getStatusBadge, Toast } from '../utils/ui'
 import { erroAoSalvar, rotulosDe } from '../utils/erroDeValidacao'
@@ -46,8 +47,8 @@ const VALOR_CRIAR_OPCAO = '__criar_nova_opcao__'
  */
 function aplicarCaixa(texto, caixa) {
   if (caixa === 'original') return texto
-  const limpo = removeAccents(texto)
-  return caixa === 'baixa' ? limpo.toLowerCase() : limpo.toUpperCase()
+  if (caixa === 'baixa') return removeAccents(texto).toLowerCase()
+  return caixaDoPainel(texto)
 }
 
 /**
@@ -454,7 +455,7 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
       if (!lowercaseKeys.has(key) && !numberTypes.has(key)) {
         if (!field || (field.type !== 'select' && field.type !== 'number')) {
           if (!field?.mask) {
-            value = removeAccents(value).toUpperCase()
+            value = caixaDoPainel(value)
           }
         }
       }
@@ -986,7 +987,7 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
                       <label style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text-secondary)', display: 'block', marginBottom: 4 }}>Detalhe</label>
                       <textarea
                         value={motivoDetalhe}
-                        onChange={e => setMotivoDetalhe(e.target.value.toUpperCase())}
+                        onChange={e => setMotivoDetalhe(caixaDoPainel(e.target.value))}
                         placeholder="Descreva o motivo..."
                         rows={3}
                         style={{ width: '100%', borderRadius: 8, border: '1px solid var(--color-separator)', padding: 10, fontSize: 14, resize: 'vertical', textTransform: 'uppercase' }}

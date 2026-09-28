@@ -4,7 +4,7 @@ import PageSizeSelect from '../components/PageSizeSelect'
 import useJanelaVirtual from '../hooks/useJanelaVirtual'
 import useCrud from '../hooks/useCrud'
 import api from '../services/api'
-import { removeAccents, copyToClipboard, MOTIVO_OPTIONS, actionBtnStyle } from '../utils/formatting'
+import { caixaDoPainel, copyToClipboard, MOTIVO_OPTIONS, actionBtnStyle } from '../utils/formatting'
 import { getStatusBadge, Toast } from '../utils/ui'
 import { buscarEnderecoPorCep, digitosDoCep, mascaraDeCep } from '../utils/cep'
 import { mensagemDeRecusa as montarMensagemDeRecusa } from '../utils/erroDeValidacao'
@@ -12,7 +12,7 @@ import TableScroller from '../components/TableScroller'
 import CadastroEmpresa from '../components/CadastroEmpresa'
 import AssinaturasDaEmpresa from '../components/AssinaturasDaEmpresa'
 
-const up = (v) => removeAccents(v || '').toUpperCase()
+const up = (v) => caixaDoPainel(v)
 
 /**
  * O NOME DO CAMPO NA MENSAGEM DE ERRO.
@@ -747,7 +747,7 @@ export default function Tenants() {
                   // `endereco` do catalogo — e por parecer completa ninguem
                   // procurava o que faltava. Achado em 12/09/2026 pelo dono,
                   // cadastrando empresa pela tela.
-                  { key: 'numero', label: 'Numero', placeholder: 'S/N' },
+                  { key: 'numero', label: 'Numero', upper: true, placeholder: 'S/N' },
                   { key: 'complemento', label: 'Complemento', upper: true, placeholder: 'Sala, andar...' },
                   { key: 'bairro', label: 'Bairro', upper: true },
                   { key: 'cidade', label: 'Cidade', upper: true },

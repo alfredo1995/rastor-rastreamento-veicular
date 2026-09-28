@@ -212,6 +212,45 @@ describe('clientes — regras do modulo', () => {
     expect(r.json.success).toBe(false)
   })
 
+
+  /**
+   * A CAIXA DO CADASTRO, no servidor.
+   *
+   * A tela ja digitava em maiusculas; o servidor passou a garantir em
+   * 28/09/2026, porque a tela nao e a unica porta: a conversao de lead, a
+   * importacao de planilha e a API criam cliente pelo mesmo servico. O que
+   * este teste guarda e o par — o que SOBE para maiusculas e o que NAO PODE
+   * subir: `status` e `forma_pagamento` sao codigos que o proprio sistema
+   * compara (`status === 'ativo'`), e em maiusculas nenhuma comparacao bate.
+   */
+  it('grava o cadastro em caixa alta, menos e-mail e codigo de opcao', async () => {
+    const sufixo = String(Date.now()).slice(-9)
+    const r = await api.post('/api/clients', {
+      nome: 'José da Silva Ação',
+      cidade: 'São Paulo',
+      email: `Jose.Silva.${sufixo}@Empresa.COM.BR`,
+      forma_pagamento: 'pix',
+    })
+    expect(r.status, r.texto.slice(0, 200)).toBe(201)
+    const id = r.json.data.id
+
+    const lido = await api.get(`/api/clients/${id}`)
+    expect(lido.json.data.nome).toBe('JOSE DA SILVA ACAO')
+    expect(lido.json.data.cidade).toBe('SAO PAULO')
+    expect(lido.json.data.email).toBe(`jose.silva.${sufixo}@empresa.com.br`)
+    expect(lido.json.data.forma_pagamento).toBe('pix')
+    expect(lido.json.data.status).toBe('ativo')
+
+    // A edicao segue a mesma regra: sem isto, corrigir a cidade depois
+    // devolveria a caixa mista que a criacao tinha acabado de tirar.
+    const editado = await api.put(`/api/clients/${id}`, { cidade: 'Ribeirão Preto' })
+    expect(editado.status, editado.texto.slice(0, 200)).toBe(200)
+    const relido = await api.get(`/api/clients/${id}`)
+    expect(relido.json.data.cidade).toBe('RIBEIRAO PRETO')
+
+    await prisma.clients.delete({ where: { id: BigInt(id) } })
+  })
+
   it('nao aceita id de outro tenant na consulta direta', async () => {
     const outro = await prisma.clients.findFirst({
       where: { tenant_id: { not: BigInt(tenantId) } },

@@ -1,11 +1,11 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import api from '../services/api'
-import { copyToClipboard, MOTIVO_OPTIONS, removeAccents, dataBr } from '../utils/formatting'
+import { copyToClipboard, MOTIVO_OPTIONS, caixaDoPainel, dataBr } from '../utils/formatting'
 import { getStatusBadge, Toast } from '../utils/ui'
 import PageSizeSelect, { lerPorPaginaSalvo, salvarPorPagina } from '../components/PageSizeSelect'
 
-const up = (v) => removeAccents(v || '').toUpperCase()
+const up = (v) => caixaDoPainel(v)
 
 export default function VehicleAssembly() {
   /**

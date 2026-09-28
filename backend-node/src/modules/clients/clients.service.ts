@@ -11,6 +11,7 @@ import {
   type Grupo,
 } from '../../core/facetas.js'
 import { contem, igual } from '../../core/busca.js'
+import { padronizarCaixa } from '../../core/caixa-do-cadastro.js'
 import { documentoJaUsado } from '../sync/conflito-de-identidade.js'
 
 const FILLABLE_FIELDS = [
@@ -24,7 +25,27 @@ const FILLABLE_FIELDS = [
   'vendedor_id', 'modelo_contrato',
 ] as const
 
-const UPDATABLE_FIELDS = [...FILLABLE_FIELDS, 'status'] as const
+export const UPDATABLE_FIELDS = [...FILLABLE_FIELDS, 'status'] as const
+
+/**
+ * A caixa do cadastro de cliente — a MESMA que a tela aplica ao digitar.
+ *
+ * Existe no servidor porque a tela nao e o unico caminho: a conversao de lead
+ * (`POST /leads/:id/convert`) cria cliente por aqui, e o lead pode ter vindo
+ * do formulario do site; a importacao de planilha e a API tambem chegam neste
+ * ponto. Antes disto, o MESMO cliente nascia "Joao Silva" ou "JOAO SILVA"
+ * conforme a porta de entrada, e a busca nao junta as duas grafias.
+ *
+ * As excecoes sao as mesmas declaradas na tela de Clientes: e-mail e usuario
+ * da plataforma em minusculas (sao endereco e identidade de acesso), e os
+ * codigos de opcao intocados — `forma_pagamento`, `periodicidade`, `status` e
+ * `tipo_cadastro` sao COMPARADOS pelo codigo (`status === 'ativo'`), e em
+ * maiusculas nenhuma comparacao bate.
+ */
+export const CAIXA_DO_CLIENTE = {
+  minusculas: ['email', 'email_secundario', 'usuario_plataforma'],
+  intocadas: ['forma_pagamento', 'periodicidade', 'status', 'tipo_cadastro'],
+} as const
 
 export interface Filtros {
   search?: string
@@ -280,7 +301,7 @@ export async function criarNaTransacao(
   tenantId: number,
   currentUserId: number
 ) {
-  const data = pickFields(input, FILLABLE_FIELDS)
+  const data = padronizarCaixa(pickFields(input, FILLABLE_FIELDS), CAIXA_DO_CLIENTE)
 
   await aplicarPadroesComerciais(data, tenantId)
 
@@ -390,7 +411,7 @@ async function registrarVenda(
 
 export async function update(id: number, tenantId: number, input: Record<string, unknown>) {
   await findOrFail(id, tenantId)
-  const data = pickFields(input, UPDATABLE_FIELDS)
+  const data = padronizarCaixa(pickFields(input, UPDATABLE_FIELDS), CAIXA_DO_CLIENTE)
   if (data.vendedor_id && typeof data.vendedor_id === 'number') {
     data.vendedor_id = BigInt(data.vendedor_id)
   } else if (data.vendedor_id == null) {

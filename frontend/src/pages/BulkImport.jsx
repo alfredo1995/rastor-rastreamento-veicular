@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import api, { carregarTodos } from '../services/api'
 import TableScroller from '../components/TableScroller'
+import { caixaDoPainel } from '../utils/formatting'
 
 const ENTITY_TYPES = [
   { value: 'vehicles', label: 'Veículos', fields: [
@@ -49,6 +50,21 @@ const ENTITY_TYPES = [
     { key: 'status', label: 'Status' },
   ]},
 ]
+
+/**
+ * Campos que o painel grava em MINUSCULAS, nas entidades importaveis.
+ *
+ * A lista nao e uma opiniao desta tela: e a mesma excecao ja declarada nos
+ * formularios (`lowercase: true` em APNs, `caixa: 'baixa'` no protocolo do
+ * modelo). Importar `trackmax.br` como `TRACKMAX.BR` poria o mesmo APN
+ * escrito de dois jeitos lado a lado na tela de APNs — e o chip importado
+ * apontaria para um APN que a lista nao reconhece.
+ */
+const CAMPOS_EM_MINUSCULAS = new Set(['email', 'apn', 'usuario', 'senha', 'site', 'protocolo'])
+
+function ficaEmMinusculas(chave) {
+  return CAMPOS_EM_MINUSCULAS.has(String(chave)) || String(chave).includes('email')
+}
 
 function parseCSV(text) {
   const lines = text.split(/\r?\n/).filter(l => l.trim())
@@ -159,10 +175,19 @@ export default function BulkImport() {
       const mapped = { _index: idx, _status: 'pendente', _errors: [] }
       mappedHeaders.forEach(([header, field]) => {
         let val = row[header] || ''
-        // Uppercase para veículos
-        if (entityType === 'vehicles' && typeof val === 'string') {
-          val = val.toUpperCase()
-        }
+        // A MESMA caixa das telas de cadastro, e nao so para veiculos.
+        //
+        // Ate 28/09/2026 so `vehicles` subia em maiusculas. Cliente importado
+        // de planilha entrava como estava no arquivo — "Rua das Flores",
+        // "sao paulo" — enquanto o mesmo cliente digitado na tela entrava
+        // "RUA DAS FLORES". Quem importa nao ve a diferenca no dia; ela
+        // aparece depois, na busca que nao acha e no relatorio que conta a
+        // mesma cidade duas vezes.
+        //
+        // E-mail fica de fora, em minusculas: e endereco de envio, e a caixa
+        // nao o identifica — mas duas grafias do mesmo endereco contam como
+        // dois contatos.
+        if (typeof val === 'string') val = ficaEmMinusculas(field) ? val.toLowerCase() : caixaDoPainel(val)
         mapped[field] = val
       })
       // Validar placa para veículos
@@ -571,9 +596,9 @@ export default function BulkImport() {
                       value={editForm[f.key] || ''}
                       onChange={e => setEditForm(prev => ({
                         ...prev,
-                        [f.key]: entityType === 'vehicles' ? e.target.value.toUpperCase() : e.target.value
+                        [f.key]: ficaEmMinusculas(f.key) ? e.target.value.toLowerCase() : caixaDoPainel(e.target.value)
                       }))}
-                      style={entityType === 'vehicles' ? { textTransform: 'uppercase' } : undefined}
+                      style={{ textTransform: ficaEmMinusculas(f.key) ? 'lowercase' : 'uppercase' }}
                     />
                   </div>
                 ))}

@@ -34,7 +34,12 @@ const formFields = [
   { key: 'nome', label: 'Modelo', required: true, placeholder: 'Ex: TAGMAX V1' },
   { key: 'fabricante', label: 'Fabricante', placeholder: 'Ex: TrackMax' },
   { key: 'modelo', label: 'Variante / Modelo', placeholder: 'Ex: V1 BLE' },
-  { key: 'protocolo', label: 'Protocolo', placeholder: 'Ex: TMAX' },
+  // Minusculo como o resto do painel trata protocolo: ele vem da PLATAFORMA
+  // nessa forma (suntech, queclink, gt06), e o cadastro rapido de modelo
+  // dentro de Rastreadores ja declara 'baixa'. Sem isto, o mesmo protocolo
+  // aparece duas vezes na lista de filtros — `gt06` e `GT06` — e escolher um
+  // esconde os aparelhos do outro.
+  { key: 'protocolo', label: 'Protocolo', lowercase: true, placeholder: 'Ex: suntech' },
   { key: 'tipo', label: 'Tipo', type: 'select', options: [
     { value: 'veiculo', label: 'Veiculo' },
     { value: 'pessoal', label: 'Pessoal / TAG' },

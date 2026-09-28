@@ -23,6 +23,7 @@ import PageHeader from '../components/PageHeader'
 import OrdemDeServicoCampo from '../components/OrdemDeServicoCampo'
 import SeletorComBusca from '../components/SeletorComBusca'
 import { Toast } from '../utils/ui'
+import { caixaDoPainel } from '../utils/formatting'
 import { useAuth } from '../contexts/AuthContext'
 import { dataBr } from '../utils/formatting'
 
@@ -575,9 +576,13 @@ export default function ServiceOrders() {
                 />
               </Campo>
 
+              {/* Endereco e descricao em caixa alta como o resto do painel:
+                  os dois saem impressos na ordem que o tecnico leva a campo e
+                  que o cliente assina, ao lado do nome do cliente e da placa,
+                  que ja vinham em maiusculas. */}
               <Campo rotulo="Endereço do atendimento">
                 <input className="ios-input" value={form.endereco}
-                  onChange={(e) => setForm({ ...form, endereco: e.target.value })} />
+                  onChange={(e) => setForm({ ...form, endereco: caixaDoPainel(e.target.value) })} />
               </Campo>
 
               <div style={{ display: 'flex', gap: 12 }}>
@@ -593,7 +598,7 @@ export default function ServiceOrders() {
 
               <Campo rotulo="Descrição do serviço">
                 <textarea className="ios-input" rows={3} value={form.descricao_problema}
-                  onChange={(e) => setForm({ ...form, descricao_problema: e.target.value })} />
+                  onChange={(e) => setForm({ ...form, descricao_problema: caixaDoPainel(e.target.value) })} />
               </Campo>
             </div>
             <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', padding: 16 }}>

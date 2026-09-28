@@ -8,7 +8,7 @@ import StatusFilterCards from '../components/StatusFilterCards'
 import FacetFilters from '../components/FacetFilters'
 import TableScroller from '../components/TableScroller'
 import {
-  removeAccents,
+  caixaDoPainel,
   formatCpfCnpj,
   formatPhone,
   copyToClipboard,
@@ -238,7 +238,7 @@ export default function Clients() {
       if (FORCE_LOWERCASE_FIELDS.includes(key)) {
         val = val.toLowerCase()
       } else if (!KEEP_ORIGINAL_FIELDS.includes(key)) {
-        val = removeAccents(val).toUpperCase()
+        val = caixaDoPainel(val)
       }
     }
     setFormData(prev => ({ ...prev, [key]: val }))
@@ -437,7 +437,7 @@ export default function Clients() {
       const res = await fetch(`https://brasilapi.com.br/api/cnpj/v1/${cnpj}`)
       if (res.ok) {
         const data = await res.json()
-        const up = (v) => v ? removeAccents(v).toUpperCase() : ''
+        const up = (v) => v ? caixaDoPainel(v) : ''
         setFormData(prev => ({
           ...prev,
           nome: up(data.razao_social) || prev.nome,
@@ -1184,7 +1184,7 @@ export default function Clients() {
                       <label style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text-secondary)', display: 'block', marginBottom: 4 }}>Detalhe</label>
                       <textarea
                         value={motivoDetalhe}
-                        onChange={e => setMotivoDetalhe(removeAccents(e.target.value).toUpperCase())}
+                        onChange={e => setMotivoDetalhe(caixaDoPainel(e.target.value))}
                         placeholder="Descreva o motivo..."
                         rows={3}
                         style={{ width: '100%', borderRadius: 8, border: '1px solid var(--color-separator)', padding: 10, fontSize: 14, resize: 'vertical' }}

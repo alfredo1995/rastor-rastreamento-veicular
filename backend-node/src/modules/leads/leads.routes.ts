@@ -14,6 +14,7 @@ import { requireProfile } from '../../middleware/profile.js'
 import { success, errors } from '../../core/response.js'
 import { mesesAtras } from '../../core/dates.js'
 import { contem } from '../../core/busca.js'
+import { padronizarCaixa } from '../../core/caixa-do-cadastro.js'
 import { criarNaTransacao as criarClienteNaTransacao } from '../clients/clients.service.js'
 import { motivoDeDocumentoInvalido } from '../../core/documento.js'
 import { exigirUsuarioDoTenant, exigirIndicadorParceiroDoTenant } from '../../core/vinculos.js'
@@ -83,6 +84,28 @@ function responsavelDoLead(
   if (req.auth?.perfil === 'vendedor' && !informado) return req.auth.userId
   return informado
 }
+
+/** Os campos que a edicao do lead escreve. */
+export const CAMPOS_EDITAVEIS_DO_LEAD = [
+  'nome', 'cpf_cnpj', 'telefone', 'whatsapp', 'email', 'email_secundario',
+  'endereco', 'cidade', 'estado', 'cep',
+  'veiculo_modelo', 'veiculo_marca', 'veiculo_ano', 'veiculo_placa',
+  'plano', 'estagio', 'origem', 'observacao',
+] as const
+
+/**
+ * A caixa do funil — a mesma do cadastro de cliente, e nao por simetria:
+ * "Converter em Cliente" COPIA estes campos para `clients`. Lead gravado em
+ * caixa mista produz cliente em caixa mista, por uma porta que a tela de
+ * Clientes nao vigia.
+ *
+ * `estagio`, `origem` e `motivo_perda` ficam intocados: sao codigos que o
+ * codigo compara (`estagio === 'ganho'`), nao texto que alguem le.
+ */
+export const CAIXA_DO_LEAD = {
+  minusculas: ['email', 'email_secundario'],
+  intocadas: ['estagio', 'origem', 'motivo_perda', 'proxima_acao'],
+} as const
 
 const baseSchema = z.object({
   nome: z.string().min(1).max(255),
@@ -310,7 +333,7 @@ leadsRouter.get('/leads/:id', async (req, res, next) => {
 // ============================================================
 leadsRouter.post('/leads', async (req, res, next) => {
   try {
-    const input = baseSchema.parse(req.body)
+    const input = padronizarCaixa(baseSchema.parse(req.body), CAIXA_DO_LEAD)
     const tenantId = BigInt(tid(req))
     input.vendedor_id = responsavelDoLead(req, input.vendedor_id)
     // Lead aberto pelo vendedor e SEMPRE dele (26/09/2026): ele so ve os
@@ -403,12 +426,9 @@ leadsRouter.put('/leads/:id', async (req, res, next) => {
     })
     if (!exists) throw errors.notFound('Lead nao encontrado.')
 
-    const input = baseSchema.partial().parse(req.body ?? {})
+    const input = padronizarCaixa(baseSchema.partial().parse(req.body ?? {}), CAIXA_DO_LEAD)
     const data: Record<string, unknown> = { updated_at: new Date() }
-    for (const f of ['nome', 'cpf_cnpj', 'telefone', 'whatsapp', 'email', 'email_secundario',
-                     'endereco', 'cidade', 'estado', 'cep',
-                     'veiculo_modelo', 'veiculo_marca', 'veiculo_ano', 'veiculo_placa',
-                     'plano', 'estagio', 'origem', 'observacao'] as const) {
+    for (const f of CAMPOS_EDITAVEIS_DO_LEAD) {
       if (f in input) data[f] = input[f]
     }
     if ('veiculo_quantidade' in input && input.veiculo_quantidade !== undefined) data.veiculo_quantidade = Number(input.veiculo_quantidade)

@@ -1,5 +1,5 @@
 /**
- * Padroniza em CAIXA ALTA o que ja estava gravado no Cadastro da Empresa.
+ * Padroniza em CAIXA ALTA o que ja estava gravado: empresa, clientes e leads.
  *
  * A regra nova (28/09/2026) vale para o que se GRAVA: a tela digita em
  * maiusculas e o servidor normaliza ao salvar. Nada disso alcanca o que ja
@@ -25,6 +25,9 @@
  */
 import { prisma } from '../dist/config/database.js'
 import { CAMPOS, aplicarCaixaDoCampo } from '../dist/modules/empresa/empresa.catalogo.js'
+import { padronizarCaixa } from '../dist/core/caixa-do-cadastro.js'
+import { CAIXA_DO_CLIENTE, UPDATABLE_FIELDS } from '../dist/modules/clients/clients.service.js'
+import { CAIXA_DO_LEAD, CAMPOS_EDITAVEIS_DO_LEAD } from '../dist/modules/leads/leads.routes.js'
 
 const APLICAR = process.argv.includes('--aplicar')
 const ALTA = CAMPOS.filter((c) => c.caixa === 'alta')
@@ -98,8 +101,38 @@ async function main() {
     }
   }
 
+  // ── Clientes e leads
+  //
+  // Mesma regra, mesmas excecoes: as listas sao importadas de onde a gravacao
+  // as le (`CAIXA_DO_CLIENTE`, `CAIXA_DO_LEAD`), e nao repetidas aqui. Lista
+  // repetida e a que fica para tras quando um campo novo aparece.
+  for (const tabela of ['clients', 'client_leads']) {
+    const regra = tabela === 'clients' ? CAIXA_DO_CLIENTE : CAIXA_DO_LEAD
+    // So os campos que o CADASTRO escreve. Varrer a linha inteira alcancaria
+    // `referral_code` — o codigo do link publico de indicacao —, e em
+    // maiusculas o link do cliente para de abrir.
+    const campos = new Set(tabela === 'clients' ? UPDATABLE_FIELDS : CAMPOS_EDITAVEIS_DO_LEAD)
+    const linhas = await prisma[tabela].findMany()
+    for (const linha of linhas) {
+      const alvo = {}
+      for (const [chave, valor] of Object.entries(linha)) {
+        if (typeof valor === 'string' && campos.has(chave)) alvo[chave] = valor
+      }
+      const normalizado = padronizarCaixa({ ...alvo }, regra)
+      const mudou = {}
+      for (const [chave, valor] of Object.entries(normalizado)) {
+        if (valor === alvo[chave]) continue
+        mudou[chave] = valor
+        pendentes.push(mudanca(linha.tenant_id, `${tabela}#${linha.id}.${chave}`, alvo[chave], valor))
+      }
+      if (APLICAR && Object.keys(mudou).length) {
+        await prisma[tabela].update({ where: { id: linha.id }, data: mudou })
+      }
+    }
+  }
+
   if (!pendentes.length) {
-    console.log('Nada a padronizar: o cadastro de todas as empresas ja esta em caixa alta.')
+    console.log('Nada a padronizar: empresa, clientes e leads ja estao em caixa alta.')
     return
   }
 

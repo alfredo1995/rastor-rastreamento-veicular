@@ -24,6 +24,8 @@
  * em dois lugares — e disso o catalogo e o guarda: uma chave, um destino.
  */
 
+import { caixaAlta } from '../../core/caixa-do-cadastro.js'
+
 /** Onde o valor deste campo e gravado. */
 export type Destino = 'tenants' | 'tenant_settings' | 'parametros'
 
@@ -771,7 +773,7 @@ export function caixaDoCampo(campo: CampoDoCatalogo): CaixaDoTexto {
  */
 export function aplicarCaixaDoCampo(campo: CampoResolvido, valor: string): string {
   if (campo.caixa !== 'alta') return valor
-  return valor.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
+  return caixaAlta(valor)
 }
 
 /**

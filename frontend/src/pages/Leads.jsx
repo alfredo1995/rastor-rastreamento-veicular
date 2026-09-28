@@ -12,6 +12,7 @@ import { useState, useEffect, useCallback } from 'react'
 import api from '../services/api'
 import { useAuth } from '../contexts/AuthContext'
 import PageHeader from '../components/PageHeader'
+import { caixaDoPainel } from '../utils/formatting'
 import T from '../components/Term'
 
 const ESTAGIOS = [
@@ -104,6 +105,24 @@ export default function Leads() {
   const [error, setError] = useState('')
   const [editing, setEditing] = useState(null)
   const [form, setForm] = useState({})
+
+  /**
+   * Um campo do lead, ja no formato em que o painel grava.
+   *
+   * O funil e a PORTA DE ENTRADA do cadastro: "Converter em Cliente" copia
+   * estes campos para `clients`, e a tela de Clientes grava em maiusculas sem
+   * acento desde sempre. Sem esta funcao, o mesmo cliente nascia "Joao Silva"
+   * quando vinha do funil e "JOAO SILVA" quando era cadastrado a mao — duas
+   * grafias do mesmo nome, e a busca nao junta as duas.
+   *
+   * O e-mail vai para MINUSCULAS, e nao fica como veio: e endereco de envio,
+   * e "Joao@Empresa.com" e "joao@empresa.com" sao o mesmo destinatario que
+   * conta como dois na hora de conferir duplicado.
+   */
+  function mudar(chave, valor) {
+    const soMinuscula = chave === 'email'
+    setForm((f) => ({ ...f, [chave]: soMinuscula ? String(valor).toLowerCase() : caixaDoPainel(valor) }))
+  }
   const [saving, setSaving] = useState(false)
   const [showLost, setShowLost] = useState(null)
   const [perdaForm, setPerdaForm] = useState({ motivo_perda: '', motivo_detalhe: '' })
@@ -427,17 +446,17 @@ export default function Leads() {
               )}
 
               <div className="ios-list">
-                <div className="ios-form-row"><label>Nome *</label><input value={form.nome || ''} onChange={(e) => setForm({ ...form, nome: e.target.value })} /></div>
+                <div className="ios-form-row"><label>Nome *</label><input value={form.nome || ''} onChange={(e) => mudar('nome', e.target.value)} /></div>
                 <div className="ios-form-row"><label>CPF/CNPJ</label><input value={form.cpf_cnpj || ''} onChange={(e) => setForm({ ...form, cpf_cnpj: e.target.value })} /></div>
                 <div className="ios-form-row"><label>Telefone</label><input value={form.telefone || ''} onChange={(e) => setForm({ ...form, telefone: e.target.value })} /></div>
                 <div className="ios-form-row"><label>WhatsApp</label><input value={form.whatsapp || ''} onChange={(e) => setForm({ ...form, whatsapp: e.target.value })} /></div>
-                <div className="ios-form-row"><label>Email</label><input type="email" value={form.email || ''} onChange={(e) => setForm({ ...form, email: e.target.value })} /></div>
-                <div className="ios-form-row"><label>Cidade</label><input value={form.cidade || ''} onChange={(e) => setForm({ ...form, cidade: e.target.value })} /></div>
-                <div className="ios-form-row"><label>UF</label><input maxLength={2} value={form.estado || ''} onChange={(e) => setForm({ ...form, estado: e.target.value.toUpperCase() })} /></div>
-                <div className="ios-form-row"><label>Veículo Marca</label><input value={form.veiculo_marca || ''} onChange={(e) => setForm({ ...form, veiculo_marca: e.target.value })} /></div>
-                <div className="ios-form-row"><label>Veículo Modelo</label><input value={form.veiculo_modelo || ''} onChange={(e) => setForm({ ...form, veiculo_modelo: e.target.value })} /></div>
+                <div className="ios-form-row"><label>Email</label><input type="email" value={form.email || ''} onChange={(e) => mudar('email', e.target.value)} /></div>
+                <div className="ios-form-row"><label>Cidade</label><input value={form.cidade || ''} onChange={(e) => mudar('cidade', e.target.value)} /></div>
+                <div className="ios-form-row"><label>UF</label><input maxLength={2} value={form.estado || ''} onChange={(e) => mudar('estado', e.target.value)} /></div>
+                <div className="ios-form-row"><label>Veículo Marca</label><input value={form.veiculo_marca || ''} onChange={(e) => mudar('veiculo_marca', e.target.value)} /></div>
+                <div className="ios-form-row"><label>Veículo Modelo</label><input value={form.veiculo_modelo || ''} onChange={(e) => mudar('veiculo_modelo', e.target.value)} /></div>
                 <div className="ios-form-row"><label>Quantidade</label><input type="number" min={1} value={form.veiculo_quantidade || 1} onChange={(e) => setForm({ ...form, veiculo_quantidade: e.target.value })} /></div>
-                <div className="ios-form-row"><label>Plano</label><input value={form.plano || ''} onChange={(e) => setForm({ ...form, plano: e.target.value })} /></div>
+                <div className="ios-form-row"><label>Plano</label><input value={form.plano || ''} onChange={(e) => mudar('plano', e.target.value)} /></div>
                 <div className="ios-form-row"><label>Valor Estimado (R$)</label><input type="number" step="0.01" value={form.valor_estimado || 0} onChange={(e) => setForm({ ...form, valor_estimado: e.target.value })} /></div>
                 <div className="ios-form-row">
                   <label>Origem</label>
@@ -476,7 +495,7 @@ export default function Leads() {
                   </div>
                 </div>
                 <div className="ios-form-row"><label>Próxima Ação</label><input type="datetime-local" value={form.proxima_acao || ''} onChange={(e) => setForm({ ...form, proxima_acao: e.target.value })} /></div>
-                <div className="ios-form-row"><label>Observação</label><textarea rows={3} value={form.observacao || ''} onChange={(e) => setForm({ ...form, observacao: e.target.value })} /></div>
+                <div className="ios-form-row"><label>Observação</label><textarea rows={3} value={form.observacao || ''} onChange={(e) => mudar('observacao', e.target.value)} /></div>
               </div>
 
               {editing.id && (

@@ -41,6 +41,32 @@ export function removeAccents(str) {
   return String(str).normalize('NFD').replace(/[\u0300-\u036f]/g, '')
 }
 
+/**
+ * A CAIXA DO PAINEL — texto de cadastro em maiusculas, sem acento.
+ *
+ * Existe para o catalogo nao ganhar "Suntech", "SUNTECH" e "suntech" como tres
+ * coisas diferentes (foi assim que o parque chegou a 22 grafias de modelo), e
+ * para "SAO PAULO" e "São Paulo" serem a mesma cidade na busca e no
+ * agrupamento.
+ *
+ * Esta funcao e o UNICO lugar onde a regra mora. Ate 28/09/2026 ela estava
+ * copiada em cinco: `aplicarCaixa` do CrudPage, `handleField` de Clientes, o
+ * `up` de Empresas, o `up` de Montar Veiculo e o `comoOPainelGrava` da busca
+ * de CEP — e cada copia tinha a sua propria lista de excecoes, o que e
+ * exatamente como a mesma cidade acabava gravada de dois jeitos conforme a
+ * tela por onde foi cadastrada.
+ *
+ * ─── O QUE NAO PASSA POR AQUI ──────────────────────────────────────
+ * Campo cujo conteudo o COMPUTADOR le, e em que a caixa muda o significado:
+ * e-mail, senha, URL, dominio, APN, protocolo, token, fuso horario e chave
+ * PIX aleatoria. Maiuscula neles nao padroniza nada — quebra. Quem chama
+ * declara a excecao (`lowercase`, `caixa: 'baixa'`, `caixa: 'livre'` do
+ * catalogo da empresa); ela nunca e deduzida do tipo do dado.
+ */
+export function caixaDoPainel(valor) {
+  return removeAccents(valor).toUpperCase()
+}
+
 export function formatCpfCnpj(val) {
   const digits = String(val || '').replace(/\D/g, '').slice(0, 14)
   if (digits.length <= 11) {

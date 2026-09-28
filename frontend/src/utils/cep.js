@@ -20,12 +20,12 @@
  * salvamento porque um servico de terceiro nao respondeu trocaria uma
  * conveniencia por um bloqueio.
  */
-import { removeAccents } from './formatting'
+import { caixaDoPainel } from './formatting'
 
 const SO_DIGITOS = /\D/g
 
 /** Como o painel grava texto de endereco: sem acento e em caixa alta. */
-const comoOPainelGrava = (v) => (v ? removeAccents(v).toUpperCase() : '')
+const comoOPainelGrava = (v) => (v ? caixaDoPainel(v) : '')
 
 /**
  * Os digitos do CEP, no maximo 8.

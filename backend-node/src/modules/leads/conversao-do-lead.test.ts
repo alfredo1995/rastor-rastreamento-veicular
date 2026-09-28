@@ -145,6 +145,36 @@ describe('conversao de lead em cliente', () => {
   })
 
   /**
+   * O LEAD E A PORTA DOS FUNDOS DO CADASTRO.
+   *
+   * Este lead e criado direto na tabela, de proposito: e assim que ele nasce
+   * quando vem do formulario do SITE, que nao passa pela tela do painel e
+   * grava o que a pessoa digitou. Ate 28/09/2026 a conversao copiava isso
+   * para `clients` como estava, e o mesmo cliente ficava "Maria de Fátima"
+   * vindo do funil e "MARIA DE FATIMA" cadastrado a mao — duas grafias que a
+   * busca nao junta.
+   *
+   * A padronizacao e do servidor (`clients.service`), e por isso alcanca
+   * tambem esta porta.
+   */
+  it('lead em caixa mista vira cliente em caixa alta', async () => {
+    const sufixo = String(Date.now()).slice(-9)
+    const leadId = await criarLead({
+      nome: `${MARCA} Maria de Fátima ${sufixo}`,
+      cidade: 'São Paulo',
+      email: `Maria.${sufixo}@Provedor.COM`,
+    })
+    await converter(leadId)
+
+    const lead = await prisma.client_leads.findUniqueOrThrow({ where: { id: leadId } })
+    const cliente = await prisma.clients.findUniqueOrThrow({ where: { id: lead.client_id! } })
+
+    expect(cliente.nome).toBe(`${MARCA} MARIA DE FATIMA ${sufixo}`)
+    expect(cliente.cidade).toBe('SAO PAULO')
+    expect(cliente.email).toBe(`maria.${sufixo}@provedor.com`)
+  })
+
+  /**
    * A guarda de "ja convertido" existe e depende do `client_id` do lead. Com
    * as duas escritas soltas, ela era exatamente o que se perdia quando a
    * segunda falhava.
