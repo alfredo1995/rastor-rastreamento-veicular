@@ -67,6 +67,22 @@ Atualizado em: 28/09/2026
   Regime Tributario (NFS-e), Chave PIX/Tipo/Beneficiario (recebimento).
   Os 2 rastreadores dela existem NA PLATAFORMA e reportam; nunca foram
   trazidos para o RASTOR.
+- **Reconferido as 18h de 28/09, ja com ela USANDO o painel** (logins o dia
+  todo, `PUT /empresa` as 17:55 e tres planos criados as 18:02-18:11: PLANO
+  DRIVE 59,90 / LEVES 79,90 / UTILITARIOS 119,90, 12 meses, com modelo de
+  contrato). O que mudou desde a medicao da manha: planos 0 -> 3. O resto
+  segue zerado, e a lacuna que manda e **o cadastro nunca ter sido puxado**:
+  a tela de Sincronizacao mostra "Ultimo cadastro sincronizado: Nunca", e a
+  plataforma dela tem esperando 2 clientes (WANDERLEY JOSE PEREIRA, LUIZ ANDRE
+  JAQUES COELHO), 2 veiculos (EYG-4C33 GM Captiva 2012, FJZ-8223 VW Jetta
+  2013), 2 rastreadores J16 4G, 2 chips CHIPMAX e 2 geocercas. Um clique em
+  "Sincronizar Agora" traz tudo — e ninguem clicou.
+  **A lacuna que morde depois:** sem gateway e sem chave PIX, a fatura nasce
+  sem meio de pagamento, e a regua nao a cobra — `temComoPagar` faz o worker
+  PULAR a fatura inteira (guarda de 31/08). Entao "regua ligada" nao significa
+  nada aqui: ela vai passar batido em silencio. Na plataforma, os dois
+  clientes dela estao marcados `tipocobranca: Assas` e `datavencimento: 20`.
+  Dominio, certificado (valido ate 23/12) e marca pelo Host: conferidos, OK.
 
 - **O logo sumia da tela de login depois do logout** (`4fc983c`, so nginx —
   nada do frontend mudou, entao nao houve build). O logo mora na RAIZ de
