@@ -2,9 +2,15 @@
 
 > Documento de ENTREGA para a empresa cliente: o que ELA faz no painel do
 > Asaas para o RASTOR emitir as cobrancas dela e dar baixa sozinho.
-> Versao ilustrada (link para enviar, com print de cada tela):
+> Versao ilustrada (link para enviar, com uma tela desenhada por passo):
 > https://claude.ai/code/artifact/1b5a81b7-00f6-40b9-844a-ccdab5c788e0
 > PDF para WhatsApp: `RASTOR - Como gerar a chave de API do Asaas.pdf`.
+>
+> **O que o cliente recebe e SO o passo a passo** (decisao do dono em
+> 28/09/2026): as cinco telas, e nada mais. O resto deste arquivo — os dois
+> valores, o que ele nos envia, como saber que deu certo — e a nossa colinha
+> ao receber a credencial, e nao foi para o PDF. As ilustracoes sao desenho
+> com dado ficticio; trocar por print real do painel quando houver um.
 >
 > **Os tres campos sao os declarados em `services/billing/registro.ts`**
 > (gateway `asaas`), e nao uma lista escrita a mao: campo que nao esta la nao
