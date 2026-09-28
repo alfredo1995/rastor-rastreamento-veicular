@@ -12,11 +12,25 @@
  *
  * "Alterar" inclui "Ver": marcar Alterar marca Ver, e desmarcar Ver desmarca
  * Alterar. Alterar sem ver seria um botão de salvar numa tela que não abre.
+ *
+ * ─── Conta de administrador também abre o quadro (28/09/2026) ─────────
+ *
+ * Até então clicar no "P" de um administrador mostrava só um parágrafo e o
+ * botão Cancelar — quadro nenhum —, e isso lia como tela quebrada. Agora
+ * abre igual às outras: o admin nasce com tudo marcado e pode ser ajustado.
+ *
+ * O que impedia trancar a empresa para fora não era esconder o quadro, e sim
+ * as telas administrativas estarem FORA do catálogo: Usuários não é uma
+ * caixinha, não sai de ninguém, e é por ela que se desfaz qualquer excesso.
  */
 import { useEffect, useMemo, useState } from 'react'
 import api from '../services/api'
 
 const NOME_DO_PERFIL = {
+  // `admin` entra só para o rótulo "padrão do perfil Administrador". O select
+  // "Aplicar um perfil…" vem de `catalogo.padroes`, que não o traz — aplicar
+  // "tudo" já é o botão Acesso total.
+  admin: 'Administrador',
   financeiro: 'Financeiro', supervisor: 'Supervisor', vendedor: 'Vendedor',
   instalador: 'Técnico instalador', suporte: 'Suporte',
 }
@@ -124,14 +138,15 @@ export default function PermissoesDoUsuario({ usuario, onFechar }) {
         <div className="ios-modal-body" style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
           {erro && <div className="ios-alert ios-alert-error" style={{ marginBottom: 12 }}>{erro}</div>}
           {ehAdmin && (
-            <p style={{ fontSize: 14 }}>
-              Administrador vê e altera tudo, sempre. Permissão de administrador não se edita: tirar a
-              tela de Usuários do único administrador trancaria a empresa para fora dela mesma.
-            </p>
+            <div className="ios-alert" style={{ marginBottom: 12 }}>
+              Conta de <strong>administrador</strong>: nasce com tudo marcado. Desmarcar aqui restringe
+              de verdade — a API obedece. A tela de <strong>Usuários</strong> não está no quadro e nunca
+              sai, então esta porta continua aberta para desfazer.
+            </div>
           )}
           {!catalogo && !erro && <p style={{ color: 'var(--color-text-secondary)' }}>Carregando…</p>}
 
-          {catalogo && !ehAdmin && (
+          {catalogo && (
             <>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 12 }}>
                 <select defaultValue="" onChange={(e) => { aplicarPerfil(e.target.value); e.target.value = '' }} className="ios-input" style={{ width: 'auto' }}>
@@ -192,13 +207,13 @@ export default function PermissoesDoUsuario({ usuario, onFechar }) {
           )}
         </div>
         <div className="ios-modal-body" style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap', paddingTop: 12, borderTop: '1px solid var(--color-separator)', flexShrink: 0 }}>
-          {!ehAdmin && personalizado && (
+          {personalizado && (
             <button type="button" className="ios-btn" disabled={salvando} onClick={() => salvar(true)} style={{ marginRight: 'auto' }}>
               Voltar ao padrão do perfil
             </button>
           )}
           <button type="button" className="ios-btn" disabled={salvando} onClick={() => onFechar()}>Cancelar</button>
-          {!ehAdmin && catalogo && (
+          {catalogo && (
             <button type="button" className="ios-btn ios-btn-primary" disabled={salvando} onClick={() => salvar(false)}>
               {salvando ? 'Salvando…' : 'Salvar'}
             </button>

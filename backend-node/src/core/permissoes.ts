@@ -11,8 +11,15 @@
  *
  * ─── As tres regras, na ordem em que valem ────────────────────────────
  *
- *   1. ADMIN ve tudo, sempre. Permissao de admin nao se edita: tirar a tela de
- *      Usuarios do unico admin tranca a empresa para fora dela mesma.
+ *   1. ADMIN nasce vendo e alterando tudo — e, desde 28/09/2026, tambem pode
+ *      ser ajustado tela a tela, como qualquer outro (pedido do dono: "todas
+ *      as contas de administrador tem que ter acesso ao quadro de permissoes").
+ *      Ate entao a conta admin nem abria o quadro, e a razao era boa: tirar a
+ *      tela de Usuarios do unico admin tranca a empresa para fora dela mesma.
+ *      Essa trava nao foi removida, mudou de lugar — ela agora e a REGRA 2:
+ *      Usuarios esta fora do catalogo, nenhuma caixinha o alcanca, e por isso
+ *      um administrador que se restringiu demais sempre consegue voltar e
+ *      desfazer. E o que torna a regra 1 segura sem precisar de excecao.
  *   2. Tela FORA do catalogo (Usuarios, Configuracoes, Integracoes, Empresa,
  *      Automacoes, Auditoria, Privacidade, Sincronizacao...) segue o perfil,
  *      como antes. E o "sem poder administrativo": nenhuma caixinha libera.
@@ -71,7 +78,7 @@ export function lerPermissoes(bruto: string | null | undefined): MapaDePermissoe
 export function permissoesEfetivas(perfil: string, salvas: MapaDePermissoes | null): Record<ChaveDaTela, Nivel> {
   const saida = {} as Record<ChaveDaTela, Nivel>
   for (const tela of TELAS) {
-    saida[tela.chave] = perfil === 'admin' ? 'alterar' : (salvas?.[tela.chave] ?? padraoDoPerfil(tela, perfil))
+    saida[tela.chave] = salvas?.[tela.chave] ?? padraoDoPerfil(tela, perfil)
   }
   return saida
 }
@@ -131,7 +138,22 @@ interface ContaDaSessao {
  * decidindo em `requireProfile`, exatamente como antes de 26/09/2026.
  */
 export function recusadoPelaPermissao(req: Request, conta: ContaDaSessao): boolean {
-  if (conta.perfil === 'admin' || conta.perfil === 'super_admin') return false
+  // O super_admin e da PLATAFORMA, e nao de uma empresa: ele nao aparece na
+  // tela de Usuarios do tenant e ninguem marca caixinha para ele.
+  //
+  // O admin SAIU desta linha em 28/09/2026. Antes ele tinha passe livre e o
+  // quadro de permissoes nem abria para contas administrativas; o dono pediu
+  // que abrisse. Sem tirar o passe aqui, o quadro viraria enfeite: marcaria,
+  // salvaria, e a API continuaria aceitando tudo — pior do que nao ter,
+  // porque a tela PROMETERIA uma restricao que nao existe.
+  //
+  // A trava que motivava o passe livre continua de pe, so que por outro
+  // caminho: Usuarios, Configuracoes, Integracoes, Empresa, Automacoes,
+  // Auditoria e Privacidade estao FORA do catalogo (regra 2), entao
+  // `telaDoCaminho` devolve null para elas e o `return false` logo abaixo as
+  // deixa passar. Nenhuma caixinha alcanca a tela de Usuarios — e por isso um
+  // administrador que se restringiu demais sempre consegue voltar e desfazer.
+  if (conta.perfil === 'super_admin') return false
   if (!conta.permissoes) return false
   const tela = telaDoCaminho(caminhoDaApi(req))
   if (!tela) return false

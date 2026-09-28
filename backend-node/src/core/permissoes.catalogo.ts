@@ -133,6 +133,15 @@ export const CHAVES_DAS_TELAS: ChaveDaTela[] = TELAS.map((t) => t.chave)
 export const PERFIS_DE_EMPRESA: PerfilDeEmpresa[] = ['financeiro', 'supervisor', 'vendedor', 'instalador', 'suporte']
 
 export function padraoDoPerfil(tela: TelaDoCatalogo, perfil: string): Nivel {
+  // ADMIN NASCE COM TUDO — e isso precisa ser dito aqui, em voz alta.
+  //
+  // `tela.padrao` so lista os perfis de empresa, entao `admin` cairia no
+  // `?? 'nenhum'` abaixo e um administrador sem nada salvo perderia o sistema
+  // inteiro. Ate 28/09/2026 isso nao aparecia porque `permissoesEfetivas`
+  // devolvia 'alterar' para admin ANTES de chegar aqui; com o quadro de
+  // permissoes passando a valer tambem para ele (pedido do dono em 28/09), o
+  // padrao teve de existir de verdade.
+  if (perfil === 'admin') return 'alterar'
   return tela.padrao[perfil as PerfilDeEmpresa] ?? 'nenhum'
 }
 

@@ -58,8 +58,13 @@ const permissoesSchema = z.object({
 usersRouter.put('/users/:id/permissoes', async (req, res, next) => {
   try {
     const u = await findOrFail(Number(req.params.id), tid(req))
-    // Administrador ve tudo, sempre: ver a regra 1 em `core/permissoes.ts`.
-    if (u.perfil === 'admin') throw errors.unprocessable('Administrador tem acesso total; as permissoes dele nao se editam.')
+    // Conta de ADMINISTRADOR tambem se ajusta aqui, desde 28/09/2026 (regra 1
+    // em `core/permissoes.ts`). Ate entao esta linha respondia 422 e a tela
+    // nem oferecia o quadro. O que impedia trancar a empresa para fora nao
+    // era este 422 e sim a regra 2: Usuarios esta fora do catalogo, entao a
+    // porta de volta nao e alcancavel por caixinha nenhuma — nem o zod
+    // `permissoesSchema` aceita a chave, porque ela nao existe em
+    // CHAVES_DAS_TELAS.
     const { permissoes } = permissoesSchema.parse(req.body ?? {})
     await prisma.users.update({
       where: { id: BigInt(u.id) },

@@ -88,10 +88,38 @@ describe('conta COM permissoes salvas', () => {
 })
 
 describe('admin', () => {
-  it('ve e altera tudo, e permissao salva nao o restringe', () => {
-    const admin = { perfil: 'admin', permissoes: lerPermissoes(JSON.stringify({ clientes: 'nenhum' })) }
-    expect(recusadoPelaPermissao(req('DELETE', '/clients/1'), admin)).toBe(false)
+  it('sem nada salvo, ve e altera TUDO', () => {
     expect(Object.values(permissoesEfetivas('admin', null)).every((n) => n === 'alterar')).toBe(true)
+  })
+
+  // Mudou em 28/09/2026: antes o admin tinha passe livre e a permissao salva
+  // nao o restringia. O dono pediu o quadro para contas administrativas, e
+  // quadro que nao restringe e enfeite — a tela prometeria o que a API nao faz.
+  it('permissao salva RESTRINGE o admin, como qualquer outro', () => {
+    const admin = { perfil: 'admin', permissoes: lerPermissoes(JSON.stringify({ clientes: 'nenhum' })) }
+    expect(recusadoPelaPermissao(req('DELETE', '/clients/1'), admin)).toBe(true)
+    expect(recusadoPelaPermissao(req('GET', '/clients'), admin)).toBe(true)
+  })
+
+  it('tela ausente do salvo continua liberada: o padrao do admin e "alterar"', () => {
+    const admin = { perfil: 'admin', permissoes: lerPermissoes(JSON.stringify({ clientes: 'nenhum' })) }
+    expect(recusadoPelaPermissao(req('POST', '/invoices'), admin)).toBe(false)
+  })
+
+  // A TRAVA QUE IMPORTA, e a razao de o passe livre ter podido sair: nenhuma
+  // caixinha alcanca a tela de Usuarios, entao um admin que se restringiu
+  // demais sempre volta aqui e desfaz. Sem isto, a empresa se tranca para fora.
+  it('admin restringido ao maximo AINDA abre a tela de Usuarios', () => {
+    const tudoNenhum = Object.fromEntries(TELAS.map((t) => [t.chave, 'nenhum']))
+    const admin = { perfil: 'admin', permissoes: lerPermissoes(JSON.stringify(tudoNenhum)) }
+    expect(recusadoPelaPermissao(req('GET', '/users'), admin)).toBe(false)
+    expect(recusadoPelaPermissao(req('PUT', '/users/9/permissoes'), admin)).toBe(false)
+    expect(recusadoPelaPermissao(req('GET', '/settings'), admin)).toBe(false)
+  })
+
+  it('super_admin segue fora da conta: caixinha nao o alcanca', () => {
+    const sa = { perfil: 'super_admin', permissoes: lerPermissoes(JSON.stringify({ clientes: 'nenhum' })) }
+    expect(recusadoPelaPermissao(req('GET', '/clients'), sa)).toBe(false)
   })
 })
 
