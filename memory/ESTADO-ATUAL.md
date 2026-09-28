@@ -9,6 +9,20 @@ Atualizado em: 28/09/2026
 
 ## O que mudou em 28/09
 
+- **Sincronizar NAO ativa; o gestor ativa placas** (`51e3773`, NO AR). A regra:
+  montar/sincronizar deixa `ativado_em` NULO — cobranca so comeca na ATIVACAO,
+  que agora e ato de gestao tambem para placas do sync, nao so pela conclusao de
+  OS. Rota `POST /vehicle-assembly/ativar` (admin/supervisor, sem comissao,
+  idempotente, futuro recusado, auditada) + selecao/data na tela Montar Veiculo.
+  Comentario + teste-guarda (`estoque-nao-mente.test`) travam a invariante.
+  Motivo: a **DRIVE (65) foi ativada por SQL na mao (28/09)** e ia faturar 2
+  placas sem ninguem decidir — **neutralizada** (`ativado_em` das montagens
+  10 e 11 -> NULL; backup `rastor-pg-20260928-165503`). Complementa o
+  `feat(os)` do Alfredo (que mostra "desde quando paga" na conclusao).
+- **Default de `DB_PROVIDER` -> `postgres`** (`0d5d64b`, env.ts + docker-compose)
+  — fecha o alcapao do "deploy perdeu os acessos": um `.env` sem a linha subia no
+  MariaDB legado em silencio. Nao muda producao (o `.env` vivo ja tem postgres).
+  Investigado por forense nos `.env.bak` (deploy NAO rotaciona segredo/senha).
 - **O Cadastro da Empresa passou a gravar em CAIXA ALTA** (commit `9d7d76c`, no
   ar). Era o unico cadastro fora do padrao do painel: a aba de Endereco da
   DRIVE mostrava "JARDIM ORIENTAL" ao lado de "Rua dos Jequitibas" e
