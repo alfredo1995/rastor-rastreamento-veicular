@@ -9,6 +9,29 @@ Atualizado em: 28/09/2026
 
 ## O que mudou em 28/09
 
+- **O teste de transmissao passou a perguntar DE ONDE** (`687200b`,
+  `modules/service-orders/local-da-instalacao.ts`). "Transmitindo" nao
+  distingue o aparelho instalado de qualquer outro aparelho ligado: IMEI
+  trocado na montagem aponta para o rastreador de outro carro — ou o da
+  prateleira do escritorio —, que responde verde e encerra a instalacao. Agora
+  a posicao reportada e comparada com o lugar do atendimento (coordenada da
+  assinatura, senao a da foto), com tolerancia de 1 km somada as duas
+  imprecisoes declaradas. Tres coisas que nao sao obvias:
+  1. **A referencia e a evidencia GRAVADA, nao o GPS de quem aperta o botao.**
+     A mesma tela abre no navegador do escritorio, e um supervisor
+     reconferindo no dia seguinte acusaria aparelho trocado numa instalacao
+     perfeita — alarme falso que ensina a ignorar o aviso.
+  2. **`confere` e `true | false | null`**, como `transmitindo`: ordem sem foto
+     e sem assinatura responde `sem_referencia`, nunca reprovacao.
+  3. **Quatro colunas novas** em `service_orders` — inclusive a COORDENADA de
+     onde o aparelho reportou, porque "12 km" nao diz se ele estava no
+     escritorio da empresa, que e o que se procura ao investigar depois.
+  **Falta o deploy** (delta `2026-09-28-transmitindo-de-onde-*.sql` +
+  `public/` rebuildado): a pasta tinha trabalho de outra sessao sem commit no
+  frontend, e buildar publicaria codigo alheio pela metade.
+  Ensaio repetivel: `scripts/plataforma-de-mentira.mjs` +
+  `scripts/ensaio-do-teste-de-transmissao.mjs` (conjunto ficticio montado; so
+  rodam em banco marcado descartavel e empresa sandbox).
 - **A empresa 66 (TESTE GERAL) ganhou PASSADO** (`2f5b1c5`, so script — nada da
   aplicacao mudou, entao nao houve deploy). Cadastro nao enche cinco telas que
   dependem de coisas TEREM ACONTECIDO: Indicadores, Minhas Comissoes, Fluxo de
