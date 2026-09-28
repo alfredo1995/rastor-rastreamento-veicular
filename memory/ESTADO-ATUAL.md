@@ -83,6 +83,26 @@ Atualizado em: 28/09/2026
   nada aqui: ela vai passar batido em silencio. Na plataforma, os dois
   clientes dela estao marcados `tipocobranca: Assas` e `datavencimento: 20`.
   Dominio, certificado (valido ate 23/12) e marca pelo Host: conferidos, OK.
+- **O cadastro da 65 FOI sincronizado** em 28/09 as 19:02 UTC, a pedido do dono
+  (`POST /sync/execute`, 200, na trilha de auditoria; backup antes:
+  `rastor-pg-20260928-155948.sql.gz`). Entraram 2 clientes, 2 veiculos
+  (EYG4C33 CHEVROLET CAPTIVA SPORT 2.4 2012, FJZ8223 VOLKSWAGEN JETTA 2.0T
+  2013), 2 rastreadores, 2 chips, 2 modelos, 2 montagens, 2 geocercas e 2
+  posicoes. As montagens nasceram `ativo` com `ativado_em` VAZIO — entao nao
+  faturam e nao entram no MRR ate a ativacao ([[mrr-le-o-plano-da-placa]]), e
+  as duas placas estao "sem plano" apesar dos tres planos criados.
+  **Dois achados do caminho, que valem para a proxima empresa:**
+  (1) o botao "Sincronizar Agora" chama `confirm()` nativo (`Sync.jsx`
+  `handleSync`) — dialogo do navegador TRAVA a automacao do Chrome, entao o
+  clique nao chega a disparar nada e a tela fica igual, sem erro. Quem
+  automatizar a tela precisa ir pela API;
+  (2) o sync NAO passa pela regra de caixa alta: gravou cidade `São Paulo` em
+  `clients`, enquanto o cadastro pela tela gravaria `SAO PAULO`. E coerente com
+  "a plataforma e a fonte da verdade", mas produz duas grafias da mesma cidade
+  no mesmo painel — e o filtro nao junta as duas.
+- **A senha da 65 no cofre nao vale mais**: o cliente trocou a dele. Medido em
+  28/09 — `POST /auth/login` responde "Credenciais invalidas". O que salvou a
+  operacao foi a sessao ja aberta no navegador. `memory/senhas.md` atualizado.
 
 - **O logo sumia da tela de login depois do logout** (`4fc983c`, so nginx —
   nada do frontend mudou, entao nao houve build). O logo mora na RAIZ de
