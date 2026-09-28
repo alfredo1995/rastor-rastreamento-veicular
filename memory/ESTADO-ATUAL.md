@@ -26,9 +26,13 @@ Atualizado em: 28/09/2026
   3. **Quatro colunas novas** em `service_orders` — inclusive a COORDENADA de
      onde o aparelho reportou, porque "12 km" nao diz se ele estava no
      escritorio da empresa, que e o que se procura ao investigar depois.
-  **Falta o deploy** (delta `2026-09-28-transmitindo-de-onde-*.sql` +
-  `public/` rebuildado): a pasta tinha trabalho de outra sessao sem commit no
-  frontend, e buildar publicaria codigo alheio pela metade.
+  **NO AR desde 28/09 as 09:50** (`e31ab56`; producao estava no `407fa3b` de
+  26/09, entao subiu junto o fix de fluxo de caixa e o script da 66). O delta
+  aplicou em producao e as quatro colunas existem. O build do frontend saiu do
+  codigo COMMITADO — os dois arquivos que a outra sessao tinha em andamento
+  (`Sidebar.jsx`, `AuthContext.jsx`) foram ao stash durante o `npm run build` e
+  voltaram depois; sem isso o bundle levaria refatoracao pela metade para
+  producao, sem erro nenhum.
   Ensaio repetivel: `scripts/plataforma-de-mentira.mjs` +
   `scripts/ensaio-do-teste-de-transmissao.mjs` (conjunto ficticio montado; so
   rodam em banco marcado descartavel e empresa sandbox).
