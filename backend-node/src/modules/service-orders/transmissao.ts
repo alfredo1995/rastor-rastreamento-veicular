@@ -33,6 +33,12 @@
  *   posicao_antiga   reportou, mas ha muito tempo
  *   transmitindo     reportou agora
  *
+ * Desde 28/09/2026 ha uma SEGUNDA pergunta junto, em
+ * `local-da-instalacao.ts`: "transmitindo DE ONDE?". Um aparelho pode falar
+ * perfeitamente e ser o aparelho errado — IMEI trocado na montagem aponta para
+ * um rastreador de outro carro, que tambem responde verde aqui. A comparacao
+ * com o local onde o tecnico prestou o servico sai em `local`.
+ *
  * `transmitindo` e `boolean | null` pela mesma razao que
  * `last_positions.ignicao` e tres-valorado (ver `sync.posicao.ts`): escrever
  * `false` a partir de silencio e afirmar um defeito que ninguem mediu.
@@ -52,6 +58,12 @@
 import { prisma } from '../../config/database.js'
 import { TraccarClientFactory } from '../../services/tracking/traccar-client-factory.js'
 import { utcIso8601 } from '../../services/http-client.js'
+import { distanciaEmTexto } from '../../core/distancia.js'
+import {
+  conferirLocalDaInstalacao,
+  localNaoMedido,
+  type ResultadoDoLocal,
+} from './local-da-instalacao.js'
 
 export const TRANSMISSAO = {
   /** Reportou dentro da janela. E o unico verde. */
@@ -105,6 +117,17 @@ export interface ResultadoDaTransmissao {
   imei: string | null
   /** O id do aparelho NA PLATAFORMA (`vehicles.id_traccar`). */
   id_na_plataforma: string | null
+  /**
+   * "Transmitindo DE ONDE?" — a posicao reportada bate com o local onde o
+   * tecnico prestou o servico?
+   *
+   * Vive separado de `status` de proposito: um aparelho pode estar falando
+   * perfeitamente e ser o aparelho ERRADO, e nesse caso este arquivo diz
+   * `transmitindo` e `local.status === 'divergente'` ao mesmo tempo. Juntar as
+   * duas respostas num campo so perderia exatamente a unica pista que existe
+   * para IMEI trocado na montagem. Ver `local-da-instalacao.ts`.
+   */
+  local: ResultadoDoLocal
 }
 
 function resultado(
@@ -123,6 +146,9 @@ function resultado(
     placa: null,
     imei: null,
     id_na_plataforma: null,
+    // Sem posicao nao ha o que comparar, e este e o default de TODOS os
+    // estados que param antes de existir posicao.
+    local: localNaoMedido(),
     ...extra,
   }
 }
@@ -269,19 +295,35 @@ export async function medirTransmissao(
   const minutos = minutosDesde(ultima.quando, agora)
   const vivo = minutos <= JANELA_DE_VIDA_MIN
 
+  // A segunda pergunta, e a que pega o erro que o verde nao pega: a posicao
+  // chegou de perto do lugar onde o servico foi prestado? Roda tambem quando a
+  // posicao e ANTIGA — aparelho da prateleira do escritorio costuma reportar
+  // devagar, e o local dele e justamente a prova de que nao e este o aparelho.
+  const local = await conferirLocalDaInstalacao(
+    { id: ordem.id, tenant_id: ordem.tenant_id }, ultima.bruta
+  )
+
   return resultado(
     vivo ? TRANSMISSAO.TRANSMITINDO : TRANSMISSAO.POSICAO_ANTIGA,
     vivo,
-    vivo
+    (vivo
       ? `Transmitindo. Ultima posicao ${idadeEmTexto(minutos)}.`
       : `Ultima posicao ${idadeEmTexto(minutos)} — acima dos ${JANELA_DE_VIDA_MIN} min esperados. ` +
-        'Pode ser aparelho em repouso; confira se ha sinal e alimentacao.',
+        'Pode ser aparelho em repouso; confira se ha sinal e alimentacao.')
+    // A divergencia de LOCAL entra na frase principal, e nao so no campo
+    // separado, porque e ela que transforma um verde em suspeita. Quem le so
+    // `transmissao_detalhe` — o relatorio, a lista de OS, o app antigo —
+    // precisa ver o aviso sem saber que existe um segundo campo.
+    + (local.confere === false
+      ? ` ATENCAO: reportou a ${distanciaEmTexto(local.distancia_m ?? NaN)} do local da instalacao — confira o IMEI montado.`
+      : ''),
     {
       placa,
       imei,
       id_na_plataforma: idNaPlataforma,
       ultima_posicao_em: ultima.quando,
       minutos_desde_a_posicao: minutos,
+      local,
     }
   )
 }

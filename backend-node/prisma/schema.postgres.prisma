@@ -952,6 +952,27 @@ model service_orders {
   transmissao_status   String?   @db.VarChar(30)
   transmissao_detalhe  String?   @db.VarChar(255)
   transmissao_em       DateTime?
+  /// E o rastreador CERTO? — "transmitindo" nao responde isso.
+  ///
+  /// IMEI trocado na montagem (um digito, ou o aparelho de cima da caixa)
+  /// aponta para um rastreador que esta noutro carro ou na prateleira do
+  /// escritorio. Esse aparelho ESTA ligado, entao reporta posicao, entao o
+  /// teste de transmissao fica verde e a instalacao e encerrada. A unica pista
+  /// disponivel em campo e que a posicao dele nao fica onde o tecnico esta.
+  ///
+  /// `transmissao_local_status`: confere, divergente, sem_referencia (a ordem
+  /// nao tem coordenada de foto nem de assinatura para comparar), sem_coordenada
+  /// (a posicao veio sem GPS) ou nao_medido. `transmissao_distancia_m` e a
+  /// distancia em metros ate a evidencia do atendimento.
+  ///
+  /// A coordenada vai junto porque a distancia sozinha nao reconstroi nada:
+  /// "12 km" nao diz se o aparelho estava no escritorio da empresa, e e isso
+  /// que se procura ao investigar a troca depois. Ver
+  /// `modules/service-orders/local-da-instalacao.ts`.
+  transmissao_local_status String? @db.VarChar(30)
+  transmissao_distancia_m  Int?
+  transmissao_latitude     Decimal? @db.Decimal(10, 7)
+  transmissao_longitude    Decimal? @db.Decimal(10, 7)
   descricao_problema   String?   @db.Text
   observacoes          String?   @db.Text
   status               String    @db.VarChar(50)

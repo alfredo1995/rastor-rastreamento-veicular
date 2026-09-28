@@ -20,7 +20,7 @@
 | | |
 |---|---|
 | Tabelas | **82** |
-| Colunas | **1097** |
+| Colunas | **1101** |
 | Tabelas com o "por quê" escrito no schema | 22 |
 | Tabelas com dado pessoal | 23 |
 | Tabelas que guardam credencial | 8 |
@@ -102,7 +102,7 @@ para fora.
 | [`service_order_checklists`](#service-order-checklists) | — | 9 | — |
 | [`service_order_items`](#service-order-items) | — | 7 | 🟡 financeiro |
 | [`service_order_photos`](#service-order-photos) | — | 10 | 🟠 pessoal |
-| [`service_orders`](#service-orders) | — | 31 | 🟠 pessoal 🟡 financeiro |
+| [`service_orders`](#service-orders) | — | 35 | 🟠 pessoal 🟡 financeiro |
 | [`sms_queue`](#sms-queue) | — | 16 | 🟠 pessoal |
 | [`subscriptions`](#subscriptions) | — | 13 | 🟡 financeiro |
 | [`support_messages`](#support-messages) | — | 7 | 🟠 pessoal |
@@ -1718,8 +1718,8 @@ para fora.
 | `service_order_id` | BigInt | não | — | — |
 | `arquivo` | String (Text) | não | 🟠 pessoal | — |
 | `descricao` | String (VarChar(255)) | sim | — | — |
-| `latitude` | Decimal (Decimal(10, 7)) | sim | — | — |
-| `longitude` | Decimal (Decimal(10, 7)) | sim | — | — |
+| `latitude` | Decimal (Decimal(10, 7)) | sim | 🟠 pessoal | — |
+| `longitude` | Decimal (Decimal(10, 7)) | sim | 🟠 pessoal | — |
 | `precisao_m` | Int | sim | — | — |
 | `momento` | String (VarChar(10)) | sim | — | 'antes', 'depois', ou NULO quando o tecnico nao classificou.  Aceita nulo de proposito, diferente do check-list: na foto o momento e um ROTULO. Ele fotografa o painel amassado na chegada e o rastreador escondido na saida, mas tambem a nota fiscal e o chassi, que nao sao nem uma coisa nem outra. Forcar um rotulo errado seria o defeito da ignicao, que gravava zero para quem nao respondeu. |
 | `created_at` | DateTime | sim | — | — |
@@ -1754,13 +1754,17 @@ para fora.
 | `data_conclusao` | DateTime | sim | — | — |
 | `assinatura` | String (VarChar(255)) | sim | 🟠 pessoal | — |
 | `assinatura_nome` | String (VarChar(150)) | sim | 🟠 pessoal | — |
-| `assinatura_latitude` | Decimal (Decimal(10, 7)) | sim | — | — |
-| `assinatura_longitude` | Decimal (Decimal(10, 7)) | sim | — | — |
+| `assinatura_latitude` | Decimal (Decimal(10, 7)) | sim | 🟠 pessoal | — |
+| `assinatura_longitude` | Decimal (Decimal(10, 7)) | sim | 🟠 pessoal | — |
 | `assinatura_precisao_m` | Int | sim | — | — |
 | `checklist_forma` | String (VarChar(10)) | sim | — | — |
 | `transmissao_status` | String (VarChar(30)) | sim | — | O rastreador estava falando quando o tecnico foi embora?  Guarda o que se SABIA no fim da instalacao, e nao o estado de agora — medir de novo uma semana depois responde outra pergunta (o aparelho pode ter emudecido, ou ter sido arrancado num furto). Ver `modules/service-orders/transmissao.ts`.  Sao tres colunas e nao um booleano porque "nao transmite" e "nao sei" nao podem ter a mesma cara: o status diz QUAL elo faltou (`sem_montagem`, `sem_plataforma`, `sem_vinculo`, `plataforma_indisponivel`, `sem_posicao`, `posicao_antiga`, `transmitindo`) e o detalhe traz a frase medida, com a idade da ultima posicao. Nulo = ninguem rodou o teste; nao se deduz reprovacao dele. |
 | `transmissao_detalhe` | String (VarChar(255)) | sim | — | — |
 | `transmissao_em` | DateTime | sim | — | — |
+| `transmissao_local_status` | String (VarChar(30)) | sim | — | E o rastreador CERTO? — "transmitindo" nao responde isso.  IMEI trocado na montagem (um digito, ou o aparelho de cima da caixa) aponta para um rastreador que esta noutro carro ou na prateleira do escritorio. Esse aparelho ESTA ligado, entao reporta posicao, entao o teste de transmissao fica verde e a instalacao e encerrada. A unica pista disponivel em campo e que a posicao dele nao fica onde o tecnico esta.  `transmissao_local_status`: confere, divergente, sem_referencia (a ordem nao tem coordenada de foto nem de assinatura para comparar), sem_coordenada (a posicao veio sem GPS) ou nao_medido. `transmissao_distancia_m` e a distancia em metros ate a evidencia do atendimento.  A coordenada vai junto porque a distancia sozinha nao reconstroi nada: "12 km" nao diz se o aparelho estava no escritorio da empresa, e e isso que se procura ao investigar a troca depois. Ver `modules/service-orders/local-da-instalacao.ts`. |
+| `transmissao_distancia_m` | Int | sim | — | — |
+| `transmissao_latitude` | Decimal (Decimal(10, 7)) | sim | 🟠 pessoal | — |
+| `transmissao_longitude` | Decimal (Decimal(10, 7)) | sim | 🟠 pessoal | — |
 | `descricao_problema` | String (Text) | sim | — | — |
 | `observacoes` | String (Text) | sim | — | — |
 | `status` | String (VarChar(50)) | não | — | — |

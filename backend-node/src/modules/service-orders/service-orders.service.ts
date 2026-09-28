@@ -1038,6 +1038,15 @@ export async function conferirTransmissao(id: number, tenantId: number) {
         // erro longa da plataforma derrube a gravacao inteira.
         transmissao_detalhe: medida.mensagem.slice(0, 255),
         transmissao_em: medida.medido_em,
+        // "Transmitindo DE ONDE?" — o veredito do local e a coordenada de onde
+        // o aparelho reportou. A coordenada vai junto porque a distancia
+        // sozinha nao permite reconstruir nada: "12 km" nao diz se o aparelho
+        // estava no escritorio da empresa, e e essa a pergunta de quem for
+        // investigar um IMEI trocado depois. Ver `local-da-instalacao.ts`.
+        transmissao_local_status: medida.local.status,
+        transmissao_distancia_m: medida.local.distancia_m,
+        transmissao_latitude: medida.local.posicao?.latitude ?? null,
+        transmissao_longitude: medida.local.posicao?.longitude ?? null,
         updated_at: new Date(),
       } as Prisma.service_ordersUncheckedUpdateInput,
     })

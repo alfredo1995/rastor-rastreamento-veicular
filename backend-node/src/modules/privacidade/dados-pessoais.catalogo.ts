@@ -203,7 +203,16 @@ export const CATALOGO: TabelaComDadoPessoal[] = [
     papel: 'operador',
     base_legal: 'execucao_de_contrato',
     finalidade: 'Registrar onde o servico foi feito e quem o recebeu.',
-    campos: ['endereco', 'assinatura', 'assinatura_nome'],
+    campos: [
+      'endereco', 'assinatura', 'assinatura_nome',
+      // Coordenadas: as do atendimento (onde o tecnico estava) e a do
+      // rastreador no teste de transmissao. Latitude e longitude ja contam
+      // como dado pessoal em `last_positions` e `position_history`, e nao
+      // deixam de contar por estarem na linha da OS — sao o mesmo veiculo, do
+      // mesmo titular, no dia da instalacao.
+      'assinatura_latitude', 'assinatura_longitude',
+      'transmissao_latitude', 'transmissao_longitude',
+    ],
     retencao_dias: 0,
     descarte: null,
     sugestao: '5 anos: e a prova de que o servico foi prestado, em disputa.',
@@ -216,7 +225,9 @@ export const CATALOGO: TabelaComDadoPessoal[] = [
     papel: 'operador',
     base_legal: 'execucao_de_contrato',
     finalidade: 'Provar como a instalacao foi entregue.',
-    campos: ['arquivo'],
+    // A coordenada da foto situa o veiculo do titular num endereco e num
+    // horario — mesmo criterio de `last_positions`.
+    campos: ['arquivo', 'latitude', 'longitude'],
     retencao_dias: 0,
     descarte: null,
     sugestao: 'Acompanha a ordem de servico.',

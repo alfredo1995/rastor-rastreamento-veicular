@@ -8,6 +8,11 @@ import { requireProfile } from '../../middleware/profile.js'
 import { success, paginated, errors } from '../../core/response.js'
 import { logger } from '../../utils/logger.js'
 import { TraccarClientFactory } from '../../services/tracking/traccar-client-factory.js'
+// A conta de distancia vive em `core/distancia.ts`: havia esta copia privada e
+// a conferencia do local da instalacao precisava da mesma formula. Duas
+// haversines em arquivos diferentes e o arranjo em que uma e corrigida e a
+// outra fica para tras.
+import { distanciaEmKm } from '../../core/distancia.js'
 
 export const trackingRouter = Router()
 trackingRouter.use('/tracking', requireAuth, requireTenant)
@@ -18,15 +23,6 @@ const broad = requireProfile('admin', 'supervisor')
 function tid(req: { auth?: { tenantId: number | null } }): number {
   if (!req.auth?.tenantId) throw errors.forbidden('Tenant nao definido.')
   return req.auth.tenantId
-}
-
-function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
-  const R = 6371
-  const toRad = (x: number) => (x * Math.PI) / 180
-  const dLat = toRad(lat2 - lat1)
-  const dLng = toRad(lng2 - lng1)
-  const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2
-  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
 }
 
 // GET /tracking/status
@@ -303,7 +299,7 @@ trackingRouter.get('/tracking/history/:id', broad, async (req, res, next) => {
       const lat = Number(p.latitude)
       const lng = Number(p.longitude)
       if (prevLat !== null && prevLng !== null) {
-        totalKm += haversineKm(prevLat, prevLng, lat, lng)
+        totalKm += distanciaEmKm(prevLat, prevLng, lat, lng)
       }
       prevLat = lat
       prevLng = lng

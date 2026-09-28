@@ -372,6 +372,86 @@ const CORES_DA_TRANSMISSAO = {
 }
 
 /**
+ * A SEGUNDA pergunta: transmitindo, sim — mas DE ONDE?
+ *
+ * ─── O erro que o verde não pega ─────────────────────────────────────
+ *
+ * IMEI trocado na montagem (um dígito, ou o aparelho de cima da caixa) faz a
+ * montagem apontar para um rastreador que está em outro carro, ou na
+ * prateleira do escritório. Esse aparelho está ligado, então reporta posição,
+ * então "Transmitindo" aparece em verde e a instalação é encerrada. O cliente
+ * descobre semanas depois, abrindo o mapa e vendo o carro de outra pessoa.
+ *
+ * A única pista em campo é que a posição reportada não fica onde o técnico
+ * está. Por isso a divergência é VERMELHA mesmo com a transmissão verde — é o
+ * único aviso que existe antes de a fatura sair.
+ *
+ * `sem_referencia` é âmbar e diz o que fazer: a comparação precisa de uma
+ * coordenada do atendimento, e ela vem da foto ou da assinatura.
+ */
+const CORES_DO_LOCAL = {
+  confere:        { cor: '#34C759', rotulo: 'Local confere' },
+  divergente:     { cor: '#FF3B30', rotulo: 'Local divergente' },
+  sem_referencia: { cor: '#FF9500', rotulo: 'Sem referência para comparar' },
+  sem_coordenada: { cor: '#8E8E93', rotulo: 'Posição sem GPS' },
+}
+
+/** "180 m" / "2,4 km" — a mesma regra de `core/distancia.ts`, no navegador. */
+function distanciaEmTexto(metros) {
+  if (metros === null || metros === undefined) return null
+  return metros < 1000 ? `${metros} m` : `${(metros / 1000).toFixed(1).replace('.', ',')} km`
+}
+
+/**
+ * O texto do veredito do local.
+ *
+ * Escrito aqui, e não recebido pronto, porque este quadro também aparece na
+ * releitura da ordem — quando só existem o status e a distância gravados.
+ */
+function textoDoLocal(local) {
+  const quanto = distanciaEmTexto(local.distancia_m)
+  if (local.status === 'confere') {
+    return quanto
+      ? `A posição reportada fica a ${quanto} do local do atendimento.`
+      : 'A posição reportada fica no local do atendimento.'
+  }
+  if (local.status === 'divergente') {
+    return `A posição reportada fica a ${quanto ?? 'muita distância'} do local do atendimento. `
+      + 'Confira se o IMEI montado é o do aparelho que está neste veículo — '
+      + 'rastreador de outro carro também responde "transmitindo".'
+  }
+  if (local.status === 'sem_referencia') {
+    return 'Falta uma coordenada do atendimento para comparar. Tire a foto da instalação '
+      + '(ou colha a assinatura) com o GPS do celular ligado e confira de novo.'
+  }
+  return 'A posição veio sem coordenada utilizável, então não há como conferir o local.'
+}
+
+function LinhaDoLocal({ local }) {
+  // `nao_medido` não vira quadro: sem posição na plataforma não há o que
+  // comparar, e a linha de cima já explicou o porquê. Repetir aqui só
+  // encheria a tela de aviso que não pede ação nenhuma.
+  const visual = CORES_DO_LOCAL[local?.status]
+  if (!visual) return null
+
+  return (
+    <div style={{
+      marginTop: 8, paddingTop: 8, borderTop: '1px dashed var(--color-separator)',
+      display: 'flex', gap: 8, alignItems: 'flex-start',
+    }}>
+      <span style={{
+        width: 10, height: 10, borderRadius: 5, background: visual.cor,
+        flexShrink: 0, marginTop: 4,
+      }} />
+      <div style={{ minWidth: 0 }}>
+        <strong style={{ fontSize: 12, color: visual.cor }}>{visual.rotulo}</strong>
+        <div style={{ fontSize: 12, marginTop: 2, lineHeight: 1.45 }}>{textoDoLocal(local)}</div>
+      </div>
+    </div>
+  )
+}
+
+/**
  * O único item do check-list que a MÁQUINA responde.
  *
  * Os outros 21 são o técnico olhando para o farol e para a seta; este é a
@@ -396,6 +476,14 @@ function TesteDeTransmissao({ id, aoMudar }) {
         status: o.transmissao_status,
         mensagem: o.transmissao_detalhe,
         medido_em: o.transmissao_em,
+        // O veredito do LOCAL volta reduzido: o banco guarda status e
+        // distância, não a frase. Por isso `LinhaDoLocal` sabe escrever o
+        // texto sozinha a partir dos dois — se ela dependesse da mensagem do
+        // backend, reabrir a ordem mostraria o quadro do local em branco
+        // justamente na consulta que não gasta chamada à plataforma.
+        local: o.transmissao_local_status
+          ? { status: o.transmissao_local_status, distancia_m: o.transmissao_distancia_m }
+          : null,
       })
     }).catch(() => { /* o bloco continua útil sem o histórico */ })
     return () => { vivo = false }
@@ -421,6 +509,11 @@ function TesteDeTransmissao({ id, aoMudar }) {
   }
 
   const visual = CORES_DA_TRANSMISSAO[resultado?.status] ?? null
+  // A MOLDURA segue o pior dos dois vereditos. Aparelho falando em verde com o
+  // local divergente é o caso perigoso — provavelmente é o rastreador de outro
+  // carro —, e um quadro verde com um aviso vermelho pequeno dentro é lido como
+  // aprovado por quem está com pressa no sol.
+  const corDaMoldura = resultado?.local?.status === 'divergente' ? '#FF3B30' : visual?.cor
 
   return (
     <div style={{
@@ -433,7 +526,8 @@ function TesteDeTransmissao({ id, aoMudar }) {
         <div style={{ minWidth: 0 }}>
           <div style={{ fontSize: 14, fontWeight: 600 }}>O rastreador está transmitindo?</div>
           <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginTop: 2 }}>
-            Confira depois de montar o conjunto, antes de sair do local.
+            Confira depois de montar o conjunto, antes de sair do local. Também
+            confere se a posição vem do local da instalação.
           </div>
         </div>
         <button type="button" className="ios-btn ios-btn-secondary"
@@ -446,8 +540,8 @@ function TesteDeTransmissao({ id, aoMudar }) {
       {visual && (
         <div style={{
           marginTop: 12, padding: '10px 12px', borderRadius: 10,
-          border: `1px solid ${visual.cor}`,
-          background: `color-mix(in srgb, ${visual.cor} 10%, transparent)`,
+          border: `1px solid ${corDaMoldura}`,
+          background: `color-mix(in srgb, ${corDaMoldura} 10%, transparent)`,
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <span style={{
@@ -461,6 +555,7 @@ function TesteDeTransmissao({ id, aoMudar }) {
             )}
           </div>
           <div style={{ fontSize: 13, marginTop: 6, lineHeight: 1.45 }}>{resultado.mensagem}</div>
+          <LinhaDoLocal local={resultado.local} />
         </div>
       )}
     </div>

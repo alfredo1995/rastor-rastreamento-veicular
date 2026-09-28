@@ -912,6 +912,14 @@ model service_orders {
   transmissao_status   String?   @db.VarChar(30)
   transmissao_detalhe  String?   @db.VarChar(255)
   transmissao_em       DateTime?
+  /// E o rastreador CERTO? Ver os mesmos campos no `schema.postgres.prisma`
+  /// (banco de producao) para o defeito que eles pegam: IMEI trocado na
+  /// montagem passa pelo teste de transmissao com luz verde, porque o aparelho
+  /// errado tambem esta ligado.
+  transmissao_local_status String? @db.VarChar(30)
+  transmissao_distancia_m  Int?
+  transmissao_latitude     Decimal? @db.Decimal(10, 7)
+  transmissao_longitude    Decimal? @db.Decimal(10, 7)
   descricao_problema   String?   @db.Text
   observacoes          String?   @db.Text
   status               String    @db.VarChar(50)
