@@ -9,6 +9,20 @@ Atualizado em: 28/09/2026
 
 ## O que mudou em 28/09
 
+- **O Cadastro da Empresa passou a gravar em CAIXA ALTA** (commit `9d7d76c`, no
+  ar). Era o unico cadastro fora do padrao do painel: a aba de Endereco da
+  DRIVE mostrava "JARDIM ORIENTAL" ao lado de "Rua dos Jequitibas" e
+  "São Paulo". Quem decide e o CATALOGO, campo a campo (`caixa: 'alta' |
+  'livre'` em `empresa.catalogo.ts`), e a regra e aplicada no SERVIDOR
+  (`paraEscrita`) — nao so na tela, porque o mesmo valor entra por importacao e
+  pela API. Ficam de fora, declarados um a um, os campos que o COMPUTADOR le:
+  e-mail, URL, dominio proprio, fuso horario, chave PIX, ids de marketing,
+  porta da API; e os `texto_longo` (contrato, fatura, bot), por tipo — vao ao
+  cliente e em caixa alta viram grito. `tenants.pais` tambem mudou o padrao DA
+  COLUNA para "BRASIL" (delta nos dois dialetos): padrao de coluna nao passa
+  pela regra da aplicacao. O que ja estava gravado foi padronizado por
+  `backend-node/scripts/padronizar-caixa-do-cadastro.mjs --aplicar` (20 valores
+  em 7 empresas, backup `rastor-pg-20260928-132718.sql.gz` antes).
 - **A empresa 65 (DRIVE RASTREAMENTO) estava com a plataforma INALCANCAVEL, e
   ninguem sabia.** `api_url` em `https://sis.driverastreamento.com.br/` e
   `api_porta` em `8082`. O `buildBaseUrl` junta os dois e monta
