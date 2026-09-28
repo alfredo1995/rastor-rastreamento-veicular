@@ -67,10 +67,14 @@ Atualizado em: 28/09/2026
   Regime Tributario (NFS-e), Chave PIX/Tipo/Beneficiario (recebimento).
   Os 2 rastreadores dela existem NA PLATAFORMA e reportam; nunca foram
   trazidos para o RASTOR.
-- **Reconferido as 18h de 28/09, ja com ela USANDO o painel** (logins o dia
-  todo, `PUT /empresa` as 17:55 e tres planos criados as 18:02-18:11: PLANO
-  DRIVE 59,90 / LEVES 79,90 / UTILITARIOS 119,90, 12 meses, com modelo de
-  contrato). O que mudou desde a medicao da manha: planos 0 -> 3. O resto
+- **Reconferido as 18h de 28/09** (`PUT /empresa` as 17:55 e tres planos
+  criados as 18:02-18:11: PLANO DRIVE 59,90 / LEVES 79,90 / UTILITARIOS
+  119,90, 12 meses, com modelo de contrato). **Nao foi a empresa usando o
+  painel** — corrigido pelo IP da trilha: os 38 registros da 65, de 24/09 ate
+  agora, tem SO dois IPs, o desta maquina (`201.70.127.187`, provado por uma
+  acao minha registrada com ele) e o da VPS. **O cliente de verdade nunca
+  entrou.** Tudo — logo, marca do site, cadastro, planos — saiu daqui.
+  O que mudou desde a medicao da manha: planos 0 -> 3. O resto
   segue zerado, e a lacuna que manda e **o cadastro nunca ter sido puxado**:
   a tela de Sincronizacao mostra "Ultimo cadastro sincronizado: Nunca", e a
   plataforma dela tem esperando 2 clientes (WANDERLEY JOSE PEREIRA, LUIZ ANDRE
@@ -100,9 +104,18 @@ Atualizado em: 28/09/2026
   `clients`, enquanto o cadastro pela tela gravaria `SAO PAULO`. E coerente com
   "a plataforma e a fonte da verdade", mas produz duas grafias da mesma cidade
   no mesmo painel — e o filtro nao junta as duas.
-- **A senha da 65 no cofre nao vale mais**: o cliente trocou a dele. Medido em
-  28/09 — `POST /auth/login` responde "Credenciais invalidas". O que salvou a
-  operacao foi a sessao ja aberta no navegador. `memory/senhas.md` atualizado.
+- **A senha da 65 no cofre nao vale mais, e quem trocou fomos NOS.** Medido em
+  28/09: `POST /auth/login` responde "Credenciais invalidas". Nao foi o
+  cliente — `users.updated_at` e 15:39:31 UTC e um segundo depois ha dois
+  logins vindos do IP DA VPS, o padrao de "trocar a senha e conferir entrando".
+  O que prova ter sido por script e nao pela tela: `sessoes_validas_apos` NAO
+  foi mexida (segue em 12:26:39), e a rota de trocar senha do sistema a
+  atualizaria. A senha nova ficou no chat daquela sessao e o cofre nao foi
+  atualizado junto. **A licao:** senha redefinida por script direto no banco
+  nao deixa rastro em lugar nenhum do sistema — se nao for para
+  `memory/senhas.md` na mesma hora, ela existe so na conversa
+  ([[senhas]], [[entregar-credencial-do-que-eu-crio]]).
+  O que salvou a operacao de hoje foi a sessao ja aberta no navegador.
 
 - **O logo sumia da tela de login depois do logout** (`4fc983c`, so nginx —
   nada do frontend mudou, entao nao houve build). O logo mora na RAIZ de
