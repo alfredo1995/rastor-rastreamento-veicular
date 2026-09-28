@@ -40,7 +40,15 @@ aqui, por princípio** — a coluna diz apenas onde obtê-las.
 | admin@roteiroteste.local | admin | 64 · Roteiro Teste | lote de teste de 25/09 |
 | vendedor@roteiroteste.local | vendedor | 64 | lote de teste de 25/09 |
 | instalador@roteiroteste.local | instalador | 64 | lote de teste de 25/09 |
-| admin@driverastreamento.com.br | admin | 65 · Drive Rastreamento | do cliente (**empresa real** — não redefinir) |
+| admin@driverastreamento.com.br | admin | 65 · Drive Rastreamento | **redefinida em 28/09/2026** com autorização do dono — entregue a ele no chat |
+
+- **A senha do admin da Drive (65) foi trocada em 28/09/2026**, por SQL dentro do
+  `rastor-api` (bcrypt custo 12), a pedido do dono, para conferir se a empresa
+  estava pronta para iniciar. **O cliente tinha logado naquele mesmo dia às
+  15:15** — ou seja, a senha que ele conhecia parou de funcionar. Entregue no
+  chat na mesma resposta. Continua valendo a regra: esta é empresa REAL, e
+  redefinir a senha dela sem autorização explícita derruba o acesso de alguém
+  que está usando o sistema.
 
 - **"Lote de teste de 25/09"** = onze contas com uma senha única, montadas para
   a reunião de entrega. A senha foi entregue ao dono NO CHAT e não se escreve

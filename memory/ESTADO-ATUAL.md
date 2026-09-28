@@ -9,6 +9,34 @@ Atualizado em: 28/09/2026
 
 ## O que mudou em 28/09
 
+- **A empresa 65 (DRIVE RASTREAMENTO) estava com a plataforma INALCANCAVEL, e
+  ninguem sabia.** `api_url` em `https://sis.driverastreamento.com.br/` e
+  `api_porta` em `8082`. O `buildBaseUrl` junta os dois e monta
+  `https://host:8082` — e a 8082 daquele servidor fala HTTP PURO, entao o
+  handshake morre em `wrong version number`. Nao e credencial errada: medido em
+  28/09, `https://host` (sem porta) e `http://host:8082` respondem 200 com os
+  dois rastreadores dela. Falhavam sync de posicoes, sync de eventos, fila de
+  comandos e o bloqueio da regua — todos em silencio, porque a empresa nao tem
+  veiculo cadastrado e nao havia nada para o vigia comparar.
+  **Corrigido:** `api_porta` para vazio (SQL direto em producao, sem passar
+  pela API — entao NAO entrou na trilha de auditoria). Provado pelo caminho do
+  sistema (`TraccarClientFactory.forTenant(65).getAllDevices()` -> 200) e pela
+  tela: "Testar Conexao" responde *Conectado! 2 dispositivos encontrados*.
+  **A licao:** URL com esquema e porta sao DOIS campos que precisam concordar,
+  e a tela aceita a combinacao impossivel sem avisar. Nenhuma verificacao do
+  vigia mede "a empresa em modo API alcanca a plataforma dela?" — vale criar.
+- **A 65 nao esta pronta para iniciar** (conferido no banco e logando na
+  empresa, 28/09): 0 clientes, 0 veiculos, 0 rastreadores, 0 chips, 0 planos,
+  0 operadoras/APNs/tecnologias/pacotes, 0 pontos de instalacao, 0
+  instaladores, 0 vendedores, 1 unico usuario (o admin). Sem gateway de
+  cobranca e sem WhatsApp (`tenant_integrations` vazia — as colunas
+  `integ_*` de `tenants` sao legado e ninguem as le). E-mail funciona, pelo
+  SMTP da plataforma. A propria tela de Configuracoes ja diz o que falta:
+  *"Falta preencher para 2 modulos funcionarem"* — Inscricao Municipal e
+  Regime Tributario (NFS-e), Chave PIX/Tipo/Beneficiario (recebimento).
+  Os 2 rastreadores dela existem NA PLATAFORMA e reportam; nunca foram
+  trazidos para o RASTOR.
+
 - **O logo sumia da tela de login depois do logout** (`4fc983c`, so nginx —
   nada do frontend mudou, entao nao houve build). O logo mora na RAIZ de
   `public/` e e pedido por caminho absoluto, sem hash; a unica regra de cache
