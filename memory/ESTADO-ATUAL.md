@@ -103,6 +103,18 @@ Atualizado em: 28/09/2026
 - **Havia trabalho de OUTRA sessao na pasta** (transmissao/local-da-instalacao,
   Sidebar, deltas SQL de 28/09) sem commit. Ficou como estava: o commit desta
   sessao levou so o script.
+- **Documento de orientacoes do token de API** (`cfa3e51`,
+  `docs/ORIENTACOES-TOKEN-DE-API.md`; versao para enviar ao cliente publicada
+  em https://claude.ai/code/artifact/efc5d910-6534-42ec-b728-23eb1942db36).
+  Sao DOIS tokens em sentidos opostos — a credencial que a EMPRESA gera na
+  plataforma de rastreamento (RASTOR -> plataforma) e o token do Portal do
+  Cliente, que o RASTOR gera (app da empresa -> RASTOR) —, e a pergunta "como
+  gero o token?" chega sem dizer qual. O aviso central e o perfil da conta:
+  conta sem admin/gerente autentica e devolve lista VAZIA, e o teste de
+  conexao diz "conectado, 0 dispositivos", que se le como base vazia em vez de
+  falta de permissao (`colecao()` em `traccar-service.ts` ja documenta isso).
+  O documento traz o curl de conferencia para a empresa descobrir do lado dela
+  antes de mandar credencial que nao serve.
 
 ## O que mudou em 25/09
 
