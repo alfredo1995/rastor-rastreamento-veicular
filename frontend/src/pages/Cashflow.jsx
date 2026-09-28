@@ -10,14 +10,64 @@
  * Desligada por arquivo, com o motivo, em vez de reescrever telas que
  * funcionam para satisfazer uma dica de desempenho. Ver 14/09/2026.
  */
+
+/**
+ * Fluxo de Caixa — o que entrou e o que saiu no mes.
+ *
+ * ─── A TELA NUNCA MOSTROU NADA, E POR TRES MOTIVOS SOMADOS ────────────
+ *
+ * Medido em producao em 28/09/2026, na empresa 66, com uma fatura recebida e
+ * duas despesas pagas no mes: a API respondia receitas 159,80 / despesas 990 /
+ * saldo -830,20, e a tela dizia "Sem dados para o periodo".
+ *
+ * 1. O PARAMETRO. A tela mandava `?mes=09&ano=2026`. A rota valida `mes` com
+ *    `/^\d{4}-\d{2}$/` e nao conhece `ano`: `09` nao casa, o zod recusa, e a
+ *    resposta e 422. O `.catch()` transformava o 422 em `data = null`, que e o
+ *    mesmo estado de "mes sem movimento" — entao o erro se disfarcava de mes
+ *    vazio, e nao havia como notar sem abrir a aba de rede.
+ *
+ * 2. OS CAMPOS. Ainda que o parametro estivesse certo, os cartoes liam
+ *    `data.receita` e `data.lucro`; a rota devolve `receitas` e `saldo`. Os
+ *    tres cartoes sairiam R$ 0,00 sobre dado que existe — pior do que vazio,
+ *    porque R$ 0,00 parece resposta.
+ *
+ * 3. A TABELA. Ela dependia de `data.detalhes`, que nao existe: as linhas vem
+ *    em `movimentacoes.receitas` e `movimentacoes.despesas`, separadas. Como o
+ *    campo nunca chegava, a tabela inteira ficava fora do render em silencio.
+ *
+ * Os tres sao a mesma classe de defeito: a tela foi escrita contra uma
+ * resposta imaginada, e nenhum dos lados reclamou. Por isso agora o erro de
+ * rede tem estado PROPRIO (`erro`), separado de "mes sem movimento" — um pede
+ * conserto, o outro e a operacao do mes, e mostrar a mesma frase para os dois
+ * foi o que escondeu isto.
+ */
 import { useState, useEffect } from 'react'
 import api from '../services/api'
 import TableScroller from '../components/TableScroller'
 import PageHeader from '../components/PageHeader'
 import { dataBr } from '../utils/formatting'
 
+/** Receitas e despesas viram uma lista so, em ordem de data. */
+function movimentos(data) {
+  const m = data?.movimentacoes ?? {}
+  const receitas = (m.receitas ?? []).map((r) => ({
+    tipo: 'receita',
+    descricao: r.descricao || r.origem || 'Recebimento',
+    valor: r.valor,
+    data: r.data,
+  }))
+  const despesas = (m.despesas ?? []).map((d) => ({
+    tipo: 'despesa',
+    descricao: d.descricao || d.origem || 'Despesa',
+    valor: d.valor,
+    data: d.data,
+  }))
+  return [...receitas, ...despesas].sort((a, b) => String(a.data).localeCompare(String(b.data)))
+}
+
 export default function Cashflow() {
   const [data, setData] = useState(null)
+  const [erro, setErro] = useState('')
   const [loading, setLoading] = useState(true)
   const [periodo, setPeriodo] = useState(() => {
     const now = new Date()
@@ -26,14 +76,23 @@ export default function Cashflow() {
 
   useEffect(() => {
     setLoading(true)
-    const [year, month] = periodo.split('-')
-    api.get('/cashflow', { params: { mes: month, ano: year } })
+    setErro('')
+    // `mes` vai inteiro, no formato AAAA-MM que a rota exige. Nao existe `ano`.
+    api.get('/cashflow', { params: { mes: periodo } })
       .then(res => setData(res.data.data))
-      .catch(() => setData(null))
+      .catch(e => {
+        setData(null)
+        setErro(e?.response?.data?.message || 'Nao foi possivel carregar o fluxo de caixa.')
+      })
       .finally(() => setLoading(false))
   }, [periodo])
 
   const fmt = (v) => parseFloat(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+
+  const linhas = movimentos(data)
+  const receitas = Number(data?.receitas ?? 0)
+  const despesas = Number(data?.despesas ?? 0)
+  const saldo = data?.saldo != null ? Number(data.saldo) : receitas - despesas
 
   return (
     <div>
@@ -49,30 +108,36 @@ export default function Cashflow() {
 
       {loading ? (
         <div className="ios-loading"><div className="ios-spinner" /></div>
-      ) : !data ? (
-        <div className="ios-card"><p style={{ padding: 20, textAlign: 'center' }}>Sem dados para o periodo.</p></div>
+      ) : erro ? (
+        // Erro de rede NAO se parece com mes vazio: foi exatamente essa
+        // confusao que manteve a tela muda enquanto a API respondia 422.
+        <div className="ios-card"><p style={{ padding: 20, textAlign: 'center', color: 'var(--color-red)' }}>{erro}</p></div>
       ) : (
         <>
           <div className="ios-grid-3" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16, marginBottom: 24 }}>
             <div className="ios-card" style={{ padding: 20, textAlign: 'center' }}>
-              <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Receita</div>
-              <div style={{ fontSize: 24, fontWeight: 700, color: 'var(--color-green)' }}>{fmt(data.receita)}</div>
+              <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Recebido</div>
+              <div style={{ fontSize: 24, fontWeight: 700, color: 'var(--color-green)' }}>{fmt(receitas)}</div>
             </div>
             <div className="ios-card" style={{ padding: 20, textAlign: 'center' }}>
-              <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Despesas</div>
-              <div style={{ fontSize: 24, fontWeight: 700, color: 'var(--color-red)' }}>{fmt(data.despesas)}</div>
+              <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Pago</div>
+              <div style={{ fontSize: 24, fontWeight: 700, color: 'var(--color-red)' }}>{fmt(despesas)}</div>
             </div>
             <div className="ios-card" style={{ padding: 20, textAlign: 'center' }}>
-              <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Lucro</div>
-              <div style={{ fontSize: 24, fontWeight: 700, color: (data.receita - data.despesas) >= 0 ? 'var(--color-green)' : 'var(--color-red)' }}>
-                {fmt(data.lucro ?? (data.receita - data.despesas))}
+              <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Saldo</div>
+              <div style={{ fontSize: 24, fontWeight: 700, color: saldo >= 0 ? 'var(--color-green)' : 'var(--color-red)' }}>
+                {fmt(saldo)}
               </div>
             </div>
           </div>
 
-          {data.detalhes && (
-            <div className="ios-card">
-              <TableScroller>
+          {/* O caixa conta o que ACONTECEU: fatura recebida e despesa paga. */}
+          <p style={{ fontSize: 13, color: 'var(--color-text-secondary)', margin: '0 0 12px' }}>
+            Entra aqui a fatura com baixa e a despesa paga no periodo. Fatura em aberto nao e caixa.
+          </p>
+
+          <div className="ios-card">
+            <TableScroller>
               <table className="ios-table">
                 <thead>
                   <tr>
@@ -83,7 +148,9 @@ export default function Cashflow() {
                   </tr>
                 </thead>
                 <tbody>
-                  {(data.detalhes || []).map((item, i) => (
+                  {linhas.length === 0 ? (
+                    <tr><td colSpan={4} style={{ padding: 20, textAlign: 'center' }}>Nenhuma movimentacao neste mes.</td></tr>
+                  ) : linhas.map((item, i) => (
                     <tr key={i}>
                       <td><span className={`ios-badge ${item.tipo === 'receita' ? 'ios-badge-green' : 'ios-badge-red'}`}>{item.tipo}</span></td>
                       <td>{item.descricao}</td>
@@ -93,9 +160,8 @@ export default function Cashflow() {
                   ))}
                 </tbody>
               </table>
-              </TableScroller>
-            </div>
-          )}
+            </TableScroller>
+          </div>
         </>
       )}
     </div>
