@@ -9,10 +9,16 @@ import { env } from './env.js'
  * Os dois bancos convivem enquanto a migracao nao e concluida. `DB_PROVIDER`
  * decide qual cliente sobe:
  *
- *   DB_PROVIDER=mysql     (padrao)  -> @prisma/client, le DATABASE_URL
- *   DB_PROVIDER=postgres            -> cliente gerado a partir de
+ *   DB_PROVIDER=postgres  (padrao)  -> cliente gerado de
  *                                      prisma/schema.postgres.prisma,
- *                                      le DATABASE_URL_POSTGRES
+ *                                      le DATABASE_URL_POSTGRES (PRODUCAO)
+ *   DB_PROVIDER=mysql               -> @prisma/client, le DATABASE_URL (MariaDB
+ *                                      legado; so com a variavel EXPLICITA)
+ *
+ * O default virou `postgres` em 28/09/2026 (ver env.ts e docker-compose): um
+ * `.env` sem a linha subia no MariaDB legado VAZIO em silencio — era o "deploy
+ * zerou os acessos". O vigia (`banco_ativo_sem_usuarios`) alarma se, por
+ * qualquer caminho, a API acabar num banco de producao sem usuarios.
  *
  * Os dois clientes tem a MESMA superficie: mesmos models, mesmos campos.
  * O tipo `PrismaClient` do MySQL descreve ambos, e por isso o resto do codigo

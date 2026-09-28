@@ -64,16 +64,17 @@ set -a; . ./.env; set +a
 : "${JWT_SECRET:?JWT_SECRET ausente no .env}"
 : "${APP_URL:?APP_URL ausente no .env — e o dominio que vai nos links enviados ao cliente}"
 
-PROVIDER="${DB_PROVIDER:-mysql}"
-if [[ "$PROVIDER" == "postgres" ]]; then
-  CONTAINER_DB="rastor-pg"
-  SCHEMA="prisma/schema.postgres.prisma"
-  : "${PG_PASSWORD:?PG_PASSWORD ausente no .env e DB_PROVIDER=postgres}"
-else
-  CONTAINER_DB="rastor-db"
-  SCHEMA="prisma/schema.prisma"
-  : "${DB_PASSWORD:?DB_PASSWORD ausente no .env e DB_PROVIDER=mysql}"
+# PostgreSQL e o UNICO banco desde 28/09/2026 (MariaDB removido). O default
+# virou `postgres`; `mysql` e recusado de vez — nao ha para onde apontar, e
+# aceitar reabriria o alcapao do "deploy perdeu os acessos".
+PROVIDER="${DB_PROVIDER:-postgres}"
+if [[ "$PROVIDER" != "postgres" ]]; then
+  echo "ERRO: DB_PROVIDER=$PROVIDER nao e suportado — o MariaDB foi removido em 28/09/2026. Use postgres." >&2
+  exit 1
 fi
+CONTAINER_DB="rastor-pg"
+SCHEMA="prisma/schema.postgres.prisma"
+: "${PG_PASSWORD:?PG_PASSWORD ausente no .env}"
 
 echo "======================================================================"
 echo " RASTOR — implantacao"
@@ -170,7 +171,7 @@ for i in $(seq 1 40); do
   sleep 3
   if [[ $i -eq 40 ]]; then
     echo "ERRO: $CONTAINER_DB nao ficou healthy." >&2
-    docker compose logs "$( [[ $PROVIDER == postgres ]] && echo postgres || echo mariadb )" | tail -40
+    docker compose logs postgres | tail -40
     exit 1
   fi
 done

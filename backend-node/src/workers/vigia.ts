@@ -106,6 +106,28 @@ async function contarUm(sql: Promise<Array<{ n: bigint | number }>>): Promise<nu
 }
 
 /**
+ * Banco ATIVO sem NENHUM usuario — o sintoma exato do "deploy zerou os acessos".
+ *
+ * Producao real nunca tem zero usuarios. Zero significa que a API conectou no
+ * banco ERRADO ou VAZIO: o caso classico e `DB_PROVIDER` cair no MariaDB legado
+ * (que hoje tem 0 usuarios) por um `.env` sem a linha. Os acessos NAO sumiram —
+ * a API so esta lendo outro banco. Ate 28/09/2026 esse modo de falha era
+ * SILENCIOSO — o painel mostrava "zero acessos" e ninguem sabia o porque, e
+ * "ja aconteceu varias vezes". Aqui ele vira `critico`: derruba `/health` para
+ * 503 (o vigia externo pega) e dispara Telegram/e-mail em ate 10 min. O default
+ * de `DB_PROVIDER` ja e `postgres` (env.ts + compose); esta checagem e a rede
+ * que torna a falha BARULHENTA se ela escapar por qualquer outro caminho.
+ *
+ * Fresh install tem 0 usuarios por alguns segundos ate o seed do deploy rodar;
+ * o vigia roda a cada 10 min, entao nesse caso a janela ja passou.
+ */
+export async function contarBancoSemUsuarios(
+  db: { users: { count: () => Promise<number> } }
+): Promise<number> {
+  return (await db.users.count()) === 0 ? 1 : 0
+}
+
+/**
  * Minutos de tolerancia antes de considerar a fila travada.
  *
  * O worker roda a cada 30s e a retentativa mais longa e de 20 min. Trinta
@@ -1011,6 +1033,19 @@ const VERIFICACOES: Verificacao[] = [
     gravidade: 'critico',
     contar: () => contarQuedaBruscaDeCadastro(prisma),
     detalhe: () => detalharUltimaQueda(),
+  },
+  {
+    nome: 'banco_ativo_sem_usuarios',
+    // O sintoma "deploy zerou os acessos". Producao nunca tem 0 usuarios; zero
+    // e a API lendo o banco ERRADO (MariaDB legado por DB_PROVIDER). `critico`
+    // porque, se e verdade, o sistema esta inteiro inacessivel — 503 e a
+    // resposta honesta, e o vigia externo alarma. Ver contarBancoSemUsuarios.
+    gravidade: 'critico',
+    contar: () => contarBancoSemUsuarios(prisma),
+    detalhe: () =>
+      'o banco ATIVO nao tem NENHUM usuario. Quase sempre e a API lendo o banco ERRADO ' +
+      '(ex.: DB_PROVIDER=mysql ou .env sem DB_PROVIDER -> MariaDB legado vazio). Os acessos ' +
+      'NAO sumiram: confira DB_PROVIDER e DATABASE_URL_POSTGRES no .env e RECRIE a api.',
   },
 ]
 

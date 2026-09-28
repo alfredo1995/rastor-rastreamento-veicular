@@ -5,54 +5,14 @@
 
 services:
 
-  mariadb:
-    image: mariadb:10.11
-    container_name: rastor-db
-    # Log com teto. Sem isto o arquivo do container cresce sem limite ate
-    # encher o disco — e o agendador escreve a cada 30s, entao cresce sempre.
-    # Fica no compose, e nao em /etc/docker/daemon.json, porque o daemon e
-    # compartilhado: mexer nele mudaria o log dos outros sites deste servidor
-    # e exigiria reiniciar TODOS os containers do host, inclusive os deles.
-    logging:
-      driver: json-file
-      options:
-        max-size: "20m"
-        max-file: "5"
-    restart: unless-stopped
-    environment:
-      # Sem default de proposito: sem a variavel o container deve recusar subir,
-      # como PG_PASSWORD (:52) ja faz. Um default aqui significa banco com senha
-      # que esta no repositorio, em qualquer ambiente que suba sem .env completo.
-      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?defina DB_ROOT_PASSWORD no .env}
-      MARIADB_DATABASE: ${DB_DATABASE:-tracktvo_rastor_v1}
-      MARIADB_USER: ${DB_USERNAME:-tracktvo_rastor_v1}
-      MARIADB_PASSWORD: ${DB_PASSWORD:?defina DB_PASSWORD no .env}
-    volumes:
-      - mariadb_data:/var/lib/mysql
-      - ./docker/mariadb/init:/docker-entrypoint-initdb.d:ro
-    ports:
-      # So no loopback. Util em dev; em prod a api fala pela rede do compose.
-      # A porta do HOST e variavel porque a VPS pode ja ter um MariaDB nativo
-      # ocupando a 3306 — foi o caso em 169.58.49.81, onde o bind falharia e o
-      # container nao subiria. Nesses servidores: DB_PORT_HOST=3307 no .env.
-      - "127.0.0.1:${DB_PORT_HOST:-3306}:3306"
-    healthcheck:
-      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-    networks:
-      - rastor
-
-  # BANCO DE PRODUCAO desde 19/08/2026.
+  # BANCO DE PRODUCAO — o UNICO banco desde 28/09/2026.
   #
-  # Nasceu atras do profile `postgres` para que o corte fosse uma decisao, e
-  # nao efeito colateral de um `docker compose up`. Feito o corte, o profile
-  # saiu: o banco de producao precisa subir junto com o resto — com ele, um
-  # `docker compose up -d` sem `--profile` deixaria a API sem banco.
-  #
-  # O MariaDB continua ao lado, intacto e populado, como plano de volta:
-  # trocar DB_PROVIDER para `mysql` e recriar a api desfaz o corte sem deploy.
+  # O MariaDB legado foi REMOVIDO daqui em 28/09/2026 (a migracao para PostgreSQL
+  # estava concluida desde 19/08). Enquanto ele existia como "plano de volta",
+  # era uma armadilha: um `.env` que apontasse `DB_PROVIDER=mysql` (ou o default
+  # antigo `mysql`) subia a API contra o MariaDB VAZIO em silencio, e o painel
+  # mostrava "zero acessos" — o "deploy perdeu os acessos" que se repetiu varias
+  # vezes. Sem banco para onde apontar errado, a armadilha deixa de existir.
   postgres:
     image: postgres:16
     container_name: rastor-pg
@@ -108,20 +68,11 @@ services:
         max-size: "20m"
         max-file: "5"
     restart: unless-stopped
-    # Espera os DOIS bancos ficarem saudaveis, e nao so o ativo.
-    #
-    # O compose nao sabe ler DB_PROVIDER: `depends_on` e estatico. Depender so
-    # do mariadb — como estava ate o corte de 19/08/2026 — passou a ser errado
-    # no dia em que o banco virou o postgres: a API subiria antes do banco dela
-    # estar de pe, e a primeira consulta falharia num restart do host.
-    #
-    # Depender dos dois cobre a ida e a volta (`DB_PROVIDER` pode voltar para
-    # `mysql`) sem depender de alguem lembrar de mexer aqui junto. O custo e
-    # que desligar um dos bancos de vez exige tirar a linha correspondente —
-    # e ai a mudanca e deliberada, que e o ponto.
+    # Espera o banco (PostgreSQL, o unico) ficar saudavel antes de subir, senao
+    # a primeira consulta falha num restart do host. O MariaDB saiu daqui em
+    # 28/09/2026 (ver o comentario do postgres acima), entao nao ha mais o
+    # segundo `depends_on`.
     depends_on:
-      mariadb:
-        condition: service_healthy
       postgres:
         condition: service_healthy
     environment:
@@ -141,21 +92,11 @@ services:
       # das 21h a meia-noite ele ja considera o dia seguinte para o usuario
       # brasileiro — o que desloca agenda, vencimento e regua de cobranca.
       TZ: ${TZ:-America/Sao_Paulo}
-      # connection_limit: o padrao do Prisma e (nucleos x 2 + 1), cerca de 9
-      # conexoes contra as 151 que o MariaDB aceita. As requisicoes enfileiram
-      # esperando conexao enquanto a CPU fica ociosa.
-      DATABASE_URL: "mysql://${DB_USERNAME:-tracktvo_rastor_v1}:${DB_PASSWORD:?defina DB_PASSWORD no .env}@mariadb:3306/${DB_DATABASE:-tracktvo_rastor_v1}?connection_limit=${DB_POOL_LIMIT:-32}&pool_timeout=${DB_POOL_TIMEOUT:-20}"
-      # Corte para o PostgreSQL: trocar para `postgres` e reiniciar a api.
-      # Voltar atras e trocar de volta — o MariaDB continua intacto e populado.
-      # PG_HOST e o servico `postgres` deste arquivo; troque se o banco for
-      # externo. Sem PG_PASSWORD a URL nasce sem senha de proposito — melhor
-      # falhar a conexao do que carregar um default plausivel.
-      #
-      # O default e `postgres`, o banco de PRODUCAO — e nao `mysql`. Antes, um
-      # `.env` sem `DB_PROVIDER` fazia o container subir no MariaDB LEGADO (dados
-      # antigos, sem escrita), e o sintoma era "um update perdeu os acessos":
-      # a API lia outro banco em silencio. Casado com o default do env.ts. A
-      # volta ao MariaDB continua possivel, mas so com `DB_PROVIDER=mysql` no .env.
+      # PostgreSQL e o UNICO banco. `DB_PROVIDER` fica `postgres` (o env.ts nem
+      # aceita mais outro valor); nao ha mais `DATABASE_URL` do MariaDB porque
+      # nao ha MariaDB. PG_HOST e o servico `postgres` deste arquivo; troque se
+      # o banco for externo. Sem PG_PASSWORD a URL nasce sem senha de proposito
+      # — melhor falhar a conexao do que carregar um default plausivel.
       DB_PROVIDER: ${DB_PROVIDER:-postgres}
       DATABASE_URL_POSTGRES: "postgresql://${PG_USERNAME:-rastor}:${PG_PASSWORD:-}@${PG_HOST:-postgres}:${PG_PORT:-5432}/${PG_DATABASE:-rastor}?connection_limit=${DB_POOL_LIMIT:-32}&pool_timeout=${DB_POOL_TIMEOUT:-20}"
       JWT_SECRET: ${JWT_SECRET}
@@ -289,7 +230,6 @@ services:
       - rastor
 
 volumes:
-  mariadb_data:
   postgres_data:
   nginx_logs:
   rastor_uploads:

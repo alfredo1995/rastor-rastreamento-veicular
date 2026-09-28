@@ -39,7 +39,10 @@ const schema = z.object({
    */
   APP_URL: z.string().url('APP_URL precisa ser uma URL completa, ex.: https://painel.suaempresa.com.br'),
 
-  DATABASE_URL: z.string().min(1),
+  // MariaDB foi REMOVIDO em 28/09/2026. Era obrigatoria (`min(1)`) porque o
+  // cliente MySQL a lia; agora e opcional — nao ha MariaDB para conectar. O
+  // `superRefine` abaixo recusa `DB_PROVIDER=mysql` de vez.
+  DATABASE_URL: z.string().optional(),
 
   /**
    * URL do PostgreSQL. Obrigatoria quando `DB_PROVIDER=postgres` — a checagem
@@ -62,18 +65,15 @@ const schema = z.object({
    */
   UPLOADS_DIR: z.string().default('/app/storage/uploads'),
 
-  // Transicao MariaDB -> PostgreSQL. Ver config/database.ts.
-  // Trocar o valor alterna o banco sem alterar codigo — e permite voltar
-  // atras sem deploy se o corte der problema.
+  // PostgreSQL e o UNICO banco desde 28/09/2026 — o MariaDB foi removido.
   //
-  // O DEFAULT e `postgres`, o banco de PRODUCAO desde 19/08/2026 — e nao mais
-  // `mysql`. O default antigo era um alcapao: um `.env` que perdesse a linha
-  // `DB_PROVIDER` (regenerado, editado a mao, instalacao sem gen-secrets) subia
-  // a API no MariaDB LEGADO, que tem dados ANTIGOS e NAO recebe escrita. O
-  // efeito visivel era "um update PERDEU todos os acessos" — na verdade a API
-  // estava lendo outro banco, em silencio. Apontar o default para o banco vivo
-  // fecha esse alcapao; a volta ao MariaDB continua possivel, mas so EXPLICITA
-  // (`DB_PROVIDER=mysql`). O compose repassa o mesmo default (docker-compose.yml).
+  // Ate 28/09 o default era `mysql`, e isso era um ALCAPAO: um `.env` que
+  // perdesse a linha `DB_PROVIDER` subia a API no MariaDB LEGADO (vazio, sem
+  // escrita) EM SILENCIO, e o sintoma era "um update PERDEU todos os acessos" —
+  // varias vezes. O `superRefine` abaixo agora RECUSA `mysql` no boot: o banco
+  // nem existe mais, entao aceitar o valor so reabriria o alcapao. O tipo
+  // continua um enum de dois por causa do codigo de dialeto que compara com
+  // 'mysql'; quem decide e a recusa, nao o tipo.
   DB_PROVIDER: z.enum(['mysql', 'postgres']).default('postgres'),
 
   JWT_SECRET: z.string().min(16),
@@ -382,6 +382,17 @@ const schema = z.object({
     .default('false')
     .transform((v) => ['1', 'true', 'yes', 'on'].includes(v.toLowerCase())),
 }).superRefine((v, ctx) => {
+  // MariaDB foi removido em 28/09/2026. `DB_PROVIDER=mysql` nao sobe mais: o
+  // banco nem existe, e aceitar o valor reabriria o alcapao do "deploy perdeu
+  // os acessos". Recusa no boot, em alto e bom som, em vez de connection error
+  // cifrado depois.
+  if (v.DB_PROVIDER === 'mysql') {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['DB_PROVIDER'],
+      message: 'DB_PROVIDER=mysql nao e mais suportado: o MariaDB foi removido em 28/09/2026. Use postgres.',
+    })
+  }
   // O banco escolhido precisa ter URL. Sem esta checagem, `DB_PROVIDER=postgres`
   // com `DATABASE_URL_POSTGRES` ausente sobe a API inteira e so falha na
   // primeira consulta — health verde, container up, sistema quebrado.
