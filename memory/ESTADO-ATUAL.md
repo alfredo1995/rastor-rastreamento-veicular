@@ -9,6 +9,27 @@ Atualizado em: 28/09/2026
 
 ## O que mudou em 28/09
 
+- **O logo sumia da tela de login depois do logout** (`4fc983c`, so nginx —
+  nada do frontend mudou, entao nao houve build). O logo mora na RAIZ de
+  `public/` e e pedido por caminho absoluto, sem hash; a unica regra de cache
+  longo do vhost casa `^/assets/`, entao ele caia no `location /`, que manda
+  `no-store` de proposito por causa do `index.html`. Resultado: 434 KB
+  baixados A CADA CARGA DA PAGINA, e sem gzip, porque `image/svg+xml` nao
+  estava em `gzip_types` (o arquivo e um PNG em base64 — ninguem lembra que
+  SVG e texto). Medido em producao: **1.138 ms so do logo**, numa conexao boa.
+  O `<img>` reserva os 200x200 e fica VAZIO ate terminar — nao parece
+  "carregando", parece logo sumido, e a tela de login e a unica onde ele e
+  grande e esta sozinho. Depois: **0 ms e 0 bytes** na segunda carga.
+  NO AR desde 28/09 as 11:56 (arquivo copiado a mao para
+  `/opt/rastor/docker/nginx/conf.d/` + `nginx -s reload`; copia do anterior em
+  `rastor.conf.antes-cache-logo-28-09`). Validado antes em container isolado
+  (`docker run --rm --add-host api:127.0.0.1 ... nginx -t`).
+  **Fica em aberto o PESO:** `logo-vertical.svg` tem 434 KB porque e um PNG de
+  1122x1402 embutido em base64 DUAS vezes (a arte colorida em RGB, 284 KB, e a
+  mascara em cinza, 40 KB, que recorta o fundo preto). `logo-vertical.png` e
+  `logo-horizontal.png` NAO servem de troca: sao opacos, com fundo branco.
+  Regenerar a arte com alfa, em 400 px, levaria os 434 KB para ~50 KB — e
+  decisao do dono, porque mexe na arte.
 - **O teste de transmissao passou a perguntar DE ONDE** (`687200b`,
   `modules/service-orders/local-da-instalacao.ts`). "Transmitindo" nao
   distingue o aparelho instalado de qualquer outro aparelho ligado: IMEI
