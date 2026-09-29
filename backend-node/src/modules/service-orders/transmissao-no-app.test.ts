@@ -38,6 +38,8 @@ import {
   distanciaEmTexto,
   textoDoLocal,
   corDaMoldura,
+  estadoEmLinhas,
+  coordenadaEmTexto,
 } from '../../../../mobile/src/lib/transmissao'
 
 describe('o app cobre todos os vereditos do servidor', () => {
@@ -120,5 +122,74 @@ describe('as frases que o tecnico le', () => {
   it('confere sem distancia ainda produz frase inteira', () => {
     expect(textoDoLocal({ status: LOCAL.CONFERE, distancia_m: null }))
       .toBe('A posição reportada fica no local do atendimento.')
+  })
+})
+
+describe('as tres linhas de estado: ignicao, motor e rastreamento', () => {
+  const valores = (r: Parameters<typeof estadoEmLinhas>[0]) =>
+    Object.fromEntries(estadoEmLinhas(r).map((l) => [l.rotulo, l.valor]))
+
+  it('ausencia vira "Não informado", e nunca "Desligada" ou "Liberado"', () => {
+    // O defeito desta area inteira tem sempre a mesma forma: campo que o
+    // protocolo nao mandou virando negativa e aparecendo com cara de medicao.
+    // A ignicao ficou meses assim, com a frota toda "desligada".
+    expect(valores({})).toEqual({
+      'Ignição': 'Não informado',
+      'Motor': 'Não informado',
+      'Rastreamento': 'Não informado',
+    })
+    expect(valores({ ignicao: null, bloqueio_motor: null, suspensao_rastreamento: null }))
+      .toEqual(valores({}))
+  })
+
+  it('as tres linhas SEMPRE aparecem, mesmo sem dado nenhum', () => {
+    // Omitir a linha nula faria "o aparelho respondeu liberado" e "o aparelho
+    // nao sabe responder" virarem a mesma coisa na tela: silencio.
+    expect(estadoEmLinhas(null)).toHaveLength(3)
+    expect(estadoEmLinhas({ ignicao: 1 })).toHaveLength(3)
+  })
+
+  it('distingue medido de nao medido em cada uma', () => {
+    expect(valores({ ignicao: 1 })['Ignição']).toBe('Ligada')
+    expect(valores({ ignicao: 0 })['Ignição']).toBe('Desligada')
+    expect(valores({ bloqueio_motor: true })['Motor']).toBe('BLOQUEADO')
+    expect(valores({ bloqueio_motor: false })['Motor']).toBe('Liberado')
+    expect(valores({ suspensao_rastreamento: { suspenso: true } })['Rastreamento']).toBe('SUSPENSO')
+    expect(valores({ suspensao_rastreamento: { suspenso: false } })['Rastreamento']).toBe('Ativo')
+  })
+
+  it('os dois bloqueios sao linhas SEPARADAS, com nomes diferentes', () => {
+    // Um rotulo unico "Bloqueado" faria alguem mandar guincho para um carro que
+    // esta rodando (rastreamento suspenso, motor livre) — ou garantir ao
+    // cliente que o carro esta livre com o motor cortado.
+    const linhas = estadoEmLinhas({ bloqueio_motor: true, suspensao_rastreamento: { suspenso: false } })
+    const motor = linhas.find((l) => l.rotulo === 'Motor')
+    const rastreamento = linhas.find((l) => l.rotulo === 'Rastreamento')
+    expect(motor?.valor).toBe('BLOQUEADO')
+    expect(rastreamento?.valor).toBe('Ativo')
+    expect(motor?.rotulo).not.toBe(rastreamento?.rotulo)
+  })
+
+  it('so os estados excepcionais pedem atencao', () => {
+    const porRotulo = (r: Parameters<typeof estadoEmLinhas>[0]) =>
+      Object.fromEntries(estadoEmLinhas(r).map((l) => [l.rotulo, l.atencao]))
+    expect(porRotulo({ bloqueio_motor: true })['Motor']).toBe(true)
+    expect(porRotulo({ bloqueio_motor: false })['Motor']).toBe(false)
+    // "Nao informado" nao e alarme: e limitacao de equipamento, e destacar
+    // isso transformaria metade do parque num aviso permanente.
+    expect(porRotulo({})['Motor']).toBe(false)
+  })
+})
+
+describe('a coordenada que o tecnico le e copia', () => {
+  it('sai com virgula decimal, como o resto do painel', () => {
+    expect(coordenadaEmTexto({ latitude: -23.55052, longitude: -46.63331 }))
+      .toBe('-23,55052, -46,63331')
+  })
+
+  it('sem coordenada nao inventa zero', () => {
+    // `0, 0` e um ponto no Atlantico, e apareceria como posicao boa.
+    expect(coordenadaEmTexto(null)).toBeNull()
+    expect(coordenadaEmTexto({ latitude: null, longitude: null })).toBeNull()
   })
 })

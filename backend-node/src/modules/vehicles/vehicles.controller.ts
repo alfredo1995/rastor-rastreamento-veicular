@@ -2,6 +2,7 @@ import type { RequestHandler } from 'express'
 import { z } from 'zod'
 import * as svc from './vehicles.service.js'
 import { aplicarPlanoEmLote } from './plano-da-placa.js'
+import { estadoDoVeiculo } from './estado-do-veiculo.js'
 import { paginationSchema } from '../../utils/pagination.js'
 import { success, paginated, errors } from '../../core/response.js'
 import { exigirClienteDoTenant, exigirUsuarioDoTenant } from '../../core/vinculos.js'
@@ -138,5 +139,20 @@ export const planoEmLote: RequestHandler = async (req, res, next) => {
     if (r.nao_encontradas) partes.push(`${r.nao_encontradas} nao foram encontradas`)
 
     success(res, r, `${partes.join('; ')}.`)
+  } catch (err) { next(err) }
+}
+
+/**
+ * O estado AO VIVO do veiculo na plataforma: onde esta, ignicao, os dois
+ * bloqueios.
+ *
+ * GET, e nao POST como a conferencia da OS: aqui a leitura nao grava nada. A
+ * da OS e POST porque carimba o resultado na ordem — a diferenca e essa, e nao
+ * o custo da chamada.
+ */
+export const estado: RequestHandler = async (req, res, next) => {
+  try {
+    const r = await estadoDoVeiculo(Number(req.params.id), tid(req))
+    success(res, r, r.mensagem)
   } catch (err) { next(err) }
 }

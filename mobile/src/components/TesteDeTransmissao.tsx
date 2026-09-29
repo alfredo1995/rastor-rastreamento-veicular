@@ -23,12 +23,13 @@
  */
 
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, Linking } from 'react-native';
 import {
   conferirTransmissao, type ResultadoDaTransmissao,
 } from '../services/api';
 import {
   VISUAL_DA_TRANSMISSAO, VISUAL_DO_LOCAL, textoDoLocal, corDaMoldura,
+  estadoEmLinhas, coordenadaEmTexto,
 } from '../lib/transmissao';
 import { colors, radius, spacing } from '../theme';
 
@@ -107,6 +108,54 @@ export function TesteDeTransmissao({ id, inicial }: Props) {
 
           <Text style={estilos.mensagem}>{resultado.mensagem}</Text>
 
+          {/* As tres linhas de estado e a localizacao so aparecem quando a
+              plataforma foi de fato consultada. Mostra-las nos estados que
+              param antes ("falta montar", "modo manual") encheria a tela de
+              "Nao informado" que nao informa nada sobre o aparelho — informa
+              que a pergunta nem chegou a ser feita, e isso a mensagem de cima
+              ja disse. */}
+          {!!resultado.id_na_plataforma && (
+            <View style={estilos.estado}>
+              {estadoEmLinhas(resultado).map((l) => (
+                <View key={l.rotulo} style={estilos.linhaDeEstado}>
+                  <Text style={estilos.rotuloDeEstado}>{l.rotulo}</Text>
+                  <Text style={[
+                    estilos.valorDeEstado,
+                    { color: l.cor },
+                    l.atencao && { fontWeight: '700' },
+                  ]}>{l.valor}</Text>
+                </View>
+              ))}
+
+              {!!resultado.localizacao && (
+                <View style={estilos.localizacao}>
+                  <Text style={estilos.rotuloDeEstado}>Localização</Text>
+                  {!!resultado.localizacao.endereco && (
+                    <Text style={estilos.endereco}>{resultado.localizacao.endereco}</Text>
+                  )}
+                  <Text style={estilos.coordenada}>
+                    {coordenadaEmTexto(resultado.localizacao)}
+                    {resultado.localizacao.precisao_m !== null
+                      ? `  ·  ±${resultado.localizacao.precisao_m} m` : ''}
+                    {resultado.localizacao.velocidade_kmh !== null
+                      ? `  ·  ${resultado.localizacao.velocidade_kmh} km/h` : ''}
+                  </Text>
+                  <TouchableOpacity
+                    onPress={() => void Linking.openURL(
+                      // O mapa recebe a coordenada com PONTO decimal, sempre:
+                      // `toFixed` do celular nao muda por idioma, mas a virgula
+                      // que a tela mostra quebraria a URL.
+                      `https://maps.google.com/?q=${resultado.localizacao!.latitude},${resultado.localizacao!.longitude}`
+                    )}
+                    style={estilos.botaoDoMapa}
+                  >
+                    <Text style={estilos.botaoTexto}>Abrir no mapa</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+            </View>
+          )}
+
           {/* `nao_medido` nao vira quadro: sem posicao na plataforma nao ha o
               que comparar, e a linha de cima ja explicou. Ver LOCAL_SEM_QUADRO. */}
           {visualDoLocal && (
@@ -176,6 +225,37 @@ const estilos = StyleSheet.create({
   rotulo: { fontSize: 13, fontWeight: '700', flex: 1 },
   quando: { color: colors.textTertiary, fontSize: 11, fontVariant: ['tabular-nums'] },
   mensagem: { color: colors.text, fontSize: 13, marginTop: spacing.sm, lineHeight: 19 },
+
+  estado: {
+    marginTop: spacing.sm,
+    paddingTop: spacing.sm,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.separator,
+    gap: 2,
+  },
+  linhaDeEstado: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    paddingVertical: 3,
+  },
+  rotuloDeEstado: {
+    color: colors.textSecondary, fontSize: 11, fontWeight: '700',
+    textTransform: 'uppercase', letterSpacing: 0.4,
+  },
+  valorDeEstado: { fontSize: 13, fontWeight: '600' },
+
+  localizacao: { marginTop: spacing.sm },
+  endereco: { color: colors.text, fontSize: 13, marginTop: 2, lineHeight: 18 },
+  coordenada: {
+    color: colors.textSecondary, fontSize: 12, marginTop: 2,
+    fontVariant: ['tabular-nums'],
+  },
+  botaoDoMapa: {
+    alignSelf: 'flex-start', marginTop: spacing.sm,
+    minHeight: 44, minWidth: 140,
+    alignItems: 'center', justifyContent: 'center',
+    paddingHorizontal: spacing.md, borderRadius: radius.md,
+    backgroundColor: colors.blue + '18',
+  },
 
   blocoDoLocal: {
     flexDirection: 'row',

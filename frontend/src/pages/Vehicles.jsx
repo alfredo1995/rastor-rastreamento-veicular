@@ -7,6 +7,7 @@ import PageSizeSelect, { lerPorPaginaSalvo, salvarPorPagina } from '../component
 import { removeAccents, copyToClipboard, MOTIVO_OPTIONS, actionBtnStyle } from '../utils/formatting'
 import { getStatusBadge, Toast } from '../utils/ui'
 import { erroAoSalvar } from '../utils/erroDeValidacao'
+import EstadoDoVeiculo from '../components/EstadoDoVeiculo'
 
 // Helper: normaliza input de texto (remove acentos + UPPERCASE)
 const up = (v) => removeAccents(v || '').toUpperCase()
@@ -109,6 +110,9 @@ const STATUS_FILTERS = [
 ]
 
 export default function Vehicles() {
+  // Qual placa esta com o quadro de estado aberto (posicao, ignicao, os dois
+  // bloqueios). `null` = fechado.
+  const [estadoDe, setEstadoDe] = useState(null)
   const [items, setItems] = useState([])
   const [meta, setMeta] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -674,6 +678,11 @@ export default function Vehicles() {
                   <td data-label="Status">{getStatusBadge(item.status)}</td>
                   <td data-label="">
                     <div style={{ display: 'flex', gap: 5 }}>
+                      {/* Onde esta, ignicao, motor e rastreamento — lido AO VIVO
+                          na plataforma. Fica ANTES de editar porque e leitura:
+                          e a pergunta que se faz antes de mexer em qualquer
+                          coisa ("o cliente disse que o carro nao aparece"). */}
+                      <button className="crud-action-btn" onClick={() => setEstadoDe(item)} title="Estado do rastreador" style={actionBtnStyle('var(--color-blue)')}>R</button>
                       <button className="crud-action-btn" onClick={() => openEdit(item)} title="Editar" style={actionBtnStyle('var(--color-orange)')}>E</button>
                       <button className="crud-action-btn" onClick={() => openDeleteModal(item)} title="Excluir" style={actionBtnStyle('var(--color-red)')}>X</button>
                     </div>
@@ -1074,6 +1083,10 @@ export default function Vehicles() {
             </div>
           </div>
         </div>
+      )}
+
+      {estadoDe && (
+        <EstadoDoVeiculo veiculo={estadoDe} onFechar={() => setEstadoDe(null)} />
       )}
 
       {confirmando && (

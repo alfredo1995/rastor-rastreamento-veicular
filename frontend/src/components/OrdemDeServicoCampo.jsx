@@ -427,6 +427,97 @@ function textoDoLocal(local) {
   return 'A posição veio sem coordenada utilizável, então não há como conferir o local.'
 }
 
+/**
+ * As três linhas de estado do aparelho: ignição, corte de motor e suspensão.
+ *
+ * ─── Por que "Não informado" é uma resposta, e não uma linha escondida ─
+ *
+ * Quem confere uma instalação precisa saber a diferença entre "o aparelho
+ * disse que o motor está liberado" e "este aparelho não sabe responder isso".
+ * A primeira é medição; a segunda é limitação do equipamento, e o vendedor
+ * precisa conhecê-la antes de prometer bloqueio ao cliente. Omitindo a linha,
+ * as duas viram a mesma coisa: silêncio.
+ *
+ * ─── Por que os DOIS bloqueios aparecem separados ─────────────────────
+ *
+ * `bloqueio_motor` para o carro; `suspensao_rastreamento` corta o serviço de
+ * quem não pagou e não para nada. Um rótulo único "Bloqueado" faria alguém
+ * mandar guincho para um veículo que está rodando — ou garantir ao cliente que
+ * o carro está livre com o motor cortado.
+ *
+ * ─── Sobre a cópia ────────────────────────────────────────────────────
+ *
+ * A MESMA regra existe em `mobile/src/lib/transmissao.ts` (`estadoEmLinhas`),
+ * que é a versão com teste — o app não tem suíte, então a regra dele mora onde
+ * a suíte do backend alcança. Aqui ela está repetida porque o navegador não
+ * importa código do React Native. Ao mudar rótulo, cor ou regra, mude NOS DOIS:
+ * uma divergência aqui aparece como "o painel diz uma coisa e o app diz outra".
+ */
+function LinhasDeEstado({ r }) {
+  // Sem `id_na_plataforma` a plataforma nem chegou a ser consultada ("falta
+  // montar", "modo manual"): três linhas de "Não informado" diriam que o
+  // aparelho não respondeu, quando na verdade ninguém perguntou.
+  if (!r?.id_na_plataforma) return null
+
+  const naoInformado = { valor: 'Não informado', cor: 'var(--color-text-tertiary)', atencao: false }
+  const linhas = [
+    r.ignicao === 1 ? { rotulo: 'Ignição', valor: 'Ligada', cor: '#34C759', atencao: false }
+      : r.ignicao === 0 ? { rotulo: 'Ignição', valor: 'Desligada', cor: 'var(--color-text-secondary)', atencao: false }
+      : { rotulo: 'Ignição', ...naoInformado },
+    r.bloqueio_motor === true ? { rotulo: 'Motor', valor: 'BLOQUEADO', cor: '#FF9500', atencao: true }
+      : r.bloqueio_motor === false ? { rotulo: 'Motor', valor: 'Liberado', cor: 'var(--color-text-secondary)', atencao: false }
+      : { rotulo: 'Motor', ...naoInformado },
+    r.suspensao_rastreamento?.suspenso === true ? { rotulo: 'Rastreamento', valor: 'SUSPENSO', cor: '#FF9500', atencao: true }
+      : r.suspensao_rastreamento?.suspenso === false ? { rotulo: 'Rastreamento', valor: 'Ativo', cor: 'var(--color-text-secondary)', atencao: false }
+      : { rotulo: 'Rastreamento', ...naoInformado },
+  ]
+
+  const loc = r.localizacao
+  return (
+    <div style={{
+      marginTop: 8, paddingTop: 8, borderTop: '1px dashed var(--color-separator)',
+    }}>
+      {linhas.map((l) => (
+        <div key={l.rotulo} style={{
+          display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+          gap: 12, padding: '3px 0',
+        }}>
+          <span style={{
+            fontSize: 11, fontWeight: 700, letterSpacing: 0.4,
+            textTransform: 'uppercase', color: 'var(--color-text-secondary)',
+          }}>{l.rotulo}</span>
+          <span style={{ fontSize: 13, fontWeight: l.atencao ? 700 : 600, color: l.cor }}>
+            {l.valor}
+          </span>
+        </div>
+      ))}
+
+      {loc && (
+        <div style={{ marginTop: 8 }}>
+          <div style={{
+            fontSize: 11, fontWeight: 700, letterSpacing: 0.4,
+            textTransform: 'uppercase', color: 'var(--color-text-secondary)',
+          }}>Localização</div>
+          {loc.endereco && <div style={{ fontSize: 13, marginTop: 2 }}>{loc.endereco}</div>}
+          <div style={{ fontSize: 12, marginTop: 2, color: 'var(--color-text-secondary)' }}>
+            {loc.latitude.toFixed(5).replace('.', ',')}, {loc.longitude.toFixed(5).replace('.', ',')}
+            {loc.precisao_m != null && ` · ±${loc.precisao_m} m`}
+            {loc.velocidade_kmh != null && ` · ${loc.velocidade_kmh} km/h`}
+          </div>
+          {/* A URL leva PONTO decimal sempre: a vírgula que a tela mostra é
+              formatação, e mandá-la no link quebraria o mapa. */}
+          <a href={`https://maps.google.com/?q=${loc.latitude},${loc.longitude}`}
+            target="_blank" rel="noreferrer"
+            className="ios-btn ios-btn-secondary"
+            style={{ display: 'inline-block', marginTop: 8, padding: '6px 12px', fontSize: 13 }}>
+            Abrir no mapa
+          </a>
+        </div>
+      )}
+    </div>
+  )
+}
+
 function LinhaDoLocal({ local }) {
   // `nao_medido` não vira quadro: sem posição na plataforma não há o que
   // comparar, e a linha de cima já explicou o porquê. Repetir aqui só
@@ -555,6 +646,7 @@ function TesteDeTransmissao({ id, aoMudar }) {
             )}
           </div>
           <div style={{ fontSize: 13, marginTop: 6, lineHeight: 1.45 }}>{resultado.mensagem}</div>
+          <LinhasDeEstado r={resultado} />
           <LinhaDoLocal local={resultado.local} />
         </div>
       )}

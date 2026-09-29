@@ -57,6 +57,11 @@
 
 import { prisma } from '../../config/database.js'
 import { TraccarClientFactory } from '../../services/tracking/traccar-client-factory.js'
+import {
+  ignicaoDaPosicao, bloqueioDaPosicao, localizacaoDaPosicao, lerSuspensao,
+  posicaoMaisRecente, idadeEmTexto, minutosDesde, JANELA_DE_VIDA_MIN,
+  type LocalizacaoDoAparelho, type SuspensaoDoRastreamento,
+} from '../../services/tracking/estado-do-aparelho.js'
 import { utcIso8601 } from '../../services/http-client.js'
 import { distanciaEmTexto } from '../../core/distancia.js'
 import {
@@ -86,20 +91,8 @@ export const TRANSMISSAO = {
 
 export type StatusDaTransmissao = (typeof TRANSMISSAO)[keyof typeof TRANSMISSAO]
 
-/**
- * Quantos minutos de silencio ainda contam como "transmitindo".
- *
- * Quinze, e nao um ou dois. Rastreador parado com a ignicao desligada espaca
- * o envio de proposito — e economia de bateria e de pacote de dados, nao
- * defeito. Um limite apertado transformaria o comportamento NORMAL de um
- * aparelho recem-instalado num alarme vermelho, e o tecnico aprenderia em uma
- * semana a ignorar este teste.
- *
- * A idade medida sai SEMPRE na mensagem, com ou sem verde: quem esta olhando
- * para o carro sabe se dois minutos de silencio fazem sentido ali, e este
- * numero nao sabe.
- */
-export const JANELA_DE_VIDA_MIN = 15
+/** A janela de frescor mudou de casa junto com as primitivas de leitura. */
+export { JANELA_DE_VIDA_MIN } from '../../services/tracking/estado-do-aparelho.js'
 
 /** Ate quando atras procurar posicao. Alem disto, "nunca reportou" ja serve. */
 const BUSCA_HORAS = 24
@@ -128,6 +121,31 @@ export interface ResultadoDaTransmissao {
    * para IMEI trocado na montagem. Ver `local-da-instalacao.ts`.
    */
   local: ResultadoDoLocal
+  /**
+   * ONDE o aparelho disse que estava. `null` quando nao houve posicao, ou
+   * quando ela veio sem coordenada utilizavel.
+   *
+   * Sai separado de `local` de proposito: `local` responde "bate com o lugar
+   * do servico?" e depende de a ordem ter uma coordenada de referencia; este
+   * campo e o dado cru, que serve mesmo quando nao ha com o que comparar — e
+   * e o que o tecnico abre no mapa para conferir com os proprios olhos.
+   */
+  localizacao: LocalizacaoDoAparelho | null
+  /** 1 ligada · 0 desligada · `null` o aparelho nao informou. */
+  ignicao: number | null
+  /**
+   * O corte de motor: `true` bloqueado, `false` liberado, `null` nao informado.
+   *
+   * E o bloqueio FISICO (`engineStop`), e nao a suspensao da regua — ver
+   * `suspensao_rastreamento`. O sistema tinha os dois com o mesmo nome, e
+   * confundi-los e caro: um para o carro, o outro nao para nada.
+   */
+  bloqueio_motor: boolean | null
+  /**
+   * A suspensao do RASTREAMENTO, da regua de cobranca. Nao para carro nenhum:
+   * corta o servico de quem nao pagou.
+   */
+  suspensao_rastreamento: SuspensaoDoRastreamento
 }
 
 function resultado(
@@ -149,51 +167,31 @@ function resultado(
     // Sem posicao nao ha o que comparar, e este e o default de TODOS os
     // estados que param antes de existir posicao.
     local: localNaoMedido(),
+    localizacao: null,
+    // Os tres sao "nao sei" por omissao, e nunca `false`/`0`: quem para antes
+    // de perguntar a plataforma nao mediu ignicao nem bloqueio nenhum, e
+    // devolver o valor negativo faria a tela afirmar "desligado" e "liberado"
+    // sobre um aparelho que ninguem consultou.
+    ignicao: null,
+    bloqueio_motor: null,
+    suspensao_rastreamento: { suspenso: null, origem: null },
     ...extra,
   }
 }
 
 /**
- * A posicao mais recente de uma resposta do Traccar.
+ * As tres primitivas de leitura da plataforma mudaram de casa em 29/09/2026,
+ * para `services/tracking/estado-do-aparelho.ts`.
  *
- * A API devolve um ARRAY, e nao a ultima: pedindo uma janela de 24h vem tudo
- * o que houver nela, e a ordem nao e contratual. Pegar `data[0]` funcionaria
- * hoje e mentiria no dia em que a plataforma mudasse a ordenacao — e mentiria
- * para MENOS, mostrando posicao velha como se fosse a atual.
+ * Elas nao sao assunto de ordem de servico: a tela do VEICULO faz a mesma
+ * leitura, e a armadilha que `posicaoMaisRecente` evita — a API devolve um
+ * ARRAY e a ordem nao e contratual — nao pode ser reimplementada em dois
+ * lugares, porque a segunda implementacao erraria para MENOS, mostrando
+ * posicao velha como se fosse a atual.
  *
- * `deviceTime` e a hora do APARELHO, que e a que responde "quando ele falou".
- * `fixTime` e do GPS e `serverTime` e da chegada; os dois entram so como
- * reserva, porque ha protocolo que nao manda `deviceTime`.
+ * Continuam exportadas daqui: e por este nome que `transmissao.test.ts` entra.
  */
-export function posicaoMaisRecente(
-  lista: Array<Record<string, unknown>>
-): { quando: Date; bruta: Record<string, unknown> } | null {
-  let melhor: { quando: Date; bruta: Record<string, unknown> } | null = null
-
-  for (const p of lista) {
-    const carimbo = p.deviceTime ?? p.fixTime ?? p.serverTime
-    if (!carimbo) continue
-    const quando = new Date(utcIso8601(String(carimbo)))
-    if (Number.isNaN(quando.getTime())) continue
-    if (!melhor || quando > melhor.quando) melhor = { quando, bruta: p }
-  }
-
-  return melhor
-}
-
-/** Minutos inteiros entre duas datas, nunca negativo. */
-export function minutosDesde(quando: Date, agora: Date): number {
-  return Math.max(0, Math.floor((agora.getTime() - quando.getTime()) / 60_000))
-}
-
-/** "ha 3 min" / "ha 2 h 10 min" — o tecnico le isso de relance, no sol. */
-export function idadeEmTexto(minutos: number): string {
-  if (minutos < 1) return 'agora mesmo'
-  if (minutos < 60) return `ha ${minutos} min`
-  const h = Math.floor(minutos / 60)
-  const m = minutos % 60
-  return m === 0 ? `ha ${h} h` : `ha ${h} h ${m} min`
-}
+export { posicaoMaisRecente, minutosDesde, idadeEmTexto } from '../../services/tracking/estado-do-aparelho.js'
 
 /**
  * Mede a transmissao do conjunto montado no veiculo desta ordem.
@@ -270,14 +268,28 @@ export async function medirTransmissao(
   const idNaPlataforma = String(veiculo.id_traccar)
 
   const desde = utcIso8601(new Date(Date.now() - BUSCA_HORAS * 60 * 60 * 1000))
-  const resposta = await svc.getPosition(idNaPlataforma, desde)
+
+  // As duas leituras JUNTAS, e a suspensao mesmo quando nao ha posicao.
+  //
+  // Em paralelo porque sao duas chamadas independentes a mesma plataforma, e
+  // o tecnico esta esperando em pe ao lado do carro: em serie isso seria o
+  // dobro do tempo de espera por nenhum ganho.
+  //
+  // E a suspensao vale ESPECIALMENTE quando o aparelho esta calado: "sem
+  // posicao" + "rastreamento suspenso" nao e um aparelho com defeito, e um
+  // aparelho que a regua de cobranca desligou. Sem essa linha o tecnico
+  // desmontaria o painel de um carro cujo dono simplesmente nao pagou.
+  const [resposta, suspensao] = await Promise.all([
+    svc.getPosition(idNaPlataforma, desde),
+    lerSuspensao(svc, idNaPlataforma),
+  ])
 
   if (!resposta.success || !Array.isArray(resposta.data)) {
     return resultado(
       TRANSMISSAO.INDISPONIVEL, null,
       `A plataforma de rastreamento nao respondeu (${resposta.error ?? `HTTP ${resposta.http_code}`}). ` +
       'Isto NAO quer dizer que o rastreador esta mudo — tente de novo em alguns minutos.',
-      { placa, imei, id_na_plataforma: idNaPlataforma }
+      { placa, imei, id_na_plataforma: idNaPlataforma, suspensao_rastreamento: suspensao }
     )
   }
 
@@ -286,8 +298,14 @@ export async function medirTransmissao(
     return resultado(
       TRANSMISSAO.SEM_POSICAO, false,
       `O aparelho esta cadastrado na plataforma e nao reportou nenhuma posicao nas ultimas ${BUSCA_HORAS} h. ` +
-      'Confira alimentacao, antena e o chip.',
-      { placa, imei, id_na_plataforma: idNaPlataforma }
+      (suspensao.suspenso === true
+        // A causa antes do sintoma: mandar conferir antena num aparelho que a
+        // propria empresa desligou por falta de pagamento e trabalho jogado
+        // fora, e o tecnico volta dizendo que o equipamento esta com defeito.
+        ? 'ATENCAO: o rastreamento deste aparelho esta SUSPENSO na plataforma (regua de cobranca) — '
+          + 'e essa a causa mais provavel do silencio, e nao o equipamento.'
+        : 'Confira alimentacao, antena e o chip.'),
+      { placa, imei, id_na_plataforma: idNaPlataforma, suspensao_rastreamento: suspensao }
     )
   }
 
@@ -324,6 +342,15 @@ export async function medirTransmissao(
       ultima_posicao_em: ultima.quando,
       minutos_desde_a_posicao: minutos,
       local,
+      // Os quatro saem da MESMA posicao que ja foi lida: nenhuma chamada a
+      // mais, e todos com a mesma idade, que esta em `minutos_desde_a_posicao`.
+      // Ler ignicao de uma consulta e localizacao de outra produziria uma tela
+      // internamente contraditoria — "ligada, parado ha 3 h" — sem que nada
+      // no sistema tivesse errado.
+      localizacao: localizacaoDaPosicao(ultima.bruta),
+      ignicao: ignicaoDaPosicao(ultima.bruta),
+      bloqueio_motor: bloqueioDaPosicao(ultima.bruta),
+      suspensao_rastreamento: suspensao,
     }
   )
 }

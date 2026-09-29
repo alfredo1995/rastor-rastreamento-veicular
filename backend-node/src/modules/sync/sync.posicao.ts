@@ -40,6 +40,7 @@
  */
 
 import { prisma } from '../../config/database.js'
+import { ignicaoDaPosicao } from '../../services/tracking/estado-do-aparelho.js'
 import { utcIso8601 } from '../../services/http-client.js'
 import { ident, placeholder, placeholderDeTempo, inserirOuAtualizar, paraTimestamp, inserirIgnorandoRepetido
 } from '../../config/dialeto.js'
@@ -68,21 +69,6 @@ interface LinhaPronta {
   dataHora: Date
 }
 
-/** Numero: qualquer valor diferente de zero e "ligada". */
-function ignicaoDoNumero(v: number): number | null {
-  // NaN e Infinito nao dizem nada sobre a chave do carro.
-  if (!Number.isFinite(v)) return null
-  return v !== 0 ? 1 : 0
-}
-
-/** Texto: so as quatro formas que significam alguma coisa. */
-function ignicaoDoTexto(v: string): number | null {
-  const t = v.trim().toLowerCase()
-  if (t === 'true' || t === '1') return 1
-  if (t === 'false' || t === '0') return 0
-  return null
-}
-
 /**
  * A ignicao que a plataforma informou, em 1 / 0 / null.
  *
@@ -94,27 +80,18 @@ function ignicaoDoTexto(v: string): number | null {
  * a partir de silencio, que e exatamente o defeito que esta funcao corrige,
  * so que gravado no banco em vez de deduzido na tela.
  *
- * Nulo aparece no relatorio como buraco e manda alguem conferir o aparelho;
- * zero se confunde com os 268 que responderam de verdade.
+ * ─── Por que a traducao MUDOU DE CASA em 29/09/2026 ───────────────────
+ * Ela mora agora em `services/tracking/estado-do-aparelho.ts`, junto das
+ * leituras de bloqueio e de localizacao, porque deixou de ser assunto do job
+ * de sincronizacao: a conferencia da OS e a tela do veiculo fazem a MESMA
+ * pergunta ao vivo. Duas traducoes da mesma resposta divergem — e a
+ * divergencia aparece como "o painel diz uma coisa e o app diz outra".
  *
- * ─── Por que nao basta `Boolean(v)` ───────────────────────────────────
- * O Traccar normaliza para booleano, e foi so booleano que a APOLLOSAT
- * mandou. Mas `attributes` e um mapa aberto, alimentado por dezenas de
- * protocolos: um que mande a string "false" faria `Boolean` devolver
- * VERDADEIRO — string nao vazia — e o pino ficaria verde com o carro
- * desligado. Numero e string sao tratados pelo que significam, e o que nao
- * for reconhecido vira null, que e a resposta honesta.
+ * O nome continua exportado daqui de proposito: e por ele que
+ * `sync.posicao.test.ts` entra, e o teste que prova a regra nao precisa saber
+ * que o arquivo mudou de lugar.
  */
-export function ignicaoDaPosicao(p: Record<string, unknown>): number | null {
-  const atributos = p.attributes
-  if (!atributos || typeof atributos !== 'object') return null
-
-  const v = (atributos as Record<string, unknown>).ignition
-  if (typeof v === 'boolean') return v ? 1 : 0
-  if (typeof v === 'number') return ignicaoDoNumero(v)
-  if (typeof v === 'string') return ignicaoDoTexto(v)
-  return null
-}
+export { ignicaoDaPosicao } from '../../services/tracking/estado-do-aparelho.js'
 
 /**
  * Traduz uma posicao da plataforma, ou devolve null quando ela nao aponta

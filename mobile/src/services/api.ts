@@ -574,8 +574,33 @@ export type LocalDaTransmissao = {
   distancia_m: number | null;
 };
 
+export type LocalizacaoDoAparelho = {
+  latitude: number;
+  longitude: number;
+  endereco: string | null;
+  precisao_m: number | null;
+  velocidade_kmh: number | null;
+  curso: number | null;
+};
+
+export type SuspensaoDoRastreamento = {
+  /** `null` quando nao deu para ler o dispositivo na plataforma. */
+  suspenso: boolean | null;
+  /** Onde o estado foi encontrado — ver `estado-do-aparelho.ts` no servidor. */
+  origem: 'nativo' | 'atributo' | null;
+};
+
 export type ResultadoDaTransmissao = {
   status: StatusDaTransmissao;
+  id_na_plataforma?: string | null;
+  /** Onde o aparelho disse que estava. */
+  localizacao?: LocalizacaoDoAparelho | null;
+  /** 1 ligada - 0 desligada - `null` o aparelho nao informou. */
+  ignicao?: number | null;
+  /** Corte de MOTOR (`engineStop`). Nao confundir com a suspensao abaixo. */
+  bloqueio_motor?: boolean | null;
+  /** Suspensao do RASTREAMENTO, da regua de cobranca. Nao para carro nenhum. */
+  suspensao_rastreamento?: SuspensaoDoRastreamento | null;
   /** `boolean | null`: `null` e "nao medi", e nunca deve virar `false` na tela. */
   transmitindo?: boolean | null;
   mensagem: string;

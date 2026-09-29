@@ -130,6 +130,79 @@ export function textoDoLocal(
   return 'A posição veio sem coordenada utilizável, então não há como conferir o local.'
 }
 
+export interface LinhaDeEstado {
+  rotulo: string
+  valor: string
+  cor: string
+  /** `true` quando o estado pede que alguem olhe — e so nesses a cor destaca. */
+  atencao: boolean
+}
+
+/**
+ * As tres linhas de estado do aparelho: ignicao, corte de motor e suspensao.
+ *
+ * ─── Por que "nao informado" e uma resposta, e nao um campo escondido ──
+ *
+ * A tentacao e omitir a linha quando o valor e `null`. Seria errado: quem
+ * confere uma instalacao precisa saber a DIFERENCA entre "o aparelho disse que
+ * o motor esta liberado" e "este aparelho nao sabe responder isso". A primeira
+ * e uma medicao; a segunda e uma limitacao do equipamento que o vendedor
+ * precisa conhecer antes de prometer bloqueio ao cliente. Escondendo a linha,
+ * as duas viram a mesma coisa: silencio.
+ *
+ * ─── Por que os DOIS bloqueios aparecem separados ─────────────────────
+ *
+ * `bloqueio_motor` para o carro; `suspensao_rastreamento` corta o servico de
+ * quem nao pagou e nao para nada. Um rotulo unico "Bloqueado" faria alguem
+ * mandar guincho para um veiculo que esta rodando — ou garantir ao cliente que
+ * o carro esta livre com o motor cortado.
+ *
+ * ─── Sobre a cor ──────────────────────────────────────────────────────
+ *
+ * Verde so para a ignicao ligada, que e o estado que o tecnico esta tentando
+ * produzir. Motor bloqueado e rastreamento suspenso sao AMBAR e nao vermelho:
+ * sao estados excepcionais mas legitimos — o carro de um inadimplente esta
+ * corretamente suspenso —, e vermelho aqui competiria com o veredito da
+ * transmissao, que e o que de fato reprova a instalacao.
+ */
+export function estadoEmLinhas(r: {
+  ignicao?: number | null
+  bloqueio_motor?: boolean | null
+  suspensao_rastreamento?: { suspenso?: boolean | null } | null
+} | null | undefined): LinhaDeEstado[] {
+  const NAO_INFORMADO = { valor: 'Não informado', cor: '#8E8E93', atencao: false }
+
+  const ignicao: LinhaDeEstado = r?.ignicao === 1
+    ? { rotulo: 'Ignição', valor: 'Ligada', cor: '#34C759', atencao: false }
+    : r?.ignicao === 0
+      ? { rotulo: 'Ignição', valor: 'Desligada', cor: '#8E8E93', atencao: false }
+      : { rotulo: 'Ignição', ...NAO_INFORMADO }
+
+  const motor: LinhaDeEstado = r?.bloqueio_motor === true
+    ? { rotulo: 'Motor', valor: 'BLOQUEADO', cor: '#FF9500', atencao: true }
+    : r?.bloqueio_motor === false
+      ? { rotulo: 'Motor', valor: 'Liberado', cor: '#8E8E93', atencao: false }
+      : { rotulo: 'Motor', ...NAO_INFORMADO }
+
+  const suspenso = r?.suspensao_rastreamento?.suspenso
+  const rastreamento: LinhaDeEstado = suspenso === true
+    ? { rotulo: 'Rastreamento', valor: 'SUSPENSO', cor: '#FF9500', atencao: true }
+    : suspenso === false
+      ? { rotulo: 'Rastreamento', valor: 'Ativo', cor: '#8E8E93', atencao: false }
+      : { rotulo: 'Rastreamento', ...NAO_INFORMADO }
+
+  return [ignicao, motor, rastreamento]
+}
+
+/** "-23,55052, -46,63331" — o que se le e se copia, com virgula decimal. */
+export function coordenadaEmTexto(
+  loc: { latitude?: number | null; longitude?: number | null } | null | undefined
+): string | null {
+  if (typeof loc?.latitude !== 'number' || typeof loc?.longitude !== 'number') return null
+  const f = (n: number) => n.toFixed(5).replace('.', ',')
+  return `${f(loc.latitude)}, ${f(loc.longitude)}`
+}
+
 /**
  * A cor da MOLDURA do quadro — o pior dos dois vereditos, nao o da transmissao.
  *
