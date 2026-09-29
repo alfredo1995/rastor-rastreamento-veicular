@@ -52,6 +52,26 @@ Atualizado em: 29/09/2026
   contra uma REFERENCIA real — as duas OS da DRIVE sao de migracao e respondem
   `sem_referencia`. So fecha na proxima instalacao de campo, com foto ou
   assinatura tiradas com o GPS ligado.
+- **A OPERACAO foi testada de ponta a ponta** (`6a2a5dd`), pelas rotas do painel
+  e com os seis logins da empresa 66: venda -> cliente -> estoque -> placa com
+  plano -> OS -> o tecnico enxerga e confere a transmissao -> check-list, foto e
+  material -> a conclusao ATIVA a placa -> fatura de R$ 3,66 (pro rata de um
+  dia) -> comissao lancada. 36 de 38 passos. O roteiro fica em
+  `scripts/roteiro-operacional*.mjs` e so roda na 66 (trava pelo tenant do
+  login, porque concluir ordem ativa placa e placa ativada fatura).
+  Tres recusas que eu levei no caminho eram o sistema ACERTANDO: CPF com digito
+  invalido, plano em placa sem cliente, e check-list pela metade (5 de 21).
+- **Instalador sem login: consertado** (`ace0e12`, NO AR). A ordem atribuida a
+  um cadastro sem `user_id` nao aparece para tecnico nenhum — a lista dele
+  esconde (escopo certo) e a transmissao responde 404. Medido: 8 cadastros
+  assim em producao, e a empresa 2 com os TRES. Tres camadas, nenhuma
+  bloqueando: aviso no seletor da OS, coluna "Acesso" em Instaladores
+  (`acesso_app`), e o vigia `ordem_de_servico_sem_dono_no_celular` (aviso,
+  conta pelo lado da ORDEM ABERTA). Provado em producao: acusou 1, a ordem foi
+  reatribuida, zerou.
+- **Segue aberto:** o perfil FINANCEIRO leva 403 na geracao das mensalidades —
+  `/automations/*` inteiro exige admin, enquanto `/invoices` aceita financeiro.
+  Quem cobra ve as faturas e cria uma a uma, e nao roda a do mes.
 - **Achado de operacao, em aberto:** o canal de E-MAIL do vigia esta DESLIGADO
   em producao. `SMTP_*` existe no `.env`, mas `ALERTA_EMAILS` nao — entao
   `emailLigado()` e `false` e todo alerta depende so do Telegram.
