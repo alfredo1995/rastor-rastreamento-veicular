@@ -87,6 +87,16 @@ const CATALOGO: Array<{ token: string; mensagem: string }> = [
       'A comparacao usa so os digitos, entao pontuacao nao cria um IMEI diferente.',
   },
   { token: 'iccid', mensagem: 'Ja existe um chip com este ICCID.' },
+  {
+    // A frase sobre formato precisa estar aqui: o indice compara so os
+    // digitos, entao quem digita "(11) 98755-2412" e recebe "ja existe" vai
+    // procurar esse texto na lista, encontrar `5511987552412`, e concluir que
+    // o sistema errou.
+    token: 'linha',
+    mensagem:
+      'Ja existe um chip com esta linha nesta empresa. ' +
+      'A comparacao usa so os digitos: com mascara ou sem, e o mesmo numero.',
+  },
   { token: 'device_id', mensagem: 'Este rastreador ja tem um chip vinculado.' },
   { token: 'email', mensagem: 'Ja existe um registro com este e-mail.' },
 ]
