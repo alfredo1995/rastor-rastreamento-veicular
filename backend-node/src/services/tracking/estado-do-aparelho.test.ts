@@ -17,6 +17,7 @@ import {
   bloqueioDaPosicao,
   localizacaoDaPosicao,
   suspensaoDoDispositivo,
+  decodificarEntidades,
 } from './estado-do-aparelho.js'
 
 describe('tresValores: sim, nao e NAO SEI', () => {
@@ -95,11 +96,43 @@ describe('localizacao', () => {
     expect(localizacaoDaPosicao(null)).toBeNull()
   })
 
+  it('o endereco chega sem entidade HTML crua', () => {
+    // Caso REAL, medido contra a base da APOLLOSAT em 29/09/2026: o
+    // geocodificador do fork Prorrac devolve `D&#39;eu`, e a tela desenha isso
+    // como texto — o `&#39;` aparecia literal no nome da rua.
+    const l = localizacaoDaPosicao({
+      latitude: -22.234, longitude: -50.881,
+      address: "Rua Conde D&#39;eu, Rancharia, 19600-000, São Paulo, BR",
+    })
+    expect(l?.endereco).toBe("Rua Conde D'eu, Rancharia, 19600-000, São Paulo, BR")
+  })
+
   it('endereco e precisao sao opcionais, e ausentes ficam nulos', () => {
     const l = localizacaoDaPosicao({ latitude: -23.55052, longitude: -46.63331 })
     expect(l?.latitude).toBe(-23.55052)
     expect(l?.endereco).toBeNull()
     expect(l?.precisao_m).toBeNull()
+  })
+})
+
+describe('entidades HTML no texto da plataforma', () => {
+  it('decodifica as nomeadas e as numericas', () => {
+    expect(decodificarEntidades('D&#39;eu')).toBe("D'eu")
+    expect(decodificarEntidades('Tom &amp; Jerry')).toBe('Tom & Jerry')
+    expect(decodificarEntidades('&quot;Centro&quot;')).toBe('"Centro"')
+    expect(decodificarEntidades('caf&#xe9;')).toBe('café')
+  })
+
+  it('o que nao e entidade conhecida fica como veio', () => {
+    // Nunca inventar caractere: endereco e texto que alguem le em voz alta
+    // para o cliente, e um simbolo trocado e pior que um `&` a mais.
+    expect(decodificarEntidades('R&D')).toBe('R&D')
+    expect(decodificarEntidades('&naoexiste;')).toBe('&naoexiste;')
+    expect(decodificarEntidades('&#99999999999;')).toBe('&#99999999999;')
+  })
+
+  it('texto sem entidade nenhuma passa intacto', () => {
+    expect(decodificarEntidades('Avenida Brasil, 100')).toBe('Avenida Brasil, 100')
   })
 })
 

@@ -60,7 +60,7 @@ conferido em 18/09/2026 — nao verificavel no codigo; contagens envelhecem):
 | Tenant | Empresa | Ambiente | Escala |
 |---|---|---|---|
 | 1 | RASTOR Demo | sandbox | vazia — serve de sandbox |
-| 2 | COMERCIAL J PERES / **APOLLOSAT** | producao | **vazia hoje** (0 clientes, 0 veiculos) |
+| 2 | COMERCIAL J PERES / **APOLLOSAT** | producao | **114 clientes, 413 veiculos, 0 faturas** (medido 29/09/2026) |
 | 61 | REST LTDA | producao | vazia |
 | 63 | EMPRESA TESTE TECNICO LTDA | producao | 2 clientes, 2 veiculos, 2 OS, 3 leads, 3 planos (montado em 23/09) |
 | 64 | ROTEIRO TESTE RASTREAMENTO LTDA | producao | do roteiro de usabilidade (24/09) |
@@ -96,8 +96,11 @@ onde Cora e Efi foram homologadas, com as unicas cobrancas reais do sistema.
 Quem precisar exercitar onboarding de novo usa
 `backend-node/scripts/criar-empresas-de-teste.mjs`.
 
-A empresa 2 aparecia aqui como "403 veiculos, 110 clientes" desde 28/08. Nao e
-mais verdade: hoje ela esta vazia. **Confira antes de concluir qualquer coisa
+A empresa 2 aparecia aqui como "vazia hoje (0 clientes, 0 veiculos)" desde
+18/09. **Nao era verdade, e isto mostra por que o aviso abaixo existe:** medido
+no banco em 29/09/2026, ela tem **114 clientes e 413 veiculos**, com 411
+posicoes sincronizadas e 60 veiculos de ignicao ligada no momento da medicao.
+O que ela nao tem e FATURA (zero) — a cobranca segue desligada para ela. **Confira antes de concluir qualquer coisa
 a partir de numeros deste arquivo** — a conferencia leva um comando
 (`SELECT COUNT(*) ... GROUP BY tenant_id`) e ja evitou conclusao errada antes.
 

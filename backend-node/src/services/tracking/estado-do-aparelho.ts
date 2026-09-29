@@ -95,6 +95,37 @@ export function bloqueioDaPosicao(p: Record<string, unknown>): boolean | null {
   return tresValores(atributos(p).blocked)
 }
 
+/**
+ * O endereco chega da plataforma com entidade HTML CRUA.
+ *
+ * Medido contra a base da APOLLOSAT em 29/09/2026: o geocodificador do fork
+ * Prorrac devolve `Rua Conde D&#39;eu, Rancharia, 19600-000, Sao Paulo, BR`.
+ * Essa string vai para a tela do tecnico e para o app, que a desenham como
+ * TEXTO — nao como HTML —, entao o `&#39;` aparece literal no meio do nome da
+ * rua. Nao quebra nada; so faz o sistema parecer mal-acabado exatamente na
+ * linha que alguem le em voz alta para o cliente no telefone.
+ *
+ * Decodifica so o conjunto nomeado basico e as formas numericas. NAO usa uma
+ * tabela completa de entidades nem interpreta HTML de verdade: isto e um
+ * endereco, e transformar a funcao num decodificador generico abriria espaco
+ * para o texto da plataforma virar marcacao dentro do nosso.
+ */
+export function decodificarEntidades(texto: string): string {
+  const nomeadas: Record<string, string> = {
+    amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ',
+  }
+  return texto.replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, (inteiro, corpo: string) => {
+    const c = corpo.toLowerCase()
+    if (c.startsWith('#')) {
+      const n = c.startsWith('#x') ? parseInt(c.slice(2), 16) : parseInt(c.slice(1), 10)
+      // Fora da faixa util nao vira caractere: o que nao for legivel fica como
+      // veio, para nunca produzir algo que ninguem escreveu.
+      return Number.isFinite(n) && n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : inteiro
+    }
+    return nomeadas[c] ?? inteiro
+  })
+}
+
 export interface LocalizacaoDoAparelho {
   latitude: number
   longitude: number
@@ -131,7 +162,7 @@ export function localizacaoDaPosicao(
   return {
     latitude: lat,
     longitude: lon,
-    endereco: p.address ? String(p.address) : null,
+    endereco: p.address ? decodificarEntidades(String(p.address)) : null,
     precisao_m: Number.isFinite(precisao) && precisao > 0 ? Math.round(precisao) : null,
     // A plataforma manda em NOS; o painel inteiro mostra km/h (mesma conversao
     // de `sync.posicao.ts`, e o mesmo motivo: ninguem le velocidade em nos).
