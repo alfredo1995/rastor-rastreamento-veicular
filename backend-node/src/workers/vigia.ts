@@ -1047,6 +1047,22 @@ const VERIFICACOES: Verificacao[] = [
       '(ex.: DB_PROVIDER=mysql ou .env sem DB_PROVIDER -> MariaDB legado vazio). Os acessos ' +
       'NAO sumiram: confira DB_PROVIDER e DATABASE_URL_POSTGRES no .env e RECRIE a api.',
   },
+  {
+    nome: 'webhook_pagamento_fail_open',
+    // Achado B1 da auditoria de isolamento (29/09/2026). Com
+    // WEBHOOK_PAGAMENTO_SEM_TOKEN ligado, um POST forjado de pagamento (com um
+    // provider_id real) marca fatura como PAGA sem pagamento — tira o cliente
+    // da regua e desbloqueia o rastreador. O default e `false`; a flag existe
+    // so como ponte transitoria. `aviso` (nao `critico`): nao derruba o
+    // sistema, mas nao pode ficar LIGADA em silencio — era o unico jeito de
+    // ela passar despercebida depois de esquecida ligada.
+    gravidade: 'aviso',
+    contar: () => Promise.resolve(env.WEBHOOK_PAGAMENTO_SEM_TOKEN ? 1 : 0),
+    detalhe: () =>
+      'WEBHOOK_PAGAMENTO_SEM_TOKEN esta LIGADO: notificacao de pagamento e aceita SEM token ' +
+      'da empresa, e um POST forjado pode marcar fatura como paga. Desligue (false) no .env e ' +
+      'RECRIE a api assim que a empresa cadastrar o token do webhook.',
+  },
 ]
 
 /** Ultimo diagnostico, para a rota de saude nao ter de refazer as consultas. */
