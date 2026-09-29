@@ -11,6 +11,15 @@ Atualizado em: 29/09/2026
 
 ### Tarde (Alfredo)
 
+- **O rastreador de teste da 63 agora transmite sozinho** (`/etc/cron.d/rastor-fixture-63`
+  -> `/opt/rastor/scripts/fixture-63.sh`, a cada 5 min). Sem isso, quem abre a
+  OS-000001 para exercitar a tela ve "Posicao antiga — acima dos 15 min
+  esperados": veredito CORRETO, mas que parece defeito para quem so queria ver a
+  tela funcionando. Manda ignicao ligada e motor liberado, que e o estado normal
+  de um carro em uso. Desligar: `rm -f /etc/cron.d/rastor-fixture-63`.
+  A OS-000008 continua sendo o caso VERMELHO (aparelho mudo + rastreamento
+  suspenso), e nao entra no cron de proposito.
+
 - **O quadro de estado tambem foi visto no CELULAR, com dado real** (412x915,
   densidade 2, toque, UA de Android). A lista de Veiculos vira CARTAO e os tres
   botoes de acao (R/E/X) ficam no rodape dele; o **R medido em 44x44 px**,
