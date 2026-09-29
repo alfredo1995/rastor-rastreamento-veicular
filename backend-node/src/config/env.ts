@@ -39,10 +39,19 @@ const schema = z.object({
    */
   APP_URL: z.string().url('APP_URL precisa ser uma URL completa, ex.: https://painel.suaempresa.com.br'),
 
-  // MariaDB foi REMOVIDO em 28/09/2026. Era obrigatoria (`min(1)`) porque o
-  // cliente MySQL a lia; agora e opcional — nao ha MariaDB para conectar. O
-  // `superRefine` abaixo recusa `DB_PROVIDER=mysql` de vez.
-  DATABASE_URL: z.string().optional(),
+  // `DATABASE_URL` (MariaDB) SAIU deste contrato em 29/09/2026, junto com o
+  // banco que ela apontava.
+  //
+  // Deixa-la aqui como opcional nao era meio-termo inofensivo: o
+  // `contrato-de-ambiente.test` compara o que ESTE arquivo declara com o que o
+  // `docker-compose.yml` repassa ao container, e a mesma remocao que apagou o
+  // MariaDB tirou a variavel do compose. A suite ficou vermelha no CI dizendo
+  // "o container nunca recebe esta variavel" — e estava certa.
+  //
+  // Sair daqui e seguro porque nada em `src/` a le (o `superRefine` abaixo
+  // recusa `DB_PROVIDER=mysql` de vez). Quem ainda a le e
+  // `prisma/schema.prisma`, o type-base MySQL, e o `prisma generate` do
+  // Dockerfile a busca no `process.env` sem passar por este contrato.
 
   /**
    * URL do PostgreSQL. Obrigatoria quando `DB_PROVIDER=postgres` — a checagem
@@ -411,7 +420,6 @@ const decrypted = {
   LOG_LEVEL: process.env.LOG_LEVEL,
   APP_KEY: rawAppKey,
   APP_URL: process.env.APP_URL,
-  DATABASE_URL: process.env.DATABASE_URL,
   DATABASE_URL_POSTGRES: process.env.DATABASE_URL_POSTGRES,
   UPLOADS_DIR: process.env.UPLOADS_DIR,
   DB_PROVIDER: process.env.DB_PROVIDER,
