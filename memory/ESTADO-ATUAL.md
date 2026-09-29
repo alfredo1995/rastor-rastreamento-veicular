@@ -11,6 +11,23 @@ Atualizado em: 29/09/2026
 
 ### Tarde (Alfredo)
 
+- **As leituras novas foram conferidas contra a PLATAFORMA REAL** (APOLLOSAT,
+  empresa 2, fork Prorrac), em modo **somente leitura**: `estadoDoVeiculo`, que
+  so faz `findFirst` e dois GET. Nenhuma OS criada, nenhum campo gravado,
+  nenhum comando enviado. Cinco placas com ignicao ligada: `ignicao` correta,
+  `bloqueio_motor: false`, `suspensao` `false/nativo`, endereco resolvido pelo
+  geocodificador do fork e velocidade em km/h.
+- **O Prorrac MANDA `blocked`.** Atributos crus de um aparelho real:
+  `{"ADC-04":true,"power":13.07,"motion":false,"ignition":false,"blocked":false,...}`.
+  Ou seja, o corte de motor e legivel na plataforma de producao — nao era
+  suposicao. `accuracy` ele NAO manda, entao `precisao_m` fica null, corretamente.
+- **Print da APOLLOSAT nao saiu, e o motivo e credencial:** a empresa 2 tem UMA
+  conta (`apollopneus.2@hotmail.com`) e a senha e a do dono, nao registrada em
+  `memory/senhas.md`. Nao redefini: e credencial de cliente real e ninguem pediu.
+- Um caso que justifica o desenho tres-valorado, visto no ar: a placa TJE3C15
+  reportou **ignicao desligada a 101 km/h**. O aparelho diz o que diz; o sistema
+  repassa sem inventar.
+
 - **Localizacao, ignicao e os DOIS bloqueios, pedidos pelo dono** (`485e8a8`, NO
   AR). Aparecem na conferencia da OS (painel + app) e num quadro novo na lista
   de Veiculos (botao **R**, `GET /api/vehicles/:id/estado`). Medido em producao
