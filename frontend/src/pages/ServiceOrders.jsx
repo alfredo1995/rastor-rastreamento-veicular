@@ -282,9 +282,17 @@ export default function ServiceOrders() {
     })),
     [instaladores]
   )
+  // `form?.` E OBRIGATORIO: `form` nasce `null` e so vira objeto quando o modal
+  // abre (linha 153). Sem a interrogacao, este `useMemo` roda na primeira
+  // renderizacao da LISTA — antes de qualquer modal — e derruba a pagina
+  // inteira com "Cannot read properties of null".
+  //
+  // Nao e hipotese: aconteceu em producao em 29/09/2026. O `npm run build`
+  // compilou, o lint passou limpo e a tela de Ordens de Servico ficou BRANCA.
+  // Foi vista abrindo a pagina, e nao no CI ([[build-ok-nao-prova-que-abre]]).
   const instaladorEscolhidoSemLogin = useMemo(
-    () => instaladores.find((i) => String(i.id) === String(form.installer_id) && !i.user_id) || null,
-    [instaladores, form.installer_id]
+    () => instaladores.find((i) => String(i.id) === String(form?.installer_id) && !i.user_id) || null,
+    [instaladores, form?.installer_id]
   )
   const opcoesDePonto = useMemo(
     () => pontos.map((p) => ({
