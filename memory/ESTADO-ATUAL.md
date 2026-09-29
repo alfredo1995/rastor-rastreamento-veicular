@@ -19,17 +19,26 @@ Atualizado em: 29/09/2026
 - **O sistema sabia MANDAR bloquear e nao sabia PERGUNTAR se estava bloqueado.**
   Ninguem lia `attributes.blocked` e nao havia coluna de estado de bloqueio em
   tabela nenhuma — so o comando `engineStop`, sem tela.
-- **ACHADO QUE PRECISA DE DECISAO: a suspensao da regua pode nao estar valendo.**
+- **CONFIRMADO: a suspensao da regua NAO faz nada — e bloqueia a entidade errada.**
   `dunning.bloqueio.ts` grava `safeUpdateDeviceAttrs(alvo, { disabled: true })`,
-  e essa funcao mescla o valor dentro de **`attributes`**. Medido contra Traccar
-  6.16 em 29/09: depois do PUT o dispositivo volta com `attributes.disabled:true`
-  e o campo NATIVO `disabled:false` — ou seja, no Traccar de fabrica o aparelho
-  **continua funcionando**. Se o TrackMax (que e um fork) nao ler o atributo,
-  cliente inadimplente segue rastreado. Nao mexi na regua: descobrir o que o
-  TrackMax honra exige perguntar ao fornecedor ou testar numa instancia dele, e
-  as instancias sao de cliente real. A leitura nova cobre os DOIS lugares e
-  devolve `origem` ('nativo' | 'atributo'), entao a tela consegue dizer de onde
-  veio a resposta.
+  que mescla dentro de `attributes`. Nao precisou perguntar a ninguem: a
+  plataforma e `sistema.trackmax.com.br` = **`Prorrac_V26-07-12`** (fork Prorrac
+  sobre Traccar 4.10/4.11), e o contrato dela esta em
+  `docs/13-GUIA-INTEGRACAO-TRACKMAX.md`, escrito a partir do **jar de producao
+  decompilado**. Ele diz:
+    - **§4.1** `disabled` e COLUNA NATIVA do Device; gravar em `attributes`
+      "responde 200 e nao quebra nada, mas cria registro fantasma: a plataforma
+      continua lendo a coluna nativa, que segue vazia". A suspensao e inerte.
+    - **§6.2** para inadimplencia o correto e `disabled: true` no **USUARIO**
+      (`PUT /api/users/{id}`) — impede o login, e reversivel, nao interfere na
+      coleta. `disabled` no DEVICE "interrompe o rastreamento e deixa buraco no
+      historico quando ele regularizar". Consertar so o lugar da escrita trocaria
+      um defeito por outro.
+  Armadilhas para o conserto, do mesmo guia: `PUT` e substituicao total (payload
+  nasce de um GET fresco), `attributes` idem, e `disabled` **cascateia para a
+  carteira inteira quando o chamador e admin** — a credencial tem de ser gestor.
+  **Nao mexi na regua:** ela roda em producao e o conserto muda o que acontece
+  com cliente. Decisao do dono.
 - **Os dois bloqueios sao linhas SEPARADAS na tela** (MOTOR x RASTREAMENTO). Um
   rotulo unico faria alguem mandar guincho para um carro que esta rodando, ou
   garantir ao cliente que o carro esta livre com o motor cortado.
