@@ -170,6 +170,42 @@ describe('a conta de distancia', () => {
     expect(distanciaEmTexto(180)).toBe('180 m')
     expect(distanciaEmTexto(12_400)).toBe('12,4 km')
   })
+
+  /**
+   * A tolerancia ancorada em DOIS CARROS DE VERDADE, e nao em coordenada
+   * inventada.
+   *
+   * Todo numero acima e sintetico, e sintetico nao responde a pergunta que
+   * decide o valor de `RAIO_DE_TOLERANCIA_M`: "1 km e frouxo demais para pegar
+   * IMEI trocado?". Um raio generoso demais aprova a instalacao errada em
+   * silencio, que e o defeito inteiro que `local-da-instalacao` existe para
+   * pegar.
+   *
+   * Estas sao as posicoes REAIS reportadas pelos dois rastreadores da DRIVE
+   * (empresa 65) em 29/09/2026, lidas ao vivo da plataforma dela — a primeira
+   * vez que este modulo teve dado de campo para olhar. Os carros estao a
+   * 3.768 m um do outro, na mesma regiao de Sao Paulo e do mesmo cliente:
+   * trocar o IMEI de um pelo do outro na montagem — o erro mais provavel,
+   * porque os dois aparelhos chegam na mesma caixa — cai bem acima do raio e
+   * seria PEGO.
+   *
+   * Se alguem afrouxar a tolerancia, este teste diz na hora o que deixou de
+   * ser detectavel, com distancia medida em vez de palpite.
+   */
+  it('1 km pega dois carros do mesmo cliente, a 3,8 km (medido na DRIVE, 29/09/2026)', () => {
+    const eyg4c33 = { lat: -23.66111111111111, lon: -46.66025333333334 }
+    const fjz8223 = { lat: -23.629315555555557, lon: -46.64744888888889 }
+
+    const metros = distanciaEmMetros(eyg4c33.lat, eyg4c33.lon, fjz8223.lat, fjz8223.lon)
+
+    expect(Math.round(metros)).toBe(3768)
+    expect(metros, 'a tolerancia deixou de pegar IMEI trocado entre dois carros do mesmo cliente')
+      .toBeGreaterThan(RAIO_DE_TOLERANCIA_M)
+    // As duas posicoes vieram com precisao declarada ZERO, entao a tolerancia
+    // efetiva e o raio puro: nao ha imprecisao de GPS para somar e diluir a
+    // diferenca.
+    expect(distanciaEmTexto(metros)).toBe('3,8 km')
+  })
 })
 
 describe('a coordenada que chega da plataforma', () => {
