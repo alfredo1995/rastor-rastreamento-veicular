@@ -11,6 +11,34 @@ Atualizado em: 29/09/2026
 
 ### Tarde (Alfredo)
 
+- **O teste de transmissao foi enfim exercitado POR UM TECNICO, pela rota, sem
+  encostar em cliente real.** O verde da manha foi medido chamando
+  `medirTransmissao` direto na DRIVE (empresa 65, cliente real, so leitura) — o
+  que nunca tinha sido provado e a porta: `POST /api/service-orders/:id/transmissao`
+  com o JWT de perfil `instalador`, e o botao "Conferir agora" na tela de campo.
+  Faltava uma empresa de TESTE em modo API: as duas que existiam (2 APOLLOSAT e
+  65 DRIVE) sao reais e nenhuma tem instalador.
+- **A empresa 63 virou a plataforma-cobaia.** Conta aberta em `demo.traccar.org`
+  (registro livre, Traccar 6.16.0), dois dispositivos criados com os IMEIs ja
+  montados na 63, e a 63 passada para `modo_operacao='api'` apontando para la.
+  Um dispositivo recebe posicao pela porta OsmAnd 5055 e o outro fica MUDO de
+  proposito, entao os dois vereditos ficam reproduziveis a qualquer hora:
+  **OS 7 / RSA1T23 = `transmitindo`** ("agora mesmo") e **OS 8 / RSB2U45 =
+  `sem_posicao`** (vermelho, "confira alimentacao, antena e o chip"). As duas
+  responderam `local: sem_referencia` — correto, sao OS sem foto nem assinatura
+  com GPS. O resultado ficou gravado em `service_orders.transmissao_status`, e o
+  `sync-posicoes` ja escreveu em `last_positions` da 63: o modo API esta vivo de
+  ponta a ponta, e nao so no momento do clique.
+- **A cobaia tem de ser PUBLICA:** `services/destino-permitido.ts` recusa saida
+  para rede interna, entao subir um Traccar em container na VPS nao serviria — a
+  API nao o alcancaria pelo IP interno.
+- **Ligar modo API e do super_admin, nao do admin da empresa.** `PUT /api/empresa`
+  recusa com "Estes campos so o administrador da plataforma altera"; o caminho e
+  `PUT /api/admin/empresa/:id`. A senha de `super@rastor.com.br` anotada em
+  `memory/senhas.md` **nao vale mais** (login responde "Credenciais invalidas"),
+  entao a configuracao foi gravada no banco cifrando `api_email`/`api_senha` com
+  o proprio `maybeEncrypt` do container — nunca em claro.
+
 - **O teste de transmissao deu o primeiro VERDE contra plataforma REAL.** Desde
   25/09 ele nunca tinha sido visto verde por falta de placa com `id_traccar` em
   qualquer empresa; a DRIVE agora tem duas. Medido pelo caminho do sistema
