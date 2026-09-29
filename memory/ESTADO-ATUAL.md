@@ -29,6 +29,19 @@ Atualizado em: 29/09/2026
   com GPS. O resultado ficou gravado em `service_orders.transmissao_status`, e o
   `sync-posicoes` ja escreveu em `last_positions` da 63: o modo API esta vivo de
   ponta a ponta, e nao so no momento do clique.
+- **No CELULAR o teste tambem passa — no navegador, nao no app.** Exercitado em
+  viewport 412x915 com densidade 2, toque e User-Agent de Android (Chrome
+  headless por CDP; o `resize_window` da extensao relata sucesso e deixa o
+  viewport em 1600px, entao o que ele testa e desktop com nome de celular). A
+  lista de Minhas Ordens vira CARTOES, o botao "Conferir agora" cabe na tela e
+  os dois vereditos aparecem legiveis: **OS-000001 verde** e **OS-000008
+  vermelho**. Gravado no banco as 17:01.
+- **O app React Native NAO tem esse teste.** `InstallerOSDetailScreen.tsx` (609
+  linhas) faz iniciar/concluir, check-list, fotos e assinatura — nenhuma chamada
+  a `/transmissao` em `mobile/src/`. Quem instala pelo app nao consegue conferir
+  se o rastreador fala; o teste so existe no painel. Como o app nao esta
+  publicado nas lojas, hoje isso nao bloqueia ninguem — mas e uma divergencia a
+  fechar antes de publicar.
 - **A cobaia tem de ser PUBLICA:** `services/destino-permitido.ts` recusa saida
   para rede interna, entao subir um Traccar em container na VPS nao serviria — a
   API nao o alcancaria pelo IP interno.
