@@ -41,7 +41,30 @@ export async function list(p: ListParams) {
     }),
     statusCounts(prisma, 'installers', p.tenantId, ['ativo', 'inativo']),
   ])
-  return { items, total, counts }
+  return { items: items.map(comAcesso), total, counts }
+}
+
+/**
+ * Este tecnico consegue abrir a ordem no celular?
+ *
+ * O cadastro de instalador e o LOGIN sao duas coisas, ligadas por `user_id`.
+ * Sem esse vinculo, a ordem atribuida a ele nao aparece para pessoa nenhuma:
+ * a lista do tecnico esconde (o escopo esta certo) e a conferencia de
+ * transmissao responde 404. Nada da erro, e a instalacao simplesmente nao
+ * acontece.
+ *
+ * Medido em 29/09/2026, rodando o roteiro operacional: 8 cadastros assim em
+ * producao, e a empresa que de fato opera com os TRES sem acesso.
+ *
+ * Sai como TEXTO, e nao como o `user_id` cru, porque quem le a lista precisa
+ * da resposta e nao do numero — e porque a tela e um `CrudPage`, que imprime a
+ * coluna como ela vem. O campo "Usuario do app" saiu das telas em 26/09/2026
+ * de proposito (o vinculo nasce ao criar a conta em Usuarios, veja
+ * `users/cadastro-de-campo.ts`); isto aqui nao o traz de volta — so mostra o
+ * ESTADO, para quem esta sem acesso aparecer antes de receber uma ordem.
+ */
+function comAcesso<T extends { user_id: bigint | null }>(i: T): T & { acesso_app: string } {
+  return { ...i, acesso_app: i.user_id ? 'Com login' : 'Sem login' }
 }
 
 export async function findOrFail(id: number, tenantId: number) {

@@ -540,6 +540,48 @@ const VERIFICACOES: Verificacao[] = [
       `em que veiculo eles estao. Rode a sincronizacao de cadastros ou confira Montar Veiculo.`,
   },
   {
+    nome: 'ordem_de_servico_sem_dono_no_celular',
+    gravidade: 'aviso',
+    // O defeito de 29/09/2026, achado rodando o roteiro operacional na empresa
+    // de teste: a ordem foi atribuida ao instalador 18, e o tecnico logado
+    // nunca a viu. A lista dele nao trazia, e a conferencia de transmissao
+    // respondia 404.
+    //
+    // Nada estava quebrado. INSTALADOR e um cadastro; quem abre a ordem no
+    // celular e um LOGIN. Os dois so se encontram por `installers.user_id`, e
+    // atribuir a um cadastro sem esse vinculo produz uma ordem que pessoa
+    // nenhuma consegue abrir. A tela deixa atribuir e nao avisa; o escopo do
+    // tecnico, corretamente, esconde o que nao e dele. As duas metades
+    // certas, e o trabalho parado.
+    //
+    // MEDIDO EM 29/09/2026: 8 instaladores sem login em producao, e a empresa
+    // 2 — a que de fato opera — com os TRES sem nenhum. Nao ha usuario de
+    // perfil instalador ali para vincular: criar o acesso e decisao de quem
+    // manda na empresa, e nao conserto de banco.
+    //
+    // POR QUE AVISO, E NAO CRITICO, e por que a pergunta e feita pelo lado da
+    // ORDEM: cadastro de instalador sem login e legitimo — ha quem registre o
+    // tecnico so para relatorio e agenda, sem dar acesso ao sistema. O
+    // problema nasce no instante em que uma ORDEM ABERTA e entregue a ele.
+    // Perguntar pelo lado do cadastro acusaria empresa nenhuma errada todo
+    // dia, e o alarme seria desligado ([[alarme-repetido-desliga-o-verdadeiro]]).
+    contar: () =>
+      contarUm(prisma.$queryRaw<Array<{ n: bigint }>>`
+        SELECT COUNT(*) AS n
+        FROM service_orders so
+        JOIN installers i ON i.id = so.installer_id AND i.tenant_id = so.tenant_id
+        WHERE i.user_id IS NULL
+          -- Ordem ja encerrada nao tem trabalho parado: alguem a fechou pelo
+          -- painel, e cobrar acesso de celular agora seria acusar o passado.
+          AND so.status NOT IN ('concluida', 'cancelada')
+      `),
+    detalhe: (n) =>
+      `${n} ordem(ns) de servico aberta(s) atribuida(s) a instalador SEM LOGIN — nenhum tecnico ` +
+      `consegue abrir no celular, e a tela nao avisa. Em Instaladores, vincule o cadastro a um ` +
+      `usuario de perfil instalador (ou crie o acesso em Usuarios); enquanto isso, a ordem so anda ` +
+      `pelo painel.`,
+  },
+  {
     nome: 'fila_whatsapp_travada',
     gravidade: 'critico',
     // O defeito de 19/08: a fila recebia mensagem da regua, do NPS e da agenda,

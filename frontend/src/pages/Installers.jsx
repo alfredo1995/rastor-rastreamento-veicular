@@ -6,6 +6,17 @@ const columns = [
   { key: 'telefone', label: 'Telefone' },
   { key: 'cidade', label: 'Cidade' },
   { key: 'valor_instalacao', label: 'Valor', money: true },
+  // QUEM ESTA "Sem login" NAO RECEBE ORDEM NENHUMA NO CELULAR.
+  //
+  // O cadastro e o acesso sao duas coisas, e ate 29/09/2026 a diferenca nao
+  // aparecia em lugar algum: dava para atribuir uma OS a um tecnico que nunca
+  // conseguiria abri-la, sem erro e sem aviso. A coluna vem do servidor
+  // (`acesso_app`), e nao do `user_id` cru, porque a resposta e o que interessa.
+  //
+  // Para dar acesso, crie a conta em Usuarios com perfil instalador: ela adota
+  // o cadastro de mesmo nome sozinha (ver `users/cadastro-de-campo.ts`). Nao ha
+  // campo de vinculo aqui de proposito, desde 26/09/2026.
+  { key: 'acesso_app', label: 'Acesso' },
   { key: 'status', label: 'Status' },
 ]
 

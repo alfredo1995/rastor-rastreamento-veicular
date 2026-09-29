@@ -254,9 +254,37 @@ export default function ServiceOrders() {
     })),
     [veiculosDoCliente]
   )
+  // QUEM NAO TEM LOGIN NAO ABRE A ORDEM NO CELULAR.
+  //
+  // Instalador e um CADASTRO; quem abre a ordem no aparelho e um LOGIN, e os
+  // dois so se encontram por `installers.user_id`. Atribuir a um cadastro sem
+  // esse vinculo produz uma ordem que tecnico nenhum consegue abrir: ela nao
+  // aparece na lista dele e a conferencia de transmissao responde 404 — as
+  // duas coisas CERTAS (o escopo esconde o que nao e dele), e o trabalho
+  // parado mesmo assim.
+  //
+  // Achado em 29/09/2026 rodando o roteiro operacional. Medido na mesma hora:
+  // 8 instaladores sem login em producao, e a empresa que de fato opera com os
+  // TRES assim. O aviso fica aqui, no instante da escolha, porque e o unico
+  // lugar em que a pessoa ainda pode escolher outro — depois de salvo, o
+  // silencio ja aconteceu.
+  //
+  // Nao bloqueia: cadastro sem login e legitimo para quem so registra o tecnico
+  // para agenda e relatorio. O vigia (`ordem_de_servico_sem_dono_no_celular`)
+  // cobra depois, se a ordem ficar aberta.
   const opcoesDeInstalador = useMemo(
-    () => instaladores.map((i) => ({ valor: i.id, rotulo: i.nome, detalhe: i.telefone || '' })),
+    () => instaladores.map((i) => ({
+      valor: i.id,
+      rotulo: i.nome,
+      detalhe: i.user_id
+        ? (i.telefone || '')
+        : ['sem login — não abre no celular', i.telefone].filter(Boolean).join(' · '),
+    })),
     [instaladores]
+  )
+  const instaladorEscolhidoSemLogin = useMemo(
+    () => instaladores.find((i) => String(i.id) === String(form.installer_id) && !i.user_id) || null,
+    [instaladores, form.installer_id]
   )
   const opcoesDePonto = useMemo(
     () => pontos.map((p) => ({
@@ -536,7 +564,12 @@ export default function ServiceOrders() {
                 />
               </Campo>
 
-              <Campo rotulo="Instalador">
+              <Campo
+                rotulo="Instalador"
+                ajuda={instaladorEscolhidoSemLogin
+                  ? `${instaladorEscolhidoSemLogin.nome} não tem login: esta ordem não vai aparecer no celular de ninguém. Vincule um usuário em Cadastros › Instaladores, ou acompanhe a ordem pelo painel.`
+                  : undefined}
+              >
                 <SeletorComBusca
                   itens={opcoesDeInstalador}
                   valor={form.installer_id}
