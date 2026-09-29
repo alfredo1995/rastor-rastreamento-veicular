@@ -3595,6 +3595,11 @@
             "acesso": "profiles:[admin,supervisor]"
           },
           {
+            "metodo": "POST",
+            "caminho": "/api/vehicle-assembly/ativar",
+            "acesso": "profiles:[admin,supervisor]"
+          },
+          {
             "metodo": "DELETE",
             "caminho": "/api/vehicle-assembly/:id",
             "acesso": "profiles:[admin,supervisor]"

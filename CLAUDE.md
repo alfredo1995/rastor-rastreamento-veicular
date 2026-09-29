@@ -185,24 +185,25 @@ prejuizo concreto que a linha esta impedindo.
 hospedagem cPanel separada (rastor.com.br). Ver `site/README.md`.
 
 **Banco e infra:**
-- **PostgreSQL 16 e o banco de producao desde 19/08/2026** (container `rastor-pg`).
-  Quem manda e `DB_PROVIDER` no `.env`: `postgres` (atual) ou `mysql`.
-  **Desde 28/09/2026 o default no codigo (`config/env.ts`) e no `docker-compose.yml`
-  e `postgres`** — antes era `mysql`, e um `.env` sem `DB_PROVIDER` subia a API no
-  MariaDB LEGADO (dados antigos) em silencio, com o sintoma de "um update perdeu
-  os acessos". Agora um `.env` sem a linha aponta para o banco vivo; voltar ao
-  MariaDB exige `DB_PROVIDER=mysql` EXPLICITO. `deploy/vps/gen-secrets.sh` grava
-  `DB_PROVIDER=postgres` de todo jeito. Ver [[rastor-deploy-nao-perde-acessos]].
-- MariaDB 10.11 (container `rastor-db`) segue de pe, populado, como plano de
-  volta — trocar `DB_PROVIDER` para `mysql` e recriar a api desfaz o corte sem
-  deploy. Ele NAO recebe mais escrita: nao leia dado de la achando que e atual.
-- Os dois schemas do Prisma sao gerados na imagem: `prisma/schema.prisma`
-  (MariaDB) e `prisma/schema.postgres.prisma`, mantidos a mao em paralelo
-  (81 models cada). Mudanca de banco vai nos DOIS. Sem `prisma migrate`:
-  estrutura por `prisma db push` + deltas SQL em `prisma/sql/` aplicados por
+- **PostgreSQL 16 e o UNICO banco desde 28/09/2026** (container `rastor-pg`),
+  producao desde 19/08/2026. O **MariaDB legado foi REMOVIDO em 28/09** (container
+  `rastor-db`, volume `mariadb_data` e `docker/mariadb/` apagados da VPS): ele
+  sobrevivia como "plano de volta" e era uma armadilha — um `.env` sem
+  `DB_PROVIDER` (default antigo `mysql`) subia a API no MariaDB VAZIO em silencio,
+  com o sintoma de "um update perdeu os acessos". Agora `DB_PROVIDER` tem default
+  `postgres` no `config/env.ts` e no `docker-compose.yml`, e **`DB_PROVIDER=mysql`
+  e RECUSADO no boot** (`env.ts` superRefine). O vigia (`banco_ativo_sem_usuarios`,
+  critico) alarma se a API acabar num banco de producao sem usuarios. Ver
+  [[rastor-deploy-nao-perde-acessos]].
+- **Resquicio a limpar:** `prisma/schema.prisma` (dialeto MySQL) ainda existe e o
+  `@prisma/client` gerado dele e a BASE DE TIPOS de ~43 arquivos; o cliente real
+  em runtime e o gerado de `prisma/schema.postgres.prisma`. Os dois schemas sao
+  mantidos a mao em paralelo (81 models cada) — mudanca de estrutura vai nos DOIS
+  ate a excisao do type-base MySQL (planejada). Sem `prisma migrate`: estrutura
+  por `prisma db push` + deltas SQL em `prisma/sql/` aplicados por
   `prisma/migrar.mjs` (`npm run db:migrar`, controle em `schema_migrations`,
   lista oficial em `prisma/sql/.manifesto`).
-- Docker Compose com 4 containers: `rastor-pg` + `rastor-db` + `rastor-api` + `rastor-web` (nginx:alpine)
+- Docker Compose com **3 containers**: `rastor-pg` + `rastor-api` + `rastor-web` (nginx:alpine)
 - VPS Ubuntu 24.04 `169.58.49.81` (`tec.trackmax.com.br`), compartilhada com os
   sistemas PHP TrackMax/TAGMAX do host. A VPS antiga `161.97.163.168` nao e mais usada.
 - Nginx do host faz SSL (Let's Encrypt) e proxy 443 -> `127.0.0.1:8080` do `rastor-web`,
@@ -251,7 +252,7 @@ Detalhe em `docs/08-INTEGRACOES.md` e no JSON de arquitetura.
 
 - **URL:** https://painel.rastor.com.br
 - **Passo a passo oficial:** `deploy/vps/RUNBOOK.md` (instalar, atualizar, backup,
-  restauracao, rollback, troca PG<->MariaDB, migrar de servidor)
+  restauracao, rollback, migrar de servidor)
 - **Detalhes operacionais:** ver `memory/vps_acesso.md` (servidor ATUAL) e
   `memory/deploy_vps_2026_05_08.md` (historico do primeiro deploy, na VPS antiga)
 - **Dominio proprio por empresa (desde 24/09/2026):** `tenants.dns_rastor` faz os
@@ -292,7 +293,7 @@ rastor-v1/
 │   │   ├── services/                  # http-client, billing/{asaas,efi,cora,inter,mercadopago}, fiscal, whatsapp, sms, email, tracking
 │   │   ├── workers/                   # agendador + jobs (ver tabela acima) + checagens do vigia
 │   │   └── observabilidade/           # sentry, telegram, email de alerta, atos_do_sistema
-│   ├── prisma/                        # schema.prisma (MariaDB) + schema.postgres.prisma, sql/ (deltas), migrar.mjs, seeds, dicionario-de-dados.mjs
+│   ├── prisma/                        # schema.postgres.prisma (producao) + schema.prisma (type-base MySQL legado), sql/ (deltas), migrar.mjs, seeds, dicionario-de-dados.mjs
 │   ├── scripts/                       # criar-empresas-de-teste, aceites, simulacoes (so contra sandbox)
 │   ├── tools/                         # migrar-dados-para-postgres, loadtest, analyze-code...
 │   ├── COMMIT                         # $Format$ preenchido pelo git archive (versao no /api/health)
@@ -311,8 +312,8 @@ rastor-v1/
 ├── mobile/                            # Expo + React Native (nao publicado)
 ├── site/                              # Site institucional rastor.com.br (cPanel separado)
 ├── api/                               # Backend PHP LEGADO — nao roda; referencia de crypto/JWT (ver api/LEIA-ME.md)
-├── docker/                            # nginx/conf.d (rastor.conf + snippets/seguranca.conf), mariadb/init
-├── docker-compose.yml                 # rastor-db, rastor-pg, rastor-api, rastor-web
+├── docker/                            # nginx/conf.d (rastor.conf + snippets/seguranca.conf)  [mariadb/init removido em 28/09/2026]
+├── docker-compose.yml                 # rastor-pg, rastor-api, rastor-web (rastor-db/MariaDB removido em 28/09/2026)
 ├── deploy/vps/                        # bootstrap.sh, deploy.sh, gen-secrets.sh, RUNBOOK.md, modelos nginx/sshd
 ├── deploy/                            # (legado) build_zip.ps1 + ZIPs do cPanel, nao versionados
 ├── scripts/                           # scripts do HOST: backup-banco, testar-restauracao, vigia.sh, cron.d, logrotate.d
@@ -435,7 +436,7 @@ Ate maio/2026 o sistema rodava em `https://trackmax.com.br/sistemas/rastor/rasto
 (PHP 8.1 LiteSpeed, banco `tracktvo_rastor_v1`, deploy por ZIP no cPanel, migrations
 por `/api/migrations.php`). Nada disso esta no ar (conferido 21/08/2026: 404).
 O deploy atual esta em "Deploy producao", acima. O nome `tracktvo_rastor_v1`
-sobrevive como nome do banco MariaDB de fallback no `docker-compose.yml`.
+sobrevivia como nome do banco MariaDB de fallback no `docker-compose.yml` ate o MariaDB ser removido em 28/09/2026.
 
 ## Credenciais
 
