@@ -36,12 +36,25 @@ Atualizado em: 29/09/2026
   lista de Minhas Ordens vira CARTOES, o botao "Conferir agora" cabe na tela e
   os dois vereditos aparecem legiveis: **OS-000001 verde** e **OS-000008
   vermelho**. Gravado no banco as 17:01.
-- **O app React Native NAO tem esse teste.** `InstallerOSDetailScreen.tsx` (609
-  linhas) faz iniciar/concluir, check-list, fotos e assinatura — nenhuma chamada
-  a `/transmissao` em `mobile/src/`. Quem instala pelo app nao consegue conferir
-  se o rastreador fala; o teste so existe no painel. Como o app nao esta
-  publicado nas lojas, hoje isso nao bloqueia ninguem — mas e uma divergencia a
-  fechar antes de publicar.
+- **O app React Native GANHOU o teste** (antes nao tinha: `InstallerOSDetailScreen`
+  fazia iniciar/concluir, check-list, fotos e assinatura, e nao havia uma linha
+  em `mobile/src/` chamando `/transmissao`). Tres pecas: `mobile/src/lib/transmissao.ts`
+  (cor, rotulo e frase — TypeScript puro), `mobile/src/components/TesteDeTransmissao.tsx`
+  (o desenho) e `lerDetalheDaOS`/`conferirTransmissao` em `services/api.ts`. O bloco
+  fica no FIM do check-list, mesma posicao do painel.
+- **A regra foi para `lib/` para poder ter guarda.** O app nao tem suite — o
+  unico guarda dele e o `tsc`, que confere tipo e nao confere julgamento, e
+  julgamento e o que decide se o tecnico desmonta o painel do carro. `lib/` e a
+  pasta que a suite do BACKEND alcanca (mesmo caminho de `png.ts` e
+  `assinatura.ts`). `transmissao-no-app.test.ts`: 10 casos, ancorados nas
+  constantes `TRANSMISSAO` e `LOCAL` do servidor — status novo la sem cor aqui
+  faz o app medir e NAO mostrar nada, que e igual a nunca ter apertado o botao.
+  Provado que reprova: removendo `sem_vinculo` do mapa, 1 vermelho com a
+  mensagem certa. `tsc` do mobile limpo, 212 testes de service-orders verdes.
+- **Nao foi renderizado em aparelho:** nao ha emulador nesta maquina e o alvo
+  web do Expo nao esta instalado (`react-dom`/`react-native-web` ausentes). O que
+  esta provado e a compilacao e a regra; a TELA do app so com Expo Go ou
+  emulador.
 - **A cobaia tem de ser PUBLICA:** `services/destino-permitido.ts` recusa saida
   para rede interna, entao subir um Traccar em container na VPS nao serviria — a
   API nao o alcancaria pelo IP interno.

@@ -547,6 +547,96 @@ export async function registrarAssinaturaDaOS(
   await api.post(`/service-orders/${id}/assinatura`, { imagem, nome: nome || undefined });
 }
 
+// ============================================================
+// "O rastreador esta transmitindo?"
+//
+// O unico item da conferencia que a MAQUINA responde: os outros 21 sao o
+// tecnico olhando para o farol e para a seta; este e a plataforma de
+// rastreamento dizendo se o aparelho recem-instalado falou.
+//
+// Chegou ao aplicativo em 29/09/2026. Ate entao existia so no painel: quem
+// instalasse pelo celular montava o conjunto, assinava e ia embora sem nunca
+// perguntar se o equipamento que acabou de instalar estava vivo.
+// ============================================================
+
+/** Os oito vereditos de `transmissao.ts`. Cinco deles sao "nao deu para medir". */
+export type StatusDaTransmissao =
+  | 'transmitindo' | 'posicao_antiga' | 'sem_posicao' | 'sem_veiculo'
+  | 'sem_montagem' | 'sem_plataforma' | 'sem_vinculo' | 'plataforma_indisponivel';
+
+export type StatusDoLocal =
+  | 'confere' | 'divergente' | 'sem_referencia' | 'sem_coordenada' | 'nao_medido';
+
+export type LocalDaTransmissao = {
+  status: StatusDoLocal;
+  /** `null` sempre que nao deu para comparar — nunca `false` por falta de dado. */
+  confere: boolean | null;
+  distancia_m: number | null;
+};
+
+export type ResultadoDaTransmissao = {
+  status: StatusDaTransmissao;
+  /** `boolean | null`: `null` e "nao medi", e nunca deve virar `false` na tela. */
+  transmitindo?: boolean | null;
+  mensagem: string;
+  medido_em?: string | null;
+  placa?: string | null;
+  imei?: string | null;
+  local?: LocalDaTransmissao | null;
+};
+
+/**
+ * Pergunta a plataforma, AO VIVO, se o aparelho desta ordem esta falando.
+ *
+ * POST, e nao GET: a chamada sai para fora e o resultado e gravado na ordem.
+ * A rota responde **200 mesmo com o rastreador mudo** — aparelho calado e
+ * medicao bem-sucedida, nao erro da chamada. Cair no `catch` de quem chama
+ * isto e rede do celular ou sessao, e nao veredito sobre o equipamento.
+ */
+export async function conferirTransmissao(
+  id: number | string,
+): Promise<ResultadoDaTransmissao> {
+  const { data } = await api.post(`/service-orders/${id}/transmissao`);
+  return (data?.data ?? data) as ResultadoDaTransmissao;
+}
+
+/**
+ * O detalhe da ordem, com as fotos e o ULTIMO resultado ja gravado.
+ *
+ * As duas coisas na mesma chamada porque sao a mesma resposta: a tela pedia
+ * `GET /service-orders/:id` para listar foto e precisaria pedir de novo para
+ * saber da transmissao, no celular, muitas vezes em 3G de oficina.
+ *
+ * O veredito do LOCAL volta REDUZIDO — o banco guarda status e distancia, nao
+ * a frase que o servidor montou. Por isso `textoDoLocal` (em
+ * `lib/transmissao.ts`) sabe escrever o texto a partir dos dois: se dependesse
+ * da mensagem do backend, reabrir a ordem mostraria o quadro do local em
+ * branco justamente na consulta que nao gasta chamada a plataforma.
+ */
+export async function lerDetalheDaOS(
+  id: number | string,
+): Promise<{ photos: FotoDaOS[]; transmissao: ResultadoDaTransmissao | null }> {
+  const { data } = await api.get(`/service-orders/${id}`);
+  const o = data?.data ?? {};
+  return {
+    photos: (o.photos ?? []) as FotoDaOS[],
+    transmissao: o.transmissao_status
+      ? {
+          status: o.transmissao_status as StatusDaTransmissao,
+          mensagem: o.transmissao_detalhe ?? '',
+          medido_em: o.transmissao_em ?? null,
+          local: o.transmissao_local_status
+            ? {
+                status: o.transmissao_local_status as StatusDoLocal,
+                confere: null,
+                distancia_m: o.transmissao_distancia_m ?? null,
+              }
+            : null,
+        }
+      : null,
+  };
+}
+
 export type Pendencia = { chave: string; mensagem: string };
 
 /**

@@ -13,9 +13,12 @@ import {
   getMyAgenda, startServiceOrder, finishServiceOrder, AgendaItem,
   getChecklistModelo, saveChecklist, getPendencias, ESTADO, MOMENTO,
   enviarFotoDaOS, listarFotosDaOS, removerFotoDaOS, registrarAssinaturaDaOS,
+  lerDetalheDaOS,
   type ItemDeChecklist, type FotoDaOS, type MomentoDoChecklist,
+  type ResultadoDaTransmissao,
 } from '../services/api';
 import { QuadroDeAssinatura } from '../components/QuadroDeAssinatura';
+import { TesteDeTransmissao } from '../components/TesteDeTransmissao';
 import { colors, radius, spacing } from '../theme';
 
 const todayISO = () => new Date().toISOString().slice(0, 10);
@@ -77,6 +80,16 @@ export function InstallerOSDetailScreen() {
   const [enviandoFoto, setEnviandoFoto] = useState(false);
   const [assinando, setAssinando] = useState(false);
   const [assinada, setAssinada] = useState(false);
+
+  /**
+   * O ultimo resultado GRAVADO da conferencia de transmissao.
+   *
+   * Carregado junto com as fotos, na mesma resposta: quem reabre a ordem
+   * precisa ver o que ja foi medido, e nao um quadro em branco que convida a
+   * gastar outra chamada na plataforma — no 3G de uma oficina, cada ida e
+   * volta custa.
+   */
+  const [transmissao, setTransmissao] = useState<ResultadoDaTransmissao | null>(null);
 
   const carregarFotos = useCallback(async () => {
     try { setFotos(await listarFotosDaOS(id)); } catch { /* a tela serve sem a lista */ }
@@ -174,9 +187,17 @@ export function InstallerOSDetailScreen() {
       setOs(found);
       if (found) setObservacoes(found.observacoes ?? '');
       await carregarModelo();
-      await carregarFotos();
+      // Fotos e transmissao saem da MESMA resposta: sao dois campos de
+      // `GET /service-orders/:id`, e pedir duas vezes seria uma ida e volta a
+      // mais na conexao de campo. (Por isso aqui nao se chama `carregarFotos`,
+      // que continua de pe para o refresh depois de anexar ou remover foto.)
+      try {
+        const d = await lerDetalheDaOS(id);
+        setFotos(d.photos);
+        setTransmissao(d.transmissao);
+      } catch { /* a tela serve sem o historico */ }
     } finally { setLoading(false); }
-  }, [id, carregarModelo, carregarFotos]);
+  }, [id, carregarModelo]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -419,6 +440,12 @@ export function InstallerOSDetailScreen() {
               </Text>
             </TouchableOpacity>
           )}
+
+          {/* O unico item da conferencia que a MAQUINA responde, e por isso ele
+              fica no FIM do bloco e nao no meio da lista: so faz sentido depois
+              que o conjunto foi montado, e perguntar antes disso responde
+              sempre "falta montar". Mesma posicao que no painel. */}
+          <TesteDeTransmissao id={id} inicial={transmissao} />
         </View>
 
         {/* Observacoes */}
