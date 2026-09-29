@@ -282,6 +282,45 @@ function corpoDeAtaque(): Record<string, unknown> {
   }
 }
 
+/**
+ * O corpo de uma resposta a A contem o `tenant_id` de B?
+ *
+ * ─── Por que isto existe, alem das strings-marcador ───────────────────
+ * Ate 29/09/2026 o detector so pegava vazamento quando o corpo tinha uma
+ * string secreta conhecida (`ISOLAMENTO_TESTE`, CPF/IMEI/placa do fixture). Um
+ * GET-por-id que devolvesse registro de OUTRA empresa SEM um desses marcadores
+ * passava batido — o caso de `fiscal_notes` (so `periodo`), `device_assignments`
+ * e qualquer rota GET nova cujo dado nao tenha texto obvio. As rotas em si
+ * estao escopadas (auditoria de 29/09), mas o detector nao PROVAVA isso para
+ * elas: era ponto cego de teste.
+ *
+ * `tenant_id` e o carimbo que TODO registro de B carrega e que jamais pode
+ * aparecer numa resposta dada a A. Verificar isso independe de marcador e
+ * fecha o cego para qualquer rota futura. Anda pelo JSON inteiro (o registro
+ * pode vir aninhado em `data`, numa lista, num subobjeto).
+ */
+function corpoRevelaTenantB(texto: string): boolean {
+  const alvo = Number(tenantB)
+  let obj: unknown
+  try {
+    obj = JSON.parse(texto)
+  } catch {
+    // Corpo nao-JSON (ex.: PDF, CSV): cai na comparacao textual crua.
+    return texto.includes(`"tenant_id":${alvo}`) || texto.includes(`"tenant_id": ${alvo}`)
+  }
+  let achou = false
+  const visitar = (v: unknown): void => {
+    if (achou || v === null || typeof v !== 'object') return
+    for (const [k, val] of Object.entries(v as Record<string, unknown>)) {
+      if (achou) return
+      if (k === 'tenant_id' && val != null && Number(val) === alvo) { achou = true; return }
+      if (typeof val === 'object') visitar(val)
+    }
+  }
+  visitar(obj)
+  return achou
+}
+
 /** O que ha de errado na resposta de uma rota da varredura — ou `null`. */
 function problemaDa(r: Rota, status: number, texto: string): string | null {
   const rotulo = `${r.metodo} ${r.caminho} -> ${status}`
@@ -290,6 +329,10 @@ function problemaDa(r: Rota, status: number, texto: string): string | null {
   if (status >= 500) return `${rotulo} (quebrou com id de outra empresa)`
   const sucesso = status >= 200 && status < 300
   if (sucesso && r.metodo !== 'GET') return `${rotulo} (aceitou escrita com id de outra empresa)`
+  // GET 200 com o `tenant_id` de B no corpo = vazamento, mesmo sem marcador.
+  if (sucesso && r.metodo === 'GET' && corpoRevelaTenantB(texto)) {
+    return `${rotulo} (vazou registro de B: tenant_id ${Number(tenantB)} no corpo)`
+  }
   return null
 }
 
