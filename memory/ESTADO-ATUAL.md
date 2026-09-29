@@ -39,6 +39,19 @@ Atualizado em: 29/09/2026
   `verify: true` e `250 OK` num envio real.
 - **Suite completa verde**: 230 arquivos, 2559 testes (os 2549 do CI + os 10
   novos). CI verde no `748d0ab` — o primeiro desde a remocao do MariaDB.
+- **Duas guardas que faltavam, escritas depois** (`0625bdb`): (1) o ramo do sync
+  que DESCARTA a linha repetida nunca tinha sido exercitado — e com o indice
+  novo ele passou a ser o que impede um telefone repetido na plataforma abortar
+  a transacao e perder os 403 dispositivos da rodada (5 casos, inclusive o
+  "proprio dono nao entra em conflito consigo mesmo", cuja falta apagaria o
+  telefone de todo chip na segunda passada); (2) a tolerancia de 1 km do
+  "transmitindo DE ONDE" ganhou um caso ancorado em campo — os dois carros da
+  DRIVE estao a **3.768 m** um do outro, entao IMEI trocado entre eles seria
+  pego. O modulo ja tinha 21 casos, todos com coordenada inventada.
+- **O que segue sem prova de ponta a ponta:** o `local` nunca foi conferido
+  contra uma REFERENCIA real — as duas OS da DRIVE sao de migracao e respondem
+  `sem_referencia`. So fecha na proxima instalacao de campo, com foto ou
+  assinatura tiradas com o GPS ligado.
 - **Achado de operacao, em aberto:** o canal de E-MAIL do vigia esta DESLIGADO
   em producao. `SMTP_*` existe no `.env`, mas `ALERTA_EMAILS` nao — entao
   `emailLigado()` e `false` e todo alerta depende so do Telegram.
