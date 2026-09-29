@@ -7,7 +7,44 @@
 
 Atualizado em: 29/09/2026
 
-## O que mudou em 29/09 (AVISO ao Alfredo — tudo commitado/empurrado, producao `2e857a6`)
+## O que mudou em 29/09 (producao `748d0ab`, CI VERDE)
+
+### Tarde (Alfredo)
+
+- **O teste de transmissao deu o primeiro VERDE contra plataforma REAL.** Desde
+  25/09 ele nunca tinha sido visto verde por falta de placa com `id_traccar` em
+  qualquer empresa; a DRIVE agora tem duas. Medido pelo caminho do sistema
+  (`medirTransmissao`, que so le): **OS 21 / FJZ8223 = `transmitindo`**, ultima
+  posicao ha 2 min; **OS 20 / EYG4C33 = `posicao_antiga`**, 18 min, acima da
+  janela de 15 (carro parado). As duas responderam `local: sem_referencia` — e a
+  resposta certa: sao OS de migracao, sem foto nem assinatura com GPS.
+- **A `linha` do chip ganhou unico no banco** (`c33266e`, NO AR). O B3 da
+  auditoria estava METADE errado: `uk_chips_tenant_iccid` existe desde 20/08 e
+  esta no schema, entao o sync NAO escapa dele. Quem nao tinha nada no banco era
+  a `linha` — so dois `if` em TypeScript. Indice normalizado e parcial, como os
+  outros quatro de identidade; conferido antes em producao (403 chips, zero
+  duplicata normalizada). Os seis testes novos gravam DIRETO PELO PRISMA, que e
+  o caminho do sync; dropando o indice, 6 vermelhos. Fica escrito por que o
+  ICCID segue comparando a coluna crua: 5 chips do parque guardam identificador
+  TrackMax hexadecimal, e normalizar por `[^0-9]` os colidiria.
+- **O CI estava VERMELHO, e nao "nao conferido"** — duas falhas reais, ambas
+  fechadas: (1) `contrato-de-ambiente.test` acusava `DATABASE_URL` declarada no
+  `env.ts` e nao repassada pelo compose, sobra da remocao do MariaDB (`35c71b6`,
+  tirei do contrato: ninguem em `src/` a le); (2) `npm audit` com tres
+  moderadas, e uma pesa aqui — **nodemailer ate 10.0.1 vaza credencial SMTP
+  entre empresas** por cache de DNS global reusando o `servername` do TLS
+  (GHSA-6vj9-mwq6-2f5v), e o RASTOR tem SMTP por empresa com tres pontos de
+  envio no mesmo processo. Sem correcao no 9.x: subiu para 10.0.12, mais multer
+  2.4 e undici 8.11 (`748d0ab`). Provado em producao depois do deploy:
+  `verify: true` e `250 OK` num envio real.
+- **Suite completa verde**: 230 arquivos, 2559 testes (os 2549 do CI + os 10
+  novos). CI verde no `748d0ab` — o primeiro desde a remocao do MariaDB.
+- **Achado de operacao, em aberto:** o canal de E-MAIL do vigia esta DESLIGADO
+  em producao. `SMTP_*` existe no `.env`, mas `ALERTA_EMAILS` nao — entao
+  `emailLigado()` e `false` e todo alerta depende so do Telegram.
+
+### Manha (Willian)
+
 
 - **Revisao de seguranca multi-tenant / IDOR / BOLA** (`f5c907c`,
   `docs/AUDITORIA-ISOLAMENTO-2026-09-29.md`): isolamento FORTE, **0 gap
