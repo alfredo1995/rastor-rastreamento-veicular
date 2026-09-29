@@ -5,7 +5,32 @@
 > `grep`, nunca inteiro. **Mantenha este arquivo CURTO (< 100 linhas):** ao fim
 > de uma sessao, atualize as secoes abaixo no lugar em vez de acrescentar diario.
 
-Atualizado em: 28/09/2026
+Atualizado em: 29/09/2026
+
+## O que mudou em 29/09 (AVISO ao Alfredo — tudo commitado/empurrado, producao `2e857a6`)
+
+- **Revisao de seguranca multi-tenant / IDOR / BOLA** (`f5c907c`,
+  `docs/AUDITORIA-ISOLAMENTO-2026-09-29.md`): isolamento FORTE, **0 gap
+  exploravel**. O unico ponto era cego de TESTE — o sweep `isolamento-tenant.test`
+  so pegava vazamento por string-marcador; agora `corpoRevelaTenantB` marca todo
+  GET 200 com `tenant_id` de B no corpo. B1 (webhook fail-open) virou alarme do
+  vigia `webhook_pagamento_fail_open` (`2e857a6`, NO AR). B3 (indice unico ICCID)
+  fica no fluxo de INTEGRIDADE (0 dups hoje, exige sync tratar P2002 antes).
+- **MariaDB REMOVIDO de vez** (`decdec9` ontem): conteiner/volume apagados,
+  `mysql` recusado no boot, vigia `banco_ativo_sem_usuarios`. Hoje fechei a
+  DERIVA DE DOC que sobrou: CLAUDE.md, README, RUNBOOK, gen-secrets,
+  .env.docker.example e o mapa ainda tratavam o MariaDB como vivo — corrigidos
+  (`1bdfa4d`, `1285df6`). O type-base MySQL (~43 arquivos + `schema.prisma`)
+  ainda existe — excisao e refactor separado.
+- **502 pos-deploy corrigido na receita** (`31ee069`): `docker compose up
+  --build` recria a api com IP novo e o nginx do `rastor-web` ficava com o IP
+  morto -> 502 com a api saudavel. `deploy.sh` agora da `nginx -s reload` no web
+  apos a api subir. (Aconteceu num deploy de hoje; resolvido na hora + na receita.)
+- **Mapa x codigo x producao: 401=401, 0 divergencia** (faltava
+  `POST /vehicle-assembly/ativar`, `1bdfa4d`) — o teste de paridade estava
+  vermelho desde 51e3773. **Confira o CI verde no GitHub Actions.**
+- **super@rastor.com.br** = `vjjkddoK0z6joubduyJH` (login OK). Trocar por senha
+  propria + ligar 2FA quando puder; a conta e a unica super_admin.
 
 ## O que mudou em 28/09
 
