@@ -11,6 +11,45 @@ Atualizado em: 29/09/2026
 
 ### Tarde (Alfredo)
 
+- **Localizacao, ignicao e os DOIS bloqueios, pedidos pelo dono** (`485e8a8`, NO
+  AR). Aparecem na conferencia da OS (painel + app) e num quadro novo na lista
+  de Veiculos (botao **R**, `GET /api/vehicles/:id/estado`). Medido em producao
+  na 63: RSA1T23 = Ignicao Ligada / Motor BLOQUEADO / Rastreamento Ativo /
+  -23,55052 -46,63331 ±8 m; RSB2U45 = Nao informado / Nao informado / SUSPENSO.
+- **O sistema sabia MANDAR bloquear e nao sabia PERGUNTAR se estava bloqueado.**
+  Ninguem lia `attributes.blocked` e nao havia coluna de estado de bloqueio em
+  tabela nenhuma — so o comando `engineStop`, sem tela.
+- **ACHADO QUE PRECISA DE DECISAO: a suspensao da regua pode nao estar valendo.**
+  `dunning.bloqueio.ts` grava `safeUpdateDeviceAttrs(alvo, { disabled: true })`,
+  e essa funcao mescla o valor dentro de **`attributes`**. Medido contra Traccar
+  6.16 em 29/09: depois do PUT o dispositivo volta com `attributes.disabled:true`
+  e o campo NATIVO `disabled:false` — ou seja, no Traccar de fabrica o aparelho
+  **continua funcionando**. Se o TrackMax (que e um fork) nao ler o atributo,
+  cliente inadimplente segue rastreado. Nao mexi na regua: descobrir o que o
+  TrackMax honra exige perguntar ao fornecedor ou testar numa instancia dele, e
+  as instancias sao de cliente real. A leitura nova cobre os DOIS lugares e
+  devolve `origem` ('nativo' | 'atributo'), entao a tela consegue dizer de onde
+  veio a resposta.
+- **Os dois bloqueios sao linhas SEPARADAS na tela** (MOTOR x RASTREAMENTO). Um
+  rotulo unico faria alguem mandar guincho para um carro que esta rodando, ou
+  garantir ao cliente que o carro esta livre com o motor cortado.
+- **A regra dos tres: ausencia nao vira negativa.** Motor e suspensao nascem
+  tres-valorados, como a ignicao ja era; a tela diz "Nao informado" em vez de
+  "Liberado". E o mesmo defeito que deixou a frota inteira "desligada" por meses.
+- **"Sem posicao" + "suspenso" passou a dizer a CAUSA:** aparelho que a propria
+  empresa desligou por falta de pagamento nao e defeito, e mandar o tecnico
+  conferir antena nesse caso e trabalho jogado fora.
+- **As primitivas de leitura da plataforma mudaram de casa** para
+  `services/tracking/estado-do-aparelho.ts` (`posicaoMaisRecente`, `minutosDesde`,
+  `idadeEmTexto`, `JANELA_DE_VIDA_MIN`, `ignicaoDaPosicao`). Nao sao assunto de
+  ordem de servico — a tela do veiculo faz a mesma leitura —, e
+  `posicaoMaisRecente` em especial nao pode existir duas vezes: a armadilha que
+  ela evita erra sempre para MENOS. Os nomes seguem exportados de onde estavam.
+- **Fixture de teste:** o dispositivo 88118 do `demo.traccar.org` ficou com
+  `attributes.disabled: true` de proposito — e a unica forma de exercitar
+  "rastreamento suspenso" sem tocar em cliente. Mandar ignicao e bloqueio no
+  ensaio: acrescentar `&ignition=true&blocked=true` a URL do OsmAnd.
+
 - **O teste de transmissao foi enfim exercitado POR UM TECNICO, pela rota, sem
   encostar em cliente real.** O verde da manha foi medido chamando
   `medirTransmissao` direto na DRIVE (empresa 65, cliente real, so leitura) — o
