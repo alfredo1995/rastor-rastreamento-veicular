@@ -11,6 +11,14 @@ Atualizado em: 29/09/2026
 
 ### Tarde (Alfredo)
 
+- **O quadro de estado tambem foi visto no CELULAR, com dado real** (412x915,
+  densidade 2, toque, UA de Android). A lista de Veiculos vira CARTAO e os tres
+  botoes de acao (R/E/X) ficam no rodape dele; o **R medido em 44x44 px**,
+  visivel e dentro da tela — o alvo de toque do iOS HIG. O quadro abre como
+  folha de tela inteira, as tres linhas ficam legiveis e o endereco quebra em
+  duas linhas sem cortar. `Downloads/apollosat-BMR9409-celular-lista.png` e
+  `-celular-ignicao-ligada.png`.
+
 - **As leituras novas foram conferidas contra a PLATAFORMA REAL** (APOLLOSAT,
   empresa 2, fork Prorrac), em modo **somente leitura**: `estadoDoVeiculo`, que
   so faz `findFirst` e dois GET. Nenhuma OS criada, nenhum campo gravado,
