@@ -193,6 +193,19 @@ for i in $(seq 1 40); do
 done
 echo "    healthy."
 
+# ── 2b. Reapontar o nginx do web para a API recriada ───────────────────
+#
+# `docker compose up --build` RECRIA o container da api, e ele volta com um IP
+# NOVO na rede do compose. O nginx do `rastor-web` resolve `api:3000` UMA vez,
+# no start dos workers, e guarda o IP: como o `web` nao e recriado (nada nele
+# mudou), ele segue mandando para o IP MORTO da api antiga -> 502 Bad Gateway
+# para o publico, com a api saudavel por dentro. Aconteceu em 29/09/2026 depois
+# de um deploy: health interno 200, painel 502. `nginx -s reload` re-resolve o
+# upstream sem derrubar o web. Idempotente: se o web ja aponta certo, nao muda
+# nada. `|| true` porque um web ainda subindo nao deve abortar o deploy.
+echo "    reapontando o nginx do web para a api..."
+docker exec rastor-web nginx -s reload 2>/dev/null && echo "    web recarregado." || echo "    (web nao recarregado agora; confira 'docker compose ps')"
+
 # ── 3. Schema ──────────────────────────────────────────────────────────
 #
 # Antes do push, a pasta `antes-do-push/`: sao correcoes de estado que o push
