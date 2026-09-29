@@ -39,10 +39,10 @@ Navegador ──► nginx (SSL, host) ──► nginx (container) ──► API 
                                     React de public/    rastreamento (HTTP)
 ```
 
-- Quatro containers: `rastor-api` (Node), `rastor-web` (nginx servindo o build do
-  React e fazendo proxy de `/api/`), `rastor-pg` (PostgreSQL 16, banco ativo) e
-  `rastor-db` (MariaDB 10.11, plano de volta sem escrita). O nginx do host termina
-  o SSL e faz proxy para `127.0.0.1:8080`.
+- Três containers: `rastor-api` (Node), `rastor-web` (nginx servindo o build do
+  React e fazendo proxy de `/api/`) e `rastor-pg` (PostgreSQL 16, o único banco).
+  O MariaDB legado (`rastor-db`) foi removido em 28/09/2026. O nginx do host
+  termina o SSL e faz proxy para `127.0.0.1:8080`.
 - **Não existe** Redis, fila externa (SQS/RabbitMQ), WebSocket nem
   armazenamento de objetos. Cache externo não há (só caches em memória do
   processo, como tokens OAuth dos gateways, e a tabela `plate_cache`); as filas
@@ -59,7 +59,7 @@ Navegador ──► nginx (SSL, host) ──► nginx (container) ──► API 
 | Backend | Node 22, TypeScript strict, Express 5, Prisma 5, Vitest |
 | Frontend | React 19, Vite 7, design Cupertino. Build sai em `public/` |
 | Mobile | React Native + Expo (não publicado nas lojas) |
-| Banco | PostgreSQL 16 (produção) · MariaDB 10.11 (plano de volta) |
+| Banco | PostgreSQL 16 (único; MariaDB removido em 28/09/2026) |
 | Infra | Docker Compose, nginx, VPS Ubuntu |
 
 ## Estrutura
@@ -117,9 +117,9 @@ banco com o schema e **desfaz o que não conhece** — índice sobre expressão,
 coluna gerada. `db:migrar` roda depois porque `prisma/sql/repetiveis/` existe
 para reconstruir exatamente isso.
 
-⚠️ **`DB_PROVIDER=postgres` no `.env`.** Os scripts `.mjs` carregam o `.env`,
-mas o padrão do código é `mysql`: sem a variável eles vão para o MariaDB e
-relatam sucesso.
+⚠️ **`DB_PROVIDER=postgres` no `.env`.** Desde 28/09/2026 o padrão do código já é
+`postgres` e `mysql` é recusado no boot (o MariaDB foi removido) — sem a variável
+os scripts `.mjs` já sobem no banco certo.
 
 ⚠️ `npm run build` no `frontend/` **não cria `frontend/dist`** — ele escreve em
 `../public/`, que é versionada. Isso é intencional: o deploy usa `git archive`.
@@ -142,10 +142,10 @@ ao container.
 
 ## Banco de dados
 
-Produção roda **PostgreSQL** desde 19/08/2026 (`DB_PROVIDER=postgres`). O
-MariaDB segue de pé como plano de volta, sem receber escrita.
+Produção roda **PostgreSQL** desde 19/08/2026 (`DB_PROVIDER=postgres`) e é o
+único banco desde 28/09/2026 — o MariaDB foi removido.
 
-- `prisma/schema.postgres.prisma` e `prisma/schema.prisma` — a estrutura. Toda
+- `prisma/schema.postgres.prisma` (produção) e `prisma/schema.prisma` (type-base MySQL legado) — a estrutura. Toda
   mudança entra **nos dois**.
 - `prisma/sql/` — os deltas, um arquivo por mudança. A primeira linha declara o
   dialeto (`-- dialeto: postgres|mysql|ambos`); sem ela o migrador recusa o
@@ -207,7 +207,7 @@ automático nem `.git` em `/opt/rastor`; confira `codigo.commit` em `GET /api/he
 | Sintoma | Causa |
 |---|---|
 | API não sobe | `APP_KEY` ou `JWT_SECRET` ausente no `.env` — falha no boot de propósito |
-| Testes falham em massa | PostgreSQL local sem schema/deltas/seed, ou `DB_PROVIDER` ausente (cai no MariaDB) |
+| Testes falham em massa | PostgreSQL local sem schema/deltas/seed |
 | Painel publicado ≠ código | Faltou rodar o build e commitar `public/` |
 | Alteração não aparece | Cache do navegador — `Ctrl+Shift+R`. Não há mais service worker ativo: `public/sw.js` é um kill switch que se desregistra |
 | Data errada por um dia | Coluna `DATE` comparada com data local; use `core/dates.ts` |

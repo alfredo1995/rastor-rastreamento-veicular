@@ -56,7 +56,7 @@ cd /opt/rastor
 ```
 
 O `.env` sai pronto para subir: `APP_URL`, `CORS_ALLOWED_ORIGINS`,
-`DB_PROVIDER=postgres`, `TZ`, as senhas dos dois bancos, `APP_KEY`,
+`DB_PROVIDER=postgres`, `TZ`, a senha do banco, `APP_KEY`,
 `JWT_SECRET`, `VIGIA_TOKEN` e `DB_UPDATE_TOKEN` — todos frescos.
 
 > **O domínio não tem padrão, e isso é a correção de 31/08/2026.** O gerador
@@ -231,8 +231,8 @@ significa dois bancos com o mesmo registro e estruturas diferentes.
 
 ## 4. Backup
 
-Já automatizado — `scripts/backup-banco.sh` segue o `DB_PROVIDER` ativo e salva
-os dois bancos enquanto o MariaDB seguir de pé.
+Ja automatizado - `scripts/backup-banco.sh` salva o PostgreSQL, o unico banco
+desde 28/09/2026 (o MariaDB foi removido).
 
 ```bash
 ./scripts/backup-banco.sh                # /opt/rastor/backups, comprimido e datado
@@ -311,9 +311,6 @@ set -a; . ./.env; set +a
 zcat backups/rastor-pg-AAAAMMDD-HHMMSS.sql.gz \
   | docker compose exec -T -e PGPASSWORD="$PG_PASSWORD" postgres psql -U rastor -d rastor
 
-# MariaDB (se DB_PROVIDER=mysql) — o dump dele se chama rastor-AAAAMMDD-HHMMSS.sql.gz
-zcat backups/rastor-AAAAMMDD-HHMMSS.sql.gz \
-  | docker exec -i rastor-db mariadb -u root -p"$DB_ROOT_PASSWORD" "$DB_DATABASE"
 
 docker exec rastor-api node prisma/migrar.mjs   # repõe o que o dump não trouxe
 docker compose start api
@@ -365,19 +362,13 @@ o migrador os considera aplicados e nunca mais os roda:
 DELETE FROM schema_migrations WHERE nome >= '2026-08-21-';
 ```
 
-### Trocar de banco (PostgreSQL ↔ MariaDB)
+### Banco (PostgreSQL, unico)
 
-Enquanto o MariaDB seguir populado, o corte se desfaz **sem deploy**:
-
-```bash
-sed -i 's/^DB_PROVIDER=.*/DB_PROVIDER=mysql/' .env
-docker compose up -d --force-recreate api
-```
-
-O MariaDB não recebe escrita desde 19/08/2026: voltar para ele significa
-perder tudo que entrou depois dessa data. Serve para emergência, não para
-operação.
-
+O MariaDB legado foi REMOVIDO em 28/09/2026 (conteiner `rastor-db`, volume
+`mariadb_data` e `docker/mariadb/` apagados). `DB_PROVIDER=mysql` e RECUSADO no
+boot: nao ha mais para onde "voltar", e era essa a armadilha do "deploy perdeu
+os acessos". PostgreSQL e o unico banco; o vigia (`banco_ativo_sem_usuarios`)
+alarma se a API acabar num banco de producao sem usuarios.
 ---
 
 ## 7. Verificações que provam que está no ar

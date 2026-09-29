@@ -107,8 +107,6 @@ fi
 # ── Segredos desta instalacao ──────────────────────────────────────────
 APP_KEY="base64:$(openssl rand -base64 32)"
 JWT_SECRET="$(openssl rand -hex 48)"
-DB_PASSWORD="$(openssl rand -hex 16)"
-DB_ROOT_PASSWORD="$(openssl rand -hex 16)"
 PG_PASSWORD="$(openssl rand -hex 16)"
 DB_UPDATE_TOKEN="$(openssl rand -hex 32)"
 # Sem ele `GET /api/health/vigia` responde 404 — e nao 403 —, e o diagnostico
@@ -136,21 +134,15 @@ TZ=America/Sao_Paulo
 LOG_LEVEL=info
 
 # ── Banco ─────────────────────────────────────────────────────────────
-# PostgreSQL e o banco de producao desde 19/08/2026. Sem esta linha o padrao
-# e \`mysql\`, e a instalacao sobe no MariaDB — que existe so como plano de
-# volta e nao recebe escrita.
+# PostgreSQL e o UNICO banco desde 28/09/2026 (o MariaDB foi removido). O
+# default do codigo ja e postgres e mysql e recusado no boot; esta linha
+# fica explicita mesmo assim.
 DB_PROVIDER=postgres
 
 PG_USERNAME=rastor
 PG_DATABASE=rastor
 PG_PASSWORD=${PG_PASSWORD}
 
-# O MariaDB sobe junto (o \`depends_on\` do compose e estatico e espera os
-# dois), entao estas continuam obrigatorias mesmo com o Postgres ativo.
-DB_DATABASE=tracktvo_rastor_v1
-DB_USERNAME=tracktvo_rastor_v1
-DB_PASSWORD=${DB_PASSWORD}
-DB_ROOT_PASSWORD=${DB_ROOT_PASSWORD}
 
 # Descomente se a VPS ja tiver um banco nativo ocupando a porta padrao — o
 # bind do container falha e ele nao sobe.
@@ -196,7 +188,7 @@ cat <<TXT
   APP_URL      $APP_URL
   DB_PROVIDER  postgres
   segredos     APP_KEY, JWT_SECRET, VIGIA_TOKEN, DB_UPDATE_TOKEN e as
-               senhas dos dois bancos — todos frescos
+               a senha do banco (PG_PASSWORD) - todos frescos
 
 GUARDE O APP_KEY NO COFRE ANTES DE SEGUIR. Ele decifra as credenciais de
 integracao gravadas no banco; perdido, elas nao voltam nem com backup.
