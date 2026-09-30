@@ -664,14 +664,16 @@ export default function Vehicles() {
                         title="Clique para copiar" onClick={() => copy(item.placa || item.nome_plataforma)}>{identidade}</span>
                       {getStatusBadge(item.status)}
                     </div>
-                    {/* Marca / modelo */}
-                    <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--color-text-primary)', textTransform: 'uppercase', cursor: 'pointer' }} title="Clique para copiar"
+                    {/* Marca / modelo — rótulo "Veículo:" no lugar do ícone. */}
+                    <div style={{ fontSize: 13, cursor: 'pointer' }} title="Clique para copiar"
                       onClick={() => copy([item.marca, item.modelo].filter(Boolean).join(' '))}>
-                      🚗 {[item.marca, item.modelo].filter(Boolean).join(' ') || 'Modelo não informado'}
+                      <span style={{ color: 'var(--color-text-tertiary)' }}>Veículo: </span>
+                      <span style={{ fontWeight: 500, color: 'var(--color-text-primary)', textTransform: 'uppercase' }}>{[item.marca, item.modelo].filter(Boolean).join(' ') || 'Não informado'}</span>
                     </div>
-                    {/* Cliente */}
-                    <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginTop: 2, cursor: 'pointer' }} title="Clique para copiar" onClick={() => copy(item.client_nome)}>
-                      👤 {item.client_nome || 'Sem cliente'}
+                    {/* Cliente — rótulo "Cliente:" no lugar do ícone. */}
+                    <div style={{ fontSize: 13, marginTop: 2, cursor: 'pointer' }} title="Clique para copiar" onClick={() => copy(item.client_nome)}>
+                      <span style={{ color: 'var(--color-text-tertiary)' }}>Cliente: </span>
+                      <span style={{ color: 'var(--color-text-secondary)' }}>{item.client_nome || 'Sem cliente'}</span>
                     </div>
                     {/* Atributos como CHIPS: ano, cor real (pastilha), tipo (azul),
                         plano (verde com valor ou "sem plano" vermelho), plataforma (roxo). */}
