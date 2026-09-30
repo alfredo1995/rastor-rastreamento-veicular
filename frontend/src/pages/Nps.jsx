@@ -157,35 +157,34 @@ export default function Nps() {
               Respostas recentes ({items.length})
             </div>
             {items.length === 0 ? (
-              <div style={{ padding: 40, textAlign: 'center', color: 'var(--color-text-secondary)', fontSize: 13 }}>
-                Nenhuma pesquisa enviada ainda. Pesquisas são geradas automaticamente quando uma OS é concluída.
+              <div style={{ padding: '36px 16px', textAlign: 'center' }}>
+                <div style={{ fontSize: 40, marginBottom: 8 }}>⭐</div>
+                <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 4 }}>Nenhuma pesquisa enviada ainda</div>
+                <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>São geradas automaticamente ao concluir uma OS.</div>
               </div>
             ) : (
-              <div style={{ overflowX: 'auto' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, minWidth: 700 }}>
-                  <thead>
-                    <tr style={{ background: 'var(--color-bg-secondary, #f5f5f7)' }}>
-                      <th style={th}>Cliente</th>
-                      <th style={th}>OS</th>
-                      <th style={th}>Nota</th>
-                      <th style={th}>Comentário</th>
-                      <th style={th}>Respondido</th>
-                      <th style={th}>WhatsApp</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {items.map((it) => (
-                      <tr key={it.id} style={{ borderTop: '1px solid var(--color-separator)' }}>
-                        <td style={td}>{it.client_nome ?? '-'}</td>
-                        <td style={td}>{it.numero_os ?? '-'}</td>
-                        <td style={td}><NotaBadge n={it.nota} /></td>
-                        <td style={{ ...td, maxWidth: 280, color: 'var(--color-text-secondary)' }}>{it.comentario || '-'}</td>
-                        <td style={td}>{fmtDate(it.respondido_em)}</td>
-                        <td style={td}>{it.whatsapp_enviado ? '✓' : '—'}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              // Cada resposta num CARTÃO: borda na cor da nota (promotor verde,
+              // neutro amarelo, detrator vermelho, pendente cinza).
+              <div>
+                {items.map((it) => (
+                  <div key={it.id} className="ios-card" style={{
+                    padding: 14, paddingLeft: 16, marginBottom: 10,
+                    borderLeft: `4px solid ${notaCor(it.nota)}`,
+                  }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
+                      <span style={{ fontWeight: 700, fontSize: 15 }}>{it.client_nome ?? '—'}</span>
+                      <NotaBadge n={it.nota} />
+                      {it.numero_os && <span style={{ fontSize: 12, color: 'var(--color-text-tertiary)' }}>OS {it.numero_os}</span>}
+                    </div>
+                    {it.comentario && (
+                      <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', lineHeight: 1.4, marginBottom: 6 }}>“{it.comentario}”</div>
+                    )}
+                    <div style={{ fontSize: 11, color: 'var(--color-text-tertiary)', display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                      {it.respondido_em ? <span>Respondido {fmtDate(it.respondido_em)}</span> : <span>Aguardando resposta</span>}
+                      <span>{it.whatsapp_enviado ? '✓ WhatsApp enviado' : '— WhatsApp não enviado'}</span>
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
           </div>
@@ -202,6 +201,3 @@ export default function Nps() {
     </div>
   )
 }
-
-const th = { padding: '10px 14px', textAlign: 'left', fontSize: 11, fontWeight: 700, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.4 }
-const td = { padding: '10px 14px' }

@@ -20,7 +20,7 @@ const columns = [
   { key: 'client_nome', label: 'Cliente' },
   { key: 'user_nome', label: 'Responsável' },
   { key: 'assunto', label: 'Assunto' },
-  { key: 'prioridade', label: 'Prioridade' },
+  { key: 'prioridade', label: 'Prioridade', chip: 'blue', chipIcone: '🚩' },
   { key: 'status', label: 'Status' },
   { key: 'created_at', label: 'Aberto em', instante: true },
 ]
@@ -108,6 +108,7 @@ export default function SupportTickets() {
       key={versao}
       title="Suporte / Tickets"
       pageIcon="SU"
+      emptyIcon="🎫"
       pageColor="purple"
       endpoint="/support-tickets"
       columns={columns}

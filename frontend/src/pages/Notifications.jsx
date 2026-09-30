@@ -84,8 +84,9 @@ export default function Notifications() {
       ) : notifications.length === 0 ? (
         <div className="ios-card">
           <div className="ios-empty">
-            <div className="ios-empty-icon">0</div>
+            <div style={{ fontSize: 46, marginBottom: 10, lineHeight: 1 }}>🔔</div>
             <div className="ios-empty-title">Nenhuma notificação</div>
+            <div className="ios-empty-text">Os avisos do sistema aparecem aqui.</div>
           </div>
         </div>
       ) : (
@@ -95,6 +96,8 @@ export default function Notifications() {
               <div key={n.id} className="ios-list-item" style={{
                 padding: '14px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center',
                 background: naoLida(n) ? 'rgba(0,122,255,0.04)' : 'transparent',
+                // Borda azul na não-lida: a notificação nova se destaca de relance.
+                borderLeft: naoLida(n) ? '3px solid var(--color-blue)' : '3px solid transparent',
               }}>
                 <div>
                   <div style={{ fontWeight: naoLida(n) ? 600 : 400, fontSize: 15 }}>

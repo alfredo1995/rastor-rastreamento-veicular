@@ -9,8 +9,6 @@ import api from '../services/api'
 import PageHeader from '../components/PageHeader'
 
 const card = { background: 'var(--color-bg-elevated, #fff)', borderRadius: 12, border: '1px solid var(--color-separator)', padding: '16px 18px' }
-const th = { padding: '10px 14px', textAlign: 'left', fontSize: 11, fontWeight: 700, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.4 }
-const td = { padding: '10px 14px' }
 const input = { width: '100%', padding: '10px 12px', borderRadius: 10, border: '1px solid var(--color-separator)', fontSize: 14 }
 
 const LIMITE = 160
@@ -293,46 +291,36 @@ export default function Sms() {
               </div>
             )}
             {historico.length === 0 ? (
-              <div style={{ padding: 40, textAlign: 'center', color: 'var(--color-text-secondary)', fontSize: 13 }}>
-                Nenhum SMS enviado ainda.
+              <div style={{ padding: '36px 16px', textAlign: 'center' }}>
+                <div style={{ fontSize: 40, marginBottom: 8 }}>📱</div>
+                <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 4 }}>Nenhum SMS enviado ainda</div>
+                <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Os envios aparecem aqui.</div>
               </div>
             ) : (
-              <div style={{ overflowX: 'auto' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, minWidth: 760 }}>
-                  <thead>
-                    <tr style={{ background: 'var(--color-bg-secondary, #f5f5f7)' }}>
-                      <th style={th}>Número</th>
-                      <th style={th}>Mensagem</th>
-                      <th style={th}>Status</th>
-                      <th style={th}>Entrega</th>
-                      <th style={th}>Enviado em</th>
-                      <th style={th}></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {historico.map((it) => (
-                      <tr key={it.id} style={{ borderTop: '1px solid var(--color-separator)' }}>
-                        <td style={td}>{it.numero}</td>
-                        <td style={{ ...td, maxWidth: 320, color: 'var(--color-text-secondary)' }}>
-                          {it.texto}
-                          {it.erro && <div style={{ color: '#FF3B30', fontSize: 11, marginTop: 2 }}>{it.erro}</div>}
-                        </td>
-                        <td style={td}><StatusBadge status={it.status} /></td>
-                        <td style={td}>
-                          {it.entrega_status ?? '-'}
-                          {it.operadora && <div style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>{it.operadora}</div>}
-                        </td>
-                        <td style={td}>{fmtDateTime(it.enviado_em || it.created_at)}</td>
-                        <td style={td}>
-                          {it.provider_id && (
-                            <button className="ios-btn ios-btn-secondary ios-btn-sm"
-                              onClick={() => consultarEntrega(it.id)}>Entrega</button>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              // Cada SMS num CARTÃO: borda na cor do status, número + badge +
+              // quando no topo, texto e o motivo da falha abaixo.
+              <div>
+                {historico.map((it) => (
+                  <div key={it.id} className="ios-card" style={{
+                    padding: 12, paddingLeft: 14, marginBottom: 10,
+                    borderLeft: `4px solid ${STATUS_COR[it.status] ?? '#8E8E93'}`,
+                  }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 4 }}>
+                      <span style={{ fontWeight: 600, fontSize: 14 }}>📱 {it.numero}</span>
+                      <StatusBadge status={it.status} />
+                      <span style={{ fontSize: 11, color: 'var(--color-text-tertiary)', marginLeft: 'auto' }}>{fmtDateTime(it.enviado_em || it.created_at)}</span>
+                    </div>
+                    <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', lineHeight: 1.4 }}>{it.texto}</div>
+                    {it.erro && <div style={{ color: '#FF3B30', fontSize: 12, marginTop: 4 }}>{it.erro}</div>}
+                    <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', marginTop: 8 }}>
+                      {it.entrega_status && <span style={{ fontSize: 11, color: 'var(--color-text-tertiary)' }}>Entrega: {it.entrega_status}{it.operadora ? ` · ${it.operadora}` : ''}</span>}
+                      {it.provider_id && (
+                        <button className="ios-btn ios-btn-secondary ios-btn-sm"
+                          onClick={() => consultarEntrega(it.id)}>Consultar entrega</button>
+                      )}
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
           </div>
