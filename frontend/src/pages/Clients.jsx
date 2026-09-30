@@ -849,10 +849,9 @@ export default function Clients() {
         filters={[
           { key: 'todos', label: 'Todos', color: '#007AFF' },
           ...ESTADOS_DO_CLIENTE,
-          { key: 'ficticios', label: 'Ficticios', color: '#5856D6' },
         ]}
         active={activeFilter}
-        counts={{ ...crud.meta?.counts, ficticios: crud.meta?.counts?.ficticio }}
+        counts={crud.meta?.counts}
         onChange={applyFilter}
       />
 
@@ -1099,7 +1098,7 @@ export default function Clients() {
                 )
               })() : modalMode === 'ficticio' ? (
                 <form onSubmit={handleSave}>
-                  <div className="ios-list">
+                  <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
                     {renderSectionTitle('Cadastro Ficticio')}
                     {renderInput('nome', 'Nome / Razao Social', { required: true })}
                     {renderInput('email', 'Email', {
@@ -1114,7 +1113,7 @@ export default function Clients() {
                 /* ── FULL FORM (Create / Edit / View) ── */
                 <form onSubmit={handleSave}>
                   {/* Identificacao */}
-                  <div className="ios-list">
+                  <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
                     {renderSectionTitle('Identificacao')}
                     {renderInput('cpf_cnpj', 'CPF/CNPJ', {
                       placeholder: '000.000.000-00 ou 00.000.000/0001-00',
@@ -1129,7 +1128,7 @@ export default function Clients() {
                   </div>
 
                   {/* Contato */}
-                  <div className="ios-list">
+                  <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
                     {renderSectionTitle('Contato')}
                     {renderInput('whatsapp', 'WhatsApp', {
                       placeholder: '(00) 00000-0000',
@@ -1146,7 +1145,7 @@ export default function Clients() {
                   </div>
 
                   {/* Emergencia */}
-                  <div className="ios-list">
+                  <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
                     {renderSectionTitle('Contato de Emergencia')}
                     {renderInput('contato_emergencia', 'Nome do Contato', { placeholder: 'Nome do contato de emergencia' })}
                     {renderInput('telefone_emergencia', 'Telefone Emergencia', {
@@ -1156,7 +1155,7 @@ export default function Clients() {
                   </div>
 
                   {/* Email */}
-                  <div className="ios-list">
+                  <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
                     {renderSectionTitle('Email')}
                     <div className="ios-form-row">
                       <label>Email Principal</label>
@@ -1190,7 +1189,7 @@ export default function Clients() {
                   </div>
 
                   {/* Endereco */}
-                  <div className="ios-list">
+                  <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
                     {renderSectionTitle('Endereco')}
                     {renderInput('cep', 'CEP', {
                       placeholder: '00000-000',
@@ -1210,7 +1209,7 @@ export default function Clients() {
                   </div>
 
                   {/* Financeiro */}
-                  <div className="ios-list">
+                  <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
                     {renderSectionTitle('Financeiro')}
                     {renderSelect('forma_pagamento', 'Forma Pagamento', [
                       { value: 'boleto', label: 'Boleto' },
@@ -1238,7 +1237,7 @@ export default function Clients() {
 
                   {/* Status (somente editar) */}
                   {editing && modalMode === 'edit' && (
-                    <div className="ios-list">
+                    <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
                       {renderSectionTitle('Status')}
                       <div className="ios-form-row">
                         <label>Status</label>
@@ -1506,7 +1505,7 @@ export default function Clients() {
                   {notas.length === 0 ? (
                     <div className="ios-empty"><div className="ios-empty-title">Nenhuma anotacao</div></div>
                   ) : (
-                    <div className="ios-list">
+                    <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
                       {notas.map((n, i) => (
                         <div key={n.id || i} className="ios-list-item" style={{ padding: '10px 12px' }}>
                           <div style={{ fontSize: 14 }}>{n.nota}</div>
