@@ -187,10 +187,14 @@ export default function Cobrancas() {
       ) : null}
 
       <div className="ios-card" style={{ padding: 20 }}>
-        <div style={{ fontSize: 17, fontWeight: 700, marginBottom: 12 }}>Faturas</div>
+        <div style={{ fontSize: 17, fontWeight: 700, marginBottom: 12 }}>🧾 Faturas</div>
         {faturas.length === 0 ? (
-          <div style={{ padding: 24, textAlign: 'center', color: 'var(--color-text-secondary)' }}>
-            Nenhuma fatura. Elas nascem em Financeiro › Faturas, ou de um carnê.
+          <div style={{ padding: '36px 20px', textAlign: 'center' }}>
+            <div style={{ fontSize: 40, marginBottom: 8 }}>🧾</div>
+            <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 4 }}>Nenhuma fatura</div>
+            <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
+              Elas nascem em Financeiro › Faturas, ou de um carnê.
+            </div>
           </div>
         ) : (
           <div style={{ overflowX: 'auto' }}>
@@ -326,12 +330,15 @@ function SituacaoDoGateway({ gateway }) {
 
   return (
     <div className="ios-card" style={{ padding: 18, marginBottom: 16, borderLeft: '4px solid var(--color-orange, #FF9500)' }}>
-      <div style={{ fontWeight: 700, marginBottom: 4 }}>Sem gateway de pagamento</div>
+      <div style={{ fontWeight: 700, marginBottom: 4 }}>⚠️ Sem gateway de pagamento</div>
       <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginBottom: 10 }}>
         {gateway.mensagem} {acao}
       </div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        {(gateway.disponiveis ?? []).map((g) => (
+        {/* Banco Inter fora da lista (30/09): nao homologado e sem conta PJ
+            para usar — mostrá-lo so oferecia um gateway que nunca vai funcionar.
+            Ver memory/inter-exige-conta-pj. */}
+        {(gateway.disponiveis ?? []).filter((g) => g.chave !== 'inter').map((g) => (
           <span
             key={g.chave}
             title={g.observacao || (g.exercitado ? 'Exercitado contra a API' : 'Disponível')}

@@ -64,7 +64,7 @@ function selo(g) {
  * (recarregar a página) ninguém adivinha. Recarregar só a si mesmo não basta
  * para um quadro cuja escolha muda o que o resto da tela oferece.
  */
-export default function GatewayDeCobranca({ base, urlTeste, urlWebhook, catalogo, aoMudar, titulo = 'Gateway de cobrança' }) {
+export default function GatewayDeCobranca({ base, urlTeste, urlWebhook, catalogo, aoMudar, titulo = '💳 Gateway de cobrança' }) {
   const [dados, setDados] = useState(null)
   const [tipo, setTipo] = useState('')
   const [credenciais, setCredenciais] = useState({})
@@ -179,7 +179,9 @@ export default function GatewayDeCobranca({ base, urlTeste, urlWebhook, catalogo
         <label>Gateway</label>
         <select value={tipo} onChange={e => { setTipo(e.target.value); setCredenciais({}); setAviso(null) }}>
           <option value="">Nenhum</option>
-          {dados.disponiveis.map(g => (
+          {/* Banco Inter fora do seletor: nao homologado e sem conta PJ para
+              usar (ver memory/inter-exige-conta-pj). */}
+          {dados.disponiveis.filter(g => g.chave !== 'inter').map(g => (
             <option key={g.chave} value={g.chave}>
               {g.nome}{g.exercitado ? '' : ' (não homologado)'}
             </option>
