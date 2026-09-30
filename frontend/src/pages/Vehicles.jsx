@@ -1,7 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import api, { carregarTodos } from '../services/api'
 import PageHeader from '../components/PageHeader'
-import TableScroller from '../components/TableScroller'
 import useJanelaVirtual from '../hooks/useJanelaVirtual'
 import PageSizeSelect, { lerPorPaginaSalvo, salvarPorPagina } from '../components/PageSizeSelect'
 import { removeAccents, copyToClipboard, MOTIVO_OPTIONS, actionBtnStyle } from '../utils/formatting'
@@ -108,6 +107,14 @@ const STATUS_FILTERS = [
   // ativa não têm valor nenhum — é o maior buraco de receita do sistema.
   { key: 'sem_plano', label: 'Sem plano' },
 ]
+
+/** Cor do status para a bolinha do cartão. */
+const COR_STATUS_VEICULO = {
+  ativo: '#34C759', inativo: '#8E8E93', suspenso: '#FF9500', cancelado: '#FF3B30',
+}
+function corDoStatusVeiculo(status) {
+  return COR_STATUS_VEICULO[status] || '#8E8E93'
+}
 
 export default function Vehicles() {
   // Qual placa esta com o quadro de estado aberto (posicao, ignicao, os dois
@@ -529,6 +536,20 @@ export default function Vehicles() {
           background: marcadosVisiveis.length ? 'rgba(0,122,255,0.08)' : 'var(--color-bg-secondary, rgba(120,120,128,0.06))',
           border: marcadosVisiveis.length ? '1px solid rgba(0,122,255,0.25)' : '1px solid transparent',
         }}>
+          {/* "Marcar todos" saiu do cabeçalho da tabela (que não existe mais)
+              para cá, junto do resto da seleção em massa. */}
+          <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, cursor: selecionaveis.length && !consulta ? 'pointer' : 'default' }}>
+            <input
+              type="checkbox"
+              checked={todosMarcados}
+              ref={(el) => { if (el) el.indeterminate = marcadosVisiveis.length > 0 && !todosMarcados }}
+              onChange={alternarTodos}
+              disabled={selecionaveis.length === 0 || !!consulta}
+              title="Marcar todos da página"
+              style={{ width: 18, height: 18, cursor: 'pointer' }}
+            />
+            Todos
+          </label>
           <span style={{ fontSize: 13, fontWeight: marcadosVisiveis.length ? 600 : 400, color: marcadosVisiveis.length ? 'var(--color-blue, #007AFF)' : 'var(--color-text-secondary)' }}>
             {marcadosVisiveis.length
               ? `${marcadosVisiveis.length} veículo(s) marcado(s)`
@@ -588,113 +609,85 @@ export default function Vehicles() {
           </div>
         </div>
       ) : (
-        <div className="ios-card">
-          <TableScroller>
-          {/* Sem `nowrap`: era ele que impedia a tabela de encolher. Cada
-              coluna tem largura minima legivel no CSS — ate ela a tabela
-              acompanha a tela, depois dela entra a barra horizontal, e o
-              tamanho da letra nao muda em largura nenhuma. `data-label` e o
-              rotulo do cartao do celular, onde o cabecalho nao aparece. */}
-          <table className="ios-table" style={{ width: '100%', tableLayout: 'auto' }}>
-            <thead>
-              <tr>
-                {/* `data-label` tambem no cabecalho: a largura de uma coluna e
-                    a MAIOR entre suas celulas, entao um `th` sem o piso menor
-                    anularia o ajuste feito nos `td`. */}
-                {/* Sem `data-label`: no cartao do celular a caixa de marcar
-                    aparece solta no topo, sem rotulo, como no iOS. */}
-                <th style={{ width: 34, textAlign: 'center' }}>
+        // Lista de CARTÕES no lugar da tabela de 11 colunas (Placa, Plataforma,
+        // Marca/Modelo, Ano, Cor, Tipo, Cliente, Plano, Status...), que rolava
+        // de lado no celular. O cartão hierarquiza: placa é a identidade, o
+        // resto é apoio, e o "sem plano" segue em VERMELHO — o alerta de receita
+        // não pode perder o destaque. Coluna única por causa da janela virtual;
+        // `data-linha` no invólucro com o vão embaixo (ver useJanelaVirtual).
+        <div ref={refCorpo}>
+          {janela.alturaAcima > 0 && <div aria-hidden="true" style={{ height: janela.alturaAcima }} />}
+          {items.slice(janela.inicio, janela.fim).map((item, i) => {
+            const cor = corDoStatusVeiculo(item.status)
+            const marcado = marcados.has(item.id)
+            const podeMarcar = consultavel(item) && !consulta
+            const identidade = item.placa || item.nome_plataforma || 'Sem placa'
+            const tipo = item.tipo_veiculo || item.tipo_veículo || item.tipo
+            const specs = [anoExibido(item), item.cor, tipo].filter(Boolean).join(' · ')
+            return (
+              <div key={janela.chaveDoSlot(janela.inicio + i)} data-linha style={{ paddingBottom: 10 }}>
+                <div className="ios-card" style={{ padding: 14, display: 'flex', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
+                  {/* Marcar para consultar placa / atribuir plano em lote. */}
                   <input
                     type="checkbox"
-                    checked={todosMarcados}
-                    ref={(el) => { if (el) el.indeterminate = marcadosVisiveis.length > 0 && !todosMarcados }}
-                    onChange={alternarTodos}
-                    disabled={selecionaveis.length === 0 || !!consulta}
-                    title="Marcar todos da pagina"
-                    style={{ width: 18, height: 18, cursor: 'pointer' }}
+                    checked={marcado}
+                    onChange={() => alternarMarca(item.id)}
+                    disabled={!podeMarcar}
+                    title={consultavel(item) ? 'Marcar para consultar a placa' : 'Sem placa para consultar'}
+                    style={{ width: 18, height: 18, marginTop: 4, cursor: podeMarcar ? 'pointer' : 'not-allowed', flexShrink: 0 }}
                   />
-                </th>
-                <th data-label="Placa">Placa</th>
-                <th data-label="Na Plataforma">Na Plataforma</th>
-                <th data-label="Marca/Modelo">Marca/Modelo</th>
-                <th data-label="Ano">Ano</th>
-                <th data-label="Cor">Cor</th>
-                <th data-label="Tipo">Tipo</th>
-                <th data-label="Cliente">Cliente</th>
-                <th data-label="Plano">Plano</th>
-                <th data-label="Status">Status</th>
-                <th data-label="">Acoes</th>
-              </tr>
-            </thead>
-            {/* Object pooling — ver hooks/useJanelaVirtual.js */}
-            <tbody ref={refCorpo}>
-              {janela.alturaAcima > 0 && (
-                <tr aria-hidden="true"><td style={{ height: janela.alturaAcima, padding: 0, border: 0 }} colSpan={11} /></tr>
-              )}
-              {items.slice(janela.inicio, janela.fim).map((item, i) => (
-                <tr key={janela.chaveDoSlot(janela.inicio + i)} data-linha>
-                  <td style={{ textAlign: 'center' }}>
-                    <input
-                      type="checkbox"
-                      checked={marcados.has(item.id)}
-                      onChange={() => alternarMarca(item.id)}
-                      disabled={!consultavel(item) || !!consulta}
-                      title={consultavel(item) ? 'Marcar para consultar a placa' : 'Sem placa para consultar'}
-                      style={{ width: 18, height: 18, cursor: consultavel(item) ? 'pointer' : 'not-allowed' }}
-                    />
-                  </td>
-                  <td data-label="Placa" style={{ fontWeight: 600, textTransform: 'uppercase', cursor: 'pointer' }} title="Clique para copiar" onClick={() => copy(item.placa)}>{item.placa || '-'}</td>
-                  {/* O valor exato que a plataforma mostra, sem traducao. E por
-                      esta coluna que se confere as duas listas — e, para o
-                      veiculo sem placa, e o unico nome que ele tem. */}
-                  <td data-label="Na Plataforma" style={{ cursor: 'pointer' }} title="Clique para copiar" onClick={() => copy([item.nome_plataforma, item.descricao_plataforma].filter(Boolean).join(' '))}>
-                    <div>{item.nome_plataforma || '-'}</div>
-                    <div className="ios-cell-sub">{item.descricao_plataforma || ''}</div>
-                  </td>
-                  <td data-label="Marca/Modelo" style={{ textTransform: 'uppercase', cursor: 'pointer' }} title="Clique para copiar" onClick={() => copy([item.marca, item.modelo].filter(Boolean).join(' '))}>
-                    <div>{item.marca || '-'}</div>
-                    <div className="ios-cell-sub">{item.modelo || ''}</div>
-                  </td>
-                  <td data-label="Ano" style={{ cursor: 'pointer' }} title="Clique para copiar" onClick={() => copy(anoExibido(item))}>{anoExibido(item) || '-'}</td>
-                  <td data-label="Cor" style={{ textTransform: 'uppercase', cursor: 'pointer' }} title="Clique para copiar" onClick={() => copy(item.cor)}>{item.cor || '-'}</td>
-                  {/* A API grava em `tipo_veiculo`; a coluna lia so a versao
-                      acentuada e por isso o tipo trazido pela consulta nao
-                      aparecia aqui. */}
-                  <td data-label="Tipo" style={{ textTransform: 'uppercase', cursor: 'pointer' }} title="Clique para copiar" onClick={() => copy(item.tipo_veiculo || item.tipo_veículo || item.tipo)}>{item.tipo_veiculo || item.tipo_veículo || item.tipo || '-'}</td>
-                  <td data-label="Cliente" style={{ cursor: 'pointer' }} title="Clique para copiar" onClick={() => copy(item.client_nome)}>{item.client_nome || '-'}</td>
-                  {/* Placa sem plano aparece em VERMELHO, e nao como um traco
-                      discreto: e dela que sai o preco da fatura, e uma placa no
-                      ar sem preco nao gera cobranca nenhuma — receita que nao
-                      entra sem ninguem perceber. Uma por uma ninguem nota; e
-                      olhando a frota inteira que a falha salta. */}
-                  <td data-label="Plano" style={{ cursor: 'pointer' }} title="Clique para copiar" onClick={() => copy(item.plano_nome)}>
-                    {item.plano_nome
-                      ? (<>
-                          <div>{item.plano_nome}</div>
-                          <div className="ios-cell-sub">R$ {Number(item.plano_valor || 0).toFixed(2)}</div>
-                        </>)
-                      : (<span style={{ color: 'var(--color-red)' }} title="Sem plano: esta placa nao tem preco proprio">sem plano</span>)}
-                  </td>
-                  <td data-label="Status">{getStatusBadge(item.status)}</td>
-                  <td data-label="">
-                    <div style={{ display: 'flex', gap: 5 }}>
-                      {/* Onde esta, ignicao, motor e rastreamento — lido AO VIVO
-                          na plataforma. Fica ANTES de editar porque e leitura:
-                          e a pergunta que se faz antes de mexer em qualquer
-                          coisa ("o cliente disse que o carro nao aparece"). */}
-                      <button className="crud-action-btn" onClick={() => setEstadoDe(item)} title="Estado do rastreador" style={actionBtnStyle('var(--color-blue)')}>R</button>
-                      <button className="crud-action-btn" onClick={() => openEdit(item)} title="Editar" style={actionBtnStyle('var(--color-orange)')}>E</button>
-                      <button className="crud-action-btn" onClick={() => openDeleteModal(item)} title="Excluir" style={actionBtnStyle('var(--color-red)')}>X</button>
+                  {/* Bolinha do status. */}
+                  <span title={item.status} style={{ width: 10, height: 10, borderRadius: '50%', background: cor, marginTop: 8, flexShrink: 0 }} />
+
+                  <div style={{ flex: 1, minWidth: 180 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 3 }}>
+                      <span style={{ fontWeight: 700, fontSize: 15, textTransform: 'uppercase', cursor: 'pointer', letterSpacing: 0.3 }}
+                        title="Clique para copiar" onClick={() => copy(item.placa || item.nome_plataforma)}>{identidade}</span>
+                      {getStatusBadge(item.status)}
                     </div>
-                  </td>
-                </tr>
-              ))}
-              {janela.alturaAbaixo > 0 && (
-                <tr aria-hidden="true"><td style={{ height: janela.alturaAbaixo, padding: 0, border: 0 }} colSpan={11} /></tr>
-              )}
-            </tbody>
-          </table>
-          </TableScroller>
+                    {/* Marca / modelo */}
+                    <div style={{ fontSize: 13, textTransform: 'uppercase', cursor: 'pointer' }} title="Clique para copiar"
+                      onClick={() => copy([item.marca, item.modelo].filter(Boolean).join(' '))}>
+                      {[item.marca, item.modelo].filter(Boolean).join(' ') || 'Modelo não informado'}
+                    </div>
+                    {specs && <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', textTransform: 'uppercase' }}>{specs}</div>}
+                    {/* Cliente */}
+                    <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginTop: 3, cursor: 'pointer' }} title="Clique para copiar" onClick={() => copy(item.client_nome)}>
+                      {item.client_nome || 'Sem cliente'}
+                    </div>
+                    {/* Plano — verde com valor, ou "sem plano" em VERMELHO. */}
+                    <div style={{ marginTop: 6 }}>
+                      {item.plano_nome ? (
+                        <span style={{ fontSize: 12, fontWeight: 600, padding: '3px 9px', borderRadius: 'var(--radius-full)', color: 'var(--color-green)', background: 'rgba(52,199,89,0.14)' }}>
+                          💳 {item.plano_nome} · R$ {Number(item.plano_valor || 0).toFixed(2)}
+                        </span>
+                      ) : (
+                        <span title="Sem plano: esta placa não tem preço próprio e não gera cobrança"
+                          style={{ fontSize: 12, fontWeight: 700, padding: '3px 9px', borderRadius: 'var(--radius-full)', color: 'var(--color-red)', background: 'rgba(255,59,48,0.12)' }}>
+                          ⚠ sem plano
+                        </span>
+                      )}
+                    </div>
+                    {/* Nome na plataforma: importante para o veículo sem placa. */}
+                    {item.nome_plataforma && item.placa && (
+                      <div style={{ fontSize: 11, color: 'var(--color-text-tertiary)', marginTop: 4, cursor: 'pointer' }} title="Nome na plataforma — clique para copiar"
+                        onClick={() => copy([item.nome_plataforma, item.descricao_plataforma].filter(Boolean).join(' '))}>
+                        Plataforma: {item.nome_plataforma}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Ações: R (estado ao vivo), E, X. */}
+                  <div style={{ display: 'flex', gap: 5, flexShrink: 0 }}>
+                    <button className="crud-action-btn" onClick={() => setEstadoDe(item)} title="Estado do rastreador" style={actionBtnStyle('var(--color-blue)')}>R</button>
+                    <button className="crud-action-btn" onClick={() => openEdit(item)} title="Editar" style={actionBtnStyle('var(--color-orange)')}>E</button>
+                    <button className="crud-action-btn" onClick={() => openDeleteModal(item)} title="Excluir" style={actionBtnStyle('var(--color-red)')}>X</button>
+                  </div>
+                </div>
+              </div>
+            )
+          })}
+          {janela.alturaAbaixo > 0 && <div aria-hidden="true" style={{ height: janela.alturaAbaixo }} />}
         </div>
       )}
 
