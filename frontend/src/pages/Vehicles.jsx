@@ -116,6 +116,28 @@ function corDoStatusVeiculo(status) {
   return COR_STATUS_VEICULO[status] || '#8E8E93'
 }
 
+/** Amostra da cor real do veículo pelo nome (pastilha no chip de cor). */
+const SWATCH_DE_COR = {
+  preto: '#1c1c1e', branco: '#f2f2f7', prata: '#c7c7cc', cinza: '#8e8e93', cinzento: '#8e8e93',
+  vermelho: '#ff3b30', azul: '#007aff', verde: '#34c759', amarelo: '#ffcc00', laranja: '#ff9500',
+  marrom: '#8b5a2b', bege: '#d9c8a9', dourado: '#d4af37', rosa: '#ff2d55', roxo: '#af52de', vinho: '#7b1e2b',
+}
+function swatchDeCor(nome) {
+  if (!nome) return null
+  return SWATCH_DE_COR[String(nome).trim().toLowerCase()] || null
+}
+
+/** Chip descritivo: um dado vira pastilha com fundo tênue e cor própria. */
+function ChipInfo({ children, cor, fundo }) {
+  return (
+    <span style={{
+      display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12, fontWeight: 500,
+      padding: '3px 9px', borderRadius: 'var(--radius-full)', whiteSpace: 'nowrap',
+      background: fundo || 'var(--color-surface-tertiary)', color: cor || 'var(--color-text-secondary)',
+    }}>{children}</span>
+  )
+}
+
 export default function Vehicles() {
   // Qual placa esta com o quadro de estado aberto (posicao, ignicao, os dois
   // bloqueios). `null` = fechado.
@@ -623,7 +645,6 @@ export default function Vehicles() {
             const podeMarcar = consultavel(item) && !consulta
             const identidade = item.placa || item.nome_plataforma || 'Sem placa'
             const tipo = item.tipo_veiculo || item.tipo_veículo || item.tipo
-            const specs = [anoExibido(item), item.cor, tipo].filter(Boolean).join(' · ')
             return (
               <div key={janela.chaveDoSlot(janela.inicio + i)} data-linha style={{ paddingBottom: 10 }}>
                 <div className="ios-card" style={{ padding: 14, paddingLeft: 16, display: 'flex', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap', borderLeft: `4px solid ${cor}` }}>
@@ -644,35 +665,34 @@ export default function Vehicles() {
                       {getStatusBadge(item.status)}
                     </div>
                     {/* Marca / modelo */}
-                    <div style={{ fontSize: 13, textTransform: 'uppercase', cursor: 'pointer' }} title="Clique para copiar"
+                    <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--color-text-primary)', textTransform: 'uppercase', cursor: 'pointer' }} title="Clique para copiar"
                       onClick={() => copy([item.marca, item.modelo].filter(Boolean).join(' '))}>
                       {[item.marca, item.modelo].filter(Boolean).join(' ') || 'Modelo não informado'}
                     </div>
-                    {specs && <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', textTransform: 'uppercase' }}>{specs}</div>}
                     {/* Cliente */}
-                    <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginTop: 3, cursor: 'pointer' }} title="Clique para copiar" onClick={() => copy(item.client_nome)}>
+                    <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginTop: 2, cursor: 'pointer' }} title="Clique para copiar" onClick={() => copy(item.client_nome)}>
                       {item.client_nome || 'Sem cliente'}
                     </div>
-                    {/* Plano — verde com valor, ou "sem plano" em VERMELHO. */}
-                    <div style={{ marginTop: 6 }}>
+                    {/* Atributos como CHIPS: ano, cor real (pastilha), tipo (azul),
+                        plano (verde com valor ou "sem plano" vermelho), plataforma (roxo). */}
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 7 }}>
+                      {anoExibido(item) && <ChipInfo>{anoExibido(item)}</ChipInfo>}
+                      {item.cor && (
+                        <ChipInfo>
+                          <span style={{ width: 11, height: 11, borderRadius: '50%', flexShrink: 0, background: swatchDeCor(item.cor) || 'var(--color-text-tertiary)', border: '1px solid rgba(128,128,128,0.4)' }} />
+                          {item.cor}
+                        </ChipInfo>
+                      )}
+                      {tipo && <ChipInfo cor="var(--color-blue)" fundo="rgba(0,122,255,0.12)">{tipo}</ChipInfo>}
                       {item.plano_nome ? (
-                        <span style={{ fontSize: 12, fontWeight: 600, padding: '3px 9px', borderRadius: 'var(--radius-full)', color: 'var(--color-green)', background: 'rgba(52,199,89,0.14)' }}>
-                          💳 {item.plano_nome} · R$ {Number(item.plano_valor || 0).toFixed(2)}
-                        </span>
+                        <ChipInfo cor="var(--color-green)" fundo="rgba(52,199,89,0.14)">💳 {item.plano_nome} · R$ {Number(item.plano_valor || 0).toFixed(2)}</ChipInfo>
                       ) : (
-                        <span title="Sem plano: esta placa não tem preço próprio e não gera cobrança"
-                          style={{ fontSize: 12, fontWeight: 700, padding: '3px 9px', borderRadius: 'var(--radius-full)', color: 'var(--color-red)', background: 'rgba(255,59,48,0.12)' }}>
-                          ⚠ sem plano
-                        </span>
+                        <ChipInfo cor="var(--color-red)" fundo="rgba(255,59,48,0.12)"><span title="Sem plano: esta placa não tem preço próprio e não gera cobrança" style={{ fontWeight: 700 }}>⚠ sem plano</span></ChipInfo>
+                      )}
+                      {item.nome_plataforma && item.placa && (
+                        <ChipInfo cor="var(--color-purple)" fundo="rgba(175,82,222,0.14)">📡 {item.nome_plataforma}</ChipInfo>
                       )}
                     </div>
-                    {/* Nome na plataforma: importante para o veículo sem placa. */}
-                    {item.nome_plataforma && item.placa && (
-                      <div style={{ fontSize: 11, color: 'var(--color-text-tertiary)', marginTop: 4, cursor: 'pointer' }} title="Nome na plataforma — clique para copiar"
-                        onClick={() => copy([item.nome_plataforma, item.descricao_plataforma].filter(Boolean).join(' '))}>
-                        Plataforma: {item.nome_plataforma}
-                      </div>
-                    )}
                   </div>
 
                   {/* Ações: R (estado ao vivo), E, X. */}
