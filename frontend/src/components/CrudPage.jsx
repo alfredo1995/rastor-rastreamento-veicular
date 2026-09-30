@@ -1113,8 +1113,27 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
                   campo: sem ele o navegador ainda trata o conjunto como um
                   login e oferece o par e-mail+senha da sessao aberta. */}
               <form onSubmit={handleSave} autoComplete="off">
-                <div className="ios-list">
-                  {(formFields || []).map(field => (
+                {/* SECOES no formulario: quando a tela declara `secao` (e,
+                    opcional, `secaoIcone`) em cada campo, os campos sao
+                    agrupados em blocos "icone acima + caixa cinza", o padrao
+                    aprovado em Clientes/Veiculos. Campos sem `secao` ficam
+                    numa caixa solta. Tela que nao declara `secao` em nenhum
+                    campo segue com a lista plana de antes — as ~19 outras
+                    telas do CrudPage nao mudam. */}
+                {(() => {
+                  const campos = formFields || []
+                  const temSecoes = campos.some(f => f.secao)
+                  const secoes = []
+                  campos.forEach(f => {
+                    if (!f.secao) { secoes.push({ nome: null, icone: null, campos: [f] }); return }
+                    let ultimo = secoes[secoes.length - 1]
+                    if (!ultimo || ultimo.nome !== f.secao) {
+                      ultimo = { nome: f.secao, icone: f.secaoIcone, campos: [] }
+                      secoes.push(ultimo)
+                    }
+                    ultimo.campos.push(f)
+                  })
+                  const renderCampo = (field) => (
                     <div
                       key={field.key}
                       className="ios-form-row"
@@ -1302,8 +1321,23 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
                         </div>
                       )}
                     </div>
-                  ))}
-                </div>
+                  )
+                  if (!temSecoes) return <div className="ios-list">{campos.map(renderCampo)}</div>
+                  return secoes.map((g, idx) => g.nome === null ? (
+                    <div className="ios-list" key={`solta-${idx}`} style={{ marginTop: idx ? 12 : 0 }}>
+                      {g.campos.map(renderCampo)}
+                    </div>
+                  ) : (
+                    <div key={g.nome}>
+                      <div className="ios-list-header" style={{ marginTop: idx ? 12 : 0, paddingLeft: 4 }}>
+                        {g.icone ? `${g.icone} ` : ''}{g.nome}
+                      </div>
+                      <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
+                        {g.campos.map(renderCampo)}
+                      </div>
+                    </div>
+                  ))
+                })()}
 
                 {/* Status (somente editar) - mesmo padrao do Clients.jsx */}
                 {editing && hasStatusColumn && (

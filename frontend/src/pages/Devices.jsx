@@ -90,10 +90,11 @@ export default function Devices() {
   }, [buscarModelos, buscarPorNome])
 
   const formFields = [
-    { key: 'identificador', label: 'Identificador (ID)', placeholder: 'ID ou IMEI do rastreador' },
-    { key: 'imei', label: 'IMEI', required: true },
+    { key: 'identificador', label: 'Identificador (ID)', placeholder: 'ID ou IMEI do rastreador', secao: 'Identificação', secaoIcone: '🔑' },
+    { key: 'imei', label: 'IMEI', required: true, secao: 'Identificação' },
     {
       key: 'modelo', label: 'Modelo', type: 'select', options: modelOptions,
+      secao: 'Especificação', secaoIcone: '📟',
       // O catalogo so tem o que ja foi cadastrado ou sincronizado, e o
       // aparelho novo na bancada normalmente ainda nao esta la. Sem esta
       // saida, quem cadastrava tinha de largar o formulario preenchido, ir em
@@ -141,6 +142,7 @@ export default function Devices() {
     // digitacao para o cadastro, com o "+" para quando faltar.
     {
       key: 'tecnologia', label: 'Tecnologia', type: 'select', options: tecnologiaOptions,
+      secao: 'Especificação',
       criarOpcao: {
         rotulo: '+ Nao esta na lista? Criar tecnologia...',
         titulo: 'Nova tecnologia',
@@ -153,7 +155,7 @@ export default function Devices() {
         },
       },
     },
-    { key: 'comodato', label: 'Comodato', type: 'select', options: [
+    { key: 'comodato', label: 'Comodato', type: 'select', secao: 'Aquisição', secaoIcone: '📦', options: [
       { value: '0', label: 'Não' },
       { value: '1', label: 'Sim' },
     ]},
@@ -161,6 +163,7 @@ export default function Devices() {
     // quem o fez e vem da plataforma. Digitado a mao, os 403 estao vazios.
     {
       key: 'fornecedor', label: 'Fornecedor', type: 'select', options: fornecedorOptions,
+      secao: 'Aquisição',
       criarOpcao: {
         rotulo: '+ Nao esta na lista? Criar fornecedor...',
         titulo: 'Novo fornecedor',
@@ -176,12 +179,16 @@ export default function Devices() {
         },
       },
     },
-    { key: 'data_compra', label: 'Data Compra', type: 'date' },
+    { key: 'data_compra', label: 'Data Compra', type: 'date', secao: 'Aquisição' },
+    // `valor` e `lote` sobem para perto da compra (mesma secao): antes vinham
+    // depois de status/contingencia e quebrariam a secao "Aquisição" em duas.
+    { key: 'valor', label: 'Valor', type: 'number', secao: 'Aquisição' },
+    { key: 'lote', label: 'Lote', secao: 'Aquisição' },
     // Mesma lista dos cartoes de filtro, e nao uma copia escrita aqui: as duas
     // divergiram e ninguem viu. O formulario oferecia cinco estados que nada
     // grava nem filtra e NAO oferecia `instalado`, que e o de todos os 403
     // rastreadores do parque. Editar um deles abria o status em branco.
-    { key: 'status', label: 'Status', type: 'select', options: opcoesDeStatus(STATUS_FILTERS_DEVICES) },
+    { key: 'status', label: 'Status', type: 'select', secao: 'Situação', secaoIcone: '🏷️', options: opcoesDeStatus(STATUS_FILTERS_DEVICES) },
     // "Com Chip" saiu do FORMULÁRIO em 18/09/2026 — continua na listagem.
     //
     // Quem sabe se o aparelho tem chip é `chips.device_id`, com único no banco.
@@ -191,10 +198,8 @@ export default function Devices() {
     // que é pior do que não oferecer.
     //
     // Para vincular ou desvincular, a tela é a de Chips.
-    { key: 'contingencia', label: 'Contingência', placeholder: 'Informação de contingência' },
-    { key: 'valor', label: 'Valor', type: 'number' },
-    { key: 'lote', label: 'Lote' },
-    { key: 'observacoes', label: 'Observações' },
+    { key: 'contingencia', label: 'Contingência', placeholder: 'Informação de contingência', secao: 'Situação' },
+    { key: 'observacoes', label: 'Observações', type: 'textarea', secao: 'Observações', secaoIcone: '📝' },
   ]
 
   return (
