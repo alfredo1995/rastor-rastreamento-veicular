@@ -938,8 +938,10 @@ export default function Clients() {
                     )}
                   </div>
 
-                  {/* Ações à direita, com as mesmas cores/atalhos da tabela. */}
-                  <div style={{ display: 'flex', gap: 5, flexShrink: 0 }}>
+                  {/* Ações à direita, com as mesmas cores/atalhos da tabela.
+                      A classe centraliza os botões quando eles caem em linha
+                      própria no celular (mesmo padrão de Veículos). */}
+                  <div className="acoes-cartao" style={{ display: 'flex', gap: 5, flexShrink: 0 }}>
                     <button className="crud-action-btn" onClick={() => openView(item)} title="Ver" style={actionBtnStyle('var(--color-blue)')}>V</button>
                     <button className="crud-action-btn" onClick={() => openEdit(item)} title="Editar" style={actionBtnStyle('var(--color-orange)')}>E</button>
                     <button className="crud-action-btn" onClick={() => openAction('delete', item)} title="Excluir" style={actionBtnStyle('var(--color-red)')}>X</button>
