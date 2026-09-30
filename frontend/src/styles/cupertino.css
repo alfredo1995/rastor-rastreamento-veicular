@@ -2650,10 +2650,21 @@ body.tem-atalho-rolagem .app-content {
   /* Grade de campos de formulario colapsa para 1 coluna no mobile */
   .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr !important; }
 
-  /* Form row: label acima do input em telas estreitas (Settings + modais) */
+  /* Form row: label acima do input em telas estreitas (Settings + modais).
+   * No mobile o rotulo e o valor empilham; sem distincao de tamanho/cor os dois
+   * pareciam o mesmo texto ("CPF/CNPJ" igual ao numero digitado). O rotulo vira
+   * menor e apagado (nome do campo), o valor continua grande e forte. */
   .ios-form-row { flex-direction: column; align-items: stretch; }
-  .ios-form-row label { min-width: 0; margin-bottom: 4px; }
-  .ios-form-row input, .ios-form-row select { text-align: left; }
+  .ios-form-row label {
+    min-width: 0;
+    margin-bottom: 4px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--color-text-secondary);
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+  }
+  .ios-form-row input, .ios-form-row select { text-align: left; font-size: 15px; }
 
   /* Paineis lado-a-lado que devem empilhar no mobile */
   .stack-on-mobile { flex-direction: column !important; }
