@@ -297,15 +297,6 @@ export default function Clients() {
     setShowModal(true)
   }
 
-  function openFicticio() {
-    setEditing(null)
-    setModalMode('ficticio')
-    setFormData({})
-    setFormError('')
-    setFieldErrors({})
-    setShowModal(true)
-  }
-
   function openEdit(item) {
     setEditing(item)
     setModalMode('edit')
@@ -788,10 +779,7 @@ export default function Clients() {
         icon="C"
         color="green"
         right={
-          // `flexWrap`: no celular os dois botoes lado a lado nao cabiam e
-          // passavam por cima do titulo (visto no percurso do vendedor, 22/09).
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-            <button className="ios-btn ios-btn-secondary" onClick={openFicticio}>Cadastro Ficticio</button>
             <button className="ios-btn ios-btn-primary" onClick={openCreate}>+ Novo</button>
           </div>
         }
@@ -952,8 +940,91 @@ export default function Clients() {
                 </div>
               )}
 
-              {/* ── FICTICIO FORM ── */}
-              {modalMode === 'ficticio' ? (
+              {/* ── PERFIL DE LEITURA (view) ──
+                  Antes, "Visualizar" abria o FORMULÁRIO inteiro com os campos
+                  desabilitados — uma parede de inputs cinzas para só LER um
+                  cadastro. Aqui os dados viram um perfil: seções com pares
+                  rótulo/valor, campo vazio some, e o essencial (nome, status,
+                  documento) sobe para o topo. */}
+              {modalMode === 'view' ? (() => {
+                const c = editing || {}
+                const cor = corDoStatus(c.status)
+                const linha = (label, valor, copiavel = false) => valor ? (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, padding: '8px 0', borderBottom: '0.5px solid var(--color-separator)' }}>
+                    <span style={{ fontSize: 13, color: 'var(--color-text-secondary)', flexShrink: 0 }}>{label}</span>
+                    <span
+                      style={{ fontSize: 14, fontWeight: 500, textAlign: 'right', cursor: copiavel ? 'pointer' : 'default', wordBreak: 'break-word' }}
+                      title={copiavel ? 'Clique para copiar' : ''}
+                      onClick={copiavel ? () => copyToClipboard(valor, setToastMsg) : undefined}
+                    >{valor}</span>
+                  </div>
+                ) : null
+                const secao = (titulo, filhos) => {
+                  const validos = filhos.filter(Boolean)
+                  return validos.length ? (
+                    <div style={{ marginBottom: 20 }}>
+                      <div style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.4, color: 'var(--color-text-tertiary)', marginBottom: 4 }}>{titulo}</div>
+                      <div>{validos}</div>
+                    </div>
+                  ) : null
+                }
+                return (
+                  <div>
+                    {/* Cabeçalho do perfil */}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 22 }}>
+                      <div style={{
+                        width: 52, height: 52, flexShrink: 0, borderRadius: 'var(--radius-full)',
+                        display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 20,
+                        color: cor, background: 'var(--color-surface-tertiary)', border: `2px solid ${cor}`,
+                      }}>{String(c.nome || '?').trim().charAt(0).toUpperCase()}</div>
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontWeight: 600, fontSize: 17 }}>{c.nome || 'Sem nome'}</div>
+                        {c.nome_fantasia && <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>{c.nome_fantasia}</div>}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4 }}>
+                          {getStatusBadge(c.status)}
+                          {c.cpf_cnpj && <span style={{ fontSize: 13, color: 'var(--color-text-secondary)', cursor: 'pointer' }} title="Clique para copiar" onClick={() => copyToClipboard(c.cpf_cnpj, setToastMsg)}>{c.cpf_cnpj}</span>}
+                        </div>
+                      </div>
+                    </div>
+
+                    {secao('Contato', [
+                      linha('WhatsApp', c.whatsapp, true),
+                      linha('Telefone fixo', c.telefone_fixo, true),
+                      linha('Telefone adicional', c.telefone, true),
+                      linha('E-mail', c.email, true),
+                      linha('Contato de emergência', c.contato_emergencia),
+                      linha('Tel. emergência', c.telefone_emergencia, true),
+                    ])}
+
+                    {secao('Endereço', [
+                      linha('Logradouro', [c.endereco, c.numero_endereco].filter(Boolean).join(', ')),
+                      linha('Complemento', c.complemento),
+                      linha('Bairro', c.bairro),
+                      linha('Cidade / UF', [c.cidade, c.estado].filter(Boolean).join(' / '), true),
+                      linha('CEP', c.cep, true),
+                      linha('País', c.pais),
+                    ])}
+
+                    {secao('Cobrança', [
+                      linha('Forma de pagamento', ROTULO_FORMA[c.forma_pagamento] || c.forma_pagamento),
+                      linha('Periodicidade', ROTULO_PERIODICIDADE[c.periodicidade] || c.periodicidade),
+                      linha('Desconto', c.desconto ? `${c.desconto}%` : null),
+                      linha('Valor mensal', c.valor_mensal ? `R$ ${Number(c.valor_mensal).toFixed(2)}` : null),
+                      linha('Qtd. veículos', c.quant_veiculos),
+                    ])}
+
+                    {secao('Plataforma de rastreamento', [
+                      linha('Usuário', c.usuario_plataforma, true),
+                    ])}
+
+                    {/* Atalhos: ver a frota e editar sem fechar/reabrir. */}
+                    <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+                      <button type="button" className="ios-btn ios-btn-secondary" style={{ flex: 1 }} onClick={() => { closeModal(); openVehicles(c) }}>Ver veículos</button>
+                      <button type="button" className="ios-btn ios-btn-primary" style={{ flex: 1 }} onClick={() => openEdit(c)}>Editar</button>
+                    </div>
+                  </div>
+                )
+              })() : modalMode === 'ficticio' ? (
                 <form onSubmit={handleSave}>
                   <div className="ios-list">
                     {renderSectionTitle('Cadastro Ficticio')}
