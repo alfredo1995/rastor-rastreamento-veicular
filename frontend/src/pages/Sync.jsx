@@ -421,7 +421,7 @@ export default function Sync() {
         {/* Padrao de formulario: rotulo em cima, valor embaixo. A grade usa
             auto-fit/minmax, entao no celular Porta DESCE para baixo de URL em
             vez de dividir a linha (pedido do dono 30/09). */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 12 }}>
           <div>
             <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '.06em', textTransform: 'uppercase', color: 'var(--color-text-secondary)' }}>URL</div>
             <div style={{ fontSize: 15, fontWeight: 500, marginTop: 2, wordBreak: 'break-all' }}>{status.url || '-'}</div>
