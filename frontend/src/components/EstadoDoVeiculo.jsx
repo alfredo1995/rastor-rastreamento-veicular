@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
 import api from '../services/api'
+import MapaDispositivos from './MapaDispositivos'
+
+/** Fundo tênue do chip a partir da cor do estado (verde/laranja/neutro). */
+const FUNDO_DO_ESTADO = {
+  '#34C759': 'rgba(52,199,89,0.14)',
+  '#FF9500': 'rgba(255,149,0,0.14)',
+  'var(--color-text-secondary)': 'var(--color-surface-tertiary)',
+  'var(--color-text-tertiary)': 'var(--color-surface-tertiary)',
+}
 
 /**
  * "Onde está este carro, a ignição está ligada, e ele está bloqueado?" — lido
@@ -98,51 +107,61 @@ export default function EstadoDoVeiculo({ veiculo, onFechar }) {
               </div>
 
               {consultou && (
-                <div style={{
-                  padding: '10px 12px', borderRadius: 10,
-                  border: '1px solid var(--color-separator)',
-                }}>
-                  {linhas.map((l) => (
-                    <div key={l.rotulo} style={{
-                      display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-                      gap: 12, padding: '4px 0',
-                    }}>
-                      <span style={{
-                        fontSize: 11, fontWeight: 700, letterSpacing: 0.4,
-                        textTransform: 'uppercase', color: 'var(--color-text-secondary)',
-                      }}>{l.rotulo}</span>
-                      <span style={{ fontSize: 14, fontWeight: l.atencao ? 700 : 600, color: l.cor }}>
-                        {l.valor}
-                      </span>
-                    </div>
-                  ))}
+                <>
+                  {/* ESTADO: Ignição/Motor/Rastreamento como CHIPS coloridos —
+                      mesma linguagem das outras telas. */}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6, padding: '0 2px' }}>
+                    <span>📡</span>
+                    <span style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.4, color: 'var(--color-text-secondary)' }}>Estado</span>
+                  </div>
+                  <div style={{ background: 'var(--color-surface-secondary)', borderRadius: 'var(--radius-md)', padding: '4px 14px', marginBottom: 16 }}>
+                    {linhas.map((l) => (
+                      <div key={l.rotulo} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, padding: '8px 0', borderBottom: '0.5px solid var(--color-separator)' }}>
+                        <span style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>{l.rotulo}</span>
+                        <span style={{
+                          fontSize: 12, fontWeight: 600, padding: '3px 10px', borderRadius: 99, whiteSpace: 'nowrap',
+                          color: l.cor, background: FUNDO_DO_ESTADO[l.cor] || 'var(--color-surface-tertiary)',
+                        }}>{l.valor}</span>
+                      </div>
+                    ))}
+                  </div>
 
                   {loc && (
-                    <div style={{
-                      marginTop: 10, paddingTop: 10,
-                      borderTop: '1px dashed var(--color-separator)',
-                    }}>
-                      <div style={{
-                        fontSize: 11, fontWeight: 700, letterSpacing: 0.4,
-                        textTransform: 'uppercase', color: 'var(--color-text-secondary)',
-                      }}>Localização</div>
-                      {loc.endereco && <div style={{ fontSize: 14, marginTop: 3 }}>{loc.endereco}</div>}
-                      <div style={{ fontSize: 12, marginTop: 3, color: 'var(--color-text-secondary)' }}>
-                        {loc.latitude.toFixed(5).replace('.', ',')}, {loc.longitude.toFixed(5).replace('.', ',')}
-                        {loc.precisao_m != null && ` · ±${loc.precisao_m} m`}
-                        {loc.velocidade_kmh != null && ` · ${loc.velocidade_kmh} km/h`}
+                    <>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6, padding: '0 2px' }}>
+                        <span>📍</span>
+                        <span style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.4, color: 'var(--color-text-secondary)' }}>Localização</span>
                       </div>
-                      {/* PONTO decimal na URL: a vírgula acima é formatação de
-                          tela, e no link quebraria o mapa. */}
-                      <a href={`https://maps.google.com/?q=${loc.latitude},${loc.longitude}`}
-                        target="_blank" rel="noreferrer"
-                        className="ios-btn ios-btn-secondary"
-                        style={{ display: 'inline-block', marginTop: 10, padding: '6px 12px', fontSize: 13 }}>
-                        Abrir no mapa
-                      </a>
-                    </div>
+                      {/* MAPA com o pino do veículo — "onde está" respondido
+                          visualmente, como na tela de Detalhe. */}
+                      {Number.isFinite(loc.latitude) && Number.isFinite(loc.longitude) && (
+                        <div style={{ borderRadius: 'var(--radius-md)', overflow: 'hidden', marginBottom: 10 }}>
+                          <MapaDispositivos altura={190} posicoes={[{
+                            latitude: loc.latitude, longitude: loc.longitude,
+                            placa: veiculo.placa, ignicao: estado.ignicao,
+                            velocidade: loc.velocidade_kmh,
+                          }]} />
+                        </div>
+                      )}
+                      <div style={{ background: 'var(--color-surface-secondary)', borderRadius: 'var(--radius-md)', padding: '12px 14px' }}>
+                        {loc.endereco && <div style={{ fontSize: 14, fontWeight: 500 }}>{loc.endereco}</div>}
+                        <div style={{ fontSize: 12, marginTop: 3, fontFamily: 'monospace', color: 'var(--color-text-tertiary)' }}>
+                          {loc.latitude.toFixed(5).replace('.', ',')}, {loc.longitude.toFixed(5).replace('.', ',')}
+                          {loc.precisao_m != null && ` · ±${loc.precisao_m} m`}
+                          {loc.velocidade_kmh != null && ` · ${loc.velocidade_kmh} km/h`}
+                        </div>
+                        {/* PONTO decimal na URL: a vírgula acima é formatação de
+                            tela, e no link quebraria o mapa. */}
+                        <a href={`https://maps.google.com/?q=${loc.latitude},${loc.longitude}`}
+                          target="_blank" rel="noreferrer"
+                          className="ios-btn ios-btn-secondary"
+                          style={{ display: 'inline-block', marginTop: 10, padding: '6px 12px', fontSize: 13 }}>
+                          📍 Abrir no mapa
+                        </a>
+                      </div>
+                    </>
                   )}
-                </div>
+                </>
               )}
 
               {estado.idade && (
