@@ -80,6 +80,83 @@ function rotuloDeEvento(tipo) {
   return ROTULO_DE_EVENTO[tipo] || tipo
 }
 
+/* ── Ícones dos eventos (SVG inline, 20px, herdam a cor pelo `currentColor`) ──
+ * Sem lib de UI no projeto: cada ícone é um traço simples, legível a 20px, que
+ * diz de relance a NATUREZA do evento. É isso que separa "li a lista" de
+ * "bati o olho e entendi" — um alarme vermelho salta antes de qualquer texto. */
+const Svg = (props) => (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" {...props} />
+)
+const IconeAlarme = () => <Svg><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" /><line x1="12" y1="9" x2="12" y2="13" /><line x1="12" y1="17" x2="12.01" y2="17" /></Svg>
+const IconeIgnicaoOn = () => <Svg><circle cx="12" cy="12" r="9" /><polyline points="9 12 11 14 15 10" /></Svg>
+const IconeIgnicaoOff = () => <Svg><circle cx="12" cy="12" r="9" /><line x1="12" y1="7" x2="12" y2="12" /></Svg>
+const IconeVelocidade = () => <Svg><path d="M12 15a3 3 0 1 0 0-6" /><path d="M3.5 18a9 9 0 1 1 17 0" /><line x1="12" y1="12" x2="7" y2="9" /></Svg>
+const IconeCerca = () => <Svg><path d="M21 10c0 6-9 12-9 12s-9-6-9-12a9 9 0 0 1 18 0z" /><circle cx="12" cy="10" r="3" /></Svg>
+const IconeSinal = () => <Svg><path d="M5 12.55a11 11 0 0 1 14 0" /><path d="M8.5 16.03a6 6 0 0 1 7 0" /><line x1="12" y1="20" x2="12.01" y2="20" /></Svg>
+const IconePonto = () => <Svg><circle cx="12" cy="12" r="4" /></Svg>
+
+/**
+ * Traduz o `tipo` cru num par (cor semântica, ícone). A cor é o que faz a lista
+ * "sentir": vermelho = perigo (alarme), verde = ligou, laranja = atenção
+ * (velocidade), azul = lugar (cerca), cinza = rotina/conectividade.
+ */
+function visualDoEvento(tipo) {
+  switch (tipo) {
+    case 'alarm':            return { cor: 'var(--color-red)',    Icone: IconeAlarme }
+    case 'ignitionOn':       return { cor: 'var(--color-green)',  Icone: IconeIgnicaoOn }
+    case 'ignitionOff':      return { cor: 'var(--color-text-secondary)', Icone: IconeIgnicaoOff }
+    case 'deviceOverspeed':  return { cor: 'var(--color-orange)', Icone: IconeVelocidade }
+    case 'geofenceEnter':
+    case 'geofenceExit':     return { cor: 'var(--color-blue)',   Icone: IconeCerca }
+    case 'deviceOffline':
+    case 'deviceOnline':
+    case 'deviceUnknown':
+    case 'deviceInactive':   return { cor: 'var(--color-text-secondary)', Icone: IconeSinal }
+    case 'deviceMoving':
+    case 'deviceStopped':    return { cor: 'var(--color-blue)',   Icone: IconePonto }
+    default:                 return { cor: 'var(--color-blue)',   Icone: IconePonto }
+  }
+}
+
+/** Um `rgba` translúcido a partir do token, para o fundo do badge do ícone. */
+const FUNDO_DO_EVENTO = {
+  'var(--color-red)': 'rgba(255,59,48,0.12)',
+  'var(--color-green)': 'rgba(52,199,89,0.14)',
+  'var(--color-orange)': 'rgba(255,149,0,0.14)',
+  'var(--color-blue)': 'rgba(0,122,255,0.12)',
+  'var(--color-text-secondary)': 'rgba(142,142,147,0.14)',
+}
+
+/**
+ * Agrupa os eventos por dia — "Hoje", "Ontem" ou a data — para a lista contar
+ * uma história em vez de derramar 200 linhas iguais. A ordem já vem
+ * decrescente do backend; preservamos.
+ */
+function agruparEventosPorDia(eventos) {
+  const grupos = []
+  let atual = null
+  const hoje = new Date(); hoje.setHours(0, 0, 0, 0)
+  const ontem = new Date(hoje); ontem.setDate(ontem.getDate() - 1)
+  for (const ev of eventos) {
+    const iso = ev.data_hora || ev.created_at
+    const d = iso ? new Date(iso) : null
+    let rotulo = 'Sem data'
+    if (d && !Number.isNaN(d.getTime())) {
+      const dia = new Date(d); dia.setHours(0, 0, 0, 0)
+      if (dia.getTime() === hoje.getTime()) rotulo = 'Hoje'
+      else if (dia.getTime() === ontem.getTime()) rotulo = 'Ontem'
+      else rotulo = d.toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' })
+    }
+    if (!atual || atual.rotulo !== rotulo) {
+      atual = { rotulo, itens: [] }
+      grupos.push(atual)
+    }
+    atual.itens.push(ev)
+  }
+  return grupos
+}
+
 /**
  * Detalhe legível do evento a partir de `descricao`.
  *
@@ -552,74 +629,154 @@ export default function Tracking() {
           <div className="ios-modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 640 }}>
             <div className="ios-modal-header">
               <button className="ios-btn ios-btn-plain" onClick={fecharEventos}>Fechar</button>
-              <h2>
-                Eventos {eventosDe ? `— ${eventosDe.placa}` : '— todos os veículos'}
-                {/* Total REAL, do meta — não `eventos.length`, que é só o que já
-                    foi carregado. Dizer "(20)" para um veículo com 200 eventos
-                    escondia 90% do que o operador procura. */}
-                {eventosMeta && ` (${eventosMeta.total})`}
-              </h2>
+              {/* Só "Eventos" no título — o veículo e o total vão na faixa de
+                  resumo, com mais espaço. Antes o título montava
+                  `Eventos — ${placa}` e, quando a placa era nula, estampava
+                  literalmente "Eventos — null" (visto na APOLLOSAT, veículo sem
+                  placa no cadastro). */}
+              <h2>Eventos</h2>
               <span />
             </div>
-            <div className="ios-modal-body">
-              {carregandoEventos || !eventos ? (
-                <div style={{ color: 'var(--color-text-secondary)' }}>Carregando...</div>
-              ) : eventos.length === 0 ? (
-                <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
-                  Nenhum evento registrado. A tabela `tracking_events` só recebe linha quando a
-                  sincronização traz eventos da plataforma.
-                </div>
-              ) : (
-                <>
-                <div className="ios-list">
-                  {eventos.map((ev) => (
-                    <div key={ev.id} className="ios-list-item" style={{ padding: '8px 10px', display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 13 }}>
-                      <span>
-                        {/* Rótulo em PT (`ignitionOn` → "Ignição ligada"); cai
-                            no código cru se a plataforma mandar um tipo novo. */}
-                        <strong>{rotuloDeEvento(ev.tipo || ev.evento)}</strong>
-                        {ev.placa && <span style={{ color: 'var(--color-text-secondary)' }}> · {ev.placa}</span>}
-                        {/* A descrição é o que separa um alarme de outro: `alarm`
-                            sozinho pode ser corte de energia, pânico ou reboque. */}
-                        {detalheDoEvento(ev) && (
-                          <span style={{ color: 'var(--color-text-secondary)' }}> — {detalheDoEvento(ev)}</span>
-                        )}
-                      </span>
-                      <span style={{ color: 'var(--color-text-secondary)', whiteSpace: 'nowrap' }}>
-                        {/* `data_hora` é quando o EVENTO aconteceu; `created_at` é
-                            quando nós o gravamos. Enquanto a tabela esteve vazia
-                            os dois eram indistinguíveis — com a ingestão de 27/08
-                            ligada, uma rodada grava centenas de linhas no mesmo
-                            instante, e `created_at` fazia a tela inteira mostrar
-                            o mesmo horário para eventos de horas diferentes. */}
-                        {ev.data_hora
-                          ? new Date(ev.data_hora).toLocaleString('pt-BR')
-                          : (ev.created_at ? new Date(ev.created_at).toLocaleString('pt-BR') : '')}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-
-                {/* "Carregar mais": aparece só enquanto há evento não
-                    carregado (o que já está na tela < total real). Sem ele, o
-                    modal mostrava as 20 primeiras e emudecia sobre o resto.
-                    Fica FORA do `.ios-list` porque a lista tem overflow:hidden
-                    e recortaria o botão. */}
-                {eventosMeta && eventos.length < eventosMeta.total && (
-                  <div style={{ textAlign: 'center', marginTop: 12 }}>
-                    <button
-                      className="ios-btn ios-btn-secondary"
-                      onClick={carregarMaisEventos}
-                      disabled={carregandoMais}
-                    >
-                      {carregandoMais
-                        ? 'Carregando...'
-                        : `Carregar mais (${eventos.length} de ${eventosMeta.total})`}
-                    </button>
+            <div className="ios-modal-body" style={{ padding: 0 }}>
+              {/* Faixa de resumo: DE QUEM é esta lista e QUANTOS eventos há.
+                  É o contexto que faltava — a tela dizia "null (3)" sem dizer
+                  de qual carro nem de quando. */}
+              <div style={{
+                display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                gap: 12, padding: '12px 16px', borderBottom: '0.5px solid var(--color-separator)',
+                position: 'sticky', top: 0, background: 'var(--color-surface)', zIndex: 1,
+              }}>
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {eventosDe
+                      ? (eventosDe.placa || eventosDe.veiculo_modelo || 'Veículo sem placa')
+                      : 'Todos os veículos'}
                   </div>
+                  {eventosDe?.client_nome && (
+                    <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {eventosDe.client_nome}
+                    </div>
+                  )}
+                </div>
+                {eventosMeta && (
+                  <span className="ios-badge" style={{ flexShrink: 0, background: 'var(--color-surface-tertiary)', color: 'var(--color-text-secondary)' }}>
+                    {eventosMeta.total} {eventosMeta.total === 1 ? 'evento' : 'eventos'}
+                  </span>
                 )}
-                </>
-              )}
+              </div>
+
+              <div style={{ padding: 16 }}>
+                {carregandoEventos || !eventos ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    {/* Esqueleto: dá a forma da lista enquanto carrega, em vez de
+                        um "Carregando..." solto que não diz o que vem. */}
+                    {[0, 1, 2].map((i) => (
+                      <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 4px' }}>
+                        <div style={{ width: 40, height: 40, borderRadius: 'var(--radius-full)', background: 'var(--color-surface-tertiary)' }} />
+                        <div style={{ flex: 1 }}>
+                          <div style={{ height: 12, width: '55%', borderRadius: 6, background: 'var(--color-surface-tertiary)', marginBottom: 8 }} />
+                          <div style={{ height: 10, width: '35%', borderRadius: 6, background: 'var(--color-surface-tertiary)' }} />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : eventos.length === 0 ? (
+                  <div style={{ textAlign: 'center', padding: '40px 20px', color: 'var(--color-text-secondary)' }}>
+                    <div style={{
+                      width: 56, height: 56, margin: '0 auto 14px', borderRadius: 'var(--radius-full)',
+                      display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      background: 'var(--color-surface-tertiary)', color: 'var(--color-text-tertiary)',
+                    }}>
+                      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M12 8v4l3 2" /><circle cx="12" cy="12" r="9" />
+                      </svg>
+                    </div>
+                    <div style={{ fontWeight: 600, color: 'var(--color-text-primary)', marginBottom: 4 }}>
+                      Nenhum evento ainda
+                    </div>
+                    <div style={{ fontSize: 13, maxWidth: 300, margin: '0 auto', lineHeight: 1.5 }}>
+                      Ignição, alarmes, excesso de velocidade e cercas aparecem aqui assim que a
+                      plataforma reportar. Este veículo não registrou nada no período.
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    {agruparEventosPorDia(eventos).map((grupo) => (
+                      <div key={grupo.rotulo} style={{ marginBottom: 18 }}>
+                        <div style={{
+                          fontSize: 12, fontWeight: 700, letterSpacing: 0.4, textTransform: 'uppercase',
+                          color: 'var(--color-text-tertiary)', margin: '2px 4px 8px',
+                        }}>
+                          {grupo.rotulo}
+                        </div>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                          {grupo.itens.map((ev) => {
+                            const { cor, Icone } = visualDoEvento(ev.tipo || ev.evento)
+                            const detalhe = detalheDoEvento(ev)
+                            const iso = ev.data_hora || ev.created_at
+                            const dt = iso ? new Date(iso) : null
+                            return (
+                              <div key={ev.id} style={{
+                                display: 'flex', alignItems: 'center', gap: 12,
+                                padding: '10px 12px', borderRadius: 'var(--radius-md)',
+                                background: 'var(--color-surface-secondary)',
+                              }}>
+                                {/* Badge do ícone: cor forte no traço, fundo
+                                    translúcido da mesma cor. O olho classifica o
+                                    evento antes de ler a palavra. */}
+                                <div style={{
+                                  width: 40, height: 40, flexShrink: 0, borderRadius: 'var(--radius-full)',
+                                  display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                  color: cor, background: FUNDO_DO_EVENTO[cor] || 'var(--color-surface-tertiary)',
+                                }}>
+                                  <Icone />
+                                </div>
+                                <div style={{ flex: 1, minWidth: 0 }}>
+                                  <div style={{ fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                    {rotuloDeEvento(ev.tipo || ev.evento)}
+                                  </div>
+                                  {(ev.placa || detalhe) && (
+                                    <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                      {ev.placa && <span>{ev.placa}</span>}
+                                      {ev.placa && detalhe && <span> · </span>}
+                                      {detalhe && <span>{detalhe}</span>}
+                                    </div>
+                                  )}
+                                </div>
+                                <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                                  {/* Tempo relativo em cima ("há 2 h" — o que o
+                                      operador pensa), hora exata embaixo. */}
+                                  <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--color-text-secondary)', whiteSpace: 'nowrap' }}>
+                                    {dt ? textoDeIdade(minutosDesde(dt.toISOString(), agora)) : '—'}
+                                  </div>
+                                  <div style={{ fontSize: 11, color: 'var(--color-text-tertiary)', whiteSpace: 'nowrap' }}>
+                                    {dt ? dt.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : ''}
+                                  </div>
+                                </div>
+                              </div>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    ))}
+
+                    {/* "Carregar mais": só enquanto o que está na tela < total real. */}
+                    {eventosMeta && eventos.length < eventosMeta.total && (
+                      <div style={{ textAlign: 'center', marginTop: 4 }}>
+                        <button
+                          className="ios-btn ios-btn-secondary"
+                          onClick={carregarMaisEventos}
+                          disabled={carregandoMais}
+                        >
+                          {carregandoMais
+                            ? 'Carregando...'
+                            : `Carregar mais (${eventos.length} de ${eventosMeta.total})`}
+                        </button>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
             </div>
           </div>
         </div>
