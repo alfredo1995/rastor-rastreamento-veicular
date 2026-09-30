@@ -27,6 +27,75 @@ const INTERVALO_RECARGA_MS = 60_000
 /** Com que frequência o rótulo "há X min" é recalculado, em ms. */
 const INTERVALO_RELOGIO_MS = 30_000
 
+/**
+ * Tipos de evento da plataforma (Traccar) traduzidos para o português.
+ *
+ * A tabela `tracking_events` guarda o CÓDIGO cru da plataforma — `ignitionOn`,
+ * `deviceOverspeed`, `geofenceEnter`. A tela mostrava esse código em inglês, e
+ * quem investiga "o que aconteceu com o carro" lia jargão. Medido na APOLLOSAT
+ * em 30/09/2026: os sete tipos abaixo cobrem 7.678 eventos reais.
+ *
+ * Fallback é o próprio código: um tipo novo da plataforma aparece legível
+ * (ainda que em inglês) em vez de sumir — traduzir escondendo o desconhecido
+ * seria pior que mostrá-lo cru.
+ */
+const ROTULO_DE_EVENTO = {
+  ignitionOn: 'Ignição ligada',
+  ignitionOff: 'Ignição desligada',
+  deviceOverspeed: 'Excesso de velocidade',
+  deviceMoving: 'Em movimento',
+  deviceStopped: 'Parado',
+  deviceOnline: 'Comunicando',
+  deviceOffline: 'Sem comunicação',
+  deviceUnknown: 'Status desconhecido',
+  deviceInactive: 'Inativo',
+  geofenceEnter: 'Entrou na cerca',
+  geofenceExit: 'Saiu da cerca',
+  deviceFuelDrop: 'Queda de combustível',
+  deviceFuelIncrease: 'Abastecimento',
+  commandResult: 'Resposta de comando',
+  queuedCommandSent: 'Comando enviado',
+  maintenance: 'Manutenção',
+  textMessage: 'Mensagem',
+  driverChanged: 'Troca de motorista',
+  media: 'Mídia',
+  alarm: 'Alarme',
+}
+
+/**
+ * Subtipos de alarme que ainda chegam com o código cru em `descricao`
+ * (a maioria já vem em PT: "Bateria Baixa", "Vibrando"). Só os que faltam.
+ */
+const ROTULO_DE_ALARME = {
+  powerCut: 'corte de energia',
+  removing: 'violação/remoção',
+  sos: 'SOS (pânico)',
+  tow: 'reboque',
+  lowBattery: 'bateria baixa',
+  overspeed: 'excesso de velocidade',
+}
+
+function rotuloDeEvento(tipo) {
+  if (!tipo) return 'evento'
+  return ROTULO_DE_EVENTO[tipo] || tipo
+}
+
+/**
+ * Detalhe legível do evento a partir de `descricao`.
+ *
+ * Remove o "alarme: " redundante (o rótulo em negrito já diz "Alarme") e
+ * traduz o punhado de subtipos que ainda vêm em inglês. Devolve `null` quando
+ * a descrição não acrescenta nada além do que o rótulo já mostra — é o caso de
+ * `ignitionOn`, onde `descricao === tipo`.
+ */
+function detalheDoEvento(ev) {
+  const desc = ev.descricao
+  if (!desc || desc === ev.tipo) return null
+  const semPrefixo = desc.replace(/^alarme:\s*/i, '')
+  const traduzido = ROTULO_DE_ALARME[semPrefixo] || semPrefixo
+  return traduzido
+}
+
 function minutosDesde(iso, agora) {
   if (!iso) return null
   const t = new Date(iso).getTime()
@@ -117,6 +186,11 @@ export default function Tracking() {
   const [eventosDe, setEventosDe] = useState(null)
   const [eventosAberto, setEventosAberto] = useState(false)
   const [carregandoEventos, setCarregandoEventos] = useState(false)
+  // `meta` da API (total, page, last_page). A API pagina de 20 em 20; sem o
+  // total real o cabeçalho dizia "(20)" para um veículo com 200 eventos, e não
+  // havia como ver os mais antigos. Guardamos o meta e anexamos página a página.
+  const [eventosMeta, setEventosMeta] = useState(null)
+  const [carregandoMais, setCarregandoMais] = useState(false)
 
   /** Detalhe da última posição de UM veículo — `GET /tracking/positions/:id`. */
   const [detalhe, setDetalhe] = useState(null)
@@ -162,12 +236,15 @@ export default function Tracking() {
   async function verEventos(pos) {
     setEventosAberto(true)
     setEventos(null)
+    setEventosMeta(null)
     setCarregandoEventos(true)
     setEventosDe(pos ?? null)
     try {
-      const params = pos?.vehicle_id ? { vehicle_id: pos.vehicle_id } : {}
+      const params = { page: 1 }
+      if (pos?.vehicle_id) params.vehicle_id = pos.vehicle_id
       const r = await api.get('/tracking/events', { params })
       setEventos(r.data.data || [])
+      setEventosMeta(r.data.meta || null)
     } catch {
       setEventos([])
     } finally {
@@ -175,9 +252,31 @@ export default function Tracking() {
     }
   }
 
+  // Anexa a próxima página à lista aberta, sem reabrir o modal e sem perder o
+  // que já está na tela. A ordem (data_hora DESC) se mantém porque o backend
+  // sempre devolve os mais recentes primeiro e nós só empilhamos ao fim.
+  async function carregarMaisEventos() {
+    if (!eventosMeta || carregandoMais) return
+    const proxima = eventosMeta.page + 1
+    if (proxima > eventosMeta.last_page) return
+    setCarregandoMais(true)
+    try {
+      const params = { page: proxima }
+      if (eventosDe?.vehicle_id) params.vehicle_id = eventosDe.vehicle_id
+      const r = await api.get('/tracking/events', { params })
+      setEventos(prev => [...(prev || []), ...(r.data.data || [])])
+      setEventosMeta(r.data.meta || null)
+    } catch {
+      // Silêncio: o botão continua na tela para tentar de novo.
+    } finally {
+      setCarregandoMais(false)
+    }
+  }
+
   function fecharEventos() {
     setEventosAberto(false)
     setEventos(null)
+    setEventosMeta(null)
     setEventosDe(null)
   }
 
@@ -455,7 +554,10 @@ export default function Tracking() {
               <button className="ios-btn ios-btn-plain" onClick={fecharEventos}>Fechar</button>
               <h2>
                 Eventos {eventosDe ? `— ${eventosDe.placa}` : '— todos os veículos'}
-                {eventos && ` (${eventos.length})`}
+                {/* Total REAL, do meta — não `eventos.length`, que é só o que já
+                    foi carregado. Dizer "(20)" para um veículo com 200 eventos
+                    escondia 90% do que o operador procura. */}
+                {eventosMeta && ` (${eventosMeta.total})`}
               </h2>
               <span />
             </div>
@@ -468,16 +570,19 @@ export default function Tracking() {
                   sincronização traz eventos da plataforma.
                 </div>
               ) : (
+                <>
                 <div className="ios-list">
                   {eventos.map((ev) => (
                     <div key={ev.id} className="ios-list-item" style={{ padding: '8px 10px', display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 13 }}>
                       <span>
-                        <strong>{ev.tipo || ev.evento || 'evento'}</strong>
+                        {/* Rótulo em PT (`ignitionOn` → "Ignição ligada"); cai
+                            no código cru se a plataforma mandar um tipo novo. */}
+                        <strong>{rotuloDeEvento(ev.tipo || ev.evento)}</strong>
                         {ev.placa && <span style={{ color: 'var(--color-text-secondary)' }}> · {ev.placa}</span>}
                         {/* A descrição é o que separa um alarme de outro: `alarm`
                             sozinho pode ser corte de energia, pânico ou reboque. */}
-                        {ev.descricao && ev.descricao !== ev.tipo && (
-                          <span style={{ color: 'var(--color-text-secondary)' }}> — {ev.descricao}</span>
+                        {detalheDoEvento(ev) && (
+                          <span style={{ color: 'var(--color-text-secondary)' }}> — {detalheDoEvento(ev)}</span>
                         )}
                       </span>
                       <span style={{ color: 'var(--color-text-secondary)', whiteSpace: 'nowrap' }}>
@@ -494,6 +599,26 @@ export default function Tracking() {
                     </div>
                   ))}
                 </div>
+
+                {/* "Carregar mais": aparece só enquanto há evento não
+                    carregado (o que já está na tela < total real). Sem ele, o
+                    modal mostrava as 20 primeiras e emudecia sobre o resto.
+                    Fica FORA do `.ios-list` porque a lista tem overflow:hidden
+                    e recortaria o botão. */}
+                {eventosMeta && eventos.length < eventosMeta.total && (
+                  <div style={{ textAlign: 'center', marginTop: 12 }}>
+                    <button
+                      className="ios-btn ios-btn-secondary"
+                      onClick={carregarMaisEventos}
+                      disabled={carregandoMais}
+                    >
+                      {carregandoMais
+                        ? 'Carregando...'
+                        : `Carregar mais (${eventos.length} de ${eventosMeta.total})`}
+                    </button>
+                  </div>
+                )}
+                </>
               )}
             </div>
           </div>
