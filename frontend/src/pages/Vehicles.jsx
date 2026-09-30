@@ -626,7 +626,7 @@ export default function Vehicles() {
             const specs = [anoExibido(item), item.cor, tipo].filter(Boolean).join(' · ')
             return (
               <div key={janela.chaveDoSlot(janela.inicio + i)} data-linha style={{ paddingBottom: 10 }}>
-                <div className="ios-card" style={{ padding: 14, display: 'flex', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
+                <div className="ios-card" style={{ padding: 14, paddingLeft: 16, display: 'flex', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap', borderLeft: `4px solid ${cor}` }}>
                   {/* Marcar para consultar placa / atribuir plano em lote. */}
                   <input
                     type="checkbox"
@@ -636,8 +636,6 @@ export default function Vehicles() {
                     title={consultavel(item) ? 'Marcar para consultar a placa' : 'Sem placa para consultar'}
                     style={{ width: 18, height: 18, marginTop: 4, cursor: podeMarcar ? 'pointer' : 'not-allowed', flexShrink: 0 }}
                   />
-                  {/* Bolinha do status. */}
-                  <span title={item.status} style={{ width: 10, height: 10, borderRadius: '50%', background: cor, marginTop: 8, flexShrink: 0 }} />
 
                   <div style={{ flex: 1, minWidth: 180 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 3 }}>

@@ -564,16 +564,19 @@ export default function Tracking() {
                 onClick={() => canSelect && toggleSelect(p)}
                 style={{
                   background: 'var(--color-surface)', borderRadius: 'var(--radius-lg)',
-                  boxShadow: 'var(--shadow-card)', padding: 14,
-                  border: `1.5px solid ${sel ? 'var(--color-blue)' : 'transparent'}`,
+                  // Borda esquerda na cor do ESTADO (movimento/parado/desligado);
+                  // a seleção para o mapa vira um anel azul por box-shadow, para
+                  // não brigar com a borda de status.
+                  borderLeft: `4px solid ${estado.cor}`,
+                  boxShadow: sel ? '0 0 0 2px var(--color-blue)' : 'var(--shadow-card)',
+                  padding: 14, paddingLeft: 16,
                   cursor: canSelect ? 'pointer' : 'not-allowed',
                   opacity: canSelect ? 1 : 0.55,
                   display: 'flex', flexDirection: 'column', gap: 10,
                 }}
               >
-                {/* Linha 1: bolinha de estado + placa + seleção + frescor */}
+                {/* Linha 1: placa + seleção + frescor */}
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <span title={estado.txt} style={{ width: 10, height: 10, borderRadius: '50%', background: estado.cor, flexShrink: 0 }} />
                   <span style={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.3 }}>{p.placa || 'Sem placa'}</span>
                   <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
                     <span style={{ fontSize: 12, color: 'var(--color-text-tertiary)', whiteSpace: 'nowrap' }}>

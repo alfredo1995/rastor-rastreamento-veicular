@@ -863,7 +863,7 @@ export default function Clients() {
             const local = [item.cidade, item.estado].filter(Boolean).join(' / ')
             return (
               <div key={janela.chaveDoSlot(janela.inicio + i)} data-linha style={{ paddingBottom: 10 }}>
-                <div className="ios-card" style={{ padding: 14, display: 'flex', alignItems: 'flex-start', gap: 14, flexWrap: 'wrap' }}>
+                <div className="ios-card" style={{ padding: 14, paddingLeft: 16, display: 'flex', alignItems: 'flex-start', gap: 14, flexWrap: 'wrap', borderLeft: `4px solid ${cor}` }}>
                   {/* Avatar com a inicial e o anel na cor do status. */}
                   <div style={{
                     width: 44, height: 44, flexShrink: 0, borderRadius: 'var(--radius-full)',
@@ -1338,8 +1338,7 @@ export default function Clients() {
                     const ano = [v.ano_fabricacao, v.ano_modelo].filter(a => /^\d{4}$/.test(String(a ?? ''))).join('/') || (/^\d{4}$/.test(String(v.ano ?? '')) ? String(v.ano) : '')
                     const specs = [ano, v.cor, v.tipo_veiculo].filter(Boolean).join(' · ')
                     return (
-                      <div key={v.id || i} className="ios-card" style={{ padding: 12, display: 'flex', alignItems: 'flex-start', gap: 12 }}>
-                        <span title={v.status} style={{ width: 10, height: 10, borderRadius: '50%', background: cor, marginTop: 6, flexShrink: 0 }} />
+                      <div key={v.id || i} className="ios-card" style={{ padding: 12, paddingLeft: 14, display: 'flex', alignItems: 'flex-start', gap: 12, borderLeft: `4px solid ${cor}` }}>
                         <div style={{ flex: 1, minWidth: 0 }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                             <span style={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.3, cursor: 'pointer' }} title="Clique para copiar" onClick={() => copyToClipboard(v.placa || v.nome_plataforma, setToastMsg)}>{v.placa || v.nome_plataforma || 'Sem placa'}</span>

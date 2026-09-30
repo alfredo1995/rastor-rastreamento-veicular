@@ -861,10 +861,9 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
                 const tituloCopia = getCellText(item, colTitulo)
                 return (
                   <div key={janela.chaveDoSlot(janela.inicio + i)} data-linha style={{ paddingBottom: 10 }}>
-                    <div className="ios-card" style={{ padding: 14, display: 'flex', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
-                      {colStatus && (
-                        <span title={item.status} style={{ width: 10, height: 10, borderRadius: '50%', background: corDeStatus(item.status), marginTop: 7, flexShrink: 0 }} />
-                      )}
+                    {/* Borda esquerda na cor do status quando há coluna de
+                        status; sem ela, borda neutra só para dar a moldura. */}
+                    <div className="ios-card" style={{ padding: 14, paddingLeft: colStatus ? 16 : 14, display: 'flex', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap', borderLeft: colStatus ? `4px solid ${corDeStatus(item.status)}` : undefined }}>
                       <div style={{ flex: 1, minWidth: 200 }}>
                         {/* Título (1ª coluna) + badge de status */}
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: colsSecundarias.length ? 6 : 0 }}>
