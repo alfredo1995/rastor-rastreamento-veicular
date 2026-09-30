@@ -9,7 +9,6 @@ import { opcoesDeStatus } from '../utils/statusFilters'
 import PageHeader from './PageHeader'
 import StatusFilterCards from './StatusFilterCards'
 import FacetFilters from './FacetFilters'
-import TableScroller from './TableScroller'
 import PageSizeSelect from './PageSizeSelect'
 import SeletorComBusca from './SeletorComBusca'
 import {
@@ -33,6 +32,26 @@ import { erroAoSalvar, rotulosDe } from '../utils/erroDeValidacao'
  * modelo chamado assim, escolhe-lo abriria o modal em vez de seleciona-lo.
  */
 const VALOR_CRIAR_OPCAO = '__criar_nova_opcao__'
+
+/**
+ * Cor da bolinha de status no cartão. Cada módulo tem seu vocabulário de
+ * status, então o mapa é por PALAVRA-CHAVE, com fallback cinza: verde = bom
+ * (ativo, pago, concluído), laranja = atenção (pendente, aberto, suspenso),
+ * vermelho = ruim (cancelado, vencido, inadimplente), cinza = neutro/inativo.
+ */
+const COR_POR_STATUS = {
+  ativo: '#34C759', ativa: '#34C759', pago: '#34C759', paga: '#34C759', concluido: '#34C759',
+  concluida: '#34C759', aprovado: '#34C759', aprovada: '#34C759', entregue: '#34C759', enviado: '#34C759',
+  pendente: '#FF9500', aberto: '#FF9500', aberta: '#FF9500', suspenso: '#FF9500', suspensa: '#FF9500',
+  processando: '#FF9500', em_teste: '#FF9500', agendado: '#FF9500', agendada: '#FF9500',
+  cancelado: '#FF3B30', cancelada: '#FF3B30', vencido: '#FF3B30', vencida: '#FF3B30',
+  inadimplente: '#FF2D55', erro: '#FF3B30', falha: '#FF3B30', recusado: '#FF3B30',
+  inativo: '#8E8E93', inativa: '#8E8E93', arquivado: '#8E8E93', fechado: '#8E8E93', fechada: '#8E8E93',
+}
+function corDeStatus(status) {
+  if (!status) return '#8E8E93'
+  return COR_POR_STATUS[String(status).toLowerCase()] || '#007AFF'
+}
 
 /**
  * Caixa do texto digitado no mini-formulario de criar opcao.
@@ -80,7 +99,6 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
    * plataforma.
    */
   const temColunaDeAcoes = !readOnly || (rowActions ?? []).length > 0
-  const colunasNoTotal = columns.length + (temColunaDeAcoes ? 1 : 0)
   const [showModal, setShowModal] = useState(false)
   const [editing, setEditing] = useState(null)
   const [formData, setFormData] = useState({})
@@ -822,87 +840,90 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
           </div>
         </div>
       ) : (
-        <div className="ios-card">
-          <TableScroller>
-          {/* Sem `whiteSpace: nowrap`: e ele que impedia a tabela de encolher.
-              `data-label` e o rotulo que o cartao do celular usa, ja que la o
-              cabecalho nao aparece. A largura minima de cada coluna esta no
-              CSS: ate ela a tabela acompanha a tela, depois dela entra a barra
-              horizontal — sem nunca mexer no tamanho da letra. */}
-          <table className="ios-table" style={{ width: '100%', tableLayout: 'auto' }}>
-            <thead>
-              <tr>
-                {columns.map(col => (
-                  <th key={col.key} data-label={col.label}>{col.label}</th>
-                ))}
-                {temColunaDeAcoes && <th>Acoes</th>}
-              </tr>
-            </thead>
-            {/* Object pooling: com 1000 itens por pagina a tabela criava 18 mil
-                nos de DOM para o olho ver quinze. A janela desenha so a fatia
-                visivel, as linhas vazias seguram o tamanho da barra de rolagem,
-                e a chave de slot faz o React REAPROVEITAR os mesmos elementos
-                em vez de destruir e recriar. Ver hooks/useJanelaVirtual.js. */}
-            <tbody ref={refCorpo}>
-              {janela.alturaAcima > 0 && (
-                <tr aria-hidden="true"><td style={{ height: janela.alturaAcima, padding: 0, border: 0 }} colSpan={colunasNoTotal} /></tr>
-              )}
-              {crud.items.slice(janela.inicio, janela.fim).map((item, i) => (
-                <tr key={janela.chaveDoSlot(janela.inicio + i)} data-linha>
-                  {columns.map(col => {
-                    const copyText = getCellText(item, col)
-                    return (
-                      <td
-                        key={col.key}
-                        data-label={col.label}
-                        data-vazio={copyText || col.key === 'status' ? undefined : '1'}
-                        style={copyText ? { cursor: 'pointer' } : undefined}
-                        title={copyText ? 'Clique para copiar' : undefined}
-                        onClick={copyText ? () => copyToClipboard(copyText, setToastMsg) : undefined}
-                      >
-                        {renderCellValue(item, col)}
-                      </td>
-                    )
-                  })}
-                  {temColunaDeAcoes && (
-                    <td data-label="">
-                      <div style={{ display: 'flex', gap: 5 }}>
-                        {!readOnly && (
-                          <button className="crud-action-btn" onClick={() => openEdit(item)} title="Editar" style={actionBtnStyle('var(--color-orange)')}>E</button>
-                        )}
-                        {/* Acoes proprias do modulo, ANTES do excluir.
-                            A ordem importa: o botao vermelho fica sempre na
-                            mesma ponta, entao a memoria de musculo de quem
-                            opera nao muda quando uma tela ganha acao nova. */}
-                        {(rowActions ?? [])
-                          .filter((a) => !a.aparece || a.aparece(item))
-                          .map((a) => (
-                            <button
-                              key={a.chave}
-                              className="crud-action-btn"
-                              onClick={() => iniciarAcaoDeLinha(a, item)}
-                              title={a.titulo}
-                              disabled={acaoEmCurso === `${a.chave}:${item.id}`}
-                              style={actionBtnStyle(a.cor ?? 'var(--color-blue)')}
-                            >
-                              {a.rotulo}
-                            </button>
-                          ))}
-                        {!readOnly && (
-                          <button className="crud-action-btn" onClick={() => openAction('delete', item)} title="Excluir" style={actionBtnStyle('var(--color-red)')}>X</button>
-                        )}
+        // Lista de CARTÕES no lugar da tabela genérica. Vale para as ~21 telas
+        // que usam CrudPage: a primeira coluna vira o TÍTULO, a coluna `status`
+        // vira bolinha+badge, e as demais viram pares "rótulo: valor" (campo
+        // vazio some). Sem rolagem lateral; reflui no celular. Coluna única por
+        // causa da janela virtual; `data-linha` no invólucro com o vão embaixo.
+        (() => {
+          const colTitulo = columns[0]
+          const colStatus = columns.find(c => c.key === 'status')
+          const colsSecundarias = columns.filter(c => c !== colTitulo && c.key !== 'status')
+          const temValor = (item, col) => {
+            const v = item[col.key]
+            if (col.sub) return (v != null && v !== '') || !!subValue(item, col)
+            return v != null && v !== ''
+          }
+          return (
+            <div ref={refCorpo}>
+              {janela.alturaAcima > 0 && <div aria-hidden="true" style={{ height: janela.alturaAcima }} />}
+              {crud.items.slice(janela.inicio, janela.fim).map((item, i) => {
+                const tituloCopia = getCellText(item, colTitulo)
+                return (
+                  <div key={janela.chaveDoSlot(janela.inicio + i)} data-linha style={{ paddingBottom: 10 }}>
+                    <div className="ios-card" style={{ padding: 14, display: 'flex', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
+                      {colStatus && (
+                        <span title={item.status} style={{ width: 10, height: 10, borderRadius: '50%', background: corDeStatus(item.status), marginTop: 7, flexShrink: 0 }} />
+                      )}
+                      <div style={{ flex: 1, minWidth: 200 }}>
+                        {/* Título (1ª coluna) + badge de status */}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: colsSecundarias.length ? 6 : 0 }}>
+                          <span
+                            style={{ fontWeight: 600, fontSize: 15, cursor: tituloCopia ? 'pointer' : 'default' }}
+                            title={tituloCopia ? 'Clique para copiar' : undefined}
+                            onClick={tituloCopia ? () => copyToClipboard(tituloCopia, setToastMsg) : undefined}
+                          >{renderCellValue(item, colTitulo)}</span>
+                          {colStatus && getStatusBadge(item.status)}
+                        </div>
+                        {/* Campos secundários: rótulo + valor, vazios omitidos. */}
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 20px' }}>
+                          {colsSecundarias.filter(col => temValor(item, col)).map(col => {
+                            const copia = getCellText(item, col)
+                            return (
+                              <div key={col.key} style={{ fontSize: 13, minWidth: 0 }}>
+                                <span style={{ color: 'var(--color-text-tertiary)' }}>{col.label}: </span>
+                                <span
+                                  style={{ color: 'var(--color-text-secondary)', cursor: copia ? 'pointer' : 'default' }}
+                                  title={copia ? 'Clique para copiar' : undefined}
+                                  onClick={copia ? () => copyToClipboard(copia, setToastMsg) : undefined}
+                                >{renderCellValue(item, col)}</span>
+                              </div>
+                            )
+                          })}
+                        </div>
                       </div>
-                    </td>
-                  )}
-                </tr>
-              ))}
-              {janela.alturaAbaixo > 0 && (
-                <tr aria-hidden="true"><td style={{ height: janela.alturaAbaixo, padding: 0, border: 0 }} colSpan={colunasNoTotal} /></tr>
-              )}
-            </tbody>
-          </table>
-          </TableScroller>
-        </div>
+                      {temColunaDeAcoes && (
+                        <div style={{ display: 'flex', gap: 5, flexShrink: 0 }}>
+                          {!readOnly && (
+                            <button className="crud-action-btn" onClick={() => openEdit(item)} title="Editar" style={actionBtnStyle('var(--color-orange)')}>E</button>
+                          )}
+                          {(rowActions ?? [])
+                            .filter((a) => !a.aparece || a.aparece(item))
+                            .map((a) => (
+                              <button
+                                key={a.chave}
+                                className="crud-action-btn"
+                                onClick={() => iniciarAcaoDeLinha(a, item)}
+                                title={a.titulo}
+                                disabled={acaoEmCurso === `${a.chave}:${item.id}`}
+                                style={actionBtnStyle(a.cor ?? 'var(--color-blue)')}
+                              >
+                                {a.rotulo}
+                              </button>
+                            ))}
+                          {!readOnly && (
+                            <button className="crud-action-btn" onClick={() => openAction('delete', item)} title="Excluir" style={actionBtnStyle('var(--color-red)')}>X</button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )
+              })}
+              {janela.alturaAbaixo > 0 && <div aria-hidden="true" style={{ height: janela.alturaAbaixo }} />}
+            </div>
+          )
+        })()
       )}
 
       {/* A barra aparece sempre que houver registro, e nao so quando ha mais de
