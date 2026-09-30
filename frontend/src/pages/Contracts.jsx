@@ -591,7 +591,8 @@ export default function Contracts() {
           <div className="ios-loading"><div className="ios-spinner" /></div>
         ) : emitidos.length === 0 ? (
           <div style={cardStyle}>
-            <div style={{ textAlign: 'center', padding: 40 }}>
+            <div style={{ textAlign: 'center', padding: '40px 20px' }}>
+              <div style={{ fontSize: 42, marginBottom: 8 }}>📄</div>
               <div style={{ fontSize: 16, fontWeight: 600, marginBottom: 6 }}>Nenhum contrato emitido</div>
               <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
                 Use "Gerar contrato" num modelo para produzir o primeiro.
@@ -599,44 +600,44 @@ export default function Contracts() {
             </div>
           </div>
         ) : (
-          <div style={cardStyle}>
-            <table className="ios-table">
-              <thead>
-                <tr>
-                  <th>#</th><th>Cliente</th><th>Modelo</th><th>Situação</th>
-                  <th>Gerado em</th><th>Assinado por</th><th></th>
-                </tr>
-              </thead>
-              <tbody>
-                {emitidos.map((c) => (
-                  <tr key={c.id}>
-                    <td>{c.id}</td>
-                    <td style={{ fontWeight: 600 }}>{c.client_nome || `Cliente ${c.client_id}`}</td>
-                    <td style={{ fontSize: 13 }}>{c.template_nome || '—'}</td>
-                    <td style={{ whiteSpace: 'nowrap' }}>
-                      {c.status === 'assinado' ? (
-                        <span style={{ color: 'var(--color-green)', fontWeight: 600 }}>assinado</span>
-                      ) : venceu(c) ? (
-                        // Vencido e pendente sao situacoes diferentes: o
-                        // primeiro nao tem mais como ser assinado, e mostrar
-                        // os dois como "pendente" faria alguem esperar por uma
-                        // assinatura que nao pode acontecer.
-                        <span style={{ color: 'var(--color-red)', fontWeight: 600 }}>link expirado</span>
-                      ) : (
-                        <span style={{ color: 'var(--color-orange)', fontWeight: 600 }}>aguardando</span>
-                      )}
-                    </td>
-                    <td style={{ whiteSpace: 'nowrap' }}>{quando(c.created_at)}</td>
-                    <td style={{ fontSize: 13 }}>
-                      {c.assinatura_nome || '—'}
-                      {c.assinado_em && (
-                        <div style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>
-                          {quando(c.assinado_em)}
-                        </div>
-                      )}
-                    </td>
-                    <td style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-                      {c.token && (
+          <div>
+            {emitidos.map((c) => {
+              // Situação com cor: assinado (verde), link expirado (vermelho),
+              // aguardando (laranja) — a mesma leitura de relance dos cartões.
+              const sit = c.status === 'assinado'
+                ? { cor: '#34C759', rotulo: 'assinado' }
+                : venceu(c)
+                  ? { cor: '#FF3B30', rotulo: 'link expirado' }
+                  : { cor: '#FF9500', rotulo: 'aguardando' }
+              return (
+                <div key={c.id} className="ios-card" style={{
+                  padding: 14, paddingLeft: 16, marginBottom: 10, borderLeft: `4px solid ${sit.cor}`,
+                }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
+                    <span style={{ fontWeight: 700, fontSize: 15 }}>{c.client_nome || `Cliente ${c.client_id}`}</span>
+                    <span style={{ fontSize: 12, color: 'var(--color-text-tertiary)' }}>#{c.id}</span>
+                    <span style={{ padding: '2px 10px', borderRadius: 999, fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.3, color: sit.cor, background: `${sit.cor}1A` }}>{sit.rotulo}</span>
+                  </div>
+                  <div style={{ fontSize: 13 }}>
+                    {c.template_nome && (
+                      <div style={{ marginBottom: 2 }}>
+                        <span style={{ color: 'var(--color-text-tertiary)' }}>Modelo: </span>
+                        <span style={{ color: 'var(--color-text-secondary)' }}>{c.template_nome}</span>
+                      </div>
+                    )}
+                    <div style={{ marginBottom: 2 }}>
+                      <span style={{ color: 'var(--color-text-tertiary)' }}>Gerado: </span>
+                      <span style={{ color: 'var(--color-text-secondary)' }}>{quando(c.created_at)}</span>
+                    </div>
+                    {c.assinatura_nome && (
+                      <div>
+                        <span style={{ color: 'var(--color-text-tertiary)' }}>Assinado por: </span>
+                        <span style={{ color: 'var(--color-text-secondary)' }}>{c.assinatura_nome}{c.assinado_em ? ` · ${quando(c.assinado_em)}` : ''}</span>
+                      </div>
+                    )}
+                  </div>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginTop: 10 }}>
+                    {c.token && (
                         <a
                           className="ios-btn ios-btn-secondary ios-btn-sm"
                           href={`/portal/contrato/${c.token}`}
@@ -689,35 +690,34 @@ export default function Contracts() {
                           {enviandoId === c.id ? 'Enviando...' : 'Enviar'}
                         </button>
                       )}
-                      {/*
-                        O desfecho POR CANAL, na própria linha. "Enviado" sem
-                        dizer por onde esconderia que o e-mail falhou enquanto
-                        o WhatsApp foi — e quem opera só descobriria pelo
-                        cliente ligando para dizer que não recebeu.
-                      */}
-                      {entregaPorId[c.id] && (
-                        <div style={{ width: '100%', fontSize: 11, lineHeight: 1.5, marginTop: 2 }}>
-                          {entregaPorId[c.id].erro ? (
-                            <span style={{ color: 'var(--color-red)' }}>{entregaPorId[c.id].erro}</span>
-                          ) : (
-                            <>
-                              <div style={{ color: entregaPorId[c.id].whatsapp?.ok ? 'var(--color-green)' : 'var(--color-text-secondary)' }}>
-                                {entregaPorId[c.id].whatsapp?.ok ? '✓' : '—'} WhatsApp{' '}
-                                {entregaPorId[c.id].destinos?.whatsapp || ''}
-                              </div>
-                              <div style={{ color: entregaPorId[c.id].email?.ok ? 'var(--color-green)' : 'var(--color-text-secondary)' }}>
-                                {entregaPorId[c.id].email?.ok ? '✓' : '—'} E-mail{' '}
-                                {entregaPorId[c.id].destinos?.email || ''}
-                              </div>
-                            </>
-                          )}
-                        </div>
+                  </div>
+                  {/*
+                    O desfecho POR CANAL, na própria linha. "Enviado" sem
+                    dizer por onde esconderia que o e-mail falhou enquanto
+                    o WhatsApp foi — e quem opera só descobriria pelo
+                    cliente ligando para dizer que não recebeu.
+                  */}
+                  {entregaPorId[c.id] && (
+                    <div style={{ fontSize: 11, lineHeight: 1.5, marginTop: 8 }}>
+                      {entregaPorId[c.id].erro ? (
+                        <span style={{ color: 'var(--color-red)' }}>{entregaPorId[c.id].erro}</span>
+                      ) : (
+                        <>
+                          <div style={{ color: entregaPorId[c.id].whatsapp?.ok ? 'var(--color-green)' : 'var(--color-text-secondary)' }}>
+                            {entregaPorId[c.id].whatsapp?.ok ? '✓' : '—'} WhatsApp{' '}
+                            {entregaPorId[c.id].destinos?.whatsapp || ''}
+                          </div>
+                          <div style={{ color: entregaPorId[c.id].email?.ok ? 'var(--color-green)' : 'var(--color-text-secondary)' }}>
+                            {entregaPorId[c.id].email?.ok ? '✓' : '—'} E-mail{' '}
+                            {entregaPorId[c.id].destinos?.email || ''}
+                          </div>
+                        </>
                       )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                    </div>
+                  )}
+                </div>
+              )
+            })}
           </div>
         )}
       </div>
