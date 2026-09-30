@@ -1288,9 +1288,20 @@ export default function Clients() {
         <div className="ios-modal-overlay">
           <div className="ios-modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 600 }}>
             <div className="ios-modal-header">
-              <button className="ios-btn ios-btn-plain" onClick={() => setShowVehiclesModal(false)}>X</button>
-              <h2>Veiculos - {vehiclesClient?.nome}</h2>
-              <div style={{ width: 44 }} />
+              <button className="ios-btn ios-btn-plain" onClick={() => setShowVehiclesModal(false)}>Fechar</button>
+              <h2>Veículos</h2>
+              <span style={{ width: 44 }} />
+            </div>
+            {/* Faixa de resumo: de quem é a frota e quantos veículos. */}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '12px 16px', borderBottom: '0.5px solid var(--color-separator)' }}>
+              <div style={{ minWidth: 0, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {vehiclesClient?.nome}
+              </div>
+              {!vehiclesLoading && (
+                <span className="ios-badge" style={{ flexShrink: 0, background: 'var(--color-surface-tertiary)', color: 'var(--color-text-secondary)' }}>
+                  {vehiclesData.length} {vehiclesData.length === 1 ? 'veículo' : 'veículos'}
+                </span>
+              )}
             </div>
             <div className="ios-modal-body">
               {vehiclesLoading ? (
@@ -1308,17 +1319,23 @@ export default function Clients() {
                   {vehiclesData.map((v, i) => {
                     const cor = corDoStatus(v.status)
                     const marcaModelo = [v.marca, v.modelo].filter(Boolean).join(' ')
+                    const ano = [v.ano_fabricacao, v.ano_modelo].filter(a => /^\d{4}$/.test(String(a ?? ''))).join('/') || (/^\d{4}$/.test(String(v.ano ?? '')) ? String(v.ano) : '')
+                    const specs = [ano, v.cor, v.tipo_veiculo].filter(Boolean).join(' · ')
                     return (
-                      <div key={v.id || i} className="ios-card" style={{ padding: 12, display: 'flex', alignItems: 'center', gap: 12 }}>
-                        <span title={v.status} style={{ width: 10, height: 10, borderRadius: '50%', background: cor, flexShrink: 0 }} />
+                      <div key={v.id || i} className="ios-card" style={{ padding: 12, display: 'flex', alignItems: 'flex-start', gap: 12 }}>
+                        <span title={v.status} style={{ width: 10, height: 10, borderRadius: '50%', background: cor, marginTop: 6, flexShrink: 0 }} />
                         <div style={{ flex: 1, minWidth: 0 }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                            <span style={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.3 }}>{v.placa || 'Sem placa'}</span>
+                            <span style={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.3, cursor: 'pointer' }} title="Clique para copiar" onClick={() => copyToClipboard(v.placa || v.nome_plataforma, setToastMsg)}>{v.placa || v.nome_plataforma || 'Sem placa'}</span>
                             {getStatusBadge(v.status)}
                           </div>
                           <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', textTransform: 'uppercase' }}>
-                            {marcaModelo || 'Modelo não informado'}{v.cor ? ` · ${v.cor}` : ''}
+                            {marcaModelo || 'Modelo não informado'}
                           </div>
+                          {specs && <div style={{ fontSize: 12, color: 'var(--color-text-tertiary)', textTransform: 'uppercase', marginTop: 2 }}>{specs}</div>}
+                          {v.nome_plataforma && v.placa && (
+                            <div style={{ fontSize: 11, color: 'var(--color-text-tertiary)', marginTop: 2 }}>Plataforma: {v.nome_plataforma}</div>
+                          )}
                         </div>
                       </div>
                     )

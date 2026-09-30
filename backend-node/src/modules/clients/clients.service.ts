@@ -513,7 +513,13 @@ export async function vehicles(id: number, tenantId: number) {
   return prisma.vehicles.findMany({
     where: { client_id: BigInt(id), tenant_id: BigInt(tenantId) },
     orderBy: { placa: 'asc' },
-    select: { id: true, placa: true, modelo: true, marca: true, cor: true, status: true },
+    // Alem de placa/marca/modelo/cor/status, os campos que o cartao do modal
+    // "Ver veiculos" mostra como detalhe: ano, tipo e o nome na plataforma
+    // (unico identificador do veiculo sem placa).
+    select: {
+      id: true, placa: true, modelo: true, marca: true, cor: true, status: true,
+      ano: true, ano_fabricacao: true, ano_modelo: true, tipo_veiculo: true, nome_plataforma: true,
+    },
   })
 }
 
