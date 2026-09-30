@@ -230,7 +230,7 @@ export default function Sync() {
       {/* Puxar um rastreador especifico */}
       <div className="ios-card" style={{ padding: 16, marginBottom: 20 }}>
         <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 10 }}>
-          Puxar um rastreador
+          🔍 Puxar um rastreador
         </div>
         <form onSubmit={puxarDevice} style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <input
@@ -271,7 +271,7 @@ export default function Sync() {
           empresa entrava, alguem criava o usuario a mao na plataforma. */}
       <div className="ios-card" style={{ padding: 16, marginBottom: 20 }}>
         <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4 }}>
-          Acesso do cliente na plataforma
+          👤 Acesso do cliente na plataforma
         </div>
         <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginBottom: 12 }}>
           Cria na plataforma de rastreamento o usuario que o cliente usa para ver o proprio veiculo.
@@ -376,7 +376,7 @@ export default function Sync() {
           cada 2 minutos. */}
       {rotinas.length > 0 && (
         <div className="ios-card" style={{ padding: 16, marginBottom: 16 }}>
-          <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 4 }}>O que sincroniza sozinho</div>
+          <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 4 }}>🔄 O que sincroniza sozinho</div>
           <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginBottom: 14 }}>
             O botão "Sincronizar Agora" traz tudo na hora. Abaixo, o que acontece sem ninguém clicar.
           </div>
@@ -417,7 +417,7 @@ export default function Sync() {
 
       {/* Conexao info */}
       <div className="ios-card" style={{ padding: 16, marginBottom: 16 }}>
-        <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 12 }}>Configuracao da Conexao</div>
+        <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 12 }}>🔌 Configuração da Conexão</div>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, fontSize: 14 }}>
           <div>
             <span style={{ color: 'var(--color-text-secondary)' }}>URL: </span>
