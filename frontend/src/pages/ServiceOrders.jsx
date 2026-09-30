@@ -772,7 +772,7 @@ function Detalhe({ dados, tipos, onFechar, onConcluir, onReabrir, podeReabrir, e
           <h3 style={{
             margin: '0 0 8px', fontSize: 12, fontWeight: 700, letterSpacing: '.06em',
             textTransform: 'uppercase', color: 'var(--color-text-secondary)',
-          }}>Para concluir</h3>
+          }}>✅ Para concluir</h3>
           {pendencias.pode_concluir ? (
             <p style={{ margin: 0, fontSize: 14, color: 'var(--color-green)' }}>
               Nada pendente. A ordem pode ser concluída.
@@ -875,7 +875,7 @@ function OndeIr({ ordem }) {
     : ''
   return (
     <section className="ios-card" style={{ padding: 16 }}>
-      <h3 style={TITULO_DE_BLOCO}>Onde e com quem</h3>
+      <h3 style={TITULO_DE_BLOCO}>📍 Onde e com quem</h3>
       <dl style={GRADE}>
         {p && <Dado rotulo="Ponto de instalação" valor={p.nome} />}
         {p && <Dado rotulo="Endereço do ponto" valor={enderecoDoPonto} />}
@@ -909,7 +909,7 @@ function ConjuntoMontado({ ordem, tipos }) {
   const tipo = tipos.find((t) => t.chave === ordem.tipo_servico)
   return (
     <section className="ios-card" style={{ padding: 16 }}>
-      <h3 style={TITULO_DE_BLOCO}>Conjunto montado</h3>
+      <h3 style={TITULO_DE_BLOCO}>🔧 Conjunto montado</h3>
       {!m ? (
         <p style={{ margin: 0, fontSize: 14, color: 'var(--color-orange, #FF9500)' }}>
           Ainda não há conjunto montado para esta placa. {tipo?.rotulo ?? 'Esta ordem'} precisa do
@@ -919,9 +919,14 @@ function ConjuntoMontado({ ordem, tipos }) {
         <>
           <dl style={GRADE}>
             <Dado rotulo="IMEI do rastreador" valor={m.device?.imei} />
-            <Dado rotulo="Modelo" valor={[m.device?.fabricante, m.device?.modelo].filter(Boolean).join(' ')} />
+            <Dado rotulo="Modelo" valor={[m.device?.fabricante, m.device?.modelo].filter(Boolean).join(' ')
+              ? <Chip cor="blue">📟 {[m.device?.fabricante, m.device?.modelo].filter(Boolean).join(' ')}</Chip> : null} />
             <Dado rotulo="ICCID do chip" valor={m.chip?.iccid ?? 'sem chip'} />
-            <Dado rotulo="Linha · operadora" valor={[m.chip?.linha, m.chip?.operadora].filter(Boolean).join(' · ')} />
+            <Dado rotulo="Linha · operadora" valor={(m.chip?.linha || m.chip?.operadora)
+              ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                  {m.chip?.linha && <span>{m.chip.linha}</span>}
+                  {m.chip?.operadora && <Chip cor="purple">📡 {m.chip.operadora}</Chip>}
+                </span> : null} />
             {m.device?.local_instalacao && <Dado rotulo="Local de instalação" valor={m.device.local_instalacao} />}
             <Dado rotulo="Montado em" valor={dataBr(m.data_instalacao)} />
           </dl>
@@ -953,6 +958,22 @@ function Dado({ rotulo, valor }) {
       }}>{rotulo}</dt>
       <dd style={{ margin: '2px 0 0', fontSize: 15 }}>{valor || '—'}</dd>
     </div>
+  )
+}
+
+/** Chip de atributo colorido por tipo — mesma linguagem das outras telas. */
+const CHIP_CORES_OS = {
+  blue: { cor: 'var(--color-blue)', fundo: 'rgba(0,122,255,0.10)' },
+  purple: { cor: 'var(--color-purple)', fundo: 'rgba(175,82,222,0.12)' },
+  green: { cor: 'var(--color-green)', fundo: 'rgba(52,199,89,0.14)' },
+}
+function Chip({ cor = 'blue', children }) {
+  const c = CHIP_CORES_OS[cor] || CHIP_CORES_OS.blue
+  return (
+    <span style={{
+      display: 'inline-flex', alignItems: 'center', gap: 4, padding: '2px 9px',
+      borderRadius: 999, fontSize: 12, fontWeight: 600, color: c.cor, background: c.fundo, whiteSpace: 'nowrap',
+    }}>{children}</span>
   )
 }
 
