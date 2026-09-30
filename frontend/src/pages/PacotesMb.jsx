@@ -3,10 +3,10 @@ import { STATUS_FILTERS_ATIVO_INATIVO } from '../utils/statusFilters'
 
 const columns = [
   { key: 'nome', label: 'Nome' },
-  { key: 'operadora_nome', label: 'Operadora' },
-  { key: 'franquia_mb', label: 'Franquia (MB)' },
+  { key: 'operadora_nome', label: 'Operadora', chip: 'purple', chipIcone: '📡' },
+  { key: 'franquia_mb', label: 'Franquia (MB)', chip: 'green', chipIcone: '📦' },
   { key: 'valor', label: 'Valor (R$)' },
-  { key: 'periodicidade', label: 'Periodicidade' },
+  { key: 'periodicidade', label: 'Periodicidade', chip: 'blue' },
   { key: 'status', label: 'Status' },
 ]
 

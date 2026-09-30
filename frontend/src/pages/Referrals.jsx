@@ -158,73 +158,66 @@ export default function Referrals() {
           <div className="ios-spinner" style={{ margin: '0 auto 12px' }} />
         </div>
       ) : items.length === 0 ? (
-        <div style={{ ...card, textAlign: 'center', padding: 40, color: 'var(--color-text-secondary)' }}>
-          Nenhuma indicação registrada ainda. Compartilhe os links acima para começar.
+        <div style={{ ...card, textAlign: 'center', padding: '40px 20px' }}>
+          <div style={{ fontSize: 42, marginBottom: 8 }}>🤝</div>
+          <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 4 }}>Nenhuma indicação ainda</div>
+          <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Compartilhe os links acima para começar.</div>
         </div>
       ) : (
-        <div style={{ ...card, padding: 0, overflow: 'hidden' }}>
-          <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--color-separator)', fontSize: 13, fontWeight: 700, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.5 }}>
-            Indicações ({items.length})
+        // Cada indicação num CARTÃO: borda na cor do status, indicador +
+        // badge no topo, indicado/código/recompensa e as ações abaixo.
+        <div>
+          <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.5, margin: '4px 0 10px', paddingLeft: 2 }}>
+            🤝 Indicações ({items.length})
           </div>
-          <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, minWidth: 800 }}>
-              <thead>
-                <tr style={{ background: 'var(--color-bg-secondary, #f5f5f7)' }}>
-                  <th style={th}>Indicador</th>
-                  <th style={th}>Indicado</th>
-                  <th style={th}>Código</th>
-                  <th style={th}>Status</th>
-                  <th style={th}>Recompensa</th>
-                  <th style={th}>Indicação</th>
-                  <th style={{ ...th, textAlign: 'right' }}>Ações</th>
-                </tr>
-              </thead>
-              <tbody>
-                {items.map((it) => (
-                  <tr key={it.id} style={{ borderTop: '1px solid var(--color-separator)' }}>
-                    <td style={td}>{it.indicador_nome ?? '-'}</td>
-                    <td style={td}>
-                      {it.indicado_nome ?? '-'}
-                      {it.lead_estagio && (
-                        <span style={{ marginLeft: 6, fontSize: 10, color: 'var(--color-text-secondary)' }}>
-                          ({it.lead_estagio})
-                        </span>
-                      )}
-                    </td>
-                    <td style={{ ...td, fontFamily: 'monospace', fontSize: 12 }}>{it.codigo_usado}</td>
-                    <td style={td}><Pill status={it.status} /></td>
-                    <td style={{ ...td, fontVariantNumeric: 'tabular-nums' }}>
-                      {fmtBRL(it.recompensa_valor)}
-                      {it.recompensa_aplicada ? (
-                        <span style={{ marginLeft: 6, color: '#34C759', fontSize: 11 }}>✓ aplicada</span>
-                      ) : null}
-                    </td>
-                    <td style={{ ...td, color: 'var(--color-text-secondary)' }}>{fmtDate(it.data_indicacao)}</td>
-                    <td style={{ ...td, textAlign: 'right', whiteSpace: 'nowrap' }}>
-                      {it.status === 'pendente' && (
-                        <>
-                          <button onClick={() => changeStatus(it, 'qualificado')}
-                            style={{ background: '#5856D6', color: '#fff', border: 'none', borderRadius: 6, padding: '5px 8px', fontSize: 11, fontWeight: 600, cursor: 'pointer', marginRight: 4 }}>
-                            Qualificar
-                          </button>
-                          <button onClick={() => changeStatus(it, 'cancelado')}
-                            style={{ background: '#8E8E93', color: '#fff', border: 'none', borderRadius: 6, padding: '5px 8px', fontSize: 11, fontWeight: 600, cursor: 'pointer', marginRight: 4 }}>
-                            Cancelar
-                          </button>
-                        </>
-                      )}
-                      {it.status !== 'convertido' && (
-                        <button onClick={() => { setEditing(it); setEditForm({ valor: 50, observacao: '' }) }}
-                          style={{ background: '#34C759', color: '#fff', border: 'none', borderRadius: 6, padding: '5px 10px', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>
-                          Creditar
+          {items.map((it) => {
+            const cor = STATUS_COLOR[it.status] ?? '#5AC8FA'
+            return (
+              <div key={it.id} className="ios-card" style={{ padding: 14, paddingLeft: 16, marginBottom: 10, borderLeft: `4px solid ${cor}` }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
+                  <span style={{ fontWeight: 700, fontSize: 15 }}>{it.indicador_nome ?? '—'}</span>
+                  <Pill status={it.status} />
+                </div>
+                <div style={{ fontSize: 13, marginBottom: 6 }}>
+                  <span style={{ color: 'var(--color-text-tertiary)' }}>Indicado: </span>
+                  <span style={{ color: 'var(--color-text-secondary)' }}>{it.indicado_nome ?? '—'}{it.lead_estagio ? ` (${it.lead_estagio})` : ''}</span>
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+                  {it.codigo_usado && (
+                    <span style={{ fontFamily: 'monospace', fontSize: 12, padding: '2px 8px', borderRadius: 6, background: 'var(--color-surface-tertiary)', color: 'var(--color-text-secondary)' }}>{it.codigo_usado}</span>
+                  )}
+                  {Number(it.recompensa_valor) > 0 && (
+                    <span style={{ padding: '3px 10px', borderRadius: 999, fontSize: 12, fontWeight: 600, color: '#34C759', background: 'rgba(52,199,89,0.14)' }}>
+                      💳 {fmtBRL(it.recompensa_valor)}{it.recompensa_aplicada ? ' · ✓ aplicada' : ''}
+                    </span>
+                  )}
+                  <span style={{ fontSize: 12, color: 'var(--color-text-tertiary)' }}>{fmtDate(it.data_indicacao)}</span>
+                </div>
+                {(it.status === 'pendente' || it.status !== 'convertido') && (
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
+                    {it.status === 'pendente' && (
+                      <>
+                        <button onClick={() => changeStatus(it, 'qualificado')}
+                          style={{ background: '#5856D6', color: '#fff', border: 'none', borderRadius: 8, padding: '6px 12px', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>
+                          Qualificar
                         </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                        <button onClick={() => changeStatus(it, 'cancelado')}
+                          style={{ background: '#8E8E93', color: '#fff', border: 'none', borderRadius: 8, padding: '6px 12px', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>
+                          Cancelar
+                        </button>
+                      </>
+                    )}
+                    {it.status !== 'convertido' && (
+                      <button onClick={() => { setEditing(it); setEditForm({ valor: 50, observacao: '' }) }}
+                        style={{ background: '#34C759', color: '#fff', border: 'none', borderRadius: 8, padding: '6px 12px', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
+                        Creditar
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            )
+          })}
         </div>
       )}
 
@@ -297,6 +290,3 @@ export default function Referrals() {
     </div>
   )
 }
-
-const th = { padding: '10px 14px', textAlign: 'left', fontSize: 11, fontWeight: 700, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.4 }
-const td = { padding: '10px 14px' }

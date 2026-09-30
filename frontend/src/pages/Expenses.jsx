@@ -12,8 +12,10 @@ import { STATUS_FILTERS_EXPENSES } from '../utils/statusFilters'
 
 const columns = [
   { key: 'descricao', label: 'Descricao' },
-  { key: 'categoria', label: 'Categoria' },
-  { key: 'valor', label: 'Valor', money: true },
+  // Categoria e valor como chips coloridos (padrao das outras listas);
+  // vencimento segue em texto e o status vira borda + badge do cartao.
+  { key: 'categoria', label: 'Categoria', chip: 'blue', chipIcone: '🏷️' },
+  { key: 'valor', label: 'Valor', money: true, chip: 'green', chipIcone: '💳' },
   { key: 'vencimento', label: 'Vencimento', date: true },
   { key: 'status', label: 'Status' },
 ]

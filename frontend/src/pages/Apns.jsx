@@ -5,7 +5,7 @@ const columns = [
   { key: 'nome', label: 'Nome' },
   { key: 'apn', label: 'APN' },
   { key: 'usuario', label: 'Usuário' },
-  { key: 'operadora_nome', label: 'Operadora' },
+  { key: 'operadora_nome', label: 'Operadora', chip: 'purple', chipIcone: '📡' },
   { key: 'status', label: 'Status' },
 ]
 

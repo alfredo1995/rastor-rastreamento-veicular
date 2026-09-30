@@ -3,7 +3,7 @@ import { STATUS_FILTERS_ATIVO_INATIVO } from '../utils/statusFilters'
 
 const columns = [
   { key: 'nome', label: 'Nome' },
-  { key: 'tipo', label: 'Tipo' },
+  { key: 'tipo', label: 'Tipo', chip: 'blue' },
   { key: 'fornecedor_nome', label: 'Fornecedor' },
   { key: 'tecnologias', label: 'Tecnologias', pills: true },
   { key: 'site', label: 'Site' },
