@@ -236,34 +236,27 @@ function RankingDeComissoes() {
             <Indicador rotulo="Comissão gerada" valor={dinheiro(totalComissao)} destaque />
           </div>
 
-          <div className="ios-table-wrapper">
-            <div className="ios-table-scroller">
-              <table className="ios-table">
-                <thead>
-                  <tr>
-                    <th>#</th><th>Vendedor</th><th>Vendas</th><th>Valor vendido</th>
-                    <th>%</th><th>Comissão</th><th>Meta</th><th></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {ranking.map((v, i) => (
-                    <tr key={v.id}>
-                      <td style={{ fontWeight: 700, color: 'var(--color-text-secondary)' }}>{i + 1}</td>
-                      <td style={{ fontWeight: 600 }}>{v.nome}</td>
-                      <td>{v.vendas_mes}</td>
-                      <td>{dinheiro(v.valor_vendas)}</td>
-                      <td>{Number(v.comissao_percent ?? 0)}%</td>
-                      <td style={{ fontWeight: 600 }}>{dinheiro(v.comissao_gerada)}</td>
-                      <td style={{ minWidth: 140 }}><BarraDaMeta percentual={Number(v.meta_atingida ?? 0)} /></td>
-                      <td>
-                        <button className="ios-btn ios-btn-secondary ios-btn-sm"
-                          onClick={() => abrir(v)}>Comissões</button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+          {/* Ranking em CARTÕES: posição + nome no topo, vendas/vendido/% e a
+              comissão como chips, a barra de meta e o botão abaixo. */}
+          <div>
+            {ranking.map((v, i) => (
+              <div key={v.id} className="ios-card" style={{ padding: 14, paddingLeft: 16, marginBottom: 10, borderLeft: '4px solid var(--color-pink, #FF2D55)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+                  <span style={{ fontWeight: 700, fontSize: 13, color: 'var(--color-text-tertiary)' }}>#{i + 1}</span>
+                  <span style={{ fontWeight: 700, fontSize: 15 }}>{v.nome}</span>
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
+                  <span style={{ padding: '3px 10px', borderRadius: 999, fontSize: 12, fontWeight: 600, color: 'var(--color-blue)', background: 'rgba(0,122,255,0.10)' }}>🛒 {v.vendas_mes} vendas</span>
+                  <span style={{ padding: '3px 10px', borderRadius: 999, fontSize: 12, fontWeight: 600, color: 'var(--color-text-secondary)', background: 'var(--color-surface-tertiary)' }}>{dinheiro(v.valor_vendas)}</span>
+                  <span style={{ padding: '3px 10px', borderRadius: 999, fontSize: 12, fontWeight: 600, color: 'var(--color-purple)', background: 'rgba(175,82,222,0.12)' }}>{Number(v.comissao_percent ?? 0)}%</span>
+                  <span style={{ padding: '3px 10px', borderRadius: 999, fontSize: 12, fontWeight: 600, color: 'var(--color-green)', background: 'rgba(52,199,89,0.14)' }}>💰 {dinheiro(v.comissao_gerada)}</span>
+                </div>
+                <BarraDaMeta percentual={Number(v.meta_atingida ?? 0)} />
+                <div style={{ marginTop: 10 }}>
+                  <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={() => abrir(v)}>Ver comissões</button>
+                </div>
+              </div>
+            ))}
           </div>
         </>
       )}
