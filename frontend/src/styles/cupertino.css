@@ -2653,6 +2653,12 @@ body.tem-atalho-rolagem .app-content {
   /* Action buttons (E, X, V) >= 44px no mobile (alvo de toque acessivel) */
   .crud-action-btn { min-width: 44px !important; min-height: 44px !important; }
 
+  /* Acoes do cabecalho (Sincronizar/Exportar/+ Novo) descem para a linha
+     inteira no celular e quebram entre si — antes o bloco tinha flex-shrink:0
+     e varava a tela pela direita (Modelos de Rastreador, 30/09). */
+  .app-page-header-acoes { flex-basis: 100%; margin-left: 0; }
+  .app-page-header-acoes > * { flex-wrap: wrap; }
+
   /* R/E/X do cartao caem em linha propria no celular (o conteudo ocupa a
      largura toda e empurra as acoes para baixo). Sem isto ficam colados a
      esquerda, sob o texto; aqui a linha vira cheia e CENTRALIZA os botoes
