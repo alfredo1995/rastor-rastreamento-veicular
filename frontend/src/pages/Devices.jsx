@@ -29,14 +29,16 @@ const columns = [
   // O identificador na plataforma quase sempre repete o IMEI; quando difere, e
   // exatamente o caso que confunde, e por isso ele fica logo abaixo.
   { key: 'imei', label: 'ID / IMEI', sub: 'identificador' },
-  { key: 'modelo', label: 'Modelo' },
+  // Chips por tipo de informacao: modelo (azul), fabricante (roxo, quem FEZ),
+  // tecnologia (verde) — a mesma linguagem visual de Clientes/Veiculos.
+  { key: 'modelo', label: 'Modelo', chip: 'blue', chipIcone: '📟' },
   // `fabricante` e quem FEZ o rastreador (vem de `vendor`, 381 dos 401
   // preenchidos). `fornecedor`, quem vendeu, e digitacao manual e continua so
   // no formulario.
-  { key: 'fabricante', label: 'Fabricante' },
+  { key: 'fabricante', label: 'Fabricante', chip: 'purple', chipIcone: '🏭' },
   // Deixou de ser subtitulo do modelo e virou coluna propria: como subtitulo
   // ela nao dava para ordenar com o olho nem para comparar linha a linha.
-  { key: 'tecnologia', label: 'Tecnologia' },
+  { key: 'tecnologia', label: 'Tecnologia', chip: 'green', chipIcone: '📶' },
   { key: 'status', label: 'Status' },
 ]
 

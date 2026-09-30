@@ -54,6 +54,21 @@ function corDeStatus(status) {
 }
 
 /**
+ * Cores dos CHIPS de atributo no cartao (texto + fundo tenue), por TIPO de
+ * informacao — a mesma linguagem visual das telas de Clientes e Veiculos, onde
+ * o dono aprovou "cores para as respectivas informacoes". Uma coluna vira chip
+ * declarando `chip: '<cor>'` na sua config; sem isso, continua sendo
+ * "rotulo: valor" em texto, e as outras ~19 telas nao mudam.
+ */
+const CHIP_CORES = {
+  blue: { cor: 'var(--color-blue)', fundo: 'rgba(0,122,255,0.10)' },
+  purple: { cor: 'var(--color-purple)', fundo: 'rgba(175,82,222,0.12)' },
+  green: { cor: 'var(--color-green)', fundo: 'rgba(52,199,89,0.14)' },
+  orange: { cor: 'var(--color-orange)', fundo: 'rgba(255,149,0,0.14)' },
+  gray: { cor: 'var(--color-text-secondary)', fundo: 'var(--color-surface-tertiary)' },
+}
+
+/**
  * Caixa do texto digitado no mini-formulario de criar opcao.
  *
  * `alta` e o padrao do painel inteiro e existe para o catalogo nao ganhar
@@ -874,9 +889,38 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
                           >{renderCellValue(item, colTitulo)}</span>
                           {colStatus && getStatusBadge(item.status)}
                         </div>
-                        {/* Campos secundários: rótulo + valor, vazios omitidos. */}
+                        {/* Atributos que a tela marcou como CHIP: uma faixa
+                            propria, coladinha (gap 6), cada um colorido pelo
+                            tipo de informacao. Fica antes dos campos de texto. */}
+                        {(() => {
+                          const chips = colsSecundarias.filter(col => col.chip && temValor(item, col))
+                          if (!chips.length) return null
+                          return (
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 6 }}>
+                              {chips.map(col => {
+                                const c = CHIP_CORES[col.chip] || CHIP_CORES.blue
+                                const copia = getCellText(item, col)
+                                return (
+                                  <span key={col.key}
+                                    title={copia ? 'Clique para copiar' : undefined}
+                                    onClick={copia ? () => copyToClipboard(copia, setToastMsg) : undefined}
+                                    style={{
+                                      display: 'inline-flex', alignItems: 'center', gap: 5,
+                                      padding: '3px 10px', borderRadius: 999, fontSize: 12, fontWeight: 600,
+                                      color: c.cor, background: c.fundo, whiteSpace: 'nowrap',
+                                      cursor: copia ? 'pointer' : 'default',
+                                    }}>
+                                    {col.chipIcone && <span>{col.chipIcone}</span>}
+                                    {renderCellValue(item, col)}
+                                  </span>
+                                )
+                              })}
+                            </div>
+                          )
+                        })()}
+                        {/* Campos secundários em texto: rótulo + valor, vazios omitidos. */}
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 20px' }}>
-                          {colsSecundarias.filter(col => temValor(item, col)).map(col => {
+                          {colsSecundarias.filter(col => !col.chip && temValor(item, col)).map(col => {
                             const copia = getCellText(item, col)
                             return (
                               <div key={col.key} style={{ fontSize: 13, minWidth: 0 }}>

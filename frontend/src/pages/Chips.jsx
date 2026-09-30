@@ -8,10 +8,13 @@ import api from '../services/api'
 const columns = [
   { key: 'linha', label: 'Linha' },
   { key: 'iccid', label: 'ICCID' },
-  { key: 'operadora', label: 'Operadora' },
+  // Chips por tipo de informacao: operadora (roxo, quem transmite) e pacote de
+  // dados (verde, a franquia) — mesma linguagem de Clientes/Veiculos. ICCID e
+  // valor seguem em texto, que e onde se conferem digito a digito.
+  { key: 'operadora', label: 'Operadora', chip: 'purple', chipIcone: '📡' },
   { key: 'fornecedor', label: 'Fornecedor' },
   { key: 'valor', label: 'Valor', money: true },
-  { key: 'pacote_dados', label: 'Pacote Dados' },
+  { key: 'pacote_dados', label: 'Pacote Dados', chip: 'green', chipIcone: '📦' },
   // Em que rastreador este chip esta. Vem da listagem (rastreador_imei); sem
   // esta coluna o vinculo ficaria gravado e invisivel.
   { key: 'rastreador_imei', label: 'Rastreador' },
