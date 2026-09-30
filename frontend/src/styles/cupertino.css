@@ -1481,11 +1481,20 @@ a:hover { color: var(--color-blue-hover); }
    ============================================ */
 .login-page {
   min-height: 100vh;
+  /* `100dvh` respeita a barra do navegador no celular; o `100vh` acima é o
+     fallback para quem não suporta `dvh`. Sem isto, a tela de abertura nascia
+     com uma faixa cortada embaixo no mobile. */
+  min-height: 100dvh;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--color-bg);
-  padding: 20px;
+  /* Toque da marca no fundo da abertura: um brilho azul suave no topo sobre o
+     fundo do app, em vez do cinza chapado. Discreto de propósito — a marca de
+     verdade é o logo no cartão. */
+  background:
+    radial-gradient(120% 60% at 50% -10%, rgba(0,122,255,0.10), transparent 60%),
+    var(--color-bg);
+  padding: 24px 20px calc(24px + env(safe-area-inset-bottom));
 }
 
 .login-card {
@@ -1495,7 +1504,7 @@ a:hover { color: var(--color-blue-hover); }
 
 .login-logo {
   text-align: center;
-  margin-bottom: 32px;
+  margin-bottom: 28px;
 }
 
 .login-logo-icon {
@@ -1512,11 +1521,14 @@ a:hover { color: var(--color-blue-hover); }
   margin: 0 auto 12px;
 }
 .login-logo-img {
-  width: 200px;
-  max-width: 100%;
+  /* Antes 200px: com o logo vertical do RASTOR (empilhado) ficava grande
+     demais e dominava a abertura. 168px equilibra logo e formulário, e o
+     `max-width` protege o logo do tenant (white-label), que pode ser largo. */
+  width: 168px;
+  max-width: 72%;
   height: auto;
   display: block;
-  margin: 0 auto 16px;
+  margin: 0 auto 14px;
 }
 
 .login-logo h1 {
