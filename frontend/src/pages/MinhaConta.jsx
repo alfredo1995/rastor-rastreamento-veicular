@@ -82,6 +82,42 @@ function Selo({ ativo }) {
   )
 }
 
+/** Chip colorido para dar cor à informação (valor, plano...). */
+function Chip({ children, cor, fundo }) {
+  return (
+    <span style={{
+      display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12, fontWeight: 600,
+      padding: '3px 9px', borderRadius: 99, whiteSpace: 'nowrap',
+      background: fundo || 'var(--color-surface-tertiary)', color: cor || 'var(--color-text-secondary)',
+    }}>{children}</span>
+  )
+}
+
+/**
+ * Seção no formato do "Visualizar Cliente": cabeçalho com ícone ACIMA de um box
+ * cinza. Dá a mesma delimitação visível das outras telas.
+ */
+function Secao({ titulo, icone, children }) {
+  return (
+    <div style={{ marginTop: 20 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6, padding: '0 2px' }}>
+        {icone && <span style={{ color: 'var(--color-blue)', display: 'flex' }}>{icone}</span>}
+        <span style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.4, color: 'var(--color-text-secondary)' }}>{titulo}</span>
+      </div>
+      <div style={{ background: 'var(--color-surface-secondary)', borderRadius: 'var(--radius-md)', padding: '4px 16px' }}>
+        {children}
+      </div>
+    </div>
+  )
+}
+
+const svgIcone = (d) => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{d}</svg>
+)
+const ICONE_CONTRATO = svgIcone(<><rect x="3" y="4" width="18" height="16" rx="2" /><line x1="3" y1="10" x2="21" y2="10" /><line x1="7" y1="15" x2="13" y2="15" /></>)
+const ICONE_MODULOS = svgIcone(<><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></>)
+const ICONE_VITRINE = svgIcone(<><path d="M4 7h16l-1 13H5L4 7z" /><path d="M9 7a3 3 0 0 1 6 0" /></>)
+
 export default function MinhaConta() {
   const { user } = useAuth()
   const veContratacao = PERFIS_QUE_VEEM_A_CONTRATACAO.includes(user?.perfil)
@@ -164,31 +200,29 @@ export default function MinhaConta() {
       {dados && (
         <>
           {/* A contratação: quem é, desde quando, quanto paga. */}
-          <div className="ios-card" style={cartao}>
-            <h2 style={{ margin: '0 0 8px', fontSize: 17 }}>Sua contratação</h2>
+          <Secao titulo="Sua contratação" icone={ICONE_CONTRATO}>
             <Linha rotulo="Empresa" valor={dados.empresa.nome} />
             <Linha rotulo="CNPJ" valor={dados.empresa.cnpj} />
             <Linha rotulo="Cliente desde" valor={dataDoInstanteBr(dados.empresa.cliente_desde)} />
-            <Linha rotulo="Plano" valor={dados.plano.nome ?? 'Sem plano definido'} />
+            <Linha rotulo="Plano" valor={<Chip cor="var(--color-blue)" fundo="rgba(0,122,255,0.12)">{dados.plano.nome ?? 'Sem plano definido'}</Chip>} />
             {dados.plano.faixa && <Linha rotulo="Faixa" valor={dados.plano.faixa} />}
             <Linha rotulo="Veículos cadastrados" valor={dados.veiculos} />
             <Linha
               rotulo="Mensalidade do plano"
               valor={dados.plano.sob_consulta ? 'Sob consulta' : dinheiro(dados.plano.valor_mensal)}
             />
-            <Linha rotulo="Total mensal (plano + módulos)" valor={dinheiro(dados.total_mensal)} />
-            {dados.faixa_sugerida && (
-              <p style={{ ...secundario, color: 'var(--color-orange, #b45309)', marginTop: 10 }}>
-                Pela quantidade de veículos, sua frota se encaixa na faixa <strong>{dados.faixa_sugerida.nome}</strong>.
-              </p>
-            )}
-          </div>
+            <Linha rotulo="Total mensal (plano + módulos)" valor={<Chip cor="var(--color-green)" fundo="rgba(52,199,89,0.14)">{dinheiro(dados.total_mensal)}</Chip>} />
+          </Secao>
+          {dados.faixa_sugerida && (
+            <p style={{ ...secundario, color: 'var(--color-orange, #b45309)', marginTop: 10 }}>
+              Pela quantidade de veículos, sua frota se encaixa na faixa <strong>{dados.faixa_sugerida.nome}</strong>.
+            </p>
+          )}
 
           {/* O que já está ativo. */}
-          <div className="ios-card" style={cartao}>
-            <h2 style={{ margin: '0 0 4px', fontSize: 17 }}>Módulos ativos</h2>
+          <Secao titulo="Módulos ativos" icone={ICONE_MODULOS}>
             {ativos.length === 0 && (
-              <p style={{ ...secundario, margin: '8px 0 0' }}>Nenhum módulo adicional contratado ainda.</p>
+              <p style={{ ...secundario, margin: '10px 0' }}>Nenhum módulo adicional contratado ainda.</p>
             )}
             {ativos.map((m) => (
               <div key={m.modulo} style={{ display: 'flex', gap: 12, alignItems: 'flex-start', padding: '12px 0', borderBottom: '1px solid var(--color-border, rgba(0,0,0,.06))' }}>
@@ -212,13 +246,12 @@ export default function MinhaConta() {
                 </div>
               </div>
             ))}
-          </div>
+          </Secao>
 
           {/* A vitrine: o que ainda não tem. */}
           {disponiveis.length > 0 && (
-            <div className="ios-card" style={cartao}>
-              <h2 style={{ margin: '0 0 4px', fontSize: 17 }}>Leve mais para sua operação</h2>
-              <p style={{ ...secundario, marginTop: 0 }}>
+            <Secao titulo="Leve mais para sua operação" icone={ICONE_VITRINE}>
+              <p style={{ ...secundario, margin: '10px 0 0' }}>
                 Módulos que sua empresa ainda não tem. Clique em <strong>Quero ativar</strong> e nosso
                 comercial entra em contato — nada é cobrado sem a sua confirmação.
               </p>
@@ -264,7 +297,7 @@ export default function MinhaConta() {
                   )
                 })}
               </div>
-            </div>
+            </Secao>
           )}
         </>
       )}
