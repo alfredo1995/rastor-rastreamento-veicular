@@ -12,8 +12,8 @@ import { STATUS_FILTERS_ATIVO_INATIVO } from '../utils/statusFilters'
 const columns = [
   { key: 'nome', label: 'Nome' },
   { key: 'telefone', label: 'Telefone' },
-  { key: 'cidade', label: 'Cidade' },
-  { key: 'comissao', label: 'Comissão (%)' },
+  { key: 'cidade', label: 'Cidade', chip: 'blue', chipIcone: '📍' },
+  { key: 'comissao', label: 'Comissão (%)', chip: 'green', chipIcone: '💰' },
   { key: 'status', label: 'Status' },
 ]
 
@@ -74,6 +74,7 @@ export default function Sellers() {
     <CrudPage
       title="Vendedores"
       pageIcon="VE"
+      emptyIcon="💼"
       pageColor="pink"
       endpoint="/sellers"
       columns={columns}
