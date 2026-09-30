@@ -62,6 +62,17 @@ const COR_DO_STATUS = {
   cancelada: 'ios-badge-gray',
 }
 
+/** Cor (hex) da borda esquerda do cartao, por status — o mesmo vocabulario do
+ *  badge acima, em cor CSS para a moldura do card. */
+const HEX_DO_STATUS = {
+  aberta: '#007AFF',
+  agendada: '#AF52DE',
+  em_andamento: '#FF9500',
+  aguardando_peca: '#FF9500',
+  concluida: '#34C759',
+  cancelada: '#8E8E93',
+}
+
 const dinheiro = (v) =>
   v == null ? '—' : `R$ ${Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
 
@@ -452,55 +463,69 @@ export default function ServiceOrders() {
           </div>
         </div>
       ) : (
-        <div className="ios-table-wrapper">
-          <div className="ios-table-scroller">
-            <table className="ios-table">
-              <thead>
-                <tr>
-                  <th>OS</th><th>Tipo</th><th>Cliente</th><th>Veículo</th>
-                  <th>Instalador</th><th>Agendada</th><th>Valor</th><th>Status</th><th></th>
-                </tr>
-              </thead>
-              <tbody>
-                {ordens.map((o) => (
-                  <tr key={o.id}>
-                    <td data-label="OS" style={{ fontWeight: 600 }}>{o.numero_os ?? `#${o.id}`}</td>
-                    <td data-label="Tipo">{rotuloDeTipo(tipos, o.tipo_servico)}</td>
-                    <td data-label="Cliente">{o.client_nome ?? '—'}</td>
-                    <td data-label="Veículo">{o.vehicle_placa ?? '—'}</td>
-                    <td data-label="Instalador">{o.installer_nome ?? '—'}</td>
-                    <td data-label="Agendada">{dataBr(o.data_agendada)}</td>
-                    <td data-label="Valor">{dinheiro(o.valor)}</td>
-                    <td data-label="Status">
-                      <span className={`ios-badge ${COR_DO_STATUS[o.status] ?? 'ios-badge-gray'}`}>
-                        {String(o.status ?? '').replace(/_/g, ' ')}
-                      </span>
-                    </td>
-                    <td data-label="" style={{ whiteSpace: 'nowrap' }}>
-                      <button className="ios-btn ios-btn-secondary ios-btn-sm"
-                        onClick={() => abrirDetalhe(o)}>Abrir</button>
-                      {!ehTecnico && ' '}
-                      {!ehTecnico && <button className="ios-btn ios-btn-secondary ios-btn-sm"
-                        onClick={() => setForm({
-                          id: o.id,
-                          tipo_servico: o.tipo_servico ?? 'instalacao',
-                          client_id: o.client_id ?? '',
-                          vehicle_id: o.vehicle_id ?? '',
-                          installer_id: o.installer_id ?? '',
-                          installation_point_id: o.installation_point_id ?? '',
-                          seller_id: o.seller_id ?? '',
-                          endereco: o.endereco ?? '',
-                          valor: o.valor ?? '',
-                          data_agendada: (o.data_agendada ?? '').slice(0, 10),
-                          descricao_problema: o.descricao_problema ?? '',
-                          observacoes: o.observacoes ?? '',
-                        })}>Editar</button>}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+        // Lista de CARTÕES (padrão do painel): borda esquerda na cor do status,
+        // número da OS + badge no topo, tipo/veículo/valor como chips coloridos
+        // e cliente/instalador/data em texto. Antes era uma tabela que no
+        // celular virava uma pilha de "rótulo: valor".
+        <div>
+          {ordens.map((o) => (
+            <div key={o.id} className="ios-card" style={{
+              padding: 14, paddingLeft: 16, marginBottom: 10,
+              borderLeft: `4px solid ${HEX_DO_STATUS[o.status] ?? '#8E8E93'}`,
+              display: 'flex', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap',
+            }}>
+              <div style={{ flex: 1, minWidth: 200 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
+                  <span style={{ fontWeight: 700, fontSize: 15 }}>{o.numero_os ?? `OS #${o.id}`}</span>
+                  <span className={`ios-badge ${COR_DO_STATUS[o.status] ?? 'ios-badge-gray'}`}>
+                    {String(o.status ?? '').replace(/_/g, ' ')}
+                  </span>
+                </div>
+                {/* Atributos como CHIPS: tipo (azul), placa (cinza), valor (verde). */}
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 6 }}>
+                  <Chip cor="blue">🧾 {rotuloDeTipo(tipos, o.tipo_servico)}</Chip>
+                  {o.vehicle_placa && <Chip cor="gray">🚗 {o.vehicle_placa}</Chip>}
+                  {o.valor != null && o.valor !== '' && <Chip cor="green">💳 {dinheiro(o.valor)}</Chip>}
+                </div>
+                {/* Cliente, instalador e data em texto. */}
+                <div style={{ fontSize: 13 }}>
+                  <span style={{ color: 'var(--color-text-tertiary)' }}>Cliente: </span>
+                  <span style={{ color: 'var(--color-text-secondary)' }}>{o.client_nome ?? '—'}</span>
+                </div>
+                {o.installer_nome && (
+                  <div style={{ fontSize: 13, marginTop: 2 }}>
+                    <span style={{ color: 'var(--color-text-tertiary)' }}>Instalador: </span>
+                    <span style={{ color: 'var(--color-text-secondary)' }}>{o.installer_nome}</span>
+                  </div>
+                )}
+                {o.data_agendada && (
+                  <div style={{ fontSize: 13, marginTop: 2 }}>
+                    <span style={{ color: 'var(--color-text-tertiary)' }}>Agendada: </span>
+                    <span style={{ color: 'var(--color-text-secondary)' }}>{dataBr(o.data_agendada)}</span>
+                  </div>
+                )}
+              </div>
+              <div className="acoes-cartao" style={{ display: 'flex', gap: 5, flexShrink: 0 }}>
+                <button className="ios-btn ios-btn-secondary ios-btn-sm"
+                  onClick={() => abrirDetalhe(o)}>Abrir</button>
+                {!ehTecnico && <button className="ios-btn ios-btn-secondary ios-btn-sm"
+                  onClick={() => setForm({
+                    id: o.id,
+                    tipo_servico: o.tipo_servico ?? 'instalacao',
+                    client_id: o.client_id ?? '',
+                    vehicle_id: o.vehicle_id ?? '',
+                    installer_id: o.installer_id ?? '',
+                    installation_point_id: o.installation_point_id ?? '',
+                    seller_id: o.seller_id ?? '',
+                    endereco: o.endereco ?? '',
+                    valor: o.valor ?? '',
+                    data_agendada: (o.data_agendada ?? '').slice(0, 10),
+                    descricao_problema: o.descricao_problema ?? '',
+                    observacoes: o.observacoes ?? '',
+                  })}>Editar</button>}
+              </div>
+            </div>
+          ))}
         </div>
       )}
 
@@ -966,6 +991,7 @@ const CHIP_CORES_OS = {
   blue: { cor: 'var(--color-blue)', fundo: 'rgba(0,122,255,0.10)' },
   purple: { cor: 'var(--color-purple)', fundo: 'rgba(175,82,222,0.12)' },
   green: { cor: 'var(--color-green)', fundo: 'rgba(52,199,89,0.14)' },
+  gray: { cor: 'var(--color-text-secondary)', fundo: 'var(--color-surface-tertiary)' },
 }
 function Chip({ cor = 'blue', children }) {
   const c = CHIP_CORES_OS[cor] || CHIP_CORES_OS.blue
