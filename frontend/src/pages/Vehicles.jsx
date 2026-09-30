@@ -697,8 +697,9 @@ export default function Vehicles() {
                     </div>
                   </div>
 
-                  {/* Ações: R (estado ao vivo), E, X. */}
-                  <div style={{ display: 'flex', gap: 5, flexShrink: 0 }}>
+                  {/* Ações: R (estado ao vivo), E, X. A classe centraliza os
+                      botões quando eles caem em linha própria no celular. */}
+                  <div className="acoes-cartao" style={{ display: 'flex', gap: 5, flexShrink: 0 }}>
                     <button className="crud-action-btn" onClick={() => setEstadoDe(item)} title="Estado do rastreador" style={actionBtnStyle('var(--color-blue)')}>R</button>
                     <button className="crud-action-btn" onClick={() => openEdit(item)} title="Editar" style={actionBtnStyle('var(--color-orange)')}>E</button>
                     <button className="crud-action-btn" onClick={() => openDeleteModal(item)} title="Excluir" style={actionBtnStyle('var(--color-red)')}>X</button>

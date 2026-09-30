@@ -2647,6 +2647,13 @@ body.tem-atalho-rolagem .app-content {
   /* Action buttons (E, X, V) >= 44px no mobile (alvo de toque acessivel) */
   .crud-action-btn { min-width: 44px !important; min-height: 44px !important; }
 
+  /* R/E/X do cartao caem em linha propria no celular (o conteudo ocupa a
+     largura toda e empurra as acoes para baixo). Sem isto ficam colados a
+     esquerda, sob o texto; aqui a linha vira cheia e CENTRALIZA os botoes
+     (pedido do dono 30/09). So no mobile: no desktop as acoes seguem inline,
+     a direita do cartao. */
+  .acoes-cartao { flex-basis: 100%; justify-content: center; margin-top: 8px; }
+
   /* Grade de campos de formulario colapsa para 1 coluna no mobile */
   .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr !important; }
 
