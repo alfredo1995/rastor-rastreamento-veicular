@@ -22,19 +22,20 @@ const columns = [
 ]
 
 const formFields = [
-  { key: 'nome', label: 'Nome', required: true },
-  { key: 'cpf_cnpj', label: 'CPF/CNPJ', placeholder: '000.000.000-00' },
-  { key: 'telefone', label: 'Telefone', mask: 'phone', maxDigits: 11, placeholder: '(00) 00000-0000' },
-  { key: 'email', label: 'E-mail', type: 'email', placeholder: 'email@exemplo.com' },
-  { key: 'cidade', label: 'Cidade' },
+  { key: 'nome', label: 'Nome', required: true, secao: 'Dados', secaoIcone: '👤' },
+  { key: 'cpf_cnpj', label: 'CPF/CNPJ', placeholder: '000.000.000-00', secao: 'Dados' },
+  { key: 'telefone', label: 'Telefone', mask: 'phone', maxDigits: 11, placeholder: '(00) 00000-0000', secao: 'Contato', secaoIcone: '📞' },
+  { key: 'email', label: 'E-mail', type: 'email', placeholder: 'email@exemplo.com', secao: 'Contato' },
+  { key: 'cidade', label: 'Cidade', secao: 'Contato' },
   // Minúsculas, e não o MAIÚSCULAS padrão da tela: chave PIX de e-mail
   // gravada como "FULANO@GMAIL.COM" é recusada pelo banco na hora de pagar.
-  { key: 'chave_pix', label: 'Chave PIX', placeholder: 'Para pagar a recompensa', lowercase: true },
+  { key: 'chave_pix', label: 'Chave PIX', placeholder: 'Para pagar a recompensa', lowercase: true, secao: 'Recompensa', secaoIcone: '💳' },
   {
     key: 'recompensa_padrao', label: 'Recompensa por indicação (R$)', type: 'number',
+    secao: 'Recompensa',
     ajuda: 'Quanto foi combinado pagar por cliente indicado que fechou. Deixe vazio se não houver valor combinado.',
   },
-  { key: 'observacao', label: 'Observação', type: 'textarea' },
+  { key: 'observacao', label: 'Observação', type: 'textarea', secao: 'Observação', secaoIcone: '📝' },
 ]
 
 export default function Indicadores() {

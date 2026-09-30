@@ -30,22 +30,24 @@ const formFields = [
   // cliente, que o painel não mostra em lugar nenhum. Ver Invoices.jsx.
   {
     key: 'client_id', label: 'Cliente', type: 'busca', required: true,
+    secao: 'Cliente', secaoIcone: '👤',
     // Lista propria do modulo, e nao `/clients`: o perfil suporte nao le
     // `/clients`, e o seletor vinha VAZIO justamente para quem abre chamado.
     endpoint: '/support-tickets/opcoes/clientes', optionLabel: 'nome', optionDetail: 'cpf_cnpj',
     placeholder: 'Digite o nome ou o CPF/CNPJ',
     vazio: 'Nenhum cliente cadastrado nesta empresa',
   },
-  { key: 'assunto', label: 'Assunto', required: true },
+  { key: 'assunto', label: 'Assunto', required: true, secao: 'Chamado', secaoIcone: '📝' },
   // A API pede `descricao`. O campo se chamava `mensagem` e o chamado nao
   // era criado: a validacao recusava com "dados invalidos" (26/09/2026).
-  { key: 'descricao', label: 'Mensagem', required: true },
+  { key: 'descricao', label: 'Mensagem', required: true, type: 'textarea', secao: 'Chamado' },
   {
     key: 'user_id', label: 'Responsável', type: 'select',
+    secao: 'Atendimento', secaoIcone: '🏷️',
     endpoint: '/support-tickets/opcoes/responsaveis', optionLabel: 'nome', optionValue: 'id',
     ajuda: 'Quem vai cuidar deste chamado. Deixe vazio para ficar com você.',
   },
-  { key: 'prioridade', label: 'Prioridade', type: 'select', options: [
+  { key: 'prioridade', label: 'Prioridade', type: 'select', secao: 'Atendimento', options: [
     { value: 'baixa', label: 'Baixa' },
     { value: 'media', label: 'Media' },
     { value: 'alta', label: 'Alta' },

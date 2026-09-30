@@ -10,12 +10,12 @@ const columns = [
 ]
 
 const formFields = [
-  { key: 'nome', label: 'Nome', required: true },
-  { key: 'apn', label: 'APN', required: true, lowercase: true },
-  { key: 'usuario', label: 'Usuário', lowercase: true },
-  { key: 'senha', label: 'Senha', lowercase: true },
-  { key: 'operadora_id', label: 'Operadora', type: 'select', endpoint: '/operadoras', optionLabel: 'nome', optionValue: 'id' },
-  { key: 'observacao', label: 'Observação', type: 'textarea' },
+  { key: 'nome', label: 'Nome', required: true, secao: 'APN', secaoIcone: '📡' },
+  { key: 'apn', label: 'APN', required: true, lowercase: true, secao: 'APN' },
+  { key: 'usuario', label: 'Usuário', lowercase: true, secao: 'Acesso', secaoIcone: '🔑' },
+  { key: 'senha', label: 'Senha', lowercase: true, secao: 'Acesso' },
+  { key: 'operadora_id', label: 'Operadora', type: 'select', endpoint: '/operadoras', optionLabel: 'nome', optionValue: 'id', secao: 'Vínculo', secaoIcone: '🔗' },
+  { key: 'observacao', label: 'Observação', type: 'textarea', secao: 'Observação', secaoIcone: '📝' },
 ]
 
 export default function Apns() {

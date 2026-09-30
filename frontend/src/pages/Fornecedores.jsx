@@ -10,13 +10,13 @@ const columns = [
 ]
 
 const formFields = [
-  { key: 'nome', label: 'Nome', required: true },
-  { key: 'cnpj', label: 'CNPJ', mask: 'cnpj', placeholder: '00.000.000/0001-00' },
-  { key: 'contato', label: 'Contato' },
-  { key: 'telefone', label: 'Telefone', mask: 'phone', maxDigits: 11, placeholder: '(00) 00000-0000' },
-  { key: 'email', label: 'E-mail', lowercase: true },
-  { key: 'site', label: 'Site', lowercase: true },
-  { key: 'observacao', label: 'Observacao', type: 'textarea' },
+  { key: 'nome', label: 'Nome', required: true, secao: 'Dados', secaoIcone: '🏢' },
+  { key: 'cnpj', label: 'CNPJ', mask: 'cnpj', placeholder: '00.000.000/0001-00', secao: 'Dados' },
+  { key: 'contato', label: 'Contato', secao: 'Contato', secaoIcone: '📞' },
+  { key: 'telefone', label: 'Telefone', mask: 'phone', maxDigits: 11, placeholder: '(00) 00000-0000', secao: 'Contato' },
+  { key: 'email', label: 'E-mail', lowercase: true, secao: 'Contato' },
+  { key: 'site', label: 'Site', lowercase: true, secao: 'Contato' },
+  { key: 'observacao', label: 'Observacao', type: 'textarea', secao: 'Observação', secaoIcone: '📝' },
 ]
 
 export default function Fornecedores() {
