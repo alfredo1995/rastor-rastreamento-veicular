@@ -452,53 +452,50 @@ export default function Dunning() {
             </button>
           </div>
         ) : steps.length === 0 ? (
-          <div style={{ padding: 40, textAlign: 'center', color: 'var(--color-text-secondary)' }}>
-            Sem passos. Adicione um passo para começar.
+          <div style={{ padding: '40px 20px', textAlign: 'center' }}>
+            <div style={{ fontSize: 42, marginBottom: 8 }}>📋</div>
+            <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 4 }}>Sem passos</div>
+            <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Adicione um passo para começar a sequência.</div>
           </div>
         ) : (
-          <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, minWidth: 700 }}>
-              <thead>
-                <tr style={{ background: 'var(--color-bg-secondary, #f5f5f7)' }}>
-                  <th style={{ padding: '10px 12px', textAlign: 'left', fontSize: 11, fontWeight: 600, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.4 }}>Ordem</th>
-                  <th style={{ padding: '10px 12px', textAlign: 'left', fontSize: 11, fontWeight: 600, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.4 }}>Quando</th>
-                  <th style={{ padding: '10px 12px', textAlign: 'left', fontSize: 11, fontWeight: 600, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.4 }}>Canal</th>
-                  <th style={{ padding: '10px 12px', textAlign: 'left', fontSize: 11, fontWeight: 600, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.4 }}>Ação</th>
-                  <th style={{ padding: '10px 12px', textAlign: 'left', fontSize: 11, fontWeight: 600, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.4 }}>Mensagem</th>
-                  <th style={{ padding: '10px 12px', textAlign: 'center', fontSize: 11, fontWeight: 600, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.4 }}>Ativo</th>
-                  <th style={{ padding: '10px 12px', textAlign: 'right', fontSize: 11, fontWeight: 600, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.4 }}>Ações</th>
-                </tr>
-              </thead>
-              <tbody>
-                {steps.map((s) => (
-                  <tr key={s.id} style={{ borderTop: '1px solid var(--color-separator)' }}>
-                    <td style={{ padding: '10px 12px', fontWeight: 700 }}>{s.ordem}</td>
-                    <td style={{ padding: '10px 12px' }}>
-                      <span style={{
-                        padding: '2px 10px', borderRadius: 6, fontSize: 12, fontWeight: 700,
-                        background: s.dias_offset < 0 ? 'rgba(0,122,255,0.1)' : 'rgba(255,59,48,0.1)',
-                        color: s.dias_offset < 0 ? '#007AFF' : '#FF3B30',
-                      }}>{diasLabel(s.dias_offset)}</span>
-                    </td>
-                    <td style={{ padding: '10px 12px' }}><CanalBadge canal={s.canal} /></td>
-                    <td style={{ padding: '10px 12px', fontSize: 12 }}>{ACOES.find((a) => a.value === s.acao)?.label ?? s.acao}</td>
-                    <td style={{ padding: '10px 12px', fontSize: 12, maxWidth: 360, color: 'var(--color-text-secondary)' }}>
-                      {s.assunto && <div style={{ fontWeight: 600, color: 'var(--color-text)' }}>{s.assunto}</div>}
-                      <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.mensagem || '-'}</div>
-                    </td>
-                    <td style={{ padding: '10px 12px', textAlign: 'center' }}>
-                      <span style={{ fontSize: 14, color: s.ativo ? '#34C759' : '#8E8E93', fontWeight: 700 }}>
-                        {s.ativo ? 'Sim' : 'Não'}
-                      </span>
-                    </td>
-                    <td style={{ padding: '10px 12px', textAlign: 'right', whiteSpace: 'nowrap' }}>
-                      <button onClick={() => openEditStep(s)} style={{ background: 'var(--color-orange)', color: '#fff', border: 'none', borderRadius: 6, padding: '5px 10px', fontSize: 11, fontWeight: 600, cursor: 'pointer', marginRight: 6 }}>E</button>
-                      <button onClick={() => deleteStep(s)} style={{ background: 'var(--color-red)', color: '#fff', border: 'none', borderRadius: 6, padding: '5px 10px', fontSize: 11, fontWeight: 600, cursor: 'pointer' }}>X</button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          // Cada passo num CARTÃO (padrão do painel): borda na cor do estado
+          // (verde ativo / cinza inativo), "Passo N" + badge no topo, e quando
+          // / canal / ação como chips coloridos, com a mensagem abaixo.
+          <div>
+            {steps.map((s) => (
+              <div key={s.id} className="ios-card" style={{
+                padding: 14, paddingLeft: 16, marginBottom: 10,
+                borderLeft: `4px solid ${s.ativo ? '#34C759' : '#8E8E93'}`,
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+                  <span style={{ fontWeight: 700, fontSize: 15 }}>Passo {s.ordem}</span>
+                  <span style={{
+                    padding: '2px 10px', borderRadius: 999, fontSize: 11, fontWeight: 700,
+                    textTransform: 'uppercase', letterSpacing: 0.3,
+                    color: s.ativo ? '#34C759' : '#8E8E93',
+                    background: s.ativo ? 'rgba(52,199,89,0.14)' : 'var(--color-surface-tertiary)',
+                  }}>{s.ativo ? 'Ativo' : 'Inativo'}</span>
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+                  <span style={{
+                    padding: '2px 10px', borderRadius: 999, fontSize: 12, fontWeight: 600,
+                    background: s.dias_offset < 0 ? 'rgba(0,122,255,0.1)' : 'rgba(255,59,48,0.1)',
+                    color: s.dias_offset < 0 ? '#007AFF' : '#FF3B30',
+                  }}>{diasLabel(s.dias_offset)}</span>
+                  <CanalBadge canal={s.canal} />
+                  <span style={{
+                    padding: '2px 10px', borderRadius: 999, fontSize: 12, fontWeight: 600,
+                    color: 'var(--color-text-secondary)', background: 'var(--color-surface-tertiary)',
+                  }}>{ACOES.find((a) => a.value === s.acao)?.label ?? s.acao}</span>
+                </div>
+                {s.assunto && <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 2 }}>{s.assunto}</div>}
+                <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', lineHeight: 1.4 }}>{s.mensagem || '—'}</div>
+                <div style={{ display: 'flex', gap: 6, marginTop: 10 }}>
+                  <button onClick={() => openEditStep(s)} style={{ background: 'var(--color-orange)', color: '#fff', border: 'none', borderRadius: 8, padding: '6px 14px', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>Editar</button>
+                  <button onClick={() => deleteStep(s)} style={{ background: 'var(--color-red)', color: '#fff', border: 'none', borderRadius: 8, padding: '6px 14px', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>Excluir</button>
+                </div>
+              </div>
+            ))}
           </div>
         )}
       </div>
@@ -530,12 +527,17 @@ export default function Dunning() {
               </button>
             </div>
             <div className="ios-modal-body">
-              <div className="ios-list">
+              <div className="ios-list-header" style={{ paddingLeft: 4 }}>⏱️ Quando</div>
+              <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
                 <div className="ios-form-row"><label>Ordem</label><input type="number" min={0} value={stepForm.ordem ?? 0} onChange={(e) => setStepForm({ ...stepForm, ordem: e.target.value })} /></div>
                 <div className="ios-form-row">
                   <label>Dias offset</label>
                   <input type="number" value={stepForm.dias_offset ?? 0} onChange={(e) => setStepForm({ ...stepForm, dias_offset: e.target.value })} placeholder="-3 = 3 dias antes; 5 = 5 dias após" />
                 </div>
+              </div>
+
+              <div className="ios-list-header" style={{ marginTop: 12, paddingLeft: 4 }}>📣 Envio</div>
+              <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
                 <div className="ios-form-row">
                   <label>Canal</label>
                   <select value={stepForm.canal || 'whatsapp'} onChange={(e) => setStepForm({ ...stepForm, canal: e.target.value })}>
@@ -552,6 +554,10 @@ export default function Dunning() {
                   <div className="ios-form-row"><label>Assunto</label><input value={stepForm.assunto || ''} onChange={(e) => setStepForm({ ...stepForm, assunto: e.target.value })} /></div>
                 )}
                 <div className="ios-form-row"><label>Mensagem</label><textarea rows={4} value={stepForm.mensagem || ''} onChange={(e) => setStepForm({ ...stepForm, mensagem: e.target.value })} placeholder="Use {cliente_nome}, {valor}, {vencimento}, {numero}, {link}" /></div>
+              </div>
+
+              <div className="ios-list-header" style={{ marginTop: 12, paddingLeft: 4 }}>🏷️ Situação</div>
+              <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
                 <div className="ios-form-row">
                   <label>Ativo</label>
                   <select value={stepForm.ativo ?? 1} onChange={(e) => setStepForm({ ...stepForm, ativo: Number(e.target.value) })}>
