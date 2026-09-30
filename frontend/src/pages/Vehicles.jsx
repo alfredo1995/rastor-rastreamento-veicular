@@ -758,7 +758,7 @@ export default function Vehicles() {
               )}
 
               {/* Placa + Consultar */}
-              <div className="ios-list-header">🚗 Placa do Veículo</div>
+              <div className="ios-list-header" style={{ paddingLeft: 4 }}>🚗 Placa do Veículo</div>
               <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
                 {/* Rótulo normal (empilha à esquerda no mobile, como as outras
                     seções); input + Consultar num sub-container à direita. */}
@@ -800,7 +800,7 @@ export default function Vehicles() {
               )}
 
               {/* Dados do Veículo */}
-              <div className="ios-list-header" style={{ marginTop: 12 }}>📋 Dados do Veículo</div>
+              <div className="ios-list-header" style={{ marginTop: 12, paddingLeft: 4 }}>📋 Dados do Veículo</div>
               <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
                 <div className="ios-form-row">
                   <label>Marca</label>
@@ -837,7 +837,7 @@ export default function Vehicles() {
               </div>
 
               {/* Localização */}
-              <div className="ios-list-header" style={{ marginTop: 12 }}>📍 Localização</div>
+              <div className="ios-list-header" style={{ marginTop: 12, paddingLeft: 4 }}>📍 Localização</div>
               <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
                 <div className="ios-form-row">
                   <label>Município</label>
@@ -850,7 +850,7 @@ export default function Vehicles() {
               </div>
 
               {/* Vínculo */}
-              <div className="ios-list-header" style={{ marginTop: 12 }}>🔗 Vínculo</div>
+              <div className="ios-list-header" style={{ marginTop: 12, paddingLeft: 4 }}>🔗 Vínculo</div>
               <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
                 <div className="ios-form-row">
                   <label>Cliente</label>
