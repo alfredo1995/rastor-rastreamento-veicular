@@ -1352,9 +1352,9 @@ export default function Clients() {
         <div className="ios-modal-overlay">
           <div className="ios-modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 600 }}>
             <div className="ios-modal-header">
-              <button className="ios-btn ios-btn-plain" onClick={() => setShowHistoryModal(false)}>X</button>
+              <button className="ios-btn ios-btn-plain" onClick={() => setShowHistoryModal(false)}>Fechar</button>
               <h2>Ficha do Cliente</h2>
-              <div style={{ width: 44 }} />
+              <span style={{ width: 44 }} />
             </div>
             <div className="ios-modal-body">
               {/* As abas trazem o numero junto: sem ele, so da para saber se ha
@@ -1385,32 +1385,25 @@ export default function Clients() {
                 <div className="ios-loading"><div className="ios-spinner" /></div>
               ) : fichaAba === 'historico' ? (
                 historyData.length === 0 ? (
-                  <div className="ios-empty">
-                    <div className="ios-empty-title">Nenhum registro de historico</div>
+                  <div style={{ textAlign: 'center', padding: '32px 20px', color: 'var(--color-text-secondary)', fontSize: 13 }}>
+                    Nenhuma mudança de status registrada.
                   </div>
                 ) : (
-                  <table className="ios-table">
-                    <thead>
-                      <tr>
-                        <th>Data</th>
-                        <th>Usuario</th>
-                        <th>De</th>
-                        <th>Para</th>
-                        <th>Motivo</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {historyData.map((h, i) => (
-                        <tr key={h.id || i}>
-                          <td style={{ whiteSpace: 'nowrap' }}>{h.created_at ? new Date(h.created_at).toLocaleString('pt-BR') : '-'}</td>
-                          <td>{h.user_nome || '-'}</td>
-                          <td>{getStatusBadge(h.status_anterior)}</td>
-                          <td>{getStatusBadge(h.status_novo)}</td>
-                          <td>{h.motivo || '-'}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    {historyData.map((h, i) => (
+                      <div key={h.id || i} className="ios-card" style={{ padding: '10px 12px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 4 }}>
+                          {getStatusBadge(h.status_anterior)}
+                          <span style={{ color: 'var(--color-text-tertiary)' }}>→</span>
+                          {getStatusBadge(h.status_novo)}
+                        </div>
+                        <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
+                          {h.user_nome || 'sistema'} · {h.created_at ? new Date(h.created_at).toLocaleString('pt-BR') : '-'}
+                        </div>
+                        {h.motivo && <div style={{ fontSize: 13, marginTop: 4 }}>{h.motivo}</div>}
+                      </div>
+                    ))}
+                  </div>
                 )
               ) : fichaAba === 'notas' ? (
                 <div>
@@ -1443,44 +1436,50 @@ export default function Clients() {
                 </div>
               ) : fichaAba === 'pagamentos' ? (
                 pagamentos.length === 0 ? (
-                  <div className="ios-empty"><div className="ios-empty-title">Nenhum pagamento registrado</div></div>
+                  <div style={{ textAlign: 'center', padding: '32px 20px', color: 'var(--color-text-secondary)', fontSize: 13 }}>
+                    Nenhum pagamento registrado.
+                  </div>
                 ) : (
-                  <table className="ios-table">
-                    <thead>
-                      <tr><th>Data</th><th>Valor</th><th>Forma</th><th>Fatura</th></tr>
-                    </thead>
-                    <tbody>
-                      {pagamentos.map((pg, i) => (
-                        <tr key={pg.id || i}>
-                          <td style={{ whiteSpace: 'nowrap' }}>{pg.data_pagamento ? new Date(pg.data_pagamento).toLocaleString('pt-BR') : '-'}</td>
-                          <td>{Number(pg.valor ?? 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</td>
-                          <td>{pg.meio_pagamento || pg.forma_pagamento || '-'}</td>
-                          <td>{pg.invoice_id ? `#${pg.invoice_id}` : '-'}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    {pagamentos.map((pg, i) => (
+                      <div key={pg.id || i} className="ios-card" style={{ padding: '12px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                        <div>
+                          <div style={{ fontWeight: 600, color: 'var(--color-green)' }}>
+                            {Number(pg.valor ?? 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                          </div>
+                          <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
+                            {pg.meio_pagamento || pg.forma_pagamento || 'forma não informada'}
+                            {pg.invoice_id ? ` · fatura #${pg.invoice_id}` : ''}
+                          </div>
+                        </div>
+                        <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', whiteSpace: 'nowrap' }}>
+                          {pg.data_pagamento ? new Date(pg.data_pagamento).toLocaleString('pt-BR') : '-'}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
                 )
               ) : (
                 chamados.length === 0 ? (
-                  <div className="ios-empty"><div className="ios-empty-title">Nenhum chamado</div></div>
+                  <div style={{ textAlign: 'center', padding: '32px 20px', color: 'var(--color-text-secondary)', fontSize: 13 }}>
+                    Nenhum chamado aberto.
+                  </div>
                 ) : (
-                  <table className="ios-table">
-                    <thead>
-                      <tr><th>Protocolo</th><th>Assunto</th><th>Prioridade</th><th>Status</th><th>Aberto em</th></tr>
-                    </thead>
-                    <tbody>
-                      {chamados.map((t, i) => (
-                        <tr key={t.id || i}>
-                          <td>{t.protocolo || '-'}</td>
-                          <td>{t.assunto || '-'}</td>
-                          <td>{t.prioridade || '-'}</td>
-                          <td>{getStatusBadge(t.status)}</td>
-                          <td style={{ whiteSpace: 'nowrap' }}>{t.created_at ? new Date(t.created_at).toLocaleString('pt-BR') : '-'}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    {chamados.map((t, i) => (
+                      <div key={t.id || i} className="ios-card" style={{ padding: '12px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 4 }}>
+                          <span style={{ fontWeight: 600 }}>{t.assunto || 'Sem assunto'}</span>
+                          {getStatusBadge(t.status)}
+                        </div>
+                        <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
+                          {t.protocolo ? `Protocolo ${t.protocolo}` : ''}
+                          {t.prioridade ? ` · Prioridade ${t.prioridade}` : ''}
+                          {t.created_at ? ` · ${new Date(t.created_at).toLocaleString('pt-BR')}` : ''}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
                 )
               )}
             </div>
