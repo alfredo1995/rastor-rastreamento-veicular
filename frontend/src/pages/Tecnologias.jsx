@@ -13,5 +13,5 @@ const formFields = [
 ]
 
 export default function Tecnologias() {
-  return <CrudPage title="Tecnologias" pageIcon="TC" pageColor="red" endpoint="/tecnologias" columns={columns} formFields={formFields} statusFilters={STATUS_FILTERS_ATIVO_INATIVO} />
+  return <CrudPage title="Tecnologias" pageIcon="TC" pageColor="red" endpoint="/tecnologias" columns={columns} formFields={formFields} statusFilters={STATUS_FILTERS_ATIVO_INATIVO} emptyIcon="📶" />
 }

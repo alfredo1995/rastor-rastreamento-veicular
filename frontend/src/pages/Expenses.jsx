@@ -55,6 +55,7 @@ export default function Expenses() {
     <CrudPage
       title="Despesas"
       pageIcon="DE"
+      emptyIcon="📝"
       pageColor="orange"
       endpoint="/expenses"
       columns={columns}

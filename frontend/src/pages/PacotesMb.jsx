@@ -25,5 +25,5 @@ const formFields = [
 ]
 
 export default function PacotesMb() {
-  return <CrudPage title="Pacotes de Dados (MB)" pageIcon="PM" pageColor="green" endpoint="/pacotes-mb" columns={columns} formFields={formFields} statusFilters={STATUS_FILTERS_ATIVO_INATIVO} />
+  return <CrudPage title="Pacotes de Dados (MB)" pageIcon="PM" pageColor="green" endpoint="/pacotes-mb" columns={columns} formFields={formFields} statusFilters={STATUS_FILTERS_ATIVO_INATIVO} emptyIcon="📦" />
 }

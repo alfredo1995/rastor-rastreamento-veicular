@@ -20,5 +20,5 @@ const formFields = [
 ]
 
 export default function Fornecedores() {
-  return <CrudPage title="Fornecedores" endpoint="/fornecedores" columns={columns} formFields={formFields} />
+  return <CrudPage title="Fornecedores" endpoint="/fornecedores" columns={columns} formFields={formFields} emptyIcon="🏢" />
 }

@@ -19,5 +19,5 @@ const formFields = [
 ]
 
 export default function Apns() {
-  return <CrudPage title="APNs" pageIcon="AN" pageColor="cyan" endpoint="/apns" columns={columns} formFields={formFields} statusFilters={STATUS_FILTERS_ATIVO_INATIVO} />
+  return <CrudPage title="APNs" pageIcon="AN" pageColor="cyan" endpoint="/apns" columns={columns} formFields={formFields} statusFilters={STATUS_FILTERS_ATIVO_INATIVO} emptyIcon="📡" />
 }

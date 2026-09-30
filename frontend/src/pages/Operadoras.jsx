@@ -26,5 +26,5 @@ const formFields = [
 ]
 
 export default function Operadoras() {
-  return <CrudPage title="Operadoras" pageIcon="OP" pageColor="pink" endpoint="/operadoras" columns={columns} formFields={formFields} statusFilters={STATUS_FILTERS_ATIVO_INATIVO} />
+  return <CrudPage title="Operadoras" pageIcon="OP" pageColor="pink" endpoint="/operadoras" columns={columns} formFields={formFields} statusFilters={STATUS_FILTERS_ATIVO_INATIVO} emptyIcon="📶" />
 }

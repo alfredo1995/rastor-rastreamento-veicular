@@ -95,7 +95,7 @@ function aplicarCaixa(texto, caixa) {
  * quem pediu. Dizer "permanentemente, nao pode ser desfeita" ali seria assustar
  * com uma coisa e fazer outra.
  */
-export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoint, columns, formFields, readOnly: readOnlyDaTela, statusFilters, extraFilters, facetFilters, facetsEndpoint, headerActions, avisoDeExclusao, rowActions }) {
+export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoint, columns, formFields, readOnly: readOnlyDaTela, statusFilters, extraFilters, facetFilters, facetsEndpoint, headerActions, avisoDeExclusao, rowActions, emptyIcon = '📭' }) {
   const crud = useCrud(endpoint)
   // "Somente visualização" (permissão por usuário, 26/09/2026): quem só VÊ
   // esta tela não recebe os botões de criar, editar e excluir. A API recusa
@@ -849,9 +849,11 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
       ) : crud.items.length === 0 ? (
         <div className="ios-card">
           <div className="ios-empty">
-            <div className="ios-empty-icon">0</div>
-            <div className="ios-empty-title">Nenhum registro</div>
-            <div className="ios-empty-text">Clique em "+ Novo" para adicionar</div>
+            {/* Icone informativo da tela (emoji), no lugar do "0" cru. Cada
+                pagina passa o seu por `emptyIcon`; o default e uma caixa vazia. */}
+            <div style={{ fontSize: 46, marginBottom: 10, lineHeight: 1 }}>{emptyIcon}</div>
+            <div className="ios-empty-title">Nenhum registro ainda</div>
+            {!readOnly && <div className="ios-empty-text">Clique em "+ Novo" para adicionar o primeiro.</div>}
           </div>
         </div>
       ) : (
