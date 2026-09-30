@@ -1296,32 +1296,34 @@ export default function Clients() {
               {vehiclesLoading ? (
                 <div className="ios-loading"><div className="ios-spinner" /></div>
               ) : vehiclesData.length === 0 ? (
-                <div className="ios-empty">
-                  <div className="ios-empty-title">Nenhum veiculo vinculado</div>
+                <div style={{ textAlign: 'center', padding: '40px 20px', color: 'var(--color-text-secondary)' }}>
+                  <div style={{ fontSize: 40, marginBottom: 8, opacity: 0.4 }}>🚗</div>
+                  <div style={{ fontWeight: 600, color: 'var(--color-text-primary)', marginBottom: 4 }}>Nenhum veículo vinculado</div>
+                  <div style={{ fontSize: 13 }}>Este cliente ainda não tem veículos cadastrados.</div>
                 </div>
               ) : (
-                <table className="ios-table">
-                  <thead>
-                    <tr>
-                      <th>Placa</th>
-                      <th>Modelo</th>
-                      <th>Marca</th>
-                      <th>Cor</th>
-                      <th>Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {vehiclesData.map((v, i) => (
-                      <tr key={v.id || i}>
-                        <td>{v.placa || '-'}</td>
-                        <td>{v.modelo || '-'}</td>
-                        <td>{v.marca || '-'}</td>
-                        <td>{v.cor || '-'}</td>
-                        <td>{getStatusBadge(v.status)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                /* Cartões no lugar da tabela crua (Placa/Modelo/Marca/Cor/Status),
+                   no mesmo padrão da tela de Veículos. */
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  {vehiclesData.map((v, i) => {
+                    const cor = corDoStatus(v.status)
+                    const marcaModelo = [v.marca, v.modelo].filter(Boolean).join(' ')
+                    return (
+                      <div key={v.id || i} className="ios-card" style={{ padding: 12, display: 'flex', alignItems: 'center', gap: 12 }}>
+                        <span title={v.status} style={{ width: 10, height: 10, borderRadius: '50%', background: cor, flexShrink: 0 }} />
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                            <span style={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.3 }}>{v.placa || 'Sem placa'}</span>
+                            {getStatusBadge(v.status)}
+                          </div>
+                          <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', textTransform: 'uppercase' }}>
+                            {marcaModelo || 'Modelo não informado'}{v.cor ? ` · ${v.cor}` : ''}
+                          </div>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
               )}
             </div>
           </div>
