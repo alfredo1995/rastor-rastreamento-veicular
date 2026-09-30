@@ -130,10 +130,25 @@ export default function MinhaConta() {
 
   return (
     <div style={{ padding: 20, maxWidth: 760, margin: '0 auto' }}>
-      <h1 style={{ margin: 0, fontSize: 24, fontWeight: 650 }}>Minha conta</h1>
-      <p style={{ ...secundario, marginTop: 4, fontSize: 14 }}>
-        {user?.nome} · {user?.email} · {NOME_DO_PERFIL[user?.perfil] ?? user?.perfil}
-      </p>
+      {/* Cartão de identidade: antes eram um `<h1>` e uma linha de texto
+          corrida com nome·email·perfil. Agora o usuário se vê — avatar com a
+          inicial, nome em destaque, e-mail, e o perfil como selo. */}
+      <div className="ios-card" style={{ padding: 20, display: 'flex', alignItems: 'center', gap: 16 }}>
+        <div style={{
+          width: 56, height: 56, flexShrink: 0, borderRadius: 'var(--radius-full)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 22,
+          color: 'var(--color-blue)', background: 'rgba(0,122,255,0.12)', border: '2px solid var(--color-blue)',
+        }}>{String(user?.nome || '?').trim().charAt(0).toUpperCase()}</div>
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontSize: 20, fontWeight: 650 }}>{user?.nome || 'Minha conta'}</div>
+          <div style={{ ...secundario, fontSize: 14 }}>{user?.email}</div>
+          <div style={{ marginTop: 6 }}>
+            <span style={{ fontSize: 11, fontWeight: 700, padding: '3px 10px', borderRadius: 99, color: 'var(--color-blue)', background: 'rgba(0,122,255,0.12)', textTransform: 'uppercase', letterSpacing: 0.3 }}>
+              {NOME_DO_PERFIL[user?.perfil] ?? user?.perfil}
+            </span>
+          </div>
+        </div>
+      </div>
 
       {erro && <div className="ios-alert ios-alert-error" style={{ margin: '16px 0' }}>{erro}</div>}
       {carregando && <p style={secundario}>Carregando…</p>}
