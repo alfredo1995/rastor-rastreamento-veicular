@@ -6,7 +6,6 @@ import api from '../services/api'
 import PageHeader from '../components/PageHeader'
 import StatusFilterCards from '../components/StatusFilterCards'
 import FacetFilters from '../components/FacetFilters'
-import TableScroller from '../components/TableScroller'
 import {
   caixaDoPainel,
   formatCpfCnpj,
@@ -42,6 +41,12 @@ const ESTADOS_DO_CLIENTE = [
   { key: 'cancelado',    label: 'Cancelados',    color: '#FF3B30' },
   { key: 'inadimplente', label: 'Inadimplentes', color: '#FF2D55' },
 ]
+
+/** Cor do status para o anel do avatar no cartão. Mesma paleta dos filtros. */
+const COR_DO_STATUS = Object.fromEntries(ESTADOS_DO_CLIENTE.map((e) => [e.key, e.color]))
+function corDoStatus(status) {
+  return COR_DO_STATUS[status] || '#8E8E93'
+}
 
 /**
  * Seletores acima da tabela. `optionsKey` e a lista em /clients/facets.
@@ -854,61 +859,72 @@ export default function Clients() {
           </div>
         </div>
       ) : (
-        <div className="ios-card">
-          {/* `TableScroller`, e nao `.ios-table-wrapper` direto: a classe
-            * esconde a barra de rolagem (`scrollbar-width: none`) porque quem
-            * navega sao as SETAS. Usada sozinha, ela escondia a barra sem por
-            * seta nenhuma no lugar — as colunas da direita ficavam sem nenhum
-            * jeito visivel de alcancar, e a tela parecia estar deixando de
-            * mostrar coluna. */}
-          <TableScroller>
-          <table className="ios-table" style={{ width: '100%', whiteSpace: 'nowrap', tableLayout: 'auto' }}>
-            <thead>
-              <tr>
-                <th>Nome / Razao Social</th>
-                <th>CPF/CNPJ</th>
-                <th>WhatsApp</th>
-                <th>Email</th>
-                <th>Cidade</th>
-                <th>UF</th>
-                <th>Forma Pagamento</th>
-                <th>Periodicidade</th>
-                <th>Status</th>
-                <th>Acoes</th>
-              </tr>
-            </thead>
-            {/* Object pooling — ver hooks/useJanelaVirtual.js */}
-            <tbody ref={refCorpo}>
-              {janela.alturaAcima > 0 && (
-                <tr aria-hidden="true"><td style={{ height: janela.alturaAcima, padding: 0, border: 0 }} colSpan={10} /></tr>
-              )}
-              {crud.items.slice(janela.inicio, janela.fim).map((item, i) => (
-                <tr key={janela.chaveDoSlot(janela.inicio + i)} data-linha>
-                  <td data-label="Cliente">{displayName(item)}</td>
-                  <td data-label="CPF/CNPJ" style={{ cursor: item.cpf_cnpj ? 'pointer' : 'default', whiteSpace: 'nowrap' }} title={item.cpf_cnpj ? 'Clique para copiar' : ''} onClick={() => copyToClipboard(item.cpf_cnpj, setToastMsg)}>{item.cpf_cnpj || '-'}</td>
-                  <td data-label="WhatsApp" style={{ cursor: item.whatsapp ? 'pointer' : 'default' }} title={item.whatsapp ? 'Clique para copiar' : ''} onClick={() => copyToClipboard(item.whatsapp, setToastMsg)}>{item.whatsapp || '-'}</td>
-                  <td data-label="Email" style={{ cursor: item.email ? 'pointer' : 'default' }} title={item.email ? 'Clique para copiar' : ''} onClick={() => copyToClipboard(item.email, setToastMsg)}>{item.email || '-'}</td>
-                  <td data-label="Cidade" style={{ cursor: item.cidade ? 'pointer' : 'default' }} title={item.cidade ? 'Clique para copiar' : ''} onClick={() => copyToClipboard(item.cidade, setToastMsg)}>{item.cidade || '-'}</td>
-                  <td data-label="UF" style={{ cursor: item.estado ? 'pointer' : 'default' }} title={item.estado ? 'Clique para copiar' : ''} onClick={() => copyToClipboard(item.estado, setToastMsg)}>{item.estado || '-'}</td>
-                  <td data-label="Pagamento">{ROTULO_FORMA[item.forma_pagamento] || item.forma_pagamento || '-'}</td>
-                  <td data-label="Periodicidade">{ROTULO_PERIODICIDADE[item.periodicidade] || item.periodicidade || '-'}</td>
-                  <td data-label="Status">{getStatusBadge(item.status)}</td>
-                  <td data-label="">
-                    <div style={{ display: 'flex', gap: 5 }}>
-                      <button className="crud-action-btn" onClick={() => openView(item)} title="Ver" style={actionBtnStyle('var(--color-blue)')}>V</button>
-                      <button className="crud-action-btn" onClick={() => openEdit(item)} title="Editar" style={actionBtnStyle('var(--color-orange)')}>E</button>
-                      <button className="crud-action-btn" onClick={() => openAction('delete', item)} title="Excluir" style={actionBtnStyle('var(--color-red)')}>X</button>
-                      <button className="crud-action-btn" onClick={() => openVehicles(item)} title="Ver Veiculos" style={actionBtnStyle('var(--color-green)', 11)}>VV</button>
+        // Lista de CARTÕES no lugar da tabela de 10 colunas. A tabela obrigava
+        // rolagem lateral atrás de Forma/Periodicidade e mostrava tudo com o
+        // mesmo peso; o cartão hierarquiza (nome grande, contato e cobrança em
+        // apoio) e o status vira cor no avatar, legível de relance. Coluna
+        // ÚNICA de propósito: a janela virtual conta altura por linha, e várias
+        // colunas quebrariam essa conta. `data-linha` no invólucro (com o vão
+        // embaixo) para a medição incluir o espaçamento — ver useJanelaVirtual.
+        <div ref={refCorpo}>
+          {janela.alturaAcima > 0 && <div aria-hidden="true" style={{ height: janela.alturaAcima }} />}
+          {crud.items.slice(janela.inicio, janela.fim).map((item, i) => {
+            const cor = corDoStatus(item.status)
+            const nome = displayName(item)
+            const inicial = (nome || '?').trim().charAt(0).toUpperCase()
+            const copiavel = (valor, rotulo) => (
+              <span
+                onClick={(e) => { e.stopPropagation(); copyToClipboard(valor, setToastMsg) }}
+                title={valor ? 'Clique para copiar' : ''}
+                style={{ cursor: valor ? 'pointer' : 'default' }}
+              >{valor || rotulo}</span>
+            )
+            const cobranca = [ROTULO_FORMA[item.forma_pagamento] || item.forma_pagamento, ROTULO_PERIODICIDADE[item.periodicidade] || item.periodicidade].filter(Boolean).join(' · ')
+            const local = [item.cidade, item.estado].filter(Boolean).join(' / ')
+            return (
+              <div key={janela.chaveDoSlot(janela.inicio + i)} data-linha style={{ paddingBottom: 10 }}>
+                <div className="ios-card" style={{ padding: 14, display: 'flex', alignItems: 'flex-start', gap: 14, flexWrap: 'wrap' }}>
+                  {/* Avatar com a inicial e o anel na cor do status. */}
+                  <div style={{
+                    width: 44, height: 44, flexShrink: 0, borderRadius: 'var(--radius-full)',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    fontWeight: 700, fontSize: 17, color: cor,
+                    background: 'var(--color-surface-tertiary)', border: `2px solid ${cor}`,
+                  }}>{inicial}</div>
+
+                  {/* Bloco principal: nome + status, depois documento/local e contatos. */}
+                  <div style={{ flex: 1, minWidth: 180 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 4 }}>
+                      <span style={{ fontWeight: 600, fontSize: 15 }}>{nome}</span>
+                      {getStatusBadge(item.status)}
                     </div>
-                  </td>
-                </tr>
-              ))}
-              {janela.alturaAbaixo > 0 && (
-                <tr aria-hidden="true"><td style={{ height: janela.alturaAbaixo, padding: 0, border: 0 }} colSpan={10} /></tr>
-              )}
-            </tbody>
-          </table>
-          </TableScroller>
+                    <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginBottom: 2 }}>
+                      {copiavel(item.cpf_cnpj, 'sem documento')}
+                      {local && <span> · {copiavel(local, '')}</span>}
+                    </div>
+                    <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', display: 'flex', gap: 14, flexWrap: 'wrap' }}>
+                      {item.whatsapp && <span>📱 {copiavel(item.whatsapp, '')}</span>}
+                      {item.email && <span>✉️ {copiavel(item.email, '')}</span>}
+                    </div>
+                    {cobranca && (
+                      <div style={{ fontSize: 12, color: 'var(--color-text-tertiary)', marginTop: 4 }}>
+                        💳 {cobranca}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Ações à direita, com as mesmas cores/atalhos da tabela. */}
+                  <div style={{ display: 'flex', gap: 5, flexShrink: 0 }}>
+                    <button className="crud-action-btn" onClick={() => openView(item)} title="Ver" style={actionBtnStyle('var(--color-blue)')}>V</button>
+                    <button className="crud-action-btn" onClick={() => openEdit(item)} title="Editar" style={actionBtnStyle('var(--color-orange)')}>E</button>
+                    <button className="crud-action-btn" onClick={() => openAction('delete', item)} title="Excluir" style={actionBtnStyle('var(--color-red)')}>X</button>
+                    <button className="crud-action-btn" onClick={() => openVehicles(item)} title="Ver Veículos" style={actionBtnStyle('var(--color-green)', 11)}>VV</button>
+                  </div>
+                </div>
+              </div>
+            )
+          })}
+          {janela.alturaAbaixo > 0 && <div aria-hidden="true" style={{ height: janela.alturaAbaixo }} />}
         </div>
       )}
 

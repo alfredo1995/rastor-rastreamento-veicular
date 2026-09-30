@@ -91,7 +91,10 @@ export default function useJanelaVirtual({ total, refCorpo, ativo = true }) {
 
     // A altura vem de uma linha DE VERDADE, nao de constante: ela muda com o
     // tamanho da fonte, com o zoom do navegador e com a celula de duas linhas.
-    const primeira = corpo.querySelector('tr[data-linha]')
+    // `[data-linha]` (não `tr[data-linha]`): a mesma janela virtual serve
+    // tabela (linha `<tr>`) e lista de cartões (`<div>`). O atributo é o
+    // contrato; a tag, não.
+    const primeira = corpo.querySelector('[data-linha]')
     if (primeira) {
       const h = primeira.getBoundingClientRect().height
       if (h > 8) alturaLinha.current = h
