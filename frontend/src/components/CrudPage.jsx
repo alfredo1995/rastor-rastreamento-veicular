@@ -936,7 +936,12 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
                         </div>
                       </div>
                       {temColunaDeAcoes && (
-                        <div style={{ display: 'flex', gap: 5, flexShrink: 0 }}>
+                        // `acoes-cartao`: no celular estes botões caem em linha
+                        // própria e ficavam colados à esquerda; a classe faz a
+                        // linha ocupar a largura toda e CENTRALIZA (mesmo padrão
+                        // de Clientes/Veículos). Só no mobile — no desktop
+                        // seguem inline, à direita do cartão.
+                        <div className="acoes-cartao" style={{ display: 'flex', gap: 5, flexShrink: 0 }}>
                           {!readOnly && (
                             <button className="crud-action-btn" onClick={() => openEdit(item)} title="Editar" style={actionBtnStyle('var(--color-orange)')}>E</button>
                           )}
