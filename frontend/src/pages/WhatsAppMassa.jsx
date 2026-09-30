@@ -29,6 +29,13 @@ const CANAIS = [
 ]
 const NOME_DO_CANAL = Object.fromEntries(CANAIS.map((c) => [c.valor, c.rotulo]))
 
+/** Cor e ícone de cada canal — a mesma identidade nos cartões de prévia. */
+const INFO_CANAL = {
+  whatsapp: { cor: '#25D366', icone: '💬' },
+  sms:      { cor: '#007AFF', icone: '📱' },
+  email:    { cor: '#FF9500', icone: '✉️' },
+}
+
 const PUBLICOS = [
   { valor: 'ativos', rotulo: 'Clientes ativos' },
   { valor: 'inadimplentes', rotulo: 'Clientes inadimplentes' },
@@ -89,12 +96,13 @@ export default function WhatsAppMassa() {
       />
 
       <section className="ios-card" style={{ padding: 20, marginBottom: 16 }}>
+        <h3 style={{ margin: '0 0 14px', fontSize: 15 }}>✉️ Nova mensagem</h3>
         <label className="ios-input-label" style={{ display: 'block', marginBottom: 6 }}>Canais</label>
         <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', marginBottom: 16 }}>
           {CANAIS.map((c) => (
             <label key={c.valor} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 15, cursor: 'pointer' }}>
               <input type="checkbox" checked={canais.includes(c.valor)} onChange={() => alternarCanal(c.valor)} />
-              {c.rotulo}
+              <span>{INFO_CANAL[c.valor]?.icone}</span> {c.rotulo}
             </label>
           ))}
         </div>
@@ -142,12 +150,15 @@ export default function WhatsAppMassa() {
       </section>
 
       {previa?.canais?.map((c) => (
-        <section key={c.canal} className="ios-card" style={{ padding: 20, marginBottom: 16 }}>
-          <h2 style={{ margin: '0 0 12px', fontSize: 17 }}>
-            {NOME_DO_CANAL[c.canal]}
+        <section key={c.canal} className="ios-card" style={{
+          padding: 20, marginBottom: 16, paddingLeft: 22,
+          borderLeft: `4px solid ${INFO_CANAL[c.canal]?.cor ?? '#8E8E93'}`,
+        }}>
+          <h2 style={{ margin: '0 0 12px', fontSize: 17, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <span>{INFO_CANAL[c.canal]?.icone}</span> {NOME_DO_CANAL[c.canal]}
             {!c.configurado && (
-              <span style={{ marginLeft: 8, fontSize: 12, color: 'var(--color-orange)', fontWeight: 600 }}>
-                {c.canal === 'whatsapp' ? 'não configurado — fica na fila até configurar' : 'não configurado'}
+              <span style={{ padding: '2px 10px', borderRadius: 999, fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.3, color: 'var(--color-orange)', background: 'rgba(255,149,0,0.14)' }}>
+                {c.canal === 'whatsapp' ? 'fica na fila' : 'não configurado'}
               </span>
             )}
           </h2>
@@ -177,7 +188,7 @@ export default function WhatsAppMassa() {
               <h3 style={{
                 margin: '0 0 8px', fontSize: 12, fontWeight: 700, letterSpacing: '.06em',
                 textTransform: 'uppercase', color: 'var(--color-text-secondary)',
-              }}>Como vai chegar</h3>
+              }}>📨 Como vai chegar</h3>
               {c.amostra.map((a, i) => (
                 <div key={i} style={{
                   padding: '8px 0', borderTop: i ? '1px solid var(--color-separator)' : 'none',
@@ -194,7 +205,7 @@ export default function WhatsAppMassa() {
               <h3 style={{
                 margin: '20px 0 8px', fontSize: 12, fontWeight: 700, letterSpacing: '.06em',
                 textTransform: 'uppercase', color: 'var(--color-text-secondary)',
-              }}>Quem fica de fora, e por quê</h3>
+              }}>🚫 Quem fica de fora, e por quê</h3>
               {/* Mostrado, e não escondido: "87 enviados" sem dizer que 23
                   ficaram para trás é o número que engana. */}
               <ul style={{ margin: 0, paddingLeft: 20, fontSize: 13, display: 'grid', gap: 3 }}>
