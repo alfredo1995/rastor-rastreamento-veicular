@@ -6,19 +6,22 @@ import App from './App'
 import './styles/cupertino.css'
 import { aplicarMarcaDoDominio } from './marca-do-dominio'
 
-// PWA Service Worker - DESLIGADO (2026-05-09).
-// O SW antigo cacheava assets versionados e em alguns paths fazia fallback
-// para HTML, quebrando 'Expected JS but got HTML'. O sw.js publicado agora
-// e um kill switch que se desregistra; nao queremos registrar de novo.
-// Ainda assim, se ja existe SW registrado em algum cliente, force unregister
-// + clear caches em qualquer pageload (defesa em camadas).
+// PWA Service Worker - PASSTHROUGH (reativado em 2026-09-30, para o app ser
+// INSTALAVEL). O SW desligado (kill switch, 2026-05-09) impedia o Chrome de
+// oferecer "Instalar app" no Android, que exige um SW com handler de fetch.
+//
+// O `public/sw.js` NAO intercepta requisicao nenhuma (sem cache, sem
+// respondWith), entao o bug de 09/05 ("Expected JS but got HTML", que vinha de
+// cache-first->HTML) e impossivel de repetir. Ainda limpamos os caches legados
+// do SW antigo antes de registrar, por defesa em camadas.
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.getRegistrations().then((regs) => {
-    regs.forEach((r) => r.unregister().catch(() => {}))
-  }).catch(() => {})
   if (window.caches?.keys) {
     caches.keys().then((keys) => keys.forEach((k) => caches.delete(k))).catch(() => {})
   }
+  // No `load` para nao disputar largura de banda com o carregamento inicial.
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {})
+  })
 }
 
 // A aba e o icone saem do DOMINIO, e nao da sessao: no login ainda nao ha

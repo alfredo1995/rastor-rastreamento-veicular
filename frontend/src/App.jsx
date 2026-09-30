@@ -1,6 +1,7 @@
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { useAuth } from './contexts/AuthContext'
 import Layout from './components/Layout'
+import PromptInstalar from './components/PromptInstalar'
 import Login from './pages/Login'
 import Dashboard from './pages/Dashboard'
 import Clients from './pages/Clients'
@@ -96,6 +97,7 @@ function SmartDashboard() {
 
 export default function App() {
   return (
+    <>
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/portal/nps/:token" element={<NpsRespond />} />
@@ -202,5 +204,9 @@ export default function App() {
 
       <Route path="*" element={<Navigate to="/" />} />
     </Routes>
+    {/* Convite de instalar o app (PWA) — aparece no Android quando o navegador
+        avisa que da para instalar, e no iOS com as instrucoes manuais. */}
+    <PromptInstalar />
+    </>
   )
 }

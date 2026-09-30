@@ -1,32 +1,16 @@
-// RASTOR Service Worker - KILL SWITCH (v3)
+// RASTOR Service Worker - PASSTHROUGH (v4, 30/09/2026)
 //
-// O SW antigo (v1/v2) estava interceptando assets e devolvendo HTML como
-// fallback offline em casos onde o cache-first miss + fetch sequence falhava.
-// Resultado: 'Failed to load module script. Expected JS but got HTML'.
+// Existe SO para o app ser INSTALAVEL: o Chrome no Android so oferece
+// "Instalar app" (e dispara `beforeinstallprompt`) quando ha um service worker
+// com handler de `fetch`. Este handler NAO intercepta nada — nao faz cache e
+// nunca chama `respondWith`, entao o navegador serve cada requisicao direto da
+// rede, como se nao houvesse SW.
 //
-// Este SW substitui o anterior, se desregistra na ativacao, apaga todos os
-// caches e forca reload das abas. Resultado: browser fica sem SW e o site
-// passa a funcionar como SPA estatica normal. main.jsx tambem foi atualizado
-// para nao registrar SW por enquanto, entao novos usuarios nao terao SW.
-//
-// Quando quisermos PWA de novo, criar sw.js novo com cache-version atrelada
-// ao build hash (ex: 'rastor-' + __BUILD_HASH__) e registrar de volta.
-
-self.addEventListener('install', () => {
-  self.skipWaiting();
-});
-
-self.addEventListener('activate', (event) => {
-  event.waitUntil((async () => {
-    const keys = await caches.keys();
-    await Promise.all(keys.map((k) => caches.delete(k)));
-    await self.registration.unregister();
-    const clients = await self.clients.matchAll({ type: 'window' });
-    clients.forEach((c) => {
-      try { c.navigate(c.url); } catch { /* algumas plataformas bloqueiam */ }
-    });
-  })());
-});
-
-// fetch: nao intercepta nada (passthrough total)
-self.addEventListener('fetch', () => {});
+// POR QUE ISSO E SEGURO (o kill switch de 09/05/2026 nao volta):
+// aquele bug era cache-first devolvendo o index.html para um <script> —
+// "Failed to load module script. Expected JS but got HTML". Sem cache e sem
+// `respondWith`, e impossivel repetir. O sw.js anterior (kill switch v3) esta
+// no historico do git.
+self.addEventListener('install', () => self.skipWaiting())
+self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()))
+self.addEventListener('fetch', () => { /* passthrough: nunca chama respondWith */ })
