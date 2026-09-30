@@ -756,8 +756,8 @@ export default function Vehicles() {
               )}
 
               {/* Placa + Consultar */}
-              <div className="ios-list-header">Placa do Veículo</div>
-              <div className="ios-list">
+              <div className="ios-list-header">🚗 Placa do Veículo</div>
+              <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
                 <div className="ios-form-row" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                   <label style={{ minWidth: 50 }}>Placa</label>
                   <input
@@ -794,8 +794,8 @@ export default function Vehicles() {
               )}
 
               {/* Dados do Veículo */}
-              <div className="ios-list-header" style={{ marginTop: 12 }}>Dados do Veículo</div>
-              <div className="ios-list">
+              <div className="ios-list-header" style={{ marginTop: 12 }}>📋 Dados do Veículo</div>
+              <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
                 <div className="ios-form-row">
                   <label>Marca</label>
                   <input type="text" placeholder="Ex: CHEVROLET" value={form.marca || ''} onChange={e => handleField('marca', up(e.target.value))} style={{ textTransform: 'uppercase' }} />
@@ -831,8 +831,8 @@ export default function Vehicles() {
               </div>
 
               {/* Localização */}
-              <div className="ios-list-header" style={{ marginTop: 12 }}>Localização</div>
-              <div className="ios-list">
+              <div className="ios-list-header" style={{ marginTop: 12 }}>📍 Localização</div>
+              <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
                 <div className="ios-form-row">
                   <label>Município</label>
                   <input type="text" placeholder="Ex: SÃO PAULO" value={form.municipio || ''} onChange={e => handleField('municipio', up(e.target.value))} style={{ textTransform: 'uppercase' }} />
@@ -844,8 +844,8 @@ export default function Vehicles() {
               </div>
 
               {/* Vínculo */}
-              <div className="ios-list-header" style={{ marginTop: 12 }}>Vínculo</div>
-              <div className="ios-list">
+              <div className="ios-list-header" style={{ marginTop: 12 }}>🔗 Vínculo</div>
+              <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
                 <div className="ios-form-row">
                   <label>Cliente</label>
                   <select value={form.client_id || ''} onChange={e => handleField('client_id', e.target.value || null)}>
