@@ -778,30 +778,6 @@ export default function Clients() {
     }
   }
 
-  // ─── Display name ───
-  function displayName(item) {
-    return (
-      <div>
-        <div
-          style={{ cursor: 'pointer', fontWeight: 500 }}
-          title="Clique para copiar"
-          onClick={() => copyToClipboard(item.nome, setToastMsg)}
-        >
-          {item.nome}
-        </div>
-        {item.nome_fantasia && (
-          <div
-            style={{ fontSize: 11, color: 'var(--color-text-secondary)', cursor: 'pointer', whiteSpace: 'nowrap' }}
-            title="Clique para copiar fantasia"
-            onClick={() => copyToClipboard(item.nome_fantasia, setToastMsg)}
-          >
-            {item.nome_fantasia}
-          </div>
-        )}
-      </div>
-    )
-  }
-
   // ─── RENDER ───
 
   return (
@@ -870,8 +846,8 @@ export default function Clients() {
           {janela.alturaAcima > 0 && <div aria-hidden="true" style={{ height: janela.alturaAcima }} />}
           {crud.items.slice(janela.inicio, janela.fim).map((item, i) => {
             const cor = corDoStatus(item.status)
-            const nome = displayName(item)
-            const inicial = (nome || '?').trim().charAt(0).toUpperCase()
+            const nome = item.nome || item.razao_social || 'Sem nome'
+            const inicial = String(nome).trim().charAt(0).toUpperCase() || '?'
             const copiavel = (valor, rotulo) => (
               <span
                 onClick={(e) => { e.stopPropagation(); copyToClipboard(valor, setToastMsg) }}
@@ -895,7 +871,12 @@ export default function Clients() {
                   {/* Bloco principal: nome + status, depois documento/local e contatos. */}
                   <div style={{ flex: 1, minWidth: 180 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 4 }}>
-                      <span style={{ fontWeight: 600, fontSize: 15 }}>{nome}</span>
+                      <span style={{ fontWeight: 600, fontSize: 15, cursor: 'pointer' }} title="Clique para copiar"
+                        onClick={(e) => { e.stopPropagation(); copyToClipboard(item.nome, setToastMsg) }}>{nome}</span>
+                      {item.nome_fantasia && (
+                        <span style={{ fontSize: 12, color: 'var(--color-text-secondary)', cursor: 'pointer' }} title="Clique para copiar fantasia"
+                          onClick={(e) => { e.stopPropagation(); copyToClipboard(item.nome_fantasia, setToastMsg) }}>({item.nome_fantasia})</span>
+                      )}
                       {getStatusBadge(item.status)}
                     </div>
                     <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginBottom: 2 }}>
