@@ -667,11 +667,11 @@ export default function Vehicles() {
                     {/* Marca / modelo */}
                     <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--color-text-primary)', textTransform: 'uppercase', cursor: 'pointer' }} title="Clique para copiar"
                       onClick={() => copy([item.marca, item.modelo].filter(Boolean).join(' '))}>
-                      {[item.marca, item.modelo].filter(Boolean).join(' ') || 'Modelo não informado'}
+                      🚗 {[item.marca, item.modelo].filter(Boolean).join(' ') || 'Modelo não informado'}
                     </div>
                     {/* Cliente */}
                     <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginTop: 2, cursor: 'pointer' }} title="Clique para copiar" onClick={() => copy(item.client_nome)}>
-                      {item.client_nome || 'Sem cliente'}
+                      🏢 {item.client_nome || 'Sem cliente'}
                     </div>
                     {/* Atributos como CHIPS: ano, cor real (pastilha), tipo (azul),
                         plano (verde com valor ou "sem plano" vermelho), plataforma (roxo). */}
