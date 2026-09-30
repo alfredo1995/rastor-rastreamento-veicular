@@ -671,7 +671,7 @@ export default function Vehicles() {
                     </div>
                     {/* Cliente */}
                     <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginTop: 2, cursor: 'pointer' }} title="Clique para copiar" onClick={() => copy(item.client_nome)}>
-                      🏢 {item.client_nome || 'Sem cliente'}
+                      👤 {item.client_nome || 'Sem cliente'}
                     </div>
                     {/* Atributos como CHIPS: ano, cor real (pastilha), tipo (azul),
                         plano (verde com valor ou "sem plano" vermelho), plataforma (roxo). */}
