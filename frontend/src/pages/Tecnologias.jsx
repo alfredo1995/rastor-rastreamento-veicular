@@ -8,8 +8,8 @@ const columns = [
 ]
 
 const formFields = [
-  { key: 'nome', label: 'Nome', required: true },
-  { key: 'descricao', label: 'Conexão/Dados', type: 'textarea' },
+  { key: 'nome', label: 'Nome', required: true, secao: 'Tecnologia', secaoIcone: '📶' },
+  { key: 'descricao', label: 'Conexão/Dados', type: 'textarea', secao: 'Tecnologia' },
 ]
 
 export default function Tecnologias() {

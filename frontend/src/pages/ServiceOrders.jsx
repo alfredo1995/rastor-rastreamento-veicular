@@ -512,7 +512,8 @@ export default function ServiceOrders() {
                 {form.id ? 'Editar ordem' : 'Nova ordem de serviço'}
               </h2>
             </div>
-            <div className="ios-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div className="ios-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <Secao icone="🧾" titulo="Serviço">
               <Campo rotulo="Tipo de serviço">
                 <select className="ios-input" required value={form.tipo_servico}
                   onChange={(e) => setForm({ ...form, tipo_servico: e.target.value })}>
@@ -534,7 +535,9 @@ export default function ServiceOrders() {
                   )
                 })()}
               </Campo>
+              </Secao>
 
+              <Secao icone="👤" titulo="Cliente e veículo">
               {/* Busca, e não lista rolável: são 110 clientes e 403 veículos em
                   produção. Ver SeletorComBusca. */}
               <Campo rotulo="Cliente">
@@ -571,7 +574,9 @@ export default function ServiceOrders() {
                   vazio="Nenhum veículo deste cliente"
                 />
               </Campo>
+              </Secao>
 
+              <Secao icone="🔧" titulo="Execução">
               <Campo
                 rotulo="Instalador"
                 ajuda={instaladorEscolhidoSemLogin
@@ -629,7 +634,9 @@ export default function ServiceOrders() {
                 <input className="ios-input" value={form.endereco}
                   onChange={(e) => setForm({ ...form, endereco: caixaDoPainel(e.target.value) })} />
               </Campo>
+              </Secao>
 
+              <Secao icone="📅" titulo="Agenda e valor">
               <div style={{ display: 'flex', gap: 12 }}>
                 <Campo rotulo="Data agendada" style={{ flex: 1 }}>
                   <input className="ios-input" type="date" value={form.data_agendada}
@@ -640,11 +647,14 @@ export default function ServiceOrders() {
                     onChange={(e) => setForm({ ...form, valor: e.target.value })} />
                 </Campo>
               </div>
+              </Secao>
 
+              <Secao icone="📝" titulo="Descrição">
               <Campo rotulo="Descrição do serviço">
                 <textarea className="ios-input" rows={3} value={form.descricao_problema}
                   onChange={(e) => setForm({ ...form, descricao_problema: caixaDoPainel(e.target.value) })} />
               </Campo>
+              </Secao>
             </div>
             <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', padding: 16 }}>
               <button type="button" className="ios-btn ios-btn-secondary"
@@ -954,6 +964,25 @@ function Campo({ rotulo, ajuda, children, style }) {
       {ajuda && (
         <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--color-text-secondary)' }}>{ajuda}</p>
       )}
+    </div>
+  )
+}
+
+/**
+ * Secao do formulario: icone acima de uma caixa cinza, o mesmo padrao das
+ * outras telas (Clientes, Rastreadores...). Agrupa Campos relacionados para a
+ * ordem de servico nao ser uma pilha unica de dez campos.
+ */
+function Secao({ icone, titulo, children }) {
+  return (
+    <div>
+      <div className="ios-list-header" style={{ paddingLeft: 4, marginBottom: 6 }}>{icone} {titulo}</div>
+      <div style={{
+        background: 'var(--color-surface-secondary)', borderRadius: 'var(--radius-md)',
+        padding: 14, display: 'flex', flexDirection: 'column', gap: 12,
+      }}>
+        {children}
+      </div>
     </div>
   )
 }
