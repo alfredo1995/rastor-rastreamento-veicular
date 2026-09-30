@@ -418,14 +418,17 @@ export default function Sync() {
       {/* Conexao info */}
       <div className="ios-card" style={{ padding: 16, marginBottom: 16 }}>
         <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 12 }}>🔌 Configuração da Conexão</div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, fontSize: 14 }}>
+        {/* Padrao de formulario: rotulo em cima, valor embaixo. A grade usa
+            auto-fit/minmax, entao no celular Porta DESCE para baixo de URL em
+            vez de dividir a linha (pedido do dono 30/09). */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
           <div>
-            <span style={{ color: 'var(--color-text-secondary)' }}>URL: </span>
-            <span style={{ fontWeight: 500 }}>{status.url || '-'}</span>
+            <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '.06em', textTransform: 'uppercase', color: 'var(--color-text-secondary)' }}>URL</div>
+            <div style={{ fontSize: 15, fontWeight: 500, marginTop: 2, wordBreak: 'break-all' }}>{status.url || '-'}</div>
           </div>
           <div>
-            <span style={{ color: 'var(--color-text-secondary)' }}>Porta: </span>
-            <span style={{ fontWeight: 500 }}>{status.porta || 'Padrao'}</span>
+            <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '.06em', textTransform: 'uppercase', color: 'var(--color-text-secondary)' }}>Porta</div>
+            <div style={{ fontSize: 15, fontWeight: 500, marginTop: 2 }}>{status.porta || 'Padrão'}</div>
           </div>
         </div>
       </div>
