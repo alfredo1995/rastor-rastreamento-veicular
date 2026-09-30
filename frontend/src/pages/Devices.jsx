@@ -26,9 +26,10 @@ import api from '../services/api'
  * Rastreamento › Mapa/Posições, que é a tela de quem quer saber disso.
  */
 const columns = [
-  // O identificador na plataforma quase sempre repete o IMEI; quando difere, e
-  // exatamente o caso que confunde, e por isso ele fica logo abaixo.
-  { key: 'imei', label: 'ID / IMEI', sub: 'identificador' },
+  // So o IMEI no titulo. O `identificador` da plataforma saiu do cartao a
+  // pedido do dono (30/09): quando coincide com o IMEI e repeticao, e o dado
+  // continua visivel e editavel no formulario. Cartao mais limpo no celular.
+  { key: 'imei', label: 'ID / IMEI' },
   // Chips por tipo de informacao: modelo (azul), fabricante (roxo, quem FEZ),
   // tecnologia (verde) — a mesma linguagem visual de Clientes/Veiculos.
   { key: 'modelo', label: 'Modelo', chip: 'blue', chipIcone: '📟' },
