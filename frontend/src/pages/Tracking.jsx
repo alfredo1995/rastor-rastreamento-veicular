@@ -90,12 +90,37 @@ export default function Tracking() {
    * veículo está e nunca vê O QUE aconteceu com ele — que é a pergunta que
    * vem logo depois de "o cliente ligou reclamando".
    */
+  /**
+   * Detalhe e Eventos abrem em MODAL, e não em cartão no topo da página.
+   *
+   * ─── O defeito que originou ───────────────────────────────────────────
+   *
+   * Filmado no celular em 29/09/2026, na APOLLOSAT (413 veículos): o operador
+   * rola a lista, toca em "Detalhe" ou "Eventos" numa linha lá embaixo, e a
+   * tela NÃO MUDA — 23 segundos de vídeo, nenhum pixel diferente. Os dois
+   * botões pareciam mortos.
+   *
+   * Eles funcionavam. O painel nascia como cartão no COMEÇO da página, antes
+   * do status e da tabela, e ninguém rolava a página de volta para ele. Pior:
+   * o Chrome ancora a rolagem quando conteúdo entra acima da área visível,
+   * então nem o solavanco que denunciaria a inserção aparecia. Resposta que
+   * chega fora do campo de visão é indistinguível de botão quebrado — e o
+   * custo foi um chamado de defeito sobre código que estava certo.
+   *
+   * O modal aparece onde a pessoa está olhando, em qualquer rolagem, e no
+   * toque vira sheet de tela cheia (ver `@media` de toque no cupertino.css).
+   * `aberto` é separado dos dados de propósito: o modal sobe no gesto, com
+   * "Carregando...", em vez de esperar a resposta da API para dar sinal de
+   * vida — que é a mesma falha vista de outro ângulo.
+   */
   const [eventos, setEventos] = useState(null)
   const [eventosDe, setEventosDe] = useState(null)
+  const [eventosAberto, setEventosAberto] = useState(false)
   const [carregandoEventos, setCarregandoEventos] = useState(false)
 
   /** Detalhe da última posição de UM veículo — `GET /tracking/positions/:id`. */
   const [detalhe, setDetalhe] = useState(null)
+  const [detalheAberto, setDetalheAberto] = useState(false)
 
   useEffect(() => {
     Promise.all([
@@ -135,6 +160,8 @@ export default function Tracking() {
    * daquele veículo (o que aconteceu com ESTE carro).
    */
   async function verEventos(pos) {
+    setEventosAberto(true)
+    setEventos(null)
     setCarregandoEventos(true)
     setEventosDe(pos ?? null)
     try {
@@ -148,14 +175,34 @@ export default function Tracking() {
     }
   }
 
+  function fecharEventos() {
+    setEventosAberto(false)
+    setEventos(null)
+    setEventosDe(null)
+  }
+
   async function verDetalhe(pos) {
-    if (!pos?.vehicle_id) return
+    setDetalheAberto(true)
+    setDetalhe(null)
+    // Posição sem `vehicle_id` existe: o rastreador reporta antes de ser
+    // montado num veículo do cadastro. Antes o clique era ENGOLIDO aqui, sem
+    // nada na tela — o mesmo sintoma de botão morto, por outra causa. Quem
+    // não pode responder ainda deve pelo menos dizer por quê.
+    if (!pos?.vehicle_id) {
+      setDetalhe({ erro: 'Esta posição ainda não está ligada a um veículo do cadastro.' })
+      return
+    }
     try {
       const r = await api.get(`/tracking/positions/${pos.vehicle_id}`)
       setDetalhe(r.data.data)
     } catch (err) {
       setDetalhe({ erro: err.response?.data?.message || 'Posição não encontrada.' })
     }
+  }
+
+  function fecharDetalhe() {
+    setDetalheAberto(false)
+    setDetalhe(null)
   }
 
   function refresh() {
@@ -208,72 +255,6 @@ export default function Tracking() {
           <button className="ios-btn ios-btn-secondary" onClick={refresh}>Atualizar</button>
         </div>
       </div>
-
-      {detalhe && (
-        <div className="ios-card" style={{ padding: 16, marginBottom: 16 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 8 }}>
-            <strong>{detalhe.placa || 'Veículo'} — última posição</strong>
-            <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={() => setDetalhe(null)}>Fechar</button>
-          </div>
-          {detalhe.erro ? (
-            <div style={{ color: 'var(--color-red)' }}>{detalhe.erro}</div>
-          ) : (
-            <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', lineHeight: 1.8 }}>
-              <div>{detalhe.endereco || '(sem endereço)'}</div>
-              <div>
-                {detalhe.latitude}, {detalhe.longitude}
-                {detalhe.velocidade != null && <> · {detalhe.velocidade} km/h</>}
-                {detalhe.ignicao != null && <> · {ignicaoFrase(detalhe.ignicao)}</>}
-              </div>
-              <div>{detalhe.data_hora ? new Date(detalhe.data_hora).toLocaleString('pt-BR') : ''}</div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {eventos && (
-        <div className="ios-card" style={{ padding: 16, marginBottom: 16 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 8 }}>
-            <strong>
-              Eventos {eventosDe ? `— ${eventosDe.placa}` : '— todos os veículos'} ({eventos.length})
-            </strong>
-            <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={() => setEventos(null)}>Fechar</button>
-          </div>
-          {eventos.length === 0 ? (
-            <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
-              Nenhum evento registrado. A tabela `tracking_events` só recebe linha quando a
-              sincronização traz eventos da plataforma.
-            </div>
-          ) : (
-            <div className="ios-list">
-              {eventos.map((ev) => (
-                <div key={ev.id} className="ios-list-item" style={{ padding: '8px 10px', display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 13 }}>
-                  <span>
-                    <strong>{ev.tipo || ev.evento || 'evento'}</strong>
-                    {ev.placa && <span style={{ color: 'var(--color-text-secondary)' }}> · {ev.placa}</span>}
-                    {/* A descrição é o que separa um alarme de outro: `alarm`
-                        sozinho pode ser corte de energia, pânico ou reboque. */}
-                    {ev.descricao && ev.descricao !== ev.tipo && (
-                      <span style={{ color: 'var(--color-text-secondary)' }}> — {ev.descricao}</span>
-                    )}
-                  </span>
-                  <span style={{ color: 'var(--color-text-secondary)' }}>
-                    {/* `data_hora` é quando o EVENTO aconteceu; `created_at` é
-                        quando nós o gravamos. Enquanto a tabela esteve vazia
-                        os dois eram indistinguíveis — com a ingestão de 27/08
-                        ligada, uma rodada grava centenas de linhas no mesmo
-                        instante, e `created_at` fazia a tela inteira mostrar
-                        o mesmo horário para eventos de horas diferentes. */}
-                    {ev.data_hora
-                      ? new Date(ev.data_hora).toLocaleString('pt-BR')
-                      : (ev.created_at ? new Date(ev.created_at).toLocaleString('pt-BR') : '')}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
 
       {(status || frescor) && (
         <div className="ios-card" style={{ padding: 16, marginBottom: 16, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
@@ -431,6 +412,91 @@ export default function Tracking() {
             </tbody>
           </table>
           </TableScroller>
+        </div>
+      )}
+
+      {/* ======== MODAL DETALHE ======== */}
+      {detalheAberto && (
+        <div className="ios-modal-overlay" onClick={fecharDetalhe}>
+          <div className="ios-modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 520 }}>
+            <div className="ios-modal-header">
+              <button className="ios-btn ios-btn-plain" onClick={fecharDetalhe}>Fechar</button>
+              <h2>{detalhe?.placa || 'Última posição'}</h2>
+              <span />
+            </div>
+            <div className="ios-modal-body">
+              {!detalhe ? (
+                <div style={{ color: 'var(--color-text-secondary)' }}>Carregando...</div>
+              ) : detalhe.erro ? (
+                <div style={{ color: 'var(--color-red)' }}>{detalhe.erro}</div>
+              ) : (
+                <div style={{ fontSize: 14, color: 'var(--color-text-secondary)', lineHeight: 1.9 }}>
+                  <div>{detalhe.endereco || '(sem endereço)'}</div>
+                  <div style={{ fontFamily: 'monospace' }}>
+                    {detalhe.latitude}, {detalhe.longitude}
+                  </div>
+                  <div>
+                    {detalhe.velocidade != null && <>{detalhe.velocidade} km/h</>}
+                    {detalhe.ignicao != null && <> · {ignicaoFrase(detalhe.ignicao)}</>}
+                  </div>
+                  <div>{detalhe.data_hora ? new Date(detalhe.data_hora).toLocaleString('pt-BR') : ''}</div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ======== MODAL EVENTOS ======== */}
+      {eventosAberto && (
+        <div className="ios-modal-overlay" onClick={fecharEventos}>
+          <div className="ios-modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 640 }}>
+            <div className="ios-modal-header">
+              <button className="ios-btn ios-btn-plain" onClick={fecharEventos}>Fechar</button>
+              <h2>
+                Eventos {eventosDe ? `— ${eventosDe.placa}` : '— todos os veículos'}
+                {eventos && ` (${eventos.length})`}
+              </h2>
+              <span />
+            </div>
+            <div className="ios-modal-body">
+              {carregandoEventos || !eventos ? (
+                <div style={{ color: 'var(--color-text-secondary)' }}>Carregando...</div>
+              ) : eventos.length === 0 ? (
+                <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
+                  Nenhum evento registrado. A tabela `tracking_events` só recebe linha quando a
+                  sincronização traz eventos da plataforma.
+                </div>
+              ) : (
+                <div className="ios-list">
+                  {eventos.map((ev) => (
+                    <div key={ev.id} className="ios-list-item" style={{ padding: '8px 10px', display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 13 }}>
+                      <span>
+                        <strong>{ev.tipo || ev.evento || 'evento'}</strong>
+                        {ev.placa && <span style={{ color: 'var(--color-text-secondary)' }}> · {ev.placa}</span>}
+                        {/* A descrição é o que separa um alarme de outro: `alarm`
+                            sozinho pode ser corte de energia, pânico ou reboque. */}
+                        {ev.descricao && ev.descricao !== ev.tipo && (
+                          <span style={{ color: 'var(--color-text-secondary)' }}> — {ev.descricao}</span>
+                        )}
+                      </span>
+                      <span style={{ color: 'var(--color-text-secondary)', whiteSpace: 'nowrap' }}>
+                        {/* `data_hora` é quando o EVENTO aconteceu; `created_at` é
+                            quando nós o gravamos. Enquanto a tabela esteve vazia
+                            os dois eram indistinguíveis — com a ingestão de 27/08
+                            ligada, uma rodada grava centenas de linhas no mesmo
+                            instante, e `created_at` fazia a tela inteira mostrar
+                            o mesmo horário para eventos de horas diferentes. */}
+                        {ev.data_hora
+                          ? new Date(ev.data_hora).toLocaleString('pt-BR')
+                          : (ev.created_at ? new Date(ev.created_at).toLocaleString('pt-BR') : '')}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
         </div>
       )}
 
