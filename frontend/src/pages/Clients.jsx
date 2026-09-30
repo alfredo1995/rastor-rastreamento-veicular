@@ -920,7 +920,7 @@ export default function Clients() {
                       {getStatusBadge(item.status)}
                     </div>
                     <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginBottom: 2 }}>
-                      🪪 {copiavel(item.cpf_cnpj, 'sem documento')}
+                      📄 {copiavel(item.cpf_cnpj, 'sem documento')}
                     </div>
                     {/* Linha de contato/local com ÍCONE em cada dado — o 📍 no
                         endereço (cidade/UF), como o 📱 do telefone e o ✉️ do
