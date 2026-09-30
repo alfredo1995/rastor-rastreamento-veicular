@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react'
 import MapaDispositivos from '../components/MapaDispositivos'
 import api from '../services/api'
 import TableScroller from '../components/TableScroller'
-import { ignicaoTexto, ignicaoClasse, ignicaoFrase } from '../utils/formatting'
+import { ignicaoTexto, ignicaoClasse } from '../utils/formatting'
 
 const MAX_MAP_DEVICES = 10
 
@@ -272,6 +272,10 @@ export default function Tracking() {
   /** Detalhe da última posição de UM veículo — `GET /tracking/positions/:id`. */
   const [detalhe, setDetalhe] = useState(null)
   const [detalheAberto, setDetalheAberto] = useState(false)
+  // A posição da LINHA clicada. A rota `/positions/:id` traz placa e modelo,
+  // mas não o cliente — e o cliente é quem o operador procura. Guardamos a
+  // linha para completar o cabeçalho sem uma segunda chamada.
+  const [detalheDe, setDetalheDe] = useState(null)
 
   useEffect(() => {
     Promise.all([
@@ -360,6 +364,7 @@ export default function Tracking() {
   async function verDetalhe(pos) {
     setDetalheAberto(true)
     setDetalhe(null)
+    setDetalheDe(pos ?? null)
     // Posição sem `vehicle_id` existe: o rastreador reporta antes de ser
     // montado num veículo do cadastro. Antes o clique era ENGOLIDO aqui, sem
     // nada na tela — o mesmo sintoma de botão morto, por outra causa. Quem
@@ -379,6 +384,15 @@ export default function Tracking() {
   function fecharDetalhe() {
     setDetalheAberto(false)
     setDetalhe(null)
+    setDetalheDe(null)
+  }
+
+  // Abre o modal de eventos deste veículo a partir do Detalhe, fechando o
+  // Detalhe — dois cartões sobrepostos brigariam pelo mesmo espaço.
+  function verEventosDoDetalhe() {
+    const alvo = detalheDe
+    fecharDetalhe()
+    if (alvo) verEventos(alvo)
   }
 
   function refresh() {
@@ -597,27 +611,106 @@ export default function Tracking() {
           <div className="ios-modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 520 }}>
             <div className="ios-modal-header">
               <button className="ios-btn ios-btn-plain" onClick={fecharDetalhe}>Fechar</button>
-              <h2>{detalhe?.placa || 'Última posição'}</h2>
+              <h2>{detalhe?.placa || detalheDe?.placa || 'Veículo'}</h2>
               <span />
             </div>
-            <div className="ios-modal-body">
+            <div className="ios-modal-body" style={{ padding: 0 }}>
               {!detalhe ? (
-                <div style={{ color: 'var(--color-text-secondary)' }}>Carregando...</div>
-              ) : detalhe.erro ? (
-                <div style={{ color: 'var(--color-red)' }}>{detalhe.erro}</div>
-              ) : (
-                <div style={{ fontSize: 14, color: 'var(--color-text-secondary)', lineHeight: 1.9 }}>
-                  <div>{detalhe.endereco || '(sem endereço)'}</div>
-                  <div style={{ fontFamily: 'monospace' }}>
-                    {detalhe.latitude}, {detalhe.longitude}
-                  </div>
-                  <div>
-                    {detalhe.velocidade != null && <>{detalhe.velocidade} km/h</>}
-                    {detalhe.ignicao != null && <> · {ignicaoFrase(detalhe.ignicao)}</>}
-                  </div>
-                  <div>{detalhe.data_hora ? new Date(detalhe.data_hora).toLocaleString('pt-BR') : ''}</div>
+                <div style={{ padding: 16 }}>
+                  {/* Esqueleto: mapa + linha, a forma do que vem. */}
+                  <div style={{ height: 200, borderRadius: 'var(--radius-md)', background: 'var(--color-surface-tertiary)', marginBottom: 16 }} />
+                  <div style={{ height: 12, width: '50%', borderRadius: 6, background: 'var(--color-surface-tertiary)' }} />
                 </div>
-              )}
+              ) : detalhe.erro ? (
+                <div style={{ padding: 32, textAlign: 'center' }}>
+                  <div style={{ color: 'var(--color-red)', fontWeight: 600, marginBottom: 4 }}>Sem posição</div>
+                  <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>{detalhe.erro}</div>
+                </div>
+              ) : (() => {
+                const lat = Number(detalhe.latitude)
+                const lng = Number(detalhe.longitude)
+                const temCoords = Number.isFinite(lat) && Number.isFinite(lng) && !(lat === 0 && lng === 0)
+                const ign = detalhe.ignicao
+                const vel = detalhe.velocidade
+                // Estado do veículo, cruzando ignição e velocidade — a leitura
+                // que o operador faz de cabeça ("tá andando? tá parado?").
+                let estado = { txt: 'Sem info', cor: 'var(--color-text-secondary)' }
+                if (ign === 1 || ign === true) {
+                  estado = (vel && vel > 0)
+                    ? { txt: 'Em movimento', cor: 'var(--color-green)' }
+                    : { txt: 'Ligado, parado', cor: 'var(--color-orange)' }
+                } else if (ign === 0 || ign === false) {
+                  estado = { txt: 'Desligado', cor: 'var(--color-text-secondary)' }
+                }
+                const min = detalhe.data_hora ? minutosDesde(new Date(detalhe.data_hora).toISOString(), agora) : null
+                const tile = (rotulo, valor, cor) => (
+                  <div style={{ flex: 1, background: 'var(--color-surface-secondary)', borderRadius: 'var(--radius-md)', padding: '10px 12px', textAlign: 'center', minWidth: 0 }}>
+                    <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: 0.3, textTransform: 'uppercase', color: 'var(--color-text-tertiary)', marginBottom: 4 }}>{rotulo}</div>
+                    <div style={{ fontWeight: 600, color: cor || 'var(--color-text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{valor}</div>
+                  </div>
+                )
+                return (
+                  <>
+                    {/* O MAPA vem primeiro: numa tela de rastreamento, "onde
+                        está" é a pergunta — mostrar dois números não responde,
+                        um pino num mapa responde. */}
+                    {temCoords ? (
+                      <MapaDispositivos posicoes={[detalhe]} altura={200} />
+                    ) : (
+                      <div style={{ height: 120, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 6, background: 'var(--color-surface-tertiary)', color: 'var(--color-text-tertiary)' }}>
+                        <IconeCerca />
+                        <span style={{ fontSize: 13 }}>Sem coordenadas para mapear</span>
+                      </div>
+                    )}
+
+                    <div style={{ padding: 16 }}>
+                      {(detalhe.veiculo_modelo || detalheDe?.veiculo_modelo || detalheDe?.client_nome) && (
+                        <div style={{ marginBottom: 14 }}>
+                          <div style={{ fontWeight: 600, textTransform: 'uppercase' }}>
+                            {detalhe.veiculo_modelo || detalheDe?.veiculo_modelo || '—'}
+                          </div>
+                          {detalheDe?.client_nome && (
+                            <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>{detalheDe.client_nome}</div>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Chips de status: cor faz o estado saltar. */}
+                      <div style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
+                        {tile('Ignição', ign == null ? '—' : (ign ? 'Ligada' : 'Desligada'), ign ? 'var(--color-green)' : 'var(--color-text-secondary)')}
+                        {tile('Velocidade', `${vel ?? 0} km/h`)}
+                        {tile('Estado', estado.txt, estado.cor)}
+                      </div>
+
+                      {/* Endereço em destaque; coordenadas viram apoio, não o
+                          protagonista. */}
+                      <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start', padding: '12px 14px', background: 'var(--color-surface-secondary)', borderRadius: 'var(--radius-md)', marginBottom: 10 }}>
+                        <span style={{ color: 'var(--color-blue)', flexShrink: 0, marginTop: 1 }}><IconeCerca /></span>
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontWeight: 500 }}>
+                            {detalhe.endereco || 'Endereço não informado pela plataforma'}
+                          </div>
+                          <div style={{ fontSize: 12, fontFamily: 'monospace', color: 'var(--color-text-tertiary)', marginTop: 2 }}>
+                            {temCoords ? `${lat.toFixed(5)}, ${lng.toFixed(5)}` : 'sem coordenadas'}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Quando reportou — relativo em destaque, exato ao lado. */}
+                      <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginBottom: 16 }}>
+                        Atualizado {min != null ? textoDeIdade(min) : 'sem data'}
+                        {detalhe.data_hora && (
+                          <span style={{ color: 'var(--color-text-tertiary)' }}> · {new Date(detalhe.data_hora).toLocaleString('pt-BR')}</span>
+                        )}
+                      </div>
+
+                      <button className="ios-btn ios-btn-secondary" style={{ width: '100%' }} onClick={verEventosDoDetalhe}>
+                        Ver eventos deste veículo
+                      </button>
+                    </div>
+                  </>
+                )
+              })()}
             </div>
           </div>
         </div>
