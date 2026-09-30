@@ -1057,21 +1057,21 @@ export default function Clients() {
                     </div>
 
                     {secao('Contato', [
-                      linha('WhatsApp', c.whatsapp, true, '📱'),
-                      linha('Telefone fixo', c.telefone_fixo, true, '☎️'),
-                      linha('Telefone adicional', c.telefone, true, '📞'),
-                      linha('E-mail', c.email, true, '✉️'),
-                      linha('Contato de emergência', c.contato_emergencia, false, '🆘'),
-                      linha('Tel. emergência', c.telefone_emergencia, true, '🆘'),
+                      linha('WhatsApp', c.whatsapp, true),
+                      linha('Telefone fixo', c.telefone_fixo, true),
+                      linha('Telefone adicional', c.telefone, true),
+                      linha('E-mail', c.email, true),
+                      linha('Contato de emergência', c.contato_emergencia),
+                      linha('Tel. emergência', c.telefone_emergencia, true),
                     ])}
 
                     {secao('Endereço', [
-                      linha('Logradouro', [c.endereco, c.numero_endereco].filter(Boolean).join(', '), false, '📍'),
+                      linha('Logradouro', [c.endereco, c.numero_endereco].filter(Boolean).join(', ')),
                       linha('Complemento', c.complemento),
-                      linha('Bairro', c.bairro, false, '🏘️'),
-                      linha('Cidade / UF', [c.cidade, c.estado].filter(Boolean).join(' / '), true, '🌆'),
-                      linha('CEP', c.cep, true, '📮'),
-                      linha('País', c.pais, false, '🌎'),
+                      linha('Bairro', c.bairro),
+                      linha('Cidade / UF', [c.cidade, c.estado].filter(Boolean).join(' / '), true),
+                      linha('CEP', c.cep, true),
+                      linha('País', c.pais),
                     ])}
 
                     {secao('Cobrança', [
