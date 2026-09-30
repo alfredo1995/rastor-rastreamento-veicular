@@ -49,6 +49,36 @@ function corDoStatus(status) {
 }
 
 /**
+ * Amostra da cor real do veículo, pelo nome — para o chip de cor mostrar a
+ * COR, não só a palavra. Torna a informação visual: "Preto" com uma pastilha
+ * preta ao lado lê-se de relance.
+ */
+const SWATCH_DE_COR = {
+  preto: '#1c1c1e', branco: '#f2f2f7', prata: '#c7c7cc', cinza: '#8e8e93', cinzento: '#8e8e93',
+  vermelho: '#ff3b30', azul: '#007aff', verde: '#34c759', amarelo: '#ffcc00', laranja: '#ff9500',
+  marrom: '#8b5a2b', bege: '#d9c8a9', dourado: '#d4af37', rosa: '#ff2d55', roxo: '#af52de', vinho: '#7b1e2b',
+}
+function swatchDeCor(nome) {
+  if (!nome) return null
+  return SWATCH_DE_COR[String(nome).trim().toLowerCase()] || null
+}
+
+/**
+ * Chip descritivo: um dado vira uma pastilha com fundo tênue e (opcional)
+ * ícone/amostra. Cada TIPO de informação ganha sua cor, para a leitura ficar
+ * visual e não uma linha cinza corrida.
+ */
+function ChipInfo({ children, cor, fundo }) {
+  return (
+    <span style={{
+      display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12, fontWeight: 500,
+      padding: '3px 9px', borderRadius: 'var(--radius-full)', whiteSpace: 'nowrap',
+      background: fundo || 'var(--color-surface-tertiary)', color: cor || 'var(--color-text-secondary)',
+    }}>{children}</span>
+  )
+}
+
+/**
  * Seletores acima da tabela. `optionsKey` e a lista em /clients/facets.
  *
  * `status` esta aqui E nos cartoes de propósito, e os dois ficam sincronizados
@@ -1336,7 +1366,7 @@ export default function Clients() {
                     const cor = corDoStatus(v.status)
                     const marcaModelo = [v.marca, v.modelo].filter(Boolean).join(' ')
                     const ano = [v.ano_fabricacao, v.ano_modelo].filter(a => /^\d{4}$/.test(String(a ?? ''))).join('/') || (/^\d{4}$/.test(String(v.ano ?? '')) ? String(v.ano) : '')
-                    const specs = [ano, v.cor, v.tipo_veiculo].filter(Boolean).join(' · ')
+                    const swatch = swatchDeCor(v.cor)
                     return (
                       <div key={v.id || i} className="ios-card" style={{ padding: 12, paddingLeft: 14, display: 'flex', alignItems: 'flex-start', gap: 12, borderLeft: `4px solid ${cor}` }}>
                         <div style={{ flex: 1, minWidth: 0 }}>
@@ -1344,13 +1374,25 @@ export default function Clients() {
                             <span style={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.3, cursor: 'pointer' }} title="Clique para copiar" onClick={() => copyToClipboard(v.placa || v.nome_plataforma, setToastMsg)}>{v.placa || v.nome_plataforma || 'Sem placa'}</span>
                             {getStatusBadge(v.status)}
                           </div>
-                          <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', textTransform: 'uppercase' }}>
+                          <div style={{ fontSize: 13, color: 'var(--color-text-primary)', fontWeight: 500, textTransform: 'uppercase', marginTop: 2 }}>
                             {marcaModelo || 'Modelo não informado'}
                           </div>
-                          {specs && <div style={{ fontSize: 12, color: 'var(--color-text-tertiary)', textTransform: 'uppercase', marginTop: 2 }}>{specs}</div>}
-                          {v.nome_plataforma && v.placa && (
-                            <div style={{ fontSize: 11, color: 'var(--color-text-tertiary)', marginTop: 2 }}>Plataforma: {v.nome_plataforma}</div>
-                          )}
+                          {/* Cada atributo vira um chip com cor própria: ano
+                              (neutro), cor real (com pastilha), tipo (azul),
+                              plataforma (roxo). Leitura visual, não linha cinza. */}
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 7 }}>
+                            {ano && <ChipInfo>{ano}</ChipInfo>}
+                            {v.cor && (
+                              <ChipInfo>
+                                <span style={{ width: 11, height: 11, borderRadius: '50%', flexShrink: 0, background: swatch || 'var(--color-text-tertiary)', border: '1px solid rgba(128,128,128,0.4)' }} />
+                                {v.cor}
+                              </ChipInfo>
+                            )}
+                            {v.tipo_veiculo && <ChipInfo cor="var(--color-blue)" fundo="rgba(0,122,255,0.12)">{v.tipo_veiculo}</ChipInfo>}
+                            {v.nome_plataforma && v.placa && (
+                              <ChipInfo cor="var(--color-purple)" fundo="rgba(175,82,222,0.14)">📡 {v.nome_plataforma}</ChipInfo>
+                            )}
+                          </div>
                         </div>
                       </div>
                     )
