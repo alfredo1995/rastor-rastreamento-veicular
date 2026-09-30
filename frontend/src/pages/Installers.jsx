@@ -4,8 +4,8 @@ import { STATUS_FILTERS_ATIVO_INATIVO } from '../utils/statusFilters'
 const columns = [
   { key: 'nome', label: 'Nome' },
   { key: 'telefone', label: 'Telefone' },
-  { key: 'cidade', label: 'Cidade' },
-  { key: 'valor_instalacao', label: 'Valor', money: true },
+  { key: 'cidade', label: 'Cidade', chip: 'blue', chipIcone: '📍' },
+  { key: 'valor_instalacao', label: 'Valor', money: true, chip: 'green', chipIcone: '💰' },
   // QUEM ESTA "Sem login" NAO RECEBE ORDEM NENHUMA NO CELULAR.
   //
   // O cadastro e o acesso sao duas coisas, e ate 29/09/2026 a diferenca nao
@@ -32,5 +32,5 @@ const formFields = [
 ]
 
 export default function Installers() {
-  return <CrudPage title="Instaladores" pageIcon="IN" pageColor="orange" endpoint="/installers" columns={columns} formFields={formFields} statusFilters={STATUS_FILTERS_ATIVO_INATIVO} />
+  return <CrudPage title="Instaladores" pageIcon="IN" pageColor="orange" endpoint="/installers" columns={columns} formFields={formFields} statusFilters={STATUS_FILTERS_ATIVO_INATIVO} emptyIcon="🔧" />
 }

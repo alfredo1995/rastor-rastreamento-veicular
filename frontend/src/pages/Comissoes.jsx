@@ -35,6 +35,11 @@ const COR_DA_COMISSAO = {
   cancelada: 'ios-badge-gray',
 }
 
+/** Cor (hex) da borda do cartão da comissão, por status. */
+const HEX_DA_COMISSAO = {
+  pendente: '#FF9500', paga: '#34C759', pago: '#34C759', cancelada: '#8E8E93',
+}
+
 export default function Comissoes() {
   const { user } = useAuth()
   // O ranking (`/sellers/ranking`) e da gestao: o vendedor recebia "Perfil sem
@@ -91,6 +96,7 @@ function MinhasComissoes() {
         <div className="ios-card" style={{ padding: 16 }}>{erro}</div>
       ) : semVinculo ? (
         <div className="ios-empty">
+          <div style={{ fontSize: 46, marginBottom: 10, lineHeight: 1 }}>🔗</div>
           <div className="ios-empty-title">Seu login não está ligado a um cadastro de vendedor</div>
           <div className="ios-empty-text">
             Peça ao administrador para abrir Equipe › Vendedores e escolher o seu usuário no cadastro.
@@ -125,32 +131,34 @@ function MinhasComissoes() {
 
           {comissoes.length === 0 ? (
             <div className="ios-empty">
+              <div style={{ fontSize: 46, marginBottom: 10, lineHeight: 1 }}>💰</div>
               <div className="ios-empty-title">Nenhuma comissão lançada ainda</div>
               <div className="ios-empty-text">Ela aparece aqui quando a instalação da sua venda for concluída.</div>
             </div>
           ) : (
-            <div className="ios-table-wrapper">
-              <div className="ios-table-scroller">
-                <table className="ios-table">
-                  <thead>
-                    <tr><th>Referência</th><th>Valor</th><th>Status</th><th>Pago em</th></tr>
-                  </thead>
-                  <tbody>
-                    {comissoes.map((c) => (
-                      <tr key={c.id}>
-                        <td>{c.descricao ?? c.referencia ?? dataBr(c.created_at)}</td>
-                        <td>{dinheiro(c.valor)}</td>
-                        <td>
-                          <span className={`ios-badge ${COR_DA_COMISSAO[c.status] ?? 'ios-badge-gray'}`}>
-                            {c.status ?? '—'}
-                          </span>
-                        </td>
-                        <td>{dataBr(c.pago_em ?? c.data_pagamento)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+            // Cada comissão num CARTÃO: borda na cor do status, referência +
+            // badge no topo, valor grande e o pagamento abaixo.
+            <div>
+              {comissoes.map((c) => (
+                <div key={c.id} className="ios-card" style={{
+                  padding: 14, paddingLeft: 16, marginBottom: 10,
+                  borderLeft: `4px solid ${HEX_DA_COMISSAO[c.status] ?? '#8E8E93'}`,
+                  display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap',
+                }}>
+                  <div style={{ flex: 1, minWidth: 180 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 4 }}>
+                      <span className={`ios-badge ${COR_DA_COMISSAO[c.status] ?? 'ios-badge-gray'}`}>{c.status ?? '—'}</span>
+                      {(c.pago_em ?? c.data_pagamento) && (
+                        <span style={{ fontSize: 12, color: 'var(--color-text-tertiary)' }}>Pago {dataBr(c.pago_em ?? c.data_pagamento)}</span>
+                      )}
+                    </div>
+                    <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>{c.descricao ?? c.referencia ?? dataBr(c.created_at)}</div>
+                  </div>
+                  <div style={{ fontSize: 16, fontWeight: 700, color: '#34C759', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+                    {dinheiro(c.valor)}
+                  </div>
+                </div>
+              ))}
             </div>
           )}
         </>
@@ -213,6 +221,7 @@ function RankingDeComissoes() {
         <div className="ios-loading"><div className="ios-spinner" /></div>
       ) : ranking.length === 0 ? (
         <div className="ios-empty">
+          <div style={{ fontSize: 46, marginBottom: 10, lineHeight: 1 }}>💰</div>
           <div className="ios-empty-title">Nenhuma venda no período</div>
           <div className="ios-empty-text">Escolha outro mês no seletor acima.</div>
         </div>

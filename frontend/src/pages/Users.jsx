@@ -6,7 +6,7 @@ import { STATUS_FILTERS_ATIVO_INATIVO } from '../utils/statusFilters'
 const columns = [
   { key: 'nome', label: 'Nome' },
   { key: 'email', label: 'Email' },
-  { key: 'perfil', label: 'Perfil' },
+  { key: 'perfil', label: 'Perfil', chip: 'purple', chipIcone: '🔑' },
   { key: 'status', label: 'Status' },
 ]
 
@@ -49,6 +49,7 @@ export default function Users() {
       <CrudPage
         title="Usuários"
         pageIcon="US"
+        emptyIcon="👤"
         pageColor="blue"
         endpoint="/users"
         columns={columns}
