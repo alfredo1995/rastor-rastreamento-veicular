@@ -737,9 +737,25 @@ export default function Clients() {
   }
 
   function renderSectionTitle(title) {
+    // Cabeçalho de seção com ícone e divisória, no lugar do texto cinza solto —
+    // dá âncora visual a cada grupo do formulário (Identificação, Contato,
+    // Endereço, Financeiro), que antes empilhavam sem separação clara.
+    const svg = (d) => (
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{d}</svg>
+    )
+    const chave = String(title).toLowerCase()
+    let icone = svg(<circle cx="12" cy="12" r="9" />)
+    if (chave.includes('identific')) icone = svg(<><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="9" cy="12" r="2" /><path d="M14 10h4M14 14h4" /></>)
+    else if (chave.includes('emerg')) icone = svg(<><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" /><line x1="12" y1="9" x2="12" y2="13" /><line x1="12" y1="17" x2="12.01" y2="17" /></>)
+    else if (chave.includes('contato')) icone = svg(<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.9.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z" />)
+    else if (chave.includes('email') || chave.includes('mail')) icone = svg(<><rect x="2" y="4" width="20" height="16" rx="2" /><path d="m22 7-10 5L2 7" /></>)
+    else if (chave.includes('endere')) icone = svg(<><path d="M21 10c0 6-9 12-9 12s-9-6-9-12a9 9 0 0 1 18 0z" /><circle cx="12" cy="10" r="3" /></>)
+    else if (chave.includes('financ')) icone = svg(<><rect x="2" y="5" width="20" height="14" rx="2" /><line x1="2" y1="10" x2="22" y2="10" /></>)
+    else if (chave.includes('status')) icone = svg(<><circle cx="12" cy="12" r="9" /><path d="M9 12l2 2 4-4" /></>)
     return (
-      <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text-secondary)', padding: '12px 0 4px', textTransform: 'uppercase' }}>
-        {title}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '2px 2px 10px', marginBottom: 8, borderBottom: '0.5px solid var(--color-separator)' }}>
+        <span style={{ color: 'var(--color-blue)', display: 'flex' }}>{icone}</span>
+        <span style={{ fontSize: 13, fontWeight: 700, letterSpacing: 0.4, textTransform: 'uppercase', color: 'var(--color-text-primary)' }}>{title}</span>
       </div>
     )
   }
