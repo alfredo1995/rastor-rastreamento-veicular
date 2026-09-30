@@ -421,22 +421,30 @@ export default function Leads() {
       {funnel && funnel.por_origem && funnel.por_origem.length > 0 && (
         <div style={{ ...card, marginTop: 16 }}>
           <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-text-secondary)', textTransform: 'uppercase', marginBottom: 12 }}>
-            Conversão por Origem (últimos 3 meses)
+            🎯 Conversão por Origem (últimos 3 meses)
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-            {funnel.por_origem.map((o) => (
-              <div key={o.origem} style={{
-                padding: '8px 14px', borderRadius: 10, background: 'var(--color-bg-secondary, #f5f5f7)',
-                display: 'flex', alignItems: 'center', gap: 10,
-              }}>
-                <span style={{ fontWeight: 600, textTransform: 'capitalize' }}>{o.origem.replace(/_/g, ' ')}</span>
-                <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>{fmtNum(o.qtd)} leads</span>
-                <span style={{
-                  fontSize: 12, fontWeight: 700,
-                  color: o.taxa_conv_pct >= 30 ? '#34C759' : o.taxa_conv_pct >= 15 ? '#FF9500' : '#FF3B30',
-                }}>{o.taxa_conv_pct}%</span>
-              </div>
-            ))}
+            {funnel.por_origem.map((o) => {
+              // Cada canal com a cor e o icone dele (mesmo dos chips do card),
+              // com borda e fundo tenue na propria cor — no lugar da pilula
+              // cinza generica que nao distinguia origem nenhuma.
+              const og = ORIGEM_INFO[o.origem] || ORIGEM_INFO.outros
+              return (
+                <div key={o.origem} style={{
+                  padding: '8px 14px', borderRadius: 10, background: `${og.cor}12`,
+                  borderLeft: `3px solid ${og.cor}`,
+                  display: 'flex', alignItems: 'center', gap: 8,
+                }}>
+                  <span>{og.icone}</span>
+                  <span style={{ fontWeight: 600, textTransform: 'capitalize', color: og.cor }}>{o.origem.replace(/_/g, ' ')}</span>
+                  <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>{fmtNum(o.qtd)} leads</span>
+                  <span style={{
+                    fontSize: 12, fontWeight: 700,
+                    color: o.taxa_conv_pct >= 30 ? '#34C759' : o.taxa_conv_pct >= 15 ? '#FF9500' : '#FF3B30',
+                  }}>{o.taxa_conv_pct}%</span>
+                </div>
+              )
+            })}
           </div>
         </div>
       )}
