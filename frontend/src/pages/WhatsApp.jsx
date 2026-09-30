@@ -278,13 +278,18 @@ export default function WhatsApp() {
       {qr && (
         <Sobreposicao onFechar={() => setQr(null)}>
           <div className="ios-modal" style={{ padding: 24, textAlign: 'center' }}>
-            <h2 style={{ margin: '0 0 8px', fontSize: 17 }}>Parear WhatsApp</h2>
+            <h2 style={{ margin: '0 0 8px', fontSize: 17 }}>📱 Parear WhatsApp</h2>
             {buscandoQr && <p style={{ color: 'var(--color-text-secondary)' }}>Buscando o código...</p>}
 
             {qr.erro && (
-              <p style={{ color: 'var(--color-text-secondary)', fontSize: 14, lineHeight: 1.6, textAlign: 'left' }}>
-                {qr.erro}
-              </p>
+              // Estado informativo (nao configurado / erro): icone + mensagem
+              // centrada, no lugar do texto cru a esquerda.
+              <div style={{ padding: '14px 4px 4px' }}>
+                <div style={{ fontSize: 44, marginBottom: 10, lineHeight: 1 }}>📵</div>
+                <p style={{ color: 'var(--color-text-secondary)', fontSize: 14, lineHeight: 1.6, margin: 0 }}>
+                  {qr.erro}
+                </p>
+              </div>
             )}
 
             {!buscandoQr && !qr.erro && <ImagemDoQr dados={qr} />}
