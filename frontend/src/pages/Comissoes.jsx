@@ -271,36 +271,36 @@ function RankingDeComissoes() {
       {aberto && (
         <Sobreposicao onFechar={() => setAberto(null)}>
           <div className="ios-modal" style={{ padding: 20 }}>
-            <h2 style={{ margin: '0 0 4px', fontSize: 18 }}>{aberto.vendedor.nome}</h2>
+            <h2 style={{ margin: '0 0 4px', fontSize: 18 }}>💰 {aberto.vendedor.nome}</h2>
             <p style={{ margin: '0 0 16px', fontSize: 13, color: 'var(--color-text-secondary)' }}>
               Comissões lançadas. O pagamento é dado em <strong>Fechamentos</strong>.
             </p>
 
             {aberto.comissoes.length === 0 ? (
-              <p style={{ fontSize: 14, color: 'var(--color-text-secondary)' }}>
-                Nenhuma comissão lançada para este vendedor.
-              </p>
+              <div style={{ textAlign: 'center', padding: '24px 12px' }}>
+                <div style={{ fontSize: 38, marginBottom: 8 }}>💰</div>
+                <div style={{ fontSize: 14, color: 'var(--color-text-secondary)' }}>Nenhuma comissão lançada para este vendedor.</div>
+              </div>
             ) : (
-              <div className="ios-table-scroller">
-                <table className="ios-table">
-                  <thead>
-                    <tr><th>Referência</th><th>Valor</th><th>Status</th><th>Pago em</th></tr>
-                  </thead>
-                  <tbody>
-                    {aberto.comissoes.map((c) => (
-                      <tr key={c.id}>
-                        <td>{c.descricao ?? c.referencia ?? dataBr(c.created_at)}</td>
-                        <td>{dinheiro(c.valor)}</td>
-                        <td>
-                          <span className={`ios-badge ${COR_DA_COMISSAO[c.status] ?? 'ios-badge-gray'}`}>
-                            {c.status ?? '—'}
-                          </span>
-                        </td>
-                        <td>{dataBr(c.pago_em ?? c.data_pagamento)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <div>
+                {aberto.comissoes.map((c) => (
+                  <div key={c.id} className="ios-card" style={{
+                    padding: 12, paddingLeft: 14, marginBottom: 8,
+                    borderLeft: `4px solid ${HEX_DA_COMISSAO[c.status] ?? '#8E8E93'}`,
+                    display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap',
+                  }}>
+                    <div style={{ flex: 1, minWidth: 160 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 2 }}>
+                        <span className={`ios-badge ${COR_DA_COMISSAO[c.status] ?? 'ios-badge-gray'}`}>{c.status ?? '—'}</span>
+                        {(c.pago_em ?? c.data_pagamento) && (
+                          <span style={{ fontSize: 12, color: 'var(--color-text-tertiary)' }}>Pago {dataBr(c.pago_em ?? c.data_pagamento)}</span>
+                        )}
+                      </div>
+                      <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>{c.descricao ?? c.referencia ?? dataBr(c.created_at)}</div>
+                    </div>
+                    <div style={{ fontSize: 15, fontWeight: 700, color: '#34C759', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{dinheiro(c.valor)}</div>
+                  </div>
+                ))}
               </div>
             )}
 
