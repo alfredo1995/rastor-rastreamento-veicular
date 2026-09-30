@@ -43,7 +43,6 @@
  */
 import { useState, useEffect } from 'react'
 import api from '../services/api'
-import TableScroller from '../components/TableScroller'
 import PageHeader from '../components/PageHeader'
 import { dataBr } from '../utils/formatting'
 
@@ -114,7 +113,7 @@ export default function Cashflow() {
         <div className="ios-card"><p style={{ padding: 20, textAlign: 'center', color: 'var(--color-red)' }}>{erro}</p></div>
       ) : (
         <>
-          <div className="ios-grid-3" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16, marginBottom: 24 }}>
+          <div className="ios-grid-3" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 16, marginBottom: 24 }}>
             <div className="ios-card" style={{ padding: 20, textAlign: 'center' }}>
               <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Recebido</div>
               <div style={{ fontSize: 24, fontWeight: 700, color: 'var(--color-green)' }}>{fmt(receitas)}</div>
@@ -136,32 +135,43 @@ export default function Cashflow() {
             Entra aqui a fatura com baixa e a despesa paga no periodo. Fatura em aberto nao e caixa.
           </p>
 
-          <div className="ios-card">
-            <TableScroller>
-              <table className="ios-table">
-                <thead>
-                  <tr>
-                    <th>Tipo</th>
-                    <th>Descricao</th>
-                    <th>Valor</th>
-                    <th>Data</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {linhas.length === 0 ? (
-                    <tr><td colSpan={4} style={{ padding: 20, textAlign: 'center' }}>Nenhuma movimentacao neste mes.</td></tr>
-                  ) : linhas.map((item, i) => (
-                    <tr key={i}>
-                      <td><span className={`ios-badge ${item.tipo === 'receita' ? 'ios-badge-green' : 'ios-badge-red'}`}>{item.tipo}</span></td>
-                      <td>{item.descricao}</td>
-                      <td>{fmt(item.valor)}</td>
-                      <td>{dataBr(item.data, '-')}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </TableScroller>
+          <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.4, margin: '4px 0 10px', paddingLeft: 2 }}>
+            💸 Movimentações do mês
           </div>
+          {linhas.length === 0 ? (
+            <div className="ios-card" style={{ padding: '40px 20px', textAlign: 'center' }}>
+              <div style={{ fontSize: 40, marginBottom: 8 }}>💸</div>
+              <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 4 }}>Nenhuma movimentação</div>
+              <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Nada recebido nem pago neste mês.</div>
+            </div>
+          ) : (
+            // Cada movimento num CARTÃO: borda verde (recebido) ou vermelha
+            // (pago), tipo + data no topo e o valor grande com sinal na cor.
+            <div>
+              {linhas.map((item, i) => {
+                const receita = item.tipo === 'receita'
+                const cor = receita ? '#34C759' : '#FF3B30'
+                return (
+                  <div key={i} className="ios-card" style={{
+                    padding: 14, paddingLeft: 16, marginBottom: 10,
+                    borderLeft: `4px solid ${cor}`,
+                    display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap',
+                  }}>
+                    <div style={{ flex: 1, minWidth: 180 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 4 }}>
+                        <span className={`ios-badge ${receita ? 'ios-badge-green' : 'ios-badge-red'}`}>{item.tipo}</span>
+                        <span style={{ fontSize: 12, color: 'var(--color-text-tertiary)' }}>{dataBr(item.data, '-')}</span>
+                      </div>
+                      <div style={{ fontSize: 14, color: 'var(--color-text-secondary)' }}>{item.descricao}</div>
+                    </div>
+                    <div style={{ fontSize: 16, fontWeight: 700, color: cor, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+                      {receita ? '+' : '−'}{fmt(item.valor)}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
         </>
       )}
     </div>
