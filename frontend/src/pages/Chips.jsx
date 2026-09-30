@@ -97,15 +97,18 @@ export default function Chips() {
     // novo, porque a tela pode ser contornada.
     {
       key: 'linha', label: 'Linha', soDigitos: true, maxLength: 13,
+      secao: 'Identificação', secaoIcone: '🔢',
       placeholder: '5511999998877',
       ajuda: 'Codigo do pais + DDD + numero, so digitos. Maximo 13.',
     },
     {
       key: 'iccid', label: 'ICCID', required: true, soDigitos: true, maxLength: 20,
+      secao: 'Identificação',
       ajuda: 'So digitos. Maximo 20.',
     },
     {
       key: 'operadora', label: 'Operadora', type: 'select', options: operadoras,
+      secao: 'Conexão', secaoIcone: '📡',
       criarOpcao: {
         rotulo: '+ Nao esta na lista? Criar operadora...',
         titulo: 'Nova operadora',
@@ -118,12 +121,33 @@ export default function Chips() {
         },
       },
     },
-    { key: 'multioperadora', label: 'Multioperadora', type: 'select', options: [
+    { key: 'multioperadora', label: 'Multioperadora', type: 'select', secao: 'Conexão', options: [
       { value: '0', label: 'Não' },
       { value: '1', label: 'Sim' },
     ]},
     {
+      key: 'apn', label: 'APN', type: 'select', options: apns,
+      secao: 'Conexão',
+      criarOpcao: {
+        rotulo: '+ Nao esta na lista? Criar APN...',
+        titulo: 'Nova APN',
+        // Dois campos porque o cadastro exige os dois: o apelido para achar na
+        // lista, e o endereco em si, que e o que vai para o rastreador.
+        ajuda: 'Entra no cadastro de APNs e ja fica escolhida aqui.',
+        campos: [
+          { key: 'nome', label: 'Apelido', required: true, placeholder: 'Ex: CHIPMAX' },
+          { key: 'apn', label: 'Endereco', required: true, placeholder: 'Ex: trackmax.br', caixa: 'baixa' },
+        ],
+        criar: async (dados) => {
+          await api.post('/apns', dados)
+          setApns(await buscarApns())
+          return dados.apn
+        },
+      },
+    },
+    {
       key: 'fornecedor', label: 'Fornecedor', type: 'select', options: fornecedores,
+      secao: 'Fornecimento', secaoIcone: '📦',
       criarOpcao: {
         rotulo: '+ Nao esta na lista? Criar fornecedor...',
         titulo: 'Novo fornecedor',
@@ -136,9 +160,10 @@ export default function Chips() {
         },
       },
     },
-    { key: 'valor', label: 'Valor', type: 'number' },
+    { key: 'valor', label: 'Valor', type: 'number', secao: 'Fornecimento' },
     {
       key: 'pacote_dados', label: 'Pacote de Dados', type: 'select', options: pacotes,
+      secao: 'Fornecimento',
       // O pacote sabe quanto custa, entao escolhe-lo preenche o Valor —
       // SO SE estiver vazio. Quem digitou um valor diferente do tabelado tinha
       // motivo (desconto, contrato antigo), e sobrescrever apagaria isso sem
@@ -160,25 +185,6 @@ export default function Chips() {
           await api.post('/pacotes-mb', dados)
           setPacotes(await buscarPacotes())
           return dados.nome
-        },
-      },
-    },
-    {
-      key: 'apn', label: 'APN', type: 'select', options: apns,
-      criarOpcao: {
-        rotulo: '+ Nao esta na lista? Criar APN...',
-        titulo: 'Nova APN',
-        // Dois campos porque o cadastro exige os dois: o apelido para achar na
-        // lista, e o endereco em si, que e o que vai para o rastreador.
-        ajuda: 'Entra no cadastro de APNs e ja fica escolhida aqui.',
-        campos: [
-          { key: 'nome', label: 'Apelido', required: true, placeholder: 'Ex: CHIPMAX' },
-          { key: 'apn', label: 'Endereco', required: true, placeholder: 'Ex: trackmax.br', caixa: 'baixa' },
-        ],
-        criar: async (dados) => {
-          await api.post('/apns', dados)
-          setApns(await buscarApns())
-          return dados.apn
         },
       },
     },
