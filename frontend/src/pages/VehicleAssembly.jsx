@@ -478,7 +478,8 @@ export default function VehicleAssembly() {
                 <div className="ios-loading"><div className="ios-spinner" /></div>
               ) : (
                 <form onSubmit={handleSave}>
-                  <div className="ios-list">
+                  <div className="ios-list-header" style={{ paddingLeft: 4 }}>🚗 Veículo</div>
+                  <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
                     {/* Veiculo */}
                     <div className="ios-form-row">
                       <label>Veiculo *</label>
@@ -501,7 +502,10 @@ export default function VehicleAssembly() {
                         </div>
                       )}
                     </div>
+                  </div>
 
+                  <div className="ios-list-header" style={{ marginTop: 12, paddingLeft: 4 }}>📟 Equipamento</div>
+                  <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
                     {/* Dispositivo */}
                     <div className="ios-form-row">
                       <label>Rastreador (Dispositivo) *</label>
@@ -539,7 +543,10 @@ export default function VehicleAssembly() {
                         ))}
                       </select>
                     </div>
+                  </div>
 
+                  <div className="ios-list-header" style={{ marginTop: 12, paddingLeft: 4 }}>📅 Instalação</div>
+                  <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
                     {/* Data instalacao */}
                     <div className="ios-form-row">
                       <label>Data Instalacao *</label>

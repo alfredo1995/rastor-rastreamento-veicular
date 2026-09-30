@@ -17,12 +17,34 @@ import { removeAccents } from '../utils/formatting'
 
 const soDigitos = (s) => String(s ?? '').replace(/\D/g, '')
 
-function Coluna({ titulo, itens, marcados, onMarcar, busca, setBusca, render, vazio }) {
+/** Chip de atributo colorido por tipo — mesma linguagem das listas de Chips e
+ *  Rastreadores (operadora roxo, modelo azul, fabricante roxo). */
+const CHIP_CORES = {
+  blue: { cor: 'var(--color-blue)', fundo: 'rgba(0,122,255,0.10)' },
+  purple: { cor: 'var(--color-purple)', fundo: 'rgba(175,82,222,0.12)' },
+  green: { cor: 'var(--color-green)', fundo: 'rgba(52,199,89,0.14)' },
+}
+function Chip({ cor = 'blue', children }) {
+  const c = CHIP_CORES[cor] || CHIP_CORES.blue
+  return (
+    <span style={{
+      display: 'inline-flex', alignItems: 'center', gap: 4,
+      padding: '2px 9px', borderRadius: 999, fontSize: 12, fontWeight: 600,
+      color: c.cor, background: c.fundo, whiteSpace: 'nowrap',
+    }}>{children}</span>
+  )
+}
+
+function Coluna({ icone, titulo, itens, marcados, onMarcar, busca, setBusca, render, vazio }) {
   return (
     <div style={{ flex: 1, minWidth: 260, display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-        <strong style={{ fontSize: 14 }}>{titulo}</strong>
-        <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
+      {/* Cabecalho de secao: icone + titulo, no mesmo formato das telas. */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0 2px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <span>{icone}</span>
+          <strong style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.4, color: 'var(--color-text-secondary)' }}>{titulo}</strong>
+        </div>
+        <span style={{ fontSize: 12, color: 'var(--color-text-tertiary)' }}>
           {marcados.length} de {itens.length}
         </span>
       </div>
@@ -34,30 +56,35 @@ function Coluna({ titulo, itens, marcados, onMarcar, busca, setBusca, render, va
         style={{ width: '100%' }}
       />
       <div style={{
-        border: '1px solid var(--color-border)', borderRadius: 10,
-        maxHeight: 'min(320px, 40vh)', overflowY: 'auto', background: 'var(--color-bg-elevated, transparent)',
+        border: '1px solid var(--color-separator)', borderRadius: 'var(--radius-md)',
+        maxHeight: 'min(320px, 40vh)', overflowY: 'auto', background: 'var(--color-surface-secondary)',
       }}>
         {itens.length === 0 ? (
           <div style={{ padding: 16, fontSize: 13, color: 'var(--color-text-secondary)' }}>{vazio}</div>
         ) : itens.map((item) => {
           const posicao = marcados.indexOf(item.id)
+          const marcado = posicao >= 0
           return (
             <label
               key={item.id}
               style={{
-                display: 'flex', alignItems: 'center', gap: 10, padding: '8px 12px',
-                borderBottom: '1px solid var(--color-border)', cursor: 'pointer',
+                display: 'flex', alignItems: 'flex-start', gap: 10, padding: '10px 12px',
+                borderBottom: '0.5px solid var(--color-separator)', cursor: 'pointer',
+                // Borda esquerda azul quando marcado: reforca o par escolhido.
+                borderLeft: marcado ? '3px solid var(--color-blue)' : '3px solid transparent',
+                background: marcado ? 'rgba(0,122,255,0.06)' : 'transparent',
               }}
             >
-              <input type="checkbox" checked={posicao >= 0} onChange={() => onMarcar(item.id)} />
+              <input type="checkbox" checked={marcado} onChange={() => onMarcar(item.id)} style={{ marginTop: 3, flexShrink: 0 }} />
+              {/* Numero da vez: a ordem de marcacao e o que define o par. */}
               <span style={{
-                width: 22, height: 22, borderRadius: 11, flexShrink: 0,
+                width: 22, height: 22, borderRadius: 11, flexShrink: 0, marginTop: 1,
                 display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
                 fontSize: 11, fontWeight: 700,
-                background: posicao >= 0 ? 'var(--color-blue)' : 'transparent',
-                color: posicao >= 0 ? '#fff' : 'transparent',
-              }}>{posicao >= 0 ? posicao + 1 : ''}</span>
-              <span style={{ fontSize: 13, lineHeight: 1.35 }}>{render(item)}</span>
+                background: marcado ? 'var(--color-blue)' : 'var(--color-surface-tertiary)',
+                color: marcado ? '#fff' : 'var(--color-text-tertiary)',
+              }}>{marcado ? posicao + 1 : ''}</span>
+              <span style={{ flex: 1, minWidth: 0 }}>{render(item)}</span>
             </label>
           )
         })}
@@ -154,7 +181,7 @@ export default function VincularChips({ aberto, onFechar, onPronto }) {
         }}
       >
         <div className="ios-modal-header">
-          <button className="ios-btn ios-btn-plain" onClick={onFechar} aria-label="Fechar">X</button>
+          <button className="ios-btn ios-btn-plain" onClick={onFechar} aria-label="Fechar">Fechar</button>
           <h2>Vincular chips a rastreadores</h2>
           <div style={{ width: 44 }} />
         </div>
@@ -177,6 +204,7 @@ export default function VincularChips({ aberto, onFechar, onPronto }) {
           ) : (
             <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
               <Coluna
+                icone="📱"
                 titulo="Chips sem rastreador"
                 itens={chips}
                 marcados={chipsMarcados}
@@ -186,13 +214,16 @@ export default function VincularChips({ aberto, onFechar, onPronto }) {
                 vazio="Nenhum chip livre."
                 render={(c) => (
                   <>
-                    <strong>{c.iccid || '(sem ICCID)'}</strong>
-                    {(c.linha || c.numero) && <> · {soDigitos(c.linha || c.numero)}</>}
-                    {c.operadora && <> · {c.operadora}</>}
+                    <div style={{ fontWeight: 600, fontSize: 14 }}>{c.iccid || '(sem ICCID)'}</div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 5 }}>
+                      {(c.linha || c.numero) && <Chip cor="blue">{soDigitos(c.linha || c.numero)}</Chip>}
+                      {c.operadora && <Chip cor="purple">📡 {c.operadora}</Chip>}
+                    </div>
                   </>
                 )}
               />
               <Coluna
+                icone="📟"
                 titulo="Rastreadores sem chip"
                 itens={rastreadores}
                 marcados={devicesMarcados}
@@ -202,9 +233,11 @@ export default function VincularChips({ aberto, onFechar, onPronto }) {
                 vazio="Nenhum rastreador livre."
                 render={(d) => (
                   <>
-                    <strong>{d.imei}</strong>
-                    {d.modelo && <> · {d.modelo}</>}
-                    {d.fabricante && <> · {d.fabricante}</>}
+                    <div style={{ fontWeight: 600, fontSize: 14 }}>{d.imei}</div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 5 }}>
+                      {d.modelo && <Chip cor="blue">📟 {d.modelo}</Chip>}
+                      {d.fabricante && <Chip cor="purple">🏭 {d.fabricante}</Chip>}
+                    </div>
                   </>
                 )}
               />
