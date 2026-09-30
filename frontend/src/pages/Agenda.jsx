@@ -42,7 +42,10 @@ function OsRow({ os, onAction }) {
   return (
     <div className="agenda-os-row" style={{
       display: 'grid', gridTemplateColumns: '60px 1fr auto auto', gap: 12, alignItems: 'center',
-      padding: '12px 14px', borderBottom: '1px solid var(--color-separator)',
+      padding: '12px 14px 12px 15px', borderBottom: '1px solid var(--color-separator)',
+      // Borda esquerda na cor do status: a situacao da OS se le de relance,
+      // sem precisar caçar a pastilha (padrao dos cartoes do painel).
+      borderLeft: `3px solid ${STATUS_COLOR[os.status] ?? '#5AC8FA'}`,
     }}>
       <div style={{ fontWeight: 700, fontSize: 18, color: '#007AFF', fontVariantNumeric: 'tabular-nums' }}>
         {os.hora_agendada || '--:--'}
@@ -268,8 +271,12 @@ export default function Agenda() {
         <WeekView data={weekData} onSelectDate={(d) => { setDate(d); setView('day') }} />
       ) : view === 'day' ? (
         Object.keys(itemsByInstaller).length === 0 ? (
-          <div style={{ ...card, textAlign: 'center', padding: 40 }}>
-            <div style={{ fontSize: 14, color: 'var(--color-text-secondary)' }}>Nenhuma OS agendada para {fmtDate(date)}</div>
+          <div style={{ ...card, textAlign: 'center', padding: '44px 20px' }}>
+            <div style={{ fontSize: 42, marginBottom: 10 }}>📅</div>
+            <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 4 }}>Nenhuma OS agendada</div>
+            <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
+              Nada marcado para {fmtDate(date)}. {ehTecnico ? 'Aproveite o dia livre.' : 'Escolha outra data ou agende uma ordem.'}
+            </div>
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -352,9 +359,14 @@ export default function Agenda() {
               <div style={{ marginBottom: 14, fontSize: 13, color: 'var(--color-text-secondary)' }}>
                 {editing.client_nome} · {editing.endereco || '-'}
               </div>
-              <div className="ios-list">
+              <div className="ios-list-header" style={{ paddingLeft: 4 }}>📅 Quando</div>
+              <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
                 <div className="ios-form-row"><label>Data</label><input type="date" value={editForm.data_agendada || ''} onChange={(e) => setEditForm({ ...editForm, data_agendada: e.target.value })} /></div>
                 <div className="ios-form-row"><label>Hora</label><input type="time" value={editForm.hora_agendada || ''} onChange={(e) => setEditForm({ ...editForm, hora_agendada: e.target.value })} /></div>
+              </div>
+
+              <div className="ios-list-header" style={{ marginTop: 12, paddingLeft: 4 }}>🔧 Atendimento</div>
+              <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
                 <div className="ios-form-row">
                   <label>Instalador</label>
                   <select value={editForm.installer_id || ''} onChange={(e) => setEditForm({ ...editForm, installer_id: e.target.value })}>
@@ -373,6 +385,10 @@ export default function Agenda() {
                     <option value="cancelada">Cancelada</option>
                   </select>
                 </div>
+              </div>
+
+              <div className="ios-list-header" style={{ marginTop: 12, paddingLeft: 4 }}>📝 Observações</div>
+              <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
                 <div className="ios-form-row"><label>Observações</label><textarea rows={3} value={editForm.observacoes || ''} onChange={(e) => setEditForm({ ...editForm, observacoes: e.target.value })} /></div>
               </div>
             </div>
