@@ -445,7 +445,8 @@ export default function Leads() {
                 </div>
               )}
 
-              <div className="ios-list">
+              <div className="ios-list-header" style={{ paddingLeft: 4 }}>👤 Contato</div>
+              <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
                 <div className="ios-form-row"><label>Nome *</label><input value={form.nome || ''} onChange={(e) => mudar('nome', e.target.value)} /></div>
                 <div className="ios-form-row"><label>CPF/CNPJ</label><input value={form.cpf_cnpj || ''} onChange={(e) => setForm({ ...form, cpf_cnpj: e.target.value })} /></div>
                 <div className="ios-form-row"><label>Telefone</label><input value={form.telefone || ''} onChange={(e) => setForm({ ...form, telefone: e.target.value })} /></div>
@@ -453,11 +454,19 @@ export default function Leads() {
                 <div className="ios-form-row"><label>Email</label><input type="email" value={form.email || ''} onChange={(e) => mudar('email', e.target.value)} /></div>
                 <div className="ios-form-row"><label>Cidade</label><input value={form.cidade || ''} onChange={(e) => mudar('cidade', e.target.value)} /></div>
                 <div className="ios-form-row"><label>UF</label><input maxLength={2} value={form.estado || ''} onChange={(e) => mudar('estado', e.target.value)} /></div>
+              </div>
+
+              <div className="ios-list-header" style={{ marginTop: 12, paddingLeft: 4 }}>🚗 Veículo e plano</div>
+              <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
                 <div className="ios-form-row"><label>Veículo Marca</label><input value={form.veiculo_marca || ''} onChange={(e) => mudar('veiculo_marca', e.target.value)} /></div>
                 <div className="ios-form-row"><label>Veículo Modelo</label><input value={form.veiculo_modelo || ''} onChange={(e) => mudar('veiculo_modelo', e.target.value)} /></div>
                 <div className="ios-form-row"><label>Quantidade</label><input type="number" min={1} value={form.veiculo_quantidade || 1} onChange={(e) => setForm({ ...form, veiculo_quantidade: e.target.value })} /></div>
                 <div className="ios-form-row"><label>Plano</label><input value={form.plano || ''} onChange={(e) => mudar('plano', e.target.value)} /></div>
                 <div className="ios-form-row"><label>Valor Estimado (R$)</label><input type="number" step="0.01" value={form.valor_estimado || 0} onChange={(e) => setForm({ ...form, valor_estimado: e.target.value })} /></div>
+              </div>
+
+              <div className="ios-list-header" style={{ marginTop: 12, paddingLeft: 4 }}>🎯 Origem e responsável</div>
+              <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
                 <div className="ios-form-row">
                   <label>Origem</label>
                   <select value={form.origem || 'site'} onChange={(e) => setForm({ ...form, origem: e.target.value })}>
@@ -494,6 +503,10 @@ export default function Leads() {
                     Parceiros de Equipe › Indicadores. Quando o lead vira ganho, a recompensa dele entra no fechamento.
                   </div>
                 </div>
+              </div>
+
+              <div className="ios-list-header" style={{ marginTop: 12, paddingLeft: 4 }}>📝 Acompanhamento</div>
+              <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
                 <div className="ios-form-row"><label>Próxima Ação</label><input type="datetime-local" value={form.proxima_acao || ''} onChange={(e) => setForm({ ...form, proxima_acao: e.target.value })} /></div>
                 <div className="ios-form-row"><label>Observação</label><textarea rows={3} value={form.observacao || ''} onChange={(e) => mudar('observacao', e.target.value)} /></div>
               </div>
