@@ -922,9 +922,12 @@ export default function Clients() {
                     </div>
                     <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginBottom: 2 }}>
                       {copiavel(item.cpf_cnpj, 'sem documento')}
-                      {local && <span> · {copiavel(local, '')}</span>}
                     </div>
+                    {/* Linha de contato/local com ÍCONE em cada dado — o 📍 no
+                        endereço (cidade/UF), como o 📱 do telefone e o ✉️ do
+                        e-mail. */}
                     <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', display: 'flex', gap: 14, flexWrap: 'wrap' }}>
+                      {local && <span>📍 {copiavel(local, '')}</span>}
                       {item.whatsapp && <span>📱 {copiavel(item.whatsapp, '')}</span>}
                       {item.email && <span>✉️ {copiavel(item.email, '')}</span>}
                     </div>
@@ -1002,9 +1005,11 @@ export default function Clients() {
               {modalMode === 'view' ? (() => {
                 const c = editing || {}
                 const cor = corDoStatus(c.status)
-                const linha = (label, valor, copiavel = false) => valor ? (
+                const linha = (label, valor, copiavel = false, icone = null) => valor ? (
                   <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, padding: '8px 0', borderBottom: '0.5px solid var(--color-separator)' }}>
-                    <span style={{ fontSize: 13, color: 'var(--color-text-secondary)', flexShrink: 0 }}>{label}</span>
+                    <span style={{ fontSize: 13, color: 'var(--color-text-secondary)', flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                      {icone && <span aria-hidden="true">{icone}</span>}{label}
+                    </span>
                     <span
                       style={{ fontSize: 14, fontWeight: 500, textAlign: 'right', cursor: copiavel ? 'pointer' : 'default', wordBreak: 'break-word' }}
                       title={copiavel ? 'Clique para copiar' : ''}
@@ -1053,21 +1058,21 @@ export default function Clients() {
                     </div>
 
                     {secao('Contato', [
-                      linha('WhatsApp', c.whatsapp, true),
-                      linha('Telefone fixo', c.telefone_fixo, true),
-                      linha('Telefone adicional', c.telefone, true),
-                      linha('E-mail', c.email, true),
-                      linha('Contato de emergência', c.contato_emergencia),
-                      linha('Tel. emergência', c.telefone_emergencia, true),
+                      linha('WhatsApp', c.whatsapp, true, '📱'),
+                      linha('Telefone fixo', c.telefone_fixo, true, '☎️'),
+                      linha('Telefone adicional', c.telefone, true, '📞'),
+                      linha('E-mail', c.email, true, '✉️'),
+                      linha('Contato de emergência', c.contato_emergencia, false, '🆘'),
+                      linha('Tel. emergência', c.telefone_emergencia, true, '🆘'),
                     ])}
 
                     {secao('Endereço', [
-                      linha('Logradouro', [c.endereco, c.numero_endereco].filter(Boolean).join(', ')),
+                      linha('Logradouro', [c.endereco, c.numero_endereco].filter(Boolean).join(', '), false, '📍'),
                       linha('Complemento', c.complemento),
-                      linha('Bairro', c.bairro),
-                      linha('Cidade / UF', [c.cidade, c.estado].filter(Boolean).join(' / '), true),
-                      linha('CEP', c.cep, true),
-                      linha('País', c.pais),
+                      linha('Bairro', c.bairro, false, '🏘️'),
+                      linha('Cidade / UF', [c.cidade, c.estado].filter(Boolean).join(' / '), true, '🌆'),
+                      linha('CEP', c.cep, true, '📮'),
+                      linha('País', c.pais, false, '🌎'),
                     ])}
 
                     {secao('Cobrança', [
