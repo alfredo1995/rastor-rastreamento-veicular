@@ -158,7 +158,7 @@ export default function Reajustes() {
               flexWrap: 'wrap', gap: 12, marginBottom: 12,
             }}>
               <h3 style={{ margin: 0 }}>
-                {aReajustar.length} placa(s) com aniversário vencido
+                📅 {aReajustar.length} placa(s) com aniversário vencido
               </h3>
               {aReajustar.length > 0 && (
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -187,9 +187,13 @@ export default function Reajustes() {
             )}
 
             {aReajustar.length === 0 ? (
-              <p style={{ color: 'var(--color-gray)', margin: 0 }}>
-                Nada a reajustar agora. Placas vencidas que não puderam entrar aparecem abaixo.
-              </p>
+              <div style={{ textAlign: 'center', padding: '24px 16px' }}>
+                <div style={{ fontSize: 40, marginBottom: 8 }}>✅</div>
+                <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 4 }}>Nada a reajustar agora</div>
+                <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
+                  Placas vencidas que não puderam entrar aparecem abaixo.
+                </div>
+              </div>
             ) : (
               <div style={{ overflowX: 'auto' }}>
                 <table className="ios-table">
@@ -317,7 +321,7 @@ export default function Reajustes() {
 
           {/* ── a série do índice ── */}
           <div className="ios-card">
-            <h3 style={{ marginTop: 0 }}>Série do IPCA</h3>
+            <h3 style={{ marginTop: 0 }}>📈 Série do IPCA</h3>
             <p style={{ color: 'var(--color-gray)', fontSize: 14, marginTop: 0 }}>
               A variação de cada mês, em pontos percentuais. Uma janela com mês faltando
               não reajusta — o sistema prefere não fazer a conta a fazê-la errada.
@@ -348,12 +352,22 @@ export default function Reajustes() {
                 Nenhum mês cadastrado ainda. Sem a série, nenhuma placa pode ser reajustada.
               </p>
             ) : (
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                {indices.map((i) => (
-                  <span key={i.id} className="ios-badge" style={{ fontVariantNumeric: 'tabular-nums' }}>
-                    {mesBr(i.competencia)} · {Number(i.variacao_pct).toFixed(2)}%
-                  </span>
-                ))}
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                {indices.map((i) => {
+                  const v = Number(i.variacao_pct)
+                  // Verde subiu, vermelho caiu (deflação), cinza zero — a série
+                  // se lê de relance, sem procurar o sinal no número.
+                  const cor = v > 0 ? '#34C759' : v < 0 ? '#FF3B30' : '#8E8E93'
+                  const fundo = v > 0 ? 'rgba(52,199,89,0.14)' : v < 0 ? 'rgba(255,59,48,0.12)' : 'var(--color-surface-tertiary)'
+                  return (
+                    <span key={i.id} style={{
+                      display: 'inline-flex', alignItems: 'center', gap: 4, padding: '3px 10px', borderRadius: 999,
+                      fontSize: 12, fontWeight: 600, fontVariantNumeric: 'tabular-nums', color: cor, background: fundo,
+                    }}>
+                      {mesBr(i.competencia)} · {v > 0 ? '↑' : v < 0 ? '↓' : ''}{v.toFixed(2)}%
+                    </span>
+                  )
+                })}
               </div>
             )}
           </div>
