@@ -758,26 +758,30 @@ export default function Vehicles() {
               {/* Placa + Consultar */}
               <div className="ios-list-header">🚗 Placa do Veículo</div>
               <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
-                <div className="ios-form-row" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                  <label style={{ minWidth: 50 }}>Placa</label>
-                  <input
-                    type="text"
-                    placeholder="ABC1D23"
-                    value={form.placa || ''}
-                    onChange={e => handleField('placa', up(e.target.value))}
-                    style={{ flex: 1, textTransform: 'uppercase', fontWeight: 600, fontSize: 16 }}
-                    maxLength={7}
-                    required
-                  />
-                  <button
-                    className="ios-btn ios-btn-primary ios-btn-sm"
-                    onClick={handleLookup}
-                    disabled={lookingUp || !form.placa}
-                    type="button"
-                    style={{ whiteSpace: 'nowrap' }}
-                  >
-                    {lookingUp ? 'Consultando...' : 'Consultar'}
-                  </button>
+                {/* Rótulo normal (empilha à esquerda no mobile, como as outras
+                    seções); input + Consultar num sub-container à direita. */}
+                <div className="ios-form-row">
+                  <label>Placa</label>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', flex: 1 }}>
+                    <input
+                      type="text"
+                      placeholder="ABC1D23"
+                      value={form.placa || ''}
+                      onChange={e => handleField('placa', up(e.target.value))}
+                      style={{ flex: 1, textTransform: 'uppercase', fontWeight: 600, fontSize: 16 }}
+                      maxLength={7}
+                      required
+                    />
+                    <button
+                      className="ios-btn ios-btn-primary ios-btn-sm"
+                      onClick={handleLookup}
+                      disabled={lookingUp || !form.placa}
+                      type="button"
+                      style={{ whiteSpace: 'nowrap' }}
+                    >
+                      {lookingUp ? 'Consultando...' : 'Consultar'}
+                    </button>
+                  </div>
                 </div>
               </div>
 
