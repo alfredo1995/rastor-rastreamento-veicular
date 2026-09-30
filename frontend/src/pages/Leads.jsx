@@ -48,38 +48,67 @@ const daysAgo = (d) => {
 
 const card = { background: 'var(--color-bg-elevated, #fff)', borderRadius: 12, border: '1px solid var(--color-separator)', padding: '14px 16px' }
 
+/** Cor e ícone da ORIGEM do lead — cada canal com sua identidade, como os
+ *  chips de informação das outras telas. */
+const ORIGEM_INFO = {
+  whatsapp:     { cor: '#25D366', icone: '💬' },
+  site:         { cor: '#007AFF', icone: '🌐' },
+  indicacao:    { cor: '#AF52DE', icone: '🤝' },
+  instagram:    { cor: '#E1306C', icone: '📷' },
+  google_ads:   { cor: '#FF9500', icone: '🔍' },
+  facebook_ads: { cor: '#1877F2', icone: '👍' },
+  telefone:     { cor: '#34C759', icone: '📞' },
+  outdoor:      { cor: '#30B0C7', icone: '📢' },
+  outros:       { cor: '#8E8E93', icone: '•' },
+}
+
+/** Chip de atributo colorido (cor + fundo explícitos). */
+function Chip({ cor, fundo, children }) {
+  return (
+    <span style={{
+      display: 'inline-flex', alignItems: 'center', gap: 4, padding: '2px 9px',
+      borderRadius: 999, fontSize: 11, fontWeight: 600, color: cor, background: fundo, whiteSpace: 'nowrap',
+    }}>{children}</span>
+  )
+}
+
 function LeadCard({ lead, onClick }) {
   const proxima = lead.proxima_acao ? new Date(lead.proxima_acao) : null
   const proximaAtrasada = proxima && proxima < new Date()
+  // Borda na cor do estágio; vira vermelha quando a próxima ação venceu —
+  // esse é o sinal que faz o vendedor voltar ao lead.
+  const corEstagio = ESTAGIOS.find((e) => e.key === lead.estagio)?.color || '#8E8E93'
+  const corBorda = proximaAtrasada ? '#FF3B30' : corEstagio
+  const og = ORIGEM_INFO[lead.origem] || ORIGEM_INFO.outros
   return (
     <div onClick={onClick} style={{
-      ...card, padding: 12, cursor: 'pointer', marginBottom: 8,
-      borderLeft: `3px solid ${proximaAtrasada ? '#FF3B30' : 'transparent'}`,
+      ...card, padding: '12px 12px 12px 13px', cursor: 'pointer', marginBottom: 8,
+      borderLeft: `3px solid ${corBorda}`,
     }}>
-      <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 4 }}>{lead.nome}</div>
-      <div style={{ fontSize: 11, color: 'var(--color-text-secondary)', display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-        <span>{lead.cidade || '-'}</span>
-        <span>{daysAgo(lead.created_at)}</span>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, marginBottom: lead.cidade ? 3 : 8 }}>
+        <span style={{ fontWeight: 700, fontSize: 14 }}>{lead.nome}</span>
+        <span style={{ fontSize: 11, color: 'var(--color-text-tertiary)', flexShrink: 0 }}>{daysAgo(lead.created_at)}</span>
       </div>
-      {Number(lead.valor_estimado) > 0 && (
-        <div style={{ fontSize: 13, fontWeight: 700, color: '#34C759', fontVariantNumeric: 'tabular-nums' }}>
-          {fmtBRL(lead.valor_estimado)}
-        </div>
+      {lead.cidade && (
+        <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginBottom: 8 }}>📍 {lead.cidade}</div>
       )}
-      {lead.veiculo_modelo && (
-        <div style={{ fontSize: 11, color: 'var(--color-text-secondary)', marginTop: 2 }}>
-          {[lead.veiculo_marca, lead.veiculo_modelo].filter(Boolean).join(' ')}
-          {lead.veiculo_quantidade > 1 ? ` x${lead.veiculo_quantidade}` : ''}
-        </div>
-      )}
-      {lead.origem && (
-        <div style={{ display: 'inline-block', marginTop: 6, padding: '1px 8px', borderRadius: 999, background: 'var(--color-bg-secondary, #f5f5f7)', fontSize: 10, fontWeight: 600, color: 'var(--color-text-secondary)' }}>
-          {lead.origem.replace(/_/g, ' ')}
-        </div>
-      )}
+      {/* Atributos como CHIPS: valor (verde), veículo (cinza), origem (cor do canal). */}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+        {Number(lead.valor_estimado) > 0 && (
+          <Chip cor="#34C759" fundo="rgba(52,199,89,0.14)">💳 {fmtBRL(lead.valor_estimado)}</Chip>
+        )}
+        {lead.veiculo_modelo && (
+          <Chip cor="var(--color-text-secondary)" fundo="var(--color-surface-tertiary)">
+            🚗 {[lead.veiculo_marca, lead.veiculo_modelo].filter(Boolean).join(' ')}{lead.veiculo_quantidade > 1 ? ` x${lead.veiculo_quantidade}` : ''}
+          </Chip>
+        )}
+        {lead.origem && (
+          <Chip cor={og.cor} fundo={`${og.cor}1A`}>{og.icone} {lead.origem.replace(/_/g, ' ')}</Chip>
+        )}
+      </div>
       {proxima && (
-        <div style={{ fontSize: 10, marginTop: 4, color: proximaAtrasada ? '#FF3B30' : 'var(--color-text-secondary)' }}>
-          {proximaAtrasada ? '⚠ atrasada' : '→'} {new Date(lead.proxima_acao).toLocaleDateString('pt-BR')}
+        <div style={{ fontSize: 11, marginTop: 8, fontWeight: proximaAtrasada ? 600 : 400, color: proximaAtrasada ? '#FF3B30' : 'var(--color-text-secondary)' }}>
+          {proximaAtrasada ? '⚠ Atrasada' : '📅 Próxima'} · {new Date(lead.proxima_acao).toLocaleDateString('pt-BR')}
         </div>
       )}
     </div>
