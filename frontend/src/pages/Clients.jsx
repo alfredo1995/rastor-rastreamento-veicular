@@ -788,11 +788,12 @@ export default function Clients() {
   }
 
   function renderSectionTitle(title) {
-    // Cabeçalho de seção com ícone e divisória, no lugar do texto cinza solto.
+    // Cabeçalho da seção ACIMA do contêiner (como no perfil Visualizar), para a
+    // delimitação de seção ficar visível e os boxes não colarem um no outro.
     return (
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '2px 2px 10px', marginBottom: 8, borderBottom: '0.5px solid var(--color-separator)' }}>
-        <span style={{ color: 'var(--color-blue)', display: 'flex' }}>{iconeDeSecao(title)}</span>
-        <span style={{ fontSize: 13, fontWeight: 700, letterSpacing: 0.4, textTransform: 'uppercase', color: 'var(--color-text-primary)' }}>{title}</span>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6, padding: '0 2px' }}>
+        <span style={{ color: 'var(--color-blue)', display: 'flex' }}>{iconeDeSecao(title, 15)}</span>
+        <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: 0.4, textTransform: 'uppercase', color: 'var(--color-text-secondary)' }}>{title}</span>
       </div>
     )
   }
@@ -1098,8 +1099,8 @@ export default function Clients() {
                 )
               })() : modalMode === 'ficticio' ? (
                 <form onSubmit={handleSave}>
-                  <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
-                    {renderSectionTitle('Cadastro Ficticio')}
+                  {renderSectionTitle('Cadastro Ficticio')}
+                    <div className="ios-list" style={{ background: 'var(--color-surface-secondary)', marginBottom: 18 }}>
                     {renderInput('nome', 'Nome / Razao Social', { required: true })}
                     {renderInput('email', 'Email', {
                       type: 'email',
@@ -1113,8 +1114,8 @@ export default function Clients() {
                 /* ── FULL FORM (Create / Edit / View) ── */
                 <form onSubmit={handleSave}>
                   {/* Identificacao */}
-                  <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
-                    {renderSectionTitle('Identificacao')}
+                  {renderSectionTitle('Identificacao')}
+                    <div className="ios-list" style={{ background: 'var(--color-surface-secondary)', marginBottom: 18 }}>
                     {renderInput('cpf_cnpj', 'CPF/CNPJ', {
                       placeholder: '000.000.000-00 ou 00.000.000/0001-00',
                       onChange: handleCpfCnpj,
@@ -1128,8 +1129,8 @@ export default function Clients() {
                   </div>
 
                   {/* Contato */}
-                  <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
-                    {renderSectionTitle('Contato')}
+                  {renderSectionTitle('Contato')}
+                    <div className="ios-list" style={{ background: 'var(--color-surface-secondary)', marginBottom: 18 }}>
                     {renderInput('whatsapp', 'WhatsApp', {
                       placeholder: '(00) 00000-0000',
                       onChange: v => handleField('whatsapp', formatPhone(v, 11)),
@@ -1145,8 +1146,8 @@ export default function Clients() {
                   </div>
 
                   {/* Emergencia */}
-                  <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
-                    {renderSectionTitle('Contato de Emergencia')}
+                  {renderSectionTitle('Contato de Emergencia')}
+                    <div className="ios-list" style={{ background: 'var(--color-surface-secondary)', marginBottom: 18 }}>
                     {renderInput('contato_emergencia', 'Nome do Contato', { placeholder: 'Nome do contato de emergencia' })}
                     {renderInput('telefone_emergencia', 'Telefone Emergencia', {
                       placeholder: '(00) 00000-0000',
@@ -1155,8 +1156,8 @@ export default function Clients() {
                   </div>
 
                   {/* Email */}
-                  <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
-                    {renderSectionTitle('Email')}
+                  {renderSectionTitle('Email')}
+                    <div className="ios-list" style={{ background: 'var(--color-surface-secondary)', marginBottom: 18 }}>
                     <div className="ios-form-row">
                       <label>Email Principal</label>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1 }}>
@@ -1189,8 +1190,8 @@ export default function Clients() {
                   </div>
 
                   {/* Endereco */}
-                  <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
-                    {renderSectionTitle('Endereco')}
+                  {renderSectionTitle('Endereco')}
+                    <div className="ios-list" style={{ background: 'var(--color-surface-secondary)', marginBottom: 18 }}>
                     {renderInput('cep', 'CEP', {
                       placeholder: '00000-000',
                       onChange: v => {
@@ -1209,8 +1210,8 @@ export default function Clients() {
                   </div>
 
                   {/* Financeiro */}
-                  <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
-                    {renderSectionTitle('Financeiro')}
+                  {renderSectionTitle('Financeiro')}
+                    <div className="ios-list" style={{ background: 'var(--color-surface-secondary)', marginBottom: 18 }}>
                     {renderSelect('forma_pagamento', 'Forma Pagamento', [
                       { value: 'boleto', label: 'Boleto' },
                       { value: 'pix', label: 'PIX' },
@@ -1237,8 +1238,9 @@ export default function Clients() {
 
                   {/* Status (somente editar) */}
                   {editing && modalMode === 'edit' && (
-                    <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
-                      {renderSectionTitle('Status')}
+                    <>
+                    {renderSectionTitle('Status')}
+                      <div className="ios-list" style={{ background: 'var(--color-surface-secondary)', marginBottom: 18 }}>
                       <div className="ios-form-row">
                         <label>Status</label>
                         <select
@@ -1266,6 +1268,7 @@ export default function Clients() {
                         </select>
                       </div>
                     </div>
+                    </>
                   )}
                 </form>
               )}
