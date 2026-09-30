@@ -1,7 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import MapaDispositivos from '../components/MapaDispositivos'
 import api from '../services/api'
-import TableScroller from '../components/TableScroller'
 import { ignicaoTexto, ignicaoClasse } from '../utils/formatting'
 
 const MAX_MAP_DEVICES = 10
@@ -212,6 +211,21 @@ function frescorDasPosicoes(positions, agora) {
     return { nivel: 'atraso', cor: 'var(--color-orange)', rotulo: 'Posições atrasando', minutos }
   }
   return { nivel: 'parado', cor: 'var(--color-red)', rotulo: 'Posições PARADAS', minutos }
+}
+
+/**
+ * Estado do veículo cruzando ignição e velocidade — a leitura que o operador
+ * faz de cabeça ("tá andando? tá parado? desligado?"). Usado no cartão da lista
+ * e no Detalhe, para os dois contarem a mesma história com a mesma cor.
+ */
+function estadoDoVeiculo(ign, vel) {
+  if (ign === 1 || ign === true) {
+    return (vel && vel > 0)
+      ? { txt: 'Em movimento', cor: 'var(--color-green)' }
+      : { txt: 'Ligado, parado', cor: 'var(--color-orange)' }
+  }
+  if (ign === 0 || ign === false) return { txt: 'Desligado', cor: 'var(--color-text-secondary)' }
+  return { txt: 'Sem info', cor: 'var(--color-text-secondary)' }
 }
 
 export default function Tracking() {
@@ -522,86 +536,94 @@ export default function Tracking() {
           </div>
         </div>
       ) : (
-        <div className="ios-card">
-          <TableScroller>
-          <table className="ios-table">
-            <thead>
-              <tr>
-                <th style={{ width: 40 }}></th>
-                <th>Placa</th>
-                <th>Veículo</th>
-                <th>Cliente</th>
-                <th>Latitude</th>
-                <th>Longitude</th>
-                <th>Velocidade</th>
-                <th>Ignição</th>
-                <th>Última posição</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map((p, i) => {
-                const sel = isSelected(p)
-                const canSelect = sel || selected.length < MAX_MAP_DEVICES
-                return (
-                  <tr
-                    key={i}
-                    style={{
-                      background: sel ? 'rgba(0,122,255,0.06)' : undefined,
-                      cursor: canSelect ? 'pointer' : 'not-allowed',
-                      opacity: !canSelect ? 0.5 : 1,
-                    }}
-                    onClick={() => canSelect && toggleSelect(p)}
-                  >
-                    <td style={{ textAlign: 'center' }}>
-                      <input
-                        type="checkbox"
-                        checked={sel}
-                        disabled={!canSelect}
-                        onChange={() => {}}
-                        style={{ width: 18, height: 18, cursor: 'pointer' }}
-                      />
-                    </td>
-                    <td style={{ fontWeight: 600, textTransform: 'uppercase' }}>{p.placa || '-'}</td>
-                    <td style={{ textTransform: 'uppercase' }}>{p.veiculo_modelo || '-'}</td>
-                    <td>{p.client_nome || '-'}</td>
-                    <td style={{ fontFamily: 'monospace', fontSize: 13 }}>{p.latitude ?? '-'}</td>
-                    <td style={{ fontFamily: 'monospace', fontSize: 13 }}>{p.longitude ?? '-'}</td>
-                    <td>{p.velocidade ?? '-'} km/h</td>
-                    <td>
-                      <span className={`ios-badge ${ignicaoClasse(p.ignicao)}`}>
-                        {ignicaoTexto(p.ignicao)}
-                      </span>
-                    </td>
-                    {/* `data_hora` e a hora do APARELHO — quando o veiculo
-                        esteve ali. A coluna mostrava `updated_at`, a hora em
-                        que a sincronizacao gravou, e por isso TODAS as linhas
-                        exibiam o mesmo horario: parecia que a frota inteira
-                        havia reportado no mesmo instante. Um veiculo parado ha
-                        dias precisa aparecer com data de dias atras; o frescor
-                        da sincronizacao vive no indicador do topo. */}
-                    <td style={{ fontSize: 13, color: 'var(--color-text-secondary)', whiteSpace: 'nowrap' }}>
-                      {p.data_hora ? new Date(p.data_hora).toLocaleString('pt-BR') : '-'}
-                    </td>
-                    {/* `stopPropagation`: o clique na LINHA seleciona para o
-                        mapa. Sem isto, ver o detalhe também marcaria o veículo
-                        — e o operador ficaria com seleção que não pediu. */}
-                    <td style={{ whiteSpace: 'nowrap' }} onClick={(e) => e.stopPropagation()}>
-                      <div style={{ display: 'flex', gap: 6 }}>
-                        <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={() => verDetalhe(p)}>
-                          Detalhe
-                        </button>
-                        <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={() => verEventos(p)}>
-                          Eventos
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-          </TableScroller>
+        // Grade de CARTÕES no lugar da tabela. A tabela mostrava latitude e
+        // longitude como colunas — dois números que ninguém lê — e no celular
+        // rolava de lado atrás delas. O cartão põe o que importa (placa,
+        // estado com cor, endereço, frescor) e reflui: 1 coluna no telefone,
+        // várias no desktop, sem rolagem horizontal.
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 12 }}>
+          {filtered.map((p, i) => {
+            const sel = isSelected(p)
+            const canSelect = sel || selected.length < MAX_MAP_DEVICES
+            const estado = estadoDoVeiculo(p.ignicao, p.velocidade)
+            const lat = Number(p.latitude)
+            const lng = Number(p.longitude)
+            const temCoords = Number.isFinite(lat) && Number.isFinite(lng) && !(lat === 0 && lng === 0)
+            const min = p.data_hora ? minutosDesde(new Date(p.data_hora).toISOString(), agora) : null
+            const chip = (texto, cor) => (
+              <span style={{
+                fontSize: 12, fontWeight: 600, padding: '3px 9px', borderRadius: 'var(--radius-full)',
+                color: cor || 'var(--color-text-secondary)',
+                background: FUNDO_DO_EVENTO[cor] || 'var(--color-surface-tertiary)',
+                whiteSpace: 'nowrap',
+              }}>{texto}</span>
+            )
+            return (
+              <div
+                key={i}
+                onClick={() => canSelect && toggleSelect(p)}
+                style={{
+                  background: 'var(--color-surface)', borderRadius: 'var(--radius-lg)',
+                  boxShadow: 'var(--shadow-card)', padding: 14,
+                  border: `1.5px solid ${sel ? 'var(--color-blue)' : 'transparent'}`,
+                  cursor: canSelect ? 'pointer' : 'not-allowed',
+                  opacity: canSelect ? 1 : 0.55,
+                  display: 'flex', flexDirection: 'column', gap: 10,
+                }}
+              >
+                {/* Linha 1: bolinha de estado + placa + seleção + frescor */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <span title={estado.txt} style={{ width: 10, height: 10, borderRadius: '50%', background: estado.cor, flexShrink: 0 }} />
+                  <span style={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.3 }}>{p.placa || 'Sem placa'}</span>
+                  <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <span style={{ fontSize: 12, color: 'var(--color-text-tertiary)', whiteSpace: 'nowrap' }}>
+                      {min != null ? textoDeIdade(min) : ''}
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={sel}
+                      disabled={!canSelect}
+                      onChange={() => {}}
+                      title="Selecionar para o mapa"
+                      style={{ width: 18, height: 18, cursor: 'pointer', flexShrink: 0 }}
+                    />
+                  </span>
+                </div>
+
+                {/* Linha 2: modelo · cliente */}
+                <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  <span style={{ textTransform: 'uppercase' }}>{p.veiculo_modelo || 'Modelo não informado'}</span>
+                  {p.client_nome && <span> · {p.client_nome}</span>}
+                </div>
+
+                {/* Linha 3: endereço (coordenadas viram apoio) */}
+                <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 13 }}>
+                  <span style={{ color: 'var(--color-blue)', flexShrink: 0, marginTop: 1 }}><IconeCerca /></span>
+                  <span style={{ minWidth: 0 }}>
+                    {p.endereco
+                      ? <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'block' }}>{p.endereco}</span>
+                      : <span style={{ fontFamily: 'monospace', fontSize: 12, color: 'var(--color-text-tertiary)' }}>
+                          {temCoords ? `${lat.toFixed(5)}, ${lng.toFixed(5)}` : 'sem localização'}
+                        </span>}
+                  </span>
+                </div>
+
+                {/* Linha 4: chips de estado */}
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  {chip(p.ignicao == null ? 'Ignição —' : (p.ignicao ? 'Ligada' : 'Desligada'), p.ignicao ? 'var(--color-green)' : 'var(--color-text-secondary)')}
+                  {chip(`${p.velocidade ?? 0} km/h`)}
+                  {chip(estado.txt, estado.cor)}
+                </div>
+
+                {/* Linha 5: ações. `stopPropagation` para o clique no botão não
+                    marcar o veículo para o mapa. */}
+                <div style={{ display: 'flex', gap: 8, marginTop: 2 }} onClick={(e) => e.stopPropagation()}>
+                  <button className="ios-btn ios-btn-secondary ios-btn-sm" style={{ flex: 1 }} onClick={() => verDetalhe(p)}>Detalhe</button>
+                  <button className="ios-btn ios-btn-secondary ios-btn-sm" style={{ flex: 1 }} onClick={() => verEventos(p)}>Eventos</button>
+                </div>
+              </div>
+            )
+          })}
         </div>
       )}
 
@@ -632,16 +654,7 @@ export default function Tracking() {
                 const temCoords = Number.isFinite(lat) && Number.isFinite(lng) && !(lat === 0 && lng === 0)
                 const ign = detalhe.ignicao
                 const vel = detalhe.velocidade
-                // Estado do veículo, cruzando ignição e velocidade — a leitura
-                // que o operador faz de cabeça ("tá andando? tá parado?").
-                let estado = { txt: 'Sem info', cor: 'var(--color-text-secondary)' }
-                if (ign === 1 || ign === true) {
-                  estado = (vel && vel > 0)
-                    ? { txt: 'Em movimento', cor: 'var(--color-green)' }
-                    : { txt: 'Ligado, parado', cor: 'var(--color-orange)' }
-                } else if (ign === 0 || ign === false) {
-                  estado = { txt: 'Desligado', cor: 'var(--color-text-secondary)' }
-                }
+                const estado = estadoDoVeiculo(ign, vel)
                 const min = detalhe.data_hora ? minutosDesde(new Date(detalhe.data_hora).toISOString(), agora) : null
                 const tile = (rotulo, valor, cor) => (
                   <div style={{ flex: 1, background: 'var(--color-surface-secondary)', borderRadius: 'var(--radius-md)', padding: '10px 12px', textAlign: 'center', minWidth: 0 }}>
