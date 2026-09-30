@@ -21,11 +21,11 @@ const columns = [
 ]
 
 const formFields = [
-  { key: 'nome', label: 'Nome', required: true },
-  { key: 'telefone', label: 'Telefone', mask: 'phone', maxDigits: 11, placeholder: '(00) 00000-0000' },
-  { key: 'cidade', label: 'Cidade' },
-  { key: 'valor_instalacao', label: 'Valor Instalação', type: 'number' },
-  { key: 'codigo', label: 'Código' },
+  { key: 'nome', label: 'Nome', required: true, secao: 'Dados', secaoIcone: '👤' },
+  { key: 'telefone', label: 'Telefone', mask: 'phone', maxDigits: 11, placeholder: '(00) 00000-0000', secao: 'Dados' },
+  { key: 'cidade', label: 'Cidade', secao: 'Dados' },
+  { key: 'valor_instalacao', label: 'Valor Instalação', type: 'number', secao: 'Trabalho', secaoIcone: '💳' },
+  { key: 'codigo', label: 'Código', secao: 'Trabalho' },
   // Sem o campo "Usuario do app" desde 26/09/2026: a conta com perfil
   // instalador, criada em Usuarios, ja nasce ligada a este cadastro (ou adota o
   // de mesmo nome). Ver `backend-node/src/modules/users/cadastro-de-campo.ts`.

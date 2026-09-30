@@ -11,11 +11,11 @@ const columns = [
 ]
 
 const formFields = [
-  { key: 'nome', label: 'Nome', required: true },
-  { key: 'email', label: 'Email', type: 'email', required: true },
-  { key: 'senha', label: 'Senha', type: 'password' },
-  { key: 'telefone', label: 'Telefone' },
-  { key: 'perfil', label: 'Perfil', type: 'select', required: true, options: [
+  { key: 'nome', label: 'Nome', required: true, secao: 'Dados', secaoIcone: '👤' },
+  { key: 'email', label: 'Email', type: 'email', required: true, secao: 'Dados' },
+  { key: 'telefone', label: 'Telefone', secao: 'Dados' },
+  { key: 'senha', label: 'Senha', type: 'password', secao: 'Acesso', secaoIcone: '🔑' },
+  { key: 'perfil', label: 'Perfil', type: 'select', required: true, secao: 'Acesso', options: [
     { value: 'admin', label: 'Administrador' },
     { value: 'financeiro', label: 'Financeiro' },
     { value: 'supervisor', label: 'Supervisor' },

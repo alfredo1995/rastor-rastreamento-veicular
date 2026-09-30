@@ -19,8 +19,8 @@ const columns = [
 ]
 
 const formFields = [
-  { key: 'descricao', label: 'Descricao', required: true },
-  { key: 'categoria', label: 'Categoria', type: 'select', required: true, options: [
+  { key: 'descricao', label: 'Descricao', required: true, secao: 'Despesa', secaoIcone: '📝' },
+  { key: 'categoria', label: 'Categoria', type: 'select', required: true, secao: 'Despesa', options: [
     { value: 'instalacao', label: 'Instalacao' },
     { value: 'comissao', label: 'Comissao' },
     { value: 'marketing', label: 'Marketing' },
@@ -29,10 +29,10 @@ const formFields = [
     { value: 'equipamento', label: 'Equipamento' },
     { value: 'outro', label: 'Outro' },
   ]},
-  { key: 'valor', label: 'Valor', type: 'number', required: true },
-  { key: 'vencimento', label: 'Vencimento', type: 'date', required: true },
-  { key: 'fornecedor', label: 'Fornecedor' },
-  { key: 'observacao', label: 'Observacao' },
+  { key: 'valor', label: 'Valor', type: 'number', required: true, secao: 'Valores', secaoIcone: '💳' },
+  { key: 'vencimento', label: 'Vencimento', type: 'date', required: true, secao: 'Valores' },
+  { key: 'fornecedor', label: 'Fornecedor', secao: 'Complemento', secaoIcone: '📦' },
+  { key: 'observacao', label: 'Observacao', type: 'textarea', secao: 'Complemento' },
 ]
 
 const acoes = [

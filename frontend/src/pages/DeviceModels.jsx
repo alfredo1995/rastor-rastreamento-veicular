@@ -31,29 +31,29 @@ const FILTROS_DE_VALOR = [
 ]
 
 const formFields = [
-  { key: 'nome', label: 'Modelo', required: true, placeholder: 'Ex: TAGMAX V1' },
-  { key: 'fabricante', label: 'Fabricante', placeholder: 'Ex: TrackMax' },
-  { key: 'modelo', label: 'Variante / Modelo', placeholder: 'Ex: V1 BLE' },
+  { key: 'nome', label: 'Modelo', required: true, placeholder: 'Ex: TAGMAX V1', secao: 'Modelo', secaoIcone: '📟' },
+  { key: 'fabricante', label: 'Fabricante', placeholder: 'Ex: TrackMax', secao: 'Modelo' },
+  { key: 'modelo', label: 'Variante / Modelo', placeholder: 'Ex: V1 BLE', secao: 'Modelo' },
   // Minusculo como o resto do painel trata protocolo: ele vem da PLATAFORMA
   // nessa forma (suntech, queclink, gt06), e o cadastro rapido de modelo
   // dentro de Rastreadores ja declara 'baixa'. Sem isto, o mesmo protocolo
   // aparece duas vezes na lista de filtros — `gt06` e `GT06` — e escolher um
   // esconde os aparelhos do outro.
-  { key: 'protocolo', label: 'Protocolo', lowercase: true, placeholder: 'Ex: suntech' },
-  { key: 'tipo', label: 'Tipo', type: 'select', options: [
+  { key: 'protocolo', label: 'Protocolo', lowercase: true, placeholder: 'Ex: suntech', secao: 'Técnico', secaoIcone: '🔧' },
+  { key: 'tipo', label: 'Tipo', type: 'select', secao: 'Técnico', options: [
     { value: 'veiculo', label: 'Veiculo' },
     { value: 'pessoal', label: 'Pessoal / TAG' },
     { value: 'carga', label: 'Carga' },
   ]},
-  { key: 'com_bateria', label: 'Com Bateria', type: 'select', options: [
+  { key: 'com_bateria', label: 'Com Bateria', type: 'select', secao: 'Técnico', options: [
     { value: '1', label: 'Sim' },
     { value: '0', label: 'Não (cabeada)' },
   ]},
-  { key: 'vida_util_anos', label: 'Vida útil (anos)', type: 'number', step: '1', placeholder: 'Ex: 3' },
-  { key: 'alimentacao', label: 'Alimentação', placeholder: 'Ex: Pilha CR2477 (900-1000 mAh)' },
-  { key: 'caracteristicas', label: 'Características (CSV)', placeholder: 'Ex: BLE,IP67,Magnético' },
-  { key: 'portas', label: 'Portas / Variante', placeholder: 'Ex: V1, 2410' },
-  { key: 'observacao', label: 'Descrição', type: 'textarea' },
+  { key: 'vida_util_anos', label: 'Vida útil (anos)', type: 'number', step: '1', placeholder: 'Ex: 3', secao: 'Técnico' },
+  { key: 'alimentacao', label: 'Alimentação', placeholder: 'Ex: Pilha CR2477 (900-1000 mAh)', secao: 'Técnico' },
+  { key: 'caracteristicas', label: 'Características (CSV)', placeholder: 'Ex: BLE,IP67,Magnético', secao: 'Características', secaoIcone: '🏷️' },
+  { key: 'portas', label: 'Portas / Variante', placeholder: 'Ex: V1, 2410', secao: 'Características' },
+  { key: 'observacao', label: 'Descrição', type: 'textarea', secao: 'Descrição', secaoIcone: '📝' },
 ]
 
 /**

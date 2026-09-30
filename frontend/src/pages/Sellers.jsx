@@ -18,11 +18,11 @@ const columns = [
 ]
 
 const formFields = [
-  { key: 'nome', label: 'Nome', required: true },
-  { key: 'telefone', label: 'Telefone', mask: 'phone', maxDigits: 11, placeholder: '(00) 00000-0000' },
-  { key: 'cidade', label: 'Cidade' },
-  { key: 'comissao', label: 'Comissão (%)', type: 'number' },
-  { key: 'meta_mensal', label: 'Meta Mensal', type: 'number' },
+  { key: 'nome', label: 'Nome', required: true, secao: 'Dados', secaoIcone: '👤' },
+  { key: 'telefone', label: 'Telefone', mask: 'phone', maxDigits: 11, placeholder: '(00) 00000-0000', secao: 'Dados' },
+  { key: 'cidade', label: 'Cidade', secao: 'Dados' },
+  { key: 'comissao', label: 'Comissão (%)', type: 'number', secao: 'Comissão', secaoIcone: '💳' },
+  { key: 'meta_mensal', label: 'Meta Mensal', type: 'number', secao: 'Comissão' },
   /*
     "VENDEDOR" SIGNIFICA DUAS COISAS NO SISTEMA, E NADA DIZIA ISSO.
 

@@ -57,13 +57,14 @@ const formFields = [
    */
   {
     key: 'client_id', label: 'Cliente', type: 'busca', required: true,
+    secao: 'Cliente', secaoIcone: '👤',
     endpoint: '/clients', optionLabel: 'nome', optionDetail: 'cpf_cnpj',
     placeholder: 'Digite o nome ou o CPF/CNPJ',
     vazio: 'Nenhum cliente cadastrado nesta empresa',
   },
-  { key: 'valor', label: 'Valor', type: 'number', required: true },
-  { key: 'vencimento', label: 'Vencimento', type: 'date', required: true },
-  { key: 'provider', label: 'Provider' },
+  { key: 'valor', label: 'Valor', type: 'number', required: true, secao: 'Cobrança', secaoIcone: '💳' },
+  { key: 'vencimento', label: 'Vencimento', type: 'date', required: true, secao: 'Cobrança' },
+  { key: 'provider', label: 'Provider', secao: 'Cobrança' },
 ]
 
 const moeda = (v) =>
