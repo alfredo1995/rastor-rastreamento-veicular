@@ -880,23 +880,28 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
                         status; sem ela, borda neutra só para dar a moldura. */}
                     <div className="ios-card" style={{ padding: 14, paddingLeft: colStatus ? 16 : 14, display: 'flex', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap', borderLeft: colStatus ? `4px solid ${corDeStatus(item.status)}` : undefined }}>
                       <div style={{ flex: 1, minWidth: 200 }}>
-                        {/* Título (1ª coluna) + badge de status */}
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: colsSecundarias.length ? 6 : 0 }}>
+                        {/* Título (1ª coluna). O badge de status aparece AQUI no
+                            desktop (`badge-no-titulo`); no celular ele some daqui
+                            e reaparece na linha dos chips abaixo — no celular a
+                            linha do título é estreita e o badge quebrava sozinho,
+                            parecendo solto. */}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: (colStatus || colsSecundarias.length) ? 6 : 0 }}>
                           <span
                             style={{ fontWeight: 600, fontSize: 15, cursor: tituloCopia ? 'pointer' : 'default' }}
                             title={tituloCopia ? 'Clique para copiar' : undefined}
                             onClick={tituloCopia ? () => copyToClipboard(tituloCopia, setToastMsg) : undefined}
                           >{renderCellValue(item, colTitulo)}</span>
-                          {colStatus && getStatusBadge(item.status)}
+                          {colStatus && <span className="badge-no-titulo">{getStatusBadge(item.status)}</span>}
                         </div>
-                        {/* Atributos que a tela marcou como CHIP: uma faixa
-                            propria, coladinha (gap 6), cada um colorido pelo
-                            tipo de informacao. Fica antes dos campos de texto. */}
+                        {/* Linha de atributos: no celular começa com o badge de
+                            status (`badge-nos-atributos`, escondido no desktop),
+                            depois os CHIPS coloridos por tipo de informação. */}
                         {(() => {
                           const chips = colsSecundarias.filter(col => col.chip && temValor(item, col))
-                          if (!chips.length) return null
+                          if (!colStatus && !chips.length) return null
                           return (
-                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 6 }}>
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', marginBottom: 6 }}>
+                              {colStatus && <span className="badge-nos-atributos">{getStatusBadge(item.status)}</span>}
                               {chips.map(col => {
                                 const c = CHIP_CORES[col.chip] || CHIP_CORES.blue
                                 const copia = getCellText(item, col)

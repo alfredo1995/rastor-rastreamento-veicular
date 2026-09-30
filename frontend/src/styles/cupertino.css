@@ -2560,6 +2560,12 @@ body.tem-atalho-rolagem .app-content {
   .ios-cell-sub { text-align: right; }
 }
 
+/* Badge de status do cartao (CrudPage): no DESKTOP fica na linha do titulo;
+   no CELULAR desce para a linha dos chips, junto de J16/TRACKMAX/4G (ver a
+   media query de 768px). Dois lugares no JSX, um escondido em cada largura. */
+.badge-no-titulo { display: inline-flex; }
+.badge-nos-atributos { display: none; }
+
 @media (max-width: 768px) {
   .sidebar-overlay {
     display: block;
@@ -2653,6 +2659,12 @@ body.tem-atalho-rolagem .app-content {
      (pedido do dono 30/09). So no mobile: no desktop as acoes seguem inline,
      a direita do cartao. */
   .acoes-cartao { flex-basis: 100%; justify-content: center; margin-top: 8px; }
+
+  /* No celular o badge de status sai da linha do titulo e acompanha os chips
+     na linha de baixo (pedido do dono 30/09): "INSTALADO" ao lado de "J16 4G",
+     "TRACKMAX", "4G". */
+  .badge-no-titulo { display: none; }
+  .badge-nos-atributos { display: inline-flex; }
 
   /* Grade de campos de formulario colapsa para 1 coluna no mobile */
   .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr !important; }
