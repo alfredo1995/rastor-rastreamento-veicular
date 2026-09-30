@@ -151,13 +151,17 @@ export default function EstadoDoVeiculo({ veiculo, onFechar }) {
                           {loc.velocidade_kmh != null && ` · ${loc.velocidade_kmh} km/h`}
                         </div>
                         {/* PONTO decimal na URL: a vírgula acima é formatação de
-                            tela, e no link quebraria o mapa. */}
-                        <a href={`https://maps.google.com/?q=${loc.latitude},${loc.longitude}`}
-                          target="_blank" rel="noreferrer"
-                          className="ios-btn ios-btn-secondary"
-                          style={{ display: 'inline-block', marginTop: 10, padding: '6px 12px', fontSize: 13 }}>
-                          📍 Abrir no mapa
-                        </a>
+                            tela, e no link quebraria o mapa. Centralizado:
+                            sozinho na linha, alinhado à esquerda parecia um
+                            resto de texto em vez de um botão. */}
+                        <div style={{ display: 'flex', justifyContent: 'center', marginTop: 10 }}>
+                          <a href={`https://maps.google.com/?q=${loc.latitude},${loc.longitude}`}
+                            target="_blank" rel="noreferrer"
+                            className="ios-btn ios-btn-secondary"
+                            style={{ padding: '6px 12px', fontSize: 13 }}>
+                            📍 Abrir no mapa
+                          </a>
+                        </div>
                       </div>
                     </>
                   )}
