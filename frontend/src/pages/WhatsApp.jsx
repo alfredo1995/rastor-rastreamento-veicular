@@ -31,6 +31,14 @@ const COR_DO_STATUS = {
   desistida: 'ios-badge-gray',
 }
 
+/** Cor (hex) da borda esquerda do cartão do histórico, por status. */
+const HEX_DO_STATUS = {
+  pendente: '#007AFF',
+  enviado: '#34C759', enviada: '#34C759',
+  erro: '#FF3B30', falha: '#FF3B30',
+  cancelado: '#8E8E93', desistida: '#8E8E93',
+}
+
 const quando = (d) => (d ? new Date(d).toLocaleString('pt-BR') : '—')
 
 export default function WhatsApp() {
@@ -159,7 +167,7 @@ export default function WhatsApp() {
       ) : (
         <>
           <section className="ios-card" style={{ padding: 20, marginBottom: 16 }}>
-            <h3 style={{ margin: '0 0 12px', fontSize: 15 }}>Status da conexão</h3>
+            <h3 style={{ margin: '0 0 12px', fontSize: 15 }}>🔌 Status da conexão</h3>
             {status ? (
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                 <span className={`ios-badge ${status.connected ? 'ios-badge-green' : 'ios-badge-red'}`}>
@@ -177,7 +185,7 @@ export default function WhatsApp() {
           </section>
 
           <section className="ios-card" style={{ padding: 20, marginBottom: 16 }}>
-            <h3 style={{ margin: '0 0 16px', fontSize: 15 }}>Enviar mensagem</h3>
+            <h3 style={{ margin: '0 0 16px', fontSize: 15 }}>✉️ Enviar mensagem</h3>
             <form onSubmit={enviar} style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
               <div style={{ flex: '0 1 200px' }}>
                 <label className="ios-input-label" style={{ display: 'block', marginBottom: 4 }}>Número</label>
@@ -211,54 +219,43 @@ export default function WhatsApp() {
           </section>
 
           <section className="ios-card" style={{ padding: 20 }}>
-            <h3 style={{ margin: '0 0 12px', fontSize: 15 }}>Histórico de envios</h3>
+            <h3 style={{ margin: '0 0 12px', fontSize: 15 }}>📜 Histórico de envios</h3>
             {historico.length === 0 ? (
-              <p style={{ color: 'var(--color-text-secondary)', margin: 0, fontSize: 14 }}>
-                Nada enviado ainda.
-              </p>
+              <div style={{ textAlign: 'center', padding: '28px 16px' }}>
+                <div style={{ fontSize: 40, marginBottom: 8 }}>💬</div>
+                <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 4 }}>Nada enviado ainda</div>
+                <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>As mensagens enviadas aparecem aqui.</div>
+              </div>
             ) : (
               <>
-                <div className="ios-table-wrapper">
-                  <div className="ios-table-scroller">
-                    <table className="ios-table">
-                      <thead>
-                        <tr>
-                          <th>Quando</th><th>Para</th><th>Mensagem</th>
-                          <th>Status</th><th>Enviada</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {historico.map((m) => (
-                          <tr key={m.id}>
-                            <td style={{ whiteSpace: 'nowrap' }}>{quando(m.created_at)}</td>
-                            <td>
-                              <div>{m.cliente_nome || '—'}</div>
-                              <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>{m.numero}</div>
-                            </td>
-                            <td style={{ maxWidth: 380 }}>
-                              <div style={{ fontSize: 13 }}>{m.texto}</div>
-                              {/* O motivo da falha fica JUNTO da linha que falhou.
-                                  Só o rótulo "erro" manda procurar no log. */}
-                              {m.erro && (
-                                <div style={{ fontSize: 12, color: 'var(--color-red)', marginTop: 4 }}>{m.erro}</div>
-                              )}
-                            </td>
-                            <td>
-                              <span className={`ios-badge ${COR_DO_STATUS[m.status] ?? 'ios-badge-gray'}`}>
-                                {m.status}
-                              </span>
-                              {Number(m.tentativas) > 0 && (
-                                <div style={{ fontSize: 11, color: 'var(--color-text-secondary)', marginTop: 2 }}>
-                                  {m.tentativas} tentativa{Number(m.tentativas) > 1 ? 's' : ''}
-                                </div>
-                              )}
-                            </td>
-                            <td style={{ whiteSpace: 'nowrap' }}>{quando(m.enviado_em)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                {/* Cada envio num CARTÃO: borda na cor do status, destinatário +
+                    badge no topo, texto e o motivo da falha abaixo. */}
+                <div>
+                  {historico.map((m) => (
+                    <div key={m.id} className="ios-card" style={{
+                      padding: 12, paddingLeft: 14, marginBottom: 10,
+                      borderLeft: `4px solid ${HEX_DO_STATUS[m.status] ?? '#8E8E93'}`,
+                    }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 4 }}>
+                        <span style={{ fontWeight: 600, fontSize: 14 }}>{m.cliente_nome || m.numero || '—'}</span>
+                        <span className={`ios-badge ${COR_DO_STATUS[m.status] ?? 'ios-badge-gray'}`}>{m.status}</span>
+                        <span style={{ fontSize: 11, color: 'var(--color-text-tertiary)', marginLeft: 'auto' }}>{quando(m.created_at)}</span>
+                      </div>
+                      {m.cliente_nome && m.numero && (
+                        <div style={{ fontSize: 12, color: 'var(--color-text-tertiary)', marginBottom: 4 }}>📱 {m.numero}</div>
+                      )}
+                      <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', lineHeight: 1.4 }}>{m.texto}</div>
+                      {/* O motivo da falha fica JUNTO do cartão que falhou.
+                          Só o rótulo "erro" manda procurar no log. */}
+                      {m.erro && (
+                        <div style={{ fontSize: 12, color: 'var(--color-red)', marginTop: 4 }}>{m.erro}</div>
+                      )}
+                      <div style={{ fontSize: 11, color: 'var(--color-text-tertiary)', marginTop: 6, display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                        {m.enviado_em && <span>Enviada {quando(m.enviado_em)}</span>}
+                        {Number(m.tentativas) > 0 && <span>{m.tentativas} tentativa{Number(m.tentativas) > 1 ? 's' : ''}</span>}
+                      </div>
+                    </div>
+                  ))}
                 </div>
 
                 {totalPaginas > 1 && (
