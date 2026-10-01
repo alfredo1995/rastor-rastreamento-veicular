@@ -11,6 +11,59 @@
 import { useState } from 'react'
 import { useAuth } from '../contexts/AuthContext'
 import TableScroller from '../components/TableScroller'
+import PageHeader from '../components/PageHeader'
+
+/**
+ * Cabecalho de secao, no padrao do painel: icone + titulo ACIMA da caixa.
+ *
+ * A tela tinha nove `<h3>` dentro de nove `ios-card`, todos do mesmo tamanho e
+ * sem icone: era uma pilha de caixas brancas iguais, e achar "Codigos HTTP" no
+ * meio dela exigia ler todas. E uma pagina de consulta — quem abre esta
+ * procurando UMA coisa.
+ */
+function SecaoD({ icone, titulo, descricao, children, acao }) {
+  return (
+    <>
+      <div className="ios-list-header" style={{
+        padding: '16px 2px 8px', display: 'flex', alignItems: 'flex-start',
+        gap: 8, flexWrap: 'wrap', justifyContent: 'space-between',
+      }}>
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, flex: '1 1 220px', minWidth: 0 }}>
+          <span style={{ fontSize: 16, lineHeight: 1.2 }} aria-hidden="true">{icone}</span>
+          <span style={{ minWidth: 0 }}>
+            {titulo}
+            {descricao && (
+              <span style={{
+                display: 'block', marginTop: 3, fontSize: 12, fontWeight: 400,
+                textTransform: 'none', letterSpacing: 0, lineHeight: 1.45,
+                color: 'var(--color-text-secondary)',
+              }}>{descricao}</span>
+            )}
+          </span>
+        </div>
+        {acao}
+      </div>
+      <div className="ios-card" style={{ padding: 18 }}>{children}</div>
+    </>
+  )
+}
+
+/** Chip colorido por tipo de informacao (padrao do painel). */
+function ChipD({ cor, fundo, icone, children, title, mono }) {
+  return (
+    <span title={title} style={{
+      display: 'inline-flex', alignItems: 'center', gap: 5,
+      padding: '3px 10px', borderRadius: 999,
+      fontSize: 12, fontWeight: 600, lineHeight: 1.4,
+      fontFamily: mono ? 'ui-monospace, SFMono-Regular, Menlo, monospace' : undefined,
+      color: cor ?? 'var(--color-text-secondary)',
+      background: fundo ?? 'var(--color-surface-tertiary)',
+    }}>
+      {icone && <span aria-hidden="true">{icone}</span>}
+      {children}
+    </span>
+  )
+}
 
 const endpoints = [
   {
@@ -406,76 +459,95 @@ export default function ApiDocs() {
 
   return (
     <div>
-      <h1 className="app-page-title">API Portal do Cliente</h1>
+      <PageHeader
+        title="API do Portal do Cliente"
+        icon="AP"
+        color="teal"
+        subtitle="Para quem vai ligar um aplicativo de rastreamento ao financeiro do RASTOR."
+      />
 
-      {/* Info card */}
-      <div className="ios-card" style={{ padding: 20, marginBottom: 20 }}>
-        <h3 style={{ margin: '0 0 8px', fontSize: 16 }}>Documentacao de Integracao</h3>
-        <p style={{ margin: 0, fontSize: 14, color: 'var(--color-text-secondary)', lineHeight: 1.6 }}>
-          API para aplicativos de rastreamento acessarem dados financeiros dos clientes:
-          faturas, cobrancas, links de pagamento, segunda via e historico de pagamentos.
-        </p>
-
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12, marginTop: 16 }}>
+      <SecaoD
+        icone="📘"
+        titulo="O que esta API faz"
+        descricao="Dá ao aplicativo acesso ao financeiro do cliente final: faturas, cobranças, link de pagamento, segunda via e histórico."
+      >
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12 }}>
           {[
-            { label: 'Base URL', value: `${baseUrl}/api` },
-            { label: 'Formato', value: 'REST JSON' },
-            { label: 'Autenticacao', value: 'Headers (Token + CPF/CNPJ)' },
-            { label: 'Endpoints', value: '6 rotas' },
+            { icone: '🌐', label: 'Base URL',      value: `${baseUrl}/api`, cor: '#007AFF' },
+            { icone: '📦', label: 'Formato',       value: 'REST · JSON',    cor: '#5856D6' },
+            { icone: '🔑', label: 'Autenticação',  value: 'Dois cabeçalhos HTTP', cor: '#FF9500' },
+            { icone: '🛣', label: 'Endpoints',     value: `${endpoints.length} rotas`, cor: '#34C759' },
           ].map(item => (
             <div key={item.label} style={{
-              padding: '10px 14px', borderRadius: 10,
-              background: 'var(--color-bg-secondary)',
+              padding: '12px 14px', borderRadius: 12,
+              background: 'var(--color-surface-tertiary)',
+              borderLeft: `4px solid ${item.cor}`,
             }}>
-              <div style={{ fontSize: 11, color: 'var(--color-text-tertiary)', textTransform: 'uppercase', fontWeight: 600 }}>{item.label}</div>
-              <div style={{ fontSize: 13, fontWeight: 500, marginTop: 2, wordBreak: 'break-all' }}>{item.value}</div>
+              <div style={{
+                fontSize: 11, color: 'var(--color-text-tertiary)',
+                textTransform: 'uppercase', fontWeight: 700, letterSpacing: 0.4,
+              }}>
+                <span aria-hidden="true" style={{ marginRight: 5 }}>{item.icone}</span>{item.label}
+              </div>
+              <div style={{ fontSize: 13, fontWeight: 600, marginTop: 4, wordBreak: 'break-all' }}>{item.value}</div>
             </div>
           ))}
         </div>
-      </div>
+      </SecaoD>
 
-      {/* Autenticacao */}
-      <div className="ios-card" style={{ padding: 20, marginBottom: 20 }}>
-        <h3 style={{ margin: '0 0 12px', fontSize: 16 }}>Autenticacao</h3>
-        <p style={{ fontSize: 14, color: 'var(--color-text-secondary)', margin: '0 0 12px' }}>
-          Todas as requisicoes exigem dois headers HTTP. Nao utiliza JWT ou login/senha.
-        </p>
-        <TableScroller>
-          <table className="ios-table" style={{ fontSize: 13 }}>
-            <thead>
-              <tr>
-                <th>Header</th>
-                <th>Tipo</th>
-                <th>Descricao</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td><code style={{ background: 'var(--color-bg-secondary)', padding: '2px 6px', borderRadius: 4 }}>X-Tenant-Token</code></td>
-                <td>string (64 chars)</td>
-                <td>Token unico da empresa, gerado no painel {isSuperAdmin ? '(Empresas > Editar > Portal do Cliente)' : 'pelo administrador'}</td>
-              </tr>
-              <tr>
-                <td><code style={{ background: 'var(--color-bg-secondary)', padding: '2px 6px', borderRadius: 4 }}>X-Client-Doc</code></td>
-                <td>string</td>
-                <td>CPF ou CNPJ do cliente (aceita com ou sem formatacao)</td>
-              </tr>
-            </tbody>
-          </table>
-        </TableScroller>
+      <SecaoD
+        icone="🔑"
+        titulo="Autenticação"
+        descricao="Dois cabeçalhos em toda requisição. Não há JWT, nem login e senha — o token identifica a EMPRESA e o documento identifica o cliente dentro dela."
+      >
+        {/* Eram DUAS linhas numa tabela de tres colunas, que no celular
+            rolava para o lado — e a coluna que explica o cabecalho e a
+            ultima. Dois cartoes cabem na tela. */}
+        <div style={{ display: 'grid', gap: 10 }}>
+          {[
+            {
+              nome: 'X-Tenant-Token', tipo: '64 caracteres', cor: '#FF9500', icone: '🏢',
+              oque: 'Identifica a EMPRESA',
+              desc: isSuperAdmin
+                ? 'Gerado no painel, em Empresas › editar › Portal do Cliente.'
+                : 'Peça ao administrador da plataforma.',
+            },
+            {
+              nome: 'X-Client-Doc', tipo: 'CPF ou CNPJ', cor: '#007AFF', icone: '👤',
+              oque: 'Identifica o CLIENTE dentro dela',
+              desc: 'Aceita com ou sem pontuação.',
+            },
+          ].map((h) => (
+            <div key={h.nome} style={{
+              padding: '12px 14px', borderRadius: 10,
+              background: 'var(--color-surface-tertiary)',
+              borderLeft: `4px solid ${h.cor}`,
+            }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+                <ChipD mono cor={h.cor} fundo={`${h.cor}1A`} icone={h.icone}>{h.nome}</ChipD>
+                <ChipD>{h.tipo}</ChipD>
+              </div>
+              <div style={{ fontSize: 13, marginTop: 7, fontWeight: 600 }}>{h.oque}</div>
+              <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginTop: 2, lineHeight: 1.5 }}>{h.desc}</div>
+            </div>
+          ))}
+        </div>
         <div style={{
           marginTop: 12, padding: '10px 14px', borderRadius: 8,
           background: 'rgba(0,122,255,0.06)', fontSize: 13, color: 'var(--color-text-secondary)',
         }}>
+          <strong>💡 </strong>
           {isSuperAdmin
-            ? 'O token e gerado em: Empresas > Editar Empresa > Portal do Cliente (API App Rastreamento) > Gerar Token'
-            : 'Solicite o token ao administrador da plataforma. Cada empresa possui um token unico.'}
+            ? 'O token sai em Empresas › editar a empresa › Portal do Cliente (API App Rastreamento) › Gerar token.'
+            : 'Peça o token ao administrador da plataforma. Cada empresa tem o seu, e ele vale só para ela.'}
         </div>
-      </div>
+      </SecaoD>
 
-      {/* Endpoints */}
-      <div className="ios-card" style={{ padding: 20, marginBottom: 20 }}>
-        <h3 style={{ margin: '0 0 16px', fontSize: 16 }}>Endpoints</h3>
+      <SecaoD
+        icone="🛣"
+        titulo="Endpoints"
+        descricao="Toque em qualquer linha para ver o que ela recebe e o que devolve, com exemplo pronto para copiar."
+      >
 
         <div style={{ display: 'grid', gap: 10 }}>
           {endpoints.map((ep, i) => (
@@ -513,16 +585,26 @@ export default function ApiDocs() {
                     <>
                       <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 6, textTransform: 'uppercase', color: 'var(--color-text-tertiary)' }}>Parametros</div>
                       <div style={{ marginBottom: 12 }}>
-                        <TableScroller>
-                        <table className="ios-table" style={{ fontSize: 12 }}>
-                          <thead><tr><th>Nome</th><th>Tipo</th><th>Descricao</th></tr></thead>
-                          <tbody>
-                            {ep.params.map(p => (
-                              <tr key={p.name}><td><code>{p.name}</code></td><td>{p.type}</td><td>{p.desc}</td></tr>
-                            ))}
-                          </tbody>
-                        </table>
-                        </TableScroller>
+                        {/* Tres colunas num espaco que ja esta DENTRO de um
+                            acordeao dentro de um cartao: no celular sobravam
+                            uns 300px, e a descricao — a unica coluna que
+                            ensina algo — ficava espremida. */}
+                        <div style={{ display: 'grid', gap: 8 }}>
+                          {ep.params.map(p => (
+                            <div key={p.name} style={{
+                              padding: '9px 12px', borderRadius: 9,
+                              background: 'var(--color-surface-tertiary)',
+                            }}>
+                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+                                <ChipD mono cor="#5856D6" fundo="rgba(88,86,214,0.12)">{p.name}</ChipD>
+                                <ChipD>{p.type}</ChipD>
+                              </div>
+                              <div style={{ fontSize: 12.5, color: 'var(--color-text-secondary)', marginTop: 5, lineHeight: 1.5 }}>
+                                {p.desc}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
                       </div>
                     </>
                   )}
@@ -572,73 +654,77 @@ export default function ApiDocs() {
             </div>
           ))}
         </div>
-      </div>
+      </SecaoD>
 
-      {/* Status e Metodos */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 20 }}>
-        <div className="ios-card" style={{ padding: 20 }}>
-          <h3 style={{ margin: '0 0 12px', fontSize: 16 }}>Status da Fatura</h3>
-          <div style={{ display: 'grid', gap: 8 }}>
-            {[
-              { status: 'pendente', color: '#FF9500', desc: 'Aguardando pagamento, dentro do prazo' },
-              { status: 'atrasado', color: '#FF3B30', desc: 'Vencida, pagamento em atraso' },
-              { status: 'pago', color: '#34C759', desc: 'Pagamento confirmado' },
-              { status: 'cancelado', color: '#8E8E93', desc: 'Fatura cancelada' },
-            ].map(s => (
-              <div key={s.status} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <span style={{
-                  width: 10, height: 10, borderRadius: '50%', background: s.color, flexShrink: 0,
-                }} />
-                <span style={{ fontSize: 13 }}><strong>{s.status}</strong> - {s.desc}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="ios-card" style={{ padding: 20 }}>
-          <h3 style={{ margin: '0 0 12px', fontSize: 16 }}>Metodos de Pagamento</h3>
-          <div style={{ display: 'grid', gap: 8 }}>
-            {[
-              { metodo: 'pix', desc: 'Pagamento via PIX' },
-              { metodo: 'boleto', desc: 'Boleto bancario' },
-              { metodo: 'cartao', desc: 'Cartao de credito/debito' },
-              { metodo: 'dinheiro', desc: 'Dinheiro (presencial)' },
-              { metodo: 'transferencia', desc: 'Transferencia bancaria' },
-            ].map(m => (
-              <div key={m.metodo} style={{ fontSize: 13 }}>
-                <code style={{ background: 'var(--color-bg-secondary)', padding: '2px 6px', borderRadius: 4 }}>{m.metodo}</code>
-                <span style={{ marginLeft: 8 }}>{m.desc}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* Codigos HTTP */}
-      <div className="ios-card" style={{ padding: 20, marginBottom: 20 }}>
-        <h3 style={{ margin: '0 0 12px', fontSize: 16 }}>Codigos HTTP</h3>
-        <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
-          {[
-            { code: 200, label: 'Sucesso', color: '#34C759' },
-            { code: 401, label: 'Nao autorizado', color: '#FF3B30' },
-            { code: 404, label: 'Nao encontrado', color: '#FF9500' },
-            { code: 422, label: 'Erro de validacao', color: '#FF9500' },
-            { code: 500, label: 'Erro interno', color: '#FF3B30' },
-          ].map(c => (
-            <div key={c.code} style={{
-              padding: '8px 14px', borderRadius: 8, background: 'var(--color-bg-secondary)',
-              display: 'flex', alignItems: 'center', gap: 8,
-            }}>
-              <span style={{ fontWeight: 700, color: c.color, fontSize: 14 }}>{c.code}</span>
-              <span style={{ fontSize: 13 }}>{c.label}</span>
+      {/* `1fr 1fr` fixo: num celular de 360px cada coluna ficava com 160px e
+          "Aguardando pagamento, dentro do prazo" virava cinco linhas. */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(270px, 1fr))', gap: 16 }}>
+        <div>
+          <SecaoD icone="🧾" titulo="Status da fatura" descricao="O que vem no campo `status`.">
+            <div style={{ display: 'grid', gap: 10 }}>
+              {[
+                { status: 'pendente',  cor: '#FF9500', icone: '⏳', desc: 'Aguardando pagamento, dentro do prazo' },
+                { status: 'atrasado',  cor: '#FF3B30', icone: '⚠️', desc: 'Vencida, pagamento em atraso' },
+                { status: 'pago',      cor: '#34C759', icone: '✅', desc: 'Pagamento confirmado' },
+                { status: 'cancelado', cor: '#8E8E93', icone: '🚫', desc: 'Fatura cancelada' },
+              ].map(s => (
+                <div key={s.status} style={{
+                  display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap',
+                  paddingLeft: 10, borderLeft: `3px solid ${s.cor}`,
+                }}>
+                  <ChipD mono cor={s.cor} fundo={`${s.cor}1A`} icone={s.icone}>{s.status}</ChipD>
+                  <span style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>{s.desc}</span>
+                </div>
+              ))}
             </div>
+          </SecaoD>
+        </div>
+
+        <div>
+          <SecaoD icone="💳" titulo="Meios de pagamento" descricao="O que vem no campo `metodo`.">
+            <div style={{ display: 'grid', gap: 10 }}>
+              {[
+                { metodo: 'pix',           icone: '⚡', desc: 'PIX' },
+                { metodo: 'boleto',        icone: '🧾', desc: 'Boleto bancário' },
+                { metodo: 'cartao',        icone: '💳', desc: 'Cartão de crédito ou débito' },
+                { metodo: 'dinheiro',      icone: '💵', desc: 'Dinheiro, presencial' },
+                { metodo: 'transferencia', icone: '🏦', desc: 'Transferência bancária' },
+              ].map(m => (
+                <div key={m.metodo} style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
+                  <ChipD mono icone={m.icone}>{m.metodo}</ChipD>
+                  <span style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>{m.desc}</span>
+                </div>
+              ))}
+            </div>
+          </SecaoD>
+        </div>
+      </div>
+
+      <SecaoD
+        icone="🚦"
+        titulo="Códigos HTTP"
+        descricao="O corpo sempre traz `success` e `message` — inclusive no erro."
+      >
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          {[
+            { code: 200, label: 'Sucesso',            cor: '#34C759', icone: '✅' },
+            { code: 401, label: 'Não autorizado',     cor: '#FF3B30', icone: '🔒' },
+            { code: 404, label: 'Não encontrado',     cor: '#FF9500', icone: '🔍' },
+            { code: 422, label: 'Erro de validação',  cor: '#FF9500', icone: '⚠️' },
+            { code: 500, label: 'Erro interno',       cor: '#FF3B30', icone: '💥' },
+          ].map(c => (
+            <ChipD key={c.code} cor={c.cor} fundo={`${c.cor}1A`} icone={c.icone}>
+              <strong style={{ marginRight: 3 }}>{c.code}</strong> {c.label}
+            </ChipD>
           ))}
         </div>
-      </div>
+      </SecaoD>
 
-      {/* Exemplos de Codigo */}
-      <div className="ios-card" style={{ padding: 20, marginBottom: 20 }}>
-        <h3 style={{ margin: '0 0 16px', fontSize: 16 }}>Exemplos de Integracao</h3>
+      <SecaoD
+        icone="💻"
+        titulo="Exemplos de integração"
+        descricao="Prontos para copiar, já com a URL desta instalação."
+      >
 
         <div style={{ display: 'flex', gap: 6, marginBottom: 16, flexWrap: 'wrap' }}>
           {Object.entries(codeExamples).map(([key, ex]) => (
@@ -671,11 +757,13 @@ export default function ApiDocs() {
             {codeExamples[activeTab].code.replace(/\{BASE\}/g, baseUrl).replace(/\{TOKEN\}/g, 'SEU_TOKEN_AQUI')}
           </pre>
         </div>
-      </div>
+      </SecaoD>
 
-      {/* Fluxo recomendado */}
-      <div className="ios-card" style={{ padding: 20, marginBottom: 20 }}>
-        <h3 style={{ margin: '0 0 16px', fontSize: 16 }}>Fluxo Recomendado no App</h3>
+      <SecaoD
+        icone="🧭"
+        titulo="Fluxo recomendado no app"
+        descricao="A ordem que funciona: autentica uma vez, depois lê o que precisa."
+      >
         <div style={{ display: 'grid', gap: 8 }}>
           {[
             { step: 1, title: 'Tela de Login', desc: 'Cliente informa CPF/CNPJ (salvar no app)', endpoint: '' },
@@ -686,9 +774,13 @@ export default function ApiDocs() {
             { step: 6, title: 'Historico', desc: 'Lista: valor, metodo, data, status', endpoint: 'GET /portal/payments' },
             { step: 7, title: 'Minha Assinatura', desc: 'Plano, valor, periodo, proximo vencimento', endpoint: 'GET /portal/subscription' },
           ].map(s => (
+            /* O `whiteSpace: nowrap` do endereco com `display: flex` sem
+               quebra empurrava o passo inteiro para fora da tela num celular:
+               "GET /portal/invoices/{id}/segunda-via" tem 38 caracteres. */
             <div key={s.step} style={{
-              padding: '10px 16px', borderRadius: 8, background: 'var(--color-bg-secondary)',
-              display: 'flex', alignItems: 'center', gap: 14,
+              padding: '12px 14px', borderRadius: 10, background: 'var(--color-surface-tertiary)',
+              display: 'flex', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap',
+              borderLeft: '4px solid var(--color-blue)',
             }}>
               <span style={{
                 width: 28, height: 28, borderRadius: '50%', flexShrink: 0,
@@ -696,30 +788,41 @@ export default function ApiDocs() {
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
                 fontSize: 13, fontWeight: 700,
               }}>{s.step}</span>
-              <div style={{ flex: 1 }}>
+              <div style={{ flex: '1 1 180px', minWidth: 0 }}>
                 <div style={{ fontWeight: 600, fontSize: 14 }}>{s.title}</div>
-                <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>{s.desc}</div>
+                <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginTop: 2, lineHeight: 1.45 }}>{s.desc}</div>
+                {s.endpoint && (
+                  <div style={{ marginTop: 7 }}>
+                    <ChipD mono cor="#5856D6" fundo="rgba(88,86,214,0.12)">{s.endpoint}</ChipD>
+                  </div>
+                )}
               </div>
-              {s.endpoint && (
-                <code style={{ fontSize: 11, color: 'var(--color-text-tertiary)', whiteSpace: 'nowrap' }}>{s.endpoint}</code>
-              )}
             </div>
           ))}
         </div>
-      </div>
+      </SecaoD>
 
-      {/* Seguranca */}
-      <div className="ios-card" style={{ padding: 20 }}>
-        <h3 style={{ margin: '0 0 12px', fontSize: 16 }}>Seguranca e Boas Praticas</h3>
-        <div style={{ display: 'grid', gap: 8, fontSize: 13, color: 'var(--color-text-secondary)', lineHeight: 1.6 }}>
-          <div>O <strong>X-Tenant-Token</strong> e unico por empresa. Mantenha em seguranca (nao expor no codigo publico).</div>
-          <div>Solicite o CPF/CNPJ uma vez e salve localmente (SharedPreferences / AsyncStorage / Keychain).</div>
-          <div>A API retorna apenas dados do cliente autenticado. Nao e possivel acessar dados de outros clientes.</div>
-          <div>Campos sensiveis (provider_id, notification_id) sao removidos automaticamente das respostas.</div>
-          <div>Use sempre HTTPS. O servidor ja possui certificado SSL configurado.</div>
-          <div>Recomendamos cachear <code>/portal/auth</code> por 5 min e nao fazer polling menor que 30s.</div>
+      <SecaoD
+        icone="🛡"
+        titulo="Segurança e boas práticas"
+        descricao="O token vale por uma empresa inteira: quem o tiver vê o financeiro de todos os clientes dela."
+      >
+        <div style={{ display: 'grid', gap: 10 }}>
+          {[
+            { icone: '🔑', texto: <>O <strong>X-Tenant-Token</strong> é único por empresa. Guarde em segurança — nunca dentro do código publicado do aplicativo.</> },
+            { icone: '📱', texto: <>Peça o CPF/CNPJ uma vez e guarde no aparelho (SharedPreferences, AsyncStorage ou Keychain).</> },
+            { icone: '🔒', texto: <>A API devolve apenas o que é do cliente autenticado. Não há como alcançar dados de outro cliente.</> },
+            { icone: '🧹', texto: <>Campos internos (<code>provider_id</code>, <code>notification_id</code>) saem removidos das respostas.</> },
+            { icone: '🌐', texto: <>Sempre HTTPS. O servidor já tem certificado configurado.</> },
+            { icone: '⏱️', texto: <>Guarde o <code>/portal/auth</code> por uns 5 minutos, e não consulte em intervalo menor que 30 segundos.</> },
+          ].map((item, i) => (
+            <div key={i} style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
+              <span style={{ fontSize: 15, lineHeight: 1.5, flexShrink: 0 }} aria-hidden="true">{item.icone}</span>
+              <span style={{ fontSize: 13, color: 'var(--color-text-secondary)', lineHeight: 1.6 }}>{item.texto}</span>
+            </div>
+          ))}
         </div>
-      </div>
+      </SecaoD>
     </div>
   )
 }

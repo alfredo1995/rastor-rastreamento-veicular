@@ -101,8 +101,6 @@ const FORA_DO_PADRAO = new Set([
   'FaturaPublica.jsx',
   'NpsRespond.jsx',
   'ReferralLanding.jsx',
-  'AdminDashboard.jsx',   // só redireciona por perfil
-  'ApiDocs.jsx',          // documentação de API: é um documento, não uma tela de dados
 ])
 
 /**
@@ -110,10 +108,19 @@ const FORA_DO_PADRAO = new Set([
  * delas é cobrar um caso que não existe. Automações tem doze ações escritas no
  * código; Integrações, cinco cartões.
  */
+/*
+ * EXCECAO RETIRADA em 01/10/2026: `AdminDashboard.jsx` (o Painel Master) e
+ * `ApiDocs.jsx` (a API do Portal do Cliente) estavam nesta lista como "painel
+ * do dono" e "documento". O dono abriu as duas e pediu o padrao nas duas — a
+ * excecao era minha, nao do desenho. Tela que o dono usa e tela do painel,
+ * mesmo quando so ele a ve; e documentacao tambem se le num celular.
+ */
 const LISTA_FIXA = new Set([
   'Automations.jsx',    // doze acoes escritas no codigo
   'Integrations.jsx',   // cinco cartoes de integracao
   'Settings.jsx',       // oito blocos de widget do painel inicial
+  'AdminDashboard.jsx', // sete numeros da plataforma, sempre os mesmos
+  'ApiDocs.jsx',        // os endpoints estao escritos no codigo da tela
 ])
 
 /**
