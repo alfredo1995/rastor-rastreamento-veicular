@@ -31,6 +31,39 @@ import api from '../services/api'
 
 const cardStyle = { background: 'var(--color-bg-elevated, #fff)', borderRadius: 12, border: '1px solid var(--color-separator)', padding: '16px 20px' }
 const sectionTitle = { fontSize: 12, fontWeight: 700, color: 'var(--color-text-secondary)', padding: '14px 0 6px', textTransform: 'uppercase', letterSpacing: 0.5 }
+const CHIP = {
+  blue:   { cor: 'var(--color-blue)',           fundo: 'rgba(0,122,255,0.10)' },
+  purple: { cor: 'var(--color-purple)',         fundo: 'rgba(175,82,222,0.12)' },
+  green:  { cor: 'var(--color-green)',          fundo: 'rgba(52,199,89,0.14)' },
+  orange: { cor: 'var(--color-orange)',         fundo: 'rgba(255,149,0,0.14)' },
+  red:    { cor: '#FF3B30',                     fundo: 'rgba(255,59,48,0.12)' },
+  gray:   { cor: 'var(--color-text-secondary)', fundo: 'var(--color-surface-tertiary)' },
+}
+
+/** Chip colorido por TIPO de informação (padrão do painel). */
+function Chip({ cor = 'blue', icone, children }) {
+  const c = CHIP[cor] ?? CHIP.blue
+  return (
+    <span style={{
+      display: 'inline-flex', alignItems: 'center', gap: 5,
+      padding: '3px 10px', borderRadius: 999, fontSize: 12, fontWeight: 600,
+      color: c.cor, background: c.fundo, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums',
+    }}>{icone && <span>{icone}</span>}{children}</span>
+  )
+}
+
+/** Cabeçalho de seção: ícone + título, no formato do resto do painel. */
+function Secao({ icone, titulo, children }) {
+  return (
+    <div style={{ marginBottom: 14 }}>
+      <div className="ios-list-header" style={{ padding: '4px 2px 8px', display: 'flex', alignItems: 'center', gap: 7 }}>
+        <span style={{ fontSize: 15 }}>{icone}</span>{titulo}
+      </div>
+      {children}
+    </div>
+  )
+}
+
 const toolBtn = (color) => ({
   padding: '6px 12px', fontSize: 13, fontWeight: 500, cursor: 'pointer', borderRadius: 8,
   border: `1px solid ${color || 'var(--color-separator)'}`,
@@ -482,65 +515,71 @@ export default function Contracts() {
         {crud.loading ? (
           <div className="ios-loading"><div className="ios-spinner" /></div>
         ) : crud.items.length === 0 ? (
-          <div style={cardStyle}>
-            <div style={{ textAlign: 'center', padding: 40 }}>
-              {/* Era a sigla "CT" a 30% de opacidade: parecia erro de
-                  carregamento, não ilustração de estado vazio. */}
-              <div style={{ fontSize: 46, marginBottom: 10, lineHeight: 1 }}>📄</div>
-              <div style={{ fontSize: 16, fontWeight: 600, marginBottom: 6 }}>Nenhum modelo de contrato</div>
-              <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginBottom: 16 }}>Crie um novo modelo ou importe de um arquivo existente</div>
-              <button className="ios-btn ios-btn-primary" onClick={openCreate}>+ Criar Modelo</button>
+          <div className="ios-empty">
+            {/* Era a sigla "CT" a 30% de opacidade: parecia erro de
+                carregamento, não ilustração de estado vazio. */}
+            <div style={{ fontSize: 46, marginBottom: 10, lineHeight: 1 }}>📄</div>
+            <div className="ios-empty-title">Nenhum modelo de contrato</div>
+            <div className="ios-empty-text" style={{ marginBottom: 16 }}>
+              Crie um modelo do zero ou carregue um arquivo que você já usa.
             </div>
+            <button className="ios-btn ios-btn-primary" onClick={openCreate}>+ Criar Modelo</button>
           </div>
         ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div>
             {crud.items.map(item => {
               const charCount = (item.conteudo || '').length
               const wordCount = (item.conteudo || '').split(/\s+/).filter(Boolean).length
+              // Modelo sem texto não gera contrato nenhum — e isso precisa ser
+              // visível na lista, não só ao abrir o editor e achar a página em
+              // branco. Borda laranja em vez de azul.
+              const vazio = charCount === 0
               return (
-                <div key={item.id} style={cardStyle}>
-                  <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 8 }}>
-                    <div style={{ flex: 1 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
-                        <span style={{
-                          width: 32, height: 32, borderRadius: 8, display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                          background: 'var(--color-blue)', color: '#fff', fontSize: 12, fontWeight: 700, flexShrink: 0,
-                        }}>CT</span>
-                        <div>
-                          <div style={{ fontSize: 15, fontWeight: 600 }}>{item.nome}</div>
-                          <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
-                            {item.referencia ? `Ref: ${item.referencia} · ` : ''}{wordCount} palavras · {charCount} chars
-                            {item.created_at ? ` · ${new Date(item.created_at).toLocaleDateString('pt-BR')}` : ''}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
+                <div key={item.id} className="ios-card" style={{
+                  padding: 14, paddingLeft: 16, marginBottom: 10,
+                  borderLeft: `4px solid ${vazio ? 'var(--color-orange)' : 'var(--color-indigo, #5856D6)'}`,
+                }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
+                    <span style={{
+                      width: 34, height: 34, borderRadius: 10, display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                      background: 'rgba(88,86,214,0.14)', fontSize: 17, flexShrink: 0,
+                    }}>📄</span>
+                    <span style={{ fontWeight: 700, fontSize: 15 }}>{item.nome}</span>
+                  </div>
+
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
+                    {item.referencia ? <Chip cor="gray" icone="🏷️">{item.referencia}</Chip> : null}
+                    {vazio
+                      ? <Chip cor="orange" icone="⚠️">sem texto ainda</Chip>
+                      : <Chip cor="blue" icone="📝">{wordCount.toLocaleString('pt-BR')} palavras</Chip>}
+                    {!vazio && <Chip cor="gray">{charCount.toLocaleString('pt-BR')} caracteres</Chip>}
+                    {item.created_at && <Chip cor="gray" icone="📅">{new Date(item.created_at).toLocaleDateString('pt-BR')}</Chip>}
                   </div>
 
                   {item.conteudo && (
                     <div style={{
                       fontSize: 13, color: 'var(--color-text-secondary)', marginBottom: 12,
                       maxHeight: 48, overflow: 'hidden', lineHeight: 1.5,
-                      padding: '8px 12px', background: 'var(--color-bg-secondary, #f5f5f7)', borderRadius: 8,
+                      padding: '8px 12px', background: 'var(--color-surface-secondary)', borderRadius: 10,
                     }}>
                       {item.conteudo.substring(0, 250)}{item.conteudo.length > 250 ? '...' : ''}
                     </div>
                   )}
 
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  <div className="acoes-cartao" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                     {/* Primeiro da fila porque é a ação que o modelo existe
                         para servir: as outras cuidam do modelo, esta produz o
                         contrato de um cliente. */}
                     <button style={toolBtn('var(--color-green)')} onClick={() => setGerandoDe(item)}>
-                      Gerar contrato
+                      ✍️ Gerar contrato
                     </button>
-                    <button style={toolBtn('var(--color-blue)')} onClick={() => openEdit(item)}>Editar</button>
-                    <button style={toolBtn('var(--color-green)')} onClick={() => { setSelectedTemplate(item); setView('preview') }}>Visualizar</button>
-                    <button style={toolBtn('var(--color-purple)')} onClick={() => { setSelectedTemplate(item); setView('analyze') }}>Analisar</button>
-                    <button style={toolBtn('var(--color-orange)')} onClick={() => { setSelectedTemplate(item); setView('checklist') }}>Checklist</button>
-                    <button style={toolBtn()} onClick={() => exportPDF(item.conteudo, item.nome)}>PDF</button>
-                    <button style={toolBtn()} onClick={() => exportExcel(item.conteudo, item.nome)}>Excel</button>
-                    <button style={toolBtn('var(--color-red)')} onClick={() => handleDelete(item)}>Excluir</button>
+                    <button style={toolBtn('var(--color-blue)')} onClick={() => openEdit(item)}>✏️ Editar</button>
+                    <button style={toolBtn('var(--color-green)')} onClick={() => { setSelectedTemplate(item); setView('preview') }}>👁️ Visualizar</button>
+                    <button style={toolBtn('var(--color-purple)')} onClick={() => { setSelectedTemplate(item); setView('analyze') }}>🔍 Analisar</button>
+                    <button style={toolBtn('var(--color-orange)')} onClick={() => { setSelectedTemplate(item); setView('checklist') }}>☑️ Checklist</button>
+                    <button style={toolBtn()} onClick={() => exportPDF(item.conteudo, item.nome)}>📄 PDF</button>
+                    <button style={toolBtn()} onClick={() => exportExcel(item.conteudo, item.nome)}>📊 Excel</button>
+                    <button style={toolBtn('var(--color-red)')} onClick={() => handleDelete(item)}>🗑️ Excluir</button>
                   </div>
                 </div>
               )
@@ -604,14 +643,10 @@ export default function Contracts() {
         {carregandoEmitidos ? (
           <div className="ios-loading"><div className="ios-spinner" /></div>
         ) : emitidos.length === 0 ? (
-          <div style={cardStyle}>
-            <div style={{ textAlign: 'center', padding: '40px 20px' }}>
-              <div style={{ fontSize: 42, marginBottom: 8 }}>📄</div>
-              <div style={{ fontSize: 16, fontWeight: 600, marginBottom: 6 }}>Nenhum contrato emitido</div>
-              <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
-                Use "Gerar contrato" num modelo para produzir o primeiro.
-              </div>
-            </div>
+          <div className="ios-empty">
+            <div style={{ fontSize: 46, marginBottom: 10, lineHeight: 1 }}>✍️</div>
+            <div className="ios-empty-title">Nenhum contrato emitido</div>
+            <div className="ios-empty-text">Toque em <strong>Gerar contrato</strong> num modelo para produzir o primeiro.</div>
           </div>
         ) : (
           <div>
@@ -632,22 +667,18 @@ export default function Contracts() {
                     <span style={{ fontSize: 12, color: 'var(--color-text-tertiary)' }}>#{c.id}</span>
                     <span style={{ padding: '2px 10px', borderRadius: 999, fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.3, color: sit.cor, background: `${sit.cor}1A` }}>{sit.rotulo}</span>
                   </div>
-                  <div style={{ fontSize: 13 }}>
-                    {c.template_nome && (
-                      <div style={{ marginBottom: 2 }}>
-                        <span style={{ color: 'var(--color-text-tertiary)' }}>Modelo: </span>
-                        <span style={{ color: 'var(--color-text-secondary)' }}>{c.template_nome}</span>
-                      </div>
-                    )}
-                    <div style={{ marginBottom: 2 }}>
-                      <span style={{ color: 'var(--color-text-tertiary)' }}>Gerado: </span>
-                      <span style={{ color: 'var(--color-text-secondary)' }}>{quando(c.created_at)}</span>
-                    </div>
+                  {/* Os atributos como CHIPS, cada um na cor do seu tipo:
+                      o modelo é categoria (roxo), a data é tempo (cinza) e a
+                      assinatura é o desfecho (verde). Em "rótulo: valor"
+                      empilhado, os três tinham o mesmo peso e a assinatura —
+                      a informação que encerra o contrato — era a última. */}
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                    {c.template_nome && <Chip cor="purple" icone="📄">{c.template_nome}</Chip>}
+                    <Chip cor="gray" icone="📅">gerado {quando(c.created_at)}</Chip>
                     {c.assinatura_nome && (
-                      <div>
-                        <span style={{ color: 'var(--color-text-tertiary)' }}>Assinado por: </span>
-                        <span style={{ color: 'var(--color-text-secondary)' }}>{c.assinatura_nome}{c.assinado_em ? ` · ${quando(c.assinado_em)}` : ''}</span>
-                      </div>
+                      <Chip cor="green" icone="✍️">
+                        {c.assinatura_nome}{c.assinado_em ? ` · ${quando(c.assinado_em)}` : ''}
+                      </Chip>
                     )}
                   </div>
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginTop: 10 }}>
@@ -749,23 +780,25 @@ export default function Contracts() {
 
     return (
       <div>
-        {/* Header */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', marginBottom: 16 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <button className="ios-btn ios-btn-secondary" onClick={() => setView('list')}>Voltar</button>
-            <h1 className="app-page-title" style={{ marginBottom: 0 }}>{editing ? 'Editar Modelo' : 'Novo Modelo'}</h1>
-          </div>
-          <div style={{ display: 'flex', gap: 8 }}>
-            {editing && (
-              <button style={toolBtn('var(--color-green)')} onClick={() => { setSelectedTemplate({ ...editing, ...formData }); setView('preview') }}>
-                Preview
+        <PageHeader
+          title={editing ? 'Editar Modelo' : 'Novo Modelo'}
+          icon="ED"
+          color="indigo"
+          subtitle={editing ? editing.nome : 'O texto-base que vira contrato de cada cliente.'}
+          right={
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button className="ios-btn ios-btn-secondary" onClick={() => setView('list')}>← Voltar</button>
+              {editing && (
+                <button style={toolBtn('var(--color-green)')} onClick={() => { setSelectedTemplate({ ...editing, ...formData }); setView('preview') }}>
+                  👁️ Preview
+                </button>
+              )}
+              <button className="ios-btn ios-btn-primary" onClick={handleSave} disabled={saving}>
+                {saving ? 'Salvando...' : 'Salvar'}
               </button>
-            )}
-            <button className="ios-btn ios-btn-primary" onClick={handleSave} disabled={saving}>
-              {saving ? 'Salvando...' : 'Salvar'}
-            </button>
-          </div>
-        </div>
+            </div>
+          }
+        />
 
         {formError && (
           <div style={{ padding: '10px 14px', marginBottom: 14, background: 'rgba(255,59,48,0.08)', borderRadius: 8, fontSize: 14, color: 'var(--color-red)' }}>
@@ -859,9 +892,11 @@ export default function Contracts() {
           {showVarsPanel && (
             <div style={{ width: 260, flexShrink: 0 }}>
               <div style={{ ...cardStyle, position: 'sticky', top: 16, maxHeight: 'calc(100vh - 120px)', overflowY: 'auto' }}>
-                <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 4 }}>Variáveis</div>
+                <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 4, display: 'flex', alignItems: 'center', gap: 7 }}>
+                  <span style={{ fontSize: 15 }}>🔤</span>Variáveis
+                </div>
                 <div style={{ fontSize: 11, color: 'var(--color-text-secondary)', marginBottom: 14 }}>
-                  Clique para inserir na posição do cursor
+                  Toque para inserir na posição do cursor. <strong style={{ color: 'var(--color-green)' }}>Verde</strong> = já está no texto.
                 </div>
                 {grupos === null && !erroVars && (
                   <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>Carregando...</div>
@@ -920,17 +955,20 @@ export default function Contracts() {
     const preview = renderPreview(selectedTemplate.conteudo || '')
     return (
       <div>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', marginBottom: 20 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <button className="ios-btn ios-btn-secondary" onClick={() => setView('list')}>Voltar</button>
-            <h1 className="app-page-title" style={{ marginBottom: 0 }}>Visualizar</h1>
-          </div>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button style={toolBtn()} onClick={() => openEdit(selectedTemplate)}>Editar</button>
-            <button style={toolBtn('var(--color-blue)')} onClick={() => exportPDF(selectedTemplate.conteudo, selectedTemplate.nome)}>Imprimir / PDF</button>
-            <button style={toolBtn('var(--color-green)')} onClick={() => exportExcel(selectedTemplate.conteudo, selectedTemplate.nome)}>Excel</button>
-          </div>
-        </div>
+        <PageHeader
+          title="Visualizar"
+          icon="VI"
+          color="green"
+          subtitle={`${selectedTemplate.nome} — com valores de exemplo no lugar das variáveis.`}
+          right={
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button className="ios-btn ios-btn-secondary" onClick={() => setView('list')}>← Voltar</button>
+              <button style={toolBtn()} onClick={() => openEdit(selectedTemplate)}>✏️ Editar</button>
+              <button style={toolBtn('var(--color-blue)')} onClick={() => exportPDF(selectedTemplate.conteudo, selectedTemplate.nome)}>🖨️ Imprimir / PDF</button>
+              <button style={toolBtn('var(--color-green)')} onClick={() => exportExcel(selectedTemplate.conteudo, selectedTemplate.nome)}>📊 Excel</button>
+            </div>
+          }
+        />
 
         <div style={{ ...cardStyle, padding: '48px 56px', maxWidth: 800, margin: '0 auto' }}>
           <div style={{ textAlign: 'center', marginBottom: 36, borderBottom: '2px solid var(--color-separator)', paddingBottom: 20 }}>
@@ -963,133 +1001,166 @@ export default function Contracts() {
   // ===================== ANALYZE VIEW =====================
   if (view === 'analyze' && selectedTemplate) {
     const analysis = analyzeContract(selectedTemplate.conteudo || '')
-    const typeColors = { success: 'var(--color-green)', warning: 'var(--color-orange)', error: 'var(--color-red)', info: 'var(--color-blue)' }
-    const typeIcons = { success: '✓', warning: '!', error: 'X', info: 'i' }
+    const typeColors = { success: 'var(--color-green)', warning: 'var(--color-orange)', error: '#FF3B30', info: 'var(--color-blue)' }
+    // Era ✓ ! X i — letra fazendo papel de ícone, o mesmo que o painel
+    // deixou de usar hoje. Aqui o símbolo é a informação toda da linha.
+    const typeIcons = { success: '✅', warning: '⚠️', error: '❌', info: 'ℹ️' }
 
     return (
       <div>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', marginBottom: 20 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <button className="ios-btn ios-btn-secondary" onClick={() => setView('list')}>Voltar</button>
-            <h1 className="app-page-title" style={{ marginBottom: 0 }}>Analisar: {selectedTemplate.nome}</h1>
-          </div>
-          <button style={toolBtn('var(--color-blue)')} onClick={() => openEdit(selectedTemplate)}>Corrigir no Editor</button>
-        </div>
-
-        <div className="grid grid-4" style={{ marginBottom: 16 }}>
-          {[
-            { label: 'Caracteres', value: analysis.charCount, color: 'var(--color-blue)' },
-            { label: 'Palavras', value: analysis.wordCount, color: 'var(--color-green)' },
-            { label: 'Linhas', value: analysis.lineCount, color: 'var(--color-purple)' },
-            { label: 'Cláusulas', value: analysis.clausulas.length, color: 'var(--color-orange)' },
-          ].map(m => (
-            <div key={m.label} style={{ ...cardStyle, textAlign: 'center' }}>
-              <div style={{ fontSize: 28, fontWeight: 700, color: m.color }}>{m.value}</div>
-              <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginTop: 2 }}>{m.label}</div>
+        <PageHeader
+          title="Analisar"
+          icon="AN"
+          color="purple"
+          subtitle={`${selectedTemplate.nome} — o que falta, o que sobra e as variáveis que o sistema não conhece.`}
+          right={
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button className="ios-btn ios-btn-secondary" onClick={() => setView('list')}>← Voltar</button>
+              <button style={toolBtn('var(--color-blue)')} onClick={() => openEdit(selectedTemplate)}>✏️ Corrigir no Editor</button>
             </div>
-          ))}
-        </div>
+          }
+        />
 
-        <div style={{ ...cardStyle, marginBottom: 16 }}>
-          <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 14 }}>Diagnóstico</div>
-          {analysis.results.map((r, i) => (
-            <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 0', borderBottom: i < analysis.results.length - 1 ? '1px solid var(--color-separator)' : 'none' }}>
-              <span style={{
-                width: 26, height: 26, borderRadius: '50%', display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                background: typeColors[r.type], color: '#fff', fontSize: 11, fontWeight: 700, flexShrink: 0,
-              }}>{typeIcons[r.type]}</span>
-              <span style={{ fontSize: 14 }}>{r.msg}</span>
-            </div>
-          ))}
-        </div>
-
-        <div style={{ display: 'flex', gap: 16 }}>
-          <div style={{ ...cardStyle, flex: 1 }}>
-            <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 10, color: 'var(--color-green)' }}>
-              Em Uso ({analysis.usedVars.length})
-            </div>
-            {analysis.usedVars.length === 0
-              ? <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Nenhuma variável em uso</div>
-              : analysis.usedVars.map(v => (
-                <div key={v} style={{ padding: '3px 0', fontSize: 13 }}>
-                  <code style={{ color: 'var(--color-green)', background: 'rgba(52,199,89,0.1)', padding: '2px 6px', borderRadius: 4 }}>{v}</code>
+        <Secao icone="📐" titulo="Tamanho do documento">
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12 }}>
+            {[
+              { label: 'Caracteres', value: analysis.charCount, color: 'var(--color-blue)' },
+              { label: 'Palavras', value: analysis.wordCount, color: 'var(--color-green)' },
+              { label: 'Linhas', value: analysis.lineCount, color: 'var(--color-purple)' },
+              { label: 'Cláusulas', value: analysis.clausulas.length, color: 'var(--color-orange)' },
+            ].map(m => (
+              <div key={m.label} className="ios-card" style={{ textAlign: 'center', padding: '14px 16px' }}>
+                <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.5 }}>{m.label}</div>
+                <div style={{ fontSize: 24, fontWeight: 700, color: m.color, marginTop: 4, fontVariantNumeric: 'tabular-nums' }}>
+                  {Number(m.value).toLocaleString('pt-BR')}
                 </div>
-              ))
-            }
-          </div>
-          <div style={{ ...cardStyle, flex: 1 }}>
-            <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 10, color: 'var(--color-text-secondary)' }}>
-              Não Usadas ({analysis.unusedVars.length})
-            </div>
-            {analysis.unusedVars.map(v => (
-              <div key={v} style={{ padding: '3px 0', fontSize: 13 }}>
-                <code style={{ color: 'var(--color-text-secondary)' }}>{v}</code>
               </div>
             ))}
           </div>
-          {analysis.invalidVars.length > 0 && (
-            <div style={{ ...cardStyle, flex: 1 }}>
-              <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 10, color: 'var(--color-red)' }}>
-                Inválidas ({analysis.invalidVars.length})
-              </div>
-              {analysis.invalidVars.map(v => (
-                <div key={v} style={{ padding: '3px 0', fontSize: 13 }}>
-                  <code style={{ color: 'var(--color-red)', background: 'rgba(255,59,48,0.1)', padding: '2px 6px', borderRadius: 4 }}>{v}</code>
-                </div>
-              ))}
+        </Secao>
+
+        {/* Cada achado num cartão com borda na cor do que ele é: verde passou,
+            laranja merece olhar, vermelho impede. Em lista corrida separada
+            por linha fina, um erro tinha o mesmo peso visual de um "ok". */}
+        <Secao icone="🩺" titulo="Diagnóstico">
+          {analysis.results.map((r, i) => (
+            <div key={i} className="ios-card" style={{
+              display: 'flex', alignItems: 'center', gap: 10,
+              padding: '10px 14px', marginBottom: 8,
+              borderLeft: `4px solid ${typeColors[r.type]}`,
+            }}>
+              <span style={{ fontSize: 16, flexShrink: 0 }}>{typeIcons[r.type]}</span>
+              <span style={{ fontSize: 14 }}>{r.msg}</span>
             </div>
-          )}
-        </div>
+          ))}
+        </Secao>
+
+        <Secao icone="🔤" titulo="Variáveis">
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 12 }}>
+            <div className="ios-card" style={{ padding: 14, borderLeft: '4px solid var(--color-green)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: 14, fontWeight: 700 }}>Em uso</span>
+                <Chip cor="green" icone="✅">{analysis.usedVars.length}</Chip>
+              </div>
+              {analysis.usedVars.length === 0
+                ? <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Nenhuma variável em uso — o contrato sairá igual para todo cliente.</div>
+                : (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                    {analysis.usedVars.map(v => <Chip key={v} cor="green">{v}</Chip>)}
+                  </div>
+                )
+              }
+            </div>
+
+            <div className="ios-card" style={{ padding: 14, borderLeft: '4px solid var(--color-text-tertiary)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: 14, fontWeight: 700 }}>Disponíveis, não usadas</span>
+                <Chip cor="gray">{analysis.unusedVars.length}</Chip>
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                {analysis.unusedVars.map(v => <Chip key={v} cor="gray">{v}</Chip>)}
+              </div>
+            </div>
+
+            {/* Esta é a que faz o contrato sair com `{xyz}` cru no documento
+                assinado. Vermelha, e separada das outras duas de propósito. */}
+            {analysis.invalidVars.length > 0 && (
+              <div className="ios-card" style={{ padding: 14, borderLeft: '4px solid #FF3B30' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: 14, fontWeight: 700 }}>O sistema não conhece</span>
+                  <Chip cor="red" icone="❌">{analysis.invalidVars.length}</Chip>
+                </div>
+                <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginBottom: 8 }}>
+                  Saem cruas no contrato assinado, exatamente como estão escritas.
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  {analysis.invalidVars.map(v => <Chip key={v} cor="red">{v}</Chip>)}
+                </div>
+              </div>
+            )}
+          </div>
+        </Secao>
       </div>
     )
   }
-
   // ===================== CHECKLIST VIEW =====================
   if (view === 'checklist' && selectedTemplate) {
     const items = generateChecklist(selectedTemplate.conteudo || '')
     return (
       <div>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', marginBottom: 20 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <button className="ios-btn ios-btn-secondary" onClick={() => setView('list')}>Voltar</button>
-            <h1 className="app-page-title" style={{ marginBottom: 0 }}>Checklist</h1>
-          </div>
-          <button style={toolBtn('var(--color-blue)')} onClick={() => exportChecklistPDF(items, selectedTemplate.nome)}>Imprimir Checklist</button>
-        </div>
+        <PageHeader
+          title="Checklist"
+          icon="CK"
+          color="orange"
+          subtitle={`${selectedTemplate.nome} — cláusulas do contrato viradas em itens de conferência em campo.`}
+          right={
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button className="ios-btn ios-btn-secondary" onClick={() => setView('list')}>← Voltar</button>
+              <button style={toolBtn('var(--color-blue)')} onClick={() => exportChecklistPDF(items, selectedTemplate.nome)}>🖨️ Imprimir Checklist</button>
+            </div>
+          }
+        />
 
-        <div style={{ ...cardStyle, maxWidth: 700 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
-            <span style={{
-              width: 32, height: 32, borderRadius: 8, display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-              background: 'var(--color-orange)', color: '#fff', fontSize: 12, fontWeight: 700,
-            }}>CK</span>
-            <div>
-              <div style={{ fontSize: 15, fontWeight: 700 }}>Checklist de Instalação / Vistoria</div>
-              <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
-                Modelo: {selectedTemplate.nome} · {items.length} itens
+        <Secao icone="☑️" titulo="Instalação / Vistoria">
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
+            <Chip cor="orange" icone="📋">{items.length} itens</Chip>
+            <Chip cor="gray" icone="📄">{selectedTemplate.nome}</Chip>
+          </div>
+
+          {items.length === 0 ? (
+            <div className="ios-card" style={{ textAlign: 'center', padding: '28px 20px' }}>
+              <div style={{ fontSize: 40, marginBottom: 8, lineHeight: 1 }}>☑️</div>
+              <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 4 }}>Nada a conferir ainda</div>
+              <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
+                O checklist nasce das cláusulas do modelo — escreva o contrato primeiro.
               </div>
             </div>
-          </div>
+          ) : (
+            /* Um cartão por item, com a numeração num círculo laranja. Em
+               lista corrida separada por linha fina o técnico perdia a linha
+               no meio do papel, que é onde ele lê isto. */
+            <div style={{ maxWidth: 760 }}>
+              {items.map((item, i) => (
+                <div key={i} className="ios-card" style={{
+                  display: 'flex', alignItems: 'flex-start', gap: 12,
+                  padding: '12px 14px', marginBottom: 8,
+                  borderLeft: '4px solid var(--color-orange)',
+                }}>
+                  <div style={{
+                    width: 26, height: 26, borderRadius: 999, flexShrink: 0, marginTop: 1,
+                    background: 'rgba(255,149,0,0.16)', color: 'var(--color-orange)',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    fontSize: 12, fontWeight: 700,
+                  }}>{i + 1}</div>
+                  <div style={{ fontSize: 14, lineHeight: 1.5 }}>{item.text}</div>
+                </div>
+              ))}
+            </div>
+          )}
+        </Secao>
 
-          <div style={{ marginTop: 16 }}>
-            {items.map((item, i) => (
-              <div key={i} style={{
-                display: 'flex', alignItems: 'flex-start', gap: 12, padding: '12px 0',
-                borderBottom: i < items.length - 1 ? '1px solid var(--color-separator)' : 'none',
-              }}>
-                <div style={{
-                  width: 24, height: 24, borderRadius: 6, border: '2px solid var(--color-separator)',
-                  flexShrink: 0, marginTop: 1, display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  fontSize: 11, color: 'var(--color-text-secondary)',
-                }}>{i + 1}</div>
-                <div style={{ fontSize: 14, lineHeight: 1.5 }}>{item.text}</div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div style={{ marginTop: 14, fontSize: 12, color: 'var(--color-text-secondary)' }}>
-          * Cláusulas extraídas do contrato + itens padrão. Clique em "Imprimir Checklist" para uso em campo.
+        <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
+          Cláusulas extraídas do contrato + itens padrão. Toque em <strong>Imprimir Checklist</strong> para levar ao campo.
         </div>
       </div>
     )
