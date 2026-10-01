@@ -732,7 +732,7 @@ export default function Tenants() {
               )}
 
               {/* Dados da Empresa */}
-              <div className="ios-list-header">Dados da Empresa</div>
+              <div className="ios-list-header">🏢 Dados da Empresa</div>
               <div className="ios-list">
                 {[
                   { key: 'empresa_nome', label: 'Razão Social', required: true, upper: true },
@@ -775,7 +775,7 @@ export default function Tenants() {
               </div>
 
               {/* Modo de Operação */}
-              <div className="ios-list-header" style={{ marginTop: 16 }}>Modo de Operação</div>
+              <div className="ios-list-header" style={{ marginTop: 16 }}>⚙️ Modo de Operação</div>
               <div className="ios-list">
                 <div className="ios-form-row">
                   <label>Modo</label>
@@ -803,7 +803,7 @@ export default function Tenants() {
               {/* Campos API (somente modo api) */}
               {formData.modo_operacao === 'api' && (
                 <>
-                  <div className="ios-list-header" style={{ marginTop: 16 }}>Conexão com Plataforma</div>
+                  <div className="ios-list-header" style={{ marginTop: 16 }}>🔌 Conexão com Plataforma</div>
                   <div className="ios-list">
                     <div className="ios-form-row">
                       <label>Plataforma</label>
@@ -891,7 +891,7 @@ export default function Tenants() {
               )}
 
               {/* Plano da Plataforma */}
-              <div className="ios-list-header" style={{ marginTop: 16 }}>Plano da Plataforma</div>
+              <div className="ios-list-header" style={{ marginTop: 16 }}>📋 Plano da Plataforma</div>
               <div className="ios-list">
                 <div className="ios-form-row">
                   <label>Plano</label>
@@ -949,7 +949,7 @@ export default function Tenants() {
                 que é o dia em que a EMPRESA cobra os CLIENTES dela. Mesma
                 palavra, pontas opostas do negócio.
               */}
-              <div className="ios-list-header" style={{ marginTop: 16 }}>Faturamento da Plataforma</div>
+              <div className="ios-list-header" style={{ marginTop: 16 }}>💰 Faturamento da Plataforma</div>
               <div className="ios-list">
                 <div className="ios-form-row">
                   <label>Dia do faturamento</label>
@@ -1008,7 +1008,7 @@ export default function Tenants() {
               */}
               {!editing && (
                 <>
-                  <div className="ios-list-header" style={{ marginTop: 16 }}>Módulos e serviços adicionais</div>
+                  <div className="ios-list-header" style={{ marginTop: 16 }}>🧩 Módulos e serviços adicionais</div>
                   <div className="ios-list">
                     {carregandoModulos ? (
                       <div style={{ padding: '14px', fontSize: 13, color: 'var(--color-text-secondary)' }}>
@@ -1068,7 +1068,7 @@ export default function Tenants() {
               {/* Integrações */}
               {editing && (
                 <>
-                  <div className="ios-list-header" style={{ marginTop: 16 }}>Integrações - WhatsApp</div>
+                  <div className="ios-list-header" style={{ marginTop: 16 }}>💬 Integrações - WhatsApp</div>
                   <div className="ios-list">
                     {[
                       { key: 'integ_whatsapp_url', label: 'URL da API', placeholder: 'https://api.evolution.com' },
@@ -1085,7 +1085,7 @@ export default function Tenants() {
                     ))}
                   </div>
 
-                  <div className="ios-list-header" style={{ marginTop: 16 }}>Integrações - Pagamento</div>
+                  <div className="ios-list-header" style={{ marginTop: 16 }}>💳 Integrações - Pagamento</div>
                   {/*
                     A lista de gateways NÃO mora mais aqui. Ela era escrita à mão
                     com três opções — Asaas, MercadoPago e PayTrackMax — contra os
@@ -1101,7 +1101,7 @@ export default function Tenants() {
                     titulo="Gateway de cobrança da empresa"
                   />
 
-                  <div className="ios-list-header" style={{ marginTop: 16 }}>Integrações - Servidor de E-mail (SMTP)</div>
+                  <div className="ios-list-header" style={{ marginTop: 16 }}>✉️ Integrações - Servidor de E-mail (SMTP)</div>
                   <div className="ios-list">
                     {[
                       { key: 'integ_smtp_host', label: 'Host SMTP', placeholder: 'smtp.gmail.com' },
@@ -1125,7 +1125,7 @@ export default function Tenants() {
                     ))}
                   </div>
 
-                  <div className="ios-list-header" style={{ marginTop: 16 }}>Integrações - Servidor de SMS</div>
+                  <div className="ios-list-header" style={{ marginTop: 16 }}>📱 Integrações - Servidor de SMS</div>
                   <div className="ios-list">
                     {[
                       { key: 'integ_sms_provedor', label: 'Provedor', type: 'select', options: [
@@ -1150,7 +1150,7 @@ export default function Tenants() {
                     ))}
                   </div>
 
-                  <div className="ios-list-header" style={{ marginTop: 16 }}>Portal do Cliente (API App Rastreamento)</div>
+                  <div className="ios-list-header" style={{ marginTop: 16 }}>🔐 Portal do Cliente (API App Rastreamento)</div>
                   <div className="ios-list">
                     <div className="ios-form-row">
                       <label>Token da API</label>
@@ -1206,7 +1206,7 @@ export default function Tenants() {
                   senha nova para qualquer um deles. */}
               {editing && (
                 <>
-                  <div className="ios-list-header" style={{ marginTop: 16 }}>Acesso dos usuários</div>
+                  <div className="ios-list-header" style={{ marginTop: 16 }}>🔑 Acesso dos usuários</div>
                   <div className="ios-list">
                     {usuariosDaEmpresa.length === 0 && (
                       <div style={{ padding: '12px 14px', fontSize: 13, color: 'var(--color-text-secondary)' }}>
@@ -1274,7 +1274,7 @@ export default function Tenants() {
                     )}
                   </div>
 
-                  <div className="ios-list-header" style={{ marginTop: 16 }}>Status</div>
+                  <div className="ios-list-header" style={{ marginTop: 16 }}>🚦 Status</div>
                   <div className="ios-list">
                     <div className="ios-form-row">
                       <label>Status</label>
@@ -1324,7 +1324,7 @@ export default function Tenants() {
               {/* Admin (somente ao criar) */}
               {!editing && (
                 <>
-                  <div className="ios-list-header" style={{ marginTop: 16 }}>Admin da Empresa</div>
+                  <div className="ios-list-header" style={{ marginTop: 16 }}>👤 Admin da Empresa</div>
                   <div className="ios-list">
                     <div className="ios-form-row">
                       <label>Nome</label>

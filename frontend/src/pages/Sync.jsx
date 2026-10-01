@@ -2,6 +2,22 @@ import { useState, useEffect } from 'react'
 import api from '../services/api'
 import PageHeader from '../components/PageHeader'
 
+/** Chip de atributo, no padrao do painel. */
+function ChipS({ icone, children, cor, fundo }) {
+  return (
+    <span style={{
+      display: 'inline-flex', alignItems: 'center', gap: 5,
+      padding: '3px 10px', borderRadius: 999,
+      fontSize: 12, fontWeight: 600, lineHeight: 1.4,
+      color: cor ?? 'var(--color-text-secondary)',
+      background: fundo ?? 'var(--color-surface-tertiary)',
+    }}>
+      {icone && <span aria-hidden="true">{icone}</span>}
+      {children}
+    </span>
+  )
+}
+
 /**
  * O que cada rotina automática traz, em português de quem opera.
  * A chave é o nome técnico do job no agendador do backend.
@@ -238,36 +254,53 @@ export default function Sync() {
         }
       />
 
-      {/* Puxar um rastreador especifico */}
-      <div className="ios-card" style={{ padding: 16, marginBottom: 20 }}>
-        <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 10 }}>
-          🔍 Puxar um rastreador
-        </div>
-        <form onSubmit={puxarDevice} style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <input
-            value={termoDoDevice}
-            onChange={(e) => setTermoDoDevice(e.target.value)}
-            placeholder="Nome, placa ou IMEI na plataforma"
-            style={{
-              flex: '1 1 260px', padding: '10px 12px', borderRadius: 10,
-              border: '1px solid var(--color-separator)', fontSize: 14,
-            }}
-          />
+      <div className="ios-list-header" style={{ padding: '4px 2px 8px', display: 'flex', alignItems: 'flex-start', gap: 8 }}>
+        <span style={{ fontSize: 15, lineHeight: 1.2 }} aria-hidden="true">🔎</span>
+        <span>
+          Puxar um rastreador
+          <span style={{
+            display: 'block', marginTop: 3, fontSize: 12, fontWeight: 400,
+            textTransform: 'none', letterSpacing: 0, lineHeight: 1.45,
+            color: 'var(--color-text-secondary)',
+          }}>Traz UM aparelho da plataforma, sem rodar a sincronização inteira.</span>
+        </span>
+      </div>
+      <div className="ios-card" style={{ padding: 16, marginBottom: 4 }}>
+        {/* O campo tinha so PLACEHOLDER por rotulo: ao digitar a primeira
+            letra o texto some, e quem voltou para a tela depois nao sabe mais
+            o que ela esperava ali. */}
+        <form onSubmit={puxarDevice}>
+          <div className="cadastro-campo">
+            <label>Nome, placa ou IMEI na plataforma</label>
+            <input
+              value={termoDoDevice}
+              onChange={(e) => setTermoDoDevice(e.target.value)}
+              placeholder="Ex.: ABC1D23"
+            />
+          </div>
           <button className="ios-btn ios-btn-secondary" type="submit" disabled={buscandoDevice || !termoDoDevice.trim()}>
-            {buscandoDevice ? 'Puxando...' : 'Puxar'}
+            {buscandoDevice ? '⏳ Puxando...' : '⬇️ Puxar'}
           </button>
         </form>
 
         {resultadoDevice && (
-          <div style={{ marginTop: 12, fontSize: 13 }}>
-            <div style={{ fontWeight: 600 }}>{resultadoDevice.message}</div>
+          <div style={{
+            marginTop: 14, padding: '10px 14px', borderRadius: 10,
+            borderLeft: `4px solid ${resultadoDevice.candidatos?.length > 0 ? 'var(--color-orange)' : 'var(--color-green)'}`,
+            background: resultadoDevice.candidatos?.length > 0 ? 'rgba(255,149,0,0.08)' : 'rgba(52,199,89,0.08)',
+          }}>
+            <div style={{ fontWeight: 600, fontSize: 14 }}>
+              {resultadoDevice.candidatos?.length > 0 ? '⚠️ ' : '✅ '}{resultadoDevice.message}
+            </div>
             {/* Mais de um casou: a rota devolve os candidatos para quem opera
                 escolher. Escolher sozinho importaria o rastreador errado. */}
             {resultadoDevice.candidatos?.length > 0 && (
-              <div style={{ marginTop: 8 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 5, marginTop: 9 }}>
                 {resultadoDevice.candidatos.map((c, i) => (
-                  <div key={c.unique_id || i} style={{ color: 'var(--color-text-secondary)', fontSize: 12 }}>
-                    {c.nome} · {c.unique_id}{c.imei ? ` · IMEI ${c.imei}` : ''}
+                  <div key={c.unique_id || i} style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                    <ChipS icone="📡">{c.nome}</ChipS>
+                    <ChipS icone="🔖">{c.unique_id}</ChipS>
+                    {c.imei && <ChipS icone="🆔">IMEI {c.imei}</ChipS>}
                   </div>
                 ))}
               </div>
@@ -280,62 +313,90 @@ export default function Sync() {
           `createUser` existia no cliente Traccar desde sempre e nenhuma tela o
           chamava — varredura de 28/08/2026: zero chamadas. Ate aqui, quando uma
           empresa entrava, alguem criava o usuario a mao na plataforma. */}
-      <div className="ios-card" style={{ padding: 16, marginBottom: 20 }}>
-        <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4 }}>
-          👤 Acesso do cliente na plataforma
-        </div>
-        <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginBottom: 12 }}>
-          Cria na plataforma de rastreamento o usuario que o cliente usa para ver o proprio veiculo.
-          A senha nao fica guardada no RASTOR.
-        </div>
-
-        <form onSubmit={criarUsuarioDaPlataforma} style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <input
-            value={novoUsuario.nome}
-            onChange={(e) => setNovoUsuario((v) => ({ ...v, nome: e.target.value }))}
-            placeholder="Nome de quem vai acessar"
-            style={{ flex: '1 1 200px', padding: '10px 12px', borderRadius: 10, border: '1px solid var(--color-separator)', fontSize: 14 }}
-          />
-          <input
-            type="email"
-            value={novoUsuario.email}
-            onChange={(e) => setNovoUsuario((v) => ({ ...v, email: e.target.value }))}
-            placeholder="E-mail (sera o login)"
-            style={{ flex: '1 1 220px', padding: '10px 12px', borderRadius: 10, border: '1px solid var(--color-separator)', fontSize: 14 }}
-          />
+      <div className="ios-list-header" style={{ padding: '18px 2px 8px', display: 'flex', alignItems: 'flex-start', gap: 8 }}>
+        <span style={{ fontSize: 15, lineHeight: 1.2 }} aria-hidden="true">👤</span>
+        <span>
+          Acesso do cliente na plataforma
+          <span style={{
+            display: 'block', marginTop: 3, fontSize: 12, fontWeight: 400,
+            textTransform: 'none', letterSpacing: 0, lineHeight: 1.45,
+            color: 'var(--color-text-secondary)',
+          }}>
+            Cria, na plataforma de rastreamento, o login que o cliente usa para ver o
+            {' '}próprio veículo. A senha <strong>não fica guardada no RASTOR</strong> — anote
+            {' '}e entregue a ele.
+          </span>
+        </span>
+      </div>
+      <div className="ios-card" style={{ padding: 16, marginBottom: 4 }}>
+        {/* Eram CINCO campos numa linha de flex, cada um identificado apenas
+            pelo placeholder — que some na primeira letra digitada. Com rotulo
+            de verdade dá para conferir o que foi preenchido antes de criar um
+            acesso que o cliente vai usar. */}
+        <form onSubmit={criarUsuarioDaPlataforma}>
+          <div className="cadastro-campo">
+            <label>Nome de quem vai acessar</label>
+            <input
+              value={novoUsuario.nome}
+              onChange={(e) => setNovoUsuario((v) => ({ ...v, nome: e.target.value }))}
+              placeholder="Ex.: João da Silva"
+            />
+          </div>
+          <div className="cadastro-campo">
+            <label>E-mail</label>
+            <input
+              type="email"
+              value={novoUsuario.email}
+              onChange={(e) => setNovoUsuario((v) => ({ ...v, email: e.target.value }))}
+              placeholder="joao@email.com"
+            />
+            <div className="cadastro-ajuda">É com ele que o cliente entra na plataforma.</div>
+          </div>
           {/* type password: a senha nao aparece na tela nem em print. Foi assim
               que uma chave de producao acabou num print em 28/08. */}
-          <input
-            type="password"
-            value={novoUsuario.senha}
-            onChange={(e) => setNovoUsuario((v) => ({ ...v, senha: e.target.value }))}
-            placeholder="Senha (min. 6)"
-            style={{ flex: '1 1 160px', padding: '10px 12px', borderRadius: 10, border: '1px solid var(--color-separator)', fontSize: 14 }}
-          />
-          <select
-            value={novoUsuario.client_id}
-            onChange={(e) => setNovoUsuario((v) => ({ ...v, client_id: e.target.value }))}
-            style={{ flex: '1 1 220px', padding: '10px 12px', borderRadius: 10, border: '1px solid var(--color-separator)', fontSize: 14 }}
-          >
-            <option value="">Sem cliente (nao vera veiculo algum)</option>
-            {clientes.map((c) => (
-              <option key={c.id} value={c.id}>{c.nome}</option>
-            ))}
-          </select>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, color: 'var(--color-text-secondary)' }}>
+          <div className="cadastro-campo">
+            <label>Senha</label>
             <input
-              type="checkbox"
-              checked={novoUsuario.somente_leitura}
-              onChange={(e) => setNovoUsuario((v) => ({ ...v, somente_leitura: e.target.checked }))}
+              type="password"
+              value={novoUsuario.senha}
+              onChange={(e) => setNovoUsuario((v) => ({ ...v, senha: e.target.value }))}
+              placeholder="Mínimo de 6 caracteres"
             />
-            So visualizar
-          </label>
+            <div className="cadastro-ajuda">
+              Fica só na plataforma. O RASTOR não a guarda, e ela não aparece em print.
+            </div>
+          </div>
+          <div className="cadastro-campo">
+            <label>Cliente</label>
+            <select
+              value={novoUsuario.client_id}
+              onChange={(e) => setNovoUsuario((v) => ({ ...v, client_id: e.target.value }))}
+            >
+              <option value="">Sem cliente — não verá veículo algum</option>
+              {clientes.map((c) => (
+                <option key={c.id} value={c.id}>{c.nome}</option>
+              ))}
+            </select>
+            <div className="cadastro-ajuda">
+              É o cliente que decide QUAIS veículos esse acesso enxerga.
+            </div>
+          </div>
+          <div className="cadastro-campo">
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', minHeight: 44 }}>
+              <input
+                type="checkbox"
+                checked={novoUsuario.somente_leitura}
+                onChange={(e) => setNovoUsuario((v) => ({ ...v, somente_leitura: e.target.checked }))}
+              />
+              Só visualizar — não pode enviar comando ao rastreador
+            </label>
+          </div>
           <button
-            className="ios-btn ios-btn-secondary"
+            className="ios-btn ios-btn-primary"
             type="submit"
             disabled={criandoUsuario || !novoUsuario.nome.trim() || !novoUsuario.email.trim() || novoUsuario.senha.length < 6}
           >
-            {criandoUsuario ? 'Criando...' : 'Criar acesso'}
+            {criandoUsuario ? '⏳ Criando...' : '👤 Criar acesso'}
           </button>
         </form>
 

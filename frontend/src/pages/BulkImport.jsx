@@ -381,8 +381,8 @@ export default function BulkImport() {
             <strong>Primeira linha = cabeçalho.</strong> A ferramenta lê, permite mapear, editar cada registro e consultar dados via API antes de migrar.
           </div>
 
-          <div className="ios-list-header">Empresa e Tipo de Dado</div>
-          <div className="ios-list" style={{ marginBottom: 20 }}>
+          <div className="ios-list-header">🗂️ Empresa e Tipo de Dado</div>
+          <div className="ios-list" style={{ marginBottom: 20, background: 'var(--color-surface-secondary)' }}>
             <div className="ios-form-row">
               <label>Empresa</label>
               <select value={selectedTenant} onChange={e => setSelectedTenant(e.target.value)}>
@@ -417,7 +417,7 @@ export default function BulkImport() {
             )}
           </div>
 
-          <div className="ios-list-header">Carregar Planilha</div>
+          <div className="ios-list-header">📄 Carregar Planilha</div>
           <div className="ios-list">
             <div className="ios-form-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
               <input type="file" accept=".csv,.tsv,.txt" onChange={handleFileChange} style={{ fontSize: 14 }} />

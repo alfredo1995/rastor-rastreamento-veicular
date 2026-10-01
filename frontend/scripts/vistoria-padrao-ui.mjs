@@ -17,7 +17,9 @@
  *   chip        pílula colorida por tipo de informação.
  *   borda       borderLeft 4px na cor do status.
  *   vazio       estado vazio com ícone grande, nunca tabela vazia nem "0" cru.
- *   secoes      formulário agrupado (ios-list-header / prop `secao`).
+ *   secoes      formulário agrupado (ios-list-header / prop `secao`), e cada
+ *               seção com ÍCONE — onze seções empilhadas só com texto viram
+ *               uma lista de títulos iguais.
  *   letra       LETRA fazendo papel de ícone em botão (o defeito que o dono
  *               apontou três vezes em 01/10).
  *   quebra      cabeçalho flex com botão e SEM flexWrap: o botão sai pela
@@ -166,6 +168,33 @@ function letrasComoIcone(txt) {
  * olhar só a linha do `space-between` acusava cinco cabeçalhos que já estavam
  * certos. O objeto termina no `}}`; é até lá que vale procurar.
  */
+/**
+ * Cabecalhos de SECAO sem icone.
+ *
+ * O padrao aprovado em 30/09/2026 e "icone acima da caixa cinza", e dezesseis
+ * secoes tinham so o texto. Numa tela como Nova Empresa, que empilha ONZE
+ * secoes, elas viram uma lista de titulos iguais — que e exatamente o que as
+ * secoes existem para evitar.
+ *
+ * So mede cabecalho com texto LITERAL: `{titulo}` vindo de um componente
+ * (SecaoM, SecaoW, SecaoD...) ja leva o icone pelo proprio componente, e
+ * acusa-lo aqui seria cobrar duas vezes a mesma coisa.
+ */
+const EMOJI = /[⌚-⌛⏩-⏺Ⓜ▪-➿⬀-⯿\u{1F000}-\u{1FAFF}]/u
+
+function secoesSemIcone(txt) {
+  const achados = []
+  const re = /className="ios-list-header"[^>]*>([^<{}]{2,80})</g
+  let m
+  while ((m = re.exec(txt)) !== null) {
+    const titulo = m[1].trim()
+    if (!titulo) continue
+    if (EMOJI.test(titulo)) continue
+    achados.push(titulo)
+  }
+  return achados
+}
+
 function cabecalhosSemQuebra(txt) {
   const linhas = txt.split('\n')
   let n = 0
@@ -226,6 +255,7 @@ for (const arq of arquivos) {
     secoes: !temForm || viaCrud || /ios-list-header|secao:|SecaoTitulo|cadastro-campo|const secao|iconeDeSecao|<Secao\b/.test(txt),
     letras: letrasComoIcone(txt),
     quebra: cabecalhosSemQuebra(txt),
+    secoesCruas: secoesSemIcone(txt),
   }
 
   relatorio.push({ arq, viaCrud, temLista, temForm, fora: FORA_DO_PADRAO.has(arq), m })
@@ -297,6 +327,26 @@ if (process.argv.includes('--autoteste')) {
       cobraSecao: false,
     },
     {
+      nome: 'seção com ícone: não acusa',
+      txt: `<div className="ios-list-header">🏢 Dados da Empresa</div>`,
+      secoesCruas: [],
+    },
+    {
+      nome: 'seção SEM ícone: ACUSA pelo nome',
+      txt: `<div className="ios-list-header">Dados da Empresa</div>`,
+      secoesCruas: ['Dados da Empresa'],
+    },
+    {
+      nome: 'seção com ícone e style no meio: não acusa',
+      txt: `<div className="ios-list-header" style={{ marginTop: 16 }}>⚙️ Modo</div>`,
+      secoesCruas: [],
+    },
+    {
+      nome: 'título vindo de componente ({titulo}): não acusa',
+      txt: `<div className="ios-list-header">{titulo}</div>`,
+      secoesCruas: [],
+    },
+    {
       nome: 'quatro ios-form-row sem seção: EXTRAI 4 e REPROVA',
       txt: `
         <div className="ios-form-row"><label>A</label></div>
@@ -310,6 +360,14 @@ if (process.argv.includes('--autoteste')) {
 
   let falhou = 0
   for (const c of casos) {
+    // Casos que medem SÓ o ícone da seção não passam pelo extrator de campos.
+    if (c.secoesCruas !== undefined) {
+      const achou = secoesSemIcone(c.txt)
+      const ok = JSON.stringify(achou) === JSON.stringify(c.secoesCruas)
+      if (ok) console.log(`✅ ${c.nome}`)
+      else { falhou++; console.error(`❌ ${c.nome}\n   esperado ${JSON.stringify(c.secoesCruas)}, achou ${JSON.stringify(achou)}`) }
+      continue
+    }
     const n = camposRotulados(c.txt)
     const temF = n >= PISO_PARA_EXIGIR_SECAO
     const temSecao = /ios-list-header|secao:|SecaoTitulo|cadastro-campo|const secao|iconeDeSecao|<Secao\b/.test(c.txt)
@@ -352,6 +410,7 @@ for (const r of relatorio) {
   if (!r.m.secoes) faltas.push('formulário sem seções')
   if (r.m.letras.length) faltas.push(`letra como ícone: ${[...new Set(r.m.letras)].join(' ')}`)
   if (r.m.quebra) faltas.push(`${r.m.quebra} cabeçalho(s) sem quebra`)
+  if (r.m.secoesCruas.length) faltas.push(`seção sem ícone: ${r.m.secoesCruas.join(' · ')}`)
 
   if (faltas.length === 0) conformes++
   else pendencias.push({ arq: r.arq, faltas })

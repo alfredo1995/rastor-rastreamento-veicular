@@ -331,7 +331,14 @@ export default function PlatformPlans() {
                 </div>
               )}
 
-              <div className="ios-list">
+              {/* Em SECOES: os cinco campos vinham numa lista unica, e o
+                  ultimo deles NAO E CAMPO — e o resultado da divisao dos dois
+                  anteriores, so leitura. Entre quatro campos iguais, nada
+                  dizia qual se preenche e qual o sistema calcula. */}
+              <div className="ios-list-header" style={{ padding: '4px 2px 8px', display: 'flex', alignItems: 'center', gap: 7 }}>
+                <span style={{ fontSize: 15 }} aria-hidden="true">📋</span>O plano
+              </div>
+              <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
                 <div className="ios-form-row">
                   <label>Plataforma</label>
                   <select
@@ -353,8 +360,14 @@ export default function PlatformPlans() {
                     style={{ textTransform: 'uppercase' }}
                   />
                 </div>
+              </div>
+
+              <div className="ios-list-header" style={{ padding: '16px 2px 8px', display: 'flex', alignItems: 'center', gap: 7 }}>
+                <span style={{ fontSize: 15 }} aria-hidden="true">💰</span>Tamanho e preço
+              </div>
+              <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
                 <div className="ios-form-row">
-                  <label>Max Veículos</label>
+                  <label>Máximo de veículos</label>
                   <input
                     type="number" placeholder="50"
                     value={formData.max_veiculos || ''}
@@ -363,7 +376,7 @@ export default function PlatformPlans() {
                   />
                 </div>
                 <div className="ios-form-row">
-                  <label>Valor Mensal (R$)</label>
+                  <label>Valor mensal (R$)</label>
                   <input
                     type="number" step="0.01" placeholder="100.00"
                     value={formData.valor || ''}
@@ -372,20 +385,32 @@ export default function PlatformPlans() {
                   />
                 </div>
                 <div className="ios-form-row">
-                  <label>R$/Veículo</label>
+                  <label>R$ por veículo</label>
                   <input
                     type="text"
-                    value={formData.valor_por_veiculo ? `R$ ${parseFloat(formData.valor_por_veiculo).toFixed(2)}` : '-'}
+                    value={formData.valor_por_veiculo ? `R$ ${parseFloat(formData.valor_por_veiculo).toFixed(2)}` : '—'}
                     readOnly
                     style={{ color: 'var(--color-text-secondary)' }}
                   />
+                </div>
+                {/* O campo calculado estava no meio dos outros com a mesma
+                    cara: so o `readOnly` o distinguia, e `readOnly` nao se ve. */}
+                <div style={{
+                  padding: '8px 14px 12px', fontSize: 12,
+                  color: 'var(--color-text-tertiary)', lineHeight: 1.5,
+                }}>
+                  🔒 O <strong>R$ por veículo</strong> é calculado: valor mensal ÷ máximo de
+                  {' '}veículos. É ele que a empresa compara entre os planos.
                 </div>
               </div>
 
               {/* Status (somente ao editar) */}
               {editing && (
                 <>
-                  <div className="ios-list" style={{ marginTop: 12 }}>
+                  <div className="ios-list-header" style={{ padding: '16px 2px 8px', display: 'flex', alignItems: 'center', gap: 7 }}>
+                    <span style={{ fontSize: 15 }} aria-hidden="true">🚦</span>Situação
+                  </div>
+                  <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
                     <div className="ios-form-row">
                       <label>Status</label>
                       <select
