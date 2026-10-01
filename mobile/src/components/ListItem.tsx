@@ -25,8 +25,19 @@ export function ListItem({
 }) {
   const initials = avatarLetter ?? title.split(/\s+/).slice(0, 2).map(p => p[0]).join('').toUpperCase();
   const Wrapper: any = onPress ? TouchableOpacity : View;
+  /**
+   * A BORDA na cor do status, como em toda lista do painel desde 30/09/2026.
+   * Antes o estado so aparecia no selo pequeno do canto DIREITO — que e o
+   * primeiro a sair da tela num celular estreito, e some atras do nome longo.
+   * A borda fica na borda: nao disputa espaco com nada.
+   */
+  const corDoStatus = status ? corDeStatus(status) : null;
   return (
-    <Wrapper style={[styles.row, style]} onPress={onPress} activeOpacity={0.7}>
+    <Wrapper
+      style={[styles.row, corDoStatus ? { borderLeftWidth: 4, borderLeftColor: corDoStatus } : null, style]}
+      onPress={onPress}
+      activeOpacity={0.7}
+    >
       <View style={[styles.avatar, { backgroundColor: avatarColor }]}>
         <Text style={styles.avatarText}>{initials}</Text>
       </View>
@@ -43,20 +54,31 @@ export function ListItem({
   );
 }
 
+/** A cor de cada estado — a MESMA escala do painel web. */
+const COR_DO_STATUS: Record<string, string> = {
+  ativo: colors.green,
+  pago: colors.green,
+  concluida: colors.green,
+  inativo: colors.textTertiary,
+  removido: colors.textTertiary,
+  suspenso: colors.orange,
+  pendente: colors.orange,
+  agendada: colors.purple,
+  aberta: colors.blue,
+  em_andamento: colors.blue,
+  cancelado: colors.red,
+  cancelada: colors.red,
+  inadimplente: colors.red,
+  vencida: colors.red,
+};
+
+export function corDeStatus(status: StatusVariant): string {
+  return COR_DO_STATUS[String(status).toLowerCase()] ?? colors.blue;
+}
+
 function StatusBadge({ status }: { status: StatusVariant }) {
   if (!status) return null;
-  const colorMap: Record<string, string> = {
-    ativo: colors.green,
-    pago: colors.green,
-    concluida: colors.green,
-    inativo: colors.textTertiary,
-    suspenso: colors.orange,
-    pendente: colors.orange,
-    aberta: colors.blue,
-    cancelado: colors.red,
-    inadimplente: colors.red,
-  };
-  const c = colorMap[String(status).toLowerCase()] ?? colors.blue;
+  const c = corDeStatus(status);
   return (
     <View style={[styles.badge, { backgroundColor: c + '22' }]}>
       <Text style={[styles.badgeText, { color: c }]}>{String(status).toUpperCase()}</Text>

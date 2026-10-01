@@ -61,25 +61,28 @@ export function DashboardScreen() {
           <ErrorState message={error} onRetry={() => { setLoading(true); void load(); }} />
         ) : isSuperAdmin ? (
           <View style={styles.grid}>
-            <KpiCard title="Empresas" value={stats.total_tenants} color={colors.teal} />
-            <KpiCard title="Veiculos totais" value={stats.total_veiculos} color={colors.orange} />
-            <KpiCard title="Usuarios" value={stats.total_users} color={colors.blue} />
-            <KpiCard title="Receita mes" value={stats.receita_mes} color={colors.green} />
+            <KpiCard icone="🏢" title="Empresas" value={stats.total_tenants} color={colors.teal} />
+            <KpiCard icone="🚗" title="Veículos totais" value={stats.total_veiculos} color={colors.orange} />
+            <KpiCard icone="👥" title="Usuários" value={stats.total_users} color={colors.blue} />
+            <KpiCard icone="💰" title="Receita do mês" value={stats.receita_mes} color={colors.green} />
           </View>
         ) : (
           <>
             <View style={styles.grid}>
-              <KpiCard title="Clientes" value={stats.total_clientes} color={colors.green} onPress={() => nav.navigate('Clients')} />
-              <KpiCard title="Veiculos" value={stats.total_veiculos} color={colors.orange} onPress={() => nav.navigate('Vehicles')} />
-              <KpiCard title="OS Abertas" value={stats.os_abertas} color={colors.purple} onPress={() => nav.navigate('ServiceOrders')} />
-              <KpiCard title="Faturas" value={stats.faturas_pendentes} color={colors.red} onPress={() => nav.navigate('Invoices')} />
+              <KpiCard icone="🤝" title="Clientes" value={stats.total_clientes} color={colors.green} onPress={() => nav.navigate('Clients')} />
+              <KpiCard icone="🚗" title="Veículos" value={stats.total_veiculos} color={colors.orange} onPress={() => nav.navigate('Vehicles')} />
+              <KpiCard icone="📋" title="OS abertas" value={stats.os_abertas} color={colors.purple} onPress={() => nav.navigate('ServiceOrders')} />
+              <KpiCard icone="🧾" title="Faturas pendentes" value={stats.faturas_pendentes} color={colors.red} onPress={() => nav.navigate('Invoices')} />
             </View>
 
-            <Text style={styles.sectionTitle}>Acoes rapidas</Text>
-            <ActionRow color={colors.green} letter="C" label="Clientes" onPress={() => nav.navigate('Clients')} />
-            <ActionRow color={colors.orange} letter="V" label="Veiculos" onPress={() => nav.navigate('Vehicles')} />
-            <ActionRow color={colors.purple} letter="R" label="Rastreadores" onPress={() => nav.navigate('Devices')} />
-            <ActionRow color={colors.red} letter="FA" label="Faturas" onPress={() => nav.navigate('Invoices')} />
+            <Text style={styles.sectionTitle}>Atalhos</Text>
+            {/* Eram as LETRAS `C`, `V`, `R` e `FA` dentro de quadrados
+                coloridos — o mesmo defeito que o dono apontou tres vezes no
+                painel web, vivo aqui porque a vistoria so olha o frontend. */}
+            <ActionRow color={colors.green} icone="🤝" label="Clientes" onPress={() => nav.navigate('Clients')} />
+            <ActionRow color={colors.orange} icone="🚗" label="Veículos" onPress={() => nav.navigate('Vehicles')} />
+            <ActionRow color={colors.purple} icone="📡" label="Rastreadores" onPress={() => nav.navigate('Devices')} />
+            <ActionRow color={colors.red} icone="🧾" label="Faturas" onPress={() => nav.navigate('Invoices')} />
           </>
         )}
       </ScrollView>
@@ -87,8 +90,8 @@ export function DashboardScreen() {
   );
 }
 
-function KpiCard({ title, value, color, onPress }: {
-  title: string; value: any; color: string; onPress?: () => void;
+function KpiCard({ icone, title, value, color, onPress }: {
+  icone?: string; title: string; value: any; color: string; onPress?: () => void;
 }) {
   const Wrapper: any = onPress ? TouchableOpacity : View;
   return (
@@ -97,19 +100,22 @@ function KpiCard({ title, value, color, onPress }: {
       onPress={onPress}
       activeOpacity={0.7}
     >
+      {icone ? <Text style={styles.kpiIcone} accessibilityElementsHidden>{icone}</Text> : null}
       <Text style={styles.kpiTitle}>{title}</Text>
-      <Text style={styles.kpiValue}>{value ?? '-'}</Text>
+      {/* O numero na cor do cartao: antes era sempre preto, e a cor so existia
+          na borda esquerda de 4px — facil de nao notar num celular. */}
+      <Text style={[styles.kpiValue, { color }]}>{value ?? '—'}</Text>
     </Wrapper>
   );
 }
 
-function ActionRow({ color, letter, label, onPress }: {
-  color: string; letter: string; label: string; onPress: () => void;
+function ActionRow({ color, icone, label, onPress }: {
+  color: string; icone: string; label: string; onPress: () => void;
 }) {
   return (
     <TouchableOpacity style={styles.actionRow} onPress={onPress} activeOpacity={0.7}>
-      <View style={[styles.actionIcon, { backgroundColor: color }]}>
-        <Text style={styles.actionIconText}>{letter}</Text>
+      <View style={[styles.actionIcon, { backgroundColor: color + '22' }]}>
+        <Text style={styles.actionIconText} accessibilityElementsHidden>{icone}</Text>
       </View>
       <Text style={styles.actionLabel}>{label}</Text>
       <Text style={styles.chevron}>›</Text>
@@ -132,6 +138,7 @@ const styles = StyleSheet.create({
     borderLeftWidth: 4,
   },
   kpiTitle: { color: colors.textTertiary, fontSize: 13, fontWeight: '500', textTransform: 'uppercase', letterSpacing: 0.4 },
+  kpiIcone: { fontSize: 22, lineHeight: 26, marginBottom: 2 },
   kpiValue: { color: colors.text, fontSize: 28, fontWeight: '700', marginTop: 4 },
 
   sectionTitle: {
@@ -148,7 +155,7 @@ const styles = StyleSheet.create({
     width: 36, height: 36, borderRadius: 8,
     alignItems: 'center', justifyContent: 'center',
   },
-  actionIconText: { color: '#FFF', fontWeight: '700', fontSize: 14 },
+  actionIconText: { fontSize: 19, lineHeight: 23 },
   actionLabel: { flex: 1, color: colors.text, fontSize: 16, fontWeight: '500', marginLeft: spacing.md },
   chevron: { color: colors.textTertiary, fontSize: 24, lineHeight: 24 },
 });

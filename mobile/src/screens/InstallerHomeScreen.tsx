@@ -89,9 +89,9 @@ export function InstallerHomeScreen() {
       </View>
 
       <View style={styles.kpiRow}>
-        <Kpi label="Total" value={counts.total} color={colors.blue} />
-        <Kpi label="Pendentes" value={counts.pendentes} color={colors.orange} />
-        <Kpi label="Concluídas" value={counts.concluidas} color={colors.green} />
+        <Kpi icone="📋" label="Total" value={counts.total} color={colors.blue} />
+        <Kpi icone="⏳" label="Pendentes" value={counts.pendentes} color={colors.orange} />
+        <Kpi icone="✅" label="Concluídas" value={counts.concluidas} color={colors.green} />
       </View>
 
       <Text style={styles.dateText}>{fmtDateBR(date)}</Text>
@@ -101,13 +101,20 @@ export function InstallerHomeScreen() {
           <ActivityIndicator color={colors.blue} />
         </View>
       ) : error ? (
-        <View style={[styles.card, { borderColor: colors.red, margin: spacing.lg }]}>
-          <Text style={{ color: colors.red, fontWeight: '700' }}>{error}</Text>
+        <View style={[styles.card, { borderLeftWidth: 4, borderLeftColor: colors.red, margin: spacing.lg }]}>
+          <Text style={{ color: colors.red, fontWeight: '700' }}>⚠️ {error}</Text>
         </View>
       ) : items.length === 0 ? (
+        /* O tecnico abre o aplicativo de manha e, num dia sem ordem, via duas
+           linhas de texto cinza. Agenda vazia e informacao boa — mas precisa
+           parecer resposta, e nao falha de carregamento. */
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xl }}>
-          <Text style={styles.emptyTitle}>Sem OS para hoje</Text>
-          <Text style={styles.emptyDesc}>Verifique outras datas no campo acima.</Text>
+          <Text style={styles.emptyIcone} accessibilityElementsHidden>🗓️</Text>
+          <Text style={styles.emptyTitle}>Nenhuma ordem para este dia</Text>
+          <Text style={styles.emptyDesc}>
+            Sua agenda está livre em {fmtDateBR(date)}. Troque a data no campo acima para ver
+            outro dia — e puxe a lista para baixo para atualizar.
+          </Text>
         </View>
       ) : (
         <FlatList
@@ -123,9 +130,10 @@ export function InstallerHomeScreen() {
   );
 }
 
-function Kpi({ label, value, color }: { label: string; value: number; color: string }) {
+function Kpi({ icone, label, value, color }: { icone?: string; label: string; value: number; color: string }) {
   return (
-    <View style={styles.kpiBox}>
+    <View style={[styles.kpiBox, { borderLeftWidth: 4, borderLeftColor: color }]}>
+      {icone ? <Text style={styles.kpiIcone} accessibilityElementsHidden>{icone}</Text> : null}
       <Text style={styles.kpiLabel}>{label}</Text>
       <Text style={[styles.kpiValue, { color }]}>{value}</Text>
     </View>
@@ -175,6 +183,7 @@ const styles = StyleSheet.create({
 
   kpiRow: { flexDirection: 'row', paddingHorizontal: spacing.lg, gap: spacing.sm, marginTop: spacing.md },
   kpiBox: { flex: 1, backgroundColor: colors.surface, borderRadius: radius.lg, padding: spacing.md, alignItems: 'center' },
+  kpiIcone: { fontSize: 18, lineHeight: 22, marginBottom: 2 },
   kpiLabel: { color: colors.textSecondary, fontSize: 10, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5 },
   kpiValue: { fontSize: 22, fontWeight: '700', marginTop: 2 },
 
@@ -200,6 +209,7 @@ const styles = StyleSheet.create({
   statusText: { fontSize: 9, fontWeight: '700', letterSpacing: 0.4 },
 
   card: { backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, padding: spacing.md },
-  emptyTitle: { color: colors.text, fontSize: 18, fontWeight: '700', marginBottom: spacing.sm },
+  emptyIcone: { fontSize: 50, lineHeight: 58, marginBottom: spacing.sm },
+  emptyTitle: { color: colors.text, fontSize: 18, fontWeight: '700', marginBottom: spacing.sm, textAlign: 'center' },
   emptyDesc: { color: colors.textTertiary, fontSize: 14, textAlign: 'center' },
 });

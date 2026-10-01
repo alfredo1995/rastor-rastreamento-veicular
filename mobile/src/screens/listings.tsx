@@ -69,6 +69,8 @@ export function ClientsScreen() {
   return (
     <ListScreen<Client>
       title="Clientes"
+      emptyIcon="🤝"
+      emptyText="Os clientes da empresa aparecem aqui. Quem cadastra é a gestão, pelo painel."
       fetcher={listClients}
       filterChips={FILTERS_CLIENTS}
       mapItem={(c) => ({
@@ -87,6 +89,8 @@ export function VehiclesScreen() {
   return (
     <ListScreen<Vehicle>
       title="Veiculos"
+      emptyIcon="🚗"
+      emptyText="As placas cadastradas aparecem aqui, com o rastreador montado em cada uma."
       fetcher={listVehicles}
       filterChips={FILTERS_CLIENTS}
       mapItem={(v) => ({
@@ -114,6 +118,8 @@ export function DevicesScreen() {
   return (
     <ListScreen<Device>
       title="Rastreadores"
+      emptyIcon="📡"
+      emptyText="O estoque de rastreadores, com IMEI, modelo e em qual veículo cada um está."
       fetcher={listDevices}
       mapItem={(d) => ({
         id: d.id,
@@ -134,6 +140,8 @@ export function ChipsScreen() {
   return (
     <ListScreen<Chip>
       title="Chips"
+      emptyIcon="📶"
+      emptyText="Os chips de dados, por ICCID e operadora."
       fetcher={listChips}
       mapItem={(c) => ({
         id: c.id,
@@ -151,6 +159,8 @@ export function VehicleAssemblyScreen() {
   return (
     <ListScreen<Vehicle>
       title="Montar Veiculo"
+      emptyIcon="🔧"
+      emptyText="Aqui aparecem as placas esperando o conjunto rastreador + chip."
       fetcher={listVehicles}
       mapItem={(v) => ({
         id: v.id,
@@ -175,6 +185,8 @@ export function DeviceModelsScreen() {
   return (
     <ListScreen<DeviceModel>
       title="Modelos"
+      emptyIcon="📦"
+      emptyText="Os modelos de rastreador que a empresa usa, com fabricante e protocolo."
       fetcher={listDeviceModels}
       filterChips={FILTERS_MODEL_TECH}
       filterParam="tech"
@@ -191,6 +203,8 @@ export function FornecedoresScreen() {
   return (
     <ListScreen<Fornecedor>
       title="Fornecedores"
+      emptyIcon="🏭"
+      emptyText="De quem a empresa compra rastreador e chip."
       fetcher={listFornecedores}
       filterChips={FILTERS_STATUS_ATIVOS}
       mapItem={(f) => ({
@@ -204,6 +218,8 @@ export function ApnsScreen() {
   return (
     <ListScreen<Apn>
       title="APN"
+      emptyIcon="🌐"
+      emptyText="As APNs de cada operadora — é por elas que o chip acha a internet."
       fetcher={listApns}
       filterChips={FILTERS_STATUS_ATIVOS}
       mapItem={(a) => ({
@@ -217,6 +233,8 @@ export function OperadorasScreen() {
   return (
     <ListScreen<Operadora>
       title="Operadoras"
+      emptyIcon="📞"
+      emptyText="As operadoras de telefonia dos chips."
       fetcher={listOperadoras}
       filterChips={FILTERS_STATUS_ATIVOS}
       mapItem={(o) => ({
@@ -236,6 +254,8 @@ export function PacotesMbScreen() {
   return (
     <ListScreen<PacoteMb>
       title="Pacotes MB"
+      emptyIcon="📊"
+      emptyText="Os pacotes de dados contratados, com a franquia de cada um."
       fetcher={listPacotesMb}
       filterChips={FILTERS_STATUS_ATIVOS}
       mapItem={(p) => ({
@@ -251,6 +271,8 @@ export function TecnologiasScreen() {
   return (
     <ListScreen<Tecnologia>
       title="Tecnologias"
+      emptyIcon="⚙️"
+      emptyText="As tecnologias de rede (2G, 4G, NB-IoT) que os rastreadores usam."
       fetcher={listTecnologias}
       filterChips={FILTERS_STATUS_ATIVOS}
       mapItem={(t) => ({
@@ -281,6 +303,8 @@ export function ServiceOrdersScreen() {
   return (
     <ListScreen<ServiceOrder>
       title="Ordens de Servico"
+      emptyIcon="📋"
+      emptyText="As ordens de instalação, manutenção e retirada. Elas nascem da venda."
       fetcher={listServiceOrders}
       mapItem={(os) => ({
         id: os.id,
@@ -296,6 +320,8 @@ export function InstallationPointsScreen() {
   return (
     <ListScreen<InstallationPoint>
       title="Pontos de Instalacao"
+      emptyIcon="📍"
+      emptyText="Onde a instalação acontece: oficina própria, parceira ou atendimento em campo."
       fetcher={listInstallationPoints}
       filterChips={FILTERS_STATUS_ATIVOS}
       mapItem={(p) => ({
@@ -314,6 +340,8 @@ export function InvoicesScreen() {
   return (
     <ListScreen<Invoice>
       title="Faturas"
+      emptyIcon="🧾"
+      emptyText="As cobranças emitidas aos clientes."
       fetcher={listInvoices}
       filterChips={FILTERS_INVOICES}
       mapItem={(inv) => ({
@@ -330,6 +358,8 @@ export function ExpensesScreen() {
   return (
     <ListScreen<Expense>
       title="Despesas"
+      emptyIcon="💸"
+      emptyText="O que a empresa paga: aluguel, chip, comissão, imposto."
       fetcher={listExpenses}
       mapItem={(e) => ({
         id: e.id,
@@ -350,6 +380,8 @@ export function SupportTicketsScreen() {
   return (
     <ListScreen<SupportTicket>
       title="Suporte"
+      emptyIcon="🎧"
+      emptyText="Os chamados abertos pelos clientes."
       fetcher={listSupportTickets}
       mapItem={(t) => ({
         id: t.id, title: t.assunto ?? '-',
@@ -365,6 +397,8 @@ export function SmsScreen() {
   return (
     <ListScreen<SmsMessage>
       title="SMS"
+      emptyIcon="📱"
+      emptyText="As mensagens de texto enviadas pelo sistema."
       fetcher={listSms}
       mapItem={(m) => ({
         id: m.id, title: m.numero ?? '-',
@@ -378,6 +412,8 @@ export function NotificationsScreen() {
   return (
     <ListScreen<Notification>
       title="Notificacoes"
+      emptyIcon="🔔"
+      emptyText="Os avisos do sistema: contrato enviado, cobrança disparada, rastreador mudo."
       fetcher={listNotifications}
       mapItem={(n) => ({
         id: n.id, title: n.titulo ?? '-',
@@ -397,6 +433,8 @@ export function SellersScreen() {
   return (
     <ListScreen<Seller>
       title="Vendedores"
+      emptyIcon="💼"
+      emptyText="Quem vende, e para quem a comissão é calculada."
       fetcher={listSellers}
       filterChips={FILTERS_STATUS_ATIVOS}
       mapItem={(s) => ({
@@ -413,6 +451,8 @@ export function InstallersScreen() {
   return (
     <ListScreen<Installer>
       title="Instaladores"
+      emptyIcon="🛠️"
+      emptyText="Os técnicos que executam as ordens de serviço."
       fetcher={listInstallers}
       filterChips={FILTERS_STATUS_ATIVOS}
       mapItem={(i) => ({
@@ -427,6 +467,8 @@ export function UsersScreen() {
   return (
     <ListScreen<AppUser>
       title="Usuarios"
+      emptyIcon="👥"
+      emptyText="Quem tem login no sistema, e com qual perfil."
       fetcher={listUsers}
       filterChips={FILTERS_STATUS_ATIVOS}
       mapItem={(u) => ({
@@ -446,6 +488,8 @@ export function PlansScreen() {
   return (
     <ListScreen<Plan>
       title="Planos"
+      emptyIcon="📑"
+      emptyText="Os planos que a empresa oferece aos clientes dela."
       fetcher={listPlans}
       filterChips={FILTERS_STATUS_ATIVOS}
       mapItem={(p) => ({
@@ -461,6 +505,8 @@ export function ContractsScreen() {
   return (
     <ListScreen<Contract>
       title="Contratos"
+      emptyIcon="✍️"
+      emptyText="Os contratos gerados e os já assinados."
       fetcher={listContracts}
       mapItem={(c) => ({
         id: c.id, title: c.titulo ?? '-', subtitle: c.tipo ?? '',
@@ -478,6 +524,8 @@ export function TenantsScreen() {
   return (
     <ListScreen<Tenant>
       title="Empresas"
+      emptyIcon="🏢"
+      emptyText="As empresas clientes da plataforma."
       fetcher={listTenants}
       filterChips={FILTERS_STATUS_ATIVOS}
       mapItem={(t) => ({
@@ -492,6 +540,8 @@ export function PlatformPlansScreen() {
   return (
     <ListScreen<PlatformPlan>
       title="Planos da Plataforma"
+      emptyIcon="📋"
+      emptyText="Os planos que a plataforma vende às empresas."
       fetcher={listPlatformPlans}
       filterChips={FILTERS_STATUS_ATIVOS}
       mapItem={(p) => ({

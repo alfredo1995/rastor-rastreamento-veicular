@@ -32,6 +32,8 @@ export function ListScreen<T extends { id: number | string }>({
   initialFilter,
   onItemPress,
   emptyText = 'Sem registros.',
+  emptyIcon,
+  emptyTitle,
   leadingType = 'menu',
 }: {
   title: string;
@@ -45,6 +47,10 @@ export function ListScreen<T extends { id: number | string }>({
   initialFilter?: string;
   onItemPress?: (item: T) => void;
   emptyText?: string;
+  // O emoji e o titulo do estado vazio. Com valor padrao, porque VINTE E CINCO
+  // listagens usam este componente e nenhuma deve cair em "Vazio" de novo.
+  emptyIcon?: string;
+  emptyTitle?: string;
   leadingType?: 'menu' | 'back';
 }) {
   const [items, setItems] = useState<T[]>([]);
@@ -116,7 +122,16 @@ export function ListScreen<T extends { id: number | string }>({
           refreshControl={
             <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.blue} />
           }
-          ListEmptyComponent={<EmptyState title="Vazio" description={emptyText} />}
+          // Era `title="Vazio"` nas vinte e cinco listagens: uma palavra cinza
+          // no meio da tela, que num celular parece falha de carregamento.
+          // Agora cada tela diz o que apareceria ali.
+          ListEmptyComponent={
+            <EmptyState
+              icone={emptyIcon}
+              title={emptyTitle ?? `Nenhum item em ${title}`}
+              description={emptyText}
+            />
+          }
         />
       )}
     </Screen>
