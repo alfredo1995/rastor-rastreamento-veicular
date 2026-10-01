@@ -125,12 +125,21 @@ const IconeChave = () => <Svg><circle cx="7.5" cy="15.5" r="4.5" /><path d="M10.
  * "Bloqueado"), que e o que o padrao da casa pede. */
 const IconeCadeadoFechado = () => <span style={{ fontSize: 13, lineHeight: 1 }}>🔒</span>
 const IconeCadeadoAberto = () => <span style={{ fontSize: 13, lineHeight: 1 }}>🔓</span>
-/* O aparelho NAO SABE responder — e isso nao e um cadeado.
- * Enquanto 'Bloqueio —' usava o cadeado aberto, ele ficava identico a
- * 'Desbloqueado': o dono circulou os dois lado a lado duas vezes. Sao as
- * duas coisas que esta tela mais precisa separar, porque uma afirma que o
- * motor esta livre e a outra nao afirma nada. */
-const IconeSemResposta = () => <span style={{ fontSize: 13, lineHeight: 1 }}>❔</span>
+/* O aparelho NAO SABE responder: cadeado APAGADO.
+ *
+ * Tem de ser cadeado — pedido do dono, e ele esta certo: a coluna inteira
+ * fala de bloqueio, e um simbolo de outra familia ali faz o olho parar.
+ * Mas tambem nao pode ser o MESMO cadeado de 'Desbloqueado', que foi o que
+ * ele circulou duas vezes: uma afirma que o motor esta livre, a outra nao
+ * afirma nada.
+ *
+ * A diferenca entao e de INTENSIDADE, e nao de forma: o cinza sem cor diz
+ * 'nao ha resposta aqui' do mesmo jeito que um campo vazio diz, e se le
+ * sem precisar enxergar detalhe de traco — que foi onde as versoes
+ * vetoriais falharam. */
+const IconeSemResposta = () => (
+  <span style={{ fontSize: 13, lineHeight: 1, filter: 'grayscale(1)', opacity: 0.45 }}>🔓</span>
+)
 
 /**
  * Quando a posicao chegou, por extenso.
