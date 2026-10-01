@@ -39,6 +39,37 @@ function ChipP({ cor = 'blue', icone, children }) {
   )
 }
 
+/**
+ * Cabecalho de secao de formulario, no padrao do painel: icone + titulo acima
+ * da caixa cinza. Os dois modais desta tela empilhavam seis campos sem nenhuma
+ * divisao, e tres deles sao DINHEIRO — e e o dinheiro que decide a fatura da
+ * empresa.
+ */
+function SecaoP({ icone, titulo, descricao, children }) {
+  return (
+    <>
+      <div className="ios-list-header" style={{
+        padding: '14px 2px 8px', display: 'flex', alignItems: 'flex-start', gap: 8,
+      }}>
+        <span style={{ fontSize: 16, lineHeight: 1.2 }} aria-hidden="true">{icone}</span>
+        <span>
+          {titulo}
+          {descricao && (
+            <span style={{
+              display: 'block', marginTop: 3, fontSize: 12, fontWeight: 400,
+              textTransform: 'none', letterSpacing: 0, lineHeight: 1.45,
+              color: 'var(--color-text-secondary)',
+            }}>{descricao}</span>
+          )}
+        </span>
+      </div>
+      <div className="ios-card" style={{ padding: 14, background: 'var(--color-surface-secondary)' }}>
+        {children}
+      </div>
+    </>
+  )
+}
+
 const faixaTexto = (p) => {
   if (p.sob_consulta) return `Acima de ${(p.min_veiculos - 1).toLocaleString('pt-BR')} placas`
   if (p.min_veiculos <= 1) return `Até ${p.max_veiculos} placas`
@@ -97,8 +128,31 @@ export default function Precos() {
     // O catálogo é metadado (quais módulos existem, como se contam). Sem ele o
     // formulário de pacote novo pediria o módulo como texto livre, e um nome
     // fora do catálogo cria pacote que nenhum medidor alcança.
+    //
+    // ─── A TELA BRANCA DO "+ PACOTE" (achada em 01/10/2026) ──────────────
+    // `GET /admin/precos/catalogo` devolve `data: { modulos: [...] }`, um
+    // OBJETO. Esta linha fazia `setCatalogo(r.data.data || [])` e guardava o
+    // objeto inteiro como se fosse o array. O `|| []` não protegia nada: `{}`
+    // é truthy.
+    //
+    // O estrago vinha em dois tempos, e nenhum dava erro visível antes do
+    // clique:
+    //   1. `catalogo.length` era `undefined`, então `length === 0` dava FALSE
+    //      e o botão "+ Pacote" ficava HABILITADO — a guarda que existia
+    //      justamente para o catálogo ausente estava sempre aberta;
+    //   2. ao abrir o modal, `catalogo.map(...)` estourava
+    //      "catalogo.map is not a function", o React desmontava a árvore e a
+    //      página ficava BRANCA.
+    //
+    // É o mesmo modo de falha do cabeçalho de Notifications.jsx: "o painel lê
+    // um campo, a API manda outro, e os dois continuam funcionando" — até
+    // alguém clicar. Agora a resposta é NORMALIZADA, e o que chegar fora do
+    // formato esperado vira lista vazia (que a guarda do botão entende).
     api.get('/admin/precos/catalogo')
-      .then((r) => setCatalogo(r.data.data || []))
+      .then((r) => {
+        const d = r.data?.data
+        setCatalogo(Array.isArray(d) ? d : Array.isArray(d?.modulos) ? d.modulos : [])
+      })
       .catch(() => setCatalogo([]))
   }, [])
 
@@ -167,7 +221,11 @@ export default function Precos() {
   const modulos = dados.catalogo.modulos
   const porModulo = (chave) => dados.pacotes.filter((p) => p.modulo === chave)
 
-  const moduloDoCatalogo = (chave) => catalogo.find((c) => c.modulo === chave || c.chave === chave)
+  // `Array.isArray` aqui é cinto além do suspensório: a normalização acima já
+  // garante o array, mas esta função roda DENTRO do modal — e foi exatamente
+  // uma chamada de método de array num não-array que apagou a tela.
+  const listaDoCatalogo = Array.isArray(catalogo) ? catalogo : []
+  const moduloDoCatalogo = (chave) => listaDoCatalogo.find((c) => c.modulo === chave || c.chave === chave)
 
   return (
     <div>
@@ -182,12 +240,15 @@ export default function Precos() {
               {carregandoConsumo ? 'Apurando...' : '📊 Consumo do mês'}
             </button>
             <button
-              className="ios-btn ios-btn-sm"
-              onClick={() => setCriando({ modulo: catalogo[0]?.modulo ?? catalogo[0]?.chave ?? '', nome: '', franquia: 0, valor_mensal: 0, valor_excedente: '' })}
-              disabled={catalogo.length === 0}
-              title={catalogo.length === 0 ? 'Catálogo de módulos indisponível' : undefined}
+              className="ios-btn ios-btn-primary ios-btn-sm"
+              onClick={() => setCriando({
+                modulo: listaDoCatalogo[0]?.modulo ?? listaDoCatalogo[0]?.chave ?? '',
+                nome: '', descricao: '', franquia: 0, valor_mensal: 0, valor_excedente: '',
+              })}
+              disabled={listaDoCatalogo.length === 0}
+              title={listaDoCatalogo.length === 0 ? 'Catálogo de módulos indisponível' : undefined}
             >
-              + Pacote
+              📦 Novo pacote
             </button>
           </div>
         }
@@ -256,47 +317,89 @@ export default function Precos() {
               <div style={{ width: 44 }} />
             </div>
             <form className="ios-modal-body" onSubmit={criarPacote}>
-              <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 6 }}>Módulo</label>
-              <select
-                value={criando.modulo}
-                onChange={(e) => setCriando({ ...criando, modulo: e.target.value })}
-                style={{ width: '100%', padding: '10px 12px', borderRadius: 10, border: '1px solid var(--color-separator)', marginBottom: 12 }}
-              >
-                {catalogo.map((c) => (
-                  <option key={c.modulo ?? c.chave} value={c.modulo ?? c.chave}>
-                    {c.nome ?? c.modulo ?? c.chave}
-                  </option>
-                ))}
-              </select>
-              {/* A unidade sai do catálogo, e não de um rótulo escrito à mão:
-                  "franquia 100" significa coisas diferentes em notas, mensagens
-                  e consultas de placa. */}
-              {moduloDoCatalogo(criando.modulo)?.unidade && (
-                <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginTop: -8, marginBottom: 12 }}>
-                  Contado em: {moduloDoCatalogo(criando.modulo).unidade}
+              {/* Em SEÇÕES, como todo formulário do painel: eram seis campos
+                  empilhados sem divisão, e os três últimos são dinheiro —
+                  misturados com o nome e a franquia, nada dizia onde começa a
+                  parte que define quanto a empresa paga. */}
+              <SecaoP icone="🧩" titulo="Qual módulo" descricao="Só o que está no catálogo: pacote fora dele não é alcançado por nenhum medidor.">
+                <div className="cadastro-campo">
+                  <label>Módulo</label>
+                  <select value={criando.modulo} onChange={(e) => setCriando({ ...criando, modulo: e.target.value })}>
+                    {listaDoCatalogo.map((c) => (
+                      <option key={c.modulo ?? c.chave} value={c.modulo ?? c.chave}>
+                        {c.icone ? `${c.icone} ` : ''}{c.nome ?? c.modulo ?? c.chave}
+                      </option>
+                    ))}
+                  </select>
+                  {/* A unidade sai do catálogo, e não de um rótulo escrito à
+                      mão: "franquia 100" significa coisas diferentes em notas,
+                      mensagens e consultas de placa. */}
+                  {moduloDoCatalogo(criando.modulo)?.unidade && (
+                    <div className="cadastro-ajuda">
+                      Contado em <strong>{moduloDoCatalogo(criando.modulo).unidade_plural ?? moduloDoCatalogo(criando.modulo).unidade}</strong>.
+                      {moduloDoCatalogo(criando.modulo).descricao ? ` ${moduloDoCatalogo(criando.modulo).descricao}` : ''}
+                    </div>
+                  )}
                 </div>
-              )}
-
-              {[
-                { k: 'nome', r: 'Nome do pacote', t: 'text' },
-                { k: 'franquia', r: 'Franquia (por mês)', t: 'number' },
-                { k: 'valor_mensal', r: 'Valor mensal (R$)', t: 'number' },
-                { k: 'valor_excedente', r: 'Valor do excedente (vazio = módulo para ao esgotar)', t: 'number' },
-              ].map((f) => (
-                <div key={f.k} style={{ marginBottom: 12 }}>
-                  <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 6 }}>{f.r}</label>
+                <div className="cadastro-campo">
+                  <label>Nome do pacote</label>
                   <input
-                    type={f.t}
-                    value={criando[f.k] ?? ''}
-                    onChange={(e) => setCriando({ ...criando, [f.k]: e.target.value })}
-                    style={{ width: '100%', padding: '10px 12px', borderRadius: 10, border: '1px solid var(--color-separator)', boxSizing: 'border-box' }}
+                    value={criando.nome ?? ''}
+                    onChange={(e) => setCriando({ ...criando, nome: e.target.value })}
+                    placeholder="Ex.: NFS-e 100/mês"
+                    required
                   />
                 </div>
-              ))}
+                <div className="cadastro-campo">
+                  <label>Descrição</label>
+                  <input
+                    value={criando.descricao ?? ''}
+                    onChange={(e) => setCriando({ ...criando, descricao: e.target.value })}
+                    placeholder="Opcional — aparece para a empresa na vitrine de módulos"
+                  />
+                </div>
+              </SecaoP>
 
-              <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 18 }}>
+              <SecaoP icone="💰" titulo="Quanto custa" descricao="Vale para quem contratar daqui em diante. O que cada empresa paga hoje fica no cadastro dela.">
+                <div className="cadastro-campo">
+                  <label>Franquia por mês</label>
+                  <input
+                    type="number" min="0"
+                    value={criando.franquia ?? ''}
+                    onChange={(e) => setCriando({ ...criando, franquia: e.target.value })}
+                  />
+                  <div className="cadastro-ajuda">
+                    Quanto está incluído na mensalidade, em
+                    {' '}{moduloDoCatalogo(criando.modulo)?.unidade_plural ?? 'unidades'}.
+                  </div>
+                </div>
+                <div className="cadastro-campo">
+                  <label>Mensalidade (R$)</label>
+                  <input
+                    type="number" min="0" step="0.01"
+                    value={criando.valor_mensal ?? ''}
+                    onChange={(e) => setCriando({ ...criando, valor_mensal: e.target.value })}
+                  />
+                </div>
+                <div className="cadastro-campo">
+                  <label>Excedente (R$)</label>
+                  <input
+                    type="number" min="0" step="0.01"
+                    value={criando.valor_excedente ?? ''}
+                    onChange={(e) => setCriando({ ...criando, valor_excedente: e.target.value })}
+                  />
+                  <div className="cadastro-ajuda">
+                    Em branco: o módulo <strong>para</strong> ao esgotar a franquia.
+                    {' '}Zero seria excedente de graça.
+                  </div>
+                </div>
+              </SecaoP>
+
+              <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 18, flexWrap: 'wrap' }}>
                 <button type="button" className="ios-btn ios-btn-secondary" onClick={() => setCriando(null)}>Cancelar</button>
-                <button type="submit" className="ios-btn" disabled={!criando.nome?.trim() || !criando.modulo}>Criar</button>
+                <button type="submit" className="ios-btn ios-btn-primary" disabled={!criando.nome?.trim() || !criando.modulo}>
+                  📦 Criar pacote
+                </button>
               </div>
             </form>
           </div>
@@ -457,17 +560,26 @@ export default function Precos() {
             style={{ maxWidth: 520, margin: '0 auto', padding: 20 }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div style={{ fontSize: 17, fontWeight: 700, marginBottom: 16 }}>Editar pacote</div>
+            <div style={{ fontSize: 19, fontWeight: 700, marginBottom: 4 }}>✏️ Editar pacote</div>
+            <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginBottom: 6 }}>
+              {editando.nome}
+            </div>
 
-            <div className="cadastro-campo">
-              <label>Nome</label>
-              <input value={editando.nome} onChange={(e) => setEditando({ ...editando, nome: e.target.value })} required />
-            </div>
-            <div className="cadastro-campo">
-              <label>Descrição</label>
-              <input value={editando.descricao ?? ''} onChange={(e) => setEditando({ ...editando, descricao: e.target.value })} />
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 0 }}>
+            <SecaoP icone="🧩" titulo="Identificação">
+              <div className="cadastro-campo">
+                <label>Nome</label>
+                <input value={editando.nome} onChange={(e) => setEditando({ ...editando, nome: e.target.value })} required />
+              </div>
+              <div className="cadastro-campo">
+                <label>Descrição</label>
+                <input value={editando.descricao ?? ''} onChange={(e) => setEditando({ ...editando, descricao: e.target.value })} />
+              </div>
+            </SecaoP>
+
+            {/* Os quatro campos de DINHEIRO estavam num grid 2x2 junto com o
+                nome, todos com o mesmo peso. São eles que decidem a fatura da
+                empresa, e agora ficam numa seção só deles. */}
+            <SecaoP icone="💰" titulo="Preço" descricao="Vale para quem contratar daqui em diante.">
               <div className="cadastro-campo">
                 <label>Franquia mensal</label>
                 <input type="number" min="0" value={editando.franquia} onChange={(e) => setEditando({ ...editando, franquia: e.target.value })} />
@@ -496,11 +608,11 @@ export default function Precos() {
                 />
                 <div className="cadastro-ajuda">Preço por unidade para quem não tem pacote.</div>
               </div>
-            </div>
+            </SecaoP>
 
-            <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 16 }}>
-              <button type="button" className="ios-btn ios-btn-plain" onClick={() => setEditando(null)}>Cancelar</button>
-              <button type="submit" className="ios-btn ios-btn-primary">Salvar</button>
+            <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 16, flexWrap: 'wrap' }}>
+              <button type="button" className="ios-btn ios-btn-secondary" onClick={() => setEditando(null)}>Cancelar</button>
+              <button type="submit" className="ios-btn ios-btn-primary">💾 Salvar</button>
             </div>
           </form>
         </div>
