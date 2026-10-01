@@ -2,7 +2,6 @@ import { useState } from 'react'
 import useCrud from '../hooks/useCrud'
 import { removeAccents, copyToClipboard, MOTIVO_OPTIONS, actionBtnStyle } from '../utils/formatting'
 import { getStatusBadge, Toast } from '../utils/ui'
-import TableScroller from '../components/TableScroller'
 import { erroAoSalvar } from '../utils/erroDeValidacao'
 import PageHeader from '../components/PageHeader'
 
@@ -20,6 +19,25 @@ const ROTULO_DO_CAMPO = {
   max_veiculos: 'Max Veículos',
   valor: 'Valor Mensal (R$)',
   status: 'Status',
+}
+
+const CHIP_PP = {
+  blue:   { cor: 'var(--color-blue)',           fundo: 'rgba(0,122,255,0.10)' },
+  purple: { cor: 'var(--color-purple)',         fundo: 'rgba(175,82,222,0.12)' },
+  green:  { cor: 'var(--color-green)',          fundo: 'rgba(52,199,89,0.14)' },
+  gray:   { cor: 'var(--color-text-secondary)', fundo: 'var(--color-surface-tertiary)' },
+}
+
+/** Chip colorido por TIPO de informação (padrão do painel). */
+function ChipPP({ cor = 'blue', icone, children }) {
+  const c = CHIP_PP[cor] ?? CHIP_PP.blue
+  return (
+    <span style={{
+      display: 'inline-flex', alignItems: 'center', gap: 5,
+      padding: '3px 10px', borderRadius: 999, fontSize: 12, fontWeight: 600,
+      color: c.cor, background: c.fundo, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums',
+    }}>{icone && <span>{icone}</span>}{children}</span>
+  )
 }
 
 export default function PlatformPlans() {
@@ -122,56 +140,66 @@ export default function PlatformPlans() {
   const traccar = (crud.items || []).filter(i => filterPlat ? i.plataforma === filterPlat : true)
     .filter(i => i.plataforma === 'traccar')
 
+  /** Um plano por CARTÃO, agrupados pela plataforma a que pertencem. */
   function renderTable(title, items, color) {
     if (filterPlat && items.length === 0) return null
     return (
       <div style={{ marginBottom: 24 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-          <div style={{ width: 10, height: 10, borderRadius: '50%', background: color }} />
-          <h2 style={{ fontSize: 17, fontWeight: 600, margin: 0 }}>{title}</h2>
-          <span style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>({items.length} planos)</span>
+        <div className="ios-list-header" style={{ padding: '4px 2px 8px', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <span style={{ width: 10, height: 10, borderRadius: '50%', background: color, flexShrink: 0 }} />
+          <span style={{ color }}>{title}</span>
+          <span style={{
+            display: 'inline-flex', alignItems: 'center', padding: '2px 9px', borderRadius: 999,
+            fontSize: 11, fontWeight: 700, textTransform: 'none', letterSpacing: 0,
+            color: 'var(--color-text-secondary)', background: 'var(--color-surface-tertiary)',
+          }}>{items.length} plano(s)</span>
         </div>
-        {/* Mesma correcao de Clientes e Empresas: `overflow: visible` com
-          * `nowrap` na celula deixava as ultimas colunas fora do alcance, sem
-          * barra e sem seta. */}
-        <div className="ios-card">
-          <TableScroller>
-          <table className="ios-table" style={{ width: '100%', whiteSpace: 'nowrap', tableLayout: 'auto' }}>
-            <thead>
-              <tr>
-                <th>Plano</th>
-                <th>Max Veiculos</th>
-                <th>Valor/Mes</th>
-                <th>R$/Veiculo</th>
-                <th>Empresas</th>
-                <th>Status</th>
-                <th>Acoes</th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map(item => (
-                <tr key={item.id}>
-                  <td style={{ fontWeight: 500, cursor: 'pointer' }} title="Clique para copiar" onClick={() => copy(item.nome)}>{item.nome}</td>
-                  <td style={{ cursor: 'pointer' }} title="Clique para copiar" onClick={() => copy(item.max_veiculos)}>{parseInt(item.max_veiculos).toLocaleString('pt-BR')}</td>
-                  <td style={{ cursor: 'pointer' }} title="Clique para copiar" onClick={() => copy(`R$ ${parseFloat(item.valor).toFixed(2)}`)}>R$ {parseFloat(item.valor).toFixed(2)}</td>
-                  <td style={{ cursor: 'pointer' }} title="Clique para copiar" onClick={() => copy(`R$ ${parseFloat(item.valor_por_veiculo).toFixed(2)}`)}>R$ {parseFloat(item.valor_por_veiculo).toFixed(2)}</td>
-                  <td>{item.tenants_count || 0}</td>
-                  <td>{getStatusBadge(item.status)}</td>
-                  <td>
-                    <div style={{ display: 'flex', gap: 5 }}>
-                      <button onClick={() => openEdit(item)} title="Editar" style={actionBtnStyle('var(--color-orange)', 15)}>✏️</button>
-                      <button onClick={() => openAction('delete', item)} title="Excluir" style={actionBtnStyle('var(--color-red)', 15)}>🗑️</button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-              {items.length === 0 && (
-                <tr><td colSpan="7" style={{ textAlign: 'center', padding: 20, color: 'var(--color-text-secondary)' }}>Nenhum plano</td></tr>
-              )}
-            </tbody>
-          </table>
-          </TableScroller>
-        </div>
+
+        {items.length === 0 ? (
+          <div className="ios-card" style={{ textAlign: 'center', padding: '24px 16px' }}>
+            <div style={{ fontSize: 38, marginBottom: 8, lineHeight: 1 }}>📦</div>
+            <div style={{ fontSize: 14, color: 'var(--color-text-secondary)' }}>Nenhum plano para esta plataforma.</div>
+          </div>
+        ) : (
+          /* Era tabela de SETE colunas com `nowrap`: Status e Ações ficavam
+             fora do alcance, sem barra e sem seta — a mesma correção de
+             Clientes e Empresas. E "Empresas" (quantas usam o plano) é o que
+             diz se dá para mexer no preço: era a quinta coluna. */
+          <div>
+            {items.map(item => (
+              <div key={item.id} className="ios-card" style={{
+                padding: 14, paddingLeft: 16, marginBottom: 10,
+                borderLeft: `4px solid ${item.status === 'ativo' ? color : 'var(--color-text-tertiary)'}`,
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+                  <span
+                    style={{ fontWeight: 700, fontSize: 15, cursor: 'pointer' }}
+                    title="Clique para copiar"
+                    onClick={() => copy(item.nome)}
+                  >{item.nome}</span>
+                  <span className="badge-no-titulo">{getStatusBadge(item.status)}</span>
+                </div>
+
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', marginBottom: 10 }}>
+                  <span className="badge-nos-atributos">{getStatusBadge(item.status)}</span>
+                  <ChipPP cor="blue" icone="🚗">até {parseInt(item.max_veiculos).toLocaleString('pt-BR')} veículos</ChipPP>
+                  <ChipPP cor="green" icone="💰">R$ {parseFloat(item.valor).toFixed(2)}/mês</ChipPP>
+                  <ChipPP cor="gray" icone="➗">R$ {parseFloat(item.valor_por_veiculo).toFixed(2)} por veículo</ChipPP>
+                  {/* Quantas empresas usam este plano é o que diz se dá para
+                      mexer no preço sem avisar ninguém. */}
+                  <ChipPP cor={Number(item.tenants_count) > 0 ? 'purple' : 'gray'} icone="🏢">
+                    {item.tenants_count || 0} empresa(s)
+                  </ChipPP>
+                </div>
+
+                <div className="acoes-cartao" style={{ display: 'flex', gap: 5 }}>
+                  <button onClick={() => openEdit(item)} title="Editar" style={actionBtnStyle('var(--color-orange)', 15)}>✏️</button>
+                  <button onClick={() => openAction('delete', item)} title="Excluir" style={actionBtnStyle('var(--color-red)', 15)}>🗑️</button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     )
   }

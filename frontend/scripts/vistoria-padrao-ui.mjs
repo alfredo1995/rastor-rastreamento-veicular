@@ -156,7 +156,9 @@ for (const arq of arquivos) {
     // Clientes não tinha chip — e o cartão dele é feito deles.
     chip: viaCrud || /borderRadius: 999|borderRadius: 20|radius-full|ios-badge|<Chip|ChipInfo|chip:\s*'/.test(txt),
     borda: viaCrud || txt.includes('borderLeft'),
-    vazio: viaCrud || LISTA_FIXA.has(arq) || /ios-empty|fontSize: 4[0-9]/.test(txt),
+    // Ícone de estado vazio: 46px quando ocupa a página, 36–38px quando mora
+    // dentro de um cartão. Medir só o primeiro acusava quem tinha o segundo.
+    vazio: viaCrud || LISTA_FIXA.has(arq) || /ios-empty|fontSize: 3[6-9]|fontSize: 4[0-9]/.test(txt),
     // Clientes agrupa com uma funcao local `secao(titulo, filhos)` e o seu
     // proprio `iconeDeSecao` — nao usa a classe do painel, mas entrega o
     // mesmo desenho. Medir so pela classe acusava a tela mais trabalhada.
