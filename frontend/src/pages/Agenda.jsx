@@ -228,9 +228,14 @@ export default function Agenda() {
 
   return (
     <div>
+      {/* O subtítulo dizia "confirmação AUTOMÁTICA D-1", e era falso:
+          `POST /agenda/confirm-d1` só roda pelo botão à direita — não está no
+          agendador (`workers/agendador.ts`), então ninguém dispara isso sozinho.
+          Quem lesse "automática" deixaria de clicar, e o cliente não receberia
+          confirmação de véspera nenhuma. Mesmo defeito que o site vendia. */}
       <PageHeader
         title={ehTecnico ? 'Minha Agenda' : 'Agenda de Técnicos'}
-        subtitle={ehTecnico ? 'Suas ordens do dia e da semana' : 'Roteirização e confirmação automática D-1'}
+        subtitle={ehTecnico ? 'Suas ordens do dia e da semana' : 'Ordenação da rota e confirmação D-1 por WhatsApp'}
         icon="📅"
         color="orange"
         right={
