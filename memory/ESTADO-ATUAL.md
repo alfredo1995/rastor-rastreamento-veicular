@@ -88,6 +88,14 @@ Atualizado em: 01/10/2026
   (compara o agendador com o mapa da tela; no CI, com auto-teste e reprovacao
   provada de verdade).
 
+- **Auditoria terminada** (setima leva): a linha do tempo ja estava no padrao
+  desde cedo, o TOPO nao. O paragrafo de seis linhas que explicava a trilha foi
+  para o FIM (ocupava meia tela no celular ANTES da primeira acao: explicacao
+  se le uma vez, a trilha se le todo dia); no lugar entrou o retrato — quantas
+  acoes no filtro e quantas NEGADAS, com "nesta pagina" literal porque so da
+  para contar negada no que veio. Filtros viraram secao com borda laranja e
+  aviso "filtro ativo", e "Limpar" so aparece quando ha o que limpar.
+
 - **Ainda crus** (tabela sem o padrao): Asaas, Precos, Reajustes,
   PlatformPlans, Migration, BulkImport, ApiDocs. Sem secoes: Settings,
   Automations, Integrations, Observabilidade. (A `<table>` que resta em
