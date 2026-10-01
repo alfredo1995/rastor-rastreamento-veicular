@@ -1,22 +1,27 @@
 import { useState, useEffect, useCallback } from 'react'
 import api from '../services/api'
+import PageHeader from '../components/PageHeader'
 
 // Nome tecnico do job -> o que ele faz, em portugues de quem opera.
 const JOBS = {
   'fila-whatsapp': {
     label: 'Fila de WhatsApp',
+    icone: '💬',
     desc: 'Entrega as mensagens que a régua, o NPS e a agenda deixaram na fila.',
   },
   'sync-posicoes': {
     label: 'Posições do Mapa',
+    icone: '🛰️',
     desc: 'Busca na plataforma de rastreamento onde cada veículo está agora.',
   },
   'regua-cobranca': {
     label: 'Régua de Cobrança',
+    icone: '📣',
     desc: 'Percorre as faturas e dispara os passos da régua no horário marcado.',
   },
   'faturas-recorrentes': {
     label: 'Faturas Recorrentes',
+    icone: '🧾',
     desc: 'Cria a fatura do mês para quem tem mensalidade e ainda não recebeu.',
   },
 }
@@ -65,6 +70,32 @@ function resumoDoResultado(r) {
   return partes.length ? partes.join(' · ') : 'nada a fazer'
 }
 
+/**
+ * O CANAL dá o ícone e a cor do chip; a AÇÃO dá a cor da borda do cartão.
+ *
+ * São duas perguntas diferentes e as duas se fazem de relance: "por onde isto
+ * sai?" e "isto é grave?". Antes o cartão respondia uma só, e com a LETRA do
+ * canal (W, S, @) dentro de um quadrado colorido — o mesmo símbolo-que-não-é-
+ * símbolo que o painel deixou de usar em 01/10.
+ *
+ * Mantido como campo próprio, e não deduzido do ícone: o agrupamento por canal
+ * passava por `a.icon === 'W'`, então trocar o desenho quebraria a tela.
+ */
+const CANAL = {
+  whatsapp: { rotulo: 'WhatsApp', icone: '💬', chip: 'green' },
+  sms:      { rotulo: 'SMS',      icone: '📱', chip: 'blue' },
+  email:    { rotulo: 'E-mail',   icone: '✉️', chip: 'orange' },
+  sistema:  { rotulo: 'Sistema',  icone: '⚙️', chip: 'purple' },
+}
+
+/** Cor da borda: o que a ação FAZ. Vermelho cobra vencido, verde é boa notícia. */
+const COR_DA_ACAO = {
+  cobranca: '#FF3B30',
+  lembrete: '#FF9500',
+  confirmacao: '#34C759',
+  operacao: '#5856D6',
+}
+
 /*
  * O primeiro item desta lista dizia "Bloquear Inadimplentes / Bloqueia
  * clientes com faturas vencidas", em vermelho e com ícone de alerta. Ele muda
@@ -76,18 +107,18 @@ function resumoDoResultado(r) {
  * `automations.routes.ts` para as três.
  */
 const automations = [
-  { key: 'marcar-inadimplentes', label: 'Marcar Inadimplentes', desc: 'Muda o status no CRM de quem tem fatura vencida. O veículo continua sendo rastreado e continua circulando.', color: 'var(--color-orange)', icon: '!' },
-  { key: 'generate-invoices', label: 'Gerar Faturas Recorrentes', desc: 'Cria faturas para o próximo ciclo', color: 'var(--color-blue)', icon: '$' },
-  { key: 'notify-overdue', label: 'Notificar Atraso (WhatsApp)', desc: 'Envia lembrete de faturas vencidas via WhatsApp', color: 'var(--color-orange)', icon: 'W' },
-  { key: 'notify-due-soon', label: 'Lembrete Vencimento (WhatsApp)', desc: 'Avisa faturas próximas do vencimento via WhatsApp', color: 'var(--color-teal)', icon: 'W' },
-  { key: 'notify-payment', label: 'Confirmar Pagamento (WhatsApp)', desc: 'Notifica pagamentos confirmados via WhatsApp', color: 'var(--color-green)', icon: 'W' },
-  { key: 'process-whatsapp-queue', label: 'Processar Fila WhatsApp', desc: 'Processa mensagens pendentes na fila', color: 'var(--color-purple)', icon: 'W' },
-  { key: 'notify-overdue-sms', label: 'Notificar Atraso (SMS)', desc: 'Envia SMS de cobrança para faturas vencidas', color: '#FF6B35', icon: 'S' },
-  { key: 'notify-due-soon-sms', label: 'Lembrete Vencimento (SMS)', desc: 'Envia SMS avisando vencimento próximo', color: '#E8871E', icon: 'S' },
-  { key: 'notify-payment-sms', label: 'Confirmar Pagamento (SMS)', desc: 'Envia SMS confirmando pagamento recebido', color: '#2ECC71', icon: 'S' },
-  { key: 'notify-overdue-email', label: 'Notificar Atraso (E-mail)', desc: 'Envia e-mail de cobrança para faturas vencidas', color: '#3498DB', icon: '@' },
-  { key: 'notify-due-soon-email', label: 'Lembrete Vencimento (E-mail)', desc: 'Envia e-mail avisando vencimento próximo', color: '#2980B9', icon: '@' },
-  { key: 'notify-payment-email', label: 'Confirmar Pagamento (E-mail)', desc: 'Envia e-mail confirmando pagamento recebido', color: '#27AE60', icon: '@' },
+  { key: 'marcar-inadimplentes', label: 'Marcar Inadimplentes', canal: 'sistema', acao: 'lembrete', desc: 'Muda o status no CRM de quem tem fatura vencida. O veículo continua sendo rastreado e continua circulando.' },
+  { key: 'generate-invoices', label: 'Gerar Faturas Recorrentes', canal: 'sistema', acao: 'operacao', desc: 'Cria faturas para o próximo ciclo' },
+  { key: 'notify-overdue', label: 'Notificar Atraso', canal: 'whatsapp', acao: 'cobranca', desc: 'Envia lembrete de faturas vencidas via WhatsApp' },
+  { key: 'notify-due-soon', label: 'Lembrete de Vencimento', canal: 'whatsapp', acao: 'lembrete', desc: 'Avisa faturas próximas do vencimento via WhatsApp' },
+  { key: 'notify-payment', label: 'Confirmar Pagamento', canal: 'whatsapp', acao: 'confirmacao', desc: 'Notifica pagamentos confirmados via WhatsApp' },
+  { key: 'process-whatsapp-queue', label: 'Processar Fila', canal: 'whatsapp', acao: 'operacao', desc: 'Processa mensagens pendentes na fila' },
+  { key: 'notify-overdue-sms', label: 'Notificar Atraso', canal: 'sms', acao: 'cobranca', desc: 'Envia SMS de cobrança para faturas vencidas' },
+  { key: 'notify-due-soon-sms', label: 'Lembrete de Vencimento', canal: 'sms', acao: 'lembrete', desc: 'Envia SMS avisando vencimento próximo' },
+  { key: 'notify-payment-sms', label: 'Confirmar Pagamento', canal: 'sms', acao: 'confirmacao', desc: 'Envia SMS confirmando pagamento recebido' },
+  { key: 'notify-overdue-email', label: 'Notificar Atraso', canal: 'email', acao: 'cobranca', desc: 'Envia e-mail de cobrança para faturas vencidas' },
+  { key: 'notify-due-soon-email', label: 'Lembrete de Vencimento', canal: 'email', acao: 'lembrete', desc: 'Envia e-mail avisando vencimento próximo' },
+  { key: 'notify-payment-email', label: 'Confirmar Pagamento', canal: 'email', acao: 'confirmacao', desc: 'Envia e-mail confirmando pagamento recebido' },
 ]
 
 /**
@@ -129,6 +160,42 @@ const CONSEQUENCIA = {
   'notify-payment-email': 'Manda e-mail para todos os clientes com pagamento confirmado.',
 }
 
+const CHIP = {
+  blue:   { cor: 'var(--color-blue)',           fundo: 'rgba(0,122,255,0.10)' },
+  purple: { cor: 'var(--color-purple)',         fundo: 'rgba(175,82,222,0.12)' },
+  green:  { cor: 'var(--color-green)',          fundo: 'rgba(52,199,89,0.14)' },
+  orange: { cor: 'var(--color-orange)',         fundo: 'rgba(255,149,0,0.14)' },
+  red:    { cor: '#FF3B30',                     fundo: 'rgba(255,59,48,0.12)' },
+  gray:   { cor: 'var(--color-text-secondary)', fundo: 'var(--color-surface-tertiary)' },
+}
+
+/** Chip colorido por TIPO de informação (padrão do painel). */
+function Chip({ cor = 'blue', icone, children }) {
+  const c = CHIP[cor] ?? CHIP.blue
+  return (
+    <span style={{
+      display: 'inline-flex', alignItems: 'center', gap: 5,
+      padding: '3px 10px', borderRadius: 999, fontSize: 12, fontWeight: 600,
+      color: c.cor, background: c.fundo, whiteSpace: 'nowrap',
+    }}>{icone && <span>{icone}</span>}{children}</span>
+  )
+}
+
+/** Cabeçalho de seção: ícone + título, no formato do resto do painel. */
+function Secao({ icone, titulo, acao, children }) {
+  return (
+    <div style={{ marginBottom: 20 }}>
+      <div className="ios-list-header" style={{ padding: '4px 2px 8px', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        <span style={{ fontSize: 15 }}>{icone}</span>{titulo}
+        {acao}
+      </div>
+      {children}
+    </div>
+  )
+}
+
+const grade = { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 12 }
+
 export default function Automations() {
   const [results, setResults] = useState({})
   const [running, setRunning] = useState({})
@@ -163,34 +230,48 @@ export default function Automations() {
     }
   }
 
-  // Agrupar por canal
-  const whatsapp = automations.filter(a => a.icon === 'W')
-  const sms = automations.filter(a => a.icon === 'S')
-  const email = automations.filter(a => a.icon === '@')
-  const system = automations.filter(a => !['W', 'S', '@'].includes(a.icon))
+  // Agrupar por canal — agora pelo campo `canal`, e não pela letra do ícone.
+  const porCanal = (c) => automations.filter(a => a.canal === c)
 
   function renderCard(auto) {
+    const canal = CANAL[auto.canal] ?? CANAL.sistema
+    const pedeConfirmacao = Boolean(CONSEQUENCIA[auto.key])
     return (
-      <div key={auto.key} className="ios-card" style={{ padding: 20 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
-          <div style={{
-            width: 28, height: 28, borderRadius: 7, display: 'flex', alignItems: 'center', justifyContent: 'center',
-            background: auto.color, color: 'white', fontSize: 12, fontWeight: 700,
-          }}>
-            {auto.icon}
-          </div>
-          <div style={{ fontWeight: 600, fontSize: 15 }}>{auto.label}</div>
+      <div key={auto.key} className="ios-card" style={{
+        padding: 16, paddingLeft: 18,
+        borderLeft: `4px solid ${COR_DA_ACAO[auto.acao] ?? COR_DA_ACAO.operacao}`,
+      }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
+          <span style={{
+            width: 32, height: 32, borderRadius: 10, flexShrink: 0,
+            display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+            background: CHIP[canal.chip].fundo, fontSize: 16,
+          }}>{canal.icone}</span>
+          <span style={{ fontWeight: 700, fontSize: 15 }}>{auto.label}</span>
         </div>
-        <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginBottom: 16 }}>{auto.desc}</div>
+
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
+          <Chip cor={canal.chip} icone={canal.icone}>{canal.rotulo}</Chip>
+          {/* Quem SAI do painel avisa antes de ser clicado, não depois: é a
+              diferença entre "manda para todo mundo" e "mexe num rótulo". */}
+          {pedeConfirmacao
+            ? <Chip cor="orange" icone="⚠️">pergunta antes</Chip>
+            : <Chip cor="gray" icone="🏠">não sai do painel</Chip>}
+        </div>
+
+        <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginBottom: 14, lineHeight: 1.5 }}>{auto.desc}</div>
+
         {confirmando === auto.key ? (
-          <div style={{
-            padding: '12px 14px', borderRadius: 8, marginBottom: 10,
-            background: 'rgba(255,149,0,0.10)', border: '1px solid rgba(255,149,0,0.35)',
+          <div className="ios-card" style={{
+            padding: '12px 14px', marginBottom: 10,
+            borderLeft: '4px solid var(--color-orange)',
+            background: 'rgba(255,149,0,0.08)',
           }}>
-            <div style={{ fontSize: 13, marginBottom: 12, color: 'var(--color-text)' }}>
-              {CONSEQUENCIA[auto.key]}
+            <div style={{ fontSize: 13, marginBottom: 12, display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+              <span style={{ fontSize: 16, flexShrink: 0 }}>⚠️</span>
+              <span>{CONSEQUENCIA[auto.key]}</span>
             </div>
-            <div style={{ display: 'flex', gap: 8 }}>
+            <div className="acoes-cartao" style={{ display: 'flex', gap: 8 }}>
               <button
                 className="ios-btn ios-btn-danger ios-btn-sm"
                 onClick={() => run(auto)}
@@ -207,19 +288,20 @@ export default function Automations() {
           <button
             className="ios-btn ios-btn-primary ios-btn-sm"
             // Acao que sai do painel pergunta antes; a que so mexe no CRM, nao.
-            onClick={() => (CONSEQUENCIA[auto.key] ? setConfirmando(auto.key) : run(auto))}
+            onClick={() => (pedeConfirmacao ? setConfirmando(auto.key) : run(auto))}
             disabled={running[auto.key]}
           >
-            {running[auto.key] ? 'Executando...' : 'Executar'}
+            {running[auto.key] ? 'Executando...' : '▶ Executar agora'}
           </button>
         )}
+
         {results[auto.key] && (
-          <div style={{
-            marginTop: 10, padding: '8px 12px', borderRadius: 8, fontSize: 13,
-            background: results[auto.key].success ? 'rgba(52,199,89,0.08)' : 'rgba(255,59,48,0.08)',
-            color: results[auto.key].success ? 'var(--color-green)' : 'var(--color-red)',
+          <div className="ios-card" style={{
+            marginTop: 10, padding: '8px 12px', fontSize: 13,
+            borderLeft: `4px solid ${results[auto.key].success ? 'var(--color-green)' : '#FF3B30'}`,
+            color: results[auto.key].success ? 'var(--color-green)' : '#FF3B30',
           }}>
-            {results[auto.key].message}
+            {results[auto.key].success ? '✅ ' : '❌ '}{results[auto.key].message}
           </div>
         )}
       </div>
@@ -227,79 +309,86 @@ export default function Automations() {
   }
 
   function renderWorker(w) {
-    const info = JOBS[w.nome] ?? { label: w.nome, desc: '' }
-    const cor = w.ligado ? 'var(--color-green)' : 'var(--color-text-secondary)'
+    const info = JOBS[w.nome] ?? { label: w.nome, desc: '', icone: '⚙️' }
+    // Três estados, três cores: rodando agora (azul), ligado e esperando a
+    // hora (verde), desligado (cinza). O ponto colorido de 8px dizia os três
+    // com a mesma mancha, e "desligado" é o que precisa saltar.
+    const estado = w.rodando
+      ? { cor: '#007AFF', rotulo: 'rodando agora', chip: 'blue', icone: '⏳' }
+      : w.ligado
+        ? { cor: '#34C759', rotulo: 'ligado', chip: 'green', icone: '✅' }
+        : { cor: '#8E8E93', rotulo: 'desligado', chip: 'gray', icone: '⏸️' }
+    const resumo = resumoDoResultado(w.ultimo_resultado)
     return (
-      <div key={w.nome} className="ios-card" style={{ padding: 16 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-          <span style={{ width: 8, height: 8, borderRadius: 4, background: cor, flexShrink: 0 }} />
-          <div style={{ fontWeight: 600, fontSize: 15 }}>{info.label}</div>
-          <div style={{ marginLeft: 'auto', fontSize: 11, fontWeight: 600, textTransform: 'uppercase', color: cor }}>
-            {w.rodando ? 'rodando' : w.ligado ? 'ligado' : 'desligado'}
+      <div key={w.nome} className="ios-card" style={{
+        padding: 16, paddingLeft: 18, borderLeft: `4px solid ${estado.cor}`,
+      }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+          <span style={{ fontSize: 16 }}>{info.icone ?? '⚙️'}</span>
+          <span style={{ fontWeight: 700, fontSize: 15 }}>{info.label}</span>
+          <Chip cor={estado.chip} icone={estado.icone}>{estado.rotulo}</Chip>
+        </div>
+
+        {info.desc && (
+          <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginBottom: 10, lineHeight: 1.5 }}>{info.desc}</div>
+        )}
+
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+          <Chip cor="purple" icone="⏰">{w.agendamento}</Chip>
+          <Chip cor="gray" icone="🕐">{quandoFoi(w.ultima_execucao)}</Chip>
+          {w.execucoes > 0 && (
+            <Chip cor="gray" icone="🔁">{w.execucoes} execuç{w.execucoes === 1 ? 'ão' : 'ões'}</Chip>
+          )}
+        </div>
+
+        {/* O ERRO vem depois dos chips e em bloco próprio: era uma linha
+            vermelha de 12px no meio de outras três do mesmo tamanho. */}
+        {w.ultimo_erro ? (
+          <div style={{
+            marginTop: 10, padding: '8px 12px', borderRadius: 10, fontSize: 12,
+            background: 'rgba(255,59,48,0.10)', color: '#FF3B30',
+          }}>⚠️ {w.ultimo_erro}</div>
+        ) : resumo ? (
+          <div style={{ marginTop: 10, fontSize: 12, color: 'var(--color-text-secondary)' }}>
+            <span style={{ color: 'var(--color-text-tertiary)' }}>Última rodada: </span>{resumo}
           </div>
-        </div>
-        <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginBottom: 10 }}>{info.desc}</div>
-        <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', display: 'grid', gap: 3 }}>
-          <div>Agenda: {w.agendamento}</div>
-          <div>Última: {quandoFoi(w.ultima_execucao)}{w.execucoes > 0 ? ` · ${w.execucoes} execuç${w.execucoes === 1 ? 'ão' : 'ões'}` : ''}</div>
-          {w.ultimo_erro
-            ? <div style={{ color: 'var(--color-red)' }}>Erro: {w.ultimo_erro}</div>
-            : resumoDoResultado(w.ultimo_resultado) && <div>Resultado: {resumoDoResultado(w.ultimo_resultado)}</div>}
-        </div>
+        ) : null}
       </div>
     )
   }
 
   return (
     <div>
-      <h1 className="app-page-title">Automações</h1>
+      <PageHeader
+        title="Automações"
+        icon="AU"
+        color="indigo"
+        subtitle="O que roda sozinho, e o que você pode disparar agora à mão."
+        right={<button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={carregarWorkers}>Atualizar</button>}
+      />
 
       {/* Rotinas automáticas — o que roda sozinho, sem ninguém clicar */}
       {workers && workers.length > 0 && (
-        <>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 10 }}>
-            <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.5 }}>
-              Rotinas automáticas
-            </div>
-            <button className="ios-btn ios-btn-sm" onClick={carregarWorkers}>Atualizar</button>
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 16, marginBottom: 24 }}>
-            {workers.map(renderWorker)}
-          </div>
-        </>
+        <Secao icone="🤖" titulo="Rotinas automáticas — rodam sozinhas">
+          <div style={grade}>{workers.map(renderWorker)}</div>
+        </Secao>
       )}
 
-      {/* Sistema */}
-      <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: 10, textTransform: 'uppercase', letterSpacing: 0.5 }}>
-        Sistema
-      </div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 16, marginBottom: 24 }}>
-        {system.map(renderCard)}
-      </div>
+      <Secao icone="⚙️" titulo="Sistema">
+        <div style={grade}>{porCanal('sistema').map(renderCard)}</div>
+      </Secao>
 
-      {/* WhatsApp */}
-      <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: 10, textTransform: 'uppercase', letterSpacing: 0.5 }}>
-        WhatsApp
-      </div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 16, marginBottom: 24 }}>
-        {whatsapp.map(renderCard)}
-      </div>
+      <Secao icone="💬" titulo="WhatsApp">
+        <div style={grade}>{porCanal('whatsapp').map(renderCard)}</div>
+      </Secao>
 
-      {/* SMS */}
-      <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: 10, textTransform: 'uppercase', letterSpacing: 0.5 }}>
-        SMS
-      </div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 16, marginBottom: 24 }}>
-        {sms.map(renderCard)}
-      </div>
+      <Secao icone="📱" titulo="SMS">
+        <div style={grade}>{porCanal('sms').map(renderCard)}</div>
+      </Secao>
 
-      {/* E-mail */}
-      <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: 10, textTransform: 'uppercase', letterSpacing: 0.5 }}>
-        E-mail
-      </div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 16, marginBottom: 24 }}>
-        {email.map(renderCard)}
-      </div>
+      <Secao icone="✉️" titulo="E-mail">
+        <div style={grade}>{porCanal('email').map(renderCard)}</div>
+      </Secao>
     </div>
   )
 }
