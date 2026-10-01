@@ -961,3 +961,29 @@ empresa com token e isolamento multi-tenant (29 correcoes). Detalhe em
   para tunel/porta que possa ser producao — ja apagou dados duas vezes.
 - Nao escrever diario aqui nem no `CLAUDE.md`: versao nova vai curta no topo de
   `docs/HISTORICO-DE-VERSOES.md`; investigacao longa vai no commit.
+
+## 01/10/2026 — padrão de UI: 55 de 55, travado no CI
+
+A vistoria (`npm run conferir:ui`) fechou em **55 de 55 telas (100%)**, e a
+trava entrou no CI no mesmo dia: tela nova fora do padrão agora para a
+compilação, em vez de virar uma linha num placar que ninguém lê. Provado que
+sai 1 com uma tela quebrada de propósito e 0 com a árvore limpa.
+
+As sete últimas: Observabilidade, Configurações, Montar Veículo, Migrar API,
+Importação em massa, Disparo em massa, Funil e Minha Conta.
+
+**As cinco pendências finais eram falso positivo da ferramenta**, não das
+telas: o detector contava qualquer `<label>` como formulário, e `<label>` faz
+três papéis no painel — rótulo de campo, cartão clicável inteiro (Reajustes) e
+caixa de marcar numa barra (Sync). Piso agora é QUATRO campos de digitação
+rotulados; medido depois, as 14 telas com 4+ campos todas têm seção, então o
+detector não ficou cego. Ganhou `--autoteste` com seis casos que provam o
+extrator E o veredito.
+
+**Notificações** foi refeita fora da vistoria, por apontamento do dono: estava
+✅ no placar e era planilha na tela. A tabela `notifications` está vazia em
+produção em todas as empresas (quem escreve nela é a régua, desligada), então a
+tela nunca teve o que mostrar — e foi assim que ela passou de 25/08 até agora
+com quatro desencontros de campo. Agora tem fixture permanente na 63
+(`backend-node/scripts/notificacoes-teste-63.sql`, idempotente, 4 canais × 3
+status) para exercitar no celular sem tocar na APOLLOSAT.
