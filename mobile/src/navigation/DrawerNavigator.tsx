@@ -39,8 +39,9 @@ import {
   PlansScreen, ContractsScreen,
   TenantsScreen, PlatformPlansScreen,
 } from '../screens/listings';
+import { TrackingScreen } from '../screens/TrackingScreen';
 import {
-  TrackingScreen, SyncScreen, WhatsAppScreen,
+  SyncScreen, WhatsAppScreen,
   CashflowScreen, ReportsScreen, AutomationsScreen,
   SettingsScreen, IntegrationsScreen, ApiDocsScreen,
   BulkImportScreen, MigrationApiScreen,

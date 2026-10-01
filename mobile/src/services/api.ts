@@ -319,9 +319,32 @@ export async function getIntegrations(): Promise<unknown[]> {
   return unwrap(data);
 }
 
-export async function getTrackingPositions(): Promise<unknown[]> {
+/**
+ * Uma linha de `last_positions`, com o que o cartao do veiculo desenha.
+ *
+ * `ignicao` e `bloqueio` sao TRES valores, e nao dois: 1, 0 e null. Null quer
+ * dizer "o aparelho nao informa" — tratar como falso faria o app afirmar
+ * "desligado" e "motor livre" a partir de silencio, que foi exatamente o
+ * defeito da ignicao na web em 27/08/2026 (a frota inteira aparecia desligada
+ * com cara de informacao apurada).
+ */
+export type TrackingPosition = {
+  vehicle_id?: number | string;
+  placa?: string | null;
+  veiculo_modelo?: string | null;
+  client_nome?: string | null;
+  endereco?: string | null;
+  latitude?: number | string | null;
+  longitude?: number | string | null;
+  velocidade?: number | null;
+  ignicao?: number | null;
+  bloqueio?: number | null;
+  data_hora?: string | null;
+};
+
+export async function getTrackingPositions(): Promise<TrackingPosition[]> {
   const { data } = await api.get('/tracking/positions');
-  return unwrap(data);
+  return unwrap(data) as TrackingPosition[];
 }
 
 export async function getSyncStatus(): Promise<Record<string, unknown>> {

@@ -9,7 +9,7 @@ import { Header } from '../components/Header';
 import { Screen } from '../components/Screen';
 import { LoadingState, ErrorState } from '../components/States';
 import {
-  getTrackingPositions, getSyncStatus, getWhatsappStatus,
+  getSyncStatus, getWhatsappStatus,
   getCashflow, getSettings, getIntegrations,
 } from '../services/api';
 import { colors, radius, spacing } from '../theme';
@@ -63,32 +63,11 @@ function useFetch<T>(fn: () => Promise<T>) {
   return { data, loading, error, refreshing, refresh };
 }
 
-// ============================================================
-// Tracking - placeholder (mapa requer react-native-maps)
-// ============================================================
-
-export function TrackingScreen() {
-  const { data, loading, error, refreshing, refresh } = useFetch(getTrackingPositions);
-  return (
-    <Screen>
-      <Header title="Rastreamento" leadingType="menu" />
-      <ScrollView refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.blue} />}>
-        {loading ? <LoadingState /> : error ? <ErrorState message={error} /> : (
-          <>
-            <InfoSection title="Status">
-              <Text style={styles.note}>
-                Mapa estara disponivel quando react-native-maps for adicionado.
-                Por enquanto, lista de ultimas posicoes:
-              </Text>
-              <KV k="Total dispositivos" v={Array.isArray(data) ? data.length : 0} />
-            </InfoSection>
-            <OpenInWebButton path="/tracking" />
-          </>
-        )}
-      </ScrollView>
-    </Screen>
-  );
-}
+// Tracking virou tela propria em 01/10/2026: `screens/TrackingScreen.tsx`.
+// O placeholder dizia "Total dispositivos: 12" e mandava abrir o painel —
+// numa tela de rastreamento isso nao responde nenhuma das perguntas de quem
+// abre o app. O mapa continua la (depende de `react-native-maps`), a LISTA
+// nao precisava esperar por ele.
 
 // ============================================================
 // Sync
