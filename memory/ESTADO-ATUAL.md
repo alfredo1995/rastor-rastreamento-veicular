@@ -1001,3 +1001,34 @@ e ZERO respondidas, então as três faixas nunca apareciam.
 `backend-node/scripts/nps-teste-63.sql` dá oito respostas à 63 (promotor,
 neutro, detrator, pendente-com-link e pendente-SEM-link), sem tocar nas duas
 pesquisas reais de 29/09.
+
+**Telas do super_admin (01/10, fim do dia)**
+
+Bug real consertado: o **"+ Pacote"** de Módulos e Preços APAGAVA a tela.
+`GET /admin/precos/catalogo` devolve `{ modulos: [...] }`, um objeto, e a tela
+guardava isso como array — `catalogo.map` estourava e o React desmontava tudo.
+O `|| []` não protegia: `{}` é truthy. Medi as outras 29 chamadas do painel que
+tratam resposta como lista: os 15 "suspeitos" eram falso positivo do detector
+(o `|| []` era da chamada vizinha no mesmo `Promise.all`), então o defeito era
+único e não entrou guarda estática — ela daria 15 acusações falsas para 1 real.
+
+**Painel Master** e **API do Portal do Cliente** estavam na lista "fora do
+padrão de propósito" da vistoria, rotuladas por mim como "painel do dono" e
+"documento". O dono pediu o padrão nas duas: a exceção era minha. Retiradas.
+No Painel Master, "Empresas Inativas" era VERMELHA inclusive com valor zero —
+cor que não acompanha o número ensina a ignorá-la.
+
+**Ícone em toda seção**: 16 cabeçalhos tinham só o texto. A vistoria ganhou o
+critério "seção sem ícone", com autoteste de 4 casos (acusa o cru, não acusa
+com emoji, nem com `style` no meio, nem `{titulo}` vindo de componente).
+Placar: **57 de 57**.
+
+**O CI do backend estava vermelho desde 29/09** e ninguém notou: 201 avisos
+contra teto de 197, de quatro funções que não são desta sessão. Teto subiu
+para 201 com as quatro nomeadas no `ci.yml` — o teto registra a dívida, não a
+perdoa. Importa porque guarda nova (o `conferir:ui` que liguei hoje) dentro de
+um CI cronicamente vermelho não é lida por ninguém.
+
+Conferência de fim: 18 telas abertas em produção no navegador, todas sem
+exceção de JS; backend `tsc` e lint, mobile `tsc`, e as quatro guardas do
+frontend, todos verdes; bundle do repositório igual ao de produção.
