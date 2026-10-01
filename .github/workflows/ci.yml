@@ -205,6 +205,14 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
+      # O lint PEGA variavel inexistente (`no-undef`), que o build do Vite
+      # compila sem reclamar — a pagina so quebra ao abrir. Ficou de fora do CI
+      # ate 01/10/2026, e e exatamente o erro que o build nao ve.
+      - run: npm run lint
+      # Variavel CSS que ninguem define nao da erro nenhum: pinta o fallback,
+      # sempre a cor do tema CLARO. Em 01/10/2026 eram 14 delas em 30 arquivos,
+      # e os indicadores saiam BRANCOS no tema escuro.
+      - run: npm run conferir:tokens
       # O painel nao tem teste automatizado; o build ao menos pega erro de
       # sintaxe, import quebrado e dependencia ausente antes do deploy.
       - run: npm run build

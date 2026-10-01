@@ -46,8 +46,44 @@
   --color-pink: #ff2d55;
   --color-indigo: #5856d6;
 
+  /* ------------------------------------------------------------------
+     APELIDOS — nomes que as telas usam e que nunca existiram aqui.
+
+     Medido em 01/10/2026: 14 variaveis eram escritas como
+     `var(--color-bg-elevated, #fff)` em 30 arquivos e NENHUMA estava
+     definida. Isso nao da erro nenhum: o navegador pinta o fallback, que
+     e sempre a cor do tema CLARO. No tema escuro os seis indicadores de
+     Fechamentos apareciam como caixas BRANCAS sobre fundo preto, e o
+     mesmo acontecia em Dashboard, Contratos, Regua, Agenda, Leads, NPS,
+     SMS, Indicacoes e no proprio CrudPage.
+
+     Definir aqui conserta os 30 arquivos de uma vez. Como o valor e uma
+     indirecao (`var(--color-surface)`), o bloco de tema escuro abaixo
+     continua sendo o unico lugar que decide a cor — nao ha copia a
+     manter em dia. Ver memoria `configuracao-que-nao-faz-nada`.
+     ------------------------------------------------------------------ */
+  --color-bg-elevated: var(--color-surface);
+  --color-surface-primary: var(--color-surface);
+  --color-bg-secondary: var(--color-surface-secondary);
+  --color-bg-tertiary: var(--color-surface-tertiary);
+  --color-fill-secondary: var(--color-surface-secondary);
+  --color-text: var(--color-text-primary);
+  --color-gray: var(--color-text-secondary);
+  --ios-gray: var(--color-text-secondary);
+  --color-success: var(--color-green);
+  --color-danger: var(--color-red);
+  --color-cyan: #32ade6;
+  --color-green-bg: rgba(52, 199, 89, 0.14);
+  --color-red-bg: rgba(255, 59, 48, 0.12);
+  --color-red-light: rgba(255, 59, 48, 0.12);
+
   /* Sidebar */
   --sidebar-width: 260px;
+  /* O menu recolhido media 72px pelo FALLBACK: a variavel nunca existiu, e as
+     duas regras (largura do menu e margem do conteudo) so concordavam por
+     repetirem o mesmo numero. Mudar uma e esquecer a outra deixaria o
+     conteudo por cima do menu. */
+  --sidebar-width-compact: 72px;
   --sidebar-bg: rgba(255, 255, 255, 0.72);
   --sidebar-active: rgba(0, 122, 255, 0.12);
 
