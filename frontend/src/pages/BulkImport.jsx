@@ -1,6 +1,5 @@
 import { useState, useEffect } from 'react'
 import api, { carregarTodos } from '../services/api'
-import TableScroller from '../components/TableScroller'
 import { caixaDoPainel } from '../utils/formatting'
 import PageHeader from '../components/PageHeader'
 
@@ -449,35 +448,42 @@ export default function BulkImport() {
           </div>
 
           <div style={{ marginBottom: 20 }}>
-            <TableScroller>
-            <table className="ios-table">
-              <thead>
-                <tr>
-                  <th>Coluna da Planilha</th>
-                  <th>Exemplo (1ª linha)</th>
-                  <th>Campo RASTOR</th>
-                </tr>
-              </thead>
-              <tbody>
-                {parsed.headers.map((h, i) => (
-                  <tr key={i}>
-                    <td style={{ fontWeight: 600 }}>{h}</td>
-                    <td style={{ fontSize: 13, color: 'var(--color-text-secondary)', maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      {parsed.rows[0]?.[h] || '-'}
-                    </td>
-                    <td>
-                      <select value={mapping[h] || ''} onChange={e => setMapping(prev => ({ ...prev, [h]: e.target.value }))} style={{ minWidth: 150 }}>
-                        <option value="">-- Ignorar --</option>
-                        {entityConfig.fields.map(f => (
-                          <option key={f.key} value={f.key}>{f.label} ({f.key})</option>
-                        ))}
-                      </select>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            </TableScroller>
+            {/* Uma coluna da planilha por CARTÃO. Era tabela de três colunas, e
+                a terceira — o SELETOR do campo RASTOR, que é o trabalho desta
+                etapa — ficava à direita, atrás do rolamento lateral. Borda
+                verde quando já mapeada, cinza quando vai ser ignorada: num
+                arquivo de 30 colunas é como se vê o que falta. */}
+            {parsed.headers.map((h, i) => (
+              <div key={i} className="ios-card" style={{
+                padding: 12, paddingLeft: 14, marginBottom: 8,
+                borderLeft: `4px solid ${mapping[h] ? 'var(--color-green)' : 'var(--color-text-tertiary)'}`,
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
+                  <strong style={{ fontSize: 14 }}>{h}</strong>
+                  {parsed.rows[0]?.[h] ? (
+                    <span style={{
+                      display: 'inline-flex', alignItems: 'center', gap: 5,
+                      padding: '3px 10px', borderRadius: 999, fontSize: 12, fontWeight: 600,
+                      color: 'var(--color-text-secondary)', background: 'var(--color-surface-tertiary)',
+                      maxWidth: 220, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+                    }} title={String(parsed.rows[0][h])}>
+                      ex.: {parsed.rows[0][h]}
+                    </span>
+                  ) : null}
+                </div>
+                <select
+                  className="ios-input"
+                  value={mapping[h] || ''}
+                  onChange={e => setMapping(prev => ({ ...prev, [h]: e.target.value }))}
+                  style={{ width: '100%' }}
+                >
+                  <option value="">— Ignorar esta coluna —</option>
+                  {entityConfig.fields.map(f => (
+                    <option key={f.key} value={f.key}>{f.label} ({f.key})</option>
+                  ))}
+                </select>
+              </div>
+            ))}
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'space-between' }}>
@@ -514,58 +520,70 @@ export default function BulkImport() {
             </div>
           </div>
 
-          <div className="ios-card">
-            <TableScroller>
-            <table className="ios-table" style={{ fontSize: 13 }}>
-              <thead>
-                <tr>
-                  <th style={{ width: 40 }}>#</th>
-                  <th style={{ width: 70 }}>Status</th>
-                  {entityConfig.fields.slice(0, 6).map(f => (
-                    <th key={f.key}>{f.label}</th>
-                  ))}
-                  <th style={{ width: 140 }}>Ações</th>
-                </tr>
-              </thead>
-              <tbody>
-                {editRows.map((row, idx) => (
-                  <tr key={idx} style={{ background: row._status === 'erro' ? 'rgba(255,59,48,0.04)' : undefined }}>
-                    <td>{idx + 1}</td>
-                    <td>
-                      {row._status === 'ok' && <span className="ios-badge ios-badge-green">OK</span>}
-                      {row._status === 'erro' && (
-                        <span className="ios-badge ios-badge-red" title={row._errors.join(', ')}>Erro</span>
-                      )}
-                      {row._status === 'pendente' && <span className="ios-badge ios-badge-orange">Pendente</span>}
-                    </td>
-                    {entityConfig.fields.slice(0, 6).map(f => (
-                      <td key={f.key} style={{ maxWidth: 120, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textTransform: entityType === 'vehicles' ? 'uppercase' : undefined }}>
-                        {row[f.key] || '-'}
-                      </td>
-                    ))}
-                    <td>
-                      <div style={{ display: 'flex', gap: 4 }}>
-                        <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={() => openEditRow(idx)}>Editar</button>
-                        {entityType === 'vehicles' && row.placa && isValidPlaca(row.placa) && (
-                          <button
-                            className="ios-btn ios-btn-sm"
-                            style={{ background: 'rgba(0,122,255,0.1)', color: 'var(--color-blue)', border: 'none', borderRadius: 6, fontSize: 12, padding: '4px 8px' }}
-                            onClick={() => lookupPlaca(idx)}
-                            disabled={lookingUp[idx]}
-                          >
-                            {lookingUp[idx] ? '...' : 'API'}
-                          </button>
-                        )}
-                        <button className="ios-btn ios-btn-destructive ios-btn-sm" onClick={() => removeRow(idx)} title="Remover esta linha">🗑️</button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            </TableScroller>
-          </div>
+          {/* Uma linha da planilha por CARTÃO, com a borda na cor do veredito.
+              Era tabela de nove colunas com `nowrap` e `ellipsis` em cada
+              célula: no celular, os campos saíam cortados E a coluna de Ações
+              ficava fora da tela — justamente onde se conserta a linha com
+              erro, que é o trabalho desta etapa.
 
+              O MOTIVO do erro também estava só no `title` do badge, que no
+              toque não existe. Agora sai escrito. */}
+          <div>
+            {editRows.map((row, idx) => {
+              const cor = row._status === 'erro' ? '#FF3B30'
+                : row._status === 'ok' ? 'var(--color-green)'
+                  : 'var(--color-orange)'
+              return (
+                <div key={idx} className="ios-card" style={{
+                  padding: 12, paddingLeft: 14, marginBottom: 8, borderLeft: `4px solid ${cor}`,
+                }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+                    <span style={{ fontWeight: 700, fontSize: 13, color: 'var(--color-text-tertiary)' }}>#{idx + 1}</span>
+                    {row._status === 'ok' && <span className="ios-badge ios-badge-green">OK</span>}
+                    {row._status === 'erro' && <span className="ios-badge ios-badge-red">Erro</span>}
+                    {row._status === 'pendente' && <span className="ios-badge ios-badge-orange">Pendente</span>}
+                  </div>
+
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+                    {entityConfig.fields.slice(0, 6).map(f => (
+                      row[f.key] ? (
+                        <span key={f.key} style={{
+                          display: 'inline-flex', alignItems: 'center', gap: 5,
+                          padding: '3px 10px', borderRadius: 999, fontSize: 12, fontWeight: 600,
+                          color: 'var(--color-text-secondary)', background: 'var(--color-surface-tertiary)',
+                          textTransform: entityType === 'vehicles' ? 'uppercase' : undefined,
+                        }}>
+                          <span style={{ color: 'var(--color-text-tertiary)', textTransform: 'none' }}>{f.label}:</span> {row[f.key]}
+                        </span>
+                      ) : null
+                    ))}
+                  </div>
+
+                  {row._status === 'erro' && row._errors?.length > 0 && (
+                    <div style={{
+                      fontSize: 12, color: '#FF3B30', background: 'rgba(255,59,48,0.10)',
+                      borderRadius: 8, padding: '6px 10px', marginBottom: 8,
+                    }}>⚠️ {row._errors.join(' · ')}</div>
+                  )}
+
+                  <div className="acoes-cartao" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={() => openEditRow(idx)}>✏️ Editar</button>
+                    {entityType === 'vehicles' && row.placa && isValidPlaca(row.placa) && (
+                      <button
+                        className="ios-btn ios-btn-sm"
+                        style={{ background: 'rgba(0,122,255,0.1)', color: 'var(--color-blue)', border: 'none' }}
+                        onClick={() => lookupPlaca(idx)}
+                        disabled={lookingUp[idx]}
+                      >
+                        {lookingUp[idx] ? '...' : '🔎 Buscar pela placa'}
+                      </button>
+                    )}
+                    <button className="ios-btn ios-btn-destructive ios-btn-sm" onClick={() => removeRow(idx)} title="Remover esta linha">🗑️</button>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
           <div style={{ marginTop: 16, display: 'flex', justifyContent: 'space-between' }}>
             <button className="ios-btn ios-btn-plain" onClick={() => setStep(2)}>Voltar ao Mapeamento</button>
           </div>

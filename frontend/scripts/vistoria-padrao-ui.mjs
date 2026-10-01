@@ -63,6 +63,17 @@ const FORA_DO_PADRAO = new Set([
  */
 const LISTA_FIXA = new Set(['Automations.jsx', 'Integrations.jsx'])
 
+/**
+ * Onde a TABELA é o formato certo, e trocá-la por cartão pioraria.
+ *
+ * `Migration` mostra uma amostra crua de OUTRO banco, com colunas que só se
+ * conhecem em tempo de execução — é uma planilha de inspeção, não uma lista de
+ * registros do RASTOR. Em cartão, oito colunas anônimas viram oito linhas de
+ * "coluna: valor" sem hierarquia nenhuma. A rolagem ali já é contida
+ * (`overflow: auto` com altura máxima), então não há coluna fora de alcance.
+ */
+const TABELA_LEGITIMA = new Set(['Migration.jsx'])
+
 const arquivos = readdirSync(dirPaginas).filter((f) => f.endsWith('.jsx')).sort()
 
 /** Um <table> dentro de template string é HTML GERADO (contrato, export), não tela. */
@@ -136,7 +147,7 @@ for (const arq of arquivos) {
     // passa `pageIcon`/`pageColor` e ele monta o cabeçalho. Contar só o
     // `<PageHeader` escrito à mão acusava 17 telas que estão certas.
     cabecalho: viaCrud || txt.includes('<PageHeader'),
-    tabela: tabelasDeTela(txt),
+    tabela: TABELA_LEGITIMA.has(arq) ? 0 : tabelasDeTela(txt),
     // Tres grafias para a mesma coisa no painel: a classe `ios-card`, o
     // objeto `cardStyle` e o objeto `card` (Leads, Dunning, Agenda).
     cartao: viaCrud || /ios-card|cardStyle|const card = \{/.test(txt),

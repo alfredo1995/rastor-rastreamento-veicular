@@ -155,6 +155,8 @@ export default function Reajustes() {
     <div>
       <PageHeader
         title="Reajuste anual"
+        icon="RJ"
+        color="purple"
         subtitle="Cláusula 12.3 — IPCA acumulado, a cada 12 meses contados da ativação"
       />
 
@@ -260,7 +262,7 @@ export default function Reajustes() {
                       <ChipR cor="gray" icone="👤">{p.cliente}</ChipR>
                       <ChipR cor="blue" icone="📅">ativada {dataBr(p.ativado_em)}</ChipR>
                       <ChipR cor="gray" icone="📄">vigência {dataBr(p.vigencia)}</ChipR>
-                      <ChipR cor="gray" icone="🪟">{mesBr(p.janela?.inicio)} – {mesBr(p.janela?.fim)}</ChipR>
+                      <ChipR cor="gray" icone="📆">{mesBr(p.janela?.inicio)} – {mesBr(p.janela?.fim)}</ChipR>
                     </div>
                   </label>
                 ))}
@@ -329,7 +331,7 @@ export default function Reajustes() {
                       <ChipR cor="blue" icone="📅">vigência {dataBr(String(r.vigencia).slice(0, 10))}</ChipR>
                       <ChipR cor="gray" icone="🚗">veículo {r.vehicle_id}</ChipR>
                       <ChipR cor="gray" icone="📊">{String(r.indice).toUpperCase()}</ChipR>
-                      <ChipR cor="gray" icone="🪟">{mesBr(r.janela_inicio)} – {mesBr(r.janela_fim)}</ChipR>
+                      <ChipR cor="gray" icone="📆">{mesBr(r.janela_inicio)} – {mesBr(r.janela_fim)}</ChipR>
                     </div>
                   </div>
                 ))}

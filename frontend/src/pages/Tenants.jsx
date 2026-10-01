@@ -550,90 +550,78 @@ export default function Tenants() {
           </div>
         </div>
       ) : (
-        <div className="ios-card">
-          {/* `overflow: visible` no cartao nao rolava nem cortava: com
-            * `nowrap` na celula, a tabela simplesmente passava da largura e as
-            * ultimas colunas ficavam fora do alcance, sem barra e sem seta.
-            * `TableScroller` e o mesmo componente que as outras 21 telas
-            * usam. */}
-          <TableScroller>
-          <table className="ios-table" style={{ width: '100%', whiteSpace: 'nowrap', tableLayout: 'auto' }}>
-            <thead>
-              <tr>
-                <th>Empresa</th>
-                <th>CNPJ</th>
-                <th>Modo</th>
-                <th>Plataforma</th>
-                <th>Plano</th>
-                <th>Veiculos</th>
-                <th>Status</th>
-                <th>Acoes</th>
-              </tr>
-            </thead>
-            {/* Object pooling — ver hooks/useJanelaVirtual.js */}
-            <tbody ref={refCorpo}>
-              {janela.alturaAcima > 0 && (
-                <tr aria-hidden="true"><td style={{ height: janela.alturaAcima, padding: 0, border: 0 }} colSpan={8} /></tr>
-              )}
-              {crud.items.slice(janela.inicio, janela.fim).map((item, i) => {
-                const used = parseInt(item.vehicles_count) || 0
-                const max = parseInt(item.max_veiculos) || 0
-                const overLimit = max > 0 && used >= max
-                return (
-                  <tr key={janela.chaveDoSlot(janela.inicio + i)} data-linha>
-                    <td style={{ cursor: 'pointer' }} title="Clique para copiar" onClick={() => copy(item.empresa_nome)}>
-                      <div style={{ fontWeight: 500 }}>{item.empresa_nome}</div>
-                      {item.nome_fantasia && (
-                        <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>{item.nome_fantasia}</div>
-                      )}
-                    </td>
-                    <td style={{ cursor: 'pointer' }} title="Clique para copiar" onClick={() => copy(item.cnpj)}>{item.cnpj || '-'}</td>
-                    <td>
-                      <span className={`ios-badge ${item.modo_operacao === 'api' ? 'ios-badge-blue' : 'ios-badge-gray'}`}>
-                        {item.modo_operacao === 'api' ? 'API' : 'Manual'}
+        /* Uma empresa por CARTÃO. Era tabela de OITO colunas com `nowrap`:
+           sem o TableScroller ela simplesmente passava da largura e as últimas
+           — Status e Ações — ficavam fora do alcance, sem barra e sem seta.
+           Em cartão o problema não existe, e a janela virtual continua: o
+           `data-linha` e as alturas de cima/baixo são do mesmo mecanismo. */
+        <div ref={refCorpo}>
+          {janela.alturaAcima > 0 && <div aria-hidden="true" style={{ height: janela.alturaAcima }} />}
+          {crud.items.slice(janela.inicio, janela.fim).map((item, i) => {
+            const used = parseInt(item.vehicles_count) || 0
+            const max = parseInt(item.max_veiculos) || 0
+            const overLimit = max > 0 && used >= max
+            const plataforma = item.plataforma || item.api_plataforma
+            return (
+              <div key={janela.chaveDoSlot(janela.inicio + i)} data-linha style={{ paddingBottom: 10 }}>
+                <div className="ios-card" style={{
+                  padding: 14, paddingLeft: 16,
+                  borderLeft: `4px solid ${item.status === 'ativo' ? 'var(--color-green)' : 'var(--color-text-tertiary)'}`,
+                }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+                    <span
+                      style={{ fontWeight: 700, fontSize: 15, cursor: 'pointer' }}
+                      title="Clique para copiar"
+                      onClick={() => copy(item.empresa_nome)}
+                    >{item.empresa_nome}</span>
+                    <span className="badge-no-titulo">{getStatusBadge(item.status)}</span>
+                  </div>
+
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', marginBottom: 8 }}>
+                    <span className="badge-nos-atributos">{getStatusBadge(item.status)}</span>
+                    {item.cnpj && (
+                      <span
+                        className="ios-badge ios-badge-gray"
+                        style={{ cursor: 'pointer' }}
+                        title="Clique para copiar"
+                        onClick={() => copy(item.cnpj)}
+                      >{item.cnpj}</span>
+                    )}
+                    <span className={`ios-badge ${item.modo_operacao === 'api' ? 'ios-badge-blue' : 'ios-badge-gray'}`}>
+                      {item.modo_operacao === 'api' ? 'API' : 'Manual'}
+                    </span>
+                    {plataforma && (
+                      <span className={`ios-badge ${plataforma === 'trackmax' ? 'ios-badge-blue' : 'ios-badge-green'}`}>
+                        {plataforma}
                       </span>
-                    </td>
-                    <td>
-                      {(item.plataforma || item.api_plataforma) ? (
-                        <span className={`ios-badge ${(item.plataforma || item.api_plataforma) === 'trackmax' ? 'ios-badge-blue' : 'ios-badge-green'}`}>
-                          {item.plataforma || item.api_plataforma}
-                        </span>
-                      ) : '-'}
-                    </td>
-                    <td>
-                      <div>{getPlanLabel(item)}</div>
-                      {item.plano_sob_consulta ? (
-                        <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
-                          Sob consulta
-                        </div>
-                      ) : item.plano_valor ? (
-                        <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
-                          R$ {parseFloat(item.plano_valor).toFixed(2)}/mês
-                        </div>
-                      ) : null}
-                    </td>
-                    <td>
-                      <span style={{ color: overLimit ? 'var(--color-red)' : 'inherit', fontWeight: overLimit ? 600 : 400 }}>
-                        {getVehicleUsage(item)}
-                      </span>
-                    </td>
-                    <td>{getStatusBadge(item.status)}</td>
-                    <td>
-                      <div style={{ display: 'flex', gap: 5 }}>
-                        <button onClick={() => setCadastroDe(item)} title="Cadastro completo da empresa" style={actionBtnStyle('var(--color-blue)', 15)}>🏢</button>
-                        <button onClick={() => openEdit(item)} title="Editar" style={actionBtnStyle('var(--color-orange)', 15)}>✏️</button>
-                        <button onClick={() => openAction('delete', item)} title="Excluir" style={actionBtnStyle('var(--color-red)', 15)}>🗑️</button>
-                      </div>
-                    </td>
-                  </tr>
-                )
-              })}
-              {janela.alturaAbaixo > 0 && (
-                <tr aria-hidden="true"><td style={{ height: janela.alturaAbaixo, padding: 0, border: 0 }} colSpan={8} /></tr>
-              )}
-            </tbody>
-          </table>
-          </TableScroller>
+                    )}
+                    {/* Frota no limite do plano é a informação que faz vender
+                        upgrade — e era a penúltima coluna da tabela. */}
+                    <span className={`ios-badge ${overLimit ? 'ios-badge-red' : 'ios-badge-gray'}`}>
+                      🚗 {getVehicleUsage(item)}
+                    </span>
+                  </div>
+
+                  <div style={{ fontSize: 13, marginBottom: 10 }}>
+                    <span style={{ color: 'var(--color-text-tertiary)' }}>Plano: </span>
+                    {getPlanLabel(item)}
+                    {item.plano_sob_consulta ? (
+                      <span style={{ color: 'var(--color-text-secondary)' }}> · sob consulta</span>
+                    ) : item.plano_valor ? (
+                      <span style={{ color: 'var(--color-text-secondary)' }}> · R$ {parseFloat(item.plano_valor).toFixed(2)}/mês</span>
+                    ) : null}
+                  </div>
+
+                  <div className="acoes-cartao" style={{ display: 'flex', gap: 5 }}>
+                    <button onClick={() => setCadastroDe(item)} title="Cadastro completo da empresa" style={actionBtnStyle('var(--color-blue)', 15)}>🏢</button>
+                    <button onClick={() => openEdit(item)} title="Editar" style={actionBtnStyle('var(--color-orange)', 15)}>✏️</button>
+                    <button onClick={() => openAction('delete', item)} title="Excluir" style={actionBtnStyle('var(--color-red)', 15)}>🗑️</button>
+                  </div>
+                </div>
+              </div>
+            )
+          })}
+          {janela.alturaAbaixo > 0 && <div aria-hidden="true" style={{ height: janela.alturaAbaixo }} />}
         </div>
       )}
 
