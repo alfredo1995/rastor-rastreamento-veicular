@@ -510,9 +510,19 @@ export default function Dunning() {
                 </div>
                 {s.assunto && <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 2 }}>{s.assunto}</div>}
                 <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', lineHeight: 1.4 }}>{s.mensagem || '—'}</div>
-                <div style={{ display: 'flex', gap: 6, marginTop: 10 }}>
-                  <button onClick={() => openEditStep(s)} style={{ background: 'var(--color-orange)', color: '#fff', border: 'none', borderRadius: 8, padding: '6px 14px', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>Editar</button>
-                  <button onClick={() => deleteStep(s)} style={{ background: 'var(--color-red)', color: '#fff', border: 'none', borderRadius: 8, padding: '6px 14px', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>Excluir</button>
+                {/* `acoes-cartao`: no celular estes botões ocupam a linha
+                    inteira e ficam CENTRALIZADOS, como nos demais cartões do
+                    painel. Sem a classe eles encostavam na borda esquerda,
+                    fora do alinhamento do resto (apontado pelo dono). */}
+                <div className="acoes-cartao" style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+                  <button className="ios-btn ios-btn-sm" onClick={() => openEditStep(s)}
+                    style={{ background: 'var(--color-orange)', color: '#fff', border: 'none', fontWeight: 600 }}>
+                    ✏️ Editar
+                  </button>
+                  <button className="ios-btn ios-btn-sm" onClick={() => deleteStep(s)}
+                    style={{ background: 'var(--color-red)', color: '#fff', border: 'none', fontWeight: 600 }}>
+                    🗑️ Excluir
+                  </button>
                 </div>
               </div>
             ))}
