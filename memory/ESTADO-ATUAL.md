@@ -66,6 +66,14 @@ Atualizado em: 01/10/2026
   `npm run lint` novo no CI pagou a primeira conta — reprovou quatro
   `no-dupe-keys` que o script de varredura criou, antes do deploy.
 
+- **Contratos inteiro** (quinta leva): as CINCO telas. Modelos (📄 no lugar do
+  quadradinho 'CT', metadados em chips, modelo SEM TEXTO com borda laranja —
+  ele nao gera contrato nenhum e isso so se descobria ao abrir o editor),
+  Emitidos (chips), e Editor/Visualizar/Analisar/Checklist com PageHeader. No
+  Analisar os simbolos `✓ ! X i` eram LETRA fazendo papel de icone, e as
+  variaveis "que o sistema nao conhece" ganharam cartao vermelho proprio com o
+  aviso de que saem CRUAS no documento assinado.
+
 - **Ainda crus** (tabela sem o padrao): Asaas, Precos, Reajustes,
   PlatformPlans, Migration, BulkImport, ApiDocs. Sem secoes: Settings,
   Automations, Integrations, Observabilidade. (A `<table>` que resta em
