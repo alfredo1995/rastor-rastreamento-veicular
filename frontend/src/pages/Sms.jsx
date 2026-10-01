@@ -183,8 +183,12 @@ export default function Sms() {
           <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Carregando...</div>
         </div>
       ) : !status?.configurado ? (
+        // Estado vazio no padrão: ícone grande + título + o que fazer. Sem o
+        // ícone esta tela era a única da Comunicação que abria como um
+        // parágrafo solto — e o dono reparou.
         <div style={{ ...card, textAlign: 'center', padding: 40 }}>
-          <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 8 }}>Gateway de SMS não configurado</div>
+          <div style={{ fontSize: 46, marginBottom: 10, lineHeight: 1 }}>📱</div>
+          <div style={{ fontSize: 17, fontWeight: 600, marginBottom: 8 }}>Gateway de SMS não configurado</div>
           <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', lineHeight: 1.7, maxWidth: 520, margin: '0 auto' }}>
             Cadastre uma integração do tipo <strong>sms</strong> em Integrações com o token
             do gateway (formato <code>tmx_...</code>, gerado em Meu Perfil no painel do
