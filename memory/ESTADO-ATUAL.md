@@ -43,9 +43,15 @@ Atualizado em: 01/10/2026
   sem `flex-wrap` em OITO telas; a regra CSS casa o pai do `.app-page-title` e
   vale para todas.
 
-- **Ainda crus** (tabela sem o padrao): Regua, Agenda, Dashboard, Asaas,
-  Precos, Reajustes, PlatformPlans, Migration, BulkImport, ApiDocs. Sem
-  secoes: Settings, Automations, Integrations, Observabilidade.
+- **Terceira leva:** Regua (os dois modais — Simulacao e Log de Execucoes),
+  Agenda (a semana era matriz de instaladores x 7 dias numa tabela de 800px;
+  virou cartao por instalador com os dias como botoes, e dia vazio fica INERTE)
+  e Dashboard (Faturas Recentes). Nenhuma das tres tem mais tabela.
+
+- **Ainda crus** (tabela sem o padrao): Asaas, Precos, Reajustes,
+  PlatformPlans, Migration, BulkImport, ApiDocs. Sem secoes: Settings,
+  Automations, Integrations, Observabilidade. (A `<table>` que resta em
+  Contracts.jsx e o HTML do CONTRATO gerado, nao e tela.)
 
 Atualizado antes em: 29/09/2026
 
