@@ -368,6 +368,14 @@ export default function Integrations() {
       // sem isso, uma empresa com configuracao nos DOIS lugares nao teria como
       // saber qual esta valendo.
       status: linhaAsaas ? 'asaas' : (settings?.integ_billing_tipo || 'não configurado'),
+      // Gateway escolhido no cadastro antigo SEM token nao cobra nada — mesma
+      // armadilha do "manual" verde logo abaixo: o nome do banco aparecia e a
+      // cor dizia que estava pronto.
+      tom: linhaAsaas
+        ? 'green'
+        : settings?.integ_billing_tipo
+          ? (settings?.integ_billing_token_configurado ? 'green' : 'orange')
+          : 'gray',
       fields: linhaAsaas
         ? [
             { label: 'Gateway', value: 'ASAAS' },
@@ -427,7 +435,9 @@ export default function Integrations() {
       icon: '📱',
       color: '#FF6B35',
       // `sms-service.ts` le SO `tenant_integrations` (tipo 'sms').
+      // "inativo" tambem saia VERDE pelo padrao de "tem status, logo ligado".
       status: linhaSms ? (linhaSms.status === 'ativo' ? 'configurado' : 'inativo') : 'não configurado',
+      tom: linhaSms ? (linhaSms.status === 'ativo' ? 'green' : 'gray') : 'gray',
       usage: stats?.sms_enviados,
       usageLabel: 'SMS enviados',
       fields: [
@@ -442,7 +452,15 @@ export default function Integrations() {
       // Aqui a ordem e a INVERSA das outras: `TraccarClientFactory` olha
       // `tenants.api_*` primeiro e so entao `tenant_integrations`. Ler a tabela
       // de integracoes aqui mostraria uma configuracao que nao esta em uso.
+      //
+      // O TOM precisa ser explicito. Sem ele a tela caia em "tem status, logo
+      // verde", e pintava de VERDE a palavra "manual" — que quer dizer
+      // exatamente o contrario: a empresa NAO tem plataforma ligada, e nenhuma
+      // posicao entra sozinha. Verde ali prometia o oposto do que diz o texto.
+      // "pendente" (modo API escolhido e credencial faltando) tambem saia
+      // verde, e e justamente o estado que pede acao.
       status: settings?.api_plataforma ? `${settings.api_plataforma}` : settings?.modo_operacao === 'api' ? 'pendente' : 'manual',
+      tom: settings?.api_plataforma ? 'green' : settings?.modo_operacao === 'api' ? 'orange' : 'gray',
       fields: [
         { label: 'Modo', value: settings?.modo_operacao?.toUpperCase() },
         { label: 'Plataforma', value: settings?.api_plataforma?.toUpperCase() },
