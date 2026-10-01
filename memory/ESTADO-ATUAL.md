@@ -9,6 +9,32 @@ Atualizado em: 01/10/2026
 
 ## O que mudou em 01/10 (producao `d7e9dcb`)
 
+- **O site foi confrontado com o codigo, e alinhado** (producao do painel agora
+  `7bc4a98`). A tabela de precos bateu INTEIRA — 34 valores de `rastor.com.br`
+  contra `prisma/seed-precos.mjs`, zero divergencia —, e os indicadores
+  estrategicos e as "12 automacoes em 4 canais" sao exatos. O que nao fechava:
+  quatro funcoes vendidas sem efeito (bloqueio remoto, geocercas, NF-e de
+  produto, GA/Pixel) e seis frases que entregavam menos ("nativo iOS e
+  Android", "API para sistemas externos", "otimizacao de rota", "credito
+  automatico"). Todas corrigidas no texto. Entraram tambem 7 recursos que ja
+  existiam e o site nao vendia — os dois que mais pesam sao **migracao do
+  sistema antigo** e **reajuste anual por IPCA**.
+  **O site ainda NAO esta no ar:** mora num cPanel separado, por FTPS, e as
+  credenciais nao estao no repositorio. Commit `4b2858e`.
+- **Passo D+30 `cancelar` na regua padrao**, desligado. A acao ja existia no
+  worker; faltava o passo nascer, e o site vendia "cancelamento automatico
+  D+30". Guarda em `regua-padrao.test.ts` reprova se ligarem no seed ou se
+  puserem antes da suspensao de D+25.
+- **GA, GTM e Pixel viraram "(anotacao)"** em Configuracoes. Os tres campos
+  salvavam e ninguem os disparava. Nao deu para injetar: a CSP do painel e
+  `script-src 'self'` porque o token vive em `localStorage`, e restringir por
+  CAMINHO nao contem o risco — `localStorage` e por ORIGEM. Virou decisao do
+  dono; ver `memory/csp-bloqueia-medicao-de-audiencia.md` (no diretorio de
+  memoria do Claude). Guarda nova: `empresa/medicao-nao-dispara.test.ts`.
+- **O subtitulo da Agenda deixou de dizer "confirmacao automatica D-1"**:
+  `POST /agenda/confirm-d1` so roda pelo botao, nao esta no agendador. Quem
+  lesse "automatica" deixaria de clicar, e o cliente nao receberia nada.
+
 - **Duas abas, uma sessao so** — o defeito mais grave do dia, e ele chegou
   disfarcado: o dono mandou print da tela com a logo e o nome da DRIVE (cliente
   real) listando os nove clientes ficticios da empresa de teste, e a
