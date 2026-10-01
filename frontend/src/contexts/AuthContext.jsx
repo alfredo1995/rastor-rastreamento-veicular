@@ -8,7 +8,7 @@
  * desenvolvimento, sem efeito nenhum em producao.
  */
 import { createContext, useContext, useState, useEffect } from 'react'
-import api, { fixarDonoDaAba } from '../services/api'
+import api, { fixarDonoDaAba, sessaoEDaAba } from '../services/api'
 
 const AuthContext = createContext(null)
 
@@ -99,7 +99,12 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     function aoMudarOArmazenamento(e) {
       if (e.key !== 'rastor_token' && e.key !== 'rastor_user') return
-      if (!localStorage.getItem('rastor_token')) return  // logout: o 401 cuida
+      const token = localStorage.getItem('rastor_token')
+      if (!token) return                 // logout em outra aba: o 401 cuida
+      if (sessaoEDaAba(token)) return    // mesma conta: so a renovacao ou as
+                                         // permissoes sendo regravadas. Ver
+                                         // `sessaoEDaAba` para o laco que isto
+                                         // evita.
       window.location.reload()
     }
     window.addEventListener('storage', aoMudarOArmazenamento)

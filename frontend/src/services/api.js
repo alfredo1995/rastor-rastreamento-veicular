@@ -50,6 +50,23 @@ export function fixarDonoDaAba(token) {
   donoDaAba = token ? identidadeDoToken(token) : null
 }
 
+/**
+ * O token guardado ainda e o desta aba?
+ *
+ * Existe para o listener de `storage` do AuthContext NAO recarregar a cada
+ * escrita. Sem esta pergunta, duas abas da MESMA conta entram em laco: a aba A
+ * recarrega, o `/auth/me` da carga regrava `rastor_user`, isso dispara
+ * `storage` na aba B, que recarrega, que regrava, que acorda a aba A — as duas
+ * piscando para sempre. Aconteceu no primeiro teste do conserto, em
+ * 01/10/2026; o que muda a sessao e o DONO do token, nunca o fato de ter
+ * havido uma escrita.
+ */
+export function sessaoEDaAba(token) {
+  if (!donoDaAba || !token) return true
+  const agora = identidadeDoToken(token)
+  return !agora || agora === donoDaAba
+}
+
 // A recarga so pode acontecer uma vez: uma tela dispara varias chamadas
 // juntas, e todas veriam a troca ao mesmo tempo.
 let recarregando = false
