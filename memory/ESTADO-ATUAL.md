@@ -9,6 +9,27 @@ Atualizado em: 01/10/2026
 
 ## O que mudou em 01/10 (producao `d7e9dcb`)
 
+- **A empresa 66 virou a base de vistoria tela-por-tela**, com um login proprio
+  (`vistoria.geral@rastor.com.br`, admin — senha no cofre). Treze telas dela
+  abriam VAZIAS; agora sao 31 das 33 com dado. As cinco do estoque tecnico eram
+  o pior caso: sem operadora e sem APN o formulario de CHIP nao tem o que
+  escolher, e o campo parece quebrado quando so esta sem opcao. Seed idempotente
+  em `backend-node/scripts/criar-admin-de-vistoria.mjs`; com `--resumo` ele
+  imprime o placar por tela sem escrever nada. Assinaturas e NFS-e ficam vazias
+  de PROPOSITO — nascem de gateway e de provedor fiscal de verdade, e enche-las
+  por SQL daria tela que PARECE testada.
+
+- **As fixtures de mapa e evento gravavam a hora LOCAL, nao UTC.** `now()` numa
+  coluna `timestamp` sem fuso usa o fuso da sessao do PostgreSQL
+  (America/Sao_Paulo), enquanto o resto do sistema grava UTC. Medido no mesmo
+  segundo: posicao da APOLLOSAT 18:07 (idade 2 min), posicao da fixture 15:02
+  (idade 3 h) — e na tela, o painel vermelho "As posicoes abaixo nao sao as
+  atuais" por cima de dado inserido naquele instante. A fixture fabricava o
+  sintoma de integracao caida. Passar `new Date()` como PARAMETRO nao corrige
+  (o driver converte para o fuso da sessao); o que corrige e
+  `(now() AT TIME ZONE 'UTC')` literal. Valia tambem para `eventos-teste-63.sql`
+  e `frota-teste-63.sql`, desde que nasceram.
+
 - **Padrao de UI em mais quatro telas:** Relatorios (as 4 visoes, SETE tabelas
   eliminadas), Fechamentos (os 4 tipos — a tabela tinha 900px de largura minima
   e "Pagar" ficava fora da tela do celular), Fiscal/NFS-e e Auditoria, que virou
