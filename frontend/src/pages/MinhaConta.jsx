@@ -294,8 +294,18 @@ export default function MinhaConta() {
 
           {/* O que já está ativo. */}
           <Secao titulo="Módulos ativos" icone={ICONE_MODULOS}>
+            {/* Era uma frase cinza do tamanho do texto de rodape: a secao
+                "Modulos ativos" aberta e com uma linha apagada dentro parece
+                ter falhado em carregar, e nao estar vazia de proposito. */}
             {ativos.length === 0 && (
-              <p style={{ ...secundario, margin: '10px 0' }}>Nenhum módulo adicional contratado ainda.</p>
+              <div className="ios-empty" style={{ padding: '26px 10px' }}>
+                <div style={{ fontSize: 40, marginBottom: 8, lineHeight: 1 }}>📦</div>
+                <div className="ios-empty-title">Nenhum módulo adicional</div>
+                <div className="ios-empty-text">
+                  Sua empresa usa só o que vem no plano. Os módulos abaixo são extras —
+                  {' '}cada um resolve uma parte da operação, e nenhum é cobrado sem a sua confirmação.
+                </div>
+              </div>
             )}
             {ativos.map((m) => (
               <div key={m.modulo} style={{ display: 'flex', gap: 12, alignItems: 'flex-start', padding: '12px 0', borderBottom: '1px solid var(--color-border, rgba(0,0,0,.06))' }}>

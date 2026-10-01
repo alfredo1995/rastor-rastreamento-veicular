@@ -8,6 +8,75 @@ import PageHeader from '../components/PageHeader'
 
 const up = (v) => caixaDoPainel(v)
 
+/**
+ * A cor da borda do cartao, pelo status da montagem.
+ *
+ * Um conjunto montado e um conjunto DESMONTADO tinham, nesta tela, o mesmo
+ * cartao branco: so o selo pequeno no topo dizia qual era. E a lista mostra os
+ * dois juntos de proposito — remover montagem aqui e baixa logica, a linha
+ * antiga fica para contar o historico de troca.
+ */
+const COR_DA_MONTAGEM = {
+  ativo:       'var(--color-green)',
+  removido:    'var(--color-text-tertiary)',
+  substituido: 'var(--color-orange)',
+}
+
+/** Chip de atributo, com a cor dizendo o TIPO da informacao. */
+const CHIP_VA = {
+  blue:   { cor: '#007AFF', fundo: 'rgba(0,122,255,0.10)' },
+  purple: { cor: '#AF52DE', fundo: 'rgba(175,82,222,0.12)' },
+  pink:   { cor: '#FF2D55', fundo: 'rgba(255,45,85,0.10)' },
+  green:  { cor: '#34C759', fundo: 'rgba(52,199,89,0.14)' },
+  orange: { cor: '#FF9500', fundo: 'rgba(255,149,0,0.14)' },
+  gray:   { cor: 'var(--color-text-secondary)', fundo: 'var(--color-surface-tertiary)' },
+}
+
+function ChipVA({ cor = 'gray', icone, children, title, onClick }) {
+  const c = CHIP_VA[cor] ?? CHIP_VA.gray
+  return (
+    <span
+      title={title}
+      onClick={onClick}
+      style={{
+        display: 'inline-flex', alignItems: 'center', gap: 5,
+        padding: '3px 10px', borderRadius: 999,
+        fontSize: 12, fontWeight: 600, lineHeight: 1.4,
+        color: c.cor, background: c.fundo,
+        cursor: onClick ? 'pointer' : 'default',
+      }}
+    >
+      {icone && <span aria-hidden="true">{icone}</span>}
+      {children}
+    </span>
+  )
+}
+
+/**
+ * Uma das tres pecas do conjunto. O quadradinho trazia as letras `VE`, `DI` e
+ * `CH` — abreviacao que so quem escreveu o codigo decifra. Emoji diz a mesma
+ * coisa sem precisar de legenda.
+ */
+function Peca({ icone, fundo, titulo, detalhe, copiavel, onCopy }) {
+  return (
+    <div
+      style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 10, cursor: copiavel ? 'pointer' : 'default' }}
+      title={copiavel ? 'Clique para copiar' : undefined}
+      onClick={copiavel ? onCopy : undefined}
+    >
+      <div style={{
+        width: 36, height: 36, flexShrink: 0, borderRadius: 9,
+        background: fundo, display: 'flex', alignItems: 'center',
+        justifyContent: 'center', fontSize: 18, lineHeight: 1,
+      }} aria-hidden="true">{icone}</div>
+      <div style={{ minWidth: 0 }}>
+        <div style={{ fontWeight: 600, fontSize: 15, wordBreak: 'break-word' }}>{titulo}</div>
+        <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>{detalhe}</div>
+      </div>
+    </div>
+  )
+}
+
 export default function VehicleAssembly() {
   /**
    * A ordem de servico que trouxe o tecnico ate aqui.
@@ -285,11 +354,13 @@ export default function VehicleAssembly() {
       {loading ? (
         <div className="ios-loading"><div className="ios-spinner" /></div>
       ) : assemblies.length === 0 ? (
-        <div className="ios-card">
-          <div className="ios-empty">
-            <div className="ios-empty-icon">0</div>
-            <div className="ios-empty-title">Nenhuma montagem</div>
-            <div className="ios-empty-text">Clique em "+ Nova Montagem" para vincular veiculo + rastreador + chip</div>
+        <div className="ios-empty">
+          <div style={{ fontSize: 46, marginBottom: 10, lineHeight: 1 }}>🔧</div>
+          <div className="ios-empty-title">Nenhum conjunto montado</div>
+          <div className="ios-empty-text">
+            Montar e amarrar <strong>veículo + rastreador + chip</strong> num conjunto só. É o
+            {' '}último passo da instalação, e sem ele a placa não tem de onde receber posição.
+            {' '}Comece em <strong>+ Nova Montagem</strong>.
           </div>
         </div>
       ) : (
@@ -297,7 +368,10 @@ export default function VehicleAssembly() {
           {/* Cards de montagem */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))', gap: 16 }}>
             {assemblies.map(item => (
-              <div key={item.id} className="ios-card" style={{ padding: 16 }}>
+              <div key={item.id} className="ios-card" style={{
+                padding: 16, paddingLeft: 18,
+                borderLeft: `4px solid ${COR_DA_MONTAGEM[item.status] ?? 'var(--color-text-tertiary)'}`,
+              }}>
                 {/* Header com status */}
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -321,96 +395,56 @@ export default function VehicleAssembly() {
                   )}
                 </div>
 
-                {/* Veiculo */}
-                <div
-                  style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 10, cursor: 'pointer' }}
-                  title="Clique para copiar placa"
-                  onClick={() => copy(item.placa)}
-                >
-                  <div style={{
-                    width: 36, height: 36, borderRadius: 8,
-                    background: 'var(--color-blue)', color: 'white',
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    fontSize: 11, fontWeight: 700,
-                  }}>VE</div>
-                  <div>
-                    <div style={{ fontWeight: 600, fontSize: 15 }}>
-                      {item.placa || '-'}
-                    </div>
-                    <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
-                      {[item.marca, item.veiculo_modelo, item.ano].filter(Boolean).join(' ') || 'Veiculo'}
-                      {item.cor ? ` - ${item.cor}` : ''}
-                    </div>
-                  </div>
-                </div>
+                <Peca
+                  icone="🚗"
+                  fundo="rgba(0,122,255,0.12)"
+                  titulo={item.placa || '-'}
+                  detalhe={
+                    ([item.marca, item.veiculo_modelo, item.ano].filter(Boolean).join(' ') || 'Veículo')
+                    + (item.cor ? ` · ${item.cor}` : '')
+                  }
+                  copiavel={!!item.placa}
+                  onCopy={() => copy(item.placa)}
+                />
 
-                {/* Dispositivo */}
-                <div
-                  style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 10, cursor: 'pointer' }}
-                  title="Clique para copiar IMEI"
-                  onClick={() => copy(item.imei)}
-                >
-                  <div style={{
-                    width: 36, height: 36, borderRadius: 8,
-                    background: 'var(--color-purple)', color: 'white',
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    fontSize: 11, fontWeight: 700,
-                  }}>DI</div>
-                  <div>
-                    <div style={{ fontWeight: 600, fontSize: 15 }}>
-                      IMEI: {item.imei || '-'}
-                    </div>
-                    <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
-                      {[item.device_modelo, item.fabricante].filter(Boolean).join(' - ') || 'Dispositivo'}
-                    </div>
-                  </div>
-                </div>
+                <Peca
+                  icone="📡"
+                  fundo="rgba(175,82,222,0.12)"
+                  titulo={item.imei || 'Sem IMEI'}
+                  detalhe={[item.device_modelo, item.fabricante].filter(Boolean).join(' · ') || 'Rastreador'}
+                  copiavel={!!item.imei}
+                  onCopy={() => copy(item.imei)}
+                />
 
-                {/* Chip */}
-                <div
-                  style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 10, cursor: (item.chip_numero || item.iccid) ? 'pointer' : 'default' }}
-                  title={(item.chip_numero || item.iccid) ? 'Clique para copiar' : undefined}
-                  onClick={() => copy(item.chip_numero || item.iccid)}
-                >
-                  <div style={{
-                    width: 36, height: 36, borderRadius: 8,
-                    background: 'var(--color-pink)', color: 'white',
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    fontSize: 11, fontWeight: 700,
-                  }}>CH</div>
-                  <div>
-                    <div style={{ fontWeight: 600, fontSize: 15 }}>
-                      {item.chip_numero || item.iccid || 'Sem chip'}
-                    </div>
-                    <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
-                      {item.operadora || '-'}
-                    </div>
-                  </div>
-                </div>
+                <Peca
+                  icone="📶"
+                  fundo="rgba(255,45,85,0.12)"
+                  titulo={item.chip_numero || item.iccid || 'Sem chip'}
+                  detalhe={item.operadora || 'Sem operadora'}
+                  copiavel={!!(item.chip_numero || item.iccid)}
+                  onCopy={() => copy(item.chip_numero || item.iccid)}
+                />
 
                 {/* Ativacao comercial: e o que decide se a placa entra em
                     fatura. Montada e nao ativada NAO cobra — de proposito. */}
-                {item.status === 'ativo' && (
-                  <div style={{
-                    borderTop: '1px solid var(--color-separator)',
-                    paddingTop: 10, marginTop: 4, fontSize: 13, fontWeight: 600,
-                    color: item.ativado_em ? 'var(--color-green)' : 'var(--color-orange)',
-                  }}>
-                    {item.ativado_em
-                      ? `● Ativada em ${dataBr(item.ativado_em, '-')}`
-                      : '○ Não ativada — não gera cobrança'}
-                  </div>
-                )}
-
-                {/* Cliente e data */}
+                {/* O rodape em CHIPS: a ativacao comercial era uma linha de
+                    texto com um bolinha ●/○ na frente, e cliente e data vinham
+                    noutra linha cinza, do mesmo tamanho. A ativacao e a unica
+                    informacao do cartao que decide DINHEIRO (montada e nao
+                    ativada nao entra em fatura, de proposito) e precisa pesar
+                    mais que as outras duas. */}
                 <div style={{
                   borderTop: '1px solid var(--color-separator)',
                   paddingTop: 10, marginTop: 4,
-                  display: 'flex', justifyContent: 'space-between',
-                  fontSize: 13, color: 'var(--color-text-secondary)',
+                  display: 'flex', flexWrap: 'wrap', gap: 6,
                 }}>
-                  <span>Cliente: {item.client_nome || '-'}</span>
-                  <span>{dataBr(item.data_instalacao, '-')}</span>
+                  {item.status === 'ativo' && (
+                    item.ativado_em
+                      ? <ChipVA cor="green" icone="✅" title="A placa entra em fatura">Ativada em {dataBr(item.ativado_em, '-')}</ChipVA>
+                      : <ChipVA cor="orange" icone="⏸" title="Montada, mas sem cobrança">Não ativada — não fatura</ChipVA>
+                  )}
+                  <ChipVA icone="👤">{item.client_nome || 'Sem cliente'}</ChipVA>
+                  <ChipVA icone="📅">{dataBr(item.data_instalacao, '-')}</ChipVA>
                 </div>
               </div>
             ))}

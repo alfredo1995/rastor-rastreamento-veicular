@@ -382,6 +382,21 @@ export default function Leads() {
           <div className="ios-spinner" style={{ margin: '0 auto 12px' }} />
           <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Carregando pipeline...</div>
         </div>
+      ) : items.length === 0 ? (
+        /* O funil vazio eram CINCO colunas com a palavra "Vazio" no meio, e
+           mais nada: ninguem que abre a tela pela primeira vez descobre dali
+           o que e um lead, nem por onde ele entra. Numa empresa nova (e toda
+           empresa comeca assim) esta e a primeira coisa que a tela mostra. */
+        <div className="ios-empty">
+          <div style={{ fontSize: 46, marginBottom: 10, lineHeight: 1 }}>🎯</div>
+          <div className="ios-empty-title">Funil vazio</div>
+          <div className="ios-empty-text">
+            Lead é o cliente que ainda <strong>não é cliente</strong> — quem pediu orçamento,
+            {' '}quem foi indicado, quem ligou. Ele atravessa as cinco colunas até fechar
+            {' '}negócio, e é do lead ganho que nascem o contrato e a ordem de instalação.
+            {' '}Comece em <strong>+ Novo Lead</strong>, ou espere a primeira indicação cair aqui.
+          </div>
+        </div>
       ) : (
         <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}>
           <div style={{ display: 'flex', gap: 12, paddingBottom: 12, minWidth: 'max-content' }}>
@@ -405,8 +420,13 @@ export default function Leads() {
                       <LeadCard key={lead.id} lead={lead} onClick={() => openEdit(lead)} />
                     ))}
                     {(itemsByStage[e.key] || []).length === 0 && (
-                      <div style={{ padding: 16, textAlign: 'center', fontSize: 12, color: 'var(--color-text-secondary)' }}>
-                        Vazio
+                      <div style={{
+                        padding: '22px 12px', textAlign: 'center', fontSize: 12,
+                        color: 'var(--color-text-tertiary)',
+                        border: '1px dashed var(--color-border)', borderRadius: 12,
+                      }}>
+                        <div style={{ fontSize: 20, marginBottom: 4, lineHeight: 1, opacity: 0.6 }} aria-hidden="true">📂</div>
+                        Nenhum lead aqui
                       </div>
                     )}
                   </div>

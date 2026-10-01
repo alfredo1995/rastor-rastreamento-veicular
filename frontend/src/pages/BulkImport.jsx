@@ -528,6 +528,20 @@ export default function BulkImport() {
 
               O MOTIVO do erro também estava só no `title` do badge, que no
               toque não existe. Agora sai escrito. */}
+          {/* Dava para remover UMA A UMA todas as linhas da planilha, e a
+              tela ficava com o cabecalho "0 registros" e nada embaixo —
+              nenhuma palavra dizendo o que fazer. */}
+          {editRows.length === 0 && (
+            <div className="ios-empty">
+              <div style={{ fontSize: 46, marginBottom: 10, lineHeight: 1 }}>🧾</div>
+              <div className="ios-empty-title">Nenhuma linha sobrou</div>
+              <div className="ios-empty-text">
+                Todas as linhas da planilha foram removidas. Volte ao
+                {' '}<strong>mapeamento</strong> para recomeçar, ou troque o arquivo.
+              </div>
+            </div>
+          )}
+
           <div>
             {editRows.map((row, idx) => {
               const cor = row._status === 'erro' ? '#FF3B30'
@@ -584,8 +598,20 @@ export default function BulkImport() {
               )
             })}
           </div>
-          <div style={{ marginTop: 16, display: 'flex', justifyContent: 'space-between' }}>
-            <button className="ios-btn ios-btn-plain" onClick={() => setStep(2)}>Voltar ao Mapeamento</button>
+          {/* O botao de migrar existia SO no topo. Com cinquenta linhas na
+              lista, quem acabou de conferir a ultima tinha de rolar a pagina
+              inteira de volta para achar o botao — e o `space-between` daqui
+              nao fazia efeito nenhum, porque havia um botao so. */}
+          <div style={{
+            marginTop: 16, display: 'flex', justifyContent: 'space-between',
+            gap: 10, flexWrap: 'wrap',
+          }}>
+            <button className="ios-btn ios-btn-plain" onClick={() => setStep(2)}>← Voltar ao mapeamento</button>
+            {editRows.length > 0 && (
+              <button className="ios-btn ios-btn-primary" onClick={handleMigrate} disabled={importing || okCount === 0}>
+                {importing ? '⏳ Migrando...' : `🚚 Migrar ${okCount} registro(s)`}
+              </button>
+            )}
           </div>
         </div>
       )}

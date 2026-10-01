@@ -218,6 +218,12 @@ jobs:
       # quebra: a tela cai no fallback e segue funcionando. Em 01/10/2026 eram
       # OITO dos doze assim.
       - run: npm run conferir:jobs
+      # Tela nova fora do padrao de UI nao quebra nada: ela abre, funciona, e
+      # fica diferente de todas as outras. A vistoria chegou a 55 de 55 em
+      # 01/10/2026 e esta trava existe para que esse numero nao volte a cair
+      # sem ninguem notar. Excecao legitima se declara no topo do script, com
+      # o motivo escrito.
+      - run: npm run conferir:ui
       # O painel nao tem teste automatizado; o build ao menos pega erro de
       # sintaxe, import quebrado e dependencia ausente antes do deploy.
       - run: npm run build

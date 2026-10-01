@@ -154,19 +154,35 @@ function DashboardWidgetsAdmin() {
   const blocosAtivos = WIDGET_DEFS.filter(w => widgets[w.key]).length
 
   return (
+    <>
+      <div className="ios-list-header" style={{ padding: '18px 2px 8px', display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
+        <span style={{ fontSize: 15 }}>🏠</span>Tela inicial
+        <span style={{
+          display: 'inline-flex', alignItems: 'center', gap: 5,
+          padding: '2px 9px', borderRadius: 999, fontSize: 11, fontWeight: 700,
+          textTransform: 'none', letterSpacing: 0,
+          color: blocosAtivos === WIDGET_DEFS.length ? 'var(--color-green)' : 'var(--color-orange)',
+          background: blocosAtivos === WIDGET_DEFS.length ? 'rgba(52,199,89,0.14)' : 'rgba(255,149,0,0.14)',
+        }}>{blocosAtivos} de {WIDGET_DEFS.length} blocos</span>
+        {saved && (
+          <span style={{
+            display: 'inline-flex', alignItems: 'center', gap: 4,
+            padding: '2px 9px', borderRadius: 999, fontSize: 11, fontWeight: 700,
+            textTransform: 'none', letterSpacing: 0,
+            color: 'var(--color-green)', background: 'rgba(52,199,89,0.14)',
+          }}>✅ salvo</span>
+        )}
+      </div>
+
     <div className="ios-card" style={{ padding: 20, marginBottom: 16 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-        <div>
-          <div style={{ fontSize: 17, fontWeight: 700, marginBottom: 4 }}>Dashboard</div>
-          <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
-            Escolha quais blocos e indicadores aparecem na tela inicial. {blocosAtivos} de {WIDGET_DEFS.length} blocos ativos.
-            {saved && <span style={{ marginLeft: 10, color: 'var(--color-green)', fontWeight: 600 }}>Salvo</span>}
-          </div>
+        <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', flex: '1 1 220px' }}>
+          Escolha quais blocos e indicadores aparecem no painel inicial. A escolha é
+          {' '}<strong>sua</strong>, e não da empresa: fica guardada neste navegador.
         </div>
-        <button type="button" className="ios-btn ios-btn-plain"
-          style={{ color: 'var(--color-blue)', fontSize: 13 }}
-          onClick={reset}
-        >Restaurar padrao</button>
+        <button type="button" className="ios-btn ios-btn-secondary ios-btn-sm" onClick={reset}>
+          ↩ Restaurar padrão
+        </button>
       </div>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 16 }}>
@@ -176,18 +192,28 @@ function DashboardWidgetsAdmin() {
           const kpiSub = widgets[w.kpisKey] ?? {}
           const kpisAtivos = hasKpis ? w.kpis.filter(k => kpiSub[k.key] !== false).length : 0
           return (
-            <div key={w.key} className="dashboard-widget-block">
+            /* Borda VERDE no bloco ligado, cinza no desligado: a lista tinha
+               oito caixas iguais e só o interruptor da direita dizia qual
+               aparece no painel — e é a pergunta inteira desta tela. */
+            <div key={w.key} className="dashboard-widget-block" style={{
+              borderLeft: `4px solid ${widgets[w.key] ? 'var(--color-green)' : 'var(--color-text-tertiary)'}`,
+            }}>
               <div className="dashboard-widget-row" style={{ background: 'transparent', padding: 12 }}>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontSize: 14, fontWeight: 600 }}>{w.label}</div>
                   <div style={{ fontSize: 12, color: 'var(--color-text-tertiary)', marginTop: 2, lineHeight: 1.3 }}>
                     {w.desc}
-                    {hasKpis && (
-                      <span style={{ marginLeft: 8, color: 'var(--color-blue)' }}>
-                        {kpisAtivos} de {w.kpis.length} indicadores
-                      </span>
-                    )}
                   </div>
+                  {hasKpis && (
+                    <div style={{ marginTop: 6 }}>
+                      <span style={{
+                        display: 'inline-flex', alignItems: 'center', gap: 5,
+                        padding: '2px 9px', borderRadius: 999, fontSize: 11, fontWeight: 700,
+                        color: kpisAtivos === w.kpis.length ? 'var(--color-blue)' : 'var(--color-orange)',
+                        background: kpisAtivos === w.kpis.length ? 'rgba(0,122,255,0.10)' : 'rgba(255,149,0,0.14)',
+                      }}>📊 {kpisAtivos} de {w.kpis.length} indicadores</span>
+                    </div>
+                  )}
                 </div>
                 {hasKpis && (
                   <button type="button" className="ios-btn ios-btn-plain"
@@ -242,5 +268,6 @@ function DashboardWidgetsAdmin() {
         })}
       </div>
     </div>
+    </>
   )
 }

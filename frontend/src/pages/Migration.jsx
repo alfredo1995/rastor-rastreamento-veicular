@@ -2,6 +2,58 @@ import { useState, useEffect } from 'react'
 import api from '../services/api'
 import PageHeader from '../components/PageHeader'
 
+/**
+ * Cabecalho de secao, no padrao do resto do painel: icone + titulo acima da
+ * caixa. A tela usava `<h2>` solto DENTRO do cartao — cinco passos, cinco
+ * titulos, nenhum com a cara dos cabecalhos das outras telas.
+ */
+function SecaoM({ icone, titulo, descricao, acao }) {
+  return (
+    <div className="ios-list-header" style={{
+      padding: '4px 2px 8px', display: 'flex', alignItems: 'flex-start',
+      gap: 8, flexWrap: 'wrap', justifyContent: 'space-between',
+    }}>
+      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, flex: '1 1 240px', minWidth: 0 }}>
+        <span style={{ fontSize: 16, lineHeight: 1.2 }} aria-hidden="true">{icone}</span>
+        <span style={{ minWidth: 0 }}>
+          {titulo}
+          {descricao && (
+            <span style={{
+              display: 'block', marginTop: 3, fontSize: 12, fontWeight: 400,
+              textTransform: 'none', letterSpacing: 0, lineHeight: 1.45,
+              color: 'var(--color-text-secondary)',
+            }}>{descricao}</span>
+          )}
+        </span>
+      </div>
+      {acao}
+    </div>
+  )
+}
+
+const CHIP_M = {
+  blue:   { cor: '#007AFF', fundo: 'rgba(0,122,255,0.10)' },
+  green:  { cor: '#34C759', fundo: 'rgba(52,199,89,0.14)' },
+  orange: { cor: '#FF9500', fundo: 'rgba(255,149,0,0.14)' },
+  red:    { cor: '#FF3B30', fundo: 'rgba(255,59,48,0.12)' },
+  gray:   { cor: 'var(--color-text-secondary)', fundo: 'var(--color-surface-tertiary)' },
+}
+
+function ChipM({ cor = 'gray', icone, children }) {
+  const c = CHIP_M[cor] ?? CHIP_M.gray
+  return (
+    <span style={{
+      display: 'inline-flex', alignItems: 'center', gap: 5,
+      padding: '3px 10px', borderRadius: 999,
+      fontSize: 12, fontWeight: 600, lineHeight: 1.4, whiteSpace: 'nowrap',
+      color: c.cor, background: c.fundo,
+    }}>
+      {icone && <span aria-hidden="true">{icone}</span>}
+      {children}
+    </span>
+  )
+}
+
 export default function Migration() {
   const [step, setStep] = useState(0)
 
@@ -153,31 +205,45 @@ export default function Migration() {
           : 'Ler a base de outra plataforma e trazer para o RASTOR.'}
       />
 
-      {/* Stepper */}
-      <div style={{ display: 'flex', gap: 8, marginBottom: 24 }}>
+      {/* Os cinco passos. Eram cinco blocos em `flex: 1` sem quebra: num
+          celular de 360px cada um ficava com 64px e "Plataforma" virava uma
+          coluna de letras. Agora quebram em duas linhas, e o passo JA FEITO
+          leva um ✓ — a cor sozinha (verde claro) nao dizia se o passo estava
+          concluido ou apenas disponivel. */}
+      <div style={{ display: 'flex', gap: 8, marginBottom: 20, flexWrap: 'wrap' }}>
         {[
-          { n: 0, label: 'Empresa' },
-          { n: 1, label: 'Plataforma' },
-          { n: 2, label: 'Conexão' },
-          { n: 3, label: 'Leitura' },
-          { n: 4, label: 'Migrar' },
-        ].map(s => (
-          <div key={s.n} style={{
-            flex: 1, padding: '10px 0', textAlign: 'center', borderRadius: 8,
-            background: step === s.n ? 'var(--color-blue)' : step > s.n ? 'rgba(52,199,89,0.15)' : 'var(--color-bg-secondary)',
-            color: step === s.n ? 'white' : step > s.n ? 'var(--color-green)' : 'var(--color-text-secondary)',
-            fontWeight: step === s.n ? 700 : 400, fontSize: 14,
-          }}>
-            {s.n + 1}. {s.label}
-          </div>
-        ))}
+          { n: 0, label: 'Empresa',    icone: '🏢' },
+          { n: 1, label: 'Plataforma', icone: '🔌' },
+          { n: 2, label: 'Conexão',    icone: '🔑' },
+          { n: 3, label: 'Leitura',    icone: '📥' },
+          { n: 4, label: 'Migrar',     icone: '🚚' },
+        ].map(s => {
+          const feito = step > s.n
+          const agora = step === s.n
+          return (
+            <div key={s.n} style={{
+              flex: '1 1 110px', padding: '9px 10px', textAlign: 'center', borderRadius: 10,
+              background: agora ? 'var(--color-blue)' : feito ? 'rgba(52,199,89,0.14)' : 'var(--color-surface-tertiary)',
+              color: agora ? 'white' : feito ? 'var(--color-green)' : 'var(--color-text-secondary)',
+              fontWeight: agora || feito ? 700 : 500, fontSize: 13,
+              border: agora ? '1px solid var(--color-blue)' : '1px solid transparent',
+            }}>
+              <span aria-hidden="true" style={{ marginRight: 5 }}>{feito ? '✓' : s.icone}</span>
+              {s.label}
+            </div>
+          )
+        })}
       </div>
 
       {/* STEP 0: Selecionar empresa */}
       {step === 0 && (
-        <div className="ios-card" style={{ padding: 24 }}>
-          <h2 style={{ marginBottom: 16, fontSize: 18 }}>Selecione a Empresa</h2>
-
+        <>
+        <SecaoM
+          icone="🏢"
+          titulo="Para qual empresa"
+          descricao="A base lida entra NESTA empresa. Migração é escrita em cima de dado real — escolha com cuidado."
+        />
+        <div className="ios-card" style={{ padding: 20 }}>
           {loadingTenants ? (
             <div className="ios-loading"><div className="ios-spinner" /></div>
           ) : (
@@ -214,9 +280,15 @@ export default function Migration() {
                   </div>
                 ))}
                 {filteredTenants.length === 0 && (
-                  <p style={{ textAlign: 'center', color: 'var(--color-text-secondary)', padding: 20 }}>
-                    Nenhuma empresa encontrada.
-                  </p>
+                  <div className="ios-empty" style={{ padding: '26px 10px' }}>
+                    <div style={{ fontSize: 40, marginBottom: 8, lineHeight: 1 }}>🔍</div>
+                    <div className="ios-empty-title">Nenhuma empresa encontrada</div>
+                    <div className="ios-empty-text">
+                      {tenantSearch
+                        ? <>Nada bate com <strong>{tenantSearch}</strong>. A busca olha nome e CNPJ.</>
+                        : 'Não há empresa cadastrada na plataforma.'}
+                    </div>
+                  </div>
                 )}
               </div>
             </>
@@ -224,17 +296,22 @@ export default function Migration() {
 
           <div style={{ marginTop: 20, textAlign: 'right' }}>
             <button className="ios-btn ios-btn-primary" disabled={!selectedTenantId} onClick={() => setStep(1)}>
-              Próximo
+              Próximo →
             </button>
           </div>
         </div>
+        </>
       )}
 
       {/* STEP 1: Escolher plataforma */}
       {step === 1 && (
-        <div className="ios-card" style={{ padding: 24 }}>
-          <h2 style={{ marginBottom: 16, fontSize: 18 }}>Selecione a Plataforma de Origem</h2>
-
+        <>
+        <SecaoM
+          icone="🔌"
+          titulo="De onde vem o dado"
+          descricao="A plataforma que a empresa usa hoje. Cada uma autentica de um jeito, e os campos do próximo passo mudam conforme a escolha."
+        />
+        <div className="ios-card" style={{ padding: 20 }}>
           {loadingPlatforms ? (
             <div className="ios-loading"><div className="ios-spinner" /></div>
           ) : (
@@ -249,32 +326,34 @@ export default function Migration() {
                   <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginTop: 4 }}>
                     {authDescription(p.auth_type)}
                   </div>
-                  <div style={{ fontSize: 12, color: 'var(--color-text-tertiary)', marginTop: 4 }}>
-                    Tabelas: {p.tables.join(', ')}
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+                    {p.tables.map(t => <ChipM key={t} icone="🗂">{t}</ChipM>)}
                   </div>
                 </div>
               ))}
             </div>
           )}
 
-          <div style={{ marginTop: 20, display: 'flex', justifyContent: 'space-between' }}>
-            <button className="ios-btn ios-btn-plain" onClick={() => setStep(0)}>Voltar</button>
+          <div style={{ marginTop: 20, display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+            <button className="ios-btn ios-btn-plain" onClick={() => setStep(0)}>← Voltar</button>
             <button className="ios-btn ios-btn-primary" disabled={!platformKey} onClick={() => setStep(2)}>
-              Próximo
+              Próximo →
             </button>
           </div>
         </div>
+        </>
       )}
 
       {/* STEP 2: Dados de conexao (campos dinamicos) */}
       {step === 2 && selectedPlatform && (
-        <div className="ios-card" style={{ padding: 24 }}>
-          <h2 style={{ marginBottom: 4, fontSize: 18 }}>Conexão com {selectedPlatform.nome}</h2>
-          <p style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginBottom: 16 }}>
-            {authDescription(selectedPlatform.auth_type)}
-          </p>
-
-          <div className="ios-list">
+        <>
+        <SecaoM
+          icone="🔑"
+          titulo={`Acesso à ${selectedPlatform.nome}`}
+          descricao={authDescription(selectedPlatform.auth_type)}
+        />
+        <div className="ios-card" style={{ padding: 20 }}>
+          <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
             {(selectedPlatform.auth_fields || []).map(field => (
               <div key={field.key} className="ios-form-row">
                 <label>
@@ -300,60 +379,71 @@ export default function Migration() {
           {/* Dica para Traccar v6 */}
           {selectedPlatform.auth_type === 'session_or_token' && (
             <div style={{
-              marginTop: 12, padding: '10px 14px', borderRadius: 8,
-              background: 'rgba(0,122,255,0.06)', fontSize: 13, color: 'var(--color-text-secondary)',
+              marginTop: 12, padding: '10px 14px', borderRadius: 10,
+              background: 'rgba(0,122,255,0.08)', borderLeft: '3px solid var(--color-blue)',
+              fontSize: 13, color: 'var(--color-text-secondary)',
             }}>
-              Preencha email + senha OU informe o Token API. Se ambos estiverem preenchidos, o token será usado.
+              <strong>💡 Dica:</strong> preencha e-mail + senha <em>ou</em> informe o Token API.
+              {' '}Com os dois preenchidos, vale o token.
             </div>
           )}
 
-          <div style={{ marginTop: 16, display: 'flex', gap: 12, alignItems: 'center' }}>
+          <div style={{ marginTop: 16, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
             <button className="ios-btn ios-btn-secondary" onClick={testConnection}
               disabled={connStatus === 'testing' || !connFields.url}>
-              {connStatus === 'testing' ? 'Testando...' : 'Testar Conexão'}
+              {connStatus === 'testing' ? '⏳ Testando...' : '🔌 Testar conexão'}
             </button>
-            {connStatus === 'ok' && (
-              <span style={{ color: 'var(--color-green)', fontWeight: 600, fontSize: 14 }}>
-                Conectado com sucesso!
-              </span>
-            )}
-            {connStatus === 'error' && (
-              <span style={{ color: 'var(--color-red)', fontSize: 13 }}>{connMessage}</span>
-            )}
+            {connStatus === 'ok'    && <ChipM cor="green" icone="✅">Conectado</ChipM>}
+            {connStatus === 'error' && <ChipM cor="red"   icone="⚠️">{connMessage}</ChipM>}
           </div>
 
-          <div style={{ marginTop: 20, display: 'flex', justifyContent: 'space-between' }}>
-            <button className="ios-btn ios-btn-plain" onClick={() => setStep(1)}>Voltar</button>
+          <div style={{ marginTop: 20, display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+            <button className="ios-btn ios-btn-plain" onClick={() => setStep(1)}>← Voltar</button>
             <button className="ios-btn ios-btn-primary" disabled={connStatus !== 'ok'} onClick={() => setStep(3)}>
-              Próximo
+              Próximo →
             </button>
           </div>
         </div>
+        </>
       )}
 
       {/* STEP 3: Leitura das tabelas */}
       {step === 3 && (
-        <div className="ios-card" style={{ padding: 24 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', alignItems: 'center', marginBottom: 16 }}>
-            <h2 style={{ fontSize: 18, margin: 0 }}>Dados de {selectedPlatform?.nome}</h2>
-            <button className="ios-btn ios-btn-primary" onClick={readTables} disabled={reading}>
-              {reading ? 'Lendo...' : sourceTables.length ? 'Reler Dados' : 'Fazer Leitura'}
+        <>
+        <SecaoM
+          icone="📥"
+          titulo={`O que existe na ${selectedPlatform?.nome ?? 'plataforma'}`}
+          descricao="A leitura só OLHA: nada entra no RASTOR neste passo. Confira a amostra antes de migrar."
+          acao={
+            <button className="ios-btn ios-btn-primary ios-btn-sm" onClick={readTables} disabled={reading}>
+              {reading ? '⏳ Lendo...' : sourceTables.length ? '🔄 Reler' : '📥 Fazer leitura'}
             </button>
-          </div>
-
+          }
+        />
+        <div className="ios-card" style={{ padding: 20 }}>
           {reading && <div className="ios-loading"><div className="ios-spinner" /></div>}
 
           {!reading && sourceTables.length === 0 && (
-            <p style={{ color: 'var(--color-text-secondary)', textAlign: 'center', padding: 20 }}>
-              Clique em "Fazer Leitura" para carregar os dados da plataforma.
-            </p>
+            <div className="ios-empty" style={{ padding: '26px 10px' }}>
+              <div style={{ fontSize: 40, marginBottom: 8, lineHeight: 1 }}>📥</div>
+              <div className="ios-empty-title">Nada lido ainda</div>
+              <div className="ios-empty-text">
+                Toque em <strong>Fazer leitura</strong> para ver quantos registros existem em cada
+                {' '}tabela da plataforma, com uma amostra de cinco linhas. A leitura não escreve nada.
+              </div>
+            </div>
           )}
 
           {!reading && sourceTables.length > 0 && (
             <div style={{ display: 'grid', gap: 12 }}>
               {sourceTables.map(t => (
+                /* Borda VERDE na tabela que tem dado, cinza na vazia: as
+                   duas vinham com a mesma moldura, e a contagem era um selo
+                   pequeno no canto direito. Tabela vazia nao migra nada. */
                 <div key={t.key} style={{
-                  border: '1px solid var(--color-border)', borderRadius: 10, overflow: 'hidden',
+                  border: '1px solid var(--color-border)',
+                  borderLeft: `4px solid ${t.count > 0 ? 'var(--color-green)' : 'var(--color-text-tertiary)'}`,
+                  borderRadius: 10, overflow: 'hidden',
                 }}>
                   <div onClick={() => setExpandedTable(expandedTable === t.key ? null : t.key)}
                     style={{
@@ -367,10 +457,10 @@ export default function Migration() {
                         ({t.key})
                       </span>
                     </div>
-                    <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-                      <span className={`ios-badge ${t.count > 0 ? 'ios-badge-green' : 'ios-badge-gray'}`}>
-                        {t.count} registros
-                      </span>
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                      <ChipM cor={t.count > 0 ? 'green' : 'gray'} icone={t.count > 0 ? '📊' : '∅'}>
+                        {t.count} {t.count === 1 ? 'registro' : 'registros'}
+                      </ChipM>
                       <span style={{ fontSize: 12 }}>{expandedTable === t.key ? '▲' : '▼'}</span>
                     </div>
                   </div>
@@ -410,21 +500,25 @@ export default function Migration() {
             </div>
           )}
 
-          <div style={{ marginTop: 20, display: 'flex', justifyContent: 'space-between' }}>
-            <button className="ios-btn ios-btn-plain" onClick={() => setStep(2)}>Voltar</button>
+          <div style={{ marginTop: 20, display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+            <button className="ios-btn ios-btn-plain" onClick={() => setStep(2)}>← Voltar</button>
             <button className="ios-btn ios-btn-primary" disabled={sourceTables.length === 0} onClick={loadStep4}>
-              Próximo: Migrar
+              Próximo: migrar →
             </button>
           </div>
         </div>
+        </>
       )}
 
       {/* STEP 4: Selecionar tabelas e migrar */}
       {step === 4 && (
         <div>
-          <div className="ios-card" style={{ padding: 24, marginBottom: 16 }}>
-            <h2 style={{ fontSize: 18, marginBottom: 16 }}>Selecione as tabelas para migrar</h2>
-
+          <SecaoM
+            icone="☑️"
+            titulo="O que migrar"
+            descricao="Só tabela com mapeamento pode ser escolhida — sem mapeamento o RASTOR não sabe em qual coluna guardar o quê."
+          />
+          <div className="ios-card" style={{ padding: 20, marginBottom: 16 }}>
             <div style={{ display: 'grid', gap: 10 }}>
               {sourceTables.filter(t => t.count > 0).map(t => {
                 const map = mappings.find(m => m.source_table === t.key)
@@ -436,17 +530,22 @@ export default function Migration() {
                     opacity: map ? 1 : 0.5,
                     display: 'flex', justifyContent: 'space-between', alignItems: 'center',
                   }}>
-                    <div>
+                    <div style={{ minWidth: 0 }}>
                       <div style={{ fontWeight: 600 }}>
                         {selectedTables.includes(t.key) ? '☑ ' : '☐ '}
-                        {t.label} ({t.count} registros)
+                        {t.label}
+                      </div>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+                        <ChipM cor="green" icone="📊">{t.count} {t.count === 1 ? 'registro' : 'registros'}</ChipM>
+                        {map
+                          ? <ChipM cor="blue" icone="➡️">RASTOR: {map.rastor_table}</ChipM>
+                          : <ChipM cor="orange" icone="⚠️">Sem mapeamento</ChipM>}
                       </div>
                       {map && (
-                        <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginTop: 2 }}>
-                          → RASTOR: <strong>{map.rastor_table}</strong> ({Object.entries(map.fields).map(([s, r]) => `${s}→${r}`).join(', ')})
+                        <div style={{ fontSize: 11, color: 'var(--color-text-tertiary)', marginTop: 6, lineHeight: 1.45 }}>
+                          {Object.entries(map.fields).map(([a, b]) => `${a} → ${b}`).join(' · ')}
                         </div>
                       )}
-                      {!map && <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>Sem mapeamento disponível</div>}
                     </div>
                   </div>
                 )
@@ -454,31 +553,46 @@ export default function Migration() {
             </div>
           </div>
 
-          <div className="ios-card" style={{ padding: 24, marginBottom: 16 }}>
-            <h2 style={{ fontSize: 18, marginBottom: 16 }}>Tabelas RASTOR (destino)</h2>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 12 }}>
+          <SecaoM
+            icone="🎯"
+            titulo="Para onde vai"
+            descricao="Quanto cada tabela do RASTOR já tem HOJE. Tabela com conteúdo vai receber dado por cima — confira antes."
+          />
+          <div className="ios-card" style={{ padding: 20, marginBottom: 16 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: 12 }}>
               {Object.entries(rastorTables).map(([key, t]) => (
+                /* Borda LARANJA quando o destino ja tem dado: migrar para
+                   tabela cheia nao e o mesmo que migrar para tabela vazia, e
+                   a contagem vinha em cinza do mesmo tamanho das colunas. */
                 <div key={key} style={{
                   padding: 14, borderRadius: 10, border: '1px solid var(--color-border)',
+                  borderLeft: `4px solid ${t.count > 0 ? 'var(--color-orange)' : 'var(--color-green)'}`,
                 }}>
                   <div style={{ fontWeight: 600, fontSize: 14 }}>{t.label}</div>
-                  <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginTop: 2 }}>
-                    {t.count} registros atuais
+                  <div style={{ marginTop: 7 }}>
+                    <ChipM cor={t.count > 0 ? 'orange' : 'green'} icone={t.count > 0 ? '📦' : '🆕'}>
+                      {t.count > 0 ? `${t.count} já no RASTOR` : 'vazia'}
+                    </ChipM>
                   </div>
-                  <div style={{ fontSize: 11, color: 'var(--color-text-tertiary)', marginTop: 4 }}>
-                    {t.columns.join(', ')}
+                  <div style={{ fontSize: 11, color: 'var(--color-text-tertiary)', marginTop: 7, lineHeight: 1.45 }}>
+                    {t.columns.join(' · ')}
                   </div>
                 </div>
               ))}
             </div>
           </div>
 
-          <div className="ios-card" style={{ padding: 24 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', alignItems: 'center' }}>
-              <button className="ios-btn ios-btn-plain" onClick={() => setStep(3)}>Voltar</button>
+          <SecaoM
+            icone="🚚"
+            titulo="Executar"
+            descricao="A partir daqui o dado é ESCRITO no RASTOR, e não há desfazer nesta tela."
+          />
+          <div className="ios-card" style={{ padding: 20 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
+              <button className="ios-btn ios-btn-plain" onClick={() => setStep(3)}>← Voltar</button>
               <button className="ios-btn ios-btn-primary" onClick={executeMigration}
                 disabled={migrating || selectedTables.length === 0}>
-                {migrating ? 'Migrando...' : `Migrar ${selectedTables.length} tabela(s)`}
+                {migrating ? '⏳ Migrando...' : `🚚 Migrar ${selectedTables.length} tabela(s)`}
               </button>
             </div>
 
@@ -491,32 +605,48 @@ export default function Migration() {
 
             {migrationResults && !migrationResults.error && (
               <div style={{ marginTop: 20 }}>
-                <h3 style={{ marginBottom: 12 }}>Resultado da Migração</h3>
-                {Object.entries(migrationResults.results || {}).map(([key, r]) => (
-                  <div key={key} style={{
-                    padding: '12px 16px', marginBottom: 8, borderRadius: 8,
-                    background: r.status === 'done' ? 'rgba(52,199,89,0.08)' : r.status === 'error' ? 'rgba(255,59,48,0.08)' : 'var(--color-bg-secondary)',
-                  }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <strong>{key}</strong>
-                      <span className={`ios-badge ${r.status === 'done' ? 'ios-badge-green' : r.status === 'error' ? 'ios-badge-red' : 'ios-badge-gray'}`}>
-                        {r.status === 'done' ? 'OK' : r.status}
-                      </span>
-                    </div>
-                    {r.status === 'done' && (
-                      <div style={{ fontSize: 13, marginTop: 4, color: 'var(--color-text-secondary)' }}>
-                        → {r.table}: {r.imported} importados de {r.total}{r.errors > 0 ? `, ${r.errors} erros` : ''}
+                <div className="ios-list-header" style={{ padding: '4px 2px 8px' }}>
+                  📋 Resultado
+                </div>
+                {Object.entries(migrationResults.results || {}).map(([key, r]) => {
+                  const ok = r.status === 'done'
+                  const ruim = r.status === 'error'
+                  /* `imported de total` com erro no meio era texto corrido: uma
+                     migracao que trouxe 3 de 900 tinha a mesma cara de uma que
+                     trouxe 900 de 900. */
+                  return (
+                    <div key={key} style={{
+                      padding: '12px 16px', marginBottom: 8, borderRadius: 10,
+                      borderLeft: `4px solid ${ok ? 'var(--color-green)' : ruim ? 'var(--color-red)' : 'var(--color-text-tertiary)'}`,
+                      background: ok ? 'rgba(52,199,89,0.08)' : ruim ? 'rgba(255,59,48,0.08)' : 'var(--color-surface-tertiary)',
+                    }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <strong>{key}</strong>
+                        <ChipM cor={ok ? 'green' : ruim ? 'red' : 'gray'} icone={ok ? '✅' : ruim ? '⚠️' : '⏸'}>
+                          {ok ? 'Concluída' : ruim ? 'Falhou' : r.status}
+                        </ChipM>
                       </div>
-                    )}
-                    {r.message && <div style={{ fontSize: 13, marginTop: 4 }}>{r.message}</div>}
-                  </div>
-                ))}
+                      {ok && (
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+                          <ChipM cor="blue"  icone="🗂">{r.table}</ChipM>
+                          <ChipM cor="green" icone="✅">{r.imported} de {r.total} importados</ChipM>
+                          {r.errors > 0 && <ChipM cor="red" icone="⚠️">{r.errors} com erro</ChipM>}
+                        </div>
+                      )}
+                      {r.message && <div style={{ fontSize: 13, marginTop: 6, lineHeight: 1.45 }}>{r.message}</div>}
+                    </div>
+                  )
+                })}
               </div>
             )}
 
             {migrationResults?.error && (
-              <div style={{ marginTop: 16, padding: '12px 16px', borderRadius: 8, background: 'rgba(255,59,48,0.08)', color: 'var(--color-red)' }}>
-                {migrationResults.error}
+              <div style={{
+                marginTop: 16, padding: '12px 16px', borderRadius: 10,
+                borderLeft: '4px solid var(--color-red)',
+                background: 'rgba(255,59,48,0.08)', color: 'var(--color-red)',
+              }}>
+                ⚠️ {migrationResults.error}
               </div>
             )}
           </div>

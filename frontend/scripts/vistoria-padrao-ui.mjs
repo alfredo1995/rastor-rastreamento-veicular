@@ -29,10 +29,59 @@
  *
  * Uso: npm run vistoria:ui          (relatório completo)
  *      npm run vistoria:ui -- --só-falhas
+ *      npm run conferir:ui              (o que o CI roda: autoteste + trava)
+ *
+ * `--exigir-tudo` faz a varredura SAIR COM ERRO se alguma tela tiver
+ * pendência. Ligado no CI em 01/10/2026, no dia em que as 55 telas chegaram a
+ * 100%: a vistoria que so imprime um placar depende de alguem ler o placar, e
+ * uma tela nova fora do padrao nao quebra nada — ninguem percebe.
  */
 import { readFileSync, readdirSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
+
+/**
+ * Quantos CAMPOS DE DIGITACAO rotulados a tela tem.
+ *
+ * Nasceu de um falso positivo: medir formulario por `<label>` acusou cinco
+ * telas de "formulario sem secoes" sem que nenhuma delas tivesse formulario.
+ * `<label>` e usado para tres coisas diferentes no painel:
+ *
+ *   1. rotulo de campo de digitacao  — e o unico que e formulario
+ *   2. CARTAO clicavel inteiro       — Reajustes envolve o cartao da placa
+ *      num `<label className="ios-card">` para o toque pegar o cartao todo
+ *   3. caixa de marcar / radio       — "So visualizar" numa barra de filtro
+ *
+ * So o primeiro conta. E um campo solto tambem nao e formulario: seccionar
+ * dois campos e por moldura em volta de nada, entao o limite e QUATRO.
+ */
+const PISO_PARA_EXIGIR_SECAO = 4
+
+function camposRotulados(txt) {
+  const linhas = txt.split('\n')
+  let n = 0
+  linhas.forEach((l, i) => {
+    if (!/<label(\s|>|$)/.test(l)) return
+    // Cartao clicavel: o `<label>` E o cartao, nao o rotulo de um campo.
+    if (/className="ios-card|className={`ios-card/.test(l)) return
+    // O bloco do rotulo: ate o `</label>`, ou doze linhas.
+    const bloco = []
+    for (let j = i; j < Math.min(linhas.length, i + 12); j++) {
+      bloco.push(linhas[j])
+      if (linhas[j].includes('</label>')) break
+    }
+    const corpo = bloco.join(' ')
+    if (/type="checkbox"|type="radio"|type={'checkbox'}/.test(corpo)) return
+    // Depois do rotulo vem o campo: olha as linhas seguintes.
+    const adiante = linhas.slice(i, i + 8).join(' ')
+    if (!/<input|<textarea|<select/.test(adiante)) return
+    if (/type="checkbox"|type="radio"/.test(adiante) && !/<textarea|<select/.test(adiante)) return
+    n++
+  })
+  // `ios-form-row` e `cadastro-campo` sao campo rotulado por construcao.
+  const porClasse = (txt.match(/ios-form-row|cadastro-campo/g) ?? []).length
+  return Math.max(n, porClasse)
+}
 
 const raiz = join(dirname(fileURLToPath(import.meta.url)), '..')
 const dirPaginas = join(raiz, 'src/pages')
@@ -61,7 +110,11 @@ const FORA_DO_PADRAO = new Set([
  * delas é cobrar um caso que não existe. Automações tem doze ações escritas no
  * código; Integrações, cinco cartões.
  */
-const LISTA_FIXA = new Set(['Automations.jsx', 'Integrations.jsx'])
+const LISTA_FIXA = new Set([
+  'Automations.jsx',    // doze acoes escritas no codigo
+  'Integrations.jsx',   // cinco cartoes de integracao
+  'Settings.jsx',       // oito blocos de widget do painel inicial
+])
 
 /**
  * Onde a TABELA é o formato certo, e trocá-la por cartão pioraria.
@@ -136,11 +189,12 @@ for (const arq of arquivos) {
   const viaCrud = txt.includes('<CrudPage')
   const temLista = viaCrud || /\.map\(/.test(txt)
   /**
-   * Formulário de VERDADE tem rótulo. Um `<select>` de mês ou uma caixa de
-   * busca são filtro, e exigir "seções" neles acusava Fluxo de Caixa, NPS e
-   * Comissões de não agrupar um formulário que elas não têm.
+   * Formulário de VERDADE tem rótulo E tem tamanho. Um `<select>` de mês ou
+   * uma caixa de busca são filtro, e exigir "seções" neles acusava Fluxo de
+   * Caixa, NPS e Comissões de não agrupar um formulário que elas não têm.
+   * Ver `camposRotulados`, no topo, para os três usos de `<label>`.
    */
-  const temForm = /<label|ios-form-row|cadastro-campo/.test(txt)
+  const temForm = camposRotulados(txt) >= PISO_PARA_EXIGIR_SECAO
 
   const m = {
     // O CrudPage RENDERIZA o PageHeader (components/CrudPage.jsx): a tela
@@ -168,6 +222,104 @@ for (const arq of arquivos) {
   }
 
   relatorio.push({ arq, viaCrud, temLista, temForm, fora: FORA_DO_PADRAO.has(arq), m })
+}
+
+/**
+ * AUTOTESTE — prova que a vistoria REPROVA, e nao so que ela aprova.
+ *
+ * Guarda que nunca falha num caso montado de proposito nao esta medindo nada:
+ * ja aconteceu tres vezes neste repositorio. Aqui ele prova o EXTRATOR
+ * (quantos campos cada trecho tem) e o VEREDITO (se cobra secao), porque
+ * extrator cego com casador certo da verde do mesmo jeito.
+ *
+ * Uso: node scripts/vistoria-padrao-ui.mjs --autoteste
+ */
+if (process.argv.includes('--autoteste')) {
+  const casos = [
+    {
+      nome: 'cinco campos sem seção: EXTRAI 5 e REPROVA',
+      txt: `
+        <div><label>Nome</label><input value={a} /></div>
+        <div><label>CPF</label><input value={b} /></div>
+        <div><label>E-mail</label><input value={c} /></div>
+        <div><label>Telefone</label><input value={d} /></div>
+        <div><label>Observação</label><textarea value={e} /></div>`,
+      campos: 5,
+      cobraSecao: true,
+    },
+    {
+      nome: 'cinco campos COM cabeçalho de seção: aprova',
+      txt: `
+        <div className="ios-list-header">👤 Dados</div>
+        <div><label>Nome</label><input value={a} /></div>
+        <div><label>CPF</label><input value={b} /></div>
+        <div><label>E-mail</label><input value={c} /></div>
+        <div><label>Telefone</label><input value={d} /></div>
+        <div><label>Observação</label><textarea value={e} /></div>`,
+      campos: 5,
+      cobraSecao: false,
+    },
+    {
+      nome: 'dois campos: EXTRAI 2 e não cobra (seção de dois é moldura vazia)',
+      txt: `
+        <div><label>Valor</label><input value={a} /></div>
+        <div><label>Observação</label><textarea value={b} /></div>`,
+      campos: 2,
+      cobraSecao: false,
+    },
+    {
+      nome: 'cinco CARTÕES clicáveis (label = ios-card): EXTRAI 0',
+      txt: `
+        <label className="ios-card"><input type="checkbox" />ABC1D23</label>
+        <label className="ios-card"><input type="checkbox" />ABC1D24</label>
+        <label className="ios-card"><input type="checkbox" />ABC1D25</label>
+        <label className="ios-card"><input type="checkbox" />ABC1D26</label>
+        <label className="ios-card"><input type="checkbox" />ABC1D27</label>`,
+      campos: 0,
+      cobraSecao: false,
+    },
+    {
+      nome: 'cinco caixas de marcar numa barra: EXTRAI 0',
+      txt: `
+        <label><input type="checkbox" checked={a} />Só visualizar</label>
+        <label><input type="checkbox" checked={b} />Só ativos</label>
+        <label><input type="checkbox" checked={c} />Com fatura</label>
+        <label><input type="checkbox" checked={d} />Sem chip</label>
+        <label><input type="checkbox" checked={e} />Vencidos</label>`,
+      campos: 0,
+      cobraSecao: false,
+    },
+    {
+      nome: 'quatro ios-form-row sem seção: EXTRAI 4 e REPROVA',
+      txt: `
+        <div className="ios-form-row"><label>A</label></div>
+        <div className="ios-form-row"><label>B</label></div>
+        <div className="ios-form-row"><label>C</label></div>
+        <div className="ios-form-row"><label>D</label></div>`,
+      campos: 4,
+      cobraSecao: true,
+    },
+  ]
+
+  let falhou = 0
+  for (const c of casos) {
+    const n = camposRotulados(c.txt)
+    const temF = n >= PISO_PARA_EXIGIR_SECAO
+    const temSecao = /ios-list-header|secao:|SecaoTitulo|cadastro-campo|const secao|iconeDeSecao|<Secao\b/.test(c.txt)
+    const cobra = temF && !temSecao
+    const okCampos = n === c.campos
+    const okVeredito = cobra === c.cobraSecao
+    if (!okCampos || !okVeredito) {
+      falhou++
+      console.error(`❌ ${c.nome}`)
+      if (!okCampos) console.error(`   campos: esperado ${c.campos}, extraiu ${n}`)
+      if (!okVeredito) console.error(`   cobra seção: esperado ${c.cobraSecao}, deu ${cobra}`)
+    } else {
+      console.log(`✅ ${c.nome}`)
+    }
+  }
+  console.log(falhou ? `\n${falhou} caso(s) falhou(ram).` : `\n${casos.length} casos, todos certos.`)
+  process.exit(falhou ? 1 : 0)
 }
 
 const soFalhas = process.argv.includes('--só-falhas') || process.argv.includes('--so-falhas')
@@ -214,3 +366,12 @@ if (pendencias.length) {
   }
 }
 console.log('')
+
+/*
+ * A trava. Sem ela esta varredura e um relatorio que precisa de leitor; com
+ * ela, uma tela nova sem o padrao para o CI no mesmo dia em que entra.
+ */
+if (process.argv.includes('--exigir-tudo') && pendencias.length) {
+  console.error(`❌ ${pendencias.length} tela(s) fora do padrão de UI. Conserte, ou declare a exceção no topo deste script (com o motivo).`)
+  process.exit(1)
+}

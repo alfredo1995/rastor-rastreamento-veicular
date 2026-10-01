@@ -20,8 +20,28 @@
  */
 import { useEffect, useState } from 'react'
 import api from '../services/api'
+import PageHeader from '../components/PageHeader'
 
 const JANELAS = [7, 14, 30, 90]
+
+const CHIP_O = {
+  blue:  { cor: 'var(--color-blue)',           fundo: 'rgba(0,122,255,0.10)' },
+  green: { cor: 'var(--color-green)',          fundo: 'rgba(52,199,89,0.14)' },
+  red:   { cor: '#FF3B30',                     fundo: 'rgba(255,59,48,0.12)' },
+  gray:  { cor: 'var(--color-text-secondary)', fundo: 'var(--color-surface-tertiary)' },
+}
+
+/** Chip colorido por TIPO de informação (padrão do painel). */
+function ChipO({ cor = 'blue', icone, children }) {
+  const c = CHIP_O[cor] ?? CHIP_O.blue
+  return (
+    <span style={{
+      display: 'inline-flex', alignItems: 'center', gap: 5,
+      padding: '3px 10px', borderRadius: 999, fontSize: 12, fontWeight: 600,
+      color: c.cor, background: c.fundo, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums',
+    }}>{icone && <span>{icone}</span>}{children}</span>
+  )
+}
 
 /**
  * Segundos legíveis.
@@ -80,35 +100,34 @@ export default function Observabilidade() {
   }, [dias])
 
   return (
-    <div style={{ padding: 20, maxWidth: 1100, margin: '0 auto' }}>
-      <div style={{ display: 'flex', alignItems: 'baseline', gap: 16, flexWrap: 'wrap', marginBottom: 6 }}>
-        <h1 style={{ margin: 0, fontSize: 24, fontWeight: 650 }}>Duração dos workers</h1>
-        <div style={{ display: 'flex', gap: 6, marginLeft: 'auto' }}>
-          {JANELAS.map((d) => (
-            <button
-              key={d}
-              onClick={() => setDias(d)}
-              className={`ios-btn ${d === dias ? 'ios-btn-primary' : ''}`}
-              style={{ padding: '4px 12px', fontSize: 13 }}
-            >
-              {d}d
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <p style={{ color: 'var(--color-text-secondary)', marginTop: 0, fontSize: 14 }}>
-        O vigia diz se algo está quebrado <em>agora</em>. Esta tela diz se algo está{' '}
-        <strong>piorando</strong> — e desde quando.
-      </p>
+    <div style={{ maxWidth: 1100, margin: '0 auto' }}>
+      <PageHeader
+        title="Duração dos workers"
+        icon="OB"
+        color="indigo"
+        subtitle="O vigia diz se algo está quebrado agora. Esta tela diz se algo está piorando — e desde quando."
+        right={
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {JANELAS.map((d) => (
+              <button
+                key={d}
+                onClick={() => setDias(d)}
+                className={`ios-btn ios-btn-sm ${d === dias ? 'ios-btn-primary' : 'ios-btn-secondary'}`}
+              >
+                {d}d
+              </button>
+            ))}
+          </div>
+        }
+      />
 
       {erro && (
-        <div className="ios-alert ios-alert-error" style={{ marginBottom: 16 }}>
-          {erro}
+        <div className="ios-card" style={{ padding: 14, marginBottom: 16, borderLeft: '4px solid #FF3B30', color: '#FF3B30' }}>
+          ⚠️ {erro}
         </div>
       )}
 
-      {carregando && <div style={{ padding: 40, textAlign: 'center', color: 'var(--color-text-secondary)' }}>Carregando…</div>}
+      {carregando && <div className="ios-loading"><div className="ios-spinner" /></div>}
 
       {!carregando && dados && dados.workers.length === 0 && (
         /*
@@ -117,27 +136,27 @@ export default function Observabilidade() {
          * v6.8.42 corrigiu no vigia: "não veio" e "veio vazio" produzindo o
          * mesmo resultado.
          */
-        <div className="ios-card" style={{ padding: 24 }}>
-          <strong>Nenhuma rodada nos últimos {dados.dias} dias.</strong>
-          <p style={{ margin: '8px 0 0', color: 'var(--color-text-secondary)', fontSize: 14 }}>
-            Ou o agendador não rodou nesse período, ou a instalação é recente. O agendador acorda a
-            cada 30s para a fila de WhatsApp — se ele estiver de pé, alguma linha aparece em minutos.
-          </p>
+        <div className="ios-empty">
+          <div style={{ fontSize: 46, marginBottom: 10, lineHeight: 1 }}>📉</div>
+          <div className="ios-empty-title">Nenhuma rodada nos últimos {dados.dias} dias</div>
+          <div className="ios-empty-text">
+            Ou o agendador não rodou nesse período, ou a instalação é recente. Ele acorda a cada 30s
+            para a fila de WhatsApp — se estiver de pé, alguma linha aparece em minutos.
+          </div>
         </div>
       )}
 
       {!carregando && dados && dados.workers.length > 0 && (
         <>
-          <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', margin: '16px 0 20px', fontSize: 14 }}>
-            <span>
-              <strong>{dados.total_rodadas.toLocaleString('pt-BR')}</strong> rodadas
-            </span>
-            <span style={{ color: dados.total_falhas > 0 ? 'var(--color-red)' : undefined }}>
-              <strong>{dados.total_falhas.toLocaleString('pt-BR')}</strong> falhas
-            </span>
-            <span>
-              <strong>{dados.workers.length}</strong> workers
-            </span>
+          {/* O resumo em CHIPS, com a falha em vermelho quando houver: a linha
+              era "1.234 rodadas · 0 falhas · 12 workers" em texto corrido, e
+              uma falha tinha o mesmo peso do total de rodadas. */}
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 18 }}>
+            <ChipO cor="blue" icone="🔁">{dados.total_rodadas.toLocaleString('pt-BR')} rodadas</ChipO>
+            <ChipO cor={dados.total_falhas > 0 ? 'red' : 'green'} icone={dados.total_falhas > 0 ? '⚠️' : '✅'}>
+              {dados.total_falhas.toLocaleString('pt-BR')} falha(s)
+            </ChipO>
+            <ChipO cor="gray" icone="⚙️">{dados.workers.length} workers</ChipO>
           </div>
 
           {dados.workers.map((w) => (

@@ -36,6 +36,39 @@ const INFO_CANAL = {
   email:    { cor: '#FF9500', icone: '✉️' },
 }
 
+/**
+ * Cabecalho de secao, no padrao do painel: icone + titulo acima da caixa.
+ *
+ * Os campos estavam todos empilhados num cartao so — canal, publico, assunto e
+ * texto, oito elementos sem nenhuma divisao. Numa tela que manda mensagem para
+ * a base inteira e nao tem desfazer, saber ONDE termina "para quem" e comeca
+ * "o que vai escrito" nao e enfeite.
+ */
+function SecaoW({ icone, titulo, descricao, children }) {
+  return (
+    <>
+      <div className="ios-list-header" style={{
+        padding: '14px 2px 8px', display: 'flex', alignItems: 'flex-start', gap: 8,
+      }}>
+        <span style={{ fontSize: 16, lineHeight: 1.2 }} aria-hidden="true">{icone}</span>
+        <span>
+          {titulo}
+          {descricao && (
+            <span style={{
+              display: 'block', marginTop: 3, fontSize: 12, fontWeight: 400,
+              textTransform: 'none', letterSpacing: 0, lineHeight: 1.45,
+              color: 'var(--color-text-secondary)',
+            }}>{descricao}</span>
+          )}
+        </span>
+      </div>
+      <div className="ios-card" style={{ padding: 16, background: 'var(--color-surface-secondary)' }}>
+        {children}
+      </div>
+    </>
+  )
+}
+
 const PUBLICOS = [
   { valor: 'ativos', rotulo: 'Clientes ativos' },
   { valor: 'inadimplentes', rotulo: 'Clientes inadimplentes' },
@@ -95,16 +128,33 @@ export default function WhatsAppMassa() {
         subtitle="Uma mensagem para um público, pelos canais que você escolher."
       />
 
-      <section className="ios-card" style={{ padding: 20, marginBottom: 16 }}>
-        <h3 style={{ margin: '0 0 14px', fontSize: 15 }}>✉️ Nova mensagem</h3>
-        <label className="ios-input-label" style={{ display: 'block', marginBottom: 6 }}>Canais</label>
-        <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', marginBottom: 16 }}>
-          {CANAIS.map((c) => (
-            <label key={c.valor} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 15, cursor: 'pointer' }}>
-              <input type="checkbox" checked={canais.includes(c.valor)} onChange={() => alternarCanal(c.valor)} />
-              <span>{INFO_CANAL[c.valor]?.icone}</span> {c.rotulo}
-            </label>
-          ))}
+      <SecaoW
+        icone="📣"
+        titulo="Por onde, e para quem"
+        descricao="Pode marcar mais de um canal. O público é calculado na hora da prévia."
+      >
+        <label className="ios-input-label" style={{ display: 'block', marginBottom: 8 }}>Canais</label>
+        {/* Cada canal e um CARTAO clicavel na cor dele, com borda quando
+            marcado: eram tres caixinhas de `checkbox` em linha, e a cor do
+            canal (que a previa usa logo abaixo) nao aparecia aqui. */}
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 18 }}>
+          {CANAIS.map((c) => {
+            const marcado = canais.includes(c.valor)
+            const cor = INFO_CANAL[c.valor]?.cor ?? '#8E8E93'
+            return (
+              <label key={c.valor} style={{
+                display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer',
+                padding: '9px 14px', borderRadius: 12, fontSize: 14, fontWeight: 600,
+                border: `2px solid ${marcado ? cor : 'var(--color-border)'}`,
+                background: marcado ? `${cor}1A` : 'transparent',
+                color: marcado ? cor : 'var(--color-text-secondary)',
+                minHeight: 44,
+              }}>
+                <input type="checkbox" checked={marcado} onChange={() => alternarCanal(c.valor)} />
+                <span aria-hidden="true">{INFO_CANAL[c.valor]?.icone}</span> {c.rotulo}
+              </label>
+            )
+          })}
         </div>
 
         <label className="ios-input-label" style={{ display: 'block', marginBottom: 4 }}>Público</label>
@@ -112,42 +162,68 @@ export default function WhatsAppMassa() {
           onChange={(e) => mudar(setPublico)(e.target.value)}>
           {PUBLICOS.map((p) => <option key={p.valor} value={p.valor}>{p.rotulo}</option>)}
         </select>
+      </SecaoW>
 
+      <SecaoW
+        icone="✍️"
+        titulo="O que vai escrito"
+        descricao="A mesma mensagem para todos, com o nome de cada um trocado na hora do envio."
+      >
         {comEmail && (
           <>
-            <label className="ios-input-label" style={{ display: 'block', margin: '16px 0 4px' }}>Assunto do e-mail</label>
+            <label className="ios-input-label" style={{ display: 'block', marginBottom: 4 }}>Assunto do e-mail</label>
             <input className="ios-input" value={assunto} maxLength={200}
               placeholder="Ex.: Aviso importante, {cliente_nome}"
               onChange={(e) => mudar(setAssunto)(e.target.value)} />
+            <div style={{ height: 16 }} />
           </>
         )}
 
-        <label className="ios-input-label" style={{ display: 'block', margin: '16px 0 4px' }}>Mensagem</label>
+        <label className="ios-input-label" style={{ display: 'block', marginBottom: 4 }}>Mensagem</label>
         <textarea className="ios-input" rows={5} value={mensagem}
           placeholder="Olá {cliente_nome}, ..."
           onChange={(e) => mudar(setMensagem)(e.target.value)} />
-        <p style={{ fontSize: 12, color: 'var(--color-text-secondary)', margin: '6px 0 0' }}>
+        <p style={{ fontSize: 12, color: 'var(--color-text-secondary)', margin: '8px 0 0' }}>
           <code>{'{cliente_nome}'}</code> é trocado pelo nome de cada destinatário.
         </p>
+      </SecaoW>
 
-        <div style={{ display: 'flex', gap: 8, marginTop: 16, flexWrap: 'wrap' }}>
-          <button className="ios-btn ios-btn-secondary" disabled={ocupado || !podePrever}
-            onClick={() => chamar(false)}>
-            {ocupado ? 'Calculando...' : 'Ver prévia'}
+      <div style={{ display: 'flex', gap: 10, margin: '18px 0 0', flexWrap: 'wrap', alignItems: 'center' }}>
+        <button className="ios-btn ios-btn-secondary" disabled={ocupado || !podePrever}
+          onClick={() => chamar(false)}>
+          {ocupado ? '⏳ Calculando...' : '👁 Ver prévia'}
+        </button>
+        {podeConfirmar && (
+          <button className="ios-btn ios-btn-primary" disabled={ocupado}
+            onClick={() => chamar(true)}>
+            📤 Enviar para {totalPrevisto}
           </button>
-          {podeConfirmar && (
-            <button className="ios-btn ios-btn-primary" disabled={ocupado}
-              onClick={() => chamar(true)}>
-              Enviar para {totalPrevisto}
-            </button>
-          )}
-          {previa && !previa.confirmado && semConfig.length > 0 && (
-            <span style={{ fontSize: 13, color: 'var(--color-orange)', alignSelf: 'center' }}>
-              Sem configuração: {semConfig.join(', ')}. Desmarque ou configure em Integrações.
-            </span>
-          )}
+        )}
+        {previa && !previa.confirmado && semConfig.length > 0 && (
+          <span style={{
+            display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 12px',
+            borderRadius: 999, fontSize: 13, fontWeight: 600,
+            color: 'var(--color-orange)', background: 'rgba(255,149,0,0.14)',
+          }}>⚠️ Sem configuração: {semConfig.join(', ')} — desmarque, ou configure em Integrações</span>
+        )}
+      </div>
+
+      {/* Antes da previa a metade de baixo da tela era BRANCA, e nada dizia
+          que a previa e obrigatoria — o botao de enviar so nasce depois dela,
+          de proposito (manda para a base inteira e nao tem desfazer). Quem
+          abria a tela via o formulario e um botao "Ver previa" sem saber que
+          era o unico caminho. */}
+      {!previa && (
+        <div className="ios-empty" style={{ marginTop: 20 }}>
+          <div style={{ fontSize: 46, marginBottom: 10, lineHeight: 1 }}>👁</div>
+          <div className="ios-empty-title">A prévia vem primeiro</div>
+          <div className="ios-empty-text">
+            Nada sai daqui sem você ver antes <strong>quantos vão receber</strong>, quem
+            {' '}fica de fora e por quê, e como a mensagem chega. O botão de enviar
+            {' '}aparece depois — e com o número escrito nele.
+          </div>
         </div>
-      </section>
+      )}
 
       {previa?.canais?.map((c) => (
         <section key={c.canal} className="ios-card" style={{
@@ -208,11 +284,21 @@ export default function WhatsAppMassa() {
               }}>🚫 Quem fica de fora, e por quê</h3>
               {/* Mostrado, e não escondido: "87 enviados" sem dizer que 23
                   ficaram para trás é o número que engana. */}
-              <ul style={{ margin: 0, paddingLeft: 20, fontSize: 13, display: 'grid', gap: 3 }}>
+              {/* `<ul>` com `display: grid` fazia cada `<li>` virar celula do
+                  grid — o marcador da lista sai do lugar e o texto longo
+                  escapa da caixa. Linha por linha, com o motivo em laranja. */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                 {c.motivos_de_descarte.map((d, i) => (
-                  <li key={i}>{d.nome} — {d.motivo}</li>
+                  <div key={i} style={{
+                    display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'baseline',
+                    fontSize: 13, padding: '5px 10px', borderRadius: 8,
+                    background: 'rgba(255,149,0,0.08)',
+                  }}>
+                    <span style={{ fontWeight: 600 }}>{d.nome}</span>
+                    <span style={{ color: 'var(--color-orange)' }}>{d.motivo}</span>
+                  </div>
                 ))}
-              </ul>
+              </div>
               {c.descartados > c.motivos_de_descarte.length && (
                 <p style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginTop: 6 }}>
                   … e mais {c.descartados - c.motivos_de_descarte.length}.
