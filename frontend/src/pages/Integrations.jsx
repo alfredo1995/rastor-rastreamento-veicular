@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react'
 import api from '../services/api'
 import { Toast } from '../utils/ui'
 import { copyToClipboard } from '../utils/formatting'
+import PageHeader from '../components/PageHeader'
 
 /**
  * Integracoes da empresa.
@@ -17,6 +18,31 @@ import { copyToClipboard } from '../utils/formatting'
  * Os outros quatro cartoes continuam na fonte antiga por enquanto. Quando
  * ganharem formulario, devem migrar para ca pelo mesmo motivo.
  */
+
+/**
+ * A cor da borda do cartão, pelo mesmo tom do badge.
+ *
+ * Verde está ligado, laranja está cadastrado e NÃO envia, cinza nem existe.
+ * A borda repete o badge de propósito: é ela que se lê de longe, e a pergunta
+ * desta tela é "o que ainda falta ligar?".
+ */
+const HEX_DO_TOM = {
+  green: '#34C759',
+  orange: '#FF9500',
+  red: '#FF3B30',
+  gray: 'var(--color-text-tertiary)',
+}
+
+/** Cabeçalho de seção do formulário: ícone + título (padrão do painel). */
+function SecaoTitulo({ icone, titulo }) {
+  return (
+    <div className="ios-list-header" style={{
+      padding: '2px 2px 8px', display: 'flex', alignItems: 'center', gap: 7, marginTop: 4,
+    }}>
+      <span style={{ fontSize: 15 }}>{icone}</span>{titulo}
+    </div>
+  )
+}
 
 /** Rotulo e campos por provedor de WhatsApp. */
 const PROVEDORES_WHATSAPP = {
@@ -285,7 +311,7 @@ export default function Integrations() {
   if (loading) {
     return (
       <div>
-        <h1 className="app-page-title">Integrações</h1>
+        <PageHeader title="Integrações" icon="IN" color="cyan" />
         <div className="ios-loading"><div className="ios-spinner" /></div>
       </div>
     )
@@ -318,7 +344,7 @@ export default function Integrations() {
   const integrations = [
     {
       titulo: 'WhatsApp',
-      icon: 'W',
+      icon: '💬',
       color: '#25D366',
       ...rotulo(linhaWhats, whatsAtivo ? metaWhats.nome : 'configurado'),
       linha: linhaWhats,
@@ -335,7 +361,7 @@ export default function Integrations() {
     },
     {
       titulo: 'Pagamento',
-      icon: '$',
+      icon: '💳',
       color: 'var(--color-green)',
       // `carregarConfigAsaas` tenta `tenant_integrations` e SO cai nas colunas
       // antigas se nao achar. A tela segue a mesma ordem e diz de onde veio —
@@ -357,7 +383,7 @@ export default function Integrations() {
     },
     {
       titulo: 'Servidor de E-mail (SMTP)',
-      icon: '@',
+      icon: '✉️',
       color: '#3498DB',
       /**
        * Três estados, e não dois.
@@ -398,7 +424,7 @@ export default function Integrations() {
     },
     {
       titulo: 'SMS',
-      icon: 'S',
+      icon: '📱',
       color: '#FF6B35',
       // `sms-service.ts` le SO `tenant_integrations` (tipo 'sms').
       status: linhaSms ? (linhaSms.status === 'ativo' ? 'configurado' : 'inativo') : 'não configurado',
@@ -411,7 +437,7 @@ export default function Integrations() {
     },
     {
       titulo: 'Plataforma de Rastreamento',
-      icon: 'R',
+      icon: '🛰️',
       color: 'var(--color-blue)',
       // Aqui a ordem e a INVERSA das outras: `TraccarClientFactory` olha
       // `tenants.api_*` primeiro e so entao `tenant_integrations`. Ler a tabela
@@ -427,33 +453,57 @@ export default function Integrations() {
 
   return (
     <div>
-      <h1 className="app-page-title">Integrações</h1>
+      <PageHeader
+        title="Integrações"
+        icon="IN"
+        color="cyan"
+        subtitle="O que a sua empresa liga por fora: WhatsApp, e-mail, SMS, cobrança e rastreamento."
+      />
 
-      <div style={{ padding: '10px 14px', marginBottom: 20, background: 'rgba(0,122,255,0.06)', borderRadius: 10, fontSize: 13, color: 'var(--color-text-secondary)' }}>
-        Situação das integrações da sua empresa. O WhatsApp e o servidor de e-mail você
-        configura aqui mesmo — e confere pelo botão <strong>Testar envio</strong>, que é o
-        que separa "salvo" de "funcionando". As demais, fale com o administrador da plataforma.
+      <div className="ios-card" style={{
+        padding: 14, marginBottom: 18, borderLeft: '4px solid var(--color-blue)',
+        fontSize: 13, color: 'var(--color-text-secondary)', lineHeight: 1.6,
+      }}>
+        <span style={{ fontSize: 16, marginRight: 6 }}>ℹ️</span>
+        O WhatsApp e o servidor de e-mail você configura aqui mesmo — e confere pelo botão
+        {' '}<strong>Testar envio</strong>, que é o que separa "salvo" de "funcionando".
+        As demais, fale com o administrador da plataforma.
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))', gap: 16 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 12 }}>
         {integrations.map(integ => {
           const configured = integ.status !== 'não configurado'
+          const tom = integ.tom || (configured ? 'green' : 'gray')
+          // A borda repete o que o badge diz — e é ela que se lê de longe,
+          // numa tela cuja pergunta é "o que está faltando ligar?".
+          const cor = HEX_DO_TOM[tom] ?? HEX_DO_TOM.gray
           return (
-            <div key={integ.titulo} className="ios-card" style={{ padding: 20 }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <div style={{
-                    width: 32, height: 32, borderRadius: 8, display: 'flex',
-                    alignItems: 'center', justifyContent: 'center',
-                    background: integ.color, color: 'white', fontSize: 14, fontWeight: 700,
-                  }}>
-                    {integ.icon}
-                  </div>
-                  <div style={{ fontWeight: 600, fontSize: 16 }}>{integ.titulo}</div>
-                </div>
-                <span className={`ios-badge ios-badge-${integ.tom || (configured ? 'green' : 'gray')}`}>
-                  {integ.status}
-                </span>
+            <div key={integ.titulo} className="ios-card" style={{
+              padding: 16, paddingLeft: 18, borderLeft: `4px solid ${cor}`,
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
+                <span style={{
+                  width: 34, height: 34, borderRadius: 11, flexShrink: 0,
+                  display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                  background: `${integ.color}22`, fontSize: 17,
+                }}>{integ.icon}</span>
+                <span style={{ fontWeight: 700, fontSize: 16 }}>{integ.titulo}</span>
+              </div>
+
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+                <span className={`ios-badge ios-badge-${tom}`}>{integ.status}</span>
+                {/* `usage`/`usageLabel` existiam desde que a tela nasceu e NUNCA
+                    foram desenhados: o número de e-mails e de SMS enviados
+                    chegava da API, era guardado e jogado fora. É a prova de que
+                    a integração não só está salva — ela ENTREGOU alguma coisa. */}
+                {integ.usage != null && (
+                  <span style={{
+                    display: 'inline-flex', alignItems: 'center', gap: 5,
+                    padding: '3px 10px', borderRadius: 999, fontSize: 12, fontWeight: 600,
+                    color: 'var(--color-text-secondary)', background: 'var(--color-surface-tertiary)',
+                    fontVariantNumeric: 'tabular-nums',
+                  }}>📤 {Number(integ.usage).toLocaleString('pt-BR')} {integ.usageLabel}</span>
+                )}
               </div>
 
               {/* SO O STATUS (26/09/2026, pedido do dono). Provedor, URL, sessao,
@@ -465,21 +515,22 @@ export default function Integrations() {
                   status sai. */}
               {integ.linha?.completa === false && integ.linha.falta?.length > 0 && (
                 <div style={{
-                  marginTop: 12, padding: '8px 12px', borderRadius: 8, fontSize: 12.5,
-                  background: 'rgba(255,149,0,0.10)', color: 'var(--color-orange)',
+                  marginTop: 12, padding: '8px 12px', borderRadius: 10, fontSize: 12.5,
+                  background: 'rgba(255,149,0,0.12)', color: 'var(--color-orange)',
+                  borderLeft: '3px solid var(--color-orange)',
                 }}>
-                  Está ativa, mas não envia: falta {integ.linha.falta.join(' e ')}.
+                  ⚠️ Está ativa, mas não envia: falta {integ.linha.falta.join(' e ')}.
                 </div>
               )}
 
               {integ.onConfigurar && podeEditar && (
-                <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
-                  <button className="ios-btn ios-btn-primary ios-btn-sm" style={{ flex: 1 }} onClick={integ.onConfigurar}>
-                    {integ.rotuloConfigurar}
+                <div style={{ display: 'flex', gap: 8, marginTop: 14, flexWrap: 'wrap' }}>
+                  <button className="ios-btn ios-btn-primary ios-btn-sm" style={{ flex: '1 1 130px' }} onClick={integ.onConfigurar}>
+                    {integ.linha ? '✏️ ' : '➕ '}{integ.rotuloConfigurar}
                   </button>
                   {integ.linha && integ.onTestar && (
-                    <button className="ios-btn ios-btn-secondary ios-btn-sm" style={{ flex: 1 }} onClick={integ.onTestar}>
-                      {integ.rotuloTestar}
+                    <button className="ios-btn ios-btn-secondary ios-btn-sm" style={{ flex: '1 1 130px' }} onClick={integ.onTestar}>
+                      📤 {integ.rotuloTestar}
                     </button>
                   )}
                 </div>
@@ -509,6 +560,8 @@ export default function Integrations() {
                   {erroForm}
                 </div>
               )}
+
+              <SecaoTitulo icone="🔌" titulo="Conexão com o provedor" />
 
               <div style={{ marginBottom: 14 }}>
                 <label style={{ display: 'block', fontSize: 13, color: 'var(--color-text-secondary)', marginBottom: 6 }}>Provedor</label>
@@ -573,7 +626,9 @@ export default function Integrations() {
                 </>
               )}
 
-              <div style={{ marginBottom: 14, paddingTop: 12, borderTop: '1px solid var(--color-separator, rgba(60,60,67,0.12))' }}>
+              <SecaoTitulo icone="🤖" titulo="Bot de WhatsApp (opcional)" />
+
+              <div style={{ marginBottom: 14 }}>
                 <label style={{ display: 'block', fontSize: 13, color: 'var(--color-text-secondary)', marginBottom: 6 }}>
                   Token do webhook do bot{' '}
                   {botWebhook?.webhook_token_cadastrado
@@ -655,6 +710,8 @@ export default function Integrations() {
                 </div>
               )}
 
+              <SecaoTitulo icone="📨" titulo="Servidor" />
+
               <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 12, marginBottom: 14 }}>
                 <div>
                   <label style={{ display: 'block', fontSize: 13, color: 'var(--color-text-secondary)', marginBottom: 6 }}>Servidor</label>
@@ -689,6 +746,8 @@ export default function Integrations() {
                 </div>
               </div>
 
+              <SecaoTitulo icone="🔑" titulo="Acesso" />
+
               <div style={{ marginBottom: 14 }}>
                 <label style={{ display: 'block', fontSize: 13, color: 'var(--color-text-secondary)', marginBottom: 6 }}>Usuário</label>
                 <input
@@ -713,6 +772,8 @@ export default function Integrations() {
                   <strong> senha de aplicativo</strong> no provedor.
                 </div>
               </div>
+
+              <SecaoTitulo icone="✉️" titulo="Como o cliente vê" />
 
               <div style={{ marginBottom: 14 }}>
                 <label style={{ display: 'block', fontSize: 13, color: 'var(--color-text-secondary)', marginBottom: 6 }}>
