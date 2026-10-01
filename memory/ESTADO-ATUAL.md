@@ -74,6 +74,20 @@ Atualizado em: 01/10/2026
   variaveis "que o sistema nao conhece" ganharam cartao vermelho proprio com o
   aviso de que saem CRUAS no documento assinado.
 
+- **Automacoes** (sexta leva): o canal deixou de ser uma LETRA no quadrado
+  (`W`, `S`, `@`, `!`, `$`). O cartao passa a responder duas perguntas — por
+  onde SAI (icone e chip do canal) e quao grave E (cor da borda, pela acao) —
+  e um chip novo diz ANTES do clique se a acao sai do painel.
+
+- **ACHADO: 8 dos 12 workers apareciam com o NOME TECNICO cru** na tela de
+  Automacoes (`sync-eventos`, `ipca`, `retencao-de-dados`, `vigia`…), sem uma
+  linha do que fazem — o mapa de traducao cobria quatro. Nada quebra quando
+  isso acontece: a tela cai no fallback do nome. O custo era
+  `sync-cadastros`, o UNICO job que escreve POR CIMA do cadastro, ficar
+  indistinguivel dos outros sete. **Guarda nova: `npm run conferir:jobs`**
+  (compara o agendador com o mapa da tela; no CI, com auto-teste e reprovacao
+  provada de verdade).
+
 - **Ainda crus** (tabela sem o padrao): Asaas, Precos, Reajustes,
   PlatformPlans, Migration, BulkImport, ApiDocs. Sem secoes: Settings,
   Automations, Integrations, Observabilidade. (A `<table>` que resta em
