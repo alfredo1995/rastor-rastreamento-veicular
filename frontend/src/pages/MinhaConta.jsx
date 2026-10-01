@@ -195,7 +195,12 @@ export default function MinhaConta() {
         title="Minha Conta"
         icon="MC"
         color={COR_DO_PERFIL[user?.perfil]?.page ?? 'blue'}
-        subtitle="Quem você é no sistema, e o que a sua empresa tem contratado."
+        /* O subtítulo muda por perfil porque a tela muda: prometer "o que a
+           sua empresa tem contratado" a quem não pode ver contratação é a
+           tela anunciando uma coisa e entregando outra. */
+        subtitle={veContratacao
+          ? 'Quem você é no sistema, e o que a sua empresa tem contratado.'
+          : 'Quem você é no sistema, e o que o seu perfil alcança.'}
       />
 
       {/* Cartão de identidade: antes eram um `<h1>` e uma linha de texto
