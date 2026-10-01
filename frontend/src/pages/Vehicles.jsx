@@ -530,7 +530,7 @@ export default function Vehicles() {
       />
 
       <div className="ios-search">
-        <span className="ios-search-icon">Q</span>
+        <span className="ios-search-icon">🔍</span>
         <input type="text" placeholder="Buscar por placa, marca, modelo..." defaultValue={search} onChange={e => handleSearch(e.target.value)} />
       </div>
 

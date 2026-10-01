@@ -841,7 +841,7 @@ export default function Clients() {
 
       {/* Search */}
       <div className="ios-search">
-        <span className="ios-search-icon">Q</span>
+        <span className="ios-search-icon">🔍</span>
         <input type="text" placeholder="Buscar..." defaultValue={crud.search} onChange={e => handleSearch(e.target.value)} />
       </div>
 

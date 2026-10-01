@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
 import GerarContrato from '../components/GerarContrato'
 import PageSizeSelect from '../components/PageSizeSelect'
+import PageHeader from '../components/PageHeader'
 import useCrud from '../hooks/useCrud'
 import api from '../services/api'
 
@@ -458,18 +459,23 @@ export default function Contracts() {
   if (view === 'list') {
     return (
       <div>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
-          <h1 className="app-page-title" style={{ marginBottom: 0 }}>Modelos de Contrato</h1>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button className="ios-btn ios-btn-secondary" onClick={() => setView('emitidos')}>
-              Contratos emitidos
-            </button>
-            <button className="ios-btn ios-btn-primary" onClick={openCreate}>+ Novo Modelo</button>
-          </div>
-        </div>
+        <PageHeader
+          title="Modelos de Contrato"
+          icon="CT"
+          color="indigo"
+          subtitle="O texto que vira contrato: escreva uma vez, gere para cada cliente."
+          right={
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button className="ios-btn ios-btn-secondary" onClick={() => setView('emitidos')}>
+                Contratos emitidos
+              </button>
+              <button className="ios-btn ios-btn-primary" onClick={openCreate}>+ Novo Modelo</button>
+            </div>
+          }
+        />
 
         <div className="ios-search">
-          <span className="ios-search-icon">Q</span>
+          <span className="ios-search-icon">🔍</span>
           <input type="text" placeholder="Buscar modelos..." defaultValue={crud.search} onChange={e => handleSearch(e.target.value)} />
         </div>
 
@@ -478,7 +484,9 @@ export default function Contracts() {
         ) : crud.items.length === 0 ? (
           <div style={cardStyle}>
             <div style={{ textAlign: 'center', padding: 40 }}>
-              <div style={{ fontSize: 40, marginBottom: 12, opacity: 0.3 }}>CT</div>
+              {/* Era a sigla "CT" a 30% de opacidade: parecia erro de
+                  carregamento, não ilustração de estado vazio. */}
+              <div style={{ fontSize: 46, marginBottom: 10, lineHeight: 1 }}>📄</div>
               <div style={{ fontSize: 16, fontWeight: 600, marginBottom: 6 }}>Nenhum modelo de contrato</div>
               <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginBottom: 16 }}>Crie um novo modelo ou importe de um arquivo existente</div>
               <button className="ios-btn ios-btn-primary" onClick={openCreate}>+ Criar Modelo</button>
@@ -571,21 +579,27 @@ export default function Contracts() {
 
     return (
       <div>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20, gap: 12, flexWrap: 'wrap' }}>
-          <h1 className="app-page-title" style={{ marginBottom: 0 }}>Contratos emitidos</h1>
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <select
-              value={filtroEmitidos}
-              onChange={(e) => setFiltroEmitidos(e.target.value)}
-              style={{ padding: '8px 12px', borderRadius: 10, border: '1px solid var(--color-separator)', fontSize: 14 }}
-            >
-              <option value="">Todos</option>
-              <option value="pendente">Pendentes</option>
-              <option value="assinado">Assinados</option>
-            </select>
-            <button className="ios-btn ios-btn-secondary" onClick={() => setView('list')}>Voltar</button>
-          </div>
-        </div>
+        <PageHeader
+          title="Contratos emitidos"
+          icon="CE"
+          color="indigo"
+          subtitle="O que já foi gerado para um cliente, e quem assinou."
+          right={
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+              <select
+                className="ios-input"
+                value={filtroEmitidos}
+                onChange={(e) => setFiltroEmitidos(e.target.value)}
+                style={{ maxWidth: 160 }}
+              >
+                <option value="">Todos</option>
+                <option value="pendente">Pendentes</option>
+                <option value="assinado">Assinados</option>
+              </select>
+              <button className="ios-btn ios-btn-secondary" onClick={() => setView('list')}>Voltar</button>
+            </div>
+          }
+        />
 
         {carregandoEmitidos ? (
           <div className="ios-loading"><div className="ios-spinner" /></div>
@@ -763,8 +777,11 @@ export default function Contracts() {
           {/* Editor principal */}
           <div style={{ flex: 1, minWidth: 0 }}>
             {/* Nome e referencia */}
+            <div className="ios-list-header" style={{ padding: '0 2px 6px', display: 'flex', alignItems: 'center', gap: 7 }}>
+              <span style={{ fontSize: 15 }}>🏷️</span>Identificação do modelo
+            </div>
             <div style={{ ...cardStyle, marginBottom: 12 }}>
-              <div style={{ display: 'flex', gap: 12 }}>
+              <div className="stack-on-mobile" style={{ display: 'flex', gap: 12 }}>
                 <div style={{ flex: 2 }}>
                   <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--color-text-secondary)', display: 'block', marginBottom: 4 }}>Nome do Modelo *</label>
                   <input type="text" placeholder="Ex: Contrato de Rastreamento Veicular"

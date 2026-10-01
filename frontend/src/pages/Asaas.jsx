@@ -131,7 +131,8 @@ export default function Asaas() {
         </div>
       ) : !status?.configurado ? (
         <div style={{ ...card, textAlign: 'center', padding: 40 }}>
-          <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 8 }}>Asaas não configurado</div>
+          <div style={{ fontSize: 46, marginBottom: 10, lineHeight: 1 }}>🏦</div>
+          <div style={{ fontSize: 17, fontWeight: 600, marginBottom: 8 }}>Asaas não configurado</div>
           <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', lineHeight: 1.7, maxWidth: 560, margin: '0 auto' }}>
             Cadastre uma integração do tipo <strong>asaas</strong> em Integrações com a chave de API
             em <code>api_key</code> e o token do webhook em <code>api_secret</code>. Para o ambiente

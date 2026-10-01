@@ -760,7 +760,7 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
 
       {/* Search */}
       <div className="ios-search">
-        <span className="ios-search-icon">Q</span>
+        <span className="ios-search-icon">🔍</span>
         <input
           type="text"
           placeholder="Buscar..."

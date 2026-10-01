@@ -521,7 +521,7 @@ export default function Tracking() {
       )}
 
       <div className="ios-search" style={{ marginBottom: 16 }}>
-        <span className="ios-search-icon">Q</span>
+        <span className="ios-search-icon">🔍</span>
         <input type="text" placeholder="Buscar por placa, modelo, cliente..." value={search} onChange={e => setSearch(e.target.value)} />
       </div>
 

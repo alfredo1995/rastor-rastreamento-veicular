@@ -524,7 +524,7 @@ export default function Tenants() {
       </div>
 
       <div className="ios-search">
-        <span className="ios-search-icon">Q</span>
+        <span className="ios-search-icon">🔍</span>
         <input
           type="text"
           placeholder="Buscar empresa..."
