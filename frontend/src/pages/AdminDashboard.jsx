@@ -91,10 +91,14 @@ export default function AdminDashboard() {
   // desta tela que vira problema operacional sozinho.
   const saldoBaixo = saldo != null && saldo < 100
   const saldoCritico = saldo != null && saldo < 20
+  // Verde / laranja / vermelho, a MESMA escala do resto do painel. O estado
+  // bom usava rosa (a cor "de identidade" do cartao), e um chip rosa escrito
+  // "folgado" nao diz que esta tudo bem — diz que ha uma cor a mais para
+  // decifrar. Cor so vale enquanto significa a mesma coisa em toda tela.
   const saldoCor = saldo == null ? 'var(--color-text-tertiary)'
     : saldoCritico ? 'var(--color-red)'
       : saldoBaixo ? 'var(--color-orange)'
-        : 'var(--color-pink)'
+        : 'var(--color-green)'
 
   return (
     <div>
@@ -165,7 +169,7 @@ export default function AdminDashboard() {
               display: 'inline-flex', alignItems: 'center', gap: 5,
               padding: '3px 10px', borderRadius: 999, fontSize: 12, fontWeight: 700,
               color: saldoCor,
-              background: saldo == null ? 'var(--color-surface-tertiary)' : `${saldoCritico ? '#FF3B30' : saldoBaixo ? '#FF9500' : '#FF2D55'}1A`,
+              background: saldo == null ? 'var(--color-surface-tertiary)' : `${saldoCritico ? '#FF3B30' : saldoBaixo ? '#FF9500' : '#34C759'}1A`,
             }}>
               {saldo == null ? '❓ sem leitura' : saldoCritico ? '🚨 acabando' : saldoBaixo ? '⚠️ programe a recarga' : '✅ folgado'}
             </span>
