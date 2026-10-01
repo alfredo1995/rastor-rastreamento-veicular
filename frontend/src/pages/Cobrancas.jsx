@@ -18,6 +18,7 @@ import { Toast } from '../utils/ui'
 import { dataBr, fonteDoQrCode } from '../utils/formatting'
 import { useAuth } from '../contexts/AuthContext'
 import GatewayDeCobranca from '../components/GatewayDeCobranca'
+import PageHeader from '../components/PageHeader'
 
 const dinheiro = (v) =>
   v == null ? '—' : `R$ ${Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
@@ -148,9 +149,12 @@ export default function Cobrancas() {
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 16 }}>
-        <h1 className="app-page-title" style={{ marginBottom: 0 }}>Cobranças</h1>
-        {gateway?.pronto && cap?.carne ? (
+      <PageHeader
+        title="Cobranças"
+        icon="CB"
+        color="red"
+        subtitle="Emitir, acompanhar no gateway e dar baixa."
+        right={gateway?.pronto && cap?.carne ? (
           <button
             className="ios-btn ios-btn-primary"
             onClick={() => setNovoCarne({
@@ -160,7 +164,7 @@ export default function Cobrancas() {
             })}
           >+ Novo carnê</button>
         ) : null}
-      </div>
+      />
 
       <SituacaoDoGateway gateway={gateway} />
 
@@ -183,52 +187,45 @@ export default function Cobrancas() {
       )}
 
       {erro ? (
-        <div style={{ background: 'rgba(255,59,48,0.1)', color: 'var(--color-red)', padding: '12px 16px', borderRadius: 10, marginBottom: 16, fontSize: 14 }}>{erro}</div>
+        <div className="ios-card" style={{ padding: 14, marginBottom: 16, borderLeft: '4px solid #FF3B30', color: 'var(--color-red)', fontSize: 14 }}>
+          ⚠️ {erro}
+        </div>
       ) : null}
 
-      <div className="ios-card" style={{ padding: 20 }}>
-        <div style={{ fontSize: 17, fontWeight: 700, marginBottom: 12 }}>🧾 Faturas</div>
-        {faturas.length === 0 ? (
-          <div style={{ padding: '36px 20px', textAlign: 'center' }}>
-            <div style={{ fontSize: 40, marginBottom: 8 }}>🧾</div>
-            <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 4 }}>Nenhuma fatura</div>
-            <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
-              Elas nascem em Financeiro › Faturas, ou de um carnê.
-            </div>
-          </div>
-        ) : (
-          <div style={{ overflowX: 'auto' }}>
-            <table className="ios-table" style={{ width: '100%' }}>
-              <thead>
-                <tr>
-                  <th>Fatura</th><th>Cliente</th><th>Vencimento</th>
-                  <th style={{ textAlign: 'right' }}>Valor</th>
-                  <th>Situação</th><th>Cobrança</th><th />
-                </tr>
-              </thead>
-              <tbody>
-                {faturas.map((f) => (
-                  <LinhaDaFatura
-                    key={f.id}
-                    f={f}
-                    gateway={gateway}
-                    onEmitir={emitir}
-                    onSincronizar={sincronizar}
-                    onVer={() => verDetalhe(f.id, setDetalhe, setErro)}
-                    onBaixar={() => setBaixando({
-                      fatura: f,
-                      valor: f.valor,
-                      data_pagamento: new Date().toISOString().slice(0, 10),
-                      forma_pagamento: 'transferencia',
-                      observacao: '',
-                    })}
-                  />
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+      <div className="ios-list-header" style={{ padding: '4px 2px 8px', display: 'flex', alignItems: 'center', gap: 7 }}>
+        <span style={{ fontSize: 15 }}>🧾</span>Faturas
       </div>
+
+      {faturas.length === 0 ? (
+        <div className="ios-empty">
+          <div style={{ fontSize: 46, marginBottom: 10, lineHeight: 1 }}>🧾</div>
+          <div className="ios-empty-title">Nenhuma fatura</div>
+          <div className="ios-empty-text">Elas nascem em Financeiro › Faturas, ou de um carnê.</div>
+        </div>
+      ) : (
+        // Cada fatura num CARTÃO. A tabela antiga tinha sete colunas e rolava
+        // para o lado no celular — e o que rolava para fora era justamente a
+        // coluna de AÇÕES: emitir, conferir e dar baixa.
+        <div>
+          {faturas.map((f) => (
+            <CartaoDaFatura
+              key={f.id}
+              f={f}
+              gateway={gateway}
+              onEmitir={emitir}
+              onSincronizar={sincronizar}
+              onVer={() => verDetalhe(f.id, setDetalhe, setErro)}
+              onBaixar={() => setBaixando({
+                fatura: f,
+                valor: f.valor,
+                data_pagamento: new Date().toISOString().slice(0, 10),
+                forma_pagamento: 'transferencia',
+                observacao: '',
+              })}
+            />
+          ))}
+        </div>
+      )}
 
       {detalhe ? <Detalhe dados={detalhe} onFechar={() => setDetalhe(null)} avisar={avisar} /> : null}
       {baixando ? <FormularioDeBaixa estado={baixando} setEstado={setBaixando} onSalvar={confirmarBaixa} /> : null}
@@ -352,62 +349,122 @@ function SituacaoDoGateway({ gateway }) {
   )
 }
 
-function LinhaDaFatura({ f, gateway, onEmitir, onSincronizar, onVer, onBaixar }) {
+/** Cor da borda do cartão, por situação da fatura. */
+const HEX_DO_STATUS = {
+  pendente: '#007AFF', pago: '#34C759', atrasado: '#FF3B30',
+  cancelado: '#8E8E93', estornado: '#FF3B30',
+}
+
+const CHIP = {
+  blue:   { cor: 'var(--color-blue)',           fundo: 'rgba(0,122,255,0.10)' },
+  purple: { cor: 'var(--color-purple)',         fundo: 'rgba(175,82,222,0.12)' },
+  green:  { cor: 'var(--color-green)',          fundo: 'rgba(52,199,89,0.14)' },
+  orange: { cor: 'var(--color-orange)',         fundo: 'rgba(255,149,0,0.14)' },
+  gray:   { cor: 'var(--color-text-secondary)', fundo: 'var(--color-surface-tertiary)' },
+}
+
+/** Cabeçalho de seção do formulário: ícone + título acima da caixa cinza. */
+function Secao({ icone, titulo, children, colunas = 1 }) {
+  return (
+    <div style={{ marginBottom: 14 }}>
+      <div className="ios-list-header" style={{ padding: '4px 2px 6px', display: 'flex', alignItems: 'center', gap: 7 }}>
+        <span style={{ fontSize: 15 }}>{icone}</span>{titulo}
+      </div>
+      <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
+        <div className={colunas > 1 ? 'grid-2' : undefined}
+          style={colunas > 1 ? { display: 'grid', gridTemplateColumns: '1fr 1fr' } : undefined}>
+          {children}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** Chip colorido por TIPO de informação (padrão do painel). */
+function Chip({ cor = 'blue', icone, children }) {
+  const c = CHIP[cor] ?? CHIP.blue
+  return (
+    <span style={{
+      display: 'inline-flex', alignItems: 'center', gap: 5,
+      padding: '3px 10px', borderRadius: 999, fontSize: 12, fontWeight: 600,
+      color: c.cor, background: c.fundo, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums',
+    }}>{icone && <span>{icone}</span>}{children}</span>
+  )
+}
+
+/**
+ * Uma fatura, em cartão.
+ *
+ * Os botões diziam `V`, `C` e `$`: a letra só fazia sentido com o mouse parado
+ * em cima, e no celular não existe parar o mouse em cima. Agora cada ação tem
+ * o nome escrito — e continuam aparecendo só as que o gateway declara saber
+ * fazer (`capacidades`), para ninguém clicar em "PIX" num gateway sem PIX.
+ */
+function CartaoDaFatura({ f, gateway, onEmitir, onSincronizar, onVer, onBaixar }) {
   const emitida = Boolean(f.provider_id)
   const finalizada = f.status === 'pago' || f.status === 'cancelado'
   const cap = gateway?.capacidades ?? {}
 
   return (
-    <tr>
-      <td>
-        <div style={{ fontWeight: 500 }}>#{f.id}</div>
-        {f.parcela ? (
-          <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
-            parcela {f.parcela}/{f.total_parcelas}
-          </div>
+    <div className="ios-card" style={{
+      padding: 14, paddingLeft: 16, marginBottom: 10,
+      borderLeft: `4px solid ${HEX_DO_STATUS[f.status] ?? '#8E8E93'}`,
+    }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+        <span style={{ fontWeight: 700, fontSize: 15 }}>Fatura #{f.id}</span>
+        <span className="badge-no-titulo">
+          <span className={`ios-badge ${CORES_DE_STATUS[f.status] ?? 'ios-badge-gray'}`}>{String(f.status).toUpperCase()}</span>
+        </span>
+      </div>
+
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', marginBottom: 10 }}>
+        <span className="badge-nos-atributos">
+          <span className={`ios-badge ${CORES_DE_STATUS[f.status] ?? 'ios-badge-gray'}`}>{String(f.status).toUpperCase()}</span>
+        </span>
+        <Chip cor="gray" icone="👤">{f.client_nome ?? '—'}</Chip>
+        <Chip cor="green" icone="💰">{dinheiro(f.valor)}</Chip>
+        <Chip cor="blue" icone="📅">vence {dataBr(f.vencimento)}</Chip>
+        {f.parcela ? <Chip cor="purple" icone="🔢">parcela {f.parcela}/{f.total_parcelas}</Chip> : null}
+        {/* Emitida ou não é a pergunta da tela: sem cobrança no gateway, não
+            há o que o cliente pague — e isso não pode ficar implícito. */}
+        {emitida
+          ? <Chip cor="purple" icone="🏦">{f.provider} · {f.meio_pagamento ?? 'meio indefinido'}</Chip>
+          : <Chip cor="orange" icone="⏳">cobrança não emitida</Chip>}
+      </div>
+
+      <div className="acoes-cartao" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        {/* Só os meios que o gateway declara saber fazer. */}
+        {!finalizada && gateway?.pronto && !emitida ? (
+          <>
+            {cap.pix ? <Acao cor="#00A868" onClick={() => onEmitir(f, 'pix')}>Emitir PIX</Acao> : null}
+            {cap.boleto ? <Acao cor="var(--color-blue)" onClick={() => onEmitir(f, 'boleto')}>Emitir boleto</Acao> : null}
+          </>
         ) : null}
-      </td>
-      <td>{f.client_nome ?? '—'}</td>
-      <td>{dataBr(f.vencimento)}</td>
-      <td style={{ textAlign: 'right', fontWeight: 600 }}>{dinheiro(f.valor)}</td>
-      <td><span className={`ios-badge ${CORES_DE_STATUS[f.status] ?? 'ios-badge-gray'}`}>{String(f.status).toUpperCase()}</span></td>
-      <td>
-        {emitida ? (
-          <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
-            {f.provider} · {f.meio_pagamento ?? 'indefinido'}
-          </span>
-        ) : (
-          <span style={{ fontSize: 12, color: 'var(--color-text-tertiary)' }}>não emitida</span>
-        )}
-      </td>
-      <td>
-        <div style={{ display: 'flex', gap: 5, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-          {/* Só os meios que o gateway declara saber fazer. */}
-          {!finalizada && gateway?.pronto && !emitida ? (
-            <>
-              {cap.pix ? <Acao cor="#00A868" titulo="Emitir PIX" onClick={() => onEmitir(f, 'pix')}>PIX</Acao> : null}
-              {cap.boleto ? <Acao cor="var(--color-blue)" titulo="Emitir boleto" onClick={() => onEmitir(f, 'boleto')}>BOL</Acao> : null}
-            </>
-          ) : null}
-          {emitida ? <Acao cor="var(--color-blue)" titulo="Ver dados de pagamento" onClick={onVer}>V</Acao> : null}
-          {emitida && !finalizada && cap.consulta ? (
-            <Acao cor="#5856D6" titulo="Conferir no gateway" onClick={() => onSincronizar(f)}>C</Acao>
-          ) : null}
-          {!finalizada ? (
-            <Acao cor="var(--color-orange)" titulo="Baixa manual" onClick={onBaixar}>$</Acao>
-          ) : null}
-        </div>
-      </td>
-    </tr>
+        {emitida ? <Acao cor="var(--color-blue)" onClick={onVer}>Ver cobrança</Acao> : null}
+        {emitida && !finalizada && cap.consulta ? (
+          <Acao cor="#5856D6" onClick={() => onSincronizar(f)}>Conferir no gateway</Acao>
+        ) : null}
+        {!finalizada ? (
+          <Acao cor="var(--color-orange)" onClick={onBaixar}>Dar baixa</Acao>
+        ) : null}
+      </div>
+    </div>
   )
 }
 
-const Acao = ({ cor, titulo, onClick, children }) => (
+/**
+ * Botão de ação do cartão.
+ *
+ * Alvo de toque de 36px e o nome escrito por extenso. Antes era um quadrado de
+ * 34x30 com UMA letra (`V`, `C`, `$`) e o significado só no `title` — que no
+ * celular ninguém vê, porque não existe parar o mouse em cima.
+ */
+const Acao = ({ cor, onClick, children }) => (
   <button
-    type="button" title={titulo} onClick={onClick}
+    type="button" onClick={onClick}
     style={{
-      border: 'none', cursor: 'pointer', minWidth: 34, height: 30, padding: '0 8px',
-      borderRadius: 8, background: cor, color: '#fff', fontWeight: 700, fontSize: 12,
+      border: 'none', cursor: 'pointer', minHeight: 36, padding: '0 14px',
+      borderRadius: 10, background: cor, color: '#fff', fontWeight: 600, fontSize: 13,
     }}
   >{children}</button>
 )
@@ -541,7 +598,7 @@ function FormularioDeBaixa({ estado, setEstado, onSalvar }) {
           com seu usuário, data e hora.
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 0 }}>
+        <Secao icone="💰" titulo="O que entrou" colunas={2}>
           <div className="cadastro-campo">
             <label>Valor recebido (R$)</label>
             <input type="number" step="0.01" min="0.01" required
@@ -560,27 +617,31 @@ function FormularioDeBaixa({ estado, setEstado, onSalvar }) {
               onChange={(e) => setEstado({ ...estado, data_pagamento: e.target.value })} />
             <div className="cadastro-ajuda">Quando o dinheiro entrou, não hoje.</div>
           </div>
-        </div>
+        </Secao>
 
-        <div className="cadastro-campo">
-          <label>Forma de pagamento</label>
-          <select value={estado.forma_pagamento}
-            onChange={(e) => setEstado({ ...estado, forma_pagamento: e.target.value })}>
-            {FORMAS.map((f) => <option key={f.valor} value={f.valor}>{f.rotulo}</option>)}
-          </select>
-        </div>
-
-        <div className="cadastro-campo">
-          <label>Motivo / observação</label>
-          <textarea rows={3} required minLength={5}
-            value={estado.observacao}
-            onChange={(e) => setEstado({ ...estado, observacao: e.target.value })}
-            placeholder="Ex.: transferência recebida no Banco do Brasil em 20/08, comprovante no e-mail." />
-          <div className="cadastro-ajuda">
-            Obrigatório. Seis meses depois, uma baixa sem motivo é indistinguível
-            de erro de digitação — e é esta linha que a auditoria pede.
+        <Secao icone="💳" titulo="Como entrou">
+          <div className="cadastro-campo">
+            <label>Forma de pagamento</label>
+            <select value={estado.forma_pagamento}
+              onChange={(e) => setEstado({ ...estado, forma_pagamento: e.target.value })}>
+              {FORMAS.map((f) => <option key={f.valor} value={f.valor}>{f.rotulo}</option>)}
+            </select>
           </div>
-        </div>
+        </Secao>
+
+        <Secao icone="📝" titulo="Por quê">
+          <div className="cadastro-campo">
+            <label>Motivo / observação</label>
+            <textarea rows={3} required minLength={5}
+              value={estado.observacao}
+              onChange={(e) => setEstado({ ...estado, observacao: e.target.value })}
+              placeholder="Ex.: transferência recebida no Banco do Brasil em 20/08, comprovante no e-mail." />
+            <div className="cadastro-ajuda">
+              Obrigatório. Seis meses depois, uma baixa sem motivo é indistinguível
+              de erro de digitação — e é esta linha que a auditoria pede.
+            </div>
+          </div>
+        </Secao>
 
         <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 14 }}>
           <button type="button" className="ios-btn ios-btn-plain" onClick={() => setEstado(null)}>Cancelar</button>
@@ -602,12 +663,15 @@ function FormularioDeCarne({ estado, setEstado, onSalvar }) {
           e enviada</strong> — doze boletos de uma vez enchem a caixa do cliente.
         </div>
 
-        <div className="cadastro-campo">
-          <label>ID do cliente</label>
-          <input type="number" min="1" required value={estado.client_id}
-            onChange={(e) => setEstado({ ...estado, client_id: e.target.value })} />
-        </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 0 }}>
+        <Secao icone="👤" titulo="De quem">
+          <div className="cadastro-campo">
+            <label>ID do cliente</label>
+            <input type="number" min="1" required value={estado.client_id}
+              onChange={(e) => setEstado({ ...estado, client_id: e.target.value })} />
+          </div>
+        </Secao>
+
+        <Secao icone="💰" titulo="Valor e parcelas" colunas={2}>
           <div className="cadastro-campo">
             <label>Valor total (R$)</label>
             <input type="number" step="0.01" min="0.01" required value={estado.valor_total}
@@ -623,6 +687,9 @@ function FormularioDeCarne({ estado, setEstado, onSalvar }) {
               </div>
             ) : null}
           </div>
+        </Secao>
+
+        <Secao icone="📅" titulo="Quando e como" colunas={2}>
           <div className="cadastro-campo">
             <label>1º vencimento</label>
             <input type="date" required value={estado.primeiro_vencimento}
@@ -636,13 +703,16 @@ function FormularioDeCarne({ estado, setEstado, onSalvar }) {
               <option value="indefinido">Deixar o cliente escolher</option>
             </select>
           </div>
-        </div>
-        <div className="cadastro-campo">
-          <label>Descrição</label>
-          <input required maxLength={200} value={estado.descricao}
-            onChange={(e) => setEstado({ ...estado, descricao: e.target.value })}
-            placeholder="Ex.: Mensalidade de rastreamento" />
-        </div>
+        </Secao>
+
+        <Secao icone="📝" titulo="Descrição">
+          <div className="cadastro-campo">
+            <label>Aparece para o cliente</label>
+            <input required maxLength={200} value={estado.descricao}
+              onChange={(e) => setEstado({ ...estado, descricao: e.target.value })}
+              placeholder="Ex.: Mensalidade de rastreamento" />
+          </div>
+        </Secao>
 
         <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 14 }}>
           <button type="button" className="ios-btn ios-btn-plain" onClick={() => setEstado(null)}>Cancelar</button>
