@@ -614,9 +614,9 @@ export default function Tenants() {
                     <td>{getStatusBadge(item.status)}</td>
                     <td>
                       <div style={{ display: 'flex', gap: 5 }}>
-                        <button onClick={() => setCadastroDe(item)} title="Cadastro completo da empresa" style={actionBtnStyle('var(--color-blue)')}>C</button>
-                        <button onClick={() => openEdit(item)} title="Editar" style={actionBtnStyle('var(--color-orange)')}>E</button>
-                        <button onClick={() => openAction('delete', item)} title="Excluir" style={actionBtnStyle('var(--color-red)')}>X</button>
+                        <button onClick={() => setCadastroDe(item)} title="Cadastro completo da empresa" style={actionBtnStyle('var(--color-blue)', 15)}>🏢</button>
+                        <button onClick={() => openEdit(item)} title="Editar" style={actionBtnStyle('var(--color-orange)', 15)}>✏️</button>
+                        <button onClick={() => openAction('delete', item)} title="Excluir" style={actionBtnStyle('var(--color-red)', 15)}>🗑️</button>
                       </div>
                     </td>
                   </tr>

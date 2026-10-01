@@ -942,10 +942,10 @@ export default function Clients() {
                       A classe centraliza os botões quando eles caem em linha
                       própria no celular (mesmo padrão de Veículos). */}
                   <div className="acoes-cartao" style={{ display: 'flex', gap: 5, flexShrink: 0 }}>
-                    <button className="crud-action-btn" onClick={() => openView(item)} title="Ver" style={actionBtnStyle('var(--color-blue)')}>V</button>
-                    <button className="crud-action-btn" onClick={() => openEdit(item)} title="Editar" style={actionBtnStyle('var(--color-orange)')}>E</button>
-                    <button className="crud-action-btn" onClick={() => openAction('delete', item)} title="Excluir" style={actionBtnStyle('var(--color-red)')}>X</button>
-                    <button className="crud-action-btn" onClick={() => openVehicles(item)} title="Ver Veículos" style={actionBtnStyle('var(--color-green)', 11)}>VV</button>
+                    <button className="crud-action-btn" onClick={() => openView(item)} title="Ver" style={actionBtnStyle('var(--color-blue)', 15)}>👁️</button>
+                    <button className="crud-action-btn" onClick={() => openEdit(item)} title="Editar" style={actionBtnStyle('var(--color-orange)', 15)}>✏️</button>
+                    <button className="crud-action-btn" onClick={() => openAction('delete', item)} title="Excluir" style={actionBtnStyle('var(--color-red)', 15)}>🗑️</button>
+                    <button className="crud-action-btn" onClick={() => openVehicles(item)} title="Ver Veículos" style={actionBtnStyle('var(--color-green)', 15)}>🚗</button>
                   </div>
                 </div>
               </div>

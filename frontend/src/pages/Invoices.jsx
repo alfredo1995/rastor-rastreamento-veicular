@@ -90,7 +90,7 @@ function resumoDoCalculo(d) {
 const acoes = [
   {
     chave: 'calcular',
-    rotulo: 'J',
+    rotulo: '🧮',
     titulo: 'Calcular multa, juros e desconto',
     cor: 'var(--color-indigo)',
     // Só consulta: não recarrega a lista, porque nada mudou.
@@ -102,7 +102,7 @@ const acoes = [
   },
   {
     chave: 'pagar',
-    rotulo: '$',
+    rotulo: '✅',
     titulo: 'Dar baixa (marcar como paga)',
     cor: 'var(--color-green)',
     aparece: (item) => item.status !== 'pago' && item.status !== 'cancelado',

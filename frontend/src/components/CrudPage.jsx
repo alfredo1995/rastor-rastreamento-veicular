@@ -962,7 +962,7 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
                         // seguem inline, à direita do cartão.
                         <div className="acoes-cartao" style={{ display: 'flex', gap: 5, flexShrink: 0 }}>
                           {!readOnly && (
-                            <button className="crud-action-btn" onClick={() => openEdit(item)} title="Editar" style={actionBtnStyle('var(--color-orange)')}>E</button>
+                            <button className="crud-action-btn" onClick={() => openEdit(item)} title="Editar" style={actionBtnStyle('var(--color-orange)', 15)}>✏️</button>
                           )}
                           {(rowActions ?? [])
                             .filter((a) => !a.aparece || a.aparece(item))
@@ -979,7 +979,7 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
                               </button>
                             ))}
                           {!readOnly && (
-                            <button className="crud-action-btn" onClick={() => openAction('delete', item)} title="Excluir" style={actionBtnStyle('var(--color-red)')}>X</button>
+                            <button className="crud-action-btn" onClick={() => openAction('delete', item)} title="Excluir" style={actionBtnStyle('var(--color-red)', 15)}>🗑️</button>
                           )}
                         </div>
                       )}

@@ -53,7 +53,7 @@ const formFields = [
 const acoes = [
   {
     chave: 'pagar-comissoes',
-    rotulo: '$',
+    rotulo: '💰',
     titulo: 'Marcar comissoes pendentes como pagas',
     cor: 'var(--color-green)',
     aoClicar: async (item) => {

@@ -40,7 +40,7 @@ const formFields = [
 const acoes = [
   {
     chave: 'pagar',
-    rotulo: '$',
+    rotulo: '✅',
     titulo: 'Dar baixa (marcar como paga)',
     cor: 'var(--color-green)',
     // Só para o que ainda não foi pago. Oferecer baixa em conta já paga é

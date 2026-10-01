@@ -202,7 +202,7 @@ export default function Chips() {
   const acoesDeLinha = [
     {
       chave: 'desvincular',
-      rotulo: 'D',
+      rotulo: '🔌',
       titulo: 'Desvincular do rastreador',
       cor: 'var(--color-orange)',
       // So aparece onde HA vinculo: botao que nao faz nada em 90% das linhas

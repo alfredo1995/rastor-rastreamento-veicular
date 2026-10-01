@@ -61,7 +61,7 @@ function acoesDoChamado(abrirConversa) {
     // V — ver a conversa inteira: abertura, respostas e tratativas, com autor
     // e perfil. Ver ConversaDoChamado.jsx.
     chave: 'ver',
-    rotulo: 'V',
+    rotulo: '👁️',
     titulo: 'Ver as mensagens e as tratativas do chamado',
     cor: 'var(--color-indigo, #5856D6)',
     soLeitura: true,
@@ -69,7 +69,7 @@ function acoesDoChamado(abrirConversa) {
   },
   {
     chave: 'responder',
-    rotulo: 'R',
+    rotulo: '💬',
     titulo: 'Responder o chamado',
     cor: 'var(--color-blue)',
     // Chamado fechado nao recebe resposta: a resposta iria para um lugar que
@@ -88,7 +88,7 @@ function acoesDoChamado(abrirConversa) {
   },
   {
     chave: 'fechar',
-    rotulo: 'F',
+    rotulo: '🔒',
     titulo: 'Fechar o chamado',
     cor: 'var(--color-orange)',
     aparece: (item) => item.status !== 'fechado',
