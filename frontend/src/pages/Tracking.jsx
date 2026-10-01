@@ -109,21 +109,22 @@ const IconePonto = () => <Svg><circle cx="12" cy="12" r="4" /></Svg>
  * VERMELHO para bloqueado, que e a unica das quatro situacoes que exige acao.
  */
 const IconeChave = () => <Svg><circle cx="7.5" cy="15.5" r="4.5" /><path d="M10.7 12.3 21 2" /><path d="m17 6 3 3" /></Svg>
-/* Os dois cadeados precisam ser distinguiveis a 15px, e a primeira versao nao
- * era: os dois tinham o mesmo corpo vazado e so o fim do arco mudava — uma
- * curva de 2px que some no tamanho em que o icone e realmente visto. O dono
- * olhou no celular e disse, com razao, que o cadeado estava aberto nos dois.
+/* Os dois cadeados sao EMOJI, e nao SVG — e a razao e medida, nao gosto.
  *
- * A diferenca agora e de PESO, nao de detalhe: o fechado tem o corpo cheio e o
- * arco pousado sobre ele; o aberto e todo vazado, com o arco solto e inclinado
- * para fora. Isso se le de relance, que e a unica leitura que um icone de 15px
- * recebe. */
-const IconeCadeadoFechado = () => (
-  <Svg><rect x="4" y="11" width="16" height="10" rx="2" fill="currentColor" stroke="none" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></Svg>
-)
-const IconeCadeadoAberto = () => (
-  <Svg><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V6.5a4 4 0 0 1 7.8-1.3" /></Svg>
-)
+ * O desenho vetorial foi tentado duas vezes. Na primeira, os dois tinham o
+ * mesmo corpo vazado e mudava so o fim do arco; na segunda, o fechado ganhou
+ * corpo cheio. O dono olhou no celular as duas vezes e disse que continuavam
+ * iguais — e estava certo: no tamanho em que o icone e visto, a parte que
+ * distingue cadeado aberto de fechado e o ARCO, e ele cabe em um ou dois
+ * pixels de traco. Ampliei os dois lado a lado para conferir antes de insistir
+ * uma terceira vez.
+ *
+ * O emoji ja vem com a forma inteira resolvida: o 🔓 tem o arco deslocado para
+ * fora, o 🔒 tem o arco pousado, e isso se le de relance sem depender de
+ * espessura de traco. A cor semantica continua no TEXTO do chip (vermelho em
+ * "Bloqueado"), que e o que o padrao da casa pede. */
+const IconeCadeadoFechado = () => <span style={{ fontSize: 13, lineHeight: 1 }}>🔒</span>
+const IconeCadeadoAberto = () => <span style={{ fontSize: 13, lineHeight: 1 }}>🔓</span>
 
 /**
  * Quando a posicao chegou, por extenso.

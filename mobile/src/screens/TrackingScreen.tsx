@@ -20,7 +20,7 @@
 
 import React from 'react';
 import { ScrollView, View, Text, StyleSheet, RefreshControl, Linking, TouchableOpacity } from 'react-native';
-import Svg, { Path, Circle, Rect } from 'react-native-svg';
+import Svg, { Path, Circle } from 'react-native-svg';
 import { Header } from '../components/Header';
 import { Screen } from '../components/Screen';
 import { LoadingState, ErrorState, EmptyState } from '../components/States';
@@ -40,20 +40,14 @@ const Icone = ({ cor, children }: { cor: string; children: React.ReactNode }) =>
 const IconeChave = ({ cor }: { cor: string }) => (
   <Icone cor={cor}><Circle cx={7.5} cy={15.5} r={4.5} /><Path d="M10.7 12.3 21 2" /><Path d="m17 6 3 3" /></Icone>
 );
-/* A diferenca entre os dois e de PESO, e nao de detalhe: corpo CHEIO no
- * fechado, tudo vazado no aberto. A primeira versao mudava so o fim do arco —
- * uma curva de 2px, que some no tamanho em que o icone e visto de verdade. O
- * dono abriu no celular e disse que o cadeado estava aberto nos dois casos, e
- * estava certo. Mesma correcao no painel: `frontend/src/pages/Tracking.jsx`. */
-const IconeCadeadoFechado = ({ cor }: { cor: string }) => (
-  <Icone cor={cor}>
-    <Rect x={4} y={11} width={16} height={10} rx={2} fill={cor} stroke="none" />
-    <Path d="M8 11V7a4 4 0 0 1 8 0v4" />
-  </Icone>
-);
-const IconeCadeadoAberto = ({ cor }: { cor: string }) => (
-  <Icone cor={cor}><Rect x={4} y={11} width={16} height={10} rx={2} /><Path d="M8 11V6.5a4 4 0 0 1 7.8-1.3" /></Icone>
-);
+/* Cadeado e EMOJI, e nao SVG - ver o mesmo bloco em
+ * `frontend/src/pages/Tracking.jsx`. Em resumo: o que distingue cadeado aberto
+ * de fechado e o ARCO, e no tamanho real do icone ele cabe em um ou dois
+ * pixels de traco. Duas versoes vetoriais foram tentadas e o dono viu as duas
+ * iguais no celular. O emoji ja vem com a forma resolvida; a cor semantica
+ * fica no texto do chip. */
+const CadeadoFechado = () => <Text style={{ fontSize: 13 }}>{'\u{1F512}'}</Text>;
+const CadeadoAberto = () => <Text style={{ fontSize: 13 }}>{'\u{1F513}'}</Text>;
 
 function Chip({ texto, cor, children }: { texto: string; cor?: string; children?: React.ReactNode }) {
   return (
@@ -123,7 +117,7 @@ function CartaoDoVeiculo({ p }: { p: TrackingPosition }) {
           texto={semBloqueio ? 'Bloqueio —' : (bloqueado ? 'Bloqueado' : 'Desbloqueado')}
           cor={corBloqueio}
         >
-          {bloqueado ? <IconeCadeadoFechado cor={corBloqueio} /> : <IconeCadeadoAberto cor={corBloqueio} />}
+          {bloqueado ? <CadeadoFechado /> : <CadeadoAberto />}
         </Chip>
       </View>
 
