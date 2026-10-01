@@ -540,45 +540,57 @@ export default function Dashboard() {
                   <p className="cm-card-subtitle">Últimos registros</p>
                 </div>
               </div>
-              <div className="cm-table-container">
-                <table className="cm-table">
-                  <thead>
-                    <tr>
-                      <th>Cliente</th>
-                      <th>Status</th>
-                      <th>Vencimento</th>
-                      <th style={{ textAlign: 'right' }}>Valor</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {recentes.length === 0 ? (
-                      <tr><td colSpan={4} className="cm-empty">Nenhuma fatura recente</td></tr>
-                    ) : recentes.map(item => {
-                      const sb = STATUS_BADGE[item.status] ?? { fg: '#007AFF', bg: 'rgba(0,122,255,0.15)' }
-                      return (
-                        <tr key={item.id}>
-                          <td>
-                            <div className="cm-table-user">
-                              <div className="cm-table-avatar">#{item.id}</div>
-                              <div>
-                                <p className="cm-table-user-name">{item.client_nome ?? '-'}</p>
-                                <p className="cm-table-user-role">Fatura #{item.id}</p>
-                              </div>
-                            </div>
-                          </td>
-                          <td>
+              {/* Faturas recentes em CARTÕES, não tabela de quatro colunas.
+                  No celular a coluna do VALOR — a última — saía da tela, e com
+                  ela a única informação que se procura numa lista de faturas. */}
+              {recentes.length === 0 ? (
+                <div style={{ textAlign: 'center', padding: '28px 16px' }}>
+                  <div style={{ fontSize: 40, marginBottom: 8, lineHeight: 1 }}>🧾</div>
+                  <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 4 }}>Nenhuma fatura recente</div>
+                  <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
+                    Elas aparecem aqui assim que a primeira for emitida.
+                  </div>
+                </div>
+              ) : (
+                <div>
+                  {recentes.map(item => {
+                    const sb = STATUS_BADGE[item.status] ?? { fg: '#007AFF', bg: 'rgba(0,122,255,0.15)' }
+                    return (
+                      <div key={item.id} className="ios-card" style={{
+                        padding: 12, paddingLeft: 14, marginBottom: 8,
+                        borderLeft: `4px solid ${sb.fg}`,
+                        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                        gap: 10, flexWrap: 'wrap',
+                      }}>
+                        <div style={{ flex: 1, minWidth: 170 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 4 }}>
+                            <span style={{ fontWeight: 700, fontSize: 14 }}>{item.client_nome ?? '—'}</span>
                             <span className="cm-badge" style={{ background: sb.bg, color: sb.fg }}>
                               {String(item.status || '-').toUpperCase()}
                             </span>
-                          </td>
-                          <td>{fmtDate(item.vencimento)}</td>
-                          <td style={{ textAlign: 'right', fontWeight: 600 }}>{fmtMoney(item.valor)}</td>
-                        </tr>
-                      )
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                          </div>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                            <span style={{
+                              display: 'inline-flex', alignItems: 'center', gap: 5,
+                              padding: '3px 10px', borderRadius: 999, fontSize: 12, fontWeight: 600,
+                              color: 'var(--color-text-secondary)', background: 'var(--color-surface-tertiary)',
+                            }}>🧾 #{item.id}</span>
+                            <span style={{
+                              display: 'inline-flex', alignItems: 'center', gap: 5,
+                              padding: '3px 10px', borderRadius: 999, fontSize: 12, fontWeight: 600,
+                              color: 'var(--color-blue)', background: 'rgba(0,122,255,0.10)',
+                            }}>📅 vence {fmtDate(item.vencimento)}</span>
+                          </div>
+                        </div>
+                        <div style={{
+                          fontSize: 16, fontWeight: 700, color: 'var(--color-green)',
+                          fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap',
+                        }}>{fmtMoney(item.valor)}</div>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
             </div>
           </div>
         </div>
