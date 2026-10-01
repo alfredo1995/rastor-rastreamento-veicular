@@ -79,6 +79,26 @@ function diasLabel(dias) {
   return `D+${dias}`
 }
 
+const CHIP = {
+  blue:   { cor: 'var(--color-blue)',           fundo: 'rgba(0,122,255,0.10)' },
+  purple: { cor: 'var(--color-purple)',         fundo: 'rgba(175,82,222,0.12)' },
+  green:  { cor: 'var(--color-green)',          fundo: 'rgba(52,199,89,0.14)' },
+  orange: { cor: 'var(--color-orange)',         fundo: 'rgba(255,149,0,0.14)' },
+  gray:   { cor: 'var(--color-text-secondary)', fundo: 'var(--color-surface-tertiary)' },
+}
+
+/** Chip colorido por TIPO de informação (padrão do painel). */
+function Chip({ cor = 'blue', icone, children }) {
+  const c = CHIP[cor] ?? CHIP.blue
+  return (
+    <span style={{
+      display: 'inline-flex', alignItems: 'center', gap: 5,
+      padding: '3px 10px', borderRadius: 999, fontSize: 12, fontWeight: 600,
+      color: c.cor, background: c.fundo, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums',
+    }}>{icone && <span>{icone}</span>}{children}</span>
+  )
+}
+
 function CanalBadge({ canal }) {
   const c = CANAIS.find((x) => x.value === canal) ?? { color: '#8E8E93', label: canal }
   return <span style={{ padding: '2px 10px', borderRadius: 999, background: `${c.color}1A`, color: c.color, fontWeight: 700, fontSize: 11, textTransform: 'uppercase' }}>{c.label}</span>
@@ -589,50 +609,53 @@ export default function Dunning() {
                 {' '}{simulacao.passos} passo(s) disparariam
                 {simulacao.semComoPagar > 0 && <> · {simulacao.semComoPagar} sem PIX/boleto emitido, não seriam cobradas</>}.
               </div>
-
               {simulacao.detalhes.length === 0 ? (
-                <div style={{ padding: 24, textAlign: 'center', color: 'var(--color-text-secondary)' }}>
-                  Nenhum passo cairia hoje. Ou nenhuma fatura está na janela de um passo ativo, ou
-                  todas já receberam esse passo.
+                <div style={{ textAlign: 'center', padding: '28px 16px' }}>
+                  <div style={{ fontSize: 40, marginBottom: 8, lineHeight: 1 }}>🤷</div>
+                  <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 4 }}>Nenhum passo cairia hoje</div>
+                  <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
+                    Ou nenhuma fatura está na janela de um passo ativo, ou todas já receberam esse passo.
+                  </div>
                 </div>
               ) : (
-                <div style={{ overflowX: 'auto' }}>
-                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12, minWidth: 620 }}>
-                    <thead>
-                      <tr style={{ background: 'var(--color-bg-secondary, #f5f5f7)' }}>
-                        {['Cliente', 'Fatura', 'Quando', 'Canal', 'Ação', 'Mensagem'].map((h) => (
-                          <th key={h} style={{ padding: '8px 10px', textAlign: 'left', fontSize: 10, fontWeight: 600, color: 'var(--color-text-secondary)', textTransform: 'uppercase' }}>{h}</th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {simulacao.detalhes.map((d, i) => (
-                        <tr key={i} style={{ borderTop: '1px solid var(--color-separator)' }}>
-                          <td style={{ padding: '8px 10px', fontWeight: 600 }}>{d.cliente}</td>
-                          <td style={{ padding: '8px 10px' }}>#{d.invoice_id}</td>
-                          <td style={{ padding: '8px 10px' }}>
-                            {d.dias_offset === 0 ? 'no vencimento'
-                              : d.dias_offset < 0 ? `${-d.dias_offset}d antes`
-                                : `${d.dias_offset}d depois`}
-                          </td>
-                          <td style={{ padding: '8px 10px' }}>
-                            {String(d.canal).toUpperCase()}
-                            {/* Canal sem integracao nao dispara — e melhor
-                                descobrir isso aqui do que no log depois. */}
-                            {d.sem_integracao && (
-                              <div style={{ fontSize: 10, color: 'var(--color-orange, #B36A00)', fontWeight: 600 }}>
-                                sem integração — seria pulado
-                              </div>
-                            )}
-                          </td>
-                          <td style={{ padding: '8px 10px' }}>{d.acao}</td>
-                          <td style={{ padding: '8px 10px', color: 'var(--color-text-secondary)', maxWidth: 300 }}>
-                            {d.mensagem || '—'}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                // Um CARTÃO por envio que sairia. Era tabela de seis colunas
+                // com 620px de largura mínima: no celular a MENSAGEM — o que
+                // o cliente receberia, que é o ponto da simulação — saía da
+                // tela, e o aviso "sem integração" junto com ela.
+                <div>
+                  {simulacao.detalhes.map((d, i) => (
+                    <div key={i} className="ios-card" style={{
+                      padding: 12, paddingLeft: 14, marginBottom: 8,
+                      borderLeft: `4px solid ${d.sem_integracao ? 'var(--color-orange)' : 'var(--color-green)'}`,
+                    }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
+                        <span style={{ fontWeight: 700, fontSize: 14 }}>{d.cliente}</span>
+                        <CanalBadge canal={d.canal} />
+                      </div>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 6 }}>
+                        <Chip cor="gray" icone="🧾">fatura #{d.invoice_id}</Chip>
+                        <Chip cor="blue" icone="📅">
+                          {d.dias_offset === 0 ? 'no vencimento'
+                            : d.dias_offset < 0 ? `${-d.dias_offset}d antes`
+                              : `${d.dias_offset}d depois`}
+                        </Chip>
+                        <Chip cor="purple" icone="⚙️">{d.acao}</Chip>
+                      </div>
+                      {/* Canal sem integracao nao dispara — e melhor
+                          descobrir isso aqui do que no log depois. */}
+                      {d.sem_integracao && (
+                        <div style={{
+                          fontSize: 12, fontWeight: 600, color: 'var(--color-orange)',
+                          background: 'rgba(255,149,0,0.12)', borderRadius: 8, padding: '6px 10px', marginBottom: 6,
+                        }}>⚠️ sem integração neste canal — este passo seria pulado</div>
+                      )}
+                      {d.mensagem && (
+                        <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', lineHeight: 1.5 }}>
+                          <span style={{ color: 'var(--color-text-tertiary)' }}>Mensagem: </span>{d.mensagem}
+                        </div>
+                      )}
+                    </div>
+                  ))}
                 </div>
               )}
             </div>
@@ -650,34 +673,39 @@ export default function Dunning() {
             </div>
             <div className="ios-modal-body">
               {executions.length === 0 ? (
-                <div style={{ padding: 24, textAlign: 'center', color: 'var(--color-text-secondary)' }}>Sem execuções registradas</div>
+                <div style={{ textAlign: 'center', padding: '28px 16px' }}>
+                  <div style={{ fontSize: 40, marginBottom: 8, lineHeight: 1 }}>📋</div>
+                  <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 4 }}>Sem execuções registradas</div>
+                  <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
+                    Cada passo que a régua dispara entra aqui, com o resultado.
+                  </div>
+                </div>
               ) : (
-                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
-                  <thead>
-                    <tr style={{ background: 'var(--color-bg-secondary, #f5f5f7)' }}>
-                      <th style={{ padding: '8px 10px', textAlign: 'left', fontSize: 10, fontWeight: 600, color: 'var(--color-text-secondary)', textTransform: 'uppercase' }}>Quando</th>
-                      <th style={{ padding: '8px 10px', textAlign: 'left', fontSize: 10, fontWeight: 600, color: 'var(--color-text-secondary)', textTransform: 'uppercase' }}>Fatura</th>
-                      <th style={{ padding: '8px 10px', textAlign: 'left', fontSize: 10, fontWeight: 600, color: 'var(--color-text-secondary)', textTransform: 'uppercase' }}>Quando da regua</th>
-                      <th style={{ padding: '8px 10px', textAlign: 'left', fontSize: 10, fontWeight: 600, color: 'var(--color-text-secondary)', textTransform: 'uppercase' }}>Canal</th>
-                      <th style={{ padding: '8px 10px', textAlign: 'left', fontSize: 10, fontWeight: 600, color: 'var(--color-text-secondary)', textTransform: 'uppercase' }}>Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {executions.map((e) => (
-                      <tr key={e.id} style={{ borderTop: '1px solid var(--color-separator)' }}>
-                        <td style={{ padding: '8px 10px' }}>{fmtDate(e.executado_em)}</td>
-                        <td style={{ padding: '8px 10px' }}>#{e.invoice_id}</td>
-                        <td style={{ padding: '8px 10px' }}>{diasLabel(e.step_dias_offset)}</td>
-                        <td style={{ padding: '8px 10px' }}><CanalBadge canal={e.step_canal} /></td>
-                        <td style={{ padding: '8px 10px' }}>
-                          {(() => { const f = statusFriendly(e.status); return (
-                            <span style={{ color: f.color, fontWeight: 700, fontSize: 11 }}>{f.label}</span>
-                          ) })()}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                // Um cartão por execução, com a borda na cor do RESULTADO:
+                // verde deu certo, laranja foi pulado por falta de integração,
+                // vermelho falhou. Na tabela antiga o status era a última
+                // coluna — e é a única coisa que se procura num log.
+                <div>
+                  {executions.map((e) => {
+                    const f = statusFriendly(e.status)
+                    return (
+                      <div key={e.id} className="ios-card" style={{
+                        padding: 12, paddingLeft: 14, marginBottom: 8,
+                        borderLeft: `4px solid ${f.color}`,
+                      }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
+                          <span style={{ fontWeight: 700, fontSize: 14, color: f.color }}>{f.label}</span>
+                          <CanalBadge canal={e.step_canal} />
+                        </div>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                          <Chip cor="gray" icone="🕐">{fmtDate(e.executado_em)}</Chip>
+                          <Chip cor="gray" icone="🧾">fatura #{e.invoice_id}</Chip>
+                          <Chip cor="blue" icone="📅">{diasLabel(e.step_dias_offset)}</Chip>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
               )}
             </div>
           </div>
