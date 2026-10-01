@@ -107,6 +107,20 @@ Atualizado em: 01/10/2026
   inteiro redesenhado depois disso — e o texto da 6.8.62 citava "(botao V)",
   que virou 👁️ hoje: changelog que descreve a tela envelhece junto com ela.
 
+- **Integracoes** (nona leva): os cinco icones eram LETRA (`W`, `$`, `@`, `S`,
+  `R`); borda na cor do estado; formularios em secoes. Dois achados:
+
+  - **`usage`/`usageLabel` nunca foram desenhados.** A API manda quantos
+    e-mails e SMS a empresa ja enviou, a tela guardava no objeto e jogava fora
+    — e e o unico numero que prova que a integracao ENTREGOU alguma coisa, nao
+    so que esta salva.
+  - **Tres cartoes mentiam em VERDE.** Sem `tom` declarado o cartao caia em
+    "tem status, logo verde", e pintava de verde a palavra **"manual"** na
+    Plataforma de Rastreamento — que quer dizer o CONTRARIO (nenhuma posicao
+    entra sozinha). Pelo mesmo caminho: "pendente" (modo API sem credencial) e
+    SMS "inativo". Agora os tres declaram o tom, e o cartao de Pagamento diz
+    POR QUE esta laranja — gateway escolhido sem credencial nao emite cobranca.
+
 - **Ainda crus** (tabela sem o padrao): Asaas, Precos, Reajustes,
   PlatformPlans, Migration, BulkImport, ApiDocs. Sem secoes: Settings,
   Automations, Integrations, Observabilidade. (A `<table>` que resta em
