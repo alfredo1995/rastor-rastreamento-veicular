@@ -235,11 +235,11 @@ export default function Agenda() {
         color="orange"
         right={
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-            <input type="date" value={date} onChange={(e) => setDate(e.target.value)}
-              style={{ padding: '8px 12px', borderRadius: 10, border: '1px solid var(--color-separator)', fontSize: 14, minWidth: 160 }} />
+            <input type="date" className="ios-input" value={date} onChange={(e) => setDate(e.target.value)}
+              style={{ minWidth: 160, maxWidth: 190 }} />
             {view === 'day' && !ehTecnico && (
-              <select value={installerId} onChange={(e) => setInstallerId(e.target.value)}
-                style={{ padding: '8px 12px', borderRadius: 10, border: '1px solid var(--color-separator)', fontSize: 14, minWidth: 180 }}>
+              <select className="ios-input" value={installerId} onChange={(e) => setInstallerId(e.target.value)}
+                style={{ minWidth: 180, maxWidth: 220 }}>
                 <option value="">Todos instaladores</option>
                 {installers.map((i) => <option key={i.id} value={i.id}>{i.nome}</option>)}
               </select>
@@ -405,6 +405,18 @@ export default function Agenda() {
   )
 }
 
+/**
+ * A semana por instalador, em CARTÕES.
+ *
+ * Era uma matriz de instaladores × sete dias numa tabela de 800px de largura
+ * mínima: no celular ela rolava para o lado, e a primeira coluna (o NOME do
+ * instalador) ficava grudada enquanto os dias passavam — ver um número sem
+ * saber de quem era exigia rolar de volta. Agora cada instalador é um cartão e
+ * os sete dias são botões dentro dele, com o nome sempre à vista.
+ *
+ * O dia com OS fica azul e é tocável (leva para o dia); o dia vazio fica
+ * apagado e inerte — botão que não faz nada ensina a não clicar.
+ */
 function WeekView({ data, onSelectDate }) {
   const grid = data.grid
   const installers = data.installers
@@ -417,46 +429,69 @@ function WeekView({ data, onSelectDate }) {
     map[g.installer_id][g.date] = g.qtd
   }
 
+  const rotuloDoDia = (d) =>
+    new Date(d).toLocaleDateString('pt-BR', { timeZone: 'UTC', weekday: 'short', day: '2-digit' }).replace('.', '')
+
+  if (installers.length === 0) {
+    return (
+      <div className="ios-empty">
+        <div style={{ fontSize: 46, marginBottom: 10, lineHeight: 1 }}>🔧</div>
+        <div className="ios-empty-title">Nenhum instalador cadastrado</div>
+        <div className="ios-empty-text">Cadastre a equipe de campo em Operação › Instaladores para montar a semana.</div>
+      </div>
+    )
+  }
+
   return (
-    <div style={{ ...card, padding: 0, overflowX: 'auto' }}>
-      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, minWidth: 800 }}>
-        <thead>
-          <tr style={{ background: 'var(--color-bg-secondary, #f5f5f7)' }}>
-            <th style={{ padding: '10px 14px', textAlign: 'left', fontSize: 11, fontWeight: 700, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.4, position: 'sticky', left: 0, background: 'var(--color-bg-secondary, #f5f5f7)' }}>
-              Instalador
-            </th>
-            {days.map((d) => (
-              <th key={d} style={{ padding: '10px 14px', textAlign: 'center', fontSize: 11, fontWeight: 700, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.4 }}>
-                <button onClick={() => onSelectDate(d)} style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: 'inherit' }}>
-                  {new Date(d).toLocaleDateString('pt-BR', { timeZone: 'UTC', weekday: 'short', day: '2-digit' }).replace('.', '')}
-                </button>
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {installers.map((i) => (
-            <tr key={i.id} style={{ borderTop: '1px solid var(--color-separator)' }}>
-              <td style={{ padding: '10px 14px', fontWeight: 600, position: 'sticky', left: 0, background: 'var(--color-bg-elevated, #fff)' }}>{i.nome}</td>
+    <div>
+      {installers.map((i) => {
+        const total = days.reduce((s, d) => s + (map[i.id]?.[d] || 0), 0)
+        return (
+          <div key={i.id} className="ios-card" style={{
+            padding: 14, paddingLeft: 16, marginBottom: 10,
+            borderLeft: `4px solid ${total > 0 ? 'var(--color-orange)' : 'var(--color-text-tertiary)'}`,
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
+              <span style={{ fontWeight: 700, fontSize: 15 }}>{i.nome}</span>
+              <span style={{
+                display: 'inline-flex', alignItems: 'center', gap: 5,
+                padding: '3px 10px', borderRadius: 999, fontSize: 12, fontWeight: 600,
+                color: total > 0 ? 'var(--color-orange)' : 'var(--color-text-secondary)',
+                background: total > 0 ? 'rgba(255,149,0,0.14)' : 'var(--color-surface-tertiary)',
+              }}>📋 {total} OS na semana</span>
+            </div>
+
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
               {days.map((d) => {
                 const qtd = map[i.id]?.[d] || 0
+                const temOs = qtd > 0
                 return (
-                  <td key={d} style={{ padding: '10px 14px', textAlign: 'center' }}>
-                    {qtd > 0 ? (
-                      <button onClick={() => onSelectDate(d)} style={{
-                        background: '#007AFF', color: '#fff', border: 'none', borderRadius: 999,
-                        padding: '4px 12px', fontSize: 12, fontWeight: 700, cursor: 'pointer',
-                      }}>{qtd}</button>
-                    ) : (
-                      <span style={{ color: 'var(--color-text-secondary)', fontSize: 12 }}>-</span>
-                    )}
-                  </td>
+                  <button
+                    key={d}
+                    type="button"
+                    onClick={temOs ? () => onSelectDate(d) : undefined}
+                    disabled={!temOs}
+                    title={temOs ? `Ver o dia ${rotuloDoDia(d)}` : 'Sem ordem neste dia'}
+                    style={{
+                      minWidth: 62, minHeight: 50, padding: '6px 8px', borderRadius: 10,
+                      border: temOs ? '1px solid var(--color-blue)' : '1px dashed var(--color-separator)',
+                      background: temOs ? 'rgba(0,122,255,0.12)' : 'transparent',
+                      color: temOs ? 'var(--color-blue)' : 'var(--color-text-tertiary)',
+                      cursor: temOs ? 'pointer' : 'default',
+                      display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2,
+                    }}
+                  >
+                    <span style={{ fontSize: 11, fontWeight: 600, textTransform: 'capitalize' }}>{rotuloDoDia(d)}</span>
+                    <span style={{ fontSize: 15, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
+                      {temOs ? qtd : '—'}
+                    </span>
+                  </button>
                 )
               })}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+            </div>
+          </div>
+        )
+      })}
     </div>
   )
 }
