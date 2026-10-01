@@ -4,12 +4,29 @@ import { STATUS_FILTERS_ATIVO_INATIVO } from '../utils/statusFilters'
 import api from '../services/api'
 import { useAuth } from '../contexts/AuthContext'
 
+/**
+ * As quatro informações que definem um plano viram CHIPS coloridos — pílulas
+ * de leitura, não botões: nada aqui é clicável além de copiar.
+ *
+ * Cada uma ganha a cor do seu TIPO, que é o vocabulário do painel: dinheiro em
+ * verde, ciclo de cobrança em azul, prazo de contrato em roxo, promoção em
+ * laranja. Em texto corrido os quatro tinham o mesmo peso, e o preço — a única
+ * coisa que se procura numa tabela de preços — não se destacava de "mensal".
+ *
+ * "Promocional: Não" NÃO vira chip (`ocultarValores`): é a regra, e repetir a
+ * regra em toda linha faz o laranja parar de significar exceção.
+ */
+const CHIPS_DO_PLANO = [
+  { key: 'valor', label: 'Valor', money: true, chip: 'green', chipIcone: '💰' },
+  { key: 'periodicidade', label: 'Periodicidade', chip: 'blue', chipIcone: '🔁' },
+  { key: 'tempo_contrato', label: 'Contrato', sufixo: 'meses', chip: 'purple', chipIcone: '📄' },
+  { key: 'promocional_label', label: 'Promocional', chip: 'orange', chipIcone: '🏷️',
+    ocultarValores: ['Nao', 'Não', '0', 'nao', 'não'] },
+]
+
 const columns = [
   { key: 'nome', label: 'Nome' },
-  { key: 'valor', label: 'Valor', money: true },
-  { key: 'periodicidade', label: 'Periodicidade' },
-  { key: 'tempo_contrato', label: 'Contrato (meses)' },
-  { key: 'promocional_label', label: 'Promocional' },
+  ...CHIPS_DO_PLANO,
   { key: 'status', label: 'Status' },
 ]
 
@@ -18,9 +35,9 @@ const columns = [
 // que o vendedor nao abre.
 const colunasDeVenda = [
   { key: 'nome', label: 'Plano' },
-  { key: 'valor', label: 'Valor', money: true },
-  { key: 'periodicidade', label: 'Periodicidade' },
-  { key: 'tempo_contrato', label: 'Contrato (meses)' },
+  ...CHIPS_DO_PLANO,
+  // Fora dos chips de propósito: é texto corrido, e é o que o vendedor LÊ
+  // para o cliente. Numa pílula ele ficaria truncado ou quebraria a linha.
   { key: 'descricao', label: 'O que inclui' },
 ]
 

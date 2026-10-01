@@ -561,6 +561,10 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
         </span>
       )
     }
+    // `sufixo`: a unidade junto do número. Sozinho num chip, "12" não diz
+    // nada — "12 meses" diz. O rótulo da coluna ("Contrato (meses)") não
+    // acompanha o valor quando ele vira pílula, e aí a unidade some.
+    if (col.sufixo && val != null && val !== '') return `${val} ${col.sufixo}`
     return val ?? '-'
   }
 
@@ -573,7 +577,9 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
     // coisa do que leu.
     const principal = col.money && val
       ? parseFloat(val).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
-      : val
+      : col.sufixo && val != null && val !== ''
+        ? `${val} ${col.sufixo}`
+        : val
     if (col.sub) return [principal, subValue(item, col)].filter(Boolean).join(' ') || null
     if (col.key === 'status') return null
     return principal || null
@@ -869,6 +875,12 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
           const temValor = (item, col) => {
             const v = item[col.key]
             if (col.sub) return (v != null && v !== '') || !!subValue(item, col)
+            // `ocultarValores`: o valor existe, mas não merece ocupar espaço.
+            // Em Planos, "Promocional: Não" é a regra — um chip laranja em
+            // TODA linha para dizer que aquele plano NÃO é promocional faz o
+            // destaque deixar de destacar, que é o oposto do que o chip serve.
+            // O chip aparece só na exceção; a ausência dele já diz "não".
+            if (col.ocultarValores?.includes(String(v))) return false
             return v != null && v !== ''
           }
           return (
