@@ -987,3 +987,17 @@ tela nunca teve o que mostrar — e foi assim que ela passou de 25/08 até agora
 com quatro desencontros de campo. Agora tem fixture permanente na 63
 (`backend-node/scripts/notificacoes-teste-63.sql`, idempotente, 4 canais × 3
 status) para exercitar no celular sem tocar na APOLLOSAT.
+
+**NPS** (01/10, depois do fechamento): refeita por apontamento do dono — outra
+que a vistoria aprovava. Seis KPIs sem ícone, cartão dentro de cartão, o "como
+funciona" em parágrafo corrido, e o gráfico de distribuição com a quantidade só
+no `title` (que no toque não existe). Achado de contraste: o selo **Neutro**
+usava `#FFCC00` como cor de TEXTO — medido 1,44 no tema claro, contra ~2,0 das
+outras faixas; no escuro dava 8,98, e era por isso que passava. Passou a usar o
+laranja do sistema, e o amarelo ficou só na barra do gráfico.
+
+Mesma história da fixture: medido antes, havia SETE pesquisas no banco inteiro
+e ZERO respondidas, então as três faixas nunca apareciam.
+`backend-node/scripts/nps-teste-63.sql` dá oito respostas à 63 (promotor,
+neutro, detrator, pendente-com-link e pendente-SEM-link), sem tocar nas duas
+pesquisas reais de 29/09.
