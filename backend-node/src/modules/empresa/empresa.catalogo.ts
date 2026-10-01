@@ -642,16 +642,56 @@ export const CATALOGO: GrupoDoCatalogo[] = [
   },
 
   // ────────────────────────────────────────────────────────────
+  /**
+   * MARKETING — e o aviso de que os tres primeiros campos NAO MEDEM NADA.
+   *
+   * ─── O que foi medido em 01/10/2026 ──────────────────────────────────
+   *
+   * A descricao desta secao dizia "Rastreadores de audiencia do site e do
+   * portal do cliente". Nao eram. Os tres campos salvavam desde sempre e
+   * NENHUMA linha do frontend os lia: nao havia `gtag`, `fbq` nem GTM em
+   * pagina alguma do painel, do portal ou da landing de indicacao. Quem
+   * preenchia via o valor gravado com sucesso e nunca via um evento chegar —
+   * e nao tinha como descobrir, porque campo que salva parece campo que
+   * funciona. Mesmo formato de [[configuracao-que-nao-faz-nada]].
+   *
+   * ─── Por que nao foi so "injetar o script" ───────────────────────────
+   *
+   * Porque a CSP do painel e `script-src 'self'`, e ela e carga, nao enfeite:
+   * o token da sessao vive em `localStorage`, entao QUALQUER script de
+   * terceiro na origem do painel o le e o leva embora. O raciocinio inteiro
+   * esta em `docker/nginx/conf.d/snippets/seguranca.conf`.
+   *
+   * E restringir a CSP por CAMINHO nao resolve: `localStorage` e por ORIGEM.
+   * Liberar GTM so em `/portal/indique/` deixaria o script rodando na mesma
+   * origem que guarda o token de quem esta logado — bastaria um operador abrir
+   * um link de indicacao da propria empresa.
+   *
+   * Entao a troca real e: medir audiencia custa aceitar que um script de
+   * terceiro possa ler a sessao de todo mundo. Nao e ajuste de campo, e
+   * decisao de seguranca — e fica para o dono.
+   *
+   * O caminho que mediria SEM esse custo e servir as paginas publicas de uma
+   * ORIGEM SEPARADA (sem token nenhum em `localStorage`), ou medir pelo
+   * servidor (Measurement Protocol do GA / Conversions API da Meta). Os dois
+   * sao projeto, nao correcao.
+   *
+   * Enquanto nao houver decisao, os campos FICAM — ninguem perde o valor
+   * guardado — e o rotulo diz que eles sao anotacao.
+   */
   {
     chave: 'marketing',
     rotulo: 'Marketing',
-    descricao: 'Rastreadores de audiência do site e do portal do cliente.',
+    descricao:
+      'Link de afiliado e newsletter. Os três códigos de medição são ANOTAÇÃO: ' +
+      'ficam guardados aqui para você usar no site da sua empresa, e o painel ' +
+      'não dispara nenhum deles.',
     icone: '📣',
     destino: 'tenant_settings',
     campos: [
-      { chave: 'google_analytics_id', rotulo: 'Google Analytics', tipo: 'texto', caixa: 'livre', tamanho: 50 },
-      { chave: 'google_tag_manager_id', rotulo: 'Google Tag Manager', tipo: 'texto', caixa: 'livre', tamanho: 50 },
-      { chave: 'facebook_pixel_id', rotulo: 'Facebook Pixel', tipo: 'texto', caixa: 'livre', tamanho: 50 },
+      { chave: 'google_analytics_id', rotulo: 'Google Analytics (anotação)', tipo: 'texto', caixa: 'livre', tamanho: 50 },
+      { chave: 'google_tag_manager_id', rotulo: 'Google Tag Manager (anotação)', tipo: 'texto', caixa: 'livre', tamanho: 50 },
+      { chave: 'facebook_pixel_id', rotulo: 'Facebook Pixel (anotação)', tipo: 'texto', caixa: 'livre', tamanho: 50 },
       { chave: 'link_afiliado', rotulo: 'Link de Afiliado', tipo: 'texto', caixa: 'livre', tamanho: 500, largo: true },
       { chave: 'newsletter_ativo', rotulo: 'Newsletter ativa', tipo: 'booleano', padrao: false },
     ],

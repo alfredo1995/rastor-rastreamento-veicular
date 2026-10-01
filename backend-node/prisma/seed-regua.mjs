@@ -218,6 +218,36 @@ const PASSOS = [
       'Rastreamento suspenso por inadimplência — fatura {numero} ({valor}), ' +
       'vencida em {vencimento}.',
   },
+  {
+    /**
+     * O CANCELAMENTO — nasce DESLIGADO, e entrou em 01/10/2026.
+     *
+     * Por que entrou: `rastor.com.br` vendia "cancelamento automático D+30" e
+     * a régua padrão parava no bloqueio de D+25. A ação `cancelar` já existia
+     * no enum e o worker já a executava (`dunning.worker.ts`) — faltava só o
+     * passo nascer. Era promessa de site que dependia de alguém criar o passo
+     * a mão, e ninguém sabia disso.
+     *
+     * Por que DESLIGADO, como a suspensão de D+25: cancelar é o fim da relação
+     * comercial. Depois dele não há "voltar quando pagar" — a régua não tem
+     * passo de recontratação, e o passo `desbloquear` só devolve o
+     * rastreamento de quem foi suspenso, não de quem foi cancelado. Um script
+     * de seed não pode ligar sozinho a única ação do sistema que encerra um
+     * contrato.
+     *
+     * Os cinco dias entre D+25 e D+30 são de propósito: é a janela em que o
+     * cliente já perdeu o rastreamento e ainda tem contrato. Quem regularizar
+     * nela volta pelo `desbloquear`; depois de D+30, volta pelo comercial.
+     */
+    dias_offset: 30,
+    canal: 'sistema',
+    acao: 'cancelar',
+    ativo: 0,
+    assunto: null,
+    mensagem:
+      'Contrato cancelado por inadimplência — fatura {numero} ({valor}), ' +
+      'vencida em {vencimento}.',
+  },
 ]
 
 function resumo(p) {

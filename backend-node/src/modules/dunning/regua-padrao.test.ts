@@ -124,6 +124,40 @@ describe('regua de cobranca padrao', () => {
   })
 
   /**
+   * E O CANCELAMENTO MENOS AINDA.
+   *
+   * O passo entrou em 01/10/2026 porque `rastor.com.br` vendia "cancelamento
+   * automatico D+30" e a regua padrao parava no bloqueio de D+25: a acao
+   * existia no worker e o passo, nao. Promessa de site que dependia de alguem
+   * criar o passo a mao.
+   *
+   * Nascer ligado seria pior do que a promessa vazia. `acao: 'cancelar'` poe
+   * `clients.status = 'cancelado'`, e nao ha caminho de volta na regua — o
+   * `desbloquear` devolve o rastreamento de quem foi suspenso, nunca o
+   * contrato de quem foi cancelado. Um seed nao liga sozinho a unica acao do
+   * sistema que encerra relacao comercial.
+   */
+  it('o passo de cancelamento nasce desligado, e depois do bloqueio', () => {
+    const src = fonteDoSeed()
+    const i = src.indexOf("acao: 'cancelar'")
+    expect(i, 'o passo de cancelamento sumiu do seed').toBeGreaterThan(-1)
+
+    const vizinhanca = src.slice(Math.max(0, i - 400), i + 200)
+    expect(vizinhanca, 'o passo de cancelamento nao pode nascer ativo').toContain('ativo: 0')
+
+    // A janela entre suspender e cancelar e o tempo que o cliente ainda tem
+    // contrato depois de perder o rastreamento. Cancelar ANTES de suspender
+    // encerraria o contrato de quem nunca foi avisado pela suspensao.
+    const diaDoCancelamento = Number(
+      vizinhanca.match(/dias_offset: (\d+),\s*\n\s*canal: 'sistema',\s*\n\s*acao: 'cancelar'/)?.[1]
+    )
+    const diaDoBloqueio = Number(src.match(/const DIA_DO_BLOQUEIO = (\d+)/)?.[1])
+    expect(diaDoCancelamento, 'nao achei o dia do cancelamento').toBeGreaterThan(0)
+    expect(diaDoCancelamento, 'cancelar nao pode vir antes de suspender')
+      .toBeGreaterThan(diaDoBloqueio)
+  })
+
+  /**
    * Canal sem integracao falha toda vez.
    *
    * A APOLLOSAT nao tem SMS configurado, e o seed vale para todas as empresas.
