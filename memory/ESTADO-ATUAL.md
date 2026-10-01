@@ -5,7 +5,37 @@
 > `grep`, nunca inteiro. **Mantenha este arquivo CURTO (< 100 linhas):** ao fim
 > de uma sessao, atualize as secoes abaixo no lugar em vez de acrescentar diario.
 
-Atualizado em: 29/09/2026
+Atualizado em: 01/10/2026
+
+## O que mudou em 01/10 (producao `d7e9dcb`)
+
+- **Padrao de UI em mais quatro telas:** Relatorios (as 4 visoes, SETE tabelas
+  eliminadas), Fechamentos (os 4 tipos — a tabela tinha 900px de largura minima
+  e "Pagar" ficava fora da tela do celular), Fiscal/NFS-e e Auditoria, que virou
+  linha do tempo por DIA. A ficha de um registro na Auditoria abria num painel
+  no TOPO da pagina: quem clicava no "#12" de uma linha la embaixo nao via
+  resposta e concluia que o link estava morto — virou modal.
+
+- **Quatorze variaveis CSS que nunca existiram.** `var(--color-bg-elevated,
+  #fff)` e mais 13 nomes eram usados em 30 arquivos sem nenhum deles estar
+  definido no `cupertino.css`. Nao da erro, nao aparece no build: o navegador
+  pinta o fallback, que e sempre a cor do tema CLARO. No tema escuro os seis
+  indicadores de Fechamentos eram caixas BRANCAS sobre fundo preto, e o mesmo
+  valia para Dashboard, Contratos, Regua, Agenda, Funil, NPS, SMS, Indicacoes e
+  o `CrudPage` (21 telas). Conserto num bloco de APELIDOS no `:root`.
+  **Guarda nova:** `npm run conferir:tokens`, com auto-teste que prova que ela
+  reprova. **No CI entrou tambem o `npm run lint` do frontend**, que ate hoje
+  nao rodava la — e e quem pega variavel inexistente no JS.
+
+- `input[type=month]` ganhou minimo de 185px: o Chrome escreve o mes por
+  extenso em pt-BR e saia "setembro de 202" em cinco telas.
+
+- **Ainda crus** (tabela sem o padrao): Cobrancas, Contratos, Regua, Agenda,
+  Dashboard, Asaas, Precos, Reajustes, PlatformPlans, Strategic, Migration,
+  BulkImport, ApiDocs. Sem secoes: Settings, Automations, Integrations,
+  Observabilidade.
+
+Atualizado antes em: 29/09/2026
 
 ## O que mudou em 29/09 (producao `748d0ab`, CI VERDE)
 
