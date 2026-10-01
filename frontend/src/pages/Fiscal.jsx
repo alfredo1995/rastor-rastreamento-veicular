@@ -19,8 +19,6 @@ import PageHeader from '../components/PageHeader'
 import { dataBr } from '../utils/formatting'
 
 const card = { background: 'var(--color-bg-elevated, #fff)', borderRadius: 12, border: '1px solid var(--color-separator)', padding: '16px 18px' }
-const th = { padding: '10px 14px', textAlign: 'left', fontSize: 11, fontWeight: 700, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.4 }
-const td = { padding: '10px 14px' }
 const input = { width: '100%', padding: '10px 12px', borderRadius: 10, border: '1px solid var(--color-separator)', fontSize: 14 }
 const label = { fontSize: 12, fontWeight: 600, color: 'var(--color-text-secondary)', display: 'block', marginBottom: 4 }
 
@@ -38,6 +36,26 @@ const STATUS = {
   CANCELED:                 { label: 'Cancelada', cor: '#8E8E93' },
   CANCELLATION_DENIED:      { label: 'Cancelamento negado', cor: '#FF3B30' },
   ERROR:                    { label: 'Recusada', cor: '#FF3B30' },
+}
+
+const CHIP = {
+  blue:   { cor: 'var(--color-blue)',           fundo: 'rgba(0,122,255,0.10)' },
+  purple: { cor: 'var(--color-purple)',         fundo: 'rgba(175,82,222,0.12)' },
+  green:  { cor: 'var(--color-green)',          fundo: 'rgba(52,199,89,0.14)' },
+  orange: { cor: 'var(--color-orange)',         fundo: 'rgba(255,149,0,0.14)' },
+  gray:   { cor: 'var(--color-text-secondary)', fundo: 'var(--color-surface-tertiary)' },
+}
+
+/** Chip colorido por TIPO de informação (padrão do painel). */
+function Chip({ cor = 'blue', icone, children }) {
+  const c = CHIP[cor] ?? CHIP.blue
+  return (
+    <span style={{
+      display: 'inline-flex', alignItems: 'center', gap: 5,
+      padding: '3px 10px', borderRadius: 999, fontSize: 12, fontWeight: 600,
+      color: c.cor, background: c.fundo, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums',
+    }}>{icone && <span>{icone}</span>}{children}</span>
+  )
 }
 
 function StatusBadge({ status }) {
@@ -455,61 +473,77 @@ export default function Fiscal() {
         </button>
       </div>
 
-      {/* Notas */}
-      <div style={{ ...card, padding: 0, overflow: 'hidden' }}>
-        <div style={{ padding: '14px 18px', fontWeight: 700 }}>Notas emitidas</div>
-        <div style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
-            <thead>
-              <tr style={{ borderTop: '1px solid var(--color-separator)', borderBottom: '1px solid var(--color-separator)' }}>
-                <th style={th}>Numero</th>
-                <th style={th}>Status</th>
-                <th style={th}>Valor</th>
-                <th style={th}>Competencia</th>
-                <th style={th}>Franquia</th>
-                <th style={th}>Arquivos</th>
-                <th style={th}></th>
-              </tr>
-            </thead>
-            <tbody>
-              {notas.length === 0 && (
-                <tr><td style={{ ...td, color: 'var(--color-text-secondary)' }} colSpan={7}>Nenhuma nota emitida.</td></tr>
-              )}
-              {notas.map((n) => (
-                <tr key={n.id} style={{ borderBottom: '1px solid var(--color-separator)' }}>
-                  <td style={td}>{n.numero || <span style={{ color: 'var(--color-text-secondary)' }}>—</span>}</td>
-                  <td style={td}>
-                    <StatusBadge status={n.status} />
-                    {n.status === 'ERROR' && n.erro && (
-                      <div style={{ fontSize: 11, color: '#FF3B30', marginTop: 4, maxWidth: 320 }}>{n.erro}</div>
-                    )}
-                  </td>
-                  <td style={td}>{fmtMoeda(n.valor)}</td>
-                  <td style={td}>{fmtData(n.competencia)}</td>
-                  <td style={td}>
-                    {Number(n.excedente) === 1
-                      ? <span style={{ color: '#FF9500', fontWeight: 700, fontSize: 12 }}>EXCEDENTE</span>
-                      : <span style={{ color: 'var(--color-text-secondary)', fontSize: 12 }}>inclusa</span>}
-                  </td>
-                  <td style={td}>
-                    {n.pdf_url && <a href={n.pdf_url} target="_blank" rel="noreferrer" style={{ marginRight: 10 }}>PDF</a>}
-                    {n.xml_url && <a href={n.xml_url} target="_blank" rel="noreferrer">XML</a>}
-                    {!n.pdf_url && !n.xml_url && <span style={{ color: 'var(--color-text-secondary)' }}>—</span>}
-                  </td>
-                  <td style={td}>
-                    {['SCHEDULED', 'SYNCHRONIZED', 'AUTHORIZED'].includes(n.status) && (
-                      <button onClick={() => cancelarNota(n)}
-                        style={{ padding: '6px 12px', borderRadius: 8, border: '1px solid #FF3B30', background: 'transparent', color: '#FF3B30', fontWeight: 600, cursor: 'pointer', fontSize: 12 }}>
+      {/* Notas emitidas em CARTÕES: borda na cor do status, número no título,
+          valor/competência/franquia como chips e os arquivos como botões. A
+          tabela antiga tinha sete colunas e rolava para o lado no celular —
+          "Cancelar" e o motivo da recusa ficavam fora da tela. */}
+      <div className="ios-list-header" style={{ padding: '4px 2px 8px', display: 'flex', alignItems: 'center', gap: 7 }}>
+        <span style={{ fontSize: 15 }}>🧾</span>Notas emitidas
+      </div>
+
+      {notas.length === 0 ? (
+        <div className="ios-empty">
+          <div style={{ fontSize: 46, marginBottom: 10, lineHeight: 1 }}>🧾</div>
+          <div className="ios-empty-title">Nenhuma nota emitida</div>
+          <div className="ios-empty-text">As notas aparecem aqui assim que a primeira fatura for emitida com NFS-e ligada.</div>
+        </div>
+      ) : (
+        <div>
+          {notas.map((n) => {
+            const s = STATUS[n.status] ?? { label: n.status, cor: '#8E8E93' }
+            return (
+              <div key={n.id} className="ios-card" style={{
+                padding: 14, paddingLeft: 16, marginBottom: 10, borderLeft: `4px solid ${s.cor}`,
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+                  <span style={{ fontWeight: 700, fontSize: 15 }}>
+                    {n.numero ? `Nota ${n.numero}` : 'Nota sem número ainda'}
+                  </span>
+                  <span className="badge-no-titulo"><StatusBadge status={n.status} /></span>
+                </div>
+
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', marginBottom: 10 }}>
+                  <span className="badge-nos-atributos"><StatusBadge status={n.status} /></span>
+                  <Chip cor="green" icone="💰">{fmtMoeda(n.valor)}</Chip>
+                  <Chip cor="blue" icone="📅">{fmtData(n.competencia)}</Chip>
+                  {Number(n.excedente) === 1
+                    ? <Chip cor="orange" icone="⚠️">excedente da franquia</Chip>
+                    : <Chip cor="gray" icone="📦">inclusa na franquia</Chip>}
+                </div>
+
+                {/* O motivo da recusa é a informação mais útil da linha: quem
+                    emite precisa dele para corrigir e reenviar. */}
+                {n.status === 'ERROR' && n.erro && (
+                  <div style={{
+                    fontSize: 13, color: '#FF3B30', background: 'rgba(255,59,48,0.08)',
+                    borderRadius: 10, padding: '8px 12px', marginBottom: 10,
+                  }}>{n.erro}</div>
+                )}
+
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+                  {n.pdf_url && (
+                    <a className="ios-btn ios-btn-secondary ios-btn-sm" href={n.pdf_url} target="_blank" rel="noreferrer">📄 PDF</a>
+                  )}
+                  {n.xml_url && (
+                    <a className="ios-btn ios-btn-secondary ios-btn-sm" href={n.xml_url} target="_blank" rel="noreferrer">🗂️ XML</a>
+                  )}
+                  {!n.pdf_url && !n.xml_url && (
+                    <span style={{ fontSize: 12, color: 'var(--color-text-tertiary)' }}>Sem arquivos ainda</span>
+                  )}
+                  {['SCHEDULED', 'SYNCHRONIZED', 'AUTHORIZED'].includes(n.status) && (
+                    <div className="acoes-cartao" style={{ display: 'flex', gap: 8, marginLeft: 'auto' }}>
+                      <button className="ios-btn ios-btn-sm" onClick={() => cancelarNota(n)}
+                        style={{ border: '1px solid #FF3B30', background: 'transparent', color: '#FF3B30', fontWeight: 600 }}>
                         Cancelar
                       </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )
+          })}
         </div>
-      </div>
+      )}
     </div>
   )
 }
