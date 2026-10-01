@@ -74,13 +74,22 @@ export default function InfoUpdates() {
           .app-main, .app-content { margin: 0 !important; padding: 0 !important; }
           .iu-card { break-inside: avoid; }
         }
-        .iu-cat-title { display:flex; align-items:center; gap:10px; margin:26px 0 12px; }
-        .iu-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:14px; }
-        .iu-card { background:var(--color-surface-primary,#fff); border-radius:14px; padding:16px 18px;
+        .iu-cat-title { display:flex; align-items:center; gap:10px; margin:26px 0 12px; flex-wrap:wrap; }
+        .iu-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:12px; }
+        /* --color-surface é o token REAL do painel; --color-surface-primary
+           era um apelido que só passou a existir em 01/10 e caía no branco
+           fixo: cartão branco sobre fundo preto no tema escuro.
+           (Sem crases aqui dentro — isto vive numa template string, e uma
+            crase no comentário FECHA a string. Foi o que aconteceu.) */
+        .iu-card { background:var(--color-surface); border-radius:14px; padding:16px 18px;
                    box-shadow:0 1px 3px rgba(0,0,0,.06),0 2px 8px rgba(0,0,0,.04); border-left:4px solid transparent; }
-        .iu-chip { padding:6px 12px; border-radius:20px; border:1px solid var(--color-separator); cursor:pointer;
+        .iu-chip { display:inline-flex; align-items:center; gap:6px;
+                   padding:6px 12px; border-radius:20px; border:1px solid var(--color-separator); cursor:pointer;
                    font-size:12.5px; font-weight:600; background:transparent; color:var(--color-text-secondary); white-space:nowrap; }
         .iu-chip.active { color:#fff; border-color:transparent; }
+        .iu-info { display:inline-flex; align-items:center; gap:5px; padding:3px 10px; border-radius:999px;
+                   font-size:12px; font-weight:600; white-space:nowrap;
+                   color:var(--color-text-secondary); background:var(--color-surface-tertiary); }
         @media (max-width:640px){ .iu-grid{ grid-template-columns:1fr; } }
       `}</style>
 
@@ -91,19 +100,25 @@ export default function InfoUpdates() {
         color="cyan"
         right={
           <div className="iu-noprint" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            {/* Interno mostra o que FALTA e a referência técnica; comercial é
+                o que se mostra ao cliente. A diferença não é cosmética, por
+                isso o nome vem com ícone e não só com o realce de seleção. */}
             {isAdmin && (
-              <div style={{ display: 'flex', gap: 2, background: 'var(--color-bg-secondary,#f2f2f7)', borderRadius: 10, padding: 3 }}>
-                <button style={segBtn(mode === 'interno')} onClick={() => setMode('interno')}>Interno</button>
-                <button style={segBtn(mode === 'comercial')} onClick={() => setMode('comercial')}>Comercial</button>
+              <div style={{ display: 'flex', gap: 2, background: 'var(--color-surface-secondary)', borderRadius: 10, padding: 3 }}>
+                <button style={segBtn(mode === 'interno')} onClick={() => setMode('interno')}>🔧 Interno</button>
+                <button style={segBtn(mode === 'comercial')} onClick={() => setMode('comercial')}>🤝 Comercial</button>
               </div>
             )}
-            <button className="ios-btn ios-btn-sm" onClick={() => window.print()}>Imprimir / PDF</button>
+            <button className="ios-btn ios-btn-sm" onClick={() => window.print()}>🖨️ Imprimir / PDF</button>
           </div>
         }
       />
 
       {/* Contadores por status (clicáveis para filtrar) */}
-      <div className="iu-noprint" style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 16 }}>
+      <div className="ios-list-header iu-noprint" style={{ padding: '4px 2px 8px', display: 'flex', alignItems: 'center', gap: 7 }}>
+        <span style={{ fontSize: 15 }}>📊</span>Por situação
+      </div>
+      <div className="iu-noprint" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 18 }}>
         <button className={`iu-chip ${!stat ? 'active' : ''}`} onClick={() => setStat(null)}
           style={!stat ? { background: 'var(--color-blue)' } : undefined}>
           Todos · {counts.total}
@@ -112,16 +127,27 @@ export default function InfoUpdates() {
           <button key={k} className={`iu-chip ${stat === k ? 'active' : ''}`}
             onClick={() => setStat(stat === k ? null : k)}
             style={stat === k ? { background: STATUS[k].fg } : { color: STATUS[k].fg }}>
-            {STATUS[k].label} · {counts[k]}
+            <span>{STATUS[k].ic}</span>{STATUS[k].label} · {counts[k]}
           </button>
         ))}
       </div>
 
       {/* Busca + filtro por categoria */}
+      <div className="ios-list-header iu-noprint" style={{ padding: '4px 2px 8px', display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
+        <span style={{ fontSize: 15 }}>🔎</span>Buscar e filtrar
+        {(search || cat || stat) && (
+          <span style={{
+            display: 'inline-flex', alignItems: 'center', gap: 5,
+            padding: '2px 9px', borderRadius: 999, fontSize: 11, fontWeight: 700,
+            color: 'var(--color-orange)', background: 'rgba(255,149,0,0.14)',
+            textTransform: 'none', letterSpacing: 0,
+          }}>mostrando {filtered.length} de {counts.total}</span>
+        )}
+      </div>
       <div className="iu-noprint" style={{ marginBottom: 6 }}>
         <input
           className="ios-input"
-          placeholder="Buscar recurso..."
+          placeholder="🔍 Buscar recurso..."
           value={search}
           onChange={e => setSearch(e.target.value)}
           style={{ width: '100%', maxWidth: 420, marginBottom: 12 }}
@@ -133,7 +159,7 @@ export default function InfoUpdates() {
             <button key={c.id} className={`iu-chip ${cat === c.id ? 'active' : ''}`}
               onClick={() => setCat(cat === c.id ? null : c.id)}
               style={cat === c.id ? { background: c.color } : { color: c.color }}>
-              {c.nome}
+              <span>{c.icon}</span>{c.nome}
             </button>
           ))}
         </div>
@@ -141,8 +167,10 @@ export default function InfoUpdates() {
 
       {/* Cards agrupados por categoria */}
       {grouped.length === 0 && (
-        <div className="ios-card" style={{ padding: 40, textAlign: 'center', color: 'var(--color-text-secondary)' }}>
-          Nenhum recurso para os filtros selecionados.
+        <div className="ios-empty">
+          <div style={{ fontSize: 46, marginBottom: 10, lineHeight: 1 }}>🔍</div>
+          <div className="ios-empty-title">Nenhum recurso com estes filtros</div>
+          <div className="ios-empty-text">Limpe a busca ou escolha outra categoria.</div>
         </div>
       )}
 
@@ -150,11 +178,12 @@ export default function InfoUpdates() {
         <div key={c.id}>
           <div className="iu-cat-title">
             <span style={{
-              width: 30, height: 30, borderRadius: 15, background: c.color, color: '#fff',
-              display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700,
+              width: 34, height: 34, borderRadius: 11,
+              background: `${c.color}1F`,
+              display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 17,
             }}>{c.icon}</span>
-            <h2 style={{ fontSize: 18, fontWeight: 700, margin: 0 }}>{c.nome}</h2>
-            <span style={{ color: 'var(--color-text-secondary)', fontSize: 13 }}>({items.length})</span>
+            <h2 style={{ fontSize: 18, fontWeight: 700, margin: 0, color: c.color }}>{c.nome}</h2>
+            <span className="iu-info">{items.length}</span>
           </div>
           <div className="iu-grid">
             {items.map(f => (
@@ -165,23 +194,27 @@ export default function InfoUpdates() {
                 </div>
                 <div style={{ fontSize: 13.5, color: 'var(--color-text-secondary)', lineHeight: 1.5 }}>{f.tec}</div>
 
-                {/* Pendência: só no modo interno */}
+                {/* Pendência: só no modo interno.
+                    A cor era `#B25000` fixa — laranja escuro sobre fundo
+                    laranja claro, que no tema ESCURO some. O token segue o
+                    tema; ver a memória dos 14 tokens fantasma. */}
                 {interno && f.falta && (
                   <div style={{
-                    marginTop: 10, fontSize: 12.5, lineHeight: 1.45, color: '#B25000',
-                    background: 'rgba(255,149,0,0.10)', border: '1px solid rgba(255,149,0,0.25)',
+                    marginTop: 10, fontSize: 12.5, lineHeight: 1.45,
+                    color: 'var(--color-orange)', background: 'rgba(255,149,0,0.12)',
+                    borderLeft: '3px solid var(--color-orange)',
                     borderRadius: 8, padding: '8px 10px',
                   }}>
-                    <b>Falta p/ 100%:</b> {f.falta}
+                    <b>⚠️ Falta p/ 100%:</b> {f.falta}
                   </div>
                 )}
 
-                {/* Compatibilidade */}
+                {/* Compatibilidade em CHIPS: onde roda, e com qual aparelho. */}
                 {f.compat && (
-                  <div style={{ marginTop: 10, fontSize: 12, color: 'var(--color-text-secondary)' }}>
-                    <div><b>Plataformas:</b> {f.compat.plataformas}</div>
+                  <div style={{ marginTop: 10, display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                    <span className="iu-info">📲 {f.compat.plataformas}</span>
                     {f.compat.rastreadores && f.compat.rastreadores !== 'N/A' && f.compat.rastreadores !== 'N/A (gestão)' && (
-                      <div><b>Rastreadores:</b> {f.compat.rastreadores}</div>
+                      <span className="iu-info">📟 {f.compat.rastreadores}</span>
                     )}
                   </div>
                 )}
@@ -203,22 +236,36 @@ export default function InfoUpdates() {
         </div>
       ))}
 
-      {/* Changelog */}
-      <div style={{ marginTop: 34 }}>
-        <button className="ios-btn ios-btn-sm iu-noprint" onClick={() => setShowChangelog(v => !v)}>
-          {showChangelog ? 'Ocultar' : 'Ver'} histórico de versões (changelog)
+      {/* Changelog — um CARTÃO por versão, não blocos separados por linha
+          fina. A versão mais recente é a que se procura, e ela ganha borda
+          azul; as anteriores ficam neutras. */}
+      <div style={{ marginTop: 30 }}>
+        <div className="ios-list-header iu-noprint" style={{ padding: '4px 2px 8px', display: 'flex', alignItems: 'center', gap: 7 }}>
+          <span style={{ fontSize: 15 }}>🗓️</span>Histórico de versões
+        </div>
+        <button className="ios-btn ios-btn-secondary ios-btn-sm iu-noprint" onClick={() => setShowChangelog(v => !v)}>
+          {showChangelog ? '▲ Ocultar changelog' : '▼ Ver changelog'}
         </button>
         {showChangelog && (
-          <div className="ios-card" style={{ marginTop: 14, padding: 20 }}>
-            <h2 style={{ fontSize: 18, fontWeight: 700, marginTop: 0, marginBottom: 14 }}>Changelog</h2>
+          <div style={{ marginTop: 14 }}>
             {CHANGELOG.map((v, i) => (
-              <div key={i} style={{ paddingBottom: 14, marginBottom: 14, borderBottom: i < CHANGELOG.length - 1 ? '1px solid var(--color-separator)' : 'none' }}>
-                <div style={{ display: 'flex', gap: 10, alignItems: 'baseline', marginBottom: 6 }}>
-                  <span style={{ fontWeight: 700, color: 'var(--color-blue)' }}>{v.versao}</span>
-                  <span style={{ fontSize: 12.5, color: 'var(--color-text-secondary)' }}>{v.data}</span>
+              <div key={i} className="ios-card" style={{
+                padding: 14, paddingLeft: 16, marginBottom: 10,
+                borderLeft: `4px solid ${i === 0 ? 'var(--color-blue)' : 'var(--color-text-tertiary)'}`,
+              }}>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 8 }}>
+                  <span style={{ fontWeight: 700, fontSize: 15 }}>{v.versao}</span>
+                  <span className="iu-info">📅 {v.data}</span>
+                  {i === 0 && (
+                    <span style={{
+                      display: 'inline-flex', alignItems: 'center', gap: 5,
+                      padding: '3px 10px', borderRadius: 999, fontSize: 12, fontWeight: 600,
+                      color: 'var(--color-blue)', background: 'rgba(0,122,255,0.10)',
+                    }}>✨ mais recente</span>
+                  )}
                 </div>
                 <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13.5, lineHeight: 1.6, color: 'var(--color-text-secondary)' }}>
-                  {v.itens.map((it, j) => <li key={j}>{it}</li>)}
+                  {v.itens.map((it, j) => <li key={j} style={{ marginBottom: 3 }}>{it}</li>)}
                 </ul>
               </div>
             ))}

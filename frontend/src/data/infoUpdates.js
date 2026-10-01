@@ -9,26 +9,32 @@
 // ============================================================================
 
 // --- Status possíveis (cor, rótulo, ícone) ---
+// `ic` era `✓ ◐ ⟳ ◇` — símbolo tipográfico, que em 11px vira borrão e não se
+// distingue de ruído. Emoji tem forma e cor próprias e lê de longe, que é o
+// que um indicador de status precisa fazer.
 export const STATUS = {
-  IMPLEMENTADO:       { label: 'Implementado',       fg: '#34C759', bg: 'rgba(52,199,89,0.14)',  dot: '●', ic: '✓' },
-  PARCIAL:            { label: 'Parcial',             fg: '#FF9500', bg: 'rgba(255,149,0,0.14)',  dot: '●', ic: '◐' },
-  EM_DESENVOLVIMENTO: { label: 'Em desenvolvimento',  fg: '#007AFF', bg: 'rgba(0,122,255,0.14)',  dot: '●', ic: '⟳' },
-  PLANEJADO:          { label: 'Planejado',           fg: '#8E8E93', bg: 'rgba(142,142,147,0.16)', dot: '○', ic: '◇' },
+  IMPLEMENTADO:       { label: 'Implementado',       fg: '#34C759', bg: 'rgba(52,199,89,0.14)',  dot: '●', ic: '✅' },
+  PARCIAL:            { label: 'Parcial',             fg: '#FF9500', bg: 'rgba(255,149,0,0.14)',  dot: '●', ic: '🧩' },
+  EM_DESENVOLVIMENTO: { label: 'Em desenvolvimento',  fg: '#007AFF', bg: 'rgba(0,122,255,0.14)',  dot: '●', ic: '🔨' },
+  PLANEJADO:          { label: 'Planejado',           fg: '#8E8E93', bg: 'rgba(142,142,147,0.16)', dot: '○', ic: '📋' },
 }
 export const STATUS_ORDER = ['IMPLEMENTADO', 'PARCIAL', 'EM_DESENVOLVIMENTO', 'PLANEJADO']
 
 // --- Categorias (adaptadas ao RASTOR, que é gestão e integra com a
 //     plataforma de rastreamento; não faz recepção de GPS/vídeo/CAN) ---
+// O `icon` era a SIGLA da categoria (`CV`, `FI`, `OP`…) dentro de um círculo
+// colorido. Duas letras não são um ícone: elas se parecem entre si e quem lê
+// decora, em vez de reconhecer. As cores seguem as do menu da esquerda.
 export const CATEGORIES = [
-  { id: 'crm',         nome: 'CRM e Vendas',            icon: 'CV', color: '#34C759' },
-  { id: 'financeiro',  nome: 'Financeiro e Cobrança',   icon: 'FI', color: '#FF3B30' },
-  { id: 'operacional', nome: 'Operacional de Campo',    icon: 'OP', color: '#FF9500' },
-  { id: 'rastreamento',nome: 'Rastreamento',            icon: 'RA', color: '#007AFF' },
-  { id: 'retencao',    nome: 'Retenção e Satisfação',   icon: 'RE', color: '#FF2D55' },
-  { id: 'cadastros',   nome: 'Cadastros',               icon: 'CA', color: '#5856D6' },
-  { id: 'apps',        nome: 'Aplicativos',             icon: 'AP', color: '#30B0C7' },
-  { id: 'integracoes', nome: 'Integrações',             icon: 'IN', color: '#32ADE6' },
-  { id: 'gestao',      nome: 'Gestão e Infraestrutura', icon: 'GI', color: '#AF52DE' },
+  { id: 'crm',         nome: 'CRM e Vendas',            icon: '🤝', color: '#34C759' },
+  { id: 'financeiro',  nome: 'Financeiro e Cobrança',   icon: '💰', color: '#FF3B30' },
+  { id: 'operacional', nome: 'Operacional de Campo',    icon: '🔧', color: '#FF9500' },
+  { id: 'rastreamento',nome: 'Rastreamento',            icon: '🛰️', color: '#007AFF' },
+  { id: 'retencao',    nome: 'Retenção e Satisfação',   icon: '⭐', color: '#FF2D55' },
+  { id: 'cadastros',   nome: 'Cadastros',               icon: '🗂️', color: '#5856D6' },
+  { id: 'apps',        nome: 'Aplicativos',             icon: '📱', color: '#30B0C7' },
+  { id: 'integracoes', nome: 'Integrações',             icon: '🔌', color: '#32ADE6' },
+  { id: 'gestao',      nome: 'Gestão e Infraestrutura', icon: '⚙️', color: '#AF52DE' },
 ]
 
 // Compatibilidade padrão (a maioria das telas de gestão)
