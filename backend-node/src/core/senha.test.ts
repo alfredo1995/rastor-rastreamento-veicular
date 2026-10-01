@@ -19,9 +19,36 @@ describe('senha: o que e recusado, e por que', () => {
     expect(motivoDeSenhaFraca(BOA)).toBeNull()
   })
 
-  it('recusa abaixo do minimo, que e a regra que o seed ja aplicava', () => {
-    expect(motivoDeSenhaFraca('Abc@1234')).toContain(String(MINIMO_DE_CARACTERES))
-    expect(motivoDeSenhaFraca('a'.repeat(MINIMO_DE_CARACTERES - 1))).not.toBeNull()
+  it('o minimo de comprimento vale quando existe, e some quando e zero', () => {
+    // Ate 01/10/2026 este teste afirmava "recusa abaixo do minimo". O dono
+    // retirou a exigencia de comprimento, e o teste segue a constante em vez
+    // de ser apagado: o dia em que o minimo voltar, ele volta a cobrar
+    // sozinho. Teste que some junto com a regra deixa a volta sem rede.
+    if (MINIMO_DE_CARACTERES > 0) {
+      const curta = 'Ab1' + 'x'.repeat(Math.max(0, MINIMO_DE_CARACTERES - 4))
+      expect(curta.length).toBeLessThan(MINIMO_DE_CARACTERES)
+      expect(motivoDeSenhaFraca(curta)).toContain(String(MINIMO_DE_CARACTERES))
+      return
+    }
+
+    // Com o minimo em zero: senha curta passa, e e exatamente isso que foi
+    // pedido. `rev140926` e a senha concreta que levou a mudanca — ela estava
+    // sendo recusada na tela de Empresas.
+    expect(motivoDeSenhaFraca('rev140926')).toBeNull()
+    expect(motivoDeSenhaFraca('Abc@1234')).toBeNull()
+  })
+
+  it('sem minimo, o resto da politica continua pegando o que pegava', () => {
+    // A exigencia que caiu foi a de COMPRIMENTO, e so ela. Sem esta
+    // afirmacao, alguem poderia "simplificar" o arquivo inteiro achando que a
+    // politica foi desligada em 01/10/2026 — ela nao foi.
+    expect(motivoDeSenhaFraca('admin'), 'lista de recusa').not.toBeNull()
+    expect(motivoDeSenhaFraca('abcdef'), 'sequencia do alfabeto').not.toBeNull()
+    expect(motivoDeSenhaFraca('aaaa'), 'repeticao').not.toBeNull()
+    expect(
+      motivoDeSenhaFraca('drive123', { email: 'drive@empresa.com.br' }),
+      'senha que contem o proprio e-mail',
+    ).not.toBeNull()
   })
 
   it('NAO exige maiuscula, numero nem simbolo', () => {
@@ -120,11 +147,16 @@ describe('o teto de 72 bytes — o defeito que o maximo evita', () => {
 
 describe('campoDeSenha — o mesmo motivo chega ao Zod', () => {
   it('devolve a MENSAGEM, e nao um erro generico', () => {
-    const r = campoDeSenha().safeParse('123')
+    // `admin` esta na lista de recusa, e nao depende do minimo — que hoje e
+    // zero. Antes este caso usava '123' contando com a mensagem de
+    // comprimento; com o minimo desligado ele continuaria recusando (por
+    // sequencia) e o teste passaria afirmando outra coisa sem avisar.
+    const r = campoDeSenha().safeParse('admin')
     expect(r.success).toBe(false)
     // Quem preenche precisa saber o que corrigir: "Senha invalida" faz tentar
     // de novo no escuro.
-    expect(r.success === false && r.error.issues[0].message).toContain(String(MINIMO_DE_CARACTERES))
+    expect(r.success === false && r.error.issues[0].message)
+      .toContain('conhecida publicamente')
   })
 
   it('aceita a senha boa', () => {

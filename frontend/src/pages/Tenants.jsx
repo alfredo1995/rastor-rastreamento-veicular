@@ -29,15 +29,27 @@ const up = (v) => caixaDoPainel(v)
 /**
  * O MINIMO QUE A API EXIGE — e que a tela prometia errado.
  *
- * O campo dizia "Min. 6 caracteres" e a API recusa abaixo de 12 desde
+ * O campo dizia "Min. 6 caracteres" e a API passou a recusar abaixo de 12 em
  * 08/09/2026 (v6.8.44, `core/senha.ts`). Quem digitasse seis levava uma recusa
  * por uma regra que a tela nunca contou.
+ *
+ * **Hoje e `0`: o dono mandou tirar a exigencia de comprimento em 01/10/2026**
+ * (o porque, e o preco, estao em `core/senha.ts`). Zero significa SEM MINIMO,
+ * e por isso a tela nao pode mais prometer numero nenhum — prometer "minimo de
+ * 0 caracteres" seria pior que nao dizer nada.
  *
  * `config/minimo-da-senha.test.ts` compara este numero com
  * `MINIMO_DE_CARACTERES` do backend: o painel nao importa de la, e duas copias
  * que ninguem confronta e exatamente como esta divergiu.
  */
-const MINIMO_DA_SENHA = 12
+const MINIMO_DA_SENHA = 0
+
+/**
+ * O que o campo de senha escreve sobre comprimento — nada, quando nao ha
+ * minimo. Fica numa constante so para os dois campos (trocar senha e empresa
+ * nova) nao divergirem no dia em que o minimo voltar.
+ */
+const DICA_DE_SENHA = MINIMO_DA_SENHA > 0 ? ` (mín. ${MINIMO_DA_SENHA} caracteres)` : ''
 
 const ROTULO_DO_CAMPO = {
   empresa_nome: 'Razao Social',
@@ -1233,7 +1245,7 @@ export default function Tenants() {
                             <input
                               type="text"
                               autoComplete="new-password"
-                              placeholder={`Nova senha (mín. ${MINIMO_DA_SENHA} caracteres)`}
+                              placeholder={`Nova senha${DICA_DE_SENHA}`}
                               value={novaSenha}
                               onChange={e => setNovaSenha(e.target.value)}
                               style={{ flex: '1 1 220px', minWidth: 0 }}
@@ -1342,7 +1354,7 @@ export default function Tenants() {
                     <div className="ios-form-row">
                       <label>Senha</label>
                       <input
-                        type="password" placeholder={`Mínimo de ${MINIMO_DA_SENHA} caracteres`}
+                        type="password" placeholder={`Senha de acesso${DICA_DE_SENHA}`}
                         value={formData.admin_senha || ''}
                         onChange={e => handleField('admin_senha', e.target.value)}
                         required

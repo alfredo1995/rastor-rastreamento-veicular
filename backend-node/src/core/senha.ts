@@ -61,8 +61,32 @@ import { z } from 'zod'
 /** O que o bcrypt realmente considera. Ver o cabecalho. */
 export const MAXIMO_DE_BYTES = 72
 
-/** Ver o cabecalho: e a regra que o seed ja aplicava. */
-export const MINIMO_DE_CARACTERES = 12
+/**
+ * O comprimento minimo exigido — `0` significa SEM MINIMO.
+ *
+ * ─── Era 12; o dono mandou tirar em 01/10/2026 ────────────────────────
+ *
+ * O minimo de 12 veio do `seed-base.mjs` e alcancou a API em 08/09/2026 (o
+ * cabecalho acima conta a historia inteira, e ela continua valendo como
+ * raciocinio). Na pratica ele barrou o dono cadastrando a senha combinada com
+ * o cliente na tela de Empresas, e a decisao de 01/10/2026 foi retirar a
+ * limitacao de comprimento.
+ *
+ * **O que isso custa, dito na cara:** comprimento e a unica coisa que protege
+ * contra quebra offline de um hash vazado. Sem minimo, uma senha de seis
+ * caracteres cai em segundos num GPU moderno, e nenhuma das outras regras
+ * daqui compensa isso — elas pegam senha OBVIA, nao senha CURTA.
+ *
+ * **O que continua de pe:** a lista de recusa, a conferencia de repeticao e
+ * sequencia (que, sem minimo, ficou mais severa em senha curta: `abc` e
+ * sequencia), a conferencia contra o proprio nome e e-mail, e o teto de 72
+ * bytes do bcrypt — este ultimo nao e politica, e defeito de truncamento.
+ *
+ * Voltar a exigir comprimento e trocar este zero: nada mais precisa mudar
+ * aqui, e as guardas em `config/minimo-da-senha.test.ts` cobram a tela
+ * sozinhas.
+ */
+export const MINIMO_DE_CARACTERES = 0
 
 /**
  * Senha que nao pode existir, por mais longa que seja.
@@ -165,7 +189,10 @@ export function motivoDeSenhaFraca(senha: unknown, contexto: ContextoDaConta = {
     return 'Informe uma senha.'
   }
 
-  if (senha.length < MINIMO_DE_CARACTERES) {
+  // `MINIMO_DE_CARACTERES === 0` desliga a conferencia inteira — ver a
+  // constante. Sem o `> 0`, o `<` compararia contra zero e nunca seria
+  // verdadeiro, o que daria no mesmo por acidente e nao por decisao escrita.
+  if (MINIMO_DE_CARACTERES > 0 && senha.length < MINIMO_DE_CARACTERES) {
     return `A senha precisa de pelo menos ${MINIMO_DE_CARACTERES} caracteres. Comprimento e o que protege de verdade — uma frase que voce lembre vale mais que uma palavra com simbolos.`
   }
 

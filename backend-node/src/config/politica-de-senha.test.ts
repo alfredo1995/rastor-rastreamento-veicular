@@ -169,26 +169,48 @@ describe('politica de senha ligada em toda porta que grava', () => {
   })
 })
 
-describe('o seed e a API concordam sobre o minimo', () => {
-  it('o numero do seed e o numero de core/senha.ts', () => {
-    // Duas fontes para o mesmo numero divergem, e foi a divergencia que criou
-    // este item. O seed roda com `node` puro (sem o build do TypeScript),
-    // entao nao da para importar a constante — o que da para exigir e que os
-    // dois digam o mesmo, e que este teste quebre no dia em que um mudar.
+/**
+ * O SEED E A API DEIXARAM DE SER A MESMA PERGUNTA (01/10/2026).
+ *
+ * Esta guarda exigia que o `senha.length < 12` do `seed-base.mjs` fosse o
+ * mesmo numero de `MINIMO_DE_CARACTERES`, com um motivo correto: eram duas
+ * copias da MESMA regra, e a de baixo vencia sem ninguem perceber.
+ *
+ * Em 01/10/2026 o dono retirou a exigencia de comprimento das senhas que
+ * nascem pela TELA, e a partir dai as duas pararam de ser a mesma coisa:
+ *
+ *   - o seed confere `SEED_ADMIN_SENHA`/`SEED_SUPER_SENHA`, variaveis de
+ *     ambiente de quem levanta um servidor de producao. E uma conta que nasce
+ *     sem ninguem olhando, de uma variavel que costuma ficar escrita em
+ *     arquivo — o lugar onde um minimo ainda vale a pena;
+ *   - a API atende uma pessoa cadastrando a senha combinada com o cliente.
+ *
+ * Exigir que os dois numeros sejam iguais agora obrigaria a desligar o do
+ * seed junto — seria a guarda arrastando uma decisao que ninguem tomou.
+ *
+ * O que sobra para afirmar e que **o seed nao perdeu a conferencia dele por
+ * descuido**: se um dia ela sair, que saia por decisao, e nao junto de uma
+ * mudanca na API.
+ */
+describe('o seed guarda a propria porta', () => {
+  it('o seed continua conferindo o comprimento da senha de bootstrap', () => {
     const seed = fs.readFileSync(path.join(RAIZ, 'backend-node/prisma/seed-base.mjs'), 'utf8')
     const noSeed = seed.match(/senha\.length\s*<\s*(\d+)/)
 
-    expect(noSeed, 'o seed deixou de conferir comprimento de senha').not.toBeNull()
-
-    const regra = fs.readFileSync(path.join(SRC, 'core/senha.ts'), 'utf8')
-    const naRegra = regra.match(/MINIMO_DE_CARACTERES\s*=\s*(\d+)/)
-
-    expect(naRegra).not.toBeNull()
     expect(
-      noSeed![1],
-      `o seed exige ${noSeed![1]} e a API exige ${naRegra![1]}. O de baixo vence sem ` +
-        'ninguem perceber: quem instalar um servidor novo passa pelo seed e depois cria ' +
-        'os outros usuarios pela tela.',
-    ).toBe(naRegra![1])
+      noSeed,
+      'o seed deixou de conferir comprimento de senha. Ele cria o PRIMEIRO login ' +
+        'de um servidor de producao a partir de variavel de ambiente, sem ninguem ' +
+        'olhando — nao e a mesma porta da tela de Usuarios.',
+    ).not.toBeNull()
+    expect(Number(noSeed![1])).toBeGreaterThan(0)
+  })
+
+  it('a regra da API declara o minimo dela, mesmo quando e zero', () => {
+    // Zero e um valor legitimo desde 01/10/2026 — ver `core/senha.ts`. O que
+    // nao pode e a constante SUMIR: ela e o unico lugar por onde o minimo
+    // volta, e e o que `config/minimo-da-senha.test.ts` compara com a tela.
+    const regra = fs.readFileSync(path.join(SRC, 'core/senha.ts'), 'utf8')
+    expect(regra).toMatch(/MINIMO_DE_CARACTERES\s*=\s*\d+/)
   })
 })
