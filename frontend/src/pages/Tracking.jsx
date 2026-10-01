@@ -109,8 +109,21 @@ const IconePonto = () => <Svg><circle cx="12" cy="12" r="4" /></Svg>
  * VERMELHO para bloqueado, que e a unica das quatro situacoes que exige acao.
  */
 const IconeChave = () => <Svg><circle cx="7.5" cy="15.5" r="4.5" /><path d="M10.7 12.3 21 2" /><path d="m17 6 3 3" /></Svg>
-const IconeCadeadoFechado = () => <Svg><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></Svg>
-const IconeCadeadoAberto = () => <Svg><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 7.5-2" /></Svg>
+/* Os dois cadeados precisam ser distinguiveis a 15px, e a primeira versao nao
+ * era: os dois tinham o mesmo corpo vazado e so o fim do arco mudava — uma
+ * curva de 2px que some no tamanho em que o icone e realmente visto. O dono
+ * olhou no celular e disse, com razao, que o cadeado estava aberto nos dois.
+ *
+ * A diferenca agora e de PESO, nao de detalhe: o fechado tem o corpo cheio e o
+ * arco pousado sobre ele; o aberto e todo vazado, com o arco solto e inclinado
+ * para fora. Isso se le de relance, que e a unica leitura que um icone de 15px
+ * recebe. */
+const IconeCadeadoFechado = () => (
+  <Svg><rect x="4" y="11" width="16" height="10" rx="2" fill="currentColor" stroke="none" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></Svg>
+)
+const IconeCadeadoAberto = () => (
+  <Svg><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V6.5a4 4 0 0 1 7.8-1.3" /></Svg>
+)
 
 /**
  * Quando a posicao chegou, por extenso.
@@ -604,7 +617,7 @@ export default function Tracking() {
                 background: FUNDO_DO_EVENTO[cor] || 'var(--color-surface-tertiary)',
                 whiteSpace: 'nowrap',
               }}>
-                {Icone && <span style={{ display: 'flex', width: 14, height: 14 }} aria-hidden="true">
+                {Icone && <span style={{ display: 'flex', width: 15, height: 15 }} aria-hidden="true">
                   <Icone />
                 </span>}
                 {texto}
@@ -678,10 +691,17 @@ export default function Tracking() {
                     p.ignicao == null ? 'O aparelho não informa a ignição' : undefined,
                   )}
                   {chip(`${p.velocidade ?? 0} km/h`)}
+                  {/* TRES estados, TRES aparencias. A primeira versao desenhava
+                      o cadeado ABERTO tanto para "livre" quanto para "nao
+                      informado" — ou seja, "o motor esta destravado" e "nao
+                      sei" tinham a mesma cara, que e o defeito que esta tela
+                      existe para nao cometer. Sem dado nao ha cadeado: so o
+                      texto, e ele diz o que houve em vez de um travessao que
+                      no celular nem `title` tem para explicar. */}
                   {chip(
-                    p.bloqueio == null ? 'Bloqueio —' : (p.bloqueio ? 'Bloqueado' : 'Desbloqueado'),
+                    p.bloqueio == null ? 'Bloqueio não informado' : (p.bloqueio ? 'Bloqueado' : 'Desbloqueado'),
                     p.bloqueio ? 'var(--color-red)' : 'var(--color-text-secondary)',
-                    p.bloqueio ? IconeCadeadoFechado : IconeCadeadoAberto,
+                    p.bloqueio == null ? null : (p.bloqueio ? IconeCadeadoFechado : IconeCadeadoAberto),
                     p.bloqueio == null
                       ? 'O aparelho não sabe responder se o motor está cortado'
                       : (p.bloqueio ? 'Motor cortado' : 'Motor livre'),

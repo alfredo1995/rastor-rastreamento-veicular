@@ -34,17 +34,25 @@ import { colors, radius, spacing } from '../theme';
  * consciente: sao seis linhas de path, e um pacote compartilhado so para elas
  * custaria mais do que mante-las iguais a vista. */
 const Icone = ({ cor, children }: { cor: string; children: React.ReactNode }) => (
-  <Svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke={cor}
+  <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke={cor}
     strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">{children}</Svg>
 );
 const IconeChave = ({ cor }: { cor: string }) => (
   <Icone cor={cor}><Circle cx={7.5} cy={15.5} r={4.5} /><Path d="M10.7 12.3 21 2" /><Path d="m17 6 3 3" /></Icone>
 );
+/* A diferenca entre os dois e de PESO, e nao de detalhe: corpo CHEIO no
+ * fechado, tudo vazado no aberto. A primeira versao mudava so o fim do arco —
+ * uma curva de 2px, que some no tamanho em que o icone e visto de verdade. O
+ * dono abriu no celular e disse que o cadeado estava aberto nos dois casos, e
+ * estava certo. Mesma correcao no painel: `frontend/src/pages/Tracking.jsx`. */
 const IconeCadeadoFechado = ({ cor }: { cor: string }) => (
-  <Icone cor={cor}><Rect x={4} y={11} width={16} height={10} rx={2} /><Path d="M8 11V7a4 4 0 0 1 8 0v4" /></Icone>
+  <Icone cor={cor}>
+    <Rect x={4} y={11} width={16} height={10} rx={2} fill={cor} stroke="none" />
+    <Path d="M8 11V7a4 4 0 0 1 8 0v4" />
+  </Icone>
 );
 const IconeCadeadoAberto = ({ cor }: { cor: string }) => (
-  <Icone cor={cor}><Rect x={4} y={11} width={16} height={10} rx={2} /><Path d="M8 11V7a4 4 0 0 1 7.5-2" /></Icone>
+  <Icone cor={cor}><Rect x={4} y={11} width={16} height={10} rx={2} /><Path d="M8 11V6.5a4 4 0 0 1 7.8-1.3" /></Icone>
 );
 
 function Chip({ texto, cor, children }: { texto: string; cor?: string; children?: React.ReactNode }) {
@@ -111,14 +119,18 @@ function CartaoDoVeiculo({ p }: { p: TrackingPosition }) {
 
         <Chip texto={`${p.velocidade ?? 0} km/h`} />
 
-        {/* Tres estados, e o terceiro NAO e "livre": aparelho que nao sabe
-            responder mostra "—". Dizer "Desbloqueado" ali afirmaria que o
-            motor esta destravado a partir de silencio. */}
+        {/* TRES estados, TRES aparencias. O terceiro NAO e "livre": aparelho
+            que nao sabe responder fica SEM cadeado, porque desenhar o cadeado
+            aberto ali daria a "nao sei" a mesma cara de "o motor esta
+            destravado" — foi assim na primeira versao, e e justamente o que
+            esta tela existe para nao fazer. */}
         <Chip
-          texto={semBloqueio ? 'Bloqueio —' : (bloqueado ? 'Bloqueado' : 'Desbloqueado')}
+          texto={semBloqueio ? 'Bloqueio nao informado' : (bloqueado ? 'Bloqueado' : 'Desbloqueado')}
           cor={corBloqueio}
         >
-          {bloqueado ? <IconeCadeadoFechado cor={corBloqueio} /> : <IconeCadeadoAberto cor={corBloqueio} />}
+          {semBloqueio ? null
+            : bloqueado ? <IconeCadeadoFechado cor={corBloqueio} />
+            : <IconeCadeadoAberto cor={corBloqueio} />}
         </Chip>
       </View>
 
