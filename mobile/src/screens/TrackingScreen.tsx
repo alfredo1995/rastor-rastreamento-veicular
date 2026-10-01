@@ -48,13 +48,6 @@ const IconeChave = ({ cor }: { cor: string }) => (
  * fica no texto do chip. */
 const CadeadoFechado = () => <Text style={{ fontSize: 13 }}>{'\u{1F512}'}</Text>;
 const CadeadoAberto = () => <Text style={{ fontSize: 13 }}>{'\u{1F513}'}</Text>;
-/* Sem resposta do aparelho: cadeado APAGADO. Tem de ser cadeado (a coluna
- * inteira fala de bloqueio) mas nao o mesmo de 'Desbloqueado' — ver o bloco
- * equivalente no painel. A diferenca e de intensidade, nao de forma. */
-const SemResposta = () => (
-  <Text style={{ fontSize: 13, opacity: 0.4 }}>{'\u{1F513}'}</Text>
-);
-
 function Chip({ texto, cor, children }: { texto: string; cor?: string; children?: React.ReactNode }) {
   return (
     <View style={styles.chip}>
@@ -123,7 +116,7 @@ function CartaoDoVeiculo({ p }: { p: TrackingPosition }) {
           texto={semBloqueio ? 'Bloqueio —' : (bloqueado ? 'Bloqueado' : 'Desbloqueado')}
           cor={corBloqueio}
         >
-          {semBloqueio ? <SemResposta /> : bloqueado ? <CadeadoFechado /> : <CadeadoAberto />}
+          {bloqueado ? <CadeadoFechado /> : <CadeadoAberto />}
         </Chip>
       </View>
 
