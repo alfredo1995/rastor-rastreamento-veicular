@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useEffect } from 'react'
 import { Outlet, useLocation, Link } from 'react-router-dom'
 import Sidebar, { rotaLiberada } from './Sidebar'
 import { useAuth } from '../contexts/AuthContext'
@@ -34,6 +34,34 @@ export default function Layout() {
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [sidebarCompact, setSidebarCompact] = useState(loadCompact)
 
+  /**
+   * No CELULAR o menu nunca e "recolhido" — ele e um drawer que abre inteiro.
+   *
+   * ─── O defeito de 01/10/2026, e por que ele parecia outra coisa ───────
+   * `compact` e preferencia de DESKTOP e vive no `localStorage`, que o celular
+   * le igual. Quem recolheu o menu no computador abria o painel no telefone e
+   * via o menu SEM OS TITULOS das categorias (CRM, DISPOSITIVOS, CADASTROS) e
+   * com todas elas expandidas ao mesmo tempo: uma pilha de caixas cinzas sem
+   * cabecalho, que o dono descreveu como "tudo virou um submenu".
+   *
+   * O CSS ja tentava consertar isso em `@media (max-width: 768px)`, devolvendo
+   * `display: revert` ao titulo — mas quem decide DESENHAR o titulo e o JSX
+   * (`section.title && !compact`), e o CSS nao tem como reverter um elemento
+   * que nunca foi renderizado. Folha de estilo nao conserta decisao de
+   * componente: a largura precisa chegar ate quem decide.
+   */
+  const [ehCelular, setEhCelular] = useState(
+    () => typeof window !== 'undefined' && window.matchMedia('(max-width: 768px)').matches
+  )
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 768px)')
+    const aoMudar = (e) => setEhCelular(e.matches)
+    // Girar o aparelho muda a largura sem recarregar a pagina; sem o `change`
+    // o menu ficaria no modo da orientacao em que a pagina abriu.
+    mq.addEventListener('change', aoMudar)
+    return () => mq.removeEventListener('change', aoMudar)
+  }, [])
+
   const toggleCompact = useCallback(() => {
     setSidebarCompact(v => {
       const next = !v
@@ -48,7 +76,7 @@ export default function Layout() {
     <div className="app-layout">
       <Sidebar
         open={sidebarOpen}
-        compact={sidebarCompact}
+        compact={sidebarCompact && !ehCelular}
         onClose={() => setSidebarOpen(false)}
       />
       <main className={`app-main ${sidebarCompact ? 'sidebar-compact' : ''}`}>
