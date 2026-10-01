@@ -24,6 +24,52 @@ const JOBS = {
     icone: '🧾',
     desc: 'Cria a fatura do mês para quem tem mensalidade e ainda não recebeu.',
   },
+  // Os oito abaixo entraram em 01/10/2026. Até então o mapa cobria QUATRO dos
+  // doze jobs, e os outros apareciam com o nome técnico cru — `sync-eventos`,
+  // `ipca`, `retencao-de-dados` — e sem uma linha de explicação. Quem opera
+  // via oito caixas que não dizem o que fazem, e a mais perigosa delas
+  // (`sync-cadastros`, a única que sobrescreve cadastro) era indistinguível
+  // das outras sete.
+  'sync-eventos': {
+    label: 'Eventos do Rastreador',
+    icone: '🚨',
+    desc: 'Traz da plataforma os alarmes do aparelho — corte de energia, pânico, violação. Só lê e guarda: nada aqui age sobre o veículo.',
+  },
+  'fila-plataforma': {
+    label: 'Fila para a Plataforma',
+    icone: '📤',
+    desc: 'Insiste no que a plataforma recusou — cadastro, suspensão, reativação. Sem ele, uma recusa morria no log e ninguém tentava de novo.',
+  },
+  'sync-cadastros': {
+    label: 'Cadastros da Plataforma',
+    icone: '⬇️',
+    desc: 'ÚNICO que escreve POR CIMA do cadastro do RASTOR: traz clientes, geocercas, modelos e aparelhos da plataforma e sobrescreve. Por isso nasce desligado.',
+  },
+  'conferir-cobrancas': {
+    label: 'Conferir Cobranças',
+    icone: '🔎',
+    desc: 'Pergunta ao gateway se as cobranças em aberto foram pagas. É a rede para quando o webhook se perde — e ele se perde.',
+  },
+  'emitir-cobrancas': {
+    label: 'Emitir Cobranças',
+    icone: '💳',
+    desc: 'Gera o PIX ou o boleto das faturas recorrentes. Sem ele a fatura existe e o cliente não tem como pagar.',
+  },
+  ipca: {
+    label: 'IPCA (IBGE)',
+    icone: '📈',
+    desc: 'Baixa o índice do mês do IBGE para alimentar o reajuste anual. Só lê uma API pública.',
+  },
+  vigia: {
+    label: 'Vigia',
+    icone: '🛡️',
+    desc: 'Confere as invariantes do sistema e avisa por Telegram e e-mail quando alguma quebra.',
+  },
+  'retencao-de-dados': {
+    label: 'Descarte de Dados (LGPD)',
+    icone: '🗑️',
+    desc: 'Apaga histórico de rota, mensagens e leads que passaram do prazo do cadastro da empresa. Prazo zero = não apaga nada, e é o padrão.',
+  },
 }
 
 function quandoFoi(iso) {

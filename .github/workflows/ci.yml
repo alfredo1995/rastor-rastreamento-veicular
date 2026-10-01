@@ -213,6 +213,11 @@ jobs:
       # sempre a cor do tema CLARO. Em 01/10/2026 eram 14 delas em 30 arquivos,
       # e os indicadores saiam BRANCOS no tema escuro.
       - run: npm run conferir:tokens
+      # Job novo no agendador sem explicacao na tela de Automacoes aparece com
+      # o nome tecnico cru (`sync-eventos`, `ipca`) e sem dizer o que faz. Nada
+      # quebra: a tela cai no fallback e segue funcionando. Em 01/10/2026 eram
+      # OITO dos doze assim.
+      - run: npm run conferir:jobs
       # O painel nao tem teste automatizado; o build ao menos pega erro de
       # sintaxe, import quebrado e dependencia ausente antes do deploy.
       - run: npm run build
