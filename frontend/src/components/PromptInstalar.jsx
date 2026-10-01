@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { marcaDoDominio } from '../marca-do-dominio'
 
 /**
  * Banner de "Instalar o app" — o popup que convida a pessoa a instalar o PWA.
@@ -18,6 +19,18 @@ import { useEffect, useState } from 'react'
  *
  * Nunca aparece quando ja esta instalado (standalone), e "Agora nao" silencia
  * por duas semanas — um convite que reaparece toda hora vira incomodo.
+ *
+ * ─── A marca e a do DOMINIO, nao a do RASTOR ─────────────────────────
+ * Ate 01/10/2026 este banner dizia "Instalar o app RASTOR" com o icone do
+ * RASTOR mesmo no dominio proprio da empresa — logo abaixo de uma tela de
+ * login que ja mostrava o logo dela. O atalho instalado NASCIA certo (o
+ * manifesto ja e por dominio, ver `marca-do-dominio.js`), e so o convite
+ * entregava a marca de outro. Em white-label esse e o detalhe que denuncia
+ * tudo, e aqui ele aparecia no momento exato em que se pede confianca.
+ *
+ * Por isso o nome e o icone saem de `GET /api/marca` — a mesma resposta (e a
+ * mesma promessa compartilhada) que a aba e a tela de login ja usam, entao
+ * nao ha chamada a mais nem risco das duas discordarem.
  */
 
 const CHAVE_DISPENSA = 'rastor_instalar_dispensado_em'
@@ -44,6 +57,10 @@ export default function PromptInstalar() {
   const [evento, setEvento] = useState(null)   // beforeinstallprompt adiado
   const [visivel, setVisivel] = useState(false)
   const [modo, setModo] = useState(null)        // 'android' | 'ios'
+  const [marca, setMarca] = useState(null)
+
+  // Promessa compartilhada com a aba e a tela de login: nao custa chamada nova.
+  useEffect(() => { marcaDoDominio().then(setMarca) }, [])
 
   useEffect(() => {
     if (jaInstalado() || dispensadoRecentemente()) return
@@ -88,6 +105,15 @@ export default function PromptInstalar() {
 
   if (!visivel) return null
 
+  // Sem dominio proprio (ou com a API fora) continua sendo o RASTOR — que e
+  // exatamente o que este banner era antes.
+  const proprio = Boolean(marca?.proprio)
+  const nome = proprio && marca.nome ? marca.nome : 'RASTOR'
+  // `icone_url` e quadrado por contrato (e o mesmo do manifesto); `logo_url` e
+  // deitado, entao entra com `contain` para nao sair esticado na caixa de 44.
+  const icone = (proprio && (marca.icone_url || marca.logo_url)) || '/icon-192.png'
+  const iconeEhLogo = proprio && !marca.icone_url && Boolean(marca.logo_url)
+
   return (
     <div style={{
       position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 3000,
@@ -99,9 +125,15 @@ export default function PromptInstalar() {
         boxShadow: '0 8px 30px rgba(0,0,0,0.18)', border: '1px solid var(--color-separator)',
         padding: 14, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap',
       }}>
-        <img src="/icon-192.png" alt="" width={44} height={44} style={{ borderRadius: 10, flexShrink: 0 }} />
+        <img
+          src={icone}
+          alt=""
+          width={44}
+          height={44}
+          style={{ borderRadius: 10, flexShrink: 0, objectFit: iconeEhLogo ? 'contain' : 'cover' }}
+        />
         <div style={{ flex: 1, minWidth: 160 }}>
-          <div style={{ fontWeight: 700, fontSize: 14 }}>Instalar o app RASTOR</div>
+          <div style={{ fontWeight: 700, fontSize: 14 }}>Instalar o app {nome}</div>
           {modo === 'ios' ? (
             <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginTop: 2, lineHeight: 1.45 }}>
               Toque em <strong>Compartilhar</strong> e depois em <strong>Adicionar à Tela de Início</strong>.
