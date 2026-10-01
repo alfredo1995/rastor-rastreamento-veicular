@@ -1716,6 +1716,16 @@ model last_positions {
   longitude   Decimal   @db.Decimal(10, 7)
   velocidade  Int?      @default(0)
   ignicao     Int?      @db.TinyInt
+  /// O motor esta cortado? 1 bloqueado, 0 livre, NULL quando o aparelho nao sabe responder.
+  ///
+  /// Mesma regra de tres valores da `ignicao`, e pelo mesmo motivo: gravar 0 a
+  /// partir de silencio afirmaria "este carro esta livre" sobre um aparelho que
+  /// nunca respondeu — e quem le a tela trata isso como fato apurado.
+  ///
+  /// Vem de `attributes.blocked` (ver `bloqueioDaPosicao`). Existe aqui, e nao
+  /// so na consulta por veiculo, porque a LISTA do mapa precisa dela: perguntar
+  /// a plataforma veiculo a veiculo para desenhar 400 cartoes nao e opcao.
+  bloqueio    Int?      @db.TinyInt
   curso       Int?
   altitude    Int?
   endereco    String?   @db.VarChar(255)

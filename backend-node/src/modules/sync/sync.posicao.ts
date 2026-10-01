@@ -40,7 +40,7 @@
  */
 
 import { prisma } from '../../config/database.js'
-import { ignicaoDaPosicao } from '../../services/tracking/estado-do-aparelho.js'
+import { ignicaoDaPosicao, bloqueioDaPosicao } from '../../services/tracking/estado-do-aparelho.js'
 import { utcIso8601 } from '../../services/http-client.js'
 import { ident, placeholder, placeholderDeTempo, inserirOuAtualizar, paraTimestamp, inserirIgnorandoRepetido
 } from '../../config/dialeto.js'
@@ -64,6 +64,8 @@ interface LinhaPronta {
   velocidade: number
   /** 1 ligada, 0 desligada, null quando a plataforma nao informou. */
   ignicao: number | null
+  /** 1 bloqueado, 0 livre, null quando o aparelho nao sabe responder. */
+  bloqueio: number | null
   curso: number | null
   endereco: string | null
   dataHora: Date
@@ -111,6 +113,11 @@ function prepararLinha(p: Record<string, unknown>, veiculos: Map<string, bigint>
     // A plataforma manda no, o painel mostra km/h.
     velocidade: p.speed != null ? Math.round(Number(p.speed) * 1.852) : 0,
     ignicao: ignicaoDaPosicao(p),
+    // O mesmo tres-valores da ignicao. `bloqueioDaPosicao` devolve
+    // true/false/null e aqui vira 1/0/null, que e o que a coluna guarda —
+    // converter com `Number(x)` transformaria o null em 0 e afirmaria "livre"
+    // sobre aparelho que nao respondeu.
+    bloqueio: (() => { const b = bloqueioDaPosicao(p); return b === null ? null : (b ? 1 : 0) })(),
     curso: p.course != null ? Number(p.course) : null,
     endereco: p.address ? String(p.address).slice(0, 255) : null,
     // `deviceTime` e a hora do APARELHO, nao a da chegada. E a que responde
@@ -153,7 +160,7 @@ async function gravarBloco(tenantId: bigint, linhas: LinhaPronta[]): Promise<voi
 
   const COLUNAS = [
     'tenant_id', 'vehicle_id', 'latitude', 'longitude', 'velocidade',
-    'ignicao', 'curso', 'endereco', 'data_hora', 'created_at', 'updated_at',
+    'ignicao', 'bloqueio', 'curso', 'endereco', 'data_hora', 'created_at', 'updated_at',
   ]
   // `created_at` fica de fora da atualizacao: e quando o veiculo apareceu no
   // mapa pela primeira vez, e nao muda a cada posicao nova.
@@ -169,7 +176,7 @@ async function gravarBloco(tenantId: bigint, linhas: LinhaPronta[]): Promise<voi
     tuplas.push('(' + COLUNAS.map((c, i) =>
       c.endsWith('_at') || c === 'data_hora' ? placeholderDeTempo(base + i) : placeholder(base + i)
     ).join(', ') + ')')
-    parametros.push(tenantId, l.vehicleId, l.lat, l.lng, l.velocidade, l.ignicao, l.curso, l.endereco,
+    parametros.push(tenantId, l.vehicleId, l.lat, l.lng, l.velocidade, l.ignicao, l.bloqueio, l.curso, l.endereco,
       paraTimestamp(l.dataHora), paraTimestamp(agora), paraTimestamp(agora))
   }
 

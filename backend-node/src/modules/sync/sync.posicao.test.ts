@@ -148,6 +148,41 @@ describe('gravacao', () => {
     expect((await lerPosicao(veiculoA)).ignicao).toBe(0)
   })
 
+  /**
+   * O gemeo do teste da ignicao, pelo mesmo motivo e com a mesma historia.
+   *
+   * `bloqueioDaPosicao` ja existia e ja era testada em
+   * `estado-do-aparelho.test.ts` — e nada disso prova que a coluna chega ao
+   * banco. Em 01/10/2026 o bloqueio veio para `last_positions` porque a LISTA
+   * do mapa precisa dele; se o INSERT esquecer a coluna, o cartao mostra
+   * "Bloqueio —" na frota inteira, que e indistinguivel de "nenhum aparelho
+   * sabe responder". Erro silencioso de novo, no mesmo lugar.
+   */
+  it('grava o bloqueio do motor que veio da plataforma', async () => {
+    await gravarPosicoes([
+      posicao(900001, { attributes: { blocked: true } }),
+      posicao(900002, { attributes: { blocked: false } }),
+    ], tenantId)
+
+    expect((await lerPosicao(veiculoA)).bloqueio).toBe(1)
+    expect((await lerPosicao(veiculoB)).bloqueio).toBe(0)
+  })
+
+  it('grava NULO para o aparelho que nao sabe responder sobre bloqueio', async () => {
+    // NAO e "livre": o cartao precisa poder dizer "o aparelho nao informa",
+    // e zero ali afirmaria que o motor esta destravado a partir de silencio.
+    await gravarPosicoes([posicao(900001, { attributes: { ignition: true } })], tenantId)
+    expect((await lerPosicao(veiculoA)).bloqueio).toBeNull()
+  })
+
+  it('o bloqueio acompanha a posicao nova ao regravar', async () => {
+    await gravarPosicoes([posicao(900001, { attributes: { blocked: true } })], tenantId)
+    expect((await lerPosicao(veiculoA)).bloqueio).toBe(1)
+
+    await gravarPosicoes([posicao(900001, { attributes: { blocked: false } })], tenantId)
+    expect((await lerPosicao(veiculoA)).bloqueio).toBe(0)
+  })
+
   it('conta, sem gravar, a posicao de aparelho que nao existe aqui', async () => {
     const r = await gravarPosicoes([posicao(900001), posicao(777777)], tenantId)
 

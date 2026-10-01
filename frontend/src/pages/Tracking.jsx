@@ -96,6 +96,40 @@ const IconeCerca = () => <Svg><path d="M21 10c0 6-9 12-9 12s-9-6-9-12a9 9 0 0 1 
 const IconeSinal = () => <Svg><path d="M5 12.55a11 11 0 0 1 14 0" /><path d="M8.5 16.03a6 6 0 0 1 7 0" /><line x1="12" y1="20" x2="12.01" y2="20" /></Svg>
 const IconePonto = () => <Svg><circle cx="12" cy="12" r="4" /></Svg>
 
+/* ── Chave e cadeado: os dois estados que o cartao do veiculo responde ──
+ *
+ * Pedido do dono em 01/10/2026, depois de olhar um cartao com os chips
+ * "Desligada" e "Desligado" lado a lado e perguntar: "o que esta desligado?".
+ * A pergunta estava certa — os dois falavam da MESMA ignicao (o segundo era o
+ * estado derivado dela) e nenhum dizia se o motor esta cortado.
+ *
+ * Desenho antes de palavra, porque sao duas perguntas diferentes que a palavra
+ * sozinha nao separa: chave = o motor esta ligado, cadeado = o motor pode
+ * ligar. A cor fecha a leitura de relance — azul/cinza para a ignicao,
+ * VERMELHO para bloqueado, que e a unica das quatro situacoes que exige acao.
+ */
+const IconeChave = () => <Svg><circle cx="7.5" cy="15.5" r="4.5" /><path d="M10.7 12.3 21 2" /><path d="m17 6 3 3" /></Svg>
+const IconeCadeadoFechado = () => <Svg><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></Svg>
+const IconeCadeadoAberto = () => <Svg><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 7.5-2" /></Svg>
+
+/**
+ * Quando a posicao chegou, por extenso.
+ *
+ * O cartao ja dizia "ha 3 min", e isso responde "esta fresco?" — nao responde
+ * "de quando e". Sao perguntas diferentes: a primeira serve para confiar no
+ * dado agora, a segunda para conferir contra o que o cliente conta ao
+ * telefone ("ele passou aqui as 14h30"). Pedido do dono em 01/10/2026.
+ */
+function quandoPorExtenso(iso) {
+  if (!iso) return null
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return null
+  return d.toLocaleString('pt-BR', {
+    day: '2-digit', month: '2-digit', year: 'numeric',
+    hour: '2-digit', minute: '2-digit',
+  })
+}
+
 /**
  * Traduz o `tipo` cru num par (cor semântica, ícone). A cor é o que faz a lista
  * "sentir": vermelho = perigo (alarme), verde = ligou, laranja = atenção
@@ -560,13 +594,21 @@ export default function Tracking() {
             const lng = Number(p.longitude)
             const temCoords = Number.isFinite(lat) && Number.isFinite(lng) && !(lat === 0 && lng === 0)
             const min = p.data_hora ? minutosDesde(new Date(p.data_hora).toISOString(), agora) : null
-            const chip = (texto, cor) => (
-              <span style={{
+            // `Icone` e opcional: os chips de ignicao e bloqueio levam desenho,
+            // o de velocidade nao precisa (a unidade ja o identifica).
+            const chip = (texto, cor, Icone, titulo) => (
+              <span title={titulo} style={{
+                display: 'inline-flex', alignItems: 'center', gap: 5,
                 fontSize: 12, fontWeight: 600, padding: '3px 9px', borderRadius: 'var(--radius-full)',
                 color: cor || 'var(--color-text-secondary)',
                 background: FUNDO_DO_EVENTO[cor] || 'var(--color-surface-tertiary)',
                 whiteSpace: 'nowrap',
-              }}>{texto}</span>
+              }}>
+                {Icone && <span style={{ display: 'flex', width: 14, height: 14 }} aria-hidden="true">
+                  <Icone />
+                </span>}
+                {texto}
+              </span>
             )
             return (
               <div
@@ -622,11 +664,38 @@ export default function Tracking() {
                 </div>
 
                 {/* Linha 4: chips de estado */}
+                {/* Linha 4: chips de estado — IGNIÇÃO e BLOQUEIO, cada um com o
+                    seu desenho. O chip de "estado" que havia aqui saiu: ele era
+                    derivado da ignição e repetia a mesma informação com outra
+                    palavra ("Desligada" + "Desligado"), que foi o que levou o
+                    dono a perguntar qual das duas era qual. A cor do estado
+                    continua na borda esquerda do cartão. */}
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                  {chip(p.ignicao == null ? 'Ignição —' : (p.ignicao ? 'Ligada' : 'Desligada'), p.ignicao ? 'var(--color-green)' : 'var(--color-text-secondary)')}
+                  {chip(
+                    p.ignicao == null ? 'Ignição —' : (p.ignicao ? 'Ignição ligada' : 'Ignição desligada'),
+                    p.ignicao ? 'var(--color-blue)' : 'var(--color-text-secondary)',
+                    IconeChave,
+                    p.ignicao == null ? 'O aparelho não informa a ignição' : undefined,
+                  )}
                   {chip(`${p.velocidade ?? 0} km/h`)}
-                  {chip(estado.txt, estado.cor)}
+                  {chip(
+                    p.bloqueio == null ? 'Bloqueio —' : (p.bloqueio ? 'Bloqueado' : 'Desbloqueado'),
+                    p.bloqueio ? 'var(--color-red)' : 'var(--color-text-secondary)',
+                    p.bloqueio ? IconeCadeadoFechado : IconeCadeadoAberto,
+                    p.bloqueio == null
+                      ? 'O aparelho não sabe responder se o motor está cortado'
+                      : (p.bloqueio ? 'Motor cortado' : 'Motor livre'),
+                  )}
                 </div>
+
+                {/* Quando a posição chegou. O "há 3 min" lá em cima diz se o
+                    dado está fresco; esta linha diz DE QUANDO ele é — é o que
+                    se confere contra o que o cliente conta por telefone. */}
+                {quandoPorExtenso(p.data_hora) && (
+                  <div style={{ fontSize: 12, color: 'var(--color-text-tertiary)' }}>
+                    Última posição: {quandoPorExtenso(p.data_hora)}
+                  </div>
+                )}
 
                 {/* Linha 5: ações. `stopPropagation` para o clique no botão não
                     marcar o veículo para o mapa. */}
@@ -667,7 +736,6 @@ export default function Tracking() {
                 const temCoords = Number.isFinite(lat) && Number.isFinite(lng) && !(lat === 0 && lng === 0)
                 const ign = detalhe.ignicao
                 const vel = detalhe.velocidade
-                const estado = estadoDoVeiculo(ign, vel)
                 const min = detalhe.data_hora ? minutosDesde(new Date(detalhe.data_hora).toISOString(), agora) : null
                 const tile = (rotulo, valor, cor) => (
                   <div style={{ flex: 1, background: 'var(--color-surface-secondary)', borderRadius: 'var(--radius-md)', padding: '10px 12px', textAlign: 'center', minWidth: 0 }}>
@@ -701,11 +769,16 @@ export default function Tracking() {
                         </div>
                       )}
 
-                      {/* Chips de status: cor faz o estado saltar. */}
+                      {/* Chips de status: cor faz o estado saltar. O terceiro
+                          era "Estado", derivado da ignição — dizia "Desligado"
+                          ao lado de "Desligada" e não acrescentava nada. Deu
+                          lugar ao BLOQUEIO, que é a outra pergunta de quem olha
+                          a frota e que a tela não respondia em lugar nenhum. */}
                       <div style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
-                        {tile('Ignição', ign == null ? '—' : (ign ? 'Ligada' : 'Desligada'), ign ? 'var(--color-green)' : 'var(--color-text-secondary)')}
+                        {tile('Ignição', ign == null ? '—' : (ign ? 'Ligada' : 'Desligada'), ign ? 'var(--color-blue)' : 'var(--color-text-secondary)')}
                         {tile('Velocidade', `${vel ?? 0} km/h`)}
-                        {tile('Estado', estado.txt, estado.cor)}
+                        {tile('Bloqueio', detalhe.bloqueio == null ? '—' : (detalhe.bloqueio ? 'Bloqueado' : 'Livre'),
+                          detalhe.bloqueio ? 'var(--color-red)' : 'var(--color-text-secondary)')}
                       </div>
 
                       {/* Endereço em destaque; coordenadas viram apoio, não o
