@@ -25,8 +25,18 @@
 --
 -- ─── Cuidados ─────────────────────────────────────────────────────────────
 -- * So mexe em tenant_id = 63. NAO toca em nenhum outro tenant.
--- * `created_at` e relativo a now() (sempre no passado), entao "agora",
---   "ha N min", "ontem" e a data sempre caem certo, em qualquer dia.
+-- * O TEXTO dos avisos vai ACENTUADO, ao contrario dos comentarios deste
+--   arquivo: ele aparece na tela e num print, e 'Instalacao confirmada para
+--   amanha' num cartao do painel le-se como descuido, nao como fixture.
+-- * `created_at` e relativo a (now() AT TIME ZONE 'UTC'), sempre no passado,
+--   entao "agora", "ha N min", "ontem" e a data sempre caem certo.
+--
+--   O `AT TIME ZONE 'UTC'` NAO e enfeite, e a primeira versao deste arquivo
+--   errou: a coluna e `timestamp without time zone` e o Prisma grava UTC nela,
+--   mas o Postgres do container roda com TimeZone=America/Sao_Paulo — `now()`
+--   cru gravava a hora LOCAL, tres horas atras do que o painel entende. O
+--   efeito na tela foi imediato e visivel: um aviso de QUATRO MINUTOS atras
+--   apareceu como "ha 3 h". Ver memory/tres-relogios-vps-app-banco.
 -- * A leva e identificada pelo campo `destinatario` = 'fixture@teste63.local'
 --   nas de sistema e por telefone/e-mail da fixture nas outras. NAO use esses
 --   enderecos para dado de verdade.
@@ -68,39 +78,39 @@ INSERT INTO notifications (tenant_id, client_id, tipo, canal, assunto, mensagem,
   -- apareciam com o mesmo crachá cinza.
   (63, NULL, 'whatsapp', 'whatsapp',
    'Contrato pronto para assinar',
-   'Ola! Seu contrato de monitoramento esta pronto. Toque no link para assinar pelo celular — leva menos de um minuto.',
-   '5585999990001', 'pendente', now() - interval '4 minutes', now() - interval '4 minutes'),
+   'Olá! Seu contrato de monitoramento está pronto. Toque no link para assinar pelo celular — leva menos de um minuto.',
+   '5585999990001', 'pendente', (now() AT TIME ZONE 'UTC') - interval '4 minutes', (now() AT TIME ZONE 'UTC') - interval '4 minutes'),
 
   -- E-mail enviado hoje.
   (63, NULL, 'email', 'email',
-   'Fatura de outubro disponivel',
-   'A fatura de outubro foi emitida e vence no dia 10. O PIX e o boleto estao no portal do cliente.',
-   'contato@teste63.local', 'enviado', now() - interval '2 hours', now() - interval '2 hours'),
+   'Fatura de outubro disponível',
+   'A fatura de outubro foi emitida e vence no dia 10. O PIX e o boleto estão no portal do cliente.',
+   'contato@teste63.local', 'enviado', (now() AT TIME ZONE 'UTC') - interval '2 hours', (now() AT TIME ZONE 'UTC') - interval '2 hours'),
 
   -- SMS lido: prova o cartao "apagado", sem a borda grossa nem o ponto azul.
   (63, NULL, 'sms', 'sms',
-   'Instalacao confirmada para amanha',
-   'Sua instalacao esta confirmada para amanha entre 9h e 11h. O tecnico liga antes de sair.',
-   '5585999990002', 'lido', now() - interval '7 hours', now() - interval '6 hours'),
+   'Instalação confirmada para amanhã',
+   'Sua instalação está confirmada para amanhã entre 9h e 11h. O técnico liga antes de sair.',
+   '5585999990002', 'lido', (now() AT TIME ZONE 'UTC') - interval '7 hours', (now() AT TIME ZONE 'UTC') - interval '6 hours'),
 
   -- Sistema, enviado, de ontem: exercita o "ontem" do calculo de data.
   (63, NULL, 'sistema', 'sistema',
-   'Rastreador sem comunicar ha 24h',
-   'O rastreador da placa ABC1D23 nao envia posicao desde ontem as 14h. Verificar alimentacao e antena.',
-   'fixture@teste63.local', 'enviado', now() - interval '1 day 3 hours', now() - interval '1 day 3 hours'),
+   'Rastreador sem comunicar há 24h',
+   'O rastreador da placa ABC1D23 não envia posição desde ontem às 14h. Verificar alimentação e antena.',
+   'fixture@teste63.local', 'enviado', (now() AT TIME ZONE 'UTC') - interval '1 day 3 hours', (now() AT TIME ZONE 'UTC') - interval '1 day 3 hours'),
 
   -- Sistema, pendente, de alguns dias atras: exercita "ha N dias" e mostra que
   -- aviso antigo pode continuar pendente (é o que o filtro "Nao lidas" acha).
   (63, NULL, 'sistema', 'sistema',
    'Chip com franquia quase estourada',
-   'O chip 8955170000000012345 consumiu 92% do pacote de dados do mes. Trocar de pacote ou aguardar a virada.',
-   'fixture@teste63.local', 'pendente', now() - interval '5 days', now() - interval '5 days'),
+   'O chip 8955170000000012345 consumiu 92% do pacote de dados do mês. Trocar de pacote ou aguardar a virada.',
+   'fixture@teste63.local', 'pendente', (now() AT TIME ZONE 'UTC') - interval '5 days', (now() AT TIME ZONE 'UTC') - interval '5 days'),
 
   -- WhatsApp lido, mais antigo: da corpo ao historico quando o filtro e "Todas".
   (63, NULL, 'whatsapp', 'whatsapp',
-   'Pesquisa de satisfacao',
-   'Como foi o atendimento na sua instalacao? Responda de 0 a 10 — leva dez segundos e nos ajuda muito.',
-   '5585999990001', 'lido', now() - interval '12 days', now() - interval '11 days');
+   'Pesquisa de satisfação',
+   'Como foi o atendimento na sua instalação? Responda de 0 a 10 — leva dez segundos e nos ajuda muito.',
+   '5585999990001', 'lido', (now() AT TIME ZONE 'UTC') - interval '12 days', (now() AT TIME ZONE 'UTC') - interval '11 days');
 
 COMMIT;
 
