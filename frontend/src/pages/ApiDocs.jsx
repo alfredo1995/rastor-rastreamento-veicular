@@ -530,7 +530,7 @@ export default function ApiDocs() {
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                     <div>
                       <div style={{
-                        display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6,
+                        display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', alignItems: 'center', marginBottom: 6,
                       }}>
                         <span style={{ fontSize: 12, fontWeight: 600, textTransform: 'uppercase', color: 'var(--color-text-tertiary)' }}>Request</span>
                         <button
@@ -549,7 +549,7 @@ export default function ApiDocs() {
                     </div>
                     <div>
                       <div style={{
-                        display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6,
+                        display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', alignItems: 'center', marginBottom: 6,
                       }}>
                         <span style={{ fontSize: 12, fontWeight: 600, textTransform: 'uppercase', color: 'var(--color-text-tertiary)' }}>Response</span>
                         <button

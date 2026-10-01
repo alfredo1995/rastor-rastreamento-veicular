@@ -265,7 +265,7 @@ export default function Sms() {
 
           {/* Historico local */}
           <div style={{ ...card, padding: 0, overflow: 'hidden' }}>
-            <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--color-separator)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+            <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--color-separator)', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', alignItems: 'center', gap: 12 }}>
               <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.5 }}>
                 Histórico ({historico.length})
               </span>
@@ -276,7 +276,7 @@ export default function Sms() {
 
             {noGateway && (
               <div style={{ padding: '12px 18px', borderBottom: '1px solid var(--color-separator)', background: 'var(--color-bg-secondary, #f5f5f7)' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: noGateway.length ? 8 : 0 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', alignItems: 'center', gap: 12, marginBottom: noGateway.length ? 8 : 0 }}>
                   <strong style={{ fontSize: 13 }}>
                     {noGateway.length} registro(s) no gateway
                     {noGateway.length !== historico.length && (

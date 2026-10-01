@@ -333,7 +333,7 @@ export default function Migration() {
       {/* STEP 3: Leitura das tabelas */}
       {step === 3 && (
         <div className="ios-card" style={{ padding: 24 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', alignItems: 'center', marginBottom: 16 }}>
             <h2 style={{ fontSize: 18, margin: 0 }}>Dados de {selectedPlatform?.nome}</h2>
             <button className="ios-btn ios-btn-primary" onClick={readTables} disabled={reading}>
               {reading ? 'Lendo...' : sourceTables.length ? 'Reler Dados' : 'Fazer Leitura'}
@@ -473,7 +473,7 @@ export default function Migration() {
           </div>
 
           <div className="ios-card" style={{ padding: 24 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', alignItems: 'center' }}>
               <button className="ios-btn ios-btn-plain" onClick={() => setStep(3)}>Voltar</button>
               <button className="ios-btn ios-btn-primary" onClick={executeMigration}
                 disabled={migrating || selectedTables.length === 0}>

@@ -750,7 +750,7 @@ export default function Contracts() {
     return (
       <div>
         {/* Header */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', marginBottom: 16 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <button className="ios-btn ios-btn-secondary" onClick={() => setView('list')}>Voltar</button>
             <h1 className="app-page-title" style={{ marginBottom: 0 }}>{editing ? 'Editar Modelo' : 'Novo Modelo'}</h1>
@@ -800,7 +800,7 @@ export default function Contracts() {
             {/* Toolbar do editor */}
             <div style={{
               ...cardStyle, marginBottom: 0, borderBottomLeftRadius: 0, borderBottomRightRadius: 0,
-              display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 16px',
+              display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', padding: '8px 16px',
               borderBottom: 'none',
             }}>
               <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
@@ -920,7 +920,7 @@ export default function Contracts() {
     const preview = renderPreview(selectedTemplate.conteudo || '')
     return (
       <div>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', marginBottom: 20 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <button className="ios-btn ios-btn-secondary" onClick={() => setView('list')}>Voltar</button>
             <h1 className="app-page-title" style={{ marginBottom: 0 }}>Visualizar</h1>
@@ -968,7 +968,7 @@ export default function Contracts() {
 
     return (
       <div>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', marginBottom: 20 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <button className="ios-btn ios-btn-secondary" onClick={() => setView('list')}>Voltar</button>
             <h1 className="app-page-title" style={{ marginBottom: 0 }}>Analisar: {selectedTemplate.nome}</h1>
@@ -1049,7 +1049,7 @@ export default function Contracts() {
     const items = generateChecklist(selectedTemplate.conteudo || '')
     return (
       <div>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', marginBottom: 20 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <button className="ios-btn ios-btn-secondary" onClick={() => setView('list')}>Voltar</button>
             <h1 className="app-page-title" style={{ marginBottom: 0 }}>Checklist</h1>

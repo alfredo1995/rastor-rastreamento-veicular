@@ -411,8 +411,12 @@ export default function Dunning() {
 
       {/* Tabela de passos */}
       <div style={{ ...card, padding: 0 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 18px', borderBottom: '1px solid var(--color-separator)' }}>
-          <div style={sectionTitle}>{activeRule?.nome ?? 'Sem régua'} · Passos da sequência</div>
+        {/* `flexWrap`: sem ele o "+ Passo" saía pela DIREITA da tela no
+            celular enquanto o título quebrava em quatro linhas à esquerda —
+            o mesmo defeito do cabeçalho de Modelos de Contrato, mas aqui
+            dentro do cartão, onde a regra do `.app-page-title` não alcança. */}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '14px 18px', borderBottom: '1px solid var(--color-separator)' }}>
+          <div style={{ ...sectionTitle, marginBottom: 0 }}>{activeRule?.nome ?? 'Sem régua'} · Passos da sequência</div>
           {activeRule && (
             <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
               <button

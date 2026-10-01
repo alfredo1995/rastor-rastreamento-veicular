@@ -282,7 +282,7 @@ export default function Agenda() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             {Object.entries(itemsByInstaller).map(([nome, group]) => (
               <div key={nome} style={card}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, paddingBottom: 12, borderBottom: '1px solid var(--color-separator)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', alignItems: 'center', marginBottom: 12, paddingBottom: 12, borderBottom: '1px solid var(--color-separator)' }}>
                   <div>
                     <div style={{ fontSize: 14, fontWeight: 700 }}>{nome}</div>
                     <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>

@@ -507,7 +507,7 @@ export default function Tracking() {
         <div style={{
           padding: '10px 14px', marginBottom: 12, borderRadius: 8,
           background: 'rgba(0,122,255,0.08)', fontSize: 14, color: 'var(--color-blue)',
-          display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+          display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', alignItems: 'center',
         }}>
           <span>{selected.length} dispositivo{selected.length > 1 ? 's' : ''} selecionado{selected.length > 1 ? 's' : ''} (máximo {MAX_MAP_DEVICES})</span>
           <button

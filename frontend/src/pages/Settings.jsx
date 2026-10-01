@@ -199,7 +199,7 @@ function DashboardWidgetsAdmin() {
 
               {hasKpis && isOpen && (
                 <div className="dashboard-widget-kpis">
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 }}>
                     <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5, color: 'var(--color-text-tertiary)' }}>
                       Indicadores
                     </span>

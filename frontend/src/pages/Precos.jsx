@@ -169,7 +169,7 @@ export default function Precos() {
 
       {consumo && (
         <div className="ios-card" style={{ padding: 16, margin: '16px 0' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 10 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', alignItems: 'center', gap: 12, marginBottom: 10 }}>
             <strong>Consumo · {consumo.periodo}</strong>
             <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={() => setConsumo(null)}>Fechar</button>
           </div>

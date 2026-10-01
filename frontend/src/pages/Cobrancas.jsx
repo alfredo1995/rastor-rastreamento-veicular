@@ -485,7 +485,7 @@ function Detalhe({ dados, onFechar, avisar }) {
   return (
     <Sobreposicao onFechar={onFechar}>
       <div className="ios-card" style={{ padding: 20 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 14 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', alignItems: 'baseline', marginBottom: 14 }}>
           <div style={{ fontSize: 17, fontWeight: 700 }}>Fatura #{dados.invoice_id ?? dados.id}</div>
           <button className="ios-btn ios-btn-plain" onClick={onFechar}>Fechar</button>
         </div>

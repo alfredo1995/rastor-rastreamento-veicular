@@ -722,7 +722,7 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
           )}
         />
       ) : (
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', marginBottom: 20 }}>
           <h1 className="app-page-title" style={{ marginBottom: 0 }}>{title}</h1>
           {!readOnly && (
             <button className="ios-btn ios-btn-primary" onClick={openCreate}>
@@ -790,7 +790,7 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
           ninguem notar que nao eram chamadas. */}
       {acaoErro && (
         <div className="ios-card" style={{ marginBottom: 16, borderColor: 'var(--color-red)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center', padding: 4 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, alignItems: 'center', padding: 4 }}>
             <span style={{ color: 'var(--color-red)', fontWeight: 600 }}>{acaoErro}</span>
             <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={() => setAcaoErro('')}>Fechar</button>
           </div>
@@ -799,7 +799,7 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
 
       {acaoAviso && (
         <div className="ios-card" style={{ marginBottom: 16, borderColor: 'var(--color-blue)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center', padding: 4 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, alignItems: 'center', padding: 4 }}>
             <span style={{ fontWeight: 600 }}>{acaoAviso}</span>
             <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={() => setAcaoAviso('')}>Fechar</button>
           </div>

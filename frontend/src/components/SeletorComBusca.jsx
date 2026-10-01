@@ -81,7 +81,7 @@ export default function SeletorComBusca({
         <div
           className="ios-input"
           style={{
-            display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+            display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap',
             gap: 8, cursor: desabilitado ? 'not-allowed' : 'pointer',
             opacity: desabilitado ? 0.5 : 1,
           }}

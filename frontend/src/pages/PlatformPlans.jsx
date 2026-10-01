@@ -177,7 +177,7 @@ export default function PlatformPlans() {
 
   return (
     <div>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', marginBottom: 20 }}>
         <h1 className="app-page-title" style={{ marginBottom: 0 }}>Planos da Plataforma</h1>
         <button className="ios-btn ios-btn-primary" onClick={openCreate}>
           + Novo Plano

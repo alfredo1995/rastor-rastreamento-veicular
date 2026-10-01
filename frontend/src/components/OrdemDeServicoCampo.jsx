@@ -109,7 +109,7 @@ function Itens({ id, aoMudar, avisar }) {
 
       {itens.map((i) => (
         <div key={i.id} style={{
-          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap',
           gap: 12, padding: '8px 0', borderBottom: '1px solid var(--color-separator)',
         }}>
           <span style={{ fontSize: 14, flex: 1 }}>
@@ -304,7 +304,7 @@ function Checklist({ id, aoMudar, avisar }) {
                 }}>{cabecalho}</div>
               )}
               <div style={{
-                display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap',
                 gap: 12, padding: '7px 0',
                 borderBottom: '1px solid var(--color-separator)',
               }}>

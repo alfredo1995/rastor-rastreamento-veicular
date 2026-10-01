@@ -145,7 +145,7 @@ export default function Invoices() {
     <>
       {vencidas && (
         <div className="ios-card" style={{ marginBottom: 16 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', alignItems: 'center', marginBottom: 10 }}>
             <strong>
               {vencidas.length === 0
                 ? 'Nenhuma fatura vencida'
