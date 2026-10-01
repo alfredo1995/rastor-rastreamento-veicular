@@ -9,6 +9,28 @@ Atualizado em: 01/10/2026
 
 ## O que mudou em 01/10 (producao `d7e9dcb`)
 
+- **Duas abas, uma sessao so** — o defeito mais grave do dia, e ele chegou
+  disfarcado: o dono mandou print da tela com a logo e o nome da DRIVE (cliente
+  real) listando os nove clientes ficticios da empresa de teste, e a
+  Sincronizacao dizendo "Modo Manual" numa empresa que opera em API e recebeu
+  posicao naquela mesma hora. **Nao houve vazamento entre empresas** — medido no
+  banco, a 65 tem 2 clientes, os dois reais. O `localStorage` e um so por
+  dominio, e o usuario desenhado na tela fica na memoria do React, por aba:
+  entrar com outra conta na segunda aba fazia a primeira mostrar a marca de uma
+  empresa com os dados de outra. Conserto em `services/api.js` (`donoDaAba`) e
+  no listener de `storage` do `AuthContext`. A primeira versao do conserto
+  entrava em LACO entre abas da mesma conta (recarga a cada escrita) — corrigido
+  antes de qualquer usuario ver, em `b948d8b`.
+- **Empresa nova nasce em modo API** (decisao do dono): catalogo, service e os
+  dois schemas Prisma, mais o delta do DEFAULT. O critico
+  `sincronizacao_atrasada` passou a exigir `api_url` preenchida, e o aviso novo
+  `empresa_em_api_sem_plataforma` nomeia o cadastro pela metade — senao toda
+  empresa recem-criada acenderia um critico com diagnostico errado.
+- **A SEXTA grafia de letra-como-icone**: o "M" de 48px da Sincronizacao, que
+  nao usa `ios-empty-icon` e por isso sobreviveu a tres rodadas. A vistoria le
+  `fontSize` inline agora, e deixou de ler COMENTARIO — ela acusava a Sidebar
+  pela frase que conta a historia do proprio conserto.
+
 - **A empresa 66 virou a base de vistoria tela-por-tela**, com um login proprio
   (`vistoria.geral@rastor.com.br`, admin — senha no cofre). Treze telas dela
   abriam VAZIAS; agora sao 31 das 33 com dado. As cinco do estoque tecnico eram
