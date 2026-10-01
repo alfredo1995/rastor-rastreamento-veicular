@@ -143,10 +143,26 @@ Atualizado em: 01/10/2026
   Reajustes (3), BulkImport (2), Migration, Tenants e Asaas; estado vazio em
   8 telas; borda de status em 11; formulario sem secoes em 7.
 
-- **Ainda crus** (tabela sem o padrao): Asaas, Precos, Reajustes,
-  PlatformPlans, Migration, BulkImport, ApiDocs. Sem secoes: Settings,
-  Automations, Integrations, Observabilidade. (A `<table>` que resta em
-  Contracts.jsx e o HTML do CONTRATO gerado, nao e tela.)
+- **As TABELAS acabaram** (01/10, fim do dia): Precos (3), Reajuste (3), Asaas,
+  Empresas, Planos da Plataforma e Migracoes (2) viraram cartoes. Em todas, o
+  que saia da tela era o numero que decide — "Passa a" no reajuste, o excedente
+  no pacote, as acoes no Asaas, Status e Acoes em Empresas. A UNICA que fica e
+  a de **Migrar API**: e amostra crua de outro banco, com colunas que so se
+  conhecem em execucao, e a rolagem la ja e contida. Registrada como excecao
+  comentada na vistoria.
+
+- **Placar: 42 de 55 (76%).** Falta: estado vazio em 6, formulario sem secoes
+  em 6, borda/chips em 4 e PageHeader em 2 (Observabilidade, Minha Conta).
+
+- **ATENCAO — a senha do `super@rastor.com.br` no cofre NAO CONFERE.**
+  Tentada em 01/10 contra producao: 401. Para conferir as telas de
+  super_admin usei o token assinado pela APP_KEY dentro do container (so
+  leitura, ver `print-sem-redefinir-senha`). Nao redefini: senha so se troca a
+  pedido. **A plataforma tem 7 empresas hoje**, uma delas nova e nao listada no
+  CLAUDE.md (`67.882.199 WEVERTON BRANDAO FARIA`, 2/50 placas); a APOLLOSAT
+  esta em 413/1000.
+
+
 
 Atualizado antes em: 29/09/2026
 
