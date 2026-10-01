@@ -16,7 +16,6 @@ import { useState, useEffect, useCallback } from 'react'
 import api from '../services/api'
 import PageHeader from '../components/PageHeader'
 import PageSizeSelect, { lerPorPaginaSalvo, salvarPorPagina } from '../components/PageSizeSelect'
-import TableScroller from '../components/TableScroller'
 import { baixarCsv } from '../utils/planilha'
 import { nomeDaAcao, nomeDoModulo, nomeDoPerfil } from '../utils/termosDaAuditoria'
 
@@ -53,6 +52,47 @@ function quando(iso) {
 function corDoStatus(s) {
   if (s >= 400) return '#FF3B30'
   return '#34C759'
+}
+
+/** Só a hora — o dia já está no cabeçalho do grupo. */
+function hora(iso) {
+  if (!iso) return '-'
+  return new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+}
+
+/**
+ * Agrupa a página em DIAS, na ordem que ela veio (a API já devolve do mais
+ * recente para o mais antigo). Linha do tempo lê melhor que lista corrida:
+ * "o que aconteceu ontem" é a pergunta que se faz de verdade.
+ */
+function agruparPorDia(lista) {
+  const dias = new Map()
+  for (const l of lista) {
+    const dia = l.criado_em ? new Date(l.criado_em).toLocaleDateString('pt-BR') : 'sem data'
+    if (!dias.has(dia)) dias.set(dia, [])
+    dias.get(dia).push(l)
+  }
+  return [...dias.entries()]
+}
+
+const CHIP = {
+  blue:   { cor: 'var(--color-blue)',           fundo: 'rgba(0,122,255,0.10)' },
+  purple: { cor: 'var(--color-purple)',         fundo: 'rgba(175,82,222,0.12)' },
+  green:  { cor: 'var(--color-green)',          fundo: 'rgba(52,199,89,0.14)' },
+  orange: { cor: 'var(--color-orange)',         fundo: 'rgba(255,149,0,0.14)' },
+  gray:   { cor: 'var(--color-text-secondary)', fundo: 'var(--color-surface-tertiary)' },
+}
+
+/** Chip colorido por TIPO de informação (padrão do painel). */
+function Chip({ cor = 'blue', icone, children }) {
+  const c = CHIP[cor] ?? CHIP.blue
+  return (
+    <span style={{
+      display: 'inline-flex', alignItems: 'center', gap: 5,
+      padding: '3px 10px', borderRadius: 999, fontSize: 12, fontWeight: 600,
+      color: c.cor, background: c.fundo, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums',
+    }}>{icone && <span>{icone}</span>}{children}</span>
+  )
 }
 
 function Etiqueta({ texto, cor }) {
@@ -201,40 +241,77 @@ export default function Auditoria() {
         vermelho — a de login aparece sem empresa, porque antes da senha conferir o sistema não sabe de quem é.
       </div>
 
+      {/* A história de UM registro, em MODAL.
+          Antes era um painel no TOPO da página: quem clicava no "#12" de uma
+          linha lá embaixo não via resposta nenhuma e concluía que o link
+          estava morto. O modal aparece onde a pessoa está olhando. */}
       {ficha && (
-        <div style={{ ...card, marginBottom: 16 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 10 }}>
-            <strong>
-              {nomeDoModulo(ficha.entidade)} #{ficha.registro_id}
-              {carregandoFicha && <span style={{ fontWeight: 400, color: 'var(--color-text-secondary)' }}> · carregando…</span>}
-            </strong>
-            <button className="ios-btn ios-btn-secondary" onClick={() => setFicha(null)}>Fechar</button>
-          </div>
+        <div className="ios-modal-overlay" onClick={(e) => { if (e.target === e.currentTarget) setFicha(null) }}>
+          <div className="ios-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 620 }}>
+            <div className="ios-modal-header">
+              <span style={{ width: 70 }} />
+              <h2>🔎 {nomeDoModulo(ficha.entidade)} #{ficha.registro_id}</h2>
+              <button className="ios-btn ios-btn-plain" onClick={() => setFicha(null)}>Fechar</button>
+            </div>
+            <div className="ios-modal-body">
+              {carregandoFicha && (
+                <div className="ios-loading"><div className="ios-spinner" /></div>
+              )}
 
-          {ficha.erro ? (
-            <div style={{ color: '#FF3B30' }}>{ficha.erro}</div>
-          ) : (
-            <>
-              <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginBottom: 8 }}>
-                {(ficha.acoes ?? []).length} ação(ões) na trilha · {(ficha.motivos ?? []).length} motivo(s) registrado(s)
-              </div>
-              {(ficha.acoes ?? []).map((a) => (
-                <div key={`a${a.id}`} style={{ fontSize: 13, padding: '5px 0', borderTop: '1px solid var(--color-separator)' }}>
-                  <span style={{ color: 'var(--color-text-secondary)' }}>{quando(a.criado_em)}</span>
-                  {' · '}<strong>{a.usuario_nome || 'sem sessão'}</strong>
-                  {' · '}{nomeDaAcao(a.acao)}
-                  {a.campos && <span style={{ color: 'var(--color-text-secondary)' }}> ({a.campos})</span>}
-                </div>
-              ))}
-              {(ficha.motivos ?? []).map((m) => (
-                <div key={`m${m.id}`} style={{ fontSize: 13, padding: '5px 0', borderTop: '1px solid var(--color-separator)' }}>
-                  <span style={{ color: 'var(--color-text-secondary)' }}>{quando(m.criado_em ?? m.created_at)}</span>
-                  {' · motivo: '}<strong>{m.motivo_tipo || m.motivo || '—'}</strong>
-                  {m.motivo_detalhe && <span style={{ color: 'var(--color-text-secondary)' }}> — {m.motivo_detalhe}</span>}
-                </div>
-              ))}
-            </>
-          )}
+              {ficha.erro ? (
+                <div className="ios-card" style={{ padding: 14, borderLeft: '4px solid #FF3B30', color: '#FF3B30' }}>{ficha.erro}</div>
+              ) : (
+                <>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 14 }}>
+                    <Chip cor="blue" icone="📋">{(ficha.acoes ?? []).length} ação(ões)</Chip>
+                    <Chip cor="orange" icone="📝">{(ficha.motivos ?? []).length} motivo(s)</Chip>
+                  </div>
+
+                  {(ficha.acoes ?? []).length === 0 && (ficha.motivos ?? []).length === 0 && !carregandoFicha && (
+                    <div style={{ textAlign: 'center', padding: '24px 12px' }}>
+                      <div style={{ fontSize: 38, marginBottom: 8 }}>🗒️</div>
+                      <div style={{ fontSize: 14, color: 'var(--color-text-secondary)' }}>Nada registrado para este registro ainda.</div>
+                    </div>
+                  )}
+
+                  {(ficha.acoes ?? []).map((a) => (
+                    <div key={`a${a.id}`} className="ios-card" style={{
+                      padding: 12, paddingLeft: 14, marginBottom: 8,
+                      borderLeft: `4px solid ${corDoStatus(a.status_http)}`,
+                    }}>
+                      <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 6 }}>{nomeDaAcao(a.acao)}</div>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                        <Chip cor="gray" icone="🕐">{quando(a.criado_em)}</Chip>
+                        <Chip cor="blue" icone="👤">{a.usuario_nome || 'sem sessão'}</Chip>
+                      </div>
+                      {a.campos && (
+                        <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginTop: 6 }}>
+                          <span style={{ color: 'var(--color-text-tertiary)' }}>Campos enviados: </span>{a.campos}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+
+                  {(ficha.motivos ?? []).map((m) => (
+                    <div key={`m${m.id}`} className="ios-card" style={{
+                      padding: 12, paddingLeft: 14, marginBottom: 8,
+                      borderLeft: '4px solid var(--color-orange)',
+                    }}>
+                      <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 6 }}>
+                        📝 Motivo: {m.motivo_tipo || m.motivo || '—'}
+                      </div>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                        <Chip cor="gray" icone="🕐">{quando(m.criado_em ?? m.created_at)}</Chip>
+                      </div>
+                      {m.motivo_detalhe && (
+                        <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginTop: 6 }}>{m.motivo_detalhe}</div>
+                      )}
+                    </div>
+                  ))}
+                </>
+              )}
+            </div>
+          </div>
         </div>
       )}
 
@@ -278,77 +355,77 @@ export default function Auditoria() {
       </div>
 
       {loading ? (
-        <div style={{ ...card, textAlign: 'center', padding: 40 }}>
-          <div className="ios-spinner" style={{ margin: '0 auto 12px' }} />
-          <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Carregando...</div>
-        </div>
+        <div className="ios-loading"><div className="ios-spinner" /></div>
       ) : items.length === 0 ? (
-        <div style={{ ...card, textAlign: 'center', padding: 40, color: 'var(--color-text-secondary)' }}>
-          Nenhuma ação registrada com esses filtros.
+        <div className="ios-empty">
+          <div style={{ fontSize: 46, marginBottom: 10, lineHeight: 1 }}>🔎</div>
+          <div className="ios-empty-title">Nenhuma ação com esses filtros</div>
+          <div className="ios-empty-text">Limpe os filtros ou escolha outro período para ver o que foi feito no sistema.</div>
         </div>
       ) : (
-        <div style={card}>
-          <TableScroller>
-            <table className="ios-table">
-              <thead>
-                <tr>
-                  <th>Quando</th>
-                  <th>Quem</th>
-                  <th>Ação</th>
-                  <th>Onde</th>
-                  <th>Campos enviados</th>
-                  <th>Resumo</th>
-                  <th>IP</th>
-                </tr>
-              </thead>
-              <tbody>
-                {items.map((l) => (
-                  <tr key={l.id}>
-                    <td style={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{quando(l.criado_em)}</td>
-                    <td>
-                      <div style={{ fontWeight: 600 }}>{l.usuario_nome || '—'}</div>
-                      <div style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>
-                        {nomeDoPerfil(l.perfil)}
-                      </div>
-                    </td>
-                    <td>
-                      <Etiqueta texto={nomeDaAcao(l.acao)} cor={corDoStatus(l.status_http)} />
-                      {l.status_http >= 400 && (
-                        <div style={{ fontSize: 11, color: '#FF3B30', marginTop: 3 }}>
-                          negado ({l.status_http})
-                        </div>
-                      )}
-                    </td>
-                    <td style={{ whiteSpace: 'nowrap' }}>
-                      <div style={{ fontWeight: 600 }}>{nomeDoModulo(l.entidade)}</div>
+        <div>
+          {/* Linha do tempo: um cabeçalho por DIA e um cartão por ação, com
+              borda verde (aconteceu) ou vermelha (foi recusada). A tabela
+              antiga tinha sete colunas e rolava para o lado — "campos
+              enviados" e "resumo", que são a resposta, ficavam fora da tela. */}
+          {agruparPorDia(items).map(([dia, doDia]) => (
+            <div key={dia} style={{ marginBottom: 18 }}>
+              <div className="ios-list-header" style={{ padding: '4px 2px 8px', display: 'flex', alignItems: 'center', gap: 7 }}>
+                <span style={{ fontSize: 15 }}>📅</span>{dia}
+                <span style={{ fontWeight: 500, textTransform: 'none', letterSpacing: 0, color: 'var(--color-text-tertiary)' }}>
+                  · {doDia.length} ação(ões)
+                </span>
+              </div>
+
+              {doDia.map((l) => {
+                const negado = l.status_http >= 400
+                return (
+                  <div key={l.id} className="ios-card" style={{
+                    padding: 14, paddingLeft: 16, marginBottom: 10,
+                    borderLeft: `4px solid ${corDoStatus(l.status_http)}`,
+                  }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+                      <span style={{ fontWeight: 700, fontSize: 15 }}>{nomeDaAcao(l.acao)}</span>
+                      <span style={{ fontSize: 14, color: 'var(--color-text-secondary)' }}>em {nomeDoModulo(l.entidade)}</span>
+                      {negado && <Etiqueta texto={`negado ${l.status_http}`} cor="#FF3B30" />}
+                    </div>
+
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', marginBottom: 8 }}>
+                      <Chip cor="gray" icone="🕐">{hora(l.criado_em)}</Chip>
+                      <Chip cor="blue" icone="👤">{l.usuario_nome || '—'}</Chip>
+                      <Chip cor="purple" icone="🔑">{nomeDoPerfil(l.perfil)}</Chip>
                       {/* Só vira link quando HÁ registro: linha de login negado
                           não tem id, e um link morto ali ensina a não clicar. */}
                       {l.registro_id ? (
-                        <button
-                          onClick={() => abrirFicha(l)}
+                        <button onClick={() => abrirFicha(l)}
                           style={{
-                            fontSize: 11, color: 'var(--color-blue)', background: 'none',
-                            border: 'none', padding: 0, cursor: 'pointer', textDecoration: 'underline',
-                          }}
-                        >
-                          #{l.registro_id}
-                        </button>
+                            display: 'inline-flex', alignItems: 'center', gap: 5,
+                            padding: '3px 10px', borderRadius: 999, fontSize: 12, fontWeight: 600,
+                            color: 'var(--color-blue)', background: 'rgba(0,122,255,0.10)',
+                            border: 'none', cursor: 'pointer',
+                          }}>🔗 #{l.registro_id}</button>
                       ) : (
-                        <div style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>{METODO[l.metodo] ?? l.metodo}</div>
+                        <Chip cor="gray" icone="↔️">{METODO[l.metodo] ?? l.metodo}</Chip>
                       )}
-                    </td>
-                    <td style={{ fontSize: 12, color: 'var(--color-text-secondary)', maxWidth: 280 }}>
-                      {l.campos || '—'}
-                    </td>
-                    <td style={{ fontSize: 12, maxWidth: 320 }}>{l.resumo || '—'}</td>
-                    <td style={{ fontSize: 12, color: 'var(--color-text-secondary)', whiteSpace: 'nowrap' }}>
-                      {l.ip || '—'}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </TableScroller>
+                      {l.ip && <Chip cor="gray" icone="🌐">{l.ip}</Chip>}
+                    </div>
+
+                    {l.resumo && (
+                      <div style={{ fontSize: 13, marginBottom: 4 }}>{l.resumo}</div>
+                    )}
+                    {/* A trilha guarda o NOME do campo que mudou, nunca o valor:
+                        quem abrir esperando "de 90 para 120" precisa ver aqui
+                        que só os nomes existem. */}
+                    {l.campos && (
+                      <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
+                        <span style={{ color: 'var(--color-text-tertiary)' }}>Campos enviados: </span>{l.campos}
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          ))}
 
           <div style={{
             display: 'flex', alignItems: 'center', justifyContent: 'space-between',
