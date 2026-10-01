@@ -18,6 +18,7 @@
 import { useEffect, useState } from 'react'
 import api from '../services/api'
 import { useAuth } from '../contexts/AuthContext'
+import PageHeader from '../components/PageHeader'
 import { dataBr, dataDoInstanteBr } from '../utils/formatting'
 
 const PERFIS_QUE_VEEM_A_CONTRATACAO = ['admin', 'financeiro']
@@ -30,6 +31,28 @@ const NOME_DO_PERFIL = {
   instalador: 'Técnico instalador',
   suporte: 'Suporte',
   super_admin: 'Administrador da plataforma',
+}
+
+/**
+ * Cor, ícone e ALCANCE de cada perfil.
+ *
+ * O `alcance` não é texto de enfeite: para quem não vê a contratação, esta
+ * tela eram duas caixas — a identidade e uma frase dizendo que o plano é com
+ * outra pessoa. O técnico que abre "Minha Conta" quer saber o que ELE pode
+ * fazer, e não de quem é o plano.
+ *
+ * As frases descrevem o que a API realmente libera por perfil (o 403 é a
+ * trava de verdade, não o menu — ver `core/escopo-do-dono.ts` e a v6.8.62).
+ * Se mudar lá, muda aqui.
+ */
+const COR_DO_PERFIL = {
+  admin:       { hex: '#007AFF', page: 'blue',   icone: '🔑', alcance: 'Acesso total dentro da sua empresa: cadastros, financeiro, operação e equipe.' },
+  financeiro:  { hex: '#34C759', page: 'green',  icone: '💰', alcance: 'Contas a receber e a pagar, faturas, cobranças e fluxo de caixa.' },
+  supervisor:  { hex: '#5856D6', page: 'indigo', icone: '📊', alcance: 'Acompanhamento de vendas e de instalações, com a equipe inteira à vista.' },
+  vendedor:    { hex: '#FF2D55', page: 'pink',   icone: '💼', alcance: 'Seu funil, seus clientes, a tabela de preços e as suas comissões. Você vê só os leads e clientes que são seus.' },
+  instalador:  { hex: '#FF9500', page: 'orange', icone: '🔧', alcance: 'Suas ordens de serviço e a sua agenda, com a conferência de IMEI e ICCID no aparelho. Montar o conjunto veículo + rastreador + chip é da gestão.' },
+  suporte:     { hex: '#30B0C7', page: 'teal',   icone: '🎧', alcance: 'Chamados de suporte: abrir, responder e fechar.' },
+  super_admin: { hex: '#AF52DE', page: 'purple', icone: '🛡️', alcance: 'Gestão da plataforma: empresas, planos e preços.' },
 }
 
 function dinheiro(v) {
@@ -52,7 +75,6 @@ function dinheiro(v) {
  * visivel em quem chama. Ver `config/data-do-painel.test.ts`.
  */
 
-const cartao = { padding: 20, marginTop: 16 }
 const secundario = { color: 'var(--color-text-secondary)', fontSize: 13 }
 
 function Linha({ rotulo, valor }) {
@@ -116,11 +138,14 @@ const svgIcone = (d) => (
 )
 const ICONE_CONTRATO = svgIcone(<><rect x="3" y="4" width="18" height="16" rx="2" /><line x1="3" y1="10" x2="21" y2="10" /><line x1="7" y1="15" x2="13" y2="15" /></>)
 const ICONE_MODULOS = svgIcone(<><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></>)
+const ICONE_ACESSO = svgIcone(<><rect x='3' y='11' width='18' height='10' rx='2' /><path d='M7 11V7a5 5 0 0 1 10 0v4' /></>)
+const ICONE_AJUDA = svgIcone(<><circle cx='12' cy='12' r='9' /><path d='M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.7' /><circle cx='12' cy='17' r='.5' fill='currentColor' /></>)
 const ICONE_VITRINE = svgIcone(<><path d="M4 7h16l-1 13H5L4 7z" /><path d="M9 7a3 3 0 0 1 6 0" /></>)
 
 export default function MinhaConta() {
   const { user } = useAuth()
   const veContratacao = PERFIS_QUE_VEEM_A_CONTRATACAO.includes(user?.perfil)
+  const perfil = COR_DO_PERFIL[user?.perfil] ?? COR_DO_PERFIL.admin
 
   const [dados, setDados] = useState(null)
   const [carregando, setCarregando] = useState(veContratacao)
@@ -165,38 +190,81 @@ export default function MinhaConta() {
   const disponiveis = dados?.modulos?.filter((m) => !m.contratado) ?? []
 
   return (
-    <div style={{ padding: 20, maxWidth: 760, margin: '0 auto' }}>
+    <div style={{ maxWidth: 760, margin: '0 auto' }}>
+      <PageHeader
+        title="Minha Conta"
+        icon="MC"
+        color={COR_DO_PERFIL[user?.perfil]?.page ?? 'blue'}
+        subtitle="Quem você é no sistema, e o que a sua empresa tem contratado."
+      />
+
       {/* Cartão de identidade: antes eram um `<h1>` e uma linha de texto
           corrida com nome·email·perfil. Agora o usuário se vê — avatar com a
-          inicial, nome em destaque, e-mail, e o perfil como selo. */}
-      <div className="ios-card" style={{ padding: 20, display: 'flex', alignItems: 'center', gap: 16 }}>
+          inicial, nome em destaque, e-mail, e o perfil como selo.
+          A borda segue a cor do PERFIL: num painel em que toda lista usa cor
+          para dizer o estado, a tela da própria conta era a única sem. */}
+      <div className="ios-card" style={{
+        padding: 20, paddingLeft: 22, display: 'flex', alignItems: 'center', gap: 16,
+        borderLeft: `4px solid ${perfil.hex}`,
+      }}>
         <div style={{
           width: 56, height: 56, flexShrink: 0, borderRadius: 'var(--radius-full)',
           display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 22,
-          color: 'var(--color-blue)', background: 'rgba(0,122,255,0.12)', border: '2px solid var(--color-blue)',
+          color: perfil.hex, background: `${perfil.hex}1F`, border: `2px solid ${perfil.hex}`,
         }}>{String(user?.nome || '?').trim().charAt(0).toUpperCase()}</div>
         <div style={{ minWidth: 0 }}>
           <div style={{ fontSize: 20, fontWeight: 650 }}>{user?.nome || 'Minha conta'}</div>
-          <div style={{ ...secundario, fontSize: 14 }}>{user?.email}</div>
-          <div style={{ marginTop: 6 }}>
-            <span style={{ fontSize: 11, fontWeight: 700, padding: '3px 10px', borderRadius: 99, color: 'var(--color-blue)', background: 'rgba(0,122,255,0.12)', textTransform: 'uppercase', letterSpacing: 0.3 }}>
-              {NOME_DO_PERFIL[user?.perfil] ?? user?.perfil}
-            </span>
+          <div style={{ ...secundario, fontSize: 14, wordBreak: 'break-word' }}>{user?.email}</div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+            <span style={{
+              display: 'inline-flex', alignItems: 'center', gap: 5,
+              fontSize: 12, fontWeight: 700, padding: '3px 10px', borderRadius: 99,
+              color: perfil.hex, background: `${perfil.hex}1F`,
+            }}>{perfil.icone} {NOME_DO_PERFIL[user?.perfil] ?? user?.perfil}</span>
+            {user?.tenant_nome && (
+              <span style={{
+                display: 'inline-flex', alignItems: 'center', gap: 5,
+                fontSize: 12, fontWeight: 600, padding: '3px 10px', borderRadius: 99,
+                color: 'var(--color-text-secondary)', background: 'var(--color-surface-tertiary)',
+              }}>🏢 {user.tenant_nome}</span>
+            )}
+            {user?.telefone && (
+              <span style={{
+                display: 'inline-flex', alignItems: 'center', gap: 5,
+                fontSize: 12, fontWeight: 600, padding: '3px 10px', borderRadius: 99,
+                color: 'var(--color-text-secondary)', background: 'var(--color-surface-tertiary)',
+              }}>📞 {user.telefone}</span>
+            )}
           </div>
         </div>
       </div>
 
       {erro && <div className="ios-alert ios-alert-error" style={{ margin: '16px 0' }}>{erro}</div>}
-      {carregando && <p style={secundario}>Carregando…</p>}
+      {carregando && <div className="ios-loading"><div className="ios-spinner" /></div>}
 
+      {/* QUEM NÃO VÊ A CONTRATAÇÃO via uma frase solta num cartão branco, e
+          mais nada — a tela inteira do técnico eram duas caixas, uma delas só
+          dizendo que a informação é com outra pessoa.
+
+          Agora ela diz o que o perfil ALCANÇA, que é a pergunta de quem abre
+          "Minha Conta" sem poder ver preço: o técnico queria saber o que ele
+          pode fazer, não de quem é o plano. */}
       {!veContratacao && (
-        <div className="ios-card" style={cartao}>
-          <p style={{ margin: 0, fontSize: 14 }}>
-            Os detalhes do plano contratado ficam com o administrador da sua empresa.
-          </p>
-        </div>
-      )}
+        <>
+          <Secao titulo="Seu acesso" icone={ICONE_ACESSO}>
+            <div style={{ padding: '12px 0', fontSize: 14, lineHeight: 1.6 }}>
+              {perfil.alcance}
+            </div>
+          </Secao>
 
+          <Secao titulo="Precisa de mais acesso?" icone={ICONE_AJUDA}>
+            <div style={{ padding: '12px 0', fontSize: 14, lineHeight: 1.6, color: 'var(--color-text-secondary)' }}>
+              Quem libera tela é o <strong>administrador da sua empresa</strong>, em
+              {' '}Equipe › Usuários. Os detalhes do plano contratado também ficam com ele.
+            </div>
+          </Secao>
+        </>
+      )}
       {dados && (
         <>
           {/* A contratação: quem é, desde quando, quanto paga. */}
