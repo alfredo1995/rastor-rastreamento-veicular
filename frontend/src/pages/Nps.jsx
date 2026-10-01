@@ -157,6 +157,9 @@ export default function Nps() {
   useEffect(() => { load() }, [load])
 
   const score = stats?.nps_score ?? 0
+  // O backend manda uma casa decimal (`Math.round(... * 1000) / 10`), e o
+  // numero saia com PONTO num painel inteiro em portugues: "33.3".
+  const scoreTexto = Number(score).toLocaleString('pt-BR', { maximumFractionDigits: 1 })
   const scoreCor = score >= 50 ? '#34C759' : score >= 0 ? '#FF9500' : '#FF3B30'
   const scoreIcone = score >= 75 ? '🏆' : score >= 50 ? '👍' : score >= 0 ? '😐' : '⚠️'
   const scoreCategoria = score >= 75 ? 'Excelente' : score >= 50 ? 'Bom' : score >= 0 ? 'Regular' : 'Ruim'
@@ -220,8 +223,9 @@ export default function Nps() {
             descricao="O score vai de −100 a +100, e não é média: é a diferença entre quem recomenda e quem reclama."
           />
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12, marginBottom: 18 }}>
-            <Kpi grande icone={scoreIcone} label={<T term="NPS">NPS Score</T>} value={score} sublabel={scoreCategoria} cor={scoreCor} />
-            <Kpi grande icone="⭐" label="Nota média" value={stats.nota_media}
+            <Kpi grande icone={scoreIcone} label={<T term="NPS">NPS Score</T>} value={scoreTexto} sublabel={scoreCategoria} cor={scoreCor} />
+            <Kpi grande icone="⭐" label="Nota média"
+              value={Number(stats.nota_media ?? 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}
               sublabel={`de ${fmtNum(respondidos)} ${respondidos === 1 ? 'resposta' : 'respostas'}`} cor="#5856D6" />
             <Kpi grande icone="⏳" label="Pendentes" value={fmtNum(stats.pendentes)}
               sublabel="enviadas, sem resposta" cor="#FF9500" />
@@ -346,7 +350,13 @@ export default function Nps() {
                     )}
 
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                      {it.numero_os && <Chip icone="🧾" title="Ordem de serviço que gerou a pesquisa">OS {it.numero_os}</Chip>}
+                      {/* O numero ja vem com o prefixo (`OS-000001`), e a
+                          tela escrevia "OS" de novo na frente: "OS OS-000001". */}
+                      {it.numero_os && (
+                        <Chip icone="🧾" title="Ordem de serviço que gerou a pesquisa">
+                          {/^OS/i.test(String(it.numero_os)) ? it.numero_os : `OS ${it.numero_os}`}
+                        </Chip>
+                      )}
                       {respondeu
                         ? <Chip icone="✅" cor="#34C759" fundo="rgba(52,199,89,0.14)">Respondeu {dataDoInstanteBr(it.respondido_em)}</Chip>
                         : <Chip icone="⏳" cor="#FF9500" fundo="rgba(255,149,0,0.14)">Aguardando resposta</Chip>}
