@@ -19,22 +19,6 @@ import PageSizeSelect, { lerPorPaginaSalvo, salvarPorPagina } from '../component
 import { baixarCsv } from '../utils/planilha'
 import { nomeDaAcao, nomeDoModulo, nomeDoPerfil } from '../utils/termosDaAuditoria'
 
-const card = {
-  background: 'var(--color-bg-elevated, #fff)',
-  borderRadius: 12,
-  border: '1px solid var(--color-separator)',
-  padding: '16px 18px',
-}
-
-const input = {
-  padding: '8px 12px',
-  borderRadius: 10,
-  border: '1px solid var(--color-separator)',
-  fontSize: 14,
-  background: 'var(--color-bg-elevated, #fff)',
-  color: 'var(--color-text)',
-}
-
 /** Data e hora juntas: numa trilha, o minuto é metade da resposta. */
 function quando(iso) {
   if (!iso) return '-'
@@ -215,6 +199,9 @@ export default function Auditoria() {
   }
 
   const ultimaPagina = meta?.last_page ?? 1
+  // Tentativa negada é evento de SEGURANÇA, e é o que se procura numa trilha.
+  const negadasNaPagina = items.filter((l) => l.status_http >= 400).length
+  const temFiltro = Object.values(filtros).some((v) => v !== '')
 
   return (
     <div>
@@ -224,22 +211,25 @@ export default function Auditoria() {
         icon="AD"
         color="red"
         right={
-          <button className="ios-btn" onClick={exportar} disabled={!items.length}
+          <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={exportar} disabled={!items.length}
             style={{ whiteSpace: 'nowrap' }}>
-            Exportar esta página
+            📊 Exportar esta página
           </button>
         }
       />
 
-      <div style={{ ...card, marginBottom: 16, fontSize: 13, color: 'var(--color-text-secondary)', lineHeight: 1.6 }}>
-        A trilha registra <strong>quem</strong>, <strong>quando</strong>, <strong>em qual registro</strong> e
-        {' '}<strong>quais campos</strong> foram enviados — nunca o conteúdo deles. É o que impede a trilha de
-        virar uma segunda cópia do cadastro e um depósito de senha em texto puro. Por isso ela não mostra o
-        valor anterior de um campo.
-        <br />
-        Leitura não entra (só ação que muda dado). Tentativa de acesso <strong>negada</strong> entra, em
-        vermelho — a de login aparece sem empresa, porque antes da senha conferir o sistema não sabe de quem é.
-      </div>
+      {/* O retrato antes da lista: quantas ações o filtro alcança e quantas
+          foram NEGADAS. O "nesta página" é literal — a API devolve o total do
+          filtro, mas as negadas só dá para contar no que veio, e prometer um
+          número que não se mediu é pior que não mostrar número nenhum. */}
+      {!loading && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 14 }}>
+          <Chip cor="blue" icone="📋">{(meta?.total ?? items.length).toLocaleString('pt-BR')} ação(ões) no filtro</Chip>
+          {negadasNaPagina > 0
+            ? <Chip cor="orange" icone="⛔">{negadasNaPagina} negada(s) nesta página</Chip>
+            : <Chip cor="green" icone="✅">nenhuma negada nesta página</Chip>}
+        </div>
+      )}
 
       {/* A história de UM registro, em MODAL.
           Antes era um painel no TOPO da página: quem clicava no "#12" de uma
@@ -316,42 +306,66 @@ export default function Auditoria() {
       )}
 
       {error && (
-        <div style={{ ...card, borderColor: '#FF3B30', background: 'rgba(255,59,48,0.06)', marginBottom: 16, padding: 12 }}>
-          <div style={{ color: '#FF3B30', fontWeight: 600 }}>{error}</div>
+        <div className="ios-card" style={{ padding: 14, marginBottom: 16, borderLeft: '4px solid #FF3B30' }}>
+          <div style={{ color: '#FF3B30', fontWeight: 600 }}>⚠️ {error}</div>
         </div>
       )}
 
-      <div style={{ ...card, marginBottom: 16, display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
-        <input style={{ ...input, flex: '1 1 220px' }} placeholder="Buscar por pessoa, rota ou resumo"
+      {/* Filtros numa SEÇÃO, com a quantidade do que está filtrado à vista.
+          Eram seis caixas soltas num cartão sem título: num histórico que só
+          cresce, quem abre não sabia se estava vendo tudo ou um recorte. */}
+      <div className="ios-list-header" style={{ padding: '4px 2px 8px', display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
+        <span style={{ fontSize: 15 }}>🔎</span>Filtrar
+        {temFiltro && (
+          <span style={{
+            display: 'inline-flex', alignItems: 'center', gap: 5,
+            padding: '2px 9px', borderRadius: 999, fontSize: 11, fontWeight: 700,
+            color: 'var(--color-orange)', background: 'rgba(255,149,0,0.14)',
+            textTransform: 'none', letterSpacing: 0,
+          }}>filtro ativo</span>
+        )}
+      </div>
+
+      <div className="ios-card" style={{
+        padding: 14, marginBottom: 18,
+        display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center',
+        borderLeft: `4px solid ${temFiltro ? 'var(--color-orange)' : 'var(--color-text-tertiary)'}`,
+      }}>
+        <input className="ios-input" style={{ flex: '1 1 220px', minWidth: 180 }}
+          placeholder="🔍 Buscar por pessoa, rota ou resumo"
           value={filtros.search} onChange={(e) => mudar('search', e.target.value)} />
 
-        <select style={input} value={filtros.entidade} onChange={(e) => mudar('entidade', e.target.value)}>
-          <option value="">Todos os módulos</option>
+        <select className="ios-input" style={{ width: 'auto', minWidth: 160 }} value={filtros.entidade} onChange={(e) => mudar('entidade', e.target.value)}>
+          <option value="">📦 Todos os módulos</option>
           {opcoes.entidades.map((e) => (
             <option key={e.valor} value={e.valor}>{nomeDoModulo(e.valor)} ({e.total})</option>
           ))}
         </select>
 
-        <select style={input} value={filtros.acao} onChange={(e) => mudar('acao', e.target.value)}>
-          <option value="">Todas as ações</option>
+        <select className="ios-input" style={{ width: 'auto', minWidth: 160 }} value={filtros.acao} onChange={(e) => mudar('acao', e.target.value)}>
+          <option value="">⚙️ Todas as ações</option>
           {opcoes.acoes.map((a) => (
             <option key={a.valor} value={a.valor}>{nomeDaAcao(a.valor)} ({a.total})</option>
           ))}
         </select>
 
-        <select style={input} value={filtros.usuario_id} onChange={(e) => mudar('usuario_id', e.target.value)}>
-          <option value="">Qualquer pessoa</option>
+        <select className="ios-input" style={{ width: 'auto', minWidth: 160 }} value={filtros.usuario_id} onChange={(e) => mudar('usuario_id', e.target.value)}>
+          <option value="">👤 Qualquer pessoa</option>
           {opcoes.usuarios.filter((u) => u.id).map((u) => (
             <option key={u.id} value={u.id}>{u.nome || `usuário ${u.id}`} ({u.total})</option>
           ))}
         </select>
 
-        <input type="date" style={input} value={filtros.de} onChange={(e) => mudar('de', e.target.value)} title="De" />
-        <input type="date" style={input} value={filtros.ate} onChange={(e) => mudar('ate', e.target.value)} title="Até" />
+        <input type="date" className="ios-input" style={{ width: 'auto', minWidth: 150 }} value={filtros.de} onChange={(e) => mudar('de', e.target.value)} title="De" />
+        <input type="date" className="ios-input" style={{ width: 'auto', minWidth: 150 }} value={filtros.ate} onChange={(e) => mudar('ate', e.target.value)} title="Até" />
 
-        <button className="ios-btn ios-btn-secondary" onClick={() => { setPage(1); setFiltros(FILTROS_VAZIOS) }}>
-          Limpar
-        </button>
+        {/* Só aparece quando há o que limpar: botão permanentemente inerte
+            ensina que botão nesta tela não faz nada. */}
+        {temFiltro && (
+          <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={() => { setPage(1); setFiltros(FILTROS_VAZIOS) }}>
+            ✖ Limpar filtros
+          </button>
+        )}
       </div>
 
       {loading ? (
@@ -448,6 +462,23 @@ export default function Auditoria() {
           </div>
         </div>
       )}
+
+      {/* Foi do TOPO para cá. Era um parágrafo de seis linhas antes de
+          qualquer conteúdo: no celular, quem abria a trilha via meia tela de
+          texto antes da primeira ação. Explicação se lê uma vez; a trilha se
+          lê todo dia. */}
+      <div className="ios-list-header" style={{ padding: '18px 2px 8px', display: 'flex', alignItems: 'center', gap: 7 }}>
+        <span style={{ fontSize: 15 }}>📖</span>O que esta trilha guarda
+      </div>
+      <div className="ios-card" style={{ padding: 16, fontSize: 13, color: 'var(--color-text-secondary)', lineHeight: 1.6 }}>
+        Ela registra <strong>quem</strong>, <strong>quando</strong>, <strong>em qual registro</strong> e
+        {' '}<strong>quais campos</strong> foram enviados — nunca o conteúdo deles. É o que impede a trilha de
+        virar uma segunda cópia do cadastro e um depósito de senha em texto puro. Por isso ela não mostra o
+        valor anterior de um campo.
+        <br /><br />
+        Leitura não entra (só ação que muda dado). Tentativa de acesso <strong>negada</strong> entra, em
+        vermelho — a de login aparece sem empresa, porque antes da senha conferir o sistema não sabe de quem é.
+      </div>
     </div>
   )
 }
