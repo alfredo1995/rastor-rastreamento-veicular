@@ -40,6 +40,57 @@ const HEX_DA_COMISSAO = {
   pendente: '#FF9500', paga: '#34C759', pago: '#34C759', cancelada: '#8E8E93',
 }
 
+/**
+ * As DUAS datas de uma comissão, cada uma com o seu rótulo.
+ *
+ * ─── O que esta função conserta (01/10/2026) ──────────────────────────
+ *
+ * O dono pagou uma comissão e perguntou: "comissão paga, mas não aparece nada
+ * em comissão paga, está certo?". Estava certo pela metade, e a metade errada
+ * era esta tela.
+ *
+ * As duas listas de comissão liam `c.pago_em ?? c.data_pagamento`. **Nenhum
+ * dos dois campos existe.** A rota devolve `sc.*` de `seller_commissions`, e
+ * ali as colunas se chamam `data_receber` (quando vence) e `data_recebido`
+ * (quando foi pago). Resultado: a linha "Pago <data>" NUNCA apareceu, para
+ * comissão nenhuma, desde que a tela existe.
+ *
+ * E o que aparecia no lugar era pior que nada. A linha de baixo era
+ * `c.descricao ?? c.referencia ?? dataBr(c.created_at)` — e `descricao` e
+ * `referencia` também não existem, então sobrava sempre a data de CRIAÇÃO, sem
+ * rótulo nenhum, logo abaixo de um selo verde escrito "pago". No caso real: o
+ * selo dizia "pago", a data dizia "28/08/2025", e a comissão tinha sido paga em
+ * 01/10/2026. Quem lê entende que foi paga em agosto do ano passado.
+ *
+ * Data sem rótulo ao lado de um status é lida como a data DAQUELE status. Por
+ * isso aqui cada data vem escrita por extenso: "Gerada em" e "Paga em".
+ *
+ * Ver memory/tela-escrita-contra-resposta-imaginada — é o mesmo defeito do
+ * Fluxo de Caixa, e a mesma causa: ninguém comparou a resposta da API com o
+ * que a tela lê.
+ */
+function DatasDaComissao({ comissao }) {
+  const gerada = comissao.created_at
+  // `data_recebido` e o nome da coluna. Os outros dois ficam aceitos porque
+  // custam nada e cobrem uma eventual mudanca de nome na rota — mas e o
+  // primeiro que responde hoje.
+  const paga = comissao.data_recebido ?? comissao.pago_em ?? comissao.data_pagamento
+  const vence = comissao.data_receber
+
+  return (
+    <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+      {gerada && <span>Gerada em <strong>{dataBr(gerada)}</strong></span>}
+      {paga
+        ? <span style={{ color: '#34C759' }}>Paga em <strong>{dataBr(paga)}</strong></span>
+        : vence && <span>A receber em <strong>{dataBr(vence)}</strong></span>}
+      {/* `origem` diz de onde a comissao nasceu (`ativacao`, hoje o unico
+          caso). Vinha no JSON desde sempre e a tela nao mostrava — e e ela
+          que explica por que o valor e aquele. */}
+      {comissao.origem && <span style={{ color: 'var(--color-text-tertiary)' }}>· {comissao.origem}</span>}
+    </div>
+  )
+}
+
 export default function Comissoes() {
   const { user } = useAuth()
   // O ranking (`/sellers/ranking`) e da gestao: o vendedor recebia "Perfil sem
@@ -148,11 +199,8 @@ function MinhasComissoes() {
                   <div style={{ flex: 1, minWidth: 180 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 4 }}>
                       <span className={`ios-badge ${COR_DA_COMISSAO[c.status] ?? 'ios-badge-gray'}`}>{c.status ?? '—'}</span>
-                      {(c.pago_em ?? c.data_pagamento) && (
-                        <span style={{ fontSize: 12, color: 'var(--color-text-tertiary)' }}>Pago {dataBr(c.pago_em ?? c.data_pagamento)}</span>
-                      )}
                     </div>
-                    <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>{c.descricao ?? c.referencia ?? dataBr(c.created_at)}</div>
+                    <DatasDaComissao comissao={c} />
                   </div>
                   <div style={{ fontSize: 16, fontWeight: 700, color: '#34C759', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
                     {dinheiro(c.valor)}
@@ -265,8 +313,20 @@ function RankingDeComissoes() {
         <Sobreposicao onFechar={() => setAberto(null)}>
           <div className="ios-modal" style={{ padding: 20 }}>
             <h2 style={{ margin: '0 0 4px', fontSize: 18 }}>💰 {aberto.vendedor.nome}</h2>
+            {/*
+              O MODAL NAO SEGUE O MES DO FILTRO, e isso precisa estar escrito.
+
+              `/sellers/:id/commissions` devolve o historico INTEIRO do vendedor;
+              o cartao de onde se clicou mostra o mes escolhido la em cima. As
+              duas coisas estao certas e dizem numeros diferentes — e foi
+              exatamente isso que o dono encontrou: o cartao dizia "Comissao
+              gerada R$ 0,00" em outubro/2026 e o modal, aberto dali, listava
+              uma comissao de R$ 6,99. Nenhum dos dois estava errado; o que
+              faltava era a tela avisar que mudou de recorte.
+            */}
             <p style={{ margin: '0 0 16px', fontSize: 13, color: 'var(--color-text-secondary)' }}>
-              Comissões lançadas. O pagamento é dado em <strong>Fechamentos</strong>.
+              Histórico <strong>completo</strong> deste vendedor — não apenas o mês escolhido.
+              O pagamento é dado em <strong>Fechamentos</strong>.
             </p>
 
             {aberto.comissoes.length === 0 ? (
@@ -285,11 +345,8 @@ function RankingDeComissoes() {
                     <div style={{ flex: 1, minWidth: 160 }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 2 }}>
                         <span className={`ios-badge ${COR_DA_COMISSAO[c.status] ?? 'ios-badge-gray'}`}>{c.status ?? '—'}</span>
-                        {(c.pago_em ?? c.data_pagamento) && (
-                          <span style={{ fontSize: 12, color: 'var(--color-text-tertiary)' }}>Pago {dataBr(c.pago_em ?? c.data_pagamento)}</span>
-                        )}
                       </div>
-                      <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>{c.descricao ?? c.referencia ?? dataBr(c.created_at)}</div>
+                      <DatasDaComissao comissao={c} />
                     </div>
                     <div style={{ fontSize: 15, fontWeight: 700, color: '#34C759', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{dinheiro(c.valor)}</div>
                   </div>
