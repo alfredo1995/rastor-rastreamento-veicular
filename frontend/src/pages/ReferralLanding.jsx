@@ -51,16 +51,20 @@ export default function ReferralLanding() {
           </div>
         ) : error && !info ? (
           <div style={{ textAlign: 'center', padding: 24 }}>
-            <div style={{ fontSize: 48, marginBottom: 12 }}>⚠️</div>
+            <div style={{ fontSize: 48, marginBottom: 12, lineHeight: 1 }}>🔗</div>
             <div style={{ fontSize: 18, fontWeight: 700, marginBottom: 8 }}>Código não encontrado</div>
-            <div style={{ fontSize: 14, color: '#86868b' }}>{error}</div>
+            <div style={{ fontSize: 14, color: '#86868b', lineHeight: 1.6 }}>
+              {error}
+              <br />O link pode ter sido digitado pela metade. Se veio por mensagem, abra tocando nele.
+            </div>
           </div>
         ) : done ? (
           <div style={{ textAlign: 'center', padding: 24 }}>
-            <div style={{ fontSize: 64, marginBottom: 12 }}>✓</div>
+            <div style={{ fontSize: 64, marginBottom: 12, lineHeight: 1 }}>🎉</div>
             <div style={{ fontSize: 22, fontWeight: 700, marginBottom: 8, color: '#34C759' }}>Obrigado!</div>
-            <div style={{ fontSize: 14, color: '#86868b', lineHeight: 1.5 }}>
-              Seus dados foram registrados. Em breve nosso time vai entrar em contato com você.
+            <div style={{ fontSize: 14, color: '#86868b', lineHeight: 1.6 }}>
+              Seus dados foram registrados. Em breve alguém entra em contato com você — pode
+              {' '}fechar esta página.
             </div>
           </div>
         ) : (
@@ -83,21 +87,30 @@ export default function ReferralLanding() {
               </div>
             )}
 
+            {/* SEIS campos empilhados sem divisao, e o unico obrigatorio e o
+                primeiro: quem abre o link pelo celular ve uma parede de caixas
+                e desiste. Em duas secoes fica claro que so o contato importa —
+                o resto adianta a conversa, e e opcional. */}
             <form onSubmit={submit}>
-              <Field label="Seu nome *" value={form.nome} onChange={(v) => setForm({ ...form, nome: v })} required />
-              <Field label="WhatsApp / Telefone" value={form.telefone} onChange={(v) => setForm({ ...form, telefone: v })} placeholder="(00) 00000-0000" />
-              <Field label="E-mail" value={form.email} onChange={(v) => setForm({ ...form, email: v })} type="email" />
-              <Field label="Cidade" value={form.cidade} onChange={(v) => setForm({ ...form, cidade: v })} />
-              <Field label="Modelo do veículo" value={form.veiculo_modelo} onChange={(v) => setForm({ ...form, veiculo_modelo: v })} placeholder="Ex: Onix 2022" />
-              <Field label="Observação (opcional)" value={form.observacao} onChange={(v) => setForm({ ...form, observacao: v })} multiline />
+              <SecaoR icone="👋" titulo="Como falamos com você" descricao="Só o nome é obrigatório.">
+                <Field label="Seu nome *" value={form.nome} onChange={(v) => setForm({ ...form, nome: v })} required />
+                <Field label="WhatsApp / Telefone" value={form.telefone} onChange={(v) => setForm({ ...form, telefone: v })} placeholder="(00) 00000-0000" />
+                <Field label="E-mail" value={form.email} onChange={(v) => setForm({ ...form, email: v })} type="email" />
+              </SecaoR>
+
+              <SecaoR icone="🚗" titulo="Sobre o veículo" descricao="Ajuda a montar a proposta certa — pode deixar em branco.">
+                <Field label="Cidade" value={form.cidade} onChange={(v) => setForm({ ...form, cidade: v })} />
+                <Field label="Modelo do veículo" value={form.veiculo_modelo} onChange={(v) => setForm({ ...form, veiculo_modelo: v })} placeholder="Ex: Onix 2022" />
+                <Field label="Observação" value={form.observacao} onChange={(v) => setForm({ ...form, observacao: v })} multiline />
+              </SecaoR>
 
               <button type="submit" disabled={saving}
                 style={{
-                  width: '100%', padding: 16, marginTop: 16, borderRadius: 12,
-                  background: '#007AFF', color: '#fff', fontSize: 16, fontWeight: 600,
-                  border: 'none', cursor: 'pointer',
+                  width: '100%', padding: 16, marginTop: 18, borderRadius: 12,
+                  background: saving ? '#d2d2d7' : '#007AFF', color: '#fff', fontSize: 16, fontWeight: 600,
+                  border: 'none', cursor: saving ? 'not-allowed' : 'pointer',
                 }}>
-                {saving ? 'Enviando...' : 'Quero receber a proposta'}
+                {saving ? '⏳ Enviando...' : '📨 Quero receber a proposta'}
               </button>
             </form>
           </>
@@ -111,6 +124,29 @@ export default function ReferralLanding() {
   )
 }
 
+/** Cabecalho de secao: icone acima da caixa, como no painel. */
+function SecaoR({ icone, titulo, descricao, children }) {
+  return (
+    <div style={{ marginBottom: 18 }}>
+      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, marginBottom: 9 }}>
+        <span style={{ fontSize: 16, lineHeight: 1.2 }} aria-hidden="true">{icone}</span>
+        <span>
+          <span style={{
+            fontSize: 12, fontWeight: 700, textTransform: 'uppercase',
+            letterSpacing: 0.5, color: '#6e6e73',
+          }}>{titulo}</span>
+          {descricao && (
+            <span style={{ display: 'block', fontSize: 12, color: '#86868b', marginTop: 2, lineHeight: 1.45 }}>
+              {descricao}
+            </span>
+          )}
+        </span>
+      </div>
+      <div style={{ background: '#f5f5f7', borderRadius: 12, padding: '14px 14px 2px' }}>{children}</div>
+    </div>
+  )
+}
+
 function Field({ label, value, onChange, placeholder, type = 'text', multiline, required }) {
   const props = {
     value: value ?? '',
@@ -119,7 +155,8 @@ function Field({ label, value, onChange, placeholder, type = 'text', multiline, 
     required,
     style: {
       width: '100%', padding: 12, borderRadius: 10, border: '1px solid #d2d2d7',
-      fontSize: 14, fontFamily: 'inherit', boxSizing: 'border-box',
+      fontSize: 16, fontFamily: 'inherit', boxSizing: 'border-box', minHeight: 44,
+      background: '#fff',
       ...(multiline ? { minHeight: 70, resize: 'vertical' } : {}),
     },
   }

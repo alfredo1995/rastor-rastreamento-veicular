@@ -301,7 +301,7 @@ export default function AssinarContrato() {
           </div>
         ) : assinado ? (
           <div style={{ textAlign: 'center', padding: '24px 8px' }}>
-            <div style={{ fontSize: 48, lineHeight: 1, marginBottom: 12 }}>✓</div>
+            <div style={{ fontSize: 52, lineHeight: 1, marginBottom: 12 }}>✅</div>
             <h1 style={{ fontSize: 22, margin: '0 0 8px' }}>Contrato assinado</h1>
             {/*
               QUEM ASSINOU E A PESSOA, E NAO A EMPRESA.
@@ -380,7 +380,10 @@ export default function AssinarContrato() {
             </p>
           </div>
         ) : erro && !info ? (
-          <div style={{ textAlign: 'center', padding: '24px 8px' }}>
+          <div style={{ textAlign: 'center', padding: '26px 8px' }}>
+            {/* Era titulo e texto, sem icone: a tela de erro tinha o mesmo
+                peso visual da de sucesso, e as duas chegam pelo mesmo link. */}
+            <div style={{ fontSize: 48, lineHeight: 1, marginBottom: 12 }}>⏳</div>
             <h1 style={{ fontSize: 20, margin: '0 0 8px' }}>Contrato indisponível</h1>
             <p style={{ color: '#6e6e73', fontSize: 15 }}>{erro}</p>
             <p style={{ color: '#86868b', fontSize: 13, marginTop: 16 }}>
@@ -394,20 +397,45 @@ export default function AssinarContrato() {
                 {info?.empresa || 'Contrato'}
               </div>
               <h1 style={{ fontSize: 22, margin: '6px 0 0' }}>{info?.template || 'Contrato de prestação de serviços'}</h1>
+              {/* A validade era uma linha cinza de 13px, do tamanho de
+                  qualquer rodape — e e um PRAZO: depois dele o link morre e a
+                  pessoa precisa pedir outro. Em chip laranja ela e vista. */}
               {info?.expires_at && (
-                <div style={{ fontSize: 13, color: '#86868b', marginTop: 6 }}>
-                  Este link expira em {new Date(info.expires_at).toLocaleDateString('pt-BR')}.
+                <div style={{ marginTop: 9 }}>
+                  <span style={{
+                    display: 'inline-flex', alignItems: 'center', gap: 5,
+                    padding: '4px 11px', borderRadius: 999, fontSize: 12.5, fontWeight: 700,
+                    color: '#FF9500', background: 'rgba(255,149,0,0.14)',
+                  }}>⏳ Este link vale até {new Date(info.expires_at).toLocaleDateString('pt-BR')}</span>
                 </div>
               )}
             </div>
 
             {/* O documento vem ANTES dos campos: ninguém assina o que não leu. */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
+              <span style={{ fontSize: 16, lineHeight: 1.2 }} aria-hidden="true">📄</span>
+              <span style={{
+                fontSize: 12, fontWeight: 700, textTransform: 'uppercase',
+                letterSpacing: 0.5, color: '#6e6e73',
+              }}>O que você está assinando</span>
+            </div>
             <div style={{
               maxHeight: 380, overflowY: 'auto', padding: '16px 18px', marginBottom: 24,
               background: '#fafafa', border: '1px solid #ececec', borderRadius: 12,
               fontSize: 14, lineHeight: 1.7, whiteSpace: 'pre-wrap', color: '#1d1d1f',
             }}>
               {info?.conteudo || 'Conteúdo do contrato indisponível.'}
+            </div>
+
+            {/* Os dois campos e o quadro de assinatura vinham soltos logo
+                abaixo do documento, sem nada dizendo que ali comeca o ATO de
+                assinar — que e irreversivel e tem valor juridico. */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
+              <span style={{ fontSize: 16, lineHeight: 1.2 }} aria-hidden="true">✍️</span>
+              <span style={{
+                fontSize: 12, fontWeight: 700, textTransform: 'uppercase',
+                letterSpacing: 0.5, color: '#6e6e73',
+              }}>Assinar</span>
             </div>
 
             <div style={{ marginBottom: 16 }}>

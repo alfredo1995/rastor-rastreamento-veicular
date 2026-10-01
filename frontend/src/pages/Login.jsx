@@ -46,7 +46,7 @@ export default function Login() {
         setError(result.message || 'Erro ao fazer login')
       }
     } catch (err) {
-      setError(err.response?.data?.message || 'Erro de conexao com o servidor')
+      setError(err.response?.data?.message || 'Erro de conexão com o servidor')
     } finally {
       setLoading(false)
     }
@@ -64,19 +64,19 @@ export default function Login() {
           // Entrou por codigo de resgate: ela precisa saber quantos sobraram,
           // porque quando acabarem e o celular nao voltar, a conta se perde.
           alert(
-            `Voce entrou com um codigo de resgate. Restam ${result.resgatesRestantes}.
+            `Você entrou com um código de resgate. Restam ${result.resgatesRestantes}.
 
 ` +
-            'Reconfigure o aplicativo autenticador em Minha Conta para gerar codigos novos.'
+            'Reconfigure o aplicativo autenticador em Minha Conta para gerar códigos novos.'
           )
         }
         navigate('/')
       } else {
-        setError(result.message || 'Codigo incorreto')
+        setError(result.message || 'Código incorreto')
         setCodigo('')
       }
     } catch (err) {
-      setError(err.response?.data?.message || 'Erro de conexao com o servidor')
+      setError(err.response?.data?.message || 'Erro de conexão com o servidor')
       setCodigo('')
     } finally {
       setLoading(false)
@@ -104,15 +104,15 @@ export default function Login() {
 
         {desafio ? (
           <form className="login-form" onSubmit={enviarCodigo}>
-            {error && <div className="login-error">{error}</div>}
+            {error && <div className="login-error">⚠️ {error}</div>}
 
             <p style={{ margin: '0 0 4px', fontSize: 14, color: 'var(--color-text-secondary)' }}>
-              Abra seu aplicativo autenticador e digite o codigo de 6 digitos.
-              Se voce perdeu o celular, digite um dos seus codigos de resgate.
+              Abra seu aplicativo autenticador e digite o código de 6 dígitos.
+              Se você perdeu o celular, digite um dos seus códigos de resgate.
             </p>
 
             <div className="ios-form-row">
-              <label>Codigo</label>
+              <label>Código</label>
               <input
                 type="text"
                 placeholder="000000"
@@ -132,7 +132,7 @@ export default function Login() {
 
             <div className="login-actions">
               <button type="submit" className="ios-btn ios-btn-primary ios-btn-lg" disabled={loading}>
-                {loading ? 'Conferindo...' : 'Confirmar'}
+                {loading ? '⏳ Conferindo...' : '✅ Confirmar'}
               </button>
               <button
                 type="button"
@@ -140,16 +140,16 @@ export default function Login() {
                 className="ios-btn"
                 style={{ marginTop: 8, width: '100%' }}
               >
-                Voltar
+                ← Voltar
               </button>
             </div>
           </form>
         ) : (
         <form className="login-form" onSubmit={handleSubmit}>
-          {error && <div className="login-error">{error}</div>}
+          {error && <div className="login-error">⚠️ {error}</div>}
 
           <div className="ios-form-row">
-            <label>Email</label>
+            <label>E-mail</label>
             <input
               type="email"
               placeholder="seu@email.com"
@@ -177,7 +177,7 @@ export default function Login() {
               className="ios-btn ios-btn-primary ios-btn-lg"
               disabled={loading}
             >
-              {loading ? 'Entrando...' : 'Entrar'}
+              {loading ? '⏳ Entrando...' : 'Entrar'}
             </button>
           </div>
         </form>

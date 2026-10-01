@@ -61,6 +61,52 @@ const bloco = {
   border: '1px solid #e5e5ea', borderRadius: 12, padding: 18, marginTop: 14,
 }
 
+/**
+ * ─── Por que esta pagina e SEMPRE CLARA ──────────────────────────────
+ *
+ * O painel inteiro segue o tema do aparelho; esta nao, e e decisao, nao
+ * esquecimento. E uma pagina de PAGAMENTO aberta por link de mensagem, muitas
+ * vezes por quem nunca viu o sistema — e cobranca por link e um golpe comum o
+ * bastante para a pessoa desconfiar. Banco, boleto e carne sao brancos, e
+ * parecer com eles e parte de parecer legitimo. O fundo em degrade azul fica
+ * por baixo justamente para o cartao branco se destacar dele.
+ *
+ * Por isso as cores aqui sao LITERAIS (#fff, #e5e5ea) e nao tokens do tema:
+ * trocar por `var(--color-surface)` faria a pagina virar preta no celular de
+ * quem usa o modo escuro, que e a maioria.
+ */
+
+/** Chip colorido por tipo de informacao — o mesmo desenho do painel. */
+function ChipF({ cor, fundo, icone, children }) {
+  return (
+    <span style={{
+      display: 'inline-flex', alignItems: 'center', gap: 5,
+      padding: '4px 11px', borderRadius: 999,
+      fontSize: 12.5, fontWeight: 700, lineHeight: 1.4,
+      color: cor ?? '#6e6e73', background: fundo ?? '#f0f0f2',
+    }}>
+      {icone && <span aria-hidden="true">{icone}</span>}
+      {children}
+    </span>
+  )
+}
+
+/** Um meio de pagamento, com icone e borda na cor dele. */
+function BlocoPagar({ icone, titulo, descricao, cor, children }) {
+  return (
+    <div style={{ ...bloco, borderLeft: `4px solid ${cor}`, paddingLeft: 16 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 9, marginBottom: descricao ? 4 : 10 }}>
+        <span style={{ fontSize: 20, lineHeight: 1 }} aria-hidden="true">{icone}</span>
+        <span style={{ fontWeight: 700, fontSize: 16 }}>{titulo}</span>
+      </div>
+      {descricao && (
+        <div style={{ fontSize: 13, color: '#6e6e73', lineHeight: 1.5, marginBottom: 2 }}>{descricao}</div>
+      )}
+      {children}
+    </div>
+  )
+}
+
 function moeda(v) {
   return Number(v ?? 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 }
@@ -136,8 +182,8 @@ export default function FaturaPublica() {
             <div style={{ fontSize: 14, color: '#86868b' }}>Carregando a fatura...</div>
           </div>
         ) : erro ? (
-          <div style={{ textAlign: 'center', padding: '24px 8px' }}>
-            <div style={{ fontSize: 40, marginBottom: 12 }}>⚠️</div>
+          <div style={{ textAlign: 'center', padding: '28px 8px' }}>
+            <div style={{ fontSize: 48, marginBottom: 12, lineHeight: 1 }}>⚠️</div>
             <h1 style={{ fontSize: 20, margin: '0 0 8px' }}>{erro}</h1>
             <p style={{ color: '#86868b', fontSize: 14, margin: 0 }}>
               O link pode ter sido digitado pela metade. Se veio por mensagem, abra tocando nele.
@@ -156,22 +202,35 @@ export default function FaturaPublica() {
             </div>
 
             {fatura.paga ? (
-              <div style={{ textAlign: 'center', padding: '20px 8px' }}>
-                <div style={{ fontSize: 46, lineHeight: 1, marginBottom: 10 }}>✓</div>
-                <h1 style={{ fontSize: 22, margin: '0 0 6px' }}>Esta fatura já foi paga</h1>
-                <p style={{ color: '#6e6e73', fontSize: 15, margin: 0 }}>
-                  {moeda(fatura.valor)}
-                  {fatura.data_pagamento && <> · recebida em {dia(fatura.data_pagamento)}</>}
-                </p>
-                <p style={{ color: '#86868b', fontSize: 13, marginTop: 16 }}>
+              /* O `✓` solto virou emoji grande, no mesmo desenho dos estados
+                 do painel — e o valor e a data viraram CHIPS, porque sao a
+                 prova que a pessoa veio conferir. */
+              <div style={{ textAlign: 'center', padding: '22px 8px' }}>
+                <div style={{ fontSize: 52, lineHeight: 1, marginBottom: 12 }}>✅</div>
+                <h1 style={{ fontSize: 22, margin: '0 0 12px' }}>Esta fatura já foi paga</h1>
+                <div style={{ display: 'flex', gap: 7, justifyContent: 'center', flexWrap: 'wrap' }}>
+                  <ChipF cor="#34C759" fundo="rgba(52,199,89,0.14)" icone="💰">{moeda(fatura.valor)}</ChipF>
+                  {fatura.data_pagamento && (
+                    <ChipF icone="📅">recebida em {dia(fatura.data_pagamento)}</ChipF>
+                  )}
+                  {fatura.numero && <ChipF icone="🧾">nº {fatura.numero}</ChipF>}
+                </div>
+                <p style={{ color: '#86868b', fontSize: 13, marginTop: 18, lineHeight: 1.6 }}>
                   Não é preciso pagar de novo. Você pode fechar esta página.
                 </p>
               </div>
             ) : fatura.cancelada ? (
-              <div style={{ textAlign: 'center', padding: '20px 8px' }}>
-                <h1 style={{ fontSize: 21, margin: '0 0 6px' }}>Cobrança cancelada</h1>
-                <p style={{ color: '#6e6e73', fontSize: 15, margin: 0 }}>
-                  Esta cobrança de {moeda(fatura.valor)} não está mais em aberto.
+              <div style={{ textAlign: 'center', padding: '22px 8px' }}>
+                {/* Nao tinha icone nenhum: a tela de cancelada era um titulo e
+                    uma linha de texto, do mesmo tamanho de qualquer outra. */}
+                <div style={{ fontSize: 52, lineHeight: 1, marginBottom: 12 }}>🚫</div>
+                <h1 style={{ fontSize: 21, margin: '0 0 12px' }}>Cobrança cancelada</h1>
+                <div style={{ display: 'flex', gap: 7, justifyContent: 'center', flexWrap: 'wrap' }}>
+                  <ChipF icone="💰">{moeda(fatura.valor)}</ChipF>
+                  {fatura.numero && <ChipF icone="🧾">nº {fatura.numero}</ChipF>}
+                </div>
+                <p style={{ color: '#6e6e73', fontSize: 15, margin: '14px 0 0' }}>
+                  Esta cobrança não está mais em aberto.
                 </p>
                 {empresa?.telefone && (
                   <p style={{ color: '#86868b', fontSize: 13, marginTop: 16 }}>
@@ -191,32 +250,38 @@ export default function FaturaPublica() {
                   <div style={{ fontSize: 38, fontWeight: 700, letterSpacing: -1, margin: '4px 0' }}>
                     {moeda(fatura.valor)}
                   </div>
-                  <div style={{
-                    fontSize: 14, fontWeight: 600,
-                    color: fatura.vencida ? '#FF3B30' : '#6e6e73',
-                  }}>
+                  {/* O prazo era uma linha de texto que so mudava de cor.
+                      Em CHIP ele tem peso de selo — e atraso e a informacao
+                      que muda o que a pessoa faz nos proximos minutos. */}
+                  <div style={{ display: 'flex', gap: 7, justifyContent: 'center', flexWrap: 'wrap', marginTop: 8 }}>
                     {fatura.vencida
-                      ? `Venceu em ${dia(fatura.vencimento)} · ${fatura.dias_de_atraso} dia(s) em atraso`
-                      : `Vence em ${dia(fatura.vencimento)}`}
+                      ? <ChipF cor="#FF3B30" fundo="rgba(255,59,48,0.12)" icone="⚠️">
+                          Venceu em {dia(fatura.vencimento)} · {fatura.dias_de_atraso} dia(s) em atraso
+                        </ChipF>
+                      : <ChipF cor="#34C759" fundo="rgba(52,199,89,0.14)" icone="📅">
+                          Vence em {dia(fatura.vencimento)}
+                        </ChipF>}
+                    {/* "3 de 12": sem isso o cliente vê doze cobranças do
+                        mesmo valor e não sabe se são repetidas. */}
+                    {fatura.total_parcelas > 1 && (
+                      <ChipF icone="🔢">parcela {fatura.parcela} de {fatura.total_parcelas}</ChipF>
+                    )}
+                    {fatura.numero && <ChipF icone="🧾">nº {fatura.numero}</ChipF>}
                   </div>
                   {fatura.descricao && (
-                    <div style={{ fontSize: 13, color: '#86868b', marginTop: 8 }}>
+                    <div style={{ fontSize: 13, color: '#86868b', marginTop: 10, lineHeight: 1.5 }}>
                       {fatura.descricao}
-                      {/* "3 de 12": sem isso o cliente vê doze cobranças do
-                          mesmo valor e não sabe se são repetidas. */}
-                      {fatura.total_parcelas > 1 && (
-                        <> · parcela {fatura.parcela} de {fatura.total_parcelas}</>
-                      )}
                     </div>
                   )}
                 </div>
 
                 {fatura.pix_copia_e_cola && (
-                  <div style={bloco}>
-                    <div style={{ fontWeight: 700, fontSize: 16, marginBottom: 4 }}>Pagar com PIX</div>
-                    <div style={{ fontSize: 13, color: '#6e6e73' }}>
-                      Aponte a câmera do aplicativo do banco, ou copie o código.
-                    </div>
+                  <BlocoPagar
+                    icone="⚡"
+                    titulo="Pagar com PIX"
+                    cor="#34C759"
+                    descricao="Aponte a câmera do aplicativo do banco, ou copie o código. Cai na hora."
+                  >
                     {fatura.pix_imagem && (
                       <div style={{ textAlign: 'center', margin: '14px 0' }}>
                         <img
@@ -233,13 +298,17 @@ export default function FaturaPublica() {
                     }}>
                       {fatura.pix_copia_e_cola}
                     </div>
-                    <Copiar texto={fatura.pix_copia_e_cola} rotulo="Copiar código PIX" />
-                  </div>
+                    <Copiar texto={fatura.pix_copia_e_cola} rotulo="📋 Copiar código PIX" />
+                  </BlocoPagar>
                 )}
 
                 {(fatura.linha_digitavel || fatura.link_boleto) && (
-                  <div style={bloco}>
-                    <div style={{ fontWeight: 700, fontSize: 16, marginBottom: 4 }}>Boleto</div>
+                  <BlocoPagar
+                    icone="🧾"
+                    titulo="Boleto"
+                    cor="#007AFF"
+                    descricao="Pague no aplicativo do banco, em lotérica ou no caixa. Compensa em até 3 dias úteis."
+                  >
                     {fatura.linha_digitavel && (
                       <>
                         <div style={{
@@ -249,7 +318,7 @@ export default function FaturaPublica() {
                         }}>
                           {fatura.linha_digitavel}
                         </div>
-                        <Copiar texto={fatura.linha_digitavel} rotulo="Copiar linha digitável" />
+                        <Copiar texto={fatura.linha_digitavel} rotulo="📋 Copiar linha digitável" />
                       </>
                     )}
                     {fatura.link_boleto && (
@@ -261,10 +330,10 @@ export default function FaturaPublica() {
                           border: '1px solid #007AFF', color: '#007AFF', textDecoration: 'none',
                         }}
                       >
-                        Abrir boleto
+                        📄 Abrir boleto
                       </a>
                     )}
-                  </div>
+                  </BlocoPagar>
                 )}
 
                 {fatura.link_pagamento && (
@@ -276,7 +345,7 @@ export default function FaturaPublica() {
                       background: '#34C759', color: '#fff', textDecoration: 'none',
                     }}
                   >
-                    Outras formas de pagamento
+                    💳 Outras formas de pagamento
                   </a>
                 )}
 
@@ -285,9 +354,12 @@ export default function FaturaPublica() {
                     mostrar uma página com valor e nenhum botão, que parece defeito. */}
                 {!fatura.pix_copia_e_cola && !fatura.linha_digitavel
                   && !fatura.link_boleto && !fatura.link_pagamento && (
-                  <div style={{ ...bloco, borderColor: '#FF9500', background: '#FFF9F0' }}>
+                  <div style={{
+                    ...bloco, borderColor: '#FFE0B2', background: '#FFF9F0',
+                    borderLeft: '4px solid #FF9500', paddingLeft: 16,
+                  }}>
                     <div style={{ fontSize: 14, lineHeight: 1.6 }}>
-                      Esta cobrança ainda não tem PIX ou boleto emitido.
+                      <strong>⚠️ Esta cobrança ainda não tem PIX ou boleto emitido.</strong><br />
                       {empresa?.telefone
                         ? <> Fale com {empresa.nome} pelo <strong>{empresa.telefone}</strong> para combinar o pagamento.</>
                         : <> Entre em contato com {empresa?.nome || 'a empresa'} para combinar o pagamento.</>}

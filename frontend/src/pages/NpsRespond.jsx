@@ -11,16 +11,51 @@ import api from '../services/api'
 
 const card = { background: '#fff', borderRadius: 16, padding: 32, boxShadow: '0 4px 16px rgba(0,0,0,0.08)' }
 
+/**
+ * ─── "Voce e um Detrator" (achado em 01/10/2026) ─────────────────────
+ *
+ * Ao escolher uma nota de 0 a 6, esta pagina respondia ao CLIENTE FINAL:
+ * "Voce e um Detrator". Promotor, Neutro e Detrator sao jargao de NPS — nomes
+ * que a EMPRESA usa para classificar quem respondeu, dentro do painel dela.
+ * Nenhum cliente sabe o que significam, e "detrator" em portugues comum quer
+ * dizer "quem fala mal": a tela chamava de difamador quem acabou de ter um
+ * problema e teve a educacao de contar.
+ *
+ * A classificacao continua existindo — ela e a conta do NPS —, mas fica no
+ * painel. Aqui a pessoa recebe uma frase humana.
+ *
+ * ─── O amarelo, de novo ──────────────────────────────────────────────
+ *
+ * A faixa 7-8 usava #FFCC00 como cor de TEXTO: contraste 1,44 sobre branco,
+ * ilegivel (medido no mesmo dia em Nps.jsx, a tela irma). Aqui o fundo e
+ * #f5f5f7, pior ainda. Laranja no texto, amarelo so onde for area cheia.
+ */
 const NOTAS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
-function corDaNota(n) {
-  if (n >= 9) return '#34C759'
-  if (n >= 7) return '#FFCC00'
-  return '#FF3B30'
+
+const FAIXA = {
+  alta:  { cor: '#34C759', botao: '#34C759', icone: '😀', frase: 'Que bom! Obrigado por confiar na gente.' },
+  media: { cor: '#FF9500', botao: '#FFCC00', icone: '🙂', frase: 'Obrigado pelo retorno — queremos melhorar.' },
+  baixa: { cor: '#FF3B30', botao: '#FF3B30', icone: '😕', frase: 'Sentimos muito. Conte abaixo o que houve, por favor.' },
 }
-function categoriaDaNota(n) {
-  if (n >= 9) return 'Promotor'
-  if (n >= 7) return 'Neutro'
-  return 'Detrator'
+const faixaDaNota = (n) => (n >= 9 ? FAIXA.alta : n >= 7 ? FAIXA.media : FAIXA.baixa)
+/** Cor de AREA CHEIA (o botao da nota), onde o amarelo funciona. */
+const corDoBotao = (n) => faixaDaNota(n).botao
+/** Cor de TEXTO, onde ele nao funciona. */
+const corDoTexto = (n) => faixaDaNota(n).cor
+
+/** Chip de atributo, no mesmo desenho do painel. */
+function ChipN({ icone, children }) {
+  return (
+    <span style={{
+      display: 'inline-flex', alignItems: 'center', gap: 5,
+      padding: '4px 11px', borderRadius: 999,
+      fontSize: 12.5, fontWeight: 600, lineHeight: 1.4,
+      color: '#6e6e73', background: '#f0f0f2',
+    }}>
+      {icone && <span aria-hidden="true">{icone}</span>}
+      {children}
+    </span>
+  )
 }
 
 export default function NpsRespond() {
@@ -69,23 +104,35 @@ export default function NpsRespond() {
           </div>
         ) : error ? (
           <div style={{ textAlign: 'center', padding: 24 }}>
-            <div style={{ fontSize: 48, marginBottom: 12 }}>⚠️</div>
+            <div style={{ fontSize: 48, marginBottom: 12, lineHeight: 1 }}>⚠️</div>
             <div style={{ fontSize: 18, fontWeight: 700, marginBottom: 8 }}>Pesquisa não encontrada</div>
-            <div style={{ fontSize: 14, color: '#86868b' }}>{error}</div>
+            <div style={{ fontSize: 14, color: '#86868b', lineHeight: 1.6 }}>
+              {error}
+              <br />O link pode ter sido digitado pela metade. Se veio por mensagem, abra tocando nele.
+            </div>
           </div>
         ) : done ? (
           <div style={{ textAlign: 'center', padding: 24 }}>
-            <div style={{ fontSize: 64, marginBottom: 12 }}>✓</div>
+            <div style={{ fontSize: 64, marginBottom: 12, lineHeight: 1 }}>✅</div>
             <div style={{ fontSize: 22, fontWeight: 700, marginBottom: 8, color: '#34C759' }}>Obrigado!</div>
-            <div style={{ fontSize: 14, color: '#86868b' }}>
-              Sua avaliação foi registrada. Sua opinião é muito importante para nós.
+            <div style={{ fontSize: 14, color: '#86868b', lineHeight: 1.6 }}>
+              Sua avaliação foi registrada. Ela chega direto a quem pode resolver.
             </div>
+            {/* A nota registrada vinha com a CLASSIFICACAO ao lado
+                ("8 - Neutro"), que e vocabulario do painel, nao do cliente. */}
             {info?.nota != null && (
-              <div style={{ marginTop: 24, padding: 12, background: '#f5f5f7', borderRadius: 12 }}>
-                <span style={{ fontSize: 13, color: '#86868b' }}>Nota registrada:</span>
-                <span style={{ marginLeft: 8, fontSize: 18, fontWeight: 700, color: corDaNota(info.nota) }}>
-                  {info.nota} - {categoriaDaNota(info.nota)}
-                </span>
+              <div style={{
+                marginTop: 22, padding: '14px 16px', background: '#f5f5f7', borderRadius: 12,
+                borderLeft: `4px solid ${corDoTexto(info.nota)}`, textAlign: 'left',
+              }}>
+                <div style={{ fontSize: 12, color: '#86868b', fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.4 }}>
+                  Sua nota
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 9, marginTop: 5 }}>
+                  <span style={{ fontSize: 24, lineHeight: 1 }} aria-hidden="true">{faixaDaNota(info.nota).icone}</span>
+                  <span style={{ fontSize: 26, fontWeight: 700, color: corDoTexto(info.nota) }}>{info.nota}</span>
+                  <span style={{ fontSize: 13, color: '#6e6e73', lineHeight: 1.45 }}>de 10</span>
+                </div>
               </div>
             )}
           </div>
@@ -98,10 +145,21 @@ export default function NpsRespond() {
               <div style={{ fontSize: 22, fontWeight: 700, marginBottom: 8 }}>
                 Olá {info?.client_nome ?? 'Cliente'}!
               </div>
+              {/* O servico, a ordem e a placa viravam uma linha cinza so:
+                  "Sobre a Instalacao OS-000001 (ABC1D23)". Sao TRES
+                  informacoes, e sao elas que dizem a pessoa de qual
+                  atendimento a pesquisa esta falando — ela pode ter tido mais
+                  de um. Em chips, cada uma e lida sozinha. */}
               <div style={{ fontSize: 15, color: '#86868b', lineHeight: 1.5 }}>
-                {info?.numero_os ? `Sobre a ${info.tipo_servico ?? 'OS'} ${info.numero_os}` : 'Sobre nosso atendimento'}
-                {info?.vehicle_placa ? ` (${info.vehicle_placa})` : ''}
+                {info?.numero_os ? 'Sobre este atendimento:' : 'Sobre nosso atendimento'}
               </div>
+              {(info?.numero_os || info?.vehicle_placa || info?.tipo_servico) && (
+                <div style={{ display: 'flex', gap: 6, justifyContent: 'center', flexWrap: 'wrap', marginTop: 10 }}>
+                  {info?.tipo_servico && <ChipN icone="🔧">{info.tipo_servico}</ChipN>}
+                  {info?.numero_os && <ChipN icone="📋">{info.numero_os}</ChipN>}
+                  {info?.vehicle_placa && <ChipN icone="🚗">{info.vehicle_placa}</ChipN>}
+                </div>
+              )}
             </div>
 
             <div style={{ marginBottom: 24, padding: 20, background: '#f5f5f7', borderRadius: 12 }}>
@@ -111,26 +169,37 @@ export default function NpsRespond() {
               <div style={{ fontSize: 12, color: '#86868b', textAlign: 'center', marginBottom: 16 }}>
                 0 = de jeito nenhum · 10 = com toda certeza
               </div>
-              <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', justifyContent: 'center' }}>
+              {/* 42x42 ficava ABAIXO do alvo de toque de 44pt, e sao onze
+                  botoes lado a lado no celular: errar o numero numa pesquisa
+                  de uma pergunta so e perder a resposta inteira. */}
+              <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', justifyContent: 'center' }}>
                 {NOTAS.map((n) => {
                   const sel = nota === n
-                  const c = corDaNota(n)
+                  const c = corDoBotao(n)
                   return (
                     <button key={n} onClick={() => setNota(n)}
+                      aria-label={`Nota ${n} de 10`}
                       style={{
-                        width: 42, height: 42, borderRadius: 10, fontSize: 16, fontWeight: 700,
+                        width: 44, height: 44, borderRadius: 11, fontSize: 16, fontWeight: 700,
                         cursor: 'pointer',
                         border: sel ? `2px solid ${c}` : '1px solid #d2d2d7',
                         background: sel ? c : '#fff',
-                        color: sel ? '#fff' : '#1d1d1f',
+                        color: sel ? (n >= 7 && n <= 8 ? '#1d1d1f' : '#fff') : '#1d1d1f',
                         transition: 'all 0.12s',
                       }}>{n}</button>
                   )
                 })}
               </div>
+              {/* Frase HUMANA. Era "Voce e um Detrator" — ver o cabecalho. */}
               {nota !== null && (
-                <div style={{ marginTop: 16, textAlign: 'center', fontSize: 14, fontWeight: 600, color: corDaNota(nota) }}>
-                  Você é um {categoriaDaNota(nota)}
+                <div style={{
+                  marginTop: 16, display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  gap: 8, flexWrap: 'wrap', textAlign: 'center',
+                }}>
+                  <span style={{ fontSize: 20, lineHeight: 1 }} aria-hidden="true">{faixaDaNota(nota).icone}</span>
+                  <span style={{ fontSize: 14, fontWeight: 600, color: corDoTexto(nota) }}>
+                    {faixaDaNota(nota).frase}
+                  </span>
                 </div>
               )}
             </div>
@@ -141,7 +210,11 @@ export default function NpsRespond() {
               </label>
               <textarea value={comentario} onChange={(e) => setComentario(e.target.value)}
                 placeholder="Compartilhe sua experiência..." rows={3}
-                style={{ width: '100%', padding: 12, borderRadius: 10, border: '1px solid #d2d2d7', fontSize: 14, fontFamily: 'inherit', resize: 'vertical', boxSizing: 'border-box' }} />
+                /* fontSize 16 nao e estetica: ABAIXO de 16px o Safari do
+                   iPhone da ZOOM automatico ao tocar no campo, e a pagina
+                   inteira salta — numa tela de uma pergunta so, o cliente
+                   perde de vista os botoes de nota que acabou de usar. */
+                style={{ width: '100%', padding: 12, borderRadius: 10, border: '1px solid #d2d2d7', fontSize: 16, fontFamily: 'inherit', resize: 'vertical', boxSizing: 'border-box', minHeight: 88 }} />
             </div>
 
             <button onClick={submit} disabled={nota === null || saving}
@@ -151,7 +224,7 @@ export default function NpsRespond() {
                 color: '#fff', fontSize: 16, fontWeight: 600,
                 border: 'none', cursor: nota !== null ? 'pointer' : 'not-allowed',
               }}>
-              {saving ? 'Enviando...' : 'Enviar Avaliação'}
+              {saving ? '⏳ Enviando...' : '📨 Enviar avaliação'}
             </button>
           </>
         )}

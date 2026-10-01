@@ -97,12 +97,6 @@ const dirPaginas = join(raiz, 'src/pages')
  * alarmes falsos que ninguém lê.
  */
 const FORA_DO_PADRAO = new Set([
-  'Login.jsx',
-  'AssinarContrato.jsx',
-  'ConferirContrato.jsx',
-  'FaturaPublica.jsx',
-  'NpsRespond.jsx',
-  'ReferralLanding.jsx',
 ])
 
 /**
@@ -117,6 +111,38 @@ const FORA_DO_PADRAO = new Set([
  * excecao era minha, nao do desenho. Tela que o dono usa e tela do painel,
  * mesmo quando so ele a ve; e documentacao tambem se le num celular.
  */
+/**
+ * Telas PUBLICAS — abertas pelo CLIENTE FINAL da empresa, por link de
+ * mensagem, sem menu e sem sessao.
+ *
+ * Elas seguem o padrao (cartao, chip, cor por estado, estado vazio com icone),
+ * com UMA diferenca: nao tem `<PageHeader>`. O PageHeader e o cabecalho do
+ * PAINEL — icone de duas letras, subtitulo, botao de acao —, e numa pagina que
+ * a pessoa abre sem nunca ter visto o sistema o cabecalho tem de ser a MARCA
+ * DA EMPRESA que esta cobrando, assinando ou perguntando. Cobranca por link e
+ * golpe comum o bastante para quem recebe desconfiar: sem remetente
+ * reconhecivel no topo, a pagina parece fraude.
+ *
+ * Entao, para estas, a vistoria exige MARCA no lugar do PageHeader.
+ */
+const PUBLICAS = new Set([
+  'Login.jsx',            // a marca e o logo da empresa (dominio proprio) ou o do RASTOR
+  'AssinarContrato.jsx',  // quem contrata, no topo, antes do documento
+  'ConferirContrato.jsx',
+  'FaturaPublica.jsx',    // quem cobra, antes de qualquer valor
+  'NpsRespond.jsx',
+  'ReferralLanding.jsx',
+])
+
+/**
+ * A pagina publica se apresenta? Ou a marca da empresa (logo/nome vindo da
+ * API), ou um cabecalho proprio com icone — que e o caso da pagina de
+ * conferencia, que nao pertence a empresa nenhuma.
+ */
+function temMarca(txt) {
+  return /logo_url|tenant_logo|empresa\?\.logo|marca\.logo|login-logo|<h1[^>]*>[\s\S]{0,80}<\/h1>/.test(txt)
+}
+
 const LISTA_FIXA = new Set([
   'Automations.jsx',    // doze acoes escritas no codigo
   'Integrations.jsx',   // cinco cartoes de integracao
@@ -236,7 +262,7 @@ for (const arq of arquivos) {
     // O CrudPage RENDERIZA o PageHeader (components/CrudPage.jsx): a tela
     // passa `pageIcon`/`pageColor` e ele monta o cabeçalho. Contar só o
     // `<PageHeader` escrito à mão acusava 17 telas que estão certas.
-    cabecalho: viaCrud || txt.includes('<PageHeader'),
+    cabecalho: viaCrud || txt.includes('<PageHeader') || (PUBLICAS.has(arq) && temMarca(txt)),
     tabela: TABELA_LEGITIMA.has(arq) ? 0 : tabelasDeTela(txt),
     // Tres grafias para a mesma coisa no painel: a classe `ios-card`, o
     // objeto `cardStyle` e o objeto `card` (Leads, Dunning, Agenda).

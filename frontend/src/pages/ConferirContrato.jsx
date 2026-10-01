@@ -94,12 +94,19 @@ export default function ConferirContrato() {
       justifyContent: 'center', padding: '32px 16px',
     }}>
       <div style={{ width: '100%', maxWidth: 560, display: 'flex', flexDirection: 'column', gap: 16 }}>
-        <header>
+        <header style={{ display: 'flex', gap: 13, alignItems: 'flex-start' }}>
+          <div style={{
+            width: 46, height: 46, flexShrink: 0, borderRadius: 12,
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            fontSize: 23, lineHeight: 1, background: 'rgba(0,122,255,0.12)',
+          }} aria-hidden="true">🔍</div>
+          <div style={{ minWidth: 0 }}>
           <h1 style={{ margin: 0, fontSize: 24 }}>Conferir contrato</h1>
-          <p style={{ margin: '6px 0 0', color: 'var(--color-text-secondary)', fontSize: 14 }}>
+          <p style={{ margin: '6px 0 0', color: 'var(--color-text-secondary)', fontSize: 14, lineHeight: 1.55 }}>
             Digite o código que aparece no rodapé de qualquer página do documento,
             logo depois da palavra <strong>conteudo</strong>.
           </p>
+          </div>
         </header>
 
         <div className="ios-card" style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -113,26 +120,45 @@ export default function ConferirContrato() {
           />
           <button type="button" className="ios-btn ios-btn-primary"
             disabled={carregando} onClick={() => void conferir(codigo)}>
-            {carregando ? 'Conferindo...' : 'Conferir'}
+            {carregando ? '⏳ Conferindo...' : '🔍 Conferir'}
           </button>
         </div>
 
         {erro && (
-          <div className="ios-card" style={{ padding: 14, borderColor: 'var(--color-red)' }}>
-            <span style={{ color: 'var(--color-red)' }}>{erro}</span>
+          <div className="ios-card" style={{
+            padding: 14, paddingLeft: 16, borderLeft: '4px solid var(--color-red)',
+          }}>
+            <span style={{ color: 'var(--color-red)' }}>⚠️ {erro}</span>
           </div>
         )}
 
         {resultado?.confere && (
-          <div className="ios-card" style={{ padding: 16, borderColor: 'var(--color-green)' }}>
-            <p style={{ margin: '0 0 12px', color: 'var(--color-green)', fontWeight: 700 }}>
-              Documento confere
-            </p>
+          /* Borda VERDE de 4px e icone: era uma borda fina da cor e um
+             titulo em verde. Esta pagina responde SIM ou NAO a uma pergunta
+             de confianca — e o veredito tem de ser visto antes de lido. */
+          <div className="ios-card" style={{
+            padding: 16, paddingLeft: 18, borderLeft: '4px solid var(--color-green)',
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 9, marginBottom: 12 }}>
+              <span style={{ fontSize: 24, lineHeight: 1 }} aria-hidden="true">✅</span>
+              <span style={{ color: 'var(--color-green)', fontWeight: 700, fontSize: 17 }}>
+                Documento confere
+              </span>
+            </div>
             <Linha rotulo="Documento" valor={resultado.documento.referencia} />
             <Linha rotulo="Empresa" valor={resultado.documento.empresa ?? '—'} />
             <Linha
               rotulo="Situação"
-              valor={resultado.documento.status === 'assinado' ? 'Assinado' : 'Pendente de assinatura'}
+              valor={
+                <span style={{
+                  display: 'inline-flex', alignItems: 'center', gap: 5,
+                  padding: '3px 10px', borderRadius: 999, fontSize: 12, fontWeight: 700,
+                  color: resultado.documento.status === 'assinado' ? 'var(--color-green)' : 'var(--color-orange)',
+                  background: resultado.documento.status === 'assinado' ? 'rgba(52,199,89,0.14)' : 'rgba(255,149,0,0.14)',
+                }}>
+                  {resultado.documento.status === 'assinado' ? '✅ Assinado' : '⏳ Pendente de assinatura'}
+                </span>
+              }
             />
             {resultado.documento.status === 'assinado' && (
               <>
@@ -153,11 +179,16 @@ export default function ConferirContrato() {
         )}
 
         {resultado && !resultado.confere && (
-          <div className="ios-card" style={{ padding: 16, borderColor: 'var(--color-red)' }}>
-            <p style={{ margin: '0 0 6px', color: 'var(--color-red)', fontWeight: 700 }}>
-              Não foi possível confirmar
-            </p>
-            <p style={{ margin: 0, fontSize: 14, color: 'var(--color-text-secondary)' }}>
+          <div className="ios-card" style={{
+            padding: 16, paddingLeft: 18, borderLeft: '4px solid var(--color-red)',
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 9, marginBottom: 8 }}>
+              <span style={{ fontSize: 24, lineHeight: 1 }} aria-hidden="true">⚠️</span>
+              <span style={{ color: 'var(--color-red)', fontWeight: 700, fontSize: 17 }}>
+                Não foi possível confirmar
+              </span>
+            </div>
+            <p style={{ margin: 0, fontSize: 14, color: 'var(--color-text-secondary)', lineHeight: 1.6 }}>
               {MOTIVOS[resultado.motivo] ?? MOTIVOS.nao_encontrado}
             </p>
           </div>
