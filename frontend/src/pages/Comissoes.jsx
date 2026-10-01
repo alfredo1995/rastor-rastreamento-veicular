@@ -87,7 +87,7 @@ function MinhasComissoes() {
 
   return (
     <div>
-      <PageHeader title="Minhas Comissões" icon="CM" color="pink"
+      <PageHeader title="Minhas Comissões" icon="🏆" color="pink"
         subtitle="O que você vendeu no mês e o que tem a receber." />
 
       {carregando ? (
@@ -206,7 +206,7 @@ function RankingDeComissoes() {
     <div>
       <PageHeader
         title="Comissões"
-        icon="CM"
+        icon="🏆"
         color="pink"
         subtitle="Ranking do mês e o que cada vendedor tem a receber."
         right={

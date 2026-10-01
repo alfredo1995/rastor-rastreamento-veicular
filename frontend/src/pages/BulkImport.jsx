@@ -340,7 +340,7 @@ export default function BulkImport() {
     <div>
       <PageHeader
         title="Migrações / Sincronismo"
-        icon="MI"
+        icon="📥"
         color="orange"
         subtitle="Trazer uma base inteira de fora, conferindo antes de gravar."
         right={step > 1 ? (

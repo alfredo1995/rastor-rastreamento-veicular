@@ -461,7 +461,7 @@ export default function ApiDocs() {
     <div>
       <PageHeader
         title="API do Portal do Cliente"
-        icon="AP"
+        icon="🔌"
         color="teal"
         subtitle="Para quem vai ligar um aplicativo de rastreamento ao financeiro do RASTOR."
       />

@@ -108,7 +108,7 @@ export default function Referrals() {
       <PageHeader
         title="Programa de Indicação"
         subtitle="Indique e ganhe: clientes ganham crédito ao trazer novos clientes"
-        icon="IN"
+        icon="🤝"
         color="green"
       />
 

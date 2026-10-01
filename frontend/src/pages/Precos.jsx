@@ -231,7 +231,7 @@ export default function Precos() {
     <div>
       <PageHeader
         title="Módulos e Preços"
-        icon="MP"
+        icon="🧩"
         color="green"
         subtitle="Os pacotes que a plataforma vende às empresas, e o consumo de cada mês."
         right={

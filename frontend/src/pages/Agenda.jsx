@@ -231,7 +231,7 @@ export default function Agenda() {
       <PageHeader
         title={ehTecnico ? 'Minha Agenda' : 'Agenda de Técnicos'}
         subtitle={ehTecnico ? 'Suas ordens do dia e da semana' : 'Roteirização e confirmação automática D-1'}
-        icon="AG"
+        icon="📅"
         color="orange"
         right={
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>

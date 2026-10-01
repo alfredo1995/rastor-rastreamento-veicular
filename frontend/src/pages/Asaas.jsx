@@ -122,7 +122,7 @@ export default function Asaas() {
       <PageHeader
         title="Cobrança Asaas"
         subtitle="Gate de cobrança · saldo, emissão e reconciliação"
-        icon="AS"
+        icon="💳"
         color="green"
         right={
           <button className="ios-btn ios-btn-secondary" onClick={carregar} disabled={loading}>

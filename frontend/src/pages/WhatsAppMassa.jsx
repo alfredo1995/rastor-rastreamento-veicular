@@ -123,7 +123,7 @@ export default function WhatsAppMassa() {
     <div>
       <PageHeader
         title="Disparo em massa"
-        icon="DM"
+        icon="📣"
         color="green"
         subtitle="Uma mensagem para um público, pelos canais que você escolher."
       />

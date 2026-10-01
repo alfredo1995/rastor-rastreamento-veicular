@@ -188,7 +188,7 @@ export default function Notifications() {
     <div>
       <PageHeader
         title="Notificações"
-        icon="NO"
+        icon="🔔"
         color="orange"
         subtitle="O que o sistema avisou, do mais recente para o mais antigo."
         right={

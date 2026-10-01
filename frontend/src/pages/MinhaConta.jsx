@@ -193,7 +193,7 @@ export default function MinhaConta() {
     <div style={{ maxWidth: 760, margin: '0 auto' }}>
       <PageHeader
         title="Minha Conta"
-        icon="MC"
+        icon="👤"
         color={COR_DO_PERFIL[user?.perfil]?.page ?? 'blue'}
         /* O subtítulo muda por perfil porque a tela muda: prometer "o que a
            sua empresa tem contratado" a quem não pode ver contratação é a

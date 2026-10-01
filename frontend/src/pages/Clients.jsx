@@ -830,7 +830,7 @@ export default function Clients() {
       {/* Header */}
       <PageHeader
         title="Clientes"
-        icon="C"
+        icon="🤝"
         color="green"
         right={
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
@@ -870,9 +870,12 @@ export default function Clients() {
       ) : crud.items.length === 0 ? (
         <div className="ios-card">
           <div className="ios-empty">
-            <div className="ios-empty-icon">0</div>
-            <div className="ios-empty-title">Nenhum registro</div>
-            <div className="ios-empty-text">Clique em "+ Novo" para adicionar</div>
+            <div style={{ fontSize: 46, marginBottom: 10, lineHeight: 1 }}>🤝</div>
+            <div className="ios-empty-title">Nenhum cliente ainda</div>
+            <div className="ios-empty-text">
+              O cliente é o dono do veículo — é dele que saem o contrato, a fatura e a
+              {' '}ordem de instalação. Comece em <strong>+ Novo</strong>.
+            </div>
           </div>
         </div>
       ) : (

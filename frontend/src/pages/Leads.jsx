@@ -339,7 +339,7 @@ export default function Leads() {
       <PageHeader
         title="Funil de Vendas"
         subtitle={<><T term="PIPELINE">Pipeline</T> de <T term="LEAD">leads</T> em 6 estágios</>}
-        icon="LD"
+        icon="🎯"
         color="indigo"
         right={<button className="ios-btn ios-btn-primary" onClick={openCreate}>+ Novo Lead</button>}
       />

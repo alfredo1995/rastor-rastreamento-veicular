@@ -311,7 +311,7 @@ export default function Integrations() {
   if (loading) {
     return (
       <div>
-        <PageHeader title="Integrações" icon="IN" color="cyan" />
+        <PageHeader title="Integrações" icon="🔗" color="cyan" />
         <div className="ios-loading"><div className="ios-spinner" /></div>
       </div>
     )
@@ -478,7 +478,7 @@ export default function Integrations() {
     <div>
       <PageHeader
         title="Integrações"
-        icon="IN"
+        icon="🔗"
         color="cyan"
         subtitle="O que a sua empresa liga por fora: WhatsApp, e-mail, SMS, cobrança e rastreamento."
       />

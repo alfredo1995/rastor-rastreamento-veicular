@@ -155,7 +155,7 @@ export default function Reajustes() {
     <div>
       <PageHeader
         title="Reajuste anual"
-        icon="RJ"
+        icon="📈"
         color="purple"
         subtitle="Cláusula 12.3 — IPCA acumulado, a cada 12 meses contados da ativação"
       />

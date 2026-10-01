@@ -230,7 +230,7 @@ export default function Fiscal() {
 
   return (
     <div style={{ padding: 24, display: 'grid', gap: 18 }}>
-      <PageHeader title="Nota Fiscal" icon="NF" color="indigo"
+      <PageHeader title="Nota Fiscal" icon="🧾" color="indigo"
         subtitle="Emissao de NFS-e — servico opcional, contratado a parte por CNPJ" />
 
       {erro && <div className="ios-card" style={{ padding: 14, marginBottom: 14, borderLeft: '4px solid #FF3B30', color: '#FF3B30' }}>⚠️ {erro}</div>}

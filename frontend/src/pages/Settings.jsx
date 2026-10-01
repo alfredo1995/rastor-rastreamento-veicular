@@ -20,7 +20,7 @@ export default function Settings() {
     <div>
       <PageHeader
         title="Configurações"
-        icon="CF"
+        icon="⚙️"
         color="indigo"
         subtitle="O cadastro da sua empresa e o que aparece no painel inicial."
       />

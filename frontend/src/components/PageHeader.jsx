@@ -2,7 +2,14 @@
 // categoria (mesma logica do menu da esquerda) + titulo + subtitulo.
 //
 // Uso:
-//   <PageHeader title="Clientes" icon="C" color="green" subtitle="..." />
+//   <PageHeader title="Clientes" icon="🤝" color="green" subtitle="..." />
+//
+// O `icon` e um EMOJI, nao uma sigla. Ate 01/10/2026 eram duas letras
+// ("V" em Veiculos, "FC" em Fluxo de Caixa, "NO" em Notificacoes): sigla
+// precisa ser decifrada, e quem nao conhece o sistema nao decifra. Foi a
+// QUARTA vez que o dono apontou "letra fazendo papel de icone" — nas tres
+// primeiras consertamos os BOTOES, e o cabecalho, que esta no topo de
+// toda tela, continuou com a letra.
 //
 // Mapa de cores compartilhado com o Sidebar (PALETTE local: nao importa
 // pra nao acoplar). Se passar uma cor CSS direta (color="#FF3B30") usa.

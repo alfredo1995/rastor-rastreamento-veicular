@@ -407,7 +407,7 @@ export default function Automations() {
     <div>
       <PageHeader
         title="Automações"
-        icon="AU"
+        icon="⚙️"
         color="indigo"
         subtitle="O que roda sozinho, e o que você pode disparar agora à mão."
         right={<button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={carregarWorkers}>Atualizar</button>}

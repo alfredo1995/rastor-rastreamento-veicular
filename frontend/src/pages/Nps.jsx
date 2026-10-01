@@ -176,7 +176,7 @@ export default function Nps() {
       <PageHeader
         title={<T term="NPS">NPS</T>}
         subtitle={<><T term="NPS">Net Promoter Score</T> · a pesquisa que sai sozinha ao concluir uma <T term="OS">OS</T></>}
-        icon="NP"
+        icon="⭐"
         color="purple"
         right={
           <select

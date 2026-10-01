@@ -200,7 +200,7 @@ export default function Sync() {
       <div>
         <PageHeader
           title="Sincronização"
-          icon="SY"
+          icon="🔄"
           color="blue"
           subtitle="O que vem da plataforma de rastreamento para o RASTOR."
         />
@@ -231,7 +231,7 @@ export default function Sync() {
     <div>
       <PageHeader
         title="Sincronização"
-        icon="SY"
+        icon="🔄"
         color="blue"
         subtitle="O que vem da plataforma de rastreamento para o RASTOR."
         right={

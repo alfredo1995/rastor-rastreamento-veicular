@@ -519,7 +519,7 @@ export default function Tenants() {
     <div>
       <PageHeader
         title="Empresas"
-        icon="EM"
+        icon="🏢"
         color="indigo"
         subtitle="As empresas da plataforma, e o plano de cada uma."
         right={
@@ -544,9 +544,12 @@ export default function Tenants() {
       ) : crud.items.length === 0 ? (
         <div className="ios-card">
           <div className="ios-empty">
-            <div className="ios-empty-icon">0</div>
-            <div className="ios-empty-title">Nenhuma empresa</div>
-            <div className="ios-empty-text">Clique em "+ Nova Empresa" para cadastrar</div>
+            <div style={{ fontSize: 46, marginBottom: 10, lineHeight: 1 }}>🏢</div>
+            <div className="ios-empty-title">Nenhuma empresa cadastrada</div>
+            <div className="ios-empty-text">
+              Cada empresa é um cliente da plataforma, com os próprios usuários, clientes e
+              {' '}veículos — separados de todas as outras. Comece em <strong>+ Nova Empresa</strong>.
+            </div>
           </div>
         </div>
       ) : (

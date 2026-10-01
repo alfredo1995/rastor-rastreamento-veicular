@@ -208,7 +208,7 @@ export default function Auditoria() {
       <PageHeader
         title="Auditoria"
         subtitle="Quem fez o que, e quando"
-        icon="AD"
+        icon="🔎"
         color="red"
         right={
           <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={exportar} disabled={!items.length}

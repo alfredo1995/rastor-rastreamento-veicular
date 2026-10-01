@@ -421,7 +421,7 @@ export default function Reports() {
     <div>
       <PageHeader
         title="Relatórios"
-        icon="RL"
+        icon="📊"
         color="indigo"
         subtitle="O mês fechado em quatro olhares: dinheiro, equipe, campo e carteira."
         right={

@@ -198,7 +198,7 @@ export default function Migration() {
     <div>
       <PageHeader
         title="Migrar API"
-        icon="MA"
+        icon="🚚"
         color="purple"
         subtitle={selectedTenant
           ? selectedTenant.empresa_nome

@@ -208,7 +208,7 @@ export default function PlatformPlans() {
     <div>
       <PageHeader
         title="Planos da Plataforma"
-        icon="PP"
+        icon="📋"
         color="teal"
         subtitle="O que a plataforma cobra de cada empresa — não é a tabela de preços do cliente final."
         right={

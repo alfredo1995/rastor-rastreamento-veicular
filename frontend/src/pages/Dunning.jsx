@@ -359,7 +359,7 @@ export default function Dunning() {
       <PageHeader
         title="Régua de Cobrança"
         subtitle={<>Sequência <T term="DUNNING">automatizada</T> de notificações e ações para faturas em atraso</>}
-        icon="RC"
+        icon="📣"
         color="red"
         right={
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>

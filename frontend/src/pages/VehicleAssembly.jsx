@@ -281,7 +281,7 @@ export default function VehicleAssembly() {
     <div>
       <PageHeader
         title="Montar Veículo"
-        icon="MV"
+        icon="🔩"
         color="purple"
         subtitle="Juntar veículo, rastreador e chip — é daqui que nasce a montagem."
         right={

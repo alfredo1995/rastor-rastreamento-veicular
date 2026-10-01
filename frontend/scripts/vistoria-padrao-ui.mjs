@@ -22,6 +22,9 @@
  *               uma lista de títulos iguais.
  *   letra       LETRA fazendo papel de ícone em botão (o defeito que o dono
  *               apontou três vezes em 01/10).
+ *   sigla       SIGLA no `icon=` do cabeçalho da página, ou número no estado
+ *               vazio — a quarta vez do mesmo problema, no lugar onde o
+ *               detector de botão não olhava.
  *   quebra      cabeçalho flex com botão e SEM flexWrap: o botão sai pela
  *               direita da tela no celular.
  *
@@ -224,6 +227,30 @@ function letrasComoIcone(txt) {
  */
 const EMOJI = /[⌚-⌛⏩-⏺Ⓜ▪-➿⬀-⯿\u{1F000}-\u{1FAFF}]/u
 
+/**
+ * SIGLA no lugar do icone — no cabecalho da pagina e no estado vazio.
+ *
+ * Duas formas do mesmo defeito, e as duas sobreviveram a TRES correcoes de
+ * "letra como icone" porque o detector antigo so olhava BOTAO:
+ *
+ *   <PageHeader icon="V" />                    um quadrado com a letra V
+ *   <div className="ios-empty-icon">0</div>    um zero gigante no meio da tela
+ *
+ * Sigla precisa ser decifrada ("FC" e Fluxo de Caixa? Fatura Cancelada?), e
+ * quem nao conhece o sistema nao decifra. Numero e pior: parece um VALOR
+ * medido — "o sistema contou e deu zero" — justo onde a pessoa precisa saber o
+ * que apareceria ali.
+ *
+ * Achado em 01/10/2026, na QUARTA vez que o dono apontou o mesmo problema:
+ * 42 cabecalhos e 4 estados vazios.
+ */
+function siglasComoIcone(txt) {
+  const achados = []
+  for (const m of txt.matchAll(/icon="([A-Za-z0-9]{1,3})"/g)) achados.push(`icon="${m[1]}"`)
+  for (const m of txt.matchAll(/ios-empty-icon"[^>]*>\s*([A-Za-z0-9]{1,3})\s*</g)) achados.push(`vazio "${m[1]}"`)
+  return achados
+}
+
 function secoesSemIcone(txt) {
   const achados = []
   const re = /className="ios-list-header"[^>]*>([^<{}]{2,80})</g
@@ -298,6 +325,7 @@ for (const arq of arquivos) {
     letras: letrasComoIcone(txt),
     quebra: cabecalhosSemQuebra(txt),
     secoesCruas: secoesSemIcone(txt),
+    siglas: siglasComoIcone(txt),
   }
 
   relatorio.push({ arq, viaCrud, temLista, temForm, fora: FORA_DO_PADRAO.has(arq), m })
@@ -369,6 +397,26 @@ if (process.argv.includes('--autoteste')) {
       cobraSecao: false,
     },
     {
+      nome: 'cabeçalho com SIGLA: ACUSA',
+      txt: `<PageHeader title="Veículos" icon="V" color="orange" />`,
+      siglas: ['icon="V"'],
+    },
+    {
+      nome: 'cabeçalho com EMOJI: não acusa',
+      txt: `<PageHeader title="Veículos" icon="🚗" color="orange" />`,
+      siglas: [],
+    },
+    {
+      nome: 'estado vazio com ZERO: ACUSA',
+      txt: `<div className="ios-empty-icon">0</div>`,
+      siglas: ['vazio "0"'],
+    },
+    {
+      nome: 'estado vazio com emoji: não acusa',
+      txt: `<div style={{ fontSize: 46 }}>🚗</div>`,
+      siglas: [],
+    },
+    {
       nome: 'seção com ícone: não acusa',
       txt: `<div className="ios-list-header">🏢 Dados da Empresa</div>`,
       secoesCruas: [],
@@ -402,6 +450,14 @@ if (process.argv.includes('--autoteste')) {
 
   let falhou = 0
   for (const c of casos) {
+    // Casos que medem SÓ a sigla do cabeçalho.
+    if (c.siglas !== undefined) {
+      const achou = siglasComoIcone(c.txt)
+      const ok = JSON.stringify(achou) === JSON.stringify(c.siglas)
+      if (ok) console.log(`✅ ${c.nome}`)
+      else { falhou++; console.error(`❌ ${c.nome}\n   esperado ${JSON.stringify(c.siglas)}, achou ${JSON.stringify(achou)}`) }
+      continue
+    }
     // Casos que medem SÓ o ícone da seção não passam pelo extrator de campos.
     if (c.secoesCruas !== undefined) {
       const achou = secoesSemIcone(c.txt)
@@ -453,6 +509,7 @@ for (const r of relatorio) {
   if (r.m.letras.length) faltas.push(`letra como ícone: ${[...new Set(r.m.letras)].join(' ')}`)
   if (r.m.quebra) faltas.push(`${r.m.quebra} cabeçalho(s) sem quebra`)
   if (r.m.secoesCruas.length) faltas.push(`seção sem ícone: ${r.m.secoesCruas.join(' · ')}`)
+  if (r.m.siglas.length) faltas.push(`sigla no lugar do ícone: ${[...new Set(r.m.siglas)].join(' ')}`)
 
   if (faltas.length === 0) conformes++
   else pendencias.push({ arq: r.arq, faltas })
@@ -479,7 +536,9 @@ for (const arq of compArquivos) {
   const letras = letrasComoIcone(txt)
   const cruas = secoesSemIcone(txt)
   const quebra = cabecalhosSemQuebra(txt)
+  const siglas = siglasComoIcone(txt)
   if (letras.length) faltas.push(`letra como ícone: ${[...new Set(letras)].join(' ')}`)
+  if (siglas.length) faltas.push(`sigla no lugar do ícone: ${[...new Set(siglas)].join(' ')}`)
   if (cruas.length) faltas.push(`seção sem ícone: ${cruas.join(' · ')}`)
   if (quebra) faltas.push(`${quebra} cabeçalho(s) sem quebra`)
   if (faltas.length) compPendentes.push({ arq, faltas })

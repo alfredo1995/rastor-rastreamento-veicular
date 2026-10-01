@@ -448,7 +448,7 @@ export default function Tracking() {
     <div>
       <PageHeader
         title="Mapa / Posições"
-        icon="MP"
+        icon="📍"
         color="blue"
         subtitle="Onde cada veículo estava na última posição recebida."
         right={
@@ -536,9 +536,13 @@ export default function Tracking() {
       ) : filtered.length === 0 ? (
         <div className="ios-card">
           <div className="ios-empty">
-            <div className="ios-empty-icon">0</div>
-            <div className="ios-empty-title">Nenhuma posição</div>
-            <div className="ios-empty-text">Nenhum veículo com posição registrada.</div>
+            <div style={{ fontSize: 46, marginBottom: 10, lineHeight: 1 }}>📍</div>
+            <div className="ios-empty-title">Nenhuma posição recebida</div>
+            <div className="ios-empty-text">
+              A posição vem da plataforma de rastreamento, não do RASTOR. Se a empresa está em
+              {' '}modo <strong>manual</strong>, nada chega aqui; em modo API, confira a
+              {' '}sincronização e se o rastreador está transmitindo.
+            </div>
           </div>
         </div>
       ) : (

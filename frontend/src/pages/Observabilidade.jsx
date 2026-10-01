@@ -103,7 +103,7 @@ export default function Observabilidade() {
     <div style={{ maxWidth: 1100, margin: '0 auto' }}>
       <PageHeader
         title="Duração dos workers"
-        icon="OB"
+        icon="📉"
         color="indigo"
         subtitle="O vigia diz se algo está quebrado agora. Esta tela diz se algo está piorando — e desde quando."
         right={

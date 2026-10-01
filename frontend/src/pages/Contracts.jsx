@@ -494,7 +494,7 @@ export default function Contracts() {
       <div>
         <PageHeader
           title="Modelos de Contrato"
-          icon="CT"
+          icon="📜"
           color="indigo"
           subtitle="O texto que vira contrato: escreva uma vez, gere para cada cliente."
           right={
@@ -620,7 +620,7 @@ export default function Contracts() {
       <div>
         <PageHeader
           title="Contratos emitidos"
-          icon="CE"
+          icon="📄"
           color="indigo"
           subtitle="O que já foi gerado para um cliente, e quem assinou."
           right={
@@ -782,7 +782,7 @@ export default function Contracts() {
       <div>
         <PageHeader
           title={editing ? 'Editar Modelo' : 'Novo Modelo'}
-          icon="ED"
+          icon="✏️"
           color="indigo"
           subtitle={editing ? editing.nome : 'O texto-base que vira contrato de cada cliente.'}
           right={
@@ -957,7 +957,7 @@ export default function Contracts() {
       <div>
         <PageHeader
           title="Visualizar"
-          icon="VI"
+          icon="👁️"
           color="green"
           subtitle={`${selectedTemplate.nome} — com valores de exemplo no lugar das variáveis.`}
           right={
@@ -1010,7 +1010,7 @@ export default function Contracts() {
       <div>
         <PageHeader
           title="Analisar"
-          icon="AN"
+          icon="🔍"
           color="purple"
           subtitle={`${selectedTemplate.nome} — o que falta, o que sobra e as variáveis que o sistema não conhece.`}
           right={
@@ -1110,7 +1110,7 @@ export default function Contracts() {
       <div>
         <PageHeader
           title="Checklist"
-          icon="CK"
+          icon="☑️"
           color="orange"
           subtitle={`${selectedTemplate.nome} — cláusulas do contrato viradas em itens de conferência em campo.`}
           right={

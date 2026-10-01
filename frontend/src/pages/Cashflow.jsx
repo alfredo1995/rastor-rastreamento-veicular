@@ -97,7 +97,7 @@ export default function Cashflow() {
     <div>
       <PageHeader
         title="Fluxo de Caixa"
-        icon="FC"
+        icon="💵"
         color="green"
         right={
           <input type="month" value={periodo} onChange={e => setPeriodo(e.target.value)}

@@ -157,7 +157,7 @@ export default function Sms() {
       <PageHeader
         title="SMS"
         subtitle="Gateway TrackMAX SMS · envio, saldo e entrega"
-        icon="SM"
+        icon="📱"
         color="orange"
         right={
           <button className="ios-btn ios-btn-secondary" onClick={carregar} disabled={loading}>

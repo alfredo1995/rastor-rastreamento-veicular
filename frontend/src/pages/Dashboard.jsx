@@ -289,7 +289,7 @@ export default function Dashboard() {
       <PageHeader
         title="Dashboard"
         subtitle="Painel administrativo gerencial - indicadores e resumo operacional"
-        icon="D"
+        icon="🏠"
         color="blue"
       />
 

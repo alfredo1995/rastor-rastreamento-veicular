@@ -96,7 +96,7 @@ export default function InfoUpdates() {
       <PageHeader
         title="Info / Updates"
         subtitle="Catálogo de recursos da plataforma RASTOR — TrackMax Hub"
-        icon="IU"
+        icon="📰"
         color="cyan"
         right={
           <div className="iu-noprint" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>

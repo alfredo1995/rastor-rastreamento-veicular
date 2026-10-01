@@ -151,7 +151,7 @@ export default function Cobrancas() {
     <div>
       <PageHeader
         title="Cobranças"
-        icon="CB"
+        icon="💰"
         color="red"
         subtitle="Emitir, acompanhar no gateway e dar baixa."
         right={gateway?.pronto && cap?.carne ? (

@@ -423,7 +423,7 @@ export default function ServiceOrders() {
     <div>
       <PageHeader
         title="Ordens de Serviço"
-        icon="OS"
+        icon="🔧"
         color="indigo"
         subtitle="Agendamento, execução em campo e conclusão."
         right={ehTecnico ? null : (

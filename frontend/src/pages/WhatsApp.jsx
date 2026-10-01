@@ -152,7 +152,7 @@ export default function WhatsApp() {
     <div>
       <PageHeader
         title="WhatsApp"
-        icon="WA"
+        icon="💬"
         color="green"
         subtitle="Conexão, envio avulso e o que já saiu."
         right={

@@ -522,7 +522,7 @@ export default function Vehicles() {
     <div>
       <PageHeader
         title="Veículos"
-        icon="V"
+        icon="🚗"
         color="orange"
         right={
           <button className="ios-btn ios-btn-primary" onClick={openCreate}>+ Novo Veículo</button>
@@ -625,9 +625,12 @@ export default function Vehicles() {
       ) : items.length === 0 ? (
         <div className="ios-card">
           <div className="ios-empty">
-            <div className="ios-empty-icon">0</div>
-            <div className="ios-empty-title">Nenhum veículo</div>
-            <div className="ios-empty-text">Clique em "+ Novo Veículo" para cadastrar</div>
+            <div style={{ fontSize: 46, marginBottom: 10, lineHeight: 1 }}>🚗</div>
+            <div className="ios-empty-title">Nenhum veículo ainda</div>
+            <div className="ios-empty-text">
+              A placa é a unidade que vira dinheiro: é nela que o rastreador é montado e é
+              {' '}por ela que a mensalidade é cobrada. Comece em <strong>+ Novo Veículo</strong>.
+            </div>
           </div>
         </div>
       ) : (

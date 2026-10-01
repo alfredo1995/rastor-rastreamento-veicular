@@ -104,7 +104,7 @@ export default function AdminDashboard() {
     <div>
       <PageHeader
         title="Painel Master"
-        icon="PM"
+        icon="🛡️"
         color="indigo"
         subtitle="A plataforma inteira, somada. Os números das empresas clientes ficam dentro de cada uma."
       />
