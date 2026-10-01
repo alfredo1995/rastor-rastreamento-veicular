@@ -470,7 +470,10 @@ export default function Dashboard() {
             </div>
             <div className="cm-accent-card-inner">
               {topPlanos.length === 0 ? (
-                <p className="cm-empty">Sem vendas no período</p>
+                <div style={{ textAlign: 'center', padding: '20px 12px' }}>
+                  <div style={{ fontSize: 36, marginBottom: 6, lineHeight: 1 }}>📋</div>
+                  <p className="cm-empty" style={{ margin: 0 }}>Sem vendas no período</p>
+                </div>
               ) : topPlanos.map((s, i) => {
                 const pct = Math.round((Number(s.total) / totalTop) * 100)
                 const color = progressColors[i % progressColors.length]
@@ -495,9 +498,15 @@ export default function Dashboard() {
         <div className="cm-col-4 cm-flex-column">
           {(widgets.miniRight_kpis?.vendedores_ativos !== false || widgets.miniRight_kpis?.instaladores_ativos !== false) && (
           <div style={{ display: 'flex', gap: 24 }}>
+            {/* Estes três eram os ÚNICOS cartões do painel sem ícone — o
+                dono reparou no celular, entre um "Tempo Médio" com relógio
+                vermelho e um "Faturas Recentes" com cabeçalho. Caixa só com
+                número e rótulo no meio de vizinhos ilustrados lê como se
+                estivesse faltando carregar alguma coisa. */}
             {widgets.miniRight_kpis?.vendedores_ativos !== false && (
             <div style={{ flex: 1 }}>
-              <div className="cm-mini-stat-card cm-mini-center">
+              <div className="cm-mini-stat-card cm-mini-center cm-bg-secondary">
+                <div className="cm-stat-icon">{Icons.briefcase}</div>
                 <p className="cm-mini-stat-label">Vendedores</p>
                 <h4>{fmtNum(data?.vendedores_ativos)}</h4>
                 <p className="cm-mini-soft">ativos</p>
@@ -506,7 +515,8 @@ export default function Dashboard() {
             )}
             {widgets.miniRight_kpis?.instaladores_ativos !== false && (
             <div style={{ flex: 1 }}>
-              <div className="cm-mini-stat-card cm-mini-center">
+              <div className="cm-mini-stat-card cm-mini-center cm-bg-warning">
+                <div className="cm-stat-icon">{Icons.hammer}</div>
                 <p className="cm-mini-stat-label">Instaladores</p>
                 <h4>{fmtNum(data?.instaladores_ativos)}</h4>
                 <p className="cm-mini-soft">ativos</p>
@@ -516,7 +526,11 @@ export default function Dashboard() {
           </div>
           )}
           {widgets.miniRight_kpis?.tickets_abertos !== false && (
-          <div className="cm-mini-stat-card cm-mini-center">
+          <div className={`cm-mini-stat-card cm-mini-center ${Number(data?.tickets_abertos) > 0 ? 'cm-bg-danger' : 'cm-bg-success'}`}>
+            {/* Chamado em aberto é pendência: zero é verde, qualquer número
+                acima disso é vermelho. A caixa dizia "0" e "3" com a mesma
+                cara. */}
+            <div className="cm-stat-icon">{Number(data?.tickets_abertos) > 0 ? Icons.alert : Icons.check}</div>
             <p className="cm-mini-stat-label">Tickets de Suporte</p>
             <h4>{fmtNum(data?.tickets_abertos)}</h4>
             <p className="cm-mini-soft">em aberto</p>
