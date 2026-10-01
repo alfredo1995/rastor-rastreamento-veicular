@@ -48,6 +48,24 @@ Atualizado em: 01/10/2026
   virou cartao por instalador com os dias como botoes, e dia vazio fica INERTE)
   e Dashboard (Faturas Recentes). Nenhuma das tres tem mais tabela.
 
+- **Quarta leva:** Planos (valor, periodicidade, contrato e promocional viram
+  chips — duas pecas novas no CrudPage: `sufixo`, a unidade junto do numero, e
+  `ocultarValores`, para "Promocional: Nao" NAO virar chip, ja que repetir a
+  regra em toda linha faz o destaque deixar de destacar) e o quadro de
+  Permissoes do botao 🔑 em Usuarios (grupo com o icone do menu e cor FIXA — a
+  cor saia da ordem do grupo e mudava —, nivel por cor na borda de cada tela,
+  atalhos coloridos pelo que fazem).
+
+- **As LETRAS dos botoes de acao viraram icone** — 20 delas: E, X (CrudPage, 21
+  telas), V, VV, R, C, D, J, $, P, F. Mesma falha que o dono apontou tres vezes
+  no dia (a lupa "Q", os V/C/$ de Cobrancas). Mantem cor, tamanho e o `title`.
+
+- **26 cabecalhos onde o botao saia pela DIREITA no celular.** Varredura depois
+  do segundo caso apontado ("+ Passo" na Regua, depois de "+ Novo M…" em
+  Contratos): 36 blocos usavam `space-between` com botao e sem `flexWrap`. O
+  `npm run lint` novo no CI pagou a primeira conta — reprovou quatro
+  `no-dupe-keys` que o script de varredura criou, antes do deploy.
+
 - **Ainda crus** (tabela sem o padrao): Asaas, Precos, Reajustes,
   PlatformPlans, Migration, BulkImport, ApiDocs. Sem secoes: Settings,
   Automations, Integrations, Observabilidade. (A `<table>` que resta em
