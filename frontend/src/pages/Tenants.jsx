@@ -11,6 +11,7 @@ import { mensagemDeRecusa as montarMensagemDeRecusa } from '../utils/erroDeValid
 import TableScroller from '../components/TableScroller'
 import CadastroEmpresa from '../components/CadastroEmpresa'
 import AssinaturasDaEmpresa from '../components/AssinaturasDaEmpresa'
+import PageHeader from '../components/PageHeader'
 
 const up = (v) => caixaDoPainel(v)
 
@@ -516,12 +517,17 @@ export default function Tenants() {
 
   return (
     <div>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', marginBottom: 20 }}>
-        <h1 className="app-page-title" style={{ marginBottom: 0 }}>Empresas</h1>
-        <button className="ios-btn ios-btn-primary" onClick={openCreate}>
-          + Nova Empresa
-        </button>
-      </div>
+      <PageHeader
+        title="Empresas"
+        icon="EM"
+        color="indigo"
+        subtitle="As empresas da plataforma, e o plano de cada uma."
+        right={
+          <button className="ios-btn ios-btn-primary" onClick={openCreate}>
+            + Nova Empresa
+          </button>
+        }
+      />
 
       <div className="ios-search">
         <span className="ios-search-icon">🔍</span>
@@ -653,7 +659,7 @@ export default function Tenants() {
         <div className="ios-modal-overlay ios-modal-overlay--acima">
           <div className="ios-modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 440 }}>
             <div className="ios-modal-header">
-              <button className="ios-btn ios-btn-plain" onClick={() => setShowActionModal(false)}>X</button>
+              <button className="ios-btn ios-btn-plain" onClick={() => setShowActionModal(false)}>Fechar</button>
               <h2>
                 {actionType === 'inactivate' ? `Alterar Status - ${(actionItem?._novoStatus || 'SUSPENSO').toUpperCase()}`
                   : actionType === 'reactivate' ? 'Reativar Empresa'

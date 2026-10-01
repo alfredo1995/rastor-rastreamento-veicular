@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import api from '../services/api'
+import PageHeader from '../components/PageHeader'
 
 export default function Migration() {
   const [step, setStep] = useState(0)
@@ -143,14 +144,14 @@ export default function Migration() {
 
   return (
     <div>
-      <h1 className="app-page-title">
-        Migrar API
-        {selectedTenant && (
-          <span style={{ fontSize: 14, fontWeight: 400, color: 'var(--color-text-secondary)', marginLeft: 12 }}>
-            — {selectedTenant.empresa_nome}
-          </span>
-        )}
-      </h1>
+      <PageHeader
+        title="Migrar API"
+        icon="MA"
+        color="purple"
+        subtitle={selectedTenant
+          ? selectedTenant.empresa_nome
+          : 'Ler a base de outra plataforma e trazer para o RASTOR.'}
+      />
 
       {/* Stepper */}
       <div style={{ display: 'flex', gap: 8, marginBottom: 24 }}>

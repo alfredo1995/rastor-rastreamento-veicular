@@ -944,7 +944,7 @@ export default function Vehicles() {
         <div className="ios-modal-overlay" onClick={() => !deleting && setDeleteTarget(null)}>
           <div className="ios-modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 440 }}>
             <div className="ios-modal-header">
-              <button className="ios-btn ios-btn-plain" onClick={() => setDeleteTarget(null)} disabled={deleting}>X</button>
+              <button className="ios-btn ios-btn-plain" onClick={() => setDeleteTarget(null)} disabled={deleting}>Fechar</button>
               <h2>Remover Veículo</h2>
               <div style={{ width: 44 }} />
             </div>

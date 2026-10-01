@@ -14,6 +14,7 @@
 import { useEffect, useState } from 'react'
 import api from '../services/api'
 import { Toast } from '../utils/ui'
+import PageHeader from '../components/PageHeader'
 
 const dinheiro = (v) =>
   v == null ? '—' : `R$ ${Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
@@ -150,22 +151,27 @@ export default function Precos() {
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
-        <h1 className="app-page-title" style={{ marginBottom: 0 }}>Módulos e Preços</h1>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button className="ios-btn ios-btn-secondary" onClick={verConsumo} disabled={carregandoConsumo}>
-            {carregandoConsumo ? 'Apurando...' : 'Consumo do mês'}
-          </button>
-          <button
-            className="ios-btn"
-            onClick={() => setCriando({ modulo: catalogo[0]?.modulo ?? catalogo[0]?.chave ?? '', nome: '', franquia: 0, valor_mensal: 0, valor_excedente: '' })}
-            disabled={catalogo.length === 0}
-            title={catalogo.length === 0 ? 'Catálogo de módulos indisponível' : undefined}
-          >
-            + Pacote
-          </button>
-        </div>
-      </div>
+      <PageHeader
+        title="Módulos e Preços"
+        icon="MP"
+        color="green"
+        subtitle="Os pacotes que a plataforma vende às empresas, e o consumo de cada mês."
+        right={
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={verConsumo} disabled={carregandoConsumo}>
+              {carregandoConsumo ? 'Apurando...' : '📊 Consumo do mês'}
+            </button>
+            <button
+              className="ios-btn ios-btn-sm"
+              onClick={() => setCriando({ modulo: catalogo[0]?.modulo ?? catalogo[0]?.chave ?? '', nome: '', franquia: 0, valor_mensal: 0, valor_excedente: '' })}
+              disabled={catalogo.length === 0}
+              title={catalogo.length === 0 ? 'Catálogo de módulos indisponível' : undefined}
+            >
+              + Pacote
+            </button>
+          </div>
+        }
+      />
 
       {consumo && (
         <div className="ios-card" style={{ padding: 16, margin: '16px 0' }}>
@@ -204,7 +210,7 @@ export default function Precos() {
         <div className="ios-modal-overlay">
           <div className="ios-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 520 }}>
             <div className="ios-modal-header">
-              <button className="ios-btn ios-btn-plain" onClick={() => setCriando(null)}>X</button>
+              <button className="ios-btn ios-btn-plain" onClick={() => setCriando(null)}>Fechar</button>
               <h2>Novo pacote</h2>
               <div style={{ width: 44 }} />
             </div>
@@ -377,9 +383,9 @@ export default function Precos() {
                               title="Editar preço"
                               style={{
                                 border: 'none', cursor: 'pointer', width: 30, height: 30,
-                                borderRadius: 8, background: 'var(--color-orange)', color: '#fff', fontWeight: 700,
+                                borderRadius: 8, background: 'var(--color-orange)', color: '#fff', fontWeight: 700, fontSize: 15,
                               }}
-                            >E</button>
+                            >✏️</button>
                           </td>
                         </tr>
                       ))}

@@ -974,7 +974,7 @@ export default function Clients() {
         <div className="ios-modal-overlay">
           <div className="ios-modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 640 }}>
             <div className="ios-modal-header">
-              <button className="ios-btn ios-btn-plain" onClick={closeModal}>X</button>
+              <button className="ios-btn ios-btn-plain" onClick={closeModal}>Fechar</button>
               <h2>
                 {modalMode === 'view' ? 'Visualizar Cliente'
                   : modalMode === 'ficticio' ? 'Cadastro Ficticio'
@@ -1284,7 +1284,7 @@ export default function Clients() {
         <div className="ios-modal-overlay">
           <div className="ios-modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 440 }}>
             <div className="ios-modal-header">
-              <button className="ios-btn ios-btn-plain" onClick={() => setShowActionModal(false)}>X</button>
+              <button className="ios-btn ios-btn-plain" onClick={() => setShowActionModal(false)}>Fechar</button>
               <h2>
                 {actionType === 'inactivate'
                   ? `Alterar Status - ${(actionItem?._novoStatus || 'inativo').toUpperCase()}`

@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import api from '../services/api'
+import PageHeader from '../components/PageHeader'
 
 /**
  * O que cada rotina automática traz, em português de quem opera.
@@ -181,7 +182,12 @@ export default function Sync() {
   if (!status || status.modo === 'manual') {
     return (
       <div>
-        <h1 className="app-page-title">Sincronizacao</h1>
+        <PageHeader
+          title="Sincronização"
+          icon="SY"
+          color="blue"
+          subtitle="O que vem da plataforma de rastreamento para o RASTOR."
+        />
         <div className="ios-card" style={{ padding: 24, textAlign: 'center' }}>
           <div style={{ fontSize: 48, marginBottom: 12 }}>M</div>
           <div style={{ fontSize: 17, fontWeight: 600, marginBottom: 8 }}>Modo Manual</div>
@@ -207,25 +213,30 @@ export default function Sync() {
 
   return (
     <div>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20, flexWrap: 'wrap', gap: 12 }}>
-        <h1 className="app-page-title" style={{ marginBottom: 0 }}>Sincronizacao</h1>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button
-            className="ios-btn ios-btn-secondary"
-            onClick={handleTest}
-            disabled={testing}
-          >
-            {testing ? 'Testando...' : 'Testar Conexao'}
-          </button>
-          <button
-            className="ios-btn ios-btn-primary"
-            onClick={handleSync}
-            disabled={syncing}
-          >
-            {syncing ? 'Sincronizando...' : 'Sincronizar Agora'}
-          </button>
-        </div>
-      </div>
+      <PageHeader
+        title="Sincronização"
+        icon="SY"
+        color="blue"
+        subtitle="O que vem da plataforma de rastreamento para o RASTOR."
+        right={
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button
+              className="ios-btn ios-btn-secondary ios-btn-sm"
+              onClick={handleTest}
+              disabled={testing}
+            >
+              {testing ? 'Testando...' : '🔌 Testar conexão'}
+            </button>
+            <button
+              className="ios-btn ios-btn-primary ios-btn-sm"
+              onClick={handleSync}
+              disabled={syncing}
+            >
+              {syncing ? 'Sincronizando...' : '⬇️ Sincronizar agora'}
+            </button>
+          </div>
+        }
+      />
 
       {/* Puxar um rastreador especifico */}
       <div className="ios-card" style={{ padding: 16, marginBottom: 20 }}>

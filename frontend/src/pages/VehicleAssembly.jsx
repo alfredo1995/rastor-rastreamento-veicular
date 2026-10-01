@@ -4,6 +4,7 @@ import api from '../services/api'
 import { copyToClipboard, MOTIVO_OPTIONS, caixaDoPainel, dataBr } from '../utils/formatting'
 import { getStatusBadge, Toast } from '../utils/ui'
 import PageSizeSelect, { lerPorPaginaSalvo, salvarPorPagina } from '../components/PageSizeSelect'
+import PageHeader from '../components/PageHeader'
 
 const up = (v) => caixaDoPainel(v)
 
@@ -209,12 +210,17 @@ export default function VehicleAssembly() {
 
   return (
     <div>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, marginBottom: 20 }}>
-        <h1 className="app-page-title" style={{ marginBottom: 0 }}>Montar Veiculo</h1>
-        <button className="ios-btn ios-btn-primary" onClick={openModal}>
-          + Nova Montagem
-        </button>
-      </div>
+      <PageHeader
+        title="Montar Veículo"
+        icon="MV"
+        color="purple"
+        subtitle="Juntar veículo, rastreador e chip — é daqui que nasce a montagem."
+        right={
+          <button className="ios-btn ios-btn-primary" onClick={openModal}>
+            + Nova Montagem
+          </button>
+        }
+      />
 
       <div className="ios-search">
         <span className="ios-search-icon">🔍</span>
@@ -636,7 +642,7 @@ export default function VehicleAssembly() {
         <div className="ios-modal-overlay">
           <div className="ios-modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 440 }}>
             <div className="ios-modal-header">
-              <button className="ios-btn ios-btn-plain" onClick={() => !removing && setRemoveTarget(null)} disabled={removing}>X</button>
+              <button className="ios-btn ios-btn-plain" onClick={() => !removing && setRemoveTarget(null)} disabled={removing}>Fechar</button>
               <h2>Desmontar Veiculo</h2>
               <div style={{ width: 44 }} />
             </div>

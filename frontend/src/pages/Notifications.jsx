@@ -27,6 +27,7 @@
 
 import { useState, useEffect } from 'react'
 import api from '../services/api'
+import PageHeader from '../components/PageHeader'
 
 /**
  * O backend guarda `status`, não um booleano.
@@ -68,10 +69,13 @@ export default function Notifications() {
 
   return (
     <div>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
-        <h1 className="app-page-title" style={{ marginBottom: 0 }}>Notificações</h1>
-        {unread > 0 && <span className="ios-badge ios-badge-red">{unread} não lida(s)</span>}
-      </div>
+      <PageHeader
+        title="Notificações"
+        icon="NO"
+        color="orange"
+        subtitle="O que o sistema avisou, do mais recente para o mais antigo."
+        right={unread > 0 ? <span className="ios-badge ios-badge-red">{unread} não lida(s)</span> : null}
+      />
 
       {erro && (
         <div className="ios-card" style={{ marginBottom: 16, borderColor: 'var(--color-red)' }}>

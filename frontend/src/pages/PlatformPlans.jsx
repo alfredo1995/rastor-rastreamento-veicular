@@ -4,6 +4,7 @@ import { removeAccents, copyToClipboard, MOTIVO_OPTIONS, actionBtnStyle } from '
 import { getStatusBadge, Toast } from '../utils/ui'
 import TableScroller from '../components/TableScroller'
 import { erroAoSalvar } from '../utils/erroDeValidacao'
+import PageHeader from '../components/PageHeader'
 
 const up = (v) => removeAccents(v || '').toUpperCase()
 
@@ -177,12 +178,17 @@ export default function PlatformPlans() {
 
   return (
     <div>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', marginBottom: 20 }}>
-        <h1 className="app-page-title" style={{ marginBottom: 0 }}>Planos da Plataforma</h1>
-        <button className="ios-btn ios-btn-primary" onClick={openCreate}>
-          + Novo Plano
-        </button>
-      </div>
+      <PageHeader
+        title="Planos da Plataforma"
+        icon="PP"
+        color="teal"
+        subtitle="O que a plataforma cobra de cada empresa — não é a tabela de preços do cliente final."
+        right={
+          <button className="ios-btn ios-btn-primary" onClick={openCreate}>
+            + Novo Plano
+          </button>
+        }
+      />
 
       <div style={{ display: 'flex', gap: 8, marginBottom: 20 }}>
         {['', 'trackmax', 'traccar'].map(p => (
@@ -212,7 +218,7 @@ export default function PlatformPlans() {
         <div className="ios-modal-overlay ios-modal-overlay--acima">
           <div className="ios-modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 440 }}>
             <div className="ios-modal-header">
-              <button className="ios-btn ios-btn-plain" onClick={() => setShowActionModal(false)}>X</button>
+              <button className="ios-btn ios-btn-plain" onClick={() => setShowActionModal(false)}>Fechar</button>
               <h2>
                 {actionType === 'inactivate' ? `Alterar Status - ${(actionItem?._novoStatus || 'INATIVO').toUpperCase()}`
                   : actionType === 'reactivate' ? 'Reativar Plano'

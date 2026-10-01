@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react'
 import MapaDispositivos from '../components/MapaDispositivos'
 import api from '../services/api'
 import { ignicaoTexto, ignicaoClasse } from '../utils/formatting'
+import PageHeader from '../components/PageHeader'
 
 const MAX_MAP_DEVICES = 10
 
@@ -445,20 +446,25 @@ export default function Tracking() {
 
   return (
     <div>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, marginBottom: 20 }}>
-        <h1 className="app-page-title" style={{ marginBottom: 0 }}>Mapa / Posições</h1>
-        <div style={{ display: 'flex', gap: 8 }}>
-          {selected.length > 0 && (
-            <button className="ios-btn ios-btn-primary" onClick={openMap}>
-              Ver no Mapa ({selected.length}/{MAX_MAP_DEVICES})
+      <PageHeader
+        title="Mapa / Posições"
+        icon="MP"
+        color="blue"
+        subtitle="Onde cada veículo estava na última posição recebida."
+        right={
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            {selected.length > 0 && (
+              <button className="ios-btn ios-btn-primary ios-btn-sm" onClick={openMap}>
+                🗺️ Ver no mapa ({selected.length}/{MAX_MAP_DEVICES})
+              </button>
+            )}
+            <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={() => verEventos(null)} disabled={carregandoEventos}>
+              {carregandoEventos ? 'Carregando...' : '🚨 Eventos'}
             </button>
-          )}
-          <button className="ios-btn ios-btn-secondary" onClick={() => verEventos(null)} disabled={carregandoEventos}>
-            {carregandoEventos ? 'Carregando...' : 'Eventos'}
-          </button>
-          <button className="ios-btn ios-btn-secondary" onClick={refresh}>Atualizar</button>
-        </div>
-      </div>
+            <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={refresh}>Atualizar</button>
+          </div>
+        }
+      />
 
       {(status || frescor) && (
         <div className="ios-card" style={{ padding: 16, marginBottom: 16, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>

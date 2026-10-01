@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import api, { carregarTodos } from '../services/api'
 import TableScroller from '../components/TableScroller'
 import { caixaDoPainel } from '../utils/formatting'
+import PageHeader from '../components/PageHeader'
 
 const ENTITY_TYPES = [
   { value: 'vehicles', label: 'Veículos', fields: [
@@ -338,12 +339,15 @@ export default function BulkImport() {
 
   return (
     <div>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', marginBottom: 20 }}>
-        <h1 className="app-page-title" style={{ marginBottom: 0 }}>Migrações / Sincronismo</h1>
-        {step > 1 && (
-          <button className="ios-btn ios-btn-secondary" onClick={resetAll}>Nova Importação</button>
-        )}
-      </div>
+      <PageHeader
+        title="Migrações / Sincronismo"
+        icon="MI"
+        color="orange"
+        subtitle="Trazer uma base inteira de fora, conferindo antes de gravar."
+        right={step > 1 ? (
+          <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={resetAll}>Nova Importação</button>
+        ) : null}
+      />
 
       {/* Stepper */}
       <div style={{ display: 'flex', gap: 6, marginBottom: 20 }}>
@@ -552,7 +556,7 @@ export default function BulkImport() {
                             {lookingUp[idx] ? '...' : 'API'}
                           </button>
                         )}
-                        <button className="ios-btn ios-btn-destructive ios-btn-sm" onClick={() => removeRow(idx)}>X</button>
+                        <button className="ios-btn ios-btn-destructive ios-btn-sm" onClick={() => removeRow(idx)} title="Remover esta linha">🗑️</button>
                       </div>
                     </td>
                   </tr>

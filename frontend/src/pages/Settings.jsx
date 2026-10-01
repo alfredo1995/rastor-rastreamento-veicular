@@ -13,11 +13,17 @@
  */
 import CadastroEmpresa from '../components/CadastroEmpresa'
 import { useState } from 'react'
+import PageHeader from '../components/PageHeader'
 
 export default function Settings() {
   return (
     <div>
-      <h1 className="app-page-title">Configurações</h1>
+      <PageHeader
+        title="Configurações"
+        icon="CF"
+        color="indigo"
+        subtitle="O cadastro da sua empresa e o que aparece no painel inicial."
+      />
       <CadastroEmpresa titulo="Minha empresa" />
       <DashboardWidgetsAdmin />
     </div>
