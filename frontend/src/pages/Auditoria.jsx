@@ -335,29 +335,29 @@ export default function Auditoria() {
           placeholder="🔍 Buscar por pessoa, rota ou resumo"
           value={filtros.search} onChange={(e) => mudar('search', e.target.value)} />
 
-        <select className="ios-input" style={{ width: 'auto', minWidth: 160 }} value={filtros.entidade} onChange={(e) => mudar('entidade', e.target.value)}>
+        <select className="ios-input" style={{ flex: '1 1 165px', minWidth: 150 }} value={filtros.entidade} onChange={(e) => mudar('entidade', e.target.value)}>
           <option value="">📦 Todos os módulos</option>
           {opcoes.entidades.map((e) => (
             <option key={e.valor} value={e.valor}>{nomeDoModulo(e.valor)} ({e.total})</option>
           ))}
         </select>
 
-        <select className="ios-input" style={{ width: 'auto', minWidth: 160 }} value={filtros.acao} onChange={(e) => mudar('acao', e.target.value)}>
+        <select className="ios-input" style={{ flex: '1 1 165px', minWidth: 150 }} value={filtros.acao} onChange={(e) => mudar('acao', e.target.value)}>
           <option value="">⚙️ Todas as ações</option>
           {opcoes.acoes.map((a) => (
             <option key={a.valor} value={a.valor}>{nomeDaAcao(a.valor)} ({a.total})</option>
           ))}
         </select>
 
-        <select className="ios-input" style={{ width: 'auto', minWidth: 160 }} value={filtros.usuario_id} onChange={(e) => mudar('usuario_id', e.target.value)}>
+        <select className="ios-input" style={{ flex: '1 1 165px', minWidth: 150 }} value={filtros.usuario_id} onChange={(e) => mudar('usuario_id', e.target.value)}>
           <option value="">👤 Qualquer pessoa</option>
           {opcoes.usuarios.filter((u) => u.id).map((u) => (
             <option key={u.id} value={u.id}>{u.nome || `usuário ${u.id}`} ({u.total})</option>
           ))}
         </select>
 
-        <input type="date" className="ios-input" style={{ width: 'auto', minWidth: 150 }} value={filtros.de} onChange={(e) => mudar('de', e.target.value)} title="De" />
-        <input type="date" className="ios-input" style={{ width: 'auto', minWidth: 150 }} value={filtros.ate} onChange={(e) => mudar('ate', e.target.value)} title="Até" />
+        <input type="date" className="ios-input" style={{ flex: '1 1 150px', minWidth: 140 }} value={filtros.de} onChange={(e) => mudar('de', e.target.value)} title="De" />
+        <input type="date" className="ios-input" style={{ flex: '1 1 150px', minWidth: 140 }} value={filtros.ate} onChange={(e) => mudar('ate', e.target.value)} title="Até" />
 
         {/* Só aparece quando há o que limpar: botão permanentemente inerte
             ensina que botão nesta tela não faz nada. */}
