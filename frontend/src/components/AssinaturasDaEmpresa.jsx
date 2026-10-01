@@ -278,10 +278,16 @@ function Modulo({ m, onContratar, onEditar, onEncerrar }) {
         <span style={{ display: 'flex', gap: 5 }}>
           {m.contratado ? (
             <>
+              {/* Eram as LETRAS `E` e `X` dentro de botoes coloridos — o
+                  mesmo defeito que o dono apontou tres vezes em 01/10 nas
+                  telas. Ficaram escondidos aqui porque a vistoria so varre
+                  `pages/`, e este e um componente. */}
               <button type="button" onClick={onEditar} title="Editar assinatura"
-                style={botao('var(--color-orange)')}>E</button>
+                aria-label="Editar assinatura"
+                style={botao('var(--color-orange)')}>✏️</button>
               <button type="button" onClick={onEncerrar} title="Encerrar"
-                style={botao('var(--color-red)')}>X</button>
+                aria-label="Encerrar assinatura"
+                style={botao('var(--color-red)')}>🚫</button>
             </>
           ) : (
             <button type="button" onClick={onContratar} title="Contratar"

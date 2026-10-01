@@ -810,7 +810,10 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
         <div className="ios-modal-overlay">
           <div className="ios-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 480 }}>
             <div className="ios-modal-header">
-              <button className="ios-btn ios-btn-plain" onClick={() => setPerguntando(null)}>X</button>
+              {/* "Fechar" escrito, e nao um `X`: o padrao do painel desde
+                   30/09 — um X solto num modal de CONFIRMACAO parece o botao
+                   que confirma. */}
+              <button className="ios-btn ios-btn-plain" onClick={() => setPerguntando(null)}>Fechar</button>
               <h2>{perguntando.acao.pergunta.titulo}</h2>
               <div style={{ width: 44 }} />
             </div>
@@ -1022,7 +1025,7 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
         <div className="ios-modal-overlay ios-modal-overlay--acima">
           <div className="ios-modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 440 }}>
             <div className="ios-modal-header">
-              <button className="ios-btn ios-btn-plain" onClick={() => setShowActionModal(false)}>X</button>
+              <button className="ios-btn ios-btn-plain" onClick={() => setShowActionModal(false)}>Fechar</button>
               <h2>
                 {actionType === 'inactivate'
                   ? `Alterar Status - ${(actionItem?._novoStatus || 'inativo').toUpperCase()}`

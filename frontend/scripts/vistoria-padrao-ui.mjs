@@ -89,6 +89,22 @@ const raiz = join(dirname(fileURLToPath(import.meta.url)), '..')
 const dirPaginas = join(raiz, 'src/pages')
 
 /**
+ * ─── Os componentes tambem (01/10/2026) ──────────────────────────────
+ *
+ * A vistoria so varria `src/pages`, e por isso CINCO letras fazendo papel de
+ * icone ficaram escondidas: `E` e `X` em AssinaturasDaEmpresa, `X` nos dois
+ * modais do CrudPage e `X` no GerarContrato. O dono apontou esse mesmo defeito
+ * tres vezes nas telas, nos consertamos nas telas, e ele continuou vivo nos
+ * componentes — que aparecem DENTRO das telas, nas mesmas sessoes.
+ *
+ * Componente nao e tela: nao tem cabecalho de pagina, nao tem lista propria,
+ * nao tem estado vazio obrigatorio. Entao deles cobramos so o que vale em
+ * qualquer pedaco de interface: LETRA como icone, SECAO sem icone, e cabecalho
+ * flex sem quebra.
+ */
+const dirComponentes = join(raiz, 'src/components')
+
+/**
  * Telas que NÃO seguem o padrão do painel, de propósito.
  *
  * As públicas são vistas pelo CLIENTE FINAL, sem menu e sem sessão: ali o
@@ -449,6 +465,36 @@ for (const r of relatorio) {
 console.log('\n──── fora do padrão de propósito (públicas / documento) ────')
 console.log(relatorio.filter((r) => r.fora).map((r) => r.arq.replace('.jsx', '')).join(', '))
 
+/*
+ * --- OS COMPONENTES ---------------------------------------------------
+ * Medidos so pelo que vale em qualquer pedaco de interface: LETRA como icone,
+ * SECAO sem icone e cabecalho flex sem quebra. Componente nao e tela — nao tem
+ * cabecalho de pagina nem lista propria. Ver `dirComponentes`, no topo.
+ */
+const compArquivos = readdirSync(dirComponentes).filter((f) => f.endsWith('.jsx')).sort()
+const compPendentes = []
+for (const arq of compArquivos) {
+  const txt = readFileSync(join(dirComponentes, arq), 'utf8')
+  const faltas = []
+  const letras = letrasComoIcone(txt)
+  const cruas = secoesSemIcone(txt)
+  const quebra = cabecalhosSemQuebra(txt)
+  if (letras.length) faltas.push(`letra como ícone: ${[...new Set(letras)].join(' ')}`)
+  if (cruas.length) faltas.push(`seção sem ícone: ${cruas.join(' · ')}`)
+  if (quebra) faltas.push(`${quebra} cabeçalho(s) sem quebra`)
+  if (faltas.length) compPendentes.push({ arq, faltas })
+}
+
+console.log('')
+console.log('──── componentes (letra como ícone, seção sem ícone, quebra) ────')
+if (compPendentes.length === 0) {
+  console.log(`${compArquivos.length} componentes, nenhum com pendência`)
+} else {
+  for (const c of compPendentes) {
+    console.log(`⚠️  ${c.arq.replace('.jsx', '').padEnd(24)} ${c.faltas.join(' · ')}`)
+  }
+}
+
 console.log(`\n──── placar ────`)
 console.log(`${conformes} de ${aplicaveis} telas no padrão (${Math.round((conformes / aplicaveis) * 100)}%)`)
 if (pendencias.length) {
@@ -463,7 +509,12 @@ console.log('')
  * A trava. Sem ela esta varredura e um relatorio que precisa de leitor; com
  * ela, uma tela nova sem o padrao para o CI no mesmo dia em que entra.
  */
-if (process.argv.includes('--exigir-tudo') && pendencias.length) {
-  console.error(`❌ ${pendencias.length} tela(s) fora do padrão de UI. Conserte, ou declare a exceção no topo deste script (com o motivo).`)
+if (process.argv.includes('--exigir-tudo') && (pendencias.length || compPendentes.length)) {
+  if (pendencias.length) {
+    console.error(`❌ ${pendencias.length} tela(s) fora do padrão de UI. Conserte, ou declare a exceção no topo deste script (com o motivo).`)
+  }
+  if (compPendentes.length) {
+    console.error(`❌ ${compPendentes.length} componente(s) fora do padrão. Componente aparece DENTRO das telas — foi assim que cinco letras como ícone sobreviveram a três correções nas telas.`)
+  }
   process.exit(1)
 }

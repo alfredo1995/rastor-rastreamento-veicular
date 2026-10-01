@@ -184,7 +184,7 @@ export default function GerarContrato({ modelo, aoFechar }) {
     <div className="ios-modal-overlay">
       <div className="ios-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 560 }}>
         <div className="ios-modal-header">
-          <button className="ios-btn ios-btn-plain" onClick={aoFechar}>X</button>
+          <button className="ios-btn ios-btn-plain" onClick={aoFechar}>Fechar</button>
           <h2>{gerado ? 'Contrato gerado' : 'Gerar contrato'}</h2>
           <div style={{ width: 44 }} />
         </div>
