@@ -825,6 +825,23 @@ a:hover { color: var(--color-blue-hover); }
 /* ============================================
    iOS Empty State
    ============================================ */
+/* Cabecalho de pagina em linha unica: titulo de um lado, botoes do outro.
+   Sem `flex-wrap`, o botao nao desce no celular — ele SAI PELA DIREITA da tela,
+   e o dono fotografou isso em Modelos de Contrato ("+ Novo M…" cortado no meio,
+   01/10/2026). Eram OITO telas no mesmo formato (Contratos nas quatro
+   subtelas, Empresas, Notificacoes, Planos da Plataforma, Migracoes).
+
+   A regra casa o PAI do titulo, qualquer que seja ele, entao vale para as oito
+   sem editar nenhuma — e e inofensiva para as que ja quebravam. Estilo inline
+   vence a folha, mas justamente estas nao declaram `flexWrap`: e esse o
+   defeito. Telas novas devem usar o <PageHeader>, que ja quebra sozinho. */
+@media (max-width: 768px) {
+  :where(div):has(> .app-page-title) {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+}
+
 /* O seletor de mes do Chrome escreve o mes POR EXTENSO em pt-BR ("setembro de
    2026"), bem mais largo que o "09/2026" que se imagina ao dimensionar o
    campo. Com os 170px que cinco telas usavam, o ano saia cortado ("setembro de
