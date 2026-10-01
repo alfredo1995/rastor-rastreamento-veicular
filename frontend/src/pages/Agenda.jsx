@@ -338,7 +338,10 @@ export default function Agenda() {
         )
       ) : null}
 
-      <div style={{ ...card, marginTop: 16, fontSize: 12, color: 'var(--color-text-secondary)', lineHeight: 1.7 }}>
+      <div className="ios-list-header" style={{ padding: '18px 2px 8px', display: 'flex', alignItems: 'center', gap: 7 }}>
+        <span style={{ fontSize: 15 }}>📖</span>Como estes dois botões funcionam
+      </div>
+      <div className="ios-card" style={{ padding: 16, fontSize: 12, color: 'var(--color-text-secondary)', lineHeight: 1.7 }}>
         <strong style={{ color: 'var(--color-text)' }}>Otimização de Rota:</strong> ordena as OS do dia por endereço (alfabético) e atribui horários sequenciais começando às 08:00, 1h por OS. Para roteirização real com cálculo de distância (Google Distance Matrix ou OSRM), basta plugar o cálculo nos handlers do backend e enriquecer o endereço com lat/lon.
         <br /><br />
         <strong style={{ color: 'var(--color-text)' }}>Confirmação D-1:</strong> percorre OS agendadas para a data alvo (default: amanhã), monta mensagem WhatsApp personalizada (cliente, hora, técnico, endereço) e enfileira em <code>whatsapp_queue</code>. O envio real depende do worker WhatsApp ativo nas integrações do tenant.
