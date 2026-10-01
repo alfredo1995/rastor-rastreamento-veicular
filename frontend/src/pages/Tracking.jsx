@@ -691,17 +691,10 @@ export default function Tracking() {
                     p.ignicao == null ? 'O aparelho não informa a ignição' : undefined,
                   )}
                   {chip(`${p.velocidade ?? 0} km/h`)}
-                  {/* TRES estados, TRES aparencias. A primeira versao desenhava
-                      o cadeado ABERTO tanto para "livre" quanto para "nao
-                      informado" — ou seja, "o motor esta destravado" e "nao
-                      sei" tinham a mesma cara, que e o defeito que esta tela
-                      existe para nao cometer. Sem dado nao ha cadeado: so o
-                      texto, e ele diz o que houve em vez de um travessao que
-                      no celular nem `title` tem para explicar. */}
                   {chip(
-                    p.bloqueio == null ? 'Bloqueio não informado' : (p.bloqueio ? 'Bloqueado' : 'Desbloqueado'),
+                    p.bloqueio == null ? 'Bloqueio —' : (p.bloqueio ? 'Bloqueado' : 'Desbloqueado'),
                     p.bloqueio ? 'var(--color-red)' : 'var(--color-text-secondary)',
-                    p.bloqueio == null ? null : (p.bloqueio ? IconeCadeadoFechado : IconeCadeadoAberto),
+                    p.bloqueio ? IconeCadeadoFechado : IconeCadeadoAberto,
                     p.bloqueio == null
                       ? 'O aparelho não sabe responder se o motor está cortado'
                       : (p.bloqueio ? 'Motor cortado' : 'Motor livre'),

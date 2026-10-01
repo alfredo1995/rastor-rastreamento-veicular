@@ -119,18 +119,11 @@ function CartaoDoVeiculo({ p }: { p: TrackingPosition }) {
 
         <Chip texto={`${p.velocidade ?? 0} km/h`} />
 
-        {/* TRES estados, TRES aparencias. O terceiro NAO e "livre": aparelho
-            que nao sabe responder fica SEM cadeado, porque desenhar o cadeado
-            aberto ali daria a "nao sei" a mesma cara de "o motor esta
-            destravado" — foi assim na primeira versao, e e justamente o que
-            esta tela existe para nao fazer. */}
         <Chip
-          texto={semBloqueio ? 'Bloqueio nao informado' : (bloqueado ? 'Bloqueado' : 'Desbloqueado')}
+          texto={semBloqueio ? 'Bloqueio —' : (bloqueado ? 'Bloqueado' : 'Desbloqueado')}
           cor={corBloqueio}
         >
-          {semBloqueio ? null
-            : bloqueado ? <IconeCadeadoFechado cor={corBloqueio} />
-            : <IconeCadeadoAberto cor={corBloqueio} />}
+          {bloqueado ? <IconeCadeadoFechado cor={corBloqueio} /> : <IconeCadeadoAberto cor={corBloqueio} />}
         </Chip>
       </View>
 
