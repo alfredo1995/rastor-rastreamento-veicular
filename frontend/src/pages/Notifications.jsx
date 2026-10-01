@@ -23,9 +23,20 @@
  * A tabela `notifications` está VAZIA em produção (conferido: 0 linhas). A
  * tela nunca teve o que mostrar, então nunca teve como parecer errada. Tela
  * que existe não prova comportamento que acontece.
+ *
+ * ─── O desenho, em 01/10/2026 ─────────────────────────────────────────
+ * Era uma LISTA de `ios-list-item` dentro de um cartão só — linha de planilha,
+ * com `tipo` e `canal` em dois crachás cinzas idênticos e a data num
+ * `toLocaleString` cru. No celular o `space-between` sem quebra espremia o
+ * texto contra o botão "Marcar lida".
+ *
+ * Agora: um CARTÃO por aviso, borda na cor do CANAL (que é a resposta de "por
+ * onde isso saiu?"), chips com ícone, e a data em "há 3 h" — porque numa tela
+ * ordenada do mais recente para o mais antigo o que se quer saber é se o aviso
+ * é de agora ou da semana passada, não o minuto exato.
  */
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import api from '../services/api'
 import PageHeader from '../components/PageHeader'
 
@@ -38,11 +49,86 @@ import PageHeader from '../components/PageHeader'
  */
 const naoLida = (n) => n?.status !== 'lido'
 
+/**
+ * Cor e ícone por CANAL (`tipo` e `canal` guardam o mesmo valor: a rota de
+ * criação copia um no outro para manter compatível o dashboard, que filtra por
+ * `canal`). Os quatro valores possíveis estão no `z.enum` de
+ * `notifications.routes.ts` — mudar lá sem mudar aqui cai no fallback cinza,
+ * que é feio mas não quebra.
+ */
+const CANAL = {
+  whatsapp: { icone: '💬', rotulo: 'WhatsApp', cor: '#25D366' },
+  email:    { icone: '✉️', rotulo: 'E-mail',   cor: '#FF9500' },
+  sms:      { icone: '📱', rotulo: 'SMS',      cor: '#007AFF' },
+  sistema:  { icone: '⚙️', rotulo: 'Sistema',  cor: '#5856D6' },
+}
+const CANAL_PADRAO = { icone: '🔔', rotulo: 'Aviso', cor: '#8E8E93' }
+const doCanal = (n) => CANAL[String(n?.canal ?? n?.tipo ?? '').toLowerCase()] ?? CANAL_PADRAO
+
+/**
+ * O estado do ENVIO, que não é o mesmo que lida/não lida.
+ *
+ * `pendente` significa que o aviso existe e ainda não saiu — e isso importa
+ * para quem pergunta "o cliente recebeu?". Os três vinham com a mesma cara.
+ */
+const ESTADO = {
+  pendente: { icone: '⏳', rotulo: 'na fila',  cor: '#FF9500', fundo: 'rgba(255,149,0,0.14)' },
+  enviado:  { icone: '📤', rotulo: 'enviado',  cor: '#007AFF', fundo: 'rgba(0,122,255,0.10)' },
+  lido:     { icone: '✅', rotulo: 'lido',     cor: '#34C759', fundo: 'rgba(52,199,89,0.14)' },
+}
+
+function Chip({ icone, children, cor, fundo, title }) {
+  return (
+    <span title={title} style={{
+      display: 'inline-flex', alignItems: 'center', gap: 5,
+      padding: '3px 10px', borderRadius: 999,
+      fontSize: 12, fontWeight: 600, lineHeight: 1.4,
+      color: cor ?? 'var(--color-text-secondary)',
+      background: fundo ?? 'var(--color-surface-tertiary)',
+    }}>
+      {icone && <span aria-hidden="true">{icone}</span>}
+      {children}
+    </span>
+  )
+}
+
+/**
+ * "há 3 h" em vez de "01/10/2026 14:32:07".
+ *
+ * A lista vem do mais recente para o mais antigo, e a pergunta que se faz
+ * olhando para ela é se o aviso é de agora. A data exata fica no `title`, para
+ * quem precisar dela.
+ */
+function quando(iso) {
+  if (!iso) return { curto: '—', completo: '' }
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return { curto: '—', completo: '' }
+  const completo = d.toLocaleString('pt-BR')
+  const seg = Math.floor((Date.now() - d.getTime()) / 1000)
+  if (seg < 0) return { curto: completo, completo }      // relógio adiantado: mostra o cru
+  if (seg < 60) return { curto: 'agora', completo }
+  const min = Math.floor(seg / 60)
+  if (min < 60) return { curto: `há ${min} min`, completo }
+  const h = Math.floor(min / 60)
+  if (h < 24) return { curto: `há ${h} h`, completo }
+  const dias = Math.floor(h / 24)
+  if (dias === 1) return { curto: 'ontem', completo }
+  if (dias < 30) return { curto: `há ${dias} dias`, completo }
+  return { curto: d.toLocaleDateString('pt-BR'), completo }
+}
+
+const FILTROS = [
+  { chave: 'nao_lidas', rotulo: 'Não lidas', icone: '🔵' },
+  { chave: 'todas',     rotulo: 'Todas',     icone: '📋' },
+]
+
 export default function Notifications() {
   const [notifications, setNotifications] = useState([])
   const [loading, setLoading] = useState(true)
   const [unread, setUnread] = useState(0)
   const [erro, setErro] = useState('')
+  const [filtro, setFiltro] = useState('todas')
+  const [marcandoTodas, setMarcandoTodas] = useState(false)
 
   useEffect(() => {
     Promise.all([
@@ -53,6 +139,11 @@ export default function Notifications() {
       setUnread(count)
     }).finally(() => setLoading(false))
   }, [])
+
+  const visiveis = useMemo(
+    () => (filtro === 'nao_lidas' ? notifications.filter(naoLida) : notifications),
+    [notifications, filtro],
+  )
 
   async function markAsRead(id) {
     setErro('')
@@ -67,6 +158,32 @@ export default function Notifications() {
     }
   }
 
+  /**
+   * Marcar todas: não existe rota em lote, então são N chamadas.
+   *
+   * Vale a pena de todo modo — com vinte avisos acumulados, limpar o crachá
+   * vermelho exigia vinte toques, um por cartão. O que falhar continua não
+   * lido e o erro aparece, em vez de a tela afirmar que limpou tudo.
+   */
+  async function marcarTodas() {
+    const pendentes = notifications.filter(naoLida)
+    if (pendentes.length === 0) return
+    setErro('')
+    setMarcandoTodas(true)
+    const falhas = []
+    for (const n of pendentes) {
+      try {
+        await api.post(`/notifications/${n.id}/read`)
+        setNotifications(prev => prev.map(x => (x.id === n.id ? { ...x, status: 'lido' } : x)))
+        setUnread(prev => Math.max(0, prev - 1))
+      } catch {
+        falhas.push(n.id)
+      }
+    }
+    setMarcandoTodas(false)
+    if (falhas.length) setErro(`${falhas.length} de ${pendentes.length} não puderam ser marcadas.`)
+  }
+
   return (
     <div>
       <PageHeader
@@ -74,56 +191,131 @@ export default function Notifications() {
         icon="NO"
         color="orange"
         subtitle="O que o sistema avisou, do mais recente para o mais antigo."
-        right={unread > 0 ? <span className="ios-badge ios-badge-red">{unread} não lida(s)</span> : null}
+        right={
+          unread > 0 ? (
+            <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={marcarTodas} disabled={marcandoTodas}>
+              {marcandoTodas ? '⏳ Marcando...' : `✅ Marcar ${unread} como lida(s)`}
+            </button>
+          ) : null
+        }
       />
 
       {erro && (
-        <div className="ios-card" style={{ marginBottom: 16, borderColor: 'var(--color-red)' }}>
-          <div style={{ color: 'var(--color-red)', fontWeight: 600, padding: 4 }}>{erro}</div>
+        <div className="ios-card" style={{
+          marginBottom: 16, padding: 14, borderLeft: '4px solid var(--color-red)',
+          color: 'var(--color-red)', fontWeight: 600,
+        }}>⚠️ {erro}</div>
+      )}
+
+      {/* Filtro por estado: a tela mostrava tudo misturado, e quem abre por
+          causa do crachá vermelho quer ver só o que ainda não leu. */}
+      {!loading && notifications.length > 0 && (
+        <div style={{ display: 'flex', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
+          {FILTROS.map(f => {
+            const quantos = f.chave === 'nao_lidas' ? notifications.filter(naoLida).length : notifications.length
+            const ativo = filtro === f.chave
+            return (
+              <button
+                key={f.chave}
+                onClick={() => setFiltro(f.chave)}
+                className={`ios-btn ios-btn-sm ${ativo ? 'ios-btn-primary' : 'ios-btn-secondary'}`}
+              >
+                <span aria-hidden="true" style={{ marginRight: 5 }}>{f.icone}</span>
+                {f.rotulo} ({quantos})
+              </button>
+            )
+          })}
         </div>
       )}
 
       {loading ? (
         <div className="ios-loading"><div className="ios-spinner" /></div>
       ) : notifications.length === 0 ? (
-        <div className="ios-card">
-          <div className="ios-empty">
-            <div style={{ fontSize: 46, marginBottom: 10, lineHeight: 1 }}>🔔</div>
-            <div className="ios-empty-title">Nenhuma notificação</div>
-            <div className="ios-empty-text">Os avisos do sistema aparecem aqui.</div>
+        <div className="ios-empty">
+          <div style={{ fontSize: 46, marginBottom: 10, lineHeight: 1 }}>🔔</div>
+          <div className="ios-empty-title">Nenhuma notificação</div>
+          <div className="ios-empty-text">
+            Aqui chega o que o sistema avisou: contrato enviado para assinar, cobrança
+            {' '}disparada pela régua, mensagem que saiu por WhatsApp, SMS ou e-mail.
+            {' '}Nada ainda — e isso é uma boa notícia.
+          </div>
+        </div>
+      ) : visiveis.length === 0 ? (
+        <div className="ios-empty">
+          <div style={{ fontSize: 46, marginBottom: 10, lineHeight: 1 }}>✅</div>
+          <div className="ios-empty-title">Tudo lido</div>
+          <div className="ios-empty-text">
+            Nenhum aviso pendente. Toque em <strong>Todas</strong> para ver o histórico.
           </div>
         </div>
       ) : (
-        <div className="ios-card">
-          <div className="ios-list">
-            {notifications.map(n => (
-              <div key={n.id} className="ios-list-item" style={{
-                padding: '14px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-                background: naoLida(n) ? 'rgba(0,122,255,0.04)' : 'transparent',
-                // Borda azul na não-lida: a notificação nova se destaca de relance.
-                borderLeft: naoLida(n) ? '3px solid var(--color-blue)' : '3px solid transparent',
+        <div>
+          {visiveis.map(n => {
+            const canal = doCanal(n)
+            const nova = naoLida(n)
+            const estado = ESTADO[n.status] ?? null
+            const t = quando(n.created_at)
+            return (
+              /* Um cartão por aviso, com a borda na cor do CANAL — e mais
+                 grossa quando não lido. Antes a borda era azul de 3px para
+                 "não lida" e transparente para o resto: o canal, que é a
+                 pergunta seguinte ("por onde saiu?"), não tinha cor nenhuma. */
+              <div key={n.id} className="ios-card" style={{
+                padding: 14, paddingLeft: 16, marginBottom: 10,
+                borderLeft: `${nova ? 5 : 4}px solid ${nova ? canal.cor : 'var(--color-text-tertiary)'}`,
+                background: nova ? `${canal.cor}0D` : undefined,
               }}>
-                <div>
-                  <div style={{ fontWeight: naoLida(n) ? 600 : 400, fontSize: 15 }}>
-                    {n.assunto || '(sem assunto)'}
-                  </div>
-                  <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginTop: 2 }}>{n.mensagem}</div>
-                  <div style={{ fontSize: 12, color: 'var(--color-text-tertiary)', marginTop: 4 }}>
-                    {n.tipo && <span className="ios-badge ios-badge-gray" style={{ marginRight: 8 }}>{n.tipo}</span>}
-                    {/* O canal responde "por onde isso saiu" — a pergunta que
-                        vem logo depois de "o cliente recebeu?". */}
-                    {n.canal && <span className="ios-badge ios-badge-gray" style={{ marginRight: 8 }}>{n.canal}</span>}
-                    {n.created_at ? new Date(n.created_at).toLocaleString('pt-BR') : ''}
+                <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
+                  <div style={{
+                    width: 38, height: 38, flexShrink: 0, borderRadius: 10,
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    fontSize: 19, lineHeight: 1,
+                    background: `${canal.cor}1F`,
+                  }} aria-hidden="true">{canal.icone}</div>
+
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <div style={{
+                      fontWeight: nova ? 650 : 500, fontSize: 15, lineHeight: 1.35,
+                      wordBreak: 'break-word',
+                    }}>
+                      {nova && (
+                        <span aria-label="não lida" title="Não lida" style={{
+                          display: 'inline-block', width: 8, height: 8, borderRadius: '50%',
+                          background: canal.cor, marginRight: 7, verticalAlign: 'middle',
+                        }} />
+                      )}
+                      {n.assunto || '(sem assunto)'}
+                    </div>
+
+                    {n.mensagem && (
+                      <div style={{
+                        fontSize: 13, color: 'var(--color-text-secondary)',
+                        marginTop: 4, lineHeight: 1.5, wordBreak: 'break-word',
+                      }}>{n.mensagem}</div>
+                    )}
+
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 9 }}>
+                      <Chip icone={canal.icone} cor={canal.cor} fundo={`${canal.cor}1A`}>{canal.rotulo}</Chip>
+                      {estado && <Chip icone={estado.icone} cor={estado.cor} fundo={estado.fundo}>{estado.rotulo}</Chip>}
+                      {n.destinatario && <Chip icone="👤" title="Para quem foi">{n.destinatario}</Chip>}
+                      <Chip icone="🕒" title={t.completo}>{t.curto}</Chip>
+                    </div>
                   </div>
                 </div>
-                {naoLida(n) && (
-                  <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={() => markAsRead(n.id)}>
-                    Marcar lida
-                  </button>
+
+                {/* `acoes-cartao` centraliza no celular. Antes o botão ficava
+                    no outro extremo de um `space-between` sem quebra: o texto
+                    do aviso era espremido contra ele numa tela de 360px. */}
+                {nova && (
+                  <div className="acoes-cartao" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
+                    <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={() => markAsRead(n.id)}>
+                      ✅ Marcar lida
+                    </button>
+                  </div>
                 )}
               </div>
-            ))}
-          </div>
+            )
+          })}
         </div>
       )}
     </div>
