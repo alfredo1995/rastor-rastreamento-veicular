@@ -214,6 +214,16 @@ Atualizado em: 01/10/2026
   CLAUDE.md (`67.882.199 WEVERTON BRANDAO FARIA`, 2/50 placas); a APOLLOSAT
   esta em 413/1000.
 
+- **O sistema inteiro virou um MP4 de 11min31s** (`scripts/video-do-sistema/`,
+  pedido do dono). 103 quadros, 53 telas, na ordem do NEGOCIO e nao na do menu.
+  Duas coisas que valem para alem do video: (1) a duracao de cada tela e um
+  NUMERO no codigo, nao uma estimativa de quem gravou — "lento o bastante para
+  entender" so da para cumprir assim; (2) o gravador troca o logo da empresa 66
+  pelo logo padrao do sistema antes de fotografar, porque o logo que subiram
+  naquela base de teste e de terceiro e apareceria em todos os quadros de um
+  video de apresentacao, virando um aval que ninguem deu. Chrome headless por
+  CDP cru (sem puppeteer) e ffmpeg; a senha so pelo ambiente.
+
 
 
 Atualizado antes em: 29/09/2026
