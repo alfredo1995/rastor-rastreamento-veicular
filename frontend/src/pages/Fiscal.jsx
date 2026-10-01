@@ -230,16 +230,19 @@ export default function Fiscal() {
 
   return (
     <div style={{ padding: 24, display: 'grid', gap: 18 }}>
-      <PageHeader title="Nota Fiscal" subtitle="Emissao de NFS-e — servico opcional contratado por CNPJ" />
+      <PageHeader title="Nota Fiscal" icon="NF" color="indigo"
+        subtitle="Emissao de NFS-e — servico opcional, contratado a parte por CNPJ" />
 
-      {erro && <div style={{ ...card, borderColor: '#FF3B30', color: '#FF3B30' }}>{erro}</div>}
-      {aviso && <div style={{ ...card, borderColor: '#34C759', color: '#1B7F3B' }}>{aviso}</div>}
+      {erro && <div className="ios-card" style={{ padding: 14, marginBottom: 14, borderLeft: '4px solid #FF3B30', color: '#FF3B30' }}>⚠️ {erro}</div>}
+      {aviso && <div className="ios-card" style={{ padding: 14, marginBottom: 14, borderLeft: '4px solid #34C759', color: 'var(--color-green)' }}>✅ {aviso}</div>}
 
       {/* Nao contratado: a tela para aqui e explica. Mostrar formulario de
           emissao para quem nao pode emitir so gera tentativa e frustracao. */}
       {!contratado && (
-        <div style={{ ...card, borderColor: '#FF9500' }}>
-          <div style={{ fontWeight: 700, marginBottom: 6 }}>Emissao de nota fiscal nao contratada</div>
+        <div className="ios-card" style={{ padding: 16, marginBottom: 16, borderLeft: '4px solid var(--color-orange)' }}>
+          <div style={{ fontWeight: 700, marginBottom: 6, display: 'flex', alignItems: 'center', gap: 8 }}>
+            <span style={{ fontSize: 18 }}>🔒</span>Emissao de nota fiscal nao contratada
+          </div>
           <div style={{ color: 'var(--color-text-secondary)', fontSize: 14 }}>
             {ORIENTACAO.sem_contrato}
           </div>
@@ -268,7 +271,7 @@ export default function Fiscal() {
 
           <div style={card}>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 6 }}>
-              <span style={{ fontWeight: 700 }}>Franquia de {status?.periodo}</span>
+              <span style={{ fontWeight: 700 }}>📊 Franquia de {status?.periodo}</span>
               <span style={{ color: 'var(--color-text-secondary)' }}>{usadas} de {incluidas}</span>
             </div>
             <div style={{ height: 8, borderRadius: 999, background: 'var(--color-separator)', overflow: 'hidden' }}>
@@ -290,7 +293,7 @@ export default function Fiscal() {
 
           {/* Emitir */}
           <div style={card}>
-            <div style={{ fontWeight: 700, marginBottom: 12 }}>Emitir nota</div>
+            <div style={{ fontWeight: 700, marginBottom: 12, display: 'flex', alignItems: 'center', gap: 7 }}><span style={{ fontSize: 16 }}>🧾</span>Emitir nota</div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 12 }}>
               <div>
                 <label style={label}>Fatura (id)</label>
@@ -327,24 +330,24 @@ export default function Fiscal() {
 
       {/* Provedor — de onde a nota sai. Fica antes dos dados da prefeitura
           porque a escolha decide quais campos abaixo sao exigidos. */}
-      <div style={card}>
+      <div className="ios-list-header" style={{ padding: '4px 2px 8px', display: 'flex', alignItems: 'center', gap: 7 }}>
+        <span style={{ fontSize: 15 }}>📨</span>Provedor de emissao
+      </div>
+      <div className="ios-card" style={{
+        padding: 16, marginBottom: 16,
+        borderLeft: `4px solid ${status?.provedor_pronto ? '#34C759' : '#FF9500'}`,
+      }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-          <div>
-            <div style={{ fontWeight: 700, marginBottom: 4 }}>Provedor de emissao</div>
+          <div style={{ flex: 1, minWidth: 200 }}>
             <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
               {PROVEDORES.find((p) => p.valor === provedor)?.ajuda}
             </div>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <span style={{
-              padding: '4px 10px', borderRadius: 999, fontSize: 11, fontWeight: 700, letterSpacing: 0.3,
-              background: status?.provedor_pronto ? '#34C7591A' : '#FF95001A',
-              color: status?.provedor_pronto ? '#1B7F3B' : '#FF9500',
-            }}>
-              {status?.provedor_pronto ? 'CREDENCIAL OK' : 'SEM CREDENCIAL'}
-            </span>
-            <button onClick={testarProvedor} disabled={testando}
-              style={{ padding: '8px 14px', borderRadius: 10, border: '1px solid var(--color-separator)', background: 'transparent', fontWeight: 600, cursor: 'pointer', fontSize: 13 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            {status?.provedor_pronto
+              ? <Chip cor="green" icone="🔑">credencial ok</Chip>
+              : <Chip cor="orange" icone="🔑">sem credencial</Chip>}
+            <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={testarProvedor} disabled={testando}>
               {testando ? 'Testando…' : 'Testar credencial'}
             </button>
           </div>
@@ -367,8 +370,10 @@ export default function Fiscal() {
       </div>
 
       {/* Dados da prefeitura — aparecem mesmo sem contrato, para adiantar */}
-      <div style={card}>
-        <div style={{ fontWeight: 700, marginBottom: 4 }}>Dados exigidos pela prefeitura</div>
+      <div className="ios-list-header" style={{ padding: '4px 2px 8px', display: 'flex', alignItems: 'center', gap: 7 }}>
+        <span style={{ fontSize: 15 }}>🏛️</span>Dados exigidos pela prefeitura
+      </div>
+      <div className="ios-card" style={{ padding: 16, marginBottom: 16 }}>
         <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginBottom: 12 }}>
           Quando sua prefeitura publica a lista de servicos, use o <b>ID</b>. Quando nao publica, use o <b>codigo</b>.
         </div>
