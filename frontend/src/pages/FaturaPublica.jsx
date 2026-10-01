@@ -52,8 +52,23 @@ import { fonteDoQrCode } from '../utils/formatting'
 /** Sem sessão: o cliente não tem login, e o header vazio evita mandar token de outra aba. */
 const SEM_AUTH = { headers: { Authorization: '' } }
 
+/*
+ * ─── A COR DO TEXTO VAI JUNTO COM O FUNDO (01/10/2026) ───────────────
+ *
+ * Esta pagina fixa `background: '#fff'` de proposito (ver acima), mas NAO
+ * fixava `color`. Num celular em tema ESCURO o texto herda a cor do tema —
+ * branco — e a pagina ficava com LETRA BRANCA SOBRE CARTAO BRANCO.
+ *
+ * Visto num print em 01/10: a fatura abria com "Ola, MARIA. Valor a pagar:" e
+ * um espaco vazio no lugar dos R$ 79,90. O valor estava la, invisivel. A
+ * pagina de pagamento sem o valor — e o aviso de "fale com a empresa" tambem
+ * sumido — num link que vai para o cliente final por WhatsApp.
+ *
+ * Regra: quem fixa fundo claro fixa a cor escura na mesma declaracao. Metade
+ * do par e pior que nenhuma, porque funciona na maquina de quem escreveu.
+ */
 const card = {
-  background: '#fff', borderRadius: 16, padding: 28,
+  background: '#fff', color: '#1d1d1f', borderRadius: 16, padding: 28,
   boxShadow: '0 4px 16px rgba(0,0,0,0.08)',
 }
 

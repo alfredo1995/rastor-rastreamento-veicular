@@ -36,6 +36,29 @@ import { marcaDoDominio } from '../marca-do-dominio'
 const CHAVE_DISPENSA = 'rastor_instalar_dispensado_em'
 const DIAS_SILENCIO = 14
 
+/**
+ * ─── Nunca nas paginas do CLIENTE FINAL (01/10/2026) ─────────────────
+ *
+ * O banner era montado na raiz do App e aparecia em TODA pagina — inclusive
+ * nas de `/portal/*`, que nao sao do usuario do painel: sao a fatura que o
+ * cliente da empresa abre para pagar, o contrato que ele assina, a pesquisa
+ * que ele responde, a indicacao que ele preenche.
+ *
+ * Visto num print em 01/10: no pe de uma fatura em atraso, "Instalar o app
+ * RASTOR · Acesso rapido, em tela cheia, direto da sua tela inicial". Convidar
+ * quem nao tem conta a instalar um painel de GESTAO e, alem de inutil, pedir
+ * uma instalacao no momento em que a pessoa esta decidindo se aquela cobranca
+ * e legitima. E o banner ainda cobria o rodape, que e onde ficam o telefone e
+ * o e-mail de quem esta cobrando.
+ *
+ * `/login` continua convidando, de proposito: ali e o usuario do painel.
+ */
+const CAMINHOS_SEM_CONVITE = ['/portal/']
+
+function ehPaginaDoClienteFinal() {
+  return CAMINHOS_SEM_CONVITE.some((c) => window.location.pathname.startsWith(c))
+}
+
 function jaInstalado() {
   return window.matchMedia?.('(display-mode: standalone)').matches
     || window.navigator.standalone === true // iOS, quando aberto da tela inicial
@@ -63,7 +86,7 @@ export default function PromptInstalar() {
   useEffect(() => { marcaDoDominio().then(setMarca) }, [])
 
   useEffect(() => {
-    if (jaInstalado() || dispensadoRecentemente()) return
+    if (jaInstalado() || dispensadoRecentemente() || ehPaginaDoClienteFinal()) return
 
     const aoPrompt = (e) => {
       e.preventDefault()          // guarda para disparar no clique do usuario

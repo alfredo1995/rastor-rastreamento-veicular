@@ -54,7 +54,10 @@ import api from '../services/api'
 const SEM_AUTH = { headers: { Authorization: '' } }
 
 const card = {
-  background: '#fff', borderRadius: 16, padding: 32,
+  /* `color` junto com `background`: sem ela o texto herda a cor do TEMA do
+     aparelho, e num celular no modo escuro o contrato aparecia em letra
+     branca sobre cartao branco. Ver FaturaPublica.jsx. */
+  background: '#fff', color: '#1d1d1f', borderRadius: 16, padding: 32,
   boxShadow: '0 4px 16px rgba(0,0,0,0.08)',
 }
 

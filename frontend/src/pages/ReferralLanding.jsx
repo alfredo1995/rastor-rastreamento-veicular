@@ -41,7 +41,8 @@ export default function ReferralLanding() {
       padding: 16, background: 'linear-gradient(135deg, #34C759 0%, #007AFF 100%)',
     }}>
       <div style={{
-        background: '#fff', borderRadius: 16, padding: 32, maxWidth: 520, width: '100%',
+        background: '#fff', color: '#1d1d1f',
+        borderRadius: 16, padding: 32, maxWidth: 520, width: '100%',
         boxShadow: '0 4px 16px rgba(0,0,0,0.08)',
       }}>
         {loading ? (
