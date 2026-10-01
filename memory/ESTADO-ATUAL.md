@@ -96,6 +96,17 @@ Atualizado em: 01/10/2026
   para contar negada no que veio. Filtros viraram secao com borda laranja e
   aviso "filtro ativo", e "Limpar" so aparece quando ha o que limpar.
 
+- **Info / Updates** (oitava leva): as NOVE siglas de categoria (`CV`, `FI`,
+  `OP`…) e os simbolos de status (`✓ ◐ ⟳ ◇`) viraram icone; changelog em
+  cartoes. Dois defeitos de tema ali: o cartao usava `--color-surface-primary`
+  (que so passou a existir hoje de manha — caia no branco fixo) e o aviso
+  "Falta p/ 100%" tinha `#B25000` cravado.
+
+- **v6.8.63 registrada** em `docs/HISTORICO-DE-VERSOES.md` e na vitrine
+  (`data/infoUpdates.js`). A tela anunciava a v6.8.62 de 26/09 com o painel
+  inteiro redesenhado depois disso — e o texto da 6.8.62 citava "(botao V)",
+  que virou 👁️ hoje: changelog que descreve a tela envelhece junto com ela.
+
 - **Ainda crus** (tabela sem o padrao): Asaas, Precos, Reajustes,
   PlatformPlans, Migration, BulkImport, ApiDocs. Sem secoes: Settings,
   Automations, Integrations, Observabilidade. (A `<table>` que resta em
