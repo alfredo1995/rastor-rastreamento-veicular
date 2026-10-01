@@ -426,10 +426,15 @@ function CartaoDaFatura({ f, gateway, onEmitir, onSincronizar, onVer, onBaixar }
         <Chip cor="blue" icone="📅">vence {dataBr(f.vencimento)}</Chip>
         {f.parcela ? <Chip cor="purple" icone="🔢">parcela {f.parcela}/{f.total_parcelas}</Chip> : null}
         {/* Emitida ou não é a pergunta da tela: sem cobrança no gateway, não
-            há o que o cliente pague — e isso não pode ficar implícito. */}
+            há o que o cliente pague — e isso não pode ficar implícito.
+            Mas só enquanto a fatura está ABERTA: numa fatura paga por baixa
+            manual, "cobrança não emitida" é verdade e é ruído — ela foi paga,
+            e dizer que falta emitir ao lado do verde PAGO confunde. */}
         {emitida
           ? <Chip cor="purple" icone="🏦">{f.provider} · {f.meio_pagamento ?? 'meio indefinido'}</Chip>
-          : <Chip cor="orange" icone="⏳">cobrança não emitida</Chip>}
+          : !finalizada
+            ? <Chip cor="orange" icone="⏳">cobrança não emitida</Chip>
+            : null}
       </div>
 
       <div className="acoes-cartao" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
