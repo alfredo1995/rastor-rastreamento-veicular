@@ -30,10 +30,22 @@ Atualizado em: 01/10/2026
 - `input[type=month]` ganhou minimo de 185px: o Chrome escreve o mes por
   extenso em pt-BR e saia "setembro de 202" em cinco telas.
 
-- **Ainda crus** (tabela sem o padrao): Cobrancas, Contratos, Regua, Agenda,
-  Dashboard, Asaas, Precos, Reajustes, PlatformPlans, Strategic, Migration,
-  BulkImport, ApiDocs. Sem secoes: Settings, Automations, Integrations,
-  Observabilidade.
+- **Segunda leva do dia:** Cobrancas (cartoes; os botoes `V`, `C` e `$`
+  viraram "Emitir PIX", "Ver cobranca", "Dar baixa" — a letra so fazia sentido
+  com o mouse parado em cima, e no celular isso nao existe), Contratos e
+  Indicadores Estrategicos.
+
+- **Tres defeitos de geometria achados nessa leva**, todos consertados num
+  lugar so: a LETRA no lugar do icone (`Q` da busca em 7 telas, `CT` do estado
+  vazio); estado vazio sem icone (SMS — relatado pelo dono —, Asaas); e o
+  **botao do cabecalho saindo pela DIREITA da tela no celular**, que o dono
+  fotografou em Modelos de Contrato. Esse ultimo era cabecalho em linha unica
+  sem `flex-wrap` em OITO telas; a regra CSS casa o pai do `.app-page-title` e
+  vale para todas.
+
+- **Ainda crus** (tabela sem o padrao): Regua, Agenda, Dashboard, Asaas,
+  Precos, Reajustes, PlatformPlans, Migration, BulkImport, ApiDocs. Sem
+  secoes: Settings, Automations, Integrations, Observabilidade.
 
 Atualizado antes em: 29/09/2026
 
