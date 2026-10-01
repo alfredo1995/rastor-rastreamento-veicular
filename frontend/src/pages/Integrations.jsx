@@ -376,6 +376,11 @@ export default function Integrations() {
         : settings?.integ_billing_tipo
           ? (settings?.integ_billing_token_configurado ? 'green' : 'orange')
           : 'gray',
+      // Laranja sem explicacao so troca uma duvida por outra: a tela diz o
+      // motivo, porque aqui o custo e nenhuma cobranca sair.
+      aviso: (!linhaAsaas && settings?.integ_billing_tipo && !settings?.integ_billing_token_configurado)
+        ? `Gateway ${settings.integ_billing_tipo.toUpperCase()} escolhido no cadastro da empresa, mas sem credencial: nenhuma cobrança é emitida. Peça ao administrador da plataforma.`
+        : null,
       fields: linhaAsaas
         ? [
             { label: 'Gateway', value: 'ASAAS' },
@@ -531,13 +536,13 @@ export default function Integrations() {
                   quem vai mexer neles. A lista `fields` de cada integracao
                   ficou no codigo de proposito, como documentacao de onde cada
                   status sai. */}
-              {integ.linha?.completa === false && integ.linha.falta?.length > 0 && (
+              {(integ.aviso || (integ.linha?.completa === false && integ.linha.falta?.length > 0)) && (
                 <div style={{
-                  marginTop: 12, padding: '8px 12px', borderRadius: 10, fontSize: 12.5,
+                  marginTop: 12, padding: '8px 12px', borderRadius: 10, fontSize: 12.5, lineHeight: 1.5,
                   background: 'rgba(255,149,0,0.12)', color: 'var(--color-orange)',
                   borderLeft: '3px solid var(--color-orange)',
                 }}>
-                  ⚠️ Está ativa, mas não envia: falta {integ.linha.falta.join(' e ')}.
+                  ⚠️ {integ.aviso ?? `Está ativa, mas não envia: falta ${integ.linha.falta.join(' e ')}.`}
                 </div>
               )}
 
