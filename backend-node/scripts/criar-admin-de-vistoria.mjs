@@ -97,6 +97,37 @@ async function chamar(metodo, caminho, corpo, token) {
 }
 const post = (c, b, t) => chamar('POST', c, b, t)
 
+/**
+ * O "agora" das colunas de data — em UTC, e NAO o `now()` do PostgreSQL.
+ *
+ * ─── O defeito que esta linha evita, medido em 01/10/2026 ─────────────
+ *
+ * As colunas de data sao `timestamp` SEM fuso, e todo o sistema as grava em
+ * UTC: o Prisma manda `new Date()` ja convertido, e e isso que o
+ * `sync-posicoes` deixa no banco. Mas a sessao do PostgreSQL na VPS esta em
+ * `America/Sao_Paulo`, entao `now()::timestamp` devolve a hora LOCAL — tres
+ * horas atras do que o resto do banco chama de agora.
+ *
+ * O efeito na tela, com a primeira versao deste script: as dez posicoes
+ * entraram no mapa com "ha 3 h", e o painel vermelho "As posicoes abaixo nao
+ * sao as atuais" apareceu em cima delas — num dado inserido naquele segundo.
+ * Medido lado a lado no mesmo banco: a ultima posicao da APOLLOSAT marcava
+ * 18:07 (UTC) e a minha, 15:02 (local). A fixture estava errada; a tela, certa.
+ *
+ * `eventos-teste-63.sql` e `frota-teste-63.sql` nasceram com o mesmo `now()`
+ * e carregam o mesmo defeito — ver a memoria `tres-relogios-vps-app-banco`.
+ *
+ * A correcao tem de ser NO SQL, e nao em JavaScript. Mandar um `Date` como
+ * parametro NAO resolve, e esta foi a primeira tentativa: o driver serializa a
+ * data com deslocamento, o PostgreSQL converte para o fuso da sessao e so
+ * entao descarta o deslocamento ao gravar na coluna sem fuso — o resultado e o
+ * mesmo horario local de antes. Medido: depois da "correcao" em JS, a posicao
+ * mais nova da 66 continuava com 3 h de idade.
+ *
+ * `(now() AT TIME ZONE 'UTC')` entra como texto literal no template; so os
+ * valores viram parametro.
+ */
+
 const conta = { criados: 0, jaExistiam: 0 }
 
 async function garantir(rotulo, achar, criar) {
@@ -451,7 +482,8 @@ async function posicoesNoMapa() {
       INSERT INTO last_positions
         (tenant_id, vehicle_id, latitude, longitude, velocidade, ignicao, curso, endereco, data_hora, created_at, updated_at)
       VALUES (${BigInt(TENANT)}, ${v.id}, ${p.lat}, ${p.lng}, ${p.vel}, ${p.ign}, ${p.curso}, ${p.endereco},
-              now() - (${p.min} * interval '1 minute'), now(), now())`
+              (now() AT TIME ZONE 'UTC') - (${p.min} * interval '1 minute'),
+              (now() AT TIME ZONE 'UTC'), (now() AT TIME ZONE 'UTC'))`
     conta.criados++
   }
   console.log(`  ${placas.length} posicoes no mapa (${ligadas} de ignicao ligada)`)
@@ -506,7 +538,8 @@ async function eventos() {
     await prisma.$executeRaw`
       INSERT INTO tracking_events (tenant_id, vehicle_id, tipo, descricao, data_hora, created_at, id_externo)
       VALUES (${BigInt(TENANT)}, ${v.id}, ${tipo}, ${descricao},
-              now() - (${min} * interval '1 minute'), now(), ${900000 + i})`
+              (now() AT TIME ZONE 'UTC') - (${min} * interval '1 minute'),
+              (now() AT TIME ZONE 'UTC'), ${900000 + i})`
     conta.criados++
   }
   console.log(`  ${EVENTOS.length} eventos (hoje, ontem e anteontem)`)

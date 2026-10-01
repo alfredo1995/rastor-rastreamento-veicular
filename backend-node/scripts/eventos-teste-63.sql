@@ -19,12 +19,24 @@
 --
 -- ─── Cuidados ─────────────────────────────────────────────────────────────
 -- * So mexe em tenant_id = 63. NAO toca em nenhum outro tenant.
--- * `data_hora` e relativo a now() (sempre no passado), entao Hoje/Ontem/data
+-- * `data_hora` e relativo a agora (sempre no passado), entao Hoje/Ontem/data
 --   sempre caem certo, independente do dia em que rodar.
 -- * O sync-eventos real NAO apaga estas linhas (ele so INSERE o que a plataforma
 --   manda); e demo.traccar nao manda evento, entao nao ha conflito.
 -- * A faixa de id_externo 900000..900999 e desta fixture — nao a use para dado
 --   de verdade.
+
+-- ─── Por que `now() AT TIME ZONE 'UTC'` e nao `now()` ─────────────────────
+-- As colunas de data sao `timestamp` SEM fuso, e todo o sistema as grava em
+-- UTC (o Prisma converte o `Date` antes de mandar, e e assim que o
+-- `sync-posicoes` deixa a hora no banco). Mas a sessao do PostgreSQL na VPS
+-- esta em `America/Sao_Paulo`: `now()::timestamp` devolve a hora LOCAL, tres
+-- horas atras do que o resto do banco chama de agora.
+--
+-- Medido em 01/10/2026 com uma fixture identica a esta: as posicoes entraram
+-- no mapa marcando "ha 3 h", e o painel vermelho "As posicoes abaixo nao sao
+-- as atuais" apareceu em cima de dado inserido naquele segundo. A fixture
+-- estava errada; a tela, certa. Ver memory/tres-relogios-vps-app-banco.
 
 BEGIN;
 
@@ -48,8 +60,8 @@ SELECT 63,
        x.vehicle_id,
        x.tipo,
        x.descricao,
-       now() - (x.min_atras * interval '1 minute'),
-       now(),
+       (now() AT TIME ZONE 'UTC') - (x.min_atras * interval '1 minute'),
+       (now() AT TIME ZONE 'UTC'),
        900000 + row_number() OVER (ORDER BY x.min_atras)
 FROM (VALUES
   -- HOJE (RSA1T23 rodando)

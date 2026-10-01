@@ -14,13 +14,25 @@
 -- Na VPS:
 --   docker exec -i rastor-pg psql -U rastor -d rastor < frota-teste-63.sql
 -- Idempotente: identifica a propria frota por `nome_plataforma='FIXTURE-MAPA-63'`,
--- apaga e recria. Rodar de novo "refresca" os horarios (a partir de now()).
+-- apaga e recria. Rodar de novo "refresca" os horarios (a partir de agora).
 --
 -- ─── Cuidados ─────────────────────────────────────────────────────────────
 -- * So mexe em tenant_id = 63. Os veiculos reais 4/5 nao sao tocados.
 -- * `last_positions` e UPSERT por (tenant,veiculo) no sync — ele NAO apaga estes
 --   veiculos (nao estao no demo.traccar), entao as posicoes fake sobrevivem.
 -- * Estes veiculos NAO tem contrato, fatura nem comissao — sao só pontos no mapa.
+
+-- ─── Por que `now() AT TIME ZONE 'UTC'` e nao `now()` ─────────────────────
+-- As colunas de data sao `timestamp` SEM fuso, e todo o sistema as grava em
+-- UTC (o Prisma converte o `Date` antes de mandar, e e assim que o
+-- `sync-posicoes` deixa a hora no banco). Mas a sessao do PostgreSQL na VPS
+-- esta em `America/Sao_Paulo`: `now()::timestamp` devolve a hora LOCAL, tres
+-- horas atras do que o resto do banco chama de agora.
+--
+-- Medido em 01/10/2026 com uma fixture identica a esta: as posicoes entraram
+-- no mapa marcando "ha 3 h", e o painel vermelho "As posicoes abaixo nao sao
+-- as atuais" apareceu em cima de dado inserido naquele segundo. A fixture
+-- estava errada; a tela, certa. Ver memory/tres-relogios-vps-app-banco.
 
 BEGIN;
 
@@ -56,14 +68,14 @@ WITH dados(placa, marca, modelo, cor, client_id, lat, lng, vel, ign, curso, ende
 novos AS (
   INSERT INTO vehicles
     (tenant_id, client_id, placa, marca, modelo, cor, tipo_veiculo, status, nome_plataforma, created_at, updated_at)
-  SELECT 63, d.client_id, d.placa, d.marca, d.modelo, d.cor, 'caminhonete', 'ativo', 'FIXTURE-MAPA-63', now(), now()
+  SELECT 63, d.client_id, d.placa, d.marca, d.modelo, d.cor, 'caminhonete', 'ativo', 'FIXTURE-MAPA-63', (now() AT TIME ZONE 'UTC'), (now() AT TIME ZONE 'UTC')
   FROM dados d
   RETURNING id, placa
 )
 INSERT INTO last_positions
   (tenant_id, vehicle_id, latitude, longitude, velocidade, ignicao, curso, endereco, data_hora, created_at, updated_at)
 SELECT 63, n.id, d.lat, d.lng, d.vel, d.ign, d.curso, d.endereco,
-       now() - (d.min_atras * interval '1 minute'), now(), now()
+       (now() AT TIME ZONE 'UTC') - (d.min_atras * interval '1 minute'), (now() AT TIME ZONE 'UTC'), (now() AT TIME ZONE 'UTC')
 FROM novos n
 JOIN dados d ON d.placa = n.placa;
 
