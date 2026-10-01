@@ -669,10 +669,17 @@ export const CATALOGO: GrupoDoCatalogo[] = [
       {
         chave: 'modo_operacao', rotulo: 'Modo', tipo: 'selecao', restrito: true,
         opcoes: [
-          { valor: 'manual', rotulo: 'Manual — cadastro digitado no RASTOR' },
           { valor: 'api', rotulo: 'API — sincroniza com a plataforma' },
+          { valor: 'manual', rotulo: 'Manual — cadastro digitado no RASTOR' },
         ],
-        padrao: 'manual',
+        // API e o padrao desde 01/10/2026, por decisao do dono: quem contrata
+        // o RASTOR ja tem plataforma de rastreamento, e a empresa nova nascer
+        // em "manual" significava cadastro digitado a mao ate alguem reparar
+        // que havia um interruptor. Nao e trava: quem opera sem plataforma
+        // troca aqui mesmo. Os campos abaixo (`exigidoPor: ['rastreamento']`)
+        // sao o que falta preencher para o modo API sair do papel — e o vigia
+        // avisa (`empresa_em_api_sem_plataforma`) se ficarem vazios.
+        padrao: 'api',
       },
       {
         chave: 'api_plataforma', rotulo: 'Plataforma', tipo: 'selecao', restrito: true,

@@ -410,7 +410,9 @@ export async function create(input: CreateTenantInput) {
     plano: input.plano ?? 'basico',
     platform_plan_id: input.platform_plan_id ? BigInt(input.platform_plan_id) : null,
     status: 'ativo' as const,
-    modo_operacao: input.modo_operacao ?? 'manual',
+    // Ver `empresa.catalogo.ts`, campo `modo_operacao`: API e o padrao desde
+    // 01/10/2026. Quem quer manual escolhe manual.
+    modo_operacao: input.modo_operacao ?? 'api',
     api_plataforma: input.api_plataforma ?? null,
     api_url: input.api_url ?? null,
     api_porta: input.api_porta ?? null,

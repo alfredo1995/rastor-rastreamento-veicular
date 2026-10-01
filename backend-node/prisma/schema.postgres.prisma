@@ -58,7 +58,13 @@ model tenants {
   plano                    String    @default("basico") @db.VarChar(255)
   platform_plan_id         BigInt?
   status                   tenants_status @default(ativo)
-  modo_operacao            String?   @default("manual") @db.VarChar(20)
+  /// `api` (o padrao desde 01/10/2026) ou `manual`.
+  ///
+  /// Quem contrata o RASTOR ja tem plataforma de rastreamento; nascer em
+  /// `manual` fazia a empresa nova digitar a mao o que a plataforma entrega.
+  /// A porta de verdade e `tenants.service.ts` — este default so vale para
+  /// INSERT direto (seed, script, SQL), e os dois concordam de proposito.
+  modo_operacao            String?   @default("api") @db.VarChar(20)
   /// Esta empresa pode receber dado INVENTADO por script?
   ///
   /// `producao` (o padrao) ou `sandbox`. Nasceu em 01/09/2026, depois de

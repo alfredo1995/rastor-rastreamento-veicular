@@ -197,7 +197,8 @@ function tabelasDeTela(txt) {
  * aquilo acusava a Auditoria de ter um botão "IP" que não existe. Guarda que
  * aponta o que está certo é pior que guarda nenhuma: ensina a ignorar a lista.
  */
-function letrasComoIcone(txt) {
+function letrasComoIcone(bruto) {
+  const txt = semComentarios(bruto)
   const achados = []
   for (const m of txt.matchAll(/>([A-Z]{1,2}|\$|@)<\/button>/g)) achados.push(m[1])
   if (/rowActions/.test(txt)) {
@@ -244,10 +245,87 @@ const EMOJI = /[⌚-⌛⏩-⏺Ⓜ▪-➿⬀-⯿\u{1F000}-\u{1FAFF}]/u
  * Achado em 01/10/2026, na QUARTA vez que o dono apontou o mesmo problema:
  * 42 cabecalhos e 4 estados vazios.
  */
-function siglasComoIcone(txt) {
+/*
+ * SIGLA e 1–3 caracteres MAIUSCULOS (ou digitos) — nunca palavra minuscula.
+ *
+ * O detector aceitava `[A-Za-z0-9]{1,3}` e, na primeira rodada depois de
+ * cobrir a grafia de objeto, acusou o Dashboard por `icon: 'car'` e
+ * `icon: 'add'`. Os dois estao CERTOS: sao NOMES de icone, irmaos de `user`,
+ * `alert` e `wrench` na mesma lista — so passaram no filtro por terem tres
+ * letras.
+ *
+ * Guarda que aponta o que esta certo e pior que guarda nenhuma: ensina a
+ * ignorar a lista inteira, e era justamente a lista que trazia o menu. O
+ * defeito real sempre se escreve em CAIXA ALTA (`MP`, `FC`, `D`), porque a
+ * sigla nasce de iniciais; nome de icone se escreve em minuscula.
+ */
+const SIGLA = '[A-Z0-9]{1,3}'
+
+/**
+ * O codigo sem os COMENTARIOS.
+ *
+ * O comentario que explica um defeito costuma CITAR o defeito — foi o que
+ * aconteceu em 01/10/2026: a Sidebar, logo depois de trocar as 71 siglas por
+ * icones de verdade, passou a ser acusada de ter `icon="X"`, porque a frase
+ * que conta a historia escreve a grafia antiga. Guarda que acusa o arquivo
+ * recem-consertado ensina a ignorar a lista — e o proximo achado de verdade
+ * morre junto.
+ *
+ * Tira bloco `/* ... *\/` e linha cujo primeiro caractere e `//` ou `*`. Nao
+ * tenta ser um parser: `//` no meio da linha fica (uma URL em `https://` nao
+ * pode levar o resto da linha embora).
+ */
+function semComentarios(txt) {
+  return txt
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .split('\n')
+    .filter((l) => !/^\s*(\/\/|\*)/.test(l))
+    .join('\n')
+}
+
+function siglasComoIcone(bruto) {
+  const txt = semComentarios(bruto)
   const achados = []
-  for (const m of txt.matchAll(/icon="([A-Za-z0-9]{1,3})"/g)) achados.push(`icon="${m[1]}"`)
-  for (const m of txt.matchAll(/ios-empty-icon"[^>]*>\s*([A-Za-z0-9]{1,3})\s*</g)) achados.push(`vazio "${m[1]}"`)
+  for (const m of txt.matchAll(new RegExp(`icon="(${SIGLA})"`, 'g'))) achados.push(`icon="${m[1]}"`)
+  for (const m of txt.matchAll(new RegExp(`ios-empty-icon"[^>]*>\\s*(${SIGLA})\\s*<`, 'g'))) achados.push(`vazio "${m[1]}"`)
+  /*
+   * A QUINTA grafia da mesma coisa: `icon:` como PROPRIEDADE DE OBJETO, e nao
+   * atributo JSX.
+   *
+   *   { path: '/tracking', icon: 'MP', label: 'Mapa / Posições' }
+   *
+   * Em 01/10/2026 a vistoria deu `63 de 63 (100%)` e `25 componentes, nenhum
+   * com pendência` enquanto o MENU LATERAL INTEIRO — os 71 itens, todas as
+   * telas do sistema — era um quadradinho com duas letras. O dono abriu o
+   * painel e disse "faltando icone", na QUINTA vez que aponta este defeito.
+   *
+   * O detector so olhava `icon="X"` com aspas duplas, que e como o JSX
+   * escreve. Aspas simples depois de dois-pontos nao casavam com nada, e a
+   * lista de dados do menu passava inteira.
+   *
+   * A licao e a mesma de [[guarda-de-texto-prova-que-reprova]]: o defeito nao
+   * volta porque alguem desfez o conserto; volta porque e escrito de um jeito
+   * que a guarda nao le. Ao consertar um achado destes, conserte a FERRAMENTA
+   * — foi por nao fazer isso que esta mesma linha ja custou quatro rodadas.
+   */
+  for (const m of txt.matchAll(new RegExp(`\\bicon:\\s*'(${SIGLA})'`, 'g'))) achados.push(`icon: '${m[1]}'`)
+  /*
+   * A SEXTA grafia: sigla gigante por `fontSize` inline, sem classe nenhuma.
+   *
+   *   <div style={{ fontSize: 48, marginBottom: 12 }}>M</div>
+   *
+   * Era o estado vazio da tela de Sincronizacao, e sobreviveu a TODAS as
+   * rodadas anteriores porque o detector de estado vazio procurava a classe
+   * `ios-empty-icon` — e esta tela nunca a usou. O dono mandou o print em
+   * 01/10/2026: um "M" preto de 48px no meio do cartao, que parece valor
+   * medido pelo sistema e nao ilustracao.
+   *
+   * O piso de 24px separa ICONE de texto grande legitimo; abaixo disso e
+   * tipografia comum, e acusar aquilo seria ensinar a ignorar a lista.
+   */
+  for (const m of txt.matchAll(/fontSize: ?(\d{2,3})[^>]{0,80}>\s*([A-Za-z0-9])\s*</g)) {
+    if (Number(m[1]) >= 24) achados.push(`${m[1]}px "${m[2]}"`)
+  }
   return achados
 }
 
@@ -414,6 +492,45 @@ if (process.argv.includes('--autoteste')) {
     {
       nome: 'estado vazio com emoji: não acusa',
       txt: `<div style={{ fontSize: 46 }}>🚗</div>`,
+      siglas: [],
+    },
+    {
+      // O defeito real da tela de Sincronizacao (01/10/2026): sem classe
+      // nenhuma, so `fontSize` inline. Ver a sexta grafia em siglasComoIcone.
+      nome: 'letra gigante por fontSize, sem classe: ACUSA',
+      txt: `<div style={{ fontSize: 48, marginBottom: 12 }}>M</div>`,
+      siglas: ['48px "M"'],
+    },
+    {
+      nome: 'texto pequeno (14px) com uma letra: não acusa',
+      txt: `<span style={{ fontSize: 14 }}>M</span>`,
+      siglas: [],
+    },
+    /*
+     * A grafia de OBJETO, que deixou o menu lateral inteiro passar por 100%.
+     * Os quatro casos abaixo existem juntos de proposito: os dois primeiros
+     * provam que a regra PEGA, e os dois ultimos provam que ela nao pega o que
+     * esta certo — foram eles que apareceram na primeira rodada (`icon: 'car'`
+     * no Dashboard, e a frase de comentario que cita a grafia antiga).
+     */
+    {
+      nome: "item de menu com SIGLA (icon: 'MP'): ACUSA",
+      txt: `const itens = [{ path: '/tracking', icon: 'MP', label: 'Mapa' }]`,
+      siglas: ["icon: 'MP'"],
+    },
+    {
+      nome: "item de menu com uma letra (icon: 'D'): ACUSA",
+      txt: `const itens = [{ path: '/', icon: 'D', label: 'Dashboard' }]`,
+      siglas: ["icon: 'D'"],
+    },
+    {
+      nome: "NOME de ícone minúsculo (icon: 'car'): não acusa",
+      txt: `const kpis = [{ title: 'Veículos', icon: 'car', family: 'success' }]`,
+      siglas: [],
+    },
+    {
+      nome: 'sigla citada DENTRO de comentário: não acusa',
+      txt: `/* o detector so conhecia a grafia icon="X" do JSX */\nconst itens = []`,
       siglas: [],
     },
     {

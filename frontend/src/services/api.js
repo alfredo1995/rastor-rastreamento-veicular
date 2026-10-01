@@ -5,10 +5,72 @@ const api = axios.create({
   headers: { 'Content-Type': 'application/json' },
 })
 
+/**
+ * De quem e o token, sem conferir assinatura: `usuario:empresa`.
+ *
+ * Nao e verificacao de seguranca — quem valida o token e o servidor. Serve
+ * so para a aba perceber que o token guardado deixou de ser o DELA. Por isso
+ * le o payload direto do base64url, sem biblioteca.
+ */
+function identidadeDoToken(token) {
+  try {
+    const corpo = token.split('.')[1]
+    const json = atob(corpo.replace(/-/g, '+').replace(/_/g, '/'))
+    const p = JSON.parse(json)
+    return `${p.sub ?? '?'}:${p.tenant_id ?? 'plataforma'}`
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Quem esta aba acha que e. Fixado pelo AuthContext no login e na carga.
+ *
+ * ─── O defeito de 01/10/2026, e por que ele e grave ───────────────────
+ * O `localStorage` e UM SO para todas as abas do mesmo dominio, mas o usuario
+ * que a tela desenha (nome, logo, menu, modo de operacao) fica na memoria do
+ * React, por aba. Abrindo duas abas do painel e entrando na segunda com outra
+ * conta, a primeira continua desenhando a empresa ANTIGA e passa a mandar o
+ * token NOVO em toda requisicao — ou seja, mostra a marca de uma empresa com
+ * os dados de outra.
+ *
+ * Aconteceu com cliente real: a tela dizia "Administrador Drive", com a logo
+ * da DRIVE, listando os nove clientes ficticios da empresa de teste, e a
+ * Sincronizacao dizia "Modo Manual" quando a DRIVE opera em API. Num ERP
+ * multi-empresa isso e pior que erro de tela: quem edita ali escreve na
+ * empresa do TOKEN, acreditando estar na empresa da LOGO.
+ *
+ * O `sub` entra junto com o `tenant_id` de proposito: trocar de usuario
+ * DENTRO da mesma empresa muda o que a pessoa pode fazer, e a tela precisa
+ * recarregar do mesmo jeito.
+ */
+let donoDaAba = null
+
+export function fixarDonoDaAba(token) {
+  donoDaAba = token ? identidadeDoToken(token) : null
+}
+
+// A recarga so pode acontecer uma vez: uma tela dispara varias chamadas
+// juntas, e todas veriam a troca ao mesmo tempo.
+let recarregando = false
+
+function adotarSessaoNova() {
+  if (recarregando) return
+  recarregando = true
+  window.location.reload()
+}
+
 // Interceptor: injeta token
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem('rastor_token')
   if (token) {
+    // A renovacao troca a string do token o tempo todo, e isso e normal — o
+    // que nao pode mudar e DE QUEM ele e.
+    const agora = identidadeDoToken(token)
+    if (donoDaAba && agora && agora !== donoDaAba) {
+      adotarSessaoNova()
+      return Promise.reject(new axios.Cancel('sessao trocada em outra aba'))
+    }
     config.headers.Authorization = `Bearer ${token}`
   }
   return config

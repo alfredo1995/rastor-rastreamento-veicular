@@ -612,6 +612,30 @@ const VERIFICACOES: Verificacao[] = [
       `O consumidor da fila parou — confira o job fila-whatsapp.`,
   },
   {
+    /**
+     * Empresa em API SEM credencial da plataforma: cadastro pela metade.
+     *
+     * Nasceu junto com o padrao "empresa nova opera em API" (01/10/2026). Sem
+     * esta separacao, toda empresa recem-cadastrada cairia no critico
+     * `sincronizacao_atrasada` — que manda conferir o job e a credencial, e o
+     * job esta certo: o que falta e o endereco da plataforma. Alarme critico
+     * que repete com diagnostico errado e como nenhum: ensina a ignorar a
+     * lista inteira.
+     */
+    nome: 'empresa_em_api_sem_plataforma',
+    gravidade: 'aviso',
+    contar: () =>
+      contarUm(prisma.$queryRaw<Array<{ n: bigint }>>`
+        SELECT COUNT(*) AS n
+        FROM tenants
+        WHERE modo_operacao = 'api' AND status = 'ativo'
+          AND (api_url IS NULL OR api_url = '')
+      `),
+    detalhe: (n) =>
+      `${n} empresa(s) em modo API sem o endereco da plataforma cadastrado. ` +
+      `Elas nao sincronizam nada ate alguem preencher URL, usuario e senha em Empresa > Plataforma de Rastreamento.`,
+  },
+  {
     nome: 'sincronizacao_atrasada',
     gravidade: 'critico',
     // O defeito de 20/08: `sync-cadastros` estava DESLIGADO no agendador, e
@@ -621,6 +645,7 @@ const VERIFICACOES: Verificacao[] = [
         SELECT COUNT(*) AS n
         FROM tenants
         WHERE modo_operacao = 'api'
+          AND api_url IS NOT NULL AND api_url <> ''
           AND (ultima_sync IS NULL OR ultima_sync < (NOW() AT TIME ZONE 'UTC') - (${SYNC_TOLERANCIA_HORAS} || ' hours')::interval)
       `),
     detalhe: (n) =>

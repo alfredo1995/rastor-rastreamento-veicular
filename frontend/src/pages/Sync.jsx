@@ -45,6 +45,7 @@ function quandoFoi(iso) {
 
 export default function Sync() {
   const [status, setStatus] = useState(null)
+  const [erroDoStatus, setErroDoStatus] = useState(null)
   const [loading, setLoading] = useState(true)
   const [testing, setTesting] = useState(false)
   const [syncing, setSyncing] = useState(false)
@@ -111,11 +112,20 @@ export default function Sync() {
 
   async function fetchStatus() {
     setLoading(true)
+    setErroDoStatus(null)
     try {
       const { data } = await api.get('/sync/status')
       setStatus(data.data)
-    } catch {
+    } catch (err) {
+      // NAO cair no cartao de "Modo Manual" quando a consulta falha.
+      //
+      // Era `catch { setStatus(null) }`, e a tela decidia pelo `!status` — ou
+      // seja, 401, 403, queda de rede e plataforma fora do ar viravam todos a
+      // mesma frase: "Esta empresa esta configurada em modo manual". Uma
+      // empresa que opera em API via a propria configuracao negada por uma
+      // falha passageira, e nao havia o que clicar para descobrir.
       setStatus(null)
+      setErroDoStatus(err.response?.data?.message || 'Nao foi possivel consultar a configuracao de sincronizacao.')
     } finally {
       setLoading(false)
     }
@@ -194,6 +204,34 @@ export default function Sync() {
     return <div className="ios-loading"><div className="ios-spinner" /></div>
   }
 
+  // A consulta FALHOU — que nao e a mesma coisa que operar em modo manual.
+  // Ver o `catch` de `fetchStatus`: a empresa continua sendo o que e, e o que
+  // a tela nao sabe e qual.
+  if (erroDoStatus) {
+    return (
+      <div>
+        <PageHeader
+          title="Sincronização"
+          icon="🔄"
+          color="blue"
+          subtitle="O que vem da plataforma de rastreamento para o RASTOR."
+        />
+        <div className="ios-card ios-empty">
+          <div style={{ fontSize: 46, marginBottom: 10, lineHeight: 1 }}>⚠️</div>
+          <div className="ios-empty-title">Não deu para consultar a sincronização</div>
+          <div className="ios-empty-text">{erroDoStatus}</div>
+          <button
+            className="ios-btn ios-btn-primary"
+            style={{ marginTop: 16 }}
+            onClick={fetchStatus}
+          >
+            Tentar de novo
+          </button>
+        </div>
+      </div>
+    )
+  }
+
   // Modo manual
   if (!status || status.modo === 'manual') {
     return (
@@ -204,16 +242,20 @@ export default function Sync() {
           color="blue"
           subtitle="O que vem da plataforma de rastreamento para o RASTOR."
         />
-        <div className="ios-card" style={{ padding: 24, textAlign: 'center' }}>
-          <div style={{ fontSize: 48, marginBottom: 12 }}>M</div>
-          <div style={{ fontSize: 17, fontWeight: 600, marginBottom: 8 }}>Modo Manual</div>
-          <div style={{ color: 'var(--color-text-secondary)', fontSize: 14 }}>
-            Esta empresa esta configurada em modo manual.
+        {/* Estado vazio no padrao da casa: icone de VERDADE, nunca a inicial da
+            palavra. Esta tela mostrava um "M" de 48px no meio do cartao — e um
+            caractere solto ali parece VALOR medido pelo sistema, justo onde a
+            pessoa precisa entender por que nao ha nada para sincronizar. */}
+        <div className="ios-card ios-empty">
+          <div style={{ fontSize: 46, marginBottom: 10, lineHeight: 1 }}>✍️</div>
+          <div className="ios-empty-title">Modo Manual</div>
+          <div className="ios-empty-text">
+            Esta empresa está configurada em modo manual.
             Todos os dados devem ser cadastrados diretamente no sistema.
           </div>
-          <div style={{ color: 'var(--color-text-secondary)', fontSize: 13, marginTop: 12 }}>
-            Para ativar sincronizacao com plataforma de rastreamento,
-            solicite ao administrador da plataforma alterar o modo para "API".
+          <div className="ios-empty-text" style={{ marginTop: 12 }}>
+            Para ativar a sincronização com a plataforma de rastreamento,
+            solicite ao administrador da plataforma alterar o modo para “API”.
           </div>
         </div>
       </div>

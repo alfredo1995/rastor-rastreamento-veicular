@@ -8,7 +8,7 @@
  * desenvolvimento, sem efeito nenhum em producao.
  */
 import { createContext, useContext, useState, useEffect } from 'react'
-import api from '../services/api'
+import api, { fixarDonoDaAba } from '../services/api'
 
 const AuthContext = createContext(null)
 
@@ -36,6 +36,7 @@ export function AuthProvider({ children }) {
     api.post('/auth/logout').catch(() => {})
     localStorage.removeItem('rastor_token')
     localStorage.removeItem('rastor_user')
+    fixarDonoDaAba(null)
     setUser(null)
   }
 
@@ -74,12 +75,35 @@ export function AuthProvider({ children }) {
     if (token && savedUser) {
       try {
         setUser(JSON.parse(savedUser))
+        fixarDonoDaAba(token)
         atualizarPermissoes()
       } catch {
         logout()
       }
     }
     setLoading(false)
+  }, [])
+
+  /**
+   * Entrou com outra conta em OUTRA ABA: esta aqui recarrega.
+   *
+   * O `storage` so dispara nas abas que NAO escreveram — que sao exatamente
+   * as que ficaram para tras. Sem isto, a aba antiga segue desenhando a
+   * empresa anterior (logo, nome, menu) e mandando o token novo em cada
+   * requisicao: marca de uma empresa com dados de outra. Ver o comentario de
+   * `donoDaAba`, em `services/api.js`, para o caso real que originou isto.
+   *
+   * Recarregar, e nao deslogar: a sessao nova e valida: o que esta velho e
+   * esta aba. Quem saiu em outra aba cai no `/login` pelo 401 seguinte.
+   */
+  useEffect(() => {
+    function aoMudarOArmazenamento(e) {
+      if (e.key !== 'rastor_token' && e.key !== 'rastor_user') return
+      if (!localStorage.getItem('rastor_token')) return  // logout: o 401 cuida
+      window.location.reload()
+    }
+    window.addEventListener('storage', aoMudarOArmazenamento)
+    return () => window.removeEventListener('storage', aoMudarOArmazenamento)
   }, [])
 
   /**
@@ -93,6 +117,10 @@ export function AuthProvider({ children }) {
     const { access_token, user: userData } = payload
     localStorage.setItem('rastor_token', access_token)
     localStorage.setItem('rastor_user', JSON.stringify(userData))
+    // Esta aba passa a ser a dona desta sessao. Sem isto, a conferencia de
+    // `services/api.js` ficaria comparando com o dono ANTERIOR e recarregaria
+    // a tela logo depois de um login legitimo.
+    fixarDonoDaAba(access_token)
     // Garante que toda categoria do menu lateral comeca recolhida apos
     // login. A propria categoria da rota ativa e auto-expandida pelo
     // useEffect do Sidebar.
