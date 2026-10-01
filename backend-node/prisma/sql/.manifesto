@@ -72,6 +72,8 @@
 2026-09-28-transmitindo-de-onde-postgres.sql
 2026-09-28-pais-em-caixa-alta-mariadb.sql
 2026-09-28-pais-em-caixa-alta-postgres.sql
+2026-10-01-empresa-nova-nasce-em-api-mariadb.sql
+2026-10-01-empresa-nova-nasce-em-api-postgres.sql
 antes-do-push/01-vehicles-sem-placa-deixa-de-ser-gerada.sql
 antes-do-push/02-precos-unico-de-referencia.sql
 antes-do-push/03-plan-vehicle-uma-placa-um-plano.sql
