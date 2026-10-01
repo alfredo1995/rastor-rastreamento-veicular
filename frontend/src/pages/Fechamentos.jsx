@@ -27,6 +27,38 @@ const FORMA_PAGAMENTO = [
 
 const card = { background: 'var(--color-bg-elevated, #fff)', borderRadius: 12, border: '1px solid var(--color-separator)', padding: '18px 20px' }
 
+const CHIP = {
+  blue:   { cor: 'var(--color-blue)',           fundo: 'rgba(0,122,255,0.10)' },
+  purple: { cor: 'var(--color-purple)',         fundo: 'rgba(175,82,222,0.12)' },
+  green:  { cor: 'var(--color-green)',          fundo: 'rgba(52,199,89,0.14)' },
+  orange: { cor: 'var(--color-orange)',         fundo: 'rgba(255,149,0,0.14)' },
+  gray:   { cor: 'var(--color-text-secondary)', fundo: 'var(--color-surface-tertiary)' },
+}
+
+/** Chip colorido por TIPO de informação (padrão do painel). */
+function Chip({ cor = 'blue', icone, children }) {
+  const c = CHIP[cor] ?? CHIP.blue
+  return (
+    <span style={{
+      display: 'inline-flex', alignItems: 'center', gap: 5,
+      padding: '3px 10px', borderRadius: 999, fontSize: 12, fontWeight: 600,
+      color: c.cor, background: c.fundo, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums',
+    }}>{icone && <span>{icone}</span>}{children}</span>
+  )
+}
+
+/** Cabeçalho de seção do formulário: ícone + título acima da caixa cinza. */
+function Secao({ icone, titulo, children }) {
+  return (
+    <div style={{ marginBottom: 16 }}>
+      <div className="ios-list-header" style={{ padding: '4px 2px 6px', display: 'flex', alignItems: 'center', gap: 7 }}>
+        <span style={{ fontSize: 15 }}>{icone}</span>{titulo}
+      </div>
+      <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>{children}</div>
+    </div>
+  )
+}
+
 function Pill({ status }) {
   const c = STATUS_COLOR[status] || '#5AC8FA'
   return (
@@ -44,6 +76,30 @@ function KpiBox({ label, value, color }) {
       <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.5 }}>{label}</div>
       <div style={{ fontSize: 22, fontWeight: 700, color: color || 'var(--color-text)', marginTop: 4, fontVariantNumeric: 'tabular-nums' }}>{value}</div>
     </div>
+  )
+}
+
+/**
+ * Botão de anexo (comprovante / nota fiscal).
+ *
+ * Anexado fica VERDE e abre; faltando fica tracejado e convida a anexar. Na
+ * tabela antiga a coluna dizia só "Ver" ou "+ anexar", e no celular estava
+ * fora da tela — justamente a prova de que o pagamento saiu.
+ */
+function Anexo({ icone, rotulo, temArquivo, ocupado, onAbrir, onAnexar }) {
+  if (temArquivo) {
+    return (
+      <button className="ios-btn ios-btn-sm" onClick={onAbrir} disabled={ocupado}
+        style={{ background: 'rgba(52,199,89,0.14)', color: 'var(--color-green)', border: 'none', fontWeight: 600 }}>
+        {ocupado ? '...' : `${icone} ${rotulo} ✓`}
+      </button>
+    )
+  }
+  return (
+    <button className="ios-btn ios-btn-sm" onClick={onAnexar} disabled={ocupado}
+      style={{ background: 'transparent', border: '1px dashed var(--color-separator)', color: 'var(--color-text-secondary)', fontWeight: 600 }}>
+      {ocupado ? '...' : `${icone} anexar ${rotulo}`}
+    </button>
   )
 }
 
@@ -287,91 +343,76 @@ export default function Fechamentos({ tipo, title, pageColor }) {
           <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Carregando...</div>
         </div>
       ) : items.length === 0 ? (
-        <div style={{ ...card, textAlign: 'center', padding: 40 }}>
-          <div style={{ fontSize: 14, color: 'var(--color-text-secondary)', marginBottom: 12 }}>
-            Nenhum fechamento gerado para {periodo}.
-          </div>
-          <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
-            Clique em "Gerar / Atualizar Mes" para calcular automaticamente os valores a partir das comissoes/OS do periodo.
+        <div className="ios-empty">
+          <div style={{ fontSize: 46, marginBottom: 10, lineHeight: 1 }}>🧮</div>
+          <div className="ios-empty-title">Nenhum fechamento em {periodo}</div>
+          <div className="ios-empty-text">
+            Toque em <strong>Gerar / Atualizar</strong> para apurar os valores do período a partir das comissões e das ordens concluídas.
           </div>
         </div>
       ) : (
-        <div style={{ ...card, padding: 0, overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, minWidth: 900 }}>
-            <thead>
-              <tr style={{ background: 'var(--color-bg-secondary, #f5f5f7)' }}>
-                <th style={{ padding: '10px 14px', textAlign: 'left', fontSize: 11, fontWeight: 600, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.4 }}>Pessoa</th>
-                <th style={{ padding: '10px 14px', textAlign: 'right', fontSize: 11, fontWeight: 600, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.4 }}>Valor Total</th>
-                <th style={{ padding: '10px 14px', textAlign: 'right', fontSize: 11, fontWeight: 600, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.4 }}>Pago</th>
-                <th style={{ padding: '10px 14px', textAlign: 'left',  fontSize: 11, fontWeight: 600, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.4 }}>Status</th>
-                <th style={{ padding: '10px 14px', textAlign: 'left',  fontSize: 11, fontWeight: 600, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.4 }}>Forma</th>
-                <th style={{ padding: '10px 14px', textAlign: 'left',  fontSize: 11, fontWeight: 600, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.4 }}>Ciclo</th>
-                <th style={{ padding: '10px 14px', textAlign: 'center', fontSize: 11, fontWeight: 600, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.4 }}>Comprovante</th>
-                <th style={{ padding: '10px 14px', textAlign: 'center', fontSize: 11, fontWeight: 600, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.4 }}>NF</th>
-                <th style={{ padding: '10px 14px', textAlign: 'right', fontSize: 11, fontWeight: 600, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.4 }}>Acoes</th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((p) => (
-                <tr key={p.id} style={{ borderTop: '1px solid var(--color-separator)' }}>
-                  <td style={{ padding: '12px 14px' }}>
-                    <div style={{ fontWeight: 500 }}>{p.pessoa_nome}</div>
-                    <div style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>{NOME_DA_ORIGEM[p.pessoa_origem] || p.pessoa_origem || '-'}</div>
-                  </td>
-                  <td style={{ padding: '12px 14px', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{fmtBRL(p.valor_total)}</td>
-                  <td style={{ padding: '12px 14px', textAlign: 'right', color: '#34C759', fontVariantNumeric: 'tabular-nums' }}>{fmtBRL(p.valor_pago)}</td>
-                  <td style={{ padding: '12px 14px' }}><Pill status={p.status} /></td>
-                  <td style={{ padding: '12px 14px', textTransform: 'uppercase', fontSize: 12 }}>{p.forma_pagamento || '-'}</td>
-                  <td style={{ padding: '12px 14px', fontSize: 12 }}>{p.ciclo || 'mensal'}</td>
-                  <td style={{ padding: '12px 14px', textAlign: 'center' }}>
-                    {p.comprovante_url ? (
-                      <button onClick={() => baixarAnexo(p, 'comprovante')} disabled={uploadingKind === `${p.id}:comprovante:download`}
-                        style={{ background: 'transparent', border: 'none', color: '#34C759', fontSize: 12, fontWeight: 600, cursor: 'pointer', padding: 0 }}>
-                        {uploadingKind === `${p.id}:comprovante:download` ? '...' : 'Ver'}
-                      </button>
-                    ) : (
-                      <button onClick={() => triggerUpload(p, 'comprovante')} disabled={uploadingKind === `${p.id}:comprovante`}
-                        style={{ background: 'transparent', border: '1px dashed var(--color-separator)', borderRadius: 6, padding: '3px 8px', fontSize: 11, cursor: 'pointer', color: 'var(--color-text-secondary)' }}>
-                        {uploadingKind === `${p.id}:comprovante` ? '...' : '+ anexar'}
-                      </button>
-                    )}
-                  </td>
-                  <td style={{ padding: '12px 14px', textAlign: 'center' }}>
-                    {p.nf_url ? (
-                      <button onClick={() => baixarAnexo(p, 'nf')} disabled={uploadingKind === `${p.id}:nf:download`}
-                        style={{ background: 'transparent', border: 'none', color: '#34C759', fontSize: 12, fontWeight: 600, cursor: 'pointer', padding: 0 }}>
-                        {uploadingKind === `${p.id}:nf:download` ? '...' : 'Ver'}
-                      </button>
-                    ) : (
-                      <button onClick={() => triggerUpload(p, 'nf')} disabled={uploadingKind === `${p.id}:nf`}
-                        style={{ background: 'transparent', border: '1px dashed var(--color-separator)', borderRadius: 6, padding: '3px 8px', fontSize: 11, cursor: 'pointer', color: 'var(--color-text-secondary)' }}>
-                        {uploadingKind === `${p.id}:nf` ? '...' : '+ anexar'}
-                      </button>
-                    )}
-                  </td>
-                  <td style={{ padding: '12px 14px', textAlign: 'right', whiteSpace: 'nowrap' }}>
+        /* Cada pessoa num CARTÃO: borda na cor do status, valores como chips,
+           anexos e ações embaixo. A tabela antiga tinha nove colunas e 900px
+           de largura mínima — no celular "Pagar" ficava fora da tela. */
+        <div>
+          {items.map((p) => {
+            const falta = Number(p.valor_total ?? 0) - Number(p.valor_pago ?? 0)
+            return (
+              <div key={p.id} className="ios-card" style={{
+                padding: 14, paddingLeft: 16, marginBottom: 10,
+                borderLeft: `4px solid ${STATUS_COLOR[p.status] || '#8E8E93'}`,
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+                  <span style={{ fontWeight: 700, fontSize: 15 }}>{p.pessoa_nome}</span>
+                  <span className="badge-no-titulo"><Pill status={p.status} /></span>
+                </div>
+
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', marginBottom: 10 }}>
+                  <span className="badge-nos-atributos"><Pill status={p.status} /></span>
+                  <Chip cor="gray" icone="👤">{NOME_DA_ORIGEM[p.pessoa_origem] || p.pessoa_origem || '—'}</Chip>
+                  <Chip cor="blue" icone="💰">{fmtBRL(p.valor_total)} total</Chip>
+                  {Number(p.valor_pago ?? 0) > 0 && <Chip cor="green" icone="✅">{fmtBRL(p.valor_pago)} pago</Chip>}
+                  {falta > 0.009 && <Chip cor="orange" icone="⏳">{fmtBRL(falta)} a pagar</Chip>}
+                  {p.forma_pagamento && <Chip cor="purple" icone="💳">{p.forma_pagamento}</Chip>}
+                  <Chip cor="gray" icone="🔁">{p.ciclo || 'mensal'}</Chip>
+                </div>
+
+                {p.observacao && (
+                  <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginBottom: 10 }}>
+                    <span style={{ color: 'var(--color-text-tertiary)' }}>Observação: </span>{p.observacao}
+                  </div>
+                )}
+
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+                  <Anexo icone="🧾" rotulo="comprovante" temArquivo={!!p.comprovante_url}
+                    ocupado={uploadingKind === `${p.id}:comprovante` || uploadingKind === `${p.id}:comprovante:download`}
+                    onAbrir={() => baixarAnexo(p, 'comprovante')}
+                    onAnexar={() => triggerUpload(p, 'comprovante')} />
+                  <Anexo icone="📄" rotulo="NF" temArquivo={!!p.nf_url}
+                    ocupado={uploadingKind === `${p.id}:nf` || uploadingKind === `${p.id}:nf:download`}
+                    onAbrir={() => baixarAnexo(p, 'nf')}
+                    onAnexar={() => triggerUpload(p, 'nf')} />
+
+                  <div className="acoes-cartao" style={{ display: 'flex', gap: 8, marginLeft: 'auto' }}>
                     {p.status !== 'pago' && (
-                      <button onClick={() => handleMarkPaid(p)}
-                        style={{ background: '#34C759', color: '#fff', border: 'none', borderRadius: 6, padding: '5px 10px', fontSize: 11, fontWeight: 600, cursor: 'pointer', marginRight: 6 }}>
+                      <button className="ios-btn ios-btn-sm" onClick={() => handleMarkPaid(p)}
+                        style={{ background: 'var(--color-green)', color: '#fff', border: 'none', fontWeight: 600 }}>
                         Pagar
                       </button>
                     )}
-                    <button onClick={() => openEdit(p)}
-                      style={{ background: 'var(--color-orange)', color: '#fff', border: 'none', borderRadius: 6, padding: '5px 10px', fontSize: 11, fontWeight: 600, cursor: 'pointer' }}>
-                      Editar
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                    <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={() => openEdit(p)}>Editar</button>
+                  </div>
+                </div>
+              </div>
+            )
+          })}
         </div>
       )}
 
-      {/* MODAL EDIT */}
+      {/* MODAL EDIT — formulário em SEÇÕES (padrão do painel). */}
       {editing && (
         <div className="ios-modal-overlay" onClick={() => setEditing(null)}>
-          <div className="ios-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 500 }}>
+          <div className="ios-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 520 }}>
             <div className="ios-modal-header">
               <button className="ios-btn ios-btn-plain" onClick={() => setEditing(null)}>Cancelar</button>
               <h2>Fechamento</h2>
@@ -380,17 +421,25 @@ export default function Fechamentos({ tipo, title, pageColor }) {
               </button>
             </div>
             <div className="ios-modal-body">
-              <div style={{ marginBottom: 14 }}>
-                <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginBottom: 4 }}>{editing.pessoa_nome}</div>
-                <div style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>Periodo: {editing.periodo}</div>
+              {/* Identidade do fechamento: de quem é e de que mês. */}
+              <div className="ios-card" style={{
+                padding: 12, marginBottom: 16,
+                borderLeft: `4px solid ${STATUS_COLOR[editing.status] || '#8E8E93'}`,
+              }}>
+                <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 6 }}>{editing.pessoa_nome}</div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  <Chip cor="gray" icone="👤">{NOME_DA_ORIGEM[editing.pessoa_origem] || editing.pessoa_origem || '—'}</Chip>
+                  <Chip cor="blue" icone="📅">{editing.periodo}</Chip>
+                </div>
               </div>
-              <div className="ios-list">
+
+              <Secao icone="💰" titulo="Valores">
                 <div className="ios-form-row">
-                  <label>Valor Total (R$)</label>
+                  <label>Valor total (R$)</label>
                   <input type="number" step="0.01" value={editForm.valor_total} onChange={(e) => setEditForm({ ...editForm, valor_total: e.target.value })} />
                 </div>
                 <div className="ios-form-row">
-                  <label>Valor Pago (R$)</label>
+                  <label>Valor pago (R$)</label>
                   <input type="number" step="0.01" value={editForm.valor_pago} onChange={(e) => setEditForm({ ...editForm, valor_pago: e.target.value })} />
                 </div>
                 <div className="ios-form-row">
@@ -402,8 +451,11 @@ export default function Fechamentos({ tipo, title, pageColor }) {
                     <option value="cancelado">Cancelado</option>
                   </select>
                 </div>
+              </Secao>
+
+              <Secao icone="💳" titulo="Pagamento">
                 <div className="ios-form-row">
-                  <label>Forma Pagamento</label>
+                  <label>Forma de pagamento</label>
                   <select value={editForm.forma_pagamento} onChange={(e) => setEditForm({ ...editForm, forma_pagamento: e.target.value })}>
                     {FORMA_PAGAMENTO.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
                   </select>
@@ -416,14 +468,17 @@ export default function Fechamentos({ tipo, title, pageColor }) {
                   </select>
                 </div>
                 <div className="ios-form-row">
-                  <label>Data Pagamento</label>
+                  <label>Data do pagamento</label>
                   <input type="date" value={editForm.data_pagamento} onChange={(e) => setEditForm({ ...editForm, data_pagamento: e.target.value })} />
                 </div>
+              </Secao>
+
+              <Secao icone="📝" titulo="Observação">
                 <div className="ios-form-row">
-                  <label>Observacao</label>
+                  <label>Anotação</label>
                   <textarea rows={2} value={editForm.observacao} onChange={(e) => setEditForm({ ...editForm, observacao: e.target.value })} />
                 </div>
-              </div>
+              </Secao>
             </div>
           </div>
         </div>
