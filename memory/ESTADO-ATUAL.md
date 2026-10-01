@@ -1032,3 +1032,30 @@ um CI cronicamente vermelho não é lida por ninguém.
 Conferência de fim: 18 telas abertas em produção no navegador, todas sem
 exceção de JS; backend `tsc` e lint, mobile `tsc`, e as quatro guardas do
 frontend, todos verdes; bundle do repositório igual ao de produção.
+
+**Nada mais fora do padrão (01/10, fim)** — as três superfícies que faltavam:
+
+1. **As 6 telas públicas** (fatura, assinar contrato, conferir, NPS, indicação,
+   login). Dois defeitos graves achados ao abrir de verdade:
+   - **A fatura abria SEM O VALOR no tema escuro.** As páginas fixam
+     `background: '#fff'` de propósito (parecer com banco é parte de parecer
+     legítimo) mas nenhuma fixava `color` — o texto herdava branco do tema. Era
+     letra branca sobre cartão branco, numa página de pagamento.
+   - **O NPS dizia ao cliente "Você é um Detrator"** — jargão interno de NPS na
+     cara de quem acabou de relatar um problema.
+   Mais: `fontSize` abaixo de 16px faz o iOS dar zoom automático no campo; os
+   botões de nota tinham 42px (abaixo dos 44pt); e o banner "Instalar o app
+   RASTOR" aparecia no pé da fatura do cliente final.
+   A vistoria aprendeu que pública **não tem PageHeader de propósito** — o
+   cabeçalho dela é a MARCA de quem cobra — e passou a exigir marca no lugar.
+
+2. **Os componentes.** A vistoria só varria `src/pages`, e **cinco letras como
+   ícone** sobreviveram a três correções: `E`/`X` em AssinaturasDaEmpresa, `X`
+   nos dois modais do CrudPage (21 telas) e `X` no GerarContrato. A guarda
+   agora varre `src/components` e a trava do CI reprova por componente.
+
+3. **O app mobile.** `ListScreen` passava a palavra "Vazio" às 25 listagens, o
+   `EmptyState` não tinha ícone, o Dashboard tinha `C`/`V`/`R`/`FA` nos atalhos
+   e o `ListItem` só marcava estado num selo do canto direito.
+
+Placar: **63 de 63 telas, 25 componentes, nenhuma exceção.**
