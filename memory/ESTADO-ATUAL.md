@@ -152,7 +152,16 @@ Atualizado em: 01/10/2026
   comentada na vistoria.
 
 - **Placar: 42 de 55 (76%).** Falta: estado vazio em 6, formulario sem secoes
-  em 6, borda/chips em 4 e PageHeader em 2 (Observabilidade, Minha Conta).
+  em 6, borda/chips em 4 e PageHeader em 1 (Observabilidade).
+
+- **Minha Conta do TECNICO** (apontada pelo dono): a tela inteira dele eram
+  DUAS caixas — a identidade e uma frase dizendo que o plano e com outra
+  pessoa. Quem abre "Minha Conta" sem poder ver preco quer saber o que ELE
+  pode fazer. Agora: cabecalho e borda na COR DO PERFIL, chips de empresa e
+  telefone (que ja vinham no login e nao apareciam), secao "Seu acesso" com o
+  que o perfil alcanca, e "Precisa de mais acesso?" dizendo a QUEM pedir. O
+  subtitulo tambem prometia "o que a sua empresa tem contratado" a quem nao ve
+  contratacao — agora muda por perfil.
 
 - **ATENCAO — a senha do `super@rastor.com.br` no cofre NAO CONFERE.**
   Tentada em 01/10 contra producao: 401. Para conferir as telas de
