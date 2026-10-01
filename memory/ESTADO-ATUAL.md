@@ -121,6 +121,28 @@ Atualizado em: 01/10/2026
     SMS "inativo". Agora os tres declaram o tom, e o cartao de Pagamento diz
     POR QUE esta laranja — gateway escolhido sem credencial nao emite cobranca.
 
+- **VISTORIA DO PADRAO DE UI** (`npm run vistoria:ui`, decima leva): mede nove
+  criterios por tela em vez de afirmar que "ja esta tudo". Placar depois das
+  correcoes: **37 de 55 telas (67%)**.
+
+  A primeira rodada acusou 44 de 55 e o numero era FALSO — sete causas, todas
+  consertadas ANTES de reportar: o CrudPage renderiza o PageHeader (17 telas
+  certas acusadas); `rotulo: 'IP'` e coluna de planilha; Clientes escreve chip
+  com `--radius-full`; Leads chama o objeto de `card`; `<select>` de mes e
+  filtro, nao formulario; `space-between` num rodape "Voltar/Proximo" esta
+  certo; e `flexWrap` pode estar na linha seguinte do mesmo objeto.
+
+- **Corrigido na mesma passada:** 11 telas com `<h1>` solto viraram
+  `PageHeader` (Notificacoes, Configuracoes, Sincronizacao, Mapa/Posicoes,
+  Montar Veiculo, Empresas, Planos da Plataforma, Modulos e Precos,
+  Migracoes, Migrar API) e o **"X" de fechar virou "Fechar"** em sete modais —
+  no BulkImport o "X" que REMOVIA linha virou 🗑️, porque o mesmo simbolo ora
+  cancelando ora destruindo e o pior caso.
+
+- **O que a vistoria ainda aponta** (17 telas): 11 tabelas em Precos (3),
+  Reajustes (3), BulkImport (2), Migration, Tenants e Asaas; estado vazio em
+  8 telas; borda de status em 11; formulario sem secoes em 7.
+
 - **Ainda crus** (tabela sem o padrao): Asaas, Precos, Reajustes,
   PlatformPlans, Migration, BulkImport, ApiDocs. Sem secoes: Settings,
   Automations, Integrations, Observabilidade. (A `<table>` que resta em
