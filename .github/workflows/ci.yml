@@ -188,6 +188,16 @@ jobs:
       # numeros dele sao a foto de 18/09 ("ninguem piora daqui"), e nao a meta
       # — a meta segue sendo a do `eslint.config.js`. Ao refatorar, baixe os
       # dois numeros juntos.
+      # TETO DE AVISOS (backend): `--max-warnings` em package.json e uma
+      # CATRACA — complexidade so sobe quando alguem decide que vale, e sobe
+      # junto com o numero. Subiu de 197 para 201 em 01/10/2026, depois de o CI
+      # ficar vermelho desde 29/09 sem ninguem notar. Os quatro avisos novos:
+      #   service-orders/transmissao.ts  medirTransmissao      (complexidade 18)
+      #   vehicles/estado-do-veiculo.ts  estadoDoVeiculo       (complexidade 12)
+      #   tracking/estado-do-aparelho.ts localizacaoDaPosicao  (complexidade 11)
+      #   core/senha.ts                  motivoDeSenhaFraca    (complexidade 11)
+      # Nenhum deles foi refatorado: o teto registra a divida, nao a perdoa.
+      # Quem mexer nessas funcoes de novo, baixe o numero junto.
       - name: Lint
         run: npm run lint
 
