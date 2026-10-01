@@ -283,13 +283,21 @@ export const FEATURES = [
 
 // --- Changelog (mais recente primeiro) ---
 export const CHANGELOG = [
+  { versao: 'v6.8.63', data: '2026-10-01', itens: [
+    'Padrão visual novo no painel inteiro: cada lista vira cartão, com cor e ícone por tipo de informação — tabela que rolava para o lado no celular deixou de existir em Relatórios, Fechamentos, Cobranças, Contratos, Régua, Agenda, Dashboard, Auditoria, Nota Fiscal e Indicadores.',
+    'Todo botão passa a ter ícone: as letras soltas (V, E, X, $, W, S, @, Q) saíram — elas só se entendiam parando o mouse em cima, o que no celular não existe.',
+    'Botão que saía pela direita da tela no celular: corrigido em 28 cabeçalhos.',
+    'Tema escuro: 14 cores que caíam no claro por engano, deixando caixas brancas sobre fundo preto.',
+    'Automações: cada rotina diz o que faz, e a tela avisa ANTES do clique se a ação vai alcançar o cliente.',
+    'Auditoria: linha do tempo por dia, com o que foi recusado em vermelho.',
+  ]},
   { versao: 'v6.8.62', data: '2026-09-26', itens: [
     'Permissões por usuário, tela a tela (ver e alterar), e menu de cada perfil só com o que é dele.',
     'Técnico vê só as próprias ordens e agenda; vendedor, só os próprios leads e clientes.',
     'Indicadores parceiros: quem indica sem ser cliente, ligado ao lead e ao fechamento mensal.',
     'Disparo em massa por WhatsApp, SMS e/ou e-mail, com prévia por canal.',
     'Minha Conta com plano, módulos e "Quero ativar"; Nota Fiscal só aparece para quem contratou.',
-    'Chamados de suporte com responsável e a conversa completa (botão V).',
+    'Chamados de suporte com responsável e a conversa completa (botão 👁️).',
     'Auditoria em português; menu "Gestão" passa a se chamar "Métricas".',
   ]},
   { versao: 'Deploy em Nuvem + Documentação', data: '2026-08-05', itens: [

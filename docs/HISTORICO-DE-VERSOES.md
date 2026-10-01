@@ -17,6 +17,35 @@ commit ou num documento proprio em `docs/`, nao aqui nem no `CLAUDE.md`.
 
 ## Historico de Versoes
 
+### v6.8.63 (2026-10-01) - O padrao de UI chega ao painel inteiro
+
+Continuacao do padrao aprovado em 30/09 (cartoes com cor e icone por tipo de
+informacao, formulario em secoes). Em 01/10 ele alcancou: Relatorios,
+Fechamentos, Nota Fiscal, Auditoria, Cobrancas, Contratos (as cinco telas),
+Regua, Agenda, Dashboard, Indicadores Estrategicos, Planos, Permissoes,
+Automacoes e Info/Updates.
+
+Cinco defeitos achados no percurso, todos invisiveis ate alguem olhar:
+
+- **14 variaveis CSS que nunca existiram** (`var(--color-bg-elevated, #fff)` e
+  outras 13, em 30 arquivos). Nao dao erro: pintam o fallback, que e sempre a
+  cor do tema CLARO. No escuro, caixas BRANCAS sobre fundo preto. Guarda:
+  `npm run conferir:tokens`.
+- **20 LETRAS no lugar de icone** nos botoes de acao (E, X, V, VV, R, C, D, J,
+  `$`, P, F) e a lupa `Q` da busca em 7 telas. Letra so se entende com o mouse
+  parado em cima lendo o `title`, e no celular isso nao existe.
+- **28 cabecalhos onde o botao SAIA PELA DIREITA da tela no celular** — `flex`
+  com `space-between` e sem `flexWrap`. O dono fotografou dois.
+- **8 dos 12 workers apareciam com o nome tecnico cru** em Automacoes, sem
+  dizer o que fazem — inclusive `sync-cadastros`, o unico que sobrescreve
+  cadastro. Guarda: `npm run conferir:jobs`.
+- **O seletor de mes cortava o ano** em cinco telas (o mes por extenso do
+  pt-BR nao cabia em 170px).
+
+No CI entraram tres passos novos no frontend: `npm run lint` (que ate entao
+NAO rodava la, e e quem pega variavel inexistente no JS), `conferir:tokens` e
+`conferir:jobs`.
+
 ### v6.8.62 (2026-09-26) - Tecnico e vendedor veem so os dados deles
 
 - `core/escopo-do-dono.ts`: guarda `soODono` em `/<recurso>/:id` (e tudo
