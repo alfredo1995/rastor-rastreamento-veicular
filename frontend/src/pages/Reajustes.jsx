@@ -29,6 +29,26 @@ import PageHeader from '../components/PageHeader'
 import { Toast } from '../utils/ui'
 import { dataBr } from '../utils/formatting'
 
+const CHIP_R = {
+  blue:   { cor: 'var(--color-blue)',           fundo: 'rgba(0,122,255,0.10)' },
+  purple: { cor: 'var(--color-purple)',         fundo: 'rgba(175,82,222,0.12)' },
+  green:  { cor: 'var(--color-green)',          fundo: 'rgba(52,199,89,0.14)' },
+  orange: { cor: 'var(--color-orange)',         fundo: 'rgba(255,149,0,0.14)' },
+  gray:   { cor: 'var(--color-text-secondary)', fundo: 'var(--color-surface-tertiary)' },
+}
+
+/** Chip colorido por TIPO de informação (padrão do painel). */
+function ChipR({ cor = 'blue', icone, children }) {
+  const c = CHIP_R[cor] ?? CHIP_R.blue
+  return (
+    <span style={{
+      display: 'inline-flex', alignItems: 'center', gap: 5,
+      padding: '3px 10px', borderRadius: 999, fontSize: 12, fontWeight: 600,
+      color: c.cor, background: c.fundo, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums',
+    }}>{icone && <span>{icone}</span>}{children}</span>
+  )
+}
+
 const dinheiro = (v) =>
   v == null ? '—' : `R$ ${Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
 
@@ -195,57 +215,55 @@ export default function Reajustes() {
                 </div>
               </div>
             ) : (
-              <div style={{ overflowX: 'auto' }}>
-                <table className="ios-table">
-                  <thead>
-                    <tr>
-                      <th style={{ width: 36 }} />
-                      <th>Placa</th>
-                      <th>Cliente</th>
-                      <th>Ativação</th>
-                      <th>Vigência</th>
-                      <th>Janela</th>
-                      <th style={{ textAlign: 'right' }}>IPCA</th>
-                      <th style={{ textAlign: 'right' }}>Hoje</th>
-                      <th style={{ textAlign: 'right' }}>Passa a</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {aReajustar.map((p) => (
-                      <tr key={p.vehicle_id}>
-                        <td>
-                          <input
-                            type="checkbox"
-                            checked={marcadas.has(p.vehicle_id)}
-                            onChange={() => alternar(p.vehicle_id)}
-                            aria-label={`Selecionar ${p.placa || p.vehicle_id}`}
-                          />
-                        </td>
-                        <td><strong>{p.placa || `veículo ${p.vehicle_id}`}</strong></td>
-                        <td>{p.cliente}</td>
-                        <td>{dataBr(p.ativado_em)}</td>
-                        <td>
-                          {dataBr(p.vigencia)}
-                          {/* Dois aniversários vencidos significam que este é o
-                              primeiro de dois — cada um tem a sua janela. */}
-                          {p.aniversarios_vencidos > 1 && (
-                            <span className="ios-badge ios-badge-orange" style={{ marginLeft: 6 }}>
-                              {p.aniversarios_vencidos} vencidos
-                            </span>
-                          )}
-                        </td>
-                        <td style={{ fontSize: 12, color: 'var(--color-gray)' }}>
-                          {mesBr(p.janela?.inicio)} – {mesBr(p.janela?.fim)}
-                        </td>
-                        <td style={{ textAlign: 'right' }}>
-                          {p.variacao_pct?.toFixed(2)}%
-                        </td>
-                        <td style={{ textAlign: 'right' }}>{dinheiro(p.valor_atual)}</td>
-                        <td style={{ textAlign: 'right' }}><strong>{dinheiro(p.valor_novo)}</strong></td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              /* Uma placa por CARTÃO, com a caixa de seleção no título. Era
+                 tabela de NOVE colunas: no celular, "Hoje" e "Passa a" — os
+                 dois números que a pessoa compara antes de aplicar reajuste —
+                 ficavam fora da tela, e é dinheiro do cliente. */
+              <div>
+                {aReajustar.map((p) => (
+                  <label
+                    key={p.vehicle_id}
+                    className="ios-card"
+                    style={{
+                      display: 'block', padding: 14, paddingLeft: 16, marginBottom: 10, cursor: 'pointer',
+                      borderLeft: `4px solid ${marcadas.has(p.vehicle_id) ? 'var(--color-green)' : 'var(--color-text-tertiary)'}`,
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
+                      <input
+                        type="checkbox"
+                        checked={marcadas.has(p.vehicle_id)}
+                        onChange={() => alternar(p.vehicle_id)}
+                        aria-label={`Selecionar ${p.placa || p.vehicle_id}`}
+                      />
+                      <strong style={{ fontSize: 15 }}>{p.placa || `veículo ${p.vehicle_id}`}</strong>
+                      {/* Dois aniversários vencidos significam que este é o
+                          primeiro de dois — cada um tem a sua janela. */}
+                      {p.aniversarios_vencidos > 1 && (
+                        <span className="ios-badge ios-badge-orange">{p.aniversarios_vencidos} vencidos</span>
+                      )}
+                    </div>
+
+                    {/* O de-para fica junto e em destaque: é a conta que se faz
+                        de olho antes de marcar a caixa. */}
+                    <div style={{
+                      display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8,
+                      fontVariantNumeric: 'tabular-nums',
+                    }}>
+                      <span style={{ fontSize: 14, color: 'var(--color-text-secondary)' }}>{dinheiro(p.valor_atual)}</span>
+                      <span style={{ color: 'var(--color-text-tertiary)' }}>→</span>
+                      <strong style={{ fontSize: 16, color: 'var(--color-green)' }}>{dinheiro(p.valor_novo)}</strong>
+                      <ChipR cor="purple" icone="📈">{p.variacao_pct?.toFixed(2)}%</ChipR>
+                    </div>
+
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                      <ChipR cor="gray" icone="👤">{p.cliente}</ChipR>
+                      <ChipR cor="blue" icone="📅">ativada {dataBr(p.ativado_em)}</ChipR>
+                      <ChipR cor="gray" icone="📄">vigência {dataBr(p.vigencia)}</ChipR>
+                      <ChipR cor="gray" icone="🪟">{mesBr(p.janela?.inicio)} – {mesBr(p.janela?.fim)}</ChipR>
+                    </div>
+                  </label>
+                ))}
               </div>
             )}
           </div>
@@ -260,22 +278,23 @@ export default function Reajustes() {
                 É reajuste que o contrato autoriza e a empresa não está cobrando. Os dois
                 motivos abaixo têm conserto.
               </p>
-              <div style={{ overflowX: 'auto' }}>
-                <table className="ios-table">
-                  <thead>
-                    <tr><th>Placa</th><th>Cliente</th><th>Vigência</th><th>Motivo</th></tr>
-                  </thead>
-                  <tbody>
-                    {impedidas.map((p) => (
-                      <tr key={p.vehicle_id}>
-                        <td><strong>{p.placa || `veículo ${p.vehicle_id}`}</strong></td>
-                        <td>{p.cliente}</td>
-                        <td>{dataBr(p.vigencia)}</td>
-                        <td style={{ fontSize: 13 }}>{p.motivo}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              {/* As impedidas em cartão LARANJA: cada uma é reajuste que o
+                  contrato autoriza e a empresa não está cobrando, e o MOTIVO
+                  (que tem conserto) era a última coluna da tabela. */}
+              <div>
+                {impedidas.map((p) => (
+                  <div key={p.vehicle_id} className="ios-card" style={{
+                    padding: 12, paddingLeft: 14, marginBottom: 8,
+                    borderLeft: '4px solid var(--color-orange)',
+                  }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
+                      <strong style={{ fontSize: 14 }}>{p.placa || `veículo ${p.vehicle_id}`}</strong>
+                      <ChipR cor="gray" icone="👤">{p.cliente}</ChipR>
+                      <ChipR cor="gray" icone="📄">{dataBr(p.vigencia)}</ChipR>
+                    </div>
+                    <div style={{ fontSize: 13, color: 'var(--color-orange)' }}>⚠️ {p.motivo}</div>
+                  </div>
+                ))}
               </div>
             </div>
           )}
@@ -289,32 +308,31 @@ export default function Reajustes() {
                 resposta. Cada linha guarda a janela usada e os dois valores — a conta é
                 refazível anos depois.
               </p>
-              <div style={{ overflowX: 'auto' }}>
-                <table className="ios-table">
-                  <thead>
-                    <tr>
-                      <th>Vigência</th><th>Veículo</th><th>Índice</th><th>Janela</th>
-                      <th style={{ textAlign: 'right' }}>Variação</th>
-                      <th style={{ textAlign: 'right' }}>De</th>
-                      <th style={{ textAlign: 'right' }}>Para</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {aplicados.map((r) => (
-                      <tr key={r.id}>
-                        <td>{dataBr(String(r.vigencia).slice(0, 10))}</td>
-                        <td>{r.vehicle_id}</td>
-                        <td>{String(r.indice).toUpperCase()}</td>
-                        <td style={{ fontSize: 12, color: 'var(--color-gray)' }}>
-                          {mesBr(r.janela_inicio)} – {mesBr(r.janela_fim)}
-                        </td>
-                        <td style={{ textAlign: 'right' }}>{Number(r.variacao_pct).toFixed(2)}%</td>
-                        <td style={{ textAlign: 'right' }}>{dinheiro(r.valor_anterior)}</td>
-                        <td style={{ textAlign: 'right' }}><strong>{dinheiro(r.valor_novo)}</strong></td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              {/* Tabela de SETE colunas: "De" e "Para" eram as duas últimas, e
+                  são exatamente o que se mostra ao cliente que contesta. */}
+              <div>
+                {aplicados.map((r) => (
+                  <div key={r.id} className="ios-card" style={{
+                    padding: 12, paddingLeft: 14, marginBottom: 8,
+                    borderLeft: '4px solid var(--color-green)',
+                  }}>
+                    <div style={{
+                      display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6,
+                      fontVariantNumeric: 'tabular-nums',
+                    }}>
+                      <span style={{ fontSize: 14, color: 'var(--color-text-secondary)' }}>{dinheiro(r.valor_anterior)}</span>
+                      <span style={{ color: 'var(--color-text-tertiary)' }}>→</span>
+                      <strong style={{ fontSize: 15, color: 'var(--color-green)' }}>{dinheiro(r.valor_novo)}</strong>
+                      <ChipR cor="purple" icone="📈">{Number(r.variacao_pct).toFixed(2)}%</ChipR>
+                    </div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                      <ChipR cor="blue" icone="📅">vigência {dataBr(String(r.vigencia).slice(0, 10))}</ChipR>
+                      <ChipR cor="gray" icone="🚗">veículo {r.vehicle_id}</ChipR>
+                      <ChipR cor="gray" icone="📊">{String(r.indice).toUpperCase()}</ChipR>
+                      <ChipR cor="gray" icone="🪟">{mesBr(r.janela_inicio)} – {mesBr(r.janela_fim)}</ChipR>
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
           )}

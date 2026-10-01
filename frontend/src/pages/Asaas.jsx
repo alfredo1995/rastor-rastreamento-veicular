@@ -10,8 +10,6 @@ import PageHeader from '../components/PageHeader'
 import { dataBr, dataDoInstanteBr } from '../utils/formatting'
 
 const card = { background: 'var(--color-bg-elevated, #fff)', borderRadius: 12, border: '1px solid var(--color-separator)', padding: '16px 18px' }
-const th = { padding: '10px 14px', textAlign: 'left', fontSize: 11, fontWeight: 700, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.4 }
-const td = { padding: '10px 14px' }
 
 const fmtNum = (v) => Number(v ?? 0).toLocaleString('pt-BR')
 const fmtMoeda = (v) => Number(v ?? 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
@@ -20,6 +18,26 @@ const fmtMoeda = (v) => Number(v ?? 0).toLocaleString('pt-BR', { style: 'currenc
 const fmtInstante = (d) => dataDoInstanteBr(d, '-')
 
 const STATUS_COR = { pago: '#34C759', pendente: '#FF9500', atrasado: '#FF3B30', cancelado: '#8E8E93' }
+
+const CHIP_A = {
+  blue:   { cor: 'var(--color-blue)',           fundo: 'rgba(0,122,255,0.10)' },
+  purple: { cor: 'var(--color-purple)',         fundo: 'rgba(175,82,222,0.12)' },
+  green:  { cor: 'var(--color-green)',          fundo: 'rgba(52,199,89,0.14)' },
+  orange: { cor: 'var(--color-orange)',         fundo: 'rgba(255,149,0,0.14)' },
+  gray:   { cor: 'var(--color-text-secondary)', fundo: 'var(--color-surface-tertiary)' },
+}
+
+/** Chip colorido por TIPO de informação (padrão do painel). */
+function ChipA({ cor = 'blue', icone, children }) {
+  const c = CHIP_A[cor] ?? CHIP_A.blue
+  return (
+    <span style={{
+      display: 'inline-flex', alignItems: 'center', gap: 5,
+      padding: '3px 10px', borderRadius: 999, fontSize: 12, fontWeight: 600,
+      color: c.cor, background: c.fundo, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums',
+    }}>{icone && <span>{icone}</span>}{children}</span>
+  )
+}
 
 function StatusBadge({ status }) {
   const c = STATUS_COR[status] ?? '#8E8E93'
@@ -200,60 +218,61 @@ export default function Asaas() {
               Faturas pendentes ({faturas.length})
             </div>
             {faturas.length === 0 ? (
-              <div style={{ padding: 40, textAlign: 'center', color: 'var(--color-text-secondary)', fontSize: 13 }}>
-                Nenhuma fatura pendente.
+              <div style={{ textAlign: 'center', padding: '28px 20px' }}>
+                <div style={{ fontSize: 40, marginBottom: 8, lineHeight: 1 }}>✅</div>
+                <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 4 }}>Nenhuma fatura pendente</div>
+                <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Nada aguardando cobrança no momento.</div>
               </div>
             ) : (
-              <div style={{ overflowX: 'auto' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, minWidth: 820 }}>
-                  <thead>
-                    <tr style={{ background: 'var(--color-bg-secondary, #f5f5f7)' }}>
-                      <th style={th}>#</th>
-                      <th style={th}>Cliente</th>
-                      <th style={th}>Valor</th>
-                      <th style={th}>Vencimento</th>
-                      <th style={th}>Status</th>
-                      <th style={th}>Cobrança</th>
-                      <th style={th}>Ações</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {faturas.map((f) => {
-                      const temCobranca = f.provider === 'asaas' && f.provider_id
-                      return (
-                        <tr key={f.id} style={{ borderTop: '1px solid var(--color-separator)' }}>
-                          <td style={td}>{f.id}</td>
-                          <td style={td}>{f.client_nome ?? '-'}</td>
-                          <td style={td}>{fmtMoeda(f.valor)}</td>
-                          <td style={td}>{dataBr(f.vencimento, '-')}</td>
-                          <td style={td}><StatusBadge status={f.status} /></td>
-                          <td style={{ ...td, fontFamily: 'monospace', fontSize: 11, color: 'var(--color-text-secondary)' }}>
-                            {temCobranca ? f.provider_id : '—'}
-                          </td>
-                          <td style={{ ...td, display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                            {temCobranca ? (
-                              <>
-                                <button className="ios-btn ios-btn-secondary ios-btn-sm" disabled={!!ocupado}
-                                  onClick={() => sincronizar(f.id)}>
-                                  {ocupado === `sync-${f.id}` ? '...' : 'Sincronizar'}
-                                </button>
-                                <button className="ios-btn ios-btn-secondary ios-btn-sm" disabled={!!ocupado}
-                                  onClick={() => verPix(f.id)}>
-                                  {ocupado === `pix-${f.id}` ? '...' : 'PIX'}
-                                </button>
-                              </>
-                            ) : (
-                              <button className="ios-btn ios-btn-primary ios-btn-sm" disabled={!!ocupado}
-                                onClick={() => emitir(f.id)}>
-                                {ocupado === `charge-${f.id}` ? '...' : 'Emitir cobrança'}
-                              </button>
-                            )}
-                          </td>
-                        </tr>
-                      )
-                    })}
-                  </tbody>
-                </table>
+              /* Uma fatura por CARTÃO. Era tabela de sete colunas com 820px de
+                 largura mínima — no celular as AÇÕES (emitir, sincronizar,
+                 PIX) ficavam na última coluna, fora da tela. */
+              <div style={{ padding: '0 4px 4px' }}>
+                {faturas.map((f) => {
+                  const temCobranca = f.provider === 'asaas' && f.provider_id
+                  return (
+                    <div key={f.id} className="ios-card" style={{
+                      padding: 14, paddingLeft: 16, marginBottom: 10,
+                      borderLeft: `4px solid ${temCobranca ? 'var(--color-green)' : 'var(--color-orange)'}`,
+                    }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+                        <span style={{ fontWeight: 700, fontSize: 15 }}>{f.client_nome ?? `Fatura ${f.id}`}</span>
+                        <StatusBadge status={f.status} />
+                      </div>
+
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
+                        <ChipA cor="gray" icone="🧾">#{f.id}</ChipA>
+                        <ChipA cor="green" icone="💰">{fmtMoeda(f.valor)}</ChipA>
+                        <ChipA cor="blue" icone="📅">vence {dataBr(f.vencimento, '-')}</ChipA>
+                        {/* Sem cobrança no gateway o cliente não tem como
+                            pagar — e isso era uma célula com um travessão. */}
+                        {temCobranca
+                          ? <ChipA cor="purple" icone="🏦">cobrança emitida</ChipA>
+                          : <ChipA cor="orange" icone="⏳">sem cobrança emitida</ChipA>}
+                      </div>
+
+                      <div className="acoes-cartao" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        {temCobranca ? (
+                          <>
+                            <button className="ios-btn ios-btn-secondary ios-btn-sm" disabled={!!ocupado}
+                              onClick={() => sincronizar(f.id)}>
+                              {ocupado === `sync-${f.id}` ? '...' : '🔄 Sincronizar'}
+                            </button>
+                            <button className="ios-btn ios-btn-secondary ios-btn-sm" disabled={!!ocupado}
+                              onClick={() => verPix(f.id)}>
+                              {ocupado === `pix-${f.id}` ? '...' : '📱 PIX'}
+                            </button>
+                          </>
+                        ) : (
+                          <button className="ios-btn ios-btn-primary ios-btn-sm" disabled={!!ocupado}
+                            onClick={() => emitir(f.id)}>
+                            {ocupado === `charge-${f.id}` ? '...' : '💳 Emitir cobrança'}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )
+                })}
               </div>
             )}
           </div>

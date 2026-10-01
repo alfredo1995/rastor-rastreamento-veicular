@@ -19,6 +19,26 @@ import PageHeader from '../components/PageHeader'
 const dinheiro = (v) =>
   v == null ? '—' : `R$ ${Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
 
+const CHIP_P = {
+  blue:   { cor: 'var(--color-blue)',           fundo: 'rgba(0,122,255,0.10)' },
+  purple: { cor: 'var(--color-purple)',         fundo: 'rgba(175,82,222,0.12)' },
+  green:  { cor: 'var(--color-green)',          fundo: 'rgba(52,199,89,0.14)' },
+  orange: { cor: 'var(--color-orange)',         fundo: 'rgba(255,149,0,0.14)' },
+  gray:   { cor: 'var(--color-text-secondary)', fundo: 'var(--color-surface-tertiary)' },
+}
+
+/** Chip colorido por TIPO de informação (padrão do painel). */
+function ChipP({ cor = 'blue', icone, children }) {
+  const c = CHIP_P[cor] ?? CHIP_P.blue
+  return (
+    <span style={{
+      display: 'inline-flex', alignItems: 'center', gap: 5,
+      padding: '3px 10px', borderRadius: 999, fontSize: 12, fontWeight: 600,
+      color: c.cor, background: c.fundo, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums',
+    }}>{icone && <span>{icone}</span>}{children}</span>
+  )
+}
+
 const faixaTexto = (p) => {
   if (p.sob_consulta) return `Acima de ${(p.min_veiculos - 1).toLocaleString('pt-BR')} placas`
   if (p.min_veiculos <= 1) return `Até ${p.max_veiculos} placas`
@@ -180,28 +200,49 @@ export default function Precos() {
             <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={() => setConsumo(null)}>Fechar</button>
           </div>
           {(consumo.empresas ?? []).length === 0 ? (
-            <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Nenhuma empresa ativa.</div>
+            <div style={{ textAlign: 'center', padding: '24px 12px' }}>
+              <div style={{ fontSize: 38, marginBottom: 8, lineHeight: 1 }}>🏢</div>
+              <div style={{ fontSize: 14, color: 'var(--color-text-secondary)' }}>Nenhuma empresa ativa no período.</div>
+            </div>
           ) : (
-            <table className="ios-table">
-              <thead>
-                <tr><th>Empresa</th><th>Veículos</th><th>Plano</th><th>Módulos medidos</th><th>Total/mês</th></tr>
-              </thead>
-              <tbody>
-                {consumo.empresas.map((e) => (
-                  <tr key={e.tenant_id}>
-                    <td style={{ fontWeight: 600 }}>{e.empresa}</td>
-                    <td>{e.veiculos}</td>
-                    <td>{e.plano}</td>
-                    <td style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
-                      {(e.modulos ?? []).length === 0
-                        ? '—'
-                        : e.modulos.map((m) => `${m.nome}: ${m.uso}/${m.franquia ?? '∞'}`).join(' · ')}
-                    </td>
-                    <td style={{ fontVariantNumeric: 'tabular-nums' }}>{dinheiro(e.total_mensal)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            /* Uma empresa por CARTÃO. Era tabela de cinco colunas, e a última
+               — o total do mês, que é o motivo de abrir este painel — ficava
+               fora da tela no celular. */
+            <div>
+              {consumo.empresas.map((e) => (
+                <div key={e.tenant_id} className="ios-card" style={{
+                  padding: 14, paddingLeft: 16, marginBottom: 10,
+                  borderLeft: `4px solid ${Number(e.total_mensal) > 0 ? 'var(--color-green)' : 'var(--color-text-tertiary)'}`,
+                }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+                    <span style={{ fontWeight: 700, fontSize: 15 }}>{e.empresa}</span>
+                    <span style={{
+                      marginLeft: 'auto', fontSize: 16, fontWeight: 700,
+                      color: 'var(--color-green)', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap',
+                    }}>{dinheiro(e.total_mensal)}</span>
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: (e.modulos ?? []).length ? 8 : 0 }}>
+                    <ChipP cor="blue" icone="🚗">{e.veiculos} veículo(s)</ChipP>
+                    <ChipP cor="purple" icone="📦">{e.plano}</ChipP>
+                  </div>
+                  {(e.modulos ?? []).length > 0 && (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                      {e.modulos.map((m, i) => {
+                        // Estourou a franquia = laranja. Era texto corrido
+                        // ("NFS-e: 12/10 · SMS: 3/50"), e o que passou do
+                        // limite tinha a mesma cara do que sobrou.
+                        const estourou = m.franquia != null && Number(m.uso) > Number(m.franquia)
+                        return (
+                          <ChipP key={i} cor={estourou ? 'orange' : 'gray'} icone={estourou ? '⚠️' : '📊'}>
+                            {m.nome}: {m.uso}/{m.franquia ?? '∞'}
+                          </ChipP>
+                        )
+                      })}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
           )}
         </div>
       )}
@@ -287,22 +328,23 @@ export default function Precos() {
                 ? 'Empresas que usam a plataforma de rastreamento TrackMax.'
                 : 'Empresas que usam qualquer outra plataforma de rastreamento.'}
             </div>
-            <div style={{ overflowX: 'auto' }}>
-              <table className="ios-table" style={{ width: '100%' }}>
-                <thead>
-                  <tr><th>Faixa</th><th style={{ textAlign: 'right' }}>Mensalidade</th></tr>
-                </thead>
-                <tbody>
-                  {faixas.map((p) => (
-                    <tr key={p.id}>
-                      <td>{faixaTexto(p)}</td>
-                      <td style={{ textAlign: 'right', fontWeight: 600, whiteSpace: 'nowrap' }}>
-                        {mensalidadeTexto(p)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            {/* Faixa de preço por quantidade de veículos: duas colunas só, mas
+                em cartão ela acompanha o resto da tela e cabe num toque. */}
+            <div>
+              {faixas.map((p) => (
+                <div key={p.id} className="ios-card" style={{
+                  padding: '10px 14px', marginBottom: 8,
+                  borderLeft: '4px solid var(--color-blue)',
+                  display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                  gap: 10, flexWrap: 'wrap',
+                }}>
+                  <span style={{ fontWeight: 600, fontSize: 14 }}>{faixaTexto(p)}</span>
+                  <span style={{
+                    fontWeight: 700, fontSize: 15, whiteSpace: 'nowrap',
+                    color: 'var(--color-green)', fontVariantNumeric: 'tabular-nums',
+                  }}>{mensalidadeTexto(p)}</span>
+                </div>
+              ))}
             </div>
           </div>
         )
@@ -331,66 +373,58 @@ export default function Precos() {
               <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginBottom: 8 }}>
                 {m.descricao}{m.observacao ? ` ${m.observacao}` : ''}
               </div>
-
               {pacotes.length === 0 ? (
                 <div style={{ fontSize: 13, color: 'var(--color-text-tertiary)', paddingLeft: 26 }}>
                   Sem pacote no catálogo.
                 </div>
               ) : (
-                <div style={{ overflowX: 'auto' }}>
-                  <table className="ios-table" style={{ width: '100%' }}>
-                    <thead>
-                      <tr>
-                        <th>Pacote</th>
-                        <th style={{ textAlign: 'right' }}>Franquia</th>
-                        <th style={{ textAlign: 'right' }}>Mensal</th>
-                        <th style={{ textAlign: 'right' }}>Excedente</th>
-                        <th style={{ textAlign: 'right' }}>Avulso</th>
-                        <th />
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {pacotes.map((p) => (
-                        <tr key={p.id}>
-                          <td>
-                            <div style={{ fontWeight: 500 }}>{p.nome}</div>
-                            {p.descricao ? (
-                              <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>{p.descricao}</div>
-                            ) : null}
-                          </td>
-                          <td style={{ textAlign: 'right' }}>
-                            {p.franquia > 0 ? `${p.franquia} ${m.unidade_plural}` : '—'}
-                          </td>
-                          <td style={{ textAlign: 'right', fontWeight: 600 }}>
-                            {p.valor_mensal > 0 ? dinheiro(p.valor_mensal) : '—'}
-                          </td>
-                          <td style={{ textAlign: 'right' }} title={
-                            p.valor_excedente == null
-                              ? 'Sem excedente: ao esgotar a franquia o módulo para até trocar de pacote.'
-                              : 'Preço por unidade acima da franquia.'
-                          }>
-                            {p.valor_excedente == null
-                              ? <span style={{ color: 'var(--color-text-tertiary)' }}>não admite</span>
-                              : dinheiro(p.valor_excedente)}
-                          </td>
-                          <td style={{ textAlign: 'right' }}>
-                            {p.valor_avulso == null ? '—' : dinheiro(p.valor_avulso)}
-                          </td>
-                          <td style={{ textAlign: 'right' }}>
-                            <button
-                              type="button"
-                              onClick={() => setEditando({ ...p })}
-                              title="Editar preço"
-                              style={{
-                                border: 'none', cursor: 'pointer', width: 30, height: 30,
-                                borderRadius: 8, background: 'var(--color-orange)', color: '#fff', fontWeight: 700, fontSize: 15,
-                              }}
-                            >✏️</button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                /* Um pacote por CARTÃO. Era tabela de SEIS colunas: no celular
+                   saíam da tela o excedente — o preço do que passa da franquia
+                   — e o botão de editar. Quem define preço precisa dos dois. */
+                <div>
+                  {pacotes.map((p) => (
+                    <div key={p.id} className="ios-card" style={{
+                      padding: 12, paddingLeft: 14, marginBottom: 8,
+                      borderLeft: `4px solid ${p.valor_excedente == null ? 'var(--color-orange)' : 'var(--color-green)'}`,
+                    }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
+                        <span style={{ fontWeight: 700, fontSize: 14 }}>{p.nome}</span>
+                        <div className="acoes-cartao" style={{ marginLeft: 'auto' }}>
+                          <button
+                            type="button"
+                            onClick={() => setEditando({ ...p })}
+                            title="Editar preço"
+                            style={{
+                              border: 'none', cursor: 'pointer', width: 30, height: 30,
+                              borderRadius: 8, background: 'var(--color-orange)', color: '#fff', fontWeight: 700, fontSize: 15,
+                            }}
+                          >✏️</button>
+                        </div>
+                      </div>
+
+                      {p.descricao ? (
+                        <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginBottom: 8 }}>{p.descricao}</div>
+                      ) : null}
+
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                        <ChipP cor="blue" icone="📦">
+                          {p.franquia > 0 ? `${p.franquia} ${m.unidade_plural}` : 'sem franquia'}
+                        </ChipP>
+                        <ChipP cor="green" icone="💰">
+                          {p.valor_mensal > 0 ? `${dinheiro(p.valor_mensal)}/mês` : 'sem mensalidade'}
+                        </ChipP>
+                        {/* "Não admite excedente" NÃO é um traço: quer dizer
+                            que ao esgotar a franquia o módulo PARA até trocar
+                            de pacote. Merece laranja, e a frase inteira. */}
+                        {p.valor_excedente == null
+                          ? <ChipP cor="orange" icone="🚫">para ao esgotar a franquia</ChipP>
+                          : <ChipP cor="purple" icone="➕">{dinheiro(p.valor_excedente)} por excedente</ChipP>}
+                        {p.valor_avulso != null && (
+                          <ChipP cor="gray" icone="🏷️">{dinheiro(p.valor_avulso)} avulso</ChipP>
+                        )}
+                      </div>
+                    </div>
+                  ))}
                 </div>
               )}
             </div>
