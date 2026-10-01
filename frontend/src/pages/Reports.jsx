@@ -428,7 +428,7 @@ export default function Reports() {
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
             <input type="month" value={periodo} className="ios-input"
               onChange={e => { setPeriodo(e.target.value); if (selected) setTimeout(() => loadReport(selected), 0) }}
-              style={{ maxWidth: 170 }} />
+              style={{ maxWidth: 200 }} />
             {selected && <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={refresh}>Atualizar</button>}
             {data && <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={exportJson}>Exportar JSON</button>}
           </div>

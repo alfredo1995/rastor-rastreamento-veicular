@@ -825,6 +825,15 @@ a:hover { color: var(--color-blue-hover); }
 /* ============================================
    iOS Empty State
    ============================================ */
+/* O seletor de mes do Chrome escreve o mes POR EXTENSO em pt-BR ("setembro de
+   2026"), bem mais largo que o "09/2026" que se imagina ao dimensionar o
+   campo. Com os 170px que cinco telas usavam, o ano saia cortado ("setembro de
+   202") — e o ano e justamente o que se confere. O minimo fica aqui para valer
+   em Relatorios, Comissoes, Fechamentos, Fluxo de Caixa e Reajuste de uma vez. */
+input[type="month"] {
+  min-width: 185px;
+}
+
 .ios-empty {
   text-align: center;
   padding: 48px 24px;
