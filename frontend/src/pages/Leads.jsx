@@ -63,13 +63,43 @@ const ORIGEM_INFO = {
   outros:       { cor: '#8E8E93', icone: '•' },
 }
 
-/** Chip de atributo colorido (cor + fundo explícitos). */
-function Chip({ cor, fundo, children }) {
+/** Piso de largura de uma coluna do quadro, em px.
+ *
+ * Acima dele as seis colunas dividem a tela em partes iguais e casam com os
+ * seis KPIs; abaixo, o quadro transborda e as setas do TableScroller entram.
+ * 176 poe esse limite em 1.116px de area util — folga para a janela estreita
+ * sem espremer o cartao a ponto de o valor nao caber. */
+const LARGURA_MINIMA_DA_COLUNA = 176
+
+/** Altura unica do cartao de lead, em px.
+ *
+ * Cabe o pior caso que a tela mostra: nome de duas linhas, cidade, tres chips
+ * em tres linhas (o do veiculo raramente divide a linha com outro) e a linha
+ * da proxima acao. Mexer aqui sem conferir os tres chips corta o de baixo. */
+const ALTURA_DO_CARTAO = 176
+
+/** Chip de atributo colorido (cor + fundo explícitos).
+ *
+ * `whiteSpace: nowrap` sozinho fazia o chip VARAR o cartao: nome de veiculo
+ * como "VOLKSWAGEN GOL 1.6 TRENDLINE" nao quebra e nao encolhe, entao o texto
+ * saia pela direita por cima da coluna vizinha. Pior, o transbordo contava no
+ * `scrollWidth` do quadro e acendia as setas de rolagem num quadro que cabia
+ * inteiro na tela.
+ *
+ * Agora o chip e limitado a largura do cartao e o texto corta com reticencias;
+ * o nome completo fica no `title`, para quem passar o mouse. */
+function Chip({ cor, fundo, titulo, children }) {
   return (
-    <span style={{
-      display: 'inline-flex', alignItems: 'center', gap: 4, padding: '2px 9px',
-      borderRadius: 999, fontSize: 11, fontWeight: 600, color: cor, background: fundo, whiteSpace: 'nowrap',
-    }}>{children}</span>
+    <span title={titulo} style={{
+      display: 'inline-flex', alignItems: 'center', padding: '2px 9px',
+      borderRadius: 999, fontSize: 11, fontWeight: 600, color: cor, background: fundo,
+      maxWidth: '100%', minWidth: 0, overflow: 'hidden',
+    }}>
+      {/* O texto vai num span PROPRIO porque `text-overflow: ellipsis` nao age
+          em caixa flex — no chip de fora ele era ignorado e o nome do veiculo
+          era cortado a seco, sem as reticencias que avisam que falta texto. */}
+      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{children}</span>
+    </span>
   )
 }
 
@@ -81,37 +111,53 @@ function LeadCard({ lead, onClick }) {
   const corEstagio = ESTAGIOS.find((e) => e.key === lead.estagio)?.color || '#8E8E93'
   const corBorda = proximaAtrasada ? '#FF3B30' : corEstagio
   const og = ORIGEM_INFO[lead.origem] || ORIGEM_INFO.outros
+  const veiculo = lead.veiculo_modelo
+    ? `${[lead.veiculo_marca, lead.veiculo_modelo].filter(Boolean).join(' ')}${lead.veiculo_quantidade > 1 ? ` x${lead.veiculo_quantidade}` : ''}`
+    : null
   return (
     <div onClick={onClick} style={{
       ...card, padding: '12px 12px 12px 13px', cursor: 'pointer', marginBottom: 8,
       borderLeft: `3px solid ${corBorda}`,
+      // ALTURA FIXA, e nao "o que o conteudo pedir". O cartao crescia com nome
+      // de tres linhas, com cidade, com chip a mais — e ai a segunda linha de
+      // cada coluna comecava numa altura diferente, escalonada de ponta a
+      // ponta do quadro. Com todos do mesmo tamanho as linhas casam entre as
+      // seis colunas, que e como se le um kanban.
+      height: ALTURA_DO_CARTAO, boxSizing: 'border-box',
+      display: 'flex', flexDirection: 'column', overflow: 'hidden',
     }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, marginBottom: lead.cidade ? 3 : 8 }}>
-        <span style={{ fontWeight: 700, fontSize: 14 }}>{lead.nome}</span>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, marginBottom: 3 }}>
+        {/* Duas linhas no maximo: "LOCADORA DE VEICULOS GUARANI LTDA" ocupava
+            tres e empurrava os chips para fora do cartao. */}
+        <span title={lead.nome} style={{
+          fontWeight: 700, fontSize: 14, lineHeight: 1.25, minWidth: 0,
+          display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden',
+        }}>{lead.nome}</span>
         <span style={{ fontSize: 11, color: 'var(--color-text-tertiary)', flexShrink: 0 }}>{daysAgo(lead.created_at)}</span>
       </div>
-      {lead.cidade && (
-        <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginBottom: 8 }}>📍 {lead.cidade}</div>
-      )}
+      {/* A linha da cidade fica RESERVADA mesmo vazia: sem isso o cartao sem
+          cidade subia os chips e desalinhava o conteudo entre dois cartoes de
+          mesma altura. */}
+      <div style={{
+        fontSize: 12, color: 'var(--color-text-secondary)', marginBottom: 6, minHeight: 17,
+        overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+      }}>{lead.cidade ? `📍 ${lead.cidade}` : ''}</div>
       {/* Atributos como CHIPS: valor (verde), veículo (cinza), origem (cor do canal). */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignContent: 'flex-start', flex: 1, overflow: 'hidden' }}>
         {Number(lead.valor_estimado) > 0 && (
           <Chip cor="#34C759" fundo="rgba(52,199,89,0.14)">💳 {fmtBRL(lead.valor_estimado)}</Chip>
         )}
-        {lead.veiculo_modelo && (
-          <Chip cor="var(--color-text-secondary)" fundo="var(--color-surface-tertiary)">
-            🚗 {[lead.veiculo_marca, lead.veiculo_modelo].filter(Boolean).join(' ')}{lead.veiculo_quantidade > 1 ? ` x${lead.veiculo_quantidade}` : ''}
-          </Chip>
+        {veiculo && (
+          <Chip cor="var(--color-text-secondary)" fundo="var(--color-surface-tertiary)" titulo={veiculo}>🚗 {veiculo}</Chip>
         )}
         {lead.origem && (
           <Chip cor={og.cor} fundo={`${og.cor}1A`}>{og.icone} {lead.origem.replace(/_/g, ' ')}</Chip>
         )}
       </div>
-      {proxima && (
-        <div style={{ fontSize: 11, marginTop: 8, fontWeight: proximaAtrasada ? 600 : 400, color: proximaAtrasada ? '#FF3B30' : 'var(--color-text-secondary)' }}>
-          {proximaAtrasada ? '⚠ Atrasada' : '📅 Próxima'} · {new Date(lead.proxima_acao).toLocaleDateString('pt-BR')}
-        </div>
-      )}
+      {/* Mesmo sem proxima acao a linha existe, pelo mesmo motivo da cidade. */}
+      <div style={{ fontSize: 11, minHeight: 15, fontWeight: proximaAtrasada ? 600 : 400, color: proximaAtrasada ? '#FF3B30' : 'var(--color-text-secondary)' }}>
+        {proxima ? `${proximaAtrasada ? '⚠ Atrasada' : '📅 Próxima'} · ${new Date(lead.proxima_acao).toLocaleDateString('pt-BR')}` : ''}
+      </div>
     </div>
   )
 }
@@ -417,7 +463,7 @@ export default function Leads() {
                 // partes iguais, como os KPIs. O `minWidth` so entra em tela
                 // estreita — ai o quadro transborda e as setas do TableScroller
                 // aparecem; no desktop ele cabe inteiro e elas nem surgem.
-                <div key={e.key} style={{ flex: '1 1 0', minWidth: 190 }}>
+                <div key={e.key} style={{ flex: '1 1 0', minWidth: LARGURA_MINIMA_DA_COLUNA }}>
                   <div style={{
                     ...card, padding: '10px 14px', marginBottom: 8,
                     borderLeft: `4px solid ${e.color}`,
