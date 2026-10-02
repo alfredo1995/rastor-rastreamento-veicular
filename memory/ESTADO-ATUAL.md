@@ -5,7 +5,59 @@
 > `grep`, nunca inteiro. **Mantenha este arquivo CURTO (< 100 linhas):** ao fim
 > de uma sessao, atualize as secoes abaixo no lugar em vez de acrescentar diario.
 
-Atualizado em: 01/10/2026
+Atualizado em: 02/10/2026
+
+## O que mudou em 02/10 — o CI volta ao verde (`047028c`)
+
+O CI tinha **10 testes vermelhos em 9 arquivos** e uma falha de `npm audit`.
+Nenhum era defeito de tela: eram guardas acusando coisa que entrou nos dias
+anteriores **sem a outra metade**. Suite agora em 2.619 testes verdes (236
+arquivos).
+
+- **O passo D+30 `cancelar` existia no seed e NAO na empresa nova.** Ele
+  entrou em `prisma/seed-regua.mjs` em 01/10 e ninguem levou para
+  `tenants/padroes-da-empresa.ts` — empresa antiga ganhava o passo rodando o
+  seed, empresa recem-cadastrada nascia sem ele. Acrescentado, **e nasce
+  DESLIGADO** (`ativo: 0`), contra o padrao desta copia (onde tudo nasce
+  ligado desde 18/09): cancelar e a unica acao da regua que encerra contrato e
+  nao tem volta — nao ha passo de recontratacao, e `desbloquear` so devolve
+  rastreamento de quem foi suspenso. Cadastrar empresa nao pode, por si,
+  autorizar o sistema a cancelar contrato de cliente.
+- **`axios` 1.19.0 no painel, com uma falha ALTA** (prototype pollution no
+  adaptador fetch) e mais onze avisos: `^1.13.6` -> `^1.20.0`. Era o unico
+  passo do CI que cobre codigo de terceiro, e o unico que barrava.
+- **Um teste que ficava vermelho NOVE DIAS POR MES.** `ipca-do-ibge` pedia a
+  janela de 12 meses do aniversario de HOJE, que termina no mes anterior — e o
+  IPCA desse mes o IBGE so divulga por volta do dia 9. Ancorada no ultimo mes
+  publicado, com um teste NOVO guardando o sinal que a ancoragem apagaria:
+  buraco no MEIO da serie continua reprovando.
+- **Uma guarda que EXPLODIA em vez de reprovar.** `contrato-de-ambiente` lia
+  `scripts/` de forma rasa e `scripts/video-do-sistema/` virou subpasta
+  (`EISDIR`). Erro de leitura tem a mesma cor de afirmacao violada no placar.
+- **Dois arquivos do painel com filtro de gateway escrito a mao**
+  (`g.chave !== 'inter'`, em `GatewayDeCobranca.jsx` e `Cobrancas.jsx`) — o
+  comeco da segunda lista de gateways, que e o defeito de 11/09: o painel
+  oferecia `paytrackmax`, que nao existe, e escondia Efi, Cora e Inter, que
+  existiam. Quem some do seletor agora some por `selecionavel` no registro do
+  backend.
+- **`.mjs` fora da lista de `eol=lf`:** os cinco de `scripts/video-do-sistema/`
+  chegariam na VPS com CRLF (quarta vez que um arquivo do host escapa).
+  Cobrir `scripts/**` por atacado foi tentado e **DESFEITO** — o auto-teste da
+  guarda mostrou que a afirmacao principal dela passaria a ser verdadeira por
+  construcao, e ela nunca mais acusaria nada.
+- **18 MB de bundle morto em `public/assets`:** 14 builds anteriores viajando
+  em todo `git archive`. O `index.html` referencia um.
+- Mapa de arquitetura sem `GET /vehicles/:id/estado`, e os contadores do
+  `resumo` em 377 quando o codigo tem **402** (`rotas_web` dizia 377 sendo 69).
+  Dicionario regerado (`last_positions.bloqueio`, `tenants.modo_operacao` com
+  default `api`).
+
+**Nao foi feito:** deploy. Isto esta commitado e publicado no GitHub, nao na
+VPS — e a arvore e compartilhada com outra sessao, que estava editando
+`CrudPage.jsx`, `cupertino.css`, `Clients.jsx`, `ServiceOrders.jsx` e
+`Vehicles.jsx` durante este commit. O bundle commitado (`index-DrU0Ql2-.js`,
+build de 09:30) **nao** contem essas mudancas, que chegaram as 09:55. Quem
+deployar depois precisa rebuildar o painel.
 
 ## O que mudou em 01/10 (producao `d7e9dcb`)
 
