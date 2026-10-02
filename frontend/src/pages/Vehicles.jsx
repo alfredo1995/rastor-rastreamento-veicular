@@ -3,13 +3,24 @@ import api, { carregarTodos } from '../services/api'
 import PageHeader from '../components/PageHeader'
 import useJanelaVirtual from '../hooks/useJanelaVirtual'
 import PageSizeSelect, { lerPorPaginaSalvo, salvarPorPagina } from '../components/PageSizeSelect'
-import { removeAccents, copyToClipboard, MOTIVO_OPTIONS, actionBtnStyle } from '../utils/formatting'
+import { removeAccents, copyToClipboard, MOTIVO_OPTIONS } from '../utils/formatting'
 import { getStatusBadge, Toast } from '../utils/ui'
 import { erroAoSalvar } from '../utils/erroDeValidacao'
 import EstadoDoVeiculo from '../components/EstadoDoVeiculo'
+import AcaoBtn from '../components/AcaoBtn'
 
 // Helper: normaliza input de texto (remove acentos + UPPERCASE)
 const up = (v) => removeAccents(v || '').toUpperCase()
+
+/** Altura unica do cartao de veiculo, em px.
+ *
+ * Cabe o pior caso: a placa numa linha (corta com reticencias), a linha do
+ * status com o nome na plataforma, as cinco linhas de atributo e a fileira de
+ * acoes. Mexer aqui sem recontar as cinco linhas corta a de baixo — e e esta
+ * medida que a janela virtual le de UM cartao para dimensionar os espacadores
+ * de cima e de baixo, entao cartao de altura variavel faz a barra de rolagem
+ * mentir. */
+const ALTURA_DO_CARTAO = 226
 
 /**
  * O formulario desta tela e escrito a mao, entao o rotulo nao sai de
@@ -125,17 +136,6 @@ const SWATCH_DE_COR = {
 function swatchDeCor(nome) {
   if (!nome) return null
   return SWATCH_DE_COR[String(nome).trim().toLowerCase()] || null
-}
-
-/** Chip descritivo: um dado vira pastilha com fundo tênue e cor própria. */
-function ChipInfo({ children, cor, fundo }) {
-  return (
-    <span style={{
-      display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12, fontWeight: 500,
-      padding: '3px 9px', borderRadius: 'var(--radius-full)', whiteSpace: 'nowrap',
-      background: fundo || 'var(--color-surface-tertiary)', color: cor || 'var(--color-text-secondary)',
-    }}>{children}</span>
-  )
 }
 
 export default function Vehicles() {
@@ -634,83 +634,136 @@ export default function Vehicles() {
           </div>
         </div>
       ) : (
-        // Lista de CARTÕES no lugar da tabela de 11 colunas (Placa, Plataforma,
-        // Marca/Modelo, Ano, Cor, Tipo, Cliente, Plano, Status...), que rolava
-        // de lado no celular. O cartão hierarquiza: placa é a identidade, o
-        // resto é apoio, e o "sem plano" segue em VERMELHO — o alerta de receita
-        // não pode perder o destaque. Coluna única por causa da janela virtual;
-        // `data-linha` no invólucro com o vão embaixo (ver useJanelaVirtual).
+        // GRADE de cartões, não mais uma faixa de largura cheia por veículo.
+        // A tabela de 11 colunas (Placa, Plataforma, Marca/Modelo, Ano, Cor,
+        // Tipo, Cliente, Plano, Status...) já tinha virado cartão porque rolava
+        // de lado no celular; o que faltava era parar de gastar 1.250px de
+        // linha com uns 600 de texto. Em grade cabem três por faixa — mesmo
+        // desenho de Clientes, Indicações e do Funil. O cartão hierarquiza:
+        // placa é a identidade, o resto é apoio, e o "sem plano" segue em
+        // VERMELHO — o alerta de receita não pode perder o destaque.
+        //
+        // Os espaçadores da janela virtual ficam FORA da grade: dentro, cada um
+        // viraria uma célula e abriria um buraco no meio dos cartões. Quem
+        // carrega os `[data-linha]` é a grade, e a janela conta quantos dividem
+        // a faixa (`porLinha`) — ver useJanelaVirtual.
         <div ref={refCorpo}>
           {janela.alturaAcima > 0 && <div aria-hidden="true" style={{ height: janela.alturaAcima }} />}
-          {items.slice(janela.inicio, janela.fim).map((item, i) => {
-            const cor = corDoStatusVeiculo(item.status)
-            const marcado = marcados.has(item.id)
-            const podeMarcar = consultavel(item) && !consulta
-            const identidade = item.placa || item.nome_plataforma || 'Sem placa'
-            const tipo = item.tipo_veiculo || item.tipo_veículo || item.tipo
-            return (
-              <div key={janela.chaveDoSlot(janela.inicio + i)} data-linha style={{ paddingBottom: 10 }}>
-                <div className="ios-card" style={{ padding: 14, paddingLeft: 16, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', borderLeft: `4px solid ${cor}` }}>
-                  {/* Marcar para consultar placa / atribuir plano em lote. */}
-                  <input
-                    type="checkbox"
-                    checked={marcado}
-                    onChange={() => alternarMarca(item.id)}
-                    disabled={!podeMarcar}
-                    title={consultavel(item) ? 'Marcar para consultar a placa' : 'Sem placa para consultar'}
-                    style={{ width: 18, height: 18, marginTop: 4, cursor: podeMarcar ? 'pointer' : 'not-allowed', flexShrink: 0 }}
-                  />
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(330px, 1fr))', gap: 12 }}>
+            {items.slice(janela.inicio, janela.fim).map((item, i) => {
+              const cor = corDoStatusVeiculo(item.status)
+              const marcado = marcados.has(item.id)
+              const podeMarcar = consultavel(item) && !consulta
+              const identidade = item.placa || item.nome_plataforma || 'Sem placa'
+              const tipo = item.tipo_veiculo || item.tipo_veículo || item.tipo
+              const veiculo = [item.marca, item.modelo].filter(Boolean).join(' ')
+              // Ano e tipo dividem a linha: separados, cada um ocuparia uma
+              // faixa inteira do cartão para caber meia dúzia de caracteres.
+              const fichaTecnica = [anoExibido(item), tipo].filter(Boolean).join(' · ')
+              const pastilha = swatchDeCor(item.cor)
+              const plano = item.plano_nome
+                ? `${item.plano_nome} · R$ ${Number(item.plano_valor || 0).toFixed(2)}`
+                : ''
+              /** Um atributo do cartão: nunca vaza da coluna, corta com reticências. */
+              const atributo = (icone, conteudo, titulo, corDoTexto) => (
+                <div title={titulo} style={{ display: 'flex', gap: 5, minWidth: 0, alignItems: 'baseline' }}>
+                  <span style={{ flexShrink: 0 }}>{icone}</span>
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0, color: corDoTexto }}>{conteudo}</span>
+                </div>
+              )
+              return (
+                <div key={janela.chaveDoSlot(janela.inicio + i)} data-linha>
+                  <div className="ios-card" style={{
+                    padding: 14, paddingLeft: 16, borderLeft: `4px solid ${cor}`,
+                    // ALTURA IGUAL para todos: as cinco linhas de atributo são
+                    // RESERVADAS mesmo vazias, e as ações ficam no pé com
+                    // `marginTop: auto`. Sem isso, veículo sem cliente ou sem
+                    // cor gerava cartão mais curto e a faixa saía escalonada —
+                    // e a janela virtual, que mede UM cartão para dimensionar
+                    // os espaçadores, passaria a chutar.
+                    height: ALTURA_DO_CARTAO, boxSizing: 'border-box',
+                    display: 'flex', flexDirection: 'column', overflow: 'hidden',
+                  }}>
+                    <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, marginBottom: 10 }}>
+                      {/* Marcar para consultar placa / atribuir plano em lote.
+                          `alignSelf: center` no lugar de empurrar com margem:
+                          centra contra o avatar em qualquer altura de fonte. */}
+                      <input
+                        type="checkbox"
+                        checked={marcado}
+                        onChange={() => alternarMarca(item.id)}
+                        disabled={!podeMarcar}
+                        title={consultavel(item) ? 'Marcar para consultar a placa' : 'Sem placa para consultar'}
+                        style={{ width: 18, height: 18, alignSelf: 'center', cursor: podeMarcar ? 'pointer' : 'not-allowed', flexShrink: 0 }}
+                      />
+                      {/* Avatar do veículo, com o anel na cor do status. */}
+                      <div style={{
+                        width: 40, height: 40, flexShrink: 0, borderRadius: 'var(--radius-full)',
+                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                        fontSize: 19, lineHeight: 1,
+                        background: 'var(--color-surface-tertiary)', border: `2px solid ${cor}`,
+                      }}>🚗</div>
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <div style={{
+                          fontWeight: 700, fontSize: 15, letterSpacing: 0.3, textTransform: 'uppercase',
+                          cursor: 'pointer', marginBottom: 3,
+                          overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+                        }} title={identidade}
+                          onClick={() => copy(item.placa || item.nome_plataforma)}>{identidade}</div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
+                          {getStatusBadge(item.status)}
+                          {/* O nome na plataforma sobe para o subtítulo, ao lado
+                              do status: ele é APELIDO da mesma placa, não outro
+                              atributo, e assim não consome uma das cinco linhas.
+                              Só quando há placa — sem ela, o nome da plataforma
+                              já É o título e repetir seria dizer duas vezes. */}
+                          {item.nome_plataforma && item.placa && (
+                            <span style={{
+                              fontSize: 12, color: 'var(--color-text-secondary)',
+                              overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0,
+                            }} title={`Nome na plataforma: ${item.nome_plataforma}`}>📡 {item.nome_plataforma}</span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
 
-                  <div style={{ flex: 1, minWidth: 180 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 3 }}>
-                      <span style={{ fontWeight: 700, fontSize: 15, textTransform: 'uppercase', cursor: 'pointer', letterSpacing: 0.3 }}
-                        title="Clique para copiar" onClick={() => copy(item.placa || item.nome_plataforma)}>{identidade}</span>
-                      {getStatusBadge(item.status)}
-                    </div>
-                    {/* Marca / modelo — rótulo "Veículo:" no lugar do ícone. */}
-                    <div style={{ fontSize: 13, cursor: 'pointer' }} title="Clique para copiar"
-                      onClick={() => copy([item.marca, item.modelo].filter(Boolean).join(' '))}>
-                      <span style={{ color: 'var(--color-text-tertiary)' }}>Veículo: </span>
-                      <span style={{ fontWeight: 500, color: 'var(--color-text-primary)', textTransform: 'uppercase' }}>{[item.marca, item.modelo].filter(Boolean).join(' ') || 'Não informado'}</span>
-                    </div>
-                    {/* Cliente — rótulo "Cliente:" no lugar do ícone. */}
-                    <div style={{ fontSize: 13, marginTop: 2, cursor: 'pointer' }} title="Clique para copiar" onClick={() => copy(item.client_nome)}>
-                      <span style={{ color: 'var(--color-text-tertiary)' }}>Cliente: </span>
-                      <span style={{ color: 'var(--color-text-secondary)' }}>{item.client_nome || 'Sem cliente'}</span>
-                    </div>
-                    {/* Atributos como CHIPS: ano, cor real (pastilha), tipo (azul),
-                        plano (verde com valor ou "sem plano" vermelho), plataforma (roxo). */}
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 7 }}>
-                      {anoExibido(item) && <ChipInfo>{anoExibido(item)}</ChipInfo>}
-                      {item.cor && (
-                        <ChipInfo>
-                          <span style={{ width: 11, height: 11, borderRadius: '50%', flexShrink: 0, background: swatchDeCor(item.cor) || 'var(--color-text-tertiary)', border: '1px solid rgba(128,128,128,0.4)' }} />
-                          {item.cor}
-                        </ChipInfo>
+                    {/* Um atributo por linha, com ÍCONE em cada: marca/modelo,
+                        cliente, ano · tipo, cor e plano. */}
+                    <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', display: 'grid', gap: 3 }}>
+                      {atributo('🚙', veiculo || '—', veiculo)}
+                      {atributo('🤝', item.client_nome || 'Sem cliente', item.client_nome || '')}
+                      {atributo('📅', fichaTecnica || '—', fichaTecnica)}
+                      {/* A pastilha OCUPA o lugar do ícone quando a cor é
+                          conhecida: mostrar a cor vale mais que repetir 🎨, e
+                          cor que a tabela não conhece ("grafite") cai no ícone
+                          sem deixar a linha sem marcador. */}
+                      {atributo(
+                        pastilha
+                          ? <span style={{ display: 'inline-block', width: 11, height: 11, borderRadius: '50%', background: pastilha, border: '1px solid rgba(128,128,128,0.4)' }} />
+                          : '🎨',
+                        item.cor || '—',
+                        item.cor || '',
                       )}
-                      {tipo && <ChipInfo cor="var(--color-blue)" fundo="rgba(0,122,255,0.12)">{tipo}</ChipInfo>}
-                      {item.plano_nome ? (
-                        <ChipInfo cor="var(--color-green)" fundo="rgba(52,199,89,0.14)">💳 {item.plano_nome} · R$ {Number(item.plano_valor || 0).toFixed(2)}</ChipInfo>
-                      ) : (
-                        <ChipInfo cor="var(--color-red)" fundo="rgba(255,59,48,0.12)"><span title="Sem plano: esta placa não tem preço próprio e não gera cobrança" style={{ fontWeight: 700 }}>⚠ sem plano</span></ChipInfo>
-                      )}
-                      {item.nome_plataforma && item.placa && (
-                        <ChipInfo cor="var(--color-purple)" fundo="rgba(175,82,222,0.14)">📡 {item.nome_plataforma}</ChipInfo>
-                      )}
+                      {plano
+                        ? atributo('💳', plano, plano, 'var(--color-green)')
+                        : atributo('⚠️', <strong>Sem plano</strong>,
+                          'Sem plano: esta placa não tem preço próprio e não gera cobrança',
+                          'var(--color-red)')}
                     </div>
-                  </div>
 
-                  {/* Ações: R (estado ao vivo), E, X. A classe centraliza os
-                      botões quando eles caem em linha própria no celular. */}
-                  <div className="acoes-cartao" style={{ display: 'flex', gap: 5, flexShrink: 0 }}>
-                    <button className="crud-action-btn" onClick={() => setEstadoDe(item)} title="Estado do rastreador" style={actionBtnStyle('var(--color-blue)', 15)}>📡</button>
-                    <button className="crud-action-btn" onClick={() => openEdit(item)} title="Editar" style={actionBtnStyle('var(--color-orange)', 15)}>✏️</button>
-                    <button className="crud-action-btn" onClick={() => openDeleteModal(item)} title="Excluir" style={actionBtnStyle('var(--color-red)', 15)}>🗑️</button>
+                    <div className="acoes-cartao" style={{ display: 'flex', gap: 6, flexWrap: 'nowrap', alignItems: 'center', marginTop: 'auto' }}>
+                      <AcaoBtn cor="var(--color-blue)" icone="📡" title="Estado do rastreador"
+                        onClick={() => setEstadoDe(item)} />
+                      <AcaoBtn cor="var(--color-orange)" icone="✏️" title="Editar o veiculo"
+                        onClick={() => openEdit(item)} />
+                      <AcaoBtn cor="var(--color-red)" icone="🗑️" title="Excluir o veiculo"
+                        onClick={() => openDeleteModal(item)} />
+                    </div>
                   </div>
                 </div>
-              </div>
-            )
-          })}
+              )
+            })}
+          </div>
           {janela.alturaAbaixo > 0 && <div aria-hidden="true" style={{ height: janela.alturaAbaixo }} />}
         </div>
       )}

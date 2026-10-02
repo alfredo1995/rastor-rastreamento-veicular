@@ -6,8 +6,16 @@ import { Toast } from '../utils/ui'
 import api from '../services/api'
 
 const columns = [
-  { key: 'linha', label: 'Linha' },
+  // O ICCID vem PRIMEIRO porque a primeira coluna nao e so a primeira coluna:
+  // ela e o TITULO do cartao e o rotulo que a confirmacao de excluir/inativar
+  // mostra. `linha` ocupava esse lugar e e OPCIONAL no cadastro (so o ICCID e
+  // obrigatorio), entao chip sem linha gravada caia no `#id` — o numero
+  // interno que nao aparece em lugar nenhum da lista, e que e exatamente o
+  // defeito que o rotulo pela primeira coluna existe para evitar. O ICCID
+  // existe em todo chip e e o que se confere digito a digito contra o aparelho
+  // (e o que o clique no titulo copia).
   { key: 'iccid', label: 'ICCID' },
+  { key: 'linha', label: 'Linha' },
   // Chips por tipo de informacao: operadora (roxo, quem transmite) e pacote de
   // dados (verde, a franquia) — mesma linguagem de Clientes/Veiculos. ICCID e
   // valor seguem em texto, que e onde se conferem digito a digito.
@@ -20,6 +28,12 @@ const columns = [
   { key: 'rastreador_imei', label: 'Rastreador' },
   { key: 'status', label: 'Status' },
 ]
+// Nenhuma coluna saiu ao passar para grade, e isso foi decisao e nao inercia:
+// `columns` alimenta TAMBEM o CSV do botao Exportar (CrudPage monta a planilha
+// a partir desta lista). Tirar `fornecedor` ou `valor` — os dois candidatos
+// obvios, porque sao os que menos pesam na operacao do dia — deixaria de fora
+// da planilha justo o par com que se confere a fatura do fornecedor de chips,
+// e sem nenhum aviso de que faltou algo.
 
 /**
  * Seletores acima da tabela. `optionsKey` e o nome da lista em /chips/facets.
@@ -219,6 +233,25 @@ export default function Chips() {
       pageIcon="CH"
       pageColor="pink"
       endpoint="/chips"
+      // GRADE de cartoes, e nao uma faixa de largura cheia por chip: o que um
+      // chip tem para mostrar e curto (ICCID, linha, operadora, pacote, valor),
+      // entao numa faixa de 1.200px o texto parava no terco da esquerda e
+      // sobrava meia tela de branco ate os botoes. Mesmo desenho de Vendedores,
+      // Suporte e Clientes.
+      //
+      // Os 340px saem de medir a linha que NAO pode quebrar: o titulo e o ICCID
+      // com 20 digitos (~155px em 15px negrito) e ao lado dele vai o badge de
+      // status ("Disponivel", ~100px com o vao) — ~255px —, e o cartao ainda
+      // gasta ~34px em padding e na borda colorida do status. Abaixo de ~295px
+      // o ICCID comeca a quebrar no meio, e ele e exatamente o numero que se
+      // confere digito a digito contra o chip na mao. A folga que resta absorve
+      // um pacote de nome comprido ("20MB COMPARTILHADO"), que vira chip com
+      // `whiteSpace: nowrap` e nao tem como refluir.
+      // Mais largo nao resolveria nada: num conteudo de 1.200px, 340 e 360 dao
+      // os MESMOS tres cartoes por faixa — os 20px extras voltariam a virar
+      // branco, que e o problema que esta grade vem corrigir.
+      grade
+      larguraDoCartao={340}
       columns={columns}
       formFields={formFields}
       statusFilters={STATUS_FILTERS_CHIPS}

@@ -24,6 +24,11 @@ import api from '../services/api'
  * O que saiu não se perdeu: `Técnico` e `local_instalacao` continuam no
  * formulário e na busca, e `Comunicação` (se o rastreador falou agora) vive em
  * Rastreamento › Mapa/Posições, que é a tela de quem quer saber disso.
+ *
+ * A grade (02/10/2026) NÃO cobrou outro corte: nenhuma destas cinco vira par
+ * "rótulo: valor" no cartão — o IMEI é o título, `status` é badge e as outras
+ * três são chips, que não quebram no meio e só descem de linha. O que estreita
+ * de verdade um cartão é coluna de texto corrido, e aqui não há nenhuma.
  */
 const columns = [
   // So o IMEI no titulo. O `identificador` da plataforma saiu do cartao a
@@ -209,6 +214,29 @@ export default function Devices() {
       pageIcon="R"
       pageColor="purple"
       endpoint="/devices"
+      // GRADE de cartoes, e nao uma faixa de largura cheia por rastreador. Um
+      // aparelho tem pouco para mostrar aqui — IMEI, modelo, fabricante,
+      // tecnologia e status —, entao numa faixa de 1.200px o conteudo acabava
+      // antes do terco da esquerda e sobrava meia tela de branco ate os botoes.
+      // Com 403 aparelhos no parque, isso e meia tela de branco 403 vezes: a
+      // lista encolhe a terca parte so por por tres cartoes na mesma faixa.
+      //
+      // 320px vem de medir o texto mais comprido que cai no cartao, e nao de
+      // chutar. Descontados os 30px de recheio, sobram 290 de conteudo, e:
+      //   · IMEI de 15 digitos (121px em 15px/600) + o badge de status ao lado
+      //     ("Manutencao", ~79px com o recheio) pedem 216px — a linha do titulo
+      //     NAO quebra, que e o que faria o badge parecer solto;
+      //   · os chips de modelo e fabricante ficam LADO A LADO no caso comum
+      //     ("Teltonika FMB920" 139px + "TELTONIKA"/"QUECLINK" ~104px = 249px),
+      //     e e esse o par que se le junto; a tecnologia desce para a segunda
+      //     linha de chips, o que e normal e nao corta nada (chip tem
+      //     `whiteSpace: nowrap` e o pior caso medido, "GPS TRACKER TK103B",
+      //     cabe inteiro em 161px).
+      // Mais estreito que isso (288, que daria quatro por faixa) separa modelo
+      // de fabricante em linhas diferentes; mais largo (400, para os tres chips
+      // na mesma linha) devolve o branco que estamos tirando.
+      grade
+      larguraDoCartao={320}
       columns={columns}
       formFields={formFields}
       statusFilters={STATUS_FILTERS_DEVICES}
