@@ -2663,15 +2663,16 @@ body.tem-atalho-rolagem .app-content {
 .badge-no-titulo { display: inline-flex; }
 .badge-nos-atributos { display: none; }
 
-/* Acoes do cartao: CENTRALIZADAS em qualquer largura (02/10/2026). Ate aqui o
-   centro so valia no celular; no desktop a mesma linha de botoes aparecia
-   colada a esquerda nas telas que a põem EMBAIXO do cartao (Modelos de
-   Contrato, Planos da Plataforma, Empresas, Notificacoes, Automacoes) e a
-   direita nas que a põem ao LADO do conteudo — o mesmo bloco com dois
-   desenhos. Onde as acoes sao filhas inline do cartao (Clientes, Veiculos,
-   Ordens, CrudPage) a regra nao muda nada: a caixa tem a largura dos botoes e
-   nao sobra espaco para distribuir. */
-.acoes-cartao { justify-content: center; }
+/* Acoes do cartao: LINHA PROPRIA e CENTRALIZADAS, em qualquer largura
+   (pedido do dono em 02/10/2026: "botao centralizado, nao a esquerda e nem a
+   direita", e "pra nao ficar aquele vao branco entre as informacoes e botao").
+   Ate aqui isto valia so no celular. No desktop a mesma linha de botoes
+   aparecia colada a esquerda nas telas que a poem EMBAIXO do cartao (Modelos
+   de Contrato, Planos da Plataforma, Empresas, Notificacoes, Automacoes) e
+   encostada na borda direita nas que a poem ao LADO do conteudo — e ali, num
+   cartao largo, sobrava uma faixa branca de meia tela entre o que se le e o
+   que se clica. Uma linha so, no meio, resolve os dois casos. */
+.acoes-cartao { flex-basis: 100%; justify-content: center; margin-top: 8px; }
 
 @media (max-width: 768px) {
   .sidebar-overlay {
@@ -2765,13 +2766,6 @@ body.tem-atalho-rolagem .app-content {
      e varava a tela pela direita (Modelos de Rastreador, 30/09). */
   .app-page-header-acoes { flex-basis: 100%; margin-left: 0; }
   .app-page-header-acoes > * { flex-wrap: wrap; }
-
-  /* R/E/X do cartao caem em linha propria no celular (o conteudo ocupa a
-     largura toda e empurra as acoes para baixo). Sem isto ficam colados a
-     esquerda, sob o texto; aqui a linha vira cheia e CENTRALIZA os botoes
-     (pedido do dono 30/09). So no mobile: no desktop as acoes seguem inline,
-     a direita do cartao. */
-  .acoes-cartao { flex-basis: 100%; justify-content: center; margin-top: 8px; }
 
   /* No celular o badge de status sai da linha do titulo e acompanha os chips
      na linha de baixo (pedido do dono 30/09): "INSTALADO" ao lado de "J16 4G",
