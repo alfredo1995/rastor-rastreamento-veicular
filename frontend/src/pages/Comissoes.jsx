@@ -234,7 +234,12 @@ function MinhasComissoes() {
             // esquerda; um vendedor com trinta comissões rolava trinta faixas
             // quase vazias. Em cartão de 280px cabem quatro por faixa: o mesmo
             // desenho de Clientes, Indicações e do Funil.
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 12 }}>
+            //
+            // `minmax(min(280px, 100%), 1fr)`, e não `minmax(280px, 1fr)` — nas
+            // três grades desta tela. O mínimo CRU não cede: numa tela de 360px
+            // a grade fica mais larga que o viewport e a PÁGINA inteira passa a
+            // rolar de lado. Com `min()` a coluna encolhe junto.
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(280px, 100%), 1fr))', gap: 12 }}>
               {comissoes.map((c) => <CartaoDaComissao key={c.id} comissao={c} />)}
             </div>
           )}
@@ -319,7 +324,7 @@ function RankingDeComissoes() {
               quatro chips num canto e o resto da linha em branco; em cartão de
               340px cabem três por faixa e o ranking inteiro aparece sem
               rolagem — que é justamente o que se quer de um ranking. */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))', gap: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(340px, 100%), 1fr))', gap: 12 }}>
             {ranking.map((v, i) => (
               // `height: 100%` + coluna: os cartões da mesma faixa terminam na
               // mesma linha mesmo quando um nome quebra em duas, e o botão fica
@@ -328,9 +333,20 @@ function RankingDeComissoes() {
                 padding: 14, paddingLeft: 16, borderLeft: '4px solid var(--color-pink, #FF2D55)',
                 height: '100%', boxSizing: 'border-box', display: 'flex', flexDirection: 'column',
               }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
-                  <span style={{ fontWeight: 700, fontSize: 13, color: 'var(--color-text-tertiary)' }}>#{i + 1}</span>
-                  <span style={{ fontWeight: 700, fontSize: 15 }}>{v.nome}</span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8, minWidth: 0 }}>
+                  <span style={{ fontWeight: 700, fontSize: 13, color: 'var(--color-text-tertiary)', flexShrink: 0 }}>#{i + 1}</span>
+                  {/* `flex: 1 1 0` + `minWidth: 0`, e o `flexWrap` do pai SAIU.
+                      O navegador quebra pela largura que o item PEDE antes de
+                      encolher: com base `auto`, um nome de 60 caracteres pede a
+                      linha inteira e desce sozinho, deixando o "#1" orfao numa
+                      linha de cima. Com base 0 ele encolhe. `overflowWrap` para
+                      o nome sem espaco: `.ios-card` tem `overflow: hidden` e o
+                      corte seria silencioso, sem reticencias nem `title` — por
+                      isso o nome inteiro vai no `title`. */}
+                  <span title={v.nome} style={{
+                    fontWeight: 700, fontSize: 15, flex: '1 1 0', minWidth: 0,
+                    overflowWrap: 'anywhere',
+                  }}>{v.nome}</span>
                 </div>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
                   <span style={{ padding: '3px 10px', borderRadius: 999, fontSize: 12, fontWeight: 600, color: 'var(--color-blue)', background: 'rgba(0,122,255,0.10)' }}>🛒 {v.vendas_mes} vendas</span>
@@ -383,7 +399,7 @@ function RankingDeComissoes() {
               // histórico completo de um vendedor passa de trinta comissões, e
               // empilhadas uma por faixa isso é meia hora de rolagem dentro de
               // uma sobreposição — onde rolar já é desconfortável.
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 8 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(240px, 100%), 1fr))', gap: 8 }}>
                 {aberto.comissoes.map((c) => <CartaoDaComissao key={c.id} comissao={c} compacto />)}
               </div>
             )}
