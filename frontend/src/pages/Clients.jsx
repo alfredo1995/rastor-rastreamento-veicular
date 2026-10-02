@@ -17,6 +17,13 @@ import {
 import { getStatusBadge, Toast } from '../utils/ui'
 import { buscarEnderecoPorCep, digitosDoCep, mascaraDeCep } from '../utils/cep'
 
+/** Altura unica do cartao de cliente, em px.
+ *
+ * Cabe o pior caso: nome de uma linha (corta com reticencias), a linha do
+ * status/fantasia, as cinco linhas de atributo e a fileira de acoes. Mexer
+ * aqui sem conferir as cinco linhas corta a de baixo. */
+const ALTURA_DO_CARTAO = 226
+
 const DRAFT_KEY = 'rastor_client_draft'
 
 /** Como cada valor gravado se le na tela. */
@@ -879,96 +886,105 @@ export default function Clients() {
           </div>
         </div>
       ) : (
-        // Lista de CARTÕES no lugar da tabela de 10 colunas. A tabela obrigava
-        // rolagem lateral atrás de Forma/Periodicidade e mostrava tudo com o
-        // mesmo peso; o cartão hierarquiza (nome grande, contato e cobrança em
-        // apoio) e o status vira cor no avatar, legível de relance. Coluna
-        // ÚNICA de propósito: a janela virtual conta altura por linha, e várias
-        // colunas quebrariam essa conta. `data-linha` no invólucro (com o vão
-        // embaixo) para a medição incluir o espaçamento — ver useJanelaVirtual.
+        // GRADE de cartões, não mais uma faixa de largura cheia por cliente.
+        // A tabela de 10 colunas já tinha virado cartão (ela obrigava rolagem
+        // lateral atrás de Forma/Periodicidade e mostrava tudo com o mesmo
+        // peso); o que faltava era parar de gastar 1.250px de linha com uns
+        // 600 de texto. Em grade cabem três por faixa e a lista de 59 encolhe
+        // à terça parte — o mesmo desenho de Indicações e do Funil.
+        //
+        // Os espaçadores da janela virtual ficam FORA da grade: dentro, cada um
+        // viraria uma célula e abriria um buraco no meio dos cartões. Quem
+        // carrega os `[data-linha]` é a grade, e a janela conta quantos dividem
+        // a faixa (`porLinha`) — ver useJanelaVirtual.
         <div ref={refCorpo}>
           {janela.alturaAcima > 0 && <div aria-hidden="true" style={{ height: janela.alturaAcima }} />}
-          {crud.items.slice(janela.inicio, janela.fim).map((item, i) => {
-            const cor = corDoStatus(item.status)
-            const nome = item.nome || item.razao_social || 'Sem nome'
-            const inicial = String(nome).trim().charAt(0).toUpperCase() || '?'
-            const copiavel = (valor, rotulo) => (
-              <span
-                onClick={(e) => { e.stopPropagation(); copyToClipboard(valor, setToastMsg) }}
-                title={valor ? 'Clique para copiar' : ''}
-                style={{ cursor: valor ? 'pointer' : 'default' }}
-              >{valor || rotulo}</span>
-            )
-            const cobranca = [ROTULO_FORMA[item.forma_pagamento] || item.forma_pagamento, ROTULO_PERIODICIDADE[item.periodicidade] || item.periodicidade].filter(Boolean).join(' · ')
-            const local = [item.cidade, item.estado].filter(Boolean).join(' / ')
-            return (
-              <div key={janela.chaveDoSlot(janela.inicio + i)} data-linha style={{ paddingBottom: 10 }}>
-                {/* `alignItems: flex-start`, e nao `center`. Desde que as acoes
-                    desceram para uma LINHA PROPRIA (02/10/2026), centralizar
-                    media a altura do cartao INTEIRO — botoes inclusive — e o
-                    avatar descia 22px, parando na linha do documento em vez da
-                    do nome a que pertence. */}
-                <div className="ios-card" style={{ padding: 14, paddingLeft: 16, display: 'flex', alignItems: 'flex-start', gap: 14, flexWrap: 'wrap', borderLeft: `4px solid ${cor}` }}>
-                  {/* Avatar com a inicial e o anel na cor do status. */}
-                  <div style={{
-                    width: 44, height: 44, flexShrink: 0, borderRadius: 'var(--radius-full)',
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    fontWeight: 700, fontSize: 17, color: cor,
-                    background: 'var(--color-surface-tertiary)', border: `2px solid ${cor}`,
-                  }}>{inicial}</div>
-
-                  {/* Bloco principal: nome + status, depois documento/local e contatos. */}
-                  <div style={{ flex: 1, minWidth: 180 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 4 }}>
-                      <span style={{ fontWeight: 600, fontSize: 15, cursor: 'pointer' }} title="Clique para copiar"
-                        onClick={(e) => { e.stopPropagation(); copyToClipboard(item.nome, setToastMsg) }}>{nome}</span>
-                      {item.nome_fantasia && (
-                        <span style={{ fontSize: 12, color: 'var(--color-text-secondary)', cursor: 'pointer' }} title="Clique para copiar fantasia"
-                          onClick={(e) => { e.stopPropagation(); copyToClipboard(item.nome_fantasia, setToastMsg) }}>({item.nome_fantasia})</span>
-                      )}
-                      {getStatusBadge(item.status)}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(330px, 1fr))', gap: 12 }}>
+            {crud.items.slice(janela.inicio, janela.fim).map((item, i) => {
+              const cor = corDoStatus(item.status)
+              const nome = item.nome || item.razao_social || 'Sem nome'
+              const inicial = String(nome).trim().charAt(0).toUpperCase() || '?'
+              const copiavel = (valor, rotulo) => (
+                <span
+                  onClick={(e) => { e.stopPropagation(); copyToClipboard(valor, setToastMsg) }}
+                  title={valor ? 'Clique para copiar' : ''}
+                  style={{ cursor: valor ? 'pointer' : 'default' }}
+                >{valor || rotulo}</span>
+              )
+              const cobranca = [ROTULO_FORMA[item.forma_pagamento] || item.forma_pagamento, ROTULO_PERIODICIDADE[item.periodicidade] || item.periodicidade].filter(Boolean).join(' · ')
+              const local = [item.cidade, item.estado].filter(Boolean).join(' / ')
+              /** Um atributo do cartão: nunca vaza da coluna, corta com reticências. */
+              const atributo = (icone, conteudo, titulo) => (
+                <div title={titulo} style={{ display: 'flex', gap: 5, minWidth: 0, alignItems: 'baseline' }}>
+                  <span style={{ flexShrink: 0 }}>{icone}</span>
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{conteudo}</span>
+                </div>
+              )
+              return (
+                <div key={janela.chaveDoSlot(janela.inicio + i)} data-linha>
+                  <div className="ios-card" style={{
+                    padding: 14, paddingLeft: 16, borderLeft: `4px solid ${cor}`,
+                    // ALTURA IGUAL para todos: as cinco linhas de atributo são
+                    // RESERVADAS mesmo vazias, e as ações ficam no pé com
+                    // `marginTop: auto`. Sem isso, cliente sem e-mail ou sem
+                    // cobrança gerava cartão mais curto e a faixa saía
+                    // escalonada — e a janela virtual, que mede UM cartão para
+                    // dimensionar os espaçadores, passaria a chutar.
+                    height: ALTURA_DO_CARTAO, boxSizing: 'border-box',
+                    display: 'flex', flexDirection: 'column', overflow: 'hidden',
+                  }}>
+                    <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, marginBottom: 10 }}>
+                      {/* Avatar com a inicial e o anel na cor do status. */}
+                      <div style={{
+                        width: 40, height: 40, flexShrink: 0, borderRadius: 'var(--radius-full)',
+                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                        fontWeight: 700, fontSize: 16, color: cor,
+                        background: 'var(--color-surface-tertiary)', border: `2px solid ${cor}`,
+                      }}>{inicial}</div>
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <div style={{
+                          fontWeight: 600, fontSize: 15, cursor: 'pointer', marginBottom: 3,
+                          overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+                        }} title={nome}
+                          onClick={(e) => { e.stopPropagation(); copyToClipboard(item.nome, setToastMsg) }}>{nome}</div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
+                          {getStatusBadge(item.status)}
+                          {item.nome_fantasia && (
+                            <span style={{
+                              fontSize: 12, color: 'var(--color-text-secondary)', cursor: 'pointer',
+                              overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0,
+                            }} title={item.nome_fantasia}
+                              onClick={(e) => { e.stopPropagation(); copyToClipboard(item.nome_fantasia, setToastMsg) }}>{item.nome_fantasia}</span>
+                          )}
+                        </div>
+                      </div>
                     </div>
-                    {/* TODOS os atributos numa linha so, com ÍCONE em cada um
-                        (📄 documento, 📍 cidade/UF, 📱 telefone, ✉️ e-mail,
-                        💳 cobranca). Eram tres linhas empilhadas na esquerda:
-                        o cartao tem 1.250px e o texto ocupava uns 400, entao
-                        sobrava meia tela em branco a direita de cada linha
-                        enquanto o cartao crescia para baixo. Com a quebra
-                        automatica eles se espalham na largura que ja existe, e
-                        o cartao encolhe — cabe mais cliente na tela, que e o
-                        que se procura numa lista de 59. */}
-                    <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', display: 'flex', gap: 18, rowGap: 4, flexWrap: 'wrap' }}>
-                      <span>📄 {copiavel(item.cpf_cnpj, 'sem documento')}</span>
-                      {local && <span>📍 {copiavel(local, '')}</span>}
-                      {item.whatsapp && <span>📱 {copiavel(item.whatsapp, '')}</span>}
-                      {item.email && <span>✉️ {copiavel(item.email, '')}</span>}
-                      {cobranca && <span style={{ color: 'var(--color-text-tertiary)' }}>💳 {cobranca}</span>}
-                    </div>
-                  </div>
 
-                  {/* Acoes em PILULA (icone + rotulo), nao mais o quadrado de
-                      so um emoji — decisao do dono em 02/10/2026 comparando as
-                      duas telas no celular: "botao assim fininho desse tamanho
-                      e melhor do que esse quadrinho". Quatro quadrados de
-                      44x44 no toque viravam um bloco apertado no meio do
-                      cartao. Aqui o rotulo NAO entra (pedido do dono na mesma
-                      conversa): 👁️ ✏️ 🗑️ 🚗 sao convencao, e o que cada um faz
-                      esta no `title`. Mesmo componente de Indicacoes, que
-                      mantem o rotulo porque 🔗 🎯 💳 🚫 nao se adivinham. */}
-                  <div className="acoes-cartao" style={{ display: 'flex', gap: 6, flexWrap: 'nowrap', alignItems: 'center' }}>
-                    <AcaoBtn cor="var(--color-blue)" icone="👁️" title="Ver a ficha do cliente"
-                      onClick={() => openView(item)} />
-                    <AcaoBtn cor="var(--color-orange)" icone="✏️" title="Editar o cadastro"
-                      onClick={() => openEdit(item)} />
-                    <AcaoBtn cor="var(--color-red)" icone="🗑️" title="Excluir o cliente"
-                      onClick={() => openAction('delete', item)} />
-                    <AcaoBtn cor="var(--color-green)" icone="🚗" title="Ver os veiculos do cliente"
-                      onClick={() => openVehicles(item)} />
+                    {/* Um atributo por linha, com ÍCONE em cada: documento,
+                        cidade/UF, telefone, e-mail e cobrança. */}
+                    <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', display: 'grid', gap: 3 }}>
+                      {atributo('📄', copiavel(item.cpf_cnpj, 'sem documento'), item.cpf_cnpj || '')}
+                      {atributo('📍', local ? copiavel(local, '') : '—', local)}
+                      {atributo('📱', item.whatsapp ? copiavel(item.whatsapp, '') : '—', item.whatsapp || '')}
+                      {atributo('✉️', item.email ? copiavel(item.email, '') : '—', item.email || '')}
+                      {atributo('💳', cobranca || '—', cobranca)}
+                    </div>
+
+                    <div className="acoes-cartao" style={{ display: 'flex', gap: 6, flexWrap: 'nowrap', alignItems: 'center', marginTop: 'auto' }}>
+                      <AcaoBtn cor="var(--color-blue)" icone="👁️" title="Ver a ficha do cliente"
+                        onClick={() => openView(item)} />
+                      <AcaoBtn cor="var(--color-orange)" icone="✏️" title="Editar o cadastro"
+                        onClick={() => openEdit(item)} />
+                      <AcaoBtn cor="var(--color-red)" icone="🗑️" title="Excluir o cliente"
+                        onClick={() => openAction('delete', item)} />
+                      <AcaoBtn cor="var(--color-green)" icone="🚗" title="Ver os veiculos do cliente"
+                        onClick={() => openVehicles(item)} />
+                    </div>
                   </div>
                 </div>
-              </div>
-            )
-          })}
+              )
+            })}
+          </div>
           {janela.alturaAbaixo > 0 && <div aria-hidden="true" style={{ height: janela.alturaAbaixo }} />}
         </div>
       )}

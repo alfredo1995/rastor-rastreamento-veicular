@@ -31,7 +31,11 @@ export default function AcaoBtn({ cor, icone, children, onClick, title }) {
         // grade (Indicacoes) o quarto ja da uns 90px e o teto nao encosta.
         maxWidth: 140,
       }}>
-      <span style={{ flexShrink: 0 }}>{icone}</span>
+      {/* O icone e MAIOR que o corpo do rotulo, e maior ainda quando esta
+          sozinho: a 11,5px herdados ele ficava do tamanho de um acento, e sem
+          palavra ao lado e ele quem precisa ser lido (pedido do dono em
+          02/10/2026). A pilula nao cresce — 32px de altura, com folga. */}
+      <span style={{ flexShrink: 0, fontSize: children ? 13 : 16, lineHeight: 1 }}>{icone}</span>
       {/* Sem rotulo, so o icone — e o caso de Clientes (👁️ ✏️ 🗑️ 🚗 sao
           convencao, nao precisam de palavra). O que o botao faz continua dito
           no `title`/`aria-label`. Em Indicacoes o rotulo FICA: 🔗 🎯 💳 🚫 nao

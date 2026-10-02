@@ -74,8 +74,19 @@ export default function useJanelaVirtual({ total, refCorpo, ativo = true }) {
    * O ref continua porque `recalcular` roda no scroll e precisa do valor SEM
    * esperar render.
    */
-  const [janela, setJanela] = useState({ inicio: 0, fim: total, altura: ALTURA_PALPITE })
+  const [janela, setJanela] = useState({ inicio: 0, fim: total, altura: ALTURA_PALPITE, porLinha: 1 })
   const alturaLinha = useRef(ALTURA_PALPITE)
+  /**
+   * Quantos itens dividem a MESMA faixa horizontal.
+   *
+   * Era 1 implicito, e por isso Clientes trazia escrito "coluna UNICA de
+   * proposito: a janela conta altura por linha". Numa GRADE de cartoes isso
+   * deixa de valer: com tres por faixa, `inicio * altura` da tres vezes a
+   * altura que a lista realmente tem acima da tela, e a barra de rolagem
+   * passa a mentir. Medido do DOM (quantos `[data-linha]` compartilham o topo
+   * do primeiro), entao a lista de uma coluna continua com 1 sem nada mudar.
+   */
+  const itensPorLinha = useRef(1)
 
   const virtualizar = ativo && total > MINIMO_PARA_VIRTUALIZAR
 
@@ -85,7 +96,7 @@ export default function useJanelaVirtual({ total, refCorpo, ativo = true }) {
 
     if (!virtualizar) {
       // A altura e PRESERVADA: sair da virtualizacao nao desmede a linha.
-      setJanela((j) => (j.inicio === 0 && j.fim === total ? j : { inicio: 0, fim: total, altura: j.altura }))
+      setJanela((j) => (j.inicio === 0 && j.fim === total ? j : { inicio: 0, fim: total, altura: j.altura, porLinha: j.porLinha }))
       return
     }
 
@@ -94,22 +105,36 @@ export default function useJanelaVirtual({ total, refCorpo, ativo = true }) {
     // `[data-linha]` (não `tr[data-linha]`): a mesma janela virtual serve
     // tabela (linha `<tr>`) e lista de cartões (`<div>`). O atributo é o
     // contrato; a tag, não.
-    const primeira = corpo.querySelector('[data-linha]')
+    const desenhados = corpo.querySelectorAll('[data-linha]')
+    const primeira = desenhados[0]
     if (primeira) {
       const h = primeira.getBoundingClientRect().height
       if (h > 8) alturaLinha.current = h
+      // Conta quantos vizinhos comecam na MESMA altura do primeiro. O corte da
+      // janela e alinhado ao inicio de uma faixa (abaixo), entao o primeiro
+      // desenhado e sempre o primeiro da sua faixa e a conta nao sai pela
+      // metade.
+      const topo = Math.round(primeira.getBoundingClientRect().top)
+      let n = 1
+      while (n < desenhados.length && Math.round(desenhados[n].getBoundingClientRect().top) === topo) n += 1
+      itensPorLinha.current = n
     }
     const h = alturaLinha.current
+    const porLinha = Math.max(1, itensPorLinha.current)
 
     // Onde a area visivel cai DENTRO do corpo da tabela.
     const caixa = corpo.getBoundingClientRect()
     const acimaDaTela = Math.max(0, -caixa.top)
-    const inicio = Math.max(0, Math.floor(acimaDaTela / h) - FOLGA)
-    const cabem = Math.ceil(window.innerHeight / h)
-    const fim = Math.min(total, inicio + cabem + FOLGA * 2)
+    // Tudo em FAIXAS, nao em itens: e a faixa que tem altura.
+    const faixasAcima = Math.max(0, Math.floor(acimaDaTela / h) - FOLGA)
+    const inicio = faixasAcima * porLinha
+    const faixasQueCabem = Math.ceil(window.innerHeight / h)
+    const fim = Math.min(total, inicio + (faixasQueCabem + FOLGA * 2) * porLinha)
 
     setJanela((j) => (
-      j.inicio === inicio && j.fim === fim && j.altura === h ? j : { inicio, fim, altura: h }
+      j.inicio === inicio && j.fim === fim && j.altura === h && j.porLinha === porLinha
+        ? j
+        : { inicio, fim, altura: h, porLinha }
     ))
   }, [refCorpo, total, virtualizar])
 
@@ -150,13 +175,16 @@ export default function useJanelaVirtual({ total, refCorpo, ativo = true }) {
 
   const inicio = virtualizar ? janela.inicio : 0
   const fim = virtualizar ? janela.fim : total
+  const porLinha = Math.max(1, janela.porLinha)
 
   return {
     virtualizar,
     inicio,
     fim,
-    alturaAcima: inicio * janela.altura,
-    alturaAbaixo: Math.max(0, (total - fim) * janela.altura),
+    // Os espacadores medem FAIXAS. Com uma coluna, `inicio / 1` devolve o
+    // comportamento de sempre.
+    alturaAcima: (inicio / porLinha) * janela.altura,
+    alturaAbaixo: Math.max(0, Math.ceil((total - fim) / porLinha) * janela.altura),
     /**
      * A chave de SLOT. Sem ela o React destrói e recria as linhas a cada passo
      * da rolagem; com ela, reaproveita os mesmos elementos e so troca o
