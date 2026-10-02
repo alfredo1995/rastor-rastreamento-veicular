@@ -7,6 +7,41 @@
 
 Atualizado em: 02/10/2026
 
+## O que mudou em 02/10 — UM tamanho de botao no sistema inteiro (`9356704`)
+
+Pedido do dono, em cima de um print de Indicacoes: "quero todos os botoes com
+esse tamanho". O tamanho do print e o do `AcaoBtn` — a pilula de 32px com
+11,5px de corpo, que ele ja tinha aprovado no celular.
+
+O painel tinha TRES tamanhos ao mesmo tempo, e nenhum errado sozinho: 17px/36px
+no `.ios-btn` (44px no celular), de 11 a 16px em 123 lugares que escreviam
+tamanho dentro do `style=` da tela, e 11,5px na pilula dos cartoes.
+
+- O tamanho virou TRES variaveis do `cupertino.css` — `--btn-altura`,
+  `--btn-corpo`, `--btn-raio`. `.ios-btn` le delas; `-lg` so ocupa a linha
+  inteira e `-sm` nao faz mais nada. `min-height`, nunca `height`: ha botao de
+  duas linhas (o "Inativar" de Veiculos) que precisa crescer.
+- O bloco de celular que devolvia 44px SAIU. A perda esta anotada no CSS: 32px
+  fica abaixo dos 44pt da Apple, e a contrapartida e que a pilula e larga.
+- 123 propriedades de tamanho sairam de 23 arquivos; botao que ficava sem
+  classe ganhou `ios-btn`, senao tirar o padding o jogaria no default do
+  navegador. `ios-btn-danger` era usado em Automacoes e NAO existia no CSS.
+- **A varredura do codigo deu 100% e tres botoes continuavam de outro tamanho
+  em producao**, porque o tamanho deles morava numa CLASSE propria e nao no
+  `style=` de tela nenhuma: paginacao (33px/14px), seta de rolar tabela (28px)
+  e recolher menu (36px). So a medicao NA TELA pegou — e e a licao da sessao.
+- Guarda: a vistoria de UI ganhou o criterio `botao com tamanho proprio`, com
+  cinco casos de autoteste (dois provando que REPROVA). Replantado o defeito
+  num botao real, ela saiu com codigo 1.
+
+Fora de proposito: as quatro telas PUBLICAS (assinar contrato, NPS, indicacao,
+fatura) — e o cliente do cliente, numa pagina de UMA acao no telefone. E os
+cartoes de filtro (`status-filter-card`, 71px), que sao cartao e nao botao.
+
+**No ar**, conferido por sha256 do bundle e por `/api/health` (`9356704`).
+Medido na empresa 66 com Chrome sem janela: em Ordens, 205 dos 206 botoes
+visiveis estao em 32px.
+
 ## O que mudou em 02/10 — Suporte, Notificacoes e NPS em GRADE (`ca3d19a`)
 
 Pedido do dono: "transforme em cards as planilhas das telas suporte,
@@ -32,9 +67,10 @@ notificacoes e nps". As tres ja eram cartao; faltava a GRADE.
 
 Lint sem erro novo, `vite build` em pasta TEMPORARIA, `conferir:ui` 63/63, e as
 tres telas desenhadas numa previa local com stub de API (sem erro de console).
-**Bundle e deploy ficaram de fora**: havia ~10 arquivos alheios sem commit na
-arvore, e buildar `public/` publicaria codigo da outra sessao. Producao segue
-no bundle `index-DKk9YxU1.js`, anterior a estas tres telas.
+**Bundle e deploy ficaram de fora NA EPOCA** (havia ~10 arquivos alheios sem
+commit na arvore, e buildar `public/` publicaria codigo da outra sessao). Ja
+nao e verdade: o deploy do tamanho de botao, no mesmo dia, levou estas telas
+junto — producao esta em `9356704`.
 
 **Pendente conhecido:** as tres grades usam `minmax(Npx, 1fr)` cru. Abaixo de
 N o rastro nao encolhe e a PAGINA rola de lado no celular — o conserto e
