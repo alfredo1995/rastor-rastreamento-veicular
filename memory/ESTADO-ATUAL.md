@@ -93,10 +93,21 @@ GRADE.
 - De novo o `.acoes-cartao` em eixo coluna: `flexBasis: 'auto'` desfaz o
   `flex-basis: 100%`, senao ele vale como ALTURA e estica os botoes ate o pe.
 
-Lint limpo, `conferir:ui` 63/63, `vite build` em pasta temporaria passou. Push
-feito; **bundle e deploy ficaram de fora pelo mesmo motivo da secao acima** — a
-arvore seguia com o `CrudPage` e ~20 paginas da outra sessao sem commit, e
-Pontos de Instalacao depende justamente desse `CrudPage`.
+A conferencia no navegador (tema escuro + 390px) achou DOIS defeitos, os dois
+corrigidos em `b148018`:
+
+- **`.status-filter-card.active` virava caixa branca no escuro** —
+  `color-mix(..., white)` com cor LITERAL no lugar de token. Nao era da grade:
+  atinge toda tela com filtro de status. Agora usa `var(--color-surface)`, que
+  no claro E `#ffffff` (tema claro inalterado). Ver
+  [[var-css-inexistente-pinta-o-tema-claro]].
+- **A OS escrevia a CHAVE do banco no chip de tipo por ~2s** (`suporte_tecnico`):
+  `GET /service-orders/tipos` estava em serie depois do `Promise.all` de cinco
+  cadastros. Medido antes: lista 983ms, rotulo certo 2954ms. Depois: 810 e 810.
+
+Lint limpo, `conferir:ui` 63/63. **NO AR** — o bundle `index-Bv05hUn7.js` foi
+construido aqui com a arvore ja limpa e publicado pela outra sessao (`975f58d`)
+segundos depois; conferido em producao nas duas telas.
 
 ## O que mudou em 02/10 — a empresa 66 ganhou VOLUME (`2be5126`)
 
