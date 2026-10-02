@@ -189,28 +189,52 @@ describe('IPCA · a ida ao IBGE', () => {
    * deixar de gravar marco de 2026 e o teste de cima seguiria verde, porque a
    * janela que ele pede nao alcanca marco.
    *
-   * Entao a janela de HOJE continua sendo medida — e o que ela pode ter de
-   * faltante e exatamente um: mes POSTERIOR ao ultimo que o IBGE divulgou.
-   * Qualquer mes anterior a isso faltando e defeito nosso.
+   * ─── Por que a pergunta e sobre a SERIE, e nao sobre a janela ─────
+   *
+   * A primeira versao deste teste media a janela de HOJE e exigia que o que
+   * faltasse nela fosse so mes posterior ao ultimo divulgado. Passou aqui e
+   * reprovaria no CI, por um motivo que o banco de desenvolvimento esconde:
+   * **ele tem a serie acumulada de dezenas de rodadas, e o do CI nasce
+   * VAZIO** (nenhum seed escreve em `indices_economicos`). La, se o
+   * `importarIpca(3)` do primeiro teste funcionar e o `importarIpca(18)` do
+   * segundo falhar — rede, WAF, instabilidade do SIDRA —, a tabela fica com
+   * tres meses e a janela de doze acusa nove faltando, oito deles anteriores
+   * ao ultimo publicado. Reprovado por import raso, nao por buraco.
+   *
+   * A pergunta certa nao depende de quantos meses vieram: entre o PRIMEIRO e
+   * o ULTIMO mes que a tabela tem, nao pode faltar nenhum. Isso acusa o
+   * buraco no meio com tres meses ou com cem, e nunca acusa a borda — que e
+   * atraso do IBGE, nao defeito nosso.
    */
-  it('o que falta na janela de hoje e so o que o IBGE ainda nao divulgou', async () => {
-    const ultimo = await prisma.indices_economicos.findFirst({
+  it('a serie do IBGE nao tem buraco no meio', async () => {
+    // `lte: agora` deixa de fora as competencias de 2099 que a primeira
+    // metade desta suite inventa, e que gravam com a mesma `fonte`.
+    const linhas = await prisma.indices_economicos.findMany({
       where: { indice: INDICE_PADRAO, fonte: FONTE, competencia: { lte: new Date() } },
-      orderBy: { competencia: 'desc' },
+      orderBy: { competencia: 'asc' },
       select: { competencia: true },
     })
-    if (!ultimo) {
-      console.warn('tabela sem IPCA do IBGE — nada a conferir')
+    if (linhas.length < 2) {
+      console.warn('serie do IBGE com menos de dois meses — nada a conferir')
       return
     }
-    const publicado = ultimo.competencia.toISOString().slice(0, 10)
 
-    const res = await acumuladoDaJanela(INDICE_PADRAO, janelaDoAniversario(new Date()))
-    const buracos = res.faltando.filter((m) => m <= publicado)
+    const chave = (d: Date) => d.toISOString().slice(0, 10)
+    const presentes = new Set(linhas.map((l) => chave(l.competencia)))
+    const ultimo = linhas[linhas.length - 1] as { competencia: Date }
+
+    const faltando: string[] = []
+    let m = (linhas[0] as { competencia: Date }).competencia
+    while (m < ultimo.competencia) {
+      m = new Date(Date.UTC(m.getUTCFullYear(), m.getUTCMonth() + 1, 1))
+      if (!presentes.has(chave(m))) faltando.push(chave(m))
+    }
+
     expect(
-      buracos,
-      `mes faltando dentro do que o IBGE ja publicou (ultimo: ${publicado}) — ` +
-      'buraco no meio da serie, e nao atraso de divulgacao'
+      faltando,
+      `buraco no meio da serie do IBGE, entre ${chave(linhas[0]!.competencia)} e ` +
+      `${chave(ultimo.competencia)}: o importador gravou os dois lados e perdeu o meio. ` +
+      `Faltando: ${faltando.join(', ')}`
     ).toEqual([])
   })
 })

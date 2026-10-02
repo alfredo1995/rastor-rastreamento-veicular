@@ -64,6 +64,39 @@ async function esperarLinhas(quantas: number) {
   return daSuite()
 }
 
+/**
+ * Espera o MOTIVO, que nao e a mesma coisa que esperar a trilha.
+ *
+ * ─── O defeito, e ele derrubou o CI em 02/10/2026 ────────────────────
+ *
+ * `a trilha de um registro vem junto do motivo declarado` fazia o PUT,
+ * chamava `esperarLinhas(1)` e ja lia o endereco. Mas a trilha e o motivo sao
+ * gravados por middlewares DIFERENTES, cada um no proprio `res.on('finish')`,
+ * com `void prisma.create()` solto — nao ha ordem entre os dois. Esperar a
+ * linha da TRILHA e sair lendo da por certo que o MOTIVO ja chegou, e as
+ * vezes ele nao chegou: `motivos.length` vinha 0.
+ *
+ * E a pior forma de teste instavel, porque o mesmo codigo da resultado
+ * diferente a cada execucao: `047028c` passou e `9a4fe80` — que mudou um
+ * `.md` e nada mais — reprovou. Com a maquina do CI mais lenta que a de
+ * desenvolvimento, a janela abre com mais frequencia la.
+ *
+ * `motivos_de_acao` nao tem a marca de IP da trilha, entao a espera e pelo
+ * registro — o chip desta suite, criado no `beforeEach`.
+ */
+async function esperarMotivos(registroId: bigint, quantos: number) {
+  const meus = () => prisma.motivos_de_acao.findMany({
+    where: { entidade: 'chips', registro_id: String(registroId) },
+    orderBy: { id: 'desc' },
+  })
+  for (let i = 0; i < 60; i++) {
+    const linhas = await meus()
+    if (linhas.length >= quantos) return linhas
+    await new Promise((ok) => setTimeout(ok, 25))
+  }
+  return meus()
+}
+
 /** Da tempo de a gravacao NAO acontecer, para o teste do que nao deve entrar. */
 const respirar = () => new Promise((ok) => setTimeout(ok, 400))
 
@@ -281,6 +314,9 @@ describe('leitura da trilha', () => {
       { ip: MARCA_IP }
     )
     await esperarLinhas(1)
+    // A trilha ja chegou; o motivo e gravacao SEPARADA e pode estar a
+    // caminho. Sem esta linha o teste afirma sobre o que ainda nao existe.
+    await esperarMotivos(chipId, 1)
 
     const r = await api.get(`/api/auditoria/chips/${chipId}`)
     expect(r.status).toBe(200)

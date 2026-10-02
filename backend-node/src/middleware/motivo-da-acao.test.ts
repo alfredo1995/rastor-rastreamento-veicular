@@ -64,11 +64,40 @@ beforeEach(async () => {
     },
   })
   chipId = c.id
-  await prisma.motivos_de_acao.deleteMany({ where: { entidade: 'chips' } })
+  // NAO ha faxina aqui, e isso e deliberado. Era
+  // `deleteMany({ entidade: 'chips' })` — TODO motivo de TODO chip de TODA
+  // empresa — e nao sustentava afirmacao nenhuma: cada teste recebe um chip
+  // recem-criado logo acima, e `motivosDe()` ja pergunta por `registro_id`.
+  // O que ela fazia era estrago em OUTRO arquivo (ver o `afterAll` abaixo).
 })
 
 afterAll(async () => {
-  await prisma.motivos_de_acao.deleteMany({ where: { entidade: 'chips' } })
+  /**
+   * Apaga SO os motivos dos chips DESTE arquivo.
+   *
+   * Era `deleteMany({ where: { entidade: 'chips' } })`, aqui e no
+   * `beforeEach` — todo motivo de chip, de todo registro e de toda empresa.
+   * O Vitest roda ARQUIVOS em paralelo, e `trilha-de-auditoria.test.ts`
+   * grava um motivo de chip num PUT e o le num GET seguinte: a faxina caindo
+   * entre os dois apaga a linha dele.
+   *
+   * **Nao foi isto que derrubou o CI em 02/10/2026** — eu deduzi que era, e
+   * errei. A causa do `expected 0 to be greater than 0` de la era o proprio
+   * teste esperando a linha da TRILHA e lendo o MOTIVO, duas gravacoes sem
+   * ordem entre si (esta corrigida em `esperarMotivos`, naquele arquivo).
+   * Escopar aqui ficou porque o risco e real e esta na familia que este
+   * projeto ja pagou: faxina larga num arquivo apaga dado que outro acabou
+   * de criar, **e o culpado fica VERDE** — quem apaga nao sente o estrago.
+   */
+  const meus = await prisma.chips.findMany({
+    where: { operadora: MARCA },
+    select: { id: true },
+  })
+  if (meus.length) {
+    await prisma.motivos_de_acao.deleteMany({
+      where: { entidade: 'chips', registro_id: { in: meus.map((c) => String(c.id)) } },
+    })
+  }
   await prisma.chips.deleteMany({ where: { operadora: MARCA } })
   await api.encerrar()
 })
