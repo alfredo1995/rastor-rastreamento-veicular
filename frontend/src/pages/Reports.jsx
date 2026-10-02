@@ -447,7 +447,11 @@ export default function Reports() {
                 background: isActive ? `${rt.color}10` : undefined,
                 border: isActive ? `2px solid ${rt.color}` : '1px solid var(--color-separator)',
                 borderLeft: `4px solid ${rt.color}`,
-                display: 'flex', alignItems: 'center', gap: 13, transition: 'all 0.15s',
+                // `justifyContent` explicito: o botao-cartao do relatorio tem
+                // icone + titulo + descricao e e LIDO, nao so clicado — por
+                // isso fica ancorado a esquerda, e nao no centro que vale para
+                // os demais botoes do painel (regra `button` do cupertino.css).
+                display: 'flex', alignItems: 'center', justifyContent: 'flex-start', gap: 13, transition: 'all 0.15s',
               }}>
               <span style={{
                 width: 42, height: 42, borderRadius: 12, flexShrink: 0,

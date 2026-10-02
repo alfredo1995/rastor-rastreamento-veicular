@@ -895,7 +895,11 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
                   <div key={janela.chaveDoSlot(janela.inicio + i)} data-linha style={{ paddingBottom: 10 }}>
                     {/* Borda esquerda na cor do status quando há coluna de
                         status; sem ela, borda neutra só para dar a moldura. */}
-                    <div className="ios-card" style={{ padding: 14, paddingLeft: colStatus ? 16 : 14, display: 'flex', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap', borderLeft: colStatus ? `4px solid ${corDeStatus(item.status)}` : undefined }}>
+                    {/* `alignItems: center`: as acoes ficam no MEIO da altura do
+                        cartao (02/10/2026). Alinhadas ao topo elas pendiam para
+                        o canto, e num cartao de quatro linhas — o caso comum em
+                        Clientes — os botoes ficavam longe do que descrevem. */}
+                    <div className="ios-card" style={{ padding: 14, paddingLeft: colStatus ? 16 : 14, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', borderLeft: colStatus ? `4px solid ${corDeStatus(item.status)}` : undefined }}>
                       <div style={{ flex: 1, minWidth: 200 }}>
                         {/* Título (1ª coluna). O badge de status aparece AQUI no
                             desktop (`badge-no-titulo`); no celular ele some daqui

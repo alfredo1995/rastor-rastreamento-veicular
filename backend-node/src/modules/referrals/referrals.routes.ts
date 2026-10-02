@@ -207,11 +207,18 @@ referralsRouter.get('/referrals', async (req, res, next) => {
       id: bigint; codigo_usado: string; status: string;
       recompensa_valor: unknown; recompensa_aplicada: number;
       data_indicacao: Date | null; data_conversao: Date | null;
+      indicador_client_id: bigint | null;
       indicador_nome: string | null; indicado_nome: string | null;
       lead_estagio: string | null;
     }>>`
       SELECT r.id, r.codigo_usado, r.status, r.recompensa_valor, r.recompensa_aplicada,
              r.data_indicacao, r.data_conversao,
+             -- Quem indicou vai junto pela ID, e nao so pelo nome: e com ela que
+             -- a tela copia o link DAQUELE indicador no proprio cartao, pela
+             -- rota /referrals/code/:client_id. Sem isso o link so existia na
+             -- lista de "top indicadores", entao quem indicou uma vez so nao
+             -- tinha como receber o proprio link de volta.
+             r.indicador_client_id,
              c.nome AS indicador_nome,
              l.nome AS indicado_nome,
              l.estagio AS lead_estagio

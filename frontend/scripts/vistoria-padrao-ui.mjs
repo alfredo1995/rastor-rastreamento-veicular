@@ -365,6 +365,48 @@ function cabecalhosSemQuebra(txt) {
   return n
 }
 
+/**
+ * O BOTAO CENTRALIZADO (pedido do dono em 02/10/2026: "padronizar para que
+ * todos os botoes do Rastor fique centralizado").
+ *
+ * Aqui nao se mede tela por tela de proposito: a regra vale para os 411 botoes
+ * de uma vez porque mora no CSS, como regra de ELEMENTO. O que pode se perder
+ * em silencio e a propria regra — apagada numa limpeza de CSS, nenhum teste
+ * fica vermelho, nada deixa de compilar, e os botoes voltam a se alinhar cada
+ * um para um lado. E a familia de defeito de [[configuracao-que-nao-faz-nada]]:
+ * a linha some e o sistema continua funcionando errado.
+ *
+ * Mede as tres pecas do padrao, no arquivo de estilo:
+ *   1. `button { ... justify-content: center }` — o conteudo no meio do botao
+ *   2. `.acoes-cartao { justify-content: center }` — a linha de acoes do cartao
+ *   3. `.status-filter-card { ... align-items: center }` — os cartoes de contagem
+ */
+function regraDeBotaoCentralizado(css) {
+  const faltas = []
+  const bloco = (seletor) => {
+    // Pega o PRIMEIRO bloco do seletor (o bloco-base; os de media query vem
+    // depois e so reforcam). Sem ancora no inicio da linha, `.acoes-cartao`
+    // casaria tambem dentro de comentario.
+    const escapado = seletor.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const re = new RegExp(`(^|\\n)${escapado}\\s*\\{([^}]*)\\}`)
+    const m = re.exec(css)
+    return m ? m[2] : null
+  }
+  const b = bloco('button')
+  if (!b || !/justify-content:\s*center/.test(b) || !/align-items:\s*center/.test(b)) {
+    faltas.push('button sem a regra de centro')
+  }
+  const a = bloco('.acoes-cartao')
+  if (!a || !/justify-content:\s*center/.test(a)) {
+    faltas.push('.acoes-cartao sem justify-content: center')
+  }
+  const f = bloco('.status-filter-card')
+  if (!f || !/align-items:\s*center/.test(f)) {
+    faltas.push('.status-filter-card sem align-items: center')
+  }
+  return faltas
+}
+
 const relatorio = []
 
 for (const arq of arquivos) {
@@ -563,10 +605,39 @@ if (process.argv.includes('--autoteste')) {
       campos: 4,
       cobraSecao: true,
     },
+    {
+      // Prova que a guarda do botao centralizado REPROVA: CSS com os tres
+      // seletores e sem nenhuma das tres declaracoes.
+      nome: 'CSS sem a regra de botao centralizado: ACUSA as tres pecas',
+      css: `button { font-family: inherit; }
+.acoes-cartao { gap: 6px; }
+.status-filter-card { display: flex; align-items: flex-start; }`,
+      regraBotao: [
+        'button sem a regra de centro',
+        '.acoes-cartao sem justify-content: center',
+        '.status-filter-card sem align-items: center',
+      ],
+    },
+    {
+      nome: 'CSS com a regra de botao centralizado: não acusa',
+      css: `button { display: inline-flex; align-items: center; justify-content: center; }
+.acoes-cartao { justify-content: center; }
+.status-filter-card { display: flex; align-items: center; justify-content: center; }`,
+      regraBotao: [],
+    },
   ]
 
   let falhou = 0
   for (const c of casos) {
+    // Casos que medem SÓ a regra de botão centralizado (no CSS, não no JSX).
+    if (c.regraBotao !== undefined) {
+      const achou = regraDeBotaoCentralizado(c.css)
+      const ok = JSON.stringify(achou) === JSON.stringify(c.regraBotao)
+      if (ok) console.log(`✅ ${c.nome}`)
+      else { falhou++; console.error(`❌ ${c.nome}
+   esperado ${JSON.stringify(c.regraBotao)}, achou ${JSON.stringify(achou)}`) }
+      continue
+    }
     // Casos que medem SÓ a sigla do cabeçalho.
     if (c.siglas !== undefined) {
       const achou = siglasComoIcone(c.txt)
@@ -671,6 +742,20 @@ if (compPendentes.length === 0) {
   }
 }
 
+/*
+ * --- O BOTAO CENTRALIZADO ---------------------------------------------
+ * Medido UMA vez, no CSS: a regra vale para o painel inteiro, entao repetir o
+ * veredito em 55 linhas de tela so faria barulho. O que se perde em silencio
+ * nao e o alinhamento de uma tela, e a REGRA — apagada numa limpeza de CSS,
+ * nada quebra e cada botao volta a se alinhar para um lado.
+ */
+const botaoFaltas = regraDeBotaoCentralizado(readFileSync(join(raiz, 'src/styles/cupertino.css'), 'utf8'))
+console.log('')
+console.log('──── botão centralizado (regra de CSS, vale para o painel todo) ────')
+console.log(botaoFaltas.length === 0
+  ? 'button, .acoes-cartao e .status-filter-card centralizam o conteúdo'
+  : `⚠️  ${botaoFaltas.join(' · ')}`)
+
 console.log(`\n──── placar ────`)
 console.log(`${conformes} de ${aplicaveis} telas no padrão (${Math.round((conformes / aplicaveis) * 100)}%)`)
 if (pendencias.length) {
@@ -685,7 +770,10 @@ console.log('')
  * A trava. Sem ela esta varredura e um relatorio que precisa de leitor; com
  * ela, uma tela nova sem o padrao para o CI no mesmo dia em que entra.
  */
-if (process.argv.includes('--exigir-tudo') && (pendencias.length || compPendentes.length)) {
+if (process.argv.includes('--exigir-tudo') && (pendencias.length || compPendentes.length || botaoFaltas.length)) {
+  if (botaoFaltas.length) {
+    console.error(`❌ a regra de botão centralizado saiu do CSS: ${botaoFaltas.join(' · ')}. É uma linha só, e ela alinha os botões do painel inteiro.`)
+  }
   if (pendencias.length) {
     console.error(`❌ ${pendencias.length} tela(s) fora do padrão de UI. Conserte, ou declare a exceção no topo deste script (com o motivo).`)
   }

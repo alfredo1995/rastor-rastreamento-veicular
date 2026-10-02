@@ -650,7 +650,7 @@ export default function Vehicles() {
             const tipo = item.tipo_veiculo || item.tipo_veículo || item.tipo
             return (
               <div key={janela.chaveDoSlot(janela.inicio + i)} data-linha style={{ paddingBottom: 10 }}>
-                <div className="ios-card" style={{ padding: 14, paddingLeft: 16, display: 'flex', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap', borderLeft: `4px solid ${cor}` }}>
+                <div className="ios-card" style={{ padding: 14, paddingLeft: 16, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', borderLeft: `4px solid ${cor}` }}>
                   {/* Marcar para consultar placa / atribuir plano em lote. */}
                   <input
                     type="checkbox"
@@ -979,7 +979,7 @@ export default function Vehicles() {
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <button
                   className="ios-btn ios-btn-secondary"
-                  style={{ width: '100%', padding: '14px', fontSize: 15 }}
+                  style={{ width: '100%', padding: '14px', fontSize: 15, flexDirection: 'column', gap: 2, whiteSpace: 'normal' }}
                   onClick={() => handleDeleteAction('inativar')}
                   disabled={deleting || !motivoTipo}
                 >
@@ -991,7 +991,7 @@ export default function Vehicles() {
 
                 <button
                   className="ios-btn ios-btn-destructive"
-                  style={{ width: '100%', padding: '14px', fontSize: 15 }}
+                  style={{ width: '100%', padding: '14px', fontSize: 15, flexDirection: 'column', gap: 2, whiteSpace: 'normal' }}
                   onClick={() => { if (motivoTipo) setDeleteWarning('excluir') }}
                   disabled={deleting || !motivoTipo}
                 >
@@ -1006,6 +1006,7 @@ export default function Vehicles() {
                     className="ios-btn"
                     style={{
                       width: '100%', padding: '14px', fontSize: 15,
+                      flexDirection: 'column', gap: 2, whiteSpace: 'normal',
                       background: '#1a1a1a', color: 'white', borderRadius: 10,
                     }}
                     onClick={() => { if (motivoTipo) setDeleteWarning('excluir_api') }}

@@ -472,7 +472,7 @@ export default function ServiceOrders() {
             <div key={o.id} className="ios-card" style={{
               padding: 14, paddingLeft: 16, marginBottom: 10,
               borderLeft: `4px solid ${HEX_DO_STATUS[o.status] ?? '#8E8E93'}`,
-              display: 'flex', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap',
+              display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap',
             }}>
               <div style={{ flex: 1, minWidth: 200 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>

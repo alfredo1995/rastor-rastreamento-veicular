@@ -1,42 +1,129 @@
 // Programa de Indicacao (Referrals) - admin painel.
+//
+// Desenho de 02/10/2026 (pedido do dono: "quero essa tela mais bela e
+// intuitiva"). O que mudou, e por que:
+//
+// - Os cinco numeros do topo eram placar MUDO: diziam "1 pendente" e nao havia
+//   como ver QUAL. Viraram os mesmos cartoes de contagem de Clientes
+//   (`StatusFilterCards`), que FILTRAM a lista ao clicar.
+// - As contagens saem da LISTA que esta na tela, e nao mais do `/stats` (que
+//   conta so os ultimos 3 meses): placar e lista discordando na mesma tela
+//   fazem a pessoa achar que o sistema perdeu registro.
+// - Cada indicacao mostra agora o LINK do indicador no proprio cartao. Antes o
+//   link so existia na faixa de "top indicadores", entao quem indicou uma vez
+//   so nunca tinha o proprio link de volta.
+// - As acoes viram botao com rotulo e icone, no meio da altura do cartao
+//   (padrao de 02/10: botao do painel e centralizado).
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useMemo } from 'react'
 import api from '../services/api'
 import PageHeader from '../components/PageHeader'
+import StatusFilterCards from '../components/StatusFilterCards'
+import { copyToClipboard, removeAccents } from '../utils/formatting'
 
 const card = { background: 'var(--color-bg-elevated, #fff)', borderRadius: 12, border: '1px solid var(--color-separator)', padding: '16px 18px' }
 const fmtNum = (v) => Number(v ?? 0).toLocaleString('pt-BR')
 const fmtBRL = (v) => Number(v ?? 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const fmtDate = (d) => d ? new Date(d).toLocaleDateString('pt-BR') : '-'
 
+// Cor por status, no vocabulario do painel: laranja=esperando, roxo=em
+// andamento, verde=deu certo, cinza=encerrado sem efeito.
 const STATUS_COLOR = {
   pendente:    '#FF9500',
   qualificado: '#5856D6',
   convertido:  '#34C759',
   cancelado:   '#8E8E93',
 }
+const STATUS_ICONE = {
+  pendente:    '⏳',
+  qualificado: '🎯',
+  convertido:  '✅',
+  cancelado:   '🚫',
+}
+// O estagio do lead explica onde o indicado esta no funil — e o que diz se
+// vale a pena creditar agora ou esperar.
+const ESTAGIO_COR = {
+  novo: 'blue', contato: 'blue', proposta: 'purple',
+  negociacao: 'purple', ganho: 'green', perdido: 'gray',
+}
+
+const CHIP = {
+  blue:   { cor: 'var(--color-blue)',           fundo: 'rgba(0,122,255,0.10)' },
+  purple: { cor: 'var(--color-purple, #AF52DE)', fundo: 'rgba(175,82,222,0.12)' },
+  green:  { cor: 'var(--color-green, #34C759)', fundo: 'rgba(52,199,89,0.14)' },
+  orange: { cor: 'var(--color-orange, #FF9500)', fundo: 'rgba(255,149,0,0.14)' },
+  gray:   { cor: 'var(--color-text-secondary)', fundo: 'var(--color-surface-tertiary)' },
+}
+
+/** Chip colorido por TIPO de informacao (padrao do painel). */
+function Chip({ cor = 'blue', icone, children, onClick, titulo }) {
+  const c = CHIP[cor] ?? CHIP.blue
+  return (
+    <span
+      title={titulo}
+      onClick={onClick}
+      style={{
+        display: 'inline-flex', alignItems: 'center', gap: 5,
+        padding: '3px 10px', borderRadius: 999, fontSize: 12, fontWeight: 600,
+        color: c.cor, background: c.fundo, whiteSpace: 'nowrap',
+        fontVariantNumeric: 'tabular-nums', cursor: onClick ? 'pointer' : 'default',
+      }}>{icone && <span>{icone}</span>}{children}</span>
+  )
+}
+
+/** Cabecalho de secao: icone + titulo, no formato do resto do painel. */
+function Secao({ icone, titulo, children }) {
+  return (
+    <div style={{ marginBottom: 16 }}>
+      <div className="ios-list-header" style={{ padding: '4px 2px 6px', display: 'flex', alignItems: 'center', gap: 7 }}>
+        <span style={{ fontSize: 15 }}>{icone}</span>{titulo}
+      </div>
+      <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>{children}</div>
+    </div>
+  )
+}
 
 function Pill({ status }) {
   const c = STATUS_COLOR[status] ?? '#5AC8FA'
   return (
     <span style={{
+      display: 'inline-flex', alignItems: 'center', gap: 4,
       padding: '2px 10px', borderRadius: 999,
       background: `${c}1A`, color: c,
       fontSize: 11, fontWeight: 700,
       textTransform: 'uppercase', letterSpacing: 0.4,
-    }}>{status}</span>
+    }}>{STATUS_ICONE[status] ?? '•'}{status}</span>
   )
 }
 
-function KpiBox({ label, value, sublabel, color }) {
+/** Botao de acao do cartao: icone + rotulo, conteudo centralizado. */
+function AcaoBtn({ cor, icone, children, onClick, title }) {
   return (
-    <div style={{ ...card, textAlign: 'center', padding: '14px 16px' }}>
-      <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.5 }}>{label}</div>
-      <div style={{ fontSize: 22, fontWeight: 700, color: color || 'var(--color-text)', marginTop: 4, fontVariantNumeric: 'tabular-nums' }}>{value}</div>
-      {sublabel && <div style={{ fontSize: 11, color: 'var(--color-text-secondary)', marginTop: 2 }}>{sublabel}</div>}
-    </div>
+    <button onClick={onClick} title={title}
+      style={{
+        background: cor, color: '#fff', border: 'none', borderRadius: 9,
+        padding: '7px 13px', fontSize: 12.5, fontWeight: 600, cursor: 'pointer',
+        gap: 5, minHeight: 32,
+      }}>
+      <span>{icone}</span>{children}
+    </button>
   )
 }
+
+/** Iniciais do nome, para o avatar do cartao (mesmo desenho de Clientes). */
+function iniciais(nome) {
+  const partes = String(nome ?? '').trim().split(/\s+/).filter(Boolean)
+  if (!partes.length) return '?'
+  return (partes[0][0] + (partes.length > 1 ? partes[partes.length - 1][0] : '')).toUpperCase()
+}
+
+const FILTROS = [
+  { key: 'todas',       label: 'Todas',        color: '#007AFF' },
+  { key: 'pendente',    label: 'Pendentes',    color: '#FF9500' },
+  { key: 'qualificado', label: 'Qualificadas', color: '#5856D6' },
+  { key: 'convertido',  label: 'Convertidas',  color: '#34C759' },
+  { key: 'cancelado',   label: 'Canceladas',   color: '#8E8E93' },
+]
 
 export default function Referrals() {
   const [items, setItems] = useState([])
@@ -48,6 +135,8 @@ export default function Referrals() {
   const [busy, setBusy] = useState(false)
   const [toast, setToast] = useState('')
   const [showLink, setShowLink] = useState(null)
+  const [filtro, setFiltro] = useState('todas')
+  const [busca, setBusca] = useState('')
 
   const flash = (m) => { setToast(m); setTimeout(() => setToast(''), 1800) }
 
@@ -67,6 +156,39 @@ export default function Referrals() {
   }, [])
 
   useEffect(() => { load() }, [load])
+
+  // Placar e lista saem da MESMA fonte (a lista carregada). O `/stats` conta
+  // so os ultimos meses: usado para o placar, ele dizia "3 indicacoes" com
+  // quatro cartoes na tela logo abaixo.
+  const contagens = useMemo(() => {
+    const c = { todas: items.length, pendente: 0, qualificado: 0, convertido: 0, cancelado: 0 }
+    for (const it of items) if (c[it.status] != null) c[it.status] += 1
+    return c
+  }, [items])
+
+  const premios = useMemo(() => {
+    let total = 0, pago = 0
+    for (const it of items) {
+      const v = Number(it.recompensa_valor ?? 0)
+      total += v
+      if (Number(it.recompensa_aplicada) === 1) pago += v
+    }
+    return { total, pago }
+  }, [items])
+
+  const conversaoPct = contagens.todas > 0
+    ? Math.round((contagens.convertido / contagens.todas) * 1000) / 10
+    : 0
+
+  const visiveis = useMemo(() => {
+    const termo = removeAccents(busca.trim().toLowerCase())
+    return items.filter((it) => {
+      if (filtro !== 'todas' && it.status !== filtro) return false
+      if (!termo) return true
+      const alvo = removeAccents([it.indicador_nome, it.indicado_nome, it.codigo_usado].join(' ').toLowerCase())
+      return alvo.includes(termo)
+    })
+  }, [items, filtro, busca])
 
   async function applyCredit() {
     if (!editing) return
@@ -95,7 +217,7 @@ export default function Referrals() {
       const link = r.data.data.link
       if (link) {
         await navigator.clipboard.writeText(link)
-        setShowLink({ link, code: r.data.data.referral_code })
+        setShowLink({ link, code: r.data.data.referral_code, nome: r.data.data.nome })
         flash('Link copiado')
       } else {
         setError('Cliente sem código de indicação.')
@@ -112,41 +234,102 @@ export default function Referrals() {
         color="green"
       />
 
-      {stats && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12, marginBottom: 16 }}>
-          <KpiBox label="Total" value={fmtNum(stats.total)} color="#007AFF" />
-          <KpiBox label="Pendentes" value={fmtNum(stats.pendentes)} color="#FF9500" />
-          <KpiBox label="Convertidas" value={fmtNum(stats.convertidas)} color="#34C759" />
-          <KpiBox label="Conversão" value={`${stats.conversao_pct}%`} color="#5856D6" />
-          <KpiBox label="Recompensas" value={fmtBRL(stats.recompensa_total)} sublabel={`${fmtBRL(stats.recompensa_paga)} pago`} color="#AF52DE" />
-        </div>
-      )}
-
       {error && (
         <div style={{ ...card, borderColor: '#FF3B30', background: 'rgba(255,59,48,0.06)', marginBottom: 16, padding: 12 }}>
-          <div style={{ color: '#FF3B30', fontWeight: 600 }}>{error}</div>
+          <div style={{ color: '#FF3B30', fontWeight: 600 }}>⚠️ {error}</div>
         </div>
       )}
 
-      {/* Top indicadores */}
+      {/* Dois numeros que NAO sao filtro ficam fora da faixa de contagem: a
+          faixa inteira se clica, e cartao clicavel ao lado de cartao inerte
+          ensina que ali nao se clica. */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12, marginBottom: 14 }}>
+        <div style={{ ...card, display: 'flex', alignItems: 'center', gap: 13 }}>
+          <span style={{
+            width: 42, height: 42, borderRadius: 12, flexShrink: 0,
+            display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+            background: 'rgba(88,86,214,0.14)', fontSize: 20,
+          }}>📈</span>
+          <div>
+            <div style={{ fontSize: 22, fontWeight: 700, color: '#5856D6', lineHeight: 1.1, fontVariantNumeric: 'tabular-nums' }}>{conversaoPct}%</div>
+            <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginTop: 2 }}>
+              {fmtNum(contagens.convertido)} de {fmtNum(contagens.todas)} indicações viraram cliente
+            </div>
+          </div>
+        </div>
+        <div style={{ ...card, display: 'flex', alignItems: 'center', gap: 13 }}>
+          <span style={{
+            width: 42, height: 42, borderRadius: 12, flexShrink: 0,
+            display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+            background: 'rgba(52,199,89,0.14)', fontSize: 20,
+          }}>💳</span>
+          <div>
+            <div style={{ fontSize: 22, fontWeight: 700, color: '#34C759', lineHeight: 1.1, fontVariantNumeric: 'tabular-nums' }}>{fmtBRL(premios.total)}</div>
+            <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginTop: 2 }}>
+              em recompensas · {fmtBRL(premios.pago)} já creditado
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Contagem por status: cada cartao FILTRA a lista. */}
+      <StatusFilterCards
+        filters={FILTROS}
+        active={filtro}
+        counts={contagens}
+        onChange={(k) => setFiltro(k)}
+      />
+
+      {items.length > 6 && (
+        <div className="ios-search">
+          <span className="ios-search-icon">🔍</span>
+          <input
+            type="text"
+            placeholder="Buscar por indicador, indicado ou código..."
+            value={busca}
+            onChange={(e) => setBusca(e.target.value)}
+          />
+        </div>
+      )}
+
+      {/* Top indicadores: o ranking de quem traz cliente, com o link de cada um
+          a um clique. O recorte e o do /stats (ultimos meses), dito na frase —
+          sem isso ele parece discordar da lista inteira logo abaixo. */}
       {stats?.top_indicadores?.length > 0 && (
         <div style={{ ...card, marginBottom: 16 }}>
-          <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 12 }}>
-            Top 10 Indicadores
+          <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 10, flexWrap: 'wrap' }}>
+            <span style={{ fontSize: 15 }}>🏆</span>
+            <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.5 }}>
+              Quem mais indica
+            </span>
+            <span style={{ fontSize: 12, color: 'var(--color-text-tertiary)' }}>
+              últimos {fmtNum(stats.meses ?? 3)} meses · clique para copiar o link
+            </span>
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-            {stats.top_indicadores.map((t) => (
+            {stats.top_indicadores.map((t, i) => (
               <button key={t.client_id} onClick={() => copyLink(t.client_id)}
+                title={`Copiar o link de indicação de ${t.nome ?? 'cliente'}`}
                 style={{
-                  padding: '8px 14px', borderRadius: 10, background: 'var(--color-bg-secondary, #f5f5f7)',
-                  border: 'none', cursor: 'pointer',
-                  display: 'flex', alignItems: 'center', gap: 8, fontSize: 13,
+                  padding: '8px 14px 8px 8px', borderRadius: 12,
+                  background: 'var(--color-surface-secondary, #f5f5f7)',
+                  border: '1px solid var(--color-separator)', cursor: 'pointer',
+                  gap: 9, fontSize: 13, maxWidth: '100%',
                 }}>
-                <span style={{ fontWeight: 600 }}>{t.nome ?? '-'}</span>
-                <span style={{ color: 'var(--color-text-secondary)', fontSize: 11 }}>
-                  {fmtNum(t.qtd)} indicações · {fmtNum(t.convertidas)} convertidas
+                <span style={{
+                  width: 30, height: 30, borderRadius: 999, flexShrink: 0,
+                  display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                  background: i === 0 ? 'rgba(255,149,0,0.18)' : 'rgba(0,122,255,0.12)',
+                  color: i === 0 ? '#FF9500' : 'var(--color-blue)',
+                  fontSize: 12, fontWeight: 700,
+                }}>{i === 0 ? '🥇' : iniciais(t.nome)}</span>
+                <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', minWidth: 0 }}>
+                  <span style={{ fontWeight: 600, maxWidth: 240, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.nome ?? '—'}</span>
+                  <span style={{ color: 'var(--color-text-secondary)', fontSize: 11 }}>
+                    {fmtNum(t.qtd)} indicaç{Number(t.qtd) === 1 ? 'ão' : 'ões'} · {fmtNum(t.convertidas)} convertida{Number(t.convertidas) === 1 ? '' : 's'}
+                  </span>
                 </span>
-                <span style={{ color: '#007AFF', fontSize: 11 }}>copiar link</span>
+                <span style={{ color: 'var(--color-blue)', fontSize: 15 }}>🔗</span>
               </button>
             ))}
           </div>
@@ -161,96 +344,161 @@ export default function Referrals() {
         <div style={{ ...card, textAlign: 'center', padding: '40px 20px' }}>
           <div style={{ fontSize: 42, marginBottom: 8 }}>🤝</div>
           <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 4 }}>Nenhuma indicação ainda</div>
-          <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Compartilhe os links acima para começar.</div>
+          <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
+            Copie o link de um cliente acima e envie para ele: toda indicação que chegar por esse link aparece aqui.
+          </div>
+        </div>
+      ) : visiveis.length === 0 ? (
+        // Lista vazia por FILTRO e outra coisa de lista vazia por falta de
+        // dado: aqui a saida e tirar o filtro, e o botao diz isso.
+        <div style={{ ...card, textAlign: 'center', padding: '32px 20px' }}>
+          <div style={{ fontSize: 36, marginBottom: 8 }}>🔎</div>
+          <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 4 }}>Nada com esse recorte</div>
+          <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginBottom: 14 }}>
+            Há {fmtNum(items.length)} indicaç{items.length === 1 ? 'ão' : 'ões'} no total.
+          </div>
+          <button className="ios-btn ios-btn-secondary"
+            onClick={() => { setFiltro('todas'); setBusca('') }}>
+            Mostrar todas
+          </button>
         </div>
       ) : (
-        // Cada indicação num CARTÃO: borda na cor do status, indicador +
-        // badge no topo, indicado/código/recompensa e as ações abaixo.
+        // Cada indicacao num CARTAO: borda na cor do status, indicador +
+        // badge no topo, indicado/codigo/recompensa, e as acoes a direita no
+        // MEIO da altura (botao do painel e centralizado).
         <div>
           <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.5, margin: '4px 0 10px', paddingLeft: 2 }}>
-            🤝 Indicações ({items.length})
+            🤝 {filtro === 'todas' ? 'Indicações' : FILTROS.find(f => f.key === filtro)?.label} ({fmtNum(visiveis.length)})
           </div>
-          {items.map((it) => {
+          {visiveis.map((it) => {
             const cor = STATUS_COLOR[it.status] ?? '#5AC8FA'
             return (
-              <div key={it.id} className="ios-card" style={{ padding: 14, paddingLeft: 16, marginBottom: 10, borderLeft: `4px solid ${cor}` }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
-                  <span style={{ fontWeight: 700, fontSize: 15 }}>{it.indicador_nome ?? '—'}</span>
-                  <Pill status={it.status} />
-                </div>
-                <div style={{ fontSize: 13, marginBottom: 6 }}>
-                  <span style={{ color: 'var(--color-text-tertiary)' }}>Indicado: </span>
-                  <span style={{ color: 'var(--color-text-secondary)' }}>{it.indicado_nome ?? '—'}{it.lead_estagio ? ` (${it.lead_estagio})` : ''}</span>
-                </div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
-                  {it.codigo_usado && (
-                    <span style={{ fontFamily: 'monospace', fontSize: 12, padding: '2px 8px', borderRadius: 6, background: 'var(--color-surface-tertiary)', color: 'var(--color-text-secondary)' }}>{it.codigo_usado}</span>
-                  )}
-                  {Number(it.recompensa_valor) > 0 && (
-                    <span style={{ padding: '3px 10px', borderRadius: 999, fontSize: 12, fontWeight: 600, color: '#34C759', background: 'rgba(52,199,89,0.14)' }}>
-                      💳 {fmtBRL(it.recompensa_valor)}{it.recompensa_aplicada ? ' · ✓ aplicada' : ''}
-                    </span>
-                  )}
-                  <span style={{ fontSize: 12, color: 'var(--color-text-tertiary)' }}>{fmtDate(it.data_indicacao)}</span>
-                </div>
-                {(it.status === 'pendente' || it.status !== 'convertido') && (
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
-                    {it.status === 'pendente' && (
-                      <>
-                        <button onClick={() => changeStatus(it, 'qualificado')}
-                          style={{ background: '#5856D6', color: '#fff', border: 'none', borderRadius: 8, padding: '6px 12px', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>
-                          Qualificar
-                        </button>
-                        <button onClick={() => changeStatus(it, 'cancelado')}
-                          style={{ background: '#8E8E93', color: '#fff', border: 'none', borderRadius: 8, padding: '6px 12px', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>
-                          Cancelar
-                        </button>
-                      </>
+              <div key={it.id} className="ios-card" style={{
+                padding: 14, paddingLeft: 16, marginBottom: 10,
+                borderLeft: `4px solid ${cor}`,
+                display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap',
+              }}>
+                <span style={{
+                  width: 42, height: 42, borderRadius: 999, flexShrink: 0,
+                  display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                  background: `${cor}1F`, color: cor, fontSize: 13, fontWeight: 700,
+                }}>{iniciais(it.indicador_nome)}</span>
+
+                <div style={{ flex: 1, minWidth: 200 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 5 }}>
+                    <span
+                      style={{ fontWeight: 700, fontSize: 15, cursor: 'pointer' }}
+                      title="Clique para copiar"
+                      onClick={() => copyToClipboard(it.indicador_nome, setToast)}
+                    >{it.indicador_nome ?? '—'}</span>
+                    <Pill status={it.status} />
+                  </div>
+                  <div style={{ fontSize: 13, marginBottom: 6 }}>
+                    <span style={{ color: 'var(--color-text-tertiary)' }}>indicou </span>
+                    <span style={{ color: 'var(--color-text-secondary)', fontWeight: 600 }}>{it.indicado_nome ?? '—'}</span>
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+                    {it.lead_estagio && (
+                      <Chip cor={ESTAGIO_COR[it.lead_estagio] ?? 'blue'} icone="📊" titulo="Estágio do indicado no funil de vendas">
+                        {it.lead_estagio}
+                      </Chip>
                     )}
-                    {it.status !== 'convertido' && (
-                      <button onClick={() => { setEditing(it); setEditForm({ valor: 50, observacao: '' }) }}
-                        style={{ background: '#34C759', color: '#fff', border: 'none', borderRadius: 8, padding: '6px 12px', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
-                        Creditar
-                      </button>
+                    {it.codigo_usado && (
+                      <Chip cor="gray" icone="🏷️" titulo="Código usado · clique para copiar"
+                        onClick={() => copyToClipboard(it.codigo_usado, setToast)}>
+                        {it.codigo_usado}
+                      </Chip>
+                    )}
+                    {Number(it.recompensa_valor) > 0 && (
+                      <Chip cor="green" icone="💳">
+                        {fmtBRL(it.recompensa_valor)}{Number(it.recompensa_aplicada) === 1 ? ' · creditada' : ' · a creditar'}
+                      </Chip>
+                    )}
+                    <Chip cor="gray" icone="📅" titulo="Data da indicação">{fmtDate(it.data_indicacao)}</Chip>
+                    {it.data_conversao && (
+                      <Chip cor="green" icone="🏁" titulo="Data da conversão">{fmtDate(it.data_conversao)}</Chip>
                     )}
                   </div>
-                )}
+                </div>
+
+                <div className="acoes-cartao" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', flexShrink: 0 }}>
+                  {it.indicador_client_id ? (
+                    <AcaoBtn cor="var(--color-blue)" icone="🔗"
+                      title={`Copiar o link de indicação de ${it.indicador_nome ?? 'cliente'}`}
+                      onClick={() => copyLink(it.indicador_client_id)}>Link</AcaoBtn>
+                  ) : null}
+                  {it.status === 'pendente' && (
+                    <AcaoBtn cor="#5856D6" icone="🎯"
+                      title="Marcar como qualificada: o indicado tem perfil e está em negociação"
+                      onClick={() => changeStatus(it, 'qualificado')}>Qualificar</AcaoBtn>
+                  )}
+                  {it.status !== 'convertido' && (
+                    <AcaoBtn cor="#34C759" icone="💳"
+                      title="Creditar a recompensa e dar a indicação por convertida"
+                      onClick={() => { setEditing(it); setEditForm({ valor: 50, observacao: '' }) }}>Creditar</AcaoBtn>
+                  )}
+                  {it.status !== 'convertido' && it.status !== 'cancelado' && (
+                    <AcaoBtn cor="#8E8E93" icone="🚫"
+                      title="Cancelar a indicação"
+                      onClick={() => changeStatus(it, 'cancelado')}>Cancelar</AcaoBtn>
+                  )}
+                  {it.status === 'cancelado' && (
+                    <AcaoBtn cor="#FF9500" icone="↩️"
+                      title="Voltar para pendente"
+                      onClick={() => changeStatus(it, 'pendente')}>Reabrir</AcaoBtn>
+                  )}
+                </div>
               </div>
             )
           })}
         </div>
       )}
 
-      {/* Modal credit */}
+      {/* Modal creditar */}
       {editing && (
         <div className="ios-modal-overlay" onClick={() => setEditing(null)}>
           <div className="ios-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 460 }}>
             <div className="ios-modal-header">
               <button className="ios-btn ios-btn-plain" onClick={() => setEditing(null)}>Cancelar</button>
               <h2>Creditar Recompensa</h2>
-              <button className="ios-btn ios-btn-plain" style={{ fontWeight: 600 }} onClick={applyCredit} disabled={busy}>
+              <button className="ios-btn ios-btn-plain" style={{ fontWeight: 700 }} onClick={applyCredit} disabled={busy}>
                 {busy ? '...' : 'Aplicar'}
               </button>
             </div>
             <div className="ios-modal-body">
-              <div style={{ marginBottom: 14, fontSize: 13, color: 'var(--color-text-secondary)' }}>
-                {editing.indicador_nome} indicou {editing.indicado_nome ?? '-'}
+              <div style={{
+                display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16,
+                padding: '10px 12px', borderRadius: 10, background: 'var(--color-surface-secondary)',
+              }}>
+                <span style={{ fontSize: 18 }}>🤝</span>
+                <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
+                  <strong style={{ color: 'var(--color-text-primary)' }}>{editing.indicador_nome}</strong> indicou{' '}
+                  <strong style={{ color: 'var(--color-text-primary)' }}>{editing.indicado_nome ?? '—'}</strong>
+                </div>
               </div>
-              <div className="ios-list">
+
+              <Secao icone="💳" titulo="Recompensa">
                 <div className="ios-form-row">
-                  <label>Valor da recompensa (R$)</label>
+                  <label>Valor (R$)</label>
                   <input type="number" step="0.01" value={editForm.valor}
                     onChange={(e) => setEditForm({ ...editForm, valor: e.target.value })} />
                 </div>
                 <div className="ios-form-row">
-                  <label>Observação</label>
+                  <label>Como será creditada</label>
                   <textarea rows={3} value={editForm.observacao}
                     onChange={(e) => setEditForm({ ...editForm, observacao: e.target.value })}
-                    placeholder="Ex: aplicado como desconto na próxima fatura" />
+                    placeholder="Ex: desconto de R$ 50,00 na próxima fatura" />
                 </div>
-              </div>
-              <div style={{ marginTop: 12, fontSize: 12, color: 'var(--color-text-secondary)', lineHeight: 1.6 }}>
-                Status passa para <strong>convertido</strong>. A recompensa não é aplicada automaticamente em fatura — registre no campo de observação como será creditada.
+              </Secao>
+
+              {/* A explicacao fica no FIM: ela se le uma vez, o formulario se
+                  preenche sempre. */}
+              <div style={{
+                fontSize: 12, color: 'var(--color-text-secondary)', lineHeight: 1.6,
+                padding: '10px 12px', borderRadius: 10, background: 'rgba(255,149,0,0.10)',
+              }}>
+                ⚠️ A indicação passa para <strong>convertida</strong>. O valor <strong>não entra sozinho na fatura</strong> —
+                anote acima como o crédito será dado, para o financeiro aplicar.
               </div>
             </div>
           </div>
@@ -268,12 +516,32 @@ export default function Referrals() {
             </div>
             <div className="ios-modal-body">
               <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginBottom: 12 }}>
-                Compartilhe este link via WhatsApp, e-mail ou redes sociais:
+                Link {showLink.nome ? <>de <strong style={{ color: 'var(--color-text-primary)' }}>{showLink.nome}</strong></> : null} para compartilhar
+                por WhatsApp, e-mail ou redes sociais:
               </div>
-              <div style={{ padding: 14, background: 'var(--color-bg-secondary, #f5f5f7)', borderRadius: 10, fontFamily: 'monospace', fontSize: 13, wordBreak: 'break-all' }}>
+              <div
+                onClick={() => copyToClipboard(showLink.link, setToast)}
+                title="Clique para copiar"
+                style={{
+                  padding: 14, background: 'var(--color-surface-secondary, #f5f5f7)', borderRadius: 10,
+                  fontFamily: 'monospace', fontSize: 13, wordBreak: 'break-all', cursor: 'pointer',
+                  border: '1px solid var(--color-separator)',
+                }}>
                 {showLink.link}
               </div>
               <div style={{ marginTop: 8, fontSize: 12, color: '#34C759' }}>✓ Já copiado para a área de transferência</div>
+
+              <div style={{ display: 'flex', gap: 8, marginTop: 14, flexWrap: 'wrap' }}>
+                <a
+                  className="ios-btn ios-btn-primary"
+                  href={`https://wa.me/?text=${encodeURIComponent(`Indique e ganhe: cadastre-se por este link ${showLink.link}`)}`}
+                  target="_blank" rel="noreferrer"
+                  style={{ textDecoration: 'none', color: '#fff', flex: 1, minWidth: 180 }}
+                >💬 Enviar por WhatsApp</a>
+                <button className="ios-btn ios-btn-secondary" style={{ flex: 1, minWidth: 140 }}
+                  onClick={() => copyToClipboard(showLink.link, setToast)}>🔗 Copiar de novo</button>
+              </div>
+
               <div style={{ marginTop: 16, padding: 12, background: 'rgba(0,122,255,0.08)', borderRadius: 8, fontSize: 12, color: 'var(--color-text)' }}>
                 Código: <strong style={{ fontFamily: 'monospace' }}>{showLink.code}</strong>
               </div>
