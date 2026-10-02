@@ -104,17 +104,26 @@ function Pill({ status }) {
  * mesma linha"). Com largura propria, o quarto botao do cartao pendente caia
  * sozinho para a linha de baixo e o cartao ficava com dois pesos.
  *
- * O teto de 170px existe para o outro extremo: sem ele, o cartao que tem UMA
- * acao virava uma barra azul de ponta a ponta, e o botao pesava mais que a
- * informacao que ele serve. Abaixo do teto a linha fica centralizada.
+ * A largura e sempre UM QUARTO da linha (pedido do dono em 02/10: "os botoes
+ * azul sozinho, quero com o mesmo tamanho e altura dos 4 botoes da direita").
+ * Antes o botao esticava para preencher o que tinha: o cartao de uma acao so
+ * virava uma barra azul larga, e dois cartoes lado a lado mostravam o mesmo
+ * botao com tamanhos diferentes.
  */
 function AcaoBtn({ cor, icone, children, onClick, title }) {
   return (
     <button onClick={onClick} title={title}
       style={{
         background: cor, color: '#fff', border: 'none', borderRadius: 9,
-        padding: '7px 8px', fontSize: 12, fontWeight: 600, cursor: 'pointer',
-        gap: 4, minHeight: 32, flex: '1 1 0', minWidth: 0, maxWidth: 170,
+        // 11,5px com 6px de folga lateral: medido na tela, e o maior corpo em
+        // que "Qualificar" cabe INTEIRO num botao de um quarto de cartao. Com
+        // 12px faltavam 2px e o rotulo saia "Qualifi...".
+        padding: '7px 6px', fontSize: 11.5, fontWeight: 600, cursor: 'pointer',
+        gap: 3, minHeight: 32, height: 32, minWidth: 0,
+        // Um QUARTO da linha, menos os tres vaos de 6px. Com quatro acoes eles
+        // preenchem a linha exata; com uma acao so, o botao tem o mesmo tamanho
+        // dos quatro do cartao vizinho e fica centralizado.
+        flex: '0 1 calc((100% - 18px) / 4)',
       }}>
       <span style={{ flexShrink: 0 }}>{icone}</span>
       <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{children}</span>
