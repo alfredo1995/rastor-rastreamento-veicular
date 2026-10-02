@@ -11,7 +11,7 @@
  * lados. O rotulo e OPCIONAL (`children`): onde o icone e convencao basta ele,
  * e o texto fica no `title`/`aria-label`.
  */
-export default function AcaoBtn({ cor, icone, children, onClick, title }) {
+export default function AcaoBtn({ cor, icone, children, onClick, title, tamanhoDoIcone }) {
   return (
     <button onClick={onClick} title={title} aria-label={title}
       style={{
@@ -34,8 +34,14 @@ export default function AcaoBtn({ cor, icone, children, onClick, title }) {
       {/* O icone e MAIOR que o corpo do rotulo, e maior ainda quando esta
           sozinho: a 11,5px herdados ele ficava do tamanho de um acento, e sem
           palavra ao lado e ele quem precisa ser lido (pedido do dono em
-          02/10/2026). A pilula nao cresce — 32px de altura, com folga. */}
-      <span style={{ flexShrink: 0, fontSize: children ? 13 : 16, lineHeight: 1 }}>{icone}</span>
+          02/10/2026). A pilula nao cresce — 32px de altura, com folga.
+
+          `tamanhoDoIcone` existe porque emoji do mesmo `font-size` NAO desenha
+          do mesmo tamanho: cada glifo traz a propria folga dentro do quadrado.
+          O 🚗 sai visivelmente menor que o 🗑️ a 16px, e so o que o olho ve
+          conta. Use para igualar um emoji que destoa, nao para variar a
+          hierarquia dos botoes. */}
+      <span style={{ flexShrink: 0, fontSize: tamanhoDoIcone ?? (children ? 13 : 16), lineHeight: 1 }}>{icone}</span>
       {/* Sem rotulo, so o icone — e o caso de Clientes (👁️ ✏️ 🗑️ 🚗 sao
           convencao, nao precisam de palavra). O que o botao faz continua dito
           no `title`/`aria-label`. Em Indicacoes o rotulo FICA: 🔗 🎯 💳 🚫 nao

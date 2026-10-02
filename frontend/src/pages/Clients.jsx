@@ -977,8 +977,15 @@ export default function Clients() {
                         onClick={() => openEdit(item)} />
                       <AcaoBtn cor="var(--color-red)" icone="🗑️" title="Excluir o cliente"
                         onClick={() => openAction('delete', item)} />
-                      <AcaoBtn cor="var(--color-green)" icone="🚗" title="Ver os veiculos do cliente"
-                        onClick={() => openVehicles(item)} />
+                      {/* 21px, e nao os 16 dos outros tres. Medida a TINTA de
+                          cada glifo num canvas, a 16px: 🗑️ e ✏️ dao 18x19, e o
+                          🚗 so 18x12 — ele e naturalmente chato, e por isso
+                          parece menor com o mesmo corpo. Igualar a ALTURA
+                          exigiria 26px e o deixaria 45% mais largo que os
+                          vizinhos; 21px iguala a MASSA (25x15 contra 18x19),
+                          que e o que o olho compara. */}
+                      <AcaoBtn cor="var(--color-green)" icone="🚗" tamanhoDoIcone={21}
+                        title="Ver os veiculos do cliente" onClick={() => openVehicles(item)} />
                     </div>
                   </div>
                 </div>
