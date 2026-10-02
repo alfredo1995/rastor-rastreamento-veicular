@@ -52,6 +52,14 @@ export default function Users() {
         emptyIcon="👤"
         pageColor="blue"
         endpoint="/users"
+        // GRADE de cartoes, e nao uma faixa de largura cheia por conta: nome,
+        // e-mail, perfil e status ocupavam o terco da esquerda de uma faixa de
+        // 1.200px e o resto ficava branco. 360px (e nao os 320 de Vendedores e
+        // Instaladores) porque aqui ha o E-MAIL: num cartao mais estreito
+        // "fulano.sobrenome@empresa.com.br" quebra em duas linhas e desalinha a
+        // faixa toda.
+        grade
+        larguraDoCartao={360}
         columns={columns}
         formFields={formFields}
         statusFilters={STATUS_FILTERS_ATIVO_INATIVO}

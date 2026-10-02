@@ -32,5 +32,22 @@ const formFields = [
 ]
 
 export default function Installers() {
-  return <CrudPage title="Instaladores" pageIcon="IN" pageColor="orange" endpoint="/installers" columns={columns} formFields={formFields} statusFilters={STATUS_FILTERS_ATIVO_INATIVO} emptyIcon="🔧" />
+  return (
+    <CrudPage
+      title="Instaladores"
+      pageIcon="IN"
+      pageColor="orange"
+      endpoint="/installers"
+      // GRADE de cartoes, e nao uma faixa de largura cheia por tecnico: nome,
+      // telefone, cidade, valor, acesso e status cabem num cartao de 320px, e
+      // numa faixa de 1.200 sobrava meia tela de branco entre o texto e os
+      // botoes. Mesmo desenho de Clientes, Indicacoes e do Funil.
+      grade
+      larguraDoCartao={320}
+      columns={columns}
+      formFields={formFields}
+      statusFilters={STATUS_FILTERS_ATIVO_INATIVO}
+      emptyIcon="🔧"
+    />
+  )
 }

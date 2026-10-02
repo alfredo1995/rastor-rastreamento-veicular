@@ -78,7 +78,12 @@ function DatasDaComissao({ comissao }) {
   const vence = comissao.data_receber
 
   return (
-    <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+    // `display: grid` com uma coluna, e nao `flex` em linha: num cartao em
+    // GRADE (~280px) as duas datas lado a lado nao cabiam, e o `flexWrap` as
+    // quebrava em ordem imprevisivel — "Paga em" subia e "Gerada em" descia
+    // dependendo do tamanho do mes escrito. Uma data por linha, sempre na
+    // mesma ordem.
+    <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', display: 'grid', gap: 2 }}>
       {gerada && <span>Gerada em <strong>{dataBr(gerada)}</strong></span>}
       {paga
         ? <span style={{ color: '#34C759' }}>Paga em <strong>{dataBr(paga)}</strong></span>
@@ -87,6 +92,42 @@ function DatasDaComissao({ comissao }) {
           caso). Vinha no JSON desde sempre e a tela nao mostrava — e e ela
           que explica por que o valor e aquele. */}
       {comissao.origem && <span style={{ color: 'var(--color-text-tertiary)' }}>· {comissao.origem}</span>}
+    </div>
+  )
+}
+
+/**
+ * O CARTAO de uma comissao, em grade.
+ *
+ * Um componente so para as DUAS listas que mostram comissao — a do proprio
+ * vendedor e a do modal do ranking. Elas eram duas copias do mesmo JSX, e a
+ * prova de que isso custa esta no historico desta tela: as duas liam
+ * `pago_em ?? data_pagamento`, campos que nao existem, e o conserto de
+ * 01/10/2026 precisou ser feito nos dois lugares.
+ *
+ * O valor fica EM CIMA das datas, e nao a direita delas. Na faixa de largura
+ * cheia havia espaco para os dois lados; num cartao de ~280px o valor a
+ * direita comprimia as datas a ponto de quebrarem no meio.
+ */
+function CartaoDaComissao({ comissao: c, compacto = false }) {
+  return (
+    <div className="ios-card" style={{
+      padding: compacto ? 12 : 14, paddingLeft: compacto ? 14 : 16,
+      borderLeft: `4px solid ${HEX_DA_COMISSAO[c.status] ?? '#8E8E93'}`,
+      // `height: 100%` para que os cartoes da mesma faixa terminem na mesma
+      // linha: comissao ja paga tem uma linha de data mais que a pendente, e
+      // sem isso a faixa saia escalonada.
+      height: '100%', boxSizing: 'border-box',
+      display: 'flex', flexDirection: 'column', gap: 6,
+    }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+        <span className={`ios-badge ${COR_DA_COMISSAO[c.status] ?? 'ios-badge-gray'}`}>{c.status ?? '—'}</span>
+        <span style={{
+          fontSize: compacto ? 15 : 16, fontWeight: 700, color: '#34C759',
+          fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap',
+        }}>{dinheiro(c.valor)}</span>
+      </div>
+      <DatasDaComissao comissao={c} />
     </div>
   )
 }
@@ -187,26 +228,14 @@ function MinhasComissoes() {
               <div className="ios-empty-text">Ela aparece aqui quando a instalação da sua venda for concluída.</div>
             </div>
           ) : (
-            // Cada comissão num CARTÃO: borda na cor do status, referência +
-            // badge no topo, valor grande e o pagamento abaixo.
-            <div>
-              {comissoes.map((c) => (
-                <div key={c.id} className="ios-card" style={{
-                  padding: 14, paddingLeft: 16, marginBottom: 10,
-                  borderLeft: `4px solid ${HEX_DA_COMISSAO[c.status] ?? '#8E8E93'}`,
-                  display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap',
-                }}>
-                  <div style={{ flex: 1, minWidth: 180 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 4 }}>
-                      <span className={`ios-badge ${COR_DA_COMISSAO[c.status] ?? 'ios-badge-gray'}`}>{c.status ?? '—'}</span>
-                    </div>
-                    <DatasDaComissao comissao={c} />
-                  </div>
-                  <div style={{ fontSize: 16, fontWeight: 700, color: '#34C759', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
-                    {dinheiro(c.valor)}
-                  </div>
-                </div>
-              ))}
+            // GRADE de cartões, e não uma faixa de largura cheia por comissão.
+            // Uma comissão tem três coisas para dizer — status, valor e as
+            // datas —, e numa faixa de 1.200px elas ocupavam o terço da
+            // esquerda; um vendedor com trinta comissões rolava trinta faixas
+            // quase vazias. Em cartão de 280px cabem quatro por faixa: o mesmo
+            // desenho de Clientes, Indicações e do Funil.
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 12 }}>
+              {comissoes.map((c) => <CartaoDaComissao key={c.id} comissao={c} />)}
             </div>
           )}
         </>
@@ -284,11 +313,21 @@ function RankingDeComissoes() {
             <Indicador rotulo="Comissão gerada" valor={dinheiro(totalComissao)} destaque />
           </div>
 
-          {/* Ranking em CARTÕES: posição + nome no topo, vendas/vendido/% e a
-              comissão como chips, a barra de meta e o botão abaixo. */}
-          <div>
+          {/* Ranking em GRADE de cartões: posição + nome no topo,
+              vendas/vendido/% e a comissão como chips, a barra de meta e o
+              botão no pé. Era uma faixa de largura cheia por vendedor, com os
+              quatro chips num canto e o resto da linha em branco; em cartão de
+              340px cabem três por faixa e o ranking inteiro aparece sem
+              rolagem — que é justamente o que se quer de um ranking. */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))', gap: 12 }}>
             {ranking.map((v, i) => (
-              <div key={v.id} className="ios-card" style={{ padding: 14, paddingLeft: 16, marginBottom: 10, borderLeft: '4px solid var(--color-pink, #FF2D55)' }}>
+              // `height: 100%` + coluna: os cartões da mesma faixa terminam na
+              // mesma linha mesmo quando um nome quebra em duas, e o botão fica
+              // colado no pé (`marginTop: auto`) em vez de flutuar no meio.
+              <div key={v.id} className="ios-card" style={{
+                padding: 14, paddingLeft: 16, borderLeft: '4px solid var(--color-pink, #FF2D55)',
+                height: '100%', boxSizing: 'border-box', display: 'flex', flexDirection: 'column',
+              }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
                   <span style={{ fontWeight: 700, fontSize: 13, color: 'var(--color-text-tertiary)' }}>#{i + 1}</span>
                   <span style={{ fontWeight: 700, fontSize: 15 }}>{v.nome}</span>
@@ -300,7 +339,12 @@ function RankingDeComissoes() {
                   <span style={{ padding: '3px 10px', borderRadius: 999, fontSize: 12, fontWeight: 600, color: 'var(--color-green)', background: 'rgba(52,199,89,0.14)' }}>💰 {dinheiro(v.comissao_gerada)}</span>
                 </div>
                 <BarraDaMeta percentual={Number(v.meta_atingida ?? 0)} />
-                <div style={{ marginTop: 10 }}>
+                {/* Ação em LINHA PRÓPRIA e centralizada, no pé do cartão — a
+                    regra de todo cartão do painel. A classe `.acoes-cartao`
+                    não serve aqui: ela traz `flex-basis: 100%`, que num pai em
+                    COLUNA vale como ALTURA e esticaria o botão até o pé (o
+                    mesmo defeito que Indicações levou em 02/10/2026). */}
+                <div style={{ display: 'flex', justifyContent: 'center', marginTop: 'auto', paddingTop: 10 }}>
                   <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={() => abrir(v)}>Ver comissões</button>
                 </div>
               </div>
@@ -335,22 +379,12 @@ function RankingDeComissoes() {
                 <div style={{ fontSize: 14, color: 'var(--color-text-secondary)' }}>Nenhuma comissão lançada para este vendedor.</div>
               </div>
             ) : (
-              <div>
-                {aberto.comissoes.map((c) => (
-                  <div key={c.id} className="ios-card" style={{
-                    padding: 12, paddingLeft: 14, marginBottom: 8,
-                    borderLeft: `4px solid ${HEX_DA_COMISSAO[c.status] ?? '#8E8E93'}`,
-                    display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap',
-                  }}>
-                    <div style={{ flex: 1, minWidth: 160 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 2 }}>
-                        <span className={`ios-badge ${COR_DA_COMISSAO[c.status] ?? 'ios-badge-gray'}`}>{c.status ?? '—'}</span>
-                      </div>
-                      <DatasDaComissao comissao={c} />
-                    </div>
-                    <div style={{ fontSize: 15, fontWeight: 700, color: '#34C759', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{dinheiro(c.valor)}</div>
-                  </div>
-                ))}
+              // Grade de DUAS colunas dentro do modal (ele tem 640px): o
+              // histórico completo de um vendedor passa de trinta comissões, e
+              // empilhadas uma por faixa isso é meia hora de rolagem dentro de
+              // uma sobreposição — onde rolar já é desconfortável.
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 8 }}>
+                {aberto.comissoes.map((c) => <CartaoDaComissao key={c.id} comissao={c} compacto />)}
               </div>
             )}
 

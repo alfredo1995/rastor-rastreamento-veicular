@@ -16,8 +16,12 @@ import { STATUS_FILTERS_ATIVO_INATIVO } from '../utils/statusFilters'
 const columns = [
   { key: 'nome', label: 'Nome' },
   { key: 'telefone', label: 'Telefone' },
-  { key: 'cidade', label: 'Cidade' },
-  { key: 'recompensa_padrao', label: 'Recompensa', money: true },
+  // CHIPS, e nao "rotulo: valor" em texto. Os dois dados que se procuram num
+  // parceiro sao ONDE ele atua e QUANTO foi combinado pagar — a mesma dupla
+  // que Vendedores e Instaladores ja destacam (📍 azul, 💰 verde). Em texto
+  // corrido eles tinham o mesmo peso do telefone.
+  { key: 'cidade', label: 'Cidade', chip: 'blue', chipIcone: '📍' },
+  { key: 'recompensa_padrao', label: 'Recompensa', money: true, chip: 'green', chipIcone: '💰' },
   { key: 'status', label: 'Status' },
 ]
 
@@ -45,6 +49,12 @@ export default function Indicadores() {
       pageIcon="ID"
       pageColor="green"
       endpoint="/indicadores"
+      // GRADE de cartoes, e nao uma faixa de largura cheia por parceiro: nome,
+      // telefone, cidade, recompensa e status cabem num cartao de 320px, e numa
+      // faixa de 1.200 sobrava meia tela de branco entre o texto e os botoes.
+      // Mesmo desenho de Clientes, Indicacoes e do Funil.
+      grade
+      larguraDoCartao={320}
       columns={columns}
       formFields={formFields}
       statusFilters={STATUS_FILTERS_ATIVO_INATIVO}

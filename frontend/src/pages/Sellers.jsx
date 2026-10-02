@@ -77,6 +77,14 @@ export default function Sellers() {
       emptyIcon="💼"
       pageColor="pink"
       endpoint="/sellers"
+      // GRADE de cartoes, e nao uma faixa de largura cheia por vendedor. O que
+      // um vendedor tem para mostrar aqui e curto — nome, telefone, cidade,
+      // percentual e status —, entao numa faixa de 1.200px o texto ocupava o
+      // terco da esquerda e sobrava meia tela de branco antes dos botoes. Em
+      // cartao de 320px cabem tres ou quatro por faixa: o mesmo desenho de
+      // Clientes, Indicacoes e do Funil.
+      grade
+      larguraDoCartao={320}
       columns={columns}
       formFields={formFields}
       statusFilters={STATUS_FILTERS_ATIVO_INATIVO}
