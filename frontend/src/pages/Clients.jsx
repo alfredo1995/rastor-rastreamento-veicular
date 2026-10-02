@@ -903,7 +903,12 @@ export default function Clients() {
             const local = [item.cidade, item.estado].filter(Boolean).join(' / ')
             return (
               <div key={janela.chaveDoSlot(janela.inicio + i)} data-linha style={{ paddingBottom: 10 }}>
-                <div className="ios-card" style={{ padding: 14, paddingLeft: 16, display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', borderLeft: `4px solid ${cor}` }}>
+                {/* `alignItems: flex-start`, e nao `center`. Desde que as acoes
+                    desceram para uma LINHA PROPRIA (02/10/2026), centralizar
+                    media a altura do cartao INTEIRO — botoes inclusive — e o
+                    avatar descia 22px, parando na linha do documento em vez da
+                    do nome a que pertence. */}
+                <div className="ios-card" style={{ padding: 14, paddingLeft: 16, display: 'flex', alignItems: 'flex-start', gap: 14, flexWrap: 'wrap', borderLeft: `4px solid ${cor}` }}>
                   {/* Avatar com a inicial e o anel na cor do status. */}
                   <div style={{
                     width: 44, height: 44, flexShrink: 0, borderRadius: 'var(--radius-full)',
@@ -923,22 +928,22 @@ export default function Clients() {
                       )}
                       {getStatusBadge(item.status)}
                     </div>
-                    <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginBottom: 2 }}>
-                      📄 {copiavel(item.cpf_cnpj, 'sem documento')}
-                    </div>
-                    {/* Linha de contato/local com ÍCONE em cada dado — o 📍 no
-                        endereço (cidade/UF), como o 📱 do telefone e o ✉️ do
-                        e-mail. */}
-                    <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', display: 'flex', gap: 14, flexWrap: 'wrap' }}>
+                    {/* TODOS os atributos numa linha so, com ÍCONE em cada um
+                        (📄 documento, 📍 cidade/UF, 📱 telefone, ✉️ e-mail,
+                        💳 cobranca). Eram tres linhas empilhadas na esquerda:
+                        o cartao tem 1.250px e o texto ocupava uns 400, entao
+                        sobrava meia tela em branco a direita de cada linha
+                        enquanto o cartao crescia para baixo. Com a quebra
+                        automatica eles se espalham na largura que ja existe, e
+                        o cartao encolhe — cabe mais cliente na tela, que e o
+                        que se procura numa lista de 59. */}
+                    <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', display: 'flex', gap: 18, rowGap: 4, flexWrap: 'wrap' }}>
+                      <span>📄 {copiavel(item.cpf_cnpj, 'sem documento')}</span>
                       {local && <span>📍 {copiavel(local, '')}</span>}
                       {item.whatsapp && <span>📱 {copiavel(item.whatsapp, '')}</span>}
                       {item.email && <span>✉️ {copiavel(item.email, '')}</span>}
+                      {cobranca && <span style={{ color: 'var(--color-text-tertiary)' }}>💳 {cobranca}</span>}
                     </div>
-                    {cobranca && (
-                      <div style={{ fontSize: 12, color: 'var(--color-text-tertiary)', marginTop: 4 }}>
-                        💳 {cobranca}
-                      </div>
-                    )}
                   </div>
 
                   {/* Ações à direita, com as mesmas cores/atalhos da tabela.
