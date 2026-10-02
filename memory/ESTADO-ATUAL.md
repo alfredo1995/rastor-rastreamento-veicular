@@ -7,6 +7,40 @@
 
 Atualizado em: 02/10/2026
 
+## O que mudou em 02/10 — a empresa 66 ganhou VOLUME (`2be5126`)
+
+Pedido do dono: "popular as telas com muitas informacoes ficticias, criar
+varios veiculos, clientes ficticios". `backend-node/scripts/volume-de-vistoria-66.mjs`
+(idempotente, roda de dentro do container) levou a 66 de 13 clientes e 10
+placas para:
+
+| | antes | agora |
+|---|---|---|
+| clientes | 13 | **60** (47 ativos, 4 inativos, 4 suspensos, 4 inadimplentes) |
+| placas | 10 | **140** |
+| rastreadores / chips | 10 / 10 | **165 / 165** (25 de cada PARADOS em estoque) |
+| ordens de servico | 18 | **95** (48 concluidas, com ativacao e comissao) |
+| faturas | 7 | **105** (52 pagas, 35 pendentes, 18 atrasadas) |
+| leads | 13 | **62**, nos seis estagios |
+| posicoes / rota / eventos | 10 / 0 / 22 | **140 / 720 / 262** |
+| comissoes | 1 | **13** |
+
+Tudo que tem rota entrou pela ROTA; so posicao, historico, evento e resposta
+de NPS foram por SQL (nao ha rota de escrita, e a 66 e `manual`). Dashboard
+responde com MRR R$ 1.960,31 e 18 cobrancas em atraso.
+
+**A regua da 66 estava LIGADA** (mexida em 01/10, 18:24 — provavelmente na
+propria vistoria de UI) e a empresa ja tinha fatura vencida. O script aborta
+nesse estado; foi desligada pela rota com `--desligar-regua`. Nada disparou:
+`dunning_executions` da 66 segue em zero, e a empresa nao tem nenhuma
+integracao cadastrada.
+
+Quatro achados do caminho, em `memory/seed-que-nao-converge.md`: alvo por
+contagem precisa de laco por INDICE; chave de idempotencia nao pode depender
+do que a leva faz crescer; `tipo_cadastro: 'ficticio'` esconde o cliente da
+listagem padrao; e concluir OS na 66 exige check-list antes e depois, foto e
+item (o seed percorre a regra, nao a contorna).
+
 ## O que mudou em 02/10 — botao centralizado no painel inteiro (`cf6f65f`)
 
 Pedido do dono em cima de dois prints: "padronizar para que todos os botoes do
