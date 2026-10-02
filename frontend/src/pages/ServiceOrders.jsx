@@ -463,49 +463,68 @@ export default function ServiceOrders() {
           </div>
         </div>
       ) : (
-        // Lista de CARTÕES (padrão do painel): borda esquerda na cor do status,
-        // número da OS + badge no topo, tipo/veículo/valor como chips coloridos
-        // e cliente/instalador/data em texto. Antes era uma tabela que no
-        // celular virava uma pilha de "rótulo: valor".
-        <div>
+        // GRADE de cartões, e não mais uma faixa de largura cheia por ordem.
+        //
+        // A faixa já era cartão — borda esquerda na cor do status, número da OS
+        // + badge no topo, tipo/veículo/valor como chips e cliente/instalador/
+        // data em texto —, mas gastava 1.250px de linha com uns 400 de texto e
+        // meia tela de branco até a borda. Era a planilha de novo, só que sem
+        // cabeçalho: uma ordem por faixa, e a lista do dia inteiro só se lê
+        // rolando. Em grade cabem três ou quatro por faixa (pedido do dono em
+        // 02/10/2026, o mesmo desenho de Clientes, do Funil e de Indicações).
+        //
+        // ALTURA IGUAL para todos (`height: 100%` no cartão, dentro da célula
+        // da grade): cliente, instalador e data são linhas RESERVADAS mesmo
+        // vazias e as ações ficam no pé com `marginTop: auto`. Sem isso, ordem
+        // sem instalador ou sem data sai mais curta e a faixa fica escalonada.
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(330px, 1fr))', gap: 12 }}>
           {ordens.map((o) => (
             <div key={o.id} className="ios-card" style={{
-              padding: 14, paddingLeft: 16, marginBottom: 10,
+              padding: 14, paddingLeft: 16,
               borderLeft: `4px solid ${HEX_DO_STATUS[o.status] ?? '#8E8E93'}`,
-              display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap',
+              height: '100%', boxSizing: 'border-box',
+              display: 'flex', flexDirection: 'column', gap: 6, overflow: 'hidden',
             }}>
-              <div style={{ flex: 1, minWidth: 200 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
-                  <span style={{ fontWeight: 700, fontSize: 15 }}>{o.numero_os ?? `OS #${o.id}`}</span>
-                  <span className={`ios-badge ${COR_DO_STATUS[o.status] ?? 'ios-badge-gray'}`}>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6, minWidth: 0 }}>
+                  <span style={{ fontWeight: 700, fontSize: 15, flexShrink: 0 }}>{o.numero_os ?? `OS #${o.id}`}</span>
+                  {/* `flexShrink: 0`: "aguardando peca" e o status mais longo e,
+                      apertado, quebrava dentro da propria pilula. */}
+                  <span className={`ios-badge ${COR_DO_STATUS[o.status] ?? 'ios-badge-gray'}`}
+                    style={{ flexShrink: 0 }}>
                     {String(o.status ?? '').replace(/_/g, ' ')}
                   </span>
                 </div>
-                {/* Atributos como CHIPS: tipo (azul), placa (cinza), valor (verde). */}
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 6 }}>
+                {/* Atributos como CHIPS: tipo (azul), placa (cinza), valor
+                    (verde). Continuam QUEBRANDO linha (`wrap`), e não cortados:
+                    "Troca de equipamento" + placa + valor não cabem lado a lado
+                    num cartão de 330px, e esconder o valor da OS para manter o
+                    cartão bonito seria esconder dinheiro. Quebrar não desalinha
+                    nada — com `height: 100%` os cartões da mesma faixa já se
+                    igualam pelo mais alto. */}
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 6, minWidth: 0 }}>
                   <Chip cor="blue">🧾 {rotuloDeTipo(tipos, o.tipo_servico)}</Chip>
                   {o.vehicle_placa && <Chip cor="gray">🚗 {o.vehicle_placa}</Chip>}
                   {o.valor != null && o.valor !== '' && <Chip cor="green">💳 {dinheiro(o.valor)}</Chip>}
                 </div>
-                {/* Cliente, instalador e data em texto. */}
-                <div style={{ fontSize: 13 }}>
-                  <span style={{ color: 'var(--color-text-tertiary)' }}>Cliente: </span>
-                  <span style={{ color: 'var(--color-text-secondary)' }}>{o.client_nome ?? '—'}</span>
-                </div>
-                {o.installer_nome && (
-                  <div style={{ fontSize: 13, marginTop: 2 }}>
-                    <span style={{ color: 'var(--color-text-tertiary)' }}>Instalador: </span>
-                    <span style={{ color: 'var(--color-text-secondary)' }}>{o.installer_nome}</span>
-                  </div>
-                )}
-                {o.data_agendada && (
-                  <div style={{ fontSize: 13, marginTop: 2 }}>
-                    <span style={{ color: 'var(--color-text-tertiary)' }}>Agendada: </span>
-                    <span style={{ color: 'var(--color-text-secondary)' }}>{dataBr(o.data_agendada)}</span>
-                  </div>
-                )}
+                {/* Cliente, instalador e data em texto, uma linha cada — e
+                    sempre as três, com "—" quando não há valor, para os cartões
+                    da mesma faixa terminarem na mesma altura. Cortam com
+                    reticências: nome de cliente comprido vazava do cartão. */}
+                <LinhaDeTexto rotulo="Cliente" valor={o.client_nome} />
+                <LinhaDeTexto rotulo="Instalador" valor={o.installer_nome} />
+                <LinhaDeTexto rotulo="Agendada" valor={o.data_agendada ? dataBr(o.data_agendada) : ''} />
               </div>
-              <div className="acoes-cartao" style={{ display: 'flex', gap: 5, flexShrink: 0 }}>
+              {/* `flexBasis: 'auto'` desfaz AQUI o `flex-basis: 100%` da classe
+                  `.acoes-cartao`: o eixo principal do cartão em grade é a
+                  COLUNA, então `flex-basis` passaria a valer como ALTURA e a
+                  linha de botões esticaria até o pé, crescendo os botões junto.
+                  `marginTop: auto` é o que cola as ações no pé; a classe
+                  continua valendo pela centralização (regra de 02/10/2026). */}
+              <div className="acoes-cartao" style={{
+                display: 'flex', gap: 5, flexShrink: 0,
+                marginTop: 'auto', flexBasis: 'auto', justifyContent: 'center', alignItems: 'center',
+              }}>
                 <button className="ios-btn ios-btn-secondary ios-btn-sm"
                   onClick={() => abrirDetalhe(o)}>Abrir</button>
                 {!ehTecnico && <button className="ios-btn ios-btn-secondary ios-btn-sm"
@@ -986,6 +1005,26 @@ function Dado({ rotulo, valor }) {
   )
 }
 
+/**
+ * Uma linha "Rotulo: valor" do cartao da lista.
+ *
+ * Nunca vaza da coluna (corta com reticencias) e nunca some: o valor ausente
+ * vira "—" para que todos os cartoes da faixa tenham a mesma altura. Antes,
+ * instalador e data eram condicionais, e a ordem sem instalador desenhava um
+ * cartao mais curto — numa lista em grade isso vira uma faixa escalonada.
+ */
+function LinhaDeTexto({ rotulo, valor }) {
+  return (
+    <div style={{ fontSize: 13, display: 'flex', gap: 5, minWidth: 0, marginTop: 2 }} title={valor || undefined}>
+      <span style={{ color: 'var(--color-text-tertiary)', flexShrink: 0 }}>{rotulo}:</span>
+      <span style={{
+        color: 'var(--color-text-secondary)',
+        overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0,
+      }}>{valor || '—'}</span>
+    </div>
+  )
+}
+
 /** Chip de atributo colorido por tipo — mesma linguagem das outras telas. */
 const CHIP_CORES_OS = {
   blue: { cor: 'var(--color-blue)', fundo: 'rgba(0,122,255,0.10)' },
@@ -999,6 +1038,10 @@ function Chip({ cor = 'blue', children }) {
     <span style={{
       display: 'inline-flex', alignItems: 'center', gap: 4, padding: '2px 9px',
       borderRadius: 999, fontSize: 12, fontWeight: 600, color: c.cor, background: c.fundo, whiteSpace: 'nowrap',
+      // `flexShrink: 0`: na linha de chips do cartao (que e `nowrap`), sem isto
+      // o navegador aperta a pilula e o texto sai por baixo da borda arredondada
+      // em vez de o chip inteiro ser cortado pelo `overflow` do cartao.
+      flexShrink: 0,
     }}>{children}</span>
   )
 }
