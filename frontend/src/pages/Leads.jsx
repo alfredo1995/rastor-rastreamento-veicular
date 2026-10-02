@@ -507,27 +507,45 @@ export default function Leads() {
               borda direita do painel (pedido do dono em 02/10 - "estica os
               botoes pra ficarem distribuido na pagina sem ter esse espaco em
               branco"). Em linha, cada caixa tinha a largura do proprio texto e
-              sobrava meia tela de branco a direita do ultimo canal. */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 8 }}>
+              sobrava meia tela de branco a direita do ultimo canal.
+
+              Quantas colunas: EXATAMENTE o numero de origens (`--origens`), para
+              que todas caibam numa linha so — ver `.funil-origens` no
+              cupertino.css, que tambem cuida da quebra no celular. O texto de
+              dentro fica em duas linhas (canal em cima, volume e taxa embaixo)
+              porque numa so ele quebrava onde calhava e deixava cada cartao com
+              uma altura diferente. */}
+          <div className="funil-origens" style={{ '--origens': funnel.por_origem.length }}>
             {funnel.por_origem.map((o) => {
               // Cada canal com a cor e o icone dele (mesmo dos chips do card),
               // com borda e fundo tenue na propria cor — no lugar da pilula
               // cinza generica que nao distinguia origem nenhuma.
               const og = ORIGEM_INFO[o.origem] || ORIGEM_INFO.outros
+              const nome = o.origem.replace(/_/g, ' ')
               return (
                 <div key={o.origem} style={{
-                  padding: '8px 14px', borderRadius: 10, background: `${og.cor}12`,
+                  padding: '8px 10px', borderRadius: 10, background: `${og.cor}12`,
                   borderLeft: `3px solid ${og.cor}`,
-                  display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  gap: 8, flexWrap: 'wrap',
+                  display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
+                  gap: 2, textAlign: 'center', minWidth: 0,
                 }}>
-                  <span>{og.icone}</span>
-                  <span style={{ fontWeight: 600, textTransform: 'capitalize', color: og.cor }}>{o.origem.replace(/_/g, ' ')}</span>
-                  <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>{fmtNum(o.qtd)} leads</span>
-                  <span style={{
-                    fontSize: 12, fontWeight: 700,
-                    color: o.taxa_conv_pct >= 30 ? '#34C759' : o.taxa_conv_pct >= 15 ? '#FF9500' : '#FF3B30',
-                  }}>{o.taxa_conv_pct}%</span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, maxWidth: '100%', minWidth: 0 }}>
+                    <span aria-hidden="true">{og.icone}</span>
+                    {/* `title`: com muitos canais a coluna fica estreita e o nome
+                        e cortado — o nome inteiro continua alcancavel no hover. */}
+                    <span title={nome} style={{
+                      fontWeight: 600, textTransform: 'capitalize', color: og.cor, fontSize: 14,
+                      whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0,
+                    }}>{nome}</span>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12, whiteSpace: 'nowrap' }}>
+                    <span style={{ color: 'var(--color-text-secondary)' }}>{fmtNum(o.qtd)} leads</span>
+                    <span style={{ color: 'var(--color-text-tertiary)' }}>·</span>
+                    <span style={{
+                      fontWeight: 700,
+                      color: o.taxa_conv_pct >= 30 ? '#34C759' : o.taxa_conv_pct >= 15 ? '#FF9500' : '#FF3B30',
+                    }}>{o.taxa_conv_pct}%</span>
+                  </div>
                 </div>
               )
             })}

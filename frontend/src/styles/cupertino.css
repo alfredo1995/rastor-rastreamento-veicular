@@ -3056,3 +3056,33 @@ body.tem-atalho-rolagem .app-content {
   line-height: 1.4;
   color: var(--color-text-tertiary);
 }
+
+/* ===========================================================================
+   FUNIL - CONVERSAO POR ORIGEM: todos os canais na MESMA linha
+   ===========================================================================
+   A grade era `repeat(auto-fit, minmax(180px, 1fr))`, e com isso o numero de
+   colunas dependia da largura da janela: com seis origens cadastradas a sexta
+   caia sozinha para uma segunda linha assim que a tela encolhia um pouco (foi
+   o print do dono em 02/10 - "acomode esses cards para caber tudo na mesma
+   linha"), deixando um canal orfao embaixo e um vazio enorme ao lado dele.
+
+   Aqui as colunas sao QUANTAS forem as origens (`--origens`, injetado pela
+   tela), e o minimo e 0 - sem o `minmax(0, ...)` o conteudo define um minimo
+   implicito de `auto` e a grade estoura a largura do cartao em vez de
+   encolher. No celular isso espremeria seis caixas em 360px, entao abaixo de
+   760px volta a grade que quebra em varias linhas. */
+.funil-origens {
+  display: grid;
+  grid-template-columns: repeat(var(--origens, 3), minmax(0, 1fr));
+  gap: 8px;
+}
+
+.funil-origens > * {
+  min-width: 0; /* deixa o filho encolher; sem isso o texto longo nao trunca */
+}
+
+@media (max-width: 760px) {
+  .funil-origens {
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  }
+}
