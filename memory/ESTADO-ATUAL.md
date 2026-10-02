@@ -65,6 +65,17 @@ largura cheia, com o texto no terco da esquerda e branco ate os botoes.
   vale como ALTURA e estica o botao ate o pe. No ranking a acao e um `div` com
   `justifyContent: center` + `marginTop: auto`.
 
+**Conferido contra os seis defeitos que so a grade cria**
+(`memory/cartao-estreito-revela-texto-que-vazava`, escrito pela outra sessao no
+mesmo dia): as quatro telas de `CrudPage` ja estavam cobertas por ela; Comissoes
+tinha DOIS, consertados em `9320dd0` — os tres `minmax` sem `min(Npx, 100%)` (a
+pagina inteira rolava de lado abaixo do minimo) e o nome do vendedor com base
+`auto` ao lado do `#N` (nome de 60 caracteres pedia a linha toda e deixava o
+`#1` orfao). Medido no DOM com nome de 70 caracteres e token de 60 sem espaco
+plantados: zero `scrollWidth > clientWidth`, nome parando nos 14px do padding,
+alturas iguais por faixa (171,34px ×3), e a 390px reais a grade cedeu para UMA
+coluna de 360px com `scrollWidth` 384 < 390 — nao rola de lado.
+
 Lint 0 erros, `conferir:tokens` sem orfa, `conferir:ui` 63/63, e `vite build`
 em pasta TEMPORARIA — a arvore tinha 26 arquivos alheios sem commit, e buildar
 `public/` publicaria codigo da outra sessao. **Bundle e deploy ficaram de
