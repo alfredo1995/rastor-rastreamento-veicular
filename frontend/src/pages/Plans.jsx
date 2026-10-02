@@ -88,6 +88,15 @@ export default function Plans() {
       subtitle={soLeitura ? 'Planos vigentes e o valor de cada um. Preço quem define é o administrador.' : undefined}
       pageIcon="PL" pageColor="teal" endpoint="/plans" columns={soLeitura ? colunasDeVenda : columns} formFields={formFields}
       statusFilters={STATUS_FILTERS_ATIVO_INATIVO} readOnly={soLeitura}
+      // Cartoes LADO A LADO, e nao uma faixa de 1.200px por plano: um plano tem
+      // nome e quatro chips curtos, entao a faixa cheia deixava dois tercos de
+      // branco a direita e empilhava a tabela de precos em rolagem. A grade
+      // mostra tres (ou quatro) planos por faixa, que e como se COMPARA preco —
+      // a pergunta desta tela e "qual vale mais", nunca "quanto custa um".
+      //
+      // Mais largo na visao do VENDEDOR: ali entra "O que inclui" em texto
+      // corrido, e num cartao de 320px cada plano virava sete linhas.
+      grade larguraDoCartao={soLeitura ? 380 : 320}
     />
   )
 }

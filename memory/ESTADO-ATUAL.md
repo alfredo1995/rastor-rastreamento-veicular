@@ -39,6 +39,32 @@ fora**: o codigo-fonte esta no historico, o bundle vai quando a arvore limpar
 (ou de carona no build da outra sessao — ver
 `memory/arvore-compartilhada-com-outra-sessao`).
 
+## O que mudou em 02/10 — Operacional em GRADE de cartoes (`eeb24dc`)
+
+Mesmo pedido, outras duas telas: "transforme em card as planilhas da tela de
+ordem de servico e ponto de instalacao". As duas ja eram cartao; faltava a
+GRADE.
+
+- **Pontos de Instalacao** so aderiu ao modo `grade` do `CrudPage` (320px).
+  Cidade e valor viraram chips (📍 / 💰) e o TELEFONE entrou na lista: existia
+  so no formulario, e e ele que diz para quem ligar antes de mandar o carro.
+- **Ordens de Servico** e tela propria. Cliente, instalador e data viraram
+  linhas RESERVADAS (`LinhaDeTexto`, "—" quando vazio): antes instalador e data
+  eram condicionais e a ordem sem instalador saia mais curta — numa grade isso
+  vira faixa escalonada. Cada linha corta com reticencias (nome de cliente
+  comprido vazava do cartao).
+- Os CHIPS continuam quebrando linha em vez de serem cortados: "Troca de
+  equipamento" + placa + valor nao cabem lado a lado em 330px, e esconder o
+  valor da OS para o cartao ficar bonito e esconder dinheiro. Com `height: 100%`
+  os cartoes da faixa ja se igualam pelo mais alto.
+- De novo o `.acoes-cartao` em eixo coluna: `flexBasis: 'auto'` desfaz o
+  `flex-basis: 100%`, senao ele vale como ALTURA e estica os botoes ate o pe.
+
+Lint limpo, `conferir:ui` 63/63, `vite build` em pasta temporaria passou. Push
+feito; **bundle e deploy ficaram de fora pelo mesmo motivo da secao acima** — a
+arvore seguia com o `CrudPage` e ~20 paginas da outra sessao sem commit, e
+Pontos de Instalacao depende justamente desse `CrudPage`.
+
 ## O que mudou em 02/10 — a empresa 66 ganhou VOLUME (`2be5126`)
 
 Pedido do dono: "popular as telas com muitas informacoes ficticias, criar

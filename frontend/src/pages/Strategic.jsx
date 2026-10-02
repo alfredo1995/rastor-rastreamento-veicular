@@ -109,6 +109,29 @@ const hexDaRetencao = (pct) => {
 }
 
 /**
+ * A grade das listas desta tela: cartões LADO A LADO, não uma faixa de largura
+ * cheia por linha.
+ *
+ * As tabelas desta tela já viraram cartões antes — mas ficaram UM por faixa, e
+ * uma faixa de 1.200px para um mês de MRR (um nome e cinco pílulas curtas) é a
+ * planilha de volta com outra moldura: dois terços de branco à direita e doze
+ * meses empilhados em telas de rolagem. Em grade cabem três por faixa, e os
+ * meses passam a ser COMPARÁVEIS de relance — que é a pergunta desta tela.
+ *
+ * `auto-fill` e não `auto-fit`: com um só mês no período (filtro de 3 meses numa
+ * empresa nova) o `auto-fit` esticaria aquele cartão para a largura inteira,
+ * exatamente a faixa que a grade existe para evitar.
+ */
+const GRADE = (min) => ({
+  display: 'grid',
+  gridTemplateColumns: `repeat(auto-fill, minmax(${min}px, 1fr))`,
+  gap: 12,
+  // `alignItems: stretch` (o padrão) + `height: 100%` no cartão: sem isso um mês
+  // sem churn fica mais curto que o vizinho e a faixa sai escalonada.
+  alignItems: 'stretch',
+})
+
+/**
  * Coortes em CARTÕES.
  *
  * Era tabela de seis colunas com 480px de largura mínima: no celular as
@@ -127,10 +150,12 @@ function Coortes({ cohorts }) {
     )
   }
   return (
-    <div>
+    // 260px: o cartão de coorte é o mais curto da tela (um mês e quatro
+    // pílulas de percentual), então aceita quatro por faixa num monitor.
+    <div style={GRADE(260)}>
       {cohorts.map((c) => (
         <div key={c.cohort} className="ios-card" style={{
-          padding: 14, paddingLeft: 16, marginBottom: 10,
+          padding: 14, paddingLeft: 16, height: '100%', boxSizing: 'border-box',
           borderLeft: `4px solid ${hexDaRetencao(c.m12 ?? c.m6 ?? c.m3 ?? c.m1)}`,
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
@@ -165,15 +190,20 @@ function MovimentacaoDoMrr({ series }) {
     )
   }
   // Do mês mais recente para o mais antigo: a pergunta é sobre AGORA.
+  // Em grade, "mais recente primeiro" lê da esquerda para a direita e de cima
+  // para baixo — a ordem natural de leitura, a mesma de antes.
   return (
-    <div>
+    // 320px: aqui são CINCO pílulas, e três delas levam valor em reais com os
+    // centavos. Abaixo disso o "fim R$ 12.345,67" quebrava a pílula em duas
+    // linhas e o cartão crescia uma linha por mês.
+    <div style={GRADE(320)}>
       {[...series].reverse().map((s) => {
         const saldo = Number(s.mrr_fim ?? 0) - Number(s.mrr_inicio ?? 0)
         const taxa = Number(s.churn_rate_pct ?? 0)
         const corDaTaxa = taxa < 1 ? '#34C759' : taxa < 3 ? '#FF9500' : '#FF3B30'
         return (
           <div key={s.mes} className="ios-card" style={{
-            padding: 14, paddingLeft: 16, marginBottom: 10,
+            padding: 14, paddingLeft: 16, height: '100%', boxSizing: 'border-box',
             borderLeft: `4px solid ${saldo >= 0 ? '#34C759' : '#FF3B30'}`,
           }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>

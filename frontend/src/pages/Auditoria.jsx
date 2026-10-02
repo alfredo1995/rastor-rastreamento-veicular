@@ -59,6 +59,31 @@ function agruparPorDia(lista) {
   return [...dias.entries()]
 }
 
+/**
+ * A grade dos cartões: lado a lado, não uma faixa de largura cheia por ação.
+ *
+ * A tabela de sete colunas já tinha virado cartão — mas UM por faixa, e numa
+ * trilha isso é pior que em qualquer outra tela: cada ação ocupa 1.200px de
+ * largura para umas 400 de texto, e um dia comum tem CINQUENTA ações. A página
+ * ficava com dez telas de rolagem e ninguém chegava ao pé do dia.
+ *
+ * Em grade cabem três por faixa, e o que se procura numa trilha — a linha
+ * vermelha no meio das verdes — aparece no campo de visão em vez de depender de
+ * rolar até ela.
+ *
+ * `auto-fill` e não `auto-fit`: um dia com UMA ação (o caso de quem filtra por
+ * pessoa) teria o cartão esticado para a largura inteira com o `auto-fit`, que é
+ * exatamente a faixa que esta grade existe para evitar.
+ */
+const GRADE = (min) => ({
+  display: 'grid',
+  gridTemplateColumns: `repeat(auto-fill, minmax(${min}px, 1fr))`,
+  gap: 10,
+  // `stretch` + `height: 100%` no cartão: uma ação sem resumo nem campos é duas
+  // linhas mais curta que a vizinha, e sem isso a faixa sai escalonada.
+  alignItems: 'stretch',
+})
+
 const CHIP = {
   blue:   { cor: 'var(--color-blue)',           fundo: 'rgba(0,122,255,0.10)' },
   purple: { cor: 'var(--color-purple)',         fundo: 'rgba(175,82,222,0.12)' },
@@ -264,9 +289,14 @@ export default function Auditoria() {
                     </div>
                   )}
 
+                  {/* Ações e motivos na MESMA grade, e não duas listas: eles são
+                      a história de um registro em ordem, e separá-los em dois
+                      blocos empilhados é o que a ficha já fazia. 250px dá duas
+                      colunas na largura do modal (620px) e uma no celular. */}
+                  <div style={GRADE(250)}>
                   {(ficha.acoes ?? []).map((a) => (
                     <div key={`a${a.id}`} className="ios-card" style={{
-                      padding: 12, paddingLeft: 14, marginBottom: 8,
+                      padding: 12, paddingLeft: 14, height: '100%', boxSizing: 'border-box',
                       borderLeft: `4px solid ${corDoStatus(a.status_http)}`,
                     }}>
                       <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 6 }}>{nomeDaAcao(a.acao)}</div>
@@ -284,7 +314,7 @@ export default function Auditoria() {
 
                   {(ficha.motivos ?? []).map((m) => (
                     <div key={`m${m.id}`} className="ios-card" style={{
-                      padding: 12, paddingLeft: 14, marginBottom: 8,
+                      padding: 12, paddingLeft: 14, height: '100%', boxSizing: 'border-box',
                       borderLeft: '4px solid var(--color-orange)',
                     }}>
                       <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 6 }}>
@@ -298,6 +328,7 @@ export default function Auditoria() {
                       )}
                     </div>
                   ))}
+                  </div>
                 </>
               )}
             </div>
@@ -391,11 +422,16 @@ export default function Auditoria() {
                 </span>
               </div>
 
+              {/* 340px: o cartão de ação leva o nome da ação, quatro ou cinco
+                  pílulas (hora, pessoa, perfil, registro, IP) e até duas linhas
+                  de texto. Abaixo disso o IP caía sozinho numa terceira linha de
+                  pílulas e o cartão crescia em todos os dias de uma vez. */}
+              <div style={GRADE(340)}>
               {doDia.map((l) => {
                 const negado = l.status_http >= 400
                 return (
                   <div key={l.id} className="ios-card" style={{
-                    padding: 14, paddingLeft: 16, marginBottom: 10,
+                    padding: 14, paddingLeft: 16, height: '100%', boxSizing: 'border-box',
                     borderLeft: `4px solid ${corDoStatus(l.status_http)}`,
                   }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
@@ -438,6 +474,7 @@ export default function Auditoria() {
                   </div>
                 )
               })}
+              </div>
             </div>
           ))}
 
