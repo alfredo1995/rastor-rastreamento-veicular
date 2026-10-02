@@ -11,7 +11,7 @@
  * lados. O rotulo e OPCIONAL (`children`): onde o icone e convencao basta ele,
  * e o texto fica no `title`/`aria-label`.
  */
-export default function AcaoBtn({ cor, icone, children, onClick, title, tamanhoDoIcone }) {
+export default function AcaoBtn({ cor, icone, children, onClick, title, tamanhoDoIcone, ajusteDoIcone }) {
   return (
     <button onClick={onClick} title={title} aria-label={title}
       style={{
@@ -40,8 +40,20 @@ export default function AcaoBtn({ cor, icone, children, onClick, title, tamanhoD
           do mesmo tamanho: cada glifo traz a propria folga dentro do quadrado.
           O 🚗 sai visivelmente menor que o 🗑️ a 16px, e so o que o olho ve
           conta. Use para igualar um emoji que destoa, nao para variar a
-          hierarquia dos botoes. */}
-      <span style={{ flexShrink: 0, fontSize: tamanhoDoIcone ?? (children ? 13 : 16), lineHeight: 1 }}>{icone}</span>
+          hierarquia dos botoes.
+
+          `ajusteDoIcone` e a consequencia do outro: `align-items: center`
+          centraliza a CAIXA da linha, nao a tinta do glifo. Crescer o corpo
+          cresce a caixa e empurra a linha de base para baixo — medido, a tinta
+          do 🚗 a 21px cai 4,8px mais baixo que a do 🗑️ a 16px, e e por isso
+          que ele parecia descentralizado no botao. Meca antes de escolher o
+          numero; nao chute. */}
+      <span style={{
+        flexShrink: 0, fontSize: tamanhoDoIcone ?? (children ? 13 : 16), lineHeight: 1,
+        // `translateY` e nao `margin`: desloca o desenho sem mexer no layout,
+        // entao a pilula continua com 32px e os quatro botoes seguem iguais.
+        transform: ajusteDoIcone ? `translateY(${ajusteDoIcone}px)` : undefined,
+      }}>{icone}</span>
       {/* Sem rotulo, so o icone — e o caso de Clientes (👁️ ✏️ 🗑️ 🚗 sao
           convencao, nao precisam de palavra). O que o botao faz continua dito
           no `title`/`aria-label`. Em Indicacoes o rotulo FICA: 🔗 🎯 💳 🚫 nao

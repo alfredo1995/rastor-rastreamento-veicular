@@ -984,7 +984,7 @@ export default function Clients() {
                           exigiria 26px e o deixaria 45% mais largo que os
                           vizinhos; 21px iguala a MASSA (25x15 contra 18x19),
                           que e o que o olho compara. */}
-                      <AcaoBtn cor="var(--color-green)" icone="🚗" tamanhoDoIcone={21}
+                      <AcaoBtn cor="var(--color-green)" icone="🚗" tamanhoDoIcone={21} ajusteDoIcone={-5}
                         title="Ver os veiculos do cliente" onClick={() => openVehicles(item)} />
                     </div>
                   </div>
