@@ -2505,7 +2505,13 @@ body.tem-atalho-rolagem .app-content {
 }
 .status-filter-card.active {
   border-color: var(--card-color);
-  background: color-mix(in srgb, var(--card-color) 9%, white);
+  /* `var(--color-surface)` e NAO `white` literal (02/10/2026).
+     No tema claro o token E #ffffff, entao nada muda. No ESCURO, a cor crua
+     pintava o cartao selecionado de quase branco ao lado dos irmaos em
+     #1c1c1e — e a contagem, que herda `--color-text-primary`, ficava BRANCO
+     SOBRE BRANCO: o numero que o filtro existe para mostrar sumia. Vale para
+     toda tela com filtro de status, nao so a que acusou. */
+  background: color-mix(in srgb, var(--card-color) 9%, var(--color-surface));
   box-shadow: 0 2px 8px color-mix(in srgb, var(--card-color) 18%, transparent);
 }
 .status-filter-card-label {

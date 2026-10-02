@@ -36,5 +36,9 @@ const formFields = [
 ]
 
 export default function InstallationPoints() {
-  return <CrudPage title="Pontos de Instalacao" pageIcon="PI" pageColor="teal" endpoint="/installation-points" columns={columns} formFields={formFields} statusFilters={STATUS_FILTERS_ATIVO_INATIVO} grade larguraDoCartao={320} />
+  // 🏪 e nao as letras "PI": o padrao do painel e icone POR TIPO de coisa, e
+  // sigla no lugar do icone ja sobreviveu a tres correcoes por viver fora de
+  // onde a vistoria olhava. O ponto de instalacao e a oficina onde o carro
+  // entra.
+  return <CrudPage title="Pontos de Instalacao" pageIcon="🏪" pageColor="teal" endpoint="/installation-points" columns={columns} formFields={formFields} statusFilters={STATUS_FILTERS_ATIVO_INATIVO} grade larguraDoCartao={320} />
 }

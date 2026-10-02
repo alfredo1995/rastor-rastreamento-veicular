@@ -217,6 +217,20 @@ export default function ServiceOrders() {
   // que foi o defeito que já impediu vincular veículo a cliente.
   useEffect(() => {
     void (async () => {
+      // O CATALOGO DE TIPOS DISPARA PRIMEIRO, e nao atras dos cinco cadastros.
+      //
+      // Ele alimenta o rotulo do chip de CADA cartao da lista, e enquanto nao
+      // chega `rotuloDeTipo` cai na reserva e escreve a CHAVE do banco —
+      // "suporte_tecnico", "troca_equipamento". Medido em 02/10/2026: a lista
+      // aparecia aos 983ms e o rotulo so se corrigia aos 2954ms, porque este
+      // pedido esperava o `Promise.all` abaixo terminar. Eram ~2s de chave
+      // crua na tela, nao um piscar.
+      //
+      // `.catch` aqui, e nao no `await` la embaixo: a promessa comeca agora, e
+      // sem tratador uma falha dela viraria "unhandled rejection" antes de
+      // alguem esperar por ela.
+      const pedidoDeTipos = api.get('/service-orders/tipos').catch(() => null)
+
       // O tecnico nao tem formulario, e essas cinco listas sao fechadas a ele.
       if (!ehTecnico) {
         try {
@@ -236,11 +250,11 @@ export default function ServiceOrders() {
       }
 
       // Separado do resto de propósito: uma falha aqui não pode derrubar os
-      // seletores de cliente e veículo, que é o que trava a tela.
-      try {
-        const { data } = await api.get('/service-orders/tipos')
-        if (Array.isArray(data?.data) && data.data.length) setTipos(data.data)
-      } catch { /* segue com a reserva */ }
+      // seletores de cliente e veículo, que é o que trava a tela — por isso o
+      // `.catch` lá em cima devolve `null` em vez de estourar, e a tela segue
+      // com a reserva.
+      const { data } = (await pedidoDeTipos) ?? {}
+      if (Array.isArray(data?.data) && data.data.length) setTipos(data.data)
     })()
   }, [avisar, ehTecnico])
 
