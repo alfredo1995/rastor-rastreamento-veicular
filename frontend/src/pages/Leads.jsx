@@ -457,7 +457,12 @@ export default function Leads() {
           <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-text-secondary)', textTransform: 'uppercase', marginBottom: 12 }}>
             🎯 Conversão por Origem (últimos 3 meses)
           </div>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+          {/* GRADE, e nao linha: as caixas dividem a largura e chegam ate a
+              borda direita do painel (pedido do dono em 02/10 - "estica os
+              botoes pra ficarem distribuido na pagina sem ter esse espaco em
+              branco"). Em linha, cada caixa tinha a largura do proprio texto e
+              sobrava meia tela de branco a direita do ultimo canal. */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 8 }}>
             {funnel.por_origem.map((o) => {
               // Cada canal com a cor e o icone dele (mesmo dos chips do card),
               // com borda e fundo tenue na propria cor — no lugar da pilula
@@ -467,7 +472,8 @@ export default function Leads() {
                 <div key={o.origem} style={{
                   padding: '8px 14px', borderRadius: 10, background: `${og.cor}12`,
                   borderLeft: `3px solid ${og.cor}`,
-                  display: 'flex', alignItems: 'center', gap: 8,
+                  display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  gap: 8, flexWrap: 'wrap',
                 }}>
                   <span>{og.icone}</span>
                   <span style={{ fontWeight: 600, textTransform: 'capitalize', color: og.cor }}>{o.origem.replace(/_/g, ' ')}</span>

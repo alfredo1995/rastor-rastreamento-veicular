@@ -306,7 +306,11 @@ export default function Referrals() {
               últimos {fmtNum(stats.meses ?? 3)} meses · clique para copiar o link
             </span>
           </div>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+          {/* GRADE: os indicadores dividem a largura e vao ate a borda direita
+              (pedido do dono em 02/10 - "sem ter esse espaco em branco"). Em
+              linha, cada botao tinha a largura do nome e sobrava meia tela de
+              branco a direita do ultimo. */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 8 }}>
             {stats.top_indicadores.map((t, i) => (
               <button key={t.client_id} onClick={() => copyLink(t.client_id)}
                 title={`Copiar o link de indicação de ${t.nome ?? 'cliente'}`}
@@ -314,7 +318,7 @@ export default function Referrals() {
                   padding: '8px 14px 8px 8px', borderRadius: 12,
                   background: 'var(--color-surface-secondary, #f5f5f7)',
                   border: '1px solid var(--color-separator)', cursor: 'pointer',
-                  gap: 9, fontSize: 13, maxWidth: '100%',
+                  gap: 9, fontSize: 13, maxWidth: '100%', width: '100%',
                 }}>
                 <span style={{
                   width: 30, height: 30, borderRadius: 999, flexShrink: 0,
@@ -324,12 +328,12 @@ export default function Referrals() {
                   fontSize: 12, fontWeight: 700,
                 }}>{i === 0 ? '🥇' : iniciais(t.nome)}</span>
                 <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', minWidth: 0 }}>
-                  <span style={{ fontWeight: 600, maxWidth: 240, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.nome ?? '—'}</span>
+                  <span style={{ fontWeight: 600, maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.nome ?? '—'}</span>
                   <span style={{ color: 'var(--color-text-secondary)', fontSize: 11 }}>
                     {fmtNum(t.qtd)} indicaç{Number(t.qtd) === 1 ? 'ão' : 'ões'} · {fmtNum(t.convertidas)} convertida{Number(t.convertidas) === 1 ? '' : 's'}
                   </span>
                 </span>
-                <span style={{ color: 'var(--color-blue)', fontSize: 15 }}>🔗</span>
+                <span style={{ color: 'var(--color-blue)', fontSize: 15, marginLeft: 'auto' }}>🔗</span>
               </button>
             ))}
           </div>
@@ -363,37 +367,41 @@ export default function Referrals() {
           </button>
         </div>
       ) : (
-        // Cada indicacao num CARTAO: borda na cor do status, indicador +
-        // badge no topo, indicado/codigo/recompensa, e as acoes a direita no
-        // MEIO da altura (botao do painel e centralizado).
+        // CARTOES LADO A LADO, e nao faixas de ponta a ponta (pedido do dono em
+        // 02/10: "assim ta ruim... transforma em card, e os botoes tem que ficar
+        // centralizado ao texto das informacoes do card"). Numa faixa de 1.200px
+        // o conteudo ocupava o terco da esquerda e o botao centralizado caia no
+        // meio do branco, longe do texto que ele serve. Num cartao de ~340px o
+        // centro do cartao E o centro do texto.
         <div>
           <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.5, margin: '4px 0 10px', paddingLeft: 2 }}>
             🤝 {filtro === 'todas' ? 'Indicações' : FILTROS.find(f => f.key === filtro)?.label} ({fmtNum(visiveis.length)})
           </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 12, alignItems: 'start' }}>
           {visiveis.map((it) => {
             const cor = STATUS_COLOR[it.status] ?? '#5AC8FA'
             return (
               <div key={it.id} className="ios-card" style={{
-                padding: 14, paddingLeft: 16, marginBottom: 10,
+                padding: 14, paddingLeft: 16,
                 borderLeft: `4px solid ${cor}`,
-                display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap',
+                display: 'flex', flexDirection: 'column', gap: 8, height: '100%',
               }}>
-                <span style={{
-                  width: 42, height: 42, borderRadius: 999, flexShrink: 0,
-                  display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                  background: `${cor}1F`, color: cor, fontSize: 13, fontWeight: 700,
-                }}>{iniciais(it.indicador_nome)}</span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <span style={{
+                    width: 38, height: 38, borderRadius: 999, flexShrink: 0,
+                    display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                    background: `${cor}1F`, color: cor, fontSize: 12.5, fontWeight: 700,
+                  }}>{iniciais(it.indicador_nome)}</span>
+                  <span
+                    style={{ fontWeight: 700, fontSize: 14.5, cursor: 'pointer', lineHeight: 1.25 }}
+                    title="Clique para copiar"
+                    onClick={() => copyToClipboard(it.indicador_nome, setToast)}
+                  >{it.indicador_nome ?? '—'}</span>
+                  <span style={{ marginLeft: 'auto' }}><Pill status={it.status} /></span>
+                </div>
 
-                <div style={{ flex: 1, minWidth: 200 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 5 }}>
-                    <span
-                      style={{ fontWeight: 700, fontSize: 15, cursor: 'pointer' }}
-                      title="Clique para copiar"
-                      onClick={() => copyToClipboard(it.indicador_nome, setToast)}
-                    >{it.indicador_nome ?? '—'}</span>
-                    <Pill status={it.status} />
-                  </div>
-                  <div style={{ fontSize: 13, marginBottom: 6 }}>
+                <div>
+                  <div style={{ fontSize: 13, marginBottom: 7 }}>
                     <span style={{ color: 'var(--color-text-tertiary)' }}>indicou </span>
                     <span style={{ color: 'var(--color-text-secondary)', fontWeight: 600 }}>{it.indicado_nome ?? '—'}</span>
                   </div>
@@ -421,7 +429,10 @@ export default function Referrals() {
                   </div>
                 </div>
 
-                <div className="acoes-cartao" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', flexShrink: 0 }}>
+                {/* `marginTop: auto` cola as acoes no PE do cartao: numa grade
+                    os cartoes tem alturas diferentes (um tem recompensa, outro
+                    nao) e os botoes ficariam em linhas desencontradas. */}
+                <div className="acoes-cartao" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 'auto', paddingTop: 2 }}>
                   {it.indicador_client_id ? (
                     <AcaoBtn cor="var(--color-blue)" icone="🔗"
                       title={`Copiar o link de indicação de ${it.indicador_nome ?? 'cliente'}`}
@@ -451,6 +462,7 @@ export default function Referrals() {
               </div>
             )
           })}
+          </div>
         </div>
       )}
 
