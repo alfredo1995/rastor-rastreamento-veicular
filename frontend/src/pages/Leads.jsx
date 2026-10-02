@@ -12,6 +12,7 @@ import { useState, useEffect, useCallback } from 'react'
 import api from '../services/api'
 import { useAuth } from '../contexts/AuthContext'
 import PageHeader from '../components/PageHeader'
+import TableScroller from '../components/TableScroller'
 import { caixaDoPainel } from '../utils/formatting'
 import T from '../components/Term'
 
@@ -398,12 +399,25 @@ export default function Leads() {
           </div>
         </div>
       ) : (
-        <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}>
-          <div style={{ display: 'flex', gap: 12, paddingBottom: 12, minWidth: 'max-content' }}>
+        // As colunas da direita so eram alcancaveis pela barra de rolagem no PE do
+        // quadro, e o quadro e mais alto que a tela: era preciso rolar a pagina
+        // inteira ate o fim para achar a barra e so entao voltar. As setas do
+        // TableScroller ficam no TOPO, onde o quadro comeca.
+        <TableScroller titulo="Use as setas para ver os demais estagios">
+          {/* `gap: 12` e as colunas em `1 1 0` repetem a MESMA divisao do grid de
+              KPIs logo acima (seis caixas, `1fr` cada). Enquanto as colunas
+              tinham largura propria (260-280px fixos), a borda de cada estagio
+              caia no meio da caixa de cima e o quadro ainda transbordava a
+              tela — duas reguas diferentes para as mesmas seis colunas. */}
+          <div style={{ display: 'flex', gap: 12, paddingBottom: 12 }}>
             {ESTAGIOS.map((e) => {
               const stage = meta.stageCounts?.[e.key] || { qtd: 0, total: 0 }
               return (
-                <div key={e.key} style={{ minWidth: 260, maxWidth: 280, flex: '0 0 auto' }}>
+                // `1 1 0` (e nao `0 0 auto`): as seis colunas dividem a largura em
+                // partes iguais, como os KPIs. O `minWidth` so entra em tela
+                // estreita — ai o quadro transborda e as setas do TableScroller
+                // aparecem; no desktop ele cabe inteiro e elas nem surgem.
+                <div key={e.key} style={{ flex: '1 1 0', minWidth: 190 }}>
                   <div style={{
                     ...card, padding: '10px 14px', marginBottom: 8,
                     borderLeft: `4px solid ${e.color}`,
@@ -434,7 +448,7 @@ export default function Leads() {
               )
             })}
           </div>
-        </div>
+        </TableScroller>
       )}
 
       {/* Origens performance */}
