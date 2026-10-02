@@ -119,12 +119,15 @@ export default function DeviceModels() {
       // para uns 400 de texto: uma planilha de uma coluna, com centenas de
       // linhas.
       //
-      // 330px e o TETO, e nao a largura ideal — a ALIMENTACAO ("Pilha CR2477
-      // (900-1000 mAh)") e as pilulas de caracteristica pediriam mais:
-      // `minmax(330px, 1fr)` NAO encolhe abaixo do minimo, e num celular de
-      // 360 CSS px sobram 336 dentro do `.app-content`, entao 360 poria
-      // rolagem lateral na pagina inteira. Campo que nao cabe quebra para a
-      // linha de baixo.
+      // 330px e a largura dos cartoes do RESTO do painel (Clientes,
+      // Cobrancas), e nao um numero escolhido aqui. Nao subir dela sem
+      // medir: num celular de 360 CSS px sobram 336 dentro do
+      // `.app-content`, entao de 340 para cima o cartao ja e mais largo que
+      // o util — e so nao rola a pagina de lado porque a grade do CrudPage
+      // trava o minimo da trilha com `min(..., 100%)`.
+      // A ALIMENTACAO ("Pilha CR2477 (900-1000 mAh)") e as pilulas de
+      // caracteristica sao o que mais pediria largura; quando nao cabem,
+      // quebram para a linha de baixo.
       grade
       larguraDoCartao={330}
       columns={columns}

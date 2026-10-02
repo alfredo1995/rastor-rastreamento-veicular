@@ -36,11 +36,14 @@ export default function Operadoras() {
       // fornecedor, tecnologias e site cabem num cartao, e em faixa sobrava
       // meia tela de branco entre o texto e os botoes.
       //
-      // 330px e o TETO: `minmax(330px, 1fr)` NAO encolhe abaixo do minimo, e
-      // num celular de 360 CSS px sobram 336 dentro do `.app-content` — com
-      // 360 a pagina inteira ganharia rolagem lateral. As PILULAS de tecnologia
-      // (2G, 3G, 4G, LTE-M, NB-IoT) quebram em duas linhas quando sao muitas, e
-      // ai o cartao cresce para baixo — e o que a largura permite.
+      // 330px e a largura dos cartoes do RESTO do painel (Clientes,
+      // Cobrancas), e nao um numero escolhido aqui. Nao subir dela sem
+      // medir: num celular de 360 CSS px sobram 336 dentro do
+      // `.app-content`, entao de 340 para cima o cartao ja e mais largo que
+      // o util — e so nao rola a pagina de lado porque a grade do CrudPage
+      // trava o minimo da trilha com `min(..., 100%)`.
+      // As PILULAS de tecnologia (2G, 3G, 4G, LTE-M, NB-IoT) quebram para a
+      // linha de baixo quando sao muitas, e o cartao cresce para baixo.
       grade
       larguraDoCartao={330}
       columns={columns}

@@ -25,9 +25,12 @@ export default function Tecnologias() {
       // texto: uma planilha de uma coluna, crescendo so para baixo. O mesmo
       // desenho de Clientes, Indicacoes e do Funil.
       //
-      // 330px e o TETO: `minmax(330px, 1fr)` NAO encolhe abaixo do minimo, e
-      // num celular de 360 CSS px sobram 336 dentro do `.app-content` — com
-      // 360 a pagina inteira ganharia rolagem lateral.
+      // 330px e a largura dos cartoes do RESTO do painel (Clientes,
+      // Cobrancas), e nao um numero escolhido aqui. Nao subir dela sem
+      // medir: num celular de 360 CSS px sobram 336 dentro do
+      // `.app-content`, entao de 340 para cima o cartao ja e mais largo que
+      // o util — e so nao rola a pagina de lado porque a grade do CrudPage
+      // trava o minimo da trilha com `min(..., 100%)`.
       grade
       larguraDoCartao={330}
       columns={columns}

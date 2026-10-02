@@ -28,12 +28,14 @@ export default function Fornecedores() {
       // CNPJ, contato, telefone e e-mail ocupavam o terco da esquerda de uma
       // faixa de 1.200px e o resto ficava branco ate os botoes.
       //
-      // 330px e o TETO, embora aqui haja o E-MAIL — que e o campo mais largo e
-      // o que mais gostaria de um cartao maior: `minmax(330px, 1fr)` NAO
-      // encolhe abaixo do minimo, e num celular de 360 CSS px sobram 336
-      // dentro do `.app-content`, entao 360 poria rolagem lateral na pagina
-      // inteira. O e-mail longo quebra para a linha de baixo, que custa altura
-      // e nao custa leitura.
+      // 330px e a largura dos cartoes do RESTO do painel (Clientes,
+      // Cobrancas), e nao um numero escolhido aqui. Nao subir dela sem
+      // medir: num celular de 360 CSS px sobram 336 dentro do
+      // `.app-content`, entao de 340 para cima o cartao ja e mais largo que
+      // o util — e so nao rola a pagina de lado porque a grade do CrudPage
+      // trava o minimo da trilha com `min(..., 100%)`.
+      // O E-MAIL e o campo que mais gostaria de um cartao maior; quando nao
+      // cabe, quebra para a linha de baixo — custa altura, nao leitura.
       grade
       larguraDoCartao={330}
       columns={columns}
