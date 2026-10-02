@@ -13,14 +13,25 @@ import ConversaDoChamado from '../components/ConversaDoChamado'
 import api from '../services/api'
 import { STATUS_FILTERS_TICKETS } from '../utils/statusFilters'
 
+/**
+ * A ORDEM aqui e o desenho do cartao: a PRIMEIRA coluna vira o titulo.
+ *
+ * Ela comecava pelo `id` — e num cartao isso punha "12" em negrito no topo e o
+ * ASSUNTO do chamado perdido no meio dos pares "rotulo: valor". O numero do
+ * chamado serve para citar o caso ("sobre o 12"), nao para reconhecer qual e:
+ * quem olha a lista procura "rastreador sem transmitir". Entao o assunto subiu
+ * para o titulo e o numero virou chip.
+ */
 const columns = [
+  { key: 'assunto', label: 'Assunto' },
   // `protocolo` nao existe na tabela: a coluna vinha sempre vazia. O numero do
   // chamado e o id.
-  { key: 'id', label: 'Nº' },
-  { key: 'client_nome', label: 'Cliente' },
+  { key: 'id', label: 'Nº', chip: 'gray', chipIcone: '🎫' },
+  // Cliente como CHIP, e nao "Cliente: ...": e de quem e o chamado, a segunda
+  // pergunta depois do assunto.
+  { key: 'client_nome', label: 'Cliente', chip: 'blue', chipIcone: '👤' },
+  { key: 'prioridade', label: 'Prioridade', chip: 'orange', chipIcone: '🚩' },
   { key: 'user_nome', label: 'Responsável' },
-  { key: 'assunto', label: 'Assunto' },
-  { key: 'prioridade', label: 'Prioridade', chip: 'blue', chipIcone: '🚩' },
   { key: 'status', label: 'Status' },
   { key: 'created_at', label: 'Aberto em', instante: true },
 ]
@@ -111,6 +122,11 @@ export default function SupportTickets() {
       emptyIcon="🎫"
       pageColor="purple"
       endpoint="/support-tickets"
+      // GRADE de cartoes, nao uma faixa por chamado: um chamado tem assunto,
+      // cliente, responsavel e data — cabe num cartao de 360px, e numa faixa de
+      // 1.200 sobrava meia tela de branco entre o texto e os tres botoes.
+      grade
+      larguraDoCartao={360}
       columns={columns}
       formFields={formFields}
       statusFilters={STATUS_FILTERS_TICKETS}

@@ -34,6 +34,11 @@
  * onde isso saiu?"), chips com ícone, e a data em "há 3 h" — porque numa tela
  * ordenada do mais recente para o mais antigo o que se quer saber é se o aviso
  * é de agora ou da semana passada, não o minuto exato.
+ *
+ * ─── Em GRADE, desde 02/10/2026 ───────────────────────────────────────
+ * Os cartões eram faixas de largura cheia, uma por aviso: o conteúdo ocupava o
+ * terço da esquerda de 1.200px e vinte avisos viravam vinte telas de rolagem.
+ * Agora vão lado a lado, como Clientes, Indicações e o Funil.
  */
 
 import { useState, useEffect, useMemo } from 'react'
@@ -253,7 +258,12 @@ export default function Notifications() {
           </div>
         </div>
       ) : (
-        <div>
+        /* GRADE de cartões, e não uma faixa de largura cheia por aviso. Um
+           aviso tem assunto, uma linha de mensagem e quatro chips — numa faixa
+           de 1.200px isso ocupava o terço da esquerda, e vinte avisos viravam
+           vinte telas de rolagem. Em grade cabem três por faixa, e a lista
+           encolhe à terça parte: o mesmo desenho de Clientes e Indicações. */
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(330px, 1fr))', gap: 12 }}>
           {visiveis.map(n => {
             const canal = doCanal(n)
             const nova = naoLida(n)
@@ -265,9 +275,15 @@ export default function Notifications() {
                  "não lida" e transparente para o resto: o canal, que é a
                  pergunta seguinte ("por onde saiu?"), não tinha cor nenhuma. */
               <div key={n.id} className="ios-card" style={{
-                padding: 14, paddingLeft: 16, marginBottom: 10,
+                padding: 14, paddingLeft: 16,
                 borderLeft: `${nova ? 5 : 4}px solid ${nova ? canal.cor : 'var(--color-text-tertiary)'}`,
                 background: nova ? `${canal.cor}0D` : undefined,
+                // `height: 100%` numa célula da grade: os cartões da mesma
+                // faixa terminam na mesma linha, senão o aviso sem mensagem
+                // fica mais curto e a faixa sai escalonada. A coluna de flex é
+                // o que permite ao botão descer para o pé (`marginTop: auto`).
+                height: '100%', boxSizing: 'border-box',
+                display: 'flex', flexDirection: 'column',
               }}>
                 <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
                   <div style={{
@@ -307,11 +323,19 @@ export default function Notifications() {
                   </div>
                 </div>
 
-                {/* `acoes-cartao` centraliza no celular. Antes o botão ficava
-                    no outro extremo de um `space-between` sem quebra: o texto
-                    do aviso era espremido contra ele numa tela de 360px. */}
+                {/* `acoes-cartao` centraliza em qualquer largura. Antes o botão
+                    ficava no outro extremo de um `space-between` sem quebra: o
+                    texto do aviso era espremido contra ele numa tela de 360px.
+
+                    `flexBasis: auto` desfaz AQUI o `flex-basis: 100%` da
+                    classe: num cartão em COLUNA aquele 100% vale como ALTURA, e
+                    o botão esticava até o pé do cartão mais alto da faixa.
+                    `marginTop: auto` é o que empurra a linha para baixo. */}
                 {nova && (
-                  <div className="acoes-cartao" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
+                  <div className="acoes-cartao" style={{
+                    display: 'flex', gap: 6, flexWrap: 'wrap',
+                    marginTop: 'auto', paddingTop: 10, flexBasis: 'auto', alignItems: 'center',
+                  }}>
                     <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={() => markAsRead(n.id)}>
                       ✅ Marcar lida
                     </button>

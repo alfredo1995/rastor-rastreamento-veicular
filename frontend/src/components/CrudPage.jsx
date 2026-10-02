@@ -95,7 +95,18 @@ function aplicarCaixa(texto, caixa) {
  * quem pediu. Dizer "permanentemente, nao pode ser desfeita" ali seria assustar
  * com uma coisa e fazer outra.
  */
-export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoint, columns, formFields, readOnly: readOnlyDaTela, statusFilters, extraFilters, facetFilters, facetsEndpoint, headerActions, avisoDeExclusao, rowActions, emptyIcon = '📭' }) {
+/**
+ * `grade`: os cartoes LADO A LADO, em vez de uma faixa de largura cheia por
+ * registro. Opcional e por tela, porque e decisao de desenho e nao de dado:
+ * numa faixa de 1.200px o conteudo de um chamado ocupa o terco da esquerda e
+ * sobra meia tela de branco; num cartao de ~340px cabem tres por faixa e a
+ * lista encolhe a terca parte — o mesmo desenho que Clientes, Indicacoes e o
+ * Funil ja usam. As ~20 telas que nao passam a prop continuam como estao.
+ *
+ * `larguraDoCartao` e o minimo de cada coluna da grade: quem tem muito texto
+ * por registro (assunto de chamado) pede mais largura que quem tem pouco.
+ */
+export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoint, columns, formFields, readOnly: readOnlyDaTela, statusFilters, extraFilters, facetFilters, facetsEndpoint, headerActions, avisoDeExclusao, rowActions, emptyIcon = '📭', grade = false, larguraDoCartao = 340 }) {
   const crud = useCrud(endpoint)
   // "Somente visualização" (permissão por usuário, 26/09/2026): quem só VÊ
   // esta tela não recebe os botões de criar, editar e excluir. A API recusa
@@ -869,8 +880,10 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
         // Lista de CARTÕES no lugar da tabela genérica. Vale para as ~21 telas
         // que usam CrudPage: a primeira coluna vira o TÍTULO, a coluna `status`
         // vira bolinha+badge, e as demais viram pares "rótulo: valor" (campo
-        // vazio some). Sem rolagem lateral; reflui no celular. Coluna única por
-        // causa da janela virtual; `data-linha` no invólucro com o vão embaixo.
+        // vazio some). Sem rolagem lateral; reflui no celular. `data-linha` no
+        // invólucro com o vão embaixo. Em coluna única por padrão; com `grade`
+        // os cartões vão lado a lado, e a janela virtual sabe contar quantos
+        // dividem a faixa (`porLinha`) desde 02/10/2026.
         (() => {
           const colTitulo = columns[0]
           const colStatus = columns.find(c => c.key === 'status')
@@ -889,55 +902,117 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
           return (
             <div ref={refCorpo}>
               {janela.alturaAcima > 0 && <div aria-hidden="true" style={{ height: janela.alturaAcima }} />}
+              {/* Os espacadores da janela virtual ficam FORA da grade: dentro,
+                  cada um viraria uma celula e abriria um buraco no meio dos
+                  cartoes (mesmo cuidado de Clientes). Quem carrega os
+                  `[data-linha]` e a grade, e a janela conta quantos dividem a
+                  faixa — ver `itensPorLinha` em useJanelaVirtual. */}
+              <div style={grade ? { display: 'grid', gridTemplateColumns: `repeat(auto-fill, minmax(${larguraDoCartao}px, 1fr))`, gap: 12 } : undefined}>
               {crud.items.slice(janela.inicio, janela.fim).map((item, i) => {
                 const tituloCopia = getCellText(item, colTitulo)
                 return (
-                  <div key={janela.chaveDoSlot(janela.inicio + i)} data-linha style={{ paddingBottom: 10 }}>
+                  <div key={janela.chaveDoSlot(janela.inicio + i)} data-linha style={{ paddingBottom: grade ? 0 : 10, height: grade ? '100%' : undefined }}>
                     {/* Borda esquerda na cor do status quando há coluna de
                         status; sem ela, borda neutra só para dar a moldura. */}
                     {/* `alignItems: center`: as acoes ficam no MEIO da altura do
                         cartao (02/10/2026). Alinhadas ao topo elas pendiam para
                         o canto, e num cartao de quatro linhas — o caso comum em
-                        Clientes — os botoes ficavam longe do que descrevem. */}
-                    <div className="ios-card" style={{ padding: 14, paddingLeft: colStatus ? 16 : 14, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', borderLeft: colStatus ? `4px solid ${corDeStatus(item.status)}` : undefined }}>
-                      <div style={{ flex: 1, minWidth: 200 }}>
+                        Clientes — os botoes ficavam longe do que descrevem.
+                        Na GRADE o eixo vira COLUNA: o conteudo em cima, as
+                        acoes no pe com `marginTop: auto`, e `height: 100%` para
+                        que os cartoes da mesma faixa terminem na mesma linha
+                        (sem isso um chamado sem responsavel fica mais curto e a
+                        faixa sai escalonada). */}
+                    <div className="ios-card" style={{
+                      padding: 14, paddingLeft: colStatus ? 16 : 14,
+                      display: 'flex',
+                      flexDirection: grade ? 'column' : 'row',
+                      alignItems: grade ? 'stretch' : 'center',
+                      gap: grade ? 8 : 12,
+                      flexWrap: grade ? 'nowrap' : 'wrap',
+                      height: grade ? '100%' : undefined, boxSizing: 'border-box',
+                      // `overflow: hidden` na grade e a ULTIMA barreira: um
+                      // chip de razao social com 65 caracteres ou um assunto
+                      // com IMEI colado passam do cartao de 360px, e numa faixa
+                      // de 1.200px isso nunca aparecia. O corte abaixo (chip e
+                      // titulo) evita o vazamento; isto evita o estrago quando
+                      // alguma coluna nova escapar dos dois.
+                      overflow: grade ? 'hidden' : undefined,
+                      borderLeft: colStatus ? `4px solid ${corDeStatus(item.status)}` : undefined,
+                    }}>
+                      {/* `minWidth: 0` na grade (e nao 200): o cartao tem ~340px
+                          e um minimo de 200 num filho de flex nao deixa o texto
+                          encolher — assunto comprido vazava do cartao. */}
+                      <div style={{ flex: 1, minWidth: grade ? 0 : 200 }}>
                         {/* Título (1ª coluna). O badge de status aparece AQUI no
                             desktop (`badge-no-titulo`); no celular ele some daqui
                             e reaparece na linha dos chips abaixo — no celular a
                             linha do título é estreita e o badge quebrava sozinho,
-                            parecendo solto. */}
+                            parecendo solto.
+                            Na GRADE vale o mesmo, em QUALQUER largura: quem
+                            ficou estreito é o cartão, não a janela, e a regra de
+                            CSS só sabe medir a janela. Com um assunto de duas
+                            linhas num cartão de 360px, o badge descia sozinho
+                            para uma terceira — exatamente o que a troca do
+                            celular foi criada para evitar. */}
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: (colStatus || colsSecundarias.length) ? 6 : 0 }}>
                           <span
-                            style={{ fontWeight: 600, fontSize: 15, cursor: tituloCopia ? 'pointer' : 'default' }}
+                            style={{
+                              fontWeight: 600, fontSize: 15, cursor: tituloCopia ? 'pointer' : 'default',
+                              // Assunto com IMEI, ICCID ou URL colada não tem
+                              // onde quebrar e estourava a largura do cartão.
+                              ...(grade ? { minWidth: 0, overflowWrap: 'anywhere' } : null),
+                            }}
                             title={tituloCopia ? 'Clique para copiar' : undefined}
                             onClick={tituloCopia ? () => copyToClipboard(tituloCopia, setToastMsg) : undefined}
                           >{renderCellValue(item, colTitulo)}</span>
-                          {colStatus && <span className="badge-no-titulo">{getStatusBadge(item.status)}</span>}
+                          {colStatus && !grade && <span className="badge-no-titulo">{getStatusBadge(item.status)}</span>}
                         </div>
                         {/* Linha de atributos: no celular começa com o badge de
                             status (`badge-nos-atributos`, escondido no desktop),
-                            depois os CHIPS coloridos por tipo de informação. */}
+                            depois os CHIPS coloridos por tipo de informação. Na
+                            grade o badge vem SEM a classe: ele mora aqui em toda
+                            largura, e a classe o esconderia no desktop. */}
                         {(() => {
                           const chips = colsSecundarias.filter(col => col.chip && temValor(item, col))
                           if (!colStatus && !chips.length) return null
                           return (
                             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', marginBottom: 6 }}>
-                              {colStatus && <span className="badge-nos-atributos">{getStatusBadge(item.status)}</span>}
+                              {colStatus && <span className={grade ? undefined : 'badge-nos-atributos'}>{getStatusBadge(item.status)}</span>}
                               {chips.map(col => {
                                 const c = CHIP_CORES[col.chip] || CHIP_CORES.blue
                                 const copia = getCellText(item, col)
                                 return (
                                   <span key={col.key}
-                                    title={copia ? 'Clique para copiar' : undefined}
+                                    // O valor INTEIRO no `title`: cortado com
+                                    // reticencias, "Clique para copiar" sozinho
+                                    // nao diria o que se esta copiando.
+                                    title={copia ? `${copia} · clique para copiar` : undefined}
                                     onClick={copia ? () => copyToClipboard(copia, setToastMsg) : undefined}
                                     style={{
                                       display: 'inline-flex', alignItems: 'center', gap: 5,
                                       padding: '3px 10px', borderRadius: 999, fontSize: 12, fontWeight: 600,
                                       color: c.cor, background: c.fundo, whiteSpace: 'nowrap',
                                       cursor: copia ? 'pointer' : 'default',
+                                      // O chip nunca passa da largura do cartao.
+                                      // Com `nowrap` e sem teto, uma razao
+                                      // social de 65 caracteres ("DISTRIBUIDORA
+                                      // DE PECAS E ACESSORIOS VALE DO RIO VERDE
+                                      // LTDA") desenhava uma pilula mais larga
+                                      // que o cartao e o texto saia por fora
+                                      // dela e da borda. Em faixa de 1.200px
+                                      // isso nunca aparecia.
+                                      maxWidth: '100%', overflow: 'hidden',
                                     }}>
-                                    {col.chipIcone && <span>{col.chipIcone}</span>}
-                                    {renderCellValue(item, col)}
+                                    {col.chipIcone && <span style={{ flexShrink: 0 }}>{col.chipIcone}</span>}
+                                    {/* O corte vai no VALOR, e nao no chip: as
+                                        reticencias precisam de um elemento com
+                                        `min-width: 0` — num contêiner de flex
+                                        elas nao aparecem. O valor inteiro fica
+                                        no `title` e a um clique de ser copiado. */}
+                                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>
+                                      {renderCellValue(item, col)}
+                                    </span>
                                   </span>
                                 )
                               })}
@@ -967,7 +1042,18 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
                         // linha ocupar a largura toda e CENTRALIZA (mesmo padrão
                         // de Clientes/Veículos). Só no mobile — no desktop
                         // seguem inline, à direita do cartão.
-                        <div className="acoes-cartao" style={{ display: 'flex', gap: 5, flexShrink: 0 }}>
+                        //
+                        // Na GRADE, `flexBasis: auto` desfaz AQUI o
+                        // `flex-basis: 100%` da classe: o eixo principal do
+                        // cartao e a coluna, entao `flex-basis` passa a valer
+                        // como ALTURA e a linha de botoes esticava ate o pe,
+                        // crescendo os botoes junto (o defeito que Indicacoes
+                        // levou em 02/10/2026). `marginTop: auto` e o que cola
+                        // as acoes no pe.
+                        <div className="acoes-cartao" style={{
+                          display: 'flex', gap: 5, flexShrink: 0,
+                          ...(grade ? { marginTop: 'auto', flexBasis: 'auto', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', paddingTop: 2 } : null),
+                        }}>
                           {!readOnly && (
                             <button className="crud-action-btn" onClick={() => openEdit(item)} title="Editar" style={actionBtnStyle('var(--color-orange)', 15)}>✏️</button>
                           )}
@@ -994,6 +1080,7 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
                   </div>
                 )
               })}
+              </div>
               {janela.alturaAbaixo > 0 && <div aria-hidden="true" style={{ height: janela.alturaAbaixo }} />}
             </div>
           )

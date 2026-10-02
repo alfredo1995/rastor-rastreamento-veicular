@@ -321,7 +321,16 @@ export default function Nps() {
               </div>
             </div>
           ) : (
-            <div style={{ marginBottom: 18 }}>
+            /* GRADE de cartões: a resposta de uma pesquisa é um nome, uma nota,
+               às vezes um comentário de uma linha e três chips. Em faixa de
+               largura cheia isso ocupava o terço da esquerda e cem pesquisas
+               viravam uma rolagem sem fim; lado a lado cabem três por faixa, e
+               o que se quer dali — varrer as notas procurando um detrator —
+               passa a caber na tela. Mesmo desenho de Clientes e Indicações. */
+            <div style={{
+              marginBottom: 18, display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))', gap: 12,
+            }}>
               {items.map((it) => {
                 const f = faixaDaNota(it.nota)
                 const respondeu = it.nota != null
@@ -332,11 +341,31 @@ export default function Nps() {
                      peso, e a segunda é a que explica por que a primeira não
                      veio. */
                   <div key={it.id} className="ios-card" style={{
-                    padding: 14, paddingLeft: 16, marginBottom: 10,
+                    padding: 14, paddingLeft: 16,
                     borderLeft: `4px solid ${f.cor}`,
+                    // Altura igual para a faixa toda: resposta COM comentário
+                    // faz um cartão alto e resposta sem comentário um baixo, e
+                    // numa grade isso sai escalonado. A coluna de flex é o que
+                    // deixa a linha de chips descer para o pé (`marginTop:auto`),
+                    // alinhada com a dos vizinhos.
+                    height: '100%', boxSizing: 'border-box',
+                    display: 'flex', flexDirection: 'column',
                   }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
-                      <span style={{ fontWeight: 700, fontSize: 15 }}>{it.client_nome ?? 'Cliente não identificado'}</span>
+                      <span style={{
+                        // `flex: 1 1 0` e não o `auto` implícito: num
+                        // contêiner com `flexWrap`, quem decide a quebra é o
+                        // tamanho HIPOTÉTICO do item, medido ANTES do encolher.
+                        // Com base `auto`, um nome de 60 caracteres pede a
+                        // largura inteira, vai sozinho para a sua linha e
+                        // empurra o selo da nota para a de baixo. Com base 0 ele
+                        // encolhe e corta com reticências, e o selo — que é a
+                        // informação que se varre com o olho — fica na linha do
+                        // nome em todos os cartões da faixa.
+                        flex: '1 1 0', minWidth: 0,
+                        fontWeight: 700, fontSize: 15,
+                        overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+                      }} title={it.client_nome ?? undefined}>{it.client_nome ?? 'Cliente não identificado'}</span>
                       <SeloDaNota n={it.nota} />
                     </div>
 
@@ -349,7 +378,11 @@ export default function Nps() {
                       }}>“{it.comentario}”</div>
                     )}
 
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                    {/* Os chips são o RODAPÉ do cartão: `marginTop: auto` os
+                        cola no pé, para que a mesma informação ("respondeu",
+                        "link não saiu") fique na mesma altura em todos os
+                        cartões da faixa. */}
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 'auto' }}>
                       {/* O numero ja vem com o prefixo (`OS-000001`), e a
                           tela escrevia "OS" de novo na frente: "OS OS-000001". */}
                       {it.numero_os && (
