@@ -7,6 +7,39 @@
 
 Atualizado em: 02/10/2026
 
+## O que mudou em 02/10 — Suporte, Notificacoes e NPS em GRADE (`ca3d19a`)
+
+Pedido do dono: "transforme em cards as planilhas das telas suporte,
+notificacoes e nps". As tres ja eram cartao; faltava a GRADE.
+
+- **O `CrudPage` ganhou o modo `grade`** (`grade` + `larguraDoCartao`), opt-in
+  por tela: o cartao vira eixo COLUNA, conteudo em cima e acoes no pe
+  centralizadas. E a prop que as sete telas de `8ddf704`/`eeb24dc` (financeiro e
+  operacional) e as cinco de `6edf87d` (equipe) ja estavam passando — ela
+  entrou no historico aqui, depois de quem a consome.
+- **Suporte** usa o modo `grade` a 360px, e o cartao trocou de titulo: era o
+  `Nº` em negrito com o ASSUNTO perdido nos pares "rotulo: valor". Assunto virou
+  titulo, numero virou chip (🎫) e cliente virou chip (👤).
+- **Notificacoes** e **NPS** tem grade propria na pagina (330 e 340px), com
+  `height: 100%` para a faixa nao sair escalonada e `marginTop: auto` prendendo
+  acoes/chips no pe.
+- **Quatro defeitos que so a grade cria** sairam na revisao do proprio diff:
+  chip sem teto de largura vazando da pilula, titulo sem `overflow-wrap`
+  estourando com IMEI, badge de status descendo sozinho porque a media query
+  mede a JANELA e nao o CARTAO, e o selo da nota do NPS empurrado para outra
+  linha pelo tamanho HIPOTETICO do nome (`flex: 1 1 0` conserta). Ver
+  `memory/cartao-estreito-revela-texto-que-vazava` nas notas da sessao.
+
+Lint sem erro novo, `vite build` em pasta TEMPORARIA, `conferir:ui` 63/63, e as
+tres telas desenhadas numa previa local com stub de API (sem erro de console).
+**Bundle e deploy ficaram de fora**: havia ~10 arquivos alheios sem commit na
+arvore, e buildar `public/` publicaria codigo da outra sessao. Producao segue
+no bundle `index-DKk9YxU1.js`, anterior a estas tres telas.
+
+**Pendente conhecido:** as tres grades usam `minmax(Npx, 1fr)` cru. Abaixo de
+N o rastro nao encolhe e a PAGINA rola de lado no celular — o conserto e
+`minmax(min(Npx, 100%), 1fr)`, o mesmo que as telas do financeiro levaram.
+
 ## O que mudou em 02/10 — Equipe e Comissoes em GRADE de cartoes (`6edf87d`)
 
 Pedido do dono: "transforme em cards as planilhas das telas vendedores,
