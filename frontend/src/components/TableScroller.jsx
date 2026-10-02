@@ -17,8 +17,14 @@ import Chevron from './Chevron'
  * As duas setas aparecem sempre que a tabela transborda, e a que nao tem para
  * onde ir fica desabilitada em vez de sumir — botao que aparece e desaparece
  * embaixo do cursor faz errar o clique.
+ *
+ * `rolaSempre` e para quem usa este componente SEM ser tabela — hoje o quadro
+ * do Funil de Vendas. No celular a tabela vira cartao e a rolagem lateral e
+ * desligada de proposito; um quadro de colunas nao vira cartao, e sem esta
+ * marca ele ficava cortado ao meio e sem seta nenhuma para alcancar o resto.
+ * Ver `.rola-sempre` em cupertino.css.
  */
-export default function TableScroller({ children, titulo }) {
+export default function TableScroller({ children, titulo, rolaSempre = false }) {
   const ref = useRef(null)
   const [pode, setPode] = useState({ esquerda: false, direita: false, transborda: false })
 
@@ -61,7 +67,7 @@ export default function TableScroller({ children, titulo }) {
   }
 
   return (
-    <div className="ios-table-scroller">
+    <div className={rolaSempre ? 'ios-table-scroller rola-sempre' : 'ios-table-scroller'}>
       {pode.transborda && (
         <div className="ios-table-barra">
           <span className="ios-table-barra-titulo">{titulo || 'Use as setas para ver as demais colunas'}</span>

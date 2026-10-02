@@ -4,6 +4,7 @@ import useJanelaVirtual from '../hooks/useJanelaVirtual'
 import useCrud from '../hooks/useCrud'
 import api from '../services/api'
 import PageHeader from '../components/PageHeader'
+import AcaoBtn from '../components/AcaoBtn'
 import StatusFilterCards from '../components/StatusFilterCards'
 import FacetFilters from '../components/FacetFilters'
 import {
@@ -12,7 +13,6 @@ import {
   formatPhone,
   copyToClipboard,
   MOTIVO_OPTIONS,
-  actionBtnStyle,
 } from '../utils/formatting'
 import { getStatusBadge, Toast } from '../utils/ui'
 import { buscarEnderecoPorCep, digitosDoCep, mascaraDeCep } from '../utils/cep'
@@ -946,14 +946,24 @@ export default function Clients() {
                     </div>
                   </div>
 
-                  {/* Ações à direita, com as mesmas cores/atalhos da tabela.
-                      A classe centraliza os botões quando eles caem em linha
-                      própria no celular (mesmo padrão de Veículos). */}
-                  <div className="acoes-cartao" style={{ display: 'flex', gap: 5, flexShrink: 0 }}>
-                    <button className="crud-action-btn" onClick={() => openView(item)} title="Ver" style={actionBtnStyle('var(--color-blue)', 15)}>👁️</button>
-                    <button className="crud-action-btn" onClick={() => openEdit(item)} title="Editar" style={actionBtnStyle('var(--color-orange)', 15)}>✏️</button>
-                    <button className="crud-action-btn" onClick={() => openAction('delete', item)} title="Excluir" style={actionBtnStyle('var(--color-red)', 15)}>🗑️</button>
-                    <button className="crud-action-btn" onClick={() => openVehicles(item)} title="Ver Veículos" style={actionBtnStyle('var(--color-green)', 15)}>🚗</button>
+                  {/* Acoes em PILULA (icone + rotulo), nao mais o quadrado de
+                      so um emoji — decisao do dono em 02/10/2026 comparando as
+                      duas telas no celular: "botao assim fininho desse tamanho
+                      e melhor do que esse quadrinho". Quatro quadrados de
+                      44x44 no toque viravam um bloco apertado no meio do
+                      cartao. Aqui o rotulo NAO entra (pedido do dono na mesma
+                      conversa): 👁️ ✏️ 🗑️ 🚗 sao convencao, e o que cada um faz
+                      esta no `title`. Mesmo componente de Indicacoes, que
+                      mantem o rotulo porque 🔗 🎯 💳 🚫 nao se adivinham. */}
+                  <div className="acoes-cartao" style={{ display: 'flex', gap: 6, flexWrap: 'nowrap', alignItems: 'center' }}>
+                    <AcaoBtn cor="var(--color-blue)" icone="👁️" title="Ver a ficha do cliente"
+                      onClick={() => openView(item)} />
+                    <AcaoBtn cor="var(--color-orange)" icone="✏️" title="Editar o cadastro"
+                      onClick={() => openEdit(item)} />
+                    <AcaoBtn cor="var(--color-red)" icone="🗑️" title="Excluir o cliente"
+                      onClick={() => openAction('delete', item)} />
+                    <AcaoBtn cor="var(--color-green)" icone="🚗" title="Ver os veiculos do cliente"
+                      onClick={() => openVehicles(item)} />
                   </div>
                 </div>
               </div>

@@ -699,6 +699,44 @@ button {
 }
 .ios-table-wrapper::-webkit-scrollbar { display: none; }
 
+/* QUADRO QUE NAO E TABELA (o Funil de Vendas).
+ *
+ * O TableScroller foi feito para tabela larga, e no celular a tabela deixa de
+ * ser tabela: a media query de 1366px+toque mais abaixo troca linha por cartao,
+ * desliga a rolagem lateral (`overflow-x: visible`) e esconde a barra de setas,
+ * porque num cartao nao ha coluna para o lado.
+ *
+ * O quadro do Funil usa o mesmo componente e NAO vira cartao — continua seis
+ * colunas que se percorre de lado. Com aquelas regras valendo, o resultado no
+ * telefone era o pior dos dois mundos: a terceira coluna aparecia cortada ao
+ * meio e nao havia rolagem nem seta para alcanca-la (relatado em 02/10/2026).
+ *
+ * Estas regras tem especificidade maior (duas classes contra uma), entao vencem
+ * dentro da media query sem depender da ordem do arquivo.
+ *
+ * O `scroll-snap` resolve o CORTE em si: o fim de cada arrasto cai no comeco de
+ * uma coluna, nunca no meio dela. O alinhamento de cada coluna e declarado no
+ * JSX (`scrollSnapAlign`), junto do resto do layout do quadro. */
+.rola-sempre .ios-table-wrapper {
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+}
+.rola-sempre .ios-table-barra { display: flex; }
+
+/* No TELEFONE a coluna passa a ter a largura da tela, menos uma espiada da
+ * seguinte. Com o piso de 176px cabiam duas colunas e meia num aparelho de
+ * 360px: o nome do lead quebrava em duas linhas e ainda terminava em
+ * reticencias, o chip do veiculo idem, e a terceira coluna entrava cortada ao
+ * meio. Uma coluna por vez e legivel, e a faixa da seguinte e o que diz que ha
+ * mais para o lado — com o `scroll-snap` acima, o arrasto sempre para no
+ * comeco de uma delas.
+ *
+ * So no telefone (<=640px). Em tablet a regra de `pointer: coarse` nao entra
+ * aqui de proposito: la cabem tres ou quatro colunas inteiras. */
+@media (max-width: 640px) {
+  .rola-sempre .coluna-do-funil { min-width: 82vw; }
+}
+
 /* Botao redondo de navegacao — o MESMO para as setas laterais da tabela e para
  * os atalhos de topo/fim da pagina.
  *

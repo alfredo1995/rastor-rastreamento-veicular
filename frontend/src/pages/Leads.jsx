@@ -449,7 +449,7 @@ export default function Leads() {
         // quadro, e o quadro e mais alto que a tela: era preciso rolar a pagina
         // inteira ate o fim para achar a barra e so entao voltar. As setas do
         // TableScroller ficam no TOPO, onde o quadro comeca.
-        <TableScroller titulo="Use as setas para ver os demais estagios">
+        <TableScroller titulo="Use as setas para ver os demais estagios" rolaSempre>
           {/* `gap: 12` e as colunas em `1 1 0` repetem a MESMA divisao do grid de
               KPIs logo acima (seis caixas, `1fr` cada). Enquanto as colunas
               tinham largura propria (260-280px fixos), a borda de cada estagio
@@ -463,7 +463,7 @@ export default function Leads() {
                 // partes iguais, como os KPIs. O `minWidth` so entra em tela
                 // estreita — ai o quadro transborda e as setas do TableScroller
                 // aparecem; no desktop ele cabe inteiro e elas nem surgem.
-                <div key={e.key} style={{ flex: '1 1 0', minWidth: LARGURA_MINIMA_DA_COLUNA }}>
+                <div key={e.key} className="coluna-do-funil" style={{ flex: '1 1 0', minWidth: LARGURA_MINIMA_DA_COLUNA, scrollSnapAlign: 'start' }}>
                   <div style={{
                     ...card, padding: '10px 14px', marginBottom: 8,
                     borderLeft: `4px solid ${e.color}`,

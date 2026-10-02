@@ -1,0 +1,44 @@
+/**
+ * Botao de acao do CARTAO: pilula fina com icone + rotulo, um quarto da linha.
+ *
+ * Nasceu em Indicacoes e virou componente em 02/10/2026, quando o dono comparou
+ * as duas telas no celular e decidiu: "botao assim fininho desse tamanho e
+ * melhor do que esse quadrinho". O "quadrinho" e o botao de 30x30 (44x44 no
+ * toque) com so um emoji dentro — ele obriga a adivinhar o que faz, e no
+ * telefone quatro deles viram um bloco de icones sem palavra nenhuma.
+ *
+ * A pilula ocupa a largura que ja existe, em vez de deixar vao branco dos dois
+ * lados. O rotulo e OPCIONAL (`children`): onde o icone e convencao basta ele,
+ * e o texto fica no `title`/`aria-label`.
+ */
+export default function AcaoBtn({ cor, icone, children, onClick, title }) {
+  return (
+    <button onClick={onClick} title={title} aria-label={title}
+      style={{
+        background: cor, color: '#fff', border: 'none', borderRadius: 9,
+        // 11,5px com 6px de folga lateral: medido na tela, e o maior corpo em
+        // que "Qualificar" cabe INTEIRO num botao de um quarto de cartao. Com
+        // 12px faltavam 2px e o rotulo saia "Qualifi...".
+        padding: '7px 6px', fontSize: 11.5, fontWeight: 600, cursor: 'pointer',
+        gap: 3, minHeight: 32, height: 32, minWidth: 0,
+        display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+        // Um QUARTO da linha, menos os tres vaos de 6px. Com quatro acoes eles
+        // preenchem a linha exata; com uma acao so, o botao tem o mesmo tamanho
+        // dos quatro do cartao vizinho e fica centralizado.
+        flex: '0 1 calc((100% - 18px) / 4)',
+        // O teto e para o cartao de LARGURA CHEIA (Clientes): um quarto de
+        // 1.250px dava um botao de 300px para a palavra "Ver". Nos cartoes em
+        // grade (Indicacoes) o quarto ja da uns 90px e o teto nao encosta.
+        maxWidth: 140,
+      }}>
+      <span style={{ flexShrink: 0 }}>{icone}</span>
+      {/* Sem rotulo, so o icone — e o caso de Clientes (👁️ ✏️ 🗑️ 🚗 sao
+          convencao, nao precisam de palavra). O que o botao faz continua dito
+          no `title`/`aria-label`. Em Indicacoes o rotulo FICA: 🔗 🎯 💳 🚫 nao
+          se adivinham. */}
+      {children ? (
+        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{children}</span>
+      ) : null}
+    </button>
+  )
+}

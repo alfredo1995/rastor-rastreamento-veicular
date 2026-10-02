@@ -18,6 +18,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import api from '../services/api'
 import PageHeader from '../components/PageHeader'
+import AcaoBtn from '../components/AcaoBtn'
 import StatusFilterCards from '../components/StatusFilterCards'
 import { copyToClipboard, removeAccents } from '../utils/formatting'
 
@@ -110,27 +111,6 @@ function Pill({ status }) {
  * virava uma barra azul larga, e dois cartoes lado a lado mostravam o mesmo
  * botao com tamanhos diferentes.
  */
-function AcaoBtn({ cor, icone, children, onClick, title }) {
-  return (
-    <button onClick={onClick} title={title}
-      style={{
-        background: cor, color: '#fff', border: 'none', borderRadius: 9,
-        // 11,5px com 6px de folga lateral: medido na tela, e o maior corpo em
-        // que "Qualificar" cabe INTEIRO num botao de um quarto de cartao. Com
-        // 12px faltavam 2px e o rotulo saia "Qualifi...".
-        padding: '7px 6px', fontSize: 11.5, fontWeight: 600, cursor: 'pointer',
-        gap: 3, minHeight: 32, height: 32, minWidth: 0,
-        // Um QUARTO da linha, menos os tres vaos de 6px. Com quatro acoes eles
-        // preenchem a linha exata; com uma acao so, o botao tem o mesmo tamanho
-        // dos quatro do cartao vizinho e fica centralizado.
-        flex: '0 1 calc((100% - 18px) / 4)',
-      }}>
-      <span style={{ flexShrink: 0 }}>{icone}</span>
-      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{children}</span>
-    </button>
-  )
-}
-
 /** Iniciais do nome, para o avatar do cartao (mesmo desenho de Clientes). */
 function iniciais(nome) {
   const partes = String(nome ?? '').trim().split(/\s+/).filter(Boolean)
