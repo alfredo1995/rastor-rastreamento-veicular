@@ -9,6 +9,7 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "conferir:tokens": "node scripts/conferir-tokens-css.mjs --autoteste",
+    "conferir:badges": "node scripts/conferir-badges-de-status.mjs --autoteste",
     "conferir:jobs": "node scripts/conferir-jobs-na-tela.mjs --autoteste",
     "medir:glossario": "node scripts/medir-glossario.mjs",
     "conferir:tutoriais": "node scripts/conferir-tutoriais.mjs",

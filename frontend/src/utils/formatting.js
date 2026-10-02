@@ -118,26 +118,95 @@ export function actionBtnStyle(color, fontSize = 12) {
   }
 }
 
-// Mapa de cores de badge de status (usado por getStatusBadge em ui.jsx)
+/**
+ * A cor do badge de CADA status (usado por `getStatusBadge` em ui.jsx).
+ *
+ * ─── O defeito que isto corrige, medido em 02/10/2026 ─────────────────
+ *
+ * Pedido do dono em cima de um print de Chamados: "trocar a cor de acordo com
+ * cada status". ABERTO, AGUARDANDO, RESOLVIDO e FECHADO saiam os quatro
+ * CINZAS — nao porque alguem escolheu cinza, mas porque nenhum deles estava
+ * neste mapa e `getStatusBadge` cai em `ios-badge-gray` quando nao acha a
+ * chave. O fallback e silencioso: a tela desenha, o build passa, e a coluna
+ * que existe para diferenciar nao diferencia nada.
+ *
+ * Contados no banco de producao no mesmo dia, QUINZE estados em uso caiam
+ * nesse cinza — os cinco de chamado, `em_andamento` e `agendada` das ordens,
+ * `em_uso` dos chips, `novo`/`convertido`/`descartado` dos leads, `assinado`
+ * dos contratos, `confirmado` do pagamento e `enviado`/`lido`/`erro` das
+ * notificacoes. 528 chips "em uso" entre eles.
+ *
+ * ─── De onde sai cada cor ─────────────────────────────────────────────
+ *
+ * Dos CARTOES DE FILTRO da propria tela (`utils/statusFilters.js`): o topo de
+ * Chamados ja mostrava "Abertos" em ciano e "Resolvidos" em verde enquanto os
+ * badges embaixo eram cinza. A cor certa ja estava escolhida — faltava o badge
+ * usar a mesma. Por isso `aberta`, `estoque` e `instalado` TROCARAM de cor
+ * aqui: estavam azul, cinza e azul contra o ciano, o indigo e o verde que a
+ * mesma tela ja usava no filtro.
+ *
+ * `conferir:badges` (CI) reprova status oferecido num filtro e ausente daqui,
+ * e classe `ios-badge-*` que o CSS nao define — foi assim que `ios-badge-cyan`
+ * viveu sem existir desde que este mapa nasceu.
+ */
 export const STATUS_BADGE_MAP = {
+  // Cadastro
   ativo: 'ios-badge-green',
   inativo: 'ios-badge-gray',
+  suspenso: 'ios-badge-orange',
+  inadimplente: 'ios-badge-red',
+  excluido: 'ios-badge-gray',
+
+  // Dinheiro
   pendente: 'ios-badge-orange',
   pago: 'ios-badge-green',
+  atrasado: 'ios-badge-red',
+  confirmado: 'ios-badge-green',
   cancelado: 'ios-badge-red',
-  inadimplente: 'ios-badge-red',
-  suspenso: 'ios-badge-orange',
-  aberta: 'ios-badge-blue',
+
+  // Ordem de servico
+  aberta: 'ios-badge-cyan',
+  agendada: 'ios-badge-indigo',
+  em_andamento: 'ios-badge-orange',
+  aguardando_peca: 'ios-badge-yellow',
   concluida: 'ios-badge-green',
   cancelada: 'ios-badge-red',
+
+  // Chamado de suporte — a ordem e a da vida do chamado
+  aberto: 'ios-badge-cyan',
+  aguardando: 'ios-badge-yellow',
+  resolvido: 'ios-badge-green',
+  // Cinza de PROPOSITO, e nao por falta de cor: fechado e o estado em que o
+  // chamado sai da fila. Quem varre a tela procura o que ainda pede trabalho.
+  fechado: 'ios-badge-gray',
+
+  // Rastreador e chip
+  estoque: 'ios-badge-indigo',
+  instalado: 'ios-badge-green',
+  manutencao: 'ios-badge-orange',
+  disponivel: 'ios-badge-green',
+  em_uso: 'ios-badge-cyan',
+  defeito: 'ios-badge-orange',
+  removido: 'ios-badge-gray',
   livre: 'ios-badge-green',
   vinculado: 'ios-badge-blue',
-  estoque: 'ios-badge-gray',
   bancada: 'ios-badge-orange',
   com_tecnico: 'ios-badge-purple',
   enviado_instalacao: 'ios-badge-cyan',
-  instalado: 'ios-badge-blue',
-  disponivel: 'ios-badge-green',
+
+  // Lead
+  novo: 'ios-badge-blue',
+  convertido: 'ios-badge-green',
+  descartado: 'ios-badge-gray',
+
+  // Contrato
+  assinado: 'ios-badge-green',
+
+  // Mensagem: pendente (laranja) -> enviado -> lido, e `erro` em vermelho.
+  // `lido` e o fim feliz, entao fica com o verde; `enviado` e meio do caminho.
+  enviado: 'ios-badge-blue',
+  lido: 'ios-badge-green',
+  erro: 'ios-badge-red',
 }
 
 /**

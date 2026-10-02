@@ -223,6 +223,11 @@ jobs:
       # sempre a cor do tema CLARO. Em 01/10/2026 eram 14 delas em 30 arquivos,
       # e os indicadores saiam BRANCOS no tema escuro.
       - run: npm run conferir:tokens
+      # Status que nao esta no STATUS_BADGE_MAP sai CINZA junto com todos os
+      # outros, e classe `ios-badge-*` sem CSS vira texto solto sem pilula. Os
+      # dois sao mudos. Em 02/10/2026 eram 15 estados em uso no cinza — os
+      # cinco de Chamados identicos entre si, que foi como o dono percebeu.
+      - run: npm run conferir:badges
       # Job novo no agendador sem explicacao na tela de Automacoes aparece com
       # o nome tecnico cru (`sync-eventos`, `ipca`) e sem dizer o que faz. Nada
       # quebra: a tela cai no fallback e segue funcionando. Em 01/10/2026 eram

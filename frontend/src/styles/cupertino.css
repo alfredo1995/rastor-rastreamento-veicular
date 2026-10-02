@@ -580,6 +580,17 @@ button {
 .ios-badge-red { background: rgba(255,59,48,0.12); color: var(--color-red); }
 .ios-badge-orange { background: rgba(255,149,0,0.12); color: var(--color-orange); }
 .ios-badge-purple { background: rgba(175,82,222,0.12); color: var(--color-purple); }
+/* `cyan` era citada em `STATUS_BADGE_MAP` desde que o mapa existe e NUNCA foi
+   definida aqui: o badge caia na `.ios-badge` crua, sem fundo nem cor — texto
+   solto, do tamanho de um badge, sem a pilula. Classe que nao existe nao quebra
+   o build nem avisa, do mesmo jeito que token de cor inventado (ver
+   `scripts/conferir-tokens-css.mjs`). Agora ha guarda: `conferir:badges`. */
+.ios-badge-cyan { background: rgba(90,200,250,0.14); color: var(--color-teal); }
+.ios-badge-indigo { background: rgba(88,86,214,0.12); color: var(--color-indigo); }
+/* Amarelo e cor de PREENCHER: como letra, #ffcc00 tem 1,7:1 sobre fundo claro.
+   A pilula fica amarela e a letra sai de `--color-yellow-texto` (ambar no claro,
+   amarelo vivo no escuro) — mesmo arranjo do chip de prioridade "alta". */
+.ios-badge-yellow { background: rgba(255,204,0,0.18); color: var(--color-yellow-texto); }
 .ios-badge-gray { background: var(--color-surface-tertiary); color: var(--color-text-secondary); }
 
 /* ============================================
