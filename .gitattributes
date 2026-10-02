@@ -59,3 +59,20 @@ backend-node/COMMIT         text eol=lf export-subst
 # guarda passaria a ser verdadeira por construcao — ela nunca mais acusaria
 # nada, e foi ela que pegou este caso.
 *.mjs   text eol=lf
+
+# QUINTA vez, e a primeira num ARTEFATO DE BUILD.
+#
+# Em 02/10/2026 o bundle `public/assets/index-*.js` chegou na VPS com 400
+# quebras de linha convertidas: 1.377.757 bytes no repositorio, 1.378.157
+# servidos por producao. Nada truncou e o painel funcionou — JavaScript nao se
+# importa com `\r` fora de string —, mas o arquivo que o navegador baixa
+# deixou de ser o arquivo que o `vite build` gerou e que foi conferido. Num
+# bundle de 1,4 MB ninguem compara sha256 a mao; o que se compara e o NOME, e
+# o nome e igual nos dois.
+#
+# `-text` (e nao `text eol=lf`) porque isto nao e codigo-fonte: e saida de
+# compilacao. Nao deve ser convertida em nenhuma direcao, nem mesclada, nem
+# diferenciada linha a linha. `public/index.html` fica FORA de proposito: ele
+# e lido a olho e por `grep` para saber qual bundle esta no ar, e marca-lo
+# como binario tiraria justamente esse diff.
+public/assets/**            -text
