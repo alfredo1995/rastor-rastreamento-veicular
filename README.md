@@ -1,7 +1,3 @@
-<img width="1880" height="1168" alt="2026-10-01_video-do-sistema-completo_painel-rastor-com-br" src="https://github.com/user-attachments/assets/ab82335b-c595-45c9-862a-26488cdc8d3e" />
-
-
-
 
 # RASTOR
 
