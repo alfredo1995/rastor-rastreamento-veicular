@@ -59,12 +59,23 @@ function corDeStatus(status) {
  * o dono aprovou "cores para as respectivas informacoes". Uma coluna vira chip
  * declarando `chip: '<cor>'` na sua config; sem isso, continua sendo
  * "rotulo: valor" em texto, e as outras ~19 telas nao mudam.
+ *
+ * `chip` tambem aceita uma FUNCAO `(item) => '<cor>'`, para quando a cor diz
+ * algo sobre o VALOR e nao sobre o tipo do campo: a prioridade do chamado e
+ * vermelha quando urgente e verde quando baixa (pedido do dono em 02/10/2026).
+ * Chip de cor fixa para um campo que tem escala e informacao jogada fora — a
+ * tela de Chamados mostrava "urgente" e "baixa" com exatamente a mesma cor.
  */
 const CHIP_CORES = {
   blue: { cor: 'var(--color-blue)', fundo: 'rgba(0,122,255,0.10)' },
   purple: { cor: 'var(--color-purple)', fundo: 'rgba(175,82,222,0.12)' },
   green: { cor: 'var(--color-green)', fundo: 'rgba(52,199,89,0.14)' },
   orange: { cor: 'var(--color-orange)', fundo: 'rgba(255,149,0,0.14)' },
+  red: { cor: 'var(--color-red)', fundo: 'rgba(255,59,48,0.12)' },
+  // O amarelo do sistema (#ffcc00) e ILEGIVEL como texto sobre fundo claro —
+  // por isso a cor da letra sai de `--color-yellow-texto`, que e ambar no tema
+  // claro e amarelo vivo no escuro. O fundo e o amarelo de sempre nos dois.
+  yellow: { cor: 'var(--color-yellow-texto)', fundo: 'rgba(255,204,0,0.18)' },
   gray: { cor: 'var(--color-text-secondary)', fundo: 'var(--color-surface-tertiary)' },
 }
 
@@ -984,7 +995,13 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
                             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', marginBottom: 6 }}>
                               {colStatus && <span className={grade ? undefined : 'badge-nos-atributos'}>{getStatusBadge(item.status)}</span>}
                               {chips.map(col => {
-                                const c = CHIP_CORES[col.chip] || CHIP_CORES.blue
+                                // `chip` e `chipIcone` podem ser funcao do ITEM
+                                // (ver CHIP_CORES): e assim que a prioridade do
+                                // chamado pinta a bandeira de vermelho, amarelo
+                                // ou verde em vez de uma cor so para todos.
+                                const corDoChip = typeof col.chip === 'function' ? col.chip(item) : col.chip
+                                const c = CHIP_CORES[corDoChip] || CHIP_CORES.blue
+                                const icone = typeof col.chipIcone === 'function' ? col.chipIcone(item) : col.chipIcone
                                 const copia = getCellText(item, col)
                                 return (
                                   <span key={col.key}
@@ -1008,7 +1025,7 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
                                       // isso nunca aparecia.
                                       maxWidth: '100%', overflow: 'hidden',
                                     }}>
-                                    {col.chipIcone && <span style={{ flexShrink: 0 }}>{col.chipIcone}</span>}
+                                    {icone && <span style={{ flexShrink: 0, display: 'inline-flex', alignItems: 'center' }}>{icone}</span>}
                                     {/* O corte vai no VALOR, e nao no chip: as
                                         reticencias precisam de um elemento com
                                         `min-width: 0` — num contêiner de flex

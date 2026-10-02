@@ -41,6 +41,12 @@
   --color-red: #ff3b30;
   --color-orange: #ff9500;
   --color-yellow: #ffcc00;
+  /* O amarelo do sistema e para PREENCHER, nao para escrever: #ffcc00 sobre
+     fundo claro tem contraste de 1,7:1 e some. Toda vez que o amarelo for a
+     cor da LETRA (o chip de prioridade "alta", por exemplo), use este ambar —
+     mesma familia, legivel. No tema escuro ele volta a ser amarelo vivo, onde
+     o problema de contraste e o contrario. */
+  --color-yellow-texto: #9a7b00;
   --color-purple: #af52de;
   --color-teal: #5ac8fa;
   --color-pink: #ff2d55;
@@ -128,6 +134,11 @@
     --color-text-secondary: #8e8e93;
     --color-text-tertiary: #636366;
     --color-text-placeholder: #48484a;
+    /* No escuro o ambar do tema claro fica ilegivel pelo outro lado: aqui o
+       amarelo de escrever e o amarelo vivo. Definido NOS DOIS lugares de
+       proposito — token que so existe num deles pinta a tela errada e o build
+       nao reclama (ver memory/var-css-inexistente-pinta-o-tema-claro). */
+    --color-yellow-texto: #ffd60a;
     --sidebar-bg: rgba(28, 28, 30, 0.72);
     --sidebar-active: rgba(0, 122, 255, 0.2);
     --topbar-bg: rgba(28, 28, 30, 0.72);
