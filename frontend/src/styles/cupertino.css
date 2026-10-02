@@ -807,8 +807,12 @@ button {
  * azul preenchida, e a de rolagem um circulo claro de contorno com a seta
  * fininha — pareciam controles de sistemas distintos na mesma tela. */
 .ios-nav-seta {
-  width: 28px;
-  height: 28px;
+  /* Era 28px fixo. Passou ao tamanho do painel em 02/10/2026 — ela fica EM
+   * CIMA da tabela, a centimetros dos botoes de acao da linha, e dois tamanhos
+   * de redondo na mesma faixa de tela se enxergam. Continua redonda: o raio de
+   * 50% e o que diz "isto rola", e nao tamanho. */
+  width: var(--btn-altura);
+  height: var(--btn-altura);
   border-radius: 50%;
   border: none;
   background: var(--color-blue);
@@ -1460,10 +1464,12 @@ input[type="month"] {
   display: inline-flex !important;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: var(--btn-altura);
+  height: var(--btn-altura);
   padding: 0 !important;
-  font-size: 18px;
+  /* 16px, o mesmo do icone sem rotulo no resto do painel: sem palavra ao lado
+   * e o icone quem precisa ser lido. Eram 18px num quadrado de 36. */
+  font-size: 16px;
   color: var(--color-text-secondary);
   cursor: pointer;
   border-radius: 8px;
@@ -1865,12 +1871,19 @@ body.tem-atalho-rolagem .app-content {
 }
 
 .ios-pagination-btn {
-  padding: 6px 12px;
+  /* "Anterior" e "Proximo" saiam com 14px num botao de 33px — tres pixels e
+   * dois pontos e meio de corpo a mais que o resto da tela, numa barra que
+   * fica logo abaixo da lista inteira de botoes de 32px. */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--btn-altura);
+  padding: 7px 12px;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
+  border-radius: var(--btn-raio);
   background: var(--color-surface);
   font-family: var(--font-family);
-  font-size: 14px;
+  font-size: var(--btn-corpo);
   color: var(--color-blue);
   cursor: pointer;
   transition: all var(--transition-fast);
