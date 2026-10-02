@@ -96,16 +96,28 @@ function Pill({ status }) {
   )
 }
 
-/** Botao de acao do cartao: icone + rotulo, conteudo centralizado. */
+/**
+ * Botao de acao do cartao: icone + rotulo, conteudo centralizado.
+ *
+ * `flex: 1 1 0` + `minWidth: 0`: os botoes DIVIDEM a linha do cartao em partes
+ * iguais e cabem todos nela (pedido do dono em 02/10: "mantem esses 4 botoes na
+ * mesma linha"). Com largura propria, o quarto botao do cartao pendente caia
+ * sozinho para a linha de baixo e o cartao ficava com dois pesos.
+ *
+ * O teto de 170px existe para o outro extremo: sem ele, o cartao que tem UMA
+ * acao virava uma barra azul de ponta a ponta, e o botao pesava mais que a
+ * informacao que ele serve. Abaixo do teto a linha fica centralizada.
+ */
 function AcaoBtn({ cor, icone, children, onClick, title }) {
   return (
     <button onClick={onClick} title={title}
       style={{
         background: cor, color: '#fff', border: 'none', borderRadius: 9,
-        padding: '7px 13px', fontSize: 12.5, fontWeight: 600, cursor: 'pointer',
-        gap: 5, minHeight: 32,
+        padding: '7px 8px', fontSize: 12, fontWeight: 600, cursor: 'pointer',
+        gap: 4, minHeight: 32, flex: '1 1 0', minWidth: 0, maxWidth: 170,
       }}>
-      <span>{icone}</span>{children}
+      <span style={{ flexShrink: 0 }}>{icone}</span>
+      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{children}</span>
     </button>
   )
 }
@@ -377,7 +389,7 @@ export default function Referrals() {
           <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.5, margin: '4px 0 10px', paddingLeft: 2 }}>
             🤝 {filtro === 'todas' ? 'Indicações' : FILTROS.find(f => f.key === filtro)?.label} ({fmtNum(visiveis.length)})
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 12, alignItems: 'start' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(360px, 1fr))', gap: 12, alignItems: 'start' }}>
           {visiveis.map((it) => {
             const cor = STATUS_COLOR[it.status] ?? '#5AC8FA'
             return (
@@ -432,7 +444,7 @@ export default function Referrals() {
                 {/* `marginTop: auto` cola as acoes no PE do cartao: numa grade
                     os cartoes tem alturas diferentes (um tem recompensa, outro
                     nao) e os botoes ficariam em linhas desencontradas. */}
-                <div className="acoes-cartao" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 'auto', paddingTop: 2 }}>
+                <div className="acoes-cartao" style={{ display: 'flex', gap: 6, flexWrap: 'nowrap', marginTop: 'auto', paddingTop: 2 }}>
                   {it.indicador_client_id ? (
                     <AcaoBtn cor="var(--color-blue)" icone="🔗"
                       title={`Copiar o link de indicação de ${it.indicador_nome ?? 'cliente'}`}
