@@ -76,12 +76,25 @@ plantados: zero `scrollWidth > clientWidth`, nome parando nos 14px do padding,
 alturas iguais por faixa (171,34px ×3), e a 390px reais a grade cedeu para UMA
 coluna de 360px com `scrollWidth` 384 < 390 — nao rola de lado.
 
+**NO AR desde 02/10, 19h** (bundle `index-YnAbOaKl.js`, de `540a47d`). Deploy
+so do frontend: `git archive | tar -x` — `public/` e montado read-only no
+`rastor-web` e entra no ar ao extrair. A API NAO foi reconstruida, entao
+`codigo.commit` do `/api/health` segue em `b6b7edd` (de 12:02), e isso e
+esperado. Conferido no ar: producao serve 1.377.757 bytes com sha256
+`3e2b77a5...`, IDENTICO ao que o `vite build` escreveu.
+
+Esse "identico" custou um conserto. Na primeira extracao o bundle chegou com
+400 quebras de linha convertidas (1.378.157 bytes): `public/assets/` nao tinha
+regra no `.gitattributes` e o `git archive` do Windows converteu. Nada quebrou
+— e e justamente o problema. Ver [[arquivo-do-host-sem-extensao-em-crlf]], que
+agora tem cinco casos, e a guarda nova
+`backend-node/src/config/artefato-de-build-byte-a-byte.test.ts`.
+
 Lint 0 erros, `conferir:tokens` sem orfa, `conferir:ui` 63/63, e `vite build`
-em pasta TEMPORARIA — a arvore tinha 26 arquivos alheios sem commit, e buildar
-`public/` publicaria codigo da outra sessao. **Bundle e deploy ficaram de
-fora**: o codigo-fonte esta no historico, o bundle vai quando a arvore limpar
-(ou de carona no build da outra sessao — ver
-`memory/arvore-compartilhada-com-outra-sessao`).
+em pasta TEMPORARIA enquanto a arvore tinha 26 arquivos alheios sem commit. O
+build de verdade saiu depois, com a arvore LIMPA — e o primeiro foi APAGADO
+antes do commit (`public/` voltou ao HEAD e o .js novo sumiu da pasta): numa
+arvore com duas sessoes, build e `git add` precisam sair na MESMA execucao.
 
 ## O que mudou em 02/10 — Operacional em GRADE de cartoes (`eeb24dc`)
 
