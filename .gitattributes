@@ -43,3 +43,19 @@ backend-node/prisma/sql/.manifesto  text eol=lf
 #
 # `eol=lf` pelo mesmo motivo de todo o resto: ele e lido por codigo no Linux.
 backend-node/COMMIT         text eol=lf export-subst
+
+# QUARTA vez que um arquivo do host escapa — agora pela EXTENSAO nova.
+#
+# Em 02/10/2026 escaparam os cinco `scripts/video-do-sistema/*.mjs`: shebang,
+# modo 755, e uma SUBPASTA que `scripts/cron.d-*` e `scripts/logrotate.d-*`
+# nao alcancam. Diferente das tres vezes anteriores, o que faltava nao era
+# mais um alvo sem extensao: era a extensao `.mjs` nao estar na lista junto
+# de `*.sh`, `*.sql` e `*.conf`.
+#
+# Cobrir `scripts/**` inteiro foi tentado e DESFEITO: a guarda
+# `config/fim-de-linha-do-host.test.ts` tem um auto-teste que pergunta por um
+# caminho inventado e sem extensao dentro de `scripts/` e exige que ele NAO
+# tenha regra. Com a pasta coberta por atacado, a afirmacao principal da
+# guarda passaria a ser verdadeira por construcao — ela nunca mais acusaria
+# nada, e foi ela que pegou este caso.
+*.mjs   text eol=lf

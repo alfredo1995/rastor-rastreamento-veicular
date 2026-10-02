@@ -94,6 +94,25 @@ export interface GatewayDoRegistro {
   montar?: (tenantId: bigint) => Promise<GatewayDeCobranca | null>
   /** Por que ainda nao saiu, quando `implementado` e falso. */
   observacao?: string
+  /**
+   * Aparece no seletor da tela? Ausente = sim.
+   *
+   * ─── Por que isto mora AQUI, e nao no painel (02/10/2026) ─────────
+   *
+   * O Banco Inter estava escondido do seletor por um filtro escrito dentro
+   * de `GatewayDeCobranca.jsx` (`.filter(g => g.chave !== 'inter')`). Ele
+   * funcionava — e era o comeco da segunda lista de gateways no painel, que
+   * e exatamente o defeito de 11/09/2026: o painel oferecia `paytrackmax`,
+   * que nao existe, e escondia Efi, Cora e Inter, que existiam. A guarda
+   * `src/config/gateways-no-painel.test.ts` reprova chave de gateway citada
+   * no painel justamente para a lista nao voltar a divergir em dois lugares.
+   *
+   * Entao quem some do seletor some por decisao DO REGISTRO, e a tela so
+   * obedece. Diferente de `implementado: false`, que a tela MOSTRA de
+   * proposito (com a observacao do que falta): aqui o gateway nao e nem
+   * roteiro, e oferece-lo so produziria recusa.
+   */
+  selecionavel?: boolean
 }
 
 /**
@@ -430,6 +449,11 @@ export const GATEWAYS: GatewayDoRegistro[] = [
     nome: 'Banco Inter',
     implementado: true,
     exercitado: false,
+    // Fora do seletor: o adaptador existe, mas nao ha conta PJ de onde tirar
+    // credencial (medido em 17/09/2026 — a conta e MEI, e o menu de
+    // integracao por API nao existe para MEI). Quem escolhesse hoje nao
+    // teria o que preencher. Ver memory/inter-exige-conta-pj.
+    selecionavel: false,
     // A API de cobranca do Inter faz boleto com PIX e nada alem: sem carne,
     // sem assinatura, e cartao e produto separado.
     capacidades: {
@@ -594,6 +618,8 @@ export function registroParaTela() {
     capacidades: g.capacidades,
     credenciais: g.credenciais,
     observacao: g.observacao ?? null,
+    // Default LIGADO: gateway novo aparece sem ninguem lembrar de marcar.
+    selecionavel: g.selecionavel !== false,
   }))
 }
 

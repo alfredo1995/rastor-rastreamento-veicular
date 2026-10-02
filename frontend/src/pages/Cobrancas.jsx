@@ -332,10 +332,11 @@ function SituacaoDoGateway({ gateway }) {
         {gateway.mensagem} {acao}
       </div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        {/* Banco Inter fora da lista (30/09): nao homologado e sem conta PJ
-            para usar — mostrá-lo so oferecia um gateway que nunca vai funcionar.
-            Ver memory/inter-exige-conta-pj. */}
-        {(gateway.disponiveis ?? []).filter((g) => g.chave !== 'inter').map((g) => (
+        {/* Quem aparece aqui sai de `selecionavel` no registro do backend, e
+            nao de filtro escrito nesta tela: era `g.chave !== 'inter'` em dois
+            arquivos do painel, e lista de gateway mantida a mao ja divergiu nos
+            dois sentidos (11/09/2026). */}
+        {(gateway.disponiveis ?? []).filter((g) => g.selecionavel !== false).map((g) => (
           <span
             key={g.chave}
             title={g.observacao || (g.exercitado ? 'Exercitado contra a API' : 'Disponível')}

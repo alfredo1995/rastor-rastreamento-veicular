@@ -179,9 +179,11 @@ export default function GatewayDeCobranca({ base, urlTeste, urlWebhook, catalogo
         <label>Gateway</label>
         <select value={tipo} onChange={e => { setTipo(e.target.value); setCredenciais({}); setAviso(null) }}>
           <option value="">Nenhum</option>
-          {/* Banco Inter fora do seletor: nao homologado e sem conta PJ para
-              usar (ver memory/inter-exige-conta-pj). */}
-          {dados.disponiveis.filter(g => g.chave !== 'inter').map(g => (
+          {/* Quem aparece aqui e decisao DO REGISTRO (`selecionavel` em
+              services/billing/registro.ts), e nao desta tela: lista de gateway
+              escrita no painel ja divergiu nos dois sentidos — oferecia um que
+              nao existia e escondia tres que existiam (11/09/2026). */}
+          {dados.disponiveis.filter(g => g.selecionavel !== false).map(g => (
             <option key={g.chave} value={g.chave}>
               {g.nome}{g.exercitado ? '' : ' (não homologado)'}
             </option>

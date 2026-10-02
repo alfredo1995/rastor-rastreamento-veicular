@@ -78,10 +78,10 @@ const INSTANTES: Record<string, string> = {
     'new Date() (agora), created_at e assinado_em — todos instantes',
   'frontend/src/pages/Leads.jsx':
     'proxima_acao vem de um input datetime-local: a hora foi escolhida',
-  'frontend/src/pages/Nps.jsx':
-    'respondido_em e o instante da resposta (medido: 23:04:57)',
   'frontend/src/pages/Referrals.jsx':
     'data_indicacao e o instante da indicacao (medido: 23:04:58)',
+  'frontend/src/pages/Tracking.jsx':
+    'tracking_events.data_hora e o instante do evento; o agrupamento por dia compara com a meia-noite LOCAL, entao forcar UTC partiria o grupo errado',
   'frontend/src/utils/formatting.js':
     'e a implementacao de dataDoInstanteBr, o formatador de instante',
   'frontend/src/utils/planilha.js':

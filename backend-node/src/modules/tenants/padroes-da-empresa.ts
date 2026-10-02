@@ -116,6 +116,39 @@ Departamento Financeiro`,
     assunto: null,
     mensagem: `Rastreamento suspenso por inadimplência — fatura {numero} ({valor}), vencida em {vencimento}.`,
   },
+  {
+    /**
+     * O CANCELAMENTO — faltava aqui, e nasce DESLIGADO.
+     *
+     * O passo entrou no seed em 01/10/2026 (o site vendia "cancelamento
+     * automatico D+30" e a regua parava no bloqueio de D+25) e NAO entrou
+     * nesta copia, que e a que atende a empresa recem-cadastrada. Resultado:
+     * empresa antiga ganhava o passo rodando o seed, empresa nova nascia sem
+     * ele — exatamente a divergencia que `padroes-da-empresa.test.ts` existe
+     * para pegar, e foi ela que deixou o CI vermelho.
+     *
+     * ─── Por que `ativo: 0`, contra o padrao desta copia ──────────────
+     *
+     * Todos os outros passos nascem LIGADOS aqui, de proposito (ver `ATIVO`
+     * abaixo): empresa nova precisa cobrar sozinha desde o cadastro. Este
+     * nao, porque cancelar e a UNICA acao da regua que encerra a relacao
+     * comercial — depois dela nao ha "voltar quando pagar": a regua nao tem
+     * passo de recontratacao, e `desbloquear` so devolve o rastreamento de
+     * quem foi suspenso.
+     *
+     * Nascer ligado significaria que cadastrar uma empresa ja a autoriza a
+     * cancelar contrato de cliente por conta propria, sem ninguem daquela
+     * empresa ter lido o texto. Em 30/08/2026 a regua disparou cobranca
+     * indevida em massa e o dono a desligou; a licao e que acao irreversivel
+     * se liga com alguem olhando.
+     */
+    dias_offset: 30,
+    canal: 'sistema',
+    acao: 'cancelar',
+    ativo: 0,
+    assunto: null,
+    mensagem: `Contrato cancelado por inadimplência — fatura {numero} ({valor}), vencida em {vencimento}.`,
+  },
 ] as const
 
 /** O contrato mora em `prisma/modelos/`, que a imagem copia (ver Dockerfile). */
@@ -177,7 +210,10 @@ async function provisionarRegua(tenantId: bigint, agora: Date): Promise<void> {
       acao: p.acao,
       assunto: p.assunto,
       mensagem: p.mensagem,
-      ativo: ATIVO,
+      // `ATIVO` e o padrao; um passo pode recusa-lo declarando o proprio
+      // `ativo` — hoje so o `cancelar` de D+30 faz isso, e o porque esta
+      // escrito nele.
+      ativo: 'ativo' in p ? p.ativo : ATIVO,
       created_at: agora,
       updated_at: agora,
     })),

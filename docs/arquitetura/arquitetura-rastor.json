@@ -12,13 +12,13 @@
     },
     "validado_em_producao": "2026-09-16T13:05-03:00",
     "commit_em_producao": "349b3ad (backend-node/COMMIT na VPS = /app/COMMIT no container = GET /api/health codigo.commit)",
-    "leia_antes": "A ESTRUTURA deste mapa (rotas, tabelas, modulos) envelhece devagar e foi conferida contra o codigo em 18/09/2026: 377 rotas no codigo, todas aqui. Ja os campos `producao.*` sao FOTOGRAFIA de um instante e envelhecem em horas — em 18/09 seis jobs passaram de desligados a ligados no mesmo dia. Antes de decidir com base em `producao.ligado`, confira no log do agendador (`agendador: job registrado`, campo `ligado`), e nunca no `.env`: o Compose injeta variavel por variavel, entao `.env` alterado sem RECRIAR a api nao chega ao processo."
+    "leia_antes": "A ESTRUTURA deste mapa (rotas, tabelas, modulos) envelhece devagar e foi conferida contra o codigo em 02/10/2026: 402 rotas no codigo, todas aqui (a guarda `src/modules/mapa-de-arquitetura.test.ts` reprova divergencia nos dois sentidos). Ja os campos `producao.*` sao FOTOGRAFIA de um instante e envelhecem em horas — em 18/09 seis jobs passaram de desligados a ligados no mesmo dia. Antes de decidir com base em `producao.ligado`, confira no log do agendador (`agendador: job registrado`, campo `ligado`), e nunca no `.env`: o Compose injeta variavel por variavel, entao `.env` alterado sem RECRIAR a api nao chega ao processo."
   },
   "resumo": {
-    "endpoints_api": 377,
+    "endpoints_api": 402,
     "modulos_api": 58,
-    "endpoints_por_acesso": 377,
-    "rotas_web": 377,
+    "endpoints_por_acesso": 402,
+    "rotas_web": 69,
     "telas_mobile": {
       "real": 7,
       "listing": 26,
@@ -3608,11 +3608,11 @@
       },
       {
         "nome": "vehicles",
-        "proposito": "CRUD de veiculos + plano em lote",
+        "proposito": "CRUD de veiculos + plano em lote + estado do aparelho ao vivo",
         "base": [
           "/api/vehicles"
         ],
-        "endpoints": 6,
+        "endpoints": 7,
         "rotas": [
           {
             "metodo": "GET",
@@ -3627,6 +3627,11 @@
           {
             "metodo": "POST",
             "caminho": "/api/vehicles/plano-em-lote",
+            "acesso": "profiles:[admin,supervisor]"
+          },
+          {
+            "metodo": "GET",
+            "caminho": "/api/vehicles/:id/estado",
             "acesso": "profiles:[admin,supervisor]"
           },
           {

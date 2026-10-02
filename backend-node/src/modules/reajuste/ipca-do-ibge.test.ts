@@ -131,6 +131,25 @@ describe('IPCA · a ida ao IBGE', () => {
    * meses do reajuste PARA de recusar. Antes disto `acumuladoDaJanela`
    * devolvia a lista de meses faltantes e toda placa caia em "impedidas" — o
    * modulo inteiro pronto, reajustando ninguem.
+   *
+   * ─── Por que a janela NAO e a de hoje (corrigido em 02/10/2026) ───
+   *
+   * Era `janelaDoAniversario(new Date())`, e isso deixava este teste vermelho
+   * nos primeiros dias de TODO mes. A janela termina no mes ANTERIOR ao
+   * aniversario — setembro, para quem faz aniversario em outubro — e o IPCA de
+   * setembro so e divulgado pelo IBGE por volta do dia 9. Entre o dia 1 e a
+   * divulgacao nenhuma importacao do mundo fecha essa janela: faltava um mes
+   * que ainda nao existe.
+   *
+   * Isso nao e defeito nosso, e o atraso do IBGE — placa com aniversario neste
+   * mes espera a divulgacao, e o modulo diz isso em `faltando`. Mas o teste
+   * afirmava o impossivel durante nove dias por mes, e vermelho de calendario
+   * ensina a ignorar a suite inteira (foi o que aconteceu: o CI chegou a esta
+   * data com quatro arquivos vermelhos).
+   *
+   * A janela continua saindo de `janelaDoAniversario`, e nao montada a mao — e
+   * o mesmo calculo que a previsao usa —, so que ancorada no ULTIMO mes que o
+   * IBGE publicou, em vez de no calendario.
    */
   it('depois de importar, a janela de 12 meses fecha', async () => {
     const r = await importarIpca(18)
@@ -138,12 +157,61 @@ describe('IPCA · a ida ao IBGE', () => {
       console.warn(`IBGE indisponivel (${r.erro}) — janela nao conferida`)
       return
     }
-    // A janela vem de `janelaDoAniversario`, e nao montada a mao: e o mesmo
-    // calculo que a previsao usa, e uma segunda versao dele aqui provaria
-    // sobre um periodo que o reajuste nunca pede.
-    const res = await acumuladoDaJanela(INDICE_PADRAO, janelaDoAniversario(new Date()))
+
+    // `lte: agora` deixa de fora as competencias de 2099 que a primeira metade
+    // desta suite inventa: elas tambem gravam com `fonte = FONTE`, e sem este
+    // corte o "ultimo mes publicado" seria julho de 2099.
+    const ultimo = await prisma.indices_economicos.findFirst({
+      where: { indice: INDICE_PADRAO, fonte: FONTE, competencia: { lte: new Date() } },
+      orderBy: { competencia: 'desc' },
+      select: { competencia: true },
+    })
+    expect(ultimo, 'o IBGE respondeu e nao sobrou mes nenhum na tabela').not.toBeNull()
+    const publicado = ultimo as { competencia: Date }
+
+    // Aniversario no mes SEGUINTE ao ultimo publicado: e o aniversario mais
+    // recente cuja janela de 12 meses o IBGE ja tem inteira.
+    const vigencia = new Date(Date.UTC(
+      publicado.competencia.getUTCFullYear(),
+      publicado.competencia.getUTCMonth() + 1,
+      1
+    ))
+    const res = await acumuladoDaJanela(INDICE_PADRAO, janelaDoAniversario(vigencia))
     expect(res.faltando, `ainda faltam meses: ${res.faltando.join(', ')}`).toHaveLength(0)
     expect(res.variacao_pct).toBeTypeOf('number')
+  })
+
+  /**
+   * O SINAL QUE A ANCORAGEM ACIMA NAO PODE APAGAR.
+   *
+   * Ancorar no ultimo mes publicado conserta o vermelho de calendario, mas
+   * sozinho tambem esconderia buraco NO MEIO da serie: o importador poderia
+   * deixar de gravar marco de 2026 e o teste de cima seguiria verde, porque a
+   * janela que ele pede nao alcanca marco.
+   *
+   * Entao a janela de HOJE continua sendo medida — e o que ela pode ter de
+   * faltante e exatamente um: mes POSTERIOR ao ultimo que o IBGE divulgou.
+   * Qualquer mes anterior a isso faltando e defeito nosso.
+   */
+  it('o que falta na janela de hoje e so o que o IBGE ainda nao divulgou', async () => {
+    const ultimo = await prisma.indices_economicos.findFirst({
+      where: { indice: INDICE_PADRAO, fonte: FONTE, competencia: { lte: new Date() } },
+      orderBy: { competencia: 'desc' },
+      select: { competencia: true },
+    })
+    if (!ultimo) {
+      console.warn('tabela sem IPCA do IBGE — nada a conferir')
+      return
+    }
+    const publicado = ultimo.competencia.toISOString().slice(0, 10)
+
+    const res = await acumuladoDaJanela(INDICE_PADRAO, janelaDoAniversario(new Date()))
+    const buracos = res.faltando.filter((m) => m <= publicado)
+    expect(
+      buracos,
+      `mes faltando dentro do que o IBGE ja publicou (ultimo: ${publicado}) — ` +
+      'buraco no meio da serie, e nao atraso de divulgacao'
+    ).toEqual([])
   })
 })
 

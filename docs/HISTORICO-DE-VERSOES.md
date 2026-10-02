@@ -17,6 +17,59 @@ commit ou num documento proprio em `docs/`, nao aqui nem no `CLAUDE.md`.
 
 ## Historico de Versoes
 
+### v6.8.64 (2026-10-02) - O CI volta ao verde, e o que ele estava escondendo
+
+O CI tinha **dez testes vermelhos em nove arquivos** e uma falha de `npm
+audit`. Nenhum deles era defeito de tela: eram guardas fazendo o trabalho
+delas sobre coisa que entrou nos dias anteriores sem a outra metade.
+
+O que estava quebrado de verdade, e nao so desatualizado:
+
+- **O passo D+30 da regua existia no seed e NAO na empresa nova.** O
+  `cancelar` entrou em `prisma/seed-regua.mjs` em 01/10 (o site vendia
+  "cancelamento automatico D+30") e ninguem levou para
+  `tenants/padroes-da-empresa.ts`: empresa antiga ganhava o passo rodando o
+  seed, empresa recem-cadastrada nascia sem ele. Acrescentado — **e nasce
+  DESLIGADO** (`ativo: 0`), contra o padrao desta copia, porque cancelar e a
+  unica acao da regua que encerra contrato e nao tem volta: nao existe passo
+  de recontratacao, e `desbloquear` so devolve rastreamento de quem foi
+  suspenso. Cadastrar empresa nao pode, por si, autorizar o sistema a
+  cancelar contrato de cliente.
+- **`axios` 1.19.0 no painel, com uma falha ALTA** (prototype pollution no
+  adaptador fetch, mais onze avisos). Era o unico passo do CI que cobre
+  codigo de terceiro, e o unico que barrava: `^1.13.6` -> `^1.20.0`.
+- **Um teste que ficava vermelho nove dias por mes.** `ipca-do-ibge` pedia a
+  janela de 12 meses do aniversario de HOJE, que termina no mes anterior — e
+  o IPCA desse mes o IBGE so divulga por volta do dia 9. Entre o dia 1 e a
+  divulgacao, nenhuma importacao do mundo fechava a janela. Agora a janela e
+  ancorada no ultimo mes publicado, e um teste NOVO guarda o sinal que a
+  ancoragem apagaria: o que faltar na janela de hoje tem de ser so mes
+  posterior ao ultimo divulgado — buraco no meio da serie continua reprovando.
+- **Uma guarda que explodia em vez de reprovar.** `contrato-de-ambiente` lia
+  `scripts/` de forma rasa e `scripts/video-do-sistema/` virou subpasta:
+  `EISDIR`. Erro de leitura tem a mesma cor de afirmacao violada no placar.
+- **Dois arquivos do painel com filtro de gateway escrito a mao**
+  (`g.chave !== 'inter'`). Funcionava, e era o comeco da segunda lista de
+  gateways — o defeito de 11/09, em que o painel oferecia `paytrackmax`, que
+  nao existe, e escondia Efi, Cora e Inter, que existiam. Quem some do seletor
+  agora some por `selecionavel` no registro do backend.
+- **`.mjs` nao estava na lista de `eol=lf`** e os cinco de
+  `scripts/video-do-sistema/` chegariam na VPS com CRLF (quarta vez que um
+  arquivo do host escapa). Cobrir `scripts/**` por atacado foi tentado e
+  DESFEITO: o auto-teste da guarda mostrou que a afirmacao principal dela
+  passaria a ser verdadeira por construcao.
+- **18 MB de bundle morto em `public/assets`** — 14 builds anteriores,
+  viajando em todo `git archive`. O `index.html` referencia um.
+- Mapa de arquitetura sem `GET /vehicles/:id/estado`, e com os contadores do
+  `resumo` ainda em 377 (o codigo tem 402; `rotas_web` dizia 377 sendo 69).
+  Dicionario de dados regerado (`last_positions.bloqueio`,
+  `tenants.modo_operacao` com default `api`).
+
+Verificacao: suite do backend verde (2.618 testes), `tsc` e lint do backend
+sem erro com o teto de 201 avisos intacto, painel com lint + tokens + jobs +
+vistoria de UI (63/63) + build, `tsc` do mobile, e `npm audit --omit=dev` em
+zero no backend e no painel.
+
 ### v6.8.63 (2026-10-01) - O padrao de UI chega ao painel inteiro
 
 Continuacao do padrao aprovado em 30/09 (cartoes com cor e icone por tipo de

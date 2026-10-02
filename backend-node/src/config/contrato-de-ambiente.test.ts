@@ -112,12 +112,20 @@ const DEFINIDAS_NA_IMAGEM = new Set(['NODE_ENV', 'PORT'])
  * vigiar o painel de outra empresa (17/09/2026).
  */
 function chavesDosScriptsDoHost(): Set<string> {
-  const dir = path.join(RAIZ, 'scripts')
   const chaves = new Set<string>()
-  for (const arquivo of fs.readdirSync(dir)) {
-    const conteudo = ler(path.join('scripts', arquivo))
-    for (const m of conteudo.matchAll(/\$\{([A-Z][A-Z0-9_]+)/g)) chaves.add(m[1] as string)
+  // Recursivo desde 02/10/2026: `scripts/` ganhou SUBPASTA
+  // (`video-do-sistema/`) e a leitura rasa tentava ler o diretorio como
+  // arquivo — `EISDIR`. A guarda nao reprovava por motivo nenhum: ela
+  // EXPLODIA, e um erro de leitura tem a mesma cor de uma afirmacao
+  // violada no placar da suite.
+  const varrer = (relativo: string): void => {
+    for (const entrada of fs.readdirSync(path.join(RAIZ, relativo), { withFileTypes: true })) {
+      const dentro = `${relativo}/${entrada.name}`
+      if (entrada.isDirectory()) { varrer(dentro); continue }
+      for (const m of ler(dentro).matchAll(/\$\{([A-Z][A-Z0-9_]+)/g)) chaves.add(m[1] as string)
+    }
   }
+  varrer('scripts')
   return chaves
 }
 

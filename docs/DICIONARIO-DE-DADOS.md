@@ -20,7 +20,7 @@
 | | |
 |---|---|
 | Tabelas | **82** |
-| Colunas | **1103** |
+| Colunas | **1104** |
 | Tabelas com o "por quê" escrito no schema | 22 |
 | Tabelas com dado pessoal | 23 |
 | Tabelas que guardam credencial | 8 |
@@ -77,7 +77,7 @@ para fora.
 | [`installers`](#installers) | — | 11 | 🟠 pessoal 🟡 financeiro |
 | [`invoices`](#invoices) | — | 31 | 🔴 segredo 🟠 pessoal 🟡 financeiro |
 | [`job_runs`](#job-runs) | Uma linha por rodada de job do agendador. | 8 | — |
-| [`last_positions`](#last-positions) | — | 13 | 🟠 pessoal |
+| [`last_positions`](#last-positions) | — | 14 | 🟠 pessoal |
 | [`motivos_de_acao`](#motivos-de-acao) | Por que um registro foi inativado, excluido ou reativado. | 9 | — |
 | [`notifications`](#notifications) | — | 11 | — |
 | [`nps_responses`](#nps-responses) | — | 10 | 🔴 segredo 🟠 pessoal |
@@ -1149,6 +1149,7 @@ para fora.
 | `longitude` | Decimal (Decimal(10, 7)) | não | 🟠 pessoal | — |
 | `velocidade` | Int | sim | — | padrão `0` |
 | `ignicao` | Int (SmallInt) | sim | — | — |
+| `bloqueio` | Int (SmallInt) | sim | — | O motor esta cortado? 1 bloqueado, 0 livre, NULL quando o aparelho nao sabe responder.  Mesma regra de tres valores da `ignicao`, e pelo mesmo motivo: gravar 0 a partir de silencio afirmaria "este carro esta livre" sobre um aparelho que nunca respondeu — e quem le a tela trata isso como fato apurado.  Vem de `attributes.blocked` (ver `bloqueioDaPosicao`). Existe aqui, e nao so na consulta por veiculo, porque a LISTA do mapa precisa dela: perguntar a plataforma veiculo a veiculo para desenhar 400 cartoes nao e opcao. |
 | `curso` | Int | sim | — | — |
 | `altitude` | Int | sim | — | — |
 | `endereco` | String (VarChar(255)) | sim | 🟠 pessoal | — |
@@ -2070,7 +2071,7 @@ para fora.
 | `plano` | String (VarChar(255)) | não | — | padrão `"basico"` |
 | `platform_plan_id` | BigInt | sim | — | — |
 | `status` | tenants_status | não | — | padrão `ativo` |
-| `modo_operacao` | String (VarChar(20)) | sim | — | padrão `"manual"` |
+| `modo_operacao` | String (VarChar(20)) | sim | — | padrão `"api"` · `api` (o padrao desde 01/10/2026) ou `manual`.  Quem contrata o RASTOR ja tem plataforma de rastreamento; nascer em `manual` fazia a empresa nova digitar a mao o que a plataforma entrega. A porta de verdade e `tenants.service.ts` — este default so vale para INSERT direto (seed, script, SQL), e os dois concordam de proposito. |
 | `ambiente` | String (VarChar(20)) | não | — | padrão `"producao"` · Esta empresa pode receber dado INVENTADO por script?  `producao` (o padrao) ou `sandbox`. Nasceu em 01/09/2026, depois de `simular-empresa.mjs` rodar contra a empresa 2 — real, 110 clientes — e gravar preco arbitrado por faixa de frota em 393 placas. O faturamento cobrou 32 clientes de verdade em cima disso.  SANDBOX E OPT-IN, e essa e a decisao. O padrao protege: empresa nova nasce `producao` e os scripts a recusam sem ninguem precisar lembrar de nada. O contrario — marcar as reais — deixaria a proxima empresa real desprotegida no dia em que fosse criada, que e exatamente o modo como a trava antiga falhou: ela era `if (TENANT === 2)`, uma lista de ids que envelhece na primeira empresa nova.  Nao e derivavel do dado: em 28/08 a empresa 2 tinha ZERO faturas, igual as de teste. Qualquer heuristica de "parece vazia, entao e sandbox" teria aprovado justamente o caso que causou o estrago. |
 | `api_plataforma` | String (VarChar(50)) | sim | — | — |
 | `api_url` | String (VarChar(255)) | sim | — | — |
