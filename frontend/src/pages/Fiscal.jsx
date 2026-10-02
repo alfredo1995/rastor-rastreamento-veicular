@@ -312,15 +312,13 @@ export default function Fiscal() {
                 <input style={input} value={form.descricao_servico} onChange={(e) => setForm({ ...form, descricao_servico: e.target.value })} placeholder="usa a descricao padrao, se vazio" />
               </div>
             </div>
-            <button
+            <button className="ios-btn"
               onClick={emitir}
               disabled={emitindo || !status?.pode_emitir}
-              style={{
-                marginTop: 12, padding: '10px 18px', borderRadius: 10, border: 'none',
+              style={{ marginTop: 12, borderRadius: 10, border: 'none',
                 background: status?.pode_emitir ? '#007AFF' : 'var(--color-separator)',
                 color: status?.pode_emitir ? '#fff' : 'var(--color-text-secondary)',
-                fontWeight: 700, cursor: status?.pode_emitir ? 'pointer' : 'not-allowed',
-              }}
+                fontWeight: 700, cursor: status?.pode_emitir ? 'pointer' : 'not-allowed' }}
             >
               {emitindo ? 'Emitindo…' : 'Emitir nota'}
             </button>
@@ -472,8 +470,8 @@ export default function Fiscal() {
           </div>
         )}
 
-        <button onClick={salvarConfig} disabled={salvando}
-          style={{ marginTop: 12, padding: '10px 18px', borderRadius: 10, border: 'none', background: '#007AFF', color: '#fff', fontWeight: 700, cursor: 'pointer' }}>
+        <button className="ios-btn" onClick={salvarConfig} disabled={salvando}
+          style={{ marginTop: 12, borderRadius: 10, border: 'none', background: '#007AFF', color: '#fff', fontWeight: 700, cursor: 'pointer' }}>
           {salvando ? 'Salvando…' : 'Salvar dados fiscais'}
         </button>
       </div>

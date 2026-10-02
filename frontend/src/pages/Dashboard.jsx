@@ -130,24 +130,20 @@ function RoadmapKpis({ extras, navigate }) {
       marginBottom: 24,
     }}>
       {cards.map((c) => (
-        <button
+        <button className="ios-btn"
           key={c.key}
           type="button"
           onClick={c.onClick}
-          style={{
-            background: 'var(--color-bg-elevated, #fff)',
+          style={{ background: 'var(--color-bg-elevated, #fff)',
             borderRadius: 14,
             border: `1px solid var(--color-separator)`,
             borderLeft: `4px solid ${c.color}`,
-            padding: '14px 16px',
             textAlign: 'left',
             cursor: 'pointer',
             transition: 'all 0.15s',
             display: 'flex',
             flexDirection: 'column',
-            gap: 4,
-            minHeight: 92,
-          }}
+            gap: 4 }}
           onMouseEnter={(e) => { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 4px 16px rgba(0,0,0,0.08)' }}
           onMouseLeave={(e) => { e.currentTarget.style.transform = 'translateY(0)'; e.currentTarget.style.boxShadow = 'none' }}
         >

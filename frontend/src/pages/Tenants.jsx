@@ -616,9 +616,9 @@ export default function Tenants() {
                   </div>
 
                   <div className="acoes-cartao" style={{ display: 'flex', gap: 5 }}>
-                    <button onClick={() => setCadastroDe(item)} title="Cadastro completo da empresa" style={actionBtnStyle('var(--color-blue)', 15)}>🏢</button>
-                    <button onClick={() => openEdit(item)} title="Editar" style={actionBtnStyle('var(--color-orange)', 15)}>✏️</button>
-                    <button onClick={() => openAction('delete', item)} title="Excluir" style={actionBtnStyle('var(--color-red)', 15)}>🗑️</button>
+                    <button onClick={() => setCadastroDe(item)} title="Cadastro completo da empresa" style={actionBtnStyle('var(--color-blue)')}>🏢</button>
+                    <button onClick={() => openEdit(item)} title="Editar" style={actionBtnStyle('var(--color-orange)')}>✏️</button>
+                    <button onClick={() => openAction('delete', item)} title="Excluir" style={actionBtnStyle('var(--color-red)')}>🗑️</button>
                   </div>
                 </div>
               </div>
@@ -1309,11 +1309,9 @@ export default function Tenants() {
                     <div style={{ marginTop: 16 }}>
                       <button
                         className="ios-btn"
-                        style={{
-                          width: '100%', padding: '14px', fontSize: 15,
+                        style={{ width: '100%',
                           background: 'rgba(52,199,89,0.1)', color: 'var(--color-green)',
-                          border: '1px solid rgba(52,199,89,0.3)', borderRadius: 10, fontWeight: 600,
-                        }}
+                          border: '1px solid rgba(52,199,89,0.3)', borderRadius: 10, fontWeight: 600 }}
                         onClick={() => openAction('reactivate', editing)}
                         type="button"
                       >
@@ -1394,17 +1392,14 @@ export default function Tenants() {
                   { chave: 'cadastro', rotulo: 'Cadastro e parâmetros' },
                   { chave: 'assinaturas', rotulo: 'Plano e módulos' },
                 ].map((t) => (
-                  <button
+                  <button className="ios-btn"
                     key={t.chave}
                     type="button"
                     onClick={() => setPainelDaEmpresa(t.chave)}
-                    style={{
-                      padding: '8px 16px', borderRadius: 999, cursor: 'pointer',
-                      fontSize: 13, fontWeight: 600, minHeight: 40,
+                    style={{ borderRadius: 999, cursor: 'pointer', fontWeight: 600,
                       border: '1px solid ' + (painelDaEmpresa === t.chave ? 'var(--color-blue)' : 'rgba(255,255,255,0.35)'),
                       background: painelDaEmpresa === t.chave ? 'var(--color-blue)' : 'rgba(255,255,255,0.9)',
-                      color: painelDaEmpresa === t.chave ? '#fff' : 'var(--color-text-primary)',
-                    }}
+                      color: painelDaEmpresa === t.chave ? '#fff' : 'var(--color-text-primary)' }}
                   >{t.rotulo}</button>
                 ))}
               </div>

@@ -64,8 +64,8 @@ function OsRow({ os, onAction }) {
         )}
       </div>
       <StatusPill status={os.status} />
-      <button onClick={() => onAction(os)}
-        style={{ background: 'var(--color-orange)', color: '#fff', border: 'none', borderRadius: 6, padding: '6px 12px', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>
+      <button className="ios-btn" onClick={() => onAction(os)}
+        style={{ background: 'var(--color-orange)', color: '#fff', border: 'none', borderRadius: 6, fontWeight: 600, cursor: 'pointer' }}>
         Editar
       </button>
     </div>
@@ -295,8 +295,8 @@ export default function Agenda() {
                     </div>
                   </div>
                   {group.installer_id && (
-                    <button onClick={() => handleOptimize(group.installer_id)} disabled={busy}
-                      style={{ background: 'rgba(0,122,255,0.1)', color: '#007AFF', border: '1px solid #007AFF', borderRadius: 8, padding: '6px 14px', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>
+                    <button className="ios-btn" onClick={() => handleOptimize(group.installer_id)} disabled={busy}
+                      style={{ background: 'rgba(0,122,255,0.1)', color: '#007AFF', border: '1px solid #007AFF', borderRadius: 8, fontWeight: 600, cursor: 'pointer' }}>
                       Otimizar Rota
                     </button>
                   )}
@@ -311,26 +311,22 @@ export default function Agenda() {
                           reordenar uma lista de um item não significa nada. */}
                       {group.installer_id && group.items.length > 1 && (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 2, paddingRight: 18 }}>
-                          <button
+                          <button className="ios-btn"
                             onClick={() => moverOs(group, idx, -1)}
                             disabled={busy || idx === 0}
                             title="Passar antes"
-                            style={{
-                              border: '1px solid var(--color-separator)', borderRadius: 6,
+                            style={{ border: '1px solid var(--color-separator)', borderRadius: 6,
                               background: 'var(--color-bg-elevated, #fff)', cursor: idx === 0 ? 'default' : 'pointer',
-                              opacity: idx === 0 ? 0.3 : 1, fontSize: 11, lineHeight: 1, padding: '3px 6px',
-                            }}
+                              opacity: idx === 0 ? 0.3 : 1 }}
                           >▲</button>
-                          <button
+                          <button className="ios-btn"
                             onClick={() => moverOs(group, idx, 1)}
                             disabled={busy || idx === group.items.length - 1}
                             title="Passar depois"
-                            style={{
-                              border: '1px solid var(--color-separator)', borderRadius: 6,
+                            style={{ border: '1px solid var(--color-separator)', borderRadius: 6,
                               background: 'var(--color-bg-elevated, #fff)',
                               cursor: idx === group.items.length - 1 ? 'default' : 'pointer',
-                              opacity: idx === group.items.length - 1 ? 0.3 : 1, fontSize: 11, lineHeight: 1, padding: '3px 6px',
-                            }}
+                              opacity: idx === group.items.length - 1 ? 0.3 : 1 }}
                           >▼</button>
                         </div>
                       )}
@@ -474,20 +470,18 @@ function WeekView({ data, onSelectDate }) {
                 const qtd = map[i.id]?.[d] || 0
                 const temOs = qtd > 0
                 return (
-                  <button
+                  <button className="ios-btn"
                     key={d}
                     type="button"
                     onClick={temOs ? () => onSelectDate(d) : undefined}
                     disabled={!temOs}
                     title={temOs ? `Ver o dia ${rotuloDoDia(d)}` : 'Sem ordem neste dia'}
-                    style={{
-                      minWidth: 62, minHeight: 50, padding: '6px 8px', borderRadius: 10,
+                    style={{ minWidth: 62, borderRadius: 10,
                       border: temOs ? '1px solid var(--color-blue)' : '1px dashed var(--color-separator)',
                       background: temOs ? 'rgba(0,122,255,0.12)' : 'transparent',
                       color: temOs ? 'var(--color-blue)' : 'var(--color-text-tertiary)',
                       cursor: temOs ? 'pointer' : 'default',
-                      display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2,
-                    }}
+                      display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2 }}
                   >
                     <span style={{ fontSize: 11, fontWeight: 600, textTransform: 'capitalize' }}>{rotuloDoDia(d)}</span>
                     <span style={{ fontSize: 15, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>

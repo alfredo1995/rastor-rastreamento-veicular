@@ -617,7 +617,7 @@ export default function ApiDocs() {
                         <span style={{ fontSize: 12, fontWeight: 600, textTransform: 'uppercase', color: 'var(--color-text-tertiary)' }}>Request</span>
                         <button
                           className="ios-btn ios-btn-plain"
-                          style={{ fontSize: 11, padding: '2px 6px' }}
+                          
                           onClick={() => copyToClipboard(ep.request, `req-${i}`)}
                         >
                           {copied === `req-${i}` ? 'Copiado!' : 'Copiar'}
@@ -636,7 +636,7 @@ export default function ApiDocs() {
                         <span style={{ fontSize: 12, fontWeight: 600, textTransform: 'uppercase', color: 'var(--color-text-tertiary)' }}>Response</span>
                         <button
                           className="ios-btn ios-btn-plain"
-                          style={{ fontSize: 11, padding: '2px 6px' }}
+                          
                           onClick={() => copyToClipboard(ep.response, `res-${i}`)}
                         >
                           {copied === `res-${i}` ? 'Copiado!' : 'Copiar'}
@@ -741,7 +741,7 @@ export default function ApiDocs() {
         <div style={{ position: 'relative' }}>
           <button
             className="ios-btn ios-btn-plain"
-            style={{ position: 'absolute', top: 8, right: 12, fontSize: 11, color: '#e0e0e0', zIndex: 1 }}
+            style={{ position: 'absolute', top: 8, right: 12, color: '#e0e0e0', zIndex: 1 }}
             onClick={() => copyToClipboard(
               codeExamples[activeTab].code.replace(/\{BASE\}/g, baseUrl).replace(/\{TOKEN\}/g, 'SEU_TOKEN_AQUI'),
               'code'

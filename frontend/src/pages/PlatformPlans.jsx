@@ -193,8 +193,8 @@ export default function PlatformPlans() {
                 </div>
 
                 <div className="acoes-cartao" style={{ display: 'flex', gap: 5 }}>
-                  <button onClick={() => openEdit(item)} title="Editar" style={actionBtnStyle('var(--color-orange)', 15)}>✏️</button>
-                  <button onClick={() => openAction('delete', item)} title="Excluir" style={actionBtnStyle('var(--color-red)', 15)}>🗑️</button>
+                  <button onClick={() => openEdit(item)} title="Editar" style={actionBtnStyle('var(--color-orange)')}>✏️</button>
+                  <button onClick={() => openAction('delete', item)} title="Excluir" style={actionBtnStyle('var(--color-red)')}>🗑️</button>
                 </div>
               </div>
             ))}
@@ -439,11 +439,9 @@ export default function PlatformPlans() {
                     <div style={{ marginTop: 16 }}>
                       <button
                         className="ios-btn"
-                        style={{
-                          width: '100%', padding: '14px', fontSize: 15,
+                        style={{ width: '100%',
                           background: 'rgba(52,199,89,0.1)', color: 'var(--color-green)',
-                          border: '1px solid rgba(52,199,89,0.3)', borderRadius: 10, fontWeight: 600,
-                        }}
+                          border: '1px solid rgba(52,199,89,0.3)', borderRadius: 10, fontWeight: 600 }}
                         onClick={() => openAction('reactivate', editing)}
                         type="button"
                       >

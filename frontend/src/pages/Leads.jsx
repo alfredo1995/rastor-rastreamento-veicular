@@ -569,16 +569,14 @@ export default function Leads() {
               {editing.id && (
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 14, paddingBottom: 14, borderBottom: '1px solid var(--color-separator)' }}>
                   {ESTAGIOS.filter((e) => e.key !== editing.estagio).map((e) => (
-                    <button key={e.key} type="button"
+                    <button className="ios-btn" key={e.key} type="button"
                       onClick={() => handleTransition(editing, e.key)}
-                      style={{
-                        padding: '5px 10px', borderRadius: 999, fontSize: 11, fontWeight: 600, cursor: 'pointer',
-                        border: `1px solid ${e.color}`, background: `${e.color}10`, color: e.color,
-                      }}>→ {e.label}</button>
+                      style={{ borderRadius: 999, fontWeight: 600, cursor: 'pointer',
+                        border: `1px solid ${e.color}`, background: `${e.color}10`, color: e.color }}>→ {e.label}</button>
                   ))}
                   {editing.estagio !== 'ganho' && (
-                    <button type="button" onClick={() => handleConvert(editing)}
-                      style={{ padding: '5px 10px', borderRadius: 999, fontSize: 11, fontWeight: 700, cursor: 'pointer',
+                    <button className="ios-btn" type="button" onClick={() => handleConvert(editing)}
+                      style={{ borderRadius: 999, fontWeight: 700, cursor: 'pointer',
                         border: 'none', background: '#34C759', color: '#fff', marginLeft: 'auto' }}>
                       Converter em Cliente
                     </button>
@@ -653,8 +651,8 @@ export default function Leads() {
               </div>
 
               {editing.id && (
-                <button type="button" onClick={() => handleDelete(editing)}
-                  style={{ marginTop: 16, padding: '10px', width: '100%', background: 'rgba(255,59,48,0.1)', color: '#FF3B30', border: '1px solid rgba(255,59,48,0.3)', borderRadius: 10, fontWeight: 600, cursor: 'pointer' }}>
+                <button className="ios-btn" type="button" onClick={() => handleDelete(editing)}
+                  style={{ marginTop: 16, width: '100%', background: 'rgba(255,59,48,0.1)', color: '#FF3B30', border: '1px solid rgba(255,59,48,0.3)', borderRadius: 10, fontWeight: 600, cursor: 'pointer' }}>
                   Excluir Lead
                 </button>
               )}
@@ -690,8 +688,8 @@ export default function Leads() {
                 <textarea value={perdaForm.motivo_detalhe} onChange={(e) => setPerdaForm({ ...perdaForm, motivo_detalhe: e.target.value })} rows={3}
                   style={{ width: '100%', padding: 8, borderRadius: 8, border: '1px solid var(--color-separator)', fontSize: 14 }} />
               </div>
-              <button onClick={handleConfirmLost} disabled={!perdaForm.motivo_perda}
-                style={{ width: '100%', padding: 12, background: '#FF3B30', color: '#fff', border: 'none', borderRadius: 10, fontWeight: 600, cursor: 'pointer', opacity: perdaForm.motivo_perda ? 1 : 0.5 }}>
+              <button className="ios-btn" onClick={handleConfirmLost} disabled={!perdaForm.motivo_perda}
+                style={{ width: '100%', background: '#FF3B30', color: '#fff', border: 'none', borderRadius: 10, fontWeight: 600, cursor: 'pointer', opacity: perdaForm.motivo_perda ? 1 : 0.5 }}>
                 Confirmar Perda
               </button>
             </div>

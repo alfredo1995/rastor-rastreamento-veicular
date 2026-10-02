@@ -541,7 +541,7 @@ export default function Vehicles() {
             key={f.key}
             className={`ios-btn ios-btn-sm ${activeFilter === f.key ? 'ios-btn-primary' : 'ios-btn-secondary'}`}
             onClick={() => applyFilter(f.key)}
-            style={{ fontSize: 12, padding: '4px 12px' }}
+            
           >
             {f.label}
           </button>
@@ -584,7 +584,7 @@ export default function Vehicles() {
                 className="ios-btn ios-btn-sm ios-btn-primary"
                 onClick={() => setConfirmando(true)}
                 disabled={!!consulta || salvandoLote}
-                style={{ fontSize: 13, padding: '5px 14px' }}
+                
               >
                 Consultar ({marcadosVisiveis.length})
               </button>
@@ -596,7 +596,7 @@ export default function Vehicles() {
                 onClick={() => setPlanoLote({ plan_id: '', substituir: false })}
                 disabled={!!consulta || salvandoLote || plans.length === 0}
                 title={plans.length === 0 ? 'Nenhum plano ativo cadastrado' : undefined}
-                style={{ fontSize: 13, padding: '5px 14px' }}
+                
               >
                 Atribuir plano ({marcadosVisiveis.length})
               </button>
@@ -604,7 +604,7 @@ export default function Vehicles() {
                 className="ios-btn ios-btn-sm ios-btn-secondary"
                 onClick={limparLote}
                 disabled={!!consulta || salvandoLote}
-                style={{ fontSize: 13, padding: '5px 14px' }}
+                
               >
                 Limpar
               </button>
@@ -966,11 +966,9 @@ export default function Vehicles() {
                 <div style={{ marginTop: 16 }}>
                   <button
                     className="ios-btn"
-                    style={{
-                      width: '100%', padding: '14px', fontSize: 15,
+                    style={{ width: '100%',
                       background: 'rgba(52,199,89,0.1)', color: 'var(--color-green)',
-                      border: '1px solid rgba(52,199,89,0.3)', borderRadius: 10, fontWeight: 600,
-                    }}
+                      border: '1px solid rgba(52,199,89,0.3)', borderRadius: 10, fontWeight: 600 }}
                     onClick={async () => {
                       setSaving(true)
                       try {
@@ -1032,7 +1030,7 @@ export default function Vehicles() {
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <button
                   className="ios-btn ios-btn-secondary"
-                  style={{ width: '100%', padding: '14px', fontSize: 15, flexDirection: 'column', gap: 2, whiteSpace: 'normal' }}
+                  style={{ width: '100%', flexDirection: 'column', gap: 2, whiteSpace: 'normal' }}
                   onClick={() => handleDeleteAction('inativar')}
                   disabled={deleting || !motivoTipo}
                 >
@@ -1044,7 +1042,7 @@ export default function Vehicles() {
 
                 <button
                   className="ios-btn ios-btn-destructive"
-                  style={{ width: '100%', padding: '14px', fontSize: 15, flexDirection: 'column', gap: 2, whiteSpace: 'normal' }}
+                  style={{ width: '100%', flexDirection: 'column', gap: 2, whiteSpace: 'normal' }}
                   onClick={() => { if (motivoTipo) setDeleteWarning('excluir') }}
                   disabled={deleting || !motivoTipo}
                 >
@@ -1057,11 +1055,9 @@ export default function Vehicles() {
                 {tenantMode === 'api' && (
                   <button
                     className="ios-btn"
-                    style={{
-                      width: '100%', padding: '14px', fontSize: 15,
+                    style={{ width: '100%',
                       flexDirection: 'column', gap: 2, whiteSpace: 'normal',
-                      background: '#1a1a1a', color: 'white', borderRadius: 10,
-                    }}
+                      background: '#1a1a1a', color: 'white', borderRadius: 10 }}
                     onClick={() => { if (motivoTipo) setDeleteWarning('excluir_api') }}
                     disabled={deleting || !motivoTipo}
                   >
@@ -1182,7 +1178,7 @@ export default function Vehicles() {
               </div>
               <button
                 className="ios-btn ios-btn-primary"
-                style={{ width: '100%', padding: '14px', fontSize: 15 }}
+                style={{ width: '100%' }}
                 onClick={consultarLote}
               >
                 Consultar agora
@@ -1209,7 +1205,7 @@ export default function Vehicles() {
               </div>
               <button
                 className="ios-btn ios-btn-secondary"
-                style={{ width: '100%', padding: '12px', fontSize: 14 }}
+                style={{ width: '100%' }}
                 onClick={() => { pararConsulta.current = true }}
               >
                 Parar
@@ -1295,7 +1291,7 @@ export default function Vehicles() {
 
               <button
                 className="ios-btn ios-btn-primary"
-                style={{ width: '100%', padding: '14px', fontSize: 15, marginTop: 12 }}
+                style={{ width: '100%', marginTop: 12 }}
                 onClick={salvarLote}
                 disabled={salvandoLote || aplicaveis.length === 0}
               >
@@ -1346,7 +1342,7 @@ export default function Vehicles() {
               <div style={{ display: 'flex', gap: 10 }}>
                 <button
                   className="ios-btn ios-btn-secondary"
-                  style={{ flex: 1, padding: '14px', fontSize: 15 }}
+                  style={{ flex: 1 }}
                   onClick={() => setDeleteWarning(null)}
                   disabled={deleting}
                 >
@@ -1354,7 +1350,7 @@ export default function Vehicles() {
                 </button>
                 <button
                   className="ios-btn ios-btn-destructive"
-                  style={{ flex: 1, padding: '14px', fontSize: 15 }}
+                  style={{ flex: 1 }}
                   onClick={() => handleDeleteAction(deleteWarning)}
                   disabled={deleting}
                 >

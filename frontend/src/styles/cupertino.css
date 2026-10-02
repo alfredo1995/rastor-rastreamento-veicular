@@ -328,22 +328,55 @@ button {
 /* ============================================
    iOS Button
    ============================================ */
+/* O TAMANHO DE TODO BOTAO DO SISTEMA mora nestas tres variaveis.
+ *
+ * Decisao do dono em 02/10/2026, em cima de um print de Indicacoes: "quero
+ * todos os botoes com esse tamanho". O tamanho do print e o do `AcaoBtn` — a
+ * pilula fina de 32px que nasceu no cartao de Indicacoes e que ele ja tinha
+ * aprovado no celular contra o quadrinho de 30x30 so com emoji.
+ *
+ * Antes disto o painel tinha botao de 17px de corpo e 36px de altura no CSS,
+ * de 11 a 16px em 66 botoes com estilo proprio na tela, e a pilula de 11,5px
+ * nos cartoes — tres tamanhos diferentes para a mesma coisa, e o olho via a
+ * diferenca lado a lado (um "Salvar" do modal com o dobro do corpo do
+ * "Creditar" do cartao atras dele).
+ *
+ * Esta variavel e o unico lugar para mudar: quem escrever `fontSize` ou
+ * `padding` dentro do `style=` de um botao volta a quebrar o padrao, e e por
+ * isso que a vistoria (`npm run vistoria:ui`, criterio `botao`) reprova a tela
+ * que fizer isso. */
+:root {
+  --btn-altura: 32px;
+  --btn-corpo: 11.5px;
+  --btn-raio: 9px;
+}
+
 .ios-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  padding: 8px 16px;
+  gap: 4px;
+  /* 7px em cima e embaixo sao os do `AcaoBtn`, medidos para dar 32px com o
+   * corpo de 11,5px. Os 12px laterais NAO sao os 6px dele: la o botao e um
+   * quarto de cartao e cada pixel lateral tirava letra do rotulo
+   * ("Qualifi..."); aqui o botao e livre e com 6px o texto encosta na borda. */
+  padding: 7px 12px;
   border: none;
-  border-radius: var(--radius-full);
+  border-radius: var(--btn-raio);
   font-family: var(--font-family);
-  font-size: 17px;
+  font-size: var(--btn-corpo);
   font-weight: 600;
-  letter-spacing: -0.41px;
+  /* Os -0.41px vinham do corpo de 17px (a tabela da Apple e por tamanho). A
+   * 11,5px eles colam as letras; o `AcaoBtn` nunca teve, e e por ele que o
+   * padrao se mede. */
+  letter-spacing: normal;
   cursor: pointer;
   transition: all var(--transition-fast);
   white-space: nowrap;
-  min-height: 36px;
+  /* `min-height`, e nao `height`: ha botao de DUAS linhas (o "Inativar" com a
+   * explicacao embaixo, em Veiculos) que precisa crescer. Travar a altura
+   * cortaria a segunda linha sem erro nenhum. */
+  min-height: var(--btn-altura);
 }
 
 .ios-btn:active:not(:disabled) {
@@ -378,24 +411,31 @@ button {
   color: var(--color-red);
 }
 
+/* `ios-btn-danger` nao existia e era usado em Automacoes: a classe sem regra
+ * nao da erro nenhum, o botao so saia transparente com texto escuro no lugar
+ * do vermelho. Virou apelido de `destructive` em vez de ser apagado da tela
+ * porque o nome e o que a pessoa tenta escrever primeiro. */
+.ios-btn-danger {
+  background: rgba(255, 59, 48, 0.12);
+  color: var(--color-red);
+}
+
 .ios-btn-plain {
   background: none;
   color: var(--color-blue);
-  padding: 8px 12px;
 }
 
+/* `-lg` e `-sm` NAO mudam mais o tamanho: o tamanho e um so (decisao de
+ * 02/10/2026). O que sobra de cada um e o que nunca foi tamanho — `-lg` ocupa
+ * a linha inteira (e o botao de entrar do Login), `-sm` nao faz mais nada.
+ * Ficam declarados, e nao apagados das 76 telas, porque remover a classe de
+ * cada uma e muito mais superficie de erro do que esvazia-la aqui. */
 .ios-btn-lg {
-  padding: 14px 28px;
-  font-size: 17px;
-  border-radius: var(--radius-md);
-  min-height: 50px;
   width: 100%;
 }
 
 .ios-btn-sm {
-  padding: 5px 12px;
-  font-size: 15px;
-  min-height: 28px;
+  /* igual ao padrao, de proposito */
 }
 
 /* ============================================
@@ -2772,12 +2812,22 @@ body.tem-atalho-rolagem .app-content {
     font-size: 12px;
   }
 
-  /* Botoes em geral: respeito ao 44pt minimo */
-  .ios-btn {
-    min-height: 44px;
-    padding: 10px 18px;
-  }
-  .ios-btn-sm { min-height: 36px; padding: 8px 14px; }
+  /* O botao NAO cresce no celular (02/10/2026).
+   *
+   * Aqui ele virava 44px de altura com 18px de folga lateral, pela regra de
+   * alvo de toque de 44pt. So que o tamanho que o dono escolheu — a pilula de
+   * 32px — foi escolhido OLHANDO O CELULAR, comparando as duas telas lado a
+   * lado, e o `AcaoBtn` dos cartoes ja desenhava 32px no telefone havia um dia
+   * sem reclamacao nenhuma. Deixar este bloco faria o painel ter dois tamanhos
+   * de botao de novo, so que agora separados por largura de janela: o mesmo
+   * "Salvar" com 44px no telefone e 32px no computador.
+   *
+   * O que se perde e real e esta anotado de proposito: 32px fica abaixo dos
+   * 44pt da Apple. A contrapartida e que a pilula e LARGA (tem rotulo escrito,
+   * nao um emoji de 30x30), entao a area de toque continua grande no eixo que
+   * erra mais — o horizontal. Se algum dia alguem errar o toque na vertical,
+   * o conserto e crescer `--btn-altura`, num lugar so, e nao ressuscitar o
+   * tamanho duplo. */
 
   /* Topbar adapta iPhone */
   .app-topbar { padding: 8px 12px; min-height: 52px; }
@@ -2824,8 +2874,8 @@ body.tem-atalho-rolagem .app-content {
   /* Conteudo da pagina respira no mobile */
   .app-content { padding: 12px; }
 
-  /* Action buttons (E, X, V) >= 44px no mobile (alvo de toque acessivel) */
-  .crud-action-btn { min-width: 44px !important; min-height: 44px !important; }
+  /* Os 44x44 sairam daqui pelo mesmo motivo do `.ios-btn` acima: tamanho de
+   * botao e um so, e nao um no telefone e outro no computador. */
 
   /* Acoes do cabecalho (Sincronizar/Exportar/+ Novo) descem para a linha
      inteira no celular e quebram entre si — antes o bloco tinha flex-shrink:0

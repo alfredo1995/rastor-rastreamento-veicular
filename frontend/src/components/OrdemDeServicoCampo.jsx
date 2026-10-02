@@ -121,8 +121,8 @@ function Itens({ id, aoMudar, avisar }) {
           <span style={{ fontSize: 14, fontVariantNumeric: 'tabular-nums' }}>
             {dinheiro(Number(i.valor ?? 0) * Number(i.quantidade ?? 1))}
           </span>
-          <button type="button" onClick={() => remover(i)}
-            style={{ border: 'none', background: 'none', color: '#FF3B30', fontSize: 12, cursor: 'pointer' }}>
+          <button className="ios-btn" type="button" onClick={() => remover(i)}
+            style={{ border: 'none', background: 'none', color: '#FF3B30', cursor: 'pointer' }}>
             Remover
           </button>
         </div>
@@ -246,7 +246,7 @@ function Checklist({ id, aoMudar, avisar }) {
           return (
             <button key={m.valor} type="button"
               className={`ios-btn ${ativo ? 'ios-btn-primary' : 'ios-btn-secondary'}`}
-              style={{ flex: 1, padding: '8px 12px', fontSize: 14, fontWeight: 600 }}
+              style={{ flex: 1, fontWeight: 600 }}
               onClick={() => setMomento(m.valor)}>
               {m.rotulo}{preenchidos > 0 ? ` · ${preenchidos}` : ''}
             </button>
@@ -279,14 +279,14 @@ function Checklist({ id, aoMudar, avisar }) {
         {['carro', 'moto'].map((f) => (
           <button key={f} type="button"
             className={`ios-btn ${forma === f ? 'ios-btn-primary' : 'ios-btn-secondary'}`}
-            style={{ padding: '5px 14px', fontSize: 13 }}
+            
             onClick={() => { if (f !== forma) void carregar(f) }}>
             {f === 'carro' ? 'Carro' : 'Moto'}
           </button>
         ))}
         <span style={{ flex: 1 }} />
         <button type="button" className="ios-btn ios-btn-secondary"
-          style={{ padding: '5px 12px', fontSize: 13 }}
+          
           onClick={() => marcarTodos(1)}>Tudo OK</button>
       </div>
 
@@ -313,15 +313,13 @@ function Checklist({ id, aoMudar, avisar }) {
                   {ESTADOS.map((e) => {
                     const ativo = respostas[item.chave] === e.valor
                     return (
-                      <button key={e.valor} type="button"
+                      <button className="ios-btn" key={e.valor} type="button"
                         onClick={() => setRespostas((p) => ({ ...p, [item.chave]: e.valor }))}
-                        style={{
-                          minWidth: 52, padding: '4px 8px', fontSize: 12, fontWeight: 600,
+                        style={{ minWidth: 52, fontWeight: 600,
                           borderRadius: 8, cursor: 'pointer',
                           border: `1px solid ${ativo ? e.cor : 'var(--color-separator)'}`,
                           background: ativo ? e.cor : 'transparent',
-                          color: ativo ? '#FFF' : 'var(--color-text-secondary)',
-                        }}>{e.rotulo}</button>
+                          color: ativo ? '#FFF' : 'var(--color-text-secondary)' }}>{e.rotulo}</button>
                     )
                   })}
                 </div>
@@ -622,7 +620,7 @@ function TesteDeTransmissao({ id, aoMudar }) {
           </div>
         </div>
         <button type="button" className="ios-btn ios-btn-secondary"
-          style={{ padding: '7px 14px', fontSize: 13, flexShrink: 0 }}
+          style={{ flexShrink: 0 }}
           disabled={conferindo} onClick={conferir}>
           {conferindo ? 'Consultando...' : 'Conferir agora'}
         </button>
@@ -729,7 +727,7 @@ function Fotos({ id, aoMudar, avisar }) {
         ].map((m) => (
           <button key={m.valor || 'nenhum'} type="button"
             className={`ios-btn ${momentoFoto === m.valor ? 'ios-btn-primary' : 'ios-btn-secondary'}`}
-            style={{ padding: '4px 12px', fontSize: 12 }}
+            
             onClick={() => setMomentoFoto(m.valor)}>{m.rotulo}</button>
         ))}
       </div>
@@ -823,11 +821,8 @@ function Miniatura({ url, descricao, momento, onRemover }) {
         )}
         {descricao || (momento ? '' : ' ')}
       </figcaption>
-      <button type="button" onClick={onRemover}
-        style={{
-          border: 'none', background: 'none', color: '#FF3B30',
-          fontSize: 12, cursor: 'pointer', padding: 0,
-        }}>Remover</button>
+      <button className="ios-btn" type="button" onClick={onRemover}
+        style={{ border: 'none', background: 'none', color: '#FF3B30', cursor: 'pointer' }}>Remover</button>
     </figure>
   )
 }

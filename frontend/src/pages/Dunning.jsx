@@ -394,13 +394,11 @@ export default function Dunning() {
       {rules.length > 0 && (
         <div style={{ display: 'flex', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
           {rules.map((r) => (
-            <button key={r.id} type="button" onClick={() => selectRule(r)}
-              style={{
-                padding: '8px 16px', borderRadius: 999, fontSize: 13, fontWeight: 600, cursor: 'pointer',
+            <button className="ios-btn" key={r.id} type="button" onClick={() => selectRule(r)}
+              style={{ borderRadius: 999, fontWeight: 600, cursor: 'pointer',
                 border: activeRule?.id === r.id ? '1px solid #007AFF' : '1px solid var(--color-separator)',
                 background: activeRule?.id === r.id ? 'rgba(0,122,255,0.1)' : 'var(--color-bg-elevated, #fff)',
-                color: activeRule?.id === r.id ? '#007AFF' : 'var(--color-text)',
-              }}>
+                color: activeRule?.id === r.id ? '#007AFF' : 'var(--color-text)' }}>
               {r.nome}
               {r.is_default ? ' ★' : ''}
               {!r.ativo ? ' (inativa)' : ''}
@@ -421,7 +419,7 @@ export default function Dunning() {
             <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
               <button
                 className="ios-btn ios-btn-secondary"
-                style={{ padding: '6px 14px', fontSize: 13 }}
+                
                 onClick={() => alternarAtiva(activeRule)}
                 title={activeRule.ativo ? 'Parar de disparar esta régua' : 'Voltar a disparar esta régua'}
               >
@@ -429,12 +427,12 @@ export default function Dunning() {
               </button>
               <button
                 className="ios-btn ios-btn-secondary"
-                style={{ padding: '6px 14px', fontSize: 13, color: 'var(--color-red)' }}
+                style={{ color: 'var(--color-red)' }}
                 onClick={() => removerRegua(activeRule)}
               >
                 Remover régua
               </button>
-              <button className="ios-btn ios-btn-primary" style={{ padding: '6px 14px', fontSize: 13 }} onClick={openCreateStep}>+ Passo</button>
+              <button className="ios-btn ios-btn-primary"  onClick={openCreateStep}>+ Passo</button>
             </div>
           )}
         </div>

@@ -1076,7 +1076,7 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
                           ...(grade ? { marginTop: 'auto', flexBasis: 'auto', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', paddingTop: 2 } : null),
                         }}>
                           {!readOnly && (
-                            <button className="crud-action-btn" onClick={() => openEdit(item)} title="Editar" style={actionBtnStyle('var(--color-orange)', 15)}>✏️</button>
+                            <button className="crud-action-btn" onClick={() => openEdit(item)} title="Editar" style={actionBtnStyle('var(--color-orange)')}>✏️</button>
                           )}
                           {(rowActions ?? [])
                             .filter((a) => !a.aparece || a.aparece(item))
@@ -1093,7 +1093,7 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
                               </button>
                             ))}
                           {!readOnly && (
-                            <button className="crud-action-btn" onClick={() => openAction('delete', item)} title="Excluir" style={actionBtnStyle('var(--color-red)', 15)}>🗑️</button>
+                            <button className="crud-action-btn" onClick={() => openAction('delete', item)} title="Excluir" style={actionBtnStyle('var(--color-red)')}>🗑️</button>
                           )}
                         </div>
                       )}
@@ -1379,7 +1379,7 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
                             const csv = String(formData[field.key] || '')
                             const selected = csv.split(',').map(s => s.trim()).filter(Boolean).includes(opt.label)
                             return (
-                              <button
+                              <button className="ios-btn"
                                 key={opt.value}
                                 type="button"
                                 onClick={() => {
@@ -1387,13 +1387,11 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
                                   const next = selected ? list.filter(x => x !== opt.label) : [...list, opt.label]
                                   handleField(field.key, next.join(','))
                                 }}
-                                style={{
-                                  padding: '6px 12px', borderRadius: 999, fontSize: 12, fontWeight: 600, cursor: 'pointer',
+                                style={{ borderRadius: 999, fontWeight: 600, cursor: 'pointer',
                                   border: selected ? '1px solid var(--color-blue)' : '1px solid var(--color-separator)',
                                   background: selected ? 'rgba(0,122,255,0.1)' : 'var(--color-bg-elevated, #fff)',
                                   color: selected ? 'var(--color-blue)' : 'var(--color-text)',
-                                  transition: 'all 0.12s',
-                                }}
+                                  transition: 'all 0.12s' }}
                               >
                                 {opt.label}
                               </button>
@@ -1517,11 +1515,9 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
                 <div style={{ marginTop: 16 }}>
                   <button
                     className="ios-btn"
-                    style={{
-                      width: '100%', padding: '14px', fontSize: 15,
+                    style={{ width: '100%',
                       background: 'rgba(52,199,89,0.1)', color: 'var(--color-green)',
-                      border: '1px solid rgba(52,199,89,0.3)', borderRadius: 10, fontWeight: 600,
-                    }}
+                      border: '1px solid rgba(52,199,89,0.3)', borderRadius: 10, fontWeight: 600 }}
                     onClick={() => openAction('reactivate', editing)}
                     type="button"
                   >

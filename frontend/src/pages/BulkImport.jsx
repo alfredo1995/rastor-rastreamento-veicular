@@ -509,7 +509,7 @@ export default function BulkImport() {
               </div>
               <div style={{ display: 'flex', gap: 8 }}>
                 {entityType === 'vehicles' && (
-                  <button className="ios-btn ios-btn-secondary" onClick={lookupAllPlacas} style={{ fontSize: 13 }}>
+                  <button className="ios-btn ios-btn-secondary" onClick={lookupAllPlacas} >
                     Consultar Placas na API
                   </button>
                 )}
@@ -692,7 +692,7 @@ export default function BulkImport() {
             </div>
           )}
 
-          <button className="ios-btn ios-btn-primary" onClick={resetAll} style={{ width: '100%', padding: 14, fontSize: 15 }}>
+          <button className="ios-btn ios-btn-primary" onClick={resetAll} style={{ width: '100%' }}>
             Nova Migração
           </button>
         </div>

@@ -109,10 +109,25 @@ export const MOTIVO_OPTIONS = [
   { value: 'outros', label: 'Outros' },
 ]
 
-// Estilo do botão de ação 30x30 (E=laranja, X=vermelho, V=azul, VV=verde...)
-export function actionBtnStyle(color, fontSize = 12) {
+/**
+ * Estilo do botao de acao so-icone da LINHA DE TABELA (editar, excluir...).
+ *
+ * Era 30x30 com raio 8. Foi para 32x32 com raio 9 em 02/10/2026, quando o dono
+ * mandou todo botao do sistema ter o tamanho da pilula de Indicacoes: dois
+ * pixels de diferenca ninguem mede sozinho, mas na mesma tela o quadrinho da
+ * tabela e a pilula do cartao ficavam desalinhados na mesma linha.
+ *
+ * Os numeros vem do CSS (`--btn-altura`, `--btn-raio`) e nao estao escritos
+ * aqui: mudar o tamanho do botao tem que continuar sendo UMA edicao, no
+ * cupertino.css, e nao duas em arquivos de linguagens diferentes.
+ *
+ * O corpo padrao subiu de 12 para 16 pelo mesmo motivo do `AcaoBtn` sem
+ * rotulo: sem palavra ao lado, e o icone quem precisa ser lido.
+ */
+export function actionBtnStyle(color, fontSize = 16) {
   return {
-    width: 30, height: 30, borderRadius: 8, border: 'none', cursor: 'pointer',
+    width: 'var(--btn-altura)', height: 'var(--btn-altura)',
+    borderRadius: 'var(--btn-raio)', border: 'none', cursor: 'pointer',
     display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
     fontSize, fontWeight: 700, color: '#fff', background: color,
   }

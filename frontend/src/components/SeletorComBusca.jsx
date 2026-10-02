@@ -93,11 +93,11 @@ export default function SeletorComBusca({
               <span style={{ color: 'var(--color-text-secondary)' }}> — {escolhido.detalhe}</span>
             )}
           </span>
-          <button
+          <button className="ios-btn"
             type="button"
             aria-label="Limpar seleção"
             onClick={(e) => { e.stopPropagation(); escolher(null) }}
-            style={{ border: 'none', background: 'none', cursor: 'pointer', color: 'var(--color-text-secondary)', fontSize: 16, lineHeight: 1, padding: 0 }}
+            style={{ border: 'none', background: 'none', cursor: 'pointer', color: 'var(--color-text-secondary)' }}
           >×</button>
         </div>
       ) : (

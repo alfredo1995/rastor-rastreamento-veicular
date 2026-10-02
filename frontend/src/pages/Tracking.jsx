@@ -565,7 +565,7 @@ export default function Tracking() {
           <span>{selected.length} dispositivo{selected.length > 1 ? 's' : ''} selecionado{selected.length > 1 ? 's' : ''} (máximo {MAX_MAP_DEVICES})</span>
           <button
             className="ios-btn ios-btn-plain"
-            style={{ fontSize: 13, color: 'var(--color-red)' }}
+            style={{ color: 'var(--color-red)' }}
             onClick={() => setSelected([])}
           >
             Limpar seleção

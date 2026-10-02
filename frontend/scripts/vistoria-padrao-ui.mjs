@@ -262,6 +262,114 @@ const EMOJI = /[⌚-⌛⏩-⏺Ⓜ▪-➿⬀-⯿\u{1F000}-\u{1FAFF}]/u
 const SIGLA = '[A-Z0-9]{1,3}'
 
 /**
+ * BOTAO COM TAMANHO PROPRIO — o que desfaz o padrao sem quebrar nada.
+ *
+ * O dono olhou um print de Indicacoes em 02/10/2026 e disse: "quero todos os
+ * botoes com esse tamanho". O tamanho passou a morar em tres variaveis do
+ * `cupertino.css` (`--btn-altura`, `--btn-corpo`, `--btn-raio`), e naquele dia
+ * 123 propriedades de tamanho foram tiradas de dentro do `style=` de 23
+ * arquivos — porque estilo na tag VENCE a folha de estilo, em silencio.
+ *
+ * E esse silencio que torna a guarda necessaria. Um `fontSize: 13` escrito num
+ * botao novo nao da erro de build, nao acende o lint e nao aparece em revisao
+ * de codigo: ele so faz AQUELE botao ficar diferente dos outros, e so quem
+ * puser as duas telas lado a lado percebe. Foi exatamente assim que o painel
+ * chegou a ter tres tamanhos de botao ao mesmo tempo (17px no CSS, de 11 a
+ * 16px nas telas, 11,5px nos cartoes).
+ *
+ * O que ela NAO acusa, e por que:
+ *   - `width`, `flex`, `minWidth`  — e largura, nao tamanho do botao; o botao
+ *     de linha inteira continua sendo de linha inteira.
+ *   - as telas publicas (`PUBLICAS`) — o cliente final abre uma pagina de UMA
+ *     acao no telefone, sem nunca ter visto o sistema; ali o alvo de toque
+ *     grande vale mais do que combinar com um painel que ele nao ve.
+ *   - `AcaoBtn.jsx` — e a REFERENCIA do tamanho, e ele le as variaveis do CSS.
+ */
+const TAMANHO_DE_BOTAO = new Set([
+  'fontSize', 'padding', 'paddingTop', 'paddingBottom', 'paddingLeft',
+  'paddingRight', 'minHeight', 'height', 'lineHeight', 'letterSpacing',
+])
+
+/** Fim da tag aberta em `i`, contando chaves e aspas (JSX nao e HTML). */
+function fimDaTag(txt, i) {
+  let prof = 0
+  let aspas = null
+  for (let j = i; j < txt.length; j++) {
+    const c = txt[j]
+    if (aspas) {
+      if (c === '\\') { j++; continue }
+      if (c === aspas) aspas = null
+    } else if (c === '"' || c === "'" || c === '`') aspas = c
+    else if (c === '{') prof++
+    else if (c === '}') prof--
+    else if (c === '>' && prof === 0) return j
+  }
+  return -1
+}
+
+/** Chaves de nivel 1 do objeto de `style={{...}}` da tag, ou []. */
+function chavesDoEstilo(tag) {
+  const k = tag.indexOf('style={{')
+  if (k < 0) return []
+  let prof = 1
+  let aspas = null
+  let j = k + 'style={{'.length
+  const ini = j
+  let fim = -1
+  for (; j < tag.length; j++) {
+    const c = tag[j]
+    if (aspas) {
+      if (c === '\\') { j++; continue }
+      if (c === aspas) aspas = null
+    } else if (c === '"' || c === "'" || c === '`') aspas = c
+    else if (c === '{') prof++
+    else if (c === '}') { prof--; if (prof === 0) { fim = j; break } }
+  }
+  if (fim < 0) return []
+  const corpo = tag.slice(ini, fim)
+  const chaves = []
+  let p = 0
+  let a = null
+  let comeco = 0
+  const itens = []
+  for (let j2 = 0; j2 < corpo.length; j2++) {
+    const c = corpo[j2]
+    if (a) {
+      if (c === '\\') { j2++; continue }
+      if (c === a) a = null
+    } else if (c === '"' || c === "'" || c === '`') a = c
+    else if (c === '(' || c === '{' || c === '[') p++
+    else if (c === ')' || c === '}' || c === ']') p--
+    else if (c === ',' && p === 0) { itens.push(corpo.slice(comeco, j2)); comeco = j2 + 1 }
+  }
+  itens.push(corpo.slice(comeco))
+  for (const it of itens) {
+    const s = it.trim()
+    if (!s.includes(':')) continue
+    chaves.push(s.split(':')[0].trim().replace(/^['"]|['"]$/g, ''))
+  }
+  return chaves
+}
+
+/** Lista das propriedades de tamanho escritas no `style=` de algum <button>. */
+function botoesComTamanhoProprio(bruto) {
+  const txt = semComentarios(bruto)
+  const achados = []
+  let i = 0
+  for (;;) {
+    const k = txt.indexOf('<button', i)
+    if (k < 0) break
+    const f = fimDaTag(txt, k)
+    if (f < 0) break
+    for (const ch of chavesDoEstilo(txt.slice(k, f + 1))) {
+      if (TAMANHO_DE_BOTAO.has(ch)) achados.push(ch)
+    }
+    i = f + 1
+  }
+  return achados
+}
+
+/**
  * O codigo sem os COMENTARIOS.
  *
  * O comentario que explica um defeito costuma CITAR o defeito — foi o que
@@ -446,6 +554,8 @@ for (const arq of arquivos) {
     quebra: cabecalhosSemQuebra(txt),
     secoesCruas: secoesSemIcone(txt),
     siglas: siglasComoIcone(txt),
+    // A publica fica de fora: ver o comentario do detector.
+    botoes: PUBLICAS.has(arq) ? [] : botoesComTamanhoProprio(txt),
   }
 
   relatorio.push({ arq, viaCrud, temLista, temForm, fora: FORA_DO_PADRAO.has(arq), m })
@@ -625,10 +735,69 @@ if (process.argv.includes('--autoteste')) {
 .status-filter-card { display: flex; align-items: center; justify-content: center; }`,
       regraBotao: [],
     },
+
+    /*
+     * O tamanho do botao. Os dois primeiros provam que a guarda REPROVA (um
+     * com o estilo numa linha so, outro com o objeto quebrado em varias, que e
+     * como a maioria das telas escreve). Os tres de baixo provam que ela nao
+     * acusa quem esta certo — e cada um deles ja seria um falso positivo de um
+     * detector feito por regex solta sobre o arquivo:
+     *
+     *   - `fontSize` num <div> DENTRO do botao e texto de apoio, nao o botao;
+     *   - `width`/`flex` sao largura, nao tamanho;
+     *   - `fontSize` no `style` de outra tag perto nao e do botao.
+     */
+    {
+      nome: 'botão com fontSize e padding na tag: ACUSA os dois',
+      txt: `<button className="ios-btn" style={{ padding: '6px 12px', fontSize: 13, background: 'red' }}>Editar</button>`,
+      botoes: ['padding', 'fontSize'],
+    },
+    {
+      nome: 'botão com o estilo quebrado em várias linhas: ACUSA',
+      txt: `
+        <button
+          onClick={() => vai()}
+          style={{
+            border: '1px solid var(--color-separator)', borderRadius: 6,
+            background: 'var(--color-bg-elevated, #fff)',
+            minHeight: 50, padding: '6px 8px',
+          }}
+        >Dia</button>`,
+      botoes: ['minHeight', 'padding'],
+    },
+    {
+      nome: 'botão sem tamanho, só cor e largura: não acusa',
+      txt: `<button className="ios-btn ios-btn-primary" style={{ width: '100%', flex: 1, background: '#007AFF' }}>Salvar</button>`,
+      botoes: [],
+    },
+    {
+      nome: 'fontSize num <div> DENTRO do botão (texto de apoio): não acusa',
+      txt: `
+        <button className="ios-btn ios-btn-secondary" style={{ width: '100%' }}>
+          Inativar
+          <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>Mantém no banco</div>
+        </button>`,
+      botoes: [],
+    },
+    {
+      nome: 'fontSize numa tag vizinha, fora do botão: não acusa',
+      txt: `
+        <span style={{ fontSize: 13 }}>3 de 8</span>
+        <button className="ios-btn" onClick={ir}>Próxima</button>`,
+      botoes: [],
+    },
   ]
 
   let falhou = 0
   for (const c of casos) {
+    // Casos que medem SO o tamanho proprio do botao.
+    if (c.botoes !== undefined) {
+      const achou = botoesComTamanhoProprio(c.txt)
+      const ok = JSON.stringify(achou) === JSON.stringify(c.botoes)
+      if (ok) console.log(`✅ ${c.nome}`)
+      else { falhou++; console.error(`❌ ${c.nome}\n   esperado ${JSON.stringify(c.botoes)}, achou ${JSON.stringify(achou)}`) }
+      continue
+    }
     // Casos que medem SÓ a regra de botão centralizado (no CSS, não no JSX).
     if (c.regraBotao !== undefined) {
       const achou = regraDeBotaoCentralizado(c.css)
@@ -698,6 +867,7 @@ for (const r of relatorio) {
   if (r.m.quebra) faltas.push(`${r.m.quebra} cabeçalho(s) sem quebra`)
   if (r.m.secoesCruas.length) faltas.push(`seção sem ícone: ${r.m.secoesCruas.join(' · ')}`)
   if (r.m.siglas.length) faltas.push(`sigla no lugar do ícone: ${[...new Set(r.m.siglas)].join(' ')}`)
+  if (r.m.botoes.length) faltas.push(`botão com tamanho próprio: ${r.m.botoes.length}x (${[...new Set(r.m.botoes)].join(' ')})`)
 
   if (faltas.length === 0) conformes++
   else pendencias.push({ arq: r.arq, faltas })
@@ -725,15 +895,18 @@ for (const arq of compArquivos) {
   const cruas = secoesSemIcone(txt)
   const quebra = cabecalhosSemQuebra(txt)
   const siglas = siglasComoIcone(txt)
+  // AcaoBtn e a referencia do tamanho — ele desenha a pilula.
+  const botoes = arq === 'AcaoBtn.jsx' ? [] : botoesComTamanhoProprio(txt)
   if (letras.length) faltas.push(`letra como ícone: ${[...new Set(letras)].join(' ')}`)
   if (siglas.length) faltas.push(`sigla no lugar do ícone: ${[...new Set(siglas)].join(' ')}`)
   if (cruas.length) faltas.push(`seção sem ícone: ${cruas.join(' · ')}`)
   if (quebra) faltas.push(`${quebra} cabeçalho(s) sem quebra`)
+  if (botoes.length) faltas.push(`botão com tamanho próprio: ${botoes.length}x (${[...new Set(botoes)].join(' ')})`)
   if (faltas.length) compPendentes.push({ arq, faltas })
 }
 
 console.log('')
-console.log('──── componentes (letra como ícone, seção sem ícone, quebra) ────')
+console.log('──── componentes (letra como ícone, seção sem ícone, quebra, tamanho de botão) ────')
 if (compPendentes.length === 0) {
   console.log(`${compArquivos.length} componentes, nenhum com pendência`)
 } else {
@@ -749,12 +922,25 @@ if (compPendentes.length === 0) {
  * nao e o alinhamento de uma tela, e a REGRA — apagada numa limpeza de CSS,
  * nada quebra e cada botao volta a se alinhar para um lado.
  */
-const botaoFaltas = regraDeBotaoCentralizado(readFileSync(join(raiz, 'src/styles/cupertino.css'), 'utf8'))
+const cssDoPainel = readFileSync(join(raiz, 'src/styles/cupertino.css'), 'utf8')
+const botaoFaltas = regraDeBotaoCentralizado(cssDoPainel)
+/*
+ * O TAMANHO do botao e tres variaveis de CSS, e a vistoria so pode cobrar
+ * das telas que nao escrevam tamanho proprio porque EXISTE um tamanho
+ * central para elas herdarem. Apagada a variavel, o painel inteiro cai no
+ * default do navegador sem um unico erro — e a guarda das telas continuaria
+ * verde, acusando exatamente ninguem.
+ */
+const tamanhoFaltas = ['--btn-altura', '--btn-corpo', '--btn-raio']
+  .filter((v) => !cssDoPainel.includes(v + ':'))
 console.log('')
 console.log('──── botão centralizado (regra de CSS, vale para o painel todo) ────')
 console.log(botaoFaltas.length === 0
   ? 'button, .acoes-cartao e .status-filter-card centralizam o conteúdo'
   : `⚠️  ${botaoFaltas.join(' · ')}`)
+console.log(tamanhoFaltas.length === 0
+  ? 'o tamanho do botão mora em --btn-altura / --btn-corpo / --btn-raio'
+  : `⚠️  variável de tamanho sumiu do CSS: ${tamanhoFaltas.join(' · ')}`)
 
 console.log(`\n──── placar ────`)
 console.log(`${conformes} de ${aplicaveis} telas no padrão (${Math.round((conformes / aplicaveis) * 100)}%)`)
@@ -770,7 +956,10 @@ console.log('')
  * A trava. Sem ela esta varredura e um relatorio que precisa de leitor; com
  * ela, uma tela nova sem o padrao para o CI no mesmo dia em que entra.
  */
-if (process.argv.includes('--exigir-tudo') && (pendencias.length || compPendentes.length || botaoFaltas.length)) {
+if (process.argv.includes('--exigir-tudo') && (pendencias.length || compPendentes.length || botaoFaltas.length || tamanhoFaltas.length)) {
+  if (tamanhoFaltas.length) {
+    console.error(`❌ sumiu do cupertino.css a variável que define o tamanho do botão: ${tamanhoFaltas.join(' · ')}. Sem ela cada botão volta a escolher o próprio tamanho.`)
+  }
   if (botaoFaltas.length) {
     console.error(`❌ a regra de botão centralizado saiu do CSS: ${botaoFaltas.join(' · ')}. É uma linha só, e ela alinha os botões do painel inteiro.`)
   }

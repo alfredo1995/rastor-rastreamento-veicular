@@ -218,7 +218,7 @@ function DashboardWidgetsAdmin() {
                 {hasKpis && (
                   <button type="button" className="ios-btn ios-btn-plain"
                     onClick={() => setExpandedBlock(isOpen ? null : w.key)}
-                    style={{ fontSize: 12, padding: '4px 10px', minHeight: 30, marginRight: 4 }}
+                    style={{ marginRight: 4 }}
                   >
                     {isOpen ? 'Ocultar' : 'Indicadores'}
                   </button>
@@ -238,11 +238,11 @@ function DashboardWidgetsAdmin() {
                     <div style={{ display: 'flex', gap: 6 }}>
                       <button type="button" className="ios-btn ios-btn-plain"
                         onClick={() => setAllKpis(w.kpisKey, w.kpis, true)}
-                        style={{ fontSize: 11, padding: '2px 10px', minHeight: 26, color: 'var(--color-blue)' }}
+                        style={{ color: 'var(--color-blue)' }}
                       >Marcar todos</button>
                       <button type="button" className="ios-btn ios-btn-plain"
                         onClick={() => setAllKpis(w.kpisKey, w.kpis, false)}
-                        style={{ fontSize: 11, padding: '2px 10px', minHeight: 26, color: 'var(--color-text-secondary)' }}
+                        style={{ color: 'var(--color-text-secondary)' }}
                       >Desmarcar todos</button>
                     </div>
                   </div>

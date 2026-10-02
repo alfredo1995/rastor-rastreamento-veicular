@@ -229,13 +229,11 @@ export default function GerarContrato({ modelo, aoFechar }) {
                     {lista.map((c) => (
                       <button
                         key={c.id}
-                        className="ios-list-item"
+                        className="ios-btn ios-list-item"
                         onClick={() => { setEscolhido(c); setBusca('') }}
-                        style={{
-                          display: 'block', width: '100%', textAlign: 'left', padding: '9px 11px',
+                        style={{ display: 'block', width: '100%', textAlign: 'left',
                           background: 'none', border: 'none', borderBottom: '1px solid var(--color-separator)',
-                          cursor: 'pointer',
-                        }}
+                          cursor: 'pointer' }}
                       >
                         <div style={{ fontWeight: 600, fontSize: 14 }}>{c.nome}</div>
                         <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>

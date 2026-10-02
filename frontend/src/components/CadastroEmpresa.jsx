@@ -434,14 +434,11 @@ function LigadoAquiDesligadoLa({ cadastro, workers, onIr }) {
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         {avisos.map((a) => (
           <div key={a.chave}>
-            <button
+            <button className="ios-btn"
               type="button"
               onClick={() => onIr(a.grupo)}
-              style={{
-                border: 'none', cursor: 'pointer', fontSize: 12, fontWeight: 600,
-                padding: '3px 10px', borderRadius: 12, marginBottom: 6,
-                background: 'rgba(255,59,48,0.14)', color: '#B3261E',
-              }}
+              style={{ border: 'none', cursor: 'pointer', fontWeight: 600, borderRadius: 12, marginBottom: 6,
+                background: 'rgba(255,59,48,0.14)', color: '#B3261E' }}
             >{a.rotulo}</button>
             <div style={{ fontSize: 13 }}>{a.recado}</div>
           </div>
@@ -480,16 +477,13 @@ function Prontidao({ prontidao, grupos, onIr }) {
             <span style={{ fontSize: 13, fontWeight: 600, minWidth: 190 }}>{p.nome}</span>
             <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               {p.faltando.map((f) => (
-                <button
+                <button className="ios-btn"
                   key={f.chave}
                   type="button"
                   onClick={() => onIr(f.grupo)}
                   title={`Ir para ${grupos.find((g) => g.chave === f.grupo)?.rotulo || f.grupo}`}
-                  style={{
-                    border: 'none', cursor: 'pointer', fontSize: 12, fontWeight: 600,
-                    padding: '3px 10px', borderRadius: 12,
-                    background: 'rgba(255,149,0,0.14)', color: '#B36A00',
-                  }}
+                  style={{ border: 'none', cursor: 'pointer', fontWeight: 600, borderRadius: 12,
+                    background: 'rgba(255,149,0,0.14)', color: '#B36A00' }}
                 >{f.rotulo}</button>
               ))}
             </span>
@@ -511,18 +505,14 @@ function Abas({ grupos, ativo, onEscolher, pendencias, rascunho }) {
         const on = g.chave === ativo
         const cor = COR_GRUPO[g.chave] || '#007AFF'
         return (
-          <button
+          <button className="ios-btn"
             key={g.chave}
             type="button"
             onClick={() => onEscolher(g.chave)}
-            style={{
-              display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0,
-              padding: '8px 14px', borderRadius: 999, cursor: 'pointer',
-              fontSize: 13, fontWeight: 600, minHeight: 44,
+            style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0, borderRadius: 999, cursor: 'pointer', fontWeight: 600,
               border: `1px solid ${on ? cor : 'var(--color-separator, #e5e5e7)'}`,
               background: on ? cor : 'transparent',
-              color: on ? '#fff' : 'var(--color-text-primary)',
-            }}
+              color: on ? '#fff' : 'var(--color-text-primary)' }}
           >
             <span>{g.icone}</span>
             {g.rotulo}

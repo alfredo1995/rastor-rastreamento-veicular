@@ -15,12 +15,20 @@ export default function AcaoBtn({ cor, icone, children, onClick, title, tamanhoD
   return (
     <button onClick={onClick} title={title} aria-label={title}
       style={{
-        background: cor, color: '#fff', border: 'none', borderRadius: 9,
-        // 11,5px com 6px de folga lateral: medido na tela, e o maior corpo em
-        // que "Qualificar" cabe INTEIRO num botao de um quarto de cartao. Com
-        // 12px faltavam 2px e o rotulo saia "Qualifi...".
-        padding: '7px 6px', fontSize: 11.5, fontWeight: 600, cursor: 'pointer',
-        gap: 3, minHeight: 32, height: 32, minWidth: 0,
+        background: cor, color: '#fff', border: 'none',
+        // O tamanho vem das variaveis do `cupertino.css`, e nao de numeros
+        // escritos aqui: em 02/10/2026 esta pilula virou o tamanho de TODO
+        // botao do sistema ("quero todos os botoes com esse tamanho"), entao
+        // numero repetido aqui seria a segunda fonte da mesma medida — e as
+        // duas se separam no primeiro ajuste.
+        borderRadius: 'var(--btn-raio)', fontSize: 'var(--btn-corpo)',
+        minHeight: 'var(--btn-altura)', height: 'var(--btn-altura)',
+        // A folga LATERAL continua sendo daqui, e e a unica coisa que destoa
+        // do padrao: 6px em vez dos 12px do `.ios-btn`. Medido na tela — e o
+        // maior corpo em que "Qualificar" cabe INTEIRO num botao de um quarto
+        // de cartao; com 12px faltavam 2px e o rotulo saia "Qualifi...".
+        padding: '7px 6px', fontWeight: 600, cursor: 'pointer',
+        gap: 3, minWidth: 0,
         display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
         // Um QUARTO da linha, menos os tres vaos de 6px. Com quatro acoes eles
         // preenchem a linha exata; com uma acao so, o botao tem o mesmo tamanho

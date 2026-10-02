@@ -447,13 +447,10 @@ export default function Auditoria() {
                       {/* Só vira link quando HÁ registro: linha de login negado
                           não tem id, e um link morto ali ensina a não clicar. */}
                       {l.registro_id ? (
-                        <button onClick={() => abrirFicha(l)}
-                          style={{
-                            display: 'inline-flex', alignItems: 'center', gap: 5,
-                            padding: '3px 10px', borderRadius: 999, fontSize: 12, fontWeight: 600,
+                        <button className="ios-btn" onClick={() => abrirFicha(l)}
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: 5, borderRadius: 999, fontWeight: 600,
                             color: 'var(--color-blue)', background: 'rgba(0,122,255,0.10)',
-                            border: 'none', cursor: 'pointer',
-                          }}>🔗 #{l.registro_id}</button>
+                            border: 'none', cursor: 'pointer' }}>🔗 #{l.registro_id}</button>
                       ) : (
                         <Chip cor="gray" icone="↔️">{METODO[l.metodo] ?? l.metodo}</Chip>
                       )}

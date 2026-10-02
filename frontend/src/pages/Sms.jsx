@@ -210,13 +210,11 @@ export default function Sms() {
           <div style={{ ...card, padding: 0, overflow: 'hidden' }}>
             <div style={{ display: 'flex', borderBottom: '1px solid var(--color-separator)' }}>
               {[['individual', 'Envio individual'], ['lote', 'Envio em lote']].map(([k, label]) => (
-                <button key={k} onClick={() => setAba(k)}
-                  style={{
-                    flex: 1, padding: '12px 16px', border: 'none', cursor: 'pointer',
+                <button className="ios-btn" key={k} onClick={() => setAba(k)}
+                  style={{ flex: 1, border: 'none', cursor: 'pointer',
                     background: aba === k ? 'rgba(255,149,0,0.10)' : 'transparent',
                     color: aba === k ? '#FF9500' : 'var(--color-text-secondary)',
-                    fontWeight: 700, fontSize: 13,
-                  }}>{label}</button>
+                    fontWeight: 700 }}>{label}</button>
               ))}
             </div>
 

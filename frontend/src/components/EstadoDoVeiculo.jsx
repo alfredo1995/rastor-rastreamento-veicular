@@ -177,7 +177,7 @@ export default function EstadoDoVeiculo({ veiculo, onFechar }) {
           )}
 
           <button className="ios-btn ios-btn-primary" onClick={consultar} disabled={carregando}
-            style={{ width: '100%', padding: 12, fontSize: 15, marginTop: 16 }}>
+            style={{ width: '100%', marginTop: 16 }}>
             {carregando ? 'Consultando...' : 'Consultar de novo'}
           </button>
         </div>

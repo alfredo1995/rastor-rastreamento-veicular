@@ -507,12 +507,10 @@ function CartaoDaFatura({ f, gateway, onEmitir, onSincronizar, onVer, onBaixar }
  * celular ninguém vê, porque não existe parar o mouse em cima.
  */
 const Acao = ({ cor, onClick, children }) => (
-  <button
+  <button className="ios-btn"
     type="button" onClick={onClick}
-    style={{
-      border: 'none', cursor: 'pointer', minHeight: 36, padding: '0 14px',
-      borderRadius: 10, background: cor, color: '#fff', fontWeight: 600, fontSize: 13,
-    }}
+    style={{ border: 'none', cursor: 'pointer',
+      borderRadius: 10, background: cor, color: '#fff', fontWeight: 600 }}
   >{children}</button>
 )
 

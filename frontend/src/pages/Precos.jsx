@@ -493,14 +493,12 @@ export default function Precos() {
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
                         <span style={{ fontWeight: 700, fontSize: 14 }}>{p.nome}</span>
                         <div className="acoes-cartao" style={{ marginLeft: 'auto' }}>
-                          <button
+                          <button className="ios-btn"
                             type="button"
                             onClick={() => setEditando({ ...p })}
                             title="Editar preço"
-                            style={{
-                              border: 'none', cursor: 'pointer', width: 30, height: 30,
-                              borderRadius: 8, background: 'var(--color-orange)', color: '#fff', fontWeight: 700, fontSize: 15,
-                            }}
+                            style={{ border: 'none', cursor: 'pointer', width: 30,
+                              borderRadius: 8, background: 'var(--color-orange)', color: '#fff', fontWeight: 700 }}
                           >✏️</button>
                         </div>
                       </div>

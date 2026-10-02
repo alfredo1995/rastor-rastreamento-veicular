@@ -441,9 +441,8 @@ export default function Reports() {
           const isActive = selected === rt.key
           return (
             <button key={rt.key} type="button" onClick={() => loadReport(rt.key)}
-              className="ios-card"
-              style={{
-                padding: 16, textAlign: 'left', cursor: 'pointer',
+              className="ios-btn ios-card"
+              style={{ textAlign: 'left', cursor: 'pointer',
                 background: isActive ? `${rt.color}10` : undefined,
                 border: isActive ? `2px solid ${rt.color}` : '1px solid var(--color-separator)',
                 borderLeft: `4px solid ${rt.color}`,
@@ -451,8 +450,7 @@ export default function Reports() {
                 // icone + titulo + descricao e e LIDO, nao so clicado — por
                 // isso fica ancorado a esquerda, e nao no centro que vale para
                 // os demais botoes do painel (regra `button` do cupertino.css).
-                display: 'flex', alignItems: 'center', justifyContent: 'flex-start', gap: 13, transition: 'all 0.15s',
-              }}>
+                display: 'flex', alignItems: 'center', justifyContent: 'flex-start', gap: 13, transition: 'all 0.15s' }}>
               <span style={{
                 width: 42, height: 42, borderRadius: 12, flexShrink: 0,
                 display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
