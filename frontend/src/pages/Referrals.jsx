@@ -148,7 +148,6 @@ const FILTROS = [
 
 export default function Referrals() {
   const [items, setItems] = useState([])
-  const [stats, setStats] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [editing, setEditing] = useState(null)
@@ -165,11 +164,11 @@ export default function Referrals() {
     setLoading(true)
     setError('')
     try {
-      const [s, l] = await Promise.all([
-        api.get('/referrals/stats'),
-        api.get('/referrals'),
-      ])
-      setStats(s.data.data)
+      // So a LISTA. Nesta tela o `/referrals/stats` servia unicamente ao cartao
+      // "Quem mais indica", retirado a pedido do dono em 02/10/2026 — placar,
+      // recompensas e contagens ja saiam da lista. A ROTA continua de pe: quem
+      // a chama agora e o Dashboard.
+      const l = await api.get('/referrals')
       setItems(l.data.data || [])
     } catch (err) {
       setError(err.response?.data?.message || err.message || 'Erro')
@@ -313,54 +312,6 @@ export default function Referrals() {
         </div>
       )}
 
-      {/* Top indicadores: o ranking de quem traz cliente, com o link de cada um
-          a um clique. O recorte e o do /stats (ultimos meses), dito na frase —
-          sem isso ele parece discordar da lista inteira logo abaixo. */}
-      {stats?.top_indicadores?.length > 0 && (
-        <div style={{ ...card, marginBottom: 16 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 10, flexWrap: 'wrap' }}>
-            <span style={{ fontSize: 15 }}>🏆</span>
-            <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.5 }}>
-              Quem mais indica
-            </span>
-            <span style={{ fontSize: 12, color: 'var(--color-text-tertiary)' }}>
-              últimos {fmtNum(stats.meses ?? 3)} meses · clique para copiar o link
-            </span>
-          </div>
-          {/* GRADE: os indicadores dividem a largura e vao ate a borda direita
-              (pedido do dono em 02/10 - "sem ter esse espaco em branco"). Em
-              linha, cada botao tinha a largura do nome e sobrava meia tela de
-              branco a direita do ultimo. */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 8 }}>
-            {stats.top_indicadores.map((t, i) => (
-              <button key={t.client_id} onClick={() => copyLink(t.client_id)}
-                title={`Copiar o link de indicação de ${t.nome ?? 'cliente'}`}
-                style={{
-                  padding: '8px 14px 8px 8px', borderRadius: 12,
-                  background: 'var(--color-surface-secondary, #f5f5f7)',
-                  border: '1px solid var(--color-separator)', cursor: 'pointer',
-                  gap: 9, fontSize: 13, maxWidth: '100%', width: '100%',
-                }}>
-                <span style={{
-                  width: 30, height: 30, borderRadius: 999, flexShrink: 0,
-                  display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                  background: i === 0 ? 'rgba(255,149,0,0.18)' : 'rgba(0,122,255,0.12)',
-                  color: i === 0 ? '#FF9500' : 'var(--color-blue)',
-                  fontSize: 12, fontWeight: 700,
-                }}>{i === 0 ? '🥇' : iniciais(t.nome)}</span>
-                <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', minWidth: 0 }}>
-                  <span style={{ fontWeight: 600, maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.nome ?? '—'}</span>
-                  <span style={{ color: 'var(--color-text-secondary)', fontSize: 11 }}>
-                    {fmtNum(t.qtd)} indicaç{Number(t.qtd) === 1 ? 'ão' : 'ões'} · {fmtNum(t.convertidas)} convertida{Number(t.convertidas) === 1 ? '' : 's'}
-                  </span>
-                </span>
-                <span style={{ color: 'var(--color-blue)', fontSize: 15, marginLeft: 'auto' }}>🔗</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
       {loading ? (
         <div style={{ ...card, textAlign: 'center', padding: 40 }}>
           <div className="ios-spinner" style={{ margin: '0 auto 12px' }} />
@@ -370,7 +321,7 @@ export default function Referrals() {
           <div style={{ fontSize: 42, marginBottom: 8 }}>🤝</div>
           <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 4 }}>Nenhuma indicação ainda</div>
           <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
-            Copie o link de um cliente acima e envie para ele: toda indicação que chegar por esse link aparece aqui.
+            Cada cliente tem um link de indicação próprio. Envie o dele: toda indicação que chegar por esse link aparece aqui.
           </div>
         </div>
       ) : visiveis.length === 0 ? (
