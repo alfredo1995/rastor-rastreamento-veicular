@@ -326,10 +326,12 @@ export default function Nps() {
                largura cheia isso ocupava o terço da esquerda e cem pesquisas
                viravam uma rolagem sem fim; lado a lado cabem três por faixa, e
                o que se quer dali — varrer as notas procurando um detrator —
-               passa a caber na tela. Mesmo desenho de Clientes e Indicações. */
+               passa a caber na tela. Mesmo desenho de Clientes e Indicações.
+               O `min(340px, 100%)` deixa a faixa encolher abaixo de 340px —
+               sem ele a página rola de lado no celular. */
             <div style={{
               marginBottom: 18, display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))', gap: 12,
+              gridTemplateColumns: 'repeat(auto-fill, minmax(min(340px, 100%), 1fr))', gap: 12,
             }}>
               {items.map((it) => {
                 const f = faixaDaNota(it.nota)

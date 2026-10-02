@@ -262,8 +262,10 @@ export default function Notifications() {
            aviso tem assunto, uma linha de mensagem e quatro chips — numa faixa
            de 1.200px isso ocupava o terço da esquerda, e vinte avisos viravam
            vinte telas de rolagem. Em grade cabem três por faixa, e a lista
-           encolhe à terça parte: o mesmo desenho de Clientes e Indicações. */
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(330px, 1fr))', gap: 12 }}>
+           encolhe à terça parte: o mesmo desenho de Clientes e Indicações.
+           O `min(330px, 100%)` é o que deixa a faixa encolher abaixo de 330px:
+           sem ele a PÁGINA rola de lado num celular de 320px. */
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(330px, 100%), 1fr))', gap: 12 }}>
           {visiveis.map(n => {
             const canal = doCanal(n)
             const nova = naoLida(n)

@@ -105,6 +105,10 @@ function aplicarCaixa(texto, caixa) {
  *
  * `larguraDoCartao` e o minimo de cada coluna da grade: quem tem muito texto
  * por registro (assunto de chamado) pede mais largura que quem tem pouco.
+ * Ele entra como `minmax(min(Npx, 100%), 1fr)`, e o `min()` NAO e enfeite: com
+ * `minmax(360px, 1fr)` cru, a faixa deixa de encolher abaixo de 360px e a
+ * PAGINA passa a rolar de lado num celular de 320px — a mesma correcao que as
+ * telas do financeiro levaram em b6b7edd.
  */
 export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoint, columns, formFields, readOnly: readOnlyDaTela, statusFilters, extraFilters, facetFilters, facetsEndpoint, headerActions, avisoDeExclusao, rowActions, emptyIcon = '📭', grade = false, larguraDoCartao = 340 }) {
   const crud = useCrud(endpoint)
@@ -907,7 +911,7 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
                   cartoes (mesmo cuidado de Clientes). Quem carrega os
                   `[data-linha]` e a grade, e a janela conta quantos dividem a
                   faixa — ver `itensPorLinha` em useJanelaVirtual. */}
-              <div style={grade ? { display: 'grid', gridTemplateColumns: `repeat(auto-fill, minmax(${larguraDoCartao}px, 1fr))`, gap: 12 } : undefined}>
+              <div style={grade ? { display: 'grid', gridTemplateColumns: `repeat(auto-fill, minmax(min(${larguraDoCartao}px, 100%), 1fr))`, gap: 12 } : undefined}>
               {crud.items.slice(janela.inicio, janela.fim).map((item, i) => {
                 const tituloCopia = getCellText(item, colTitulo)
                 return (
