@@ -145,15 +145,31 @@ export default function Cashflow() {
               <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Nada recebido nem pago neste mês.</div>
             </div>
           ) : (
-            // Cada movimento num CARTÃO: borda verde (recebido) ou vermelha
-            // (pago), tipo + data no topo e o valor grande com sinal na cor.
-            <div>
+            // Cada movimento num CARTÃO, e os cartões em GRADE: borda verde
+            // (recebido) ou vermelha (pago), tipo + data no topo e o valor
+            // grande com sinal na cor.
+            //
+            // A grade é o que faz o MÊS caber na tela. Um movimento tem quatro
+            // informações curtas — tipo, data, descrição e valor — e numa
+            // faixa de 1.200px sobrava meia tela em branco à direita de cada
+            // uma; trinta movimentos viravam trinta linhas de planilha, e
+            // "quanto entrou e quanto saiu em outubro" exigia rolar. Com três
+            // por faixa o mês inteiro se vê de uma vez, que é a pergunta que
+            // traz alguém ao fluxo de caixa.
+            //
+            // 300px é o mínimo porque o pior caso é a descrição de uma fatura
+            // ("Mensalidade 09/2026 (proporcional)") com o valor ao lado.
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 12 }}>
               {linhas.map((item, i) => {
                 const receita = item.tipo === 'receita'
                 const cor = receita ? '#34C759' : '#FF3B30'
                 return (
+                  // `height: 100%`: a grade estica a célula até a altura da
+                  // faixa, e descrição de uma linha ao lado de outra de duas
+                  // deixaria os cartões da mesma faixa terminando em degrau.
                   <div key={i} className="ios-card" style={{
-                    padding: 14, paddingLeft: 16, marginBottom: 10,
+                    padding: 14, paddingLeft: 16,
+                    height: '100%', boxSizing: 'border-box',
                     borderLeft: `4px solid ${cor}`,
                     display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap',
                   }}>

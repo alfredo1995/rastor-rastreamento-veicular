@@ -12,11 +12,16 @@ import { STATUS_FILTERS_EXPENSES } from '../utils/statusFilters'
 
 const columns = [
   { key: 'descricao', label: 'Descricao' },
-  // Categoria e valor como chips coloridos (padrao das outras listas);
-  // vencimento segue em texto e o status vira borda + badge do cartao.
-  { key: 'categoria', label: 'Categoria', chip: 'blue', chipIcone: '🏷️' },
+  // Categoria, valor e vencimento como chips coloridos, no vocabulario que o
+  // financeiro inteiro usa (Cobrancas, Regua, Faturas): roxo e classificacao,
+  // verde e dinheiro, azul e data. O status vira borda + badge do cartao.
+  //
+  // O vencimento era TEXTO e a categoria era azul. Numa faixa larga dava para
+  // ler tudo na mesma linha; no cartao em grade a data sumia no meio do texto
+  // corrido, e e por ela que se decide o que pagar primeiro.
+  { key: 'categoria', label: 'Categoria', chip: 'purple', chipIcone: '🏷️' },
   { key: 'valor', label: 'Valor', money: true, chip: 'green', chipIcone: '💳' },
-  { key: 'vencimento', label: 'Vencimento', date: true },
+  { key: 'vencimento', label: 'Vencimento', date: true, chip: 'blue', chipIcone: '📅' },
   { key: 'status', label: 'Status' },
 ]
 
@@ -62,6 +67,13 @@ export default function Expenses() {
       formFields={formFields}
       statusFilters={STATUS_FILTERS_EXPENSES}
       rowActions={acoes}
+      /* GRADE de cartoes: uma despesa e descricao, categoria, valor e
+         vencimento — pouco texto para uma faixa de largura cheia. Em grade
+         cabem tres por faixa e o mes inteiro de contas a pagar cabe na tela
+         sem rolar. 320px e o minimo: abaixo disso "Equipamento" e o valor
+         deixam de caber lado a lado na linha de chips. */
+      grade
+      larguraDoCartao={320}
     />
   )
 }

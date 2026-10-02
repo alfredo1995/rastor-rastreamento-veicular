@@ -33,7 +33,10 @@ const columns = [
   //
   // Sob o valor, e nao ao lado, porque e ali que a pergunta e feita.
   { key: 'valor', label: 'Valor', money: true, sub: 'descricao' },
-  { key: 'vencimento', label: 'Vencimento', date: true },
+  // Vencimento como CHIP azul: numa fatura a data e o que se procura
+  // primeiro, e em texto corrido ela se perdia ao lado do valor. Azul e
+  // data em todo o financeiro (Cobrancas, Regua) — e o mesmo vocabulario.
+  { key: 'vencimento', label: 'Vencimento', date: true, chip: 'blue', chipIcone: '📅' },
   { key: 'status', label: 'Status' },
 ]
 
@@ -156,16 +159,46 @@ export default function Invoices() {
             </button>
           </div>
           {vencidas.length > 0 && (
-            <div className="ios-list">
+            // GRADE de cartoes, e nao a lista de duas colunas que estava aqui.
+            //
+            // Era `nome ......... R$ 120,00  3 dia(s)` — uma linha por fatura,
+            // nome a esquerda e numero a direita, separados por meia tela de
+            // branco: a forma mais pura de planilha. E este painel so e aberto
+            // quando ha MUITA linha (o caso real do comentario acima e 26
+            // faturas vencidas), entao era justamente quando havia volume que
+            // ele ficava mais dificil de ler.
+            //
+            // O atraso vira CHIP vermelho porque e o que ordena a decisao:
+            // quem esta ha 40 dias devendo nao se trata como quem venceu
+            // ontem, e em texto cinza ao lado do valor os dois pareciam o
+            // mesmo tipo de informacao.
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 10 }}>
               {vencidas.map((f) => (
-                <div key={f.id} className="ios-list-item" style={{ padding: '10px 12px', display: 'flex', justifyContent: 'space-between', gap: 12 }}>
-                  <span>{f.client_nome || `Cliente ${f.client_id}`}</span>
-                  <span style={{ fontVariantNumeric: 'tabular-nums' }}>
-                    {moeda(f.valor)}
-                    <span style={{ color: 'var(--color-red)', marginLeft: 10 }}>
-                      {f.dias_atraso} dia(s)
-                    </span>
-                  </span>
+                <div key={f.id} className="ios-card" style={{
+                  padding: 12, paddingLeft: 14,
+                  height: '100%', boxSizing: 'border-box',
+                  borderLeft: '4px solid var(--color-red)',
+                }}>
+                  <div style={{
+                    fontWeight: 600, fontSize: 14, marginBottom: 6,
+                    overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+                  }} title={f.client_nome || `Cliente ${f.client_id}`}>
+                    {f.client_nome || `Cliente ${f.client_id}`}
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+                    <span style={{
+                      display: 'inline-flex', alignItems: 'center', gap: 5,
+                      padding: '3px 10px', borderRadius: 999, fontSize: 12, fontWeight: 600,
+                      color: 'var(--color-green)', background: 'rgba(52,199,89,0.14)',
+                      fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap',
+                    }}>💰 {moeda(f.valor)}</span>
+                    <span style={{
+                      display: 'inline-flex', alignItems: 'center', gap: 5,
+                      padding: '3px 10px', borderRadius: 999, fontSize: 12, fontWeight: 600,
+                      color: 'var(--color-red)', background: 'rgba(255,59,48,0.12)',
+                      whiteSpace: 'nowrap',
+                    }}>⏰ {f.dias_atraso} dia(s)</span>
+                  </div>
                 </div>
               ))}
             </div>
@@ -184,6 +217,14 @@ export default function Invoices() {
         statusFilters={STATUS_FILTERS_INVOICES}
         rowActions={acoes}
         headerActions={acoesDoCabecalho}
+        /* GRADE de cartoes, e nao uma faixa por fatura. O cartao daqui tem
+           quatro informacoes — cliente, status, vencimento e valor — e numa
+           faixa de 1.200px elas ocupavam o terco da esquerda: o resto era
+           branco, e cem faturas viravam cem linhas de planilha. Em grade cabem
+           tres por faixa. 320px e o minimo porque o pior caso e um nome de
+           razao social inteiro em cima de quatro botoes de acao. */
+        grade
+        larguraDoCartao={320}
       />
     </>
   )

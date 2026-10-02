@@ -203,10 +203,18 @@ export default function Cobrancas() {
           <div className="ios-empty-text">Elas nascem em Financeiro › Faturas, ou de um carnê.</div>
         </div>
       ) : (
-        // Cada fatura num CARTÃO. A tabela antiga tinha sete colunas e rolava
-        // para o lado no celular — e o que rolava para fora era justamente a
-        // coluna de AÇÕES: emitir, conferir e dar baixa.
-        <div>
+        // Cada fatura num CARTÃO, e os cartões em GRADE. A tabela antiga tinha
+        // sete colunas e rolava para o lado no celular — e o que rolava para
+        // fora era justamente a coluna de AÇÕES: emitir, conferir e dar baixa.
+        // Depois dela veio uma faixa de largura cheia por fatura, que resolveu
+        // a rolagem e trouxe outro problema: #id, cliente, valor e vencimento
+        // ocupavam o terço da esquerda de uma linha de 1.200px, e a lista
+        // voltou a ter cara de planilha empilhada. Em grade cabem três por
+        // faixa — o mesmo desenho de Clientes, Faturas e Indicações.
+        //
+        // 330px é o mínimo porque o pior caso são os dois botões de emitir
+        // ("Emitir PIX" e "Emitir boleto") na mesma linha de ações.
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(330px, 1fr))', gap: 12 }}>
           {faturas.map((f) => (
             <CartaoDaFatura
               key={f.id}
@@ -407,8 +415,13 @@ function CartaoDaFatura({ f, gateway, onEmitir, onSincronizar, onVer, onBaixar }
   const cap = gateway?.capacidades ?? {}
 
   return (
+    // `height: 100%` + coluna: a grade já estica a célula até a altura da
+    // faixa, e sem isto um cartão sem chip de parcela terminava mais alto que
+    // o vizinho e a faixa saía escalonada. As ações descem para o pé com
+    // `marginTop: auto`, na mesma linha em todos os cartões da faixa.
     <div className="ios-card" style={{
-      padding: 14, paddingLeft: 16, marginBottom: 10,
+      padding: 14, paddingLeft: 16,
+      display: 'flex', flexDirection: 'column', height: '100%', boxSizing: 'border-box',
       borderLeft: `4px solid ${HEX_DO_STATUS[f.status] ?? '#8E8E93'}`,
     }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
@@ -438,7 +451,14 @@ function CartaoDaFatura({ f, gateway, onEmitir, onSincronizar, onVer, onBaixar }
             : null}
       </div>
 
-      <div className="acoes-cartao" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+      {/* `flexBasis: 'auto'` desfaz o `flex-basis: 100%` da classe: o eixo
+          principal do cartão agora é a COLUNA, então aquele 100% passa a valer
+          como ALTURA e a linha de botões esticaria até o pé, crescendo os
+          botões junto. `marginTop: auto` é o que cola as ações embaixo. */}
+      <div className="acoes-cartao" style={{
+        display: 'flex', gap: 8, flexWrap: 'wrap',
+        marginTop: 'auto', flexBasis: 'auto', justifyContent: 'center', paddingTop: 2,
+      }}>
         {/* Só os meios que o gateway declara saber fazer. */}
         {!finalizada && gateway?.pronto && !emitida ? (
           <>

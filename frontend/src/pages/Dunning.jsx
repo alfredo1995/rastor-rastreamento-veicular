@@ -482,13 +482,29 @@ export default function Dunning() {
             <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Adicione um passo para começar a sequência.</div>
           </div>
         ) : (
-          // Cada passo num CARTÃO (padrão do painel): borda na cor do estado
-          // (verde ativo / cinza inativo), "Passo N" + badge no topo, e quando
-          // / canal / ação como chips coloridos, com a mensagem abaixo.
-          <div>
+          // Cada passo num CARTÃO (padrão do painel), e os cartões em GRADE:
+          // borda na cor do estado (verde ativo / cinza inativo), "Passo N" +
+          // badge no topo, e quando / canal / ação como chips coloridos, com a
+          // mensagem abaixo.
+          //
+          // A grade importa MAIS aqui do que nas outras listas: a régua é uma
+          // SEQUÊNCIA, e empilhada em faixas de largura cheia ela não cabia na
+          // tela inteira — para comparar o passo 1 com o passo 6 era preciso
+          // rolar, que é justamente quando se erra a ordem dos dias. Com três
+          // por faixa os seis passos de uma régua comum se veem de uma vez.
+          //
+          // O `padding` é do invólucro porque o painel de fora é `padding: 0`
+          // (ele desenha o próprio cabeçalho): sem isto os cartões encostavam
+          // na borda do painel.
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 12, padding: 14 }}>
             {steps.map((s) => (
+              // `height: 100%` + coluna: a grade estica a célula até a altura
+              // da faixa, e a mensagem de um passo é bem mais longa que a de
+              // outro — sem isto os cartões da mesma faixa terminavam em
+              // alturas diferentes e os botões ficavam em degrau.
               <div key={s.id} className="ios-card" style={{
-                padding: 14, paddingLeft: 16, marginBottom: 10,
+                padding: 14, paddingLeft: 16,
+                display: 'flex', flexDirection: 'column', height: '100%', boxSizing: 'border-box',
                 borderLeft: `4px solid ${s.ativo ? '#34C759' : '#8E8E93'}`,
               }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
@@ -518,7 +534,15 @@ export default function Dunning() {
                     inteira e ficam CENTRALIZADOS, como nos demais cartões do
                     painel. Sem a classe eles encostavam na borda esquerda,
                     fora do alinhamento do resto (apontado pelo dono). */}
-                <div className="acoes-cartao" style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+                {/* `flexBasis: 'auto'` desfaz o `flex-basis: 100%` da classe: na
+                    coluna aquele 100% vale como ALTURA e esticaria a linha de
+                    botões até o pé, crescendo os botões junto. `marginTop:
+                    auto` é o que cola as ações embaixo, alinhadas entre os
+                    cartões da mesma faixa. */}
+                <div className="acoes-cartao" style={{
+                  display: 'flex', gap: 8, flexWrap: 'wrap',
+                  marginTop: 'auto', flexBasis: 'auto', justifyContent: 'center', paddingTop: 10,
+                }}>
                   <button className="ios-btn ios-btn-sm" onClick={() => openEditStep(s)}
                     style={{ background: 'var(--color-orange)', color: '#fff', border: 'none', fontWeight: 600 }}>
                     ✏️ Editar
@@ -632,14 +656,20 @@ export default function Dunning() {
                   </div>
                 </div>
               ) : (
-                // Um CARTÃO por envio que sairia. Era tabela de seis colunas
-                // com 620px de largura mínima: no celular a MENSAGEM — o que
-                // o cliente receberia, que é o ponto da simulação — saía da
-                // tela, e o aviso "sem integração" junto com ela.
-                <div>
+                // Um CARTÃO por envio que sairia, em GRADE. Era tabela de seis
+                // colunas com 620px de largura mínima: no celular a MENSAGEM —
+                // o que o cliente receberia, que é o ponto da simulação — saía
+                // da tela, e o aviso "sem integração" junto com ela. Empilhada
+                // em faixas resolveu isso e criou outro: a simulação de uma
+                // base real traz dezenas de envios, e ver "quantos e para
+                // quem" exigia rolar o modal inteiro. 280px porque o modal tem
+                // 820 de largura — cabem duas colunas no desktop e uma no
+                // celular.
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 10 }}>
                   {simulacao.detalhes.map((d, i) => (
                     <div key={i} className="ios-card" style={{
-                      padding: 12, paddingLeft: 14, marginBottom: 8,
+                      padding: 12, paddingLeft: 14,
+                      height: '100%', boxSizing: 'border-box',
                       borderLeft: `4px solid ${d.sem_integracao ? 'var(--color-orange)' : 'var(--color-green)'}`,
                     }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
@@ -699,12 +729,18 @@ export default function Dunning() {
                 // verde deu certo, laranja foi pulado por falta de integração,
                 // vermelho falhou. Na tabela antiga o status era a última
                 // coluna — e é a única coisa que se procura num log.
-                <div>
+                // Em GRADE: o log cresce a cada rodada da régua, e um cartão de
+                // largura cheia para resultado + canal + três chips gastava
+                // uma faixa inteira por linha. 260px porque o conteúdo é curto
+                // e o modal tem 720 — dá duas colunas no desktop, uma no
+                // celular.
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 8 }}>
                   {executions.map((e) => {
                     const f = statusFriendly(e.status)
                     return (
                       <div key={e.id} className="ios-card" style={{
-                        padding: 12, paddingLeft: 14, marginBottom: 8,
+                        padding: 12, paddingLeft: 14,
+                        height: '100%', boxSizing: 'border-box',
                         borderLeft: `4px solid ${f.color}`,
                       }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
