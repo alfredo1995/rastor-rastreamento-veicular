@@ -495,8 +495,10 @@ export default function Dunning() {
           //
           // O `padding` é do invólucro porque o painel de fora é `padding: 0`
           // (ele desenha o próprio cabeçalho): sem isto os cartões encostavam
-          // na borda do painel.
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 12, padding: 14 }}>
+          // na borda do painel. 18px nas laterais, e não 14, para os cartões
+          // começarem na mesma vertical do título da seção logo acima — que usa
+          // `14px 18px`. Com 14 eles ficavam 4px à esquerda do título.
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(320px, 100%), 1fr))', gap: 12, padding: '14px 18px' }}>
             {steps.map((s) => (
               // `height: 100%` + coluna: a grade estica a célula até a altura
               // da faixa, e a mensagem de um passo é bem mais longa que a de
@@ -665,7 +667,7 @@ export default function Dunning() {
                 // quem" exigia rolar o modal inteiro. 280px porque o modal tem
                 // 820 de largura — cabem duas colunas no desktop e uma no
                 // celular.
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 10 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(280px, 100%), 1fr))', gap: 10 }}>
                   {simulacao.detalhes.map((d, i) => (
                     <div key={i} className="ios-card" style={{
                       padding: 12, paddingLeft: 14,
@@ -734,7 +736,7 @@ export default function Dunning() {
                 // uma faixa inteira por linha. 260px porque o conteúdo é curto
                 // e o modal tem 720 — dá duas colunas no desktop, uma no
                 // celular.
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 8 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(260px, 100%), 1fr))', gap: 8 }}>
                   {executions.map((e) => {
                     const f = statusFriendly(e.status)
                     return (

@@ -214,7 +214,7 @@ export default function Cobrancas() {
         //
         // 330px é o mínimo porque o pior caso são os dois botões de emitir
         // ("Emitir PIX" e "Emitir boleto") na mesma linha de ações.
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(330px, 1fr))', gap: 12 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(330px, 100%), 1fr))', gap: 12 }}>
           {faturas.map((f) => (
             <CartaoDaFatura
               key={f.id}
@@ -389,15 +389,35 @@ function Secao({ icone, titulo, children, colunas = 1 }) {
   )
 }
 
-/** Chip colorido por TIPO de informação (padrão do painel). */
-function Chip({ cor = 'blue', icone, children }) {
+/**
+ * Chip colorido por TIPO de informação (padrão do painel).
+ *
+ * `cortavel` CORTA COM RETICÊNCIAS em vez de vazar, e existe por um defeito
+ * que a GRADE criou. O chip tem `whiteSpace: nowrap` e o `.ios-card` tem
+ * `overflow: hidden`: na faixa de largura cheia havia ~1.150px e nada nunca
+ * encostava na borda, mas num cartão de 330px sobram 296px internos e uma
+ * razão social de verdade ("COMERCIAL J PERES DISTRIBUIDORA DE PNEUS LTDA")
+ * pede uns 345. O nome saía CORTADO NO MEIO DA PALAVRA, sem reticências e sem
+ * `title` — não havia como saber de quem era a fatura, que é a primeira coisa
+ * que se procura numa.
+ *
+ * Opt-in e não padrão: valor, data e parcela são curtos e previsíveis, e
+ * encolher um deles esconderia dígito de dinheiro. Quem corta é texto livre.
+ */
+function Chip({ cor = 'blue', icone, children, cortavel, title }) {
   const c = CHIP[cor] ?? CHIP.blue
   return (
-    <span style={{
+    <span title={title} style={{
       display: 'inline-flex', alignItems: 'center', gap: 5,
       padding: '3px 10px', borderRadius: 999, fontSize: 12, fontWeight: 600,
       color: c.cor, background: c.fundo, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums',
-    }}>{icone && <span>{icone}</span>}{children}</span>
+      ...(cortavel ? { maxWidth: '100%', minWidth: 0 } : null),
+    }}>
+      {icone && <span style={{ flexShrink: 0 }}>{icone}</span>}
+      {cortavel
+        ? <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{children}</span>
+        : children}
+    </span>
   )
 }
 
@@ -435,7 +455,8 @@ function CartaoDaFatura({ f, gateway, onEmitir, onSincronizar, onVer, onBaixar }
         <span className="badge-nos-atributos">
           <span className={`ios-badge ${CORES_DE_STATUS[f.status] ?? 'ios-badge-gray'}`}>{String(f.status).toUpperCase()}</span>
         </span>
-        <Chip cor="gray" icone="👤">{f.client_nome ?? '—'}</Chip>
+        {/* `cortavel`: razão social não cabe em 296px de cartão. */}
+        <Chip cor="gray" icone="👤" cortavel title={f.client_nome ?? ''}>{f.client_nome ?? '—'}</Chip>
         <Chip cor="green" icone="💰">{dinheiro(f.valor)}</Chip>
         <Chip cor="blue" icone="📅">vence {dataBr(f.vencimento)}</Chip>
         {f.parcela ? <Chip cor="purple" icone="🔢">parcela {f.parcela}/{f.total_parcelas}</Chip> : null}
@@ -445,7 +466,7 @@ function CartaoDaFatura({ f, gateway, onEmitir, onSincronizar, onVer, onBaixar }
             manual, "cobrança não emitida" é verdade e é ruído — ela foi paga,
             e dizer que falta emitir ao lado do verde PAGO confunde. */}
         {emitida
-          ? <Chip cor="purple" icone="🏦">{f.provider} · {f.meio_pagamento ?? 'meio indefinido'}</Chip>
+          ? <Chip cor="purple" icone="🏦" cortavel title={`${f.provider} · ${f.meio_pagamento ?? 'meio indefinido'}`}>{f.provider} · {f.meio_pagamento ?? 'meio indefinido'}</Chip>
           : !finalizada
             ? <Chip cor="orange" icone="⏳">cobrança não emitida</Chip>
             : null}

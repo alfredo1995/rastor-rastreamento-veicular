@@ -159,7 +159,7 @@ export default function Cashflow() {
             //
             // 300px é o mínimo porque o pior caso é a descrição de uma fatura
             // ("Mensalidade 09/2026 (proporcional)") com o valor ao lado.
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 12 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(300px, 100%), 1fr))', gap: 12 }}>
               {linhas.map((item, i) => {
                 const receita = item.tipo === 'receita'
                 const cor = receita ? '#34C759' : '#FF3B30'

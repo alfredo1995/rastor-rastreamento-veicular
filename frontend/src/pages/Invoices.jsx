@@ -172,7 +172,7 @@ export default function Invoices() {
             // quem esta ha 40 dias devendo nao se trata como quem venceu
             // ontem, e em texto cinza ao lado do valor os dois pareciam o
             // mesmo tipo de informacao.
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 10 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(260px, 100%), 1fr))', gap: 10 }}>
               {vencidas.map((f) => (
                 <div key={f.id} className="ios-card" style={{
                   padding: 12, paddingLeft: 14,
