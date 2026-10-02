@@ -389,7 +389,7 @@ export default function Referrals() {
           <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.5, margin: '4px 0 10px', paddingLeft: 2 }}>
             🤝 {filtro === 'todas' ? 'Indicações' : FILTROS.find(f => f.key === filtro)?.label} ({fmtNum(visiveis.length)})
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(360px, 1fr))', gap: 12, alignItems: 'start' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(360px, 1fr))', gap: 12 }}>
           {visiveis.map((it) => {
             const cor = STATUS_COLOR[it.status] ?? '#5AC8FA'
             return (
@@ -443,8 +443,16 @@ export default function Referrals() {
 
                 {/* `marginTop: auto` cola as acoes no PE do cartao: numa grade
                     os cartoes tem alturas diferentes (um tem recompensa, outro
-                    nao) e os botoes ficariam em linhas desencontradas. */}
-                <div className="acoes-cartao" style={{ display: 'flex', gap: 6, flexWrap: 'nowrap', marginTop: 'auto', paddingTop: 2 }}>
+                    nao) e os botoes ficariam em linhas desencontradas.
+
+                    `flexBasis: auto` e `alignItems: center` desfazem, AQUI, a
+                    regra geral de `.acoes-cartao` (`flex-basis: 100%`), que foi
+                    escrita para cartao em LINHA. Neste cartao o eixo principal e
+                    a COLUNA, entao `flex-basis` virou ALTURA: no cartao mais
+                    curto a linha de acoes esticava ate o pe e os botoes cresciam
+                    junto — "Creditar" com o dobro da altura do "Link" do cartao
+                    vizinho (02/10/2026). */}
+                <div className="acoes-cartao" style={{ display: 'flex', gap: 6, flexWrap: 'nowrap', marginTop: 'auto', paddingTop: 2, flexBasis: 'auto', alignItems: 'center' }}>
                   {it.indicador_client_id ? (
                     <AcaoBtn cor="var(--color-blue)" icone="🔗"
                       title={`Copiar o link de indicação de ${it.indicador_nome ?? 'cliente'}`}
