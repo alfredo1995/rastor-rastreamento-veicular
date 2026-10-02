@@ -7,6 +7,38 @@
 
 Atualizado em: 02/10/2026
 
+## O que mudou em 02/10 — Equipe e Comissoes em GRADE de cartoes (`6edf87d`)
+
+Pedido do dono: "transforme em cards as planilhas das telas vendedores,
+comissoes, instaladores, indicadores e usuarios". As cinco ja eram CARTAO
+desde 30/09 — o que faltava era a GRADE: cada registro ocupava uma faixa de
+largura cheia, com o texto no terco da esquerda e branco ate os botoes.
+
+- Vendedores, Instaladores, Indicadores e Usuarios so aderiram ao modo `grade`
+  do `CrudPage` (`grade` + `larguraDoCartao`), que outra sessao criou no mesmo
+  dia. Nao houve mudanca no componente.
+- Largura: 320px nas tres primeiras, **360 em Usuarios** por causa do e-mail —
+  mais estreito, `fulano.sobrenome@empresa.com.br` quebra e desalinha a faixa.
+- Indicadores ganhou os chips que as telas irmas tinham (📍 cidade azul,
+  💰 recompensa verde).
+- **Comissoes** e tela propria e tinha TRES listas empilhadas (a do vendedor, o
+  ranking, o historico no modal). Todas em grade; o cartao da comissao virou um
+  componente so (`CartaoDaComissao`) para as duas listas que o duplicavam — a
+  duplicata ja custou o conserto de 01/10 feito em dois lugares.
+- O valor da comissao subiu para CIMA das datas: num cartao de 280px, a direita
+  delas ele as comprimia ate quebrarem. `DatasDaComissao` virou grade de uma
+  coluna pelo mesmo motivo (com `flexWrap` as duas datas trocavam de ordem).
+- `.acoes-cartao` NAO serve em cartao de eixo coluna: seu `flex-basis: 100%`
+  vale como ALTURA e estica o botao ate o pe. No ranking a acao e um `div` com
+  `justifyContent: center` + `marginTop: auto`.
+
+Lint 0 erros, `conferir:tokens` sem orfa, `conferir:ui` 63/63, e `vite build`
+em pasta TEMPORARIA — a arvore tinha 26 arquivos alheios sem commit, e buildar
+`public/` publicaria codigo da outra sessao. **Bundle e deploy ficaram de
+fora**: o codigo-fonte esta no historico, o bundle vai quando a arvore limpar
+(ou de carona no build da outra sessao — ver
+`memory/arvore-compartilhada-com-outra-sessao`).
+
 ## O que mudou em 02/10 — a empresa 66 ganhou VOLUME (`2be5126`)
 
 Pedido do dono: "popular as telas com muitas informacoes ficticias, criar
