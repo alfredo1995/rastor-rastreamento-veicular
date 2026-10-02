@@ -148,7 +148,21 @@ function acoesDoChamado(abrirConversa) {
     chave: 'fechar',
     rotulo: '🔒',
     titulo: 'Fechar o chamado',
-    cor: 'var(--color-orange)',
+    // CINZA, e nao laranja, por dois motivos que se somavam no mesmo botao
+    // (apontado pelo dono em 02/10/2026 olhando a tela):
+    //
+    //  1. o cadeado do emoji e DOURADO. Sobre laranja (#FF9500) ele some —
+    //     fica cor em cima de cor parecida, e o botao vira um retangulo sem
+    //     desenho legivel. Sobre o cinza o cadeado volta a aparecer.
+    //  2. o laranja ja e do LAPIS de editar, no mesmo cartao. Dois botoes da
+    //     mesma cor, lado a lado, fazem a cor parar de dizer o que a acao e.
+    //
+    // O cinza nao e "cor que sobrou": `fechado` ja e cinza no mapa de status
+    // (`corDoStatus`, em utils/formatting.js), e de proposito — fechado e o
+    // estado em que o chamado SAI DA FILA. O botao leva para esse estado,
+    // entao leva a cor dele. E o mesmo #8E8E93 do "Cancelar" de Indicacoes,
+    // que tambem e uma acao de encerrar.
+    cor: '#8E8E93',
     aparece: (item) => item.status !== 'fechado',
     aoClicar: (item) => api.post(`/support-tickets/${item.id}/close`),
   },
