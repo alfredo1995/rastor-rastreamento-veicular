@@ -19,5 +19,28 @@ const formFields = [
 ]
 
 export default function Apns() {
-  return <CrudPage title="APNs" pageIcon="AN" pageColor="cyan" endpoint="/apns" columns={columns} formFields={formFields} statusFilters={STATUS_FILTERS_ATIVO_INATIVO} emptyIcon="📡" />
+  return (
+    <CrudPage
+      title="APNs"
+      pageIcon="AN"
+      pageColor="cyan"
+      endpoint="/apns"
+      // GRADE de cartoes, e nao uma faixa de largura cheia por APN. Uma APN tem
+      // tres campos curtos — `zap.vivo.com.br`, o usuario e a operadora —, e
+      // numa faixa de 1.200px eles ocupavam o quarto da esquerda enquanto o
+      // resto ficava branco ate os botoes. O mesmo desenho de Clientes,
+      // Indicacoes e do Funil.
+      //
+      // 330px e o TETO, nao uma preferencia: `minmax(330px, 1fr)` NAO encolhe
+      // abaixo do minimo, e num celular de 360 CSS px sobram 336 dentro do
+      // `.app-content` — com 360 a pagina inteira ganharia rolagem lateral. E a
+      // largura que Clientes e Cobrancas ja usam.
+      grade
+      larguraDoCartao={330}
+      columns={columns}
+      formFields={formFields}
+      statusFilters={STATUS_FILTERS_ATIVO_INATIVO}
+      emptyIcon="📡"
+    />
+  )
 }

@@ -20,5 +20,25 @@ const formFields = [
 ]
 
 export default function Fornecedores() {
-  return <CrudPage title="Fornecedores" endpoint="/fornecedores" columns={columns} formFields={formFields} emptyIcon="🏢" />
+  return (
+    <CrudPage
+      title="Fornecedores"
+      endpoint="/fornecedores"
+      // GRADE de cartoes, e nao uma faixa de largura cheia por fornecedor:
+      // CNPJ, contato, telefone e e-mail ocupavam o terco da esquerda de uma
+      // faixa de 1.200px e o resto ficava branco ate os botoes.
+      //
+      // 330px e o TETO, embora aqui haja o E-MAIL — que e o campo mais largo e
+      // o que mais gostaria de um cartao maior: `minmax(330px, 1fr)` NAO
+      // encolhe abaixo do minimo, e num celular de 360 CSS px sobram 336
+      // dentro do `.app-content`, entao 360 poria rolagem lateral na pagina
+      // inteira. O e-mail longo quebra para a linha de baixo, que custa altura
+      // e nao custa leitura.
+      grade
+      larguraDoCartao={330}
+      columns={columns}
+      formFields={formFields}
+      emptyIcon="🏢"
+    />
+  )
 }

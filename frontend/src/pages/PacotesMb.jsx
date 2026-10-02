@@ -25,5 +25,28 @@ const formFields = [
 ]
 
 export default function PacotesMb() {
-  return <CrudPage title="Pacotes de Dados (MB)" pageIcon="PM" pageColor="green" endpoint="/pacotes-mb" columns={columns} formFields={formFields} statusFilters={STATUS_FILTERS_ATIVO_INATIVO} emptyIcon="📦" />
+  return (
+    <CrudPage
+      title="Pacotes de Dados (MB)"
+      pageIcon="PM"
+      pageColor="green"
+      endpoint="/pacotes-mb"
+      // GRADE de cartoes, e nao uma faixa de largura cheia por pacote. Um
+      // pacote e quase todo CHIP — operadora, franquia, periodicidade — mais o
+      // valor: numa faixa de 1.200px as quatro pilulas ficavam encostadas na
+      // esquerda com meia tela de branco a direita.
+      //
+      // 330px e o TETO: `minmax(330px, 1fr)` NAO encolhe abaixo do minimo, e
+      // num celular de 360 CSS px sobram 336 dentro do `.app-content` — com
+      // 360 a pagina inteira ganharia rolagem lateral. E a maior largura em que
+      // os tres chips (operadora, franquia, periodicidade) ainda tentam caber
+      // na mesma linha.
+      grade
+      larguraDoCartao={330}
+      columns={columns}
+      formFields={formFields}
+      statusFilters={STATUS_FILTERS_ATIVO_INATIVO}
+      emptyIcon="📦"
+    />
+  )
 }

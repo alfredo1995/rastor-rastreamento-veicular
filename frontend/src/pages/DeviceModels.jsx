@@ -113,6 +113,20 @@ export default function DeviceModels() {
       pageIcon="MO"
       pageColor="indigo"
       endpoint="/device-models"
+      // GRADE de cartoes, e nao uma faixa de largura cheia por modelo. Esta e a
+      // lista que mais cresce do painel — cada sincronizacao com a plataforma
+      // traz modelo novo —, e em faixa cada registro gastava 1.200px de largura
+      // para uns 400 de texto: uma planilha de uma coluna, com centenas de
+      // linhas.
+      //
+      // 330px e o TETO, e nao a largura ideal — a ALIMENTACAO ("Pilha CR2477
+      // (900-1000 mAh)") e as pilulas de caracteristica pediriam mais:
+      // `minmax(330px, 1fr)` NAO encolhe abaixo do minimo, e num celular de
+      // 360 CSS px sobram 336 dentro do `.app-content`, entao 360 poria
+      // rolagem lateral na pagina inteira. Campo que nao cabe quebra para a
+      // linha de baixo.
+      grade
+      larguraDoCartao={330}
       columns={columns}
       formFields={formFields}
       statusFilters={STATUS_FILTERS_ATIVO_INATIVO}
