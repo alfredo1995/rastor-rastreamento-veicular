@@ -7,6 +7,46 @@
 
 Atualizado em: 02/10/2026
 
+## O que mudou em 02/10 — botao centralizado no painel inteiro (`cf6f65f`)
+
+Pedido do dono em cima de dois prints: "padronizar para que todos os botoes do
+Rastor fique centralizado" e, depois, "botao centralizado, nao a esquerda e nem
+a direita — pra nao ficar aquele vao branco entre as informacoes e botao".
+
+- **A regra vive no CSS, nao nas telas.** `button { display: inline-flex;
+  align-items: center; justify-content: center }` em `cupertino.css`, como
+  regra de ELEMENTO (especificidade 0,0,1): quem declara o proprio alinhamento
+  — por classe ou estilo inline — continua mandando, sem `!important` e sem
+  lista de excecao. Foram 411 botoes de uma vez. As duas excecoes reais ficaram
+  DECLARADAS no codigo com o motivo: o botao-cartao de Relatorios (icone +
+  titulo + descricao, que se LE) e os tres botoes do modal de exclusao de
+  Veiculos, que ganharam `flexDirection: column` — a explicacao de cada um
+  estava AO LADO do rotulo, sem quebrar.
+- **`.acoes-cartao` passou a valer em qualquer largura**: linha cheia, no
+  centro. Isso ja era o comportamento no celular desde 30/09; no desktop a
+  mesma peca aparecia de tres jeitos (a esquerda, a direita, ou colada no topo
+  do cartao), e num cartao largo sobrava meia tela de branco entre o que se le
+  e o que se clica. A regra do bloco de celular virou repeticao e saiu.
+- **Cartao de lista alinha pelo MEIO** (CrudPage, Clientes, Veiculos, Ordens):
+  num cartao de quatro linhas os botoes ficavam pendurados no topo.
+- **Guarda:** `npm run vistoria:ui` agora mede essas tres pecas NO CSS, com
+  autoteste que prova que ela reprova um CSS sem elas. A regra e uma linha: se
+  alguem a apagar numa limpeza, nada quebra, nenhum teste fica vermelho, e os
+  botoes voltam a se alinhar cada um para um lado.
+
+**Indicacoes virou tela de trabalho** no mesmo commit (`0d24b17`): os cinco
+numeros do topo eram placar mudo ("1 pendente", sem dizer qual) e viraram os
+cartoes de contagem de Clientes, que FILTRAM a lista. As contagens passaram a
+sair da LISTA e nao do `/stats` — que conta so os ultimos tres meses, e placar
+discordando da lista na mesma tela faz a pessoa achar que o sistema perdeu
+registro. Cada cartao mostra agora o link do indicador (a lista passou a trazer
+`indicador_client_id`): antes o link so existia na faixa de top indicadores,
+entao quem indicou uma vez so nunca tinha o proprio link de volta.
+
+**Armadilha paga aqui:** comentario SQL dentro de `prisma.$queryRaw` nao pode
+conter crase — ela fecha o template literal, e o erro sai como `TS1109:
+Expression expected` numa linha que parece um comentario inocente.
+
 ## O que mudou em 02/10 — o CI volta ao verde (`047028c`)
 
 O CI tinha **10 testes vermelhos em 9 arquivos** e uma falha de `npm audit`.
