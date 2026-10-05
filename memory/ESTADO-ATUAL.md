@@ -28,10 +28,31 @@ defeitos sairam disso, e os dois estao no ar.
   sumia na borda. So aparecia no DESKTOP — no celular a grade cai para uma coluna
   e o texto cabe —, e por isso a vistoria do padrao de UI deu 63 de 63.
 
-**A licao, pela segunda vez em quatro dias:** varredura de codigo deu 100% e o
-defeito estava na tela. O que pegou os dois foi abrir a pagina e medir.
-Os scripts de medicao (Chrome sem janela por CDP, login por token assinado, sem
-senha) ficaram em `Downloads/vistoria-05-10/`.
+Depois dos dois primeiros vieram mais quatro, no mesmo dia (`8049996`,
+`b819409`, `6a67b4d`, `8b5f9ad`, `aea10dc`):
+
+- **Grafico de MRR nunca desenhou uma barra.** A do mes de R$ 2.264,81 — a
+  maior da serie — tinha 2px. `alignItems: 'flex-end'` na linha das colunas faz
+  a coluna NAO esticar, entao a area da barra ficava com 2px e `height: 100%`
+  de 2px e 2px. Agora a altura e em PIXEL, calculada no JS.
+- **Mapa/Posicoes: 11.312px de pagina** (140 veiculos de uma vez; na APOLLOSAT
+  seriam ~33.000px). Paginado -> 2.039px. No NAVEGADOR de proposito: a busca
+  por placa precisa da frota inteira.
+- **Funil: 5.904px**, a coluna "Novos" com 29 cartoes esticando o quadro.
+  A coluna rola por dentro -> 1.077px.
+- **Agenda falava em linguagem de programador** ("plugar nos handlers do
+  backend", "enfileira em whatsapp_queue") numa tela que o DONO le.
+- **Acento em 111 linhas do painel e 381 mensagens da API** ("Usuario nao
+  encontrado" vira faixa vermelha na tela). Duas guardas novas
+  (`npm run conferir:acentos`, uma por projeto), ligadas no CI.
+
+**A licao, QUATRO vezes em quatro dias:** varredura de codigo deu "pronto" e a
+tela mostrou outra coisa. A quarta foi a pior — a guarda de acento que eu
+escrevi deixou passar justamente a frase que servia de exemplo do defeito
+("Traccar nao configurado"), porque a linha era um ternario; descobri ao tirar
+o PRINT da entrega. Ver [[varredura-de-codigo-nao-ve-a-tela]]. Os scripts de
+medicao (Chrome sem janela por CDP, login por token assinado, sem senha)
+ficaram em `Downloads/vistoria-05-10/`.
 
 ## O que mudou em 02/10 — UM tamanho de botao no sistema inteiro (`9356704`)
 
