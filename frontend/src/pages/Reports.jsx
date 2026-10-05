@@ -456,7 +456,16 @@ export default function Reports() {
                 display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
                 background: `${rt.color}1F`, fontSize: 20,
               }}>{rt.emoji}</span>
-              <div style={{ minWidth: 0 }}>
+              {/* `whiteSpace: normal` porque `.ios-btn` traz `nowrap`, e aqui
+                * o botao e LIDO: com a linha presa, a descricao nao quebrava e
+                * era cortada na borda do cartao. Medido na tela em 05/10/2026,
+                * a 1440px — "inadimplenc...", "top ina..." e o quarto cartao
+                * (Clientes) encostando na direita. No celular a grade cai para
+                * uma coluna, o texto cabia, e o defeito ficava invisivel: foi
+                * por isso que ele sobreviveu a vistoria do padrao de UI, que
+                * mede o CODIGO. `overflowWrap` para nome longo que nao tem
+                * espaco onde quebrar. */}
+              <div style={{ minWidth: 0, whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
                 <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 3 }}>{rt.label}</div>
                 <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', lineHeight: 1.4 }}>{rt.desc}</div>
               </div>
