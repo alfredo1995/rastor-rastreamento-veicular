@@ -81,7 +81,7 @@ export default function Cashflow() {
       .then(res => setData(res.data.data))
       .catch(e => {
         setData(null)
-        setErro(e?.response?.data?.message || 'Nao foi possivel carregar o fluxo de caixa.')
+        setErro(e?.response?.data?.message || 'Não foi possível carregar o fluxo de caixa.')
       })
       .finally(() => setLoading(false))
   }, [periodo])
@@ -132,7 +132,7 @@ export default function Cashflow() {
 
           {/* O caixa conta o que ACONTECEU: fatura recebida e despesa paga. */}
           <p style={{ fontSize: 13, color: 'var(--color-text-secondary)', margin: '0 0 12px' }}>
-            Entra aqui a fatura com baixa e a despesa paga no periodo. Fatura em aberto nao e caixa.
+            Entra aqui a fatura com baixa e a despesa paga no período. Fatura em aberto não é caixa.
           </p>
 
           <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.4, margin: '4px 0 10px', paddingLeft: 2 }}>

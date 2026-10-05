@@ -96,7 +96,7 @@ export default function CadastroEmpresa({ tenantId = null, titulo = 'Cadastro da
         setWorkers(null)
       }
     } catch (e) {
-      setErro(e?.response?.data?.message || 'Nao foi possivel carregar o cadastro.')
+      setErro(e?.response?.data?.message || 'Não foi possível carregar o cadastro.')
     } finally {
       setCarregando(false)
     }

@@ -71,12 +71,12 @@ const ROTULO_DO_CAMPO = {
   platform_plan_id: 'Plano da Plataforma',
   faturamento_dia: 'Dia do Faturamento',
   faturamento_emite_nota: 'Emitir nota fiscal para a empresa',
-  modulos: 'Modulos e servicos adicionais',
+  modulos: 'Módulos e serviços adicionais',
   modo_operacao: 'Modo de Operacao',
   api_plataforma: 'Plataforma',
   api_url: 'URL do Servidor',
   api_porta: 'Porta',
-  api_email: 'Usuario / E-mail da plataforma',
+  api_email: 'Usuário / E-mail da plataforma',
   api_senha: 'Senha da plataforma',
   api_token: 'Token da plataforma',
   api_verify_tls: 'Validar certificado TLS da plataforma',
@@ -418,7 +418,7 @@ export default function Tenants() {
       setShowActionModal(false)
       setShowModal(false)
     } catch (err) {
-      alert(err.response?.data?.message || 'Erro ao executar acao')
+      alert(err.response?.data?.message || 'Erro ao executar ação')
     } finally {
       setActionSaving(false)
     }
@@ -667,7 +667,7 @@ export default function Tenants() {
                 ) : (
                   <>
                     <span>Excluir permanentemente <strong>"{actionItem?.empresa_nome}"</strong>?</span>
-                    <br /><span style={{ color: 'var(--color-red)', fontWeight: 600 }}>Esta acao nao pode ser desfeita.</span>
+                    <br /><span style={{ color: 'var(--color-red)', fontWeight: 600 }}>Esta ação não pode ser desfeita.</span>
                   </>
                 )}
               </div>
@@ -1004,7 +1004,7 @@ export default function Tenants() {
                 transacao do `tenants.create`: ou a empresa nasce inteira, ou
                 nao nasce.
 
-                Na EDICAO a secao nao aparece: ali vale a aba "Plano e modulos"
+                Na EDICAO a secao nao aparece: ali vale a aba "Plano e módulos"
                 (`AssinaturasDaEmpresa`), que faz mais do que contratar — mostra
                 o uso do mes, permite encerrar e negociar valor. Duas telas
                 escrevendo a mesma coisa divergiriam no primeiro ajuste.
@@ -1181,7 +1181,7 @@ export default function Tenants() {
                               // Gerar token e acao unica e nao repetivel: se
                               // falhar em silencio, o usuario acha que gerou.
                               console.warn('falha ao gerar o token do portal', err)
-                              alert('Nao foi possivel gerar o token. Tente de novo.')
+                              alert('Não foi possível gerar o token. Tente de novo.')
                             }
                             setGeneratingToken(false)
                           }}

@@ -190,7 +190,7 @@ X-Client-Doc: {cpf_ou_cnpj}`,
     method: 'GET',
     path: '/portal/invoices/{id}/segunda-via',
     title: 'Segunda Via',
-    desc: 'Retorna boleto, PIX QR Code, PDF e link de pagamento para segunda via. Busca dados atualizados do gateway quando disponivel.',
+    desc: 'Retorna boleto, PIX QR Code, PDF e link de pagamento para segunda via. Busca dados atualizados do gateway quando disponível.',
     request: `GET /api/portal/invoices/101/segunda-via
 X-Tenant-Token: {token}
 X-Client-Doc: {cpf_ou_cnpj}`,
@@ -211,8 +211,8 @@ X-Client-Doc: {cpf_ou_cnpj}`,
   {
     method: 'GET',
     path: '/portal/payments',
-    title: 'Historico de Pagamentos',
-    desc: 'Retorna historico completo de pagamentos do cliente com dados da fatura vinculada.',
+    title: 'Histórico de Pagamentos',
+    desc: 'Retorna histórico completo de pagamentos do cliente com dados da fatura vinculada.',
     params: [
       { name: 'page', type: 'int', desc: 'Pagina (default: 1)' },
       { name: 'per_page', type: 'int', desc: 'Itens por pagina (default: 20, max: 1000)' },
@@ -772,7 +772,7 @@ export default function ApiDocs() {
             { step: 4, title: 'Detalhe da Fatura', desc: 'Valor, vencimento, multa/juros, botoes Pagar e 2a Via', endpoint: 'GET /portal/invoices/{id}' },
             { step: 5, title: 'Segunda Via', desc: 'QR Code PIX, Boleto PDF, Link de Pagamento', endpoint: 'GET /portal/invoices/{id}/segunda-via' },
             { step: 6, title: 'Historico', desc: 'Lista: valor, metodo, data, status', endpoint: 'GET /portal/payments' },
-            { step: 7, title: 'Minha Assinatura', desc: 'Plano, valor, periodo, proximo vencimento', endpoint: 'GET /portal/subscription' },
+            { step: 7, title: 'Minha Assinatura', desc: 'Plano, valor, período, próximo vencimento', endpoint: 'GET /portal/subscription' },
           ].map(s => (
             /* O `whiteSpace: nowrap` do endereco com `display: flex` sem
                quebra empurrava o passo inteiro para fora da tela num celular:

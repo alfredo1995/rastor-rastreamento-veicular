@@ -136,7 +136,7 @@ function acoesDoChamado(abrirConversa) {
     pergunta: {
       titulo: 'Responder chamado',
       rotulo: 'Mensagem para o cliente',
-      exemplo: 'Ex.: o tecnico passa amanha entre 9h e 12h para trocar o rastreador.',
+      exemplo: 'Ex.: o técnico passa amanhã entre 9h e 12h para trocar o rastreador.',
       minimo: 3,
       confirmar: 'Enviar resposta',
     },

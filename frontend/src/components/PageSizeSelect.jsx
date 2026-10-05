@@ -54,13 +54,13 @@ export default function PageSizeSelect({ value, onChange }) {
       <select
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
-        aria-label="Registros por pagina"
+        aria-label="Registros por página"
       >
         {OPCOES_POR_PAGINA.map((n) => (
           <option key={n} value={n}>{n}</option>
         ))}
       </select>
-      <span>por pagina</span>
+      <span>por página</span>
     </label>
   )
 }

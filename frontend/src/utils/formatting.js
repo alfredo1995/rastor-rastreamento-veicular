@@ -105,7 +105,7 @@ export function copyToClipboard(text, setToast) {
 // Opções de motivo usadas nos modais de inativar/excluir (Clients, Vehicles, VehicleAssembly, Tenants...)
 export const MOTIVO_OPTIONS = [
   { value: 'inadimplente', label: 'Inadimplente' },
-  { value: 'servicos_cancelados', label: 'Servicos Cancelados' },
+  { value: 'servicos_cancelados', label: 'Serviços Cancelados' },
   { value: 'outros', label: 'Outros' },
 ]
 

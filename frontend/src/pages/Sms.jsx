@@ -100,7 +100,7 @@ export default function Sms() {
       const r = await api.get('/sms/gateway-history', { params: { limit: 50 } })
       setNoGateway(r.data.data?.items || [])
     } catch (err) {
-      setErro(err.response?.data?.message || 'Nao foi possivel ler o historico do gateway.')
+      setErro(err.response?.data?.message || 'Não foi possível ler o histórico do gateway.')
     } finally { setConferindo(false) }
   }
 

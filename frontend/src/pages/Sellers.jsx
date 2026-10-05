@@ -54,7 +54,7 @@ const acoes = [
   {
     chave: 'pagar-comissoes',
     rotulo: '💰',
-    titulo: 'Marcar comissoes pendentes como pagas',
+    titulo: 'Marcar comissões pendentes como pagas',
     cor: 'var(--color-green)',
     aoClicar: async (item) => {
       const r = await api.post(`/sellers/${item.id}/commissions/pay`)

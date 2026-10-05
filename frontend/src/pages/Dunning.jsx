@@ -611,7 +611,7 @@ export default function Dunning() {
                 {stepForm.canal === 'email' && (
                   <div className="ios-form-row"><label>Assunto</label><input value={stepForm.assunto || ''} onChange={(e) => setStepForm({ ...stepForm, assunto: e.target.value })} /></div>
                 )}
-                <div className="ios-form-row"><label>Mensagem</label><textarea rows={4} value={stepForm.mensagem || ''} onChange={(e) => setStepForm({ ...stepForm, mensagem: e.target.value })} placeholder="Use {cliente_nome}, {valor}, {vencimento}, {numero}, {link}" /></div>
+                <div className="ios-form-row"><label>Mensagem</label><textarea rows={4} value={stepForm.mensagem || ''} onChange={(e) => setStepForm({ ...stepForm, mensagem: e.target.value })} placeholder="Use {cliente_nome}, {valor}, {vencimento}, {número}, {link}" /></div>
               </div>
 
               <div className="ios-list-header" style={{ marginTop: 12, paddingLeft: 4 }}>🏷️ Situação</div>

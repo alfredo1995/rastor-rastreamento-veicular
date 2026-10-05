@@ -295,7 +295,7 @@ export default function MinhaConta() {
           {/* O que já está ativo. */}
           <Secao titulo="Módulos ativos" icone={ICONE_MODULOS}>
             {/* Era uma frase cinza do tamanho do texto de rodape: a secao
-                "Modulos ativos" aberta e com uma linha apagada dentro parece
+                "Módulos ativos" aberta e com uma linha apagada dentro parece
                 ter falhado em carregar, e nao estar vazia de proposito. */}
             {ativos.length === 0 && (
               <div className="ios-empty" style={{ padding: '26px 10px' }}>

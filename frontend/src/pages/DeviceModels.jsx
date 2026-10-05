@@ -145,7 +145,7 @@ export default function DeviceModels() {
       // descreveria um estrago que nao acontece.
       avisoDeExclusao={(item) => (item && item.tenant_id == null ? {
         titulo: <>Remover <strong>{item.nome}</strong> da sua lista?</>,
-        aviso: 'Faz parte do catalogo padrao: continua disponivel para as outras empresas.',
+        aviso: 'Faz parte do catálogo padrão: continua disponível para as outras empresas.',
       } : null)}
     />
   )

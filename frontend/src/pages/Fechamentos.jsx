@@ -275,7 +275,7 @@ export default function Fechamentos({ tipo, title, pageColor }) {
       a.remove()
       URL.revokeObjectURL(url)
     } catch {
-      setToast('Nao foi possivel abrir o anexo.')
+      setToast('Não foi possível abrir o anexo.')
       setTimeout(() => setToast(''), 1800)
     } finally {
       setUploadingKind(null)

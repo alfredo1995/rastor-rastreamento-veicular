@@ -216,7 +216,7 @@ export default function Vehicles() {
     // ficava sem nenhum cliente, sem avisar.
     carregarTodos('/clients')
       .then(setClients)
-      .catch((e) => setClientsErro(e?.response?.data?.message || 'Nao foi possivel carregar os clientes.'))
+      .catch((e) => setClientsErro(e?.response?.data?.message || 'Não foi possível carregar os clientes.'))
     // Só planos ATIVOS: o inativo continua precificando quem já o tem, mas
     // oferecê-lo numa venda nova é vender o que a empresa parou de vender.
     carregarTodos('/plans', { params: { status: 'ativo' } })
@@ -754,9 +754,9 @@ export default function Vehicles() {
                     <div className="acoes-cartao" style={{ display: 'flex', gap: 6, flexWrap: 'nowrap', alignItems: 'center', marginTop: 'auto' }}>
                       <AcaoBtn cor="var(--color-blue)" icone="📡" title="Estado do rastreador"
                         onClick={() => setEstadoDe(item)} />
-                      <AcaoBtn cor="var(--color-orange)" icone="✏️" title="Editar o veiculo"
+                      <AcaoBtn cor="var(--color-orange)" icone="✏️" title="Editar o veículo"
                         onClick={() => openEdit(item)} />
-                      <AcaoBtn cor="var(--color-red)" icone="🗑️" title="Excluir o veiculo"
+                      <AcaoBtn cor="var(--color-red)" icone="🗑️" title="Excluir o veículo"
                         onClick={() => openDeleteModal(item)} />
                     </div>
                   </div>

@@ -216,7 +216,7 @@ export default function VehicleAssembly() {
   async function handleSave(e) {
     e.preventDefault()
     if (!form.vehicle_id || !form.device_id) {
-      setFormError('Selecione um veiculo e um dispositivo.')
+      setFormError('Selecione um veículo e um dispositivo.')
       return
     }
     setSaving(true)
@@ -233,7 +233,7 @@ export default function VehicleAssembly() {
         setFormError(data.message || 'Erro ao montar.')
       }
     } catch (err) {
-      setFormError(err.response?.data?.message || 'Erro ao montar veiculo.')
+      setFormError(err.response?.data?.message || 'Erro ao montar veículo.')
     } finally {
       setSaving(false)
     }
@@ -467,7 +467,7 @@ export default function VehicleAssembly() {
                       className="ios-pagination-btn"
                       disabled={meta.current_page >= meta.last_page}
                       onClick={() => setPage(meta.current_page + 1)}
-                    >Proximo</button>
+                    >Próximo</button>
                   </>
                 )}
               </div>
@@ -482,7 +482,7 @@ export default function VehicleAssembly() {
           <div className="ios-modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 520 }}>
             <div className="ios-modal-header">
               <button className="ios-btn ios-btn-plain" onClick={() => setShowModal(false)}>Cancelar</button>
-              <h2>Montar Veiculo</h2>
+              <h2>Montar Veículo</h2>
               <button
                 className="ios-btn ios-btn-plain"
                 style={{ fontWeight: 600 }}
@@ -522,13 +522,13 @@ export default function VehicleAssembly() {
                   <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
                     {/* Veiculo */}
                     <div className="ios-form-row">
-                      <label>Veiculo *</label>
+                      <label>Veículo *</label>
                       <select
                         value={form.vehicle_id}
                         onChange={e => setForm(f => ({ ...f, vehicle_id: e.target.value }))}
                         required
                       >
-                        <option value="">Selecione um veiculo</option>
+                        <option value="">Selecione um veículo</option>
                         {available.vehicles.map(v => (
                           <option key={v.id} value={v.id}>
                             {v.placa} - {[v.marca, v.modelo, v.ano].filter(Boolean).join(' ')}
@@ -538,7 +538,7 @@ export default function VehicleAssembly() {
                       </select>
                       {available.vehicles.length === 0 && (
                         <div style={{ fontSize: 12, color: 'var(--color-orange)', marginTop: 4 }}>
-                          Nenhum veiculo disponivel. Todos ja estao montados ou inativos.
+                          Nenhum veículo disponível. Todos já estão montados ou inativos.
                         </div>
                       )}
                     </div>
@@ -563,7 +563,7 @@ export default function VehicleAssembly() {
                       </select>
                       {available.devices.length === 0 && (
                         <div style={{ fontSize: 12, color: 'var(--color-orange)', marginTop: 4 }}>
-                          Nenhum rastreador disponivel. Cadastre ou libere um dispositivo.
+                          Nenhum rastreador disponível. Cadastre ou libere um dispositivo.
                         </div>
                       )}
                     </div>
@@ -589,7 +589,7 @@ export default function VehicleAssembly() {
                   <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
                     {/* Data instalacao */}
                     <div className="ios-form-row">
-                      <label>Data Instalacao *</label>
+                      <label>Data Instalação *</label>
                       <input
                         type="date"
                         value={form.data_instalacao}
@@ -619,7 +619,7 @@ export default function VehicleAssembly() {
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', justifyContent: 'center', minHeight: 46 }}>
                       {!selectedVehicle && !selectedDevice && !selectedChip && (
                         <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
-                          Escolha o veiculo e o rastreador acima.
+                          Escolha o veículo e o rastreador acima.
                         </div>
                       )}
                         {selectedVehicle && (
@@ -677,7 +677,7 @@ export default function VehicleAssembly() {
           <div className="ios-modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 440 }}>
             <div className="ios-modal-header">
               <button className="ios-btn ios-btn-plain" onClick={() => !removing && setRemoveTarget(null)} disabled={removing}>Fechar</button>
-              <h2>Desmontar Veiculo</h2>
+              <h2>Desmontar Veículo</h2>
               <div style={{ width: 44 }} />
             </div>
             <div className="ios-modal-body">

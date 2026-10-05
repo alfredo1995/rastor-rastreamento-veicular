@@ -32,7 +32,7 @@ const formFields = [
   { key: 'cidade', label: 'Cidade', secao: 'Endereço' },
   { key: 'estado', label: 'UF', secao: 'Endereço' },
   { key: 'telefone', label: 'Telefone', secao: 'Contato e valor', secaoIcone: '📞' },
-  { key: 'valor_por_instalacao', label: 'Valor por Instalacao', type: 'number', secao: 'Contato e valor' },
+  { key: 'valor_por_instalacao', label: 'Valor por Instalação', type: 'number', secao: 'Contato e valor' },
 ]
 
 export default function InstallationPoints() {
@@ -40,5 +40,5 @@ export default function InstallationPoints() {
   // sigla no lugar do icone ja sobreviveu a tres correcoes por viver fora de
   // onde a vistoria olhava. O ponto de instalacao e a oficina onde o carro
   // entra.
-  return <CrudPage title="Pontos de Instalacao" pageIcon="🏪" pageColor="teal" endpoint="/installation-points" columns={columns} formFields={formFields} statusFilters={STATUS_FILTERS_ATIVO_INATIVO} grade larguraDoCartao={320} />
+  return <CrudPage title="Pontos de Instalação" pageIcon="🏪" pageColor="teal" endpoint="/installation-points" columns={columns} formFields={formFields} statusFilters={STATUS_FILTERS_ATIVO_INATIVO} grade larguraDoCartao={320} />
 }

@@ -125,7 +125,7 @@ export default function Sync() {
       // empresa que opera em API via a propria configuracao negada por uma
       // falha passageira, e nao havia o que clicar para descobrir.
       setStatus(null)
-      setErroDoStatus(err.response?.data?.message || 'Nao foi possivel consultar a configuracao de sincronizacao.')
+      setErroDoStatus(err.response?.data?.message || 'Não foi possível consultar a configuração de sincronização.')
     } finally {
       setLoading(false)
     }
@@ -155,7 +155,7 @@ export default function Sync() {
       setResultadoDevice(data.data)
       fetchStatus()
     } catch (err) {
-      setResultadoDevice({ message: err.response?.data?.message || 'Nao foi possivel puxar o rastreador.' })
+      setResultadoDevice({ message: err.response?.data?.message || 'Não foi possível puxar o rastreador.' })
     } finally {
       setBuscandoDevice(false)
     }
@@ -178,14 +178,14 @@ export default function Sync() {
       // cria varios usuarios seguidos repete o cliente e o perfil.
       setNovoUsuario((v) => ({ ...v, nome: '', email: '', senha: '' }))
     } catch (err) {
-      setResultadoUsuario({ ok: false, message: err.response?.data?.message || 'Nao foi possivel criar o usuario.' })
+      setResultadoUsuario({ ok: false, message: err.response?.data?.message || 'Não foi possível criar o usuário.' })
     } finally {
       setCriandoUsuario(false)
     }
   }
 
   async function handleSync() {
-    if (!confirm('Iniciar sincronizacao? Dados existentes serao atualizados.')) return
+    if (!confirm('Iniciar sincronização? Dados existentes serao atualizados.')) return
     setSyncing(true)
     setSyncResult(null)
     try {
@@ -463,7 +463,7 @@ export default function Sync() {
           </div>
         </div>
         <div className="ios-card" style={{ padding: 16, textAlign: 'center' }}>
-          <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Veiculos</div>
+          <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Veículos</div>
           <div style={{ fontSize: 20, fontWeight: 700, marginTop: 4 }}>
             {status.counts?.vehicles || 0}
           </div>
@@ -566,7 +566,7 @@ export default function Sync() {
       {syncResult && (
         <div className="ios-card" style={{ padding: 16, borderLeft: '4px solid var(--color-blue)' }}>
           <div style={{ fontWeight: 600, marginBottom: 12 }}>
-            {syncResult.message || 'Resultado da Sincronizacao'}
+            {syncResult.message || 'Resultado da Sincronização'}
           </div>
           {syncResult.synced_at && (
             <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginBottom: 12 }}>
@@ -591,7 +591,7 @@ export default function Sync() {
             }}>
               <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 6 }}>
                 {syncResult.results.falhas.length === 1
-                  ? 'Uma etapa nao trouxe dado'
+                  ? 'Uma etapa não trouxe dado'
                   : `${syncResult.results.falhas.length} etapas nao trouxeram dado`}
               </div>
               {syncResult.results.falhas.map((f, i) => (

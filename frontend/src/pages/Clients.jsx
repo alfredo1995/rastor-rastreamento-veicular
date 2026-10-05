@@ -544,7 +544,7 @@ export default function Clients() {
 
   function validate() {
     const errors = {}
-    if (!formData.nome?.trim()) errors.nome = 'Nome obrigatorio'
+    if (!formData.nome?.trim()) errors.nome = 'Nome obrigatório'
 
     const cpfDigits = (formData.cpf_cnpj || '').replace(/\D/g, '')
     if (cpfDigits.length === 11 && !validaCPF(cpfDigits)) errors.cpf_cnpj = 'CPF invalido'
@@ -557,7 +557,7 @@ export default function Clients() {
     }
 
     const telEmerg = (formData.telefone_emergencia || '').replace(/\D/g, '')
-    if (formData.contato_emergencia && !telEmerg) errors.telefone_emergencia = 'Telefone de emergencia obrigatorio'
+    if (formData.contato_emergencia && !telEmerg) errors.telefone_emergencia = 'Telefone de emergência obrigatório'
     if (telEmerg && telEmerg.length < 10) errors.telefone_emergencia = 'Telefone invalido'
 
     setFieldErrors(errors)
@@ -606,7 +606,7 @@ export default function Clients() {
 
     if (modalMode === 'ficticio') {
       if (!formData.nome?.trim()) {
-        setFieldErrors({ nome: 'Nome obrigatorio' })
+        setFieldErrors({ nome: 'Nome obrigatório' })
         return
       }
       setSaving(true)
@@ -693,7 +693,7 @@ export default function Clients() {
       setShowActionModal(false)
       crud.fetchItems()
     } catch (err) {
-      alert(err.response?.data?.message || 'Erro ao executar acao')
+      alert(err.response?.data?.message || 'Erro ao executar ação')
     } finally {
       setActionSaving(false)
     }
@@ -750,7 +750,7 @@ export default function Clients() {
       setNotas(r.data.data || [])
       setNovaNota('')
     } catch (err) {
-      setFichaErro(err.response?.data?.message || 'Nao foi possivel salvar a anotacao.')
+      setFichaErro(err.response?.data?.message || 'Não foi possível salvar a anotação.')
     } finally {
       setSalvandoNota(false)
     }
@@ -985,7 +985,7 @@ export default function Clients() {
                           vizinhos; 21px iguala a MASSA (25x15 contra 18x19),
                           que e o que o olho compara. */}
                       <AcaoBtn cor="var(--color-green)" icone="🚗" tamanhoDoIcone={21} ajusteDoIcone={-5}
-                        title="Ver os veiculos do cliente" onClick={() => openVehicles(item)} />
+                        title="Ver os veículos do cliente" onClick={() => openVehicles(item)} />
                     </div>
                   </div>
                 </div>
@@ -1004,7 +1004,7 @@ export default function Clients() {
             <PageSizeSelect value={crud.perPage} onChange={crud.setPerPage} />
             {crud.meta.last_page > 1 && (<>
               <button className="ios-pagination-btn" disabled={crud.meta.current_page <= 1} onClick={() => crud.setPage(crud.meta.current_page - 1)}>Anterior</button>
-              <button className="ios-pagination-btn" disabled={crud.meta.current_page >= crud.meta.last_page} onClick={() => crud.setPage(crud.meta.current_page + 1)}>Proximo</button>
+              <button className="ios-pagination-btn" disabled={crud.meta.current_page >= crud.meta.last_page} onClick={() => crud.setPage(crud.meta.current_page + 1)}>Próximo</button>
             </>)}
           </div>
         </div>
@@ -1022,7 +1022,7 @@ export default function Clients() {
                   : editing ? 'Editar Cliente' : 'Novo Cliente'}
               </h2>
               {modalMode === 'view' ? (
-                <button className="ios-btn ios-btn-plain" onClick={() => openHistory(editing.id)}>Historico</button>
+                <button className="ios-btn ios-btn-plain" onClick={() => openHistory(editing.id)}>Histórico</button>
               ) : (
                 <div style={{ display: 'flex', gap: 8 }}>
                   {!editing && <button className="ios-btn ios-btn-plain" style={{ color: 'var(--color-red)' }} onClick={clearFormData} type="button">Limpar</button>}
@@ -1150,7 +1150,7 @@ export default function Clients() {
                       placeholder: 'email@exemplo.com',
                       onChange: v => handleEmailChange('email', v),
                     })}
-                    {renderInput('usuario_plataforma', 'Usuario da Plataforma de Rastreamento', { placeholder: 'usuario@email.com ou login' })}
+                    {renderInput('usuario_plataforma', 'Usuário da Plataforma de Rastreamento', { placeholder: 'usuário@email.com ou login' })}
                   </div>
                 </form>
               ) : (
@@ -1168,7 +1168,7 @@ export default function Clients() {
                     {(formData.cpf_cnpj || '').replace(/\D/g, '').length >= 14 &&
                       renderInput('nome_fantasia', 'Nome Fantasia', { placeholder: 'Nome fantasia da empresa' })
                     }
-                    {renderInput('usuario_plataforma', 'Usuario da Plataforma de Rastreamento', { placeholder: 'usuario@email.com ou login' })}
+                    {renderInput('usuario_plataforma', 'Usuário da Plataforma de Rastreamento', { placeholder: 'usuário@email.com ou login' })}
                   </div>
 
                   {/* Contato */}
@@ -1189,10 +1189,10 @@ export default function Clients() {
                   </div>
 
                   {/* Emergencia */}
-                  {renderSectionTitle('Contato de Emergencia')}
+                  {renderSectionTitle('Contato de Emergência')}
                     <div className="ios-list" style={{ background: 'var(--color-surface-secondary)', marginBottom: 18 }}>
-                    {renderInput('contato_emergencia', 'Nome do Contato', { placeholder: 'Nome do contato de emergencia' })}
-                    {renderInput('telefone_emergencia', 'Telefone Emergencia', {
+                    {renderInput('contato_emergencia', 'Nome do Contato', { placeholder: 'Nome do contato de emergência' })}
+                    {renderInput('telefone_emergencia', 'Telefone Emergência', {
                       placeholder: '(00) 00000-0000',
                       onChange: v => handleField('telefone_emergencia', formatPhone(v, 11)),
                     })}
@@ -1274,7 +1274,7 @@ export default function Clients() {
                     {editing && parseInt(formData.quant_veiculos) > 0 && (
                       <>
                         {renderInput('valor_mensal', 'Valor Mensal', { type: 'number', placeholder: '0.00' })}
-                        {renderInput('quant_veiculos', 'Qtd Veiculos', { type: 'number', placeholder: '0', disabled: true })}
+                        {renderInput('quant_veiculos', 'Qtd Veículos', { type: 'number', placeholder: '0', disabled: true })}
                       </>
                     )}
                   </div>
@@ -1343,7 +1343,7 @@ export default function Clients() {
                     {actionType === 'inactivate'
                       ? `Alterar status de "${actionItem?.nome}" para ${(actionItem?._novoStatus || 'inativo').toUpperCase()}?`
                       : <>Excluir permanentemente o cliente <strong>{actionItem?.nome}</strong>?</>}
-                    {actionType === 'delete' && <><br /><span style={{ color: 'var(--color-red)', fontWeight: 600 }}>Esta acao nao pode ser desfeita.</span></>}
+                    {actionType === 'delete' && <><br /><span style={{ color: 'var(--color-red)', fontWeight: 600 }}>Esta ação não pode ser desfeita.</span></>}
                   </span>
                 )}
               </div>
@@ -1541,7 +1541,7 @@ export default function Clients() {
                       value={novaNota}
                       onChange={(e) => setNovaNota(e.target.value)}
                       onKeyDown={(e) => { if (e.key === 'Enter') adicionarNota() }}
-                      placeholder="Anotacao interna sobre este cliente"
+                      placeholder="Anotação interna sobre este cliente"
                       style={{ flex: 1, padding: '10px 12px', borderRadius: 10, border: '1px solid var(--color-separator)', fontSize: 14 }}
                     />
                     <button className="ios-btn" onClick={adicionarNota} disabled={salvandoNota || !novaNota.trim()}>
@@ -1549,7 +1549,7 @@ export default function Clients() {
                     </button>
                   </div>
                   {notas.length === 0 ? (
-                    <div className="ios-empty"><div className="ios-empty-title">Nenhuma anotacao</div></div>
+                    <div className="ios-empty"><div className="ios-empty-title">Nenhuma anotação</div></div>
                   ) : (
                     <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
                       {notas.map((n, i) => (

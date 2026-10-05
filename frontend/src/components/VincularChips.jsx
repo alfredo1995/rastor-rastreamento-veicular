@@ -110,7 +110,7 @@ export default function VincularChips({ aberto, onFechar, onPronto }) {
       const { data } = await api.get('/chips/para-vincular')
       setDados(data.data || { chips: [], rastreadores: [] })
     } catch (e) {
-      setErro(e?.response?.data?.message || 'Falha ao carregar os disponiveis.')
+      setErro(e?.response?.data?.message || 'Falha ao carregar os disponíveis.')
     } finally {
       setCarregando(false)
     }

@@ -113,18 +113,18 @@ export default function Chips() {
       key: 'linha', label: 'Linha', soDigitos: true, maxLength: 13,
       secao: 'Identificação', secaoIcone: '🔢',
       placeholder: '5511999998877',
-      ajuda: 'Codigo do pais + DDD + numero, so digitos. Maximo 13.',
+      ajuda: 'Código do país + DDD + número, só dígitos. Máximo 13.',
     },
     {
       key: 'iccid', label: 'ICCID', required: true, soDigitos: true, maxLength: 20,
       secao: 'Identificação',
-      ajuda: 'So digitos. Maximo 20.',
+      ajuda: 'Só dígitos. Máximo 20.',
     },
     {
       key: 'operadora', label: 'Operadora', type: 'select', options: operadoras,
       secao: 'Conexão', secaoIcone: '📡',
       criarOpcao: {
-        rotulo: '+ Nao esta na lista? Criar operadora...',
+        rotulo: '+ Não está na lista? Criar operadora...',
         titulo: 'Nova operadora',
         ajuda: 'Entra no cadastro de Operadoras e ja fica escolhida aqui.',
         campos: [{ key: 'nome', label: 'Operadora', required: true, placeholder: 'Ex: CHIP MAX' }],
@@ -143,7 +143,7 @@ export default function Chips() {
       key: 'apn', label: 'APN', type: 'select', options: apns,
       secao: 'Conexão',
       criarOpcao: {
-        rotulo: '+ Nao esta na lista? Criar APN...',
+        rotulo: '+ Não está na lista? Criar APN...',
         titulo: 'Nova APN',
         // Dois campos porque o cadastro exige os dois: o apelido para achar na
         // lista, e o endereco em si, que e o que vai para o rastreador.
@@ -163,7 +163,7 @@ export default function Chips() {
       key: 'fornecedor', label: 'Fornecedor', type: 'select', options: fornecedores,
       secao: 'Fornecimento', secaoIcone: '📦',
       criarOpcao: {
-        rotulo: '+ Nao esta na lista? Criar fornecedor...',
+        rotulo: '+ Não está na lista? Criar fornecedor...',
         titulo: 'Novo fornecedor',
         ajuda: 'Entra no cadastro de Fornecedores e ja fica escolhido aqui.',
         campos: [{ key: 'nome', label: 'Fornecedor', required: true, placeholder: 'Ex: TRACKMAX' }],
@@ -188,7 +188,7 @@ export default function Chips() {
         return p?.valor ? { valor: p.valor } : null
       },
       criarOpcao: {
-        rotulo: '+ Nao esta na lista? Criar pacote...',
+        rotulo: '+ Não está na lista? Criar pacote...',
         titulo: 'Novo pacote de dados',
         ajuda: 'Entra no cadastro de Pacotes MB e ja fica escolhido aqui.',
         campos: [

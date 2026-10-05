@@ -210,7 +210,7 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
       // ali seria uma consulta a mais sem nada ter mudado.
       if (!acao.soLeitura) await crud.fetchItems()
     } catch (err) {
-      setAcaoErro(err.response?.data?.message || err.message || 'Nao foi possivel concluir a acao.')
+      setAcaoErro(err.response?.data?.message || err.message || 'Não foi possível concluir a ação.')
     } finally {
       setAcaoEmCurso(null)
     }
@@ -290,7 +290,7 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
       setDadosNovaOpcao({})
     } catch (err) {
       setErroNovaOpcao(
-        err?.response?.data?.message || err?.message || 'Nao foi possivel criar.'
+        err?.response?.data?.message || err?.message || 'Não foi possível criar.'
       )
     } finally {
       setSalvandoOpcao(false)
@@ -485,7 +485,7 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
       }
       setShowActionModal(false)
     } catch (err) {
-      alert(err.response?.data?.message || 'Erro ao executar acao')
+      alert(err.response?.data?.message || 'Erro ao executar ação')
     } finally {
       setActionSaving(false)
     }
@@ -1120,7 +1120,7 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
             {crud.meta.last_page > 1 && (
               <>
                 <button className="ios-pagination-btn" disabled={crud.meta.current_page <= 1} onClick={() => crud.setPage(crud.meta.current_page - 1)}>Anterior</button>
-                <button className="ios-pagination-btn" disabled={crud.meta.current_page >= crud.meta.last_page} onClick={() => crud.setPage(crud.meta.current_page + 1)}>Proximo</button>
+                <button className="ios-pagination-btn" disabled={crud.meta.current_page >= crud.meta.last_page} onClick={() => crud.setPage(crud.meta.current_page + 1)}>Próximo</button>
               </>
             )}
           </div>
@@ -1161,7 +1161,7 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
                         color: avisoDeExclusao?.(actionItem) ? 'var(--color-text-secondary)' : 'var(--color-red)',
                         fontWeight: 600,
                       }}>
-                        {avisoDeExclusao?.(actionItem)?.aviso ?? 'Esta acao nao pode ser desfeita.'}
+                        {avisoDeExclusao?.(actionItem)?.aviso ?? 'Esta ação não pode ser desfeita.'}
                       </span></>
                     )}
                   </span>
@@ -1425,7 +1425,7 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
                           /*
                             O GERENCIADOR DE SENHAS NAO PODE PREENCHER ESTE
                             FORMULARIO.
-                            Achado em 08/09/2026: o modal de "Novo Usuario" abria
+                            Achado em 08/09/2026: o modal de "Novo Usuário" abria
                             com o e-mail E a senha do ADMIN que esta com a sessao
                             aberta, oferecidos pelo navegador — sao um campo de
                             e-mail e um `type="password"` na MESMA origem em que

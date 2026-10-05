@@ -192,7 +192,7 @@ const automations = [
  */
 const CONSEQUENCIA = {
   'generate-invoices':
-    'Cria faturas de verdade para todos os clientes com mensalidade que ainda nao receberam a deste ciclo. Nao ha desfazer em lote.',
+    'Cria faturas de verdade para todos os clientes com mensalidade que ainda não receberam a deste ciclo. Não há desfazer em lote.',
   'process-whatsapp-queue':
     'ENVIA agora as mensagens que estao na fila. Elas chegam ao WhatsApp do cliente.',
   'notify-overdue': 'Manda WhatsApp para TODOS os clientes com fatura vencida.',

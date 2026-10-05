@@ -239,6 +239,12 @@ jobs:
       # sem ninguem notar. Excecao legitima se declara no topo do script, com
       # o motivo escrito.
       - run: npm run conferir:ui
+      # Acento faltando em texto de tela nao quebra nada — build, lint e a
+      # vistoria de UI passam todos. Em 05/10/2026 a tela dizia ao CLIENTE
+      # "Fatura em aberto nao e caixa", "28 placas faturadas / mes" e
+      # "Proximo" em toda lista. A guarda so acusa o que saberia corrigir
+      # sozinha, entao vermelho aqui e sempre texto de verdade.
+      - run: npm run conferir:acentos
       # O painel nao tem teste automatizado; o build ao menos pega erro de
       # sintaxe, import quebrado e dependencia ausente antes do deploy.
       - run: npm run build

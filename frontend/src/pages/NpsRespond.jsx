@@ -91,7 +91,7 @@ export default function NpsRespond() {
         setInfo(d)
         if (d.ja_respondida) setDone(true)
       })
-      .catch((err) => setError(err.response?.data?.message || 'Pesquisa nao encontrada.'))
+      .catch((err) => setError(err.response?.data?.message || 'Pesquisa não encontrada.'))
       .finally(() => setLoading(false))
   }, [token])
 
@@ -161,7 +161,7 @@ export default function NpsRespond() {
                 Olá {info?.client_nome ?? 'Cliente'}!
               </div>
               {/* O servico, a ordem e a placa viravam uma linha cinza so:
-                  "Sobre a Instalacao OS-000001 (ABC1D23)". Sao TRES
+                  "Sobre a Instalação OS-000001 (ABC1D23)". Sao TRES
                   informacoes, e sao elas que dizem a pessoa de qual
                   atendimento a pesquisa esta falando — ela pode ter tido mais
                   de um. Em chips, cada uma e lida sozinha. */}

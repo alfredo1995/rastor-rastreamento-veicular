@@ -14,7 +14,8 @@
     "medir:glossario": "node scripts/medir-glossario.mjs",
     "conferir:tutoriais": "node scripts/conferir-tutoriais.mjs",
     "vistoria:ui": "node scripts/vistoria-padrao-ui.mjs",
-    "conferir:ui": "node scripts/vistoria-padrao-ui.mjs --autoteste && node scripts/vistoria-padrao-ui.mjs --so-falhas --exigir-tudo"
+    "conferir:ui": "node scripts/vistoria-padrao-ui.mjs --autoteste && node scripts/vistoria-padrao-ui.mjs --so-falhas --exigir-tudo",
+    "conferir:acentos": "node scripts/conferir-acentos.mjs --autoteste && node scripts/conferir-acentos.mjs"
   },
   "dependencies": {
     "axios": "^1.20.0",

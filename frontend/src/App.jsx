@@ -185,9 +185,9 @@ export default function App() {
         <Route path="strategic" element={<Strategic />} />
         <Route path="reports" element={<Reports />} />
         <Route path="fechamentos/vendedores" element={<Fechamentos tipo="vendedor" title="Fechamento de Vendedores" pageColor="pink" />} />
-        <Route path="fechamentos/tecnicos" element={<Fechamentos tipo="tecnico" title="Fechamento de Tecnicos" pageColor="orange" />} />
+        <Route path="fechamentos/tecnicos" element={<Fechamentos tipo="tecnico" title="Fechamento de Técnicos" pageColor="orange" />} />
         <Route path="fechamentos/indicadores" element={<Fechamentos tipo="indicador" title="Fechamento de Indicadores" pageColor="green" />} />
-        <Route path="fechamentos/pontos" element={<Fechamentos tipo="ponto" title="Fechamento de Pontos de Instalacao" pageColor="teal" />} />
+        <Route path="fechamentos/pontos" element={<Fechamentos tipo="ponto" title="Fechamento de Pontos de Instalação" pageColor="teal" />} />
         <Route path="automations" element={<Automations />} />
         <Route path="settings" element={<Settings />} />
         <Route path="auditoria" element={<Auditoria />} />

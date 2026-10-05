@@ -119,7 +119,7 @@ export default function PlatformPlans() {
       setShowActionModal(false)
       setShowModal(false)
     } catch (err) {
-      alert(err.response?.data?.message || 'Erro ao executar acao')
+      alert(err.response?.data?.message || 'Erro ao executar ação')
     } finally {
       setActionSaving(false)
     }
@@ -263,7 +263,7 @@ export default function PlatformPlans() {
                 ) : (
                   <>
                     <span>Excluir permanentemente o plano <strong>"{actionItem?.nome}"</strong>?</span>
-                    <br /><span style={{ color: 'var(--color-red)', fontWeight: 600 }}>Esta acao nao pode ser desfeita.</span>
+                    <br /><span style={{ color: 'var(--color-red)', fontWeight: 600 }}>Esta ação não pode ser desfeita.</span>
                   </>
                 )}
               </div>

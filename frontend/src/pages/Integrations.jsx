@@ -180,7 +180,7 @@ export default function Integrations() {
       return
     }
     if (meta.precisaUrl && !form.url.trim()) {
-      setErroForm('Para este provedor a URL do servidor e obrigatoria.')
+      setErroForm('Para este provedor a URL do servidor e obrigatória.')
       return
     }
 
@@ -212,7 +212,7 @@ export default function Integrations() {
       await carregar()
       avisar('Integracao salva.')
     } catch (e) {
-      setErroForm(e?.response?.data?.message || 'Nao foi possivel salvar.')
+      setErroForm(e?.response?.data?.message || 'Não foi possível salvar.')
     } finally {
       setSalvando(false)
     }

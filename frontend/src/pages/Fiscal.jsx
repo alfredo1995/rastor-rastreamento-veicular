@@ -80,16 +80,16 @@ function KpiBox({ label: titulo, value, sublabel, color }) {
 
 /** Cada motivo de recusa tem uma acao diferente — por isso o codigo, nao o texto. */
 const ORIENTACAO = {
-  sem_contrato: 'Este e um servico opcional, contratado a parte por CNPJ. Fale com a central para contratar um pacote.',
+  sem_contrato: 'Este e um serviço opcional, contratado a parte por CNPJ. Fale com a central para contratar um pacote.',
   contrato_vencido: 'O contrato do pacote esta fora da vigencia. Fale com a central para renovar.',
-  franquia_esgotada: 'A franquia do mes acabou e este pacote nao admite excedente. Para seguir emitindo, e preciso trocar de pacote.',
-  sem_configuracao: 'Falta informar o servico municipal exigido pela sua prefeitura. Preencha abaixo.',
-  sem_provedor: 'O provedor escolhido para emitir a nota nao esta configurado. Configure a credencial em Integracoes.',
+  franquia_esgotada: 'A franquia do mês acabou e este pacote não admite excedente. Para seguir emitindo, e preciso trocar de pacote.',
+  sem_configuracao: 'Falta informar o serviço municipal exigido pela sua prefeitura. Preencha abaixo.',
+  sem_provedor: 'O provedor escolhido para emitir a nota não esta configurado. Configure a credencial em Integracoes.',
 }
 
 const PROVEDORES = [
   { valor: 'asaas', nome: 'Asaas', ajuda: 'Usa a mesma credencial da cobranca. O cadastro do prestador fica na conta Asaas.' },
-  { valor: 'captureservices', nome: 'CaptureServices', ajuda: 'Portal portalenfse.com.br. Exige usuario e senha em Integracoes e os dados do prestador abaixo.' },
+  { valor: 'captureservices', nome: 'CaptureServices', ajuda: 'Portal portalenfse.com.br. Exige usuário e senha em Integracoes e os dados do prestador abaixo.' },
 ]
 
 export default function Fiscal() {
@@ -231,7 +231,7 @@ export default function Fiscal() {
   return (
     <div style={{ padding: 24, display: 'grid', gap: 18 }}>
       <PageHeader title="Nota Fiscal" icon="🧾" color="indigo"
-        subtitle="Emissao de NFS-e — servico opcional, contratado a parte por CNPJ" />
+        subtitle="Emissão de NFS-e — serviço opcional, contratado a parte por CNPJ" />
 
       {erro && <div className="ios-card" style={{ padding: 14, marginBottom: 14, borderLeft: '4px solid #FF3B30', color: '#FF3B30' }}>⚠️ {erro}</div>}
       {aviso && <div className="ios-card" style={{ padding: 14, marginBottom: 14, borderLeft: '4px solid #34C759', color: 'var(--color-green)' }}>✅ {aviso}</div>}
@@ -253,7 +253,7 @@ export default function Fiscal() {
         <>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
             <KpiBox label="Pacote" value={pacote?.nome ?? '-'} sublabel={`CNPJ ${status?.contrato?.cnpj ?? '-'}`} />
-            <KpiBox label="Emitidas no mes" value={usadas} sublabel={`franquia: ${incluidas}`} />
+            <KpiBox label="Emitidas no mês" value={usadas} sublabel={`franquia: ${incluidas}`} />
             <KpiBox
               label="Restantes"
               value={status?.restantes ?? 0}
@@ -308,8 +308,8 @@ export default function Fiscal() {
                 <input style={input} value={form.valor} onChange={(e) => setForm({ ...form, valor: e.target.value })} placeholder="da fatura, se vazio" />
               </div>
               <div style={{ gridColumn: '1 / -1' }}>
-                <label style={label}>Descricao do servico</label>
-                <input style={input} value={form.descricao_servico} onChange={(e) => setForm({ ...form, descricao_servico: e.target.value })} placeholder="usa a descricao padrao, se vazio" />
+                <label style={label}>Descrição do serviço</label>
+                <input style={input} value={form.descricao_servico} onChange={(e) => setForm({ ...form, descricao_servico: e.target.value })} placeholder="usa a descrição padrao, se vazio" />
               </div>
             </div>
             <button className="ios-btn"
@@ -373,19 +373,19 @@ export default function Fiscal() {
       </div>
       <div className="ios-card" style={{ padding: 16, marginBottom: 16 }}>
         <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginBottom: 12 }}>
-          Quando sua prefeitura publica a lista de servicos, use o <b>ID</b>. Quando nao publica, use o <b>codigo</b>.
+          Quando sua prefeitura publica a lista de servicos, use o <b>ID</b>. Quando não publica, use o <b>código</b>.
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
           <div>
-            <label style={label}>ID do servico municipal</label>
+            <label style={label}>ID do serviço municipal</label>
             <input style={input} value={config?.municipal_service_id ?? ''} onChange={(e) => setConfig({ ...config, municipal_service_id: e.target.value })} />
           </div>
           <div>
-            <label style={label}>Codigo do servico</label>
+            <label style={label}>Código do serviço</label>
             <input style={input} value={config?.municipal_service_code ?? ''} onChange={(e) => setConfig({ ...config, municipal_service_code: e.target.value })} />
           </div>
           <div>
-            <label style={label}>Nome do servico</label>
+            <label style={label}>Nome do serviço</label>
             <input style={input} value={config?.municipal_service_name ?? ''} onChange={(e) => setConfig({ ...config, municipal_service_name: e.target.value })} />
           </div>
           <div>
@@ -395,7 +395,7 @@ export default function Fiscal() {
           <div>
             <label style={label}>ISS retido</label>
             <select style={input} value={Number(config?.iss_retido) === 1 ? '1' : '0'} onChange={(e) => setConfig({ ...config, iss_retido: Number(e.target.value) })}>
-              <option value="0">Nao</option>
+              <option value="0">Não</option>
               <option value="1">Sim</option>
             </select>
           </div>
@@ -404,7 +404,7 @@ export default function Fiscal() {
             <input style={input} value={config?.dias_para_emitir ?? 0} onChange={(e) => setConfig({ ...config, dias_para_emitir: e.target.value })} />
           </div>
           <div style={{ gridColumn: '1 / -1' }}>
-            <label style={label}>Descricao padrao do servico</label>
+            <label style={label}>Descrição padrao do serviço</label>
             <input style={input} value={config?.descricao_servico ?? ''} onChange={(e) => setConfig({ ...config, descricao_servico: e.target.value })} placeholder="Ex.: Monitoramento e rastreamento veicular" />
           </div>
         </div>
@@ -421,7 +421,7 @@ export default function Fiscal() {
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
               <div>
                 <label style={label}>Inscricao municipal</label>
-                <input style={input} value={config?.inscricao_municipal ?? ''} onChange={(e) => setConfig({ ...config, inscricao_municipal: e.target.value })} placeholder="obrigatoria" />
+                <input style={input} value={config?.inscricao_municipal ?? ''} onChange={(e) => setConfig({ ...config, inscricao_municipal: e.target.value })} placeholder="obrigatória" />
               </div>
               <div>
                 <label style={label}>Tributacao do RPS</label>

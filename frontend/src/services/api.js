@@ -101,7 +101,7 @@ api.interceptors.request.use((config) => {
  * caminho. Quem le nao sabe a diferenca, e nem deveria.
  */
 export const MENSAGEM_INSTABILIDADE =
-  'Estamos passando por uma instabilidade. Por favor, aguarde alguns instantes ou acione o suporte tecnico.'
+  'Estamos passando por uma instabilidade. Por favor, aguarde alguns instantes ou acione o suporte técnico.'
 
 /** Sai da sessao e volta para o login. */
 function encerrarSessao() {

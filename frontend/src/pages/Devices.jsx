@@ -106,9 +106,9 @@ export default function Devices() {
       // saida, quem cadastrava tinha de largar o formulario preenchido, ir em
       // Modelos de Rastreador, criar, e voltar para digitar tudo outra vez.
       criarOpcao: {
-        rotulo: '+ Nao esta na lista? Criar modelo...',
+        rotulo: '+ Não está na lista? Criar modelo...',
         titulo: 'Novo modelo',
-        ajuda: 'Entra no catalogo da sua empresa e ja fica escolhido aqui.',
+        ajuda: 'Entra no catálogo da sua empresa e ja fica escolhido aqui.',
         // Quatro campos, um obrigatorio. O caminho rapido continua rapido:
         // quem so quer o nome digita e cria.
         //
@@ -150,7 +150,7 @@ export default function Devices() {
       key: 'tecnologia', label: 'Tecnologia', type: 'select', options: tecnologiaOptions,
       secao: 'Especificação',
       criarOpcao: {
-        rotulo: '+ Nao esta na lista? Criar tecnologia...',
+        rotulo: '+ Não está na lista? Criar tecnologia...',
         titulo: 'Nova tecnologia',
         ajuda: 'Entra no cadastro de Tecnologias e ja fica escolhida aqui.',
         campos: [{ key: 'nome', label: 'Tecnologia', required: true, placeholder: 'Ex: 4G' }],
@@ -171,7 +171,7 @@ export default function Devices() {
       key: 'fornecedor', label: 'Fornecedor', type: 'select', options: fornecedorOptions,
       secao: 'Aquisição',
       criarOpcao: {
-        rotulo: '+ Nao esta na lista? Criar fornecedor...',
+        rotulo: '+ Não está na lista? Criar fornecedor...',
         titulo: 'Novo fornecedor',
         // So o nome: CNPJ, contato e telefone se completam depois na tela de
         // Fornecedores. Pedir tudo aqui transformaria o atalho no formulario
