@@ -387,8 +387,33 @@ export async function create(input: Record<string, unknown>, tenantId: number) {
   return ordem
 }
 
+/**
+ * Ordem aberta NAO fica sem data — porque ordem sem data e ordem invisivel.
+ *
+ * Medido em 05/10/2026, montando o caso em producao: uma edicao mandando a
+ * data em branco respondia 200, gravava `data_agendada: null`, e a ordem
+ * sumia de TODA a agenda — nao existe dia nenhum onde ela apareca. Continuava
+ * aberta e continuava na lista de Ordens de Servico, entao para quem monta a
+ * agenda ela simplesmente "sumiu", sem erro e sem aviso. Era a outra metade
+ * de "a agenda some ou se altera sozinho".
+ *
+ * A criacao ja nao permite isso: ordem sem data nasce com o prazo da empresa,
+ * exatamente para nao sumir da agenda do tecnico. A edicao era a porta que
+ * tinha ficado aberta — e a incoerencia entre as duas e o defeito.
+ *
+ * Tirar da agenda tem porta propria, que deixa rastro: cancelar a ordem.
+ */
+function recusarDataApagada(input: Record<string, unknown>): void {
+  if (!('data_agendada' in input)) return // ausente = nao mexer, e isso e legitimo
+  const v = input.data_agendada
+  if (v === null || v === '') {
+    throw errors.unprocessable('A ordem precisa de uma data agendada. Para tirá-la da agenda, cancele a ordem.')
+  }
+}
+
 export async function update(id: number, tenantId: number, input: Record<string, unknown>) {
   exigirOrdemAberta(await findOrFail(id, tenantId), 'editar')
+  recusarDataApagada(input)
   const data = pick(input, UPDATABLE)
   coerceFKs(data)
   await exigirVinculosDoTenant(data, tenantId)

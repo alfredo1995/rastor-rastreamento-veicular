@@ -465,6 +465,18 @@ function WeekView({ data, onSelectDate }) {
 
   return (
     <div>
+      {/* A grade da semana conta so o que esta EM ABERTO (o backend tira
+        * cancelada e concluida), e a visao de Dia mostra tudo. Medido em
+        * 05/10/2026 no mesmo dia: Dia 4 ordens, Semana 3. Quem troca de visao
+        * ve uma ordem "sumir" e conclui que o sistema perdeu a agenda — o
+        * numero esta certo nas duas, o que faltava era dizer o que ele conta. */}
+      <div style={{
+        fontSize: 12, color: 'var(--color-text-secondary)', marginBottom: 10,
+        display: 'flex', alignItems: 'center', gap: 6,
+      }}>
+        <span>📊</span>
+        A semana conta só as ordens <strong>em aberto</strong>. Concluídas e canceladas não entram aqui, mas continuam aparecendo na visão de Dia.
+      </div>
       {installers.map((i) => {
         const total = days.reduce((s, d) => s + (map[i.id]?.[d] || 0), 0)
         return (

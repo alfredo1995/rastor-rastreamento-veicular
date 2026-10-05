@@ -134,6 +134,47 @@ describe('o horario digitado chega ao banco', () => {
   })
 })
 
+/**
+ * A OUTRA metade de "a agenda some": a ordem perdia a data e ficava invisivel.
+ *
+ * Montado em producao em 05/10/2026, na empresa de teste: editar mandando a
+ * data em branco respondia 200, gravava null, e a ordem sumia de TODA a
+ * agenda — continuava aberta e continuava na lista de Ordens de Servico, mas
+ * nao existia dia nenhum onde ela aparecesse.
+ */
+describe('ordem aberta nao fica sem data', () => {
+  it('apagar a data na edicao e RECUSADO', async () => {
+    const { id } = await criarOrdem({ hora_agendada: '10:00' }, dia(5))
+    const r = await api.put(`/api/service-orders/${id}`, { data_agendada: null })
+    expect(r.status).toBe(422)
+
+    const so = await prisma.service_orders.findFirst({ where: { id: id as bigint }, select: { data_agendada: true } })
+    expect(so?.data_agendada).not.toBeNull()
+  })
+
+  it('string vazia tambem nao passa — e o que o <input type="date"> manda em branco', async () => {
+    const { id } = await criarOrdem({ hora_agendada: '10:00' }, dia(5))
+    const r = await api.put(`/api/service-orders/${id}`, { data_agendada: '' })
+    expect(r.status).toBe(422)
+  })
+
+  it('editar sem tocar na data continua funcionando (ausente nao e apagar)', async () => {
+    const { id } = await criarOrdem({ hora_agendada: '10:00' }, dia(5))
+    const r = await api.put(`/api/service-orders/${id}`, { observacoes: 'so mexi na observacao' })
+    expect(r.status, r.texto.slice(0, 300)).toBe(200)
+    const so = await prisma.service_orders.findFirst({ where: { id: id as bigint }, select: { data_agendada: true } })
+    expect(so?.data_agendada).not.toBeNull()
+  })
+
+  it('a ordem continua alcancavel pela agenda do dia depois da recusa', async () => {
+    const { id } = await criarOrdem({ hora_agendada: '10:00' }, dia(6))
+    await api.put(`/api/service-orders/${id}`, { data_agendada: '' })
+    const r = await api.get(`/api/agenda?date_from=${dia(6)}&date_to=${dia(6)}&installer_id=${instaladorId}`)
+    const achou = (r.json.data as Array<{ id: string }>).some((o) => String(o.id) === String(id))
+    expect(achou).toBe(true)
+  })
+})
+
 describe('reordenar a rota NAO reescreve os horarios combinados', () => {
   it('mover a ultima parada para a frente TROCA as duas de horario', async () => {
     const a = await criarOrdem({ hora_agendada: '09:00', endereco: 'RUA A' }, dia(2))
