@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
+import { emojiDoVeiculo, rotuloDoTipo } from '../utils/tipoDoVeiculo'
 import MapaDispositivos from '../components/MapaDispositivos'
 import api from '../services/api'
 import { ignicaoTexto, ignicaoClasse } from '../utils/formatting'
@@ -672,6 +673,12 @@ export default function Tracking() {
               >
                 {/* Linha 1: placa + seleção + frescor */}
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  {/* O icone do TIPO antes da placa. Na APOLLOSAT, 87 dos 413
+                      veiculos nao tem placa e o titulo do cartao e so
+                      "Sem placa" — o desenho e o unico sinal, de relance, de
+                      que aquilo e uma moto e nao um caminhao. */}
+                  <span aria-hidden="true" title={rotuloDoTipo(p) || 'Tipo não informado'}
+                    style={{ fontSize: 16, lineHeight: 1, flexShrink: 0 }}>{emojiDoVeiculo(p)}</span>
                   <span style={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.3 }}>{p.placa || 'Sem placa'}</span>
                   <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
                     <span style={{ fontSize: 12, color: 'var(--color-text-tertiary)', whiteSpace: 'nowrap' }}>

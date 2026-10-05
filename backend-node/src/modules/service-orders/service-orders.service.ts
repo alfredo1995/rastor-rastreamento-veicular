@@ -162,6 +162,11 @@ export async function list(p: ListParams) {
     prisma.$queryRaw`
       SELECT so.*, c.nome AS client_nome,
              v.placa AS vehicle_placa, v.modelo AS vehicle_modelo,
+             -- As duas colunas de tipo, para a tela escolher o icone do
+             -- veiculo. Com tipo_veiculo preenchido, tipo fica no default
+             -- "carro" e sozinho erraria 98 veiculos. Ver utils/tipoDoVeiculo.js.
+             -- (Sem crase neste comentario: ela fecharia o template literal.)
+             v.tipo AS vehicle_tipo, v.tipo_veiculo AS vehicle_tipo_veiculo,
              i.nome AS installer_nome,
              ip.nome AS ponto_nome, s.nome AS seller_nome
       FROM service_orders so

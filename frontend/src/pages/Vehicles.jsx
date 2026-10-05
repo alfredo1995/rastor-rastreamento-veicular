@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
+import { emojiDoVeiculo, rotuloDoTipo } from '../utils/tipoDoVeiculo'
 import api, { carregarTodos } from '../services/api'
 import PageHeader from '../components/PageHeader'
 import useJanelaVirtual from '../hooks/useJanelaVirtual'
@@ -702,7 +703,13 @@ export default function Vehicles() {
                         display: 'flex', alignItems: 'center', justifyContent: 'center',
                         fontSize: 19, lineHeight: 1,
                         background: 'var(--color-surface-tertiary)', border: `2px solid ${cor}`,
-                      }}>🚗</div>
+                      }}
+                        /* O icone do avatar passa a ser o DO TIPO: ate 05/10/2026
+                         * era um 🚗 para carro, caminhao, moto, trator e barco
+                         * igualmente, e numa lista de 413 veiculos isso e um
+                         * marcador que nao marca nada. */
+                        title={rotuloDoTipo(item) || 'Tipo não informado'}
+                      >{emojiDoVeiculo(item)}</div>
                       <div style={{ minWidth: 0, flex: 1 }}>
                         <div style={{
                           fontWeight: 700, fontSize: 15, letterSpacing: 0.3, textTransform: 'uppercase',
@@ -730,7 +737,10 @@ export default function Vehicles() {
                     {/* Um atributo por linha, com ÍCONE em cada: marca/modelo,
                         cliente, ano · tipo, cor e plano. */}
                     <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', display: 'grid', gap: 3 }}>
-                      {atributo('🚙', veiculo || '—', veiculo)}
+                      {/* Etiqueta, e nao outro veiculo: o icone do TIPO ja esta no avatar logo
+                          acima, e repeti-lo aqui poria dois desenhos de carro no mesmo
+                          cartao dizendo coisas diferentes. Um icone por conceito. */}
+                      {atributo('🏷️', veiculo || '—', veiculo)}
                       {atributo('🤝', item.client_nome || 'Sem cliente', item.client_nome || '')}
                       {atributo('📅', fichaTecnica || '—', fichaTecnica)}
                       {/* A pastilha OCUPA o lugar do ícone quando a cor é
