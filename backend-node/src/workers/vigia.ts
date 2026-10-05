@@ -265,6 +265,12 @@ export async function contarBloqueioTravadoPelaMetade(escritaTravada: boolean): 
  * por tres dias, certo pelo motivo errado, ate alguem tirar a empresa do modo
  * `api` — o que calou tres alarmes de uma vez sem nada ter sido consertado.
  *
+ * Desde 05/10/2026 o critico irmao exige TAMBEM que nenhuma posicao tenha sido
+ * gravada na janela, e nao so `ultima_sync` velha — entao neste estado ele
+ * continua disparando (nada chega mesmo), mas deixou de disparar no estado em
+ * que `sync-posicoes` esta trabalhando e so o cadastro esta desligado. Esta
+ * verificacao segue sendo quem da o DIAGNOSTICO: o `.env`, nao a credencial.
+ *
  * ─── Por que so `sync-posicoes`, e nao os tres workers ────────────────
  *
  * `WORKER_SYNC_CADASTROS` nasce DESLIGADO de proposito: ele sobrescreve
@@ -638,19 +644,77 @@ const VERIFICACOES: Verificacao[] = [
   {
     nome: 'sincronizacao_atrasada',
     gravidade: 'critico',
-    // O defeito de 20/08: `sync-cadastros` estava DESLIGADO no agendador, e
-    // veiculo novo chegava sem vinculo ate alguem clicar.
+    /**
+     * A empresa em modo API esta recebendo ALGUMA coisa da plataforma?
+     *
+     * ─── Por que isto nao pergunta mais por `ultima_sync` ─────────────
+     *
+     * Ate 05/10/2026 a conta era `tenants.ultima_sync` mais velha que 26h. Quem
+     * escreve essa coluna e o `sync-cadastros` — e ele nasce DESLIGADO de
+     * proposito, por ser o unico job que sobrescreve cadastro com o que a
+     * plataforma informa. Ou seja: a coluna nao podia avancar sozinha, e o
+     * critico ficou VERMELHO POR CONSTRUCAO.
+     *
+     * Medido em producao em 05/10/2026, no dia em que isto foi trocado: as tres
+     * empresas acusadas (2, 63, 65) estavam com posicao gravada ha MINUTOS pelo
+     * `sync-posicoes`. Nada estava quebrado. O unico critico do vigia era falso,
+     * e `WORKER_SYNC_CADASTROS=false` no `.env` da VPS garantia que continuasse.
+     *
+     * Alarme que nao pode voltar ao verde nao adiciona ruido: ele desliga a
+     * leitura das outras vinte verificacoes. E a mesma licao de 30/08 a
+     * 02/09/2026, quando este nome exato ficou vermelho tres dias e o "conserto"
+     * foi tirar a empresa do modo `api` — calando TRES alarmes sem consertar
+     * nada. Ver `sincronizacao-prometida-e-desligada.test.ts`.
+     *
+     * ─── O que ela pergunta agora ─────────────────────────────────────
+     *
+     * Vale como sincronizacao viva QUALQUER das duas pontas: `ultima_sync`
+     * recente (alguem rodou o cadastro, pelo job ou pelo botao de
+     * Sincronizacao) OU posicao gravada na janela (o `sync-posicoes`, que nasce
+     * ligado e so faz GET). So e vermelho quem nao tem NENHUMA das duas — que e
+     * a assinatura de credencial morta ou plataforma fora do ar, o diagnostico
+     * que o texto sempre prometeu.
+     *
+     * ─── Por que exige veiculo ativo ──────────────────────────────────
+     *
+     * Sem esse filtro, empresa recem-cadastrada em modo API — que desde
+     * 01/10/2026 e o PADRAO de quem contrata — nasceria critica no primeiro dia,
+     * antes de ter um veiculo sequer. Alarme que nao corresponde a risco e
+     * exatamente o que esta verificacao acabou de parar de ser. Mesmo criterio
+     * de `empresa_em_api_sem_plataforma` e de `rastreador_calado`.
+     *
+     * ─── Por que nao duplica `posicoes_paradas` ───────────────────────
+     *
+     * Aquela e AVISO em 30 minutos, e serve para avisar cedo; esta e CRITICO em
+     * 26 horas, e so sobra quando o dia inteiro passou sem ninguem agir. Degrau
+     * de gravidade sobre a mesma evidencia, e nao dois criticos contando o
+     * mesmo problema — a conta do placar continua honesta.
+     */
     contar: () =>
       contarUm(prisma.$queryRaw<Array<{ n: bigint }>>`
         SELECT COUNT(*) AS n
-        FROM tenants
-        WHERE modo_operacao = 'api'
-          AND api_url IS NOT NULL AND api_url <> ''
-          AND (ultima_sync IS NULL OR ultima_sync < (NOW() AT TIME ZONE 'UTC') - (${SYNC_TOLERANCIA_HORAS} || ' hours')::interval)
+        FROM tenants t
+        WHERE t.modo_operacao = 'api'
+          AND t.status = 'ativo'
+          AND t.api_url IS NOT NULL AND t.api_url <> ''
+          -- Tem o que reportar: empresa sem veiculo ativo nao prova nada sobre
+          -- a plataforma, e acusa-la seria alarme do primeiro dia.
+          AND EXISTS (
+            SELECT 1 FROM vehicles v WHERE v.tenant_id = t.id AND v.status = 'ativo'
+          )
+          AND (t.ultima_sync IS NULL OR t.ultima_sync < (NOW() AT TIME ZONE 'UTC') - (${SYNC_TOLERANCIA_HORAS} || ' hours')::interval)
+          AND NOT EXISTS (
+            SELECT 1 FROM last_positions p
+            WHERE p.tenant_id = t.id
+              AND p.updated_at > (NOW() AT TIME ZONE 'UTC') - (${SYNC_TOLERANCIA_HORAS} || ' hours')::interval
+          )
       `),
     detalhe: (n) =>
-      `${n} empresa(s) em modo API sem sincronizar ha mais de ${SYNC_TOLERANCIA_HORAS}h. ` +
-      `Confira se o job sync-cadastros esta ligado e se a credencial da plataforma vale.`,
+      `${n} empresa(s) em modo API com veiculo ativo e SEM nada vindo da plataforma ha mais de ` +
+      `${SYNC_TOLERANCIA_HORAS}h — nem cadastro sincronizado, nem uma posicao gravada. ` +
+      `A credencial da plataforma e o primeiro lugar a olhar (Empresa > Plataforma de Rastreamento): ` +
+      `senha trocada e usuario removido param tudo de uma vez. Se a credencial vale, confira o job ` +
+      `sync-posicoes em Observabilidade. O mapa dessas empresas esta mostrando o passado.`,
   },
   {
     nome: 'certificado_de_gateway_vencendo',
