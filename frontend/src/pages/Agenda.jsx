@@ -343,9 +343,15 @@ export default function Agenda() {
         <span style={{ fontSize: 15 }}>📖</span>Como estes dois botões funcionam
       </div>
       <div className="ios-card" style={{ padding: 16, fontSize: 12, color: 'var(--color-text-secondary)', lineHeight: 1.7 }}>
-        <strong style={{ color: 'var(--color-text)' }}>Otimização de Rota:</strong> ordena as OS do dia por endereço (alfabético) e atribui horários sequenciais começando às 08:00, 1h por OS. Para roteirização real com cálculo de distância (Google Distance Matrix ou OSRM), basta plugar o cálculo nos handlers do backend e enriquecer o endereço com lat/lon.
+        {/* Escrito para o DONO da empresa, e nao para quem programa. A versao
+          * anterior dizia "basta plugar o cálculo nos handlers do backend",
+          * "enfileira em whatsapp_queue" e "o worker WhatsApp ativo nas
+          * integrações do tenant" — tres termos que so existem dentro do
+          * codigo, numa tela que quem opera a agenda le. Texto que o leitor nao
+          * entende nao e explicacao: e ruido que ensina a pular o quadro. */}
+        <strong style={{ color: 'var(--color-text)' }}>Otimização de Rota:</strong> coloca as ordens do dia em ordem de endereço e distribui os horários de uma em uma, a partir das 08:00, 1 hora para cada. É uma ordenação por nome de rua, não por distância real — então confira o roteiro antes de mandar o técnico, principalmente quando o dia tem bairros distantes.
         <br /><br />
-        <strong style={{ color: 'var(--color-text)' }}>Confirmação D-1:</strong> percorre OS agendadas para a data alvo (default: amanhã), monta mensagem WhatsApp personalizada (cliente, hora, técnico, endereço) e enfileira em <code>whatsapp_queue</code>. O envio real depende do worker WhatsApp ativo nas integrações do tenant.
+        <strong style={{ color: 'var(--color-text)' }}>Confirmação D-1:</strong> pega as ordens agendadas para o dia seguinte e prepara, para cada cliente, uma mensagem de WhatsApp com a hora, o técnico e o endereço. As mensagens ficam numa fila de saída e são enviadas em seguida — <strong>se o WhatsApp da sua empresa estiver conectado</strong> em Comunicação → WhatsApp. Sem essa conexão, elas ficam esperando e ninguém é avisado.
       </div>
 
       {/* MODAL EDIT */}

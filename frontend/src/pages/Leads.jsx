@@ -475,7 +475,20 @@ export default function Leads() {
                     </div>
                     <div style={{ fontSize: 18, fontWeight: 700, color: e.color }}>{fmtNum(stage.qtd)}</div>
                   </div>
-                  <div style={{ minHeight: 200 }}>
+                  {/* A coluna ROLA POR DENTRO, e nao estica a pagina.
+                    *
+                    * Medido na empresa 66 em 05/10/2026: a coluna "Novos" tinha
+                    * 29 cartoes e sozinha levou o quadro a 5.904px — seis telas
+                    * de altura. Quem olha o funil quer COMPARAR os estagios, e
+                    * a comparacao morre quando cinco colunas acabam na primeira
+                    * tela e a sexta continua por mais cinco: a pessoa rola um
+                    * quadro inteiro de espaco vazio para chegar ao fim de uma
+                    * coluna so.
+                    *
+                    * O numero de cada estagio ja esta no cabecalho da coluna
+                    * acima, entao a rolagem nao esconde quantidade — so o
+                    * detalhe, que e o que se abre quando interessa. */}
+                  <div style={{ minHeight: 200, maxHeight: '62vh', overflowY: 'auto' }}>
                     {(itemsByStage[e.key] || []).map((lead) => (
                       <LeadCard key={lead.id} lead={lead} onClick={() => openEdit(lead)} />
                     ))}

@@ -3,6 +3,7 @@ import MapaDispositivos from '../components/MapaDispositivos'
 import api from '../services/api'
 import { ignicaoTexto, ignicaoClasse } from '../utils/formatting'
 import PageHeader from '../components/PageHeader'
+import PageSizeSelect, { lerPorPaginaSalvo, salvarPorPagina } from '../components/PageSizeSelect'
 
 const MAX_MAP_DEVICES = 10
 
@@ -283,6 +284,8 @@ export default function Tracking() {
   const [selected, setSelected] = useState([])
   const [showMap, setShowMap] = useState(false)
   const [search, setSearch] = useState('')
+  const [porPagina, setPorPagina] = useState(lerPorPaginaSalvo)
+  const [pagina, setPagina] = useState(1)
 
   // Relógio próprio. Sem ele o rótulo "há 2 min" congelaria junto com a aba
   // aberta e continuaria dizendo "2 min" uma hora depois — a mesma mentira que
@@ -488,6 +491,30 @@ export default function Tracking() {
       (p.client_nome || '').toLowerCase().includes(s)
   })
 
+  /**
+   * A lista é PAGINADA, como as outras do painel.
+   *
+   * Medido na tela em 05/10/2026: com 140 veículos a página ficou com 11.312px
+   * de altura — doze telas. A APOLLOSAT tem 413, o que daria por volta de
+   * 33.000px: trinta e cinco telas de rolagem para chegar ao rodapé, e um
+   * navegador montando 413 cartões a cada recarga automática (que acontece
+   * sozinha, a cada 2 minutos).
+   *
+   * Paginação no NAVEGADOR, e não na API, de propósito: `/tracking/positions`
+   * devolve a frota inteira numa resposta só, e é dela que saem o indicador de
+   * frescor do topo e a busca por placa. Paginar no servidor faria a busca só
+   * enxergar a página atual — procurar uma placa que está na página 7 não
+   * acharia nada, que é pior do que rolar.
+   */
+  const porPaginaValido = Math.max(1, porPagina)
+  const ultimaPagina = Math.max(1, Math.ceil(filtered.length / porPaginaValido))
+  // A recarga automática pode ENCOLHER a lista (veículo que saiu, busca nova).
+  // Sem este travamento a pessoa ficaria numa página que deixou de existir,
+  // olhando uma grade vazia com o contador dizendo que há 140 veículos.
+  const paginaAtual = Math.min(pagina, ultimaPagina)
+  const inicio = (paginaAtual - 1) * porPaginaValido
+  const exibidos = filtered.slice(inicio, inicio + porPaginaValido)
+
   const selectedWithCoords = selected.filter(p => p.latitude && p.longitude)
   const frescor = frescorDasPosicoes(positions, agora)
 
@@ -575,7 +602,10 @@ export default function Tracking() {
 
       <div className="ios-search" style={{ marginBottom: 16 }}>
         <span className="ios-search-icon">🔍</span>
-        <input type="text" placeholder="Buscar por placa, modelo, cliente..." value={search} onChange={e => setSearch(e.target.value)} />
+        {/* Busca nova volta para a primeira página: sem isso, quem estava na
+            página 5 e digita uma placa cai numa página que o resultado filtrado
+            não tem, e a tela responde com grade vazia a uma busca que achou. */}
+        <input type="text" placeholder="Buscar por placa, modelo, cliente..." value={search} onChange={e => { setSearch(e.target.value); setPagina(1) }} />
       </div>
 
       {loading ? (
@@ -599,7 +629,7 @@ export default function Tracking() {
         // estado com cor, endereço, frescor) e reflui: 1 coluna no telefone,
         // várias no desktop, sem rolagem horizontal.
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 12 }}>
-          {filtered.map((p, i) => {
+          {exibidos.map((p, i) => {
             const sel = isSelected(p)
             const canSelect = sel || selected.length < MAX_MAP_DEVICES
             const estado = estadoDoVeiculo(p.ignicao, p.velocidade)
@@ -719,6 +749,31 @@ export default function Tracking() {
               </div>
             )
           })}
+        </div>
+      )}
+
+      {/* Rodapé de paginação, no mesmo formato de Auditoria e Clientes: contador
+          à esquerda, tamanho da página e navegação à direita. */}
+      {!loading && filtered.length > 0 && (
+        <div style={{
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+          gap: 12, flexWrap: 'wrap', marginTop: 14,
+        }}>
+          <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
+            {inicio + 1}-{inicio + exibidos.length} de {filtered.length}
+            {search && positions.length !== filtered.length && ` (de ${positions.length} no total)`}
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <PageSizeSelect
+              value={porPagina}
+              onChange={(n) => { salvarPorPagina(n); setPorPagina(n); setPagina(1) }}
+            />
+            <button className="ios-btn ios-btn-secondary" disabled={paginaAtual <= 1}
+              onClick={() => setPagina(Math.max(1, paginaAtual - 1))}>Anterior</button>
+            <span style={{ fontSize: 13 }}>{paginaAtual} / {ultimaPagina}</span>
+            <button className="ios-btn ios-btn-secondary" disabled={paginaAtual >= ultimaPagina}
+              onClick={() => setPagina(paginaAtual + 1)}>Próxima</button>
+          </div>
         </div>
       )}
 
