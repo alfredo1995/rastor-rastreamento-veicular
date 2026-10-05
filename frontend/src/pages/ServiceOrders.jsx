@@ -140,6 +140,9 @@ const FORM_VAZIO = {
   endereco: '',
   valor: '',
   data_agendada: '',
+  // A hora do atendimento nao tinha campo em tela nenhuma ate 05/10/2026 — a
+  // coluna existia e so `/agenda/reorder` a escrevia, com 08:00 + indice.
+  hora_agendada: '',
   descricao_problema: '',
   observacoes: '',
 }
@@ -363,6 +366,7 @@ export default function ServiceOrders() {
         endereco: form.endereco || null,
         valor: form.valor === '' ? null : Number(form.valor),
         data_agendada: form.data_agendada || null,
+        hora_agendada: form.hora_agendada || null,
         descricao_problema: form.descricao_problema || null,
         observacoes: form.observacoes || null,
       }
@@ -529,7 +533,11 @@ export default function ServiceOrders() {
                     reticências: nome de cliente comprido vazava do cartão. */}
                 <LinhaDeTexto rotulo="Cliente" valor={o.client_nome} />
                 <LinhaDeTexto rotulo="Instalador" valor={o.installer_nome} />
-                <LinhaDeTexto rotulo="Agendada" valor={o.data_agendada ? dataBr(o.data_agendada) : ''} />
+                {/* Data E hora: mostrar so a data fazia o horario combinado
+                    ficar invisivel na listagem, mesmo quando gravado. */}
+                <LinhaDeTexto rotulo="Agendada" valor={o.data_agendada
+                  ? `${dataBr(o.data_agendada)}${o.hora_agendada ? ` às ${o.hora_agendada}` : ''}`
+                  : ''} />
               </div>
               {/* `flexBasis: 'auto'` desfaz AQUI o `flex-basis: 100%` da classe
                   `.acoes-cartao`: o eixo principal do cartão em grade é a
@@ -555,6 +563,7 @@ export default function ServiceOrders() {
                     endereco: o.endereco ?? '',
                     valor: o.valor ?? '',
                     data_agendada: (o.data_agendada ?? '').slice(0, 10),
+                    hora_agendada: o.hora_agendada ?? '',
                     descricao_problema: o.descricao_problema ?? '',
                     observacoes: o.observacoes ?? '',
                   })}>Editar</button>}
@@ -697,12 +706,21 @@ export default function ServiceOrders() {
               </Secao>
 
               <Secao icone="📅" titulo="Agenda e valor">
-              <div style={{ display: 'flex', gap: 12 }}>
-                <Campo rotulo="Data agendada" style={{ flex: 1 }}>
+              {/* `flexWrap` porque sao tres campos: no celular eles quebram em
+                  vez de ficarem com 60px cada um. */}
+              <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+                <Campo rotulo="Data agendada" style={{ flex: '1 1 140px' }}>
                   <input className="ios-input" type="date" value={form.data_agendada}
                     onChange={(e) => setForm({ ...form, data_agendada: e.target.value })} />
                 </Campo>
-                <Campo rotulo="Valor (R$)" style={{ flex: 1 }}>
+                {/* Sem este campo, o horario combinado com o cliente nao tinha
+                    onde ser escrito: a hora da visita so existia na coluna que
+                    `/agenda/reorder` preenchia com 08:00, 09:00, 10:00... */}
+                <Campo rotulo="Hora agendada" style={{ flex: '1 1 110px' }}>
+                  <input className="ios-input" type="time" value={form.hora_agendada}
+                    onChange={(e) => setForm({ ...form, hora_agendada: e.target.value })} />
+                </Campo>
+                <Campo rotulo="Valor (R$)" style={{ flex: '1 1 110px' }}>
                   <input className="ios-input" type="number" step="0.01" min="0" value={form.valor}
                     onChange={(e) => setForm({ ...form, valor: e.target.value })} />
                 </Campo>
@@ -816,7 +834,9 @@ function Detalhe({ dados, tipos, onFechar, onConcluir, onReabrir, podeReabrir, e
           gap: 12, margin: '16px 0 0',
         }}>
           <Dado rotulo="Instalador" valor={ordem.installer?.nome} />
-          <Dado rotulo="Agendada" valor={dataBr(ordem.data_agendada)} />
+          <Dado rotulo="Agendada" valor={ordem.data_agendada
+            ? `${dataBr(ordem.data_agendada)}${ordem.hora_agendada ? ` às ${ordem.hora_agendada}` : ''}`
+            : '—'} />
           <Dado rotulo="Valor" valor={dinheiro(ordem.valor)} />
           <Dado rotulo="Concluída" valor={ordem.data_conclusao ? dataBr(ordem.data_conclusao) : '—'} />
         </dl>

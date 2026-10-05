@@ -39,7 +39,10 @@ const FILLABLE = [
   // atribuia a ordem ao ponto procurando o NOME dele dentro de `endereco`.
   // Ver prisma/sql/2026-08-27-os-ponto-e-vendedor.sql.
   'installation_point_id', 'seller_id',
-  'endereco', 'valor', 'data_agendada', 'descricao_problema', 'observacoes',
+  // `hora_agendada` entrou aqui em 05/10/2026, junto com o campo no schema do
+  // controller: ela estava na tabela e na tela, mas nao neste `pick` — e o que
+  // nao esta aqui nao e gravado. Ver o comentario em `createSchema`.
+  'endereco', 'valor', 'data_agendada', 'hora_agendada', 'descricao_problema', 'observacoes',
 ] as const
 const UPDATABLE = [...FILLABLE, 'status'] as const
 
@@ -347,9 +350,16 @@ export async function create(input: Record<string, unknown>, tenantId: number) {
   // Sem data marcada, a ordem nasce com o prazo de atendimento da empresa.
   // Antes ficava sem data nenhuma, e some da agenda do tecnico — que filtra
   // por dia. Ordem que ninguem ve e ordem que ninguem faz.
+  //
+  // O prazo vira DIA CIVIL, e nao um instante. `new Date(Date.now() + 48h)`
+  // gravava a hora da criacao dentro da coluna — a agenda a le como dia UTC,
+  // entao ordem aberta as 22h caia no dia SEGUINTE ao que "48 horas" significa
+  // para quem abriu, e o dia da ordem passava a depender da hora do relogio.
+  // Em producao da para ver o rastro: OS-000001 da empresa 1 esta agendada
+  // para "2026-09-26 12:35", hora que ninguem escolheu. Ver core/dates.ts.
   if (!data.data_agendada) {
     const horas = Number(cfg.prazo_padrao_horas ?? 48)
-    data.data_agendada = new Date(Date.now() + horas * 60 * 60 * 1000)
+    data.data_agendada = hojeComoDia(new Date(Date.now() + horas * 60 * 60 * 1000))
   }
 
   // Valor de instalacao da empresa, quando a ordem e de instalacao e ninguem

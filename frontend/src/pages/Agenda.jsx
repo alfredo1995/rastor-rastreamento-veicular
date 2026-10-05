@@ -153,8 +153,13 @@ export default function Agenda() {
    * num cliente, e quem monta a agenda precisa mexer em UMA parada sem
    * refazer o dia inteiro.
    *
-   * O backend reatribui os horarios a partir das 08:00 conforme a ordem que
-   * receber — por isso a lista inteira vai junto, e nao so a OS movida.
+   * A lista INTEIRA vai junto porque a ordem da rota e a lista toda, e nao a
+   * posicao de uma OS. O backend PERMUTA os horarios do dia nessa ordem: os
+   * relogios combinados com os clientes ficam, muda quem atende em cada um.
+   *
+   * Ate 05/10/2026 ele reescrevia tudo com `08:00 + indice` — mover uma visita
+   * trocava o horario de todas as outras, e foi o que o cliente relatou como
+   * "a agenda se altera sozinho". Ver `horarios-da-rota.ts` no backend.
    */
   async function moverOs(group, index, direcao) {
     const destino = index + direcao

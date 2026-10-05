@@ -49,6 +49,23 @@ const createSchema = z.object({
   endereco: z.string().max(255).optional().nullable(),
   valor: z.coerce.number().nonnegative().optional().nullable(),
   data_agendada: z.string().optional().nullable(),
+  // A HORA do atendimento, e a ausencia dela aqui foi um defeito de meses.
+  //
+  // `hora_agendada` existe na tabela desde 31/08/2026 e a tela da Agenda
+  // sempre mandou o campo no PUT — mas ele nao estava neste schema, e zod
+  // DESCARTA chave desconhecida em silencio. Resultado: a API respondia 200,
+  // a tela dizia "OS atualizada", e o horario digitado nunca era gravado.
+  // Ao recarregar voltava o valor antigo, e a unica coisa que escrevia a
+  // coluna era `/agenda/reorder` com `08:00 + indice` — o que o cliente
+  // relatou em 05/10/2026 como "a agenda se altera sozinho". Medido no banco
+  // de producao no mesmo dia: 100 ordens, 7 com hora, todas semeadas na
+  // empresa de teste; nenhuma empresa real tinha conseguido marcar hora.
+  // String vazia LIMPA (vira null): e o que o <input type="time"> manda
+  // quando o operador apaga o campo.
+  hora_agendada: z.union([
+    z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Hora deve estar no formato HH:MM.'),
+    z.literal('').transform(() => null),
+  ]).optional().nullable(),
   descricao_problema: z.string().optional().nullable(),
   observacoes: z.string().optional().nullable(),
 })

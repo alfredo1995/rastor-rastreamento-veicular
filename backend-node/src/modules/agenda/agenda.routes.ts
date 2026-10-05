@@ -4,10 +4,14 @@
 //   GET  /agenda?date_from=&date_to=&installer_id=  lista OS no range
 //   GET  /agenda/week?date=YYYY-MM-DD               grid semana x instaladores
 //   POST /agenda/reorder { date, installer_id, ordered_so_ids: [] }
-//        atualiza hora_agendada sequencial 08:00, 09:00, 10:00...
+//        PERMUTA os horarios do dia na ordem pedida — os relogios combinados
+//        com os clientes ficam, muda quem atende em cada um. Dia sem horario
+//        nenhum recebe a sequencia 08:00, 09:00, 10:00... Ver
+//        `horarios-da-rota.ts`: ate 05/10/2026 isto REESCREVIA tudo com
+//        `08:00 + indice`, e era o "o RASTOR esta mudando os horarios".
 //   POST /agenda/optimize { date, installer_id }
-//        ordena OS do dia/instalador por endereco (alfabetico) +
-//        atribui horarios sequenciais. Sem GPS real, otimizacao
+//        ordena OS do dia/instalador por endereco (alfabetico) e redistribui
+//        os MESMOS horarios nessa ordem. Sem GPS real, otimizacao
 //        e por proximidade alfabetica de endereco/CEP.
 //   POST /agenda/confirm-d1 { date? }  cria registros em whatsapp_queue
 //        para clientes com OS agendada na data (default: amanha)
@@ -21,6 +25,7 @@ import { requireTenant } from '../../middleware/tenant.js'
 import { requireProfile } from '../../middleware/profile.js'
 import { success, errors } from '../../core/response.js'
 import { inicioDoDia, fimDoDia } from '../../core/dates.js'
+import { horariosDaRota } from './horarios-da-rota.js'
 import { enfileirarNpsSeAusente } from '../nps/nps.routes.js'
 import { concluir as concluirOrdem, exigirOrdemAberta } from '../service-orders/service-orders.service.js'
 import { exigirInstaladorDoTenant } from '../../core/vinculos.js'
@@ -317,8 +322,8 @@ agendaRouter.post('/agenda/optimize', async (req, res, next) => {
     // Pega OS do dia/instalador, ordena por endereco (alfabetico)
     // A ordenacao alfabetica agrupa por bairro/CEP de forma razoavel
     // sem precisar de geolocalizacao real.
-    const orderedSos = await prisma.$queryRaw<Array<{ id: bigint; endereco: string | null }>>`
-      SELECT id, endereco FROM service_orders
+    const orderedSos = await prisma.$queryRaw<Array<{ id: bigint; endereco: string | null; hora_agendada: string | null }>>`
+      SELECT id, endereco, hora_agendada FROM service_orders
       WHERE tenant_id = ${tenantId}
         AND installer_id = ${installerId}
         AND data_agendada BETWEEN ${dataDe} AND ${dataAte}
@@ -326,13 +331,15 @@ agendaRouter.post('/agenda/optimize', async (req, res, next) => {
       ORDER BY COALESCE(endereco, 'zzz') ASC, id ASC
     `
 
-    // Distribui horarios sequenciais a partir das 08:00, 1h por OS
-    const updates: Array<{ id: number; hora: string }> = []
+    // Os horarios do dia sao os COMBINADOS com os clientes: otimizar a rota
+    // decide quem fica em cada um, e nao reescreve o relogio. Ver
+    // `horarios-da-rota.ts` — era aqui que o sistema "mudava os horarios".
+    const horarios = horariosDaRota(orderedSos.map((s) => s.hora_agendada), orderedSos.length)
+    const updates: Array<{ id: number; hora: string | null }> = []
     for (let i = 0; i < orderedSos.length; i++) {
-      const hour = 8 + i
-      const hora = `${String(Math.min(hour, 19)).padStart(2, '0')}:00`
       const so = orderedSos[i]
       if (!so) continue
+      const hora = horarios[i] ?? null
       await prisma.service_orders.update({
         where: { id: so.id },
         data: { hora_agendada: hora, updated_at: new Date() } as Record<string, unknown>,
@@ -362,24 +369,35 @@ agendaRouter.post('/agenda/reorder', async (req, res, next) => {
     // se chama "a rota deste instalador" e confirmar que ele existe.
     await exigirInstaladorDoTenant(input.installer_id, tenantId)
     const installerId = (await instaladorPermitido(req, BigInt(Number(input.installer_id)))) as bigint
-    const updates: Array<{ id: number; hora: string }> = []
+    const updates: Array<{ id: number; hora: string | null }> = []
 
-    for (let i = 0; i < input.ordered_so_ids.length; i++) {
-      const soId = BigInt(Number(input.ordered_so_ids[i]))
-      const hour = 8 + i
-      const hora = `${String(Math.min(hour, 19)).padStart(2, '0')}:00`
-      // So as ordens DESTE instalador. A lista vem do corpo: sem o filtro,
-      // "reordenar a rota do Joao" mudava a hora de ordens de qualquer um.
-      const exists = await prisma.service_orders.findFirst({
+    // A rota, na ordem pedida, so com as ordens DESTE instalador. A lista vem
+    // do corpo: sem o filtro, "reordenar a rota do Joao" mudava a hora de
+    // ordens de qualquer um. Resolver tudo ANTES de gravar e o que permite
+    // calcular os horarios olhando a rota inteira.
+    const rota: Array<{ id: bigint; hora_agendada: string | null }> = []
+    for (const bruto of input.ordered_so_ids) {
+      const soId = BigInt(Number(bruto))
+      const existente = await prisma.service_orders.findFirst({
         where: { id: soId, tenant_id: tenantId, installer_id: installerId },
-        select: { id: true },
+        select: { id: true, hora_agendada: true },
       })
-      if (!exists) continue
+      if (!existente) continue
+      rota.push({ id: existente.id, hora_agendada: existente.hora_agendada })
+    }
+
+    // Permutacao, nao reescrita: os horarios combinados do dia ficam, e a nova
+    // ordem decide quem atende em cada um. Ver `horarios-da-rota.ts`.
+    const horarios = horariosDaRota(rota.map((s) => s.hora_agendada), rota.length)
+    for (let i = 0; i < rota.length; i++) {
+      const so = rota[i]
+      if (!so) continue
+      const hora = horarios[i] ?? null
       await prisma.service_orders.update({
-        where: { id: soId },
+        where: { id: so.id },
         data: { hora_agendada: hora, updated_at: new Date() } as Record<string, unknown>,
       })
-      updates.push({ id: Number(soId), hora })
+      updates.push({ id: Number(so.id), hora })
     }
 
     success(res, { date: input.date, installer_id: Number(input.installer_id), updates })
