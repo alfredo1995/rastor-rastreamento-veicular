@@ -167,6 +167,7 @@ export async function list(p: ListParams) {
              -- "carro" e sozinho erraria 98 veiculos. Ver utils/tipoDoVeiculo.js.
              -- (Sem crase neste comentario: ela fecharia o template literal.)
              v.tipo AS vehicle_tipo, v.tipo_veiculo AS vehicle_tipo_veiculo,
+             v.cor AS vehicle_cor,
              i.nome AS installer_nome,
              ip.nome AS ponto_nome, s.nome AS seller_nome
       FROM service_orders so

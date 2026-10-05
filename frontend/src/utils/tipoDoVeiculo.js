@@ -26,31 +26,25 @@
  *
  * Por isso `tipo_veiculo` vem primeiro, e `tipo` é o reserva de quem não o tem.
  *
- * ─── Por que emoji, e não desenho ─────────────────────────────────────
+ * ─── Este arquivo só diz QUAL é o tipo ────────────────────────────────
  *
- * Escolha do dono em 05/10, com o precedente medido dos cadeados do
- * Mapa/Posições: no tamanho em que o ícone é visto, o emoji já vem com a forma
- * inteira resolvida, e o desenho vetorial dependeria de um ou dois pixels de
- * traço para separar caminhão de van. O custo aceito é que a cor é fixa e o
- * desenho muda conforme o aparelho de quem olha.
+ * O desenho mora em `components/IconeDoVeiculo.jsx`. Foi emoji por algumas
+ * horas em 05/10 e não sobreviveu ao dia: o 🛻 não existe na fonte do Windows
+ * 10 (medido: retângulo vazio) e emoji não aceita cor, que o dono pediu em
+ * seguida. Separar "qual é o tipo" de "como ele se desenha" foi o que permitiu
+ * trocar o segundo sem mexer no primeiro.
  */
 
-/** Emoji por tipo, nas grafias que o banco realmente tem. */
-const POR_TIPO = {
-  CARRO: '🚗',
-  CAMINHAO: '🚚',
-  MOTO: '🏍️',
-  TRATOR: '🚜',
-  PICAPE: '🛻',
-  CAMINHONETE: '🛻',
-  VAN: '🚐',
-  ONIBUS: '🚌',
-  OFFROAD: '🚙',
-  BARCO: '🛥️',
-  // Rastreador de PESSOA não é veículo, e desenhar um carro nele mentiria
-  // sobre o que está sendo rastreado. São 2 em produção.
-  PESSOA: '🧍',
-}
+/**
+ * Os tipos que o sistema reconhece, nas grafias que o banco realmente tem.
+ *
+ * É esta lista que decide se `tipo_veiculo` vale ou se o reserva entra: um
+ * valor fora dela é tratado como "não declarado", e não como tipo novo.
+ */
+const CONHECIDOS = new Set([
+  'CARRO', 'CAMINHAO', 'MOTO', 'TRATOR', 'PICAPE', 'CAMINHONETE',
+  'VAN', 'ONIBUS', 'OFFROAD', 'BARCO', 'PESSOA',
+])
 
 /** Nome por extenso, para o `title` e para a leitura de quem usa leitor de tela. */
 const ROTULO = {
@@ -66,9 +60,6 @@ const ROTULO = {
   BARCO: 'Barco',
   PESSOA: 'Pessoa',
 }
-
-/** O 🚗 de quem não declarou tipo — 1 veículo em produção, e todo cadastro novo. */
-export const EMOJI_PADRAO = '🚗'
 
 /**
  * Normaliza a bagunça do cadastro: `carro`, `CARRO`, `Caminhão`, `CAMINHAO`.
@@ -92,16 +83,10 @@ function normalizar(v) {
 export function tipoDoVeiculo(veiculo) {
   if (!veiculo) return null
   const especifico = normalizar(veiculo.tipo_veiculo ?? veiculo.veiculo_tipo_veiculo)
-  if (especifico && POR_TIPO[especifico]) return especifico
+  if (especifico && CONHECIDOS.has(especifico)) return especifico
   const generico = normalizar(veiculo.tipo ?? veiculo.veiculo_tipo ?? veiculo.vehicle_tipo)
-  if (generico && POR_TIPO[generico]) return generico
+  if (generico && CONHECIDOS.has(generico)) return generico
   return null
-}
-
-/** O emoji do veículo. Nunca devolve vazio: sem tipo, carro. */
-export function emojiDoVeiculo(veiculo) {
-  const t = tipoDoVeiculo(veiculo)
-  return t ? POR_TIPO[t] : EMOJI_PADRAO
 }
 
 /** O nome do tipo por extenso, ou null quando não há tipo declarado. */
@@ -110,4 +95,4 @@ export function rotuloDoTipo(veiculo) {
   return t ? ROTULO[t] : null
 }
 
-export const TIPOS_CONHECIDOS = Object.keys(POR_TIPO)
+export const TIPOS_CONHECIDOS = [...CONHECIDOS]

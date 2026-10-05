@@ -1,5 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { emojiDoVeiculo, rotuloDoTipo } from '../utils/tipoDoVeiculo'
+import { rotuloDoTipo } from '../utils/tipoDoVeiculo'
+import IconeDoVeiculo from '../components/IconeDoVeiculo'
+import { corDoVeiculo } from '../utils/corDoVeiculo'
 import api, { carregarTodos } from '../services/api'
 import PageHeader from '../components/PageHeader'
 import useJanelaVirtual from '../hooks/useJanelaVirtual'
@@ -128,16 +130,11 @@ function corDoStatusVeiculo(status) {
   return COR_STATUS_VEICULO[status] || '#8E8E93'
 }
 
-/** Amostra da cor real do veículo pelo nome (pastilha no chip de cor). */
-const SWATCH_DE_COR = {
-  preto: '#1c1c1e', branco: '#f2f2f7', prata: '#c7c7cc', cinza: '#8e8e93', cinzento: '#8e8e93',
-  vermelho: '#ff3b30', azul: '#007aff', verde: '#34c759', amarelo: '#ffcc00', laranja: '#ff9500',
-  marrom: '#8b5a2b', bege: '#d9c8a9', dourado: '#d4af37', rosa: '#ff2d55', roxo: '#af52de', vinho: '#7b1e2b',
-}
-function swatchDeCor(nome) {
-  if (!nome) return null
-  return SWATCH_DE_COR[String(nome).trim().toLowerCase()] || null
-}
+/* A pastilha do chip de cor e o ÍCONE do veículo leem a mesma tabela, que mora
+ * em `utils/corDoVeiculo.js`. Ela ficava aqui dentro; saiu em 05/10/2026,
+ * quando o ícone passou a precisar dela — duas cópias concordam até o dia em
+ * que uma recebe uma cor nova e a outra não. */
+const swatchDeCor = (nome) => corDoVeiculo(nome)
 
 export default function Vehicles() {
   // Qual placa esta com o quadro de estado aberto (posicao, ignicao, os dois
@@ -708,8 +705,8 @@ export default function Vehicles() {
                          * era um 🚗 para carro, caminhao, moto, trator e barco
                          * igualmente, e numa lista de 413 veiculos isso e um
                          * marcador que nao marca nada. */
-                        title={rotuloDoTipo(item) || 'Tipo não informado'}
-                      >{emojiDoVeiculo(item)}</div>
+                        title={[rotuloDoTipo(item), item.cor].filter(Boolean).join(' · ') || 'Tipo não informado'}
+                      ><IconeDoVeiculo veiculo={item} tamanho={24} /></div>
                       <div style={{ minWidth: 0, flex: 1 }}>
                         <div style={{
                           fontWeight: 700, fontSize: 15, letterSpacing: 0.3, textTransform: 'uppercase',

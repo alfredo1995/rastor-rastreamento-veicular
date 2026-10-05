@@ -69,7 +69,8 @@ trackingRouter.get('/tracking/positions', broad, async (req, res, next) => {
     const [totalRows, data] = await prisma.$transaction([
       prisma.$queryRaw<Array<{ total: bigint }>>`
         SELECT COUNT(*) AS total FROM last_positions WHERE tenant_id = ${BigInt(tenantId)}`,
-      // `tipo` e `tipo_veiculo` vao para a TELA escolher o icone do cartao, e
+      // `tipo`, `tipo_veiculo` e `cor` vao para a TELA desenhar o icone do
+      // veiculo: a forma diz o tipo e a cor e a do veiculo cadastrado. O tipo
       // vao AS DUAS de proposito: medido em 05/10/2026, quando `tipo_veiculo`
       // esta preenchido o `tipo` fica sempre no default "carro" da coluna.
       // Mandar so `tipo` poria 98 veiculos com o icone errado, as 23 motos
@@ -79,7 +80,7 @@ trackingRouter.get('/tracking/positions', broad, async (req, res, next) => {
       // crase fecha o template literal do JavaScript, e foi o que quebrou a
       // compilacao na primeira tentativa.
       prisma.$queryRaw`
-        SELECT lp.*, v.placa, v.modelo AS veiculo_modelo, v.tipo, v.tipo_veiculo, c.nome AS client_nome
+        SELECT lp.*, v.placa, v.modelo AS veiculo_modelo, v.tipo, v.tipo_veiculo, v.cor, c.nome AS client_nome
         FROM last_positions lp
         LEFT JOIN vehicles v ON v.id = lp.vehicle_id AND v.tenant_id = lp.tenant_id
         LEFT JOIN clients c ON c.id = v.client_id AND c.tenant_id = v.tenant_id
@@ -110,7 +111,7 @@ trackingRouter.get('/tracking/positions/:id', broad, async (req, res, next) => {
     const tenantId = tid(req)
     const vehicleId = Number(req.params.id)
     const rows = await prisma.$queryRaw<Array<Record<string, unknown>>>`
-      SELECT lp.*, v.placa, v.modelo AS veiculo_modelo, v.tipo, v.tipo_veiculo
+      SELECT lp.*, v.placa, v.modelo AS veiculo_modelo, v.tipo, v.tipo_veiculo, v.cor
       FROM last_positions lp
       LEFT JOIN vehicles v ON v.id = lp.vehicle_id AND v.tenant_id = lp.tenant_id
       WHERE lp.vehicle_id = ${BigInt(vehicleId)} AND lp.tenant_id = ${BigInt(tenantId)}

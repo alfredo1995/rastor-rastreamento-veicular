@@ -26,7 +26,8 @@ import { Toast } from '../utils/ui'
 import { caixaDoPainel } from '../utils/formatting'
 import { useAuth } from '../contexts/AuthContext'
 import { dataBr } from '../utils/formatting'
-import { emojiDoVeiculo, rotuloDoTipo } from '../utils/tipoDoVeiculo'
+import { rotuloDoTipo } from '../utils/tipoDoVeiculo'
+import IconeDoVeiculo from '../components/IconeDoVeiculo'
 
 /**
  * Reserva usada só enquanto `GET /service-orders/tipos` não respondeu.
@@ -519,7 +520,7 @@ export default function ServiceOrders() {
                     igualam pelo mais alto. */}
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 6, minWidth: 0 }}>
                   <Chip cor="blue">🧾 {rotuloDeTipo(tipos, o.tipo_servico)}</Chip>
-                  {o.vehicle_placa && <Chip cor="gray" titulo={rotuloDoTipo(o) || undefined}>{emojiDoVeiculo(o)} {o.vehicle_placa}</Chip>}
+                  {o.vehicle_placa && <Chip cor="gray" titulo={rotuloDoTipo(o) || undefined}><IconeDoVeiculo veiculo={o} tamanho={14} /> {o.vehicle_placa}</Chip>}
                   {o.valor != null && o.valor !== '' && <Chip cor="green">💳 {dinheiro(o.valor)}</Chip>}
                 </div>
                 {/* Cliente, instalador e data em texto, uma linha cada — e
