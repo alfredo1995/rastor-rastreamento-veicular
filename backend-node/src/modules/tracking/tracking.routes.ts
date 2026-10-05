@@ -31,7 +31,7 @@ trackingRouter.get('/tracking/status', adminOnly, async (req, res, next) => {
     const svc = await TraccarClientFactory.forTenant(tid(req))
     success(res, {
       connected: svc !== null,
-      message: svc ? 'Integracao Traccar configurada.' : 'Traccar nao configurado.',
+      message: svc ? 'Integração Traccar configurada.' : 'Traccar não configurado.',
     })
   } catch (e) { next(e) }
 })

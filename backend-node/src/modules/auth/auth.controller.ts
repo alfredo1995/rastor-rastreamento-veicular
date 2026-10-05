@@ -71,7 +71,7 @@ export const login: RequestHandler = async (req, res, next) => {
     // quem esta adivinhando, e quem tem a senha e nao tem o codigo e
     // exatamente o caso que eles precisam continuar contando.
     if ('requer_segundo_fator' in result) {
-      success(res, result, 'Digite o codigo do seu aplicativo autenticador.')
+      success(res, result, 'Digite o código do seu aplicativo autenticador.')
       return
     }
 

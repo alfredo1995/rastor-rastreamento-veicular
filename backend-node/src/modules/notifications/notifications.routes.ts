@@ -92,7 +92,7 @@ notificationsRouter.post('/notifications', requireProfile('admin'), async (req, 
         updated_at: new Date(),
       },
     })
-    success(res, item, 'Notificacao criada.', 201)
+    success(res, item, 'Notificação criada.', 201)
   } catch (e) { next(e) }
 })
 
@@ -105,6 +105,6 @@ notificationsRouter.post('/notifications/:id/read', async (req, res, next) => {
     const item = await prisma.notifications.update({
       where: { id }, data: { status: 'lido', updated_at: new Date() },
     })
-    success(res, item, 'Notificacao lida.')
+    success(res, item, 'Notificação lida.')
   } catch (e) { next(e) }
 })

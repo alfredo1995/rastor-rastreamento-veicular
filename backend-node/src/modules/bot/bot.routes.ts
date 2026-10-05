@@ -296,7 +296,7 @@ botPublicRouter.post('/bot/webhook/:tenantId', async (req, res, next) => {
     // Abaixo de 10 digitos (DDD + numero) nao ha como identificar ninguem.
     const cleanNumber = number.startsWith('55') ? number.slice(2) : number
     if (cleanNumber.length < 10) {
-      success(res, null, 'Cliente nao identificado.')
+      success(res, null, 'Cliente não identificado.')
       return
     }
 
@@ -310,7 +310,7 @@ botPublicRouter.post('/bot/webhook/:tenantId', async (req, res, next) => {
     `
     const client = clients[0]
     if (!client) {
-      success(res, null, 'Cliente nao identificado.')
+      success(res, null, 'Cliente não identificado.')
       return
     }
 
@@ -420,6 +420,6 @@ botRouter.put('/bot/config', async (req, res, next) => {
     await prisma.tenant_settings.updateMany({
       where: { tenant_id: tid_bn }, data,
     })
-    success(res, null, 'Configuracao do bot atualizada.')
+    success(res, null, 'Configuração do bot atualizada.')
   } catch (e) { next(e) }
 })

@@ -106,7 +106,7 @@ referralsPublicRouter.post('/portal/indique/:code', async (req, res, next) => {
       },
     })
 
-    success(res, { referral_id: Number(ref.id), lead_id: Number(lead.id) }, 'Obrigado pela indicacao!', 201)
+    success(res, { referral_id: Number(ref.id), lead_id: Number(lead.id) }, 'Obrigado pela indicação!', 201)
   } catch (e) { next(e) }
 })
 
@@ -286,7 +286,7 @@ referralsRouter.put('/referrals/:id', async (req, res, next) => {
     if (input.observacao != null) data.observacao = input.observacao
     if (input.status === 'convertido' && !data.data_conversao) data.data_conversao = new Date()
     const updated = await prisma.referrals.update({ where: { id }, data })
-    success(res, updated, 'Indicacao atualizada.')
+    success(res, updated, 'Indicação atualizada.')
   } catch (e) { next(e) }
 })
 

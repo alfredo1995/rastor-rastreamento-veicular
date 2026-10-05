@@ -40,7 +40,7 @@ export function receberArquivo(upload: Multer, campo = 'file'): RequestHandler {
       if (!erro) return next()
       const codigo = (erro as { code?: string }).code
       const mensagem = (codigo && POR_CODIGO[codigo])
-        || (erro instanceof Error ? erro.message : 'Nao foi possivel ler o arquivo enviado.')
+        || (erro instanceof Error ? erro.message : 'Não foi possível ler o arquivo enviado.')
       next(errors.unprocessable(mensagem))
     })
   }

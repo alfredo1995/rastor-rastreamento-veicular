@@ -266,7 +266,7 @@ migrationRouter.post('/migration/read-tables', async (req, res, next) => {
 
     const baseUrl = buildBaseUrl(input.url ?? '', input.port ?? '')
     const auth = await authenticate(platform, baseUrl, input as unknown as Record<string, unknown>)
-    if (!auth.success) throw errors.unauthorized('Falha na autenticação: ' + (auth.error ?? 'credenciais invalidas'))
+    if (!auth.success) throw errors.unauthorized('Falha na autenticação: ' + (auth.error ?? 'credenciais inválidas'))
 
     const tables: Array<{ key: string; label: string; count: number; columns: string[]; preview: unknown[]; data: unknown[] }> = []
     for (const [key, info] of Object.entries(platform.tables)) {

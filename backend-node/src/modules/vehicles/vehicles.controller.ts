@@ -87,7 +87,7 @@ export const create: RequestHandler = async (req, res, next) => {
     await exigirClienteDoTenant(input.client_id, tenantId)
     await exigirUsuarioDoTenant(input.vendedor_id, tenantId)
     const v = await svc.create(input as Record<string, unknown>, tenantId)
-    success(res, v, 'Veiculo criado com sucesso.', 201)
+    success(res, v, 'Veículo criado com sucesso.', 201)
   } catch (err) { next(err) }
 }
 
@@ -98,7 +98,7 @@ export const update: RequestHandler = async (req, res, next) => {
     await exigirClienteDoTenant(input.client_id, tenantId)
     await exigirUsuarioDoTenant(input.vendedor_id, tenantId)
     const v = await svc.update(Number(req.params.id), tenantId, input as Record<string, unknown>)
-    success(res, v, 'Veiculo atualizado com sucesso.')
+    success(res, v, 'Veículo atualizado com sucesso.')
   } catch (err) { next(err) }
 }
 

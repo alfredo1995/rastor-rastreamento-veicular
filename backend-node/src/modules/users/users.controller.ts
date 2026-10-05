@@ -60,7 +60,7 @@ export const create: RequestHandler = async (req, res, next) => {
     if (!req.auth?.tenantId) throw errors.forbidden('Tenant não definido.')
     const input = createSchema.parse(req.body)
     const user = await svc.create({ ...input, tenantId: req.auth.tenantId })
-    success(res, user, 'Usuario criado com sucesso.', 201)
+    success(res, user, 'Usuário criado com sucesso.', 201)
   } catch (err) {
     next(err)
   }
@@ -72,7 +72,7 @@ export const update: RequestHandler = async (req, res, next) => {
     const id = Number(req.params.id)
     const input = updateSchema.parse(req.body ?? {})
     const user = await svc.update(id, req.auth.tenantId, input)
-    success(res, user, 'Usuario atualizado com sucesso.')
+    success(res, user, 'Usuário atualizado com sucesso.')
   } catch (err) {
     next(err)
   }
@@ -83,7 +83,7 @@ export const destroy: RequestHandler = async (req, res, next) => {
     if (!req.auth?.tenantId) throw errors.forbidden('Tenant não definido.')
     const id = Number(req.params.id)
     await svc.softDelete(id, req.auth.tenantId, req.auth.userId)
-    success(res, null, 'Usuario desativado com sucesso.')
+    success(res, null, 'Usuário desativado com sucesso.')
   } catch (err) {
     next(err)
   }

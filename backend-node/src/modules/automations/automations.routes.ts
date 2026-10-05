@@ -301,6 +301,6 @@ automationsRouter.post('/automations/notify-payment', async (req, res, next) => 
       },
     })
 
-    success(res, null, 'Notificacao de pagamento enfileirada.')
+    success(res, null, 'Notificação de pagamento enfileirada.')
   } catch (e) { next(e) }
 })

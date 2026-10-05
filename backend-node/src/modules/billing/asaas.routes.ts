@@ -137,8 +137,8 @@ asaasRouter.post('/billing/asaas/invoices/:id/charge', async (req, res, next) =>
       ...(input.billing_type ? { billingType: input.billing_type } : {}),
       ...(input.descricao ? { descricao: input.descricao } : {}),
     })
-    if (!r.success) throw errors.unprocessable(r.error ?? 'Falha ao emitir cobranca.')
-    success(res, r, 'Cobranca emitida no Asaas.')
+    if (!r.success) throw errors.unprocessable(r.error ?? 'Falha ao emitir cobrança.')
+    success(res, r, 'Cobrança emitida no Asaas.')
   } catch (e) { next(e) }
 })
 
@@ -160,7 +160,7 @@ asaasRouter.delete('/billing/asaas/invoices/:id/charge', async (req, res, next) 
     if (!asaas) throw errors.unprocessable('Asaas não configurado para este tenant.')
 
     const r = await asaas.cancelCharge(invoice.provider_id)
-    if (!r.success) throw errors.unprocessable('Asaas: ' + (r.error ?? 'falha ao cancelar cobranca.'))
+    if (!r.success) throw errors.unprocessable('Asaas: ' + (r.error ?? 'falha ao cancelar cobrança.'))
 
     // A fatura continua existindo no RASTOR — o que se cancela aqui e a
     // cobranca no gateway. Limpar o vinculo permite emitir outra.
@@ -168,7 +168,7 @@ asaasRouter.delete('/billing/asaas/invoices/:id/charge', async (req, res, next) 
       where: { id: invoice.id },
       data: { provider_id: null, link_boleto: null, qr_code: null, pdf: null, updated_at: new Date() },
     })
-    success(res, { invoice_id: Number(invoice.id) }, 'Cobranca cancelada no Asaas.')
+    success(res, { invoice_id: Number(invoice.id) }, 'Cobrança cancelada no Asaas.')
   } catch (e) { next(e) }
 })
 

@@ -37,7 +37,7 @@ export const show: RequestHandler = async (req, res, next) => {
 export const create: RequestHandler = async (req, res, next) => {
   try {
     const input = createSchema.parse(req.body)
-    success(res, await svc.create(input as Record<string, unknown>, tid(req)), 'Ponto de instalacao criado.', 201)
+    success(res, await svc.create(input as Record<string, unknown>, tid(req)), 'Ponto de instalação criado.', 201)
   } catch (e) { next(e) }
 }
 export const update: RequestHandler = async (req, res, next) => {

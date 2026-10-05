@@ -180,14 +180,14 @@ export const create: RequestHandler = async (req, res, next) => {
       if (escopo.dono === null) throw errors.forbidden('Seu usuário não esta ligado a um cadastro de instalador. Peca ao administrador.')
       ;(input as Record<string, unknown>).installer_id = Number(escopo.dono)
     }
-    success(res, await svc.create(input as Record<string, unknown>, tid(req)), 'Ordem de servico criada com sucesso.', 201)
+    success(res, await svc.create(input as Record<string, unknown>, tid(req)), 'Ordem de serviço criada com sucesso.', 201)
   } catch (e) { next(e) }
 }
 export const update: RequestHandler = async (req, res, next) => {
   try {
     const input = updateSchema.parse(req.body ?? {})
     recusarCamposDaGestao(req, input)
-    success(res, await svc.update(Number(req.params.id), tid(req), input as Record<string, unknown>), 'Ordem de servico atualizada com sucesso.')
+    success(res, await svc.update(Number(req.params.id), tid(req), input as Record<string, unknown>), 'Ordem de serviço atualizada com sucesso.')
   } catch (e) { next(e) }
 }
 /** Reabrir exige MOTIVO: e ele que a tela de Auditoria mostra depois. */
@@ -199,7 +199,7 @@ export const reabrir: RequestHandler = async (req, res, next) => {
   try {
     const input = reabrirSchema.parse(req.body ?? {})
     const ordem = await svc.reabrir(Number(req.params.id), tid(req), input.motivo, req.auth?.userId)
-    success(res, ordem, 'Ordem de servico reaberta.')
+    success(res, ordem, 'Ordem de serviço reaberta.')
   } catch (e) { next(e) }
 }
 
@@ -211,7 +211,7 @@ export const finish: RequestHandler = async (req, res, next) => {
       { ...input, perfil: req.auth?.perfil },
       (id) => enfileirarNps(tid(req), id)
     )
-    success(res, ordem, 'Ordem de servico concluida com sucesso.')
+    success(res, ordem, 'Ordem de serviço concluida com sucesso.')
   } catch (e) { next(e) }
 }
 
@@ -226,7 +226,7 @@ export const pendencias: RequestHandler = async (req, res, next) => {
 // `DELETE /service-orders/:id`. Duas funcoes com o mesmo corpo divergem na
 // primeira correcao feita so numa delas.
 export const destroy: RequestHandler = async (req, res, next) => {
-  try { await svc.cancel(Number(req.params.id), tid(req)); success(res, null, 'Ordem de servico cancelada.') } catch (e) { next(e) }
+  try { await svc.cancel(Number(req.params.id), tid(req)); success(res, null, 'Ordem de serviço cancelada.') } catch (e) { next(e) }
 }
 export const addItem: RequestHandler = async (req, res, next) => {
   try {

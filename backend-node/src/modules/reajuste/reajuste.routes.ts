@@ -159,7 +159,7 @@ reajusteRouter.post('/indices', async (req, res, next) => {
         created_at: agora, updated_at: agora,
       },
     })
-    success(res, linha, 'Mes gravado na serie.', 201)
+    success(res, linha, 'Mês gravado na serie.', 201)
   } catch (e) {
     if (ehViolacaoDeUnicidade(e)) return next(errors.conflict('Esse mês ja esta na serie.'))
     next(e)

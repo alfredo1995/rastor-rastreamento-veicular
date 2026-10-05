@@ -224,6 +224,6 @@ geofencesRouter.delete('/geofences/:id/vehicles', async (req, res, next) => {
         vehicle_id: { in: input.vehicle_ids.map((v) => BigInt(v)) },
       },
     })
-    success(res, null, 'Veiculo(s) desvinculado(s).')
+    success(res, null, 'Veículo(s) desvinculado(s).')
   } catch (e) { next(e) }
 })

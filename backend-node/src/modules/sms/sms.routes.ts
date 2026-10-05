@@ -238,7 +238,7 @@ smsRouter.get('/sms/gateway-history', async (req, res, next) => {
     const limit = Math.min(Number(req.query.limit ?? 20) || 20, 100)
     const offset = Math.max(Number(req.query.offset ?? 0) || 0, 0)
     const r = await svc.history(limit, offset)
-    if (!r.success) throw errors.unprocessable('Gateway de SMS: ' + (r.error ?? 'erro ao ler historico.'))
+    if (!r.success) throw errors.unprocessable('Gateway de SMS: ' + (r.error ?? 'erro ao ler histórico.'))
     success(res, { items: r.items, total: r.total, limit, offset })
   } catch (e) { next(e) }
 })

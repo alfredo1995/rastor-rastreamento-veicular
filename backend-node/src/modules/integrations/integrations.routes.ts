@@ -215,7 +215,7 @@ integrationsRouter.post('/integrations', async (req, res, next) => {
       await prisma.tenant_integrations.update({ where: { id: existing.id }, data: filtered as Prisma.tenant_integrationsUncheckedUpdateInput })
       TraccarClientFactory.invalidar(tenantId)
       const item = await prisma.tenant_integrations.findUnique({ where: { id: existing.id }, select: SAFE_SELECT })
-      success(res, item, 'Integracao atualizada.')
+      success(res, item, 'Integração atualizada.')
     } else {
       const created = await prisma.tenant_integrations.create({
         data: {
@@ -227,7 +227,7 @@ integrationsRouter.post('/integrations', async (req, res, next) => {
         } as Prisma.tenant_integrationsUncheckedCreateInput,
       })
       const item = await prisma.tenant_integrations.findUnique({ where: { id: created.id }, select: SAFE_SELECT })
-      success(res, item, 'Integracao criada.', 201)
+      success(res, item, 'Integração criada.', 201)
     }
   } catch (e) { next(e) }
 })
@@ -271,7 +271,7 @@ integrationsRouter.put('/integrations/:id', async (req, res, next) => {
     await prisma.tenant_integrations.update({ where: { id }, data: encrypted as Prisma.tenant_integrationsUncheckedUpdateInput })
     TraccarClientFactory.invalidar(tenantId)
     const item = await prisma.tenant_integrations.findUnique({ where: { id }, select: SAFE_SELECT })
-    success(res, item, 'Integracao atualizada.')
+    success(res, item, 'Integração atualizada.')
   } catch (e) { next(e) }
 })
 
@@ -282,7 +282,7 @@ integrationsRouter.delete('/integrations/:id', async (req, res, next) => {
     const exists = await prisma.tenant_integrations.findFirst({ where: { id, tenant_id: tenantId }, select: { id: true } })
     if (!exists) throw errors.notFound('Integração não encontrada.')
     await prisma.tenant_integrations.delete({ where: { id } })
-    success(res, null, 'Integracao removida.')
+    success(res, null, 'Integração removida.')
   } catch (e) { next(e) }
 })
 

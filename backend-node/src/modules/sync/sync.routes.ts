@@ -1042,7 +1042,7 @@ syncRouter.post('/sync/platform-user', async (req, res, next) => {
     if (!traccar) throw errors.unprocessable('Integração com a plataforma incompleta — confira a tela de Empresas.')
 
     const r = await criarUsuarioNaPlataforma(traccar, tenantId, pedido)
-    if (!r.ok) throw errors.unprocessable(r.detalhe ?? 'Nao foi possivel criar o usuario na plataforma.')
+    if (!r.ok) throw errors.unprocessable(r.detalhe ?? 'Não foi possível criar o usuário na plataforma.')
 
     success(res, {
       usuario_id: r.usuario_id, vinculados: r.vinculados, sem_vinculo: r.sem_vinculo,

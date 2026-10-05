@@ -191,7 +191,7 @@ settingsRouter.put('/settings', async (req, res, next) => {
     await prisma.tenant_settings.updateMany({ where: { tenant_id: tenantId }, data })
 
     const settings = await prisma.tenant_settings.findFirst({ where: { tenant_id: tenantId } })
-    success(res, settings, 'Configuracoes atualizadas.')
+    success(res, settings, 'Configurações atualizadas.')
   } catch (e) { next(e) }
 })
 

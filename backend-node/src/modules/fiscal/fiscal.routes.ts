@@ -278,7 +278,7 @@ fiscalRouter.post('/fiscal/notas', async (req, res, next) => {
       // precisa do `motivo` para saber se oferece "contratar" ou "trocar pacote".
       res.status(422).json({
         success: false,
-        message: r.mensagem ?? 'Nao foi possivel emitir a nota.',
+        message: r.mensagem ?? 'Não foi possível emitir a nota.',
         motivo: r.motivo ?? null,
         nota_id: r.notaId ? String(r.notaId) : null,
       })
@@ -311,8 +311,8 @@ fiscalRouter.post('/fiscal/notas/:id/autorizar', async (req, res, next) => {
   try {
     const tenantId = tid(req)
     const r = await autorizar(tenantId, BigInt(req.params.id ?? '0'))
-    if (!r.autorizada) throw errors.unprocessable(r.mensagem ?? 'Nao foi possivel autorizar.')
-    success(res, { status: r.status }, 'Emissao antecipada.')
+    if (!r.autorizada) throw errors.unprocessable(r.mensagem ?? 'Não foi possível autorizar.')
+    success(res, { status: r.status }, 'Emissão antecipada.')
   } catch (e) { next(e) }
 })
 
@@ -321,7 +321,7 @@ fiscalRouter.post('/fiscal/notas/:id/cancelar', async (req, res, next) => {
     const tenantId = tid(req)
     const { motivo } = cancelarSchema.parse(req.body)
     const r = await cancelar(tenantId, BigInt(req.params.id ?? '0'), motivo)
-    if (!r.cancelada) throw errors.unprocessable(r.mensagem ?? 'Nao foi possivel cancelar.')
+    if (!r.cancelada) throw errors.unprocessable(r.mensagem ?? 'Não foi possível cancelar.')
     success(res, { status: r.status }, 'Cancelamento solicitado.')
   } catch (e) { next(e) }
 })

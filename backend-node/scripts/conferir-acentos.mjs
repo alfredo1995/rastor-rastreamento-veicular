@@ -111,6 +111,25 @@ const FORMAS = [
   /(success\([^,()]*,\s*)(['"])([^'"\r\n]{6,300})(\2)/g,
 ]
 
+/**
+ * A linha ENTREGA texto ao cliente? Entao todo literal dela que pareca frase
+ * conta.
+ *
+ * As tres formas acima exigem a aspa logo depois do `message:`, e isso tem um
+ * ponto cego que custou um print: a linha
+ *
+ *     message: svc ? 'Integracao Traccar configurada.' : 'Traccar nao configurado.',
+ *
+ * e um TERNARIO. As duas frases passaram pela varredura inteira e foram parar
+ * no Mapa/Posicoes em producao, depois de eu ter dado a correcao por terminada.
+ * O mesmo vale para `errors.unprocessable(cond ? 'a' : 'b')`.
+ *
+ * Por isso: reconhecida a linha como entrega de texto, varre todos os literais
+ * dela. Quem segura a seguranca e `ehMensagem` — que ja recusa chave, slug,
+ * caminho e palavra solta —, e nao a forma exata da chamada.
+ */
+const ENTREGA_TEXTO = /(?:^|[^\w])(?:message\s*:|errors\.\w+\(|success\()/
+
 function corrigirLinha(l) {
   const t = l.trim()
   if (t.startsWith('//') || t.startsWith('*') || t.startsWith('/*')) return l
@@ -120,6 +139,9 @@ function corrigirLinha(l) {
   let s = cabeca
   for (const re of FORMAS) {
     s = s.replace(re, (m, pre, aspa, texto, fim) => (ehMensagem(texto) ? pre + aspa + acentuar(texto) + fim : m))
+  }
+  if (ENTREGA_TEXTO.test(cabeca)) {
+    s = s.replace(/(['"`])([^'"`\r\n]{6,300})\1/g, (m, aspa, texto) => (ehMensagem(texto) ? aspa + acentuar(texto) + aspa : m))
   }
   return s + cauda
 }
@@ -134,6 +156,11 @@ function autoteste() {
     ['NAO acusa chave de objeto', "    const dados = { observacao: '', acao: '' }", false],
     ['NAO acusa comentario', '    // o veiculo nao foi encontrado na ultima pagina', false],
     ['NAO acusa slug com _', "      message: 'erro_de_sincronizacao nao tratado',", false],
+    // O ponto cego que foi para producao: ternario depois do `message:`.
+    ['acusa os DOIS lados de um ternario',
+     "      message: svc ? 'Integracao Traccar configurada.' : 'Traccar nao configurado.',", true],
+    ['acusa ternario dentro de errors.*',
+     "    throw errors.unprocessable(x ? 'Chip nao encontrado.' : 'Veiculo nao encontrado.')", true],
   ]
   let falhou = false
   for (const [nome, linha, deve] of casos) {

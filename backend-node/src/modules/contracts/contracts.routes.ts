@@ -99,7 +99,7 @@ contractsPublicRouter.get('/contracts/verificar/:impressao', async (req, res, ne
   try {
     const pedida = String(req.params.impressao ?? '').trim().toLowerCase()
     if (!impressaoValida(pedida)) {
-      success(res, conferir(pedida, null), 'Codigo em formato invalido.')
+      success(res, conferir(pedida, null), 'Código em formato inválido.')
       return
     }
 
@@ -123,7 +123,7 @@ contractsPublicRouter.get('/contracts/verificar/:impressao', async (req, res, ne
       : null
 
     const r = conferir(pedida, linha ? { ...linha, empresa_nome: empresa?.empresa_nome ?? null } : null)
-    success(res, r, r.confere ? 'Documento confere.' : 'Nao foi possivel confirmar este codigo.')
+    success(res, r, r.confere ? 'Documento confere.' : 'Não foi possível confirmar este código.')
   } catch (e) { next(e) }
 })
 

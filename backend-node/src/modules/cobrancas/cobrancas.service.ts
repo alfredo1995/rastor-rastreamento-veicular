@@ -47,7 +47,7 @@ export async function gatewayDoTenant(tenantId: bigint): Promise<GatewayDaEmpres
 /** Igual, mas lanca 422 com a mensagem certa — para uso nas rotas. */
 async function exigirGateway(tenantId: bigint) {
   const r = await gatewayDoTenant(tenantId)
-  if (!r.gateway) throw errors.unprocessable(r.mensagem ?? 'Gateway de pagamento indisponivel.', {
+  if (!r.gateway) throw errors.unprocessable(r.mensagem ?? 'Gateway de pagamento indisponível.', {
     gateway: [r.motivo ?? 'indisponivel'],
   })
   return r.gateway
