@@ -5,7 +5,33 @@
 > `grep`, nunca inteiro. **Mantenha este arquivo CURTO (< 100 linhas):** ao fim
 > de uma sessao, atualize as secoes abaixo no lugar em vez de acrescentar diario.
 
-Atualizado em: 02/10/2026
+Atualizado em: 05/10/2026
+
+## O que mudou em 05/10 — o vigia voltou a significar alguma coisa (`4ad916d`, `72f5c7a`)
+
+Vistoria NA TELA das 33 telas da empresa 66, em producao: **0 erro de console,
+0 resposta 4xx/5xx, 0 transbordo horizontal**; `tsc`, lint do backend e lint do
+frontend sem erro; suite completa 238 arquivos / 2630 testes verdes. Dois
+defeitos sairam disso, e os dois estao no ar.
+
+- **`sincronizacao_atrasada` estava vermelho POR CONSTRUCAO.** Ele media
+  `tenants.ultima_sync`, coluna que so o `sync-cadastros` escreve — e esse job
+  esta desligado de proposito. Nada estava quebrado: as tres empresas acusadas
+  (2, 63, 65) tinham posicao de minutos atras pelo `sync-posicoes`. Agora vale
+  como sincronizacao viva qualquer das duas pontas (`ultima_sync` na janela OU
+  posicao na janela), exigindo veiculo ativo. Guarda com 9 casos, com o defeito
+  replantado para provar que ela reprova. Vigia depois do deploy: **ok, 0
+  criticos, 17 de 21 verdes** — os 4 avisos restantes sao de OPERACAO (32 OS com
+  instalador sem login, 3 faturas travadas por CPF/CNPJ, 42 rastreadores calados).
+- **Relatorios cortava a descricao dos quatro cartoes.** `.ios-btn` traz
+  `white-space: nowrap` e aquele botao tambem e LIDO: a descricao nao quebrava e
+  sumia na borda. So aparecia no DESKTOP — no celular a grade cai para uma coluna
+  e o texto cabe —, e por isso a vistoria do padrao de UI deu 63 de 63.
+
+**A licao, pela segunda vez em quatro dias:** varredura de codigo deu 100% e o
+defeito estava na tela. O que pegou os dois foi abrir a pagina e medir.
+Os scripts de medicao (Chrome sem janela por CDP, login por token assinado, sem
+senha) ficaram em `Downloads/vistoria-05-10/`.
 
 ## O que mudou em 02/10 — UM tamanho de botao no sistema inteiro (`9356704`)
 
