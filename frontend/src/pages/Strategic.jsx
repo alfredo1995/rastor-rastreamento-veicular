@@ -56,28 +56,64 @@ function KpiBox({ label, value, sublabel, color, big }) {
   )
 }
 
+/**
+ * Altura util das barras, EM PIXEL.
+ *
+ * ─── Por que pixel, e nao porcentagem ─────────────────────────────────
+ *
+ * Porque a versao em porcentagem nunca desenhou nada. Medido na tela em
+ * 05/10/2026, na empresa 66: o mes com R$ 2.264,81 de MRR — o MAIOR da serie,
+ * logo 100% da escala — saiu com 2px de altura, que e o `minHeight`. Os doze
+ * meses viravam uma linha reta, e o grafico parecia "sem dado" num painel que
+ * mostrava MRR de R$ 1.960,31 tres secoes acima.
+ *
+ * A causa: a linha das colunas era `alignItems: 'flex-end'`. Com isso a coluna
+ * NAO estica na vertical — ela e alinhada ao pe e fica do tamanho do conteudo.
+ * A area da barra, que pedia `flex: 1` esperando os 220px, ficava com os mesmos
+ * 2px da barra, e `height: 100%` de 2px e 2px. Altura em porcentagem exige pai
+ * com altura DEFINIDA, e `flex: 1` sob `flex-end` nao da uma.
+ *
+ * Pixel calculado no JavaScript nao depende de resolucao de porcentagem
+ * nenhuma: o numero que entra no `style` ja e a altura final. E o que o
+ * `Nps.jsx` resolve de outro jeito (coluna com `height: '100%'` explicito), e
+ * os dois funcionam — o que nao funciona e depender do `flex`.
+ */
+const ALTURA_DAS_BARRAS = 190
+
 function MrrBars({ series }) {
-  // Barras empilhadas com novos (verde), churn (vermelho) e MRR fim (linha azul de referencia).
-  // Escala automatica baseada no maior MRR fim das series.
-  const max = Math.max(1, ...series.map((s) => Number(s.mrr_fim ?? 0)))
+  // Escala automatica pelo maior valor que aparece no grafico. `novos` e
+  // `churn` entram na conta porque sao desenhados na MESMA regua: mes de base
+  // nova tem `novos` igual ao `mrr_fim`, e mes de cancelamento pode ter
+  // `churn` maior que o saldo que sobrou.
+  const max = Math.max(
+    1,
+    ...series.map((s) => Number(s.mrr_fim ?? 0)),
+    ...series.map((s) => Number(s.novos_mrr ?? 0)),
+    ...series.map((s) => Number(s.churn_mrr ?? 0)),
+  )
+  const px = (v) => Math.round((Math.max(0, Number(v) || 0) / max) * ALTURA_DAS_BARRAS)
   return (
     <div>
       <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}>
-      <div style={{ display: 'flex', alignItems: 'flex-end', gap: 6, height: 220, padding: '12px 0', minWidth: series.length * 30 }}>
+      <div style={{ display: 'flex', alignItems: 'flex-end', gap: 6, height: ALTURA_DAS_BARRAS + 30, padding: '12px 0', minWidth: series.length * 30 }}>
         {series.map((s) => {
-          const fimPct = (Number(s.mrr_fim) / max) * 100
-          const novosPct = (Number(s.novos_mrr) / max) * 100
-          const churnPct = (Number(s.churn_mrr) / max) * 100
+          const fim = px(s.mrr_fim)
+          // `novos` e PARTE do saldo do mes, entao e desenhado DENTRO da barra,
+          // no topo — e nao numa coluna ao lado, que somaria duas vezes a mesma
+          // receita aos olhos de quem le. Nunca passa da barra.
+          const novos = Math.min(px(s.novos_mrr), fim)
+          const churn = px(s.churn_mrr)
           return (
-            <div key={s.mes} style={{ flex: 1, minWidth: 24, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
-              <div style={{ flex: 1, width: '100%', display: 'flex', flexDirection: 'column-reverse', position: 'relative' }}>
-                <div title={`MRR fim: ${fmtBRL(s.mrr_fim)}`} style={{ background: 'rgba(0,122,255,0.18)', height: `${fimPct}%`, borderRadius: '4px 4px 0 0', minHeight: 2 }} />
-                {novosPct > 0 && (
-                  <div title={`Novos: ${fmtBRL(s.novos_mrr)}`} style={{ position: 'absolute', bottom: `${fimPct}%`, left: 0, right: 0, height: `${novosPct * 0.4}%`, background: '#34C759', minHeight: 2 }} />
+            <div key={s.mes} style={{ flex: 1, minWidth: 24, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end', gap: 4 }}>
+              <div style={{ width: '100%', position: 'relative', height: ALTURA_DAS_BARRAS, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end' }}>
+                {churn > 0 && (
+                  <div title={`Churn: ${fmtBRL(s.churn_mrr)}`} style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: churn, background: 'rgba(255,59,48,0.5)', borderRadius: '4px 4px 0 0' }} />
                 )}
-                {churnPct > 0 && (
-                  <div title={`Churn: ${fmtBRL(s.churn_mrr)}`} style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: `${churnPct * 0.4}%`, background: 'rgba(255,59,48,0.5)', minHeight: 2 }} />
-                )}
+                <div title={`MRR fim: ${fmtBRL(s.mrr_fim)}`} style={{ position: 'relative', background: 'rgba(0,122,255,0.35)', height: Math.max(fim, Number(s.mrr_fim) > 0 ? 3 : 1), borderRadius: '4px 4px 0 0' }}>
+                  {novos > 0 && (
+                    <div title={`Novos: ${fmtBRL(s.novos_mrr)}`} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: novos, background: '#34C759', borderRadius: '4px 4px 0 0' }} />
+                  )}
+                </div>
               </div>
               <div style={{ fontSize: 10, color: 'var(--color-text-secondary)', whiteSpace: 'nowrap' }}>{s.mes.slice(5)}</div>
             </div>
@@ -86,7 +122,7 @@ function MrrBars({ series }) {
       </div>
       </div>
       <div style={{ display: 'flex', gap: 14, justifyContent: 'center', flexWrap: 'wrap', fontSize: 11, color: 'var(--color-text-secondary)', marginTop: 8 }}>
-        <span><span style={{ display: 'inline-block', width: 10, height: 10, background: 'rgba(0,122,255,0.18)', marginRight: 4, borderRadius: 2 }} /> MRR fim do mes</span>
+        <span><span style={{ display: 'inline-block', width: 10, height: 10, background: 'rgba(0,122,255,0.35)', marginRight: 4, borderRadius: 2 }} /> MRR fim do mês</span>
         <span><span style={{ display: 'inline-block', width: 10, height: 10, background: '#34C759', marginRight: 4, borderRadius: 2 }} /> Novos</span>
         <span><span style={{ display: 'inline-block', width: 10, height: 10, background: 'rgba(255,59,48,0.5)', marginRight: 4, borderRadius: 2 }} /> Churn</span>
       </div>
@@ -287,10 +323,10 @@ export default function Strategic() {
           {/* O painel de cima: o retrato de hoje. */}
           <Secao icone="💙" titulo="O retrato de hoje">
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12 }}>
-              <KpiBox big label={<T term="MRR" />} value={fmtBRL(data.mrr_atual)} sublabel={`${fmtNum(data.placas_ativadas)} placas faturadas / mes`} color="#007AFF" />
+              <KpiBox big label={<T term="MRR" />} value={fmtBRL(data.mrr_atual)} sublabel={`${fmtNum(data.placas_ativadas)} placas faturadas / mês`} color="#007AFF" />
               <KpiBox big label={<T term="ARR" />} value={fmtBRL(data.arr_atual)} sublabel="Anualizado" color="#5856D6" />
               <KpiBox big label="Clientes Ativos" value={fmtNum(data.clientes_ativos)} sublabel={<>{fmtNum(data.clientes_faturaveis)} faturados · <T term="ARPU" /> {fmtBRL(data.arpu)}</>} color="#34C759" />
-              <KpiBox big label={<T term="LTV" />} value={fmtBRL(data.ltv)} sublabel={`vida media ${data.tempo_medio_meses} meses`} color="#AF52DE" />
+              <KpiBox big label={<T term="LTV" />} value={fmtBRL(data.ltv)} sublabel={`vida média ${data.tempo_medio_meses} meses`} color="#AF52DE" />
             </div>
           </Secao>
 
@@ -315,10 +351,10 @@ export default function Strategic() {
 
           <Secao icone="🎯" titulo="Quanto custa trazer, e quanto se perde">
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12 }}>
-              <KpiBox label={<><T term="CAC" /> (mes atual)</>} value={fmtBRL(data.cac_atual)} sublabel="marketing + comissoes / novos" color="#FF9500" />
-              <KpiBox label={<T term="PAYBACK">Payback</T>} value={`${data.payback_meses} meses`} sublabel="meses pra cobrir o CAC" color={data.payback_meses < 12 ? '#34C759' : '#FF3B30'} />
-              <KpiBox label={<><T term="CHURN" /> 3m</>} value={fmtPct(data.churn_resumo?.taxa_3m)} sublabel="media trimestre" color={data.churn_resumo?.taxa_3m < 2 ? '#34C759' : data.churn_resumo?.taxa_3m < 5 ? '#FF9500' : '#FF3B30'} />
-              <KpiBox label={<><T term="CHURN" /> 12m</>} value={fmtPct(data.churn_resumo?.taxa_12m)} sublabel="media anual" color={data.churn_resumo?.taxa_12m < 2 ? '#34C759' : data.churn_resumo?.taxa_12m < 5 ? '#FF9500' : '#FF3B30'} />
+              <KpiBox label={<><T term="CAC" /> (mês atual)</>} value={fmtBRL(data.cac_atual)} sublabel="marketing + comissões / novos" color="#FF9500" />
+              <KpiBox label={<T term="PAYBACK">Payback</T>} value={`${data.payback_meses} meses`} sublabel="meses para cobrir o CAC" color={data.payback_meses < 12 ? '#34C759' : '#FF3B30'} />
+              <KpiBox label={<><T term="CHURN" /> 3m</>} value={fmtPct(data.churn_resumo?.taxa_3m)} sublabel="média do trimestre" color={data.churn_resumo?.taxa_3m < 2 ? '#34C759' : data.churn_resumo?.taxa_3m < 5 ? '#FF9500' : '#FF3B30'} />
+              <KpiBox label={<><T term="CHURN" /> 12m</>} value={fmtPct(data.churn_resumo?.taxa_12m)} sublabel="média do ano" color={data.churn_resumo?.taxa_12m < 2 ? '#34C759' : data.churn_resumo?.taxa_12m < 5 ? '#FF9500' : '#FF3B30'} />
             </div>
           </Secao>
 
