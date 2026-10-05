@@ -519,6 +519,9 @@ export async function vehicles(id: number, tenantId: number) {
     select: {
       id: true, placa: true, modelo: true, marca: true, cor: true, status: true,
       ano: true, ano_fabricacao: true, ano_modelo: true, tipo_veiculo: true, nome_plataforma: true,
+      // `tipo` ALEM de `tipo_veiculo`: o segundo e nulo em 424 dos 568 veiculos,
+      // e sem o reserva o icone do cartao cairia em carro para caminhao e trator.
+      tipo: true,
     },
   })
 }

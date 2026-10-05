@@ -209,6 +209,7 @@ referralsRouter.get('/referrals', async (req, res, next) => {
       data_indicacao: Date | null; data_conversao: Date | null;
       indicador_client_id: bigint | null;
       indicador_nome: string | null; indicado_nome: string | null;
+      indicador_cpf_cnpj: string | null;
       lead_estagio: string | null;
     }>>`
       SELECT r.id, r.codigo_usado, r.status, r.recompensa_valor, r.recompensa_aplicada,
@@ -220,6 +221,12 @@ referralsRouter.get('/referrals', async (req, res, next) => {
              -- tinha como receber o proprio link de volta.
              r.indicador_client_id,
              c.nome AS indicador_nome,
+             -- O documento decide o AVATAR do cartao: 14 digitos e empresa
+             -- (predio), 11 e pessoa fisica. Medido em 05/10/2026, dos
+             -- indicadores 7 sao CNPJ e 6 sao CPF — um icone fixo erraria
+             -- quase metade deles. Ver utils/pessoaOuEmpresa.js no painel.
+             -- (Sem crase: ela fecharia o template literal do JavaScript.)
+             c.cpf_cnpj AS indicador_cpf_cnpj,
              l.nome AS indicado_nome,
              l.estagio AS lead_estagio
       FROM referrals r

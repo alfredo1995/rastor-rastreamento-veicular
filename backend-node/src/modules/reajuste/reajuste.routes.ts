@@ -70,12 +70,43 @@ reajusteRouter.get('/reajustes/preview', async (req, res, next) => {
 
 reajusteRouter.get('/reajustes', async (req, res, next) => {
   try {
+    const tenantId = BigInt(tid(req))
     const items = await prisma.reajustes.findMany({
-      where: { tenant_id: BigInt(tid(req)) },
+      where: { tenant_id: tenantId },
       orderBy: [{ vigencia: 'desc' }, { id: 'desc' }],
       take: 500,
     })
-    success(res, items)
+
+    /**
+     * A placa do veiculo entra aqui, e com ela o tipo e a cor.
+     *
+     * A tela mostrava `veiculo 441` — o ID da linha, que nao diz nada a quem
+     * opera: ninguem conhece a frota por numero de registro. Agora mostra a
+     * PLACA, com o icone na forma e na cor do veiculo.
+     *
+     * UMA consulta para todos os ids, e nao uma por linha: sao ate 500
+     * reajustes por resposta, e 500 idas ao banco para montar uma lista e o
+     * caminho mais curto para a tela demorar sem ninguem entender por que.
+     */
+    const ids = [...new Set(items.map((r) => r.vehicle_id).filter((v) => v != null))] as bigint[]
+    const veiculos = ids.length
+      ? await prisma.vehicles.findMany({
+        where: { id: { in: ids }, tenant_id: tenantId },
+        select: { id: true, placa: true, tipo: true, tipo_veiculo: true, cor: true },
+      })
+      : []
+    const porId = new Map(veiculos.map((v) => [String(v.id), v]))
+
+    success(res, items.map((r) => {
+      const v = r.vehicle_id == null ? undefined : porId.get(String(r.vehicle_id))
+      return {
+        ...r,
+        vehicle_placa: v?.placa ?? null,
+        vehicle_tipo: v?.tipo ?? null,
+        vehicle_tipo_veiculo: v?.tipo_veiculo ?? null,
+        vehicle_cor: v?.cor ?? null,
+      }
+    }))
   } catch (e) { next(e) }
 })
 

@@ -82,7 +82,14 @@ function normalizar(v) {
 /** O tipo que vale, de um veículo (ou de qualquer objeto que carregue os campos). */
 export function tipoDoVeiculo(veiculo) {
   if (!veiculo) return null
-  const especifico = normalizar(veiculo.tipo_veiculo ?? veiculo.veiculo_tipo_veiculo)
+  // Os TRES nomes com que o campo chega, porque cada endpoint apelida do seu
+  // jeito: `tipo_veiculo` (vehicles, clients), `veiculo_tipo_veiculo` e
+  // `vehicle_tipo_veiculo` (service-orders, NPS, reajustes). Faltando um, a
+  // tela cai no reserva e desenha carro para tudo — sem erro nenhum na tela,
+  // que e o jeito mais facil de isto passar despercebido.
+  const especifico = normalizar(
+    veiculo.tipo_veiculo ?? veiculo.veiculo_tipo_veiculo ?? veiculo.vehicle_tipo_veiculo
+  )
   if (especifico && CONHECIDOS.has(especifico)) return especifico
   const generico = normalizar(veiculo.tipo ?? veiculo.veiculo_tipo ?? veiculo.vehicle_tipo)
   if (generico && CONHECIDOS.has(generico)) return generico

@@ -8,6 +8,7 @@
 import { useState, useEffect } from 'react'
 import { useParams } from 'react-router-dom'
 import api from '../services/api'
+import IconeDoVeiculo from '../components/IconeDoVeiculo'
 
 /*
  * ─── A COR DO TEXTO VAI JUNTO COM O FUNDO (01/10/2026) ───────────────
@@ -172,7 +173,7 @@ export default function NpsRespond() {
                 <div style={{ display: 'flex', gap: 6, justifyContent: 'center', flexWrap: 'wrap', marginTop: 10 }}>
                   {info?.tipo_servico && <ChipN icone="🔧">{info.tipo_servico}</ChipN>}
                   {info?.numero_os && <ChipN icone="📋">{info.numero_os}</ChipN>}
-                  {info?.vehicle_placa && <ChipN icone="🚗">{info.vehicle_placa}</ChipN>}
+                  {info?.vehicle_placa && <ChipN icone={<IconeDoVeiculo veiculo={info} tamanho={14} />}>{info.vehicle_placa}</ChipN>}
                 </div>
               )}
             </div>

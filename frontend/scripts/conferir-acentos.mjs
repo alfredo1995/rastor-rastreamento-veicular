@@ -126,6 +126,19 @@ function ehProsaSolta(t) {
   if (s.length < 12) return false
   if (/[<>{}=()[\];:"'`$\\|@#]/.test(s)) return false
   if (!/^[A-Za-zÀ-ÿ]/.test(s)) return false
+  // Continuacao de CODIGO que nao tem nenhum dos simbolos acima. O caso que
+  // escapou em 05/10/2026, numa chamada quebrada em duas linhas:
+  //
+  //     veiculo.tipo_veiculo ?? veiculo.veiculo_tipo_veiculo
+  //
+  // Tres "palavras", comeca com letra, nenhum parentese — a guarda leu como
+  // frase e propos renomear a VARIAVEL para `veiculo` acentuado. Teria
+  // quebrado a tela sem erro de build. So nao entrou porque o diff e lido
+  // antes de commitar, que e o que o rodape do relatorio manda fazer.
+  //
+  // `_`, `??`, `=>` e ponto colado em letra (acesso a propriedade) nao
+  // aparecem em texto de tela, e qualquer um deles derruba a linha.
+  if (/_|\?\?|=>|\.[A-Za-z]/.test(s)) return false
   return s.split(/\s+/).length >= 3
 }
 
@@ -203,6 +216,10 @@ function autoteste() {
     ['acusa prosa solta (texto que quebrou a linha)',
      '            Entra aqui a fatura com baixa e a despesa paga no periodo.', true],
     ['NAO acusa linha de codigo sem simbolo obvio', '    const posicao = usePosicao', false],
+    // O caso que escapou: continuacao de chamada, sem parentese na linha.
+    ['NAO acusa acesso a propriedade quebrado em duas linhas',
+     '    veiculo.tipo_veiculo ?? veiculo.veiculo_tipo_veiculo ?? veiculo.vehicle_tipo_veiculo', false],
+    ['NAO acusa cadeia com ponto', '    const x = cliente.endereco.numero', false],
   ]
   let falhou = false
   for (const [nome, linha, deveAcusar] of casos) {

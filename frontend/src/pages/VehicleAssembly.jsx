@@ -5,6 +5,9 @@ import { copyToClipboard, MOTIVO_OPTIONS, caixaDoPainel, dataBr } from '../utils
 import { getStatusBadge, Toast } from '../utils/ui'
 import PageSizeSelect, { lerPorPaginaSalvo, salvarPorPagina } from '../components/PageSizeSelect'
 import PageHeader from '../components/PageHeader'
+import IconeDoVeiculo from '../components/IconeDoVeiculo'
+import IconeDoRastreador from '../components/IconeDoRastreador'
+import IconeDoChip from '../components/IconeDoChip'
 
 const up = (v) => caixaDoPainel(v)
 
@@ -396,7 +399,12 @@ export default function VehicleAssembly() {
                 </div>
 
                 <Peca
-                  icone="🚗"
+                  /* O icone do veiculo montado sai na forma do TIPO e na cor
+                   * CADASTRADA — e aqui a cor importa duas vezes: o tecnico
+                   * confere no patio se montou no veiculo certo, e a placa
+                   * sozinha nao ajuda quando o cadastro esta sem ela (87 dos
+                   * 413 da APOLLOSAT). */
+                  icone={<IconeDoVeiculo veiculo={item} tamanho={22} />}
                   fundo="rgba(0,122,255,0.12)"
                   titulo={item.placa || '-'}
                   detalhe={
@@ -408,16 +416,21 @@ export default function VehicleAssembly() {
                 />
 
                 <Peca
-                  icone="📡"
+                  /* As ondas contam a TECNOLOGIA: 2G desenha uma so, e 2G e o
+                   * aparelho que vai ter de ser trocado — as operadoras estao
+                   * desligando a rede. Sao 80 dos 591 em producao. */
+                  icone={<IconeDoRastreador aparelho={item} tamanho={22} />}
                   fundo="rgba(175,82,222,0.12)"
                   titulo={item.imei || 'Sem IMEI'}
-                  detalhe={[item.device_modelo, item.fabricante].filter(Boolean).join(' · ') || 'Rastreador'}
+                  detalhe={[item.device_modelo, item.fabricante, item.tecnologia].filter(Boolean).join(' · ') || 'Rastreador'}
                   copiavel={!!item.imei}
                   onCopy={() => copy(item.imei)}
                 />
 
                 <Peca
-                  icone="📶"
+                  /* O SIM com rede reserva ganha as duas ondas; os outros 563
+                   * ficam com o chip limpo. A operadora continua no texto. */
+                  icone={<IconeDoChip chip={item} tamanho={22} />}
                   fundo="rgba(255,45,85,0.12)"
                   titulo={item.chip_numero || item.iccid || 'Sem chip'}
                   detalhe={item.operadora || 'Sem operadora'}

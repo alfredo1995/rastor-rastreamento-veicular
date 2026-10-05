@@ -33,12 +33,19 @@ export async function list(p: ListParams) {
   `
   const total = Number(totalRows[0]?.total ?? 0)
 
+  // As TRES pecas do cartao de montagem desenham o proprio dado:
+  //   veiculo    -> `tipo`/`tipo_veiculo` dao a forma, `cor` da o preenchimento
+  //   rastreador -> `tecnologia` da o numero de ondas (2G tem UMA, e 2G importa:
+  //                 as operadoras estao desligando a rede)
+  //   chip       -> `multioperadora` marca o SIM que tem rede reserva (3 em 566)
+  // Ver `components/IconeDo*.jsx` no painel.
   const items = await prisma.$queryRaw`
     SELECT da.id, da.device_id, da.vehicle_id, da.chip_id,
            da.data_instalacao, da.data_remocao, da.status, da.ativado_em,
            v.placa, v.marca, v.modelo AS veiculo_modelo, v.cor, v.ano,
-           d.imei, d.modelo AS device_modelo, d.fabricante,
-           ch.iccid, ch.numero AS chip_numero, ch.operadora,
+           v.tipo, v.tipo_veiculo,
+           d.imei, d.modelo AS device_modelo, d.fabricante, d.tecnologia,
+           ch.iccid, ch.numero AS chip_numero, ch.operadora, ch.multioperadora,
            c.nome AS client_nome, c.id AS client_id
     FROM device_assignments da
     LEFT JOIN vehicles v ON v.id = da.vehicle_id AND v.tenant_id = da.tenant_id
@@ -57,7 +64,7 @@ export async function available(tenantId: number) {
   const tid = BigInt(tenantId)
   const [vehicles, devices, chips] = await Promise.all([
     prisma.$queryRaw`
-      SELECT v.id, v.placa, v.marca, v.modelo, v.cor, v.ano, c.nome AS client_nome
+      SELECT v.id, v.placa, v.marca, v.modelo, v.cor, v.ano, v.tipo, v.tipo_veiculo, c.nome AS client_nome
       FROM vehicles v
       LEFT JOIN clients c ON c.id = v.client_id AND c.tenant_id = v.tenant_id
       WHERE v.tenant_id = ${tid} AND v.status = 'ativo'
@@ -211,9 +218,9 @@ export async function create(input: CreateInput, tenantId: number) {
 
   // Retorna view enriquecida (mesmo shape do PHP)
   const detail = await prisma.$queryRaw<Array<Record<string, unknown>>>`
-    SELECT da.*, v.placa, v.marca, v.modelo AS veiculo_modelo,
-           d.imei, d.modelo AS device_modelo, d.fabricante,
-           ch.iccid, ch.numero AS chip_numero, ch.operadora,
+    SELECT da.*, v.placa, v.marca, v.modelo AS veiculo_modelo, v.cor, v.tipo, v.tipo_veiculo,
+           d.imei, d.modelo AS device_modelo, d.fabricante, d.tecnologia,
+           ch.iccid, ch.numero AS chip_numero, ch.operadora, ch.multioperadora,
            c.nome AS client_nome
     FROM device_assignments da
     LEFT JOIN vehicles v ON v.id = da.vehicle_id AND v.tenant_id = da.tenant_id

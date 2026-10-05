@@ -31,11 +31,13 @@ npsPublicRouter.get('/portal/nps/:token', async (req, res, next) => {
       id: bigint; tenant_id: bigint; nota: number | null; respondido_em: Date | null;
       client_nome: string | null; numero_os: string | null;
       tipo_servico: string | null; vehicle_placa: string | null;
+      vehicle_tipo: string | null; vehicle_tipo_veiculo: string | null; vehicle_cor: string | null;
       tenant_nome: string | null; tenant_logo_url: string | null;
     }>>`
       SELECT n.id, n.tenant_id, n.nota, n.respondido_em,
              c.nome AS client_nome,
              so.numero_os, so.tipo_servico, v.placa AS vehicle_placa,
+             v.tipo AS vehicle_tipo, v.tipo_veiculo AS vehicle_tipo_veiculo, v.cor AS vehicle_cor,
              t.empresa_nome AS tenant_nome, t.logo_url AS tenant_logo_url
       FROM nps_responses n
       LEFT JOIN clients c ON c.id = n.client_id AND c.tenant_id = n.tenant_id
@@ -57,6 +59,11 @@ npsPublicRouter.get('/portal/nps/:token', async (req, res, next) => {
       numero_os: row.numero_os,
       tipo_servico: row.tipo_servico,
       vehicle_placa: row.vehicle_placa,
+      // O cliente final ve o PROPRIO veiculo nesta pagina: o icone sai na forma
+      // e na cor dele, e nao num carro generico.
+      vehicle_tipo: row.vehicle_tipo,
+      vehicle_tipo_veiculo: row.vehicle_tipo_veiculo,
+      vehicle_cor: row.vehicle_cor,
       tenant_nome: row.tenant_nome,
       tenant_logo_url: row.tenant_logo_url,
     })

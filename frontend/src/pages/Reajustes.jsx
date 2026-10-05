@@ -28,6 +28,7 @@ import api from '../services/api'
 import PageHeader from '../components/PageHeader'
 import { Toast } from '../utils/ui'
 import { dataBr } from '../utils/formatting'
+import IconeDoVeiculo from '../components/IconeDoVeiculo'
 
 const CHIP_R = {
   blue:   { cor: 'var(--color-blue)',           fundo: 'rgba(0,122,255,0.10)' },
@@ -329,7 +330,12 @@ export default function Reajustes() {
                     </div>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                       <ChipR cor="blue" icone="📅">vigência {dataBr(String(r.vigencia).slice(0, 10))}</ChipR>
-                      <ChipR cor="gray" icone="🚗">veículo {r.vehicle_id}</ChipR>
+                      {/* A placa, e nao o `vehicle_id`: a tela dizia "veiculo 441", e ninguem
+                          conhece a frota por numero de registro. O id so aparece quando
+                          o veiculo nao tem placa cadastrada. */}
+                      <ChipR cor="gray" icone={<IconeDoVeiculo veiculo={r} tamanho={13} />}>
+                        {r.vehicle_placa || `veículo ${r.vehicle_id}`}
+                      </ChipR>
                       <ChipR cor="gray" icone="📊">{String(r.indice).toUpperCase()}</ChipR>
                       <ChipR cor="gray" icone="📆">{mesBr(r.janela_inicio)} – {mesBr(r.janela_fim)}</ChipR>
                     </div>

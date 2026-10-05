@@ -15,6 +15,7 @@ import PageHeader from '../components/PageHeader'
 import TableScroller from '../components/TableScroller'
 import { caixaDoPainel } from '../utils/formatting'
 import T from '../components/Term'
+import IconeDoVeiculo from '../components/IconeDoVeiculo'
 
 const ESTAGIOS = [
   { key: 'novo',         label: 'Novos',        color: '#007AFF' },
@@ -148,7 +149,12 @@ function LeadCard({ lead, onClick }) {
           <Chip cor="#34C759" fundo="rgba(52,199,89,0.14)">💳 {fmtBRL(lead.valor_estimado)}</Chip>
         )}
         {veiculo && (
-          <Chip cor="var(--color-text-secondary)" fundo="var(--color-surface-tertiary)" titulo={veiculo}>🚗 {veiculo}</Chip>
+          <Chip cor="var(--color-text-secondary)" fundo="var(--color-surface-tertiary)" titulo={veiculo}>
+            {/* Lead ainda nao e cadastro: `client_leads` guarda marca, modelo e
+                ano, e nao tipo nem cor. O desenho entra generico so para o
+                painel nao misturar emoji e icone na mesma lista. */}
+            <IconeDoVeiculo veiculo={null} tamanho={13} /> {veiculo}
+          </Chip>
         )}
         {lead.origem && (
           <Chip cor={og.cor} fundo={`${og.cor}1A`}>{og.icone} {lead.origem.replace(/_/g, ' ')}</Chip>

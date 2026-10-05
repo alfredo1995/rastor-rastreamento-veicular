@@ -16,6 +16,8 @@ import {
 } from '../utils/formatting'
 import { getStatusBadge, Toast } from '../utils/ui'
 import { buscarEnderecoPorCep, digitosDoCep, mascaraDeCep } from '../utils/cep'
+import IconeDoVeiculo from '../components/IconeDoVeiculo'
+import IconeDoCliente from '../components/IconeDoCliente'
 
 /** Altura unica do cartao de cliente, em px.
  *
@@ -903,7 +905,6 @@ export default function Clients() {
             {crud.items.slice(janela.inicio, janela.fim).map((item, i) => {
               const cor = corDoStatus(item.status)
               const nome = item.nome || item.razao_social || 'Sem nome'
-              const inicial = String(nome).trim().charAt(0).toUpperCase() || '?'
               const copiavel = (valor, rotulo) => (
                 <span
                   onClick={(e) => { e.stopPropagation(); copyToClipboard(valor, setToastMsg) }}
@@ -934,13 +935,19 @@ export default function Clients() {
                     display: 'flex', flexDirection: 'column', overflow: 'hidden',
                   }}>
                     <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, marginBottom: 10 }}>
-                      {/* Avatar com a inicial e o anel na cor do status. */}
+                      {/* Avatar com a FIGURA do cliente e o anel na cor do status.
+                        *
+                        * Era a primeira letra do nome, e a letra nao distinguia nada:
+                        * numa lista com CARLA, CAIO, CARLA RIBEIRO e COMERCIO DE
+                        * ALIMENTOS, quatro avatares seguidos eram o mesmo "C". Agora
+                        * predio para empresa (83 dos 183, pelo CNPJ) e pessoa para
+                        * pessoa fisica (80). Ver `utils/pessoaOuEmpresa.js`. */}
                       <div style={{
                         width: 40, height: 40, flexShrink: 0, borderRadius: 'var(--radius-full)',
                         display: 'flex', alignItems: 'center', justifyContent: 'center',
-                        fontWeight: 700, fontSize: 16, color: cor,
+                        color: cor,
                         background: 'var(--color-surface-tertiary)', border: `2px solid ${cor}`,
-                      }}>{inicial}</div>
+                      }}><IconeDoCliente cliente={item} tamanho={22} /></div>
                       <div style={{ minWidth: 0, flex: 1 }}>
                         <div style={{
                           fontWeight: 600, fontSize: 15, cursor: 'pointer', marginBottom: 3,
@@ -1089,7 +1096,7 @@ export default function Clients() {
                         width: 52, height: 52, flexShrink: 0, borderRadius: 'var(--radius-full)',
                         display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 20,
                         color: cor, background: 'var(--color-surface-tertiary)', border: `2px solid ${cor}`,
-                      }}>{String(c.nome || '?').trim().charAt(0).toUpperCase()}</div>
+                      }}><IconeDoCliente cliente={c} tamanho={28} /></div>
                       <div style={{ minWidth: 0 }}>
                         <div style={{ fontWeight: 600, fontSize: 17 }}>{c.nome || 'Sem nome'}</div>
                         {c.nome_fantasia && <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>{c.nome_fantasia}</div>}
@@ -1441,6 +1448,17 @@ export default function Clients() {
                     const swatch = swatchDeCor(v.cor)
                     return (
                       <div key={v.id || i} className="ios-card" style={{ padding: 12, paddingLeft: 14, display: 'flex', alignItems: 'center', gap: 12, borderLeft: `4px solid ${cor}` }}>
+                        {/* O veiculo do cliente, desenhado: a forma diz o tipo e
+                            o preenchimento e a cor do cadastro. Numa lista de
+                            frota mista — carro, caminhao, moto — e o que separa
+                            um item do outro antes de ler a placa. */}
+                        <div style={{
+                          width: 38, height: 38, flexShrink: 0, borderRadius: '50%',
+                          display: 'flex', alignItems: 'center', justifyContent: 'center',
+                          background: 'var(--color-surface-tertiary)', border: `2px solid ${cor}`,
+                        }}>
+                          <IconeDoVeiculo veiculo={v} tamanho={22} title={[v.tipo_veiculo || v.tipo, v.cor].filter(Boolean).join(' · ') || undefined} />
+                        </div>
                         <div style={{ flex: 1, minWidth: 0 }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                             <span style={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.3, cursor: 'pointer' }} title="Clique para copiar" onClick={() => copyToClipboard(v.placa || v.nome_plataforma, setToastMsg)}>{v.placa || v.nome_plataforma || 'Sem placa'}</span>

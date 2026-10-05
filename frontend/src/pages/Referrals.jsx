@@ -21,6 +21,7 @@ import PageHeader from '../components/PageHeader'
 import AcaoBtn from '../components/AcaoBtn'
 import StatusFilterCards from '../components/StatusFilterCards'
 import { copyToClipboard, removeAccents } from '../utils/formatting'
+import IconeDoCliente from '../components/IconeDoCliente'
 
 const card = { background: 'var(--color-bg-elevated, #fff)', borderRadius: 12, border: '1px solid var(--color-separator)', padding: '16px 18px' }
 const fmtNum = (v) => Number(v ?? 0).toLocaleString('pt-BR')
@@ -111,13 +112,6 @@ function Pill({ status }) {
  * virava uma barra azul larga, e dois cartoes lado a lado mostravam o mesmo
  * botao com tamanhos diferentes.
  */
-/** Iniciais do nome, para o avatar do cartao (mesmo desenho de Clientes). */
-function iniciais(nome) {
-  const partes = String(nome ?? '').trim().split(/\s+/).filter(Boolean)
-  if (!partes.length) return '?'
-  return (partes[0][0] + (partes.length > 1 ? partes[partes.length - 1][0] : '')).toUpperCase()
-}
-
 const FILTROS = [
   { key: 'todas',       label: 'Todas',        color: '#007AFF' },
   { key: 'pendente',    label: 'Pendentes',    color: '#FF9500' },
@@ -343,7 +337,16 @@ export default function Referrals() {
                     width: 38, height: 38, borderRadius: 999, flexShrink: 0,
                     display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
                     background: `${cor}1F`, color: cor, fontSize: 12.5, fontWeight: 700,
-                  }}>{iniciais(it.indicador_nome)}</span>
+                  }}>
+                    {/* Era a inicial do nome ("TL" de TRANSPORTES AURORA LTDA).
+                      * Agora a figura de quem indicou: predio para empresa, pessoa
+                      * para pessoa fisica. Medido em producao: dos indicadores, 7
+                      * sao CNPJ e 6 sao CPF — um predio fixo erraria quase metade. */}
+                    <IconeDoCliente
+                      cliente={{ nome: it.indicador_nome, cpf_cnpj: it.indicador_cpf_cnpj }}
+                      tamanho={21}
+                    />
+                  </span>
                   <span
                     style={{ fontWeight: 700, fontSize: 14.5, cursor: 'pointer', lineHeight: 1.25 }}
                     title="Clique para copiar"
