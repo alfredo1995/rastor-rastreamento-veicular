@@ -14,7 +14,7 @@ export const automationsRouter = Router()
 automationsRouter.use('/automations', requireAuth, requireTenant, requireProfile('admin'))
 
 function tid(req: { auth?: { tenantId: number | null; userId: number } }): { tenantId: number; userId: number } {
-  if (!req.auth?.tenantId) throw errors.forbidden('Tenant nao definido.')
+  if (!req.auth?.tenantId) throw errors.forbidden('Tenant não definido.')
   return { tenantId: req.auth.tenantId, userId: req.auth.userId }
 }
 
@@ -229,7 +229,7 @@ automationsRouter.post('/automations/process-whatsapp-queue', async (req, res, n
   try {
     const { tenantId } = tid(req)
     const r = await processarFilaDoTenant(tenantId)
-    if (r.sem_integracao) throw errors.unprocessable('WhatsApp nao configurado.')
+    if (r.sem_integracao) throw errors.unprocessable('WhatsApp não configurado.')
 
     const total = r.enviadas + r.adiadas + r.desistidas
     success(
@@ -283,7 +283,7 @@ automationsRouter.post('/automations/notify-payment', async (req, res, next) => 
       WHERE inv.id = ${BigInt(input.invoice_id)} AND inv.tenant_id = ${BigInt(tenantId)}
     `
     const data = rows[0]
-    if (!data || !data.telefone) throw errors.unprocessable('Fatura ou telefone nao encontrado.')
+    if (!data || !data.telefone) throw errors.unprocessable('Fatura ou telefone não encontrado.')
 
     const valor = Number(data.valor ?? 0)
     const texto =

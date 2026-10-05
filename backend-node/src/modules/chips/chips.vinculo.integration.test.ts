@@ -152,6 +152,6 @@ describe('chips — vinculo com rastreador', () => {
   it('desvincular o que nao esta vinculado explica, em vez de estourar', async () => {
     const r = await api.delete(`/api/chips/${Number(criados.chips[2])}/vinculo`)
     expect(r.status).toBe(422)
-    expect(String(r.json.message)).toMatch(/nao esta vinculado/i)
+    expect(String(r.json.message)).toMatch(/não está vinculado/i)
   })
 })

@@ -57,7 +57,7 @@ const destroyQuerySchema = z.object({
 })
 
 function tid(req: { auth?: { tenantId: number | null } }): number {
-  if (!req.auth?.tenantId) throw errors.forbidden('Tenant nao definido.')
+  if (!req.auth?.tenantId) throw errors.forbidden('Tenant não definido.')
   return req.auth.tenantId
 }
 
@@ -108,7 +108,7 @@ export const destroy: RequestHandler = async (req, res, next) => {
     // Excluir de vez (e da plataforma de rastreamento) nao tem volta: so admin.
     // O supervisor segue podendo inativar, que e o que a operacao pede.
     if (action !== 'inativar' && req.auth?.perfil !== 'admin') {
-      throw errors.forbidden('Somente o administrador exclui veiculo definitivamente.')
+      throw errors.forbidden('Somente o administrador exclui veículo definitivamente.')
     }
     const msg = await svc.destroy(Number(req.params.id), tid(req), action)
     success(res, null, msg)

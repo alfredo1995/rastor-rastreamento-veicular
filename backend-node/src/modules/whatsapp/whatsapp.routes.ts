@@ -16,7 +16,7 @@ export const whatsappRouter = Router()
 whatsappRouter.use('/whatsapp', requireAuth, requireTenant, requireProfile('admin'))
 
 function tid(req: { auth?: { tenantId: number | null } }): number {
-  if (!req.auth?.tenantId) throw errors.forbidden('Tenant nao definido.')
+  if (!req.auth?.tenantId) throw errors.forbidden('Tenant não definido.')
   return req.auth.tenantId
 }
 
@@ -29,7 +29,7 @@ whatsappRouter.get('/whatsapp/status', async (req, res, next) => {
   try {
     const svc = await getService(tid(req))
     if (!svc) {
-      success(res, { connected: false, provedor: null, message: 'WhatsApp nao configurado.' })
+      success(res, { connected: false, provedor: null, message: 'WhatsApp não configurado.' })
       return
     }
     // `connected` aqui sempre significou "ha configuracao", nunca "a sessao
@@ -42,7 +42,7 @@ whatsappRouter.get('/whatsapp/status', async (req, res, next) => {
       provedor: svc.provedor,
       status_conexao_disponivel: svc.suporta('status_conexao'),
       qrcode_disponivel: svc.suporta('qrcode'),
-      message: 'Configuracao encontrada.',
+      message: 'Configuração encontrada.',
     })
   } catch (e) { next(e) }
 })
@@ -86,7 +86,7 @@ whatsappRouter.post('/whatsapp/massa', async (req, res, next) => {
 whatsappRouter.get('/whatsapp/qrcode', async (req, res, next) => {
   try {
     const svc = await getService(tid(req))
-    if (!svc) throw errors.unprocessable('WhatsApp nao configurado para este tenant.')
+    if (!svc) throw errors.unprocessable('WhatsApp não configurado para este tenant.')
     // Provedor sem QR nao recebe uma URL chutada: a documentacao do ZapMax
     // expoe um endpoint so, e inventar `/qrcode` responderia 404 — que a tela
     // leria como "provedor fora do ar" em vez de "nao existe isso aqui".
@@ -100,7 +100,7 @@ whatsappRouter.get('/whatsapp/qrcode', async (req, res, next) => {
     // (`/api/<sessao>/start-session`). Sem restringir, `..` e `/` alcancavam
     // outros caminhos do servidor WPPConnect da empresa com o token dela.
     const session = String(req.query.instance ?? 'default')
-    if (!/^[\w-]{1,64}$/.test(session)) throw errors.unprocessable('Nome de instancia invalido.')
+    if (!/^[\w-]{1,64}$/.test(session)) throw errors.unprocessable('Nome de instancia inválido.')
     const result = await svc.getQrCode(session)
     success(res, result)
   } catch (e) { next(e) }
@@ -115,7 +115,7 @@ whatsappRouter.post('/whatsapp/send', async (req, res, next) => {
   try {
     const tenantId = tid(req)
     const svc = await getService(tenantId)
-    if (!svc) throw errors.unprocessable('WhatsApp nao configurado.')
+    if (!svc) throw errors.unprocessable('WhatsApp não configurado.')
 
     const input = sendSchema.parse(req.body)
     const result = await svc.sendText(input.numero, input.mensagem)
@@ -159,14 +159,14 @@ whatsappRouter.post('/whatsapp/send-media', async (req, res, next) => {
   try {
     const tenantId = tid(req)
     const svc = await getService(tenantId)
-    if (!svc) throw errors.unprocessable('WhatsApp nao configurado.')
+    if (!svc) throw errors.unprocessable('WhatsApp não configurado.')
 
     const input = sendMediaSchema.parse(req.body)
     const { conteudo, mimeType } = lerBase64(input.media_url)
     // Base64 invalido nao lanca no Node: `Buffer.from` descarta o que nao
     // reconhece e devolve um buffer vazio. Sem esta guarda o envio saia com
     // zero byte e o provedor responderia 200.
-    if (conteudo.length === 0) throw errors.unprocessable('Conteudo da midia vazio ou base64 invalido.')
+    if (conteudo.length === 0) throw errors.unprocessable('Conteudo da midia vazio ou base64 inválido.')
 
     const result = await svc.enviarMidia(input.numero, {
       conteudo,

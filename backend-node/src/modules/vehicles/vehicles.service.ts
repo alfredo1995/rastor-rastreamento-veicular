@@ -181,7 +181,7 @@ export async function findOrFail(id: number, tenantId: number) {
   const v = await prisma.vehicles.findFirst({
     where: { id: BigInt(id), tenant_id: BigInt(tenantId) },
   })
-  if (!v) throw errors.notFound('Veiculo nao encontrado.')
+  if (!v) throw errors.notFound('Veículo não encontrado.')
   return v
 }
 

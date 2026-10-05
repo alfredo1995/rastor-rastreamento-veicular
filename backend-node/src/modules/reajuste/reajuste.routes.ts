@@ -49,7 +49,7 @@ reajusteRouter.use('/indices', requireAuth, requireTenant, requireProfile('admin
  * O mesmo formato dos outros 47 modulos. Divergir daqui foi o defeito.
  */
 function tid(req: { auth?: { tenantId: number | null } }): number {
-  if (!req.auth?.tenantId) throw errors.forbidden('Empresa nao identificada.')
+  if (!req.auth?.tenantId) throw errors.forbidden('Empresa não identificada.')
   return req.auth.tenantId
 }
 
@@ -150,7 +150,7 @@ reajusteRouter.post('/indices', async (req, res, next) => {
       select: { id: true },
     })
     if (existente) {
-      throw errors.conflict('Esse mes ja esta na serie. A serie e compartilhada e corrigida pela importacao do IBGE; nao pode ser alterada por aqui.')
+      throw errors.conflict('Esse mês ja esta na serie. A serie e compartilhada e corrigida pela importação do IBGE; não pode ser alterada por aqui.')
     }
     const linha = await prisma.indices_economicos.create({
       data: {
@@ -161,7 +161,7 @@ reajusteRouter.post('/indices', async (req, res, next) => {
     })
     success(res, linha, 'Mes gravado na serie.', 201)
   } catch (e) {
-    if (ehViolacaoDeUnicidade(e)) return next(errors.conflict('Esse mes ja esta na serie.'))
+    if (ehViolacaoDeUnicidade(e)) return next(errors.conflict('Esse mês ja esta na serie.'))
     next(e)
   }
 })

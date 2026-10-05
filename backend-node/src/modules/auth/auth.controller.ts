@@ -298,7 +298,7 @@ export const refresh: RequestHandler = async (req, res, next) => {
   try {
     const auth = req.headers.authorization ?? ''
     const match = auth.match(/Bearer\s+(.+)/i)
-    if (!match || !match[1]) throw errors.unauthorized('Token nao fornecido.')
+    if (!match || !match[1]) throw errors.unauthorized('Token não fornecido.')
 
     const newToken = await authService.refreshToken(match[1])
     success(res, {

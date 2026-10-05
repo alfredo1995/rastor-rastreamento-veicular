@@ -172,7 +172,7 @@ export async function conferirAtivacaoInformada(p: {
   // A data vira dinheiro, e o instalador conclui em campo, no dia. Quem
   // recebe uma base antiga e a GESTAO — e e ela que responde pelo numero.
   if (p.perfil !== 'admin' && p.perfil !== 'supervisor') {
-    throw errors.forbidden('A data de ativacao e informada pela gestao, nao no atendimento em campo.')
+    throw errors.forbidden('A data de ativação e informada pela gestao, não no atendimento em campo.')
   }
 
   const informada = diaInformadoComoData(p.dia)
@@ -180,12 +180,12 @@ export async function conferirAtivacaoInformada(p: {
   if (informada.getTime() > p.hoje.getTime()) {
     // Ativar no futuro nasceria faturando um servico que ainda nao comecou, e
     // a regua de cobranca trataria a fatura como vencida antes de existir.
-    throw errors.unprocessable('A data de ativacao nao pode ser futura.')
+    throw errors.unprocessable('A data de ativação não pode ser futura.')
   }
 
   exigirTipoQueIniciaCobranca(p.ordem.tipo_servico)
   if (!p.ordem.vehicle_id) {
-    throw errors.unprocessable('Ordem sem veiculo nao tem o que ativar.')
+    throw errors.unprocessable('Ordem sem veículo não tem o que ativar.')
   }
 
   // A montagem e quem sabe QUANDO o equipamento foi para o carro. Cobrar de

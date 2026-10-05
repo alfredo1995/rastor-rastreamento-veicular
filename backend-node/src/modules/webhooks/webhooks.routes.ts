@@ -69,7 +69,7 @@ function tokenDoHeader(req: { headers: Record<string, unknown> }): string | null
 /** Resposta unica para notificacao nao autorizada, com registro. */
 function recusar(res: Response, provedor: string, ip?: string): void {
   logger.warn({ evento: 'webhook_negado', provedor, ip }, 'notificacao de pagamento recusada')
-  res.status(401).json({ success: false, message: 'Notificacao nao autorizada.' })
+  res.status(401).json({ success: false, message: 'Notificação não autorizada.' })
 }
 
 const ASAAS_STATUS_MAP: Record<string, string> = {

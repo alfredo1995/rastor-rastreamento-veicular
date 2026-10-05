@@ -47,7 +47,7 @@ export async function findOrFail(id: number, tenantId: number) {
   const p = await prisma.installation_points.findFirst({
     where: { id: BigInt(id), tenant_id: BigInt(tenantId) },
   })
-  if (!p) throw errors.notFound('Ponto de instalacao nao encontrado.')
+  if (!p) throw errors.notFound('Ponto de instalação não encontrado.')
   return p
 }
 

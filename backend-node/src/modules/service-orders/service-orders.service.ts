@@ -185,7 +185,7 @@ export async function findOrFail(id: number, tenantId: number) {
   const o = await prisma.service_orders.findFirst({
     where: { id: BigInt(id), tenant_id: BigInt(tenantId) },
   })
-  if (!o) throw errors.notFound('Ordem de servico nao encontrada.')
+  if (!o) throw errors.notFound('Ordem de serviço não encontrada.')
   return o
 }
 
@@ -686,7 +686,7 @@ export async function concluir(
     } as Prisma.service_ordersUncheckedUpdateManyInput,
   })
   if (gravou.count === 0) {
-    throw errors.unprocessable('Ordem de servico ja encerrada: nao e possivel concluir.')
+    throw errors.unprocessable('Ordem de serviço ja encerrada: não e possível concluir.')
   }
   const ordem = await findOrFail(id, tenantId)
 
@@ -826,7 +826,7 @@ export async function reabrir(id: number, tenantId: number, motivo: string, usua
     where: { id: BigInt(id), tenant_id: BigInt(tenantId), status: { in: [...STATUS_ENCERRADOS] } },
     data: { status: 'em_andamento', updated_at: new Date() },
   })
-  if (gravou.count === 0) throw errors.unprocessable('Ordem de servico ja foi reaberta.')
+  if (gravou.count === 0) throw errors.unprocessable('Ordem de serviço ja foi reaberta.')
 
   // O motivo vai para a mesma tabela que a tela de Auditoria le. `POST` nao
   // passa pelo middleware `registrarMotivoDaAcao`, que so trata PUT/DELETE.
@@ -862,7 +862,7 @@ export async function cancel(id: number, tenantId: number) {
     data: { status: 'cancelada', updated_at: new Date() },
   })
   if (gravou.count === 0) {
-    throw errors.unprocessable('Ordem de servico ja encerrada: nao e possivel cancelar.')
+    throw errors.unprocessable('Ordem de serviço ja encerrada: não e possível cancelar.')
   }
   return findOrFail(id, tenantId)
 }
@@ -1163,7 +1163,7 @@ export async function fotoDaOrdem(orderId: number, tenantId: number, photoId: nu
   const foto = await prisma.service_order_photos.findFirst({
     where: { id: BigInt(photoId), service_order_id: BigInt(orderId), tenant_id: BigInt(tenantId) },
   })
-  if (!foto) throw errors.notFound('Foto nao encontrada.')
+  if (!foto) throw errors.notFound('Foto não encontrada.')
   return foto
 }
 

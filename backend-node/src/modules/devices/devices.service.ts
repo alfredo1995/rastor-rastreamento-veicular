@@ -237,7 +237,7 @@ export async function findOrFail(id: number, tenantId: number) {
   const d = await prisma.devices.findFirst({
     where: { id: BigInt(id), tenant_id: BigInt(tenantId) },
   })
-  if (!d) throw errors.notFound('Dispositivo nao encontrado.')
+  if (!d) throw errors.notFound('Dispositivo não encontrado.')
   return d
 }
 
@@ -307,7 +307,7 @@ export async function assign(deviceId: number, tenantId: number, input: AssignIn
   const vehicle = await prisma.vehicles.findFirst({
     where: { id: BigInt(input.vehicle_id), tenant_id: BigInt(tenantId) },
   })
-  if (!vehicle) throw errors.unprocessable('Veiculo nao encontrado.')
+  if (!vehicle) throw errors.unprocessable('Veículo não encontrado.')
 
   // O veiculo ja era conferido; o chip nao era. Sem isto, o vinculo
   // apontava para o chip de outra empresa e a listagem devolvia o ICCID.

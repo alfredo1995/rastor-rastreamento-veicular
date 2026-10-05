@@ -144,7 +144,7 @@ describe('comando ao rastreador', () => {
       command: 'engineStop',
     })
     expect(r.status).toBe(422)
-    expect(r.texto).toContain('nao vinculado')
+    expect(r.texto).toContain('não vinculado')
   })
 
   /**

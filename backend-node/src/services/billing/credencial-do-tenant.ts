@@ -77,7 +77,7 @@ async function empresa(tenantId: number) {
     where: { id: BigInt(tenantId) },
     select: { integ_billing_tipo: true, integ_billing_token: true },
   })
-  if (!t) throw errors.notFound('Empresa nao encontrada.')
+  if (!t) throw errors.notFound('Empresa não encontrada.')
   return t
 }
 

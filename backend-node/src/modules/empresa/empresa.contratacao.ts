@@ -72,7 +72,7 @@ export async function contratacaoDaEmpresa(tenantId: number): Promise<Contrataca
       select: { modulo: true, valor_mensal: true },
     }),
   ])
-  if (!tenant) throw errors.notFound('Empresa nao encontrada.')
+  if (!tenant) throw errors.notFound('Empresa não encontrada.')
 
   const aPartirDe: Record<string, number | null> = {}
   for (const p of pacotes) {

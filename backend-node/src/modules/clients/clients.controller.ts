@@ -111,7 +111,7 @@ const checkDupSchema = z.object({
 const noteSchema = z.object({ nota: z.string().min(1) })
 
 function ensureTenant(req: { auth?: { tenantId: number | null; userId: number } }): { tenantId: number; userId: number } {
-  if (!req.auth?.tenantId) throw errors.forbidden('Tenant nao definido.')
+  if (!req.auth?.tenantId) throw errors.forbidden('Tenant não definido.')
   return { tenantId: req.auth.tenantId, userId: req.auth.userId }
 }
 
@@ -192,7 +192,7 @@ export const update: RequestHandler = async (req, res, next) => {
     if (input.status !== undefined && !PODE_MUDAR_STATUS.has(req.auth?.perfil ?? '')) {
       const atual = await svc.findOrFail(Number(req.params.id), tenantId)
       if (atual.status !== input.status) {
-        throw errors.forbidden('Perfil sem permissao para mudar o status do cliente.')
+        throw errors.forbidden('Perfil sem permissão para mudar o status do cliente.')
       }
     }
     const client = await svc.update(Number(req.params.id), tenantId, input as Record<string, unknown>)

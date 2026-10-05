@@ -79,12 +79,12 @@ export async function login(input: LoginInput): Promise<LoginOutput | DesafioDeS
   const user = await carregarParaLogin(input.email)
 
   // Mensagem generica para nao vazar existencia do email
-  if (!user) throw errors.unauthorized('Credenciais invalidas.')
+  if (!user) throw errors.unauthorized('Credenciais inválidas.')
 
   const ok = await bcrypt.compare(input.senha, normalizarHashBcrypt(user.senha))
-  if (!ok) throw errors.unauthorized('Credenciais invalidas.')
+  if (!ok) throw errors.unauthorized('Credenciais inválidas.')
 
-  if (user.status !== 'ativo') throw errors.forbidden('Usuario inativo. Contate o administrador.')
+  if (user.status !== 'ativo') throw errors.forbidden('Usuário inativo. Contate o administrador.')
 
   // `must_change_password` era gravado pelo importador de plataformas e nunca
   // lido por ninguem — na pratica, um campo decorativo. Como todo usuario
@@ -193,8 +193,8 @@ export async function sessaoDoUsuario(userId: number): Promise<LoginOutput> {
     include: { tenant: { select: { status: true, modo_operacao: true, empresa_nome: true, nome_fantasia: true } } },
   })
 
-  if (!user) throw errors.unauthorized('Credenciais invalidas.')
-  if (user.status !== 'ativo') throw errors.forbidden('Usuario inativo. Contate o administrador.')
+  if (!user) throw errors.unauthorized('Credenciais inválidas.')
+  if (user.status !== 'ativo') throw errors.forbidden('Usuário inativo. Contate o administrador.')
   if (user.perfil !== 'super_admin' && (!user.tenant_id || user.tenant?.status !== 'ativo')) {
     throw errors.forbidden('Conta da empresa suspensa.')
   }
@@ -255,14 +255,14 @@ async function exigirContaRenovavel(userId: number): Promise<void> {
 
 export async function refreshToken(token: string): Promise<string> {
   const newToken = await refreshJwt(token)
-  if (!newToken) throw errors.unauthorized('Nao foi possivel renovar o token.')
+  if (!newToken) throw errors.unauthorized('Não foi possível renovar o token.')
 
   // O token novo acabou de ser assinado por nos, entao `decode` nao falha — o
   // `?? 0` existe so para o tipo, e id invalido cai na recusa logo abaixo.
   const payload = await decode(newToken)
   const userId = Number(payload?.sub ?? 0)
   if (!Number.isInteger(userId) || userId <= 0) {
-    throw errors.unauthorized('Nao foi possivel renovar o token.')
+    throw errors.unauthorized('Não foi possível renovar o token.')
   }
 
   await exigirContaRenovavel(userId)
@@ -276,7 +276,7 @@ export async function refreshToken(token: string): Promise<string> {
     select: { sessoes_validas_apos: true },
   })
   if (sessaoRevogada(anterior?.iat, dono?.sessoes_validas_apos ?? null)) {
-    throw errors.unauthorized('Sessao encerrada. Entre novamente.')
+    throw errors.unauthorized('Sessão encerrada. Entre novamente.')
   }
 
   return newToken

@@ -31,7 +31,7 @@ const CANAL = z.enum(['whatsapp', 'email', 'sms', 'sistema'])
 const ACAO = z.enum(['notificar', 'bloquear', 'desbloquear', 'cancelar'])
 
 function tid(req: { auth?: { tenantId: number | null } }): number {
-  if (!req.auth?.tenantId) throw errors.forbidden('Tenant nao definido.')
+  if (!req.auth?.tenantId) throw errors.forbidden('Tenant não definido.')
   return req.auth.tenantId
 }
 
@@ -99,7 +99,7 @@ dunningRouter.put('/dunning/rules/:id', async (req, res, next) => {
     const id = BigInt(Number(req.params.id))
     const tenantId = BigInt(tid(req))
     const exists = await prisma.dunning_rules.findFirst({ where: { id, tenant_id: tenantId }, select: { id: true } })
-    if (!exists) throw errors.notFound('Regua nao encontrada.')
+    if (!exists) throw errors.notFound('Regua não encontrada.')
     const input = ruleSchema.partial().parse(req.body ?? {})
     const data: Record<string, unknown> = { updated_at: new Date() }
     if ('nome' in input) data.nome = input.nome
@@ -118,7 +118,7 @@ dunningRouter.delete('/dunning/rules/:id', async (req, res, next) => {
     const removidos = await prisma.dunning_rules.deleteMany({ where: { id, tenant_id: tenantId } })
     // 404 quando nada foi apagado: id inexistente OU de outra empresa, com a
     // mesma resposta. Antes devolvia 200 "removido" sem ter removido nada.
-    if (removidos.count === 0) throw errors.notFound('Registro nao encontrado.')
+    if (removidos.count === 0) throw errors.notFound('Registro não encontrado.')
     success(res, null, 'Regua removida.')
   } catch (e) { next(e) }
 })
@@ -182,7 +182,7 @@ dunningRouter.put('/dunning/steps/:id', async (req, res, next) => {
     const id = BigInt(Number(req.params.id))
     const tenantId = BigInt(tid(req))
     const exists = await prisma.dunning_steps.findFirst({ where: { id, tenant_id: tenantId }, select: { id: true } })
-    if (!exists) throw errors.notFound('Passo nao encontrado.')
+    if (!exists) throw errors.notFound('Passo não encontrado.')
     const input = stepSchema.partial().parse(req.body ?? {})
     const data: Record<string, unknown> = { updated_at: new Date() }
     if ('ordem' in input && input.ordem !== undefined) data.ordem = Number(input.ordem)
@@ -204,7 +204,7 @@ dunningRouter.delete('/dunning/steps/:id', async (req, res, next) => {
     const removidos = await prisma.dunning_steps.deleteMany({ where: { id, tenant_id: tenantId } })
     // 404 quando nada foi apagado: id inexistente OU de outra empresa, com a
     // mesma resposta. Antes devolvia 200 "removido" sem ter removido nada.
-    if (removidos.count === 0) throw errors.notFound('Registro nao encontrado.')
+    if (removidos.count === 0) throw errors.notFound('Registro não encontrado.')
     success(res, null, 'Passo removido.')
   } catch (e) { next(e) }
 })

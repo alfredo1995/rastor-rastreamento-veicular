@@ -50,7 +50,7 @@ export function sessaoRevogada(iat: number | undefined, revogadasAte: Date | nul
 
 function recusaDaEmpresa(user: { perfil: string; tenant_id: bigint | null; tenant: { status: string | null } | null }) {
   if (user.perfil === 'super_admin') return null
-  if (!user.tenant_id) return errors.forbidden('Usuario sem acesso a tenant.')
+  if (!user.tenant_id) return errors.forbidden('Usuário sem acesso a tenant.')
   if (user.tenant?.status !== 'ativo') return errors.forbidden('Conta da empresa suspensa.')
   return null
 }
@@ -90,14 +90,14 @@ type TokenLido =
  */
 async function lerToken(authorization: string): Promise<TokenLido> {
   const match = authorization.match(/Bearer\s+(.+)/i)
-  if (!match || !match[1]) return { ok: false, recusa: errors.unauthorized('Token nao fornecido.') }
+  if (!match || !match[1]) return { ok: false, recusa: errors.unauthorized('Token não fornecido.') }
 
   const payload = await decode(match[1])
-  if (!payload) return { ok: false, recusa: errors.unauthorized('Token invalido ou expirado.') }
+  if (!payload) return { ok: false, recusa: errors.unauthorized('Token inválido ou expirado.') }
 
   const id = Number(payload.sub)
   if (!Number.isInteger(id) || id <= 0) {
-    return { ok: false, recusa: errors.unauthorized('Token invalido: usuario nao identificado.') }
+    return { ok: false, recusa: errors.unauthorized('Token inválido: usuário não identificado.') }
   }
   return { ok: true, id, iat: payload.iat }
 }
@@ -110,13 +110,13 @@ export const requireAuth: RequestHandler = async (req, res, next) => {
     where: { id: token.id, status: 'ativo' },
     select: CAMPOS_DA_SESSAO,
   })
-  if (!user) return next(errors.unauthorized('Usuario nao encontrado ou inativo.'))
+  if (!user) return next(errors.unauthorized('Usuário não encontrado ou inativo.'))
 
   const recusa = recusaDaEmpresa(user)
   if (recusa) return next(recusa)
 
   if (sessaoRevogada(token.iat, user.sessoes_validas_apos)) {
-    return next(errors.unauthorized('Sessao encerrada. Entre novamente.'))
+    return next(errors.unauthorized('Sessão encerrada. Entre novamente.'))
   }
 
   // Prisma devolve BigInt para colunas UnsignedBigInt. Converte para number
@@ -146,7 +146,7 @@ export const requireAuth: RequestHandler = async (req, res, next) => {
   // menu: muitas rotas nao tem `requireProfile` (a lista de clientes, por
   // exemplo), e esconder o item sem recusar na API nao protege nada.
   if (recusadoPelaPermissao(req, state)) {
-    return next(errors.forbidden('Sem permissao para esta tela.'))
+    return next(errors.forbidden('Sem permissão para esta tela.'))
   }
 
   req.auth = state

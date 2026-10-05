@@ -26,7 +26,7 @@ npsPublicRouter.use('/portal/nps', limitarRotaPublica(LIMITES.pesquisaNps))
 npsPublicRouter.get('/portal/nps/:token', async (req, res, next) => {
   try {
     const token = String(req.params.token ?? '').trim()
-    if (!token || token.length < 16) throw errors.badRequest('Token invalido.')
+    if (!token || token.length < 16) throw errors.badRequest('Token inválido.')
     const r = await prisma.$queryRaw<Array<{
       id: bigint; tenant_id: bigint; nota: number | null; respondido_em: Date | null;
       client_nome: string | null; numero_os: string | null;
@@ -45,9 +45,9 @@ npsPublicRouter.get('/portal/nps/:token', async (req, res, next) => {
       WHERE n.token = ${token}
       LIMIT 1
     `
-    if (r.length === 0) throw errors.notFound('Pesquisa nao encontrada.')
+    if (r.length === 0) throw errors.notFound('Pesquisa não encontrada.')
     const row = r[0]
-    if (!row) throw errors.notFound('Pesquisa nao encontrada.')
+    if (!row) throw errors.notFound('Pesquisa não encontrada.')
     success(res, {
       id: Number(row.id),
       ja_respondida: row.nota != null,
@@ -77,7 +77,7 @@ npsPublicRouter.post('/portal/nps/:token', async (req, res, next) => {
     const token = String(req.params.token ?? '').trim()
     const input = respondSchema.parse(req.body)
     const nps = await prisma.nps_responses.findUnique({ where: { token } })
-    if (!nps) throw errors.notFound('Pesquisa nao encontrada.')
+    if (!nps) throw errors.notFound('Pesquisa não encontrada.')
     if (nps.nota != null) throw errors.unprocessable('Pesquisa ja respondida.')
     // So grava se ainda nao ha nota: duas respostas simultaneas passavam pela
     // conferencia acima e a segunda sobrescrevia a primeira.
@@ -104,7 +104,7 @@ npsRouter.use('/nps', requireAuth, requireTenant, requireProfile('admin', 'super
 npsRouter.get('/nps/stats', async (req, res, next) => {
   try {
     const tenantId = BigInt(req.auth?.tenantId ?? 0)
-    if (!tenantId) throw errors.forbidden('Tenant nao definido.')
+    if (!tenantId) throw errors.forbidden('Tenant não definido.')
 
     const meses = z.coerce.number().int().min(1).max(24).default(3).safeParse(req.query.meses)
     const m = meses.success ? meses.data : 3
@@ -163,7 +163,7 @@ npsRouter.get('/nps/stats', async (req, res, next) => {
 npsRouter.get('/nps', async (req, res, next) => {
   try {
     const tenantId = BigInt(req.auth?.tenantId ?? 0)
-    if (!tenantId) throw errors.forbidden('Tenant nao definido.')
+    if (!tenantId) throw errors.forbidden('Tenant não definido.')
     const limit = Math.min(Number(req.query.limit ?? 100) || 100, 500)
 
     const items = await prisma.$queryRaw<Array<{

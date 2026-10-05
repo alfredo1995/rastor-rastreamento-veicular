@@ -147,7 +147,7 @@ const assinaturaSchema = z.object({
 })
 
 function tid(req: { auth?: { tenantId: number | null } }): number {
-  if (!req.auth?.tenantId) throw errors.forbidden('Tenant nao definido.')
+  if (!req.auth?.tenantId) throw errors.forbidden('Tenant não definido.')
   return req.auth.tenantId
 }
 
@@ -177,7 +177,7 @@ export const create: RequestHandler = async (req, res, next) => {
     // colega e, com o escopo acima, nao a veria mais depois de salvar.
     const escopo = await escopoDoTecnico(req)
     if (escopo.restrito) {
-      if (escopo.dono === null) throw errors.forbidden('Seu usuario nao esta ligado a um cadastro de instalador. Peca ao administrador.')
+      if (escopo.dono === null) throw errors.forbidden('Seu usuário não esta ligado a um cadastro de instalador. Peca ao administrador.')
       ;(input as Record<string, unknown>).installer_id = Number(escopo.dono)
     }
     success(res, await svc.create(input as Record<string, unknown>, tid(req)), 'Ordem de servico criada com sucesso.', 201)

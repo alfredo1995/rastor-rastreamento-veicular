@@ -76,17 +76,17 @@ export function criarDesafio(userId: number, agora: Date = new Date()): string {
 /** De quem e este desafio — ou recusa. */
 export function lerDesafio(desafio: string, agora: Date = new Date()): number {
   const partes = desafio.split('.')
-  if (partes.length !== 3) throw errors.unauthorized('Desafio invalido. Entre de novo.')
+  if (partes.length !== 3) throw errors.unauthorized('Desafio inválido. Entre de novo.')
 
   const [id, exp] = partes
   const esperado = Buffer.from(assinarDesafio(Number(id), Number(exp)), 'utf8')
   const recebido = Buffer.from(desafio, 'utf8')
 
   if (esperado.length !== recebido.length || !timingSafeEqual(esperado, recebido)) {
-    throw errors.unauthorized('Desafio invalido. Entre de novo.')
+    throw errors.unauthorized('Desafio inválido. Entre de novo.')
   }
   if (Number(exp) * 1000 < agora.getTime()) {
-    throw errors.unauthorized('O tempo para digitar o codigo acabou. Entre de novo.')
+    throw errors.unauthorized('O tempo para digitar o código acabou. Entre de novo.')
   }
 
   return Number(id)
@@ -196,7 +196,7 @@ export async function iniciarAtivacao(userId: number): Promise<InicioDaAtivacao>
     where: { id: BigInt(userId) },
     select: { email: true, totp_ativado_em: true, tenant: { select: { empresa_nome: true, nome_fantasia: true } } },
   })
-  if (!user) throw errors.notFound('Usuario nao encontrado.')
+  if (!user) throw errors.notFound('Usuário não encontrado.')
 
   if (user.totp_ativado_em) {
     // Regerar por cima invalidaria o aplicativo ja configurado sem a pessoa
@@ -237,13 +237,13 @@ export async function confirmarAtivacao(userId: number, codigo: string, ip: stri
     where: { id: BigInt(userId) },
     select: { totp_segredo: true, totp_ativado_em: true },
   })
-  if (!user?.totp_segredo) throw errors.unprocessable('Comece a configuracao antes de confirmar o codigo.')
+  if (!user?.totp_segredo) throw errors.unprocessable('Comece a configuração antes de confirmar o código.')
   if (user.totp_ativado_em) throw errors.unprocessable('O segundo fator ja esta ligado nesta conta.')
 
   await exigirTentativaDisponivel(userId, ip)
 
   if (!conferir(maybeDecrypt(user.totp_segredo, env.APP_KEY), codigo)) {
-    throw errors.unprocessable('Codigo incorreto. Confira o relogio do celular e tente o codigo atual.')
+    throw errors.unprocessable('Código incorreto. Confira o relogio do celular e tente o código atual.')
   }
 
   await limparTentativas(userId, ip)
@@ -268,8 +268,8 @@ export async function desligar(userId: number, senha: string): Promise<void> {
     where: { id: BigInt(userId) },
     select: { senha: true, totp_ativado_em: true },
   })
-  if (!user) throw errors.notFound('Usuario nao encontrado.')
-  if (!user.totp_ativado_em) throw errors.unprocessable('O segundo fator nao esta ligado nesta conta.')
+  if (!user) throw errors.notFound('Usuário não encontrado.')
+  if (!user.totp_ativado_em) throw errors.unprocessable('O segundo fator não esta ligado nesta conta.')
 
   const { normalizarHashBcrypt } = await import('./auth.service.js')
   if (!(await bcrypt.compare(senha, normalizarHashBcrypt(user.senha)))) {
@@ -319,7 +319,7 @@ export async function conferirNoLogin(userId: number, codigo: string, ip: string
     select: { totp_segredo: true, totp_ativado_em: true },
   })
   if (!user?.totp_ativado_em || !user.totp_segredo) {
-    throw errors.unauthorized('Segundo fator nao configurado. Entre de novo.')
+    throw errors.unauthorized('Segundo fator não configurado. Entre de novo.')
   }
 
   if (conferir(maybeDecrypt(user.totp_segredo, env.APP_KEY), codigo)) {
@@ -335,7 +335,7 @@ export async function conferirNoLogin(userId: number, codigo: string, ip: string
     return 'resgate'
   }
 
-  throw errors.unauthorized('Codigo incorreto.')
+  throw errors.unauthorized('Código incorreto.')
 }
 
 // ─────────────────────────────────────────────────────────────────────

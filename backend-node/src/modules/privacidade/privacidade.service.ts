@@ -84,7 +84,7 @@ async function clienteOuFalha(tenantId: number, clientId: number) {
   const c = await prisma.clients.findFirst({
     where: { id: BigInt(clientId), tenant_id: BigInt(tenantId) },
   })
-  if (!c) throw errors.notFound('Cliente nao encontrado.')
+  if (!c) throw errors.notFound('Cliente não encontrado.')
   return c
 }
 

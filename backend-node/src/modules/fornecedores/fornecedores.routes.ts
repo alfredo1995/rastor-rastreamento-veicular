@@ -23,7 +23,7 @@ const createSchema = z.object({
 const updateSchema = createSchema.partial()
 
 function tid(req: { auth?: { tenantId: number | null } }): number {
-  if (!req.auth?.tenantId) throw errors.forbidden('Tenant nao definido.')
+  if (!req.auth?.tenantId) throw errors.forbidden('Tenant não definido.')
   return req.auth.tenantId
 }
 
@@ -60,7 +60,7 @@ fornecedoresRouter.get('/fornecedores/:id', async (req, res, next) => {
     const item = await prisma.fornecedores.findFirst({
       where: { id: BigInt(Number(req.params.id)), tenant_id: BigInt(tid(req)) },
     })
-    if (!item) throw errors.notFound('Fornecedor nao encontrado.')
+    if (!item) throw errors.notFound('Fornecedor não encontrado.')
     success(res, item)
   } catch (e) { next(e) }
 })
@@ -70,7 +70,7 @@ fornecedoresRouter.put('/fornecedores/:id', async (req, res, next) => {
     const tenantId = tid(req)
     const id = BigInt(Number(req.params.id))
     const exists = await prisma.fornecedores.findFirst({ where: { id, tenant_id: BigInt(tenantId) }, select: { id: true } })
-    if (!exists) throw errors.notFound('Fornecedor nao encontrado.')
+    if (!exists) throw errors.notFound('Fornecedor não encontrado.')
 
     const input = updateSchema.parse(req.body ?? {})
     const data: Record<string, unknown> = { updated_at: new Date() }
@@ -89,7 +89,7 @@ fornecedoresRouter.delete('/fornecedores/:id', async (req, res, next) => {
     })
     // 404 quando nada foi apagado: id inexistente OU de outra empresa, com a
     // mesma resposta. Antes devolvia 200 "removido" sem ter removido nada.
-    if (removidos.count === 0) throw errors.notFound('Registro nao encontrado.')
+    if (removidos.count === 0) throw errors.notFound('Registro não encontrado.')
     success(res, null, 'Fornecedor removido.')
   } catch (e) { next(e) }
 })

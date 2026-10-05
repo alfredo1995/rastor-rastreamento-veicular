@@ -28,7 +28,7 @@ const createSchema = z.object({
 })
 
 function tid(req: { auth?: { tenantId: number | null } }): number {
-  if (!req.auth?.tenantId) throw errors.forbidden('Tenant nao definido.')
+  if (!req.auth?.tenantId) throw errors.forbidden('Tenant não definido.')
   return req.auth.tenantId
 }
 
@@ -101,7 +101,7 @@ notificationsRouter.post('/notifications/:id/read', async (req, res, next) => {
     const tenantId = tid(req)
     const id = BigInt(Number(req.params.id))
     const exists = await prisma.notifications.findFirst({ where: { id, tenant_id: BigInt(tenantId) }, select: { id: true } })
-    if (!exists) throw errors.notFound('Notificacao nao encontrada.')
+    if (!exists) throw errors.notFound('Notificação não encontrada.')
     const item = await prisma.notifications.update({
       where: { id }, data: { status: 'lido', updated_at: new Date() },
     })

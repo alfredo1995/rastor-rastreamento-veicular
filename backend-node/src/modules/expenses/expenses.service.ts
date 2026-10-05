@@ -57,7 +57,7 @@ export async function list(p: ListParams) {
 
 export async function findOrFail(id: number, tenantId: number) {
   const e = await prisma.expenses.findFirst({ where: { id: BigInt(id), tenant_id: BigInt(tenantId) } })
-  if (!e) throw errors.notFound('Despesa nao encontrada.')
+  if (!e) throw errors.notFound('Despesa não encontrada.')
   return e
 }
 

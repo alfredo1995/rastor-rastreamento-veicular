@@ -201,6 +201,14 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      # Metade do texto que o cliente le sai DAQUI, e nao do painel: toda
+      # recusa de formulario e todo aviso de integracao vira faixa vermelha na
+      # tela. Em 05/10/2026 eram 316 mensagens sem acento — "Usuario nao
+      # encontrado", "Veiculo nao disponivel". A guarda so acusa `errors.*`,
+      # `message:` e `success(...)`; log de servidor fica fora de proposito.
+      - name: Acentos nas mensagens de tela
+        run: npm run conferir:acentos
+
   frontend:
     name: Frontend
     runs-on: ubuntu-latest

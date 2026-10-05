@@ -26,7 +26,7 @@ export const smsRouter = Router()
 smsRouter.use('/sms', requireAuth, requireTenant, requireProfile('admin', 'financeiro', 'suporte'))
 
 function tid(req: { auth?: { tenantId: number | null } }): bigint {
-  if (!req.auth?.tenantId) throw errors.forbidden('Tenant nao definido.')
+  if (!req.auth?.tenantId) throw errors.forbidden('Tenant não definido.')
   return BigInt(req.auth.tenantId)
 }
 
@@ -100,7 +100,7 @@ smsRouter.post('/sms/send', async (req, res, next) => {
     const tenantId = tid(req)
     const input = sendSchema.parse(req.body)
 
-    if (!numeroValido(input.numero)) throw errors.unprocessable('Numero de telefone invalido.')
+    if (!numeroValido(input.numero)) throw errors.unprocessable('Número de telefone inválido.')
 
     // client_id/invoice_id vem do painel: conferir o dono antes de gravar,
     // senao a linha de SMS vira um jeito de apontar para registro alheio.
@@ -108,13 +108,13 @@ smsRouter.post('/sms/send', async (req, res, next) => {
       const c = await prisma.clients.findFirst({
         where: { id: BigInt(input.client_id), tenant_id: tenantId }, select: { id: true },
       })
-      if (!c) throw errors.notFound('Cliente nao encontrado.')
+      if (!c) throw errors.notFound('Cliente não encontrado.')
     }
     if (input.invoice_id) {
       const f = await prisma.invoices.findFirst({
         where: { id: BigInt(input.invoice_id), tenant_id: tenantId }, select: { id: true },
       })
-      if (!f) throw errors.notFound('Fatura nao encontrada.')
+      if (!f) throw errors.notFound('Fatura não encontrada.')
     }
 
     const r = await enviarSms(tenantId, input.numero, input.mensagem, {
@@ -151,7 +151,7 @@ smsRouter.post('/sms/send-bulk', requireProfile('admin'), async (req, res, next)
     const input = bulkSchema.parse(req.body)
 
     const svc = await getSmsService(tenantId)
-    if (!svc) throw errors.unprocessable('SMS nao configurado para este tenant.')
+    if (!svc) throw errors.unprocessable('SMS não configurado para este tenant.')
 
     const texto = normalizarTexto(input.mensagem)
     if (!texto) throw errors.unprocessable('Mensagem vazia.')
@@ -159,7 +159,7 @@ smsRouter.post('/sms/send-bulk', requireProfile('admin'), async (req, res, next)
     // Numeros repetidos custariam credito duas vezes pela mesma mensagem.
     const validos = [...new Set(input.numeros.map(normalizarNumero).filter(numeroValido))]
     const invalidos = input.numeros.length - validos.length
-    if (validos.length === 0) throw errors.unprocessable('Nenhum numero valido na lista.')
+    if (validos.length === 0) throw errors.unprocessable('Nenhum número válido na lista.')
 
     const r = await svc.sendBulk(validos, texto)
     if (!r.success) throw errors.unprocessable('Falha no envio em lote: ' + (r.error ?? 'erro desconhecido'))
@@ -234,7 +234,7 @@ smsRouter.get('/sms/history', async (req, res, next) => {
 smsRouter.get('/sms/gateway-history', async (req, res, next) => {
   try {
     const svc = await getSmsService(tid(req))
-    if (!svc) throw errors.unprocessable('SMS nao configurado para este tenant.')
+    if (!svc) throw errors.unprocessable('SMS não configurado para este tenant.')
     const limit = Math.min(Number(req.query.limit ?? 20) || 20, 100)
     const offset = Math.max(Number(req.query.offset ?? 0) || 0, 0)
     const r = await svc.history(limit, offset)
@@ -249,11 +249,11 @@ smsRouter.get('/sms/:id/delivery', async (req, res, next) => {
     const tenantId = tid(req)
     const id = BigInt(Number(req.params.id))
     const linha = await prisma.sms_queue.findFirst({ where: { id, tenant_id: tenantId } })
-    if (!linha) throw errors.notFound('SMS nao encontrado.')
-    if (!linha.provider_id) throw errors.unprocessable('Este envio nao tem id do gateway para consultar.')
+    if (!linha) throw errors.notFound('SMS não encontrado.')
+    if (!linha.provider_id) throw errors.unprocessable('Este envio não tem id do gateway para consultar.')
 
     const svc = await getSmsService(tenantId)
-    if (!svc) throw errors.unprocessable('SMS nao configurado para este tenant.')
+    if (!svc) throw errors.unprocessable('SMS não configurado para este tenant.')
 
     const r = await svc.deliveryStatus(linha.provider_id)
     if (!r.success || !r.data) throw errors.unprocessable('Gateway de SMS: ' + (r.error ?? 'erro ao consultar entrega.'))

@@ -129,7 +129,7 @@ precosRouter.put('/admin/precos/pacotes/:id', async (req, res, next) => {
   try {
     const id = BigInt(Number(req.params.id))
     const existente = await prisma.catalogo_pacotes.findUnique({ where: { id } })
-    if (!existente) throw errors.notFound('Pacote nao encontrado.')
+    if (!existente) throw errors.notFound('Pacote não encontrado.')
 
     const input = pacoteSchema.partial().parse(req.body ?? {})
     await prisma.catalogo_pacotes.update({
@@ -149,7 +149,7 @@ precosRouter.get('/admin/assinaturas/:tenantId', async (req, res, next) => {
   try {
     const tenantId = Number(req.params.tenantId)
     const existe = await prisma.tenants.findUnique({ where: { id: BigInt(tenantId) }, select: { id: true } })
-    if (!existe) throw errors.notFound('Empresa nao encontrada.')
+    if (!existe) throw errors.notFound('Empresa não encontrada.')
 
     const periodo = typeof req.query.periodo === 'string' && /^\d{4}-\d{2}$/.test(req.query.periodo)
       ? req.query.periodo
@@ -168,7 +168,7 @@ precosRouter.get('/admin/assinaturas/:tenantId', async (req, res, next) => {
 async function conferirPacoteDoModulo(pacoteId: number | null, modulo: string): Promise<void> {
   if (!pacoteId) return
   const pacote = await prisma.catalogo_pacotes.findUnique({ where: { id: BigInt(pacoteId) } })
-  if (!pacote) throw errors.notFound('Pacote nao encontrado.')
+  if (!pacote) throw errors.notFound('Pacote não encontrado.')
   if (pacote.modulo !== modulo) {
     throw errors.unprocessable(
       `O pacote "${pacote.nome}" e do modulo ${pacote.modulo}, nao de ${modulo}.`
@@ -191,7 +191,7 @@ precosRouter.post('/admin/assinaturas/:tenantId', async (req, res, next) => {
     const input = contratarSchema.parse(req.body ?? {})
 
     const empresa = await prisma.tenants.findUnique({ where: { id: BigInt(tenantId) }, select: { id: true } })
-    if (!empresa) throw errors.notFound('Empresa nao encontrada.')
+    if (!empresa) throw errors.notFound('Empresa não encontrada.')
 
     await conferirPacoteDoModulo(input.pacote_id ?? null, input.modulo)
 
@@ -259,7 +259,7 @@ precosRouter.put('/admin/assinaturas/item/:id', async (req, res, next) => {
   try {
     const id = BigInt(Number(req.params.id))
     const assinatura = await prisma.tenant_assinaturas.findUnique({ where: { id } })
-    if (!assinatura) throw errors.notFound('Assinatura nao encontrada.')
+    if (!assinatura) throw errors.notFound('Assinatura não encontrada.')
 
     const input = editarSchema.parse(req.body ?? {})
 

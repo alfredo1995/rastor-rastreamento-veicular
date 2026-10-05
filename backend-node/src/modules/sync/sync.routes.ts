@@ -26,13 +26,13 @@ export const syncRouter = Router()
 syncRouter.use('/sync', requireAuth, requireTenant, requireProfile('admin'))
 
 function tid(req: { auth?: { tenantId: number | null } }): number {
-  if (!req.auth?.tenantId) throw errors.forbidden('Tenant nao definido.')
+  if (!req.auth?.tenantId) throw errors.forbidden('Tenant não definido.')
   return req.auth.tenantId
 }
 
 async function getTenantConfig(tenantId: number) {
   const t = await prisma.tenants.findUnique({ where: { id: BigInt(tenantId) } })
-  if (!t) throw errors.notFound('Tenant nao encontrado.')
+  if (!t) throw errors.notFound('Tenant não encontrado.')
   return t
 }
 
@@ -613,7 +613,7 @@ syncRouter.post('/sync/clients', async (req, res, next) => {
 
     const traccar = await TraccarClientFactory.forTenant(tenantId)
     if (!traccar) {
-      throw errors.unprocessable('Cliente Traccar nao configurado para este tenant.')
+      throw errors.unprocessable('Cliente Traccar não configurado para este tenant.')
     }
 
     const resposta = await traccar.getGroups()
@@ -752,7 +752,7 @@ syncRouter.post('/sync/geofences', async (req, res, next) => {
       throw errors.unprocessable('Empresa configurada em modo manual.')
     }
     const traccar = await TraccarClientFactory.forTenant(tenantId)
-    if (!traccar) throw errors.unprocessable('Cliente Traccar nao configurado para este tenant.')
+    if (!traccar) throw errors.unprocessable('Cliente Traccar não configurado para este tenant.')
 
     const resposta = await traccar.getGeofences()
     if (!resposta.success || !Array.isArray(resposta.data)) {
@@ -774,7 +774,7 @@ syncRouter.get('/sync/status', async (req, res, next) => {
     if (tenant.modo_operacao !== 'api') {
       success(res, {
         modo: 'manual',
-        message: 'Esta empresa opera em modo manual. Sincronizacao desabilitada.',
+        message: 'Esta empresa opera em modo manual. Sincronização desabilitada.',
         connected: false,
       })
       return
@@ -853,7 +853,7 @@ syncRouter.post('/sync/device', async (req, res, next) => {
 
     const traccar = await TraccarClientFactory.forTenant(tenantId)
     if (!traccar) {
-      throw errors.unprocessable('Cliente Traccar nao configurado para este tenant.')
+      throw errors.unprocessable('Cliente Traccar não configurado para este tenant.')
     }
 
     const resposta = await traccar.getAllDevices()
@@ -906,7 +906,7 @@ syncRouter.post('/sync/execute', async (req, res, next) => {
 
     const traccar = await TraccarClientFactory.forTenant(tenantId)
     if (!traccar) {
-      throw errors.unprocessable('Cliente Traccar nao configurado para este tenant.')
+      throw errors.unprocessable('Cliente Traccar não configurado para este tenant.')
     }
 
     // Cadastros: a MESMA funcao que o job diario usa
@@ -1035,11 +1035,11 @@ syncRouter.post('/sync/platform-user', async (req, res, next) => {
         where: { id: BigInt(pedido.client_id), tenant_id: BigInt(tenantId) },
         select: { id: true },
       })
-      if (!dono) throw errors.unprocessable('Cliente nao encontrado nesta empresa.')
+      if (!dono) throw errors.unprocessable('Cliente não encontrado nesta empresa.')
     }
 
     const traccar = await TraccarClientFactory.forTenant(tenantId)
-    if (!traccar) throw errors.unprocessable('Integracao com a plataforma incompleta — confira a tela de Empresas.')
+    if (!traccar) throw errors.unprocessable('Integração com a plataforma incompleta — confira a tela de Empresas.')
 
     const r = await criarUsuarioNaPlataforma(traccar, tenantId, pedido)
     if (!r.ok) throw errors.unprocessable(r.detalhe ?? 'Nao foi possivel criar o usuario na plataforma.')

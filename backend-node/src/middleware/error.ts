@@ -148,7 +148,7 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
 
     res.status(422).json({
       success: false,
-      message: 'Dados invalidos.',
+      message: 'Dados inválidos.',
       errors: campos,
     })
     return
@@ -221,7 +221,7 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
   // inexistente e ao id de outra empresa.
   if (ehIdIlegivel(err)) {
     logger.warn({ evento: 'id_ilegivel', rota: req.method + ' ' + req.originalUrl.split('?')[0] }, 'id ilegivel na requisicao')
-    res.status(404).json({ success: false, message: 'Registro nao encontrado.' })
+    res.status(404).json({ success: false, message: 'Registro não encontrado.' })
     return
   }
 
@@ -239,6 +239,6 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
 
 export function notFoundHandler(): import('express').RequestHandler {
   return (_req, res) => {
-    res.status(404).json({ success: false, message: 'Rota nao encontrada.' })
+    res.status(404).json({ success: false, message: 'Rota não encontrada.' })
   }
 }

@@ -71,7 +71,7 @@ healthRouter.get('/health/vigia', async (req, res) => {
   // caracteres do segredo estao certos — o mesmo `constantTimeEquals` ja
   // existe no projeto e nao custa nada aqui.
   if (!segredo || !enviado || !constantTimeEquals(enviado, segredo)) {
-    res.status(404).json({ success: false, message: 'Nao encontrado' })
+    res.status(404).json({ success: false, message: 'Não encontrado' })
     return
   }
 
@@ -118,7 +118,7 @@ healthRouter.get('/health/vigia', async (req, res) => {
     diag = await vigiar()
   } catch (err) {
     logger.error({ err }, 'vigia: diagnostico falhou por inteiro')
-    res.status(503).json({ success: false, message: 'diagnostico indisponivel' })
+    res.status(503).json({ success: false, message: 'diagnostico indisponível' })
     return
   }
 

@@ -233,7 +233,7 @@ export async function findOrFail(id: number, tenantId: number) {
   const c = await prisma.clients.findFirst({
     where: { id: BigInt(id), tenant_id: BigInt(tenantId) },
   })
-  if (!c) throw errors.notFound('Cliente nao encontrado.')
+  if (!c) throw errors.notFound('Cliente não encontrado.')
   return c
 }
 

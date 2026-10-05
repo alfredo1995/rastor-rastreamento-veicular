@@ -100,7 +100,7 @@ export function gravarArquivo(
    */
   const ext = formatoRealDaImagem(file.buffer)
   if (!ext) {
-    throw errors.unprocessable('O arquivo enviado nao e uma imagem PNG, JPG ou WebP.')
+    throw errors.unprocessable('O arquivo enviado não e uma imagem PNG, JPG ou WebP.')
   }
   const nome = `${tenantId}-${orderId}-${tipo}-${crypto.randomBytes(6).toString('hex')}${ext}`
   fs.writeFileSync(path.join(ORDENS_DIR, nome), file.buffer)
@@ -121,10 +121,10 @@ export function nomeDeArquivoSeguro(url: string | null | undefined): string | nu
  */
 export function caminhoDoAnexo(url: string | null | undefined): string {
   const nome = nomeDeArquivoSeguro(url)
-  if (!nome) throw errors.notFound('Anexo nao encontrado.')
+  if (!nome) throw errors.notFound('Anexo não encontrado.')
   const caminho = path.join(ORDENS_DIR, nome)
   if (!caminho.startsWith(ORDENS_DIR) || !fs.existsSync(caminho)) {
-    throw errors.notFound('Anexo nao encontrado.')
+    throw errors.notFound('Anexo não encontrado.')
   }
   return caminho
 }
@@ -152,7 +152,7 @@ export function apagarArquivo(url: string | null | undefined): void {
  */
 export function decodificarDataUrl(valor: string): ArquivoRecebido {
   const m = /^data:(image\/(?:png|jpeg|jpg|webp));base64,([A-Za-z0-9+/=\s]+)$/.exec(valor.trim())
-  if (!m) throw errors.unprocessable('Assinatura invalida. Envie um PNG do canvas.')
+  if (!m) throw errors.unprocessable('Assinatura inválida. Envie um PNG do canvas.')
   const mimetype = m[1] as string
   const buffer = Buffer.from((m[2] as string).replace(/\s/g, ''), 'base64')
   // Um canvas em branco tambem gera PNG valido, e pequeno. O piso pega o caso

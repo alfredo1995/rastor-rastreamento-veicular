@@ -159,8 +159,8 @@ export async function desvincular(tenantId: number, chipId: number) {
     where: { id: BigInt(chipId), tenant_id: tid },
     select: { id: true, device_id: true, iccid: true },
   })
-  if (!chip) throw errors.notFound('Chip nao encontrado.')
-  if (chip.device_id === null) throw errors.unprocessable('Este chip nao esta vinculado a nenhum rastreador.')
+  if (!chip) throw errors.notFound('Chip não encontrado.')
+  if (chip.device_id === null) throw errors.unprocessable('Este chip não está vinculado a nenhum rastreador.')
 
   const agora = new Date()
   await prisma.$transaction(async (tx) => {

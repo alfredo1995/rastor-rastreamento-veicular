@@ -69,7 +69,7 @@ function comAcesso<T extends { user_id: bigint | null }>(i: T): T & { acesso_app
 
 export async function findOrFail(id: number, tenantId: number) {
   const i = await prisma.installers.findFirst({ where: { id: BigInt(id), tenant_id: BigInt(tenantId) } })
-  if (!i) throw errors.notFound('Instalador nao encontrado.')
+  if (!i) throw errors.notFound('Instalador não encontrado.')
   return i
 }
 

@@ -23,7 +23,7 @@ const rankingSchema = z.object({ mes: z.string().regex(/^\d{4}-\d{2}$/).optional
 const commissionsQuerySchema = z.object({ status: z.string().optional() })
 
 function tid(req: { auth?: { tenantId: number | null } }): number {
-  if (!req.auth?.tenantId) throw errors.forbidden('Tenant nao definido.')
+  if (!req.auth?.tenantId) throw errors.forbidden('Tenant não definido.')
   return req.auth.tenantId
 }
 

@@ -62,7 +62,7 @@ export async function list(p: ListParams) {
 
 export async function findOrFail(id: number, tenantId: number) {
   const s = await prisma.sellers.findFirst({ where: { id: BigInt(id), tenant_id: BigInt(tenantId) } })
-  if (!s) throw errors.notFound('Vendedor nao encontrado.')
+  if (!s) throw errors.notFound('Vendedor não encontrado.')
   return s
 }
 
@@ -73,7 +73,7 @@ export async function findOrFail(id: number, tenantId: number) {
 export async function exigirProprioSeVendedor(id: number, tenantId: number, userId: number | null): Promise<void> {
   if (userId === null) return
   const s = await findOrFail(id, tenantId)
-  if (s.user_id === null || s.user_id !== BigInt(userId)) throw errors.notFound('Vendedor nao encontrado.')
+  if (s.user_id === null || s.user_id !== BigInt(userId)) throw errors.notFound('Vendedor não encontrado.')
 }
 
 export async function show(id: number, tenantId: number) {

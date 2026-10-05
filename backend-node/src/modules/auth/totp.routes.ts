@@ -31,7 +31,7 @@ export const totpRouter = Router()
  * ALGUEM, e operar sobre "usuario nenhum" nao e um caso a tratar mais adiante.
  */
 function usuarioDaSessao(req: { auth?: { userId: number } }): number {
-  if (!req.auth?.userId) throw errors.unauthorized('Sessao nao identificada.')
+  if (!req.auth?.userId) throw errors.unauthorized('Sessão não identificada.')
   return req.auth.userId
 }
 

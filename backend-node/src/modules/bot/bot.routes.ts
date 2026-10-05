@@ -271,7 +271,7 @@ botPublicRouter.post('/bot/webhook/:tenantId', async (req, res, next) => {
       req as unknown as { params: Record<string, unknown>; headers: Record<string, unknown>; query: Record<string, unknown>; ip?: string }
     )
     if (tenantId === null) {
-      res.status(401).json({ success: false, message: 'Notificacao nao autorizada.' })
+      res.status(401).json({ success: false, message: 'Notificação não autorizada.' })
       return
     }
 
@@ -351,7 +351,7 @@ export const botRouter = Router()
 botRouter.use('/bot', requireAuth, requireTenant, requireProfile('admin'))
 
 function tid(req: { auth?: { tenantId: number | null } }): number {
-  if (!req.auth?.tenantId) throw errors.forbidden('Tenant nao definido.')
+  if (!req.auth?.tenantId) throw errors.forbidden('Tenant não definido.')
   return req.auth.tenantId
 }
 

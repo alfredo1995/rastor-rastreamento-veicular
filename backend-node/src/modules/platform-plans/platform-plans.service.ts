@@ -42,7 +42,7 @@ export async function list(p: ListParams) {
 
 export async function findOrFail(id: number) {
   const plan = await prisma.platform_plans.findUnique({ where: { id: BigInt(id) } })
-  if (!plan) throw errors.notFound('Plano nao encontrado.')
+  if (!plan) throw errors.notFound('Plano não encontrado.')
   return plan
 }
 

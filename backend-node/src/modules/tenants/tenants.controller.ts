@@ -104,13 +104,13 @@ export const testConnection: RequestHandler = async (req, res, next) => {
     const tenant = await svc.findById(id)
 
     if (tenant.modo_operacao !== 'api') {
-      success(res, { connected: false, message: 'Empresa em modo manual: nao ha integracao para testar.' })
+      success(res, { connected: false, message: 'Empresa em modo manual: não ha integração para testar.' })
       return
     }
 
     const traccar = await TraccarClientFactory.forTenant(id)
     if (!traccar) {
-      success(res, { connected: false, message: 'Configuracao incompleta: informe URL, email e senha da plataforma.' })
+      success(res, { connected: false, message: 'Configuração incompleta: informe URL, email e senha da plataforma.' })
       return
     }
 

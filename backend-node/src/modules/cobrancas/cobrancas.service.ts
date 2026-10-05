@@ -65,7 +65,7 @@ async function pagadorDoCliente(tenantId: bigint, clientId: bigint): Promise<Pag
       cep: true, endereco: true, numero_endereco: true, bairro: true, cidade: true, estado: true,
     },
   })
-  if (!c) throw errors.notFound('Cliente nao encontrado.')
+  if (!c) throw errors.notFound('Cliente não encontrado.')
   return {
     nome: c.nome,
     documento: c.cpf_cnpj,
@@ -143,8 +143,8 @@ async function faturaEmitivel(tenantId: bigint, invoiceId: bigint) {
     where: { id: invoiceId, tenant_id: tenantId },
     select: { id: true, client_id: true, valor: true, vencimento: true, status: true },
   })
-  if (!invoice) throw errors.notFound('Fatura nao encontrada.')
-  if (!invoice.client_id) throw errors.unprocessable('Fatura sem cliente — nao ha quem cobrar.')
+  if (!invoice) throw errors.notFound('Fatura não encontrada.')
+  if (!invoice.client_id) throw errors.unprocessable('Fatura sem cliente — não ha quem cobrar.')
   if (invoice.status === 'pago') throw errors.unprocessable('Fatura ja paga.')
   if (invoice.status === 'cancelado') throw errors.unprocessable('Fatura cancelada.')
 
@@ -356,8 +356,8 @@ export async function sincronizar(tenantId: bigint, invoiceId: bigint) {
       valor: true, provider: true, client_id: true,
     },
   })
-  if (!invoice) throw errors.notFound('Fatura nao encontrada.')
-  if (!invoice.provider_id) throw errors.unprocessable('Fatura sem cobranca emitida.')
+  if (!invoice) throw errors.notFound('Fatura não encontrada.')
+  if (!invoice.provider_id) throw errors.unprocessable('Fatura sem cobrança emitida.')
 
   const r = await gateway.consultarCobranca(invoice.provider_id)
   if (!r.ok) throw errors.unprocessable(r.erro)
@@ -412,8 +412,8 @@ export async function cancelar(tenantId: bigint, invoiceId: bigint) {
     // sequencia, e reconstruir quais tinham sido exigiu ler o gateway.
     select: { id: true, provider_id: true, client_id: true, valor: true },
   })
-  if (!invoice) throw errors.notFound('Fatura nao encontrada.')
-  if (!invoice.provider_id) throw errors.unprocessable('Fatura sem cobranca emitida.')
+  if (!invoice) throw errors.notFound('Fatura não encontrada.')
+  if (!invoice.provider_id) throw errors.unprocessable('Fatura sem cobrança emitida.')
 
   const r = await gateway.cancelarCobranca(invoice.provider_id)
   if (!r.ok) throw errors.unprocessable(r.erro)
@@ -522,13 +522,13 @@ async function criarParcelas(
 
 export async function criarCarne(tenantId: bigint, pedido: PedidoDeCarne) {
   if (pedido.parcelas < 2) throw errors.unprocessable('Carne precisa de pelo menos 2 parcelas.')
-  if (pedido.parcelas > 60) throw errors.unprocessable('Carne com mais de 60 parcelas nao e aceito.')
+  if (pedido.parcelas > 60) throw errors.unprocessable('Carne com mais de 60 parcelas não e aceito.')
 
   const cliente = await prisma.clients.findFirst({
     where: { id: pedido.clientId, tenant_id: tenantId },
     select: { id: true },
   })
-  if (!cliente) throw errors.notFound('Cliente nao encontrado.')
+  if (!cliente) throw errors.notFound('Cliente não encontrado.')
 
   const carneId = randomUUID().slice(0, 36)
   // Arredonda para baixo e joga a diferenca na PRIMEIRA parcela. Somar os
@@ -642,7 +642,7 @@ export async function darBaixaManual(
     where: { id: invoiceId, tenant_id: tenantId },
     select: { id: true, valor: true, status: true, client_id: true },
   })
-  if (!invoice) throw errors.notFound('Fatura nao encontrada.')
+  if (!invoice) throw errors.notFound('Fatura não encontrada.')
   if (invoice.status === 'pago') throw errors.unprocessable('Fatura ja esta paga.')
   if (invoice.status === 'cancelado') throw errors.unprocessable('Fatura cancelada — reabra antes de dar baixa.')
 
@@ -838,7 +838,7 @@ export async function cancelarAssinatura(tenantId: bigint, assinaturaId: bigint)
     where: { id: assinaturaId, tenant_id: tenantId },
     select: { id: true, provider_id: true, status: true },
   })
-  if (!local) throw errors.notFound('Assinatura nao encontrada.')
+  if (!local) throw errors.notFound('Assinatura não encontrada.')
   if (local.status !== 'ativa') throw errors.unprocessable('Assinatura ja esta encerrada.')
 
   if (local.provider_id) {

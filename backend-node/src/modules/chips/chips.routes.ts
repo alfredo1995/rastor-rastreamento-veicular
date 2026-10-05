@@ -96,7 +96,7 @@ const updateSchema = createSchema
   })
 
 function tid(req: { auth?: { tenantId: number | null } }): number {
-  if (!req.auth?.tenantId) throw errors.forbidden('Tenant nao definido.')
+  if (!req.auth?.tenantId) throw errors.forbidden('Tenant não definido.')
   return req.auth.tenantId
 }
 
@@ -242,7 +242,7 @@ chipsRouter.get('/chips/:id', async (req, res, next) => {
     const item = await prisma.chips.findFirst({
       where: { id: BigInt(Number(req.params.id)), tenant_id: BigInt(tid(req)) },
     })
-    if (!item) throw errors.notFound('Chip nao encontrado.')
+    if (!item) throw errors.notFound('Chip não encontrado.')
     success(res, item)
   } catch (e) { next(e) }
 })
@@ -255,7 +255,7 @@ chipsRouter.put('/chips/:id', async (req, res, next) => {
       where: { id, tenant_id: BigInt(tenantId) },
       select: { id: true, iccid: true, linha: true },
     })
-    if (!exists) throw errors.notFound('Chip nao encontrado.')
+    if (!exists) throw errors.notFound('Chip não encontrado.')
 
     const input = updateSchema.parse(req.body ?? {})
 
@@ -282,7 +282,7 @@ chipsRouter.delete('/chips/:id', async (req, res, next) => {
     const tenantId = tid(req)
     const id = BigInt(Number(req.params.id))
     const exists = await prisma.chips.findFirst({ where: { id, tenant_id: BigInt(tenantId) }, select: { id: true } })
-    if (!exists) throw errors.notFound('Chip nao encontrado.')
+    if (!exists) throw errors.notFound('Chip não encontrado.')
 
     await prisma.chips.update({
       where: { id },

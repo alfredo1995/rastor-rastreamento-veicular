@@ -150,7 +150,7 @@ export async function obter(tenantId: number): Promise<CadastroDaEmpresa> {
       platform_plan: { select: { nome: true, plataforma: true, max_veiculos: true } },
     },
   })
-  if (!tenant) throw errors.notFound('Empresa nao encontrada.')
+  if (!tenant) throw errors.notFound('Empresa não encontrada.')
 
   const settings = await prisma.tenant_settings.findFirst({ where: { tenant_id: id } })
   const parametros = await lerParametros(id)
@@ -455,7 +455,7 @@ export async function gravar(
 ): Promise<ResultadoDaGravacao> {
   const id = BigInt(tenantId)
   const existe = await prisma.tenants.findUnique({ where: { id }, select: { id: true } })
-  if (!existe) throw errors.notFound('Empresa nao encontrada.')
+  if (!existe) throw errors.notFound('Empresa não encontrada.')
 
   const sep = separarPorDestino(entrada, ehSuperAdmin)
 

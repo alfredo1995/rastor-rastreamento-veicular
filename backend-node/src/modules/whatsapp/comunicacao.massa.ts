@@ -191,7 +191,7 @@ export async function dispararPorCanais(tenantId: number, usuarioId: number, ent
     throw errors.unprocessable(`Canal sem configuracao nesta empresa: ${semConfig.join(', ')}. Desmarque ou configure em Integracoes.`)
   }
   if (porCanal.every((c) => c.destinatarios === 0)) {
-    throw errors.unprocessable('Nenhum destinatario valido nos canais escolhidos.')
+    throw errors.unprocessable('Nenhum destinatário válido nos canais escolhidos.')
   }
 
   const resultado = await Promise.all(porCanal.map((c) => enviarCanal(tenantId, usuarioId, c, entrada)))

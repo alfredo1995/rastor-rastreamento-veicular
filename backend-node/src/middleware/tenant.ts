@@ -6,8 +6,8 @@ import { errors } from '../core/response.js'
  * Equivalente ao TenantMiddleware.php.
  */
 export const requireTenant: RequestHandler = (req, _res, next) => {
-  if (!req.auth) return next(errors.forbidden('Acesso ao tenant nao autorizado.'))
+  if (!req.auth) return next(errors.forbidden('Acesso ao tenant não autorizado.'))
   if (req.auth.perfil === 'super_admin') return next()
-  if (!req.auth.tenantId) return next(errors.forbidden('Acesso ao tenant nao autorizado.'))
+  if (!req.auth.tenantId) return next(errors.forbidden('Acesso ao tenant não autorizado.'))
   next()
 }

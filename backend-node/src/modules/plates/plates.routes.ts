@@ -88,7 +88,7 @@ async function consultarFornecedor(placa: string): Promise<PlateData> {
 
   const data = (r.data && typeof r.data === 'object' ? r.data : null) as PlateData | null
   if (!data || data.message) {
-    throw errors.notFound('Placa nao encontrada: ' + (data?.message ?? 'sem resultado'))
+    throw errors.notFound('Placa não encontrada: ' + (data?.message ?? 'sem resultado'))
   }
   return data
 }
@@ -123,7 +123,7 @@ platesRouter.get(
     try {
       const input = lookupSchema.parse(req.query)
       const placa = input.placa.toUpperCase().replace(/[^A-Z0-9]/g, '')
-      if (placa.length < 7) throw errors.unprocessable('Placa invalida. Use o formato AAA0X00 ou AAA9999.')
+      if (placa.length < 7) throw errors.unprocessable('Placa inválida. Use o formato AAA0X00 ou AAA9999.')
 
       // 1. cache
       const cached = await prisma.plate_cache.findUnique({ where: { placa } })
@@ -141,7 +141,7 @@ platesRouter.get(
 
       // 2. franquia
       const tenantId = req.auth?.tenantId
-      if (!tenantId) throw errors.forbidden('Tenant nao definido.')
+      if (!tenantId) throw errors.forbidden('Tenant não definido.')
       const { situacao, estourou } = await conferirFranquia(tenantId)
 
       // 3. consulta ao fornecedor

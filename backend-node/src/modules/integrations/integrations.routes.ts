@@ -25,7 +25,7 @@ const ENCRYPTED_FIELDS = ['api_key', 'api_secret', 'senha', 'token'] as const
 const ALLOWED = ['url', 'api_key', 'api_secret', 'usuario', 'senha', 'token', 'session_id', 'config_extra', 'status'] as const
 
 function tid(req: { auth?: { tenantId: number | null } }): number {
-  if (!req.auth?.tenantId) throw errors.forbidden('Tenant nao definido.')
+  if (!req.auth?.tenantId) throw errors.forbidden('Tenant não definido.')
   return req.auth.tenantId
 }
 
@@ -241,7 +241,7 @@ integrationsRouter.get('/integrations/:id', async (req, res, next) => {
       where: { id: BigInt(Number(req.params.id)), tenant_id: BigInt(tid(req)) },
       select: SAFE_SELECT,
     })
-    if (!item) throw errors.notFound('Integracao nao encontrada.')
+    if (!item) throw errors.notFound('Integração não encontrada.')
     success(res, item)
   } catch (e) { next(e) }
 })
@@ -255,7 +255,7 @@ integrationsRouter.put('/integrations/:id', async (req, res, next) => {
     const tenantId = BigInt(tid(req))
     const id = BigInt(Number(req.params.id))
     const exists = await prisma.tenant_integrations.findFirst({ where: { id, tenant_id: tenantId }, select: { id: true } })
-    if (!exists) throw errors.notFound('Integracao nao encontrada.')
+    if (!exists) throw errors.notFound('Integração não encontrada.')
 
     const input = updateSchema.parse(req.body ?? {})
     const data: Record<string, unknown> = {}
@@ -280,7 +280,7 @@ integrationsRouter.delete('/integrations/:id', async (req, res, next) => {
     const tenantId = BigInt(tid(req))
     const id = BigInt(Number(req.params.id))
     const exists = await prisma.tenant_integrations.findFirst({ where: { id, tenant_id: tenantId }, select: { id: true } })
-    if (!exists) throw errors.notFound('Integracao nao encontrada.')
+    if (!exists) throw errors.notFound('Integração não encontrada.')
     await prisma.tenant_integrations.delete({ where: { id } })
     success(res, null, 'Integracao removida.')
   } catch (e) { next(e) }
@@ -326,7 +326,7 @@ async function testarWhatsApp(ctx: ContextoDoTeste): Promise<ResultadoDoTeste> {
   if (!cliente) {
     return {
       success: false,
-      message: 'Integracao incompleta: falta o token (e a URL, no caso do WPPConnect).',
+      message: 'Integração incompleta: falta o token (e a URL, no caso do WPPConnect).',
     }
   }
 
@@ -430,7 +430,7 @@ async function testarCaptureServices(ctx: ContextoDoTeste): Promise<ResultadoDoT
   const usuario = maybeDecrypt(ctx.integration.usuario ?? '', env.APP_KEY).trim()
   const senha = maybeDecrypt(ctx.integration.senha ?? '', env.APP_KEY).trim()
   if (!usuario || !senha) {
-    return { success: false, message: 'Informe usuario e senha do portal CaptureServices.' }
+    return { success: false, message: 'Informe usuário e senha do portal CaptureServices.' }
   }
 
   const r = await auth({
@@ -463,14 +463,14 @@ integrationsRouter.post('/integrations/:id/test', async (req, res, next) => {
     const tenantId = BigInt(tid(req))
     const id = BigInt(Number(req.params.id))
     const integration = await prisma.tenant_integrations.findFirst({ where: { id, tenant_id: tenantId } })
-    if (!integration) throw errors.notFound('Integracao nao encontrada.')
+    if (!integration) throw errors.notFound('Integração não encontrada.')
 
     const testar = TESTES[integration.tipo]
     if (!testar) {
       success(res, {
         tipo: integration.tipo,
         success: false,
-        message: 'Teste nao implementado para tipo: ' + integration.tipo,
+        message: 'Teste não implementado para tipo: ' + integration.tipo,
       })
       return
     }

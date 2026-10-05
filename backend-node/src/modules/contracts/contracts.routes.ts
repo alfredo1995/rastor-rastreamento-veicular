@@ -139,7 +139,7 @@ contractsPublicRouter.get('/contracts/sign/:token', async (req, res, next) => {
       WHERE c.token = ${req.params.token}
     `
     const contract = rows[0]
-    if (!contract) throw errors.notFound('Contrato nao encontrado.')
+    if (!contract) throw errors.notFound('Contrato não encontrado.')
 
     if (contract.status === 'assinado') {
       /**
@@ -214,9 +214,9 @@ const signSchema = z.object({
 contractsPublicRouter.post('/contracts/sign/:token', async (req, res, next) => {
   try {
     const contract = await prisma.contracts.findFirst({ where: { token: req.params.token } })
-    if (!contract) throw errors.notFound('Contrato nao encontrado.')
+    if (!contract) throw errors.notFound('Contrato não encontrado.')
     if (contract.status === 'assinado') throw errors.unprocessable('Este contrato ja foi assinado.')
-    if (contract.status !== 'pendente') throw errors.unprocessable('Este contrato nao pode ser assinado.')
+    if (contract.status !== 'pendente') throw errors.unprocessable('Este contrato não pode ser assinado.')
     if (contract.expires_at && contract.expires_at.getTime() < Date.now()) {
       await prisma.contracts.update({
         where: { id: contract.id },
@@ -374,7 +374,7 @@ const sendWhatsAppSchema = z.object({
 })
 
 function tid(req: { auth?: { tenantId: number | null } }): number {
-  if (!req.auth?.tenantId) throw errors.forbidden('Tenant nao definido.')
+  if (!req.auth?.tenantId) throw errors.forbidden('Tenant não definido.')
   return req.auth.tenantId
 }
 
@@ -502,7 +502,7 @@ contractsRouter.get('/contracts/:id', async (req, res, next) => {
     const item = await prisma.contract_templates.findFirst({
       where: { id: BigInt(Number(req.params.id)), tenant_id: BigInt(tid(req)) },
     })
-    if (!item) throw errors.notFound('Modelo nao encontrado.')
+    if (!item) throw errors.notFound('Modelo não encontrado.')
     success(res, item)
   } catch (e) { next(e) }
 })
@@ -512,7 +512,7 @@ contractsRouter.put('/contracts/:id', async (req, res, next) => {
     const tenantId = tid(req)
     const id = BigInt(Number(req.params.id))
     const exists = await prisma.contract_templates.findFirst({ where: { id, tenant_id: BigInt(tenantId) }, select: { id: true } })
-    if (!exists) throw errors.notFound('Modelo nao encontrado.')
+    if (!exists) throw errors.notFound('Modelo não encontrado.')
 
     const input = updateSchema.parse(req.body ?? {})
     const data: Prisma.contract_templatesUncheckedUpdateInput = { updated_at: new Date() }
@@ -529,7 +529,7 @@ contractsRouter.delete('/contracts/:id', async (req, res, next) => {
     const tenantId = tid(req)
     const id = BigInt(Number(req.params.id))
     const exists = await prisma.contract_templates.findFirst({ where: { id, tenant_id: BigInt(tenantId) }, select: { id: true } })
-    if (!exists) throw errors.notFound('Modelo nao encontrado.')
+    if (!exists) throw errors.notFound('Modelo não encontrado.')
     await prisma.contract_templates.delete({ where: { id } })
     success(res, null, 'Modelo removido.')
   } catch (e) { next(e) }
@@ -545,12 +545,12 @@ contractsRouter.post('/contracts/:id/generate', async (req, res, next) => {
     const template = await prisma.contract_templates.findFirst({
       where: { id: BigInt(templateId), tenant_id: BigInt(tenantId) },
     })
-    if (!template) throw errors.notFound('Modelo nao encontrado.')
+    if (!template) throw errors.notFound('Modelo não encontrado.')
 
     const client = await prisma.clients.findFirst({
       where: { id: BigInt(input.client_id), tenant_id: BigInt(tenantId) },
     })
-    if (!client) throw errors.notFound('Cliente nao encontrado.')
+    if (!client) throw errors.notFound('Cliente não encontrado.')
 
     const vehicle = await prisma.vehicles.findFirst({
       where: { client_id: BigInt(input.client_id), tenant_id: BigInt(tenantId), status: 'ativo' },
@@ -726,9 +726,9 @@ contractsRouter.post('/contracts/:id/cancelar', requireProfile('admin'), async (
       where: { id, tenant_id: BigInt(tenantId) },
       select: { id: true, status: true },
     })
-    if (!contrato) throw errors.notFound('Contrato nao encontrado.')
+    if (!contrato) throw errors.notFound('Contrato não encontrado.')
     if (contrato.status === 'assinado') {
-      throw errors.unprocessable('Contrato assinado nao pode ser cancelado: a assinatura e um fato registrado.')
+      throw errors.unprocessable('Contrato assinado não pode ser cancelado: a assinatura e um fato registrado.')
     }
 
     const gravou = await prisma.contracts.updateMany({
@@ -786,7 +786,7 @@ contractsRouter.post('/contracts/:id/enviar', async (req, res, next) => {
     const input = enviarSchema.parse(req.body ?? {})
 
     const contrato = await linhaParaEntrega(contractId, tenantId)
-    if (!contrato) throw errors.notFound('Contrato nao encontrado.')
+    if (!contrato) throw errors.notFound('Contrato não encontrado.')
 
     const r = await enviarLinkAoCliente(tenantId, contrato, input)
 
@@ -837,10 +837,10 @@ contractsRouter.post('/contracts/:id/send-whatsapp', async (req, res, next) => {
       WHERE c.id = ${BigInt(contractId)} AND c.tenant_id = ${BigInt(tenantId)}
     `
     const contract = rows[0]
-    if (!contract) throw errors.notFound('Contrato nao encontrado.')
+    if (!contract) throw errors.notFound('Contrato não encontrado.')
 
     const telefone = String(input.telefone || contract.client_telefone || '')
-    if (!telefone) throw errors.unprocessable('Telefone do cliente nao informado.')
+    if (!telefone) throw errors.unprocessable('Telefone do cliente não informado.')
 
     const signUrl = linkDeAssinatura(String(contract.token), await baseDoTenant(tenantId))
     const texto = mensagemDeAssinatura(contract, signUrl)
@@ -955,7 +955,7 @@ contractsRouter.get('/contracts/:id/pdf', async (req, res, next) => {
        WHERE c.id = ${BigInt(req.params.id!)} AND c.tenant_id = ${tenantId}
     `
     const contract = rows[0]
-    if (!contract) throw errors.notFound('Contrato nao encontrado.')
+    if (!contract) throw errors.notFound('Contrato não encontrado.')
     entregarPdf(res, await pdfDaLinha(contract), `CT-${String(contract.id).padStart(6, '0')}`)
   } catch (e) { next(e) }
 })
@@ -971,7 +971,7 @@ contractsPublicRouter.get('/contracts/sign/:token/pdf', async (req, res, next) =
     const contract = rows[0]
     // Contrato expirado CONTINUA baixando: quem assinou tem direito a via, e
     // o prazo de expiracao vale para ASSINAR, nao para guardar copia.
-    if (!contract) throw errors.notFound('Contrato nao encontrado.')
+    if (!contract) throw errors.notFound('Contrato não encontrado.')
     entregarPdf(res, await pdfDaLinha(contract), `CT-${String(contract.id).padStart(6, '0')}`)
   } catch (e) { next(e) }
 })

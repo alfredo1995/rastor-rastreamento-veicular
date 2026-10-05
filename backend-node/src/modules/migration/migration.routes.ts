@@ -14,7 +14,7 @@ export const migrationRouter = Router()
 migrationRouter.use('/migration', requireAuth, requireTenant, requireProfile('admin'))
 
 function tid(req: { auth?: { tenantId: number | null } }): number {
-  if (!req.auth?.tenantId) throw errors.forbidden('Tenant nao definido.')
+  if (!req.auth?.tenantId) throw errors.forbidden('Tenant não definido.')
   return req.auth.tenantId
 }
 
@@ -234,7 +234,7 @@ function mensagemDaLeitura(platform: PlatformDef, r: { success: boolean; data?: 
 
 export async function testarConexaoDePlataforma(input: TesteDeConexaoInput) {
   const platform = PLATFORMS[input.platform]
-  if (!platform) throw errors.unprocessable('Plataforma nao suportada.')
+  if (!platform) throw errors.unprocessable('Plataforma não suportada.')
 
   const baseUrl = buildBaseUrl(input.url ?? '', input.port ?? '')
   const auth = await authenticate(platform, baseUrl, input as unknown as Record<string, unknown>)
@@ -242,7 +242,7 @@ export async function testarConexaoDePlataforma(input: TesteDeConexaoInput) {
   if (!auth.success) {
     return {
       connected: false,
-      message: 'Falha na autenticacao: ' + (auth.error ?? `HTTP ${auth.http_code ?? '?'}`),
+      message: 'Falha na autenticação: ' + (auth.error ?? `HTTP ${auth.http_code ?? '?'}`),
       http_code: auth.http_code ?? 0,
     }
   }
@@ -262,11 +262,11 @@ migrationRouter.post('/migration/read-tables', async (req, res, next) => {
   try {
     const input = testConnSchema.parse(req.body ?? {})
     const platform = PLATFORMS[input.platform]
-    if (!platform) throw errors.unprocessable('Plataforma nao suportada.')
+    if (!platform) throw errors.unprocessable('Plataforma não suportada.')
 
     const baseUrl = buildBaseUrl(input.url ?? '', input.port ?? '')
     const auth = await authenticate(platform, baseUrl, input as unknown as Record<string, unknown>)
-    if (!auth.success) throw errors.unauthorized('Falha na autenticacao: ' + (auth.error ?? 'credenciais invalidas'))
+    if (!auth.success) throw errors.unauthorized('Falha na autenticação: ' + (auth.error ?? 'credenciais invalidas'))
 
     const tables: Array<{ key: string; label: string; count: number; columns: string[]; preview: unknown[]; data: unknown[] }> = []
     for (const [key, info] of Object.entries(platform.tables)) {
@@ -311,7 +311,7 @@ migrationRouter.get('/migration/rastor-tables', async (req, res, next) => {
 migrationRouter.get('/migration/mapping', async (req, res, next) => {
   try {
     const platform = String(req.query.platform ?? '')
-    if (!PLATFORMS[platform]) throw errors.unprocessable('Plataforma nao suportada.')
+    if (!PLATFORMS[platform]) throw errors.unprocessable('Plataforma não suportada.')
 
     const result = Object.entries(DEFAULT_MAPPING).map(([source_table, info]) => ({
       source_table,
@@ -332,11 +332,11 @@ migrationRouter.post('/migration/execute', async (req, res, next) => {
     const tid_bn = BigInt(tenantId)
     const input = executeSchema.parse(req.body ?? {})
     const platform = PLATFORMS[input.platform]
-    if (!platform) throw errors.unprocessable('Plataforma nao suportada.')
+    if (!platform) throw errors.unprocessable('Plataforma não suportada.')
 
     const baseUrl = buildBaseUrl(input.url ?? '', input.port ?? '')
     const auth = await authenticate(platform, baseUrl, input as unknown as Record<string, unknown>)
-    if (!auth.success) throw errors.unauthorized('Falha na autenticacao.')
+    if (!auth.success) throw errors.unauthorized('Falha na autenticação.')
 
     // Senha ALEATORIA por usuario, que ninguem chega a conhecer.
     //
@@ -418,6 +418,6 @@ migrationRouter.post('/migration/execute', async (req, res, next) => {
       results[tableKey] = { status: 'done', total: rows.length, imported, errors: errCount, table: mapping.rastor_table }
     }
 
-    success(res, { message: 'Migracao concluida.', results })
+    success(res, { message: 'Migração concluida.', results })
   } catch (e) { next(e) }
 })

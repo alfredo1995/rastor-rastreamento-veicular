@@ -45,7 +45,7 @@ const replySchema = z.object({
 })
 
 function tid(req: { auth?: { tenantId: number | null; userId: number } }): { tenantId: number; userId: number } {
-  if (!req.auth?.tenantId) throw errors.forbidden('Tenant nao definido.')
+  if (!req.auth?.tenantId) throw errors.forbidden('Tenant não definido.')
   return { tenantId: req.auth.tenantId, userId: req.auth.userId }
 }
 
@@ -160,7 +160,7 @@ supportTicketsRouter.get('/support-tickets/:id', async (req, res, next) => {
     const ticket = await prisma.support_tickets.findFirst({
       where: { id, tenant_id: BigInt(tenantId) },
     })
-    if (!ticket) throw errors.notFound('Ticket nao encontrado.')
+    if (!ticket) throw errors.notFound('Ticket não encontrado.')
 
     let client = null
     if (ticket.client_id) {
@@ -191,7 +191,7 @@ supportTicketsRouter.put('/support-tickets/:id', async (req, res, next) => {
     const { tenantId } = tid(req)
     const id = BigInt(Number(req.params.id))
     const exists = await prisma.support_tickets.findFirst({ where: { id, tenant_id: BigInt(tenantId) }, select: { id: true } })
-    if (!exists) throw errors.notFound('Ticket nao encontrado.')
+    if (!exists) throw errors.notFound('Ticket não encontrado.')
 
     const input = updateSchema.parse(req.body ?? {})
     const data: Prisma.support_ticketsUncheckedUpdateInput = { updated_at: new Date() }
@@ -214,7 +214,7 @@ supportTicketsRouter.post('/support-tickets/:id/reply', async (req, res, next) =
     const { tenantId, userId } = tid(req)
     const id = BigInt(Number(req.params.id))
     const exists = await prisma.support_tickets.findFirst({ where: { id, tenant_id: BigInt(tenantId) }, select: { id: true, status: true } })
-    if (!exists) throw errors.notFound('Ticket nao encontrado.')
+    if (!exists) throw errors.notFound('Ticket não encontrado.')
 
     const input = replySchema.parse(req.body)
     const msg = await prisma.support_messages.create({
@@ -242,7 +242,7 @@ supportTicketsRouter.post('/support-tickets/:id/close', async (req, res, next) =
     const { tenantId } = tid(req)
     const id = BigInt(Number(req.params.id))
     const exists = await prisma.support_tickets.findFirst({ where: { id, tenant_id: BigInt(tenantId) }, select: { id: true } })
-    if (!exists) throw errors.notFound('Ticket nao encontrado.')
+    if (!exists) throw errors.notFound('Ticket não encontrado.')
     const ticket = await prisma.support_tickets.update({
       where: { id }, data: { status: 'fechado', updated_at: new Date() },
     })
@@ -255,7 +255,7 @@ supportTicketsRouter.delete('/support-tickets/:id', async (req, res, next) => {
     const { tenantId } = tid(req)
     const id = BigInt(Number(req.params.id))
     const exists = await prisma.support_tickets.findFirst({ where: { id, tenant_id: BigInt(tenantId) }, select: { id: true } })
-    if (!exists) throw errors.notFound('Ticket nao encontrado.')
+    if (!exists) throw errors.notFound('Ticket não encontrado.')
     await prisma.support_tickets.update({
       where: { id }, data: { status: 'fechado', updated_at: new Date() },
     })

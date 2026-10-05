@@ -49,7 +49,7 @@ describe('leitura da geolocalizacao', () => {
     // Silenciar aqui produziria fotos que parecem sem GPS quando o app esta
     // mandando errado — e ninguem iria investigar.
     expect(() => lerGeolocalizacao({ latitude: 'abc', longitude: '-51.3' }))
-      .toThrowError(/numeros/i)
+      .toThrowError(/números/i)
   })
 
   it('precisao e opcional, e arredondada para metro inteiro', () => {
@@ -61,7 +61,7 @@ describe('leitura da geolocalizacao', () => {
 
   it('RECUSA precisao absurda', () => {
     expect(() => lerGeolocalizacao({ latitude: '-22.1', longitude: '-51.3', precisao_m: '-1' }))
-      .toThrowError(/Precisao/i)
+      .toThrowError(/Precisão/i)
   })
 
   it('aceita coordenada real de Presidente Prudente', () => {

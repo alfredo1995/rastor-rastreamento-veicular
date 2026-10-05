@@ -157,7 +157,7 @@ export async function findOrFail(id: number, tenantId: number) {
   const inv = await prisma.invoices.findFirst({
     where: { id: BigInt(id), tenant_id: BigInt(tenantId) },
   })
-  if (!inv) throw errors.notFound('Fatura nao encontrada.')
+  if (!inv) throw errors.notFound('Fatura não encontrada.')
   return inv
 }
 
@@ -266,7 +266,7 @@ export async function markAsPaid(id: number, tenantId: number) {
 export async function softDelete(id: number, tenantId: number) {
   const invoice = await findOrFail(id, tenantId)
   if (invoice.status === 'pago') {
-    throw errors.unprocessable('Fatura paga nao pode ser cancelada. Desfaca a baixa primeiro.')
+    throw errors.unprocessable('Fatura paga não pode ser cancelada. Desfaca a baixa primeiro.')
   }
   await prisma.invoices.update({
     where: { id: BigInt(id) },

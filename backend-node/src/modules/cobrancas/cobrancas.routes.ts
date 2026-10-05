@@ -31,7 +31,7 @@ export const cobrancasRouter = Router()
 cobrancasRouter.use('/cobrancas', requireAuth, requireTenant, requireProfile('admin', 'financeiro'))
 
 function tid(req: { auth?: { tenantId: number | null } }): bigint {
-  if (!req.auth?.tenantId) throw errors.forbidden('Tenant nao definido.')
+  if (!req.auth?.tenantId) throw errors.forbidden('Tenant não definido.')
   return BigInt(req.auth.tenantId)
 }
 
@@ -210,7 +210,7 @@ cobrancasRouter.get('/cobrancas/faturas/:id', async (req, res, next) => {
         carne_id: true, parcela: true, total_parcelas: true, data_pagamento: true,
       },
     })
-    if (!inv) throw errors.notFound('Fatura nao encontrada.')
+    if (!inv) throw errors.notFound('Fatura não encontrada.')
 
     success(res, {
       ...inv,
@@ -270,7 +270,7 @@ cobrancasRouter.get('/cobrancas/carnes/:carneId', async (req, res, next) => {
         vencimento: true, provider_id: true, link_boleto: true, pdf: true,
       },
     })
-    if (!parcelas.length) throw errors.notFound('Carnê nao encontrado.')
+    if (!parcelas.length) throw errors.notFound('Carnê não encontrado.')
 
     success(res, {
       carne_id: req.params.carneId,
@@ -308,7 +308,7 @@ cobrancasRouter.post(
   async (req, res, next) => {
     try {
       const usuarioId = req.auth?.userId
-      if (!usuarioId) throw errors.forbidden('Usuario nao identificado.')
+      if (!usuarioId) throw errors.forbidden('Usuário não identificado.')
 
       const input = baixaSchema.parse(req.body ?? {})
       const r = await svc.darBaixaManual(tid(req), BigInt(Number(req.params.id)), {

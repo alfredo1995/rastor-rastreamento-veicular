@@ -47,7 +47,7 @@ export function recortarPorPerfil(painel: Painel, perfil: string): Painel {
 
 dashboardRouter.get('/dashboard', requireAuth, requireTenant, async (req, res, next) => {
   try {
-    if (!req.auth?.tenantId) throw errors.forbidden('Tenant nao definido.')
+    if (!req.auth?.tenantId) throw errors.forbidden('Tenant não definido.')
     const data = await snapshot(req.auth.tenantId)
     success(res, recortarPorPerfil(data, req.auth.perfil))
   } catch (err) {

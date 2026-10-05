@@ -34,7 +34,7 @@ async function authenticate(req: Parameters<Parameters<typeof clientPortalRouter
   const clientDoc = req.headers['x-client-doc']
 
   if (!tenantToken || !clientDoc || Array.isArray(tenantToken) || Array.isArray(clientDoc)) {
-    throw errors.unauthorized('Token e documento do cliente sao obrigatorios.')
+    throw errors.unauthorized('Token e documento do cliente são obrigatórios.')
   }
 
   if (!(await rateLimit('portal_auth_token', String(tenantToken), 200, 300))) {
@@ -46,7 +46,7 @@ async function authenticate(req: Parameters<Parameters<typeof clientPortalRouter
     where: { portal_api_token_hash: tokenHash, status: 'ativo' },
     select: { id: true },
   })
-  if (!tenant) throw errors.unauthorized('Token invalido ou empresa inativa.')
+  if (!tenant) throw errors.unauthorized('Token inválido ou empresa inativa.')
 
   const doc = String(clientDoc).replace(/\D/g, '')
   const rows = await prisma.$queryRaw<Array<{ id: bigint; nome: string; cpf_cnpj: string | null; email: string | null; telefone: string | null; status: string }>>`
@@ -62,7 +62,7 @@ async function authenticate(req: Parameters<Parameters<typeof clientPortalRouter
   // marcado `inadimplente` ou `suspenso` abria o portal para pegar a segunda
   // via e recebia "cliente nao encontrado" (analise de 17/09/2026). Quem
   // encerrou o contrato (`cancelado`, `excluido`) continua fora.
-  if (!client) throw errors.notFound('Cliente nao encontrado ou inativo.')
+  if (!client) throw errors.notFound('Cliente não encontrado ou inativo.')
 
   return { tenantId: tenant.id, client }
 }
@@ -163,7 +163,7 @@ clientPortalRouter.get('/portal/invoices/:id', async (req, res, next) => {
     const invoice = await prisma.invoices.findFirst({
       where: { id: invoiceId, tenant_id: auth.tenantId, client_id: auth.client.id },
     })
-    if (!invoice) throw errors.notFound('Fatura nao encontrada.')
+    if (!invoice) throw errors.notFound('Fatura não encontrada.')
 
     const [payments, links] = await prisma.$transaction([
       prisma.payments.findMany({
@@ -229,7 +229,7 @@ clientPortalRouter.get('/portal/invoices/:id/segunda-via', async (req, res, next
         descricao: true, parcela: true, total_parcelas: true,
       },
     })
-    if (!invoice) throw errors.notFound('Fatura nao encontrada.')
+    if (!invoice) throw errors.notFound('Fatura não encontrada.')
     if (invoice.status === 'pago') throw errors.unprocessable('Esta fatura ja foi paga.')
     if (invoice.status === 'cancelado') throw errors.unprocessable('Esta fatura foi cancelada.')
 

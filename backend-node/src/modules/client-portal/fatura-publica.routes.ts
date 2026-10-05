@@ -210,12 +210,12 @@ faturaPublicaRouter.get('/portal/fatura/:token', async (req, res, next) => {
     const token = String(req.params.token ?? '').trim()
     // O mesmo piso do contrato e da pesquisa: recusa antes de ir ao banco o
     // que nem formato de token tem.
-    if (!token || token.length < 16) throw errors.badRequest('Link invalido.')
+    if (!token || token.length < 16) throw errors.badRequest('Link inválido.')
 
     const fatura = await buscarPeloToken(token)
     // A mesma resposta para token inexistente e para token malformado: dizer
     // "esse existe, mas..." ajudaria quem estivesse tentando adivinhar.
-    if (!fatura) throw errors.notFound('Fatura nao encontrada.')
+    if (!fatura) throw errors.notFound('Fatura não encontrada.')
 
     const { empresa, cliente } = await ladoDaFatura(fatura)
     const { emAberto, campos } = situacao(fatura)

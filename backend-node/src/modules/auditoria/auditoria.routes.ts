@@ -71,7 +71,7 @@ function janela(de?: string, ate?: string): Prisma.DateTimeFilter | undefined {
 /** super_admin ve tudo, inclusive a linha sem empresa. Ver o cabecalho. */
 function escopoDaEmpresa(req: { auth?: { perfil: string; tenantId: number | null } }) {
   if (req.auth?.perfil === 'super_admin') return {}
-  if (!req.auth?.tenantId) throw errors.forbidden('Tenant nao definido.')
+  if (!req.auth?.tenantId) throw errors.forbidden('Tenant não definido.')
   return { tenant_id: BigInt(req.auth.tenantId) }
 }
 

@@ -70,7 +70,7 @@ export function lerGeolocalizacao(corpo: Record<string, unknown> | undefined): G
   const prec = numero(corpo.precisao_m)
 
   if (Number.isNaN(lat) || Number.isNaN(lon) || Number.isNaN(prec)) {
-    throw errors.unprocessable('Latitude, longitude e precisao precisam ser numeros.')
+    throw errors.unprocessable('Latitude, longitude e precisão precisam ser números.')
   }
 
   // Um sem o outro nao localiza nada. Aceitar metade gravaria uma coluna
@@ -101,12 +101,12 @@ function conferirCoordenada(lat: number, lon: number): void {
   // O par (0, 0) fica no Golfo da Guine e e o valor que aparelho sem sinal
   // costuma devolver. Aceita-lo poria metade da frota no meio do Atlantico.
   if (lat === 0 && lon === 0) {
-    throw errors.unprocessable('Coordenada (0, 0) nao e uma posicao valida — o aparelho estava sem sinal.')
+    throw errors.unprocessable('Coordenada (0, 0) não e uma posição válida — o aparelho estava sem sinal.')
   }
 }
 
 function conferirPrecisao(prec: number | null): void {
   if (prec !== null && (prec < 0 || prec > 100_000)) {
-    throw errors.unprocessable('Precisao fora da faixa (0 a 100000 metros).')
+    throw errors.unprocessable('Precisão fora da faixa (0 a 100000 metros).')
   }
 }

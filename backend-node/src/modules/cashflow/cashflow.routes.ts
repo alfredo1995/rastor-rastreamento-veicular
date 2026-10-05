@@ -17,7 +17,7 @@ const querySchema = z.object({
 
 cashflowRouter.get('/cashflow', async (req, res, next) => {
   try {
-    if (!req.auth?.tenantId) throw errors.forbidden('Tenant nao definido.')
+    if (!req.auth?.tenantId) throw errors.forbidden('Tenant não definido.')
     const tid = BigInt(req.auth.tenantId)
     const params = querySchema.parse(req.query)
 

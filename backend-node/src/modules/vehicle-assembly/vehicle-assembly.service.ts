@@ -133,9 +133,9 @@ async function exigirDoTenant(
     chipId ? prisma.chips.findFirst({ where: { id: chipId, tenant_id: tid }, select: { id: true } }) : Promise.resolve(null),
   ])
 
-  if (!veiculo) throw errors.notFound('Veiculo nao encontrado.')
-  if (!rastreador) throw errors.notFound('Rastreador nao encontrado.')
-  if (chipId && !chip) throw errors.notFound('Chip nao encontrado.')
+  if (!veiculo) throw errors.notFound('Veículo não encontrado.')
+  if (!rastreador) throw errors.notFound('Rastreador não encontrado.')
+  if (chipId && !chip) throw errors.notFound('Chip não encontrado.')
 }
 
 export async function create(input: CreateInput, tenantId: number) {
@@ -153,8 +153,8 @@ export async function create(input: CreateInput, tenantId: number) {
     prisma.device_assignments.findFirst({ where: { vehicle_id: vehicleId, tenant_id: tid, status: 'ativo' } }),
     prisma.device_assignments.findFirst({ where: { device_id: deviceId, tenant_id: tid, status: 'ativo' } }),
   ])
-  if (vehicleBusy) throw errors.unprocessable('Este veiculo ja possui uma montagem ativa. Remova antes de criar outra.')
-  if (deviceBusy) throw errors.unprocessable('Este dispositivo ja esta vinculado a outro veiculo. Remova antes.')
+  if (vehicleBusy) throw errors.unprocessable('Este veículo ja possui uma montagem ativa. Remova antes de criar outra.')
+  if (deviceBusy) throw errors.unprocessable('Este dispositivo ja esta vinculado a outro veículo. Remova antes.')
 
   if (chipId) {
     const chipBusy = await prisma.device_assignments.findFirst({
@@ -239,7 +239,7 @@ async function conferirOrdem(tid: bigint, id: number | null | undefined): Promis
     where: { id: BigInt(id), tenant_id: tid },
     select: { id: true },
   })
-  if (!ordem) throw errors.notFound('Ordem de servico nao encontrada.')
+  if (!ordem) throw errors.notFound('Ordem de serviço não encontrada.')
   return ordem.id
 }
 
@@ -284,9 +284,9 @@ interface MontagemAlvo { id: bigint; status: string; ativado_em: Date | null; ve
 function dataDeAtivacao(ativarEm: string | null | undefined, agora: Date): Date {
   if (!ativarEm) return agora
   const d = new Date(`${ativarEm}T00:00:00`)
-  if (Number.isNaN(d.getTime())) throw errors.unprocessable('Data de ativacao invalida.')
+  if (Number.isNaN(d.getTime())) throw errors.unprocessable('Data de ativação inválida.')
   // Futuro nao: a data vira dinheiro na primeira fatura (pro rata da 12.2).
-  if (d.getTime() > agora.getTime()) throw errors.unprocessable('A data de ativacao nao pode ser no futuro.')
+  if (d.getTime() > agora.getTime()) throw errors.unprocessable('A data de ativação não pode ser no futuro.')
   return d
 }
 
@@ -354,7 +354,7 @@ export async function destroy(id: number, tenantId: number) {
   const assignment = await prisma.device_assignments.findFirst({
     where: { id: aid, tenant_id: tid },
   })
-  if (!assignment) throw errors.notFound('Montagem nao encontrada.')
+  if (!assignment) throw errors.notFound('Montagem não encontrada.')
 
   await prisma.$transaction(async (tx) => {
     // CONDICIONAL: so a remocao que de fato acontecer devolve o equipamento.

@@ -96,7 +96,7 @@ export function assinaturaDesenhada(valor: unknown): string | null {
 
   const bytes = Buffer.from(base64, 'base64')
   if (!bytes.subarray(0, MAGICA_PNG.length).equals(MAGICA_PNG)) {
-    throw errors.unprocessable('A assinatura desenhada nao e um PNG valido.')
+    throw errors.unprocessable('A assinatura desenhada não e um PNG válido.')
   }
 
   return dataUrl

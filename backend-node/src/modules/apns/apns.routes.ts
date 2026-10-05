@@ -23,7 +23,7 @@ const createSchema = z.object({
 const updateSchema = createSchema.partial()
 
 function tid(req: { auth?: { tenantId: number | null } }): number {
-  if (!req.auth?.tenantId) throw errors.forbidden('Tenant nao definido.')
+  if (!req.auth?.tenantId) throw errors.forbidden('Tenant não definido.')
   return req.auth.tenantId
 }
 
@@ -72,7 +72,7 @@ apnsRouter.get('/apns/:id', async (req, res, next) => {
     const item = await prisma.apns.findFirst({
       where: { id: BigInt(Number(req.params.id)), tenant_id: BigInt(tid(req)) },
     })
-    if (!item) throw errors.notFound('APN nao encontrada.')
+    if (!item) throw errors.notFound('APN não encontrada.')
     success(res, item)
   } catch (e) { next(e) }
 })
@@ -82,7 +82,7 @@ apnsRouter.put('/apns/:id', async (req, res, next) => {
     const tenantId = tid(req)
     const id = BigInt(Number(req.params.id))
     const exists = await prisma.apns.findFirst({ where: { id, tenant_id: BigInt(tenantId) }, select: { id: true } })
-    if (!exists) throw errors.notFound('APN nao encontrada.')
+    if (!exists) throw errors.notFound('APN não encontrada.')
 
     const input = updateSchema.parse(req.body ?? {})
     const data: Record<string, unknown> = { updated_at: new Date() }
@@ -105,7 +105,7 @@ apnsRouter.delete('/apns/:id', async (req, res, next) => {
     })
     // 404 quando nada foi apagado: id inexistente OU de outra empresa, com a
     // mesma resposta. Antes devolvia 200 "removido" sem ter removido nada.
-    if (removidos.count === 0) throw errors.notFound('Registro nao encontrado.')
+    if (removidos.count === 0) throw errors.notFound('Registro não encontrado.')
     success(res, null, 'APN removida.')
   } catch (e) { next(e) }
 })

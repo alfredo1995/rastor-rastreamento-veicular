@@ -28,7 +28,7 @@ export const asaasRouter = Router()
 asaasRouter.use('/billing/asaas', requireAuth, requireTenant, requireProfile('admin', 'financeiro'))
 
 function tid(req: { auth?: { tenantId: number | null } }): bigint {
-  if (!req.auth?.tenantId) throw errors.forbidden('Tenant nao definido.')
+  if (!req.auth?.tenantId) throw errors.forbidden('Tenant não definido.')
   return BigInt(req.auth.tenantId)
 }
 
@@ -102,7 +102,7 @@ async function contarFaturas(tenantId: bigint) {
 asaasRouter.get('/billing/asaas/balance', async (req, res, next) => {
   try {
     const asaas = await servicoAsaas(tid(req))
-    if (!asaas) throw errors.unprocessable('Asaas nao configurado para este tenant.')
+    if (!asaas) throw errors.unprocessable('Asaas não configurado para este tenant.')
     const r = await asaas.balance()
     if (!r.success) throw errors.unprocessable('Asaas: ' + (r.error ?? 'erro ao consultar saldo.'))
     success(res, { saldo: r.data?.balance ?? r.data?.totalBalance ?? null })
@@ -128,9 +128,9 @@ asaasRouter.post('/billing/asaas/invoices/:id/charge', async (req, res, next) =>
       where: { id: invoiceId, tenant_id: tenantId },
       select: { provider: true, provider_id: true },
     })
-    if (!existente) throw errors.notFound('Fatura nao encontrada.')
+    if (!existente) throw errors.notFound('Fatura não encontrada.')
     if (existente.provider === 'asaas' && existente.provider_id) {
-      throw errors.conflict('Fatura ja tem cobranca no Asaas. Use sincronizar ou cancele a cobranca antes.')
+      throw errors.conflict('Fatura ja tem cobrança no Asaas. Use sincronizar ou cancele a cobrança antes.')
     }
 
     const r = await emitirCobranca(tenantId, invoiceId, {
@@ -151,13 +151,13 @@ asaasRouter.delete('/billing/asaas/invoices/:id/charge', async (req, res, next) 
       where: { id: invoiceId, tenant_id: tenantId },
       select: { id: true, provider: true, provider_id: true },
     })
-    if (!invoice) throw errors.notFound('Fatura nao encontrada.')
+    if (!invoice) throw errors.notFound('Fatura não encontrada.')
     if (invoice.provider !== 'asaas' || !invoice.provider_id) {
-      throw errors.unprocessable('Fatura sem cobranca Asaas.')
+      throw errors.unprocessable('Fatura sem cobrança Asaas.')
     }
 
     const asaas = await servicoAsaas(tenantId)
-    if (!asaas) throw errors.unprocessable('Asaas nao configurado para este tenant.')
+    if (!asaas) throw errors.unprocessable('Asaas não configurado para este tenant.')
 
     const r = await asaas.cancelCharge(invoice.provider_id)
     if (!r.success) throw errors.unprocessable('Asaas: ' + (r.error ?? 'falha ao cancelar cobranca.'))
@@ -181,13 +181,13 @@ asaasRouter.get('/billing/asaas/invoices/:id/pix', async (req, res, next) => {
       where: { id: invoiceId, tenant_id: tenantId },
       select: { id: true, provider: true, provider_id: true },
     })
-    if (!invoice) throw errors.notFound('Fatura nao encontrada.')
+    if (!invoice) throw errors.notFound('Fatura não encontrada.')
     if (invoice.provider !== 'asaas' || !invoice.provider_id) {
-      throw errors.unprocessable('Fatura sem cobranca Asaas. Emita a cobranca antes.')
+      throw errors.unprocessable('Fatura sem cobrança Asaas. Emita a cobrança antes.')
     }
 
     const asaas = await servicoAsaas(tenantId)
-    if (!asaas) throw errors.unprocessable('Asaas nao configurado para este tenant.')
+    if (!asaas) throw errors.unprocessable('Asaas não configurado para este tenant.')
 
     const r = await asaas.getPixQrCode(invoice.provider_id)
     if (!r.success || !r.data) throw errors.unprocessable('Asaas: ' + (r.error ?? 'falha ao obter PIX.'))
@@ -283,7 +283,7 @@ asaasRouter.post('/billing/asaas/clients/:id/customer', async (req, res, next) =
     const clientId = idDaRota(req.params.id, 'cliente')
 
     const asaas = await servicoAsaas(tenantId)
-    if (!asaas) throw errors.unprocessable('Asaas nao configurado para este tenant.')
+    if (!asaas) throw errors.unprocessable('Asaas não configurado para este tenant.')
 
     const r = await resolverCustomer(asaas, tenantId, clientId)
     if (!r.customerId) throw errors.unprocessable(r.error ?? 'Falha ao cadastrar cliente no Asaas.')

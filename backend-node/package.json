@@ -28,7 +28,8 @@
     "db:semear:contrato": "node prisma/seed-contrato.mjs",
     "prisma:pull": "prisma db pull",
     "prisma:generate": "prisma generate",
-    "map-modules": "node tools/map-modules.mjs"
+    "map-modules": "node tools/map-modules.mjs",
+    "conferir:acentos": "node scripts/conferir-acentos.mjs --autoteste && node scripts/conferir-acentos.mjs"
   },
   "dependencies": {
     "@prisma/client": "^5.22.0",

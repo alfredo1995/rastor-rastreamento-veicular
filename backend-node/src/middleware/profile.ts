@@ -14,6 +14,6 @@ export function requireProfile(...allowed: string[]): RequestHandler {
     if (!req.auth) return next(errors.unauthorized())
     if (allowed.includes(req.auth.perfil)) return next()
     if (liberadoPelaPermissao(req, req.auth, allowed)) return next()
-    next(errors.forbidden('Perfil sem permissao.'))
+    next(errors.forbidden('Perfil sem permissão.'))
   }
 }

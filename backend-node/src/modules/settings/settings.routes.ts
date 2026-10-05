@@ -91,7 +91,7 @@ const upload = multer({
 })
 
 function tid(req: { auth?: { tenantId: number | null } }): number {
-  if (!req.auth?.tenantId) throw errors.forbidden('Tenant nao definido.')
+  if (!req.auth?.tenantId) throw errors.forbidden('Tenant não definido.')
   return req.auth.tenantId
 }
 
@@ -206,7 +206,7 @@ settingsRouter.post('/settings/logo', upload.single('logo'), async (req, res, ne
     // A extensao vem do CONTEUDO, nao do que o cliente declarou.
     const ext = formatoRealDaImagem(file.buffer)
     if (!ext) {
-      throw errors.unprocessable('O arquivo enviado nao e uma imagem PNG, JPG ou WebP.')
+      throw errors.unprocessable('O arquivo enviado não e uma imagem PNG, JPG ou WebP.')
     }
     // Hash inclui tenant_id + secret + ext + conteudo, para nome opaco e
     // cache-bust automatico em re-uploads.
@@ -282,7 +282,7 @@ settingsRouter.post('/settings/icone', upload.single('icone'), async (req, res, 
 
     const ext = formatoRealDaImagem(file.buffer)
     if (!ext) {
-      throw errors.unprocessable('O arquivo enviado nao e uma imagem PNG, JPG ou WebP.')
+      throw errors.unprocessable('O arquivo enviado não e uma imagem PNG, JPG ou WebP.')
     }
 
     const url = gravarImagemDaEmpresa(ICONES_DIR, 'icones', tenantId, file.buffer, ext)

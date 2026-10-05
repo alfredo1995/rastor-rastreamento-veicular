@@ -128,7 +128,7 @@ export async function estadoDoVeiculo(
     where: { id: BigInt(vehicleId), tenant_id: BigInt(tenantId) },
     select: { placa: true, id_traccar: true },
   })
-  if (!veiculo) throw errors.notFound('Veiculo nao encontrado.')
+  if (!veiculo) throw errors.notFound('Veículo não encontrado.')
   const placa = veiculo.placa ?? null
 
   const svc = await TraccarClientFactory.forTenant(tenantId)

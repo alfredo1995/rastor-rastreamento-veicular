@@ -29,7 +29,7 @@ export const fiscalRouter = Router()
 fiscalRouter.use('/fiscal', requireAuth, requireTenant, requireProfile('admin', 'financeiro'))
 
 function tid(req: { auth?: { tenantId: number | null } }): bigint {
-  if (!req.auth?.tenantId) throw errors.forbidden('Tenant nao definido.')
+  if (!req.auth?.tenantId) throw errors.forbidden('Tenant não definido.')
   return BigInt(req.auth.tenantId)
 }
 
@@ -211,7 +211,7 @@ fiscalRouter.post('/fiscal/provedor/testar', async (req, res, next) => {
 fiscalRouter.get('/fiscal/servicos-municipais', async (req, res, next) => {
   try {
     const asaas = await servicoAsaas(tid(req))
-    if (!asaas) throw errors.unprocessable('Integracao Asaas nao configurada.')
+    if (!asaas) throw errors.unprocessable('Integração Asaas não configurada.')
 
     const busca = typeof req.query.busca === 'string' ? req.query.busca : ''
     const r = await asaas.municipalServices(busca)
@@ -297,7 +297,7 @@ fiscalRouter.get('/fiscal/notas/:id', async (req, res, next) => {
     const tenantId = tid(req)
     const id = BigInt(req.params.id ?? '0')
     const nota = await prisma.fiscal_notes.findFirst({ where: { id, tenant_id: tenantId } })
-    if (!nota) throw errors.notFound('Nota nao encontrada.')
+    if (!nota) throw errors.notFound('Nota não encontrada.')
 
     // Reler no provedor a cada consulta mantem numero e PDF em dia mesmo se o
     // webhook nao chegar — webhook se perde em deploy e troca de URL.

@@ -50,14 +50,14 @@ async function instaladorPermitido(
   const e = await escopoDoTecnico(req)
   if (!e.restrito) return pedido
   const proprio = e.dono ?? BigInt(-1)
-  if (pedido !== null && pedido !== proprio) throw errors.notFound('Instalador nao encontrado.')
+  if (pedido !== null && pedido !== proprio) throw errors.notFound('Instalador não encontrado.')
   return proprio
 }
 
 const DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 
 function tid(req: { auth?: { tenantId: number | null } }): number {
-  if (!req.auth?.tenantId) throw errors.forbidden('Tenant nao definido.')
+  if (!req.auth?.tenantId) throw errors.forbidden('Tenant não definido.')
   return req.auth.tenantId
 }
 
@@ -80,7 +80,7 @@ agendaRouter.get('/agenda/me', async (req, res, next) => {
   try {
     const tenantId = BigInt(tid(req))
     const userId = req.auth?.userId
-    if (!userId) throw errors.forbidden('Usuario nao identificado.')
+    if (!userId) throw errors.forbidden('Usuário não identificado.')
     const dateStr = typeof req.query.date === 'string' && DATE.safeParse(req.query.date).success
       ? req.query.date
       : new Date().toISOString().slice(0, 10)
@@ -138,7 +138,7 @@ agendaRouter.post('/agenda/os/:id/start', async (req, res, next) => {
       where: { id, tenant_id: tenantId },
       select: { id: true, status: true },
     })
-    if (!exists) throw errors.notFound('OS nao encontrada.')
+    if (!exists) throw errors.notFound('OS não encontrada.')
     // "Iniciar" numa ordem concluida ou cancelada a devolvia para
     // `em_andamento`, de onde ela podia ser concluida de novo. Ver
     // `STATUS_ENCERRADOS` em service-orders.service.ts.
@@ -397,7 +397,7 @@ agendaRouter.post('/agenda/confirm-d1', async (req, res, next) => {
   try {
     // Confirmar a D-1 manda WhatsApp aos clientes de TODOS os tecnicos: e
     // trabalho da gestao, e nao de quem esta em campo.
-    if (req.auth?.perfil === 'instalador') throw errors.forbidden('A confirmacao da vespera e feita pela gestao.')
+    if (req.auth?.perfil === 'instalador') throw errors.forbidden('A confirmação da vespera e feita pela gestao.')
     const input = confirmSchema.parse(req.body ?? {})
     const tenantId = BigInt(tid(req))
 

@@ -220,7 +220,7 @@ export async function exigirPessoaDoFechamento(
         ? exigirIndicadorParceiroDoTenant(pessoaId, tenantId)
         : exigirIndicadorDoTenant(pessoaId, tenantId)
     case 'ponto': return exigirPontoDeInstalacaoDoTenant(pessoaId, tenantId)
-    default: throw errors.notFound('Pessoa nao encontrada.')
+    default: throw errors.notFound('Pessoa não encontrada.')
   }
 }
 

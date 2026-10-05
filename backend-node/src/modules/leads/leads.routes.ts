@@ -55,12 +55,12 @@ const ESTAGIOS_VALIDOS = ['novo', 'qualificado', 'proposta', 'negociacao', 'ganh
  * sempre preenche isto, entao a recusa e uma rede, nao um caminho.
  */
 function usuarioAtual(req: { auth?: { userId?: number } }): number {
-  if (!req.auth?.userId) throw errors.forbidden('Usuario nao identificado.')
+  if (!req.auth?.userId) throw errors.forbidden('Usuário não identificado.')
   return req.auth.userId
 }
 
 function tid(req: { auth?: { tenantId: number | null } }): number {
-  if (!req.auth?.tenantId) throw errors.forbidden('Tenant nao definido.')
+  if (!req.auth?.tenantId) throw errors.forbidden('Tenant não definido.')
   return req.auth.tenantId
 }
 
@@ -323,7 +323,7 @@ leadsRouter.get('/leads/:id', async (req, res, next) => {
     const id = BigInt(Number(req.params.id))
     const tenantId = BigInt(tid(req))
     const lead = await prisma.client_leads.findFirst({ where: { id, tenant_id: tenantId } })
-    if (!lead) throw errors.notFound('Lead nao encontrado.')
+    if (!lead) throw errors.notFound('Lead não encontrado.')
     success(res, lead)
   } catch (e) { next(e) }
 })
@@ -424,7 +424,7 @@ leadsRouter.put('/leads/:id', async (req, res, next) => {
       where: { id, tenant_id: tenantId },
       select: { id: true, status: true, indicador_id: true, data_conversao: true },
     })
-    if (!exists) throw errors.notFound('Lead nao encontrado.')
+    if (!exists) throw errors.notFound('Lead não encontrado.')
 
     const input = padronizarCaixa(baseSchema.partial().parse(req.body ?? {}), CAIXA_DO_LEAD)
     const data: Record<string, unknown> = { updated_at: new Date() }
@@ -464,7 +464,7 @@ leadsRouter.post('/leads/:id/transition', async (req, res, next) => {
     const id = BigInt(Number(req.params.id))
     const tenantId = BigInt(tid(req))
     const exists = await prisma.client_leads.findFirst({ where: { id, tenant_id: tenantId }, select: { id: true, indicador_id: true } })
-    if (!exists) throw errors.notFound('Lead nao encontrado.')
+    if (!exists) throw errors.notFound('Lead não encontrado.')
     const input = transitionSchema.parse(req.body ?? {})
 
     const data: Record<string, unknown> = {
@@ -493,7 +493,7 @@ leadsRouter.post('/leads/:id/convert', async (req, res, next) => {
     const id = BigInt(Number(req.params.id))
     const tenantId = BigInt(tid(req))
     const lead = await prisma.client_leads.findFirst({ where: { id, tenant_id: tenantId } })
-    if (!lead) throw errors.notFound('Lead nao encontrado.')
+    if (!lead) throw errors.notFound('Lead não encontrado.')
     if (lead.client_id) {
       const existing = await prisma.clients.findFirst({ where: { id: lead.client_id, tenant_id: tenantId } })
       if (existing) {
@@ -561,7 +561,7 @@ leadsRouter.delete('/leads/:id', async (req, res, next) => {
     const removidos = await prisma.client_leads.deleteMany({ where: { id, tenant_id: tenantId } })
     // 404 quando nada foi apagado: id inexistente OU de outra empresa, com a
     // mesma resposta. Antes devolvia 200 "removido" sem ter removido nada.
-    if (removidos.count === 0) throw errors.notFound('Registro nao encontrado.')
+    if (removidos.count === 0) throw errors.notFound('Registro não encontrado.')
     success(res, null, 'Lead removido.')
   } catch (e) { next(e) }
 })

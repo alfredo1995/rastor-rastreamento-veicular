@@ -95,7 +95,7 @@ const upload = multer({
 })
 
 function tid(req: { auth?: { tenantId: number | null } }): number {
-  if (!req.auth?.tenantId) throw errors.forbidden('Tenant nao definido.')
+  if (!req.auth?.tenantId) throw errors.forbidden('Tenant não definido.')
   return req.auth.tenantId
 }
 
@@ -496,7 +496,7 @@ payoutsRouter.post('/payouts', async (req, res, next) => {
     // este tratamento a violacao subia como erro nao previsto e o usuario via
     // "Erro interno do servidor", sem entender que o fechamento ja existia.
     if (ehViolacaoDeUnicidade(e)) {
-      next(errors.conflict('Ja existe fechamento para esta pessoa neste periodo.'))
+      next(errors.conflict('Ja existe fechamento para esta pessoa neste período.'))
       return
     }
     next(e)
@@ -532,7 +532,7 @@ payoutsRouter.put('/payouts/:id', async (req, res, next) => {
     const tenantId = BigInt(tid(req))
     const input = updateSchema.parse(req.body ?? {})
     const exists = await prisma.payouts.findFirst({ where: { id, tenant_id: tenantId }, select: { id: true } })
-    if (!exists) throw errors.notFound('Fechamento nao encontrado.')
+    if (!exists) throw errors.notFound('Fechamento não encontrado.')
 
     const data: Record<string, unknown> = { updated_at: new Date() }
     if ('valor_total' in input && input.valor_total !== undefined) data.valor_total = Number(input.valor_total)
@@ -598,7 +598,7 @@ payoutsRouter.delete('/payouts/:id', async (req, res, next) => {
     // tela dava baixa de um fechamento que continuava la. Agora o resultado
     // reflete o que aconteceu de fato.
     const { count } = await prisma.payouts.deleteMany({ where: { id, tenant_id: tenantId } })
-    if (count === 0) throw errors.notFound('Fechamento nao encontrado.')
+    if (count === 0) throw errors.notFound('Fechamento não encontrado.')
     success(res, null, 'Fechamento removido.')
   } catch (e) { next(e) }
 })
@@ -608,9 +608,9 @@ async function handleUpload(req: import('express').Request, kind: 'comprovante' 
   const id = BigInt(Number(req.params.id))
   const tenantId = BigInt(tid(req))
   const exists = await prisma.payouts.findFirst({ where: { id, tenant_id: tenantId }, select: { id: true } })
-  if (!exists) throw errors.notFound('Fechamento nao encontrado.')
+  if (!exists) throw errors.notFound('Fechamento não encontrado.')
   const file = (req as unknown as { file?: Express.Multer.File }).file
-  if (!file) throw errors.unprocessable('Arquivo nao enviado.')
+  if (!file) throw errors.unprocessable('Arquivo não enviado.')
   const ext = ALLOWED_MIME[file.mimetype] ?? '.bin'
   const filename = `${tenantId}-${id}-${kind}-${crypto.randomBytes(6).toString('hex')}${ext}`
   const fullPath = path.join(PAYOUTS_DIR, filename)
@@ -676,10 +676,10 @@ async function baixarAnexo(
     where: { id, tenant_id: tenantId },
     select: { comprovante_url: true, nf_url: true },
   })
-  if (!payout) throw errors.notFound('Fechamento nao encontrado.')
+  if (!payout) throw errors.notFound('Fechamento não encontrado.')
 
   const nome = nomeDeArquivoSeguro(kind === 'comprovante' ? payout.comprovante_url : payout.nf_url)
-  if (!nome) throw errors.notFound('Anexo nao encontrado.')
+  if (!nome) throw errors.notFound('Anexo não encontrado.')
 
   // O ARQUIVO tambem tem de ser desta empresa, e nao so o fechamento.
   //
@@ -690,12 +690,12 @@ async function baixarAnexo(
   // O campo saiu do PUT em 05/09/2026 — isto aqui e o que fecha as linhas que
   // ja estivessem gravadas, e vale para qualquer caminho futuro de escrita.
   if (!nome.startsWith(`${tenantId}-`)) {
-    throw errors.notFound('Anexo nao encontrado.')
+    throw errors.notFound('Anexo não encontrado.')
   }
 
   const caminho = path.join(PAYOUTS_DIR, nome)
   if (!caminho.startsWith(PAYOUTS_DIR) || !fs.existsSync(caminho)) {
-    throw errors.notFound('Anexo nao encontrado.')
+    throw errors.notFound('Anexo não encontrado.')
   }
 
   res.setHeader('Content-Disposition', `attachment; filename="${kind}-${id}${path.extname(nome)}"`)

@@ -163,7 +163,7 @@ export async function dispararEmMassa(
   if (!entrada.confirmar) return { ...previa, enfileiradas: 0, confirmado: false }
 
   if (destinatarios.length === 0) {
-    throw errors.unprocessable('Nenhum destinatario com telefone valido neste publico.')
+    throw errors.unprocessable('Nenhum destinatário com telefone válido neste publico.')
   }
 
   const agora = new Date()

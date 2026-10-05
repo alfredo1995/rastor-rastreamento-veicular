@@ -21,7 +21,7 @@ const adminOnly = requireProfile('admin')
 const broad = requireProfile('admin', 'supervisor')
 
 function tid(req: { auth?: { tenantId: number | null } }): number {
-  if (!req.auth?.tenantId) throw errors.forbidden('Tenant nao definido.')
+  if (!req.auth?.tenantId) throw errors.forbidden('Tenant não definido.')
   return req.auth.tenantId
 }
 
@@ -107,7 +107,7 @@ trackingRouter.get('/tracking/positions/:id', broad, async (req, res, next) => {
       WHERE lp.vehicle_id = ${BigInt(vehicleId)} AND lp.tenant_id = ${BigInt(tenantId)}
       LIMIT 1
     `
-    if (!rows.length) throw errors.notFound('Posicao nao encontrada para este veiculo.')
+    if (!rows.length) throw errors.notFound('Posição não encontrada para este veículo.')
     success(res, rows[0])
   } catch (e) { next(e) }
 })
@@ -214,7 +214,7 @@ trackingRouter.post('/tracking/command', adminOnly, async (req, res, next) => {
     const tenantId = tid(req)
     const input = commandSchema.parse(req.body ?? {})
     const svc = await TraccarClientFactory.forTenant(tenantId)
-    if (!svc) throw errors.unprocessable('Traccar nao configurado.')
+    if (!svc) throw errors.unprocessable('Traccar não configurado.')
 
     // O VINCULO MORA EM `vehicles.id_traccar`, e nao em `tracking_devices`.
     //
@@ -232,9 +232,9 @@ trackingRouter.post('/tracking/command', adminOnly, async (req, res, next) => {
       where: { id: BigInt(input.vehicle_id), tenant_id: BigInt(tenantId) },
       select: { id_traccar: true },
     })
-    if (!veiculo) throw errors.notFound('Veiculo nao encontrado.')
+    if (!veiculo) throw errors.notFound('Veículo não encontrado.')
     if (veiculo.id_traccar === null) {
-      throw errors.unprocessable('Veiculo nao vinculado a plataforma de rastreamento.')
+      throw errors.unprocessable('Veículo não vinculado à plataforma de rastreamento.')
     }
 
     const result = await svc.sendCommand(String(veiculo.id_traccar), input.command)
@@ -269,12 +269,12 @@ trackingRouter.get('/tracking/history/:id', broad, async (req, res, next) => {
       where: { id: BigInt(vehicleId), tenant_id: BigInt(tenantId) },
       select: { id: true, placa: true },
     })
-    if (!vehicle) throw errors.notFound('Veiculo nao encontrado.')
+    if (!vehicle) throw errors.notFound('Veículo não encontrado.')
 
     const dataDe = new Date(params.data_de)
     const dataAte = new Date(params.data_ate)
     const diffHours = (dataAte.getTime() - dataDe.getTime()) / 3_600_000
-    if (diffHours > 72) throw errors.unprocessable('Periodo maximo: 72 horas por consulta.')
+    if (diffHours > 72) throw errors.unprocessable('Período máximo: 72 horas por consulta.')
 
     const positions = await prisma.position_history.findMany({
       where: {

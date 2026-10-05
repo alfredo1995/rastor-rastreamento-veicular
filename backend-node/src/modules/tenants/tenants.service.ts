@@ -104,7 +104,7 @@ export async function list(params: ListTenantsParams) {
 
 export async function findById(id: number) {
   const tenant = await prisma.tenants.findUnique({ where: { id: BigInt(id) } })
-  if (!tenant) throw errors.notFound('Empresa nao encontrada.')
+  if (!tenant) throw errors.notFound('Empresa não encontrada.')
   return tenant
 }
 
@@ -126,7 +126,7 @@ export async function resetarSenhaDeUsuario(tenantId: number, userId: number, se
     where: { id: BigInt(userId), tenant_id: BigInt(tenantId) },
     select: { id: true, email: true, nome: true },
   })
-  if (!alvo) throw errors.notFound('Usuario nao encontrado nesta empresa.')
+  if (!alvo) throw errors.notFound('Usuário não encontrado nesta empresa.')
 
   // Mesma politica do cadastro de usuario: a senha nao pode conter o proprio
   // e-mail/nome nem ser fraca. Recusar aqui evita gravar uma senha que o
@@ -313,7 +313,7 @@ async function conferirModulos(input: CreateTenantInput) {
     if (!escolha.pacote_id) continue
     const pacote = porId.get(String(escolha.pacote_id))
     if (!pacote) {
-      throw errors.unprocessable('Pacote nao encontrado.', {
+      throw errors.unprocessable('Pacote não encontrado.', {
         modulos: [`O pacote ${escolha.pacote_id} (${escolha.modulo}) nao existe.`],
       })
     }

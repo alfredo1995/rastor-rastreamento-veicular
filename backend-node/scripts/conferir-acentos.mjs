@@ -1,0 +1,184 @@
+#!/usr/bin/env node
+/**
+ * ACENTO FALTANDO em mensagem que chega na TELA do cliente.
+ *
+ * ─── Por que o backend tambem entra nisso ─────────────────────────────
+ *
+ * Porque metade do texto que o usuario le nao mora no painel: mora aqui. Toda
+ * recusa de formulario, todo 422 de validacao e todo aviso de integracao sai
+ * de `errors.unprocessable(...)` ou de um `message:` e aparece como faixa
+ * vermelha na tela. Medido em 05/10/2026: 301 dessas mensagens em 95 arquivos,
+ * dizendo ao cliente "Usuario nao encontrado", "Veiculo nao disponivel",
+ * "Traccar nao configurado".
+ *
+ * A vistoria da tela so viu a ponta — "Traccar nao configurado" apareceu no
+ * Mapa/Posicoes e parecia um texto do painel. Nao era: veio da API.
+ *
+ * ─── O que ela mexe, e so isso ────────────────────────────────────────
+ *
+ *   errors.<tipo>('mensagem')     o texto do erro HTTP
+ *   message: 'mensagem'           o campo de resposta
+ *   success(dado, 'mensagem')     a confirmacao
+ *
+ * Nada mais. Nao toca comentario (este projeto escreve comentario sem acento
+ * de proposito), nao toca chave, nao toca slug, nao toca log de servidor —
+ * `logger.info('posicao sincronizada')` e para quem opera a VPS, nao para o
+ * cliente, e acentuar log so dificulta o `grep`.
+ *
+ * Nenhum codigo casa com esse texto: conferido em 05/10/2026, nem o frontend
+ * (`message.includes(...)`) nem o backend fazem isso. Quem depende da letra
+ * sao os TESTES, e e la que a troca aparece — de proposito.
+ *
+ * Uso:
+ *   node scripts/conferir-acentos.mjs              (relatorio; sai 1 se achar)
+ *   node scripts/conferir-acentos.mjs --corrigir
+ *   node scripts/conferir-acentos.mjs --autoteste
+ */
+import { readdirSync, readFileSync, writeFileSync, statSync } from 'node:fs'
+import { join, dirname } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..', 'src')
+
+const DICIONARIO = {
+  mes: 'mês', media: 'média', periodo: 'período', nao: 'não', voce: 'você',
+  sao: 'são', tambem: 'também', proximo: 'próximo', proxima: 'próxima',
+  pagina: 'página', paginas: 'páginas', comissao: 'comissão', comissoes: 'comissões',
+  instalacao: 'instalação', instalacoes: 'instalações', servico: 'serviço',
+  servicos: 'serviços', usuario: 'usuário', usuarios: 'usuários',
+  numero: 'número', numeros: 'números', codigo: 'código', codigos: 'códigos',
+  relatorio: 'relatório', relatorios: 'relatórios', veiculo: 'veículo',
+  veiculos: 'veículos', endereco: 'endereço', enderecos: 'endereços',
+  ultima: 'última', ultimo: 'último', ultimos: 'últimos', ultimas: 'últimas',
+  disponivel: 'disponível', disponiveis: 'disponíveis', obrigatorio: 'obrigatório',
+  obrigatoria: 'obrigatória', minimo: 'mínimo', maximo: 'máximo',
+  historico: 'histórico', tecnico: 'técnico', tecnicos: 'técnicos',
+  acao: 'ação', acoes: 'ações', situacao: 'situação', observacao: 'observação',
+  descricao: 'descrição', emissao: 'emissão', posicao: 'posição',
+  posicoes: 'posições', sincronizacao: 'sincronização', configuracao: 'configuração',
+  configuracoes: 'configurações', notificacao: 'notificação',
+  notificacoes: 'notificações', informacao: 'informação', informacoes: 'informações',
+  manutencao: 'manutenção', conclusao: 'conclusão', migracao: 'migração',
+  possivel: 'possível', digitos: 'dígitos', modulos: 'módulos',
+  catalogo: 'catálogo', grafico: 'gráfico', invalido: 'inválido',
+  invalida: 'inválida', invalidos: 'inválidos', invalidas: 'inválidas',
+  valido: 'válido', valida: 'válida', credito: 'crédito', debito: 'débito',
+  // Entraram depois da primeira rodada: a varredura por terminacao
+  // (-cao, -ncia, -avel, -orio) mostrou que faltavam estas no texto que
+  // ja estava na tela. Metodo vale mais que memoria para lista assim.
+  integracao: 'integração', integracoes: 'integrações', ativacao: 'ativação',
+  sessao: 'sessão', permissao: 'permissão', permissoes: 'permissões',
+  autenticacao: 'autenticação', indicacao: 'indicação', indicacoes: 'indicações',
+  destinatario: 'destinatário', destinatarios: 'destinatários',
+  confirmacao: 'confirmação', obrigatorios: 'obrigatórios', obrigatorias: 'obrigatórias',
+  padrao: 'padrão', padroes: 'padrões', indisponivel: 'indisponível',
+  importacao: 'importação', exportacao: 'exportação', precisao: 'precisão',
+  pendencia: 'pendência', pendencias: 'pendências', referencia: 'referência',
+  sequencia: 'sequência', experiencia: 'experiência', licenca: 'licença',
+  cobranca: 'cobrança', cobrancas: 'cobranças', seguranca: 'segurança',
+  diferenca: 'diferença', mudanca: 'mudança',
+}
+
+const PALAVRAS = Object.keys(DICIONARIO).sort((a, b) => b.length - a.length)
+const RE = new RegExp('(^|[^A-Za-zÀ-ÿ])(' + PALAVRAS.join('|') + ')(?![A-Za-zÀ-ÿ])', 'gi')
+
+function comCaixa(o, a) {
+  if (o === o.toUpperCase()) return a.toUpperCase()
+  if (o[0] === o[0].toUpperCase()) return a[0].toUpperCase() + a.slice(1)
+  return a
+}
+const acentuar = (t) => t.replace(RE, (_, antes, p) => antes + comCaixa(p, DICIONARIO[p.toLowerCase()]))
+
+/**
+ * Mensagem de verdade, e nao chave nem identificador.
+ *
+ * Exige espaco: `errors.notFound('cliente')` fica como esta — uma palavra
+ * solta e quase sempre nome de recurso, nao frase para o cliente. E recusa
+ * `_`, `{`, `<`, `=` e `/`, que denunciam slug, template de codigo ou caminho.
+ */
+function ehMensagem(t) {
+  if (!/^[A-Za-zÀ-ÿ"']/.test(t.trim())) return false
+  if (!/ /.test(t.trim())) return false
+  return !/[_{}<>=]|https?:\/\//.test(t)
+}
+
+const FORMAS = [
+  // errors.algumaCoisa('...')
+  /(errors\.\w+\(\s*)(['"])([^'"\r\n]{6,300})(\2)/g,
+  // message: '...'
+  /(message:\s*)(['"])([^'"\r\n]{6,300})(\2)/g,
+  // success(x, '...')
+  /(success\([^,()]*,\s*)(['"])([^'"\r\n]{6,300})(\2)/g,
+]
+
+function corrigirLinha(l) {
+  const t = l.trim()
+  if (t.startsWith('//') || t.startsWith('*') || t.startsWith('/*')) return l
+  const corte = l.indexOf('//')
+  const cabeca = corte >= 0 ? l.slice(0, corte) : l
+  const cauda = corte >= 0 ? l.slice(corte) : ''
+  let s = cabeca
+  for (const re of FORMAS) {
+    s = s.replace(re, (m, pre, aspa, texto, fim) => (ehMensagem(texto) ? pre + aspa + acentuar(texto) + fim : m))
+  }
+  return s + cauda
+}
+
+function autoteste() {
+  const casos = [
+    ['acusa errors.*', "    throw errors.notFound('Veiculo nao encontrado.')", true],
+    ['acusa message:', "      message: 'Asaas nao configurado para este tenant.',", true],
+    ['acusa success()', "    success(res, 'Comissao paga com sucesso.')", true],
+    ['NAO acusa log de servidor', "    logger.info('posicao sincronizada do tenant')", false],
+    ['NAO acusa palavra solta', "    throw errors.notFound('usuario')", false],
+    ['NAO acusa chave de objeto', "    const dados = { observacao: '', acao: '' }", false],
+    ['NAO acusa comentario', '    // o veiculo nao foi encontrado na ultima pagina', false],
+    ['NAO acusa slug com _', "      message: 'erro_de_sincronizacao nao tratado',", false],
+  ]
+  let falhou = false
+  for (const [nome, linha, deve] of casos) {
+    const ok = (corrigirLinha(linha) !== linha) === deve
+    if (!ok) falhou = true
+    console.log(`  ${ok ? 'ok  ' : 'FALHOU'} ${nome}`)
+  }
+  console.log(falhou
+    ? '\nauto-teste: FALHOU — a guarda nao mede o que diz medir.'
+    : '\nauto-teste: ok — acusa mensagem de tela, ignora log, chave, slug e comentario.')
+  return falhou ? 1 : 0
+}
+
+if (process.argv.includes('--autoteste')) process.exit(autoteste())
+
+function arquivos(dir, saida = []) {
+  for (const e of readdirSync(dir)) {
+    const p = join(dir, e)
+    if (statSync(p).isDirectory()) { arquivos(p, saida); continue }
+    // Teste fica de fora: ele AFIRMA a mensagem, e trocar os dois lados de uma
+    // vez faria a suite concordar consigo mesma sem provar nada.
+    if (/\.ts$/.test(e) && !/\.test\.ts$/.test(e)) saida.push(p)
+  }
+  return saida
+}
+
+const corrigir = process.argv.includes('--corrigir')
+const achados = []
+for (const p of arquivos(RAIZ)) {
+  const antes = readFileSync(p, 'utf8')
+  const linhas = antes.split('\n')
+  const depois = linhas.map(corrigirLinha)
+  depois.forEach((l, i) => { if (l !== linhas[i]) achados.push({ p, linha: i + 1, de: linhas[i].trim(), para: l.trim() }) })
+  if (corrigir && depois.join('\n') !== antes) writeFileSync(p, depois.join('\n'), 'utf8')
+}
+
+for (const a of achados) {
+  console.log(`${a.p.replace(/\\/g, '/').split('/src/')[1]}:${a.linha}`)
+  console.log(`  - ${a.de.slice(0, 160)}`)
+  console.log(`  + ${a.para.slice(0, 160)}`)
+}
+if (achados.length === 0) {
+  console.log('acentos: ok — nenhuma mensagem de tela com acento faltando.')
+  process.exit(0)
+}
+console.log(`\n${achados.length} mensagem(ns) de tela com acento faltando.`)
+console.log('Rode com --corrigir, CONFIRA o diff, e ajuste os testes que afirmam a letra.')
+process.exit(corrigir ? 0 : 1)

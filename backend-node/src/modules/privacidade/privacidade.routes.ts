@@ -22,7 +22,7 @@ privacidadeRouter.use('/privacidade', requireAuth, requireTenant)
 const somenteAdmin = requireProfile('admin')
 
 function contexto(req: { auth?: { tenantId: number | null; userId: number } }) {
-  if (!req.auth?.tenantId) throw errors.forbidden('Tenant nao definido.')
+  if (!req.auth?.tenantId) throw errors.forbidden('Tenant não definido.')
   return { tenantId: req.auth.tenantId, userId: req.auth.userId }
 }
 

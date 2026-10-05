@@ -340,7 +340,7 @@ export async function verificarSmtp(tenantId: bigint, destino?: string): Promise
 
   const t = await getTransporter(tenantId)
   if (!t) {
-    return { success: false, faltando: [], enviou: false, message: 'Nao foi possivel montar a conexao SMTP.' }
+    return { success: false, faltando: [], enviou: false, message: 'Não foi possível montar a conexao SMTP.' }
   }
 
   try {

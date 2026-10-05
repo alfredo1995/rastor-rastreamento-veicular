@@ -67,7 +67,7 @@ export async function findOrFail(id: number, tenantId: number) {
       created_at: true, updated_at: true,
     },
   })
-  if (!user) throw errors.notFound('Usuario nao encontrado.')
+  if (!user) throw errors.notFound('Usuário não encontrado.')
   return user
 }
 
@@ -175,7 +175,7 @@ export async function update(id: number, tenantId: number, input: UpdateInput) {
 
 export async function softDelete(id: number, tenantId: number, currentUserId: number) {
   if (id === currentUserId) {
-    throw errors.forbidden('Voce nao pode desativar sua propria conta.')
+    throw errors.forbidden('Você não pode desativar sua propria conta.')
   }
   await findOrFail(id, tenantId)
   await prisma.users.update({

@@ -35,7 +35,7 @@ const updateSchema = z.object({
 
 export const list: RequestHandler = async (req, res, next) => {
   try {
-    if (!req.auth?.tenantId) throw errors.forbidden('Tenant nao definido.')
+    if (!req.auth?.tenantId) throw errors.forbidden('Tenant não definido.')
     const params = listSchema.parse(req.query)
     const result = await svc.list({ ...params, tenantId: req.auth.tenantId })
     paginated(res, result.items, result.total, params.page, params.per_page, { counts: result.counts })
@@ -46,7 +46,7 @@ export const list: RequestHandler = async (req, res, next) => {
 
 export const show: RequestHandler = async (req, res, next) => {
   try {
-    if (!req.auth?.tenantId) throw errors.forbidden('Tenant nao definido.')
+    if (!req.auth?.tenantId) throw errors.forbidden('Tenant não definido.')
     const id = Number(req.params.id)
     const user = await svc.findOrFail(id, req.auth.tenantId)
     success(res, user)
@@ -57,7 +57,7 @@ export const show: RequestHandler = async (req, res, next) => {
 
 export const create: RequestHandler = async (req, res, next) => {
   try {
-    if (!req.auth?.tenantId) throw errors.forbidden('Tenant nao definido.')
+    if (!req.auth?.tenantId) throw errors.forbidden('Tenant não definido.')
     const input = createSchema.parse(req.body)
     const user = await svc.create({ ...input, tenantId: req.auth.tenantId })
     success(res, user, 'Usuario criado com sucesso.', 201)
@@ -68,7 +68,7 @@ export const create: RequestHandler = async (req, res, next) => {
 
 export const update: RequestHandler = async (req, res, next) => {
   try {
-    if (!req.auth?.tenantId) throw errors.forbidden('Tenant nao definido.')
+    if (!req.auth?.tenantId) throw errors.forbidden('Tenant não definido.')
     const id = Number(req.params.id)
     const input = updateSchema.parse(req.body ?? {})
     const user = await svc.update(id, req.auth.tenantId, input)
@@ -80,7 +80,7 @@ export const update: RequestHandler = async (req, res, next) => {
 
 export const destroy: RequestHandler = async (req, res, next) => {
   try {
-    if (!req.auth?.tenantId) throw errors.forbidden('Tenant nao definido.')
+    if (!req.auth?.tenantId) throw errors.forbidden('Tenant não definido.')
     const id = Number(req.params.id)
     await svc.softDelete(id, req.auth.tenantId, req.auth.userId)
     success(res, null, 'Usuario desativado com sucesso.')

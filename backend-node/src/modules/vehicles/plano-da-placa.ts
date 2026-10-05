@@ -130,8 +130,8 @@ async function conferir(tid: bigint, vid: bigint, planId: bigint): Promise<{ cli
     prisma.plans.findFirst({ where: { id: planId, tenant_id: tid }, select: { id: true } }),
   ])
 
-  if (!veiculo) throw errors.notFound('Veiculo nao encontrado.')
-  if (!plano) throw errors.notFound('Plano nao encontrado.')
+  if (!veiculo) throw errors.notFound('Veículo não encontrado.')
+  if (!plano) throw errors.notFound('Plano não encontrado.')
   if (!veiculo.client_id) {
     throw errors.unprocessable(
       'Vincule o veiculo a um cliente antes de escolher o plano. ' +
@@ -247,7 +247,7 @@ export async function aplicarPlanoEmLote(input: PlanoEmLote): Promise<ResultadoD
     where: { id: BigInt(input.planId), tenant_id: tid },
     select: { id: true, valor: true },
   })
-  if (!plano) throw errors.notFound('Plano nao encontrado.')
+  if (!plano) throw errors.notFound('Plano não encontrado.')
 
   const { veiculos, novas, trocar, semCliente } = await separarPlacas(tid, pedidos)
 

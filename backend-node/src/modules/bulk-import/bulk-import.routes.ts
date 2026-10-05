@@ -348,7 +348,7 @@ bulkImportRouter.post('/admin/bulk-import', async (req, res, next) => {
     const input = importSchema.parse(req.body)
 
     const tenant = await prisma.tenants.findUnique({ where: { id: BigInt(input.tenant_id) }, select: { id: true } })
-    if (!tenant) throw errors.notFound('Empresa nao encontrada.')
+    if (!tenant) throw errors.notFound('Empresa não encontrada.')
 
     let result: ImportResult
     switch (input.entity) {

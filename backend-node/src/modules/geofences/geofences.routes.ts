@@ -14,7 +14,7 @@ export const geofencesRouter = Router()
 geofencesRouter.use('/geofences', requireAuth, requireTenant, requireProfile('admin', 'supervisor'))
 
 function tid(req: { auth?: { tenantId: number | null } }): number {
-  if (!req.auth?.tenantId) throw errors.forbidden('Tenant nao definido.')
+  if (!req.auth?.tenantId) throw errors.forbidden('Tenant não definido.')
   return req.auth.tenantId
 }
 
@@ -103,7 +103,7 @@ geofencesRouter.get('/geofences/:id', async (req, res, next) => {
     const geo = await prisma.geofences.findFirst({
       where: { id: BigInt(id), tenant_id: BigInt(tenantId) },
     })
-    if (!geo) throw errors.notFound('Cerca virtual nao encontrada.')
+    if (!geo) throw errors.notFound('Cerca virtual não encontrada.')
 
     const vehicles = await prisma.$queryRaw`
       SELECT gv.vehicle_id, v.placa, v.modelo, c.nome AS client_nome
@@ -140,7 +140,7 @@ geofencesRouter.put('/geofences/:id', async (req, res, next) => {
     const exists = await prisma.geofences.findFirst({
       where: { id: BigInt(id), tenant_id: BigInt(tenantId) }, select: { id: true },
     })
-    if (!exists) throw errors.notFound('Cerca virtual nao encontrada.')
+    if (!exists) throw errors.notFound('Cerca virtual não encontrada.')
 
     const input = updateSchema.parse(req.body ?? {})
     const data: Prisma.geofencesUncheckedUpdateInput = { updated_at: new Date() }
@@ -168,7 +168,7 @@ geofencesRouter.delete('/geofences/:id', async (req, res, next) => {
     const exists = await prisma.geofences.findFirst({
       where: { id: BigInt(id), tenant_id: BigInt(tenantId) }, select: { id: true },
     })
-    if (!exists) throw errors.notFound('Cerca virtual nao encontrada.')
+    if (!exists) throw errors.notFound('Cerca virtual não encontrada.')
 
     await prisma.$transaction([
       prisma.geofence_vehicles.deleteMany({ where: { geofence_id: BigInt(id) } }),
@@ -185,7 +185,7 @@ geofencesRouter.post('/geofences/:id/vehicles', async (req, res, next) => {
     const exists = await prisma.geofences.findFirst({
       where: { id: BigInt(id), tenant_id: BigInt(tenantId) }, select: { id: true },
     })
-    if (!exists) throw errors.notFound('Cerca virtual nao encontrada.')
+    if (!exists) throw errors.notFound('Cerca virtual não encontrada.')
 
     const input = vehiclesSchema.parse(req.body ?? {})
 
@@ -215,7 +215,7 @@ geofencesRouter.delete('/geofences/:id/vehicles', async (req, res, next) => {
     const exists = await prisma.geofences.findFirst({
       where: { id: BigInt(id), tenant_id: BigInt(tenantId) }, select: { id: true },
     })
-    if (!exists) throw errors.notFound('Cerca virtual nao encontrada.')
+    if (!exists) throw errors.notFound('Cerca virtual não encontrada.')
 
     const input = vehiclesSchema.parse(req.body ?? {})
     await prisma.geofence_vehicles.deleteMany({

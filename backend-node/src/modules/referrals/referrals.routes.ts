@@ -31,12 +31,12 @@ referralsPublicRouter.use('/portal/indique', limitarRotaPublica(LIMITES.indicaca
 referralsPublicRouter.get('/portal/indique/:code', async (req, res, next) => {
   try {
     const code = String(req.params.code ?? '').trim().toUpperCase()
-    if (!code) throw errors.badRequest('Codigo invalido.')
+    if (!code) throw errors.badRequest('Código inválido.')
     const indicador = await prisma.clients.findFirst({
       where: { referral_code: code, status: 'ativo' },
       select: { id: true, nome: true, tenant_id: true },
     })
-    if (!indicador) throw errors.notFound('Codigo nao encontrado.')
+    if (!indicador) throw errors.notFound('Código não encontrado.')
     // Pega nome do tenant pra branding
     const tenant = await prisma.tenants.findUnique({
       where: { id: indicador.tenant_id },
@@ -68,7 +68,7 @@ referralsPublicRouter.post('/portal/indique/:code', async (req, res, next) => {
       where: { referral_code: code, status: 'ativo' },
       select: { id: true, tenant_id: true, vendedor_id: true },
     })
-    if (!indicador) throw errors.notFound('Codigo nao encontrado.')
+    if (!indicador) throw errors.notFound('Código não encontrado.')
 
     // Cria lead
     const lead = await prisma.client_leads.create({
@@ -134,7 +134,7 @@ function soDoVendedor(req: Parameters<typeof escopoDoVendedor>[0]) {
 referralsRouter.get('/referrals/stats', async (req, res, next) => {
   try {
     const tenantId = BigInt(req.auth?.tenantId ?? 0)
-    if (!tenantId) throw errors.forbidden('Tenant nao definido.')
+    if (!tenantId) throw errors.forbidden('Tenant não definido.')
     const meses = z.coerce.number().int().min(1).max(24).default(3).safeParse(req.query.meses)
     const m = meses.success ? meses.data : 3
     const doVendedor = soDoVendedor(req)
@@ -201,7 +201,7 @@ referralsRouter.get('/referrals/stats', async (req, res, next) => {
 referralsRouter.get('/referrals', async (req, res, next) => {
   try {
     const tenantId = BigInt(req.auth?.tenantId ?? 0)
-    if (!tenantId) throw errors.forbidden('Tenant nao definido.')
+    if (!tenantId) throw errors.forbidden('Tenant não definido.')
 
     const items = await prisma.$queryRaw<Array<{
       id: bigint; codigo_usado: string; status: string;
@@ -246,10 +246,10 @@ referralsRouter.post('/referrals/:id/credit', requireProfile('admin'), async (re
   try {
     const id = BigInt(Number(req.params.id))
     const tenantId = BigInt(req.auth?.tenantId ?? 0)
-    if (!tenantId) throw errors.forbidden('Tenant nao definido.')
+    if (!tenantId) throw errors.forbidden('Tenant não definido.')
     const input = creditSchema.parse(req.body)
     const exists = await prisma.referrals.findFirst({ where: { id, tenant_id: tenantId }, select: { id: true } })
-    if (!exists) throw errors.notFound('Indicacao nao encontrada.')
+    if (!exists) throw errors.notFound('Indicação não encontrada.')
     const updated = await prisma.referrals.update({
       where: { id },
       data: {
@@ -274,13 +274,13 @@ referralsRouter.put('/referrals/:id', async (req, res, next) => {
   try {
     const id = BigInt(Number(req.params.id))
     const tenantId = BigInt(req.auth?.tenantId ?? 0)
-    if (!tenantId) throw errors.forbidden('Tenant nao definido.')
+    if (!tenantId) throw errors.forbidden('Tenant não definido.')
     const input = updateSchema.parse(req.body)
     // A mesma pergunta da lista: o vendedor so altera indicacao que ele ve.
     const visivel = await prisma.$queryRaw<Array<{ id: bigint }>>`
       SELECT r.id FROM referrals r WHERE r.id = ${id} AND r.tenant_id = ${tenantId} ${soDoVendedor(req)}
     `
-    if (!visivel.length) throw errors.notFound('Indicacao nao encontrada.')
+    if (!visivel.length) throw errors.notFound('Indicação não encontrada.')
     const data: Record<string, unknown> = { updated_at: new Date() }
     if (input.status) data.status = input.status
     if (input.observacao != null) data.observacao = input.observacao
@@ -295,14 +295,14 @@ referralsRouter.get('/referrals/code/:client_id', async (req, res, next) => {
   try {
     const tenantId = BigInt(req.auth?.tenantId ?? 0)
     const clientId = BigInt(Number(req.params.client_id))
-    if (!tenantId) throw errors.forbidden('Tenant nao definido.')
+    if (!tenantId) throw errors.forbidden('Tenant não definido.')
     // O link de indicacao e do cliente da carteira DELE.
     const e = escopoDoVendedor(req)
     const c = await prisma.clients.findFirst({
       where: { id: clientId, tenant_id: tenantId, ...(e.restrito && e.dono !== null ? { vendedor_id: e.dono } : {}) },
       select: { id: true, nome: true, referral_code: true },
     })
-    if (!c) throw errors.notFound('Cliente nao encontrado.')
+    if (!c) throw errors.notFound('Cliente não encontrado.')
     success(res, {
       client_id: Number(c.id),
       nome: c.nome,

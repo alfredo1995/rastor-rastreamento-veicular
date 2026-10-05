@@ -47,13 +47,13 @@ const createSchema = z.object({
 const updateSchema = createSchema.partial().extend({ status: z.enum(['ativo', 'inativo']).optional() })
 
 function tid(req: { auth?: { tenantId: number | null } }): number {
-  if (!req.auth?.tenantId) throw errors.forbidden('Tenant nao definido.')
+  if (!req.auth?.tenantId) throw errors.forbidden('Tenant não definido.')
   return req.auth.tenantId
 }
 
 async function doTenant(id: number, tenantId: number) {
   const i = await prisma.indicadores.findFirst({ where: { id: BigInt(id), tenant_id: BigInt(tenantId) } })
-  if (!i) throw errors.notFound('Indicador nao encontrado.')
+  if (!i) throw errors.notFound('Indicador não encontrado.')
   return i
 }
 

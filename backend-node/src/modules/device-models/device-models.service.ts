@@ -332,7 +332,7 @@ export interface ResultadoDaSincronizacao extends Omit<LeituraDoCatalogo, 'model
  */
 export async function sincronizarDaPlataforma(tenantId: number): Promise<ResultadoDaSincronizacao> {
   const tenant = await prisma.tenants.findUnique({ where: { id: BigInt(tenantId) } })
-  if (!tenant) throw errors.notFound('Tenant nao encontrado.')
+  if (!tenant) throw errors.notFound('Tenant não encontrado.')
   if (tenant.modo_operacao !== 'api') {
     throw errors.unprocessable(
       'Esta empresa opera em modo manual. Configure a integracao com a plataforma para sincronizar os modelos.'
@@ -341,7 +341,7 @@ export async function sincronizarDaPlataforma(tenantId: number): Promise<Resulta
 
   const traccar = await TraccarClientFactory.forTenant(tenantId)
   if (!traccar) {
-    throw errors.unprocessable('Cliente da plataforma nao configurado para esta empresa.')
+    throw errors.unprocessable('Cliente da plataforma não configurado para esta empresa.')
   }
 
   const resposta = await traccar.getAllDevices()
@@ -459,7 +459,7 @@ export async function findOrFail(id: number, tenantId: number) {
   const m = await prisma.device_models.findFirst({
     where: { id: BigInt(id), ...escopo(tenantId) },
   })
-  if (!m) throw errors.notFound('Modelo nao encontrado.')
+  if (!m) throw errors.notFound('Modelo não encontrado.')
   return m
 }
 
@@ -478,7 +478,7 @@ export async function findOrFail(id: number, tenantId: number) {
 async function proprioOuFalha(id: number, tenantId: number) {
   const m = await findOrFail(id, tenantId)
   if (m.tenant_id === null) {
-    throw errors.forbidden('Modelo do catalogo padrao: nao pode ser editado, porque a mesma linha serve a todas as empresas. Da para excluir — ele sai so da sua lista.')
+    throw errors.forbidden('Modelo do catálogo padrão: não pode ser editado, porque a mesma linha serve a todas as empresas. Da para excluir — ele sai so da sua lista.')
   }
   return m
 }
