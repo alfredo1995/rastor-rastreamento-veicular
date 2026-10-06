@@ -231,7 +231,7 @@ export async function referenciaDoTecnico(
 
 const ROTULO_DA_ORIGEM: Record<OrigemDaReferencia, string> = {
   assinatura: 'do ponto da assinatura',
-  foto: 'do ponto da foto da instalacao',
+  foto: 'do ponto da foto da instalação',
 }
 
 /**

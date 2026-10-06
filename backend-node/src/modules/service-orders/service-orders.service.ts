@@ -489,9 +489,14 @@ function faltaChecklist(
 ): PendenciaDeConclusao | null {
   // O texto diz QUAL passagem falta. Com duas, "Checklist nao preenchido" sem
   // qualificacao manda o tecnico conferir a que ele ja fez.
+  // Acento a mao: a guarda de acentos ve a linha que ENTREGA o texto
+  // (`mensagem:`, `errors.*`, `success(`), e aqui a frase e montada antes, num
+  // `const`. Nao da para saber, de fora, que um literal guardado numa variavel
+  // vai virar tela — e chutar renomearia codigo. Ver o print de 06/10/2026:
+  // "Checklist ANTES da instalacao nao preenchido" era o que o tecnico lia.
   const qual = momento === MOMENTO.DEPOIS
-    ? 'Checklist DEPOIS da instalacao'
-    : 'Checklist ANTES da instalacao'
+    ? 'Checklist DEPOIS da instalação'
+    : 'Checklist ANTES da instalação'
   const chave: PendenciaDeConclusao['chave'] =
     momento === MOMENTO.DEPOIS ? 'checklist_depois' : 'checklist'
 
