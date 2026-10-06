@@ -378,8 +378,15 @@ agendaRouter.post('/agenda/reorder', async (req, res, next) => {
     const rota: Array<{ id: bigint; hora_agendada: string | null }> = []
     for (const bruto of input.ordered_so_ids) {
       const soId = BigInt(Number(bruto))
+      // Ordem ENCERRADA nao entra na rota, do mesmo jeito que em
+      // `/agenda/optimize`. A hora de uma ordem concluida e o registro de
+      // quando o servico foi feito; a de uma cancelada nao e parada nenhuma.
+      // Ate 06/10/2026 so a tela decidia isso, e a tela mandava todas.
       const existente = await prisma.service_orders.findFirst({
-        where: { id: soId, tenant_id: tenantId, installer_id: installerId },
+        where: {
+          id: soId, tenant_id: tenantId, installer_id: installerId,
+          status: { notIn: ['cancelada', 'concluida'] },
+        },
         select: { id: true, hora_agendada: true },
       })
       if (!existente) continue

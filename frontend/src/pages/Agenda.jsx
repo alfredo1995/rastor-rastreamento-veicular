@@ -60,7 +60,9 @@ function OsRow({ os, onAction }) {
       </div>
       <div style={{ minWidth: 0 }}>
         <div style={{ fontSize: 14, fontWeight: 600 }}>
-          {os.numero_os ? `OS ${os.numero_os} · ` : ''}{os.client_nome || '-'}
+          {/* `numero_os` JA comeca com "OS-": o prefixo daqui escrevia
+              "OS OS-000119" em toda linha da agenda. */}
+          {os.numero_os ? `${os.numero_os} · ` : ''}{os.client_nome || '-'}
         </div>
         <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginTop: 2 }}>
           {[os.tipo_servico?.replace(/_/g, ' '), os.vehicle_placa, os.endereco].filter(Boolean).join(' · ')}
@@ -151,6 +153,17 @@ export default function Agenda() {
       if (!map[key]) map[key] = { installer_id: os.installer_id, items: [] }
       map[key].items.push(os)
     }
+    // A ROTA de cada técnico são as ordens em aberto. As encerradas continuam
+    // na lista do dia (é o que aconteceu naquele dia), mas não são parada: não
+    // contam para "vale a pena reordenar" nem definem quem é a primeira e a
+    // última — uma cancelada no fim deixava a seta ▼ ativa na última visita de
+    // verdade, prometendo um movimento que não existe.
+    for (const g of Object.values(map)) {
+      const rota = g.items.filter((o) => !ENCERRADAS.includes(o.status))
+      g.naRota = rota.length
+      g.primeiraDaRota = rota[0]?.id ?? null
+      g.ultimaDaRota = rota[rota.length - 1]?.id ?? null
+    }
     return map
   }, [items])
 
@@ -178,9 +191,18 @@ export default function Agenda() {
   async function moverOs(group, index, direcao) {
     const destino = index + direcao
     if (destino < 0 || destino >= group.items.length) return
-    const ids = group.items.map((o) => o.id)
-    const [movida] = ids.splice(index, 1)
-    ids.splice(destino, 0, movida)
+    // A ROTA sao as ordens em aberto: cancelada e concluida aparecem na lista
+    // do dia como historico, mas nao ocupam parada nenhuma. Mandando-as junto,
+    // uma visita cancelada recebia um horario combinado e empurrava uma viva
+    // para outro — e a hora de uma ordem CONCLUIDA, que e o registro de quando
+    // o servico foi feito, era reescrita. "Otimizar Rota" ja as ignorava
+    // (`agenda.routes.ts`), e as setas nao.
+    const ids = group.items.filter((o) => !ENCERRADAS.includes(o.status)).map((o) => o.id)
+    const atual = ids.indexOf(group.items[index].id)
+    const alvo = ids.indexOf(group.items[destino].id)
+    if (atual < 0 || alvo < 0) return
+    const [movida] = ids.splice(atual, 1)
+    ids.splice(alvo, 0, movida)
 
     setBusy(true)
     try {
@@ -361,26 +383,30 @@ export default function Agenda() {
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <OsRow os={os} onAction={openEdit} />
                       </div>
-                      {/* Só aparece quando há instalador e mais de uma OS:
-                          reordenar uma lista de um item não significa nada. */}
-                      {group.installer_id && group.items.length > 1 && (
+                      {/* Só aparece quando há instalador e mais de uma OS NA
+                          ROTA: reordenar uma lista de um item não significa
+                          nada, e ordem encerrada não é parada da rota — a seta
+                          nela só podia não fazer nada, que é o pior desfecho
+                          possível para um clique. */}
+                      {group.installer_id && group.naRota > 1 && !ENCERRADAS.includes(os.status) && (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 2, paddingRight: 18 }}>
                           <button className="ios-btn"
                             onClick={() => moverOs(group, idx, -1)}
-                            disabled={busy || idx === 0}
+                            disabled={busy || os.id === group.primeiraDaRota}
                             title="Passar antes"
                             style={{ border: '1px solid var(--color-separator)', borderRadius: 6,
-                              background: 'var(--color-bg-elevated, #fff)', cursor: idx === 0 ? 'default' : 'pointer',
-                              opacity: idx === 0 ? 0.3 : 1 }}
+                              background: 'var(--color-bg-elevated, #fff)',
+                              cursor: os.id === group.primeiraDaRota ? 'default' : 'pointer',
+                              opacity: os.id === group.primeiraDaRota ? 0.3 : 1 }}
                           >▲</button>
                           <button className="ios-btn"
                             onClick={() => moverOs(group, idx, 1)}
-                            disabled={busy || idx === group.items.length - 1}
+                            disabled={busy || os.id === group.ultimaDaRota}
                             title="Passar depois"
                             style={{ border: '1px solid var(--color-separator)', borderRadius: 6,
                               background: 'var(--color-bg-elevated, #fff)',
-                              cursor: idx === group.items.length - 1 ? 'default' : 'pointer',
-                              opacity: idx === group.items.length - 1 ? 0.3 : 1 }}
+                              cursor: os.id === group.ultimaDaRota ? 'default' : 'pointer',
+                              opacity: os.id === group.ultimaDaRota ? 0.3 : 1 }}
                           >▼</button>
                         </div>
                       )}
