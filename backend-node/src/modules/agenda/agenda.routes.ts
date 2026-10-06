@@ -234,7 +234,18 @@ agendaRouter.get('/agenda', async (req, res, next) => {
       LEFT JOIN clients c ON c.id = so.client_id AND c.tenant_id = so.tenant_id
       LEFT JOIN vehicles v ON v.id = so.vehicle_id AND v.tenant_id = so.tenant_id
       WHERE ${whereSql}
-      ORDER BY so.data_agendada ASC, so.hora_agendada ASC, so.id ASC
+      -- Ordena pelo DIA e depois pela HORA que a tela mostra.
+      --
+      -- Com data_agendada crua a lista do dia saia fora de ordem: a coluna
+      -- guarda timestamp, e ordens do MESMO dia tem horas diferentes dentro
+      -- dela (00:00 numa, 14:00 noutra, resto da epoca em que a hora morava
+      -- ali). Em 06/10/2026 a agenda do dia 07 abria 17:35, 11:01, 15:30 —
+      -- quem monta a rota le a primeira linha como a primeira visita.
+      -- A ordem SEM hora fica no fim, que e onde ela pertence: o que ainda nao
+      -- tem relogio nao disputa comeco de dia com o que tem.
+      -- (Sem crase neste comentario: ele vive dentro de um template literal.)
+      ORDER BY DATE(so.data_agendada) ASC, (so.hora_agendada IS NULL) ASC,
+               so.hora_agendada ASC, so.id ASC
     `)
 
     success(res, items)

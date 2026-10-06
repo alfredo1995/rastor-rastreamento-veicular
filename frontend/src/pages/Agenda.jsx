@@ -48,57 +48,85 @@ const ENCERRADAS = ['concluida', 'cancelada']
 function OsRow({ os, onAction, onVerObs }) {
   const encerrada = ENCERRADAS.includes(os.status)
   const temObs = !!String(os.observacoes ?? '').trim()
+  const detalhe = [os.tipo_servico?.replace(/_/g, ' '), os.vehicle_placa, os.endereco].filter(Boolean).join(' · ')
+
   return (
     <div className="agenda-os-row" style={{
-      display: 'grid', gridTemplateColumns: '60px 1fr auto auto', gap: 12, alignItems: 'center',
+      // TRÊS colunas, e a terceira é um BLOCO — não mais uma fileira de células
+      // soltas. Até 06/10/2026 a linha era `60px 1fr auto auto`: ao ganhar o
+      // botão da observação, o quinto filho não tinha coluna e caía embaixo da
+      // HORA, com "Ordem concluída: não se edita" espremido em três linhas no
+      // canto esquerdo. O dono mandou o print.
+      display: 'grid', gridTemplateColumns: '62px minmax(0, 1fr) auto',
+      gap: 12, alignItems: 'start',
       padding: '12px 14px 12px 15px', borderBottom: '1px solid var(--color-separator)',
       // Borda esquerda na cor do status: a situacao da OS se le de relance,
       // sem precisar caçar a pastilha (padrao dos cartoes do painel).
       borderLeft: `3px solid ${STATUS_COLOR[os.status] ?? '#5AC8FA'}`,
     }}>
-      <div style={{ fontWeight: 700, fontSize: 18, color: '#007AFF', fontVariantNumeric: 'tabular-nums' }}>
+      <div style={{
+        fontWeight: 700, fontSize: 18, color: '#007AFF',
+        fontVariantNumeric: 'tabular-nums', lineHeight: 1.3,
+      }}>
         {os.hora_agendada || '--:--'}
       </div>
+
       <div style={{ minWidth: 0 }}>
-        <div style={{ fontSize: 14, fontWeight: 600 }}>
+        <div style={{ fontSize: 14, fontWeight: 600, overflowWrap: 'anywhere' }}>
           {/* `numero_os` JA comeca com "OS-": o prefixo daqui escrevia
               "OS OS-000119" em toda linha da agenda. */}
           {os.numero_os ? `${os.numero_os} · ` : ''}{os.client_nome || '-'}
         </div>
-        <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginTop: 2 }}>
-          {[os.tipo_servico?.replace(/_/g, ' '), os.vehicle_placa, os.endereco].filter(Boolean).join(' · ')}
-        </div>
-        {os.client_telefone && (
-          <div style={{ fontSize: 11, color: 'var(--color-text-secondary)', marginTop: 2 }}>
-            📞 {os.client_telefone}
+        {detalhe && (
+          <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginTop: 2, overflowWrap: 'anywhere' }}>
+            {detalhe}
           </div>
         )}
+        {os.client_telefone && (
+          <div style={{ fontSize: 11, color: 'var(--color-text-secondary)', marginTop: 2 }}>
+            <a href={`tel:${String(os.client_telefone).replace(/\D/g, '')}`}>📞 {os.client_telefone}</a>
+          </div>
+        )}
+        {/* A OBSERVAÇÃO no corpo da linha, e não só atrás de um botão: quando é
+            curta, ler vale mais que clicar. Acima de uma linha ela é cortada, e
+            o 💬 abre o texto inteiro. */}
+        {temObs && (
+          <div style={{
+            fontSize: 12, color: 'var(--color-text-secondary)', marginTop: 4,
+            fontStyle: 'italic', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+          }} title={os.observacoes}>💬 {os.observacoes}</div>
+        )}
       </div>
-      <StatusPill status={os.status} />
-      {/* A OBSERVAÇÃO DO TÉCNICO, onde ela é lida.
-          Pedido do dono em 06/10/2026: "um botão para conseguir ver o que o
-          técnico colocou como observação". Ela já era gravada, e só aparecia
-          para quem abrisse o modal de Editar — ou seja, ninguém a lia sem
-          intenção de mudar alguma coisa. O botão só existe quando há texto:
-          botão que abre um quadro vazio ensina a não clicar nele. */}
-      {temObs && (
-        <button className="ios-btn" onClick={() => onVerObs(os)}
-          title="Ver a observação do técnico"
-          style={{
-            background: 'var(--color-surface-secondary)', border: '1px solid var(--color-separator)',
-            borderRadius: 6, cursor: 'pointer', marginRight: 6,
-          }}>💬</button>
-      )}
-      {encerrada ? (
-        <span style={{ fontSize: 11, color: 'var(--color-text-secondary)', textAlign: 'center', maxWidth: 110 }}>
-          Ordem {os.status === 'concluida' ? 'concluída' : 'cancelada'}: não se edita
-        </span>
-      ) : (
-        <button className="ios-btn" onClick={() => onAction(os)}
-          style={{ background: 'var(--color-orange)', color: '#fff', border: 'none', borderRadius: 6, fontWeight: 600, cursor: 'pointer' }}>
-          Editar
-        </button>
-      )}
+
+      {/* A coluna da DIREITA é uma pilha: situação em cima, o que dá para fazer
+          embaixo. Antes eram duas células independentes, e o texto do aviso
+          disputava largura com a pastilha. */}
+      <div style={{
+        display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6,
+        maxWidth: 190, textAlign: 'right',
+      }}>
+        <StatusPill status={os.status} />
+        <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+          {temObs && (
+            <button className="ios-btn" onClick={() => onVerObs(os)}
+              title="Ver a observação do técnico"
+              style={{
+                background: 'var(--color-surface-secondary)', border: '1px solid var(--color-separator)',
+                borderRadius: 6, cursor: 'pointer',
+              }}>💬</button>
+          )}
+          {encerrada ? (
+            <span style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>
+              {os.status === 'concluida' ? 'concluída' : 'cancelada'} — não se edita
+            </span>
+          ) : (
+            <button className="ios-btn" onClick={() => onAction(os)}
+              style={{ background: 'var(--color-orange)', color: '#fff', border: 'none', borderRadius: 6, fontWeight: 600, cursor: 'pointer' }}>
+              Editar
+            </button>
+          )}
+        </div>
+      </div>
     </div>
   )
 }
