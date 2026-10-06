@@ -975,7 +975,9 @@ function OndeIr({ ordem }) {
         {!p && <Dado rotulo="Atendimento" valor={ordem.endereco || 'No cliente — endereço não informado'} />}
         <Dado rotulo="Cliente" valor={ordem.client?.nome} />
         {ordem.client?.telefone && <Dado rotulo="Telefone do cliente" valor={tel(ordem.client.telefone)} />}
-        <VeiculoDaOrdem veiculo={ordem.vehicle} />
+        <Dado rotulo="Veículo"
+          valor={[ordem.vehicle?.placa, ordem.vehicle?.marca, ordem.vehicle?.modelo].filter(Boolean).join(' · ')} />
+        <DesenhoDoVeiculo veiculo={ordem.vehicle} />
       </dl>
       {ordem.descricao_problema && (
         <p style={{ margin: '12px 0 0', fontSize: 14 }}>{ordem.descricao_problema}</p>
@@ -1040,50 +1042,29 @@ const TITULO_DE_BLOCO = {
 const GRADE = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12, margin: 0 }
 
 /**
- * O VEÍCULO da ordem, desenhado.
+ * O DESENHO do veículo, na coluna que sobrava vazia ao lado dele.
  *
- * O ícone por tipo e cor já estava na lista de ordens, em 14px dentro de um
- * chip — aqui ele cabe grande, porque a linha do veículo terminava no meio da
- * grade e sobrava uma coluna inteira em branco ao lado dela (o dono circulou
- * esse vazio no print de 06/10/2026). Em 56px a silhueta cumpre o que o ícone
- * promete: quem abre a ordem vê de relance se vai atender uma moto, um
- * caminhão ou um carro, antes de ler qualquer palavra.
+ * A grade de "Onde e com quem" termina na linha do veículo e deixa uma coluna
+ * inteira em branco à direita — o dono circulou esse vazio no print de
+ * 06/10/2026 e pediu o ícone ali, em escala maior, com a informação toda no
+ * lugar onde já estava. Por isso isto é uma CÉLULA irmã do campo Veículo, e
+ * não um enfeite dentro dele: nada do texto se mexe.
  *
- * Ocupa duas colunas da grade de propósito: é o que faz o desenho ficar NO
- * espaço vazio em vez de empurrar a grade e abrir outro buraco adiante.
+ * O mesmo ícone de 14px que a lista de ordens usa no chip, aqui em 64px —
+ * quem abre a ordem vê de relance se vai atender uma moto, um caminhão ou um
+ * carro, e em que cor, antes de ler qualquer palavra. A forma vem do tipo
+ * cadastrado e a cor da cor cadastrada (`components/IconeDoVeiculo.jsx`).
  *
- * `rotuloDoTipo` e a cor cadastrada aparecem por escrito logo abaixo — um
- * desenho sozinho não diz "PRATA", e a cor é o que o técnico confere no pátio
- * antes de encostar no carro errado.
+ * Sem veículo na ordem não há desenho — e a célula some, em vez de mostrar uma
+ * silhueta genérica que afirmaria um carro que ninguém cadastrou.
  */
-function VeiculoDaOrdem({ veiculo }) {
-  if (!veiculo) return <Dado rotulo="Veículo" valor="" />
+function DesenhoDoVeiculo({ veiculo }) {
+  if (!veiculo) return null
   const tipo = rotuloDoTipo(veiculo)
-  const modelo = [veiculo.marca, veiculo.modelo].filter(Boolean).join(' · ')
-  const abaixo = [tipo, veiculo.cor, veiculo.ano].filter(Boolean).join(' · ')
   return (
-    <div style={{ gridColumn: 'span 2', display: 'flex', gap: 14, alignItems: 'center', minWidth: 0 }}>
-      {/* `flexShrink: 0`: num cartão estreito o desenho não pode ser o que
-          encolhe — texto quebra em mais linhas, ícone esmagado vira mancha. */}
-      <IconeDoVeiculo veiculo={veiculo} tamanho={56} title={tipo || 'Veículo'}
-        style={{ flexShrink: 0 }} />
-      <div style={{ minWidth: 0 }}>
-        <dt style={{
-          fontSize: 11, fontWeight: 700, letterSpacing: '.06em', textTransform: 'uppercase',
-          color: 'var(--color-text-secondary)',
-        }}>Veículo</dt>
-        <dd style={{ margin: '2px 0 0', fontSize: 15, fontWeight: 600, overflowWrap: 'anywhere' }}>
-          {veiculo.placa || '—'}
-        </dd>
-        {modelo && (
-          <div style={{ fontSize: 14, overflowWrap: 'anywhere' }}>{modelo}</div>
-        )}
-        {abaixo && (
-          <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', overflowWrap: 'anywhere' }}>
-            {abaixo}
-          </div>
-        )}
-      </div>
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <IconeDoVeiculo veiculo={veiculo} tamanho={64}
+        title={[tipo, veiculo.cor].filter(Boolean).join(' · ') || 'Veículo'} />
     </div>
   )
 }
