@@ -774,6 +774,63 @@ function Fotos({ id, aoMudar, avisar }) {
  * Sem revogar no desmonte, cada abertura do painel deixa o blob preso na
  * memória do navegador até a aba fechar — e o técnico abre dezenas de OS por dia.
  */
+/**
+ * Imagem servida pela API, buscada com o cabecalho de autenticacao.
+ *
+ * `<img src="/api/...">` nao manda o Bearer, e a API recusa — por isso a
+ * imagem vem por `fetch` e vira object URL, revogada no desmonte. E a mesma
+ * mecanica da `Miniatura`, extraida para servir tambem a assinatura.
+ */
+function ImagemDaApi({ url, alt, altura = 160, children }) {
+  const [src, setSrc] = useState(null)
+  const [erro, setErro] = useState(false)
+
+  useEffect(() => {
+    let objectUrl = null
+    let cancelado = false
+    api.get(url, { responseType: 'blob' })
+      .then(({ data }) => {
+        if (cancelado) return
+        objectUrl = URL.createObjectURL(data)
+        setSrc(objectUrl)
+      })
+      .catch(() => { if (!cancelado) setErro(true) })
+    return () => {
+      cancelado = true
+      if (objectUrl) URL.revokeObjectURL(objectUrl)
+    }
+  }, [url])
+
+  if (erro) {
+    return (
+      <div style={{
+        height: altura, borderRadius: 10, border: '1px dashed var(--color-separator)',
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+        fontSize: 13, color: 'var(--color-text-secondary)',
+      }}>Imagem indisponível</div>
+    )
+  }
+  if (!src) {
+    return (
+      <div style={{
+        height: altura, borderRadius: 10, background: 'var(--color-surface-secondary)',
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+        fontSize: 13, color: 'var(--color-text-secondary)',
+      }}>Carregando...</div>
+    )
+  }
+  return (
+    <div style={{ position: 'relative' }}>
+      <img src={src} alt={alt}
+        style={{
+          width: '100%', height: altura, objectFit: 'contain', display: 'block',
+          borderRadius: 10, border: '1px solid var(--color-separator)', background: '#FFFFFF',
+        }} />
+      {children}
+    </div>
+  )
+}
+
 function Miniatura({ url, descricao, momento, onRemover }) {
   const [src, setSrc] = useState(null)
   const [erro, setErro] = useState(false)
@@ -845,6 +902,21 @@ function Assinatura({ ordem, aoMudar, avisar }) {
   const [nome, setNome] = useState(ordem.assinatura_nome ?? '')
   const [salvando, setSalvando] = useState(false)
   const [existente, setExistente] = useState(ordem.assinatura ?? null)
+  /**
+   * A ASSINATURA SALVA PRECISA APARECER — e nao aparecia.
+   *
+   * Ate 06/10/2026 este bloco so tinha o quadro EM BRANCO para desenhar.
+   * Quem abria a ordem depois — a gestao, a auditoria, o proprio tecnico no
+   * dia seguinte — via um retangulo vazio e concluia que a assinatura nao
+   * tinha sido salva. Ela estava salva: o arquivo existe
+   * (`/uploads/ordens/...png`) e a API o entrega em
+   * `GET /service-orders/:id/assinatura`. Era so ninguem pedir.
+   *
+   * `desenhando` separa os dois modos: com assinatura, mostra o desenho; o
+   * botao "Substituir assinatura" e que traz o quadro de volta.
+   */
+  const [redesenhando, setRedesenhando] = useState(false)
+  const mostrandoSalva = !!existente && !redesenhando
 
   useEffect(() => {
     const c = canvas.current
@@ -861,7 +933,11 @@ function Assinatura({ ordem, aoMudar, avisar }) {
     ctx.lineCap = 'round'
     ctx.lineJoin = 'round'
     ctx.strokeStyle = '#111'
-  }, [])
+    // `mostrandoSalva` nas dependencias: o quadro so existe no DOM quando
+    // ninguem esta vendo a assinatura salva, entao ele precisa ser medido de
+    // novo toda vez que volta — sem isso, o traco sairia borrado ou fora do
+    // lugar depois de clicar em "Substituir assinatura".
+  }, [mostrandoSalva])
 
   function ponto(evento) {
     const r = canvas.current.getBoundingClientRect()
@@ -917,6 +993,7 @@ function Assinatura({ ordem, aoMudar, avisar }) {
         nome: nome || undefined,
       })
       setExistente(data?.data?.assinatura ?? '1')
+      setRedesenhando(false)
       avisar('Assinatura registrada.')
       aoMudar?.()
     } catch (e) {
@@ -934,23 +1011,43 @@ function Assinatura({ ordem, aoMudar, avisar }) {
         value={nome} onChange={(e) => setNome(e.target.value)}
         style={{ marginBottom: 10 }} />
 
-      <canvas ref={canvas}
-        onPointerDown={comecar} onPointerMove={mover}
-        onPointerUp={terminar} onPointerLeave={terminar}
-        style={{
-          width: '100%', height: 160, borderRadius: 10,
-          border: '1px dashed var(--color-separator)', background: '#FFFFFF',
-          touchAction: 'none', cursor: 'crosshair', display: 'block',
-        }} />
+      {mostrandoSalva ? (
+        <ImagemDaApi url={`/service-orders/${ordem.id}/assinatura`}
+          alt={`Assinatura de ${ordem.assinatura_nome || 'quem recebeu'}`} />
+      ) : (
+        <canvas ref={canvas}
+          onPointerDown={comecar} onPointerMove={mover}
+          onPointerUp={terminar} onPointerLeave={terminar}
+          style={{
+            width: '100%', height: 160, borderRadius: 10,
+            border: '1px dashed var(--color-separator)', background: '#FFFFFF',
+            touchAction: 'none', cursor: 'crosshair', display: 'block',
+          }} />
+      )}
 
-      <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
-        <button type="button" className="ios-btn ios-btn-primary"
-          disabled={salvando} onClick={salvar}>
-          {salvando ? 'Salvando...' : existente ? 'Substituir assinatura' : 'Salvar assinatura'}
-        </button>
-        <button type="button" className="ios-btn ios-btn-secondary" onClick={limpar}>
-          Limpar
-        </button>
+      <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+        {mostrandoSalva ? (
+          <button type="button" className="ios-btn ios-btn-secondary"
+            onClick={() => setRedesenhando(true)}>
+            Substituir assinatura
+          </button>
+        ) : (
+          <>
+            <button type="button" className="ios-btn ios-btn-primary"
+              disabled={salvando} onClick={salvar}>
+              {salvando ? 'Salvando...' : 'Salvar assinatura'}
+            </button>
+            <button type="button" className="ios-btn ios-btn-secondary" onClick={limpar}>
+              Limpar
+            </button>
+            {existente && (
+              <button type="button" className="ios-btn ios-btn-secondary"
+                onClick={() => setRedesenhando(false)}>
+                Cancelar
+              </button>
+            )}
+          </>
+        )}
       </div>
     </Bloco>
   )
