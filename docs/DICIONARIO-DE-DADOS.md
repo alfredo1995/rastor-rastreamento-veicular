@@ -20,7 +20,7 @@
 | | |
 |---|---|
 | Tabelas | **82** |
-| Colunas | **1104** |
+| Colunas | **1107** |
 | Tabelas com o "por quê" escrito no schema | 22 |
 | Tabelas com dado pessoal | 23 |
 | Tabelas que guardam credencial | 8 |
@@ -73,7 +73,7 @@ para fora.
 | [`geofences`](#geofences) | — | 16 | — |
 | [`indicadores`](#indicadores) | Quem INDICA cliente para a empresa sem ser cliente dela: mecanico, | 13 | 🟠 pessoal 🟡 financeiro |
 | [`indices_economicos`](#indices-economicos) | A variacao mensal de um indice economico. | 7 | — |
-| [`installation_points`](#installation-points) | — | 12 | 🟠 pessoal 🟡 financeiro |
+| [`installation_points`](#installation-points) | — | 15 | 🟠 pessoal 🟡 financeiro |
 | [`installers`](#installers) | — | 11 | 🟠 pessoal 🟡 financeiro |
 | [`invoices`](#invoices) | — | 31 | 🔴 segredo 🟠 pessoal 🟡 financeiro |
 | [`job_runs`](#job-runs) | Uma linha por rodada de job do agendador. | 8 | — |
@@ -1031,6 +1031,9 @@ para fora.
 | `telefone` | String (VarChar(20)) | sim | 🟠 pessoal | — |
 | `valor_por_instalacao` | Decimal (Decimal(10, 2)) | sim | 🟡 financeiro | — |
 | `status` | String (VarChar(20)) | não | — | padrão `"ativo"` |
+| `latitude` | Decimal (Decimal(10, 7)) | sim | — | Onde o ponto fica no mapa. Preenchidas UMA vez, quando o endereco e gravado (ver `services/geocodificacao.ts`): consultar o geocodificador a cada abertura de tela sairia caro e deixaria o mapa na mao da rede do navegador. Nulo = sem endereco, endereco nao reconhecido, ou cadastro anterior a 06/10/2026 — e a tela diz "sem mapa" em vez de cravar um pino em (0,0), que cai no meio do oceano. |
+| `longitude` | Decimal (Decimal(10, 7)) | sim | — | — |
+| `geocodificado_em` | DateTime | sim | — | Separa "nunca tentamos" de "tentamos e nao achamos" — sem ela o sistema reconsultaria para sempre todo endereco que o geocodificador nao conhece. |
 | `created_at` | DateTime | sim | — | — |
 | `updated_at` | DateTime | sim | — | — |
 

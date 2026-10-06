@@ -1035,6 +1035,17 @@ model installation_points {
   telefone              String?   @db.VarChar(20)
   valor_por_instalacao  Decimal?  @db.Decimal(10, 2)
   status                String    @default("ativo") @db.VarChar(20)
+  /// Onde o ponto fica no mapa. Preenchidas UMA vez, quando o endereco e
+  /// gravado (ver `services/geocodificacao.ts`): consultar o geocodificador a
+  /// cada abertura de tela sairia caro e deixaria o mapa na mao da rede do
+  /// navegador. Nulo = sem endereco, endereco nao reconhecido, ou cadastro
+  /// anterior a 06/10/2026 — e a tela diz "sem mapa" em vez de cravar um pino
+  /// em (0,0), que cai no meio do oceano.
+  latitude              Decimal?  @db.Decimal(10, 7)
+  longitude             Decimal?  @db.Decimal(10, 7)
+  /// Separa "nunca tentamos" de "tentamos e nao achamos" — sem ela o sistema
+  /// reconsultaria para sempre todo endereco que o geocodificador nao conhece.
+  geocodificado_em      DateTime?
   created_at            DateTime?
   updated_at            DateTime?
 

@@ -21,6 +21,7 @@ import { Link } from 'react-router-dom'
 import api, { carregarTodos } from '../services/api'
 import PageHeader from '../components/PageHeader'
 import OrdemDeServicoCampo, { ImagemDaApi } from '../components/OrdemDeServicoCampo'
+import MapaDoEndereco from '../components/MapaDoEndereco'
 import SeletorComBusca from '../components/SeletorComBusca'
 import { Toast } from '../utils/ui'
 import { caixaDoPainel, paraCampoDeData } from '../utils/formatting'
@@ -1145,9 +1146,35 @@ function OndeIr({ ordem }) {
   return (
     <section className="ios-card" style={{ padding: 16 }}>
       <h3 style={TITULO_DE_BLOCO}>📍 Onde e com quem</h3>
+
+      {/* O PONTO E O MAPA, numa linha só.
+          Pedido do dono em 06/10/2026: "implementar o mapa quando tiver que
+          mostrar o endereço na OS; o endereço do ponto e o ponto de instalação
+          podem ficar em uma linha só, e nas linhas abaixo as demais
+          informações como estão".
+          O técnico que abre a ordem no celular quer saber PARA ONDE IR antes
+          de qualquer outra coisa — e endereço escrito é uma instrução, mapa é
+          um lugar. A coordenada vem do cadastro do ponto, resolvida uma vez
+          quando o endereço foi salvo (ver `services/geocodificacao.ts`). */}
+      {p && (
+        <div style={{
+          display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
+          gap: 14, marginBottom: 14, alignItems: 'start',
+        }}>
+          <div style={{ minWidth: 0 }}>
+            <dl style={{ ...GRADE, gridTemplateColumns: '1fr' }}>
+              <Dado rotulo="Ponto de instalação" valor={p.nome} />
+              <Dado rotulo="Endereço do ponto" valor={enderecoDoPonto} />
+            </dl>
+          </div>
+          <MapaDoEndereco
+            latitude={p.latitude} longitude={p.longitude}
+            titulo={p.nome} endereco={enderecoDoPonto} altura={160} cor="#0FA3A3"
+          />
+        </div>
+      )}
+
       <dl style={GRADE}>
-        {p && <Dado rotulo="Ponto de instalação" valor={p.nome} />}
-        {p && <Dado rotulo="Endereço do ponto" valor={enderecoDoPonto} />}
         {p?.responsavel && <Dado rotulo="Responsável no ponto" valor={p.responsavel} />}
         {p?.telefone && <Dado rotulo="Telefone do ponto" valor={tel(p.telefone)} />}
         {!p && <Dado rotulo="Atendimento" valor={ordem.endereco || 'No cliente — endereço não informado'} />}

@@ -3,6 +3,7 @@ import { prisma } from '../../config/database.js'
 import { errors } from '../../core/response.js'
 import { statusCounts } from '../../core/status-counts.js'
 import { contem } from '../../core/busca.js'
+import { geocodificar } from '../../services/geocodificacao.js'
 
 const FILLABLE = ['nome', 'responsavel', 'endereco', 'cidade', 'estado', 'telefone', 'valor_por_instalacao'] as const
 const UPDATABLE = [...FILLABLE, 'status'] as const
@@ -53,13 +54,22 @@ export async function findOrFail(id: number, tenantId: number) {
 
 export async function show(id: number, tenantId: number) {
   const point = await findOrFail(id, tenantId)
-  // Stats de OS por endereco/nome do ponto
-  const like = `%${point.nome}%`
+  /*
+   * As ordens DESTE ponto saem da COLUNA, e nao do nome dentro do endereco.
+   *
+   * Ate 06/10/2026 a conta era `UPPER(endereco) LIKE '%' || nome || '%'`, a
+   * mesma heuristica que o relatorio de instalacoes abandonou em 27/08/2026 —
+   * um ponto chamado "CENTRO" colhia toda ordem cujo endereco contivesse a
+   * palavra, e um ponto que ninguem digitou igual no endereco ficava zerado.
+   * `service_orders.installation_point_id` existe desde aquela data e e quem
+   * responde isso sem adivinhar. Ver `os-ponto-e-vendedor.test.ts`.
+   */
   const stats = await prisma.$queryRaw<Array<{ total_os: bigint; concluidas: bigint; pendentes: bigint }>>`
     SELECT COUNT(*) AS total_os,
            SUM(CASE WHEN status = 'concluida' THEN 1 ELSE 0 END) AS concluidas,
            SUM(CASE WHEN status IN ('aberta','agendada','em_andamento') THEN 1 ELSE 0 END) AS pendentes
-    FROM service_orders WHERE tenant_id = ${BigInt(tenantId)} AND UPPER(endereco) LIKE UPPER(${like})
+    FROM service_orders
+    WHERE tenant_id = ${BigInt(tenantId)} AND installation_point_id = ${BigInt(id)}
   `
   return {
     ...point,
@@ -73,23 +83,60 @@ export async function show(id: number, tenantId: number) {
   }
 }
 
+/**
+ * A COORDENADA do ponto, para ele poder ser desenhado no mapa.
+ *
+ * Roda no cadastro e sempre que o endereco MUDA — nao a cada abertura de tela:
+ * o geocodificador e um servico de cortesia com limite de uma consulta por
+ * segundo (ver `services/geocodificacao.ts`).
+ *
+ * `geocodificado_em` e gravado mesmo quando nao se acha nada. Sem essa marca,
+ * endereco que o Nominatim nao conhece seria reconsultado em toda edicao, para
+ * sempre, e o cadastro ficaria lento de graca.
+ *
+ * Nada aqui lanca: ponto sem coordenada e um ponto normal, so sem mapa.
+ */
+async function coordenadasDoEndereco(
+  data: Record<string, unknown>,
+  atual?: { endereco: string | null; cidade: string | null; estado: string | null }
+): Promise<Record<string, unknown>> {
+  const campos = ['endereco', 'cidade', 'estado'] as const
+  const mudou = campos.some((c) => c in data && String(data[c] ?? '') !== String(atual?.[c] ?? ''))
+  if (atual && !mudou) return {}
+
+  const endereco = ('endereco' in data ? data.endereco : atual?.endereco) as string | null
+  const cidade = ('cidade' in data ? data.cidade : atual?.cidade) as string | null
+  const estado = ('estado' in data ? data.estado : atual?.estado) as string | null
+
+  const achou = await geocodificar(endereco, cidade, estado)
+  return {
+    latitude: achou?.latitude ?? null,
+    longitude: achou?.longitude ?? null,
+    geocodificado_em: new Date(),
+  }
+}
+
 export async function create(input: Record<string, unknown>, tenantId: number) {
   const data = pick(input, FILLABLE)
+  const mapa = await coordenadasDoEndereco(data)
   return prisma.installation_points.create({
     data: {
       tenant_id: BigInt(tenantId), status: 'ativo',
-      ...data, nome: data.nome as string,
+      ...data, ...mapa, nome: data.nome as string,
       created_at: new Date(),
     } as Prisma.installation_pointsUncheckedCreateInput,
   })
 }
 
 export async function update(id: number, tenantId: number, input: Record<string, unknown>) {
-  await findOrFail(id, tenantId)
+  const atual = await findOrFail(id, tenantId)
   const data = pick(input, UPDATABLE)
+  const mapa = await coordenadasDoEndereco(data, {
+    endereco: atual.endereco, cidade: atual.cidade, estado: atual.estado,
+  })
   return prisma.installation_points.update({
     where: { id: BigInt(id) },
-    data: { ...data, updated_at: new Date() } as Prisma.installation_pointsUncheckedUpdateInput,
+    data: { ...data, ...mapa, updated_at: new Date() } as Prisma.installation_pointsUncheckedUpdateInput,
   })
 }
 

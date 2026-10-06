@@ -276,7 +276,15 @@ export async function show(id: number, tenantId: number) {
     order.installation_point_id
       ? prisma.installation_points.findFirst({
           where: { id: order.installation_point_id, tenant_id: tid },
-          select: { id: true, nome: true, responsavel: true, endereco: true, cidade: true, estado: true, telefone: true },
+          // `latitude`/`longitude` entraram em 06/10/2026: e com elas que a
+          // ficha desenha o ponto no mapa, e para o tecnico em campo o mapa e
+          // a parte que resolve. Nao sao dado sensivel — sao o endereco que ja
+          // esta duas linhas acima, em outra forma.
+          select: {
+            id: true, nome: true, responsavel: true, endereco: true,
+            cidade: true, estado: true, telefone: true,
+            latitude: true, longitude: true,
+          },
         })
       : null,
   ])
