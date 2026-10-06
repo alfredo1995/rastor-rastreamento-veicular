@@ -821,8 +821,21 @@ export default function Vehicles() {
                 </div>
               )}
 
-              {/* Placa + Consultar */}
-              <div className="ios-list-header" style={{ paddingLeft: 4 }}>🚗 Placa do Veículo</div>
+              {/* Placa + Consultar.
+                  O icone da secao e o DESENHO DO VEICULO QUE ESTA SENDO
+                  EDITADO — mesma forma e mesma cor do avatar que aparece na
+                  lista, vindas de `tipo_veiculo` e `cor`. Era um 🚗 vermelho
+                  fixo, que dizia "carro" na ficha de uma moto preta.
+                  Ele le o `form`, e nao o registro salvo: trocar o tipo ou a
+                  cor no formulario muda o desenho na hora, antes de salvar, e
+                  e assim que se ve que o campo foi entendido. Em veiculo novo
+                  o tipo ainda nao existe — ai o desenho cai no carro em
+                  `currentColor` e vai ganhando forma conforme se preenche. */}
+              <div className="ios-list-header" style={{ paddingLeft: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
+                <IconeDoVeiculo veiculo={form} tamanho={18}
+                  title={[rotuloDoTipo(form), form.cor].filter(Boolean).join(' · ') || 'Tipo não informado'} />
+                Placa do Veículo
+              </div>
               <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
                 {/* Rótulo normal (empilha à esquerda no mobile, como as outras
                     seções); input + Consultar num sub-container à direita. */}
