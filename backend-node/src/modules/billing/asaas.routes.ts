@@ -130,7 +130,7 @@ asaasRouter.post('/billing/asaas/invoices/:id/charge', async (req, res, next) =>
     })
     if (!existente) throw errors.notFound('Fatura não encontrada.')
     if (existente.provider === 'asaas' && existente.provider_id) {
-      throw errors.conflict('Fatura ja tem cobrança no Asaas. Use sincronizar ou cancele a cobrança antes.')
+      throw errors.conflict('Fatura já tem cobrança no Asaas. Use sincronizar ou cancele a cobrança antes.')
     }
 
     const r = await emitirCobranca(tenantId, invoiceId, {
@@ -213,7 +213,7 @@ asaasRouter.post('/billing/asaas/invoices/:id/sync', async (req, res, next) => {
   try {
     const r = await sincronizarCobranca(tid(req), idDaRota(req.params.id, 'fatura'))
     if ('error' in r) throw errors.unprocessable(r.error)
-    success(res, r, r.mudou ? `Fatura atualizada para ${r.status_novo}.` : 'Fatura ja estava em dia com o Asaas.')
+    success(res, r, r.mudou ? `Fatura atualizada para ${r.status_novo}.` : 'Fatura já estava em dia com o Asaas.')
   } catch (e) { next(e) }
 })
 
@@ -291,6 +291,6 @@ asaasRouter.post('/billing/asaas/clients/:id/customer', async (req, res, next) =
       client_id: Number(clientId),
       customer_id: r.customerId,
       criado: r.criado,
-    }, r.criado ? 'Cliente cadastrado no Asaas.' : 'Cliente ja existia no Asaas.')
+    }, r.criado ? 'Cliente cadastrado no Asaas.' : 'Cliente já existia no Asaas.')
   } catch (e) { next(e) }
 })

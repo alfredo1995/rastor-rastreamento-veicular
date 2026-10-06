@@ -90,14 +90,14 @@ describe('marcar inadimplente nao toca no veiculo', () => {
   it('a resposta diz, em portugues, que nenhum veiculo foi bloqueado', async () => {
     const r = await api.post('/api/automations/marcar-inadimplentes', { dias: 3650 })
     expect(r.status).toBe(200)
-    expect(r.json.message).toContain('Nenhum veiculo foi bloqueado')
+    expect(r.json.message).toMatch(/Nenhum ve[íi]culo foi bloqueado/)
     expect(String(r.json.data.efeito)).toContain('continua')
   })
 
   it('o caminho antigo continua atendendo, para nao quebrar quem ja o chama', async () => {
     const r = await api.post('/api/automations/block-overdue', { dias: 3650 })
     expect(r.status).toBe(200)
-    expect(r.json.message).toContain('Nenhum veiculo foi bloqueado')
+    expect(r.json.message).toMatch(/Nenhum ve[íi]culo foi bloqueado/)
   })
 
   it('o motivo gravado no historico nao diz "bloqueio"', () => {

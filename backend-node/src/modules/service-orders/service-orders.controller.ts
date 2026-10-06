@@ -122,7 +122,24 @@ const updateSchema = createSchema.partial().extend({ status: STATUS_EDITAVEL.opt
  * observacao, veiculo — e ate 16/09/2026 tambem podia apontar a comissao para
  * outro vendedor ou aumentar o valor do proprio servico.
  */
-const CAMPOS_DA_GESTAO = ['valor', 'seller_id', 'installer_id', 'client_id', 'installation_point_id'] as const
+/*
+ * `data_agendada` e `hora_agendada` entraram em 06/10/2026, por decisao do
+ * dono: "do lado do tecnico o botao editar deve servir apenas para ele mudar o
+ * status e adicionar a observacao dele".
+ *
+ * Remarcar visita e combinar com o CLIENTE, e quem fala com o cliente e o
+ * escritorio — um tecnico que empurra a propria agenda muda o compromisso de
+ * terceiro sem ninguem avisar. A tela ja esconde os dois campos para ele; esta
+ * linha e o que torna a regra verdadeira, porque tela escondida nao e trava
+ * (ver `memory/testar-a-regra-nao-testa-a-porta`).
+ *
+ * O que ele continua podendo: status e observacao — exatamente o que o pedido
+ * descreve — alem de iniciar e concluir a ordem, que tem portas proprias.
+ */
+const CAMPOS_DA_GESTAO = [
+  'valor', 'seller_id', 'installer_id', 'client_id', 'installation_point_id',
+  'data_agendada', 'hora_agendada',
+] as const
 
 function recusarCamposDaGestao(req: { auth?: { perfil: string } }, input: Record<string, unknown>): void {
   if (req.auth?.perfil !== 'instalador') return
@@ -259,7 +276,7 @@ export const finish: RequestHandler = async (req, res, next) => {
       { ...input, perfil: req.auth?.perfil },
       (id) => enfileirarNps(tid(req), id)
     )
-    success(res, ordem, 'Ordem de serviço concluida com sucesso.')
+    success(res, ordem, 'Ordem de serviço concluída com sucesso.')
   } catch (e) { next(e) }
 }
 

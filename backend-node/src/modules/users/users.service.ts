@@ -86,7 +86,7 @@ export async function create(input: CreateInput) {
     where: { email: igual(input.email), tenant_id: BigInt(input.tenantId) },
   })
   if (existing) {
-    throw errors.unprocessable('Este e-mail ja esta cadastrado.', { email: ['E-mail ja em uso.'] })
+    throw errors.unprocessable('Este e-mail já esta cadastrado.', { email: ['E-mail já em uso.'] })
   }
 
   recusarSenhaQueEntregaAConta(input, { email: input.email, nome: input.nome })
@@ -138,7 +138,7 @@ export async function update(id: number, tenantId: number, input: UpdateInput) {
     const dupe = await prisma.users.findFirst({
       where: { email: igual(input.email), tenant_id: BigInt(tenantId), NOT: { id: BigInt(id) } },
     })
-    if (dupe) throw errors.unprocessable('Este e-mail ja esta cadastrado.')
+    if (dupe) throw errors.unprocessable('Este e-mail já esta cadastrado.')
   }
 
   const data: Prisma.usersUpdateInput = { updated_at: new Date() }
@@ -175,7 +175,7 @@ export async function update(id: number, tenantId: number, input: UpdateInput) {
 
 export async function softDelete(id: number, tenantId: number, currentUserId: number) {
   if (id === currentUserId) {
-    throw errors.forbidden('Você não pode desativar sua propria conta.')
+    throw errors.forbidden('Você não pode desativar sua própria conta.')
   }
   await findOrFail(id, tenantId)
   await prisma.users.update({

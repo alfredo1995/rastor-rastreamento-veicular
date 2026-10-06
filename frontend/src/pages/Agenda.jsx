@@ -45,8 +45,9 @@ function StatusPill({ status }) {
  * encerrada tem porta propria, na tela de Ordens de Servico. */
 const ENCERRADAS = ['concluida', 'cancelada']
 
-function OsRow({ os, onAction }) {
+function OsRow({ os, onAction, onVerObs }) {
   const encerrada = ENCERRADAS.includes(os.status)
+  const temObs = !!String(os.observacoes ?? '').trim()
   return (
     <div className="agenda-os-row" style={{
       display: 'grid', gridTemplateColumns: '60px 1fr auto auto', gap: 12, alignItems: 'center',
@@ -74,6 +75,20 @@ function OsRow({ os, onAction }) {
         )}
       </div>
       <StatusPill status={os.status} />
+      {/* A OBSERVAÇÃO DO TÉCNICO, onde ela é lida.
+          Pedido do dono em 06/10/2026: "um botão para conseguir ver o que o
+          técnico colocou como observação". Ela já era gravada, e só aparecia
+          para quem abrisse o modal de Editar — ou seja, ninguém a lia sem
+          intenção de mudar alguma coisa. O botão só existe quando há texto:
+          botão que abre um quadro vazio ensina a não clicar nele. */}
+      {temObs && (
+        <button className="ios-btn" onClick={() => onVerObs(os)}
+          title="Ver a observação do técnico"
+          style={{
+            background: 'var(--color-surface-secondary)', border: '1px solid var(--color-separator)',
+            borderRadius: 6, cursor: 'pointer', marginRight: 6,
+          }}>💬</button>
+      )}
       {encerrada ? (
         <span style={{ fontSize: 11, color: 'var(--color-text-secondary)', textAlign: 'center', maxWidth: 110 }}>
           Ordem {os.status === 'concluida' ? 'concluída' : 'cancelada'}: não se edita
@@ -106,6 +121,8 @@ export default function Agenda() {
   const [editing, setEditing] = useState(null)
   const [editForm, setEditForm] = useState({})
   const [toast, setToast] = useState('')
+  /** A ordem cuja observação está sendo lida (quadro só de leitura). */
+  const [vendoObs, setVendoObs] = useState(null)
 
   const flash = (msg) => { setToast(msg); setTimeout(() => setToast(''), 1800) }
 
@@ -381,7 +398,7 @@ export default function Agenda() {
                   {group.items.map((os, idx) => (
                     <div key={os.id} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                       <div style={{ flex: 1, minWidth: 0 }}>
-                        <OsRow os={os} onAction={openEdit} />
+                        <OsRow os={os} onAction={openEdit} onVerObs={setVendoObs} />
                       </div>
                       {/* Só aparece quando há instalador e mais de uma OS NA
                           ROTA: reordenar uma lista de um item não significa
@@ -457,16 +474,32 @@ export default function Agenda() {
               <div style={{ marginBottom: 14, fontSize: 13, color: 'var(--color-text-secondary)' }}>
                 {editing.client_nome} · {editing.endereco || '-'}
               </div>
-              <div className="ios-list-header" style={{ paddingLeft: 4 }}>📅 Quando</div>
-              <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
-                <div className="ios-form-row"><label>Data</label><input type="date" value={paraCampoDeData(editForm.data_agendada || '')} onChange={(e) => setEditForm({ ...editForm, data_agendada: e.target.value })} /></div>
-                <div className="ios-form-row"><label>Hora</label><input type="time" value={paraCampoDeData(editForm.hora_agendada || '', 'time')} onChange={(e) => setEditForm({ ...editForm, hora_agendada: e.target.value })} /></div>
-              </div>
+              {!ehTecnico && (
+                <>
+                  <div className="ios-list-header" style={{ paddingLeft: 4 }}>📅 Quando</div>
+                  <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
+                    <div className="ios-form-row"><label>Data</label><input type="date" value={paraCampoDeData(editForm.data_agendada || '')} onChange={(e) => setEditForm({ ...editForm, data_agendada: e.target.value })} /></div>
+                    <div className="ios-form-row"><label>Hora</label><input type="time" value={paraCampoDeData(editForm.hora_agendada || '', 'time')} onChange={(e) => setEditForm({ ...editForm, hora_agendada: e.target.value })} /></div>
+                  </div>
+                </>
+              )}
+              {ehTecnico && (
+                <div style={{ fontSize: 12.5, color: 'var(--color-text-secondary)', margin: '0 4px 12px' }}>
+                  {editing.data_agendada ? `Agendada para ${fmtDate(editing.data_agendada)}` : 'Sem data marcada'}
+                  {editing.hora_agendada ? ` às ${editing.hora_agendada}` : ''} — para remarcar, fale com o escritório.
+                </div>
+              )}
 
               <div className="ios-list-header" style={{ marginTop: 12, paddingLeft: 4 }}>🔧 Atendimento</div>
               <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
                 {/* Quem atribui tecnico e a gestao: para o perfil instalador a
                     API recusa o campo (403), entao mostra-lo so produzia erro. */}
+                {/* DATA E HORA tambem sao da gestao (decisao do dono,
+                    06/10/2026): "do lado do tecnico o botao editar deve servir
+                    apenas para ele mudar o status e adicionar a observacao
+                    dele". Remarcar visita e combinar com o cliente, e quem fala
+                    com o cliente e o escritorio — por isso os dois campos
+                    somem para ele, e a API tambem recusa. */}
                 {!ehTecnico && (
                   <div className="ios-form-row">
                     <label>Instalador</label>
@@ -498,6 +531,32 @@ export default function Agenda() {
               <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
                 <div className="ios-form-row"><label>Observações</label><textarea rows={3} value={editForm.observacoes || ''} onChange={(e) => setEditForm({ ...editForm, observacoes: e.target.value })} /></div>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Quadro de LEITURA da observação. Modal, e não um painel no topo: no
+          celular a agenda é longa, e resposta que nasce fora da tela é
+          indistinguível de botão quebrado (29/09/2026). */}
+      {vendoObs && (
+        <div className="ios-modal-overlay" onClick={() => setVendoObs(null)}>
+          <div className="ios-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 520 }}>
+            <div className="ios-modal-header">
+              <button className="ios-btn ios-btn-plain" onClick={() => setVendoObs(null)}>Fechar</button>
+              <h2>{vendoObs.numero_os || `OS ${vendoObs.id}`}</h2>
+              <span style={{ width: 60 }} />
+            </div>
+            <div className="ios-modal-body">
+              <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginBottom: 10 }}>
+                {[vendoObs.client_nome, vendoObs.installer_nome && `técnico ${vendoObs.installer_nome}`]
+                  .filter(Boolean).join(' · ')}
+              </div>
+              <div style={{
+                whiteSpace: 'pre-wrap', fontSize: 15, lineHeight: 1.5,
+                background: 'var(--color-surface-secondary)', borderRadius: 10, padding: '12px 14px',
+                overflowWrap: 'anywhere',
+              }}>{vendoObs.observacoes}</div>
             </div>
           </div>
         </div>

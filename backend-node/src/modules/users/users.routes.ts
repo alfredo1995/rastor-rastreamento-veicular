@@ -74,7 +74,7 @@ usersRouter.put('/users/:id/permissoes', async (req, res, next) => {
     success(res, {
       personalizado: salvas !== null,
       efetivas: permissoesEfetivas(String(u.perfil), salvas),
-    }, 'Permissoes salvas.')
+    }, 'Permissões salvas.')
   } catch (e) { next(e) }
 })
 

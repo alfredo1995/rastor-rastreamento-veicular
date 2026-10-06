@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { subirApi, tenantDeTeste, type ApiDeTeste } from '../../test-support/api.js'
 import { prisma } from '../../config/database.js'
+import { encode } from '../../core/jwt.js'
 
 /**
  * O QUE A AGENDA MANDA QUANDO ALGUEM CLICA EM SALVAR.
@@ -144,5 +145,81 @@ describe('o corpo que o modal da Agenda manda', () => {
     })
     expect(depois?.status).not.toBe('concluida')
     expect(depois?.status).not.toBe('cancelada')
+  })
+})
+
+/**
+ * O QUE O TECNICO PODE MUDAR PELA AGENDA.
+ *
+ * Decisao do dono em 06/10/2026, olhando a tela no celular: "do lado do tecnico
+ * o botao editar deve servir apenas para ele mudar o status e adicionar a
+ * observacao dele". Remarcar visita e combinar com o CLIENTE, e quem fala com o
+ * cliente e o escritorio — tecnico que empurra a propria agenda muda o
+ * compromisso de terceiro sem ninguem avisar.
+ *
+ * A tela ja esconde data e hora para o perfil instalador. Este teste existe
+ * porque tela escondida NAO e trava: quem chamar a API direto continua
+ * passando se a regra nao estiver do lado de ca.
+ */
+describe('o tecnico edita so o que e dele', () => {
+  let tokenTecnico: string
+  let meuInstaladorId: number
+  const usuarios: bigint[] = []
+
+  beforeAll(async () => {
+    const agora = new Date()
+    const u = await prisma.users.create({
+      data: {
+        tenant_id: BigInt(tenantA), nome: 'TECNICO DA EDICAO',
+        email: `tecnico.edicao.${Date.now()}@teste.local`,
+        senha: 'nao-usada', perfil: 'instalador', status: 'ativo',
+        created_at: agora, updated_at: agora,
+      },
+      select: { id: true },
+    })
+    usuarios.push(u.id)
+    // O cadastro de INSTALADOR ligado ao login: sem ele o escopo do tecnico e
+    // "ninguem" e toda ordem responde 404 — a propria protecao que isolou o
+    // tecnico em 26/09/2026 (`core/escopo-do-dono.ts`).
+    const i = await prisma.installers.create({
+      data: {
+        tenant_id: BigInt(tenantA), nome: 'TECNICO DA EDICAO', status: 'ativo',
+        user_id: u.id, created_at: agora, updated_at: agora,
+      },
+      select: { id: true },
+    })
+    instaladores.push(i.id)
+    meuInstaladorId = Number(i.id)
+    tokenTecnico = await encode({ sub: Number(u.id), tenant_id: tenantA, perfil: 'instalador' })
+  })
+
+  afterAll(async () => {
+    if (usuarios.length) await prisma.users.deleteMany({ where: { id: { in: usuarios } } })
+  })
+
+  it('aceita status e observacao', async () => {
+    const id = await criarOrdem({ installer_id: meuInstaladorId })
+    const r = await api.put(`/api/service-orders/${id}`,
+      { status: 'em_andamento', observacoes: 'cliente nao estava no local' },
+      { token: tokenTecnico })
+    expect(r.status, `o tecnico precisa poder anotar: ${r.texto.slice(0, 160)}`).toBe(200)
+
+    const depois = await prisma.service_orders.findFirst({
+      where: { id: BigInt(id) }, select: { status: true, observacoes: true },
+    })
+    expect(depois?.status).toBe('em_andamento')
+    expect(depois?.observacoes).toBe('cliente nao estava no local')
+  })
+
+  it('recusa remarcar a visita (data e hora sao da gestao)', async () => {
+    const id = await criarOrdem({ hora_agendada: '09:00', installer_id: meuInstaladorId })
+    for (const corpo of [{ data_agendada: '2027-01-15' }, { hora_agendada: '18:00' }]) {
+      const r = await api.put(`/api/service-orders/${id}`, corpo, { token: tokenTecnico })
+      expect(r.status, `${Object.keys(corpo)[0]} nao e do tecnico: ${r.texto.slice(0, 160)}`).toBe(403)
+    }
+    const depois = await prisma.service_orders.findFirst({
+      where: { id: BigInt(id) }, select: { hora_agendada: true },
+    })
+    expect(depois?.hora_agendada, 'a hora combinada com o cliente mudou').toBe('09:00')
   })
 })

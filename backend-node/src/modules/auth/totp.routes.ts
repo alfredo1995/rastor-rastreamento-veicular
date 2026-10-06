@@ -113,7 +113,7 @@ totpRouter.post('/auth/2fa/iniciar', async (req, res, next) => {
     success(
       res,
       { ...inicio, qrcode: qrComoDataUri(inicio.endereco) },
-      'Leia o QR Code no seu aplicativo e digite o codigo para confirmar.'
+      'Leia o QR Code no seu aplicativo e digite o código para confirmar.'
     )
   } catch (e) {
     next(e)
@@ -134,7 +134,7 @@ totpRouter.post('/auth/2fa/confirmar', async (req, res, next) => {
       r,
       // A mensagem carrega o aviso porque os codigos aparecem UMA vez: eles
       // sao gravados como hash, e nem o suporte consegue mostra-los de novo.
-      'Segundo fator ligado. Guarde os codigos de resgate agora — eles nao serao mostrados outra vez.'
+      'Segundo fator ligado. Guarde os códigos de resgate agora — eles não serão mostrados outra vez.'
     )
   } catch (e) {
     next(e)

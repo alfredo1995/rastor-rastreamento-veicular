@@ -108,11 +108,11 @@ export async function vincular(tenantId: number, pares: Par[]): Promise<Resultad
     if (!chip) throw errors.notFound(`Chip ${par.chip_id} não encontrado nesta empresa.`)
     if (!device) throw errors.notFound(`Rastreador ${par.device_id} não encontrado nesta empresa.`)
     if (chip.device_id !== null && String(chip.device_id) !== String(par.device_id)) {
-      throw errors.unprocessable(`O chip ${chip.iccid ?? par.chip_id} ja esta em outro rastreador.`)
+      throw errors.unprocessable(`O chip ${chip.iccid ?? par.chip_id} já esta em outro rastreador.`)
     }
     const jaTem = ocupadoPorDevice.get(String(par.device_id))
     if (jaTem && String(jaTem.id) !== String(par.chip_id)) {
-      throw errors.unprocessable(`O rastreador ${device.imei} ja tem o chip ${jaTem.iccid ?? jaTem.id}.`)
+      throw errors.unprocessable(`O rastreador ${device.imei} já tem o chip ${jaTem.iccid ?? jaTem.id}.`)
     }
   }
 

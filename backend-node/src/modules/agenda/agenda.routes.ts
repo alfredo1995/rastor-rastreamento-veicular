@@ -151,7 +151,7 @@ agendaRouter.post('/agenda/os/:id/start', async (req, res, next) => {
     // Ja iniciada: devolve como esta. Regravar `data_inicio` a cada toque
     // apagaria a hora em que o tecnico realmente comecou.
     if (exists.status === 'em_andamento') {
-      success(res, await prisma.service_orders.findFirst({ where: { id, tenant_id: tenantId } }), 'OS ja estava iniciada.')
+      success(res, await prisma.service_orders.findFirst({ where: { id, tenant_id: tenantId } }), 'OS já estava iniciada.')
       return
     }
     const so = await prisma.service_orders.update({
@@ -194,7 +194,7 @@ agendaRouter.post('/agenda/os/:id/finish', async (req, res, next) => {
     const input = finishSchema.parse(req.body ?? {})
     const so = await concluirOrdem(id, tenantId, input, (orderId) =>
       enfileirarNpsSeAusente(BigInt(tenantId), orderId))
-    success(res, so, 'OS concluida.')
+    success(res, so, 'OS concluída.')
   } catch (e) { next(e) }
 })
 

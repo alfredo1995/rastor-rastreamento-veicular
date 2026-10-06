@@ -221,7 +221,7 @@ fiscalRouter.get('/fiscal/servicos-municipais', async (req, res, next) => {
     success(res, {
       servicos: lista,
       total: lista.length,
-      mensagem: lista.length ? null : 'A prefeitura deste CNPJ não publica lista de serviços: use o código do serviço.',
+      mensagem: lista.length ? null : 'A prefeitura deste CNPJ não pública lista de serviços: use o código do serviço.',
     })
   } catch (e) { next(e) }
 })
@@ -287,7 +287,7 @@ fiscalRouter.post('/fiscal/notas', async (req, res, next) => {
 
     const nota = await prisma.fiscal_notes.findUnique({ where: { id: r.notaId! } })
     success(res, nota, r.excedente
-      ? 'Nota solicitada. ATENCAO: passou da franquia e entra como excedente.'
+      ? 'Nota solicitada. ATENÇÃO: passou da franquia e entra como excedente.'
       : 'Nota solicitada.')
   } catch (e) { next(e) }
 })

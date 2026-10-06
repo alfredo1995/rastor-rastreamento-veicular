@@ -157,7 +157,7 @@ function exigirTipoQueIniciaCobranca(tipoServico: string | null): void {
   }
   if (efeito !== EFEITO.NOVA) {
     throw errors.unprocessable(
-      `Ordem do tipo "${tipoServico ?? '-'}" nao inicia cobranca, entao nao tem data de ativacao.`
+      `Ordem do tipo "${tipoServico ?? '-'}" não inicia cobrança, entao não tem data de ativação.`
     )
   }
 }
@@ -196,7 +196,7 @@ export async function conferirAtivacaoInformada(p: {
   const instalada = montagem?.data_instalacao
   if (instalada && informada.getTime() < diaDaColunaDate(instalada).getTime()) {
     throw errors.unprocessable(
-      `A ativacao nao pode ser anterior a instalacao do equipamento (${formatarDia(instalada)}).`
+      `A ativação não pode ser anterior a instalação do equipamento (${formatarDia(instalada)}).`
     )
   }
 }

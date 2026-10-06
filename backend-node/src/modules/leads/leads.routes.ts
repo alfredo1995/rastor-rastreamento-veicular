@@ -497,7 +497,7 @@ leadsRouter.post('/leads/:id/convert', async (req, res, next) => {
     if (lead.client_id) {
       const existing = await prisma.clients.findFirst({ where: { id: lead.client_id, tenant_id: tenantId } })
       if (existing) {
-        success(res, { client: existing, lead }, 'Lead ja convertido.')
+        success(res, { client: existing, lead }, 'Lead já convertido.')
         return
       }
     }

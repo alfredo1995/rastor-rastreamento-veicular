@@ -168,7 +168,7 @@ describe('desmontar', () => {
 
     const segunda = await api.delete(`/api/vehicle-assembly/${id}`)
     expect(segunda.status).toBe(422)
-    expect(String(segunda.json?.message)).toContain('ja foi removida')
+    expect(String(segunda.json?.message)).toMatch(/j[áa] foi removida/)
   })
 
   it('remover a montagem ANTIGA nao devolve ao estoque um rastreador ja remontado', async () => {

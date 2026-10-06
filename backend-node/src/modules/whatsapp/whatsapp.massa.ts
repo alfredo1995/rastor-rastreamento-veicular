@@ -141,8 +141,8 @@ export async function dispararEmMassa(
 
   if (destinatarios.length > TETO_POR_DISPARO) {
     throw errors.unprocessable(
-      `${destinatarios.length} destinatarios passam do teto de ${TETO_POR_DISPARO} por disparo. ` +
-      `Estreite o publico — volume atipico faz a operadora bloquear o numero.`
+      `${destinatarios.length} destinatários passam do teto de ${TETO_POR_DISPARO} por disparo. ` +
+      `Estreite o público — volume atipico faz a operadora bloquear o número.`
     )
   }
 
@@ -163,7 +163,7 @@ export async function dispararEmMassa(
   if (!entrada.confirmar) return { ...previa, enfileiradas: 0, confirmado: false }
 
   if (destinatarios.length === 0) {
-    throw errors.unprocessable('Nenhum destinatário com telefone válido neste publico.')
+    throw errors.unprocessable('Nenhum destinatário com telefone válido neste público.')
   }
 
   const agora = new Date()

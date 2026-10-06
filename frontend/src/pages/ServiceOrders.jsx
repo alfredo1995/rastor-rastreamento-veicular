@@ -1157,19 +1157,19 @@ function OndeIr({ ordem }) {
           um lugar. A coordenada vem do cadastro do ponto, resolvida uma vez
           quando o endereço foi salvo (ver `services/geocodificacao.ts`). */}
       {p && (
-        <div style={{
-          display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
-          gap: 14, marginBottom: 14, alignItems: 'start',
-        }}>
-          <div style={{ minWidth: 0 }}>
-            <dl style={{ ...GRADE, gridTemplateColumns: '1fr' }}>
-              <Dado rotulo="Ponto de instalação" valor={p.nome} />
-              <Dado rotulo="Endereço do ponto" valor={enderecoDoPonto} />
-            </dl>
-          </div>
+        <div style={{ marginBottom: 14 }}>
+          <dl style={{ ...GRADE, marginBottom: 12 }}>
+            <Dado rotulo="Ponto de instalação" valor={p.nome} />
+            <Dado rotulo="Endereço do ponto" valor={enderecoDoPonto} />
+          </dl>
+          {/* O mapa fica ABAIXO do endereço e na largura inteira — a ordem que
+              o dono escolheu em 06/10/2026, olhando o celular: primeiro o nome
+              do ponto, depois o endereço escrito, depois o lugar desenhado.
+              Lado a lado, como estava, o mapa competia com o texto e no
+              telefone a coluna ficava estreita demais para os dois. */}
           <MapaDoEndereco
             latitude={p.latitude} longitude={p.longitude}
-            titulo={p.nome} endereco={enderecoDoPonto} altura={160} cor="#0FA3A3"
+            titulo={p.nome} endereco={enderecoDoPonto} altura={220} cor="#0FA3A3"
           />
         </div>
       )}

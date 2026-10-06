@@ -77,6 +77,23 @@ const DICIONARIO = {
   sequencia: 'sequência', experiencia: 'experiência', licenca: 'licença',
   cobranca: 'cobrança', cobrancas: 'cobranças', seguranca: 'segurança',
   diferenca: 'diferença', mudanca: 'mudança',
+  // Entraram em 06/10/2026, quando a guarda passou a enxergar a mensagem que
+  // mora na linha SEGUINTE a da chamada: com o ponto cego fechado, apareceram
+  // frases pela metade ("eles nao serao mostrados", "Nao ha por onde enviar").
+  // Todas aqui sao palavras que em portugues NUNCA se escrevem sem acento —
+  // continuam de fora `esta`, `e`, `so`, `ha` e `pais`, que dependem da frase.
+  serao: 'serão', estao: 'estão', sera: 'será', alem: 'além', apos: 'após',
+  atencao: 'atenção', ja: 'já', inicio: 'início', unico: 'único', unica: 'única',
+  concluida: 'concluída', concluido: 'concluído', concluidas: 'concluídas',
+  concluidos: 'concluídos', saida: 'saída', saidas: 'saídas',
+  proprio: 'próprio', propria: 'própria', proprios: 'próprios', proprias: 'próprias',
+  necessario: 'necessário', necessaria: 'necessária', automatico: 'automático',
+  automatica: 'automática', publico: 'público', publica: 'pública',
+  basico: 'básico', basica: 'básica', especifico: 'específico',
+  horario: 'horário', horarios: 'horários', formulario: 'formulário',
+  escritorio: 'escritório', orcamento: 'orçamento', aniversario: 'aniversário',
+  proprietario: 'proprietário', bancario: 'bancário', bancaria: 'bancária',
+  area: 'área', areas: 'áreas', titulo: 'título', titulos: 'títulos',
 }
 
 const PALAVRAS = Object.keys(DICIONARIO).sort((a, b) => b.length - a.length)
@@ -157,7 +174,39 @@ function acentuarTemplate(texto) {
   return partes.map((p, i) => (i % 2 ? p : acentuar(p))).join('')
 }
 
-function corrigirLinha(l) {
+/**
+ * Quantos parenteses a linha deixa ABERTOS (ignorando os que estao em texto).
+ *
+ * E o que permite seguir uma chamada que se espalha por varias linhas.
+ */
+function parentesesAbertos(linha) {
+  const semTexto = linha
+    .replace(/(['"`])(?:\\.|(?!\1)[^\\])*\1/g, '')
+    .replace(/\/\/.*$/, '')
+  let saldo = 0
+  for (const c of semTexto) {
+    if (c === '(') saldo++
+    else if (c === ')') saldo--
+  }
+  return saldo
+}
+
+/**
+ * `dentroDeEntrega` trata a linha como continuacao de uma chamada que entrega
+ * texto — mesmo sem `message:` nem `errors.` nela.
+ *
+ * O ponto cego que isto fecha, achado em 06/10/2026 testando a consulta de
+ * posicao: a mensagem morava na linha SEGUINTE a da chamada,
+ *
+ *     throw errors.unprocessable(
+ *       'Esta empresa opera em modo manual. Configure a integracao...'
+ *     )
+ *
+ * e a varredura olhava uma linha por vez. "modo manual", "nao ha plataforma de
+ * rastreamento" e "Posicao de ha 2 min" estavam assim, em producao, na tela que
+ * o dono abriu.
+ */
+function corrigirLinha(l, dentroDeEntrega = false) {
   const t = l.trim()
   if (t.startsWith('//') || t.startsWith('*') || t.startsWith('/*')) return l
   const corte = l.indexOf('//')
@@ -167,7 +216,7 @@ function corrigirLinha(l) {
   for (const re of FORMAS) {
     s = s.replace(re, (m, pre, aspa, texto, fim) => (ehMensagem(texto) ? pre + aspa + acentuar(texto) + fim : m))
   }
-  if (ENTREGA_TEXTO.test(cabeca)) {
+  if (dentroDeEntrega || ENTREGA_TEXTO.test(cabeca)) {
     s = s.replace(/`([^`\r\n]{1,300})`/g, (m, texto) => {
       const corrigido = acentuarTemplate(texto)
       return corrigido === null ? m : '`' + corrigido + '`'
@@ -209,10 +258,15 @@ function autoteste() {
      "    return { chave, mensagem: `${qual} nao preenchido.` }", true],
     ['NAO acusa template que e so codigo',
      '    const url = `${base}/instalacao/${id}`', false],
+    // A mensagem na linha SEGUINTE a da chamada — o caso que foi para a tela.
+    ['acusa texto em linha de continuacao',
+     "      'Esta empresa opera em modo manual. Configure a integracao.'", true, true],
+    ['NAO acusa codigo em linha de continuacao',
+     "      { chave: 'sem_plataforma', imei }", false, true],
   ]
   let falhou = false
-  for (const [nome, linha, deve] of casos) {
-    const ok = (corrigirLinha(linha) !== linha) === deve
+  for (const [nome, linha, deve, continuacao] of casos) {
+    const ok = (corrigirLinha(linha, !!continuacao) !== linha) === deve
     if (!ok) falhou = true
     console.log(`  ${ok ? 'ok  ' : 'FALHOU'} ${nome}`)
   }
@@ -240,7 +294,14 @@ const achados = []
 for (const p of arquivos(RAIZ)) {
   const antes = readFileSync(p, 'utf8')
   const linhas = antes.split('\n')
-  const depois = linhas.map(corrigirLinha)
+  // `aberto` leva adiante a chamada que entrega texto e nao coube numa linha.
+  let aberto = 0
+  const depois = linhas.map((linha) => {
+    const corrigida = corrigirLinha(linha, aberto > 0)
+    const entrega = aberto > 0 || ENTREGA_TEXTO.test(linha)
+    aberto = entrega ? Math.max(0, aberto + parentesesAbertos(linha)) : 0
+    return corrigida
+  })
   depois.forEach((l, i) => { if (l !== linhas[i]) achados.push({ p, linha: i + 1, de: linhas[i].trim(), para: l.trim() }) })
   if (corrigir && depois.join('\n') !== antes) writeFileSync(p, depois.join('\n'), 'utf8')
 }

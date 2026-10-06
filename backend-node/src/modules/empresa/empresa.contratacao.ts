@@ -122,7 +122,7 @@ export async function pedirAtivacao(p: PedidoDeAtivacao): Promise<{ enviado_para
 
   const situacao = await contratacaoDaEmpresa(p.tenantId)
   const modulo = situacao.modulos.find((m) => m.modulo === p.modulo)
-  if (modulo?.contratado) throw errors.unprocessable(`${def.nome} ja esta ativo na sua conta.`)
+  if (modulo?.contratado) throw errors.unprocessable(`${def.nome} já esta ativo na sua conta.`)
 
   const cfg = configDaPlataforma()
   if (!cfg) {
@@ -131,7 +131,7 @@ export async function pedirAtivacao(p: PedidoDeAtivacao): Promise<{ enviado_para
   }
 
   if (!(await rateLimit('pedido_ativacao', `${p.tenantId}:${p.modulo}`, 1, JANELA_DO_PEDIDO))) {
-    throw errors.tooMany('Seu pedido deste modulo ja foi enviado hoje. O comercial vai entrar em contato.')
+    throw errors.tooMany('Seu pedido deste modulo já foi enviado hoje. O comercial vai entrar em contato.')
   }
 
   try {

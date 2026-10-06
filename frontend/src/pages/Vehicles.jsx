@@ -177,6 +177,8 @@ export default function Vehicles() {
   const [aplicandoPlano, setAplicandoPlano] = useState(false)
   const [erroLote, setErroLote] = useState('')
   const [salvandoLote, setSalvandoLote] = useState(false)
+  /** Por que a lista está vazia: erro de rede/servidor, e não ausência de dado. */
+  const [erroDaLista, setErroDaLista] = useState('')
   const pararConsulta = useRef(false)
   const refCorpo = useRef(null)
   const janela = useJanelaVirtual({ total: items.length, refCorpo })
@@ -199,8 +201,27 @@ export default function Vehicles() {
       const { data } = await api.get('/vehicles', { params })
       setItems(data.data || [])
       setMeta(data.meta || null)
-    } catch {
+      setErroDaLista('')
+    } catch (err) {
+      /*
+       * FALHA NÃO É LISTA VAZIA — e foi assim que uma placa "sumiu".
+       *
+       * O `catch` antigo fazia `setItems([])` e mais nada. Em 06/10/2026 o dono
+       * buscou QSL4F12 enquanto a API reiniciava num deploy: a chamada voltou
+       * 502, a lista esvaziou e a tela anunciou "Nenhum veículo ainda — comece
+       * em + Novo Veículo". Ele concluiu, com toda razão, que o veículo tinha
+       * sido perdido; o registro estava intacto no banco.
+       *
+       * Erro engolido vira afirmação FALSA sobre o cadastro, que é a pior
+       * forma de falhar: a tela não ficou em silêncio, ela mentiu.
+       */
       setItems([])
+      setMeta(null)
+      setErroDaLista(
+        err.response?.status === 502 || !err.response
+          ? 'Não foi possível falar com o servidor agora. A lista abaixo não reflete o cadastro — tente de novo em alguns segundos.'
+          : (err.response?.data?.message || 'Não foi possível carregar os veículos.')
+      )
     } finally {
       setLoading(false)
     }
@@ -618,16 +639,50 @@ export default function Vehicles() {
         </div>
       )}
 
+      {/* A falha aparece ANTES da lista, e em vermelho: sem isso, a única
+          coisa na tela seria um estado vazio afirmando que não há cadastro. */}
+      {erroDaLista && (
+        <div className="ios-card" style={{
+          borderLeft: '4px solid var(--color-red)', padding: '12px 16px', marginBottom: 12,
+          display: 'flex', gap: 10, alignItems: 'flex-start',
+        }}>
+          <span style={{ fontSize: 18, lineHeight: 1.2 }}>⚠️</span>
+          <div style={{ fontSize: 14 }}>
+            {erroDaLista}
+            <button className="ios-btn ios-btn-secondary ios-btn-sm"
+              style={{ marginLeft: 10 }} onClick={fetchItems}>Tentar de novo</button>
+          </div>
+        </div>
+      )}
+
       {loading ? (
         <div className="ios-loading"><div className="ios-spinner" /></div>
       ) : items.length === 0 ? (
         <div className="ios-card">
+          {/* TRÊS vazios diferentes, e eles não querem dizer a mesma coisa:
+              falhou a consulta, a busca/filtro não achou nada, ou a empresa
+              realmente não tem veículo. Um texto só para os três mandava
+              cadastrar uma placa que já existe. */}
           <div className="ios-empty">
-            <div style={{ fontSize: 46, marginBottom: 10, lineHeight: 1 }}>🚗</div>
-            <div className="ios-empty-title">Nenhum veículo ainda</div>
+            <div style={{ fontSize: 46, marginBottom: 10, lineHeight: 1 }}>
+              {erroDaLista ? '⚠️' : (search || activeFilter !== 'todos') ? '🔎' : '🚗'}
+            </div>
+            <div className="ios-empty-title">
+              {erroDaLista
+                ? 'Não deu para carregar a lista'
+                : (search || activeFilter !== 'todos')
+                  ? 'Nenhum veículo com esta busca'
+                  : 'Nenhum veículo ainda'}
+            </div>
             <div className="ios-empty-text">
-              A placa é a unidade que vira dinheiro: é nela que o rastreador é montado e é
-              {' '}por ela que a mensalidade é cobrada. Comece em <strong>+ Novo Veículo</strong>.
+              {erroDaLista
+                ? 'O cadastro não mudou — o que falhou foi a consulta. Tente de novo.'
+                : (search || activeFilter !== 'todos')
+                  ? <>Nada aqui com {search ? <strong>{search}</strong> : 'este filtro'}
+                    {activeFilter !== 'todos' ? <> no filtro <strong>{STATUS_FILTERS.find((f) => f.key === activeFilter)?.label}</strong></> : null}.
+                    {' '}Limpe a busca ou escolha <strong>Todos</strong> para ver o cadastro inteiro.</>
+                  : <>A placa é a unidade que vira dinheiro: é nela que o rastreador é montado e é
+                    {' '}por ela que a mensalidade é cobrada. Comece em <strong>+ Novo Veículo</strong>.</>}
             </div>
           </div>
         </div>

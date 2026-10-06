@@ -157,7 +157,7 @@ describe('ativacao', () => {
     await totpService.confirmarAtivacao(userId, totp(await segredoGravado(), new Date()), ip())
 
     // Regerar invalidaria o aplicativo ja configurado sem a pessoa pedir.
-    await expect(totpService.iniciarAtivacao(userId)).rejects.toThrow(/ja esta ligado/i)
+    await expect(totpService.iniciarAtivacao(userId)).rejects.toThrow(/j[áa] esta ligado/i)
   })
 })
 

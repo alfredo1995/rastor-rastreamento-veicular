@@ -358,7 +358,7 @@ bulkImportRouter.post('/admin/bulk-import', async (req, res, next) => {
       case 'chips': result = await importChips(input.tenant_id, input.rows, input.modo); break
     }
 
-    success(res, result, `Importação de ${input.entity} concluida.`)
+    success(res, result, `Importação de ${input.entity} concluída.`)
   } catch (e) { next(e) }
 })
 

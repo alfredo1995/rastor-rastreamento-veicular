@@ -134,7 +134,7 @@ async function conferir(tid: bigint, vid: bigint, planId: bigint): Promise<{ cli
   if (!plano) throw errors.notFound('Plano não encontrado.')
   if (!veiculo.client_id) {
     throw errors.unprocessable(
-      'Vincule o veiculo a um cliente antes de escolher o plano. ' +
+      'Vincule o veículo a um cliente antes de escolher o plano. ' +
       'O plano e o preco acordado com alguem, e a fatura sai desse acordo.'
     )
   }

@@ -135,7 +135,7 @@ describe('fechamentos — listagem e criacao', () => {
 
     const repetido = await api.post('/api/payouts', corpo)
     expect(repetido.status, 'duplicata deveria dar conflito, nao erro interno').toBe(409)
-    expect(repetido.json.message).toMatch(/ja existe/i)
+    expect(repetido.json.message).toMatch(/j[áa] existe/i)
   })
 
   it('a previa nao grava nada', async () => {

@@ -174,7 +174,7 @@ export async function dispararPorCanais(tenantId: number, usuarioId: number, ent
   const acima = porCanal.find((c) => c.destinatarios > TETO_POR_DISPARO)
   if (acima) {
     throw errors.unprocessable(
-      `${acima.destinatarios} destinatarios no canal ${acima.canal} passam do teto de ${TETO_POR_DISPARO} por disparo. Estreite o publico.`
+      `${acima.destinatarios} destinatários no canal ${acima.canal} passam do teto de ${TETO_POR_DISPARO} por disparo. Estreite o público.`
     )
   }
 

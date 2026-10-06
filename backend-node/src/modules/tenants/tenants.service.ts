@@ -251,22 +251,22 @@ export type CreateTenantInput = z.infer<typeof createSchema>
  */
 async function recusarSeJaExiste(input: CreateTenantInput) {
   const exists = await prisma.tenants.findUnique({ where: { cnpj: input.cnpj } })
-  if (exists) throw errors.unprocessable('CNPJ ja cadastrado.', { cnpj: ['Este CNPJ ja esta em uso.'] })
+  if (exists) throw errors.unprocessable('CNPJ já cadastrado.', { cnpj: ['Este CNPJ já esta em uso.'] })
 
   const emailEmUso = await prisma.users.findFirst({
     where: { email: igual(input.admin_email) },
     select: { id: true },
   })
   if (emailEmUso) {
-    throw errors.unprocessable('E-mail do admin ja esta em uso.', {
+    throw errors.unprocessable('E-mail do admin já esta em uso.', {
       admin_email: [
         // O endereco vai ECOADO de proposito. O formulario tem DOIS campos de
         // e-mail, e em 03/09/2026 a mensagem sem o valor levou a conferir o
         // e-mail errado duas vezes seguidas. Dizer qual endereco foi recusado
         // acaba com a duvida — e e o que a propria pessoa acabou de digitar.
-        `Ja existe um usuario com o e-mail ${input.admin_email}. ` +
-        'O e-mail do admin e unico em TODO o sistema, e nao so nesta empresa: ' +
-        'escolha outro endereco.',
+        `Já existe um usuário com o e-mail ${input.admin_email}. ` +
+        'O e-mail do admin e único em TODO o sistema, e não so nesta empresa: ' +
+        'escolha outro endereço.',
       ],
     })
   }
@@ -314,12 +314,12 @@ async function conferirModulos(input: CreateTenantInput) {
     const pacote = porId.get(String(escolha.pacote_id))
     if (!pacote) {
       throw errors.unprocessable('Pacote não encontrado.', {
-        modulos: [`O pacote ${escolha.pacote_id} (${escolha.modulo}) nao existe.`],
+        modulos: [`O pacote ${escolha.pacote_id} (${escolha.modulo}) não existe.`],
       })
     }
     if (pacote.modulo !== escolha.modulo) {
       throw errors.unprocessable('Pacote de outro modulo.', {
-        modulos: [`O pacote "${pacote.nome}" e do modulo ${pacote.modulo}, nao de ${escolha.modulo}.`],
+        modulos: [`O pacote "${pacote.nome}" e do modulo ${pacote.modulo}, não de ${escolha.modulo}.`],
       })
     }
   }

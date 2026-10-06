@@ -302,7 +302,7 @@ migrationRouter.get('/migration/rastor-tables', async (req, res, next) => {
       vehicles: { label: 'Veiculos', columns: ['placa', 'modelo', 'cor', 'ano', 'chassi', 'tipo', 'status', 'client_id'], count: counts[1] },
       devices: { label: 'Dispositivos', columns: ['imei', 'modelo', 'fabricante', 'status'], count: counts[2] },
       geofences: { label: 'Geocercas', columns: ['nome', 'tipo', 'coordenadas', 'raio', 'cor', 'alerta_entrada', 'alerta_saida', 'status'], count: counts[3] },
-      position_history: { label: 'Historico de Posicoes', columns: ['vehicle_id', 'latitude', 'longitude', 'velocidade', 'ignicao', 'curso', 'altitude', 'endereco', 'data_hora'], count: counts[4] },
+      position_history: { label: 'Histórico de Posições', columns: ['vehicle_id', 'latitude', 'longitude', 'velocidade', 'ignicao', 'curso', 'altitude', 'endereco', 'data_hora'], count: counts[4] },
       users: { label: 'Usuarios', columns: ['nome', 'email', 'telefone', 'perfil', 'status'], count: counts[5] },
     })
   } catch (e) { next(e) }
@@ -418,6 +418,6 @@ migrationRouter.post('/migration/execute', async (req, res, next) => {
       results[tableKey] = { status: 'done', total: rows.length, imported, errors: errCount, table: mapping.rastor_table }
     }
 
-    success(res, { message: 'Migração concluida.', results })
+    success(res, { message: 'Migração concluída.', results })
   } catch (e) { next(e) }
 })

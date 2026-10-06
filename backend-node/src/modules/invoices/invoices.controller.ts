@@ -44,7 +44,7 @@ async function recusarBaixaForaDoAdmin(
   if (status === 'pago') throw errors.forbidden('Somente o administrador da baixa manual em fatura.')
   const atual = await svc.findOrFail(id, tenantId)
   if (atual.status === 'pago' && status !== 'pago') {
-    throw errors.forbidden('Somente o administrador altera o status de fatura ja paga.')
+    throw errors.forbidden('Somente o administrador altera o status de fatura já paga.')
   }
 }
 

@@ -335,7 +335,7 @@ export async function sincronizarDaPlataforma(tenantId: number): Promise<Resulta
   if (!tenant) throw errors.notFound('Tenant não encontrado.')
   if (tenant.modo_operacao !== 'api') {
     throw errors.unprocessable(
-      'Esta empresa opera em modo manual. Configure a integracao com a plataforma para sincronizar os modelos.'
+      'Esta empresa opera em modo manual. Configure a integração com a plataforma para sincronizar os modelos.'
     )
   }
 

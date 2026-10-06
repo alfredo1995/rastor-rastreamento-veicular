@@ -34,8 +34,8 @@ function contexto(req: { auth?: { tenantId: number | null; userId: number } }) {
 privacidadeRouter.get('/privacidade/catalogo', (_req, res) => {
   success(res, {
     aviso:
-      'Levantamento tecnico de onde o dado esta. As bases legais indicadas sao a ' +
-      'leitura de quem escreveu o codigo e precisam de revisao juridica.',
+      'Levantamento técnico de onde o dado esta. As bases legais indicadas são a ' +
+      'leitura de quem escreveu o código e precisam de revisao juridica.',
     tabelas: catalogoParaTela(),
   })
 })

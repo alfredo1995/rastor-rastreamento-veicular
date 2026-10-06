@@ -265,7 +265,7 @@ export async function gravarCredencialDeCobranca(
   const desconhecidos = Object.keys(credenciais).filter((k) => !declarados.has(k))
   if (desconhecidos.length > 0) {
     throw errors.unprocessable(
-      `${registro.nome} nao usa ${desconhecidos.join(', ')} — o adaptador nunca leria esse campo.`
+      `${registro.nome} não usa ${desconhecidos.join(', ')} — o adaptador nunca leria esse campo.`
     )
   }
 

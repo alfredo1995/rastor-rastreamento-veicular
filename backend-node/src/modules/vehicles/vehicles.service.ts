@@ -237,7 +237,7 @@ async function exigirVagaNoPlano(tenantId: number): Promise<void> {
     })
     if (ativos >= tenant.platform_plan.max_veiculos) {
       throw errors.unprocessable(
-        `Limite de veiculos atingido. Seu plano (${tenant.platform_plan.nome}) permite ate ${tenant.platform_plan.max_veiculos} veiculos. Voce ja tem ${ativos} cadastrados. Entre em contato com o suporte para fazer upgrade.`
+        `Limite de veículos atingido. Seu plano (${tenant.platform_plan.nome}) permite ate ${tenant.platform_plan.max_veiculos} veículos. Você já tem ${ativos} cadastrados. Entre em contato com o suporte para fazer upgrade.`
       )
     }
   }

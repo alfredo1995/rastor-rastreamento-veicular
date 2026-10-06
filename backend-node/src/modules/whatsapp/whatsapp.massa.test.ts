@@ -218,6 +218,6 @@ describe('disparo por canal', () => {
     if (sms?.configurado) return // ambiente com SMS configurado: o caso nao se aplica
     const r = await api.post('/api/whatsapp/massa', { mensagem: TEXTO, publico: 'todos', canais: ['sms'], confirmar: true })
     expect(r.status).toBe(422)
-    expect(r.json.message).toContain('sem configuracao')
+    expect(r.json.message).toMatch(/sem configura[çc][ãa]o/)
   })
 })

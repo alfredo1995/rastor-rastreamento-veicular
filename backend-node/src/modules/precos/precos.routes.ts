@@ -171,7 +171,7 @@ async function conferirPacoteDoModulo(pacoteId: number | null, modulo: string): 
   if (!pacote) throw errors.notFound('Pacote não encontrado.')
   if (pacote.modulo !== modulo) {
     throw errors.unprocessable(
-      `O pacote "${pacote.nome}" e do modulo ${pacote.modulo}, nao de ${modulo}.`
+      `O pacote "${pacote.nome}" e do modulo ${pacote.modulo}, não de ${modulo}.`
     )
   }
 }
@@ -200,7 +200,7 @@ precosRouter.post('/admin/assinaturas/:tenantId', async (req, res, next) => {
     })
     if (jaTem) {
       throw errors.unprocessable(
-        'Esta empresa ja tem uma assinatura ativa deste modulo. ' +
+        'Esta empresa já tem uma assinatura ativa deste modulo. ' +
         'Edite a existente ou encerre-a antes de contratar outra.'
       )
     }

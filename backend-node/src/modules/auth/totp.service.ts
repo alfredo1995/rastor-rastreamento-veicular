@@ -201,7 +201,7 @@ export async function iniciarAtivacao(userId: number): Promise<InicioDaAtivacao>
   if (user.totp_ativado_em) {
     // Regerar por cima invalidaria o aplicativo ja configurado sem a pessoa
     // pedir. Desligar e um ato proprio, e ele exige a senha.
-    throw errors.unprocessable('O segundo fator ja esta ligado nesta conta. Desligue antes de configurar de novo.')
+    throw errors.unprocessable('O segundo fator já esta ligado nesta conta. Desligue antes de configurar de novo.')
   }
 
   const segredo = gerarSegredo()
@@ -238,7 +238,7 @@ export async function confirmarAtivacao(userId: number, codigo: string, ip: stri
     select: { totp_segredo: true, totp_ativado_em: true },
   })
   if (!user?.totp_segredo) throw errors.unprocessable('Comece a configuração antes de confirmar o código.')
-  if (user.totp_ativado_em) throw errors.unprocessable('O segundo fator ja esta ligado nesta conta.')
+  if (user.totp_ativado_em) throw errors.unprocessable('O segundo fator já esta ligado nesta conta.')
 
   await exigirTentativaDisponivel(userId, ip)
 

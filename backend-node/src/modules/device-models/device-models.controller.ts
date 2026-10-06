@@ -106,7 +106,7 @@ export const destroy: RequestHandler = async (req, res, next) => {
     // do catalogo padrao sai so desta lista. Dizer "removido" nos dois casos
     // faria o usuario acreditar que apagou o catalogo de todo mundo.
     success(res, null, r.ocultado
-      ? 'Modelo removido da sua lista. Ele faz parte do catalogo padrao, entao continua disponivel para as outras empresas.'
+      ? 'Modelo removido da sua lista. Ele faz parte do catálogo padrão, entao continua disponível para as outras empresas.'
       : 'Modelo removido.')
   } catch (err) { next(err) }
 }

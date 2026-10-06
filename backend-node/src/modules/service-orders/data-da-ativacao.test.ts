@@ -201,7 +201,7 @@ describe('as datas que o sistema recusa', () => {
 
     const r = await api.post(`/api/service-orders/${ordemId}/finish`, { ativado_em: iso(somarDias(instalada, -1)) })
     expect(r.status).toBe(422)
-    expect(r.json.message).toMatch(/anterior a instalacao/i)
+    expect(r.json.message).toMatch(/anterior [aà] instala[çc][ãa]o/i)
   })
 
   it('recusa data em ordem que nao inicia cobranca', async () => {
@@ -209,7 +209,7 @@ describe('as datas que o sistema recusa', () => {
 
     const r = await api.post(`/api/service-orders/${ordemId}/finish`, { ativado_em: iso(HOJE) })
     expect(r.status).toBe(422)
-    expect(r.json.message).toMatch(/nao inicia cobranca/i)
+    expect(r.json.message).toMatch(/n[ãa]o inicia cobran[çc]a/i)
   })
 
   it('recusa data na troca de equipamento, que herda a data original', async () => {

@@ -211,7 +211,7 @@ async function recusarSeJaExiste(
       // 409 e nao 422: o dado enviado esta bem formado, o problema e que ele
       // ja esta em uso. A mensagem diz o valor de volta para quem digitou
       // conferir se errou um digito.
-      throw errors.conflict(`Esse ${c.rotulo} ja existe: ${c.valor}.`)
+      throw errors.conflict(`Esse ${c.rotulo} já existe: ${c.valor}.`)
     }
   }
 }

@@ -85,7 +85,7 @@ npsPublicRouter.post('/portal/nps/:token', async (req, res, next) => {
     const input = respondSchema.parse(req.body)
     const nps = await prisma.nps_responses.findUnique({ where: { token } })
     if (!nps) throw errors.notFound('Pesquisa não encontrada.')
-    if (nps.nota != null) throw errors.unprocessable('Pesquisa ja respondida.')
+    if (nps.nota != null) throw errors.unprocessable('Pesquisa já respondida.')
     // So grava se ainda nao ha nota: duas respostas simultaneas passavam pela
     // conferencia acima e a segunda sobrescrevia a primeira.
     const gravou = await prisma.nps_responses.updateMany({
@@ -96,7 +96,7 @@ npsPublicRouter.post('/portal/nps/:token', async (req, res, next) => {
         respondido_em: new Date(),
       },
     })
-    if (gravou.count !== 1) throw errors.unprocessable('Pesquisa ja respondida.')
+    if (gravou.count !== 1) throw errors.unprocessable('Pesquisa já respondida.')
     success(res, { id: Number(nps.id), nota: Number(input.nota) }, 'Obrigado pela resposta!')
   } catch (e) { next(e) }
 })

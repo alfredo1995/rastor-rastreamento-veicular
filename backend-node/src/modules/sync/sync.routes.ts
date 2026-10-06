@@ -991,8 +991,8 @@ syncRouter.post('/sync/execute', async (req, res, next) => {
 
     success(res, {
       message: algoVeio
-        ? 'Sincronizacao concluida.'
-        : 'A plataforma nao respondeu nada. Nenhum dado foi trazido — veja `falhas` para o motivo.',
+        ? 'Sincronização concluída.'
+        : 'A plataforma não respondeu nada. Nenhum dado foi trazido — veja `falhas` para o motivo.',
       ok: algoVeio,
       results,
       // `null` quando nada veio: uma data aqui seria lida como "sincronizou
@@ -1023,7 +1023,7 @@ syncRouter.post('/sync/platform-user', async (req, res, next) => {
     const tenant = await getTenantConfig(tenantId)
     if (tenant.modo_operacao !== 'api') {
       throw errors.unprocessable(
-        'Esta empresa esta em modo manual: ela nao tem plataforma de rastreamento onde criar o usuario.'
+        'Esta empresa esta em modo manual: ela não tem plataforma de rastreamento onde criar o usuário.'
       )
     }
 

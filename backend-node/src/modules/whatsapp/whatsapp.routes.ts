@@ -92,8 +92,8 @@ whatsappRouter.get('/whatsapp/qrcode', async (req, res, next) => {
     // leria como "provedor fora do ar" em vez de "nao existe isso aqui".
     if (!svc.suporta('qrcode') || !(svc instanceof WhatsAppService)) {
       throw errors.unprocessable(
-        `O provedor "${svc.provedor}" nao tem QR Code: a conexao e feita no painel dele, ` +
-        `e aqui so se cadastra o token. Nao ha o que ler nesta tela.`
+        `O provedor "${svc.provedor}" não tem QR Code: a conexao e feita no painel dele, ` +
+        `e aqui so se cadastra o token. Não ha o que ler nesta tela.`
       )
     }
     // O nome da sessao entra no CAMINHO da URL do provedor

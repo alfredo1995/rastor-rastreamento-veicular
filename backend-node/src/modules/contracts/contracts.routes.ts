@@ -167,7 +167,7 @@ contractsPublicRouter.get('/contracts/sign/:token', async (req, res, next) => {
         assinatura_imagem: contract.assinatura_imagem,
         client_nome: contract.client_nome,
         empresa: contract.empresa_nome,
-        message: 'Este contrato ja foi assinado.',
+        message: 'Este contrato já foi assinado.',
       })
       return
     }
@@ -215,7 +215,7 @@ contractsPublicRouter.post('/contracts/sign/:token', async (req, res, next) => {
   try {
     const contract = await prisma.contracts.findFirst({ where: { token: req.params.token } })
     if (!contract) throw errors.notFound('Contrato não encontrado.')
-    if (contract.status === 'assinado') throw errors.unprocessable('Este contrato ja foi assinado.')
+    if (contract.status === 'assinado') throw errors.unprocessable('Este contrato já foi assinado.')
     if (contract.status !== 'pendente') throw errors.unprocessable('Este contrato não pode ser assinado.')
     if (contract.expires_at && contract.expires_at.getTime() < Date.now()) {
       await prisma.contracts.update({
@@ -250,7 +250,7 @@ contractsPublicRouter.post('/contracts/sign/:token', async (req, res, next) => {
         updated_at: new Date(),
       },
     })
-    if (gravou.count !== 1) throw errors.unprocessable('Este contrato ja foi assinado.')
+    if (gravou.count !== 1) throw errors.unprocessable('Este contrato já foi assinado.')
 
     // A ASSINATURA ABRE A ORDEM DE INSTALACAO — a Ruptura 2 da vistoria de
     // 26/08/2026. Ate aqui o aceite era gravado e nada acontecia depois: a
@@ -792,7 +792,7 @@ contractsRouter.post('/contracts/:id/enviar', async (req, res, next) => {
 
     if (!r.whatsapp.ok && !r.email.ok) {
       throw errors.unprocessable(
-        `Nao ha por onde enviar este contrato. WhatsApp: ${r.whatsapp.detalhe} E-mail: ${r.email.detalhe}`
+        `Não ha por onde enviar este contrato. WhatsApp: ${r.whatsapp.detalhe} E-mail: ${r.email.detalhe}`
       )
     }
 

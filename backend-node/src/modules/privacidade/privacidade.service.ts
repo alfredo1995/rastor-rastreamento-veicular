@@ -206,8 +206,8 @@ export async function eliminarTitular(
   const cliente = await clienteOuFalha(tenantId, clientId)
   if (motivo.trim().length < 10) {
     throw errors.unprocessable(
-      'Descreva o motivo da eliminacao (minimo 10 caracteres). Sem ele, o registro ' +
-      'nao distingue pedido do titular de erro de operacao.'
+      'Descreva o motivo da eliminacao (mínimo 10 caracteres). Sem ele, o registro ' +
+      'não distingue pedido do titular de erro de operacao.'
     )
   }
 

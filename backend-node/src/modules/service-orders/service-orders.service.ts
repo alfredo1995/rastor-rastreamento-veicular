@@ -748,7 +748,7 @@ export async function concluir(
     } as Prisma.service_ordersUncheckedUpdateManyInput,
   })
   if (gravou.count === 0) {
-    throw errors.unprocessable('Ordem de serviço ja encerrada: não e possível concluir.')
+    throw errors.unprocessable('Ordem de serviço já encerrada: não e possível concluir.')
   }
   const ordem = await findOrFail(id, tenantId)
 
@@ -888,7 +888,7 @@ export async function reabrir(id: number, tenantId: number, motivo: string, usua
     where: { id: BigInt(id), tenant_id: BigInt(tenantId), status: { in: [...STATUS_ENCERRADOS] } },
     data: { status: 'em_andamento', updated_at: new Date() },
   })
-  if (gravou.count === 0) throw errors.unprocessable('Ordem de serviço ja foi reaberta.')
+  if (gravou.count === 0) throw errors.unprocessable('Ordem de serviço já foi reaberta.')
 
   // O motivo vai para a mesma tabela que a tela de Auditoria le. `POST` nao
   // passa pelo middleware `registrarMotivoDaAcao`, que so trata PUT/DELETE.
@@ -924,7 +924,7 @@ export async function cancel(id: number, tenantId: number) {
     data: { status: 'cancelada', updated_at: new Date() },
   })
   if (gravou.count === 0) {
-    throw errors.unprocessable('Ordem de serviço ja encerrada: não e possível cancelar.')
+    throw errors.unprocessable('Ordem de serviço já encerrada: não e possível cancelar.')
   }
   return findOrFail(id, tenantId)
 }

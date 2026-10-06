@@ -354,7 +354,7 @@ function ignorar(campo: CampoResolvido, valorCru: unknown): boolean {
   if (campo.tipo === 'segredo') return true
   if (campo.naoAceitaVazio) {
     throw errors.unprocessable(`${campo.rotulo} não pode ficar em branco.`, {
-      [campo.chave]: [`${campo.rotulo} e obrigatorio.`],
+      [campo.chave]: [`${campo.rotulo} e obrigatório.`],
     })
   }
   return false
@@ -405,8 +405,8 @@ async function conferirCnpjLivre(cnpj: unknown, id: bigint): Promise<void> {
   if (typeof cnpj !== 'string' || !cnpj) return
   const jaUsado = await prisma.tenants.findUnique({ where: { cnpj }, select: { id: true } })
   if (jaUsado && jaUsado.id !== id) {
-    throw errors.unprocessable('Este CNPJ ja pertence a outra empresa.', {
-      cnpj: ['CNPJ ja cadastrado em outra empresa.'],
+    throw errors.unprocessable('Este CNPJ já pertence a outra empresa.', {
+      cnpj: ['CNPJ já cadastrado em outra empresa.'],
     })
   }
 }

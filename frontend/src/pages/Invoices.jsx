@@ -15,10 +15,16 @@
  * parâmetros órfãos" de 24/08.
  */
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import CrudPage from '../components/CrudPage'
 import api from '../services/api'
 import { STATUS_FILTERS_INVOICES } from '../utils/statusFilters'
+import { dataBr } from '../utils/formatting'
+import { getStatusBadge } from '../utils/ui'
+
+/** Dinheiro em pt-BR, como no resto do painel. */
+const dinheiro = (v) =>
+  v == null ? '—' : `R$ ${Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
 const columns = [
   { key: 'client_nome', label: 'Cliente' },
@@ -90,7 +96,30 @@ function resumoDoCalculo(d) {
   return partes.join(' · ')
 }
 
+/**
+ * Ponte entre a acao de linha (declarada fora do componente, como as outras) e
+ * o estado da pagina que abre o quadro. Uma funcao mutavel e feia; o contrario
+ * seria mover `acoes` para dentro do componente e recria-lo a cada render, que
+ * e justamente o que o lint do projeto proibe.
+ */
+let abrirFatura = () => {}
+
 const acoes = [
+  {
+    // A FICHA DA FATURA, em leitura.
+    //
+    // Pedido do dono em 06/10/2026: "botao para visualizar a fatura". A tela
+    // tinha editar, calcular, dar baixa e excluir — quatro acoes que MUDAM
+    // alguma coisa — e nenhuma que apenas MOSTRE. Para conferir um valor com o
+    // cliente ao telefone, a unica porta era abrir o formulario de edicao, que
+    // e o lugar errado para olhar: um clique errado ali altera a cobranca.
+    chave: 'ver',
+    rotulo: '👁️',
+    titulo: 'Ver a fatura (sem alterar nada)',
+    cor: 'var(--color-blue)',
+    soLeitura: true,
+    aoClicar: (item) => { abrirFatura(item) },
+  },
   {
     chave: 'calcular',
     rotulo: '🧮',
@@ -113,9 +142,101 @@ const acoes = [
   },
 ]
 
+const ROTULO_DA_FICHA = {
+  fontSize: 11.5, fontWeight: 700, letterSpacing: '.06em', textTransform: 'uppercase',
+  color: 'var(--color-text-secondary)',
+}
+
+/** Um par rótulo/valor da ficha. Fora do componente: função-componente criada
+ *  dentro do render perde estado a cada desenho, e o lint do projeto reprova. */
+function LinhaDaFicha({ rotulo, valor }) {
+  return (
+    <div>
+      <div style={ROTULO_DA_FICHA}>{rotulo}</div>
+      <div style={{ fontSize: 15, overflowWrap: 'anywhere' }}>{valor ?? '—'}</div>
+    </div>
+  )
+}
+
+/**
+ * A FATURA EM LEITURA — o que se abre para conferir com o cliente no telefone.
+ *
+ * Traz o calculo de multa, juros e desconto junto (`/invoices/:id/calculate`),
+ * que e a pergunta que vem logo depois de "quanto e": com atraso, o valor da
+ * fatura nao e o valor a pagar.
+ */
+function FichaDaFatura({ fatura, aoFechar }) {
+  const [calculo, setCalculo] = useState(null)
+  const [erro, setErro] = useState('')
+
+  useEffect(() => {
+    let vivo = true
+    api.get(`/invoices/${fatura.id}/calculate`)
+      .then(({ data }) => { if (vivo) setCalculo(data.data) })
+      .catch((e) => { if (vivo) setErro(e.response?.data?.message || 'Não deu para calcular agora.') })
+    return () => { vivo = false }
+  }, [fatura])
+
+  return (
+    <div className="ios-modal-overlay" onClick={aoFechar}>
+      <div className="ios-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 560 }}>
+        <div className="ios-modal-header">
+          <button className="ios-btn ios-btn-plain" onClick={aoFechar}>Fechar</button>
+          <h2>Fatura</h2>
+          <span style={{ width: 60 }} />
+        </div>
+        <div className="ios-modal-body">
+          <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 14, flexWrap: 'wrap' }}>
+            <strong style={{ fontSize: 17 }}>{fatura.client_nome || 'Cliente'}</strong>
+            {getStatusBadge(fatura.status)}
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12 }}>
+            <LinhaDaFicha rotulo="Vencimento" valor={dataBr(fatura.vencimento)} />
+            <LinhaDaFicha rotulo="Valor" valor={dinheiro(fatura.valor)} />
+            <LinhaDaFicha rotulo="Competência" valor={fatura.competencia || fatura.descricao} />
+            <LinhaDaFicha rotulo="Pagamento" valor={fatura.data_pagamento ? dataBr(fatura.data_pagamento) : 'em aberto'} />
+          </div>
+
+          {/* O que o cliente paga HOJE — com multa e juros, se houver atraso. */}
+          <div style={{
+            marginTop: 16, padding: '12px 14px', borderRadius: 10,
+            background: 'var(--color-surface-secondary)',
+          }}>
+            <div style={{ ...ROTULO_DA_FICHA, marginBottom: 6 }}>Quanto pagar hoje</div>
+            {erro && <div style={{ fontSize: 14, color: 'var(--color-red)' }}>{erro}</div>}
+            {!erro && !calculo && <div style={{ fontSize: 14, color: 'var(--color-text-secondary)' }}>Calculando...</div>}
+            {calculo && (
+              <div style={{ fontSize: 14, lineHeight: 1.7 }}>
+                <div>Valor: <strong>{dinheiro(calculo.valor ?? fatura.valor)}</strong></div>
+                {Number(calculo.multa) > 0 && <div>Multa: {dinheiro(calculo.multa)}</div>}
+                {Number(calculo.juros) > 0 && <div>Juros: {dinheiro(calculo.juros)}</div>}
+                {Number(calculo.desconto) > 0 && <div>Desconto por pontualidade: −{dinheiro(calculo.desconto)}</div>}
+                <div style={{ marginTop: 6, fontSize: 16 }}>
+                  Total: <strong>{dinheiro(calculo.valor_total ?? calculo.valor)}</strong>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {fatura.observacao && (
+            <div style={{ marginTop: 14 }}>
+              <div style={ROTULO_DA_FICHA}>Observação</div>
+              <div style={{ fontSize: 14, whiteSpace: 'pre-wrap' }}>{fatura.observacao}</div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export default function Invoices() {
   const [vencidas, setVencidas] = useState(null)
   const [carregando, setCarregando] = useState(false)
+  const [vendo, setVendo] = useState(null)
+  // Liga a acao de linha (declarada fora) ao estado desta pagina.
+  abrirFatura = setVendo
 
   /**
    * As vencidas vêm de rota PRÓPRIA, e não do filtro por status.
@@ -146,6 +267,7 @@ export default function Invoices() {
 
   return (
     <>
+      {vendo && <FichaDaFatura fatura={vendo} aoFechar={() => setVendo(null)} />}
       {vencidas && (
         <div className="ios-card" style={{ marginBottom: 16 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', alignItems: 'center', marginBottom: 10 }}>

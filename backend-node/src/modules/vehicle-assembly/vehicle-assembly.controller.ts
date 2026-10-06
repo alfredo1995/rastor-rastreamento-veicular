@@ -78,6 +78,6 @@ export const ativar: RequestHandler = async (req, res, next) => {
     const r = await svc.ativarMontagens({ tenantId: tid(req), ids: input.ids, ativarEm: input.ativar_em ?? null })
     success(res, r, r.ativadas > 0
       ? `${r.ativadas} placa(s) ativada(s) desde ${r.desde}.`
-      : 'Nenhuma placa nova ativada (verifique se ja estavam ativas).')
+      : 'Nenhuma placa nova ativada (verifique se já estavam ativas).')
   } catch (err) { next(err) }
 }

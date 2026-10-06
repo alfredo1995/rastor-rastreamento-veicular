@@ -384,9 +384,47 @@ function RankingDeComissoes() {
               uma comissao de R$ 6,99. Nenhum dos dois estava errado; o que
               faltava era a tela avisar que mudou de recorte.
             */}
-            <p style={{ margin: '0 0 16px', fontSize: 13, color: 'var(--color-text-secondary)' }}>
+            <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--color-text-secondary)' }}>
               Histórico <strong>completo</strong> deste vendedor — não apenas o mês escolhido.
               O pagamento é dado em <strong>Fechamentos</strong>.
+            </p>
+
+            {/* VENDA NÃO É COMISSÃO, e os dois números juntos explicam um ao
+                outro. Em 06/10/2026 o dono apontou o cartão com "15 vendas" ao
+                lado de um histórico com três linhas e perguntou por que não
+                batia: a comissão nasce na ATIVAÇÃO da placa, não no fechamento
+                da venda — venda sem instalação concluída ainda não gerou nada.
+                Sem esta linha, a diferença parece erro de conta. */}
+            <div style={{
+              display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))',
+              gap: 10, margin: '0 0 14px',
+            }}>
+              {[
+                ['Vendas no mês', aberto.vendedor.vendas_mes ?? 0, 'var(--color-text)'],
+                ['Valor vendido', dinheiro(aberto.vendedor.valor_vendas ?? 0), 'var(--color-text)'],
+                ['Comissões lançadas', aberto.comissoes.length, 'var(--color-blue)'],
+                ['A receber', dinheiro(aberto.comissoes
+                  .filter((c) => c.status !== 'pago')
+                  .reduce((t, c) => t + Number(c.valor ?? 0), 0)), 'var(--color-orange)'],
+                ['Já pago', dinheiro(aberto.comissoes
+                  .filter((c) => c.status === 'pago')
+                  .reduce((t, c) => t + Number(c.valor ?? 0), 0)), 'var(--color-green)'],
+              ].map(([rotulo, valor, cor]) => (
+                <div key={rotulo} style={{
+                  background: 'var(--color-surface-secondary)', borderRadius: 10, padding: '8px 10px',
+                }}>
+                  <div style={{
+                    fontSize: 10.5, fontWeight: 700, letterSpacing: '.06em', textTransform: 'uppercase',
+                    color: 'var(--color-text-secondary)',
+                  }}>{rotulo}</div>
+                  <div style={{ fontSize: 15, fontWeight: 700, color: cor }}>{valor}</div>
+                </div>
+              ))}
+            </div>
+            <p style={{ margin: '0 0 16px', fontSize: 12.5, color: 'var(--color-text-secondary)' }}>
+              A comissão nasce quando a placa é <strong>ativada</strong> — ou seja, quando a ordem
+              de instalação é concluída. Venda fechada e ainda não instalada conta em "vendas no
+              mês" e <strong>ainda não</strong> gerou comissão.
             </p>
 
             {aberto.comissoes.length === 0 ? (

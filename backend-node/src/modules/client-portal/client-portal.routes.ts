@@ -230,7 +230,7 @@ clientPortalRouter.get('/portal/invoices/:id/segunda-via', async (req, res, next
       },
     })
     if (!invoice) throw errors.notFound('Fatura não encontrada.')
-    if (invoice.status === 'pago') throw errors.unprocessable('Esta fatura ja foi paga.')
+    if (invoice.status === 'pago') throw errors.unprocessable('Esta fatura já foi paga.')
     if (invoice.status === 'cancelado') throw errors.unprocessable('Esta fatura foi cancelada.')
 
     const result: Record<string, unknown> = {

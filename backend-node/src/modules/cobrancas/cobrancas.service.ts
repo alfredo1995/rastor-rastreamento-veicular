@@ -145,7 +145,7 @@ async function faturaEmitivel(tenantId: bigint, invoiceId: bigint) {
   })
   if (!invoice) throw errors.notFound('Fatura não encontrada.')
   if (!invoice.client_id) throw errors.unprocessable('Fatura sem cliente — não ha quem cobrar.')
-  if (invoice.status === 'pago') throw errors.unprocessable('Fatura ja paga.')
+  if (invoice.status === 'pago') throw errors.unprocessable('Fatura já paga.')
   if (invoice.status === 'cancelado') throw errors.unprocessable('Fatura cancelada.')
 
   // O `client_id` foi conferido acima, mas o TypeScript perde essa garantia ao
@@ -611,7 +611,7 @@ async function recusarParcialSeProibido(
   const cfg = await parametros(Number(tenantId), ['permitir_pagamento_parcial'])
   if (cfg.permitir_pagamento_parcial !== false) return
   throw errors.unprocessable(
-    `Pagamento parcial nao e aceito por esta empresa: a fatura e de ` +
+    `Pagamento parcial não e aceito por esta empresa: a fatura e de ` +
     `R$ ${valorDaFatura.toFixed(2)} e a baixa e de R$ ${valorPago.toFixed(2)}. ` +
     `Para aceitar, ligue "Aceitar pagamento parcial" no cadastro da empresa.`
   )
@@ -643,7 +643,7 @@ export async function darBaixaManual(
     select: { id: true, valor: true, status: true, client_id: true },
   })
   if (!invoice) throw errors.notFound('Fatura não encontrada.')
-  if (invoice.status === 'pago') throw errors.unprocessable('Fatura ja esta paga.')
+  if (invoice.status === 'pago') throw errors.unprocessable('Fatura já esta paga.')
   if (invoice.status === 'cancelado') throw errors.unprocessable('Fatura cancelada — reabra antes de dar baixa.')
 
   await recusarParcialSeProibido(tenantId, Number(invoice.valor), dados.valor)
@@ -791,7 +791,7 @@ export async function criarAssinatura(tenantId: bigint, pedido: PedidoDeAssinatu
   })
   if (jaTem) {
     throw errors.unprocessable(
-      'Este cliente ja tem assinatura ativa. Cancele a atual antes de criar outra.'
+      'Este cliente já tem assinatura ativa. Cancele a atual antes de criar outra.'
     )
   }
 
@@ -839,16 +839,16 @@ export async function cancelarAssinatura(tenantId: bigint, assinaturaId: bigint)
     select: { id: true, provider_id: true, status: true },
   })
   if (!local) throw errors.notFound('Assinatura não encontrada.')
-  if (local.status !== 'ativa') throw errors.unprocessable('Assinatura ja esta encerrada.')
+  if (local.status !== 'ativa') throw errors.unprocessable('Assinatura já esta encerrada.')
 
   if (local.provider_id) {
     const gateway = await exigirGateway(tenantId)
     const r = await gateway.cancelarAssinatura(local.provider_id)
     if (!r.ok) {
       throw errors.unprocessable(
-        `Nao foi possivel cancelar no gateway: ${r.erro}. ` +
-        'A assinatura NAO foi encerrada aqui — encerrar so deste lado deixaria ' +
-        'o gateway cobrando o cliente todo mes.'
+        `Não foi possível cancelar no gateway: ${r.erro}. ` +
+        'A assinatura NÃO foi encerrada aqui — encerrar so deste lado deixaria ' +
+        'o gateway cobrando o cliente todo mês.'
       )
     }
   }

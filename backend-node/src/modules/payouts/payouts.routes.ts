@@ -496,7 +496,7 @@ payoutsRouter.post('/payouts', async (req, res, next) => {
     // este tratamento a violacao subia como erro nao previsto e o usuario via
     // "Erro interno do servidor", sem entender que o fechamento ja existia.
     if (ehViolacaoDeUnicidade(e)) {
-      next(errors.conflict('Ja existe fechamento para esta pessoa neste período.'))
+      next(errors.conflict('Já existe fechamento para esta pessoa neste período.'))
       return
     }
     next(e)

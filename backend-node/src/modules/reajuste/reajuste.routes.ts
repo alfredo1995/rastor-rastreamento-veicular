@@ -181,7 +181,7 @@ reajusteRouter.post('/indices', async (req, res, next) => {
       select: { id: true },
     })
     if (existente) {
-      throw errors.conflict('Esse mês ja esta na serie. A serie e compartilhada e corrigida pela importação do IBGE; não pode ser alterada por aqui.')
+      throw errors.conflict('Esse mês já esta na serie. A serie e compartilhada e corrigida pela importação do IBGE; não pode ser alterada por aqui.')
     }
     const linha = await prisma.indices_economicos.create({
       data: {
@@ -192,7 +192,7 @@ reajusteRouter.post('/indices', async (req, res, next) => {
     })
     success(res, linha, 'Mês gravado na serie.', 201)
   } catch (e) {
-    if (ehViolacaoDeUnicidade(e)) return next(errors.conflict('Esse mês ja esta na serie.'))
+    if (ehViolacaoDeUnicidade(e)) return next(errors.conflict('Esse mês já esta na serie.'))
     next(e)
   }
 })

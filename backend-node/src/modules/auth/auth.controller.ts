@@ -153,7 +153,7 @@ export const loginSegundoFator: RequestHandler = async (req, res, next) => {
       { ...result, resgates_restantes: restantes },
       restantes == null
         ? 'Login realizado com sucesso.'
-        : `Login realizado com um codigo de resgate. Restam ${restantes}.`
+        : `Login realizado com um código de resgate. Restam ${restantes}.`
     )
   } catch (err) {
     next(err)

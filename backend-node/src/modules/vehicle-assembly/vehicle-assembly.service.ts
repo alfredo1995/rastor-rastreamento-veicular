@@ -160,14 +160,14 @@ export async function create(input: CreateInput, tenantId: number) {
     prisma.device_assignments.findFirst({ where: { vehicle_id: vehicleId, tenant_id: tid, status: 'ativo' } }),
     prisma.device_assignments.findFirst({ where: { device_id: deviceId, tenant_id: tid, status: 'ativo' } }),
   ])
-  if (vehicleBusy) throw errors.unprocessable('Este veículo ja possui uma montagem ativa. Remova antes de criar outra.')
-  if (deviceBusy) throw errors.unprocessable('Este dispositivo ja esta vinculado a outro veículo. Remova antes.')
+  if (vehicleBusy) throw errors.unprocessable('Este veículo já possui uma montagem ativa. Remova antes de criar outra.')
+  if (deviceBusy) throw errors.unprocessable('Este dispositivo já esta vinculado a outro veículo. Remova antes.')
 
   if (chipId) {
     const chipBusy = await prisma.device_assignments.findFirst({
       where: { chip_id: chipId, tenant_id: tid, status: 'ativo' },
     })
-    if (chipBusy) throw errors.unprocessable('Este chip ja esta vinculado a outro dispositivo. Remova antes.')
+    if (chipBusy) throw errors.unprocessable('Este chip já esta vinculado a outro dispositivo. Remova antes.')
   }
 
   const ordemId = await conferirOrdem(tid, input.service_order_id)
@@ -376,7 +376,7 @@ export async function destroy(id: number, tenantId: number) {
       data: { status: 'removido', data_remocao: new Date(), updated_at: new Date() },
     })
     if (removida.count === 0) {
-      throw errors.unprocessable('Esta montagem ja foi removida.')
+      throw errors.unprocessable('Esta montagem já foi removida.')
     }
 
     // O rastreador so volta ao estoque se nao estiver em OUTRA montagem ativa:

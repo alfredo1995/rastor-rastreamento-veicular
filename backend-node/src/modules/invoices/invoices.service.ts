@@ -221,7 +221,7 @@ export async function update(id: number, tenantId: number, input: Record<string,
 export async function markAsPaid(id: number, tenantId: number) {
   const invoice = await findOrFail(id, tenantId)
   if (invoice.status === 'pago') {
-    throw errors.unprocessable('Fatura ja esta paga.')
+    throw errors.unprocessable('Fatura já esta paga.')
   }
   if (invoice.status === 'cancelado') {
     throw errors.unprocessable('Fatura cancelada: reabra antes de dar baixa.')

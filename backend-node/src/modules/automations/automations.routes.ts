@@ -104,11 +104,11 @@ const marcarInadimplentes: import('express').RequestHandler = async (req, res, n
       dias_tolerancia: dias,
       // Dito na resposta, e nao so na tela: quem chama a API por fora tambem
       // precisa saber que o veiculo nao parou.
-      efeito: 'Somente o status no CRM. O veiculo continua sendo rastreado e continua circulando.',
+      efeito: 'Somente o status no CRM. O veículo continua sendo rastreado e continua circulando.',
       clientes: clientes.map((c) => ({ ...c, id: Number(c.id), faturas_atrasadas: Number(c.faturas_atrasadas) })),
     }, marcados === 1
       ? '1 cliente marcado como inadimplente. Nenhum veiculo foi bloqueado.'
-      : `${marcados} clientes marcados como inadimplentes. Nenhum veiculo foi bloqueado.`)
+      : `${marcados} clientes marcados como inadimplentes. Nenhum veículo foi bloqueado.`)
   } catch (e) { next(e) }
 }
 
