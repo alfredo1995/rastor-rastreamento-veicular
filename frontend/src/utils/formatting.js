@@ -64,7 +64,20 @@ export function paraCampoDeData(valor, tipo = 'date') {
   if (tipo === 'month') return s.slice(0, 7)
   if (tipo === 'time') return s.slice(0, 5)
   if (tipo === 'datetime-local') return s.slice(0, 16)
-  return s.slice(0, 10)
+  if (tipo === 'date') return s.slice(0, 10)
+  /*
+   * QUALQUER OUTRO TIPO PASSA INTEIRO — e esta linha e um conserto, nao um
+   * detalhe. A primeira versao terminava com `return s.slice(0, 10)` como
+   * PADRAO, e o `CrudPage` chama esta funcao para TODO campo do formulario.
+   * Resultado, no ar por uma hora em 06/10/2026: nome, cidade e telefone
+   * cortados em 10 caracteres em cerca de 30 telas — "TEC OPERAC",
+   * "BELO HORIZ", "(31) 5256-". O dono percebeu pelo telefone, que e onde o
+   * corte doi primeiro: nao dava para digitar o numero completo.
+   *
+   * A licao: funcao que recorta precisa recortar SO o que ela sabe recortar.
+   * Padrao silencioso aplicado a entrada desconhecida vira perda de dado.
+   */
+  return s
 }
 
 export function removeAccents(str) {

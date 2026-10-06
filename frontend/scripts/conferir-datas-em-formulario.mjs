@@ -42,6 +42,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { paraCampoDeData } from '../src/utils/formatting.js'
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..', 'src')
 const TIPOS = ['date', 'time', 'month', 'datetime-local']
@@ -128,9 +129,35 @@ function autoteste() {
     if (!ok) falhou = true
     console.log(`  ${ok ? 'ok  ' : 'FALHOU'} ${nome}`)
   }
+
+  /*
+   * O COMPORTAMENTO do helper, e nao so o uso dele.
+   *
+   * A primeira versao de `paraCampoDeData` terminava com `return s.slice(0,10)`
+   * como PADRAO. O `CrudPage` a chama para TODO campo do formulario, entao
+   * nome, cidade e telefone sairam cortados em 10 caracteres em ~30 telas, por
+   * uma hora, em 06/10/2026 — e a varredura acima continuava VERDE, porque ela
+   * so olha QUEM chama, nunca o que a funcao devolve. Era uma guarda que
+   * aprovava o defeito que ela existia para evitar.
+   */
+  const comportamento = [
+    ['data ISO vira YYYY-MM-DD', paraCampoDeData('2026-10-26T00:00:00.000Z', 'date'), '2026-10-26'],
+    ['mes recorta em 7', paraCampoDeData('2026-10-26T00:00:00.000Z', 'month'), '2026-10'],
+    ['hora recorta em 5', paraCampoDeData('16:30:00', 'time'), '16:30'],
+    ['data-hora recorta em 16', paraCampoDeData('2026-10-26T16:30:00.000Z', 'datetime-local'), '2026-10-26T16:30'],
+    ['TEXTO passa inteiro', paraCampoDeData('TECNICO OPERACIONAL DA FROTA', 'text'), 'TECNICO OPERACIONAL DA FROTA'],
+    ['telefone mascarado passa inteiro', paraCampoDeData('(31) 95256-7890', 'text'), '(31) 95256-7890'],
+    ['tipo desconhecido passa inteiro', paraCampoDeData('BELO HORIZONTE', 'tel'), 'BELO HORIZONTE'],
+    ['vazio vira vazio', paraCampoDeData(null, 'date'), ''],
+  ]
+  for (const [nome, obtido, esperado] of comportamento) {
+    const ok = obtido === esperado
+    if (!ok) falhou = true
+    console.log(`  ${ok ? 'ok  ' : 'FALHOU'} ${nome}${ok ? '' : ` (${JSON.stringify(obtido)} != ${JSON.stringify(esperado)})`}`)
+  }
   console.log(falhou
     ? '\nauto-teste: FALHOU — a guarda nao mede o que diz medir.'
-    : '\nauto-teste: ok — acusa data crua, aceita o helper, ignora o resto.')
+    : '\nauto-teste: ok — acusa data crua, aceita o helper, e o helper so recorta data.')
   return falhou ? 1 : 0
 }
 

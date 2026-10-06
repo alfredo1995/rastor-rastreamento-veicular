@@ -1450,7 +1450,11 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
                              campo vazio e a edicao inteira trava.
                              Medido em 06/10/2026 na Data de Compra do
                              rastreador. Ver `paraCampoDeData`. */
-                          value={paraCampoDeData(formData[field.key], field.type) || ''}
+                          /* `field.type || 'text'`: campo sem tipo declarado
+                             (nome, cidade, codigo...) cairia no PADRAO da
+                             funcao, que e `date` — e seria cortado em 10
+                             caracteres. Foi o que aconteceu em 06/10/2026. */
+                          value={paraCampoDeData(formData[field.key], field.type || 'text') || ''}
                           onChange={e => {
                             // `soDigitos` descarta a tecla nao numerica em vez
                             // de deixar digitar e reclamar depois. `maxLength`
