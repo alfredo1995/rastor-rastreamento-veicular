@@ -5,7 +5,50 @@
 > `grep`, nunca inteiro. **Mantenha este arquivo CURTO (< 100 linhas):** ao fim
 > de uma sessao, atualize as secoes abaixo no lugar em vez de acrescentar diario.
 
-Atualizado em: 05/10/2026
+Atualizado em: 06/10/2026
+
+## O que mudou em 06/10 — o "Dados invalidos" da Agenda, e o manual do Operacional
+
+Relato do dono: "tento editar e salvar a agenda, esta dando dados invalido" e
+"nao esta sendo possivel editar OS tambem". Reproduzido contra PRODUCAO na
+empresa 66, um PUT por caso — tres recusas diferentes, uma unica mensagem na
+tela, sem campo nenhum para corrigir (`bfa8af4`, `d051e2c`, `b0e2fb7`):
+
+| o corpo que a tela mandava | resposta |
+|---|---|
+| `installer_id: ''` (ordem sem tecnico) | 422 Dados invalidos |
+| `status: aguardando_peca` | 422 Dados invalidos |
+| `status: concluida` / `cancelada` | 422 Dados invalidos |
+| ordem cancelada, corpo completo | 422 nao e possivel editar |
+
+A causa comum: **o modal mandava o formulario INTEIRO a cada Salvar**, entao
+regra de outro campo virava bloqueio de tudo — inclusive o 403 que o TECNICO
+levava em toda edicao (`installer_id` e campo da gestao). Agora manda so o que
+mudou; `''` de `<select>` vale nulo na API (`fkOpcional`); `aguardando_peca`
+entrou no `STATUS_EDITAVEL` (era um estado que o painel contava e ninguem podia
+gravar); concluir/cancelar sairam da lista da tela; e ordem encerrada nao mostra
+mais "Editar". Guarda nova `edicao-pela-agenda.test.ts`, pela rota, que reprova
+contra o codigo anterior com a mensagem do relato.
+
+Junto, da mesma leva: a rota do dia passou a ser so o que esta EM ABERTO (as
+setas ▲▼ reordenavam ordem cancelada e concluida, reescrevendo horario
+combinado), "OS OS-000119" perdeu o prefixo repetido, e o detalhe da ordem
+desenha o VEICULO em 76px no espaco que sobrava, com a forma do tipo e a cor
+cadastrada (`e558686`, `4adf3cf`).
+
+**Duas guardas de acento tinham o mesmo buraco estrutural**, e as duas estavam
+verdes com texto errado na tela:
+- no painel, rotulo em PROPRIEDADE de objeto (`{ key: 'responsavel', label:
+  'Responsavel' }`) — 36 linhas em 13 arquivos;
+- na API, mensagem com chave em PORTUGUES (`mensagem:`) e frase montada em
+  TEMPLATE LITERAL — 51 mensagens em 20 arquivos, entre elas o que o tecnico lia
+  ao concluir: "Checklist ANTES da instalacao nao preenchido".
+
+Teste funcional do Operacional inteiro contra producao (empresa 66): **27 de 27**
+— ponto, instalador e ordem criados, editados e apagados; agenda do dia, semana,
+otimizar, reordenar; tecnico iniciando a ordem dele e levando 404 na de outro.
+Entregue tambem o MANUAL do menu Operacional, com print de cada passo:
+`https://claude.ai/code/artifact/d2950521-4f00-4136-b461-6f2b864a152a`.
 
 ## O que mudou em 05/10 — o vigia voltou a significar alguma coisa (`4ad916d`, `72f5c7a`)
 
