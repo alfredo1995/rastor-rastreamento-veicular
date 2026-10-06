@@ -45,87 +45,110 @@ function StatusPill({ status }) {
  * encerrada tem porta propria, na tela de Ordens de Servico. */
 const ENCERRADAS = ['concluida', 'cancelada']
 
-function OsRow({ os, onAction, onVerObs }) {
+/**
+ * A ORDEM COMO CARTÃO — a agenda deixou de ser planilha.
+ *
+ * Pedido do dono em 06/10/2026, o mesmo que já tinha transformado Clientes,
+ * Veículos, Chamados, NPS e Notificações: o painel inteiro fala em cartões, e a
+ * agenda era a última fileira de linhas largas sobrando meia tela de branco à
+ * direita. Numa faixa de 1.200px cabem três ordens lado a lado; a hora, que é o
+ * que se procura aqui, ganha o canto superior e um tamanho que se lê de longe.
+ *
+ * O cartão segue o padrão das outras telas: borda esquerda na cor da situação,
+ * chips coloridos por tipo de informação (serviço, placa), ações no pé
+ * centralizadas.
+ */
+function OsCard({ os, onAction, onVerObs, rota }) {
   const encerrada = ENCERRADAS.includes(os.status)
   const temObs = !!String(os.observacoes ?? '').trim()
-  const detalhe = [os.tipo_servico?.replace(/_/g, ' '), os.vehicle_placa, os.endereco].filter(Boolean).join(' · ')
+  const cor = STATUS_COLOR[os.status] ?? '#5AC8FA'
 
   return (
-    <div className="agenda-os-row" style={{
-      // TRÊS colunas, e a terceira é um BLOCO — não mais uma fileira de células
-      // soltas. Até 06/10/2026 a linha era `60px 1fr auto auto`: ao ganhar o
-      // botão da observação, o quinto filho não tinha coluna e caía embaixo da
-      // HORA, com "Ordem concluída: não se edita" espremido em três linhas no
-      // canto esquerdo. O dono mandou o print.
-      display: 'grid', gridTemplateColumns: '62px minmax(0, 1fr) auto',
-      gap: 12, alignItems: 'start',
-      padding: '12px 14px 12px 15px', borderBottom: '1px solid var(--color-separator)',
-      // Borda esquerda na cor do status: a situacao da OS se le de relance,
-      // sem precisar caçar a pastilha (padrao dos cartoes do painel).
-      borderLeft: `3px solid ${STATUS_COLOR[os.status] ?? '#5AC8FA'}`,
+    <div className="ios-card" style={{
+      padding: 14, display: 'flex', flexDirection: 'column', gap: 8,
+      height: '100%', boxSizing: 'border-box', overflow: 'hidden',
+      borderLeft: `4px solid ${cor}`,
     }}>
-      <div style={{
-        fontWeight: 700, fontSize: 18, color: '#007AFF',
-        fontVariantNumeric: 'tabular-nums', lineHeight: 1.3,
-      }}>
-        {os.hora_agendada || '--:--'}
+      {/* Topo: a HORA e a situação. As duas coisas que se olham antes de ler
+          qualquer nome — a que horas é, e se ainda está de pé. */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+        <span style={{
+          fontWeight: 700, fontSize: 22, color: '#007AFF', fontVariantNumeric: 'tabular-nums', lineHeight: 1.1,
+        }}>{os.hora_agendada || '--:--'}</span>
+        <StatusPill status={os.status} />
       </div>
 
       <div style={{ minWidth: 0 }}>
-        <div style={{ fontSize: 14, fontWeight: 600, overflowWrap: 'anywhere' }}>
-          {/* `numero_os` JA comeca com "OS-": o prefixo daqui escrevia
-              "OS OS-000119" em toda linha da agenda. */}
-          {os.numero_os ? `${os.numero_os} · ` : ''}{os.client_nome || '-'}
+        <div style={{ fontSize: 14, fontWeight: 700, overflowWrap: 'anywhere' }}>
+          {os.numero_os || `OS ${os.id}`}
         </div>
-        {detalhe && (
-          <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginTop: 2, overflowWrap: 'anywhere' }}>
-            {detalhe}
-          </div>
+        <div style={{ fontSize: 13, overflowWrap: 'anywhere' }}>{os.client_nome || '-'}</div>
+      </div>
+
+      {/* Chips por tipo de informação, como no resto do painel: o serviço e a
+          placa. Endereço fica em texto — ele é longo e não cabe em pastilha. */}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+        {os.tipo_servico && (
+          <span className="ios-badge ios-badge-blue" style={{ maxWidth: '100%' }}>
+            🔧 {os.tipo_servico.replace(/_/g, ' ')}
+          </span>
         )}
-        {os.client_telefone && (
-          <div style={{ fontSize: 11, color: 'var(--color-text-secondary)', marginTop: 2 }}>
-            <a href={`tel:${String(os.client_telefone).replace(/\D/g, '')}`}>📞 {os.client_telefone}</a>
-          </div>
-        )}
-        {/* A OBSERVAÇÃO no corpo da linha, e não só atrás de um botão: quando é
-            curta, ler vale mais que clicar. Acima de uma linha ela é cortada, e
-            o 💬 abre o texto inteiro. */}
-        {temObs && (
-          <div style={{
-            fontSize: 12, color: 'var(--color-text-secondary)', marginTop: 4,
-            fontStyle: 'italic', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-          }} title={os.observacoes}>💬 {os.observacoes}</div>
+        {os.vehicle_placa && (
+          <span className="ios-badge ios-badge-gray">🚗 {os.vehicle_placa}</span>
         )}
       </div>
 
-      {/* A coluna da DIREITA é uma pilha: situação em cima, o que dá para fazer
-          embaixo. Antes eram duas células independentes, e o texto do aviso
-          disputava largura com a pastilha. */}
-      <div style={{
-        display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6,
-        maxWidth: 190, textAlign: 'right',
-      }}>
-        <StatusPill status={os.status} />
-        <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-          {temObs && (
-            <button className="ios-btn" onClick={() => onVerObs(os)}
-              title="Ver a observação do técnico"
-              style={{
-                background: 'var(--color-surface-secondary)', border: '1px solid var(--color-separator)',
-                borderRadius: 6, cursor: 'pointer',
-              }}>💬</button>
-          )}
-          {encerrada ? (
-            <span style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>
-              {os.status === 'concluida' ? 'concluída' : 'cancelada'} — não se edita
-            </span>
-          ) : (
-            <button className="ios-btn" onClick={() => onAction(os)}
-              style={{ background: 'var(--color-orange)', color: '#fff', border: 'none', borderRadius: 6, fontWeight: 600, cursor: 'pointer' }}>
-              Editar
-            </button>
-          )}
+      {os.endereco && (
+        <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', overflowWrap: 'anywhere' }}>
+          📍 {os.endereco}
         </div>
+      )}
+      {os.client_telefone && (
+        <div style={{ fontSize: 12 }}>
+          <a href={`tel:${String(os.client_telefone).replace(/\D/g, '')}`}>📞 {os.client_telefone}</a>
+        </div>
+      )}
+      {temObs && (
+        <div style={{
+          fontSize: 12, color: 'var(--color-text-secondary)', fontStyle: 'italic',
+          overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+        }} title={os.observacoes}>💬 {os.observacoes}</div>
+      )}
+
+      {/* Ações no PÉ, centralizadas e coladas embaixo (`marginTop: auto`), que
+          é o padrão de botão do painel desde 02/10/2026. */}
+      <div style={{
+        marginTop: 'auto', paddingTop: 4, display: 'flex', gap: 6,
+        alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap',
+      }}>
+        {/* As setas movem a ordem NA ROTA. Num quadro elas apontam para os
+            lados, e não para cima e para baixo: o que está "antes" fica à
+            esquerda. Só aparecem em ordem viva e com rota de mais de uma
+            parada — seta que não pode mover nada é clique sem resposta. */}
+        {rota && (
+          <>
+            <button className="ios-btn ios-btn-secondary ios-btn-sm"
+              onClick={rota.antes} disabled={rota.ehPrimeira} title="Passar antes"
+              style={{ opacity: rota.ehPrimeira ? 0.35 : 1 }}>◀</button>
+            <button className="ios-btn ios-btn-secondary ios-btn-sm"
+              onClick={rota.depois} disabled={rota.ehUltima} title="Passar depois"
+              style={{ opacity: rota.ehUltima ? 0.35 : 1 }}>▶</button>
+          </>
+        )}
+        {temObs && (
+          <button className="ios-btn ios-btn-secondary ios-btn-sm"
+            onClick={() => onVerObs(os)} title="Ver a observação do técnico">💬</button>
+        )}
+        {encerrada ? (
+          <span style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>
+            {os.status === 'concluida' ? 'concluída' : 'cancelada'} — não se edita
+          </span>
+        ) : (
+          <button className="ios-btn ios-btn-sm" onClick={() => onAction(os)}
+            style={{ background: 'var(--color-orange)', color: '#fff', border: 'none', fontWeight: 600 }}>
+            Editar
+          </button>
+        )}
       </div>
     </div>
   )
@@ -422,40 +445,31 @@ export default function Agenda() {
                     </button>
                   )}
                 </div>
-                <div style={{ marginLeft: -18, marginRight: -18 }}>
+                {/* QUADRO: três cartões por faixa numa tela de 1.200px, um
+                    por faixa no celular. `align-items: stretch` é o que faz os
+                    cartões da mesma linha terminarem juntos — sem ele, uma
+                    ordem sem endereço fica mais curta e a faixa sai
+                    escalonada. */}
+                <div style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fill, minmax(min(300px, 100%), 1fr))',
+                  gap: 12, alignItems: 'stretch',
+                }}>
                   {group.items.map((os, idx) => (
-                    <div key={os.id} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <OsRow os={os} onAction={openEdit} onVerObs={setVendoObs} />
-                      </div>
-                      {/* Só aparece quando há instalador e mais de uma OS NA
-                          ROTA: reordenar uma lista de um item não significa
-                          nada, e ordem encerrada não é parada da rota — a seta
-                          nela só podia não fazer nada, que é o pior desfecho
-                          possível para um clique. */}
-                      {group.installer_id && group.naRota > 1 && !ENCERRADAS.includes(os.status) && (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 2, paddingRight: 18 }}>
-                          <button className="ios-btn"
-                            onClick={() => moverOs(group, idx, -1)}
-                            disabled={busy || os.id === group.primeiraDaRota}
-                            title="Passar antes"
-                            style={{ border: '1px solid var(--color-separator)', borderRadius: 6,
-                              background: 'var(--color-bg-elevated, #fff)',
-                              cursor: os.id === group.primeiraDaRota ? 'default' : 'pointer',
-                              opacity: os.id === group.primeiraDaRota ? 0.3 : 1 }}
-                          >▲</button>
-                          <button className="ios-btn"
-                            onClick={() => moverOs(group, idx, 1)}
-                            disabled={busy || os.id === group.ultimaDaRota}
-                            title="Passar depois"
-                            style={{ border: '1px solid var(--color-separator)', borderRadius: 6,
-                              background: 'var(--color-bg-elevated, #fff)',
-                              cursor: os.id === group.ultimaDaRota ? 'default' : 'pointer',
-                              opacity: os.id === group.ultimaDaRota ? 0.3 : 1 }}
-                          >▼</button>
-                        </div>
-                      )}
-                    </div>
+                    <OsCard
+                      key={os.id}
+                      os={os}
+                      onAction={openEdit}
+                      onVerObs={setVendoObs}
+                      rota={group.installer_id && group.naRota > 1 && !ENCERRADAS.includes(os.status)
+                        ? {
+                            antes: () => moverOs(group, idx, -1),
+                            depois: () => moverOs(group, idx, 1),
+                            ehPrimeira: busy || os.id === group.primeiraDaRota,
+                            ehUltima: busy || os.id === group.ultimaDaRota,
+                          }
+                        : null}
+                    />
                   ))}
                 </div>
               </div>
