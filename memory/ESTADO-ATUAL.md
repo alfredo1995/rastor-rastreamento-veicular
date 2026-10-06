@@ -1542,3 +1542,11 @@ Tres pedidos do dono, commits `7891b4d` e `0dff160`, em producao:
 O que ficou de aprendizado: **paleta incompleta nao deixa o chip sem cor, deixa
 com a cor de OUTRA operadora** — o `Chip` do detalhe da OS so tinha quatro
 cores e o reserva dele e o azul, entao a Claro sairia azul, que e a cor da TIM.
+
+**Mais tarde no mesmo dia** (`d82f4d5`): a CONVERSA da ordem
+(`service_order_mensagens` + `/service-orders/:id/mensagens` +
+`ConversaDaOrdem.jsx`) substituiu o campo unico de observacao como canal entre
+o tecnico e o escritorio — ate entao os dois escreviam na mesma coluna e a
+resposta apagava o recado, sem erro e sem historico. E a COR POR MODELO nos
+rastreadores, com o `chip` do CrudPage passando a aceitar o par `{cor, fundo}`:
+sao 21 modelos e a paleta de nomes tem sete.
