@@ -812,7 +812,7 @@ export async function criarAssinatura(tenantId: bigint, pedido: PedidoDeAssinatu
 
   if (!r.ok) {
     throw r.naoSuportado
-      ? errors.unprocessable(`${gateway.nome} nao oferece assinatura recorrente. Use carne ou faturas recorrentes.`)
+      ? errors.unprocessable(`${gateway.nome} não oferece assinatura recorrente. Use carne ou faturas recorrentes.`)
       : errors.unprocessable(r.erro)
   }
 

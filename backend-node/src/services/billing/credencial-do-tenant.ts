@@ -259,7 +259,7 @@ export async function gravarCredencialDeCobranca(
   await empresa(tenantId)
 
   const registro = GATEWAY_POR_CHAVE.get(tipo)
-  if (!registro) throw errors.unprocessable(`Gateway "${tipo}" nao existe no RASTOR.`)
+  if (!registro) throw errors.unprocessable(`Gateway "${tipo}" não existe no RASTOR.`)
 
   const declarados = new Set(registro.credenciais.map((c) => c.campo))
   const desconhecidos = Object.keys(credenciais).filter((k) => !declarados.has(k))
@@ -323,7 +323,7 @@ export async function gravarCredencialDeCobranca(
 export async function escolherGateway(tenantId: number, tipo: string): Promise<void> {
   const escolha = (tipo ?? '').trim()
   if (escolha && !GATEWAY_POR_CHAVE.has(escolha)) {
-    throw errors.unprocessable(`Gateway "${escolha}" nao existe no RASTOR.`)
+    throw errors.unprocessable(`Gateway "${escolha}" não existe no RASTOR.`)
   }
   await empresa(tenantId)
   await prisma.tenants.update({
@@ -400,7 +400,7 @@ export async function registrarWebhookDaEmpresa(tenantId: number): Promise<{
 function porQueNaoDaParaCadastrar(
   r: Awaited<ReturnType<typeof gatewayDaEmpresa>>
 ): { ok: false; mensagem: string; naoSuportado?: boolean } | null {
-  if (!r.gateway) return { ok: false, mensagem: r.mensagem ?? 'Sem gateway de cobranca.' }
+  if (!r.gateway) return { ok: false, mensagem: r.mensagem ?? 'Sem gateway de cobrança.' }
   if (!r.gateway.registrarWebhook) {
     return {
       ok: false,
@@ -445,12 +445,12 @@ export async function testarGatewayDaEmpresa(tenantId: number): Promise<{
   const t = await empresa(tenantId)
   const r = await gatewayDaEmpresa(BigInt(tenantId), t.integ_billing_tipo)
 
-  if (!r.gateway) return { ok: false, mensagem: r.mensagem ?? 'Sem gateway de cobranca.' }
+  if (!r.gateway) return { ok: false, mensagem: r.mensagem ?? 'Sem gateway de cobrança.' }
 
   // Gateway sem teste responde "nao suportado", e nao um verde inventado: a
   // tela precisa separar "nao consegui perguntar" de "perguntei e esta bom".
   if (!r.gateway.testarConexao) {
-    return { ok: false, naoSuportado: true, mensagem: `${r.gateway.nome} nao sabe responder a um teste de conexao.` }
+    return { ok: false, naoSuportado: true, mensagem: `${r.gateway.nome} não sabe responder a um teste de conexao.` }
   }
 
   const teste = await r.gateway.testarConexao()

@@ -353,7 +353,7 @@ function ignorar(campo: CampoResolvido, valorCru: unknown): boolean {
   if (!estaEmBranco(valorCru)) return false
   if (campo.tipo === 'segredo') return true
   if (campo.naoAceitaVazio) {
-    throw errors.unprocessable(`${campo.rotulo} nao pode ficar em branco.`, {
+    throw errors.unprocessable(`${campo.rotulo} não pode ficar em branco.`, {
       [campo.chave]: [`${campo.rotulo} e obrigatorio.`],
     })
   }

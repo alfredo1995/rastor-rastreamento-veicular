@@ -244,7 +244,7 @@ describe('vinculo de outra empresa nao entra', () => {
       client_id: await clienteDaCasa(),
       seller_id: Number(vizinho.recursos.sellers),
     })
-    expect(r.json.message).toBe('Vendedor nao encontrado.')
+    expect(r.json.message).toBe('Vendedor não encontrado.')
   })
 })
 

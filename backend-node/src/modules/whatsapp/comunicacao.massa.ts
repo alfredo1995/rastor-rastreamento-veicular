@@ -188,7 +188,7 @@ export async function dispararPorCanais(tenantId: number, usuarioId: number, ent
   // coisa: vai para a FILA, que espera a configuracao — foi sempre assim.
   const semConfig = porCanal.filter((c) => !c.configurado && c.canal !== 'whatsapp').map((c) => c.canal)
   if (semConfig.length) {
-    throw errors.unprocessable(`Canal sem configuracao nesta empresa: ${semConfig.join(', ')}. Desmarque ou configure em Integracoes.`)
+    throw errors.unprocessable(`Canal sem configuração nesta empresa: ${semConfig.join(', ')}. Desmarque ou configure em Integrações.`)
   }
   if (porCanal.every((c) => c.destinatarios === 0)) {
     throw errors.unprocessable('Nenhum destinatário válido nos canais escolhidos.')

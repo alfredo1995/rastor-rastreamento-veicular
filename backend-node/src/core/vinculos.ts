@@ -33,7 +33,7 @@ async function exigir(
   existe: boolean,
   rotulo: string
 ): Promise<void> {
-  if (!existe) throw errors.notFound(`${rotulo} nao encontrado.`)
+  if (!existe) throw errors.notFound(`${rotulo} não encontrado.`)
 }
 
 /**

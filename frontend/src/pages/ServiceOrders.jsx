@@ -1062,7 +1062,7 @@ function DesenhoDoVeiculo({ veiculo }) {
   if (!veiculo) return null
   const tipo = rotuloDoTipo(veiculo)
   return (
-    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-start' }}>
       <IconeDoVeiculo veiculo={veiculo} tamanho={76}
         title={[tipo, veiculo.cor].filter(Boolean).join(' · ') || 'Veículo'} />
     </div>

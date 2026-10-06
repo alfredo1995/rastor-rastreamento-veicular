@@ -105,7 +105,7 @@ export async function remove(id: number) {
   await findOrFail(id)
   const count = await prisma.tenants.count({ where: { platform_plan_id: BigInt(id) } })
   if (count > 0) {
-    throw errors.unprocessable(`Nao e possivel remover. ${count} empresa(s) usam este plano.`)
+    throw errors.unprocessable(`Não e possível remover. ${count} empresa(s) usam este plano.`)
   }
   await prisma.platform_plans.delete({ where: { id: BigInt(id) } })
 }

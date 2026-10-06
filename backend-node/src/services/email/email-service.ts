@@ -334,7 +334,7 @@ export async function verificarSmtp(tenantId: bigint, destino?: string): Promise
       success: false,
       faltando,
       enviou: false,
-      message: `E-mail nao configurado: ${explicarFaltas(faltando)}.`,
+      message: `E-mail não configurado: ${explicarFaltas(faltando)}.`,
     }
   }
 

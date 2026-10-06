@@ -130,7 +130,7 @@ export async function emitirCapture(p: PedidoCapture): Promise<ResultadoCapture>
 
   const codigoServico = (config.municipal_service_code ?? config.municipal_service_id ?? '').trim()
   if (!codigoServico) {
-    return { ok: false, mensagem: 'Codigo do servico municipal ausente: o CaptureServices exige sCodigoServico.' }
+    return { ok: false, mensagem: 'Código do serviço municipal ausente: o CaptureServices exige sCodigoServico.' }
   }
 
   const inscricao = (config.inscricao_municipal ?? '').trim()
@@ -181,7 +181,7 @@ export async function emitirCapture(p: PedidoCapture): Promise<ResultadoCapture>
       evento: 'captureservices_emissao_falhou',
       tenant_id: String(p.tenantId), nota_id: String(p.notaId), erro: resposta.erro,
     }, 'CaptureServices recusou a emissao')
-    return { ok: false, mensagem: resposta.erro ?? 'CaptureServices recusou a emissao.' }
+    return { ok: false, mensagem: resposta.erro ?? 'CaptureServices recusou a emissão.' }
   }
 
   return {

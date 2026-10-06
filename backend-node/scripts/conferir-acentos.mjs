@@ -128,7 +128,34 @@ const FORMAS = [
  * dela. Quem segura a seguranca e `ehMensagem` — que ja recusa chave, slug,
  * caminho e palavra solta —, e nao a forma exata da chamada.
  */
-const ENTREGA_TEXTO = /(?:^|[^\w])(?:message\s*:|errors\.\w+\(|success\()/
+/*
+ * `mensagem:` entrou em 06/10/2026, com o `${}` junto, e o print mostra o custo
+ * de nao ter: a tela de conclusao da ordem dizia, para o tecnico em campo,
+ *
+ *     "Checklist ANTES da instalacao nao preenchido."
+ *     "Envie ao menos 1 foto(s) da instalacao."
+ *
+ * As pendencias de conclusao sao objetos de dominio com a chave em PORTUGUES
+ * (`{ chave, mensagem }`), e a guarda so conhecia `message:`. Depois disso,
+ * ainda havia a segunda metade: a frase e um TEMPLATE LITERAL, e `ehMensagem`
+ * recusa `{` — com razao, porque `{` costuma denunciar codigo. Era a guarda
+ * tropecando na propria defesa.
+ */
+const ENTREGA_TEXTO = /(?:^|[^\w])(?:message\s*:|mensagem\s*:|errors\.\w+\(|success\()/
+
+/**
+ * Template literal: so o que esta FORA de `${...}` e frase.
+ *
+ * O pedaco interpolado e CODIGO e passa intacto; o resto e avaliado como
+ * mensagem comum. Sem esta separacao, `${qual} nao preenchido.` seria recusado
+ * pelo `{` do proprio placeholder e a frase nunca seria corrigida.
+ */
+function acentuarTemplate(texto) {
+  const partes = texto.split(/(\$\{[^}]*\})/)
+  const foraDoCodigo = partes.filter((_, i) => i % 2 === 0).join(' ')
+  if (!ehMensagem(foraDoCodigo)) return null
+  return partes.map((p, i) => (i % 2 ? p : acentuar(p))).join('')
+}
 
 function corrigirLinha(l) {
   const t = l.trim()
@@ -141,7 +168,20 @@ function corrigirLinha(l) {
     s = s.replace(re, (m, pre, aspa, texto, fim) => (ehMensagem(texto) ? pre + aspa + acentuar(texto) + fim : m))
   }
   if (ENTREGA_TEXTO.test(cabeca)) {
-    s = s.replace(/(['"`])([^'"`\r\n]{6,300})\1/g, (m, aspa, texto) => (ehMensagem(texto) ? aspa + acentuar(texto) + aspa : m))
+    s = s.replace(/`([^`\r\n]{1,300})`/g, (m, texto) => {
+      const corrigido = acentuarTemplate(texto)
+      return corrigido === null ? m : '`' + corrigido + '`'
+    })
+    // `{1,300}` e nao `{6,300}`: com o minimo de 6 o par de aspas comecava no
+    // lugar errado numa linha com DUAS strings. Em
+    //
+    //   { chave: 'fotos', mensagem: 'Envie ao menos 1 foto da instalacao.' }
+    //
+    // "fotos" tem 5 letras, entao o casador pulava aquele par e engolia
+    // `', mensagem: '` como se fosse a string — levando junto a frase que
+    // importava, que ficava sem ser examinada. Quem separa frase de codigo e
+    // `ehMensagem` (exige letra no comeco e um espaco), nao o comprimento.
+    s = s.replace(/(['"])([^'"\r\n]{1,300})\1/g, (m, aspa, texto) => (ehMensagem(texto) ? aspa + acentuar(texto) + aspa : m))
   }
   return s + cauda
 }
@@ -161,6 +201,14 @@ function autoteste() {
      "      message: svc ? 'Integracao Traccar configurada.' : 'Traccar nao configurado.',", true],
     ['acusa ternario dentro de errors.*',
      "    throw errors.unprocessable(x ? 'Chip nao encontrado.' : 'Veiculo nao encontrado.')", true],
+    // O que chegou a tela do tecnico em 06/10/2026: chave em portugues...
+    ['acusa mensagem: (chave em portugues)',
+     "      return { chave: 'fotos', mensagem: 'Envie ao menos 1 foto da instalacao.' }", true],
+    // ...e a frase montada com placeholder, que o `{` do `${}` escondia.
+    ['acusa frase de template literal',
+     "    return { chave, mensagem: `${qual} nao preenchido.` }", true],
+    ['NAO acusa template que e so codigo',
+     '    const url = `${base}/instalacao/${id}`', false],
   ]
   let falhou = false
   for (const [nome, linha, deve] of casos) {

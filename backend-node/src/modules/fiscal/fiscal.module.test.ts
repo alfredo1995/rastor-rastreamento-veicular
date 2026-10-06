@@ -148,7 +148,7 @@ describe('o servico e opcional: sem contrato, nao emite', () => {
     expect(r.json.data.contratado).toBe(false)
     expect(r.json.data.pode_emitir).toBe(false)
     expect(r.json.data.motivo).toBe('sem_contrato')
-    expect(r.json.data.mensagem).toMatch(/nao contratada/i)
+    expect(r.json.data.mensagem).toMatch(/n[ãa]o contratada/i)
   })
 
   it('a emissao e recusada com motivo legivel por maquina', async () => {
@@ -256,7 +256,7 @@ describe('dados exigidos pela prefeitura', () => {
     const a = await avaliar(tenantId)
     expect(a.pode).toBe(false)
     expect(a.motivo).toBe('sem_configuracao')
-    expect(a.mensagem).toMatch(/servico municipal/i)
+    expect(a.mensagem).toMatch(/servi[çc]o municipal/i)
   })
 
   it('config e salva e devolvida pela API', async () => {

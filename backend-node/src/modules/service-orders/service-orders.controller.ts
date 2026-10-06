@@ -127,7 +127,7 @@ const CAMPOS_DA_GESTAO = ['valor', 'seller_id', 'installer_id', 'client_id', 'in
 function recusarCamposDaGestao(req: { auth?: { perfil: string } }, input: Record<string, unknown>): void {
   if (req.auth?.perfil !== 'instalador') return
   const proibidos = CAMPOS_DA_GESTAO.filter((f) => input[f] !== undefined)
-  if (proibidos.length) throw errors.forbidden(`Perfil sem permissao para alterar: ${proibidos.join(', ')}.`)
+  if (proibidos.length) throw errors.forbidden(`Perfil sem permissão para alterar: ${proibidos.join(', ')}.`)
 }
 
 /**
@@ -148,7 +148,7 @@ const CAMPOS_DE_DINHEIRO_NA_CRIACAO = ['valor', 'seller_id'] as const
 function recusarDinheiroNaCriacao(req: { auth?: { perfil: string } }, input: Record<string, unknown>): void {
   if (req.auth?.perfil !== 'instalador') return
   const proibidos = CAMPOS_DE_DINHEIRO_NA_CRIACAO.filter((f) => input[f] !== undefined && input[f] !== null)
-  if (proibidos.length) throw errors.forbidden(`Perfil sem permissao para definir: ${proibidos.join(', ')}.`)
+  if (proibidos.length) throw errors.forbidden(`Perfil sem permissão para definir: ${proibidos.join(', ')}.`)
 }
 
 const itemSchema = z.object({

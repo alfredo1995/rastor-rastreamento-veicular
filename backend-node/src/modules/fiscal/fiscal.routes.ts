@@ -182,7 +182,7 @@ fiscalRouter.post('/fiscal/provedor/testar', async (req, res, next) => {
       success(res, {
         provedor,
         ok: asaas !== null,
-        mensagem: asaas ? 'Credencial Asaas carregada.' : 'Integracao Asaas nao configurada.',
+        mensagem: asaas ? 'Credencial Asaas carregada.' : 'Integração Asaas não configurada.',
       })
       return
     }
@@ -221,7 +221,7 @@ fiscalRouter.get('/fiscal/servicos-municipais', async (req, res, next) => {
     success(res, {
       servicos: lista,
       total: lista.length,
-      mensagem: lista.length ? null : 'A prefeitura deste CNPJ nao publica lista de servicos: use o codigo do servico.',
+      mensagem: lista.length ? null : 'A prefeitura deste CNPJ não publica lista de serviços: use o código do serviço.',
     })
   } catch (e) { next(e) }
 })

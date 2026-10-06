@@ -204,7 +204,7 @@ geofencesRouter.post('/geofences/:id/vehicles', async (req, res, next) => {
         // duplicata (unique constraint) -> pula
       }
     }
-    success(res, { added }, `${added} veiculo(s) vinculado(s) a cerca.`)
+    success(res, { added }, `${added} veículo(s) vinculado(s) a cerca.`)
   } catch (e) { next(e) }
 })
 

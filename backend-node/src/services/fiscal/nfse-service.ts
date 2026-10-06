@@ -198,7 +198,7 @@ export async function avaliar(tenantId: bigint, agora = new Date()): Promise<Ava
     return {
       pode: false,
       motivo: 'sem_contrato',
-      mensagem: 'Emissao de nota fiscal nao contratada para esta empresa.',
+      mensagem: 'Emissão de nota fiscal não contratada para esta empresa.',
       uso: 0,
       proximaExcedente: false,
     }
@@ -238,7 +238,7 @@ export async function avaliar(tenantId: bigint, agora = new Date()): Promise<Ava
   if (estourou && !admiteExcedente) {
     return {
       ...dados, pode: false, motivo: 'franquia_esgotada', uso, proximaExcedente: false,
-      mensagem: `Franquia do pacote ${pacote.nome} esgotada (${uso}/${pacote.notas_incluidas} neste mes). Este pacote nao admite excedente.`,
+      mensagem: `Franquia do pacote ${pacote.nome} esgotada (${uso}/${pacote.notas_incluidas} neste mês). Este pacote não admite excedente.`,
     }
   }
 
@@ -246,7 +246,7 @@ export async function avaliar(tenantId: bigint, agora = new Date()): Promise<Ava
   if (!config || (!config.municipal_service_id && !config.municipal_service_code) || !config.municipal_service_name) {
     return {
       ...dados, pode: false, motivo: 'sem_configuracao', uso, proximaExcedente: estourou,
-      mensagem: 'Dados fiscais incompletos: informe o servico municipal (id ou codigo) e o nome do servico.',
+      mensagem: 'Dados fiscais incompletos: informe o serviço municipal (id ou código) e o nome do serviço.',
     }
   }
 
@@ -257,13 +257,13 @@ export async function avaliar(tenantId: bigint, agora = new Date()): Promise<Ava
     if (!config.municipal_service_code && !config.municipal_service_id) {
       return {
         ...dados, pode: false, motivo: 'sem_configuracao', uso, proximaExcedente: estourou,
-        mensagem: 'O CaptureServices exige o codigo do servico municipal.',
+        mensagem: 'O CaptureServices exige o código do serviço municipal.',
       }
     }
     if (!(config.inscricao_municipal ?? '').trim()) {
       return {
         ...dados, pode: false, motivo: 'sem_configuracao', uso, proximaExcedente: estourou,
-        mensagem: 'Informe a inscricao municipal do emitente: o CaptureServices a exige em toda emissao.',
+        mensagem: 'Informe a inscricao municipal do emitente: o CaptureServices a exige em toda emissão.',
       }
     }
   }
@@ -318,14 +318,14 @@ export async function emitir(pedido: PedidoDeNota, agora = new Date()): Promise<
     return {
       emitida: false,
       motivo: 'sem_provedor',
-      mensagem: 'Integracao Asaas nao configurada: sem ela nao ha por onde emitir a nota.',
+      mensagem: 'Integração Asaas não configurada: sem ela não ha por onde emitir a nota.',
     }
   }
   if (provedor === 'captureservices' && !(await carregarConfigCapture(tenantId))) {
     return {
       emitida: false,
       motivo: 'sem_provedor',
-      mensagem: 'Integracao CaptureServices nao configurada: informe usuario e senha do portal em Integracoes.',
+      mensagem: 'Integração CaptureServices não configurada: informe usuário e senha do portal em Integrações.',
     }
   }
 
@@ -533,14 +533,14 @@ async function cnpjDoContrato(tenantId: bigint): Promise<string | null> {
 /** Relê a nota no provedor e atualiza o que mudou (numero, PDF, status). */
 export async function sincronizar(tenantId: bigint, notaId: bigint): Promise<{ sincronizada: boolean; status?: string; mensagem?: string }> {
   const nota = await prisma.fiscal_notes.findFirst({ where: { id: notaId, tenant_id: tenantId } })
-  if (!nota) return { sincronizada: false, mensagem: 'Nota nao encontrada.' }
-  if (!nota.provider_id) return { sincronizada: false, status: nota.status, mensagem: 'Nota sem id no provedor: nao chegou a ser criada.' }
+  if (!nota) return { sincronizada: false, mensagem: 'Nota não encontrada.' }
+  if (!nota.provider_id) return { sincronizada: false, status: nota.status, mensagem: 'Nota sem id no provedor: não chegou a ser criada.' }
 
   // A nota carrega o provedor que a emitiu: trocar o provedor da empresa nao
   // pode fazer as notas antigas serem consultadas no lugar errado.
   if (provedorDe(nota.provider) === 'captureservices') {
     const cnpj = await cnpjDoContrato(tenantId)
-    if (!cnpj) return { sincronizada: false, status: nota.status, mensagem: 'Sem contrato fiscal ativo: nao ha CNPJ emitente para consultar.' }
+    if (!cnpj) return { sincronizada: false, status: nota.status, mensagem: 'Sem contrato fiscal ativo: não ha CNPJ emitente para consultar.' }
 
     const r = await sincronizarCapture(tenantId, cnpj, nota.provider_id)
     if (!r.ok) return { sincronizada: false, status: nota.status, mensagem: r.mensagem }
@@ -562,7 +562,7 @@ export async function sincronizar(tenantId: bigint, notaId: bigint): Promise<{ s
   }
 
   const asaas = await servicoAsaas(tenantId)
-  if (!asaas) return { sincronizada: false, mensagem: 'Integracao Asaas nao configurada.' }
+  if (!asaas) return { sincronizada: false, mensagem: 'Integração Asaas não configurada.' }
 
   const r = await asaas.getInvoice(nota.provider_id)
   if (!r.success || !r.data) return { sincronizada: false, mensagem: r.error ?? `HTTP ${r.http_code}` }
@@ -573,12 +573,12 @@ export async function sincronizar(tenantId: bigint, notaId: bigint): Promise<{ s
 
 export async function cancelar(tenantId: bigint, notaId: bigint, motivo: string): Promise<{ cancelada: boolean; status?: string; mensagem?: string }> {
   const nota = await prisma.fiscal_notes.findFirst({ where: { id: notaId, tenant_id: tenantId } })
-  if (!nota) return { cancelada: false, mensagem: 'Nota nao encontrada.' }
-  if (!nota.provider_id) return { cancelada: false, mensagem: 'Nota sem id no provedor: nao ha o que cancelar.' }
+  if (!nota) return { cancelada: false, mensagem: 'Nota não encontrada.' }
+  if (!nota.provider_id) return { cancelada: false, mensagem: 'Nota sem id no provedor: não ha o que cancelar.' }
 
   if (provedorDe(nota.provider) === 'captureservices') {
     const cnpj = await cnpjDoContrato(tenantId)
-    if (!cnpj) return { cancelada: false, mensagem: 'Sem contrato fiscal ativo: nao ha CNPJ emitente para cancelar.' }
+    if (!cnpj) return { cancelada: false, mensagem: 'Sem contrato fiscal ativo: não ha CNPJ emitente para cancelar.' }
 
     const r = await cancelarCapture(tenantId, cnpj, nota.provider_id)
     if (!r.ok) return { cancelada: false, mensagem: r.mensagem }
@@ -598,7 +598,7 @@ export async function cancelar(tenantId: bigint, notaId: bigint, motivo: string)
   }
 
   const asaas = await servicoAsaas(tenantId)
-  if (!asaas) return { cancelada: false, mensagem: 'Integracao Asaas nao configurada.' }
+  if (!asaas) return { cancelada: false, mensagem: 'Integração Asaas não configurada.' }
 
   const r = await asaas.cancelInvoice(nota.provider_id)
   if (!r.success) return { cancelada: false, mensagem: r.error ?? `HTTP ${r.http_code}` }
@@ -623,11 +623,11 @@ export async function cancelar(tenantId: bigint, notaId: bigint, motivo: string)
 /** Antecipa a emissao de uma nota agendada para data futura. */
 export async function autorizar(tenantId: bigint, notaId: bigint): Promise<{ autorizada: boolean; status?: string; mensagem?: string }> {
   const nota = await prisma.fiscal_notes.findFirst({ where: { id: notaId, tenant_id: tenantId } })
-  if (!nota) return { autorizada: false, mensagem: 'Nota nao encontrada.' }
+  if (!nota) return { autorizada: false, mensagem: 'Nota não encontrada.' }
   if (!nota.provider_id) return { autorizada: false, mensagem: 'Nota sem id no provedor.' }
 
   const asaas = await servicoAsaas(tenantId)
-  if (!asaas) return { autorizada: false, mensagem: 'Integracao Asaas nao configurada.' }
+  if (!asaas) return { autorizada: false, mensagem: 'Integração Asaas não configurada.' }
 
   const r = await asaas.authorizeInvoice(nota.provider_id)
   if (!r.success) return { autorizada: false, mensagem: r.error ?? `HTTP ${r.http_code}` }

@@ -229,7 +229,7 @@ export const STATUS_ENCERRADOS = ['concluida', 'cancelada'] as const
 
 export function exigirOrdemAberta(ordem: { status: string }, acao: string): void {
   if ((STATUS_ENCERRADOS as readonly string[]).includes(ordem.status)) {
-    throw errors.unprocessable(`Ordem de servico ${ordem.status}: nao e possivel ${acao}.`)
+    throw errors.unprocessable(`Ordem de serviço ${ordem.status}: não e possível ${acao}.`)
   }
 }
 
@@ -495,7 +495,7 @@ function faltaChecklist(
   const chave: PendenciaDeConclusao['chave'] =
     momento === MOMENTO.DEPOIS ? 'checklist_depois' : 'checklist'
 
-  if (!ehFormaValida(forma)) return { chave, mensagem: `${qual} nao preenchido.` }
+  if (!ehFormaValida(forma)) return { chave, mensagem: `${qual} não preenchido.` }
 
   const esperados = modeloDeChecklist(forma).length
   if (respondidos >= esperados) return null
@@ -567,7 +567,7 @@ export async function pendenciasParaConcluir(
     exigirChecklistDepois ? faltaChecklist(ordem.checklist_forma, depois, MOMENTO.DEPOIS) : null,
 
     minimoFotos > 0 && fotos < minimoFotos
-      ? { chave: 'fotos', mensagem: `Envie ao menos ${minimoFotos} foto(s) da instalacao. Enviada(s): ${fotos}.` }
+      ? { chave: 'fotos', mensagem: `Envie ao menos ${minimoFotos} foto(s) da instalação. Enviada(s): ${fotos}.` }
       : null,
 
     exigirAssinatura && !ordem.assinatura
@@ -629,7 +629,7 @@ async function faltaMontagem(
 ): Promise<PendenciaDeConclusao | null> {
   if (!exigeMontagem(ordem.tipo_servico)) return null
   if (!ordem.vehicle_id) {
-    return { chave: 'veiculo', mensagem: 'Vincule o veiculo a esta ordem antes de concluir.' }
+    return { chave: 'veiculo', mensagem: 'Vincule o veículo a esta ordem antes de concluir.' }
   }
 
   const montagem = await prisma.device_assignments.findFirst({
@@ -868,7 +868,7 @@ async function avisarCliente(
 export async function reabrir(id: number, tenantId: number, motivo: string, usuarioId?: number) {
   const ordem = await findOrFail(id, tenantId)
   if (!(STATUS_ENCERRADOS as readonly string[]).includes(ordem.status)) {
-    throw errors.unprocessable(`Ordem de servico ${ordem.status}: so ordem encerrada pode ser reaberta.`)
+    throw errors.unprocessable(`Ordem de serviço ${ordem.status}: so ordem encerrada pode ser reaberta.`)
   }
 
   const gravou = await prisma.service_orders.updateMany({
@@ -1027,12 +1027,12 @@ function conferirRespostas(
   const vistas = new Set<string>()
   for (const r of respostas) {
     if (!porChave.has(r.chave)) {
-      throw errors.unprocessable(`Item "${r.chave}" nao existe no checklist de ${forma}.`)
+      throw errors.unprocessable(`Item "${r.chave}" não existe no checklist de ${forma}.`)
     }
     if (vistas.has(r.chave)) throw errors.unprocessable(`Item "${r.chave}" respondido duas vezes.`)
     vistas.add(r.chave)
     if (!ESTADOS_VALIDOS.includes(r.status)) {
-      throw errors.unprocessable(`Estado invalido para "${r.chave}".`)
+      throw errors.unprocessable(`Estado inválido para "${r.chave}".`)
     }
   }
 }

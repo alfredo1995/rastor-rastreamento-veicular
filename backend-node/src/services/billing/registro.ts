@@ -586,14 +586,14 @@ export async function gatewayDaEmpresa(
   if (!registro) {
     return {
       gateway: null, registro: null, motivo: 'nao_implementado',
-      mensagem: `Gateway "${escolhido}" nao existe no RASTOR.`,
+      mensagem: `Gateway "${escolhido}" não existe no RASTOR.`,
     }
   }
 
   if (!registro.implementado || !registro.montar) {
     return {
       gateway: null, registro, motivo: 'nao_implementado',
-      mensagem: `${registro.nome} ainda nao esta disponivel. ${registro.observacao ?? ''}`.trim(),
+      mensagem: `${registro.nome} ainda não esta disponível. ${registro.observacao ?? ''}`.trim(),
     }
   }
 

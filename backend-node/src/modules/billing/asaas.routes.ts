@@ -35,7 +35,7 @@ function tid(req: { auth?: { tenantId: number | null } }): bigint {
 /** Id vindo da URL, validado antes de virar BigInt (que lanca em lixo). */
 function idDaRota(valor: string | undefined, rotulo = 'registro'): bigint {
   const n = Number(valor)
-  if (!Number.isInteger(n) || n <= 0) throw errors.badRequest(`Id de ${rotulo} invalido.`)
+  if (!Number.isInteger(n) || n <= 0) throw errors.badRequest(`Id de ${rotulo} inválido.`)
   return BigInt(n)
 }
 

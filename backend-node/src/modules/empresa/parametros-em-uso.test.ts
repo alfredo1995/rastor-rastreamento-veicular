@@ -129,9 +129,17 @@ describe('prazo de atendimento', () => {
     const ordem = await criarOrdem()
     expect(ordem.data_agendada).toBeTruthy()
 
-    const horas = (new Date(ordem.data_agendada).getTime() - Date.now()) / 3_600_000
-    expect(horas).toBeGreaterThan(71)
-    expect(horas).toBeLessThan(73)
+    // O prazo vira DIA CIVIL, e nao um instante — foi uma decisao, e esta
+    // escrita em `service-orders.service.create`: gravar `Date.now() + 72h`
+    // punha a hora da criacao dentro da coluna, e a agenda a le como dia UTC;
+    // ordem aberta as 22h caia no dia seguinte ao que "72 horas" significa
+    // para quem abriu. Esta guarda tinha ficado para tras, medindo HORAS: ela
+    // so passaria se a suite rodasse perto da meia-noite, e ficava vermelha o
+    // resto do dia (eram 59,3h as 12h40). Agora ela mede o que o codigo
+    // promete — o dia certo.
+    const esperado = new Date(Date.now() + 72 * 3_600_000)
+    expect(new Date(ordem.data_agendada).toISOString().slice(0, 10))
+      .toBe(`${esperado.getFullYear()}-${String(esperado.getMonth() + 1).padStart(2, '0')}-${String(esperado.getDate()).padStart(2, '0')}`)
   })
 
   it('a data escolhida na tela vence o prazo padrao', async () => {

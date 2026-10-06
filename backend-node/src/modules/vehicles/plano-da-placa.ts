@@ -238,7 +238,7 @@ export async function aplicarPlanoEmLote(input: PlanoEmLote): Promise<ResultadoD
   const pedidos = [...new Set(input.vehicleIds.map((v) => BigInt(v)))]
 
   if (pedidos.length > MAXIMO_POR_LOTE) {
-    throw errors.unprocessable(`No maximo ${MAXIMO_POR_LOTE} placas por vez.`)
+    throw errors.unprocessable(`No máximo ${MAXIMO_POR_LOTE} placas por vez.`)
   }
 
   // O plano primeiro, e fora da transacao: se ele nao e desta empresa, nada

@@ -87,7 +87,7 @@ export function soODono(
       if (!e.restrito) return next()
       const dono = await donoDe(id, BigInt(req.auth.tenantId))
       if (e.dono === null || dono == null || dono !== e.dono) {
-        return next(errors.notFound(`${rotulo} nao encontrado(a).`))
+        return next(errors.notFound(`${rotulo} não encontrado(a).`))
       }
       next()
     } catch (err) { next(err) }
