@@ -446,7 +446,9 @@ export default function Agenda() {
           <div className="ios-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 480 }}>
             <div className="ios-modal-header">
               <button className="ios-btn ios-btn-plain" onClick={() => setEditing(null)}>Cancelar</button>
-              <h2>OS {editing.numero_os || editing.id}</h2>
+              {/* `numero_os` ja vem como "OS-000064" — o prefixo daqui escrevia
+                  "OS OS-000064" no titulo do modal. */}
+              <h2>{editing.numero_os || `OS ${editing.id}`}</h2>
               <button className="ios-btn ios-btn-plain" style={{ fontWeight: 600 }} onClick={saveEdit} disabled={busy}>
                 {busy ? '...' : 'Salvar'}
               </button>
