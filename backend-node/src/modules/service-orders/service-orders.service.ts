@@ -247,7 +247,15 @@ export async function show(id: number, tenantId: number) {
     order.vehicle_id
       ? prisma.vehicles.findFirst({
           where: { id: order.vehicle_id, tenant_id: tid },
-          select: { id: true, placa: true, marca: true, modelo: true },
+          // `tipo_veiculo`, `tipo`, `cor` e `ano` sao o que o DESENHO do
+          // veiculo usa (forma pelo tipo, cor pela cor cadastrada). Sem eles o
+          // detalhe da ordem caia no reserva e desenhava carro cinza para
+          // qualquer coisa — inclusive para moto e caminhao. Ver
+          // `components/IconeDoVeiculo.jsx` e `utils/tipoDoVeiculo.js`.
+          select: {
+            id: true, placa: true, marca: true, modelo: true,
+            tipo_veiculo: true, tipo: true, cor: true, ano: true,
+          },
         })
       : null,
     order.installer_id

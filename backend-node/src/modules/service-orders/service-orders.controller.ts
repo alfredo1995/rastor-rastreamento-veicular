@@ -27,6 +27,25 @@ const enfileirarNps = (tenantId: number, orderId: bigint) =>
  */
 const TIPO_SERVICO = z.enum(CHAVES_DE_TIPO as [string, ...string[]])
 
+/**
+ * FK opcional vinda de um `<select>`: `''` e "nenhum", e nao dado invalido.
+ *
+ * `z.coerce.number()` converte `''` em 0 e `.positive()` reprova — a tela
+ * mostrava "Dados invalidos" apontando um campo que a pessoa tinha deixado
+ * em branco de proposito. O `<select>` do HTML nao tem como mandar nulo: a
+ * opcao vazia vale `''`. E o service JA trata `''` como LIMPAR o vinculo
+ * (ver `coerceFKs`) — quem recusava era so este schema, antes de chegar la.
+ *
+ * Medido em producao em 06/10/2026, empresa de teste: editar pela Agenda uma
+ * ordem SEM instalador respondia 422 em TODA tentativa (o modal manda sempre
+ * `installer_id`), e nao havia como marcar a hora de uma ordem ainda sem
+ * tecnico. Era metade do "nao consigo salvar a agenda".
+ */
+const fkOpcional = z.preprocess(
+  (v) => (v === '' ? null : v),
+  z.coerce.number().int().positive().nullable()
+).optional()
+
 const listSchema = paginationSchema.extend({
   search: z.string().optional(),
   status: z.string().optional(),
@@ -37,15 +56,15 @@ const listSchema = paginationSchema.extend({
 const createSchema = z.object({
   tipo_servico: TIPO_SERVICO,
   client_id: z.coerce.number().int().positive(),
-  vehicle_id: z.coerce.number().int().positive().optional().nullable(),
-  device_id: z.coerce.number().int().positive().optional().nullable(),
-  installer_id: z.coerce.number().int().positive().optional().nullable(),
+  vehicle_id: fkOpcional,
+  device_id: fkOpcional,
+  installer_id: fkOpcional,
   // Onde o servico foi prestado, e quem vendeu. Os dois sao opcionais: ordem
   // aberta a mao nao tem venda, e servico na casa do cliente nao tem ponto.
   // Forcar um valor produziria atribuicao inventada — que e o defeito que a
   // coluna corrige. Ver prisma/sql/2026-08-27-os-ponto-e-vendedor.sql.
-  installation_point_id: z.coerce.number().int().positive().optional().nullable(),
-  seller_id: z.coerce.number().int().positive().optional().nullable(),
+  installation_point_id: fkOpcional,
+  seller_id: fkOpcional,
   endereco: z.string().max(255).optional().nullable(),
   valor: z.coerce.number().nonnegative().optional().nullable(),
   data_agendada: z.string().optional().nullable(),
@@ -78,7 +97,19 @@ const createSchema = z.object({
  * DELETE, que e so de admin e supervisor. Concluir tem rota propria
  * (`/finish`), cancelar tambem (`DELETE`).
  */
-const STATUS_EDITAVEL = z.enum(['aberta', 'agendada', 'em_andamento'])
+/*
+ * `aguardando_peca` entrou em 06/10/2026, e a ausencia dele era um estado
+ * INALCANCAVEL: o painel conta esse status no resumo, a lista de Ordens o
+ * oferece como filtro, a tela da Agenda o pinta com cor propria e o app do
+ * tecnico tambem — mas nenhuma porta da API conseguia GRAVA-LO. Quem
+ * escolhesse "Aguardando peca" na Agenda levava "Dados invalidos", e uma
+ * ordem que por acaso estivesse nesse estado nao podia ser salva nem para
+ * corrigir a observacao (o modal reenvia o status atual).
+ *
+ * Ele e um estado ABERTO, nao um desfecho: nao desvia de `concluir()` nem do
+ * cancelamento, e `exigirOrdemAberta` continua deixando a ordem ser editada.
+ */
+const STATUS_EDITAVEL = z.enum(['aberta', 'agendada', 'em_andamento', 'aguardando_peca'])
 const updateSchema = createSchema.partial().extend({ status: STATUS_EDITAVEL.optional() })
 
 /**

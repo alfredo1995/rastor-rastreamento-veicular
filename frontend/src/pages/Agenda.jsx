@@ -38,7 +38,15 @@ function StatusPill({ status }) {
   )
 }
 
+/* Concluida e cancelada nao se editam — a API recusa (`exigirOrdemAberta`), e
+ * oferecer o botao era mandar a pessoa bater numa porta fechada. Em 06/10/2026
+ * a Agenda do dia mostrava tres ordens, as tres canceladas, e os tres botoes
+ * Editar devolviam erro: era o "nao consigo editar a agenda". Reabrir ordem
+ * encerrada tem porta propria, na tela de Ordens de Servico. */
+const ENCERRADAS = ['concluida', 'cancelada']
+
 function OsRow({ os, onAction }) {
+  const encerrada = ENCERRADAS.includes(os.status)
   return (
     <div className="agenda-os-row" style={{
       display: 'grid', gridTemplateColumns: '60px 1fr auto auto', gap: 12, alignItems: 'center',
@@ -64,10 +72,16 @@ function OsRow({ os, onAction }) {
         )}
       </div>
       <StatusPill status={os.status} />
-      <button className="ios-btn" onClick={() => onAction(os)}
-        style={{ background: 'var(--color-orange)', color: '#fff', border: 'none', borderRadius: 6, fontWeight: 600, cursor: 'pointer' }}>
-        Editar
-      </button>
+      {encerrada ? (
+        <span style={{ fontSize: 11, color: 'var(--color-text-secondary)', textAlign: 'center', maxWidth: 110 }}>
+          Ordem {os.status === 'concluida' ? 'concluída' : 'cancelada'}: não se edita
+        </span>
+      ) : (
+        <button className="ios-btn" onClick={() => onAction(os)}
+          style={{ background: 'var(--color-orange)', color: '#fff', border: 'none', borderRadius: 6, fontWeight: 600, cursor: 'pointer' }}>
+          Editar
+        </button>
+      )}
     </div>
   )
 }
@@ -207,22 +221,57 @@ export default function Agenda() {
     } finally { setBusy(false) }
   }
 
-  function openEdit(os) {
-    setEditing(os)
-    setEditForm({
+  /** O formulario nasce com o que a ordem JA tem — e isto, recalculado no
+   *  Salvar, e o que permite mandar somente o campo que a pessoa mexeu. */
+  function valoresDaOs(os) {
+    return {
       data_agendada: os.data_agendada ? String(os.data_agendada).slice(0, 10) : date,
-      hora_agendada: os.hora_agendada || '08:00',
-      installer_id: os.installer_id || '',
+      hora_agendada: os.hora_agendada || '',
+      installer_id: os.installer_id ? String(os.installer_id) : '',
       status: os.status,
       observacoes: os.observacoes || '',
-    })
+    }
+  }
+
+  function openEdit(os) {
+    setEditing(os)
+    setEditForm(valoresDaOs(os))
+  }
+
+  /**
+   * Salvar manda SO o campo que mudou — e isso nao e economia de rede, e o
+   * conserto de tres recusas medidas em producao em 06/10/2026:
+   *
+   *   · ordem SEM instalador: o modal mandava `installer_id: ''` e a API
+   *     respondia "Dados invalidos" (campo em branco virava 0). Nao havia
+   *     como marcar a hora de uma ordem que ainda nao tinha tecnico.
+   *   · ordem em "aguardando peca": o modal reenviava o status atual, que a
+   *     API nao aceitava gravar — nem para corrigir so a observacao.
+   *   · o TECNICO levava 403 em TODA edicao ("sem permissao para alterar:
+   *     installer_id"), porque quem atribui tecnico e a gestao e o modal
+   *     mandava o campo mesmo sem ele ter tocado nele.
+   *
+   * `''` no instalador vira `null` de proposito: e assim que se DESATRIBUI,
+   * e a API trata nulo como limpar o vinculo.
+   */
+  function corpoDaEdicao() {
+    const original = valoresDaOs(editing)
+    const corpo = {}
+    for (const campo of ['data_agendada', 'hora_agendada', 'installer_id', 'status', 'observacoes']) {
+      const atual = editForm[campo] ?? ''
+      if (String(atual) === String(original[campo] ?? '')) continue
+      corpo[campo] = campo === 'installer_id' && atual === '' ? null : atual
+    }
+    return corpo
   }
 
   async function saveEdit() {
     if (!editing) return
+    const corpo = corpoDaEdicao()
+    if (!Object.keys(corpo).length) { setEditing(null); flash('Nada mudou'); return }
     setBusy(true)
     try {
-      await api.put(`/service-orders/${editing.id}`, editForm)
+      await api.put(`/service-orders/${editing.id}`, corpo)
       setEditing(null)
       flash('OS atualizada')
       await loadDay()
@@ -388,13 +437,21 @@ export default function Agenda() {
 
               <div className="ios-list-header" style={{ marginTop: 12, paddingLeft: 4 }}>🔧 Atendimento</div>
               <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
-                <div className="ios-form-row">
-                  <label>Instalador</label>
-                  <select value={editForm.installer_id || ''} onChange={(e) => setEditForm({ ...editForm, installer_id: e.target.value })}>
-                    <option value="">-</option>
-                    {installers.map((i) => <option key={i.id} value={i.id}>{i.nome}</option>)}
-                  </select>
-                </div>
+                {/* Quem atribui tecnico e a gestao: para o perfil instalador a
+                    API recusa o campo (403), entao mostra-lo so produzia erro. */}
+                {!ehTecnico && (
+                  <div className="ios-form-row">
+                    <label>Instalador</label>
+                    <select value={editForm.installer_id || ''} onChange={(e) => setEditForm({ ...editForm, installer_id: e.target.value })}>
+                      <option value="">-</option>
+                      {installers.map((i) => <option key={i.id} value={i.id}>{i.nome}</option>)}
+                    </select>
+                  </div>
+                )}
+                {/* Concluir e cancelar NAO sao status que se escolhe aqui: cada
+                    um tem porta propria, com check-list, assinatura, ativacao da
+                    placa e rastro. A lista oferecia os seis e a API grava estes
+                    quatro — as outras duas escolhas davam "Dados invalidos". */}
                 <div className="ios-form-row">
                   <label>Status</label>
                   <select value={editForm.status || 'agendada'} onChange={(e) => setEditForm({ ...editForm, status: e.target.value })}>
@@ -402,10 +459,11 @@ export default function Agenda() {
                     <option value="agendada">Agendada</option>
                     <option value="em_andamento">Em andamento</option>
                     <option value="aguardando_peca">Aguardando peça</option>
-                    <option value="concluida">Concluída</option>
-                    <option value="cancelada">Cancelada</option>
                   </select>
                 </div>
+              </div>
+              <div style={{ fontSize: 11, color: 'var(--color-text-secondary)', margin: '6px 4px 0' }}>
+                Concluir ou cancelar a ordem é feito na tela de Ordens de Serviço.
               </div>
 
               <div className="ios-list-header" style={{ marginTop: 12, paddingLeft: 4 }}>📝 Observações</div>

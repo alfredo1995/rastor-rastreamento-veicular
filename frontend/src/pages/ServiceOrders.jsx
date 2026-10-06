@@ -55,6 +55,10 @@ const STATUS = [
   { valor: 'cancelada', rotulo: 'Canceladas' },
 ]
 
+/** Os dois desfechos — mesmo vocabulario do `STATUS_ENCERRADOS` do backend.
+ *  Ordem nestes estados nao aceita edicao nem check-list; so leitura. */
+const ENCERRADAS = ['concluida', 'cancelada']
+
 const COR_DO_STATUS = {
   aberta: 'ios-badge-blue',
   agendada: 'ios-badge-purple',
@@ -551,7 +555,14 @@ export default function ServiceOrders() {
               }}>
                 <button className="ios-btn ios-btn-secondary ios-btn-sm"
                   onClick={() => abrirDetalhe(o)}>Abrir</button>
-                {!ehTecnico && <button className="ios-btn ios-btn-secondary ios-btn-sm"
+                {/* Ordem encerrada nao se edita: a API recusa
+                    (`exigirOrdemAberta`, 422 "nao e possivel editar"), e o
+                    botao era uma porta fechada com maçaneta. Medido em
+                    06/10/2026: as doze primeiras ordens da empresa de teste
+                    estavam canceladas, e Editar falhava em todas — era o
+                    "nao esta sendo possivel editar OS". Voltar atras tem porta
+                    propria: Abrir a ordem e Reabrir, que exige motivo. */}
+                {!ehTecnico && !ENCERRADAS.includes(o.status) && <button className="ios-btn ios-btn-secondary ios-btn-sm"
                   onClick={() => setForm({
                     id: o.id,
                     tipo_servico: o.tipo_servico ?? 'instalacao',
@@ -783,7 +794,7 @@ export default function ServiceOrders() {
  */
 function Detalhe({ dados, tipos, onFechar, onConcluir, onReabrir, podeReabrir, ehTecnico, onMudar, avisar }) {
   const { ordem, pendencias } = dados
-  const encerrada = ordem.status === 'concluida' || ordem.status === 'cancelada'
+  const encerrada = ENCERRADAS.includes(ordem.status)
 
   /**
    * INICIO DA COBRANCA — a data que a clausula 12.2 usa no pro rata.
@@ -964,8 +975,7 @@ function OndeIr({ ordem }) {
         {!p && <Dado rotulo="Atendimento" valor={ordem.endereco || 'No cliente — endereço não informado'} />}
         <Dado rotulo="Cliente" valor={ordem.client?.nome} />
         {ordem.client?.telefone && <Dado rotulo="Telefone do cliente" valor={tel(ordem.client.telefone)} />}
-        <Dado rotulo="Veículo"
-          valor={[ordem.vehicle?.placa, ordem.vehicle?.marca, ordem.vehicle?.modelo].filter(Boolean).join(' · ')} />
+        <VeiculoDaOrdem veiculo={ordem.vehicle} />
       </dl>
       {ordem.descricao_problema && (
         <p style={{ margin: '12px 0 0', fontSize: 14 }}>{ordem.descricao_problema}</p>
@@ -1028,6 +1038,55 @@ const TITULO_DE_BLOCO = {
   textTransform: 'uppercase', color: 'var(--color-text-secondary)',
 }
 const GRADE = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12, margin: 0 }
+
+/**
+ * O VEÍCULO da ordem, desenhado.
+ *
+ * O ícone por tipo e cor já estava na lista de ordens, em 14px dentro de um
+ * chip — aqui ele cabe grande, porque a linha do veículo terminava no meio da
+ * grade e sobrava uma coluna inteira em branco ao lado dela (o dono circulou
+ * esse vazio no print de 06/10/2026). Em 56px a silhueta cumpre o que o ícone
+ * promete: quem abre a ordem vê de relance se vai atender uma moto, um
+ * caminhão ou um carro, antes de ler qualquer palavra.
+ *
+ * Ocupa duas colunas da grade de propósito: é o que faz o desenho ficar NO
+ * espaço vazio em vez de empurrar a grade e abrir outro buraco adiante.
+ *
+ * `rotuloDoTipo` e a cor cadastrada aparecem por escrito logo abaixo — um
+ * desenho sozinho não diz "PRATA", e a cor é o que o técnico confere no pátio
+ * antes de encostar no carro errado.
+ */
+function VeiculoDaOrdem({ veiculo }) {
+  if (!veiculo) return <Dado rotulo="Veículo" valor="" />
+  const tipo = rotuloDoTipo(veiculo)
+  const modelo = [veiculo.marca, veiculo.modelo].filter(Boolean).join(' · ')
+  const abaixo = [tipo, veiculo.cor, veiculo.ano].filter(Boolean).join(' · ')
+  return (
+    <div style={{ gridColumn: 'span 2', display: 'flex', gap: 14, alignItems: 'center', minWidth: 0 }}>
+      {/* `flexShrink: 0`: num cartão estreito o desenho não pode ser o que
+          encolhe — texto quebra em mais linhas, ícone esmagado vira mancha. */}
+      <IconeDoVeiculo veiculo={veiculo} tamanho={56} title={tipo || 'Veículo'}
+        style={{ flexShrink: 0 }} />
+      <div style={{ minWidth: 0 }}>
+        <dt style={{
+          fontSize: 11, fontWeight: 700, letterSpacing: '.06em', textTransform: 'uppercase',
+          color: 'var(--color-text-secondary)',
+        }}>Veículo</dt>
+        <dd style={{ margin: '2px 0 0', fontSize: 15, fontWeight: 600, overflowWrap: 'anywhere' }}>
+          {veiculo.placa || '—'}
+        </dd>
+        {modelo && (
+          <div style={{ fontSize: 14, overflowWrap: 'anywhere' }}>{modelo}</div>
+        )}
+        {abaixo && (
+          <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', overflowWrap: 'anywhere' }}>
+            {abaixo}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
 
 function Dado({ rotulo, valor }) {
   return (
