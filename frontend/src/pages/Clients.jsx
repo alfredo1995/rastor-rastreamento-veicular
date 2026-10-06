@@ -432,19 +432,19 @@ export default function Clients() {
 
     if (digits.length === 11) {
       if (!validaCPF(digits)) {
-        setFieldErrors(prev => ({ ...prev, cpf_cnpj: 'CPF invalido' }))
+        setFieldErrors(prev => ({ ...prev, cpf_cnpj: 'CPF inválido' }))
       } else {
         checkDuplicate('cpf_cnpj', digits)
       }
     } else if (digits.length === 14) {
       if (!validaCNPJ(digits)) {
-        setFieldErrors(prev => ({ ...prev, cpf_cnpj: 'CNPJ invalido' }))
+        setFieldErrors(prev => ({ ...prev, cpf_cnpj: 'CNPJ inválido' }))
       } else {
         checkDuplicate('cpf_cnpj', digits)
         lookupCnpj(digits)
       }
     } else if (digits.length > 14) {
-      setFieldErrors(prev => ({ ...prev, cpf_cnpj: 'Documento invalido' }))
+      setFieldErrors(prev => ({ ...prev, cpf_cnpj: 'Documento inválido' }))
     }
   }
 
@@ -549,18 +549,18 @@ export default function Clients() {
     if (!formData.nome?.trim()) errors.nome = 'Nome obrigatório'
 
     const cpfDigits = (formData.cpf_cnpj || '').replace(/\D/g, '')
-    if (cpfDigits.length === 11 && !validaCPF(cpfDigits)) errors.cpf_cnpj = 'CPF invalido'
-    if (cpfDigits.length === 14 && !validaCNPJ(cpfDigits)) errors.cpf_cnpj = 'CNPJ invalido'
+    if (cpfDigits.length === 11 && !validaCPF(cpfDigits)) errors.cpf_cnpj = 'CPF inválido'
+    if (cpfDigits.length === 14 && !validaCNPJ(cpfDigits)) errors.cpf_cnpj = 'CNPJ inválido'
 
-    if (formData.email && !validaEmail(formData.email)) errors.email = 'Email invalido'
-    if (formData.email_secundario && !validaEmail(formData.email_secundario)) errors.email_secundario = 'Email invalido'
+    if (formData.email && !validaEmail(formData.email)) errors.email = 'Email inválido'
+    if (formData.email_secundario && !validaEmail(formData.email_secundario)) errors.email_secundario = 'Email inválido'
     if (formData.email && formData.email_secundario && formData.email === formData.email_secundario) {
       errors.email_secundario = 'Emails devem ser diferentes'
     }
 
     const telEmerg = (formData.telefone_emergencia || '').replace(/\D/g, '')
     if (formData.contato_emergencia && !telEmerg) errors.telefone_emergencia = 'Telefone de emergência obrigatório'
-    if (telEmerg && telEmerg.length < 10) errors.telefone_emergencia = 'Telefone invalido'
+    if (telEmerg && telEmerg.length < 10) errors.telefone_emergencia = 'Telefone inválido'
 
     setFieldErrors(errors)
     return Object.keys(errors).length === 0
@@ -1251,7 +1251,7 @@ export default function Clients() {
                       suffix: loadingCep && <div className="ios-spinner" style={{ width: 18, height: 18 }} />,
                     })}
                     {renderInput('endereco', 'Logradouro', { placeholder: 'Rua, Avenida...' })}
-                    {renderInput('numero_endereco', 'Numero', { placeholder: 'Numero' })}
+                    {renderInput('numero_endereco', 'Numero', { placeholder: 'Número' })}
                     {renderInput('complemento', 'Complemento', { placeholder: 'Apto, Sala...' })}
                     {renderInput('bairro', 'Bairro')}
                     {renderInput('cidade', 'Cidade')}

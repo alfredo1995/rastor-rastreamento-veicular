@@ -71,7 +71,11 @@ const DICIONARIO = {
   conclusao: 'conclusão', migracao: 'migração', anotacao: 'anotação',
   emergencia: 'emergência', catalogo: 'catálogo', grafico: 'gráfico',
   modulos: 'módulos', possivel: 'possível', digitos: 'dígitos',
-  inadimplencia: 'inadimplência',
+  inadimplencia: 'inadimplência', responsavel: 'responsável',
+  responsaveis: 'responsáveis', valido: 'válido', validos: 'válidos',
+  invalido: 'inválido', invalidos: 'inválidos', unico: 'único', unica: 'única',
+  duvida: 'dúvida', duvidas: 'dúvidas', referencia: 'referência',
+  vencimentos: 'vencimentos',
 }
 
 const PALAVRAS = Object.keys(DICIONARIO).sort((a, b) => b.length - a.length)
@@ -153,6 +157,20 @@ function corrigirLinha(l) {
   let s = cabeca
   s = s.replace(/>([^<>{}]{3,250})</g, (m, t) => '>' + acentuar(t) + '<')
   s = s.replace(/((?:title|subtitle|label|placeholder|desc|titulo|rotulo|aviso|mensagem|ajuda|exemplo)=")([^"]{3,250})(")/g,
+    (m, a, t, b) => a + acentuar(t) + b)
+  // PROPRIEDADE `label:` de objeto — e o rotulo que o CrudPage pinta na tela.
+  //
+  // O buraco que isto fecha: `{ key: 'responsavel', label: 'Responsavel' }` em
+  // `InstallationPoints.jsx` escrevia "Responsavel:" em todo cartao de Pontos
+  // de Instalacao, e a guarda passava verde — uma PALAVRA sozinha entre aspas
+  // nao e frase (`ehFrase` exige espaco), e com razao: `'responsavel'` tambem e
+  // o NOME do campo, duas linhas acima, e acentuar aquilo quebraria o envio.
+  //
+  // Aqui so o VALOR de uma propriedade de rotulo e tocado. A chave fica
+  // intacta, e e justamente a chave que o backend le.
+  s = s.replace(/((?:label|labelForm|rotulo|titulo|placeholder|ajuda|aviso|mensagem|desc|exemplo)\s*:\s*')([^'\r\n]{3,250})(')/g,
+    (m, a, t, b) => a + acentuar(t) + b)
+  s = s.replace(/((?:label|labelForm|rotulo|titulo|placeholder|ajuda|aviso|mensagem|desc|exemplo)\s*:\s*")([^"\r\n]{3,250})(")/g,
     (m, a, t, b) => a + acentuar(t) + b)
   s = s.replace(/'([^'\r\n]{8,250})'/g, (m, t) => (ehFrase(t) ? `'${acentuar(t)}'` : m))
   s = s.replace(/"([^"\r\n]{8,250})"/g, (m, t) => (ehFrase(t) ? `"${acentuar(t)}"` : m))

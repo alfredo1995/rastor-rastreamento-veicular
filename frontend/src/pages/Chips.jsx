@@ -150,7 +150,7 @@ export default function Chips() {
         ajuda: 'Entra no cadastro de APNs e ja fica escolhida aqui.',
         campos: [
           { key: 'nome', label: 'Apelido', required: true, placeholder: 'Ex: CHIPMAX' },
-          { key: 'apn', label: 'Endereco', required: true, placeholder: 'Ex: trackmax.br', caixa: 'baixa' },
+          { key: 'apn', label: 'Endereço', required: true, placeholder: 'Ex: trackmax.br', caixa: 'baixa' },
         ],
         criar: async (dados) => {
           await api.post('/apns', dados)

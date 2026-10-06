@@ -11,7 +11,7 @@ import api from '../services/api'
 import { STATUS_FILTERS_EXPENSES } from '../utils/statusFilters'
 
 const columns = [
-  { key: 'descricao', label: 'Descricao' },
+  { key: 'descricao', label: 'Descrição' },
   // Categoria, valor e vencimento como chips coloridos, no vocabulario que o
   // financeiro inteiro usa (Cobrancas, Regua, Faturas): roxo e classificacao,
   // verde e dinheiro, azul e data. O status vira borda + badge do cartao.
@@ -26,10 +26,10 @@ const columns = [
 ]
 
 const formFields = [
-  { key: 'descricao', label: 'Descricao', required: true, secao: 'Despesa', secaoIcone: '📝' },
+  { key: 'descricao', label: 'Descrição', required: true, secao: 'Despesa', secaoIcone: '📝' },
   { key: 'categoria', label: 'Categoria', type: 'select', required: true, secao: 'Despesa', options: [
-    { value: 'instalacao', label: 'Instalacao' },
-    { value: 'comissao', label: 'Comissao' },
+    { value: 'instalacao', label: 'Instalação' },
+    { value: 'comissao', label: 'Comissão' },
     { value: 'marketing', label: 'Marketing' },
     { value: 'plataforma', label: 'Plataforma' },
     { value: 'operacional', label: 'Operacional' },
@@ -39,7 +39,7 @@ const formFields = [
   { key: 'valor', label: 'Valor', type: 'number', required: true, secao: 'Valores', secaoIcone: '💳' },
   { key: 'vencimento', label: 'Vencimento', type: 'date', required: true, secao: 'Valores' },
   { key: 'fornecedor', label: 'Fornecedor', secao: 'Complemento', secaoIcone: '📦' },
-  { key: 'observacao', label: 'Observacao', type: 'textarea', secao: 'Complemento' },
+  { key: 'observacao', label: 'Observação', type: 'textarea', secao: 'Complemento' },
 ]
 
 const acoes = [

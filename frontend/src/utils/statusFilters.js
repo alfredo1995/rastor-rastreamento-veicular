@@ -14,13 +14,13 @@ export const STATUS_FILTERS_DEVICES = [
   { key: 'todos',      label: 'Todos',      color: '#007AFF' },
   { key: 'estoque',    label: 'Em Estoque', color: '#5856D6', labelForm: 'Em estoque' },
   { key: 'instalado',  label: 'Instalados', color: '#34C759', labelForm: 'Instalado' },
-  { key: 'manutencao', label: 'Manutencao', color: '#FF9500', labelForm: 'Manutencao' },
+  { key: 'manutencao', label: 'Manutenção', color: '#FF9500', labelForm: 'Manutenção' },
   { key: 'cancelado',  label: 'Cancelados', color: '#FF3B30', labelForm: 'Cancelado' },
 ]
 
 export const STATUS_FILTERS_CHIPS = [
   { key: 'todos',      label: 'Todos',       color: '#007AFF' },
-  { key: 'disponivel', label: 'Disponiveis', color: '#34C759' },
+  { key: 'disponivel', label: 'Disponíveis', color: '#34C759' },
   { key: 'em_uso',     label: 'Em uso',      color: '#5AC8FA' },
   { key: 'cancelado',  label: 'Cancelados',  color: '#FF3B30' },
   { key: 'defeito',    label: 'Defeito',     color: '#FF9500' },
@@ -60,7 +60,7 @@ export const STATUS_FILTERS_OS = [
 
 export const STATUS_FILTERS_MODEL_TYPE = [
   { key: 'todos',   label: 'Todos',   color: '#007AFF' },
-  { key: 'veiculo', label: 'Veiculo', color: '#5AC8FA' },
+  { key: 'veiculo', label: 'Veículo', color: '#5AC8FA' },
   { key: 'pessoal', label: 'Pessoal', color: '#AF52DE' },
   { key: 'carga',   label: 'Carga',   color: '#FF9500' },
 ]

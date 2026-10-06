@@ -127,7 +127,7 @@ export default function Devices() {
           // `gt06`, `watch`). `GT06` a mao ficaria ao lado de `gt06`.
           { key: 'protocolo', label: 'Protocolo', placeholder: 'Ex: suntech', caixa: 'baixa' },
           { key: 'tipo', label: 'Tipo', type: 'select', options: [
-            { value: 'veiculo', label: 'Veiculo' },
+            { value: 'veiculo', label: 'Veículo' },
             { value: 'pessoal', label: 'Pessoal / TAG' },
             { value: 'carga', label: 'Carga' },
           ]},

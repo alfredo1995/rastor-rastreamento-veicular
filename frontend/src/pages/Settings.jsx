@@ -102,7 +102,7 @@ const WIDGET_DEFS = [
       { key: 'instalacoes_mes', label: 'Instalações no Mês' },
     ],
   },
-  { key: 'weekly',    label: 'Resumo da Semana',      desc: 'OS abertas, finalizados, tempo medio nos ultimos 7 dias' },
+  { key: 'weekly',    label: 'Resumo da Semana',      desc: 'OS abertas, finalizados, tempo medio nos últimos 7 dias' },
   { key: 'topPlanos', label: 'Planos + Vendidos',     desc: 'Top 5 planos mais vendidos nos últimos 90 dias (card azul)' },
   {
     key: 'miniRight', label: 'Mini cards (direita)',
@@ -114,8 +114,8 @@ const WIDGET_DEFS = [
       { key: 'tickets_abertos',     label: 'Tickets de Suporte' },
     ],
   },
-  { key: 'recent',  label: 'Faturas Recentes',     desc: 'Tabela com as 5 ultimas faturas (cliente, status, vencimento, valor)' },
-  { key: 'welcome', label: 'Card de Boas-vindas',  desc: 'Saudacao com nome do usuario, descricao do sistema e info do plano' },
+  { key: 'recent',  label: 'Faturas Recentes',     desc: 'Tabela com as 5 últimas faturas (cliente, status, vencimento, valor)' },
+  { key: 'welcome', label: 'Card de Boas-vindas',  desc: 'Saudacao com nome do usuário, descrição do sistema e info do plano' },
 ]
 
 function DashboardWidgetsAdmin() {

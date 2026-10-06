@@ -18,17 +18,17 @@ import { STATUS_FILTERS_ATIVO_INATIVO } from '../utils/statusFilters'
 const columns = [
   { key: 'nome', label: 'Nome' },
   { key: 'cidade', label: 'Cidade', chip: 'gray', chipIcone: '📍' },
-  { key: 'valor_por_instalacao', label: 'Valor/Instalacao', money: true, chip: 'green', chipIcone: '💰' },
+  { key: 'valor_por_instalacao', label: 'Valor/Instalação', money: true, chip: 'green', chipIcone: '💰' },
   { key: 'estado', label: 'UF' },
-  { key: 'responsavel', label: 'Responsavel' },
+  { key: 'responsavel', label: 'Responsável' },
   { key: 'telefone', label: 'Telefone' },
   { key: 'status', label: 'Status' },
 ]
 
 const formFields = [
   { key: 'nome', label: 'Nome do Ponto', required: true, secao: 'Ponto', secaoIcone: '📍' },
-  { key: 'responsavel', label: 'Responsavel', secao: 'Ponto' },
-  { key: 'endereco', label: 'Endereco', secao: 'Endereço', secaoIcone: '🗺️' },
+  { key: 'responsavel', label: 'Responsável', secao: 'Ponto' },
+  { key: 'endereco', label: 'Endereço', secao: 'Endereço', secaoIcone: '🗺️' },
   { key: 'cidade', label: 'Cidade', secao: 'Endereço' },
   { key: 'estado', label: 'UF', secao: 'Endereço' },
   { key: 'telefone', label: 'Telefone', secao: 'Contato e valor', secaoIcone: '📞' },

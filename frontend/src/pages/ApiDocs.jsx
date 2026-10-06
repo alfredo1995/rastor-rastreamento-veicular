@@ -107,8 +107,8 @@ X-Client-Doc: {cpf_ou_cnpj}`,
     desc: 'Lista faturas do cliente com paginacao e filtro por status.',
     params: [
       { name: 'status', type: 'string', desc: 'pendente | pago | atrasado | cancelado' },
-      { name: 'page', type: 'int', desc: 'Pagina (default: 1)' },
-      { name: 'per_page', type: 'int', desc: 'Itens por pagina (default: 20, max: 1000)' },
+      { name: 'page', type: 'int', desc: 'Página (default: 1)' },
+      { name: 'per_page', type: 'int', desc: 'Itens por página (default: 20, max: 1000)' },
     ],
     request: `GET /api/portal/invoices?status=pendente&page=1
 X-Tenant-Token: {token}
@@ -214,8 +214,8 @@ X-Client-Doc: {cpf_ou_cnpj}`,
     title: 'Histórico de Pagamentos',
     desc: 'Retorna histórico completo de pagamentos do cliente com dados da fatura vinculada.',
     params: [
-      { name: 'page', type: 'int', desc: 'Pagina (default: 1)' },
-      { name: 'per_page', type: 'int', desc: 'Itens por pagina (default: 20, max: 1000)' },
+      { name: 'page', type: 'int', desc: 'Página (default: 1)' },
+      { name: 'per_page', type: 'int', desc: 'Itens por página (default: 20, max: 1000)' },
     ],
     request: `GET /api/portal/payments?page=1
 X-Tenant-Token: {token}

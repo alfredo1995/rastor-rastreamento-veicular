@@ -16,7 +16,7 @@ const formFields = [
   { key: 'telefone', label: 'Telefone', mask: 'phone', maxDigits: 11, placeholder: '(00) 00000-0000', secao: 'Contato' },
   { key: 'email', label: 'E-mail', lowercase: true, secao: 'Contato' },
   { key: 'site', label: 'Site', lowercase: true, secao: 'Contato' },
-  { key: 'observacao', label: 'Observacao', type: 'textarea', secao: 'Observação', secaoIcone: '📝' },
+  { key: 'observacao', label: 'Observação', type: 'textarea', secao: 'Observação', secaoIcone: '📝' },
 ]
 
 export default function Fornecedores() {

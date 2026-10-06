@@ -107,7 +107,7 @@ const formFields = [
   },
   { key: 'prioridade', label: 'Prioridade', type: 'select', secao: 'Atendimento', options: [
     { value: 'baixa', label: 'Baixa' },
-    { value: 'media', label: 'Media' },
+    { value: 'media', label: 'Média' },
     { value: 'alta', label: 'Alta' },
     { value: 'urgente', label: 'Urgente' },
   ]},

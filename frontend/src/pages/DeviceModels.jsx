@@ -41,7 +41,7 @@ const formFields = [
   // esconde os aparelhos do outro.
   { key: 'protocolo', label: 'Protocolo', lowercase: true, placeholder: 'Ex: suntech', secao: 'Técnico', secaoIcone: '🔧' },
   { key: 'tipo', label: 'Tipo', type: 'select', secao: 'Técnico', options: [
-    { value: 'veiculo', label: 'Veiculo' },
+    { value: 'veiculo', label: 'Veículo' },
     { value: 'pessoal', label: 'Pessoal / TAG' },
     { value: 'carga', label: 'Carga' },
   ]},

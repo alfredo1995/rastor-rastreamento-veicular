@@ -756,7 +756,7 @@ export default function Tenants() {
                   // `endereco` do catalogo — e por parecer completa ninguem
                   // procurava o que faltava. Achado em 12/09/2026 pelo dono,
                   // cadastrando empresa pela tela.
-                  { key: 'numero', label: 'Numero', upper: true, placeholder: 'S/N' },
+                  { key: 'numero', label: 'Número', upper: true, placeholder: 'S/N' },
                   { key: 'complemento', label: 'Complemento', upper: true, placeholder: 'Sala, andar...' },
                   { key: 'bairro', label: 'Bairro', upper: true },
                   { key: 'cidade', label: 'Cidade', upper: true },
