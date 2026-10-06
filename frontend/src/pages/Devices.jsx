@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import CrudPage from '../components/CrudPage'
+import IconeDoRastreador from '../components/IconeDoRastreador'
 import { STATUS_FILTERS_DEVICES, opcoesDeStatus } from '../utils/statusFilters'
 import api from '../services/api'
 
@@ -34,7 +35,18 @@ const columns = [
   // So o IMEI no titulo. O `identificador` da plataforma saiu do cartao a
   // pedido do dono (30/09): quando coincide com o IMEI e repeticao, e o dado
   // continua visivel e editavel no formulario. Cartao mais limpo no celular.
-  { key: 'imei', label: 'ID / IMEI' },
+  // O desenho do RASTREADOR a esquerda do numero, com a tecnologia nas ondas
+  // (2G uma, 3G duas, 4G tres). Mesmo motivo do ICCID em Chips, e a mesma
+  // pergunta do dono olhando a tela em 06/10/2026: "o que sao esses numeros?".
+  // O titulo do cartao e um numero de 15 digitos sem rotulo nenhum; o icone
+  // responde de relance, e o `title` diz o nome por extenso no hover.
+  {
+    key: 'imei', label: 'ID / IMEI',
+    iconeDoTitulo: (item) => (
+      <IconeDoRastreador aparelho={item} tamanho={18}
+        title="IMEI — o número de série do rastreador, de 15 dígitos, gravado no aparelho" />
+    ),
+  },
   // Chips por tipo de informacao: modelo (azul), fabricante (roxo, quem FEZ),
   // tecnologia (verde) — a mesma linguagem visual de Clientes/Veiculos.
   { key: 'modelo', label: 'Modelo', chip: 'blue', chipIcone: '📟' },
