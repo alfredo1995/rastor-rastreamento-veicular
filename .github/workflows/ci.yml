@@ -253,6 +253,13 @@ jobs:
       # "Proximo" em toda lista. A guarda so acusa o que saberia corrigir
       # sozinha, entao vermelho aqui e sempre texto de verdade.
       - run: npm run conferir:acentos
+      # Acento em NOME DE CAMPO desliga o campo inteiro sem erro nenhum:
+      # `form.tipo_veículo` e `undefined`, a coluna e `tipo_veiculo`, e o zod
+      # do backend descarta a chave desconhecida em silencio — a API responde
+      # 200 e a tela diz "salvo". Em 06/10/2026 o Tipo do veiculo estava assim
+      # nos TRES caminhos (abrir, digitar e consultar placa), e so apareceu por
+      # acaso. A regra exige `_` no nome, para nao acusar prosa.
+      - run: npm run conferir:campos
       # O painel nao tem teste automatizado; o build ao menos pega erro de
       # sintaxe, import quebrado e dependencia ausente antes do deploy.
       - run: npm run build

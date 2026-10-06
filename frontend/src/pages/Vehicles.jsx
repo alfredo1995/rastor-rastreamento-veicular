@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { rotuloDoTipo } from '../utils/tipoDoVeiculo'
+import { rotuloDoTipo, TIPOS_CONHECIDOS } from '../utils/tipoDoVeiculo'
 import IconeDoVeiculo from '../components/IconeDoVeiculo'
 import { corDoVeiculo } from '../utils/corDoVeiculo'
 import api, { carregarTodos } from '../services/api'
@@ -269,7 +269,7 @@ export default function Vehicles() {
         ano_modelo: fields.ano_modelo || prev.ano_modelo || '',
         cor: fields.cor || prev.cor || '',
         chassi: fields.chassi || prev.chassi || '',
-        tipo_veículo: fields.tipo_veículo || prev.tipo_veículo || '',
+        tipo_veiculo: fields.tipo_veiculo || prev.tipo_veiculo || '',
         combustivel: fields.combustivel || prev.combustivel || '',
         municipio: fields.municipio || prev.municipio || '',
         uf: fields.uf || prev.uf || '',
@@ -653,7 +653,10 @@ export default function Vehicles() {
               const marcado = marcados.has(item.id)
               const podeMarcar = consultavel(item) && !consulta
               const identidade = item.placa || item.nome_plataforma || 'Sem placa'
-              const tipo = item.tipo_veiculo || item.tipo_veículo || item.tipo
+              // `tipo_veículo` com acento saiu em 06/10/2026: era um typo que
+              // nunca chegou ao banco (coluna e `tipo_veiculo`), entao este
+              // reserva do meio so disfarcava o defeito na lista.
+              const tipo = item.tipo_veiculo || item.tipo
               const veiculo = [item.marca, item.modelo].filter(Boolean).join(' ')
               // Ano e tipo dividem a linha: separados, cada um ocuparia uma
               // faixa inteira do cartão para caber meia dúzia de caracteres.
@@ -887,9 +890,28 @@ export default function Vehicles() {
                   <label>Modelo</label>
                   <input type="text" placeholder="Ex: S10 LS DD4" value={form.modelo || ''} onChange={e => handleField('modelo', up(e.target.value))} style={{ textTransform: 'uppercase' }} />
                 </div>
+                {/* O CAMPO ESTAVA DESLIGADO POR UM ACENTO.
+                    Era `form.tipo_veículo`, e a coluna do banco e
+                    `tipo_veiculo`. Com isso: abria sempre vazio mesmo no
+                    veiculo que tinha tipo, o que fosse digitado nunca era
+                    gravado (o zod descarta chave desconhecida em silencio, e a
+                    tela diz "salvo"), e "Consultar placa" tambem nao preenchia
+                    — a API devolve `tipo_veiculo`. Medido em 06/10/2026.
+
+                    A lista de sugestoes e o CATALOGO que o desenho entende
+                    (`TIPOS_CONHECIDOS`): digitar "MOTOCICLETA" em vez de
+                    "MOTO" grava, mas o icone cai no carro. Continua texto
+                    livre de proposito — ha cadastro antigo com outras
+                    grafias, e um `select` apagaria o que ja esta la. */}
                 <div className="ios-form-row">
                   <label>Tipo Veículo</label>
-                  <input type="text" placeholder="Ex: CAMINHONETE" value={form.tipo_veículo || ''} onChange={e => handleField('tipo_veículo', up(e.target.value))} style={{ textTransform: 'uppercase' }} />
+                  <input type="text" list="tipos-de-veiculo" placeholder="Ex: CAMINHONETE"
+                    value={form.tipo_veiculo || ''}
+                    onChange={e => handleField('tipo_veiculo', up(e.target.value))}
+                    style={{ textTransform: 'uppercase' }} />
+                  <datalist id="tipos-de-veiculo">
+                    {TIPOS_CONHECIDOS.map((t) => <option key={t} value={t} />)}
+                  </datalist>
                 </div>
                 <div className="ios-form-row">
                   <label>Ano Fab.</label>
