@@ -22,6 +22,7 @@ import api, { carregarTodos } from '../services/api'
 import PageHeader from '../components/PageHeader'
 import OrdemDeServicoCampo, { ImagemDaApi } from '../components/OrdemDeServicoCampo'
 import VisorDeImagem from '../components/VisorDeImagem'
+import { corDaOperadora } from '../utils/corDaOperadora'
 import MapaDoEndereco from '../components/MapaDoEndereco'
 import SeletorComBusca from '../components/SeletorComBusca'
 import { Toast } from '../utils/ui'
@@ -1244,7 +1245,13 @@ function ConjuntoMontado({ ordem, tipos }) {
             <Dado rotulo="Linha · operadora" valor={(m.chip?.linha || m.chip?.operadora)
               ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                   {m.chip?.linha && <span>{m.chip.linha}</span>}
-                  {m.chip?.operadora && <Chip cor="purple">📡 {m.chip.operadora}</Chip>}
+                  {/* A pastilha segue a cor da operadora, como na tela de Chips:
+                      Claro vermelho, TIM azul, Vivo roxo. Roxo para todas
+                      dizia so "isto e uma operadora", que o rotulo ao lado ja
+                      dizia. (`utils/corDaOperadora.js`) */}
+                  {m.chip?.operadora && (
+                    <Chip cor={corDaOperadora(m.chip.operadora)}>📡 {m.chip.operadora}</Chip>
+                  )}
                 </span> : null} />
             {m.device?.local_instalacao && <Dado rotulo="Local de instalação" valor={m.device.local_instalacao} />}
             <Dado rotulo="Montado em" valor={dataBr(m.data_instalacao)} />
@@ -1333,6 +1340,12 @@ const CHIP_CORES_OS = {
   blue: { cor: 'var(--color-blue)', fundo: 'rgba(0,122,255,0.10)' },
   purple: { cor: 'var(--color-purple)', fundo: 'rgba(175,82,222,0.12)' },
   green: { cor: 'var(--color-green)', fundo: 'rgba(52,199,89,0.14)' },
+  // Vermelho, laranja e amarelo entraram em 06/10/2026 com a cor da operadora
+  // (Claro, Arqia, Oi). Faltando a cor, `Chip` cai no azul SEM avisar — e a
+  // pastilha da Claro sairia azul, que e exatamente a cor da TIM.
+  red: { cor: 'var(--color-red)', fundo: 'rgba(255,59,48,0.12)' },
+  orange: { cor: 'var(--color-orange)', fundo: 'rgba(255,149,0,0.14)' },
+  yellow: { cor: '#9a7400', fundo: 'rgba(255,204,0,0.20)' },
   gray: { cor: 'var(--color-text-secondary)', fundo: 'var(--color-surface-tertiary)' },
 }
 function Chip({ cor = 'blue', titulo, children }) {
