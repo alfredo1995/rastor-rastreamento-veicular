@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react'
 import CrudPage from '../components/CrudPage'
 import VincularChips from '../components/VincularChips'
 import IconeDoChip from '../components/IconeDoChip'
+import { corDaOperadora } from '../utils/corDaOperadora'
 import { STATUS_FILTERS_CHIPS } from '../utils/statusFilters'
 import { Toast } from '../utils/ui'
 import api from '../services/api'
@@ -30,7 +31,12 @@ const columns = [
   // Chips por tipo de informacao: operadora (roxo, quem transmite) e pacote de
   // dados (verde, a franquia) — mesma linguagem de Clientes/Veiculos. ICCID e
   // valor seguem em texto, que e onde se conferem digito a digito.
-  { key: 'operadora', label: 'Operadora', chip: 'purple', chipIcone: '📡' },
+  // A pastilha da operadora muda de cor COM a operadora: Claro vermelho, TIM
+  // azul, Vivo roxo, Algar verde, Arqia laranja. Ate 06/10/2026 eram todas
+  // roxas — numa lista de 166 chips a cor nao dizia nada, e descobrir de quem
+  // era a linha exigia ler palavra por palavra. Revendedor (Chip Max,
+  // TrackMax) fica cinza: ele vende o chip, nao transmite nada.
+  { key: 'operadora', label: 'Operadora', chip: (item) => corDaOperadora(item.operadora), chipIcone: '📡' },
   { key: 'fornecedor', label: 'Fornecedor' },
   { key: 'valor', label: 'Valor', money: true },
   { key: 'pacote_dados', label: 'Pacote Dados', chip: 'green', chipIcone: '📦' },

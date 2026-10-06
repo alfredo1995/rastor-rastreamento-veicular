@@ -21,6 +21,7 @@ import { Link } from 'react-router-dom'
 import api, { carregarTodos } from '../services/api'
 import PageHeader from '../components/PageHeader'
 import OrdemDeServicoCampo, { ImagemDaApi } from '../components/OrdemDeServicoCampo'
+import VisorDeImagem from '../components/VisorDeImagem'
 import MapaDoEndereco from '../components/MapaDoEndereco'
 import SeletorComBusca from '../components/SeletorComBusca'
 import { Toast } from '../utils/ui'
@@ -1052,6 +1053,14 @@ function ListaDoChecklist({ titulo, linhas }) {
  * assinatura. Para mexer, a porta e Reabrir, que exige motivo e deixa rastro.
  */
 function RegistroDaOrdem({ ordem }) {
+  /* O QUE ESTA AMPLIADO.
+   *
+   * Pedido do dono em 06/10/2026, olhando a auditoria de uma ordem concluida:
+   * "preciso conseguir visualizar a foto quando clico nela". A miniatura de
+   * 150px e indice, nao prova: o para-choque amassado, a etiqueta do
+   * rastreador e o chicote ligado so se enxergam em tamanho real. A assinatura
+   * entra junto pelo mesmo motivo — e um traco fino num quadro largo. */
+  const [ampliada, setAmpliada] = useState(null)
   const fotos = ordem.photos ?? []
   const checklists = ordem.checklists ?? []
   const itens = ordem.items ?? []
@@ -1072,7 +1081,11 @@ function RegistroDaOrdem({ ordem }) {
             color: 'var(--color-text-secondary)', marginBottom: 6,
           }}>Assinatura{ordem.assinatura_nome ? ` de ${ordem.assinatura_nome}` : ''}</div>
           <ImagemDaApi url={`/service-orders/${ordem.id}/assinatura`}
-            alt={`Assinatura de ${ordem.assinatura_nome || 'quem recebeu'}`} />
+            alt={`Assinatura de ${ordem.assinatura_nome || 'quem recebeu'}`}
+            aoAmpliar={(src) => setAmpliada({
+              src,
+              legenda: `Assinatura de ${ordem.assinatura_nome || 'quem recebeu'}`,
+            })} />
         </div>
       )}
       {!ordem.assinatura && ordem.assinatura_nome && (
@@ -1091,7 +1104,11 @@ function RegistroDaOrdem({ ordem }) {
             {fotos.map((f) => (
               <div key={f.id} style={{ width: 150 }}>
                 <ImagemDaApi url={`/service-orders/${ordem.id}/photos/${f.id}`}
-                  alt={f.descricao || 'Foto da instalação'} altura={110} />
+                  alt={f.descricao || 'Foto da instalação'} altura={110}
+                  aoAmpliar={(src) => setAmpliada({
+                    src,
+                    legenda: [f.momento, f.descricao || dataBr(f.created_at)].filter(Boolean).join(' · '),
+                  })} />
                 <div style={{ fontSize: 11, color: 'var(--color-text-secondary)', marginTop: 4 }}>
                   {f.momento ? `${f.momento} · ` : ''}{f.descricao || dataBr(f.created_at)}
                 </div>
@@ -1125,6 +1142,11 @@ function RegistroDaOrdem({ ordem }) {
           <ListaDoChecklist titulo="Check-list antes" linhas={antes} />
           <ListaDoChecklist titulo="Check-list depois" linhas={depois} />
         </div>
+      )}
+
+      {ampliada && (
+        <VisorDeImagem src={ampliada.src} legenda={ampliada.legenda}
+          aoFechar={() => setAmpliada(null)} />
       )}
     </section>
   )

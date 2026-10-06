@@ -105,14 +105,22 @@ agendaRouter.get('/agenda/me', async (req, res, next) => {
     const items = await prisma.$queryRaw<Array<{
       id: bigint; numero_os: string | null; tipo_servico: string | null;
       client_nome: string | null; client_telefone: string | null;
-      vehicle_placa: string | null; endereco: string | null;
+      vehicle_placa: string | null; vehicle_tipo_veiculo: string | null;
+      vehicle_cor: string | null; endereco: string | null;
       data_agendada: Date | null; hora_agendada: string | null;
       status: string; valor: unknown; observacoes: string | null;
       descricao_problema: string | null;
     }>>`
       SELECT so.id, so.numero_os, so.tipo_servico,
              c.nome AS client_nome, c.telefone AS client_telefone,
-             v.placa AS vehicle_placa, so.endereco,
+             -- O TIPO e a COR do veiculo viajam junto com a placa porque o
+             -- cartao da agenda desenha o veiculo (a forma diz o tipo, a cor
+             -- diz a cor cadastrada), como o resto do painel ja fazia. Sem
+             -- estas duas colunas o desenho cai no reserva e pinta carro
+             -- cinza para tudo -- sem erro nenhum na tela, que e o jeito
+             -- mais facil de um dado faltando passar despercebido.
+             v.placa AS vehicle_placa, v.tipo_veiculo AS vehicle_tipo_veiculo,
+             v.cor AS vehicle_cor, so.endereco,
              so.data_agendada, so.hora_agendada,
              so.status, so.valor, so.observacoes, so.descricao_problema
       FROM service_orders so
@@ -219,14 +227,22 @@ agendaRouter.get('/agenda', async (req, res, next) => {
       id: bigint; numero_os: string | null; tipo_servico: string | null;
       installer_id: bigint | null; installer_nome: string | null;
       client_id: bigint | null; client_nome: string | null; client_telefone: string | null;
-      vehicle_placa: string | null; endereco: string | null;
+      vehicle_placa: string | null; vehicle_tipo_veiculo: string | null;
+      vehicle_cor: string | null; endereco: string | null;
       data_agendada: Date | null; hora_agendada: string | null;
       status: string; valor: unknown; observacoes: string | null;
     }>>(sql`
       SELECT so.id, so.numero_os, so.tipo_servico,
              so.installer_id, i.nome AS installer_nome,
              so.client_id, c.nome AS client_nome, c.telefone AS client_telefone,
-             v.placa AS vehicle_placa, so.endereco,
+             -- O TIPO e a COR do veiculo viajam junto com a placa porque o
+             -- cartao da agenda desenha o veiculo (a forma diz o tipo, a cor
+             -- diz a cor cadastrada), como o resto do painel ja fazia. Sem
+             -- estas duas colunas o desenho cai no reserva e pinta carro
+             -- cinza para tudo -- sem erro nenhum na tela, que e o jeito
+             -- mais facil de um dado faltando passar despercebido.
+             v.placa AS vehicle_placa, v.tipo_veiculo AS vehicle_tipo_veiculo,
+             v.cor AS vehicle_cor, so.endereco,
              so.data_agendada, so.hora_agendada,
              so.status, so.valor, so.observacoes
       FROM service_orders so

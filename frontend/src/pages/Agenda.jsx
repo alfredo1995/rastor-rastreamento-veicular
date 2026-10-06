@@ -12,6 +12,8 @@ import api from '../services/api'
 import { useAuth } from '../contexts/AuthContext'
 import PageHeader from '../components/PageHeader'
 import { dataBr, paraCampoDeData } from '../utils/formatting'
+import IconeDoVeiculo from '../components/IconeDoVeiculo'
+import { rotuloDoTipo } from '../utils/tipoDoVeiculo'
 
 const STATUS_COLOR = {
   aberta:           '#5AC8FA',
@@ -94,7 +96,16 @@ function OsCard({ os, onAction, onVerObs, rota }) {
           </span>
         )}
         {os.vehicle_placa && (
-          <span className="ios-badge ios-badge-gray">🚗 {os.vehicle_placa}</span>
+          /* O VEICULO DESENHADO, e nao o emoji de carro: a forma diz o tipo
+             (moto, van, caminhao) e o preenchimento diz a cor cadastrada — o
+             mesmo desenho de Veiculos, Clientes e do detalhe da OS. O emoji
+             dizia "carro" para todo mundo, inclusive para a moto. Pedido do
+             dono em 06/10/2026, apontando a pastilha da placa neste cartao. */
+          <span className="ios-badge ios-badge-gray" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+            <IconeDoVeiculo veiculo={os} tamanho={15}
+              title={[rotuloDoTipo(os), os.vehicle_cor].filter(Boolean).join(' ') || 'Veículo'} />
+            {os.vehicle_placa}
+          </span>
         )}
       </div>
 

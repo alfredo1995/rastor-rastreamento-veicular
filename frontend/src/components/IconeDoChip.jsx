@@ -1,22 +1,31 @@
 /**
- * O CHIP, e se ele é MULTIOPERADORA.
+ * O CHIP: a COR é a operadora, as ondas dizem se ele é MULTIOPERADORA.
  *
- * ─── Por que multioperadora, e não a operadora ────────────────────────
+ * ─── A cor da operadora (06/10/2026) ──────────────────────────────────
  *
- * A operadora já está escrita ao lado do ícone, e são 16 grafias diferentes
- * para seis operadoras no cadastro de produção ("CHIP MAX", "CHIPMAX BRASIL",
- * "CHIP MAX 4G", "ALGAR/CHIP MAX"...). Desenhar por nome exigiria uma tabela
- * de cores por operadora que não existe, e ela nasceria errada no primeiro
- * cadastro com a grafia número 17.
+ * Pedido do dono: "ícone dos chips com sua respectiva cor — Claro vermelho,
+ * TIM azul". Em 05/10 este ícone tinha deixado a operadora de fora de
+ * propósito, com o argumento de que o cadastro tem quinze grafias para seis
+ * operadoras e uma tabela por nome "nasceria errada na grafia número 17". O
+ * argumento valia contra casar por nome EXATO; `utils/corDaOperadora.js` casa
+ * por TRECHO sobre o nome normalizado, então "CHIPMAX BRASIL", "CHIP MAX 4G" e
+ * "ALGAR/CHIP MAX" caem no lugar certo sem lista de exceções.
  *
- * `multioperadora` é outra coisa: é um SIM que troca de rede sozinho quando a
- * principal cai. São poucos — 3 em 566, medidos em 05/10/2026 — e é
- * justamente por serem poucos que vale marcá-los: quando um veículo fica mudo
- * numa região, saber que aquele chip tinha rede reserva muda a conclusão.
+ * Revendedor (Chip Max, TrackMax) continua em `currentColor`, cinza do texto:
+ * é quem VENDE o chip, não quem transmite — são 246 dos 591, e pintá-los com
+ * uma cor de marca inventaria um dado que o cadastro não tem.
+ *
+ * ─── As ondas ─────────────────────────────────────────────────────────
+ *
+ * `multioperadora` é um SIM que troca de rede sozinho quando a principal cai.
+ * São poucos — 3 em 566, medidos em 05/10/2026 — e é justamente por serem
+ * poucos que vale marcá-los: quando um veículo fica mudo numa região, saber
+ * que aquele chip tinha rede reserva muda a conclusão.
  *
  * O ponto de partida é um SIM reconhecível: retângulo com o canto cortado e a
  * grade de contatos. Quem já trocou um chip reconhece a forma antes de ler.
  */
+import { hexDaOperadora } from '../utils/corDaOperadora'
 
 /**
  * O chip troca de rede sozinho? Aceita 1, '1', true e o nome do campo cru.
@@ -34,10 +43,19 @@ function ehMultioperadora(chip) {
 
 export default function IconeDoChip({ chip, tamanho = 20, title, ...resto }) {
   const multi = ehMultioperadora(chip)
+  // A operadora pode vir no objeto (`operadora`) ou com o apelido de quem
+  // juntou as tabelas (`chip_operadora`, nas telas de rastreador e de OS).
+  const cor = hexDaOperadora(
+    typeof chip === 'object' && chip !== null
+      ? (chip.operadora ?? chip.chip_operadora)
+      : chip
+  )
   return (
     <svg
       width={tamanho} height={tamanho} viewBox="0 0 24 24"
-      fill="currentColor"
+      // Sem operadora reconhecida, `currentColor`: o ícone herda a cor do
+      // texto e some no fundo certo nos dois temas, como os outros do painel.
+      fill={cor || 'currentColor'}
       role={title ? 'img' : 'presentation'}
       aria-hidden={title ? undefined : 'true'}
       {...resto}

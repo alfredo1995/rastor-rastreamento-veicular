@@ -15,6 +15,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import api from '../services/api'
+import VisorDeImagem from './VisorDeImagem'
 
 /** 0 não funciona · 1 funciona · 2 não se aplica. Espelha checklist.catalogo.ts. */
 const ESTADOS = [
@@ -659,6 +660,9 @@ function TesteDeTransmissao({ id, aoMudar }) {
 function Fotos({ id, aoMudar, avisar }) {
   const [fotos, setFotos] = useState([])
   const [enviando, setEnviando] = useState(false)
+  /* A foto ampliada: o object URL que a miniatura JA carregou, e nao uma
+     segunda requisicao — a imagem ja esta na memoria do navegador. */
+  const [ampliada, setAmpliada] = useState(null)
   /**
    * O momento que as PRÓXIMAS fotos recebem. Vazio = sem classificar, e é o
    * padrão de propósito: o técnico também fotografa a nota fiscal e o chassi,
@@ -761,9 +765,18 @@ function Fotos({ id, aoMudar, avisar }) {
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
         {fotos.map((f) => (
           <Miniatura key={f.id} url={`/service-orders/${id}/photos/${f.id}`}
-            descricao={f.descricao} momento={f.momento} onRemover={() => remover(f)} />
+            descricao={f.descricao} momento={f.momento} onRemover={() => remover(f)}
+            aoAmpliar={(src) => setAmpliada({
+              src,
+              legenda: [f.momento, f.descricao].filter(Boolean).join(' · '),
+            })} />
         ))}
       </div>
+
+      {ampliada && (
+        <VisorDeImagem src={ampliada.src} legenda={ampliada.legenda}
+          aoFechar={() => setAmpliada(null)} />
+      )}
     </Bloco>
   )
 }
@@ -781,7 +794,7 @@ function Fotos({ id, aoMudar, avisar }) {
  * imagem vem por `fetch` e vira object URL, revogada no desmonte. E a mesma
  * mecanica da `Miniatura`, extraida para servir tambem a assinatura.
  */
-export function ImagemDaApi({ url, alt, altura = 160, children }) {
+export function ImagemDaApi({ url, alt, altura = 160, children, aoAmpliar }) {
   const [src, setSrc] = useState(null)
   const [erro, setErro] = useState(false)
 
@@ -821,17 +834,30 @@ export function ImagemDaApi({ url, alt, altura = 160, children }) {
   }
   return (
     <div style={{ position: 'relative' }}>
+      {/* Com `aoAmpliar`, a imagem vira BOTAO: clicar abre o visor em tela
+          cheia. O `role`/`tabIndex`/`onKeyDown` entram junto porque uma imagem
+          que responde a clique e nao responde a Enter e um controle que so
+          existe para quem usa mouse. Sem `aoAmpliar` nada muda — e o caso da
+          assinatura dentro do painel de campo, que nao precisa ampliar. */}
       <img src={src} alt={alt}
+        onClick={aoAmpliar ? () => aoAmpliar(src) : undefined}
+        onKeyDown={aoAmpliar ? (e) => {
+          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); aoAmpliar(src) }
+        } : undefined}
+        role={aoAmpliar ? 'button' : undefined}
+        tabIndex={aoAmpliar ? 0 : undefined}
+        title={aoAmpliar ? 'Clique para ver em tamanho real' : undefined}
         style={{
           width: '100%', height: altura, objectFit: 'contain', display: 'block',
           borderRadius: 10, border: '1px solid var(--color-separator)', background: '#FFFFFF',
+          cursor: aoAmpliar ? 'zoom-in' : undefined,
         }} />
       {children}
     </div>
   )
 }
 
-function Miniatura({ url, descricao, momento, onRemover }) {
+function Miniatura({ url, descricao, momento, onRemover, aoAmpliar }) {
   const [src, setSrc] = useState(null)
   const [erro, setErro] = useState(false)
 
@@ -858,9 +884,17 @@ function Miniatura({ url, descricao, momento, onRemover }) {
         background: 'var(--color-surface-secondary)', display: 'flex',
         alignItems: 'center', justifyContent: 'center',
       }}>
+        {/* A miniatura e cortada (`objectFit: cover`) para a grade ficar
+            alinhada — ou seja, ela NAO mostra a foto inteira. Clicar abre o
+            original, que e o que prova o estado do veiculo. */}
         {src
           ? <img src={src} alt={descricao || 'Foto da instalação'}
-              style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+              onClick={() => aoAmpliar?.(src)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); aoAmpliar?.(src) }
+              }}
+              role="button" tabIndex={0} title="Clique para ver em tamanho real"
+              style={{ width: '100%', height: '100%', objectFit: 'cover', cursor: 'zoom-in' }} />
           : <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
               {erro ? 'indisponível' : '...'}
             </span>}
