@@ -260,6 +260,12 @@ jobs:
       # nos TRES caminhos (abrir, digitar e consultar placa), e so apareceu por
       # acaso. A regra exige `_` no nome, para nao acusar prosa.
       - run: npm run conferir:campos
+      # Data vinda da API num `<input type="date">` abre o campo VAZIO: o HTML
+      # so aceita YYYY-MM-DD, recebe o ISO completo e descarta em silencio.
+      # Quem edita conclui que o sistema perdeu a data — e onde ela e
+      # obrigatoria (fatura, despesa) o `required` trava a edicao inteira.
+      # Relatado em 06/10/2026 na Data de Compra do rastreador.
+      - run: npm run conferir:datas
       # O painel nao tem teste automatizado; o build ao menos pega erro de
       # sintaxe, import quebrado e dependencia ausente antes do deploy.
       - run: npm run build

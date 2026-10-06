@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import api from '../services/api'
-import { copyToClipboard, MOTIVO_OPTIONS, caixaDoPainel, dataBr } from '../utils/formatting'
+import { copyToClipboard, MOTIVO_OPTIONS, caixaDoPainel, dataBr, paraCampoDeData } from '../utils/formatting'
 import { getStatusBadge, Toast } from '../utils/ui'
 import PageSizeSelect, { lerPorPaginaSalvo, salvarPorPagina } from '../components/PageSizeSelect'
 import PageHeader from '../components/PageHeader'
@@ -336,7 +336,7 @@ export default function VehicleAssembly() {
               Ativar desde
               <input
                 type="date"
-                value={ativarEm}
+                value={paraCampoDeData(ativarEm)}
                 max={new Date().toISOString().split('T')[0]}
                 onChange={e => setAtivarEm(e.target.value)}
                 style={{ padding: '4px 8px' }}
@@ -605,7 +605,7 @@ export default function VehicleAssembly() {
                       <label>Data Instalação *</label>
                       <input
                         type="date"
-                        value={form.data_instalacao}
+                        value={paraCampoDeData(form.data_instalacao)}
                         onChange={e => setForm(f => ({ ...f, data_instalacao: e.target.value }))}
                         required
                       />

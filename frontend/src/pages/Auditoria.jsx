@@ -18,6 +18,7 @@ import PageHeader from '../components/PageHeader'
 import PageSizeSelect, { lerPorPaginaSalvo, salvarPorPagina } from '../components/PageSizeSelect'
 import { baixarCsv } from '../utils/planilha'
 import { nomeDaAcao, nomeDoModulo, nomeDoPerfil } from '../utils/termosDaAuditoria'
+import { paraCampoDeData } from '../utils/formatting'
 
 /** Data e hora juntas: numa trilha, o minuto é metade da resposta. */
 function quando(iso) {
@@ -387,8 +388,8 @@ export default function Auditoria() {
           ))}
         </select>
 
-        <input type="date" className="ios-input" style={{ flex: '1 1 150px', minWidth: 140 }} value={filtros.de} onChange={(e) => mudar('de', e.target.value)} title="De" />
-        <input type="date" className="ios-input" style={{ flex: '1 1 150px', minWidth: 140 }} value={filtros.ate} onChange={(e) => mudar('ate', e.target.value)} title="Até" />
+        <input type="date" className="ios-input" style={{ flex: '1 1 150px', minWidth: 140 }} value={paraCampoDeData(filtros.de)} onChange={(e) => mudar('de', e.target.value)} title="De" />
+        <input type="date" className="ios-input" style={{ flex: '1 1 150px', minWidth: 140 }} value={paraCampoDeData(filtros.ate)} onChange={(e) => mudar('ate', e.target.value)} title="Até" />
 
         {/* Só aparece quando há o que limpar: botão permanentemente inerte
             ensina que botão nesta tela não faz nada. */}

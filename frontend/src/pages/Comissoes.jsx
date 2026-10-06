@@ -15,7 +15,7 @@ import api from '../services/api'
 import { useAuth } from '../contexts/AuthContext'
 import PageHeader from '../components/PageHeader'
 import { Toast } from '../utils/ui'
-import { dataBr } from '../utils/formatting'
+import { dataBr, paraCampoDeData } from '../utils/formatting'
 
 const dinheiro = (v) =>
   `R$ ${Number(v ?? 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
@@ -292,7 +292,7 @@ function RankingDeComissoes() {
         color="pink"
         subtitle="Ranking do mês e o que cada vendedor tem a receber."
         right={
-          <input className="ios-input" type="month" value={mes}
+          <input className="ios-input" type="month" value={paraCampoDeData(mes, 'month')}
             onChange={(e) => setMes(e.target.value)} style={{ maxWidth: 170 }} />
         }
       />

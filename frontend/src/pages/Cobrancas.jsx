@@ -15,7 +15,7 @@
 import { useEffect, useState } from 'react'
 import api from '../services/api'
 import { Toast } from '../utils/ui'
-import { dataBr, fonteDoQrCode } from '../utils/formatting'
+import { dataBr, fonteDoQrCode, paraCampoDeData } from '../utils/formatting'
 import { useAuth } from '../contexts/AuthContext'
 import GatewayDeCobranca from '../components/GatewayDeCobranca'
 import PageHeader from '../components/PageHeader'
@@ -658,7 +658,7 @@ function FormularioDeBaixa({ estado, setEstado, onSalvar }) {
           <div className="cadastro-campo">
             <label>Data do pagamento</label>
             <input type="date" required
-              value={estado.data_pagamento}
+              value={paraCampoDeData(estado.data_pagamento)}
               onChange={(e) => setEstado({ ...estado, data_pagamento: e.target.value })} />
             <div className="cadastro-ajuda">Quando o dinheiro entrou, não hoje.</div>
           </div>
@@ -737,7 +737,7 @@ function FormularioDeCarne({ estado, setEstado, onSalvar }) {
         <Secao icone="📅" titulo="Quando e como" colunas={2}>
           <div className="cadastro-campo">
             <label>1º vencimento</label>
-            <input type="date" required value={estado.primeiro_vencimento}
+            <input type="date" required value={paraCampoDeData(estado.primeiro_vencimento)}
               onChange={(e) => setEstado({ ...estado, primeiro_vencimento: e.target.value })} />
           </div>
           <div className="cadastro-campo">

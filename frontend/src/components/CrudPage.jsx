@@ -21,6 +21,7 @@ import {
   dataBr,
   dataDoInstanteBr,
   caixaDoPainel,
+  paraCampoDeData,
 } from '../utils/formatting'
 import { getStatusBadge, Toast } from '../utils/ui'
 import { erroAoSalvar, rotulosDe } from '../utils/erroDeValidacao'
@@ -1410,7 +1411,17 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
                         <input
                           type={field.type || 'text'}
                           placeholder={field.placeholder || field.label}
-                          value={formData[field.key] || ''}
+                          /* DATA VINDA DA API NAO ENTRA CRUA NUM `type="date"`.
+                             Ela chega como ISO (`2026-10-26T00:00:00.000Z`) e o
+                             navegador, em vez de reclamar, DESCARTA o valor e
+                             desenha o campo vazio — a pessoa ve "dd/mm/aaaa" e
+                             conclui que a data nao foi salva, com a data no
+                             banco. Nas telas em que ela e obrigatoria (fatura,
+                             despesa) e pior: o `required` do HTML reprova o
+                             campo vazio e a edicao inteira trava.
+                             Medido em 06/10/2026 na Data de Compra do
+                             rastreador. Ver `paraCampoDeData`. */
+                          value={paraCampoDeData(formData[field.key], field.type) || ''}
                           onChange={e => {
                             // `soDigitos` descarta a tecla nao numerica em vez
                             // de deixar digitar e reclamar depois. `maxLength`

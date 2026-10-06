@@ -27,7 +27,7 @@ import { useEffect, useState } from 'react'
 import api from '../services/api'
 import PageHeader from '../components/PageHeader'
 import { Toast } from '../utils/ui'
-import { dataBr } from '../utils/formatting'
+import { dataBr, paraCampoDeData } from '../utils/formatting'
 import IconeDoVeiculo from '../components/IconeDoVeiculo'
 
 const CHIP_R = {
@@ -358,7 +358,7 @@ export default function Reajustes() {
                 type="month"
                 className="ios-input"
                 required
-                value={novoMes.competencia}
+                value={paraCampoDeData(novoMes.competencia, 'month')}
                 onChange={(e) => setNovoMes({ ...novoMes, competencia: e.target.value })}
                 style={{ maxWidth: 180 }}
               />

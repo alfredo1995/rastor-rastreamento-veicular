@@ -10,6 +10,7 @@
 import { useState } from 'react'
 import api from '../services/api'
 import PageHeader from '../components/PageHeader'
+import { paraCampoDeData } from '../utils/formatting'
 
 const REPORT_TYPES = [
   { key: 'financial',     label: 'Financeiro Mensal', emoji: '💰', color: '#34C759', desc: 'Receita, despesas, lucro, inadimplência, comissões' },
@@ -426,7 +427,7 @@ export default function Reports() {
         subtitle="O mês fechado em quatro olhares: dinheiro, equipe, campo e carteira."
         right={
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-            <input type="month" value={periodo} className="ios-input"
+            <input type="month" value={paraCampoDeData(periodo, 'month')} className="ios-input"
               onChange={e => { setPeriodo(e.target.value); if (selected) setTimeout(() => loadReport(selected), 0) }}
               style={{ maxWidth: 200 }} />
             {selected && <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={refresh}>Atualizar</button>}

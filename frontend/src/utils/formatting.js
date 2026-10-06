@@ -36,6 +36,37 @@ export function dataDoInstanteBr(v, vazio = '—') {
   return v ? new Date(v).toLocaleDateString('pt-BR') : vazio
 }
 
+/**
+ * O valor de um `<input type="date">` — e por que ele precisa de uma funcao.
+ *
+ * O input de data do HTML so aceita `YYYY-MM-DD`. A API devolve a coluna como
+ * ISO completo (`2026-10-26T00:00:00.000Z`), e o navegador, recebendo isso,
+ * NAO reclama: ele descarta o valor e desenha o campo VAZIO, com o
+ * `dd/mm/aaaa` cinza. Para quem usa, a data "nao foi salva" — e ela esta no
+ * banco, intacta.
+ *
+ * Medido em 06/10/2026, a partir do relato do dono sobre a Data de Compra do
+ * rastreador: o valor estava gravado (`2026-10-06T00:00:00.000Z`) e o
+ * formulario abria em branco. Pior nas telas com data OBRIGATORIA — fatura e
+ * despesa: o campo vazio reprova no `required` do HTML, e a edicao inteira
+ * fica travada ate alguem redigitar o vencimento.
+ *
+ * `time`, `month` e `datetime-local` tem a mesma regra, com recortes
+ * diferentes; por isso o tipo entra como parametro e o padrao e `date`.
+ *
+ * O recorte e do ISO EM UTC de proposito: estas colunas guardam dia civil a
+ * meia-noite UTC (ver `core/dates.ts` no backend). Converter para o fuso local
+ * antes de cortar jogaria o dia para tras no Brasil.
+ */
+export function paraCampoDeData(valor, tipo = 'date') {
+  if (valor == null || valor === '') return ''
+  const s = String(valor)
+  if (tipo === 'month') return s.slice(0, 7)
+  if (tipo === 'time') return s.slice(0, 5)
+  if (tipo === 'datetime-local') return s.slice(0, 16)
+  return s.slice(0, 10)
+}
+
 export function removeAccents(str) {
   if (str == null) return ''
   return String(str).normalize('NFD').replace(/[\u0300-\u036f]/g, '')

@@ -18,7 +18,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import api from '../services/api'
 import { Toast } from '../utils/ui'
-import { removeAccents, formatCpfCnpj, formatPhone } from '../utils/formatting'
+import { removeAccents, formatCpfCnpj, formatPhone, paraCampoDeData } from '../utils/formatting'
 import { buscarEnderecoPorCep, mascaraDeCep } from '../utils/cep'
 
 /**
@@ -604,9 +604,9 @@ function Campo({ campo, valor, definido, usandoPadrao, alterado, onChange, onBlu
           {...comum}
         />
       ) : campo.tipo === 'data' ? (
-        <input type="date" value={valor ?? ''} onChange={(e) => onChange(e.target.value)} {...comum} />
+        <input type="date" value={paraCampoDeData(valor ?? '')} onChange={(e) => onChange(e.target.value)} {...comum} />
       ) : campo.tipo === 'hora' ? (
-        <input type="time" value={valor ?? ''} onChange={(e) => onChange(e.target.value)} {...comum} />
+        <input type="time" value={paraCampoDeData(valor ?? '', 'time')} onChange={(e) => onChange(e.target.value)} {...comum} />
       ) : (
         <input
           type={campo.tipo === 'email' ? 'email' : 'text'}

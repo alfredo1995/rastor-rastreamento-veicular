@@ -44,7 +44,7 @@
 import { useState, useEffect } from 'react'
 import api from '../services/api'
 import PageHeader from '../components/PageHeader'
-import { dataBr } from '../utils/formatting'
+import { dataBr, paraCampoDeData } from '../utils/formatting'
 
 /** Receitas e despesas viram uma lista so, em ordem de data. */
 function movimentos(data) {
@@ -100,7 +100,7 @@ export default function Cashflow() {
         icon="💵"
         color="green"
         right={
-          <input type="month" value={periodo} onChange={e => setPeriodo(e.target.value)}
+          <input type="month" value={paraCampoDeData(periodo, 'month')} onChange={e => setPeriodo(e.target.value)}
             className="ios-input" style={{ width: 180 }} />
         }
       />

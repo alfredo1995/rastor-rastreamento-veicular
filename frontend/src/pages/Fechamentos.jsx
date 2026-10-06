@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import api from '../services/api'
 import PageHeader from '../components/PageHeader'
+import { paraCampoDeData } from '../utils/formatting'
 
 const fmtBRL = (v) => Number(v ?? 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const fmtNum = (v) => Number(v ?? 0).toLocaleString('pt-BR')
@@ -301,7 +302,7 @@ export default function Fechamentos({ tipo, title, pageColor }) {
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
             <input
               type="month"
-              value={periodo}
+              value={paraCampoDeData(periodo, 'month')}
               onChange={(e) => setPeriodo(e.target.value)}
               className="ios-input"
               style={{ minWidth: 140, padding: '8px 12px', borderRadius: 10, border: '1px solid var(--color-separator)', fontSize: 14 }}
@@ -469,7 +470,7 @@ export default function Fechamentos({ tipo, title, pageColor }) {
                 </div>
                 <div className="ios-form-row">
                   <label>Data do pagamento</label>
-                  <input type="date" value={editForm.data_pagamento} onChange={(e) => setEditForm({ ...editForm, data_pagamento: e.target.value })} />
+                  <input type="date" value={paraCampoDeData(editForm.data_pagamento)} onChange={(e) => setEditForm({ ...editForm, data_pagamento: e.target.value })} />
                 </div>
               </Secao>
 

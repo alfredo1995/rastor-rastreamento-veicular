@@ -23,7 +23,7 @@ import PageHeader from '../components/PageHeader'
 import OrdemDeServicoCampo from '../components/OrdemDeServicoCampo'
 import SeletorComBusca from '../components/SeletorComBusca'
 import { Toast } from '../utils/ui'
-import { caixaDoPainel } from '../utils/formatting'
+import { caixaDoPainel, paraCampoDeData } from '../utils/formatting'
 import { useAuth } from '../contexts/AuthContext'
 import { dataBr } from '../utils/formatting'
 import { rotuloDoTipo } from '../utils/tipoDoVeiculo'
@@ -721,14 +721,14 @@ export default function ServiceOrders() {
                   vez de ficarem com 60px cada um. */}
               <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
                 <Campo rotulo="Data agendada" style={{ flex: '1 1 140px' }}>
-                  <input className="ios-input" type="date" value={form.data_agendada}
+                  <input className="ios-input" type="date" value={paraCampoDeData(form.data_agendada)}
                     onChange={(e) => setForm({ ...form, data_agendada: e.target.value })} />
                 </Campo>
                 {/* Sem este campo, o horario combinado com o cliente nao tinha
                     onde ser escrito: a hora da visita so existia na coluna que
                     `/agenda/reorder` preenchia com 08:00, 09:00, 10:00... */}
                 <Campo rotulo="Hora agendada" style={{ flex: '1 1 110px' }}>
-                  <input className="ios-input" type="time" value={form.hora_agendada}
+                  <input className="ios-input" type="time" value={paraCampoDeData(form.hora_agendada, 'time')}
                     onChange={(e) => setForm({ ...form, hora_agendada: e.target.value })} />
                 </Campo>
                 <Campo rotulo="Valor (R$)" style={{ flex: '1 1 110px' }}>
@@ -920,7 +920,7 @@ function Detalhe({ dados, tipos, onFechar, onConcluir, onReabrir, podeReabrir, e
             id="os-ativado-em"
             className="ios-input"
             type="date"
-            value={ativadoEm}
+            value={paraCampoDeData(ativadoEm)}
             max={new Date().toISOString().slice(0, 10)}
             onChange={(e) => setAtivadoEm(e.target.value)}
             style={{ maxWidth: 220 }}

@@ -16,7 +16,8 @@
     "vistoria:ui": "node scripts/vistoria-padrao-ui.mjs",
     "conferir:ui": "node scripts/vistoria-padrao-ui.mjs --autoteste && node scripts/vistoria-padrao-ui.mjs --so-falhas --exigir-tudo",
     "conferir:acentos": "node scripts/conferir-acentos.mjs --autoteste && node scripts/conferir-acentos.mjs",
-    "conferir:campos": "node scripts/conferir-campos-com-acento.mjs --autoteste && node scripts/conferir-campos-com-acento.mjs"
+    "conferir:campos": "node scripts/conferir-campos-com-acento.mjs --autoteste && node scripts/conferir-campos-com-acento.mjs",
+    "conferir:datas": "node scripts/conferir-datas-em-formulario.mjs --autoteste && node scripts/conferir-datas-em-formulario.mjs"
   },
   "dependencies": {
     "axios": "^1.20.0",

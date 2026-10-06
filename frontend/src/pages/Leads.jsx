@@ -13,7 +13,7 @@ import api from '../services/api'
 import { useAuth } from '../contexts/AuthContext'
 import PageHeader from '../components/PageHeader'
 import TableScroller from '../components/TableScroller'
-import { caixaDoPainel } from '../utils/formatting'
+import { caixaDoPainel, paraCampoDeData } from '../utils/formatting'
 import T from '../components/Term'
 import IconeDoVeiculo from '../components/IconeDoVeiculo'
 
@@ -665,7 +665,7 @@ export default function Leads() {
 
               <div className="ios-list-header" style={{ marginTop: 12, paddingLeft: 4 }}>📝 Acompanhamento</div>
               <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
-                <div className="ios-form-row"><label>Próxima Ação</label><input type="datetime-local" value={form.proxima_acao || ''} onChange={(e) => setForm({ ...form, proxima_acao: e.target.value })} /></div>
+                <div className="ios-form-row"><label>Próxima Ação</label><input type="datetime-local" value={paraCampoDeData(form.proxima_acao || '', 'datetime-local')} onChange={(e) => setForm({ ...form, proxima_acao: e.target.value })} /></div>
                 <div className="ios-form-row"><label>Observação</label><textarea rows={3} value={form.observacao || ''} onChange={(e) => mudar('observacao', e.target.value)} /></div>
               </div>
 

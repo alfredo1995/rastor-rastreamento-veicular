@@ -11,7 +11,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react'
 import api from '../services/api'
 import { useAuth } from '../contexts/AuthContext'
 import PageHeader from '../components/PageHeader'
-import { dataBr } from '../utils/formatting'
+import { dataBr, paraCampoDeData } from '../utils/formatting'
 
 const STATUS_COLOR = {
   aberta:           '#5AC8FA',
@@ -316,7 +316,7 @@ export default function Agenda() {
         color="orange"
         right={
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-            <input type="date" className="ios-input" value={date} onChange={(e) => setDate(e.target.value)}
+            <input type="date" className="ios-input" value={paraCampoDeData(date)} onChange={(e) => setDate(e.target.value)}
               style={{ minWidth: 160, maxWidth: 190 }} />
             {view === 'day' && !ehTecnico && (
               <select className="ios-input" value={installerId} onChange={(e) => setInstallerId(e.target.value)}
@@ -459,8 +459,8 @@ export default function Agenda() {
               </div>
               <div className="ios-list-header" style={{ paddingLeft: 4 }}>📅 Quando</div>
               <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
-                <div className="ios-form-row"><label>Data</label><input type="date" value={editForm.data_agendada || ''} onChange={(e) => setEditForm({ ...editForm, data_agendada: e.target.value })} /></div>
-                <div className="ios-form-row"><label>Hora</label><input type="time" value={editForm.hora_agendada || ''} onChange={(e) => setEditForm({ ...editForm, hora_agendada: e.target.value })} /></div>
+                <div className="ios-form-row"><label>Data</label><input type="date" value={paraCampoDeData(editForm.data_agendada || '')} onChange={(e) => setEditForm({ ...editForm, data_agendada: e.target.value })} /></div>
+                <div className="ios-form-row"><label>Hora</label><input type="time" value={paraCampoDeData(editForm.hora_agendada || '', 'time')} onChange={(e) => setEditForm({ ...editForm, hora_agendada: e.target.value })} /></div>
               </div>
 
               <div className="ios-list-header" style={{ marginTop: 12, paddingLeft: 4 }}>🔧 Atendimento</div>
