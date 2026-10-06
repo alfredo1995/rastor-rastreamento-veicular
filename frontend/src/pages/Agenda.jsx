@@ -494,7 +494,7 @@ export default function Agenda() {
           * comportamento antigo e pior que nenhum: ensina a esperar o errado. */}
         <strong style={{ color: 'var(--color-text)' }}>Otimização de Rota:</strong> coloca as ordens do dia em ordem de endereço e troca entre elas os horários que já estavam marcados — os horários combinados com os clientes continuam os mesmos, muda só quem é atendido em cada um. Ordem sem horário recebe o próximo horário livre. É uma ordenação por nome de rua, não por distância real — então confira o roteiro antes de mandar o técnico, principalmente quando o dia tem bairros distantes.
         <br /><br />
-        <strong style={{ color: 'var(--color-text)' }}>Setas ▲▼:</strong> mudam a ordem da rota e trocam os horários entre as duas ordens envolvidas. Para marcar um horário novo, use <strong>Editar</strong> na própria ordem.
+        <strong style={{ color: 'var(--color-text)' }}>Setas ◀ ▶:</strong> mudam a ordem da rota e trocam os horários entre as duas ordens envolvidas — no quadro, quem vem antes fica à esquerda. Para marcar um horário novo, use <strong>Editar</strong> na própria ordem.
         <br /><br />
         <strong style={{ color: 'var(--color-text)' }}>Confirmação D-1:</strong> pega as ordens agendadas para o dia seguinte e prepara, para cada cliente, uma mensagem de WhatsApp com a hora, o técnico e o endereço. As mensagens ficam numa fila de saída e são enviadas em seguida — <strong>se o WhatsApp da sua empresa estiver conectado</strong> em Comunicação → WhatsApp. Sem essa conexão, elas ficam esperando e ninguém é avisado.
       </div>
