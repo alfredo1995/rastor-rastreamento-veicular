@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import CrudPage from '../components/CrudPage'
 import VincularChips from '../components/VincularChips'
+import IconeDoChip from '../components/IconeDoChip'
 import { STATUS_FILTERS_CHIPS } from '../utils/statusFilters'
 import { Toast } from '../utils/ui'
 import api from '../services/api'
@@ -14,7 +15,17 @@ const columns = [
   // defeito que o rotulo pela primeira coluna existe para evitar. O ICCID
   // existe em todo chip e e o que se confere digito a digito contra o aparelho
   // (e o que o clique no titulo copia).
-  { key: 'iccid', label: 'ICCID' },
+  // O ICCID e um numero de 20 digitos sem rotulo nenhum no cartao, e em
+  // 06/10/2026 o dono perguntou, olhando a tela: "o que representa aquele
+  // numero?". O desenho do SIM a esquerda responde de relance, e o `title`
+  // diz o nome por extenso quando o mouse passa.
+  {
+    key: 'iccid', label: 'ICCID',
+    iconeDoTitulo: (item) => (
+      <IconeDoChip chip={item} tamanho={18}
+        title="ICCID — o número de série do chip, impresso no corpo do SIM" />
+    ),
+  },
   { key: 'linha', label: 'Linha' },
   // Chips por tipo de informacao: operadora (roxo, quem transmite) e pacote de
   // dados (verde, a franquia) — mesma linguagem de Clientes/Veiculos. ICCID e

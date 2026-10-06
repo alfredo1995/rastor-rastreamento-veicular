@@ -972,6 +972,34 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
                             para uma terceira — exatamente o que a troca do
                             celular foi criada para evitar. */}
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: (colStatus || colsSecundarias.length) ? 6 : 0 }}>
+                          {/* ÍCONE DO TÍTULO — o que aquele número É.
+                              O título do cartão é só um número comprido: em
+                              Chips, 20 dígitos sem rótulo nenhum. O dono
+                              perguntou, olhando a tela, "o que representa
+                              aquele número?" — e essa é a pergunta de quem abre
+                              a tela pela primeira vez. O ícone responde de
+                              relance, e o `title` dele diz o nome por extenso
+                              quando o mouse passa.
+                              Fica no mesmo pedaço do título (flex de gap 6)
+                              para não se desgarrar dele quando a linha quebra
+                              num cartão estreito. */}
+                          {colTitulo.iconeDoTitulo ? (
+                            <span style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                              <span style={{ display: 'flex', flexShrink: 0, color: 'var(--color-text-secondary)' }}>
+                                {typeof colTitulo.iconeDoTitulo === 'function'
+                                  ? colTitulo.iconeDoTitulo(item)
+                                  : colTitulo.iconeDoTitulo}
+                              </span>
+                              <span
+                                style={{
+                                  fontWeight: 600, fontSize: 15, cursor: tituloCopia ? 'pointer' : 'default',
+                                  ...(grade ? { minWidth: 0, overflowWrap: 'anywhere' } : null),
+                                }}
+                                title={tituloCopia ? 'Clique para copiar' : undefined}
+                                onClick={tituloCopia ? () => copyToClipboard(tituloCopia, setToastMsg) : undefined}
+                              >{renderCellValue(item, colTitulo)}</span>
+                            </span>
+                          ) : (
                           <span
                             style={{
                               fontWeight: 600, fontSize: 15, cursor: tituloCopia ? 'pointer' : 'default',
@@ -982,6 +1010,7 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
                             title={tituloCopia ? 'Clique para copiar' : undefined}
                             onClick={tituloCopia ? () => copyToClipboard(tituloCopia, setToastMsg) : undefined}
                           >{renderCellValue(item, colTitulo)}</span>
+                          )}
                           {colStatus && !grade && <span className="badge-no-titulo">{getStatusBadge(item.status)}</span>}
                         </div>
                         {/* Linha de atributos: no celular começa com o badge de
