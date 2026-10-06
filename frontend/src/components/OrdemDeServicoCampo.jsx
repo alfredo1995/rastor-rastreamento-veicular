@@ -781,7 +781,7 @@ function Fotos({ id, aoMudar, avisar }) {
  * imagem vem por `fetch` e vira object URL, revogada no desmonte. E a mesma
  * mecanica da `Miniatura`, extraida para servir tambem a assinatura.
  */
-function ImagemDaApi({ url, alt, altura = 160, children }) {
+export function ImagemDaApi({ url, alt, altura = 160, children }) {
   const [src, setSrc] = useState(null)
   const [erro, setErro] = useState(false)
 

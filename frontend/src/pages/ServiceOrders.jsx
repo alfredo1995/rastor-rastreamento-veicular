@@ -20,7 +20,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import api, { carregarTodos } from '../services/api'
 import PageHeader from '../components/PageHeader'
-import OrdemDeServicoCampo from '../components/OrdemDeServicoCampo'
+import OrdemDeServicoCampo, { ImagemDaApi } from '../components/OrdemDeServicoCampo'
 import SeletorComBusca from '../components/SeletorComBusca'
 import { Toast } from '../utils/ui'
 import { caixaDoPainel, paraCampoDeData } from '../utils/formatting'
@@ -927,19 +927,7 @@ function Detalhe({ dados, tipos, onFechar, onConcluir, onReabrir, podeReabrir, e
 
       {!encerrada && <OrdemDeServicoCampo ordem={ordem} aoMudar={onMudar} avisar={avisar} />}
 
-      {encerrada && (
-        <section className="ios-card" style={{ padding: 16 }}>
-          <p style={{ margin: 0, fontSize: 14, color: 'var(--color-text-secondary)' }}>
-            Ordem {ordem.status === 'concluida' ? 'concluída' : 'cancelada'}. O check-list, as
-            fotos e a assinatura ficam como foram registrados no dia.
-          </p>
-          {ordem.assinatura_nome && (
-            <p style={{ margin: '8px 0 0', fontSize: 14 }}>
-              Assinada por <strong>{ordem.assinatura_nome}</strong>.
-            </p>
-          )}
-        </section>
-      )}
+      {encerrada && <RegistroDaOrdem ordem={ordem} />}
 
       {podeDatar && (
         <section className="ios-card" style={{ padding: 16 }}>
@@ -1004,6 +992,140 @@ function Detalhe({ dados, tipos, onFechar, onConcluir, onReabrir, podeReabrir, e
         )}
       </div>
     </div>
+  )
+}
+
+/** Rotulo e cor de cada estado do check-list — o mesmo vocabulario do painel
+ *  de campo (`ESTADOS` em OrdemDeServicoCampo): 1 OK, 0 Falha, 2 N/A. */
+const ESTADO_DO_CHECKLIST = {
+  1: { rotulo: 'OK', cor: 'var(--color-green)' },
+  0: { rotulo: 'Falha', cor: 'var(--color-red)' },
+  2: { rotulo: 'N/A', cor: 'var(--color-text-secondary)' },
+}
+
+/** Uma passagem do check-list, como ficou registrada. Declarada FORA do
+ *  componente: funcao-componente criada dentro do render perde o estado a cada
+ *  desenho, e o lint do projeto reprova (react-hooks/static-components). */
+function ListaDoChecklist({ titulo, linhas }) {
+  return (
+    <div style={{ minWidth: 0 }}>
+      <div style={{
+        fontSize: 11.5, fontWeight: 700, letterSpacing: '.06em', textTransform: 'uppercase',
+        color: 'var(--color-text-secondary)', marginBottom: 6,
+      }}>{titulo} · {linhas.length} {linhas.length === 1 ? 'item' : 'itens'}</div>
+      {linhas.length === 0 ? (
+        <p style={{ margin: 0, fontSize: 13, color: 'var(--color-text-secondary)' }}>Não preenchido.</p>
+      ) : (
+        <ul style={{ margin: 0, padding: 0, listStyle: 'none', fontSize: 13 }}>
+          {linhas.map((c) => {
+            const e = ESTADO_DO_CHECKLIST[Number(c.status)] ?? ESTADO_DO_CHECKLIST[2]
+            return (
+              <li key={c.id} style={{ display: 'flex', gap: 8, padding: '3px 0', alignItems: 'baseline' }}>
+                <span style={{ color: e.cor, fontWeight: 700, flexShrink: 0, minWidth: 38 }}>{e.rotulo}</span>
+                <span style={{ overflowWrap: 'anywhere' }}>
+                  {c.item}{c.observacao ? ` — ${c.observacao}` : ''}
+                </span>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+/**
+ * O QUE FICOU REGISTRADO, numa ordem encerrada.
+ *
+ * Ate 06/10/2026 esta tela dizia "o check-list, as fotos e a assinatura ficam
+ * como foram registrados no dia" — e nao mostrava nenhum dos tres. O painel de
+ * campo (`OrdemDeServicoCampo`) so aparece em ordem ABERTA, de proposito:
+ * ordem fechada nao se edita. So que conferir nao e editar, e e justamente
+ * depois de concluida que alguem vai olhar.
+ *
+ * O relato que trouxe isto: "entrei na auditoria para ver a OS que simulei
+ * como tecnico no celular, mas a assinatura nao apareceu". Ela estava salva —
+ * o arquivo existe e a API o entrega. Faltava a tela pedir.
+ *
+ * Tudo aqui e LEITURA: sem remover foto, sem marcar item, sem substituir
+ * assinatura. Para mexer, a porta e Reabrir, que exige motivo e deixa rastro.
+ */
+function RegistroDaOrdem({ ordem }) {
+  const fotos = ordem.photos ?? []
+  const checklists = ordem.checklists ?? []
+  const itens = ordem.items ?? []
+  const antes = checklists.filter((c) => c.momento !== 'depois')
+  const depois = checklists.filter((c) => c.momento === 'depois')
+  return (
+    <section className="ios-card" style={{ padding: 16 }}>
+      <h3 style={TITULO_DE_BLOCO}>📎 O que ficou registrado</h3>
+      <p style={{ margin: '0 0 14px', fontSize: 14, color: 'var(--color-text-secondary)' }}>
+        Ordem {ordem.status === 'concluida' ? 'concluída' : 'cancelada'}: isto é o registro do
+        dia, e não se edita. Para mexer, reabra a ordem — o motivo fica na auditoria.
+      </p>
+
+      {ordem.assinatura && (
+        <div style={{ marginBottom: 16 }}>
+          <div style={{
+            fontSize: 11.5, fontWeight: 700, letterSpacing: '.06em', textTransform: 'uppercase',
+            color: 'var(--color-text-secondary)', marginBottom: 6,
+          }}>Assinatura{ordem.assinatura_nome ? ` de ${ordem.assinatura_nome}` : ''}</div>
+          <ImagemDaApi url={`/service-orders/${ordem.id}/assinatura`}
+            alt={`Assinatura de ${ordem.assinatura_nome || 'quem recebeu'}`} />
+        </div>
+      )}
+      {!ordem.assinatura && ordem.assinatura_nome && (
+        <p style={{ margin: '0 0 16px', fontSize: 14 }}>
+          Assinada por <strong>{ordem.assinatura_nome}</strong> — sem imagem gravada.
+        </p>
+      )}
+
+      {fotos.length > 0 && (
+        <div style={{ marginBottom: 16 }}>
+          <div style={{
+            fontSize: 11.5, fontWeight: 700, letterSpacing: '.06em', textTransform: 'uppercase',
+            color: 'var(--color-text-secondary)', marginBottom: 6,
+          }}>Fotos · {fotos.length}</div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+            {fotos.map((f) => (
+              <div key={f.id} style={{ width: 150 }}>
+                <ImagemDaApi url={`/service-orders/${ordem.id}/photos/${f.id}`}
+                  alt={f.descricao || 'Foto da instalação'} altura={110} />
+                <div style={{ fontSize: 11, color: 'var(--color-text-secondary)', marginTop: 4 }}>
+                  {f.momento ? `${f.momento} · ` : ''}{f.descricao || dataBr(f.created_at)}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {itens.length > 0 && (
+        <div style={{ marginBottom: 16 }}>
+          <div style={{
+            fontSize: 11.5, fontWeight: 700, letterSpacing: '.06em', textTransform: 'uppercase',
+            color: 'var(--color-text-secondary)', marginBottom: 6,
+          }}>Itens e peças</div>
+          <ul style={{ margin: 0, padding: 0, listStyle: 'none', fontSize: 14 }}>
+            {itens.map((i) => (
+              <li key={i.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '3px 0' }}>
+                <span style={{ overflowWrap: 'anywhere' }}>
+                  {i.descricao}{Number(i.quantidade) > 1 ? ` · ${i.quantidade}x` : ''}
+                </span>
+                <span style={{ flexShrink: 0 }}>{dinheiro(i.valor)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {checklists.length > 0 && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 16 }}>
+          <ListaDoChecklist titulo="Check-list antes" linhas={antes} />
+          <ListaDoChecklist titulo="Check-list depois" linhas={depois} />
+        </div>
+      )}
+    </section>
   )
 }
 
