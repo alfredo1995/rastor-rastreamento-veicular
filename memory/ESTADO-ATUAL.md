@@ -1516,3 +1516,29 @@ frontend, todos verdes; bundle do repositório igual ao de produção.
    e o `ListItem` só marcava estado num selo do canto direito.
 
 Placar: **63 de 63 telas, 25 componentes, nenhuma exceção.**
+
+---
+
+## 06/10/2026 — vistoria funcional do Operacional (continuacao)
+
+Tres pedidos do dono, commits `7891b4d` e `0dff160`, em producao:
+
+1. **A foto nao abria.** Na auditoria de uma ordem concluida as fotos eram
+   miniaturas de 150px CORTADAS (`objectFit: cover`), e clicar nelas nao fazia
+   nada — a foto existe para provar o estado do veiculo, e isso nao se ve num
+   quadrado de 150px. Novo `components/VisorDeImagem.jsx` (tela cheia, legenda,
+   Esc/fundo/botao), ligado nas fotos e na assinatura da auditoria E nas
+   miniaturas do painel do tecnico. Vai por `createPortal` ao `body` porque
+   nasce dentro de um overlay com `z-index` proprio.
+2. **A cor da operadora.** Todas as pastilhas eram roxas. Novo
+   `utils/corDaOperadora.js` casando por TRECHO sobre o nome normalizado (o
+   cadastro tem 15 grafias para 6 operadoras); revendedor (Chip Max, TrackMax,
+   246 de 591 chips) fica CINZA de proposito. Os hexadecimais NAO sao o pantone
+   da marca: #660099 da Vivo e #004691 da TIM somem no cartao do tema escuro.
+3. **O veiculo na agenda.** O cartao marcava a placa com emoji de carro — que
+   diz "carro" ate para a moto. Agora leva `IconeDoVeiculo`; as duas consultas
+   da agenda passaram a trazer `tipo_veiculo` e `cor` junto da placa.
+
+O que ficou de aprendizado: **paleta incompleta nao deixa o chip sem cor, deixa
+com a cor de OUTRA operadora** — o `Chip` do detalhe da OS so tinha quatro
+cores e o reserva dele e o azul, entao a Claro sairia azul, que e a cor da TIM.
