@@ -13,6 +13,7 @@ import { useAuth } from '../contexts/AuthContext'
 import PageHeader from '../components/PageHeader'
 import { dataBr, paraCampoDeData } from '../utils/formatting'
 import IconeDoVeiculo from '../components/IconeDoVeiculo'
+import ConversaDaOrdem from '../components/ConversaDaOrdem'
 import { rotuloDoTipo } from '../utils/tipoDoVeiculo'
 
 const STATUS_COLOR = {
@@ -63,6 +64,7 @@ const ENCERRADAS = ['concluida', 'cancelada']
 function OsCard({ os, onAction, onVerObs, rota }) {
   const encerrada = ENCERRADAS.includes(os.status)
   const temObs = !!String(os.observacoes ?? '').trim()
+  const quantasMensagens = Number(os.mensagens ?? 0)
   const cor = STATUS_COLOR[os.status] ?? '#5AC8FA'
 
   return (
@@ -146,10 +148,15 @@ function OsCard({ os, onAction, onVerObs, rota }) {
               style={{ opacity: rota.ehUltima ? 0.35 : 1 }}>▶</button>
           </>
         )}
-        {temObs && (
-          <button className="ios-btn ios-btn-secondary ios-btn-sm"
-            onClick={() => onVerObs(os)} title="Ver a observação do técnico">💬</button>
-        )}
+        {/* A CONVERSA da ordem. Aparece SEMPRE, e nao so quando ja ha
+            recado: e por aqui que o escritorio responde o tecnico, e botao
+            que so existe depois que o outro lado falou nao serve de canal.
+            O numero diz se ha algo para ler antes do clique. */}
+        <button className="ios-btn ios-btn-secondary ios-btn-sm"
+          onClick={() => onVerObs(os)}
+          title={quantasMensagens ? `Ver e responder — ${quantasMensagens} mensagem(ns)` : 'Abrir a conversa da ordem'}>
+          💬{quantasMensagens ? ` ${quantasMensagens}` : ''}
+        </button>
         {encerrada ? (
           <span style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>
             {os.status === 'concluida' ? 'concluída' : 'cancelada'} — não se edita
@@ -185,6 +192,10 @@ export default function Agenda() {
   const [toast, setToast] = useState('')
   /** A ordem cuja observação está sendo lida (quadro só de leitura). */
   const [vendoObs, setVendoObs] = useState(null)
+  /* Fechar a conversa recarrega o dia: a contagem no botao do cartao vem da
+     consulta da agenda, e sem isto ela ficaria para tras justamente para quem
+     acabou de escrever. */
+  const fecharConversa = () => { setVendoObs(null); void loadDay() }
 
   const flash = (msg) => { setToast(msg); setTimeout(() => setToast(''), 1800) }
 
@@ -580,23 +591,44 @@ export default function Agenda() {
                 Concluir ou cancelar a ordem é feito na tela de Ordens de Serviço.
               </div>
 
-              <div className="ios-list-header" style={{ marginTop: 12, paddingLeft: 4 }}>📝 Observações</div>
-              <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
-                <div className="ios-form-row"><label>Observações</label><textarea rows={3} value={editForm.observacoes || ''} onChange={(e) => setEditForm({ ...editForm, observacoes: e.target.value })} /></div>
-              </div>
+              {/* A OBSERVACAO e a NOTA da ordem, e e da GESTAO.
+                  O tecnico escreve na CONVERSA, logo abaixo. Ate 06/10/2026 os
+                  dois escreviam nesta mesma caixa: quem salvasse por ultimo
+                  apagava o recado do outro, sem erro e sem historico. */}
+              {!ehTecnico && (
+                <>
+                  <div className="ios-list-header" style={{ marginTop: 12, paddingLeft: 4 }}>📝 Observação da ordem</div>
+                  <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
+                    <div className="ios-form-row"><label>Observação</label><textarea rows={3} value={editForm.observacoes || ''} onChange={(e) => setEditForm({ ...editForm, observacoes: e.target.value })} /></div>
+                  </div>
+                </>
+              )}
+
+              {/* A CONVERSA dentro do proprio modal de edicao: e aqui que o
+                  tecnico esta quando tem algo a dizer, e mandar ele fechar o
+                  modal para escrever noutro lugar seria o mesmo que nao ter
+                  canal. Ela grava sozinha, no botao Enviar — nao depende do
+                  Salvar do cabecalho. */}
+              <div className="ios-list-header" style={{ marginTop: 12, paddingLeft: 4 }}>💬 Mensagens</div>
+              <ConversaDaOrdem ordemId={editing.id} altura={220} />
             </div>
           </div>
         </div>
       )}
 
-      {/* Quadro de LEITURA da observação. Modal, e não um painel no topo: no
-          celular a agenda é longa, e resposta que nasce fora da tela é
-          indistinguível de botão quebrado (29/09/2026). */}
+      {/* A CONVERSA da ordem — modal, e nao um painel no topo: no celular a
+          agenda e longa, e resposta que nasce fora da tela e indistinguivel de
+          botao quebrado (29/09/2026).
+
+          Ate 06/10/2026 isto era um quadro de LEITURA da observacao, e o
+          escritorio nao tinha por onde responder: tecnico e gestao escreviam na
+          mesma caixa de texto, e quem salvasse por ultimo apagava o recado do
+          outro em silencio. */}
       {vendoObs && (
-        <div className="ios-modal-overlay" onClick={() => setVendoObs(null)}>
-          <div className="ios-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 520 }}>
+        <div className="ios-modal-overlay" onClick={() => fecharConversa()}>
+          <div className="ios-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 560 }}>
             <div className="ios-modal-header">
-              <button className="ios-btn ios-btn-plain" onClick={() => setVendoObs(null)}>Fechar</button>
+              <button className="ios-btn ios-btn-plain" onClick={() => fecharConversa()}>Fechar</button>
               <h2>{vendoObs.numero_os || `OS ${vendoObs.id}`}</h2>
               <span style={{ width: 60 }} />
             </div>
@@ -605,11 +637,24 @@ export default function Agenda() {
                 {[vendoObs.client_nome, vendoObs.installer_nome && `técnico ${vendoObs.installer_nome}`]
                   .filter(Boolean).join(' · ')}
               </div>
-              <div style={{
-                whiteSpace: 'pre-wrap', fontSize: 15, lineHeight: 1.5,
-                background: 'var(--color-surface-secondary)', borderRadius: 10, padding: '12px 14px',
-                overflowWrap: 'anywhere',
-              }}>{vendoObs.observacoes}</div>
+
+              {/* A OBSERVACAO da ordem continua aparecendo, em leitura: ela e a
+                  NOTA (o que o escritorio quer que apareca na ordem), e nao a
+                  conversa. Sao coisas diferentes, e misturar as duas foi o
+                  defeito. */}
+              {String(vendoObs.observacoes ?? '').trim() && (
+                <div style={{ marginBottom: 14 }}>
+                  <div className="ios-list-header" style={{ paddingLeft: 4 }}>📝 Observação da ordem</div>
+                  <div style={{
+                    whiteSpace: 'pre-wrap', fontSize: 14, lineHeight: 1.5,
+                    background: 'var(--color-surface-secondary)', borderRadius: 10, padding: '10px 12px',
+                    overflowWrap: 'anywhere',
+                  }}>{vendoObs.observacoes}</div>
+                </div>
+              )}
+
+              <div className="ios-list-header" style={{ paddingLeft: 4 }}>💬 Mensagens</div>
+              <ConversaDaOrdem ordemId={vendoObs.id} />
             </div>
           </div>
         </div>

@@ -22,6 +22,7 @@ import api, { carregarTodos } from '../services/api'
 import PageHeader from '../components/PageHeader'
 import OrdemDeServicoCampo, { ImagemDaApi } from '../components/OrdemDeServicoCampo'
 import VisorDeImagem from '../components/VisorDeImagem'
+import ConversaDaOrdem from '../components/ConversaDaOrdem'
 import { corDaOperadora } from '../utils/corDaOperadora'
 import MapaDoEndereco from '../components/MapaDoEndereco'
 import SeletorComBusca from '../components/SeletorComBusca'
@@ -931,6 +932,26 @@ function Detalhe({ dados, tipos, onFechar, onConcluir, onReabrir, podeReabrir, e
       {!encerrada && <OrdemDeServicoCampo ordem={ordem} aoMudar={onMudar} avisar={avisar} />}
 
       {encerrada && <RegistroDaOrdem ordem={ordem} />}
+
+      {/* A CONVERSA DA ORDEM, para os dois lados.
+       *
+       * Pedido do dono em 06/10/2026: "o tecnico manda a mensagem dele, e o
+       * auditor, admin, supervisor veem a mensagem e conseguem responder". Ate
+       * entao os dois escreviam na MESMA caixa de observacao, e quem salvasse
+       * por ultimo apagava o recado do outro sem aviso nenhum.
+       *
+       * Aparece tambem em ordem ENCERRADA, e de proposito: o resto do registro
+       * do dia e imutavel (fotos, check-list, assinatura), mas perguntar sobre
+       * o que foi feito e justamente o que se faz depois de concluida — e a
+       * pergunta precisa ficar onde a resposta vai ser lida. */}
+      <section className="ios-card" style={{ padding: 16 }}>
+        <h3 style={TITULO_DE_BLOCO}>💬 Mensagens da ordem</h3>
+        <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--color-text-secondary)' }}>
+          O que o técnico escreve em campo e a resposta do escritório. Cada mensagem fica com
+          autor e hora — nada aqui é apagado por quem escreve depois.
+        </p>
+        <ConversaDaOrdem ordemId={ordem.id} />
+      </section>
 
       {podeDatar && (
         <section className="ios-card" style={{ padding: 16 }}>

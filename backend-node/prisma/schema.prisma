@@ -1389,6 +1389,28 @@ model support_tickets {
   @@map("support_tickets")
 }
 
+/// A CONVERSA da ordem de servico: um recado por linha, com autor e hora.
+///
+/// Ate 06/10/2026 o tecnico e o escritorio escreviam na MESMA coluna de texto
+/// (`service_orders.observacoes`) — quem salvasse por ultimo apagava o recado
+/// do outro, sem aviso. Ver o delta `2026-10-06-recados-da-ordem-*.sql`.
+model service_order_mensagens {
+  id               BigInt   @id @default(autoincrement())
+  tenant_id        BigInt
+  service_order_id BigInt
+  /// Nulo quando a conta foi apagada: o recado fica, o vinculo cai.
+  user_id          BigInt?
+  /// O nome GRAVADO no momento do recado: conta apagada ou renomeada nao pode
+  /// deixar a conversa sem autor.
+  autor_nome       String?  @db.VarChar(150)
+  autor_perfil     String?  @db.VarChar(30)
+  texto            String   @db.Text
+  created_at       DateTime @default(now())
+
+  @@index([tenant_id, service_order_id, id])
+  @@map("service_order_mensagens")
+}
+
 model support_messages {
   id          BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
   tenant_id   BigInt    @db.UnsignedBigInt

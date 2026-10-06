@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import CrudPage from '../components/CrudPage'
 import IconeDoRastreador from '../components/IconeDoRastreador'
+import { corDoModelo } from '../utils/corDoModelo'
 import { STATUS_FILTERS_DEVICES, opcoesDeStatus } from '../utils/statusFilters'
 import api from '../services/api'
 
@@ -49,7 +50,10 @@ const columns = [
   },
   // Chips por tipo de informacao: modelo (azul), fabricante (roxo, quem FEZ),
   // tecnologia (verde) — a mesma linguagem visual de Clientes/Veiculos.
-  { key: 'modelo', label: 'Modelo', chip: 'blue', chipIcone: '📟' },
+  // UMA COR POR MODELO, igual a do icone do titulo: azul para todos dizia so
+  // "isto e um modelo", que o icone 📟 ja dizia. Com 21 modelos no parque, a
+  // cor e o que separa um ST310U de um GT06N sem ler letra por letra.
+  { key: 'modelo', label: 'Modelo', chip: (item) => corDoModelo(item.modelo), chipIcone: '📟' },
   // `fabricante` e quem FEZ o rastreador (vem de `vendor`, 381 dos 401
   // preenchidos). `fornecedor`, quem vendeu, e digitacao manual e continua so
   // no formulario.

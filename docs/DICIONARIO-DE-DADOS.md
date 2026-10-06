@@ -19,9 +19,9 @@
 
 | | |
 |---|---|
-| Tabelas | **82** |
-| Colunas | **1107** |
-| Tabelas com o "por quê" escrito no schema | 22 |
+| Tabelas | **83** |
+| Colunas | **1115** |
+| Tabelas com o "por quê" escrito no schema | 23 |
 | Tabelas com dado pessoal | 23 |
 | Tabelas que guardam credencial | 8 |
 
@@ -101,6 +101,7 @@ para fora.
 | [`sellers`](#sellers) | — | 11 | 🟠 pessoal 🟡 financeiro |
 | [`service_order_checklists`](#service-order-checklists) | — | 9 | — |
 | [`service_order_items`](#service-order-items) | — | 7 | 🟡 financeiro |
+| [`service_order_mensagens`](#service-order-mensagens) | A CONVERSA da ordem de servico: um recado por linha, com autor e hora. | 8 | — |
 | [`service_order_photos`](#service-order-photos) | — | 10 | 🟠 pessoal |
 | [`service_orders`](#service-orders) | — | 35 | 🟠 pessoal 🟡 financeiro |
 | [`sms_queue`](#sms-queue) | — | 16 | 🟠 pessoal |
@@ -1709,6 +1710,30 @@ para fora.
 **Índices:**
 
 - `@@index([tenant_id, service_order_id])`
+
+### `service_order_mensagens`
+
+
+> A CONVERSA da ordem de servico: um recado por linha, com autor e hora.
+>
+> Ate 06/10/2026 o tecnico e o escritorio escreviam na MESMA coluna de texto
+> (`service_orders.observacoes`) — quem salvasse por ultimo apagava o recado
+> do outro, sem aviso. Ver o delta `2026-10-06-recados-da-ordem-*.sql`.
+
+| Coluna | Tipo | Nulo | Sensibilidade | Observação |
+|---|---|---|---|---|
+| `id` | BigInt | não | — | 🔑 padrão `autoincrement(` |
+| `tenant_id` | BigInt | não | — | — |
+| `service_order_id` | BigInt | não | — | — |
+| `user_id` | BigInt | sim | — | Nulo quando a conta foi apagada: o recado fica, o vinculo cai. |
+| `autor_nome` | String (VarChar(150)) | sim | — | O nome GRAVADO no momento do recado: conta apagada ou renomeada nao pode deixar a conversa sem autor. |
+| `autor_perfil` | String (VarChar(30)) | sim | — | — |
+| `texto` | String (Text) | não | — | — |
+| `created_at` | DateTime | não | — | padrão `now(` |
+
+**Índices:**
+
+- `@@index([tenant_id, service_order_id, id])`
 
 ### `service_order_photos`
 

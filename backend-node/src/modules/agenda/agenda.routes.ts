@@ -106,7 +106,7 @@ agendaRouter.get('/agenda/me', async (req, res, next) => {
       id: bigint; numero_os: string | null; tipo_servico: string | null;
       client_nome: string | null; client_telefone: string | null;
       vehicle_placa: string | null; vehicle_tipo_veiculo: string | null;
-      vehicle_cor: string | null; endereco: string | null;
+      vehicle_cor: string | null; endereco: string | null; mensagens: bigint;
       data_agendada: Date | null; hora_agendada: string | null;
       status: string; valor: unknown; observacoes: string | null;
       descricao_problema: string | null;
@@ -121,6 +121,12 @@ agendaRouter.get('/agenda/me', async (req, res, next) => {
              -- mais facil de um dado faltando passar despercebido.
              v.placa AS vehicle_placa, v.tipo_veiculo AS vehicle_tipo_veiculo,
              v.cor AS vehicle_cor, so.endereco,
+             -- Quantos recados a ordem ja tem. O botao da conversa mostra o
+             -- numero: botao sem numero nao diz se ha algo para ler, e abrir
+             -- uma conversa vazia por engano e o tipo de clique que ensina a
+             -- ignorar o botao.
+             (SELECT COUNT(*) FROM service_order_mensagens m
+               WHERE m.service_order_id = so.id AND m.tenant_id = so.tenant_id) AS mensagens,
              so.data_agendada, so.hora_agendada,
              so.status, so.valor, so.observacoes, so.descricao_problema
       FROM service_orders so
@@ -228,7 +234,7 @@ agendaRouter.get('/agenda', async (req, res, next) => {
       installer_id: bigint | null; installer_nome: string | null;
       client_id: bigint | null; client_nome: string | null; client_telefone: string | null;
       vehicle_placa: string | null; vehicle_tipo_veiculo: string | null;
-      vehicle_cor: string | null; endereco: string | null;
+      vehicle_cor: string | null; endereco: string | null; mensagens: bigint;
       data_agendada: Date | null; hora_agendada: string | null;
       status: string; valor: unknown; observacoes: string | null;
     }>>(sql`
@@ -243,6 +249,12 @@ agendaRouter.get('/agenda', async (req, res, next) => {
              -- mais facil de um dado faltando passar despercebido.
              v.placa AS vehicle_placa, v.tipo_veiculo AS vehicle_tipo_veiculo,
              v.cor AS vehicle_cor, so.endereco,
+             -- Quantos recados a ordem ja tem. O botao da conversa mostra o
+             -- numero: botao sem numero nao diz se ha algo para ler, e abrir
+             -- uma conversa vazia por engano e o tipo de clique que ensina a
+             -- ignorar o botao.
+             (SELECT COUNT(*) FROM service_order_mensagens m
+               WHERE m.service_order_id = so.id AND m.tenant_id = so.tenant_id) AS mensagens,
              so.data_agendada, so.hora_agendada,
              so.status, so.valor, so.observacoes
       FROM service_orders so

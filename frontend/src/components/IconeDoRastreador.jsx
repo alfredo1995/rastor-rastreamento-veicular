@@ -22,7 +22,15 @@
  * de comunicação do aparelho é outra coisa, mora no Mapa, e misturar os dois
  * num ícone só faria o técnico achar que o rastreador está mudo quando o que
  * falta é preencher um campo.
+ *
+ * ─── E a COR é o modelo (06/10/2026) ──────────────────────────────────
+ *
+ * Mesma cor da pastilha de modelo ao lado, vinda de `utils/corDoModelo.js`.
+ * As ondas dizem a GERAÇÃO (o que vai dar trabalho: 2G está sendo desligado);
+ * a cor diz o APARELHO (o que você tem na mão). São as duas perguntas de quem
+ * abre a tela de estoque, e cada uma ficou numa dimensão do desenho.
  */
+import { hexDoModelo } from '../utils/corDoModelo'
 
 /** Quantas ondas cada tecnologia desenha. */
 const ONDAS = {
@@ -68,10 +76,22 @@ function ondasDaTecnologia(aparelho) {
 
 export default function IconeDoRastreador({ aparelho, tamanho = 20, title, ...resto }) {
   const ondas = ondasDaTecnologia(aparelho)
+  /* A COR vem do MODELO, e e a mesma da pastilha ao lado (pedido do dono em
+   * 06/10/2026, logo depois da cor da operadora nos chips). O desenho e igual
+   * para todos os aparelhos — caixa, antena e ondas —, entao sem cor a lista
+   * de 166 rastreadores mostra 166 icones identicos. Com ela, bate o olho e se
+   * ve quantos modelos diferentes ha na tela. */
+  const cor = hexDoModelo(
+    typeof aparelho === 'object' && aparelho !== null
+      ? (aparelho.modelo ?? aparelho.device_modelo)
+      : aparelho
+  )
   return (
     <svg
       width={tamanho} height={tamanho} viewBox="0 0 24 24"
-      fill="currentColor"
+      // Sem modelo cadastrado, `currentColor`: o icone herda a cor do texto, e
+      // nao inventa um modelo que ninguem preencheu.
+      fill={cor || 'currentColor'}
       role={title ? 'img' : 'presentation'}
       aria-hidden={title ? undefined : 'true'}
       {...resto}

@@ -1,5 +1,6 @@
 import { Router } from 'express'
 import * as ctrl from './service-orders.controller.js'
+import * as recados from './recados.js'
 import { uploadDeImagem } from './service-orders.anexos.js'
 import { receberArquivo } from '../../core/multipart.js'
 import { requireAuth } from '../../middleware/auth.js'
@@ -80,3 +81,14 @@ serviceOrdersRouter.delete('/service-orders/:id/photos', supervisorAdmin, ctrl.r
 
 serviceOrdersRouter.post('/service-orders/:id/assinatura', broad, receberArquivo(uploadDeImagem), ctrl.setAssinatura)
 serviceOrdersRouter.get('/service-orders/:id/assinatura', broad, ctrl.getAssinatura)
+
+/*
+ * OS RECADOS DA ORDEM — a conversa entre o tecnico e o escritorio.
+ *
+ * `broad` (admin, supervisor, instalador) porque sao os tres que trabalham a
+ * ordem: o tecnico manda o recado de campo, e o escritorio responde. O
+ * instalador continua alcancando so a ordem DELE — quem garante isso e o
+ * `soODono` la em cima, que vale para TODA sub-rota de `/service-orders/:id`.
+ */
+serviceOrdersRouter.get('/service-orders/:id/mensagens', broad, recados.listar)
+serviceOrdersRouter.post('/service-orders/:id/mensagens', broad, recados.criar)

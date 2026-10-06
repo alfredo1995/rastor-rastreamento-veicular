@@ -1030,7 +1030,16 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
                                 // chamado pinta a bandeira de vermelho, amarelo
                                 // ou verde em vez de uma cor so para todos.
                                 const corDoChip = typeof col.chip === 'function' ? col.chip(item) : col.chip
-                                const c = CHIP_CORES[corDoChip] || CHIP_CORES.blue
+                                // A cor pode vir como NOME da paleta ou como o
+                                // par `{ cor, fundo }` pronto. O par entrou em
+                                // 06/10/2026 com a cor por modelo de
+                                // rastreador: ali sao 21 valores possiveis e a
+                                // paleta de nomes tem sete, entao metade dos
+                                // modelos cairia no reserva — que e o AZUL, ou
+                                // seja, a cor de outro modelo.
+                                const c = (corDoChip && typeof corDoChip === 'object')
+                                  ? corDoChip
+                                  : (CHIP_CORES[corDoChip] || CHIP_CORES.blue)
                                 const icone = typeof col.chipIcone === 'function' ? col.chipIcone(item) : col.chipIcone
                                 const copia = getCellText(item, col)
                                 return (
