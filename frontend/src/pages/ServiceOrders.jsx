@@ -814,6 +814,34 @@ function Detalhe({ dados, tipos, onFechar, onConcluir, onReabrir, podeReabrir, e
   const [ativadoEm, setAtivadoEm] = useState(diaDaMontagem)
 
   /**
+   * O que ainda falta para esta ordem poder ser concluida.
+   *
+   * Vem de `GET /service-orders/:id/pendencias`, a MESMA conta que o servidor
+   * faz ao receber o `finish` — entao o que esta escrito aqui e exatamente o
+   * que a API recusaria.
+   */
+  const falta = pendencias && !pendencias.pode_concluir ? (pendencias.pendencias ?? []) : []
+  const refDoQueFalta = useRef(null)
+  const [piscando, setPiscando] = useState(false)
+
+  /**
+   * Clicar em "Concluir ordem" SEMPRE responde alguma coisa.
+   *
+   * Com pendencia, leva a pessoa ate a lista do que falta e a destaca por um
+   * instante; o aviso de topo sozinho nao serve no celular, onde a pagina da
+   * ordem tem milhares de pixels e o toast nasce fora da tela.
+   */
+  function tentarConcluir() {
+    if (falta.length) {
+      refDoQueFalta.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      setPiscando(true)
+      setTimeout(() => setPiscando(false), 1400)
+      return
+    }
+    onConcluir(podeDatar ? ativadoEm : '')
+  }
+
+  /**
    * O efeito vem da API (`GET /service-orders/tipos`), do mesmo catalogo que o
    * servidor usa — e nao de uma lista repetida aqui. Ordem antiga com
    * `tipo_servico` em texto livre ("Instalacao inicial") nao casa por chave e
@@ -933,6 +961,32 @@ function Detalhe({ dados, tipos, onFechar, onConcluir, onReabrir, podeReabrir, e
         </section>
       )}
 
+      {/* O QUE FALTA, ONDE O BOTAO ESTA.
+          Relato do dono em 06/10/2026, no celular: "clico em Concluir ordem e
+          o modal continua aberto, so saio em Cancelar". O botao estava
+          `disabled` porque faltava check-list (13 de 15 no ANTES, 0 de 15 no
+          DEPOIS) — e botao desabilitado nao responde NADA: sem clique, sem
+          mensagem, sem pista. A lista do que falta existia, mas no TOPO de uma
+          pagina de milhares de pixels, e no telefone ninguem rola de volta
+          para ela. Era a mesma armadilha de "resposta fora do campo de visao".
+          Agora a lista aparece TAMBEM aqui, colada no botao. */}
+      {!encerrada && falta.length > 0 && (
+        <div ref={refDoQueFalta} style={{
+          border: `1px solid ${piscando ? 'var(--color-orange)' : 'var(--color-separator)'}`,
+          background: piscando ? 'rgba(255,149,0,0.12)' : 'var(--color-surface-secondary)',
+          borderRadius: 10, padding: '12px 14px', marginBottom: 10,
+          transition: 'background .2s ease, border-color .2s ease',
+        }}>
+          <div style={{
+            fontSize: 12, fontWeight: 700, letterSpacing: '.06em', textTransform: 'uppercase',
+            color: 'var(--color-orange)', marginBottom: 6,
+          }}>Falta para concluir</div>
+          <ul style={{ margin: 0, paddingLeft: 18, fontSize: 14 }}>
+            {falta.map((p) => <li key={p.chave} style={{ marginBottom: 3 }}>{p.mensagem}</li>)}
+          </ul>
+        </div>
+      )}
+
       <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
         <button className="ios-btn ios-btn-secondary" onClick={onFechar}>Fechar</button>
         {encerrada && podeReabrir && (
@@ -940,9 +994,11 @@ function Detalhe({ dados, tipos, onFechar, onConcluir, onReabrir, podeReabrir, e
             Reabrir ordem
           </button>
         )}
+        {/* NAO fica mais `disabled`: clique que nao faz nada e indistinguivel
+            de tela travada. Com pendencia, o clique leva a pessoa ate a lista
+            e a destaca; sem pendencia, conclui e o modal fecha. */}
         {!encerrada && (
-          <button className="ios-btn ios-btn-primary" onClick={() => onConcluir(podeDatar ? ativadoEm : '')}
-            disabled={pendencias ? !pendencias.pode_concluir : false}>
+          <button className="ios-btn ios-btn-primary" onClick={tentarConcluir}>
             Concluir ordem
           </button>
         )}
