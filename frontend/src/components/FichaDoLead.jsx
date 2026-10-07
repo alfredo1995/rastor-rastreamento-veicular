@@ -91,8 +91,14 @@ function DadoComAtalho({ icone, rotulo, valor, href, cor, titulo }) {
   if (!valor) return <Dado icone={icone} rotulo={rotulo}>{''}</Dado>
   return (
     <Dado icone={icone} rotulo={rotulo}>
-      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-        {valor}
+      {/* Sem `wrap`, e com o VALOR encolhivel (`minWidth: 0`): o icone e o
+          atalho DAQUELE dado, e precisa ficar colado nele como o do WhatsApp.
+          Com `flexWrap: 'wrap'` um e-mail longo ocupava a linha inteira da
+          coluna e empurrava o icone para a linha de baixo, onde ele parece
+          um botao solto que nao pertence a nada. Agora quem quebra e o texto,
+          dentro do proprio espaco, e o icone fica ao lado. */}
+      <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{valor}</span>
         {href && (
           <a
             href={href}
