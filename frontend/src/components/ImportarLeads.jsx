@@ -131,28 +131,18 @@ export default function ImportarLeads({ aoFechar, aoImportar }) {
               </div>
 
               <p style={{ fontSize: 13.5, color: 'var(--color-text-secondary)', lineHeight: 1.6, margin: '0 0 14px' }}>
-                <strong>Pulado</strong> é a linha que já está no funil (mesmo nome, telefone ou
-                documento) ou que veio sem nome — ela não reescreve o que existe.
-                <strong> Recusado</strong> é a linha que o sistema não conseguiu entender, e o
-                motivo está abaixo com o número dela na planilha.
+                <strong>Pulado</strong> é a linha que já está no funil ou que veio sem nome — ela
+                não reescreve o que existe. <strong>Recusado</strong> é a linha que o sistema não
+                conseguiu entender. Cada uma aparece abaixo com o número dela na planilha.
               </p>
 
-              {resultado.errorDetails?.length > 0 && (
-                <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
-                  {resultado.errorDetails.map((d) => (
-                    <div key={`${d.line}-${d.message}`} style={{
-                      display: 'flex', gap: 10, padding: '8px 12px', fontSize: 13,
-                      borderBottom: '1px solid var(--color-separator)',
-                    }}>
-                      <span style={{
-                        fontVariantNumeric: 'tabular-nums', color: 'var(--color-red)', fontWeight: 600,
-                        whiteSpace: 'nowrap',
-                      }}>linha {d.line}</span>
-                      <span style={{ overflowWrap: 'anywhere' }}>{d.message}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
+              {/* O MOTIVO DE CADA LINHA, com o numero dela.
+                  O contador sozinho conta meia verdade: "3 pulados" numa
+                  planilha de 300 contatos nao diz QUAIS, e sobra conferir os
+                  300 na mao ou confiar. O caso que mais confunde e o contato
+                  que ja estava la com OUTRO NOME e o mesmo telefone. */}
+              <Linhas titulo="Recusados" cor="var(--color-red)" itens={resultado.errorDetails} />
+              <Linhas titulo="Pulados" cor="var(--color-orange)" itens={resultado.skippedDetails} />
             </>
           ) : (
             <>
@@ -260,6 +250,29 @@ export default function ImportarLeads({ aoFechar, aoImportar }) {
         </div>
       </div>
     </div>
+  )
+}
+
+/** As linhas de um desfecho — o número da linha na planilha, e o porquê. */
+function Linhas({ titulo, cor, itens }) {
+  if (!itens?.length) return null
+  return (
+    <>
+      <div className="ios-list-header" style={{ paddingLeft: 4 }}>{titulo}</div>
+      <div style={{ background: 'var(--color-surface-secondary)', borderRadius: 10, marginBottom: 12 }}>
+        {itens.map((d, i) => (
+          <div key={`${titulo}-${d.line}-${i}`} style={{
+            display: 'flex', gap: 10, padding: '8px 12px', fontSize: 13,
+            borderTop: i ? '1px solid var(--color-separator)' : 'none',
+          }}>
+            <span style={{
+              fontVariantNumeric: 'tabular-nums', color: cor, fontWeight: 600, whiteSpace: 'nowrap',
+            }}>linha {d.line}</span>
+            <span style={{ overflowWrap: 'anywhere' }}>{d.message}</span>
+          </div>
+        ))}
+      </div>
+    </>
   )
 }
 

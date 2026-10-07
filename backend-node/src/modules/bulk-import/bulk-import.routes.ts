@@ -167,10 +167,20 @@ interface ImportResult {
   skipped: number
   errors: number
   errorDetails: Array<{ line: number; message: string }>
+  /**
+   * POR QUE cada linha pulada foi pulada (so a importacao de leads preenche).
+   *
+   * O contador sozinho conta meia verdade: "3 pulados" numa planilha de 300
+   * contatos nao diz QUAIS, e a pessoa fica com duas escolhas igualmente
+   * ruins — conferir os 300 na mao ou confiar. Pular e a decisao mais comum
+   * da importacao (e a mais silenciosa), entao ela precisa do mesmo numero de
+   * linha que a recusa ja tem.
+   */
+  skippedDetails: Array<{ line: number; message: string }>
 }
 
 function resultadoVazio(): ImportResult {
-  return { imported: 0, updated: 0, skipped: 0, errors: 0, errorDetails: [] }
+  return { imported: 0, updated: 0, skipped: 0, errors: 0, errorDetails: [], skippedDetails: [] }
 }
 
 async function runInsert(table: string, data: Record<string, unknown>): Promise<void> {
@@ -559,11 +569,25 @@ async function identidadesDeLead(tenantId: bigint): Promise<IdentidadesDeLead> {
   return ident
 }
 
-/** Identidade, na ordem do que a planilha de contatos costuma ter. */
-function jaEstaNoFunil(ident: IdentidadesDeLead, data: Record<string, string>, fones: string[]): boolean {
-  if (data.cpf_cnpj && ident.docs.has(data.cpf_cnpj)) return true
-  if (fones.some((f) => ident.fones.has(f))) return true
-  return !!data.email && ident.emails.has(data.email)
+/**
+ * POR QUAL identidade esta linha ja esta no funil — ou nulo.
+ *
+ * Devolve o motivo, e nao um sim/nao, porque e isso que a pessoa precisa ler:
+ * o caso que mais confunde e o contato que entra com OUTRO NOME e o mesmo
+ * telefone. Sem dizer qual identidade bateu, "pulado" parece defeito.
+ */
+function motivoDeJaEstarNoFunil(
+  ident: IdentidadesDeLead, data: Record<string, string>, fones: string[]
+): string | null {
+  if (data.cpf_cnpj && ident.docs.has(data.cpf_cnpj)) {
+    return `O documento ${data.cpf_cnpj} ja esta no funil.`
+  }
+  const fone = fones.find((f) => ident.fones.has(f))
+  if (fone) return `O telefone ${fone} ja esta no funil (pode estar com outro nome).`
+  if (data.email && ident.emails.has(data.email)) {
+    return `O e-mail ${data.email} ja esta no funil.`
+  }
+  return null
 }
 
 /** O lead aceito passa a contar como identidade conhecida — ver (2) acima. */
@@ -752,7 +776,11 @@ export async function importLeads(tenantId: number, rows: Array<Record<string, u
     try {
       const data = normalizarLead(rows[i] ?? {})
       const nome = data.nome
-      if (!nome) { result.skipped++; continue }
+      if (!nome) {
+        result.skipped++
+        result.skippedDetails.push({ line, message: 'Sem nome: o lead nao teria como ser chamado.' })
+        continue
+      }
 
       const conferido = valoresDoLead(data, responsaveis)
       if ('motivo' in conferido) {
@@ -762,7 +790,12 @@ export async function importLeads(tenantId: number, rows: Array<Record<string, u
       }
 
       const fones = [data.telefone, data.whatsapp].filter((f): f is string => !!f)
-      if (jaEstaNoFunil(ident, data, fones)) { result.skipped++; continue }
+      const jaExiste = motivoDeJaEstarNoFunil(ident, data, fones)
+      if (jaExiste) {
+        result.skipped++
+        result.skippedDetails.push({ line, message: jaExiste })
+        continue
+      }
 
       // Uma linha por vez, de proposito: `createMany` gravaria o lote num
       // comando so e perderia QUAL linha falhou — e o numero da linha e a

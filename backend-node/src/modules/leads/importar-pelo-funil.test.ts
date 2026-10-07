@@ -156,6 +156,32 @@ describe('a planilha entra pelo funil da empresa', () => {
     expect(lead?.vendedor_id).not.toBe(vendedorId)
   })
 
+  it('a linha pulada diz POR QUE foi pulada, com o numero dela', async () => {
+    // "3 pulados" numa planilha de 300 contatos nao diz QUAIS, e sobra
+    // conferir os 300 na mao. O caso que mais confunde e o contato que ja
+    // estava no funil com OUTRO NOME e o mesmo telefone — sem o motivo, isso
+    // parece defeito da importacao.
+    await api.post('/api/leads/importar', {
+      linhas: [{ nome: 'Primeiro Contato', telefone: '43991117777' }],
+    }, { token: tokenAdmin })
+
+    const r = await api.post('/api/leads/importar', {
+      linhas: [
+        { nome: 'Outro Nome Mesmo Telefone', telefone: '(43) 99111-7777' },
+        { nome: '', telefone: '43991116666' },
+      ],
+    }, { token: tokenAdmin })
+
+    expect(r.status).toBe(200)
+    expect(r.json.data).toMatchObject({ imported: 0, skipped: 2 })
+    const motivos = r.json.data.skippedDetails as Array<{ line: number; message: string }>
+    expect(motivos).toHaveLength(2)
+    expect(motivos[0]).toMatchObject({ line: 2 })
+    expect(motivos[0]?.message).toContain('43991117777')
+    expect(motivos[1]).toMatchObject({ line: 3 })
+    expect(motivos[1]?.message).toContain('Sem nome')
+  })
+
   it('planilha sem linha nenhuma recusa com 422', async () => {
     const r = await api.post('/api/leads/importar', { linhas: [] }, { token: tokenAdmin })
     expect(r.status).toBe(422)

@@ -82,3 +82,9 @@ scripts/video-do-sistema/perfil-chrome*/
 scripts/video-do-sistema/quadros.json
 scripts/video-do-sistema/lista.txt
 scripts/video-do-sistema/.gravacao.log
+
+# O perfil descartavel do Chrome que cada roteiro abre (scripts/roteiros).
+# Sao dezenas de MB por rodada e nada ali e fonte: o programa apaga e
+# recria a pasta no comeco de cada percurso. Ficava sem ignore porque os
+# quatro primeiros roteiros nunca foram adicionados com `git add -A`.
+scripts/roteiros/perfil-*/
