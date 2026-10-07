@@ -17,7 +17,7 @@
  * exigência e uma delas ficaria para trás.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import api, { carregarTodos } from '../services/api'
 import PageHeader from '../components/PageHeader'
 import OrdemDeServicoCampo, { ImagemDaApi } from '../components/OrdemDeServicoCampo'
@@ -210,6 +210,8 @@ export default function ServiceOrders() {
     relogioDoAviso.current = setTimeout(() => setToast(''), duracao)
   }, [])
 
+  const [parametros, setParametros] = useSearchParams()
+
   const carregar = useCallback(async () => {
     setCarregando(true)
     setErro('')
@@ -224,6 +226,34 @@ export default function ServiceOrders() {
   }, [status, tipo, busca])
 
   useEffect(() => { void carregar() }, [carregar])
+
+  /**
+   * `?abrir=<id>` ABRE a ordem assim que a tela monta.
+   *
+   * E o outro lado do botao "🧾 OS" do cartao da agenda (07/10/2026): sem
+   * isto, o botao levaria a LISTA e a pessoa teria de procurar a ordem pelo
+   * numero — que e exatamente o trabalho que o botao existe para evitar.
+   *
+   * O parametro sai da URL depois de usado (`replace`), senao recarregar a
+   * pagina ou voltar no navegador reabriria o quadro sem ninguem ter pedido.
+   * E erra em silencio de proposito: ordem de outra empresa, numero inventado
+   * ou ordem que o tecnico nao alcanca respondem 404, e a pessoa fica na lista
+   * — que e o destino do botao de qualquer forma.
+   */
+  useEffect(() => {
+    const pedido = parametros.get('abrir')
+    if (!pedido) return
+    setParametros({}, { replace: true })
+    void (async () => {
+      try {
+        const [{ data }, pend] = await Promise.all([
+          api.get(`/service-orders/${pedido}`),
+          api.get(`/service-orders/${pedido}/pendencias`).catch(() => null),
+        ])
+        setDetalhe({ ordem: data.data, pendencias: pend?.data?.data ?? null })
+      } catch { /* a lista ja esta na tela */ }
+    })()
+  }, [parametros, setParametros])
 
   // Os seletores carregam uma vez. `carregarTodos` respeita o teto de 100 por
   // página da API — pedir `per_page=500` devolve 422 e deixa o seletor vazio,

@@ -12,16 +12,24 @@ import { STATUS_FILTERS_EXPENSES } from '../utils/statusFilters'
 
 const columns = [
   { key: 'descricao', label: 'Descrição' },
-  // Categoria, valor e vencimento como chips coloridos, no vocabulario que o
+  // Categoria, valor e data como chips coloridos, no vocabulario que o
   // financeiro inteiro usa (Cobrancas, Regua, Faturas): roxo e classificacao,
   // verde e dinheiro, azul e data. O status vira borda + badge do cartao.
   //
-  // O vencimento era TEXTO e a categoria era azul. Numa faixa larga dava para
+  // A data era TEXTO e a categoria era azul. Numa faixa larga dava para
   // ler tudo na mesma linha; no cartao em grade a data sumia no meio do texto
   // corrido, e e por ela que se decide o que pagar primeiro.
   { key: 'categoria', label: 'Categoria', chip: 'purple', chipIcone: '🏷️' },
   { key: 'valor', label: 'Valor', money: true, chip: 'green', chipIcone: '💳' },
-  { key: 'vencimento', label: 'Vencimento', date: true, chip: 'blue', chipIcone: '📅' },
+  /* `data`, e nao `vencimento`.
+   *
+   * A coluna chamava-se "Vencimento" e lia um campo que NAO EXISTE: a tabela
+   * `expenses` tem `data` (a data da despesa) e nunca teve `vencimento`. O
+   * chip azul ficava vazio em todas as 46 despesas da empresa de teste — e
+   * ninguem estranhava, porque celula vazia parece dado faltando, nao campo
+   * inventado. Achado em 07/10/2026 percorrendo a tela com a conta do
+   * financeiro. */
+  { key: 'data', label: 'Data', date: true, chip: 'blue', chipIcone: '📅' },
   { key: 'status', label: 'Status' },
 ]
 
@@ -37,9 +45,20 @@ const formFields = [
     { value: 'outro', label: 'Outro' },
   ]},
   { key: 'valor', label: 'Valor', type: 'number', required: true, secao: 'Valores', secaoIcone: '💳' },
-  { key: 'vencimento', label: 'Vencimento', type: 'date', required: true, secao: 'Valores' },
+  /* O CAMPO QUE IMPEDIA LANCAR QUALQUER DESPESA.
+   *
+   * O formulario mandava `vencimento`; a API exige `data` (`expenses.data`,
+   * obrigatoria) e DESCARTA chave desconhecida. Resultado, medido em
+   * 07/10/2026 clicando com a conta do financeiro: toda tentativa de salvar
+   * respondia "Corrija antes de salvar — data: obrigatorio", apontando um
+   * campo que nao existia na tela. A tela de Despesas nao conseguia criar
+   * UMA despesa — as 46 da base entraram por script.
+   *
+   * Mesma familia da memoria `campo-fora-do-schema-some-calado`: nome de campo
+   * que a API nao conhece some sem erro, e o que sobra e uma recusa que fala de
+   * outra coisa. */
+  { key: 'data', label: 'Data', type: 'date', required: true, secao: 'Valores' },
   { key: 'fornecedor', label: 'Fornecedor', secao: 'Complemento', secaoIcone: '📦' },
-  { key: 'observacao', label: 'Observação', type: 'textarea', secao: 'Complemento' },
 ]
 
 const acoes = [

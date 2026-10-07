@@ -20,6 +20,7 @@
 // acende. Escrever o caminho AQUI, nem em comentario, tem o mesmo efeito.
 
 import { useState, useEffect, useCallback, useMemo } from 'react'
+import { useNavigate } from 'react-router-dom'
 import api from '../services/api'
 import { useAuth } from '../contexts/AuthContext'
 import PageHeader from '../components/PageHeader'
@@ -74,7 +75,7 @@ const ENCERRADAS = ['concluida', 'cancelada']
  * chips coloridos por tipo de informação (serviço, placa), ações no pé
  * centralizadas.
  */
-function OsCard({ os, onAction, onVer, onVerObs, onIniciar, ehTecnico }) {
+function OsCard({ os, onAction, onVer, onVerObs, onIniciar, onAbrirOs, ehTecnico }) {
   const encerrada = ENCERRADAS.includes(os.status)
   const temObs = !!String(os.observacoes ?? '').trim()
   const quantasMensagens = Number(os.mensagens ?? 0)
@@ -192,6 +193,23 @@ function OsCard({ os, onAction, onVer, onVerObs, onIniciar, ehTecnico }) {
           onClick={() => onVer(os)} title="Ver os dados desta visita">
           📅 Ver
         </button>
+        {/* ABRIR A ORDEM — o caminho que faltava.
+            Pedido do dono em 07/10/2026, com o print do celular: "colocar
+            botao pra ver OS e ser direcionado ate a respectiva OS".
+
+            A agenda e onde o tecnico ve o DIA; a ordem e onde ele trabalha —
+            check-list, materiais, fotos e o botao que conclui. Entre as duas
+            havia uma FRASE ("conclua em Minhas Ordens") e nenhum caminho: ele
+            tinha de abrir o menu, entrar na lista e procurar a ordem pelo
+            numero, no celular, de pe no cliente.
+
+            Vai para `/service-orders?abrir=<id>`, e a tela de Ordens abre
+            direto no quadro daquela ordem. */}
+        <button className="ios-btn ios-btn-secondary ios-btn-sm"
+          onClick={() => onAbrirOs(os)}
+          title="Abrir a ordem de servico: check-list, materiais, fotos e conclusao">
+          🧾 OS
+        </button>
         {/* A CONVERSA da ordem. Aparece SEMPRE, e nao so quando ja ha
             recado: e por aqui que o escritorio responde o tecnico, e botao
             que so existe depois que o outro lado falou nao serve de canal.
@@ -235,7 +253,7 @@ function OsCard({ os, onAction, onVer, onVerObs, onIniciar, ehTecnico }) {
         ) : ehTecnico ? (
           os.status === 'em_andamento' ? (
             <span style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>
-              em andamento — conclua em Minhas Ordens
+              em andamento
             </span>
           ) : (
             <button className="ios-btn ios-btn-sm" onClick={() => onIniciar(os)}
@@ -260,6 +278,7 @@ export default function Agenda() {
   // nao tem o que listar e o segundo responde 403.
   const { user } = useAuth()
   const ehTecnico = user?.perfil === 'instalador'
+  const navegar = useNavigate()
   const [view, setView] = useState('day')   // 'day' | 'week'
   const [date, setDate] = useState(todayISO)
   const [installerId, setInstallerId] = useState('')
@@ -385,6 +404,9 @@ export default function Agenda() {
     } finally { setBusy(false) }
   }
 
+  /** Leva para a tela de Ordens JA ABERTA na ordem deste cartao. */
+  function abrirOrdem(os) { navegar(`/service-orders?abrir=${os.id}`) }
+
   function openVer(os) { setVisita(os); setModoDaVisita('ver') }
   function openEdit(os) { setVisita(os); setModoDaVisita('editar') }
 
@@ -505,6 +527,7 @@ export default function Agenda() {
                       onAction={openEdit}
                       onVer={openVer}
                       onIniciar={iniciarVisita}
+                      onAbrirOs={abrirOrdem}
                       ehTecnico={ehTecnico}
                       onVerObs={setVendoObs}
                     />
