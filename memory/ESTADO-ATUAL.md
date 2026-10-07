@@ -7,6 +7,39 @@
 
 Atualizado em: 07/10/2026
 
+## O que mudou em 07/10 — a planilha de contatos entra pelo FUNIL (`8445ed4`, `011a440`, `e34220f`)
+
+Pedido do dono: artefato do passo a passo de importar leads por planilha —
+"isso na parte de cadastrar lead". A importacao existia so em
+`POST /admin/bulk-import`, da PLATAFORMA (super_admin escolhe a empresa): quem
+cadastra lead nunca chegava la, justamente no dia em que a lista de contatos e
+tudo o que a empresa tem.
+
+- **`POST /leads/importar`** + botao "Importar planilha" ao lado do "+ Novo
+  Lead". Tres diferencas para a rota da plataforma: a EMPRESA sai da sessao
+  (nunca do corpo), o VENDEDOR importa como DONO (sem isso ele subiria 300
+  contatos e veria o funil continuar vazio — o recorte e por `vendedor_id`), e
+  o limite e 2.000 linhas por requisicao.
+- **A regra nao foi reescrita**: `importLeads` da plataforma virou exportada, e
+  o `import()` e dinamico porque `bulk-import` importa constantes de
+  `leads.routes`. Duas copias e como uma das duas para de aceitar "etapa" como
+  "estagio" e ninguem nota.
+- **`skippedDetails`**: cada linha pulada diz o motivo com o numero dela. Veio
+  do percurso — uma linha boa foi pulada e so o banco sabia explicar (telefone
+  ja no funil **com outro nome**). Virou [[contador-sem-motivo-por-linha]].
+- **O isolamento-tenant pedia 403 no `/invoices/:id/pay` para o financeiro** e
+  estava travando um DEFEITO (corrigido ontem): a pergunta virou a certa — ele
+  da baixa pela PORTA DA BAIXA, nao pela edicao de status.
+- As duas rotas da conversa da ordem (encerrar/reabrir) entraram no mapa de
+  arquitetura, que estava vermelho desde a entrega delas.
+
+**Quinto roteiro** (`scripts/roteiros/percorrer-importacao.mjs` +
+`roteiro-importacao.json`), oito passos na empresa 66 com a conta de vendedor,
+terminando com a MESMA planilha subida de novo (0 entraram, 7 pulados).
+Artefato: https://claude.ai/code/artifact/f41dc7eb-ed08-4af7-9487-389ed3703d9a
+Print: `Downloads/artefato-importacao-de-leads.png`. Licao de percurso:
+[[clique-sintetico-nao-abre-o-cartao]].
+
 ## O que mudou em 07/10 (noite) — Modulos e Precos em grade (`779dc1b`, `84c4b2e`)
 
 O QUARTO pedido do dia com a mesma frase ("transformar em card as planilhas"),
