@@ -100,6 +100,32 @@ Prints de PRODUCAO em `Downloads` (`2026-10-07_migracoes-revisar-e-editar-*`,
 `2026-10-07_migrar-api-empresas-*`), com token assinado pela APP_KEY — so
 leitura, ver [[print-sem-redefinir-senha]]. No ar: `index-BleIfx_q.js`.
 
+## O que mudou em 07/10 (noite) — a ficha do lead no funil (`91b5a17`, `068bf0d`)
+
+Pedido do dono em cima de um print da ficha de um lead.
+
+- **O telefone saia CRU (`43994551120`).** O lead chega de formulario do site,
+  de planilha e de bot, e no banco e so digito. Pior: era esse numero que o
+  "Converter em Cliente" copiava para `clients`, entao o telefone do cliente
+  NASCIA sem mascara, diferente de todo telefone digitado na tela. Mascarar so
+  no `onChange` conserta a linha de quem reescreve o campo e deixa intacta a de
+  quem so clica em Salvar — por isso a mascara agora e na ABERTURA. O servidor
+  aceita mascarado (`max(20)`; o documento passa por `apenasDigitos`).
+- **Nao dava para falar com o lead.** Telefone e WhatsApp ganharam botao ao
+  lado (`tel:` e `wa.me` com o 55 na frente — sem o pais o WhatsApp diz que o
+  numero e invalido, e isso parece defeito do cadastro). So com 10+ digitos, e
+  com o vao reservado para o campo nao encolher debaixo do dedo.
+- **`.ios-form-row textarea` nunca teve regra de CSS.** Saia no padrao cru do
+  navegador — MONOESPACADO, borda dura, caixinha de 200px — dentro da caixa
+  cinza onde todo o resto e texto na fonte do painel. Nao era so do funil:
+  pegava "Descricao" em Planos, "Observacao" em Clientes e todo
+  `type: 'textarea'` da CrudPage.
+- Quatro cabecalhos de secao em emoji viraram desenho (`SecaoDoModal`), e os
+  campos vazios ganharam o formato no placeholder ("(00) 00000-0000") ou o
+  traco. Mesma familia do modal da importacao.
+- Prints em `Downloads` (`2026-10-07_ficha-do-lead-*`). Bundle
+  `index-BSrtTZE3.js` + CSS `index-BJjmvdY_.css`, sha256 conferido.
+
 ## O que mudou em 07/10 (noite) — o modal da linha da importacao (`efbebec`, `5a3abd9`)
 
 Pedido do dono em cima de um print do modal "Linha #2" da importacao. Ele
