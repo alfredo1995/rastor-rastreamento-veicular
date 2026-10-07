@@ -1,10 +1,57 @@
-import { useState, useEffect } from 'react'
+/**
+ * MIGRAÇÕES / SINCRONISMO — trazer uma base inteira de planilha, conferindo
+ * antes de gravar.
+ *
+ * ─── O que mudou em 07/10/2026 (pedido do dono, em cima de um print) ──
+ *
+ * "Transformar em card o que for planilha" — e o print era justamente o passo
+ * 3, Revisar e Editar, que JÁ era cartão. O que ele estava olhando não era a
+ * falta de cartão: era um cartão que não aproveitava nada de ser cartão.
+ *
+ *   · faixa de largura cheia por linha, com um texto de 40 caracteres
+ *     ocupando 1.200px — oito registros não cabiam numa tela, e conferir
+ *     cem linhas virava meia hora de rolagem;
+ *   · todo campo no MESMO chip cinza, com o rótulo do mesmo tamanho e da
+ *     mesma cor do valor ("Nome: ANA PAULA", "Cidade: LONDRINA"), então o
+ *     que mais se enxergava na tela era a palavra "Nome:" repetida;
+ *   · o veredito da linha (OK / Erro) era um selo pequeno no canto, do
+ *     mesmo peso do resto;
+ *   · sem nenhum jeito de ver SÓ as linhas com erro — com 300 registros, as
+ *     quatro recusadas tinham de ser caçadas rolando.
+ *
+ * Agora: grade de cartões (3 por linha num monitor), rótulo pequeno em caixa
+ * alta com ícone sobre o valor, borda e faixa na cor do veredito, e um filtro
+ * "Todos · Válidos · Com erro" no cabeçalho — porque numa importação o
+ * trabalho é consertar o que ficou vermelho, e não reler o que já está certo.
+ */
+import { useState, useEffect, useMemo } from 'react'
 import api, { carregarTodos } from '../services/api'
 import { caixaDoPainel } from '../utils/formatting'
 import PageHeader from '../components/PageHeader'
+// `Secao` e nao `SecaoDaTela`: e o nome que o componente tem na tela, e e o
+// que a vistoria de UI procura para dizer que o formulario esta agrupado.
+import Secao from '../components/SecaoDaTela'
+import PassosDoAssistente from '../components/PassosDoAssistente'
+import Dado, { GradeDeDados } from '../components/DadoDeFicha'
+import Chip from '../components/ChipDeCartao'
+import StatusFilterCards from '../components/StatusFilterCards'
+import {
+  IconeEmpresa, IconePlanilha, IconeMapear, IconeConferir, IconeBandeira,
+  IconeEnviarArquivo, IconeVisto, IconeAlerta, IconeEspera,
+  IconeLapis, IconeLixeira, IconeLupa, IconeSeta,
+  IconeCarro, IconePessoa, IconeRastreador, IconeSim, IconeFunil,
+} from '../components/IconesDaMigracao'
+import {
+  IconeTelefone, IconeEmail, IconeLocal, IconeDocumento, IconeDinheiro,
+  IconeNota, IconeEtiqueta, IconeCelular,
+} from '../components/IconesDeCampo'
 
 const ENTITY_TYPES = [
-  { value: 'vehicles', label: 'Veículos', fields: [
+  {
+    value: 'vehicles', label: 'Veículos',
+    icone: <IconeCarro tamanho={22} />, cor: 'blue',
+    resumo: 'Placa, marca, modelo, chassi. A placa pode ser consultada na API.',
+    fields: [
     { key: 'placa', label: 'Placa', required: true },
     { key: 'marca', label: 'Marca' },
     { key: 'modelo', label: 'Modelo' },
@@ -19,7 +66,11 @@ const ENTITY_TYPES = [
     { key: 'renavam', label: 'Renavam' },
     { key: 'status', label: 'Status' },
   ]},
-  { value: 'clients', label: 'Clientes', fields: [
+  {
+    value: 'clients', label: 'Clientes',
+    icone: <IconePessoa tamanho={22} />, cor: 'green',
+    resumo: 'Quem paga: nome, documento, contato e endereço.',
+    fields: [
     { key: 'nome', label: 'Nome', required: true },
     { key: 'cpf_cnpj', label: 'CPF/CNPJ' },
     { key: 'email', label: 'E-mail' },
@@ -29,7 +80,11 @@ const ENTITY_TYPES = [
     { key: 'estado', label: 'UF' },
     { key: 'cep', label: 'CEP' },
   ]},
-  { value: 'devices', label: 'Dispositivos', fields: [
+  {
+    value: 'devices', label: 'Dispositivos',
+    icone: <IconeRastreador tamanho={22} />, cor: 'purple',
+    resumo: 'Os rastreadores, pelo IMEI. Entram no estoque técnico.',
+    fields: [
     { key: 'imei', label: 'IMEI', required: true },
     { key: 'modelo', label: 'Modelo' },
     // Gravado em `devices.identificador` — a coluna `numero_serie` nunca
@@ -37,7 +92,11 @@ const ENTITY_TYPES = [
     { key: 'numero_serie', label: 'Nº Série' },
     { key: 'status', label: 'Status' },
   ]},
-  { value: 'chips', label: 'Chips', fields: [
+  {
+    value: 'chips', label: 'Chips',
+    icone: <IconeSim tamanho={22} />, cor: 'teal',
+    resumo: 'Pelo ICCID. É a planilha que completa o que a plataforma não informa.',
+    fields: [
     { key: 'iccid', label: 'ICCID', required: true },
     { key: 'numero', label: 'Número' },
     { key: 'linha', label: 'Linha' },
@@ -57,7 +116,11 @@ const ENTITY_TYPES = [
   // servidor aceita "Em negociação" e "Facebook" e converte, mas recusa a
   // linha com um valor que não existe — estágio inventado não dá erro em
   // lugar nenhum e faz o lead desaparecer do quadro do funil.
-  { value: 'leads', label: 'Leads (Funil)', fields: [
+  {
+    value: 'leads', label: 'Leads (Funil)',
+    icone: <IconeFunil tamanho={22} />, cor: 'orange',
+    resumo: 'A agenda de contatos que a empresa já tinha. Quem está no funil é pulado, nunca reescrito.',
+    fields: [
     { key: 'nome', label: 'Nome', required: true },
     { key: 'telefone', label: 'Telefone' },
     { key: 'whatsapp', label: 'WhatsApp' },
@@ -88,6 +151,56 @@ const ENTITY_TYPES = [
     { key: 'vendedor_email', label: 'E-mail do Vendedor' },
   ]},
 ]
+
+/**
+ * O DESENHO que acompanha cada campo no cartao de revisao.
+ *
+ * Pedido do dono em 07/10/2026, na tela de Indicadores, e vale igual aqui: o
+ * cartao escrevia "Telefone: (43) 3322-1190" e a PALAVRA ocupava metade da
+ * linha util. O fone diz a mesma coisa sem ocupar nada, e o rotulo pequeno em
+ * caixa alta fica embaixo dele para quem precisar conferir.
+ *
+ * Campo sem desenho proprio fica sem nenhum — inventar um icone generico para
+ * "Ano Modelo" so poria uma figura sem significado ao lado do numero. O
+ * rotulo ja esta escrito.
+ */
+const ICONE_DO_CAMPO = {
+  nome: <IconePessoa tamanho={12} />,
+  placa: <IconeEtiqueta tamanho={12} />,
+  veiculo_placa: <IconeEtiqueta tamanho={12} />,
+  telefone: <IconeTelefone tamanho={12} />,
+  whatsapp: <IconeCelular tamanho={12} />,
+  email: <IconeEmail tamanho={12} />,
+  email_secundario: <IconeEmail tamanho={12} />,
+  cidade: <IconeLocal tamanho={12} />,
+  municipio: <IconeLocal tamanho={12} />,
+  endereco: <IconeLocal tamanho={12} />,
+  estado: <IconeLocal tamanho={12} />,
+  uf: <IconeLocal tamanho={12} />,
+  cep: <IconeLocal tamanho={12} />,
+  cpf_cnpj: <IconeDocumento tamanho={12} />,
+  chassi: <IconeDocumento tamanho={12} />,
+  renavam: <IconeDocumento tamanho={12} />,
+  valor: <IconeDinheiro tamanho={12} />,
+  valor_estimado: <IconeDinheiro tamanho={12} />,
+  observacao: <IconeNota tamanho={12} />,
+  imei: <IconeRastreador tamanho={12} />,
+  iccid: <IconeSim tamanho={12} />,
+  numero: <IconeSim tamanho={12} />,
+  linha: <IconeTelefone tamanho={12} />,
+  estagio: <IconeFunil tamanho={12} />,
+  marca: <IconeCarro tamanho={12} />,
+  modelo: <IconeCarro tamanho={12} />,
+  veiculo_marca: <IconeCarro tamanho={12} />,
+  veiculo_modelo: <IconeCarro tamanho={12} />,
+  vendedor_email: <IconeEmail tamanho={12} />,
+}
+
+/** A cor do cartao de cada entidade, no mesmo vocabulario do `PageHeader`. */
+const PALETA = {
+  blue: '#007AFF', green: '#34C759', purple: '#AF52DE',
+  teal: '#30B0C7', orange: '#FF9500',
+}
 
 /**
  * Campos que o painel grava em MINUSCULAS, nas entidades importaveis.
@@ -200,6 +313,17 @@ export default function BulkImport() {
   const [importing, setImporting] = useState(false)
   const [result, setResult] = useState(null)
   const [error, setError] = useState('')
+  /**
+   * O filtro da revisao: `todos`, `ok` ou `erro`.
+   *
+   * Numa planilha de 300 contatos, as que interessam sao as 4 que o validador
+   * recusou — e ate 07/10/2026 elas so podiam ser achadas rolando a lista
+   * inteira procurando a tarja vermelha. O contador "4 com erro" ficava no
+   * topo dizendo que existiam, sem dizer onde.
+   */
+  const [filtro, setFiltro] = useState('todos')
+  /** O arquivo esta sendo arrastado por cima da area de soltar? */
+  const [arrastando, setArrastando] = useState(false)
 
   useEffect(() => {
     // Mesma armadilha da tela de veiculos: per_page=500 e recusado com 422
@@ -218,6 +342,7 @@ export default function BulkImport() {
     setEditingRow(null)
     setResult(null)
     setError('')
+    setFiltro('todos')
     setStep(1)
   }
 
@@ -445,93 +570,195 @@ export default function BulkImport() {
   const okCount = editRows.filter(r => r._status === 'ok').length
   const errCount = editRows.filter(r => r._status === 'erro').length
 
+  /**
+   * As linhas que o filtro deixa ver, com o indice ORIGINAL preso a cada uma.
+   *
+   * O indice tem de viajar junto: `openEditRow`, `removeRow` e `lookupPlaca`
+   * recebem a posicao dentro de `editRows`, e filtrando a lista o `map` daria
+   * a posicao dentro do FILTRO — editar a segunda linha com erro mexeria na
+   * segunda linha da planilha, que pode estar certa. E o tipo de defeito que
+   * nao da erro em lugar nenhum e grava o dado trocado.
+   */
+  const linhasVisiveis = useMemo(() => (
+    editRows
+      .map((row, idx) => ({ row, idx }))
+      .filter(({ row }) => (
+        filtro === 'todos' ? true
+          : filtro === 'ok' ? row._status === 'ok'
+            : row._status !== 'ok'
+      ))
+  ), [editRows, filtro])
+
+  const PASSOS = [
+    { n: 1, rotulo: 'Carregar planilha', icone: <IconePlanilha tamanho={15} /> },
+    { n: 2, rotulo: 'Mapear colunas', icone: <IconeMapear tamanho={15} /> },
+    { n: 3, rotulo: 'Revisar e editar', icone: <IconeConferir tamanho={15} /> },
+    { n: 4, rotulo: 'Resultado', icone: <IconeBandeira tamanho={15} /> },
+  ]
+
+  const colunasMapeadas = parsed
+    ? parsed.headers.filter(h => mapping[h]).length
+    : 0
+
+  const empresaEscolhida = tenants.find(t => String(t.id) === String(selectedTenant))
+
   return (
     <div>
       <PageHeader
         title="Migrações / Sincronismo"
-        icon="📥"
+        icon={<IconePlanilha tamanho={22} />}
         color="orange"
         subtitle="Trazer uma base inteira de fora, conferindo antes de gravar."
         right={step > 1 ? (
-          <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={resetAll}>Nova Importação</button>
+          <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={resetAll}>Nova importação</button>
         ) : null}
       />
 
-      {/* Stepper */}
-      <div style={{ display: 'flex', gap: 6, marginBottom: 20 }}>
-        {[
-          { n: 1, label: 'Carregar Planilha' },
-          { n: 2, label: 'Mapear Colunas' },
-          { n: 3, label: 'Revisar e Editar' },
-          { n: 4, label: 'Resultado' },
-        ].map(s => (
-          <div key={s.n} style={{
-            flex: 1, padding: '10px 0', textAlign: 'center', borderRadius: 8,
-            background: step === s.n ? 'var(--color-blue)' : step > s.n ? 'rgba(52,199,89,0.15)' : 'var(--color-bg-secondary)',
-            color: step === s.n ? 'white' : step > s.n ? 'var(--color-green)' : 'var(--color-text-secondary)',
-            fontWeight: step === s.n ? 700 : 400, fontSize: 13,
-          }}>
-            {s.n}. {s.label}
-          </div>
-        ))}
-      </div>
+      {/* A trilha de passos agora e a MESMA de "Migrar API" (o item de menu
+          vizinho), e o passo ja concluido volta com um toque — quem errou o
+          mapeamento so descobre na revisao, e ali a unica saida era o botao
+          do rodape, um passo por vez.
+
+          No passo 4 ela fica inerte de proposito: a migracao ja foi gravada,
+          e voltar a revisao mostraria uma lista que nao corresponde mais ao
+          banco. Dali so se comeca de novo. */}
+      <PassosDoAssistente
+        passos={PASSOS}
+        atual={step}
+        aoIr={step < 4 ? (n) => setStep(n) : undefined}
+      />
 
       {error && (
-        <div style={{ padding: '12px 16px', marginBottom: 16, background: 'rgba(255,59,48,0.08)', borderRadius: 10, fontSize: 14, color: 'var(--color-red)' }}>
+        <div style={{
+          display: 'flex', alignItems: 'center', gap: 8,
+          padding: '12px 16px', marginBottom: 16, borderRadius: 10,
+          borderLeft: '4px solid var(--color-red)',
+          background: 'rgba(255,59,48,0.08)', fontSize: 14, color: 'var(--color-red)',
+        }}>
+          <span style={{ display: 'inline-flex', flexShrink: 0 }}><IconeAlerta tamanho={16} /></span>
           {error}
         </div>
       )}
 
-      {/* ======== STEP 1: Upload ======== */}
+      {/* ======== PASSO 1: empresa, tipo de dado e arquivo ======== */}
       {step === 1 && (
-        <div className="ios-card" style={{ padding: 24 }}>
-          <div style={{ padding: '12px 16px', marginBottom: 20, background: 'rgba(0,122,255,0.06)', borderRadius: 10, fontSize: 14, color: 'var(--color-text-secondary)', lineHeight: 1.6 }}>
-            Importe dados a partir de planilhas CSV, TSV ou TXT.<br />
-            <strong>Primeira linha = cabeçalho.</strong> A ferramenta lê, permite mapear, editar cada registro e consultar dados via API antes de migrar.
-          </div>
-
-          <div className="ios-list-header">🗂️ Empresa e Tipo de Dado</div>
-          <div className="ios-list" style={{ marginBottom: 20, background: 'var(--color-surface-secondary)' }}>
-            <div className="ios-form-row">
-              <label>Empresa</label>
-              <select value={selectedTenant} onChange={e => setSelectedTenant(e.target.value)}>
-                <option value="">-- Selecione --</option>
-                {tenants.map(t => (
-                  <option key={t.id} value={t.id}>{t.empresa_nome} {t.cnpj ? `(${t.cnpj})` : ''}</option>
-                ))}
-              </select>
+        <>
+          <Secao
+            icone={<IconeEmpresa tamanho={15} />}
+            titulo="Para qual empresa"
+            descricao="A planilha entra NESTA empresa, e importação escreve em cima de dado real. Confira antes de carregar o arquivo."
+          />
+          <div className="ios-card" style={{ padding: 20, marginBottom: 18 }}>
+            <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
+              <div className="ios-form-row">
+                <label>Empresa</label>
+                <select value={selectedTenant} onChange={e => setSelectedTenant(e.target.value)}>
+                  <option value="">-- Selecione --</option>
+                  {tenants.map(t => (
+                    <option key={t.id} value={t.id}>{t.empresa_nome} {t.cnpj ? `(${t.cnpj})` : ''}</option>
+                  ))}
+                </select>
+              </div>
             </div>
-            <div className="ios-form-row">
-              <label>Tipo</label>
-              <select value={entityType} onChange={e => { setEntityType(e.target.value); resetAll() }}>
-                {ENTITY_TYPES.map(t => (
-                  <option key={t.value} value={t.value}>{t.label}</option>
-                ))}
-              </select>
-            </div>
-            {entityType === 'leads' && (
-              <div className="ios-form-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 6 }}>
-                <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
-                  O lead é localizado por <b>documento, telefone/WhatsApp ou e-mail</b>: quem
-                  já está no funil é pulado, nunca reescrito — a planilha é a foto de um dia,
-                  e o lead no banco está sendo trabalhado.<br />
-                  <b>Estágio</b> e <b>Origem</b> aceitam o que a planilha escreve ("Em
-                  negociação", "Facebook", "Indicado") e são convertidos; valor que não existe
-                  no funil recusa a linha, com o número dela.<br />
-                  <b>E-mail do Vendedor</b> define o responsável — ele precisa ter login nesta
-                  empresa, senão o lead ficaria invisível para quem deve trabalhá-lo.
-                </div>
+            {/* A empresa escolhida repetida em VERDE embaixo do seletor.
+                Num `<select>` fechado o nome fica em letra de formulario, do
+                mesmo tamanho do rotulo — e esta e a escolha que decide em qual
+                base de producao as 300 linhas vao cair. */}
+            {empresaEscolhida && (
+              <div style={{ marginTop: 12 }}>
+                <Chip cor="green" icone={<IconeEmpresa tamanho={12} />}>
+                  {empresaEscolhida.empresa_nome}
+                </Chip>
               </div>
             )}
+          </div>
+
+          <Secao
+            icone={<IconeConferir tamanho={15} />}
+            titulo="O que vai ser importado"
+            descricao="Cada tipo tem seus campos e sua regra de duplicidade. Trocar o tipo recomeça a importação."
+          />
+          <div className="ios-card" style={{ padding: 20, marginBottom: 18 }}>
+            {/* CARTAO POR TIPO, e nao um `<select>` com cinco palavras.
+                A escolha muda tudo o que vem depois — os campos do mapeamento,
+                a validacao e a regra de "ja existe" — e num seletor fechado
+                ela tinha o mesmo peso visual de um filtro de ordenacao. */}
+            <div style={{
+              display: 'grid', gap: 10,
+              gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))',
+            }}>
+              {ENTITY_TYPES.map(t => {
+                const escolhido = entityType === t.value
+                const cor = PALETA[t.cor] || 'var(--color-blue)'
+                return (
+                  <div
+                    key={t.value}
+                    onClick={() => { setEntityType(t.value); resetAll() }}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setEntityType(t.value); resetAll() } }}
+                    style={{
+                      padding: 14, borderRadius: 12, cursor: 'pointer', minWidth: 0,
+                      border: `2px solid ${escolhido ? cor : 'var(--color-border)'}`,
+                      background: escolhido ? `color-mix(in srgb, ${cor} 8%, var(--color-surface))` : 'var(--color-surface)',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                      <span style={{
+                        width: 38, height: 38, borderRadius: 10, flexShrink: 0,
+                        display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                        background: `color-mix(in srgb, ${cor} 14%, var(--color-surface))`, color: cor,
+                      }}>{t.icone}</span>
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontWeight: 700, fontSize: 15, overflowWrap: 'anywhere' }}>{t.label}</div>
+                        <div style={{ fontSize: 11.5, color: 'var(--color-text-tertiary)', marginTop: 1 }}>
+                          {t.fields.length} campos
+                        </div>
+                      </div>
+                    </div>
+                    <div style={{
+                      fontSize: 12, color: 'var(--color-text-secondary)',
+                      marginTop: 9, lineHeight: 1.45,
+                    }}>{t.resumo}</div>
+                  </div>
+                )
+              })}
+            </div>
+
+            {entityType === 'leads' && (
+              <div style={{
+                marginTop: 14, padding: '12px 14px', borderRadius: 10,
+                borderLeft: '4px solid var(--color-orange)',
+                background: 'rgba(255,149,0,0.08)',
+                fontSize: 12.5, color: 'var(--color-text-secondary)', lineHeight: 1.55,
+              }}>
+                O lead é localizado por <b>documento, telefone/WhatsApp ou e-mail</b>: quem
+                já está no funil é pulado, nunca reescrito — a planilha é a foto de um dia,
+                e o lead no banco está sendo trabalhado.<br />
+                <b>Estágio</b> e <b>Origem</b> aceitam o que a planilha escreve ("Em
+                negociação", "Facebook", "Indicado") e são convertidos; valor que não existe
+                no funil recusa a linha, com o número dela.<br />
+                <b>E-mail do Vendedor</b> define o responsável — ele precisa ter login nesta
+                empresa, senão o lead ficaria invisível para quem deve trabalhá-lo.
+              </div>
+            )}
+
             {entityType === 'chips' && (
-              <div className="ios-form-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 6 }}>
-                <label>Chip que já existe</label>
-                <select value={modo} onChange={e => setModo(e.target.value)}>
-                  <option value="completar">Completar o que está vazio (recomendado)</option>
-                  <option value="substituir">Substituir pelo valor da planilha</option>
-                  <option value="ignorar">Ignorar a linha</option>
-                </select>
-                <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
+              <div style={{ marginTop: 14 }}>
+                <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
+                  <div className="ios-form-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 6 }}>
+                    <label>Chip que já existe</label>
+                    <select value={modo} onChange={e => setModo(e.target.value)}>
+                      <option value="completar">Completar o que está vazio (recomendado)</option>
+                      <option value="substituir">Substituir pelo valor da planilha</option>
+                      <option value="ignorar">Ignorar a linha</option>
+                    </select>
+                  </div>
+                </div>
+                <div style={{
+                  marginTop: 10, fontSize: 12.5, lineHeight: 1.55,
+                  color: 'var(--color-text-secondary)',
+                }}>
                   O chip é localizado pelo ICCID. <b>Completar</b> não apaga nada: preenche
                   só os campos em branco — é o modo para a planilha de pacote de dados, que
                   a plataforma de rastreamento não sabe informar.
@@ -540,123 +767,234 @@ export default function BulkImport() {
             )}
           </div>
 
-          <div className="ios-list-header">📄 Carregar Planilha</div>
-          <div className="ios-list">
-            <div className="ios-form-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
-              <input type="file" accept=".csv,.tsv,.txt" onChange={handleFileChange} style={{ fontSize: 14 }} />
-              {file && (
-                <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
-                  {file.name} ({(file.size / 1024).toFixed(1)} KB)
-                </div>
-              )}
-            </div>
-          </div>
+          <Secao
+            icone={<IconeEnviarArquivo tamanho={15} />}
+            titulo="A planilha"
+            descricao="CSV, TSV ou TXT, com a PRIMEIRA LINHA de cabeçalho. Nada é gravado agora: o arquivo só é lido no navegador."
+          />
+          <div className="ios-card" style={{ padding: 20 }}>
+            {/* ARRASTAR E SOLTAR, alem do clique. O `<input type=file>` cru
+                aparecia como o botao cinza do sistema operacional, de 90px,
+                encostado na borda do cartao — a unica acao de um passo
+                inteiro, com a cara de um detalhe. Um `<label>` embrulha o
+                input (escondido) e vira a area toda. */}
+            <label
+              onDragOver={e => { e.preventDefault(); setArrastando(true) }}
+              onDragLeave={() => setArrastando(false)}
+              onDrop={e => {
+                e.preventDefault()
+                setArrastando(false)
+                if (e.dataTransfer.files?.length) handleFileChange({ target: { files: e.dataTransfer.files } })
+              }}
+              style={{
+                display: 'flex', flexDirection: 'column', alignItems: 'center',
+                gap: 8, padding: '28px 18px', borderRadius: 14, cursor: 'pointer',
+                border: `2px dashed ${arrastando ? 'var(--color-blue)' : 'var(--color-border-strong)'}`,
+                background: arrastando ? 'rgba(0,122,255,0.06)' : 'var(--color-surface-secondary)',
+                textAlign: 'center',
+              }}
+            >
+              <span style={{ color: 'var(--color-blue)' }}><IconeEnviarArquivo tamanho={34} /></span>
+              <span style={{ fontSize: 15, fontWeight: 600 }}>
+                Toque para escolher o arquivo, ou arraste aqui
+              </span>
+              <span style={{ fontSize: 12.5, color: 'var(--color-text-secondary)' }}>
+                .csv, .tsv ou .txt — separador vírgula, ponto e vírgula ou tabulação
+              </span>
+              <input
+                type="file" accept=".csv,.tsv,.txt" onChange={handleFileChange}
+                style={{ display: 'none' }}
+              />
+            </label>
 
-          {entityType === 'vehicles' && (
-            <div style={{ padding: '10px 14px', marginTop: 12, background: 'rgba(255,149,0,0.08)', borderRadius: 8, fontSize: 13, color: 'var(--color-orange)' }}>
-              Para veículos, a placa é obrigatória e deve seguir o padrão (ABC1D23 ou ABC1234). Placas válidas podem ser consultadas na API para preencher dados automaticamente.
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* ======== STEP 2: Mapear ======== */}
-      {step === 2 && parsed && (
-        <div className="ios-card" style={{ padding: 24 }}>
-          <div style={{ marginBottom: 16 }}>
-            <div style={{ fontSize: 17, fontWeight: 700 }}>Mapear Colunas</div>
-            <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
-              {parsed.headers.length} colunas encontradas, {parsed.rows.length} linhas de dados
-            </div>
-          </div>
-
-          <div style={{ marginBottom: 20 }}>
-            {/* Uma coluna da planilha por CARTÃO. Era tabela de três colunas, e
-                a terceira — o SELETOR do campo RASTOR, que é o trabalho desta
-                etapa — ficava à direita, atrás do rolamento lateral. Borda
-                verde quando já mapeada, cinza quando vai ser ignorada: num
-                arquivo de 30 colunas é como se vê o que falta. */}
-            {parsed.headers.map((h, i) => (
-              <div key={i} className="ios-card" style={{
-                padding: 12, paddingLeft: 14, marginBottom: 8,
-                borderLeft: `4px solid ${mapping[h] ? 'var(--color-green)' : 'var(--color-text-tertiary)'}`,
+            {file && (
+              <div style={{
+                display: 'flex', alignItems: 'center', gap: 10, marginTop: 14,
+                padding: '12px 14px', borderRadius: 10,
+                borderLeft: '4px solid var(--color-green)',
+                background: 'rgba(52,199,89,0.08)',
               }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
-                  <strong style={{ fontSize: 14 }}>{h}</strong>
-                  {parsed.rows[0]?.[h] ? (
-                    <span style={{
-                      display: 'inline-flex', alignItems: 'center', gap: 5,
-                      padding: '3px 10px', borderRadius: 999, fontSize: 12, fontWeight: 600,
-                      color: 'var(--color-text-secondary)', background: 'var(--color-surface-tertiary)',
-                      maxWidth: 220, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-                    }} title={String(parsed.rows[0][h])}>
-                      ex.: {parsed.rows[0][h]}
-                    </span>
-                  ) : null}
-                </div>
-                <select
-                  className="ios-input"
-                  value={mapping[h] || ''}
-                  onChange={e => setMapping(prev => ({ ...prev, [h]: e.target.value }))}
-                  style={{ width: '100%' }}
-                >
-                  <option value="">— Ignorar esta coluna —</option>
-                  {entityConfig.fields.map(f => (
-                    <option key={f.key} value={f.key}>{f.label} ({f.key})</option>
-                  ))}
-                </select>
-              </div>
-            ))}
-          </div>
-
-          <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-            <button className="ios-btn ios-btn-plain" onClick={() => setStep(1)}>Voltar</button>
-            <button className="ios-btn ios-btn-primary" onClick={buildEditRows}>
-              Próximo: Revisar Dados
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* ======== STEP 3: Editar ======== */}
-      {step === 3 && (
-        <div>
-          <div className="ios-card" style={{ padding: 16, marginBottom: 16 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-              <div>
-                <span style={{ fontSize: 17, fontWeight: 700 }}>Revisar e Editar</span>
-                <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginTop: 2 }}>
-                  {editRows.length} registros | <span style={{ color: 'var(--color-green)' }}>{okCount} válidos</span>
-                  {errCount > 0 && <> | <span style={{ color: 'var(--color-red)' }}>{errCount} com erro</span></>}
+                <span style={{ color: 'var(--color-green)', display: 'inline-flex' }}><IconePlanilha tamanho={20} /></span>
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontWeight: 600, fontSize: 14, overflowWrap: 'anywhere' }}>{file.name}</div>
+                  <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
+                    {(file.size / 1024).toFixed(1)} KB
+                  </div>
                 </div>
               </div>
-              <div style={{ display: 'flex', gap: 8 }}>
-                {entityType === 'vehicles' && (
-                  <button className="ios-btn ios-btn-secondary" onClick={lookupAllPlacas} >
-                    Consultar Placas na API
-                  </button>
-                )}
-                <button className="ios-btn ios-btn-primary" onClick={handleMigrate} disabled={importing || okCount === 0}>
-                  {importing ? 'Migrando...' : `Migrar ${okCount} Registro(s)`}
+            )}
+
+            {/* SEGUIR COM O ARQUIVO QUE JA ESTA CARREGADO.
+                Sem este botao, voltar ao passo 1 pela trilha — para trocar a
+                empresa, que e o motivo numero um de voltar — deixava a pessoa
+                presa: o arquivo continuava lido, as linhas continuavam na
+                memoria, e a unica forma de seguir era escolher o MESMO arquivo
+                de novo, perdendo as correcoes feitas na revisao. */}
+            {parsed && (
+              <div style={{
+                marginTop: 16, display: 'flex', justifyContent: 'space-between',
+                gap: 10, flexWrap: 'wrap', alignItems: 'center',
+              }}>
+                <span style={{ fontSize: 12.5, color: 'var(--color-text-secondary)' }}>
+                  {parsed.rows.length} {parsed.rows.length === 1 ? 'linha lida' : 'linhas lidas'}
+                  {editRows.length > 0 && ', já revisadas'}
+                </span>
+                <button className="ios-btn ios-btn-primary" onClick={() => setStep(editRows.length > 0 ? 3 : 2)}>
+                  {editRows.length > 0 ? 'Voltar para a revisão →' : 'Continuar o mapeamento →'}
                 </button>
               </div>
+            )}
+
+            {/* OS CAMPOS QUE ESTA IMPORTACAO ACEITA, antes de abrir a planilha.
+                Quem prepara o arquivo precisa saber o que o sistema sabe
+                receber — e isso so aparecia no passo 2, DEPOIS de montar e
+                carregar um arquivo que podia estar com as colunas erradas.
+                O obrigatorio sai em vermelho. */}
+            <div style={{ marginTop: 18 }}>
+              <div style={{
+                fontSize: 11, fontWeight: 700, letterSpacing: '.06em',
+                textTransform: 'uppercase', color: 'var(--color-text-secondary)', marginBottom: 8,
+              }}>
+                Colunas aceitas em {entityConfig.label}
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                {entityConfig.fields.map(f => (
+                  <Chip key={f.key} cor={f.required ? 'red' : 'cinza'}>
+                    {f.label}{f.required ? ' *' : ''}
+                  </Chip>
+                ))}
+              </div>
+              <div style={{ fontSize: 12, color: 'var(--color-text-tertiary)', marginTop: 8, lineHeight: 1.5 }}>
+                O cabeçalho não precisa bater letra por letra: "Celular", "Obs", "Etapa" e
+                "Qtd Veículos" são reconhecidos, e o que sobrar você aponta à mão no próximo passo.
+              </div>
             </div>
           </div>
+        </>
+      )}
 
-          {/* Uma linha da planilha por CARTÃO, com a borda na cor do veredito.
-              Era tabela de nove colunas com `nowrap` e `ellipsis` em cada
-              célula: no celular, os campos saíam cortados E a coluna de Ações
-              ficava fora da tela — justamente onde se conserta a linha com
-              erro, que é o trabalho desta etapa.
+      {/* ======== PASSO 2: mapear colunas ======== */}
+      {step === 2 && parsed && (
+        <>
+          <Secao
+            icone={<IconeMapear tamanho={15} />}
+            titulo="Mapear colunas"
+            descricao="Cada cartão é uma COLUNA da sua planilha. Verde: já achou o campo do RASTOR. Cinza: vai ser ignorada."
+          />
+          <div className="ios-card" style={{ padding: 20 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 16 }}>
+              <Chip cor="azul" icone={<IconePlanilha tamanho={12} />}>
+                {parsed.rows.length} {parsed.rows.length === 1 ? 'linha' : 'linhas'}
+              </Chip>
+              <Chip cor="verde" icone={<IconeVisto tamanho={12} />}>
+                {colunasMapeadas} de {parsed.headers.length} colunas mapeadas
+              </Chip>
+              {colunasMapeadas < parsed.headers.length && (
+                <Chip cor="cinza">
+                  {parsed.headers.length - colunasMapeadas} serão ignoradas
+                </Chip>
+              )}
+            </div>
 
-              O MOTIVO do erro também estava só no `title` do badge, que no
-              toque não existe. Agora sai escrito. */}
+            {/* Uma coluna da planilha por CARTAO, em GRADE. Era tabela de tres
+                colunas, e a terceira — o SELETOR do campo RASTOR, que e o
+                trabalho desta etapa — ficava a direita, atras do rolamento
+                lateral. Depois virou uma faixa por coluna, e um arquivo de 30
+                colunas pedia 30 rolagens de tela. */}
+            <div style={{
+              display: 'grid', gap: 10,
+              gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))',
+            }}>
+              {parsed.headers.map((h, i) => (
+                <div key={i} className="ios-card" style={{
+                  padding: 14, minWidth: 0,
+                  borderLeft: `4px solid ${mapping[h] ? 'var(--color-green)' : 'var(--color-text-tertiary)'}`,
+                }}>
+                  <div style={{
+                    fontSize: 11, fontWeight: 700, letterSpacing: '.06em',
+                    textTransform: 'uppercase', color: 'var(--color-text-secondary)',
+                  }}>
+                    Na planilha
+                  </div>
+                  <div style={{ fontSize: 14.5, fontWeight: 700, marginTop: 2, overflowWrap: 'anywhere' }}>{h}</div>
+                  {parsed.rows[0]?.[h] ? (
+                    <div style={{ marginTop: 7 }}>
+                      <Chip cor="cinza" title={String(parsed.rows[0][h])} truncar>
+                        ex.: {parsed.rows[0][h]}
+                      </Chip>
+                    </div>
+                  ) : null}
+
+                  <div style={{
+                    display: 'flex', alignItems: 'center', gap: 7, marginTop: 11,
+                    color: mapping[h] ? 'var(--color-green)' : 'var(--color-text-tertiary)',
+                  }}>
+                    <span style={{ display: 'inline-flex', flexShrink: 0 }}><IconeSeta tamanho={15} /></span>
+                    <select
+                      className="ios-input"
+                      value={mapping[h] || ''}
+                      onChange={e => setMapping(prev => ({ ...prev, [h]: e.target.value }))}
+                      style={{ width: '100%', minWidth: 0 }}
+                    >
+                      <option value="">— Ignorar esta coluna —</option>
+                      {entityConfig.fields.map(f => (
+                        <option key={f.key} value={f.key}>{f.label} ({f.key})</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div style={{
+              marginTop: 20, display: 'flex', justifyContent: 'space-between',
+              gap: 10, flexWrap: 'wrap',
+            }}>
+              <button className="ios-btn ios-btn-plain" onClick={() => setStep(1)}>← Voltar</button>
+              <button className="ios-btn ios-btn-primary" onClick={buildEditRows}>
+                Revisar os dados →
+              </button>
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* ======== PASSO 3: revisar e editar ======== */}
+      {step === 3 && (
+        <div>
+          <Secao
+            icone={<IconeConferir tamanho={15} />}
+            titulo="Revisar e editar"
+            descricao="Um cartão por linha da planilha, com a borda na cor do veredito. Nada foi gravado ainda."
+            acao={entityType === 'vehicles' ? (
+              <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={lookupAllPlacas}>
+                Consultar placas na API
+              </button>
+            ) : null}
+          />
+
+          {/* Os contadores TAMBEM FILTRAM — e o mesmo cartao de contagem de
+              Clientes e Indicacoes. Com 300 linhas, as 4 recusadas estavam
+              anunciadas no topo e tinham de ser cacadas rolando a lista. */}
+          <StatusFilterCards
+            filters={[
+              { key: 'todos', label: 'Todos', color: '#007AFF' },
+              { key: 'ok', label: 'Válidos', color: '#34C759' },
+              { key: 'erro', label: 'Com erro', color: '#FF3B30' },
+            ]}
+            active={filtro}
+            counts={{ todos: editRows.length, ok: okCount, erro: errCount }}
+            onChange={setFiltro}
+          />
+
           {/* Dava para remover UMA A UMA todas as linhas da planilha, e a
               tela ficava com o cabecalho "0 registros" e nada embaixo —
               nenhuma palavra dizendo o que fazer. */}
           {editRows.length === 0 && (
             <div className="ios-empty">
-              <div style={{ fontSize: 46, marginBottom: 10, lineHeight: 1 }}>🧾</div>
+              <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 10, color: 'var(--color-text-tertiary)' }}>
+                <IconePlanilha tamanho={46} />
+              </div>
               <div className="ios-empty-title">Nenhuma linha sobrou</div>
               <div className="ios-empty-text">
                 Todas as linhas da planilha foram removidas. Volte ao
@@ -665,66 +1003,129 @@ export default function BulkImport() {
             </div>
           )}
 
-          <div>
-            {editRows.map((row, idx) => {
-              const cor = row._status === 'erro' ? '#FF3B30'
-                : row._status === 'ok' ? 'var(--color-green)'
-                  : 'var(--color-orange)'
+          {/* O filtro pode esvaziar a lista sem a planilha estar vazia, e os
+              dois casos precisam de respostas diferentes: "nao sobrou linha"
+              manda trocar o arquivo, "nenhuma com erro" e uma BOA noticia. */}
+          {editRows.length > 0 && linhasVisiveis.length === 0 && (
+            <div className="ios-empty">
+              <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 10, color: 'var(--color-green)' }}>
+                <IconeVisto tamanho={46} />
+              </div>
+              <div className="ios-empty-title">
+                {filtro === 'erro' ? 'Nenhuma linha com erro' : 'Nenhuma linha válida'}
+              </div>
+              <div className="ios-empty-text">
+                {filtro === 'erro'
+                  ? <>As {editRows.length} linhas passaram na validação. Pode migrar.</>
+                  : <>Nenhuma linha está pronta para migrar. Veja as que estão <strong>com erro</strong>.</>}
+              </div>
+            </div>
+          )}
+
+          {/* GRADE de cartoes, e nao uma faixa de largura cheia por linha.
+              Era o que o dono olhava no print de 07/10/2026: oito registros de
+              quatro campos ocupando oito telas, cada um com meia tela de
+              branco a direita. Num monitor cabem tres por linha; no celular,
+              um. Mesmo desenho de Clientes, Indicacoes e do Funil. */}
+          <div style={{
+            display: 'grid', gap: 12,
+            gridTemplateColumns: 'repeat(auto-fill, minmax(330px, 1fr))',
+          }}>
+            {linhasVisiveis.map(({ row, idx }) => {
+              const erro = row._status === 'erro'
+              const ok = row._status === 'ok'
+              const cor = erro ? 'var(--color-red)' : ok ? 'var(--color-green)' : 'var(--color-orange)'
+              /* Os campos PREENCHIDOS, ate oito. Mostrar os vazios encheria o
+                 cartao de travessoes: numa planilha de leads, metade das 24
+                 colunas vem em branco em quase toda linha. O que falta de
+                 OBRIGATORIO ja sai na tarja de erro, escrito. */
+              const preenchidos = entityConfig.fields.filter(f => row[f.key]).slice(0, 8)
               return (
+                /* `flex` em coluna com as acoes em `marginTop: auto`: numa
+                   grade, os cartoes da mesma linha ja tem a mesma ALTURA, mas
+                   o conteudo de cada um e de um tamanho — e o lapis e a
+                   lixeira ficavam cada um numa altura diferente, tres linhas
+                   de botoes desalinhadas lado a lado. Agora encostam todos no
+                   pe do cartao. */
                 <div key={idx} className="ios-card" style={{
-                  padding: 12, paddingLeft: 14, marginBottom: 8, borderLeft: `4px solid ${cor}`,
+                  padding: 14, minWidth: 0, borderLeft: `4px solid ${cor}`,
+                  display: 'flex', flexDirection: 'column',
                 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
-                    <span style={{ fontWeight: 700, fontSize: 13, color: 'var(--color-text-tertiary)' }}>#{idx + 1}</span>
-                    {row._status === 'ok' && <span className="ios-badge ios-badge-green">OK</span>}
-                    {row._status === 'erro' && <span className="ios-badge ios-badge-red">Erro</span>}
-                    {row._status === 'pendente' && <span className="ios-badge ios-badge-orange">Pendente</span>}
+                  <div style={{
+                    display: 'flex', alignItems: 'center', gap: 8,
+                    flexWrap: 'wrap', marginBottom: 12,
+                  }}>
+                    <span style={{ fontWeight: 700, fontSize: 13, color: 'var(--color-text-tertiary)' }}>
+                      #{idx + 1}
+                    </span>
+                    {ok && <Chip cor="verde" icone={<IconeVisto tamanho={12} />}>Válida</Chip>}
+                    {erro && <Chip cor="vermelho" icone={<IconeAlerta tamanho={12} />}>Com erro</Chip>}
+                    {row._status === 'pendente' && (
+                      <Chip cor="laranja" icone={<IconeEspera tamanho={12} />}>Pendente</Chip>
+                    )}
                   </div>
 
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
-                    {entityConfig.fields.slice(0, 6).map(f => (
-                      row[f.key] ? (
-                        <span key={f.key} style={{
-                          display: 'inline-flex', alignItems: 'center', gap: 5,
-                          padding: '3px 10px', borderRadius: 999, fontSize: 12, fontWeight: 600,
-                          color: 'var(--color-text-secondary)', background: 'var(--color-surface-tertiary)',
-                          textTransform: entityType === 'vehicles' ? 'uppercase' : undefined,
-                        }}>
-                          <span style={{ color: 'var(--color-text-tertiary)', textTransform: 'none' }}>{f.label}:</span> {row[f.key]}
-                        </span>
-                      ) : null
+                  <GradeDeDados minimo={130}>
+                    {preenchidos.map(f => (
+                      <Dado key={f.key} icone={ICONE_DO_CAMPO[f.key]} rotulo={f.label}>
+                        {row[f.key]}
+                      </Dado>
                     ))}
-                  </div>
+                  </GradeDeDados>
 
-                  {row._status === 'erro' && row._errors?.length > 0 && (
+                  {erro && row._errors?.length > 0 && (
                     <div style={{
-                      fontSize: 12, color: '#FF3B30', background: 'rgba(255,59,48,0.10)',
-                      borderRadius: 8, padding: '6px 10px', marginBottom: 8,
-                    }}>⚠️ {row._errors.join(' · ')}</div>
+                      display: 'flex', alignItems: 'flex-start', gap: 7, marginTop: 12,
+                      fontSize: 12.5, color: 'var(--color-red)',
+                      background: 'rgba(255,59,48,0.10)', borderRadius: 8, padding: '8px 10px',
+                      lineHeight: 1.45,
+                    }}>
+                      <span style={{ display: 'inline-flex', flexShrink: 0, marginTop: 1 }}>
+                        <IconeAlerta tamanho={14} />
+                      </span>
+                      {row._errors.join(' · ')}
+                    </div>
                   )}
 
-                  <div className="acoes-cartao" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                    <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={() => openEditRow(idx)}>✏️ Editar</button>
+                  {/* `flexBasis: 'auto'` ANULANDO a classe, e nao por capricho:
+                      `.acoes-cartao` traz `flex-basis: 100%`, escrito para
+                      cartao cujo conteudo e uma LINHA flex que quebra — ali
+                      "100%" e a largura, e serve para a linha de acoes ocupar
+                      a faixa inteira. Neste cartao o eixo principal e a
+                      COLUNA, e o mesmo 100% virou ALTURA: a caixa dos botoes
+                      esticava para a altura do cartao e comia a margem
+                      automatica, deixando os botoes no ar, no meio do branco.
+                      Mesma familia do TableScroller fora de tabela. */}
+                  <div className="acoes-cartao" style={{
+                    display: 'flex', gap: 6, flexWrap: 'wrap',
+                    flexBasis: 'auto', flexShrink: 0, marginTop: 'auto', paddingTop: 12,
+                  }}>
+                    <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={() => openEditRow(idx)} title="Editar esta linha">
+                      <IconeLapis tamanho={15} />
+                    </button>
                     {entityType === 'vehicles' && row.placa && isValidPlaca(row.placa) && (
                       <button
                         className="ios-btn ios-btn-sm"
                         style={{ background: 'rgba(0,122,255,0.1)', color: 'var(--color-blue)', border: 'none' }}
                         onClick={() => lookupPlaca(idx)}
                         disabled={lookingUp[idx]}
+                        title="Buscar marca, modelo e cor pela placa"
                       >
-                        {lookingUp[idx] ? '...' : '🔎 Buscar pela placa'}
+                        <IconeLupa tamanho={15} />
                       </button>
                     )}
-                    <button className="ios-btn ios-btn-destructive ios-btn-sm" onClick={() => removeRow(idx)} title="Remover esta linha">🗑️</button>
+                    <button className="ios-btn ios-btn-destructive ios-btn-sm" onClick={() => removeRow(idx)} title="Remover esta linha da importação">
+                      <IconeLixeira tamanho={15} />
+                    </button>
                   </div>
                 </div>
               )
             })}
           </div>
+
           {/* O botao de migrar existia SO no topo. Com cinquenta linhas na
               lista, quem acabou de conferir a ultima tinha de rolar a pagina
-              inteira de volta para achar o botao — e o `space-between` daqui
-              nao fazia efeito nenhum, porque havia um botao so. */}
+              inteira de volta para achar o botao. */}
           <div style={{
             marginTop: 16, display: 'flex', justifyContent: 'space-between',
             gap: 10, flexWrap: 'wrap',
@@ -732,7 +1133,7 @@ export default function BulkImport() {
             <button className="ios-btn ios-btn-plain" onClick={() => setStep(2)}>← Voltar ao mapeamento</button>
             {editRows.length > 0 && (
               <button className="ios-btn ios-btn-primary" onClick={handleMigrate} disabled={importing || okCount === 0}>
-                {importing ? '⏳ Migrando...' : `🚚 Migrar ${okCount} registro(s)`}
+                {importing ? 'Migrando...' : `Migrar ${okCount} registro(s)`}
               </button>
             )}
           </div>
@@ -745,85 +1146,142 @@ export default function BulkImport() {
           <div className="ios-modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 520 }}>
             <div className="ios-modal-header">
               <button className="ios-btn ios-btn-plain" onClick={() => setEditingRow(null)}>Cancelar</button>
-              <h2>Editar Registro #{editingRow + 1}</h2>
+              <h2>Linha #{editingRow + 1}</h2>
               <button className="ios-btn ios-btn-plain" style={{ fontWeight: 600 }} onClick={saveEditRow}>Salvar</button>
             </div>
             <div className="ios-modal-body">
               {editRows[editingRow]?._errors?.length > 0 && (
-                <div style={{ padding: '10px 14px', marginBottom: 16, background: 'rgba(255,59,48,0.08)', borderRadius: 8, fontSize: 13, color: 'var(--color-red)' }}>
-                  {editRows[editingRow]._errors.join(' | ')}
+                <div style={{
+                  display: 'flex', alignItems: 'flex-start', gap: 8,
+                  padding: '10px 14px', marginBottom: 16, borderRadius: 8,
+                  borderLeft: '4px solid var(--color-red)',
+                  background: 'rgba(255,59,48,0.08)', fontSize: 13, color: 'var(--color-red)',
+                  lineHeight: 1.45,
+                }}>
+                  <span style={{ display: 'inline-flex', flexShrink: 0, marginTop: 1 }}>
+                    <IconeAlerta tamanho={14} />
+                  </span>
+                  {editRows[editingRow]._errors.join(' · ')}
                 </div>
               )}
-              <div className="ios-list">
-                {entityConfig.fields.map(f => (
-                  <div key={f.key} className="ios-form-row">
-                    <label>
-                      {f.label}
-                      {f.required && <span style={{ color: 'var(--color-red)', marginLeft: 4 }}>*</span>}
-                    </label>
-                    <input
-                      type="text"
-                      placeholder={f.label}
-                      value={editForm[f.key] || ''}
-                      onChange={e => setEditForm(prev => ({
-                        ...prev,
-                        [f.key]: ficaEmMinusculas(f.key) ? e.target.value.toLowerCase() : caixaDoPainel(e.target.value)
-                      }))}
-                      style={{ textTransform: ficaEmMinusculas(f.key) ? 'lowercase' : 'uppercase' }}
-                    />
+              {/* O formulario em SECOES: obrigatorio em cima, o resto embaixo.
+                  Uma lista corrida de 24 campos (o caso dos Leads) nao tem
+                  onde o olho parar, e o campo que recusou a linha fica no meio
+                  dela sem nenhum destaque. */}
+              {[
+                { titulo: 'Obrigatórios', icone: <IconeAlerta tamanho={15} />, campos: entityConfig.fields.filter(f => f.required) },
+                { titulo: 'Demais campos', icone: <IconeNota tamanho={15} />, campos: entityConfig.fields.filter(f => !f.required) },
+              ].filter(g => g.campos.length > 0).map(g => (
+                <div key={g.titulo} style={{ marginBottom: 14 }}>
+                  <Secao icone={g.icone} titulo={g.titulo} />
+                  <div className="ios-list">
+                    {g.campos.map(f => (
+                      <div key={f.key} className="ios-form-row">
+                        <label>
+                          {f.label}
+                          {f.required && <span style={{ color: 'var(--color-red)', marginLeft: 4 }}>*</span>}
+                        </label>
+                        {/* A MESMA regra de caixa do passo de revisao, e nao
+                            uma propria. `estagio` e `origem` estao em
+                            `CAMPOS_INTOCADOS`: o servidor compara esses dois
+                            com a lista de codigos e recusa a linha inteira com
+                            um valor que nao reconhece. Este campo era o unico
+                            lugar da tela que os punha em MAIUSCULAS — abrir a
+                            linha para consertar o nome mudava o estagio junto,
+                            sem ninguem ter digitado nele. */}
+                        <input
+                          type="text"
+                          placeholder={f.label}
+                          value={editForm[f.key] || ''}
+                          onChange={e => setEditForm(prev => ({
+                            ...prev,
+                            [f.key]: CAMPOS_INTOCADOS.has(f.key) ? e.target.value
+                              : ficaEmMinusculas(f.key) ? e.target.value.toLowerCase()
+                                : caixaDoPainel(e.target.value)
+                          }))}
+                          style={{
+                            textTransform: CAMPOS_INTOCADOS.has(f.key) ? 'none'
+                              : ficaEmMinusculas(f.key) ? 'lowercase' : 'uppercase',
+                          }}
+                        />
+                      </div>
+                    ))}
                   </div>
-                ))}
-              </div>
+                </div>
+              ))}
             </div>
           </div>
         </div>
       )}
 
-      {/* ======== STEP 4: Resultado ======== */}
+      {/* ======== PASSO 4: resultado ======== */}
       {step === 4 && result && (
-        <div className="ios-card" style={{ padding: 24 }}>
-          <div style={{ fontSize: 18, fontWeight: 700, color: 'var(--color-green)', marginBottom: 16 }}>
-            Migração Concluída
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 12, marginBottom: 20 }}>
-            <div className="ios-card" style={{ padding: 16, textAlign: 'center' }}>
-              <div style={{ fontSize: 28, fontWeight: 700, color: 'var(--color-green)' }}>{result.imported || 0}</div>
-              <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Importados</div>
-            </div>
-            <div className="ios-card" style={{ padding: 16, textAlign: 'center' }}>
-              <div style={{ fontSize: 28, fontWeight: 700, color: 'var(--color-blue)' }}>{result.updated || 0}</div>
-              <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Completados</div>
-            </div>
-            <div className="ios-card" style={{ padding: 16, textAlign: 'center' }}>
-              <div style={{ fontSize: 28, fontWeight: 700, color: 'var(--color-orange)' }}>{result.skipped || 0}</div>
-              <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Ignorados</div>
-            </div>
-            <div className="ios-card" style={{ padding: 16, textAlign: 'center' }}>
-              <div style={{ fontSize: 28, fontWeight: 700, color: 'var(--color-red)' }}>{result.errors || 0}</div>
-              <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Erros</div>
-            </div>
-          </div>
-
-          {/* A API responde `errorDetails`, em camelCase — esta tela lia
-              `error_details` e NUNCA mostrava nada. O efeito era o pior
-              possivel numa importacao: o contador dizia "4 erros" e a pessoa
-              nao tinha como saber QUAIS linhas, com a planilha aberta ao lado.
-              Os dois nomes ficam aceitos para o caso de a resposta mudar. */}
-          {motivosDasLinhas.length > 0 && (
-            <div style={{ marginBottom: 16, maxHeight: 200, overflow: 'auto', background: 'rgba(255,59,48,0.04)', borderRadius: 8, padding: 12 }}>
-              <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 8 }}>Detalhes dos erros:</div>
-              {motivosDasLinhas.map((e, i) => (
-                <div key={i} style={{ fontSize: 12, color: 'var(--color-red)', padding: '2px 0' }}>
-                  Linha {e.line}: {e.message}
+        <>
+          <Secao
+            icone={<IconeBandeira tamanho={15} />}
+            titulo="Migração concluída"
+            descricao={`${entityConfig.label}${empresaEscolhida ? ` · ${empresaEscolhida.empresa_nome}` : ''}`}
+          />
+          <div className="ios-card" style={{ padding: 20 }}>
+            <div style={{
+              display: 'grid', gap: 12, marginBottom: 20,
+              gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+            }}>
+              {[
+                { rotulo: 'Importados', valor: result.imported || 0, cor: 'var(--color-green)', icone: <IconeVisto tamanho={18} /> },
+                { rotulo: 'Completados', valor: result.updated || 0, cor: 'var(--color-blue)', icone: <IconeLapis tamanho={18} /> },
+                { rotulo: 'Ignorados', valor: result.skipped || 0, cor: 'var(--color-orange)', icone: <IconeEspera tamanho={18} /> },
+                { rotulo: 'Erros', valor: result.errors || 0, cor: 'var(--color-red)', icone: <IconeAlerta tamanho={18} /> },
+              ].map(c => (
+                <div key={c.rotulo} className="ios-card" style={{
+                  padding: 16, textAlign: 'center', borderLeft: `4px solid ${c.cor}`,
+                }}>
+                  <div style={{ display: 'flex', justifyContent: 'center', color: c.cor, marginBottom: 6 }}>{c.icone}</div>
+                  <div style={{ fontSize: 28, fontWeight: 700, color: c.cor, lineHeight: 1 }}>{c.valor}</div>
+                  <div style={{ fontSize: 12.5, color: 'var(--color-text-secondary)', marginTop: 5 }}>{c.rotulo}</div>
                 </div>
               ))}
             </div>
-          )}
 
-          <button className="ios-btn ios-btn-primary" onClick={resetAll} style={{ width: '100%' }}>
-            Nova Migração
-          </button>
-        </div>
+            {/* A API responde `errorDetails`, em camelCase — esta tela lia
+                `error_details` e NUNCA mostrava nada. O efeito era o pior
+                possivel numa importacao: o contador dizia "4 erros" e a pessoa
+                nao tinha como saber QUAIS linhas, com a planilha aberta ao
+                lado. Os dois nomes ficam aceitos para o caso de a resposta
+                mudar. */}
+            {motivosDasLinhas.length > 0 && (
+              <div style={{ marginBottom: 16 }}>
+                <div style={{
+                  fontSize: 11, fontWeight: 700, letterSpacing: '.06em',
+                  textTransform: 'uppercase', color: 'var(--color-text-secondary)', marginBottom: 8,
+                }}>
+                  As linhas que o servidor recusou
+                </div>
+                <div style={{ display: 'grid', gap: 8, maxHeight: 260, overflow: 'auto' }}>
+                  {motivosDasLinhas.map((e, i) => (
+                    <div key={i} style={{
+                      display: 'flex', alignItems: 'flex-start', gap: 8,
+                      padding: '10px 12px', borderRadius: 10,
+                      borderLeft: '4px solid var(--color-red)',
+                      background: 'rgba(255,59,48,0.07)', fontSize: 13, lineHeight: 1.45,
+                    }}>
+                      <span style={{ display: 'inline-flex', flexShrink: 0, marginTop: 1, color: 'var(--color-red)' }}>
+                        <IconeAlerta tamanho={14} />
+                      </span>
+                      <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+                        <strong>Linha {e.line}</strong> — {e.message}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <button className="ios-btn ios-btn-primary" onClick={resetAll} style={{ width: '100%' }}>
+              Nova migração
+            </button>
+          </div>
+        </>
       )}
     </div>
   )

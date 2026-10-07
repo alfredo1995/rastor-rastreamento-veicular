@@ -173,13 +173,24 @@ const LISTA_FIXA = new Set([
 /**
  * Onde a TABELA é o formato certo, e trocá-la por cartão pioraria.
  *
- * `Migration` mostra uma amostra crua de OUTRO banco, com colunas que só se
- * conhecem em tempo de execução — é uma planilha de inspeção, não uma lista de
- * registros do RASTOR. Em cartão, oito colunas anônimas viram oito linhas de
- * "coluna: valor" sem hierarquia nenhuma. A rolagem ali já é contida
- * (`overflow: auto` com altura máxima), então não há coluna fora de alcance.
+ * ESTÁ VAZIA, e ficar vazia é o estado saudável — nenhuma tela do painel usa
+ * `<table>` hoje.
+ *
+ * Ela teve UM nome dentro até 07/10/2026: `Migration.jsx`, que mostrava a
+ * amostra crua de outro banco numa tabela de oito colunas. O argumento estava
+ * escrito aqui e era bom — "em cartão, oito colunas anônimas viram oito linhas
+ * de coluna: valor sem hierarquia nenhuma". O que derrubou o argumento foi o
+ * componente `DadoDeFicha`, que dá a hierarquia que faltava (nome da coluna
+ * pequeno e cinza em cima, valor escuro embaixo); e o que a tabela nunca
+ * resolveu é que, num celular, da quinta coluna em diante nada existe sem
+ * rolar de lado — numa amostra que só serve para ser CONFERIDA antes de
+ * escrever em produção.
+ *
+ * Mantida aqui, vazia, de propósito: exceção que sobrevive ao motivo que a
+ * criou desarma a guarda em silêncio — a próxima `<table>` escrita naquela
+ * tela passaria sem uma linha vermelha.
  */
-const TABELA_LEGITIMA = new Set(['Migration.jsx'])
+const TABELA_LEGITIMA = new Set([])
 
 const arquivos = readdirSync(dirPaginas).filter((f) => f.endsWith('.jsx')).sort()
 
