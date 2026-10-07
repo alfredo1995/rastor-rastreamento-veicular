@@ -48,6 +48,8 @@ export default function ImportarLeads({ aoFechar, aoImportar }) {
   const [erro, setErro] = useState('')
   const [enviando, setEnviando] = useState(false)
   const [resultado, setResultado] = useState(null)
+  const [arrastando, setArrastando] = useState(false)
+  const [verColunas, setVerColunas] = useState(false)
   const entrada = useRef(null)
 
   function escolher(arquivo) {
@@ -68,6 +70,19 @@ export default function ImportarLeads({ aoFechar, aoImportar }) {
     // "CSV UTF-8". Planilha em ANSI chega com "João" quebrado, e isso aparece
     // na conferência — que é onde se quer que apareça.
     leitor.readAsText(arquivo, 'UTF-8')
+  }
+
+  /**
+   * Soltar o arquivo em cima da area.
+   *
+   * Arrastar da pasta e o gesto natural de quem esta com a planilha aberta ao
+   * lado; sem isso, so o seletor de arquivo do sistema, que obriga a procurar
+   * de novo uma pasta que ja esta na tela.
+   */
+  function soltar(ev) {
+    ev.preventDefault()
+    setArrastando(false)
+    escolher(ev.dataTransfer?.files?.[0])
   }
 
   function baixarModelo() {
@@ -116,6 +131,12 @@ export default function ImportarLeads({ aoFechar, aoImportar }) {
         </div>
 
         <div className="ios-modal-body" style={{ overflowY: 'auto' }}>
+          {/* A TRILHA. Importar planilha e uma sequencia, e quem aperta o botao
+              a primeira vez nao sabe se o proximo clique ja grava. Dizer que
+              ha uma CONFERENCIA entre escolher e importar e o que tira o medo
+              de clicar. */}
+          <Trilha passo={resultado ? 3 : planilha ? 2 : 1} />
+
           {erro && <div className="ios-alert ios-alert-error" style={{ marginBottom: 14 }}>{erro}</div>}
 
           {/* ── O RESULTADO, quando já se importou ── */}
@@ -147,25 +168,104 @@ export default function ImportarLeads({ aoFechar, aoImportar }) {
           ) : (
             <>
               {/* ── 1. O ARQUIVO ── */}
-              <div className="ios-list-header" style={{ paddingLeft: 4 }}>📄 A planilha</div>
-              <div style={{
-                border: '1px dashed var(--color-border-strong)', borderRadius: 12,
-                padding: 16, display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center',
-              }}>
-                <button className="ios-btn ios-btn-primary" type="button"
-                  onClick={() => entrada.current?.click()}>
-                  Escolher arquivo
-                </button>
-                <button className="ios-btn ios-btn-secondary" type="button" onClick={baixarModelo}>
-                  Baixar modelo
-                </button>
-                <span style={{ fontSize: 13, color: 'var(--color-text-secondary)', flex: 1, minWidth: 160 }}>
-                  {planilha ? planilha.nome : '.csv separado por ; , ou tabulação'}
-                </span>
-                <input ref={entrada} type="file" accept=".csv,.tsv,.txt,text/csv"
-                  style={{ display: 'none' }}
-                  onChange={(e) => escolher(e.target.files?.[0])} />
-              </div>
+              <input ref={entrada} type="file" accept=".csv,.tsv,.txt,text/csv"
+                style={{ display: 'none' }}
+                onChange={(e) => escolher(e.target.files?.[0])} />
+
+              {planilha ? (
+                <div style={{
+                  display: 'flex', alignItems: 'center', gap: 12, padding: '12px 14px',
+                  background: 'var(--color-surface-secondary)', borderRadius: 12,
+                }}>
+                  <span style={{ fontSize: 22, lineHeight: 1 }}>📗</span>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontWeight: 600, fontSize: 14, overflowWrap: 'anywhere' }}>
+                      {planilha.nome}
+                    </div>
+                    <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
+                      {planilha.linhas.length} linha(s) · {planilha.colunas.length} coluna(s)
+                    </div>
+                  </div>
+                  <button className="ios-btn ios-btn-secondary" type="button"
+                    onClick={() => entrada.current?.click()}>
+                    Trocar
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <div
+                    onDragOver={(e) => { e.preventDefault(); setArrastando(true) }}
+                    onDragLeave={() => setArrastando(false)}
+                    onDrop={soltar}
+                    onClick={() => entrada.current?.click()}
+                    style={{
+                      border: `2px dashed ${arrastando ? 'var(--color-blue)' : 'var(--color-separator)'}`,
+                      background: arrastando ? 'var(--color-surface-secondary)' : 'transparent',
+                      borderRadius: 16, padding: '28px 20px', textAlign: 'center',
+                      cursor: 'pointer', transition: 'border-color .15s, background .15s',
+                    }}>
+                    <div style={{ fontSize: 34, lineHeight: 1, marginBottom: 10 }}>📥</div>
+                    <div style={{ fontWeight: 700, fontSize: 16, marginBottom: 4 }}>
+                      Arraste a planilha aqui
+                    </div>
+                    <div style={{
+                      fontSize: 13, color: 'var(--color-text-secondary)', marginBottom: 14,
+                    }}>
+                      ou escolha o arquivo no computador
+                    </div>
+                    <button className="ios-btn ios-btn-primary" type="button"
+                      onClick={(e) => { e.stopPropagation(); entrada.current?.click() }}>
+                      Escolher arquivo
+                    </button>
+                    <div style={{
+                      fontSize: 12, color: 'var(--color-text-secondary)', marginTop: 14,
+                    }}>
+                      Arquivo <strong>.csv</strong> — separado por ponto e vírgula, vírgula ou
+                      tabulação. No Excel: <em>Salvar como → CSV UTF-8</em>.
+                    </div>
+                  </div>
+
+                  {/* A primeira planilha nunca tem o cabecalho certo. As duas
+                      saidas ficam lado a lado: levar o modelo pronto, ou ver o
+                      que o sistema ja sabe ler da planilha que ela tem. */}
+                  <div style={{
+                    display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center',
+                    marginTop: 14,
+                  }}>
+                    <button className="ios-btn ios-btn-secondary" type="button" onClick={baixarModelo}>
+                      Baixar modelo
+                    </button>
+                    <button className="ios-btn ios-btn-secondary" type="button"
+                      onClick={() => setVerColunas((v) => !v)}>
+                      {verColunas ? 'Esconder as colunas' : 'Colunas que eu entendo'}
+                    </button>
+                  </div>
+
+                  {verColunas && (
+                    <div style={{
+                      marginTop: 12, background: 'var(--color-surface-secondary)',
+                      borderRadius: 12, padding: '12px 14px',
+                    }}>
+                      <div style={{
+                        fontSize: 12.5, color: 'var(--color-text-secondary)',
+                        lineHeight: 1.6, marginBottom: 8,
+                      }}>
+                        O cabeçalho não precisa ser igual: <code>Fone</code> vira Telefone,
+                        <code> Etapa</code> vira Estágio, <code>Qtd</code> vira quantidade de
+                        veículos. Só o <strong>Nome</strong> é obrigatório.
+                      </div>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                        {CAMPOS_DO_LEAD.map((c) => (
+                          <span key={c.chave}
+                            className={`ios-badge ${c.obrigatorio ? 'ios-badge-blue' : 'ios-badge-gray'}`}>
+                            {c.rotulo}{c.obrigatorio ? ' *' : ''}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
 
               {/* ── 2. O QUE FOI ENTENDIDO ── */}
               {planilha && (
@@ -253,6 +353,49 @@ export default function ImportarLeads({ aoFechar, aoImportar }) {
           )}
         </div>
       </div>
+    </div>
+  )
+}
+
+/**
+ * A trilha de tres passos.
+ *
+ * Numera o que a folha faz: escolher, conferir, importar. O passo do meio e o
+ * que importa anunciar — sem ele, quem aperta "Escolher arquivo" nao sabe se o
+ * proximo clique ja grava, e e por isso que se desiste de importar.
+ */
+function Trilha({ passo }) {
+  const passos = ['Escolher', 'Conferir', 'Resultado']
+  return (
+    <div style={{
+      display: 'flex', alignItems: 'center', gap: 8, marginBottom: 18, flexWrap: 'wrap',
+      justifyContent: 'center',
+    }}>
+      {passos.map((nome, i) => {
+        const n = i + 1
+        const feito = n < passo
+        const atual = n === passo
+        return (
+          <div key={nome} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <span style={{
+              display: 'inline-flex', alignItems: 'center', gap: 6,
+              fontSize: 12.5, fontWeight: atual ? 700 : 500,
+              color: atual ? 'var(--color-text)' : 'var(--color-text-secondary)',
+            }}>
+              <span style={{
+                width: 20, height: 20, borderRadius: 999, display: 'inline-flex',
+                alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700,
+                background: atual || feito ? 'var(--color-blue)' : 'var(--color-surface-secondary)',
+                color: atual || feito ? '#fff' : 'var(--color-text-secondary)',
+              }}>{feito ? '✓' : n}</span>
+              {nome}
+            </span>
+            {n < passos.length && (
+              <span style={{ width: 22, height: 1, background: 'var(--color-separator)' }} />
+            )}
+          </div>
+        )
+      })}
     </div>
   )
 }

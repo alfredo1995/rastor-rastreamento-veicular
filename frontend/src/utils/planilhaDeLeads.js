@@ -60,6 +60,18 @@ const APELIDOS = {
   obs: 'observacao', observacoes: 'observacao', anotacao: 'observacao',
 }
 
+/**
+ * O ROTULO tambem e um apelido — e o mais importante deles.
+ *
+ * O modelo que a tela entrega usa os rotulos ("Marca do veiculo"), e a chave e
+ * `veiculo_marca`: palavras na ordem trocada, entao nem o exato nem o parcial
+ * casavam. Resultado medido em 07/10/2026: a planilha baixada do PROPRIO
+ * botao "Baixar modelo" voltava com as SEIS colunas de veiculo na lista de
+ * ignoradas. Ignorada nao da erro — o lead entraria sem veiculo, sem cor e sem
+ * quantidade, e isso so apareceria na hora de montar a proposta.
+ */
+const POR_ROTULO = {}
+
 /** "Valor Estimado (R$)" e "valor_estimado" viram a mesma palavra. */
 function semSeparador(texto) {
   return String(texto ?? '')
@@ -101,10 +113,13 @@ export function lerCsv(texto) {
  */
 export function mapearColunas(colunas) {
   const chaves = CAMPOS_DO_LEAD.map((c) => c.chave)
+  if (!Object.keys(POR_ROTULO).length) {
+    for (const c of CAMPOS_DO_LEAD) POR_ROTULO[semSeparador(c.rotulo)] = c.chave
+  }
   const mapa = {}
   for (const coluna of colunas) {
     const normal = semSeparador(coluna)
-    const exato = chaves.find((k) => semSeparador(k) === normal)
+    const exato = chaves.find((k) => semSeparador(k) === normal) || POR_ROTULO[normal]
     const apelido = APELIDOS[normal]
     const parcial = chaves
       .filter((k) => normal.includes(semSeparador(k)) || semSeparador(k).includes(normal))

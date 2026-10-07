@@ -266,6 +266,13 @@ jobs:
       # obrigatoria (fatura, despesa) o `required` trava a edicao inteira.
       # Relatado em 06/10/2026 na Data de Compra do rastreador.
       - run: npm run conferir:datas
+      # A planilha baixada do proprio botao "Baixar modelo" voltava com as SEIS
+      # colunas de veiculo na lista de "nao reconheci": o modelo escreve o
+      # ROTULO ("Marca do veiculo") e o campo se chama `veiculo_marca`. Coluna
+      # ignorada nao da erro — o lead entraria sem veiculo, sem cor e sem
+      # quantidade, e isso so apareceria na hora de montar a proposta. Medido
+      # em 07/10/2026, e invisivel para quem testa com cabecalho curto.
+      - run: npm run conferir:modelo
       # O painel nao tem teste automatizado; o build ao menos pega erro de
       # sintaxe, import quebrado e dependencia ausente antes do deploy.
       - run: npm run build
