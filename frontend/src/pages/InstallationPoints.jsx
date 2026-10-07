@@ -166,6 +166,11 @@ export default function InstallationPoints() {
           // aqui nem haveria como passar, porque `rowActions` do CrudPage
           // desenha todo rotulo no mesmo `fontSize: 16`.
           rotulo: '🗺️',
+          // A ESQUERDA do lapis (pedido do dono em 07/10/2026: "deixar o ver
+          // mapa a esquerda e o editar no meio"). Olhar vem antes de mexer, e
+          // sem esta chave o CrudPage poe toda acao do modulo entre o lapis e
+          // a lixeira — a leitura ficava espremida entre as duas que escrevem.
+          antesDoEditar: true,
           titulo: 'Ver o ponto e o endereço no mapa',
           cor: 'var(--color-blue)',
           // `soLeitura`: abre um quadro, não muda nada — recarregar a lista

@@ -188,6 +188,34 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
    * silencio e indistinguivel de acao que nao existe, e foi assim que 36 rotas
    * ficaram sem ninguem por meses.
    */
+  /**
+   * As acoes do modulo que aparecem NESTE item, de um lado do lapis.
+   *
+   * `antes = true` devolve as marcadas com `antesDoEditar` — a acao de LEITURA
+   * que o modulo quer a esquerda, antes dos dois botoes que escrevem.
+   */
+  function acoesDaLinha(item, antes) {
+    return (rowActions ?? []).filter(
+      (a) => (!a.aparece || a.aparece(item)) && Boolean(a.antesDoEditar) === antes
+    )
+  }
+
+  /** Um botao de acao do modulo — o mesmo desenho dos dois lados do lapis. */
+  function botaoDaAcao(a, item) {
+    return (
+      <button
+        key={a.chave}
+        className="crud-action-btn"
+        onClick={() => iniciarAcaoDeLinha(a, item)}
+        title={a.titulo}
+        disabled={acaoEmCurso === `${a.chave}:${item.id}`}
+        style={actionBtnStyle(a.cor ?? 'var(--color-blue)')}
+      >
+        {a.rotulo}
+      </button>
+    )
+  }
+
   /** Abre a pergunta, quando a acao pede uma; senao executa direto. */
   function iniciarAcaoDeLinha(acao, item) {
     if (acao.pergunta) {
@@ -1114,23 +1142,23 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
                           display: 'flex', gap: 5, flexShrink: 0,
                           ...(grade ? { marginTop: 'auto', flexBasis: 'auto', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', paddingTop: 2 } : null),
                         }}>
+                          {/* `antesDoEditar` poe a acao do modulo ANTES do
+                              lapis. Pedido do dono em 07/10/2026, apontando
+                              Pontos de Instalacao: "deixar o ver mapa a
+                              esquerda e o editar no meio".
+
+                              A ordem dos botoes nao e enfeite — e a ordem em
+                              que se LE o cartao. Ver vem antes de editar
+                              porque olhar vem antes de mexer, e excluir fica
+                              na ponta, longe das outras: e a unica
+                              irreversivel. Sem esta chave, toda acao do modulo
+                              caia entre o lapis e a lixeira, e a leitura ficava
+                              no meio do caminho das duas que escrevem. */}
+                          {acoesDaLinha(item, true).map((a) => botaoDaAcao(a, item))}
                           {!readOnly && (
                             <button className="crud-action-btn" onClick={() => openEdit(item)} title="Editar" style={actionBtnStyle('var(--color-orange)')}>✏️</button>
                           )}
-                          {(rowActions ?? [])
-                            .filter((a) => !a.aparece || a.aparece(item))
-                            .map((a) => (
-                              <button
-                                key={a.chave}
-                                className="crud-action-btn"
-                                onClick={() => iniciarAcaoDeLinha(a, item)}
-                                title={a.titulo}
-                                disabled={acaoEmCurso === `${a.chave}:${item.id}`}
-                                style={actionBtnStyle(a.cor ?? 'var(--color-blue)')}
-                              >
-                                {a.rotulo}
-                              </button>
-                            ))}
+                          {acoesDaLinha(item, false).map((a) => botaoDaAcao(a, item))}
                           {!readOnly && (
                             <button className="crud-action-btn" onClick={() => openAction('delete', item)} title="Excluir" style={actionBtnStyle('var(--color-red)')}>🗑️</button>
                           )}
