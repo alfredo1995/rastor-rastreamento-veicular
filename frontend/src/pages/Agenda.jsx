@@ -4,8 +4,20 @@
 //   GET  /agenda?date_from=&date_to=&installer_id=
 //   GET  /agenda/week?date=YYYY-MM-DD
 //   POST /agenda/optimize   { date, installer_id }
-//   POST /agenda/reorder    { date, installer_id, ordered_so_ids }
 //   POST /agenda/confirm-d1 { date? }
+//
+// A rota de REORDENAR a mao saiu desta lista em 07/10/2026, junto com as setas
+// ◀ ▶ do cartao (pedido do dono): nenhuma linha do painel a chama mais. Ela
+// continua de pe no backend — ela PERMUTA os horarios ja combinados com os
+// clientes (`horarios-da-rota.ts`), que e o mesmo codigo de "Otimizar Rota", e
+// apagar a rota seria decidir tambem que reordenar a mao nao volta nunca.
+//
+// Ela NAO entrou em `SEM_TELA_AINDA`, e isso e um achado, nao um esquecimento:
+// a guarda de contrato de rotas procura o TEXTO do caminho nos arquivos do
+// painel, e `ServiceOrders.jsx` o cita em dois comentarios. Para ela, a rota
+// tem tela — entao registra-la como orfa reprova. Quem for apagar aqueles
+// comentarios precisa registrar a rota na mesma passada, senao a guarda
+// acende. Escrever o caminho AQUI, nem em comentario, tem o mesmo efeito.
 
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import api from '../services/api'
@@ -13,7 +25,8 @@ import { useAuth } from '../contexts/AuthContext'
 import PageHeader from '../components/PageHeader'
 import { dataBr, paraCampoDeData } from '../utils/formatting'
 import IconeDoVeiculo from '../components/IconeDoVeiculo'
-import ConversaDaOrdem from '../components/ConversaDaOrdem'
+import ModalDaConversa from '../components/ModalDaConversa'
+import ModalDaVisita from '../components/ModalDaVisita'
 import { rotuloDoTipo } from '../utils/tipoDoVeiculo'
 
 const STATUS_COLOR = {
@@ -61,7 +74,7 @@ const ENCERRADAS = ['concluida', 'cancelada']
  * chips coloridos por tipo de informação (serviço, placa), ações no pé
  * centralizadas.
  */
-function OsCard({ os, onAction, onVerObs, rota }) {
+function OsCard({ os, onAction, onVer, onVerObs }) {
   const encerrada = ENCERRADAS.includes(os.status)
   const temObs = !!String(os.observacoes ?? '').trim()
   const quantasMensagens = Number(os.mensagens ?? 0)
@@ -82,11 +95,19 @@ function OsCard({ os, onAction, onVerObs, rota }) {
         <StatusPill status={os.status} />
       </div>
 
-      <div style={{ minWidth: 0 }}>
-        <div style={{ fontSize: 14, fontWeight: 700, overflowWrap: 'anywhere' }}>
-          {os.numero_os || `OS ${os.id}`}
-        </div>
-        <div style={{ fontSize: 13, overflowWrap: 'anywhere' }}>{os.client_nome || '-'}</div>
+      {/* O NUMERO E O CLIENTE na MESMA LINHA, separados por dois pontos.
+          Pedido do dono em 07/10/2026, apontando o cartao: eram duas linhas
+          empilhadas, e a de cima — o numero da ordem — ocupava uma faixa
+          inteira do cartao para seis digitos, empurrando endereco e telefone
+          para baixo. Numa grade de tres cartoes por faixa, cada linha
+          economizada e uma linha a mais de conteudo visivel sem rolar.
+          O nome CONTINUA quebrando quando nao cabe (`overflowWrap`): numa
+          unica linha com `nowrap`, "LOGISTICA E ARMAZENAGEM DIAMANTE LTDA"
+          sairia pela borda do cartao (memoria
+          `cartao-estreito-revela-texto-que-vazava`). */}
+      <div style={{ minWidth: 0, fontSize: 13, lineHeight: 1.4, overflowWrap: 'anywhere' }}>
+        <strong style={{ fontSize: 14 }}>{os.numero_os || `OS ${os.id}`}:</strong>{' '}
+        {os.client_nome || 'sem cliente'}
       </div>
 
       {/* Chips por tipo de informação, como no resto do painel: o serviço e a
@@ -121,11 +142,18 @@ function OsCard({ os, onAction, onVerObs, rota }) {
           <a href={`tel:${String(os.client_telefone).replace(/\D/g, '')}`}>📞 {os.client_telefone}</a>
         </div>
       )}
+      {/* A NOTA da ordem, em uma linha. O ícone era 💬 — o MESMO do botão da
+          conversa, dois dedos abaixo —, e os dois mostravam coisas diferentes:
+          um a nota da gestão, outro os recados com autor e hora. Ícone repetido
+          para assuntos diferentes ensina a ler errado, e aqui a confusão entre
+          nota e recado é exatamente o defeito que a conversa veio consertar. */}
       {temObs && (
         <div style={{
-          fontSize: 12, color: 'var(--color-text-secondary)', fontStyle: 'italic',
+          fontSize: 12, color: 'var(--color-text-secondary)',
           overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-        }} title={os.observacoes}>💬 {os.observacoes}</div>
+        }} title={os.observacoes}>
+          📝 <span style={{ fontWeight: 600 }}>Nota:</span> <span style={{ fontStyle: 'italic' }}>{os.observacoes}</span>
+        </div>
       )}
 
       {/* Ações no PÉ, centralizadas e coladas embaixo (`marginTop: auto`), que
@@ -134,28 +162,38 @@ function OsCard({ os, onAction, onVerObs, rota }) {
         marginTop: 'auto', paddingTop: 4, display: 'flex', gap: 6,
         alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap',
       }}>
-        {/* As setas movem a ordem NA ROTA. Num quadro elas apontam para os
-            lados, e não para cima e para baixo: o que está "antes" fica à
-            esquerda. Só aparecem em ordem viva e com rota de mais de uma
-            parada — seta que não pode mover nada é clique sem resposta. */}
-        {rota && (
-          <>
-            <button className="ios-btn ios-btn-secondary ios-btn-sm"
-              onClick={rota.antes} disabled={rota.ehPrimeira} title="Passar antes"
-              style={{ opacity: rota.ehPrimeira ? 0.35 : 1 }}>◀</button>
-            <button className="ios-btn ios-btn-secondary ios-btn-sm"
-              onClick={rota.depois} disabled={rota.ehUltima} title="Passar depois"
-              style={{ opacity: rota.ehUltima ? 0.35 : 1 }}>▶</button>
-          </>
-        )}
+        {/* VER a visita — o botão que faltava. Até 07/10/2026 o único jeito de
+            conferir o endereço inteiro, o técnico ou a situação era abrir a
+            EDIÇÃO: formulário, campos abertos e botão Salvar, para fazer uma
+            leitura. Abrir a porta de escrita para ler acaba em dado trocado
+            sem querer.
+
+            📅 porque o que ele mostra é a ficha da VISITA — dia, hora, técnico,
+            onde e o quê. Aqui saíram as setas ◀ ▶ que mudavam a posição na
+            rota (pedido do dono no mesmo dia): num pé de cartão com quatro
+            botões elas eram as únicas sem palavra nenhuma, e "passar antes" é
+            o que menos se faz nesta tela. Reordenar continua existindo em
+            "Otimizar Rota", no cabeçalho do técnico. */}
+        <button className="ios-btn ios-btn-secondary ios-btn-sm"
+          onClick={() => onVer(os)} title="Ver os dados desta visita">
+          📅 Ver
+        </button>
         {/* A CONVERSA da ordem. Aparece SEMPRE, e nao so quando ja ha
             recado: e por aqui que o escritorio responde o tecnico, e botao
             que so existe depois que o outro lado falou nao serve de canal.
-            O numero diz se ha algo para ler antes do clique. */}
-        <button className="ios-btn ios-btn-secondary ios-btn-sm"
+            O numero diz se ha algo para ler antes do clique.
+            O rotulo e ESCRITO ("Conversa"), e nao so o balaozinho: um icone
+            sozinho num pe de cartao com setas e "Editar" nao diz o que faz, e
+            quem nunca clicou nao descobre. Com recado por ler, o botao fica
+            AZUL e traz a contagem — e assim que a agenda inteira mostra, de
+            relance, onde ha algo esperando resposta. */}
+        <button
+          className={`ios-btn ios-btn-sm ${quantasMensagens ? 'ios-btn-primary' : 'ios-btn-secondary'}`}
           onClick={() => onVerObs(os)}
-          title={quantasMensagens ? `Ver e responder — ${quantasMensagens} mensagem(ns)` : 'Abrir a conversa da ordem'}>
-          💬{quantasMensagens ? ` ${quantasMensagens}` : ''}
+          title={quantasMensagens
+            ? `Ver e responder — ${quantasMensagens} mensagem(ns)`
+            : 'Abrir a conversa da ordem (nenhuma mensagem ainda)'}>
+          💬 Conversa{quantasMensagens ? ` ${quantasMensagens}` : ''}
         </button>
         {encerrada ? (
           <span style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>
@@ -187,8 +225,13 @@ export default function Agenda() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [editing, setEditing] = useState(null)
-  const [editForm, setEditForm] = useState({})
+  /* A visita aberta no quadro, e EM QUE MODO ela abriu. São dois estados e não
+     um booleano dentro do modal porque o cartão tem duas portas para o mesmo
+     quadro — 📅 Ver e Editar —, e "Cancelar" no meio da edição tem de voltar
+     para a leitura quando se entrou por Ver, e fechar quando se entrou por
+     Editar. Sem saber por onde entrou, uma das duas vira caminho sem volta. */
+  const [visita, setVisita] = useState(null)
+  const [modoDaVisita, setModoDaVisita] = useState('ver')
   const [toast, setToast] = useState('')
   /** A ordem cuja observação está sendo lida (quadro só de leitura). */
   const [vendoObs, setVendoObs] = useState(null)
@@ -243,69 +286,8 @@ export default function Agenda() {
       if (!map[key]) map[key] = { installer_id: os.installer_id, items: [] }
       map[key].items.push(os)
     }
-    // A ROTA de cada técnico são as ordens em aberto. As encerradas continuam
-    // na lista do dia (é o que aconteceu naquele dia), mas não são parada: não
-    // contam para "vale a pena reordenar" nem definem quem é a primeira e a
-    // última — uma cancelada no fim deixava a seta ▼ ativa na última visita de
-    // verdade, prometendo um movimento que não existe.
-    for (const g of Object.values(map)) {
-      const rota = g.items.filter((o) => !ENCERRADAS.includes(o.status))
-      g.naRota = rota.length
-      g.primeiraDaRota = rota[0]?.id ?? null
-      g.ultimaDaRota = rota[rota.length - 1]?.id ?? null
-    }
     return map
   }, [items])
-
-  /**
-   * Mover uma OS para cima ou para baixo na rota do dia.
-   *
-   * `POST /agenda/reorder` existia desde que o modulo nasceu, e o cabecalho
-   * DESTE arquivo o listava entre os endpoints usados — mas nenhuma linha o
-   * chamava. A guarda de contrato de rotas achou em 25/08/2026; o comentario
-   * mentia havia meses, o que e pior que nao ter comentario.
-   *
-   * "Otimizar Rota" ordena por endereco e resolve o caso geral. Este resolve o
-   * que sobra e e o mais comum na pratica: o tecnico pede para passar antes
-   * num cliente, e quem monta a agenda precisa mexer em UMA parada sem
-   * refazer o dia inteiro.
-   *
-   * A lista INTEIRA vai junto porque a ordem da rota e a lista toda, e nao a
-   * posicao de uma OS. O backend PERMUTA os horarios do dia nessa ordem: os
-   * relogios combinados com os clientes ficam, muda quem atende em cada um.
-   *
-   * Ate 05/10/2026 ele reescrevia tudo com `08:00 + indice` — mover uma visita
-   * trocava o horario de todas as outras, e foi o que o cliente relatou como
-   * "a agenda se altera sozinho". Ver `horarios-da-rota.ts` no backend.
-   */
-  async function moverOs(group, index, direcao) {
-    const destino = index + direcao
-    if (destino < 0 || destino >= group.items.length) return
-    // A ROTA sao as ordens em aberto: cancelada e concluida aparecem na lista
-    // do dia como historico, mas nao ocupam parada nenhuma. Mandando-as junto,
-    // uma visita cancelada recebia um horario combinado e empurrava uma viva
-    // para outro — e a hora de uma ordem CONCLUIDA, que e o registro de quando
-    // o servico foi feito, era reescrita. "Otimizar Rota" ja as ignorava
-    // (`agenda.routes.ts`), e as setas nao.
-    const ids = group.items.filter((o) => !ENCERRADAS.includes(o.status)).map((o) => o.id)
-    const atual = ids.indexOf(group.items[index].id)
-    const alvo = ids.indexOf(group.items[destino].id)
-    if (atual < 0 || alvo < 0) return
-    const [movida] = ids.splice(atual, 1)
-    ids.splice(alvo, 0, movida)
-
-    setBusy(true)
-    try {
-      await api.post('/agenda/reorder', {
-        date,
-        installer_id: group.installer_id,
-        ordered_so_ids: ids,
-      })
-      await loadDay()
-    } catch (err) {
-      setError(err.response?.data?.message || 'Erro ao reordenar')
-    } finally { setBusy(false) }
-  }
 
   async function handleOptimize(installerId) {
     if (!installerId) {
@@ -333,60 +315,32 @@ export default function Agenda() {
     } finally { setBusy(false) }
   }
 
-  /** O formulario nasce com o que a ordem JA tem — e isto, recalculado no
-   *  Salvar, e o que permite mandar somente o campo que a pessoa mexeu. */
-  function valoresDaOs(os) {
-    return {
-      data_agendada: os.data_agendada ? String(os.data_agendada).slice(0, 10) : date,
-      hora_agendada: os.hora_agendada || '',
-      installer_id: os.installer_id ? String(os.installer_id) : '',
-      status: os.status,
-      observacoes: os.observacoes || '',
-    }
-  }
-
-  function openEdit(os) {
-    setEditing(os)
-    setEditForm(valoresDaOs(os))
-  }
+  /** Abrir o quadro da visita: 📅 Ver entra em leitura, Editar entra escrevendo.
+   *  O formulario e a regra de "manda so o que mudou" moram em `ModalDaVisita`
+   *  — aqui fica so quem salva, porque e esta tela que sabe recarregar o dia. */
+  function openVer(os) { setVisita(os); setModoDaVisita('ver') }
+  function openEdit(os) { setVisita(os); setModoDaVisita('editar') }
 
   /**
-   * Salvar manda SO o campo que mudou — e isso nao e economia de rede, e o
-   * conserto de tres recusas medidas em producao em 06/10/2026:
-   *
-   *   · ordem SEM instalador: o modal mandava `installer_id: ''` e a API
-   *     respondia "Dados invalidos" (campo em branco virava 0). Nao havia
-   *     como marcar a hora de uma ordem que ainda nao tinha tecnico.
-   *   · ordem em "aguardando peca": o modal reenviava o status atual, que a
-   *     API nao aceitava gravar — nem para corrigir so a observacao.
-   *   · o TECNICO levava 403 em TODA edicao ("sem permissao para alterar:
-   *     installer_id"), porque quem atribui tecnico e a gestao e o modal
-   *     mandava o campo mesmo sem ele ter tocado nele.
-   *
-   * `''` no instalador vira `null` de proposito: e assim que se DESATRIBUI,
-   * e a API trata nulo como limpar o vinculo.
+   * Salvar. O corpo ja vem com SO o campo que a pessoa mexeu (ver
+   * `corpoDaEdicao` em `ModalDaVisita`, que carrega as tres recusas reais que
+   * isso conserta). `aposSalvar` devolve o quadro para a leitura quando se
+   * entrou por 📅 Ver: fechar tudo depois de gravar faz perder o lugar na
+   * agenda, e quem acabou de mudar a hora costuma querer conferir como ficou.
    */
-  function corpoDaEdicao() {
-    const original = valoresDaOs(editing)
-    const corpo = {}
-    for (const campo of ['data_agendada', 'hora_agendada', 'installer_id', 'status', 'observacoes']) {
-      const atual = editForm[campo] ?? ''
-      if (String(atual) === String(original[campo] ?? '')) continue
-      corpo[campo] = campo === 'installer_id' && atual === '' ? null : atual
+  async function salvarVisita(corpo, aposSalvar) {
+    if (!visita) return
+    if (!Object.keys(corpo).length) {
+      if (modoDaVisita === 'ver') aposSalvar?.(); else setVisita(null)
+      flash('Nada mudou')
+      return
     }
-    return corpo
-  }
-
-  async function saveEdit() {
-    if (!editing) return
-    const corpo = corpoDaEdicao()
-    if (!Object.keys(corpo).length) { setEditing(null); flash('Nada mudou'); return }
     setBusy(true)
     try {
-      await api.put(`/service-orders/${editing.id}`, corpo)
-      setEditing(null)
+      await api.put(`/service-orders/${visita.id}`, corpo)
       flash('OS atualizada')
       await loadDay()
+      if (modoDaVisita === 'ver') aposSalvar?.(); else setVisita(null)
     } catch (err) {
       setError(err.response?.data?.message || 'Erro')
     } finally { setBusy(false) }
@@ -477,20 +431,13 @@ export default function Agenda() {
                   gridTemplateColumns: 'repeat(auto-fill, minmax(min(300px, 100%), 1fr))',
                   gap: 12, alignItems: 'stretch',
                 }}>
-                  {group.items.map((os, idx) => (
+                  {group.items.map((os) => (
                     <OsCard
                       key={os.id}
                       os={os}
                       onAction={openEdit}
+                      onVer={openVer}
                       onVerObs={setVendoObs}
-                      rota={group.installer_id && group.naRota > 1 && !ENCERRADAS.includes(os.status)
-                        ? {
-                            antes: () => moverOs(group, idx, -1),
-                            depois: () => moverOs(group, idx, 1),
-                            ehPrimeira: busy || os.id === group.primeiraDaRota,
-                            ehUltima: busy || os.id === group.ultimaDaRota,
-                          }
-                        : null}
                     />
                   ))}
                 </div>
@@ -516,104 +463,43 @@ export default function Agenda() {
           * comportamento antigo e pior que nenhum: ensina a esperar o errado. */}
         <strong style={{ color: 'var(--color-text)' }}>Otimização de Rota:</strong> coloca as ordens do dia em ordem de endereço e troca entre elas os horários que já estavam marcados — os horários combinados com os clientes continuam os mesmos, muda só quem é atendido em cada um. Ordem sem horário recebe o próximo horário livre. É uma ordenação por nome de rua, não por distância real — então confira o roteiro antes de mandar o técnico, principalmente quando o dia tem bairros distantes.
         <br /><br />
-        <strong style={{ color: 'var(--color-text)' }}>Setas ◀ ▶:</strong> mudam a ordem da rota e trocam os horários entre as duas ordens envolvidas — no quadro, quem vem antes fica à esquerda. Para marcar um horário novo, use <strong>Editar</strong> na própria ordem.
+        <strong style={{ color: 'var(--color-text)' }}>📅 Ver e Editar:</strong> os dois abrem o mesmo quadro da visita — <strong>Ver</strong> mostra os dados sem risco de mexer em nada, e dá para passar a editar lá dentro; <strong>Editar</strong> já abre com os campos abertos. É em <strong>Editar</strong> que se marca data, hora e técnico de uma ordem.
         <br /><br />
         <strong style={{ color: 'var(--color-text)' }}>Confirmação D-1:</strong> pega as ordens agendadas para o dia seguinte e prepara, para cada cliente, uma mensagem de WhatsApp com a hora, o técnico e o endereço. As mensagens ficam numa fila de saída e são enviadas em seguida — <strong>se o WhatsApp da sua empresa estiver conectado</strong> em Comunicação → WhatsApp. Sem essa conexão, elas ficam esperando e ninguém é avisado.
       </div>
 
-      {/* MODAL EDIT */}
-      {editing && (
-        <div className="ios-modal-overlay" onClick={() => setEditing(null)}>
-          <div className="ios-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 480 }}>
-            <div className="ios-modal-header">
-              <button className="ios-btn ios-btn-plain" onClick={() => setEditing(null)}>Cancelar</button>
-              {/* `numero_os` ja vem como "OS-000064" — o prefixo daqui escrevia
-                  "OS OS-000064" no titulo do modal. */}
-              <h2>{editing.numero_os || `OS ${editing.id}`}</h2>
-              <button className="ios-btn ios-btn-plain" style={{ fontWeight: 600 }} onClick={saveEdit} disabled={busy}>
-                {busy ? '...' : 'Salvar'}
-              </button>
-            </div>
-            <div className="ios-modal-body">
-              <div style={{ marginBottom: 14, fontSize: 13, color: 'var(--color-text-secondary)' }}>
-                {editing.client_nome} · {editing.endereco || '-'}
-              </div>
-              {!ehTecnico && (
-                <>
-                  <div className="ios-list-header" style={{ paddingLeft: 4 }}>📅 Quando</div>
-                  <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
-                    <div className="ios-form-row"><label>Data</label><input type="date" value={paraCampoDeData(editForm.data_agendada || '')} onChange={(e) => setEditForm({ ...editForm, data_agendada: e.target.value })} /></div>
-                    <div className="ios-form-row"><label>Hora</label><input type="time" value={paraCampoDeData(editForm.hora_agendada || '', 'time')} onChange={(e) => setEditForm({ ...editForm, hora_agendada: e.target.value })} /></div>
-                  </div>
-                </>
-              )}
-              {ehTecnico && (
-                <div style={{ fontSize: 12.5, color: 'var(--color-text-secondary)', margin: '0 4px 12px' }}>
-                  {editing.data_agendada ? `Agendada para ${fmtDate(editing.data_agendada)}` : 'Sem data marcada'}
-                  {editing.hora_agendada ? ` às ${editing.hora_agendada}` : ''} — para remarcar, fale com o escritório.
-                </div>
-              )}
+      {/* O QUADRO DA VISITA — ver e editar no mesmo lugar.
 
-              <div className="ios-list-header" style={{ marginTop: 12, paddingLeft: 4 }}>🔧 Atendimento</div>
-              <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
-                {/* Quem atribui tecnico e a gestao: para o perfil instalador a
-                    API recusa o campo (403), entao mostra-lo so produzia erro. */}
-                {/* DATA E HORA tambem sao da gestao (decisao do dono,
-                    06/10/2026): "do lado do tecnico o botao editar deve servir
-                    apenas para ele mudar o status e adicionar a observacao
-                    dele". Remarcar visita e combinar com o cliente, e quem fala
-                    com o cliente e o escritorio — por isso os dois campos
-                    somem para ele, e a API tambem recusa. */}
-                {!ehTecnico && (
-                  <div className="ios-form-row">
-                    <label>Instalador</label>
-                    <select value={editForm.installer_id || ''} onChange={(e) => setEditForm({ ...editForm, installer_id: e.target.value })}>
-                      <option value="">-</option>
-                      {installers.map((i) => <option key={i.id} value={i.id}>{i.nome}</option>)}
-                    </select>
-                  </div>
-                )}
-                {/* Concluir e cancelar NAO sao status que se escolhe aqui: cada
-                    um tem porta propria, com check-list, assinatura, ativacao da
-                    placa e rastro. A lista oferecia os seis e a API grava estes
-                    quatro — as outras duas escolhas davam "Dados invalidos". */}
-                <div className="ios-form-row">
-                  <label>Status</label>
-                  <select value={editForm.status || 'agendada'} onChange={(e) => setEditForm({ ...editForm, status: e.target.value })}>
-                    <option value="aberta">Aberta</option>
-                    <option value="agendada">Agendada</option>
-                    <option value="em_andamento">Em andamento</option>
-                    <option value="aguardando_peca">Aguardando peça</option>
-                  </select>
-                </div>
-              </div>
-              <div style={{ fontSize: 11, color: 'var(--color-text-secondary)', margin: '6px 4px 0' }}>
-                Concluir ou cancelar a ordem é feito na tela de Ordens de Serviço.
-              </div>
+          O corpo saiu daqui em 07/10/2026 para `ModalDaVisita`, no pedido do
+          dono de deixar "esse modal de abrir e editar no padrao bonito e
+          intuitivo". O que havia era so o formulario de EDICAO escrito solto
+          nesta tela: para conferir o endereco, o tecnico ou a situacao era
+          preciso abrir campos editaveis e um botao Salvar — abrir a porta de
+          escrita para fazer leitura.
 
-              {/* A OBSERVACAO e a NOTA da ordem, e e da GESTAO.
-                  O tecnico escreve na CONVERSA, logo abaixo. Ate 06/10/2026 os
-                  dois escreviam nesta mesma caixa: quem salvasse por ultimo
-                  apagava o recado do outro, sem erro e sem historico. */}
-              {!ehTecnico && (
-                <>
-                  <div className="ios-list-header" style={{ marginTop: 12, paddingLeft: 4 }}>📝 Observação da ordem</div>
-                  <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
-                    <div className="ios-form-row"><label>Observação</label><textarea rows={3} value={editForm.observacoes || ''} onChange={(e) => setEditForm({ ...editForm, observacoes: e.target.value })} /></div>
-                  </div>
-                </>
-              )}
-
-              {/* A CONVERSA dentro do proprio modal de edicao: e aqui que o
-                  tecnico esta quando tem algo a dizer, e mandar ele fechar o
-                  modal para escrever noutro lugar seria o mesmo que nao ter
-                  canal. Ela grava sozinha, no botao Enviar — nao depende do
-                  Salvar do cabecalho. */}
-              <div className="ios-list-header" style={{ marginTop: 12, paddingLeft: 4 }}>💬 Mensagens</div>
-              <ConversaDaOrdem ordemId={editing.id} altura={220} />
-            </div>
-          </div>
-        </div>
+          Esta tela continua dona do que e dela: quem salva, e quem recarrega o
+          dia depois de salvar. O desenho, as secoes e a regra de mandar so o
+          campo que mudou moram no componente, que o detalhe da ordem tambem
+          vai pedir. */}
+      {visita && (
+        <ModalDaVisita
+          /* A chave carrega a ordem E o modo: o formulario nasce do que a ordem
+             tem, sem efeito que o ressincronize depois. Trocar de visita (ou
+             reabrir noutro modo) monta o quadro do zero, que e o que impede o
+             Salvar de gravar na ordem anterior. */
+          key={`${visita.id}:${modoDaVisita}`}
+          ordem={visita}
+          ehTecnico={ehTecnico}
+          instaladores={installers}
+          dataPadrao={date}
+          salvando={busy}
+          modoInicial={modoDaVisita}
+          onSalvar={salvarVisita}
+          onFechar={() => setVisita(null)}
+          /* Abrir a conversa FECHA a visita: dois modais empilhados escondem
+             um ao outro, e o de baixo rouba o clique de fechar. */
+          onAbrirConversa={(os) => { setVisita(null); setVendoObs(os) }}
+        />
       )}
 
       {/* A CONVERSA da ordem — modal, e nao um painel no topo: no celular a
@@ -623,41 +509,15 @@ export default function Agenda() {
           Ate 06/10/2026 isto era um quadro de LEITURA da observacao, e o
           escritorio nao tinha por onde responder: tecnico e gestao escreviam na
           mesma caixa de texto, e quem salvasse por ultimo apagava o recado do
-          outro em silencio. */}
+          outro em silencio.
+
+          O corpo do quadro saiu daqui em 07/10/2026 para `ModalDaConversa`: ele
+          ganhou a ficha da visita (situacao, placa, dia e hora, endereco), a
+          nota com moldura propria e a caixa de escrever FIXA no rodape — e o
+          detalhe da ordem pede o mesmo quadro, que em duas copias seria duas
+          telas se afastando. */}
       {vendoObs && (
-        <div className="ios-modal-overlay" onClick={() => fecharConversa()}>
-          <div className="ios-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 560 }}>
-            <div className="ios-modal-header">
-              <button className="ios-btn ios-btn-plain" onClick={() => fecharConversa()}>Fechar</button>
-              <h2>{vendoObs.numero_os || `OS ${vendoObs.id}`}</h2>
-              <span style={{ width: 60 }} />
-            </div>
-            <div className="ios-modal-body">
-              <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginBottom: 10 }}>
-                {[vendoObs.client_nome, vendoObs.installer_nome && `técnico ${vendoObs.installer_nome}`]
-                  .filter(Boolean).join(' · ')}
-              </div>
-
-              {/* A OBSERVACAO da ordem continua aparecendo, em leitura: ela e a
-                  NOTA (o que o escritorio quer que apareca na ordem), e nao a
-                  conversa. Sao coisas diferentes, e misturar as duas foi o
-                  defeito. */}
-              {String(vendoObs.observacoes ?? '').trim() && (
-                <div style={{ marginBottom: 14 }}>
-                  <div className="ios-list-header" style={{ paddingLeft: 4 }}>📝 Observação da ordem</div>
-                  <div style={{
-                    whiteSpace: 'pre-wrap', fontSize: 14, lineHeight: 1.5,
-                    background: 'var(--color-surface-secondary)', borderRadius: 10, padding: '10px 12px',
-                    overflowWrap: 'anywhere',
-                  }}>{vendoObs.observacoes}</div>
-                </div>
-              )}
-
-              <div className="ios-list-header" style={{ paddingLeft: 4 }}>💬 Mensagens</div>
-              <ConversaDaOrdem ordemId={vendoObs.id} />
-            </div>
-          </div>
-        </div>
+        <ModalDaConversa ordem={vendoObs} onFechar={fecharConversa} />
       )}
 
       {toast && (
