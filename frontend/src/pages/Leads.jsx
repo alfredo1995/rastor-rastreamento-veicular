@@ -19,6 +19,7 @@ import { IconeEtiqueta, IconeNota, IconeTelefone, IconeCelular } from '../compon
 import T from '../components/Term'
 import IconeDoVeiculo from '../components/IconeDoVeiculo'
 import ImportarLeads from '../components/ImportarLeads'
+import FichaDoLead from '../components/FichaDoLead'
 import { TIPOS_CONHECIDOS, ROTULO_DO_TIPO } from '../utils/tipoDoVeiculo'
 import { CORES_CONHECIDAS, corDoVeiculo } from '../utils/corDoVeiculo'
 
@@ -303,6 +304,10 @@ export default function Leads() {
   const [indicadores, setIndicadores] = useState([])
   const [toast, setToast] = useState('')
   const [importando, setImportando] = useState(false)
+  // O lead cuja FICHA esta aberta. Separado de `editing` de proposito: os dois
+  // modais convivem no mesmo fluxo (ficha -> Editar -> formulario), e um
+  // estado so obrigaria a adivinhar qual deles mostrar.
+  const [vendo, setVendo] = useState(null)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -615,7 +620,7 @@ export default function Leads() {
                     * detalhe, que e o que se abre quando interessa. */}
                   <div style={{ minHeight: 200, maxHeight: '62vh', overflowY: 'auto' }}>
                     {(itemsByStage[e.key] || []).map((lead) => (
-                      <LeadCard key={lead.id} lead={lead} onClick={() => openEdit(lead)} />
+                      <LeadCard key={lead.id} lead={lead} onClick={() => setVendo(lead)} />
                     ))}
                     {(itemsByStage[e.key] || []).length === 0 && (
                       <div style={{
@@ -689,6 +694,25 @@ export default function Leads() {
             })}
           </div>
         </div>
+      )}
+
+      {/* ───── FICHA DO LEAD (leitura) ─────
+          O clique no cartao abre ESTA, e nao o formulario: a pergunta de quem
+          clica e quase sempre de leitura, e ela era respondida dentro de uma
+          tela onde qualquer tecla altera o cadastro. O "Editar" do pe abre o
+          formulario de sempre. */}
+      {vendo && (
+        <FichaDoLead
+          lead={vendo}
+          estagios={ESTAGIOS}
+          diasAtras={daysAgo}
+          vendedorNome={vendedores.find((v) => String(v.id) === String(vendo.vendedor_id))?.nome}
+          indicadorNome={indicadores.find((i) => String(i.id) === String(vendo.indicador_id))?.nome}
+          aoFechar={() => setVendo(null)}
+          aoEditar={() => { const l = vendo; setVendo(null); openEdit(l) }}
+          aoMover={(estagio) => { const l = vendo; setVendo(null); handleTransition(l, estagio) }}
+          aoConverter={() => { const l = vendo; setVendo(null); handleConvert(l) }}
+        />
       )}
 
       {/* MODAL EDIT/CREATE */}

@@ -1,0 +1,255 @@
+/**
+ * A FICHA DO LEAD — o que o clique no cartão do funil abre.
+ *
+ * ─── Por que ler vem antes de escrever ────────────────────────────────
+ *
+ * Até 07/10/2026 clicar num cartão do funil abria o FORMULÁRIO de edição, com
+ * vinte e tantos campos editáveis. Mas a pergunta de quem clica num cartão é
+ * quase sempre de leitura — "quem é, o que quer, quanto vale, já ligaram?" —, e
+ * ela era respondida dentro de uma tela onde qualquer tecla altera o cadastro.
+ * Um clique errado no meio da conferência reescrevia o lead sem ninguém notar.
+ *
+ * Agora o clique abre esta ficha, que não edita nada, e o **Editar** no pé dela
+ * abre o formulário de sempre. É o mesmo caminho da ficha do Indicador e da do
+ * Ponto de Instalação (06–07/10/2026): ver, e só então mexer.
+ *
+ * ─── O que a ficha faz ALÉM de mostrar ────────────────────────────────
+ *
+ * Mover de estágio e converter em cliente continuam aqui, no pé: num funil, a
+ * decisão nasce da leitura ("já mandou proposta? então é Proposta"), e mandar a
+ * pessoa abrir o formulário de edição só para arrastar o lead um estágio é
+ * pedir que ela atravesse a tela que escreve para fazer algo que não é edição.
+ */
+import IconeDoVeiculo from './IconeDoVeiculo'
+import Dado, { GradeDeDados } from './DadoDeFicha'
+import { formatPhone, formatCpfCnpj, dataDoInstanteBr } from '../utils/formatting'
+import {
+  IconeTelefone, IconeEmail, IconeLocal, IconeDocumento, IconeCelular,
+  IconeEtiqueta, IconeNota, IconeDinheiro,
+} from './IconesDeCampo'
+import { IconePessoa } from './IconesDaMigracao'
+
+const soDigitos = (v) => String(v || '').replace(/\D/g, '')
+const fmtBRL = (v) => Number(v ?? 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+
+/** Ver [[linkDoWhatsapp]] em Leads.jsx: sem o 55 o WhatsApp recusa o número. */
+function linkDoWhatsapp(valor) {
+  const d = soDigitos(valor)
+  if (d.length < 10) return null
+  return `https://wa.me/${d.length <= 11 ? `55${d}` : d}`
+}
+
+function SecaoDaFicha({ icone, titulo, espaco = false, children }) {
+  return (
+    <div style={{ marginTop: espaco ? 16 : 0 }}>
+      <div className="ios-list-header" style={{
+        paddingLeft: 4, display: 'flex', alignItems: 'center', gap: 7,
+      }}>
+        <span style={{
+          display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+          width: 22, height: 22, borderRadius: 7, flexShrink: 0,
+          background: 'var(--color-surface-tertiary)',
+        }}>{icone}</span>
+        {titulo}
+      </div>
+      <div className="ios-card" style={{ padding: 14 }}>{children}</div>
+    </div>
+  )
+}
+
+/**
+ * O dado que também é um ATALHO: telefone que disca, e-mail que abre o cliente
+ * de e-mail, WhatsApp que abre a conversa.
+ *
+ * Numa ficha de leitura o número não é só informação — é o próximo passo. Sem
+ * isto era selecionar, copiar e sair da tela.
+ */
+function DadoComAtalho({ icone, rotulo, valor, href, cor, titulo }) {
+  if (!valor) return <Dado icone={icone} rotulo={rotulo}>{''}</Dado>
+  return (
+    <Dado icone={icone} rotulo={rotulo}>
+      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        {valor}
+        {href && (
+          <a
+            href={href}
+            target="_blank"
+            rel="noreferrer"
+            title={titulo}
+            style={{
+              display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+              width: 26, height: 26, borderRadius: 8, flexShrink: 0,
+              color: cor, background: `color-mix(in srgb, ${cor} 14%, transparent)`,
+            }}
+          >{icone}</a>
+        )}
+      </span>
+    </Dado>
+  )
+}
+
+export default function FichaDoLead({
+  lead, estagios, aoFechar, aoEditar, aoMover, aoConverter, diasAtras,
+  // Os NOMES vem de fora: a listagem do funil devolve a linha crua de
+  // `client_leads`, com `vendedor_id` e `indicador_id` e mais nada. Quem ja
+  // tem as duas listas carregadas e a tela (os seletores do formulario usam as
+  // mesmas) — resolver aqui obrigaria a ficha a buscar `/users` sozinha, e o
+  // vendedor leva 403 nessa rota.
+  vendedorNome, indicadorNome,
+}) {
+  const estagio = estagios.find((e) => e.key === lead.estagio) || estagios[0]
+  const telefone = formatPhone(lead.telefone || '')
+  const whatsapp = formatPhone(lead.whatsapp || '')
+  const veiculo = [lead.veiculo_marca, lead.veiculo_modelo].filter(Boolean).join(' ')
+  const cidade = [lead.cidade, lead.estado].filter(Boolean).join(' · ')
+
+  return (
+    <div className="ios-modal-overlay" onClick={aoFechar}>
+      <div className="ios-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 620 }}>
+        <div className="ios-modal-header">
+          <button className="ios-btn ios-btn-plain" onClick={aoFechar}>Fechar</button>
+          <h2 title={lead.nome} style={{
+            overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0,
+          }}>{lead.nome}</h2>
+          <div style={{ width: 44 }} />
+        </div>
+
+        <div className="ios-modal-body">
+          {/* O MESMO resumo do formulário, de propósito: quem vai da ficha para
+              a edição encontra a mesma linha no mesmo lugar, e não precisa
+              reconferir de quem é a tela que abriu. */}
+          <div style={{
+            display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap',
+            padding: '9px 12px', marginBottom: 14, borderRadius: 10,
+            background: `${estagio.color}12`,
+            borderLeft: `3px solid ${estagio.color}`,
+          }}>
+            <span style={{
+              padding: '2px 10px', borderRadius: 999, fontSize: 11, fontWeight: 700,
+              background: estagio.color, color: '#fff', whiteSpace: 'nowrap',
+            }}>{estagio.label}</span>
+            {Number(lead.valor_estimado) > 0 && (
+              <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-green)' }}>
+                {fmtBRL(lead.valor_estimado)}
+              </span>
+            )}
+            {lead.veiculo_modelo && (
+              <span style={{
+                display: 'inline-flex', alignItems: 'center', gap: 5, minWidth: 0,
+                fontSize: 12, color: 'var(--color-text-secondary)',
+              }}>
+                <IconeDoVeiculo veiculo={lead} tamanho={15} />
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {veiculo}{Number(lead.veiculo_quantidade) > 1 ? ` x${lead.veiculo_quantidade}` : ''}
+                </span>
+              </span>
+            )}
+            <span style={{
+              marginLeft: 'auto', fontSize: 11, color: 'var(--color-text-tertiary)', whiteSpace: 'nowrap',
+            }}>#{lead.id} · {diasAtras(lead.created_at)}</span>
+          </div>
+
+          <SecaoDaFicha icone={<IconePessoa tamanho={16} />} titulo="Contato">
+            <GradeDeDados minimo={170}>
+              <DadoComAtalho
+                icone={<IconeTelefone tamanho={14} />} rotulo="Telefone" valor={telefone}
+                href={soDigitos(telefone).length >= 10 ? `tel:${soDigitos(telefone)}` : null}
+                cor="var(--color-blue)" titulo="Ligar"
+              />
+              <DadoComAtalho
+                icone={<IconeCelular tamanho={14} />} rotulo="WhatsApp" valor={whatsapp}
+                href={linkDoWhatsapp(whatsapp)} cor="#25D366" titulo="Abrir conversa no WhatsApp"
+              />
+              <DadoComAtalho
+                icone={<IconeEmail tamanho={14} />} rotulo="E-mail" valor={lead.email}
+                href={lead.email ? `mailto:${lead.email}` : null}
+                cor="var(--color-orange)" titulo="Escrever e-mail"
+              />
+              <Dado icone={<IconeDocumento tamanho={14} />} rotulo="CPF/CNPJ">
+                {formatCpfCnpj(lead.cpf_cnpj || '')}
+              </Dado>
+              <Dado icone={<IconeLocal tamanho={14} />} rotulo="Cidade">{cidade}</Dado>
+            </GradeDeDados>
+          </SecaoDaFicha>
+
+          <SecaoDaFicha espaco icone={<IconeDoVeiculo veiculo={lead} tamanho={16} />} titulo="Veículo e plano">
+            <GradeDeDados minimo={170}>
+              <Dado icone={<IconeDoVeiculo veiculo={lead} tamanho={14} />} rotulo="Veículo">{veiculo}</Dado>
+              <Dado rotulo="Cor">{lead.veiculo_cor}</Dado>
+              <Dado rotulo="Quantidade">{lead.veiculo_quantidade || 1}</Dado>
+              <Dado icone={<IconeEtiqueta tamanho={14} />} rotulo="Plano">{lead.plano}</Dado>
+              <Dado icone={<IconeDinheiro tamanho={14} />} rotulo="Valor estimado">
+                {Number(lead.valor_estimado) > 0 ? fmtBRL(lead.valor_estimado) : ''}
+              </Dado>
+            </GradeDeDados>
+          </SecaoDaFicha>
+
+          <SecaoDaFicha espaco icone={<IconeEtiqueta tamanho={16} />} titulo="Origem e responsável">
+            <GradeDeDados minimo={170}>
+              <Dado rotulo="Origem">{String(lead.origem || '').replace(/_/g, ' ')}</Dado>
+              <Dado rotulo="Responsável">{vendedorNome}</Dado>
+              <Dado rotulo="Indicado por">{indicadorNome}</Dado>
+            </GradeDeDados>
+          </SecaoDaFicha>
+
+          <SecaoDaFicha espaco icone={<IconeNota tamanho={16} />} titulo="Acompanhamento">
+            <GradeDeDados minimo={170}>
+              <Dado rotulo="Próxima ação">{dataDoInstanteBr(lead.proxima_acao, '')}</Dado>
+              <Dado rotulo="Criado em">{dataDoInstanteBr(lead.created_at, '')}</Dado>
+            </GradeDeDados>
+            {/* A observação fora da grade: é texto corrido, e numa coluna de
+                170px cada frase virava sete linhas. */}
+            <div style={{ marginTop: 12 }}>
+              <Dado icone={<IconeNota tamanho={14} />} rotulo="Observação">{lead.observacao}</Dado>
+            </div>
+          </SecaoDaFicha>
+        </div>
+
+        {/* O pé GRUDADO: a ficha rola, e as ações são o que se faz DEPOIS de
+            ler. Se acompanhassem o conteúdo, sumiriam justamente no fim da
+            leitura, que é quando se decide. */}
+        <div style={{
+          position: 'sticky', bottom: 0, zIndex: 1,
+          padding: '12px 20px', background: 'var(--color-surface)',
+          borderTop: '0.5px solid var(--color-separator)',
+        }}>
+          <div style={{
+            display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 10,
+          }}>
+            <span style={{
+              fontSize: 11, fontWeight: 700, letterSpacing: '.06em',
+              textTransform: 'uppercase', color: 'var(--color-text-secondary)',
+              marginRight: 2,
+            }}>Mover para</span>
+            {estagios.filter((e) => e.key !== lead.estagio).map((e) => (
+              <button
+                key={e.key} type="button" className="ios-btn ios-btn-sm"
+                onClick={() => aoMover(e.key)}
+                style={{
+                  borderRadius: 999, fontWeight: 600, cursor: 'pointer',
+                  border: `1px solid ${e.color}`, background: `${e.color}12`, color: e.color,
+                }}
+              >{e.label}</button>
+            ))}
+          </div>
+
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+            {lead.estagio !== 'ganho' && (
+              <button
+                type="button" className="ios-btn ios-btn-sm" onClick={aoConverter}
+                title="Cria o cliente com estes dados e marca o lead como ganho"
+                style={{ borderRadius: 999, fontWeight: 700, border: 'none', background: 'var(--color-green)', color: '#fff' }}
+              >Converter em Cliente</button>
+            )}
+            {/* EDITAR é a porta para o formulário, e fica na ponta: é a ação
+                que escreve, e a ficha inteira acima dela não escreve nada. */}
+            <button
+              type="button" className="ios-btn ios-btn-primary ios-btn-sm"
+              onClick={aoEditar}
+            >Editar</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
