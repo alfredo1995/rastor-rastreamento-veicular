@@ -16,7 +16,7 @@ import TableScroller from '../components/TableScroller'
 import { caixaDoPainel, paraCampoDeData, formatPhone, formatCpfCnpj } from '../utils/formatting'
 import { IconePessoa, IconeSeta } from '../components/IconesDaMigracao'
 import { IconeEtiqueta, IconeNota, IconeTelefone, IconeCelular } from '../components/IconesDeCampo'
-import T from '../components/Term'
+import T, { BolhaDeDica } from '../components/Term'
 import IconeDoVeiculo from '../components/IconeDoVeiculo'
 import ImportarLeads from '../components/ImportarLeads'
 import FichaDoLead from '../components/FichaDoLead'
@@ -175,11 +175,45 @@ function LeadCard({ lead, onClick }) {
   )
 }
 
-function KpiBox({ label, value, color }) {
+/**
+ * Um dos seis indicadores da faixa, que se EXPLICA ao receber o mouse.
+ *
+ * O rotulo sozinho nao diz o que o numero mede: "Total (3m)" nao conta que o
+ * recorte sao os leads CRIADOS nos ultimos tres meses, e "Ganhos" nao conta
+ * que o 9 daqui e o 12 da coluna logo abaixo respondem a perguntas
+ * diferentes — a faixa olha tres meses, o quadro olha a empresa inteira. Essa
+ * e a confusao mais facil de cometer nesta tela, e ela nasce justamente de
+ * ninguem ter onde ler o que cada caixa significa.
+ *
+ * O toque tambem abre (`onClick`), porque no celular nao ha mouse e o cartao
+ * nao leva a lugar nenhum — o clique estava sobrando.
+ */
+function KpiBox({ label, value, color, dica, ancora }) {
+  const [aberta, setAberta] = useState(false)
+  if (!dica) {
+    return (
+      <div style={{ ...card, textAlign: 'center', padding: '14px 16px' }}>
+        <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.5 }}>{label}</div>
+        <div style={{ fontSize: 22, fontWeight: 700, color: color || 'var(--color-text)', marginTop: 4, fontVariantNumeric: 'tabular-nums' }}>{value}</div>
+      </div>
+    )
+  }
   return (
-    <div style={{ ...card, textAlign: 'center', padding: '14px 16px' }}>
+    <div
+      // `tabIndex`/`onFocus`: a dica tem que ser alcancavel pelo teclado, senao
+      // ela so existe para quem usa mouse.
+      tabIndex={0}
+      aria-label={`${typeof label === 'string' ? label : ''}: ${dica}`}
+      onMouseEnter={() => setAberta(true)}
+      onMouseLeave={() => setAberta(false)}
+      onFocus={() => setAberta(true)}
+      onBlur={() => setAberta(false)}
+      onClick={() => setAberta((v) => !v)}
+      style={{ ...card, textAlign: 'center', padding: '14px 16px', position: 'relative', cursor: 'help' }}
+    >
       <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.5 }}>{label}</div>
       <div style={{ fontSize: 22, fontWeight: 700, color: color || 'var(--color-text)', marginTop: 4, fontVariantNumeric: 'tabular-nums' }}>{value}</div>
+      {aberta && <BolhaDeDica ancora={ancora}>{dica}</BolhaDeDica>}
     </div>
   )
 }
@@ -536,15 +570,52 @@ export default function Leads() {
         </select>
       </div>
 
-      {/* KPIs do funil (ultimos 3 meses) */}
+      {/* KPIs do funil (ultimos 3 meses).
+        *
+        * A ORDEM TERMINA EM GANHOS E PERDIDOS de proposito (07/10/2026): sao os
+        * dois unicos indicadores que tem coluna de mesmo nome no quadro logo
+        * abaixo, e nas pontas eles caem EM CIMA dela. Antes vinham em terceiro e
+        * quarto lugar, sobre Proposta e Negociacao — duas caixas verdes
+        * desalinhadas da coluna verde, lado a lado com numeros diferentes
+        * (9 aqui, 12 ali), que e a receita para alguem ler um pelo outro.
+        * O Win Rate fica imediatamente a esquerda do par porque e calculado
+        * exatamente com esses dois numeros.
+        *
+        * `minmax(176px, ...)` e o mesmo piso de coluna do quadro
+        * (LARGURA_MINIMA_DA_COLUNA) e o gap e o mesmo 12: assim as duas faixas
+        * passam de seis colunas para menos na MESMA largura de janela. Com o
+        * minimo em 160 havia uma faixa de larguras em que os KPIs ja eram seis e
+        * o quadro ainda nao, e o alinhamento prometido aqui desmanchava. */}
       {funnel && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 12, marginBottom: 16 }}>
-          <KpiBox label="Total (3m)" value={fmtNum(funnel.total_leads)} color="#007AFF" />
-          <KpiBox label="Em andamento" value={fmtNum(funnel.em_andamento)} color="#FF9500" />
-          <KpiBox label="Ganhos" value={fmtNum(funnel.ganhos)} color="#34C759" />
-          <KpiBox label="Perdidos" value={fmtNum(funnel.perdidos)} color="#FF3B30" />
-          <KpiBox label={<T term="WIN_RATE">Win Rate</T>} value={`${funnel.win_rate_pct}%`} color={funnel.win_rate_pct >= 30 ? '#34C759' : '#FF9500'} />
-          <KpiBox label="Conversão Total" value={`${funnel.conversao_total_pct}%`} color="#5856D6" />
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(176px, 1fr))', gap: 12, marginBottom: 16 }}>
+          <KpiBox
+            label="Total (3m)" value={fmtNum(funnel.total_leads)} color="#007AFF" ancora="esquerda"
+            dica="Leads cadastrados nos últimos 3 meses, em qualquer estágio — inclusive os que já foram ganhos ou perdidos. É a base de cálculo dos outros indicadores."
+          />
+          <KpiBox
+            label="Em andamento" value={fmtNum(funnel.em_andamento)} color="#FF9500"
+            dica="Dos últimos 3 meses, quantos ainda não foram fechados: tudo que está em Novos, Qualificados, Proposta ou Negociação. É o trabalho pendente."
+          />
+          <KpiBox
+            label="Conversão Total" value={`${funnel.conversao_total_pct}%`} color="#5856D6"
+            dica="De tudo que entrou nos últimos 3 meses, quanto virou venda (ganhos ÷ total). Conta também quem ainda está em aberto, por isso fica abaixo do Win Rate."
+          />
+          {/* O rotulo perdeu o <T term="WIN_RATE">: com o cartao inteiro
+              explicando-se, a palavra sublinhada abria uma SEGUNDA bolha por
+              cima da primeira, com outro texto, sempre que o mouse passava
+              exatamente sobre ela. */}
+          <KpiBox
+            label="Win Rate" value={`${funnel.win_rate_pct}%`} color={funnel.win_rate_pct >= 30 ? '#34C759' : '#FF9500'}
+            dica="Dos leads já fechados nos últimos 3 meses, quantos foram venda (ganhos ÷ ganhos + perdidos). Quem ainda está em andamento não entra na conta."
+          />
+          <KpiBox
+            label="Ganhos" value={fmtNum(funnel.ganhos)} color="#34C759"
+            dica="Leads dos últimos 3 meses que fecharam venda. A coluna Ganhos do quadro abaixo conta o histórico INTEIRO da empresa, e por isso costuma mostrar um número maior."
+          />
+          <KpiBox
+            label="Perdidos" value={fmtNum(funnel.perdidos)} color="#FF3B30" ancora="direita"
+            dica="Leads dos últimos 3 meses encerrados sem venda, com motivo registrado. A coluna Perdidos do quadro abaixo conta o histórico INTEIRO da empresa."
+          />
         </div>
       )}
 
