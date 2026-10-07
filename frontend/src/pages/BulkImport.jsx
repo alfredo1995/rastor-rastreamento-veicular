@@ -1235,7 +1235,12 @@ export default function BulkImport() {
               </div>
 
               <div className="ios-modal-body">
-                {linha._errors?.length > 0 && (
+                {/* A tarja só quando há MAIS DE UM campo recusado. Com um só,
+                    ela repetia palavra por palavra a mensagem que já está no
+                    campo — "Nome obrigatório" aparecia três vezes em 300px,
+                    contando o selo do cabeçalho. Com dois ou mais ela ganha
+                    função: diz quantos são, antes de rolar a lista. */}
+                {linha._errors?.length > 1 && (
                   <div style={{
                     display: 'flex', alignItems: 'flex-start', gap: 8,
                     padding: '10px 14px', marginBottom: 16, borderRadius: 8,
@@ -1246,11 +1251,7 @@ export default function BulkImport() {
                     <span style={{ display: 'inline-flex', flexShrink: 0, marginTop: 1 }}>
                       <IconeAlerta tamanho={14} />
                     </span>
-                    <span>
-                      {linha._errors.length === 1
-                        ? linha._errors[0]
-                        : `${linha._errors.length} campos recusados — estão marcados abaixo.`}
-                    </span>
+                    <span>{linha._errors.length} campos recusados — estão marcados abaixo.</span>
                   </div>
                 )}
 
@@ -1306,6 +1307,15 @@ export default function BulkImport() {
                               <input
                                 type="text"
                                 autoFocus={f.key === primeiroCampoComErro}
+                                /* O traço, e não o rótulo repetido. Numa linha de
+                                   Leads a maioria dos 24 campos vem vazia, e sem
+                                   NADA à direita a lista vira uma coluna de
+                                   rótulos inertes — não há sinal de que ali se
+                                   digita. O traço marca a vaga sem fingir dado:
+                                   "TELEFONE" em cinza, que era o que estava
+                                   escrito aqui, tem a mesma cara de um valor que
+                                   veio da planilha. */
+                                placeholder="—"
                                 value={editForm[f.key] || ''}
                                 onChange={e => setEditForm(prev => ({
                                   ...prev,
@@ -1316,6 +1326,18 @@ export default function BulkImport() {
                                 style={{
                                   textTransform: CAMPOS_INTOCADOS.has(f.key) ? 'none'
                                     : ficaEmMinusculas(f.key) ? 'lowercase' : 'uppercase',
+                                  /* O campo recusado ganha CAIXA: borda, fundo
+                                     branco e espaço interno. É o único lugar do
+                                     modal onde alguém TEM de digitar, e num campo
+                                     vazio sem moldura não havia o que clicar —
+                                     a linha vermelha mostrava o problema e
+                                     escondia a solução. */
+                                  ...(erro ? {
+                                    border: '1px solid var(--color-red)',
+                                    borderRadius: 8,
+                                    background: 'var(--color-surface)',
+                                    padding: '6px 10px',
+                                  } : null),
                                 }}
                               />
                             </div>
