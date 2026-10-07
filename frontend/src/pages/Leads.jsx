@@ -705,8 +705,8 @@ export default function Leads() {
                 Veículo e plano
               </div>
               <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
-                <div className="ios-form-row"><label>Veículo Marca</label><input value={form.veiculo_marca || ''} onChange={(e) => mudar('veiculo_marca', e.target.value)} /></div>
-                <div className="ios-form-row"><label>Veículo Modelo</label><input value={form.veiculo_modelo || ''} onChange={(e) => mudar('veiculo_modelo', e.target.value)} /></div>
+                <div className="ios-form-row"><label>Marca</label><input value={form.veiculo_marca || ''} onChange={(e) => mudar('veiculo_marca', e.target.value)} /></div>
+                <div className="ios-form-row"><label>Modelo</label><input value={form.veiculo_modelo || ''} onChange={(e) => mudar('veiculo_modelo', e.target.value)} /></div>
                 {/* Tipo e cor sao o que o icone desenha — no cartao do funil, no
                     resumo acima e no cabecalho desta secao. Sem eles o quadro
                     inteiro saia com carro cinza, moto e caminhao inclusive. */}
@@ -719,7 +719,7 @@ export default function Leads() {
                 </div>
                 <div className="ios-form-row">
                   <label>Cor</label>
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                  <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8, minWidth: 0 }}>
                     {/* A pastilha da cor escolhida, do mesmo jeito da tela de
                         Veiculos: o nome sozinho obriga a imaginar o tom. */}
                     <i style={{
