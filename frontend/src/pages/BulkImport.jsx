@@ -431,6 +431,10 @@ export default function BulkImport() {
     }
   }
 
+  // O motivo de cada linha recusada, pelo nome que a API usa (`errorDetails`)
+  // e pelo antigo, que esta tela lia sozinho — e por isso nunca mostrava nada.
+  const motivosDasLinhas = result?.errorDetails || result?.error_details || []
+
   const okCount = editRows.filter(r => r._status === 'ok').length
   const errCount = editRows.filter(r => r._status === 'erro').length
 
@@ -793,10 +797,15 @@ export default function BulkImport() {
             </div>
           </div>
 
-          {result.error_details && result.error_details.length > 0 && (
+          {/* A API responde `errorDetails`, em camelCase — esta tela lia
+              `error_details` e NUNCA mostrava nada. O efeito era o pior
+              possivel numa importacao: o contador dizia "4 erros" e a pessoa
+              nao tinha como saber QUAIS linhas, com a planilha aberta ao lado.
+              Os dois nomes ficam aceitos para o caso de a resposta mudar. */}
+          {motivosDasLinhas.length > 0 && (
             <div style={{ marginBottom: 16, maxHeight: 200, overflow: 'auto', background: 'rgba(255,59,48,0.04)', borderRadius: 8, padding: 12 }}>
               <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 8 }}>Detalhes dos erros:</div>
-              {result.error_details.map((e, i) => (
+              {motivosDasLinhas.map((e, i) => (
                 <div key={i} style={{ fontSize: 12, color: 'var(--color-red)', padding: '2px 0' }}>
                   Linha {e.line}: {e.message}
                 </div>
