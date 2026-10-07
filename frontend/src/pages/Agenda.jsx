@@ -106,8 +106,22 @@ function OsCard({ os, onAction, onVer, onVerObs, onIniciar, ehTecnico }) {
           sairia pela borda do cartao (memoria
           `cartao-estreito-revela-texto-que-vazava`). */}
       <div style={{ minWidth: 0, fontSize: 13, lineHeight: 1.4, overflowWrap: 'anywhere' }}>
-        <strong style={{ fontSize: 14 }}>{os.numero_os || `OS ${os.id}`}:</strong>{' '}
-        {os.client_nome || 'sem cliente'}
+        {/* O número em negrito; os dois pontos e o nome do cliente, não.
+            Pedido do dono em 07/10/2026, apontando o cartão: "tem que ter um
+            espaço depois e antes de ':' e esse ':' não ser em negrito", e "o
+            texto após o ':' ser da mesma opacidade que está o RUA DAS
+            PALMEIRAS, 120".
+
+            O que havia era `OS-000131:` inteiro em negrito, colado no número,
+            e o nome do cliente no preto cheio — três pesos competindo na
+            primeira linha do cartão. Agora só o NÚMERO tem peso; o resto da
+            linha fica na cor secundária, a mesma do endereço e do telefone
+            logo abaixo, e os dois pontos viram separador em vez de pontuação
+            em destaque. */}
+        <strong style={{ fontSize: 14 }}>{os.numero_os || `OS ${os.id}`}</strong>
+        <span style={{ color: 'var(--color-text-secondary)' }}>
+          {' : '}{os.client_nome || 'sem cliente'}
+        </span>
       </div>
 
       {/* Chips por tipo de informação, como no resto do painel: o serviço e a

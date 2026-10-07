@@ -182,24 +182,22 @@ export default function ModalDaVisita({
 
               `numero_os` já vem como "OS-000064"; o prefixo escrevia
               "OS OS-000064" no título. */}
-          {/* UMA LINHA SÓ — hora, número e as duas pastilhas lado a lado
-              (segundo pedido do dono, no mesmo dia, circulando o topo do
-              quadro). Eram duas linhas; o cabeçalho ficava com a altura de um
-              parágrafo para dizer quatro coisas curtas.
+          {/* O NÚMERO DA ORDEM e as duas pastilhas — sem a hora.
+              Terceiro ajuste do dono no mesmo quadro, em 07/10/2026: "remove
+              só o horário, deixa a OS no título".
 
-              `flexWrap` fica: no celular, 390px não comportam os quatro
-              pedaços, e sem ele a pastilha do serviço sairia pela borda —
-              defeito que o painel já teve em oito telas (01/10/2026). Quebrar
-              em duas linhas no telefone e ficar numa só no computador é o
-              comportamento certo; o que não pode é texto cortado. */}
+              A hora não se perde: ela está em Agendamento, em "Quando", duas
+              seções abaixo, junto da data — que é a leitura completa, e não só
+              o relógio. No topo ela era a terceira vez que o mesmo horário
+              aparecia para quem veio do cartão da agenda, onde ele já é a
+              maior coisa da tela.
+
+              `flexWrap` fica, pelo mesmo motivo de antes: a 390px nada pode
+              sair pela borda do modal. */}
           <div style={{
             flex: 1, minWidth: 0, display: 'flex', alignItems: 'center',
             justifyContent: 'center', gap: 8, flexWrap: 'wrap',
           }}>
-            <span style={{
-              fontWeight: 700, fontSize: 19, color: 'var(--color-blue)',
-              fontVariantNumeric: 'tabular-nums', lineHeight: 1.1,
-            }}>{ordem.hora_agendada || '--:--'}</span>
             <h2 style={{ margin: 0 }}>{ordem.numero_os || `OS ${ordem.id}`}</h2>
             <span className={`ios-badge ${STATUS_BADGE_MAP[ordem.status] || 'ios-badge-gray'}`}>
               {String(ordem.status ?? '').replace(/_/g, ' ') || 'sem situação'}
