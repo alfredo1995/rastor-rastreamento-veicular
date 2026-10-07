@@ -602,11 +602,21 @@ export default function Precos() {
                   display: 'grid', gap: 12, marginTop: 14,
                   gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))',
                 }}>
-                  {pacotes.map((p) => (
+                  {pacotes.map((p) => {
+                    /* "PARA AO ESGOTAR A FRANQUIA" só vale se HOUVER franquia.
+                       Achado na tabela de produção: o pacote "NF-e avulsa" tem
+                       franquia 0, excedente nulo e avulso R$ 0,99 — é cobrado
+                       por nota, e não para coisa nenhuma. A tela escrevia
+                       "sem franquia · para ao esgotar a franquia" no mesmo
+                       cartão, em laranja, como se o módulo fosse travar. Dois
+                       chips que se contradizem numa tela que é a referência
+                       comercial: quem lê responde errado a um cliente. */
+                    const trava = p.valor_excedente == null && Number(p.franquia) > 0
+                    return (
                     <div key={p.id} className="ios-card" style={{
                       padding: 14, minWidth: 0, display: 'flex', flexDirection: 'column',
                       background: 'var(--color-surface-secondary)',
-                      borderLeft: `4px solid ${p.valor_excedente == null ? 'var(--color-orange)' : 'var(--color-green)'}`,
+                      borderLeft: `4px solid ${trava ? 'var(--color-orange)' : 'var(--color-green)'}`,
                     }}>
                       <div style={{ fontWeight: 700, fontSize: 14.5, overflowWrap: 'anywhere' }}>{p.nome}</div>
 
@@ -643,10 +653,13 @@ export default function Precos() {
                         </Chip>
                         {/* "Não admite excedente" NÃO é um traço: quer dizer
                             que ao esgotar a franquia o módulo PARA até trocar
-                            de pacote. Merece laranja, e a frase inteira. */}
-                        {p.valor_excedente == null
-                          ? <Chip cor="laranja" icone={<IconeBloqueio tamanho={12} />}>para ao esgotar a franquia</Chip>
-                          : <Chip cor="roxo" icone={<IconeExcedente tamanho={12} />}>{dinheiro(p.valor_excedente)} por excedente</Chip>}
+                            de pacote. Merece laranja, e a frase inteira — mas
+                            só quando existe franquia para esgotar. */}
+                        {p.valor_excedente != null
+                          ? <Chip cor="roxo" icone={<IconeExcedente tamanho={12} />}>{dinheiro(p.valor_excedente)} por excedente</Chip>
+                          : trava
+                            ? <Chip cor="laranja" icone={<IconeBloqueio tamanho={12} />}>para ao esgotar a franquia</Chip>
+                            : null}
                         {p.valor_avulso != null && (
                           <Chip cor="cinza" icone={<IconeEtiqueta tamanho={12} />}>{dinheiro(p.valor_avulso)} avulso</Chip>
                         )}
@@ -664,7 +677,7 @@ export default function Precos() {
                         ><IconeLapis tamanho={15} /></button>
                       </div>
                     </div>
-                  ))}
+                  )})}
                 </div>
               )}
             </div>
