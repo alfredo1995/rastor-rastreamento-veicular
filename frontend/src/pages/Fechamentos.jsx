@@ -352,23 +352,43 @@ export default function Fechamentos({ tipo, title, pageColor }) {
           </div>
         </div>
       ) : (
-        /* Cada pessoa num CARTÃO: borda na cor do status, valores como chips,
-           anexos e ações embaixo. A tabela antiga tinha nove colunas e 900px
-           de largura mínima — no celular "Pagar" ficava fora da tela. */
-        <div>
+        /* Cada pessoa num CARTÃO, agora em GRADE: três por faixa numa tela de
+           1.200px, um por faixa no celular.
+
+           A tabela antiga tinha nove colunas e 900px de largura mínima — no
+           celular "Pagar" ficava fora da tela —, e virou cartão de faixa
+           cheia. Mas uma faixa inteira para quatro chips e dois botões deixava
+           meia tela de branco à direita e uma pessoa por rolagem: pedido do
+           dono em 07/10/2026, "transforma as planilhas em card nessa tela de
+           indicadores", o mesmo que já tinha feito Clientes, Veículos e a
+           Agenda.
+
+           `alignItems: stretch` é o que faz os cartões da mesma linha
+           terminarem juntos; sem ele, quem não tem observação fica mais curto
+           e a faixa sai escalonada. */
+        <div style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(min(320px, 100%), 1fr))',
+          gap: 12, alignItems: 'stretch',
+        }}>
           {items.map((p) => {
             const falta = Number(p.valor_total ?? 0) - Number(p.valor_pago ?? 0)
             return (
               <div key={p.id} className="ios-card" style={{
-                padding: 14, paddingLeft: 16, marginBottom: 10,
+                padding: 14, paddingLeft: 16,
+                display: 'flex', flexDirection: 'column', gap: 8,
+                height: '100%', boxSizing: 'border-box', overflow: 'hidden',
                 borderLeft: `4px solid ${STATUS_COLOR[p.status] || '#8E8E93'}`,
               }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
-                  <span style={{ fontWeight: 700, fontSize: 15 }}>{p.pessoa_nome}</span>
+                {/* `overflowWrap` no nome: num cartão de 320px, "CONTATO DA
+                    FEIRA — ORCAMENTO DE 6 CAMINHOES" sairia pela borda. O que
+                    estreitou foi o CARTÃO, e é aqui que isso aparece. */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', minWidth: 0 }}>
+                  <span style={{ fontWeight: 700, fontSize: 15, overflowWrap: 'anywhere' }}>{p.pessoa_nome}</span>
                   <span className="badge-no-titulo"><Pill status={p.status} /></span>
                 </div>
 
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', marginBottom: 10 }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
                   <span className="badge-nos-atributos"><Pill status={p.status} /></span>
                   <Chip cor="gray" icone="👤">{NOME_DA_ORIGEM[p.pessoa_origem] || p.pessoa_origem || '—'}</Chip>
                   <Chip cor="blue" icone="💰">{fmtBRL(p.valor_total)} total</Chip>
@@ -379,11 +399,15 @@ export default function Fechamentos({ tipo, title, pageColor }) {
                 </div>
 
                 {p.observacao && (
-                  <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginBottom: 10 }}>
+                  <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', overflowWrap: 'anywhere' }}>
                     <span style={{ color: 'var(--color-text-tertiary)' }}>Observação: </span>{p.observacao}
                   </div>
                 )}
 
+                {/* Os dois anexos em linha própria. Na faixa cheia eles
+                    dividiam a linha com os botões (`marginLeft: auto`); num
+                    cartão de 320px os quatro não cabem, e o que acontecia era
+                    "Editar" cair sozinho numa terceira linha, desalinhado. */}
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
                   <Anexo icone="🧾" rotulo="comprovante" temArquivo={!!p.comprovante_url}
                     ocupado={uploadingKind === `${p.id}:comprovante` || uploadingKind === `${p.id}:comprovante:download`}
@@ -393,16 +417,23 @@ export default function Fechamentos({ tipo, title, pageColor }) {
                     ocupado={uploadingKind === `${p.id}:nf` || uploadingKind === `${p.id}:nf:download`}
                     onAbrir={() => baixarAnexo(p, 'nf')}
                     onAnexar={() => triggerUpload(p, 'nf')} />
+                </div>
 
-                  <div className="acoes-cartao" style={{ display: 'flex', gap: 8, marginLeft: 'auto' }}>
-                    {p.status !== 'pago' && (
-                      <button className="ios-btn ios-btn-sm" onClick={() => handleMarkPaid(p)}
-                        style={{ background: 'var(--color-green)', color: '#fff', border: 'none', fontWeight: 600 }}>
-                        Pagar
-                      </button>
-                    )}
-                    <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={() => openEdit(p)}>Editar</button>
-                  </div>
+                {/* Ações no PÉ, centralizadas e coladas embaixo
+                    (`marginTop: auto`) — o padrão de botão do painel desde
+                    02/10/2026, e o que faz os cartões da mesma faixa terem a
+                    linha de botões na mesma altura. */}
+                <div className="acoes-cartao" style={{
+                  marginTop: 'auto', paddingTop: 4, display: 'flex', gap: 8,
+                  alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap',
+                }}>
+                  {p.status !== 'pago' && (
+                    <button className="ios-btn ios-btn-sm" onClick={() => handleMarkPaid(p)}
+                      style={{ background: 'var(--color-green)', color: '#fff', border: 'none', fontWeight: 600 }}>
+                      Pagar
+                    </button>
+                  )}
+                  <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={() => openEdit(p)}>Editar</button>
                 </div>
               </div>
             )
