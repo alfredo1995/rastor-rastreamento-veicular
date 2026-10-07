@@ -30,6 +30,16 @@ melhorar o dialogo da caixa da observacao e o visual do modal da conversa.
   aviso de erro saia como texto solto.
 - **No cartao**, numero e cliente na mesma linha (`OS-000131: CLIENTE`), e o
   botao "Conversa" fica azul com a contagem quando ha recado por ler.
+- **O tecnico nao edita a visita** (07/10, tarde): no lugar do "Editar" ele tem
+  "▶ Iniciar" no cartao, e o quadro abre so em leitura. `POST /agenda/os/:id/start`
+  existia desde o inicio e nenhuma tela do painel o chamava.
+- **A conversa pode ser ENCERRADA** por admin/supervisor: as mensagens ficam a
+  vista, a caixa de escrever some, e reabrir existe. Delta
+  `2026-10-07-conversa-encerrada`.
+- **O fluxo do celular foi percorrido de ponta a ponta** e virou artefato com 18
+  prints (`scripts/roteiro-do-celular/`): OS-000335 concluida pelo celular, com
+  42 respostas de check-list, material, foto e placa ativada. O programa CONCLUI
+  ordem de verdade — so contra a 66.
 - Em aberto: o **mapa abaixo do endereco** no quadro da visita esta escrito e so
   acende quando `service_orders.latitude` existir — coluna do trabalho de
   `mapa-do-atendimento.ts`, que ainda nao foi para producao.
