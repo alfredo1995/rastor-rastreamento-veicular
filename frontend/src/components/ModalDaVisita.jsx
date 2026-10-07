@@ -182,22 +182,31 @@ export default function ModalDaVisita({
 
               `numero_os` já vem como "OS-000064"; o prefixo escrevia
               "OS OS-000064" no título. */}
-          <div style={{ flex: 1, minWidth: 0, textAlign: 'center' }}>
-            <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <span style={{
-                fontWeight: 700, fontSize: 19, color: 'var(--color-blue)',
-                fontVariantNumeric: 'tabular-nums', lineHeight: 1.1,
-              }}>{ordem.hora_agendada || '--:--'}</span>
-              <h2 style={{ margin: 0 }}>{ordem.numero_os || `OS ${ordem.id}`}</h2>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
-              <span className={`ios-badge ${STATUS_BADGE_MAP[ordem.status] || 'ios-badge-gray'}`}>
-                {String(ordem.status ?? '').replace(/_/g, ' ') || 'sem situação'}
-              </span>
-              {ordem.tipo_servico && (
-                <span className="ios-badge ios-badge-blue">🔧 {String(ordem.tipo_servico).replace(/_/g, ' ')}</span>
-              )}
-            </div>
+          {/* UMA LINHA SÓ — hora, número e as duas pastilhas lado a lado
+              (segundo pedido do dono, no mesmo dia, circulando o topo do
+              quadro). Eram duas linhas; o cabeçalho ficava com a altura de um
+              parágrafo para dizer quatro coisas curtas.
+
+              `flexWrap` fica: no celular, 390px não comportam os quatro
+              pedaços, e sem ele a pastilha do serviço sairia pela borda —
+              defeito que o painel já teve em oito telas (01/10/2026). Quebrar
+              em duas linhas no telefone e ficar numa só no computador é o
+              comportamento certo; o que não pode é texto cortado. */}
+          <div style={{
+            flex: 1, minWidth: 0, display: 'flex', alignItems: 'center',
+            justifyContent: 'center', gap: 8, flexWrap: 'wrap',
+          }}>
+            <span style={{
+              fontWeight: 700, fontSize: 19, color: 'var(--color-blue)',
+              fontVariantNumeric: 'tabular-nums', lineHeight: 1.1,
+            }}>{ordem.hora_agendada || '--:--'}</span>
+            <h2 style={{ margin: 0 }}>{ordem.numero_os || `OS ${ordem.id}`}</h2>
+            <span className={`ios-badge ${STATUS_BADGE_MAP[ordem.status] || 'ios-badge-gray'}`}>
+              {String(ordem.status ?? '').replace(/_/g, ' ') || 'sem situação'}
+            </span>
+            {ordem.tipo_servico && (
+              <span className="ios-badge ios-badge-blue">🔧 {String(ordem.tipo_servico).replace(/_/g, ' ')}</span>
+            )}
           </div>
           {editando ? (
             <button className="ios-btn ios-btn-plain" style={{ fontWeight: 600 }} onClick={salvar} disabled={salvando}>
