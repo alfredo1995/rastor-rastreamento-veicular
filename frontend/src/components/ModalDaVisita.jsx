@@ -198,7 +198,24 @@ export default function ModalDaVisita({
             flex: 1, minWidth: 0, display: 'flex', alignItems: 'center',
             justifyContent: 'center', gap: 8, flexWrap: 'wrap',
           }}>
-            <h2 style={{ margin: 0 }}>{ordem.numero_os || `OS ${ordem.id}`}</h2>
+            {/* O NÚMERO como pastilha, do mesmo tamanho das outras duas
+                (pedido do dono em 07/10/2026: "transforma esse título de OS em
+                um botão não clicado, com a mesma medida, igual indicação e
+                agendada"). Três coisas na mesma linha com pesos diferentes
+                faziam o número parecer um título solto no meio de dois chips.
+
+                Continua sendo `h2`, e não `span`: é o NOME deste quadro para
+                quem usa leitor de tela — um diálogo que abre sem dizer de que
+                ordem é vira só "diálogo". A classe muda a aparência; o papel
+                no documento fica.
+
+                `cursor: default` existe porque a pastilha tem cara de botão e
+                NÃO é: sem ele, a mão do ponteiro promete um clique que não
+                acontece. */}
+            <h2 className="ios-badge ios-badge-gray"
+              style={{ margin: 0, fontSize: 12, fontWeight: 600, cursor: 'default' }}>
+              {ordem.numero_os || `OS ${ordem.id}`}
+            </h2>
             <span className={`ios-badge ${STATUS_BADGE_MAP[ordem.status] || 'ios-badge-gray'}`}>
               {String(ordem.status ?? '').replace(/_/g, ' ') || 'sem situação'}
             </span>
