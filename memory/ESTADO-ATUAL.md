@@ -7,6 +7,32 @@
 
 Atualizado em: 07/10/2026
 
+## O que mudou em 07/10 (fim da tarde) — Empresas e Planos em grade (`2ff9033`, `8fb6c4e`)
+
+Pedido do dono sobre o Painel Master: "transformar em cards as planilhas".
+As duas telas ja mostravam um cartao por registro desde setembro, mas em FAIXA
+de largura cheia — 1.200px para um nome e quatro pilulas curtas, com os botoes
+soltos no meio da linha. De longe continuava planilha.
+
+- **Grade de cartoes lado a lado** em `Tenants.jsx` (360px) e `PlatformPlans.jsx`
+  (340px), o mesmo `grade` que as ~21 telas da CrudPage usam desde 02/10. Em
+  Planos isso muda o que a tela RESPONDE: comparar preco exige um ao lado do
+  outro.
+- **O badge de status teve de sair do titulo.** `badge-no-titulo` /
+  `badge-nos-atributos` trocam de lugar por MEDIA QUERY, que mede a JANELA — e
+  na grade quem ficou estreito foi o CARTAO. Com a janela larga o CSS mandava o
+  "ATIVO" para junto do nome, que e justamente onde nao cabe: em Empresas ele
+  caia sozinho numa terceira linha, em Planos quebrava o titulo em duas. A
+  CrudPage ja nao usa essas classes quando `grade` esta ligada — foi so seguir.
+  Ver [[cartao-estreito-revela-texto-que-vazava]].
+- **Build pelo worktree isolado** (`C:/rb`), porque a outra sessao tinha
+  `BulkImport.jsx` e quatro componentes novos sem commit na arvore: o bundle
+  publicado contem so o que estava commitado. Receita em
+  [[arvore-compartilhada-com-outra-sessao]].
+- No ar e conferido: `index-pTdspZ5S.js`, sha256 igual dos dois lados. Prints
+  com a URL em `Downloads` (`2026-10-07_empresas-em-cards_*`,
+  `2026-10-07_planos-em-cards_*`).
+
 ## O que mudou em 07/10 (noite) — Indicadores: o fone, a ficha, e o olho (`a026646`)
 
 Tres pedidos do dono em cima de dois prints da tela de Indicadores (parceiros).
