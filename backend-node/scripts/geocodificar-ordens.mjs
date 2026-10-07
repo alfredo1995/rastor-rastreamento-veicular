@@ -1,0 +1,103 @@
+/**
+ * RESOLVE O ENDERECO DAS ORDENS QUE JA EXISTEM — a carga unica do mapa.
+ *
+ * As colunas `service_orders.latitude/longitude` nascem vazias em 07/10/2026:
+ * elas sao preenchidas quando a ordem e GRAVADA, e ordem antiga ninguem vai
+ * reabrir e salvar so para ganhar mapa. Sem esta carga, o pedido do dono — "o
+ * mapa tem que aparecer em todas" — valeria so para ordem nova, e o print que
+ * ele mandou continuaria sem mapa.
+ *
+ * ─── O que ele respeita, e por que ────────────────────────────────────
+ *
+ * · O Nominatim e servico de CORTESIA: uma consulta por segundo. A fila de
+ *   `services/geocodificacao.ts` ja serializa, e este script nao a contorna.
+ * · Endereco REPETIDO custa uma consulta so. Dez ordens do mesmo cliente tem o
+ *   mesmo endereco escrito igual; o script agrupa por (empresa, endereco)
+ *   antes de sair na rede. Na empresa 66, isso e a diferenca entre minutos e
+ *   uma hora.
+ * · `geocodificado_em` e gravado MESMO quando nao se acha nada — e o que
+ *   impede a proxima rodada de reconsultar para sempre o endereco que o
+ *   geocodificador nao conhece ("EM FRENTE AO POSTO" nao vira coordenada).
+ * · So mexe em ordem com `latitude IS NULL AND geocodificado_em IS NULL`:
+ *   rodar duas vezes nao refaz trabalho nem apaga o que ja existe.
+ *
+ * Uso, DE DENTRO do container da api (`scripts/` nao viaja na imagem —
+ * ver [[scripts-entram-no-container-por-docker-cp]]):
+ *   docker exec rastor-api node /app/geocodificar-ordens.mjs --resumo
+ *   docker exec rastor-api node /app/geocodificar-ordens.mjs --empresa 66
+ *   docker exec rastor-api node /app/geocodificar-ordens.mjs            (todas)
+ */
+import { prisma } from '../dist/config/database.js'
+import { geocodificarEnderecoLivre } from '../dist/services/geocodificacao.js'
+
+const args = process.argv.slice(2)
+const soResumo = args.includes('--resumo')
+const iEmpresa = args.indexOf('--empresa')
+const empresa = iEmpresa >= 0 ? Number(args[iEmpresa + 1]) : null
+const limite = args.includes('--limite') ? Number(args[args.indexOf('--limite') + 1]) : Infinity
+
+const onde = {
+  latitude: null,
+  geocodificado_em: null,
+  NOT: { endereco: null },
+  ...(empresa ? { tenant_id: BigInt(empresa) } : {}),
+}
+
+const pendentes = await prisma.service_orders.findMany({
+  where: onde,
+  select: { id: true, tenant_id: true, endereco: true, client_id: true },
+  orderBy: { id: 'asc' },
+})
+
+// Agrupa por (empresa, endereco): a consulta e por endereco, nao por ordem.
+const grupos = new Map()
+for (const o of pendentes) {
+  const chave = `${o.tenant_id}|${String(o.endereco).trim()}`
+  if (!grupos.has(chave)) grupos.set(chave, { tenant_id: o.tenant_id, endereco: String(o.endereco).trim(), ordens: [] })
+  grupos.get(chave).ordens.push(o)
+}
+
+console.log(`ordens sem mapa: ${pendentes.length}`)
+console.log(`enderecos distintos a consultar: ${grupos.size}  (~${Math.ceil(grupos.size * 1.1)}s)`)
+if (soResumo) {
+  for (const g of [...grupos.values()].slice(0, 15)) {
+    console.log(`  empresa ${g.tenant_id} · ${g.ordens.length}x · ${g.endereco}`)
+  }
+  await prisma.$disconnect()
+  process.exit(0)
+}
+
+let achados = 0
+let vazios = 0
+let feitos = 0
+
+for (const g of grupos.values()) {
+  if (feitos >= limite) break
+  feitos++
+
+  // A cidade e a UF vem do CLIENTE — endereco de ordem quase nunca as traz, e
+  // sem elas a mesma rua existe em meia duzia de municipios.
+  const cliente = g.ordens[0].client_id
+    ? await prisma.clients.findFirst({
+        where: { id: g.ordens[0].client_id, tenant_id: g.tenant_id },
+        select: { cidade: true, estado: true },
+      })
+    : null
+
+  const achou = await geocodificarEnderecoLivre(g.endereco, cliente?.cidade ?? null, cliente?.estado ?? null)
+  const dados = {
+    latitude: achou?.latitude ?? null,
+    longitude: achou?.longitude ?? null,
+    geocodificado_em: new Date(),
+  }
+  await prisma.service_orders.updateMany({
+    where: { id: { in: g.ordens.map((o) => o.id) } },
+    data: dados,
+  })
+
+  if (achou) { achados++; console.log(`  ok   ${g.ordens.length}x  ${g.endereco}  ->  ${achou.latitude}, ${achou.longitude}`) }
+  else { vazios++; console.log(`  --   ${g.ordens.length}x  ${g.endereco}  ->  sem coordenada`) }
+}
+
+console.log(`\nenderecos resolvidos: ${achados} · sem coordenada: ${vazios} · ordens tocadas: ${pendentes.length}`)
+await prisma.$disconnect()

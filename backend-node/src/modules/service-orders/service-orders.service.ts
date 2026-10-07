@@ -20,6 +20,7 @@ import {
 import { ativarPelaConclusaoDaOs, conferirAtivacaoInformada, diaInformadoComoData } from './ativacao-comercial.js'
 import { medirTransmissao } from './transmissao.js'
 import { exigeMontagem } from './tipo-de-servico.catalogo.js'
+import { coordenadasDoAtendimento } from './mapa-do-atendimento.js'
 import { type Geolocalizacao } from './geolocalizacao.js'
 import {
   exigirClienteDoTenant,
@@ -386,12 +387,17 @@ export async function create(input: Record<string, unknown>, tenantId: number) {
     data.valor = valorPadrao
   }
 
+  // O endereco vira coordenada AQUI, uma vez, e nao a cada abertura de tela —
+  // e o que faz o detalhe da ordem desenhar o atendimento no mapa mesmo quando
+  // nao ha ponto de instalacao. Ver `mapa-do-atendimento.ts`.
+  const mapa = await coordenadasDoAtendimento(data, tenantId)
+
   const ordem = await prisma.service_orders.create({
     data: {
       tenant_id: BigInt(tenantId),
       numero_os,
       status: 'aberta',
-      ...data,
+      ...data, ...mapa,
       tipo_servico: data.tipo_servico as string,
       client_id: (data.client_id as bigint),
       created_at: new Date(),
@@ -428,14 +434,21 @@ function recusarDataApagada(input: Record<string, unknown>): void {
 }
 
 export async function update(id: number, tenantId: number, input: Record<string, unknown>) {
-  exigirOrdemAberta(await findOrFail(id, tenantId), 'editar')
+  const ordem = await findOrFail(id, tenantId)
+  exigirOrdemAberta(ordem, 'editar')
   recusarDataApagada(input)
   const data = pick(input, UPDATABLE)
   coerceFKs(data)
   await exigirVinculosDoTenant(data, tenantId)
+  // So mexe no mapa se o endereco (ou o cliente, que da a cidade) mudou — a
+  // funcao devolve `{}` nos outros casos. Espalhar `latitude: null` numa
+  // edicao de status apagaria o mapa de uma ordem que ja o tinha.
+  const mapa = await coordenadasDoAtendimento(data, tenantId, {
+    endereco: ordem.endereco, client_id: ordem.client_id,
+  })
   return prisma.service_orders.update({
     where: { id: BigInt(id) },
-    data: { ...data, updated_at: new Date() } as Prisma.service_ordersUncheckedUpdateInput,
+    data: { ...data, ...mapa, updated_at: new Date() } as Prisma.service_ordersUncheckedUpdateInput,
   })
 }
 

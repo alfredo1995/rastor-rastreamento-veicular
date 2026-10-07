@@ -99,3 +99,78 @@ export async function geocodificar(
     }
   })
 }
+
+/**
+ * ─── ENDERECO ESCRITO POR GENTE, e nao por cadastro ───────────────────
+ *
+ * O endereco da ORDEM DE SERVICO e texto livre digitado por quem atende o
+ * telefone, e vem com a instrucao de campo colada: "AV. DUQUE DE CAXIAS, 455 -
+ * EM FRENTE AO POSTO", "AV. COLOMBO, 9727 - PARQUE INDUSTRIAL, GALPAO 4,
+ * PROCURAR O ENCARREGADO DA MANUTENCAO".
+ *
+ * Medido contra o Nominatim em 07/10/2026, com enderecos reais da empresa 66:
+ *
+ *   "AV. DUQUE DE CAXIAS, 455 - EM FRENTE AO POSTO"  ->  sem resultado
+ *   "AV. DUQUE DE CAXIAS, 455"                       ->  -23.4141, -51.9395
+ *   "AV. COLOMBO, 9727 - PARQUE INDUSTRIAL, ..."     ->  sem resultado
+ *   "AV. COLOMBO, 9727"                              ->  -23.4176, -51.9775
+ *
+ * Ou seja: o complemento e a diferenca entre ter mapa e nao ter. Nao e detalhe
+ * de qualidade — e a funcionalidade inteira para a maioria das ordens.
+ */
+
+/**
+ * O endereco sem o complemento: fica o logradouro e o numero.
+ *
+ * Corta no primeiro travessao (` - ` ou ` — `), que e como quem digita separa
+ * "onde fica" de "como achar". Depois, se ainda houver virgulas, guarda so os
+ * dois primeiros pedacos — rua e numero —, porque o terceiro em diante e
+ * bairro, galpao ou recado.
+ */
+export function semComplemento(endereco: string): string {
+  const semTravessao = String(endereco).split(/\s+[-—]\s+/)[0] ?? ''
+  const partes = semTravessao.split(',').map((p) => p.trim()).filter(Boolean)
+  return partes.slice(0, 2).join(', ')
+}
+
+/**
+ * O mesmo endereco sem o TIPO do logradouro.
+ *
+ * Tambem medido: "TRAV. SAO JOAO, 15" nao existe para o Nominatim e "SAO JOAO,
+ * 15" existe. A base do OpenStreetMap guarda o nome da via de um jeito so, e
+ * abreviacao brasileira ("TRAV.", "R.", "PCA.") raramente bate. Tirar o tipo
+ * perde precisao em teoria — na pratica, na mesma cidade, a rua com aquele
+ * nome e uma so.
+ */
+export function semTipoDeLogradouro(endereco: string): string {
+  return String(endereco)
+    .replace(/^\s*(AV|AVENIDA|R|RUA|TRAV|TRAVESSA|ROD|RODOVIA|PCA|PRACA|AL|ALAMEDA|EST|ESTRADA)\.?\s+/i, '')
+    .trim()
+}
+
+/**
+ * Geocodifica endereco ESCRITO POR GENTE, tentando ate duas formas.
+ *
+ * A ordem importa e e economica: a primeira tentativa ja vai sem o complemento
+ * (que, medido, so atrapalha), e a segunda — sem o tipo do logradouro — so
+ * acontece quando a primeira nao achou nada. Endereco bom custa UMA consulta;
+ * endereco dificil custa duas, e o Nominatim permite uma por segundo.
+ *
+ * Nao existe terceira tentativa "so a cidade" de proposito: um pino no centro
+ * de Maringa para um endereco que ninguem reconheceu nao e um mapa pior, e um
+ * mapa ERRADO — e o tecnico que confia nele vai para o lugar errado. Sem
+ * coordenada, a tela diz que nao ha mapa, que e a verdade.
+ */
+export async function geocodificarEnderecoLivre(
+  endereco?: string | null, cidade?: string | null, estado?: string | null
+): Promise<Coordenada | null> {
+  const base = semComplemento(String(endereco ?? '').trim())
+  if (!base) return null
+
+  const primeira = await geocodificar(base, cidade, estado)
+  if (primeira) return primeira
+
+  const semTipo = semTipoDeLogradouro(base)
+  if (!semTipo || semTipo === base) return null
+  return geocodificar(semTipo, cidade, estado)
+}

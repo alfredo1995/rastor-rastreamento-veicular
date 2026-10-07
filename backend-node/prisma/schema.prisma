@@ -928,6 +928,25 @@ model service_orders {
   installer_id         BigInt?   @db.UnsignedBigInt
   endereco             String?   @db.VarChar(255)
   valor                Decimal?  @db.Decimal(10, 2)
+  /// Onde o servico foi prestado, no mapa. O par gemeo de
+  /// `installation_points.latitude/longitude`, e pelo mesmo motivo: desenhar
+  /// endereco exige coordenada, e a ordem so tinha texto.
+  ///
+  /// Preenchidas UMA vez, quando `endereco` e gravado (ver
+  /// `modules/service-orders/mapa-do-atendimento.ts`). Nulo = sem endereco,
+  /// endereco que o geocodificador nao reconheceu, ou ordem anterior a
+  /// 07/10/2026 — e a tela diz "sem mapa" em vez de cravar um pino em (0,0).
+  ///
+  /// NAO confundir com `assinatura_latitude`: aquela e onde o CLIENTE assinou,
+  /// medida pelo celular do tecnico no fim do servico; esta e o endereco do
+  /// atendimento, resolvido a partir do texto. Uma prova o que aconteceu, a
+  /// outra diz para onde ir.
+  latitude             Decimal?  @db.Decimal(10, 7)
+  longitude            Decimal?  @db.Decimal(10, 7)
+  /// Separa "nunca tentamos" de "tentamos e nao achamos" — sem ela, endereco
+  /// com referencia ("EM FRENTE AO POSTO") seria reconsultado para sempre.
+  geocodificado_em     DateTime?
+
   data_agendada        DateTime?
   hora_agendada        String?   @db.VarChar(5)
   data_inicio          DateTime?
