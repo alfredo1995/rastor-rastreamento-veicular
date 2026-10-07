@@ -35,6 +35,10 @@ const BASE = 'https://painel.rastor.com.br'
 const EMAIL = process.env.EMAIL || 'vendedor.geral@rastor.com.br'
 const SENHA = process.env.SENHA
 const PLANILHA = process.env.PLANILHA
+/** O lead que o ato 4 abre — tem de ser um dos que a planilha traz. */
+const LEAD = process.env.LEAD || 'FRIGORIFICO DOIS PINHEIROS'
+/** O que digitar na busca para achar esse lead no quadro. */
+const BUSCA = process.env.BUSCA || 'DOIS PINHEIROS'
 if (!SENHA) { console.error('falta SENHA'); process.exit(1) }
 if (!PLANILHA) { console.error('falta PLANILHA=caminho/do/arquivo.csv'); process.exit(1) }
 
@@ -269,7 +273,7 @@ async function main() {
     await print('conferencia', 'cada coluna, o que vai ser ignorado e a previa')
 
     // ── ATO 3: importar ──
-    await clicarNoModal('Importar 8')
+    await clicarNoModal('Importar ')
     await espera(7000)
     await rolarNoModal('inicio')
     await print('resultado', 'entraram, pulados e recusados — com o numero da linha')
@@ -288,12 +292,12 @@ async function main() {
         .find((c) => (c.placeholder || '').includes('Buscar por nome'))
       if (!campo) return false
       Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')
-        .set.call(campo, 'VALE AZUL')
+        .set.call(campo, ${JSON.stringify(BUSCA)})
       campo.dispatchEvent(new Event('input', { bubbles: true }))
       return true
     })()`)
     await espera(2500)
-    await clicarDeVerdade('DISTRIBUIDORA VALE AZUL')
+    await clicarDeVerdade(LEAD)
     await espera(2500)
     await print('lead-importado', 'a ficha: telefone, veiculo, valor e o vendedor')
     await js(`document.querySelector('.ios-modal-header button')?.click()`)
@@ -306,7 +310,7 @@ async function main() {
     await clicar('Importar planilha')
     await espera(1000)
     await entregarPlanilha()
-    await clicarNoModal('Importar 8')
+    await clicarNoModal('Importar ')
     await espera(7000)
     await rolarNoModal('inicio')
     await print('nada-duplica', 'a MESMA planilha outra vez: nada entra duas vezes')
