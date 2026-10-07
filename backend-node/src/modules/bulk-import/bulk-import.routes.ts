@@ -109,6 +109,7 @@ const ALLOWED_FIELDS: Record<Entity, readonly string[]> = {
     'nome', 'cpf_cnpj', 'telefone', 'whatsapp', 'email', 'email_secundario',
     'endereco', 'cidade', 'estado', 'cep',
     'veiculo_marca', 'veiculo_modelo', 'veiculo_ano', 'veiculo_placa', 'veiculo_quantidade',
+    'veiculo_tipo', 'veiculo_cor',
     'plano', 'estagio', 'origem', 'valor_estimado', 'observacao', 'vendedor_email',
   ],
 }
@@ -133,6 +134,7 @@ const APELIDOS: Record<string, Record<string, string>> = {
     cpf: 'cpf_cnpj', cnpj: 'cpf_cnpj', documento: 'cpf_cnpj',
     uf: 'estado',
     marca: 'veiculo_marca', modelo: 'veiculo_modelo', ano: 'veiculo_ano', placa: 'veiculo_placa',
+    tipo: 'veiculo_tipo', cor: 'veiculo_cor', tipo_de_veiculo: 'veiculo_tipo',
     quantidade: 'veiculo_quantidade', qtd: 'veiculo_quantidade',
     qtd_veiculos: 'veiculo_quantidade', veiculos: 'veiculo_quantidade',
     etapa: 'estagio', fase: 'estagio', funil: 'estagio',
@@ -412,7 +414,7 @@ const LIMITES_DO_LEAD: Record<string, number> = {
   nome: 255, cpf_cnpj: 20, telefone: 20, whatsapp: 20,
   email: 255, email_secundario: 255, endereco: 255, cidade: 255,
   estado: 2, cep: 10, veiculo_marca: 100, veiculo_modelo: 255,
-  veiculo_placa: 10, plano: 255,
+  veiculo_placa: 10, veiculo_tipo: 20, veiculo_cor: 30, plano: 255,
 }
 
 /** O rotulo que aparece na mensagem de erro da linha. */
@@ -421,6 +423,7 @@ const ROTULO_DO_LEAD: Record<string, string> = {
   email: 'E-mail', email_secundario: 'E-mail secundário', endereco: 'Endereço',
   cidade: 'Cidade', estado: 'UF', cep: 'CEP', veiculo_marca: 'Marca',
   veiculo_modelo: 'Modelo', veiculo_placa: 'Placa', plano: 'Plano',
+  veiculo_tipo: 'Tipo do veículo', veiculo_cor: 'Cor do veículo',
 }
 
 /**
@@ -684,7 +687,8 @@ function valoresDoLead(
 const TEXTO_OPCIONAL_DO_LEAD = [
   'cpf_cnpj', 'telefone', 'whatsapp', 'email', 'email_secundario',
   'endereco', 'cidade', 'estado', 'cep',
-  'veiculo_marca', 'veiculo_modelo', 'veiculo_ano', 'veiculo_placa', 'plano',
+  'veiculo_marca', 'veiculo_modelo', 'veiculo_ano', 'veiculo_placa',
+  'veiculo_tipo', 'veiculo_cor', 'plano',
   'observacao',
 ] as const
 

@@ -16,6 +16,8 @@ import TableScroller from '../components/TableScroller'
 import { caixaDoPainel, paraCampoDeData } from '../utils/formatting'
 import T from '../components/Term'
 import IconeDoVeiculo from '../components/IconeDoVeiculo'
+import { TIPOS_CONHECIDOS, ROTULO_DO_TIPO } from '../utils/tipoDoVeiculo'
+import { CORES_CONHECIDAS, corDoVeiculo } from '../utils/corDoVeiculo'
 
 const ESTAGIOS = [
   { key: 'novo',         label: 'Novos',        color: '#007AFF' },
@@ -150,10 +152,11 @@ function LeadCard({ lead, onClick }) {
         )}
         {veiculo && (
           <Chip cor="var(--color-text-secondary)" fundo="var(--color-surface-tertiary)" titulo={veiculo}>
-            {/* Lead ainda nao e cadastro: `client_leads` guarda marca, modelo e
-                ano, e nao tipo nem cor. O desenho entra generico so para o
-                painel nao misturar emoji e icone na mesma lista. */}
-            <IconeDoVeiculo veiculo={null} tamanho={13} /> {veiculo}
+            {/* O desenho sai no TIPO e na COR que o lead declarou (colunas
+                `veiculo_tipo`/`veiculo_cor`, de 07/10/2026). Antes disso ele
+                entrava com `null` — carro para tudo, inclusive para a moto e
+                para o caminhao, no quadro inteiro. */}
+            <IconeDoVeiculo veiculo={lead} tamanho={13} /> {veiculo}
           </Chip>
         )}
         {lead.origem && (
@@ -263,6 +266,7 @@ export default function Leads() {
     setForm({
       nome: '', telefone: '', whatsapp: '', email: '', cidade: '', estado: '',
       veiculo_modelo: '', veiculo_marca: '', veiculo_quantidade: 1,
+      veiculo_tipo: '', veiculo_cor: '',
       plano: '', valor_estimado: 0, origem: 'site', estagio: 'novo',
       observacao: '', proxima_acao: '', vendedor_id: ehVendedor ? user.id : '', indicador_id: '',
     })
@@ -283,6 +287,8 @@ export default function Leads() {
       veiculo_marca: lead.veiculo_marca || '',
       veiculo_ano: lead.veiculo_ano || '',
       veiculo_quantidade: lead.veiculo_quantidade || 1,
+      veiculo_tipo: lead.veiculo_tipo || '',
+      veiculo_cor: lead.veiculo_cor || '',
       plano: lead.plano || '',
       valor_estimado: lead.valor_estimado || 0,
       origem: lead.origem || 'site',
@@ -381,6 +387,10 @@ export default function Leads() {
       setError(err.response?.data?.message || 'Erro')
     }
   }
+
+  // O estagio em que o lead ESTA — o resumo do modal e a fileira de mover
+  // dependem dele, e `editing` pode ser o lead novo (sem estagio nenhum).
+  const estagioAtual = ESTAGIOS.find((e) => e.key === editing?.estagio) || ESTAGIOS[0]
 
   const itemsByStage = ESTAGIOS.reduce((acc, e) => {
     acc[e.key] = items.filter((l) => l.estagio === e.key)
@@ -578,29 +588,93 @@ export default function Leads() {
           <div className="ios-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 600 }}>
             <div className="ios-modal-header">
               <button className="ios-btn ios-btn-plain" onClick={() => setEditing(null)}>Cancelar</button>
-              <h2>{editing.id ? `Lead #${editing.id}` : 'Novo Lead'}</h2>
+              {/* O NOME, e nao "Lead #25". Quem abre o quadro trabalha dez
+                  leads seguidos: o numero nao diz de quem e a ficha aberta, e
+                  o nome e a primeira coisa que se confere antes de mexer. O
+                  numero continua, no resumo logo abaixo. */}
+              <h2 title={editing.id ? form.nome : undefined} style={{
+                overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0,
+              }}>{editing.id ? (form.nome || `Lead #${editing.id}`) : 'Novo Lead'}</h2>
               <button className="ios-btn ios-btn-plain" style={{ fontWeight: 600 }} onClick={handleSave} disabled={saving}>
                 {saving ? '...' : 'Salvar'}
               </button>
             </div>
             <div className="ios-modal-body">
-              {/* Acoes rapidas no edit */}
+              {/* ─── O RESUMO, e depois o que fazer com o lead ──────────────
+                  Eram cinco botoes soltos no topo, sem rotulo e sem o estagio
+                  ATUAL em lugar nenhum: a fileira mostrava so para onde dava
+                  para ir, e quem abria a ficha nao sabia de onde estava
+                  saindo. O "Converter em Cliente" vinha junto, do mesmo
+                  tamanho, sem dizer o que cria.
+
+                  Agora o resumo responde "quem e, em que ponto, quanto vale e
+                  desde quando" numa linha, e as acoes vem rotuladas. */}
               {editing.id && (
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 14, paddingBottom: 14, borderBottom: '1px solid var(--color-separator)' }}>
-                  {ESTAGIOS.filter((e) => e.key !== editing.estagio).map((e) => (
-                    <button className="ios-btn" key={e.key} type="button"
-                      onClick={() => handleTransition(editing, e.key)}
-                      style={{ borderRadius: 999, fontWeight: 600, cursor: 'pointer',
-                        border: `1px solid ${e.color}`, background: `${e.color}10`, color: e.color }}>→ {e.label}</button>
-                  ))}
-                  {editing.estagio !== 'ganho' && (
-                    <button className="ios-btn" type="button" onClick={() => handleConvert(editing)}
-                      style={{ borderRadius: 999, fontWeight: 700, cursor: 'pointer',
-                        border: 'none', background: '#34C759', color: '#fff', marginLeft: 'auto' }}>
-                      Converter em Cliente
-                    </button>
-                  )}
-                </div>
+                <>
+                  <div style={{
+                    display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap',
+                    padding: '9px 12px', marginBottom: 12, borderRadius: 10,
+                    background: `${estagioAtual.color}12`,
+                    borderLeft: `3px solid ${estagioAtual.color}`,
+                  }}>
+                    <span style={{
+                      padding: '2px 10px', borderRadius: 999, fontSize: 11, fontWeight: 700,
+                      background: estagioAtual.color, color: '#fff', whiteSpace: 'nowrap',
+                    }}>{estagioAtual.label}</span>
+                    {Number(form.valor_estimado) > 0 && (
+                      <span style={{ fontSize: 13, fontWeight: 700, color: '#34C759' }}>
+                        {fmtBRL(form.valor_estimado)}
+                      </span>
+                    )}
+                    {form.veiculo_modelo && (
+                      <span style={{
+                        display: 'inline-flex', alignItems: 'center', gap: 5, minWidth: 0,
+                        fontSize: 12, color: 'var(--color-text-secondary)',
+                      }}>
+                        <IconeDoVeiculo veiculo={form} tamanho={15} />
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {[form.veiculo_marca, form.veiculo_modelo].filter(Boolean).join(' ')}
+                          {Number(form.veiculo_quantidade) > 1 ? ` x${form.veiculo_quantidade}` : ''}
+                        </span>
+                      </span>
+                    )}
+                    <span style={{
+                      marginLeft: 'auto', fontSize: 11, color: 'var(--color-text-tertiary)', whiteSpace: 'nowrap',
+                    }}>#{editing.id} · {daysAgo(editing.created_at)}</span>
+                  </div>
+
+                  <div className="ios-list-header" style={{ paddingLeft: 4 }}>↔️ Mover para</div>
+                  <div style={{
+                    background: 'var(--color-surface-secondary)', borderRadius: 10,
+                    padding: '10px 12px', marginBottom: 14,
+                  }}>
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                      {ESTAGIOS.filter((e) => e.key !== editing.estagio).map((e) => (
+                        <button className="ios-btn ios-btn-sm" key={e.key} type="button"
+                          onClick={() => handleTransition(editing, e.key)}
+                          style={{ borderRadius: 999, fontWeight: 600, cursor: 'pointer',
+                            border: `1px solid ${e.color}`, background: `${e.color}12`, color: e.color }}>{e.label}</button>
+                      ))}
+                    </div>
+                    {editing.estagio !== 'ganho' && (
+                      <div style={{
+                        display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap',
+                        marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--color-separator)',
+                      }}>
+                        <button className="ios-btn ios-btn-sm" type="button" onClick={() => handleConvert(editing)}
+                          style={{ borderRadius: 999, fontWeight: 700, cursor: 'pointer',
+                            border: 'none', background: '#34C759', color: '#fff' }}>
+                          Converter em Cliente
+                        </button>
+                        {/* O botao sozinho nao dizia o que faz, e o que ele faz
+                            nao tem volta: cria cadastro de cliente. */}
+                        <span style={{ fontSize: 12, color: 'var(--color-text-secondary)', flex: 1, minWidth: 180 }}>
+                          Cria o cliente com estes dados e marca o lead como ganho.
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </>
               )}
 
               <div className="ios-list-header" style={{ paddingLeft: 4 }}>👤 Contato</div>
@@ -614,10 +688,45 @@ export default function Leads() {
                 <div className="ios-form-row"><label>UF</label><input maxLength={2} value={form.estado || ''} onChange={(e) => mudar('estado', e.target.value)} /></div>
               </div>
 
-              <div className="ios-list-header" style={{ marginTop: 12, paddingLeft: 4 }}>🚗 Veículo e plano</div>
+              {/* O icone da secao e o DESENHO do que esta selecionado: trocar o
+                  tipo ou a cor aqui embaixo muda o icone aqui em cima, e e
+                  assim que se ve que o cadastro ficou certo sem sair da tela.
+                  Pedido do dono em 07/10/2026, apontando este icone. */}
+              <div className="ios-list-header" style={{ marginTop: 12, paddingLeft: 4 }}>
+                <IconeDoVeiculo veiculo={form} tamanho={15} style={{ verticalAlign: '-3px', marginRight: 5 }} />
+                Veículo e plano
+              </div>
               <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
                 <div className="ios-form-row"><label>Veículo Marca</label><input value={form.veiculo_marca || ''} onChange={(e) => mudar('veiculo_marca', e.target.value)} /></div>
                 <div className="ios-form-row"><label>Veículo Modelo</label><input value={form.veiculo_modelo || ''} onChange={(e) => mudar('veiculo_modelo', e.target.value)} /></div>
+                {/* Tipo e cor sao o que o icone desenha — no cartao do funil, no
+                    resumo acima e no cabecalho desta secao. Sem eles o quadro
+                    inteiro saia com carro cinza, moto e caminhao inclusive. */}
+                <div className="ios-form-row">
+                  <label>Tipo</label>
+                  <select value={form.veiculo_tipo || ''} onChange={(e) => setForm({ ...form, veiculo_tipo: e.target.value })}>
+                    <option value="">Não informado</option>
+                    {TIPOS_CONHECIDOS.map((t) => <option key={t} value={t}>{ROTULO_DO_TIPO[t]}</option>)}
+                  </select>
+                </div>
+                <div className="ios-form-row">
+                  <label>Cor</label>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                    {/* A pastilha da cor escolhida, do mesmo jeito da tela de
+                        Veiculos: o nome sozinho obriga a imaginar o tom. */}
+                    <i style={{
+                      width: 13, height: 13, borderRadius: 4, flexShrink: 0,
+                      background: corDoVeiculo(form) || 'transparent',
+                      border: '1px solid rgba(128,128,128,0.4)',
+                    }} />
+                    <select value={form.veiculo_cor || ''} onChange={(e) => setForm({ ...form, veiculo_cor: e.target.value })}>
+                      <option value="">Não informada</option>
+                      {CORES_CONHECIDAS.map((c) => (
+                        <option key={c} value={c.toUpperCase()}>{c.charAt(0).toUpperCase() + c.slice(1)}</option>
+                      ))}
+                    </select>
+                  </span>
+                </div>
                 <div className="ios-form-row"><label>Quantidade</label><input type="number" min={1} value={form.veiculo_quantidade || 1} onChange={(e) => setForm({ ...form, veiculo_quantidade: e.target.value })} /></div>
                 <div className="ios-form-row"><label>Plano</label><input value={form.plano || ''} onChange={(e) => mudar('plano', e.target.value)} /></div>
                 <div className="ios-form-row"><label>Valor Estimado (R$)</label><input type="number" step="0.01" value={form.valor_estimado || 0} onChange={(e) => setForm({ ...form, valor_estimado: e.target.value })} /></div>

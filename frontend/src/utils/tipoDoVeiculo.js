@@ -103,3 +103,6 @@ export function rotuloDoTipo(veiculo) {
 }
 
 export const TIPOS_CONHECIDOS = [...CONHECIDOS]
+
+/** O nome por extenso de cada codigo, para montar seletor de tipo. */
+export const ROTULO_DO_TIPO = ROTULO

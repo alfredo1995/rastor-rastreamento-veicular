@@ -520,6 +520,22 @@ model client_leads {
   veiculo_ano         String?   @db.VarChar(4)
   veiculo_quantidade  Int       @default(1)
   veiculo_placa       String?   @db.VarChar(10)
+  /// O TIPO do veiculo que o lead quer rastrear (CARRO, MOTO, CAMINHAO...).
+  ///
+  /// Existe para o icone do funil parar de desenhar um carro para tudo: ate
+  /// 07/10/2026 o cartao do lead chamava `IconeDoVeiculo` com `null`, porque
+  /// `client_leads` nao tinha tipo nem cor — e quem olhava o quadro via carro
+  /// onde havia caminhao e moto.
+  ///
+  /// Guarda o CODIGO em maiusculas, da mesma lista de `vehicles.tipo_veiculo`
+  /// (`frontend/src/utils/tipoDoVeiculo.js`): valor fora dela e tratado como
+  /// "nao declarado", nunca como tipo novo.
+  veiculo_tipo        String?   @db.VarChar(20)
+  /// A COR do veiculo, pelo nome (BRANCO, PRATA, VERMELHO...), como em
+  /// `vehicles.cor`. E a cor com que o icone do lead e pintado; sem ela o
+  /// desenho herda a cor do texto, que e o certo para "nao sei a cor" — e
+  /// diferente de "e cinza".
+  veiculo_cor         String?   @db.VarChar(30)
   plano               String?   @db.VarChar(255)
   vendedor_id         BigInt?
   estagio             String    @default("novo") @db.VarChar(30)

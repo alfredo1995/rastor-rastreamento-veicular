@@ -100,6 +100,7 @@ export const CAMPOS_EDITAVEIS_DO_LEAD = [
   'nome', 'cpf_cnpj', 'telefone', 'whatsapp', 'email', 'email_secundario',
   'endereco', 'cidade', 'estado', 'cep',
   'veiculo_modelo', 'veiculo_marca', 'veiculo_ano', 'veiculo_placa',
+  'veiculo_tipo', 'veiculo_cor',
   'plano', 'estagio', 'origem', 'observacao',
 ] as const
 
@@ -146,6 +147,11 @@ const baseSchema = z.object({
   veiculo_ano: z.string().max(4).optional().nullable(),
   veiculo_quantidade: z.union([z.number(), z.string()]).optional(),
   veiculo_placa: z.string().max(10).optional().nullable(),
+  // O tipo e a cor do veiculo que ele quer rastrear. Nao sao enfeite do
+  // formulario: sao o que o icone do funil desenha e com que cor — ver o
+  // comentario das colunas no schema.
+  veiculo_tipo: z.string().max(20).optional().nullable(),
+  veiculo_cor: z.string().max(30).optional().nullable(),
   plano: z.string().max(255).optional().nullable(),
   vendedor_id: z.union([z.number(), z.string()]).optional().nullable(),
   // O parceiro que trouxe o lead (cadastro Indicadores, em Equipe). Vazio da
@@ -373,6 +379,8 @@ leadsRouter.post('/leads', async (req, res, next) => {
         veiculo_ano: input.veiculo_ano ?? null,
         veiculo_quantidade: Number(input.veiculo_quantidade ?? 1),
         veiculo_placa: input.veiculo_placa ?? null,
+        veiculo_tipo: input.veiculo_tipo ?? null,
+        veiculo_cor: input.veiculo_cor ?? null,
         plano: input.plano ?? null,
         vendedor_id: toBigIntOrNull(input.vendedor_id),
         indicador_id: indicadorId,
