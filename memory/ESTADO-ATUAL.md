@@ -62,6 +62,40 @@ Prints de PRODUCAO em `Downloads` (`2026-10-07_migracoes-revisar-e-editar-*`,
 `2026-10-07_migrar-api-empresas-*`), com token assinado pela APP_KEY — so
 leitura, ver [[print-sem-redefinir-senha]]. No ar: `index-BleIfx_q.js`.
 
+## O que mudou em 07/10 (noite) — o modal da linha da importacao (`efbebec`, `5a3abd9`)
+
+Pedido do dono em cima de um print do modal "Linha #2" da importacao. Ele
+existe para CONSERTAR a linha que a conferencia recusou, e era isso que nao
+ajudava a fazer.
+
+- **O erro nao dizia ONDE.** Uma frase no topo e, abaixo, 24 campos iguais nos
+  Leads. `conferirLinha` (um lugar so, no lugar de tres copias) agora devolve o
+  CAMPO junto da frase; o campo recusado leva faixa e fundo vermelhos, a
+  mensagem embaixo dele e o cursor abre ali.
+- **O campo que precisa ser digitado era o unico sem onde clicar** — e isso so
+  apareceu na TELA ABERTA, nao no lint nem no build: tirar o placeholder
+  redundante deixou a linha do erro com rotulo, faixa e mensagem, e nada
+  parecido com um campo. Ele ganhou caixa (borda, fundo, espaco interno).
+- **Campo vazio x campo preenchido.** O `text-transform: uppercase` vale para o
+  PLACEHOLDER: "Telefone" saia "TELEFONE" em cinza, com cara de dado importado.
+  Regra nova no `cupertino.css` (`::placeholder` sem caixa) conserta o painel
+  inteiro — "Ex: 30" saia "EX: 30" em todo formulario da CrudPage. No modal o
+  rotulo repetido virou um traco: marca a vaga sem fingir dado.
+- **Rodape que anda entre as linhas**, grudado embaixo, com "Proxima com erro".
+  Numa planilha de 300 linhas com 4 recusadas, andar de uma em uma e cacada — e
+  a grade reembaralha quando a linha corrigida sai do filtro.
+- Dois defeitos achados ao reunir a conferencia: a consulta de placa declarava
+  a linha `ok` mesmo com placa invalida, e o filtro de linha vazia contava as
+  CHAVES do objeto (`> 3`) — acrescentar `_errosPorCampo` teria descartado a
+  planilha inteira em silencio.
+- **Conferido na tela**, com planilha de seis linhas (duas sem nome) na empresa
+  66, parando no passo 3: nada gravado. Prints em `Downloads`
+  (`2026-10-07_modal-da-linha-*`).
+- **A armadilha do worktree:** o `npm run build` em `C:/rb` sem o junction de
+  `node_modules` falha com "'vite' nao e reconhecido" e **nao escreve nada** —
+  e o `grep` por "built in" fica mudo, que e facil de ler como sucesso. O sinal
+  honesto e o `git status` do worktree: sem bundle novo, nao houve build.
+
 ## O que mudou em 07/10 (fim da tarde) — Empresas e Planos em grade (`2ff9033`, `8fb6c4e`)
 
 Pedido do dono sobre o Painel Master: "transformar em cards as planilhas".
