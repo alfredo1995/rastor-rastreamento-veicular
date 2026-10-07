@@ -5,6 +5,7 @@ import useCrud from '../hooks/useCrud'
 import api from '../services/api'
 import PageHeader from '../components/PageHeader'
 import AcaoBtn from '../components/AcaoBtn'
+import { useAuth } from '../contexts/AuthContext'
 import StatusFilterCards from '../components/StatusFilterCards'
 import FacetFilters from '../components/FacetFilters'
 import {
@@ -180,6 +181,21 @@ export default function Clients() {
   // Inactivate/Delete confirmation modal
   const [showActionModal, setShowActionModal] = useState(false)
   const [actionType, setActionType] = useState('') // inactivate | delete | reactivate
+
+  /**
+   * EXCLUIR e INATIVAR cliente sao de admin e financeiro — e so eles veem.
+   *
+   * `DELETE /clients/:id` e `POST /clients/:id/inactivate` exigem esses dois
+   * perfis; a tela, nao. O VENDEDOR tem Clientes no menu (e a carteira DELE,
+   * recortada pelo servidor), via a lixeira em cada cartao e levava 403 ao
+   * clicar — depois de confirmar num modal que pede motivo.
+   *
+   * Ele continua fazendo o que e dele: cadastrar, editar, ver os veiculos e a
+   * ficha. Tirar um cliente do ar e decisao de quem responde pela cobranca,
+   * porque e ela que para junto.
+   */
+  const { user } = useAuth()
+  const cuidaDoCadastro = user?.perfil === 'admin' || user?.perfil === 'financeiro'
   const [actionItem, setActionItem] = useState(null)
   const [motivoTipo, setMotivoTipo] = useState('')
   const [motivoDetalhe, setMotivoDetalhe] = useState('')
@@ -1008,8 +1024,10 @@ export default function Clients() {
                           outros tres — os 2px de diferenca sao esses. */}
                       <AcaoBtn cor="var(--color-green)" icone="🚘" tamanhoDoIcone={18} ajusteDoIcone={-2}
                         title="Ver os veículos do cliente" onClick={() => openVehicles(item)} />
-                      <AcaoBtn cor="var(--color-red)" icone="🗑️" title="Excluir o cliente"
-                        onClick={() => openAction('delete', item)} />
+                      {cuidaDoCadastro && (
+                        <AcaoBtn cor="var(--color-red)" icone="🗑️" title="Excluir o cliente"
+                          onClick={() => openAction('delete', item)} />
+                      )}
                     </div>
                   </div>
                 </div>
@@ -1312,6 +1330,7 @@ export default function Clients() {
                         <label>Status</label>
                         <select
                           value={formData.status || 'ativo'}
+                          disabled={!cuidaDoCadastro}
                           onChange={e => {
                             const novoStatus = e.target.value
                             const statusAtual = formData.status || 'ativo'

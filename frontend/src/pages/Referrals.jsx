@@ -19,6 +19,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react'
 import api from '../services/api'
 import PageHeader from '../components/PageHeader'
 import AcaoBtn from '../components/AcaoBtn'
+import { useAuth } from '../contexts/AuthContext'
 import StatusFilterCards from '../components/StatusFilterCards'
 import { copyToClipboard, removeAccents } from '../utils/formatting'
 import IconeDoCliente from '../components/IconeDoCliente'
@@ -128,6 +129,21 @@ export default function Referrals() {
   const [editForm, setEditForm] = useState({ valor: 0, observacao: '' })
   const [busy, setBusy] = useState(false)
   const [toast, setToast] = useState('')
+  /**
+   * CREDITAR a recompensa e de ADMIN, e so ele ve o botao.
+   *
+   * `POST /referrals/:id/credit` exige o perfil admin desde que a rota nasceu:
+   * creditar e mexer em dinheiro de cliente. O botao, porem, aparecia para
+   * todo mundo que alcanca a tela — inclusive para o VENDEDOR, que a tem no
+   * menu. Ele clicava, preenchia o valor e levava 403.
+   *
+   * Botao que so existe para dar erro e pior que botao nenhum: ensina que o
+   * sistema "nao funciona", e some com a confianca no resto da tela. O que o
+   * vendedor faz aqui continua inteiro — acompanhar as indicacoes dele,
+   * qualificar, cancelar e copiar o link.
+   */
+  const { user } = useAuth()
+  const podeCreditar = user?.perfil === 'admin'
   const [showLink, setShowLink] = useState(null)
   const [filtro, setFiltro] = useState('todas')
   const [busca, setBusca] = useState('')
@@ -406,7 +422,7 @@ export default function Referrals() {
                       title="Marcar como qualificada: o indicado tem perfil e está em negociação"
                       onClick={() => changeStatus(it, 'qualificado')}>Qualificar</AcaoBtn>
                   )}
-                  {it.status !== 'convertido' && (
+                  {podeCreditar && it.status !== 'convertido' && (
                     <AcaoBtn cor="#34C759" icone="💳"
                       title="Creditar a recompensa e dar a indicação por convertida"
                       onClick={() => { setEditing(it); setEditForm({ valor: 50, observacao: '' }) }}>Creditar</AcaoBtn>
