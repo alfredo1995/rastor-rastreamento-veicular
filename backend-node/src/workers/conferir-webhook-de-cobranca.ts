@@ -119,7 +119,6 @@ async function rodar(agora: number): Promise<ResultadoDaConferenciaDeWebhook> {
   for (const e of empresas) {
     const chave = e.integ_billing_tipo ?? ''
     const tenantId = String(e.id)
-    // eslint-disable-next-line no-await-in-loop
     const item = await conferirUma(e.id, chave)
     if (item.tipo === 'desligado') resultado.desligados.push(item.dados)
     else if (item.tipo === 'ativo') resultado.ativos += 1

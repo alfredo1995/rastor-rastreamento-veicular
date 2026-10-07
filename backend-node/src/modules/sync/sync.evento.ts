@@ -335,7 +335,6 @@ async function buscarJanela(
   for (const bloco of blocos(aparelhos, APARELHOS_POR_PEDIDO)) {
     // Sequencial: sao poucos pedidos e cada um fala com uma plataforma que ja
     // se mostrou saturada. Dispara-los juntos so aumenta a chance de timeout.
-    // eslint-disable-next-line no-await-in-loop
     const r = await svc.getEvents(bloco, utcIso8601(de), utcIso8601(ate))
     if (!r.success || !Array.isArray(r.data)) return { erro: r.error ?? `HTTP ${r.http_code}` }
     brutos.push(...(r.data as EventoBruto[]))

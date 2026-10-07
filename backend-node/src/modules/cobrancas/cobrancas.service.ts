@@ -497,7 +497,6 @@ async function criarParcelas(
     ))
     // Sequencial: sao ate 60 parcelas e cada uma e um INSERT. Em paralelo
     // abririam sessenta conexoes de uma vez contra o teto do pool.
-    // eslint-disable-next-line no-await-in-loop
     const inv = await prisma.invoices.create({
       data: {
         tenant_id: tenantId,

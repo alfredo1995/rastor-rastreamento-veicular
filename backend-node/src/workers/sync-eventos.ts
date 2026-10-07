@@ -70,7 +70,6 @@ export async function lerEventosDeTodosOsTenants(): Promise<ResultadoDosEventos[
   for (const e of empresas) {
     // Sequencial, pelo mesmo motivo dos outros jobs de sincronizacao: cada
     // empresa fala com uma plataforma externa.
-    // eslint-disable-next-line no-await-in-loop
     const r = await lerEventosDoTenant(Number(e.id))
     if (r.erro) logger.warn({ tenant_id: r.tenant_id, erro: r.erro }, 'eventos: empresa falhou')
     resultados.push(r)

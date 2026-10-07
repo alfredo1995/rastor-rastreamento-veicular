@@ -108,11 +108,9 @@ export async function sincronizarCadastrosDeTodosOsTenants(): Promise<ResultadoD
   for (const e of empresas) {
     // Sequencial: cada empresa conversa com uma plataforma externa, e disparar
     // todas juntas so aumenta a chance de esbarrar no limite do outro lado.
-    // eslint-disable-next-line no-await-in-loop
     const r = await sincronizarCadastrosDoTenant(Number(e.id))
     if (r.erro) {
       logger.warn({ tenant_id: r.tenant_id, erro: r.erro }, 'cadastros: empresa falhou')
-      // eslint-disable-next-line no-await-in-loop
       await enfileirar({ tenantId: r.tenant_id, operacao: OPERACOES.CADASTROS, origem: 'worker:sync-cadastros' })
     }
     resultados.push(r)

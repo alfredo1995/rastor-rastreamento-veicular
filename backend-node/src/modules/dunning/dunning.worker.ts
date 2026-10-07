@@ -562,7 +562,6 @@ async function processarFatura(
     // Sequencial de proposito: cada passo pode disparar mensagem ao cliente
     // ou bloquear rastreador, e paralelizar isso multiplicaria a carga sobre
     // WhatsApp, SMTP e a plataforma de rastreamento de uma vez so.
-    // eslint-disable-next-line no-await-in-loop
     if (!ctx.dryRun) await aplicarPasso(ctx, inv, passo, vars)
 
     executados.push({
@@ -690,7 +689,6 @@ export async function runWorker(
 
   for (const inv of faturas) {
     // Sequencial: ver a nota em processarFatura sobre carga nas integracoes.
-    // eslint-disable-next-line no-await-in-loop
     const { executados, semComoPagar } = await processarFatura(ctx, inv)
     result.detalhes.push(...executados)
     result.total_passos_executados += executados.length

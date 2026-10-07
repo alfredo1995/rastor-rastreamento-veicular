@@ -69,7 +69,6 @@ export async function blockClientDevices(
   const contagem = { ok: 0, fail: 0, travado: 0 }
   for (const v of vehicles) {
     if (!v.id_traccar) continue
-    // eslint-disable-next-line no-await-in-loop
     await umDispositivo({ svc, tenantId, v, suspender, log, contagem })
   }
   const status = statusFinal({ ...contagem, suspender })

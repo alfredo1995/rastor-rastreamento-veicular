@@ -319,7 +319,6 @@ async function faturarCada(
     }
 
     const periodo = competencia(ctx.hoje, c.periodicidade)
-    // eslint-disable-next-line no-await-in-loop
     const m = await calcularMensalidade(ctx.tenantId, c, periodo)
 
     if (m.valor <= 0) {
@@ -337,7 +336,6 @@ async function faturarCada(
     if (ctx.ensaio) continue
 
     // Sequencial: sao poucas por mes e o custo de paralelizar nao se paga.
-    // eslint-disable-next-line no-await-in-loop
     await gravarFatura(c, m, periodo, ctx)
   }
 
@@ -512,7 +510,6 @@ export async function gerarFaturasDeTodosOsTenants(
   const resultados: ResultadoDasFaturas[] = []
   for (const e of empresas) {
     try {
-      // eslint-disable-next-line no-await-in-loop
       resultados.push(await gerarFaturasDoTenant(Number(e.id), opcoes))
     } catch (err) {
       logger.error({ err, tenant_id: Number(e.id) }, 'faturas recorrentes: empresa falhou')

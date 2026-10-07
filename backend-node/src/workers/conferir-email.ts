@@ -139,7 +139,6 @@ async function porServidor(): Promise<Map<string, { tenantId: bigint; empresas: 
   for (const e of empresas) {
     // Sequencial de proposito: sao leituras de configuracao, e disparar todas
     // de uma vez abriria uma consulta por empresa ativa no mesmo instante.
-    // eslint-disable-next-line no-await-in-loop
     const { cfg } = await configuracaoEfetiva(e.id)
     // Sem configuracao nenhuma nao ha o que conferir: quem acusa esse caso e
     // `empresa_sem_smtp`. Duas verificacoes gritando o mesmo seria ruido.
@@ -192,7 +191,6 @@ async function rodar(
     // para um relay que atende varios servidores nossos, uma rajada de
     // autenticacoes simultaneas — o padrao que este arquivo inteiro existe
     // para evitar.
-    // eslint-disable-next-line no-await-in-loop
     const t = await getTransporter(tenantId)
     if (!t) {
       // A configuracao existia ao agrupar e sumiu ao montar: alguem apagou a
@@ -200,7 +198,6 @@ async function rodar(
       continue
     }
     try {
-      // eslint-disable-next-line no-await-in-loop
       await verificar(t.transporter)
       resultado.push({ identidade, empresas, ok: true })
     } catch (e: unknown) {

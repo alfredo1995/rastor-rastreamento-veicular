@@ -153,13 +153,11 @@ async function gastarCodigoDeResgate(userId: bigint, codigo: string): Promise<bo
     //  - o `continue` para no primeiro que casa, e em geral casa cedo.
     //
     // Mesma decisao, e pelo mesmo motivo, de `conferir-email.ts` (v6.8.5).
-    // eslint-disable-next-line no-await-in-loop
     if (!(await bcrypt.compare(limpo, linha.codigo_hash))) continue
 
     // `updateMany` com a condicao de ainda estar disponivel: duas requisicoes
     // simultaneas com o MESMO codigo so podem gastar uma vez, e quem perder a
     // corrida recebe count 0 em vez de entrar tambem.
-    // eslint-disable-next-line no-await-in-loop
     const r = await prisma.totp_codigos_de_resgate.updateMany({
       where: { id: linha.id, usado_em: null },
       data: { usado_em: new Date() },

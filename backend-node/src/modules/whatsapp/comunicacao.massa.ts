@@ -234,7 +234,6 @@ async function enviarEmSegundoPlano(tenantId: number, usuarioId: number, canal: 
       // Um de cada vez, DE PROPOSITO: 500 chamadas simultaneas ao gateway de
       // SMS ou ao servidor de e-mail sao o volume que faz o provedor recusar
       // ou marcar como spam.
-      // eslint-disable-next-line no-await-in-loop
       const r = await enviarUm(a)
       if (r.success) ok++; else falhas++
     } catch (err) {

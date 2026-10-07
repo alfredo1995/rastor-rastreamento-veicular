@@ -296,7 +296,6 @@ precosRouter.get('/admin/precos/consumo', async (req, res, next) => {
       // por empresa. Em paralelo, com dezenas de empresas, seriam centenas de
       // conexoes simultaneas contra o limite do pool — a rota derrubaria o
       // banco em vez de listar o consumo.
-      // eslint-disable-next-line no-await-in-loop
       const s = await svc.situacaoDaEmpresa(Number(e.id), periodo)
       linhas.push({
         tenant_id: Number(e.id),

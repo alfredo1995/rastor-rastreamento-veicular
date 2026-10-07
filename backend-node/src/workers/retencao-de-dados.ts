@@ -139,7 +139,6 @@ export async function aplicarRetencaoDeTodosOsTenants(): Promise<ResultadoDaRete
       // podem varrer centenas de milhares de linhas de `position_history`.
       // Em paralelo, isso e um pico de I/O as 03:00 em cima do mesmo banco que
       // atende a sincronizacao de posicoes — e a limpeza nao tem pressa.
-      // eslint-disable-next-line no-await-in-loop
       saida.push(await aplicarRetencaoDoTenant(Number(t.id)))
     } catch (e) {
       // Uma empresa com problema nao pode impedir o descarte das outras — a

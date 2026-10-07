@@ -153,12 +153,10 @@ export async function drenarFilaDoTenant(tenantId: number): Promise<ResultadoDaF
   for (const item of itens) {
     let desfecho: DesfechoDoItem
     try {
-      // eslint-disable-next-line no-await-in-loop
       desfecho = await executar(item)
     } catch (e) {
       desfecho = { ok: false, detalhe: e instanceof Error ? e.message : String(e) }
     }
-    // eslint-disable-next-line no-await-in-loop
     await registrarDesfecho(item, desfecho, resultado)
   }
   return resultado
@@ -190,7 +188,6 @@ export async function drenarFilaDeTodosOsTenants(): Promise<ResultadoDaFilaDePla
     // Sequencial: cada empresa fala com uma plataforma externa, e a fila so
     // existe porque essas plataformas ficam fora do ar. Disparar todas juntas
     // contra servidores ja saturados e o oposto do que este worker quer.
-    // eslint-disable-next-line no-await-in-loop
     const r = await drenarFilaDoTenant(Number(e.tenant_id))
     if (r.desistidos > 0) {
       logger.warn(

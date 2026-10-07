@@ -258,7 +258,6 @@ asaasRouter.post('/billing/asaas/sync', async (req, res, next) => {
     for (const inv of alvo) {
       // Sequencial de proposito: o Asaas limita requisicoes por minuto e
       // disparar 200 chamadas de uma vez derruba a conta inteira.
-      // eslint-disable-next-line no-await-in-loop
       const r = await sincronizarCobranca(tenantId, inv.id)
       if (!('error' in r)) resultados.push(r)
     }

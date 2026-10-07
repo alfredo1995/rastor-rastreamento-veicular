@@ -108,7 +108,6 @@ export async function sincronizarPosicoesDeTodosOsTenants(): Promise<ResultadoDa
     // Sequencial: sao poucas empresas e cada uma fala com uma plataforma
     // externa. Disparar todas juntas so aumenta a chance de estourar limite
     // de requisicao do outro lado.
-    // eslint-disable-next-line no-await-in-loop
     const r = await sincronizarPosicoesDoTenant(Number(e.id))
     if (r.erro) logger.warn({ tenant_id: r.tenant_id, erro: r.erro }, 'posicoes: empresa falhou')
     resultados.push(r)

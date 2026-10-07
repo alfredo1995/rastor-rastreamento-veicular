@@ -49,7 +49,37 @@ export default [
       // vazaria o campo; o aviso e que estava errado, nao o codigo.
       '@typescript-eslint/no-unused-vars': ['warn', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
       eqeqeq: ['warn', 'smart'],
-      'no-await-in-loop': 'warn',                 // costuma indicar N+1
+      /* `no-await-in-loop` DESLIGADO, e a conta esta escrita (07/10/2026).
+       *
+       * Ela entrou com o comentario "costuma indicar N+1". Medidos os 39 casos
+       * que havia no `src`, nenhum era N+1: todos caem em quatro familias em
+       * que o `await` sequencial e a CORRECAO, nao a divida.
+       *
+       *   1. Conferir-entao-inserir numa importacao (bulk-import, payouts,
+       *      device-models, geofences, chips, migracao — 20 dos 39). Em
+       *      paralelo, duas linhas da MESMA planilha com a mesma placa passam
+       *      as duas pelo "ja existe?" e as duas entram. Nao e estilo: e o
+       *      duplicado que a importacao existe para evitar.
+       *   2. Dentro de `prisma.$transaction` interativa (sync, chips.vinculo,
+       *      automations). A transacao tem UMA conexao; disparar em paralelo
+       *      sobre ela nao e suportado.
+       *   3. Tentar ate dar certo (`gerarCodigoIndicacaoUnico`): parar na
+       *      primeira livre E o algoritmo.
+       *   4. Ordem importa (reposicionar a rota da agenda) ou a chamada e a um
+       *      serviço de fora que nao se quer martelar (migracao lendo tabela
+       *      por tabela da plataforma de origem).
+       *
+       * Aviso que esta errado 39 de 39 vezes nao e guarda, e ruido — e ruido
+       * faz parar de ler a lista inteira, que e o oposto do que a catraca de
+       * avisos serve. Trinta e nove `eslint-disable` com o mesmo motivo seriam
+       * a mesma coisa, espalhada.
+       *
+       * O QUE SE PERDE, escrito para quem revisar: o laco realmente acidental
+       * — N chamadas INDEPENDENTES a um serviço externo, uma de cada vez, que
+       * poderiam ir num `Promise.all` — deixa de ser apontado. Isso agora e
+       * trabalho de revisao: ao ver `await` dentro de `for`, pergunte se as
+       * voltas dependem umas das outras. Se nao dependem, paralelize. */
+      'no-await-in-loop': 'off',
       'require-atomic-updates': 'error',
       'no-return-await': 'warn',
     },

@@ -801,7 +801,6 @@ export async function importLeads(tenantId: number, rows: Array<Record<string, u
       // comando so e perderia QUAL linha falhou — e o numero da linha e a
       // unica coisa que torna o relatorio de importacao util para quem tem a
       // planilha aberta ao lado.
-      // eslint-disable-next-line no-await-in-loop
       await prisma.client_leads.create({
         data: camposDoLead(tenant, nome, data, conferido.valores, new Date()),
       })

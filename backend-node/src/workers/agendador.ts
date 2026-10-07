@@ -395,7 +395,6 @@ async function rodarReguaDeCobranca(): Promise<{ empresas: number; avaliadas: nu
   let semComoPagar = 0
   for (const r of comRegra) {
     try {
-      // eslint-disable-next-line no-await-in-loop
       const res = await runWorker(r.tenant_id, false, blockClientDevices)
       avaliadas += res.total_invoices_avaliadas
       passos += res.total_passos_executados

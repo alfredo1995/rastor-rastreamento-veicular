@@ -297,11 +297,9 @@ export async function emitirCobrancasPendentes(
       // A pausa vem ANTES da segunda em diante: emitir UMA cobranca (o caso do
       // clique na tela) nao deve esperar 1,5s por nada.
       if (!primeira) {
-        // eslint-disable-next-line no-await-in-loop
         await esperar(pausaMs)
       }
       primeira = false
-      // eslint-disable-next-line no-await-in-loop
       await emitir(BigInt(tenantId), f.id, { meio: 'indefinido' })
       r.emitidas++
     } catch (e) {
@@ -326,7 +324,6 @@ export async function emitirCobrancasDeTodosOsTenants(): Promise<ResultadoDaEmis
 
   const saidas: ResultadoDaEmissao[] = []
   for (const t of empresas) {
-    // eslint-disable-next-line no-await-in-loop
     saidas.push(await emitirCobrancasPendentes(Number(t.id)))
   }
   return saidas

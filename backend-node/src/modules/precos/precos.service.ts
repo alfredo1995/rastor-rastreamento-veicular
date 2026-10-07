@@ -478,7 +478,6 @@ export async function situacaoDaEmpresa(
   // rota de consumo consolidado percorre TODAS as empresas.
   const modulos: SituacaoDoModulo[] = []
   for (const def of MODULOS) {
-    // eslint-disable-next-line no-await-in-loop
     modulos.push(await situacaoDoModulo(tenantId, def, periodo))
   }
 

@@ -362,13 +362,10 @@ export async function processarFilaDoTenant(
   for (const m of mensagens) {
     // Sequencial de proposito: o intervalo entre envios so existe se as
     // mensagens forem uma depois da outra. Ver a nota 3 no topo do arquivo.
-    // eslint-disable-next-line no-await-in-loop
     if (!primeira) await dormir(intervaloMs)
     primeira = false
 
-    // eslint-disable-next-line no-await-in-loop
     const desfecho = await tentarEnviar(enviar, servico, m.numero, m.texto)
-    // eslint-disable-next-line no-await-in-loop
     await registrarDesfecho(m, desfecho, resultado)
   }
 
@@ -397,7 +394,6 @@ export async function processarFilaDeTodosOsTenants(
     try {
       // Sequencial: empresas concorrentes disputariam a mesma conexao de banco
       // e o mesmo limite de requisicoes de saida, sem ganho real de tempo.
-      // eslint-disable-next-line no-await-in-loop
       resultados.push(await processarFilaDoTenant(Number(linha.tenant_id), opcoes))
     } catch (e) {
       logger.error({ err: e, tenant_id: Number(linha.tenant_id) }, 'fila whatsapp: rodada da empresa falhou')

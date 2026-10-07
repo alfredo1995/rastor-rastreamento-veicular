@@ -260,7 +260,6 @@ class AdaptadorInter implements GatewayDeCobranca {
 
     for (let i = 0; i <= this.esperasMs.length; i++) {
       // Sequencial de proposito: e uma espera, e paralelizar nao faria sentido.
-      // eslint-disable-next-line no-await-in-loop
       const detalhe = await this.consultarCobranca(chargeId)
       if (detalhe.ok) {
         ultima = detalhe.dados
@@ -268,7 +267,6 @@ class AdaptadorInter implements GatewayDeCobranca {
       }
 
       const espera = this.esperasMs[i]
-      // eslint-disable-next-line no-await-in-loop
       if (espera !== undefined) await dormir(espera)
     }
 

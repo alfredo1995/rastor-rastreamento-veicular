@@ -242,7 +242,6 @@ async function gravarHistorico(tenantId: bigint, linhas: LinhaPronta[]): Promise
         l.endereco, paraTimestamp(l.dataHora))
     }
 
-    // eslint-disable-next-line no-await-in-loop
     await prisma.$executeRawUnsafe(
       `INSERT INTO ${ident('position_history')}
          (${COLUNAS.map(ident).join(', ')})
@@ -284,7 +283,6 @@ export async function gravarPosicoes(
   for (let i = 0; i < unicas.length; i += BLOCO) {
     // Sequencial: blocos concorrentes disputariam as mesmas linhas e o ganho
     // nao existe — sao duas ou tres idas ao banco no total.
-    // eslint-disable-next-line no-await-in-loop
     await gravarBloco(tenantId, unicas.slice(i, i + BLOCO))
   }
 

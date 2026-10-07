@@ -185,7 +185,6 @@ export async function conferirCobrancasDoTenant(
     // Sequencial de proposito: cada volta e uma ou tres chamadas HTTP ao
     // gateway. Em paralelo, duzentas de uma vez batem no limite dele — e a
     // punicao e bloqueio temporario da conta inteira, nao da chamada.
-    // eslint-disable-next-line no-await-in-loop
     const passo = await conferirUma(tenantId, r.gateway, fatura)
     somar(base, passo)
 
@@ -201,7 +200,6 @@ export async function conferirCobrancasDoTenant(
     // A pausa e proporcional ao que a volta CUSTOU: fatura que ja tem PIX e
     // linha gasta uma requisicao, e esperar por tres seria pagar um preco que
     // nao foi cobrado. Nunca depois da ultima — ali so somaria tempo a rodada.
-    // eslint-disable-next-line no-await-in-loop
     if (i < faturas.length - 1) await esperar(pausaMs * passo.chamadas)
   }
 
@@ -388,7 +386,6 @@ export async function conferirCobrancasDeTodosOsTenants(): Promise<ResultadoDaCo
   const resultados: ResultadoDaConferencia[] = []
   for (const e of empresas) {
     try {
-      // eslint-disable-next-line no-await-in-loop
       resultados.push(await conferirCobrancasDoTenant(e.id))
     } catch (erro) {
       // Uma empresa com credencial vencida nao pode impedir a conferencia das

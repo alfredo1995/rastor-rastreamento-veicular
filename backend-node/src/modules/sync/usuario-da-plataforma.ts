@@ -217,7 +217,6 @@ export async function criarUsuarioNaPlataforma(
     // em lote. Falha de UMA nao derruba as outras — o usuario ja existe, e
     // desfazer tudo deixaria a pessoa sem acesso a nada em vez de com acesso a
     // quase tudo.
-    // eslint-disable-next-line no-await-in-loop
     const v = await traccar.linkDeviceToUser(String(usuarioId), String(deviceId))
     if (v.success) vinculados++
     else logger.warn({ evento: 'vinculo_de_veiculo_falhou', usuarioId, deviceId }, 'vinculo recusado pela plataforma')

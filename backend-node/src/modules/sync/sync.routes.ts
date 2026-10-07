@@ -112,22 +112,22 @@ export interface ResultadoGravacao {
  * outro, e o espelho nao e editavel no painel — a proxima sincronizacao
  * sobrescreveria a correcao.
  */
-async function gravarDispositivo(
+/**
+ * ETAPA 1 — o VEICULO do dispositivo.
+ *
+ * Em funcao propria desde 07/10/2026. `gravarDispositivo` tinha complexidade
+ * 40 e 78 statements contra um teto de 10 e 30; as quatro etapas ja estavam
+ * ali, separadas por comentario, e so faltava o nome. Nenhuma linha de logica
+ * mudou — o que mudou e que agora da para ler a sequencia inteira em cinco
+ * linhas, e cada etapa cabe na tela.
+ */
+async function gravarVeiculo(
   tx: Prisma.TransactionClient,
   tenantId: bigint,
-  bruto: Record<string, unknown>,
+  m: ReturnType<typeof dadosDoDispositivo>,
   c: Contagem,
-  /**
-   * Modelo cadastrado por chave (fabricante + nome normalizados). Sem ele o
-   * rastreador guarda o modelo so como TEXTO e o cadastro de Modelos fica ao
-   * lado, sem ninguem apontando para ele — a coluna "aparelhos" de cada modelo
-   * mostrava zero com 402 rastreadores no parque.
-   */
-  modelosPorChave?: Map<string, bigint>
-): Promise<ResultadoGravacao> {
-  const m = dadosDoDispositivo(bruto)
-  const agora = new Date()
-
+  agora: Date
+): Promise<{ vehicleId: bigint | null; acao: 'criado' | 'atualizado' | 'estoque'; semDono: boolean }> {
   let clientId: bigint | null = null
   if (m.group_id) {
     const cliente = await tx.clients.findFirst({
@@ -229,6 +229,17 @@ async function gravarDispositivo(
     c.veiculos_criados++
   }
 
+  return { vehicleId, acao, semDono }
+}
+
+/** ETAPA 2 — o CHIP que a plataforma diz estar neste aparelho. */
+async function gravarChip(
+  tx: Prisma.TransactionClient,
+  tenantId: bigint,
+  m: ReturnType<typeof dadosDoDispositivo>,
+  c: Contagem,
+  agora: Date
+): Promise<bigint | null> {
   let chipId: bigint | null = null
   if (m.chip) {
     const { iccid, ...resto } = m.chip
@@ -282,6 +293,19 @@ async function gravarDispositivo(
     }
   }
 
+  return chipId
+}
+
+/** ETAPA 3 — o RASTREADOR. */
+async function gravarRastreador(
+  tx: Prisma.TransactionClient,
+  tenantId: bigint,
+  m: ReturnType<typeof dadosDoDispositivo>,
+  c: Contagem,
+  agora: Date,
+  ctx: { chipId: bigint | null; semDono: boolean; modelosPorChave?: Map<string, bigint> }
+): Promise<{ deviceId: bigint | null; emEstoque: boolean }> {
+  const { chipId, semDono, modelosPorChave } = ctx
   let deviceId: bigint | null = null
   // O rastreador esta na PRATELEIRA, e nao num carro. Ver a nota grande no
   // bloco da montagem, mais abaixo.
@@ -332,6 +356,55 @@ async function gravarDispositivo(
     }
   }
 
+  return { deviceId, emEstoque }
+}
+
+/**
+ * Por que ESTE aparelho nao ganhou montagem — escrito no log, nao deduzido.
+ *
+ * Sao os dois casos legitimos de nao montar: aparelho sem grupo na plataforma
+ * (nao pertence a ninguem, entra como estoque) e rastreador que uma PESSOA
+ * marcou como `estoque` aqui — a decisao humana que a sincronizacao nao
+ * desfaz. Sem a linha no log, as duas aparecem como "a montagem sumiu", que e
+ * exatamente a confusao que o bloco abaixo existe para nao criar.
+ */
+function anotarPorQueNaoMontou(
+  tenantId: bigint,
+  vehicleId: bigint | null,
+  deviceId: bigint | null,
+  emEstoque: boolean
+): void {
+  if (deviceId === null) return
+  if (vehicleId === null) {
+    logger.info(
+      { evento: 'rastreador_sem_dono', tenant_id: Number(tenantId), device_id: Number(deviceId) },
+      'aparelho sem grupo na plataforma: entrou como rastreador de estoque, sem veiculo'
+    )
+    return
+  }
+  if (emEstoque) {
+    logger.info(
+      { evento: 'rastreador_em_estoque_preservado', tenant_id: Number(tenantId), device_id: Number(deviceId) },
+      'rastreador esta em estoque no RASTOR: montagem nao recriada pela sincronizacao'
+    )
+  }
+}
+
+/** ETAPA 4 — o vinculo chip -> rastreador e a MONTAGEM no veiculo. */
+async function gravarMontagem(
+  tx: Prisma.TransactionClient,
+  ctx: {
+    tenantId: bigint
+    m: ReturnType<typeof dadosDoDispositivo>
+    c: Contagem
+    agora: Date
+    vehicleId: bigint | null
+    deviceId: bigint | null
+    chipId: bigint | null
+    emEstoque: boolean
+  }
+): Promise<void> {
+  const { tenantId, m, c, agora, vehicleId, deviceId, chipId, emEstoque } = ctx
   // O chip que a plataforma diz estar DENTRO deste aparelho.
   //
   // O vinculo existe como coluna em `chips` (uk_chips_device garante um chip
@@ -412,19 +485,7 @@ async function gravarDispositivo(
   // Sem veiculo nao ha o que montar. O TypeScript exigiu esta guarda ao
   // `vehicle_id` virar anulavel — e ela e a mesma decisao: aparelho de
   // prateleira nao tem montagem porque nao esta em carro nenhum.
-  if (deviceId !== null && vehicleId === null) {
-    logger.info(
-      { evento: 'rastreador_sem_dono', tenant_id: Number(tenantId), device_id: Number(deviceId) },
-      'aparelho sem grupo na plataforma: entrou como rastreador de estoque, sem veiculo'
-    )
-  }
-
-  if (deviceId !== null && vehicleId !== null && emEstoque) {
-    logger.info(
-      { evento: 'rastreador_em_estoque_preservado', tenant_id: Number(tenantId), device_id: Number(deviceId) },
-      'rastreador esta em estoque no RASTOR: montagem nao recriada pela sincronizacao'
-    )
-  }
+  anotarPorQueNaoMontou(tenantId, vehicleId, deviceId, emEstoque)
 
   if (deviceId !== null && vehicleId !== null && !emEstoque) {
     // Troca em campo e o caso normal, e ela chega aqui como conflito: o mesmo
@@ -490,6 +551,30 @@ async function gravarDispositivo(
       c.montagens_criadas++
     }
   }
+}
+
+async function gravarDispositivo(
+  tx: Prisma.TransactionClient,
+  tenantId: bigint,
+  bruto: Record<string, unknown>,
+  c: Contagem,
+  /**
+   * Modelo cadastrado por chave (fabricante + nome normalizados). Sem ele o
+   * rastreador guarda o modelo so como TEXTO e o cadastro de Modelos fica ao
+   * lado, sem ninguem apontando para ele — a coluna "aparelhos" de cada modelo
+   * mostrava zero com 402 rastreadores no parque.
+   */
+  modelosPorChave?: Map<string, bigint>
+): Promise<ResultadoGravacao> {
+  const m = dadosDoDispositivo(bruto)
+  const agora = new Date()
+
+  const { vehicleId, acao, semDono } = await gravarVeiculo(tx, tenantId, m, c, agora)
+  const chipId = await gravarChip(tx, tenantId, m, c, agora)
+  const { deviceId, emEstoque } = await gravarRastreador(
+    tx, tenantId, m, c, agora, { chipId, semDono, modelosPorChave }
+  )
+  await gravarMontagem(tx, { tenantId, m, c, agora, vehicleId, deviceId, chipId, emEstoque })
 
   return {
     mapeado: m,
@@ -583,7 +668,6 @@ export async function gravarClientes(
       // Sequencial de proposito: e uma transacao so, e as escritas precisam
       // enxergar o que as anteriores gravaram — e o que faz a guarda de
       // documento pegar dois grupos repetidos da MESMA leva.
-      // eslint-disable-next-line no-await-in-loop
       const r = await gravarUmCliente(tx, tenantId, g)
       if (r.acao === 'criado') criados++
       else atualizados++

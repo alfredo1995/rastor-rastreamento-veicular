@@ -206,10 +206,8 @@ export function logosDeclarados(html: string, base: string): string[] {
 async function buscar(url: string, limite: number): Promise<{ bytes: Buffer; url: string } | null> {
   let atual = url
   for (let salto = 0; salto <= MAXIMO_DE_REDIRECTS; salto++) {
-    // eslint-disable-next-line no-await-in-loop
     await exigirDestinoPermitido(atual)
 
-    // eslint-disable-next-line no-await-in-loop
     const res = await request(atual, {
       method: 'GET',
       headers: { 'User-Agent': 'RASTOR/1.0 (marca do site)', Accept: '*/*' },
@@ -227,7 +225,6 @@ async function buscar(url: string, limite: number): Promise<{ bytes: Buffer; url
 
     if (res.statusCode !== 200) return null
 
-    // eslint-disable-next-line no-await-in-loop
     const bytes = await lerAteOLimite(res.body, limite)
     return bytes ? { bytes, url: atual } : null
   }
@@ -263,7 +260,6 @@ async function lerAteOLimite(
 async function primeiraImagemValida(candidatos: string[]): Promise<ArquivoDaMarca | null> {
   for (const url of candidatos.slice(0, 5)) {
     try {
-      // eslint-disable-next-line no-await-in-loop
       const r = await buscar(url, LIMITE_IMAGEM)
       if (!r) continue
       // O formato sai dos BYTES. `Content-Type` e declaracao do outro lado, e e

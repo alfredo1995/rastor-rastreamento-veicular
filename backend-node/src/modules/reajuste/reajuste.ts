@@ -340,7 +340,6 @@ export async function preverReajuste(
   for (const l of linhas) {
     // Sequencial: cada placa consulta a sua janela de indice, e sao dezenas
     // por rodada. Paralelizar nao se paga e embaralharia a ordem do relatorio.
-    // eslint-disable-next-line no-await-in-loop
     const decidida = await avaliarPlaca(l, indice, agora)
     if (!decidida) continue
     if (decidida.valor_novo === null) impedidas.push(decidida)
@@ -383,7 +382,6 @@ export async function aplicarReajuste(
 
   for (const p of alvo) {
     // Sequencial: sao poucas por rodada e cada uma e uma decisao de preco.
-    // eslint-disable-next-line no-await-in-loop
     await prisma.reajustes.create({
       data: {
         tenant_id: BigInt(tenantId),
