@@ -7,6 +7,26 @@
 
 Atualizado em: 07/10/2026
 
+## 07/10 a tarde — a ordem do funil e a ficha do lead (`ad19c79`)
+
+Tres pedidos do dono olhando o quadro:
+
+- **A coluna lista do mais novo para o mais antigo.** Vinha por
+  `proxima_acao asc`, e saia embaralhada ("2mes", "1mes", "3mes"). Agora
+  `created_at desc` com **`nulls: 'last'`** — a coluna aceita nulo e o DESC do
+  Postgres poe NULL PRIMEIRO, que encabecaria justo o lugar do "entrou hoje".
+  O lead atrasado nao se perde: a borda vermelha e o "Atrasada" continuam.
+  `ordem-do-funil.test.ts` trava os tres jeitos de isso dar 200 errado, e os
+  tres foram vistos vermelhos com o defeito replantado.
+- **Converter em Cliente e Editar subiram** do pe da ficha para o vao vazio da
+  faixa do topo: no pe, so apareciam depois de rolar a ficha inteira.
+- **"Origem e responsavel" e "Acompanhamento" perderam o titulo** — o nome da
+  secao nao dizia nada alem do rotulo de cada campo.
+
+Conferido no ar: `/api/leads` da empresa 66 devolve de 07/10 19:18 ate
+05/05, em ordem. Print nao foi tirado — a automacao de navegador estava
+bloqueada nesta sessao.
+
 ## O que mudou em 07/10 — a planilha de contatos entra pelo FUNIL (`8445ed4`, `011a440`, `e34220f`)
 
 Pedido do dono: artefato do passo a passo de importar leads por planilha —
