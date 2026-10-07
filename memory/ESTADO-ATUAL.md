@@ -7,6 +7,33 @@
 
 Atualizado em: 07/10/2026
 
+## O que mudou em 07/10 (tarde) — a agenda cheia e a conversa (`5e0dd92`, `dab7c9a`)
+
+Pedido do dono: popular o Operacional com varios usuarios e muito agendamento,
+melhorar o dialogo da caixa da observacao e o visual do modal da conversa.
+
+- **Empresa 66**: de 3 ordens/dia para **17 a 22 por dia em 14 dias** (187
+  visitas com hora), **8 tecnicos com cadastro E login** (eram 6 cadastros e 1
+  login) e **219 recados em 77 ordens**. Leva idempotente em
+  `backend-node/scripts/agenda-de-campo-66.mjs` (roda de dentro do container,
+  em `/app/prisma/`, porque `/app/scripts` nao existe la).
+- **O vigia caiu de 32 para 1** em `ordem_sem_dono_no_celular`: as 31 eram da
+  66, atribuidas a cadastro sem login. A que sobra e da empresa 65 (cliente
+  real).
+- **Um login, um cadastro**: `installers.service.ts` recusa (422) ligar um
+  login que ja e de outro cadastro. Com dois, `escopoDoTecnico` escolhe um e as
+  ordens do outro dao 404 para o proprio tecnico.
+- **A conversa da ordem** ganhou faixa de dia, bloco por autor, inicial colorida
+  pelo papel, caixa de escrever fixa no rodape, Enter para enviar e erro
+  escrito com "Tentar de novo"; o quadro da Agenda agora traz a ficha da visita.
+  `.ios-alert` existia em 8 lugares e **nao tinha regra de CSS nenhuma** — todo
+  aviso de erro saia como texto solto.
+- **No cartao**, numero e cliente na mesma linha (`OS-000131: CLIENTE`), e o
+  botao "Conversa" fica azul com a contagem quando ha recado por ler.
+- Em aberto: o **mapa abaixo do endereco** no quadro da visita esta escrito e so
+  acende quando `service_orders.latitude` existir — coluna do trabalho de
+  `mapa-do-atendimento.ts`, que ainda nao foi para producao.
+
 ## O que mudou em 07/10 — o video do sistema inteiro, em MP4
 
 Pedido do dono: "grava um video em formato mp4 demonstrando o sistema por
