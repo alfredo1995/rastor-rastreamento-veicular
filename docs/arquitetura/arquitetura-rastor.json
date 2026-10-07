@@ -2438,6 +2438,12 @@
             "acesso": "profiles:[admin,supervisor,vendedor]"
           },
           {
+            "metodo": "POST",
+            "caminho": "/api/leads/importar",
+            "acesso": "profiles:[admin,supervisor,vendedor]",
+            "nota": "planilha de contatos pelo proprio funil; a empresa sai da sessao (nunca do corpo) e o vendedor importa como DONO"
+          },
+          {
             "metodo": "PUT",
             "caminho": "/api/leads/:id",
             "acesso": "profiles:[admin,supervisor,vendedor]"
@@ -3188,6 +3194,18 @@
             "caminho": "/api/service-orders/:id/mensagens",
             "acesso": "profiles:[admin,supervisor,instalador]",
             "nota": "grava o recado com autor, perfil e hora; nada e sobrescrito"
+          },
+          {
+            "metodo": "POST",
+            "caminho": "/api/service-orders/:id/mensagens/encerrar",
+            "acesso": "profiles:[admin,supervisor]",
+            "nota": "fecha a conversa: ninguem mais escreve, e o historico fica. Fora do instalador de proposito"
+          },
+          {
+            "metodo": "POST",
+            "caminho": "/api/service-orders/:id/mensagens/reabrir",
+            "acesso": "profiles:[admin,supervisor]",
+            "nota": "reabre a conversa encerrada; limpa o carimbo de encerramento"
           }
         ]
       },

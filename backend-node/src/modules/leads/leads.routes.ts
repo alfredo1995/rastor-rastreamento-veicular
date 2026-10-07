@@ -23,6 +23,55 @@ import { camposDaConversao } from './indicacao-do-lead.js'
 export const leadsRouter = Router()
 leadsRouter.use('/leads', requireAuth, requireTenant, requireProfile('admin', 'supervisor', 'vendedor'))
 
+/**
+ * IMPORTAR LEADS DE PLANILHA, pelo proprio funil.
+ *
+ * Pedido do dono em 07/10/2026: a importacao existia so em
+ * `POST /admin/bulk-import`, que e da PLATAFORMA (super_admin escolhe a
+ * empresa). Quem cadastra lead nao chega la — e a planilha de contatos e
+ * justamente o que a empresa tem no primeiro dia.
+ *
+ * ─── Tres diferencas para a rota da plataforma ────────────────────────
+ *
+ * 1. A EMPRESA sai da sessao, nunca do corpo. A rota da plataforma recebe
+ *    `tenant_id` porque quem a chama esta fora de qualquer empresa; aqui
+ *    aceitar esse campo seria deixar uma empresa escrever na outra.
+ * 2. O VENDEDOR importa como DONO. O escopo dele so enxerga os leads dele
+ *    (`escopoDoVendedor`): sem isto, ele subiria uma planilha e o funil
+ *    continuaria vazio na tela — os leads existiriam para todos, menos para
+ *    quem os importou.
+ * 3. O LIMITE e por requisicao (2.000 linhas). A planilha de migracao de
+ *    verdade vem em dezenas de milhares, e isso e trabalho da area da
+ *    plataforma, com a empresa escolhida a dedo.
+ *
+ * A REGRA de importar lead nao e reescrita aqui: ela e a mesma funcao da
+ * plataforma (`importLeads`), importada sob demanda. O `import()` e dinamico
+ * de proposito — `bulk-import` importa constantes DESTE arquivo, e um import
+ * estatico fecharia o ciclo entre os dois modulos.
+ */
+const importacaoSchema = z.object({
+  linhas: z.array(z.record(z.unknown()))
+    .min(1, 'A planilha nao tem nenhuma linha.')
+    .max(2000, 'Mande ate 2.000 linhas por vez.'),
+})
+
+leadsRouter.post('/leads/importar', async (req, res, next) => {
+  try {
+    const tenantId = tid(req)
+    const { linhas } = importacaoSchema.parse(req.body ?? {})
+
+    const escopo = escopoDoVendedor(req)
+    const doVendedor = escopo.restrito ? req.auth?.user?.email ?? null : null
+    const prontas = doVendedor
+      ? linhas.map((l) => ({ ...l, vendedor_email: doVendedor }))
+      : linhas
+
+    const { importLeads } = await import('../bulk-import/bulk-import.routes.js')
+    const r = await importLeads(tenantId, prontas)
+    success(res, r, `Importacao concluida: ${r.imported} lead(s) no funil.`)
+  } catch (e) { next(e) }
+})
+
 // O vendedor so alcanca o lead DELE — abrir, editar, mover no funil,
 // converter, excluir. Ver `core/escopo-do-dono.ts`.
 leadsRouter.use('/leads/:id', soODono(

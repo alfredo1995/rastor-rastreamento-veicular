@@ -644,14 +644,29 @@ describe('perfis: o que cada um NAO pode fazer (revisao de 16/09/2026)', () => {
     expect(mesmo.status).toBe(200)
   })
 
-  it('financeiro nao declara fatura paga (baixa manual e do admin)', async () => {
+  /**
+   * A baixa manual tem UMA porta, e ela e do financeiro desde 07/10/2026.
+   *
+   * Este teste pedia 403 no `/pay` para o financeiro, e estava descrevendo um
+   * DEFEITO: o perfil cujo trabalho e receber era o unico que nao conseguia
+   * dar baixa, e a tela de Faturas oferecia o botao para ele. O percurso do
+   * financeiro em producao bateu nisso (ver `invoices/quem-da-baixa.test.ts`).
+   *
+   * O que continua valendo, e e o ponto do teste: mudar `status` pela EDICAO
+   * segue sendo do admin. Sao coisas diferentes — `/pay` registra o pagamento
+   * (valor, data, forma) e deixa rastro; `PUT status: 'pago'` so reescreve a
+   * palavra, e uma fatura "paga" sem pagamento nenhum nao aparece no caixa,
+   * nao gera comissao e so se descobre no fechamento do mes.
+   */
+  it('financeiro da baixa pela porta da baixa, nao pela edicao', async () => {
     const tk = { token: tokens.financeiro }
-    expect((await api.post(`/api/invoices/${faturaA}/pay`, {}, tk)).status).toBe(403)
     expect((await api.put(`/api/invoices/${faturaA}`, { status: 'pago' }, tk)).status).toBe(403)
     expect((await prisma.invoices.findUnique({ where: { id: faturaA }, select: { status: true } }))?.status).toBe('pendente')
-    // O admin continua podendo.
-    expect((await api.post(`/api/invoices/${faturaA}/pay`, {})).status).toBe(200)
-    // E, paga, o financeiro nao a devolve para pendente.
+
+    expect((await api.post(`/api/invoices/${faturaA}/pay`, {}, tk)).status).toBe(200)
+    expect((await prisma.invoices.findUnique({ where: { id: faturaA }, select: { status: true } }))?.status).toBe('pago')
+
+    // E, paga, o financeiro nao a devolve para pendente pela edicao.
     expect((await api.put(`/api/invoices/${faturaA}`, { status: 'pendente' }, tk)).status).toBe(403)
     expect((await prisma.invoices.findUnique({ where: { id: faturaA }, select: { status: true } }))?.status).toBe('pago')
   })

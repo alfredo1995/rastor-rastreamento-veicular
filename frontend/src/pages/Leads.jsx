@@ -16,6 +16,7 @@ import TableScroller from '../components/TableScroller'
 import { caixaDoPainel, paraCampoDeData } from '../utils/formatting'
 import T from '../components/Term'
 import IconeDoVeiculo from '../components/IconeDoVeiculo'
+import ImportarLeads from '../components/ImportarLeads'
 import { TIPOS_CONHECIDOS, ROTULO_DO_TIPO } from '../utils/tipoDoVeiculo'
 import { CORES_CONHECIDAS, corDoVeiculo } from '../utils/corDoVeiculo'
 
@@ -214,6 +215,7 @@ export default function Leads() {
   const [vendedores, setVendedores] = useState([])
   const [indicadores, setIndicadores] = useState([])
   const [toast, setToast] = useState('')
+  const [importando, setImportando] = useState(false)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -404,7 +406,19 @@ export default function Leads() {
         subtitle={<><T term="PIPELINE">Pipeline</T> de <T term="LEAD">leads</T> em 6 estágios</>}
         icon="🎯"
         color="indigo"
-        right={<button className="ios-btn ios-btn-primary" onClick={openCreate}>+ Novo Lead</button>}
+        right={(
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
+            {/* IMPORTAR PLANILHA (07/10/2026): a empresa que chega tem a
+                carteira de contatos numa planilha, e cadastrar na mao um por
+                um e o motivo mais comum de o funil nascer vazio. A importacao
+                existia so na area da plataforma, onde o super_admin escolhe a
+                empresa — quem cadastra lead nunca chegava la. */}
+            <button className="ios-btn ios-btn-secondary" onClick={() => setImportando(true)}>
+              Importar planilha
+            </button>
+            <button className="ios-btn ios-btn-primary" onClick={openCreate}>+ Novo Lead</button>
+          </div>
+        )}
       />
 
       {/* Filtros FORA do cabecalho (22/09/2026): no celular, busca e origem
@@ -834,6 +848,13 @@ export default function Leads() {
             </div>
           </div>
         </div>
+      )}
+
+      {importando && (
+        <ImportarLeads
+          aoFechar={() => { setImportando(false); void load() }}
+          aoImportar={() => { void load() }}
+        />
       )}
 
       {toast && (

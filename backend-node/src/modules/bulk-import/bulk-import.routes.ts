@@ -730,7 +730,16 @@ function camposDoLead(
   }
 }
 
-async function importLeads(tenantId: number, rows: Array<Record<string, unknown>>): Promise<ImportResult> {
+/**
+ * EXPORTADA desde 07/10/2026 para a rota do FUNIL (`POST /leads/importar`).
+ *
+ * A importacao em massa nasceu so na area da plataforma, onde o super_admin
+ * escolhe a empresa. O dono pediu a planilha "na parte de cadastrar lead" — e
+ * a regra de importar lead (apelido de coluna, estagio, origem, vendedor por
+ * e-mail, quem ja esta no funil) nao pode existir duas vezes: a segunda copia
+ * e como uma das duas para de aceitar "etapa" como "estagio" e ninguem nota.
+ */
+export async function importLeads(tenantId: number, rows: Array<Record<string, unknown>>): Promise<ImportResult> {
   const result = resultadoVazio()
   const tenant = BigInt(tenantId)
   const [responsaveis, ident] = await Promise.all([

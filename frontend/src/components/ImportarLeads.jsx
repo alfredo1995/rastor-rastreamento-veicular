@@ -1,0 +1,282 @@
+/**
+ * IMPORTAR LEADS DE PLANILHA, dentro do funil.
+ *
+ * Pedido do dono em 07/10/2026: a importação em massa existia só na área da
+ * plataforma (`/admin/bulk-import`, onde o super_admin escolhe a empresa).
+ * Quem cadastra lead não chega lá — e a planilha de contatos é justamente o
+ * que a empresa traz no primeiro dia, antes de existir um lead sequer.
+ *
+ * ─── Três telas, e por que nenhuma delas é "manda e reza" ─────────────
+ *
+ *   1. ESCOLHER  o arquivo, com o modelo para baixar ao lado. Planilha de
+ *      migração raramente tem a coluna com o nome que o sistema espera; o
+ *      modelo é o atalho honesto para quem está montando a primeira.
+ *   2. CONFERIR   o que foi entendido: quantas linhas, qual coluna virou qual
+ *      campo e QUAIS FORAM IGNORADAS. Coluna ignorada não dá erro — o lead
+ *      entra sem telefone, e isso só aparece no dia em que alguém tenta ligar.
+ *   3. O RESULTADO com o número da linha: quantos entraram, quantos foram
+ *      pulados (já estão no funil, ou vieram sem nome) e o motivo de cada
+ *      recusa. Importação que responde só "pronto" obriga a conferir na mão o
+ *      que ela fez.
+ *
+ * Quem grava é o servidor (`POST /leads/importar`), com a MESMA regra da área
+ * da plataforma: apelido de coluna, estágio, origem, vendedor por e-mail e a
+ * checagem de quem já está no funil. O mapeamento daqui é o que a pessoa vê
+ * antes de confirmar, não uma segunda versão da regra.
+ */
+import { useRef, useState } from 'react'
+import api from '../services/api'
+import {
+  CAMPOS_DO_LEAD, lerCsv, mapearColunas, linhasMapeadas, modeloDeLeads,
+} from '../utils/planilhaDeLeads'
+
+const ROTULO = Object.fromEntries(CAMPOS_DO_LEAD.map((c) => [c.chave, c.rotulo]))
+
+/**
+ * A folha do modal. `overflowY: hidden` porque `.ios-modal` traz `auto`: sem
+ * desligar, a folha rola por fora E por dentro, e o rodape com o botao de
+ * importar desce junto — a acao principal sai da vista justamente na planilha
+ * grande, que e quando ela importa.
+ */
+const FOLHA = {
+  maxWidth: 640, display: 'flex', flexDirection: 'column',
+  maxHeight: '88vh', overflowY: 'hidden',
+}
+
+export default function ImportarLeads({ aoFechar, aoImportar }) {
+  const [planilha, setPlanilha] = useState(null)   // { nome, colunas, linhas, mapa }
+  const [erro, setErro] = useState('')
+  const [enviando, setEnviando] = useState(false)
+  const [resultado, setResultado] = useState(null)
+  const entrada = useRef(null)
+
+  function escolher(arquivo) {
+    if (!arquivo) return
+    setErro('')
+    setResultado(null)
+    const leitor = new FileReader()
+    leitor.onload = (ev) => {
+      const { colunas, linhas } = lerCsv(ev.target.result)
+      if (!linhas.length) {
+        setErro('Não achei nenhuma linha de dado nessa planilha. Confira se a primeira linha é o cabeçalho.')
+        setPlanilha(null)
+        return
+      }
+      setPlanilha({ nome: arquivo.name, colunas, linhas, mapa: mapearColunas(colunas) })
+    }
+    // UTF-8: é o que o modelo gera e o que o Excel salva quando se escolhe
+    // "CSV UTF-8". Planilha em ANSI chega com "João" quebrado, e isso aparece
+    // na conferência — que é onde se quer que apareça.
+    leitor.readAsText(arquivo, 'UTF-8')
+  }
+
+  function baixarModelo() {
+    const url = URL.createObjectURL(new Blob([modeloDeLeads()], { type: 'text/csv;charset=utf-8' }))
+    const a = document.createElement('a')
+    a.href = url
+    a.download = 'modelo-de-leads.csv'
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  async function importar() {
+    if (!planilha || enviando) return
+    const linhas = linhasMapeadas(planilha.linhas, planilha.mapa)
+    const semNome = linhas.filter((l) => !String(l.nome ?? '').trim()).length
+    if (linhas.length === semNome) {
+      setErro('Nenhuma linha tem nome. Confira se a coluna do nome foi reconhecida.')
+      return
+    }
+    setEnviando(true)
+    try {
+      const { data } = await api.post('/leads/importar', { linhas })
+      setResultado(data.data)
+      aoImportar?.()
+    } catch (e) {
+      setErro(e.response?.data?.message ?? 'Não foi possível importar a planilha.')
+    } finally {
+      setEnviando(false)
+    }
+  }
+
+  const mapeadas = planilha ? Object.entries(planilha.mapa).filter(([, v]) => v) : []
+  const ignoradas = planilha ? planilha.colunas.filter((c) => !planilha.mapa[c]) : []
+  const semNome = planilha
+    ? linhasMapeadas(planilha.linhas, planilha.mapa).filter((l) => !String(l.nome ?? '').trim()).length
+    : 0
+
+  return (
+    <div className="ios-modal-overlay" onClick={aoFechar}>
+      <div className="ios-modal" onClick={(e) => e.stopPropagation()}
+        style={FOLHA}>
+        <div className="ios-modal-header">
+          <button className="ios-btn ios-btn-plain" onClick={aoFechar}>Fechar</button>
+          <h2>Importar planilha</h2>
+          <span style={{ width: 60 }} />
+        </div>
+
+        <div className="ios-modal-body" style={{ overflowY: 'auto' }}>
+          {erro && <div className="ios-alert ios-alert-error" style={{ marginBottom: 14 }}>{erro}</div>}
+
+          {/* ── O RESULTADO, quando já se importou ── */}
+          {resultado ? (
+            <>
+              <div style={{
+                display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))',
+                gap: 10, marginBottom: 16,
+              }}>
+                <Numero rotulo="Entraram" valor={resultado.imported} cor="var(--color-green)" />
+                <Numero rotulo="Pulados" valor={resultado.skipped} cor="var(--color-text-secondary)" />
+                <Numero rotulo="Recusados" valor={resultado.errors} cor="var(--color-red)" />
+              </div>
+
+              <p style={{ fontSize: 13.5, color: 'var(--color-text-secondary)', lineHeight: 1.6, margin: '0 0 14px' }}>
+                <strong>Pulado</strong> é a linha que já está no funil (mesmo nome, telefone ou
+                documento) ou que veio sem nome — ela não reescreve o que existe.
+                <strong> Recusado</strong> é a linha que o sistema não conseguiu entender, e o
+                motivo está abaixo com o número dela na planilha.
+              </p>
+
+              {resultado.errorDetails?.length > 0 && (
+                <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
+                  {resultado.errorDetails.map((d) => (
+                    <div key={`${d.line}-${d.message}`} style={{
+                      display: 'flex', gap: 10, padding: '8px 12px', fontSize: 13,
+                      borderBottom: '1px solid var(--color-separator)',
+                    }}>
+                      <span style={{
+                        fontVariantNumeric: 'tabular-nums', color: 'var(--color-red)', fontWeight: 600,
+                        whiteSpace: 'nowrap',
+                      }}>linha {d.line}</span>
+                      <span style={{ overflowWrap: 'anywhere' }}>{d.message}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
+          ) : (
+            <>
+              {/* ── 1. O ARQUIVO ── */}
+              <div className="ios-list-header" style={{ paddingLeft: 4 }}>📄 A planilha</div>
+              <div style={{
+                border: '1px dashed var(--color-border-strong)', borderRadius: 12,
+                padding: 16, display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center',
+              }}>
+                <button className="ios-btn ios-btn-primary" type="button"
+                  onClick={() => entrada.current?.click()}>
+                  Escolher arquivo
+                </button>
+                <button className="ios-btn ios-btn-secondary" type="button" onClick={baixarModelo}>
+                  Baixar modelo
+                </button>
+                <span style={{ fontSize: 13, color: 'var(--color-text-secondary)', flex: 1, minWidth: 160 }}>
+                  {planilha ? planilha.nome : '.csv separado por ; , ou tabulação'}
+                </span>
+                <input ref={entrada} type="file" accept=".csv,.tsv,.txt,text/csv"
+                  style={{ display: 'none' }}
+                  onChange={(e) => escolher(e.target.files?.[0])} />
+              </div>
+
+              {/* ── 2. O QUE FOI ENTENDIDO ── */}
+              {planilha && (
+                <>
+                  <div className="ios-list-header" style={{ marginTop: 16, paddingLeft: 4 }}>
+                    🔎 O que eu entendi
+                  </div>
+                  <div style={{
+                    background: 'var(--color-surface-secondary)', borderRadius: 12, padding: '12px 14px',
+                    fontSize: 13.5, lineHeight: 1.6,
+                  }}>
+                    <div style={{ marginBottom: 8 }}>
+                      <strong>{planilha.linhas.length}</strong> linha(s) de dado
+                      {semNome > 0 && (
+                        <span style={{ color: 'var(--color-orange)' }}>
+                          {' '}· {semNome} sem nome, que serão puladas
+                        </span>
+                      )}
+                    </div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                      {mapeadas.map(([coluna, campo]) => (
+                        <span key={coluna} className="ios-badge ios-badge-green" style={{ maxWidth: '100%' }}>
+                          {coluna} → {ROTULO[campo] ?? campo}
+                        </span>
+                      ))}
+                    </div>
+                    {ignoradas.length > 0 && (
+                      <div style={{ marginTop: 10 }}>
+                        <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginBottom: 4 }}>
+                          Colunas que eu não reconheci — elas <strong>não</strong> serão importadas:
+                        </div>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                          {ignoradas.map((c) => (
+                            <span key={c} className="ios-badge ios-badge-gray">{c}</span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* ── 3. AS PRIMEIRAS LINHAS ── */}
+                  <div className="ios-list-header" style={{ marginTop: 16, paddingLeft: 4 }}>
+                    👀 As três primeiras, como vão entrar
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    {linhasMapeadas(planilha.linhas, planilha.mapa).slice(0, 3).map((l, i) => (
+                      <div key={`previa-${i}`} style={{
+                        background: 'var(--color-surface-secondary)', borderRadius: 10,
+                        padding: '10px 12px', fontSize: 13,
+                      }}>
+                        <div style={{ fontWeight: 700, marginBottom: 2, overflowWrap: 'anywhere' }}>
+                          {l.nome || <span style={{ color: 'var(--color-orange)' }}>sem nome — será pulada</span>}
+                        </div>
+                        <div style={{ color: 'var(--color-text-secondary)', overflowWrap: 'anywhere' }}>
+                          {[l.telefone, l.cidade, l.estagio, l.origem, l.veiculo_modelo]
+                            .filter(Boolean).join(' · ') || 'sem mais nada preenchido'}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
+            </>
+          )}
+        </div>
+
+        <div style={{
+          display: 'flex', gap: 8, justifyContent: 'flex-end', padding: '12px 20px',
+          borderTop: '1px solid var(--color-separator)',
+        }}>
+          {resultado ? (
+            <button className="ios-btn ios-btn-primary" onClick={aoFechar}>Ver o funil</button>
+          ) : (
+            <>
+              <button className="ios-btn ios-btn-secondary" onClick={aoFechar}>Cancelar</button>
+              <button className="ios-btn ios-btn-primary" onClick={() => void importar()}
+                disabled={!planilha || enviando}>
+                {enviando ? 'Importando...' : `Importar ${planilha ? planilha.linhas.length : ''} linha(s)`}
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** Um número do resultado, com o rótulo embaixo. */
+function Numero({ rotulo, valor, cor }) {
+  return (
+    <div style={{
+      background: 'var(--color-surface-secondary)', borderRadius: 10, padding: '10px 12px',
+      textAlign: 'center',
+    }}>
+      <div style={{ fontSize: 24, fontWeight: 700, color: cor, fontVariantNumeric: 'tabular-nums' }}>
+        {valor ?? 0}
+      </div>
+      <div style={{
+        fontSize: 10.5, fontWeight: 700, letterSpacing: 0.5, textTransform: 'uppercase',
+        color: 'var(--color-text-secondary)',
+      }}>{rotulo}</div>
+    </div>
+  )
+}

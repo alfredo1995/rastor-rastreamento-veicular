@@ -207,7 +207,7 @@ function OsCard({ os, onAction, onVer, onVerObs, onIniciar, onAbrirOs, ehTecnico
             direto no quadro daquela ordem. */}
         <button className="ios-btn ios-btn-secondary ios-btn-sm"
           onClick={() => onAbrirOs(os)}
-          title="Abrir a ordem de servico: check-list, materiais, fotos e conclusao">
+          title="Abrir a ordem de serviço: check-list, materiais, fotos e conclusão">
           🧾 OS
         </button>
         {/* A CONVERSA da ordem. Aparece SEMPRE, e nao so quando ja ha
