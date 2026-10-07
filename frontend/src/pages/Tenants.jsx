@@ -600,11 +600,16 @@ export default function Tenants() {
                       title="Clique para copiar"
                       onClick={() => copy(item.empresa_nome)}
                     >{item.empresa_nome}</span>
-                    <span className="badge-no-titulo">{getStatusBadge(item.status)}</span>
                   </div>
 
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', marginBottom: 8 }}>
-                    <span className="badge-nos-atributos">{getStatusBadge(item.status)}</span>
+                    {/* O status mora SO na linha de atributos, sem a classe
+                        `badge-no-titulo`/`badge-nos-atributos`: essas duas
+                        trocam de lugar por MEDIA QUERY, que mede a JANELA — e
+                        na grade quem ficou estreito foi o CARTAO. Com a janela
+                        larga o badge voltava para o titulo e, num nome que
+                        quebra em duas linhas, caia sozinho numa terceira. */}
+                    <span>{getStatusBadge(item.status)}</span>
                     {item.cnpj && (
                       <span
                         className="ios-badge ios-badge-gray"

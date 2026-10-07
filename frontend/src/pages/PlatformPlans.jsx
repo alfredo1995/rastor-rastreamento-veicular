@@ -186,11 +186,16 @@ export default function PlatformPlans() {
                     title="Clique para copiar"
                     onClick={() => copy(item.nome)}
                   >{item.nome}</span>
-                  <span className="badge-no-titulo">{getStatusBadge(item.status)}</span>
                 </div>
 
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', marginBottom: 10 }}>
-                  <span className="badge-nos-atributos">{getStatusBadge(item.status)}</span>
+                  {/* O status mora SO na linha de atributos, sem a classe
+                      `badge-no-titulo`/`badge-nos-atributos`: essas duas
+                      trocam de lugar por MEDIA QUERY, que mede a JANELA — e
+                      na grade quem ficou estreito foi o CARTAO. Com a janela
+                      larga o badge voltava para o titulo e, num nome que
+                      quebra em duas linhas, caia sozinho numa terceira. */}
+                  <span>{getStatusBadge(item.status)}</span>
                   <ChipPP cor="blue" icone="🚗">até {parseInt(item.max_veiculos).toLocaleString('pt-BR')} veículos</ChipPP>
                   <ChipPP cor="green" icone="💰">R$ {parseFloat(item.valor).toFixed(2)}/mês</ChipPP>
                   <ChipPP cor="gray" icone="➗">R$ {parseFloat(item.valor_por_veiculo).toFixed(2)} por veículo</ChipPP>
