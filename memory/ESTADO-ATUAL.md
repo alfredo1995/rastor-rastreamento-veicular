@@ -5,7 +5,36 @@
 > `grep`, nunca inteiro. **Mantenha este arquivo CURTO (< 100 linhas):** ao fim
 > de uma sessao, atualize as secoes abaixo no lugar em vez de acrescentar diario.
 
-Atualizado em: 06/10/2026
+Atualizado em: 07/10/2026
+
+## O que mudou em 07/10 — o video do sistema inteiro, em MP4
+
+Pedido do dono: "grava um video em formato mp4 demonstrando o sistema por
+completo". O pipeline ja existia (`scripts/video-do-sistema`, de 01/10) — nao
+precisou ser reescrito, so consertado em tres pontos. Entregue em
+`Downloads/RASTOR-sistema-completo.mp4`: 1920x1080, 30fps, **705,5s (11min46s),
+19,4 MB**, 52 telas na ordem do negocio, conta de vistoria da empresa 66.
+
+Os tres defeitos (`dcad421`) so apareceram ao OLHAR o quadro — nenhum deles
+quebrava o script, e os tres passariam numa conferencia de log:
+
+1. **o video saia no tema do SO de quem gravou.** O painel nao tem seletor de
+   tema; `gravar.mjs` herdava `prefers-color-scheme` da maquina, que esta em
+   escuro — 11min46s no tema que o dono nao usa. Agora `Emulation.setEmulatedMedia`
+   fixa claro, e `TEMA=dark` pede o escuro de proposito;
+2. **o convite "Instalar o app RASTOR" aparecia em TODO quadro**, ancorado no
+   rodape. No Dashboard tapava o grafico de faturamento inteiro. O gravador
+   passou a gravar a mesma chave de localStorage que o botao "Agora nao" grava;
+3. **o MP4 tinha 6s de tela preta no fim** — 711,5s para um roteiro de 705,5s.
+   O `concat` exige repetir o ultimo arquivo e essa repeticao entra sem
+   `duration`. `-t total` corta no comprimento do roteiro.
+
+Fora do video: os 139 MB que cada gravacao deixa na pasta (quadros, compostos,
+perfil do Chrome) nao estavam no `.gitignore`.
+
+**Fica de fora do video, por decisao do dono:** a area `/admin` (super_admin —
+lista TODAS as empresas, inclusive APOLLOSAT e DRIVE RASTREAMENTO, nome de
+cliente real num video de apresentacao) e o portal do cliente final.
 
 ## O que mudou em 06/10 — o "Dados invalidos" da Agenda, e o manual do Operacional
 
