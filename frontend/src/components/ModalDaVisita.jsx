@@ -212,8 +212,18 @@ export default function ModalDaVisita({
           </div>
 
           {/* QUEM e ONDE — nunca é campo: cliente, telefone e endereço são da
-              ordem de serviço, e mudam na tela dela, não na agenda. */}
-          <Secao icone="👤" titulo="Cliente e local" acima={14}>
+              ordem de serviço, e mudam na tela dela, não na agenda.
+
+              SEM cabeçalho de seção (decisão do dono, 07/10/2026, apontando o
+              "CLIENTE E LOCAL" no print). Ele era a única seção do quadro que
+              não precisava se apresentar: cada dado aqui dentro já traz o
+              próprio rótulo — CLIENTE, TELEFONE, VEÍCULO, ENDEREÇO —, e o
+              cabeçalho só repetia em maiúsculas duas das quatro palavras que
+              vêm logo abaixo. É a primeira coisa do corpo do quadro: a caixa
+              começa onde o olho já estava. As outras seções (Agendamento,
+              Situação, Nota) seguem com cabeçalho, porque ali ele separa
+              blocos que de outro modo se confundiriam. */}
+          <div style={{ marginTop: 14 }}>
             <Caixa grade>
               <Dado rotulo="Cliente" valor={ordem.client_nome} largo />
               <Dado rotulo="Telefone" valor={ordem.client_telefone
@@ -245,7 +255,7 @@ export default function ModalDaVisita({
                 />
               </div>
             )}
-          </Secao>
+          </div>
 
           {/* QUANDO. Para o técnico isto é LEITURA mesmo em edição: remarcar
               visita é combinar com o cliente, e quem fala com o cliente é o
