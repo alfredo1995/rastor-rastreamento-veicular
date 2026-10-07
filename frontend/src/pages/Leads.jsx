@@ -699,13 +699,12 @@ export default function Leads() {
       {/* ───── FICHA DO LEAD (leitura) ─────
           O clique no cartao abre ESTA, e nao o formulario: a pergunta de quem
           clica e quase sempre de leitura, e ela era respondida dentro de uma
-          tela onde qualquer tecla altera o cadastro. O "Editar" do pe abre o
-          formulario de sempre. */}
+          tela onde qualquer tecla altera o cadastro. O "Editar" da faixa do
+          topo abre o formulario de sempre. */}
       {vendo && (
         <FichaDoLead
           lead={vendo}
           estagios={ESTAGIOS}
-          diasAtras={daysAgo}
           vendedorNome={vendedores.find((v) => String(v.id) === String(vendo.vendedor_id))?.nome}
           indicadorNome={indicadores.find((i) => String(i.id) === String(vendo.indicador_id))?.nome}
           aoFechar={() => setVendo(null)}

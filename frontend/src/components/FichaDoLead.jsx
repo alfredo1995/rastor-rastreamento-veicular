@@ -112,7 +112,7 @@ function DadoComAtalho({ icone, rotulo, valor, href, cor, titulo }) {
 }
 
 export default function FichaDoLead({
-  lead, estagios, aoFechar, aoEditar, aoMover, aoConverter, diasAtras,
+  lead, estagios, aoFechar, aoEditar, aoMover, aoConverter,
   // Os NOMES vem de fora: a listagem do funil devolve a linha crua de
   // `client_leads`, com `vendedor_id` e `indicador_id` e mais nada. Quem ja
   // tem as duas listas carregadas e a tela (os seletores do formulario usam as
@@ -156,20 +156,22 @@ export default function FichaDoLead({
           }}>
             <span style={{
               padding: '2px 10px', borderRadius: 999, fontSize: 11, fontWeight: 700,
-              background: estagio.color, color: '#fff', whiteSpace: 'nowrap',
+              background: estagio.color, color: '#fff', whiteSpace: 'nowrap', flexShrink: 0,
             }}>{estagio.label}</span>
             {Number(lead.valor_estimado) > 0 && (
-              <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-green)' }}>
+              <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-green)', flexShrink: 0 }}>
                 {fmtBRL(lead.valor_estimado)}
               </span>
             )}
             {lead.veiculo_modelo && (
               <span style={{
                 display: 'inline-flex', alignItems: 'center', gap: 5, minWidth: 0,
-                // Com os botões na mesma faixa o nome do veículo é quem tem de
-                // ceder espaço; sem o teto ele empurrava o grupo da direita
+                // O ELÁSTICO da linha. Com os botões na mesma faixa, alguém tem
+                // de ceder quando o nome do veículo é longo — e é este, que já
+                // corta com reticências. Teto fixo (`maxWidth`) não servia: ou
+                // sobrava espaço morto, ou o grupo da direita era empurrado
                 // para fora e a faixa quebrava em duas linhas.
-                flexShrink: 1, maxWidth: 180,
+                flex: '1 1 auto',
                 fontSize: 12, color: 'var(--color-text-secondary)',
               }}>
                 <IconeDoVeiculo veiculo={lead} tamanho={15} />
@@ -178,18 +180,19 @@ export default function FichaDoLead({
                 </span>
               </span>
             )}
-            {/* O identificador e as duas ações andam JUNTOS, num grupo só com
-                `marginLeft: auto`: separados, o `flexWrap` da faixa quebrava a
-                linha entre eles e os botões caíam sozinhos numa segunda linha
-                com o resto do espaço vazio. `flexShrink: 0` mantém o grupo
-                inteiro — o que encolhe é o nome do veículo, que já corta com
-                reticências. */}
+            {/* As duas ações no fim da MESMA linha do estágio (07/10/2026).
+                Antes vinha aqui um "#409 · hoje" — o número interno do lead e
+                a idade dele —, e o dono mandou tirar: o número não é por onde
+                ninguém procura um lead, a idade já está no cartão do funil de
+                onde se veio, e "Criado em" está na própria ficha, mais abaixo.
+                O que ele ocupava era o espaço que os botões precisavam para
+                caber nesta linha em vez de cair numa segunda.
+
+                `flexShrink: 0` mantém o par inteiro: quem cede espaço é o nome
+                do veículo, ao lado, que já corta com reticências. */}
             <div style={{
               marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0,
             }}>
-              <span style={{
-                fontSize: 11, color: 'var(--color-text-tertiary)', whiteSpace: 'nowrap',
-              }}>#{lead.id} · {diasAtras(lead.created_at)}</span>
               {lead.estagio !== 'ganho' && (
                 <button
                   type="button" className="ios-btn ios-btn-sm" onClick={aoConverter}
