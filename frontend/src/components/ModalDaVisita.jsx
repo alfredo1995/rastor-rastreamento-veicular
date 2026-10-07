@@ -169,9 +169,36 @@ export default function ModalDaVisita({
           <button className="ios-btn ios-btn-plain" onClick={editando && modoInicial === 'ver' ? () => setModo('ver') : onFechar}>
             {editando && modoInicial === 'ver' ? 'Cancelar' : 'Fechar'}
           </button>
-          {/* `numero_os` já vem como "OS-000064" — o prefixo escrevia
+          {/* HORA, NUMERO, SITUAÇÃO E SERVIÇO no cabeçalho — tudo junto.
+              Pedido do dono em 07/10/2026, apontando o quadro: "colocar essas
+              informações, horário, concluído e retirada, junto onde está o
+              OS-000092".
+
+              Elas moravam numa faixa logo abaixo, e eram as mesmas quatro
+              coisas que o cabeçalho já começava a dizer: o número no meio e a
+              situação à direita. Duas linhas para uma identidade só — e, num
+              modal de altura fixa, a faixa custava ~60px que a ficha e o mapa
+              aproveitam melhor.
+
+              `numero_os` já vem como "OS-000064"; o prefixo escrevia
               "OS OS-000064" no título. */}
-          <h2>{ordem.numero_os || `OS ${ordem.id}`}</h2>
+          <div style={{ flex: 1, minWidth: 0, textAlign: 'center' }}>
+            <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <span style={{
+                fontWeight: 700, fontSize: 19, color: 'var(--color-blue)',
+                fontVariantNumeric: 'tabular-nums', lineHeight: 1.1,
+              }}>{ordem.hora_agendada || '--:--'}</span>
+              <h2 style={{ margin: 0 }}>{ordem.numero_os || `OS ${ordem.id}`}</h2>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
+              <span className={`ios-badge ${STATUS_BADGE_MAP[ordem.status] || 'ios-badge-gray'}`}>
+                {String(ordem.status ?? '').replace(/_/g, ' ') || 'sem situação'}
+              </span>
+              {ordem.tipo_servico && (
+                <span className="ios-badge ios-badge-blue">🔧 {String(ordem.tipo_servico).replace(/_/g, ' ')}</span>
+              )}
+            </div>
+          </div>
           {editando ? (
             <button className="ios-btn ios-btn-plain" style={{ fontWeight: 600 }} onClick={salvar} disabled={salvando}>
               {salvando ? '...' : 'Salvar'}
@@ -179,8 +206,12 @@ export default function ModalDaVisita({
           ) : encerrada ? (
             /* Ordem encerrada não se edita: a API recusa, e oferecer o botão
                era mandar a pessoa bater numa porta fechada (06/10/2026). */
+            /* O que falta dizer é que NÃO SE EDITA — a situação em si já está
+               no badge, dois dedos à esquerda, desde que ela subiu para o
+               cabeçalho. Repetir a palavra aqui gastava o único canto que
+               explica por que não há botão. */
             <span style={{ fontSize: 11, color: 'var(--color-text-secondary)', maxWidth: 96, textAlign: 'right' }}>
-              {ordem.status === 'concluida' ? 'concluída' : 'cancelada'}
+              não se edita
             </span>
           ) : ehTecnico ? (
             /* O TECNICO NAO EDITA A VISITA (decisao do dono, 07/10/2026). O
@@ -197,26 +228,11 @@ export default function ModalDaVisita({
         </div>
 
         <div className="ios-modal-body">
-          {/* A FAIXA DE IDENTIDADE: hora, situação e serviço — o que se procura
-              de relance, no mesmo lugar e com o mesmo peso do cartão de onde
-              se veio. Sem ela, o modal abre e a pessoa perde um segundo
-              procurando se é esta mesmo a visita que ela clicou. */}
-          <div style={{
-            display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap',
-            background: 'var(--color-surface-secondary)', borderRadius: 12, padding: '10px 14px',
-            borderLeft: '4px solid var(--color-blue)',
-          }}>
-            <span style={{
-              fontWeight: 700, fontSize: 22, color: 'var(--color-blue)',
-              fontVariantNumeric: 'tabular-nums', lineHeight: 1.1,
-            }}>{ordem.hora_agendada || '--:--'}</span>
-            <span className={`ios-badge ${STATUS_BADGE_MAP[ordem.status] || 'ios-badge-gray'}`}>
-              {String(ordem.status ?? '').replace(/_/g, ' ') || 'sem situação'}
-            </span>
-            {ordem.tipo_servico && (
-              <span className="ios-badge ios-badge-blue">🔧 {String(ordem.tipo_servico).replace(/_/g, ' ')}</span>
-            )}
-          </div>
+          {/* A faixa de identidade que ficava AQUI — hora, situação e serviço
+              — subiu para o cabeçalho em 07/10/2026, a pedido do dono: eram as
+              mesmas quatro coisas que o cabeçalho já dizia pela metade, em
+              duas linhas, e num modal de altura fixa cada linha repetida é
+              conteúdo a menos. */}
 
           {/* QUEM e ONDE — nunca é campo: cliente, telefone e endereço são da
               ordem de serviço, e mudam na tela dela, não na agenda.
