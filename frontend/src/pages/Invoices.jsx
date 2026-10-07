@@ -19,7 +19,7 @@ import { useState, useEffect } from 'react'
 import CrudPage from '../components/CrudPage'
 import api from '../services/api'
 import { STATUS_FILTERS_INVOICES } from '../utils/statusFilters'
-import { dataBr } from '../utils/formatting'
+import { dataBr, formatCpfCnpj, copyToClipboard } from '../utils/formatting'
 import { getStatusBadge } from '../utils/ui'
 
 /** Dinheiro em pt-BR, como no resto do painel. */
@@ -114,7 +114,11 @@ const acoes = [
     // cliente ao telefone, a unica porta era abrir o formulario de edicao, que
     // e o lugar errado para olhar: um clique errado ali altera a cobranca.
     chave: 'ver',
-    rotulo: '👁️',
+    // O olho saiu (07/10/2026, pedido do dono). Ele e o simbolo de "espiar" e
+    // aparece em meia duzia de produtos querendo dizer coisas diferentes —
+    // mostrar senha, ocultar coluna, marcar como lido. Aqui o que se abre e um
+    // DOCUMENTO, e e isso que a folha diz.
+    rotulo: '📄',
     titulo: 'Ver a fatura (sem alterar nada)',
     cor: 'var(--color-blue)',
     soLeitura: true,
@@ -149,80 +153,266 @@ const ROTULO_DA_FICHA = {
 
 /** Um par rótulo/valor da ficha. Fora do componente: função-componente criada
  *  dentro do render perde estado a cada desenho, e o lint do projeto reprova. */
-function LinhaDaFicha({ rotulo, valor }) {
+function LinhaDaFicha({ rotulo, valor, apoio }) {
   return (
     <div>
       <div style={ROTULO_DA_FICHA}>{rotulo}</div>
       <div style={{ fontSize: 15, overflowWrap: 'anywhere' }}>{valor ?? '—'}</div>
+      {apoio && (
+        <div style={{ fontSize: 12.5, color: 'var(--color-text-secondary)', marginTop: 1 }}>{apoio}</div>
+      )}
+    </div>
+  )
+}
+
+/** Uma linha da conta: rótulo à esquerda, dinheiro alinhado à direita. */
+function LinhaDeValor({ rotulo, valor, apoio, forte, sinal }) {
+  return (
+    <div style={{
+      display: 'flex', justifyContent: 'space-between', alignItems: 'baseline',
+      gap: 12, padding: forte ? '8px 0 0' : '2px 0',
+      borderTop: forte ? '1px solid var(--color-separator)' : 'none',
+      marginTop: forte ? 8 : 0,
+    }}>
+      <span style={{ fontSize: forte ? 15 : 13.5, color: forte ? 'var(--color-text-primary)' : 'var(--color-text-secondary)' }}>
+        {rotulo}
+        {apoio && <span style={{ fontSize: 12, color: 'var(--color-text-tertiary)' }}> · {apoio}</span>}
+      </span>
+      <strong style={{
+        fontSize: forte ? 19 : 14, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap',
+        color: sinal === 'menos' ? 'var(--color-green)' : 'var(--color-text-primary)',
+      }}>{sinal === 'menos' ? '−' : ''}{valor}</strong>
     </div>
   )
 }
 
 /**
+ * O PRAZO em palavras — "vence em 3 dias", "venceu ontem", "atrasada há 12".
+ *
+ * A data sozinha obriga quem atende ao telefone a fazer a conta de cabeça com
+ * o cliente esperando, e e justamente essa conta que decide o tom da conversa.
+ */
+function prazoEmPalavras(vencimento, diasAtraso) {
+  if (!vencimento) return null
+  if (diasAtraso > 0) return `atrasada há ${diasAtraso} dia${diasAtraso > 1 ? 's' : ''}`
+  const hoje = new Date(); hoje.setHours(0, 0, 0, 0)
+  const alvo = new Date(String(vencimento).slice(0, 10) + 'T00:00:00')
+  const dias = Math.round((alvo - hoje) / 86400000)
+  if (dias === 0) return 'vence hoje'
+  if (dias === 1) return 'vence amanhã'
+  if (dias > 1) return `vence em ${dias} dias`
+  return 'vencida'
+}
+
+/** "01/10 a 31/10" — o período que a fatura cobre, quando ele existe. */
+function periodoDaFatura(f) {
+  if (!f.periodo_inicio && !f.periodo_fim) return null
+  return `${f.periodo_inicio ? dataBr(f.periodo_inicio) : '—'} a ${f.periodo_fim ? dataBr(f.periodo_fim) : '—'}`
+}
+
+/**
  * A FATURA EM LEITURA — o que se abre para conferir com o cliente no telefone.
  *
- * Traz o calculo de multa, juros e desconto junto (`/invoices/:id/calculate`),
- * que e a pergunta que vem logo depois de "quanto e": com atraso, o valor da
- * fatura nao e o valor a pagar.
+ * ─── O que ela respondia, e o que faltava (07/10/2026) ────────────────
+ *
+ * A primeira versao mostrava cliente, vencimento, valor, "competencia" e
+ * pagamento, mais o calculo de encargos. Tres coisas estavam erradas, e as
+ * duas primeiras eram CAMPO QUE NAO EXISTE:
+ *
+ *   - `fatura.competencia` nao e coluna de `invoices`. O rotulo dizia
+ *     "Competencia" e o valor que aparecia era a DESCRICAO, por causa do
+ *     `||` de reserva — e, quando a descricao tambem era vazia, a ficha
+ *     exibia um travessao sem que nada estivesse faltando. O periodo de
+ *     verdade esta em `periodo_inicio`/`periodo_fim`.
+ *   - `fatura.observacao` tambem nao existe: o bloco nunca apareceu.
+ *   - "Quanto pagar hoje" aparecia em fatura JA PAGA, oferecendo multa e
+ *     juros de uma divida que nao existe mais. Numa ligacao com o cliente,
+ *     isso e o oposto do que a tela deveria dizer.
+ *
+ * O que entrou junto: o valor em destaque (e o numero que se procura), o
+ * prazo em palavras, a parcela do carne, o meio de pagamento, e as duas acoes
+ * que um atendimento por telefone realmente usa — abrir o boleto e copiar a
+ * linha digitavel.
  */
 function FichaDaFatura({ fatura, aoFechar }) {
   const [calculo, setCalculo] = useState(null)
   const [erro, setErro] = useState('')
+  const [copiado, setCopiado] = useState('')
+
+  const pago = fatura.status === 'pago'
+  const cancelada = fatura.status === 'cancelado'
 
   useEffect(() => {
+    // Fatura paga ou cancelada nao tem o que recalcular: o encargo de hoje so
+    // faz sentido enquanto ha o que pagar.
+    if (pago || cancelada) return undefined
     let vivo = true
     api.get(`/invoices/${fatura.id}/calculate`)
       .then(({ data }) => { if (vivo) setCalculo(data.data) })
       .catch((e) => { if (vivo) setErro(e.response?.data?.message || 'Não deu para calcular agora.') })
     return () => { vivo = false }
-  }, [fatura])
+  }, [fatura, pago, cancelada])
+
+  /* `copyToClipboard` nao devolve nada: ele AVISA por um `setToast` que a
+     tela passa, e cuida sozinho de limpar o aviso depois. Reusar esse contrato
+     (em vez de um `await` que devolveria `undefined` e nunca mostraria o
+     "Copiado!") mantem o tempo do aviso igual ao das outras telas. */
+  function copiar(texto, oQue) {
+    copyToClipboard(texto, (msg) => setCopiado(msg ? oQue : ''))
+  }
+
+  const periodo = periodoDaFatura(fatura)
+  const prazo = prazoEmPalavras(fatura.vencimento, calculo?.dias_atraso ?? 0)
+  const cfg = calculo?.config
 
   return (
     <div className="ios-modal-overlay" onClick={aoFechar}>
       <div className="ios-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 560 }}>
         <div className="ios-modal-header">
           <button className="ios-btn ios-btn-plain" onClick={aoFechar}>Fechar</button>
-          <h2>Fatura</h2>
+          {/* O NUMERO no titulo: e por ele que a fatura e citada no WhatsApp,
+              no gateway e na conversa com o cliente. "Fatura", sozinho, nao
+              identifica qual das cento e dez esta aberta. */}
+          <h2>Fatura #{fatura.id}</h2>
           <span style={{ width: 60 }} />
         </div>
         <div className="ios-modal-body">
-          <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 14, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 2, flexWrap: 'wrap' }}>
             <strong style={{ fontSize: 17 }}>{fatura.client_nome || 'Cliente'}</strong>
             {getStatusBadge(fatura.status)}
           </div>
+          {fatura.client_cpf_cnpj && (
+            <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginBottom: 12 }}>
+              {formatCpfCnpj(fatura.client_cpf_cnpj)}
+            </div>
+          )}
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12 }}>
-            <LinhaDaFicha rotulo="Vencimento" valor={dataBr(fatura.vencimento)} />
-            <LinhaDaFicha rotulo="Valor" valor={dinheiro(fatura.valor)} />
-            <LinhaDaFicha rotulo="Competência" valor={fatura.competencia || fatura.descricao} />
-            <LinhaDaFicha rotulo="Pagamento" valor={fatura.data_pagamento ? dataBr(fatura.data_pagamento) : 'em aberto'} />
-          </div>
-
-          {/* O que o cliente paga HOJE — com multa e juros, se houver atraso. */}
+          {/* O VALOR em destaque. Era um par rotulo/valor igual aos outros
+              quatro, do mesmo tamanho da competencia — e e a primeira coisa
+              que se procura ao abrir uma fatura. */}
           <div style={{
-            marginTop: 16, padding: '12px 14px', borderRadius: 10,
-            background: 'var(--color-surface-secondary)',
+            display: 'flex', alignItems: 'baseline', justifyContent: 'space-between',
+            gap: 12, flexWrap: 'wrap', padding: '12px 14px', borderRadius: 10,
+            background: 'var(--color-surface-secondary)', marginBottom: 14,
           }}>
-            <div style={{ ...ROTULO_DA_FICHA, marginBottom: 6 }}>Quanto pagar hoje</div>
-            {erro && <div style={{ fontSize: 14, color: 'var(--color-red)' }}>{erro}</div>}
-            {!erro && !calculo && <div style={{ fontSize: 14, color: 'var(--color-text-secondary)' }}>Calculando...</div>}
-            {calculo && (
-              <div style={{ fontSize: 14, lineHeight: 1.7 }}>
-                <div>Valor: <strong>{dinheiro(calculo.valor ?? fatura.valor)}</strong></div>
-                {Number(calculo.multa) > 0 && <div>Multa: {dinheiro(calculo.multa)}</div>}
-                {Number(calculo.juros) > 0 && <div>Juros: {dinheiro(calculo.juros)}</div>}
-                {Number(calculo.desconto) > 0 && <div>Desconto por pontualidade: −{dinheiro(calculo.desconto)}</div>}
-                <div style={{ marginTop: 6, fontSize: 16 }}>
-                  Total: <strong>{dinheiro(calculo.valor_total ?? calculo.valor)}</strong>
-                </div>
+            <div>
+              <div style={ROTULO_DA_FICHA}>Valor da fatura</div>
+              <div style={{ fontSize: 28, fontWeight: 700, lineHeight: 1.1, fontVariantNumeric: 'tabular-nums' }}>
+                {dinheiro(fatura.valor)}
               </div>
+            </div>
+            {fatura.parcela && fatura.total_parcelas && (
+              <span className="ios-badge ios-badge-blue">
+                Parcela {fatura.parcela}/{fatura.total_parcelas}
+              </span>
             )}
           </div>
 
-          {fatura.observacao && (
-            <div style={{ marginTop: 14 }}>
-              <div style={ROTULO_DA_FICHA}>Observação</div>
-              <div style={{ fontSize: 14, whiteSpace: 'pre-wrap' }}>{fatura.observacao}</div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12 }}>
+            <LinhaDaFicha
+              rotulo="Vencimento"
+              valor={dataBr(fatura.vencimento)}
+              apoio={!pago && !cancelada ? prazo : null}
+            />
+            {/* Periodo, e nao "competencia": e o que a coluna guarda. Some da
+                ficha quando a fatura nao tem periodo, em vez de mostrar um
+                travessao que parece dado faltando. */}
+            {periodo && <LinhaDaFicha rotulo="Período coberto" valor={periodo} />}
+            <LinhaDaFicha
+              rotulo="Pagamento"
+              valor={fatura.data_pagamento ? dataBr(fatura.data_pagamento) : 'em aberto'}
+              apoio={fatura.meio_pagamento || null}
+            />
+            {fatura.descricao && <LinhaDaFicha rotulo="Descrição" valor={fatura.descricao} />}
+          </div>
+
+          {/* ─── O dinheiro, conforme o estado da fatura ─────────────── */}
+          {pago && (
+            <div style={{
+              marginTop: 16, padding: '12px 14px', borderRadius: 10,
+              background: 'rgba(52,199,89,0.10)', border: '1px solid rgba(52,199,89,0.25)',
+            }}>
+              <div style={{ ...ROTULO_DA_FICHA, color: 'var(--color-green)', marginBottom: 4 }}>
+                Pagamento registrado
+              </div>
+              <div style={{ fontSize: 14, lineHeight: 1.6 }}>
+                {dinheiro(fatura.valor)}
+                {fatura.data_pagamento ? ` em ${dataBr(fatura.data_pagamento)}` : ''}
+                {fatura.meio_pagamento ? ` · ${fatura.meio_pagamento}` : ''}.
+              </div>
+            </div>
+          )}
+
+          {cancelada && (
+            <div style={{
+              marginTop: 16, padding: '12px 14px', borderRadius: 10,
+              background: 'var(--color-surface-secondary)', fontSize: 14,
+              color: 'var(--color-text-secondary)',
+            }}>
+              Fatura cancelada — não há o que cobrar.
+            </div>
+          )}
+
+          {!pago && !cancelada && (
+            <div style={{
+              marginTop: 16, padding: '12px 14px', borderRadius: 10,
+              background: 'var(--color-surface-secondary)',
+            }}>
+              <div style={{ ...ROTULO_DA_FICHA, marginBottom: 6 }}>Quanto pagar hoje</div>
+              {erro && <div style={{ fontSize: 14, color: 'var(--color-red)' }}>{erro}</div>}
+              {!erro && !calculo && <div style={{ fontSize: 14, color: 'var(--color-text-secondary)' }}>Calculando...</div>}
+              {calculo && (
+                <>
+                  <LinhaDeValor rotulo="Valor da fatura" valor={dinheiro(calculo.valor_original ?? fatura.valor)} />
+                  {Number(calculo.multa) > 0 && (
+                    <LinhaDeValor rotulo="Multa" apoio={cfg ? `${cfg.multa_percent}%` : null} valor={dinheiro(calculo.multa)} />
+                  )}
+                  {Number(calculo.juros) > 0 && (
+                    <LinhaDeValor rotulo="Juros" apoio={cfg ? `${cfg.juros_percent}% ao mês` : null} valor={dinheiro(calculo.juros)} />
+                  )}
+                  {Number(calculo.desconto) > 0 && (
+                    <LinhaDeValor rotulo="Desconto por pontualidade" apoio={cfg ? `${cfg.desconto_percent}%` : null}
+                      valor={dinheiro(calculo.desconto)} sinal="menos" />
+                  )}
+                  <LinhaDeValor rotulo="Total" valor={dinheiro(calculo.valor_total ?? fatura.valor)} forte />
+                  {/* A CARENCIA explica o caso que mais gera ligacao: venceu,
+                      e mesmo assim nao ha multa. Sem a frase, o atendente
+                      conclui que o sistema errou. */}
+                  {calculo.dias_atraso > 0 && Number(calculo.multa) === 0 && calculo.dias_de_carencia > 0 && (
+                    <div style={{ fontSize: 12.5, color: 'var(--color-text-secondary)', marginTop: 8 }}>
+                      Vencida há {calculo.dias_atraso} dia(s), ainda dentro da carência de {calculo.dias_de_carencia} —
+                      sem multa nem juros até lá.
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+
+          {/* ─── O que o atendimento faz com a fatura aberta ─────────── */}
+          {(fatura.link_boleto || fatura.pdf || fatura.linha_digitavel || fatura.qr_code) && (
+            <div style={{ marginTop: 16 }}>
+              <div style={{ ...ROTULO_DA_FICHA, marginBottom: 6 }}>Cobrança</div>
+              <div className="acoes-cartao" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                {(fatura.link_boleto || fatura.pdf) && (
+                  <a className="ios-btn ios-btn-secondary ios-btn-sm"
+                    href={fatura.link_boleto || fatura.pdf} target="_blank" rel="noreferrer">
+                    Abrir boleto
+                  </a>
+                )}
+                {fatura.linha_digitavel && (
+                  <button className="ios-btn ios-btn-secondary ios-btn-sm"
+                    onClick={() => copiar(fatura.linha_digitavel, 'linha')}>
+                    {copiado === 'linha' ? 'Copiada!' : 'Copiar linha digitável'}
+                  </button>
+                )}
+                {fatura.qr_code && (
+                  <button className="ios-btn ios-btn-secondary ios-btn-sm"
+                    onClick={() => copiar(fatura.qr_code, 'pix')}>
+                    {copiado === 'pix' ? 'Copiado!' : 'Copiar código PIX'}
+                  </button>
+                )}
+              </div>
             </div>
           )}
         </div>
