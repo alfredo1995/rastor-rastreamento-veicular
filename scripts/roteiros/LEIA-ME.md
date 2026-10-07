@@ -1,8 +1,8 @@
 # Os roteiros — o mesmo dia, pelos dois lados, percorrido de verdade
 
-Quatro programas que, juntos, produzem três artefatos — o mesmo dia de
-trabalho visto do celular do técnico, da mesa do escritório e do funil de quem
-vende, **com o print de cada tela**.
+Cinco programas que, juntos, produzem quatro artefatos — o mesmo dia de
+trabalho visto do celular do técnico, da mesa do escritório, do funil de quem
+vende e das contas de quem recebe e paga, **com o print de cada tela**.
 
 - `percorrer-celular.mjs` abre o Chrome em tamanho de celular (412 × 915),
   entra como técnico e **executa o fluxo**: inicia a visita, manda recado ao
@@ -17,13 +17,19 @@ vende, **com o print de cada tela**.
   lead, move de estágio, converte em cliente e passa por Comissões e
   Indicações — terminando na tela que o servidor **recusa** para ele. Treze
   prints em `Downloads/vendas-NN-*.png`.
+- `percorrer-financeiro.mjs` fecha o circulo com a conta do financeiro: da
+  baixa numa fatura, mostra a regua PARADA, lanca uma despesa, olha os
+  fechamentos e o caixa do mes — e termina na tela que o servidor recusa. Doze
+  prints em `Downloads/financeiro-NN-*.png`. **Ele nao liga a regua, nao emite
+  cobranca no gateway e nao paga fechamento**: os tres mexem com dinheiro de
+  verdade e estao desligados por decisao do dono.
 - `montar-artefato.py <roteiro.json> <saida.html>` lê esses PNGs, embute cada
   um na página (base64) e escreve o passo a passo. **O desenho mora no
   programa, e o texto no JSON**: os dois lados do mesmo dia precisam parecer o
   mesmo documento, senão o leitor acha que são dois sistemas.
 
-`roteiro-celular.json`, `roteiro-escritorio.json` e `roteiro-vendas.json` são
-esses textos — o título,
+`roteiro-celular.json`, `roteiro-escritorio.json`, `roteiro-vendas.json` e
+`roteiro-financeiro.json` são esses textos — o título,
 a abertura, os atos, o texto de cada passo e os dois blocos do fim (o que ficou
 gravado, e o que o roteiro NÃO exercitou).
 
