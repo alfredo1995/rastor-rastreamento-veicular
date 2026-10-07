@@ -32,6 +32,9 @@ const CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'
 const PORTA = 9333
 const LARGURA = 1920
 const ALTURA = 1010 // + 70 da faixa = 1080 exatos no video
+// `TEMA=dark node gravar.mjs` grava a versao escura. O default e claro de
+// proposito: ver o comentario em `Emulation.setEmulatedMedia`, abaixo.
+const TEMA = process.env.TEMA === 'dark' ? 'dark' : 'light'
 
 // Quanto tempo cada tipo de quadro fica na tela. O pedido foi "de forma lenta,
 // pra dar tempo de ver e entender" — entao a tela inteira ganha 8s, e nao 2.
@@ -233,6 +236,16 @@ async function main() {
   await cdp('Emulation.setDeviceMetricsOverride', {
     width: LARGURA, height: ALTURA, deviceScaleFactor: 1, mobile: false,
   })
+  // O painel nao tem seletor de tema: ele segue o SISTEMA OPERACIONAL, por
+  // `prefers-color-scheme` no cupertino.css. O Chrome headless herda isso da
+  // maquina de quem gravou — e a maquina que gravou em 07/10 estava no escuro,
+  // entao o video inteiro saiu escuro sem ninguem ter escolhido. Quem ASSISTE
+  // nao usa a maquina de quem gravou: o tema do video e uma decisao do video,
+  // nao do SO da hora. Fixado em claro, que e o que a maioria enxerga.
+  // Ver `memory/tema-claro-e-o-padrao-de-quem-usa` no memory do assistente.
+  await cdp('Emulation.setEmulatedMedia', {
+    features: [{ name: 'prefers-color-scheme', value: TEMA }],
+  })
 
   // 1. Capa
   await ir(cartela('capa.html', {
@@ -278,6 +291,13 @@ async function main() {
     localStorage.setItem('rastor_token', ${JSON.stringify(token)})
     localStorage.setItem('rastor_user', ${JSON.stringify(usuario)})
     localStorage.setItem('rastor.sidebar.expanded', 'true')
+    // O convite "Instalar o app RASTOR" (PromptInstalar.jsx) nasce no
+    // beforeinstallprompt e fica ancorado no RODAPE: num perfil novo do Chrome
+    // ele aparece em TODO quadro e tapa a ultima faixa da tela — na gravacao de
+    // 07/10 cobriu o grafico de faturamento do Dashboard. Esta e a MESMA chave
+    // que o botao "Agora nao" grava, entao o quadro mostra o painel como quem
+    // ja dispensou o convite ve, e nada e escondido por CSS.
+    localStorage.setItem('rastor_instalar_dispensado_em', String(Date.now()))
     return true
   })()`)
   console.log(`sessao montada: ${login.data.user.nome} (empresa ${login.data.tenant_id})`)

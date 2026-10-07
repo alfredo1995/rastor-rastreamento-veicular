@@ -78,8 +78,16 @@ writeFileSync(join(AQUI, 'lista.txt'), lista.join('\n'), 'utf8')
 const total = quadros.reduce((s, q) => s + q.segundos, 0)
 console.log(`codificando ${Math.floor(total / 60)}min ${Math.round(total % 60)}s...`)
 
+// `-t total` corta no comprimento do ROTEIRO. Sem ele o arquivo sai mais longo
+// do que a soma dos quadros: o concat exige repetir o ultimo arquivo (linha
+// acima) e essa repeticao entra SEM `duration`, ganhando a duracao cheia de
+// novo. Como o fade-out termina exatamente em `total`, o que sobra nao e a
+// cartela de fecho parada — e TELA PRETA. O MP4 de 07/10 saiu com 711,5s para
+// um roteiro de 705,5s: seis segundos de nada no fim, que num video de
+// apresentacao parecem arquivo corrompido ou corte perdido.
 ff(['-y', '-loglevel', 'error', '-stats', '-f', 'concat', '-safe', '0', '-i', 'lista.txt',
   '-vf', `fps=30,format=yuv420p,fade=t=in:st=0:d=1.2,fade=t=out:st=${(total - 1.8).toFixed(2)}:d=1.8`,
+  '-t', total.toFixed(2),
   '-c:v', 'libx264', '-crf', '20', '-preset', 'medium', '-movflags', '+faststart',
   SAIDA])
 

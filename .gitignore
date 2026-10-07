@@ -67,3 +67,18 @@ backend-node/.teste.log
 # commit com senha entra no historico do repositorio para sempre, e sai no
 # `git archive` que publica na VPS. Ver memory/senhas.md.
 memory/senhas.md
+
+# Material de trabalho do video de apresentacao (scripts/video-do-sistema).
+# Sao 139 MB gerados a cada gravacao: 107 PNGs de 1920x1010, os mesmos quadros
+# com a faixa composta, o perfil descartavel do Chrome e os .txt que entram no
+# `textfile=` do ffmpeg. Nada disso e fonte — tudo se refaz rodando os tres
+# scripts, e o MP4 entregue sai para a pasta Downloads, fora do repositorio.
+# Ficavam sem ignore: `git add -A` de qualquer sessao levava os 139 MB junto.
+scripts/video-do-sistema/quadros/
+scripts/video-do-sistema/prontos/
+scripts/video-do-sistema/txt/
+scripts/video-do-sistema/fontes/
+scripts/video-do-sistema/perfil-chrome*/
+scripts/video-do-sistema/quadros.json
+scripts/video-do-sistema/lista.txt
+scripts/video-do-sistema/.gravacao.log

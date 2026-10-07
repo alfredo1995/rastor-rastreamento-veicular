@@ -59,6 +59,12 @@ node montar.mjs "C:\\...\\video.mp4" # compoe as faixas e codifica o MP4
 provar que a sessao monta e que a tela chega preenchida antes de gastar vinte
 minutos na gravacao inteira.
 
+`TEMA=dark node gravar.mjs` grava a versao escura. O default e CLARO, e isso e
+decisao do video, nao herança: o painel nao tem seletor de tema — ele segue o
+`prefers-color-scheme` do sistema operacional. Sem fixar, o video sai no tema
+que a maquina de quem gravou estava usando naquela hora, e quem assiste nao
+usa aquela maquina. A gravacao de 07/10 saiu inteira no escuro por isso.
+
 ## Os arquivos
 
 | arquivo | o que faz |
