@@ -164,16 +164,25 @@ export default function PlatformPlans() {
           /* Era tabela de SETE colunas com `nowrap`: Status e Ações ficavam
              fora do alcance, sem barra e sem seta — a mesma correção de
              Clientes e Empresas. E "Empresas" (quantas usam o plano) é o que
-             diz se dá para mexer no preço: era a quinta coluna. */
-          <div>
+             diz se dá para mexer no preço: era a quinta coluna.
+             Os cartões LADO A LADO desde 07/10/2026 (mesmo pedido de Empresas):
+             um plano é um nome e cinco pílulas curtas, e em faixa de largura
+             cheia a tabela de preços virava uma pilha de linhas quase vazias —
+             de novo com cara de planilha. A pergunta desta tela é "qual plano
+             vale mais", que só se responde comparando um ao lado do outro. */
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(340px, 100%), 1fr))', gap: 12 }}>
             {items.map(item => (
+              /* `height: 100%` + coluna: os cartões da mesma faixa terminam na
+                 mesma linha e as ações descem para o pé (`marginTop: auto`). */
               <div key={item.id} className="ios-card" style={{
-                padding: 14, paddingLeft: 16, marginBottom: 10,
+                padding: 14, paddingLeft: 16,
+                display: 'flex', flexDirection: 'column', height: '100%',
+                boxSizing: 'border-box', overflow: 'hidden',
                 borderLeft: `4px solid ${item.status === 'ativo' ? color : 'var(--color-text-tertiary)'}`,
               }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
                   <span
-                    style={{ fontWeight: 700, fontSize: 15, cursor: 'pointer' }}
+                    style={{ fontWeight: 700, fontSize: 15, cursor: 'pointer', minWidth: 0, overflowWrap: 'anywhere' }}
                     title="Clique para copiar"
                     onClick={() => copy(item.nome)}
                   >{item.nome}</span>
@@ -192,7 +201,14 @@ export default function PlatformPlans() {
                   </ChipPP>
                 </div>
 
-                <div className="acoes-cartao" style={{ display: 'flex', gap: 5 }}>
+                {/* `flexBasis: auto` desfaz o `flex-basis: 100%` da classe: na
+                    coluna ele valeria como ALTURA e esticaria os botões até o
+                    pé. `marginTop: auto` é o que cola as ações embaixo. */}
+                <div className="acoes-cartao" style={{
+                  display: 'flex', gap: 5, flexShrink: 0,
+                  marginTop: 'auto', flexBasis: 'auto',
+                  alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', paddingTop: 2,
+                }}>
                   <button onClick={() => openEdit(item)} title="Editar" style={actionBtnStyle('var(--color-orange)')}>✏️</button>
                   <button onClick={() => openAction('delete', item)} title="Excluir" style={actionBtnStyle('var(--color-red)')}>🗑️</button>
                 </div>

@@ -8,7 +8,6 @@ import { caixaDoPainel, copyToClipboard, MOTIVO_OPTIONS, actionBtnStyle } from '
 import { getStatusBadge, Toast } from '../utils/ui'
 import { buscarEnderecoPorCep, digitosDoCep, mascaraDeCep } from '../utils/cep'
 import { mensagemDeRecusa as montarMensagemDeRecusa } from '../utils/erroDeValidacao'
-import TableScroller from '../components/TableScroller'
 import CadastroEmpresa from '../components/CadastroEmpresa'
 import AssinaturasDaEmpresa from '../components/AssinaturasDaEmpresa'
 import PageHeader from '../components/PageHeader'
@@ -553,27 +552,51 @@ export default function Tenants() {
           </div>
         </div>
       ) : (
-        /* Uma empresa por CARTÃO. Era tabela de OITO colunas com `nowrap`:
-           sem o TableScroller ela simplesmente passava da largura e as últimas
-           — Status e Ações — ficavam fora do alcance, sem barra e sem seta.
-           Em cartão o problema não existe, e a janela virtual continua: o
-           `data-linha` e as alturas de cima/baixo são do mesmo mecanismo. */
+        /* Uma empresa por CARTÃO, e os cartões LADO A LADO. Era tabela de OITO
+           colunas com `nowrap`: sem o TableScroller ela simplesmente passava da
+           largura e as últimas — Status e Ações — ficavam fora do alcance, sem
+           barra e sem seta. Em cartão o problema não existe, e a janela virtual
+           continua: o `data-linha` e as alturas de cima/baixo são do mesmo
+           mecanismo.
+           A GRADE entrou em 07/10/2026, a pedido do dono: em faixa de largura
+           cheia cada empresa ocupava uma linha de 1.200px para caber um nome e
+           quatro pílulas curtas, com dois terços de branco à direita e os
+           botões soltos no meio — continuava com cara de planilha. É o mesmo
+           `grade` que as ~21 telas da CrudPage já usavam. */
         <div ref={refCorpo}>
           {janela.alturaAcima > 0 && <div aria-hidden="true" style={{ height: janela.alturaAcima }} />}
+          {/* Os espaçadores da janela virtual ficam FORA da grade: dentro, cada
+              um viraria uma célula e abriria um buraco no meio dos cartões
+              (mesmo cuidado de Clientes e da CrudPage). Quem carrega os
+              `[data-linha]` é a grade, e o hook conta sozinho quantos dividem a
+              faixa (`itensPorLinha`). */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(360px, 100%), 1fr))', gap: 12 }}>
           {crud.items.slice(janela.inicio, janela.fim).map((item, i) => {
             const used = parseInt(item.vehicles_count) || 0
             const max = parseInt(item.max_veiculos) || 0
             const overLimit = max > 0 && used >= max
             const plataforma = item.plataforma || item.api_plataforma
             return (
-              <div key={janela.chaveDoSlot(janela.inicio + i)} data-linha style={{ paddingBottom: 10 }}>
+              <div key={janela.chaveDoSlot(janela.inicio + i)} data-linha style={{ height: '100%' }}>
+                {/* `height: 100%` + coluna: os cartões da mesma faixa terminam
+                    na mesma linha, e as ações descem para o pé com
+                    `marginTop: auto`. Sem isso, uma empresa sem plano fica mais
+                    curta e a faixa sai escalonada.
+                    `overflow: hidden` é a última barreira do cartão estreito:
+                    CNPJ ou nome de plano sem espaço não vazam para o vizinho. */}
                 <div className="ios-card" style={{
                   padding: 14, paddingLeft: 16,
+                  display: 'flex', flexDirection: 'column', height: '100%',
+                  boxSizing: 'border-box', overflow: 'hidden',
                   borderLeft: `4px solid ${item.status === 'ativo' ? 'var(--color-green)' : 'var(--color-text-tertiary)'}`,
                 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+                    {/* `overflowWrap: anywhere` porque no cartão estreito o nome
+                        da empresa é o texto mais longo e vem sem espaços úteis
+                        ("67.882.199 WEVERTON BRANDAO FARIA"): sem ele o nome
+                        estoura a largura do cartão. */}
                     <span
-                      style={{ fontWeight: 700, fontSize: 15, cursor: 'pointer' }}
+                      style={{ fontWeight: 700, fontSize: 15, cursor: 'pointer', minWidth: 0, overflowWrap: 'anywhere' }}
                       title="Clique para copiar"
                       onClick={() => copy(item.empresa_nome)}
                     >{item.empresa_nome}</span>
@@ -605,7 +628,7 @@ export default function Tenants() {
                     </span>
                   </div>
 
-                  <div style={{ fontSize: 13, marginBottom: 10 }}>
+                  <div style={{ fontSize: 13, marginBottom: 10, minWidth: 0, overflowWrap: 'anywhere' }}>
                     <span style={{ color: 'var(--color-text-tertiary)' }}>Plano: </span>
                     {getPlanLabel(item)}
                     {item.plano_sob_consulta ? (
@@ -615,7 +638,16 @@ export default function Tenants() {
                     ) : null}
                   </div>
 
-                  <div className="acoes-cartao" style={{ display: 'flex', gap: 5 }}>
+                  {/* `flexBasis: auto` desfaz aqui o `flex-basis: 100%` da
+                      classe: o eixo principal do cartão é a COLUNA, então
+                      `flex-basis` passaria a valer como ALTURA e a linha de
+                      botões esticaria até o pé, crescendo os botões junto.
+                      `marginTop: auto` é o que cola as ações no pé do cartão. */}
+                  <div className="acoes-cartao" style={{
+                    display: 'flex', gap: 5, flexShrink: 0,
+                    marginTop: 'auto', flexBasis: 'auto',
+                    alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', paddingTop: 2,
+                  }}>
                     <button onClick={() => setCadastroDe(item)} title="Cadastro completo da empresa" style={actionBtnStyle('var(--color-blue)')}>🏢</button>
                     <button onClick={() => openEdit(item)} title="Editar" style={actionBtnStyle('var(--color-orange)')}>✏️</button>
                     <button onClick={() => openAction('delete', item)} title="Excluir" style={actionBtnStyle('var(--color-red)')}>🗑️</button>
@@ -624,6 +656,7 @@ export default function Tenants() {
               </div>
             )
           })}
+          </div>
           {janela.alturaAbaixo > 0 && <div aria-hidden="true" style={{ height: janela.alturaAbaixo }} />}
         </div>
       )}
