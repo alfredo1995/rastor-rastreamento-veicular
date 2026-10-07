@@ -978,21 +978,38 @@ export default function Clients() {
                     </div>
 
                     <div className="acoes-cartao" style={{ display: 'flex', gap: 6, flexWrap: 'nowrap', alignItems: 'center', marginTop: 'auto' }}>
-                      <AcaoBtn cor="var(--color-blue)" icone="👁️" title="Ver a ficha do cliente"
-                        onClick={() => openView(item)} />
+                      {/* 📋 e nao 👁️ (pedido do dono em 07/10/2026): o olho
+                          desenha so a palpebra deitada — 18x13 de tinta a 16px,
+                          dois tercos da altura do 🗑️ e do ✏️ ao lado —, e o
+                          botao abre a FICHA do cliente, que e o que a prancheta
+                          diz. A 17px ela da 16x20, massa quase igual a do 🗑️
+                          (18x19), e com o centro da tinta no mesmo lugar dos
+                          vizinhos (0,5px abaixo do centro da caixa) — por isso
+                          nao leva `ajusteDoIcone`. */}
+                      <AcaoBtn cor="var(--color-blue)" icone="📋" tamanhoDoIcone={17}
+                        title="Ver a ficha do cliente" onClick={() => openView(item)} />
                       <AcaoBtn cor="var(--color-orange)" icone="✏️" title="Editar o cadastro"
                         onClick={() => openEdit(item)} />
+                      {/* 🚘 (carro de FRENTE) no lugar do 🚗 (de lado), e antes
+                          da lixeira, nao depois — os dois pedidos do dono em
+                          07/10/2026. A ordem importa: excluir e a acao
+                          irreversivel, e deixa-la na PONTA, longe das tres de
+                          leitura/edicao, e o que reduz o clique errado.
+
+                          18px, e nao os 16 dos vizinhos, pela mesma medida de
+                          tinta de antes: o 🚘 a 16px da 18x15 contra 18x19 do
+                          🗑️. A 18px ele da 21x16 — massa 336 contra 342, e o
+                          que o olho compara. Bem menos corretivo que o 🚗, que
+                          precisava de 21px por ser achatado (18x12).
+
+                          `ajusteDoIcone={-2}`: `align-items: center` centraliza
+                          a CAIXA, nao a tinta. Medido, a tinta do 🚘 a 18px fica
+                          2,5px abaixo do centro da caixa, contra 0,5px dos
+                          outros tres — os 2px de diferenca sao esses. */}
+                      <AcaoBtn cor="var(--color-green)" icone="🚘" tamanhoDoIcone={18} ajusteDoIcone={-2}
+                        title="Ver os veículos do cliente" onClick={() => openVehicles(item)} />
                       <AcaoBtn cor="var(--color-red)" icone="🗑️" title="Excluir o cliente"
                         onClick={() => openAction('delete', item)} />
-                      {/* 21px, e nao os 16 dos outros tres. Medida a TINTA de
-                          cada glifo num canvas, a 16px: 🗑️ e ✏️ dao 18x19, e o
-                          🚗 so 18x12 — ele e naturalmente chato, e por isso
-                          parece menor com o mesmo corpo. Igualar a ALTURA
-                          exigiria 26px e o deixaria 45% mais largo que os
-                          vizinhos; 21px iguala a MASSA (25x15 contra 18x19),
-                          que e o que o olho compara. */}
-                      <AcaoBtn cor="var(--color-green)" icone="🚗" tamanhoDoIcone={21} ajusteDoIcone={-5}
-                        title="Ver os veículos do cliente" onClick={() => openVehicles(item)} />
                     </div>
                   </div>
                 </div>

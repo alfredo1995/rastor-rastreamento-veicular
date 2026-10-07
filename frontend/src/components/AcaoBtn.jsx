@@ -62,7 +62,7 @@ export default function AcaoBtn({ cor, icone, children, onClick, title, tamanhoD
         // entao a pilula continua com 32px e os quatro botoes seguem iguais.
         transform: ajusteDoIcone ? `translateY(${ajusteDoIcone}px)` : undefined,
       }}>{icone}</span>
-      {/* Sem rotulo, so o icone — e o caso de Clientes (👁️ ✏️ 🗑️ 🚗 sao
+      {/* Sem rotulo, so o icone — e o caso de Clientes (📋 ✏️ 🚘 🗑️ sao
           convencao, nao precisam de palavra). O que o botao faz continua dito
           no `title`/`aria-label`. Em Indicacoes o rotulo FICA: 🔗 🎯 💳 🚫 nao
           se adivinham. */}
