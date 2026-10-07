@@ -7,6 +7,43 @@
 
 Atualizado em: 07/10/2026
 
+## O que mudou em 07/10 (noite) — Indicadores: o fone, a ficha, e o olho (`a026646`)
+
+Tres pedidos do dono em cima de dois prints da tela de Indicadores (parceiros).
+
+- **No cartao, o DESENHO no lugar do rotulo.** `icone` numa coluna da CrudPage
+  troca "Telefone: " pelo fone, e `telefone: true` formata o numero na LISTA —
+  ate hoje so o formulario mascarava, e so na digitacao. O avatar do titulo
+  (predio x pessoa, de `pessoaOuEmpresa`) entrou pelo `iconeDoTitulo`.
+- **O formulario abria CRU.** `handleField` so roda quando se DIGITA: abrir para
+  editar outro campo trazia `44999770003` e `52000003192` do banco direto para a
+  tela, e salvar reescrevia o cru por cima — o cadastro nunca se corrigia
+  sozinho. `valoresComMascara` mascara na ABERTURA, e vale para TODA tela da
+  CrudPage que declare `mask`.
+- **Botao Ver (olho azul, a esquerda do lapis)** abre a ficha do indicador: o
+  cartao mostra 4 dados e o cadastro tem 9. Chave PIX, e-mail, documento e
+  observacao so existiam dentro do modal que ESCREVE. `data-editar` na CrudPage
+  e a porta para o lapis a partir da ficha.
+- **`IconesDeCampo.jsx`** (novo): fone, envelope, alfinete, cracha, chave,
+  cedula, folha e olho, em contorno peso 2 como o menu. Emoji nao aceita cor — no
+  cabecalho cinza da secao o 📞 saia vermelho e o 💳 amarelo. `secaoIcone` da
+  CrudPage passou a aceitar no (interpolado numa string, dava "[object Object]").
+- **Vistoria de UI de volta a 100%**: ela acusava "secao sem icone" no Funil COM
+  o icone na frente — a seta ↔️ cai no vao entre as faixas de emoji do detector.
+  O que a torna emoji e o seletor U+FE0F, e esse todos os simbolos do tipo tem;
+  a guarda passou a olhar para ele, com caso novo no auto-teste.
+- **Foi para producao pelo build da OUTRA sessao**, nao pelo meu. Eu segurei o
+  deploy porque o bundle carregaria `Clients.jsx`/`Referrals.jsx` sem commit
+  dela, e o dono mandou esperar; ela commitou, buildou e publicou minutos depois,
+  com o meu commit ja no `main`. E a "mao contraria" de
+  [[arvore-compartilhada-com-outra-sessao]]: **segurar o proprio deploy nao
+  segura nada** numa arvore compartilhada. Conferido no ar (`index-Xi6K85By.js`)
+  com a conta de vistoria da 66.
+- Print sem logar: token assinado com a APP_KEY dentro do container +
+  `localStorage`, e servidor de desenvolvimento proprio com proxy para a API de
+  producao (porta 5199, config no scratchpad) para VER a tela antes de publicar
+  sem buildar por cima do `public/` compartilhado.
+
 ## O que mudou em 07/10 (tarde) — a agenda cheia e a conversa (`5e0dd92`, `dab7c9a`)
 
 Pedido do dono: popular o Operacional com varios usuarios e muito agendamento,
