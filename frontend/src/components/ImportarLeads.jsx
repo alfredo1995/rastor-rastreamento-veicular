@@ -250,8 +250,10 @@ export default function ImportarLeads({ aoFechar, aoImportar }) {
                         fontSize: 12.5, color: 'var(--color-text-secondary)',
                         lineHeight: 1.6, marginBottom: 8,
                       }}>
-                        O cabeçalho não precisa ser igual: <code>Fone</code> vira Telefone,
-                        <code> Etapa</code> vira Estágio, <code>Qtd</code> vira quantidade de
+                        {/* O espaco vai FORA do <code>: dentro dele a fonte monoespacada
+                            desenha o espaco largo, e a frase sai com buraco no meio. */}
+                        O cabeçalho não precisa ser igual: <code>Fone</code> vira Telefone,{' '}
+                        <code>Etapa</code> vira Estágio, <code>Qtd</code> vira quantidade de
                         veículos. Só o <strong>Nome</strong> é obrigatório.
                       </div>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
