@@ -63,17 +63,46 @@ export function enderecoParaBusca(
 }
 
 /**
- * A coordenada de um endereco, ou `null` quando nao da para saber.
+ * POR QUE nao houve coordenada — e nao so "nao houve".
  *
- * `null` cobre tres casos diferentes de proposito — endereco incompleto,
- * endereco desconhecido e servico fora do ar —, porque para quem chama os tres
- * terminam igual: grava-se a tentativa e o ponto fica sem mapa.
+ * ─── O defeito que isto conserta, medido em producao em 07/10/2026 ────
+ *
+ * A primeira carga das 290 ordens da empresa 66 resolveu 37 enderecos e
+ * depois tomou **HTTP 429** do Nominatim, seguidamente. O codigo tratava 429
+ * igual a "endereco desconhecido": gravava `geocodificado_em` com coordenada
+ * nula. E `geocodificado_em` e exatamente a marca que diz "ja tentamos, nao
+ * tente de novo".
+ *
+ * Resultado: 42 enderecos BONS — "AV. BRASIL, 3455", "AV. COLOMBO, 9727" —
+ * ficaram marcados como irresoluveis para sempre, por causa de um minuto de
+ * recusa do servico. Nenhum erro, nenhum alarme: so um mapa que nunca mais
+ * apareceria naquelas ordens.
+ *
+ * E o mesmo formato de defeito de [[vigia-que-mede-o-proprio-carimbo]]: duas
+ * coisas diferentes com a mesma cara. "Nao existe" e definitivo; "o servico
+ * recusou" e temporario, e tem de ser tentado de novo.
  */
-export async function geocodificar(
+export type MotivoDaGeocodificacao =
+  /** Achou. */
+  | 'achou'
+  /** O servico respondeu, e nao conhece este endereco. Nao adianta insistir. */
+  | 'nao_encontrado'
+  /** 429, 5xx, timeout: o servico nao respondeu. Tentar de novo depois. */
+  | 'servico_indisponivel'
+  /** Falta cidade — a consulta nem chegou a ser feita. */
+  | 'endereco_incompleto'
+
+export interface ResultadoDaGeocodificacao {
+  coordenada: Coordenada | null
+  motivo: MotivoDaGeocodificacao
+}
+
+/** A coordenada de um endereco, com o motivo quando nao ha coordenada. */
+export async function geocodificarComMotivo(
   endereco?: string | null, cidade?: string | null, estado?: string | null
-): Promise<Coordenada | null> {
+): Promise<ResultadoDaGeocodificacao> {
   const busca = enderecoParaBusca(endereco, cidade, estado)
-  if (!busca) return null
+  if (!busca) return { coordenada: null, motivo: 'endereco_incompleto' }
 
   return naFila(async () => {
     try {
@@ -85,19 +114,35 @@ export async function geocodificar(
       ], 8)
       if (!r.success) {
         logger.warn({ http: r.http_code, busca }, 'geocodificacao nao respondeu')
-        return null
+        return { coordenada: null, motivo: 'servico_indisponivel' as const }
       }
       const lista = r.data as Array<{ lat?: string; lon?: string }> | undefined
       const primeiro = Array.isArray(lista) ? lista[0] : undefined
       const latitude = Number(primeiro?.lat)
       const longitude = Number(primeiro?.lon)
-      if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null
-      return { latitude, longitude }
+      if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+        return { coordenada: null, motivo: 'nao_encontrado' as const }
+      }
+      return { coordenada: { latitude, longitude }, motivo: 'achou' as const }
     } catch (e) {
       logger.warn({ err: e, busca }, 'geocodificacao falhou')
-      return null
+      return { coordenada: null, motivo: 'servico_indisponivel' as const }
     }
   })
+}
+
+/**
+ * A coordenada de um endereco, ou `null`.
+ *
+ * Quem so quer a coordenada usa esta; quem precisa decidir se vale tentar de
+ * novo usa `geocodificarComMotivo`. O cadastro de PONTO DE INSTALACAO usa
+ * esta: ele e gravado a mao, uma vez, e a pessoa que salva ve o resultado na
+ * tela — se nao vier mapa, ela salva de novo.
+ */
+export async function geocodificar(
+  endereco?: string | null, cidade?: string | null, estado?: string | null
+): Promise<Coordenada | null> {
+  return (await geocodificarComMotivo(endereco, cidade, estado)).coordenada
 }
 
 /**
@@ -163,14 +208,18 @@ export function semTipoDeLogradouro(endereco: string): string {
  */
 export async function geocodificarEnderecoLivre(
   endereco?: string | null, cidade?: string | null, estado?: string | null
-): Promise<Coordenada | null> {
+): Promise<ResultadoDaGeocodificacao> {
   const base = semComplemento(String(endereco ?? '').trim())
-  if (!base) return null
+  if (!base) return { coordenada: null, motivo: 'endereco_incompleto' }
 
-  const primeira = await geocodificar(base, cidade, estado)
-  if (primeira) return primeira
+  const primeira = await geocodificarComMotivo(base, cidade, estado)
+  // Servico fora do ar nao vira segunda tentativa: insistir com outra forma do
+  // mesmo endereco, no mesmo segundo, so aprofunda a recusa — e o 429 do
+  // Nominatim ja estava la por volume. Quem chamou decide se tenta de novo
+  // mais tarde, e `motivo` e o que permite essa decisao.
+  if (primeira.coordenada || primeira.motivo === 'servico_indisponivel') return primeira
 
   const semTipo = semTipoDeLogradouro(base)
-  if (!semTipo || semTipo === base) return null
-  return geocodificar(semTipo, cidade, estado)
+  if (!semTipo || semTipo === base) return primeira
+  return geocodificarComMotivo(semTipo, cidade, estado)
 }

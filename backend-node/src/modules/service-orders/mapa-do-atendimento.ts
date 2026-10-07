@@ -139,5 +139,12 @@ export async function coordenadasDoAtendimento(
 
   const clientId = valorDe('client_id', data, atual) as bigint | number | null
   const { cidade, estado } = await cidadeDoCliente(clientId, tenantId)
-  return comCoordenada(await geocodificarEnderecoLivre(endereco, cidade, estado))
+  const r = await geocodificarEnderecoLivre(endereco, cidade, estado)
+  // Servico fora do ar NAO e "endereco desconhecido", e a diferenca custou
+  // caro em 07/10/2026: a primeira carga tomou 429 do Nominatim e marcou 42
+  // enderecos bons como irresoluveis para sempre — `geocodificado_em` e
+  // exatamente a marca de "ja tentamos, nao tente de novo". Devolvendo `{}`,
+  // a ordem fica sem a marca e a proxima gravacao tenta outra vez.
+  if (r.motivo === 'servico_indisponivel') return {}
+  return comCoordenada(r.coordenada)
 }
