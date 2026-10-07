@@ -40,8 +40,18 @@ function soDoVendedor(req: Parameters<typeof escopoDoVendedor>[0], coluna: 'vend
   return coluna === 'cl.vendedor_id' ? sql`AND cl.vendedor_id = ${e.dono}` : sql`AND vendedor_id = ${e.dono}`
 }
 
-const ESTAGIO = z.enum(['novo', 'qualificado', 'proposta', 'negociacao', 'ganho', 'perdido'])
-const ORIGEM = z.enum(['site', 'whatsapp', 'indicacao', 'instagram', 'google_ads', 'facebook_ads', 'telefone', 'outdoor', 'outros'])
+/**
+ * Os codigos do funil, exportados porque a IMPORTACAO DE PLANILHA precisa dos
+ * mesmos (`modules/bulk-import`).
+ *
+ * Exportar em vez de repetir a lista la: `estagio` fora desta lista nao da
+ * erro em lugar nenhum — a coluna e um `varchar` —, mas o lead desaparece do
+ * quadro do funil, que soma por estagio conhecido (`stageCounts`, acima). Duas
+ * copias da lista concordariam justamente quando as duas esquecessem um
+ * estagio novo.
+ */
+export const ESTAGIO = z.enum(['novo', 'qualificado', 'proposta', 'negociacao', 'ganho', 'perdido'])
+export const ORIGEM = z.enum(['site', 'whatsapp', 'indicacao', 'instagram', 'google_ads', 'facebook_ads', 'telefone', 'outdoor', 'outros'])
 const MOTIVO_PERDA = z.enum(['preco', 'sem_interesse', 'concorrente', 'sem_contato', 'plano_nao_serve', 'outros'])
 
 const ESTAGIOS_VALIDOS = ['novo', 'qualificado', 'proposta', 'negociacao', 'ganho', 'perdido'] as const

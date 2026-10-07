@@ -49,6 +49,37 @@ const ENTITY_TYPES = [
     { key: 'valor', label: 'Valor' },
     { key: 'status', label: 'Status' },
   ]},
+  // A planilha de contatos que a empresa nova ja tem antes de existir sistema
+  // (export do WhatsApp Business, do CRM antigo, a planilha do vendedor). Até
+  // 07/10/2026 o funil só aceitava lead digitado um por um.
+  //
+  // `estagio` e `origem` são códigos que o código compara, não texto livre: o
+  // servidor aceita "Em negociação" e "Facebook" e converte, mas recusa a
+  // linha com um valor que não existe — estágio inventado não dá erro em
+  // lugar nenhum e faz o lead desaparecer do quadro do funil.
+  { value: 'leads', label: 'Leads (Funil)', fields: [
+    { key: 'nome', label: 'Nome', required: true },
+    { key: 'telefone', label: 'Telefone' },
+    { key: 'whatsapp', label: 'WhatsApp' },
+    { key: 'email', label: 'E-mail' },
+    { key: 'cidade', label: 'Cidade' },
+    { key: 'estagio', label: 'Estágio' },
+    { key: 'origem', label: 'Origem' },
+    { key: 'cpf_cnpj', label: 'CPF/CNPJ' },
+    { key: 'email_secundario', label: 'E-mail secundário' },
+    { key: 'endereco', label: 'Endereço' },
+    { key: 'estado', label: 'UF' },
+    { key: 'cep', label: 'CEP' },
+    { key: 'veiculo_marca', label: 'Marca do Veículo' },
+    { key: 'veiculo_modelo', label: 'Modelo do Veículo' },
+    { key: 'veiculo_ano', label: 'Ano do Veículo' },
+    { key: 'veiculo_placa', label: 'Placa' },
+    { key: 'veiculo_quantidade', label: 'Qtd. Veículos' },
+    { key: 'plano', label: 'Plano' },
+    { key: 'valor_estimado', label: 'Valor Estimado' },
+    { key: 'observacao', label: 'Observação' },
+    { key: 'vendedor_email', label: 'E-mail do Vendedor' },
+  ]},
 ]
 
 /**
@@ -61,6 +92,16 @@ const ENTITY_TYPES = [
  * apontaria para um APN que a lista nao reconhece.
  */
 const CAMPOS_EM_MINUSCULAS = new Set(['email', 'apn', 'usuario', 'senha', 'site', 'protocolo'])
+
+/**
+ * Campos que ficam EXATAMENTE como a planilha trouxe.
+ *
+ * `estagio` e `origem` são códigos de opção, a mesma exceção que o servidor já
+ * declara em `CAIXA_DO_LEAD`. Mostrar "NEGOCIAÇÃO" na revisão faria a tela
+ * discordar do que vai ser gravado — quem confere cem linhas compara com a
+ * planilha aberta ao lado.
+ */
+const CAMPOS_INTOCADOS = new Set(['estagio', 'origem'])
 
 function ficaEmMinusculas(chave) {
   return CAMPOS_EM_MINUSCULAS.has(String(chave)) || String(chave).includes('email')
@@ -150,12 +191,20 @@ export default function BulkImport() {
       setParsed(data)
       // Auto-map
       const autoMap = {}
+      const semSeparador = (t) => t.toLowerCase().replace(/[^a-z0-9]/g, '')
       data.headers.forEach(h => {
-        const normalized = h.toLowerCase().replace(/[^a-z0-9]/g, '')
-        const match = fieldKeys.find(f => {
-          const nf = f.toLowerCase().replace(/[^a-z0-9]/g, '')
-          return normalized === nf || normalized.includes(nf) || nf.includes(normalized)
-        })
+        const normalized = semSeparador(h)
+        // Exato primeiro, e entre os parciais o campo de nome MAIS LONGO.
+        //
+        // Sem isso, a coluna "E-mail secundário" cai em `email` — o primeiro
+        // da lista cujo nome está contido nela — e os dois e-mails do contato
+        // entram como um só, sem erro nenhum. A ordem dos campos na tela
+        // deixava de ser cosmética e passava a decidir o que se perde.
+        const exato = fieldKeys.find(f => semSeparador(f) === normalized)
+        const parcial = fieldKeys
+          .filter(f => normalized.includes(semSeparador(f)) || semSeparador(f).includes(normalized))
+          .sort((a, b) => semSeparador(b).length - semSeparador(a).length)[0]
+        const match = exato || parcial
         if (match) autoMap[h] = match
       })
       setMapping(autoMap)
@@ -187,7 +236,9 @@ export default function BulkImport() {
         // E-mail fica de fora, em minusculas: e endereco de envio, e a caixa
         // nao o identifica — mas duas grafias do mesmo endereco contam como
         // dois contatos.
-        if (typeof val === 'string') val = ficaEmMinusculas(field) ? val.toLowerCase() : caixaDoPainel(val)
+        if (typeof val === 'string' && !CAMPOS_INTOCADOS.has(field)) {
+          val = ficaEmMinusculas(field) ? val.toLowerCase() : caixaDoPainel(val)
+        }
         mapped[field] = val
       })
       // Validar placa para veículos
@@ -400,6 +451,20 @@ export default function BulkImport() {
                 ))}
               </select>
             </div>
+            {entityType === 'leads' && (
+              <div className="ios-form-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 6 }}>
+                <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
+                  O lead é localizado por <b>documento, telefone/WhatsApp ou e-mail</b>: quem
+                  já está no funil é pulado, nunca reescrito — a planilha é a foto de um dia,
+                  e o lead no banco está sendo trabalhado.<br />
+                  <b>Estágio</b> e <b>Origem</b> aceitam o que a planilha escreve ("Em
+                  negociação", "Facebook", "Indicado") e são convertidos; valor que não existe
+                  no funil recusa a linha, com o número dela.<br />
+                  <b>E-mail do Vendedor</b> define o responsável — ele precisa ter login nesta
+                  empresa, senão o lead ficaria invisível para quem deve trabalhá-lo.
+                </div>
+              </div>
+            )}
             {entityType === 'chips' && (
               <div className="ios-form-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 6 }}>
                 <label>Chip que já existe</label>

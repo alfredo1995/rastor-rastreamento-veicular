@@ -9,6 +9,8 @@ import { ident, placeholders, placeholder, placeholderDeTempo, paraTimestamp } f
 import { ehViolacaoDeUnicidade } from '../../config/database.js'
 import { mensagemDeDuplicado } from '../../core/registro-duplicado.js'
 import { motivoDeDocumentoInvalido } from '../../core/documento.js'
+import { padronizarCaixa, caixaAlta } from '../../core/caixa-do-cadastro.js'
+import { ESTAGIO, ORIGEM, CAIXA_DO_LEAD } from '../leads/leads.routes.js'
 
 /**
  * O que aparece na coluna de erro, ao lado do numero da linha da planilha.
@@ -32,9 +34,10 @@ bulkImportRouter.use('/admin/bulk-import', requireAuth, requireProfile('super_ad
 
 /**
  * POST /api/admin/bulk-import - Importa CSV/TSV ja parseado em rows.
- * Body: { tenant_id, entity: 'vehicles'|'clients'|'devices'|'chips', rows, modo? }
+ * Body: { tenant_id, entity: 'vehicles'|'clients'|'devices'|'chips'|'leads', rows, modo? }
  *
- * Verifica duplicatas por placa/cpf_cnpj/imei/iccid.
+ * Verifica duplicatas por placa/cpf_cnpj/imei/iccid; em lead, por
+ * documento, telefone/WhatsApp ou e-mail (ver `importLeads`).
  * Retorna { imported, updated, skipped, errors, errorDetails }.
  *
  * ─── Por que `chips` completa e os outros nao ─────────────────────────
@@ -51,7 +54,7 @@ bulkImportRouter.use('/admin/bulk-import', requireAuth, requireProfile('super_ad
  * em `skipped`, e o relatorio diria "concluida" sem ter mudado nada.
  */
 
-const ENTITIES = ['vehicles', 'clients', 'devices', 'chips'] as const
+const ENTITIES = ['vehicles', 'clients', 'devices', 'chips', 'leads'] as const
 type Entity = (typeof ENTITIES)[number]
 
 /**
@@ -89,6 +92,25 @@ const ALLOWED_FIELDS: Record<Entity, readonly string[]> = {
   // trazer tudo na mesma exportacao, e pedir para apagar coluna antes de
   // importar e como se perde linha.
   chips: ['iccid', 'numero', 'linha', 'telefone', 'operadora', 'apn', 'pacote_dados', 'fornecedor', 'valor', 'status'],
+  // A planilha de CONTATOS — a lista que a empresa nova ja tem antes de
+  // existir sistema (export do WhatsApp Business, do CRM antigo, a planilha
+  // do vendedor). Ate aqui ela entrava lead por lead na tela do funil.
+  //
+  // `vendedor_email` nao e coluna de `client_leads`: e o e-mail do
+  // responsavel, resolvido para `vendedor_id` DENTRO da empresa escolhida
+  // (ver `responsavelPorEmail`). Importar o id cru da planilha poria o lead
+  // no nome de um usuario de outra empresa — `client_leads.vendedor_id` nao
+  // tem chave estrangeira, e nada recusaria.
+  //
+  // Fora de proposito: `indicador_id` (o parceiro que indicou, que congela
+  // recompensa na conversao e exige cadastro proprio), `motivo_perda` e
+  // `proxima_acao` — trabalho de funil, nao de cadastro.
+  leads: [
+    'nome', 'cpf_cnpj', 'telefone', 'whatsapp', 'email', 'email_secundario',
+    'endereco', 'cidade', 'estado', 'cep',
+    'veiculo_marca', 'veiculo_modelo', 'veiculo_ano', 'veiculo_placa', 'veiculo_quantidade',
+    'plano', 'estagio', 'origem', 'valor_estimado', 'observacao', 'vendedor_email',
+  ],
 }
 
 /**
@@ -101,6 +123,23 @@ const ALLOWED_FIELDS: Record<Entity, readonly string[]> = {
  */
 const APELIDOS: Record<string, Record<string, string>> = {
   devices: { numero_serie: 'identificador', serie: 'identificador' },
+  // Nenhuma planilha de contatos vem com o nome das colunas deste banco. Os
+  // apelidos sao o cabecalho que as listas REAIS trazem — "Celular", "Obs",
+  // "Etapa", "Qtd Veiculos" — e sem eles a coluna cai fora da whitelist e o
+  // dado desaparece sem erro nenhum, que e o pior desfecho de uma importacao.
+  leads: {
+    celular: 'whatsapp', whats: 'whatsapp', zap: 'whatsapp', telefone2: 'whatsapp',
+    fone: 'telefone', telefone1: 'telefone',
+    cpf: 'cpf_cnpj', cnpj: 'cpf_cnpj', documento: 'cpf_cnpj',
+    uf: 'estado',
+    marca: 'veiculo_marca', modelo: 'veiculo_modelo', ano: 'veiculo_ano', placa: 'veiculo_placa',
+    quantidade: 'veiculo_quantidade', qtd: 'veiculo_quantidade',
+    qtd_veiculos: 'veiculo_quantidade', veiculos: 'veiculo_quantidade',
+    etapa: 'estagio', fase: 'estagio', funil: 'estagio',
+    valor: 'valor_estimado', ticket: 'valor_estimado',
+    obs: 'observacao', observacoes: 'observacao', anotacoes: 'observacao',
+    vendedor: 'vendedor_email', responsavel: 'vendedor_email', consultor: 'vendedor_email',
+  },
 }
 
 function filterFields(
@@ -343,6 +382,393 @@ async function importChips(
   return result
 }
 
+// ============================================================
+// Leads (planilha de contatos)
+// ============================================================
+
+/**
+ * A caixa do funil, aplicada no SERVIDOR.
+ *
+ * A tela de importacao ja padroniza o que mostra na revisao, mas a regra nao
+ * pode viver so la: o lead importado e COPIADO para `clients` na conversao
+ * ("Converter em Cliente"), e cliente em caixa mista e a cidade contada duas
+ * vezes no relatorio. `estagio` e `origem` ficam intocados de proposito — sao
+ * codigos que o codigo compara, nao texto que alguem le.
+ */
+const CAIXA_DO_LEAD_IMPORTADO = {
+  minusculas: [...CAIXA_DO_LEAD.minusculas, 'vendedor_email'],
+  intocadas: CAIXA_DO_LEAD.intocadas,
+}
+
+/**
+ * O teto de cada coluna de texto do lead.
+ *
+ * Existe para RECUSAR a linha, e nao para cortar: "SAO PAULO" na coluna de UF
+ * (`varchar(2)`) cortado viraria "SA", um estado que nao existe, gravado em
+ * silencio. Cem linhas assim so aparecem no relatorio por estado, semanas
+ * depois. A linha recusada traz o numero dela e o tamanho medido.
+ */
+const LIMITES_DO_LEAD: Record<string, number> = {
+  nome: 255, cpf_cnpj: 20, telefone: 20, whatsapp: 20,
+  email: 255, email_secundario: 255, endereco: 255, cidade: 255,
+  estado: 2, cep: 10, veiculo_marca: 100, veiculo_modelo: 255,
+  veiculo_placa: 10, plano: 255,
+}
+
+/** O rotulo que aparece na mensagem de erro da linha. */
+const ROTULO_DO_LEAD: Record<string, string> = {
+  nome: 'Nome', cpf_cnpj: 'CPF/CNPJ', telefone: 'Telefone', whatsapp: 'WhatsApp',
+  email: 'E-mail', email_secundario: 'E-mail secundário', endereco: 'Endereço',
+  cidade: 'Cidade', estado: 'UF', cep: 'CEP', veiculo_marca: 'Marca',
+  veiculo_modelo: 'Modelo', veiculo_placa: 'Placa', plano: 'Plano',
+}
+
+/**
+ * O que a planilha escreve -> o codigo do funil.
+ *
+ * Ninguem digita `negociacao` numa planilha: digita "Em negociação", "Fechado",
+ * "Proposta enviada". O codigo nao e cosmetico — `estagio` fora da lista do
+ * funil nao da erro (a coluna e `varchar`), e o lead simplesmente NAO APARECE
+ * em nenhuma coluna do quadro, que soma por estagio conhecido. Importar 300
+ * contatos, ver 300 no total e o quadro vazio e o defeito que isto evita.
+ */
+const SINONIMOS_DE_ESTAGIO: Record<string, string> = {
+  contato: 'novo', primeiro_contato: 'novo', lead: 'novo', prospeccao: 'novo', frio: 'novo',
+  qualificacao: 'qualificado', qualificando: 'qualificado', morno: 'qualificado',
+  proposta_enviada: 'proposta', orcamento: 'proposta', orcamento_enviado: 'proposta',
+  negociando: 'negociacao', em_negociacao: 'negociacao', quente: 'negociacao',
+  fechado: 'ganho', convertido: 'ganho', cliente: 'ganho', vendido: 'ganho', venda: 'ganho',
+  perdeu: 'perdido', descartado: 'perdido', sem_interesse: 'perdido', recusou: 'perdido',
+}
+
+/** Idem para a origem — "Facebook", "Google", "Indicado por amigo". */
+const SINONIMOS_DE_ORIGEM: Record<string, string> = {
+  facebook: 'facebook_ads', face: 'facebook_ads', meta: 'facebook_ads', meta_ads: 'facebook_ads',
+  google: 'google_ads', adwords: 'google_ads', google_adwords: 'google_ads',
+  insta: 'instagram', instagram_ads: 'instagram',
+  indicado: 'indicacao', indicacao_de_cliente: 'indicacao', amigo: 'indicacao', parceiro: 'indicacao',
+  ligacao: 'telefone', telefonema: 'telefone', fone: 'telefone',
+  zap: 'whatsapp', wpp: 'whatsapp', whats: 'whatsapp',
+  website: 'site', formulario: 'site', landing_page: 'site', internet: 'site',
+  banner: 'outdoor', placa_de_rua: 'outdoor',
+  outro: 'outros', outra: 'outros', diversos: 'outros',
+}
+
+/** "Em Negociação" -> `em_negociacao`: sem acento, minusculo, com underscore. */
+function chaveDoCodigo(bruto: string): string {
+  return caixaAlta(bruto).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '')
+}
+
+function codigoDoFunil(
+  bruto: string,
+  validos: readonly string[],
+  sinonimos: Record<string, string>
+): string | null {
+  const chave = chaveDoCodigo(bruto)
+  const alvo = sinonimos[chave] ?? chave
+  return validos.includes(alvo) ? alvo : null
+}
+
+/**
+ * Numero como a planilha brasileira escreve: "R$ 1.500,00", "1500", "1.500".
+ *
+ * `Number('1.500,00')` e `NaN`, e `Number('1.500')` e UM E MEIO — o segundo e
+ * o perigoso, porque entra calado e o funil passa a somar mil vezes menos do
+ * que a planilha dizia.
+ */
+function numeroDaPlanilha(bruto: string): number | null {
+  const limpo = bruto.replace(/[^0-9,.-]/g, '')
+  if (!limpo) return null
+  const n = Number(limpo.includes(',') ? limpo.replace(/\./g, '').replace(',', '.') : limpo)
+  return Number.isFinite(n) ? n : null
+}
+
+const soDigitos = (bruto: string): string => bruto.replace(/[^0-9]/g, '')
+
+/**
+ * O responsavel de cada lead, por e-mail -> o `users` DA EMPRESA escolhida.
+ *
+ * Uma consulta por planilha, e nao uma por linha: a lista de usuarios de uma
+ * empresa cabe de sobra na memoria, e a planilha repete o mesmo vendedor em
+ * centenas de linhas.
+ */
+async function responsavelPorEmail(tenantId: bigint): Promise<Map<string, bigint>> {
+  const usuarios = await prisma.users.findMany({
+    where: { tenant_id: tenantId },
+    select: { id: true, email: true },
+  })
+  const mapa = new Map<string, bigint>()
+  for (const u of usuarios) {
+    if (u.email) mapa.set(u.email.trim().toLowerCase(), u.id)
+  }
+  return mapa
+}
+
+/**
+ * Lead que ja existe e PULADO, nunca reescrito.
+ *
+ * Aqui a razao e mais forte que nas outras entidades: a planilha e uma foto do
+ * dia em que foi exportada, e o lead que esta no banco esta sendo TRABALHADO.
+ * Regravar por cima devolveria para "novo" um lead que ja estava em
+ * negociacao, apagaria a anotacao da ultima conversa e tiraria o dono dele do
+ * ranking — perda que nenhuma coluna do relatorio denuncia.
+ *
+ * As identidades vem em UMA consulta, e nao numa por linha, por dois motivos
+ * que nao sao desempenho:
+ *
+ *  1. O telefone do funil e guardado como a pessoa DIGITOU — "(11) 99999-9999"
+ *     em um lead, "11999999999" em outro, porque a tela nao aplica mascara.
+ *     Comparar no banco exigiria normalizar coluna por linha em SQL (e
+ *     `REGEXP_REPLACE` nao tem a mesma sintaxe nos dois bancos); aqui os
+ *     digitos sao extraidos das duas pontas e a comparacao passa a achar o
+ *     lead digitado a mao, nao so o importado antes.
+ *  2. A planilha repete contato DENTRO DELA — a mesma pessoa em duas abas
+ *     exportadas juntas. Registrando cada identidade aceita no conjunto, a
+ *     segunda linha e pulada sem depender de reconsultar o que acabou de ser
+ *     gravado.
+ *
+ * O preco e carregar quatro colunas de todos os leads da empresa na memoria.
+ * E uma rota de super_admin, usada no onboarding, e a maior base real do
+ * sistema tem centenas de linhas — nao milhoes.
+ */
+interface IdentidadesDeLead {
+  docs: Set<string>
+  fones: Set<string>
+  emails: Set<string>
+}
+
+async function identidadesDeLead(tenantId: bigint): Promise<IdentidadesDeLead> {
+  const existentes = await prisma.client_leads.findMany({
+    where: { tenant_id: tenantId },
+    select: { cpf_cnpj: true, telefone: true, whatsapp: true, email: true },
+  })
+  const ident: IdentidadesDeLead = { docs: new Set(), fones: new Set(), emails: new Set() }
+  for (const l of existentes) {
+    const doc = soDigitos(l.cpf_cnpj ?? '')
+    if (doc) ident.docs.add(doc)
+    for (const f of [l.telefone, l.whatsapp]) {
+      const fone = soDigitos(f ?? '')
+      if (fone) ident.fones.add(fone)
+    }
+    const email = (l.email ?? '').trim().toLowerCase()
+    if (email) ident.emails.add(email)
+  }
+  return ident
+}
+
+/** Identidade, na ordem do que a planilha de contatos costuma ter. */
+function jaEstaNoFunil(ident: IdentidadesDeLead, data: Record<string, string>, fones: string[]): boolean {
+  if (data.cpf_cnpj && ident.docs.has(data.cpf_cnpj)) return true
+  if (fones.some((f) => ident.fones.has(f))) return true
+  return !!data.email && ident.emails.has(data.email)
+}
+
+/** O lead aceito passa a contar como identidade conhecida — ver (2) acima. */
+function registrarNoFunil(ident: IdentidadesDeLead, data: Record<string, string>, fones: string[]): void {
+  if (data.cpf_cnpj) ident.docs.add(data.cpf_cnpj)
+  for (const f of fones) ident.fones.add(f)
+  if (data.email) ident.emails.add(data.email)
+}
+
+/** O primeiro motivo que impede a linha de entrar, ou nulo. */
+function motivoDaLinhaDoLead(data: Record<string, string>): string | null {
+  if (data.cpf_cnpj) {
+    const motivo = motivoDeDocumentoInvalido(data.cpf_cnpj)
+    if (motivo) return `CPF/CNPJ "${data.cpf_cnpj}": ${motivo}`
+  }
+  for (const [campo, teto] of Object.entries(LIMITES_DO_LEAD)) {
+    const valor = data[campo]
+    if (valor && valor.length > teto) {
+      return `${ROTULO_DO_LEAD[campo] ?? campo}: ${valor.length} caracteres (máximo ${teto}) — "${valor.slice(0, 30)}"`
+    }
+  }
+  return null
+}
+
+/**
+ * A linha da planilha na forma em que o banco a aceita — e nada alem disso.
+ *
+ * Documento e telefone so com digitos, como no cadastro de cliente: e a forma
+ * que a busca compara e a que cabe no `varchar(20)` — "+55 (11) 9 9999-9999"
+ * tem 21 caracteres, e a linha inteira seria recusada pelo banco por causa de
+ * um espaco.
+ */
+function normalizarLead(row: Record<string, unknown>): Record<string, string> {
+  const data = padronizarCaixa(
+    filterFields(row, ALLOWED_FIELDS.leads, 'leads'),
+    CAIXA_DO_LEAD_IMPORTADO
+  )
+  if (data.cpf_cnpj) data.cpf_cnpj = soDigitos(data.cpf_cnpj)
+  if (data.telefone) data.telefone = soDigitos(data.telefone)
+  if (data.whatsapp) data.whatsapp = soDigitos(data.whatsapp)
+  // "2020/2021" na coluna de ano e o que vem de quase toda planilha; a coluna
+  // tem quatro caracteres, e a convencao daqui ja e a de `importVehicles`.
+  if (data.veiculo_ano) data.veiculo_ano = data.veiculo_ano.slice(0, 4)
+  if (data.veiculo_placa) data.veiculo_placa = data.veiculo_placa.replace(/[^A-Z0-9]/g, '')
+  return data
+}
+
+/** Estagio e origem: o que a planilha escreveu, traduzido ou recusado. */
+function codigosDoLead(
+  data: Record<string, string>
+): { motivo: string } | { estagio: string; origem: string | null } {
+  let estagio = 'novo'
+  if (data.estagio) {
+    const codigo = codigoDoFunil(data.estagio, ESTAGIO.options, SINONIMOS_DE_ESTAGIO)
+    if (!codigo) return { motivo: `Estágio "${data.estagio}" não existe. Use: ${ESTAGIO.options.join(', ')}.` }
+    estagio = codigo
+  }
+  let origem: string | null = null
+  if (data.origem) {
+    const codigo = codigoDoFunil(data.origem, ORIGEM.options, SINONIMOS_DE_ORIGEM)
+    if (!codigo) return { motivo: `Origem "${data.origem}" não existe. Use: ${ORIGEM.options.join(', ')}.` }
+    origem = codigo
+  }
+  return { estagio, origem }
+}
+
+interface ValoresDoLead {
+  estagio: string
+  origem: string | null
+  vendedorId: bigint | null
+  quantidade: number
+  valor: number
+}
+
+/**
+ * Os campos que nao sao texto livre: codigo do funil, responsavel e numero.
+ *
+ * Devolve O MOTIVO em vez de lancar porque uma planilha com uma coluna
+ * estranha nao pode derrubar as outras noventa e nove linhas — cada recusa sai
+ * com o numero da linha, e o resto entra.
+ */
+function valoresDoLead(
+  data: Record<string, string>,
+  responsaveis: Map<string, bigint>
+): { motivo: string } | { valores: ValoresDoLead } {
+  const impedimento = motivoDaLinhaDoLead(data)
+  if (impedimento) return { motivo: impedimento }
+
+  const codigos = codigosDoLead(data)
+  if ('motivo' in codigos) return codigos
+  const { estagio, origem } = codigos
+
+  // Responsavel que a planilha cita e que nao esta na empresa vira ERRO da
+  // linha, e nao lead sem dono: o vendedor so ve os leads DELE, entao um lead
+  // sem responsavel e invisivel justamente para quem deveria trabalha-lo, e
+  // aparece apenas como "Sem vendedor" no relatorio da gestao.
+  let vendedorId: bigint | null = null
+  if (data.vendedor_email) {
+    const achado = responsaveis.get(data.vendedor_email)
+    if (!achado) return { motivo: `Vendedor "${data.vendedor_email}" não tem login nesta empresa.` }
+    vendedorId = achado
+  }
+
+  const quantidade = data.veiculo_quantidade ? numeroDaPlanilha(data.veiculo_quantidade) : 1
+  if (quantidade === null) return { motivo: `Quantidade de veículos "${data.veiculo_quantidade}" não é um número.` }
+  const valor = data.valor_estimado ? numeroDaPlanilha(data.valor_estimado) : 0
+  if (valor === null) return { motivo: `Valor estimado "${data.valor_estimado}" não é um número.` }
+
+  return {
+    valores: { estagio, origem, vendedorId, quantidade: Math.max(1, Math.round(quantidade)), valor },
+  }
+}
+
+/**
+ * As colunas de texto que a planilha pode trazer vazias.
+ *
+ * Em branco grava NULO, e nao `''`: a tela mostra campo vazio igual nos dois
+ * casos, mas `COUNT(telefone)` e `telefone IS NOT NULL` — que e como se mede
+ * "quantos leads dao para contatar" — contam a string vazia como preenchida.
+ */
+const TEXTO_OPCIONAL_DO_LEAD = [
+  'cpf_cnpj', 'telefone', 'whatsapp', 'email', 'email_secundario',
+  'endereco', 'cidade', 'estado', 'cep',
+  'veiculo_marca', 'veiculo_modelo', 'veiculo_ano', 'veiculo_placa', 'plano',
+  'observacao',
+] as const
+
+/** O que vai para o INSERT, com as colunas derivadas que ninguem digita. */
+function camposDoLead(
+  tenant: bigint,
+  nome: string,
+  data: Record<string, string>,
+  v: ValoresDoLead,
+  agora: Date
+): Prisma.client_leadsUncheckedCreateInput {
+  const texto: Record<string, string | null> = {}
+  for (const campo of TEXTO_OPCIONAL_DO_LEAD) texto[campo] = data[campo] || null
+
+  return {
+    ...texto,
+    tenant_id: tenant,
+    nome,
+    veiculo_quantidade: v.quantidade,
+    vendedor_id: v.vendedorId,
+    estagio: v.estagio,
+    origem: v.origem,
+    valor_estimado: v.valor,
+    // `status` sai de `estagio`, exatamente como em `POST /leads`: sao duas
+    // colunas que dizem a mesma coisa, e a tela do funil usa `estagio`
+    // enquanto relatorio e fechamento filtram por `status`.
+    status: v.estagio === 'ganho' ? 'convertido' : v.estagio === 'perdido' ? 'descartado' : 'novo',
+    // Lead ganho precisa de data de conversao, senao o fechamento de
+    // indicadores — que filtra por `data_conversao` — nunca o ve. A planilha
+    // nao traz a data, entao vale a da importacao; a recompensa fica nula
+    // porque o indicador que a congela nao e importavel.
+    data_conversao: v.estagio === 'ganho' ? agora : null,
+    // Sem `created_at` o lead desaparece do quadro do funil INTEIRO: as
+    // consultas de `/leads/funnel` filtram `created_at >= mesesAtras(m)`, e
+    // nulo nunca satisfaz a comparacao. A coluna e opcional no schema e nao
+    // tem default no banco.
+    created_at: agora,
+    updated_at: agora,
+  }
+}
+
+async function importLeads(tenantId: number, rows: Array<Record<string, unknown>>): Promise<ImportResult> {
+  const result = resultadoVazio()
+  const tenant = BigInt(tenantId)
+  const [responsaveis, ident] = await Promise.all([
+    responsavelPorEmail(tenant),
+    identidadesDeLead(tenant),
+  ])
+
+  for (let i = 0; i < rows.length; i++) {
+    const line = i + 2
+    try {
+      const data = normalizarLead(rows[i] ?? {})
+      const nome = data.nome
+      if (!nome) { result.skipped++; continue }
+
+      const conferido = valoresDoLead(data, responsaveis)
+      if ('motivo' in conferido) {
+        result.errors++
+        result.errorDetails.push({ line, message: conferido.motivo })
+        continue
+      }
+
+      const fones = [data.telefone, data.whatsapp].filter((f): f is string => !!f)
+      if (jaEstaNoFunil(ident, data, fones)) { result.skipped++; continue }
+
+      // Uma linha por vez, de proposito: `createMany` gravaria o lote num
+      // comando so e perderia QUAL linha falhou — e o numero da linha e a
+      // unica coisa que torna o relatorio de importacao util para quem tem a
+      // planilha aberta ao lado.
+      // eslint-disable-next-line no-await-in-loop
+      await prisma.client_leads.create({
+        data: camposDoLead(tenant, nome, data, conferido.valores, new Date()),
+      })
+      registrarNoFunil(ident, data, fones)
+      result.imported++
+    } catch (err) {
+      result.errors++
+      result.errorDetails.push({ line, message: motivoDaLinha(err) })
+    }
+  }
+  return result
+}
+
 bulkImportRouter.post('/admin/bulk-import', async (req, res, next) => {
   try {
     const input = importSchema.parse(req.body)
@@ -356,6 +782,7 @@ bulkImportRouter.post('/admin/bulk-import', async (req, res, next) => {
       case 'clients': result = await importClients(input.tenant_id, input.rows); break
       case 'devices': result = await importDevices(input.tenant_id, input.rows); break
       case 'chips': result = await importChips(input.tenant_id, input.rows, input.modo); break
+      case 'leads': result = await importLeads(input.tenant_id, input.rows); break
     }
 
     success(res, result, `Importação de ${input.entity} concluída.`)
