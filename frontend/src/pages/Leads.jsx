@@ -643,7 +643,7 @@ export default function Leads() {
                     }}>#{editing.id} · {daysAgo(editing.created_at)}</span>
                   </div>
 
-                  <div className="ios-list-header" style={{ paddingLeft: 4 }}>↔️ Mover para</div>
+                  <div className="ios-list-header" style={{ paddingLeft: 4 }}>→ Mover para</div>
                   <div style={{
                     background: 'var(--color-surface-secondary)', borderRadius: 10,
                     padding: '10px 12px', marginBottom: 14,
@@ -692,8 +692,16 @@ export default function Leads() {
                   tipo ou a cor aqui embaixo muda o icone aqui em cima, e e
                   assim que se ve que o cadastro ficou certo sem sair da tela.
                   Pedido do dono em 07/10/2026, apontando este icone. */}
-              <div className="ios-list-header" style={{ marginTop: 12, paddingLeft: 4 }}>
-                <IconeDoVeiculo veiculo={form} tamanho={15} style={{ verticalAlign: '-3px', marginRight: 5 }} />
+              <div className="ios-list-header" style={{
+                marginTop: 12, paddingLeft: 4, display: 'flex', alignItems: 'center', gap: 7,
+              }}>
+                <span style={{
+                  display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                  width: 22, height: 22, borderRadius: 7, flexShrink: 0,
+                  background: 'var(--color-surface-tertiary)',
+                }}>
+                  <IconeDoVeiculo veiculo={form} tamanho={16} />
+                </span>
                 Veículo e plano
               </div>
               <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
@@ -715,9 +723,9 @@ export default function Leads() {
                     {/* A pastilha da cor escolhida, do mesmo jeito da tela de
                         Veiculos: o nome sozinho obriga a imaginar o tom. */}
                     <i style={{
-                      width: 13, height: 13, borderRadius: 4, flexShrink: 0,
+                      width: 15, height: 15, borderRadius: '50%', flexShrink: 0,
                       background: corDoVeiculo(form) || 'transparent',
-                      border: '1px solid rgba(128,128,128,0.4)',
+                      border: corDoVeiculo(form) ? '1px solid rgba(128,128,128,0.45)' : '1px dashed rgba(128,128,128,0.45)',
                     }} />
                     <select value={form.veiculo_cor || ''} onChange={(e) => setForm({ ...form, veiculo_cor: e.target.value })}>
                       <option value="">Não informada</option>
