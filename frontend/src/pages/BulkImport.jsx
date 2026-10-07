@@ -74,6 +74,13 @@ const ENTITY_TYPES = [
     { key: 'veiculo_modelo', label: 'Modelo do Veículo' },
     { key: 'veiculo_ano', label: 'Ano do Veículo' },
     { key: 'veiculo_placa', label: 'Placa' },
+    // Tipo e cor existem no cadastro do lead desde 07/10/2026 e sao o que
+    // DESENHA o icone no funil. Ficaram de fora desta lista por um dia, e o
+    // efeito foi exatamente o que a importacao de planilha faz de pior: a
+    // coluna "Tipo" da planilha caia no "— Ignorar —" sem ninguem notar, e as
+    // oito linhas entravam com o desenho generico.
+    { key: 'veiculo_tipo', label: 'Tipo do Veículo' },
+    { key: 'veiculo_cor', label: 'Cor do Veículo' },
     { key: 'veiculo_quantidade', label: 'Qtd. Veículos' },
     { key: 'plano', label: 'Plano' },
     { key: 'valor_estimado', label: 'Valor Estimado' },
