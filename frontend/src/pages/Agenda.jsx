@@ -74,7 +74,7 @@ const ENCERRADAS = ['concluida', 'cancelada']
  * chips coloridos por tipo de informação (serviço, placa), ações no pé
  * centralizadas.
  */
-function OsCard({ os, onAction, onVer, onVerObs }) {
+function OsCard({ os, onAction, onVer, onVerObs, onIniciar, ehTecnico }) {
   const encerrada = ENCERRADAS.includes(os.status)
   const temObs = !!String(os.observacoes ?? '').trim()
   const quantasMensagens = Number(os.mensagens ?? 0)
@@ -204,10 +204,31 @@ function OsCard({ os, onAction, onVer, onVerObs }) {
             : 'Abrir a conversa da ordem (nenhuma mensagem ainda)'}>
           💬{quantasMensagens ? ` ${quantasMensagens}` : ''}
         </button>
+        {/* O TECNICO NAO EDITA A AGENDA (decisao do dono, 07/10/2026).
+            Ate aqui ele via "Editar" e la dentro so havia um campo para ele: a
+            situacao. Abrir um formulario de edicao da visita para trocar um
+            estado e dar a chave da porta errada — remarcar, trocar o tecnico e
+            escrever a nota sao da gestao, e a API ja recusa os tres
+            (`CAMPOS_DA_GESTAO`). O que ele precisa fazer no dia tem porta
+            propria: INICIAR aqui, e concluir em Minhas Ordens, com check-list,
+            fotos e materiais.
+            Em ordem ja iniciada o botao some e fica o estado escrito: botao que
+            repete o que ja aconteceu e clique sem resposta. */}
         {encerrada ? (
           <span style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>
             {os.status === 'concluida' ? 'concluída' : 'cancelada'} — não se edita
           </span>
+        ) : ehTecnico ? (
+          os.status === 'em_andamento' ? (
+            <span style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>
+              em andamento — conclua em Minhas Ordens
+            </span>
+          ) : (
+            <button className="ios-btn ios-btn-sm" onClick={() => onIniciar(os)}
+              style={{ background: 'var(--color-green)', color: '#fff', border: 'none', fontWeight: 600 }}>
+              ▶ Iniciar
+            </button>
+          )
         ) : (
           <button className="ios-btn ios-btn-sm" onClick={() => onAction(os)}
             style={{ background: 'var(--color-orange)', color: '#fff', border: 'none', fontWeight: 600 }}>
@@ -327,6 +348,29 @@ export default function Agenda() {
   /** Abrir o quadro da visita: 📅 Ver entra em leitura, Editar entra escrevendo.
    *  O formulario e a regra de "manda so o que mudou" moram em `ModalDaVisita`
    *  — aqui fica so quem salva, porque e esta tela que sabe recarregar o dia. */
+  /**
+   * INICIAR a visita — a porta do tecnico, no lugar do Editar.
+   *
+   * `POST /agenda/os/:id/start` existia desde que o modulo nasceu e nenhuma
+   * tela do painel o chamava: so o aplicativo (`mobile/src/services/api.ts`).
+   * Quem usava o painel no celular — que e o caso aqui, o PWA — nao tinha como
+   * dizer "cheguei", e marcava "em andamento" pelo formulario de edicao.
+   *
+   * A rota ja recusa ordem encerrada e ja isola o tecnico na ordem DELE
+   * (`soODono`); iniciar duas vezes nao reescreve `data_inicio`, que e a hora
+   * em que ele realmente comecou.
+   */
+  async function iniciarVisita(os) {
+    setBusy(true)
+    try {
+      await api.post(`/agenda/os/${os.id}/start`)
+      flash('Visita iniciada')
+      await loadDay()
+    } catch (err) {
+      setError(err.response?.data?.message || 'Não foi possível iniciar a visita')
+    } finally { setBusy(false) }
+  }
+
   function openVer(os) { setVisita(os); setModoDaVisita('ver') }
   function openEdit(os) { setVisita(os); setModoDaVisita('editar') }
 
@@ -446,6 +490,8 @@ export default function Agenda() {
                       os={os}
                       onAction={openEdit}
                       onVer={openVer}
+                      onIniciar={iniciarVisita}
+                      ehTecnico={ehTecnico}
                       onVerObs={setVendoObs}
                     />
                   ))}

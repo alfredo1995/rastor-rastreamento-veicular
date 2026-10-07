@@ -182,6 +182,13 @@ export default function ModalDaVisita({
             <span style={{ fontSize: 11, color: 'var(--color-text-secondary)', maxWidth: 96, textAlign: 'right' }}>
               {ordem.status === 'concluida' ? 'concluída' : 'cancelada'}
             </span>
+          ) : ehTecnico ? (
+            /* O TECNICO NAO EDITA A VISITA (decisao do dono, 07/10/2026). O
+               unico campo que lhe sobrava aqui era a situacao, e isso tem porta
+               propria: "Iniciar" no cartao, e concluir em Minhas Ordens — com
+               check-list, fotos e materiais, que e o que fecha uma ordem de
+               verdade. Sem botao, este quadro e so leitura para ele. */
+            <span style={{ width: 60 }} />
           ) : (
             <button className="ios-btn ios-btn-plain" style={{ fontWeight: 600 }} onClick={() => setModo('editar')}>
               Editar
