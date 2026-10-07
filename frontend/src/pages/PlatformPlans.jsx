@@ -4,6 +4,8 @@ import { removeAccents, copyToClipboard, MOTIVO_OPTIONS, actionBtnStyle } from '
 import { getStatusBadge, Toast } from '../utils/ui'
 import { erroAoSalvar } from '../utils/erroDeValidacao'
 import PageHeader from '../components/PageHeader'
+import PlacasDoPlano from '../components/PlacasDoPlano'
+import IconeDoVeiculo from '../components/IconeDoVeiculo'
 
 const up = (v) => removeAccents(v || '').toUpperCase()
 
@@ -49,6 +51,8 @@ export default function PlatformPlans() {
   const [formError, setFormError] = useState('')
   const [filterPlat, setFilterPlat] = useState('')
   const [toastMsg, setToastMsg] = useState('')
+  // O plano cujo quadro de placas esta aberto (null = fechado).
+  const [placasDe, setPlacasDe] = useState(null)
   // Action modal
   const [showActionModal, setShowActionModal] = useState(false)
   const [actionType, setActionType] = useState('')
@@ -214,6 +218,18 @@ export default function PlatformPlans() {
                   marginTop: 'auto', flexBasis: 'auto',
                   alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', paddingTop: 2,
                 }}>
+                  {/* VER antes de EDITAR, que e a ordem em que se le o cartao
+                      (mesma regra de Pontos de Instalacao). O desenho e o do
+                      veiculo porque e disso que o quadro trata — e o botao so
+                      aparece quando ha empresa no plano: num plano que ninguem
+                      usa ele abriria um quadro vazio toda vez. */}
+                  {Number(item.tenants_count) > 0 && (
+                    <button
+                      onClick={() => setPlacasDe(item)}
+                      title="Ver as placas que ocupam este plano"
+                      style={actionBtnStyle('var(--color-blue)')}
+                    ><IconeDoVeiculo veiculo={{}} tamanho={16} /></button>
+                  )}
                   <button onClick={() => openEdit(item)} title="Editar" style={actionBtnStyle('var(--color-orange)')}>✏️</button>
                   <button onClick={() => openAction('delete', item)} title="Excluir" style={actionBtnStyle('var(--color-red)')}>🗑️</button>
                 </div>
@@ -476,6 +492,8 @@ export default function PlatformPlans() {
           </div>
         </div>
       )}
+
+      {placasDe && <PlacasDoPlano key={placasDe.id} plano={placasDe} aoFechar={() => setPlacasDe(null)} />}
 
       <Toast message={toastMsg} />
     </div>

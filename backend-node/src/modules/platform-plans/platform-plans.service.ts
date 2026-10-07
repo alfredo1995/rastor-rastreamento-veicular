@@ -55,6 +55,85 @@ export async function show(id: number) {
   return { ...plan, tenants }
 }
 
+/**
+ * Teto de placas devolvidas POR EMPRESA.
+ *
+ * A maior empresa de producao tinha 413 veiculos em 29/09/2026, e o catalogo
+ * vende ate 10.000: sem teto, abrir o quadro de um plano grande baixaria a
+ * frota inteira de cada empresa dele num JSON so. O teto e generoso de
+ * proposito — quem quer a lista completa usa a tela de Veiculos, que pagina —
+ * e a resposta diz quantas FICARAM de fora, porque corte silencioso se le como
+ * "e so isso que existe".
+ */
+const TETO_DE_PLACAS = 500
+
+/**
+ * As placas que ocupam um plano, agrupadas por empresa.
+ *
+ * O que o cartao do plano mostrava era "ate N veiculos" e "X empresa(s)" — o
+ * que o plano VENDE e quantos compraram. Faltava o que decide conversa de
+ * upgrade: quanto do limite ja esta ocupado, e por quais placas. O limite e
+ * POR EMPRESA, nao um bolo do plano: duas empresas no plano de 50 tem 50 cada
+ * uma, e por isso a conta de ocupacao e feita empresa a empresa.
+ *
+ * A contagem usa a MESMA definicao da tela de Empresas (`vehicles_count`):
+ * todo veiculo do tenant, sem filtrar status. Se divergisse, o cartao diria
+ * "413/1000" e este quadro diria outro numero para a mesma empresa.
+ */
+export async function placasDoPlano(id: number) {
+  const plano = await findOrFail(id)
+
+  const tenants = await prisma.tenants.findMany({
+    where: { platform_plan_id: BigInt(id) },
+    select: { id: true, empresa_nome: true, status: true },
+    orderBy: { empresa_nome: 'asc' },
+  })
+
+  const empresas = await Promise.all(
+    tenants.map(async (t) => {
+      const [total, veiculos] = await prisma.$transaction([
+        prisma.vehicles.count({ where: { tenant_id: t.id } }),
+        prisma.vehicles.findMany({
+          where: { tenant_id: t.id },
+          // Mesma ordem da listagem de Veiculos: com placa primeiro (a coluna
+          // gerada `sem_placa` existe para isso), e depois alfabetica.
+          orderBy: [{ sem_placa: 'asc' }, { placa: 'asc' }],
+          take: TETO_DE_PLACAS,
+          select: {
+            id: true,
+            placa: true,
+            marca: true,
+            modelo: true,
+            tipo: true,
+            tipo_veiculo: true,
+            cor: true,
+            status: true,
+          },
+        }),
+      ])
+      return {
+        id: Number(t.id),
+        empresa_nome: t.empresa_nome,
+        status: t.status,
+        total,
+        // Quantas nao couberam: o quadro escreve isso na tela.
+        nao_listadas: Math.max(0, total - veiculos.length),
+        placas: veiculos.map((v) => ({ ...v, id: Number(v.id) })),
+      }
+    })
+  )
+
+  return {
+    plano: {
+      id: Number(plano.id),
+      nome: plano.nome,
+      plataforma: plano.plataforma,
+      max_veiculos: plano.max_veiculos,
+    },
+    empresas,
+  }
+}
+
 export interface CreateInput {
   plataforma: 'trackmax' | 'traccar'
   nome: string

@@ -42,6 +42,15 @@ export const show: RequestHandler = async (req, res, next) => {
   }
 }
 
+export const placas: RequestHandler = async (req, res, next) => {
+  try {
+    const dados = await svc.placasDoPlano(Number(req.params.id))
+    success(res, dados)
+  } catch (err) {
+    next(err)
+  }
+}
+
 export const create: RequestHandler = async (req, res, next) => {
   try {
     const input = createSchema.parse(req.body)
