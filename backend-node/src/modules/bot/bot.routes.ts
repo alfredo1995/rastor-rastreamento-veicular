@@ -79,111 +79,129 @@ function fmtDate(d: Date): string {
   return d.toLocaleDateString('pt-BR')
 }
 
+/**
+ * O MENU do bot: uma funcao por opcao, e o despachante so escolhe.
+ *
+ * Ate 07/10/2026 as cinco opcoes moravam dentro de `processCommand`, que tinha
+ * complexidade 31 e 34 statements contra um teto de 10 e 30 — e o texto de
+ * cada resposta ficava misturado com a consulta que o alimenta. O conteudo de
+ * cada resposta nao mudou uma letra; o que mudou e que da para achar a opcao
+ * pelo nome dela.
+ */
+const SAUDACOES = ['menu', 'oi', 'ola', 'olá', 'hi', 'bom dia', 'boa tarde', 'boa noite', 'inicio', 'ajuda']
+
+function menuPrincipal(client: ClientRow): string {
+  return (
+    `Ola ${client.nome}! Sou o assistente virtual.\n\n` +
+    `Digite o numero da opcao desejada:\n` +
+    `1 - Segunda via de fatura\n` +
+    `2 - Status do meu servico\n` +
+    `3 - Carta de apresentacao\n` +
+    `4 - Falar com suporte\n` +
+    `0 - Encerrar`
+  )
+}
+
+/** Opcao 1 — as tres faturas pendentes mais proximas, e a chave PIX. */
+async function opcaoSegundaVia(client: ClientRow, tenantId: bigint): Promise<string> {
+  const faturas = await prisma.invoices.findMany({
+    where: { client_id: client.id, tenant_id: tenantId, status: 'pendente' },
+    orderBy: { vencimento: 'asc' },
+    take: 3,
+    select: { id: true, valor: true, vencimento: true },
+  })
+  if (!faturas.length) return 'Voce nao possui faturas pendentes no momento. Tudo em dia!'
+
+  let texto = 'Suas faturas pendentes:\n\n'
+  for (const f of faturas) {
+    const venc = f.vencimento ? fmtDate(f.vencimento) : '?'
+    texto += `Fatura #${Number(f.id)}\nValor: R$ ${fmtMoney(Number(f.valor))}\nVencimento: ${venc}\n\n`
+  }
+  const settings = await prisma.tenant_settings.findFirst({
+    where: { tenant_id: tenantId },
+    select: { chave_pix: true },
+  })
+  if (settings?.chave_pix) texto += `Chave PIX: ${settings.chave_pix}\n`
+  texto += '\nPara mais opcoes, digite *menu*.'
+  return texto
+}
+
+/** Opcao 2 — o estado da conta e quantos veiculos estao ativos. */
+async function opcaoStatus(client: ClientRow, tenantId: bigint): Promise<string> {
+  const statusMap: Record<string, string> = {
+    ativo: 'Ativo - Tudo funcionando normalmente',
+    inadimplente: 'Inadimplente - Regularize suas faturas para manter o servico',
+    suspenso: 'Suspenso - Entre em contato com o suporte',
+    cancelado: 'Cancelado',
+  }
+  const statusText = statusMap[client.status] ?? client.status
+  const veiculos = await prisma.vehicles.count({
+    where: { client_id: client.id, tenant_id: tenantId, status: 'ativo' },
+  })
+  return `Status da sua conta: *${statusText}*\nVeiculos ativos: ${veiculos}\n\nPara mais opcoes, digite *menu*.`
+}
+
+/** Opcao 3 — a carta que o cliente apresenta a seguradora e ao patio. */
+async function opcaoCarta(client: ClientRow, tenantId: bigint): Promise<string> {
+  const tenant = await prisma.tenants.findUnique({
+    where: { id: tenantId },
+    select: { empresa_nome: true, cnpj: true, telefone: true, email: true },
+  })
+  const veiculos = await prisma.vehicles.findMany({
+    where: { client_id: client.id, tenant_id: tenantId, status: 'ativo' },
+    select: { placa: true, marca: true, modelo: true },
+  })
+  let texto =
+    `CARTA DE APRESENTACAO\n\n` +
+    `A empresa *${tenant?.empresa_nome ?? ''}* (CNPJ: ${tenant?.cnpj ?? ''}) ` +
+    `declara que o(a) Sr(a) *${client.nome}* e nosso(a) cliente ` +
+    `e possui servico de rastreamento veicular ativo.\n\n`
+  if (veiculos.length) {
+    texto += 'Veiculos monitorados:\n'
+    for (const v of veiculos) texto += `- ${v.placa ?? '?'} (${v.marca ?? ''} ${v.modelo ?? ''})\n`
+  }
+  texto +=
+    `\nContato: ${tenant?.telefone ?? ''}\n` +
+    `Email: ${tenant?.email ?? ''}\n` +
+    `Data: ${fmtDate(new Date())}\n\n` +
+    `Para mais opcoes, digite *menu*.`
+  return texto
+}
+
+/** Opcao 4 — abre chamado de verdade, e nao so responde que vai abrir. */
+async function opcaoSuporte(client: ClientRow, tenantId: bigint): Promise<string> {
+  await prisma.support_tickets.create({
+    data: {
+      tenant_id: tenantId,
+      client_id: client.id,
+      assunto: 'Solicitacao via WhatsApp',
+      descricao: 'Cliente solicitou atendimento via bot WhatsApp.',
+      prioridade: 'media',
+      status: 'aberto',
+      created_at: new Date(),
+      updated_at: new Date(),
+    },
+  })
+  return (
+    'Sua solicitacao de atendimento foi registrada! ' +
+    'Em breve um de nossos atendentes entrara em contato.\n\n' +
+    'Para mais opcoes, digite *menu*.'
+  )
+}
+
 async function processCommand(
   message: string,
   client: ClientRow,
   tenantId: bigint
 ): Promise<string | null> {
-  const greetings = ['menu', 'oi', 'ola', 'olá', 'hi', 'bom dia', 'boa tarde', 'boa noite', 'inicio', 'ajuda']
-  if (greetings.includes(message)) {
-    return (
-      `Ola ${client.nome}! Sou o assistente virtual.\n\n` +
-      `Digite o numero da opcao desejada:\n` +
-      `1 - Segunda via de fatura\n` +
-      `2 - Status do meu servico\n` +
-      `3 - Carta de apresentacao\n` +
-      `4 - Falar com suporte\n` +
-      `0 - Encerrar`
-    )
-  }
-
-  if (message === '1' || /segunda via|fatura|boleto/.test(message)) {
-    const faturas = await prisma.invoices.findMany({
-      where: { client_id: client.id, tenant_id: tenantId, status: 'pendente' },
-      orderBy: { vencimento: 'asc' },
-      take: 3,
-      select: { id: true, valor: true, vencimento: true },
-    })
-    if (!faturas.length) return 'Voce nao possui faturas pendentes no momento. Tudo em dia!'
-
-    let texto = 'Suas faturas pendentes:\n\n'
-    for (const f of faturas) {
-      const venc = f.vencimento ? fmtDate(f.vencimento) : '?'
-      texto += `Fatura #${Number(f.id)}\nValor: R$ ${fmtMoney(Number(f.valor))}\nVencimento: ${venc}\n\n`
-    }
-    const settings = await prisma.tenant_settings.findFirst({
-      where: { tenant_id: tenantId },
-      select: { chave_pix: true },
-    })
-    if (settings?.chave_pix) texto += `Chave PIX: ${settings.chave_pix}\n`
-    texto += '\nPara mais opcoes, digite *menu*.'
-    return texto
-  }
-
-  if (message === '2' || /status|servico/.test(message)) {
-    const statusMap: Record<string, string> = {
-      ativo: 'Ativo - Tudo funcionando normalmente',
-      inadimplente: 'Inadimplente - Regularize suas faturas para manter o servico',
-      suspenso: 'Suspenso - Entre em contato com o suporte',
-      cancelado: 'Cancelado',
-    }
-    const statusText = statusMap[client.status] ?? client.status
-    const veiculos = await prisma.vehicles.count({
-      where: { client_id: client.id, tenant_id: tenantId, status: 'ativo' },
-    })
-    return `Status da sua conta: *${statusText}*\nVeiculos ativos: ${veiculos}\n\nPara mais opcoes, digite *menu*.`
-  }
-
-  if (message === '3' || /carta|apresenta/.test(message)) {
-    const tenant = await prisma.tenants.findUnique({
-      where: { id: tenantId },
-      select: { empresa_nome: true, cnpj: true, telefone: true, email: true },
-    })
-    const veiculos = await prisma.vehicles.findMany({
-      where: { client_id: client.id, tenant_id: tenantId, status: 'ativo' },
-      select: { placa: true, marca: true, modelo: true },
-    })
-    let texto =
-      `CARTA DE APRESENTACAO\n\n` +
-      `A empresa *${tenant?.empresa_nome ?? ''}* (CNPJ: ${tenant?.cnpj ?? ''}) ` +
-      `declara que o(a) Sr(a) *${client.nome}* e nosso(a) cliente ` +
-      `e possui servico de rastreamento veicular ativo.\n\n`
-    if (veiculos.length) {
-      texto += 'Veiculos monitorados:\n'
-      for (const v of veiculos) texto += `- ${v.placa ?? '?'} (${v.marca ?? ''} ${v.modelo ?? ''})\n`
-    }
-    texto +=
-      `\nContato: ${tenant?.telefone ?? ''}\n` +
-      `Email: ${tenant?.email ?? ''}\n` +
-      `Data: ${fmtDate(new Date())}\n\n` +
-      `Para mais opcoes, digite *menu*.`
-    return texto
-  }
-
-  if (message === '4' || /suporte|atendente|humano/.test(message)) {
-    await prisma.support_tickets.create({
-      data: {
-        tenant_id: tenantId,
-        client_id: client.id,
-        assunto: 'Solicitacao via WhatsApp',
-        descricao: 'Cliente solicitou atendimento via bot WhatsApp.',
-        prioridade: 'media',
-        status: 'aberto',
-        created_at: new Date(),
-        updated_at: new Date(),
-      },
-    })
-    return (
-      'Sua solicitacao de atendimento foi registrada! ' +
-      'Em breve um de nossos atendentes entrara em contato.\n\n' +
-      'Para mais opcoes, digite *menu*.'
-    )
-  }
-
+  if (SAUDACOES.includes(message)) return menuPrincipal(client)
+  if (message === '1' || /segunda via|fatura|boleto/.test(message)) return opcaoSegundaVia(client, tenantId)
+  if (message === '2' || /status|servico/.test(message)) return opcaoStatus(client, tenantId)
+  if (message === '3' || /carta|apresenta/.test(message)) return opcaoCarta(client, tenantId)
+  if (message === '4' || /suporte|atendente|humano/.test(message)) return opcaoSuporte(client, tenantId)
   if (message === '0' || /encerrar|sair/.test(message)) {
     return `Atendimento encerrado. Obrigado, ${client.nome}! Qualquer duvida, digite *menu*.`
   }
-
   return 'Desculpe, nao entendi. Digite *menu* para ver as opcoes disponiveis.'
 }
 

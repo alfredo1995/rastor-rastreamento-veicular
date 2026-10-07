@@ -114,6 +114,19 @@ function causasDoCorpo(obj: Record<string, unknown>): string {
   return ''
 }
 
+/**
+ * O texto de um campo de erro, aceitando as duas formas que os gateways usam:
+ * `{ message: 'x' }` e `{ error: { message: 'x' } }`.
+ */
+function textoDoCampo(v: unknown): string {
+  if (typeof v === 'string') return v.trim()
+  if (v && typeof v === 'object') {
+    const aninhado = (v as Record<string, unknown>).message
+    if (typeof aninhado === 'string') return aninhado.trim()
+  }
+  return ''
+}
+
 export function motivoDaFalha(r: HttpClientResult): string {
   if (r.error) return r.error.slice(0, 300)
 
@@ -125,14 +138,7 @@ export function motivoDaFalha(r: HttpClientResult): string {
     const causas = causasDoCorpo(obj)
 
     for (const chave of ['message', 'error', 'erro', 'msg', 'detail', 'description']) {
-      const v = obj[chave]
-      let geral = ''
-      if (typeof v === 'string' && v.trim()) geral = v.trim()
-      // Alguns devolvem { error: { message: '...' } }.
-      else if (v && typeof v === 'object') {
-        const aninhado = (v as Record<string, unknown>).message
-        if (typeof aninhado === 'string' && aninhado.trim()) geral = aninhado.trim()
-      }
+      const geral = textoDoCampo(obj[chave])
       if (!geral) continue
       // A causa repetindo o generico viraria "X: X". Acontece em provedor que
       // poe a mesma frase nos dois lugares.
@@ -197,6 +203,138 @@ function dispatcherMtls(verifyTls: boolean, cert: string, key: string): Agent {
   return agent
 }
 
+/**
+ * O array de cabecalhos no formato do PHP (`'Chave: valor'`) virando objeto.
+ *
+ * O formato e heranca do backend antigo, e fica: 40 e tantos lugares chamam
+ * `httpRequest` assim. O `Accept: application/json` entra sempre — e a regra
+ * do projeto, e ja evitou integracao devolvendo XML por omissao.
+ */
+function montarCabecalhos(headers: string[], cookie?: string): Record<string, string> {
+  const obj: Record<string, string> = { Accept: 'application/json' }
+  for (const h of headers) {
+    const idx = h.indexOf(':')
+    if (idx > 0) obj[h.slice(0, idx).trim()] = h.slice(idx + 1).trim()
+  }
+  if (cookie) obj.Cookie = cookie
+  return obj
+}
+
+/** `{}` e `[]` contam como SEM dados: e o default de quem so quer um GET. */
+function temConteudo(data: Record<string, unknown> | unknown[]): boolean {
+  if (data === null || data === undefined) return false
+  if (Array.isArray(data)) return data.length > 0
+  return Object.keys(data).length > 0
+}
+
+/**
+ * O CORPO da requisicao, e a URL que de fato vai ser chamada.
+ *
+ * Em funcao propria desde 07/10/2026: dentro de `httpRequest` esta arvore de
+ * quatro caminhos — corpo cru (SOAP), formulario, JSON, ou query string no GET
+ * — era metade da complexidade 33 da funcao. Ela ESCREVE no `headerObj` de
+ * proposito: o `Content-Type` depende de qual caminho foi tomado, e separar os
+ * dois faria o chamador ter de decidir duas vezes a mesma coisa.
+ */
+function montarCorpo(
+  verb: string,
+  url: string,
+  data: Record<string, unknown> | unknown[],
+  opcoes: { asForm: boolean; raw_body?: string | Buffer; content_type?: string },
+  headerObj: Record<string, string>
+): { body: string | Buffer | undefined; finalUrl: string } {
+  const temDados = temConteudo(data)
+  const comoQuery = new URLSearchParams(data as Record<string, string>).toString()
+
+  // Verbo sem corpo: o unico caminho e a query string do GET.
+  if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(verb)) {
+    const soGet = verb === 'GET' && temDados && !url.includes('?')
+    return { body: undefined, finalUrl: soGet ? `${url}?${comoQuery}` : url }
+  }
+
+  // Corpo cru (o SOAP da NFS-e manda o XML pronto).
+  if (opcoes.raw_body !== undefined) {
+    headerObj['Content-Type'] = opcoes.content_type ?? 'text/xml; charset=utf-8'
+    return { body: opcoes.raw_body, finalUrl: url }
+  }
+  if (!temDados) return { body: undefined, finalUrl: url }
+
+  if (opcoes.asForm) {
+    headerObj['Content-Type'] = 'application/x-www-form-urlencoded'
+    return { body: comoQuery, finalUrl: url }
+  }
+  if (!headerObj['Content-Type']) headerObj['Content-Type'] = 'application/json'
+  return { body: JSON.stringify(data), finalUrl: url }
+}
+
+/**
+ * Os cabecalhos da RESPOSTA no formato cru que o chamador espera.
+ *
+ * Cabecalho repetido (o caso do `set-cookie`) vira uma linha por valor, e nao
+ * uma linha com virgulas: quem le isto procura `JSESSIONID` linha a linha.
+ */
+function cabecalhosEmTexto(headers: Record<string, string | string[] | undefined>): string {
+  const linhas: string[] = []
+  for (const [k, v] of Object.entries(headers)) {
+    if (Array.isArray(v)) {
+      for (const item of v) linhas.push(`${k}: ${item}`)
+    } else if (v !== undefined) {
+      linhas.push(`${k}: ${v}`)
+    }
+  }
+  return linhas.join('\r\n')
+}
+
+/**
+ * A resposta do undici virando o `HttpClientResult` que o resto do sistema le.
+ *
+ * O corpo volta como TEXTO quando nao e JSON, e isso nao e descuido: gateway
+ * com erro costuma devolver HTML, e guardar o texto e o que permite ler o
+ * motivo depois, no log. Um `JSON.parse` que estoura perderia a unica pista.
+ */
+async function montarResultado(
+  res: { statusCode: number; headers: Record<string, string | string[] | undefined>; body: { text(): Promise<string> } },
+  returnHeaders: boolean
+): Promise<HttpClientResult> {
+  const text = await res.body.text()
+  let parsed: unknown = text
+  try {
+    parsed = JSON.parse(text)
+  } catch {
+    /* mantem texto cru se nao for JSON */
+  }
+
+  const result: HttpClientResult = {
+    success: res.statusCode >= 200 && res.statusCode < 300,
+    http_code: res.statusCode,
+    data: parsed,
+  }
+  if (returnHeaders) {
+    result.headers_raw = cabecalhosEmTexto(res.headers)
+    result.cookie = extractCookie(res.headers['set-cookie'])
+  }
+  return result
+}
+
+/**
+ * O destino e permitido? Devolve o resultado de RECUSA quando nao, e `null`
+ * quando a chamada pode seguir.
+ *
+ * Toda saida do sistema passa por `httpRequest`, entao e aqui que o destino e
+ * conferido: URL de integracao vem do banco, e a do importador vem do corpo da
+ * requisicao. Ver `services/destino-permitido.ts`.
+ */
+async function recusaDoDestino(url: string): Promise<HttpClientResult | null> {
+  try {
+    await exigirDestinoPermitido(url)
+    return null
+  } catch (e) {
+    const motivo = e instanceof Error ? e.message : String(e)
+    logger.warn({ evento: 'destino_recusado', url, motivo }, 'requisicao de saida bloqueada')
+    return { success: false, http_code: 0, data: null, error: motivo }
+  }
+}
+
 export async function httpRequest(
   method: string,
   url: string,
@@ -205,51 +343,17 @@ export async function httpRequest(
   timeoutSec = 30,
   options: HttpClientOptions = {}
 ): Promise<HttpClientResult> {
-  // Toda saida do sistema passa por aqui, entao e aqui que o destino e
-  // conferido: URL de integracao vem do banco, e a do importador vem do corpo
-  // da requisicao. Ver services/destino-permitido.ts.
-  try {
-    await exigirDestinoPermitido(url)
-  } catch (e) {
-    const motivo = e instanceof Error ? e.message : String(e)
-    logger.warn({ evento: 'destino_recusado', url, motivo }, 'requisicao de saida bloqueada')
-    return { success: false, http_code: 0, data: null, error: motivo }
-  }
+  const recusa = await recusaDoDestino(url)
+  if (recusa) return recusa
 
   const verifyTls = options.verify_tls ?? env.HTTP_TLS_VERIFY_DEFAULT
   const asForm = !!options.form
   const returnHeaders = !!options.return_headers
   const cookie = options.cookie
 
-  // Header array (formato PHP) -> objeto
-  const headerObj: Record<string, string> = { Accept: 'application/json' }
-  for (const h of headers) {
-    const idx = h.indexOf(':')
-    if (idx > 0) headerObj[h.slice(0, idx).trim()] = h.slice(idx + 1).trim()
-  }
-  if (cookie) headerObj.Cookie = cookie
-
-  let body: string | Buffer | undefined
-  let finalUrl = url
-
+  const headerObj = montarCabecalhos(headers, cookie)
   const verb = method.toUpperCase()
-  const hasBody = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(verb)
-  const hasData = data !== null && (Array.isArray(data) ? data.length > 0 : Object.keys(data).length > 0)
-
-  if (hasBody && options.raw_body !== undefined) {
-    body = options.raw_body
-    headerObj['Content-Type'] = options.content_type ?? 'text/xml; charset=utf-8'
-  } else if (hasBody && hasData) {
-    if (asForm) {
-      body = new URLSearchParams(data as Record<string, string>).toString()
-      headerObj['Content-Type'] = 'application/x-www-form-urlencoded'
-    } else {
-      body = JSON.stringify(data)
-      if (!headerObj['Content-Type']) headerObj['Content-Type'] = 'application/json'
-    }
-  } else if (verb === 'GET' && hasData && !url.includes('?')) {
-    finalUrl = url + '?' + new URLSearchParams(data as Record<string, string>).toString()
-  }
+  const { body, finalUrl } = montarCorpo(verb, url, data, { asForm, ...options }, headerObj)
 
   try {
     const res = await request(finalUrl, {
@@ -295,33 +399,7 @@ export async function httpRequest(
         : dispatcher(verifyTls),
     })
 
-    const text = await res.body.text()
-    let parsed: unknown = text
-    try {
-      parsed = JSON.parse(text)
-    } catch {
-      /* mantem texto cru se nao for JSON */
-    }
-
-    const result: HttpClientResult = {
-      success: res.statusCode >= 200 && res.statusCode < 300,
-      http_code: res.statusCode,
-      data: parsed,
-    }
-
-    if (returnHeaders) {
-      const headerLines: string[] = []
-      for (const [k, v] of Object.entries(res.headers)) {
-        if (Array.isArray(v)) {
-          for (const item of v) headerLines.push(`${k}: ${item}`)
-        } else if (v !== undefined) {
-          headerLines.push(`${k}: ${v}`)
-        }
-      }
-      result.headers_raw = headerLines.join('\r\n')
-      result.cookie = extractCookie(res.headers['set-cookie'])
-    }
-    return result
+    return await montarResultado(res, returnHeaders)
   } catch (err) {
     return {
       success: false,

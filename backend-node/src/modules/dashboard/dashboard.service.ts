@@ -27,6 +27,56 @@ function lastNMonths(n: number): Array<{ start: Date; end: Date; ym: string }> {
   return out
 }
 
+/**
+ * O faturamento dos ultimos seis meses, por mes — o grafico "Visao Geral".
+ *
+ * Em funcao propria desde 07/10/2026: `snapshot` tinha 255 linhas contra um
+ * teto declarado de 50, e estava exatamente no teto do `teto-de-complexidade`
+ * (255/255, folga ZERO) — a proxima metrica do painel quebraria o `npm run
+ * lint` sem ninguem ter escrito nada errado. Este bloco e o pedaco mais
+ * autocontido dela: entra `tenantId`, sai a serie do grafico.
+ */
+async function faturamentoPorMes(tid: bigint) {
+  // Faturamento por mes (ultimos 6 meses, baseado em invoices pagas).
+  // Uma unica agregacao com GROUP BY; antes era uma query por mes (6 no total).
+  // Os meses sem fatura paga continuam aparecendo zerados, como antes.
+  const months = lastNMonths(6)
+  const janelaInicio = months[0]!.start
+  const janelaFim = months[months.length - 1]!.end
+  // O agrupamento por mes saiu do SQL: `DATE_FORMAT` e exclusivo do MySQL.
+  // Buscando valor e data das faturas pagas da janela e agrupando aqui, o
+  // resultado e identico e a consulta roda nos dois bancos.
+  const faturasPagas = await prisma.invoices.findMany({
+    where: {
+      tenant_id: tid,
+      status: 'pago',
+      updated_at: { gte: janelaInicio, lte: janelaFim },
+    },
+    select: { valor: true, updated_at: true },
+  })
+
+  const porMes = new Map<string, { total: number; qtd: number }>()
+  for (const f of faturasPagas) {
+    if (!f.updated_at) continue
+    const chave = `${f.updated_at.getFullYear()}-${String(f.updated_at.getMonth() + 1).padStart(2, '0')}`
+    const acc = porMes.get(chave) ?? { total: 0, qtd: 0 }
+    acc.total += Number(f.valor ?? 0)
+    acc.qtd += 1
+    porMes.set(chave, acc)
+  }
+
+  const faturamento_por_mes_raw = months.map((m) => {
+    const acc = porMes.get(m.ym)
+    return {
+      mes: m.ym,
+      total: Math.round((acc?.total ?? 0) * 100) / 100,
+      qtd: acc?.qtd ?? 0,
+    }
+  })
+
+  return faturamento_por_mes_raw
+}
+
 export async function snapshot(tenantId: number) {
   const tid = BigInt(tenantId)
   const { start, end } = monthRange()
@@ -174,42 +224,7 @@ export async function snapshot(tenantId: number) {
     ? Math.round(duracoes.reduce((s, d) => s + d, 0) / duracoes.length)
     : 0
 
-  // Faturamento por mes (ultimos 6 meses, baseado em invoices pagas).
-  // Uma unica agregacao com GROUP BY; antes era uma query por mes (6 no total).
-  // Os meses sem fatura paga continuam aparecendo zerados, como antes.
-  const months = lastNMonths(6)
-  const janelaInicio = months[0]!.start
-  const janelaFim = months[months.length - 1]!.end
-  // O agrupamento por mes saiu do SQL: `DATE_FORMAT` e exclusivo do MySQL.
-  // Buscando valor e data das faturas pagas da janela e agrupando aqui, o
-  // resultado e identico e a consulta roda nos dois bancos.
-  const faturasPagas = await prisma.invoices.findMany({
-    where: {
-      tenant_id: tid,
-      status: 'pago',
-      updated_at: { gte: janelaInicio, lte: janelaFim },
-    },
-    select: { valor: true, updated_at: true },
-  })
-
-  const porMes = new Map<string, { total: number; qtd: number }>()
-  for (const f of faturasPagas) {
-    if (!f.updated_at) continue
-    const chave = `${f.updated_at.getFullYear()}-${String(f.updated_at.getMonth() + 1).padStart(2, '0')}`
-    const acc = porMes.get(chave) ?? { total: 0, qtd: 0 }
-    acc.total += Number(f.valor ?? 0)
-    acc.qtd += 1
-    porMes.set(chave, acc)
-  }
-
-  const faturamento_por_mes_raw = months.map((m) => {
-    const acc = porMes.get(m.ym)
-    return {
-      mes: m.ym,
-      total: Math.round((acc?.total ?? 0) * 100) / 100,
-      qtd: acc?.qtd ?? 0,
-    }
-  })
+  const faturamento_por_mes_raw = await faturamentoPorMes(tid)
 
   // Top 5 planos mais vendidos (ultimos 90 dias) - card "Planos + Vendidos"
   // Junction plan_vehicle agrupa por plan_id; JOIN plans para o nome.
