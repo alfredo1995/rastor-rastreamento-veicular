@@ -118,3 +118,62 @@ export const IconeOlho = ({ tamanho = 17 }) => (
     <circle cx="12" cy="12" r="3.1" />
   </svg>
 )
+
+/**
+ * CAPACETE de obra — o TECNICO, no titulo do cartao de Instaladores.
+ *
+ * Nos cartoes de Indicadores o avatar carrega informacao (predio para CNPJ,
+ * pessoa para CPF). Aqui todo cadastro e uma pessoa, entao o desenho e sempre o
+ * mesmo — e vale assim mesmo, pela mesma razao que vale em Chips e
+ * Rastreadores: o titulo e um nome solto, e o icone diz DE QUE LISTA aquele
+ * nome e quando o cartao e visto fora do contexto do menu.
+ *
+ * Capacete, e nao a chave inglesa que estava aqui primeiro: medida na tela a
+ * 17px, a chave virava um TRACO DIAGONAL com um gancho — indistinguivel do
+ * lapis laranja que fica dois centimetros abaixo, no botao de editar. O
+ * capacete tem silhueta propria (cupula larga sobre uma aba reta) e sobrevive
+ * ao tamanho; cupula, duas nervuras e aba se leem como uma coisa so.
+ */
+export const IconeTecnico = ({ tamanho = 17 }) => (
+  <svg {...base(tamanho)}>
+    {/* Cupula */}
+    <path d="M5 14.5v-1.2a7 7 0 0 1 14 0v1.2" />
+    {/* As duas nervuras: sem elas a cupula lisa parece um arco qualquer. */}
+    <path d="M9.4 7.6v6.9M14.6 7.6v6.9" />
+    {/* Aba */}
+    <path d="M2.6 14.5h18.8v2.2a1.6 1.6 0 0 1-1.6 1.6H4.2a1.6 1.6 0 0 1-1.6-1.6z" />
+  </svg>
+)
+
+/**
+ * Celular — o ACESSO AO APLICATIVO.
+ *
+ * E o unico dado do cartao que nao e cadastro e sim consequencia: tecnico
+ * "Sem login" nao enxerga ordem nenhuma no celular, e a instalacao nao
+ * acontece sem erro em lugar nenhum. O desenho de um telefone de mao e o que
+ * liga a palavra "acesso" ao aparelho onde ele falta.
+ */
+export const IconeCelular = ({ tamanho = 14 }) => (
+  <svg {...base(tamanho)}>
+    <rect x="6.5" y="2.5" width="11" height="19" rx="2.5" />
+    <path d="M10.5 5.5h3" />
+    <circle cx="12" cy="18" r="0.9" fill="currentColor" stroke="none" />
+  </svg>
+)
+
+/** Etiqueta com furo — o codigo interno do cadastro. */
+export const IconeEtiqueta = ({ tamanho = 14 }) => (
+  <svg {...base(tamanho)}>
+    <path d="M12.6 2.6H20a1.4 1.4 0 0 1 1.4 1.4v7.4a2 2 0 0 1-.6 1.4l-7.4 7.4a2 2 0 0 1-2.8 0l-7-7a2 2 0 0 1 0-2.8l7.4-7.4a2 2 0 0 1 1.4-.6z" />
+    <circle cx="17" cy="7" r="1.4" />
+  </svg>
+)
+
+/** Prancheta — as ordens de servico do tecnico. */
+export const IconeOrdem = ({ tamanho = 14 }) => (
+  <svg {...base(tamanho)}>
+    <path d="M9 3.5H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-14a2 2 0 0 0-2-2h-2" />
+    <rect x="9" y="1.8" width="6" height="3.4" rx="1" />
+    <path d="M8.5 11h7M8.5 15h4.5" />
+  </svg>
+)

@@ -85,7 +85,48 @@ export async function show(id: number, tenantId: number) {
       select: { id: true, nome: true, email: true },
     })
   }
-  return { ...installer, user }
+  /*
+   * AS ORDENS DESTE TECNICO — o unico numero que diz se o cadastro vale algo.
+   *
+   * Entrou em 07/10/2026 com a ficha do instalador, e e a pergunta que a tela
+   * nao sabia responder: a lista mostra nome, cidade e valor, e nenhum deles
+   * muda quando o tecnico para de trabalhar. Um cadastro com zero ordens em
+   * aberto e zero concluidas e um cadastro que nunca foi usado; um com ordens
+   * EM ABERTO e `acesso_app: 'Sem login'` e trabalho parado agora — e esse par
+   * so aparece quando os dois numeros estao na mesma tela.
+   *
+   * Pela COLUNA `installer_id`, e nao pelo nome: e a mesma armadilha que o
+   * ponto de instalacao levou ate 06/10/2026, quando a conta era
+   * `endereco LIKE '%' || nome || '%'` e um ponto chamado "CENTRO" colhia toda
+   * ordem cujo endereco tivesse a palavra.
+   *
+   * Os estados sao os mesmos do ponto de proposito: `pendentes` conta
+   * `aberta`, `agendada` e `em_andamento` — as tres que ainda esperam alguem.
+   * `cancelada` nao entra em nenhuma das duas colunas, e e por isso que a soma
+   * das duas pode ser menor que o total.
+   */
+  const stats = await prisma.$queryRaw<Array<{ total_os: bigint; concluidas: bigint; pendentes: bigint }>>`
+    SELECT COUNT(*) AS total_os,
+           SUM(CASE WHEN status = 'concluida' THEN 1 ELSE 0 END) AS concluidas,
+           SUM(CASE WHEN status IN ('aberta','agendada','em_andamento') THEN 1 ELSE 0 END) AS pendentes
+    FROM service_orders
+    WHERE tenant_id = ${BigInt(tenantId)} AND installer_id = ${BigInt(id)}
+  `
+  return {
+    // `comAcesso`, a MESMA funcao da listagem: a ficha abre a partir do cartao
+    // e precisa da mesma resposta. Repetir `user_id ? ... : ...` aqui seria a
+    // segunda leitura da regra, e e assim que a lista passa a dizer uma coisa e
+    // o quadro, outra.
+    ...comAcesso(installer),
+    user,
+    os_stats: stats[0]
+      ? {
+          total_os: Number(stats[0].total_os),
+          concluidas: Number(stats[0].concluidas ?? 0),
+          pendentes: Number(stats[0].pendentes ?? 0),
+        }
+      : { total_os: 0, concluidas: 0, pendentes: 0 },
+  }
 }
 
 /**

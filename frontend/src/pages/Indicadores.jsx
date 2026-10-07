@@ -51,10 +51,15 @@ const columns = [
   },
   // CHIPS, e nao "rotulo: valor" em texto. Os dois dados que se procuram num
   // parceiro sao ONDE ele atua e QUANTO foi combinado pagar — a mesma dupla
-  // que Vendedores e Instaladores ja destacam (📍 azul, 💰 verde). Em texto
-  // corrido eles tinham o mesmo peso do telefone.
-  { key: 'cidade', label: 'Cidade', chip: 'blue', chipIcone: '📍' },
-  { key: 'recompensa_padrao', label: 'Recompensa', money: true, chip: 'green', chipIcone: '💰' },
+  // que Vendedores e Instaladores ja destacam. Em texto corrido eles tinham o
+  // mesmo peso do telefone.
+  //
+  // DESENHO e nao emoji desde 07/10/2026: o 📍 sai VERMELHO dentro do chip
+  // azul e o 💰 sai AMARELO dentro do verde — emoji nao aceita cor, entao
+  // cada chip tinha duas cores brigando, a da informacao e a que a fonte do
+  // sistema escolheu. Com `currentColor` o desenho e da cor do chip.
+  { key: 'cidade', label: 'Cidade', chip: 'blue', chipIcone: <IconeLocal tamanho={12} /> },
+  { key: 'recompensa_padrao', label: 'Recompensa', money: true, chip: 'green', chipIcone: <IconeDinheiro tamanho={12} /> },
   {
     key: 'telefone', label: 'Telefone',
     // `telefone` formata: o cartão mostrava os onze dígitos colados
