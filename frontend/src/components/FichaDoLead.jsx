@@ -35,7 +35,6 @@ import {
   IconeTelefone, IconeEmail, IconeLocal, IconeDocumento, IconeCelular,
   IconeEtiqueta, IconeNota, IconeDinheiro,
 } from './IconesDeCampo'
-import { IconePessoa } from './IconesDaMigracao'
 
 const soDigitos = (v) => String(v || '').replace(/\D/g, '')
 const fmtBRL = (v) => Number(v ?? 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
@@ -51,11 +50,15 @@ function linkDoWhatsapp(valor) {
  * Uma seção da ficha: o cabeçalho (ícone + nome) e a caixa com os dados.
  *
  * `titulo` é OPCIONAL, e a seção sem título não desenha cabeçalho nenhum —
- * nem o ícone. Pedido do dono em 07/10/2026 para "Origem e responsável" e
- * "Acompanhamento": ali o nome da seção não dizia nada que o rótulo de cada
- * campo já não dissesse ("ORIGEM", "RESPONSÁVEL", "PRÓXIMA AÇÃO"), e cada
- * cabeçalho repetido empurrava a observação — que é o que se lê de verdade —
- * mais um pedaço para baixo da dobra.
+ * nem o ícone. Pedido do dono em 07/10/2026, primeiro para "Origem e
+ * responsável" e "Acompanhamento" e no mesmo dia para as outras duas: hoje
+ * NENHUMA seção da ficha tem título. O nome da seção não dizia nada que o
+ * rótulo de cada campo já não dissesse ("TELEFONE", "E-MAIL", "VEÍCULO",
+ * "PRÓXIMA AÇÃO"), e cada cabeçalho repetido empurrava a observação — que é o
+ * que se lê de verdade — mais um pedaço para baixo da dobra.
+ *
+ * O parâmetro fica de pé porque a divisão em caixas continua sendo a mesma, e
+ * uma seção futura pode precisar se nomear.
  *
  * O `marginTop` de `espaco` continua: sem título, é ELE que separa uma caixa
  * da outra. Zerado, as duas últimas viram um bloco cinza só.
@@ -223,7 +226,11 @@ export default function FichaDoLead({
             </div>
           </div>
 
-          <SecaoDaFicha icone={<IconePessoa tamanho={16} />} titulo="Contato">
+          {/* Sem titulo: "CONTATO" e "VEICULO E PLANO" saem na mesma decisao
+              das duas ultimas secoes (dono, 07/10/2026) — o rotulo de cada
+              campo ja diz TELEFONE, WHATSAPP, E-MAIL, VEICULO, PLANO, e o
+              cabecalho so empurrava o conteudo para baixo da dobra. */}
+          <SecaoDaFicha>
             <GradeDeDados minimo={170}>
               <DadoComAtalho
                 icone={<IconeTelefone tamanho={14} />} rotulo="Telefone" valor={telefone}
@@ -246,7 +253,7 @@ export default function FichaDoLead({
             </GradeDeDados>
           </SecaoDaFicha>
 
-          <SecaoDaFicha espaco icone={<IconeDoVeiculo veiculo={lead} tamanho={16} />} titulo="Veículo e plano">
+          <SecaoDaFicha espaco>
             <GradeDeDados minimo={170}>
               <Dado icone={<IconeDoVeiculo veiculo={lead} tamanho={14} />} rotulo="Veículo">{veiculo}</Dado>
               <Dado rotulo="Cor">{lead.veiculo_cor}</Dado>
