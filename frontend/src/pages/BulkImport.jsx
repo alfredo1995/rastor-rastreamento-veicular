@@ -228,6 +228,32 @@ function ficaEmMinusculas(chave) {
 }
 
 /**
+ * A conferência da linha, num lugar só — e dizendo DE QUAL CAMPO é cada recusa.
+ *
+ * Até 07/10/2026 a mesma regra estava escrita três vezes (ao ler a planilha, ao
+ * salvar a linha e ao consultar a placa) e produzia só uma lista de frases
+ * soltas: `['Nome obrigatório', 'Placa inválida']`. A lista basta para o cartão,
+ * que mostra a linha inteira — mas o modal de edição abre VINTE E QUATRO campos
+ * no caso dos Leads, e a frase no topo não diz em qual deles clicar. Quem abre
+ * esse modal abre para consertar exatamente o campo que recusou a linha.
+ *
+ * Devolve os dois formatos: `textos` para a tarja (como sempre foi) e `porCampo`
+ * para marcar o campo na hora de desenhar o formulário.
+ */
+function conferirLinha(linha, entityType, entityConfig) {
+  const porCampo = {}
+  if (entityType === 'vehicles') {
+    if (!linha.placa) porCampo.placa = 'Placa obrigatória'
+    else if (!isValidPlaca(linha.placa)) porCampo.placa = 'Placa inválida'
+  } else {
+    entityConfig.fields.filter(f => f.required).forEach(f => {
+      if (!linha[f.key]) porCampo[f.key] = `${f.label} obrigatório`
+    })
+  }
+  return { textos: Object.values(porCampo), porCampo }
+}
+
+/**
  * O nome da coluna sem acento, sem caixa e sem separador.
  *
  * O acento TEM de sair antes do descarte de símbolos, e não é detalhe: com
@@ -420,30 +446,21 @@ export default function BulkImport() {
         }
         mapped[field] = val
       })
-      // Validar placa para veículos
-      if (entityType === 'vehicles') {
-        if (!mapped.placa) {
-          mapped._errors.push('Placa obrigatória')
-          mapped._status = 'erro'
-        } else if (!isValidPlaca(mapped.placa)) {
-          mapped._errors.push('Placa inválida')
-          mapped._status = 'erro'
-        } else {
-          mapped.placa = mapped.placa.replace(/[^A-Za-z0-9]/g, '').toUpperCase()
-          mapped._status = 'ok'
-        }
-      } else {
-        const requiredFields = entityConfig.fields.filter(f => f.required)
-        requiredFields.forEach(f => {
-          if (!mapped[f.key]) {
-            mapped._errors.push(`${f.label} obrigatório`)
-            mapped._status = 'erro'
-          }
-        })
-        if (mapped._errors.length === 0) mapped._status = 'ok'
+      const { textos, porCampo } = conferirLinha(mapped, entityType, entityConfig)
+      // A placa só se normaliza quando passou na conferência: `replace` numa
+      // placa inválida produziria uma placa de aparência boa e errada.
+      if (entityType === 'vehicles' && !porCampo.placa) {
+        mapped.placa = mapped.placa.replace(/[^A-Za-z0-9]/g, '').toUpperCase()
       }
+      mapped._errors = textos
+      mapped._errosPorCampo = porCampo
+      mapped._status = textos.length === 0 ? 'ok' : 'erro'
       return mapped
-    }).filter(r => Object.keys(r).length > 3) // tem pelo menos 1 campo além de _index, _status, _errors
+      // Linha vazia da planilha fora: sobra a que tem ao menos UM campo com
+      // conteúdo. Contava as chaves do objeto (`> 3`) contra o número de chaves
+      // internas — e esse número muda quando se acrescenta uma, como o
+      // `_errosPorCampo`, descartando silenciosamente a planilha inteira.
+    }).filter(r => fieldKeys.some(k => r[k]))
     setEditRows(rows)
     setStep(3)
     setError('')
@@ -457,26 +474,51 @@ export default function BulkImport() {
     setEditingRow(idx)
   }
 
-  function saveEditRow() {
-    if (editingRow === null) return
+  /**
+   * Grava o que está no formulário na linha e devolve a lista já atualizada.
+   *
+   * Separado do `saveEditRow` porque a navegação entre linhas (Anterior /
+   * Próxima, dentro do próprio modal) precisa gravar a atual ANTES de trocar —
+   * sem isso, andar uma linha joga fora o que a pessoa acabou de digitar, sem
+   * aviso e sem desfazer.
+   */
+  function linhasComAEdicaoGravada() {
     const updated = [...editRows]
     const row = { ...updated[editingRow] }
     fieldKeys.forEach(k => { row[k] = editForm[k] || '' })
-    // Revalidar
-    row._errors = []
-    if (entityType === 'vehicles') {
-      if (!row.placa) { row._errors.push('Placa obrigatória') }
-      else if (!isValidPlaca(row.placa)) { row._errors.push('Placa inválida') }
-      else { row.placa = row.placa.replace(/[^A-Za-z0-9]/g, '').toUpperCase() }
-    } else {
-      entityConfig.fields.filter(f => f.required).forEach(f => {
-        if (!row[f.key]) row._errors.push(`${f.label} obrigatório`)
-      })
+    const { textos, porCampo } = conferirLinha(row, entityType, entityConfig)
+    if (entityType === 'vehicles' && !porCampo.placa) {
+      row.placa = row.placa.replace(/[^A-Za-z0-9]/g, '').toUpperCase()
     }
-    row._status = row._errors.length === 0 ? 'ok' : 'erro'
+    row._errors = textos
+    row._errosPorCampo = porCampo
+    row._status = textos.length === 0 ? 'ok' : 'erro'
     updated[editingRow] = row
-    setEditRows(updated)
+    return updated
+  }
+
+  function saveEditRow() {
+    if (editingRow === null) return
+    setEditRows(linhasComAEdicaoGravada())
     setEditingRow(null)
+  }
+
+  /**
+   * Salva a linha aberta e abre OUTRA sem sair do modal.
+   *
+   * O trabalho desta tela é percorrer as linhas recusadas, e até aqui cada uma
+   * custava fechar o modal, achar o cartão na grade e clicar no lápis de novo —
+   * com o agravante de que a linha recém-corrigida sai do filtro "Com erro" e
+   * reembaralha a grade debaixo do dedo.
+   */
+  function irParaLinha(destino) {
+    if (editingRow === null || destino == null) return
+    const linhas = linhasComAEdicaoGravada()
+    setEditRows(linhas)
+    const form = {}
+    fieldKeys.forEach(k => { form[k] = linhas[destino][k] || '' })
+    setEditForm(form)
+    setEditingRow(destino)
   }
 
   function removeRow(idx) {
@@ -503,8 +545,12 @@ export default function BulkImport() {
       if (fields.combustivel) r.combustivel = (fields.combustivel || '').toUpperCase()
       if (fields.municipio) r.municipio = (fields.municipio || '').toUpperCase()
       if (fields.uf) r.uf = (fields.uf || '').toUpperCase()
-      r._status = 'ok'
-      r._errors = []
+      // Reconferir, e não declarar `ok`: a consulta preenche marca/modelo/cor,
+      // e não torna válida uma placa que a conferência recusou.
+      const { textos, porCampo } = conferirLinha(r, entityType, entityConfig)
+      r._errors = textos
+      r._errosPorCampo = porCampo
+      r._status = textos.length === 0 ? 'ok' : 'erro'
       updated[idx] = r
       setEditRows(updated)
     } catch {
@@ -1141,78 +1187,195 @@ export default function BulkImport() {
       )}
 
       {/* ======== MODAL EDITAR LINHA ======== */}
-      {editingRow !== null && (
-        <div className="ios-modal-overlay" onClick={() => setEditingRow(null)}>
-          <div className="ios-modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 520 }}>
-            <div className="ios-modal-header">
-              <button className="ios-btn ios-btn-plain" onClick={() => setEditingRow(null)}>Cancelar</button>
-              <h2>Linha #{editingRow + 1}</h2>
-              <button className="ios-btn ios-btn-plain" style={{ fontWeight: 600 }} onClick={saveEditRow}>Salvar</button>
-            </div>
-            <div className="ios-modal-body">
-              {editRows[editingRow]?._errors?.length > 0 && (
-                <div style={{
-                  display: 'flex', alignItems: 'flex-start', gap: 8,
-                  padding: '10px 14px', marginBottom: 16, borderRadius: 8,
-                  borderLeft: '4px solid var(--color-red)',
-                  background: 'rgba(255,59,48,0.08)', fontSize: 13, color: 'var(--color-red)',
-                  lineHeight: 1.45,
-                }}>
-                  <span style={{ display: 'inline-flex', flexShrink: 0, marginTop: 1 }}>
-                    <IconeAlerta tamanho={14} />
-                  </span>
-                  {editRows[editingRow]._errors.join(' · ')}
-                </div>
-              )}
-              {/* O formulario em SECOES: obrigatorio em cima, o resto embaixo.
-                  Uma lista corrida de 24 campos (o caso dos Leads) nao tem
-                  onde o olho parar, e o campo que recusou a linha fica no meio
-                  dela sem nenhum destaque. */}
-              {[
-                { titulo: 'Obrigatórios', icone: <IconeAlerta tamanho={15} />, campos: entityConfig.fields.filter(f => f.required) },
-                { titulo: 'Demais campos', icone: <IconeNota tamanho={15} />, campos: entityConfig.fields.filter(f => !f.required) },
-              ].filter(g => g.campos.length > 0).map(g => (
-                <div key={g.titulo} style={{ marginBottom: 14 }}>
-                  <Secao icone={g.icone} titulo={g.titulo} />
-                  <div className="ios-list">
-                    {g.campos.map(f => (
-                      <div key={f.key} className="ios-form-row">
-                        <label>
-                          {f.label}
-                          {f.required && <span style={{ color: 'var(--color-red)', marginLeft: 4 }}>*</span>}
-                        </label>
-                        {/* A MESMA regra de caixa do passo de revisao, e nao
-                            uma propria. `estagio` e `origem` estao em
-                            `CAMPOS_INTOCADOS`: o servidor compara esses dois
-                            com a lista de codigos e recusa a linha inteira com
-                            um valor que nao reconhece. Este campo era o unico
-                            lugar da tela que os punha em MAIUSCULAS — abrir a
-                            linha para consertar o nome mudava o estagio junto,
-                            sem ninguem ter digitado nele. */}
-                        <input
-                          type="text"
-                          placeholder={f.label}
-                          value={editForm[f.key] || ''}
-                          onChange={e => setEditForm(prev => ({
-                            ...prev,
-                            [f.key]: CAMPOS_INTOCADOS.has(f.key) ? e.target.value
-                              : ficaEmMinusculas(f.key) ? e.target.value.toLowerCase()
-                                : caixaDoPainel(e.target.value)
-                          }))}
-                          style={{
-                            textTransform: CAMPOS_INTOCADOS.has(f.key) ? 'none'
-                              : ficaEmMinusculas(f.key) ? 'lowercase' : 'uppercase',
-                          }}
-                        />
-                      </div>
-                    ))}
+      {/* O modal existe para CONSERTAR a linha que a conferência recusou, e é
+          por aí que ele foi refeito em 07/10/2026 (pedido do dono em cima de um
+          print):
+
+          · o erro não dizia ONDE. Vinha como uma frase no topo
+            ("Nome obrigatório · Telefone inválido") e, logo abaixo, vinte e
+            quatro campos iguais — achar qual era trabalho de leitura. Agora o
+            campo recusado tem faixa e fundo vermelhos, e a frase embaixo DELE;
+          · o campo vazio parecia preenchido: o `text-transform: uppercase` do
+            input vale também para o placeholder, então "Telefone" saía
+            "TELEFONE" em cinza, com a mesma cara de um dado importado. E o
+            placeholder só repetia o rótulo que já está à esquerda — saiu;
+          · corrigir a segunda linha recusada custava fechar o modal, achar o
+            cartão na grade e clicar no lápis — com a grade reembaralhando,
+            porque a linha corrigida sai do filtro "Com erro". O rodapé agora
+            anda de linha em linha e pula direto para a próxima recusada;
+          · as seções usavam o cabeçalho de PÁGINA. Dentro de um modal o padrão
+            é o do formulário: rótulo pequeno em caixa alta e a caixa cinza
+            (`--color-surface-secondary`), como em todo Novo/Editar da CrudPage. */}
+      {editingRow !== null && (() => {
+        const linha = editRows[editingRow] || {}
+        const errosPorCampo = linha._errosPorCampo || {}
+        const primeiroCampoComErro = Object.keys(errosPorCampo)[0]
+        const outrasComErro = editRows
+          .map((r, i) => (r._status === 'erro' && i !== editingRow ? i : null))
+          .filter(i => i !== null)
+        // A próxima recusada DEPOIS desta; não havendo, volta à primeira — com
+        // três linhas erradas, parar na última obrigaria a fechar e recomeçar.
+        const proximaComErro = outrasComErro.find(i => i > editingRow) ?? outrasComErro[0] ?? null
+        return (
+          <div className="ios-modal-overlay" onClick={() => setEditingRow(null)}>
+            <div className="ios-modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 560 }}>
+              <div className="ios-modal-header">
+                <button className="ios-btn ios-btn-plain" onClick={() => setEditingRow(null)}>Cancelar</button>
+                {/* O veredito vem junto do número: o cartão mostra
+                    "Válida"/"Com erro" e o modal abria sem dizer em que estado
+                    a linha está — e é o estado que diz se ainda há o que fazer. */}
+                <h2 style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                  Linha #{editingRow + 1}
+                  <Chip
+                    cor={linha._status === 'erro' ? 'red' : 'green'}
+                    icone={linha._status === 'erro' ? <IconeAlerta tamanho={12} /> : <IconeVisto tamanho={12} />}
+                  >{linha._status === 'erro' ? 'Com erro' : 'Válida'}</Chip>
+                </h2>
+                <button className="ios-btn ios-btn-plain" style={{ fontWeight: 600 }} onClick={saveEditRow}>Salvar</button>
+              </div>
+
+              <div className="ios-modal-body">
+                {linha._errors?.length > 0 && (
+                  <div style={{
+                    display: 'flex', alignItems: 'flex-start', gap: 8,
+                    padding: '10px 14px', marginBottom: 16, borderRadius: 8,
+                    borderLeft: '4px solid var(--color-red)',
+                    background: 'rgba(255,59,48,0.08)', fontSize: 13, color: 'var(--color-red)',
+                    lineHeight: 1.45,
+                  }}>
+                    <span style={{ display: 'inline-flex', flexShrink: 0, marginTop: 1 }}>
+                      <IconeAlerta tamanho={14} />
+                    </span>
+                    <span>
+                      {linha._errors.length === 1
+                        ? linha._errors[0]
+                        : `${linha._errors.length} campos recusados — estão marcados abaixo.`}
+                    </span>
                   </div>
+                )}
+
+                {/* O formulário em SEÇÕES: obrigatório em cima, o resto embaixo.
+                    Uma lista corrida de 24 campos (o caso dos Leads) não tem
+                    onde o olho parar. */}
+                {[
+                  { titulo: 'Obrigatórios', icone: <IconeAlerta tamanho={14} />, campos: entityConfig.fields.filter(f => f.required) },
+                  { titulo: 'Demais campos', icone: <IconeNota tamanho={14} />, campos: entityConfig.fields.filter(f => !f.required) },
+                ].filter(g => g.campos.length > 0).map((g, idx) => (
+                  <div key={g.titulo}>
+                    <div className="ios-list-header" style={{
+                      marginTop: idx ? 14 : 0, paddingLeft: 4,
+                      display: 'flex', alignItems: 'center', gap: 7,
+                    }}>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', flexShrink: 0 }}>{g.icone}</span>
+                      {g.titulo}
+                    </div>
+                    <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
+                      {g.campos.map(f => {
+                        const erro = errosPorCampo[f.key]
+                        return (
+                          <div
+                            key={f.key}
+                            className="ios-form-row"
+                            style={erro ? {
+                              // Faixa na borda ALÉM do fundo: no tema escuro um
+                              // fundo de 7% quase não aparece, e a faixa é o que
+                              // sobrevive aos dois temas.
+                              display: 'block',
+                              background: 'rgba(255,59,48,0.07)',
+                              boxShadow: 'inset 3px 0 0 var(--color-red)',
+                            } : undefined}
+                          >
+                            {/* `display: contents` no caso normal: o invólucro
+                                existe só para o campo com erro poder empilhar a
+                                mensagem embaixo, e sem ele a linha deixaria de
+                                ser o flex de rótulo+valor que o `.ios-form-row`
+                                desenha. */}
+                            <div style={erro ? { display: 'flex', alignItems: 'center' } : { display: 'contents' }}>
+                              <label>
+                                {f.label}
+                                {f.required && <span style={{ color: 'var(--color-red)', marginLeft: 4 }}>*</span>}
+                              </label>
+                              {/* A MESMA regra de caixa do passo de revisão, e não
+                                  uma própria. `estagio` e `origem` estão em
+                                  `CAMPOS_INTOCADOS`: o servidor compara esses dois
+                                  com a lista de códigos e recusa a linha inteira com
+                                  um valor que não reconhece. Este campo era o único
+                                  lugar da tela que os punha em MAIÚSCULAS — abrir a
+                                  linha para consertar o nome mudava o estágio junto,
+                                  sem ninguém ter digitado nele. */}
+                              <input
+                                type="text"
+                                autoFocus={f.key === primeiroCampoComErro}
+                                value={editForm[f.key] || ''}
+                                onChange={e => setEditForm(prev => ({
+                                  ...prev,
+                                  [f.key]: CAMPOS_INTOCADOS.has(f.key) ? e.target.value
+                                    : ficaEmMinusculas(f.key) ? e.target.value.toLowerCase()
+                                      : caixaDoPainel(e.target.value)
+                                }))}
+                                style={{
+                                  textTransform: CAMPOS_INTOCADOS.has(f.key) ? 'none'
+                                    : ficaEmMinusculas(f.key) ? 'lowercase' : 'uppercase',
+                                }}
+                              />
+                            </div>
+                            {erro && (
+                              <div style={{
+                                fontSize: 12, color: 'var(--color-red)', textAlign: 'right',
+                                marginTop: 2, lineHeight: 1.35,
+                              }}>{erro}</div>
+                            )}
+                          </div>
+                        )
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Rodapé GRUDADO embaixo (`sticky`): quem rola os 24 campos dos
+                  Leads chega ao fim da lista, e a navegação sumiria de vista se
+                  só acompanhasse o conteúdo. O modal é o container da rolagem
+                  (`.ios-modal { overflow-y: auto }`), então `bottom: 0` basta. */}
+              <div style={{
+                position: 'sticky', bottom: 0, zIndex: 1,
+                display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                gap: 8, flexWrap: 'wrap',
+                padding: '12px 20px', background: 'var(--color-surface)',
+                borderTop: '0.5px solid var(--color-separator)',
+              }}>
+                <button
+                  className="ios-btn ios-btn-secondary ios-btn-sm"
+                  disabled={editingRow === 0}
+                  onClick={() => irParaLinha(editingRow - 1)}
+                >← Anterior</button>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
+                  <span style={{ fontSize: 12, color: 'var(--color-text-secondary)', fontVariantNumeric: 'tabular-nums' }}>
+                    {editingRow + 1} de {editRows.length}
+                  </span>
+                  {/* O atalho que faz o trabalho desta tela: numa planilha de 300
+                      linhas com 4 recusadas, andar de uma em uma não é percurso,
+                      é caçada. Some quando não há mais nenhuma. */}
+                  {proximaComErro !== null && (
+                    <button
+                      className="ios-btn ios-btn-sm"
+                      style={{ background: 'var(--color-red)', color: '#fff' }}
+                      onClick={() => irParaLinha(proximaComErro)}
+                    >Próxima com erro</button>
+                  )}
                 </div>
-              ))}
+
+                <button
+                  className="ios-btn ios-btn-secondary ios-btn-sm"
+                  disabled={editingRow >= editRows.length - 1}
+                  onClick={() => irParaLinha(editingRow + 1)}
+                >Próxima →</button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )
+      })()}
 
       {/* ======== PASSO 4: resultado ======== */}
       {step === 4 && result && (

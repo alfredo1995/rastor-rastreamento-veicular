@@ -557,6 +557,24 @@ button {
   color: var(--color-text-placeholder);
 }
 
+/* O PLACEHOLDER nao e dado, entao nao entra na caixa do dado.
+ *
+ * Os campos de texto do painel sao `text-transform: uppercase` (a caixa do
+ * cadastro), e o navegador aplica isso tambem ao placeholder: a dica
+ * "Ex: 30" saia "EX: 30", e no modal de correcao da importacao o rotulo
+ * repetido virava "TELEFONE" em cinza — com a mesma cara de um dado que veio
+ * da planilha, num campo que estava VAZIO. Quem confere a linha lia valor onde
+ * nao havia nenhum.
+ *
+ * A regra vale para todo input e textarea do painel, e nao so para a
+ * `.ios-form-row`: a mesma caixa alta e aplicada nos formularios da CrudPage e
+ * nos campos soltos dos modais. */
+input::placeholder,
+textarea::placeholder {
+  text-transform: none;
+  letter-spacing: normal;
+}
+
 /* ============================================
    iOS Search Bar
    ============================================ */
