@@ -23,6 +23,13 @@
  * senao o teto deixa de apertar e vira enfeite, que e o mesmo defeito que a
  * catraca de avisos ja teve.
  *
+ * ─── Provado nos DOIS sentidos (07/10/2026) ─────────────────────────
+ *
+ * Guarda que nunca fica vermelha nao e guarda. Medido a mao, e desfeito em
+ * seguida: um arquivo com uma funcao de complexidade 12 fez o teto de
+ * quantidade reprovar com 141/140; silenciar um aviso existente fez a outra
+ * ponta reprovar, cobrando que o numero ACOMPANHE a limpeza (139 < 140).
+ *
  * ─── Como ler uma falha ──────────────────────────────────────────────
  *
  * A saida diz funcao, arquivo, linha e quanto passou. Duas saidas honestas:
@@ -33,17 +40,56 @@
  */
 import { execFileSync } from 'node:child_process'
 
-/** Medido em 18/09/2026. Baixe junto com cada refatoracao. */
+/** Medido em 07/10/2026 (era 18/09). Baixe junto com cada refatoracao. */
 const TETO = {
-  complexity: 40,             // sync.routes.ts > gravarDispositivo
-  'max-lines-per-function': 255, // dashboard.service.ts > snapshot
-  // app.ts > createApp. 80 -> 81 em 25/09: `createApp` e uma LISTA de registro
-  // de routers (`app.use(...)`), e cresce 1 statement por modulo novo — aqui,
-  // o router `marca` (feature de 24/09). E crescimento essencial, nao divida
-  // acidental. Se este numero virar tripwire a cada modulo, a saida real e
-  // montar os routers por um laco sobre uma lista, e nao subir o teto de novo.
-  'max-statements': 81,
+  // 40 -> 34 em 07/10/2026: `sync.routes > gravarDispositivo` tinha 40 e virou
+  // quatro etapas com nome. O pior caso agora e a emissao de NFS-e.
+  complexity: 34,             // services/fiscal/nfse-service.ts > emitir
+  // 255 -> 228 em 07/10/2026. O numero antigo era o PROPRIO tamanho do
+  // `snapshot`: folga zero, e a proxima metrica do painel quebraria o lint sem
+  // ninguem ter escrito nada errado. Saiu `faturamentoPorMes`.
+  'max-lines-per-function': 228, // dashboard.service.ts > snapshot
+  // 81 -> 54 em 07/10/2026. O 81 era de `app.ts > createApp`, que desde entao
+  // encolheu; o pior caso hoje e o relatorio. (A nota antiga continua valendo:
+  // se `createApp` voltar a ser tripwire a cada modulo novo, a saida e montar
+  // os routers por um laco sobre uma lista, e nao subir o teto.)
+  'max-statements': 54,       // modules/reports/reports.routes.ts
 }
+
+/**
+ * O TETO DE QUANTIDADE — a catraca que antes vivia no `--max-warnings` do
+ * `npm run lint`.
+ *
+ * ─── Por que ele mudou de lugar (07/10/2026) ─────────────────────────
+ *
+ * No `package.json` ele era um numero solto (`--max-warnings=200`) com a
+ * divida exatamente em 200: um aviso novo de QUALQUER lugar deixava o lint
+ * vermelho, e a mensagem do eslint ("too many warnings (maximum: 200)") nao
+ * dizia o que fazer. Foi o que aconteceu ao acrescentar um teste: o 201
+ * reprovou um arquivo que nao tinha nada de errado.
+ *
+ * Aqui ele carrega o motivo e a saida, e sai no mesmo relatorio dos tetos por
+ * funcao — um lugar so para olhar.
+ *
+ * ─── Por que e EXATO, e nao "com folga" ──────────────────────────────
+ *
+ * Folga e divida autorizada: com 10 de sobra, dez avisos entram sem ninguem
+ * decidir nada, e no decimo primeiro o problema volta igual. Exato significa
+ * "a divida nao cresce": quem precisa de um aviso novo paga um velho. E a
+ * mesma regra dos tetos por funcao logo acima.
+ *
+ * ─── As tres saidas honestas quando este numero reprovar ─────────────
+ *
+ *   1. Quebre a funcao em partes com nome — e o caso comum, e foi o que
+ *      levou 200 a 140 em 07/10/2026.
+ *   2. `eslint-disable-next-line <regra>` com o porque escrito na linha,
+ *      quando a complexidade for essencial e nao acidental.
+ *   3. Limpe outro aviso no mesmo commit, e deixe o numero como esta.
+ *
+ * O que NAO vale e subir o numero: subir e so adiar, e foi assim que a divida
+ * chegou a 200.
+ */
+const TETO_DE_AVISOS = 140
 
 /** De que jeito cada regra anuncia o numero na mensagem. */
 const EXTRAIR = {
@@ -92,12 +138,39 @@ for (const arquivo of relatorio) {
   }
 }
 
+const totalDeAvisos = relatorio.reduce((n, a) => n + a.warningCount, 0)
+
+console.log(`avisos no total: ${totalDeAvisos} / ${TETO_DE_AVISOS}`)
 console.log('teto por funcao — pior caso de cada regra:')
 for (const [regra, teto] of Object.entries(TETO)) {
   const p = piores[regra]
   const onde = p ? `${p.caminho}:${p.linha}` : '(nenhuma ocorrencia)'
   const folga = p ? teto - p.valor : teto
   console.log(`  ${regra.padEnd(24)} ${String(p?.valor ?? 0).padStart(4)} / ${teto}   folga ${folga}   ${onde}`)
+}
+
+if (totalDeAvisos > TETO_DE_AVISOS) {
+  console.error(
+    `\nAVISOS DEMAIS: ${totalDeAvisos}, e o teto e ${TETO_DE_AVISOS}.\n\n` +
+    'A divida de lint nao pode crescer. Tres saidas, nesta ordem:\n' +
+    '  1. quebre a funcao em partes com nome;\n' +
+    '  2. `eslint-disable-next-line <regra>` com o porque escrito na linha,\n' +
+    '     quando a complexidade for essencial;\n' +
+    '  3. limpe outro aviso no mesmo commit.\n\n' +
+    'Subir o TETO_DE_AVISOS deste script e so adiar — veja a nota la em cima.'
+  )
+  process.exit(1)
+}
+
+// O teto baixa SOZINHO quando alguem limpa: sem isto, a folga ganha numa
+// faxina vira espaco para a divida voltar na semana seguinte.
+if (totalDeAvisos < TETO_DE_AVISOS) {
+  console.error(
+    `\nBAIXE O TETO: ha ${totalDeAvisos} avisos e o teto diz ${TETO_DE_AVISOS}.\n` +
+    `Troque TETO_DE_AVISOS por ${totalDeAvisos} em scripts/teto-de-complexidade.mjs.\n` +
+    'A catraca so aperta se o numero acompanhar a limpeza.'
+  )
+  process.exit(1)
 }
 
 if (estouros.length === 0) {
