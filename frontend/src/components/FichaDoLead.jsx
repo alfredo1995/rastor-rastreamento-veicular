@@ -177,7 +177,15 @@ export default function FichaDoLead({
                 // corta com reticências. Teto fixo (`maxWidth`) não servia: ou
                 // sobrava espaço morto, ou o grupo da direita era empurrado
                 // para fora e a faixa quebrava em duas linhas.
-                flex: '1 1 auto',
+                //
+                // A BASE É ZERO, e isso não é detalhe: com `flex: 1 1 auto` a
+                // faixa continuava quebrando em "VOLKSWAGEN GOL 1.6 TRENDLINE
+                // x23", porque `flex-wrap` decide pelo tamanho HIPOTÉTICO do
+                // item (a base), antes de encolher ninguém — item que não cabe
+                // na base vai para a linha de baixo e nunca chega a ser
+                // espremido. Com base 0 ele nunca força a quebra: cresce para
+                // o que sobrar e corta o resto.
+                flex: '1 1 0%',
                 fontSize: 12, color: 'var(--color-text-secondary)',
               }}>
                 <IconeDoVeiculo veiculo={lead} tamanho={15} />
