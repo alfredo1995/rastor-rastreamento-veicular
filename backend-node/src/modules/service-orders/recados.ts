@@ -79,25 +79,65 @@ function tid(req: { auth?: { tenantId: number | null } }): number {
   return req.auth.tenantId
 }
 
-/** A ordem existe e é desta empresa? Sem isto, recado de ordem inexistente entraria. */
-async function exigirOrdem(id: number, tenantId: number): Promise<void> {
+/**
+ * A ordem existe e e desta empresa? Sem isto, recado de ordem inexistente
+ * entraria. Devolve tambem o ESTADO DA CONVERSA, que e o que decide se ainda se
+ * pode escrever nela.
+ */
+async function exigirOrdem(id: number, tenantId: number) {
   const ordem = await prisma.service_orders.findFirst({
     where: { id: BigInt(id), tenant_id: BigInt(tenantId) },
-    select: { id: true },
+    select: {
+      id: true,
+      conversa_encerrada_em: true,
+      conversa_encerrada_por: true,
+      conversa_encerrada_nome: true,
+    },
   })
   if (!ordem) throw errors.notFound('Ordem de serviço não encontrada.')
+  return ordem
+}
+
+/** "07/10/2026 as 14:32" — a data do encerramento, como a pessoa a le. */
+function quandoEncerrou(em: Date): string {
+  const d = new Date(em)
+  const dia = d.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })
+  const hora = d.toLocaleTimeString('pt-BR', {
+    timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit',
+  })
+  return `${dia} às ${hora}`
+}
+
+/** O estado da conversa, do jeito que a tela precisa ler. */
+function encerramentoDe(ordem: {
+  conversa_encerrada_em: Date | null
+  conversa_encerrada_por: bigint | null
+  conversa_encerrada_nome: string | null
+}) {
+  if (!ordem.conversa_encerrada_em) return null
+  return {
+    em: ordem.conversa_encerrada_em,
+    por_id: ordem.conversa_encerrada_por == null ? null : Number(ordem.conversa_encerrada_por),
+    por_nome: ordem.conversa_encerrada_nome,
+  }
 }
 
 export const listar: RequestHandler = async (req, res, next) => {
   try {
     const tenantId = tid(req)
     const id = Number(req.params.id)
-    await exigirOrdem(id, tenantId)
+    const ordem = await exigirOrdem(id, tenantId)
     const linhas = await prisma.service_order_mensagens.findMany({
       where: { tenant_id: BigInt(tenantId), service_order_id: BigInt(id) },
       orderBy: { id: 'asc' },
     })
-    success(res, linhas.map(paraTela))
+    // Objeto, e nao a lista crua: a tela precisa saber, na MESMA resposta, se
+    // ainda pode escrever. Perguntar em duas chamadas abriria a janela em que a
+    // caixa de texto aparece numa conversa que acabou de ser encerrada.
+    success(res, {
+      mensagens: linhas.map(paraTela),
+      encerrada: encerramentoDe(ordem),
+    })
   } catch (e) { next(e) }
 }
 
@@ -106,7 +146,17 @@ export const criar: RequestHandler = async (req, res, next) => {
     const tenantId = tid(req)
     const id = Number(req.params.id)
     const { texto } = schema.parse(req.body ?? {})
-    await exigirOrdem(id, tenantId)
+    const ordem = await exigirOrdem(id, tenantId)
+    // CONVERSA ENCERRADA NAO RECEBE RECADO — de ninguem, inclusive de quem a
+    // encerrou. A recusa diz QUEM fechou e QUANDO: "nao pode" sem o porque faz
+    // a pessoa achar que a tela quebrou e tentar de novo.
+    if (ordem.conversa_encerrada_em) {
+      const quem = ordem.conversa_encerrada_nome ?? 'o escritório'
+      throw errors.unprocessable(
+        `Conversa encerrada por ${quem} em ${quandoEncerrou(ordem.conversa_encerrada_em)}. ` +
+        'Para responder, reabra a conversa.'
+      )
+    }
     const criada = await prisma.service_order_mensagens.create({
       data: {
         tenant_id: BigInt(tenantId),
@@ -118,5 +168,73 @@ export const criar: RequestHandler = async (req, res, next) => {
       },
     })
     success(res, paraTela(criada), 'Mensagem enviada.')
+  } catch (e) { next(e) }
+}
+
+/**
+ * ENCERRAR e REABRIR a conversa.
+ *
+ * Pedido do dono em 07/10/2026: "a parte da mensagem e para encerrar a conversa
+ * e nao poder mais mandar mensagem".
+ *
+ * ─── Quem pode, e por que nao e o tecnico ─────────────────────────────
+ *
+ * So gestao (admin e supervisor), travado na ROTA. Encerrar e dizer "o
+ * combinado acabou" — e, se o tecnico pudesse fechar, ele calaria o escritorio
+ * no meio de uma pendencia; e o unico ato desta tela em que um lado decide
+ * pelos dois.
+ *
+ * ─── Por que reabrir existe ───────────────────────────────────────────
+ *
+ * Porque encerrar por engano, sem volta, seria pior que nao ter o botao: a
+ * ordem perderia o unico canal entre o campo e o escritorio por um clique
+ * errado. Reabrir volta as tres colunas para nulo; o historico de quem fechou e
+ * quando fica na trilha de auditoria, nao aqui.
+ */
+export const encerrar: RequestHandler = async (req, res, next) => {
+  try {
+    const tenantId = tid(req)
+    const id = Number(req.params.id)
+    const ordem = await exigirOrdem(id, tenantId)
+    // Encerrar o que ja esta encerrado NAO e erro: duas pessoas podem clicar no
+    // mesmo minuto. O que seria errado e reescrever o carimbo e trocar o nome
+    // de quem fechou pela segunda pessoa a clicar.
+    if (ordem.conversa_encerrada_em) {
+      success(res, encerramentoDe(ordem), 'A conversa já estava encerrada.')
+      return
+    }
+    const agora = new Date()
+    await prisma.service_orders.update({
+      where: { id: BigInt(id) },
+      data: {
+        conversa_encerrada_em: agora,
+        conversa_encerrada_por: req.auth?.userId == null ? null : BigInt(req.auth.userId),
+        conversa_encerrada_nome: req.auth?.user?.nome ?? null,
+        updated_at: agora,
+      },
+    })
+    success(res, {
+      em: agora,
+      por_id: req.auth?.userId ?? null,
+      por_nome: req.auth?.user?.nome ?? null,
+    }, 'Conversa encerrada. Ninguém escreve mais nela até ser reaberta.')
+  } catch (e) { next(e) }
+}
+
+export const reabrir: RequestHandler = async (req, res, next) => {
+  try {
+    const tenantId = tid(req)
+    const id = Number(req.params.id)
+    await exigirOrdem(id, tenantId)
+    await prisma.service_orders.update({
+      where: { id: BigInt(id) },
+      data: {
+        conversa_encerrada_em: null,
+        conversa_encerrada_por: null,
+        conversa_encerrada_nome: null,
+        updated_at: new Date(),
+      },
+    })
+    success(res, null, 'Conversa reaberta.')
   } catch (e) { next(e) }
 }

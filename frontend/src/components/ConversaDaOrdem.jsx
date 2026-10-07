@@ -110,6 +110,14 @@ function chaveDoDia(valor) {
   return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`
 }
 
+/** "07/10 às 14:32" — quando a conversa foi encerrada. */
+function quandoFechou(valor) {
+  const d = new Date(valor)
+  if (Number.isNaN(d.getTime())) return ''
+  const dia = d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })
+  return `${dia} às ${hora(d)}`
+}
+
 /** Mesma pessoa? Pelo id quando há, pelo nome+perfil quando a conta foi apagada. */
 function mesmoAutor(a, b) {
   if (a.user_id != null && b.user_id != null) return String(a.user_id) === String(b.user_id)
@@ -254,6 +262,9 @@ export default function ConversaDaOrdem({
 }) {
   const { user } = useAuth()
   const [mensagens, setMensagens] = useState([])
+  /** `null` = conversa aberta; objeto = quem encerrou e quando. */
+  const [encerrada, setEncerrada] = useState(null)
+  const [fechando, setFechando] = useState(false)
   const [carregando, setCarregando] = useState(true)
   const [erro, setErro] = useState(null)
   const [erroAoEnviar, setErroAoEnviar] = useState(null)
@@ -268,7 +279,14 @@ export default function ConversaDaOrdem({
     if (!silencioso) setCarregando(true)
     try {
       const { data } = await api.get(`/service-orders/${ordemId}/mensagens`)
-      setMensagens(data.data ?? [])
+      // A resposta virou OBJETO em 07/10/2026 (`{ mensagens, encerrada }`), para
+      // a tela saber na MESMA chamada se ainda pode escrever. O `Array.isArray`
+      // aceita o formato antigo: durante um deploy, a tela nova conversa alguns
+      // minutos com a API velha, e cair para lista vazia ali seria dizer "nao ha
+      // recado nenhum" — a afirmacao falsa que este componente inteiro evita.
+      const corpo = data.data
+      setMensagens(Array.isArray(corpo) ? corpo : (corpo?.mensagens ?? []))
+      setEncerrada(Array.isArray(corpo) ? null : (corpo?.encerrada ?? null))
       setErro(null)
     } catch (e) {
       // O erro aparece ESCRITO. Conversa que falha ao carregar e vira lista
@@ -329,6 +347,33 @@ export default function ConversaDaOrdem({
     }
   }
 
+  /**
+   * Encerrar e reabrir — so para quem e gestao.
+   *
+   * A confirmacao existe porque encerrar tira o canal de TODOS, inclusive do
+   * tecnico que esta no cliente agora. Reabrir nao pergunta nada: voltar atras
+   * nao tira nada de ninguem.
+   */
+  async function mudarEstado(fechar) {
+    if (fechando) return
+    if (fechar && !window.confirm(
+      'Encerrar a conversa desta ordem?\n\n'
+      + 'As mensagens continuam a vista, mas ninguem podera escrever — nem voce, '
+      + 'nem o tecnico — ate que a conversa seja reaberta.'
+    )) return
+    setFechando(true)
+    try {
+      const alvo = fechar ? 'encerrar' : 'reabrir'
+      const { data } = await api.post(`/service-orders/${ordemId}/mensagens/${alvo}`)
+      setEncerrada(fechar ? (data.data ?? { em: new Date().toISOString(), por_nome: user?.nome ?? null }) : null)
+      setErroAoEnviar(null)
+    } catch (e) {
+      setErroAoEnviar(e.response?.data?.message ?? 'Não foi possível mudar o estado da conversa.')
+    } finally {
+      setFechando(false)
+    }
+  }
+
   function aoTeclar(e) {
     // Enter envia, Shift+Enter pula linha — o mesmo de qualquer aplicativo de
     // mensagem. `enterKeyHint="send"` faz o teclado do celular mostrar "enviar"
@@ -339,6 +384,10 @@ export default function ConversaDaOrdem({
     }
   }
 
+  // Encerrar a conversa e ato da GESTAO: o tecnico nao cala o escritorio no
+  // meio de uma pendencia. A rota recusa o perfil dele (422/403); aqui o botao
+  // nem aparece, para ele nao bater numa porta fechada.
+  const ehGestao = user?.perfil === 'admin' || user?.perfil === 'supervisor'
   const sobrando = LIMITE - texto.length
   const corpo = {
     display: 'flex', flexDirection: 'column', gap: 10, minWidth: 0,
@@ -388,7 +437,33 @@ export default function ConversaDaOrdem({
         ))}
       </div>
 
-      {podeEscrever && (
+      {/* CONVERSA ENCERRADA: no lugar da caixa de escrever, quem fechou e
+          quando — e o botao de reabrir para quem pode.
+          A caixa some, e nao fica desabilitada: campo cinza que aceita foco e
+          recusa o envio faz a pessoa digitar o recado inteiro para so entao
+          descobrir que nao vai. */}
+      {encerrada && (
+        <div style={{
+          display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8,
+          background: 'var(--color-surface-secondary)', border: '1px solid var(--color-separator)',
+          borderRadius: 12, padding: '10px 12px',
+        }}>
+          <span style={{ fontSize: 13, color: 'var(--color-text-secondary)', flex: 1, minWidth: 180 }}>
+            🔒 <strong style={{ color: 'var(--color-text)' }}>Conversa encerrada</strong>
+            {encerrada.por_nome ? ` por ${encerrada.por_nome}` : ''}
+            {encerrada.em ? ` · ${quandoFechou(encerrada.em)}` : ''}
+            {' — ninguém escreve aqui até ser reaberta.'}
+          </span>
+          {ehGestao && (
+            <button className="ios-btn ios-btn-secondary" type="button"
+              onClick={() => void mudarEstado(false)} disabled={fechando}>
+              {fechando ? 'Reabrindo...' : 'Reabrir conversa'}
+            </button>
+          )}
+        </div>
+      )}
+
+      {podeEscrever && !encerrada && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           {erroAoEnviar && (
             <div className="ios-alert ios-alert-error">{erroAoEnviar}</div>
@@ -419,8 +494,19 @@ export default function ConversaDaOrdem({
               {enviando ? 'Enviando...' : 'Enviar'}
             </button>
           </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 11, color: 'var(--color-text-secondary)' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center', fontSize: 11, color: 'var(--color-text-secondary)', flexWrap: 'wrap' }}>
             <span>Enter envia · Shift+Enter pula linha</span>
+            {/* ENCERRAR fica aqui embaixo, discreto e longe do Enviar: e um ato
+                raro e de mao unica, e botao de fechar ao lado do de mandar
+                mensagem e clique errado esperando acontecer. So a gestao o ve —
+                e a rota tambem o recusa para o tecnico, porque tela escondida
+                nao e trava. */}
+            {ehGestao && (
+              <button className="ios-btn ios-btn-plain" type="button"
+                onClick={() => void mudarEstado(true)} disabled={fechando}>
+                {fechando ? 'Encerrando...' : '🔒 Encerrar conversa'}
+              </button>
+            )}
             {/* O contador só aparece perto do limite: número de caracteres
                 visível desde o primeiro toque é ruído, e a recusa da API por
                 passar de 2.000 sem nenhum aviso antes é pior. */}

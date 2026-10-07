@@ -105,7 +105,9 @@ describe('recados da ordem de servico', () => {
 
     const lista = await api.get(`/api/service-orders/${id}/mensagens`)
     expect(lista.status).toBe(200)
-    const textos = (lista.json.data as Array<{ texto: string }>).map((m) => m.texto)
+    // A resposta virou OBJETO em 07/10/2026 — `{ mensagens, encerrada }` —, para
+    // a tela saber na mesma chamada se ainda pode escrever.
+    const textos = (lista.json.data.mensagens as Array<{ texto: string }>).map((m) => m.texto)
     // O defeito antigo em uma linha: com uma coluna so, aqui haveria UM texto.
     expect(textos, 'a resposta sobrescreveu o recado do tecnico').toEqual([
       'aguardando a peca chegar para terminar',
@@ -120,7 +122,7 @@ describe('recados da ordem de servico', () => {
     await api.post(`/api/service-orders/${id}/mensagens`, { texto: 'remarcamos para amanha' })
 
     const lista = await api.get(`/api/service-orders/${id}/mensagens`)
-    const msgs = lista.json.data as Array<{ autor_nome: string | null; autor_perfil: string | null; do_tecnico: boolean }>
+    const msgs = lista.json.data.mensagens as Array<{ autor_nome: string | null; autor_perfil: string | null; do_tecnico: boolean }>
     expect(msgs[0].autor_nome, 'recado sem autor nao serve de registro').toBe('TECNICO DO RECADO')
     expect(msgs[0].autor_perfil).toBe('instalador')
     expect(msgs[0].do_tecnico).toBe(true)

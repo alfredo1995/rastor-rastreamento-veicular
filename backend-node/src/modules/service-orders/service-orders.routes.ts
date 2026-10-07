@@ -92,3 +92,9 @@ serviceOrdersRouter.get('/service-orders/:id/assinatura', broad, ctrl.getAssinat
  */
 serviceOrdersRouter.get('/service-orders/:id/mensagens', broad, recados.listar)
 serviceOrdersRouter.post('/service-orders/:id/mensagens', broad, recados.criar)
+// Encerrar a conversa e ato da GESTAO: o tecnico nao cala o escritorio no meio
+// de uma pendencia. `supervisorAdmin`, e nao `broad`, e o que torna isso
+// verdade — tela escondida nao e trava (memoria
+// `testar-a-regra-nao-testa-a-porta`).
+serviceOrdersRouter.post('/service-orders/:id/mensagens/encerrar', supervisorAdmin, recados.encerrar)
+serviceOrdersRouter.post('/service-orders/:id/mensagens/reabrir', supervisorAdmin, recados.reabrir)

@@ -82,6 +82,8 @@
 2026-10-06-recados-da-ordem-postgres.sql
 2026-10-07-atendimento-no-mapa-mariadb.sql
 2026-10-07-atendimento-no-mapa-postgres.sql
+2026-10-07-conversa-encerrada-mariadb.sql
+2026-10-07-conversa-encerrada-postgres.sql
 antes-do-push/01-vehicles-sem-placa-deixa-de-ser-gerada.sql
 antes-do-push/02-precos-unico-de-referencia.sql
 antes-do-push/03-plan-vehicle-uma-placa-um-plano.sql
