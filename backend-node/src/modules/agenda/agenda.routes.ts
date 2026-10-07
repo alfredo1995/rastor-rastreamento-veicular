@@ -18,14 +18,14 @@
 
 import { Router } from 'express'
 import { z } from 'zod'
-import { Prisma } from '@prisma/client'
-import { prisma, sql, join, empty } from '../../config/database.js'
+import { prisma, sql, empty } from '../../config/database.js'
 import { requireAuth } from '../../middleware/auth.js'
 import { requireTenant } from '../../middleware/tenant.js'
 import { requireProfile } from '../../middleware/profile.js'
 import { success, errors } from '../../core/response.js'
 import { inicioDoDia, fimDoDia } from '../../core/dates.js'
 import { horariosDaRota } from './horarios-da-rota.js'
+import { ordensNoPeriodo } from './consulta-do-dia.js'
 import { enfileirarNpsSeAusente } from '../nps/nps.routes.js'
 import { concluir as concluirOrdem, exigirOrdemAberta } from '../service-orders/service-orders.service.js'
 import { exigirInstaladorDoTenant } from '../../core/vinculos.js'
@@ -102,41 +102,9 @@ agendaRouter.get('/agenda/me', async (req, res, next) => {
       return
     }
 
-    const items = await prisma.$queryRaw<Array<{
-      id: bigint; numero_os: string | null; tipo_servico: string | null;
-      client_nome: string | null; client_telefone: string | null;
-      vehicle_placa: string | null; vehicle_tipo_veiculo: string | null;
-      vehicle_cor: string | null; endereco: string | null; mensagens: bigint;
-      data_agendada: Date | null; hora_agendada: string | null;
-      status: string; valor: unknown; observacoes: string | null;
-      descricao_problema: string | null;
-    }>>`
-      SELECT so.id, so.numero_os, so.tipo_servico,
-             c.nome AS client_nome, c.telefone AS client_telefone,
-             -- O TIPO e a COR do veiculo viajam junto com a placa porque o
-             -- cartao da agenda desenha o veiculo (a forma diz o tipo, a cor
-             -- diz a cor cadastrada), como o resto do painel ja fazia. Sem
-             -- estas duas colunas o desenho cai no reserva e pinta carro
-             -- cinza para tudo -- sem erro nenhum na tela, que e o jeito
-             -- mais facil de um dado faltando passar despercebido.
-             v.placa AS vehicle_placa, v.tipo_veiculo AS vehicle_tipo_veiculo,
-             v.cor AS vehicle_cor, so.endereco,
-             -- Quantos recados a ordem ja tem. O botao da conversa mostra o
-             -- numero: botao sem numero nao diz se ha algo para ler, e abrir
-             -- uma conversa vazia por engano e o tipo de clique que ensina a
-             -- ignorar o botao.
-             (SELECT COUNT(*) FROM service_order_mensagens m
-               WHERE m.service_order_id = so.id AND m.tenant_id = so.tenant_id) AS mensagens,
-             so.data_agendada, so.hora_agendada,
-             so.status, so.valor, so.observacoes, so.descricao_problema
-      FROM service_orders so
-      LEFT JOIN clients c ON c.id = so.client_id AND c.tenant_id = so.tenant_id
-      LEFT JOIN vehicles v ON v.id = so.vehicle_id AND v.tenant_id = so.tenant_id
-      WHERE so.tenant_id = ${tenantId}
-        AND so.installer_id = ${installer.id}
-        AND so.data_agendada BETWEEN ${dateFrom} AND ${dateTo}
-      ORDER BY so.hora_agendada ASC, so.id ASC
-    `
+    const items = await ordensNoPeriodo({
+      tenantId, de: dateFrom, ate: dateTo, installerId: installer.id,
+    })
 
     success(res, {
       installer: { id: Number(installer.id), nome: installer.nome },
@@ -224,57 +192,7 @@ agendaRouter.get('/agenda', async (req, res, next) => {
     // O tecnico ve a agenda DELE, mesmo sem pedir filtro.
     const installerId = await instaladorPermitido(req, pedido)
 
-    const conds: Prisma.Sql[] = [sql`so.tenant_id = ${tenantId}`,
-      sql`so.data_agendada BETWEEN ${dateFrom} AND ${dateTo}`]
-    if (installerId !== null) conds.push(sql`so.installer_id = ${installerId}`)
-    const whereSql = join(conds, ' AND ')
-
-    const items = await prisma.$queryRaw<Array<{
-      id: bigint; numero_os: string | null; tipo_servico: string | null;
-      installer_id: bigint | null; installer_nome: string | null;
-      client_id: bigint | null; client_nome: string | null; client_telefone: string | null;
-      vehicle_placa: string | null; vehicle_tipo_veiculo: string | null;
-      vehicle_cor: string | null; endereco: string | null; mensagens: bigint;
-      data_agendada: Date | null; hora_agendada: string | null;
-      status: string; valor: unknown; observacoes: string | null;
-    }>>(sql`
-      SELECT so.id, so.numero_os, so.tipo_servico,
-             so.installer_id, i.nome AS installer_nome,
-             so.client_id, c.nome AS client_nome, c.telefone AS client_telefone,
-             -- O TIPO e a COR do veiculo viajam junto com a placa porque o
-             -- cartao da agenda desenha o veiculo (a forma diz o tipo, a cor
-             -- diz a cor cadastrada), como o resto do painel ja fazia. Sem
-             -- estas duas colunas o desenho cai no reserva e pinta carro
-             -- cinza para tudo -- sem erro nenhum na tela, que e o jeito
-             -- mais facil de um dado faltando passar despercebido.
-             v.placa AS vehicle_placa, v.tipo_veiculo AS vehicle_tipo_veiculo,
-             v.cor AS vehicle_cor, so.endereco,
-             -- Quantos recados a ordem ja tem. O botao da conversa mostra o
-             -- numero: botao sem numero nao diz se ha algo para ler, e abrir
-             -- uma conversa vazia por engano e o tipo de clique que ensina a
-             -- ignorar o botao.
-             (SELECT COUNT(*) FROM service_order_mensagens m
-               WHERE m.service_order_id = so.id AND m.tenant_id = so.tenant_id) AS mensagens,
-             so.data_agendada, so.hora_agendada,
-             so.status, so.valor, so.observacoes
-      FROM service_orders so
-      LEFT JOIN installers i ON i.id = so.installer_id AND i.tenant_id = so.tenant_id
-      LEFT JOIN clients c ON c.id = so.client_id AND c.tenant_id = so.tenant_id
-      LEFT JOIN vehicles v ON v.id = so.vehicle_id AND v.tenant_id = so.tenant_id
-      WHERE ${whereSql}
-      -- Ordena pelo DIA e depois pela HORA que a tela mostra.
-      --
-      -- Com data_agendada crua a lista do dia saia fora de ordem: a coluna
-      -- guarda timestamp, e ordens do MESMO dia tem horas diferentes dentro
-      -- dela (00:00 numa, 14:00 noutra, resto da epoca em que a hora morava
-      -- ali). Em 06/10/2026 a agenda do dia 07 abria 17:35, 11:01, 15:30 —
-      -- quem monta a rota le a primeira linha como a primeira visita.
-      -- A ordem SEM hora fica no fim, que e onde ela pertence: o que ainda nao
-      -- tem relogio nao disputa comeco de dia com o que tem.
-      -- (Sem crase neste comentario: ele vive dentro de um template literal.)
-      ORDER BY DATE(so.data_agendada) ASC, (so.hora_agendada IS NULL) ASC,
-               so.hora_agendada ASC, so.id ASC
-    `)
+    const items = await ordensNoPeriodo({ tenantId, de: dateFrom, ate: dateTo, installerId })
 
     success(res, items)
   } catch (e) { next(e) }
@@ -457,6 +375,39 @@ const confirmSchema = z.object({
   date: DATE.optional(),
 })
 
+/**
+ * A mensagem de vespera que o cliente recebe.
+ *
+ * Fora do handler porque ela e TEXTO QUE VAI PARA O CLIENTE, e nao detalhe de
+ * rota: montada numa linha unica com cinco condicionais dentro, era o pedaco do
+ * modulo que mais crescia e o unico que ninguem conseguia ler sem decorar. Aqui
+ * ela se le de cima a baixo, e cada "quando falta o dado" aparece explicito.
+ *
+ * Cada ausencia tem reserva de proposito: ordem sem numero vira "visita
+ * tecnica", ordem sem hora cai nas 08:00 (o comeco do dia combinado), e tecnico
+ * e endereco simplesmente nao sao citados. Mensagem com "undefined" no meio
+ * chega ao CLIENTE FINAL — e o estrago de um campo vazio aqui nao e uma tela
+ * torta, e a empresa parecendo amadora no telefone de quem paga.
+ */
+interface OrdemDaVespera {
+  numero_os: string | null
+  hora_agendada: string | null
+  client_nome: string | null
+  installer_nome: string | null
+  endereco: string | null
+}
+
+export function mensagemDaVespera(so: OrdemDaVespera): string {
+  const oQue = so.numero_os ? `OS ${so.numero_os}` : 'visita técnica'
+  const partes = [
+    `Olá ${so.client_nome ?? ''}! Lembramos que sua ${oQue} está agendada para amanhã às ${so.hora_agendada ?? '08:00'}.`,
+    so.installer_nome ? ` Técnico: ${so.installer_nome}.` : '',
+    so.endereco ? ` Local: ${so.endereco}.` : '',
+    ' Por favor confirme respondendo SIM ou NAO.',
+  ]
+  return partes.join('')
+}
+
 agendaRouter.post('/agenda/confirm-d1', async (req, res, next) => {
   try {
     // Confirmar a D-1 manda WhatsApp aos clientes de TODOS os tecnicos: e
@@ -498,7 +449,7 @@ agendaRouter.post('/agenda/confirm-d1', async (req, res, next) => {
     for (const so of sos) {
       if (!so.client_telefone) continue
       const numero = so.client_telefone.replace(/\D/g, '')
-      const texto = `Olá ${so.client_nome ?? ''}! Lembramos que sua ${so.numero_os ? `OS ${so.numero_os}` : 'visita técnica'} está agendada para amanhã às ${so.hora_agendada ?? '08:00'}.${so.installer_nome ? ` Técnico: ${so.installer_nome}.` : ''}${so.endereco ? ` Local: ${so.endereco}.` : ''} Por favor confirme respondendo SIM ou NAO.`
+      const texto = mensagemDaVespera(so)
       await prisma.whatsapp_queue.create({
         data: {
           tenant_id: tenantId,

@@ -41,6 +41,39 @@ const schema = z.object({
   texto: z.string().trim().min(1, 'Escreva a mensagem.').max(2000),
 })
 
+/**
+ * A linha do banco como a tela a le — UMA vez, e nao uma em cada rota.
+ *
+ * `listar` e `criar` montavam este objeto separadamente, campo por campo. Duas
+ * copias da mesma resposta e como uma delas fica para tras: a mensagem recem
+ * enviada entra na tela pela resposta do POST e as antigas vem do GET, entao um
+ * campo esquecido num dos dois lugares faz o balao RECEM criado desenhar
+ * diferente do mesmo balao depois de recarregar — e e o tipo de diferenca que
+ * se atribui a "cache" em vez de procurar no codigo.
+ *
+ * `do_tecnico` responde "quem escreveu foi o tecnico de campo?". A tela usa isto
+ * para separar os dois lados da conversa, e o PERFIL DO AUTOR e o que decide —
+ * nao o perfil de quem esta lendo agora.
+ */
+function paraTela(m: {
+  id: bigint
+  user_id: bigint | null
+  autor_nome: string | null
+  autor_perfil: string | null
+  texto: string
+  created_at: Date | null
+}) {
+  return {
+    id: Number(m.id),
+    user_id: m.user_id == null ? null : Number(m.user_id),
+    autor_nome: m.autor_nome,
+    autor_perfil: m.autor_perfil,
+    texto: m.texto,
+    created_at: m.created_at,
+    do_tecnico: m.autor_perfil === 'instalador',
+  }
+}
+
 function tid(req: { auth?: { tenantId: number | null } }): number {
   if (!req.auth?.tenantId) throw errors.forbidden('Tenant não definido.')
   return req.auth.tenantId
@@ -64,18 +97,7 @@ export const listar: RequestHandler = async (req, res, next) => {
       where: { tenant_id: BigInt(tenantId), service_order_id: BigInt(id) },
       orderBy: { id: 'asc' },
     })
-    success(res, linhas.map((m) => ({
-      id: Number(m.id),
-      user_id: m.user_id == null ? null : Number(m.user_id),
-      autor_nome: m.autor_nome,
-      autor_perfil: m.autor_perfil,
-      texto: m.texto,
-      created_at: m.created_at,
-      // Quem escreveu foi o técnico de campo? A tela usa isto para separar os
-      // dois lados da conversa, e o PERFIL do autor é o que responde — não o
-      // perfil de quem está lendo agora.
-      do_tecnico: m.autor_perfil === 'instalador',
-    })))
+    success(res, linhas.map(paraTela))
   } catch (e) { next(e) }
 }
 
@@ -95,14 +117,6 @@ export const criar: RequestHandler = async (req, res, next) => {
         texto,
       },
     })
-    success(res, {
-      id: Number(criada.id),
-      user_id: criada.user_id == null ? null : Number(criada.user_id),
-      autor_nome: criada.autor_nome,
-      autor_perfil: criada.autor_perfil,
-      texto: criada.texto,
-      created_at: criada.created_at,
-      do_tecnico: criada.autor_perfil === 'instalador',
-    }, 'Mensagem enviada.')
+    success(res, paraTela(criada), 'Mensagem enviada.')
   } catch (e) { next(e) }
 }

@@ -634,6 +634,49 @@ button {
 .ios-badge-gray { background: var(--color-surface-tertiary); color: var(--color-text-secondary); }
 
 /* ============================================
+   iOS Alert — o aviso dentro da tela
+   ============================================
+   A CLASSE EXISTIA E NAO PINTAVA NADA.
+
+   `.ios-alert` e `.ios-alert-error` eram usadas em cinco lugares desde setembro
+   — o erro do chamado de suporte, o do quadro de permissoes, o de Minha Conta,
+   o aviso de Usuarios — e nenhuma das duas estava definida em CSS nenhum.
+   Medido em 07/10/2026 com um grep no projeto inteiro: oito usos, zero regras.
+
+   O resultado nao era erro: era um aviso de erro saindo como TEXTO SOLTO, na cor
+   do corpo da pagina, do mesmo tamanho do resto. Quem precisava justamente de
+   destaque ficava sem nenhum, e o build e o lint nada diziam — classe que nao
+   existe nao e um erro de CSS, e so uma classe sem regra. Mesmo formato da
+   memoria `configuracao-que-nao-faz-nada`: a linha existe, nao da erro e nao faz
+   efeito.
+
+   O fundo e translucido (`rgba`) de proposito: ele se assenta sobre cartao
+   branco e sobre cartao escuro sem precisar de uma segunda definicao no bloco do
+   tema escuro — e token esquecido no `prefers-color-scheme` e como se pinta
+   caixa branca no escuro (memoria `var-css-inexistente-pinta-o-tema-claro`). */
+.ios-alert {
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  background: var(--color-surface-secondary);
+  border: 1px solid var(--color-separator);
+  color: var(--color-text);
+}
+
+.ios-alert-error {
+  background: var(--color-red-bg);
+  border-color: rgba(255, 59, 48, 0.28);
+  color: var(--color-red);
+}
+
+.ios-alert-success {
+  background: var(--color-green-bg);
+  border-color: rgba(52, 199, 89, 0.28);
+  color: var(--color-green);
+}
+
+/* ============================================
    iOS Table
    ============================================ */
 .ios-table {

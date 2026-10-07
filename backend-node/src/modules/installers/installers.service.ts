@@ -88,11 +88,61 @@ export async function show(id: number, tenantId: number) {
   return { ...installer, user }
 }
 
+/**
+ * UM LOGIN, UM CADASTRO.
+ *
+ * ─── O defeito que isto fecha, medido em 07/10/2026 ───────────────────
+ *
+ * Semeando a agenda da empresa de teste, um mesmo login ficou sendo o acesso
+ * de DOIS cadastros de instalador: o antigo ("TECNICO T ESTE 2", com 33 ordens)
+ * e um recem-criado ("Tecnico Teste 2", com zero). Nao houve erro em lugar
+ * nenhum — as duas gravacoes eram validas, cada uma por si.
+ *
+ * O prejuizo aparece depois, e e grande: `escopoDoTecnico` resolve "qual
+ * cadastro e meu?" com um `findFirst` SEM ordenacao. Com dois, o banco escolhe,
+ * e as ordens do outro cadastro passam a responder 404 para o proprio tecnico —
+ * ele abre o celular e as 33 visitas dele nao existem. Foi exatamente o que
+ * aconteceu: a conversa da ordem recusou o recado do tecnico na ordem DELE.
+ *
+ * Mesma familia do `ordem_sem_dono_no_celular` do vigia: as duas metades
+ * certas, e o trabalho parado. Ali falta vinculo; aqui ha vinculo demais.
+ *
+ * Por que 422 e nao "desliga o outro": qual dos dois cadastros fica com o
+ * historico (ordens concluidas, fechamento, comissao do ponto) e decisao de
+ * quem manda na empresa — nao conserto automatico. A mensagem diz QUAL cadastro
+ * esta no caminho, com o id, para a escolha ser possivel.
+ */
+async function exigirLoginDeUmCadastroSo(
+  userId: unknown,
+  tenantId: number,
+  exceto?: number
+): Promise<void> {
+  if (userId == null) return
+  const id = Number(userId)
+  if (!Number.isInteger(id) || id <= 0) return
+  const outro = await prisma.installers.findFirst({
+    where: {
+      tenant_id: BigInt(tenantId),
+      user_id: BigInt(id),
+      ...(exceto ? { id: { not: BigInt(exceto) } } : {}),
+    },
+    orderBy: { id: 'asc' },
+    select: { id: true, nome: true },
+  })
+  if (!outro) return
+  throw errors.unprocessable(
+    `Este login já é o acesso do instalador "${outro.nome}" (cadastro #${Number(outro.id)}). ` +
+    'Um login pertence a um cadastro só: com dois, o técnico deixa de ver no celular as ordens ' +
+    'de um deles. Desvincule o outro cadastro antes, ou dê um login próprio a este.'
+  )
+}
+
 export async function create(input: Record<string, unknown>, tenantId: number) {
   const data = pick(input, FILLABLE)
   // O `user_id` vem do corpo: sem esta checagem, apontar para um usuario de
   // outra empresa fazia a listagem devolver o nome e o e-mail dele pelo JOIN.
   await exigirUsuarioDoTenant(data.user_id as number | undefined, tenantId)
+  await exigirLoginDeUmCadastroSo(data.user_id, tenantId)
   if (data.user_id && typeof data.user_id === 'number') data.user_id = BigInt(data.user_id)
   return prisma.installers.create({
     data: {
@@ -107,6 +157,9 @@ export async function update(id: number, tenantId: number, input: Record<string,
   await findOrFail(id, tenantId)
   const data = pick(input, UPDATABLE)
   await exigirUsuarioDoTenant(data.user_id as number | undefined, tenantId)
+  // `exceto: id` porque regravar o MESMO vinculo no proprio cadastro nao e
+  // conflito — sem isso, salvar o instalador sem mexer no login daria 422.
+  await exigirLoginDeUmCadastroSo(data.user_id, tenantId, id)
   if (data.user_id && typeof data.user_id === 'number') data.user_id = BigInt(data.user_id)
   return prisma.installers.update({
     where: { id: BigInt(id) },

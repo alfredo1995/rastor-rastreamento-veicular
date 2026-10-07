@@ -68,6 +68,8 @@ const relativo = (p: string) => path.relative(RAIZ_REPO, p).split(path.sep).join
  * velho.
  */
 const INSTANTES: Record<string, string> = {
+  'frontend/src/components/ConversaDaOrdem.jsx':
+    'service_order_mensagens.created_at e o INSTANTE em que o recado foi escrito; a faixa de dia ("Hoje", "Ontem") compara com a meia-noite LOCAL de quem le, e forcar UTC jogaria o recado das 22h para o dia seguinte',
   'frontend/src/components/GerarContrato.jsx':
     'contracts.expires_at tem hora (medido: 22:37:12)',
   'frontend/src/pages/AssinarContrato.jsx':

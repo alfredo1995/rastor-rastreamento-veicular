@@ -945,12 +945,13 @@ function Detalhe({ dados, tipos, onFechar, onConcluir, onReabrir, podeReabrir, e
        * o que foi feito e justamente o que se faz depois de concluida — e a
        * pergunta precisa ficar onde a resposta vai ser lida. */}
       <section className="ios-card" style={{ padding: 16 }}>
-        <h3 style={TITULO_DE_BLOCO}>💬 Mensagens da ordem</h3>
-        <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--color-text-secondary)' }}>
-          O que o técnico escreve em campo e a resposta do escritório. Cada mensagem fica com
-          autor e hora — nada aqui é apagado por quem escreve depois.
+        <h3 style={TITULO_DE_BLOCO}>💬 Conversa da ordem</h3>
+        <p style={{ margin: '0 0 10px', fontSize: 13, color: 'var(--color-text-secondary)', lineHeight: 1.5 }}>
+          O que o técnico escreve em campo e a resposta do escritório — <strong>técnico à esquerda,
+          escritório à direita</strong>. Cada mensagem fica com autor e hora, e nada aqui é apagado
+          por quem escreve depois.
         </p>
-        <ConversaDaOrdem ordemId={ordem.id} />
+        <ConversaDaOrdem ordemId={ordem.id} altura={340} />
       </section>
 
       {podeDatar && (
@@ -1218,10 +1219,31 @@ function OndeIr({ ordem }) {
         </div>
       )}
 
+      {/* O ATENDIMENTO NO CLIENTE, com o mesmo desenho do ponto.
+          Pedido do dono em 07/10/2026, com os dois prints lado a lado: "o mapa
+          está em alguns, mas não em todos; tem que ficar que nem esse segundo".
+          Até aqui a coordenada só existia para o PONTO DE INSTALAÇÃO — e é na
+          ordem atendida no cliente que o desenho vale mais: para a oficina
+          parceira o técnico já sabe ir; para "AV. DUQUE DE CAXIAS, 455 — EM
+          FRENTE AO POSTO", não. A coordenada vem de `service_orders.latitude`,
+          resolvida quando o endereço foi gravado (ver
+          `modules/service-orders/mapa-do-atendimento.ts`). */}
+      {!p && ordem.endereco && (
+        <div style={{ marginBottom: 14 }}>
+          <dl style={{ ...GRADE, marginBottom: 12 }}>
+            <Dado rotulo="Atendimento" valor={ordem.endereco} />
+          </dl>
+          <MapaDoEndereco
+            latitude={ordem.latitude} longitude={ordem.longitude}
+            titulo={ordem.client?.nome} endereco={ordem.endereco} altura={220}
+          />
+        </div>
+      )}
+
       <dl style={GRADE}>
         {p?.responsavel && <Dado rotulo="Responsável no ponto" valor={p.responsavel} />}
         {p?.telefone && <Dado rotulo="Telefone do ponto" valor={tel(p.telefone)} />}
-        {!p && <Dado rotulo="Atendimento" valor={ordem.endereco || 'No cliente — endereço não informado'} />}
+        {!p && !ordem.endereco && <Dado rotulo="Atendimento" valor="No cliente — endereço não informado" />}
         <Dado rotulo="Cliente" valor={ordem.client?.nome} />
         {ordem.client?.telefone && <Dado rotulo="Telefone do cliente" valor={tel(ordem.client.telefone)} />}
         <Dado rotulo="Veículo"

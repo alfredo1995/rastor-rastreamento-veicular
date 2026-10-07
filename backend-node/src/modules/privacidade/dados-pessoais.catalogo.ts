@@ -238,6 +238,32 @@ export const CATALOGO: TabelaComDadoPessoal[] = [
       'download passa pela API.',
   },
   {
+    tabela: 'service_order_mensagens',
+    titular: 'Cliente final (citado no recado) e quem escreveu',
+    papel: 'operador',
+    base_legal: 'execucao_de_contrato',
+    finalidade: 'Guardar o que o técnico em campo e o escritório combinaram durante a ordem.',
+    // `texto` é campo ABERTO: quem escreve digita o que quiser, e o que se
+    // escreve numa visita é justamente sobre a pessoa e o lugar dela — "o
+    // cliente não estava", "só libera o veículo depois das 14h", "portão pelos
+    // fundos". `autor_nome` fica GRAVADO junto do `user_id` de propósito (ver
+    // `recados.ts`): conta de funcionário apagada não pode levar embora quem
+    // disse o quê — e isso faz da coluna um dado do FUNCIONÁRIO, que sobrevive
+    // ao desligamento dele.
+    campos: ['autor_nome', 'texto'],
+    retencao_dias: 0,
+    descarte: null,
+    sugestao:
+      'Acompanha a ordem de serviço. Apagar por tempo seria apagar o registro do ' +
+      'que foi combinado em campo — que é o que se consulta justamente DEPOIS, ' +
+      'quando alguém pergunta por que a instalação foi feita daquele jeito.',
+    segue_o_cliente: true,
+    atencao:
+      'Campo aberto escrito por duas pessoas diferentes, uma delas no celular, em ' +
+      'campo. Não há como validar o conteúdo na entrada: o que protege aqui é que ' +
+      'ninguém apaga nem reescreve recado de outro — cada linha tem autor e hora.',
+  },
+  {
     tabela: 'contracts',
     titular: 'Cliente final que assinou',
     papel: 'operador',

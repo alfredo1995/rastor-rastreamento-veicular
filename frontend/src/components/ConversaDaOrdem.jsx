@@ -15,36 +15,257 @@
  * ─── Por que balão, e não lista ───────────────────────────────────────
  *
  * Porque o que se procura aqui é DE QUEM é o recado, antes do texto. O balão do
- * técnico fica à esquerda e cinza; o do escritório à direita e azul. É a mesma
+ * técnico fica à esquerda e claro; o do escritório à direita e azul. É a mesma
  * leitura de qualquer aplicativo de mensagem, e quem usa não precisa aprender
  * nada. O lado sai do perfil de QUEM ESCREVEU (`do_tecnico`, decidido no
  * servidor) e não do perfil de quem está lendo: a mesma conversa tem de contar
- * a mesma história para o técnico e para o auditor.
+ * a mesma história para o técnico e para o auditor. Quem está lendo se reconhece
+ * pelo "(você)" ao lado do próprio nome — isso não move o balão de lado.
  *
  * O envio é otimista no desenho e pessimista no dado: a caixa só é limpa depois
  * do 200. Recado é combinação de trabalho — perder o texto digitado porque a
  * rede caiu no meio do pátio seria o pior desfecho possível.
+ *
+ * ─── O que mudou em 07/10/2026, e por quê ─────────────────────────────
+ *
+ * Pedido do dono, sobre esta tela: "melhorar o visual desse modal da conversa,
+ * aplica um melhor UI/UX para a experiência do usuário ser mais intuitiva".
+ * Com a agenda semeada (219 recados em 77 ordens da empresa de teste), o que
+ * antes era uma caixa com três balões ficou com dez, e cinco coisas passaram a
+ * atrapalhar de verdade:
+ *
+ *   · SEM SEPARADOR DE DIA. Dez recados seguidos, cada um com "06/10 14:32"
+ *     embaixo, e nada dizendo onde a quarta-feira termina. A data virou faixa
+ *     ("Hoje", "Ontem", "qui, 09/10") e o balão passou a mostrar só a HORA, que
+ *     é o que se procura dentro de um dia.
+ *   · AUTOR REPETIDO. Três recados seguidos da mesma pessoa repetiam o nome
+ *     três vezes; agora recados seguidos do mesmo autor num intervalo curto
+ *     formam um bloco, com o nome UMA vez.
+ *   · QUEM FALOU, em texto cru. Saía "Marcelo Rocha · instalador", o nome da
+ *     coluna do banco. Agora é "Marcelo Rocha · técnico em campo", com a
+ *     inicial num círculo colorido pelo papel — a cor é o que separa DOIS
+ *     autores do mesmo lado (supervisor e financeiro ficam os dois à direita).
+ *   · A CAIXA DE ESCREVER rolava junto com a conversa: num modal cheio, o
+ *     campo e o botão Enviar saíam da tela e a resposta parecia impossível
+ *     (o mesmo defeito de 29/09/2026, `resposta-fora-do-campo-de-visao`).
+ *     Agora ela fica fixa embaixo, e a conversa rola por cima.
+ *   · ERRO ENGOLIDO. Falha ao carregar virava lista vazia, que afirma "não há
+ *     recado nenhum" — mentira. O aviso aparece escrito, com "Tentar de novo".
+ *
+ * A rolagem automática só desce quando quem lê JÁ estava no fim: puxar a
+ * conversa para baixo enquanto a pessoa lê um recado de três dias atrás é
+ * arrancar a leitura da mão. Ao enviar, desce sempre — ali o fim é o que
+ * interessa.
  */
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import api from '../services/api'
+import { useAuth } from '../contexts/AuthContext'
+import { papelDoAutor, iniciaisDoNome } from '../utils/autorDaMensagem'
 
-/** "06/10 14:32" — dia e hora, que é o que situa um recado. */
-function quando(valor) {
-  if (!valor) return ''
+/** 2.000 é o limite da API (`recados.ts`). O aviso começa antes de bater nele. */
+const LIMITE = 2000
+const AVISO_A_PARTIR_DE = 1700
+
+/** Recados do mesmo autor dentro desta janela viram um bloco só. */
+const JANELA_DO_BLOCO_MS = 10 * 60 * 1000
+
+/** "14:32" — dentro de um dia, a hora é o que situa o recado. */
+function hora(valor) {
   const d = new Date(valor)
   if (Number.isNaN(d.getTime())) return ''
-  return d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+  return d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
 }
 
-export default function ConversaDaOrdem({ ordemId, podeEscrever = true, altura = 300 }) {
+/**
+ * A faixa de data: "Hoje", "Ontem" ou "qui, 09/10".
+ *
+ * Comparação por DIA do calendário, e não por diferença de horas: "menos de 24h
+ * atrás" chamaria de "Hoje" um recado de ontem às 23h.
+ */
+function faixaDoDia(valor) {
+  const d = new Date(valor)
+  if (Number.isNaN(d.getTime())) return 'sem data'
+  const hoje = new Date()
+  const dia = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime()
+  const diferenca = Math.round((dia(hoje) - dia(d)) / 86400000)
+  if (diferenca === 0) return 'Hoje'
+  if (diferenca === 1) return 'Ontem'
+  const rotulo = d.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' })
+  // O `toLocaleDateString` do pt-BR devolve "qui., 09/10" — o ponto depois da
+  // abreviação do dia some, que é como o resto do painel escreve data curta.
+  return rotulo.replace('.,', ',')
+}
+
+/**
+ * O DIA do calendário de quem lê, como chave.
+ *
+ * Local, e não os dez primeiros caracteres do ISO: o `created_at` chega em UTC, e
+ * um recado das 02:00 UTC é do dia ANTERIOR no Brasil. Cortando a string, a faixa
+ * trocaria à meia-noite de Londres e um bloco carregaria dois dias nossos com o
+ * rótulo de um só (memória `tres-relogios-vps-app-banco`).
+ */
+function chaveDoDia(valor) {
+  const d = new Date(valor)
+  if (Number.isNaN(d.getTime())) return 'sem-data'
+  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`
+}
+
+/** Mesma pessoa? Pelo id quando há, pelo nome+perfil quando a conta foi apagada. */
+function mesmoAutor(a, b) {
+  if (a.user_id != null && b.user_id != null) return String(a.user_id) === String(b.user_id)
+  return a.autor_nome === b.autor_nome && a.autor_perfil === b.autor_perfil
+}
+
+/**
+ * As mensagens em FAIXAS DE DIA e BLOCOS DE AUTOR, na ordem em que chegaram.
+ *
+ * Feito aqui e não no servidor porque "Hoje" depende do relógio de quem lê — o
+ * mesmo recado é "Hoje" para o técnico em campo e "Ontem" para quem abre a
+ * ordem na madrugada seguinte.
+ */
+function agrupar(mensagens) {
+  const saida = []
+  let diaAtual = null
+  let bloco = null
+  for (const m of mensagens) {
+    // A troca de faixa e decidida pelo DIA, e nao pelo rotulo: "qui, 09/10" de
+    // dois anos diferentes e o mesmo texto, e a conversa de uma ordem reaberta
+    // pode atravessar o ano.
+    const dia = chaveDoDia(m.created_at)
+    if (dia !== diaAtual) {
+      diaAtual = dia
+      bloco = null
+      saida.push({ tipo: 'dia', chave: `dia-${m.id}`, rotulo: faixaDoDia(m.created_at) })
+    }
+    const perto = bloco
+      && mesmoAutor(bloco.itens[bloco.itens.length - 1], m)
+      && Math.abs(new Date(m.created_at) - new Date(bloco.itens[bloco.itens.length - 1].created_at)) < JANELA_DO_BLOCO_MS
+    if (perto) {
+      bloco.itens.push(m)
+      continue
+    }
+    bloco = { tipo: 'bloco', chave: `bloco-${m.id}`, autor: m, itens: [m] }
+    saida.push(bloco)
+  }
+  return saida
+}
+
+function FaixaDoDia({ rotulo }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '4px 0 2px' }}>
+      <span style={{ flex: 1, height: 1, background: 'var(--color-separator)' }} />
+      <span style={{
+        fontSize: 11, fontWeight: 600, letterSpacing: 0.3, textTransform: 'uppercase',
+        color: 'var(--color-text-secondary)',
+      }}>{rotulo}</span>
+      <span style={{ flex: 1, height: 1, background: 'var(--color-separator)' }} />
+    </div>
+  )
+}
+
+/** O círculo com a inicial de quem escreveu, na cor do papel dele. */
+function Inicial({ nome, cor }) {
+  const iniciais = iniciaisDoNome(nome)
+  return (
+    <span aria-hidden="true" style={{
+      flex: '0 0 auto', width: 28, height: 28, borderRadius: '50%',
+      background: `${cor}22`, color: cor, border: `1px solid ${cor}55`,
+      display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+      fontSize: 11, fontWeight: 700, letterSpacing: 0.2, lineHeight: 1,
+    }}>{iniciais}</span>
+  )
+}
+
+function Bloco({ bloco, euSou }) {
+  const { autor, itens } = bloco
+  const doTecnico = !!autor.do_tecnico
+  const { papel, cor } = papelDoAutor(autor.autor_perfil)
+  const sou = euSou != null && autor.user_id != null && String(euSou) === String(autor.user_id)
+
+  return (
+    <div style={{
+      display: 'flex', gap: 8, alignItems: 'flex-end',
+      flexDirection: doTecnico ? 'row' : 'row-reverse',
+      // `align-self` em vez de margem: o bloco ocupa só a largura do texto e
+      // encosta no lado de quem escreveu.
+      alignSelf: doTecnico ? 'flex-start' : 'flex-end',
+      maxWidth: '88%', minWidth: 0,
+    }}>
+      <Inicial nome={autor.autor_nome} cor={cor} />
+      <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
+        <div style={{
+          fontSize: 11.5, color: 'var(--color-text-secondary)', lineHeight: 1.3,
+          textAlign: doTecnico ? 'left' : 'right', overflowWrap: 'anywhere',
+        }}>
+          <strong style={{ color: cor, fontWeight: 600 }}>{autor.autor_nome || 'Autor não registrado'}</strong>
+          {sou && <span> (você)</span>}
+          <span> · {papel}</span>
+        </div>
+        {itens.map((m, idx) => (
+          <div key={m.id} style={{
+            background: doTecnico ? 'var(--color-surface)' : 'var(--color-blue)',
+            color: doTecnico ? 'var(--color-text)' : '#FFFFFF',
+            border: doTecnico ? '1px solid var(--color-separator)' : 'none',
+            // O canto "mordido" aponta para o autor, e só no ÚLTIMO balão do
+            // bloco: é o que faz três recados seguidos parecerem uma fala só.
+            borderRadius: 16,
+            borderBottomLeftRadius: doTecnico && idx === itens.length - 1 ? 5 : 16,
+            borderBottomRightRadius: !doTecnico && idx === itens.length - 1 ? 5 : 16,
+            padding: '8px 12px 6px', fontSize: 14, lineHeight: 1.45,
+            whiteSpace: 'pre-wrap', overflowWrap: 'anywhere',
+            boxShadow: '0 1px 2px rgba(0,0,0,0.06)',
+          }}>
+            {m.texto}
+            <span style={{
+              display: 'block', marginTop: 2, fontSize: 10.5,
+              textAlign: 'right', fontVariantNumeric: 'tabular-nums',
+              color: doTecnico ? 'var(--color-text-secondary)' : 'rgba(255,255,255,0.8)',
+            }}>{hora(m.created_at)}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** Três balões cinzentos enquanto carrega — "Carregando..." não tem forma. */
+function Esqueleto() {
+  const larguras = ['62%', '45%', '72%']
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }} aria-hidden="true">
+      {larguras.map((largura, i) => (
+        <div key={largura} style={{
+          alignSelf: i % 2 === 0 ? 'flex-start' : 'flex-end',
+          width: largura, height: 38, borderRadius: 16,
+          background: 'var(--color-surface)', border: '1px solid var(--color-separator)',
+          opacity: 0.6,
+        }} />
+      ))}
+    </div>
+  )
+}
+
+export default function ConversaDaOrdem({
+  ordemId,
+  podeEscrever = true,
+  altura = 300,
+  /** `true` dentro de um modal: a conversa ocupa a altura que sobrar. */
+  preencher = false,
+}) {
+  const { user } = useAuth()
   const [mensagens, setMensagens] = useState([])
   const [carregando, setCarregando] = useState(true)
   const [erro, setErro] = useState(null)
+  const [erroAoEnviar, setErroAoEnviar] = useState(null)
   const [texto, setTexto] = useState('')
   const [enviando, setEnviando] = useState(false)
-  const fim = useRef(null)
+  const rolagem = useRef(null)
+  const campo = useRef(null)
+  /** Quem lê estava no fim da conversa? Decide se a rolagem pode descer. */
+  const noFim = useRef(true)
 
-  const carregar = useCallback(async () => {
+  const carregar = useCallback(async ({ silencioso = false } = {}) => {
+    if (!silencioso) setCarregando(true)
     try {
       const { data } = await api.get(`/service-orders/${ordemId}/mensagens`)
       setMensagens(data.data ?? [])
@@ -60,7 +281,33 @@ export default function ConversaDaOrdem({ ordemId, podeEscrever = true, altura =
   }, [ordemId])
 
   useEffect(() => { void carregar() }, [carregar])
-  useEffect(() => { fim.current?.scrollIntoView({ block: 'nearest' }) }, [mensagens.length])
+
+  const blocos = useMemo(() => agrupar(mensagens), [mensagens])
+
+  const descer = useCallback((forcar = false) => {
+    const el = rolagem.current
+    if (!el) return
+    if (!forcar && !noFim.current) return
+    el.scrollTop = el.scrollHeight
+  }, [])
+
+  useEffect(() => { descer() }, [blocos.length, carregando, descer])
+
+  function aoRolar() {
+    const el = rolagem.current
+    if (!el) return
+    // 48px de tolerância: "no fim" para quem lê é ver a última mensagem, e não
+    // estar no pixel final.
+    noFim.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48
+  }
+
+  /** A caixa cresce com o texto, até cinco linhas — depois ela mesma rola. */
+  function ajustarAltura() {
+    const el = campo.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${Math.min(el.scrollHeight, 112)}px`
+  }
 
   async function enviar() {
     const t = texto.trim()
@@ -70,77 +317,119 @@ export default function ConversaDaOrdem({ ordemId, podeEscrever = true, altura =
       const { data } = await api.post(`/service-orders/${ordemId}/mensagens`, { texto: t })
       setMensagens((antes) => [...antes, data.data])
       setTexto('')
-      setErro(null)
+      setErroAoEnviar(null)
+      // Depois de enviar, o fim é o que interessa — desce mesmo que a pessoa
+      // estivesse lendo mais acima.
+      noFim.current = true
+      requestAnimationFrame(() => { descer(true); ajustarAltura() })
     } catch (e) {
-      setErro(e.response?.data?.message ?? 'Não foi possível enviar.')
+      setErroAoEnviar(e.response?.data?.message ?? 'Não foi possível enviar. O texto continua aqui.')
     } finally {
       setEnviando(false)
     }
   }
 
+  function aoTeclar(e) {
+    // Enter envia, Shift+Enter pula linha — o mesmo de qualquer aplicativo de
+    // mensagem. `enterKeyHint="send"` faz o teclado do celular mostrar "enviar"
+    // em vez de "nova linha", senão o técnico pularia linha sem querer.
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault()
+      void enviar()
+    }
+  }
+
+  const sobrando = LIMITE - texto.length
+  const corpo = {
+    display: 'flex', flexDirection: 'column', gap: 10, minWidth: 0,
+    ...(preencher ? { flex: 1, minHeight: 0 } : {}),
+  }
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-      <div style={{
-        maxHeight: altura, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 8,
-        background: 'var(--color-surface-secondary)', borderRadius: 12, padding: 12,
-      }}>
-        {carregando && (
-          <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Carregando...</div>
-        )}
-        {!carregando && !mensagens.length && !erro && (
-          <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
-            Nenhuma mensagem ainda. O que for escrito aqui fica no histórico da ordem, com autor e hora.
+    <div style={corpo}>
+      <div
+        ref={rolagem}
+        onScroll={aoRolar}
+        role="log"
+        aria-live="polite"
+        aria-label="Mensagens da ordem de serviço"
+        style={{
+          ...(preencher ? { flex: 1, minHeight: 120 } : { maxHeight: altura }),
+          overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 10,
+          background: 'var(--color-surface-secondary)', borderRadius: 12, padding: 12,
+        }}
+      >
+        {carregando && <Esqueleto />}
+
+        {!carregando && erro && (
+          <div className="ios-alert ios-alert-error" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+            <span style={{ flex: 1, minWidth: 180 }}>{erro}</span>
+            <button className="ios-btn ios-btn-secondary" type="button" onClick={() => void carregar()}>
+              Tentar de novo
+            </button>
           </div>
         )}
-        {mensagens.map((m) => (
-          <div key={m.id} style={{
-            alignSelf: m.do_tecnico ? 'flex-start' : 'flex-end',
-            maxWidth: '85%', minWidth: 0,
-          }}>
-            <div style={{
-              background: m.do_tecnico ? 'var(--color-surface)' : 'var(--color-blue)',
-              color: m.do_tecnico ? 'var(--color-text)' : '#FFFFFF',
-              border: m.do_tecnico ? '1px solid var(--color-separator)' : 'none',
-              borderRadius: 14, padding: '8px 12px', fontSize: 14, lineHeight: 1.45,
-              whiteSpace: 'pre-wrap', overflowWrap: 'anywhere',
-            }}>{m.texto}</div>
-            <div style={{
-              fontSize: 11, color: 'var(--color-text-secondary)', marginTop: 3,
-              textAlign: m.do_tecnico ? 'left' : 'right',
-            }}>
-              {m.autor_nome || 'sem autor'}
-              {m.autor_perfil ? ` · ${m.autor_perfil}` : ''}
-              {m.created_at ? ` · ${quando(m.created_at)}` : ''}
+
+        {!carregando && !erro && !mensagens.length && (
+          <div style={{ textAlign: 'center', padding: '18px 8px' }}>
+            <div style={{ fontSize: 30, marginBottom: 6 }}>💬</div>
+            <div style={{ fontSize: 13.5, fontWeight: 600, marginBottom: 3 }}>Nenhuma mensagem ainda</div>
+            <div style={{ fontSize: 12.5, color: 'var(--color-text-secondary)', lineHeight: 1.5 }}>
+              O que for escrito aqui fica no histórico da ordem, com autor e hora.
+              Ninguém apaga o recado de ninguém.
             </div>
           </div>
+        )}
+
+        {blocos.map((b) => (
+          b.tipo === 'dia'
+            ? <FaixaDoDia key={b.chave} rotulo={b.rotulo} />
+            : <Bloco key={b.chave} bloco={b} euSou={user?.id} />
         ))}
-        <div ref={fim} />
       </div>
 
-      {erro && (
-        <div style={{ fontSize: 13, color: 'var(--color-red)' }}>{erro}</div>
-      )}
-
       {podeEscrever && (
-        <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
-          <textarea
-            rows={2}
-            value={texto}
-            onChange={(e) => setTexto(e.target.value)}
-            placeholder="Escreva uma mensagem..."
-            style={{
-              flex: 1, resize: 'vertical', borderRadius: 10, padding: '8px 10px',
-              border: '1px solid var(--color-separator)', background: 'var(--color-surface)',
-              color: 'var(--color-text)', fontFamily: 'inherit',
-              // 16px é o mínimo para o iOS não dar zoom automático ao focar o
-              // campo — e este é o campo que o técnico usa no celular.
-              fontSize: 16,
-            }}
-          />
-          <button className="ios-btn ios-btn-primary" type="button"
-            onClick={() => void enviar()} disabled={enviando || !texto.trim()}>
-            {enviando ? '...' : 'Enviar'}
-          </button>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          {erroAoEnviar && (
+            <div className="ios-alert ios-alert-error">{erroAoEnviar}</div>
+          )}
+          <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
+            <textarea
+              ref={campo}
+              rows={1}
+              value={texto}
+              maxLength={LIMITE}
+              enterKeyHint="send"
+              onChange={(e) => { setTexto(e.target.value); ajustarAltura() }}
+              onKeyDown={aoTeclar}
+              placeholder="Escreva uma mensagem..."
+              aria-label="Nova mensagem"
+              style={{
+                flex: 1, minWidth: 0, resize: 'none', overflowY: 'auto',
+                borderRadius: 12, padding: '9px 12px', minHeight: 40, maxHeight: 112,
+                border: '1px solid var(--color-separator)', background: 'var(--color-surface)',
+                color: 'var(--color-text)', fontFamily: 'inherit', lineHeight: 1.45,
+                // 16px é o mínimo para o iOS não dar zoom automático ao focar o
+                // campo — e este é o campo que o técnico usa no celular.
+                fontSize: 16,
+              }}
+            />
+            <button className="ios-btn ios-btn-primary" type="button"
+              onClick={() => void enviar()} disabled={enviando || !texto.trim()}>
+              {enviando ? 'Enviando...' : 'Enviar'}
+            </button>
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 11, color: 'var(--color-text-secondary)' }}>
+            <span>Enter envia · Shift+Enter pula linha</span>
+            {/* O contador só aparece perto do limite: número de caracteres
+                visível desde o primeiro toque é ruído, e a recusa da API por
+                passar de 2.000 sem nenhum aviso antes é pior. */}
+            {texto.length >= AVISO_A_PARTIR_DE && (
+              <span style={{ color: sobrando <= 0 ? 'var(--color-red)' : undefined }}>
+                {sobrando} caractere(s)
+              </span>
+            )}
+          </div>
         </div>
       )}
     </div>

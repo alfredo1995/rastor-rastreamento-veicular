@@ -3069,7 +3069,7 @@
         "base": [
           "/api/service-orders"
         ],
-        "endpoints": 20,
+        "endpoints": 23,
         "rotas": [
           {
             "metodo": "GET",
@@ -3176,6 +3176,18 @@
             "caminho": "/api/service-orders/:id/reabrir",
             "acesso": "profiles:[admin]",
             "nota": "reabre ordem encerrada, com motivo; nao desfaz ativacao nem comissao"
+          },
+          {
+            "metodo": "GET",
+            "caminho": "/api/service-orders/:id/mensagens",
+            "acesso": "profiles:[admin,supervisor,instalador]",
+            "nota": "a conversa da ordem; o instalador so alcanca a ordem dele (soODono)"
+          },
+          {
+            "metodo": "POST",
+            "caminho": "/api/service-orders/:id/mensagens",
+            "acesso": "profiles:[admin,supervisor,instalador]",
+            "nota": "grava o recado com autor, perfil e hora; nada e sobrescrito"
           }
         ]
       },
