@@ -7,6 +7,44 @@
 
 Atualizado em: 07/10/2026
 
+## O que mudou em 07/10 (noite) — Modulos e Precos em grade (`779dc1b`, `84c4b2e`)
+
+O QUARTO pedido do dia com a mesma frase ("transformar em card as planilhas"),
+e a quarta tela que JA tinha cartao. Virou memoria:
+[[cartao-em-faixa-ainda-e-planilha]] — o que ele chama de planilha e (1) faixa
+de largura cheia, (2) rotulo e valor com o mesmo peso, (3) nenhum caminho de um
+clique ate o que importa. A vistoria de UI nao pega NENHUM dos tres: dava 100%
+nas quatro telas reclamadas.
+
+- **O PRECO virou o heroi**: 24px, verde, com a regra em volta ("por placa",
+  "/mes", "minimo R$ 149,90"). Tinha o mesmo tamanho e a mesma cor do resto.
+  Numa tabela de preco, o numero e o conteudo.
+- **Grade nas faixas (230px), nos pacotes (290px) e no consumo (320px)**: as
+  nove faixas aparecem juntas e da para COMPARAR, que e para o que serve uma
+  tabela de preco.
+- **TOTAL DO PERIODO** no consumo — so existia como parcela por empresa.
+- Os seis modulos ganharam desenho e selo colorido (`IconesDeModulo.jsx`): o
+  catalogo do servidor manda EMOJI, e emoji nao aceita cor.
+
+**Dois defeitos que so o DADO DE PRODUCAO mostrou** (de novo
+[[vistoria-passa-tela-sem-dado]]):
+
+1. o chip escrevia **"1 mensalidades"** — o catalogo manda singular e plural, e
+   a tela usava sempre o plural;
+2. o pacote "NF-e avulsa" (franquia 0, excedente nulo, avulso R$ 0,99) saia com
+   **"sem franquia" E "para ao esgotar a franquia"** no mesmo cartao, em
+   laranja. Dois chips que se contradizem na tela que e a REFERENCIA COMERCIAL
+   — quem le responde errado a um cliente. Com a tabela de mentira do ensaio
+   nenhum pacote caia nessa combinacao.
+
+**Build em arvore ISOLADA** (`C:/rb-precos`, worktree + junction de
+`node_modules`): a outra sessao estava com `Leads.jsx` alterado e sem commit, e
+um build da pasta de trabalho levaria o trabalho dela pela metade para
+producao. Receita em [[arvore-compartilhada-com-outra-sessao]].
+
+No ar e conferido por sha256: `index-BgO7a_eM.js`. Prints em `Downloads`
+(`2026-10-07_modulos-e-precos-*`).
+
 ## O que mudou em 07/10 (noite) — o menu de Migracao inteiro em cartao (`31ee326`)
 
 Pedido do dono: "transformar em card o que for planilha", com o print do passo
