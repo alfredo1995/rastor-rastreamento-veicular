@@ -7,6 +7,61 @@
 
 Atualizado em: 07/10/2026
 
+## O que mudou em 07/10 (noite) — o menu de Migracao inteiro em cartao (`31ee326`)
+
+Pedido do dono: "transformar em card o que for planilha", com o print do passo
+**Revisar e Editar** — que JA era cartao desde setembro. O aprendizado esta ai:
+**"virou cartao" nao e o mesmo que "aproveita ser cartao"**. O que ele olhava
+era faixa de largura cheia por linha (oito registros nao cabiam numa tela),
+todo campo no MESMO chip cinza com rotulo do peso do valor, e nenhum jeito de
+achar as linhas recusadas. Mesmo defeito das Empresas e Planos de hoje de
+tarde, numa tela que ja tinha passado por "cartao".
+
+- **Contador que FILTRA** (`StatusFilterCards`, Todos/Validos/Com erro). Era o
+  buraco real: com 300 linhas, as quatro com erro estavam ANUNCIADAS no topo e
+  tinham de ser cacadas rolando. Um clique isola.
+- **A `<table>` crua do Migrar API caiu**, e com ela a excecao que a tinha na
+  vistoria de UI. A objecao escrita na excecao era boa ("oito colunas anonimas
+  viram oito linhas de coluna: valor sem hierarquia") e o que a venceu foi o
+  `DadoDeFicha` — rotulo pequeno em caixa alta EM CIMA, valor escuro embaixo.
+  **Excecao que sobrevive ao motivo desarma a guarda em silencio**: deixei o
+  `TABELA_LEGITIMA` vazio, com o historico escrito, em vez de apagar o Set.
+- **Cinco pecas novas em `components/`**: `PassosDoAssistente` (trilha, com
+  volta em UM toque), `SecaoDaTela`, `ChipDeCartao`, `DadoDeFicha`,
+  `IconesDaMigracao`. As duas telas tinham copias proprias da mesma ideia, com
+  desenhos diferentes, no MESMO item de menu.
+  - A vistoria procura `<Secao` para dizer que o formulario esta agrupado:
+    `<SecaoDaTela` NAO casa (`` falha antes de "DaTela"). Importar como
+    `Secao` resolve e e o nome certo na tela.
+
+Tres defeitos que so a tela ABERTA mostrou (de novo
+[[varredura-de-codigo-nao-ve-a-tela]]):
+
+1. **`.acoes-cartao` traz `flex-basis: 100%`** — escrito para cartao de eixo
+   HORIZONTAL, onde 100% e a largura. Num cartao `flexDirection: column` o
+   mesmo 100% virou ALTURA: a caixa dos botoes esticava e comia o
+   `marginTop: auto`, deixando o lapis e a lixeira no meio do branco e
+   desalinhados entre vizinhos. Familia de
+   [[componente-de-tabela-fora-de-tabela]].
+2. **A dica do campo (`hint`) ia GRUDADA no valor**: `.ios-form-row` e flex de
+   uma linha, e o terceiro filho entrava ao lado. A tela mostrava
+   "Token APITraccar v6: Configuracoes → Conta → Token", com a legenda lida
+   como valor digitado. `flexWrap` + `flexBasis: 100%`.
+3. **O modal da linha punha `estagio` e `origem` em MAIUSCULAS** — os dois
+   unicos campos de `CAMPOS_INTOCADOS`, que o servidor compara com uma lista de
+   codigos. Abrir a linha para corrigir o NOME mudava o estagio junto, calado.
+
+Tambem: a trilha clicavel criou uma armadilha nova que a propria tela mostrou —
+voltar ao passo 1 (o motivo numero um e trocar a empresa) deixava preso, porque
+dali so se segue escolhendo arquivo. Entrou um "Voltar para a revisao →" quando
+ja ha planilha lida.
+
+**Conferido com a tela aberta nos cinco passos de cada uma**, contra uma API de
+mentira local (o `.env` nao tem banco), e a 360px sem nada estourando a largura.
+Prints de PRODUCAO em `Downloads` (`2026-10-07_migracoes-revisar-e-editar-*`,
+`2026-10-07_migrar-api-empresas-*`), com token assinado pela APP_KEY — so
+leitura, ver [[print-sem-redefinir-senha]]. No ar: `index-BleIfx_q.js`.
+
 ## O que mudou em 07/10 (fim da tarde) — Empresas e Planos em grade (`2ff9033`, `8fb6c4e`)
 
 Pedido do dono sobre o Painel Master: "transformar em cards as planilhas".
