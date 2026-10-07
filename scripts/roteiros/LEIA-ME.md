@@ -1,15 +1,26 @@
-# O roteiro do celular — o dia do técnico, percorrido de verdade
+# Os roteiros — o mesmo dia, pelos dois lados, percorrido de verdade
 
-Dois programas que, juntos, produzem o artefato "O dia do técnico no celular":
-dezoito passos do login à ordem fechada, **com o print de cada tela**.
+Três programas que, juntos, produzem dois artefatos — o mesmo dia de trabalho
+visto do celular do técnico e da mesa do escritório, **com o print de cada
+tela**.
 
-- `percorrer.mjs` abre o Chrome em tamanho de celular (412 × 915), entra como
-  técnico no painel de produção e **executa o fluxo**: inicia a visita, manda
-  recado ao escritório, confere IMEI e ICCID, preenche as duas passagens do
-  check-list, lança material, envia foto e conclui a ordem. Cada passo vira um
-  PNG em `Downloads/roteiro-NN-*.png`.
-- `montar-artefato.py` lê esses PNGs, embute cada um na página (base64) e
-  escreve o HTML do passo a passo.
+- `percorrer-celular.mjs` abre o Chrome em tamanho de celular (412 × 915),
+  entra como técnico e **executa o fluxo**: inicia a visita, manda recado ao
+  escritório, confere IMEI e ICCID, preenche as duas passagens do check-list,
+  lança material, envia foto e conclui a ordem. Dezoito prints em
+  `Downloads/roteiro-NN-*.png`.
+- `percorrer-escritorio.mjs` faz o par em tela de computador (1366 × 940),
+  com a conta de administração: cria a ordem, marca dia, hora e técnico, monta
+  o conjunto, responde o campo, encerra a conversa e confere o registro.
+  Dezesseis prints em `Downloads/admin-NN-*.png`.
+- `montar-artefato.py <roteiro.json> <saida.html>` lê esses PNGs, embute cada
+  um na página (base64) e escreve o passo a passo. **O desenho mora no
+  programa, e o texto no JSON**: os dois lados do mesmo dia precisam parecer o
+  mesmo documento, senão o leitor acha que são dois sistemas.
+
+`roteiro-celular.json` e `roteiro-escritorio.json` são esses textos — o título,
+a abertura, os atos, o texto de cada passo e os dois blocos do fim (o que ficou
+gravado, e o que o roteiro NÃO exercitou).
 
 ## Por que percorrer em vez de montar a tela
 
