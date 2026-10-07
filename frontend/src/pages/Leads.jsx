@@ -824,8 +824,8 @@ export default function Leads() {
                   Pedido do dono em 07/10/2026, apontando este icone. */}
               <SecaoDoModal icone={<IconeDoVeiculo veiculo={form} tamanho={16} />} titulo="Veículo e plano" espaco />
               <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
-                <div className="ios-form-row"><label>Marca</label><input value={form.veiculo_marca || ''} onChange={(e) => mudar('veiculo_marca', e.target.value)} /></div>
-                <div className="ios-form-row"><label>Modelo</label><input value={form.veiculo_modelo || ''} onChange={(e) => mudar('veiculo_modelo', e.target.value)} /></div>
+                <div className="ios-form-row"><label>Marca</label><input value={form.veiculo_marca || ''} placeholder="—" onChange={(e) => mudar('veiculo_marca', e.target.value)} /></div>
+                <div className="ios-form-row"><label>Modelo</label><input value={form.veiculo_modelo || ''} placeholder="—" onChange={(e) => mudar('veiculo_modelo', e.target.value)} /></div>
                 {/* Tipo e cor sao o que o icone desenha — no cartao do funil, no
                     resumo acima e no cabecalho desta secao. Sem eles o quadro
                     inteiro saia com carro cinza, moto e caminhao inclusive. */}
@@ -855,7 +855,7 @@ export default function Leads() {
                   </span>
                 </div>
                 <div className="ios-form-row"><label>Quantidade</label><input type="number" min={1} value={form.veiculo_quantidade || 1} onChange={(e) => setForm({ ...form, veiculo_quantidade: e.target.value })} /></div>
-                <div className="ios-form-row"><label>Plano</label><input value={form.plano || ''} onChange={(e) => mudar('plano', e.target.value)} /></div>
+                <div className="ios-form-row"><label>Plano</label><input value={form.plano || ''} placeholder="—" onChange={(e) => mudar('plano', e.target.value)} /></div>
                 <div className="ios-form-row"><label>Valor Estimado (R$)</label><input type="number" step="0.01" value={form.valor_estimado || 0} onChange={(e) => setForm({ ...form, valor_estimado: e.target.value })} /></div>
               </div>
 

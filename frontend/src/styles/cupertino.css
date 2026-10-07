@@ -557,6 +557,38 @@ button {
   color: var(--color-text-placeholder);
 }
 
+/* O TEXTAREA dentro da linha de formulario nunca teve regra nenhuma.
+ *
+ * Sem ela ele saia no padrao CRU do navegador: fonte MONOESPACADA, borda dura
+ * de 2px e caixinha de ~200px, dentro de uma caixa cinza onde todos os outros
+ * campos sao texto solto na fonte do painel. O dono fotografou isso na
+ * "Observacao" do funil de vendas (07/10/2026), e valia para toda tela —
+ * "Descricao" em Planos, "Observacao" em Clientes, qualquer `type: 'textarea'`
+ * da CrudPage.
+ *
+ * Aqui o campo TEM moldura, ao contrario do input de uma linha: um texto de
+ * tres linhas sem borda nenhuma nao se distingue de um paragrafo da tela, e
+ * some junto com a alca de redimensionar. A moldura e discreta e usa os tokens
+ * do tema. */
+.ios-form-row textarea {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-family);
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--color-text-primary);
+  background: var(--color-surface);
+  border: 1px solid var(--color-separator);
+  border-radius: 8px;
+  padding: 8px 10px;
+  outline: none;
+  resize: vertical;
+}
+
+.ios-form-row textarea:focus {
+  border-color: var(--color-blue);
+}
+
 /* O PLACEHOLDER nao e dado, entao nao entra na caixa do dado.
  *
  * Os campos de texto do painel sao `text-transform: uppercase` (a caixa do
