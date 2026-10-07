@@ -107,6 +107,50 @@ function ficaEmMinusculas(chave) {
   return CAMPOS_EM_MINUSCULAS.has(String(chave)) || String(chave).includes('email')
 }
 
+/**
+ * O nome da coluna sem acento, sem caixa e sem separador.
+ *
+ * O acento TEM de sair antes do descarte de símbolos, e não é detalhe: com
+ * `replace(/[^a-z0-9]/g, '')` sozinho, "Endereço" virava `endereo` e deixava
+ * de casar com o campo `endereco` — a coluna aparecia como "ignorada" num
+ * arquivo em português, que é o único idioma em que estas planilhas chegam.
+ * Valia para Observação, Município, Combustível e Veículo também.
+ */
+const semSeparador = (t) =>
+  String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '')
+
+/**
+ * O cabeçalho que as planilhas REAIS trazem -> o campo desta tela.
+ *
+ * Ninguém exporta contato com o nome das colunas deste banco: vem "Celular",
+ * "Obs", "Etapa", "Qtd Veículos", "Responsável". Sem os apelidos a coluna
+ * nasce como "— Ignorar —", e quem está importando 300 linhas tem de mapear à
+ * mão o que a ferramenta já sabia adivinhar.
+ *
+ * Só vale se o campo existir na entidade escolhida, e o nome EXATO sempre
+ * vence o apelido: `marca` é campo de Veículos e apelido de `veiculo_marca`
+ * em Leads, e cada um fica no seu.
+ *
+ * O servidor tem a lista equivalente (`APELIDOS` em `bulk-import.routes.ts`),
+ * que vale para quem chama a API direto — esta tela manda as colunas já
+ * mapeadas. As duas podem divergir sem quebrar nada: o passo "Mapear Colunas"
+ * é a rede embaixo das duas, e mostra o nome e um exemplo de cada coluna.
+ */
+const APELIDOS_DE_COLUNA = {
+  celular: 'whatsapp', whats: 'whatsapp', zap: 'whatsapp', whatsapp2: 'whatsapp',
+  fone: 'telefone', telefone1: 'telefone', fixo: 'telefone',
+  cpf: 'cpf_cnpj', cnpj: 'cpf_cnpj', documento: 'cpf_cnpj', doc: 'cpf_cnpj',
+  uf: 'estado',
+  marca: 'veiculo_marca', modelo: 'veiculo_modelo', ano: 'veiculo_ano', placa: 'veiculo_placa',
+  qtd: 'veiculo_quantidade', quantidade: 'veiculo_quantidade',
+  qtdveiculos: 'veiculo_quantidade', veiculos: 'veiculo_quantidade',
+  etapa: 'estagio', fase: 'estagio', funil: 'estagio',
+  valor: 'valor_estimado', ticket: 'valor_estimado',
+  obs: 'observacao', observacoes: 'observacao', anotacoes: 'observacao',
+  vendedor: 'vendedor_email', responsavel: 'vendedor_email', consultor: 'vendedor_email',
+  serie: 'numero_serie', numeroserie: 'numero_serie',
+}
+
 function parseCSV(text) {
   const lines = text.split(/\r?\n/).filter(l => l.trim())
   if (lines.length < 2) return { headers: [], rows: [] }
@@ -191,20 +235,23 @@ export default function BulkImport() {
       setParsed(data)
       // Auto-map
       const autoMap = {}
-      const semSeparador = (t) => t.toLowerCase().replace(/[^a-z0-9]/g, '')
       data.headers.forEach(h => {
         const normalized = semSeparador(h)
-        // Exato primeiro, e entre os parciais o campo de nome MAIS LONGO.
+        // Exato, depois o apelido, e só então o parcial MAIS LONGO.
         //
-        // Sem isso, a coluna "E-mail secundário" cai em `email` — o primeiro
-        // da lista cujo nome está contido nela — e os dois e-mails do contato
-        // entram como um só, sem erro nenhum. A ordem dos campos na tela
-        // deixava de ser cosmética e passava a decidir o que se perde.
+        // Sem o desempate por tamanho, a coluna "E-mail secundário" cai em
+        // `email` — o primeiro da lista cujo nome está contido nela — e os
+        // dois e-mails do contato entram como um só, sem erro nenhum. A ordem
+        // dos campos na tela deixava de ser cosmética e passava a decidir o
+        // que se perde.
         const exato = fieldKeys.find(f => semSeparador(f) === normalized)
+        const apelido = APELIDOS_DE_COLUNA[normalized]
         const parcial = fieldKeys
           .filter(f => normalized.includes(semSeparador(f)) || semSeparador(f).includes(normalized))
           .sort((a, b) => semSeparador(b).length - semSeparador(a).length)[0]
-        const match = exato || parcial
+        const match = exato
+          || (fieldKeys.includes(apelido) ? apelido : null)
+          || parcial
         if (match) autoMap[h] = match
       })
       setMapping(autoMap)
