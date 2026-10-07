@@ -719,7 +719,7 @@ export default function Leads() {
                 </div>
                 <div className="ios-form-row">
                   <label>Cor</label>
-                  <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8, minWidth: 0 }}>
+                  <span style={{ display: 'flex', flex: 1, alignItems: 'center', justifyContent: 'flex-end', gap: 8, minWidth: 0 }}>
                     {/* A pastilha da cor escolhida, do mesmo jeito da tela de
                         Veiculos: o nome sozinho obriga a imaginar o tom. */}
                     <i style={{
@@ -727,7 +727,7 @@ export default function Leads() {
                       background: corDoVeiculo(form) || 'transparent',
                       border: corDoVeiculo(form) ? '1px solid rgba(128,128,128,0.45)' : '1px dashed rgba(128,128,128,0.45)',
                     }} />
-                    <select value={form.veiculo_cor || ''} onChange={(e) => setForm({ ...form, veiculo_cor: e.target.value })}>
+                    <select style={{ flex: '0 1 auto' }} value={form.veiculo_cor || ''} onChange={(e) => setForm({ ...form, veiculo_cor: e.target.value })}>
                       <option value="">Não informada</option>
                       {CORES_CONHECIDAS.map((c) => (
                         <option key={c} value={c.toUpperCase()}>{c.charAt(0).toUpperCase() + c.slice(1)}</option>
