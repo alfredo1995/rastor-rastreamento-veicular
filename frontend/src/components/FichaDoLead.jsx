@@ -9,16 +9,24 @@
  * ela era respondida dentro de uma tela onde qualquer tecla altera o cadastro.
  * Um clique errado no meio da conferência reescrevia o lead sem ninguém notar.
  *
- * Agora o clique abre esta ficha, que não edita nada, e o **Editar** no pé dela
- * abre o formulário de sempre. É o mesmo caminho da ficha do Indicador e da do
+ * Agora o clique abre esta ficha, que não edita nada, e o **Editar** dela abre
+ * o formulário de sempre. É o mesmo caminho da ficha do Indicador e da do
  * Ponto de Instalação (06–07/10/2026): ver, e só então mexer.
  *
  * ─── O que a ficha faz ALÉM de mostrar ────────────────────────────────
  *
- * Mover de estágio e converter em cliente continuam aqui, no pé: num funil, a
- * decisão nasce da leitura ("já mandou proposta? então é Proposta"), e mandar a
- * pessoa abrir o formulário de edição só para arrastar o lead um estágio é
- * pedir que ela atravesse a tela que escreve para fazer algo que não é edição.
+ * Mover de estágio e converter em cliente continuam aqui: num funil, a decisão
+ * nasce da leitura ("já mandou proposta? então é Proposta"), e mandar a pessoa
+ * abrir o formulário de edição só para arrastar o lead um estágio é pedir que
+ * ela atravesse a tela que escreve para fazer algo que não é edição.
+ *
+ * ─── Onde cada ação mora (07/10/2026) ─────────────────────────────────
+ *
+ * **Converter em Cliente** e **Editar** ficam na FAIXA DO TOPO, no vão à
+ * direita do estágio; **Mover para** fica no pé grudado. As duas primeiras
+ * estavam no pé também, abaixo da fileira de estágios, e numa ficha que rola
+ * isso as escondia até o fim da leitura — enquanto o topo já tinha espaço
+ * vazio reservado para nada.
  */
 import IconeDoVeiculo from './IconeDoVeiculo'
 import Dado, { GradeDeDados } from './DadoDeFicha'
@@ -39,19 +47,34 @@ function linkDoWhatsapp(valor) {
   return `https://wa.me/${d.length <= 11 ? `55${d}` : d}`
 }
 
+/**
+ * Uma seção da ficha: o cabeçalho (ícone + nome) e a caixa com os dados.
+ *
+ * `titulo` é OPCIONAL, e a seção sem título não desenha cabeçalho nenhum —
+ * nem o ícone. Pedido do dono em 07/10/2026 para "Origem e responsável" e
+ * "Acompanhamento": ali o nome da seção não dizia nada que o rótulo de cada
+ * campo já não dissesse ("ORIGEM", "RESPONSÁVEL", "PRÓXIMA AÇÃO"), e cada
+ * cabeçalho repetido empurrava a observação — que é o que se lê de verdade —
+ * mais um pedaço para baixo da dobra.
+ *
+ * O `marginTop` de `espaco` continua: sem título, é ELE que separa uma caixa
+ * da outra. Zerado, as duas últimas viram um bloco cinza só.
+ */
 function SecaoDaFicha({ icone, titulo, espaco = false, children }) {
   return (
     <div style={{ marginTop: espaco ? 16 : 0 }}>
-      <div className="ios-list-header" style={{
-        paddingLeft: 4, display: 'flex', alignItems: 'center', gap: 7,
-      }}>
-        <span style={{
-          display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-          width: 22, height: 22, borderRadius: 7, flexShrink: 0,
-          background: 'var(--color-surface-tertiary)',
-        }}>{icone}</span>
-        {titulo}
-      </div>
+      {titulo && (
+        <div className="ios-list-header" style={{
+          paddingLeft: 4, display: 'flex', alignItems: 'center', gap: 7,
+        }}>
+          <span style={{
+            display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+            width: 22, height: 22, borderRadius: 7, flexShrink: 0,
+            background: 'var(--color-surface-tertiary)',
+          }}>{icone}</span>
+          {titulo}
+        </div>
+      )}
       <div className="ios-card" style={{ padding: 14 }}>{children}</div>
     </div>
   )
@@ -117,7 +140,14 @@ export default function FichaDoLead({
         <div className="ios-modal-body">
           {/* O MESMO resumo do formulário, de propósito: quem vai da ficha para
               a edição encontra a mesma linha no mesmo lugar, e não precisa
-              reconferir de quem é a tela que abriu. */}
+              reconferir de quem é a tela que abriu.
+
+              A diferença é a ponta DIREITA: **Converter em Cliente** e
+              **Editar** moram aqui, e não no pé (pedido do dono em
+              07/10/2026). No pé elas ficavam abaixo da fileira "Mover para" e
+              só apareciam depois de rolar a ficha inteira; aqui em cima a
+              faixa já tinha um vão vazio à espera, e as duas ações ficam
+              visíveis no instante em que a ficha abre. */}
           <div style={{
             display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap',
             padding: '9px 12px', marginBottom: 14, borderRadius: 10,
@@ -136,6 +166,10 @@ export default function FichaDoLead({
             {lead.veiculo_modelo && (
               <span style={{
                 display: 'inline-flex', alignItems: 'center', gap: 5, minWidth: 0,
+                // Com os botões na mesma faixa o nome do veículo é quem tem de
+                // ceder espaço; sem o teto ele empurrava o grupo da direita
+                // para fora e a faixa quebrava em duas linhas.
+                flexShrink: 1, maxWidth: 180,
                 fontSize: 12, color: 'var(--color-text-secondary)',
               }}>
                 <IconeDoVeiculo veiculo={lead} tamanho={15} />
@@ -144,9 +178,32 @@ export default function FichaDoLead({
                 </span>
               </span>
             )}
-            <span style={{
-              marginLeft: 'auto', fontSize: 11, color: 'var(--color-text-tertiary)', whiteSpace: 'nowrap',
-            }}>#{lead.id} · {diasAtras(lead.created_at)}</span>
+            {/* O identificador e as duas ações andam JUNTOS, num grupo só com
+                `marginLeft: auto`: separados, o `flexWrap` da faixa quebrava a
+                linha entre eles e os botões caíam sozinhos numa segunda linha
+                com o resto do espaço vazio. `flexShrink: 0` mantém o grupo
+                inteiro — o que encolhe é o nome do veículo, que já corta com
+                reticências. */}
+            <div style={{
+              marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0,
+            }}>
+              <span style={{
+                fontSize: 11, color: 'var(--color-text-tertiary)', whiteSpace: 'nowrap',
+              }}>#{lead.id} · {diasAtras(lead.created_at)}</span>
+              {lead.estagio !== 'ganho' && (
+                <button
+                  type="button" className="ios-btn ios-btn-sm" onClick={aoConverter}
+                  title="Cria o cliente com estes dados e marca o lead como ganho"
+                  style={{ borderRadius: 999, fontWeight: 700, border: 'none', background: 'var(--color-green)', color: '#fff' }}
+                >Converter em Cliente</button>
+              )}
+              {/* EDITAR é a porta para o formulário, e fica na ponta: é a ação
+                  que escreve, e a ficha inteira abaixo dela não escreve nada. */}
+              <button
+                type="button" className="ios-btn ios-btn-primary ios-btn-sm"
+                onClick={aoEditar}
+              >Editar</button>
+            </div>
           </div>
 
           <SecaoDaFicha icone={<IconePessoa tamanho={16} />} titulo="Contato">
@@ -184,7 +241,8 @@ export default function FichaDoLead({
             </GradeDeDados>
           </SecaoDaFicha>
 
-          <SecaoDaFicha espaco icone={<IconeEtiqueta tamanho={16} />} titulo="Origem e responsável">
+          {/* Sem título, por decisão do dono (07/10/2026) — ver `SecaoDaFicha`. */}
+          <SecaoDaFicha espaco>
             <GradeDeDados minimo={170}>
               <Dado rotulo="Origem">{String(lead.origem || '').replace(/_/g, ' ')}</Dado>
               <Dado rotulo="Responsável">{vendedorNome}</Dado>
@@ -192,7 +250,7 @@ export default function FichaDoLead({
             </GradeDeDados>
           </SecaoDaFicha>
 
-          <SecaoDaFicha espaco icone={<IconeNota tamanho={16} />} titulo="Acompanhamento">
+          <SecaoDaFicha espaco>
             <GradeDeDados minimo={170}>
               <Dado rotulo="Próxima ação">{dataDoInstanteBr(lead.proxima_acao, '')}</Dado>
               <Dado rotulo="Criado em">{dataDoInstanteBr(lead.created_at, '')}</Dado>
@@ -205,16 +263,17 @@ export default function FichaDoLead({
           </SecaoDaFicha>
         </div>
 
-        {/* O pé GRUDADO: a ficha rola, e as ações são o que se faz DEPOIS de
-            ler. Se acompanhassem o conteúdo, sumiriam justamente no fim da
-            leitura, que é quando se decide. */}
+        {/* O pé GRUDADO, agora só com a fileira de estágios: ele rola junto
+            com a ficha e, sem o `sticky`, "Mover para" sumiria justamente no
+            fim da leitura, que é quando se decide o estágio. Converter e
+            Editar saíram daqui para a faixa do topo em 07/10/2026. */}
         <div style={{
           position: 'sticky', bottom: 0, zIndex: 1,
           padding: '12px 20px', background: 'var(--color-surface)',
           borderTop: '0.5px solid var(--color-separator)',
         }}>
           <div style={{
-            display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 10,
+            display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap',
           }}>
             <span style={{
               fontSize: 11, fontWeight: 700, letterSpacing: '.06em',
@@ -231,22 +290,6 @@ export default function FichaDoLead({
                 }}
               >{e.label}</button>
             ))}
-          </div>
-
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-            {lead.estagio !== 'ganho' && (
-              <button
-                type="button" className="ios-btn ios-btn-sm" onClick={aoConverter}
-                title="Cria o cliente com estes dados e marca o lead como ganho"
-                style={{ borderRadius: 999, fontWeight: 700, border: 'none', background: 'var(--color-green)', color: '#fff' }}
-              >Converter em Cliente</button>
-            )}
-            {/* EDITAR é a porta para o formulário, e fica na ponta: é a ação
-                que escreve, e a ficha inteira acima dela não escreve nada. */}
-            <button
-              type="button" className="ios-btn ios-btn-primary ios-btn-sm"
-              onClick={aoEditar}
-            >Editar</button>
           </div>
         </div>
       </div>

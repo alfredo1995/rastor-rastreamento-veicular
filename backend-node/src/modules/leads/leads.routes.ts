@@ -237,9 +237,22 @@ leadsRouter.get('/leads', async (req, res, next) => {
       ]
     }
 
+    // ORDEM CRONOLOGICA DE ENTRADA: o que entrou HOJE fica no topo da coluna,
+    // e os dias anteriores vem atras. Era `proxima_acao asc`, e isso embaralhava
+    // o quadro — na mesma coluna aparecia um lead de "2mes", depois um de
+    // "1mes", depois um de "3mes", porque quem mandava era a data da proxima
+    // acao (e quem nao tinha proxima acao caia no fim, ja que NULL vai por
+    // ultimo no ASC do Postgres). Quem abre o funil procura o que chegou agora.
+    //
+    // O lead atrasado nao fica invisivel por causa disso: o cartao ja o marca
+    // com borda vermelha e com "Atrasada · <data>" (ver `LeadCard` em
+    // frontend/src/pages/Leads.jsx) — o aviso e a COR, nao a posicao.
     const items = await prisma.client_leads.findMany({
       where,
-      orderBy: [{ proxima_acao: 'asc' }, { id: 'desc' }],
+      // `nulls: 'last'` e obrigatorio: `created_at` aceita nulo e o DESC do
+      // Postgres poe NULL PRIMEIRO — sem isso, o lead sem data de criacao
+      // encabecaria a coluna, que e o oposto do pedido.
+      orderBy: [{ created_at: { sort: 'desc', nulls: 'last' } }, { id: 'desc' }],
       take: 500,
     })
 
