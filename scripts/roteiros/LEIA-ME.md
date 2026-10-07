@@ -1,6 +1,6 @@
 # Os roteiros — o mesmo dia, pelos dois lados, percorrido de verdade
 
-Cinco programas que, juntos, produzem quatro artefatos — o mesmo dia de
+Seis programas que, juntos, produzem cinco artefatos — o mesmo dia de
 trabalho visto do celular do técnico, da mesa do escritório, do funil de quem
 vende e das contas de quem recebe e paga, **com o print de cada tela**.
 
@@ -23,6 +23,16 @@ vende e das contas de quem recebe e paga, **com o print de cada tela**.
   prints em `Downloads/financeiro-NN-*.png`. **Ele nao liga a regua, nao emite
   cobranca no gateway e nao paga fechamento**: os tres mexem com dinheiro de
   verdade e estao desligados por decisao do dono.
+- `percorrer-importacao.mjs` é o único que começa **antes do primeiro lead
+  existir**: com a conta de vendedor, sobe uma planilha de contatos pelo funil,
+  confere o que o sistema entendeu de cada coluna, importa e lê o resultado —
+  e termina subindo **a mesma planilha de novo**, para mostrar que nada
+  duplica. Precisa de `PLANILHA=caminho/do/arquivo.csv`. Oito prints em
+  `Downloads/importacao-NN-*.png`. A planilha de ensaio tem oito linhas de
+  propósito: as boas entram, uma vem sem nome, uma repete outra da própria
+  planilha, uma já está no funil com **outro nome** e o mesmo telefone, e uma
+  traz um estágio que não existe. Roteiro de importação que só mostra o caminho
+  feliz não ensina a ler o resultado — e o resultado é o que se olha.
 - `montar-artefato.py <roteiro.json> <saida.html>` lê esses PNGs, embute cada
   um na página (base64) e escreve o passo a passo. **O desenho mora no
   programa, e o texto no JSON**: os dois lados do mesmo dia precisam parecer o

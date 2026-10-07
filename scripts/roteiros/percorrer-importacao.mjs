@@ -9,9 +9,12 @@
  * A planilha de ensaio tem OITO linhas de proposito, porque sao quatro
  * destinos diferentes e nenhum deles aparece se a planilha so tiver linha boa:
  *
- *   - cinco entram
+ *   - as boas entram
  *   - uma e PULADA por nao ter nome
  *   - uma e PULADA por repetir um contato da propria planilha
+ *   - uma e PULADA por ja estar no funil COM OUTRO NOME e o mesmo telefone —
+ *     este nao foi planejado, apareceu no primeiro percurso, e e o caso que
+ *     mais parece defeito quando nada o explica
  *   - uma e RECUSADA, com o numero da linha e o motivo (estagio que so existia
  *     no sistema antigo)
  *
@@ -170,6 +173,32 @@ async function clicarNoModal(texto) {
 }
 
 /**
+ * Clique de MOUSE no cartao, pelas coordenadas.
+ *
+ * `elemento.click()` nao abriu a ficha do lead: o cartao e um `div` com
+ * `onClick`, e o clique sintetico nao chegou ao React. O mouse de verdade
+ * chega — e e o que a pessoa faz. Sem isto o roteiro seguia sem erro nenhum e
+ * o print saia com a tela anterior.
+ */
+async function clicarDeVerdade(comecaCom) {
+  const caixa = await js(`(() => {
+    const c = [...document.querySelectorAll('div')]
+      .find((d) => (d.textContent || '').trim().startsWith(${JSON.stringify(comecaCom)}))
+    if (!c) return null
+    c.scrollIntoView({ block: 'center' })
+    const r = c.getBoundingClientRect()
+    return JSON.stringify({ x: Math.round(r.x + r.width / 2), y: Math.round(r.y + 24) })
+  })()`)
+  if (!caixa) throw new Error(`nao achei o cartao "${comecaCom}"`)
+  const { x, y } = JSON.parse(caixa)
+  for (const type of ['mousePressed', 'mouseReleased']) {
+    // eslint-disable-next-line no-await-in-loop
+    await cdp('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 })
+  }
+  await espera(1500)
+}
+
+/**
  * Rola DENTRO do modal, nao a janela.
  *
  * A folha da importacao tem rolagem propria (`overflow-y` no corpo) para o
@@ -247,7 +276,7 @@ async function main() {
 
     await clicarNoModal('Ver o funil')
     await espera(3000)
-    await print('funil-depois', 'os cinco contatos no estagio que a planilha dizia')
+    await print('funil-depois', 'cada contato no estagio que a planilha dizia')
 
     // ── ATO 4: de quem e o lead ──
     // Pela BUSCA, e nao procurando o cartao na coluna: o nome e gravado na
@@ -264,15 +293,7 @@ async function main() {
       return true
     })()`)
     await espera(2500)
-    const abriu = await js(`(() => {
-      const c = [...document.querySelectorAll('div')]
-        .find((d) => (d.textContent || '').trim().startsWith('DISTRIBUIDORA VALE AZUL'))
-      if (!c) return false
-      c.scrollIntoView({ block: 'center' })
-      c.click()
-      return true
-    })()`)
-    if (!abriu) throw new Error('nao achei o cartao do lead importado')
+    await clicarDeVerdade('DISTRIBUIDORA VALE AZUL')
     await espera(2500)
     await print('lead-importado', 'a ficha: telefone, veiculo, valor e o vendedor')
     await js(`document.querySelector('.ios-modal-header button')?.click()`)
