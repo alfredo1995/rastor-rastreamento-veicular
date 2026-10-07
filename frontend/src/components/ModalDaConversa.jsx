@@ -83,18 +83,29 @@ export default function ModalDaConversa({ ordem, onFechar, podeEscrever = true }
           // rolando, a caixa de escrever sai da tela.
           overflow: 'hidden',
         }}>
-          {/* A FICHA da visita: o que se precisa saber antes de responder. */}
+          {/* DUAS LINHAS DE FICHA, e nao seis.
+              Pedido do dono em 07/10/2026: "agora que ja tem o botao de ver,
+              no botao de comentario nao precisa mais das informacoes acima da
+              mensagem — apenas deixar informacao de servico e quando".
+
+              A ficha completa (cliente, tecnico, placa, endereco, e o mapa)
+              nasceu aqui porque este quadro era o UNICO jeito de ver a ordem
+              sem abrir a edicao. Isso acabou hoje de manha, quando o cartao
+              ganhou o botao 📅 Ver: a ficha tem lugar proprio, e repeti-la
+              aqui so empurra a conversa para baixo — num modal de altura fixa,
+              cada linha de ficha e uma linha de mensagem a menos.
+
+              Ficam as duas que servem para RESPONDER o recado: o servico (do
+              que se esta falando) e quando (se a visita e hoje ou na semana
+              que vem — "pode usar o chicote do estoque" depende disso). O
+              numero da ordem e a situacao ja estao no cabecalho. */}
           <div style={{
             background: 'var(--color-surface-secondary)', borderRadius: 12, padding: '10px 12px',
             display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(150px, 100%), 1fr))',
             gap: '8px 14px',
           }}>
-            <Dado rotulo="Cliente" valor={ordem.client_nome} />
-            <Dado rotulo="Técnico" valor={ordem.installer_nome || 'sem técnico atribuído'} />
             <Dado rotulo="Serviço" valor={String(ordem.tipo_servico ?? '').replace(/_/g, ' ')} />
-            <Dado rotulo="Placa" valor={ordem.vehicle_placa} />
             <Dado rotulo="Quando" valor={quando || 'sem data marcada'} />
-            <Dado rotulo="Endereço" valor={ordem.endereco} largo />
           </div>
 
           {/* A NOTA da ordem, em LEITURA e com cara própria.
