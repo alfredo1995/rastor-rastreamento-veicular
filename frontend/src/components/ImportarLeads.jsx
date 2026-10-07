@@ -243,7 +243,11 @@ export default function ImportarLeads({ aoFechar, aoImportar }) {
               <button className="ios-btn ios-btn-secondary" onClick={aoFechar}>Cancelar</button>
               <button className="ios-btn ios-btn-primary" onClick={() => void importar()}
                 disabled={!planilha || enviando}>
-                {enviando ? 'Importando...' : `Importar ${planilha ? planilha.linhas.length : ''} linha(s)`}
+                {/* Sem arquivo o rotulo saia "Importar  linha(s)", com o buraco
+                    no meio — o botao esta desligado mesmo, e um numero
+                    faltando parece tela com defeito, nao passo que falta. */}
+                {enviando ? 'Importando...'
+                  : planilha ? `Importar ${planilha.linhas.length} linha(s)` : 'Importar'}
               </button>
             </>
           )}

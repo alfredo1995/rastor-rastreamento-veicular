@@ -250,16 +250,34 @@ async function main() {
     await print('funil-depois', 'os cinco contatos no estagio que a planilha dizia')
 
     // ── ATO 4: de quem e o lead ──
+    // Pela BUSCA, e nao procurando o cartao na coluna: o nome e gravado na
+    // caixa do painel e SEM acento ("AUTO PECAS SAO JORGE"), entao procurar
+    // pelo texto da planilha nao achava nada — e o roteiro seguia, com o
+    // print saindo igual ao anterior.
     await js(`(() => {
-      const c = [...document.querySelectorAll('div')]
-        .find((d) => (d.textContent || '').trim().startsWith('AUTO PEÇAS SÃO JORGE'))
-      if (c) { c.scrollIntoView({ block: 'center' }); c.click() }
-      return !!c
+      const campo = [...document.querySelectorAll('input')]
+        .find((c) => (c.placeholder || '').includes('Buscar por nome'))
+      if (!campo) return false
+      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')
+        .set.call(campo, 'VALE AZUL')
+      campo.dispatchEvent(new Event('input', { bubbles: true }))
+      return true
     })()`)
-    await espera(2200)
+    await espera(2500)
+    const abriu = await js(`(() => {
+      const c = [...document.querySelectorAll('div')]
+        .find((d) => (d.textContent || '').trim().startsWith('DISTRIBUIDORA VALE AZUL'))
+      if (!c) return false
+      c.scrollIntoView({ block: 'center' })
+      c.click()
+      return true
+    })()`)
+    if (!abriu) throw new Error('nao achei o cartao do lead importado')
+    await espera(2500)
     await print('lead-importado', 'a ficha: telefone, veiculo, valor e o vendedor')
     await js(`document.querySelector('.ios-modal-header button')?.click()`)
     await espera(1200)
+    await ir(`${BASE}/leads`)
 
     // ── ATO 5: a mesma planilha de novo ──
     // O medo de quem importa e importar duas vezes. Este passo existe para
