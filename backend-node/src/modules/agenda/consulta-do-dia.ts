@@ -52,6 +52,8 @@ export interface OrdemDaAgenda {
   vehicle_tipo_veiculo: string | null
   vehicle_cor: string | null
   endereco: string | null
+  latitude: unknown
+  longitude: unknown
   mensagens: bigint
   data_agendada: Date | null
   hora_agendada: string | null
@@ -82,6 +84,13 @@ export function ordensNoPeriodo(p: Periodo): Promise<OrdemDaAgenda[]> {
            so.client_id, c.nome AS client_nome, c.telefone AS client_telefone,
            v.placa AS vehicle_placa, v.tipo_veiculo AS vehicle_tipo_veiculo,
            v.cor AS vehicle_cor, so.endereco,
+           -- A COORDENADA do atendimento, para o quadro da visita desenhar o
+           -- endereco em vez de so escreve-lo. Ela e resolvida quando a ordem e
+           -- gravada (modules/service-orders/mapa-do-atendimento.ts) e fica
+           -- NULA quando o geocodificador nao reconhece o lugar ("EM FRENTE AO
+           -- POSTO"): nesse caso a tela nao desenha mapa nenhum, que e melhor
+           -- que um pino no lugar errado.
+           so.latitude, so.longitude,
            (SELECT COUNT(*) FROM service_order_mensagens m
              WHERE m.service_order_id = so.id AND m.tenant_id = so.tenant_id) AS mensagens,
            so.data_agendada, so.hora_agendada,

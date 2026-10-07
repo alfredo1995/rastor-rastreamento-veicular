@@ -69,7 +69,9 @@ if (soResumo) {
 
 let achados = 0
 let vazios = 0
+let adiados = 0
 let feitos = 0
+let recusasSeguidas = 0
 
 for (const g of grupos.values()) {
   if (feitos >= limite) break
@@ -84,20 +86,46 @@ for (const g of grupos.values()) {
       })
     : null
 
-  const achou = await geocodificarEnderecoLivre(g.endereco, cliente?.cidade ?? null, cliente?.estado ?? null)
-  const dados = {
-    latitude: achou?.latitude ?? null,
-    longitude: achou?.longitude ?? null,
-    geocodificado_em: new Date(),
+  const r = await geocodificarEnderecoLivre(g.endereco, cliente?.cidade ?? null, cliente?.estado ?? null)
+
+  // SERVICO FORA DO AR nao e "endereco desconhecido", e a diferenca ja custou
+  // caro: na primeira carga, em 07/10/2026, o Nominatim passou a responder 429
+  // depois de 37 enderecos e o script marcou os 42 seguintes como resolvidos
+  // sem coordenada. `geocodificado_em` e a marca de "ja tentamos" — enderecos
+  // bons como "AV. BRASIL, 3455" ficariam sem mapa para sempre por causa de um
+  // minuto de recusa. Aqui a linha NAO e tocada, e a proxima rodada a pega.
+  if (r.motivo === 'servico_indisponivel') {
+    adiados += g.ordens.length
+    recusasSeguidas++
+    console.log(`  ..   ${g.ordens.length}x  ${g.endereco}  ->  servico recusou, fica para a proxima`)
+    // Tres recusas seguidas = o IP esta bloqueado agora. Continuar nao
+    // resolveria nada e ainda aprofunda o bloqueio, que e por VOLUME.
+    if (recusasSeguidas >= 3) {
+      console.log('\nPARANDO: tres recusas seguidas do geocodificador (429/5xx).')
+      console.log('Nada foi marcado como irresoluvel. Rode de novo daqui a algumas horas.')
+      break
+    }
+    continue
   }
+  recusasSeguidas = 0
+
   await prisma.service_orders.updateMany({
     where: { id: { in: g.ordens.map((o) => o.id) } },
-    data: dados,
+    data: {
+      latitude: r.coordenada?.latitude ?? null,
+      longitude: r.coordenada?.longitude ?? null,
+      geocodificado_em: new Date(),
+    },
   })
 
-  if (achou) { achados++; console.log(`  ok   ${g.ordens.length}x  ${g.endereco}  ->  ${achou.latitude}, ${achou.longitude}`) }
-  else { vazios++; console.log(`  --   ${g.ordens.length}x  ${g.endereco}  ->  sem coordenada`) }
+  if (r.coordenada) {
+    achados++
+    console.log(`  ok   ${g.ordens.length}x  ${g.endereco}  ->  ${r.coordenada.latitude}, ${r.coordenada.longitude}`)
+  } else {
+    vazios++
+    console.log(`  --   ${g.ordens.length}x  ${g.endereco}  ->  o servico nao conhece este endereco`)
+  }
 }
 
-console.log(`\nenderecos resolvidos: ${achados} · sem coordenada: ${vazios} · ordens tocadas: ${pendentes.length}`)
+console.log(`\nenderecos resolvidos: ${achados} · sem coordenada: ${vazios} · ordens adiadas: ${adiados}`)
 await prisma.$disconnect()

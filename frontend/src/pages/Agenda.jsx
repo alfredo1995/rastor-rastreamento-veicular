@@ -182,18 +182,27 @@ function OsCard({ os, onAction, onVer, onVerObs }) {
             recado: e por aqui que o escritorio responde o tecnico, e botao
             que so existe depois que o outro lado falou nao serve de canal.
             O numero diz se ha algo para ler antes do clique.
-            O rotulo e ESCRITO ("Conversa"), e nao so o balaozinho: um icone
-            sozinho num pe de cartao com setas e "Editar" nao diz o que faz, e
-            quem nunca clicou nao descobre. Com recado por ler, o botao fica
-            AZUL e traz a contagem — e assim que a agenda inteira mostra, de
-            relance, onde ha algo esperando resposta. */}
+
+            SO O ICONE, sem a palavra "Conversa" (decisao do dono, 07/10/2026).
+            O balao de fala e reconhecido sem legenda, e o cartao tem tres
+            acoes na mesma fileira: em cartao estreito, tres rotulos escritos
+            empurravam o terceiro botao para a linha de baixo. O que o rotulo
+            dizia continua dito — no `title`, e pela COR: com recado por ler o
+            botao fica AZUL e traz a contagem, e e assim que a agenda inteira
+            mostra, de relance, onde ha algo esperando resposta.
+
+            `aria-label` porque emoji nao e nome de botao para quem usa leitor
+            de tela: sem ele, a acao se anunciaria como "balao de fala". */}
         <button
           className={`ios-btn ios-btn-sm ${quantasMensagens ? 'ios-btn-primary' : 'ios-btn-secondary'}`}
           onClick={() => onVerObs(os)}
+          aria-label={quantasMensagens
+            ? `Conversa da ordem — ${quantasMensagens} mensagem(ns)`
+            : 'Conversa da ordem — nenhuma mensagem ainda'}
           title={quantasMensagens
             ? `Ver e responder — ${quantasMensagens} mensagem(ns)`
             : 'Abrir a conversa da ordem (nenhuma mensagem ainda)'}>
-          💬 Conversa{quantasMensagens ? ` ${quantasMensagens}` : ''}
+          💬{quantasMensagens ? ` ${quantasMensagens}` : ''}
         </button>
         {encerrada ? (
           <span style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>
