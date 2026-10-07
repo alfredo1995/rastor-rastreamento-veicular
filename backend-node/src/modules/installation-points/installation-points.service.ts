@@ -96,19 +96,37 @@ export async function show(id: number, tenantId: number) {
  *
  * Nada aqui lanca: ponto sem coordenada e um ponto normal, so sem mapa.
  */
+const CAMPOS_DO_ENDERECO = ['endereco', 'cidade', 'estado'] as const
+
+/**
+ * O valor que vale DEPOIS da edicao: o que veio no corpo, ou o que ja estava.
+ *
+ * A edicao parcial manda so o campo mexido, e `undefined` nao e "apagou": e
+ * "nao falei disso". Sem esta distincao, trocar so a cidade mandaria o
+ * endereco vazio ao geocodificador e o ponto perderia o mapa.
+ */
+function valorDepoisDaEdicao(
+  campo: (typeof CAMPOS_DO_ENDERECO)[number],
+  data: Record<string, unknown>,
+  atual?: { endereco: string | null; cidade: string | null; estado: string | null }
+): string | null {
+  return (campo in data ? data[campo] : atual?.[campo]) as string | null
+}
+
 async function coordenadasDoEndereco(
   data: Record<string, unknown>,
   atual?: { endereco: string | null; cidade: string | null; estado: string | null }
 ): Promise<Record<string, unknown>> {
-  const campos = ['endereco', 'cidade', 'estado'] as const
-  const mudou = campos.some((c) => c in data && String(data[c] ?? '') !== String(atual?.[c] ?? ''))
+  const mudou = CAMPOS_DO_ENDERECO.some(
+    (c) => c in data && String(data[c] ?? '') !== String(atual?.[c] ?? '')
+  )
   if (atual && !mudou) return {}
 
-  const endereco = ('endereco' in data ? data.endereco : atual?.endereco) as string | null
-  const cidade = ('cidade' in data ? data.cidade : atual?.cidade) as string | null
-  const estado = ('estado' in data ? data.estado : atual?.estado) as string | null
-
-  const achou = await geocodificar(endereco, cidade, estado)
+  const achou = await geocodificar(
+    valorDepoisDaEdicao('endereco', data, atual),
+    valorDepoisDaEdicao('cidade', data, atual),
+    valorDepoisDaEdicao('estado', data, atual)
+  )
   return {
     latitude: achou?.latitude ?? null,
     longitude: achou?.longitude ?? null,

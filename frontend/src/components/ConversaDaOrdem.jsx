@@ -358,8 +358,8 @@ export default function ConversaDaOrdem({
     if (fechando) return
     if (fechar && !window.confirm(
       'Encerrar a conversa desta ordem?\n\n'
-      + 'As mensagens continuam a vista, mas ninguem podera escrever — nem voce, '
-      + 'nem o tecnico — ate que a conversa seja reaberta.'
+      + 'As mensagens continuam à vista, mas ninguém poderá escrever — nem você, '
+      + 'nem o técnico — até que a conversa seja reaberta.'
     )) return
     setFechando(true)
     try {

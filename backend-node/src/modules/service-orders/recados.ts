@@ -30,6 +30,7 @@
  * o registro do que foi combinado em campo, e ela vale justamente depois.
  */
 import type { RequestHandler } from 'express'
+import type { AuthState } from '../../core/auth-context.js'
 import { z } from 'zod'
 import { prisma } from '../../config/database.js'
 import { success, errors } from '../../core/response.js'
@@ -122,6 +123,30 @@ function encerramentoDe(ordem: {
   }
 }
 
+/**
+ * Quem esta agindo, nas tres formas em que este modulo grava autor.
+ *
+ * As tres colunas de autor (`user_id`/`autor_nome`/`autor_perfil` da mensagem,
+ * e `conversa_encerrada_por`/`_nome` da ordem) eram montadas campo a campo em
+ * cada rota, com o mesmo `req.auth?.userId == null ? null : BigInt(...)`
+ * repetido. Duas copias e como uma fica para tras: a conta apagada depois
+ * precisa que o NOME tenha sido gravado junto do id, e esquecer isso num dos
+ * lugares so aparece meses depois, quando o recado antigo passa a dizer
+ * "usuario 14" em vez do nome de quem escreveu.
+ */
+function autorDaAcao(req: { auth?: AuthState }): {
+  id: bigint | null
+  nome: string | null
+  perfil: string | null
+} {
+  const a = req.auth
+  return {
+    id: a?.userId == null ? null : BigInt(a.userId),
+    nome: a?.user?.nome ?? null,
+    perfil: a?.perfil ?? null,
+  }
+}
+
 export const listar: RequestHandler = async (req, res, next) => {
   try {
     const tenantId = tid(req)
@@ -157,13 +182,14 @@ export const criar: RequestHandler = async (req, res, next) => {
         'Para responder, reabra a conversa.'
       )
     }
+    const autor = autorDaAcao(req)
     const criada = await prisma.service_order_mensagens.create({
       data: {
         tenant_id: BigInt(tenantId),
         service_order_id: BigInt(id),
-        user_id: req.auth?.userId == null ? null : BigInt(req.auth.userId),
-        autor_nome: req.auth?.user?.nome ?? null,
-        autor_perfil: req.auth?.perfil ?? null,
+        user_id: autor.id,
+        autor_nome: autor.nome,
+        autor_perfil: autor.perfil,
         texto,
       },
     })
@@ -204,19 +230,20 @@ export const encerrar: RequestHandler = async (req, res, next) => {
       return
     }
     const agora = new Date()
+    const autor = autorDaAcao(req)
     await prisma.service_orders.update({
       where: { id: BigInt(id) },
       data: {
         conversa_encerrada_em: agora,
-        conversa_encerrada_por: req.auth?.userId == null ? null : BigInt(req.auth.userId),
-        conversa_encerrada_nome: req.auth?.user?.nome ?? null,
+        conversa_encerrada_por: autor.id,
+        conversa_encerrada_nome: autor.nome,
         updated_at: agora,
       },
     })
     success(res, {
       em: agora,
-      por_id: req.auth?.userId ?? null,
-      por_nome: req.auth?.user?.nome ?? null,
+      por_id: autor.id == null ? null : Number(autor.id),
+      por_nome: autor.nome,
     }, 'Conversa encerrada. Ninguém escreve mais nela até ser reaberta.')
   } catch (e) { next(e) }
 }
