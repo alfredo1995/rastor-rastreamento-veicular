@@ -13,7 +13,9 @@ import api from '../services/api'
 import { useAuth } from '../contexts/AuthContext'
 import PageHeader from '../components/PageHeader'
 import TableScroller from '../components/TableScroller'
-import { caixaDoPainel, paraCampoDeData } from '../utils/formatting'
+import { caixaDoPainel, paraCampoDeData, formatPhone, formatCpfCnpj } from '../utils/formatting'
+import { IconePessoa, IconeSeta } from '../components/IconesDaMigracao'
+import { IconeEtiqueta, IconeNota, IconeTelefone, IconeCelular } from '../components/IconesDeCampo'
 import T from '../components/Term'
 import IconeDoVeiculo from '../components/IconeDoVeiculo'
 import ImportarLeads from '../components/ImportarLeads'
@@ -181,6 +183,91 @@ function KpiBox({ label, value, color }) {
   )
 }
 
+/**
+ * O CABEÇALHO DE SEÇÃO do modal, com DESENHO e não emoji.
+ *
+ * Os cinco cabeçalhos deste formulário estavam escritos cinco vezes, e quatro
+ * deles com emoji (👤 ➡️ 🎯 📝). Emoji não aceita cor: no cinza do cabeçalho o
+ * 👤 saía amarelo e o 🎯 vermelho, cada um puxando o olho para um lado enquanto
+ * o texto ao lado é cinza — e no Windows 10 há emoji que a fonte do sistema
+ * nem desenha. Com `currentColor`, o desenho pertence ao cabeçalho.
+ *
+ * `espaco` é a folga de cima que separa uma seção da anterior; a primeira não
+ * leva, senão abre um vão depois do bloco de ações.
+ */
+function SecaoDoModal({ icone, titulo, espaco = false }) {
+  return (
+    <div className="ios-list-header" style={{
+      marginTop: espaco ? 12 : 0, paddingLeft: 4,
+      display: 'flex', alignItems: 'center', gap: 7,
+    }}>
+      <span style={{
+        display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+        width: 22, height: 22, borderRadius: 7, flexShrink: 0,
+        background: 'var(--color-surface-tertiary)',
+      }}>{icone}</span>
+      {titulo}
+    </div>
+  )
+}
+
+const soDigitos = (v) => String(v || '').replace(/\D/g, '')
+
+/**
+ * O link da conversa, com o 55 na frente quando o número é brasileiro.
+ *
+ * `wa.me` exige o país: sem o 55, `wa.me/43994551120` abre o WhatsApp dizendo
+ * que o número é inválido — o que parece defeito do cadastro e é do link.
+ * Só monta o link com 10 ou 11 dígitos (fixo com DDD ou celular); abaixo disso
+ * o número está incompleto e o botão não aparece.
+ */
+function linkDoWhatsapp(valor) {
+  const d = soDigitos(valor)
+  if (d.length < 10) return null
+  return `https://wa.me/${d.length <= 11 ? `55${d}` : d}`
+}
+
+/**
+ * Linha de telefone: o campo mascarado e, ao lado, o botão que FALA com a
+ * pessoa.
+ *
+ * Num funil de vendas a ação seguinte a abrir a ficha quase sempre é ligar ou
+ * mandar mensagem — e para isso era preciso selecionar o número, copiar e sair
+ * da tela. O botão só existe quando há número suficiente para discar: botão
+ * que abre o WhatsApp num número pela metade é pior que botão nenhum.
+ */
+function LinhaDeTelefone({ rotulo, valor, onChange, acao }) {
+  const alcancavel = soDigitos(valor).length >= 10 && acao.href
+  return (
+    <div className="ios-form-row">
+      <label>{rotulo}</label>
+      <input
+        value={valor || ''}
+        placeholder="(00) 00000-0000"
+        onChange={(e) => onChange(formatPhone(e.target.value))}
+      />
+      {alcancavel ? (
+        <a
+          href={acao.href}
+          target="_blank"
+          rel="noreferrer"
+          title={acao.titulo}
+          style={{
+            display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+            width: 28, height: 28, borderRadius: 8, marginLeft: 8, flexShrink: 0,
+            color: acao.cor, background: `color-mix(in srgb, ${acao.cor} 14%, transparent)`,
+          }}
+        >{acao.icone}</a>
+      ) : (
+        /* O vão fica reservado: sem ele, digitar o décimo dígito faz o campo
+           encolher 36px de repente, debaixo do dedo de quem está digitando. */
+        <span aria-hidden="true" style={{ width: 36, flexShrink: 0 }} />
+      )}
+    </div>
+  )
+}
+
+
 export default function Leads() {
   const [items, setItems] = useState([])
   const [meta, setMeta] = useState({ stageCounts: {}, total: 0 })
@@ -278,9 +365,17 @@ export default function Leads() {
     setEditing(lead)
     setForm({
       nome: lead.nome || '',
-      cpf_cnpj: lead.cpf_cnpj || '',
-      telefone: lead.telefone || '',
-      whatsapp: lead.whatsapp || '',
+      // MASCARADOS NA ABERTURA, e nao so quando se digita.
+      //
+      // O lead chega de formulario do site, de planilha e de bot: no banco ele
+      // e `43994551120`. A ficha mostrava isso cru, e era o mesmo numero que o
+      // "Converter em Cliente" copiava para o cadastro de cliente — entao o
+      // telefone do cliente nascia sem mascara, diferente de todo telefone
+      // digitado na tela. Mascarar so no `onChange` conserta a linha de quem
+      // reescreve o campo, e deixa intacta a de quem so clica em Salvar.
+      cpf_cnpj: formatCpfCnpj(lead.cpf_cnpj || ''),
+      telefone: formatPhone(lead.telefone || ''),
+      whatsapp: formatPhone(lead.whatsapp || ''),
       email: lead.email || '',
       cidade: lead.cidade || '',
       estado: lead.estado || '',
@@ -660,7 +755,7 @@ export default function Leads() {
                   {/* ➡️ e não a seta "→": a vistoria de UI exige ÍCONE no
                       cabeçalho de seção, e sinal de pontuação não conta — é a
                       mesma regra que tirou as letras-como-ícone do painel. */}
-                  <div className="ios-list-header" style={{ paddingLeft: 4 }}>➡️ Mover para</div>
+                  <SecaoDoModal icone={<IconeSeta tamanho={16} />} titulo="Mover para" />
                   <div style={{
                     background: 'var(--color-surface-secondary)', borderRadius: 10,
                     padding: '10px 12px', marginBottom: 14,
@@ -694,33 +789,40 @@ export default function Leads() {
                 </>
               )}
 
-              <div className="ios-list-header" style={{ paddingLeft: 4 }}>👤 Contato</div>
+              {/* Desenho, e não emoji, nos cabeçalhos: emoji não aceita cor —
+                  no cinza do cabeçalho o 👤 saía amarelo e o 🎯 vermelho, cada
+                  um puxando o olho para um lado enquanto o texto ao lado é
+                  cinza. A seção "Veículo e plano" já era assim; as outras
+                  quatro tinham ficado para trás. */}
+              <SecaoDoModal icone={<IconePessoa tamanho={16} />} titulo="Contato" />
               <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
-                <div className="ios-form-row"><label>Nome *</label><input value={form.nome || ''} onChange={(e) => mudar('nome', e.target.value)} /></div>
-                <div className="ios-form-row"><label>CPF/CNPJ</label><input value={form.cpf_cnpj || ''} onChange={(e) => setForm({ ...form, cpf_cnpj: e.target.value })} /></div>
-                <div className="ios-form-row"><label>Telefone</label><input value={form.telefone || ''} onChange={(e) => setForm({ ...form, telefone: e.target.value })} /></div>
-                <div className="ios-form-row"><label>WhatsApp</label><input value={form.whatsapp || ''} onChange={(e) => setForm({ ...form, whatsapp: e.target.value })} /></div>
-                <div className="ios-form-row"><label>Email</label><input type="email" value={form.email || ''} onChange={(e) => mudar('email', e.target.value)} /></div>
-                <div className="ios-form-row"><label>Cidade</label><input value={form.cidade || ''} onChange={(e) => mudar('cidade', e.target.value)} /></div>
-                <div className="ios-form-row"><label>UF</label><input maxLength={2} value={form.estado || ''} onChange={(e) => mudar('estado', e.target.value)} /></div>
+                <div className="ios-form-row"><label>Nome *</label><input value={form.nome || ''} placeholder="—" onChange={(e) => mudar('nome', e.target.value)} /></div>
+                {/* O formato no `placeholder`, e não o rótulo repetido: o campo
+                    vazio ficava sem nada à direita, sem sinal de que ali se
+                    digita, e sem dizer o que se espera dele. */}
+                <div className="ios-form-row"><label>CPF/CNPJ</label><input value={form.cpf_cnpj || ''} placeholder="000.000.000-00" onChange={(e) => setForm({ ...form, cpf_cnpj: formatCpfCnpj(e.target.value) })} /></div>
+                <LinhaDeTelefone
+                  rotulo="Telefone"
+                  valor={form.telefone}
+                  onChange={(v) => setForm({ ...form, telefone: v })}
+                  acao={{ href: `tel:${soDigitos(form.telefone)}`, titulo: 'Ligar', icone: <IconeTelefone tamanho={14} />, cor: 'var(--color-blue)' }}
+                />
+                <LinhaDeTelefone
+                  rotulo="WhatsApp"
+                  valor={form.whatsapp}
+                  onChange={(v) => setForm({ ...form, whatsapp: v })}
+                  acao={{ href: linkDoWhatsapp(form.whatsapp), titulo: 'Abrir conversa no WhatsApp', icone: <IconeCelular tamanho={14} />, cor: '#25D366' }}
+                />
+                <div className="ios-form-row"><label>Email</label><input type="email" value={form.email || ''} placeholder="nome@exemplo.com" onChange={(e) => mudar('email', e.target.value)} /></div>
+                <div className="ios-form-row"><label>Cidade</label><input value={form.cidade || ''} placeholder="—" onChange={(e) => mudar('cidade', e.target.value)} /></div>
+                <div className="ios-form-row"><label>UF</label><input maxLength={2} value={form.estado || ''} placeholder="—" onChange={(e) => mudar('estado', e.target.value)} /></div>
               </div>
 
               {/* O icone da secao e o DESENHO do que esta selecionado: trocar o
                   tipo ou a cor aqui embaixo muda o icone aqui em cima, e e
                   assim que se ve que o cadastro ficou certo sem sair da tela.
                   Pedido do dono em 07/10/2026, apontando este icone. */}
-              <div className="ios-list-header" style={{
-                marginTop: 12, paddingLeft: 4, display: 'flex', alignItems: 'center', gap: 7,
-              }}>
-                <span style={{
-                  display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                  width: 22, height: 22, borderRadius: 7, flexShrink: 0,
-                  background: 'var(--color-surface-tertiary)',
-                }}>
-                  <IconeDoVeiculo veiculo={form} tamanho={16} />
-                </span>
-                Veículo e plano
-              </div>
+              <SecaoDoModal icone={<IconeDoVeiculo veiculo={form} tamanho={16} />} titulo="Veículo e plano" espaco />
               <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
                 <div className="ios-form-row"><label>Marca</label><input value={form.veiculo_marca || ''} onChange={(e) => mudar('veiculo_marca', e.target.value)} /></div>
                 <div className="ios-form-row"><label>Modelo</label><input value={form.veiculo_modelo || ''} onChange={(e) => mudar('veiculo_modelo', e.target.value)} /></div>
@@ -757,7 +859,7 @@ export default function Leads() {
                 <div className="ios-form-row"><label>Valor Estimado (R$)</label><input type="number" step="0.01" value={form.valor_estimado || 0} onChange={(e) => setForm({ ...form, valor_estimado: e.target.value })} /></div>
               </div>
 
-              <div className="ios-list-header" style={{ marginTop: 12, paddingLeft: 4 }}>🎯 Origem e responsável</div>
+              <SecaoDoModal icone={<IconeEtiqueta tamanho={16} />} titulo="Origem e responsável" espaco />
               <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
                 <div className="ios-form-row">
                   <label>Origem</label>
@@ -797,7 +899,7 @@ export default function Leads() {
                 </div>
               </div>
 
-              <div className="ios-list-header" style={{ marginTop: 12, paddingLeft: 4 }}>📝 Acompanhamento</div>
+              <SecaoDoModal icone={<IconeNota tamanho={16} />} titulo="Acompanhamento" espaco />
               <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
                 <div className="ios-form-row"><label>Próxima Ação</label><input type="datetime-local" value={paraCampoDeData(form.proxima_acao || '', 'datetime-local')} onChange={(e) => setForm({ ...form, proxima_acao: e.target.value })} /></div>
                 <div className="ios-form-row"><label>Observação</label><textarea rows={3} value={form.observacao || ''} onChange={(e) => mudar('observacao', e.target.value)} /></div>
