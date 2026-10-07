@@ -133,6 +133,32 @@ Prints de PRODUCAO em `Downloads` (`2026-10-07_migracoes-revisar-e-editar-*`,
 `2026-10-07_migrar-api-empresas-*`), com token assinado pela APP_KEY — so
 leitura, ver [[print-sem-redefinir-senha]]. No ar: `index-BleIfx_q.js`.
 
+## O que mudou em 07/10 (noite) — as placas do plano e a ficha do lead (`a486a21`, `e67e032`)
+
+Dois pedidos do dono, em cima de prints.
+
+- **Botao de ver as PLACAS no cartao do plano.** O cartao dizia o que o plano
+  VENDE ("ate 1.000 veiculos") e quantos compraram; faltava o que decide
+  upgrade: quanto do limite ja esta ocupado, e por quais placas. Rota nova
+  `GET /admin/platform-plans/:id/placas` (so super_admin — ela atravessa a
+  fronteira de empresas de proposito, e um admin leria a frota das
+  concorrentes). **O limite e POR EMPRESA**, nao um bolo do plano: uma barra
+  por empresa, verde/laranja/vermelha conforme encosta no teto. A contagem usa
+  a MESMA definicao do `vehicles_count` da tela de Empresas — se divergisse, o
+  cartao diria "413/1000" e o quadro diria outro numero para a mesma empresa.
+  Teto de 500 placas por empresa, ANUNCIADO na tela. Sete testes, com uma
+  empresa VIZINHA em outro plano para pegar `WHERE tenant_id` esquecido.
+  Medido no ar: APOLLOSAT em 413 de 1.000 (41%).
+- **O clique no cartao do funil abre a FICHA**, e nao mais o formulario. A
+  pergunta de quem clica e de leitura, e era respondida numa tela onde
+  qualquer tecla altera o cadastro. Telefone, WhatsApp e e-mail viraram
+  ATALHOS; Mover para / Converter em Cliente / Editar ficam no pe grudado. Os
+  nomes de responsavel e indicador vem da TELA, nao da API: a listagem devolve
+  a linha crua de `client_leads` (so os ids), e buscar `/users` dentro da ficha
+  daria 403 para o vendedor, que e quem mais abre lead.
+- Prints em `Downloads` (`2026-10-07_placas-do-plano_*`,
+  `2026-10-07_ficha-do-lead-*`). API em `37777e7`, bundle `index-CZf0gUI3.js`.
+
 ## O que mudou em 07/10 (noite) — a ficha do lead no funil (`91b5a17`, `068bf0d`)
 
 Pedido do dono em cima de um print da ficha de um lead.
