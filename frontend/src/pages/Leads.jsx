@@ -643,7 +643,10 @@ export default function Leads() {
                     }}>#{editing.id} · {daysAgo(editing.created_at)}</span>
                   </div>
 
-                  <div className="ios-list-header" style={{ paddingLeft: 4 }}>→ Mover para</div>
+                  {/* ➡️ e não a seta "→": a vistoria de UI exige ÍCONE no
+                      cabeçalho de seção, e sinal de pontuação não conta — é a
+                      mesma regra que tirou as letras-como-ícone do painel. */}
+                  <div className="ios-list-header" style={{ paddingLeft: 4 }}>➡️ Mover para</div>
                   <div style={{
                     background: 'var(--color-surface-secondary)', borderRadius: 10,
                     padding: '10px 12px', marginBottom: 14,
