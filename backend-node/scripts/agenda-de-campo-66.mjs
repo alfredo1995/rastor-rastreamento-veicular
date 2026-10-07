@@ -174,6 +174,13 @@ const EQUIPE = [
   { cadastro: 'Rafael Antunes de Oliveira Sobrinho', login: 'Rafael Antunes de Oliveira Sobrinho', email: 'rafael.antunes@rastor.com.br', cidade: 'Ponta Grossa', ddd: '42', codigo: 'TEC08', valor: 80 },
 ]
 
+/**
+ * O indice do tecnico de DEMONSTRACAO: o primeiro da lista, `tecnico.geral@`.
+ * E a conta que o dono usa para ver o sistema pelo lado de quem esta em campo,
+ * e por isso ela nunca pode amanhecer sem trabalho vivo na agenda.
+ */
+const DEMO = 0
+
 // Os horarios da visita. Espacamento de 1h30 porque e o que cabe numa
 // instalacao com teste: uma grade de 30 em 30 minutos produziria agenda que
 // tecnico nenhum cumpre, e dado impossivel na vistoria manda procurar defeito
@@ -416,10 +423,18 @@ function escalaDoDia(d) {
   const semana = diaDaSemana(d)
   if (semana === 0) return []                       // domingo: ninguem
   if (semana === 6) {                               // sabado: dois, meio periodo
-    return [d % EQUIPE.length, (d + 4) % EQUIPE.length]
+    //                     v-- o DEMO sempre entre eles (ver abaixo)
+    return [DEMO, (d + 4) % EQUIPE.length]
       .map((t) => ({ t, visitas: 2 }))
   }
+  // O tecnico DEMO (indice 0, `tecnico.geral@`) nunca folga. E ele que o dono
+  // abre no celular, e em 07/10/2026 o sorteio o deixou de folga JUSTAMENTE no
+  // dia 0: a agenda dele tinha as tres ordens antigas, todas CONCLUIDAS, e
+  // ordem concluida nao se edita. O relato foi "o usuario tecnico geral nao
+  // tem como editar a sua agenda" — e nao havia nada quebrado: era a base de
+  // teste nao dando a ele nada vivo para mexer.
   const folga = new Set([d % EQUIPE.length, (d * 3 + 1) % EQUIPE.length])
+  folga.delete(DEMO)
   const escala = []
   for (let t = 0; t < EQUIPE.length; t++) {
     if (folga.has(t)) continue
@@ -640,6 +655,178 @@ async function resumo() {
   console.log(`  ordens abertas em instalador SEM login (o que o vigia conta): ${orfas[0].n}`)
 }
 
+// ─── Etapa 4: os clientes do tecnico de demonstracao ──────────────
+
+/**
+ * QUATRO CLIENTES E QUATRO VISITAS do `tecnico.geral@`, para exercitar o fluxo
+ * operacional pelo lado de quem esta em campo.
+ *
+ * ─── Por que separado da leva geral ──────────────────────────────
+ *
+ * A leva geral espalha visita por oito tecnicos e sorteia o veiculo entre os
+ * 140 que a empresa ja tem — e isso basta para a tela da gestao. Para ABRIR O
+ * CELULAR e percorrer o dia de um tecnico, nao basta: o dono relatou em
+ * 07/10/2026 que "o usuario tecnico geral nao tem como editar a sua agenda", e
+ * a medicao mostrou o motivo — as tres ordens do dia dele eram as antigas, as
+ * tres CONCLUIDAS, e ordem concluida nao se edita (a API recusa, e a tela
+ * corretamente nem oferece o botao).
+ *
+ * Entao aqui ele ganha cliente proprio, veiculo proprio e quatro visitas VIVAS:
+ * uma em andamento (ele ja esta la), uma agendada para daqui a pouco, uma
+ * parada esperando peca e uma amanha. Sao quatro estados que o celular precisa
+ * saber desenhar, e nenhum deles e um beco sem saida.
+ *
+ * ─── O endereco e escolhido para VIRAR MAPA ──────────────────────
+ *
+ * Ruas de verdade de Londrina, com numero e sem complemento colado. O endereco
+ * da leva geral ("ROD. BR-376, KM 212 - PATIO DA TRANSPORTADORA...") e
+ * realista e o OpenStreetMap nao conhece: bom para provar que a tela aguenta
+ * ordem SEM mapa, ruim para mostrar o mapa funcionando. Aqui vale o contrario.
+ *
+ * O CPF/CNPJ sai com digito verificador de verdade porque `clients` valida
+ * (core/documento.ts): numero inventado a mao e recusado na criacao. A faixa
+ * comeca em 3000 para nao colidir com a da leva de volume (2000+).
+ */
+
+function digitoCpf(digitos) {
+  const qtd = digitos.length
+  let soma = 0
+  for (let i = 0; i < qtd; i++) soma += digitos[i] * (qtd + 1 - i)
+  const r = (soma * 10) % 11
+  return r === 10 ? 0 : r
+}
+
+function cpfDe(n) {
+  const base = String(52000000000 + n * 137).slice(0, 9).split('').map(Number)
+  const d1 = digitoCpf(base)
+  const d2 = digitoCpf([...base, d1])
+  return `${base.join('')}${d1}${d2}`
+}
+
+function cnpjDe(n) {
+  const base = `${String(41000000 + n * 173).slice(0, 8)}0001`
+  const pesos1 = [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]
+  const pesos2 = [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]
+  const dv = (digitos, pesos) => {
+    const soma = digitos.reduce((a, d, i) => a + d * pesos[i], 0)
+    const r = soma % 11
+    return r < 2 ? 0 : 11 - r
+  }
+  const d = base.split('').map(Number)
+  const d1 = dv(d, pesos1)
+  const d2 = dv([...d, d1], pesos2)
+  return `${base}${d1}${d2}`
+}
+
+const CLIENTES_DO_DEMO = [
+  {
+    n: 3001, pj: true,
+    nome: 'PANIFICADORA PAO DOURADO LTDA', fantasia: 'PAO DOURADO',
+    endereco: 'AVENIDA HIGIENOPOLIS', numero: '1400', bairro: 'CENTRO',
+    veiculo: { placa: 'DEM1A01', marca: 'FIAT', modelo: 'FIORINO', tipo: 'van', cor: 'BRANCO', ano: 2022 },
+    visita: { dia: 0, hora: '16:30', tipo: 'instalacao', status: 'agendada',
+      problema: 'Instalacao do rastreador na Fiorino nova da padaria.' },
+  },
+  {
+    n: 3002, pj: false,
+    nome: 'ROSANGELA MARTINS DE SOUZA', fantasia: null,
+    endereco: 'AVENIDA SAUL ELKIND', numero: '860', bairro: 'JARDIM SAO JORGE',
+    veiculo: { placa: 'DEM2B02', marca: 'HONDA', modelo: 'CG 160', tipo: 'moto', cor: 'VERMELHO', ano: 2023 },
+    visita: { dia: 0, hora: '10:30', tipo: 'manutencao', status: 'agendada',
+      problema: 'A moto parou de enviar posicao depois da ultima revisao.' },
+  },
+  {
+    n: 3003, pj: true,
+    nome: 'TRANSPORTADORA NORTE DO PARANA LTDA', fantasia: 'TNP LOGISTICA',
+    endereco: 'AVENIDA JUSCELINO KUBITSCHEK', numero: '2500', bairro: 'CENTRO',
+    veiculo: { placa: 'DEM3C03', marca: 'MERCEDES-BENZ', modelo: 'ACCELO 1016', tipo: 'caminhao', cor: 'AZUL', ano: 2021 },
+    visita: { dia: 0, hora: '14:00', tipo: 'troca_equipamento', status: 'aguardando_peca',
+      problema: 'Trocar o rastreador 2G por 4G. Aguardando a chegada do aparelho.' },
+  },
+  {
+    n: 3004, pj: false,
+    nome: 'CARLOS EDUARDO PEREIRA', fantasia: null,
+    endereco: 'RUA PERNAMBUCO', numero: '1200', bairro: 'CENTRO',
+    veiculo: { placa: 'DEM4D04', marca: 'TOYOTA', modelo: 'COROLLA', tipo: 'carro', cor: 'PRATA', ano: 2024 },
+    visita: { dia: 1, hora: '09:00', tipo: 'vistoria', status: 'agendada',
+      problema: 'Vistoria anual pedida pela seguradora.' },
+  },
+]
+
+async function clientesDoDemo(tecnico) {
+  const plano = await prisma.plans.findFirst({ where: { tenant_id: T }, orderBy: { id: 'asc' }, select: { id: true } })
+  let novos = 0
+  let visitas = 0
+
+  for (const [i, c] of CLIENTES_DO_DEMO.entries()) {
+    const documento = c.pj ? cnpjDe(c.n) : cpfDe(c.n)
+    const cliente = await garantir(`cliente ${c.nome}`,
+      async () => {
+        const x = await prisma.clients.findFirst({ where: { tenant_id: T, cpf_cnpj: documento }, select: { id: true } })
+        return x ? Number(x.id) : null
+      },
+      () => post('/clients', {
+        nome: c.nome, nome_fantasia: c.fantasia, cpf_cnpj: documento,
+        email: `demo${c.n}@exemplo.teste`,
+        telefone: `433${String(3300000 + c.n)}`, whatsapp: `439${String(86000000 + c.n)}`,
+        endereco: c.endereco, numero_endereco: c.numero, bairro: c.bairro,
+        cidade: 'LONDRINA', estado: 'PR', cep: `86010-${String(100 + c.n).slice(-3)}`,
+        forma_pagamento: 'pix', periodicidade: 'mensal', quant_veiculos: 1,
+      }))
+    if (cliente.novo) { conta.criados++; novos++ }
+
+    const veiculo = await garantir(`veiculo ${c.veiculo.placa}`,
+      async () => {
+        const x = await prisma.vehicles.findFirst({ where: { tenant_id: T, placa: c.veiculo.placa }, select: { id: true } })
+        return x ? Number(x.id) : null
+      },
+      () => post('/vehicles', {
+        client_id: cliente.id, placa: c.veiculo.placa,
+        marca: c.veiculo.marca, modelo: c.veiculo.modelo, tipo_veiculo: c.veiculo.tipo,
+        cor: c.veiculo.cor, combustivel: 'flex',
+        ano_fabricacao: String(c.veiculo.ano), ano_modelo: String(c.veiculo.ano),
+        municipio: 'LONDRINA', uf: 'PR',
+        chassi: `9BW${String(300000000 + c.n)}`, renavam: String(30000000000 + c.n * 977),
+        // Sem plano na placa, concluir a ordem nao comissiona ninguem e a placa
+        // nao entra no MRR (memoria `mrr-le-o-plano-da-placa`).
+        ...(plano ? { plan_id: Number(plano.id) } : {}),
+      }))
+    if (veiculo.novo) conta.criados++
+
+    const data = diaISO(c.visita.dia)
+    const jaTem = await prisma.service_orders.findFirst({
+      where: {
+        tenant_id: T, installer_id: BigInt(tecnico.installer_id), hora_agendada: c.visita.hora,
+        data_agendada: { gte: new Date(`${data}T00:00:00.000Z`), lte: new Date(`${data}T23:59:59.999Z`) },
+      },
+      select: { id: true },
+    })
+    if (jaTem) { conta.jaExistiam++; continue }
+
+    const r = await post('/service-orders', {
+      tipo_servico: c.visita.tipo, client_id: cliente.id, vehicle_id: veiculo.id,
+      installer_id: tecnico.installer_id,
+      endereco: `${c.endereco}, ${c.numero}`,
+      valor: escolher([120, 90, 180, 110], i),
+      data_agendada: `${data}T12:00:00.000Z`,
+      hora_agendada: c.visita.hora,
+      descricao_problema: c.visita.problema,
+    })
+    if (r.status >= 300) throw new Error(`visita do demo (${c.nome}): HTTP ${r.status} ${JSON.stringify(r.json).slice(0, 250)}`)
+    conta.criados++
+    visitas++
+    const id = Number(r.json.data.id)
+
+    // A visita nasce `aberta`; aqui ela vai para o estado que o celular precisa
+    // mostrar. Nenhuma delas e concluida, de proposito: ordem encerrada nao se
+    // edita, e era disso que a agenda do demo estava cheia.
+    const u = await put(`/service-orders/${id}`, { status: c.visita.status })
+    if (u.status >= 300) throw new Error(`status ${c.visita.status} na OS ${id}: HTTP ${u.status}`)
+  }
+
+  console.log(`  ${novos} clientes novos, ${visitas} visitas vivas para ${tecnico.cadastro}`)
+}
+
 // ─── Principal ─────────────────────────────────────────────────────────
 
 async function principal() {
@@ -660,16 +847,19 @@ async function principal() {
   }
   console.log(`  ${veiculos.length} veiculos com cliente para marcar visita`)
 
-  console.log('\n[1/3] equipe de campo (cadastro + login)')
+  console.log('\n[1/4] equipe de campo (cadastro + login)')
   const tecnicos = await equipe()
 
-  console.log('\n[2/3] visitas marcadas')
+  console.log('\n[2/4] visitas marcadas')
   await agenda(tecnicos, veiculos)
 
+  console.log('\n[3/4] clientes e visitas do tecnico de demonstracao')
+  await clientesDoDemo(tecnicos[DEMO])
+
   if (SEM_RECADOS) {
-    console.log('\n[3/3] recados: pulado (--sem-recados)')
+    console.log('\n[4/4] recados: pulado (--sem-recados)')
   } else {
-    console.log('\n[3/3] recados da ordem')
+    console.log('\n[4/4] recados da ordem')
     await recados(tecnicos, await escritorio())
   }
 
