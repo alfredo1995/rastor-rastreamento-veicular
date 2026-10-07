@@ -23,9 +23,9 @@
  *
  * ─── O contorno não é enfeite ─────────────────────────────────────────
  *
- * 222 dos 568 veículos são BRANCOS e 35 são PRETOS. O painel segue o tema do
- * SISTEMA (`prefers-color-scheme`), e o tema que o dono usa é o CLARO — ou
- * seja, os 222 brancos são o caso comum, não a exceção. Branco sobre cartão
+ * 222 dos 568 veículos são BRANCOS e 35 são PRETOS. O painel é CLARO (tema
+ * fixo desde 07/10/2026) — ou seja, os 222 brancos são o caso comum, não a
+ * exceção. Branco sobre cartão
  * claro e preto sobre cartão escuro é um ícone INVISÍVEL — e invisível é pior que
  * errado, porque ninguém reclama do que não vê. Por isso o corpo é pintado com
  * a cor do veículo e sempre cercado por um traço neutro, o mesmo recurso que a

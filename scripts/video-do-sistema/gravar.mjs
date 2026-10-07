@@ -236,12 +236,15 @@ async function main() {
   await cdp('Emulation.setDeviceMetricsOverride', {
     width: LARGURA, height: ALTURA, deviceScaleFactor: 1, mobile: false,
   })
-  // O painel nao tem seletor de tema: ele segue o SISTEMA OPERACIONAL, por
-  // `prefers-color-scheme` no cupertino.css. O Chrome headless herda isso da
-  // maquina de quem gravou — e a maquina que gravou em 07/10 estava no escuro,
-  // entao o video inteiro saiu escuro sem ninguem ter escolhido. Quem ASSISTE
-  // nao usa a maquina de quem gravou: o tema do video e uma decisao do video,
-  // nao do SO da hora. Fixado em claro, que e o que a maioria enxerga.
+  // O painel tem tema CLARO fixo desde 07/10/2026 (`color-scheme: light` no
+  // cupertino.css), justamente por causa do que aconteceu aqui: ele seguia o
+  // SISTEMA OPERACIONAL, o Chrome headless herdou o escuro da maquina de quem
+  // gravou e o video inteiro saiu escuro sem ninguem ter escolhido.
+  //
+  // A emulacao continua: ela e o que garante o tema do VIDEO independente da
+  // maquina, inclusive nas cartelas HTML daqui, que nao carregam o
+  // cupertino.css e teriam o proprio `prefers-color-scheme` do SO.
+  // Ver `memory/tema-claro-e-o-padrao-de-quem-usa` no memory do assistente.
   // Ver `memory/tema-claro-e-o-padrao-de-quem-usa` no memory do assistente.
   await cdp('Emulation.setEmulatedMedia', {
     features: [{ name: 'prefers-color-scheme', value: TEMA }],

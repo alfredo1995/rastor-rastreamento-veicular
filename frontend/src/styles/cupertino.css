@@ -3,21 +3,28 @@
    ============================================ */
 
 :root {
-  /* O painel troca de tema junto com o sistema (ver o bloco
-   * `prefers-color-scheme: dark` mais abaixo), mas isso vale so para o CSS
-   * daqui. Os controles que o NAVEGADOR desenha — a lista que abre num
-   * `select`, as barras de rolagem, os seletores de data — continuavam claros
-   * no tema escuro, porque a pagina nunca declarou com quais esquemas
-   * funciona.
+  /* O TEMA PADRAO DO PAINEL E O CLARO, por decisao do dono em 07/10/2026 —
+   * ele NAO segue mais o sistema operacional.
    *
-   * O estrago aparecia na lista de "itens por pagina": o popup vinha com fundo
-   * branco e herdava a cor de texto clara do tema escuro, entao so a linha
-   * selecionada (que o sistema pinta de azul) era legivel e as demais ficavam
-   * brancas sobre branco.
+   * Antes seguia (`color-scheme: light dark` + `@media prefers-color-scheme:
+   * dark`), e o prejuizo era que a MESMA tela aparecia diferente para cada
+   * pessoa sem ninguem ter escolhido nada: quem julgava uma tela na maquina
+   * em escuro via caixa branca onde o outro via cartao cinza, print de
+   * entrega saia no tema que o SO da hora decidia, e o video do sistema
+   * gravou inteiro escuro em 07/10 por esse motivo. Tema que muda sozinho
+   * tambem esconde defeito: token esquecido no bloco escuro so aparece para
+   * quem esta no escuro.
    *
-   * `light dark` diz que a pagina atende os dois e deixa o navegador seguir o
-   * sistema — o mesmo criterio que o CSS ja usa. */
-  color-scheme: light dark;
+   * `light` (sem `dark`) e o que faz os controles desenhados pelo NAVEGADOR —
+   * a lista que abre num `select`, as barras de rolagem, os seletores de data
+   * — virem claros junto. Com `light dark` eles seguiam o SO e descolavam da
+   * pagina: a lista de "itens por pagina" vinha com fundo branco herdando a
+   * cor de texto do tema escuro, e so a linha selecionada era legivel.
+   *
+   * A paleta escura continua definida logo abaixo, atras de
+   * `[data-tema="escuro"]`: nada a liga hoje (nao existe seletor de tema na
+   * interface), e ela fica de pe para quando existir. */
+  color-scheme: light;
 
   /* Colors - Light */
   --color-bg: #f2f2f7;
@@ -120,33 +127,41 @@
   --font-mono: 'SF Mono', 'Fira Code', 'Cascadia Code', monospace;
 }
 
-/* Dark Mode */
-@media (prefers-color-scheme: dark) {
-  :root {
-    --color-bg: #000000;
-    --color-surface: #1c1c1e;
-    --color-surface-secondary: #2c2c2e;
-    --color-surface-tertiary: #3a3a3c;
-    --color-border: rgba(255, 255, 255, 0.1);
-    --color-border-strong: rgba(255, 255, 255, 0.18);
-    --color-separator: rgba(255, 255, 255, 0.06);
-    --color-text-primary: #ffffff;
-    --color-text-secondary: #8e8e93;
-    --color-text-tertiary: #636366;
-    --color-text-placeholder: #48484a;
-    /* No escuro o ambar do tema claro fica ilegivel pelo outro lado: aqui o
-       amarelo de escrever e o amarelo vivo. Definido NOS DOIS lugares de
-       proposito — token que so existe num deles pinta a tela errada e o build
-       nao reclama (ver memory/var-css-inexistente-pinta-o-tema-claro). */
-    --color-yellow-texto: #ffd60a;
-    --sidebar-bg: rgba(28, 28, 30, 0.72);
-    --sidebar-active: rgba(0, 122, 255, 0.2);
-    --topbar-bg: rgba(28, 28, 30, 0.72);
-    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.2);
-    --shadow-md: 0 2px 8px rgba(0, 0, 0, 0.3);
-    --shadow-lg: 0 4px 16px rgba(0, 0, 0, 0.4);
-    --shadow-card: 0 0.5px 0 0 rgba(255,255,255,0.04), 0 1px 3px rgba(0,0,0,0.3);
-  }
+/* Tema escuro — SO com `<html data-tema="escuro">`.
+ *
+ * Nao e mais `@media (prefers-color-scheme: dark)`: o padrao do painel e o
+ * claro (ver o comentario do `color-scheme` acima). Nenhuma tela escreve este
+ * atributo hoje, entao este bloco esta dormindo de proposito — apagar a
+ * paleta custaria reconstrui-la, e manter os tokens NOS DOIS lugares e o que
+ * a guarda `npm run conferir:tokens` cobra.
+ *
+ * O seletor aqui ja E o `:root` — antes havia um `:root` aninhado dentro do
+ * `@media`, e repeti-lo agora criaria uma regra que nunca casa. */
+:root[data-tema="escuro"] {
+  color-scheme: dark;
+  --color-bg: #000000;
+  --color-surface: #1c1c1e;
+  --color-surface-secondary: #2c2c2e;
+  --color-surface-tertiary: #3a3a3c;
+  --color-border: rgba(255, 255, 255, 0.1);
+  --color-border-strong: rgba(255, 255, 255, 0.18);
+  --color-separator: rgba(255, 255, 255, 0.06);
+  --color-text-primary: #ffffff;
+  --color-text-secondary: #8e8e93;
+  --color-text-tertiary: #636366;
+  --color-text-placeholder: #48484a;
+  /* No escuro o ambar do tema claro fica ilegivel pelo outro lado: aqui o
+     amarelo de escrever e o amarelo vivo. Definido NOS DOIS lugares de
+     proposito — token que so existe num deles pinta a tela errada e o build
+     nao reclama (ver memory/var-css-inexistente-pinta-o-tema-claro). */
+  --color-yellow-texto: #ffd60a;
+  --sidebar-bg: rgba(28, 28, 30, 0.72);
+  --sidebar-active: rgba(0, 122, 255, 0.2);
+  --topbar-bg: rgba(28, 28, 30, 0.72);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.2);
+  --shadow-md: 0 2px 8px rgba(0, 0, 0, 0.3);
+  --shadow-lg: 0 4px 16px rgba(0, 0, 0, 0.4);
+  --shadow-card: 0 0.5px 0 0 rgba(255,255,255,0.04), 0 1px 3px rgba(0,0,0,0.3);
 }
 
 /* ============================================
