@@ -226,7 +226,24 @@ function letrasComoIcone(bruto) {
  * (SecaoM, SecaoW, SecaoD...) ja leva o icone pelo proprio componente, e
  * acusa-lo aqui seria cobrar duas vezes a mesma coisa.
  */
-const EMOJI = /[⌚-⌛⏩-⏺Ⓜ▪-➿⬀-⯿\u{1F000}-\u{1FAFF}]/u
+/*
+ * O SELETOR DE VARIACAO (U+FE0F) TAMBEM E SINAL DE EMOJI.
+ *
+ * Achado em 07/10/2026: o cabecalho `↔️ Mover para`, do Funil, era acusado de
+ * "secao sem icone" — com o icone na frente. A seta U+2194 cai no VAO entre as
+ * faixas acima (U+23FA termina antes, U+25AA comeca depois), e e justamente o
+ * tipo de glifo que so vira emoji quando vem seguido do seletor U+FE0F.
+ *
+ * O remendo barato seria acrescentar mais uma faixa de setas. Nao resolveria:
+ * o conjunto de simbolos que viram emoji por U+FE0F e grande (⚠️ ✉️ ⏱️ ❗ ...)
+ * e cada um abriria a mesma falha de novo, um por vez. O seletor e o que todos
+ * tem em comum.
+ *
+ * Importa porque guarda que acusa o CERTO deixa de ser lida: a tela do Funil
+ * aparecia no placar por um icone que esta la, e pendencia falsa permanente
+ * transforma o placar inteiro em ruido.
+ */
+const EMOJI = /[⌚-⌛⏩-⏺Ⓜ▪-➿⬀-⯿\u{1F000}-\u{1FAFF}️]/u
 
 /**
  * SIGLA no lugar do icone — no cabecalho da pagina e no estado vazio.
@@ -694,6 +711,14 @@ if (process.argv.includes('--autoteste')) {
       nome: 'seção SEM ícone: ACUSA pelo nome',
       txt: `<div className="ios-list-header">Dados da Empresa</div>`,
       secoesCruas: ['Dados da Empresa'],
+    },
+    {
+      /* A seta sozinha nao esta em nenhuma faixa de emoji; o que a torna emoji
+         e o U+FE0F logo depois. Sem este caso, o remendo acima pode ser
+         desfeito sem nada ficar vermelho. */
+      nome: 'seção com SETA + seletor de variação: não acusa',
+      txt: `<div className="ios-list-header">↔️ Mover para</div>`,
+      secoesCruas: [],
     },
     {
       nome: 'seção com ícone e style no meio: não acusa',

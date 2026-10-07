@@ -428,9 +428,39 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
     setShowModal(true)
   }
 
+  /**
+   * O QUE ESTA GRAVADO CRU ABRIA CRU NO FORMULARIO.
+   *
+   * Achado em 07/10/2026 no modal de Indicadores, num print do dono: o telefone
+   * aparecia `44999770003` e o documento `52000003192`. Os dois campos declaram
+   * mascara, e a mascara funcionava — so que `handleField` so e chamado quando
+   * se DIGITA. Abrindo para editar outro campo, o valor vinha do banco e ia
+   * direto para a tela sem passar por ela.
+   *
+   * O estrago nao e so feio: quem abre e salva reescreve o telefone cru por
+   * cima, entao o cadastro nunca se corrige sozinho — e, pior, quem olha
+   * conclui que a mascara da tela esta quebrada e passa a digitar os parenteses
+   * a mao, criando uma terceira grafia do mesmo numero.
+   *
+   * Mascarar na ABERTURA conserta os dois lados: a tela mostra formatado e o
+   * primeiro salvamento grava formatado.
+   */
+  function valoresComMascara(item) {
+    const dados = { ...item }
+    ;(formFields || []).forEach(f => {
+      const v = dados[f.key]
+      // So texto e numero: `null`, data e objeto nao tem mascara, e passar um
+      // deles por `String()` gravaria a literal "null" no campo.
+      if (v == null || v === '' || typeof v === 'object') return
+      if (f.mask === 'cnpj' || f.mask === 'cpf_cnpj') dados[f.key] = formatCpfCnpj(v)
+      else if (f.mask === 'phone') dados[f.key] = formatPhone(v, f.maxDigits || 11)
+    })
+    return dados
+  }
+
   function openEdit(item) {
     setEditing(item)
-    setFormData({ ...item })
+    setFormData(valoresComMascara(item))
     setFormError('')
     setShowModal(true)
   }
@@ -594,6 +624,12 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
     const val = item[col.key]
     if (col.key === 'status') return getStatusBadge(val)
     if (col.money) return val ? parseFloat(val).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : '-'
+    // `telefone`: os 11 digitos colados nao se leem. O formulario ja mascara
+    // na digitacao, mas a LISTA mostrava o que esta no banco — e o que esta no
+    // banco veio de importacao, de API e de cadastro antigo, tudo cru. Quem
+    // precisa ligar ou achar o DDD lia `44999770003` e tinha de separar os
+    // numeros com o dedo na tela.
+    if (col.telefone) return val ? formatPhone(val) : '-'
     // `date` e coluna DATE (vencimento, competencia): mostrada em UTC, senao
     // cai no dia anterior no Brasil. `instante` e coluna COM HORA mostrada so
     // como data (created_at de um ticket): ali o fuso de quem le e o certo.
@@ -632,9 +668,14 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
     // coisa do que leu.
     const principal = col.money && val
       ? parseFloat(val).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
-      : col.sufixo && val != null && val !== ''
-        ? `${val} ${col.sufixo}`
-        : val
+      // Copiar entrega o MESMO texto que esta na tela, como no `money`: colar
+      // `44999770003` no WhatsApp depois de ler `(44) 99977-0003` e colar outra
+      // coisa do que se leu.
+      : col.telefone && val
+        ? formatPhone(val)
+        : col.sufixo && val != null && val !== ''
+          ? `${val} ${col.sufixo}`
+          : val
     if (col.sub) return [principal, subValue(item, col)].filter(Boolean).join(' ') || null
     if (col.key === 'status') return null
     return principal || null
@@ -1107,13 +1148,44 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
                             </div>
                           )
                         })()}
-                        {/* Campos secundários em texto: rótulo + valor, vazios omitidos. */}
+                        {/* Campos secundários em texto: rótulo + valor, vazios omitidos.
+                            Com `icone`, o DESENHO entra no lugar do rótulo (ver
+                            abaixo). */}
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 20px' }}>
                           {colsSecundarias.filter(col => !col.chip && temValor(item, col)).map(col => {
                             const copia = getCellText(item, col)
+                            /* O ÍCONE NO LUGAR DO RÓTULO.
+                               Pedido do dono em 07/10/2026 olhando Indicadores:
+                               "coloca ícone de telefone". O cartão escrevia
+                               "Telefone: 44999770003", e a palavra "Telefone"
+                               ocupava metade da linha para dizer o que o
+                               desenho de um fone diz sem ocupar nada — num
+                               cartão de 320px essa metade é o que faltava para
+                               o número caber inteiro.
+                               O rótulo não some: vai para o `title`, e o leitor
+                               de tela continua ouvindo "Telefone" pelo
+                               `aria-label` do ícone. */
+                            const icone = typeof col.icone === 'function' ? col.icone(item) : col.icone
                             return (
-                              <div key={col.key} style={{ fontSize: 13, minWidth: 0 }}>
-                                <span style={{ color: 'var(--color-text-tertiary)' }}>{col.label}: </span>
+                              <div key={col.key} style={{
+                                fontSize: 13, minWidth: 0,
+                                ...(icone ? { display: 'inline-flex', alignItems: 'center', gap: 5 } : null),
+                              }}>
+                                {icone ? (
+                                  <span
+                                    title={col.label} aria-label={col.label}
+                                    style={{
+                                      // `flexShrink: 0` para o desenho nao ser
+                                      // esmagado quando o valor e comprido, e a
+                                      // cor terciaria para ele apoiar o numero
+                                      // sem disputar com ele.
+                                      display: 'inline-flex', alignItems: 'center', flexShrink: 0,
+                                      color: 'var(--color-text-tertiary)',
+                                    }}
+                                  >{icone}</span>
+                                ) : (
+                                  <span style={{ color: 'var(--color-text-tertiary)' }}>{col.label}: </span>
+                                )}
                                 <span
                                   style={{ color: 'var(--color-text-secondary)', cursor: copia ? 'pointer' : 'default' }}
                                   title={copia ? 'Clique para copiar' : undefined}
@@ -1156,7 +1228,16 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
                               no meio do caminho das duas que escrevem. */}
                           {acoesDaLinha(item, true).map((a) => botaoDaAcao(a, item))}
                           {!readOnly && (
-                            <button className="crud-action-btn" onClick={() => openEdit(item)} title="Editar" style={actionBtnStyle('var(--color-orange)')}>✏️</button>
+                            /* `data-editar` e a unica porta para o formulario
+                               de edicao de FORA da CrudPage. Serve a ficha de
+                               leitura que o modulo abre por `rowActions`: quem
+                               leu o cadastro e quer corrigi-lo espera um
+                               "Editar" ali mesmo, e sem esta porta o modulo
+                               teria de montar um SEGUNDO formulario para o
+                               mesmo registro — que e exatamente como dois
+                               formularios da mesma coisa passam a divergir.
+                               Entrou em 07/10/2026 com a ficha do Indicador. */
+                            <button data-editar={item.id} className="crud-action-btn" onClick={() => openEdit(item)} title="Editar" style={actionBtnStyle('var(--color-orange)')}>✏️</button>
                           )}
                           {acoesDaLinha(item, false).map((a) => botaoDaAcao(a, item))}
                           {!readOnly && (
@@ -1547,8 +1628,25 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
                     </div>
                   ) : (
                     <div key={g.nome}>
-                      <div className="ios-list-header" style={{ marginTop: idx ? 12 : 0, paddingLeft: 4 }}>
-                        {g.icone ? `${g.icone} ` : ''}{g.nome}
+                      {/* `secaoIcone` tambem aceita DESENHO, e nao so emoji.
+                          Ate 07/10/2026 a linha era `${g.icone} ${g.nome}`:
+                          interpolar um elemento de React numa string produz
+                          "[object Object]", entao so emoji passava aqui. Emoji
+                          nao aceita cor — no cabecalho cinza da secao, o 📞
+                          saia vermelho e o 💳 amarelo, cada um puxando o olho
+                          para um lado enquanto o texto ao lado e cinza. Com
+                          `currentColor`, o desenho pertence ao cabecalho.
+                          O `flex` e o que faz os dois casos conviverem: a
+                          telas antigas, que mandam emoji, ele so troca o espaco
+                          por um `gap`. */}
+                      <div className="ios-list-header" style={{
+                        marginTop: idx ? 12 : 0, paddingLeft: 4,
+                        display: 'flex', alignItems: 'center', gap: 7,
+                      }}>
+                        {g.icone ? (
+                          <span style={{ display: 'inline-flex', alignItems: 'center', flexShrink: 0 }}>{g.icone}</span>
+                        ) : null}
+                        {g.nome}
                       </div>
                       <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
                         {g.campos.map(renderCampo)}
