@@ -25,6 +25,11 @@ const FABRICANTES_REAIS: LinhaContada[] = [
 const grupoDe = (grupos: ReturnType<typeof agruparLinhas>, rotulo: string) =>
   grupos.find((g) => g.rotulo === rotulo)
 
+const totalDoFabricante = (valor: string | null) =>
+  FABRICANTES_REAIS.find((l) => l.valor === valor)?.total ?? 0
+
+const somar = (ns: number[]) => ns.reduce((s, n) => s + n, 0)
+
 describe('chaveDoGrupo', () => {
   it('ignora caixa, espaco, pontuacao e acento', () => {
     const esperada = chaveDoGrupo('TRACKMAX')
@@ -98,16 +103,16 @@ describe('agruparLinhas — parque real', () => {
     expect(totais).toEqual([...totais].sort((a, b) => b - a))
   })
 
+  /* Fora do `it` de proposito: ali dentro, o `.map().reduce()` encadeado era o
+     quarto nivel de callback aninhado — e a conta que o teste afirma ficava
+     escondida no meio da cadeia. */
   it('lista toda variante do grupo — e por elas que a consulta filtra', () => {
     // Se uma variante nao entrar aqui, o filtro devolve menos do que a
     // contagem que ele mesmo mostrou: o defeito que este filtro existe para
     // nao ter.
     for (const g of grupos) {
-      const somaDasVariantes = g.variantes
-        .map((v) => FABRICANTES_REAIS.find((l) => l.valor === v)?.total ?? 0)
-        .reduce((s, n) => s + n, 0)
-      const doNulo = g.temNulo ? (FABRICANTES_REAIS.find((l) => l.valor === null)?.total ?? 0) : 0
-      expect(somaDasVariantes + doNulo, g.rotulo).toBe(g.total)
+      const doNulo = g.temNulo ? totalDoFabricante(null) : 0
+      expect(somar(g.variantes.map(totalDoFabricante)) + doNulo, g.rotulo).toBe(g.total)
     }
   })
 })

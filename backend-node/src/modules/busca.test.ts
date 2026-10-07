@@ -88,6 +88,15 @@ describe('barra de busca', () => {
     await api.encerrar()
   })
 
+  /**
+   * O campo de um item, em lista — e nao `itens.map(...)` escrito dentro do
+   * `it`. Aqui cada `it` ja mora dentro de dois `describe`, entao um `map`
+   * inline e o QUARTO nivel de callback aninhado: o `max-nested-callbacks`
+   * acusava, e com razao — a asserção some no meio da cadeia.
+   */
+  const campos = (itens: Array<Record<string, unknown>>, chave: string) =>
+    itens.map((i) => i[chave])
+
   async function buscar(recurso: string, termo: string): Promise<Array<Record<string, unknown>>> {
     const r = await api.get(`/api/${recurso}?search=${encodeURIComponent(termo)}&per_page=100`)
     expect(r.status, `${recurso}?search=${termo}`).toBe(200)
@@ -97,18 +106,18 @@ describe('barra de busca', () => {
   describe('clientes', () => {
     it('acha digitando em MAIUSCULAS', async () => {
       const itens = await buscar('clients', marca)
-      expect(itens.map((c) => c.nome)).toContain(`${marca} DA SILVA`)
+      expect(campos(itens, 'nome')).toContain(`${marca} DA SILVA`)
     })
 
     it('acha digitando em minusculas — era o que o PostgreSQL nao achava', async () => {
       const itens = await buscar('clients', marca.toLowerCase())
-      expect(itens.map((c) => c.nome)).toContain(`${marca} DA SILVA`)
+      expect(campos(itens, 'nome')).toContain(`${marca} DA SILVA`)
     })
 
     it('acha digitando com as letras trocadas', async () => {
       const misto = marca.slice(0, 4).toLowerCase() + marca.slice(4)
       const itens = await buscar('clients', misto)
-      expect(itens.map((c) => c.nome)).toContain(`${marca} DA SILVA`)
+      expect(campos(itens, 'nome')).toContain(`${marca} DA SILVA`)
     })
 
     it('continua separando: termo que nao existe devolve lista vazia', async () => {
@@ -196,19 +205,19 @@ describe('barra de busca', () => {
   describe('modelos de rastreador', () => {
     it('a busca filtra — antes o parametro era descartado em silencio', async () => {
       const itens = await buscar('device-models', marca)
-      expect(itens.map((m) => m.nome)).toContain(`${marca}-V1`)
+      expect(campos(itens, 'nome')).toContain(`${marca}-V1`)
       expect(itens).toHaveLength(1)
     })
 
     it('acha em minusculas', async () => {
       const itens = await buscar('device-models', marca.toLowerCase())
-      expect(itens.map((m) => m.nome)).toContain(`${marca}-V1`)
+      expect(campos(itens, 'nome')).toContain(`${marca}-V1`)
     })
 
     it('acha pelo fabricante, e nao so pelo nome', async () => {
       const itens = await buscar('device-models', 'trackmax')
       expect(itens.length).toBeGreaterThan(0)
-      expect(itens.map((m) => m.id).map(String)).toContain(String(criados.modelos[0]))
+      expect(campos(itens, 'id').map(String)).toContain(String(criados.modelos[0]))
     })
 
     it('os cartoes contadores nao mudam com a busca', async () => {

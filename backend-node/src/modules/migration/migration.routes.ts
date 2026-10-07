@@ -326,6 +326,60 @@ const executeSchema = testConnSchema.extend({
   tables: z.array(z.string()).min(1, 'Selecione pelo menos uma tabela para migrar.'),
 })
 
+/**
+ * As duas conversoes de unidade da migracao, num lugar so.
+ *
+ * A velocidade do Traccar vem em NOS e a nossa coluna e km/h (x1,852); a area
+ * da geocerca pode chegar como OBJETO, e o driver recusa sem o
+ * `JSON.stringify`. Os dois sao silenciosos quando faltam: a frota inteira
+ * entra com velocidade 46% menor, e a geocerca simplesmente nao grava.
+ */
+function converterValor(coluna: string, v: unknown): unknown {
+  if (v == null) return null
+  if (coluna === 'speed') return Math.round(Number(v) * 1.852)
+  if (coluna === 'area' && typeof v !== 'string') return JSON.stringify(v)
+  return v
+}
+
+/**
+ * Uma linha da plataforma de origem traduzida para a linha do RASTOR.
+ *
+ * Em funcao propria desde 07/10/2026: dentro da rota, este bloco era o quinto
+ * nivel de bloco aninhado (rota > try > por tabela > por linha > por campo) e
+ * o `max-depth` acusava. O laco de fora agora se le em tres linhas — ler,
+ * montar, inserir — e as duas conversoes de unidade ficam visiveis em vez de
+ * enterradas.
+ *
+ * As conversoes nao sao enfeite: a velocidade do Traccar vem em NOS e a nossa
+ * coluna e km/h (x1,852), e a area da geocerca pode chegar como objeto, que o
+ * driver recusa sem o `JSON.stringify`.
+ */
+async function montarLinhaParaInserir(
+  row: Record<string, unknown>,
+  mapping: { fields: Record<string, string>; rastor_table: string },
+  tenantId: bigint,
+  senhaProvisoria: () => Promise<string>
+): Promise<Record<string, unknown>> {
+  const insertData: Record<string, unknown> = { tenant_id: tenantId }
+  for (const [src, dst] of Object.entries(mapping.fields)) {
+    insertData[dst] = converterValor(src, row[src] ?? null)
+  }
+  if (!insertData.status && ['clients', 'vehicles', 'devices', 'geofences', 'users'].includes(mapping.rastor_table)) {
+    insertData.status = 'ativo'
+  }
+  if (mapping.rastor_table === 'users') {
+    insertData.senha = await senhaProvisoria()
+    insertData.perfil = 'vendedor'
+    // A coluna existe desde a v5.5.3 justamente por causa desta senha fixa,
+    // mas nada a preenchia. Marcar aqui deixa os usuarios importados
+    // sinalizados para troca obrigatoria.
+    insertData.must_change_password = 1
+  }
+  insertData.created_at = new Date()
+  insertData.updated_at = new Date()
+  return insertData
+}
+
 migrationRouter.post('/migration/execute', async (req, res, next) => {
   try {
     const tenantId = tid(req)
@@ -375,32 +429,7 @@ migrationRouter.post('/migration/execute', async (req, res, next) => {
       let imported = 0, errCount = 0
 
       for (const row of rows) {
-        // `insertData` e criado dentro do laco e nao escapa da iteracao: cada
-        // volta tem o seu, e o laco e sequencial. Os avisos de race condition
-        // nas atribuicoes apos `await` sao falso-positivo — a regra nao
-        // distingue objeto local de estado compartilhado.
-        /* eslint-disable require-atomic-updates */
-        const insertData: Record<string, unknown> = { tenant_id: tid_bn }
-        for (const [src, dst] of Object.entries(mapping.fields)) {
-          let v = row[src] ?? null
-          if (src === 'speed' && v != null) v = Math.round(Number(v) * 1.852)
-          if (src === 'area' && v != null && typeof v !== 'string') v = JSON.stringify(v)
-          insertData[dst] = v
-        }
-        if (!insertData.status && ['clients', 'vehicles', 'devices', 'geofences', 'users'].includes(mapping.rastor_table)) {
-          insertData.status = 'ativo'
-        }
-        if (mapping.rastor_table === 'users') {
-          insertData.senha = await senhaProvisoria()
-          insertData.perfil = 'vendedor'
-          // A coluna existe desde a v5.5.3 justamente por causa desta senha
-          // fixa, mas nada a preenchia. Marcar aqui deixa os usuarios
-          // importados sinalizados para troca obrigatoria.
-          insertData.must_change_password = 1
-        }
-        insertData.created_at = new Date()
-        insertData.updated_at = new Date()
-        /* eslint-enable require-atomic-updates */
+        const insertData = await montarLinhaParaInserir(row, mapping, tid_bn, senhaProvisoria)
 
         try {
           // Inserts dinamicos via $executeRawUnsafe (input vem da plataforma externa do proprio user)

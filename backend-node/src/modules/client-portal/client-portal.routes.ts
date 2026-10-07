@@ -215,6 +215,50 @@ clientPortalRouter.get('/portal/invoices/:id', async (req, res, next) => {
   } catch (e) { next(e) }
 })
 
+/**
+ * A segunda via RECONSULTADA no Asaas, por cima do que esta gravado aqui.
+ *
+ * O boleto do Asaas tem link que muda (reemissao, vencimento novo), e o que
+ * esta em `invoices.link_boleto` pode ser o de ontem. Por isso a consulta — e
+ * por isso ela e tolerante: se o gateway nao responder, o cliente recebe os
+ * dados LOCAIS em vez de um erro. Segunda via que falha porque o Asaas esta
+ * fora e uma fatura que o cliente nao consegue pagar.
+ *
+ * Em funcao propria desde 07/10/2026: dentro da rota eram seis niveis de
+ * bloco aninhado (`if` > `try` > `if` > `if` > `if`), e o `max-depth`
+ * acusava. O caminho feliz da rota agora se le em uma linha.
+ */
+async function refrescarPeloAsaas(
+  tenantId: bigint,
+  invoiceId: bigint,
+  providerId: string,
+  linkGravado: string | null,
+  result: Record<string, unknown>
+): Promise<void> {
+  try {
+    // Credencial vem do gate, que aceita tanto a integracao nova quanto as
+    // colunas antigas em `tenants` — antes so estas eram lidas aqui, e quem
+    // configurou pela tela de Integracoes ficava sem segunda via.
+    const asaas = await servicoAsaas(tenantId)
+    if (!asaas) return
+    const charge = await asaas.getCharge(providerId)
+    if (!charge.success || !charge.data) return
+
+    const c = charge.data
+    if (c.bankSlipUrl) result.link_boleto = c.bankSlipUrl
+    if (c.invoiceUrl) result.link_pagamento = c.invoiceUrl
+    // Grava so quando MUDOU: um update por abertura de segunda via seria
+    // escrita em toda consulta de leitura.
+    if (c.bankSlipUrl && c.bankSlipUrl !== linkGravado) {
+      await prisma.invoices.update({
+        where: { id: invoiceId }, data: { link_boleto: c.bankSlipUrl, updated_at: new Date() },
+      })
+    }
+  } catch (err) {
+    logger.warn({ err }, 'asaas getCharge falhou - retornando dados locais')
+  }
+}
+
 clientPortalRouter.get('/portal/invoices/:id/segunda-via', async (req, res, next) => {
   try {
     const auth = await authenticate(req)
@@ -260,27 +304,7 @@ clientPortalRouter.get('/portal/invoices/:id/segunda-via', async (req, res, next
     }
 
     if (invoice.provider === 'asaas' && invoice.provider_id) {
-      try {
-        // Credencial vem do gate, que aceita tanto a integracao nova quanto
-        // as colunas antigas em `tenants` — antes so estas eram lidas aqui,
-        // e quem configurou pela tela de Integracoes ficava sem segunda via.
-        const asaas = await servicoAsaas(auth.tenantId)
-        if (asaas) {
-          const charge = await asaas.getCharge(invoice.provider_id)
-          if (charge.success && charge.data) {
-            const c = charge.data
-            if (c.bankSlipUrl) result.link_boleto = c.bankSlipUrl
-            if (c.invoiceUrl) result.link_pagamento = c.invoiceUrl
-            if (c.bankSlipUrl && c.bankSlipUrl !== invoice.link_boleto) {
-              await prisma.invoices.update({
-                where: { id: invoiceId }, data: { link_boleto: c.bankSlipUrl, updated_at: new Date() },
-              })
-            }
-          }
-        }
-      } catch (err) {
-        logger.warn({ err }, 'asaas getCharge falhou - retornando dados locais')
-      }
+      await refrescarPeloAsaas(auth.tenantId, invoiceId, invoice.provider_id, invoice.link_boleto, result)
     }
 
     const link = await prisma.payment_links.findFirst({
