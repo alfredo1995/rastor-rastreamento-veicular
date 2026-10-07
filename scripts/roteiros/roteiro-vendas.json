@@ -18,8 +18,8 @@
       "texto": "“Converter em Cliente” copia os dados e deixa o cliente com ele como vendedor — sem redigitar nada."
     },
     {
-      "titulo": "Comissão não nasce na venda",
-      "texto": "Ela é lançada quando o rastreador é instalado e a placa ativada. A própria tela diz isso."
+      "titulo": "Sem poder de admin",
+      "texto": "Creditar recompensa, pagar comissão, excluir cliente e mexer no próprio percentual: o servidor recusa, e a tela não oferece."
     }
   ],
   "atos": {
@@ -133,7 +133,7 @@
       "arquivo": "10-clientes",
       "ato": "Virou cliente",
       "titulo": "A carteira dele",
-      "texto": "Clientes traz <strong>só os dele</strong>. Não é filtro de tela: o recorte é do servidor (<code>escopoDoVendedor</code>), e pedir o cliente de um colega pelo número responde 404."
+      "texto": "Clientes traz <strong>só os dele</strong>. Não é filtro de tela: o recorte é do servidor (<code>escopoDoVendedor</code>), e pedir o cliente de um colega pelo número responde 404. Ele cadastra, edita, abre a ficha e vê os veículos — <strong>a lixeira não está ali</strong>: excluir e inativar cliente são de quem responde pela cobrança."
     },
     {
       "arquivo": "11-comissoes",
@@ -145,7 +145,7 @@
       "arquivo": "12-indicacoes",
       "ato": "O que ele ganha",
       "titulo": "Indicação",
-      "texto": "Cliente que traz cliente: cada indicação tem código próprio, o link para mandar no WhatsApp, o estágio em que está e o crédito que gera. Quem credita é a gestão — o vendedor acompanha."
+      "texto": "Cliente que traz cliente: cada indicação tem código próprio, o link para mandar no WhatsApp, o estágio em que está e o crédito que gera. Ele <strong>acompanha e qualifica</strong>; <strong>creditar a recompensa é de admin</strong> — e desde 07/10/2026 o botão nem aparece para ele, em vez de aparecer e responder 403."
     },
     {
       "arquivo": "13-porta-fechada",
