@@ -1271,8 +1271,18 @@ export default function Clients() {
             </div>
             <div className="ios-empty-text">
               {crud.search ? (
+                /* A segunda frase nao e detalhe: medido em producao em
+                   08/10/2026, a placa RTS4F21 devolvia "Nada encontrado"
+                   porque o DONO dela esta com status "excluido", e a listagem
+                   padrao esconde excluido (ver `montarWhere` no servico).
+                   A busca estava certa e a tela dizia a coisa que leva a
+                   conclusao errada — "esse cliente nao existe" — para alguem
+                   com a placa na mao. O caminho existe: o cartao Excluidos. */
                 <>Nenhum cliente casa com “{crud.search}”. A busca olha nome, CPF/CNPJ,
-                {' '}telefone, e-mail, cidade e a placa dos veículos.</>
+                {' '}telefone, e-mail, endereço, cidade e a placa dos veículos.
+                <br />
+                Cliente <strong>excluído</strong> não aparece aqui — se ele foi excluído,
+                {' '}procure pelo cartão <strong>Excluídos</strong> acima.</>
               ) : (
                 <>O cliente é o dono do veículo — é dele que saem o contrato, a fatura e a
                 {' '}ordem de instalação. Comece em <strong>+ Novo</strong>.</>
