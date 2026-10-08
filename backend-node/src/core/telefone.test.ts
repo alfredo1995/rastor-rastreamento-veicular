@@ -109,7 +109,29 @@ describe('o nono digito do celular', () => {
     // QUALQUER DDD, e nao so para o 55 da frente — onze digitos no Brasil sao
     // sempre celular, e celular sempre comeca com 9.
     expect(motivoDeTelefoneInvalido('(55) 11986-9573')).toBeTruthy()
-    expect(motivoDeTelefoneInvalido('01839081457')).toBeTruthy()
+  })
+
+  /*
+   * ESTA AFIRMACAO ESTAVA INVERTIDA, e o teste segurava o defeito no lugar.
+   *
+   * A linha dizia `expect(motivoDeTelefoneInvalido('01839081457')).toBeTruthy()`
+   * — ou seja, afirmava como CORRETO recusar `(018) 3908-1457`, um fixo
+   * escrito com o zero de prefixo. Esse numero e dado real da empresa 2, e a
+   * recusa deixou o cadastro dela sem poder ser gravado no mesmo dia em que a
+   * faixa entrou.
+   *
+   * E o mesmo acidente de `mover a ultima parada para a frente TROCA as duas
+   * de horario`: a guarda escrita junto com a regra herda a premissa da regra,
+   * e passa a afirmar o defeito. Ver
+   * [[parar-de-destruir-nao-e-parar-de-mover]].
+   */
+  it('numero que comeca em zero nao e julgado pela contagem de digitos', () => {
+    // 0 + DDD + fixo de oito: onze digitos, terceira casa nao-9.
+    expect(motivoDeTelefoneInvalido('01839081457')).toBeNull()
+    expect(motivoDeTelefoneInvalido('(018) 3908-1457')).toBeNull()
+    // Nao-geografico, que e o telefone que uma EMPRESA cadastra.
+    expect(motivoDeTelefoneInvalido('08007771234')).toBeNull()
+    expect(motivoDeTelefoneInvalido('0300 313 1234')).toBeNull()
   })
 
   it('o celular de Santa Maria (DDD 55 de verdade) passa', () => {

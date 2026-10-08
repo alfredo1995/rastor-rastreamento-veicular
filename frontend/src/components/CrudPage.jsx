@@ -16,6 +16,7 @@ import {
   formatCpfCnpj,
   formatPhone,
   motivoDeTelefoneInvalido,
+  telefoneMudou,
   copyToClipboard,
   actionBtnStyle,
   MOTIVO_OPTIONS,
@@ -482,6 +483,10 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
      */
     const comTelefoneRuim = (formFields || [])
       .filter(f => f.mask === 'phone')
+      // Só confere o que está MUDANDO: reenviar o número gravado não escreve
+      // nada, e barrar isso travava a edição inteira do cadastro que já tinha
+      // um telefone fora da regra. Ver `telefoneMudou` em `utils/formatting`.
+      .filter(f => telefoneMudou(formData[f.key], editing?.[f.key]))
       .map(f => ({ f, motivo: motivoDeTelefoneInvalido(formData[f.key]) }))
       .find(x => x.motivo)
     if (comTelefoneRuim) {

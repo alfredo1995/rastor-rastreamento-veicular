@@ -128,6 +128,28 @@ export function telefoneDoCadastro(valor: unknown): string {
  */
 export function motivoDeTelefoneInvalido(valor: unknown, rotulo = 'Telefone'): string | null {
   const d = semCodigoDoPais(digitosDoTelefone(valor))
+  /*
+   * NUMERO QUE COMECA EM ZERO NAO E "DDD + ASSINANTE", e as duas regras
+   * abaixo so sabem falar dessa forma.
+   *
+   * Prejuizo real, medido em producao em 08/10/2026, no dia em que a faixa de
+   * recusa entrou: `01839081457` — o fixo `(018) 3908-1457`, escrito com o
+   * zero de prefixo que meio cadastro do Brasil usa — era RECUSADO como
+   * "celular que nao pode existir", porque tem onze digitos e a terceira casa
+   * e o 8 do DDD. Ele esta no cadastro da COMERCIAL J PERES (empresa 2), que
+   * e cliente de verdade: o cadastro dela nao gravava mais.
+   *
+   * O mesmo acontecia com `0800`, `0300` e `0500` — onze digitos, terceira
+   * casa nao-9 —, que sao justamente o telefone que uma EMPRESA poe no
+   * cadastro. Um campo que recusa o 0800 do cliente nao esta protegendo nada.
+   *
+   * Em portugues claro: o zero da frente e prefixo de discagem (0 + DDD) ou
+   * marca de numero nao-geografico. Nos dois casos a contagem de digitos
+   * deixa de significar o que as regras de baixo assumem, e a unica resposta
+   * honesta e deixar passar — como faz o resto deste arquivo com o que nao
+   * reconhece.
+   */
+  if (d.startsWith('0')) return null
   if (d.length === 11 && d[2] !== '9') {
     return (
       `${rotulo} "${String(valor)}" nao pode existir: numero de onze digitos e celular, e ` +
@@ -142,4 +164,76 @@ export function motivoDeTelefoneInvalido(valor: unknown, rotulo = 'Telefone'): s
     )
   }
   return null
+}
+
+/**
+ * Os campos de telefone do cadastro — cliente e lead juntos.
+ *
+ * Lista unica de proposito: nome que falta aqui e campo que volta a travar a
+ * gravacao, e o defeito nao aparece como erro de telefone, aparece como "nao
+ * consigo salvar o cliente". Nome que sobra nao faz nada — campo ausente do
+ * corpo e do registro simplesmente nao e olhado.
+ */
+export const CAMPOS_DE_TELEFONE = [
+  'telefone', 'whatsapp', 'telefone_fixo', 'telefone_emergencia',
+] as const
+
+/**
+ * O corpo do PUT sem o telefone RECUSADO QUE NAO MUDOU.
+ *
+ * ─── O prejuizo real, medido em producao em 08/10/2026 ────────────────
+ *
+ * A faixa de recusa (`motivoDeTelefoneInvalido`) entrou neste mesmo dia e
+ * vale no PUT. O formulario de cliente reenvia TODOS os campos a cada Salvar,
+ * inclusive o telefone que a pessoa nao encostou. Resultado medido pela rota,
+ * na empresa 66:
+ *
+ *   PUT { nome, telefone (o do banco, intacto), observacoes }  -> RECUSADO
+ *   PUT { observacoes }                                        -> GRAVOU
+ *
+ * Ou seja: todo cadastro que JA TINHA um telefone fora da regra deixou de
+ * poder ser editado — em NADA. Trocar a observacao, corrigir o endereco,
+ * mudar o plano: tudo respondia erro de telefone. Em producao isso alcancava
+ * 3 clientes da COMERCIAL J PERES (empresa 2, cliente de verdade), 10 da
+ * empresa de teste e 7 leads.
+ *
+ * E a recusa nem estava errada nesses casos: `6796638364` e mesmo um celular
+ * sem o nono digito. O erro era a CONSEQUENCIA — travar o registro inteiro
+ * por causa de um campo que ninguem estava mudando, e cujo valor certo esta
+ * com o cliente, nao com quem opera a tela.
+ *
+ * ─── A regra ──────────────────────────────────────────────────────────
+ *
+ * Regra de campo so pesa quando aquele campo e o que se esta mudando. Se o
+ * telefone enviado tem os MESMOS digitos do que esta gravado, ele nao e uma
+ * tentativa de escrever nada: sai do corpo, e o Salvar julga o resto.
+ *
+ * Tirar do corpo (em vez de afrouxar a recusa) e o que preserva as duas
+ * coisas ao mesmo tempo: quem TENTA gravar um numero impossivel continua
+ * sendo recusado — inclusive quem tenta CORRIGIR um desses cadastros com
+ * outro numero errado —, e quem so quer mudar a observacao consegue.
+ *
+ * Nao e perda de dado: o campo retirado tinha exatamente o valor que ja
+ * esta no banco. E nao e porta dos fundos: numero DIFERENTE do gravado passa
+ * pela recusa normalmente, e e assim que o cadastro sai desse estado.
+ *
+ * Ver [[form-que-reenvia-tudo-vira-bloqueio]] — e o mesmo defeito do modal da
+ * Agenda, na mesma semana, por reenviar campo que ninguem tocou.
+ */
+export function semTelefoneQueNaoMudou<T extends Record<string, unknown>>(
+  corpo: T,
+  atual: Record<string, unknown> | null | undefined
+): T {
+  if (!atual) return corpo
+  let copia: Record<string, unknown> | null = null
+  for (const campo of CAMPOS_DE_TELEFONE) {
+    if (!(campo in corpo) || !(campo in atual)) continue
+    // So sai do corpo o que SERIA RECUSADO: telefone bom segue o caminho
+    // normal, para a gravacao continuar gravando o que a tela mandou.
+    if (motivoDeTelefoneInvalido(corpo[campo]) === null) continue
+    if (telefoneDoCadastro(corpo[campo]) !== telefoneDoCadastro(atual[campo])) continue
+    copia ??= { ...corpo }
+    delete copia[campo]
+  }
+  return (copia as T) ?? corpo
 }

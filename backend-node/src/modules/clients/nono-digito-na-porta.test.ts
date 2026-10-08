@@ -68,27 +68,76 @@ describe('cadastro de cliente · o nono digito', () => {
     expect(JSON.stringify(r.json)).toContain('WhatsApp')
   })
 
-  it('recusa na EDICAO — e o que tira do banco os 12 que ja estao la', async () => {
+  it('o cadastro que JA TEM o numero ruim continua editavel', async () => {
     /*
-     * O ciclo que faz o defeito se sustentar: a ficha abre, a pessoa mexe
-     * noutro campo, o Salvar manda o telefone de volta e o numero ruim se
-     * regrava. Monto a situacao pelo BANCO, como ela existe em producao, fora
-     * do alcance da rota.
+     * ─── A PERGUNTA DESTA GUARDA MUDOU EM 08/10/2026 ──────────────────
+     *
+     * A primeira versao afirmava que reenviar o numero incompleto devolvia
+     * **422**, para "tirar do banco os 12 que ja estao la". Fechava esse
+     * ciclo e abria um pior: a tela reenvia TODOS os campos a cada Salvar,
+     * entao esses 12 cadastros deixaram de poder ser editados em NADA — nem a
+     * observacao, nem o endereco, nem o plano. Medido pela rota em producao no
+     * mesmo dia, 3 deles sao clientes da empresa 2, que e empresa de verdade:
+     *
+     *   PUT { nome, telefone (o do banco), observacoes } -> 422
+     *   PUT { observacoes }                              -> 200
+     *
+     * O relato chegou como "problema pra salvar numero de telefone".
+     *
+     * A pergunta certa nao e "a rota recusa este corpo?", e **"o numero
+     * errado consegue ser ESCRITO?"**. Reenviar o que ja esta gravado nao
+     * escreve nada. O ciclo continua fechado pelo passo 2 abaixo: escrever um
+     * numero impossivel — inclusive ao TENTAR corrigir — segue recusado.
+     *
+     * Ver [[form-que-reenvia-tudo-vira-bloqueio]] e
+     * [[correcao-deixa-teste-para-tras]]: trocar a pergunta, nao o limiar.
      */
     const criado = await prisma.clients.create({
       data: { tenant_id: BigInt(tenantId), nome: `${marca} JA NO BANCO`, telefone: CELULAR_SEM_O_9 },
     })
     criados.push(criado.id)
 
-    const r = await api.put(`/api/clients/${criado.id}`, { telefone: CELULAR_SEM_O_9 })
-    expect(r.status, 'o Salvar regravou o numero incompleto — o ciclo continua aberto').toBe(422)
+    // 1) O Salvar da tela: o telefone do banco volta junto, intocado.
+    const comoATelaManda = await api.put(`/api/clients/${criado.id}`, {
+      nome: `${marca} JA NO BANCO`, telefone: CELULAR_SEM_O_9, referencia: 'MUDOU DE ENDERECO',
+    })
+    expect(
+      comoATelaManda.status,
+      'o cliente com telefone fora da regra ficou impossivel de editar'
+    ).toBe(200)
 
     const depois = await prisma.clients.findUniqueOrThrow({ where: { id: criado.id } })
-    expect(depois.telefone, 'a recusa nao pode ter mexido no dado').toBe(CELULAR_SEM_O_9)
+    expect(depois.referencia, 'o campo que a pessoa realmente mudou nao foi gravado')
+      .toBe('MUDOU DE ENDERECO')
+    expect(depois.telefone, 'a gravacao nao pode ter mexido no telefone').toBe(CELULAR_SEM_O_9)
 
-    // E o conserto passa: o numero com o 9 entra normalmente.
+    // 2) A porta dos fundos: escrever OUTRO numero impossivel segue recusado,
+    //    senao "o cadastro ja tinha um ruim" viraria autorizacao para o resto.
+    const outroRuim = await api.put(`/api/clients/${criado.id}`, { telefone: '6792550618' })
+    expect(outroRuim.status, 'passou a aceitar numero incompleto novo').toBe(422)
+
+    // 3) E o conserto passa: o numero com o 9 entra normalmente.
     const ok = await api.put(`/api/clients/${criado.id}`, { telefone: '67996638364' })
     expect(ok.status).toBe(200)
+    const corrigido = await prisma.clients.findUniqueOrThrow({ where: { id: criado.id } })
+    expect(corrigido.telefone).toBe('67996638364')
+  })
+
+  /*
+   * O zero da frente: as duas formas recusadas contam digitos assumindo
+   * "DDD + assinante", e numero que comeca em zero nao e isso. Os dois casos
+   * abaixo tem onze digitos com terceira casa diferente de 9 — eram recusados
+   * no dia em que a faixa entrou. O primeiro e dado REAL da empresa 2.
+   */
+  it('o fixo com o zero de prefixo e o 0800 passam', async () => {
+    expect(
+      (await criar({ telefone: '(018) 3908-1457' }, 'ZERO NA FRENTE')).status,
+      'a recusa pegou um fixo escrito com o 0 de prefixo'
+    ).toBe(201)
+    expect(
+      (await criar({ telefone: '0800 777 1234' }, 'OITOCENTOS')).status,
+      'a recusa pegou um 0800 — justo o telefone que uma empresa cadastra'
+    ).toBe(201)
   })
 
   it('o FIXO de dez digitos passa — a recusa nao pode ser "tem dez digitos"', async () => {

@@ -13,6 +13,7 @@ import {
   formatCpfCnpj,
   formatPhone,
   motivoDeTelefoneInvalido,
+  telefoneMudou,
   copyToClipboard,
   removeAccents,
   MOTIVO_OPTIONS,
@@ -872,6 +873,13 @@ export default function Clients() {
      */
     for (const campo of ['whatsapp', 'telefone', 'telefone_fixo', 'telefone_emergencia']) {
       if (errors[campo]) continue
+      /*
+       * Só confere o que está MUDANDO. Reenviar o número que já está gravado
+       * não é tentativa de escrever nada — e barrar isso travava a edição
+       * INTEIRA de quem tinha um telefone fora da regra (13 cadastros em
+       * produção, três de empresa de verdade). Ver `telefoneMudou`.
+       */
+      if (!telefoneMudou(formData[campo], editing?.[campo])) continue
       const motivo = motivoDeTelefoneInvalido(formData[campo])
       if (motivo) errors[campo] = motivo
     }

@@ -5,7 +5,9 @@ import * as svc from './clients.service.js'
 import { paginationSchema } from '../../utils/pagination.js'
 import { success, paginated, errors } from '../../core/response.js'
 import { motivoDeDocumentoInvalido } from '../../core/documento.js'
-import { motivoDeTelefoneInvalido } from '../../core/telefone.js'
+import {
+  motivoDeTelefoneInvalido, semTelefoneQueNaoMudou, CAMPOS_DE_TELEFONE,
+} from '../../core/telefone.js'
 import { exigirUsuarioDoTenant } from '../../core/vinculos.js'
 import { veiculoDoCadastroSchema, placaNormalizada, temPlaca } from './veiculo-do-cadastro.js'
 
@@ -239,7 +241,24 @@ export const create: RequestHandler = async (req, res, next) => {
 export const update: RequestHandler = async (req, res, next) => {
   try {
     const { tenantId } = ensureTenant(req)
-    const input = updateSchema.parse(req.body ?? {})
+    /*
+     * O cadastro que JA TEM telefone fora da regra tem que continuar editavel.
+     *
+     * A tela reenvia todo campo a cada Salvar, entao o telefone gravado antes
+     * da faixa de recusa existir travava a gravacao INTEIRA — nao dava para
+     * mudar nem a observacao. Medido em producao em 08/10/2026: 3 clientes da
+     * empresa 2, que e cliente de verdade. Ver `semTelefoneQueNaoMudou`.
+     *
+     * O registro so e lido quando ha um telefone suspeito no corpo: no Salvar
+     * normal isto nao custa consulta nenhuma.
+     */
+    let atual: Awaited<ReturnType<typeof svc.findOrFail>> | null = null
+    let corpo = (req.body ?? {}) as Record<string, unknown>
+    if (CAMPOS_DE_TELEFONE.some((c) => c in corpo && motivoDeTelefoneInvalido(corpo[c]) !== null)) {
+      atual = await svc.findOrFail(Number(req.params.id), tenantId)
+      corpo = semTelefoneQueNaoMudou(corpo, atual as unknown as Record<string, unknown>)
+    }
+    const input = updateSchema.parse(corpo)
     // O vendedor nao passa o cliente dele para outro: a carteira e da gestao.
     if (req.auth?.perfil === 'vendedor') delete (input as Record<string, unknown>).vendedor_id
     await exigirUsuarioDoTenant(input.vendedor_id, tenantId)
@@ -249,7 +268,7 @@ export const update: RequestHandler = async (req, res, next) => {
     // excluido — mandando `status: ativo` no PUT, sem historico. A tela sempre
     // reenvia o status atual, entao status IGUAL ao gravado segue aceito.
     if (input.status !== undefined && !PODE_MUDAR_STATUS.has(req.auth?.perfil ?? '')) {
-      const atual = await svc.findOrFail(Number(req.params.id), tenantId)
+      atual ??= await svc.findOrFail(Number(req.params.id), tenantId)
       if (atual.status !== input.status) {
         throw errors.forbidden('Perfil sem permissão para mudar o status do cliente.')
       }

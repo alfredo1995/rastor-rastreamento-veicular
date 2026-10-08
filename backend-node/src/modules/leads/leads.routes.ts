@@ -18,7 +18,9 @@ import { padronizarCaixa } from '../../core/caixa-do-cadastro.js'
 import { criarNaTransacao as criarClienteNaTransacao } from '../clients/clients.service.js'
 import { temPlaca } from '../clients/veiculo-do-cadastro.js'
 import { motivoDeDocumentoInvalido } from '../../core/documento.js'
-import { telefoneDoCadastro, motivoDeTelefoneInvalido } from '../../core/telefone.js'
+import {
+  telefoneDoCadastro, motivoDeTelefoneInvalido, semTelefoneQueNaoMudou,
+} from '../../core/telefone.js'
 import { exigirUsuarioDoTenant, exigirIndicadorParceiroDoTenant } from '../../core/vinculos.js'
 import { camposDaConversao } from './indicacao-do-lead.js'
 
@@ -650,11 +652,28 @@ leadsRouter.put('/leads/:id', async (req, res, next) => {
     const tenantId = BigInt(tid(req))
     const exists = await prisma.client_leads.findFirst({
       where: { id, tenant_id: tenantId },
-      select: { id: true, status: true, indicador_id: true, data_conversao: true },
+      // `telefone` e `whatsapp` entram no select por causa da faixa de recusa:
+      // sem o valor gravado nao ha como saber se o numero recusado no corpo e
+      // uma TENTATIVA de escrever ou so o reenvio do que ja esta la.
+      select: {
+        id: true, status: true, indicador_id: true, data_conversao: true,
+        telefone: true, whatsapp: true,
+      },
     })
     if (!exists) throw errors.notFound('Lead não encontrado.')
 
-    const input = padronizarCaixa(baseSchema.partial().parse(req.body ?? {}), CAIXA_DO_LEAD)
+    /*
+     * Lead que JA TEM telefone fora da regra continua editavel — o mesmo
+     * conserto feito no cadastro de cliente, pelo mesmo motivo: o formulario
+     * reenvia o telefone que ninguem tocou, e a recusa travava mudar estagio,
+     * observacao ou proxima acao. Medido em producao em 08/10/2026: 7 leads,
+     * um deles na DRIVE RASTREAMENTO. Ver `semTelefoneQueNaoMudou`.
+     */
+    const corpo = semTelefoneQueNaoMudou(
+      (req.body ?? {}) as Record<string, unknown>,
+      exists as unknown as Record<string, unknown>
+    )
+    const input = padronizarCaixa(baseSchema.partial().parse(corpo), CAIXA_DO_LEAD)
     const data: Record<string, unknown> = { updated_at: new Date() }
     for (const f of CAMPOS_EDITAVEIS_DO_LEAD) {
       if (f in input) data[f] = input[f]

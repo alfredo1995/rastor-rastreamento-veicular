@@ -180,26 +180,83 @@ describe('a porta do lead e o telefone', () => {
 
   it('editar um lead ja mutilado nao regrava o numero errado', async () => {
     /*
-     * O ciclo que fazia o defeito se sustentar. Monto a situacao pelo BANCO
-     * (como ela existe em producao, fora do alcance da rota) e depois tento
-     * salvar pela rota, que e o que a tela faz quando a pessoa abre a ficha,
-     * mexe noutro campo e clica em Salvar.
+     * ─── A PERGUNTA DESTA GUARDA MUDOU EM 08/10/2026 ──────────────────
+     *
+     * A primeira versao afirmava que reenviar o numero mutilado devolvia
+     * **422**. Isso FECHAVA o ciclo do numero errado e abria outro, pior: o
+     * formulario reenvia todo campo a cada Salvar, entao um lead com telefone
+     * fora da regra deixava de poder ser editado em NADA — nem estagio, nem
+     * observacao, nem proxima acao. O relato chegou como "problema pra salvar
+     * numero de telefone", e em producao alcancava 7 leads e 13 clientes,
+     * tres deles de uma empresa de verdade.
+     *
+     * A pergunta certa nao e "a rota recusa este corpo?", e **"o numero
+     * errado consegue ser escrito?"**. Reenviar o que ja esta gravado nao
+     * escreve nada — e por isso passa agora. O que continua barrado e a
+     * ESCRITA de um numero impossivel, que e o que mantem o ciclo fechado.
+     *
+     * Ver [[form-que-reenvia-tudo-vira-bloqueio]] e
+     * [[correcao-deixa-teste-para-tras]]: trocar a pergunta, nao o limiar.
+     *
+     * A situacao se monta pelo BANCO, como ela existe em producao (fora do
+     * alcance da rota), e depois se tenta salvar pela rota — que e o que a
+     * tela faz quando a pessoa abre a ficha, mexe noutro campo e clica em
+     * Salvar.
      */
     const criado = await prisma.client_leads.create({
       data: { tenant_id: BigInt(tenantId), nome: `${MARCA} MUTILADO`, telefone: '(55) 11986-9573' },
     })
     criados.push(criado.id)
 
-    const r = await api.put(`/api/leads/${criado.id}`, { telefone: '(55) 11986-9573' })
-    expect(r.status, 'o Salvar regravou o numero mutilado — o ciclo continua aberto').toBe(422)
+    // 1) O Salvar da tela: o telefone mutilado volta junto, intocado.
+    const comoATelaManda = await api.put(`/api/leads/${criado.id}`, {
+      telefone: '(55) 11986-9573', observacao: 'CLIENTE PEDIU PARA LIGAR A TARDE',
+    })
+    expect(
+      comoATelaManda.status,
+      'o lead com telefone fora da regra ficou impossivel de editar'
+    ).toBe(200)
 
     const depois = await prisma.client_leads.findUniqueOrThrow({ where: { id: criado.id } })
-    expect(depois.telefone, 'a recusa nao pode ter mexido no dado').toBe('(55) 11986-9573')
+    expect(depois.observacao, 'o campo que a pessoa realmente mudou nao foi gravado')
+      .toBe('CLIENTE PEDIU PARA LIGAR A TARDE')
+    expect(depois.telefone, 'o numero mutilado foi REGRAVADO — era o ciclo que se sustentava')
+      .toBe('(55) 11986-9573')
 
-    // E o conserto de verdade passa: o numero inteiro entra normalmente.
+    // 2) A porta dos fundos que o passo 1 nao pode ter aberto: escrever um
+    //    numero impossivel DIFERENTE do gravado continua recusado.
+    const outroImpossivel = await api.put(`/api/leads/${criado.id}`, { telefone: '(55) 11986-9999' })
+    expect(
+      outroImpossivel.status,
+      'passou a aceitar numero impossivel desde que o lead ja tivesse um'
+    ).toBe(422)
+
+    // 3) E o conserto de verdade passa: o numero inteiro entra normalmente.
     const ok = await api.put(`/api/leads/${criado.id}`, { telefone: '11986957338' })
     expect(ok.status).toBe(200)
     const corrigido = await prisma.client_leads.findUniqueOrThrow({ where: { id: criado.id } })
     expect(corrigido.telefone).toBe('11986957338')
+  })
+
+  /*
+   * ─── O ZERO DA FRENTE ────────────────────────────────────────────────
+   *
+   * As duas formas recusadas contam digitos assumindo "DDD + assinante".
+   * Numero que comeca em zero nao e isso — e prefixo de discagem (0 + DDD) ou
+   * numero nao-geografico —, e a contagem deixa de significar o que a regra
+   * assume. Os dois casos abaixo tem ONZE digitos e terceira casa diferente de
+   * 9: eram recusados como "celular que nao pode existir" no dia em que a
+   * faixa entrou, e o primeiro deles e dado REAL de uma empresa de verdade.
+   */
+  it('o fixo escrito com o zero de prefixo passa — "(018) 3908-1457"', async () => {
+    const r = await api.post('/api/leads', corpo({ telefone: '(018) 3908-1457' }))
+    expect(r.status, 'a recusa pegou um fixo escrito com o 0 de prefixo').toBe(201)
+    criados.push(BigInt(r.json.data.id))
+  })
+
+  it('o 0800 passa — e justamente o telefone que uma empresa cadastra', async () => {
+    const r = await api.post('/api/leads', corpo({ telefone: '0800 777 1234' }))
+    expect(r.status, 'a recusa pegou um 0800').toBe(201)
+    criados.push(BigInt(r.json.data.id))
   })
 })

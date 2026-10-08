@@ -265,6 +265,17 @@ export function formatPhone(val, maxDigits = 11) {
   // `maxDigits` ou 11, o que for maior — assim o campo de fixo continua
   // desenhando um celular colado nele, em vez de cortar o digito a mais.
   if (digits.length > Math.max(maxDigits, 11)) return digits
+  /*
+   * ZERO NA FRENTE PASSA CRU, pelo mesmo motivo do teto acima: a mascara
+   * brasileira le as duas primeiras casas como DDD, e aqui elas nao sao DDD.
+   * `01839081457` — o fixo `(018) 3908-1457`, escrito com o zero de prefixo —
+   * virava "(01) 83908-1457", um DDD que nao existe e um numero que ninguem
+   * reconhece. O mesmo valia para `0800`, `0300` e `0500`.
+   *
+   * Os digitos nao se perdem nos dois casos; o que se perde e a leitura, e
+   * quem confere o telefone pelo print confere a leitura.
+   */
+  if (digits.startsWith('0')) return digits
   if (digits.length <= 10) {
     return digits.replace(/(\d{2})(\d{4})(\d{0,4})/, (_, a, b, c) =>
       c ? `(${a}) ${b}-${c}` : b ? `(${a}) ${b}` : a ? `(${a}` : ''
@@ -301,9 +312,45 @@ export function formatPhone(val, maxDigits = 11) {
  */
 export function motivoDeTelefoneInvalido(valor) {
   const d = semCodigoDoPais(String(valor || '').replace(/\D/g, ''))
+  /*
+   * NÚMERO QUE COMEÇA EM ZERO não é "DDD + assinante", e as duas regras abaixo
+   * só sabem falar dessa forma. `(018) 3908-1457` (zero de prefixo) e `0800`
+   * têm onze dígitos com terceira casa diferente de 9: eram recusados como
+   * "celular impossível" no dia em que a faixa entrou — e o primeiro é dado
+   * real de uma empresa de verdade, cujo cadastro deixou de gravar.
+   *
+   * Espelha `core/telefone.ts`. As duas cópias têm que concordar: a de baixo
+   * é a que vale, e a de cima é a que a pessoa VÊ — divergindo, a tela recusa
+   * o que a API aceita e ninguém descobre por que o Salvar não passa.
+   */
+  if (d.startsWith('0')) return null
   if (d.length === 11 && d[2] !== '9') return 'Número impossível: celular começa com 9 depois do DDD'
   if (d.length === 10 && d[2] === '9') return 'Falta o 9: celular tem nove dígitos depois do DDD'
   return null
+}
+
+/**
+ * O telefone está MUDANDO? — e por que a conferência depende disso.
+ *
+ * O formulário reenvia todo campo a cada Salvar. Um telefone gravado antes da
+ * faixa de recusa existir fazia a conferência barrar o Salvar INTEIRO: não
+ * dava para mudar o endereço, o plano nem a observação de quem já tinha um
+ * número fora da regra. Medido em produção em 08/10/2026: 13 clientes e 7
+ * leads, três deles de uma empresa de verdade. O relato chegou como "problema
+ * pra salvar número de telefone".
+ *
+ * Regra de campo só pesa quando aquele campo é o que se está mudando. Compara
+ * por DÍGITOS porque a máscara é redesenhada ao abrir a ficha: `4499723458` e
+ * `(44) 9972-3458` são o mesmo número, e a diferença de pontuação não é uma
+ * tentativa de escrever nada.
+ *
+ * Quem TENTA escrever um número impossível continua barrado — inclusive quem
+ * tenta corrigir um desses cadastros com outro número errado. Espelha
+ * `semTelefoneQueNaoMudou` em `core/telefone.ts`.
+ */
+export function telefoneMudou(valor, original) {
+  const digitos = (v) => semCodigoDoPais(String(v || '').replace(/\D/g, ''))
+  return digitos(valor) !== digitos(original)
 }
 
 // Toast singleton timer compartilhado

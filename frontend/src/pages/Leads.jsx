@@ -14,7 +14,7 @@ import api, { carregarTodos } from '../services/api'
 import { useAuth } from '../contexts/AuthContext'
 import PageHeader from '../components/PageHeader'
 import TableScroller from '../components/TableScroller'
-import { caixaDoPainel, paraCampoDeData, formatPhone, formatCpfCnpj, removeAccents, motivoDeTelefoneInvalido } from '../utils/formatting'
+import { caixaDoPainel, paraCampoDeData, formatPhone, formatCpfCnpj, removeAccents, motivoDeTelefoneInvalido, telefoneMudou } from '../utils/formatting'
 import { buscarEnderecoPorCep, digitosDoCep, mascaraDeCep } from '../utils/cep'
 import { IconePessoa, IconeSeta } from '../components/IconesDaMigracao'
 import { IconeEtiqueta, IconeNota, IconeTelefone, IconeCelular } from '../components/IconesDeCampo'
@@ -863,6 +863,10 @@ export default function Leads() {
      * campo, e não como "Dados inválidos" depois do Salvar.
      */
     for (const [campo, rotulo] of [['telefone', 'Telefone'], ['whatsapp', 'WhatsApp']]) {
+      // Só confere o que está MUDANDO — ver `telefoneMudou`. Sem isto, o lead
+      // com número fora da regra não podia mudar de estágio nem receber
+      // próxima ação, e o erro apontava um campo que ninguém tocou.
+      if (!telefoneMudou(form[campo], editing?.[campo])) continue
       const motivo = motivoDeTelefoneInvalido(form[campo])
       if (motivo) { setError(`${rotulo}: ${motivo}`); return }
     }
