@@ -58,9 +58,15 @@ certa. No futuro havia 3, e dois venceram no proprio dia 08. Sobra **UM**:
     lead 76  ANA FABIA  (11) 95984-0418  proposta  R$ 59,90
     16/10 as 18:00 na tela  ·  15:00 pela trilha (2 Salvar, o 2o 7h depois)
 
-Entre 18:00 e 15:00 nao ha como decidir pelo banco: o primeiro Salvar pode ter
-criado o valor (e o segundo derivou) ou o campo pode ter nascido vazio. Uma
-pergunta a cliente resolve; 46 nao precisavam ser feitas.
+**CORRIGIDO para 15:00** (`6a12d7e`). O valor final nao distingue "preencheu no
+1o Salvar e derivou no 2o" de "preencheu so no 2o": os dois dao 21:00 UTC. Quem
+decidiu foi o INTERVALO entre os Salvar, medido na populacao: os 15 leads com 2
+Salvar e hora IMPOSSIVEL (derivaram sem duvida) tem media de **419 min** entre
+eles, todos acima de 30 min; o lead 76 tem **415**. Ele e do grupo que derivou.
+Se a cliente confirmar 18:00, e uma edicao na tela.
+
+Sobrou UM agendamento futuro na empresa, o do lead 209 (05/11 14:00), e ele
+NAO derivou — tem um Salvar so.
 
 **O que a revisao achou de NOVO, e o delta anterior nao alcancou:** dois leads
 (1461 e 1462) foram abertos e salvos pela tela com o defeito vivo, e o
