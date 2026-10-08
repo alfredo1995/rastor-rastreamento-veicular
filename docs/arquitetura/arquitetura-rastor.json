@@ -2415,7 +2415,7 @@
         "base": [
           "/api/leads"
         ],
-        "endpoints": 9,
+        "endpoints": 11,
         "rotas": [
           {
             "metodo": "GET",
@@ -2426,6 +2426,12 @@
             "metodo": "GET",
             "caminho": "/api/leads/funnel",
             "acesso": "profiles:[admin,supervisor,vendedor]"
+          },
+          {
+            "metodo": "GET",
+            "caminho": "/api/leads/veiculos-conhecidos",
+            "acesso": "profiles:[admin,supervisor,vendedor]",
+            "nota": "sugestoes de Marca e Modelo pelo que a empresa ja cadastrou, por frequencia; nao usa /vehicles porque aquela e de admin/supervisor e quem mais abre lead e o vendedor"
           },
           {
             "metodo": "GET",
