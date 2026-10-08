@@ -48,7 +48,7 @@ const INSTANTE = '2026-10-09T16:40:00.000Z'
 
 function corpoDoLead(extra: Record<string, unknown> = {}) {
   const sufixo = String(Date.now()).slice(-9)
-  return { nome: `${MARCA} ${sufixo}`, telefone: `1198${sufixo.slice(0, 6)}`, ...extra }
+  return { nome: `${MARCA} ${sufixo}`, telefone: `119${sufixo.slice(0, 8)}`, ...extra }
 }
 
 beforeAll(async () => {

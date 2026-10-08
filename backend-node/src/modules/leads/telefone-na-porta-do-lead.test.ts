@@ -44,7 +44,24 @@ beforeAll(async () => {
   tenantId = await tenantDeTeste()
 })
 
+/*
+ * A limpeza e por PREFIXO DE NOME, e nao pela lista de ids.
+ *
+ * A lista nao cobre o caso que importa: quando uma afirmacao falha no meio do
+ * teste, a linha que registra o id nunca roda e o lead fica no banco. Na
+ * primeira versao deste arquivo foi exatamente o que aconteceu — uma execucao
+ * abortada deixou `11987650001` para tras, e a execucao SEGUINTE falhou
+ * porque a importacao PULA telefone repetido. O teste passou a acusar um
+ * defeito que nao existia, e o culpado (a execucao anterior) ficou verde.
+ * Ver [[teste-nao-limpa-dado-compartilhado]].
+ *
+ * O prefixo alcanca tudo que este arquivo cria, inclusive o que entrou pela
+ * importacao, que nenhum `push` registra.
+ */
 afterAll(async () => {
+  await prisma.client_leads.deleteMany({
+    where: { tenant_id: BigInt(tenantId), nome: { startsWith: MARCA } },
+  })
   if (criados.length > 0) await prisma.client_leads.deleteMany({ where: { id: { in: criados } } })
   await api.encerrar()
 })

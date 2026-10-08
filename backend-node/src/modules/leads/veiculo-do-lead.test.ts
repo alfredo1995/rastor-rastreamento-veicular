@@ -28,7 +28,14 @@ function corpoDoLead(extra: Record<string, unknown> = {}) {
   const sufixo = String(Date.now()).slice(-9)
   return {
     nome: `${MARCA} ${sufixo}`,
-    telefone: `1198${sufixo.slice(0, 6)}`,
+    // ONZE digitos com 9 na terceira casa — DDD 11 mais celular de nove.
+    // Era `1198` + seis, que da DEZ digitos com 9 na terceira: a forma do
+    // celular antigo, sem o nono digito. Desde 08/10/2026 a rota RECUSA essa
+    // forma (6 leads e 12 clientes de producao estavam assim, e o erro volta
+    // como ligacao que nao completa), e a fixture velha deixou tres arquivos
+    // vermelhos. Fixture desatualizada, regra certa — ver
+    // [[correcao-deixa-teste-para-tras]].
+    telefone: `119${sufixo.slice(0, 8)}`,
     veiculo_marca: 'Honda',
     veiculo_modelo: 'CG 160 Start',
     ...extra,

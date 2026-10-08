@@ -42,7 +42,7 @@ beforeAll(async () => {
   for (const modelo of ['MODELOTESTE UM', 'MODELOTESTE UM', 'MODELOTESTE DOIS']) {
     const r = await api.post('/api/leads', {
       nome: `SUGESTAO ${modelo} ${sufixo}`,
-      telefone: `1198${sufixo.slice(0, 6)}`,
+      telefone: `119${sufixo.slice(0, 8)}`,
       veiculo_marca: MARCA_A,
       veiculo_modelo: modelo,
     })
