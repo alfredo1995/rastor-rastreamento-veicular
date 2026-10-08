@@ -7,6 +7,51 @@
 
 Atualizado em: 08/10/2026
 
+## 08/10 (noite) — o CELULAR passa a exigir os nove dígitos
+
+Pedido do dono, com print do modal Novo Lead: "seja obrigatório ter os 9 dígitos
+ao cadastrar o celular, sendo do Brasil".
+
+A regra mora em `core/telefone.ts` (`motivoDeTelefoneInvalido`) e generaliza o
+`telefoneImpossivel`, que só valia para o 55 na frente. Duas formas são
+recusadas, e nenhum telefone do Brasil pode ter as duas: **dez dígitos com 9 na
+terceira casa** (celular de antes da migração da Anatel) e **onze dígitos sem o
+9 na terceira casa** (número truncado pela máscara antiga). Fixo de dez dígitos,
+vazio e texto que não é número continuam passando — campo de cadastro que recusa
+o que não entende perde dado.
+
+Portas cobertas: funil (telefone e whatsapp), cadastro de cliente (os quatro
+campos), importação de planilha (linha PULADA com o motivo, nunca a planilha
+inteira) e a landing pública de indicação.
+
+**Medido no banco ANTES de implementar** — e é o que justifica a recusa: 6 leads
+e 12 clientes de produção com celular de dez dígitos, dois deles clientes reais
+da empresa 2; mais 1 lead e 1 cliente de onze dígitos sem o 9. Nenhum tinha
+reclamação aberta, porque esse erro não volta como erro: volta como ligação que
+não completa, `wa.me` dizendo que o número não existe e cobrança mandada para o
+vazio, meses depois, como "cliente que sumiu". Eles ficam no banco até alguém
+editar a ficha — a recusa é o que obriga a correção a passar por quem tem o
+número.
+
+**Três coisas que só a tela mostrou:**
+
+1. O `error` do funil era desenhado NA PÁGINA, atrás do overlay do modal. Com a
+   ficha aberta, "Dados inválidos" caía fora do campo de visão e o Salvar
+   parecia botão morto. Agora o erro aparece dentro do modal.
+2. Corrigir o número apagava o número errado, mas não o aviso: quem completava o
+   celular continuava lendo "falta o 9" em vermelho sobre um número certo. Mexer
+   no campo limpa o aviso do Salvar anterior.
+3. O roteiro que achou os dois: `scripts/roteiros/conferir-nono-digito.mjs`
+   (empresa 66, digita e fecha sem salvar). Ele mede o aviso ANCORADO na linha
+   do campo — a primeira versão olhava o modal inteiro e enxergava o aviso do
+   Salvar, e teria ficado verde pelo motivo errado.
+
+Não se completa o número sozinho: pré-fixar o 9 acertaria o celular antigo e
+estragaria em silêncio o truncado.
+
+No ar: `c0d5a54`, bundle `index-Ce4_qUY0.js`. Prints:
+`Downloads/nono-digito-0{1,2,3}-*.png`.
+
 ## 08/10 (noite) — CONSULTA DE PLACA no cadastro de lead
 
 Pedido do dono, com print do modal Novo Lead: campo **Placa + botão Consultar**
