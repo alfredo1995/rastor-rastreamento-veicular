@@ -428,6 +428,8 @@ export default function Leads() {
   // estado so obrigaria a adivinhar qual deles mostrar.
   const [vendo, setVendo] = useState(null)
 
+  const [parametros, setParametros] = useSearchParams()
+
   const load = useCallback(async () => {
     setLoading(true)
     setError('')
@@ -438,7 +440,6 @@ export default function Leads() {
       const [resList, resFunnel] = await Promise.all([
         api.get('/leads', { params }),
         api.get('/leads/funnel', { params: { meses: 3 } }),
-  const [parametros, setParametros] = useSearchParams()
       ])
       setItems(resList.data.data || [])
       setMeta(resList.data.meta || { stageCounts: {}, total: 0 })
