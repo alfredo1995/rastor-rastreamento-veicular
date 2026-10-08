@@ -430,7 +430,13 @@ export default function Leads() {
       origem: lead.origem || 'site',
       estagio: lead.estagio || 'novo',
       observacao: lead.observacao || '',
-      proxima_acao: lead.proxima_acao ? String(lead.proxima_acao).slice(0, 16) : '',
+      // O recorte NAO se faz aqui. `proxima_acao` e um instante, e cortar o
+      // ISO em 16 caracteres apaga o `Z` — que e justamente o que diz a
+      // `paraCampoDeData` que aquele valor precisa ser convertido para o fuso
+      // de quem le. Sem o `Z`, ela nao tinha como distinguir "17:30 em
+      // Greenwich" de "17:30 no relogio da pessoa", e o agendamento abria tres
+      // horas adiante. Ver o comentario de `datetime-local` em `formatting.js`.
+      proxima_acao: paraCampoDeData(lead.proxima_acao || '', 'datetime-local'),
       vendedor_id: lead.vendedor_id || '',
       indicador_id: lead.indicador_id || '',
     })
@@ -454,11 +460,34 @@ export default function Leads() {
     return data?.message || err.message || padrao
   }
 
+  /**
+   * O corpo que vai para a API — com a Proxima Acao como INSTANTE declarado.
+   *
+   * O `<input type="datetime-local">` entrega "2026-10-09T14:30": hora de
+   * parede, sem fuso. Mandar isso cru funcionava por coincidencia — o backend
+   * resolvia com `new Date()`, e o container da API roda em
+   * `TZ=America/Sao_Paulo`, o mesmo relogio de quem digita. No dia em que esse
+   * fuso mudar (o cron do HOST, por exemplo, roda em Berlin — ver
+   * [[tres-relogios-vps-app-banco]]), todo agendamento do painel passaria a
+   * ser gravado em outra hora, em silencio e sem nada no codigo apontando para
+   * a causa.
+   *
+   * O navegador converte com o relogio de quem esta agendando, que e a unica
+   * fonte confiavel disso, e manda o instante explicito.
+   */
+  function corpoDoLead() {
+    if (!form.proxima_acao) return form
+    const d = new Date(form.proxima_acao)
+    if (Number.isNaN(d.getTime())) return form
+    return { ...form, proxima_acao: d.toISOString() }
+  }
+
   async function handleSave() {
     setSaving(true)
     try {
-      if (editing?.id) await api.put(`/leads/${editing.id}`, form)
-      else await api.post('/leads', form)
+      const corpo = corpoDoLead()
+      if (editing?.id) await api.put(`/leads/${editing.id}`, corpo)
+      else await api.post('/leads', corpo)
       setEditing(null)
       flash('Lead salvo')
       await load()

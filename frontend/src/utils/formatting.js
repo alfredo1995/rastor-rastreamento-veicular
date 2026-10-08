@@ -63,7 +63,48 @@ export function paraCampoDeData(valor, tipo = 'date') {
   const s = String(valor)
   if (tipo === 'month') return s.slice(0, 7)
   if (tipo === 'time') return s.slice(0, 5)
-  if (tipo === 'datetime-local') return s.slice(0, 16)
+  /*
+   * `datetime-local` NAO pode ser recortado do ISO em UTC — e a excecao da
+   * regra escrita acima, que vale para as colunas de DIA CIVIL.
+   *
+   * ─── O prejuizo real, medido em 08/10/2026 ────────────────────────
+   *
+   * Relato: "o agendamento fica trocando o horario", e antes dele "o
+   * agendamento ainda troca o horario". O campo e a Proxima Acao do lead — o
+   * UNICO `datetime-local` do painel, e o que a vendedora chama de
+   * agendamento.
+   *
+   * `client_leads.proxima_acao` e `timestamp without time zone`, e a API roda
+   * com `TZ=America/Sao_Paulo`: digitar 14:30 faz `new Date('...T14:30')`
+   * virar `17:30Z`, que e o instante CERTO, e e isso que o banco guarda.
+   * Recortar esse ISO em 16 caracteres devolve "17:30" — a hora do relogio de
+   * Greenwich — e o formulario reabria tres horas adiante. Pior: salvar de
+   * novo lia 17:30 como hora local e gravava `20:30Z`. **O horario andava +3h
+   * a cada Salvar**, e era literalmente isso que "fica trocando" descrevia.
+   *
+   * A ficha do lead mostrava o valor CERTO ao lado (ela usa
+   * `dataDoInstanteBr`, que converte), entao as duas telas discordavam em tres
+   * horas sobre o mesmo lead — o que faz o defeito parecer que o sistema mexe
+   * no dado sozinho.
+   *
+   * ─── A regra ──────────────────────────────────────────────────────
+   *
+   * Coluna de DIA CIVIL (`date`, `month`) guarda meia-noite UTC e se recorta
+   * do ISO em UTC. Coluna de INSTANTE se converte para o relogio de quem le,
+   * como manda o cabecalho deste arquivo ("ali o fuso de quem le e o certo").
+   *
+   * So converte o que declara fuso (`Z` ou `+03:00`). String sem fuso ja e
+   * hora de parede e passa recortada, como antes: assim a funcao continua
+   * servindo campo que nunca viu um instante, e nao inventa deslocamento em
+   * valor que o proprio formulario acabou de digitar.
+   */
+  if (tipo === 'datetime-local') {
+    if (!/(?:Z|[+-]\d{2}:?\d{2})$/.test(s)) return s.slice(0, 16)
+    const d = new Date(s)
+    if (Number.isNaN(d.getTime())) return s.slice(0, 16)
+    const dd = (n) => String(n).padStart(2, '0')
+    return `${d.getFullYear()}-${dd(d.getMonth() + 1)}-${dd(d.getDate())}T${dd(d.getHours())}:${dd(d.getMinutes())}`
+  }
   if (tipo === 'date') return s.slice(0, 10)
   /*
    * QUALQUER OUTRO TIPO PASSA INTEIRO — e esta linha e um conserto, nao um
@@ -123,8 +164,52 @@ export function formatCpfCnpj(val) {
   )
 }
 
+/**
+ * O 55 do codigo do pais fora da frente — quando o que sobra e um numero daqui.
+ *
+ * ─── O prejuizo real, medido em 08/10/2026 ──────────────────────────
+ *
+ * Relato: "os leads, por exemplo o numero 11991785801, estao ficando salvos
+ * como (55) 119917858, ai nao ta dando pra discar". Medido no banco de
+ * producao no mesmo dia: a empresa 65 tinha **1.018 de 1.311 leads** com
+ * treze digitos no telefone, todos comecando em 55 — a carteira dela inteira,
+ * subida por planilha exportada de sistema que grava no formato internacional
+ * (`5511991785801`).
+ *
+ * Ninguem recusou e ninguem avisou: a coluna cabe, e `formatPhone` mascarava
+ * pela regra brasileira, que le os dois primeiros digitos como DDD. Entao
+ * `5511991785801` virava "(55) 11991-7858" — o 55 no lugar do DDD, o 11
+ * engolido pelo prefixo e o ultimo digito cortado pelo teto de onze. Tres
+ * defeitos num campo so, nenhum com cara de erro: so o telefone errado na
+ * hora de ligar para o cliente.
+ *
+ * ─── Por que e seguro tirar ─────────────────────────────────────────
+ *
+ * Telefone brasileiro tem 10 digitos (fixo) ou 11 (celular); com o codigo do
+ * pais, 12 ou 13. So nesses dois tamanhos o 55 da frente e codigo de pais —
+ * porque **nao existe DDD 55 no Brasil**. Em qualquer outro tamanho o numero
+ * passa intacto: campo de cadastro que "corrige" o que nao entende perde
+ * dado, e telefone estranho gravado como esta ainda pode ser conferido por
+ * quem atende.
+ *
+ * A MESMA regra vive no backend em `core/telefone.ts`, que limpa a importacao
+ * de planilha — a porta por onde as 1.018 linhas entraram. Aqui ela conserta
+ * a LEITURA: as linhas que ja estao no banco voltam a discar sem esperar
+ * correcao de dado, porque toda tela mascara na abertura.
+ */
+function semCodigoDoPais(digitos) {
+  if (!digitos.startsWith('55')) return digitos
+  if (digitos.length !== 12 && digitos.length !== 13) return digitos
+  return digitos.slice(2)
+}
+
 export function formatPhone(val, maxDigits = 11) {
-  const digits = String(val || '').replace(/\D/g, '').slice(0, maxDigits)
+  // O 55 sai ANTES do `slice`: decidir depois de cortar e impossivel, porque
+  // o corte e justamente o que apaga o digito que faria a conta fechar —
+  // `5511991785801` cortado em 11 vira `55119917858`, que parece um celular
+  // valido com DDD 55. E com `maxDigits` 10 (telefone fixo) o corte derrubaria
+  // dois digitos do numero de verdade.
+  const digits = semCodigoDoPais(String(val || '').replace(/\D/g, '')).slice(0, maxDigits)
   if (digits.length <= 10) {
     return digits.replace(/(\d{2})(\d{4})(\d{0,4})/, (_, a, b, c) =>
       c ? `(${a}) ${b}-${c}` : b ? `(${a}) ${b}` : a ? `(${a}` : ''

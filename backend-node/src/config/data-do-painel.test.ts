@@ -254,3 +254,107 @@ describe('data do painel: coluna DATE nao pode aparecer um dia antes', () => {
     ).toEqual([])
   })
 })
+
+/**
+ * O AGENDAMENTO QUE ANDAVA TRES HORAS A CADA SALVAR.
+ *
+ * Relato de 08/10/2026, repetindo um de 07/10: "o agendamento fica trocando o
+ * horario". O campo e a **Proxima Acao do lead** — o unico
+ * `<input type="datetime-local">` do painel, e o que a vendedora chama de
+ * agendamento.
+ *
+ * `client_leads.proxima_acao` e `timestamp without time zone`, e o container
+ * da API roda em `TZ=America/Sao_Paulo` (os dois medidos em producao em
+ * 08/10). Digitar 14:30 gravava `17:30Z`, que e o instante CERTO. O defeito
+ * estava na LEITURA: a tela recortava o ISO em 16 caracteres e mostrava
+ * "17:30" — a hora de Greenwich. E salvar de novo lia esse 17:30 como hora
+ * local e gravava `20:30Z`: **+3h por Salvar, sem erro, sem log**.
+ *
+ * A ficha do lead exibia o valor certo ao lado (ela usa `dataDoInstanteBr`),
+ * entao duas telas do mesmo lead discordavam em tres horas — e um dado que
+ * muda sozinho a cada visita nao parece defeito de fuso, parece sistema
+ * corrompendo agendamento.
+ *
+ * Esta suite guarda as duas metades, como a de cima:
+ *   1. o COMPORTAMENTO de `paraCampoDeData` no tipo `datetime-local`;
+ *   2. a VARREDURA: ninguem pode voltar a recortar o ISO a mao e apagar o
+ *      fuso antes de a funcao poder olhar para ele.
+ */
+describe('agendamento do painel: instante nao pode aparecer em outra hora', () => {
+  /** 17:30 em UTC e 14:30 no Brasil — o deslocamento que o defeito mostrava. */
+  const INSTANTE = '2026-10-09T17:30:00.000Z'
+
+  it('devolve a hora do RELOGIO de quem le, e nao a de Greenwich', async () => {
+    const { paraCampoDeData } = await import('../../../frontend/src/utils/formatting.js')
+    const d = new Date(INSTANTE)
+    const dd = (n: number) => String(n).padStart(2, '0')
+    const esperado = `${d.getFullYear()}-${dd(d.getMonth() + 1)}-${dd(d.getDate())}T${dd(d.getHours())}:${dd(d.getMinutes())}`
+
+    // Escrito a partir do fuso de quem roda o teste, de proposito: no CI (UTC)
+    // os dois lados valem 17:30 e o caso nao prova nada — por isso ele vem
+    // acompanhado do caso de ida-e-volta abaixo, que reprova em QUALQUER fuso.
+    expect(paraCampoDeData(INSTANTE, 'datetime-local')).toBe(esperado)
+  })
+
+  it('ida e volta nao desloca: o que o campo mostra, relido, e o MESMO instante', async () => {
+    const { paraCampoDeData } = await import('../../../frontend/src/utils/formatting.js')
+
+    // O ciclo real: a API devolve o instante, o campo mostra hora de parede, a
+    // pessoa salva sem tocar em nada e o navegador converte de volta. Era aqui
+    // que os +3h entravam, e este caso reprova em qualquer fuso, inclusive UTC.
+    const noCampo = paraCampoDeData(INSTANTE, 'datetime-local')
+    expect(new Date(noCampo).toISOString()).toBe(INSTANTE)
+  })
+
+  it('o defeito original: recortar o ISO devolvia a hora errada', () => {
+    // O que a tela fazia. Em fuso negativo — todo o Brasil — nao bate com o
+    // relogio de quem le, e e exatamente o que a pessoa via.
+    const recortado = INSTANTE.slice(0, 16)
+    expect(recortado).toBe('2026-10-09T17:30')
+    if (new Date(INSTANTE).getTimezoneOffset() !== 0) {
+      expect(new Date(recortado).toISOString()).not.toBe(INSTANTE)
+    }
+  })
+
+  it('hora de parede sem fuso passa intacta, e nao ganha deslocamento', async () => {
+    const { paraCampoDeData } = await import('../../../frontend/src/utils/formatting.js')
+    // E o valor que o proprio formulario acabou de digitar: converter aqui
+    // seria inventar um deslocamento que ninguem pediu.
+    expect(paraCampoDeData('2026-10-09T14:30', 'datetime-local')).toBe('2026-10-09T14:30')
+  })
+
+  it('coluna de DIA CIVIL continua recortada do ISO em UTC', async () => {
+    const { paraCampoDeData } = await import('../../../frontend/src/utils/formatting.js')
+    // A excecao do `datetime-local` nao pode ter vazado para `date`/`month`:
+    // dia civil guarda meia-noite UTC, e converter jogaria o dia para tras.
+    expect(paraCampoDeData(MEIA_NOITE_UTC, 'date')).toBe('2026-09-03')
+    expect(paraCampoDeData(MEIA_NOITE_UTC, 'month')).toBe('2026-09')
+    expect(paraCampoDeData(SO_A_DATA, 'date')).toBe('2026-09-03')
+  })
+
+  /**
+   * A varredura. O defeito sobreviveu a `paraCampoDeData` existir porque a
+   * tela recortava ANTES de chamar a funcao: `String(lead.proxima_acao)
+   * .slice(0, 16)` apagava o `Z`, e sem o `Z` nem a funcao certa tem como
+   * saber que aquele valor e um instante.
+   */
+  it('nenhuma tela recorta instante a mao antes de passar pela funcao', () => {
+    const suspeitos: string[] = []
+    for (const caminho of arquivosDe(PAINEL, ['.js', '.jsx'])) {
+      const rel = relativo(caminho)
+      if (rel === 'frontend/src/utils/formatting.js') continue
+      const codigo = semComentarios(fs.readFileSync(caminho, 'utf8'))
+      // `.slice(0, 16)` so serve para cortar um ISO no minuto. Qualquer outro
+      // recorte (10, 7, 5) e dia civil e esta coberto pela suite de cima.
+      if (/\.slice\(\s*0\s*,\s*16\s*\)/.test(codigo)) suspeitos.push(rel)
+    }
+
+    expect(
+      suspeitos,
+      'Recorte de ISO em 16 caracteres fora de utils/formatting. Isso apaga o ' +
+      'fuso e faz o campo mostrar a hora de Greenwich: era o agendamento do ' +
+      'lead abrindo 3h adiante e andando mais 3h a cada Salvar. Use ' +
+      "paraCampoDeData(valor, 'datetime-local'). " + suspeitos.join(', ')
+    ).toEqual([])
+  })
+})

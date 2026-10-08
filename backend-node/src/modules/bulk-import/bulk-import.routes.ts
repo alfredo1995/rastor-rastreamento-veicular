@@ -10,6 +10,7 @@ import { ehViolacaoDeUnicidade } from '../../config/database.js'
 import { mensagemDeDuplicado } from '../../core/registro-duplicado.js'
 import { motivoDeDocumentoInvalido } from '../../core/documento.js'
 import { padronizarCaixa, caixaAlta } from '../../core/caixa-do-cadastro.js'
+import { telefoneDoCadastro } from '../../core/telefone.js'
 import { ESTAGIO, ORIGEM, CAIXA_DO_LEAD } from '../leads/leads.routes.js'
 
 /**
@@ -560,7 +561,10 @@ async function identidadesDeLead(tenantId: bigint): Promise<IdentidadesDeLead> {
     const doc = soDigitos(l.cpf_cnpj ?? '')
     if (doc) ident.docs.add(doc)
     for (const f of [l.telefone, l.whatsapp]) {
-      const fone = soDigitos(f ?? '')
+      // Pela MESMA regra de `normalizarLead`: sem tirar o 55, o lead ja
+      // gravado como `5511991785801` nao casa com a linha nova
+      // `11991785801`, e a segunda subida da mesma planilha entra duplicada.
+      const fone = telefoneDoCadastro(f ?? '')
       if (fone) ident.fones.add(fone)
     }
     const email = (l.email ?? '').trim().toLowerCase()
@@ -626,8 +630,13 @@ function normalizarLead(row: Record<string, unknown>): Record<string, string> {
     CAIXA_DO_LEAD_IMPORTADO
   )
   if (data.cpf_cnpj) data.cpf_cnpj = soDigitos(data.cpf_cnpj)
-  if (data.telefone) data.telefone = soDigitos(data.telefone)
-  if (data.whatsapp) data.whatsapp = soDigitos(data.whatsapp)
+  // O 55 do pais sai AQUI, na porta por onde ele entra: planilha exportada de
+  // sistema antigo vem no formato internacional (`5511991785801`), e a tela
+  // mascara pela regra brasileira — o 55 ocupa o lugar do DDD e o numero fica
+  // impossivel de discar. Foram 1.018 leads de um cliente real assim, em
+  // 08/10/2026. Ver `core/telefone.ts`.
+  if (data.telefone) data.telefone = telefoneDoCadastro(data.telefone)
+  if (data.whatsapp) data.whatsapp = telefoneDoCadastro(data.whatsapp)
   // "2020/2021" na coluna de ano e o que vem de quase toda planilha; a coluna
   // tem quatro caracteres, e a convencao daqui ja e a de `importVehicles`.
   if (data.veiculo_ano) data.veiculo_ano = data.veiculo_ano.slice(0, 4)

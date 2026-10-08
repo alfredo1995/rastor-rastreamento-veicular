@@ -17,6 +17,7 @@ import { contem } from '../../core/busca.js'
 import { padronizarCaixa } from '../../core/caixa-do-cadastro.js'
 import { criarNaTransacao as criarClienteNaTransacao } from '../clients/clients.service.js'
 import { motivoDeDocumentoInvalido } from '../../core/documento.js'
+import { telefoneDoCadastro } from '../../core/telefone.js'
 import { exigirUsuarioDoTenant, exigirIndicadorParceiroDoTenant } from '../../core/vinculos.js'
 import { camposDaConversao } from './indicacao-do-lead.js'
 
@@ -167,6 +168,40 @@ export const CAIXA_DO_LEAD = {
   intocadas: ['estagio', 'origem', 'motivo_perda', 'proxima_acao'],
 } as const
 
+/**
+ * O TELEFONE DO LEAD, na forma em que o painel disca.
+ *
+ * ─── O prejuizo real, medido em 08/10/2026 ──────────────────────────
+ *
+ * Relato: "os leads, por exemplo o numero 11991785801, estao ficando salvos
+ * como (55) 119917858, ai nao ta dando pra discar". No banco de producao, no
+ * mesmo dia: **1.018 de 1.311 leads** de uma empresa com treze digitos no
+ * telefone, todos comecando em 55 — a carteira inteira, subida por planilha
+ * exportada de sistema que grava no formato internacional.
+ *
+ * A importacao ja limpa na porta dela (`bulk-import`), mas lead tambem entra
+ * por AQUI: formulario do site, bot de WhatsApp e aplicativo postam direto na
+ * rota. Sem esta transformacao, consertar so a planilha deixaria as outras
+ * tres portas abertas para o mesmo defeito.
+ *
+ * Guarda a regra de `core/telefone.ts`: so digitos, e o 55 fora da frente
+ * quando o que sobra tem o tamanho de um numero daqui. Duas consequencias
+ * deliberadas:
+ *
+ * - **A mascara sai.** O formulario manda "(11) 99178-5801" e o banco passa a
+ *   guardar `11991785801`, igual ao que a planilha grava. Era a divergencia
+ *   que fazia o mesmo cliente contar como dois contatos na checagem de
+ *   repetido do importador. Nenhuma tela perde nada: todas mascaram na
+ *   abertura (ver `formatPhone`).
+ * - **O que nao e numero passa intacto.** "nao tem" continua "nao tem": campo
+ *   de cadastro que recusa o que nao entende perde dado, e anotacao estranha
+ *   quem atende confere — telefone apagado, nao.
+ */
+const TELEFONE = z.string().max(20).optional().nullable().transform((v) => {
+  if (v === null || v === undefined) return v
+  return telefoneDoCadastro(v) || v
+})
+
 const baseSchema = z.object({
   nome: z.string().min(1).max(255),
   // Mesma conferencia do cadastro de cliente, e pelo mesmo motivo: a conversao
@@ -183,8 +218,8 @@ const baseSchema = z.object({
       const motivo = motivoDeDocumentoInvalido(v)
       if (motivo) ctx.addIssue({ code: z.ZodIssueCode.custom, message: motivo })
     }),
-  telefone: z.string().max(20).optional().nullable(),
-  whatsapp: z.string().max(20).optional().nullable(),
+  telefone: TELEFONE,
+  whatsapp: TELEFONE,
   email: z.string().max(255).optional().nullable(),
   email_secundario: z.string().max(255).optional().nullable(),
   endereco: z.string().max(255).optional().nullable(),
