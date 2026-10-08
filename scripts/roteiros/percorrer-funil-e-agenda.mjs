@@ -256,10 +256,13 @@ async function clicar(texto, dentroDe) {
  * O QUADRO ABERTO — e so ele.
  *
  * `clicar('Editar')` varre o documento inteiro e pega o PRIMEIRO botao com
- * esse texto. Na agenda, cada cartao do dia tem um "Editar", e todos eles vem
- * ANTES do modal no DOM: o roteiro abria a ficha certa, conferia que era a
- * certa, e em seguida clicava no Editar do primeiro cartao da tela — abrindo a
- * visita de outro cliente e remarcando a hora DELE. Duas rodadas escreveram
+ * esse texto. Na agenda, cada cartao do dia tinha um "Editar" (o botao saiu do
+ * cartao em 08/10/2026; editar hoje e so de dentro do quadro), e todos eles
+ * vinham ANTES do modal no DOM: o roteiro abria a ficha certa, conferia que
+ * era a certa, e em seguida clicava no Editar do primeiro cartao da tela —
+ * abrindo a visita de outro cliente e remarcando a hora DELE. A busca presa ao
+ * modal fica de pe de qualquer jeito: e o unico lugar onde o botao deve ser
+ * procurado. Duas rodadas escreveram
  * 16:00 na OS-000163 de ISABELA ESTEVES SANTANA antes de isto aparecer, e a
  * medicao final dizia "a hora nao mudou" porque media a ordem certa enquanto a
  * tela mexia na errada.

@@ -95,7 +95,7 @@ const ENCERRADAS = ['concluida', 'cancelada']
  * chips coloridos por tipo de informação (serviço, placa), ações no pé
  * centralizadas.
  */
-function OsCard({ os, onAction, onVer, onVerObs, onIniciar, onAbrirOs, ehTecnico, dataNoTopo, onIrParaODia }) {
+function OsCard({ os, onVer, onVerObs, onIniciar, onAbrirOs, ehTecnico, dataNoTopo, onIrParaODia }) {
   const encerrada = ENCERRADAS.includes(os.status)
   const temObs = !!String(os.observacoes ?? '').trim()
   const quantasMensagens = Number(os.mensagens ?? 0)
@@ -287,6 +287,15 @@ function OsCard({ os, onAction, onVer, onVerObs, onIniciar, onAbrirOs, ehTecnico
             fotos e materiais.
             Em ordem ja iniciada o botao some e fica o estado escrito: botao que
             repete o que ja aconteceu e clique sem resposta. */}
+        {/* O BOTAO "Editar" SAIU DO CARTAO (pedido do dono, 08/10/2026):
+            "no botao ver ja tem a opcao pra editar".
+
+            Eram duas portas para o MESMO quadro — 📅 Ver abria em leitura e
+            Editar abria com os campos abertos —, e o quadro ja traz "Editar"
+            no cabecalho, onde o verbo do momento troca para "Salvar". Um
+            botao a menos no pe do cartao e uma linha a menos de quebra: em
+            cartao estreito os quatro botoes ja disputavam a mesma fileira
+            (ver [[cartao-estreito-revela-texto-que-vazava]]). */}
         {encerrada ? (
           <span style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>
             {os.status === 'concluida' ? 'concluída' : 'cancelada'} — não se edita
@@ -302,12 +311,7 @@ function OsCard({ os, onAction, onVer, onVerObs, onIniciar, onAbrirOs, ehTecnico
               ▶ Iniciar
             </button>
           )
-        ) : (
-          <button className="ios-btn ios-btn-sm" onClick={() => onAction(os)}
-            style={{ background: 'var(--color-orange)', color: '#fff', border: 'none', fontWeight: 600 }}>
-            Editar
-          </button>
-        )}
+        ) : null}
       </div>
     </div>
   )
@@ -329,13 +333,12 @@ export default function Agenda() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  /* A visita aberta no quadro, e EM QUE MODO ela abriu. São dois estados e não
-     um booleano dentro do modal porque o cartão tem duas portas para o mesmo
-     quadro — 📅 Ver e Editar —, e "Cancelar" no meio da edição tem de voltar
-     para a leitura quando se entrou por Ver, e fechar quando se entrou por
-     Editar. Sem saber por onde entrou, uma das duas vira caminho sem volta. */
+  /* A visita aberta no quadro. Ela abre SEMPRE em leitura: desde 08/10/2026 o
+     cartão tem uma porta só — 📅 Ver —, e quem quer mexer clica em "Editar"
+     dentro do quadro. Enquanto havia duas portas era preciso guardar por onde
+     se entrou, porque "Cancelar" no meio da edição tinha de voltar para a
+     leitura num caso e fechar no outro. */
   const [visita, setVisita] = useState(null)
-  const [modoDaVisita, setModoDaVisita] = useState('ver')
   const [toast, setToast] = useState('')
   /** A ordem cuja observação está sendo lida (quadro só de leitura). */
   const [vendoObs, setVendoObs] = useState(null)
@@ -489,7 +492,7 @@ export default function Agenda() {
     } finally { setBusy(false) }
   }
 
-  /** Abrir o quadro da visita: 📅 Ver entra em leitura, Editar entra escrevendo.
+  /** Abrir o quadro da visita, sempre em LEITURA — editar e um botao de dentro.
    *  O formulario e a regra de "manda so o que mudou" moram em `ModalDaVisita`
    *  — aqui fica so quem salva, porque e esta tela que sabe recarregar o dia. */
   /**
@@ -518,20 +521,19 @@ export default function Agenda() {
   /** Leva para a tela de Ordens JA ABERTA na ordem deste cartao. */
   function abrirOrdem(os) { navegar(`/service-orders?abrir=${os.id}`) }
 
-  function openVer(os) { setVisita(os); setModoDaVisita('ver') }
-  function openEdit(os) { setVisita(os); setModoDaVisita('editar') }
+  function openVer(os) { setVisita(os) }
 
   /**
    * Salvar. O corpo ja vem com SO o campo que a pessoa mexeu (ver
    * `corpoDaEdicao` em `ModalDaVisita`, que carrega as tres recusas reais que
-   * isso conserta). `aposSalvar` devolve o quadro para a leitura quando se
-   * entrou por 📅 Ver: fechar tudo depois de gravar faz perder o lugar na
-   * agenda, e quem acabou de mudar a hora costuma querer conferir como ficou.
+   * isso conserta). `aposSalvar` devolve o quadro para a leitura: fechar tudo
+   * depois de gravar faz perder o lugar na agenda, e quem acabou de mudar a
+   * hora costuma querer conferir como ficou.
    */
   async function salvarVisita(corpo, aposSalvar) {
     if (!visita) return
     if (!Object.keys(corpo).length) {
-      if (modoDaVisita === 'ver') aposSalvar?.(); else setVisita(null)
+      aposSalvar?.()
       flash('Nada mudou')
       return
     }
@@ -542,7 +544,7 @@ export default function Agenda() {
       const lista = await loadDay()
       /* ─── O QUADRO TEM DE RECEBER A ORDEM NOVA ────────────────────────
        *
-       * Entrando por 📅 Ver, salvar devolve o quadro para a LEITURA — e a
+       * Salvar devolve o quadro para a LEITURA — e a
        * leitura desenha a `ordem` que o quadro recebeu ao abrir. Sem esta
        * linha a agenda atrás recarregava e o quadro na frente continuava
        * anunciando a hora ANTIGA: remarcar 14:30 para 16:00 gravava 16:00 no
@@ -562,7 +564,7 @@ export default function Agenda() {
       const fresca = Array.isArray(lista)
         ? lista.find((o) => String(o.id) === String(visita.id))
         : null
-      if (modoDaVisita === 'ver' && fresca) {
+      if (fresca) {
         setVisita(fresca)
         aposSalvar?.()
       } else {
@@ -658,7 +660,6 @@ export default function Agenda() {
           digitado={busca.trim()}
           ehTecnico={ehTecnico}
           onVer={openVer}
-          onEditar={openEdit}
           onIniciar={iniciarVisita}
           onAbrirOs={abrirOrdem}
           onVerObs={setVendoObs}
@@ -713,7 +714,6 @@ export default function Agenda() {
                     <OsCard
                       key={os.id}
                       os={os}
-                      onAction={openEdit}
                       onVer={openVer}
                       onIniciar={iniciarVisita}
                       onAbrirOs={abrirOrdem}
@@ -744,7 +744,7 @@ export default function Agenda() {
           * comportamento antigo e pior que nenhum: ensina a esperar o errado. */}
         <strong style={{ color: 'var(--color-text)' }}>Otimização de Rota:</strong> coloca as ordens do dia em ordem de endereço e troca entre elas os horários que já estavam marcados — os horários combinados com os clientes continuam os mesmos, muda só quem é atendido em cada um. Ordem sem horário recebe o próximo horário livre. É uma ordenação por nome de rua, não por distância real — então confira o roteiro antes de mandar o técnico, principalmente quando o dia tem bairros distantes.
         <br /><br />
-        <strong style={{ color: 'var(--color-text)' }}>📅 Ver e Editar:</strong> os dois abrem o mesmo quadro da visita — <strong>Ver</strong> mostra os dados sem risco de mexer em nada, e dá para passar a editar lá dentro; <strong>Editar</strong> já abre com os campos abertos. É em <strong>Editar</strong> que se marca data, hora e técnico de uma ordem.
+        <strong style={{ color: 'var(--color-text)' }}>📅 Ver:</strong> abre o quadro da visita em leitura — os dados sem risco de mexer em nada. Para marcar data, hora ou técnico, use o <strong>Editar</strong> no alto desse mesmo quadro: ele abre os campos e o botão passa a ser <strong>Salvar</strong>.
         <br /><br />
         <strong style={{ color: 'var(--color-text)' }}>Confirmação D-1:</strong> pega as ordens agendadas para o dia seguinte e prepara, para cada cliente, uma mensagem de WhatsApp com a hora, o técnico e o endereço. As mensagens ficam numa fila de saída e são enviadas em seguida — <strong>se o WhatsApp da sua empresa estiver conectado</strong> em Comunicação → WhatsApp. Sem essa conexão, elas ficam esperando e ninguém é avisado.
       </div>
@@ -764,17 +764,15 @@ export default function Agenda() {
           vai pedir. */}
       {visita && (
         <ModalDaVisita
-          /* A chave carrega a ordem E o modo: o formulario nasce do que a ordem
-             tem, sem efeito que o ressincronize depois. Trocar de visita (ou
-             reabrir noutro modo) monta o quadro do zero, que e o que impede o
-             Salvar de gravar na ordem anterior. */
-          key={`${visita.id}:${modoDaVisita}`}
+          /* A chave e a ordem: o formulario nasce do que ela tem, sem efeito
+             que o ressincronize depois. Trocar de visita monta o quadro do
+             zero, que e o que impede o Salvar de gravar na ordem anterior. */
+          key={visita.id}
           ordem={visita}
           ehTecnico={ehTecnico}
           instaladores={installers}
           dataPadrao={date}
           salvando={busy}
-          modoInicial={modoDaVisita}
           onSalvar={salvarVisita}
           onFechar={() => setVisita(null)}
           /* Abrir a conversa FECHA a visita: dois modais empilhados escondem
@@ -927,7 +925,7 @@ function WeekView({ data, onSelectDate }) {
  */
 function ResultadoDaBusca({
   dados, buscando, termo, digitado, ehTecnico,
-  onVer, onEditar, onIniciar, onAbrirOs, onVerObs, onIrParaODia, onAbrirLead,
+  onVer, onIniciar, onAbrirOs, onVerObs, onIrParaODia, onAbrirLead,
 }) {
   // Enquanto a primeira resposta nao chega. Nas seguintes a lista ANTIGA fica
   // na tela com o aviso de "procurando" em cima: trocar tudo por um spinner a
@@ -1012,7 +1010,6 @@ function ResultadoDaBusca({
                 os={os}
                 dataNoTopo
                 onIrParaODia={onIrParaODia}
-                onAction={onEditar}
                 onVer={onVer}
                 onIniciar={onIniciar}
                 onAbrirOs={onAbrirOs}
