@@ -1091,7 +1091,7 @@
         "base": [
           "/api/agenda"
         ],
-        "endpoints": 8,
+        "endpoints": 9,
         "rotas": [
           {
             "metodo": "GET",
@@ -1111,6 +1111,11 @@
           {
             "metodo": "GET",
             "caminho": "/api/agenda",
+            "acesso": "profiles:[admin,supervisor,instalador]"
+          },
+          {
+            "metodo": "GET",
+            "caminho": "/api/agenda/busca",
             "acesso": "profiles:[admin,supervisor,instalador]"
           },
           {

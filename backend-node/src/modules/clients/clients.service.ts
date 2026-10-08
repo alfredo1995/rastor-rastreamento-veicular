@@ -13,6 +13,7 @@ import {
 import { contem, igual } from '../../core/busca.js'
 import { padronizarCaixa } from '../../core/caixa-do-cadastro.js'
 import { documentoJaUsado } from '../sync/conflito-de-identidade.js'
+import { criarVeiculoDoCadastro } from './veiculo-do-cadastro.js'
 
 const FILLABLE_FIELDS = [
   'nome', 'nome_fantasia', 'cpf_cnpj', 'telefone', 'whatsapp', 'telefone_fixo',
@@ -344,6 +345,19 @@ export async function criarNaTransacao(
     })
 
     await registrarVenda(tx, tenantId, client.id, data)
+
+    // A PLACA NASCE COM O CLIENTE, quando o pedido ja a trouxe.
+    //
+    // `input.veiculo` e o unico campo do corpo que NAO passa por
+    // `pickFields`: ele nao e coluna de `clients`. Deixa-lo entrar em `data`
+    // faria o Prisma recusar a gravacao inteira — a mesma separacao que
+    // `vehicles/plano-da-placa.ts` faz com `plan_id`.
+    //
+    // Depois do cliente porque o veiculo precisa do `client_id`; dentro da
+    // MESMA transacao porque placa sem cliente, ou cliente sem a placa que o
+    // operador digitou, sao dois cadastros errados que ninguem veria. Ver
+    // `veiculo-do-cadastro.ts`.
+    await criarVeiculoDoCadastro(tx, input.veiculo, tenantId, client.id)
 
     return client
   }

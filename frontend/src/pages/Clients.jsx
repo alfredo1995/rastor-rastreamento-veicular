@@ -14,11 +14,15 @@ import {
   formatPhone,
   motivoDeTelefoneInvalido,
   copyToClipboard,
+  removeAccents,
   MOTIVO_OPTIONS,
 } from '../utils/formatting'
 import { getStatusBadge, Toast } from '../utils/ui'
 import { buscarEnderecoPorCep, digitosDoCep, mascaraDeCep } from '../utils/cep'
 import IconeDoVeiculo from '../components/IconeDoVeiculo'
+import { TIPOS_CONHECIDOS, ROTULO_DO_TIPO, tipoDaConsultaDePlaca } from '../utils/tipoDoVeiculo'
+import { MARCAS_DE_VEICULO } from '../utils/marcasDeVeiculo'
+import { CORES_CONHECIDAS, corDoVeiculo, nomeDaCorConhecida } from '../utils/corDoVeiculo'
 import IconeDoCliente from '../components/IconeDoCliente'
 
 /** Altura unica do cartao de cliente, em px.
@@ -29,6 +33,32 @@ import IconeDoCliente from '../components/IconeDoCliente'
 const ALTURA_DO_CARTAO = 226
 
 const DRAFT_KEY = 'rastor_client_draft'
+
+/** Placa brasileira, antiga ou Mercosul: sempre sete caracteres. */
+const TAMANHO_DA_PLACA = 7
+
+/**
+ * Compara texto de cadastro ignorando acento, caixa e espaco repetido.
+ *
+ * A MESMA funcao do funil, e pelo mesmo motivo: a frota tem a mesma coisa
+ * escrita de varios jeitos ("Mercedes-Benz"/"MERCEDES BENZ"), e casar pelo
+ * texto cru deixaria o campo sem sugestao justamente onde ela ja existe.
+ */
+const chaveComparavel = (texto) => removeAccents(String(texto || '')).toUpperCase().replace(/\s+/g, ' ').trim()
+
+/** A placa como a API quer, e como ela e comparada: so letra e numero, maiuscula. */
+const placaLimpa = (v) => String(v || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase()
+
+/**
+ * O que "Consultar placa" sabe preencher — os campos que a wdapi2 devolve E
+ * que `POST /clients` aceita dentro de `veiculo`. A mesma lista da tela de
+ * Veiculos; o resto do retorno (especie, cilindradas, situacao) nao tem onde
+ * ser gravado.
+ */
+const CAMPOS_DA_CONSULTA_DE_PLACA = [
+  'marca', 'modelo', 'ano_fabricacao', 'ano_modelo', 'cor',
+  'tipo_veiculo', 'combustivel', 'chassi', 'municipio', 'uf',
+]
 
 /** Como cada valor gravado se le na tela. */
 const ROTULO_FORMA = {
@@ -106,6 +136,7 @@ function iconeDeSecao(titulo, tamanho = 16) {
   if (c.includes('endere')) return svg(<><path d="M21 10c0 6-9 12-9 12s-9-6-9-12a9 9 0 0 1 18 0z" /><circle cx="12" cy="10" r="3" /></>)
   if (c.includes('financ') || c.includes('cobran')) return svg(<><rect x="2" y="5" width="20" height="14" rx="2" /><line x1="2" y1="10" x2="22" y2="10" /></>)
   if (c.includes('plataforma')) return svg(<><path d="M5 12.55a11 11 0 0 1 14 0" /><path d="M8.5 16.03a6 6 0 0 1 7 0" /><line x1="12" y1="20" x2="12.01" y2="20" /></>)
+  if (c.includes('veícul') || c.includes('veicul')) return svg(<><path d="M5 17h14M3 13l2-5a2 2 0 0 1 1.9-1.3h10.2A2 2 0 0 1 19 8l2 5v4a1 1 0 0 1-1 1h-1a1 1 0 0 1-1-1v-1H6v1a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z" /><circle cx="7.5" cy="13.5" r="1" /><circle cx="16.5" cy="13.5" r="1" /></>)
   if (c.includes('status')) return svg(<><circle cx="12" cy="12" r="9" /><path d="M9 12l2 2 4-4" /></>)
   return svg(<circle cx="12" cy="12" r="9" />)
 }
@@ -175,6 +206,37 @@ export default function Clients() {
   const [fieldErrors, setFieldErrors] = useState({})
   const [loadingCnpj, setLoadingCnpj] = useState(false)
   const [loadingCep, setLoadingCep] = useState(false)
+
+  /*
+   * O VEICULO QUE NASCE COM O CLIENTE.
+   *
+   * Ate 08/10/2026 cadastrar o cliente e cadastrar a placa dele eram duas
+   * telas: salvar aqui, ir a Veiculos, abrir outro formulario e achar o
+   * cliente na lista. E a placa e a unidade que vira dinheiro — e nela que o
+   * rastreador e montado e por ela que a mensalidade e cobrada —, entao
+   * cliente sem placa e cadastro que nao gera nada.
+   *
+   * Agora a secao Veiculo viaja no MESMO corpo de `POST /clients`, em
+   * `veiculo`, e o servidor cria os dois no mesmo commit (ver
+   * `backend-node/src/modules/clients/veiculo-do-cadastro.ts`). So no
+   * CADASTRO: para quem ja existe, o lugar de acrescentar placa e a tela de
+   * Veiculos, que trata tambem plano, status e montagem.
+   */
+  const [consultandoPlaca, setConsultandoPlaca] = useState(false)
+  /** O VEREDITO da consulta, com texto: `{ ok, texto }`. Ver `consultarPlaca`. */
+  const [consultaDaPlaca, setConsultaDaPlaca] = useState(null)
+  const [veiculosConhecidos, setVeiculosConhecidos] = useState({ marcas: [], modelos: [] })
+  const placaDigitada = placaLimpa(formData.veiculo?.placa)
+  /*
+   * O CORPO DO MODAL, para a recusa nao ficar fora do campo de visao.
+   *
+   * Medido em 08/10/2026, ensaiando a placa repetida: a faixa vermelha e
+   * desenhada no TOPO do modal, e quem clica em Salvar esta la embaixo, na
+   * secao Veiculo — o modal nao fecha, nada aparece, e a leitura e que o botao
+   * nao funcionou. Clicar de novo repete a recusa, e a pessoa conclui que o
+   * sistema travou. Mesmo defeito ja registrado noutra tela.
+   */
+  const corpoDoModal = useRef(null)
   const searchTimer = useRef(null)
   const emailTimer = useRef(null)
   const [toastMsg, setToastMsg] = useState('')
@@ -275,6 +337,46 @@ export default function Clients() {
     crud.setFilters(next)
   }
 
+  /*
+   * AS SUGESTOES DE MARCA E MODELO, do que a empresa JA cadastrou.
+   *
+   * A mesma rota que o funil usa, e nao `/vehicles`: ela e de admin e
+   * supervisor, e o VENDEDOR tambem cadastra cliente — levaria 403 e os campos
+   * ficariam sem sugestao. `financeiro` nao alcanca `/leads` e cai no catalogo
+   * base (`MARCAS_DE_VEICULO`), que e degradacao aceitavel: quem cadastra
+   * veiculo e venda e operacao, nao cobranca.
+   *
+   * Sem isto a mesma picape entra como "VW", "VOLKSWAGEN" e "VOLKS", e o icone
+   * do veiculo e a busca por modelo passam a depender de quem digitou melhor.
+   */
+  useEffect(() => {
+    api.get('/leads/veiculos-conhecidos')
+      .then((r) => setVeiculosConhecidos(r.data?.data || { marcas: [], modelos: [] }))
+      .catch(() => {})
+  }, [])
+
+  // As da empresa na frente, por uso; o catalogo base embaixo, sem repetir — a
+  // lista nativa mostra a ordem que receber, e a grafia que esta empresa adotou
+  // tem de ganhar da generica.
+  const marcasDaEmpresa = veiculosConhecidos.marcas || []
+  const marcasJaConhecidas = new Set(marcasDaEmpresa.map(chaveComparavel))
+  const marcasSugeridas = [
+    ...marcasDaEmpresa,
+    ...MARCAS_DE_VEICULO.filter((m) => !marcasJaConhecidas.has(chaveComparavel(m))),
+  ]
+
+  // Os modelos filtrados pela marca digitada: sem o filtro, o campo ofereceria
+  // os 253 modelos da empresa inteira (medido na APOLLOSAT em 08/10/2026) para
+  // quem acabou de escrever "HONDA".
+  const marcaNoForm = chaveComparavel(formData.veiculo?.marca)
+  const modelosDaMarca = marcaNoForm
+    ? (veiculosConhecidos.modelos || []).filter((m) => chaveComparavel(m.marca) === marcaNoForm)
+    : []
+  const modelosSugeridos = [
+    ...new Set((modelosDaMarca.length ? modelosDaMarca : (veiculosConhecidos.modelos || []))
+      .map((m) => m.modelo)),
+  ]
+
   // Vehicles modal
   const [showVehiclesModal, setShowVehiclesModal] = useState(false)
   const [vehiclesData, setVehiclesData] = useState([])
@@ -325,6 +427,157 @@ export default function Clients() {
     }
     setFormData(prev => ({ ...prev, [key]: val }))
     setFieldErrors(prev => ({ ...prev, [key]: null }))
+  }
+
+  /**
+   * Os campos do veiculo moram num objeto proprio dentro de `formData`.
+   *
+   * Nao sao colunas de `clients`: achatados junto com nome e telefone, o
+   * `cleanPayload` os mandaria soltos no corpo e o zod do servidor os
+   * DESCARTARIA em silencio — 200, "salvo", e nenhuma placa cadastrada. E o
+   * mesmo desfecho que `hora_agendada` teve por meses na Agenda.
+   *
+   * Em maiusculas sem acento como no funil e na tela de Veiculos: placa,
+   * marca, modelo e cor sao comparados e procurados, e duas grafias da mesma
+   * coisa nao se encontram.
+   */
+  function handleVeiculo(key, value) {
+    const val = typeof value === 'string' ? caixaDoPainel(value) : value
+    setFormData(prev => ({ ...prev, veiculo: { ...(prev.veiculo || {}), [key]: val } }))
+    setFieldErrors(prev => ({ ...prev, veiculo_placa: null }))
+  }
+
+  /**
+   * A PLACA, como ela e gravada: so letra e numero, em maiusculas.
+   *
+   * `vehicles.placa` e sempre limpa, e e por ela que a montagem, a consulta de
+   * Detran e o cruzamento com o funil encontram o veiculo. Gravar "ABC-1D23"
+   * aqui criaria uma placa que nenhum desses caminhos acha.
+   */
+  function mudarPlaca(valor) {
+    const limpa = placaLimpa(valor).slice(0, TAMANHO_DA_PLACA)
+    setFormData(prev => ({ ...prev, veiculo: { ...(prev.veiculo || {}), placa: limpa } }))
+    setFieldErrors(prev => ({ ...prev, veiculo_placa: null }))
+    // Resultado de OUTRA placa nao pode ficar na tela: o verde anterior
+    // passaria a falar de uma placa que ja nao esta no campo.
+    setConsultaDaPlaca(null)
+  }
+
+  /**
+   * Escrever o MODELO pode preencher a marca sozinho — igual ao funil.
+   *
+   * So quando o modelo pertence a UMA marca no cadastro desta empresa:
+   * "RANGER" de duas marcas diferentes viraria palpite, e palpite em campo de
+   * cadastro e pior do que campo vazio.
+   */
+  function mudarModelo(valor) {
+    const chave = chaveComparavel(valor)
+    const marcas = [...new Set((veiculosConhecidos.modelos || [])
+      .filter((m) => chaveComparavel(m.modelo) === chave)
+      .map((m) => m.marca))]
+    setFormData(prev => {
+      const v = { ...(prev.veiculo || {}) }
+      v.modelo = caixaDoPainel(valor)
+      if (!v.marca && marcas.length === 1) v.marca = marcas[0]
+      return { ...prev, veiculo: v }
+    })
+  }
+
+  /**
+   * CONSULTAR A PLACA e preencher o veiculo do cliente.
+   *
+   * Copia deliberada do que a tela de Leads faz desde 08/10/2026, e nao uma
+   * segunda versao mais simples — tres armadilhas custaram caro la e todas
+   * valem aqui:
+   *
+   *  - a consulta e PAGA (franquia mensal por empresa): so no clique, nenhum
+   *    `onBlur` e nenhum automatico ao digitar a setima letra, senao corrigir
+   *    um digito gastaria uma consulta por tentativa;
+   *  - TIPO e COR passam por tradutor. O documento diz "AUTOMOVEL" e "Branca",
+   *    e nenhum dos dois existe nas listas do seletor: gravado cru, o campo
+   *    parece preenchido e some ao reabrir a ficha;
+   *  - "nada veio" NAO pode parecer sucesso. A consulta responde 200 com os
+   *    campos em branco quando o fornecedor so tem a placa, e um visto verde
+   *    ali mandaria salvar um veiculo vazio achando que preencheu.
+   */
+  async function consultarPlaca() {
+    const placa = placaDigitada
+    if (placa.length !== TAMANHO_DA_PLACA) {
+      setConsultaDaPlaca({ ok: false, texto: `Digite a placa completa (${TAMANHO_DA_PLACA} caracteres).` })
+      return
+    }
+    setConsultandoPlaca(true)
+    setConsultaDaPlaca(null)
+    try {
+      const { data } = await api.get('/plates/lookup', { params: { placa } })
+      const campos = data.data?.fields || {}
+
+      /*
+       * O QUE FOI PREENCHIDO E DECIDIDO AQUI FORA, e nao dentro do
+       * `setFormData(prev => ...)`.
+       *
+       * O updater do `useState` nao roda necessariamente na hora: o React pode
+       * adia-lo ate o proximo render. Contar `preenchidos` la dentro e ler o
+       * contador logo abaixo e uma corrida — e o lado que perde responde "nao
+       * trouxe nada novo" para uma consulta que preencheu tudo. Como a
+       * consulta foi disparada por um clique, o `formData` desta closure e o
+       * que estava na tela quando ela comecou; e esse estado que decide o que
+       * ja estava preenchido.
+       */
+      const atual = formData.veiculo || {}
+      const novos = {}
+      const preenchidos = []
+      // COMPLETA, nunca sobrescreve: o que alguem digitou olhando o documento
+      // vale mais que o retorno da consulta, que atrasa.
+      const por = (chave, valor, rotulo) => {
+        const texto = String(valor ?? '').trim()
+        if (!texto || atual[chave]) return
+        novos[chave] = caixaDoPainel(texto)
+        preenchidos.push(rotulo)
+      }
+      por('marca', campos.marca, 'marca')
+      por('modelo', campos.modelo, 'modelo')
+      por('ano_fabricacao', String(campos.ano_fabricacao || campos.ano || '').slice(0, 4), 'ano fab.')
+      por('ano_modelo', String(campos.ano_modelo || '').slice(0, 4), 'ano modelo')
+      por('chassi', campos.chassi, 'chassi')
+      // Tipo e cor passam por TRADUTOR. O documento diz "AUTOMOVEL" e
+      // "Branca", e nenhum dos dois existe nas listas do seletor: gravado cru,
+      // o campo parece preenchido e some ao reabrir a ficha.
+      const tipo = tipoDaConsultaDePlaca(campos.tipo_veiculo)
+      const cor = nomeDaCorConhecida(campos.cor)
+      if (tipo && !atual.tipo_veiculo) { novos.tipo_veiculo = tipo; preenchidos.push('tipo') }
+      if (cor && !atual.cor) { novos.cor = cor; preenchidos.push('cor') }
+      // O municipio e a UF do documento viajam com o VEICULO, nao com o
+      // cliente: e onde a placa esta emplacada, que nem sempre e onde a pessoa
+      // mora. O endereco do cliente continua vindo do CEP.
+      por('municipio', campos.municipio, 'municipio')
+      por('uf', String(campos.uf || '').toUpperCase().slice(0, 2), 'UF')
+
+      setFormData(prev => ({ ...prev, veiculo: { ...(prev.veiculo || {}), placa, ...novos } }))
+
+      // "Nada veio" NAO pode parecer sucesso: a consulta responde 200 com os
+      // campos em branco quando o fornecedor so tem a placa, e um visto verde
+      // ali mandaria salvar um veiculo vazio achando que preencheu.
+      if (!preenchidos.length) {
+        setConsultaDaPlaca({
+          ok: false,
+          texto: 'A consulta respondeu, mas não trouxe nada novo. Preencha à mão.',
+        })
+      } else {
+        const custo = data.data?.source === 'cache' ? ' (já consultada antes, sem custo)' : ''
+        setConsultaDaPlaca({ ok: true, texto: `Preenchido pela consulta: ${preenchidos.join(', ')}${custo}.` })
+      }
+    } catch (err) {
+      const codigo = err.response?.status
+      // Os tres motivos que a pessoa precisa distinguir para saber o que
+      // fazer: tentar de novo, conferir a placa, ou falar com o administrador.
+      let texto = err.response?.data?.message || 'Não foi possível consultar a placa.'
+      if (codigo === 429) texto = 'Limite de consultas do fornecedor atingido. Tente mais tarde.'
+      if (codigo === 403) texto = 'Seu perfil não pode consultar placa. Peça ao administrador.'
+      setConsultaDaPlaca({ ok: false, texto })
+    } finally {
+      setConsultandoPlaca(false)
+    }
   }
 
   function clearFormData() {
@@ -595,6 +848,19 @@ export default function Clients() {
       if (motivo) errors[campo] = motivo
     }
 
+    /*
+     * PLACA PELA METADE E O UNICO JEITO DE A SECAO DO VEICULO RECUSAR.
+     *
+     * O campo e opcional de proposito — cliente sem veiculo e cadastro
+     * legitimo. Mas "ABC1" gravado viraria uma linha em `vehicles` que nenhuma
+     * consulta de placa, montagem ou fatura consegue usar, e que ninguem
+     * procuraria, porque o cadastro disse sucesso. A regra e a do servidor
+     * (`clients/veiculo-do-cadastro.ts`); aqui ela so chega antes do Salvar.
+     */
+    if (placaDigitada && placaDigitada.length !== TAMANHO_DA_PLACA) {
+      errors.veiculo_placa = `A placa tem ${TAMANHO_DA_PLACA} caracteres. Deixe vazio se ainda nao souber qual e.`
+    }
+
     setFieldErrors(errors)
     return Object.keys(errors).length === 0
   }
@@ -612,12 +878,27 @@ export default function Clients() {
   ]
 
   // Remove campos vazios e filtra so os aceitos pelo backend
-  function cleanPayload(data) {
+  //
+  // `comVeiculo` so na CRIACAO: `PUT /clients/:id` nao conhece `veiculo` e o
+  // zod descartaria a chave em silencio — a tela diria "salvo" e nenhuma placa
+  // nasceria. Para quem ja existe, a placa se cadastra pela tela de Veiculos.
+  function cleanPayload(data, { comVeiculo = false } = {}) {
     const clean = {}
     for (const [k, v] of Object.entries(data)) {
       if (v !== '' && v !== undefined && v !== null && API_FIELDS.includes(k)) {
         clean[k] = v
       }
+    }
+
+    const placa = placaLimpa(data.veiculo?.placa)
+    if (comVeiculo && placa) {
+      // Campo vazio fora: `uf: ''` passaria pelo `.max(2)` e gravaria vazio
+      // por cima do que a consulta de placa traria depois.
+      const veiculo = { placa }
+      for (const [k, v] of Object.entries(data.veiculo || {})) {
+        if (k !== 'placa' && v !== '' && v !== undefined && v !== null) veiculo[k] = v
+      }
+      clean.veiculo = veiculo
     }
     return clean
   }
@@ -634,6 +915,12 @@ export default function Clients() {
       if (details) msg += ': ' + details
     }
     return msg
+  }
+
+  /** Mostra a recusa e ROLA ate ela: faixa fora da vista e faixa que ninguem le. */
+  function recusar(msg) {
+    setFormError(msg)
+    corpoDoModal.current?.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
   async function handleSave(e) {
@@ -654,10 +941,10 @@ export default function Clients() {
           // Muda para filtro Ficticios para mostrar o registro criado
           applyFilter('ficticios')
         } else {
-          setFormError(result.message || 'Erro ao salvar')
+          recusar(result.message || 'Erro ao salvar')
         }
       } catch (err) {
-        setFormError(parseApiError(err))
+        recusar(parseApiError(err))
       } finally {
         setSaving(false)
       }
@@ -668,18 +955,22 @@ export default function Clients() {
     setSaving(true)
     setFormError('')
     try {
-      const payload = cleanPayload(formData)
+      const payload = cleanPayload(formData, { comVeiculo: !editing })
       const result = editing
         ? await crud.update(editing.id, payload)
         : await crud.create(payload)
       if (result.success) {
         if (modalMode === 'create') clearDraft()
         setShowModal(false)
+        // O modal fecha e a lista de CLIENTES volta — nada ali mostraria que a
+        // placa tambem foi cadastrada. Sem este aviso, quem informou o veiculo
+        // teria de abrir a tela de Veiculos para saber se deu certo.
+        if (payload.veiculo) setToastMsg(`Cliente criado e veículo ${payload.veiculo.placa} vinculado a ele.`)
       } else {
-        setFormError(result.message || 'Erro ao salvar')
+        recusar(result.message || 'Erro ao salvar')
       }
     } catch (err) {
-      setFormError(parseApiError(err))
+      recusar(parseApiError(err))
     } finally {
       setSaving(false)
     }
@@ -829,12 +1120,16 @@ export default function Clients() {
     )
   }
 
-  function renderSectionTitle(title) {
+  // `icone` existe para a secao do Veiculo desenhar o que esta SELECIONADO
+  // (tipo e cor): trocar o tipo la embaixo muda o desenho aqui em cima, e e
+  // assim que se ve que o cadastro ficou certo sem sair da tela. Mesmo
+  // tratamento da secao "Veiculo e plano" do funil.
+  function renderSectionTitle(title, icone) {
     // Cabeçalho da seção ACIMA do contêiner (como no perfil Visualizar), para a
     // delimitação de seção ficar visível e os boxes não colarem um no outro.
     return (
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6, padding: '0 2px' }}>
-        <span style={{ color: 'var(--color-blue)', display: 'flex' }}>{iconeDeSecao(title, 15)}</span>
+        <span style={{ color: 'var(--color-blue)', display: 'flex' }}>{icone || iconeDeSecao(title, 15)}</span>
         <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: 0.4, textTransform: 'uppercase', color: 'var(--color-text-secondary)' }}>{title}</span>
       </div>
     )
@@ -1091,7 +1386,7 @@ export default function Clients() {
                 </div>
               )}
             </div>
-            <div className="ios-modal-body">
+            <div className="ios-modal-body" ref={corpoDoModal}>
               {formError && (
                 <div style={{ padding: '10px 14px', marginBottom: 16, background: 'rgba(255,59,48,0.08)', borderRadius: 8, fontSize: 14, color: 'var(--color-red)' }}>
                   {formError}
@@ -1337,6 +1632,160 @@ export default function Clients() {
                       </>
                     )}
                   </div>
+
+                  {/* ── VEICULO: contato primeiro, veiculo depois ──
+                      A ordem e a mesma do Novo Lead, e nao e estetica: quem
+                      atende anota os dados da pessoa enquanto fala e pergunta
+                      o carro no fim. Mesmos campos e mesma consulta de placa,
+                      de proposito — quem ja preencheu um lead reconhece.
+
+                      So no CADASTRO: cliente que ja existe acrescenta placa
+                      pela tela de Veiculos, que trata tambem plano, status e
+                      montagem. Repetir isso aqui criaria um segundo lugar de
+                      cadastrar a mesma coisa, e dois lugares divergem sempre. */}
+                  {modalMode === 'create' && (
+                    <>
+                      {renderSectionTitle('Veículo', <IconeDoVeiculo veiculo={formData.veiculo} tamanho={15} />)}
+                      <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', margin: '-2px 2px 8px', lineHeight: 1.45 }}>
+                        Opcional. Informando a placa, o veículo já nasce cadastrado e vinculado
+                        a este cliente — sem passar pela tela de Veículos.
+                      </div>
+                      <div className="ios-list" style={{ background: 'var(--color-surface-secondary)', marginBottom: 18 }}>
+                        {/* PLACA + CONSULTAR no TOPO da secao, e nao no fim: e o
+                            primeiro dado que se tem do veiculo, e o botao
+                            preenche tudo o que vem abaixo dele. */}
+                        <div className="ios-form-row">
+                          <label>Placa</label>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 }}>
+                            <input
+                              type="text"
+                              placeholder="ABC1D23"
+                              value={formData.veiculo?.placa || ''}
+                              onChange={e => mudarPlaca(e.target.value)}
+                              maxLength={TAMANHO_DA_PLACA}
+                              style={{ flex: 1, minWidth: 0, textTransform: 'uppercase', fontWeight: 600 }}
+                            />
+                            <button
+                              type="button"
+                              className="ios-btn ios-btn-primary ios-btn-sm"
+                              onClick={consultarPlaca}
+                              disabled={consultandoPlaca || placaDigitada.length !== TAMANHO_DA_PLACA}
+                              title="Busca marca, modelo, ano, tipo e cor pela placa"
+                              style={{ whiteSpace: 'nowrap', flex: '0 0 auto' }}
+                            >
+                              {consultandoPlaca ? 'Consultando…' : 'Consultar'}
+                            </button>
+                          </div>
+                          {fieldErrors.veiculo_placa && (
+                            <div style={{ color: 'var(--color-red)', fontSize: 12, marginTop: 2 }}>{fieldErrors.veiculo_placa}</div>
+                          )}
+                        </div>
+
+                        {/* O resultado fica COLADO no botao, dentro da secao: o
+                            aviso de erro do formulario e desenhado no topo do
+                            modal, e quem clicou aqui embaixo nao veria resposta
+                            nenhuma (a tela de Leads aprendeu isso primeiro). */}
+                        {consultaDaPlaca && (
+                          <div style={{
+                            padding: '8px 14px', fontSize: 12.5, lineHeight: 1.35,
+                            color: consultaDaPlaca.ok ? 'var(--color-green)' : 'var(--color-red)',
+                            background: consultaDaPlaca.ok ? 'rgba(52,199,89,0.10)' : 'rgba(255,59,48,0.10)',
+                          }}>
+                            {consultaDaPlaca.texto}
+                          </div>
+                        )}
+
+                        {/* Os demais campos so aparecem depois da placa completa:
+                            sem ela nenhum deles e gravado, e um bloco de oito
+                            campos inertes ocuparia a tela de quem nao vai
+                            cadastrar veiculo nenhum. */}
+                        {placaDigitada.length === TAMANHO_DA_PLACA && (
+                          <>
+                            {/* SUGESTAO, e nao lista fechada: nao existe catalogo
+                                de modelos no RASTOR, e nenhuma lista cobriria o
+                                que entra na frota todo ano. */}
+                            <div className="ios-form-row">
+                              <label>Marca</label>
+                              <input type="text" list="marcas-do-cliente" placeholder="—"
+                                value={formData.veiculo?.marca || ''}
+                                onChange={e => handleVeiculo('marca', e.target.value)}
+                                style={{ flex: 1, textTransform: 'uppercase' }} />
+                              <datalist id="marcas-do-cliente">
+                                {marcasSugeridas.map((m) => <option key={m} value={m} />)}
+                              </datalist>
+                            </div>
+                            <div className="ios-form-row">
+                              <label>Modelo</label>
+                              <input type="text" list="modelos-do-cliente" placeholder="—"
+                                value={formData.veiculo?.modelo || ''}
+                                onChange={e => mudarModelo(e.target.value)}
+                                style={{ flex: 1, textTransform: 'uppercase' }} />
+                              <datalist id="modelos-do-cliente">
+                                {modelosSugeridos.map((m) => <option key={m} value={m} />)}
+                              </datalist>
+                            </div>
+                            {/* Tipo e cor sao o que o icone desenha — no cabecalho
+                                desta secao, na ficha e na tela de Veiculos. Lista
+                                fechada porque o cadastro e NOVO: aqui nao ha
+                                grafia antiga para preservar, e texto livre
+                                reintroduziria "MOTOCICLETA", que o desenho
+                                rejeita e desenha como carro. */}
+                            <div className="ios-form-row">
+                              <label>Tipo</label>
+                              <select value={formData.veiculo?.tipo_veiculo || ''}
+                                onChange={e => handleVeiculo('tipo_veiculo', e.target.value)}>
+                                <option value="">Não informado</option>
+                                {TIPOS_CONHECIDOS.map((t) => <option key={t} value={t}>{ROTULO_DO_TIPO[t]}</option>)}
+                              </select>
+                            </div>
+                            <div className="ios-form-row">
+                              <label>Cor</label>
+                              <span style={{ display: 'flex', flex: 1, alignItems: 'center', justifyContent: 'flex-end', gap: 8, minWidth: 0 }}>
+                                {/* A pastilha da cor escolhida: o nome sozinho
+                                    obriga a imaginar o tom. */}
+                                <i style={{
+                                  width: 15, height: 15, borderRadius: '50%', flexShrink: 0,
+                                  background: corDoVeiculo(formData.veiculo) || 'transparent',
+                                  border: corDoVeiculo(formData.veiculo) ? '1px solid rgba(128,128,128,0.45)' : '1px dashed rgba(128,128,128,0.45)',
+                                }} />
+                                <select style={{ flex: '0 1 auto' }} value={formData.veiculo?.cor || ''}
+                                  onChange={e => handleVeiculo('cor', e.target.value)}>
+                                  <option value="">Não informada</option>
+                                  {CORES_CONHECIDAS.map((c) => (
+                                    <option key={c} value={c.toUpperCase()}>{c.charAt(0).toUpperCase() + c.slice(1)}</option>
+                                  ))}
+                                </select>
+                              </span>
+                            </div>
+                            {/* Os DOIS anos tem campo, como na ficha de Veiculos.
+                                A consulta devolve os dois e gravar num campo
+                                invisivel e a forma mais silenciosa de perder
+                                dado que a empresa PAGOU para obter. */}
+                            <div className="ios-form-row">
+                              <label>Ano Fab.</label>
+                              <input type="text" inputMode="numeric" placeholder="—" maxLength={4}
+                                value={formData.veiculo?.ano_fabricacao || ''}
+                                onChange={e => handleVeiculo('ano_fabricacao', e.target.value.replace(/\D/g, ''))}
+                                style={{ flex: 1 }} />
+                            </div>
+                            <div className="ios-form-row">
+                              <label>Ano Modelo</label>
+                              <input type="text" inputMode="numeric" placeholder="—" maxLength={4}
+                                value={formData.veiculo?.ano_modelo || ''}
+                                onChange={e => handleVeiculo('ano_modelo', e.target.value.replace(/\D/g, ''))}
+                                style={{ flex: 1 }} />
+                            </div>
+                            <div className="ios-form-row">
+                              <label>Chassi</label>
+                              <input type="text" placeholder="—" value={formData.veiculo?.chassi || ''}
+                                onChange={e => handleVeiculo('chassi', e.target.value)}
+                                style={{ flex: 1, textTransform: 'uppercase' }} />
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    </>
+                  )}
 
                   {/* Status (somente editar) */}
                   {editing && modalMode === 'edit' && (

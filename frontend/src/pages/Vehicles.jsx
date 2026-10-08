@@ -838,7 +838,7 @@ export default function Vehicles() {
                           lado, cada um abrindo um quadro diferente, e um
                           convite a clicar no errado. */}
                       <AcaoBtn cor="#5856D6" icone={<IconeOlho tamanho={17} />}
-                        title="Ver a ficha do veiculo" onClick={() => setVendo(item)} />
+                        title="Ver a ficha do veículo" onClick={() => setVendo(item)} />
                       <AcaoBtn cor="var(--color-blue)" icone="📡" title="Estado do rastreador"
                         onClick={() => setEstadoDe(item)} />
                       <AcaoBtn cor="var(--color-orange)" icone="✏️" title="Editar o veículo"

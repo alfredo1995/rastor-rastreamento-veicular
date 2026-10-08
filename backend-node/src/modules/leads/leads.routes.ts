@@ -16,6 +16,7 @@ import { mesesAtras } from '../../core/dates.js'
 import { contem } from '../../core/busca.js'
 import { padronizarCaixa } from '../../core/caixa-do-cadastro.js'
 import { criarNaTransacao as criarClienteNaTransacao } from '../clients/clients.service.js'
+import { temPlaca } from '../clients/veiculo-do-cadastro.js'
 import { motivoDeDocumentoInvalido } from '../../core/documento.js'
 import { telefoneDoCadastro, motivoDeTelefoneInvalido } from '../../core/telefone.js'
 import { exigirUsuarioDoTenant, exigirIndicadorParceiroDoTenant } from '../../core/vinculos.js'
@@ -712,6 +713,43 @@ leadsRouter.post('/leads/:id/transition', async (req, res, next) => {
   } catch (e) { next(e) }
 })
 
+/**
+ * O VEICULO DO LEAD, para a conversao parar de joga-lo fora.
+ *
+ * `client_leads` guarda placa, marca, modelo, ano, tipo e cor desde que
+ * existe — a tela do funil pergunta os seis. A conversao copiava nome,
+ * documento, telefone, endereco e valor, e DESCARTAVA o veiculo: o vendedor
+ * digitava a placa na proposta e alguem a digitava de novo, noutra tela,
+ * olhando o mesmo papel. Nada acusava, porque "Lead convertido em cliente"
+ * tambem era verdade sem a placa.
+ *
+ * Sem placa nao devolve nada: lead de quem ainda nao disse qual e o carro
+ * continua convertendo igual, e o cliente nasce sem veiculo.
+ *
+ * `veiculo_modelo` e recortado porque as duas colunas tem tamanhos
+ * diferentes — 255 no funil, 100 em `vehicles.modelo`. Sem o recorte, um
+ * modelo longo faria o Prisma recusar a transacao inteira e a conversao
+ * passaria a falhar por causa de um campo de apoio.
+ */
+function veiculoDoLead(lead: {
+  veiculo_placa: string | null
+  veiculo_marca: string | null
+  veiculo_modelo: string | null
+  veiculo_ano: string | null
+  veiculo_tipo: string | null
+  veiculo_cor: string | null
+}): Record<string, unknown> | undefined {
+  if (!temPlaca({ placa: lead.veiculo_placa })) return undefined
+  return {
+    placa: lead.veiculo_placa,
+    marca: lead.veiculo_marca ?? undefined,
+    modelo: lead.veiculo_modelo?.slice(0, 100) ?? undefined,
+    ano_fabricacao: lead.veiculo_ano ?? undefined,
+    tipo_veiculo: lead.veiculo_tipo ?? undefined,
+    cor: lead.veiculo_cor ?? undefined,
+  }
+}
+
 // ============================================================
 // POST /leads/:id/convert - converte em client (cria registro em clients)
 // ============================================================
@@ -758,6 +796,7 @@ leadsRouter.post('/leads/:id/convert', async (req, res, next) => {
         vendedor_id: lead.vendedor_id ?? undefined,
         modelo_contrato: lead.plano ?? undefined,
         tipo_cadastro: 'completo',
+        veiculo: veiculoDoLead(lead),
       }, Number(tenantId), usuarioAtual(req))
 
       await tx.client_leads.update({

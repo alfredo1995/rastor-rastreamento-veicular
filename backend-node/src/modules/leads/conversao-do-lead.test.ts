@@ -68,6 +68,8 @@ afterAll(async () => {
   if (clientesCriados.length > 0) {
     await prisma.client_status_history.deleteMany({ where: { client_id: { in: clientesCriados } } })
     await prisma.seller_sales.deleteMany({ where: { client_id: { in: clientesCriados } } })
+    // A conversao agora cria o VEICULO do lead junto com o cliente.
+    await prisma.vehicles.deleteMany({ where: { client_id: { in: clientesCriados } } })
   }
   if (leadsCriados.length > 0) {
     await prisma.client_leads.deleteMany({ where: { id: { in: leadsCriados } } })
@@ -174,6 +176,56 @@ describe('conversao de lead em cliente', () => {
     expect(cliente.email).toBe(`maria.${sufixo}@provedor.com`)
   })
 
+
+  /**
+   * O VEICULO DO LEAD CHEGAVA A LUGAR NENHUM.
+   *
+   * `client_leads` guarda placa, marca, modelo, ano, tipo e cor — a tela do
+   * funil pergunta os seis, e o vendedor os preenche na proposta. A conversao
+   * copiava nome, documento, telefone, endereco e valor, e DESCARTAVA o
+   * veiculo. Nada acusava: "Lead convertido em cliente" tambem era verdade sem
+   * a placa, e alguem a digitava de novo depois, noutra tela, olhando o mesmo
+   * papel.
+   *
+   * A placa e a unidade que vira dinheiro — e nela que o rastreador e montado
+   * e por ela que a mensalidade e cobrada. Perde-la na conversao e perder o
+   * primeiro passo da operacao justamente no momento em que a venda foi ganha.
+   */
+  it('o veiculo do lead vira veiculo do cliente', async () => {
+    const sufixo = String(Date.now()).slice(-4)
+    const placa = `ZZL${sufixo}`
+    const leadId = await criarLead({
+      veiculo_placa: placa,
+      veiculo_marca: 'FIAT',
+      veiculo_modelo: 'STRADA',
+      veiculo_ano: '2023',
+      veiculo_tipo: 'CAMINHONETE',
+      veiculo_cor: 'BRANCO',
+    })
+
+    const r = await converter(leadId)
+    expect(r.status, r.texto).toBe(201)
+
+    const lead = await prisma.client_leads.findUniqueOrThrow({ where: { id: leadId } })
+    const veiculos = await prisma.vehicles.findMany({ where: { client_id: lead.client_id! } })
+
+    expect(veiculos, 'o lead tinha placa e a conversao nao criou o veiculo').toHaveLength(1)
+    expect(veiculos[0]!.placa).toBe(placa)
+    expect(veiculos[0]!.marca).toBe('FIAT')
+    expect(veiculos[0]!.modelo).toBe('STRADA')
+    expect(veiculos[0]!.ano_fabricacao).toBe('2023')
+    expect(veiculos[0]!.cor).toBe('BRANCO')
+  })
+
+  it('lead sem placa converte igual, e sem veiculo', async () => {
+    const leadId = await criarLead()
+    const r = await converter(leadId)
+    expect(r.status, r.texto).toBe(201)
+
+    const lead = await prisma.client_leads.findUniqueOrThrow({ where: { id: leadId } })
+    const veiculos = await prisma.vehicles.findMany({ where: { client_id: lead.client_id! } })
+    expect(veiculos, 'nasceu veiculo para lead que nao declarou placa').toHaveLength(0)
+  })
   /**
    * A guarda de "ja convertido" existe e depende do `client_id` do lead. Com
    * as duas escritas soltas, ela era exatamente o que se perdia quando a

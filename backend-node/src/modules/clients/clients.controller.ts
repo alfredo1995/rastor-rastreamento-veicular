@@ -7,6 +7,7 @@ import { success, paginated, errors } from '../../core/response.js'
 import { motivoDeDocumentoInvalido } from '../../core/documento.js'
 import { motivoDeTelefoneInvalido } from '../../core/telefone.js'
 import { exigirUsuarioDoTenant } from '../../core/vinculos.js'
+import { veiculoDoCadastroSchema, placaNormalizada, temPlaca } from './veiculo-do-cadastro.js'
 
 /**
  * CPF/CNPJ que fecha a conta — ou vazio.
@@ -116,6 +117,22 @@ export const createSchema = z.object({
   modelo_contrato: z.string().max(100).optional().nullable(),
 })
 
+/**
+ * O corpo de `POST /clients`: o cliente MAIS o que nasce com ele.
+ *
+ * `veiculo` fica FORA de `createSchema` de proposito, por dois motivos. O
+ * primeiro e que `updateSchema` e `createSchema.partial()`: herdado, o PUT
+ * passaria a aceitar `veiculo` e a descarta-lo em silencio — a tela diria
+ * "salvo" e nenhuma placa seria criada (e o lugar de cadastrar placa de
+ * cliente que ja existe e a tela de Veiculos). O segundo e a guarda
+ * `config/fixture-que-o-schema-descarta.test.ts`, que compara os roteiros de
+ * exercicio com o `.shape` de `createSchema` — ela pergunta sobre os campos
+ * do CLIENTE, e um objeto aninhado nao responde essa pergunta.
+ */
+const cadastroSchema = createSchema.extend({
+  veiculo: veiculoDoCadastroSchema.optional().nullable(),
+})
+
 const updateSchema = createSchema.partial().extend({
   status: z.enum(['ativo', 'inativo', 'suspenso', 'cancelado', 'inadimplente']).optional(),
 })
@@ -191,7 +208,7 @@ export const show: RequestHandler = async (req, res, next) => {
 export const create: RequestHandler = async (req, res, next) => {
   try {
     const { tenantId, userId } = ensureTenant(req)
-    const input = createSchema.parse(req.body)
+    const input = cadastroSchema.parse(req.body)
     // Cliente cadastrado PELO vendedor e venda dele. O formulario nao tem o
     // campo "vendedor" (22/09/2026), entao o cadastro saia sem dono e a venda
     // nao entrava na conta de ninguem — nem no ranking, nem no funil.
@@ -204,7 +221,18 @@ export const create: RequestHandler = async (req, res, next) => {
     // a listagem resolve o nome por JOIN e viraria oraculo enumeravel.
     await exigirUsuarioDoTenant(input.vendedor_id, tenantId)
     const client = await svc.create(input as Record<string, unknown>, tenantId, userId)
-    success(res, client, 'Cliente criado com sucesso.', 201)
+    // A mensagem DIZ que a placa entrou. Sem isso, quem informou o veiculo no
+    // formulario nao tem como saber se ele foi criado sem abrir outra tela — e
+    // "Cliente criado com sucesso" descreveria metade do que aconteceu.
+    const placa = temPlaca(input.veiculo) ? placaNormalizada(input.veiculo?.placa) : ''
+    success(
+      res,
+      client,
+      placa
+        ? `Cliente criado com sucesso. Veículo ${placa} cadastrado e vinculado a ele.`
+        : 'Cliente criado com sucesso.',
+      201
+    )
   } catch (err) { next(err) }
 }
 
