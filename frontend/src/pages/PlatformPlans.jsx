@@ -5,7 +5,9 @@ import { getStatusBadge, Toast } from '../utils/ui'
 import { erroAoSalvar } from '../utils/erroDeValidacao'
 import PageHeader from '../components/PageHeader'
 import PlacasDoPlano from '../components/PlacasDoPlano'
+import FichaDoPlano from '../components/FichaDoPlano'
 import IconeDoVeiculo from '../components/IconeDoVeiculo'
+import { IconeOlho } from '../components/IconesDeCampo'
 
 const up = (v) => removeAccents(v || '').toUpperCase()
 
@@ -53,6 +55,9 @@ export default function PlatformPlans() {
   const [toastMsg, setToastMsg] = useState('')
   // O plano cujo quadro de placas esta aberto (null = fechado).
   const [placasDe, setPlacasDe] = useState(null)
+  // O plano cuja FICHA esta aberta (null = fechada). Separado do de cima
+  // porque os dois quadros se abrem um do outro: a ficha leva as placas.
+  const [fichaDe, setFichaDe] = useState(null)
   // Action modal
   const [showActionModal, setShowActionModal] = useState(false)
   const [actionType, setActionType] = useState('')
@@ -219,15 +224,33 @@ export default function PlatformPlans() {
                   alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', paddingTop: 2,
                 }}>
                   {/* VER antes de EDITAR, que e a ordem em que se le o cartao
-                      (mesma regra de Pontos de Instalacao). O desenho e o do
-                      veiculo porque e disso que o quadro trata — e o botao so
-                      aparece quando ha empresa no plano: num plano que ninguem
-                      usa ele abriria um quadro vazio toda vez. */}
+                      (mesma regra de Pontos de Instalacao).
+
+                      O OLHO abre a ficha do plano, e nao o formulario: o cartao
+                      mostra cinco pilulas, e metade do que o plano guarda
+                      (`min_veiculos`, `valor_minimo`, `setup`, `sob_consulta`,
+                      `referencia`) nao aparecia em lugar nenhum — ver tudo
+                      exigia abrir a tela que ESCREVE a tabela de precos. O
+                      desenho e o mesmo de Indicadores e Instaladores; o emoji
+                      👁️ foi recusado pelo dono em 07/10/2026 (a tinta dele da
+                      dois tercos da altura do ✏️ e do 🗑️ ao lado). */}
+                  <button
+                    onClick={() => setFichaDe(item)}
+                    title="Ver as informações deste plano"
+                    style={actionBtnStyle('var(--color-blue)')}
+                  ><IconeOlho tamanho={17} /></button>
+                  {/* As placas sao VERDE, e nao azul: com a ficha ocupando o
+                      azul (o "ver" do painel inteiro), dois botoes azuis lado a
+                      lado se leem como o mesmo botao repetido. Verde + desenho
+                      de veiculo e exatamente o par que Clientes usa para "ver
+                      os veiculos". O botao so aparece quando ha empresa no
+                      plano: num plano que ninguem usa ele abriria um quadro
+                      vazio toda vez. */}
                   {Number(item.tenants_count) > 0 && (
                     <button
                       onClick={() => setPlacasDe(item)}
                       title="Ver as placas que ocupam este plano"
-                      style={actionBtnStyle('var(--color-blue)')}
+                      style={actionBtnStyle('var(--color-green)')}
                     ><IconeDoVeiculo veiculo={{}} tamanho={16} /></button>
                   )}
                   <button onClick={() => openEdit(item)} title="Editar" style={actionBtnStyle('var(--color-orange)')}>✏️</button>
@@ -491,6 +514,19 @@ export default function PlatformPlans() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* A ficha sai da frente quando leva a outra tela: deixar as duas
+          abertas empilharia dois modais, e o "Fechar" de cima pareceria nao
+          ter fechado nada. */}
+      {fichaDe && (
+        <FichaDoPlano
+          key={fichaDe.id}
+          plano={fichaDe}
+          aoFechar={() => setFichaDe(null)}
+          aoEditar={() => { const p = fichaDe; setFichaDe(null); openEdit(p) }}
+          aoVerPlacas={() => { const p = fichaDe; setFichaDe(null); setPlacasDe(p) }}
+        />
       )}
 
       {placasDe && <PlacasDoPlano key={placasDe.id} plano={placasDe} aoFechar={() => setPlacasDe(null)} />}
