@@ -5,7 +5,46 @@
 > `grep`, nunca inteiro. **Mantenha este arquivo CURTO (< 100 linhas):** ao fim
 > de uma sessao, atualize as secoes abaixo no lugar em vez de acrescentar diario.
 
-Atualizado em: 07/10/2026
+Atualizado em: 08/10/2026
+
+## 08/10 — a agenda do tecnico da empresa 63 deixa de abrir vazia (`60d86f8`)
+
+Pedido do dono: "cria varios cliente ficticios, com varios os e agenda para o
+tecnico.teste@rastor.com.br". Medido antes de escrever qualquer coisa: a 63
+tinha **2 clientes e 2 ordens**, as duas `concluida` e as duas no dia 23/09 —
+ou seja, a tela que a empresa existe para exercitar abria vazia todo dia.
+
+`backend-node/scripts/clientes-e-agenda-63.sql` (idempotente, refrescavel):
+8 clientes ficticios de Presidente Prudente (PJ e PF), 12 veiculos de tipos
+variados ja montados com rastreador e chip, 17 ordens cobrindo os sete tipos
+do catalogo e os cinco estados, de D-6 a D+6, e 4 recados. As datas sao
+relativas a `current_date` — rodar de novo apaga a leva e remarca a partir de
+hoje, que e o que mantem "hoje" e "amanha" uma semana depois.
+
+**O que NAO entrou, e e a parte que importa:** `ativado_em` fica NULO em todas
+as montagens. E a unica linha entre este seed e uma COBRANCA — `faturas-recorrentes`
+fatura por `status='ativo' AND ativado_em IS NOT NULL` e esse worker esta LIGADO
+em producao; os telefones semeados sao inventados, e `(18) 99...` inventado
+pertence a alguem. Sem plano em `plan_vehicle` e sem `valor_mensal`, que e a
+segunda tranca. Medido depois: 0 faturas na 63.
+
+**A conferencia quase mentiu.** A primeira versao do script de verificacao leu
+o token de `data.token` (o campo real e `data.access_token`), mandou
+`Authorization: Bearer undefined`, recebeu **401 em tudo** e imprimiu
+"0 ordens" — com 17 linhas no banco. Parecia defeito do seed. Agora ela estoura
+em qualquer resposta nao-2xx. Mesma familia de
+[[varredura-de-codigo-nao-ve-a-tela]]: a porta e que responde, nao o banco.
+
+Conferido pela porta e na tela: `/agenda/me` devolve 4 ordens hoje
+(08:00/10:30/13:30/15:00, com o contador de recados em uma delas), 3 amanha,
+2 depois; a visao de semana mostra 12 em aberto distribuidas por seis dias;
+`/clients` responde 403 ao instalador. Prints em `~/Downloads/agenda-tecnico-63-*.jpg`.
+
+**Achado de passagem, nao corrigido:** `frontend/src/pages/Agenda.jsx:43`
+define `todayISO = () => new Date().toISOString().slice(0,10)` — isso e UTC. Em
+Sao Paulo, das 21h a meia-noite a agenda abre no DIA SEGUINTE. E exatamente o
+escorregao que `core/dates.ts` documenta no backend e que nao foi aplicado
+aqui. Nao mexi porque outra sessao esta editando este arquivo agora.
 
 ## 07/10 a tarde — a ordem do funil e a ficha do lead (`ad19c79`)
 
