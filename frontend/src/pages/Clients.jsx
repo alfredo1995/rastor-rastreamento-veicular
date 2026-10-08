@@ -81,6 +81,12 @@ const ESTADOS_DO_CLIENTE = [
   { key: 'suspenso',     label: 'Suspensos',     color: '#FF9500' },
   { key: 'cancelado',    label: 'Cancelados',    color: '#FF3B30' },
   { key: 'inadimplente', label: 'Inadimplentes', color: '#FF2D55' },
+  /* Excluir cliente e baixa logica (a linha fica, porque fatura, veiculo e
+     ordem apontam para ela). A listagem padrao esconde o excluido — e ate
+     08/10/2026 nao havia cartao nenhum levando a ele, entao ele era
+     INALCANCAVEL pelo painel, apesar de o servico pressupor este cartao.
+     Cinza de proposito: nao e um estado de operacao, e um arquivo. */
+  { key: 'excluido',     label: 'Excluídos',     color: '#8E8E93' },
 ]
 
 /** Cor do status para o anel do avatar no cartão. Mesma paleta dos filtros. */

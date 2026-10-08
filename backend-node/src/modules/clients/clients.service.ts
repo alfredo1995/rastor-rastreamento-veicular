@@ -281,7 +281,20 @@ export async function list(p: ListParams) {
  * contados a parte, como antes. Todo status esperado aparece no resultado,
  * mesmo zerado — o frontend desenha um cartao por status e nao pode ter buraco.
  */
-const STATUS_DE_CLIENTE = ['ativo', 'inativo', 'suspenso', 'cancelado', 'inadimplente'] as const
+/*
+ * `excluido` entrou na lista em 08/10/2026, e isso conserta duas coisas.
+ *
+ * 1. O cartao "Excluidos" NAO EXISTIA na tela, embora `montarWhere` o
+ *    pressuponha ("o cartao Excluidos manda status=excluido e continua
+ *    levando a eles"). Sem ele, cliente com baixa logica era inalcancavel
+ *    pelo painel: a listagem padrao o esconde de proposito e nao havia porta
+ *    nenhuma para ve-lo.
+ * 2. O cartao "TODOS" dizia 80 e o seletor de status dizia "Todos (73)", na
+ *    mesma tela, um do lado do outro. A diferenca eram os 7 excluidos, que
+ *    `todos` somava e nenhum cartao mostrava — dois numeros se contradizendo
+ *    em silencio, sem nada que explicasse qual estava certo.
+ */
+const STATUS_DE_CLIENTE = ['ativo', 'inativo', 'suspenso', 'cancelado', 'inadimplente', 'excluido'] as const
 
 async function contarPorStatus(tenantId: number, vendedorId?: bigint): Promise<Record<string, number>> {
   const tid = BigInt(tenantId)
