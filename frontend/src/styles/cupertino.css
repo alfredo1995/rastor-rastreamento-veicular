@@ -470,7 +470,13 @@ button {
  *
  * Cor nao vem daqui de proposito: quem usa escolhe `background`/`color` no
  * `style=`, como os chips vizinhos ja fazem (a vistoria nao mede cor, mede
- * tamanho). */
+ * tamanho).
+ *
+ * E NAO declara `line-height`: `<button>` nasce com `normal` na folha do
+ * navegador, que e o que o chip tinha no `style=` inline. Escrever 1.47 (o do
+ * `body`) aqui engordaria o chip em 3px — um "so mudei de lugar" que muda a
+ * tela. O `font-family` e o unico acerto deliberado: sem ele o botao usava a
+ * fonte do NAVEGADOR, ao lado de pilulas na fonte do painel. */
 .ios-chip-btn {
   display: inline-flex;
   align-items: center;
@@ -481,7 +487,6 @@ button {
   font-family: var(--font-family);
   font-size: 11px;
   font-weight: 600;
-  line-height: 1.6;
   cursor: pointer;
   white-space: nowrap;
   transition: all var(--transition-fast);
