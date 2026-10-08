@@ -95,7 +95,7 @@ const ENCERRADAS = ['concluida', 'cancelada']
  * chips coloridos por tipo de informação (serviço, placa), ações no pé
  * centralizadas.
  */
-function OsCard({ os, onAction, onVer, onVerObs, onIniciar, onAbrirOs, ehTecnico }) {
+function OsCard({ os, onAction, onVer, onVerObs, onIniciar, onAbrirOs, ehTecnico, dataNoTopo, onIrParaODia }) {
   const encerrada = ENCERRADAS.includes(os.status)
   const temObs = !!String(os.observacoes ?? '').trim()
   const quantasMensagens = Number(os.mensagens ?? 0)
@@ -107,6 +107,27 @@ function OsCard({ os, onAction, onVer, onVerObs, onIniciar, onAbrirOs, ehTecnico
       height: '100%', boxSizing: 'border-box', overflow: 'hidden',
       borderLeft: `4px solid ${cor}`,
     }}>
+      {/* O DIA, e so no resultado da BUSCA.
+          No dia aberto ele seria ruido — a data ja esta no cabecalho do
+          tecnico, igual para os doze cartoes da faixa. Na busca e o contrario:
+          os resultados vem de dias diferentes, e cartao sem data responde
+          "existe" sem responder "quando", que e a unica coisa que quem
+          procurou queria saber.
+          E botao, e nao texto: clicar abre AQUELE dia na agenda, com a rota do
+          tecnico inteira em volta — o passo seguinte natural de quem achou a
+          visita. */}
+      {dataNoTopo && (
+        <button type="button" onClick={() => onIrParaODia?.(os)}
+          title="Abrir este dia na agenda"
+          style={{
+            alignSelf: 'flex-start', border: '1px solid var(--color-separator)',
+            background: 'var(--color-surface-tertiary)', color: 'var(--color-text-secondary)',
+            borderRadius: 999, padding: '2px 10px', fontSize: 11, fontWeight: 600,
+            cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5,
+          }}>
+          📆 {dataBr(os.data_agendada)}
+        </button>
+      )}
       {/* Topo: a HORA e a situação. As duas coisas que se olham antes de ler
           qualquer nome — a que horas é, e se ainda está de pé. */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
@@ -318,6 +339,28 @@ export default function Agenda() {
   const [toast, setToast] = useState('')
   /** A ordem cuja observação está sendo lida (quadro só de leitura). */
   const [vendoObs, setVendoObs] = useState(null)
+
+  /* ─── A BARRA DE BUSCA ────────────────────────────────────────────────
+   *
+   * Pedido do dono em 08/10/2026: "adicionar barra de pesquisa para pesquisar
+   * uma agenda ... por varias formas, nome, OS, tecnico, lead e etc".
+   *
+   * `busca` e o que esta DIGITADO; `termoBuscado` e o que ja foi perguntado ao
+   * servidor. Os dois existem separados por causa do atraso: sem ele, cada
+   * letra vira uma consulta, e numa agenda com centenas de ordens as respostas
+   * voltam fora de ordem — a de "ISA" chegando depois da de "ISABELA" repoe o
+   * resultado curto por cima do certo. O `cancelado` do efeito e a outra
+   * metade da mesma trava.
+   *
+   * A busca NAO filtra o dia que esta na tela: ela varre a agenda inteira
+   * (ver `GET /agenda/busca`). Quem procura um compromisso nao sabe o dia — e
+   * se soubesse, nao precisaria procurar.
+   */
+  const [busca, setBusca] = useState('')
+  const [termoBuscado, setTermoBuscado] = useState('')
+  const [resultado, setResultado] = useState(null)
+  const [buscando, setBuscando] = useState(false)
+  const emBusca = busca.trim().length >= 2
   /* Fechar a conversa recarrega o dia: a contagem no botao do cartao vem da
      consulta da agenda, e sem isto ela ficaria para tras justamente para quem
      acabou de escrever. */
@@ -368,6 +411,47 @@ export default function Agenda() {
     if (view === 'day') loadDay()
     else loadWeek()
   }, [view, loadDay, loadWeek])
+
+  /**
+   * A CONSULTA DA BUSCA, com atraso e com cancelamento.
+   *
+   * 350ms depois da ultima tecla. O `cancelado` descarta a resposta de um
+   * termo que ja nao e o da tela: duas consultas no ar voltam na ordem que o
+   * servidor quiser, e sem isto a lista de "ISA" apagaria a de "ISABELA" meio
+   * segundo depois de ela aparecer — com cara de resultado que some sozinho.
+   *
+   * Erro aqui NAO vai para o `error` da pagina: aquele banner fica no topo, e
+   * quem acabou de digitar esta olhando a barra. A falha e dita dentro do
+   * proprio resultado.
+   */
+  useEffect(() => {
+    const termo = busca.trim()
+    if (termo.length < 2) { setResultado(null); setBuscando(false); return }
+    let cancelado = false
+    setBuscando(true)
+    const t = setTimeout(async () => {
+      try {
+        const r = await api.get('/agenda/busca', { params: { q: termo } })
+        if (!cancelado) { setResultado(r.data.data); setTermoBuscado(termo) }
+      } catch (err) {
+        if (!cancelado) {
+          setResultado({ erro: err.response?.data?.message || 'Não foi possível buscar agora.', ordens: [], leads: [] })
+          setTermoBuscado(termo)
+        }
+      } finally {
+        if (!cancelado) setBuscando(false)
+      }
+    }, 350)
+    return () => { cancelado = true; clearTimeout(t) }
+  }, [busca])
+
+  /** Achou a visita na busca: abre o DIA dela, com a rota do tecnico em volta. */
+  function irParaODia(os) {
+    if (!os.data_agendada) return
+    setBusca('')
+    setView('day')
+    setDate(String(os.data_agendada).slice(0, 10))
+  }
 
   const itemsByInstaller = useMemo(() => {
     const map = {}
@@ -530,7 +614,58 @@ export default function Agenda() {
         </div>
       )}
 
-      {loading ? (
+      {/* ─── A BARRA DE PESQUISA ───────────────────────────────────────
+          Fica numa FAIXA PROPRIA, e nao junto dos controles do cabecalho: la
+          ja moram a data, o seletor de tecnico e dois botoes, e num cartao
+          estreito a barra desceria para a quarta linha, onde ninguem procura
+          por ela (ver [[flex-wrap-decide-pela-base]]).
+          A frase embaixo nao e enfeite: a tela inteira acima fala de UM dia, e
+          sem ela a leitura natural seria "isto filtra o dia que estou vendo" —
+          que e o oposto do que a busca faz, e levaria a concluir que a visita
+          nao existe. */}
+      <div className="ios-card" style={{ padding: 12, marginBottom: 16 }}>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <span style={{ fontSize: 16, lineHeight: 1 }} aria-hidden="true">🔍</span>
+          <input
+            className="ios-input"
+            type="search"
+            value={busca}
+            onChange={(e) => setBusca(e.target.value)}
+            aria-label="Procurar na agenda"
+            placeholder={ehTecnico
+              ? 'Procurar: cliente, nº da OS, placa, endereço, telefone...'
+              : 'Procurar: cliente, nº da OS, técnico, placa, lead, endereço, telefone...'}
+            style={{ flex: '1 1 240px', minWidth: 0 }}
+          />
+          {!!busca && (
+            <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={() => setBusca('')}>
+              Limpar
+            </button>
+          )}
+        </div>
+        <div style={{ fontSize: 11, color: 'var(--color-text-secondary)', marginTop: 8, lineHeight: 1.5 }}>
+          {ehTecnico
+            ? 'Procura nas SUAS visitas de qualquer dia — não só no dia escolhido acima.'
+            : 'Procura na agenda INTEIRA (qualquer dia, passado e futuro) e também nos compromissos marcados no funil, que ainda não viraram ordem.'}
+        </div>
+      </div>
+
+      {emBusca ? (
+        <ResultadoDaBusca
+          dados={resultado}
+          buscando={buscando}
+          termo={termoBuscado}
+          digitado={busca.trim()}
+          ehTecnico={ehTecnico}
+          onVer={openVer}
+          onEditar={openEdit}
+          onIniciar={iniciarVisita}
+          onAbrirOs={abrirOrdem}
+          onVerObs={setVendoObs}
+          onIrParaODia={irParaODia}
+          onAbrirLead={(lead) => navegar(`/leads?abrir=${lead.id}`)}
+        />
+      ) : loading ? (
         <div style={{ ...card, textAlign: 'center', padding: 40 }}>
           <div className="ios-spinner" style={{ margin: '0 auto 12px' }} />
           <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Carregando agenda...</div>
@@ -773,6 +908,213 @@ function WeekView({ data, onSelectDate }) {
           </div>
         )
       })}
+    </div>
+  )
+}
+
+/**
+ * O RESULTADO DA BUSCA — as duas agendas da empresa, numa lista so.
+ *
+ * Em cima, as ORDENS DE SERVICO (o mesmo cartao do dia, com a data no topo).
+ * Embaixo, os COMPROMISSOS DO FUNIL: visita ou retorno combinado com quem
+ * ainda e lead e por isso nao tem ordem nenhuma. Separados e rotulados de
+ * proposito — sao coisas diferentes, e o que se faz com cada uma tambem e: a
+ * ordem se abre aqui, o lead se abre no funil.
+ *
+ * O cabecalho diz quantos vieram de cada lado ANTES da lista. Sem isso, quem
+ * procurou um nome e viu tres ordens nao tem como saber que havia tambem um
+ * compromisso de funil mais abaixo, fora da primeira tela do celular.
+ */
+function ResultadoDaBusca({
+  dados, buscando, termo, digitado, ehTecnico,
+  onVer, onEditar, onIniciar, onAbrirOs, onVerObs, onIrParaODia, onAbrirLead,
+}) {
+  // Enquanto a primeira resposta nao chega. Nas seguintes a lista ANTIGA fica
+  // na tela com o aviso de "procurando" em cima: trocar tudo por um spinner a
+  // cada tecla faz o conteudo piscar e perde o lugar de quem estava lendo.
+  if (buscando && !dados) {
+    return (
+      <div style={{ ...card, textAlign: 'center', padding: 40 }}>
+        <div className="ios-spinner" style={{ margin: '0 auto 12px' }} />
+        <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Procurando na agenda...</div>
+      </div>
+    )
+  }
+
+  if (dados?.erro) {
+    return (
+      <div style={{ ...card, borderColor: '#FF3B30', background: 'rgba(255,59,48,0.06)', padding: 16 }}>
+        <div style={{ color: '#FF3B30', fontWeight: 600 }}>{dados.erro}</div>
+      </div>
+    )
+  }
+
+  const ordens = dados?.ordens ?? []
+  const leads = dados?.leads ?? []
+  const total = ordens.length + leads.length
+  // O termo que a LISTA responde, e nao o que esta sendo digitado agora: entre
+  // a tecla e a resposta ha 350ms, e escrever o texto novo sobre o resultado
+  // velho faria a tela afirmar "nada encontrado para ISABELA" quando o que
+  // voltou vazio foi "ISABEL".
+  const defasado = buscando && digitado !== termo
+
+  if (!total) {
+    return (
+      <div style={{ ...card, textAlign: 'center', padding: '44px 20px' }}>
+        <div style={{ fontSize: 42, marginBottom: 10 }}>🔍</div>
+        <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 4 }}>
+          {defasado ? 'Procurando...' : `Nada encontrado para “${termo}”`}
+        </div>
+        <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', lineHeight: 1.6 }}>
+          A busca olha número da OS, cliente, telefone, placa, endereço, técnico,
+          tipo de serviço e a nota da ordem{ehTecnico ? '' : ', além dos compromissos marcados no funil'}.
+          <br />
+          Ordem sem dia marcado não entra aqui — essa se procura em Ordens de Serviço.
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', padding: '0 2px' }}>
+        {defasado ? 'Procurando...' : (
+          <>
+            <strong style={{ color: 'var(--color-text)' }}>{total}</strong>
+            {total === 1 ? ' resultado' : ' resultados'} para “{termo}” —{' '}
+            {ordens.length} na agenda de ordens
+            {!ehTecnico && `, ${leads.length} no funil`}
+          </>
+        )}
+      </div>
+
+      {ordens.length > 0 && (
+        <div style={card}>
+          <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 12, paddingBottom: 12, borderBottom: '1px solid var(--color-separator)' }}>
+            🧾 Ordens de serviço com dia marcado
+          </div>
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(min(300px, 100%), 1fr))',
+            gap: 12, alignItems: 'stretch',
+          }}>
+            {ordens.map((os) => (
+              <OsCard
+                key={os.id}
+                os={os}
+                dataNoTopo
+                onIrParaODia={onIrParaODia}
+                onAction={onEditar}
+                onVer={onVer}
+                onIniciar={onIniciar}
+                onAbrirOs={onAbrirOs}
+                ehTecnico={ehTecnico}
+                onVerObs={onVerObs}
+              />
+            ))}
+          </div>
+        </div>
+      )}
+
+      {leads.length > 0 && (
+        <div style={card}>
+          <div style={{ marginBottom: 12, paddingBottom: 12, borderBottom: '1px solid var(--color-separator)' }}>
+            <div style={{ fontSize: 14, fontWeight: 700 }}>💬 Compromissos marcados no funil</div>
+            <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginTop: 2 }}>
+              Ainda não viraram ordem de serviço — são retornos e visitas combinados com quem ainda é lead.
+            </div>
+          </div>
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(min(300px, 100%), 1fr))',
+            gap: 12, alignItems: 'stretch',
+          }}>
+            {leads.map((l) => (
+              <CartaoDoLead key={l.id} lead={l} onAbrir={onAbrirLead} />
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/**
+ * Quando o compromisso do lead e — com HORA, e no fuso de quem le.
+ *
+ * `proxima_acao` e `timestamptz`: guarda um INSTANTE, nao um dia civil. Por
+ * isso aqui nao se usa `dataBr` (que forca UTC e serve para coluna DATE) —
+ * forcar UTC mostraria 17:30 onde foi combinado 14:30. Ver
+ * [[agendamento-anda-3h-por-salvar]], que e exatamente esse defeito no
+ * formulario do funil.
+ */
+function quandoDoLead(v) {
+  if (!v) return 'sem data'
+  return new Date(v).toLocaleString('pt-BR', {
+    day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
+  })
+}
+
+/** O compromisso do funil, no mesmo desenho de cartao da ordem. */
+function CartaoDoLead({ lead, onAbrir }) {
+  const quando = lead.proxima_acao ? new Date(lead.proxima_acao) : null
+  // Atrasado = a hora combinada ja passou e o lead nao saiu do funil. E a cor
+  // que avisa, como no proprio funil: posicao na lista nao e aviso.
+  const atrasado = !!quando && quando < new Date()
+  const cor = atrasado ? 'var(--color-red)' : 'var(--color-purple)'
+
+  return (
+    <div className="ios-card" style={{
+      padding: 14, display: 'flex', flexDirection: 'column', gap: 8,
+      height: '100%', boxSizing: 'border-box', overflow: 'hidden',
+      borderLeft: `4px solid ${cor}`,
+    }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+        <span style={{ fontWeight: 700, fontSize: 15, color: cor, fontVariantNumeric: 'tabular-nums' }}>
+          {quandoDoLead(lead.proxima_acao)}
+        </span>
+        <span className="ios-badge ios-badge-purple">{String(lead.estagio || '').replace(/_/g, ' ')}</span>
+      </div>
+
+      <div style={{ minWidth: 0, fontSize: 13, lineHeight: 1.4, overflowWrap: 'anywhere' }}>
+        <strong style={{ fontSize: 14 }}>Lead</strong>
+        <span style={{ color: 'var(--color-text-secondary)' }}>{' : '}{lead.nome}</span>
+      </div>
+
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+        {atrasado && <span className="ios-badge ios-badge-red">⚠️ atrasado</span>}
+        {lead.veiculo_placa && (
+          <span className="ios-badge ios-badge-gray" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+            <IconeDoVeiculo veiculo={{ tipo_veiculo: lead.veiculo_tipo, cor: lead.veiculo_cor }} tamanho={15}
+              title={rotuloDoTipo({ tipo_veiculo: lead.veiculo_tipo }) || 'Veículo'} />
+            {lead.veiculo_placa}
+          </span>
+        )}
+        {lead.plano && <span className="ios-badge ios-badge-blue">🏷️ {lead.plano}</span>}
+      </div>
+
+      {(lead.endereco || lead.cidade) && (
+        <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', overflowWrap: 'anywhere' }}>
+          📍 {[lead.endereco, lead.cidade].filter(Boolean).join(' — ')}
+        </div>
+      )}
+      {(lead.telefone || lead.whatsapp) && (
+        <div style={{ fontSize: 12 }}>
+          <a href={`tel:${String(lead.telefone || lead.whatsapp).replace(/\D/g, '')}`}>
+            📞 {lead.telefone || lead.whatsapp}
+          </a>
+        </div>
+      )}
+      {lead.vendedor_nome && (
+        <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>👤 {lead.vendedor_nome}</div>
+      )}
+
+      <div style={{ marginTop: 'auto', paddingTop: 4, display: 'flex', justifyContent: 'center' }}>
+        <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={() => onAbrir(lead)}
+          title="Abrir este lead no funil de vendas">
+          💬 Abrir no funil
+        </button>
+      </div>
     </div>
   )
 }

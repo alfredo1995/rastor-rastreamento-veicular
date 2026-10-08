@@ -9,6 +9,7 @@
 //   POST   /leads/:id/convert     -> cria client + marca lead ganho
 
 import { useState, useEffect, useCallback } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import api, { carregarTodos } from '../services/api'
 import { useAuth } from '../contexts/AuthContext'
 import PageHeader from '../components/PageHeader'
@@ -426,6 +427,7 @@ export default function Leads() {
       const [resList, resFunnel] = await Promise.all([
         api.get('/leads', { params }),
         api.get('/leads/funnel', { params: { meses: 3 } }),
+  const [parametros, setParametros] = useSearchParams()
       ])
       setItems(resList.data.data || [])
       setMeta(resList.data.meta || { stageCounts: {}, total: 0 })
@@ -448,6 +450,30 @@ export default function Leads() {
       setVendedores([{ id: user.id, nome: user.nome }])
       return
     }
+  /**
+   * `?abrir=<id>` ABRE a ficha daquele lead assim que a tela monta.
+   *
+   * E o outro lado do botao "Abrir no funil" do resultado da busca da Agenda
+   * (08/10/2026): a busca encontra o compromisso marcado com quem ainda e
+   * lead, e sem isto o botao levaria ao QUADRO INTEIRO do funil, onde a pessoa
+   * teria de achar o cartao na coluna certa — o trabalho que o botao existe
+   * para evitar. Mesmo arranjo de `?abrir=` em Ordens de Servico.
+   *
+   * O parametro sai da URL depois de usado (`replace`): sem isso, recarregar a
+   * pagina ou voltar no navegador reabriria a ficha sem ninguem ter pedido.
+   * Erra em silencio de proposito — lead de outra empresa, numero inventado ou
+   * lead que o vendedor nao alcanca respondem 404, e a pessoa fica no funil,
+   * que e o destino do botao de qualquer jeito.
+   */
+  useEffect(() => {
+    const pedido = parametros.get('abrir')
+    if (!pedido) return
+    setParametros({}, { replace: true })
+    api.get(`/leads/${pedido}`)
+      .then((r) => setVendo(r.data.data))
+      .catch(() => { /* o funil ja esta na tela */ })
+  }, [parametros, setParametros])
+
     api.get('/users').then((r) => {
       const list = r.data.data || []
       setVendedores(list.filter((u) => ['vendedor', 'admin', 'supervisor'].includes(u.perfil)))

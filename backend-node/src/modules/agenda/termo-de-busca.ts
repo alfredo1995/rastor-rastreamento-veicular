@@ -1,0 +1,148 @@
+/**
+ * O TEXTO QUE A PESSOA DIGITA NA BUSCA DA AGENDA — e como ele encontra o que
+ * esta gravado.
+ *
+ * ─── Por que existe um arquivo so para isto ───────────────────────────
+ *
+ * A busca da agenda procura em DUAS tabelas (ordens de servico e compromissos
+ * do funil) e as duas consultas sao SQL cru. Se cada uma montasse o seu
+ * "contem este texto", bastaria uma esquecer o acento ou o telefone com
+ * mascara para a mesma palavra achar numa lista e nao achar na outra — e a
+ * pessoa concluiria que o compromisso "sumiu". Mesma familia da memoria
+ * `guarda-entre-duas-copias-fica-verde`.
+ *
+ * ─── Tres armadilhas reais, e o que cada uma exige ────────────────────
+ *
+ * 1. MAIUSCULAS. O cadastro grava em maiusculas (`caixaDoPainel`) e gente
+ *    digita em minusculas. No PostgreSQL `LIKE` compara literalmente, entao
+ *    "isabela" nao acha "ISABELA" — o mesmo corte de 19/08/2026 que
+ *    `core/busca.ts` documenta para o Prisma. Aqui a resposta e `ILIKE`.
+ *
+ * 2. ACENTO. "jose" nao acha "JOSÉ", e quem digita rapido nao acentua. O
+ *    `unaccent` do PostgreSQL e uma EXTENSAO (pode nao estar instalada no
+ *    banco do cliente), entao a dobra e feita com `translate`, que e SQL
+ *    padrao e nao depende de nada. Os DOIS lados precisam ser dobrados: so
+ *    tirar o acento da coluna faria "JOSÉ" digitado parar de achar
+ *    `JOSE` — e e por isso que `normalizar` existe. Ver
+ *    [[normalizar-sem-tirar-o-acento-primeiro]].
+ *
+ * 3. MASCARA. O telefone esta gravado "(43) 99988-7766" e a pessoa digita
+ *    "43999887766" (foi o que ela copiou do WhatsApp). `LIKE` sobre o texto
+ *    com mascara nao acha. Por isso telefone e documento sao comparados em
+ *    DIGITOS dos dois lados.
+ */
+import type { Prisma } from '@prisma/client'
+import { sql, join, raw } from '../../config/database.js'
+import { ehPostgres } from '../../config/dialeto.js'
+
+/** As letras acentuadas que aparecem em nome, endereco e cidade no Brasil. */
+const COM_ACENTO = 'ÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇÑáàâãäéèêëíìîïóòôõöúùûüçñ'
+const SEM_ACENTO = 'AAAAAEEEEIIIIOOOOOUUUUCNaaaaaeeeeiiiiooooouuuucn'
+
+/**
+ * O termo do jeito que a consulta vai compara-lo: sem acento e sem espaco
+ * sobrando. NAO vai para maiusculas — quem cuida disso e o `ILIKE`.
+ */
+export function normalizarTermo(bruto: string): string {
+  // `\p{Diacritic}` em vez da faixa de combinantes escrita a mao: os sinais
+  // de acento isolados sao INVISIVEIS num editor, e a linha ficaria com cara
+  // de `/[-]/g` — uma limpeza futura a apagaria sem ver o que ela faz.
+  return bruto.normalize('NFD').replace(/\p{Diacritic}/gu, '').trim()
+}
+
+/** Os digitos do termo, para casar telefone e documento com mascara. */
+export function digitosDoTermo(bruto: string): string {
+  return bruto.replace(/\D/g, '')
+}
+
+/** `%termo%`, com os curingas do proprio termo escapados.
+ *
+ *  Sem isto, digitar `%` devolveria a agenda inteira e `_` casaria qualquer
+ *  letra — nao e falha de seguranca (o valor viaja como parametro), mas e um
+ *  resultado que a pessoa nao pediu e nao consegue explicar. */
+function curinga(termo: string): string {
+  return `%${termo.replace(/[!%_]/g, (c) => `!${c}`)}%`
+}
+
+/** O operador de "contem", insensivel a maiusculas no banco ativo. */
+function contemNoBanco(): Prisma.Sql {
+  return raw(ehPostgres ? 'ILIKE' : 'LIKE')
+}
+
+/**
+ * A coluna sem acento. No MariaDB a collation `_ai_ci` ja ignora acento
+ * sozinha, entao la a coluna vai crua — chamar `translate` seria erro de
+ * sintaxe, a funcao nao existe nesse banco.
+ */
+function semAcento(coluna: string): Prisma.Sql {
+  if (!/^[a-z_]+\.[a-z_]+$/.test(coluna)) throw new Error(`coluna invalida na busca: ${coluna}`)
+  return ehPostgres
+    ? sql`translate(${raw(coluna)}, ${COM_ACENTO}, ${SEM_ACENTO})`
+    : raw(coluna)
+}
+
+/** So os digitos da coluna, para comparar com `digitosDoTermo`. */
+function soDigitos(coluna: string): Prisma.Sql {
+  if (!/^[a-z_]+\.[a-z_]+$/.test(coluna)) throw new Error(`coluna invalida na busca: ${coluna}`)
+  return raw(ehPostgres
+    ? `regexp_replace(${coluna}, '[^0-9]', '', 'g')`
+    : `REGEXP_REPLACE(${coluna}, '[^0-9]', '')`)
+}
+
+export interface CamposDaBusca {
+  /** Colunas de texto (`tabela.coluna`) onde o termo e procurado. */
+  texto: string[]
+  /** Colunas que guardam numero com mascara: telefone, whatsapp, documento. */
+  digitos?: string[]
+}
+
+/**
+ * A condicao de busca de UM termo, que pode ter varias palavras.
+ *
+ * Devolve `null` quando nao ha o que procurar — quem chama trata isso como
+ * "sem filtro de texto" em vez de montar um `WHERE ()` vazio.
+ *
+ * ─── Cada PALAVRA e procurada por si, e todas precisam casar ──────────
+ *
+ * A primeira versao comparava o texto digitado inteiro, de uma vez. Isso
+ * parece certo e falha no uso normal: o cliente esta gravado "JOSE ANDRE
+ * SILVA" e quem procura digita "jose silva" — que nao e pedaco de nenhum
+ * campo, porque "ANDRE" esta no meio. A busca respondia "nada encontrado"
+ * para um nome que existe, que e exatamente o engano que ela veio evitar.
+ * Medido escrevendo o teste: `busca-na-agenda.test.ts` reprovou nesse caso.
+ *
+ * Entao: cada palavra tem de aparecer em ALGUMA das colunas (OR entre as
+ * colunas), e todas as palavras tem de casar (AND entre elas). Isso tambem
+ * faz funcionar o jeito como as pessoas de fato filtram — "jose instalacao",
+ * "maringa vistoria", "ZS1 manutencao" —, misturando campos diferentes na
+ * mesma frase.
+ *
+ * Seis palavras e o teto. Nao e defesa contra ataque (o valor viaja como
+ * parametro): e que cada palavra a mais multiplica a condicao pelo numero de
+ * colunas, e ninguem procura um compromisso com uma frase de vinte palavras.
+ */
+export function condicaoDoTermo(bruto: string, campos: CamposDaBusca): Prisma.Sql | null {
+  const palavras = normalizarTermo(bruto).split(/\s+/).filter(Boolean).slice(0, 6)
+  if (!palavras.length || normalizarTermo(bruto).length < 2) return null
+  const op = contemNoBanco()
+
+  const porPalavra: Prisma.Sql[] = []
+  for (const palavra of palavras) {
+    const alvo = curinga(palavra)
+    const partes: Prisma.Sql[] = campos.texto.map(
+      (c) => sql`${semAcento(c)} ${op} ${alvo} ESCAPE '!'`
+    )
+    // A busca por digitos so entra com 3 digitos ou mais: com um ou dois, todo
+    // telefone da empresa casaria e o resultado seria a agenda inteira
+    // travestida de busca.
+    const digitos = digitosDoTermo(palavra)
+    if (digitos.length >= 3) {
+      for (const c of campos.digitos ?? []) {
+        partes.push(sql`${soDigitos(c)} LIKE ${`%${digitos}%`}`)
+      }
+    }
+    porPalavra.push(sql`(${join(partes, ' OR ')})`)
+  }
+
+  return sql`(${join(porPalavra, ' AND ')})`
+}

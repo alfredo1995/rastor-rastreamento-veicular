@@ -26,6 +26,8 @@ import { success, errors } from '../../core/response.js'
 import { inicioDoDia, fimDoDia } from '../../core/dates.js'
 import { horariosDaRota } from './horarios-da-rota.js'
 import { ordensNoPeriodo } from './consulta-do-dia.js'
+import { compromissosDoFunil } from './compromissos-do-funil.js'
+import { normalizarTermo } from './termo-de-busca.js'
 import { enfileirarNpsSeAusente } from '../nps/nps.routes.js'
 import { concluir as concluirOrdem, exigirOrdemAberta } from '../service-orders/service-orders.service.js'
 import { exigirInstaladorDoTenant } from '../../core/vinculos.js'
@@ -197,6 +199,65 @@ agendaRouter.get('/agenda', async (req, res, next) => {
     success(res, items)
   } catch (e) { next(e) }
 })
+// ============================================================
+// GET /agenda/busca?q=  - PROCURAR UM COMPROMISSO, sem saber o dia
+// ============================================================
+/**
+ * Pedido do dono em 08/10/2026, apontando a tela: "adicionar barra de pesquisa
+ * para pesquisar uma agenda ... por varias formas, nome, OS, tecnico, lead".
+ *
+ * ─── O que esta rota resolve ──────────────────────────────────────────
+ *
+ * A agenda so sabia responder "o que tem NO DIA X". Para achar a visita de um
+ * cliente sem saber a data, a unica saida era abrir dia por dia no seletor de
+ * data — e, no dia errado, a tela diz "Nenhuma OS agendada", que se le como
+ * "nao existe". Quem ligou perguntando "quando voces vem?" ficava sem
+ * resposta, com o compromisso marcado no sistema.
+ *
+ * Por isso a busca NAO filtra o dia que esta na tela: ela varre a agenda
+ * inteira da empresa (passado e futuro) e devolve a DATA junto de cada
+ * resultado. Filtrar dentro do dia ja aberto seria responder a pergunta que
+ * ninguem fez.
+ *
+ * ─── Dois lados, porque a agenda tem dois ─────────────────────────────
+ *
+ * `ordens` sao as ordens de servico; `leads` sao os compromissos marcados no
+ * funil, que ainda nao viraram ordem (ver `compromissos-do-funil.ts`). Sem o
+ * segundo, procurar por quem ainda e lead devolveria vazio para uma visita que
+ * esta combinada.
+ *
+ * ─── Quem ve o que ────────────────────────────────────────────────────
+ *
+ * O TECNICO busca so dentro da agenda DELE (`instaladorPermitido`) e nao
+ * recebe lead nenhum: o funil e comercial, e a rota de leads ja recusa o
+ * perfil dele. Dar a ele um atalho para o nome, o telefone e o plano de quem a
+ * empresa esta negociando seria abrir pela busca o que a tela nao abre.
+ */
+agendaRouter.get('/agenda/busca', async (req, res, next) => {
+  try {
+    const tenantId = BigInt(tid(req))
+    const bruto = typeof req.query.q === 'string' ? req.query.q : ''
+    // Dois caracteres e o piso: com UM, "a" casa a empresa inteira e a
+    // resposta e um despejo da agenda com cara de busca quebrada. Devolver
+    // vazio com `termo_curto` deixa a tela dizer o motivo, em vez de mostrar
+    // "nada encontrado" para quem ainda nem terminou de digitar.
+    if (normalizarTermo(bruto).length < 2) {
+      success(res, { termo: bruto, termo_curto: true, ordens: [], leads: [] })
+      return
+    }
+
+    const installerId = await instaladorPermitido(req, null)
+    const ehTecnico = req.auth?.perfil === 'instalador'
+
+    const [ordens, leads] = await Promise.all([
+      ordensNoPeriodo({ tenantId, termo: bruto, installerId, limite: 60 }),
+      ehTecnico ? Promise.resolve([]) : compromissosDoFunil({ tenantId, termo: bruto, limite: 30 }),
+    ])
+
+    success(res, { termo: bruto, termo_curto: false, ordens, leads })
+  } catch (e) { next(e) }
+})
+
 
 // ============================================================
 // GET /agenda/week?date=YYYY-MM-DD  (grid 7 dias x instaladores)
