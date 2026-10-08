@@ -7,6 +7,22 @@
 
 Atualizado em: 08/10/2026
 
+## 08/10 (noite) — o cartão da Agenda perdeu o "Editar"
+
+Pedido do dono, com o print da Agenda Técnicos: *"remover botao editar, no
+botao ver ja tem a opção pra editar"*. Eram duas portas para o MESMO quadro —
+📅 Ver abria em leitura, Editar abria com os campos abertos —, e o quadro já
+traz "Editar" no cabeçalho, onde o verbo troca para "Salvar". O pé do cartão
+ficou com três ações: **📅 Ver · 🧾 OS · 💬**.
+
+Sumiu junto o estado `modoDaVisita`, que existia só para saber por onde se
+entrou (o "Cancelar" tinha de voltar para a leitura num caso e fechar no
+outro). A visita abre sempre em leitura.
+
+Conferido na tela, nos dois sentidos — `scripts/roteiros/conferir-pe-do-cartao-da-agenda.mjs`:
+23 cartões sem "Editar", e o quadro do Ver abrindo data, hora e técnico. Provar
+só a remoção ficaria verde também se a tela inteira tivesse sumido.
+
 ## 08/10 (noite) — o VEÍCULO nasce junto com o cliente
 
 Pedido do dono: *"quando for fazer um cadastro já vincula as coisas do
