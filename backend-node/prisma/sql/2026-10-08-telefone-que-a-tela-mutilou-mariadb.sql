@@ -1,4 +1,4 @@
--- dialeto: mariadb
+-- dialeto: mysql
 
 -- O TELEFONE QUE A TELA MUTILOU — o que o delta anterior nao alcancou
 --
