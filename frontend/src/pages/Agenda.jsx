@@ -8,9 +8,9 @@
 //
 // A rota de REORDENAR a mao saiu desta lista em 07/10/2026, junto com as setas
 // ◀ ▶ do cartao (pedido do dono): nenhuma linha do painel a chama mais. Ela
-// continua de pe no backend — ela PERMUTA os horarios ja combinados com os
-// clientes (`horarios-da-rota.ts`), que e o mesmo codigo de "Otimizar Rota", e
-// apagar a rota seria decidir tambem que reordenar a mao nao volta nunca.
+// continua de pe no backend, hoje sem mexer em horario combinado — ela divide
+// `horarios-da-rota.ts` com "Otimizar Rota" —, e apagar a rota seria decidir
+// tambem que reordenar a mao nao volta nunca.
 //
 // Ela NAO entrou em `SEM_TELA_AINDA`, e isso e um achado, nao um esquecimento:
 // a guarda de contrato de rotas procura o TEXTO do caminho nos arquivos do
@@ -44,6 +44,26 @@ const todayISO = () => new Date().toISOString().slice(0, 10)
 const addDaysISO = (iso, n) => { const d = new Date(iso); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10) }
 
 const card = { background: 'var(--color-bg-elevated, #fff)', borderRadius: 12, border: '1px solid var(--color-separator)', padding: '16px 18px' }
+
+/**
+ * O que dizer depois de "Otimizar Rota" — e por que não é "N OS reordenadas".
+ *
+ * Essa frase estava mentindo. Desde 05/10/2026 a rota deixou de reescrever o
+ * horário combinado, e desde 08/10 ela não o move mais nem por permutação:
+ * num dia em que toda visita tem hora marcada, otimizar não muda NADA. A tela
+ * seguia anunciando "8 OS reordenadas", e quem confiou na frase foi procurar
+ * na agenda a mudança que não havia — ou, pior, concluiu que o sistema tinha
+ * mexido no horário do cliente outra vez. Ver `horarios-da-rota.ts`.
+ */
+function resumoDaRota(d) {
+  const partes = []
+  if (d.agendadas) partes.push(`${d.agendadas} ${d.agendadas === 1 ? 'visita recebeu horário' : 'visitas receberam horário'}`)
+  if (d.mantidas) partes.push(`${d.mantidas} no horário combinado`)
+  if (d.sem_horario) partes.push(`${d.sem_horario} sem horário livre no dia`)
+  // Dia vazio: `total` 0. Sem isto a frase ficaria em branco e pareceria falha.
+  if (!partes.length) return d.total ? 'Rota já está em ordem' : 'Nenhuma visita neste dia'
+  return partes.join(' · ')
+}
 
 function StatusPill({ status }) {
   const c = STATUS_COLOR[status] ?? '#5AC8FA'
@@ -360,7 +380,7 @@ export default function Agenda() {
     setBusy(true)
     try {
       const r = await api.post('/agenda/optimize', { date, installer_id: installerId })
-      flash(`${r.data.data.total} OS reordenadas`)
+      flash(resumoDaRota(r.data.data))
       await loadDay()
     } catch (err) {
       setError(err.response?.data?.message || 'Erro ao otimizar')

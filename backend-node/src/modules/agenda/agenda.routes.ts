@@ -288,15 +288,23 @@ agendaRouter.post('/agenda/optimize', async (req, res, next) => {
       ORDER BY COALESCE(endereco, 'zzz') ASC, id ASC
     `
 
-    // Os horarios do dia sao os COMBINADOS com os clientes: otimizar a rota
-    // decide quem fica em cada um, e nao reescreve o relogio. Ver
-    // `horarios-da-rota.ts` — era aqui que o sistema "mudava os horarios".
-    const horarios = horariosDaRota(orderedSos.map((s) => s.hora_agendada), orderedSos.length)
+    // O horario combinado com o cliente NAO se move aqui. Otimizar a rota so
+    // da hora a quem ainda nao tem — ver `horarios-da-rota.ts`, que carrega as
+    // duas rodadas do defeito "o RASTOR esta mudando os horarios".
+    const horarios = horariosDaRota(orderedSos.map((s) => s.hora_agendada))
     const updates: Array<{ id: number; hora: string | null }> = []
+    let mantidas = 0
     for (let i = 0; i < orderedSos.length; i++) {
       const so = orderedSos[i]
       if (!so) continue
       const hora = horarios[i] ?? null
+      // Gravar o mesmo valor de volta nao e inocente: mexe em `updated_at` e
+      // enche a trilha de auditoria de "alterou a ordem" em visita que ninguem
+      // alterou. Quem ja tinha hora combinada sai daqui intacta, sem UPDATE.
+      if (hora === so.hora_agendada) {
+        mantidas++
+        continue
+      }
       await prisma.service_orders.update({
         where: { id: so.id },
         data: { hora_agendada: hora, updated_at: new Date() } as Record<string, unknown>,
@@ -304,7 +312,18 @@ agendaRouter.post('/agenda/optimize', async (req, res, next) => {
       updates.push({ id: Number(so.id), hora })
     }
 
-    success(res, { date: input.date, installer_id: Number(installerId), total: orderedSos.length, updates })
+    // A tela precisa poder dizer a VERDADE: num dia todo combinado, o certo e
+    // "8 mantidas no horario combinado" e nao "8 OS reordenadas", que foi o
+    // que ela dizia enquanto a rota era permutada por baixo.
+    success(res, {
+      date: input.date,
+      installer_id: Number(installerId),
+      total: orderedSos.length,
+      mantidas,
+      agendadas: updates.filter((u) => u.hora !== null).length,
+      sem_horario: updates.filter((u) => u.hora === null).length,
+      updates,
+    })
   } catch (e) { next(e) }
 })
 
@@ -350,13 +369,16 @@ agendaRouter.post('/agenda/reorder', async (req, res, next) => {
       rota.push({ id: existente.id, hora_agendada: existente.hora_agendada })
     }
 
-    // Permutacao, nao reescrita: os horarios combinados do dia ficam, e a nova
-    // ordem decide quem atende em cada um. Ver `horarios-da-rota.ts`.
-    const horarios = horariosDaRota(rota.map((s) => s.hora_agendada), rota.length)
+    // Nem reescrita, nem permutacao: o horario combinado fica com a ORDEM dele.
+    // Arrastar o cartao muda a posicao na lista, e nao a hora que alguem
+    // combinou por telefone com o cliente. Ver `horarios-da-rota.ts`.
+    const horarios = horariosDaRota(rota.map((s) => s.hora_agendada))
     for (let i = 0; i < rota.length; i++) {
       const so = rota[i]
       if (!so) continue
       const hora = horarios[i] ?? null
+      // Mesmo motivo de `/agenda/optimize`: sem UPDATE para quem nao mudou.
+      if (hora === so.hora_agendada) continue
       await prisma.service_orders.update({
         where: { id: so.id },
         data: { hora_agendada: hora, updated_at: new Date() } as Record<string, unknown>,

@@ -24,10 +24,15 @@ import { prisma } from '../../config/database.js'
  * semeadas na empresa de teste. Nenhuma empresa real tinha conseguido marcar
  * horario nenhum — o campo parecia existir e nao existia.
  *
- * `horarios-da-rota.test.ts` cobre a REGRA de permutacao, em memoria. Este
- * arquivo cobre a PORTA: campo que nao esta no schema da rota passa em todo
- * teste de regra e e descartado na vida real. Ver
- * [[testar-a-regra-nao-testa-a-porta]].
+ * Em 08/10/2026 veio a SEGUNDA rodada do mesmo relato — "o agendamento ainda
+ * troca o horario" —, porque a correcao de 05/10 trocou a reescrita por uma
+ * PERMUTACAO: os relogios do dia ficavam e mudava quem atendia em cada um, o
+ * que move a hora de cada cliente do mesmo jeito. Hoje a hora combinada nao sai
+ * da ordem dela. Ver o cabecalho de `horarios-da-rota.ts`.
+ *
+ * `horarios-da-rota.test.ts` cobre a REGRA, em memoria. Este arquivo cobre a
+ * PORTA: campo que nao esta no schema da rota passa em todo teste de regra e e
+ * descartado na vida real. Ver [[testar-a-regra-nao-testa-a-porta]].
  */
 
 let api: ApiDeTeste
@@ -175,8 +180,15 @@ describe('ordem aberta nao fica sem data', () => {
   })
 })
 
-describe('reordenar a rota NAO reescreve os horarios combinados', () => {
-  it('mover a ultima parada para a frente TROCA as duas de horario', async () => {
+/**
+ * SEGUNDA RODADA, 08/10/2026. O relato voltou com a mesma frase — "o
+ * agendamento ainda troca o horario" — e estava certo: a correcao de 05/10
+ * trocou a reescrita por uma PERMUTACAO, e permutar move a hora de cada
+ * cliente do mesmo jeito. Os dois primeiros casos deste bloco afirmavam a
+ * troca como comportamento desejado; agora cobram o contrario.
+ */
+describe('reordenar a rota NAO mexe nos horarios combinados', () => {
+  it('mover a ultima parada para a frente NAO troca as duas de horario', async () => {
     const a = await criarOrdem({ hora_agendada: '09:00', endereco: 'RUA A' }, dia(2))
     const b = await criarOrdem({ hora_agendada: '14:00', endereco: 'RUA B' }, dia(2))
 
@@ -188,23 +200,45 @@ describe('reordenar a rota NAO reescreve os horarios combinados', () => {
     })
     expect(r.status, r.texto.slice(0, 300)).toBe(200)
 
-    // Antes desta correcao: as duas viravam 08:00 e 09:00, e o 14:00
-    // combinado com o cliente desaparecia sem aviso.
-    expect(await horaNoBanco(b.id as bigint)).toBe('09:00')
-    expect(await horaNoBanco(a.id as bigint)).toBe('14:00')
+    // Antes de 05/10: as duas viravam 08:00 e 09:00 (o 14:00 era destruido).
+    // Depois de 05/10 e antes de hoje: A ficava com 14:00 e B com 09:00 — o
+    // cliente da RUA A, que combinou 09:00, passava a ser esperado as 14:00.
+    expect(await horaNoBanco(a.id as bigint), 'a hora combinada com a RUA A mudou').toBe('09:00')
+    expect(await horaNoBanco(b.id as bigint), 'a hora combinada com a RUA B mudou').toBe('14:00')
   })
 
-  it('otimizar a rota preserva o conjunto de horarios do dia', async () => {
+  it('otimizar a rota nao move nenhum horario combinado, e diz que manteve', async () => {
     const a = await criarOrdem({ hora_agendada: '08:40', endereco: 'ZZ FINAL' }, dia(3))
     const b = await criarOrdem({ hora_agendada: '15:10', endereco: 'AA INICIO' }, dia(3))
 
     const r = await api.post('/api/agenda/optimize', { date: dia(3), installer_id: Number(instaladorId) })
     expect(r.status, r.texto.slice(0, 300)).toBe(200)
 
-    const horas = [await horaNoBanco(a.id as bigint), await horaNoBanco(b.id as bigint)].sort()
-    expect(horas).toEqual(['08:40', '15:10'])
-    // "AA INICIO" vem antes no alfabeto, entao fica no horario mais cedo.
-    expect(await horaNoBanco(b.id as bigint)).toBe('08:40')
+    // "AA INICIO" vem antes no alfabeto, e ATE HOJE isso levava o 08:40 para
+    // ela. O endereco decide a ORDEM de visita; o relogio, nao.
+    expect(await horaNoBanco(a.id as bigint), 'ZZ FINAL perdeu o 08:40 combinado').toBe('08:40')
+    expect(await horaNoBanco(b.id as bigint), 'AA INICIO perdeu o 15:10 combinado').toBe('15:10')
+
+    // A tela precisa do numero para parar de dizer "N OS reordenadas" quando
+    // nada foi reordenado. Ver `resumoDaRota` em `pages/Agenda.jsx`.
+    const d = r.json.data as { mantidas: number; agendadas: number }
+    expect(d.mantidas, 'as duas visitas ja combinadas deviam contar como mantidas').toBe(2)
+    expect(d.agendadas).toBe(0)
+  })
+
+  it('otimizar DA hora a quem nao tem, sem tocar em quem tem', async () => {
+    const combinada = await criarOrdem({ hora_agendada: '10:00', endereco: 'AAA PRIMEIRA' }, dia(7))
+    const semHora = await criarOrdem({ endereco: 'BBB SEGUNDA' }, dia(7))
+    await prisma.service_orders.updateMany({
+      where: { id: { in: [semHora.id as bigint] } },
+      data: { hora_agendada: null },
+    })
+
+    const r = await api.post('/api/agenda/optimize', { date: dia(7), installer_id: Number(instaladorId) })
+    expect(r.status, r.texto.slice(0, 300)).toBe(200)
+
+    expect(await horaNoBanco(combinada.id as bigint), 'a visita combinada foi movida').toBe('10:00')
+    expect(await horaNoBanco(semHora.id as bigint), 'a visita sem hora nao recebeu horario').toBe('11:00')
   })
 
   it('dia sem horario nenhum continua recebendo a sequencia das 08:00', async () => {

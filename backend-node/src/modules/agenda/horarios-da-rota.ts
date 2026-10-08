@@ -1,31 +1,50 @@
 /**
  * Quais horarios gravar quando a ROTA de um dia e reordenada.
  *
- * ─── O defeito que esta funcao existe para impedir ────────────────────
+ * ─── O defeito, em duas rodadas ───────────────────────────────────────
  *
- * Reclamacao do cliente, 05/10/2026: "meus colaboradores agendam e a agenda
- * se altera sozinho, o RASTOR esta mudando os horarios".
+ * **Rodada 1, 05/10/2026.** Reclamacao do cliente: "meus colaboradores
+ * agendam e a agenda se altera sozinho, o RASTOR esta mudando os horarios".
+ * `POST /agenda/reorder` e `POST /agenda/optimize` gravavam `08:00 + indice`
+ * em TODAS as ordens do dia daquele tecnico, jogando fora o horario que havia
+ * ali. A correcao daquele dia transformou a reescrita em PERMUTACAO: os
+ * relogios do dia ficavam, e a nova ordem decidia quem atendia em cada um.
  *
- * Estava mudando mesmo. `POST /agenda/reorder` e `POST /agenda/optimize`
- * gravavam `08:00 + indice` em TODAS as ordens do dia daquele tecnico,
- * jogando fora o horario que havia ali. E a tela manda a lista inteira para
- * mover UMA parada (e assim tem de ser, porque a ordem da rota e a lista
- * toda) — entao mexer numa visita reescrevia o horario de todas as outras.
- * Quem combinou 14h com o cliente via 09:00 na tela e nenhum erro na cara.
+ * **Rodada 2, 08/10/2026 — este arquivo.** Mesma pessoa, mesma frase: "o
+ * agendamento ainda troca o horario". E estava trocando mesmo. A permutacao
+ * parou de DESTRUIR horario, e continuou MOVENDO: com 09:00 na RUA A e 14:00
+ * na RUA B, reordenar devolvia 14:00 para a RUA A. O conjunto do dia era o
+ * mesmo — e o cliente da RUA A, que combinou 09:00 por telefone, passou a ser
+ * esperado as 14:00. O teste de regressao da rodada 1 chegou a se chamar
+ * `mover a ultima parada para a frente TROCA as duas de horario`: a guarda
+ * afirmava como correto exatamente o que o cliente relatava como defeito.
  *
- * ─── A regra ──────────────────────────────────────────────────────────
+ * ─── A regra, e por que ela e esta ────────────────────────────────────
  *
- * Os horarios de um dia sao os COMBINADOS com os clientes: eles pertencem ao
- * dia, nao a ordem de servico. Reordenar a rota decide QUEM fica em CADA
- * horario — e uma permutacao, nao uma reescrita. Mover a terceira visita para
- * primeira troca as duas de lugar; os relogios do dia continuam os mesmos.
+ * **O horario combinado pertence a ORDEM, nao a posicao na rota.** Quem
+ * marcou 09:00 marcou com AQUELE cliente, e mover a parada na lista nao
+ * desmarca nada: so quem ligar para o cliente pode mudar a hora dele, e isso
+ * se faz editando a visita — nao arrastando um cartao.
  *
- * Ordem sem horario (o caso de hoje: em producao, 05/10/2026, 100 ordens e
- * apenas 7 com hora, todas semeadas na empresa de teste) recebe o proximo
- * horario livre depois do ultimo combinado — ou a sequencia das 08:00 quando
- * o dia esta inteiro em branco, que e exatamente o comportamento antigo. Por
- * isso a mudanca nao altera nada em agenda nenhuma que exista hoje: ela so
- * para de destruir o horario que passou a ser possivel digitar.
+ * Reordenar, entao, nao mexe em horario nenhum que exista. O que sobrou para
+ * esta funcao e o unico caso em que nao ha combinado a respeitar: a parada
+ * **sem hora**, que recebe o proximo horario livre depois do ultimo combinado
+ * do dia — ou a sequencia das 08:00 quando o dia esta inteiro em branco, que
+ * e o comportamento original e o mais comum em producao (medido em
+ * 05/10/2026: 100 ordens, 7 com hora).
+ *
+ * Consequencia que e feature, nao perda: num dia em que toda visita tem hora
+ * combinada, "Otimizar Rota" nao tem o que fazer — e dizer isso em voz alta
+ * ("8 visitas mantidas no horario combinado") e mais util do que mostrar uma
+ * reordenacao que o cliente nao autorizou.
+ *
+ * ─── Por que a lista entra NA ORDEM DA ROTA ───────────────────────────
+ *
+ * A assinatura antiga era `(horariosAtuais, paradas)` e usava os horarios
+ * como CONJUNTO — a ordem do que entrava nao importava. Era essa assinatura
+ * que tornava a troca possivel de escrever. Agora cada posicao da lista e uma
+ * parada, e o horario devolvido na posicao `i` e o da parada `i`: quem chama
+ * nao tem mais como pedir "redistribua estes relogios".
  */
 
 /** Primeira hora do dia de trabalho, quando nao ha nenhum horario combinado. */
@@ -59,50 +78,44 @@ function emTexto(minutos: number): string {
 }
 
 /**
- * Horarios a aplicar, na ordem da rota.
+ * Horarios a aplicar, **na ordem da rota**.
  *
- * Recebe o horario ATUAL de cada ordem (em qualquer ordem — o que importa e o
- * conjunto) e a quantidade de paradas, e devolve um horario por posicao, do
- * inicio do dia para o fim.
+ * Recebe o horario atual de cada parada, na ordem em que a rota ficou, e
+ * devolve um horario por parada, na mesma ordem.
  *
- * - `['14:00', '09:00']` com 2 paradas -> `['09:00', '14:00']`
- *   (a primeira parada da rota fica no horario mais cedo COMBINADO)
- * - `[null, null, null]` -> `['08:00', '09:00', '10:00']` (comportamento antigo)
+ * - `['14:00', '09:00']` -> `['14:00', '09:00']`
+ *   (cada um fica com o SEU horario combinado; reordenar nao troca nada)
+ * - `[null, null, null]` -> `['08:00', '09:00', '10:00']` (dia em branco)
  * - `['14:00', null]` -> `['14:00', '15:00']` (o branco entra depois do combinado)
  *
  * Devolve `null` na posicao que nao cabe mais no dia, em vez de empilhar
  * todo mundo no mesmo relogio.
  */
-export function horariosDaRota(horariosAtuais: Array<string | null | undefined>, paradas: number): Array<string | null> {
-  if (paradas <= 0) return []
+export function horariosDaRota(horariosNaOrdemDaRota: Array<string | null | undefined>): Array<string | null> {
+  const combinados = horariosNaOrdemDaRota.map(emMinutos)
 
-  // So os horarios de fato combinados, sem repetido, do mais cedo ao mais
-  // tarde. Repetido vem de agenda montada antes desta correcao (o `Math.min`
-  // acima) e nao deve consumir duas posicoes.
-  const combinados = [...new Set(
-    horariosAtuais.map(emMinutos).filter((m): m is number => m !== null)
-  )].sort((a, b) => a - b)
+  // Os relogios que o dia JA tem. Servem para o branco nao cair em cima de um
+  // horario combinado — inclusive de um combinado que aparece depois dele na
+  // rota, e por isso o conjunto se monta antes de distribuir.
+  const usados = new Set(combinados.filter((m): m is number => m !== null))
 
-  const vagas: Array<number | null> = combinados.slice(0, paradas)
-  const usados = new Set(vagas.filter((m): m is number => m !== null))
+  // O branco entra DEPOIS do ultimo combinado do dia, nao no primeiro buraco:
+  // visita sem hora e visita que ainda vai ser combinada, e o fim do dia e o
+  // lugar que nao empurra ninguem. Dia em branco comeca as 08:00 — e so por
+  // isso a agenda da maioria das empresas continua igual.
+  const ultimoCombinado = usados.size > 0 ? Math.max(...usados) : null
+  let proximo = ultimoCombinado !== null ? ultimoCombinado + 60 : PRIMEIRA_HORA * 60
 
-  // Faltou horario para alguma parada: continua DEPOIS do ultimo combinado,
-  // de hora em hora, pulando o que ja esta ocupado. Dia em branco comeca as
-  // 08:00 — e so por isso a agenda de hoje continua igual.
-  let proximo = vagas.length > 0
-    ? (vagas[vagas.length - 1] as number) + 60
-    : PRIMEIRA_HORA * 60
+  return combinados.map((minutos) => {
+    // Combinado com o cliente: fica exatamente onde esta. E a regra inteira.
+    if (minutos !== null) return emTexto(minutos)
 
-  while (vagas.length < paradas) {
     while (usados.has(proximo) && proximo <= ULTIMA_HORA * 60) proximo += 60
-    if (proximo > ULTIMA_HORA * 60) {
-      vagas.push(null)
-      continue
-    }
-    vagas.push(proximo)
-    usados.add(proximo)
-    proximo += 60
-  }
+    if (proximo > ULTIMA_HORA * 60) return null
 
-  return vagas.map((m) => (m === null ? null : emTexto(m)))
+    const hora = proximo
+    usados.add(hora)
+    proximo += 60
+    return emTexto(hora)
+  })
 }
