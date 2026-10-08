@@ -7,6 +7,57 @@
 
 Atualizado em: 08/10/2026
 
+## 08/10 (tarde) — a REVISAO do dado que os dois defeitos deixaram
+
+O conserto de codigo foi publicado em `dc0715f` (confirmado no `/api/health`), e
+o delta tirou o 55 de 1.018 leads. Esta secao e o que a revisao do DADO achou
+depois — e o achado principal e que a conta de "46 agendamentos para revisao
+humana" estava certa no numero e errada no tamanho do problema.
+
+**A trilha de auditoria transforma adivinhacao em medicao.** A deriva e +3h por
+Salvar, e `trilha_de_auditoria` registra cada `PUT` com `proxima_acao` em
+`campos` (o formulario antigo reenviava todo campo, entao todo Salvar conta).
+Entao `horario digitado = gravado - 3h x (PUTs - 1)`. A prova de que o modelo
+esta certo nao e a formula, e a coincidencia que ela nao podia produzir por
+acaso: **nenhum dos 46 suspeitos tem 0 ou 1 Salvar, e todos tem >= 2** — e sob a
+formula 45 dos 46 caem entre 08:30 e 16:48, horario de trabalho.
+
+**O recorte que muda a conclusao: 91 dos 94 leads que derivaram ja PASSARAM**
+(05 a 07/10). Corrigir agendamento vencido nao faz ninguem ser atendido na hora
+certa. No futuro havia 3, e dois venceram no proprio dia 08. Sobra **UM**:
+
+    lead 76  ANA FABIA  (11) 95984-0418  proposta  R$ 59,90
+    16/10 as 18:00 na tela  ·  15:00 pela trilha (2 Salvar, o 2o 7h depois)
+
+Entre 18:00 e 15:00 nao ha como decidir pelo banco: o primeiro Salvar pode ter
+criado o valor (e o segundo derivou) ou o campo pode ter nascido vazio. Uma
+pergunta a cliente resolve; 46 nao precisavam ser feitas.
+
+**O que a revisao achou de NOVO, e o delta anterior nao alcancou:** dois leads
+(1461 e 1462) foram abertos e salvos pela tela com o defeito vivo, e o
+formulario gravou de volta a MASCARA — `(55) 11986-9573`, que tem **onze**
+digitos porque o teto de onze cortou os dois ultimos do numero internacional. O
+delta de 08/10 so mexia em 12 ou 13 digitos, entao leu os dois como telefone
+valido. Perda de digito, nao formatacao.
+
+- **1461 recuperado do BACKUP**: salvo pela tela as 10:35 de 08/10, depois do
+  dump de `rastor-pg-20261007-221501.sql.gz` — que ainda tem
+  `5511986957338` → **(11) 98695-7338**. Delta
+  `2026-10-08-telefone-que-a-tela-mutilou-*.sql`.
+- **1462 perdido de verdade**: criado 21:12 e mutilado 21:19 de 07/10, sete
+  minutos depois, antes de qualquer backup. Fica errado na tela de proposito —
+  numero obviamente quebrado faz perguntar de novo; numero plausivel que nao
+  disca, nao. Contato pelo e-mail do lead.
+
+**Como detectar esse estado** (duas linhas na base inteira, medido em 08/10):
+onze digitos comecando em 55 cujo TERCEIRO digito nao e 9 — nenhum DDD do
+Brasil comeca em 9, entao `55 + 1xxxx-xxxx` nao e telefone daqui. Os outros 43
+telefones com mascara ("(16) 98803-8981") NAO perderam nada e ficam como estao:
+quem disca tira o `\D` antes, e o `/leads` ja normaliza na escrita.
+
+Planilha da revisao: `Downloads/leads-65-agendamento-revisao.csv` (94 linhas,
+com a contagem de Salvar e o horario reconstruido por lead).
+
 ## 08/10 — os dois defeitos do lead, percorridos e publicados (`9331add`)
 
 Relato do dono: telefone salvando como `(55) 119917858` e "o agendamento fica
