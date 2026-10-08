@@ -228,16 +228,32 @@ export default function Clients() {
   const [veiculosConhecidos, setVeiculosConhecidos] = useState({ marcas: [], modelos: [] })
   const placaDigitada = placaLimpa(formData.veiculo?.placa)
   /*
-   * O CORPO DO MODAL, para a recusa nao ficar fora do campo de visao.
+   * A FAIXA DA RECUSA, para ela nao ficar fora do campo de visao.
    *
    * Medido em 08/10/2026, ensaiando a placa repetida: a faixa vermelha e
    * desenhada no TOPO do modal, e quem clica em Salvar esta la embaixo, na
-   * secao Veiculo — o modal nao fecha, nada aparece, e a leitura e que o botao
-   * nao funcionou. Clicar de novo repete a recusa, e a pessoa conclui que o
-   * sistema travou. Mesmo defeito ja registrado noutra tela.
+   * secao Veiculo (o Salvar fica no cabecalho fixo, entao da para clicar
+   * rolado ate o fim). O modal nao fecha, nada aparece, e a leitura e que o
+   * botao nao funcionou — clicar de novo repete a recusa. Mesmo defeito ja
+   * registrado noutra tela, replantado por um formulario que ficou mais
+   * comprido que a tela.
+   *
+   * A referencia e na PROPRIA FAIXA, e `scrollIntoView`, e nao um
+   * `scrollTo(0)` no contorno do modal: a primeira tentativa rolava
+   * `.ios-modal-body`, que NAO e o elemento que rola — quem rola e o
+   * `.ios-modal` (medido no DOM: `clientHeight` 574 contra `scrollHeight`
+   * 1807). O conserto parecia certo no codigo e nao fazia nada na tela.
+   * `scrollIntoView` sobe por todos os ancestrais roladores sozinho, entao
+   * continua valendo se o CSS mudar de ideia sobre qual deles rola.
    */
-  const corpoDoModal = useRef(null)
+  const faixaDaRecusa = useRef(null)
   const searchTimer = useRef(null)
+  /* O que esta DIGITADO na barra. `crud.search` e o que ja foi perguntado ao
+     servidor — os dois sao diferentes durante os 400ms de atraso, e so o
+     primeiro pode desenhar o botao Limpar. O input era `defaultValue`, isto
+     e, nao-controlado: nao havia como limpa-lo por botao nem saber que havia
+     texto nele. */
+  const [textoDaBusca, setTextoDaBusca] = useState('')
   const emailTimer = useRef(null)
   const [toastMsg, setToastMsg] = useState('')
 
@@ -580,6 +596,12 @@ export default function Clients() {
     }
   }
 
+  // A faixa so existe no DOM depois do render que `setFormError` provoca —
+  // rolar dentro de `recusar()` miraria um elemento que ainda nao esta la.
+  useEffect(() => {
+    if (formError) faixaDaRecusa.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }, [formError])
+
   function clearFormData() {
     setFormData(modalMode === 'ficticio' ? {} : { pais: 'BRASIL' })
     setFieldErrors({})
@@ -917,10 +939,9 @@ export default function Clients() {
     return msg
   }
 
-  /** Mostra a recusa e ROLA ate ela: faixa fora da vista e faixa que ninguem le. */
+  /** Mostra a recusa. Quem rola ate ela e o efeito abaixo, quando ela existir. */
   function recusar(msg) {
     setFormError(msg)
-    corpoDoModal.current?.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
   async function handleSave(e) {
@@ -1176,10 +1197,42 @@ export default function Clients() {
         }
       />
 
-      {/* Search */}
-      <div className="ios-search">
-        <span className="ios-search-icon">🔍</span>
-        <input type="text" placeholder="Buscar..." defaultValue={crud.search} onChange={e => handleSearch(e.target.value)} />
+      {/* ─── A BARRA DE PESQUISA ───────────────────────────────────────
+          A MESMA da Agenda e de Ordens de Serviço (pedido do dono em
+          08/10/2026, a terceira tela da sequência): mesmo desenho, mesma linha
+          dizendo onde ela procura, e o mesmo motor no servidor
+          (`core/termo-de-busca.ts`).
+
+          O campo era um "Buscar..." sem dizer o que fazia — e procurava em
+          seis colunas, nenhuma delas a PLACA. "Quem é o dono da ABC1D23?" é
+          das perguntas mais comuns do atendimento, e a resposta estava a um
+          JOIN de distância. Dizer onde a busca procura é metade do uso: sem a
+          linha de baixo, ninguém tenta a placa, porque nada na tela promete
+          que ela funciona. */}
+      <div className="ios-card" style={{ padding: 12, marginBottom: 12 }}>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <span style={{ fontSize: 16, lineHeight: 1 }} aria-hidden="true">🔍</span>
+          <input
+            className="ios-input"
+            type="search"
+            value={textoDaBusca}
+            onChange={(e) => { setTextoDaBusca(e.target.value); handleSearch(e.target.value) }}
+            aria-label="Procurar cliente"
+            placeholder="Procurar: nome, CPF/CNPJ, placa, telefone, e-mail, cidade..."
+            style={{ flex: '1 1 240px', minWidth: 0 }}
+          />
+          {!!textoDaBusca && (
+            <button className="ios-btn ios-btn-secondary ios-btn-sm"
+              onClick={() => { setTextoDaBusca(''); handleSearch('') }}>
+              Limpar
+            </button>
+          )}
+        </div>
+        <div style={{ fontSize: 11, color: 'var(--color-text-secondary)', marginTop: 8, lineHeight: 1.5 }}>
+          Procura por nome e nome fantasia, CPF/CNPJ, telefone, WhatsApp, e-mail, endereço,
+          bairro, cidade, usuário da plataforma e também pela <strong>placa ou modelo</strong> de
+          qualquer veículo do cliente. Documento e telefone valem com ou sem máscara.
+        </div>
       </div>
 
       {/* Cards com contadores por status */}
@@ -1208,10 +1261,22 @@ export default function Clients() {
         <div className="ios-card">
           <div className="ios-empty">
             <div style={{ fontSize: 46, marginBottom: 10, lineHeight: 1 }}>🤝</div>
-            <div className="ios-empty-title">Nenhum cliente ainda</div>
+            {/* "Nenhum cliente ainda — comece em + Novo" era a resposta para
+                QUALQUER lista vazia, inclusive depois de procurar um nome.
+                Numa empresa com centenas de clientes, a tela convidava a
+                cadastrar o primeiro: dizer o errado com confianca e pior que
+                nao dizer. Com busca ou filtro ligado, o vazio e DELES. */}
+            <div className="ios-empty-title">
+              {crud.search ? 'Nada encontrado' : 'Nenhum cliente ainda'}
+            </div>
             <div className="ios-empty-text">
-              O cliente é o dono do veículo — é dele que saem o contrato, a fatura e a
-              {' '}ordem de instalação. Comece em <strong>+ Novo</strong>.
+              {crud.search ? (
+                <>Nenhum cliente casa com “{crud.search}”. A busca olha nome, CPF/CNPJ,
+                {' '}telefone, e-mail, cidade e a placa dos veículos.</>
+              ) : (
+                <>O cliente é o dono do veículo — é dele que saem o contrato, a fatura e a
+                {' '}ordem de instalação. Comece em <strong>+ Novo</strong>.</>
+              )}
             </div>
           </div>
         </div>
@@ -1386,9 +1451,9 @@ export default function Clients() {
                 </div>
               )}
             </div>
-            <div className="ios-modal-body" ref={corpoDoModal}>
+            <div className="ios-modal-body">
               {formError && (
-                <div style={{ padding: '10px 14px', marginBottom: 16, background: 'rgba(255,59,48,0.08)', borderRadius: 8, fontSize: 14, color: 'var(--color-red)' }}>
+                <div ref={faixaDaRecusa} style={{ padding: '10px 14px', marginBottom: 16, background: 'rgba(255,59,48,0.08)', borderRadius: 8, fontSize: 14, color: 'var(--color-red)' }}>
                   {formError}
                 </div>
               )}

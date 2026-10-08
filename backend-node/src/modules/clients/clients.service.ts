@@ -1,6 +1,6 @@
 import { parametros } from '../empresa/empresa.parametros.js'
 import type { Prisma } from '@prisma/client'
-import { prisma } from '../../config/database.js'
+import { prisma, sql } from '../../config/database.js'
 import { errors } from '../../core/response.js'
 import { gerarCodigoIndicacaoUnico } from '../../core/referral-code.js'
 import {
@@ -10,10 +10,11 @@ import {
   type DelegadoAgrupavel,
   type Grupo,
 } from '../../core/facetas.js'
-import { contem, igual } from '../../core/busca.js'
+import { igual } from '../../core/busca.js'
 import { padronizarCaixa } from '../../core/caixa-do-cadastro.js'
 import { documentoJaUsado } from '../sync/conflito-de-identidade.js'
 import { criarVeiculoDoCadastro } from './veiculo-do-cadastro.js'
+import { condicaoDoTermo } from '../../core/termo-de-busca.js'
 
 const FILLABLE_FIELDS = [
   'nome', 'nome_fantasia', 'cpf_cnpj', 'telefone', 'whatsapp', 'telefone_fixo',
@@ -50,6 +51,15 @@ export const CAIXA_DO_CLIENTE = {
 
 export interface Filtros {
   search?: string
+  /**
+   * Os ids que o texto da busca alcancou, ja resolvidos em SQL por
+   * `idsQueCasam`. `null`/ausente = ninguem buscou nada; lista VAZIA = a
+   * busca nao achou ninguem, e a listagem tem de vir vazia.
+   *
+   * Nao vem da query: quem preenche sao `list` e `facets`, que sao async.
+   * `montarWhere` e sincrona e usada pelas duas, e nao teria como consultar.
+   */
+  idsDaBusca?: bigint[] | null
   status?: string
   tipo_cadastro?: string
   forma_pagamento?: string
@@ -87,6 +97,66 @@ const ROTULOS: Record<CampoFacetado, Record<string, string>> = {
 const clientes = () => prisma.clients as unknown as DelegadoAgrupavel
 
 /**
+ * QUEM CASA COM O TEXTO DIGITADO — resolvido em SQL, antes do Prisma.
+ *
+ * ─── Por que uma consulta a parte, e nao um `OR` no `where` ───────────
+ *
+ * A busca de Clientes era um `OR` de seis `contains` do Prisma (nome,
+ * documento, telefone, whatsapp, e-mail, cidade). Isso resolve maiuscula
+ * (`core/busca.ts`) e nada alem disso:
+ *
+ *   · "jose" nao achava "JOSÉ" — e o cadastro guarda com acento;
+ *   · "43999887766" nao achava "(43) 99988-7766" — e a ficha MOSTRA com
+ *     mascara, entao e assim que a pessoa copia o numero;
+ *   · "jose silva" nao achava "JOSE ANDRE SILVA", porque o `contains` procura
+ *     a frase inteira e "ANDRE" esta no meio;
+ *   · e a PLACA nao achava ninguem, embora "o dono da ABC1D23" seja uma das
+ *     perguntas mais comuns do atendimento — a placa vive em `vehicles`.
+ *
+ * O Prisma nao tem como dobrar acento nem comparar digitos de uma coluna
+ * mascarada; isso exige SQL. Mas reescrever a listagem inteira em SQL cru
+ * levaria junto os contadores por status, os seletores de faceta e a
+ * paginacao — tres coisas que funcionam e nao tem nada a ver com busca.
+ *
+ * Entao a busca resolve PRIMEIRO quais ids casam, e o resto da listagem
+ * continua como esta, filtrando por `id IN (...)`. O motor e o mesmo da
+ * Agenda e de Ordens de Servico (`core/termo-de-busca.ts`), que e o ponto:
+ * a mesma palavra tem de achar a mesma pessoa nas tres telas.
+ *
+ * `DISTINCT` por causa do `LEFT JOIN` com veiculos — um cliente com cinco
+ * placas voltaria cinco vezes.
+ *
+ * ─── O teto ───────────────────────────────────────────────────────────
+ *
+ * Cinco mil ids e um `IN` grande, mas ainda saudavel; acima disso a busca nao
+ * esta ajudando ninguem a achar nada. Quem chama recebe a lista e nao precisa
+ * saber do teto — a listagem pagina em cima dela como paginava antes.
+ */
+async function idsQueCasam(tenantId: number, search?: string): Promise<bigint[] | null> {
+  const condicao = search
+    ? condicaoDoTermo(search, {
+      texto: [
+        'c.nome', 'c.nome_fantasia', 'c.email', 'c.email_secundario',
+        'c.cidade', 'c.bairro', 'c.endereco', 'c.referencia',
+        'c.usuario_plataforma', 'c.referral_code',
+        'v.placa', 'v.modelo',
+      ],
+      digitos: ['c.telefone', 'c.whatsapp', 'c.telefone_fixo', 'c.cpf_cnpj', 'c.cep'],
+    })
+    : null
+  if (!condicao) return null
+
+  const linhas = await prisma.$queryRaw<Array<{ id: bigint }>>(sql`
+    SELECT DISTINCT c.id
+    FROM clients c
+    LEFT JOIN vehicles v ON v.client_id = c.id AND v.tenant_id = c.tenant_id
+    WHERE c.tenant_id = ${BigInt(tenantId)} AND ${condicao}
+    LIMIT 5000
+  `)
+  return linhas.map((l) => l.id)
+}
+
+/**
  * O `where` da listagem.
  *
  * `ignorar` serve as contagens dos seletores, que precisam do recorte SEM o
@@ -98,16 +168,12 @@ function montarWhere(tenantId: number, p: Filtros, ignorar?: CampoFacetado): Pri
   const where: Prisma.clientsWhereInput = { tenant_id: BigInt(tenantId) }
   if (p.vendedor_id !== undefined) where.vendedor_id = p.vendedor_id
 
-  if (p.search) {
-    where.OR = [
-      { nome: contem(p.search) },
-      { cpf_cnpj: contem(p.search) },
-      { telefone: contem(p.search) },
-      { whatsapp: contem(p.search) },
-      { email: contem(p.search) },
-      { cidade: contem(p.search) },
-    ]
-  }
+  // Lista VAZIA nao e "sem filtro": e "o texto nao casou com ninguem", e
+  // precisa devolver zero. Por isso o teste e contra `null`, e nao contra o
+  // tamanho — foi assim que uma busca sem resultado quase virou "mostra todo
+  // mundo", que e o pior resultado possivel numa tela de cadastro.
+  if (p.idsDaBusca != null) where.id = { in: p.idsDaBusca }
+
   const foraDaListagem: Prisma.clientsWhereInput[] = []
 
   if (p.status) {
@@ -137,8 +203,23 @@ function montarWhere(tenantId: number, p: Filtros, ignorar?: CampoFacetado): Pri
 
   if (foraDaListagem.length > 0) where.NOT = foraDaListagem
 
-  // Enum: a chave e o proprio valor do banco. O grupo dos sem valor pega o
-  // nulo e o texto vazio, que convivem na mesma coluna.
+  const facetas = condicoesDasFacetas(p, ignorar)
+  if (facetas.length) where.AND = facetas
+
+  return where
+}
+
+/**
+ * As condicoes dos seletores de forma de pagamento e periodicidade.
+ *
+ * Enum: a chave e o proprio valor do banco. O grupo dos sem valor pega o nulo
+ * E o texto vazio, que convivem na mesma coluna.
+ *
+ * Fora de `montarWhere` porque nao tem nada a ver com o recorte da listagem —
+ * e porque era este laco que levava aquela funcao acima do teto de
+ * complexidade do lint quando a busca por ids entrou.
+ */
+function condicoesDasFacetas(p: Filtros, ignorar?: CampoFacetado): Prisma.clientsWhereInput[] {
   const condicoes: Prisma.clientsWhereInput[] = []
   for (const campo of FACETADOS) {
     const chave = p[campo]
@@ -149,16 +230,17 @@ function montarWhere(tenantId: number, p: Filtros, ignorar?: CampoFacetado): Pri
         : ({ [campo]: chave } as Prisma.clientsWhereInput)
     )
   }
-  if (condicoes.length) where.AND = condicoes
-
-  return where
+  return condicoes
 }
 
 /** As opcoes dos seletores, contadas dentro do recorte atual. */
 export async function facets(tenantId: number, p: Filtros) {
+  // UMA vez, e nao dentro do map: sao duas facetas, e resolver por faceta
+  // faria a mesma consulta duas vezes para responder a mesma pergunta.
+  const comIds: Filtros = { ...p, idsDaBusca: await idsQueCasam(tenantId, p.search) }
   const [formas_pagamento, periodicidades] = await Promise.all(
     FACETADOS.map(async (campo) => {
-      const grupos = await agruparCampo(clientes(), campo, montarWhere(tenantId, p, campo), chaveCrua)
+      const grupos = await agruparCampo(clientes(), campo, montarWhere(tenantId, comIds, campo), chaveCrua)
       return grupos.map((g) => ({ ...g, rotulo: ROTULOS[campo][g.chave] ?? g.rotulo })) as Grupo[]
     })
   )
@@ -166,7 +248,7 @@ export async function facets(tenantId: number, p: Filtros) {
 }
 
 export async function list(p: ListParams) {
-  const where = montarWhere(p.tenantId, p)
+  const where = montarWhere(p.tenantId, { ...p, idsDaBusca: await idsQueCasam(p.tenantId, p.search) })
 
   // Contadores por status, independentes do filtro que o usuario aplicou.
   //
