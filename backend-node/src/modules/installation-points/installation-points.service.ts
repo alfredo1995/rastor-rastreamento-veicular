@@ -3,7 +3,7 @@ import { prisma } from '../../config/database.js'
 import { errors } from '../../core/response.js'
 import { statusCounts } from '../../core/status-counts.js'
 import { contem } from '../../core/busca.js'
-import { geocodificar } from '../../services/geocodificacao.js'
+import { geocodificarComMotivo } from '../../services/geocodificacao.js'
 
 const FILLABLE = ['nome', 'responsavel', 'endereco', 'cidade', 'estado', 'telefone', 'valor_por_instalacao'] as const
 const UPDATABLE = [...FILLABLE, 'status'] as const
@@ -108,28 +108,71 @@ const CAMPOS_DO_ENDERECO = ['endereco', 'cidade', 'estado'] as const
 function valorDepoisDaEdicao(
   campo: (typeof CAMPOS_DO_ENDERECO)[number],
   data: Record<string, unknown>,
-  atual?: { endereco: string | null; cidade: string | null; estado: string | null }
+  atual?: PontoAtual
 ): string | null {
   return (campo in data ? data[campo] : atual?.[campo]) as string | null
 }
 
+/**
+ * O ponto como ele esta no banco — endereco E coordenada.
+ *
+ * A coordenada entra aqui por causa de uma promessa que a tela fazia e o
+ * servidor nao cumpria: sem mapa, a ficha diz "salve o cadastro de novo para
+ * tentar outra vez", e salvar de novo NAO tentava nada, porque a reconsulta so
+ * acontecia quando o endereco MUDAVA. Ponto que ficou sem coordenada — porque
+ * o geocodificador recusou naquele minuto, ou porque foi cadastrado antes do
+ * mapa existir — nunca mais ganhava mapa por si so.
+ */
+interface PontoAtual {
+  endereco: string | null
+  cidade: string | null
+  estado: string | null
+  latitude: unknown
+}
+
 async function coordenadasDoEndereco(
   data: Record<string, unknown>,
-  atual?: { endereco: string | null; cidade: string | null; estado: string | null }
+  atual?: PontoAtual
 ): Promise<Record<string, unknown>> {
   const mudou = CAMPOS_DO_ENDERECO.some(
     (c) => c in data && String(data[c] ?? '') !== String(atual?.[c] ?? '')
   )
-  if (atual && !mudou) return {}
+  // Ponto SEM coordenada tenta de novo a cada gravacao que traga o endereco —
+  // e o que faz a instrucao da tela ser verdade. Ponto que ja tem mapa fica
+  // intocado: nao gasta consulta, e nenhuma edicao de telefone o apaga.
+  const pediuDeNovo = atual != null && atual.latitude == null && 'endereco' in data
+  if (atual && !mudou && !pediuDeNovo) return {}
 
-  const achou = await geocodificar(
+  const r = await geocodificarComMotivo(
     valorDepoisDaEdicao('endereco', data, atual),
     valorDepoisDaEdicao('cidade', data, atual),
     valorDepoisDaEdicao('estado', data, atual)
   )
+
+  /*
+   * 429 NAO APAGA COORDENADA BOA.
+   *
+   * Antes a funcao chamava `geocodificar`, que devolve so a coordenada: "o
+   * servico nao conhece este endereco" e "o servico recusou atender" viravam
+   * o mesmo `null`, e a gravacao zerava latitude e longitude e carimbava
+   * `geocodificado_em` — a marca que diz "ja tentamos, nao tente de novo".
+   *
+   * O prejuizo e conhecido e esta medido em `services/geocodificacao.ts`: em
+   * 07/10/2026, um minuto de 429 do Nominatim marcou 42 enderecos BONS da
+   * empresa 66 como irresoluveis para sempre. Ali o conserto foi criar
+   * `geocodificarComMotivo`; aqui o caller continuava usando a porta antiga,
+   * entao o ponto de instalacao seguia exposto — e agora MAIS exposto, porque
+   * o retorno acima faz ponto sem coordenada consultar a cada gravacao, o que
+   * multiplica as chances de cair numa recusa.
+   *
+   * `servico_indisponivel` e temporario: nao se escreve nada, o que estava no
+   * banco fica, e a proxima gravacao tenta de novo.
+   */
+  if (r.motivo === 'servico_indisponivel') return {}
+
   return {
-    latitude: achou?.latitude ?? null,
-    longitude: achou?.longitude ?? null,
+    latitude: r.coordenada?.latitude ?? null,
+    longitude: r.coordenada?.longitude ?? null,
     geocodificado_em: new Date(),
   }
 }
@@ -151,6 +194,7 @@ export async function update(id: number, tenantId: number, input: Record<string,
   const data = pick(input, UPDATABLE)
   const mapa = await coordenadasDoEndereco(data, {
     endereco: atual.endereco, cidade: atual.cidade, estado: atual.estado,
+    latitude: atual.latitude,
   })
   return prisma.installation_points.update({
     where: { id: BigInt(id) },
