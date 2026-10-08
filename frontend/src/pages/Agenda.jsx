@@ -984,6 +984,14 @@ function ResultadoDaBusca({
             {total === 1 ? ' resultado' : ' resultados'} para “{termo}” —{' '}
             {ordens.length} na agenda de ordens
             {!ehTecnico && `, ${leads.length} no funil`}
+            {/* CORTE DECLARADO. Lista truncada em silencio se le como "e so
+                isso que existe", e e assim que a visita na posicao 61 vira
+                "sumiu do sistema". */}
+            {dados?.cortou && (
+              <span style={{ color: 'var(--color-orange)', fontWeight: 600 }}>
+                {' '}· há mais do que isto — escreva mais para estreitar a busca
+              </span>
+            )}
           </>
         )}
       </div>

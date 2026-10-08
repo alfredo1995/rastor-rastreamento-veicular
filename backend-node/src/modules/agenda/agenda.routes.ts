@@ -249,12 +249,34 @@ agendaRouter.get('/agenda/busca', async (req, res, next) => {
     const installerId = await instaladorPermitido(req, null)
     const ehTecnico = req.auth?.perfil === 'instalador'
 
-    const [ordens, leads] = await Promise.all([
-      ordensNoPeriodo({ tenantId, termo: bruto, installerId, limite: 60 }),
-      ehTecnico ? Promise.resolve([]) : compromissosDoFunil({ tenantId, termo: bruto, limite: 30 }),
+    /**
+     * O TETO, e por que a resposta DIZ que cortou.
+     *
+     * "tecnico teste geral" devolve a agenda inteira daquele tecnico, e numa
+     * empresa com movimento isso passa de sessenta. Sem o aviso, a tela
+     * anunciaria "60 resultados" e quem procurasse a visita que ficou na
+     * posicao 61 concluiria que ela nao existe — o engano que esta busca veio
+     * justamente desfazer, agora com cara de resposta completa.
+     *
+     * Pede-se UM a mais que o teto: se voltou o extra, houve corte. Contar o
+     * total com um `COUNT(*)` seria uma segunda consulta para responder uma
+     * pergunta de sim-ou-nao.
+     */
+    const TETO_ORDENS = 60
+    const TETO_LEADS = 30
+    const [ordensMais, leadsMais] = await Promise.all([
+      ordensNoPeriodo({ tenantId, termo: bruto, installerId, limite: TETO_ORDENS + 1 }),
+      ehTecnico ? Promise.resolve([]) : compromissosDoFunil({ tenantId, termo: bruto, limite: TETO_LEADS + 1 }),
     ])
 
-    success(res, { termo: bruto, termo_curto: false, ordens, leads })
+    success(res, {
+      termo: bruto,
+      termo_curto: false,
+      ordens: ordensMais.slice(0, TETO_ORDENS),
+      leads: leadsMais.slice(0, TETO_LEADS),
+      cortou: ordensMais.length > TETO_ORDENS || leadsMais.length > TETO_LEADS,
+      teto: TETO_ORDENS,
+    })
   } catch (e) { next(e) }
 })
 

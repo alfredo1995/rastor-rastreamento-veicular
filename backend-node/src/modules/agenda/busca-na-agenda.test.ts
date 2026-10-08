@@ -172,6 +172,19 @@ describe('busca na agenda', () => {
     expect(d.leads).toHaveLength(0)
   })
 
+  it('quando corta, DIZ que cortou (lista truncada em silencio parece completa)', async () => {
+    // A empresa de teste e compartilhada: em vez de afirmar um numero, a
+    // pergunta e de coerencia — "cortou" so pode ser verdade quando a lista
+    // chegou no teto, e nunca pode ser falso estando cheia.
+    const d = await buscar(MARCA)
+    const corpo = d as unknown as { cortou: boolean; teto: number }
+    expect(typeof corpo.cortou, 'a resposta precisa dizer se a lista foi cortada').toBe('boolean')
+    expect(d.ordens.length).toBeLessThanOrEqual(corpo.teto)
+    if (d.ordens.length < corpo.teto) {
+      expect(corpo.cortou, 'lista abaixo do teto nao pode ser anunciada como cortada').toBe(false)
+    }
+  })
+
   it('o curinga do LIKE nao vaza: "%" sozinho nao devolve a agenda inteira', async () => {
     // Sem escapar, `%%%` casaria TODA linha e a busca viraria um despejo.
     const d = await buscar('%%')
