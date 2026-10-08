@@ -7,6 +7,35 @@
 
 Atualizado em: 08/10/2026
 
+## 08/10 (fim da tarde) — o campo Plano do lead virou a TABELA DE PRECOS (`fa92e59`, `9f45cbd`)
+
+Pedido do dono, com print do cadastro de lead: "no campo plano tem que vir as
+opcoes de plano para poder selecionar". Era um `<input>` de texto livre, e o
+que se digitava ali nao casava com `plans.nome` — o nome que a cobranca usa.
+Nao e cosmetico: "Converter em Cliente" copia o campo para
+`clients.modelo_contrato` e o Valor Estimado para `clients.valor_mensal`.
+
+Medido na empresa 66 antes de escrever: `RASTREAMENTO PLUS` (3 leads),
+`RASTREAMENTO FROTA` (3), e tambem `100` e `1`. Ou seja, ja havia lixo gravado,
+e um dos valores (`RASTREAMENTO FROTA`) nao existe na tabela de precos.
+
+O seletor le `/plans?status=ativo` (8 planos na 66) e grava `plans.nome` exato.
+Tres casos conferidos na tela, com o vendedor da 66:
+
+- lead novo: lista os 8 com preco, e escolher preenche o Valor Estimado com
+  `valor x quantidade` (3 x 79,90 = 239,70);
+- lead antigo que casa: `RASTREAMENTO PLUS` abre selecionado como
+  "Rastreamento Plus — R$ 69,90" (casamento por chave sem acento/caixa, que e o
+  que salva o dado antigo — `mudar()` gravava MAIUSCULO sem acento);
+- lead antigo que nao casa: `RASTREAMENTO FROTA (fora da tabela)`, visivel em
+  vez de seletor vazio — vazio faria o Salvar apagar o plano escrito.
+
+**O defeito que so a tela acusou:** o primeiro calculo mostrou
+`239,70000000000002` no campo. `79.90 * 3` em ponto flutuante, com lint e build
+verdes. Arredondar em centavos na origem (`valorDoPlano`) foi o `9f45cbd`.
+
+Print: `Downloads/plano-no-cadastro-de-lead-2026-10-08.jpg`.
+
 ## 08/10 (tarde) — a REVISAO do dado que os dois defeitos deixaram
 
 O conserto de codigo foi publicado em `dc0715f` (confirmado no `/api/health`), e
