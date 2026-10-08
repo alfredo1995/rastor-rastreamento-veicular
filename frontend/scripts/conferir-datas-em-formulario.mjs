@@ -140,11 +140,24 @@ function autoteste() {
    * so olha QUEM chama, nunca o que a funcao devolve. Era uma guarda que
    * aprovava o defeito que ela existia para evitar.
    */
+  const INSTANTE_COM_FUSO = '2026-10-26T16:30:00.000Z'
   const comportamento = [
     ['data ISO vira YYYY-MM-DD', paraCampoDeData('2026-10-26T00:00:00.000Z', 'date'), '2026-10-26'],
     ['mes recorta em 7', paraCampoDeData('2026-10-26T00:00:00.000Z', 'month'), '2026-10'],
     ['hora recorta em 5', paraCampoDeData('16:30:00', 'time'), '16:30'],
-    ['data-hora recorta em 16', paraCampoDeData('2026-10-26T16:30:00.000Z', 'datetime-local'), '2026-10-26T16:30'],
+    // `datetime-local` e INSTANTE, nao dia civil: o campo mostra o relogio de
+    // quem le. Ate 08/10/2026 esta linha cobrava o recorte cru do ISO
+    // (`'2026-10-26T16:30'`) — ou seja, a guarda afirmava como CORRETO o
+    // defeito do agendamento do lead, que abria tres horas adiante e andava
+    // mais tres a cada Salvar. Era a mesma armadilha que o proprio cabecalho
+    // abaixo descreve: guarda que aprova o defeito que existe para evitar.
+    //
+    // A asercao e de IDA E VOLTA de proposito. Comparar com uma hora escrita a
+    // mao ('13:30') passaria aqui e falharia no CI, que roda em UTC — e o
+    // contrario tambem: a versao antiga desta linha so ficava verde PORQUE o
+    // valor esperado era o de Greenwich. Ida e volta reprova em qualquer fuso.
+    ['instante volta ao MESMO instante', new Date(paraCampoDeData(INSTANTE_COM_FUSO, 'datetime-local')).toISOString(), INSTANTE_COM_FUSO],
+    ['hora de parede sem fuso passa intacta', paraCampoDeData('2026-10-26T16:30', 'datetime-local'), '2026-10-26T16:30'],
     ['TEXTO passa inteiro', paraCampoDeData('TECNICO OPERACIONAL DA FROTA', 'text'), 'TECNICO OPERACIONAL DA FROTA'],
     ['telefone mascarado passa inteiro', paraCampoDeData('(31) 95256-7890', 'text'), '(31) 95256-7890'],
     ['tipo desconhecido passa inteiro', paraCampoDeData('BELO HORIZONTE', 'tel'), 'BELO HORIZONTE'],
