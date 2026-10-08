@@ -88,10 +88,13 @@
 2026-10-07-tipo-e-cor-do-veiculo-do-lead-postgres.sql
 2026-10-08-telefone-do-lead-sem-codigo-do-pais-mariadb.sql
 2026-10-08-telefone-do-lead-sem-codigo-do-pais-postgres.sql
+2026-10-08-mapa-da-ordem-sem-consulta-feita-mariadb.sql
+2026-10-08-mapa-da-ordem-sem-consulta-feita-postgres.sql
 2026-10-08-agendamento-que-a-tela-empurrou-mariadb.sql
 2026-10-08-agendamento-que-a-tela-empurrou-postgres.sql
 2026-10-08-telefone-que-a-tela-mutilou-mariadb.sql
 2026-10-08-telefone-que-a-tela-mutilou-postgres.sql
+2026-10-08-agendamento-do-lead-como-instante-postgres.sql
 antes-do-push/01-vehicles-sem-placa-deixa-de-ser-gerada.sql
 antes-do-push/02-precos-unico-de-referencia.sql
 antes-do-push/03-plan-vehicle-uma-placa-um-plano.sql

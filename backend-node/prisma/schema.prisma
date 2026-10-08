@@ -513,6 +513,17 @@ model client_leads {
   status              String    @default("novo") @db.VarChar(20)
   motivo_perda        String?   @db.VarChar(50)
   motivo_detalhe      String?   @db.Text
+  /// O agendamento do funil. No PostgreSQL esta coluna e `timestamptz` desde
+  /// 08/10/2026, porque como timestamp NAIVE o Prisma devolvia hora de parede
+  /// carimbada com `Z` e o painel mostrava o agendamento 3h antes (ver o
+  /// comentario em `schema.postgres.prisma`).
+  ///
+  /// **O MariaDB nao tem equivalente**: `datetime` nao guarda fuso, e o
+  /// `timestamp` dele converte pelo fuso da sessao nas duas pontas, que e
+  /// outro comportamento. Se o plano de volta (`DB_PROVIDER`) for acionado, o
+  /// defeito do agendamento VOLTA aqui — e o conserto seria o oposto do que
+  /// esta no frontend hoje. Fica escrito porque e a unica divergencia de
+  /// COMPORTAMENTO entre os dois schemas, e nao da para descobrir medindo.
   proxima_acao        DateTime?
   observacao          String?   @db.Text
   client_id           BigInt?   @db.UnsignedBigInt

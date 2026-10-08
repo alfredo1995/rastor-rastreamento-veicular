@@ -39,13 +39,6 @@ import {
 const soDigitos = (v) => String(v || '').replace(/\D/g, '')
 const fmtBRL = (v) => Number(v ?? 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 
-/** Ver [[linkDoWhatsapp]] em Leads.jsx: sem o 55 o WhatsApp recusa o número. */
-function linkDoWhatsapp(valor) {
-  const d = soDigitos(valor)
-  if (d.length < 10) return null
-  return `https://wa.me/${d.length <= 11 ? `55${d}` : d}`
-}
-
 /**
  * Uma seção da ficha: o cabeçalho (ícone + nome) e a caixa com os dados.
  *
@@ -237,15 +230,12 @@ export default function FichaDoLead({
                 href={soDigitos(telefone).length >= 10 ? `tel:${soDigitos(telefone)}` : null}
                 cor="var(--color-blue)" titulo="Ligar"
               />
-              <DadoComAtalho
-                icone={<IconeCelular tamanho={14} />} rotulo="WhatsApp" valor={whatsapp}
-                href={linkDoWhatsapp(whatsapp)} cor="#25D366" titulo="Abrir conversa no WhatsApp"
-              />
-              <DadoComAtalho
-                icone={<IconeEmail tamanho={14} />} rotulo="E-mail" valor={lead.email}
-                href={lead.email ? `mailto:${lead.email}` : null}
-                cor="var(--color-orange)" titulo="Escrever e-mail"
-              />
+              {/* WhatsApp e e-mail SEM o botao de atalho (dono, 08/10/2026):
+                  o quadradinho verde e o laranja colados ao valor pareciam
+                  parte do dado e nao acao, e so o telefone mantem o atalho.
+                  Por isso estes dois sao <Dado> cru, e nao <DadoComAtalho>. */}
+              <Dado icone={<IconeCelular tamanho={14} />} rotulo="WhatsApp">{whatsapp}</Dado>
+              <Dado icone={<IconeEmail tamanho={14} />} rotulo="E-mail">{lead.email || ''}</Dado>
               <Dado icone={<IconeDocumento tamanho={14} />} rotulo="CPF/CNPJ">
                 {formatCpfCnpj(lead.cpf_cnpj || '')}
               </Dado>
@@ -256,6 +246,12 @@ export default function FichaDoLead({
           <SecaoDaFicha espaco>
             <GradeDeDados minimo={170}>
               <Dado icone={<IconeDoVeiculo veiculo={lead} tamanho={14} />} rotulo="Veículo">{veiculo}</Dado>
+              {/* PLACA e ANO na ficha porque a consulta de placa do formulario
+                  (08/10/2026) passou a traze-los: dado que a empresa pagou
+                  para obter e que so aparecia dentro do modal de edicao e dado
+                  que ninguem consulta. */}
+              <Dado rotulo="Placa">{lead.veiculo_placa}</Dado>
+              <Dado rotulo="Ano">{lead.veiculo_ano}</Dado>
               <Dado rotulo="Cor">{lead.veiculo_cor}</Dado>
               <Dado rotulo="Quantidade">{lead.veiculo_quantidade || 1}</Dado>
               <Dado icone={<IconeEtiqueta tamanho={14} />} rotulo="Plano">{lead.plano}</Dado>

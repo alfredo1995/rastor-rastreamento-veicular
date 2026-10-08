@@ -74,18 +74,36 @@ export function paraCampoDeData(valor, tipo = 'date') {
    * UNICO `datetime-local` do painel, e o que a vendedora chama de
    * agendamento.
    *
-   * `client_leads.proxima_acao` e `timestamp without time zone`, e a API roda
-   * com `TZ=America/Sao_Paulo`: digitar 14:30 faz `new Date('...T14:30')`
-   * virar `17:30Z`, que e o instante CERTO, e e isso que o banco guarda.
-   * Recortar esse ISO em 16 caracteres devolve "17:30" — a hora do relogio de
-   * Greenwich — e o formulario reabria tres horas adiante. Pior: salvar de
-   * novo lia 17:30 como hora local e gravava `20:30Z`. **O horario andava +3h
-   * a cada Salvar**, e era literalmente isso que "fica trocando" descrevia.
+   * **A primeira versao deste comentario errou a causa, e o relato voltou no
+   * mesmo dia.** Ela afirmava que o banco guardava `17:30Z` (o instante) e que
+   * o defeito era recortar esse ISO. Medido em producao em 08/10/2026, pelo
+   * Prisma, contra a coluna de verdade:
    *
-   * A ficha do lead mostrava o valor CERTO ao lado (ela usa
-   * `dataDoInstanteBr`, que converte), entao as duas telas discordavam em tres
-   * horas sobre o mesmo lead — o que faz o defeito parecer que o sistema mexe
-   * no dado sozinho.
+   *   instante enviado:      2026-10-08T16:40:00.000Z  (13:40 em Sao Paulo)
+   *   gravado na coluna:     13:40          <- a HORA DE PAREDE, nao o instante
+   *   Prisma devolve:        13:40:00.000Z  <- um `Z` que e MENTIRA
+   *
+   * `timestamp without time zone` nao guarda fuso, e o Prisma converte o
+   * instante pelo fuso da SESSAO do PostgreSQL na escrita (tambem
+   * `America/Sao_Paulo`) — mas na leitura **nao converte de volta**: ele
+   * carimba um `Z` em hora de parede. A assimetria era a causa.
+   *
+   * Entao o recorte em 16 caracteres estava CERTO para esta coluna, e trocar
+   * o recorte por conversao virou o sinal do erro: a ficha e o formulario
+   * passaram a concordar em -3h. Era isso o "ainda troca o horario".
+   *
+   * ─── O que resolveu, e por que nao foi aqui ───────────────────────
+   *
+   * A coluna virou `timestamptz` (delta
+   * `2026-10-08-agendamento-do-lead-como-instante-postgres.sql`). Agora o `Z`
+   * da resposta e verdade, e esta funcao — que converte — esta certa, junto
+   * com `dataDoInstanteBr` na ficha e o cartao do funil. Os tres leem a mesma
+   * coisa pela primeira vez.
+   *
+   * A licao de processo: a camada errada foi corrigida porque o fuso foi
+   * DEDUZIDO do codigo em vez de medido no banco. Tres relogios diferentes
+   * participam disso (ver [[tres-relogios-vps-app-banco]]), e nenhum deles se
+   * descobre lendo o arquivo.
    *
    * ─── A regra ──────────────────────────────────────────────────────
    *
@@ -187,10 +205,14 @@ export function formatCpfCnpj(val) {
  *
  * Telefone brasileiro tem 10 digitos (fixo) ou 11 (celular); com o codigo do
  * pais, 12 ou 13. So nesses dois tamanhos o 55 da frente e codigo de pais —
- * porque **nao existe DDD 55 no Brasil**. Em qualquer outro tamanho o numero
- * passa intacto: campo de cadastro que "corrige" o que nao entende perde
- * dado, e telefone estranho gravado como esta ainda pode ser conferido por
- * quem atende.
+ * porque **nenhum numero nacional tem 12 ou 13 digitos**. (A primeira versao
+ * deste comentario dizia "nao existe DDD 55 no Brasil". Existe: e Santa Maria
+ * e o oeste do Rio Grande do Sul. A regra continua certa, mas pelo motivo
+ * acima — e justificativa errada e o que autoriza a proxima pessoa a mexer no
+ * tamanho achando que entendeu.) Em qualquer outro tamanho o numero passa
+ * intacto: campo de cadastro que "corrige" o que nao entende perde dado, e
+ * telefone estranho gravado como esta ainda pode ser conferido por quem
+ * atende.
  *
  * A MESMA regra vive no backend em `core/telefone.ts`, que limpa a importacao
  * de planilha — a porta por onde as 1.018 linhas entraram. Aqui ela conserta
@@ -203,13 +225,46 @@ function semCodigoDoPais(digitos) {
   return digitos.slice(2)
 }
 
+/**
+ * A MASCARA NAO APAGA DIGITO — nem um, nunca.
+ *
+ * ─── O prejuizo real, medido em 08/10/2026 ──────────────────────────
+ *
+ * Esta funcao cortava com `.slice(0, maxDigits)`, e o formulario grava o que
+ * ela DESENHA. Entao ela nao era so uma mascara: era uma porta de escrita, e
+ * cortava dado de verdade em dois casos medidos no mesmo dia.
+ *
+ * - `5511986957338` (treze digitos, da planilha) virava "(55) 11986-9573" —
+ *   com os dois ultimos digitos APAGADOS. Dois leads da empresa 65 estao
+ *   assim no banco porque alguem abriu a ficha e salvou. Um foi recuperado do
+ *   backup de 07/10; o outro nasceu assim e **nao existe em backup nenhum**:
+ *   os dois digitos foram perdidos para sempre.
+ * - Pior, o estrago se auto-sustenta: o que sobrou tem ONZE digitos, e a
+ *   regra do codigo do pais so alcanca 12 e 13. O numero errado passa intacto,
+ *   mascara igual e se regrava a cada Salvar. Consertar a leitura do 55 nao
+ *   tirava o lead desse estado.
+ *
+ * ─── A regra ────────────────────────────────────────────────────────
+ *
+ * `maxDigits` deixa de CORTAR e passa a ser so a forma PREFERIDA do campo. O
+ * que nao couber na forma conhecida aparece cru, sem mascara: um numero
+ * estranho visivel quem atende confere, um digito apagado ninguem recupera.
+ *
+ * Consequencia deliberada no campo de telefone FIXO (`maxDigits` 10): colar
+ * um celular de onze digitos ali passa a mostrar "(11) 99178-5801" em vez de
+ * "(11) 9917-8580". A pessoa ve que colou no campo errado — antes o campo
+ * fingia aceitar e gravava um numero que nao disca.
+ *
+ * A guarda esta em `telefone-nao-perde-digito.test.js`, e ela mede os DIGITOS
+ * que entram contra os que saem — nao o formato. Mascara que concorda com
+ * mascara nao prova nada sobre o que foi para o banco.
+ */
 export function formatPhone(val, maxDigits = 11) {
-  // O 55 sai ANTES do `slice`: decidir depois de cortar e impossivel, porque
-  // o corte e justamente o que apaga o digito que faria a conta fechar —
-  // `5511991785801` cortado em 11 vira `55119917858`, que parece um celular
-  // valido com DDD 55. E com `maxDigits` 10 (telefone fixo) o corte derrubaria
-  // dois digitos do numero de verdade.
-  const digits = semCodigoDoPais(String(val || '').replace(/\D/g, '')).slice(0, maxDigits)
+  const digits = semCodigoDoPais(String(val || '').replace(/\D/g, ''))
+  // Forma que a mascara brasileira nao sabe desenhar: passa CRUA. O teto e
+  // `maxDigits` ou 11, o que for maior — assim o campo de fixo continua
+  // desenhando um celular colado nele, em vez de cortar o digito a mais.
+  if (digits.length > Math.max(maxDigits, 11)) return digits
   if (digits.length <= 10) {
     return digits.replace(/(\d{2})(\d{4})(\d{0,4})/, (_, a, b, c) =>
       c ? `(${a}) ${b}-${c}` : b ? `(${a}) ${b}` : a ? `(${a}` : ''

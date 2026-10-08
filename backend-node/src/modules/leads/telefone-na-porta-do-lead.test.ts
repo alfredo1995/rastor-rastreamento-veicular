@@ -1,0 +1,122 @@
+import { describe, it, expect, beforeAll, afterAll } from 'vitest'
+import { subirApi, tenantDeTeste, type ApiDeTeste } from '../../test-support/api.js'
+import { prisma } from '../../config/database.js'
+
+/**
+ * O TELEFONE MUTILADO NAO ENTRA MAIS, E NAO SE REGRAVA.
+ *
+ * ─── O prejuizo real, medido em 08/10/2026 ────────────────────────────
+ *
+ * Dois leads da empresa 65 estavam no banco como `(55) 11986-9573`: a mascara
+ * antiga cortou os dois ultimos digitos do celular e o Salvar gravou **a
+ * mascara** de volta. O que ficou tem ONZE digitos, e nenhuma regra do codigo
+ * do pais alcanca onze (elas exigem 12 ou 13). Entao o numero errado passava
+ * intacto, mascarava igual e **se regravava a cada Salvar**: o defeito deixou
+ * de depender da planilha e passou a se sustentar sozinho.
+ *
+ * Consertar a mascara arruma quem ENTRA daqui para frente. O que tira o lead
+ * do estado ruim e a recusa nesta porta: ela obriga a correcao a passar por
+ * quem tem o numero de verdade, que e a unica fonte que sobrou (de um dos dois
+ * leads, os digitos sumiram de todos os oito backups diarios).
+ *
+ * ─── Por que testar pela ROTA ─────────────────────────────────────────
+ *
+ * `telefoneImpossivel` tem teste de unidade, e ele passaria igual se o zod do
+ * `/leads` nao chamasse a funcao — era o caso ate hoje. Regra testada sozinha
+ * nao prova que a porta a aplica (ver [[testar-a-regra-nao-testa-a-porta]]).
+ * As afirmacoes aqui sao sobre o STATUS da rota e sobre o que ficou no BANCO.
+ */
+
+const MARCA = 'TELEFONE_NA_PORTA'
+
+let api: ApiDeTeste
+let tenantId: number
+const criados: bigint[] = []
+
+function corpo(extra: Record<string, unknown> = {}) {
+  const sufixo = String(Date.now()).slice(-9)
+  return { nome: `${MARCA} ${sufixo}`, ...extra }
+}
+
+beforeAll(async () => {
+  api = await subirApi()
+  await api.autenticar()
+  tenantId = await tenantDeTeste()
+})
+
+afterAll(async () => {
+  if (criados.length > 0) await prisma.client_leads.deleteMany({ where: { id: { in: criados } } })
+  await api.encerrar()
+})
+
+describe('a porta do lead e o telefone', () => {
+  it('recusa o numero que a mascara mutilou, e diz o que fazer', async () => {
+    const r = await api.post('/api/leads', corpo({ telefone: '(55) 11986-9573' }))
+
+    expect(r.status, 'a rota aceitou um telefone que nenhum numero do Brasil pode ter').toBe(422)
+    const texto = JSON.stringify(r.json)
+    expect(texto, 'o erro tem que nomear o campo').toContain('telefone')
+    // A mensagem precisa dizer o que a pessoa faz a seguir — "Dados invalidos"
+    // manda ela adivinhar (ver [[erro-de-validacao-nomeia-o-campo]]).
+    expect(texto.toLowerCase()).toContain('cortado')
+  })
+
+  it('o mesmo numero na coluna de WhatsApp tambem e recusado', async () => {
+    const r = await api.post('/api/leads', corpo({ whatsapp: '55119869573' }))
+    expect(r.status).toBe(422)
+  })
+
+  it('o numero de treze digitos da planilha PASSA, e entra sem o 55', async () => {
+    /*
+     * O caso que NAO pode ser confundido com o de cima: `5511986957338` e um
+     * telefone inteiro, exportado no formato internacional. Ele vira
+     * `11986957338` e e gravado — se a recusa o pegasse, a importacao da
+     * carteira de 1.018 leads pararia de funcionar.
+     */
+    const r = await api.post('/api/leads', corpo({ telefone: '5511986957338' }))
+    expect(r.status, 'a recusa esta larga demais e pegou um numero legitimo').toBe(201)
+
+    const id = BigInt(r.json.data.id)
+    criados.push(id)
+    const lead = await prisma.client_leads.findUniqueOrThrow({ where: { id } })
+    expect(lead.telefone).toBe('11986957338')
+    expect(Number(lead.tenant_id)).toBe(tenantId)
+  })
+
+  it('o celular de Santa Maria (DDD 55 de verdade) passa', async () => {
+    /*
+     * O DDD 55 EXISTE — Santa Maria e o oeste do Rio Grande do Sul. A recusa
+     * nao pode ser "comeca com 55": ela e "comeca com 55 E nao tem 9 na
+     * terceira casa", porque numero de onze digitos no Brasil e sempre celular
+     * e celular sempre comeca com 9.
+     */
+    const r = await api.post('/api/leads', corpo({ telefone: '55998765432' }))
+    expect(r.status, 'a recusa bloqueou um celular legitimo do DDD 55').toBe(201)
+    criados.push(BigInt(r.json.data.id))
+  })
+
+  it('editar um lead ja mutilado nao regrava o numero errado', async () => {
+    /*
+     * O ciclo que fazia o defeito se sustentar. Monto a situacao pelo BANCO
+     * (como ela existe em producao, fora do alcance da rota) e depois tento
+     * salvar pela rota, que e o que a tela faz quando a pessoa abre a ficha,
+     * mexe noutro campo e clica em Salvar.
+     */
+    const criado = await prisma.client_leads.create({
+      data: { tenant_id: BigInt(tenantId), nome: `${MARCA} MUTILADO`, telefone: '(55) 11986-9573' },
+    })
+    criados.push(criado.id)
+
+    const r = await api.put(`/api/leads/${criado.id}`, { telefone: '(55) 11986-9573' })
+    expect(r.status, 'o Salvar regravou o numero mutilado — o ciclo continua aberto').toBe(422)
+
+    const depois = await prisma.client_leads.findUniqueOrThrow({ where: { id: criado.id } })
+    expect(depois.telefone, 'a recusa nao pode ter mexido no dado').toBe('(55) 11986-9573')
+
+    // E o conserto de verdade passa: o numero inteiro entra normalmente.
+    const ok = await api.put(`/api/leads/${criado.id}`, { telefone: '11986957338' })
+    expect(ok.status).toBe(200)
+    const corrigido = await prisma.client_leads.findUniqueOrThrow({ where: { id: criado.id } })
+    expect(corrigido.telefone).toBe('11986957338')
+  })
+})

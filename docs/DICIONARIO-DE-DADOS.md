@@ -20,9 +20,9 @@
 | | |
 |---|---|
 | Tabelas | **83** |
-| Colunas | **1115** |
+| Colunas | **1123** |
 | Tabelas com o "por quê" escrito no schema | 23 |
-| Tabelas com dado pessoal | 23 |
+| Tabelas com dado pessoal | 24 |
 | Tabelas que guardam credencial | 8 |
 
 ## Como ler a coluna "sensibilidade"
@@ -48,7 +48,7 @@ para fora.
 | [`catalogo_pacotes`](#catalogo-pacotes) | Preco de cada pacote de modulo — NF-e, cobranca digital, captura de notas, | 14 | 🟡 financeiro |
 | [`censo_de_cadastro`](#censo-de-cadastro) | A medicao periodica do tamanho do cadastro de cada empresa. | 5 | — |
 | [`chips`](#chips) | — | 16 | 🟡 financeiro |
-| [`client_leads`](#client-leads) | — | 33 | 🟠 pessoal 🟡 financeiro |
+| [`client_leads`](#client-leads) | — | 35 | 🟠 pessoal 🟡 financeiro |
 | [`client_notes`](#client-notes) | — | 6 | — |
 | [`client_status_history`](#client-status-history) | — | 9 | — |
 | [`clients`](#clients) | — | 40 | 🟠 pessoal 🟡 financeiro |
@@ -101,9 +101,9 @@ para fora.
 | [`sellers`](#sellers) | — | 11 | 🟠 pessoal 🟡 financeiro |
 | [`service_order_checklists`](#service-order-checklists) | — | 9 | — |
 | [`service_order_items`](#service-order-items) | — | 7 | 🟡 financeiro |
-| [`service_order_mensagens`](#service-order-mensagens) | A CONVERSA da ordem de servico: um recado por linha, com autor e hora. | 8 | — |
+| [`service_order_mensagens`](#service-order-mensagens) | A CONVERSA da ordem de servico: um recado por linha, com autor e hora. | 8 | 🟠 pessoal |
 | [`service_order_photos`](#service-order-photos) | — | 10 | 🟠 pessoal |
-| [`service_orders`](#service-orders) | — | 35 | 🟠 pessoal 🟡 financeiro |
+| [`service_orders`](#service-orders) | — | 41 | 🟠 pessoal 🟡 financeiro |
 | [`sms_queue`](#sms-queue) | — | 16 | 🟠 pessoal |
 | [`subscriptions`](#subscriptions) | — | 13 | 🟡 financeiro |
 | [`support_messages`](#support-messages) | — | 7 | 🟠 pessoal |
@@ -344,6 +344,8 @@ para fora.
 | `veiculo_ano` | String (VarChar(4)) | sim | — | — |
 | `veiculo_quantidade` | Int | não | — | padrão `1` |
 | `veiculo_placa` | String (VarChar(10)) | sim | — | — |
+| `veiculo_tipo` | String (VarChar(20)) | sim | — | O TIPO do veiculo que o lead quer rastrear (CARRO, MOTO, CAMINHAO...).  Existe para o icone do funil parar de desenhar um carro para tudo: ate 07/10/2026 o cartao do lead chamava `IconeDoVeiculo` com `null`, porque `client_leads` nao tinha tipo nem cor — e quem olhava o quadro via carro onde havia caminhao e moto.  Guarda o CODIGO em maiusculas, da mesma lista de `vehicles.tipo_veiculo` (`frontend/src/utils/tipoDoVeiculo.js`): valor fora dela e tratado como "nao declarado", nunca como tipo novo. |
+| `veiculo_cor` | String (VarChar(30)) | sim | — | A COR do veiculo, pelo nome (BRANCO, PRATA, VERMELHO...), como em `vehicles.cor`. E a cor com que o icone do lead e pintado; sem ela o desenho herda a cor do texto, que e o certo para "nao sei a cor" — e diferente de "e cinza". |
 | `plano` | String (VarChar(255)) | sim | — | — |
 | `vendedor_id` | BigInt | sim | — | — |
 | `estagio` | String (VarChar(30)) | não | — | padrão `"novo"` |
@@ -352,7 +354,7 @@ para fora.
 | `status` | String (VarChar(20)) | não | — | padrão `"novo"` |
 | `motivo_perda` | String (VarChar(50)) | sim | — | — |
 | `motivo_detalhe` | String (Text) | sim | — | — |
-| `proxima_acao` | DateTime | sim | — | — |
+| `proxima_acao` | DateTime (Timestamptz(3)) | sim | — | Quando a vendedora combinou o proximo contato ou a visita. E a UNICA coluna de instante que uma tela deixa DIGITAR a hora (o `<input type="datetime-local">` do funil), e por isso a unica em que a diferenca entre "instante" e "hora de parede" aparece para quem usa.  `@db.Timestamptz` NAO e enfeite, e nem pode ser normalizado para o `timestamp(3)` que o Prisma usa por padrao. Medido em 08/10/2026: como `timestamp without time zone`, o Prisma gravava o instante convertido pelo fuso da SESSAO do PostgreSQL e na leitura devolvia a hora de parede carimbada com `Z` — um `Z` falso. A tela convertia esse `Z` e o agendamento abria 3h antes do combinado, a cada vez. Com `timestamptz` o `Z` passa a ser verdade e as tres telas que leem este campo (formulario, ficha e cartao do funil) concordam.  Tirar a anotacao faz o `prisma db push` do deploy reverter a coluna em silencio e o defeito volta. A guarda e `agendamento-e-instante.test.ts`. |
 | `observacao` | String (Text) | sim | — | — |
 | `client_id` | BigInt | sim | — | — |
 | `data_conversao` | DateTime | sim | — | — |
@@ -1726,9 +1728,9 @@ para fora.
 | `tenant_id` | BigInt | não | — | — |
 | `service_order_id` | BigInt | não | — | — |
 | `user_id` | BigInt | sim | — | Nulo quando a conta foi apagada: o recado fica, o vinculo cai. |
-| `autor_nome` | String (VarChar(150)) | sim | — | O nome GRAVADO no momento do recado: conta apagada ou renomeada nao pode deixar a conversa sem autor. |
+| `autor_nome` | String (VarChar(150)) | sim | 🟠 pessoal | O nome GRAVADO no momento do recado: conta apagada ou renomeada nao pode deixar a conversa sem autor. |
 | `autor_perfil` | String (VarChar(30)) | sim | — | — |
-| `texto` | String (Text) | não | — | — |
+| `texto` | String (Text) | não | 🟠 pessoal | — |
 | `created_at` | DateTime | não | — | padrão `now(` |
 
 **Índices:**
@@ -1777,6 +1779,12 @@ para fora.
 | `installer_id` | BigInt | sim | — | — |
 | `endereco` | String (VarChar(255)) | sim | 🟠 pessoal | — |
 | `valor` | Decimal (Decimal(10, 2)) | sim | 🟡 financeiro | — |
+| `latitude` | Decimal (Decimal(10, 7)) | sim | — | Onde o servico foi prestado, no mapa. O par gemeo de `installation_points.latitude/longitude`, e pelo mesmo motivo: desenhar endereco exige coordenada, e a ordem so tinha texto.  Preenchidas UMA vez, quando `endereco` e gravado (ver `modules/service-orders/mapa-do-atendimento.ts`). Nulo = sem endereco, endereco que o geocodificador nao reconheceu, ou ordem anterior a 07/10/2026 — e a tela diz "sem mapa" em vez de cravar um pino em (0,0).  NAO confundir com `assinatura_latitude`: aquela e onde o CLIENTE assinou, medida pelo celular do tecnico no fim do servico; esta e o endereco do atendimento, resolvido a partir do texto. Uma prova o que aconteceu, a outra diz para onde ir. |
+| `longitude` | Decimal (Decimal(10, 7)) | sim | — | — |
+| `geocodificado_em` | DateTime | sim | — | Separa "nunca tentamos" de "tentamos e nao achamos" — sem ela, endereco com referencia ("EM FRENTE AO POSTO") seria reconsultado para sempre. |
+| `conversa_encerrada_em` | DateTime | sim | — | A CONVERSA DA ORDEM FOI ENCERRADA? (07/10/2026)  Nulo = aberta. Com data, ninguem escreve mais recado nela — nem a gestao, nem o tecnico —, e a API recusa (`modules/service-orders/recados.ts`).  Pedido do dono: "a parte da mensagem e para encerrar a conversa e nao poder mais mandar mensagem". Encerrar NAO apaga nem esconde nada: a conversa inteira continua a vista, com autor e hora. O que fecha e a porta de escrita, e e isso que faz o combinado virar registro.  `conversa_encerrada_nome` fica gravado ao lado do id pelo mesmo motivo de `service_order_mensagens.autor_nome`: conta de funcionario e apagada ou renomeada, e "quem encerrou" precisa continuar respondido depois disso. |
+| `conversa_encerrada_por` | BigInt | sim | — | — |
+| `conversa_encerrada_nome` | String (VarChar(150)) | sim | — | — |
 | `data_agendada` | DateTime | sim | — | — |
 | `hora_agendada` | String (VarChar(5)) | sim | — | — |
 | `data_inicio` | DateTime | sim | — | — |

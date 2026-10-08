@@ -544,7 +544,23 @@ model client_leads {
   status              String    @default("novo") @db.VarChar(20)
   motivo_perda        String?   @db.VarChar(50)
   motivo_detalhe      String?   @db.Text
-  proxima_acao        DateTime?
+  /// Quando a vendedora combinou o proximo contato ou a visita. E a UNICA
+  /// coluna de instante que uma tela deixa DIGITAR a hora (o
+  /// `<input type="datetime-local">` do funil), e por isso a unica em que a
+  /// diferenca entre "instante" e "hora de parede" aparece para quem usa.
+  ///
+  /// `@db.Timestamptz` NAO e enfeite, e nem pode ser normalizado para o
+  /// `timestamp(3)` que o Prisma usa por padrao. Medido em 08/10/2026: como
+  /// `timestamp without time zone`, o Prisma gravava o instante convertido
+  /// pelo fuso da SESSAO do PostgreSQL e na leitura devolvia a hora de parede
+  /// carimbada com `Z` — um `Z` falso. A tela convertia esse `Z` e o
+  /// agendamento abria 3h antes do combinado, a cada vez. Com `timestamptz` o
+  /// `Z` passa a ser verdade e as tres telas que leem este campo (formulario,
+  /// ficha e cartao do funil) concordam.
+  ///
+  /// Tirar a anotacao faz o `prisma db push` do deploy reverter a coluna em
+  /// silencio e o defeito volta. A guarda e `agendamento-e-instante.test.ts`.
+  proxima_acao        DateTime? @db.Timestamptz(3)
   observacao          String?   @db.Text
   client_id           BigInt?
   data_conversao      DateTime?

@@ -17,7 +17,7 @@ import { contem } from '../../core/busca.js'
 import { padronizarCaixa } from '../../core/caixa-do-cadastro.js'
 import { criarNaTransacao as criarClienteNaTransacao } from '../clients/clients.service.js'
 import { motivoDeDocumentoInvalido } from '../../core/documento.js'
-import { telefoneDoCadastro } from '../../core/telefone.js'
+import { telefoneDoCadastro, telefoneImpossivel } from '../../core/telefone.js'
 import { exigirUsuarioDoTenant, exigirIndicadorParceiroDoTenant } from '../../core/vinculos.js'
 import { camposDaConversao } from './indicacao-do-lead.js'
 
@@ -69,7 +69,7 @@ leadsRouter.post('/leads/importar', async (req, res, next) => {
 
     const { importLeads } = await import('../bulk-import/bulk-import.routes.js')
     const r = await importLeads(tenantId, prontas)
-    success(res, r, `Importacao concluida: ${r.imported} lead(s) no funil.`)
+    success(res, r, `Importação concluída: ${r.imported} lead(s) no funil.`)
   } catch (e) { next(e) }
 })
 
@@ -197,10 +197,42 @@ export const CAIXA_DO_LEAD = {
  *   de cadastro que recusa o que nao entende perde dado, e anotacao estranha
  *   quem atende confere — telefone apagado, nao.
  */
-const TELEFONE = z.string().max(20).optional().nullable().transform((v) => {
-  if (v === null || v === undefined) return v
-  return telefoneDoCadastro(v) || v
-})
+const TELEFONE = z
+  .string()
+  .max(20)
+  .optional()
+  .nullable()
+  .transform((v) => {
+    if (v === null || v === undefined) return v
+    return telefoneDoCadastro(v) || v
+  })
+  /*
+   * A UNICA forma recusada: `55` seguido de terceiro digito que nao e 9, em
+   * onze digitos. E a assinatura do numero truncado pela mascara antiga, e
+   * nenhum telefone do Brasil pode ter essa forma — ver `telefoneImpossivel`
+   * em `core/telefone.ts`, que explica as duas leituras e por que as duas
+   * sao impossiveis.
+   *
+   * A recusa vem DEPOIS do transform de proposito: o transform e quem tira o
+   * 55 de 12 e 13 digitos, e um `5511991785801` legitimo de planilha tem que
+   * virar `11991785801` e passar, nao bater aqui.
+   *
+   * Isto e o que fechava o ciclo: sem a recusa, reabrir a ficha e salvar
+   * regravava o numero estragado, e o lead nunca mais saia desse estado por
+   * conta propria. Mascara consertada arruma quem ENTRA; a recusa arruma quem
+   * ja esta dentro, porque obriga a correcao a passar por quem tem o numero.
+   */
+  .superRefine((v, ctx) => {
+    if (telefoneImpossivel(v)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message:
+          `Telefone "${String(v)}" nao pode existir: onze digitos comecando em 55 ` +
+          'exigem 9 na terceira casa. Quase sempre e numero cortado — confira o ' +
+          'numero completo com o cliente (com DDD, sem o 55 do pais).',
+      })
+    }
+  })
 
 const baseSchema = z.object({
   nome: z.string().min(1).max(255),
@@ -245,7 +277,31 @@ const baseSchema = z.object({
   origem: ORIGEM.optional().nullable(),
   valor_estimado: z.union([z.number(), z.string()]).optional(),
   observacao: z.string().optional().nullable(),
-  proxima_acao: z.string().optional().nullable(),
+  /*
+   * O AGENDAMENTO, e por que ele aceita as duas formas.
+   *
+   * A tela manda o instante declarado (`2026-10-09T17:30:00.000Z`). Uma aba
+   * aberta desde antes do deploy manda a hora de parede crua
+   * (`2026-10-09T14:30`), e `new Date` a resolve no fuso da API
+   * (`America/Sao_Paulo`) — o mesmo instante. As duas formas gravam certo
+   * desde que a coluna seja `timestamptz`, que e o que o delta de 08/10/2026
+   * fez; antes dela, a conversao dependia do fuso da SESSAO do PostgreSQL.
+   *
+   * O refine existe para o terceiro caso: texto que nao e data nenhuma. Sem
+   * ele, `new Date('qualquer coisa')` vira `Invalid Date`, o Prisma estoura e
+   * a tela recebe 500 — erro de servidor para o que e erro de campo, e sem
+   * dizer QUAL campo (ver `erro-de-validacao-nomeia-o-campo.test.ts`).
+   */
+  proxima_acao: z
+    .string()
+    .optional()
+    .nullable()
+    .superRefine((v, ctx) => {
+      if (v === null || v === undefined || v === '') return
+      if (Number.isNaN(new Date(v).getTime())) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: `Proxima acao: "${v}" nao e uma data valida.` })
+      }
+    }),
 })
 
 // ============================================================
@@ -324,6 +380,65 @@ leadsRouter.get('/leads/indicadores', async (req, res, next) => {
       take: 1000,
     })
     success(res, itens)
+  } catch (e) { next(e) }
+})
+
+// ============================================================
+// GET /leads/veiculos-conhecidos - sugestoes de Marca e Modelo
+// ============================================================
+//
+// O QUE A EMPRESA JA CADASTROU, e nao um catalogo de fabrica.
+//
+// Marca e modelo do lead eram dois campos em branco: a mesma picape entrava
+// como "VW", "VOLKSWAGEN" e "VOLKS", e o icone do veiculo (que le o tipo) e a
+// busca por modelo passam a depender de quem digitou melhor. Pedido do dono em
+// 08/10/2026, logo depois do campo Plano: "no campo veiculo tambem tem que
+// puxar as opcoes".
+//
+// Nao existe tabela de modelos no RASTOR — nem faria sentido manter uma a mao,
+// com milhares de modelos que mudam todo ano. O que existe e o que a propria
+// empresa ja escreveu, nas duas pontas do funil: os VEICULOS do cadastro (onde
+// a consulta de placa grava a grafia oficial da wdapi2) e os LEADS anteriores.
+//
+// Por frequencia, de proposito: a sugestao que aparece primeiro e a que a
+// empresa mais usa, e e assim que a segunda pessoa escreve igual a primeira.
+//
+// `/vehicles` nao serve para isto: ela e de admin e supervisor, e quem mais
+// abre lead e o VENDEDOR — ele levaria 403 e os campos ficariam sem sugestao.
+// Declarada ANTES de `/leads/:id`, que a engoliria.
+leadsRouter.get('/leads/veiculos-conhecidos', async (req, res, next) => {
+  try {
+    const tenantId = BigInt(tid(req))
+    // UNION ALL + GROUP BY, e nao DISTINCT: a contagem e o que ordena. O
+    // `trim`/`upper` junta "Fiat " e "FIAT", que no cadastro convivem.
+    const linhas = await prisma.$queryRaw<Array<{ marca: string; modelo: string | null; qtd: bigint }>>`
+      SELECT marca, modelo, COUNT(*) AS qtd FROM (
+        SELECT UPPER(TRIM(marca)) AS marca, UPPER(TRIM(COALESCE(modelo, ''))) AS modelo
+          FROM vehicles WHERE tenant_id = ${tenantId}
+        UNION ALL
+        SELECT UPPER(TRIM(veiculo_marca)), UPPER(TRIM(COALESCE(veiculo_modelo, '')))
+          FROM client_leads WHERE tenant_id = ${tenantId}
+      ) t
+      WHERE marca IS NOT NULL AND marca <> ''
+      GROUP BY marca, modelo
+      ORDER BY qtd DESC, marca ASC, modelo ASC
+    `
+
+    // As marcas saem daqui somadas, e nao de uma segunda consulta: a marca
+    // mais usada e a soma de todos os modelos dela, e duas consultas poderiam
+    // discordar entre si no mesmo instante.
+    const porMarca = new Map<string, number>()
+    const modelos: Array<{ marca: string; modelo: string }> = []
+    for (const l of linhas) {
+      const qtd = Number(l.qtd)
+      porMarca.set(l.marca, (porMarca.get(l.marca) ?? 0) + qtd)
+      if (l.modelo) modelos.push({ marca: l.marca, modelo: l.modelo })
+    }
+    const marcas = [...porMarca.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .map(([marca]) => marca)
+
+    success(res, { marcas, modelos })
   } catch (e) { next(e) }
 })
 
