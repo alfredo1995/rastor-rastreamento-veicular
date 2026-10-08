@@ -7,6 +7,54 @@
 
 Atualizado em: 08/10/2026
 
+## 08/10 (noite) — a mesma barra em ORDENS DE SERVIÇO, e o telefone com máscara
+
+Pedido do dono logo depois de ver a barra na Agenda: "colocar a mesma barra de
+pesquisa nas ordens de serviço".
+
+O campo que havia procurava em DOIS lugares: número da OS e nome do cliente.
+Quem tinha a **placa** na mão — que é o que o cliente diz ao telefone — não
+achava a ordem; quem tinha o telefone, o endereço ou o nome do técnico, idem.
+
+"Mesma barra" virou o mesmo MOTOR, e não uma segunda cópia: `termo-de-busca.ts`
+subiu de `modules/agenda/` para **`core/`**, e as três armadilhas (maiúscula,
+acento, máscara) passam a valer nas duas telas, testadas nos dois lugares. Duas
+implementações da mesma busca divergem na primeira correção, e a tela que fica
+para trás faz a ordem parecer que "sumiu de um lugar".
+
+Agora procura por nº da OS, cliente (nome e fantasia), placa e modelo, técnico,
+ponto de instalação, vendedor, endereço, tipo de serviço, nota e problema
+relatado; telefone e CPF/CNPJ pelos dígitos.
+
+**O que a tela achou e a suíte não tinha:** `43999887766` trazia 8 ordens e
+`(43) 99988-7766` — o MESMO número, copiado da ficha do cliente, que é onde ele
+está escrito assim — trazia **zero**. O termo é quebrado em palavras e todas
+precisam casar; `(43)` virava uma palavra de dois dígitos, abaixo do piso de
+três, então não era comparada por dígitos, e um `AND` com uma parte falsa
+derruba o resto. Achar sem a máscara e não achar com ela é pior que não achar:
+ensina que a busca é capricho, e isso ninguém reporta — só para de usar o
+campo. Regra nova (`ehNumeroSozinho`): termo **sem nenhuma letra** é um número
+só, por mais ponto, traço e parênteses que tenha, e vale inteiro pelos dígitos.
+
+Mais duas correções que vieram junto, na mesma tela:
+
+- **O corte declarado.** A lista traz 100 por vez e a tela não pagina:
+  procurar "instalacao" mostrava 100 ordens como se fossem todas, e a 101ª
+  sumia sem sinal. Agora diz "Mostrando 100 de 126 — escreva mais para
+  estreitar a busca". A contagem precisou ganhar os mesmos JOINs da listagem,
+  senão `meta.total` responderia uma pergunta diferente da lista.
+- **O vazio parou de mentir.** "Nenhuma ordem de serviço — crie a primeira em
+  Nova ordem" era a resposta para qualquer lista vazia, inclusive depois de uma
+  busca: numa empresa com 325 ordens, a tela convidava a criar a primeira.
+
+A busca também ganhou os 350ms de atraso da Agenda — até aqui esta tela
+consultava o servidor a CADA TECLA.
+
+Conferido em produção (`0bebe9b`, empresa 66) com
+`scripts/roteiros/conferir-busca-de-ordens.mjs`, que digita com teclado de
+verdade: placa (1), técnico (82), endereço (8), telefone com e sem máscara (8),
+termo inexistente (0) e o aviso de corte em "instalacao" (100 de 126).
+
 ## 08/10 (noite) — a AGENDA ganha barra de pesquisa
 
 Pedido do dono, apontando a tela: "adicionar barra de pesquisa para pesquisar
