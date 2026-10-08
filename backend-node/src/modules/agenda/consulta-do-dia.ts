@@ -38,7 +38,7 @@
  */
 import { Prisma } from '@prisma/client'
 import { prisma, sql, join, empty } from '../../config/database.js'
-import { condicaoDoTermo } from './termo-de-busca.js'
+import { condicaoDoTermo } from '../../core/termo-de-busca.js'
 
 export interface OrdemDaAgenda {
   id: bigint

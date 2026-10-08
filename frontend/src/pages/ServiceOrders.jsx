@@ -172,7 +172,16 @@ export default function ServiceOrders() {
   const [toast, setToast] = useState('')
   const [status, setStatus] = useState('')
   const [tipo, setTipo] = useState('')
+  /* `busca` e o que esta DIGITADO; `buscaAplicada` e o que ja foi perguntado
+     ao servidor. Separados por causa do atraso de 350ms: sem ele, cada letra
+     vira uma consulta e as respostas voltam fora de ordem — a de "ISA"
+     chegando depois da de "ISABELA" repoe o resultado curto por cima do
+     certo. Ate 08/10/2026 esta tela consultava a cada tecla. */
   const [busca, setBusca] = useState('')
+  const [buscaAplicada, setBuscaAplicada] = useState('')
+  /* Quantas ordens o filtro acha NO TOTAL — a lista traz 100 por vez. Sem este
+     numero a tela nao tem como dizer que cortou. */
+  const [total, setTotal] = useState(0)
 
   const [form, setForm] = useState(null)
   const [salvando, setSalvando] = useState(false)
@@ -217,15 +226,23 @@ export default function ServiceOrders() {
     setErro('')
     try {
       const { data } = await api.get('/service-orders', {
-        params: { per_page: 100, status: status || undefined, tipo_servico: tipo || undefined, search: busca || undefined },
+        params: { per_page: 100, status: status || undefined, tipo_servico: tipo || undefined, search: buscaAplicada || undefined },
       })
       setOrdens(data?.data ?? [])
+      setTotal(Number(data?.meta?.total ?? (data?.data?.length ?? 0)))
     } catch (e) {
       setErro(e.response?.data?.message ?? 'Não foi possível carregar as ordens.')
     } finally { setCarregando(false) }
-  }, [status, tipo, busca])
+  }, [status, tipo, buscaAplicada])
 
   useEffect(() => { void carregar() }, [carregar])
+
+  // 350ms depois da ultima tecla. O `clearTimeout` da volta descarta o termo
+  // intermediario: so a pausa de quem parou de digitar chega ao servidor.
+  useEffect(() => {
+    const t = setTimeout(() => setBuscaAplicada(busca.trim()), 350)
+    return () => clearTimeout(t)
+  }, [busca])
 
   /**
    * `?abrir=<id>` ABRE a ordem assim que a tela monta.
@@ -493,9 +510,51 @@ export default function ServiceOrders() {
       {/* Filtros compactos: no celular os tres em altura cheia empurravam a
           primeira ordem para baixo da dobra, e o tecnico abria a tela sem ver
           nenhuma OS. */}
+      {/* ─── A BARRA DE PESQUISA ───────────────────────────────────────
+          A MESMA da Agenda (pedido do dono em 08/10/2026, logo depois de
+          vê-la lá): mesmo desenho, mesma linha dizendo onde ela procura, e o
+          mesmo motor no servidor (`core/termo-de-busca.ts`) — então "jose"
+          acha "JOSÉ" e "43999887766" acha "(43) 99988-7766".
+
+          Em faixa própria, e não junto dos dois seletores: o que se digita
+          aqui é texto livre e é o filtro mais usado dos três; espremido entre
+          dois `<select>` num celular ele ficava com um terço da largura. Os
+          seletores continuam na linha compacta logo abaixo. */}
+      <div className="ios-card" style={{ padding: 12, marginBottom: 12 }}>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <span style={{ fontSize: 16, lineHeight: 1 }} aria-hidden="true">🔍</span>
+          <input
+            className="ios-input"
+            type="search"
+            value={busca}
+            onChange={(e) => setBusca(e.target.value)}
+            aria-label="Procurar ordem de serviço"
+            placeholder="Procurar: nº da OS, cliente, placa, técnico, endereço, telefone..."
+            style={{ flex: '1 1 240px', minWidth: 0 }}
+          />
+          {!!busca && (
+            <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={() => setBusca('')}>
+              Limpar
+            </button>
+          )}
+        </div>
+        <div style={{ fontSize: 11, color: 'var(--color-text-secondary)', marginTop: 8, lineHeight: 1.5 }}>
+          Procura por número da OS, cliente, placa e modelo, técnico, ponto de instalação,
+          vendedor, endereço, tipo de serviço e o que está escrito na nota. Telefone e
+          CPF/CNPJ valem com ou sem máscara.
+        </div>
+        {/* O CORTE DECLARADO. A lista traz 100 por vez e a tela não pagina:
+            sem esta linha, procurar um nome comum mostrava 100 ordens como se
+            fossem todas, e a 101ª sumia sem sinal — o mesmo buraco que a busca
+            da Agenda tinha. */}
+        {total > ordens.length && (
+          <div style={{ fontSize: 11.5, color: 'var(--color-orange)', fontWeight: 600, marginTop: 6 }}>
+            Mostrando {ordens.length} de {total} — escreva mais para estreitar a busca.
+          </div>
+        )}
+      </div>
+
       <div className="ios-filtros-compactos">
-        <input className="ios-input" placeholder="Buscar por número ou cliente"
-          value={busca} onChange={(e) => setBusca(e.target.value)} />
         <select className="ios-input" value={status} onChange={(e) => setStatus(e.target.value)}
           aria-label="Status">
           {STATUS.map((s) => <option key={s.valor} value={s.valor}>{s.rotulo}</option>)}
@@ -514,10 +573,21 @@ export default function ServiceOrders() {
       {carregando ? (
         <div className="ios-loading">Carregando...</div>
       ) : ordens.length === 0 ? (
+        /* "Nenhuma ordem de servico — crie a primeira em Nova ordem" era a
+           resposta para QUALQUER lista vazia, inclusive depois de procurar um
+           nome. Numa empresa com centenas de ordens, a tela convidava a criar
+           a primeira: dizer o errado com confianca e pior que nao dizer. Com
+           filtro ligado, o vazio e do FILTRO, e a saida e limpa-lo. */
         <div className="ios-empty">
-          <div className="ios-empty-title">Nenhuma ordem de serviço</div>
+          <div className="ios-empty-title">
+            {buscaAplicada || status || tipo ? 'Nada encontrado' : 'Nenhuma ordem de serviço'}
+          </div>
           <div className="ios-empty-text">
-            {ehTecnico ? 'Nenhuma ordem atribuída a você.' : <>Crie a primeira em &quot;Nova ordem&quot;.</>}
+            {buscaAplicada
+              ? <>Nenhuma ordem casa com “{buscaAplicada}”{(status || tipo) && ' com estes filtros'}. A busca olha número da OS, cliente, placa, técnico, endereço e telefone.</>
+              : status || tipo
+                ? 'Nenhuma ordem com estes filtros. Tente "Todos os status" ou "Todos os tipos".'
+                : ehTecnico ? 'Nenhuma ordem atribuída a você.' : <>Crie a primeira em &quot;Nova ordem&quot;.</>}
           </div>
         </div>
       ) : (

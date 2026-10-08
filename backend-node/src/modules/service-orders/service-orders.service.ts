@@ -4,6 +4,7 @@ import { errors } from '../../core/response.js'
 import { hojeComoDia } from '../../core/dates.js'
 import { logger } from '../../utils/logger.js'
 import { statusCounts } from '../../core/status-counts.js'
+import { condicaoDoTermo } from '../../core/termo-de-busca.js'
 import { parametros } from '../empresa/empresa.parametros.js'
 import { apagarArquivo, gravarArquivo, type ArquivoRecebido } from './service-orders.anexos.js'
 import {
@@ -138,54 +139,100 @@ export interface ListParams {
 // O escopo do tecnico (so as ordens dele) mora em `core/escopo-do-dono.ts`
 // desde 26/09/2026; aqui chega apenas o `installer_id` ja resolvido.
 
+/**
+ * A BUSCA DA LISTA DE ORDENS — a mesma da Agenda, pelo mesmo helper.
+ *
+ * ─── O que havia ──────────────────────────────────────────────────
+ *
+ * `UPPER(so.numero_os) LIKE ... OR UPPER(c.nome) LIKE ...`: numero da ordem
+ * e nome do cliente, nada mais. Quem tinha a PLACA na mao — que e o que o
+ * cliente diz ao telefone — nao achava a ordem; quem procurava pelo tecnico,
+ * pelo endereco ou pelo telefone, idem. E o `UPPER` resolvia maiuscula e so:
+ * "jose" continuava sem achar "JOSÉ", e "43999887766" sem achar
+ * "(43) 99988-7766", porque o cadastro guarda a mascara.
+ *
+ * Pedido do dono em 08/10/2026, logo depois da barra da Agenda: "colocar a
+ * mesma barra de pesquisa nas ordens de servico". Mesma barra quer dizer a
+ * mesma CAPACIDADE — e ela mora em `core/termo-de-busca.ts`, com os tres
+ * tropecos (maiuscula, acento, mascara) documentados e testados num lugar
+ * so. Duas implementacoes da mesma busca divergem na primeira correcao.
+ *
+ * ─── Onde procura, e por que cada coluna ──────────────────────────
+ *
+ * Tudo que alguem consegue lembrar de cabeca ao procurar uma ordem: o
+ * numero, o cliente (nome e fantasia), a PLACA e o modelo do veiculo, o
+ * tecnico, o ponto de instalacao, o vendedor, o endereco do atendimento, o
+ * tipo de servico, a nota e o problema relatado. Telefone e documento entram
+ * pelos digitos.
+ */
+function filtroDaBusca(search: string | undefined): Prisma.Sql | null {
+  return search
+    ? condicaoDoTermo(search, {
+      texto: [
+        'so.numero_os', 'c.nome', 'c.nome_fantasia', 'v.placa', 'v.modelo',
+        'i.nome', 'ip.nome', 's.nome', 'so.endereco', 'so.tipo_servico',
+        'so.observacoes', 'so.descricao_problema',
+      ],
+      digitos: ['c.telefone', 'c.whatsapp', 'c.cpf_cnpj'],
+    })
+    : null
+}
+
 export async function list(p: ListParams) {
   const tid = BigInt(p.tenantId)
-  const search = p.search ? `%${p.search}%` : null
 
-  // UPPER dos dois lados: o PostgreSQL diferencia maiusculas no LIKE e o
-  // MariaDB nao. Estas listagens montam SQL na mao, entao nao passam pelo
-  // helper `contem` — e ficaram para tras quando a busca das outras telas foi
-  // corrigida. Ver core/busca.ts.
-  const filterSearch = search
-    ? sql`AND (UPPER(so.numero_os) LIKE UPPER(${search}) OR UPPER(c.nome) LIKE UPPER(${search}))`
-    : empty
+  const busca = filtroDaBusca(p.search)
+  const filterSearch = busca ? sql`AND ${busca}` : empty
   const filterStatus = p.status ? sql`AND so.status = ${p.status}` : empty
   const filterTipo = p.tipo_servico ? sql`AND so.tipo_servico = ${p.tipo_servico}` : empty
   const filterClient = p.client_id ? sql`AND so.client_id = ${BigInt(p.client_id)}` : empty
   const filterInstalador = p.installer_id ? sql`AND so.installer_id = ${p.installer_id}` : empty
 
-  const totalRows = await prisma.$queryRaw<Array<{ total: bigint }>>`
+  /*
+   * A CONTAGEM precisa dos MESMOS JOINs da listagem.
+   *
+   * Ate aqui ela so juntava `clients`, porque a busca so olhava duas colunas.
+   * Com a placa e o tecnico no filtro, um `COUNT` sem esses joins quebra a
+   * consulta — e o estrago nao seria so um erro: `total` alimenta o "ha mais
+   * do que isto" da tela, entao contagem e lista precisam responder a MESMA
+   * pergunta. Duas consultas com filtros diferentes dariam um total que nao
+   * bate com o que esta na tela, sem erro nenhum.
+   */
+  const juncoes = sql`
+    LEFT JOIN clients c ON c.id = so.client_id AND c.tenant_id = so.tenant_id
+    LEFT JOIN vehicles v ON v.id = so.vehicle_id AND v.tenant_id = so.tenant_id
+    LEFT JOIN installers i ON i.id = so.installer_id AND i.tenant_id = so.tenant_id
+    LEFT JOIN installation_points ip ON ip.id = so.installation_point_id AND ip.tenant_id = so.tenant_id
+    LEFT JOIN sellers s ON s.id = so.seller_id AND s.tenant_id = so.tenant_id
+  `
+
+  const totalRows = await prisma.$queryRaw<Array<{ total: bigint }>>(sql`
     SELECT COUNT(*) AS total
     FROM service_orders so
-    LEFT JOIN clients c ON c.id = so.client_id AND c.tenant_id = so.tenant_id
+    ${juncoes}
     WHERE so.tenant_id = ${tid} ${filterSearch} ${filterStatus} ${filterTipo} ${filterClient} ${filterInstalador}
-  `
+  `)
   const total = Number(totalRows[0]?.total ?? 0)
 
   const [items, counts] = await Promise.all([
-    prisma.$queryRaw`
+    prisma.$queryRaw(sql`
       SELECT so.*, c.nome AS client_nome,
              v.placa AS vehicle_placa, v.modelo AS vehicle_modelo,
              -- As duas colunas de tipo, para a tela escolher o icone do
              -- veiculo. Com tipo_veiculo preenchido, tipo fica no default
              -- "carro" e sozinho erraria 98 veiculos. Ver utils/tipoDoVeiculo.js.
-             -- (Sem crase neste comentario: ela fecharia o template literal.)
              v.tipo AS vehicle_tipo, v.tipo_veiculo AS vehicle_tipo_veiculo,
              v.cor AS vehicle_cor,
              i.nome AS installer_nome,
              ip.nome AS ponto_nome, s.nome AS seller_nome
       FROM service_orders so
-      LEFT JOIN clients c ON c.id = so.client_id AND c.tenant_id = so.tenant_id
-      LEFT JOIN vehicles v ON v.id = so.vehicle_id AND v.tenant_id = so.tenant_id
-      LEFT JOIN installers i ON i.id = so.installer_id AND i.tenant_id = so.tenant_id
       -- Pelo ID, e nao pelo nome dentro do endereco: era assim que o
       -- relatorio adivinhava o ponto ate 27/08/2026.
-      LEFT JOIN installation_points ip ON ip.id = so.installation_point_id AND ip.tenant_id = so.tenant_id
-      LEFT JOIN sellers s ON s.id = so.seller_id AND s.tenant_id = so.tenant_id
+      ${juncoes}
       WHERE so.tenant_id = ${tid} ${filterSearch} ${filterStatus} ${filterTipo} ${filterClient} ${filterInstalador}
       ORDER BY so.created_at DESC
       LIMIT ${p.per_page} OFFSET ${(p.page - 1) * p.per_page}
-    `,
+    `),
     statusCounts(prisma, 'service_orders', p.tenantId, ['aberta', 'agendada', 'em_andamento', 'aguardando_peca', 'concluida', 'cancelada']),
   ])
   return { items, total, counts }

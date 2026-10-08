@@ -1,11 +1,12 @@
 /**
- * O TEXTO QUE A PESSOA DIGITA NA BUSCA DA AGENDA — e como ele encontra o que
- * esta gravado.
+ * O TEXTO QUE A PESSOA DIGITA NUMA BARRA DE PESQUISA — e como ele encontra o
+ * que esta gravado.
  *
  * ─── Por que existe um arquivo so para isto ───────────────────────────
  *
- * A busca da agenda procura em DUAS tabelas (ordens de servico e compromissos
- * do funil) e as duas consultas sao SQL cru. Se cada uma montasse o seu
+ * Tres consultas usam isto hoje: a busca da Agenda (ordens de servico e
+ * compromissos do funil) e a listagem de Ordens de Servico. Todas sao SQL cru.
+ * Se cada uma montasse o seu
  * "contem este texto", bastaria uma esquecer o acento ou o telefone com
  * mascara para a mesma palavra achar numa lista e nao achar na outra — e a
  * pessoa concluiria que o compromisso "sumiu". Mesma familia da memoria
@@ -32,8 +33,8 @@
  *    DIGITOS dos dois lados.
  */
 import type { Prisma } from '@prisma/client'
-import { sql, join, raw } from '../../config/database.js'
-import { ehPostgres } from '../../config/dialeto.js'
+import { sql, join, raw } from '../config/database.js'
+import { ehPostgres } from '../config/dialeto.js'
 
 /** As letras acentuadas que aparecem em nome, endereco e cidade no Brasil. */
 const COM_ACENTO = 'ÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇÑáàâãäéèêëíìîïóòôõöúùûüçñ'
