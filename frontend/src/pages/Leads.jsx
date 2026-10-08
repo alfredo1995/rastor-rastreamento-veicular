@@ -76,10 +76,21 @@ const chaveComparavel = (texto) => removeAccents(String(texto || '')).toUpperCas
 
 const fmtBRL = (v) => Number(v ?? 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const fmtNum = (v) => Number(v ?? 0).toLocaleString('pt-BR')
+/**
+ * A idade do lead, no canto do cartão.
+ *
+ * O `Math.max(0, …)` não é defensivo à toa: `Math.floor` de um número
+ * NEGATIVO desce, então uma diferença de −3 segundos virava `-1` e o cartão
+ * de um lead recém-criado anunciava **"-1d"** no lugar de "hoje". O carimbo
+ * (`created_at`) vem do relógio do SERVIDOR, e o cálculo é feito com o
+ * relógio do NAVEGADOR: bastam segundos de diferença entre os dois — medido
+ * em 08/10/2026 no funil da empresa 66, com os relógios 3s apartados. Idade
+ * negativa não existe; o que existe é relógio desencontrado.
+ */
 const daysAgo = (d) => {
   if (!d) return '-'
   const ms = Date.now() - new Date(d).getTime()
-  const days = Math.floor(ms / 86400000)
+  const days = Math.max(0, Math.floor(ms / 86400000))
   if (days === 0) return 'hoje'
   if (days === 1) return 'ontem'
   if (days < 30) return `${days}d`
