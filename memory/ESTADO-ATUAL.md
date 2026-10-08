@@ -7,6 +7,57 @@
 
 Atualizado em: 08/10/2026
 
+## 08/10 — os dois defeitos do lead, percorridos e publicados (`9331add`)
+
+Relato do dono: telefone salvando como `(55) 119917858` e "o agendamento fica
+trocando o horario". `scripts/roteiros/percorrer-telefone-e-horario.mjs` entra
+na empresa 66 com Chrome headless e MEDE, em vez de descrever. Artefato com os
+prints, check-list por caso e relatorio que se monta sozinho:
+https://claude.ai/code/artifact/8c0de983-271a-4bee-9b8e-e46498077d51
+
+Medido contra producao (`b017728`, sem correcao):
+
+    11991785801        -> (11) 99178-5801   confere
+    5511991785801      -> (55) 11991-7858   NAO CONFERE
+    +55 11 99178-5801  -> (55) 11991-7858   NAO CONFERE
+    1133334444         -> (11) 3333-4444    confere
+    marcado 14:30 -> reabre 17:30 -> salva -> reabre 20:30
+
+**O que o percurso ELIMINOU vale mais que o que confirmou.** As duas suspeitas
+mais naturais estavam erradas, e as duas custariam horas de leitura de codigo:
+
+- **Nao e truncamento de banco.** `client_leads.telefone` e `varchar(20)`;
+  treze digitos cabem com folga. Quem quebra e a MASCARA de leitura, que le os
+  dois primeiros digitos como DDD — com o 55 na frente, o DDD real vira
+  prefixo e o ultimo digito estoura o teto de onze.
+- **Nao e Prisma nem fuso na escrita.** O instante gravado esta CERTO:
+  `17:30:00.000Z` e 14:30 em Sao Paulo. O erro e na VOLTA — o ISO em UTC
+  recortado em 16 caracteres e entregue ao `datetime-local` como hora de
+  parede. Por isso soma +3h a CADA Salvar, e nao uma vez so: o formulario
+  reenvia a hora de Greenwich como se fosse local.
+
+A diferenca entre "mudou uma vez" e "anda a cada Salvar" e o que separa as duas
+causas — e so apareceu porque o roteiro salva DUAS vezes. Roteiro que percorre
+uma volta teria chamado isso de "conversao errada" e parado ali.
+
+Medido no banco: empresa 65 com **1.017 de 1.311** leads com 13 digitos
+comecando em 55 (o comentario do delta diz 1.018, medido mais cedo no mesmo
+dia). Empresas 63 e 66: zero. A API tambem nao normaliza — `POST /api/leads`
+com `+55 11 99178-5801` grava a string com mascara e tudo.
+
+Duas armadilhas de ferramenta que custaram rodadas:
+
+- **Crase dentro de template literal.** Um comentario com `.click()` entre
+  crases, escrito dentro do codigo que vai para a pagina, fechou o literal no
+  meio. Ja esta documentado em `mensalidade.ts` e mordeu de novo.
+- **O painel de medicao cobria o botao Salvar.** No canto superior direito ele
+  escondia justamente o controle que a pessoa aperta no passo seguinte. Foi
+  para baixo e a esquerda, por cima da barra de menu, que nao carrega prova.
+
+**Pendente:** o push esta travado — o DNS desta maquina parou de resolver
+`github.com` (o `ssh` para a VPS, que vai por IP, continua respondendo). Seis
+commits locais a frente da origem, incluindo os da sessao vizinha.
+
 ## 08/10 — a agenda do tecnico da empresa 63 deixa de abrir vazia (`60d86f8`)
 
 Pedido do dono: "cria varios cliente ficticios, com varios os e agenda para o
