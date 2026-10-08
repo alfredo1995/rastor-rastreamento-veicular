@@ -112,10 +112,20 @@ contra o painel ja corrigido — pedido 16:00, gravado 16:00, **mostrado na
 ficha 16:00**. O artefato foi republicado na MESMA URL com os prints da
 rodada de depois.
 
-Pendencia pequena, da mesma tela: cartao de lead recem-criado mostra `-1d` em
-vez de `hoje` — `daysAgo` faz `Math.floor` de um ms NEGATIVO (o carimbo vem
-do relogio do servidor, alguns segundos a frente do navegador), e qualquer
-negativo vira -1. Uma linha em `Leads.jsx`; nao mexida aqui.
+**Segundo achado do mesmo percurso, tambem corrigido (`40f6287`):** cartao de
+lead recem-criado mostrava `-1d` em vez de `hoje`. `daysAgo` fazia
+`Math.floor` de um ms NEGATIVO — o carimbo vem do relogio do SERVIDOR e a
+conta e feita com o do NAVEGADOR, e bastam 3 segundos de diferenca para o
+arredondamento descer para -1. `Math.max(0, ...)`: idade negativa nao existe.
+Percorrido de novo com o bundle no ar: o cartao le "hoje".
+
+**O que esse conserto ensinou sobre a arvore compartilhada:** o commit foi
+montado com `GIT_INDEX_FILE` proprio (blob do HEAD + a minha linha), porque um
+`git add` da outra sessao no meio do caminho ja tinha engolido esta mesma
+mudanca uma vez. E o build numa `git worktree` LIMPA no HEAD acusou que o
+`Leads.jsx` COMMITADO nao compilava (uma linha de `useSearchParams` dentro de
+um `Promise.all`, de `e9ba9ab`): a pasta de trabalho compilava porque o disco
+ja estava certo. Ver [[build-na-pasta-nao-prova-o-commit]].
 
 **Rastro do proprio roteiro:** a primeira versao achava o cartao pela placa e
 clicava em qualquer botao com "Ver" — "Ver Semana" casa —, e depois chamava
