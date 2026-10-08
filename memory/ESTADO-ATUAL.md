@@ -7,6 +7,61 @@
 
 Atualizado em: 08/10/2026
 
+## 08/10 (noite) — o VEÍCULO nasce junto com o cliente
+
+Pedido do dono: *"quando for fazer um cadastro já vincula as coisas do
+cadastro... cadastrar novo cliente, se já informar o veículo, já automaticamente
+criar um veículo vinculado a esse cliente"*, e logo depois apontando o modelo:
+*"exemplo da página de novo lead, onde eu cadastro o contato e após o veículo"*.
+
+Cadastrar o cliente e cadastrar a placa dele eram duas telas: salvar em
+Clientes, ir a Veículos, abrir outro formulário e achar o cliente na lista. E a
+placa é a unidade que vira dinheiro — é nela que o rastreador é montado e por
+ela que a mensalidade é cobrada —, então cliente sem placa é cadastro que não
+gera nada.
+
+**A seção Veículo entrou no fim do formulário de Novo Cliente, com os mesmos
+campos e a mesma consulta de placa do Novo Lead** (contato primeiro, veículo
+depois — que é a ordem em que a ligação acontece). Placa + Consultar no topo da
+seção; o resto dos campos só aparece com a placa completa. Marca e modelo com
+sugestão do que a empresa já cadastrou (`/leads/veiculos-conhecidos`, a mesma
+rota do funil); tipo e cor em lista fechada, e o ícone do cabeçalho desenha o
+que está selecionado.
+
+**Os dois nascem no MESMO commit.** `POST /clients` passou a aceitar `veiculo`
+no corpo, e `clients.service.criarNaTransacao` — que já cria o histórico e a
+venda do vendedor — grava a placa na mesma transação
+(`clients/veiculo-do-cadastro.ts`). Cliente gravado e veículo perdido seria o
+pior desfecho: a frota ficaria faltando uma placa sem nada acusando, e tentar de
+novo criaria o segundo cadastro da mesma pessoa.
+
+**O que a conversão de lead jogava fora.** `client_leads` tem
+`veiculo_placa`, `veiculo_marca`, `veiculo_modelo`, `veiculo_ano`,
+`veiculo_tipo` e `veiculo_cor` desde que existe, e "Converter em Cliente"
+copiava nome, documento, telefone, endereço e valor — e **descartava os seis
+campos do veículo**, em silêncio, porque "Lead convertido em cliente" também era
+verdade sem a placa. O vendedor digitava a placa na proposta e alguém a digitava
+de novo depois, noutra tela, olhando o mesmo papel. Agora a conversão leva o
+veículo junto.
+
+**Recusa em vez de ignorar**, nos dois motivos pelos quais a placa não pode ser
+gravada — cota de veículos do plano estourada e **placa já cadastrada**. A
+mensagem diz de quem é a placa e que o cliente NÃO foi criado. `vehicles` não
+tem índice único de placa por empresa (conferido hoje), então esta é a única
+barreira: o banco aceitaria a segunda, e duas placas iguais são duas cobranças.
+A comparação é sem máscara dos dois lados — o cadastro antigo guardou
+"ABC-1D23" e o novo guarda "ABC1D23".
+
+**O que só a tela mostrou:** a faixa vermelha da recusa é desenhada no TOPO do
+modal, e quem clica em Salvar está lá embaixo, na seção Veículo — o modal não
+fecha, nada aparece, e a leitura é que o botão não funcionou. Agora o corpo do
+modal rola até a faixa (`recusar()`). Mesmo defeito já registrado noutra tela,
+replantado por um formulário que ficou mais comprido.
+
+Exercitado em ambiente local contra o Postgres de desenvolvimento: cliente +
+placa criados e vinculados (aviso "Cliente criado e veículo RQP7A44 vinculado a
+ele."), e a placa repetida recusada com o cliente NÃO gravado.
+
 ## 08/10 (noite) — a mesma barra em ORDENS DE SERVIÇO, e o telefone com máscara
 
 Pedido do dono logo depois de ver a barra na Agenda: "colocar a mesma barra de
