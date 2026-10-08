@@ -7,6 +7,60 @@
 
 Atualizado em: 08/10/2026
 
+## 08/10 (noite) — o "ainda" ERA defeito, nas duas pontas (`f7ab9f5`)
+
+O dono repetiu os dois relatos depois da correcao da manha. O registro acima
+concluiu que era aba velha ou dado antigo. **Nao era** — havia defeito vivo nos
+dois casos, uma camada abaixo da que tinha sido mexida, e nos dois a causa
+tinha sido DEDUZIDA do codigo em vez de medida.
+
+**O agendamento: o `Z` da API era mentira.** Medido pelo Prisma contra a coluna
+de producao:
+
+    instante enviado:    2026-10-08T16:40:00.000Z   (13:40 em Sao Paulo)
+    gravado na coluna:   13:40        <- a HORA DE PAREDE, nao o instante
+    Prisma devolve:      13:40:00.000Z   <- um `Z` falso
+
+`timestamp without time zone` nao guarda fuso: o Prisma converte pelo fuso da
+SESSAO do PostgreSQL na ESCRITA e **nao converte na LEITURA**. Entao o recorte
+do ISO que a correcao da manha tirou estava CERTO para esta coluna, e troca-lo
+por conversao so inverteu o SINAL do erro: de +3h para -3h. A ficha e o
+formulario passaram a concordar, os dois errados — por isso "ainda".
+
+Conserto na COLUNA: `timestamptz(3)` (delta
+`2026-10-08-agendamento-do-lead-como-instante-postgres.sql`, fuso ESCRITO e nao
+herdado da sessao) mais `@db.Timestamptz(3)` no schema, sem a qual o
+`prisma db push` do deploy reverte em silencio. Agora o `Z` e verdade e as tres
+telas que leem o campo concordam sem nenhuma delas saber que a API mentia.
+Ver [[prisma-carimba-z-falso-em-coluna-naive]].
+
+**O telefone: a mascara era uma porta de ESCRITA.** `formatPhone` cortava com
+`.slice(0, maxDigits)` e o formulario grava o que a mascara desenha — por isso
+dois leads foram para o banco com dois digitos APAGADOS. E o estrago se
+auto-sustentava: o que sobrou tem ONZE digitos, tamanho que a regra do codigo
+do pais nao alcanca, entao mascarava igual e se regravava a cada Salvar.
+
+Dois consertos: `formatPhone` nunca mais apaga digito (`maxDigits` vira a forma
+PREFERIDA, o que nao couber sai cru), e `/leads` RECUSA a assinatura do
+truncamento — `55` com terceiro digito diferente de 9 em onze digitos, forma
+que nenhum telefone do Brasil pode ter.
+
+**Conferido em producao depois do deploy** (`3f73a38`, bundle
+`index-aCrRFj2i.js`): o instante volta igual pela API, o percurso de tela marca
+14:30 e reabre 14:30 nas duas voltas, as quatro portas do telefone devolvem
+`11991785801`, e sobrou **1 lead mutilado** — o 1462, cujos digitos nao existem
+em backup nenhum e precisam vir da vendedora.
+
+De passagem, uma justificativa errada em dois comentarios: "nao existe DDD 55
+no Brasil". Existe (Santa Maria e o oeste do RS). A regra segue certa pelo
+motivo certo: nenhum numero NACIONAL tem 12 ou 13 digitos.
+
+**Aviso de processo:** esta sessao e a outra trabalharam na MESMA pasta ao
+mesmo tempo. O indice do git e compartilhado — um `git add -A` da outra sessao
+entre o meu `add` e o meu `commit` varreu o trabalho dela para o meu commit.
+Nada se perdeu, mas o `f7ab9f5` carrega arquivos de duas frentes. Ver
+[[arvore-compartilhada-com-outra-sessao]].
+
 ## 08/10 (fim da tarde) — o campo Plano do lead virou a TABELA DE PRECOS (`fa92e59`, `9f45cbd`)
 
 Pedido do dono, com print do cadastro de lead: "no campo plano tem que vir as
