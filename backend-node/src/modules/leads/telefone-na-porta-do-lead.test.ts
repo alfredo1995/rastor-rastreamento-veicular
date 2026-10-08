@@ -95,6 +95,41 @@ describe('a porta do lead e o telefone', () => {
     criados.push(BigInt(r.json.data.id))
   })
 
+  it('a planilha PULA a linha mutilada, com o motivo, e importa as boas', async () => {
+    /*
+     * A quarta porta — e a que trouxe as 1.018 linhas. Aqui a recusa nao pode
+     * derrubar a planilha inteira: arquivo de cliente real traz milhares de
+     * linhas boas. A linha ruim fica de fora COM O MOTIVO, porque "1 pulada"
+     * em 300 contatos nao diz qual (ver [[contador-sem-motivo-por-linha]]).
+     */
+    const sufixo = String(Date.now()).slice(-9)
+    const r = await api.post('/api/leads/importar', {
+      linhas: [
+        { nome: `${MARCA} PLANILHA BOA ${sufixo}`, telefone: '5511987650001' },
+        { nome: `${MARCA} PLANILHA RUIM ${sufixo}`, telefone: '55119869573' },
+      ],
+    })
+    expect(r.status).toBe(200)
+    const d = r.json.data
+
+    expect(d.imported, 'a linha boa tinha que entrar').toBe(1)
+    expect(d.skipped + d.errors, 'a linha mutilada tinha que ficar de fora').toBeGreaterThan(0)
+
+    const motivos = JSON.stringify([...(d.skippedDetails ?? []), ...(d.errorDetails ?? [])])
+    expect(motivos, 'o relatorio tem que dizer POR QUE a linha nao entrou').toContain('cortado')
+
+    const entrou = await prisma.client_leads.findFirst({
+      where: { tenant_id: BigInt(tenantId), nome: `${MARCA} PLANILHA BOA ${sufixo}` },
+    })
+    expect(entrou?.telefone, 'o 55 do pais tinha que sair da linha boa').toBe('11987650001')
+    if (entrou) criados.push(entrou.id)
+
+    const naoEntrou = await prisma.client_leads.findFirst({
+      where: { tenant_id: BigInt(tenantId), nome: `${MARCA} PLANILHA RUIM ${sufixo}` },
+    })
+    expect(naoEntrou, 'a linha mutilada chegou ao banco').toBeNull()
+  })
+
   it('editar um lead ja mutilado nao regrava o numero errado', async () => {
     /*
      * O ciclo que fazia o defeito se sustentar. Monto a situacao pelo BANCO
