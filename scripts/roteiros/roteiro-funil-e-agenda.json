@@ -18,8 +18,8 @@
       "texto": "14:30 na criação, 16:00 ao remarcar — conferidos no banco a cada Salvar, porque foi aqui que moraram os defeitos de horário deste mês."
     },
     {
-      "titulo": "E um achado",
-      "texto": "Depois de remarcar, a ficha aberta continua mostrando a hora ANTIGA. O banco está certo; a tela é que não se atualiza — passo 24."
+      "titulo": "O achado, corrigido no mesmo dia",
+      "texto": "O percurso pegou a ficha mostrando a hora ANTIGA depois de salvar — o relato “remarquei e ele voltou sozinho”. A correção foi ao ar em 08/10/2026, e estes prints são de depois dela."
     }
   ],
   "atos": {
@@ -32,15 +32,48 @@
   },
   "titulo_gravado": "O que esta rodada escreveu",
   "gravado": [
-    ["Lead criado", "#1493 — ROTA DO SOL TRANSPORTES LTDA"],
-    ["Estágio final", "ganho", "ok"],
-    ["Retorno marcado", "09/10/2026 10:30 — gravado 10:30", "ok"],
-    ["Cliente criado", "#217, do próprio lead", "ok"],
-    ["Placa", "RTS4F26 · Rastreamento Plus (sem ativação)"],
-    ["Ordem de serviço", "OS-000358 — instalação, 09/10/2026"],
-    ["Hora na criação", "pedida 14:30 — gravada 14:30", "ok"],
-    ["Hora ao remarcar", "pedida 16:00 — gravada 16:00", "ok"],
-    ["Hora que a ficha mostrou", "14:30 — a antiga (achado do passo 24)"]
+    [
+      "Lead criado",
+      "#1504 — ROTA DO SOL TRANSPORTES LTDA"
+    ],
+    [
+      "Estágio final",
+      "ganho",
+      "ok"
+    ],
+    [
+      "Retorno marcado",
+      "09/10/2026 10:30 — gravado 10:30",
+      "ok"
+    ],
+    [
+      "Cliente criado",
+      "#218, do próprio lead",
+      "ok"
+    ],
+    [
+      "Placa",
+      "RTS4F27 · Rastreamento Plus (sem ativação)"
+    ],
+    [
+      "Ordem de serviço",
+      "OS-000359 — instalação, 09/10/2026"
+    ],
+    [
+      "Hora na criação",
+      "pedida 14:30 — gravada 14:30",
+      "ok"
+    ],
+    [
+      "Hora ao remarcar",
+      "pedida 16:00 — gravada 16:00",
+      "ok"
+    ],
+    [
+      "Hora que a ficha mostrou",
+      "16:00 — a mesma do banco",
+      "ok"
+    ]
   ],
   "fora": [
     [
@@ -60,7 +93,7 @@
       "Tudo aqui foi feito pela conta de administração, que vê o funil inteiro. O vendedor vê o mesmo quadro recortado na carteira dele, e não alcança ordem de serviço — isso está no roteiro de vendas."
     ]
   ],
-  "rodape": "Empresa 66 (TESTE GERAL), prints de 1366&nbsp;×&nbsp;940 no tema claro. O lead, o cliente, a placa e a ordem são fictícios. O roteiro é repetível: a cada rodada ele escolhe uma placa e um CNPJ ainda livres, porque apagar ordem e veículo no RASTOR é baixa lógica — por isso aparecem, ao fundo de alguns prints, ordens <em>canceladas</em> do mesmo cliente, que são das rodadas anteriores deste mesmo percurso.",
+  "rodape": "Empresa 66 (TESTE GERAL), prints de 1366&nbsp;×&nbsp;940 no tema claro. O lead, o cliente, a placa e a ordem são fictícios. O roteiro é repetível: a cada rodada ele escolhe uma placa e um CNPJ ainda livres, porque apagar ordem e veículo no RASTOR é baixa lógica — por isso aparecem, ao fundo de alguns prints, ordens <em>canceladas</em> do mesmo cliente (RTS4F21 a RTS4F26), que são das rodadas anteriores deste mesmo percurso.",
   "passos": [
     {
       "arquivo": "01-login",
@@ -102,7 +135,7 @@
       "arquivo": "07-lead-no-funil",
       "ato": "O interessado",
       "titulo": "O cartão entra em Novos",
-      "texto": "Salvou: o cartão nasce na primeira coluna, com valor, veículo, origem e a data do retorno. O quadro preto confere o que o <strong>servidor</strong> guardou — inclusive o retorno: pedido 10:30 em São Paulo, gravado 10:30 em São Paulo. <em>(O \"-1d\" no canto do cartão é a idade dele contra o relógio do navegador, alguns segundos atrás do relógio do servidor no instante do print; no passo seguinte ele já lê \"hoje\".)</em>"
+      "texto": "Salvou: o cartão nasce na primeira coluna, com valor, veículo, origem e a data do retorno. O quadro preto confere o que o <strong>servidor</strong> guardou — inclusive o retorno: pedido 10:30 em São Paulo, gravado 10:30 em São Paulo. <em>(O “-1d” no canto do cartão é a idade dele, contada contra o relógio do navegador: o carimbo veio do relógio do servidor, alguns segundos à frente, e a conta de dias arredonda qualquer negativo para -1. No passo seguinte ele já lê “hoje”.)</em>"
     },
     {
       "arquivo": "08-ficha",
@@ -203,14 +236,14 @@
     {
       "arquivo": "24-agenda-depois",
       "ato": "A agenda, e o remarcar",
-      "titulo": "O achado: o banco acertou, a tela não",
-      "texto": "O servidor gravou <strong>16:00</strong> — verde no quadro. Mas a ficha, que volta sozinha para a leitura depois do Salvar, continua anunciando <strong>\"09/10/2026 às 14:30\"</strong>. Ela desenha a visita que recebeu ao abrir: a agenda atrás recarregou, o quadro não. Quem remarca lê a hora velha no segundo seguinte — e é exatamente assim que nasce o relato \"remarquei e ele voltou sozinho\". <em>Defeito de tela, achado por este percurso; o dado está correto.</em>"
+      "titulo": "Gravou 16:00 — e é 16:00 que a ficha diz",
+      "texto": "Três medidas, as três iguais: <strong>pedido 16:00, gravado no banco 16:00, mostrado na ficha 16:00</strong>. <em>Este passo é o motivo de o roteiro existir.</em> Na primeira vez que ele foi percorrido, hoje de manhã, a ficha voltava para a leitura anunciando “09/10/2026 às 14:30” com 16:00 já no banco: ela desenhava a visita que recebeu ao abrir, e a agenda atrás recarregava sozinha. O dado estava certo e a tela mentia — que é a forma exata do relato <strong>“remarquei e ele voltou sozinho”</strong>, e ainda convida a remarcar de novo. Corrigido em 08/10/2026 (<code>Agenda.jsx</code>: o quadro passa a receber a ordem recarregada, e fecha se ela saiu do dia). Estes prints são da rodada seguinte à correção."
     },
     {
       "arquivo": "25-agenda-cartao",
       "ato": "A agenda, e o remarcar",
-      "titulo": "Fechando o quadro, a verdade aparece",
-      "texto": "Fechado o quadro, o cartão da agenda mostra a hora nova — a mesma que está no banco. A diferença entre este passo e o anterior é de um clique, e é dela que depende alguém acreditar ou não que o sistema salvou."
+      "titulo": "E o cartão concorda",
+      "texto": "Fechado o quadro, o cartão da agenda mostra a mesma hora — ficha, cartão e banco dizendo 16:00. Antes da correção, era <strong>só aqui</strong>, depois de fechar e reabrir, que a hora nova aparecia: um clique de distância entre acreditar e não acreditar que o sistema salvou."
     },
     {
       "arquivo": "26-semana",

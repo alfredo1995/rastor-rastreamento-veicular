@@ -20,16 +20,29 @@ Medido a cada Salvar: retorno 10:30 pedido / 10:30 gravado (ja com a coluna
 `timestamptz` da correcao de hoje), OS criada 14:30/14:30, remarcada
 16:00/16:00. **O dado esta certo nas tres gravacoes.**
 
-**ACHADO, de tela e nao de dado:** depois de Salvar no quadro da visita, a
+**ACHADO — JA CORRIGIDO E NO AR (`f70d2cb`, bundle `index-Cev8Uye5.js`):**
+depois de Salvar no quadro da visita, a
 ficha volta para a leitura e continua mostrando a hora ANTIGA
 ("09/10/2026 as 14:30" com 16:00 no banco). `Agenda.jsx > salvarVisita`
 recarrega o dia (`loadDay`) mas nao atualiza o `visita` que o
 `ModalDaVisita` recebeu ao abrir, e a `key` nao muda porque quem troca de
 modo e o estado INTERNO do modal. Quem remarca le a hora velha no segundo
 seguinte — e esse e o formato exato do relato "remarquei e ele voltou
-sozinho". Fechar e reabrir mostra a hora certa (passo 25 do artefato).
-NAO corrigido: a correcao exige deploy do frontend, e a arvore tem trabalho
-de outra sessao em cima.
+sozinho". Conserto: `loadDay` DEVOLVE a lista recarregada e `salvarVisita`
+entrega ao quadro a ordem fresca dela (e fecha o quadro se a ordem saiu do
+dia, porque remarcar para outra data tira a visita desta lista). Nao e merge
+do que foi enviado: trocar o tecnico manda `installer_id`, e o
+`installer_nome` que a ficha mostra so existe na resposta do servidor.
+
+**Provado na tela, e nao so no codigo:** o roteiro foi percorrido de novo
+contra o painel ja corrigido — pedido 16:00, gravado 16:00, **mostrado na
+ficha 16:00**. O artefato foi republicado na MESMA URL com os prints da
+rodada de depois.
+
+Pendencia pequena, da mesma tela: cartao de lead recem-criado mostra `-1d` em
+vez de `hoje` — `daysAgo` faz `Math.floor` de um ms NEGATIVO (o carimbo vem
+do relogio do servidor, alguns segundos a frente do navegador), e qualquer
+negativo vira -1. Uma linha em `Leads.jsx`; nao mexida aqui.
 
 **Rastro do proprio roteiro:** a primeira versao achava o cartao pela placa e
 clicava em qualquer botao com "Ver" — "Ver Semana" casa —, e depois chamava

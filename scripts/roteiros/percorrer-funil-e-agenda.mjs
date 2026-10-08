@@ -951,7 +951,15 @@ async function main() {
       ['mostrado na ficha', naFicha || '(sem hora)', naFicha === HORA_REMARCADA ? 'bom' : 'mal'],
       ['dia', dataBr(ordemDepois?.data_agendada || ''), diaSeguiu ? 'bom' : 'mal'],
     ])
-    await print('agenda-depois', andou ? 'a hora ANDOU — defeito' : 'gravou 16:00; a ficha ainda diz 14:30')
+    /* A legenda sai da MEDIDA, e nao de uma frase fixa: ela ja afirmou "a
+     * ficha ainda diz 14:30" num print tirado depois da correcao, e legenda
+     * que nao acompanha o que foi medido e a primeira coisa que faz um
+     * artefato envelhecer mentindo. */
+    await print('agenda-depois', andou
+      ? `a hora ANDOU — gravou ${gravado.hora_apos_remarcar || 'nada'}`
+      : naFicha === HORA_REMARCADA
+        ? 'o banco e a ficha dizem 16:00'
+        : `gravou 16:00; a ficha ainda diz ${naFicha || 'outra coisa'}`)
     await limparQuadro()
 
     await clicarNoModal('Fechar')
