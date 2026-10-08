@@ -76,10 +76,21 @@ const chaveComparavel = (texto) => removeAccents(String(texto || '')).toUpperCas
 
 const fmtBRL = (v) => Number(v ?? 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const fmtNum = (v) => Number(v ?? 0).toLocaleString('pt-BR')
+/**
+ * A idade do lead, no canto do cartão.
+ *
+ * O `Math.max(0, …)` não é defensivo à toa: `Math.floor` de um número
+ * NEGATIVO desce, então uma diferença de −3 segundos virava `-1` e o cartão
+ * de um lead recém-criado anunciava **"-1d"** no lugar de "hoje". O carimbo
+ * (`created_at`) vem do relógio do SERVIDOR, e o cálculo é feito com o
+ * relógio do NAVEGADOR: bastam segundos de diferença entre os dois — medido
+ * em 08/10/2026 no funil da empresa 66, com os relógios 3s apartados. Idade
+ * negativa não existe; o que existe é relógio desencontrado.
+ */
 const daysAgo = (d) => {
   if (!d) return '-'
   const ms = Date.now() - new Date(d).getTime()
-  const days = Math.floor(ms / 86400000)
+  const days = Math.max(0, Math.floor(ms / 86400000))
   if (days === 0) return 'hoje'
   if (days === 1) return 'ontem'
   if (days < 30) return `${days}d`
@@ -416,6 +427,7 @@ export default function Leads() {
   // modais convivem no mesmo fluxo (ficha -> Editar -> formulario), e um
   // estado so obrigaria a adivinhar qual deles mostrar.
   const [vendo, setVendo] = useState(null)
+  const [parametros, setParametros] = useSearchParams()
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -427,7 +439,6 @@ export default function Leads() {
       const [resList, resFunnel] = await Promise.all([
         api.get('/leads', { params }),
         api.get('/leads/funnel', { params: { meses: 3 } }),
-  const [parametros, setParametros] = useSearchParams()
       ])
       setItems(resList.data.data || [])
       setMeta(resList.data.meta || { stageCounts: {}, total: 0 })
@@ -439,17 +450,6 @@ export default function Leads() {
 
   useEffect(() => { load() }, [load])
 
-  const { user } = useAuth()
-  const ehVendedor = user?.perfil === 'vendedor'
-
-  useEffect(() => {
-    // `/users` e so do admin: para o vendedor a chamada era um 403 a cada
-    // visita e o seletor "Responsavel" ficava vazio. O responsavel do lead
-    // que ele abre e ele mesmo (a API tambem preenche, se vier vazio).
-    if (ehVendedor) {
-      setVendedores([{ id: user.id, nome: user.nome }])
-      return
-    }
   /**
    * `?abrir=<id>` ABRE a ficha daquele lead assim que a tela monta.
    *
@@ -474,6 +474,17 @@ export default function Leads() {
       .catch(() => { /* o funil ja esta na tela */ })
   }, [parametros, setParametros])
 
+  const { user } = useAuth()
+  const ehVendedor = user?.perfil === 'vendedor'
+
+  useEffect(() => {
+    // `/users` e so do admin: para o vendedor a chamada era um 403 a cada
+    // visita e o seletor "Responsavel" ficava vazio. O responsavel do lead
+    // que ele abre e ele mesmo (a API tambem preenche, se vier vazio).
+    if (ehVendedor) {
+      setVendedores([{ id: user.id, nome: user.nome }])
+      return
+    }
     api.get('/users').then((r) => {
       const list = r.data.data || []
       setVendedores(list.filter((u) => ['vendedor', 'admin', 'supervisor'].includes(u.perfil)))
