@@ -165,17 +165,48 @@ export async function geocodificar(
  */
 
 /**
+ * O segundo pedaco e o NUMERO da casa, ou ja e o bairro?
+ *
+ * ─── Por que a pergunta existe ────────────────────────────────────────
+ *
+ * `semComplemento` guardava sempre os dois primeiros pedacos separados por
+ * virgula, no pressuposto de que fossem "rua" e "numero". O pressuposto vale
+ * quando quem digita escreve "AV. COLOMBO, 9727" — e nao vale quando escreve o
+ * numero COLADO na rua, que e igualmente comum:
+ *
+ *   "RUA SALVADOR DISI 311, JARDIM SONIA MARIA"
+ *
+ * Ali o segundo pedaco e o BAIRRO, e levar bairro na consulta e a diferenca
+ * entre ter mapa e nao ter. Medido contra o Nominatim em 08/10/2026, com o
+ * endereco da OS-000022 da empresa 65:
+ *
+ *   "RUA SALVADOR DISI 311, JARDIM SONIA MARIA, TAUBATE, SP"  ->  sem resultado
+ *   "RUA SALVADOR DISI 311, TAUBATE, SP"                      ->  -23.0357, -45.5355
+ *
+ * O criterio e o digito: numero de porta tem algarismo. "S/N" e "KM" entram na
+ * excecao porque sao numero sem algarismo — e tirar o "KM" de "ROD. BR-376,
+ * KM, 178" apagaria o mapa de ordens que hoje o tem.
+ */
+function pareceNumeroDaPorta(pedaco: string): boolean {
+  return /\d/.test(pedaco) || /^(s\/?n|km)\.?$/i.test(pedaco.trim())
+}
+
+/**
  * O endereco sem o complemento: fica o logradouro e o numero.
  *
  * Corta no primeiro travessao (` - ` ou ` — `), que e como quem digita separa
  * "onde fica" de "como achar". Depois, se ainda houver virgulas, guarda so os
  * dois primeiros pedacos — rua e numero —, porque o terceiro em diante e
- * bairro, galpao ou recado.
+ * bairro, galpao ou recado. E guarda o segundo SO se ele parecer numero: ver
+ * `pareceNumeroDaPorta`.
  */
 export function semComplemento(endereco: string): string {
   const semTravessao = String(endereco).split(/\s+[-—]\s+/)[0] ?? ''
   const partes = semTravessao.split(',').map((p) => p.trim()).filter(Boolean)
-  return partes.slice(0, 2).join(', ')
+  if (partes.length >= 2 && pareceNumeroDaPorta(partes[1] as string)) {
+    return `${partes[0]}, ${partes[1]}`
+  }
+  return partes[0] ?? ''
 }
 
 /**
@@ -191,6 +222,91 @@ export function semTipoDeLogradouro(endereco: string): string {
   return String(endereco)
     .replace(/^\s*(AV|AVENIDA|R|RUA|TRAV|TRAVESSA|ROD|RODOVIA|PCA|PRACA|AL|ALAMEDA|EST|ESTRADA)\.?\s+/i, '')
     .trim()
+}
+
+/**
+ * ─── A CIDADE ESTA NO PROPRIO ENDERECO, e era jogada fora ─────────────
+ *
+ * Ate 08/10/2026 a cidade e a UF da consulta vinham SEMPRE do cadastro do
+ * CLIENTE. O pressuposto — "endereco de ordem quase nunca traz cidade" — e
+ * verdadeiro na media e falso justamente onde importa: quando o servico
+ * acontece em OUTRA cidade, e o endereco escrito diz qual.
+ *
+ * O prejuizo, medido em producao em 08/10/2026 (OS-000022, empresa 65):
+ *
+ *   endereco da ordem : "RUA SALVADOR DISI 311, JARDIM SONIA MARIA
+ *                        - TAUBATE/SP 12081-410"
+ *   cidade do cliente : SAO PAULO
+ *   consulta enviada  : "...,  SAO PAULO, SP"  ->  sem resultado
+ *   consulta correta  : "...,  TAUBATE,   SP"  ->  -23.0357, -45.5355
+ *
+ * O cliente MORA em Sao Paulo e o veiculo foi instalado em Taubate. Cadastro
+ * de cliente e endereco de cobranca; endereco da ordem e onde o tecnico vai.
+ * Trocar um pelo outro nao deixa o mapa pior — deixa o mapa ERRADO, e so nao
+ * virou pino no lugar errado porque a rua de Taubate nao existe em Sao Paulo.
+ * Quando existir nos dois municipios, e o tecnico que vai para o lugar errado.
+ *
+ * ─── Por que so a forma `CIDADE/UF` ───────────────────────────────────
+ *
+ * `/SP`, `/PR`, `/SC` no fim do endereco nao sao ambiguos: a sigla e conferida
+ * contra as 27 unidades da federacao, entao "GALPAO 4/B" nao vira cidade. Ja a
+ * cidade solta no fim ("... - Zona 3, Maringa") NAO e segura de reconhecer —
+ * "RUA DAS FLORES, 12, FUNDOS, PORTAO AZUL" tem a mesma forma, e tomar
+ * "PORTAO AZUL" por cidade apagaria a cidade certa do cliente. Por isso ela so
+ * e aceita quando o cliente nao tem cidade NENHUMA: ali nao ha o que perder,
+ * porque hoje esse caso nem chega a virar consulta.
+ */
+const UFS = new Set([
+  'AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG',
+  'PA', 'PB', 'PR', 'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO',
+])
+
+/** A cidade e a UF escritas no proprio endereco, na forma `CIDADE/UF`. */
+export function cidadeNoEndereco(
+  endereco?: string | null
+): { cidade: string; estado: string } | null {
+  // O nome da cidade nao atravessa virgula, hifen nem digito: isso e o que
+  // impede "JARDIM SONIA MARIA - TAUBATE" de virar um nome de cidade so.
+  const re = /([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ.'\u00b4\s]{1,38}?)\s*\/\s*([A-Za-z]{2})(?![A-Za-zÀ-ÿ])/g
+  let achado: { cidade: string; estado: string } | null = null
+  for (const m of String(endereco ?? '').matchAll(re)) {
+    const estado = (m[2] as string).toUpperCase()
+    const cidade = (m[1] as string).trim()
+    // A ULTIMA ocorrencia vence: "SAO JOSE/SC" num nome de rua seria a
+    // primeira, e a cidade do servico vem sempre no fim do que se escreve.
+    if (UFS.has(estado) && cidade.length >= 3) achado = { cidade, estado }
+  }
+  return achado
+}
+
+/** A cidade solta no fim do endereco ("... , Maringa"), sem UF junto. */
+function cidadeNoFimDoEndereco(endereco?: string | null): string | null {
+  const partes = String(endereco ?? '').split(',').map((p) => p.trim()).filter(Boolean)
+  if (partes.length < 2) return null
+  const ultima = partes[partes.length - 1] as string
+  // Ate tres palavras, sem digito: "Maringa" e "Presidente Prudente" passam;
+  // "PROCURAR O ENCARREGADO DA MANUTENCAO" e "GALPAO 4" nao.
+  if (/\d/.test(ultima) || ultima.length > 30) return null
+  if (ultima.split(/\s+/).length > 3) return null
+  return ultima
+}
+
+/**
+ * Onde o servico acontece: o endereco escrito manda, o cadastro completa.
+ *
+ * Exportada para o teste porque e ela que decide o pino. Ver o bloco acima
+ * para o caso real que a originou.
+ */
+export function ondeFicaOAtendimento(
+  endereco?: string | null, cidade?: string | null, estado?: string | null
+): { cidade: string | null; estado: string | null } {
+  const noEndereco = cidadeNoEndereco(endereco)
+  if (noEndereco) return { cidade: noEndereco.cidade, estado: noEndereco.estado }
+
+  if (String(cidade ?? '').trim()) return { cidade: cidade ?? null, estado: estado ?? null }
+
+  const solta = cidadeNoFimDoEndereco(endereco)
+  return { cidade: solta, estado: estado ?? null }
 }
 
 /**
@@ -212,7 +328,12 @@ export async function geocodificarEnderecoLivre(
   const base = semComplemento(String(endereco ?? '').trim())
   if (!base) return { coordenada: null, motivo: 'endereco_incompleto' }
 
-  const primeira = await geocodificarComMotivo(base, cidade, estado)
+  // O endereco escrito manda sobre o cadastro do cliente — ver
+  // `ondeFicaOAtendimento`. Chamadores continuam passando a cidade do cliente;
+  // o que muda e que ela so vale quando o endereco nao diz outra.
+  const onde = ondeFicaOAtendimento(endereco, cidade, estado)
+
+  const primeira = await geocodificarComMotivo(base, onde.cidade, onde.estado)
   // Servico fora do ar nao vira segunda tentativa: insistir com outra forma do
   // mesmo endereco, no mesmo segundo, so aprofunda a recusa — e o 429 do
   // Nominatim ja estava la por volume. Quem chamou decide se tenta de novo
@@ -221,5 +342,5 @@ export async function geocodificarEnderecoLivre(
 
   const semTipo = semTipoDeLogradouro(base)
   if (!semTipo || semTipo === base) return primeira
-  return geocodificarComMotivo(semTipo, cidade, estado)
+  return geocodificarComMotivo(semTipo, onde.cidade, onde.estado)
 }

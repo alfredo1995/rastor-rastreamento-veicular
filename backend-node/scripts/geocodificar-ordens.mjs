@@ -77,8 +77,12 @@ for (const g of grupos.values()) {
   if (feitos >= limite) break
   feitos++
 
-  // A cidade e a UF vem do CLIENTE — endereco de ordem quase nunca as traz, e
-  // sem elas a mesma rua existe em meia duzia de municipios.
+  // A cidade e a UF do CLIENTE entram como COMPLEMENTO: endereco de ordem
+  // quase nunca as traz, e sem elas a mesma rua existe em meia duzia de
+  // municipios. Quando o endereco da ordem ESCREVE a cidade ("... -
+  // TAUBATE/SP"), e ela que vale — `ondeFicaOAtendimento` decide, dentro de
+  // `geocodificarEnderecoLivre`. O cliente mora onde cobra, e o servico
+  // acontece onde a ordem diz.
   const cliente = g.ordens[0].client_id
     ? await prisma.clients.findFirst({
         where: { id: g.ordens[0].client_id, tenant_id: g.tenant_id },
@@ -94,6 +98,19 @@ for (const g of grupos.values()) {
   // sem coordenada. `geocodificado_em` e a marca de "ja tentamos" — enderecos
   // bons como "AV. BRASIL, 3455" ficariam sem mapa para sempre por causa de um
   // minuto de recusa. Aqui a linha NAO e tocada, e a proxima rodada a pega.
+  // CONSULTA QUE NAO ACONTECEU nao e resposta — medido em 08/10/2026. Quando o
+  // CLIENTE esta sem cidade, `enderecoParaBusca` recusa antes da rede; a
+  // rodada de 07/10 marcou 42 ordens da empresa 66 como irresoluveis sem ter
+  // perguntado nada, e "Av. Morangueira, 1500" e endereco que o Nominatim
+  // conhece. Aqui a linha NAO e tocada: preencher a cidade do cliente e rodar
+  // de novo resolve. (Nao conta como recusa do servico: nao houve chamada, e
+  // parar depois de tres enderecos incompletos abortaria a carga inteira.)
+  if (r.motivo === 'endereco_incompleto') {
+    adiados += g.ordens.length
+    console.log(`  ??   ${g.ordens.length}x  ${g.endereco}  ->  cliente sem cidade, nada foi consultado`)
+    continue
+  }
+
   if (r.motivo === 'servico_indisponivel') {
     adiados += g.ordens.length
     recusasSeguidas++

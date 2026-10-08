@@ -27,6 +27,15 @@ import { coordenadasDoAtendimento, coordenadaJaConhecida } from './mapa-do-atend
  * 3. **Editar o que nao e endereco nao mexe no mapa.** A funcao devolve `{}`,
  *    e isso importa: espalhar `latitude: null` num update de status apagaria o
  *    mapa de uma ordem que ja o tinha, sem erro nenhum e sem ninguem notar.
+ *
+ * 4. **Ordem SEM mapa tenta de novo ao ser regravada.** A tela diz, em letras
+ *    grandes, "salve o cadastro de novo para tentar outra vez" — e ate
+ *    08/10/2026 isso era mentira: a reconsulta so acontecia quando o endereco
+ *    MUDAVA, entao regravar o mesmo endereco nao fazia nada e a ordem ficava
+ *    sem mapa para sempre. Era o caso de TODAS as 17 ordens da empresa 63, e
+ *    foi o print que o dono mandou. Ordem que JA TEM mapa continua intocada:
+ *    sem isso, toda edicao de status gastaria consulta num servico de cortesia
+ *    que permite uma por segundo.
  */
 
 const COORD = { latitude: -23.5505199, longitude: -46.6333094 }
@@ -102,13 +111,33 @@ describe('a coordenada do atendimento', () => {
   })
 
   it('nao mexe no mapa quando a edicao nao tocou no endereco', async () => {
-    const atual = { endereco: ENDERECO, client_id: await clienteDaCasa(tenantA) }
+    const atual = { endereco: ENDERECO, client_id: await clienteDaCasa(tenantA), latitude: null }
     const campos = await coordenadasDoAtendimento({ status: 'em_andamento' }, tenantA, atual)
     expect(campos, 'editar o status nao pode apagar a coordenada').toEqual({})
   })
 
+  it('tenta de novo quando a ordem NAO tem mapa e o endereco e regravado igual', async () => {
+    // A irma ja resolvida e o que permite provar isto sem falar com a rede: o
+    // reaproveitamento responde antes de qualquer consulta.
+    await ordemComMapa(tenantA, ENDERECO)
+    const atual = { endereco: ENDERECO, client_id: await clienteDaCasa(tenantA), latitude: null }
+
+    const campos = await coordenadasDoAtendimento({ endereco: ENDERECO }, tenantA, atual)
+
+    expect(campos, 'regravar o mesmo endereco numa ordem sem mapa tem de tentar de novo').not.toEqual({})
+    expect(Number(campos.latitude)).toBeCloseTo(COORD.latitude, 6)
+  })
+
+  it('NAO reconsulta quando a ordem ja tem mapa e o endereco veio igual', async () => {
+    const atual = {
+      endereco: ENDERECO, client_id: await clienteDaCasa(tenantA), latitude: COORD.latitude,
+    }
+    const campos = await coordenadasDoAtendimento({ endereco: ENDERECO }, tenantA, atual)
+    expect(campos, 'ordem com mapa nao pode gastar consulta a cada gravacao').toEqual({})
+  })
+
   it('limpa a coordenada quando o endereco e apagado', async () => {
-    const atual = { endereco: ENDERECO, client_id: await clienteDaCasa(tenantA) }
+    const atual = { endereco: ENDERECO, client_id: await clienteDaCasa(tenantA), latitude: null }
     const campos = await coordenadasDoAtendimento({ endereco: '' }, tenantA, atual)
     expect(campos.latitude).toBeNull()
     expect(campos.longitude).toBeNull()

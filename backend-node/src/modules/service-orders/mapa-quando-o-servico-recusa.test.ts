@@ -18,6 +18,19 @@ import { prisma } from '../../config/database.js'
  * "AV. BRASIL, 3455", "AV. COLOMBO, 9727" — ficariam sem mapa PARA SEMPRE, por
  * causa de um minuto de recusa de um servico de terceiro.
  *
+ * ─── E a segunda roupa do mesmo defeito, medida em 08/10/2026 ─────────
+ *
+ * CONSULTA QUE NAO ACONTECEU tambem nao e resposta. Quando o CLIENTE da ordem
+ * esta sem cidade, `enderecoParaBusca` recusa a consulta antes da rede — e o
+ * codigo gravava a marca assim mesmo. Na empresa 66 isso carimbou 42 ordens,
+ * em cinco clientes, como irresoluveis sem que uma unica pergunta tivesse sido
+ * feita; os carimbos saiam em milissegundos, sem a pausa de 1,1s da fila, o
+ * que e a assinatura de "nao houve chamada". E "Av. Morangueira, 1500" e um
+ * endereco que o Nominatim conhece — conferido na mao.
+ *
+ * O pior: preencher a cidade do cliente nao consertava, porque a marca ja
+ * dizia que nao havia o que tentar.
+ *
  * E o tipo de defeito que nao da erro, nao reprova build e nao aparece em
  * lugar nenhum: so um mapa que nunca mais aparece. Dai este teste.
  *
@@ -59,6 +72,18 @@ describe('quando o geocodificador recusa', () => {
     // Vazio = a ordem fica sem `geocodificado_em`, e a proxima gravacao (ou a
     // proxima rodada da carga) tenta de novo. Qualquer campo aqui — inclusive
     // `latitude: null` — fecharia a porta para sempre.
+    expect(campos).toEqual({})
+  })
+
+  it('NAO grava nada quando a consulta nem chegou a ser feita', async () => {
+    geocodificarEnderecoLivre.mockResolvedValueOnce({ coordenada: null, motivo: 'endereco_incompleto' })
+
+    const campos = await coordenadasDoAtendimento(
+      { endereco: 'Av. Morangueira, 1500 - Zona 6', client_id: clienteId }, tenantA
+    )
+
+    // O endereco e bom; quem falta e a cidade DO CLIENTE. Gravar a marca aqui
+    // tranca o mapa desta ordem mesmo depois de alguem completar o cadastro.
     expect(campos).toEqual({})
   })
 

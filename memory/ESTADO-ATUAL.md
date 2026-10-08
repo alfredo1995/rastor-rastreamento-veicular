@@ -36,6 +36,33 @@ verdes. Arredondar em centavos na origem (`valorDoPlano`) foi o `9f45cbd`.
 
 Print: `Downloads/plano-no-cadastro-de-lead-2026-10-08.jpg`.
 
+## 08/10 (fim) — a CONFIRMACAO, e por que o relato volta com "ainda"
+
+Artefato: https://claude.ai/code/artifact/dd75f8fa-88e4-4329-a35c-ed1e5ed27de6
+Roteiro: `scripts/roteiros/confirmar-telefone-e-horario.mjs` (escreve so na 66,
+apaga as sondas, 6 criadas / 6 apagadas na primeira rodada).
+
+Telefone de lead entra por QUATRO portas, e o percurso anterior so provava a
+TELA. Medidas todas contra producao (`6a12d7e`): tela, API direta
+(`POST /api/leads`), planilha (`POST /api/leads/importar`) e o dado gravado —
+as quatro devolvem `11991785801` para qualquer forma do mesmo numero. O
+agendamento marcado 14:30 continua 14:30 depois de dois Salvar, e o instante
+gravado e `2026-10-09T17:30:00Z` nas duas voltas.
+
+**O fato que responde o "ainda" sozinho: depois da correcao entrar no ar
+(11:17), NENHUM lead da empresa 65 foi criado ou salvo.** Zero cadastros, zero
+edicoes, zero PUT na trilha. Nao existe linha que tenha passado pela versao
+corrigida e saido errada — entao o relato olha para dado antigo, ou para uma
+ABA aberta antes das 11:17, que segue rodando o bundle velho com o defeito vivo
+ate recarregar. O bundle certo hoje e `index-DTDhNioT.js`; qualquer outro nome
+na aba e versao velha. Ctrl+Shift+R resolve.
+
+Duas armadilhas que o roteiro novo ja carrega como guarda: o login devolve
+`access_token`, nao `token` (ler errado da 401 em tudo depois, e 401 com corpo
+vazio ja foi lido como "lista vazia" aqui), e a importacao PULA linha com
+telefone repetido — usar o mesmo numero das outras sondas faz a porta ficar sem
+medida com cara de erro.
+
 ## 08/10 (tarde) — a REVISAO do dado que os dois defeitos deixaram
 
 O conserto de codigo foi publicado em `dc0715f` (confirmado no `/api/health`), e

@@ -440,11 +440,14 @@ export async function update(id: number, tenantId: number, input: Record<string,
   const data = pick(input, UPDATABLE)
   coerceFKs(data)
   await exigirVinculosDoTenant(data, tenantId)
-  // So mexe no mapa se o endereco (ou o cliente, que da a cidade) mudou — a
-  // funcao devolve `{}` nos outros casos. Espalhar `latitude: null` numa
-  // edicao de status apagaria o mapa de uma ordem que ja o tinha.
+  // So mexe no mapa se o endereco (ou o cliente, que da a cidade) mudou, ou se
+  // a ordem AINDA NAO TEM coordenada — a funcao devolve `{}` nos outros casos.
+  // Espalhar `latitude: null` numa edicao de status apagaria o mapa de uma
+  // ordem que ja o tinha; e nao tentar de novo deixava a ordem sem mapa para
+  // sempre, embaixo de uma tela que manda salvar de novo. Por isso a coordenada
+  // atual entra na conta — ver `mapa-do-atendimento.ts`.
   const mapa = await coordenadasDoAtendimento(data, tenantId, {
-    endereco: ordem.endereco, client_id: ordem.client_id,
+    endereco: ordem.endereco, client_id: ordem.client_id, latitude: ordem.latitude,
   })
   return prisma.service_orders.update({
     where: { id: BigInt(id) },
