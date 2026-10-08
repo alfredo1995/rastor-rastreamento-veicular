@@ -332,6 +332,10 @@ export default function Agenda() {
     } catch { /* ok */ }
   }, [])
 
+  /** Recarrega o dia — e DEVOLVE a lista, para quem acabou de gravar poder
+   *  achar nela a ordem que mexeu. Sem isso, `setItems` atualiza a tela de
+   *  trás e quem salvou continua com a cópia velha na mão (ver
+   *  `salvarVisita`). */
   const loadDay = useCallback(async () => {
     setLoading(true)
     setError('')
@@ -339,9 +343,12 @@ export default function Agenda() {
       const params = { date_from: date, date_to: date }
       if (installerId) params.installer_id = installerId
       const r = await api.get('/agenda', { params })
-      setItems(r.data.data || [])
+      const lista = r.data.data || []
+      setItems(lista)
+      return lista
     } catch (err) {
       setError(err.response?.data?.message || err.message || 'Erro')
+      return null
     } finally { setLoading(false) }
   }, [date, installerId])
 
@@ -448,8 +455,35 @@ export default function Agenda() {
     try {
       await api.put(`/service-orders/${visita.id}`, corpo)
       flash('OS atualizada')
-      await loadDay()
-      if (modoDaVisita === 'ver') aposSalvar?.(); else setVisita(null)
+      const lista = await loadDay()
+      /* ─── O QUADRO TEM DE RECEBER A ORDEM NOVA ────────────────────────
+       *
+       * Entrando por 📅 Ver, salvar devolve o quadro para a LEITURA — e a
+       * leitura desenha a `ordem` que o quadro recebeu ao abrir. Sem esta
+       * linha a agenda atrás recarregava e o quadro na frente continuava
+       * anunciando a hora ANTIGA: remarcar 14:30 para 16:00 gravava 16:00 no
+       * banco e mostrava "às 14:30" no segundo seguinte. É o formato exato do
+       * relato "remarquei e ele voltou sozinho" — e, pior, convida a remarcar
+       * de novo. Medido no percurso de 08/10/2026 (passo 24 do roteiro do
+       * funil e da agenda).
+       *
+       * A ordem vem da LISTA recarregada, e não de um merge do que foi
+       * enviado: trocar o técnico manda `installer_id`, e o nome que a ficha
+       * mostra (`installer_nome`) só existe na resposta do servidor.
+       *
+       * Sumiu da lista? Então ela saiu deste dia — foi remarcada para outra
+       * data. Fechar é a única coisa honesta: manter aberta uma ficha que
+       * afirma um dia onde a visita não está mais é a mesma mentira, com
+       * outra cara. */
+      const fresca = Array.isArray(lista)
+        ? lista.find((o) => String(o.id) === String(visita.id))
+        : null
+      if (modoDaVisita === 'ver' && fresca) {
+        setVisita(fresca)
+        aposSalvar?.()
+      } else {
+        setVisita(null)
+      }
     } catch (err) {
       setError(err.response?.data?.message || 'Erro')
     } finally { setBusy(false) }
