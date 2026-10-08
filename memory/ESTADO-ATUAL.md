@@ -7,6 +7,42 @@
 
 Atualizado em: 08/10/2026
 
+## 08/10 (noite) — o funil e o agendamento, percorridos ponta a ponta
+
+Roteiro novo: `scripts/roteiros/percorrer-funil-e-agenda.mjs` +
+`roteiro-funil-e-agenda.json`. Vinte e seis prints do caminho inteiro na
+empresa 66 — cadastro de lead (com o retorno da Proxima Acao), funil
+(estagios, a recusa de perder sem motivo, conversao em cliente), placa com
+plano, ordem de instalacao com dia/hora/tecnico, e **remarcar pela agenda**.
+Artefato: https://claude.ai/code/artifact/6b4ff506-eb21-4cf9-8556-9d3306b37732
+
+Medido a cada Salvar: retorno 10:30 pedido / 10:30 gravado (ja com a coluna
+`timestamptz` da correcao de hoje), OS criada 14:30/14:30, remarcada
+16:00/16:00. **O dado esta certo nas tres gravacoes.**
+
+**ACHADO, de tela e nao de dado:** depois de Salvar no quadro da visita, a
+ficha volta para a leitura e continua mostrando a hora ANTIGA
+("09/10/2026 as 14:30" com 16:00 no banco). `Agenda.jsx > salvarVisita`
+recarrega o dia (`loadDay`) mas nao atualiza o `visita` que o
+`ModalDaVisita` recebeu ao abrir, e a `key` nao muda porque quem troca de
+modo e o estado INTERNO do modal. Quem remarca le a hora velha no segundo
+seguinte — e esse e o formato exato do relato "remarquei e ele voltou
+sozinho". Fechar e reabrir mostra a hora certa (passo 25 do artefato).
+NAO corrigido: a correcao exige deploy do frontend, e a arvore tem trabalho
+de outra sessao em cima.
+
+**Rastro do proprio roteiro:** a primeira versao achava o cartao pela placa e
+clicava em qualquer botao com "Ver" — "Ver Semana" casa —, e depois chamava
+`clicar('Editar')` no documento inteiro, que pega o Editar do PRIMEIRO cartao
+do dia. Duas rodadas escreveram 16:00 na **OS-000163 de ISABELA ESTEVES
+SANTANA** (restaurada para 08:00 nas duas vezes). Agora o roteiro ancora os
+cliques no `.ios-modal` de cima e confere o numero da OS antes e depois do
+Editar. Ver [[selecao-fora-do-modal-age-na-tela-de-tras]].
+
+Sobrou na 66, de proposito: ordens `canceladas` e veiculos `inativos` das
+rodadas de ensaio (RTS4F21..RTS4F25) — apagar e baixa logica, e por isso o
+roteiro escolhe placa e CNPJ livres a cada rodada.
+
 ## 08/10 (noite) — o "ainda" ERA defeito, nas duas pontas (`f7ab9f5`)
 
 O dono repetiu os dois relatos depois da correcao da manha. O registro acima

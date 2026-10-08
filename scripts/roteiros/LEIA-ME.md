@@ -1,6 +1,6 @@
 # Os roteiros — o mesmo dia, pelos dois lados, percorrido de verdade
 
-Seis programas que, juntos, produzem cinco artefatos — o mesmo dia de
+Sete programas que, juntos, produzem seis artefatos — o mesmo dia de
 trabalho visto do celular do técnico, da mesa do escritório, do funil de quem
 vende e das contas de quem recebe e paga, **com o print de cada tela**.
 
@@ -33,13 +33,22 @@ vende e das contas de quem recebe e paga, **com o print de cada tela**.
   planilha, uma já está no funil com **outro nome** e o mesmo telefone, e uma
   traz um estágio que não existe. Roteiro de importação que só mostra o caminho
   feliz não ensina a ler o resultado — e o resultado é o que se olha.
+- `percorrer-funil-e-agenda.mjs` junta os três pedaços que a pergunta de quem
+  opera junta: **cadastro de lead, funil e agendamento**. Com a conta de
+  administração, cria o lead (com o retorno marcado na Próxima Ação), move de
+  estágio, mostra que perder exige motivo, converte em cliente, cadastra a
+  placa, abre a ordem com dia, hora e técnico, e **remarca a visita pela
+  agenda** — medindo, a cada Salvar, o que o servidor devolveu. Vinte e seis
+  prints em `Downloads/funil-NN-*.png`. Ele é **repetível**: escolhe uma placa
+  e um CNPJ ainda livres a cada rodada, porque apagar veículo e ordem é baixa
+  lógica e a linha antiga continua ocupando o índice único.
 - `montar-artefato.py <roteiro.json> <saida.html>` lê esses PNGs, embute cada
   um na página (base64) e escreve o passo a passo. **O desenho mora no
   programa, e o texto no JSON**: os dois lados do mesmo dia precisam parecer o
   mesmo documento, senão o leitor acha que são dois sistemas.
 
-`roteiro-celular.json`, `roteiro-escritorio.json`, `roteiro-vendas.json` e
-`roteiro-financeiro.json` são esses textos — o título,
+`roteiro-celular.json`, `roteiro-escritorio.json`, `roteiro-vendas.json`,
+`roteiro-financeiro.json` e `roteiro-funil-e-agenda.json` são esses textos — o título,
 a abertura, os atos, o texto de cada passo e os dois blocos do fim (o que ficou
 gravado, e o que o roteiro NÃO exercitou).
 
