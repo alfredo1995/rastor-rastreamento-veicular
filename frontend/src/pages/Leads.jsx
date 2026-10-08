@@ -9,11 +9,11 @@
 //   POST   /leads/:id/convert     -> cria client + marca lead ganho
 
 import { useState, useEffect, useCallback } from 'react'
-import api from '../services/api'
+import api, { carregarTodos } from '../services/api'
 import { useAuth } from '../contexts/AuthContext'
 import PageHeader from '../components/PageHeader'
 import TableScroller from '../components/TableScroller'
-import { caixaDoPainel, paraCampoDeData, formatPhone, formatCpfCnpj } from '../utils/formatting'
+import { caixaDoPainel, paraCampoDeData, formatPhone, formatCpfCnpj, removeAccents } from '../utils/formatting'
 import { IconePessoa, IconeSeta } from '../components/IconesDaMigracao'
 import { IconeEtiqueta, IconeNota, IconeTelefone, IconeCelular } from '../components/IconesDeCampo'
 import T, { BolhaDeDica } from '../components/Term'
@@ -41,6 +41,23 @@ const MOTIVOS_PERDA = [
   { value: 'plano_nao_serve', label: 'Plano não serve' },
   { value: 'outros',          label: 'Outros' },
 ]
+
+// O valor da opcao que representa o plano DIGITADO a mao num lead antigo —
+// nunca um id de `plans`, para nao colidir com plano de verdade.
+const FORA_DA_TABELA = '__fora_da_tabela__'
+
+/** Preco do plano x quantidade de veiculos, que e o que o lead vale por mes. */
+const valorDoPlano = (plano, quantidade) =>
+  Number(plano.valor || 0) * Math.max(1, Number(quantidade) || 1)
+
+/**
+ * O nome do plano reduzido a uma chave comparavel.
+ *
+ * O acento sai DEPOIS do `normalize('NFD')` (e o que `removeAccents` faz):
+ * apagar `[^A-Z0-9 ]` direto deletaria a letra acentuada, e "Basico" nunca
+ * casaria com "Basico".
+ */
+const chaveDoPlano = (nome) => removeAccents(String(nome || '')).toUpperCase().replace(/\s+/g, ' ').trim()
 
 const fmtBRL = (v) => Number(v ?? 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const fmtNum = (v) => Number(v ?? 0).toLocaleString('pt-BR')
@@ -336,6 +353,19 @@ export default function Leads() {
   const [perdaForm, setPerdaForm] = useState({ motivo_perda: '', motivo_detalhe: '' })
   const [vendedores, setVendedores] = useState([])
   const [indicadores, setIndicadores] = useState([])
+  // A TABELA DE PRECOS da empresa, para o campo Plano do lead.
+  //
+  // O campo era um texto livre: cada pessoa escrevia o nome do plano como
+  // lembrava ("BASICO", "Plano Basico", "basico 1"), e nada disso casa com
+  // `plans.nome` — que e o nome que a cobranca usa. O prejuizo nao e estetico:
+  // "Converter em Cliente" copia este campo para `clients.modelo_contrato`, e
+  // o valor estimado vira `clients.valor_mensal`. Plano escrito a mao entrava
+  // no cadastro do cliente como um plano que a empresa nao vende.
+  const [planos, setPlanos] = useState([])
+  // O Valor Estimado foi DIGITADO por alguem? Enquanto nao foi, ele segue o
+  // plano escolhido (preco x quantidade de veiculos). Depois de digitado, nao
+  // se mexe mais: preco negociado nao pode ser apagado por trocar de plano.
+  const [valorTocado, setValorTocado] = useState(false)
   const [toast, setToast] = useState('')
   const [importando, setImportando] = useState(false)
   // O lead cuja FICHA esta aberta. Separado de `editing` de proposito: os dois
@@ -381,6 +411,24 @@ export default function Leads() {
     }).catch(() => {})
   }, [ehVendedor, user?.id, user?.nome])
 
+  // So planos ATIVOS: o inativo continua precificando quem ja o tem, mas
+  // oferece-lo numa venda nova e vender o que a empresa parou de vender.
+  // (Mesma leitura da tela de Veiculos.) `/plans` aceita vendedor, admin e
+  // supervisor — os perfis que abrem esta tela.
+  useEffect(() => {
+    carregarTodos('/plans', { params: { status: 'ativo' } })
+      .then(setPlanos)
+      .catch(() => setPlanos([]))
+  }, [])
+
+  // O plano da tabela de precos que corresponde ao que esta GRAVADO no lead.
+  //
+  // Casar pelo texto cru nao serve: ate 08/10/2026 este campo era digitado e
+  // `mudar()` gravava em MAIUSCULAS SEM ACENTO, entao "Plano Basico" do
+  // cadastro esta aqui como "PLANO BASICO". Sem a comparacao por chave, todo
+  // lead anterior abriria com o seletor vazio.
+  const planoEscolhido = planos.find((p) => chaveDoPlano(p.nome) === chaveDoPlano(form.plano))
+
   // Os parceiros de Equipe › Indicadores. Lista enxuta (id e nome) para o
   // vendedor também enxergar — o cadastro completo tem CPF e chave PIX.
   useEffect(() => {
@@ -391,6 +439,7 @@ export default function Leads() {
 
   function openCreate() {
     setEditing({ id: null })
+    setValorTocado(false)
     setForm({
       nome: '', telefone: '', whatsapp: '', email: '', cidade: '', estado: '',
       veiculo_modelo: '', veiculo_marca: '', veiculo_quantidade: 1,
@@ -400,8 +449,52 @@ export default function Leads() {
     })
   }
 
+  /**
+   * Trocar de plano no formulario do lead.
+   *
+   * Grava o nome EXATO de `plans.nome`, e nao o que a pessoa digitou: e esse
+   * texto que "Converter em Cliente" copia para `clients.modelo_contrato`, e
+   * plano com outra grafia e plano que a cobranca nao encontra.
+   */
+  function escolherPlano(valor) {
+    // `__fora__` e a opcao do texto antigo, que nao esta na tabela de precos.
+    // Escolhe-la nao e uma troca: so mantem o que ja estava escrito.
+    if (valor === FORA_DA_TABELA) return
+    const plano = planos.find((p) => String(p.id) === String(valor))
+    setForm((f) => ({
+      ...f,
+      plano: plano ? plano.nome : '',
+      valor_estimado: valorTocado || !plano
+        ? f.valor_estimado
+        : valorDoPlano(plano, f.veiculo_quantidade),
+    }))
+  }
+
+  /**
+   * Quantidade de veiculos — e o Valor Estimado atras dela.
+   *
+   * O plano e preco POR VEICULO; o valor estimado do lead e o da frota toda
+   * (na conversao ele vira `clients.valor_mensal`). Mudar de 1 para 10
+   * veiculos deixando R$ 50 no valor estimado fazia o negocio de dez placas
+   * entrar no funil valendo uma.
+   */
+  function mudarQuantidade(valor) {
+    setForm((f) => {
+      const plano = planos.find((p) => chaveDoPlano(p.nome) === chaveDoPlano(f.plano))
+      return {
+        ...f,
+        veiculo_quantidade: valor,
+        valor_estimado: valorTocado || !plano ? f.valor_estimado : valorDoPlano(plano, valor),
+      }
+    })
+  }
+
   function openEdit(lead) {
     setEditing(lead)
+    // Lead que JA tem valor combinado nao recalcula ao abrir: esse numero pode
+    // ser desconto fechado com o cliente, e sobrescreve-lo pelo preco de
+    // tabela seria desfazer a negociacao em silencio.
+    setValorTocado(Number(lead.valor_estimado || 0) > 0)
     setForm({
       nome: lead.nome || '',
       // MASCARADOS NA ABERTURA, e nao so quando se digita.
@@ -977,9 +1070,33 @@ export default function Leads() {
                     </select>
                   </span>
                 </div>
-                <div className="ios-form-row"><label>Quantidade</label><input type="number" min={1} value={form.veiculo_quantidade || 1} onChange={(e) => setForm({ ...form, veiculo_quantidade: e.target.value })} /></div>
-                <div className="ios-form-row"><label>Plano</label><input value={form.plano || ''} placeholder="—" onChange={(e) => mudar('plano', e.target.value)} /></div>
-                <div className="ios-form-row"><label>Valor Estimado (R$)</label><input type="number" step="0.01" value={form.valor_estimado || 0} onChange={(e) => setForm({ ...form, valor_estimado: e.target.value })} /></div>
+                <div className="ios-form-row"><label>Quantidade</label><input type="number" min={1} value={form.veiculo_quantidade || 1} onChange={(e) => mudarQuantidade(e.target.value)} /></div>
+                {/* A TABELA DE PRECOS, e nao um campo em branco. Com texto
+                    livre, o plano do lead era um palpite de grafia que nao
+                    casava com `plans.nome` — e e esse nome que vai para o
+                    cadastro do cliente na conversao. */}
+                <div className="ios-form-row">
+                  <label>Plano</label>
+                  <select
+                    value={planoEscolhido ? String(planoEscolhido.id) : (form.plano ? FORA_DA_TABELA : '')}
+                    onChange={(e) => escolherPlano(e.target.value)}
+                  >
+                    <option value="">{planos.length === 0 ? 'Nenhum plano ativo cadastrado' : 'Sem plano'}</option>
+                    {planos.map((p) => (
+                      <option key={p.id} value={p.id}>{p.nome} — {fmtBRL(p.valor)}</option>
+                    ))}
+                    {/* O que esta gravado e nao e plano ativo FICA A VISTA, em
+                        vez de o seletor abrir vazio: lead antigo tem texto
+                        livre aqui, e abrir vazio faria o Salvar apagar o plano
+                        escrito sem ninguem notar. */}
+                    {!!form.plano && !planoEscolhido && (
+                      <option value={FORA_DA_TABELA}>{form.plano} (fora da tabela)</option>
+                    )}
+                  </select>
+                </div>
+                {/* Digitar aqui TRAVA o calculo automatico: preco negociado nao
+                    se perde por trocar de plano ou de quantidade depois. */}
+                <div className="ios-form-row"><label>Valor Estimado (R$)</label><input type="number" step="0.01" value={form.valor_estimado || 0} onChange={(e) => { setValorTocado(true); setForm({ ...form, valor_estimado: e.target.value }) }} /></div>
               </div>
 
               <SecaoDoModal icone={<IconeEtiqueta tamanho={16} />} titulo="Origem e responsável" espaco />
