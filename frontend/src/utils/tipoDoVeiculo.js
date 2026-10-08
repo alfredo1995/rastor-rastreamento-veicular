@@ -102,6 +102,90 @@ export function rotuloDoTipo(veiculo) {
   return t ? ROTULO[t] : null
 }
 
+/**
+ * O VOCABULARIO DO DENATRAN, traduzido para a lista acima.
+ *
+ * A consulta de placa (wdapi2 -> `extra.tipo_veiculo`) nao devolve "CARRO" nem
+ * "MOTO": devolve "AUTOMOVEL", "MOTOCICLETA", "CAMIONETA", "MICRO-ONIBUS". Sao
+ * os nomes do documento do veiculo, e NENHUM deles esta em `CONHECIDOS` — ou
+ * seja, jogar o valor cru no cadastro grava um tipo que `tipoDoVeiculo()`
+ * rejeita, e o veiculo volta a desenhar carro cinza. A tela nao acusa nada:
+ * o campo fica preenchido, parece certo, e o icone e que esta errado.
+ *
+ * Por isso a traducao mora aqui e nao na tela que consulta: quem consultar
+ * placa na proxima tela herda o mesmo mapa, em vez de recria-lo pela metade.
+ */
+const TIPO_DO_DENATRAN = {
+  AUTOMOVEL: 'CARRO',
+  CAMIONETA: 'CAMINHONETE',
+  CAMINHONETE: 'CAMINHONETE',
+  PICAPE: 'PICAPE',
+  'PICK UP': 'PICAPE',
+  'PICK-UP': 'PICAPE',
+  UTILITARIO: 'VAN',
+  'MOTOR CASA': 'VAN',
+  'MOTOR-CASA': 'VAN',
+  CAMINHAO: 'CAMINHAO',
+  'CAMINHAO TRATOR': 'CAMINHAO',
+  'CAMINHAO-TRATOR': 'CAMINHAO',
+  MOTOCICLETA: 'MOTO',
+  MOTOCICLO: 'MOTO',
+  MOTONETA: 'MOTO',
+  CICLOMOTOR: 'MOTO',
+  TRICICLO: 'MOTO',
+  QUADRICICLO: 'OFFROAD',
+  ONIBUS: 'ONIBUS',
+  MICROONIBUS: 'ONIBUS',
+  'MICRO ONIBUS': 'ONIBUS',
+  'MICRO-ONIBUS': 'ONIBUS',
+  TRATOR: 'TRATOR',
+  'TRATOR RODAS': 'TRATOR',
+  'TRATOR DE RODAS': 'TRATOR',
+  'TRATOR ESTEIRAS': 'TRATOR',
+  'TRATOR MISTO': 'TRATOR',
+  EMBARCACAO: 'BARCO',
+  LANCHA: 'BARCO',
+  'JET SKI': 'BARCO',
+}
+
+/**
+ * Aproximacoes, para o que o mapa acima nao previu.
+ *
+ * A ordem IMPORTA e e por isso que isto e uma lista, e nao um objeto: o teste
+ * e por "contem", e "CAMINHONETE/FURGAO" contem... bem, nao contem "CAMINHAO"
+ * (letras diferentes), mas "CAMINHAO BASCULANTE" contem "CAMINHAO" e tambem
+ * nao pode cair antes numa regra mais larga. Quem for mexer aqui: do termo
+ * mais especifico para o mais generico, sempre.
+ */
+const PEDACO_DO_DENATRAN = [
+  ['MOTOR CASA', 'VAN'],
+  ['CAMINHONETE', 'CAMINHONETE'],
+  ['CAMIONETA', 'CAMINHONETE'],
+  ['CAMINHAO', 'CAMINHAO'],
+  ['ONIBUS', 'ONIBUS'],
+  ['MOTO', 'MOTO'],
+  ['TRATOR', 'TRATOR'],
+  ['REBOQUE', 'CAMINHAO'],
+]
+
+/**
+ * O tipo do sistema a partir do que a CONSULTA DE PLACA devolveu.
+ *
+ * Devolve `''` — e nao um palpite — quando nao reconhece: campo em branco diz
+ * "ninguem sabe" e deixa a pessoa escolher, enquanto um palpite errado e
+ * gravado como se fosse informacao do documento.
+ */
+export function tipoDaConsultaDePlaca(valor) {
+  const v = normalizar(valor)
+  if (!v) return ''
+  if (CONHECIDOS.has(v)) return v
+  if (TIPO_DO_DENATRAN[v]) return TIPO_DO_DENATRAN[v]
+  for (const [pedaco, tipo] of PEDACO_DO_DENATRAN) {
+    if (v.includes(pedaco)) return tipo
+  }
+  return ''
+}
+
 export const TIPOS_CONHECIDOS = [...CONHECIDOS]
 
 /** O nome por extenso de cada codigo, para montar seletor de tipo. */

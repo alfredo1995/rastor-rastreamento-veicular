@@ -54,6 +54,12 @@ const SINONIMO = {
   chumbo: 'cinza',
   gelo: 'branco',
   perola: 'branco',
+  // Femininos que a CONSULTA DE PLACA usa: o documento do veiculo diz "Roxa",
+  // "Verde", "Fantasia". Sem o sinonimo, a cor vinda da consulta nao casava
+  // com nenhuma opcao do seletor e o campo abria vazio depois de consultar —
+  // com cara de consulta que nao trouxe a cor.
+  roxa: 'roxo',
+  violeta: 'roxo',
 }
 
 function normalizar(nome) {
@@ -99,6 +105,24 @@ export function corQuaseInvisivel(hex) {
   // "muito claro" ou "muito escuro".
   const luz = (r * 299 + g * 587 + b * 114) / 1000
   return luz > 215 || luz < 45
+}
+
+/**
+ * O NOME canonico da cor, em maiusculas, ou `''` quando nao e cor conhecida.
+ *
+ * Existe para o que vem de FORA do painel — hoje a consulta de placa, que
+ * devolve "Branca", "Prata", "Fantasia". O seletor de cor grava a chave desta
+ * tabela em maiusculas (`CORES_CONHECIDAS.map(c => c.toUpperCase())`), entao
+ * gravar o texto do documento cru deixaria o campo com um valor que nenhuma
+ * opcao do seletor tem: a ficha reabre mostrando "Nao informada" e a pastilha
+ * de cor some, embora o banco tenha algo escrito.
+ *
+ * `''` para o desconhecido ("Fantasia" e cor de verdade no DENATRAN e nao tem
+ * tom nenhum): quem chama precisa poder NAO preencher.
+ */
+export function nomeDaCorConhecida(nome) {
+  const chave = normalizar(nome)
+  return chave && SWATCH[chave] ? chave.toUpperCase() : ''
 }
 
 export const CORES_CONHECIDAS = Object.keys(SWATCH)

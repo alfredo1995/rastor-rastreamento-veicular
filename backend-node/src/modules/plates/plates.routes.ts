@@ -115,10 +115,21 @@ async function conferirFranquia(tenantId: number) {
   return { situacao, estourou: situacao.uso >= situacao.franquia_total }
 }
 
-// GET /plates/lookup?placa=ABC1D23 (admin/supervisor)
+// GET /plates/lookup?placa=ABC1D23 (admin/supervisor/vendedor)
+//
+// O VENDEDOR entrou aqui em 08/10/2026, junto com o botao Consultar do funil.
+// Ate entao a consulta so existia no cadastro de Veiculos, que e tela de
+// gestao — e o funil, que e a tela DELE, e onde a placa aparece primeiro: o
+// lead chega com a placa no WhatsApp, muito antes de existir veiculo
+// cadastrado. Sem este perfil o botao respondia 403 para a unica pessoa que
+// iria usa-lo.
+//
+// A consulta e PAGA, e o vendedor gasta a mesma franquia da empresa (ver
+// `conferirFranquia`). Isso e deliberado: a franquia e por empresa justamente
+// para nao depender de quem clicou, e o estouro ja aparece na tela de precos.
 platesRouter.get(
   '/plates/lookup',
-  requireProfile('admin', 'supervisor'),
+  requireProfile('admin', 'supervisor', 'vendedor'),
   async (req, res, next) => {
     try {
       const input = lookupSchema.parse(req.query)
