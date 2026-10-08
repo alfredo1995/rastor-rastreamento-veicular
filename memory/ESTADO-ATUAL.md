@@ -7,6 +7,63 @@
 
 Atualizado em: 08/10/2026
 
+## 08/10 (noite) — a AGENDA ganha barra de pesquisa
+
+Pedido do dono, apontando a tela: "adicionar barra de pesquisa para pesquisar
+uma agenda ... por várias formas, nome, OS, técnico, lead e etc".
+
+A Agenda só sabia responder "o que tem no dia X". Para achar a visita de um
+cliente sem saber a data, a única saída era abrir dia por dia no seletor — e,
+no dia errado, a tela diz "Nenhuma OS agendada", que se lê como "não existe".
+Quem recebia a ligação "quando vocês vêm?" ficava sem resposta, com o
+compromisso marcado no sistema.
+
+`GET /agenda/busca?q=` varre a agenda INTEIRA (passado e futuro, qualquer
+técnico) e devolve a data junto de cada resultado. Procura por número da OS,
+cliente, nome fantasia, telefone, documento, placa, endereço, técnico, tipo de
+serviço e a nota da ordem.
+
+**A agenda tem DOIS lados, e a busca varre os dois.** Quando a vendedora
+combina "passo aí na quinta" com quem ainda é lead, isso vive em
+`client_leads.proxima_acao` e não existe ordem nenhuma: buscar só em
+`service_orders` responderia "nada encontrado" para um compromisso que está
+marcado. Os dois vêm separados e rotulados — a ordem se abre na Agenda, o lead
+abre no funil (`/leads?abrir=<id>`, atalho novo). O **técnico não recebe lead
+nenhum**: o funil é comercial e a rota de leads já recusa o perfil dele.
+
+Três armadilhas que fazem uma busca falhar EM SILÊNCIO, e o que cada uma exigiu
+(`modules/agenda/termo-de-busca.ts`, com teste para as três):
+
+| armadilha | o que acontece | resposta |
+|---|---|---|
+| maiúscula | o cadastro grava "ISABELA", gente digita "isabela"; no PostgreSQL o `LIKE` compara literal | `ILIKE` |
+| acento | "jose" não acha "JOSÉ"; `unaccent` é extensão e pode não existir no banco do cliente | `translate`, nos DOIS lados |
+| máscara | o telefone está "(43) 99988-7766" e a pessoa digita "43999887766", que foi o que ela copiou do WhatsApp | comparação em dígitos |
+
+**Cada PALAVRA é procurada por si, e todas precisam casar.** A primeira versão
+comparava a frase inteira de uma vez e reprovava "jose silva" num cadastro
+"JOSE ANDRE SILVA" — foi o teste que pegou, antes da tela.
+
+Ordem SEM dia marcado não entra: ela não está na agenda (procura-se em Ordens
+de Serviço). O resultado vem com o que ainda VAI acontecer primeiro — quem
+procura um compromisso quer o próximo, não a visita de 2024.
+
+A consulta continua **uma só**: `ordensNoPeriodo` ganhou `termo` e datas
+opcionais, em vez de uma cópia para a busca. É o mesmo arquivo que já carrega,
+em comentário, o estrago de ter tido duas.
+
+**O que só a tela mostrou** (`scripts/roteiros/conferir-busca-da-agenda.mjs`,
+que digita com teclado de verdade e lê o DOM antes do print): procurar
+"tecnico teste geral" na empresa 66 devolvia exatamente **60** resultados e o
+cabeçalho anunciava "60 resultados", ponto. A visita na posição 61 sumia sem
+sinal — o mesmo engano que a busca veio desfazer, vestido de resposta
+completa. A rota passou a pedir um a mais que o teto e responder `cortou`; a
+tela escreve "há mais do que isto — escreva mais para estreitar a busca".
+
+Conferido em produção (`b22014d`), empresa 66: nome de cliente (36 resultados
+em 8 dias), técnico (65, com o aviso de corte), número da OS (1), telefone em
+dígitos (8) e o compromisso de funil aparecendo na seção própria.
+
 ## 08/10 (noite) — o CELULAR passa a exigir os nove dígitos
 
 Pedido do dono, com print do modal Novo Lead: "seja obrigatório ter os 9 dígitos
