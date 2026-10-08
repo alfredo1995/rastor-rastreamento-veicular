@@ -647,7 +647,7 @@ export default function Leads() {
       if (!preenchidos.length) {
         setConsultaDaPlaca({ ok: false, texto: 'A consulta respondeu, mas não trouxe nenhum dado do veículo. Preencha à mão.' })
       } else {
-        const custo = data.data?.source === 'cache' ? ' (ja consultada antes, sem custo)' : ''
+        const custo = data.data?.source === 'cache' ? ' (já consultada antes, sem custo)' : ''
         setConsultaDaPlaca({ ok: true, texto: `Preenchido pela consulta: ${preenchidos.join(', ')}${custo}.` })
       }
     } catch (err) {
