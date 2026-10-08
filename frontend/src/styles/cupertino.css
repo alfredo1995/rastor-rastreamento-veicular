@@ -453,6 +453,45 @@ button {
   /* igual ao padrao, de proposito */
 }
 
+/* CHIP CLICAVEL — a pilula que responde ao clique.
+ *
+ * Nao e um `.ios-btn` encolhido: e a mesma pilula de `StatusPill` e dos chips
+ * de servico e placa (2px/10px, raio 999, corpo 11px), que por acaso leva a
+ * algum lugar. O caso que a criou e a data no pe do resultado de BUSCA da
+ * Agenda: clicar nela abre AQUELE dia, e ela precisa ter o tamanho dos chips
+ * ao lado, nao os 32px de um botao de acao.
+ *
+ * Existe aqui, e nao no `style=` da tela, porque `padding` e `fontSize`
+ * escritos dentro de um `<button>` sao exatamente o que a vistoria reprova
+ * (`npm run vistoria:ui`, criterio `botao`) — e com razao: foi assim que a
+ * mesma acao ganhou tres tamanhos diferentes antes de 02/10/2026. A regra do
+ * tamanho unico nao some; ela ganha um segundo tamanho DECLARADO, com nome,
+ * em vez de um tamanho avulso por tela.
+ *
+ * Cor nao vem daqui de proposito: quem usa escolhe `background`/`color` no
+ * `style=`, como os chips vizinhos ja fazem (a vistoria nao mede cor, mede
+ * tamanho). */
+.ios-chip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 10px;
+  border: 1px solid var(--color-separator);
+  border-radius: 999px;
+  font-family: var(--font-family);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.6;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all var(--transition-fast);
+}
+
+.ios-chip-btn:active {
+  transform: scale(0.97);
+  opacity: 0.7;
+}
+
 /* ============================================
    iOS Input
    ============================================ */

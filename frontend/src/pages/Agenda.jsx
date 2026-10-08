@@ -119,11 +119,10 @@ function OsCard({ os, onVer, onVerObs, onIniciar, onAbrirOs, ehTecnico, dataNoTo
       {dataNoTopo && (
         <button type="button" onClick={() => onIrParaODia?.(os)}
           title="Abrir este dia na agenda"
+          className="ios-chip-btn"
           style={{
-            alignSelf: 'flex-start', border: '1px solid var(--color-separator)',
+            alignSelf: 'flex-start',
             background: 'var(--color-surface-tertiary)', color: 'var(--color-text-secondary)',
-            borderRadius: 999, padding: '2px 10px', fontSize: 11, fontWeight: 600,
-            cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5,
           }}>
           📆 {dataBr(os.data_agendada)}
         </button>
