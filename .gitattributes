@@ -76,3 +76,26 @@ backend-node/COMMIT         text eol=lf export-subst
 # e lido a olho e por `grep` para saber qual bundle esta no ar, e marca-lo
 # como binario tiraria justamente esse diff.
 public/assets/**            -text
+
+# SEXTA vez, e de novo por extensao nova — agora tres de uma vez.
+#
+# Em 08/10/2026 escaparam dez arquivos dos roteiros: `scripts/roteiros/*.py`,
+# `scripts/roteiros/*.json` e `scripts/roteiros/planilhas/*.csv`. A guarda
+# `config/fim-de-linha-do-host.test.ts` os pegou, como pegou os `.mjs` da
+# quinta vez — mas ela so pode pegar, nunca cobrir: foi o CI parado por falta
+# de minutos de Actions, de 05/10 a 08/10, que deixou o vermelho dela sem ser
+# lido por 153 commits.
+#
+# A CSV e a mais perigosa das tres, e nao e a mais obvia: ela e lida pelo
+# importador de leads, e um `` no fim da linha entra DENTRO do valor do
+# ultimo campo. Nao da erro, nao reprova nada — grava um cliente cujo telefone
+# ou cidade termina num caractere invisivel, e a busca por ele nunca mais
+# casa.
+#
+# Por extensao e dentro de `scripts/`, nao `scripts/**`: a guarda tem um
+# auto-teste que exige que um caminho SEM extensao ali continue descoberto,
+# porque cobrir a pasta por atacado tornaria a afirmacao principal verdadeira
+# por construcao — e e ela que vem pegando cada uma destas seis vezes.
+scripts/**/*.py     text eol=lf
+scripts/**/*.json   text eol=lf
+scripts/**/*.csv    text eol=lf

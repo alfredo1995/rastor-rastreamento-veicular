@@ -299,7 +299,7 @@ const baseSchema = z.object({
     .superRefine((v, ctx) => {
       if (v === null || v === undefined || v === '') return
       if (Number.isNaN(new Date(v).getTime())) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, message: `Proxima acao: "${v}" nao e uma data valida.` })
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: `Próxima ação: "${v}" não é uma data válida.` })
       }
     }),
 })

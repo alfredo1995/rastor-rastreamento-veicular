@@ -33,6 +33,105 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # ─── TRIAGEM: quais raias esta gravacao precisa rodar ────────────────
+  #
+  # Por que existe: em 05/10/2026 os 2.000 minutos/mes de Actions acabaram no
+  # quinto dia do mes, e o GitHub passou a RECUSAR os jobs antes de comecar —
+  # cinco X vermelhos em 4 segundos, com a mensagem de billing escondida na aba
+  # de anotacoes. Ficaram 153 commits sem nenhuma verificacao automatica, e
+  # esse e exatamente o cenario de "CI vermelho cronico desliga a guarda": o X
+  # deixa de ser lido, e o lint que estourou em 29/09 passou dias sem ninguem
+  # ver pela mesma razao.
+  #
+  # O consumo era desnecessario, e da para medir: dos mesmos 153 commits,
+  # NENHUM tocou `mobile/` — e o job de tipos do app rodou nos 153. O job de
+  # testes do backend, o mais caro dos cinco, rodou 153 vezes para os 39
+  # commits que mexeram em `backend-node/`.
+  #
+  # Entao cada raia passa a rodar so quando a pasta dela muda. O que NAO se
+  # filtra, de proposito:
+  #
+  # · `.github/workflows/ci.yml` liga TODAS as raias. Sem isso, mexer no
+  #   proprio CI nunca seria verificado por ele — a pior classe de ponto cego.
+  # · `backend-node/src/workers/agendador.ts` liga a raia do FRONTEND, porque
+  #   `conferir:jobs` le esse arquivo para cobrar que todo job tenha explicacao
+  #   na tela de Automacoes. Filtrar por pasta sem olhar o que a guarda LE
+  #   desarmaria justamente a guarda que existe para job novo.
+  # · Qualquer duvida liga tudo (ver `tudo()` abaixo). Guarda cara e melhor que
+  #   guarda ausente.
+  triagem:
+    name: Triagem (o que mudou)
+    runs-on: ubuntu-latest
+    outputs:
+      backend: ${{ steps.filtro.outputs.backend }}
+      frontend: ${{ steps.filtro.outputs.frontend }}
+      mobile: ${{ steps.filtro.outputs.mobile }}
+      deps: ${{ steps.filtro.outputs.deps }}
+    steps:
+      # Sem `checkout`: a lista de arquivos vem da API, que responde em
+      # segundos. Clonar a historia so para rodar um `git diff` custaria mais
+      # minuto do que a triagem economiza.
+      - id: filtro
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ANTES: ${{ github.event.before }}
+          DEPOIS: ${{ github.sha }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -u
+
+          # FALLBACK: liga as quatro raias. Usado quando nao da para saber o
+          # que mudou — branch nova (`before` so zeros), push forcado sobre um
+          # commit que nao existe mais, disparo manual, ou a API fora do ar.
+          # A escolha e deliberada: o modo de falha de um filtro e ficar VERDE
+          # sem ter olhado nada, e verde mentiroso e pior que minuto gasto.
+          tudo() {
+            echo "liguei TUDO — $1"
+            for raia in backend frontend mobile deps; do
+              echo "$raia=true" >> "$GITHUB_OUTPUT"
+            done
+          }
+
+          if [ -n "${PR:-}" ]; then
+            mudou=$(gh api --paginate "repos/$REPO/pulls/$PR/files" \
+              --jq '.[].filename') || { tudo "a API de PR nao respondeu"; exit 0; }
+          elif [ -z "$ANTES" ] || [ "$ANTES" = "0000000000000000000000000000000000000000" ]; then
+            tudo "branch nova: nao ha com o que comparar"; exit 0
+          else
+            mudou=$(gh api "repos/$REPO/compare/$ANTES...$DEPOIS" \
+              --jq '.files[].filename') || { tudo "o compare falhou (push forcado?)"; exit 0; }
+          fi
+
+          if [ -z "$mudou" ]; then
+            tudo "a API nao listou arquivo nenhum"; exit 0
+          fi
+
+          echo "arquivos nesta gravacao:"
+          echo "$mudou" | sed 's/^/  /'
+
+          # O proprio CI liga tudo.
+          # O proprio CI, e a guarda que confere ESTA decisao, ligam tudo.
+          # A guarda entra aqui porque sem ela uma edicao que so a enfraquecesse
+          # nao acionaria raia nenhuma — e ela seria revisada por nada.
+          if echo "$mudou" | grep -qE '^(\.github/workflows/|scripts/conferir-triagem-do-ci\.mjs$)'; then
+            tudo "o proprio CI (ou a guarda da triagem) mudou"; exit 0
+          fi
+
+          tem() { echo "$mudou" | grep -qE "$1"; }
+
+          # `agendador.ts` entra no frontend porque `conferir:jobs` o le.
+          backend=false;  tem '^backend-node/' && backend=true
+          frontend=false; tem '^frontend/' && frontend=true
+          tem '^backend-node/src/workers/agendador\.ts$' && frontend=true
+          mobile=false;   tem '^mobile/' && mobile=true
+          deps=false;     tem '^(backend-node|frontend|mobile)/package(-lock)?\.json$' && deps=true
+
+          for par in "backend=$backend" "frontend=$frontend" "mobile=$mobile" "deps=$deps"; do
+            echo "$par" >> "$GITHUB_OUTPUT"
+            echo "raia $par"
+          done
+
   # ─── TESTES e LINT sao jobs SEPARADOS, de proposito (25/09/2026) ──────
   #
   # Ate aqui eram um job so, na ordem Tipos -> Lint -> Testes. O Lint tem um
@@ -48,6 +147,8 @@ jobs:
   # estar amarrados um no outro.
   backend-testes:
     name: Backend — testes (PostgreSQL)
+    needs: triagem
+    if: needs.triagem.outputs.backend == 'true'
     runs-on: ubuntu-latest
 
     # So PostgreSQL, por decisao do dono do sistema em 19/08/2026: e o banco de
@@ -149,6 +250,8 @@ jobs:
   # Por isso e rapido e roda em paralelo aos testes, sem um bloquear o outro.
   backend-lint:
     name: Backend — lint
+    needs: triagem
+    if: needs.triagem.outputs.backend == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -209,8 +312,23 @@ jobs:
       - name: Acentos nas mensagens de tela
         run: npm run conferir:acentos
 
+      # A triagem decide se as OUTRAS raias rodam, entao um erro nela nao fica
+      # vermelho: fica VERDE sem ter olhado o codigo. A guarda extrai o bloco
+      # `run:` do passo `filtro` e executa o MESMO texto que roda no GitHub,
+      # contra doze casos — inclusive os quatro que mandam ligar tudo por
+      # duvida, e o que exige que `agendador.ts` acione o FRONTEND (porque e
+      # `conferir:jobs` quem le esse arquivo).
+      #
+      # Mora aqui, e nao no job do frontend, porque mexer em `ci.yml` liga
+      # todas as raias — entao esta guarda roda sempre que a triagem muda.
+      - name: Triagem do CI (o filtro que liga as raias)
+        working-directory: .
+        run: node scripts/conferir-triagem-do-ci.mjs --autoteste
+
   frontend:
     name: Frontend
+    needs: triagem
+    if: needs.triagem.outputs.frontend == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -273,12 +391,20 @@ jobs:
       # quantidade, e isso so apareceria na hora de montar a proposta. Medido
       # em 07/10/2026, e invisivel para quem testa com cabecalho curto.
       - run: npm run conferir:modelo
+      # A consulta de placa devolve o vocabulario do DOCUMENTO ("AUTOMOVEL",
+      # "MOTOCICLETA", "Branca"), e nenhuma dessas palavras existe nos
+      # seletores de Tipo e Cor do funil. Gravado cru, o campo aparece
+      # preenchido, a API responde 200 e o `<select>` volta "Nao informado" na
+      # proxima abertura — preenchimento que se desfaz sem erro nenhum.
+      - run: npm run conferir:placa
       # O painel nao tem teste automatizado; o build ao menos pega erro de
       # sintaxe, import quebrado e dependencia ausente antes do deploy.
       - run: npm run build
 
   mobile:
     name: Mobile (tipos)
+    needs: triagem
+    if: needs.triagem.outputs.mobile == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -344,6 +470,8 @@ jobs:
   # que interessa aqui e o que sobe no container.
   dependencias:
     name: Dependencias (npm audit)
+    needs: triagem
+    if: needs.triagem.outputs.deps == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

@@ -787,7 +787,7 @@ export async function importLeads(tenantId: number, rows: Array<Record<string, u
       const nome = data.nome
       if (!nome) {
         result.skipped++
-        result.skippedDetails.push({ line, message: 'Sem nome: o lead nao teria como ser chamado.' })
+        result.skippedDetails.push({ line, message: 'Sem nome: o lead não teria como ser chamado.' })
         continue
       }
 
