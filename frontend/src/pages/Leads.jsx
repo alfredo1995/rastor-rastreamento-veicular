@@ -1277,16 +1277,22 @@ export default function Leads() {
                     vazio ficava sem nada à direita, sem sinal de que ali se
                     digita, e sem dizer o que se espera dele. */}
                 <div className="ios-form-row"><label>CPF/CNPJ</label><input value={form.cpf_cnpj || ''} placeholder="000.000.000-00" onChange={(e) => setForm({ ...form, cpf_cnpj: formatCpfCnpj(e.target.value) })} /></div>
+                {/* Mexeu no telefone, o aviso do Salvar ANTERIOR sai.
+                    Sem isto, quem corrigia o numero continuava lendo "falta o
+                    9" em vermelho sobre um numero que ja estava certo — e a
+                    tela passava a acusar um defeito que ela mesma ja tinha
+                    deixado de ter. Medido no roteiro `conferir-nono-digito`,
+                    que reprovou exatamente nesse passo. */}
                 <LinhaDeTelefone
                   rotulo="Telefone"
                   valor={form.telefone}
-                  onChange={(v) => setForm({ ...form, telefone: v })}
+                  onChange={(v) => { setForm({ ...form, telefone: v }); setError('') }}
                   acao={{ href: `tel:${soDigitos(form.telefone)}`, titulo: 'Ligar', icone: <IconeTelefone tamanho={14} />, cor: 'var(--color-blue)' }}
                 />
                 <LinhaDeTelefone
                   rotulo="WhatsApp"
                   valor={form.whatsapp}
-                  onChange={(v) => setForm({ ...form, whatsapp: v })}
+                  onChange={(v) => { setForm({ ...form, whatsapp: v }); setError('') }}
                   acao={{ href: linkDoWhatsapp(form.whatsapp), titulo: 'Abrir conversa no WhatsApp', icone: <IconeCelular tamanho={14} />, cor: '#25D366' }}
                 />
                 <div className="ios-form-row"><label>Email</label><input type="email" value={form.email || ''} placeholder="nome@exemplo.com" onChange={(e) => mudar('email', e.target.value)} /></div>
