@@ -7,6 +7,34 @@
 
 Atualizado em: 08/10/2026
 
+## 08/10 (noite) — CONSULTA DE PLACA no cadastro de lead
+
+Pedido do dono, com print do modal Novo Lead: campo **Placa + botão Consultar**
+na seção Veículo e plano, preenchendo marca, modelo, ano, tipo e cor. Ano ganhou
+campo — a coluna `veiculo_ano` existia e nenhuma tela a mostrava. Cidade/UF só
+entram se estiverem vazias (o município do documento é onde o veículo está
+emplacado, nem sempre onde a pessoa mora).
+
+**O que não era óbvio, e vale para a próxima tela que consultar placa:**
+
+1. **O vocabulário da consulta não é o do painel.** A wdapi2 devolve
+   `"Motocicleta"`, `"AUTOMOVEL"`, `"CAMIONETA"`, `"Prata"` — nada disso existe
+   nas listas dos `<select>` de Tipo e Cor. Gravado cru, o campo aparece
+   preenchido, a API responde 200 e o seletor volta "Não informado" ao reabrir
+   a ficha. Tradutores: `tipoDaConsultaDePlaca()` e `nomeDaCorConhecida()`.
+   Guarda `npm run conferir:placa` (no CI), ancorada nas opcões dos seletores.
+2. **`/plates/lookup` era admin/supervisor.** O funil é a tela do VENDEDOR — o
+   botão respondia 403 para a única pessoa que ia usa-lo. Medido contra
+   produção antes do deploy. A franquia continua sendo da EMPRESA.
+3. **`plate_cache` é GLOBAL (sem `tenant_id`), e consulta em cache não custa.**
+   Dá para exercitar o caminho inteiro na tela sem gastar franquia: escolha uma
+   placa que já esteja lá (`SELECT placa FROM plate_cache ORDER BY created_at
+   DESC`). Foi assim que `CDS4530` (DAFRA SPEED 150, Motocicleta, Prata) provou
+   "Motocicleta → Moto" e "Prata → Prata" NA TELA.
+
+No ar: `cf57983`, bundle `index-CTM9vRAV.js`. Print:
+`Downloads/painel.rastor.com.br-leads-consulta-de-placa.jpg`.
+
 ## 08/10 (noite) — o funil e o agendamento, percorridos ponta a ponta
 
 Roteiro novo: `scripts/roteiros/percorrer-funil-e-agenda.mjs` +
