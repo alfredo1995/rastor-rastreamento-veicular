@@ -13,7 +13,7 @@ import api, { carregarTodos } from '../services/api'
 import { useAuth } from '../contexts/AuthContext'
 import PageHeader from '../components/PageHeader'
 import TableScroller from '../components/TableScroller'
-import { caixaDoPainel, paraCampoDeData, formatPhone, formatCpfCnpj, removeAccents } from '../utils/formatting'
+import { caixaDoPainel, paraCampoDeData, formatPhone, formatCpfCnpj, removeAccents, motivoDeTelefoneInvalido } from '../utils/formatting'
 import { IconePessoa, IconeSeta } from '../components/IconesDaMigracao'
 import { IconeEtiqueta, IconeNota, IconeTelefone, IconeCelular } from '../components/IconesDeCampo'
 import T, { BolhaDeDica } from '../components/Term'
@@ -304,7 +304,16 @@ function linkDoWhatsapp(valor) {
  */
 function LinhaDeTelefone({ rotulo, valor, onChange, acao }) {
   const alcancavel = soDigitos(valor).length >= 10 && acao.href
+  /*
+   * O aviso do nono dígito fica COLADO no campo, dentro do modal — o banner de
+   * erro da página é desenhado atrás dele, e quem está digitando não veria
+   * resposta nenhuma (o mesmo motivo do resultado da consulta de placa, logo
+   * abaixo). Ele aparece enquanto se digita e some sozinho quando o número
+   * fecha: não é recusa de tecla, é o campo dizendo o que falta.
+   */
+  const motivo = motivoDeTelefoneInvalido(valor)
   return (
+    <>
     <div className="ios-form-row">
       <label>{rotulo}</label>
       <input
@@ -330,6 +339,15 @@ function LinhaDeTelefone({ rotulo, valor, onChange, acao }) {
         <span aria-hidden="true" style={{ width: 36, flexShrink: 0 }} />
       )}
     </div>
+    {motivo && (
+      <div style={{
+        padding: '6px 14px 8px', fontSize: 12.5, lineHeight: 1.35,
+        color: 'var(--color-red)', background: 'rgba(255,59,48,0.10)',
+      }}>
+        {motivo}
+      </div>
+    )}
+    </>
   )
 }
 
@@ -518,6 +536,9 @@ export default function Leads() {
 
   function openCreate() {
     setEditing({ id: null })
+    // A recusa da ficha ANTERIOR não vale para esta: sem limpar, o modal abre
+    // acusando um telefone que não está mais na tela.
+    setError('')
     setValorTocado(false)
     setConsultaDaPlaca(null)
     setForm({
@@ -665,6 +686,7 @@ export default function Leads() {
 
   function openEdit(lead) {
     setEditing(lead)
+    setError('')
     setConsultaDaPlaca(null)
     // Lead que JA tem valor combinado nao recalcula ao abrir: esse numero pode
     // ser desconto fechado com o cliente, e sobrescreve-lo pelo preco de
@@ -752,6 +774,18 @@ export default function Leads() {
   }
 
   async function handleSave() {
+    /*
+     * O celular incompleto para AQUI, antes da chamada.
+     *
+     * O backend recusa igual (`core/telefone.ts`), e é lá que a regra vale —
+     * o site, o bot e a planilha entram por outras portas. Esta conferência
+     * existe para a pessoa que está com o cliente na linha ver o que falta no
+     * campo, e não como "Dados inválidos" depois do Salvar.
+     */
+    for (const [campo, rotulo] of [['telefone', 'Telefone'], ['whatsapp', 'WhatsApp']]) {
+      const motivo = motivoDeTelefoneInvalido(form[campo])
+      if (motivo) { setError(`${rotulo}: ${motivo}`); return }
+    }
     setSaving(true)
     try {
       const corpo = corpoDoLead()
@@ -1101,6 +1135,19 @@ export default function Leads() {
               </button>
             </div>
             <div className="ios-modal-body">
+              {/* O ERRO DO SALVAR, DENTRO DO MODAL.
+                  `error` também é desenhado na página, atrás do overlay: com a
+                  ficha aberta, "Dados inválidos" e qualquer recusa do servidor
+                  caíam fora do campo de visão, e o Salvar parecia um botão
+                  morto. O mesmo motivo do resultado da consulta de placa, mais
+                  abaixo. */}
+              {error && (
+                <div style={{
+                  margin: '0 0 12px', padding: '10px 14px', borderRadius: 10,
+                  background: 'rgba(255,59,48,0.10)', color: 'var(--color-red)',
+                  fontSize: 13, fontWeight: 600, lineHeight: 1.35,
+                }}>{error}</div>
+              )}
               {/* ─── O RESUMO, e depois o que fazer com o lead ──────────────
                   Eram cinco botoes soltos no topo, sem rotulo e sem o estagio
                   ATUAL em lugar nenhum: a fileira mostrava so para onde dava

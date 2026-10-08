@@ -13,6 +13,7 @@
 
 import { Router } from 'express'
 import { z } from 'zod'
+import { motivoDeTelefoneInvalido } from '../../core/telefone.js'
 import { prisma, sql, empty } from '../../config/database.js'
 import { escopoDoVendedor } from '../../core/escopo-do-dono.js'
 import { requireAuth } from '../../middleware/auth.js'
@@ -53,7 +54,21 @@ referralsPublicRouter.get('/portal/indique/:code', async (req, res, next) => {
 
 const submitSchema = z.object({
   nome: z.string().min(1).max(255),
-  telefone: z.string().max(20).optional().nullable(),
+  /*
+   * O telefone E a indicacao: sem numero que disca, o lead que nasce aqui nao
+   * alcanca ninguem — e quem indicou nao fica sabendo. Recusa as duas formas
+   * impossiveis (celular sem o nono digito e onze digitos sem 9 na terceira
+   * casa); fixo e vazio passam. Ver `core/telefone.ts`.
+   */
+  telefone: z
+    .string()
+    .max(20)
+    .optional()
+    .nullable()
+    .superRefine((v, ctx) => {
+      const motivo = motivoDeTelefoneInvalido(v)
+      if (motivo) ctx.addIssue({ code: z.ZodIssueCode.custom, message: motivo })
+    }),
   email: z.string().max(255).optional().nullable(),
   cidade: z.string().max(100).optional().nullable(),
   veiculo_modelo: z.string().max(100).optional().nullable(),

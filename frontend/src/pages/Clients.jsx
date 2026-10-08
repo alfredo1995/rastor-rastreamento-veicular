@@ -12,6 +12,7 @@ import {
   caixaDoPainel,
   formatCpfCnpj,
   formatPhone,
+  motivoDeTelefoneInvalido,
   copyToClipboard,
   MOTIVO_OPTIONS,
 } from '../utils/formatting'
@@ -577,6 +578,22 @@ export default function Clients() {
     const telEmerg = (formData.telefone_emergencia || '').replace(/\D/g, '')
     if (formData.contato_emergencia && !telEmerg) errors.telefone_emergencia = 'Telefone de emergência obrigatório'
     if (telEmerg && telEmerg.length < 10) errors.telefone_emergencia = 'Telefone inválido'
+
+    /*
+     * O NONO DÍGITO, nos quatro campos de telefone.
+     *
+     * Celular sem o 9 na frente não completa chamada e o WhatsApp diz que o
+     * número não existe — e nada disso volta como erro para quem cadastrou:
+     * volta como cliente que sumiu. Medido em 08/10/2026, 12 clientes de
+     * produção estavam nesse estado. A regra é a do backend
+     * (`core/telefone.ts`); esta conferência só adianta o aviso para o campo,
+     * em vez de deixá-lo chegar como 422 depois do Salvar.
+     */
+    for (const campo of ['whatsapp', 'telefone', 'telefone_fixo', 'telefone_emergencia']) {
+      if (errors[campo]) continue
+      const motivo = motivoDeTelefoneInvalido(formData[campo])
+      if (motivo) errors[campo] = motivo
+    }
 
     setFieldErrors(errors)
     return Object.keys(errors).length === 0

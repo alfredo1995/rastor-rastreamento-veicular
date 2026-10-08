@@ -15,6 +15,7 @@ import {
   removeAccents,
   formatCpfCnpj,
   formatPhone,
+  motivoDeTelefoneInvalido,
   copyToClipboard,
   actionBtnStyle,
   MOTIVO_OPTIONS,
@@ -467,6 +468,27 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
 
   async function handleSave(e) {
     if (e) e.preventDefault()
+
+    /*
+     * O NONO DIGITO, em todo campo com mascara de telefone.
+     *
+     * Celular sem o 9 na frente nao completa chamada e o `wa.me` diz que o
+     * numero nao existe — e nada disso volta como erro para quem cadastrou.
+     * Vale para as cinco telas que montam o formulario aqui (vendedor,
+     * instalador, fornecedor, operadora, indicador), e nomeia o campo porque
+     * uma delas tem mais de um telefone. Fixo de dez digitos passa: a regra
+     * recusa so o que nenhum telefone do Brasil pode ser — ver
+     * `motivoDeTelefoneInvalido` em `utils/formatting.js`.
+     */
+    const comTelefoneRuim = (formFields || [])
+      .filter(f => f.mask === 'phone')
+      .map(f => ({ f, motivo: motivoDeTelefoneInvalido(formData[f.key]) }))
+      .find(x => x.motivo)
+    if (comTelefoneRuim) {
+      setFormError(`${comTelefoneRuim.f.label}: ${comTelefoneRuim.motivo}`)
+      return
+    }
+
     setSaving(true)
     setFormError('')
 

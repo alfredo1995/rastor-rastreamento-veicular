@@ -69,50 +69,77 @@ export function telefoneDoCadastro(valor: unknown): string {
   return semCodigoDoPais(digitosDoTelefone(valor))
 }
 
+
 /**
- * O TELEFONE QUE NAO PODE EXISTIR — a assinatura do numero truncado.
+ * O TELEFONE QUE NAO PODE EXISTIR — e por que o cadastro recusa SO ele.
+ *
+ * ─── A regra, em duas linhas ──────────────────────────────────────────
+ *
+ * Desde a migracao da Anatel, TODO celular no Brasil tem NOVE digitos depois
+ * do DDD, e o primeiro deles e sempre 9; fixo tem oito, e comeca em 2, 3, 4 ou
+ * 5. Com DDD, entao:
+ *
+ * - **onze digitos** -> e celular, e a terceira casa tem que ser 9;
+ * - **dez digitos com 9 na terceira casa** -> e celular SEM O NONO DIGITO:
+ *   numero de antes da migracao, que nao completa mais chamada nenhuma.
+ *
+ * Fixo de dez digitos passa, e passa de proposito: o campo "Telefone" de um
+ * cadastro recebe fixo de empresa todo dia, e exigir celular ali trocaria um
+ * problema por outro.
  *
  * ─── O prejuizo real, medido em 08/10/2026 ────────────────────────────
  *
- * O relato de 08/10 ("esta ficando salvo como (55) 119917858, ai nao ta dando
- * pra discar") foi tratado como um problema de LEITURA: a mascara lia o 55
- * como DDD. Era, e o conserto cobriu as 1.018 linhas de treze digitos.
+ * **Onze digitos comecando em 55.** O relato do dono ("esta ficando salvo como
+ * (55) 119917858, ai nao ta dando pra discar") foi tratado como problema de
+ * LEITURA: a mascara lia o 55 como DDD. Era, e o conserto cobriu as 1.018
+ * linhas de treze digitos. Mas duas ja tinham passado pelo caminho inteiro:
+ * alguem abriu a ficha, a mascara antiga desenhou "(55) 11986-9573" cortando
+ * os dois ultimos digitos, e o Salvar gravou **a mascara** de volta. O que
+ * ficou no banco tem ONZE digitos — e onze digitos nao sao alcancados por
+ * `semCodigoDoPais`, que exige 12 ou 13: o numero estragado passava intacto,
+ * mascarava igual e **se regravava a cada Salvar**. O defeito deixou de
+ * depender da planilha e passou a se auto-sustentar.
  *
- * Mas duas linhas ja tinham passado pelo caminho inteiro: alguem abriu a
- * ficha, a mascara antiga desenhou "(55) 11986-9573" cortando os dois ultimos
- * digitos, e o Salvar gravou **a mascara** de volta. O que ficou no banco tem
- * ONZE digitos — nao doze, nao treze. E onze digitos nao sao alcancados por
- * `semCodigoDoPais`, que exige 12 ou 13: o numero estragado passa intacto,
- * mascara de novo como "(55) 11986-9573" e **se grava de novo a cada Salvar**.
- * O defeito deixou de depender da planilha e passou a se auto-sustentar.
+ * **Dez digitos com 9 na terceira casa.** Medido no mesmo dia, depois que a
+ * regra de cima ja existia: 6 leads e 12 clientes de producao com celular de
+ * dez digitos — numero antigo, copiado de cadastro velho. Ninguem reclamou,
+ * porque esse erro nao volta como erro: volta como ligacao que nao completa,
+ * `wa.me` dizendo que o numero nao existe e cobranca mandada para o vazio.
+ * Volta como cliente que "sumiu".
  *
- * Medido no banco em 08/10/2026, depois do delta: 2 de 1.379 leads nesse
- * estado, os dois na empresa 65. Nos dois, os dois ultimos digitos do celular
- * foram perdidos — um foi recuperado do backup de 07/10 (`5511986957338`), o
- * outro nasceu assim e nao existe em backup nenhum.
+ * ─── Por que ESTAS formas podem ser recusadas ─────────────────────────
  *
- * ─── Por que ESTE formato pode ser recusado ───────────────────────────
+ * O resto deste arquivo deixa passar o que nao entende — anotacao estranha
+ * quem atende confere, telefone apagado nao. Estas duas sao diferentes porque
+ * nao sao estranhas, sao **impossiveis**: nenhum telefone do Brasil tem essa
+ * forma. Com 55 na frente nao ha terceira leitura — ou o 55 e o DDD de Santa
+ * Maria (que existe), e ai a terceira casa tem que ser 9, ou e o codigo do
+ * pais, e ai o numero obedece as regras daqui de qualquer forma.
  *
- * Numero de onze digitos no Brasil e obrigatoriamente CELULAR — DDD mais nove
- * digitos —, e o primeiro digito do celular e sempre 9. Entao o terceiro
- * digito de um numero de onze tem que ser 9.
+ * A recusa tambem e o que FECHA o ciclo do numero truncado: sem ela, reabrir a
+ * ficha e salvar regravava o estrago, e o lead nunca saia desse estado por
+ * conta propria. Mascara consertada arruma quem ENTRA; a recusa arruma quem ja
+ * esta dentro, porque obriga a correcao a passar por quem tem o numero.
  *
- * Com 55 na frente nao ha terceira leitura: ou o 55 e o DDD de Santa Maria (e
- * ai o terceiro digito tem que ser 9), ou e o codigo do pais do Brasil (e ai o
- * numero obedece as regras daqui de qualquer forma). `55` + terceiro digito
- * diferente de 9 em onze digitos e **impossivel nas duas leituras** — e e
- * exatamente o que o truncamento produz, porque ele empurra o primeiro digito
- * do DDD para a terceira casa.
- *
- * Por isso esta e a UNICA forma que o painel recusa. O resto da regra deste
- * arquivo segue deixando passar o que nao entende, pelo motivo escrito acima:
- * telefone estranho quem atende confere, telefone apagado nao. A recusa aqui
- * nao cobre lacuna de validacao — ela existe porque o campo estava gravando
- * um numero que NENHUM telefone no Brasil pode ter, em silencio e com 200.
+ * **Nao se completa o numero sozinho.** Pre-fixar o 9 acertaria o celular
+ * antigo e estragaria em silencio o truncado, que ja perdeu digito em outro
+ * lugar. Quem tem o numero e quem cadastra: a recusa devolve a pergunta para
+ * essa pessoa, com o numero digitado no texto.
  */
-export function telefoneImpossivel(valor: unknown): boolean {
-  const d = digitosDoTelefone(valor)
-  if (d.length !== 11) return false
-  if (!d.startsWith('55')) return false
-  return d[2] !== '9'
+export function motivoDeTelefoneInvalido(valor: unknown, rotulo = 'Telefone'): string | null {
+  const d = semCodigoDoPais(digitosDoTelefone(valor))
+  if (d.length === 11 && d[2] !== '9') {
+    return (
+      `${rotulo} "${String(valor)}" nao pode existir: numero de onze digitos e celular, e ` +
+      'celular comeca com 9 depois do DDD. Quase sempre e numero cortado — confira o numero ' +
+      'completo com o cliente (com DDD, sem o 55 do pais).'
+    )
+  }
+  if (d.length === 10 && d[2] === '9') {
+    return (
+      `${rotulo} "${String(valor)}" esta incompleto: celular no Brasil tem NOVE digitos ` +
+      'depois do DDD. Falta o 9 na frente — confirme o numero com o cliente.'
+    )
+  }
+  return null
 }

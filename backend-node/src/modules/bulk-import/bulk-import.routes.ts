@@ -10,7 +10,7 @@ import { ehViolacaoDeUnicidade } from '../../config/database.js'
 import { mensagemDeDuplicado } from '../../core/registro-duplicado.js'
 import { motivoDeDocumentoInvalido } from '../../core/documento.js'
 import { padronizarCaixa, caixaAlta } from '../../core/caixa-do-cadastro.js'
-import { telefoneDoCadastro, telefoneImpossivel } from '../../core/telefone.js'
+import { telefoneDoCadastro, motivoDeTelefoneInvalido } from '../../core/telefone.js'
 import { ESTAGIO, ORIGEM, CAIXA_DO_LEAD } from '../leads/leads.routes.js'
 
 /**
@@ -693,11 +693,11 @@ function valoresDoLead(
    * O TELEFONE QUE NAO PODE EXISTIR — a linha fica de fora, COM O MOTIVO.
    *
    * `telefoneDoCadastro`, logo acima, tira o 55 de 12 e 13 digitos. Ele nao
-   * alcanca o numero que ja chega MUTILADO: onze digitos comecando em 55, que
-   * e o que sobra quando uma tela cortou o numero antes de grava-lo. Essa
-   * forma nao existe no Brasil — numero de onze digitos e sempre celular, e
-   * celular sempre comeca com 9, tanto depois do codigo do pais quanto depois
-   * do DDD 55 (que existe: e Santa Maria). Ver `telefoneImpossivel`.
+   * alcanca duas formas que nenhum telefone do Brasil tem: onze digitos sem 9
+   * na terceira casa (o que sobra quando uma tela cortou o numero antes de
+   * grava-lo) e dez digitos COM 9 na terceira casa (celular de antes do nono
+   * digito, que nao completa mais chamada). Planilha exportada de sistema
+   * velho traz as duas. Ver `motivoDeTelefoneInvalido` em `core/telefone.ts`.
    *
    * Entra como LINHA PULADA, e nao como recusa da planilha inteira: o arquivo
    * de um cliente real traz milhares de linhas boas, e derrubar todas por
@@ -706,14 +706,8 @@ function valoresDoLead(
    * [[contador-sem-motivo-por-linha]].
    */
   for (const campo of ['telefone', 'whatsapp'] as const) {
-    if (telefoneImpossivel(data[campo])) {
-      return {
-        motivo:
-          `${campo === 'telefone' ? 'Telefone' : 'WhatsApp'} "${data[campo]}" nao pode existir: ` +
-          'onze digitos comecando em 55 exigem 9 na terceira casa. Quase sempre e numero ' +
-          'cortado — confira o numero completo (com DDD, sem o 55 do pais).',
-      }
-    }
+    const motivo = motivoDeTelefoneInvalido(data[campo], campo === 'telefone' ? 'Telefone' : 'WhatsApp')
+    if (motivo) return { motivo }
   }
 
   // Responsavel que a planilha cita e que nao esta na empresa vira ERRO da

@@ -17,7 +17,7 @@ import { contem } from '../../core/busca.js'
 import { padronizarCaixa } from '../../core/caixa-do-cadastro.js'
 import { criarNaTransacao as criarClienteNaTransacao } from '../clients/clients.service.js'
 import { motivoDeDocumentoInvalido } from '../../core/documento.js'
-import { telefoneDoCadastro, telefoneImpossivel } from '../../core/telefone.js'
+import { telefoneDoCadastro, motivoDeTelefoneInvalido } from '../../core/telefone.js'
 import { exigirUsuarioDoTenant, exigirIndicadorParceiroDoTenant } from '../../core/vinculos.js'
 import { camposDaConversao } from './indicacao-do-lead.js'
 
@@ -197,7 +197,7 @@ export const CAIXA_DO_LEAD = {
  *   de cadastro que recusa o que nao entende perde dado, e anotacao estranha
  *   quem atende confere — telefone apagado, nao.
  */
-const TELEFONE = z
+const campoDeTelefone = (rotulo: string) => z
   .string()
   .max(20)
   .optional()
@@ -207,31 +207,28 @@ const TELEFONE = z
     return telefoneDoCadastro(v) || v
   })
   /*
-   * A UNICA forma recusada: `55` seguido de terceiro digito que nao e 9, em
-   * onze digitos. E a assinatura do numero truncado pela mascara antiga, e
-   * nenhum telefone do Brasil pode ter essa forma — ver `telefoneImpossivel`
-   * em `core/telefone.ts`, que explica as duas leituras e por que as duas
-   * sao impossiveis.
+   * As duas formas recusadas: onze digitos sem 9 na terceira casa (numero
+   * truncado pela mascara antiga) e dez digitos COM 9 na terceira casa
+   * (celular de antes do nono digito). Nenhum telefone do Brasil tem essas
+   * formas — ver `motivoDeTelefoneInvalido` em `core/telefone.ts`, que explica
+   * as duas e por que o fixo de dez digitos continua passando.
    *
    * A recusa vem DEPOIS do transform de proposito: o transform e quem tira o
    * 55 de 12 e 13 digitos, e um `5511991785801` legitimo de planilha tem que
    * virar `11991785801` e passar, nao bater aqui.
    *
-   * Isto e o que fechava o ciclo: sem a recusa, reabrir a ficha e salvar
+   * Isto e o que fecha o ciclo: sem a recusa, reabrir a ficha e salvar
    * regravava o numero estragado, e o lead nunca mais saia desse estado por
    * conta propria. Mascara consertada arruma quem ENTRA; a recusa arruma quem
    * ja esta dentro, porque obriga a correcao a passar por quem tem o numero.
+   *
+   * O rotulo entra como parametro porque a mesma regra vale para dois campos:
+   * "Telefone ... esta incompleto" num erro de WhatsApp manda a pessoa olhar o
+   * campo errado.
    */
   .superRefine((v, ctx) => {
-    if (telefoneImpossivel(v)) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message:
-          `Telefone "${String(v)}" nao pode existir: onze digitos comecando em 55 ` +
-          'exigem 9 na terceira casa. Quase sempre e numero cortado — confira o ' +
-          'numero completo com o cliente (com DDD, sem o 55 do pais).',
-      })
-    }
+    const motivo = motivoDeTelefoneInvalido(v, rotulo)
+    if (motivo) ctx.addIssue({ code: z.ZodIssueCode.custom, message: motivo })
   })
 
 const baseSchema = z.object({
@@ -250,8 +247,8 @@ const baseSchema = z.object({
       const motivo = motivoDeDocumentoInvalido(v)
       if (motivo) ctx.addIssue({ code: z.ZodIssueCode.custom, message: motivo })
     }),
-  telefone: TELEFONE,
-  whatsapp: TELEFONE,
+  telefone: campoDeTelefone('Telefone'),
+  whatsapp: campoDeTelefone('WhatsApp'),
   email: z.string().max(255).optional().nullable(),
   email_secundario: z.string().max(255).optional().nullable(),
   endereco: z.string().max(255).optional().nullable(),

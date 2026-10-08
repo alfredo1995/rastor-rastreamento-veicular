@@ -275,6 +275,37 @@ export function formatPhone(val, maxDigits = 11) {
   )
 }
 
+/**
+ * O NONO DÍGITO — o que o formulário recusa antes de mandar para a API.
+ *
+ * Desde a migração da Anatel todo celular do Brasil tem NOVE dígitos depois do
+ * DDD, e o primeiro deles é sempre 9; fixo tem oito e começa em 2, 3, 4 ou 5.
+ * Então, com DDD: onze dígitos é celular (terceira casa = 9), e dez dígitos
+ * com 9 na terceira casa é **celular sem o nono dígito** — número que não
+ * completa chamada.
+ *
+ * Medido no banco de produção em 08/10/2026: 12 clientes e 6 leads com celular
+ * de dez dígitos, e um de cada com onze dígitos sem o 9 (truncados pela
+ * máscara antiga). Nenhum deles tinha reclamação aberta, porque esse erro não
+ * volta como erro — volta como ligação que não completa, `wa.me` dizendo que o
+ * número não existe e cobrança mandada para o vazio.
+ *
+ * **A mesma regra vive no backend** (`core/telefone.ts`, `motivoDeTelefoneInvalido`),
+ * e é lá que ela vale: esta cópia existe só para a pessoa descobrir no campo, e
+ * não depois do Salvar. Fixo de dez dígitos passa, vazio passa, e texto que não
+ * é número passa — campo de cadastro que recusa o que não entende perde dado.
+ *
+ * **Não completa o número sozinho.** Pré-fixar o 9 acertaria o celular antigo e
+ * estragaria em silêncio o truncado, que já perdeu dígito em outro lugar. Quem
+ * tem o número é quem cadastra.
+ */
+export function motivoDeTelefoneInvalido(valor) {
+  const d = semCodigoDoPais(String(valor || '').replace(/\D/g, ''))
+  if (d.length === 11 && d[2] !== '9') return 'Número impossível: celular começa com 9 depois do DDD'
+  if (d.length === 10 && d[2] === '9') return 'Falta o 9: celular tem nove dígitos depois do DDD'
+  return null
+}
+
 // Toast singleton timer compartilhado
 let _toastTimer = null
 export function copyToClipboard(text, setToast) {

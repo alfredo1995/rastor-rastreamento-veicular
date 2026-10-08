@@ -5,6 +5,7 @@ import * as svc from './clients.service.js'
 import { paginationSchema } from '../../utils/pagination.js'
 import { success, paginated, errors } from '../../core/response.js'
 import { motivoDeDocumentoInvalido } from '../../core/documento.js'
+import { motivoDeTelefoneInvalido } from '../../core/telefone.js'
 import { exigirUsuarioDoTenant } from '../../core/vinculos.js'
 
 /**
@@ -27,6 +28,36 @@ const documento = z
   .nullable()
   .superRefine((v, ctx) => {
     const motivo = motivoDeDocumentoInvalido(v)
+    if (motivo) ctx.addIssue({ code: z.ZodIssueCode.custom, message: motivo })
+  })
+
+/**
+ * TELEFONE QUE DISCA — o que o cadastro do cliente recusa, e so isso.
+ *
+ * O campo aceitava qualquer texto de ate vinte caracteres, e o unico aviso de
+ * que o numero nao servia vinha meses depois: a ligacao que nao completa, o
+ * `wa.me` dizendo que o numero nao existe, a cobranca mandada para o vazio.
+ * Medido no banco de producao em 08/10/2026: 12 clientes com celular de DEZ
+ * digitos (numero de antes do nono digito) e 1 com onze digitos sem o 9 na
+ * terceira casa (truncado pela mascara antiga, ver `core/telefone.ts`).
+ *
+ * Recusa SO essas duas formas, que nenhum telefone do Brasil pode ter. Fixo de
+ * dez digitos passa, vazio passa, e texto que nao e numero passa: campo de
+ * cadastro que recusa o que nao entende perde dado — o mesmo motivo que
+ * mantem `cpf_cnpj` vazio valido, logo acima.
+ *
+ * Diferente do lead, aqui o valor NAO e normalizado: o cliente guarda o
+ * telefone mascarado como a tela desenha, e mudar isso mexeria na busca e na
+ * comparacao de duplicado desta tela. A conferencia nao depende do formato —
+ * ela limpa a mascara antes de contar os digitos.
+ */
+const telefone = (rotulo: string) => z
+  .string()
+  .max(20)
+  .optional()
+  .nullable()
+  .superRefine((v, ctx) => {
+    const motivo = motivoDeTelefoneInvalido(v, rotulo)
     if (motivo) ctx.addIssue({ code: z.ZodIssueCode.custom, message: motivo })
   })
 
@@ -58,11 +89,11 @@ export const createSchema = z.object({
   nome: z.string().min(1).max(255),
   nome_fantasia: z.string().max(255).optional().nullable(),
   cpf_cnpj: documento,
-  telefone: z.string().max(20).optional().nullable(),
-  whatsapp: z.string().max(20).optional().nullable(),
-  telefone_fixo: z.string().max(20).optional().nullable(),
+  telefone: telefone('Telefone'),
+  whatsapp: telefone('WhatsApp'),
+  telefone_fixo: telefone('Telefone fixo'),
   contato_emergencia: z.string().max(100).optional().nullable(),
-  telefone_emergencia: z.string().max(20).optional().nullable(),
+  telefone_emergencia: telefone('Telefone de emergencia'),
   email: z.string().email().max(255).optional().nullable().or(z.literal('').transform(() => null)),
   email_secundario: z.string().email().max(255).optional().nullable().or(z.literal('').transform(() => null)),
   endereco: z.string().max(255).optional().nullable(),

@@ -4,6 +4,7 @@
 import { useState, useEffect } from 'react'
 import { useParams } from 'react-router-dom'
 import api from '../services/api'
+import { formatPhone, motivoDeTelefoneInvalido } from '../utils/formatting'
 
 export default function ReferralLanding() {
   const { code } = useParams()
@@ -25,6 +26,14 @@ export default function ReferralLanding() {
   async function submit(e) {
     e.preventDefault()
     if (!form.nome.trim()) { setError('Nome obrigatório'); return }
+    /*
+     * O telefone É a indicação: um celular sem o nono dígito não completa
+     * chamada e o WhatsApp diz que o número não existe, então o lead nasce
+     * inalcançável e quem indicou nunca fica sabendo. O backend recusa igual
+     * (`core/telefone.ts`); aqui a pessoa corrige com o número na mão.
+     */
+    const motivo = motivoDeTelefoneInvalido(form.telefone)
+    if (motivo) { setError(motivo); return }
     setSaving(true)
     setError('')
     try {
@@ -95,7 +104,7 @@ export default function ReferralLanding() {
             <form onSubmit={submit}>
               <SecaoR icone="👋" titulo="Como falamos com você" descricao="Só o nome é obrigatório.">
                 <Field label="Seu nome *" value={form.nome} onChange={(v) => setForm({ ...form, nome: v })} required />
-                <Field label="WhatsApp / Telefone" value={form.telefone} onChange={(v) => setForm({ ...form, telefone: v })} placeholder="(00) 00000-0000" />
+                <Field label="WhatsApp / Telefone" value={form.telefone} onChange={(v) => setForm({ ...form, telefone: formatPhone(v) })} placeholder="(00) 00000-0000" />
                 <Field label="E-mail" value={form.email} onChange={(v) => setForm({ ...form, email: v })} type="email" />
               </SecaoR>
 

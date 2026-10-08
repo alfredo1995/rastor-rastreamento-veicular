@@ -88,7 +88,7 @@ const lead = await chamar('POST', '/leads', {
   token: token.vendedor,
   corpo: {
     nome: `${MARCA} LEAD`,
-    telefone: `4499${sufixo}`,
+    telefone: `44999${sufixo}`,
     email: `lead.${sufixo}@roteiro.local`,
     estagio: 'novo',
     origem: 'indicacao',
@@ -105,7 +105,7 @@ const cliente = await chamar('POST', '/clients', {
     nome: `${MARCA} CLIENTE`,
     tipo_cadastro: 'completo',
     cpf_cnpj: cpfValido(sufixo + '123'),
-    telefone: `4499${sufixo}`,
+    telefone: `44999${sufixo}`,
     email: `cliente.${sufixo}@roteiro.local`,
     status: 'ativo',
   },

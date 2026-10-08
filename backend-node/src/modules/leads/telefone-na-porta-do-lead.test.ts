@@ -21,8 +21,8 @@ import { prisma } from '../../config/database.js'
  *
  * ─── Por que testar pela ROTA ─────────────────────────────────────────
  *
- * `telefoneImpossivel` tem teste de unidade, e ele passaria igual se o zod do
- * `/leads` nao chamasse a funcao — era o caso ate hoje. Regra testada sozinha
+ * `motivoDeTelefoneInvalido` tem teste de unidade, e ele passaria igual se o
+ * zod do `/leads` nao chamasse a funcao — era o caso ate hoje. Regra testada sozinha
  * nao prova que a porta a aplica (ver [[testar-a-regra-nao-testa-a-porta]]).
  * As afirmacoes aqui sao sobre o STATUS da rota e sobre o que ficou no BANCO.
  */
@@ -145,6 +145,37 @@ describe('a porta do lead e o telefone', () => {
       where: { tenant_id: BigInt(tenantId), nome: `${MARCA} PLANILHA RUIM ${sufixo}` },
     })
     expect(naoEntrou, 'a linha mutilada chegou ao banco').toBeNull()
+  })
+
+  /*
+   * O NONO DIGITO — a segunda forma impossivel, medida no mesmo banco.
+   *
+   * Seis leads de producao tinham celular de DEZ digitos: numero de antes da
+   * migracao da Anatel, copiado de cadastro velho. Ele nao e "estranho", e
+   * impossivel — e falha onde ninguem olha: a ligacao nao completa, o `wa.me`
+   * diz que o numero nao existe e a regua manda mensagem para o vazio.
+   */
+  it('recusa o celular de dez digitos, e diz o que falta', async () => {
+    const r = await api.post('/api/leads', corpo({ telefone: '(44) 9998-0053' }))
+    expect(r.status, 'a rota aceitou um celular que nao completa chamada').toBe(422)
+    expect(JSON.stringify(r.json)).toMatch(/NOVE digitos/i)
+  })
+
+  it('o mesmo no WhatsApp e recusado nomeando ESSE campo', async () => {
+    const r = await api.post('/api/leads', corpo({ whatsapp: '4499980053' }))
+    expect(r.status).toBe(422)
+    expect(JSON.stringify(r.json), 'o erro manda olhar o campo errado').toContain('WhatsApp')
+  })
+
+  it('o FIXO de dez digitos passa — a recusa nao pode ser "tem dez digitos"', async () => {
+    /*
+     * O outro lado da guarda, e o que costuma faltar. Sem ele, um "recusa tudo
+     * com dez digitos" ficaria verde e bloquearia o telefone de empresa — o
+     * campo passaria a PERDER dado, que e o erro oposto e pior.
+     */
+    const r = await api.post('/api/leads', corpo({ telefone: '(41) 3555-0100' }))
+    expect(r.status, 'a recusa esta larga demais e pegou um telefone fixo').toBe(201)
+    criados.push(BigInt(r.json.data.id))
   })
 
   it('editar um lead ja mutilado nao regrava o numero errado', async () => {

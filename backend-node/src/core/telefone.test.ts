@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { digitosDoTelefone, semCodigoDoPais, telefoneDoCadastro } from './telefone.js'
+import { digitosDoTelefone, semCodigoDoPais, telefoneDoCadastro, motivoDeTelefoneInvalido } from './telefone.js'
 
 /**
  * REGRESSAO de 08/10/2026: "os leads, por exemplo o numero 11991785801, estao
@@ -69,5 +69,62 @@ describe('digitos e entrada estranha', () => {
     // regra reconhece. Por isso a funcao publica limpa antes de decidir.
     expect(semCodigoDoPais('+55 (11) 99178-5801')).toBe('+55 (11) 99178-5801')
     expect(semCodigoDoPais('5511991785801')).toBe('11991785801')
+  })
+})
+
+/**
+ * O NONO DIGITO.
+ *
+ * A guarda tem DOIS lados, e o segundo e o que costuma faltar: ela cobra que o
+ * celular incompleto seja recusado, e cobra que o FIXO de dez digitos e o
+ * celular inteiro PASSEM. Guarda que so testa o primeiro lado fica verde com um
+ * "recusa tudo que tem dez digitos", que bloquearia o telefone de empresa — e o
+ * campo de cadastro passaria a perder dado, que e o erro oposto e pior.
+ */
+describe('o nono digito do celular', () => {
+  it('recusa o celular de dez digitos (o 9 nao foi digitado)', () => {
+    const motivo = motivoDeTelefoneInvalido('(44) 9998-0053')
+    expect(motivo, 'passou um celular que nao completa chamada').toBeTruthy()
+    expect(motivo).toContain('NOVE')
+  })
+
+  it('o FIXO de dez digitos passa — ele tem oito digitos de proposito', () => {
+    expect(motivoDeTelefoneInvalido('(41) 3555-0100')).toBeNull()
+    expect(motivoDeTelefoneInvalido('(11) 2345-6789')).toBeNull()
+  })
+
+  it('o celular inteiro passa, mascarado ou so em digitos', () => {
+    expect(motivoDeTelefoneInvalido('(44) 99998-0053')).toBeNull()
+    expect(motivoDeTelefoneInvalido('44999980053')).toBeNull()
+  })
+
+  it('o formato internacional de treze digitos passa', () => {
+    // `5511991785801` e um celular inteiro: o 55 sai antes da contagem.
+    expect(motivoDeTelefoneInvalido('5511991785801')).toBeNull()
+    expect(motivoDeTelefoneInvalido('+55 (11) 99178-5801')).toBeNull()
+  })
+
+  it('recusa os onze digitos que o truncamento produz', () => {
+    // A forma antiga de `telefoneImpossivel`: so que agora a regra vale para
+    // QUALQUER DDD, e nao so para o 55 da frente — onze digitos no Brasil sao
+    // sempre celular, e celular sempre comeca com 9.
+    expect(motivoDeTelefoneInvalido('(55) 11986-9573')).toBeTruthy()
+    expect(motivoDeTelefoneInvalido('01839081457')).toBeTruthy()
+  })
+
+  it('o celular de Santa Maria (DDD 55 de verdade) passa', () => {
+    expect(motivoDeTelefoneInvalido('55998765432')).toBeNull()
+  })
+
+  it('vazio, nulo e texto sem numero passam', () => {
+    // Campo de cadastro que recusa o que nao entende perde dado: "nao tem"
+    // continua "nao tem".
+    expect(motivoDeTelefoneInvalido('')).toBeNull()
+    expect(motivoDeTelefoneInvalido(null)).toBeNull()
+    expect(motivoDeTelefoneInvalido('nao tem')).toBeNull()
+  })
+
+  it('o rotulo entra na mensagem — WhatsApp nao manda olhar o Telefone', () => {
+    expect(motivoDeTelefoneInvalido('4499980053', 'WhatsApp')).toContain('WhatsApp')
   })
 })
