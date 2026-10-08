@@ -46,18 +46,33 @@
 #
 #   Efeito previsto: fora de 07:00-19:00 cai de 64 para 2 em 136 leads.
 #
-# ─── O que este script NAO sabe ───────────────────────────────────────────
+# ─── A CAMADA que produziu a deriva, para o registro ──────────────────────
 #
-# A CAMADA que produziu a deriva nao foi identificada. O caminho de escrita
-# reconstruido do git (recorte do ISO na abertura, string crua no Salvar, fuso
-# da sessao do banco em `America/Sao_Paulo`) fecha estavel, sem deriva — e a
-# deriva existiu. A explicacao que sobra e o fuso da sessao do PostgreSQL ter
-# sido UTC em algum periodo, o que nao e verificavel hoje (`SHOW timezone`
-# devolve `America/Sao_Paulo`).
+# `timestamp without time zone` + Prisma e assimetrico: ele converte o instante
+# pelo fuso da SESSAO do PostgreSQL na ESCRITA e NAO converte na LEITURA —
+# devolve hora de parede carimbada com um `Z` que e mentira.
 #
-# Isso nao invalida o conserto — as tres medicoes sao sobre o DADO, nao sobre a
-# causa —, mas e a razao de este arquivo pedir confirmacao em vez de rodar no
-# deploy. Quem aprovar esta aprovando um conserto estatistico de 94 linhas.
+# Com a sessao em UTC essa assimetria produz exatamente +3h por Salvar:
+#
+#   digitado 14:30 -> a API resolve em Sao Paulo -> instante 17:30Z
+#   sessao em UTC  -> grava 17:30 (hora de parede, sem converter)
+#   Prisma le      -> "17:30:00.000Z"
+#   a tela recorta -> o campo abre em 17:30, e o proximo Salvar grava 20:30
+#
+# E a armadilha e que o teste de ida-e-volta do INSTANTE fica VERDE nessa
+# configuracao (manda 17:30Z, recebe 17:30Z): o que esta errado e o SIGNIFICADO
+# do valor, nao o valor. Com a sessao em Sao Paulo a mesma pilha fecha estavel
+# — e e por isso que ler o codigo nunca explicou a deriva.
+#
+# A sessao do banco HOJE responde `America/Sao_Paulo`, entao o periodo em UTC
+# nao e mais reproduzivel a partir daqui: o registro acima e a reconstrucao
+# consistente com as tres medicoes, nao uma medicao do passado. Ver
+# [[prisma-carimba-z-falso-em-coluna-naive]].
+#
+# Isso esta FECHADO e nao volta: a coluna e `timestamptz`, o schema carrega
+# `@db.Timestamptz(3)` (sem a anotacao o `prisma db push` do deploy reverteria
+# a coluna em silencio) e a guarda `modules/leads/agendamento-e-instante.test.ts`
+# mede o TIPO da coluna, alem da ida e volta.
 #
 #   ./scripts/roteiros/consertar-agendamento-derivado.sh            # so mostra
 #   ./scripts/roteiros/consertar-agendamento-derivado.sh --aplicar  # grava
