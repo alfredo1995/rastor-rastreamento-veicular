@@ -87,6 +87,66 @@ conversão de um lead com placa leva o veículo junto (HONDA CG 160, MOTO,
 VERMELHO, 2022). Ficam na 66 dois cadastros de ensaio, com nome começando em
 "ENSAIO".
 
+## 08/10 (noite) — a mesma barra em CLIENTES, e a placa achando o dono ERRADO
+
+Pedido do dono, terceira tela da sequência: "colocar a mesma barra de pesquisa
+nos clientes".
+
+A busca era um `OR` de seis `contains` do Prisma — nome, documento, telefone,
+whatsapp, e-mail e cidade. Resolve maiúscula e nada além: "jose" não achava
+"JOSÉ", `43999887766` não achava `(43) 99988-7766`, "jose silva" não achava
+"JOSE ANDRE SILVA", e a **placa não achava ninguém** — embora "quem é o dono da
+ABC1D23?" seja das perguntas mais comuns do atendimento.
+
+**Por que uma consulta à parte, e não um `OR` maior:** o Prisma não dobra
+acento nem compara dígitos de coluna mascarada, e reescrever a listagem inteira
+em SQL cru levaria junto os contadores por status, os seletores de faceta e a
+paginação. Então a busca resolve PRIMEIRO quais ids casam (`idsQueCasam`, com o
+motor de `core/termo-de-busca.ts`) e o resto filtra por `id IN (...)`.
+`DISTINCT` por causa do join com veículos. A guarda mais importante do teste é
+a do VAZIO: lista de ids vazia confundida com "sem filtro" devolveria a empresa
+INTEIRA para quem procurou um nome que não existe — e isso **parece** que
+funcionou.
+
+### O achado: a placa devolvia o cliente errado
+
+Procurar `RTS4F21` em produção devolveu **ELAINE CARVALHO VASCONCELOS**. O dono
+daquela placa é ROTA DO SOL TRANSPORTES (conferido pela própria API,
+`/vehicles?search=RTS4F21` → client_id 211). Os dígitos do MEIO da placa
+("421") estavam sendo extraídos e comparados contra telefone, documento e CEP
+de todo mundo; o CEP dela é 80442-134.
+
+Resultado errado é pior que resultado nenhum: um resultado só, confiante, sem
+nada que sugira dúvida. Ninguém confere o que a busca afirma — é dali que se
+liga para o cliente errado.
+
+A regra: **palavra com LETRA não é número.** Placa, número de OS e nome nunca
+passam pela comparação de dígitos; telefone, CPF, CNPJ e CEP continuam
+passando, com ou sem máscara. Vale nas três telas — o furo existia igual na
+Agenda e em Ordens, só não tinha aparecido. Guarda provada com o defeito
+replantado (fica vermelha sem a correção).
+
+### E dois defeitos que se encaixaram atrás dele
+
+Com a correção, `RTS4F21` passou a devolver "Nada encontrado" — correto, porque
+o dono está com status `excluido` e a listagem padrão o esconde. Mas para quem
+está com a placa na mão isso só tem uma leitura: esse cliente não existe. O
+vazio passou a dizer "cliente excluído não aparece aqui, procure pelo cartão
+**Excluídos**".
+
+**E o cartão não existia.** `montarWhere` o pressupõe desde sempre ("o cartão
+Excluídos manda `status=excluido` e continua levando a eles") e ele nunca foi
+desenhado: cliente com baixa lógica era inalcançável pelo painel. Era também o
+motivo de o cartão "TODOS" dizer **80** e o seletor de status, dois dedos
+abaixo, dizer "Todos (**73**)" — os 7 excluídos que o `todos` somava e nenhum
+cartão mostrava. Agora `excluido` é contado e tem cartão (cinza: não é estado
+de operação, é arquivo), e os dois números concordam.
+
+Conferido em produção (`814730f`, empresa 66) com
+`scripts/roteiros/conferir-busca-de-clientes.mjs`: placa de cliente ativo
+(DEM2B02 → ROSANGELA MARTINS DE SOUZA, 1 de 80), telefone com e sem máscara,
+nome sem acento, e o vazio honesto para a placa do cliente excluído.
+
 ## 08/10 (noite) — a mesma barra em ORDENS DE SERVIÇO, e o telefone com máscara
 
 Pedido do dono logo depois de ver a barra na Agenda: "colocar a mesma barra de
