@@ -70,13 +70,22 @@ A comparação é sem máscara dos dois lados — o cadastro antigo guardou
 
 **O que só a tela mostrou:** a faixa vermelha da recusa é desenhada no TOPO do
 modal, e quem clica em Salvar está lá embaixo, na seção Veículo — o modal não
-fecha, nada aparece, e a leitura é que o botão não funcionou. Agora o corpo do
-modal rola até a faixa (`recusar()`). Mesmo defeito já registrado noutra tela,
-replantado por um formulário que ficou mais comprido.
+fecha, nada aparece, e a leitura é que o botão não funcionou. Mesmo defeito já
+registrado noutra tela, replantado por um formulário que ficou mais comprido.
 
-Exercitado em ambiente local contra o Postgres de desenvolvimento: cliente +
-placa criados e vinculados (aviso "Cliente criado e veículo RQP7A44 vinculado a
-ele."), e a placa repetida recusada com o cliente NÃO gravado.
+E o **primeiro conserto não fez nada**: rolei o `.ios-modal-body`, que não é o
+elemento que rola — quem rola é o `.ios-modal` (medido no DOM: `clientHeight`
+574 contra `scrollHeight` 1807). `scrollTo` em elemento que não rola não dá
+erro e deixa o código com cara de corrigido; eu quase dei por boa porque li
+`scrollTop === 0` depois do Salvar, num elemento que vale 0 sempre. O que vale
+é `scrollIntoView` na própria faixa, num efeito sobre `formError`.
+
+Conferido em produção na empresa 66 (TESTE GERAL): `POST /clients` com
+`veiculo` responde 201 e a placa aparece em `/clients/:id/vehicles`; placa
+repetida responde 422 com o nome do dono atual e **sem** criar o cliente; e a
+conversão de um lead com placa leva o veículo junto (HONDA CG 160, MOTO,
+VERMELHO, 2022). Ficam na 66 dois cadastros de ensaio, com nome começando em
+"ENSAIO".
 
 ## 08/10 (noite) — a mesma barra em ORDENS DE SERVIÇO, e o telefone com máscara
 
