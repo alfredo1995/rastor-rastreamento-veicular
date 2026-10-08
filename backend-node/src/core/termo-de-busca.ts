@@ -98,6 +98,39 @@ export interface CamposDaBusca {
 }
 
 /**
+ * A pessoa digitou um NUMERO, e nao palavras?
+ *
+ * ─── O defeito, medido na tela em 08/10/2026 ──────────────────────────
+ *
+ * Procurar `43999887766` em Ordens de Servico achava 8 ordens. Procurar
+ * `(43) 99988-7766` — o MESMO telefone, copiado da ficha do cliente, que e
+ * onde ele esta escrito assim — nao achava nenhuma.
+ *
+ * A causa: a busca quebra o termo em palavras e exige todas. `(43)` virava
+ * uma palavra com dois digitos, abaixo do piso de tres, entao ela nao era
+ * comparada por digitos; sobrava a comparacao de TEXTO, que procurava o
+ * literal "(43)" dentro do nome e da placa. Nunca casava, e um `AND` com uma
+ * parte falsa derruba o resto.
+ *
+ * Isso e pior que nao achar: achar SEM a mascara e nao achar COM ela ensina
+ * que a busca e capricho, e e o tipo de coisa que nao se reporta como defeito
+ * — simplesmente se para de usar o campo.
+ *
+ * ─── A regra ──────────────────────────────────────────────────────────
+ *
+ * Termo SEM NENHUMA LETRA e um numero so — telefone, CPF, CNPJ, CEP —, por
+ * mais espacos, pontos, tracos e parenteses que tenha. Nesse caso ele NAO se
+ * quebra em palavras: vale inteiro, pelos digitos.
+ *
+ * Com letra no meio ("jose 99988-7766"), continua valendo palavra a palavra:
+ * ali cada pedaco e um criterio diferente, e `99988-7766` sozinho ja tem
+ * digitos suficientes para ser comparado como numero.
+ */
+function ehNumeroSozinho(termo: string): boolean {
+  return /\d/.test(termo) && !/\p{L}/u.test(termo)
+}
+
+/**
  * A condicao de busca de UM termo, que pode ter varias palavras.
  *
  * Devolve `null` quando nao ha o que procurar — quem chama trata isso como
@@ -118,13 +151,19 @@ export interface CamposDaBusca {
  * "maringa vistoria", "ZS1 manutencao" —, misturando campos diferentes na
  * mesma frase.
  *
+ * A excecao e o numero com mascara, que nao se quebra: ver `ehNumeroSozinho`.
+ *
  * Seis palavras e o teto. Nao e defesa contra ataque (o valor viaja como
  * parametro): e que cada palavra a mais multiplica a condicao pelo numero de
  * colunas, e ninguem procura um compromisso com uma frase de vinte palavras.
  */
 export function condicaoDoTermo(bruto: string, campos: CamposDaBusca): Prisma.Sql | null {
-  const palavras = normalizarTermo(bruto).split(/\s+/).filter(Boolean).slice(0, 6)
-  if (!palavras.length || normalizarTermo(bruto).length < 2) return null
+  const termo = normalizarTermo(bruto)
+  if (termo.length < 2) return null
+  const palavras = ehNumeroSozinho(termo)
+    ? [termo]
+    : termo.split(/\s+/).filter(Boolean).slice(0, 6)
+  if (!palavras.length) return null
   const op = contemNoBanco()
 
   const porPalavra: Prisma.Sql[] = []

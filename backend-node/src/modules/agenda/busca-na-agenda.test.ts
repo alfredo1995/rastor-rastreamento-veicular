@@ -139,6 +139,11 @@ describe('busca na agenda', () => {
     expect(achouOrdem(d.ordens, ordens[0]), 'telefone digitado em digitos nao achou o cadastro mascarado').toBe(true)
   })
 
+  it('acha o telefone COM a mascara — "(43) 99988-7766" e como ele aparece na ficha', async () => {
+    const d = await buscar('(43) 99988-7766')
+    expect(achouOrdem(d.ordens, ordens[0]), 'telefone com mascara nao achou').toBe(true)
+  })
+
   it('acha pelo numero da OS, pelo endereco e pelo nome do tecnico', async () => {
     expect(achouOrdem((await buscar(`OS-${MARCA}-F`)).ordens, ordens[0])).toBe(true)
     expect(achouOrdem((await buscar('AVENIDA SAO PAULO, 100')).ordens, ordens[0])).toBe(true)

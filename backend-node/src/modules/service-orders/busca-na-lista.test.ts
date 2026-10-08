@@ -125,6 +125,19 @@ describe('busca da lista de ordens de servico', () => {
     expect(achou((await listar('43999887766')).itens, ordens[0])).toBe(true)
   })
 
+  it('acha o telefone COM a mascara, do jeito que ele esta escrito na ficha', async () => {
+    // Medido na TELA em 08/10/2026: "43999887766" achava 8 ordens e
+    // "(43) 99988-7766" — o mesmo numero, copiado da ficha do cliente —
+    // nenhuma. O "(43)" virava uma palavra de dois digitos, abaixo do piso,
+    // e um AND com uma parte falsa derruba o resto. Achar sem a mascara e nao
+    // achar com ela ensina que a busca e capricho.
+    expect(achou((await listar('(43) 99988-7766')).itens, ordens[0]), 'telefone com mascara nao achou').toBe(true)
+  })
+
+  it('acha o telefone escrito com espacos e traco', async () => {
+    expect(achou((await listar('43 99988-7766')).itens, ordens[0])).toBe(true)
+  })
+
   it('continua achando pelo numero da OS (o que ja funcionava)', async () => {
     expect(achou((await listar(`OS-${MARCA}-1`)).itens, ordens[0])).toBe(true)
   })
