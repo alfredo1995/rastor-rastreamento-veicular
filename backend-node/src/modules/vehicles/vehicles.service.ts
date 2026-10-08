@@ -196,10 +196,17 @@ export async function show(id: number, tenantId: number) {
     })
   }
 
+  // O CHIP entra no mesmo JOIN que o rastreador (08/10/2026, com a ficha do
+  // veiculo): o conjunto que vive no carro sao os dois, e a montagem guarda os
+  // dois (`device_id` e `chip_id`). Devolver so o IMEI obrigava quem abre a
+  // ficha a ir ate Montar Veiculo descobrir qual linha esta naquela placa —
+  // que e a pergunta de todo chamado de "parou de transmitir".
   const device_assignments = await prisma.$queryRaw`
-    SELECT da.*, d.imei, d.modelo AS device_modelo
+    SELECT da.*, d.imei, d.modelo AS device_modelo,
+           ch.iccid AS chip_iccid, ch.linha AS chip_linha, ch.operadora AS chip_operadora
     FROM device_assignments da
     LEFT JOIN devices d ON d.id = da.device_id AND d.tenant_id = da.tenant_id
+    LEFT JOIN chips ch ON ch.id = da.chip_id AND ch.tenant_id = da.tenant_id
     WHERE da.vehicle_id = ${BigInt(id)} AND da.tenant_id = ${BigInt(tenantId)}
     ORDER BY da.created_at DESC
   `
@@ -226,13 +233,16 @@ export async function show(id: number, tenantId: number) {
  * cancelar N placas, cadastrar N novas e depois devolver as canceladas para
  * `ativo` pelo PUT, passando do `max_veiculos` contratado.
  */
-async function exigirVagaNoPlano(tenantId: number): Promise<void> {
-  const tenant = await prisma.tenants.findUnique({
+export async function exigirVagaNoPlano(
+  tenantId: number,
+  db: Prisma.TransactionClient = prisma,
+): Promise<void> {
+  const tenant = await db.tenants.findUnique({
     where: { id: BigInt(tenantId) },
     include: { platform_plan: { select: { max_veiculos: true, nome: true } } },
   })
   if (tenant?.platform_plan) {
-    const ativos = await prisma.vehicles.count({
+    const ativos = await db.vehicles.count({
       where: { tenant_id: BigInt(tenantId), status: { not: 'cancelado' } },
     })
     if (ativos >= tenant.platform_plan.max_veiculos) {
@@ -243,16 +253,35 @@ async function exigirVagaNoPlano(tenantId: number): Promise<void> {
   }
 }
 
-export async function create(input: Record<string, unknown>, tenantId: number) {
-  await exigirVagaNoPlano(tenantId)
-
+/**
+ * O VEICULO, dentro da transacao de QUEM CHAMA.
+ *
+ * Exportada porque ha um segundo caminho que cria veiculo: o cadastro do
+ * CLIENTE, quando o formulario ja traz a placa — e a conversao de lead, que
+ * carrega `veiculo_placa` desde sempre e ate 08/10/2026 a jogava fora. Ver
+ * `clients/veiculo-do-cadastro.ts`.
+ *
+ * O cliente e a placa dele precisam nascer no MESMO commit: cliente gravado e
+ * veiculo perdido deixaria a frota faltando uma placa sem nada acusando, e
+ * repetir o cadastro criaria o cliente duas vezes. E a mesma razao pela qual o
+ * historico e a venda do vendedor ja moram na transacao do cliente.
+ *
+ * NAO aplica o plano da placa: `definirPlanoDaPlaca` releria o veiculo pelo
+ * cliente global, que nao enxerga linha ainda nao comitada. Quem chama de fora
+ * de uma transacao usa `create`, logo abaixo.
+ */
+export async function criarNaTransacao(
+  tx: Prisma.TransactionClient,
+  input: Record<string, unknown>,
+  tenantId: number,
+) {
   const data = pickFields(input, FILLABLE)
   truncateYears(data)
   if (!data.ano && data.ano_fabricacao) data.ano = data.ano_fabricacao
   if (data.client_id && typeof data.client_id === 'number') data.client_id = BigInt(data.client_id)
   else if (!data.client_id) delete data.client_id
 
-  const veiculo = await prisma.vehicles.create({
+  return tx.vehicles.create({
     data: {
       tenant_id: BigInt(tenantId),
       status: 'ativo',
@@ -262,7 +291,11 @@ export async function create(input: Record<string, unknown>, tenantId: number) {
       updated_at: new Date(),
     } as Prisma.vehiclesUncheckedCreateInput,
   })
+}
 
+export async function create(input: Record<string, unknown>, tenantId: number) {
+  await exigirVagaNoPlano(tenantId)
+  const veiculo = await criarNaTransacao(prisma, input, tenantId)
   await aplicarPlano(input, tenantId, Number(veiculo.id))
   return veiculo
 }

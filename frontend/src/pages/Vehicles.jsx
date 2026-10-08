@@ -10,6 +10,8 @@ import { removeAccents, copyToClipboard, MOTIVO_OPTIONS } from '../utils/formatt
 import { getStatusBadge, Toast } from '../utils/ui'
 import { erroAoSalvar } from '../utils/erroDeValidacao'
 import EstadoDoVeiculo from '../components/EstadoDoVeiculo'
+import FichaDoVeiculo from '../components/FichaDoVeiculo'
+import { IconeOlho } from '../components/IconesDeCampo'
 import AcaoBtn from '../components/AcaoBtn'
 
 // Helper: normaliza input de texto (remove acentos + UPPERCASE)
@@ -140,6 +142,10 @@ export default function Vehicles() {
   // Qual placa esta com o quadro de estado aberto (posicao, ignicao, os dois
   // bloqueios). `null` = fechado.
   const [estadoDe, setEstadoDe] = useState(null)
+  /* A placa com a FICHA aberta (so leitura). Separada de `estadoDe`: uma
+   * responde "o que esta cadastrado nesta placa" e a outra "onde o carro esta
+   * agora" — duas perguntas, dois quadros. */
+  const [vendo, setVendo] = useState(null)
   const [items, setItems] = useState([])
   const [meta, setMeta] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -817,6 +823,22 @@ export default function Vehicles() {
                     </div>
 
                     <div className="acoes-cartao" style={{ display: 'flex', gap: 6, flexWrap: 'nowrap', alignItems: 'center', marginTop: 'auto' }}>
+                      {/* VER vem primeiro: e a acao que nao escreve nada, e
+                          era a unica que faltava neste cartao — chassi,
+                          Renavam, nome na plataforma, data de ativacao e o
+                          conjunto montado so existiam dentro do formulario de
+                          edicao. Pedido do dono em 08/10/2026.
+
+                          O olho DESENHADO, e nao um emoji: emoji nao aceita
+                          cor, e este botao e branco sobre cor. E o mesmo icone
+                          de "ver" das fichas de Indicador e de Instalador.
+
+                          Indigo porque o azul desta tela ja e do 📡 (estado
+                          ao vivo do rastreador) — dois botoes azuis lado a
+                          lado, cada um abrindo um quadro diferente, e um
+                          convite a clicar no errado. */}
+                      <AcaoBtn cor="#5856D6" icone={<IconeOlho tamanho={17} />}
+                        title="Ver a ficha do veiculo" onClick={() => setVendo(item)} />
                       <AcaoBtn cor="var(--color-blue)" icone="📡" title="Estado do rastreador"
                         onClick={() => setEstadoDe(item)} />
                       <AcaoBtn cor="var(--color-orange)" icone="✏️" title="Editar o veículo"
@@ -1255,6 +1277,16 @@ export default function Vehicles() {
 
       {estadoDe && (
         <EstadoDoVeiculo veiculo={estadoDe} onFechar={() => setEstadoDe(null)} />
+      )}
+
+      {/* A ficha e o formulario nunca ficam abertos juntos: "Editar" dentro da
+          ficha fecha uma e abre o outro, como na ficha do lead. */}
+      {vendo && (
+        <FichaDoVeiculo
+          veiculo={vendo}
+          aoFechar={() => setVendo(null)}
+          aoEditar={() => { const v = vendo; setVendo(null); openEdit(v) }}
+        />
       )}
 
       {confirmando && (
