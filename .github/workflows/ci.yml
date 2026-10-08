@@ -12,7 +12,20 @@ name: CI
 
 on:
   push:
-    branches: ['**']
+    # `branches-ignore` em vez de `branches: ['**']` por causa de uma conta
+    # travada, nao de estilo: o PR do Dependabot chega como DUAS execucoes do
+    # mesmo commit — uma por `push` da branch, outra por `pull_request` — e o
+    # `concurrency` abaixo nao desduplica, porque `github.ref` difere nas duas
+    # (`refs/heads/dependabot/...` x `refs/pull/N/merge`).
+    #
+    # Medido em 08/10/2026: dos 322 runs de outubro, 50 estavam em branch
+    # `dependabot/`, exatamente 25 por evento. Metade era retrabalho pago com
+    # os 2.000 minutos/mes da franquia, que acabaram no dia 5 e deixaram o CI
+    # recusando job ate o fim do mes.
+    #
+    # Branch de gente continua rodando no push. A do Dependabot roda uma vez
+    # so, pelo pull request — que e o lugar onde o resultado e lido.
+    branches-ignore: ['dependabot/**']
   pull_request:
   # DISPARO MANUAL, pela aba Actions ou `gh workflow run ci.yml`.
   #
