@@ -46,9 +46,17 @@ const MOTIVOS_PERDA = [
 // nunca um id de `plans`, para nao colidir com plano de verdade.
 const FORA_DA_TABELA = '__fora_da_tabela__'
 
-/** Preco do plano x quantidade de veiculos, que e o que o lead vale por mes. */
+/**
+ * Preco do plano x quantidade de veiculos, que e o que o lead vale por mes.
+ *
+ * ARREDONDADO EM CENTAVOS, e isso nao e capricho: `79.90 * 3` em ponto
+ * flutuante da `239.70000000000002`, e foi exatamente isso que o campo Valor
+ * Estimado mostrou na primeira vez que esta tela foi aberta depois da
+ * mudanca. Dinheiro com doze casas assusta quem esta cadastrando e viajaria
+ * assim para `clients.valor_mensal` na conversao.
+ */
 const valorDoPlano = (plano, quantidade) =>
-  Number(plano.valor || 0) * Math.max(1, Number(quantidade) || 1)
+  Math.round(Number(plano.valor || 0) * Math.max(1, Number(quantidade) || 1) * 100) / 100
 
 /**
  * O nome do plano reduzido a uma chave comparavel.
