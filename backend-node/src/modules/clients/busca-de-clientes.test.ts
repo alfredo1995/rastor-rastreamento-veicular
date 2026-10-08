@@ -84,6 +84,24 @@ beforeAll(async () => {
     select: { id: true },
   })
   veiculos.push(outro.id)
+
+  /*
+   * O VIZINHO que NAO pode aparecer numa busca por placa.
+   *
+   * Ele nao tem veiculo nenhum. O que ele tem e o pedaco de digitos que a
+   * placa `ZQC7B42` produz ("742") dentro do CEP e do telefone — exatamente a
+   * coincidencia que fez a busca de producao devolver a pessoa errada como
+   * dona de uma placa (ver o teste de regressao abaixo).
+   */
+  const vizinho = await prisma.clients.create({
+    data: {
+      tenant_id: t, nome: `VIZINHO DOS DIGITOS ${MARCA}`,
+      telefone: '(43) 97420-0000', cep: '80742-134',
+      status: 'ativo', created_at: agora, updated_at: agora,
+    },
+    select: { id: true },
+  })
+  criados.push(vizinho.id)
 })
 
 afterAll(async () => {
@@ -137,6 +155,37 @@ describe('busca da lista de clientes', () => {
 
   it('exige TODAS as palavras', async () => {
     expect(achou((await buscar(`${MARCA} PALAVRAQUENAOEXISTEAQUI`)).itens, criados[0])).toBe(false)
+  })
+
+  it('a PLACA nao vaza pelos digitos para quem tem o pedaco no telefone ou no CEP', async () => {
+    /*
+     * REGRESSAO, medida na TELA de producao em 08/10/2026.
+     *
+     * Procurar `RTS4F21` em Clientes devolveu ELAINE CARVALHO VASCONCELOS,
+     * que nao tem essa placa — o dono e ROTA DO SOL TRANSPORTES. Os digitos
+     * do MEIO da placa ("421") estavam sendo extraidos e comparados contra
+     * telefone, documento e CEP de todo mundo; o CEP dela e 80442-134.
+     *
+     * Resultado errado e pior que resultado nenhum: a busca de Clientes
+     * existe para responder "de quem e esta placa", e respondeu a pessoa
+     * errada com cara de acerto. Ninguem confere o que a busca afirma.
+     *
+     * `ZQC7B42` tem digitos "742"; o vizinho abaixo carrega "742" no CEP e no
+     * telefone de proposito. Ele nao pode aparecer.
+     */
+    const r = await buscar('ZQC7B42')
+    expect(achou(r.itens, criados[0]), 'o dono da placa sumiu').toBe(true)
+    expect(
+      achou(r.itens, criados[1]),
+      'quem so tem "742" no CEP/telefone foi devolvido como dono da placa'
+    ).toBe(false)
+  })
+
+  it('o numero da OS tambem nao vaza pelos digitos', async () => {
+    // Mesma familia: "OS-000742" tem letras, logo nao e numero, logo nao se
+    // compara com telefone nem com CEP de ninguem.
+    const r = await buscar('OS-000742')
+    expect(achou(r.itens, criados[1]), 'o vizinho casou pelos digitos de um codigo').toBe(false)
   })
 
   it('termo que nao casa com ninguem devolve VAZIO — nunca a empresa inteira', async () => {

@@ -172,10 +172,29 @@ export function condicaoDoTermo(bruto: string, campos: CamposDaBusca): Prisma.Sq
     const partes: Prisma.Sql[] = campos.texto.map(
       (c) => sql`${semAcento(c)} ${op} ${alvo} ESCAPE '!'`
     )
-    // A busca por digitos so entra com 3 digitos ou mais: com um ou dois, todo
-    // telefone da empresa casaria e o resultado seria a agenda inteira
-    // travestida de busca.
-    const digitos = digitosDoTermo(palavra)
+    /*
+     * A comparacao por DIGITOS so vale para palavra que E um numero.
+     *
+     * ─── O defeito, medido na tela em 08/10/2026 ──────────────────────
+     *
+     * Procurar a PLACA `RTS4F21` em Clientes devolveu ELAINE CARVALHO
+     * VASCONCELOS, que nao tem veiculo nenhum com essa placa — o dono e ROTA
+     * DO SOL TRANSPORTES. A placa tem digitos no meio das letras, e eles eram
+     * extraidos ("421") e comparados contra telefone, documento e CEP de todo
+     * mundo. O CEP dela e 80442-134, que contem "421".
+     *
+     * Resultado errado e pior que resultado nenhum: a busca de Clientes existe
+     * para responder "de quem e esta placa", e ela respondeu com a pessoa
+     * errada, com cara de acerto — ninguem confere o que a busca afirma.
+     *
+     * Entao: palavra com LETRA nao e numero. Placa, numero de OS e nome nunca
+     * passam pela comparacao de digitos; telefone, CPF, CNPJ e CEP continuam
+     * passando, com ou sem mascara.
+     *
+     * O piso de tres digitos continua: com um ou dois, todo telefone da
+     * empresa casaria e o resultado seria a lista inteira travestida de busca.
+     */
+    const digitos = /\p{L}/u.test(palavra) ? '' : digitosDoTermo(palavra)
     if (digitos.length >= 3) {
       for (const c of campos.digitos ?? []) {
         partes.push(sql`${soDigitos(c)} LIKE ${`%${digitos}%`}`)
