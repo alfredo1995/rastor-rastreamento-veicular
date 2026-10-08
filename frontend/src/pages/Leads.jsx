@@ -15,6 +15,7 @@ import { useAuth } from '../contexts/AuthContext'
 import PageHeader from '../components/PageHeader'
 import TableScroller from '../components/TableScroller'
 import { caixaDoPainel, paraCampoDeData, formatPhone, formatCpfCnpj, removeAccents, motivoDeTelefoneInvalido } from '../utils/formatting'
+import { buscarEnderecoPorCep, digitosDoCep, mascaraDeCep } from '../utils/cep'
 import { IconePessoa, IconeSeta } from '../components/IconesDaMigracao'
 import { IconeEtiqueta, IconeNota, IconeTelefone, IconeCelular } from '../components/IconesDeCampo'
 import T, { BolhaDeDica } from '../components/Term'
@@ -392,6 +393,42 @@ export default function Leads() {
     const soMinuscula = chave === 'email'
     setForm((f) => ({ ...f, [chave]: soMinuscula ? String(valor).toLowerCase() : caixaDoPainel(valor) }))
   }
+
+  /**
+   * O CEP PUXA O ENDERECO — a mesma busca da tela de Clientes.
+   *
+   * Pedido do dono em 08/10/2026, com o print do Novo Lead: quem anota um
+   * interessado no telefone nao vai digitar rua, cidade e UF enquanto conversa
+   * — e cidade e o campo pelo qual o funil se organiza e por onde a visita e
+   * roteirizada depois. Com o CEP, sao oito digitos e o resto vem pronto.
+   *
+   * A chamada vive em `utils/cep` e NAO e copiada para ca: la esta escrito que
+   * o ViaCEP responde `{ erro: true }` com HTTP 200 e que o painel grava
+   * endereco em maiusculas sem acento. Copia solta esquece os dois — e ha um
+   * auto-teste (`config/busca-de-cep.test.ts`) que reprova quem chamar o
+   * ViaCEP fora dali.
+   *
+   * O lead nao tem coluna de bairro nem de numero (`client_leads` guarda
+   * `endereco`, `cidade`, `estado` e `cep`): entra o LOGRADOURO, e o resto do
+   * endereco se completa no cadastro do cliente, depois da conversao.
+   *
+   * Nao achou o CEP? Nada e apagado. Endereco e opcional no lead, e recusar o
+   * que a pessoa digitou porque um servico de terceiro nao respondeu troca uma
+   * conveniencia por um bloqueio.
+   */
+  const [buscandoCep, setBuscandoCep] = useState(false)
+  async function puxarEnderecoDoCep(valor) {
+    setBuscandoCep(true)
+    const achado = await buscarEnderecoPorCep(valor)
+    setBuscandoCep(false)
+    if (!achado) return
+    setForm((f) => ({
+      ...f,
+      endereco: achado.endereco || f.endereco,
+      cidade: achado.cidade || f.cidade,
+      estado: achado.estado || f.estado,
+    }))
+  }
   const [saving, setSaving] = useState(false)
   const [showLost, setShowLost] = useState(null)
   const [perdaForm, setPerdaForm] = useState({ motivo_perda: '', motivo_detalhe: '' })
@@ -579,7 +616,8 @@ export default function Leads() {
     setValorTocado(false)
     setConsultaDaPlaca(null)
     setForm({
-      nome: '', telefone: '', whatsapp: '', email: '', cidade: '', estado: '',
+      nome: '', telefone: '', whatsapp: '', email: '',
+      cep: '', endereco: '', cidade: '', estado: '',
       veiculo_placa: '', veiculo_modelo: '', veiculo_marca: '', veiculo_quantidade: 1,
       veiculo_tipo: '', veiculo_cor: '', veiculo_ano: '',
       plano: '', valor_estimado: 0, origem: 'site', estagio: 'novo',
@@ -745,7 +783,12 @@ export default function Leads() {
       email: lead.email || '',
       cidade: lead.cidade || '',
       estado: lead.estado || '',
-      cep: lead.cep || '',
+      endereco: lead.endereco || '',
+      // MASCARADO NA ABERTURA, pelo mesmo motivo do telefone duas linhas
+      // acima: o lead que veio de planilha ou do site tem `87050000` cru no
+      // banco, e quem abre a ficha e salva sem tocar no campo devolveria o cru
+      // — cada lead ficaria com um formato de CEP.
+      cep: mascaraDeCep(lead.cep || ''),
       veiculo_placa: lead.veiculo_placa || '',
       veiculo_modelo: lead.veiculo_modelo || '',
       veiculo_marca: lead.veiculo_marca || '',
@@ -1296,6 +1339,33 @@ export default function Leads() {
                   acao={{ href: linkDoWhatsapp(form.whatsapp), titulo: 'Abrir conversa no WhatsApp', icone: <IconeCelular tamanho={14} />, cor: '#25D366' }}
                 />
                 <div className="ios-form-row"><label>Email</label><input type="email" value={form.email || ''} placeholder="nome@exemplo.com" onChange={(e) => mudar('email', e.target.value)} /></div>
+                {/* O CEP vem ANTES de endereco, cidade e UF porque e ele que
+                    preenche os tres: campo que se digita depois do que ele
+                    preenche vira retrabalho. A busca dispara no oitavo digito,
+                    sozinha — sem botao "Buscar", que seria um clique a mais
+                    para a unica coisa que esse campo faz. */}
+                <div className="ios-form-row">
+                  <label>CEP</label>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', flex: 1 }}>
+                    <input
+                      value={form.cep || ''}
+                      placeholder="00000-000"
+                      inputMode="numeric"
+                      style={{ flex: 1 }}
+                      onChange={(e) => {
+                        const valor = e.target.value
+                        setForm((f) => ({ ...f, cep: mascaraDeCep(valor) }))
+                        if (digitosDoCep(valor).length === 8) puxarEnderecoDoCep(valor)
+                      }}
+                    />
+                    {/* O estado da busca fica NO CAMPO. Sem ele, os oito
+                        digitos e o endereco aparecendo meio segundo depois sao
+                        dois eventos sem ligacao visivel — e quem nao viu
+                        ligacao digita por cima. */}
+                    {buscandoCep && <div className="ios-spinner" style={{ width: 18, height: 18 }} aria-label="Buscando o endereço" />}
+                  </div>
+                </div>
+                <div className="ios-form-row"><label>Endereço</label><input value={form.endereco || ''} placeholder="RUA, AVENIDA..." onChange={(e) => mudar('endereco', e.target.value)} /></div>
                 <div className="ios-form-row"><label>Cidade</label><input value={form.cidade || ''} placeholder="—" onChange={(e) => mudar('cidade', e.target.value)} /></div>
                 <div className="ios-form-row"><label>UF</label><input maxLength={2} value={form.estado || ''} placeholder="—" onChange={(e) => mudar('estado', e.target.value)} /></div>
               </div>

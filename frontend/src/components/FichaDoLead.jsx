@@ -31,6 +31,7 @@
 import IconeDoVeiculo from './IconeDoVeiculo'
 import Dado, { GradeDeDados } from './DadoDeFicha'
 import { formatPhone, formatCpfCnpj, dataDoInstanteBr } from '../utils/formatting'
+import { mascaraDeCep } from '../utils/cep'
 import {
   IconeTelefone, IconeEmail, IconeLocal, IconeDocumento, IconeCelular,
   IconeEtiqueta, IconeNota, IconeDinheiro,
@@ -127,6 +128,12 @@ export default function FichaDoLead({
   const whatsapp = formatPhone(lead.whatsapp || '')
   const veiculo = [lead.veiculo_marca, lead.veiculo_modelo].filter(Boolean).join(' ')
   const cidade = [lead.cidade, lead.estado].filter(Boolean).join(' · ')
+  /* O logradouro e o CEP passaram a existir no lead em 08/10/2026, quando o
+     formulario ganhou a busca por CEP. Dado que a tela preenche e nao mostra e
+     dado que ninguem confere — e e por este endereco que a visita vai ser
+     marcada depois da conversao. */
+  const endereco = [lead.endereco, lead.cep ? `CEP ${mascaraDeCep(lead.cep)}` : '']
+    .filter(Boolean).join(' · ')
 
   return (
     <div className="ios-modal-overlay" onClick={aoFechar}>
@@ -240,6 +247,7 @@ export default function FichaDoLead({
                 {formatCpfCnpj(lead.cpf_cnpj || '')}
               </Dado>
               <Dado icone={<IconeLocal tamanho={14} />} rotulo="Cidade">{cidade}</Dado>
+              <Dado icone={<IconeLocal tamanho={14} />} rotulo="Endereço">{endereco}</Dado>
             </GradeDeDados>
           </SecaoDaFicha>
 
