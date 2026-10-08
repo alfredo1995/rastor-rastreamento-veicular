@@ -34,7 +34,7 @@
   "gravado": [
     [
       "Lead criado",
-      "#1504 — ROTA DO SOL TRANSPORTES LTDA"
+      "#1516 — ROTA DO SOL TRANSPORTES LTDA"
     ],
     [
       "Estágio final",
@@ -48,16 +48,16 @@
     ],
     [
       "Cliente criado",
-      "#218, do próprio lead",
+      "#219, do próprio lead",
       "ok"
     ],
     [
       "Placa",
-      "RTS4F27 · Rastreamento Plus (sem ativação)"
+      "RTS4F28 · Rastreamento Plus (sem ativação)"
     ],
     [
       "Ordem de serviço",
-      "OS-000359 — instalação, 09/10/2026"
+      "OS-000360 — instalação, 09/10/2026"
     ],
     [
       "Hora na criação",
@@ -135,7 +135,7 @@
       "arquivo": "07-lead-no-funil",
       "ato": "O interessado",
       "titulo": "O cartão entra em Novos",
-      "texto": "Salvou: o cartão nasce na primeira coluna, com valor, veículo, origem e a data do retorno. O quadro preto confere o que o <strong>servidor</strong> guardou — inclusive o retorno: pedido 10:30 em São Paulo, gravado 10:30 em São Paulo. <em>(O “-1d” no canto do cartão é a idade dele, contada contra o relógio do navegador: o carimbo veio do relógio do servidor, alguns segundos à frente, e a conta de dias arredonda qualquer negativo para -1. No passo seguinte ele já lê “hoje”.)</em>"
+      "texto": "Salvou: o cartão nasce na primeira coluna, com valor, veículo, origem e a data do retorno — e com a idade (<em>hoje</em>) no canto. O quadro preto confere o que o <strong>servidor</strong> guardou, inclusive o retorno: pedido 10:30 em São Paulo, gravado 10:30 em São Paulo. <em>(Até esta manhã esse canto dizia “-1d” num lead recém-criado: a idade é calculada com o relógio do navegador contra um carimbo do relógio do servidor, e o arredondamento de um intervalo negativo desce para -1. Bastavam três segundos de diferença entre os dois relógios. Corrigido em 08/10/2026.)</em>"
     },
     {
       "arquivo": "08-ficha",
