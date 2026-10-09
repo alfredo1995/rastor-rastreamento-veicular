@@ -16,7 +16,7 @@ export default function Tecnologias() {
   return (
     <CrudPage
       title="Tecnologias"
-      pageIcon="TC"
+      pageIcon="⚡"
       pageColor="red"
       endpoint="/tecnologias"
       // GRADE de cartoes, e nao uma faixa de largura cheia por tecnologia. Esta

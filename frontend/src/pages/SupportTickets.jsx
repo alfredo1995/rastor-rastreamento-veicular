@@ -179,7 +179,7 @@ export default function SupportTickets() {
     <CrudPage
       key={versao}
       title="Suporte / Tickets"
-      pageIcon="SU"
+      pageIcon="🎫"
       emptyIcon="🎫"
       pageColor="purple"
       endpoint="/support-tickets"

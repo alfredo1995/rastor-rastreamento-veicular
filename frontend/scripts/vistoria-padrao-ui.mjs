@@ -462,6 +462,24 @@ function siglasComoIcone(bruto) {
   for (const m of txt.matchAll(/fontSize: ?(\d{2,3})[^>]{0,80}>\s*([A-Za-z0-9])\s*</g)) {
     if (Number(m[1]) >= 24) achados.push(`${m[1]}px "${m[2]}"`)
   }
+  /*
+   * A SETIMA grafia: `pageIcon`, que e o `icon` do cabecalho entrando pela
+   * porta dos fundos.
+   *
+   *   <CrudPage pageIcon="PL" pageColor="teal" ... />
+   *
+   * A tela que usa `CrudPage` nao escreve `<PageHeader icon=...>`: ela passa
+   * `pageIcon`, e o CrudPage repassa. O detector so conhecia o nome de dentro,
+   * entao em 09/10/2026 a vistoria dava 63 de 63 (100%) enquanto DEZESSEIS
+   * telas — Planos, Veiculos, Usuarios, Chips, Faturas... — tinham um
+   * quadradinho teal com "PL", "VE", "US", "CH", "FA" no topo.
+   *
+   * E a mesma licao da quinta e da sexta grafia, pela terceira vez:
+   * [[guarda-so-ve-onde-voce-aponta]]. A guarda nao varre o painel — varre o
+   * nome que alguem lembrou de escrever nela. Quando um achado destes
+   * aparecer, conserte a FERRAMENTA antes da tela.
+   */
+  for (const m of txt.matchAll(new RegExp(`pageIcon="(${SIGLA})"`, 'g'))) achados.push(`pageIcon="${m[1]}"`)
   return achados
 }
 
@@ -658,6 +676,16 @@ if (process.argv.includes('--autoteste')) {
       nome: 'cabeçalho com SIGLA: ACUSA',
       txt: `<PageHeader title="Veículos" icon="V" color="orange" />`,
       siglas: ['icon="V"'],
+    },
+    {
+      nome: 'cabeçalho do CrudPage com SIGLA (pageIcon): ACUSA',
+      txt: `<CrudPage title="Planos" pageIcon="PL" pageColor="teal" />`,
+      siglas: ['pageIcon="PL"'],
+    },
+    {
+      nome: 'cabeçalho do CrudPage com EMOJI (pageIcon): não acusa',
+      txt: `<CrudPage title="Planos" pageIcon="🏷️" pageColor="teal" />`,
+      siglas: [],
     },
     {
       nome: 'cabeçalho com EMOJI: não acusa',

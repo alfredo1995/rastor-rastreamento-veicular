@@ -520,7 +520,7 @@ export default function Invoices() {
 
       <CrudPage
         title="Faturas"
-        pageIcon="FA"
+        pageIcon="🧾"
         emptyIcon="🧾"
         pageColor="red"
         endpoint="/invoices"

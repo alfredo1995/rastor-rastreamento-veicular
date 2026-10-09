@@ -28,7 +28,7 @@ export default function PacotesMb() {
   return (
     <CrudPage
       title="Pacotes de Dados (MB)"
-      pageIcon="PM"
+      pageIcon="📦"
       pageColor="green"
       endpoint="/pacotes-mb"
       // GRADE de cartoes, e nao uma faixa de largura cheia por pacote. Um
