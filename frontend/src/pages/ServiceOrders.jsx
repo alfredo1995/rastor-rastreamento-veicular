@@ -91,6 +91,69 @@ const dinheiro = (v) =>
 
 const rotuloDeTipo = (tipos, t) => tipos.find((x) => x.chave === t)?.rotulo ?? (t ?? '—')
 
+/** O teto de `endereco` na ordem — `service-orders.controller.ts` (`max(255)`). */
+const TETO_DO_ENDERECO = 255
+
+/**
+ * O ENDERECO QUE O CLIENTE JA CADASTROU, numa linha so.
+ *
+ * Pedido do dono em 09/10/2026, com o print de "Nova ordem de servico" aberto
+ * no seletor de ponto: "conseguir pegar o endereco que o cliente selecionado
+ * cadastrou". O atendimento NO CLIENTE e a maioria das ordens — o detalhe da
+ * OS ja o trata como o caso normal (ver `OndeIr`) — e, ate aqui, o endereco
+ * tinha de ser redigitado a mao numa tela que ja o conhecia: `clientes` chega
+ * inteiro no seletor, com logradouro, bairro, cidade, UF e CEP.
+ *
+ * Redigitar nao custa so trabalho. O MAPA do atendimento sai do TEXTO gravado
+ * na ordem (`modules/service-orders/mapa-do-atendimento.ts`), entao uma letra
+ * trocada tira o pino do tecnico — e sem pino sobra o endereco escrito, que e
+ * o que este campo ja era.
+ *
+ * ─── A forma nao e enfeite: e dela que sai a coordenada ───────────────
+ *
+ *   LOGRADOURO, NUMERO - COMPLEMENTO - BAIRRO - CIDADE/UF - CEP
+ *
+ * Duas regras do servidor dependem exatamente disso:
+ *
+ * 1. `semComplemento` corta no PRIMEIRO ` - ` antes de consultar o Nominatim,
+ *    entao o que vai na pergunta e "RUA X, 123" — medido em 08/10/2026, e a
+ *    forma que acha; com bairro junto, nao acha.
+ * 2. `cidadeNoEndereco` so reconhece a cidade na forma `CIDADE/UF`, conferida
+ *    contra as 27 UFs. Escrita assim, ela VENCE a cidade do cadastro — que e
+ *    o certo quando o servico e feito noutro municipio, e foi o defeito da
+ *    OS-000022 da empresa 65 (cliente em Sao Paulo, instalacao em Taubate).
+ *
+ * Caixa alta e sem acento como o resto do painel: o endereco sai impresso na
+ * ordem que o tecnico leva a campo, ao lado do nome do cliente e da placa.
+ */
+function enderecoDoCadastro(cliente) {
+  if (!cliente) return ''
+  const pedacos = [
+    [cliente.endereco, cliente.numero_endereco].filter(Boolean).join(', '),
+    cliente.complemento,
+    cliente.bairro,
+    [cliente.cidade, cliente.estado].filter(Boolean).join('/'),
+    cliente.cep,
+  ].map((p) => caixaDoPainel(String(p ?? '')).trim()).filter(Boolean)
+
+  // Monta ate onde couber, em vez de montar tudo e cortar no fim. O campo
+  // aceita 255 caracteres e um texto maior volta 422 "Dados invalidos" sem
+  // dizer qual campo passou do tamanho — e cortar no 255 cru partiria o CEP ao
+  // meio, que e dado errado com cara de dado certo. As partes estao em ordem
+  // de importancia, entao o que fica de fora e sempre o menos util.
+  let texto = ''
+  for (const p of pedacos) {
+    const tentativa = texto ? `${texto} - ${p}` : p
+    if (tentativa.length > TETO_DO_ENDERECO) break
+    texto = tentativa
+  }
+  return texto
+}
+
+/** Onde o servico acontece — e o que o formulario pergunta por causa disso. */
+const NO_PONTO = 'ponto'
+const NO_CLIENTE = 'cliente'
+
 /**
  * O que dizer depois de concluir.
  *
@@ -144,6 +207,18 @@ const FORM_VAZIO = {
   vehicle_id: '',
   installer_id: '',
   installation_point_id: '',
+  // ONDE O SERVICO E FEITO — a pergunta que o formulario nao fazia.
+  //
+  // Nao existe no banco: a ordem ja diz isso pelo que ela TEM. Com ponto, o
+  // carro vai ate a oficina; sem ponto e com endereco, o tecnico vai ate o
+  // cliente. `OndeIr`, no detalhe, le exatamente assim desde 07/10/2026.
+  //
+  // So que o formulario deixava isso implicito: dois campos soltos, e a regra
+  // ("deixe em branco quando for no cliente") escrita numa linha de ajuda
+  // embaixo do seletor. Quem nao lia a linha escolhia um ponto por achar que
+  // era obrigatorio — e a ordem passava a dizer que o carro ia para a oficina.
+  // Nasce em `ponto` para a tela abrir como sempre abriu.
+  local_do_atendimento: NO_PONTO,
   seller_id: '',
   endereco: '',
   valor: '',
@@ -407,6 +482,88 @@ export default function ServiceOrders() {
     return s ? s.id : ''
   }, [clientes, vendedores])
 
+  // ─── O endereco do atendimento ──────────────────────────────────────
+
+  /** O cadastro do cliente escolhido no formulario (ou `null`). */
+  const clienteDoForm = useMemo(
+    () => clientes.find((c) => String(c.id) === String(form?.client_id)) ?? null,
+    [clientes, form?.client_id]
+  )
+  /** O endereco DELE, ja na forma que a ordem guarda. Vazio = cadastro sem endereco. */
+  const enderecoDoCliente = useMemo(() => enderecoDoCadastro(clienteDoForm), [clienteDoForm])
+
+  /**
+   * TEXTO DIGITADO NUNCA E SOBRESCRITO — so o que o proprio sistema escreveu.
+   *
+   * Todo preenchimento automatico daqui passa por esta pergunta: o que esta no
+   * campo veio de um cadastro (do ponto ou do cliente), ou alguem escreveu
+   * ali? "AV. DUQUE DE CAXIAS, 455 — EM FRENTE AO POSTO" e trabalho de quem
+   * atendeu o telefone, e apagar isso ao trocar de cliente por engano seria
+   * perder a unica instrucao que leva o tecnico ao portao certo.
+   *
+   * A comparacao e feita na caixa do painel porque o endereco do PONTO entra
+   * cru (foi assim que ele sempre entrou) e o do cliente entra maiusculizado.
+   */
+  const mesmoEndereco = useCallback(
+    (a, b) => !!String(a ?? '').trim() && caixaDoPainel(String(a ?? '')).trim() === caixaDoPainel(String(b ?? '')).trim(),
+    []
+  )
+  const enderecoEscritoAMao = useCallback((f) => {
+    const texto = String(f.endereco ?? '').trim()
+    if (!texto) return false
+    const doPonto = pontos.find((p) => String(p.id) === String(f.installation_point_id))?.endereco ?? ''
+    const doCliente = enderecoDoCadastro(clientes.find((c) => String(c.id) === String(f.client_id)))
+    return !mesmoEndereco(texto, doPonto) && !mesmoEndereco(texto, doCliente)
+  }, [clientes, pontos, mesmoEndereco])
+
+  /**
+   * Trocar de cliente leva o endereco JUNTO — quando ele ainda era do cadastro.
+   *
+   * Sem isto o campo ficaria com o endereco do cliente ANTERIOR, que e pior do
+   * que ficar vazio: e um endereco plausivel, em caixa alta, com cara de ter
+   * sido conferido — e o tecnico iria ate ele.
+   */
+  const escolherCliente = useCallback((v) => {
+    setForm((f) => ({
+      ...f,
+      client_id: v,
+      vehicle_id: '',
+      // Sugestão visível, e não herança silenciosa: quem vendeu o CLIENTE
+      // costuma ser quem vendeu este serviço, mas uma segunda placa dois anos
+      // depois pode ser de outra pessoa — e comissão é dinheiro. Só sugere
+      // quando o campo ainda está vazio, para não desfazer uma escolha feita.
+      seller_id: f.seller_id || vendedorDoCliente(v),
+      endereco: f.local_do_atendimento === NO_CLIENTE && !enderecoEscritoAMao(f)
+        ? enderecoDoCadastro(clientes.find((c) => String(c.id) === String(v)))
+        : f.endereco,
+    }))
+  }, [clientes, vendedorDoCliente, enderecoEscritoAMao])
+
+  /** A troca entre "na oficina" e "no cliente" — e o que cada lado leva junto. */
+  const trocarLocal = useCallback((destino) => {
+    setForm((f) => {
+      if (f.local_do_atendimento === destino) return f
+      const escritoAMao = enderecoEscritoAMao(f)
+      if (destino === NO_PONTO) {
+        // O endereco do CLIENTE nao tem o que fazer numa ordem de oficina: ele
+        // apontaria para a casa dele enquanto o carro esta na oficina, e e
+        // desse texto que sai o pino do mapa. Some so se foi o sistema que o
+        // escreveu; recado de gente fica.
+        return { ...f, local_do_atendimento: NO_PONTO, endereco: escritoAMao ? f.endereco : '' }
+      }
+      return {
+        ...f,
+        local_do_atendimento: NO_CLIENTE,
+        // Sem ponto: e assim que a ordem DIZ que o atendimento e no cliente —
+        // `OndeIr` e os relatorios leem a ausencia do ponto, nao um campo novo.
+        installation_point_id: '',
+        endereco: escritoAMao
+          ? f.endereco
+          : enderecoDoCadastro(clientes.find((c) => String(c.id) === String(f.client_id))),
+      }
+    })
+  }, [clientes, enderecoEscritoAMao])
+
   async function salvar(evento) {
     evento.preventDefault()
     setSalvando(true)
@@ -669,11 +826,22 @@ export default function ServiceOrders() {
                 {!ehTecnico && !ENCERRADAS.includes(o.status) && <button className="ios-btn ios-btn-secondary ios-btn-sm"
                   onClick={() => setForm({
                     id: o.id,
+                    // So para o cabecalho do quadro dizer QUAL ordem esta
+                    // aberta. Nao vai no corpo do PUT (ver `salvar`): o numero
+                    // e do servidor, e deixar a tela mandar um seria dar a ela
+                    // a chance de renumerar a ordem por engano.
+                    numero_os: o.numero_os ?? '',
                     tipo_servico: o.tipo_servico ?? 'instalacao',
                     client_id: o.client_id ?? '',
                     vehicle_id: o.vehicle_id ?? '',
                     installer_id: o.installer_id ?? '',
                     installation_point_id: o.installation_point_id ?? '',
+                    // A ordem ja CONTA onde foi feita — nao ha coluna nova a
+                    // ler. Ponto preenchido = oficina; sem ponto = no cliente,
+                    // com ou sem endereco escrito (ordem antiga costuma nao
+                    // ter, e e justamente nela que o botao de trazer o
+                    // endereco do cadastro vale).
+                    local_do_atendimento: o.installation_point_id ? NO_PONTO : NO_CLIENTE,
                     seller_id: o.seller_id ?? '',
                     endereco: o.endereco ?? '',
                     valor: o.valor ?? '',
@@ -691,14 +859,26 @@ export default function ServiceOrders() {
       {form && (
         <Sobreposicao onFechar={() => setForm(null)} largura={560}>
           <form className="ios-modal" onSubmit={salvar}>
+            {/* O cabecalho diz QUAL ordem esta aberta. Editando, o titulo era
+                so "Editar ordem": com duas abas abertas — ou depois de rolar a
+                lista procurando a certa — nada na tela confirmava que o
+                formulario era o da OS que se clicou. O numero e o que a
+                operacao usa para falar da ordem no telefone. */}
             <div className="ios-modal-header">
-              <h2 style={{ margin: 0, fontSize: 17 }}>
-                {form.id ? 'Editar ordem' : 'Nova ordem de serviço'}
-              </h2>
+              <div style={{ minWidth: 0 }}>
+                <h2 style={{ margin: 0, fontSize: 17 }}>
+                  {form.id ? `Editar ${form.numero_os || 'ordem'}` : 'Nova ordem de serviço'}
+                </h2>
+                <p className="os-modal-subtitulo">
+                  Campos com <span className="ios-rotulo-obrigatorio">*</span> são obrigatórios.
+                </p>
+              </div>
+              <button type="button" className="ios-btn ios-btn-secondary ios-btn-icone"
+                aria-label="Fechar" onClick={() => setForm(null)}>✕</button>
             </div>
             <div className="ios-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               <Secao icone="🧾" titulo="Serviço">
-              <Campo rotulo="Tipo de serviço">
+              <Campo rotulo="Tipo de serviço" obrigatorio>
                 <select className="ios-input" required value={form.tipo_servico}
                   onChange={(e) => setForm({ ...form, tipo_servico: e.target.value })}>
                   {tipos.map((t) => <option key={t.chave} value={t.chave}>{t.rotulo}</option>)}
@@ -724,22 +904,12 @@ export default function ServiceOrders() {
               <Secao icone="👤" titulo="Cliente e veículo">
               {/* Busca, e não lista rolável: são 110 clientes e 403 veículos em
                   produção. Ver SeletorComBusca. */}
-              <Campo rotulo="Cliente">
+              <Campo rotulo="Cliente" obrigatorio>
                 <SeletorComBusca
                   obrigatorio
                   itens={opcoesDeCliente}
                   valor={form.client_id}
-                  aoEscolher={(v) => setForm({
-                    ...form,
-                    client_id: v,
-                    vehicle_id: '',
-                    // Sugestão visível, e não herança silenciosa: quem vendeu o
-                    // CLIENTE costuma ser quem vendeu este serviço, mas uma
-                    // segunda placa dois anos depois pode ser de outra pessoa —
-                    // e comissão é dinheiro. Só sugere quando o campo ainda
-                    // está vazio, para não desfazer uma escolha já feita.
-                    seller_id: form.seller_id || vendedorDoCliente(v),
-                  })}
+                  aoEscolher={escolherCliente}
                   placeholder="Digite o nome ou o CPF/CNPJ"
                 />
               </Campo>
@@ -775,31 +945,6 @@ export default function ServiceOrders() {
                 />
               </Campo>
 
-              <Campo rotulo="Ponto de instalação" ajuda={
-                pontos.length === 0
-                  ? 'Nenhum ponto cadastrado — em Cadastros › Pontos Instalação.'
-                  : 'Deixe em branco quando o serviço for feito no cliente.'
-              }>
-                <SeletorComBusca
-                  itens={opcoesDePonto}
-                  valor={form.installation_point_id}
-                  aoEscolher={(v) => {
-                    const p = pontos.find((x) => String(x.id) === String(v))
-                    setForm({
-                      ...form,
-                      installation_point_id: v,
-                      // O endereço vem do ponto quando ainda está em branco.
-                      // Escolher o ponto e digitar o endereço à mão eram duas
-                      // tarefas para o mesmo fato — e era do texto digitado que
-                      // o relatório tentava adivinhar o ponto até 27/08/2026.
-                      endereco: form.endereco || p?.endereco || '',
-                    })
-                  }}
-                  placeholder="Digite o nome do ponto"
-                  vazio="Nenhum ponto cadastrado"
-                />
-              </Campo>
-
               <Campo rotulo="Vendedor" ajuda="Quem vendeu ESTE serviço — pode não ser quem vendeu o cliente.">
                 <SeletorComBusca
                   itens={opcoesDeVendedor}
@@ -809,15 +954,113 @@ export default function ServiceOrders() {
                   vazio="Nenhum vendedor cadastrado"
                 />
               </Campo>
+              </Secao>
+
+              {/* ─── ONDE O SERVICO E FEITO ────────────────────────────────
+                  A pergunta vem ANTES dos campos, porque e ela que decide
+                  quais campos valem. Ate 09/10/2026 havia dois campos soltos
+                  no meio de "Execucao" — "Ponto de instalacao" e "Endereco do
+                  atendimento" — e a regra que os liga ("deixe em branco quando
+                  o servico for feito no cliente") vivia numa linha de ajuda
+                  cinza embaixo do seletor. Quem nao a lia escolhia um ponto
+                  por achar que era campo obrigatorio, e a ordem passava a
+                  dizer que o carro ia para a oficina. */}
+              <Secao icone="📍" titulo="Local do atendimento">
+              <div className="ios-escolha-grade">
+                <button type="button" className="ios-escolha-cartao"
+                  aria-pressed={form.local_do_atendimento === NO_PONTO}
+                  onClick={() => trocarLocal(NO_PONTO)}>
+                  <span className="ios-escolha-icone" aria-hidden="true">🏢</span>
+                  <span className="ios-escolha-texto">
+                    <span className="ios-escolha-titulo">Num ponto de instalação</span>
+                    <span className="ios-escolha-nota">O cliente leva o veículo até a oficina.</span>
+                  </span>
+                </button>
+                <button type="button" className="ios-escolha-cartao"
+                  aria-pressed={form.local_do_atendimento === NO_CLIENTE}
+                  onClick={() => trocarLocal(NO_CLIENTE)}>
+                  <span className="ios-escolha-icone" aria-hidden="true">🚚</span>
+                  <span className="ios-escolha-texto">
+                    <span className="ios-escolha-titulo">No endereço do cliente</span>
+                    <span className="ios-escolha-nota">O técnico vai até lá, no endereço do cadastro.</span>
+                  </span>
+                </button>
+              </div>
+
+              {form.local_do_atendimento === NO_PONTO && (
+                <Campo rotulo="Ponto de instalação" ajuda={
+                  pontos.length === 0
+                    ? 'Nenhum ponto cadastrado — em Cadastros › Pontos Instalação.'
+                    : undefined
+                }>
+                  <SeletorComBusca
+                    itens={opcoesDePonto}
+                    valor={form.installation_point_id}
+                    aoEscolher={(v) => {
+                      const p = pontos.find((x) => String(x.id) === String(v))
+                      setForm((f) => ({
+                        ...f,
+                        installation_point_id: v,
+                        // O endereço vem do ponto quando ainda está em branco.
+                        // Escolher o ponto e digitar o endereço à mão eram duas
+                        // tarefas para o mesmo fato — e era do texto digitado que
+                        // o relatório tentava adivinhar o ponto até 27/08/2026.
+                        endereco: f.endereco || p?.endereco || '',
+                      }))
+                    }}
+                    placeholder="Digite o nome do ponto"
+                    vazio="Nenhum ponto cadastrado"
+                  />
+                </Campo>
+              )}
 
               {/* Endereco e descricao em caixa alta como o resto do painel:
                   os dois saem impressos na ordem que o tecnico leva a campo e
                   que o cliente assina, ao lado do nome do cliente e da placa,
                   que ja vinham em maiusculas. */}
-              <Campo rotulo="Endereço do atendimento">
+              <Campo rotulo="Endereço do atendimento" ajuda={
+                form.local_do_atendimento === NO_PONTO
+                  ? 'Vem do ponto escolhido. Mude aqui se o serviço for noutro endereço.'
+                  : 'É deste texto que sai o mapa que o técnico abre no celular.'
+              }>
                 <input className="ios-input" value={form.endereco}
+                  maxLength={TETO_DO_ENDERECO}
+                  placeholder={form.local_do_atendimento === NO_CLIENTE && !form.client_id
+                    ? 'Escolha o cliente para trazer o endereço dele'
+                    : 'Rua, número — ponto de referência'}
                   onChange={(e) => setForm({ ...form, endereco: caixaDoPainel(e.target.value) })} />
               </Campo>
+
+              {/* O BOTAO QUE TRAZ O ENDERECO DO CADASTRO.
+                  Ele existe alem do preenchimento automatico porque o
+                  automatico, de proposito, nunca passa por cima do que foi
+                  digitado — entao quem apagou o texto e quer o do cadastro de
+                  volta precisa de uma porta. So aparece quando ha o que
+                  trazer, e some quando o campo ja tem exatamente aquilo: botao
+                  que nao muda nada e botao que ensina a nao clicar. */}
+              {form.local_do_atendimento === NO_CLIENTE && enderecoDoCliente
+                && !mesmoEndereco(form.endereco, enderecoDoCliente) && (
+                <div className="os-endereco-sugestao">
+                  <span className="os-endereco-sugestao-texto">
+                    <span className="os-endereco-sugestao-rotulo">No cadastro do cliente</span>
+                    {enderecoDoCliente}
+                  </span>
+                  <button type="button" className="ios-btn ios-btn-secondary ios-btn-sm"
+                    onClick={() => setForm((f) => ({ ...f, endereco: enderecoDoCliente }))}>
+                    Usar este
+                  </button>
+                </div>
+              )}
+
+              {/* Cadastro SEM endereco e um fato, e o formulario tem de dize-lo
+                  aqui: sem isso o campo fica em branco e parece que a tela
+                  falhou em buscar algo que, na verdade, nao existe. */}
+              {form.local_do_atendimento === NO_CLIENTE && form.client_id && !enderecoDoCliente && (
+                <p className="os-endereco-aviso">
+                  {clienteDoForm?.nome ?? 'Este cliente'} não tem endereço no cadastro.
+                  Escreva abaixo, ou complete a ficha em CRM › Clientes.
+                </p>
+              )}
               </Secao>
 
               <Secao icone="📅" titulo="Agenda e valor">
@@ -849,11 +1092,16 @@ export default function ServiceOrders() {
               </Campo>
               </Secao>
             </div>
-            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', padding: 16 }}>
+            {/* O rodape GRUDA no pe do quadro (`.ios-modal-rodape`). Com
+                cinco secoes, Salvar ficava abaixo da dobra: quem preenchia os
+                campos de cima e nao rolava ate o fim via um formulario sem
+                botao nenhum. Era o mesmo problema do painel no topo da pagina
+                de 07/10/2026 — resposta fora do campo de visao. */}
+            <div className="ios-modal-rodape">
               <button type="button" className="ios-btn ios-btn-secondary"
                 onClick={() => setForm(null)}>Cancelar</button>
               <button type="submit" className="ios-btn ios-btn-primary" disabled={salvando}>
-                {salvando ? 'Salvando...' : 'Salvar'}
+                {salvando ? 'Salvando...' : form.id ? 'Salvar alterações' : 'Criar ordem'}
               </button>
             </div>
           </form>
@@ -1505,10 +1753,20 @@ function Chip({ cor = 'blue', titulo, children }) {
   )
 }
 
-function Campo({ rotulo, ajuda, children, style }) {
+/**
+ * `obrigatorio` marca o rotulo, e nao e enfeite: dos dez campos do formulario
+ * so DOIS impedem salvar (tipo e cliente), e ate 09/10/2026 nada na tela dizia
+ * quais. Quem descobre a exigencia pelo navegador recusando o Salvar aprende
+ * a preencher tudo por via das duvidas — e "tudo" aqui inclui escolher um
+ * ponto de instalacao numa ordem que vai ser atendida no cliente.
+ */
+function Campo({ rotulo, ajuda, obrigatorio, children, style }) {
   return (
     <div style={style}>
-      <label className="ios-input-label" style={{ display: 'block', marginBottom: 4 }}>{rotulo}</label>
+      <label className="ios-input-label" style={{ display: 'block', marginBottom: 4 }}>
+        {rotulo}
+        {obrigatorio && <span className="ios-rotulo-obrigatorio" aria-hidden="true"> *</span>}
+      </label>
       {children}
       {ajuda && (
         <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--color-text-secondary)' }}>{ajuda}</p>

@@ -712,6 +712,94 @@ textarea::placeholder {
 }
 
 /* ============================================
+   Escolha em CARTAO — a decisao que muda o formulario
+   ============================================ */
+/*
+ * Nasceu no "Local do atendimento" da ordem de servico (09/10/2026). A escolha
+ * entre levar o carro a OFICINA e mandar o tecnico ao CLIENTE decide quais
+ * campos valem dali para baixo — e, ate entao, ela nao era uma pergunta: eram
+ * dois campos soltos e uma linha de ajuda cinza dizendo "deixe em branco
+ * quando o servico for feito no cliente". Regra importante escrita como nota
+ * de rodape e regra que ninguem le.
+ *
+ * Cartao, e nao `.ios-segmented`: ali so cabe o rotulo, e o que faz a escolha
+ * ser obvia e a SEGUNDA linha ("o tecnico vai ate la"). O segmentado tambem e
+ * `white-space: nowrap` — dois rotulos desse tamanho sairiam pela borda do
+ * quadro no celular.
+ *
+ * O tamanho mora AQUI, e nao no `style=` da tela, porque estilo na tag vence a
+ * folha em silencio: e assim que o painel chegou a ter tres tamanhos de botao
+ * ao mesmo tempo, e e isso que `npm run vistoria:ui` reprova.
+ */
+.ios-escolha-grade {
+  display: grid;
+  /* `min(190px, 100%)` e o que impede a coluna de ficar MAIOR que a caixa:
+   * com `minmax(190px, 1fr)` cru, um quadro estreito no celular empurra o
+   * cartao para fora da borda em vez de empilhar as duas opcoes. */
+  grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
+  gap: 8px;
+}
+
+.ios-escolha-cartao {
+  /* Vence a regra de elemento que centraliza todo botao (especificidade
+   * 0,1,0 contra 0,0,1): aqui o conteudo e um titulo com explicacao embaixo,
+   * e texto de duas linhas centralizado nao se le em diagonal. */
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  text-align: left;
+  gap: 9px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1.5px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+  font-family: var(--font-family);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.ios-escolha-cartao:hover { border-color: var(--color-border-strong); }
+
+/* `aria-pressed` e o estado, e nao uma classe `.ativo` paralela: o leitor de
+ * tela precisa dele de qualquer forma, e duas fontes de verdade para o mesmo
+ * fato divergem na primeira manutencao. */
+.ios-escolha-cartao[aria-pressed='true'] {
+  border-color: var(--color-blue);
+  background: rgba(0, 122, 255, 0.1);
+}
+
+.ios-escolha-icone {
+  font-size: 17px;
+  line-height: 1.25;
+  flex-shrink: 0;
+}
+
+/* `min-width: 0` para o titulo poder encolher: sem ele, o texto empurra o
+ * cartao para alem da coluna da grade em vez de quebrar linha. */
+.ios-escolha-texto {
+  display: block;
+  min-width: 0;
+}
+
+.ios-escolha-titulo {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.ios-escolha-nota {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.3;
+  color: var(--color-text-secondary);
+}
+
+/* ============================================
    iOS Badge
    ============================================ */
 .ios-badge {
@@ -1095,6 +1183,101 @@ textarea::placeholder {
 
 .ios-modal-body {
   padding: 20px;
+}
+
+/* O RODAPE GRUDADO NO PE DO QUADRO.
+ *
+ * `.ios-modal-header` ja era `sticky`; o rodape nao, e e nele que fica o
+ * Salvar. Num formulario de cinco secoes — o da ordem de servico — o botao
+ * nasce abaixo da dobra: quem preenche os campos de cima ve um quadro SEM
+ * botao nenhum, e nada na tela diz que ele existe mais abaixo. E o mesmo
+ * defeito do painel de resposta no topo da pagina (07/10/2026): a acao estava
+ * la, fora do campo de visao.
+ *
+ * Funciona porque `.ios-modal` e quem rola (`overflow-y: auto`, `max-height`).
+ */
+.ios-modal-rodape {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  padding: 14px 20px;
+  background: var(--color-surface);
+  border-top: 0.5px solid var(--color-separator);
+}
+
+/* A linha abaixo do titulo do quadro: o que a pessoa precisa saber ANTES de
+ * comecar a preencher, e nao depois de o navegador recusar o Salvar. */
+.os-modal-subtitulo {
+  margin: 2px 0 0;
+  font-size: 11.5px;
+  color: var(--color-text-secondary);
+}
+
+/* O asterisco do campo obrigatorio. Vermelho, porque ele avisa de uma recusa:
+ * em cinza ele vira enfeite e nao distingue nada. */
+.ios-rotulo-obrigatorio {
+  color: var(--color-red);
+  font-weight: 700;
+}
+
+/* Botao QUADRADO de um icone so (o "fechar" do cabecalho do quadro). O
+ * tamanho continua sendo `--btn-altura`: o que muda e que, sem rotulo, o
+ * padding lateral do `.ios-btn` deixaria o glifo fora do centro. */
+.ios-btn-icone {
+  width: var(--btn-altura);
+  padding-left: 0;
+  padding-right: 0;
+  font-size: 13px;
+  flex-shrink: 0;
+}
+
+/* A SUGESTAO DE ENDERECO — "esta no cadastro, quer usar?".
+ *
+ * Na ordem de servico ela mostra o endereco que o CLIENTE cadastrou, ao lado
+ * de um botao que o copia para o campo. Nao e um aviso: e uma acao, e por
+ * isso tem fundo e botao proprios em vez de ser mais uma linha de ajuda cinza
+ * — que e justamente o que ninguem le. */
+.os-endereco-sugestao {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 9px 11px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-tertiary);
+}
+
+/* `flex-basis: 0` e nao `auto`: com `auto` o endereco longo decide a quebra
+ * pela largura HIPOTETICA dele e manda o botao para a linha de baixo mesmo
+ * cabendo espremido. Com base 0 ele encolhe e quebra em duas linhas, que e o
+ * que se quer de um endereco. */
+.os-endereco-sugestao-texto {
+  flex: 1 1 0;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.os-endereco-sugestao-rotulo {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: var(--color-text-secondary);
+}
+
+/* Cadastro sem endereco e um FATO, e precisa ser dito: campo em branco sem
+ * explicacao se le como tela que falhou em buscar algo. */
+.os-endereco-aviso {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--color-orange);
 }
 
 /* ============================================
