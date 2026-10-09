@@ -19,7 +19,8 @@
  * não seleciona nada — sem isso, o operador digitaria meio nome, salvaria, e o
  * formulário mandaria vazio sem avisar.
  */
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { casaTermo } from '../utils/buscaLocal'
 
 /** Quantos itens a lista mostra de uma vez.
@@ -41,7 +42,9 @@ export default function SeletorComBusca({
   const [busca, setBusca] = useState('')
   const [aberto, setAberto] = useState(false)
   const [destacado, setDestacado] = useState(0)
+  const [lugarDaLista, setLugarDaLista] = useState(null)
   const caixa = useRef(null)
+  const lista = useRef(null)
 
   const escolhido = useMemo(
     () => itens.find((i) => String(i.valor) === String(valor)) ?? null,
@@ -50,13 +53,67 @@ export default function SeletorComBusca({
 
   // Fecha ao clicar fora. Sem isso a lista fica aberta por cima do resto do
   // formulário e o operador não consegue chegar no campo de baixo.
+  //
+  // A lista mora FORA desta caixa (ver `lugarDaLista`), então ela precisa ser
+  // excluída à mão: sem isso, clicar num item seria "clicar fora".
   useEffect(() => {
     function fora(e) {
-      if (caixa.current && !caixa.current.contains(e.target)) setAberto(false)
+      const dentro = caixa.current?.contains(e.target) || lista.current?.contains(e.target)
+      if (!dentro) setAberto(false)
     }
     document.addEventListener('mousedown', fora)
     return () => document.removeEventListener('mousedown', fora)
   }, [])
+
+  /*
+    ONDE A LISTA APARECE — e por que ela não é mais filha do campo.
+
+    Medido na tela em 09/10/2026, em Montar Veículo: a seção "🚗 Veículo" tem
+    UMA linha só, e `.ios-list` é `overflow: hidden` (é o que arredonda os
+    cantos). A lista, que era `position: absolute` dentro do campo, saía da
+    seção e era CORTADA — sobrava uma tira de 8px embaixo do campo, com cara
+    de lista vazia. Em Veículos o mesmo código parecia certo só porque havia
+    linhas suficientes abaixo para a lista caber dentro da caixa.
+
+    A saída é tirar a lista do fluxo: ela vai para o `<body>` com
+    `position: fixed`, medida a partir do campo. Nenhum ancestral pode
+    recortá-la, nem a seção, nem o modal.
+  */
+  const medirLugar = useCallback(() => {
+    const r = caixa.current?.getBoundingClientRect()
+    if (!r) return
+    const folgaAbaixo = window.innerHeight - r.bottom - 8
+    const folgaAcima = r.top - 8
+    // Abre para CIMA quando embaixo não cabe nada útil — num modal rolado até
+    // o fim, o campo fica colado no rodapé e a lista ficaria fora da janela.
+    const paraCima = folgaAbaixo < 160 && folgaAcima > folgaAbaixo
+    setLugarDaLista({
+      esquerda: r.left,
+      largura: r.width,
+      topo: paraCima ? undefined : r.bottom + 4,
+      base: paraCima ? window.innerHeight - r.top + 4 : undefined,
+      altura: Math.max(120, Math.min(260, paraCima ? folgaAcima : folgaAbaixo)),
+    })
+  }, [])
+
+  /* A medida nasce no ABRIR, e não num efeito: o que se mede é a caixa de
+     fora, que já está na tela e não muda de lugar quando a lista aparece. */
+  const abrir = useCallback(() => {
+    medirLugar()
+    setAberto(true)
+  }, [medirLugar])
+
+  useEffect(() => {
+    if (!aberto) return undefined
+    // `capture` porque quem rola é o corpo do modal, e não a janela: sem isso
+    // a lista ficaria parada no ar enquanto o formulário desliza por baixo.
+    window.addEventListener('scroll', medirLugar, true)
+    window.addEventListener('resize', medirLugar)
+    return () => {
+      window.removeEventListener('scroll', medirLugar, true)
+      window.removeEventListener('resize', medirLugar)
+    }
+  }, [aberto, medirLugar])
 
   /*
     `casaTermo` e não `includes`: a lista de clientes mistura documento com
@@ -82,7 +139,7 @@ export default function SeletorComBusca({
   }
 
   function teclado(e) {
-    if (e.key === 'ArrowDown') { e.preventDefault(); setAberto(true); setDestacado((d) => Math.min(d + 1, filtrados.length - 1)) }
+    if (e.key === 'ArrowDown') { e.preventDefault(); abrir(); setDestacado((d) => Math.min(d + 1, filtrados.length - 1)) }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setDestacado((d) => Math.max(d - 1, 0)) }
     else if (e.key === 'Enter' && aberto) { e.preventDefault(); if (filtrados[destacado]) escolher(filtrados[destacado]) }
     else if (e.key === 'Escape') { setAberto(false) }
@@ -98,7 +155,7 @@ export default function SeletorComBusca({
             gap: 8, cursor: desabilitado ? 'not-allowed' : 'pointer',
             opacity: desabilitado ? 0.5 : 1,
           }}
-          onClick={() => { if (!desabilitado) { setAberto(true); setDestacado(0) } }}
+          onClick={() => { if (!desabilitado) { abrir(); setDestacado(0) } }}
         >
           <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {escolhido.rotulo}
@@ -121,8 +178,8 @@ export default function SeletorComBusca({
           disabled={desabilitado}
           placeholder={placeholder}
           autoComplete="off"
-          onChange={(e) => { setBusca(e.target.value); setAberto(true); setDestacado(0) }}
-          onFocus={() => setAberto(true)}
+          onChange={(e) => { setBusca(e.target.value); abrir(); setDestacado(0) }}
+          onFocus={abrir}
           onKeyDown={teclado}
         />
       )}
@@ -140,14 +197,21 @@ export default function SeletorComBusca({
         />
       )}
 
-      {aberto && !desabilitado && (
+      {aberto && !desabilitado && lugarDaLista && createPortal(
         <ul
+          ref={lista}
           role="listbox"
           style={{
-            position: 'absolute', zIndex: 30, left: 0, right: 0, top: '100%', marginTop: 4,
-            maxHeight: 260, overflowY: 'auto', listStyle: 'none', padding: 4, margin: 0,
+            /* `fixed` e no <body>: nenhum ancestral pode recortar a lista.
+               O z-index passa do modal (1000 no `.ios-modal`) de proposito —
+               a lista nasce de um campo que esta DENTRO dele. */
+            position: 'fixed', zIndex: 2000,
+            left: lugarDaLista.esquerda, width: lugarDaLista.largura,
+            top: lugarDaLista.topo, bottom: lugarDaLista.base,
+            maxHeight: lugarDaLista.altura, overflowY: 'auto',
+            listStyle: 'none', padding: 4, margin: 0,
             background: 'var(--color-surface)', border: '1px solid var(--color-separator)',
-            borderRadius: 10, boxShadow: '0 8px 24px rgba(0,0,0,0.12)',
+            borderRadius: 10, boxShadow: '0 8px 24px rgba(0,0,0,0.18)',
           }}
         >
           {filtrados.length === 0 && (
@@ -185,7 +249,8 @@ export default function SeletorComBusca({
               Mostrando {TETO} de {TETO + escondidos} — escreva mais para estreitar a busca.
             </li>
           )}
-        </ul>
+        </ul>,
+        document.body
       )}
     </div>
   )
