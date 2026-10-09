@@ -78,7 +78,7 @@ export default function Expenses() {
   return (
     <CrudPage
       title="Despesas"
-      pageIcon="DE"
+      pageIcon="💸"
       emptyIcon="📝"
       pageColor="orange"
       endpoint="/expenses"

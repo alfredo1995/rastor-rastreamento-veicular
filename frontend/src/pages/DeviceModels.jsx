@@ -110,7 +110,7 @@ export default function DeviceModels() {
   return (
     <CrudPage
       title="Modelos de Rastreador"
-      pageIcon="MO"
+      pageIcon="🗂️"
       pageColor="indigo"
       endpoint="/device-models"
       // GRADE de cartoes, e nao uma faixa de largura cheia por modelo. Esta e a

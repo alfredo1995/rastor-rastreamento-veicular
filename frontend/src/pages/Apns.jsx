@@ -22,7 +22,7 @@ export default function Apns() {
   return (
     <CrudPage
       title="APNs"
-      pageIcon="AN"
+      pageIcon="🌐"
       pageColor="cyan"
       endpoint="/apns"
       // GRADE de cartoes, e nao uma faixa de largura cheia por APN. Uma APN tem

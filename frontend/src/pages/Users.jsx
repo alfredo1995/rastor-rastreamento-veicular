@@ -48,7 +48,7 @@ export default function Users() {
       {aviso && <div className="ios-alert" style={{ margin: '12px 20px 0' }}>{aviso}</div>}
       <CrudPage
         title="Usuários"
-        pageIcon="US"
+        pageIcon="👥"
         emptyIcon="👤"
         pageColor="blue"
         endpoint="/users"
