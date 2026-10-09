@@ -37,9 +37,8 @@ import Chip from './ChipDeCartao'
 import { getStatusBadge } from '../utils/ui'
 import { dataDoInstanteBr, copyToClipboard } from '../utils/formatting'
 import {
-  IconeDinheiro, IconeDocumento, IconeNota, IconeRelogio, IconeCalendario, IconeEtiqueta,
+  IconeDinheiro, IconeDocumento, IconeNota, IconeRelogio, IconeCalendario, IconeEtiqueta, IconePlaca,
 } from './IconesDeCampo'
-import IconeDoVeiculo from './IconeDoVeiculo'
 import {
   fmtBRL, periodoDoPlano, equivalenteMensal, totalDoContrato, propostaDoPlano,
 } from '../utils/precoDoPlano'
@@ -135,9 +134,15 @@ export default function FichaDoPlanoDaEmpresa({ plano, aoFechar, aoEditar, aviso
               )}
               <Chip
                 cor={placas > 0 ? 'roxo' : 'cinza'}
-                icone={<IconeDoVeiculo veiculo={{}} tamanho={13} />}
+                icone={<IconePlaca tamanho={13} />}
                 title="Placas vinculadas a este plano. Mexer no preço aqui muda a fatura de todas elas."
               >{plural(placas, 'placa', 'placas')}</Chip>
+              {placas > 0 && faturando !== placas && (
+                <Chip cor={faturando > 0 ? 'verde' : 'cinza'} icone={<IconeDinheiro tamanho={13} />}
+                  title="Placas comercialmente ativas: montadas e com data de ativação. São as que viram mensalidade.">
+                  {faturando} faturando
+                </Chip>
+              )}
             </div>
           </div>
 
@@ -157,9 +162,14 @@ export default function FichaDoPlanoDaEmpresa({ plano, aoFechar, aoEditar, aviso
               <Dado icone={<IconeRelogio tamanho={14} />} rotulo="Periodicidade">
                 {periodo.nome}
               </Dado>
-              <Dado rotulo="Equivalente mensal" title="É por este número que dois planos de períodos diferentes se comparam.">
-                {porMes == null ? fmtBRL(p.valor) : fmtBRL(porMes)}
-              </Dado>
+              {/* Só quando a periodicidade NÃO é mensal: num plano mensal esta
+                  linha repete a de "Valor", palavra por palavra, e linha que
+                  repete a vizinha ensina a pular as duas. */}
+              {porMes != null && (
+                <Dado rotulo="Equivalente mensal" title="É por este número que dois planos de períodos diferentes se comparam.">
+                  {fmtBRL(porMes)}
+                </Dado>
+              )}
               {/* Carência zero é a regra, e um "0 dias" repetido em toda ficha
                   afasta o que importa. Só aparece quando adia alguma coisa. */}
               {carencia > 0 && (
@@ -216,7 +226,7 @@ export default function FichaDoPlanoDaEmpresa({ plano, aoFechar, aoEditar, aviso
             </button>
           </SecaoDaFicha>
 
-          <SecaoDaFicha espaco icone={<IconeDoVeiculo veiculo={{}} tamanho={14} />} titulo="Quem está neste plano">
+          <SecaoDaFicha espaco icone={<IconePlaca tamanho={14} />} titulo="Quem está neste plano">
             {!dados && !erro ? (
               <div className="ios-loading" style={{ padding: '8px 0' }}><div className="ios-spinner" /></div>
             ) : placas === 0 ? (
@@ -226,7 +236,7 @@ export default function FichaDoPlanoDaEmpresa({ plano, aoFechar, aoEditar, aviso
             ) : (
               <>
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
-                  <Chip cor="roxo" icone={<IconeDoVeiculo veiculo={{}} tamanho={13} />}>
+                  <Chip cor="roxo" icone={<IconePlaca tamanho={13} />}>
                     {plural(placas, 'placa', 'placas')}
                   </Chip>
                   {/* Placa vinculada não é placa cobrada: quem fatura precisa

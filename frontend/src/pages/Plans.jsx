@@ -2,9 +2,8 @@ import { useState, useEffect, useRef } from 'react'
 import CrudPage from '../components/CrudPage'
 import Chip from '../components/ChipDeCartao'
 import FichaDoPlanoDaEmpresa from '../components/FichaDoPlanoDaEmpresa'
-import IconeDoVeiculo from '../components/IconeDoVeiculo'
 import {
-  IconeDinheiro, IconeEtiqueta, IconeRelogio, IconePlanoDaPlataforma,
+  IconeDinheiro, IconeEtiqueta, IconeRelogio, IconePlaca, IconePlanoDaPlataforma,
 } from '../components/IconesDeCampo'
 import { STATUS_FILTERS_ATIVO_INATIVO } from '../utils/statusFilters'
 import { getStatusBadge, Toast } from '../utils/ui'
@@ -96,7 +95,7 @@ const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`
  * exceção). Quem bate o olho lê só o primeiro degrau, e isso basta para
  * comparar oito planos.
  */
-function CorpoDoPlano({ plano }) {
+function CorpoDoPlano({ plano, mostrarFaturando }) {
   const periodo = periodoDoPlano(plano.periodicidade)
   const preco = partesDoPreco(plano.valor)
   const porMes = equivalenteMensal(plano)
@@ -206,7 +205,7 @@ function CorpoDoPlano({ plano }) {
         )}
         <Chip
           cor={placas > 0 ? 'roxo' : 'cinza'}
-          icone={<IconeDoVeiculo veiculo={{}} tamanho={13} />}
+          icone={<IconePlaca tamanho={13} />}
           title={placas > 0
             ? 'Placas neste plano. Mexer no preço aqui muda a próxima fatura de todas elas.'
             : 'Nenhuma placa usa este plano: mexer no preço não altera a fatura de ninguém.'}
@@ -216,7 +215,11 @@ function CorpoDoPlano({ plano }) {
             doze mensalidades onde pode haver três. A pílula só aparece quando
             há diferença entre os dois números — repetir "4 placas · 4
             faturando" é gastar espaço para não dizer nada. */}
-        {placas > 0 && faturando !== placas && (
+        {/* `mostrarFaturando`: quantas placas FATURAM é a conta de quem pode
+            mexer no preço. Para o vendedor é ruído — ele lê esta tela para
+            dizer um valor ao cliente, e "4 de 16 faturando" não entra em
+            nenhuma frase dessa conversa. */}
+        {mostrarFaturando && placas > 0 && faturando !== placas && (
           <Chip cor={faturando > 0 ? 'verde' : 'cinza'} icone={<IconeDinheiro tamanho={13} />}
             title="Placas comercialmente ativas: montadas e com data de ativação. São as que viram mensalidade.">
             {faturando} faturando
@@ -303,7 +306,7 @@ export default function Plans() {
            esticava o cartão para 380px), e com teto de três linhas ela não
            precisa mais de largura extra. */
         grade larguraDoCartao={320}
-        corpoDoCartao={(plano) => <CorpoDoPlano plano={plano} />}
+        corpoDoCartao={(plano) => <CorpoDoPlano plano={plano} mostrarFaturando={!soLeitura} />}
         /* O lápis sai do cartão: editar mora dentro da ficha, que é onde se vê
            o que está sendo mudado — e, num plano com 40 placas, quantas
            faturas a edição alcança. Mesmo caminho dos planos da plataforma

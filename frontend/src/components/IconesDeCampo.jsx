@@ -193,6 +193,26 @@ export const IconeEtiqueta = ({ tamanho = 14 }) => (
 )
 
 /**
+ * Placa de veículo — a unidade que o plano cobra: uma placa, uma mensalidade.
+ *
+ * Existe porque `IconeDoVeiculo` não serve aqui. Ele carrega a COR do veículo
+ * e desenha as rodas em cinza-escuro fixo (é o que o faz visível numa listagem
+ * de frota), e dentro de um chip de 13px essas duas coisas viram um borrão
+ * escuro: a silhueta some e sobra uma mancha onde devia haver um ícone.
+ * Medido no print de 09/10/2026.
+ *
+ * A faixa de cima é o que separa este desenho do da cédula (`IconeDinheiro`),
+ * que é um retângulo do mesmo tamanho — e os dois aparecem LADO A LADO no
+ * cartão do plano ("16 placas", "4 faturando").
+ */
+export const IconePlaca = ({ tamanho = 14 }) => (
+  <svg {...base(tamanho)}>
+    <rect x="2.5" y="6.5" width="19" height="11" rx="1.8" />
+    <path d="M2.5 10h19M7 14h10" />
+  </svg>
+)
+
+/**
  * Relógio — um PRAZO que corre: a carência do plano, o tempo até começar a
  * cobrar. Distinto do calendário abaixo de propósito: um conta dias até um
  * evento, o outro marca uma duração contratada, e num cartão onde os dois
