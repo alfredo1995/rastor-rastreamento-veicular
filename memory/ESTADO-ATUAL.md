@@ -7,6 +7,37 @@
 
 Atualizado em: 09/10/2026
 
+## 09/10 — Chips e Veículos seguiram Rastreadores: ver antes de mexer
+
+*"Fazer o mesmo nas telas de chips e veiculos"*, e depois *"em chip o icone pra
+ver pode ser um chip, em veiculo o icone pra ver pode ser um carro de frente"*.
+
+**Chips** ganhou a ficha que não tinha, com a CADEIA — chip → rastreador →
+veículo → cliente. "Esta linha está no carro de quem?" custava três telas;
+`GET /chips/:id` passou a juntá-la (antes devolvia a linha crua, **menos** do
+que a listagem, que já traz o IMEI). Vieram também o APN e o número.
+
+**Veículos** já tinha ficha com Editar (08/10); saiu o lápis do cartão.
+
+**O carro de frente precisou de duas voltas:** o primeiro desenho virava mancha
+a 17px. Quatro variantes foram renderizadas lado a lado e ampliadas 6x — a
+escolhida tem o contorno inteiro num traço só e faróis redondos, a 18px com
+traço 1,9. **Varredura de código não teria visto isso.**
+
+**E o roteiro de conferência dizia OK sem comparar nada:** o padrão da
+identidade estava `'\d{18,20}'` numa string JS, onde `` é BACKSPACE
+(0x08) — o mesmo 0x08 que já cegou uma guarda três vezes aqui. As comparações
+eram guardadas por `if (identidade && ...)`, e `null` passava pelas duas.
+Agora o padrão está escapado, ausência de identidade falha alto, e as
+comparações são incondicionais.
+
+**Árvore compartilhada mordeu duas vezes na mesma hora:** o bundle empacotou
+`PlatformPlans.jsx` que a outra sessão ainda não tinha commitado, e, ao
+refazer, o `index.html` dela foi escrito no disco entre o `git add` e o
+`git commit` — o commit ficou apontando para um bundle que não estava no
+repositório. O conserto foi montar o commit por `GIT_INDEX_FILE` próprio, a
+partir do objeto de um worktree limpo.
+
 ## 09/10 — Rastreadores: o lápis virou olho, e o Editar mora na ficha
 
 Pedido do dono, com o print da tela: *"trocar o botao editar por um botao ver,
