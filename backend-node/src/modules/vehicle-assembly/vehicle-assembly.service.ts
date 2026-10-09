@@ -39,9 +39,13 @@ export async function list(p: ListParams) {
   //                 as operadoras estao desligando a rede)
   //   chip       -> `multioperadora` marca o SIM que tem rede reserva (3 em 566)
   // Ver `components/IconeDo*.jsx` no painel.
+  // `service_order_id`: a ordem que gerou a montagem. A ficha do cartao
+  // (09/10/2026) leva dela para a OS — "de onde nasceu este conjunto" so era
+  // respondivel abrindo a ordem e procurando a placa.
   const items = await prisma.$queryRaw`
     SELECT da.id, da.device_id, da.vehicle_id, da.chip_id,
            da.data_instalacao, da.data_remocao, da.status, da.ativado_em,
+           da.service_order_id,
            v.placa, v.marca, v.modelo AS veiculo_modelo, v.cor, v.ano,
            v.tipo, v.tipo_veiculo,
            d.imei, d.modelo AS device_modelo, d.fabricante, d.tecnologia,

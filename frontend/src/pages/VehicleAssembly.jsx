@@ -3,27 +3,15 @@ import { useSearchParams } from 'react-router-dom'
 import api from '../services/api'
 import { copyToClipboard, MOTIVO_OPTIONS, caixaDoPainel, dataBr, paraCampoDeData } from '../utils/formatting'
 import { getStatusBadge, Toast } from '../utils/ui'
+import { corDaMontagem } from '../utils/corDaMontagem'
 import PageSizeSelect, { lerPorPaginaSalvo, salvarPorPagina } from '../components/PageSizeSelect'
 import PageHeader from '../components/PageHeader'
 import IconeDoVeiculo from '../components/IconeDoVeiculo'
 import IconeDoRastreador from '../components/IconeDoRastreador'
 import IconeDoChip from '../components/IconeDoChip'
+import FichaDaMontagem from '../components/FichaDaMontagem'
 
 const up = (v) => caixaDoPainel(v)
-
-/**
- * A cor da borda do cartao, pelo status da montagem.
- *
- * Um conjunto montado e um conjunto DESMONTADO tinham, nesta tela, o mesmo
- * cartao branco: so o selo pequeno no topo dizia qual era. E a lista mostra os
- * dois juntos de proposito — remover montagem aqui e baixa logica, a linha
- * antiga fica para contar o historico de troca.
- */
-const COR_DA_MONTAGEM = {
-  ativo:       'var(--color-green)',
-  removido:    'var(--color-text-tertiary)',
-  substituido: 'var(--color-orange)',
-}
 
 /** Chip de atributo, com a cor dizendo o TIPO da informacao. */
 const CHIP_VA = {
@@ -60,13 +48,12 @@ function ChipVA({ cor = 'gray', icone, children, title, onClick }) {
  * `CH` — abreviacao que so quem escreveu o codigo decifra. Emoji diz a mesma
  * coisa sem precisar de legenda.
  */
-function Peca({ icone, fundo, titulo, detalhe, copiavel, onCopy }) {
+function Peca({ icone, fundo, titulo, detalhe }) {
   return (
-    <div
-      style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 10, cursor: copiavel ? 'pointer' : 'default' }}
-      title={copiavel ? 'Clique para copiar' : undefined}
-      onClick={copiavel ? onCopy : undefined}
-    >
+    /* A peca nao tem mais clique proprio: quem recebe o clique e o CARTAO, e
+       ele abre a ficha. Enquanto cada peca copiava, as tres areas pareciam
+       tres destinos diferentes e levavam ao mesmo "Copiado!". */
+    <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 10 }}>
       <div style={{
         width: 36, height: 36, flexShrink: 0, borderRadius: 9,
         background: fundo, display: 'flex', alignItems: 'center',
@@ -113,6 +100,10 @@ export default function VehicleAssembly() {
     chip_id: '',
     data_instalacao: new Date().toISOString().split('T')[0],
   })
+
+  /* A ficha da montagem (09/10/2026). O cartao inteiro abre este quadro; antes
+     ele so copiava, e clicar para LER devolvia "Copiado!" e nada mais. */
+  const [vendo, setVendo] = useState(null)
 
   // Action modal (desmontar com motivo obrigatorio)
   const [removeTarget, setRemoveTarget] = useState(null)
@@ -371,10 +362,34 @@ export default function VehicleAssembly() {
           {/* Cards de montagem */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))', gap: 16 }}>
             {assemblies.map(item => (
-              <div key={item.id} className="ios-card" style={{
-                padding: 16, paddingLeft: 18,
-                borderLeft: `4px solid ${COR_DA_MONTAGEM[item.status] ?? 'var(--color-text-tertiary)'}`,
-              }}>
+              /* O CARTAO INTEIRO ABRE A FICHA (09/10/2026, pedido do dono).
+                 As tres pecas copiavam ao serem clicadas, e eram tres quartos
+                 da area do cartao: quem clicava para ver o conjunto recebia
+                 "Copiado!" — nenhuma informacao nova, e a area de transferencia
+                 trocada sem ter pedido. A copia continua existindo DENTRO da
+                 ficha, onde e um ato escolhido.
+
+                 `role`/`tabIndex`/`onKeyDown`: o cartao virou um botao, e botao
+                 que so o mouse alcanca deixa de fora quem navega por teclado.
+                 O checkbox e o Desmontar seguram o clique (`stopPropagation`):
+                 sem isso, marcar uma placa para ativar abriria a ficha por
+                 cima da selecao. */
+              <div
+                key={item.id}
+                className="ios-card"
+                role="button"
+                tabIndex={0}
+                title="Ver a ficha desta montagem"
+                onClick={() => setVendo(item)}
+                onKeyDown={(e) => {
+                  if (e.target !== e.currentTarget) return
+                  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setVendo(item) }
+                }}
+                style={{
+                  padding: 16, paddingLeft: 18, cursor: 'pointer',
+                  borderLeft: `4px solid ${corDaMontagem(item.status)}`,
+                }}
+              >
                 {/* Header com status */}
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -383,6 +398,7 @@ export default function VehicleAssembly() {
                         type="checkbox"
                         title="Selecionar para ativar comercialmente"
                         checked={selecionadas.has(item.id)}
+                        onClick={(e) => e.stopPropagation()}
                         onChange={() => toggleSelecionada(item.id)}
                       />
                     )}
@@ -391,7 +407,7 @@ export default function VehicleAssembly() {
                   {item.status === 'ativo' && (
                     <button
                       className="ios-btn ios-btn-destructive ios-btn-sm"
-                      onClick={() => openRemoveModal(item)}
+                      onClick={(e) => { e.stopPropagation(); openRemoveModal(item) }}
                     >
                       Desmontar
                     </button>
@@ -411,8 +427,6 @@ export default function VehicleAssembly() {
                     ([item.marca, item.veiculo_modelo, item.ano].filter(Boolean).join(' ') || 'Veículo')
                     + (item.cor ? ` · ${item.cor}` : '')
                   }
-                  copiavel={!!item.placa}
-                  onCopy={() => copy(item.placa)}
                 />
 
                 <Peca
@@ -423,8 +437,6 @@ export default function VehicleAssembly() {
                   fundo="rgba(175,82,222,0.12)"
                   titulo={item.imei || 'Sem IMEI'}
                   detalhe={[item.device_modelo, item.fabricante, item.tecnologia].filter(Boolean).join(' · ') || 'Rastreador'}
-                  copiavel={!!item.imei}
-                  onCopy={() => copy(item.imei)}
                 />
 
                 <Peca
@@ -434,8 +446,6 @@ export default function VehicleAssembly() {
                   fundo="rgba(255,45,85,0.12)"
                   titulo={item.chip_numero || item.iccid || 'Sem chip'}
                   detalhe={item.operadora || 'Sem operadora'}
-                  copiavel={!!(item.chip_numero || item.iccid)}
-                  onCopy={() => copy(item.chip_numero || item.iccid)}
                 />
 
                 {/* Ativacao comercial: e o que decide se a placa entra em
@@ -737,6 +747,25 @@ export default function VehicleAssembly() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* A ficha da montagem. Ela nao busca nada: o cartao clicado ja traz o
+          conjunto inteiro, e quadro que pisca "carregando" para mostrar o que
+          ja estava na tela parece lento sem motivo. */}
+      {vendo && (
+        <FichaDaMontagem
+          montagem={vendo}
+          aoFechar={() => setVendo(null)}
+          aoCopiar={copy}
+          /* Fecha a ficha e abre a MESMA confirmacao de desmontar do cartao —
+             com motivo obrigatorio. O item vai guardado numa constante porque
+             `setVendo(null)` apaga o estado antes da linha seguinte rodar. */
+          aoDesmontar={() => {
+            const item = vendo
+            setVendo(null)
+            openRemoveModal(item)
+          }}
+        />
       )}
 
       <Toast message={toastMsg} />
