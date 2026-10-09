@@ -38,6 +38,11 @@ DOWN = os.path.join(os.path.expanduser('~'), 'Downloads')
 # sem reescrever por cima dos originais que ficaram em Downloads.
 ORIGEM = [DOWN]
 
+# O prefixo dos PNGs e do indice. `ciclo-` por padrao; `--prefixo=afiliado-`
+# monta o roteiro do programa de indicacao com o mesmo desenho — que e o ponto
+# deste montador: roteiros irmaos tem de parecer o mesmo documento.
+PREFIXO = ['ciclo-']
+
 ESTILO = u'''
   :root {
     color-scheme: light dark;
@@ -208,7 +213,7 @@ APARELHO = {
 
 
 def fonte_da_imagem(arquivo, embutir):
-    nome = u'ciclo-%s.png' % arquivo
+    nome = u'%s%s.png' % (PREFIXO[0], arquivo)
     if not embutir:
         return u'prints/' + nome
     with open(os.path.join(ORIGEM[0], nome), 'rb') as f:
@@ -330,11 +335,18 @@ def main():
     for a in sys.argv[3:]:
         if a.startswith('--de='):
             ORIGEM[0] = a[len('--de='):]
+        if a.startswith('--prefixo='):
+            PREFIXO[0] = a[len('--prefixo='):]
     if not os.path.isdir(ORIGEM[0]):
         raise SystemExit('pasta de prints nao existe: ' + ORIGEM[0])
     with io.open(sys.argv[1], encoding='utf-8') as f:
         roteiro = json.load(f)
-    with io.open(os.path.join(DOWN, 'ciclo-indice.json'), encoding='utf-8') as f:
+    # O indice e irmao dos prints: mesmo prefixo, e ele que diz em que
+    # aparelho cada passo foi fotografado.
+    caminho_indice = os.path.join(ORIGEM[0], '%sindice.json' % PREFIXO[0])
+    if not os.path.exists(caminho_indice):
+        caminho_indice = os.path.join(DOWN, '%sindice.json' % PREFIXO[0])
+    with io.open(caminho_indice, encoding='utf-8') as f:
         indice = json.load(f)
 
     # Um passo sem print, ou um print sem passo, e erro de quem escreveu o

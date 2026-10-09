@@ -1,6 +1,6 @@
 # Os roteiros — o mesmo dia, pelos dois lados, percorrido de verdade
 
-Oito programas que, juntos, produzem sete artefatos — o mesmo dia de
+Nove programas que, juntos, produzem oito artefatos — o mesmo dia de
 trabalho visto do celular do técnico, da mesa do escritório, do funil de quem
 vende e das contas de quem recebe e paga, **com o print de cada tela** — e um
 oitavo que, em vez de um lado do dia, percorre o **ciclo inteiro de um
@@ -56,6 +56,18 @@ negócio**, do primeiro telefonema até o dinheiro em caixa.
   `montar-ciclo.py` tira a largura de cada print. É repetível: escolhe placa e
   CNPJ livres a cada rodada e apaga o que a anterior deixou. Consome **um
   rastreador e um chip** do estoque livre por rodada.
+- `percorrer-afiliados.mjs` percorre o **programa de indicação**, que tem DOIS
+  caminhos com nomes parecidos e tabelas diferentes: o **cliente** que indica
+  pelo link próprio (`clients.referral_code` → página pública → `referrals`) e
+  o **parceiro** cadastrado em `indicadores` (sem link; o lead aponta para ele,
+  e a recompensa congela quando o lead vira ganho). Vinte e três prints em
+  `Downloads/afiliado-NN-*.png`. Ele vai até o fim: **marca o fechamento do
+  parceiro como pago** — a recompensa do indicador tem uma porta só, ao
+  contrário da comissão do vendedor. E prova o congelamento: sobe o combinado
+  de R$ 80 para R$ 120 e reapura o mês para mostrar que o apurado não mexe.
+  Três achados medidos: não há tela para pegar o link de um cliente que ainda
+  não foi indicado, converter o lead **não** converte a indicação (só o botão
+  Creditar faz isso), e `referrals.indicado_client_id` nunca é preenchido.
 - `gerar-foto-de-ensaio.py` desenha a foto que o técnico envia na ordem. Ela se
   identifica como desenho, de propósito: a empresa exige uma foto para
   concluir, um PNG de 1 pixel passaria pela regra sem mostrar nada, e foto de
@@ -65,7 +77,8 @@ negócio**, do primeiro telefonema até o dinheiro em caixa.
   programa, e o texto no JSON**: os dois lados do mesmo dia precisam parecer o
   mesmo documento, senão o leitor acha que são dois sistemas.
 
-`montar-ciclo.py` é o irmão de `montar-artefato.py` para o ciclo completo, com
+`montar-ciclo.py` é o irmão de `montar-artefato.py` para o ciclo completo e
+para o de afiliados (`--prefixo=afiliado-`), com
 o **mesmo desenho** e três acréscimos: duas larguras na mesma página, um bloco
 de **preparo** (em que empresa, com quais logins, com que estoque — sem isso
 quem vai repetir trava no meio) e um bloco de **onde se tropeça** no pé. Ele
