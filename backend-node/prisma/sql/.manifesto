@@ -97,6 +97,8 @@
 2026-10-08-agendamento-do-lead-como-instante-postgres.sql
 2026-10-08-mapa-da-ordem-perguntou-a-cidade-errada-mariadb.sql
 2026-10-08-mapa-da-ordem-perguntou-a-cidade-errada-postgres.sql
+2026-10-09-agendamento-do-lead-76-que-o-delta-nao-alcancou-mariadb.sql
+2026-10-09-agendamento-do-lead-76-que-o-delta-nao-alcancou-postgres.sql
 antes-do-push/01-vehicles-sem-placa-deixa-de-ser-gerada.sql
 antes-do-push/02-precos-unico-de-referencia.sql
 antes-do-push/03-plan-vehicle-uma-placa-um-plano.sql
