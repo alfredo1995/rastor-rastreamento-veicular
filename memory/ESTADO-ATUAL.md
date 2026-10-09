@@ -25,7 +25,7 @@ escolhida tem o contorno inteiro num traço só e faróis redondos, a 18px com
 traço 1,9. **Varredura de código não teria visto isso.**
 
 **E o roteiro de conferência dizia OK sem comparar nada:** o padrão da
-identidade estava `'\d{18,20}'` numa string JS, onde `` é BACKSPACE
+identidade estava `'\b\d{18,20}\b'` numa string JS, onde `\b` é BACKSPACE
 (0x08) — o mesmo 0x08 que já cegou uma guarda três vezes aqui. As comparações
 eram guardadas por `if (identidade && ...)`, e `null` passava pelas duas.
 Agora o padrão está escapado, ausência de identidade falha alto, e as
@@ -834,8 +834,8 @@ tarde, numa tela que ja tinha passado por "cartao".
   volta em UM toque), `SecaoDaTela`, `ChipDeCartao`, `DadoDeFicha`,
   `IconesDaMigracao`. As duas telas tinham copias proprias da mesma ideia, com
   desenhos diferentes, no MESMO item de menu.
-  - A vistoria procura `<Secao` para dizer que o formulario esta agrupado:
-    `<SecaoDaTela` NAO casa (`` falha antes de "DaTela"). Importar como
+  - A vistoria procura `<Secao\b` para dizer que o formulario esta agrupado:
+    `<SecaoDaTela` NAO casa (`\b` falha antes de "DaTela"). Importar como
     `Secao` resolve e e o nome certo na tela.
 
 Tres defeitos que so a tela ABERTA mostrou (de novo
