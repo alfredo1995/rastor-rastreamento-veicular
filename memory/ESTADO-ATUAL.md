@@ -7,6 +7,48 @@
 
 Atualizado em: 09/10/2026
 
+## 09/10 — as listas em faixa viram grade (`63228e0`, `ffa2bc3`)
+
+*"transforma em card as planilhas"*, com o print do sino aberto — **quarta vez
+em tres dias**, e pela quarta vez as telas JA tinham um cartao por registro.
+O que ele chama de planilha e a FAIXA de largura cheia (ver
+`memory/MEMORY.md` → cartao-em-faixa-ainda-e-planilha).
+
+**Convertidas** (`frontend/src/components/ListaEmGrade.jsx`, que saiu de dentro
+de `Reports.jsx`): Contratos (modelos e emitidos), NFS-e, Asaas, SMS, WhatsApp,
+Reajustes (as tres listas), Observabilidade (2 por faixa, porque o grafico
+precisa de largura), Faturas Recentes do painel e o changelog do Info.
+`auto-fill` e `minmax(min(Npx,100%), 1fr)`: a coluna minima nao pode ser maior
+que a tela, senao o celular rola de lado.
+
+**E um jeito de ACHAR a linha** (o terceiro ponto do pedido, que ninguem pedira
+por escrito): contador que filtra em Contratos emitidos — com **link expirado**,
+situacao que o servidor nao sabe (e `expires_at` no passado) —, em NFS-e por
+familia (emitida / andando / problema / cancelada) e em SMS. No WhatsApp o
+filtro foi para o SERVIDOR (`situacao` em `GET /whatsapp/history` + `counts`),
+porque contar a pagina de 20 e dizer "2 falhas" numa fila de 127 e numero com
+cara de resposta. Ali apareceu que a fila grava DUAS grafias para a mesma coisa
+(`enviado`/`enviada`, `erro`/`falha`): filtrar por uma devolvia metade.
+
+**Os dois freios, para nao haver uma quinta vez:**
+- `npm run vistoria:ui` ganhou o criterio **lista em faixa** — ela dava 100%
+  enquanto o pedido se repetia. O autoteste prova que ela REPROVA a faixa e que
+  nao acusa os dois falsos positivos reais de Observabilidade (os botoes de
+  janela do cabecalho e um `Math.max(...map())` que nem JSX e).
+- `scripts/roteiros/conferir-listas-em-grade.mjs` abre cada tela EM PRODUCAO e
+  mede cartoes por linha a 1.440px e a 430px. Medido na empresa 66: contratos
+  emitidos 3 por linha (357px) com o contador indo de 27 para 8 em "Assinados",
+  WhatsApp 3 por linha, changelog 3, painel 2, e uma coluna sem rolagem lateral
+  a 430px. NFS-e, SMS, modelos de contrato e Reajustes nao tem volume nessa
+  empresa — o roteiro DIZ isso em vez de dar verde. Prints em
+  `Downloads/grade-*.png`.
+
+A primeira rodada do roteiro reprovou TRES telas certas porque media
+`.ios-card`, e o painel em volta da lista tambem e um. Por isso o
+`<ListaEmGrade>` carrega `data-lista-em-grade`: medir o registro, nunca a
+moldura. De novo o bundle saiu de um **worktree em HEAD** — a outra sessao
+estava reescrevendo `Referrals.jsx` na mesma pasta.
+
 ## 09/10 — busca por digitação no vínculo (`7427a23`, `a4c4a58`, `1281b97`)
 
 *"na hora de cadastrar o veículo, na opção vincular o cliente, tem que ter a
