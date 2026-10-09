@@ -151,6 +151,41 @@ arquivos mistos entraram no commit do varrimento de ícones como
 `CrudPage.jsx` foi inteiro, de propósito e dito na mensagem: as duas sessões
 mexeram nele e separar quebraria o arquivo dela.
 
+## 09/10 — O programa de AFILIADO percorrido: dois caminhos, um fechamento
+
+*"criar um novo artefato para simular o programa de afiliado"*. Oitavo
+artefato: **https://claude.ai/code/artifact/75a9faa1-51a2-4541-b679-4a69f2e6cc22**
+(23 prints), e o nono programa da pasta, `percorrer-afiliados.mjs`.
+
+"Indicacao" no RASTOR sao DUAS coisas de nome parecido, em tabelas diferentes,
+que so se encontram no Fechamento de Indicadores:
+
+| | A — cliente indica | B — parceiro |
+|---|---|---|
+| quem | um CLIENTE seu | terceiro em `indicadores` |
+| como | link proprio (`clients.referral_code`) -> `/portal/indique/:code` | SEM link: lead aponta em "Indicado por" |
+| registra | `referrals` | `client_leads.indicador_id` |
+| valor | decidido no botao Creditar | `recompensa_padrao` CONGELADA no lead |
+| origem | `clients` | `indicadores` |
+
+Os ids das duas colidem — por isso o fechamento carrega `pessoa_origem`.
+
+**Tres achados medidos:**
+
+1. Nao ha TELA para pegar o link de um cliente que ainda nao foi indicado: o
+   botao "Link" so existe dentro de um cartao de indicacao, e o cartao so
+   nasce depois de alguem usar o link.
+2. **Converter o lead NAO converte a indicacao.** Nada liga a conversao a
+   `referrals`; quem grava `convertido` + `data_conversao` e o clique em
+   Creditar — e e por essa data que o fechamento filtra. Indicacao que trouxe
+   cliente e nao foi creditada nunca aparece para pagamento, sem aviso.
+3. `referrals.indicado_client_id` nao e escrito por caminho nenhum.
+
+Rodado na 66: cliente #232 (codigo INDBCYC4VQU) -> indicado virou cliente #233
+com R$ 50,00 creditados; parceiro #6 trouxe lead com R$ 80,00 congelados;
+fechamento de 2026-10 somou os dois e o do parceiro foi PAGO. Provado o
+congelamento: combinado 80 -> 120, reapurou, continuou 80.
+
 ## 09/10 — O contrato chegava CRU ao cliente (e o modelo estava certo)
 
 *"corrija o texto cru do modelo de contrato da 66"*. O modelo nao tinha nada
