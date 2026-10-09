@@ -318,7 +318,7 @@ export default function Installers() {
     <>
       <CrudPage
         title="Instaladores"
-        pageIcon="👷"
+        pageIcon="IN"
         pageColor="orange"
         endpoint="/installers"
         // GRADE de cartoes, e nao uma faixa de largura cheia por tecnico: nome,

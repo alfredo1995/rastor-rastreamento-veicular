@@ -73,7 +73,7 @@ export default function Sellers() {
   return (
     <CrudPage
       title="Vendedores"
-      pageIcon="💼"
+      pageIcon="VE"
       emptyIcon="💼"
       pageColor="pink"
       endpoint="/sellers"

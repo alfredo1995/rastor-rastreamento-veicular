@@ -270,7 +270,7 @@ export default function Indicadores() {
     <>
       <CrudPage
         title="Indicadores (parceiros)"
-        pageIcon="📇"
+        pageIcon="ID"
         pageColor="green"
         endpoint="/indicadores"
         // GRADE de cartoes, e nao uma faixa de largura cheia por parceiro: nome,

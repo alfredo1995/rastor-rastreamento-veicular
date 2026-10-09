@@ -238,7 +238,7 @@ export default function Devices() {
     <>
     <CrudPage
       title="Rastreadores"
-      pageIcon="🛰️"
+      pageIcon="R"
       pageColor="purple"
       endpoint="/devices"
       // GRADE de cartoes, e nao uma faixa de largura cheia por rastreador. Um

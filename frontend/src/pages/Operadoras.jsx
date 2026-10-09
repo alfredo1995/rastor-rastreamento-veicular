@@ -29,7 +29,7 @@ export default function Operadoras() {
   return (
     <CrudPage
       title="Operadoras"
-      pageIcon="📡"
+      pageIcon="OP"
       pageColor="pink"
       endpoint="/operadoras"
       // GRADE de cartoes, e nao uma faixa de largura cheia por operadora. Tipo,

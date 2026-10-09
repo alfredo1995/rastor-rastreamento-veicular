@@ -273,7 +273,7 @@ export default function Chips() {
     <>
     <CrudPage
       title="Chips"
-      pageIcon="📶"
+      pageIcon="CH"
       pageColor="pink"
       endpoint="/chips"
       // GRADE de cartoes, e nao uma faixa de largura cheia por chip: o que um

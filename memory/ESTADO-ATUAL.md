@@ -157,11 +157,16 @@ tecnico nao filtra por status. Conferido na API como o proprio tecnico 3
 que conta so ordens EM ABERTO (a de Dia mostra tudo). Quem troca de visao ve o
 numero cair e conclui que perdeu a ordem.
 
-Percurso inteiro executado na empresa 66 com 20 prints (montar conjunto →
-abrir/agendar OS → tecnico inicia, check-list, foto, item, assinatura,
-conclui → escritorio le o registro → placa ativada, comissao lancada, NPS
-enfileirado). Artefato: https://claude.ai/code/artifact/fab6514e-d1ee-4cf3-8caa-16836c19266f
-Ficou OS-000362 / placa QBO9U17 na 66 como exemplo vivo.
+Percurso inteiro executado na empresa 66 com **32 prints**, e o roteiro comeca
+nos CADASTROS, nao na montagem (o dono cobrou: *"faltaram os processos
+anteriores do que precisa"*). A corrente inteira: cliente → plano → veiculo
+(cliente+plano) → rastreador → chip → instalador com login → montar conjunto →
+abrir/agendar OS → tecnico inicia, check-list, foto, item, assinatura, conclui
+→ escritorio le o registro → placa ativada, comissao lancada, NPS enfileirado.
+Artefato: https://claude.ai/code/artifact/fab6514e-d1ee-4cf3-8caa-16836c19266f
+Ficou na 66 como exemplo vivo: cliente FROTA MODELO TRANSPORTES LTDA, placa
+RTR4M07, rastreador 359000377140071, chip 89552000000222999001, OS-000371
+(e a OS-000362 / QBO9U17 da primeira rodada).
 
 Dois achados de passagem: o aviso da conclusao escreve **"R$ 4.49"** (ponto, nao
 virgula), e placa amarrada a cliente com status `excluido` some do seletor de
