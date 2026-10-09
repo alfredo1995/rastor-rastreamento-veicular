@@ -483,16 +483,16 @@ function CartaoDaFatura({ f, gateway, onEmitir, onSincronizar, onVer, onBaixar }
         {/* Só os meios que o gateway declara saber fazer. */}
         {!finalizada && gateway?.pronto && !emitida ? (
           <>
-            {cap.pix ? <Acao cor="#00A868" onClick={() => onEmitir(f, 'pix')}>Emitir PIX</Acao> : null}
-            {cap.boleto ? <Acao cor="var(--color-blue)" onClick={() => onEmitir(f, 'boleto')}>Emitir boleto</Acao> : null}
+            {cap.pix ? <Acao onClick={() => onEmitir(f, 'pix')}>Emitir PIX</Acao> : null}
+            {cap.boleto ? <Acao onClick={() => onEmitir(f, 'boleto')}>Emitir boleto</Acao> : null}
           </>
         ) : null}
-        {emitida ? <Acao cor="var(--color-blue)" onClick={onVer}>Ver cobrança</Acao> : null}
+        {emitida ? <Acao onClick={onVer}>Ver cobrança</Acao> : null}
         {emitida && !finalizada && cap.consulta ? (
-          <Acao cor="#5856D6" onClick={() => onSincronizar(f)}>Conferir no gateway</Acao>
+          <Acao onClick={() => onSincronizar(f)}>Conferir no gateway</Acao>
         ) : null}
         {!finalizada ? (
-          <Acao cor="var(--color-orange)" onClick={onBaixar}>Dar baixa</Acao>
+          <Acao onClick={onBaixar}>Dar baixa</Acao>
         ) : null}
       </div>
     </div>
@@ -506,11 +506,13 @@ function CartaoDaFatura({ f, gateway, onEmitir, onSincronizar, onVer, onBaixar }
  * 34x30 com UMA letra (`V`, `C`, `$`) e o significado só no `title` — que no
  * celular ninguém vê, porque não existe parar o mouse em cima.
  */
-const Acao = ({ cor, onClick, children }) => (
-  <button className="ios-btn"
+const Acao = ({ onClick, children }) => (
+  // Sem `cor` desde 09/10/2026: o botao de acao do painel e um so
+  // (`ios-btn-secondary`), e a cor deixou de separar "emitir PIX" de "emitir
+  // boleto" — quem separa e a palavra, que ja esta escrita por extenso aqui
+  // desde que o quadrado de UMA letra saiu.
+  <button className="ios-btn ios-btn-secondary ios-btn-sm"
     type="button" onClick={onClick}
-    style={{ border: 'none', cursor: 'pointer',
-      borderRadius: 10, background: cor, color: '#fff', fontWeight: 600 }}
   >{children}</button>
 )
 

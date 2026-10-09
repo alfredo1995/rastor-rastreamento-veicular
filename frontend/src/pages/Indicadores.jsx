@@ -31,7 +31,7 @@ import CrudPage from '../components/CrudPage'
 import IconeDoCliente from '../components/IconeDoCliente'
 import {
   IconeTelefone, IconeEmail, IconeLocal, IconeDocumento, IconeChave,
-  IconeDinheiro, IconeNota, IconeOlho,
+  IconeDinheiro, IconeNota,
 } from '../components/IconesDeCampo'
 import { STATUS_FILTERS_ATIVO_INATIVO } from '../utils/statusFilters'
 import { getStatusBadge, Toast } from '../utils/ui'
@@ -239,11 +239,11 @@ function FichaDoIndicador({ indicador, aoFechar, aoEditar, aviso }) {
           <div style={{ display: 'flex', gap: 8, marginTop: 20, flexWrap: 'wrap' }}>
             {fone && (
               <a
-                className="ios-btn"
+                className="ios-btn ios-btn-secondary"
                 /* `textDecoration: none` porque é uma âncora: `.ios-btn` foi
                    escrita para `<button>` e não desliga o sublinhado do link,
                    então o botão verde saía com a palavra sublinhada. */
-                style={{ flex: 1, minWidth: 150, background: '#25D366', color: '#fff', textDecoration: 'none' }}
+                style={{ flex: 1, minWidth: 150, textDecoration: 'none' }}
                 /* `55` na frente: o `wa.me` exige o país, e o telefone é
                    gravado só com DDD. Sem ele o WhatsApp abre dizendo que o
                    número é inválido. */
@@ -284,11 +284,10 @@ export default function Indicadores() {
         statusFilters={STATUS_FILTERS_ATIVO_INATIVO}
         rowActions={[{
           chave: 'ver',
-          // Desenho, e nao o emoji 👁️: `rowActions` aceita qualquer nó, e o
-          // olho de emoji tem dois terços da altura do ✏️ e do 🗑️ dos lados
-          // (medido ontem, nos Pontos de Instalação) — o botão do meio
-          // pareceria menor que os vizinhos.
-          rotulo: <IconeOlho tamanho={17} />,
+          // A PALAVRA, e nao o icone: o botao padrao de 09/10/2026 cabe texto, e a
+          // escolha entre emoji e desenho so existia porque o quadradinho de
+          // 32x32 nao cabia palavra nenhuma.
+          rotulo: 'Ficha',
           // À ESQUERDA do lápis: olhar vem antes de mexer, e excluir fica na
           // ponta. Mesma ordem dos Pontos de Instalação.
           antesDoEditar: true,

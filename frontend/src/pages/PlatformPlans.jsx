@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import useCrud from '../hooks/useCrud'
-import { removeAccents, copyToClipboard, MOTIVO_OPTIONS, actionBtnStyle } from '../utils/formatting'
+import { removeAccents, copyToClipboard, MOTIVO_OPTIONS } from '../utils/formatting'
 import { getStatusBadge, Toast } from '../utils/ui'
 import { erroAoSalvar } from '../utils/erroDeValidacao'
 import PageHeader from '../components/PageHeader'
@@ -236,16 +236,14 @@ export default function PlatformPlans() {
                       antes de "ler" convida a salvar por cima de um campo que
                       a pessoa nem sabia que existia.
 
-                      Com o lapis fora, o icone deixou de ser o olho generico e
-                      passou a ser o DESENHO DA TELA (a pilha de camadas do
-                      item "Planos" no menu): sozinho, o olho nao diz para onde
-                      leva. O emoji 👁️ ja tinha sido recusado em 07/10/2026 (a
-                      tinta dele da dois tercos da altura dos vizinhos). */}
+                      O ICONE durou meio dia: no botao PADRAO, de 09/10/2026,
+                      cabe a palavra, e "Ficha" diz o que nem o olho nem a pilha
+                      de camadas diziam sozinhos. */}
                   <button
+                    className="ios-btn ios-btn-secondary ios-btn-sm"
                     onClick={() => setFichaDe(item)}
                     title="Ver a ficha deste plano (e editar)"
-                    style={actionBtnStyle('var(--color-blue)')}
-                  ><IconePlanoDaPlataforma tamanho={17} /></button>
+                  >Ficha</button>
                   {/* As placas sao VERDE, e nao azul: com a ficha ocupando o
                       azul (o "ver" do painel inteiro), dois botoes azuis lado a
                       lado se leem como o mesmo botao repetido. Verde + desenho
@@ -255,12 +253,13 @@ export default function PlatformPlans() {
                       vazio toda vez. */}
                   {Number(item.tenants_count) > 0 && (
                     <button
+                      className="ios-btn ios-btn-secondary ios-btn-sm"
                       onClick={() => setPlacasDe(item)}
                       title="Ver as placas que ocupam este plano"
-                      style={actionBtnStyle('var(--color-green)')}
-                    ><IconeDoVeiculo veiculo={{}} tamanho={16} /></button>
+                    >Placas</button>
                   )}
-                  <button onClick={() => openAction('delete', item)} title="Excluir" style={actionBtnStyle('var(--color-red)')}>🗑️</button>
+                  <button className="ios-btn ios-btn-secondary ios-btn-sm" style={{ color: 'var(--color-red)' }}
+                    onClick={() => openAction('delete', item)} title="Excluir">Excluir</button>
                 </div>
               </div>
             ))}

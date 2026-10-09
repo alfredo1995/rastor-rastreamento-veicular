@@ -13,7 +13,6 @@ import { erroAoSalvar } from '../utils/erroDeValidacao'
 import EstadoDoVeiculo from '../components/EstadoDoVeiculo'
 import FichaDoVeiculo from '../components/FichaDoVeiculo'
 import { IconeCarroDeFrente } from '../components/IconesDeCampo'
-import AcaoBtn from '../components/AcaoBtn'
 
 // Helper: normaliza input de texto (remove acentos + UPPERCASE)
 const up = (v) => removeAccents(v || '').toUpperCase()
@@ -26,7 +25,7 @@ const up = (v) => removeAccents(v || '').toUpperCase()
  * medida que a janela virtual le de UM cartao para dimensionar os espacadores
  * de cima e de baixo, entao cartao de altura variavel faz a barra de rolagem
  * mentir. */
-const ALTURA_DO_CARTAO = 226
+const ALTURA_DO_CARTAO = 218
 
 /**
  * O formulario desta tela e escrito a mao, entao o rotulo nao sai de
@@ -138,6 +137,42 @@ function corDoStatusVeiculo(status) {
  * quando o ícone passou a precisar dela — duas cópias concordam até o dia em
  * que uma recebe uma cor nova e a outra não. */
 const swatchDeCor = (nome) => corDoVeiculo(nome)
+
+/**
+ * Chip de atributo do cartão — a mesma pastilha de Ordens de Serviço e de
+ * Clientes: fundo tênue, cor por TIPO de informação, nunca cortada.
+ */
+function ChipDoCartao({ cor, fundo, titulo, children }) {
+  return (
+    <span title={titulo} style={{
+      display: 'inline-flex', alignItems: 'center', gap: 5, padding: '3px 9px',
+      borderRadius: 999, fontSize: 12, fontWeight: 600, whiteSpace: 'nowrap',
+      color: cor || 'var(--color-text-secondary)',
+      background: fundo || 'var(--color-surface-tertiary)',
+      // `flexShrink: 0`: sem isto o navegador aperta a pílula e o texto sai por
+      // baixo da borda arredondada, em vez de o chip inteiro quebrar linha.
+      flexShrink: 0,
+    }}>{children}</span>
+  )
+}
+
+/**
+ * Uma linha "Rótulo: valor" do cartão — a mesma de Ordens de Serviço.
+ *
+ * Nunca vaza da coluna (corta com reticências) e nunca some: o valor ausente
+ * vira "—", para que os cartões da faixa terminem na mesma altura.
+ */
+function LinhaDoCartao({ rotulo, valor }) {
+  return (
+    <div style={{ fontSize: 13, display: 'flex', gap: 5, minWidth: 0, marginTop: 2 }} title={valor || undefined}>
+      <span style={{ color: 'var(--color-text-tertiary)', flexShrink: 0 }}>{rotulo}:</span>
+      <span style={{
+        color: 'var(--color-text-secondary)',
+        overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0,
+      }}>{valor || '—'}</span>
+    </div>
+  )
+}
 
 export default function Vehicles() {
   // Qual placa esta com o quadro de estado aberto (posicao, ignicao, os dois
@@ -734,133 +769,106 @@ export default function Vehicles() {
               const plano = item.plano_nome
                 ? `${item.plano_nome} · R$ ${Number(item.plano_valor || 0).toFixed(2)}`
                 : ''
-              /** Um atributo do cartão: nunca vaza da coluna, corta com reticências. */
-              const atributo = (icone, conteudo, titulo, corDoTexto) => (
-                <div title={titulo} style={{ display: 'flex', gap: 5, minWidth: 0, alignItems: 'baseline' }}>
-                  <span style={{ flexShrink: 0 }}>{icone}</span>
-                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0, color: corDoTexto }}>{conteudo}</span>
-                </div>
-              )
               return (
                 <div key={janela.chaveDoSlot(janela.inicio + i)} data-linha>
+                  {/* O CARTÃO PADRÃO do sistema, o mesmo de Ordens de Serviço,
+                      Clientes e Indicações (pedido do dono em 09/10/2026:
+                      "aplicar esse padrao de botao em veiculos, rastreadores e
+                      todos os botoes do rastor"). Saíram o avatar de 40px com
+                      anel e os três botões de cor cheia; a figura do TIPO do
+                      veículo ficou, inline em 18px — ela é o que distingue carro
+                      de caminhão e de moto numa lista de 413. */}
                   <div className="ios-card" style={{
                     padding: 14, paddingLeft: 16, borderLeft: `4px solid ${cor}`,
-                    // ALTURA IGUAL para todos: as cinco linhas de atributo são
+                    // ALTURA IGUAL para todos: as três linhas de atributo são
                     // RESERVADAS mesmo vazias, e as ações ficam no pé com
-                    // `marginTop: auto`. Sem isso, veículo sem cliente ou sem
-                    // cor gerava cartão mais curto e a faixa saía escalonada —
-                    // e a janela virtual, que mede UM cartão para dimensionar
-                    // os espaçadores, passaria a chutar.
+                    // `marginTop: auto`. Sem isso, veículo sem cliente gerava
+                    // cartão mais curto e a faixa saía escalonada — e a janela
+                    // virtual, que mede UM cartão para dimensionar os
+                    // espaçadores, passaria a chutar.
                     height: ALTURA_DO_CARTAO, boxSizing: 'border-box',
-                    display: 'flex', flexDirection: 'column', overflow: 'hidden',
+                    display: 'flex', flexDirection: 'column', gap: 6, overflow: 'hidden',
                   }}>
-                    <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, marginBottom: 10 }}>
-                      {/* Marcar para consultar placa / atribuir plano em lote.
-                          `alignSelf: center` no lugar de empurrar com margem:
-                          centra contra o avatar em qualquer altura de fonte. */}
-                      <input
-                        type="checkbox"
-                        checked={marcado}
-                        onChange={() => alternarMarca(item.id)}
-                        disabled={!podeMarcar}
-                        title={consultavel(item) ? 'Marcar para consultar a placa' : 'Sem placa para consultar'}
-                        style={{ width: 18, height: 18, alignSelf: 'center', cursor: podeMarcar ? 'pointer' : 'not-allowed', flexShrink: 0 }}
-                      />
-                      {/* Avatar do veículo, com o anel na cor do status. */}
-                      <div style={{
-                        width: 40, height: 40, flexShrink: 0, borderRadius: 'var(--radius-full)',
-                        display: 'flex', alignItems: 'center', justifyContent: 'center',
-                        fontSize: 19, lineHeight: 1,
-                        background: 'var(--color-surface-tertiary)', border: `2px solid ${cor}`,
-                      }}
-                        /* O icone do avatar passa a ser o DO TIPO: ate 05/10/2026
-                         * era um 🚗 para carro, caminhao, moto, trator e barco
-                         * igualmente, e numa lista de 413 veiculos isso e um
-                         * marcador que nao marca nada. */
-                        title={[rotuloDoTipo(item), item.cor].filter(Boolean).join(' · ') || 'Tipo não informado'}
-                      ><IconeDoVeiculo veiculo={item} tamanho={24} /></div>
-                      <div style={{ minWidth: 0, flex: 1 }}>
-                        <div style={{
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6, minWidth: 0 }}>
+                        {/* Marcar para consultar placa / atribuir plano em lote.
+                            Continua PRIMEIRO na linha: é por onde a seleção em
+                            massa começa, e quem varre a lista marcando passa o
+                            olho por esta coluna. */}
+                        <input
+                          type="checkbox"
+                          checked={marcado}
+                          onChange={() => alternarMarca(item.id)}
+                          disabled={!podeMarcar}
+                          title={consultavel(item) ? 'Marcar para consultar a placa' : 'Sem placa para consultar'}
+                          style={{ width: 16, height: 16, cursor: podeMarcar ? 'pointer' : 'not-allowed', flexShrink: 0 }}
+                        />
+                        <span style={{ flexShrink: 0, display: 'inline-flex' }}
+                          title={[rotuloDoTipo(item), item.cor].filter(Boolean).join(' · ') || 'Tipo não informado'}>
+                          <IconeDoVeiculo veiculo={item} tamanho={18} />
+                        </span>
+                        <span style={{
                           fontWeight: 700, fontSize: 15, letterSpacing: 0.3, textTransform: 'uppercase',
-                          cursor: 'pointer', marginBottom: 3,
+                          cursor: 'pointer', minWidth: 0,
                           overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
                         }} title={identidade}
-                          onClick={() => copy(item.placa || item.nome_plataforma)}>{identidade}</div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
-                          {getStatusBadge(item.status)}
-                          {/* O nome na plataforma sobe para o subtítulo, ao lado
-                              do status: ele é APELIDO da mesma placa, não outro
-                              atributo, e assim não consome uma das cinco linhas.
-                              Só quando há placa — sem ela, o nome da plataforma
-                              já É o título e repetir seria dizer duas vezes. */}
-                          {item.nome_plataforma && item.placa && (
-                            <span style={{
-                              fontSize: 12, color: 'var(--color-text-secondary)',
-                              overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0,
-                            }} title={`Nome na plataforma: ${item.nome_plataforma}`}>📡 {item.nome_plataforma}</span>
-                          )}
-                        </div>
+                          onClick={() => copy(item.placa || item.nome_plataforma)}>{identidade}</span>
+                        <span style={{ flexShrink: 0, display: 'inline-flex' }}>{getStatusBadge(item.status)}</span>
                       </div>
+
+                      {/* Atributos curtos como CHIPS: cor (com a pastilha da cor
+                          real), ano · tipo, e o plano. O "Sem plano" segue em
+                          VERMELHO — é o alerta de receita, e placa sem plano não
+                          gera cobrança. */}
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 6, minWidth: 0 }}>
+                        {item.cor && (
+                          <ChipDoCartao titulo={`Cor: ${item.cor}`}>
+                            {pastilha
+                              ? <span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: '50%', background: pastilha, border: '1px solid rgba(128,128,128,0.4)' }} />
+                              : '🎨'} {item.cor}
+                          </ChipDoCartao>
+                        )}
+                        {fichaTecnica && <ChipDoCartao titulo="Ano e tipo">📅 {fichaTecnica}</ChipDoCartao>}
+                        {plano
+                          ? <ChipDoCartao cor="var(--color-green)" fundo="rgba(52,199,89,0.14)" titulo={plano}>💳 {plano}</ChipDoCartao>
+                          : <ChipDoCartao cor="var(--color-red)" fundo="rgba(255,59,48,0.12)"
+                            titulo="Sem plano: esta placa não tem preço próprio e não gera cobrança">⚠️ Sem plano</ChipDoCartao>}
+                      </div>
+
+                      <LinhaDoCartao rotulo="Veículo" valor={veiculo} />
+                      <LinhaDoCartao rotulo="Cliente" valor={item.client_nome} />
+                      {/* O nome na plataforma é APELIDO da mesma placa. Só
+                          quando há placa — sem ela, o nome da plataforma já É o
+                          título, e repetir seria dizer duas vezes. */}
+                      <LinhaDoCartao rotulo="Plataforma" valor={item.placa ? item.nome_plataforma : ''} />
                     </div>
 
-                    {/* Um atributo por linha, com ÍCONE em cada: marca/modelo,
-                        cliente, ano · tipo, cor e plano. */}
-                    <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', display: 'grid', gap: 3 }}>
-                      {/* Etiqueta, e nao outro veiculo: o icone do TIPO ja esta no avatar logo
-                          acima, e repeti-lo aqui poria dois desenhos de carro no mesmo
-                          cartao dizendo coisas diferentes. Um icone por conceito. */}
-                      {atributo('🏷️', veiculo || '—', veiculo)}
-                      {atributo('🤝', item.client_nome || 'Sem cliente', item.client_nome || '')}
-                      {atributo('📅', fichaTecnica || '—', fichaTecnica)}
-                      {/* A pastilha OCUPA o lugar do ícone quando a cor é
-                          conhecida: mostrar a cor vale mais que repetir 🎨, e
-                          cor que a tabela não conhece ("grafite") cai no ícone
-                          sem deixar a linha sem marcador. */}
-                      {atributo(
-                        pastilha
-                          ? <span style={{ display: 'inline-block', width: 11, height: 11, borderRadius: '50%', background: pastilha, border: '1px solid rgba(128,128,128,0.4)' }} />
-                          : '🎨',
-                        item.cor || '—',
-                        item.cor || '',
-                      )}
-                      {plano
-                        ? atributo('💳', plano, plano, 'var(--color-green)')
-                        : atributo('⚠️', <strong>Sem plano</strong>,
-                          'Sem plano: esta placa não tem preço próprio e não gera cobrança',
-                          'var(--color-red)')}
-                    </div>
+                    {/* `flexBasis: 'auto'` desfaz AQUI o `flex-basis: 100%` da
+                        classe `.acoes-cartao`: o eixo principal do cartão em
+                        grade é a COLUNA, então `flex-basis` passaria a valer como
+                        ALTURA e os botões cresceriam até o pé. */}
+                    <div className="acoes-cartao" style={{
+                      display: 'flex', gap: 5, flexShrink: 0,
+                      marginTop: 'auto', flexBasis: 'auto', justifyContent: 'center', alignItems: 'center',
+                    }}>
+                      {/* VER vem primeiro: é a ação que não escreve nada, e era a
+                          única que faltava neste cartão — chassi, Renavam, nome na
+                          plataforma, data de ativação e o conjunto montado só
+                          existiam dentro do formulário de edição (pedido do dono
+                          em 08/10/2026).
 
-                    <div className="acoes-cartao" style={{ display: 'flex', gap: 6, flexWrap: 'nowrap', alignItems: 'center', marginTop: 'auto' }}>
-                      {/* VER vem primeiro: e a acao que nao escreve nada, e
-                          era a unica que faltava neste cartao — chassi,
-                          Renavam, nome na plataforma, data de ativacao e o
-                          conjunto montado so existiam dentro do formulario de
-                          edicao. Pedido do dono em 08/10/2026.
-
-                          O CARRO DE FRENTE no lugar do olho generico (pedido
-                          do dono, 09/10/2026): o botao passa a dizer o que se
-                          vai abrir, e nao so que se vai olhar alguma coisa.
-                          Desenhado, e nao emoji: emoji nao aceita cor, e este
-                          botao e branco sobre cor.
-
-                          Indigo porque o azul desta tela ja e do 📡 (estado
-                          ao vivo do rastreador) — dois botoes azuis lado a
-                          lado, cada um abrindo um quadro diferente, e um
-                          convite a clicar no errado. */}
-                      <AcaoBtn cor="#5856D6" icone={<IconeCarroDeFrente tamanho={18} />}
-                        title="Ver a ficha do veículo" onClick={() => setVendo(item)} />
-                      <AcaoBtn cor="var(--color-blue)" icone="📡" title="Estado do rastreador"
-                        onClick={() => setEstadoDe(item)} />
-                      {/* O LAPIS SAIU DAQUI em 09/10/2026, no mesmo pedido que
-                          o tirou dos Rastreadores: "trocar o botao editar por
-                          um botao ver, nesse botao que abrir adicionar opção
-                          de editar". A ficha ja traz "Editar" na faixa do topo
-                          — e la o cadastro foi LIDO antes de ser mexido, que e
-                          a ordem que este cartao nao tinha. Um botao a menos
-                          numa fileira que ja era de quatro, e a unica acao que
-                          sobra ao lado do ver e a irreversivel. */}
-                      <AcaoBtn cor="var(--color-red)" icone="🗑️" title="Excluir o veículo"
-                        onClick={() => openDeleteModal(item)} />
+                          O LÁPIS SAIU DAQUI em 09/10/2026, no mesmo pedido que o
+                          tirou dos Rastreadores: "trocar o botao editar por um
+                          botao ver, nesse botao que abrir adicionar opção de
+                          editar". A ficha traz "Editar" na faixa do topo — e lá
+                          o cadastro foi LIDO antes de ser mexido. */}
+                      <button className="ios-btn ios-btn-secondary ios-btn-sm"
+                        title="Ver a ficha do veículo" onClick={() => setVendo(item)}>Ficha</button>
+                      <button className="ios-btn ios-btn-secondary ios-btn-sm"
+                        title="Estado do rastreador ao vivo" onClick={() => setEstadoDe(item)}>Rastreador</button>
+                      <button className="ios-btn ios-btn-secondary ios-btn-sm"
+                        style={{ color: 'var(--color-red)' }}
+                        title="Excluir o veículo" onClick={() => openDeleteModal(item)}>Excluir</button>
                     </div>
                   </div>
                 </div>

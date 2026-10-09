@@ -64,8 +64,8 @@ const formFields = [
 const acoes = [
   {
     chave: 'pagar',
-    rotulo: '✅',
-    titulo: 'Dar baixa (marcar como paga)',
+    rotulo: 'Dar baixa',
+    titulo: 'Dar baixa: marcar a conta como paga',
     cor: 'var(--color-green)',
     // Só para o que ainda não foi pago. Oferecer baixa em conta já paga é
     // convite a pagar duas vezes — o mesmo critério da fatura pública.

@@ -3,7 +3,7 @@ import CrudPage from '../components/CrudPage'
 import Chip from '../components/ChipDeCartao'
 import FichaDoPlanoDaEmpresa from '../components/FichaDoPlanoDaEmpresa'
 import {
-  IconeDinheiro, IconeEtiqueta, IconeRelogio, IconePlaca, IconePlanoDaPlataforma,
+  IconeDinheiro, IconeEtiqueta, IconeRelogio, IconePlaca,
 } from '../components/IconesDeCampo'
 import { STATUS_FILTERS_ATIVO_INATIVO } from '../utils/statusFilters'
 import { getStatusBadge, Toast } from '../utils/ui'
@@ -317,12 +317,11 @@ export default function Plans() {
         rowActions={[
           {
             chave: 'ver',
-            /* Desenho, e não o emoji 👁️: o olho de emoji tem dois terços da
-               altura do 🗑️ ao lado, e o botão do meio pareceria menor. O
-               desenho escolhido é o da PILHA (o mesmo do item de menu), e não
-               um olho genérico: com o lápis fora do cartão este botão é a
-               única porta do plano, e olho sozinho não diz para onde leva. */
-            rotulo: <IconePlanoDaPlataforma tamanho={17} />,
+            /* A PALAVRA, desde 09/10/2026 (botão padrão). O desenho da pilha
+               estava aqui porque, num quadrado de 32x32, só cabia glifo — e um
+               olho genérico não diria para onde leva, sendo este botão a única
+               porta do plano com o lápis fora do cartão. "Ficha" diz. */
+            rotulo: 'Ficha',
             antesDoEditar: true,
             titulo: soLeitura ? 'Ver a ficha deste plano' : 'Ver a ficha deste plano (e editar)',
             cor: 'var(--color-blue)',
@@ -335,9 +334,8 @@ export default function Plans() {
                preço por mensagem — é para isso que ele lê esta tela desde
                22/09/2026 —, e o que ele fazia era digitar de novo. Texto
                digitado de novo é onde o preço vigente vira o preço de ontem.
-               Verde porque é dinheiro, e à esquerda do lápis porque não
-               escreve nada no cadastro. */
-            rotulo: <IconeDinheiro tamanho={16} />,
+               À esquerda do lápis porque não escreve nada no cadastro. */
+            rotulo: 'Proposta',
             antesDoEditar: true,
             titulo: 'Copiar a proposta deste plano (nome, preço, fidelidade e o que inclui)',
             cor: 'var(--color-green)',

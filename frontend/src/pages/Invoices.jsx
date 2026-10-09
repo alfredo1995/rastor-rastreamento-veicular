@@ -114,11 +114,10 @@ const acoes = [
     // cliente ao telefone, a unica porta era abrir o formulario de edicao, que
     // e o lugar errado para olhar: um clique errado ali altera a cobranca.
     chave: 'ver',
-    // O olho saiu (07/10/2026, pedido do dono). Ele e o simbolo de "espiar" e
-    // aparece em meia duzia de produtos querendo dizer coisas diferentes —
-    // mostrar senha, ocultar coluna, marcar como lido. Aqui o que se abre e um
-    // DOCUMENTO, e e isso que a folha diz.
-    rotulo: '📄',
+    // A PALAVRA, desde 09/10/2026. O olho ja tinha saido em 07/10 por ser
+    // ambiguo ("espiar" o que?) e dado lugar a folha 📄; com o botao padrao o
+    // rotulo diz o mesmo sem depender de o leitor reconhecer o glifo.
+    rotulo: 'Ver',
     titulo: 'Ver a fatura (sem alterar nada)',
     cor: 'var(--color-blue)',
     soLeitura: true,
@@ -126,7 +125,7 @@ const acoes = [
   },
   {
     chave: 'calcular',
-    rotulo: '🧮',
+    rotulo: 'Calcular',
     titulo: 'Calcular multa, juros e desconto',
     cor: 'var(--color-indigo)',
     // Só consulta: não recarrega a lista, porque nada mudou.
@@ -138,8 +137,8 @@ const acoes = [
   },
   {
     chave: 'pagar',
-    rotulo: '✅',
-    titulo: 'Dar baixa (marcar como paga)',
+    rotulo: 'Dar baixa',
+    titulo: 'Dar baixa: marcar a fatura como paga',
     cor: 'var(--color-green)',
     aparece: (item) => item.status !== 'pago' && item.status !== 'cancelado',
     aoClicar: (item) => api.post(`/invoices/${item.id}/pay`),

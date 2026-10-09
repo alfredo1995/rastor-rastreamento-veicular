@@ -240,14 +240,12 @@ export default function Chips() {
   const acoesDeLinha = [
     {
       chave: 'ver',
-      /* O DESENHO DO SIM, e nao o olho generico (pedido do dono, 09/10/2026:
-         "em chip o icone pra ver pode ser um chip"). O botao passa a dizer o
-         que se vai abrir, e nao so que se vai olhar alguma coisa.
-         SEM passar o `item`: o `IconeDoChip` pinta com a cor da OPERADORA, e
-         dentro de um botao azul um SIM roxo da Vivo brigaria com o fundo. Sem
-         chip, ele fica em `currentColor` — branco sobre o azul —, e o furo da
-         grade de contatos deixa o proprio fundo do botao passar. */
-      rotulo: <IconeDoChip tamanho={17} />,
+      /* "Ficha", e nao o desenho do SIM que esteve aqui algumas horas no
+         mesmo dia (09/10/2026). O pedido anterior — "em chip o icone pra ver
+         pode ser um chip" — foi atendido enquanto o botao era um quadrado
+         AZUL de 32x32 onde so cabia um glifo. O botao padrao cabe a palavra,
+         e ela diz o que o icone so sugeria. */
+      rotulo: 'Ficha',
       // A ESQUERDA das outras: olhar vem antes de mexer.
       antesDoEditar: true,
       titulo: 'Ver a ficha do chip',
@@ -259,8 +257,8 @@ export default function Chips() {
     },
     {
       chave: 'desvincular',
-      rotulo: '🔌',
-      titulo: 'Desvincular do rastreador',
+      rotulo: 'Desvincular',
+      titulo: 'Desvincular o chip do rastreador',
       cor: 'var(--color-orange)',
       // So aparece onde HA vinculo: botao que nao faz nada em 90% das linhas
       // ensina a ignorar a coluna inteira.

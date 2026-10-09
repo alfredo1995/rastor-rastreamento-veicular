@@ -212,9 +212,8 @@ export default function FichaDoLead({
             }}>
               {lead.estagio !== 'ganho' && (
                 <button
-                  type="button" className="ios-btn ios-btn-sm" onClick={aoConverter}
+                  type="button" className="ios-btn ios-btn-secondary ios-btn-sm" onClick={aoConverter}
                   title="Cria o cliente com estes dados e marca o lead como ganho"
-                  style={{ borderRadius: 999, fontWeight: 700, border: 'none', background: 'var(--color-green)', color: '#fff' }}
                 >Converter em Cliente</button>
               )}
               {/* EDITAR é a porta para o formulário, e fica na ponta: é a ação

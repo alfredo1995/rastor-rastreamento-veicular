@@ -35,7 +35,7 @@ export default function Users() {
   const rowActions = [
     {
       chave: 'permissoes',
-      rotulo: '🔑',
+      rotulo: 'Permissões',
       titulo: 'Permissões: o que esta pessoa vê e altera',
       cor: 'var(--color-indigo, #5856D6)',
       soLeitura: true,

@@ -4,7 +4,7 @@ import PageSizeSelect from '../components/PageSizeSelect'
 import useJanelaVirtual from '../hooks/useJanelaVirtual'
 import useCrud from '../hooks/useCrud'
 import api from '../services/api'
-import { caixaDoPainel, copyToClipboard, MOTIVO_OPTIONS, actionBtnStyle } from '../utils/formatting'
+import { caixaDoPainel, copyToClipboard, MOTIVO_OPTIONS } from '../utils/formatting'
 import { getStatusBadge, Toast } from '../utils/ui'
 import { buscarEnderecoPorCep, digitosDoCep, mascaraDeCep } from '../utils/cep'
 import { mensagemDeRecusa as montarMensagemDeRecusa } from '../utils/erroDeValidacao'
@@ -653,9 +653,10 @@ export default function Tenants() {
                     marginTop: 'auto', flexBasis: 'auto',
                     alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', paddingTop: 2,
                   }}>
-                    <button onClick={() => setCadastroDe(item)} title="Cadastro completo da empresa" style={actionBtnStyle('var(--color-blue)')}>🏢</button>
-                    <button onClick={() => openEdit(item)} title="Editar" style={actionBtnStyle('var(--color-orange)')}>✏️</button>
-                    <button onClick={() => openAction('delete', item)} title="Excluir" style={actionBtnStyle('var(--color-red)')}>🗑️</button>
+                    <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={() => setCadastroDe(item)} title="Cadastro completo da empresa">Cadastro</button>
+                    <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={() => openEdit(item)} title="Editar a empresa">Editar</button>
+                    <button className="ios-btn ios-btn-secondary ios-btn-sm" style={{ color: 'var(--color-red)' }}
+                      onClick={() => openAction('delete', item)} title="Excluir">Excluir</button>
                   </div>
                 </div>
               </div>

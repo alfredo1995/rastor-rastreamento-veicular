@@ -543,14 +543,9 @@ export default function Dunning() {
                   display: 'flex', gap: 8, flexWrap: 'wrap',
                   marginTop: 'auto', flexBasis: 'auto', justifyContent: 'center', paddingTop: 10,
                 }}>
-                  <button className="ios-btn ios-btn-sm" onClick={() => openEditStep(s)}
-                    style={{ background: 'var(--color-orange)', color: '#fff', border: 'none', fontWeight: 600 }}>
-                    ✏️ Editar
-                  </button>
-                  <button className="ios-btn ios-btn-sm" onClick={() => deleteStep(s)}
-                    style={{ background: 'var(--color-red)', color: '#fff', border: 'none', fontWeight: 600 }}>
-                    🗑️ Excluir
-                  </button>
+                  <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={() => openEditStep(s)}>Editar</button>
+                  <button className="ios-btn ios-btn-secondary ios-btn-sm" style={{ color: 'var(--color-red)' }}
+                    onClick={() => deleteStep(s)}>Excluir</button>
                 </div>
               </div>
             ))}

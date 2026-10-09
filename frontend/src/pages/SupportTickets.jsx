@@ -119,7 +119,7 @@ function acoesDoChamado(abrirConversa) {
     // V — ver a conversa inteira: abertura, respostas e tratativas, com autor
     // e perfil. Ver ConversaDoChamado.jsx.
     chave: 'ver',
-    rotulo: '👁️',
+    rotulo: 'Conversa',
     titulo: 'Ver as mensagens e as tratativas do chamado',
     cor: 'var(--color-indigo, #5856D6)',
     soLeitura: true,
@@ -127,7 +127,7 @@ function acoesDoChamado(abrirConversa) {
   },
   {
     chave: 'responder',
-    rotulo: '💬',
+    rotulo: 'Responder',
     titulo: 'Responder o chamado',
     cor: 'var(--color-blue)',
     // Chamado fechado nao recebe resposta: a resposta iria para um lugar que
@@ -146,22 +146,13 @@ function acoesDoChamado(abrirConversa) {
   },
   {
     chave: 'fechar',
-    rotulo: '🔒',
+    rotulo: 'Fechar',
     titulo: 'Fechar o chamado',
-    // CINZA, e nao laranja, por dois motivos que se somavam no mesmo botao
-    // (apontado pelo dono em 02/10/2026 olhando a tela):
-    //
-    //  1. o cadeado do emoji e DOURADO. Sobre laranja (#FF9500) ele some —
-    //     fica cor em cima de cor parecida, e o botao vira um retangulo sem
-    //     desenho legivel. Sobre o cinza o cadeado volta a aparecer.
-    //  2. o laranja ja e do LAPIS de editar, no mesmo cartao. Dois botoes da
-    //     mesma cor, lado a lado, fazem a cor parar de dizer o que a acao e.
-    //
-    // O cinza nao e "cor que sobrou": `fechado` ja e cinza no mapa de status
-    // (`corDoStatus`, em utils/formatting.js), e de proposito — fechado e o
-    // estado em que o chamado SAI DA FILA. O botao leva para esse estado,
-    // entao leva a cor dele. E o mesmo #8E8E93 do "Cancelar" de Indicacoes,
-    // que tambem e uma acao de encerrar.
+    // A cor nao pinta mais o botao (padrao de 09/10/2026: so o destrutivo
+    // salta), mas fica declarada: ate 02/10 este botao era LARANJA, e o
+    // cadeado dourado do emoji sumia em cima dele. O cinza veio de `fechado`
+    // no mapa de status — fechar e tirar o chamado da fila —, e e o mesmo
+    // criterio que hoje mantem o rotulo em texto.
     cor: '#8E8E93',
     aparece: (item) => item.status !== 'fechado',
     aoClicar: (item) => api.post(`/support-tickets/${item.id}/close`),

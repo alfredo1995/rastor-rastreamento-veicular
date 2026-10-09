@@ -157,15 +157,12 @@ export default function InstallationPoints() {
         grade larguraDoCartao={320}
         rowActions={[{
           chave: 'ver',
-          // 🗺️ e nao 👁️ (pedido do dono em 07/10/2026): o botao abre o ponto
-          // COM O ENDERECO NO MAPA, e o mapa e o que ele entrega — o olho so
-          // diz "alguma coisa para olhar". Medida a tinta dos dois glifos num
-          // canvas a 16px: o 🗺️ da 18x19, igual ao ✏️ e ao 🗑️ dos lados, e
-          // com o centro no mesmo lugar; o 👁️ dava 18x13, dois tercos da
-          // altura dos vizinhos. Entao nao precisa de corpo diferente — o que
-          // aqui nem haveria como passar, porque `rowActions` do CrudPage
-          // desenha todo rotulo no mesmo `fontSize: 16`.
-          rotulo: '🗺️',
+          // "Mapa", e nao o 🗺️ que esteve aqui desde 07/10/2026. O pedido
+          // daquele dia era que o botao dissesse o que entrega — o ponto COM O
+          // ENDERECO NO MAPA, e nao "alguma coisa para olhar" —, e o glifo era
+          // o jeito de dizer isso num quadrado de 32x32. Com o botao padrao
+          // (09/10/2026) a palavra diz melhor, e sem depender de medir tinta.
+          rotulo: 'Mapa',
           // A ESQUERDA do lapis (pedido do dono em 07/10/2026: "deixar o ver
           // mapa a esquerda e o editar no meio"). Olhar vem antes de mexer, e
           // sem esta chave o CrudPage poe toda acao do modulo entre o lapis e

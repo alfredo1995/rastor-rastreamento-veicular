@@ -67,12 +67,12 @@ function Secao({ icone, titulo, children }) {
   )
 }
 
-const toolBtn = (color) => ({
-  padding: '6px 12px', fontSize: 13, fontWeight: 500, cursor: 'pointer', borderRadius: 8,
-  border: `1px solid ${color || 'var(--color-separator)'}`,
-  background: 'transparent', color: color || 'var(--color-text)',
-  display: 'inline-flex', alignItems: 'center', gap: 6, transition: 'all 0.15s',
-})
+/* `toolBtn` SAIU em 09/10/2026: eram oito botoes de contorno, cada um de uma
+   cor (verde, azul, verde de novo, roxo, laranja, dois sem cor e vermelho),
+   com tamanho proprio escrito aqui — `padding` e `fontSize` dentro do botao
+   sao exatamente o que a vistoria reprova, e foi assim que o painel chegou a
+   ter tres tamanhos de botao ao mesmo tempo. Agora e o botao padrao
+   (`ios-btn-secondary`), e a cor so no Excluir. */
 
 export default function Contracts() {
   const crud = useCrud('/contracts')
@@ -584,16 +584,14 @@ export default function Contracts() {
                     {/* Primeiro da fila porque é a ação que o modelo existe
                         para servir: as outras cuidam do modelo, esta produz o
                         contrato de um cliente. */}
-                    <button style={toolBtn('var(--color-green)')} onClick={() => setGerandoDe(item)}>
-                      ✍️ Gerar contrato
-                    </button>
-                    <button style={toolBtn('var(--color-blue)')} onClick={() => openEdit(item)}>✏️ Editar</button>
-                    <button style={toolBtn('var(--color-green)')} onClick={() => { setSelectedTemplate(item); setView('preview') }}>👁️ Visualizar</button>
-                    <button style={toolBtn('var(--color-purple)')} onClick={() => { setSelectedTemplate(item); setView('analyze') }}>🔍 Analisar</button>
-                    <button style={toolBtn('var(--color-orange)')} onClick={() => { setSelectedTemplate(item); setView('checklist') }}>☑️ Checklist</button>
-                    <button style={toolBtn()} onClick={() => exportPDF(item.conteudo, item.nome)}>📄 PDF</button>
-                    <button style={toolBtn()} onClick={() => exportExcel(item.conteudo, item.nome)}>📊 Excel</button>
-                    <button style={toolBtn('var(--color-red)')} onClick={() => handleDelete(item)}>🗑️ Excluir</button>
+                    <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={() => setGerandoDe(item)}>Gerar contrato</button>
+                    <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={() => openEdit(item)}>Editar</button>
+                    <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={() => { setSelectedTemplate(item); setView('preview') }}>Visualizar</button>
+                    <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={() => { setSelectedTemplate(item); setView('analyze') }}>Analisar</button>
+                    <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={() => { setSelectedTemplate(item); setView('checklist') }}>Checklist</button>
+                    <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={() => exportPDF(item.conteudo, item.nome)}>PDF</button>
+                    <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={() => exportExcel(item.conteudo, item.nome)}>Excel</button>
+                    <button className="ios-btn ios-btn-secondary ios-btn-sm" style={{ color: 'var(--color-red)' }} onClick={() => handleDelete(item)}>Excluir</button>
                   </div>
                 </div>
               )
@@ -823,8 +821,8 @@ export default function Contracts() {
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <button className="ios-btn ios-btn-secondary" onClick={() => setView('list')}>← Voltar</button>
               {editing && (
-                <button style={toolBtn('var(--color-green)')} onClick={() => { setSelectedTemplate({ ...editing, ...formData }); setView('preview') }}>
-                  👁️ Preview
+                <button className="ios-btn ios-btn-secondary" onClick={() => { setSelectedTemplate({ ...editing, ...formData }); setView('preview') }}>
+                  Preview
                 </button>
               )}
               <button className="ios-btn ios-btn-primary" onClick={handleSave} disabled={saving}>
@@ -874,13 +872,13 @@ export default function Contracts() {
                 <input type="file" ref={fileInputRef} style={{ display: 'none' }}
                   accept=".txt,.text,.md,.html,.htm,.rtf,.doc,.docx"
                   onChange={handleFileUpload} />
-                <button style={toolBtn('var(--color-blue)')} onClick={() => fileInputRef.current?.click()}>
+                <button className="ios-btn ios-btn-secondary" onClick={() => fileInputRef.current?.click()}>
                   Carregar Arquivo
                 </button>
-                <button style={toolBtn()} onClick={() => setShowVarsPanel(!showVarsPanel)}>
+                <button className="ios-btn ios-btn-secondary" onClick={() => setShowVarsPanel(!showVarsPanel)}>
                   {showVarsPanel ? 'Ocultar Variáveis' : 'Variáveis'}
                 </button>
-                <button style={toolBtn()} onClick={clearContent}>Limpar</button>
+                <button className="ios-btn ios-btn-secondary" onClick={clearContent}>Limpar</button>
               </div>
               <div style={{ fontSize: 11, color: 'var(--color-text-secondary)', display: 'flex', gap: 12 }}>
                 <span>{stats.chars} chars</span>
@@ -997,9 +995,9 @@ export default function Contracts() {
           right={
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <button className="ios-btn ios-btn-secondary" onClick={() => setView('list')}>← Voltar</button>
-              <button style={toolBtn()} onClick={() => openEdit(selectedTemplate)}>✏️ Editar</button>
-              <button style={toolBtn('var(--color-blue)')} onClick={() => exportPDF(selectedTemplate.conteudo, selectedTemplate.nome)}>🖨️ Imprimir / PDF</button>
-              <button style={toolBtn('var(--color-green)')} onClick={() => exportExcel(selectedTemplate.conteudo, selectedTemplate.nome)}>📊 Excel</button>
+              <button className="ios-btn ios-btn-secondary" onClick={() => openEdit(selectedTemplate)}>Editar</button>
+              <button className="ios-btn ios-btn-secondary" onClick={() => exportPDF(selectedTemplate.conteudo, selectedTemplate.nome)}>Imprimir / PDF</button>
+              <button className="ios-btn ios-btn-secondary" onClick={() => exportExcel(selectedTemplate.conteudo, selectedTemplate.nome)}>Excel</button>
             </div>
           }
         />
@@ -1055,7 +1053,7 @@ export default function Contracts() {
           right={
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <button className="ios-btn ios-btn-secondary" onClick={() => setView('list')}>← Voltar</button>
-              <button style={toolBtn('var(--color-blue)')} onClick={() => openEdit(selectedTemplate)}>✏️ Corrigir no Editor</button>
+              <button className="ios-btn ios-btn-secondary" onClick={() => openEdit(selectedTemplate)}>Corrigir no Editor</button>
             </div>
           }
         />
@@ -1155,7 +1153,7 @@ export default function Contracts() {
           right={
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <button className="ios-btn ios-btn-secondary" onClick={() => setView('list')}>← Voltar</button>
-              <button style={toolBtn('var(--color-blue)')} onClick={() => exportChecklistPDF(items, selectedTemplate.nome)}>🖨️ Imprimir Checklist</button>
+              <button className="ios-btn ios-btn-secondary" onClick={() => exportChecklistPDF(items, selectedTemplate.nome)}>Imprimir Checklist</button>
             </div>
           }
         />

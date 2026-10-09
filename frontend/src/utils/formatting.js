@@ -500,29 +500,18 @@ export const MOTIVO_OPTIONS = [
   { value: 'outros', label: 'Outros' },
 ]
 
-/**
- * Estilo do botao de acao so-icone da LINHA DE TABELA (editar, excluir...).
+/* `actionBtnStyle` SAIU em 09/10/2026.
  *
- * Era 30x30 com raio 8. Foi para 32x32 com raio 9 em 02/10/2026, quando o dono
- * mandou todo botao do sistema ter o tamanho da pilula de Indicacoes: dois
- * pixels de diferenca ninguem mede sozinho, mas na mesma tela o quadrinho da
- * tabela e a pilula do cartao ficavam desalinhados na mesma linha.
+ * Era o quadrado de 32x32 pintado de uma cor com um emoji dentro — o botao de
+ * acao de toda tela de CrudPage, de Empresas e dos Planos da plataforma.
+ * Quatro deles lado a lado num cartao viravam um bloco de icones sem palavra
+ * nenhuma, e cada tela escolhia as cores por conta. Pedido do dono no mesmo
+ * dia, depois de ver Clientes e Indicacoes no padrao: "aplicar esse padrao de
+ * botao em veiculos, rastreadores e todos os botoes do rastor".
  *
- * Os numeros vem do CSS (`--btn-altura`, `--btn-raio`) e nao estao escritos
- * aqui: mudar o tamanho do botao tem que continuar sendo UMA edicao, no
- * cupertino.css, e nao duas em arquivos de linguagens diferentes.
- *
- * O corpo padrao subiu de 12 para 16 pelo mesmo motivo do `AcaoBtn` sem
- * rotulo: sem palavra ao lado, e o icone quem precisa ser lido.
+ * Quem quiser um botao de acao usa `ios-btn ios-btn-secondary ios-btn-sm` com
+ * a PALAVRA do que ele faz, e `color: var(--color-red)` so no destrutivo.
  */
-export function actionBtnStyle(color, fontSize = 16) {
-  return {
-    width: 'var(--btn-altura)', height: 'var(--btn-altura)',
-    borderRadius: 'var(--btn-raio)', border: 'none', cursor: 'pointer',
-    display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-    fontSize, fontWeight: 700, color: '#fff', background: color,
-  }
-}
 
 /**
  * A cor do badge de CADA status (usado por `getStatusBadge` em ui.jsx).

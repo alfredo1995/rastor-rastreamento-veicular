@@ -489,8 +489,8 @@ export default function Fiscal() {
           </div>
         )}
 
-        <button className="ios-btn" onClick={salvarConfig} disabled={salvando}
-          style={{ marginTop: 12, borderRadius: 10, border: 'none', background: '#007AFF', color: '#fff', fontWeight: 700, cursor: 'pointer' }}>
+        <button className="ios-btn ios-btn-primary" onClick={salvarConfig} disabled={salvando}
+          style={{ marginTop: 12 }}>
           {salvando ? 'Salvando…' : 'Salvar dados fiscais'}
         </button>
       </div>
@@ -574,10 +574,8 @@ export default function Fiscal() {
                   )}
                   {['SCHEDULED', 'SYNCHRONIZED', 'AUTHORIZED'].includes(n.status) && (
                     <div className="acoes-cartao" style={{ display: 'flex', gap: 8, marginLeft: 'auto' }}>
-                      <button className="ios-btn ios-btn-sm" onClick={() => cancelarNota(n)}
-                        style={{ border: '1px solid #FF3B30', background: 'transparent', color: '#FF3B30', fontWeight: 600 }}>
-                        Cancelar
-                      </button>
+                      <button className="ios-btn ios-btn-secondary ios-btn-sm" style={{ color: 'var(--color-red)' }}
+                        onClick={() => cancelarNota(n)}>Cancelar</button>
                     </div>
                   )}
                 </div>

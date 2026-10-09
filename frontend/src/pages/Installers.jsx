@@ -30,7 +30,7 @@ import { useState, useEffect } from 'react'
 import CrudPage from '../components/CrudPage'
 import {
   IconeTelefone, IconeLocal, IconeDinheiro, IconeEtiqueta,
-  IconeCelular, IconeTecnico, IconeOrdem, IconeOlho,
+  IconeCelular, IconeTecnico, IconeOrdem,
 } from '../components/IconesDeCampo'
 import { STATUS_FILTERS_ATIVO_INATIVO } from '../utils/statusFilters'
 import { getStatusBadge } from '../utils/ui'
@@ -312,10 +312,10 @@ function FichaDoInstalador({ instalador, aoFechar, aoEditar }) {
           <div style={{ display: 'flex', gap: 8, marginTop: 20, flexWrap: 'wrap' }}>
             {fone && (
               <a
-                className="ios-btn"
+                className="ios-btn ios-btn-secondary"
                 /* `textDecoration: none` porque e uma ancora: `.ios-btn` foi
                    escrita para `<button>` e nao desliga o sublinhado do link. */
-                style={{ flex: 1, minWidth: 150, background: '#25D366', color: '#fff', textDecoration: 'none' }}
+                style={{ flex: 1, minWidth: 150, textDecoration: 'none' }}
                 /* `55` na frente: o `wa.me` exige o pais, e o telefone e
                    gravado so com DDD. Sem ele o WhatsApp abre dizendo que o
                    numero e invalido. */
@@ -355,10 +355,10 @@ export default function Installers() {
         emptyIcon="🔧"
         rowActions={[{
           chave: 'ver',
-          // Desenho, e nao o emoji 👁️: o olho de emoji tem dois tercos da
-          // altura do ✏️ e do 🗑️ dos lados, e o botao do meio pareceria menor
-          // que os vizinhos.
-          rotulo: <IconeOlho tamanho={17} />,
+          // A PALAVRA, e nao o icone: o botao padrao de 09/10/2026 cabe texto, e a
+          // escolha entre emoji e desenho so existia porque o quadradinho de
+          // 32x32 nao cabia palavra nenhuma.
+          rotulo: 'Ficha',
           // A ESQUERDA do lapis: olhar vem antes de mexer, e excluir fica na
           // ponta. Mesma ordem de Pontos de Instalacao e Indicadores.
           antesDoEditar: true,

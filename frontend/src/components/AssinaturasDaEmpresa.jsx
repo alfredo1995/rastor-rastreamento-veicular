@@ -278,20 +278,19 @@ function Modulo({ m, onContratar, onEditar, onEncerrar }) {
         <span style={{ display: 'flex', gap: 5 }}>
           {m.contratado ? (
             <>
-              {/* Eram as LETRAS `E` e `X` dentro de botoes coloridos — o
-                  mesmo defeito que o dono apontou tres vezes em 01/10 nas
-                  telas. Ficaram escondidos aqui porque a vistoria so varre
-                  `pages/`, e este e um componente. */}
-              <button type="button" onClick={onEditar} title="Editar assinatura"
-                aria-label="Editar assinatura"
-                style={botao('var(--color-orange)')}>✏️</button>
-              <button type="button" onClick={onEncerrar} title="Encerrar"
-                aria-label="Encerrar assinatura"
-                style={botao('var(--color-red)')}>🚫</button>
+              {/* Eram as LETRAS `E` e `X` dentro de botoes coloridos, depois
+                  os emojis ✏️ e 🚫 — o mesmo defeito que o dono apontou tres
+                  vezes em 01/10. Ficaram escondidos aqui porque a vistoria so
+                  varre `pages/`, e este e um componente. */}
+              <button type="button" className="ios-btn ios-btn-secondary ios-btn-sm" onClick={onEditar}
+                title="Editar assinatura">Editar</button>
+              <button type="button" className="ios-btn ios-btn-secondary ios-btn-sm"
+                style={{ color: 'var(--color-red)' }}
+                onClick={onEncerrar} title="Encerrar a assinatura">Encerrar</button>
             </>
           ) : (
-            <button type="button" onClick={onContratar} title="Contratar"
-              style={botao('var(--color-blue)')}>+</button>
+            <button type="button" className="ios-btn ios-btn-secondary ios-btn-sm" onClick={onContratar}
+              title="Contratar">Contratar</button>
           )}
         </span>
       </div>
@@ -313,7 +312,7 @@ function Modulo({ m, onContratar, onEditar, onEncerrar }) {
   )
 }
 
-const botao = (cor) => ({
-  border: 'none', cursor: 'pointer', width: 30, height: 30,
-  borderRadius: 8, background: cor, color: '#fff', fontWeight: 700, fontSize: 14,
-})
+/* `botao(cor)` SAIU em 09/10/2026: era o quadrado de 30x30 pintado, com um
+   glifo dentro — e aqui ele estava fora do padrao DUAS vezes, porque os 30x30
+   nem os 32px do resto do painel tinham. Agora e o botao padrao com a palavra
+   ("aplicar esse padrao de botao ... em todos os botoes do rastor"). */

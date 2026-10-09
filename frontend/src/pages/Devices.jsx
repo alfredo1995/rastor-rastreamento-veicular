@@ -2,7 +2,6 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import CrudPage from '../components/CrudPage'
 import IconeDoRastreador from '../components/IconeDoRastreador'
 import FichaDoRastreador from '../components/FichaDoRastreador'
-import { IconeOlho } from '../components/IconesDeCampo'
 import { corDoModelo } from '../utils/corDoModelo'
 import { STATUS_FILTERS_DEVICES, opcoesDeStatus } from '../utils/statusFilters'
 import api from '../services/api'
@@ -311,10 +310,11 @@ export default function Devices() {
       portaDeEdicao={abrirEdicao}
       rowActions={[{
         chave: 'ver',
-        // Desenho, e nao o emoji 👁️: o olho de emoji tem dois tercos da altura
-        // da lixeira ao lado e pareceria menor que o vizinho. Mesma escolha de
-        // Instaladores e Indicadores.
-        rotulo: <IconeOlho tamanho={17} />,
+        // A PALAVRA, e nao o olho desenhado que esteve aqui: o botao padrao
+        // (09/10/2026) cabe o texto, e "Ficha" diz o que abre. A escolha entre
+        // emoji e desenho existia so porque o quadradinho de 32x32 nao cabia
+        // palavra nenhuma.
+        rotulo: 'Ficha',
         // A ESQUERDA da lixeira: olhar vem antes de mexer, e excluir fica na
         // ponta por ser a unica irreversivel.
         antesDoEditar: true,

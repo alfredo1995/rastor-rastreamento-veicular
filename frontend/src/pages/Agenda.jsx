@@ -305,10 +305,7 @@ function OsCard({ os, onVer, onVerObs, onIniciar, onAbrirOs, ehTecnico, dataNoTo
               em andamento
             </span>
           ) : (
-            <button className="ios-btn ios-btn-sm" onClick={() => onIniciar(os)}
-              style={{ background: 'var(--color-green)', color: '#fff', border: 'none', fontWeight: 600 }}>
-              ▶ Iniciar
-            </button>
+            <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={() => onIniciar(os)}>Iniciar</button>
           )
         ) : null}
       </div>

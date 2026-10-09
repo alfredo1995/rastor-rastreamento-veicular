@@ -428,10 +428,7 @@ export default function Fechamentos({ tipo, title, pageColor }) {
                   alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap',
                 }}>
                   {p.status !== 'pago' && (
-                    <button className="ios-btn ios-btn-sm" onClick={() => handleMarkPaid(p)}
-                      style={{ background: 'var(--color-green)', color: '#fff', border: 'none', fontWeight: 600 }}>
-                      Pagar
-                    </button>
+                    <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={() => handleMarkPaid(p)}>Pagar</button>
                   )}
                   <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={() => openEdit(p)}>Editar</button>
                 </div>

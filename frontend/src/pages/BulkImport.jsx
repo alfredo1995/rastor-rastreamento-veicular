@@ -1151,8 +1151,7 @@ export default function BulkImport() {
                     </button>
                     {entityType === 'vehicles' && row.placa && isValidPlaca(row.placa) && (
                       <button
-                        className="ios-btn ios-btn-sm"
-                        style={{ background: 'rgba(0,122,255,0.1)', color: 'var(--color-blue)', border: 'none' }}
+                        className="ios-btn ios-btn-secondary ios-btn-sm"
                         onClick={() => lookupPlaca(idx)}
                         disabled={lookingUp[idx]}
                         title="Buscar marca, modelo e cor pela placa"
@@ -1381,8 +1380,8 @@ export default function BulkImport() {
                       é caçada. Some quando não há mais nenhuma. */}
                   {proximaComErro !== null && (
                     <button
-                      className="ios-btn ios-btn-sm"
-                      style={{ background: 'var(--color-red)', color: '#fff' }}
+                      className="ios-btn ios-btn-secondary ios-btn-sm"
+                      style={{ color: 'var(--color-red)' }}
                       onClick={() => irParaLinha(proximaComErro)}
                     >Próxima com erro</button>
                   )}

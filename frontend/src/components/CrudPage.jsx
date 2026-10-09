@@ -18,7 +18,6 @@ import {
   motivoDeTelefoneInvalido,
   telefoneMudou,
   copyToClipboard,
-  actionBtnStyle,
   MOTIVO_OPTIONS,
   dataBr,
   dataDoInstanteBr,
@@ -267,16 +266,35 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
     )
   }
 
-  /** Um botao de acao do modulo — o mesmo desenho dos dois lados do lapis. */
+  /**
+   * Um botao de acao do modulo — o BOTAO PADRAO, o mesmo dos dois lados do
+   * lapis e o mesmo do cartao de Ordens de Servico.
+   *
+   * ─── Por que deixou de ser quadradinho colorido ──────────────────────
+   *
+   * Ate 09/10/2026 cada acao era um quadrado de 32x32 pintado de uma cor
+   * (`actionBtnStyle`) com um emoji dentro: ✏️ laranja, 🗑️ vermelho, 🔌
+   * laranja, 💰 verde. Quatro deles lado a lado num cartao viravam um bloco de
+   * icones sem palavra nenhuma, e cada tela escolhia uma cor por conta —
+   * Clientes tinha azul/laranja/verde/vermelho, Indicacoes azul/roxo/verde/
+   * cinza, e a CrudPage mais duas. Pedido do dono no mesmo dia, depois de ver
+   * Clientes e Indicacoes no padrao: "aplicar esse padrao de botao em
+   * veiculos, rastreadores e todos os botoes do rastor".
+   *
+   * Agora e `ios-btn-secondary` com a PALAVRA do que a acao faz. A cor que o
+   * modulo declara (`a.cor`) so vale para a acao destrutiva: o vermelho e o
+   * unico que ainda precisa saltar, porque e o unico que nao da para desfazer.
+   */
   function botaoDaAcao(a, item) {
+    const destrutiva = String(a.cor ?? '').includes('red') || String(a.cor ?? '').toUpperCase().includes('FF3B30')
     return (
       <button
         key={a.chave}
-        className="crud-action-btn"
+        className="crud-action-btn ios-btn ios-btn-secondary ios-btn-sm"
         onClick={() => iniciarAcaoDeLinha(a, item)}
         title={a.titulo}
         disabled={acaoEmCurso === `${a.chave}:${item.id}`}
-        style={actionBtnStyle(a.cor ?? 'var(--color-blue)')}
+        style={destrutiva ? { color: 'var(--color-red)' } : undefined}
       >
         {a.rotulo}
       </button>
@@ -1430,11 +1448,11 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
                                que o passa poe o Editar DENTRO da ficha, e usa
                                `portaDeEdicao` — o DOM nao serve mais, porque o
                                botao que ele procurava deixou de existir. */
-                            <button data-editar={item.id} className="crud-action-btn" onClick={() => openEdit(item)} title="Editar" style={actionBtnStyle('var(--color-orange)')}>✏️</button>
+                            <button data-editar={item.id} className="crud-action-btn ios-btn ios-btn-secondary ios-btn-sm" onClick={() => openEdit(item)} title="Editar o cadastro">Editar</button>
                           )}
                           {acoesDaLinha(item, false).map((a) => botaoDaAcao(a, item))}
                           {!readOnly && (
-                            <button className="crud-action-btn" onClick={() => openAction('delete', item)} title="Excluir" style={actionBtnStyle('var(--color-red)')}>🗑️</button>
+                            <button className="crud-action-btn ios-btn ios-btn-secondary ios-btn-sm" style={{ color: 'var(--color-red)' }} onClick={() => openAction('delete', item)} title="Excluir">Excluir</button>
                           )}
                         </div>
                       )}

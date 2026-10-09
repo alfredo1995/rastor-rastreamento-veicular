@@ -1306,9 +1306,7 @@ export default function Leads() {
                         display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap',
                         marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--color-separator)',
                       }}>
-                        <button className="ios-btn ios-btn-sm" type="button" onClick={() => handleConvert(editing)}
-                          style={{ borderRadius: 999, fontWeight: 700, cursor: 'pointer',
-                            border: 'none', background: '#34C759', color: '#fff' }}>
+                        <button className="ios-btn ios-btn-secondary ios-btn-sm" type="button" onClick={() => handleConvert(editing)}>
                           Converter em Cliente
                         </button>
                         {/* O botao sozinho nao dizia o que faz, e o que ele faz
@@ -1597,8 +1595,10 @@ export default function Leads() {
                 <textarea value={perdaForm.motivo_detalhe} onChange={(e) => setPerdaForm({ ...perdaForm, motivo_detalhe: e.target.value })} rows={3}
                   style={{ width: '100%', padding: 8, borderRadius: 8, border: '1px solid var(--color-separator)', fontSize: 14 }} />
               </div>
-              <button className="ios-btn" onClick={handleConfirmLost} disabled={!perdaForm.motivo_perda}
-                style={{ width: '100%', background: '#FF3B30', color: '#fff', border: 'none', borderRadius: 10, fontWeight: 600, cursor: 'pointer', opacity: perdaForm.motivo_perda ? 1 : 0.5 }}>
+              {/* `ios-btn-lg` e o que ocupa a linha inteira (o tamanho e um
+                  so desde 02/10/2026); `destructive` e a cor do que nao tem
+                  volta. Antes isto era vermelho cheio escrito a mao. */}
+              <button className="ios-btn ios-btn-destructive ios-btn-lg" onClick={handleConfirmLost} disabled={!perdaForm.motivo_perda}>
                 Confirmar Perda
               </button>
             </div>
