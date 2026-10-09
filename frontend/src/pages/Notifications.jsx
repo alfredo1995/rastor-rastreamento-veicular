@@ -115,6 +115,8 @@ export default function Notifications() {
   const [erro, setErro] = useState('')
   const [filtro, setFiltro] = useState('todas')
   const [marcandoTodas, setMarcandoTodas] = useState(false)
+  /** Quantos avisos a empresa tem ao todo — o rotulo da aba "Todas". */
+  const [totalGeral, setTotalGeral] = useState(0)
 
   /**
    * QUEM FILTRA E O SERVIDOR — o quinto desencontro, achado em 09/10/2026.
@@ -134,12 +136,18 @@ export default function Notifications() {
   const carregar = useCallback(async (qual) => {
     setLoading(true)
     const params = qual === 'nao_lidas' ? { per_page: 1000, nao_lidas: 1 } : { per_page: 1000 }
-    const [notifs, count] = await Promise.all([
-      api.get('/notifications', { params }).then(r => r.data.data || []).catch(() => []),
+    const [resposta, count] = await Promise.all([
+      api.get('/notifications', { params })
+        .then(r => ({ itens: r.data.data || [], total: r.data.meta?.total ?? null }))
+        .catch(() => ({ itens: [], total: null })),
       api.get('/notifications/unread-count').then(r => r.data.data?.unread ?? 0).catch(() => 0),
     ])
-    setNotifications(notifs)
+    setNotifications(resposta.itens)
     setUnread(count)
+    // O total de "Todas" so se aprende numa resposta SEM filtro. Na aba "Nao
+    // lidas" ele e o ultimo conhecido, e nao o tamanho da lista em maos — foi
+    // assim que a aba "Todas" passou a dizer (9) numa empresa com 35 avisos.
+    if (qual !== 'nao_lidas' && resposta.total != null) setTotalGeral(resposta.total)
     setLoading(false)
   }, [])
 
@@ -223,7 +231,7 @@ export default function Notifications() {
             // Em "Nao lidas" o numero e o da TABELA (`unread`), nao o da lista
             // em maos: era a contagem parcial que fazia a aba dizer 4 com o
             // cabecalho dizendo 12.
-            const quantos = f.chave === 'nao_lidas' ? unread : notifications.length
+            const quantos = f.chave === 'nao_lidas' ? unread : totalGeral
             const ativo = filtro === f.chave
             return (
               <button

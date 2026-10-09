@@ -249,9 +249,14 @@ async function main() {
 
     const aba = await js(`(() => {
       const b = document.querySelector('[data-filtro="nao_lidas"]')
-      const rotulo = (b?.textContent || '').match(/\((\d+)\)/)
+      // SEM regex: isto viaja dentro de um template literal, onde \d vale d
+      // e \( vale ( — o casador vira /((d+))/ e nunca acha o numero. Foi o
+      // que fez este passo reprovar dizendo "a aba diz null".
+      const texto = b?.textContent || ''
+      const dentro = texto.slice(texto.lastIndexOf('(') + 1, texto.lastIndexOf(')'))
+      const n = Number(dentro)
       return {
-        rotulo_da_aba: rotulo ? Number(rotulo[1]) : null,
+        rotulo_da_aba: dentro !== '' && Number.isInteger(n) ? n : null,
         cartoes: document.querySelectorAll('.ios-card').length,
       }
     })()`)
