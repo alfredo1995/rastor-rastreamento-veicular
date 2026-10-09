@@ -1,6 +1,6 @@
 # Video de apresentacao do sistema (MP4, tela por tela)
 
-Gera um MP4 de ~11 minutos que percorre o painel inteiro — 53 telas, na ordem
+Gera um MP4 de ~12 minutos que percorre o painel inteiro — 53 telas, na ordem
 do NEGOCIO (venda -> contrato -> OS -> montagem -> ativacao -> cobranca), com
 cada tela parada tempo suficiente para alguem ler o que esta ali.
 
@@ -16,7 +16,9 @@ cada um no ffmpeg da:
 - nitidez (nenhuma recompressao de movimento sobre texto pequeno);
 - **duracao controlada** — "lento o bastante para entender" vira um numero no
   `SEG` de `gravar.mjs`, e nao uma estimativa de quem gravou;
-- arquivo pequeno: 1920x1080, 11min31s, **14 MB**.
+- arquivo pequeno: 1920x1080, 12min00s em 110 quadros, **20 MB** (medido na
+  gravacao de 09/10/2026; o tamanho acompanha quanto DADO a empresa 66 tem na
+  tela, entao ele cresce sozinho sem ninguem mexer no roteiro).
 
 ## O que entra no video
 
