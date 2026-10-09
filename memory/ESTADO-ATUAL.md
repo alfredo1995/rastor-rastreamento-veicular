@@ -107,8 +107,13 @@ asterisco, crase ou barra, sem rolagem lateral em 412px. Guarda nova le o
 texto de DENTRO do PDF (pdfkit escreve hex em array `TJ`, nao `(texto) Tj`) e
 prova o extrator antes. 11/11.
 
-**Aberto, e e cadastro:** a 66 nao tem `{encarregado_nome}` nem
-`{encarregado_email}` preenchidos. A clausula da LGPD sai sem encarregado.
+**Fechado no mesmo dia:** o encarregado de dados (DPO) da 66 estava vazio e a
+clausula 17 saia sem canal. Preenchido pela rota do cadastro (`PUT /empresa`,
+grupo `privacidade`) com o que a empresa JA tinha — responsavel FLAVIA e
+`contato.testegeral@rastor.com.br` —, e nao com nome inventado nem caixa que
+ninguem le. Conferido no documento: "Encarregado pelo tratamento de dados:
+FLAVIA - contato.testegeral@rastor.com.br." Os campos sao `uso: documento`:
+nao disparam nada para fora.
 
 **Nota de arvore:** o bundle foi compilado em `C:/rb-contrato` (worktree,
 branch `bundle/contrato-markdown`), e nao na pasta de trabalho — outra sessao

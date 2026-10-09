@@ -512,8 +512,8 @@
       "O percurso pegou a página de assinatura mostrando o Markdown do modelo em cru: <code>**TERMO DE ADESÃO Nº**</code>, crases em volta das lacunas e as seis tabelas achatadas em 112 linhas de <code>|</code>. A culpa não era do modelo, que está certo: o PDF sempre desenhou tudo isso, e são as TELAS que não entendiam o formato — a de assinatura e a prévia do painel. Corrigido e no ar em 09/10/2026; <strong>os prints 21 a 24 são de antes da correção</strong>. Junto saiu um defeito que só a tela mostra: variável vazia em <code>**{encarregado_nome}**</code> vira <code>****</code>, e os quatro asteriscos iam impressos na cláusula da LGPD."
     ],
     [
-      "O encarregado de dados (DPO) está em branco.",
-      "Este é o que NÃO foi corrigido, porque é cadastro e não código: a cláusula 17 do modelo cita <code>{encarregado_nome}</code> e <code>{encarregado_email}</code>, e a empresa não tem nenhum dos dois preenchidos. O contrato sai dizendo “Encarregado pelo tratamento de dados: — ”. Antes de usar este modelo com cliente de verdade, preencha o encarregado no cadastro da empresa."
+      "O encarregado de dados (DPO) — preenchido em 09/10/2026.",
+      "A cláusula 17 do modelo cita <code>{encarregado_nome}</code> e <code>{encarregado_email}</code>, e a empresa não tinha nenhum dos dois: o contrato saía dizendo “Encarregado pelo tratamento de dados: — ”. Agora diz <strong>FLAVIA — contato.testegeral@rastor.com.br</strong>, que são o responsável e o e-mail que já estavam no cadastro — não um nome inventado nem uma caixa que ninguém lê. <em>Em Configurações › Privacidade e LGPD, e é o primeiro lugar a conferir numa empresa nova:</em> a LGPD exige indicar quem atende o titular, e sem isso o contrato promete um canal que não existe."
     ],
     [
       "Confundir a empresa.",
