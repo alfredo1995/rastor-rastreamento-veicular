@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import api from '../services/api'
 import { copyToClipboard, MOTIVO_OPTIONS, caixaDoPainel, dataBr, paraCampoDeData } from '../utils/formatting'
@@ -10,6 +10,7 @@ import IconeDoVeiculo from '../components/IconeDoVeiculo'
 import IconeDoRastreador from '../components/IconeDoRastreador'
 import IconeDoChip from '../components/IconeDoChip'
 import FichaDaMontagem from '../components/FichaDaMontagem'
+import SeletorComBusca from '../components/SeletorComBusca'
 
 const up = (v) => caixaDoPainel(v)
 
@@ -127,6 +128,51 @@ export default function VehicleAssembly() {
       return n
     })
   }
+
+  /*
+    AS TRES LISTAS DA MONTAGEM, prontas para a busca por digitacao.
+
+    Medido no banco em 09/10/2026, na APOLLOSAT: 413 veiculos, 422
+    rastreadores e 395 chips. Num `<select>` nativo isso e uma roda gigante —
+    e aqui ela girava TRES vezes na mesma tela, uma por campo. Pior: a opcao
+    mais longa de Montar Veiculo e o que estourava a largura do modal (a
+    `min-width: 0` do `.ios-form-row` em `cupertino.css` nasceu deste campo),
+    entao a lista nativa abria FORA da caixa.
+
+    Cada item leva um `rotulo` curto — o que a pessoa SABE de cor (a placa, o
+    IMEI, o numero do chip) — e um `detalhe` com o resto. A busca procura nos
+    dois, entao tambem acha pelo modelo, pela operadora ou pelo nome do dono.
+  */
+  const opcoesDeVeiculo = useMemo(
+    () => available.vehicles.map((v) => ({
+      valor: String(v.id),
+      rotulo: v.placa,
+      detalhe: [
+        [v.marca, v.modelo, v.ano].filter(Boolean).join(' '),
+        v.client_nome || '',
+      ].filter(Boolean).join(' · '),
+    })),
+    [available.vehicles]
+  )
+
+  const opcoesDeRastreador = useMemo(
+    () => available.devices.map((d) => ({
+      valor: String(d.id),
+      rotulo: `IMEI ${d.imei}`,
+      detalhe: [d.modelo, d.fabricante].filter(Boolean).join(' '),
+    })),
+    [available.devices]
+  )
+
+  const opcoesDeChip = useMemo(
+    () => available.chips.map((c) => ({
+      valor: String(c.id),
+      rotulo: c.numero || c.iccid,
+      detalhe: [c.operadora || 'Operadora?', c.numero && c.iccid ? `ICCID ${c.iccid}` : '']
+        .filter(Boolean).join(' · '),
+    })),
+    [available.chips]
+  )
 
   async function ativarSelecionadas() {
     if (selecionadas.size === 0) return
@@ -546,19 +592,17 @@ export default function VehicleAssembly() {
                     {/* Veiculo */}
                     <div className="ios-form-row">
                       <label>Veículo *</label>
-                      <select
-                        value={form.vehicle_id}
-                        onChange={e => setForm(f => ({ ...f, vehicle_id: e.target.value }))}
-                        required
-                      >
-                        <option value="">Selecione um veículo</option>
-                        {available.vehicles.map(v => (
-                          <option key={v.id} value={v.id}>
-                            {v.placa} - {[v.marca, v.modelo, v.ano].filter(Boolean).join(' ')}
-                            {v.client_nome ? ` (${v.client_nome})` : ''}
-                          </option>
-                        ))}
-                      </select>
+                      <div style={{ flex: '1 1 0', minWidth: 0 }}>
+                        <SeletorComBusca
+                          obrigatorio
+                          itens={opcoesDeVeiculo}
+                          valor={form.vehicle_id}
+                          aoEscolher={v => setForm(f => ({ ...f, vehicle_id: v }))}
+                          placeholder="Digite a placa, o modelo ou o cliente"
+                          vazio="Nenhum veículo disponível com esse termo"
+                          desabilitado={available.vehicles.length === 0}
+                        />
+                      </div>
                       {available.vehicles.length === 0 && (
                         <div style={{ fontSize: 12, color: 'var(--color-orange)', marginTop: 4 }}>
                           Nenhum veículo disponível. Todos já estão montados ou inativos.
@@ -572,18 +616,17 @@ export default function VehicleAssembly() {
                     {/* Dispositivo */}
                     <div className="ios-form-row">
                       <label>Rastreador (Dispositivo) *</label>
-                      <select
-                        value={form.device_id}
-                        onChange={e => setForm(f => ({ ...f, device_id: e.target.value }))}
-                        required
-                      >
-                        <option value="">Selecione um rastreador</option>
-                        {available.devices.map(d => (
-                          <option key={d.id} value={d.id}>
-                            IMEI: {d.imei} - {[d.modelo, d.fabricante].filter(Boolean).join(' ')}
-                          </option>
-                        ))}
-                      </select>
+                      <div style={{ flex: '1 1 0', minWidth: 0 }}>
+                        <SeletorComBusca
+                          obrigatorio
+                          itens={opcoesDeRastreador}
+                          valor={form.device_id}
+                          aoEscolher={v => setForm(f => ({ ...f, device_id: v }))}
+                          placeholder="Digite o IMEI ou o modelo"
+                          vazio="Nenhum rastreador disponível com esse termo"
+                          desabilitado={available.devices.length === 0}
+                        />
+                      </div>
                       {available.devices.length === 0 && (
                         <div style={{ fontSize: 12, color: 'var(--color-orange)', marginTop: 4 }}>
                           Nenhum rastreador disponível. Cadastre ou libere um dispositivo.
@@ -594,17 +637,16 @@ export default function VehicleAssembly() {
                     {/* Chip */}
                     <div className="ios-form-row">
                       <label>Chip (opcional)</label>
-                      <select
-                        value={form.chip_id}
-                        onChange={e => setForm(f => ({ ...f, chip_id: e.target.value }))}
-                      >
-                        <option value="">Sem chip</option>
-                        {available.chips.map(c => (
-                          <option key={c.id} value={c.id}>
-                            {c.numero || c.iccid} - {c.operadora || 'Operadora?'}
-                          </option>
-                        ))}
-                      </select>
+                      <div style={{ flex: '1 1 0', minWidth: 0 }}>
+                        <SeletorComBusca
+                          itens={opcoesDeChip}
+                          valor={form.chip_id}
+                          aoEscolher={v => setForm(f => ({ ...f, chip_id: v }))}
+                          placeholder="Sem chip — digite o número ou o ICCID"
+                          vazio="Nenhum chip disponível com esse termo"
+                          desabilitado={available.chips.length === 0}
+                        />
+                      </div>
                     </div>
                   </div>
 

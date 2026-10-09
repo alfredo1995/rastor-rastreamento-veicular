@@ -1,6 +1,7 @@
-import { useState, useEffect } from 'react'
-import api from '../services/api'
+import { useState, useEffect, useMemo } from 'react'
+import api, { carregarTodos } from '../services/api'
 import PageHeader from '../components/PageHeader'
+import SeletorComBusca from '../components/SeletorComBusca'
 
 /** Chip de atributo, no padrao do painel. */
 function ChipS({ icone, children, cor, fundo }) {
@@ -91,12 +92,19 @@ export default function Sync() {
    */
   async function fetchClientes() {
     try {
-      const { data } = await api.get('/clients?per_page=500')
-      setClientes(data.data || [])
+      // `carregarTodos` e nao `per_page=500`: o teto da API e 1000, e uma
+      // empresa que passe disso perderia clientes do fim da lista sem
+      // nenhum sinal — o mesmo "nao existe" que a busca veio desfazer.
+      setClientes(await carregarTodos('/clients'))
     } catch { /* a tela funciona sem a lista: o campo vira opcional */ }
   }
 
   useEffect(() => { fetchStatus(); fetchRotinas(); fetchClientes() }, [])
+
+  const opcoesDeCliente = useMemo(
+    () => clientes.map((c) => ({ valor: String(c.id), rotulo: c.nome, detalhe: c.cpf_cnpj || '' })),
+    [clientes]
+  )
 
   // O estado das rotinas vem de /automations/workers, que já existe. Perfil
   // sem acesso a Automações recebe 403 — nesse caso a seção some, em vez de
@@ -410,15 +418,17 @@ export default function Sync() {
           </div>
           <div className="cadastro-campo">
             <label>Cliente</label>
-            <select
-              value={novoUsuario.client_id}
-              onChange={(e) => setNovoUsuario((v) => ({ ...v, client_id: e.target.value }))}
-            >
-              <option value="">Sem cliente — não verá veículo algum</option>
-              {clientes.map((c) => (
-                <option key={c.id} value={c.id}>{c.nome}</option>
-              ))}
-            </select>
+            {/* Busca por digitacao: sao 114 clientes na APOLLOSAT (medido em
+                09/10/2026), e achar um nome rolando a lista e o que faz este
+                campo ser pulado — e pular este campo cria um acesso que nao
+                enxerga veiculo nenhum. */}
+            <SeletorComBusca
+              itens={opcoesDeCliente}
+              valor={novoUsuario.client_id}
+              aoEscolher={(v) => setNovoUsuario((u) => ({ ...u, client_id: v }))}
+              placeholder="Sem cliente — digite o nome ou o CPF/CNPJ"
+              vazio="Nenhum cliente com esse nome ou documento"
+            />
             <div className="cadastro-ajuda">
               É o cliente que decide QUAIS veículos esse acesso enxerga.
             </div>
