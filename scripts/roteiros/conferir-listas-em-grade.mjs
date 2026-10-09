@@ -131,6 +131,25 @@ async function clicar(seletor, nome, ladoMinimo = 20) {
   return alvo
 }
 
+/**
+ * LEVA A LISTA PARA O CAMPO DE VISAO antes de fotografar.
+ *
+ * Sem isto o print de NFS-e saiu mostrando o formulario de dados da
+ * prefeitura: a lista vivia 900px abaixo, a medida dizia "3 por linha" e a
+ * imagem nao mostrava nenhuma. Print que nao mostra o que o texto afirma nao
+ * serve de prova ([[varredura-de-codigo-nao-ve-a-tela]]).
+ */
+async function mostrarAGrade() {
+  await js(`(() => {
+    const g = document.querySelector('[data-lista-em-grade]')
+    if (!g) return false
+    const y = g.getBoundingClientRect().top + window.scrollY - 70
+    window.scrollTo({ top: Math.max(0, y) })
+    return true
+  })()`)
+  await espera(700)
+}
+
 async function print(arquivo, caminho, nota) {
   await js(`(() => {
     document.getElementById('faixa-print')?.remove()
@@ -211,6 +230,7 @@ async function tela({ nome, caminho, arquivo, minimoDeCartoes = 2, depoisDeAbrir
     m.largura_do_cartao < m.largura_da_pagina * 0.75,
     `${nome}: cartao de ${m.largura_do_cartao}px numa pagina de ${m.largura_da_pagina}px`,
   )
+  await mostrarAGrade()
   await print(arquivo, caminho, `${m.por_linha} por linha · cartão de ${m.largura_do_cartao}px`)
 
   // O CELULAR: uma coluna, e nenhuma rolagem lateral da PAGINA.
@@ -220,6 +240,7 @@ async function tela({ nome, caminho, arquivo, minimoDeCartoes = 2, depoisDeAbrir
   console.log('   celular:', JSON.stringify(c))
   conferir(!c.rola_de_lado, `${nome}: a pagina rola de lado a ${CELULAR}px`)
   conferir(c.por_linha === 1 || c.quantos === 0, `${nome}: ${c.por_linha} cartoes por linha a ${CELULAR}px`)
+  await mostrarAGrade()
   await print(arquivo.replace('.png', '-celular.png'), caminho, `${CELULAR}px · uma coluna`)
   await janela(LARGURA, ALTURA)
   return m
