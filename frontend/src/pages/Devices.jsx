@@ -1,6 +1,8 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import CrudPage from '../components/CrudPage'
 import IconeDoRastreador from '../components/IconeDoRastreador'
+import FichaDoRastreador from '../components/FichaDoRastreador'
+import { IconeOlho } from '../components/IconesDeCampo'
 import { corDoModelo } from '../utils/corDoModelo'
 import { STATUS_FILTERS_DEVICES, opcoesDeStatus } from '../utils/statusFilters'
 import api from '../services/api'
@@ -78,6 +80,14 @@ const FILTROS_DE_VALOR = [
 
 export default function Devices() {
   const [modelOptions, setModelOptions] = useState([])
+  /** O rastreador aberto na ficha de leitura. */
+  const [vendo, setVendo] = useState(null)
+  /* A porta para o formulario de edicao, que vive DENTRO da CrudPage.
+     Ate 08/10/2026 as fichas chegavam nele clicando no lapis do cartao pelo
+     DOM; aqui o lapis nao existe mais (`editarSoNaFicha`), entao a CrudPage
+     entrega a funcao por este ref. Montar um segundo formulario aqui criaria
+     duas telas de edicao do mesmo cadastro — que e como as duas divergem. */
+  const abrirEdicao = useRef(null)
 
   // Busca e MONTA as opcoes, sem tocar em estado. Quem grava e quem chamou —
   // assim o efeito abaixo nao chama nada que faca `setState` dentro dele, que
@@ -225,6 +235,7 @@ export default function Devices() {
   ]
 
   return (
+    <>
     <CrudPage
       title="Rastreadores"
       pageIcon="R"
@@ -262,6 +273,44 @@ export default function Devices() {
       // devolve os valores agrupados e ja contados.
       facetsEndpoint="/devices/facets"
       facetFilters={FILTROS_DE_VALOR}
+      /* O LAPIS SAI DO CARTAO, e o olho entra no lugar dele (pedido do dono,
+         09/10/2026: "trocar o botao editar por um botao ver, nesse botao que
+         abrir adicionar opção de editar"). Das duas acoes do cartao as duas
+         ESCREVIAM, e conferir modelo, chip ou onde o aparelho esta obrigava a
+         abrir o formulario e sair sem salvar. */
+      editarSoNaFicha
+      portaDeEdicao={abrirEdicao}
+      rowActions={[{
+        chave: 'ver',
+        // Desenho, e nao o emoji 👁️: o olho de emoji tem dois tercos da altura
+        // da lixeira ao lado e pareceria menor que o vizinho. Mesma escolha de
+        // Instaladores e Indicadores.
+        rotulo: <IconeOlho tamanho={17} />,
+        // A ESQUERDA da lixeira: olhar vem antes de mexer, e excluir fica na
+        // ponta por ser a unica irreversivel.
+        antesDoEditar: true,
+        titulo: 'Ver a ficha do rastreador',
+        cor: 'var(--color-blue)',
+        // `soLeitura`: abre um quadro e nao muda nada — recarregar a lista aqui
+        // seria uma consulta a mais sem nada ter mudado.
+        soLeitura: true,
+        aoClicar: (item) => { setVendo(item) },
+      }]}
     />
+    {vendo && (
+      <FichaDoRastreador
+        rastreador={vendo}
+        aoFechar={() => setVendo(null)}
+        /* Fecha a ficha e abre o formulario da CrudPage no MESMO registro.
+           O item vai guardado numa constante porque `setVendo(null)` apaga o
+           estado antes de a linha seguinte rodar. */
+        aoEditar={() => {
+          const item = vendo
+          setVendo(null)
+          abrirEdicao.current?.(item)
+        }}
+      />
+    )}
+    </>
   )
 }

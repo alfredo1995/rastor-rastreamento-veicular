@@ -124,7 +124,7 @@ function aplicarCaixa(texto, caixa) {
  * PAGINA passa a rolar de lado num celular de 320px — a mesma correcao que as
  * telas do financeiro levaram em b6b7edd.
  */
-export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoint, columns, formFields, readOnly: readOnlyDaTela, statusFilters, extraFilters, facetFilters, facetsEndpoint, headerActions, avisoDeExclusao, rowActions, emptyIcon = '📭', grade = false, larguraDoCartao = 340 }) {
+export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoint, columns, formFields, readOnly: readOnlyDaTela, statusFilters, extraFilters, facetFilters, facetsEndpoint, headerActions, avisoDeExclusao, rowActions, emptyIcon = '📭', grade = false, larguraDoCartao = 340, editarSoNaFicha = false, portaDeEdicao }) {
   const crud = useCrud(endpoint)
   // "Somente visualização" (permissão por usuário, 26/09/2026): quem só VÊ
   // esta tela não recebe os botões de criar, editar e excluir. A API recusa
@@ -466,6 +466,24 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
     setFormError('')
     setShowModal(true)
   }
+
+  /**
+   * A PORTA DE EDICAO para quem abriu uma ficha de leitura.
+   *
+   * Ate 08/10/2026 a unica porta de fora era o DOM: a ficha achava o botao do
+   * cartao por `[data-editar="<id>"]` e o clicava. Funciona enquanto o lapis
+   * ESTA na tela — e com `editarSoNaFicha` ele deixa de estar, entao aquele
+   * caminho passaria a nao achar nada e a ficha teria um "Editar" que nao
+   * abre coisa alguma.
+   *
+   * O ref e preenchido a cada render, sem lista de dependencias de proposito:
+   * `openEdit` e recriada em todo render, e guardar a versao da primeira volta
+   * faria o formulario abrir com o estado de entao. So escreve num ref — nao
+   * ha `setState` aqui, que e o que tornaria isto uma cascata de renderizacao.
+   */
+  useEffect(() => {
+    if (portaDeEdicao) portaDeEdicao.current = openEdit
+  })
 
   async function handleSave(e) {
     if (e) e.preventDefault()
@@ -1254,16 +1272,21 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
                               caia entre o lapis e a lixeira, e a leitura ficava
                               no meio do caminho das duas que escrevem. */}
                           {acoesDaLinha(item, true).map((a) => botaoDaAcao(a, item))}
-                          {!readOnly && (
-                            /* `data-editar` e a unica porta para o formulario
-                               de edicao de FORA da CrudPage. Serve a ficha de
+                          {!readOnly && !editarSoNaFicha && (
+                            /* `data-editar` e a porta para o formulario de
+                               edicao de FORA da CrudPage. Serve a ficha de
                                leitura que o modulo abre por `rowActions`: quem
                                leu o cadastro e quer corrigi-lo espera um
                                "Editar" ali mesmo, e sem esta porta o modulo
                                teria de montar um SEGUNDO formulario para o
                                mesmo registro — que e exatamente como dois
                                formularios da mesma coisa passam a divergir.
-                               Entrou em 07/10/2026 com a ficha do Indicador. */
+                               Entrou em 07/10/2026 com a ficha do Indicador.
+
+                               `editarSoNaFicha` tira o lapis do cartao: a tela
+                               que o passa poe o Editar DENTRO da ficha, e usa
+                               `portaDeEdicao` — o DOM nao serve mais, porque o
+                               botao que ele procurava deixou de existir. */
                             <button data-editar={item.id} className="crud-action-btn" onClick={() => openEdit(item)} title="Editar" style={actionBtnStyle('var(--color-orange)')}>✏️</button>
                           )}
                           {acoesDaLinha(item, false).map((a) => botaoDaAcao(a, item))}

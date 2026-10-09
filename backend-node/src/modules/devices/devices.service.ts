@@ -251,7 +251,26 @@ export async function show(id: number, tenantId: number) {
     WHERE da.device_id = ${BigInt(id)} AND da.tenant_id = ${BigInt(tenantId)}
     ORDER BY da.created_at DESC
   `
-  return { ...device, assignments }
+  /* O CHIP QUE ESTA DENTRO DESTE APARELHO.
+   *
+   * Entrou em 09/10/2026 com a ficha de leitura do rastreador. Sem ele, quem
+   * abria a ficha para saber por que o aparelho nao comunica lia o cadastro
+   * inteiro e nao achava a UNICA coisa que explica silencio de rastreador que
+   * esta montado: a linha. `devices.com_chip` so responde sim/nao, e o
+   * formulario deixou de edita-lo justamente por ser copia da verdade.
+   *
+   * Quem sabe e `chips.device_id`, com unico no banco (`uk_chips_device`) —
+   * entao e um chip, nunca uma lista. Vem o que se LE numa ficha; `valor`,
+   * `fornecedor` e `pacote_dados` sao da tela de Chips, e repeti-los aqui
+   * convidaria a corrigir o chip pela tela do rastreador. */
+  const chip = await prisma.chips.findFirst({
+    where: { device_id: BigInt(id), tenant_id: BigInt(tenantId) },
+    select: {
+      id: true, iccid: true, numero: true, telefone: true, linha: true,
+      operadora: true, apn: true, status: true,
+    },
+  })
+  return { ...device, assignments, chip }
 }
 
 export async function create(input: Record<string, unknown>, tenantId: number) {
