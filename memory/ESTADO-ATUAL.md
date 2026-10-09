@@ -7,6 +7,83 @@
 
 Atualizado em: 09/10/2026
 
+## 09/10 — o mesmo padrão nas outras telas de cadastro
+
+Pedido do dono, continuando o de ontem: *"faz o mesmo nas outras telas de
+cadastro"*. O padrão é um só — **ao cadastrar X, o que precisa nascer ligado a
+X nasce no mesmo Salvar, e na mesma transação**.
+
+Quatro telas, e a escolha não foi por simetria: cada uma foi **medida no banco
+de produção em 09/10** antes de virar trabalho.
+
+| tela | o que nasce junto | o buraco medido hoje |
+|---|---|---|
+| Vendedores | o **login** (`users` + `sellers.user_id`) | **8 dos 16** sem login |
+| Instaladores | o **login do aplicativo** | **9 dos 21** sem login |
+| Operadoras | **APN** e **pacote de dados** | **4 das 8** sem APN, 3 sem pacote |
+| Rastreadores | o **chip** que veio na caixa | **408 dos 579** chips já estão num aparelho |
+
+**O caminho de volta que faltava.** Desde 26/09 criar a CONTA em Usuários já
+cria ou adota o cadastro de campo (`users/cadastro-de-campo.ts`) — e por isso
+não há nenhum usuário com perfil vendedor ou instalador sem cadastro. O
+contrário nunca existiu, e é o mais usado: a empresa cadastra o técnico quando
+ele entra e só depois alguém pensa em dar acesso. Sem login, `/agenda/me`
+devolve `installer: null` (o técnico abre o celular e não há visita nenhuma) e
+"Minhas Comissões" diz que o vendedor não tem cadastro. Agora o bloco "Acesso"
+está no próprio formulário — e **some quando já há conta ligada**: trocar
+e-mail e senha de quem já entra é assunto da tela de Usuários, que registra
+histórico e derruba as sessões antigas.
+
+**O APN é dado DA operadora** (`apns.operadora_id` existe para dizer isso), e
+chip sem APN não conecta — o que aparece lá na ponta como rastreador que nunca
+reporta posição, não como cadastro faltando.
+
+**O chip não é a montagem.** Chip dentro de aparelho é estoque
+(`chips.device_id`); rastreador instalado num carro é `device_assignments`, e
+nasce na ordem de serviço. São duas perguntas diferentes — "o que tem nesta
+caixa" e "em qual carro está esta caixa" — e o fluxo as separa de propósito.
+`devices.com_chip` continua sendo ESPELHO: quem o escreve é o mesmo código do
+"vincular", nunca um campo de formulário.
+
+**Recusa em vez de ignorar, e sempre ANTES de gravar.** E-mail já usado, senha
+fraca, ICCID ou linha repetidos — tudo conferido antes da transação, e o
+cadastro inteiro volta atrás. Criar o vendedor e perder o login deixaria o
+operador corrigindo o e-mail e salvando de novo, o que criaria o segundo
+cadastro da mesma pessoa.
+
+**No CrudPage, duas capacidades novas** — as telas acima são todas dele:
+
+- **chave aninhada** (`'login.email'` → `formData.login.email`), porque o que
+  viaja precisa ser um OBJETO: achatado, o `z.object` do servidor descarta a
+  chave desconhecida em silêncio e a tela diz "salvo" sem gravar nada;
+- **`visivelSe(formData, editando)`**, que é o que faz o bloco de acesso sumir
+  para quem já tem conta. Campo fora da tela não é conferido nem enviado —
+  senão um `required` escondido travaria o Salvar por algo que ninguém pode
+  preencher.
+
+E a **faixa de recusa passou a rolar até o campo de visão** também no
+CrudPage: foram essas seções que fizeram esses formulários passarem da altura
+da tela, que é a condição em que o defeito de ontem renasce.
+
+**Duplicação desfeita de passagem:** a regra de formato do ICCID/linha e a de
+unicidade saíram de `chips.routes.ts` para `chips/chip-do-rastreador.ts`, porque
+agora há duas portas que criam chip — duas cópias ficariam iguais só até alguém
+corrigir uma delas.
+
+Conferido em produção na empresa 66 (TESTE GERAL): vendedor e técnico criados
+já com login, e **o técnico entra e `/agenda/me` resolve o cadastro dele** —
+que era exatamente o buraco. E-mail repetido responde 422 dizendo de quem é o
+login, **sem deixar o cadastro para trás**. Operadora nasce "com APN e pacote
+de dados"; rastreador nasce com o chip e `com_chip = 1`.
+
+A guarda da política de senha ficou **mais larga, e não mais frouxa**: ela
+varria só `*.routes|controller|schema.ts`, e o schema do login novo mora em
+`users/login-do-cadastro.ts` — estava ligado por sorte, não por conferência.
+Agora varre todo arquivo de módulo, e o próprio arquivo entrou na lista de
+conhecidos da colheita. A senha do APN entra como exceção **declarada**, com o
+motivo: é credencial de terceiro (a da Vivo é "vivo"; exigir 12 caracteres
+recusaria o APN de verdade).
+
 ## 09/10 — A tela de Planos virou etiqueta de preço (`dd3fed2`..`64bc992`)
 
 *"melhora a ui/ux designe da tela de planos, deixar mais bonita e
