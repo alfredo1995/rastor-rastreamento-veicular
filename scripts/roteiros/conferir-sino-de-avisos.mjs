@@ -182,6 +182,22 @@ async function main() {
     if (!cracha) throw new Error('o sino NAO existe na barra superior')
     if (!cracha.no_topo) throw new Error('o sino esta fora do campo de visao')
     if (!cracha.cracha) throw new Error('o sino nao mostra contagem de nao lidas')
+    /**
+     * PRECISA DE PELO MENOS DOIS AVISOS NAO LIDOS.
+     *
+     * O passo 3 LE um (e o desconta), e o passo 4 confere a aba com o que
+     * sobrou. Com um so, a aba fica vazia, o bloco de filtros nem e desenhado
+     * e o roteiro reprovaria por falta de dado — um vermelho que nao e defeito
+     * e que, repetido, faz parar de ler o resultado
+     * ([[alarme-repetido-desliga-o-verdadeiro]]). Entao a falta de dado diz o
+     * que e, e como semear.
+     */
+    if (Number(cracha.cracha) < 2) {
+      throw new Error(
+        `so ha ${cracha.cracha} aviso nao lido nesta empresa, e o roteiro precisa de 2. ` +
+        'Assine dois contratos pela rota publica para semear.'
+      )
+    }
 
     await print('sino-1-cracha-no-dashboard.png', '/dashboard', `cracha: ${cracha.cracha} nao lidos`)
 
