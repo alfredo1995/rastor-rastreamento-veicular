@@ -426,6 +426,16 @@ button {
   color: var(--color-red);
 }
 
+/* Verde de ACAO, nao de estado. A unica coisa verde que existia era o badge
+ * (`ios-badge-green`, estado "concluida") — entao "Iniciar" na Agenda saia
+ * azul, igual a "Ver" e "OS" ao lado, e o tecnico tinha tres pilulas da mesma
+ * cor para distinguir "abrir em leitura" de "comecar a visita". Mesma familia
+ * tintada de `-secondary` e `-destructive`: o que muda e so o matiz. */
+.ios-btn-success {
+  background: rgba(52, 199, 89, 0.14);
+  color: var(--color-green);
+}
+
 /* `ios-btn-danger` nao existia e era usado em Automacoes: a classe sem regra
  * nao da erro nenhum, o botao so saia transparente com texto escuro no lugar
  * do vermelho. Virou apelido de `destructive` em vez de ser apagado da tela

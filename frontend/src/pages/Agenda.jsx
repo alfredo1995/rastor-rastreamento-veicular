@@ -305,7 +305,10 @@ function OsCard({ os, onVer, onVerObs, onIniciar, onAbrirOs, ehTecnico, dataNoTo
               em andamento
             </span>
           ) : (
-            <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={() => onIniciar(os)}>Iniciar</button>
+            // Verde: e a UNICA acao do cartao que muda o estado da visita —
+            // "Ver" e "OS" so abrem tela. Em azul ela desaparecia no meio das
+            // outras duas pilulas azuis.
+            <button className="ios-btn ios-btn-success ios-btn-sm" onClick={() => onIniciar(os)}>Iniciar</button>
           )
         ) : null}
       </div>
