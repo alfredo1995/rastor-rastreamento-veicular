@@ -284,12 +284,7 @@ export async function commissions(id: number, tenantId: number, status?: string)
   `
 }
 
-export async function payCommissions(id: number, tenantId: number): Promise<number> {
-  await findOrFail(id, tenantId)
-  const result = await prisma.seller_commissions.updateMany({
-    where: { tenant_id: BigInt(tenantId), seller_id: BigInt(id), status: 'pendente' },
-    data: { status: 'pago', data_recebido: new Date(), updated_at: new Date() },
-  })
-  return result.count
-}
+// `payCommissions` ficava aqui, e era a segunda porta de pagamento da mesma
+// comissao — ver o porque em `sellers.routes.ts`. Quem quita comissao hoje e o
+// fechamento (`PUT /payouts/:id` com status `pago`), e so ele.
 

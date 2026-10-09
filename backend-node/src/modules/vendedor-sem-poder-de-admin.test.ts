@@ -43,6 +43,7 @@ let outroSellerId: bigint
 const usuarios: bigint[] = []
 const sellers: bigint[] = []
 const clientes: bigint[] = []
+const fechamentos: bigint[] = []
 
 const agora = () => new Date()
 const MARCA = `VENDA ${String(Date.now()).slice(-6)}`
@@ -89,6 +90,7 @@ beforeAll(async () => {
 }, 60_000)
 
 afterAll(async () => {
+  if (fechamentos.length) await prisma.payouts.deleteMany({ where: { id: { in: fechamentos } } })
   if (clientes.length) await prisma.clients.deleteMany({ where: { id: { in: clientes } } })
   if (sellers.length) await prisma.sellers.deleteMany({ where: { id: { in: sellers } } })
   if (usuarios.length) await prisma.users.deleteMany({ where: { id: { in: usuarios } } })
@@ -108,10 +110,39 @@ const comoVendedor = () => ({ token: tokenVendedor })
 
 describe('o vendedor cadastra e olha — e nao administra', () => {
   it('NAO paga comissao', async () => {
-    const r = await api.post(`/api/sellers/${sellerId}/commissions/pay`, {}, comoVendedor())
-    // Pagar a própria comissão é o conflito de interesse mais direto que esta
-    // base permite escrever.
-    expect(r.status, 'o vendedor deu baixa na propria comissao').toBe(403)
+    // A porta mudou de lugar em 09/10/2026, e este teste mudou com ela.
+    //
+    // Antes batia em `POST /sellers/:id/commissions/pay`, o botao "$" da tela
+    // de Vendedores. Essa rota foi REMOVIDA — era a segunda porta de pagamento
+    // da mesma comissao, ver `payouts/comissao-nao-paga-duas-vezes.test.ts`.
+    // Apontada para la, a guarda passaria a provar um 404, que e verde por
+    // ausencia: nao diria nada sobre o perfil.
+    //
+    // Hoje quem quita comissao e o fechamento, e e nele que o vendedor tem de
+    // esbarrar. Pagar a propria comissao e o conflito de interesse mais direto
+    // que esta base permite escrever.
+    const fechamento = await prisma.payouts.create({
+      data: {
+        tenant_id: BigInt(tenantA), tipo: 'vendedor', pessoa_id: sellerId,
+        pessoa_origem: 'sellers', pessoa_nome: `${MARCA} VENDEDOR`,
+        periodo: '2026-05', valor_total: 100, valor_pago: 0, status: 'pendente',
+        ciclo: 'mensal', created_at: agora(), updated_at: agora(),
+      },
+      select: { id: true },
+    })
+    fechamentos.push(fechamento.id)
+
+    const r = await api.put(
+      `/api/payouts/${Number(fechamento.id)}`,
+      { status: 'pago', valor_pago: 100 },
+      comoVendedor()
+    )
+    expect(r.status, 'o vendedor quitou o proprio fechamento').toBe(403)
+
+    const depois = await prisma.payouts.findUniqueOrThrow({
+      where: { id: fechamento.id }, select: { status: true },
+    })
+    expect(depois.status, 'o 403 veio depois de o dado ja ter mudado').toBe('pendente')
   })
 
   it('NAO credita indicacao', async () => {

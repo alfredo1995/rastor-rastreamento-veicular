@@ -3,21 +3,28 @@ import { subirApi, tenantDeTeste, type ApiDeTeste } from '../../test-support/api
 import { prisma } from '../../config/database.js'
 
 /**
- * A MESMA COMISSAO NAO SAI DUAS VEZES (17/09/2026).
+ * A MESMA COMISSAO NAO SAI DUAS VEZES.
  *
  * Havia dois caminhos de pagamento de comissao que nao se enxergavam:
  *
  *   1. o botao "$" da tela de Vendedores
- *      (`POST /sellers/:id/commissions/pay`), que marca as pendentes como
+ *      (`POST /sellers/:id/commissions/pay`), que marcava as pendentes como
  *      pagas;
  *   2. o fechamento do mes, que somava `seller_commissions` **sem olhar o
  *      status** — o comentario no codigo dizia, com todas as letras, "pagas +
  *      pendentes".
  *
- * O financeiro que clicasse no "$" e depois gerasse e quitasse o fechamento
- * pagava o mesmo dinheiro duas vezes, sem nenhum aviso. Estes testes cobram as
- * duas metades: o que ja foi pago nao volta a ser apurado, e quitar o
- * fechamento marca as comissoes do periodo.
+ * Em 04/09/2026 as duas foram usadas para a mesma comissao e o vendedor
+ * recebeu duas vezes. Em 17/09/2026 os dois caminhos passaram a escrever na
+ * mesma coluna, o que resolveu UMA ordem: pagar pelo "$" e depois GERAR o
+ * fechamento. A outra ordem continuava aberta — gerar o fechamento primeiro
+ * (ele congela `valor_total` e fica `pendente`), clicar no "$", e entao clicar
+ * em "Pagar": o "$" nao mexe no fechamento ja gerado, a tela segue dizendo
+ * "PENDENTE / R$ x a pagar" e o segundo pagamento sai calado.
+ *
+ * Em 09/10/2026 a segunda porta deixou de existir. Estes testes cobram as tres
+ * metades: a porta fechada continua fechada, o que ja foi pago nao volta a ser
+ * apurado, e quitar o fechamento marca as comissoes do periodo.
  */
 
 let api: ApiDeTeste
@@ -78,24 +85,41 @@ async function apurado(periodo = PERIODO): Promise<number> {
 const statusDa = async (id: bigint) =>
   (await prisma.seller_commissions.findUniqueOrThrow({ where: { id }, select: { status: true } })).status
 
+describe('so existe uma porta de pagamento', () => {
+  it('a rota do botao "$" nao existe mais', async () => {
+    const pendente = await comissao(40)
+
+    // A rota vivia aqui ate 09/10/2026. Se ela voltar — por um merge, ou por
+    // alguem "restaurando" o botao da tela de Vendedores —, este teste e o que
+    // avisa, porque o defeito que ela traz de volta nao aparece em nenhuma
+    // tela: o fechamento ja gerado continua dizendo "a pagar".
+    const r = await api.post(`/api/sellers/${Number(sellerId)}/commissions/pay`, {})
+    expect(r.status, 'a segunda porta de pagamento de comissao voltou').toBe(404)
+
+    // E o mais importante: ela nao mexeu no dado.
+    expect(await statusDa(pendente)).toBe('pendente')
+
+    await prisma.seller_commissions.update({
+      where: { id: pendente }, data: { status: 'cancelada' },
+    })
+  })
+})
+
 describe('comissao ja paga nao volta ao fechamento', () => {
   it('a apuracao soma so o que esta pendente', async () => {
-    await comissao(100)
-    await comissao(70, 'pago') // ja paga pelo botao "$"
+    const pendente = await comissao(100)
+    await comissao(70, 'pago')
 
     // Ate 17/09/2026 isto somava 170: o dinheiro ja pago era apurado de novo.
     expect(await apurado()).toBe(100)
-  })
 
-  it('o botao "$" tira a comissao da proxima apuracao', async () => {
-    const antes = await apurado()
-    const nova = await comissao(50)
-    expect(await apurado()).toBe(antes + 50)
-
-    const pago = await api.post(`/api/sellers/${Number(sellerId)}/commissions/pay`, {})
-    expect(pago.status, pago.texto.slice(0, 200)).toBe(200)
-
-    expect(await statusDa(nova)).toBe('pago')
+    // Deixa a apuracao zerada para o proximo describe. Quem fazia isto era o
+    // teste do botao "$" — ele pagava TODAS as pendentes de passagem —, e ao
+    // remove-lo a limpeza foi junto: o teste seguinte apurava 180 e falhava
+    // por heranca, nao por defeito.
+    await prisma.seller_commissions.update({
+      where: { id: pendente }, data: { status: 'cancelada' },
+    })
     expect(await apurado()).toBe(0)
   })
 })
@@ -124,6 +148,52 @@ describe('fechamento quitado marca as comissoes do periodo', () => {
     // mesma comissao, e o botao "$" a pagaria uma segunda vez.
     expect(await statusDa(c)).toBe('pago')
     expect(await apurado()).toBe(0)
+  })
+
+  it('gerar de novo NAO reescreve o valor de um fechamento ja quitado', async () => {
+    // O fechamento de julho foi quitado no teste acima, por R$ 80. Uma
+    // comissao que nasca depois, no MESMO mes, e apurada em R$ 25 — e ate
+    // 09/10/2026 o "Gerar / Atualizar" trocava o `valor_total` de 80 para 25
+    // no fechamento ja pago. O registro do que saiu desaparecia, e quem nao
+    // sabe quanto saiu paga de novo.
+    const tardia = await comissao(25)
+    expect(await apurado()).toBe(25)
+
+    const quitado = fechamentos[0]
+
+    // O `generate` varre o TENANT inteiro: qualquer outro vendedor com
+    // comissao pendente em julho ganha um fechamento, e ele nao e nosso para
+    // deixar para tras. Anota o que existia antes e recolhe a diferenca.
+    const chaveDoPeriodo = { tenant_id: tenant, tipo: 'vendedor', periodo: PERIODO }
+    const antesDoGenerate = new Set(
+      (await prisma.payouts.findMany({ where: chaveDoPeriodo, select: { id: true } }))
+        .map((p) => String(p.id))
+    )
+
+    const r = await api.post('/api/payouts/generate', { tipo: 'vendedor', periodo: PERIODO })
+    expect(r.status, r.texto.slice(0, 200)).toBe(200)
+
+    for (const p of await prisma.payouts.findMany({ where: chaveDoPeriodo, select: { id: true } })) {
+      if (!antesDoGenerate.has(String(p.id))) fechamentos.push(p.id)
+    }
+
+    const depois = await prisma.payouts.findUniqueOrThrow({
+      where: { id: quitado }, select: { valor_total: true, valor_pago: true, status: true },
+    })
+    expect(Number(depois.valor_total), 'o valor do fechamento pago foi reescrito').toBe(80)
+    expect(Number(depois.valor_pago)).toBe(80)
+    expect(depois.status).toBe('pago')
+
+    // E o valor que ficou de fora nao some em silencio: volta na resposta,
+    // para a tela mostrar.
+    const avisados = (r.json.data?.apos_quitacao ?? []) as Array<Record<string, unknown>>
+    const meu = avisados.find((a) => Number(a.payout_id) === Number(quitado))
+    expect(meu, 'o valor apurado depois da quitacao nao foi avisado').toBeTruthy()
+    expect(Number(meu?.valor_apurado_depois)).toBe(25)
+
+    await prisma.seller_commissions.update({
+      where: { id: tardia }, data: { status: 'cancelada' },
+    })
   })
 
   it('fechamento ainda pendente nao marca nada', async () => {

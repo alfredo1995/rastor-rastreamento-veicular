@@ -114,9 +114,3 @@ export const commissions: RequestHandler = async (req, res, next) => {
   } catch (e) { next(e) }
 }
 
-export const payCommissions: RequestHandler = async (req, res, next) => {
-  try {
-    const count = await svc.payCommissions(Number(req.params.id), tid(req))
-    success(res, { comissoes_pagas: count }, `Comissões pagas: ${count}.`)
-  } catch (e) { next(e) }
-}

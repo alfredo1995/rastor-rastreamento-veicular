@@ -157,6 +157,18 @@ export default function Fechamentos({ tipo, title, pageColor }) {
   const [editForm, setEditForm] = useState({})
   const [saving, setSaving] = useState(false)
   const [uploadingKind, setUploadingKind] = useState(null)
+  // Quitar e acao de DINHEIRO, e ate 09/10/2026 saia em um clique, sem
+  // confirmacao e sem perguntar a forma de pagamento (a forma so entrava
+  // depois, pelo Editar). Nao ha desfazer visivel: a comissao do periodo e
+  // marcada como paga no mesmo PUT. Agora o clique abre esta confirmacao, que
+  // mostra de quem e, de que mes e quanto — e pergunta por onde o dinheiro
+  // saiu, que e o que faz o comprovante conferir depois.
+  const [aPagar, setAPagar] = useState(null)
+  const [formaDoPagamento, setFormaDoPagamento] = useState('pix')
+  const [pagando, setPagando] = useState(false)
+  // O que o "Gerar / Atualizar" encontrou DEPOIS de um fechamento ja quitado.
+  // Antes isto entrava por cima do valor pago, calado; ver `payouts.routes.ts`.
+  const [aposQuitacao, setAposQuitacao] = useState([])
   // `fileRef` saiu: o upload cria o <input type="file"> na hora (ver abaixo),
   // entao a referencia nunca era usada.
   const [toast, setToast] = useState('')
@@ -182,6 +194,7 @@ export default function Fechamentos({ tipo, title, pageColor }) {
     try {
       const res = await api.post('/payouts/generate', { tipo, periodo })
       const r = res.data.data || {}
+      setAposQuitacao(r.apos_quitacao || [])
       setToast(`Gerado: ${r.created} novos, ${r.updated} atualizados`)
       setTimeout(() => setToast(''), 2500)
       await fetchList()
@@ -221,14 +234,30 @@ export default function Fechamentos({ tipo, title, pageColor }) {
     }
   }
 
-  async function handleMarkPaid(item) {
+  function pedirConfirmacaoDePagamento(item) {
+    setFormaDoPagamento(item.forma_pagamento || 'pix')
+    setAPagar(item)
+  }
+
+  async function confirmarPagamento() {
+    const item = aPagar
+    if (!item) return
+    setPagando(true)
     try {
-      await api.put(`/payouts/${item.id}`, { valor_pago: item.valor_total, status: 'pago', data_pagamento: new Date().toISOString().slice(0, 10) })
+      await api.put(`/payouts/${item.id}`, {
+        valor_pago: item.valor_total,
+        status: 'pago',
+        forma_pagamento: formaDoPagamento,
+        data_pagamento: new Date().toISOString().slice(0, 10),
+      })
+      setAPagar(null)
       await fetchList()
       setToast('Marcado como pago')
       setTimeout(() => setToast(''), 1800)
     } catch (err) {
       setError(err.response?.data?.message || 'Erro')
+    } finally {
+      setPagando(false)
     }
   }
 
@@ -332,6 +361,33 @@ export default function Fechamentos({ tipo, title, pageColor }) {
         <KpiBox label="Pagos"    value={fmtNum(meta.counts?.pago || 0)} color="#34C759" />
       </div>
 
+      {/*
+        O "Gerar / Atualizar" nao reescreve fechamento ja quitado. Quando ele
+        apura valor DEPOIS do pagamento — uma comissao que nasceu mais tarde no
+        mesmo mes —, o numero nao entra por cima do que ja foi pago: aparece
+        aqui, com nome e valor, para alguem decidir. Entrar por cima apagava o
+        registro do que saiu, e quem nao sabe quanto saiu paga de novo.
+      */}
+      {aposQuitacao.length > 0 && (
+        <div style={{ ...card, borderColor: '#FF9500', background: 'rgba(255,149,0,0.06)', marginBottom: 16 }}>
+          <div style={{ fontWeight: 700, color: '#FF9500', marginBottom: 6 }}>
+            ⚠️ Valor apurado depois do pagamento
+          </div>
+          <div style={{ fontSize: 13, lineHeight: 1.5, marginBottom: 8 }}>
+            {aposQuitacao.length === 1 ? 'Um fechamento já quitado' : `${aposQuitacao.length} fechamentos já quitados`} deste
+            período não {aposQuitacao.length === 1 ? 'foi alterado' : 'foram alterados'}. O valor abaixo nasceu depois da
+            quitação e ainda não foi pago:
+          </div>
+          <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13, lineHeight: 1.7 }}>
+            {aposQuitacao.map((a) => (
+              <li key={a.payout_id}>
+                <strong>{a.pessoa_nome}</strong> — {fmtBRL(a.valor_apurado_depois)} (fechamento {a.status})
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       {error && (
         <div style={{ ...card, borderColor: '#FF3B30', background: 'rgba(255,59,48,0.06)', marginBottom: 16 }}>
           <div style={{ fontWeight: 700, color: '#FF3B30' }}>{error}</div>
@@ -428,7 +484,7 @@ export default function Fechamentos({ tipo, title, pageColor }) {
                   alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap',
                 }}>
                   {p.status !== 'pago' && (
-                    <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={() => handleMarkPaid(p)}>Pagar</button>
+                    <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={() => pedirConfirmacaoDePagamento(p)}>Pagar</button>
                   )}
                   <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={() => openEdit(p)}>Editar</button>
                 </div>
@@ -508,6 +564,56 @@ export default function Fechamentos({ tipo, title, pageColor }) {
                   <textarea rows={2} value={editForm.observacao} onChange={(e) => setEditForm({ ...editForm, observacao: e.target.value })} />
                 </div>
               </Secao>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {aPagar && (
+        <div className="ios-modal-overlay" onClick={() => !pagando && setAPagar(null)}>
+          <div className="ios-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 440 }}>
+            <div className="ios-modal-header">
+              <button className="ios-btn ios-btn-plain" onClick={() => setAPagar(null)} disabled={pagando}>Cancelar</button>
+              <h2>Confirmar pagamento</h2>
+              <span style={{ width: 70 }} />
+            </div>
+            <div className="ios-modal-body">
+              <div className="ios-card" style={{ padding: 12, marginBottom: 16, borderLeft: '4px solid #34C759' }}>
+                <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 6 }}>{aPagar.pessoa_nome}</div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  <Chip cor="blue" icone="📅">{aPagar.periodo}</Chip>
+                  <Chip cor="green" icone="💰">{fmtBRL(aPagar.valor_total)}</Chip>
+                </div>
+              </div>
+
+              <Secao icone="💳" titulo="Como o dinheiro saiu">
+                <div className="ios-form-row">
+                  <label>Forma de pagamento</label>
+                  <select value={formaDoPagamento} onChange={(e) => setFormaDoPagamento(e.target.value)}>
+                    {FORMA_PAGAMENTO.filter((f) => f.value).map((f) => (
+                      <option key={f.value} value={f.value}>{f.label}</option>
+                    ))}
+                  </select>
+                </div>
+              </Secao>
+
+              {/*
+                O texto diz o que nao se ve na tela: o PUT que quita tambem
+                marca as comissoes do periodo como pagas, e e por isso que elas
+                nao voltam a ser apuradas. Quem nao sabe disso procura o botao
+                de baixa em outro lugar — que e exatamente como o vendedor
+                recebeu duas vezes em 04/09/2026.
+              */}
+              <p style={{ fontSize: 12.5, lineHeight: 1.5, color: 'var(--color-text-secondary)', margin: '4px 2px 0' }}>
+                Este é o único lugar que paga comissão. Ao confirmar, as comissões
+                de {aPagar.periodo} deste vendedor ficam marcadas como pagas e não
+                voltam a ser apuradas no próximo fechamento.
+              </p>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'center', padding: '4px 20px 20px' }}>
+              <button className="ios-btn ios-btn-success" onClick={confirmarPagamento} disabled={pagando}>
+                {pagando ? 'Pagando...' : `Pagar ${fmtBRL(aPagar.valor_total)}`}
+              </button>
             </div>
           </div>
         </div>

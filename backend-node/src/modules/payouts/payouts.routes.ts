@@ -121,13 +121,17 @@ interface PreviewRow {
  *
  * Ate aqui somava "pagas + pendentes", e havia DOIS caminhos de pagamento que
  * nao se enxergavam: o botao "$" da tela de Vendedores
- * (`POST /sellers/:id/commissions/pay`, que marca as pendentes como pagas) e o
- * fechamento do mes. Quem clicasse no botao e depois quitasse o fechamento
+ * (`POST /sellers/:id/commissions/pay`, que marcava as pendentes como pagas) e
+ * o fechamento do mes. Quem clicasse no botao e depois quitasse o fechamento
  * pagava o MESMO dinheiro duas vezes, sem nenhum aviso.
  *
- * Agora os dois caminhos olham a mesma coluna: o que ja foi pago nao volta a
- * ser apurado, e quitar o fechamento marca as comissoes do periodo como pagas
- * (ver o PUT abaixo).
+ * Isto fechou metade do buraco — o que ja foi pago nao volta a ser apurado, e
+ * quitar o fechamento marca as comissoes do periodo (ver o PUT abaixo). A
+ * outra metade so caiu em 09/10/2026, quando a segunda porta deixou de
+ * existir: o "$" nao enxergava o fechamento JA GERADO, que guarda
+ * `valor_total` congelado e segue `pendente` na tela mesmo depois de as
+ * comissoes virarem `pago`. Hoje este modulo e o UNICO lugar que quita
+ * comissao — ver `sellers.routes.ts`.
  */
 async function previewVendedores(tenantId: bigint, periodo: string): Promise<PreviewRow[]> {
   const { dataDe, dataAte } = monthBounds(periodo)
@@ -396,6 +400,84 @@ payoutsRouter.get('/payouts', async (req, res, next) => {
   } catch (e) { next(e) }
 })
 
+/** O que uma passada do `generate` fez com uma pessoa apurada. */
+type EfeitoDaGeracao =
+  | { efeito: 'criado' }
+  | { efeito: 'atualizado' }
+  | { efeito: 'apos_quitacao'; payout_id: bigint; status: string }
+
+/**
+ * Cria ou atualiza o fechamento de UMA pessoa apurada.
+ *
+ * Mora fora do handler porque o laco ja tem tres saidas e o `generate` passou
+ * do teto de linhas da catraca de lint quando a terceira entrou.
+ */
+async function gerarFechamentoDe(
+  tenantId: bigint, tipo: string, periodo: string, r: PreviewRow
+): Promise<EfeitoDaGeracao> {
+  const existing = await prisma.payouts.findFirst({
+    // `pessoa_origem` ENTRA na busca. Sem ela, `installers.id` e `users.id`
+    // colidem — sao sequencias independentes — e a segunda origem e tratada
+    // como a mesma pessoa. Medido em 28/08/2026: o tecnico apurado em
+    // R$ 540,00 (origem `installers`) era sobrescrito pela linha de `users`,
+    // que vale sempre 0, e o fechamento saia pagando ZERO a quem trabalhou.
+    // Sem erro em lugar nenhum: um zero se le como 'nao produziu neste mes'.
+    where: {
+      tenant_id: tenantId, tipo, periodo,
+      pessoa_id: r.pessoa_id, pessoa_origem: r.pessoa_origem,
+    },
+  })
+
+  if (!existing) {
+    await prisma.payouts.create({
+      data: {
+        tenant_id: tenantId,
+        tipo,
+        pessoa_id: r.pessoa_id,
+        pessoa_origem: r.pessoa_origem,
+        pessoa_nome: r.pessoa_nome,
+        periodo,
+        valor_total: r.valor_total,
+        valor_pago: 0,
+        status: 'pendente',
+        ciclo: 'mensal',
+        created_at: new Date(),
+        updated_at: new Date(),
+      },
+    })
+    return { efeito: 'criado' }
+  }
+
+  // FECHAMENTO JA QUITADO NAO E REESCRITO (09/10/2026).
+  //
+  // Isto reescrevia `valor_total` de qualquer fechamento existente, inclusive
+  // de um ja `pago`. Como a apuracao so soma comissao PENDENTE, uma comissao
+  // que nascesse no mesmo mes depois do pagamento (a ativacao de outra placa,
+  // por exemplo) fazia o "Gerar / Atualizar" trocar o valor do fechamento
+  // quitado pelo da comissao nova: o cartao passava a dizer "pago, R$ 5,00"
+  // quando tinham saido R$ 9,98, e o registro do que foi pago de fato sumia.
+  //
+  // Perder o valor pago e o passo anterior a pagar duas vezes: quem reabre um
+  // fechamento com valor trocado nao tem como saber quanto ja saiu. O que foi
+  // quitado fica como esta, e o valor apurado depois e devolvido na resposta
+  // para a tela mostrar — em vez de entrar por cima, calado.
+  if (existing.status === 'pago' || existing.status === 'parcial') {
+    return { efeito: 'apos_quitacao', payout_id: existing.id, status: existing.status }
+  }
+
+  // Atualiza valor_total apenas; preserva status/forma/comprovante/nf.
+  await prisma.payouts.update({
+    where: { id: existing.id },
+    data: {
+      valor_total: r.valor_total,
+      pessoa_nome: r.pessoa_nome,
+      pessoa_origem: r.pessoa_origem,
+      updated_at: new Date(),
+    },
+  })
+  return { efeito: 'atualizado' }
+}
+
 // POST /payouts/generate
 payoutsRouter.post('/payouts/generate', async (req, res, next) => {
   try {
@@ -405,52 +487,27 @@ payoutsRouter.post('/payouts/generate', async (req, res, next) => {
     const rows = await APURACAO[tipo](tenantId, periodo)
 
     let created = 0, updated = 0
+    /** Fechamentos ja quitados com valor apurado DEPOIS — nao sao tocados. */
+    const aposQuitacao: Array<Record<string, unknown>> = []
+
     for (const r of rows) {
-      const existing = await prisma.payouts.findFirst({
-        // `pessoa_origem` ENTRA na busca. Sem ela, `installers.id` e `users.id`
-        // colidem — sao sequencias independentes — e a segunda origem e tratada
-        // como a mesma pessoa. Medido em 28/08/2026: o tecnico apurado em
-        // R$ 540,00 (origem `installers`) era sobrescrito pela linha de `users`,
-        // que vale sempre 0, e o fechamento saia pagando ZERO a quem trabalhou.
-        // Sem erro em lugar nenhum: um zero se le como 'nao produziu neste mes'.
-        where: {
-          tenant_id: tenantId, tipo, periodo,
-          pessoa_id: r.pessoa_id, pessoa_origem: r.pessoa_origem,
-        },
-      })
-      if (existing) {
-        // Atualiza valor_total apenas; preserva status/forma/comprovante/nf.
-        await prisma.payouts.update({
-          where: { id: existing.id },
-          data: {
-            valor_total: r.valor_total,
-            pessoa_nome: r.pessoa_nome,
-            pessoa_origem: r.pessoa_origem,
-            updated_at: new Date(),
-          },
+      const r2 = await gerarFechamentoDe(tenantId, tipo, periodo, r)
+      if (r2.efeito === 'criado') created++
+      else if (r2.efeito === 'atualizado') updated++
+      else {
+        aposQuitacao.push({
+          payout_id: Number(r2.payout_id),
+          pessoa_nome: r.pessoa_nome,
+          valor_apurado_depois: r.valor_total,
+          status: r2.status,
         })
-        updated++
-      } else {
-        await prisma.payouts.create({
-          data: {
-            tenant_id: tenantId,
-            tipo,
-            pessoa_id: r.pessoa_id,
-            pessoa_origem: r.pessoa_origem,
-            pessoa_nome: r.pessoa_nome,
-            periodo,
-            valor_total: r.valor_total,
-            valor_pago: 0,
-            status: 'pendente',
-            ciclo: 'mensal',
-            created_at: new Date(),
-            updated_at: new Date(),
-          },
-        })
-        created++
       }
     }
-    success(res, { tipo, periodo, created, updated, total_pessoas: rows.length })
+
+    success(res, {
+      tipo, periodo, created, updated, total_pessoas: rows.length,
+      apos_quitacao: aposQuitacao,
+    })
   } catch (e) { next(e) }
 })
 
@@ -559,10 +616,9 @@ payoutsRouter.put('/payouts/:id', async (req, res, next) => {
 
     // Fechamento de vendedor QUITADO marca as comissoes do periodo como pagas.
     //
-    // Sem isto, o outro caminho (o botao "$" da tela de Vendedores) tornaria a
-    // apurar as mesmas comissoes no mes seguinte — e, do outro lado, o
-    // fechamento pagaria de novo o que o botao ja tinha pago. As duas metades
-    // precisam escrever na mesma coluna.
+    // E aqui que a comissao muda de status: desde 09/10/2026 nao ha outro
+    // caminho. Enquanto o botao "$" da tela de Vendedores existiu, sem isto
+    // ele tornaria a apurar no mes seguinte o que o fechamento ja tinha pago.
     if (data.status === 'pago' && item.tipo === 'vendedor' && item.pessoa_origem === 'sellers') {
       const { dataDe, dataAte } = monthBounds(item.periodo)
       const marcadas = await prisma.seller_commissions.updateMany({

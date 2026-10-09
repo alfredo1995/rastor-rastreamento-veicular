@@ -231,7 +231,6 @@ Base: `requireAuth` + `requireTenant` (`sellers.routes.ts:8`).
 | PUT | `/sellers/:id` | admin,supervisor,vendedor | path: id; body | atualizado | frontend web | `sellers.routes.ts:21` | `index.php:208` |
 | DELETE | `/sellers/:id` | admin,supervisor,vendedor | path: id | remoção | frontend web | `sellers.routes.ts:22` | `index.php:208` |
 | GET | `/sellers/:id/commissions` | admin,financeiro,vendedor | path: id | comissões | frontend web | `sellers.routes.ts:24` | `index.php:209` |
-| POST | `/sellers/:id/commissions/pay` | admin,financeiro | path: id | paga comissões | frontend web | `sellers.routes.ts:25` | `index.php:210` (método `payCommission`) |
 
 ---
 
@@ -510,7 +509,7 @@ Base: `requireAuth` + `requireTenant` + `requireProfile('admin','supervisor','ve
 
 - **Presentes nos dois backends:** auth, tenants(admin), users, platform-plans, dashboard, clients (todos os subrecursos), vehicles, devices, device-models, vehicle-assembly, chips, fornecedores, apns, operadoras, pacotes-mb, tecnologias, service-orders, installation-points, installers, sellers, invoices, expenses, cashflow, plans, tracking, geofences, sync, migration, contracts (+ sign público), support-tickets, notifications, automations, whatsapp, bot (+ webhook), plates, webhooks(payments), settings (exceto `/settings/logo`), integrations, reports(financial/sellers/installations/clients), bulk-import, portal do cliente.
 - **Apenas no Node (roadmap / recentes):** `reports/strategic`, `settings/logo` (GET/DELETE), e os módulos **leads, dunning, agenda, payouts, nps, referrals** (incluindo suas rotas públicas `/portal/nps/:token` e `/portal/indique/:code`).
-- **Diferença de nomenclatura de handler:** no PHP `sellers/:id/commissions/pay` chama `payCommission` (`index.php:210`), enquanto o Node usa `payCommissions` (`sellers.routes.ts:25`) — o caminho e o comportamento são equivalentes.
+- **`sellers/:id/commissions/pay` nao existe mais no Node** (removida em 09/10/2026). Era a segunda porta de pagamento da mesma comissao, e em 04/09/2026 ela e o fechamento pagaram o mesmo vendedor duas vezes. Quem quita comissao hoje e `PUT /payouts/:id` com `status: 'pago'`, e so ele — ver `sellers.routes.ts`. No PHP legado a rota existe e chama `payCommission` (`index.php:210`).
 - **NÃO DETERMINADO:** os campos exatos de body de cada POST/PUT não foram inventariados aqui rota a rota; a coluna "Params principais" resume o essencial observável nas rotas. Para o contrato de request/response detalhado do portal do cliente, ver `docs/API_PORTAL_CLIENTE.md`.
 
 ---

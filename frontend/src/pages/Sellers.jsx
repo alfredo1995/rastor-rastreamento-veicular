@@ -1,12 +1,22 @@
 /**
  * VENDEDORES.
  *
- * `POST /sellers/:id/commissions/pay` existia sem tela: marcar as comissoes de
- * um vendedor como pagas so dava por `curl`. Achado em 25/08/2026.
+ * ESTA TELA NAO PAGA. Aqui se cadastra o vendedor, o percentual e a meta; quem
+ * quita comissao e Fechamentos > Vendedores, e so ele.
+ *
+ * Havia um botao "$" nesta tela ("Pagar comissoes"), que chamava
+ * `POST /sellers/:id/commissions/pay` e marcava as pendentes como pagas. Era a
+ * segunda porta de pagamento da MESMA comissao: em 04/09/2026 ela e o
+ * fechamento foram usados para a mesma comissao e o vendedor recebeu duas
+ * vezes. O "$" nao enxergava o fechamento ja gerado — que congela o valor e
+ * continua dizendo "PENDENTE / R$ x a pagar" mesmo depois de as comissoes
+ * virarem `pago` —, entao quem clicasse nos dois pagava duas vezes sem aviso
+ * nenhum. A rota foi removida junto com o botao em 09/10/2026; para quitar
+ * fora do ciclo, crie o fechamento do periodo e quite por la, que e onde ficam
+ * valor, forma de pagamento e comprovante.
  */
 
 import CrudPage from '../components/CrudPage'
-import api from '../services/api'
 import { STATUS_FILTERS_ATIVO_INATIVO } from '../utils/statusFilters'
 
 const columns = [
@@ -74,25 +84,6 @@ const formFields = [
     visivelSe: (_form, editando) => !editando || !editando.user_id },
 ]
 
-const acoes = [
-  {
-    chave: 'pagar-comissoes',
-    rotulo: 'Pagar comissões',
-    titulo: 'Marcar as comissões pendentes deste vendedor como pagas',
-    cor: 'var(--color-green)',
-    aoClicar: async (item) => {
-      const r = await api.post(`/sellers/${item.id}/commissions/pay`)
-      // A resposta traz QUANTAS foram pagas. Sem mostrar o numero, pagar zero
-      // comissoes fica indistinguivel de pagar dez — e o clique parece nao ter
-      // funcionado quando na verdade nao havia nada pendente.
-      const n = r.data.data?.comissoes_pagas ?? 0
-      return n > 0
-        ? `${n} comissao(oes) de ${item.nome} marcada(s) como paga(s).`
-        : `${item.nome} nao tinha comissao pendente.`
-    },
-  },
-]
-
 export default function Sellers() {
   return (
     <CrudPage
@@ -112,7 +103,6 @@ export default function Sellers() {
       columns={columns}
       formFields={formFields}
       statusFilters={STATUS_FILTERS_ATIVO_INATIVO}
-      rowActions={acoes}
     />
   )
 }
