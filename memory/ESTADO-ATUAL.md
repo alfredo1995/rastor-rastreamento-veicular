@@ -102,6 +102,43 @@ nao paga comissao em Fechamentos.
    sai literal na pagina que o cliente assina. O que esta no modelo e o que vai
    para o documento assinado.
 
+## 09/10 — o conserto do lead 76 rodou, ficou verde e NAO mexeu em nada
+
+O delta `2026-10-08-agendamento-que-a-tela-empurrou-postgres.sql` esta em
+`schema_migrations` como **aplicado** e atualizou **zero linhas**. Medido hoje:
+a tela do lead 76 seguia em 16/10 as **18:00** e o `updated_at` em 02/10 — a
+linha nunca tinha sido tocada. O relatorio de ontem afirmou que estava
+corrigido, e a afirmacao vinha do ARQUIVO SQL, nao do dado.
+
+**A causa:** o `WHERE` comparava com `timestamp '2026-10-16 21:00:00'`, um
+literal **sem fuso**, contra uma coluna `timestamptz`. O PostgreSQL resolve
+literal sem fuso na zona da SESSAO, e a do `rastor-pg` e `America/Sao_Paulo`
+(`SHOW TimeZone`) — entao o literal virou 21:00 **-03** e nunca igualou o valor
+guardado, 21:00 **UTC**. Setimo caso de [[configuracao-que-nao-faz-nada]].
+
+**O conserto de fundo nao e o horario, e o delta que nao avisa que errou o
+alvo.** O delta novo (`2026-10-09-agendamento-do-lead-76-que-o-delta-nao-alcancou`)
+escreve o fuso no literal e **ESTOURA** quando nao acha a linha; "ja esta
+certo" continua passando, para que restaurar um backup antigo e reaplicar nao
+quebre o deploy. A guarda foi provada REPROVANDO, com o alvo trocado por um id
+inexistente. Varri os outros deltas de 08/10: e o unico com esse padrao, e os
+do telefone pegaram (sobrou 1 numero com 55 na frente em 1.311 leads da 65 — o
+do lead 1462, deixado errado de proposito).
+
+No ar: lead 76 em `2026-10-16 15:00-03`, `updated_at` intacto de proposito.
+
+**O que a conferencia na TELA achou de passagem, e o banco nao diria:** a ficha
+e o cartao do funil mostram so a **DATA** (`dataDoInstanteBr`, que e
+`toLocaleDateString`). A **hora combinada** — exatamente o campo que derivava
+3h por Salvar — nao aparece em nenhuma visao de leitura: so no formulario de
+Editar. Quem quer saber a que horas vai visitar precisa abrir o cadastro.
+Nao corrigido.
+
+Roteiro so-leitura (recusa qualquer metodo que nao seja GET, e por isso pode
+rodar na empresa 65, cliente real): `scripts/roteiros/conferir-agendamento-do-lead-76.mjs`.
+Ele ancora na API, nao numa string escrita a mao, e reprovou de verdade na
+primeira volta. Print: `Downloads/agendamento-lead-76-02-campo-no-formulario.png`.
+
 ## 09/10 — Relatorios: as listas viraram GRADE de cartoes
 
 *"em relatorios as partes que sao planilhas se tornarem card"*, com o print do
