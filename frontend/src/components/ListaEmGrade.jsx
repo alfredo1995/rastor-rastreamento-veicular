@@ -20,7 +20,12 @@
  */
 export default function ListaEmGrade({ min = 330, gap = 12, children, style }) {
   return (
-    <div style={{
+    /* O `data-lista-em-grade` existe para ser MEDIDO de fora: o roteiro de
+       conferencia precisava distinguir o cartao de um registro do cartao que
+       e o PAINEL em volta dele, e contando `.ios-card` ele reprovava tres
+       telas certas — a largura que media era a da secao, nao a do registro.
+       Ver scripts/roteiros/conferir-listas-em-grade.mjs. */
+    <div data-lista-em-grade="" style={{
       display: 'grid', gap,
       gridTemplateColumns: `repeat(auto-fill, minmax(min(${min}px, 100%), 1fr))`,
       ...style,
