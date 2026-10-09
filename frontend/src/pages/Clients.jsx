@@ -31,8 +31,14 @@ import IconeDoCliente from '../components/IconeDoCliente'
  * (documento + cobranca + fantasia nao cabem numa so num cartao de 330px), as
  * tres linhas de atributo e a fileira de acoes. Mexer aqui sem conferir a
  * segunda faixa de chips corta a ultima linha — o cartao tem `overflow:
- * hidden`, entao o que nao cabe some sem aviso. */
-const ALTURA_DO_CARTAO = 212
+ * hidden`, entao o que nao cabe some sem aviso.
+ *
+ * Medido na empresa 66 em 09/10/2026, e nao estimado: com 212 px, NOVE dos
+ * vinte cartoes da primeira tela perdiam 3 px — os de razao social comprida,
+ * que sao justamente os que tem nome fantasia e por isso quebram os chips em
+ * duas faixas. `scripts/roteiros/` tem o medidor (`scrollHeight` contra
+ * `clientHeight`), porque a olho 3 px cortados nao se ve. */
+const ALTURA_DO_CARTAO = 218
 
 const DRAFT_KEY = 'rastor_client_draft'
 
@@ -1412,7 +1418,7 @@ export default function Clients() {
                         {item.nome_fantasia && (
                           <ChipInfo cor="var(--color-blue)" fundo="rgba(0,122,255,0.12)">
                             <span style={{
-                              maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+                              maxWidth: 120, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
                             }} title={item.nome_fantasia}>🏢 {item.nome_fantasia}</span>
                           </ChipInfo>
                         )}
