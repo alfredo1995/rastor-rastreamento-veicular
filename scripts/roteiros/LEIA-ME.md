@@ -1,8 +1,10 @@
 # Os roteiros — o mesmo dia, pelos dois lados, percorrido de verdade
 
-Sete programas que, juntos, produzem seis artefatos — o mesmo dia de
+Oito programas que, juntos, produzem sete artefatos — o mesmo dia de
 trabalho visto do celular do técnico, da mesa do escritório, do funil de quem
-vende e das contas de quem recebe e paga, **com o print de cada tela**.
+vende e das contas de quem recebe e paga, **com o print de cada tela** — e um
+oitavo que, em vez de um lado do dia, percorre o **ciclo inteiro de um
+negócio**, do primeiro telefonema até o dinheiro em caixa.
 
 - `percorrer-celular.mjs` abre o Chrome em tamanho de celular (412 × 915),
   entra como técnico e **executa o fluxo**: inicia a visita, manda recado ao
@@ -42,10 +44,36 @@ vende e das contas de quem recebe e paga, **com o print de cada tela**.
   prints em `Downloads/funil-NN-*.png`. Ele é **repetível**: escolhe uma placa
   e um CNPJ ainda livres a cada rodada, porque apagar veículo e ordem é baixa
   lógica e a linha antiga continua ocupando o índice único.
+- `percorrer-ciclo-completo.mjs` é o único que não mostra um LADO do dia: ele
+  percorre o **ciclo inteiro**, com um negócio só, do telefonema à fatura paga
+  — lead no funil, conversão em cliente, placa com plano, contrato gerado e
+  **assinado no celular do cliente** (sem login, pelo link), ordem com dia,
+  hora, técnico e vendedor, montagem pela gestão, o técnico concluindo **no
+  telefone**, e então a ativação, a comissão, a fatura e o caixa. Cinquenta e
+  seis prints em `Downloads/ciclo-NN-*.png`, mais o `ciclo-indice.json`.
+  **Troca a largura da janela no meio do percurso**, duas vezes, porque duas
+  das etapas acontecem em telefone e não em computador — e é do índice que
+  `montar-ciclo.py` tira a largura de cada print. É repetível: escolhe placa e
+  CNPJ livres a cada rodada e apaga o que a anterior deixou. Consome **um
+  rastreador e um chip** do estoque livre por rodada.
+- `gerar-foto-de-ensaio.py` desenha a foto que o técnico envia na ordem. Ela se
+  identifica como desenho, de propósito: a empresa exige uma foto para
+  concluir, um PNG de 1 pixel passaria pela regra sem mostrar nada, e foto de
+  verdade poria veículo de alguém num roteiro de teste.
 - `montar-artefato.py <roteiro.json> <saida.html>` lê esses PNGs, embute cada
   um na página (base64) e escreve o passo a passo. **O desenho mora no
   programa, e o texto no JSON**: os dois lados do mesmo dia precisam parecer o
   mesmo documento, senão o leitor acha que são dois sistemas.
+
+`montar-ciclo.py` é o irmão de `montar-artefato.py` para o ciclo completo, com
+o **mesmo desenho** e três acréscimos: duas larguras na mesma página, um bloco
+de **preparo** (em que empresa, com quais logins, com que estoque — sem isso
+quem vai repetir trava no meio) e um bloco de **onde se tropeça** no pé. Ele
+recusa montar se texto e percurso discordarem: passo sem print, ou print sem
+passo, sairia como uma página a menos sem ninguém notar. `--embutir` põe as
+imagens dentro do HTML, e `--de=<pasta>` lê os PNGs de outro lugar (é assim que
+a versão publicada usa os prints reduzidos a 256 cores — 2,4 MB no lugar de
+6,1, sem perder uma letra).
 
 `roteiro-celular.json`, `roteiro-escritorio.json`, `roteiro-vendas.json`,
 `roteiro-financeiro.json` e `roteiro-funil-e-agenda.json` são esses textos — o título,
