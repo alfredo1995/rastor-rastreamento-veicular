@@ -200,7 +200,7 @@ export const CAIXA_DO_LEAD = {
  *   de cadastro que recusa o que nao entende perde dado, e anotacao estranha
  *   quem atende confere — telefone apagado, nao.
  */
-const campoDeTelefone = (rotulo: string) => z
+const campoDeTelefone = (rotulo: string, soCelular = false) => z
   .string()
   .max(20)
   .optional()
@@ -230,7 +230,7 @@ const campoDeTelefone = (rotulo: string) => z
    * campo errado.
    */
   .superRefine((v, ctx) => {
-    const motivo = motivoDeTelefoneInvalido(v, rotulo)
+    const motivo = motivoDeTelefoneInvalido(v, rotulo, { soCelular })
     if (motivo) ctx.addIssue({ code: z.ZodIssueCode.custom, message: motivo })
   })
 
@@ -251,7 +251,9 @@ const baseSchema = z.object({
       if (motivo) ctx.addIssue({ code: z.ZodIssueCode.custom, message: motivo })
     }),
   telefone: campoDeTelefone('Telefone'),
-  whatsapp: campoDeTelefone('WhatsApp'),
+  // `soCelular`: WhatsApp nao atende em fixo, e e este campo que vira `wa.me`
+  // e mensagem da regua. Ver `motivoDeTelefoneInvalido` em `core/telefone.ts`.
+  whatsapp: campoDeTelefone('WhatsApp', true),
   email: z.string().max(255).optional().nullable(),
   email_secundario: z.string().max(255).optional().nullable(),
   endereco: z.string().max(255).optional().nullable(),

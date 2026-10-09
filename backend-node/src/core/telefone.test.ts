@@ -150,3 +150,113 @@ describe('o nono digito do celular', () => {
     expect(motivoDeTelefoneInvalido('4499980053', 'WhatsApp')).toContain('WhatsApp')
   })
 })
+
+/**
+ * O DDD QUE EXISTE, E O NUMERO INTEIRO.
+ *
+ * Entrou em 09/10/2026, a pedido do dono, depois de ele simular um cadastro
+ * com `(55) 99952-5677` achando que o 55 era o codigo do pais no lugar do DDD.
+ *
+ * A guarda tem TRES lados, e o terceiro e o que esta regra mais arrisca
+ * quebrar:
+ *
+ * 1. recusa o DDD que nao existe e o numero pela metade — o que foi pedido;
+ * 2. **aceita os 67 DDDs reais, o 55 entre eles** — recusar o 55 era a leitura
+ *    obvia do pedido, e teria bloqueado todo cliente do oeste do RS para nao
+ *    resolver nada, porque um celular de Santa Maria e indistinguivel de um
+ *    numero colado com o 55 do pais;
+ * 3. **aceita o que ja passava**: fixo de dez digitos, zero na frente, vazio,
+ *    texto. Regra nova e onde a antiga morre em silencio — ver
+ *    [[guarda-nova-engole-o-caso-do-teste]].
+ */
+describe('o DDD e o numero inteiro', () => {
+  it('recusa os DDDs que nao sao de cidade nenhuma', () => {
+    // Os 22 buracos da faixa 11-99. Um de cada ponta e um do meio.
+    for (const ddd of ['10', '20', '30', '50', '60', '70', '80', '90', '23', '39']) {
+      const motivo = motivoDeTelefoneInvalido(`${ddd}999525677`)
+      expect(motivo, `DDD ${ddd} passou, e ele nao existe`).toBeTruthy()
+      expect(motivo).toContain(ddd)
+    }
+  })
+
+  /*
+   * O LADO QUE A REGRA MAIS ARRISCA. Uma lista escrita a mao esquece DDD, e
+   * DDD esquecido nao aparece como erro: aparece como "nao consigo cadastrar
+   * esse cliente", meses depois, numa cidade so. Entao a guarda cobra os 67,
+   * um por um — nao uma amostra.
+   */
+  it('aceita os 67 DDDs que existem no Brasil', () => {
+    const todos = [
+      11, 12, 13, 14, 15, 16, 17, 18, 19,
+      21, 22, 24, 27, 28,
+      31, 32, 33, 34, 35, 37, 38,
+      41, 42, 43, 44, 45, 46, 47, 48, 49,
+      51, 53, 54, 55,
+      61, 62, 63, 64, 65, 66, 67, 68, 69,
+      71, 73, 74, 75, 77, 79,
+      81, 82, 83, 84, 85, 86, 87, 88, 89,
+      91, 92, 93, 94, 95, 96, 97, 98, 99,
+    ]
+    expect(todos.length, 'a lista do teste mudou de tamanho').toBe(67)
+    for (const ddd of todos) {
+      expect(motivoDeTelefoneInvalido(`${ddd}999525677`), `DDD ${ddd} foi recusado`).toBeNull()
+    }
+  })
+
+  it('o DDD 55 e Santa Maria/RS, e o celular de la passa inteiro', () => {
+    // O numero exato do relato de 09/10/2026. Recusar isto era o pedido
+    // literal, e seria o defeito: ver o comentario de `DDDS_VALIDOS`.
+    expect(motivoDeTelefoneInvalido('(55) 99952-5677')).toBeNull()
+  })
+
+  it('recusa o numero pela metade, dizendo quantos digitos faltam', () => {
+    const motivo = motivoDeTelefoneInvalido('(11) 9995')
+    expect(motivo, 'meio numero foi gravado sem reclamacao').toBeTruthy()
+    expect(motivo).toContain('6')
+    // E o numero digitado aparece no texto: "incompleto" sem o numero nao diz
+    // qual dos quatro campos de telefone da ficha esta errado.
+    expect(motivo).toContain('(11) 9995')
+  })
+
+  it('recusa digito a mais — dois numeros colados no mesmo campo', () => {
+    // 12 digitos que NAO comecam em 55 nao sao formato internacional: nada os
+    // corta, entao sobrou digito.
+    expect(motivoDeTelefoneInvalido('119995256771')).toBeTruthy()
+  })
+
+  it('dez digitos so e fixo se a terceira casa for 2, 3, 4 ou 5', () => {
+    // 6, 7 e 8 eram faixa de celular antes do nono digito: dez digitos ali e
+    // numero truncado, igual ao 9 — e passava ate 09/10/2026.
+    expect(motivoDeTelefoneInvalido('4488120053')).toContain('NOVE')
+    expect(motivoDeTelefoneInvalido('4477120053')).toContain('NOVE')
+    // 0 e 1 nao sao nem fixo nem celular, e ganham texto proprio: mandar
+    // "falta o 9" manda escrever um numero igualmente impossivel.
+    expect(motivoDeTelefoneInvalido('4411120053')).toContain('2, 3, 4 ou 5')
+  })
+
+  it('WhatsApp exige celular; Telefone continua aceitando fixo', () => {
+    const fixo = '(41) 3555-0100'
+    expect(motivoDeTelefoneInvalido(fixo, 'Telefone')).toBeNull()
+    const motivo = motivoDeTelefoneInvalido(fixo, 'WhatsApp', { soCelular: true })
+    expect(motivo, 'fixo no WhatsApp vira wa.me que nao entrega nada').toBeTruthy()
+    expect(motivo).toContain('WhatsApp')
+    // E o celular passa nos dois.
+    expect(motivoDeTelefoneInvalido('(41) 99555-0100', 'WhatsApp', { soCelular: true })).toBeNull()
+  })
+
+  /*
+   * O TERCEIRO LADO, repetido de proposito: tudo o que ja passava continua
+   * passando. Sem isto, "recusa numero incompleto" vira "recusa 0800", e o
+   * cadastro da empresa 2 para de gravar de novo — exatamente o acidente de
+   * 08/10/2026, documentado dentro de `motivoDeTelefoneInvalido`.
+   */
+  it('nada do que ja passava passou a ser recusado', () => {
+    for (const bom of [
+      '', 'nao tem', '(41) 3555-0100', '(44) 99998-0053', '44999980053',
+      '5511991785801', '+55 (11) 99178-5801', '01839081457', '(018) 3908-1457',
+      '08007771234', '0300 313 1234', '55998765432',
+    ]) {
+      expect(motivoDeTelefoneInvalido(bom), `"${bom}" passou a ser recusado`).toBeNull()
+    }
+  })
+})

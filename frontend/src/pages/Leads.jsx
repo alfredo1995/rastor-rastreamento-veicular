@@ -315,16 +315,24 @@ function linkDoWhatsapp(valor) {
  * da tela. O botão só existe quando há número suficiente para discar: botão
  * que abre o WhatsApp num número pela metade é pior que botão nenhum.
  */
-function LinhaDeTelefone({ rotulo, valor, onChange, acao }) {
-  const alcancavel = soDigitos(valor).length >= 10 && acao.href
+function LinhaDeTelefone({ rotulo, valor, onChange, acao, soCelular = false }) {
+  const digitados = soDigitos(valor).length
+  const alcancavel = digitados >= 10 && acao.href
   /*
    * O aviso do nono dígito fica COLADO no campo, dentro do modal — o banner de
    * erro da página é desenhado atrás dele, e quem está digitando não veria
    * resposta nenhuma (o mesmo motivo do resultado da consulta de placa, logo
    * abaixo). Ele aparece enquanto se digita e some sozinho quando o número
    * fecha: não é recusa de tecla, é o campo dizendo o que falta.
+   *
+   * O PISO DE OITO DÍGITOS existe desde 09/10/2026, quando a regra passou a
+   * recusar número pela metade: sem ele, o campo acusava "incompleto: 1 de 10"
+   * na PRIMEIRA tecla e ficava vermelho durante a digitação inteira. Aviso que
+   * aparece antes de a pessoa ter chance de errar é ruído, e ruído é o que faz
+   * parar de ler os avisos — ver [[alarme-repetido-desliga-o-verdadeiro]].
+   * Oito é onde falta pouco: o que sobra é o DDD ou o nono dígito.
    */
-  const motivo = motivoDeTelefoneInvalido(valor)
+  const motivo = digitados >= 8 ? motivoDeTelefoneInvalido(valor, { soCelular }) : null
   return (
     <>
     <div className="ios-form-row">
@@ -862,12 +870,14 @@ export default function Leads() {
      * existe para a pessoa que está com o cliente na linha ver o que falta no
      * campo, e não como "Dados inválidos" depois do Salvar.
      */
-    for (const [campo, rotulo] of [['telefone', 'Telefone'], ['whatsapp', 'WhatsApp']]) {
+    // `soCelular` só no WhatsApp: é esse campo que vira `wa.me` e mensagem da
+    // régua, e fixo ali não devolve erro, devolve silêncio.
+    for (const [campo, rotulo, soCelular] of [['telefone', 'Telefone', false], ['whatsapp', 'WhatsApp', true]]) {
       // Só confere o que está MUDANDO — ver `telefoneMudou`. Sem isto, o lead
       // com número fora da regra não podia mudar de estágio nem receber
       // próxima ação, e o erro apontava um campo que ninguém tocou.
       if (!telefoneMudou(form[campo], editing?.[campo])) continue
-      const motivo = motivoDeTelefoneInvalido(form[campo])
+      const motivo = motivoDeTelefoneInvalido(form[campo], { soCelular })
       if (motivo) { setError(`${rotulo}: ${motivo}`); return }
     }
     setSaving(true)
@@ -1338,6 +1348,7 @@ export default function Leads() {
                 />
                 <LinhaDeTelefone
                   rotulo="WhatsApp"
+                  soCelular
                   valor={form.whatsapp}
                   onChange={(v) => { setForm({ ...form, whatsapp: v }); setError('') }}
                   acao={{ href: linkDoWhatsapp(form.whatsapp), titulo: 'Abrir conversa no WhatsApp', icone: <IconeCelular tamanho={14} />, cor: '#25D366' }}

@@ -596,7 +596,10 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
       // nada, e barrar isso travava a edição inteira do cadastro que já tinha
       // um telefone fora da regra. Ver `telefoneMudou` em `utils/formatting`.
       .filter(f => telefoneMudou(leiaCampo(formData, f.key), editing?.[f.key]))
-      .map(f => ({ f, motivo: motivoDeTelefoneInvalido(leiaCampo(formData, f.key)) }))
+      // Campo chamado `whatsapp` exige celular: fixo ali vira `wa.me` que não
+      // entrega nada. Pela CHAVE porque estas telas são genéricas — o rótulo
+      // varia ("WhatsApp", "Zap do técnico"), a chave não.
+      .map(f => ({ f, motivo: motivoDeTelefoneInvalido(leiaCampo(formData, f.key), { soCelular: String(f.key).includes('whatsapp') }) }))
       .find(x => x.motivo)
     if (comTelefoneRuim) {
       setFormError(`${comTelefoneRuim.f.label}: ${comTelefoneRuim.motivo}`)

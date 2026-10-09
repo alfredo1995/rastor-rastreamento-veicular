@@ -909,7 +909,9 @@ export default function Clients() {
        * produção, três de empresa de verdade). Ver `telefoneMudou`.
        */
       if (!telefoneMudou(formData[campo], editing?.[campo])) continue
-      const motivo = motivoDeTelefoneInvalido(formData[campo])
+      // `soCelular` só no WhatsApp: é esse campo que vira `wa.me` e mensagem
+      // da régua, e fixo ali não devolve erro, devolve silêncio.
+      const motivo = motivoDeTelefoneInvalido(formData[campo], { soCelular: campo === 'whatsapp' })
       if (motivo) errors[campo] = motivo
     }
 

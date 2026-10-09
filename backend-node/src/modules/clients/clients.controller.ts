@@ -54,13 +54,13 @@ const documento = z
  * comparacao de duplicado desta tela. A conferencia nao depende do formato —
  * ela limpa a mascara antes de contar os digitos.
  */
-const telefone = (rotulo: string) => z
+const telefone = (rotulo: string, soCelular = false) => z
   .string()
   .max(20)
   .optional()
   .nullable()
   .superRefine((v, ctx) => {
-    const motivo = motivoDeTelefoneInvalido(v, rotulo)
+    const motivo = motivoDeTelefoneInvalido(v, rotulo, { soCelular })
     if (motivo) ctx.addIssue({ code: z.ZodIssueCode.custom, message: motivo })
   })
 
@@ -93,7 +93,9 @@ export const createSchema = z.object({
   nome_fantasia: z.string().max(255).optional().nullable(),
   cpf_cnpj: documento,
   telefone: telefone('Telefone'),
-  whatsapp: telefone('WhatsApp'),
+  // `soCelular`: WhatsApp nao atende em fixo, e e este campo que vira `wa.me`
+  // e mensagem da regua. Ver `motivoDeTelefoneInvalido` em `core/telefone.ts`.
+  whatsapp: telefone('WhatsApp', true),
   telefone_fixo: telefone('Telefone fixo'),
   contato_emergencia: z.string().max(100).optional().nullable(),
   telefone_emergencia: telefone('Telefone de emergencia'),

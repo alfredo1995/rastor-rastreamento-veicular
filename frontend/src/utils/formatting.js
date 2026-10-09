@@ -287,6 +287,32 @@ export function formatPhone(val, maxDigits = 11) {
 }
 
 /**
+ * Os DDDs que existem — a lista da Anatel, espelhando `core/telefone.ts`.
+ *
+ * São 67 dos 89 números entre 11 e 99. Os 22 que faltam (10, 20, 23, 25, 26,
+ * 29, 30, 36, 39, 40, 50, 52, 56, 57, 58, 59, 60, 70, 72, 76, 78, 80, 90) não
+ * são DDD de cidade nenhuma, e o campo gravava todos sem reclamar.
+ *
+ * **O 55 ESTÁ na lista de propósito**: é Santa Maria, Uruguaiana e o oeste do
+ * RS, e há 1 lead de produção com ele. `(55) 99952-5677` é um celular gaúcho
+ * bem formado — indistinguível de um número colado com o código do país na
+ * frente, porque têm exatamente a mesma cara. Quem protege contra o 55 do país
+ * é `semCodigoDoPais`, que corta nos tamanhos 12 e 13, onde o 55 só pode ser
+ * país. Tirar o 55 daqui bloquearia cliente real do RS sem resolver nada.
+ */
+const DDDS_VALIDOS = new Set([
+  '11', '12', '13', '14', '15', '16', '17', '18', '19',
+  '21', '22', '24', '27', '28',
+  '31', '32', '33', '34', '35', '37', '38',
+  '41', '42', '43', '44', '45', '46', '47', '48', '49',
+  '51', '53', '54', '55',
+  '61', '62', '63', '64', '65', '66', '67', '68', '69',
+  '71', '73', '74', '75', '77', '79',
+  '81', '82', '83', '84', '85', '86', '87', '88', '89',
+  '91', '92', '93', '94', '95', '96', '97', '98', '99',
+])
+
+/**
  * O NONO DÍGITO — o que o formulário recusa antes de mandar para a API.
  *
  * Desde a migração da Anatel todo celular do Brasil tem NOVE dígitos depois do
@@ -309,8 +335,23 @@ export function formatPhone(val, maxDigits = 11) {
  * **Não completa o número sozinho.** Pré-fixar o 9 acertaria o celular antigo e
  * estragaria em silêncio o truncado, que já perdeu dígito em outro lugar. Quem
  * tem o número é quem cadastra.
+ *
+ * ─── O que entrou em 09/10/2026 ──────────────────────────────────────
+ *
+ * Até aqui, a regra só sabia falar de número que JÁ TINHA dez ou onze dígitos.
+ * `(11) 9995` — meio número — passava, e `(70) 99952-5677` também, com um DDD
+ * que não é de lugar nenhum. Agora o campo exige o número INTEIRO: DDD da
+ * lista da Anatel, mais oito dígitos de fixo ou nove de celular.
+ *
+ * Continuam passando vazio, número com zero na frente (`0800`, `(018) ...`),
+ * fixo de dez dígitos (decisão do dono — há 123 em produção, 10 de clientes
+ * reais) e texto que não é número.
+ *
+ * `soCelular` é para o campo WhatsApp, o único onde fixo não faz sentido: o
+ * número gravado ali vira `wa.me` e mensagem da régua, e um fixo não devolve
+ * erro, devolve silêncio.
  */
-export function motivoDeTelefoneInvalido(valor) {
+export function motivoDeTelefoneInvalido(valor, { soCelular = false } = {}) {
   const d = semCodigoDoPais(String(valor || '').replace(/\D/g, ''))
   /*
    * NÚMERO QUE COMEÇA EM ZERO não é "DDD + assinante", e as duas regras abaixo
@@ -324,8 +365,26 @@ export function motivoDeTelefoneInvalido(valor) {
    * o que a API aceita e ninguém descobre por que o Salvar não passa.
    */
   if (d.startsWith('0')) return null
+  // Vazio e texto sem dígito passam: campo em branco é lead que nasceu sem
+  // telefone, e "falar com a esposa" não tem dígito para contar.
+  if (d === '') return null
+  if (d.length < 10) return `Número incompleto: ${d.length} de 10 ou 11 dígitos (com DDD)`
+  if (d.length > 11) return `Número longo demais: ${d.length} dígitos — o máximo é 11, com DDD`
+  if (!DDDS_VALIDOS.has(d.slice(0, 2))) {
+    return `DDD ${d.slice(0, 2)} não existe: use 11 (SP), 21 (RJ), 31 (BH)… — não o 55 do país`
+  }
   if (d.length === 11 && d[2] !== '9') return 'Número impossível: celular começa com 9 depois do DDD'
-  if (d.length === 10 && d[2] === '9') return 'Falta o 9: celular tem nove dígitos depois do DDD'
+  if (d.length === 10 && (d[2] === '0' || d[2] === '1')) {
+    return 'Número impossível: depois do DDD, fixo começa em 2, 3, 4 ou 5, e celular em 9'
+  }
+  // 6, 7, 8 e 9 na terceira casa são faixas de CELULAR: dez dígitos ali é
+  // número de antes do nono dígito, e não um fixo.
+  if (d.length === 10 && !['2', '3', '4', '5'].includes(d[2])) {
+    return 'Falta o 9: celular tem nove dígitos depois do DDD'
+  }
+  if (soCelular && d.length === 10) {
+    return 'WhatsApp só existe em celular: onze dígitos (DDD + 9 + oito)'
+  }
   return null
 }
 

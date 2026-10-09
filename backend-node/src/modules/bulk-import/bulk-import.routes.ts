@@ -705,8 +705,13 @@ function valoresDoLead(
    * porque "3 puladas" em 300 contatos nao diz quais — ver
    * [[contador-sem-motivo-por-linha]].
    */
-  for (const campo of ['telefone', 'whatsapp'] as const) {
-    const motivo = motivoDeTelefoneInvalido(data[campo], campo === 'telefone' ? 'Telefone' : 'WhatsApp')
+  // `soCelular` so no WhatsApp: fixo nessa coluna vira `wa.me` que nao entrega
+  // nada, e planilha de sistema velho repete o fixo nas duas colunas.
+  for (const [campo, rotulo, soCelular] of [
+    ['telefone', 'Telefone', false],
+    ['whatsapp', 'WhatsApp', true],
+  ] as const) {
+    const motivo = motivoDeTelefoneInvalido(data[campo], rotulo, { soCelular })
     if (motivo) return { motivo }
   }
 
