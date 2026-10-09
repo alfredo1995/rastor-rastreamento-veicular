@@ -52,21 +52,42 @@
  * O `**` vem ANTES do `*` na alternancia, senao `**x**` casaria como um
  * italico vazio seguido de lixo — e o negrito e o que a lei manda destacar
  * (multa, e o aviso de que rastreamento NAO e seguro).
+ *
+ * ─── Por que `*` e nao `+` dentro dos marcadores ─────────────────────
+ *
+ * Porque a VARIAVEL PODE VIR VAZIA, e `**{encarregado_nome}**` com o cadastro
+ * em branco vira `****` — quatro asteriscos que nenhum par com `[^*]+` casa, e
+ * que iam literais para a tela. Medido na clausula 17 (LGPD) do modelo padrao
+ * em 09/10/2026: a empresa nao tinha encarregado cadastrado, e o cliente lia
+ * "mediante solicitacao a ****." Com `*`, o marcador vazio casa e desaparece.
+ *
+ * O campo em branco continua em branco — isso e cadastro, nao desenho. O que
+ * esta regra garante e que a FALTA apareca como falta, e nao como pontuacao.
  */
 function pedacos(texto) {
   return String(texto)
-    .split(/(\*\*[^*\n]+\*\*|\*[^*\n]+\*|`[^`\n]+`)/g)
+    .split(/(\*\*[^*\n]*\*\*|\*[^*\n]*\*|`[^`\n]*`)/g)
     .filter((p) => p !== '')
     .map((p, i) => {
-      if (p.startsWith('**') && p.endsWith('**')) return <strong key={i}>{p.slice(2, -2)}</strong>
-      if (p.startsWith('*') && p.endsWith('*') && p.length > 2) return <em key={i}>{p.slice(1, -1)}</em>
+      if (p.startsWith('**') && p.endsWith('**') && p.length >= 4) {
+        const dentro = p.slice(2, -2)
+        return dentro === '' ? null : <strong key={i}>{dentro}</strong>
+      }
+      if (p.startsWith('*') && p.endsWith('*') && p.length >= 2) {
+        const dentro = p.slice(1, -1)
+        return dentro === '' ? null : <em key={i}>{dentro}</em>
+      }
       // A crase no modelo envolve LACUNA para preencher a mao (`____/____`).
       // Em monoespacado ela continua parecendo uma lacuna; o caractere some.
-      if (p.startsWith('`') && p.endsWith('`') && p.length > 2) {
-        return <span key={i} style={{ fontFamily: 'ui-monospace, Menlo, Consolas, monospace' }}>{p.slice(1, -1)}</span>
+      if (p.startsWith('`') && p.endsWith('`') && p.length >= 2) {
+        const dentro = p.slice(1, -1)
+        return dentro === ''
+          ? null
+          : <span key={i} style={{ fontFamily: 'ui-monospace, Menlo, Consolas, monospace' }}>{dentro}</span>
       }
       return <span key={i}>{p}</span>
     })
+    .filter(Boolean)
 }
 
 /** Tira a marcacao de um trecho que vai para um lugar sem estilo (celula). */

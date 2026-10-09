@@ -260,4 +260,29 @@ describe('PDF do contrato', () => {
     expect(texto, 'o PDF saiu com a crase das lacunas').not.toContain('`')
     expect(texto, 'o PDF saiu com o * do italico').not.toContain('*')
   })
+
+  /**
+   * VARIAVEL VAZIA NAO VIRA PONTUACAO.
+   *
+   * `**{encarregado_nome}**` com o cadastro em branco vira `****`, e nenhum
+   * par de marcadores que exija conteudo casa nisso — os quatro asteriscos
+   * iam impressos. Achado na tela em 09/10/2026, na clausula 17 (LGPD) do
+   * modelo padrao: o cliente lia "mediante solicitacao a ****."
+   *
+   * O campo vazio CONTINUA vazio — isso e cadastro da empresa, nao desenho.
+   * O que esta guarda cobra e que a falta apareca como falta.
+   */
+  it('variavel vazia nao deixa marcador na folha', async () => {
+    const vazios = [
+      'Solicitacoes ao encarregado: ****.',
+      'Encarregado pelo tratamento de dados: **** — ****.',
+      '**17.9. Direitos do titular.** O titular pode solicitar confirmacao.',
+    ].join('\n')
+    const texto = textoDoPdf(await gerarPdfDoContrato({ ...BASE, conteudo: vazios }))
+
+    expect(texto, 'o extrator nao achou o texto').toContain('encarregado')
+    // A linha que e UM negrito so nao pode sumir junto com os marcadores.
+    expect(texto, 'a clausula em negrito desapareceu').toContain('Direitos do titular')
+    expect(texto, 'variavel vazia imprimiu asterisco').not.toContain('*')
+  })
 })
