@@ -14,11 +14,15 @@
 //   so nunca tinha o proprio link de volta.
 // - As acoes viram botao com rotulo e icone, no meio da altura do cartao
 //   (padrao de 02/10: botao do painel e centralizado).
+//
+// Em 09/10/2026 o cartao passou a ser o CARTAO PADRAO do sistema — o mesmo de
+// Ordens de Servico e de Clientes. Os botoes coloridos de um quarto de linha
+// (`AcaoBtn`) sairam para o `ios-btn-sm` neutro, e o avatar de 38px encolheu
+// para a figura inline. Ver o comentario na grade, mais abaixo.
 
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import api from '../services/api'
 import PageHeader from '../components/PageHeader'
-import AcaoBtn from '../components/AcaoBtn'
 import { useAuth } from '../contexts/AuthContext'
 import StatusFilterCards from '../components/StatusFilterCards'
 import { copyToClipboard, removeAccents } from '../utils/formatting'
@@ -36,12 +40,6 @@ const STATUS_COLOR = {
   qualificado: '#5856D6',
   convertido:  '#34C759',
   cancelado:   '#8E8E93',
-}
-const STATUS_ICONE = {
-  pendente:    '⏳',
-  qualificado: '🎯',
-  convertido:  '✅',
-  cancelado:   '🚫',
 }
 // O estagio do lead explica onde o indicado esta no funil — e o que diz se
 // vale a pena creditar agora ou esperar.
@@ -86,33 +84,49 @@ function Secao({ icone, titulo, children }) {
   )
 }
 
+/**
+ * O selo de estado, no formato do cartao padrao (o de Ordens de Servico).
+ *
+ * As CORES sao as desta tela, e nao as do `STATUS_BADGE_MAP` geral, de
+ * proposito: ali `cancelado` e VERMELHO, e aqui cancelar uma indicacao nao e
+ * erro nem perda — e encerrar sem efeito, que nesta tela e cinza (e e a mesma
+ * cor da borda esquerda do cartao, que tem de concordar com o selo).
+ *
+ * Saiu o emoji que vinha antes do texto (⏳🎯✅🚫): o selo do cartao padrao e
+ * so a palavra, e a figura do cartao ja e a de quem indicou.
+ */
 function Pill({ status }) {
   const c = STATUS_COLOR[status] ?? '#5AC8FA'
   return (
     <span style={{
-      display: 'inline-flex', alignItems: 'center', gap: 4,
-      padding: '2px 10px', borderRadius: 999,
+      display: 'inline-flex', alignItems: 'center',
+      padding: '2px 9px', borderRadius: 999,
       background: `${c}1A`, color: c,
       fontSize: 11, fontWeight: 700,
       textTransform: 'uppercase', letterSpacing: 0.4,
-    }}>{STATUS_ICONE[status] ?? '•'}{status}</span>
+    }}>{status}</span>
   )
 }
 
 /**
- * Botao de acao do cartao: icone + rotulo, conteudo centralizado.
+ * Uma linha "Rotulo: valor" do cartao — a mesma de Ordens de Servico e de
+ * Clientes.
  *
- * `flex: 1 1 0` + `minWidth: 0`: os botoes DIVIDEM a linha do cartao em partes
- * iguais e cabem todos nela (pedido do dono em 02/10: "mantem esses 4 botoes na
- * mesma linha"). Com largura propria, o quarto botao do cartao pendente caia
- * sozinho para a linha de baixo e o cartao ficava com dois pesos.
- *
- * A largura e sempre UM QUARTO da linha (pedido do dono em 02/10: "os botoes
- * azul sozinho, quero com o mesmo tamanho e altura dos 4 botoes da direita").
- * Antes o botao esticava para preencher o que tinha: o cartao de uma acao so
- * virava uma barra azul larga, e dois cartoes lado a lado mostravam o mesmo
- * botao com tamanhos diferentes.
+ * Nunca vaza da coluna (corta com reticencias) e nunca some: o valor ausente
+ * vira "—" para que os cartoes da mesma faixa terminem na mesma altura.
  */
+function LinhaDoCartao({ rotulo, valor, aoClicar, titulo }) {
+  return (
+    <div style={{ fontSize: 13, display: 'flex', gap: 5, minWidth: 0, marginTop: 2 }} title={titulo || valor || undefined}>
+      <span style={{ color: 'var(--color-text-tertiary)', flexShrink: 0 }}>{rotulo}:</span>
+      <span onClick={aoClicar} style={{
+        color: 'var(--color-text-secondary)', cursor: aoClicar ? 'pointer' : 'default',
+        overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0,
+      }}>{valor || '—'}</span>
+    </div>
+  )
+}
+
 const FILTROS = [
   { key: 'todas',       label: 'Todas',        color: '#007AFF' },
   { key: 'pendente',    label: 'Pendentes',    color: '#FF9500' },
@@ -339,44 +353,62 @@ export default function Referrals() {
           <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.5, margin: '4px 0 10px', paddingLeft: 2 }}>
             🤝 {filtro === 'todas' ? 'Indicações' : FILTROS.find(f => f.key === filtro)?.label} ({fmtNum(visiveis.length)})
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(360px, 1fr))', gap: 12 }}>
+          {/* O CARTÃO PADRÃO do sistema, o mesmo de Ordens de Serviço e de
+              Clientes (pedido do dono em 09/10/2026, logo depois de Clientes):
+              borda esquerda na cor do estado, nome + selo na primeira linha,
+              atributos curtos como CHIPS, os longos como "Rótulo: valor", e as
+              ações no pé em botões PADRÃO (`ios-btn-sm`) centralizados.
+
+              O que saiu daqui: o avatar de 38px (a figura de quem indicou ficou,
+              inline e em 18px) e os quatro botões de cor cheia — azul, roxo,
+              verde e cinza —, que dividiam a linha em quartos iguais. A divisão
+              em quartos existia porque eles eram largos; com o botão padrão os
+              quatro cabem numa linha pelo tamanho natural. */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(330px, 1fr))', gap: 12 }}>
           {visiveis.map((it) => {
             const cor = STATUS_COLOR[it.status] ?? '#5AC8FA'
             return (
               <div key={it.id} className="ios-card" style={{
                 padding: 14, paddingLeft: 16,
                 borderLeft: `4px solid ${cor}`,
-                display: 'flex', flexDirection: 'column', gap: 8, height: '100%',
+                // ALTURA IGUAL para todos os cartões da faixa (`height: 100%`
+                // dentro da célula da grade): indicação com recompensa tem um
+                // chip a mais que a sem, e sem isto a faixa sai escalonada.
+                display: 'flex', flexDirection: 'column', gap: 6, height: '100%',
+                boxSizing: 'border-box', overflow: 'hidden',
               }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <span style={{
-                    width: 38, height: 38, borderRadius: 999, flexShrink: 0,
-                    display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                    background: `${cor}1F`, color: cor, fontSize: 12.5, fontWeight: 700,
-                  }}>
-                    {/* Era a inicial do nome ("TL" de TRANSPORTES AURORA LTDA).
-                      * Agora a figura de quem indicou: predio para empresa, pessoa
-                      * para pessoa fisica. Medido em producao: dos indicadores, 7
-                      * sao CNPJ e 6 sao CPF — um predio fixo erraria quase metade. */}
-                    <IconeDoCliente
-                      cliente={{ nome: it.indicador_nome, cpf_cnpj: it.indicador_cpf_cnpj }}
-                      tamanho={21}
-                    />
-                  </span>
-                  <span
-                    style={{ fontWeight: 700, fontSize: 14.5, cursor: 'pointer', lineHeight: 1.25 }}
-                    title="Clique para copiar"
-                    onClick={() => copyToClipboard(it.indicador_nome, setToast)}
-                  >{it.indicador_nome ?? '—'}</span>
-                  <span style={{ marginLeft: 'auto' }}><Pill status={it.status} /></span>
-                </div>
-
-                <div>
-                  <div style={{ fontSize: 13, marginBottom: 7 }}>
-                    <span style={{ color: 'var(--color-text-tertiary)' }}>indicou </span>
-                    <span style={{ color: 'var(--color-text-secondary)', fontWeight: 600 }}>{it.indicado_nome ?? '—'}</span>
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6, minWidth: 0 }}>
+                    {/* A figura de quem INDICOU: prédio para empresa, pessoa
+                      * para pessoa física. Era a inicial do nome ("TL" de
+                      * TRANSPORTES AURORA LTDA), que não distinguia nada.
+                      * Medido em produção: dos indicadores, 7 são CNPJ e 6 são
+                      * CPF — um prédio fixo erraria quase metade. */}
+                    <span style={{ flexShrink: 0, color: cor, display: 'inline-flex' }}>
+                      <IconeDoCliente
+                        cliente={{ nome: it.indicador_nome, cpf_cnpj: it.indicador_cpf_cnpj }}
+                        tamanho={18}
+                      />
+                    </span>
+                    <span
+                      style={{
+                        fontWeight: 700, fontSize: 15, cursor: 'pointer', minWidth: 0,
+                        overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+                      }}
+                      title={it.indicador_nome ?? 'Clique para copiar'}
+                      onClick={() => copyToClipboard(it.indicador_nome, setToast)}
+                    >{it.indicador_nome ?? '—'}</span>
+                    {/* `flexShrink: 0`: "QUALIFICADO" é o selo mais longo e,
+                        apertado, quebrava dentro da própria pílula. Quem
+                        encolhe é o nome, que corta com reticências. */}
+                    <span style={{ flexShrink: 0, display: 'inline-flex' }}><Pill status={it.status} /></span>
                   </div>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+
+                  {/* Atributos curtos como CHIPS: estágio do indicado no funil,
+                      código usado e recompensa. Quebram linha em vez de serem
+                      cortados — esconder o valor da recompensa para manter o
+                      cartão bonito seria esconder dinheiro. */}
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 6, minWidth: 0 }}>
                     {it.lead_estagio && (
                       <Chip cor={ESTAGIO_COR[it.lead_estagio] ?? 'blue'} icone="📊" titulo="Estágio do indicado no funil de vendas">
                         {it.lead_estagio}
@@ -393,49 +425,58 @@ export default function Referrals() {
                         {fmtBRL(it.recompensa_valor)}{Number(it.recompensa_aplicada) === 1 ? ' · creditada' : ' · a creditar'}
                       </Chip>
                     )}
-                    <Chip cor="gray" icone="📅" titulo="Data da indicação">{fmtDate(it.data_indicacao)}</Chip>
-                    {it.data_conversao && (
-                      <Chip cor="green" icone="🏁" titulo="Data da conversão">{fmtDate(it.data_conversao)}</Chip>
-                    )}
                   </div>
+
+                  {/* As três linhas de texto — e sempre as três, com "—" quando
+                      não há valor. "Convertida" só existe quando deu certo, mas
+                      a linha fica: ela é o que diz, de relance, que ESTA ainda
+                      não virou cliente. */}
+                  <LinhaDoCartao rotulo="Indicado" valor={it.indicado_nome} />
+                  <LinhaDoCartao rotulo="Indicada em" valor={fmtDate(it.data_indicacao)} />
+                  <LinhaDoCartao rotulo="Convertida" valor={it.data_conversao ? fmtDate(it.data_conversao) : ''} />
                 </div>
 
-                {/* `marginTop: auto` cola as acoes no PE do cartao: numa grade
-                    os cartoes tem alturas diferentes (um tem recompensa, outro
-                    nao) e os botoes ficariam em linhas desencontradas.
+                {/* `marginTop: auto` cola as ações no PÉ do cartão.
 
                     `flexBasis: auto` e `alignItems: center` desfazem, AQUI, a
                     regra geral de `.acoes-cartao` (`flex-basis: 100%`), que foi
-                    escrita para cartao em LINHA. Neste cartao o eixo principal e
-                    a COLUNA, entao `flex-basis` virou ALTURA: no cartao mais
-                    curto a linha de acoes esticava ate o pe e os botoes cresciam
-                    junto — "Creditar" com o dobro da altura do "Link" do cartao
+                    escrita para cartão em LINHA. Neste cartão o eixo principal é
+                    a COLUNA, então `flex-basis` virou ALTURA: no cartão mais
+                    curto a linha de ações esticava até o pé e os botões cresciam
+                    junto — "Creditar" com o dobro da altura do "Link" do cartão
                     vizinho (02/10/2026). */}
-                <div className="acoes-cartao" style={{ display: 'flex', gap: 6, flexWrap: 'nowrap', marginTop: 'auto', paddingTop: 2, flexBasis: 'auto', alignItems: 'center' }}>
+                <div className="acoes-cartao" style={{
+                  display: 'flex', gap: 5, flexShrink: 0,
+                  marginTop: 'auto', flexBasis: 'auto', justifyContent: 'center', alignItems: 'center',
+                }}>
                   {it.indicador_client_id ? (
-                    <AcaoBtn cor="var(--color-blue)" icone="🔗"
+                    <button className="ios-btn ios-btn-secondary ios-btn-sm"
                       title={`Copiar o link de indicação de ${it.indicador_nome ?? 'cliente'}`}
-                      onClick={() => copyLink(it.indicador_client_id)}>Link</AcaoBtn>
+                      onClick={() => copyLink(it.indicador_client_id)}>Link</button>
                   ) : null}
                   {it.status === 'pendente' && (
-                    <AcaoBtn cor="#5856D6" icone="🎯"
+                    <button className="ios-btn ios-btn-secondary ios-btn-sm"
                       title="Marcar como qualificada: o indicado tem perfil e está em negociação"
-                      onClick={() => changeStatus(it, 'qualificado')}>Qualificar</AcaoBtn>
+                      onClick={() => changeStatus(it, 'qualificado')}>Qualificar</button>
                   )}
                   {podeCreditar && it.status !== 'convertido' && (
-                    <AcaoBtn cor="#34C759" icone="💳"
+                    <button className="ios-btn ios-btn-secondary ios-btn-sm"
                       title="Creditar a recompensa e dar a indicação por convertida"
-                      onClick={() => { setEditing(it); setEditForm({ valor: 50, observacao: '' }) }}>Creditar</AcaoBtn>
+                      onClick={() => { setEditing(it); setEditForm({ valor: 50, observacao: '' }) }}>Creditar</button>
                   )}
+                  {/* Cancelar em vermelho e na ponta, como o Excluir de
+                      Clientes: é a ação que encerra a indicação, e a distância
+                      das outras é o que reduz o clique errado. */}
                   {it.status !== 'convertido' && it.status !== 'cancelado' && (
-                    <AcaoBtn cor="#8E8E93" icone="🚫"
+                    <button className="ios-btn ios-btn-secondary ios-btn-sm"
+                      style={{ color: 'var(--color-red)' }}
                       title="Cancelar a indicação"
-                      onClick={() => changeStatus(it, 'cancelado')}>Cancelar</AcaoBtn>
+                      onClick={() => changeStatus(it, 'cancelado')}>Cancelar</button>
                   )}
                   {it.status === 'cancelado' && (
-                    <AcaoBtn cor="#FF9500" icone="↩️"
+                    <button className="ios-btn ios-btn-secondary ios-btn-sm"
                       title="Voltar para pendente"
-                      onClick={() => changeStatus(it, 'pendente')}>Reabrir</AcaoBtn>
+                      onClick={() => changeStatus(it, 'pendente')}>Reabrir</button>
                   )}
                 </div>
               </div>
