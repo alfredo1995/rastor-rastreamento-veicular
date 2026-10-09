@@ -7,6 +7,57 @@
 
 Atualizado em: 09/10/2026
 
+## 09/10 — comissao passa a ter UMA porta de pagamento (`82a27fe`, `60fdaf3`)
+
+*"comissao tem duas portas de pagamento — esta tela e o botao de pagar dentro
+de Comissoes. vendedor recebendo duas vezes"*, citando o artefato `c6a198c5`.
+
+O botao ficava em **Vendedores**, nao em Comissoes (o artefato erra o nome da
+tela; `Comissoes.jsx` so OLHA). Em 17/09 as duas portas passaram a escrever na
+mesma coluna, o que fechou METADE: pagar pelo `# Estado atual do RASTOR — ler no inicio da sessao
+
+> Substitui a leitura do antigo `SESSAO.md` (7.393 linhas, ~92 mil tokens), que
+> esta arquivado em `memory/arquivo/SESSAO-ate-2026-09-16.md` — consulte com
+> `grep`, nunca inteiro. **Mantenha este arquivo CURTO (< 100 linhas):** ao fim
+> de uma sessao, atualize as secoes abaixo no lugar em vez de acrescentar diario.
+
+ e depois GERAR o fechamento.
+A ordem inversa continuava aberta — gerar o fechamento (congela `valor_total`,
+fica `pendente`), clicar no `# Estado atual do RASTOR — ler no inicio da sessao
+
+> Substitui a leitura do antigo `SESSAO.md` (7.393 linhas, ~92 mil tokens), que
+> esta arquivado em `memory/arquivo/SESSAO-ate-2026-09-16.md` — consulte com
+> `grep`, nunca inteiro. **Mantenha este arquivo CURTO (< 100 linhas):** ao fim
+> de uma sessao, atualize as secoes abaixo no lugar em vez de acrescentar diario.
+
+, clicar em "Pagar": o `# Estado atual do RASTOR — ler no inicio da sessao
+
+> Substitui a leitura do antigo `SESSAO.md` (7.393 linhas, ~92 mil tokens), que
+> esta arquivado em `memory/arquivo/SESSAO-ate-2026-09-16.md` — consulte com
+> `grep`, nunca inteiro. **Mantenha este arquivo CURTO (< 100 linhas):** ao fim
+> de uma sessao, atualize as secoes abaixo no lugar em vez de acrescentar diario.
+
+ nao mexe no
+fechamento ja gerado, a tela segue dizendo "PENDENTE / R$ x a pagar".
+
+Avisar nao resolve, entao a porta sumiu: `POST /sellers/:id/commissions/pay`,
+o controller, o service e o botao foram removidos. O "Pagar" do fechamento
+deixou de ser um clique sem volta (confirmacao com nome, periodo, valor e
+forma de pagamento), e o "Gerar / Atualizar" nao reescreve mais fechamento
+quitado — o valor apurado depois volta em `apos_quitacao` e a tela mostra num
+aviso laranja, em vez de entrar por cima do que ja foi pago.
+
+Medido na TELA por `scripts/roteiros/conferir-uma-porta-de-comissao.mjs`
+(/sellers sem botao + rota em 404 COM token, o modal do fechamento, /comissoes
+so olhando). Prints em `~/Downloads/2026-10-09_comissao-uma-porta_*.png`.
+
+**NAO ESTA EM PRODUCAO.** O `ssh rastor-tec` passou a responder
+`Permission denied (publickey)` entre 14h43 e 19h40 de 09/10 — a chave certa e
+oferecida e o servidor recusa. Producao segue no `9aa7426`, com as duas
+portas. Ver `memory/` do agente: `chave-ssh-da-vps-deixou-de-abrir`. Falta,
+depois do deploy: republicar o artefato `c6a198c5` corrigindo o item e o nome
+da tela.
+
 ## 09/10 — "Iniciar" verde na Agenda (`c9df703`, `e56cea4`)
 
 *"esse botao de iniciar ser verde"*, com o print do cartao da visita.
