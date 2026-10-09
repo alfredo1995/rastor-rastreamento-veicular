@@ -9,6 +9,10 @@ const PERIODICIDADE = z.enum(['semanal', 'quinzenal', 'mensal', 'bimestral', 'tr
 const listSchema = paginationSchema.extend({
   search: z.string().optional(),
   status: z.string().optional(),
+  // A tela de Planos ordena por PREÇO; o resto do painel (os seletores de
+  // plano) continua recebendo por nome, que é o default do serviço. Lista
+  // fechada por `enum`: ordenação vinda de fora vira nome de coluna.
+  ordenar: z.enum(svc.ORDENACOES).optional(),
 })
 
 const createSchema = z.object({
@@ -38,7 +42,9 @@ export const list: RequestHandler = async (req, res, next) => {
   } catch (e) { next(e) }
 }
 export const show: RequestHandler = async (req, res, next) => {
-  try { success(res, await svc.findOrFail(Number(req.params.id), tid(req))) } catch (e) { next(e) }
+  // `ficha`, e não `findOrFail`: quem abre um plano quer ver o modelo de
+  // contrato pelo NOME e quais placas estão nele — ver `plans.service.ts`.
+  try { success(res, await svc.ficha(Number(req.params.id), tid(req))) } catch (e) { next(e) }
 }
 export const create: RequestHandler = async (req, res, next) => {
   try {
