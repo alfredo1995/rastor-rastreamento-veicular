@@ -23,11 +23,13 @@
  * ([[guarda-entre-duas-copias-fica-verde]]). Ela faz tres perguntas:
  *
  *   1. a API devolve o instante que, em Sao Paulo, e 16/10 15:00?
- *   2. o campo "Proxima Acao" da ficha mostra o MESMO instante que a API?
- *   3. o campo esta preenchido? (ISO cru no `datetime-local` abre VAZIO, e
+ *   2. a FICHA, em leitura, mostra a HORA e nao so a data?
+ *   3. o campo "Proxima Acao" do formulario mostra o MESMO instante que a API?
+ *   4. o campo esta preenchido? (ISO cru no `datetime-local` abre VAZIO, e
  *      isso parece "nao salvou" — ver [[data-iso-no-input-abre-vazio]])
  *
- * A 2 e a que o banco nao responde, e a 3 e a que o olho desatento perde.
+ * A 2 e a que custou 94 agendamentos derivados sem ninguem notar; a 3 e a
+ * que o banco nao responde; a 4 e a que o olho desatento perde.
  *
  * ─── SO LEITURA, e por isso pode rodar na empresa 65 ────────────────
  *
@@ -267,11 +269,13 @@ async function main() {
 
     // 2. A ficha, aberta pelo atalho do funil.
     //
-    // A FICHA E O CARTAO MOSTRAM SO A DATA (`dataDoInstanteBr`, que e
-    // `toLocaleDateString`). A HORA combinada — o campo que derivou 3h por
-    // Salvar — nao aparece em nenhuma visao de leitura: so no formulario de
-    // Editar, no `datetime-local`. Entao e la que esta conferencia tem de
-    // olhar, e o `naFicha` abaixo registra o que o vendedor ve ANTES de clicar.
+    // A ficha mostra data E HORA desde 09/10/2026 (`instanteBr`). Ate entao
+    // mostrava so a data, e a hora — exatamente o campo que derivou 3h por
+    // Salvar — so existia dentro do formulario de Editar: 94 leads da empresa
+    // 65 derivaram sem ninguem notar, porque a data continuava certa.
+    //
+    // Por isso a ficha e conferida ANTES do formulario, e a hora e EXIGIDA
+    // nela: e o que o vendedor ve sem clicar em nada.
     await ir(`${BASE}/leads?abrir=${LEAD}`)
     const naFicha = await js(`(() => {
       const d = [...document.querySelectorAll('*')].find((e) =>
@@ -279,8 +283,19 @@ async function main() {
       const caixa = d && d.parentElement
       return caixa ? (caixa.innerText || '').replace(/\\s+/g, ' ').trim() : null
     })()`)
-    console.log(`\nFICHA (leitura) = ${JSON.stringify(naFicha)}  <- so a data, sem hora`)
-    await print('ficha-em-leitura', 'a ficha mostra a data; a hora nao aparece aqui')
+    console.log(`
+FICHA (leitura) = ${JSON.stringify(naFicha)}`)
+
+    // A hora exigida e a que a API devolve, nao uma escrita neste arquivo.
+    const horaEsperada = apiEmSp ? apiEmSp.slice(11) : null
+    const fichaTemHora = Boolean(naFicha && horaEsperada && naFicha.includes(horaEsperada))
+    if (!fichaTemHora) {
+      reprovou = true
+      console.log(`  REPROVA: a ficha nao mostra a hora ${horaEsperada} — mostra ${JSON.stringify(naFicha)}`)
+    }
+    await print('ficha-em-leitura', fichaTemHora
+      ? `a ficha mostra data e hora: ${naFicha}`
+      : 'REPROVOU: a ficha nao mostra a hora')
 
     // Abre o formulario SO PARA LER. Nunca aperta Salvar — ver o cabecalho.
     await clicar('Editar')

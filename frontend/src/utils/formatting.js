@@ -37,6 +37,44 @@ export function dataDoInstanteBr(v, vazio = '—') {
 }
 
 /**
+ * Data E HORA de um instante — com a hora omitida quando nao ha hora combinada.
+ *
+ * ─── O prejuizo real, medido em 09/10/2026 ────────────────────────────
+ *
+ * A `proxima_acao` do lead e o horario em que a vendedora combinou de passar
+ * no cliente. Ela era mostrada por `dataDoInstanteBr` no cartao e na ficha do
+ * funil — **so a data**. A hora existia so dentro do formulario de Editar.
+ *
+ * Isso custou caro duas vezes no mesmo campo. O defeito de fuso de 08/10
+ * empurrava a hora +3h a CADA Salvar, e 94 leads da empresa 65 derivaram sem
+ * ninguem notar: quem abria a ficha via "16/10/2026" e seguia em frente, com o
+ * compromisso ja remarcado para tres horas depois. Campo que ninguem ve e
+ * campo que ninguem confere — e um erro de HORA so aparece quando a visita
+ * nao acontece.
+ *
+ * ─── Por que a hora some quando e 00:00 ───────────────────────────────
+ *
+ * Nem todo agendamento tem hora: quem preenche so a data deixa 00:00, e
+ * escrever "16/10/2026 00:00" inventa uma meia-noite que ninguem combinou.
+ * Medido no banco antes de decidir: na empresa 65 (producao, 136 agendamentos)
+ * **nenhum** cai em 00:00 — compromisso real sempre tem hora; na 66 (teste),
+ * 41 de 46 caem, que e o seed sem hora. Entao 00:00 significa "sem hora
+ * combinada", e a funcao mostra so a data. Quem marcar de verdade para a
+ * meia-noite ve so o dia, e isso esta documentado aqui de proposito.
+ *
+ * O fuso e o LOCAL, como em `dataDoInstanteBr` e pelo mesmo motivo: a hora que
+ * importa e a do relogio de quem vai a visita.
+ */
+export function instanteBr(v, vazio = '—') {
+  if (!v) return vazio
+  const d = new Date(v)
+  if (Number.isNaN(d.getTime())) return vazio
+  const data = d.toLocaleDateString('pt-BR')
+  const hora = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+  return hora === '00:00' ? data : `${data} ${hora}`
+}
+
+/**
  * O valor de um `<input type="date">` — e por que ele precisa de uma funcao.
  *
  * O input de data do HTML so aceita `YYYY-MM-DD`. A API devolve a coluna como

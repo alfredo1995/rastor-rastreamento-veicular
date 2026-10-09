@@ -30,7 +30,7 @@
  */
 import IconeDoVeiculo from './IconeDoVeiculo'
 import Dado, { GradeDeDados } from './DadoDeFicha'
-import { formatPhone, formatCpfCnpj, dataDoInstanteBr } from '../utils/formatting'
+import { formatPhone, formatCpfCnpj, dataDoInstanteBr, instanteBr } from '../utils/formatting'
 import { mascaraDeCep } from '../utils/cep'
 import {
   IconeTelefone, IconeEmail, IconeLocal, IconeDocumento, IconeCelular,
@@ -280,7 +280,9 @@ export default function FichaDoLead({
 
           <SecaoDaFicha espaco>
             <GradeDeDados minimo={170}>
-              <Dado rotulo="Próxima ação">{dataDoInstanteBr(lead.proxima_acao, '')}</Dado>
+              {/* Com a HORA: e o horario combinado com o cliente, e ate 09/10/2026
+                  ele so existia dentro do formulario de Editar. Ver `instanteBr`. */}
+              <Dado rotulo="Próxima ação">{instanteBr(lead.proxima_acao, '')}</Dado>
               <Dado rotulo="Criado em">{dataDoInstanteBr(lead.created_at, '')}</Dado>
             </GradeDeDados>
             {/* A observação fora da grade: é texto corrido, e numa coluna de
