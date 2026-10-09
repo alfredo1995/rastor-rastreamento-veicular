@@ -84,6 +84,18 @@ cara de resposta. Ali apareceu que a fila grava DUAS grafias para a mesma coisa
   empresa — o roteiro DIZ isso em vez de dar verde. Prints em
   `Downloads/grade-*.png`.
 
+**As tres telas sem dado foram semeadas** (`9aa7426`): a fixture
+`backend-node/scripts/nfse-sms-reajuste-66.sql` (idempotente, so tenant 66)
+da a NFS-e sete notas (uma por familia do contador), ao SMS nove envios e ao
+Reajuste as TRES listas — seis candidatas, uma delas com dois aniversarios
+vencidos, duas impedidas e seis aplicados. Semear revelou tres coisas: a tela
+de SMS inteira fica atras de `status.configurado` (a de WhatsApp mostra o
+historico mesmo desconectada), na 66 TODAS as placas tinham plano — entao
+"impedida" nao tinha como existir —, e o unico de `reajustes` e um INDICE,
+nao uma constraint nomeada. O roteiro tambem passou a ROLAR ate a lista antes
+de fotografar: o print de NFS-e mostrava o formulario da prefeitura enquanto a
+medida dizia "3 por linha".
+
 A primeira rodada do roteiro reprovou TRES telas certas porque media
 `.ios-card`, e o painel em volta da lista tambem e um. Por isso o
 `<ListaEmGrade>` carrega `data-lista-em-grade`: medir o registro, nunca a
