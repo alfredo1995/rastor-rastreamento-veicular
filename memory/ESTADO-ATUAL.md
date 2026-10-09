@@ -482,6 +482,39 @@ Instalacoes 3, Clientes 5; rotulo 11px contra valor 15–22px; zero rolagem
 lateral. Prints `Downloads/relatorios-01..09`. Script de conferencia (so
 leitura, mede antes de fotografar) no scratchpad da sessao.
 
+## 09/10 — O botao padrao em TODO o painel
+
+Depois de Clientes e Indicacoes: *"aplicar esse padrao de botao em veiculos,
+rastreadores e todo os botoes do rastor"*.
+
+Sairam do codigo QUATRO fabricas de botao fora do padrao: `actionBtnStyle` (o
+quadrado de 32x32 pintado com emoji, usado por toda tela de CrudPage + Empresas
++ Planos da Plataforma), `AcaoBtn` (a pilula de cor cheia — **arquivo
+apagado**), o `toolBtn` de Contratos (oito botoes de contorno, cada um de uma
+cor, com tamanho proprio) e o `botao(cor)` de AssinaturasDaEmpresa (30x30, que
+nem os 32px do resto tinha). Mais os botoes de cor cheia escritos a mao na
+Agenda, Funil, Regua, Fechamentos, NFS-e, Cobrancas e Importacao.
+
+**O que isso corrigiu, e nao era so aparencia:** a MESMA acao tinha cor
+diferente em cada tela — "ver" era azul em Clientes, indigo em Veiculos, roxo
+em Chamados; "editar" era laranja em oito telas e azul em Contratos. Cor que
+diz coisas diferentes em lugares diferentes nao informa nada.
+
+Os ICONES dos botoes de ver viraram a PALAVRA que tentavam dizer (Ficha, Mapa).
+Varios tinham sido escolhidos com regua nos tres dias anteriores — medindo a
+tinta do glifo para igualar o vizinho. Essa medicao existia porque num quadrado
+de 32x32 so cabia glifo; com a palavra, o problema some junto com o quadrado.
+
+Ficaram de cor cheia, de proposito: `ios-btn-primary` (o "+ Novo" de cada
+pagina, que no cartao-modelo tambem e azul), os cartoes de contagem e os botoes
+de CONFIRMAR dos modais de acao — ali a cor e a consequencia, e o botao e um so
+na tela.
+
+**Medido na tela, em producao**, e nao so no codigo: um script percorre oito
+telas e reprova qualquer botao com TEXTO BRANCO sobre fundo OPACO (a assinatura
+de todo botao de cor cheia, seja qual for a cor). Oito telas, 566 botoes,
+nenhum fora. `npm run conferir:ui`: 35 casos do auto-teste certos, 63/63 telas.
+
 ## 09/10 — Clientes adotou o cartao PADRAO (o de Ordens de Servico)
 
 *"esse e o modelo de card padrao e com botoes padroes; colocar esse padrao na
