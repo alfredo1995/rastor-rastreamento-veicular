@@ -150,14 +150,27 @@ export default function SeletorComBusca({
       {escolhido && !aberto ? (
         <div
           className="ios-input"
+          /*
+            Sem `flex-wrap`: o "×" tem de ficar NA LINHA do nome.
+
+            Com `wrap`, quem decidia era a largura hipotética do texto — e
+            "BEATRIZ GOMES QUEIROZ — 52000277055" não cabe, então o botão de
+            limpar descia para uma linha própria, com cara de campo quebrado.
+            Quem segura isso é a `flex-basis: 0` do texto (ver
+            [[flex-wrap-decide-pela-base]]): ele encolhe e vira reticências
+            em vez de empurrar o irmão para baixo.
+          */
           style={{
-            display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap',
+            display: 'flex', alignItems: 'center', justifyContent: 'space-between',
             gap: 8, cursor: desabilitado ? 'not-allowed' : 'pointer',
             opacity: desabilitado ? 0.5 : 1,
           }}
           onClick={() => { if (!desabilitado) { abrir(); setDestacado(0) } }}
         >
-          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          <span style={{
+            flex: '1 1 0', minWidth: 0,
+            overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+          }}>
             {escolhido.rotulo}
             {escolhido.detalhe && (
               <span style={{ color: 'var(--color-text-secondary)' }}> — {escolhido.detalhe}</span>
@@ -167,7 +180,10 @@ export default function SeletorComBusca({
             type="button"
             aria-label="Limpar seleção"
             onClick={(e) => { e.stopPropagation(); escolher(null) }}
-            style={{ border: 'none', background: 'none', cursor: 'pointer', color: 'var(--color-text-secondary)' }}
+            style={{
+              flexShrink: 0,
+              border: 'none', background: 'none', cursor: 'pointer', color: 'var(--color-text-secondary)',
+            }}
           >×</button>
         </div>
       ) : (

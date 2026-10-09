@@ -311,8 +311,20 @@ async function main() {
     const linhaDoCliente = await js(LINHA('Cliente'))
     const gravou = linhaDoCliente && linhaDoCliente.toUpperCase().includes(pedaco.toUpperCase())
     if (!gravou) falhas.push(`escolher na lista nao deixou o nome no campo (linha: "${linhaDoCliente}")`)
+    /* O escolhido cabe numa linha? Com `flex-wrap`, o "×" de limpar descia
+       para uma linha propria e o campo ganhava 24px de altura, com cara de
+       quebrado. Medir a GEOMETRIA, e nao so o texto. */
+    const alturaDoEscolhido = await js(`(() => {
+      const linha = [...document.querySelectorAll('.ios-form-row')]
+        .find((r) => r.querySelector('label')?.textContent.replace('*','').trim() === 'Cliente')
+      const cx = linha?.querySelector('div.ios-input')
+      return cx ? Math.round(cx.getBoundingClientRect().height) : 0
+    })()`)
+    const umaLinha = alturaDoEscolhido > 0 && alturaDoEscolhido <= 56
+    if (!umaLinha) falhas.push(`o campo escolhido tem ${alturaDoEscolhido}px — o botao de limpar caiu para a linha de baixo`)
     await medir('3 · Escolher grava o vinculo', [
       ['escolhido', (linhaDoCliente || '(vazio)').slice(0, 46), gravou ? 'bom' : 'mal'],
+      ['altura do campo', `${alturaDoEscolhido}px`, umaLinha ? 'bom' : 'mal'],
     ])
     await print('cliente-escolhido', 'depois de clicar no primeiro item', '/vehicles')
 
