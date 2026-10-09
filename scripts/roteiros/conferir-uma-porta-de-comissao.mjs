@@ -42,6 +42,17 @@ const PERIODO = process.env.PERIODO || ''
 const ETIQUETA = process.env.ETIQUETA || BASE.replace(/^https?:\/\//, '')
 const SUFIXO = process.env.SUFIXO || ''
 
+/**
+ * `MODO=antes` inverte a expectativa e fotografa o ANTES.
+ *
+ * Serve para montar o par antes/depois da tela de Vendedores: com o
+ * `Sellers.jsx` do commit anterior no lugar, este modo EXIGE que o botao de
+ * pagar esteja la — e falha se nao estiver, porque um "antes" sem o defeito e
+ * um par que nao prova nada. Ele nao segue para o fechamento: clicar em
+ * qualquer coisa com codigo antigo meio aplicado e como se paga errado.
+ */
+const ANTES = process.env.MODO === 'antes'
+
 const CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'
 const PORTA = Number(process.env.PORTA || 9421)
 const AQUI = import.meta.dirname
@@ -216,6 +227,19 @@ async function conferirVendedores() {
     }
   })()`)
   console.log('  /sellers:', JSON.stringify(medida))
+
+  if (ANTES) {
+    if (!medida.pagar.length) {
+      throw new Error('MODO=antes, mas a tela ja esta sem o botao de pagar — o "antes" nao foi restaurado')
+    }
+    await print(
+      `2026-10-09_comissao-uma-porta_vendedores-ANTES-com-botao-de-pagar${SUFIXO}.png`,
+      '/sellers',
+      `ANTES (commit 2ba038a) · "${medida.pagar[0].texto}" em cada um dos ${medida.quantos} vendedores`
+    )
+    return medida
+  }
+
   if (medida.pagar.length) {
     await print(`comissao-DUAS-PORTAS-sellers${SUFIXO}.png`, '/sellers', 'a segunda porta VOLTOU')
     throw new Error('a tela de Vendedores voltou a ter botao de pagar comissao: ' + JSON.stringify(medida.pagar))
@@ -270,9 +294,11 @@ async function conferirFechamento() {
       // continua procurando a baixa em outra tela.
       diz_unico_lugar: /lugar que paga comiss/i.test(m.textContent || ''),
       botoes: [...m.querySelectorAll('button')].map((b) => (b.textContent || '').trim()).filter(Boolean),
-      // `\\s` com DUAS barras: este codigo viaja dentro de uma template
-      // string, e `\\s` ali vira `s` — a regex passou a ser /s+/g e o relato
-      // saiu sem a letra S ("Como o dinheiro  aiu", "comi ão").
+      // Barra-barra-s, com DUAS barras: este codigo viaja dentro de uma
+      // template string, e uma barra so ali vira a letra s — a regex passou a
+      // ser /s+/g e o relato saiu sem a letra S ("Como o dinheiro  aiu",
+      // "comi ão"). E nada de crase nestes comentarios, pelo mesmo motivo:
+      // uma crase encerra a template string no meio e o script nem carrega.
       texto: (m.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 300),
     }
   })()`)
@@ -303,12 +329,18 @@ async function main() {
     await cdp('Page.enable'); await cdp('Runtime.enable')
     const token = await entrar()
 
+    if (ANTES) {
+      await conferirVendedores()
+      console.log('\n  ANTES fotografado — restaure o Sellers.jsx atual antes de qualquer outra coisa.')
+      return
+    }
+
     const status = await conferirRotaRemovida(token)
     const sellers = await conferirVendedores()
     await print(
-      `2026-10-09_comissao-uma-porta_vendedores-sem-botao-de-pagar${SUFIXO}.png`,
+      `2026-10-09_comissao-uma-porta_vendedores-DEPOIS-sem-botao-de-pagar${SUFIXO}.png`,
       '/sellers',
-      `nenhum botao de pagar nos ${sellers.quantos} vendedores · POST /sellers/:id/commissions/pay -> ${status}`
+      `DEPOIS · nenhum botao de pagar nos ${sellers.quantos} vendedores · POST /sellers/:id/commissions/pay -> ${status}`
     )
 
     const modal = await conferirFechamento()
