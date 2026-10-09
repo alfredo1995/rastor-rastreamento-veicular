@@ -7,6 +7,73 @@
 
 Atualizado em: 09/10/2026
 
+## 09/10 — A tela de Planos virou etiqueta de preço (`dd3fed2`..`64bc992`)
+
+*"melhora a ui/ux designe da tela de planos, deixar mais bonita e
+principalmente mais intuitiva"*. A tela tinha quatro pílulas de 12px por
+plano — R$ 54,90, mensal, 12 meses, promocional — todas do mesmo peso. Três
+são contexto e UMA é o que se procura. Comparar oito planos virava leitura
+linha a linha, numa tela chamada tabela de PREÇOS.
+
+**O cartão agora tem três degraus:** o preço em corpo de etiqueta (reais 32px,
+centavos 15px, `tabular-nums` para a vírgula alinhar entre vizinhos; cinza
+quando o plano está inativo); a frase das condições em texto corrido
+("equivale a R$ 49,92 por mês" só quando não é mensal, "fidelidade de 12
+meses · total de R$ 838,80"); e as pílulas só para a EXCEÇÃO (promocional,
+carência, inativo) e para o USO.
+
+**O que a tela nunca teve, e que decide a ação: quantas placas usam o plano.**
+`GET /plans` traz `placas` e `placas_faturando` — dois números porque placa
+vinculada não é placa cobrada (faturar exige `device_assignments.status =
+'ativo'` E `ativado_em IS NOT NULL`, o par que `invoices/mensalidade.ts` usa).
+Mexer no preço de um plano com 40 placas muda a fatura de 40 clientes; no de
+um plano com zero, não muda a de ninguém — e nada distinguia os dois cliques.
+
+**`GET /plans/:id` virou FICHA** (`FichaDoPlanoDaEmpresa.jsx`): registro
+inteiro, modelo de contrato pelo NOME, descrição completa e as placas do plano
+com o cliente de cada uma. O lápis saiu do cartão; editar mora na ficha.
+Corte de 300 placas ANUNCIADO.
+
+**Botão novo, verde: COPIAR PROPOSTA** — nome, preço, equivalente mensal,
+fidelidade, carência e descrição, pronto para o WhatsApp. O vendedor já passa
+preço por mensagem; o que ele fazia era digitar de novo.
+
+**A descrição passou a aparecer no cartão de todo mundo** (teto de três
+linhas). Ela existe no cadastro desde sempre e só vivia dentro do formulário
+de edição. **Medido em produção: os 8 planos da empresa 66 estão SEM
+descrição** — o cartão diz isso em itálico, e é um buraco de cadastro, não de
+tela.
+
+**Duas peças novas no `CrudPage`:** `corpoDoCartao` (troca só o corpo,
+mantendo filtro, busca, paginação, formulário, exclusão com motivo e janela
+virtual) e `ordenacoes` (o seletor "Ordenar por", que vai ao servidor desde a
+primeira busca via `filtrosIniciais` do `useCrud`).
+
+**A vistoria de UI estava cega para o `pageIcon`.** Ela dava 63 de 63 (100%)
+desde 01/10 enquanto DEZESSEIS telas tinham sigla no cabeçalho — "PL", "VE",
+"US", "CH", "FA", "R". O detector só conhecia `icon="X"` do `PageHeader`;
+tela com `CrudPage` passa `pageIcon`. Sétima grafia da mesma coisa, terceira
+vez que a guarda fica verde por não olhar onde o defeito mora. Consertados os
+dois lados: o detector (com auto-teste) e as 15 telas. Cada emoji passou no
+teste do tofu contra a `seguiemj.ttf`.
+
+`scripts/roteiros/conferir-tela-de-planos.mjs` mede 18 coisas no painel
+aberto, nos dois perfis. **Todas verdes em produção** (`64bc992`). Prints em
+`Downloads/planos-1..3`.
+
+**Armadilha anotada:** `\s` dentro de um template literal do JavaScript é lido
+como a letra "s". A primeira versão do roteiro mandou ao navegador
+`replace(/s+/g, ' ')` e o texto voltou sem nenhum "s" — o passo reprovou (que
+é o certo), mas o veredito parecia dizer que a ficha abrira o plano errado.
+
+**Árvore compartilhada:** outra sessão estava com `chips`, `devices`,
+`installers`, `operadoras`, `sellers`, `users` e quatro telas abertos no
+disco. O frontend foi compilado em `git worktree` limpa (`C:/rbq`) e os quatro
+arquivos mistos entraram no commit do varrimento de ícones como
+`git show HEAD:<arq>` + a troca do emoji, com `GIT_INDEX_FILE` próprio. O
+`CrudPage.jsx` foi inteiro, de propósito e dito na mensagem: as duas sessões
+mexeram nele e separar quebraria o arquivo dela.
+
 ## 09/10 — O ciclo INTEIRO percorrido: do telefonema ao caixa
 
 *"passo a passo contendo imagem, como simular desde que um lead entra ... ate o
