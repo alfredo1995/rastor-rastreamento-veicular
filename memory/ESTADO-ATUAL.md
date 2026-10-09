@@ -2648,3 +2648,41 @@ o tecnico e o escritorio — ate entao os dois escreviam na mesma coluna e a
 resposta apagava o recado, sem erro e sem historico. E a COR POR MODELO nos
 rastreadores, com o `chip` do CrudPage passando a aceitar o par `{cor, fundo}`:
 sao 21 modelos e a paleta de nomes tem sete.
+
+## 09/10/2026 — o clique no cartao de Montar Veiculo abre a ficha, e nao copia
+
+Pedido do dono: "quando clicar no card, em vez de copiando, abra uma tela de
+visualizacao com as informacoes da montagem de veiculo".
+
+O cartao tinha TRES areas clicaveis — veiculo, rastreador e chip — e as tres
+faziam a mesma coisa: copiar. Quem clicava para LER o conjunto, que e o que se
+faz num cartao, recebia "Copiado!" e nenhuma informacao nova, com a area de
+transferencia trocada sem ter pedido.
+
+- **`components/FichaDaMontagem.jsx`** (novo): o cartao inteiro abre o quadro,
+  em quatro secoes — o veiculo, o rastreador, o chip e a montagem. Mostra o que
+  o cartao nao mostrava: fabricante e tecnologia do rastreador, o ICCID **e** a
+  linha do chip (no cartao eles disputam o mesmo lugar), a data de remocao
+  quando o conjunto ja foi desmontado, e a ORDEM DE SERVICO que gerou a
+  montagem, com link para `/service-orders?abrir=<id>`. Por isso o `SELECT` da
+  listagem passou a trazer `service_order_id`.
+- **A copia continua existindo, dentro da ficha**: placa, IMEI, ICCID e linha
+  copiam ao serem clicados — depois de a pessoa ter escolhido abrir.
+- **O checkbox de ativar e o botao Desmontar seguram o clique**
+  (`stopPropagation`): sem isso, marcar uma placa para ativar abriria a ficha
+  por cima da selecao.
+- `utils/corDaMontagem.js` (novo): o mapa de cor por status saiu da tela, que
+  agora pinta a mesma barra que a ficha.
+- A ficha **nao busca nada** — a listagem ja traz o conjunto inteiro.
+
+Conferido na tela, em producao, pelo roteiro novo
+`scripts/roteiros/conferir-ficha-da-montagem.mjs`: o clique abre a ficha sem
+copiar, cada campo da ficha bate com `GET /vehicle-assembly` (placa, IMEI,
+ICCID, linha, operadora, cliente, fabricante, tecnologia, OS) e o checkbox
+marca sem abrir o quadro. Prints em `Downloads/ficha-montagem-*.png`.
+
+Nota de arvore compartilhada: o bundle saiu de um **worktree em HEAD** porque a
+outra sessao estava reescrevendo `Reports.jsx` na mesma pasta — buildar na
+arvore viva teria publicado o trabalho inacabado dela. Minutos depois ela
+publicou o bundle dela, que ja contem esta mudanca (conferido no bundle no ar,
+nao no hash).
