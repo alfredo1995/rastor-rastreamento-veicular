@@ -4,12 +4,19 @@
  * Até 30/09/2026 esta tela eram SETE tabelas de até oito colunas: no celular
  * cada uma rolava para o lado, e a coluna que importa ("quanto ele tem a
  * receber", "quanto este cliente deve") era justamente a última, fora da tela.
- * Agora cada linha é um CARTÃO com borda na cor do status e os números como
- * chips coloridos por tipo de informação — o mesmo padrão do resto do painel.
+ * Em 30/09 cada linha virou um CARTÃO com borda na cor do status — e ainda era
+ * planilha: o cartão ocupava a faixa inteira (uns 1.250px a 1440) para mostrar
+ * um nome e três números, e os números vinham em chips, onde rótulo e valor
+ * têm o mesmo peso. Em 09/10/2026 foram os três pontos de uma vez: GRADE de
+ * cartões (três por faixa, uma coluna no celular), RÓTULO em cima do VALOR
+ * (`DadoDeFicha`) e um jeito de ACHAR a linha — busca nas listas longas e
+ * contador que filtra nas comissões.
  */
 import { useState } from 'react'
 import api from '../services/api'
 import PageHeader from '../components/PageHeader'
+import Dado, { GradeDeDados } from '../components/DadoDeFicha'
+import StatusFilterCards from '../components/StatusFilterCards'
 import { paraCampoDeData } from '../utils/formatting'
 
 const REPORT_TYPES = [
@@ -107,18 +114,94 @@ function Indicador({ rotulo, valor, cor, sub }) {
 
 const grade = (min = 180) => ({ display: 'grid', gridTemplateColumns: `repeat(auto-fit, minmax(${min}px, 1fr))`, gap: 12 })
 
-/** Cartão de uma linha do relatório: borda esquerda na cor, título e chips. */
-function Cartao({ cor = '#8E8E93', titulo, posicao, badge, chips, children }) {
+/**
+ * A GRADE das listas, e o motivo de ela existir.
+ *
+ * `auto-fill` e não `auto-fit`: com `auto-fit` o relatório de um instalador só
+ * esticava o cartão por 1.250px de faixa para mostrar quatro números — o
+ * mesmo desperdício que a faixa de largura cheia. Com `auto-fill` o cartão
+ * para nos 330px e o resto da faixa fica vazio de propósito.
+ *
+ * `min(330px, 100%)` porque a coluna mínima não pode ser maior que a tela:
+ * num celular de 360px com o padding do conteúdo, a faixa de 330 estouraria
+ * e a página inteira rolaria para o lado.
+ */
+function ListaEmGrade({ min = 330, children }) {
   return (
-    <div className="ios-card" style={{ padding: 14, paddingLeft: 16, marginBottom: 10, borderLeft: `4px solid ${cor}` }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: chips?.length ? 8 : 0 }}>
+    <div style={{
+      display: 'grid', gap: 12,
+      gridTemplateColumns: `repeat(auto-fill, minmax(min(${min}px, 100%), 1fr))`,
+    }}>{children}</div>
+  )
+}
+
+/** Valor numérico de um `Dado`: é ele que se confere, então é ele que salta. */
+function Numero({ cor, children }) {
+  return (
+    <span style={{
+      fontWeight: 700, fontSize: 15, fontVariantNumeric: 'tabular-nums',
+      color: cor || 'var(--color-text-primary)',
+    }}>{children}</span>
+  )
+}
+
+/* Acento sai ANTES de comparar: sem o NFD, procurar "jose" não acha "JOSÉ" e
+   a busca parece quebrada justamente em nome brasileiro. */
+const normalizar = (v) => String(v ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim()
+
+/** A partir de quantos itens a lista ganha busca. Abaixo disso o olho acha. */
+const LIMITE_DA_BUSCA = 8
+
+/**
+ * Filtro por texto de uma lista de cartões.
+ *
+ * Mostra sempre quantos estão aparecendo de quantos: lista filtrada sem essa
+ * contagem é a mesma armadilha do relatório que soma menos que o período e
+ * não avisa.
+ */
+function useFiltroDeLista(linhas, campos = ['nome']) {
+  const [busca, setBusca] = useState('')
+  const termo = normalizar(busca)
+  const lista = termo ? linhas.filter(l => campos.some(c => normalizar(l[c]).includes(termo))) : linhas
+  const barra = linhas.length >= LIMITE_DA_BUSCA ? (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10, flexWrap: 'wrap' }}>
+      <input className="ios-input" value={busca} onChange={e => setBusca(e.target.value)}
+        placeholder="🔎 Filtrar pelo nome…" style={{ maxWidth: 260 }} />
+      <span style={{ fontSize: 12, color: 'var(--color-text-secondary)', fontVariantNumeric: 'tabular-nums' }}>
+        {lista.length === linhas.length
+          ? `${fmtNum(linhas.length)} no período`
+          : `mostrando ${fmtNum(lista.length)} de ${fmtNum(linhas.length)}`}
+      </span>
+    </div>
+  ) : null
+  const nada = lista.length === 0 && linhas.length > 0
+    ? <Vazio emoji="🔎" titulo="Nada com esse nome" texto={`Nenhum dos ${fmtNum(linhas.length)} registros do período casa com "${busca}".`} />
+    : null
+  return { lista, barra, nada }
+}
+
+/**
+ * Cartão de uma linha do relatório: borda esquerda na cor, título e dados.
+ *
+ * Sem `marginBottom` — quem separa os cartões agora é o `gap` da grade, e a
+ * margem somada ao gap abria um vão desigual entre as faixas. `height: 100%`
+ * para que o cartão de quem tem um dado a menos não fique mais baixo que o
+ * vizinho da mesma faixa.
+ */
+function Cartao({ cor = '#8E8E93', titulo, posicao, badge, children }) {
+  return (
+    <div className="ios-card" style={{
+      padding: 14, paddingLeft: 16, borderLeft: `4px solid ${cor}`,
+      height: '100%', boxSizing: 'border-box',
+    }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
         {posicao != null && <span style={{ fontWeight: 700, fontSize: 13, color: 'var(--color-text-tertiary)' }}>#{posicao}</span>}
-        <span style={{ fontWeight: 700, fontSize: 15 }}>{titulo}</span>
+        {/* `overflowWrap` porque razão social não tem onde quebrar dentro de
+            330px: sem ele, "TRANSPORTES ALVORADA LTDA ME" vazava do cartão. */}
+        <span style={{ fontWeight: 700, fontSize: 15, minWidth: 0, overflowWrap: 'anywhere' }}
+          title={typeof titulo === 'string' ? titulo : undefined}>{titulo}</span>
         {badge}
       </div>
-      {chips?.length > 0 && (
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>{chips}</div>
-      )}
       {children}
     </div>
   )
@@ -164,6 +247,14 @@ function FinancialView({ d }) {
   const maxDesp = Math.max(1, ...dpc.map(r => r.total))
   const com = (d.comissoes || []).map(c => ({ ...c, total_comissao: Number(c.total_comissao ?? 0) }))
 
+  const [statusCom, setStatusCom] = useState('todos')
+  const statusDasComissoes = [...new Set(com.map(c => c.status).filter(Boolean))]
+  const contagemPorStatus = com.reduce((acc, c) => ({ ...acc, [c.status]: (acc[c.status] ?? 0) + 1 }), { todos: com.length })
+  // O filtro de status vem ANTES da busca: quem clica em "pendente" e depois
+  // digita um nome espera procurar dentro do que ficou na tela.
+  const comNoStatus = statusCom === 'todos' ? com : com.filter(c => c.status === statusCom)
+  const filtroCom = useFiltroDeLista(comNoStatus)
+
   return (
     <div>
       <div style={{ ...grade(170), marginBottom: 18 }}>
@@ -206,11 +297,41 @@ function FinancialView({ d }) {
         {com.length === 0 ? (
           <Vazio emoji="💰" titulo="Sem comissões no período"
             texto="A comissão nasce na ativação da placa, depois da ordem de serviço concluída." />
-        ) : com.map((c, i) => (
-          <Cartao key={i} cor={STATUS_COLOR[c.status] || '#8E8E93'} titulo={c.nome}
-            badge={<Pill status={c.status} />}
-            chips={[<Chip key="v" cor="green" icone="💰">{fmtBRL(c.total_comissao)}</Chip>]} />
-        ))}
+        ) : (
+          <>
+            {/* O contador que FILTRA, e não só informa: a pergunta real desta
+                lista é "quanto ainda tenho a pagar", e antes era preciso
+                caçar os pendentes rolando entre os já pagos. */}
+            {statusDasComissoes.length > 1 && (
+              <div style={{ marginBottom: 12 }}>
+                <StatusFilterCards
+                  filters={[
+                    { key: 'todos', label: 'Todas', color: '#007AFF' },
+                    ...statusDasComissoes.map(s => ({ key: s, label: String(s).replaceAll('_', ' '), color: STATUS_COLOR[s] || '#5AC8FA' })),
+                  ]}
+                  active={statusCom}
+                  counts={contagemPorStatus}
+                  onChange={setStatusCom}
+                />
+              </div>
+            )}
+            {filtroCom.barra}
+            {filtroCom.nada ?? (
+              <ListaEmGrade min={260}>
+                {filtroCom.lista.map((c, i) => (
+                  <Cartao key={i} cor={STATUS_COLOR[c.status] || '#8E8E93'} titulo={c.nome}
+                    badge={<Pill status={c.status} />}>
+                    <GradeDeDados minimo={130}>
+                      <Dado icone="💰" rotulo="Comissão">
+                        <Numero cor="var(--color-green)">{fmtBRL(c.total_comissao)}</Numero>
+                      </Dado>
+                    </GradeDeDados>
+                  </Cartao>
+                ))}
+              </ListaEmGrade>
+            )}
+          </>
+        )}
       </Secao>
     </div>
   )
@@ -218,33 +339,41 @@ function FinancialView({ d }) {
 
 function SellersView({ d }) {
   const rows = Array.isArray(d) ? d : []
+  // O hook vem antes de qualquer saída: com a lista vazia o `return` adiantado
+  // furaria a ordem das chamadas entre uma renderização e outra.
+  const { lista, barra, nada } = useFiltroDeLista(rows)
   if (rows.length === 0) {
     return <Vazio emoji="💼" titulo="Nenhum vendedor ativo" texto="Cadastre a equipe em Equipe › Vendedores para acompanhar a performance aqui." />
   }
   return (
     <Secao icone="💼" titulo="Performance de vendedores">
-      {rows.map((v, i) => {
-        const meta = v.meta_atingida == null ? null : Number(v.meta_atingida)
-        return (
-          <Cartao key={v.id} posicao={i + 1} cor="#5856D6" titulo={v.nome}
-            chips={[
-              <Chip key="q" cor="blue" icone="🛒">{fmtNum(v.vendas)} vendas</Chip>,
-              <Chip key="v" cor="gray">{fmtBRL(v.valor_vendas)}</Chip>,
-              <Chip key="g" cor="purple" icone="📈">{fmtBRL(v.comissao_gerada)} gerada</Chip>,
-              <Chip key="p" cor="green" icone="✅">{fmtBRL(v.comissao_paga)} paga</Chip>,
-              <Chip key="d" cor="orange" icone="⏳">{fmtBRL(v.comissao_pendente)} a pagar</Chip>,
-            ]}>
-            {Number(v.meta_mensal ?? 0) > 0 && (
-              <>
-                <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginTop: 10 }}>
-                  Meta do mês: <strong style={{ color: 'var(--color-text-primary)' }}>{fmtBRL(v.meta_mensal)}</strong>
-                </div>
-                <BarraDaMeta percentual={meta ?? 0} />
-              </>
-            )}
-          </Cartao>
-        )
-      })}
+      {barra}
+      {nada ?? (
+        <ListaEmGrade min={320}>
+          {lista.map((v) => {
+            const meta = v.meta_atingida == null ? null : Number(v.meta_atingida)
+            return (
+              <Cartao key={v.id} posicao={rows.indexOf(v) + 1} cor="#5856D6" titulo={v.nome}>
+                <GradeDeDados minimo={125}>
+                  <Dado icone="🛒" rotulo="Vendas"><Numero>{fmtNum(v.vendas)}</Numero></Dado>
+                  <Dado icone="💵" rotulo="Valor vendido"><Numero>{fmtBRL(v.valor_vendas)}</Numero></Dado>
+                  <Dado icone="📈" rotulo="Comissão gerada"><Numero cor="var(--color-purple)">{fmtBRL(v.comissao_gerada)}</Numero></Dado>
+                  <Dado icone="✅" rotulo="Comissão paga"><Numero cor="var(--color-green)">{fmtBRL(v.comissao_paga)}</Numero></Dado>
+                  <Dado icone="⏳" rotulo="A pagar"><Numero cor="var(--color-orange)">{fmtBRL(v.comissao_pendente)}</Numero></Dado>
+                </GradeDeDados>
+                {Number(v.meta_mensal ?? 0) > 0 && (
+                  <>
+                    <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginTop: 12 }}>
+                      Meta do mês: <strong style={{ color: 'var(--color-text-primary)' }}>{fmtBRL(v.meta_mensal)}</strong>
+                    </div>
+                    <BarraDaMeta percentual={meta ?? 0} />
+                  </>
+                )}
+              </Cartao>
+            )
+          })}
+        </ListaEmGrade>
+      )}
     </Secao>
   )
 }
@@ -259,68 +388,109 @@ function InstallationsView({ d }) {
   // linhas parecia o total do período sem ser.
   const semPonto = Number(d.sem_ponto?.total_os ?? 0)
 
+  const filtroPi = useFiltroDeLista(pi)
+  const filtroPp = useFiltroDeLista(pp, ['nome', 'cidade'])
+  const filtroPv = useFiltroDeLista(pv)
+
   return (
     <div>
       <Secao icone="🔧" titulo="Por instalador">
         {pi.length === 0 ? (
           <Vazio emoji="🔧" titulo="Nenhum instalador ativo" texto="Cadastre a equipe de campo em Operação › Instaladores." />
-        ) : pi.map(r => (
-          <Cartao key={r.id} cor="#FF9500" titulo={r.nome}
-            chips={[
-              <Chip key="t" cor="blue" icone="📋">{fmtNum(r.total_os)} OS</Chip>,
-              <Chip key="c" cor="green" icone="✅">{fmtNum(r.concluidas)} concluídas</Chip>,
-              <Chip key="p" cor="orange" icone="⏳">{fmtNum(r.pendentes)} pendentes</Chip>,
-              <Chip key="v" cor="green" icone="💰">{fmtBRL(r.valor_total)}</Chip>,
-            ]} />
-        ))}
+        ) : (
+          <>
+            {filtroPi.barra}
+            {filtroPi.nada ?? (
+              <ListaEmGrade min={310}>
+                {filtroPi.lista.map(r => (
+                  <Cartao key={r.id} cor="#FF9500" titulo={r.nome}>
+                    <GradeDeDados minimo={115}>
+                      <Dado icone="📋" rotulo="Ordens"><Numero>{fmtNum(r.total_os)}</Numero></Dado>
+                      <Dado icone="✅" rotulo="Concluídas"><Numero cor="var(--color-green)">{fmtNum(r.concluidas)}</Numero></Dado>
+                      <Dado icone="⏳" rotulo="Pendentes"><Numero cor="var(--color-orange)">{fmtNum(r.pendentes)}</Numero></Dado>
+                      <Dado icone="💰" rotulo="Valor"><Numero cor="var(--color-green)">{fmtBRL(r.valor_total)}</Numero></Dado>
+                    </GradeDeDados>
+                  </Cartao>
+                ))}
+              </ListaEmGrade>
+            )}
+          </>
+        )}
       </Secao>
 
-      <div style={grade(320)}>
-        <Secao icone="🛠️" titulo="Por tipo de serviço">
-          {pt.length === 0 ? (
-            <Vazio emoji="🛠️" titulo="Sem ordens no período" texto="Nenhuma OS foi aberta neste mês." />
-          ) : pt.map((r, i) => (
-            <Cartao key={i} cor="#007AFF" titulo={String(r.tipo_servico || '-').replaceAll('_', ' ').toUpperCase()}
-              chips={[
-                <Chip key="t" cor="blue" icone="📋">{fmtNum(r.total)} OS</Chip>,
-                <Chip key="c" cor="green" icone="✅">{fmtNum(r.concluidas)} concluídas</Chip>,
-                <Chip key="v" cor="green" icone="💰">{fmtBRL(r.valor_total)}</Chip>,
-              ]} />
-          ))}
-        </Secao>
+      {/* Cada seção em faixa INTEIRA, e a grade de cartões por dentro. Em duas
+          colunas de seção, o cartão de 300px ficava espremido a uns 240 e os
+          rótulos quebravam em três linhas — a grade já faz esse trabalho, e
+          faz melhor, porque conta quantos cartões cabem, não quantas seções. */}
+      <Secao icone="🛠️" titulo="Por tipo de serviço">
+        {pt.length === 0 ? (
+          <Vazio emoji="🛠️" titulo="Sem ordens no período" texto="Nenhuma OS foi aberta neste mês." />
+        ) : (
+          <ListaEmGrade min={290}>
+            {pt.map((r, i) => (
+              <Cartao key={i} cor="#007AFF" titulo={String(r.tipo_servico || '-').replaceAll('_', ' ').toUpperCase()}>
+                <GradeDeDados minimo={115}>
+                  <Dado icone="📋" rotulo="Ordens"><Numero>{fmtNum(r.total)}</Numero></Dado>
+                  <Dado icone="✅" rotulo="Concluídas"><Numero cor="var(--color-green)">{fmtNum(r.concluidas)}</Numero></Dado>
+                  <Dado icone="💰" rotulo="Valor"><Numero cor="var(--color-green)">{fmtBRL(r.valor_total)}</Numero></Dado>
+                </GradeDeDados>
+              </Cartao>
+            ))}
+          </ListaEmGrade>
+        )}
+      </Secao>
 
-        <Secao icone="📍" titulo="Por ponto de instalação"
-          rodape={semPonto > 0
-            ? `${fmtNum(semPonto)} ordem(ns) sem ponto de instalação no período — feitas no cliente, ou abertas antes de o ponto ser informado. Elas não estão nas linhas acima.`
-            : null}>
-          {pp.length === 0 ? (
-            <Vazio emoji="📍" titulo="Sem pontos cadastrados" texto="Cadastre a oficina ou a base em Operação › Pontos de instalação." />
-          ) : pp.map(r => (
-            <Cartao key={r.id} cor="#30B0C7" titulo={r.nome}
-              chips={[
-                r.cidade ? <Chip key="ci" cor="gray" icone="🏙️">{r.cidade}</Chip> : null,
-                <Chip key="t" cor="blue" icone="📋">{fmtNum(r.total_os)} OS</Chip>,
-                <Chip key="c" cor="green" icone="✅">{fmtNum(r.concluidas)} concluídas</Chip>,
-              ].filter(Boolean)} />
-          ))}
-        </Secao>
+      <Secao icone="📍" titulo="Por ponto de instalação"
+        rodape={semPonto > 0
+          ? `${fmtNum(semPonto)} ordem(ns) sem ponto de instalação no período — feitas no cliente, ou abertas antes de o ponto ser informado. Elas não estão nos cartões acima.`
+          : null}>
+        {pp.length === 0 ? (
+          <Vazio emoji="📍" titulo="Sem pontos cadastrados" texto="Cadastre a oficina ou a base em Operação › Pontos de instalação." />
+        ) : (
+          <>
+            {filtroPp.barra}
+            {filtroPp.nada ?? (
+              <ListaEmGrade min={290}>
+                {filtroPp.lista.map(r => (
+                  <Cartao key={r.id} cor="#30B0C7" titulo={r.nome}>
+                    <GradeDeDados minimo={115}>
+                      <Dado icone="🏙️" rotulo="Cidade">{r.cidade || ''}</Dado>
+                      <Dado icone="📋" rotulo="Ordens"><Numero>{fmtNum(r.total_os)}</Numero></Dado>
+                      <Dado icone="✅" rotulo="Concluídas"><Numero cor="var(--color-green)">{fmtNum(r.concluidas)}</Numero></Dado>
+                    </GradeDeDados>
+                  </Cartao>
+                ))}
+              </ListaEmGrade>
+            )}
+          </>
+        )}
+      </Secao>
 
-        {/* Quem vendeu ESTE serviço, e não quem vendeu o cliente. São
-            perguntas diferentes: a segunda placa pode ter sido vendida por
-            outra pessoa, e comissão é dinheiro. */}
-        <Secao icone="💼" titulo="Por vendedor da OS">
-          {pv.length === 0 ? (
-            <Vazio emoji="💼" titulo="Sem vendedores cadastrados" texto="A OS guarda quem vendeu aquele serviço — não quem trouxe o cliente." />
-          ) : pv.map(r => (
-            <Cartao key={r.id} cor="#5856D6" titulo={r.nome}
-              chips={[
-                <Chip key="t" cor="blue" icone="📋">{fmtNum(r.total_os)} OS</Chip>,
-                <Chip key="c" cor="green" icone="✅">{fmtNum(r.concluidas)} concluídas</Chip>,
-                <Chip key="v" cor="green" icone="💰">{fmtBRL(r.valor_concluido)}</Chip>,
-              ]} />
-          ))}
-        </Secao>
-      </div>
+      {/* Quem vendeu ESTE serviço, e não quem vendeu o cliente. São
+          perguntas diferentes: a segunda placa pode ter sido vendida por
+          outra pessoa, e comissão é dinheiro. */}
+      <Secao icone="💼" titulo="Por vendedor da OS">
+        {pv.length === 0 ? (
+          <Vazio emoji="💼" titulo="Sem vendedores cadastrados" texto="A OS guarda quem vendeu aquele serviço — não quem trouxe o cliente." />
+        ) : (
+          <>
+            {filtroPv.barra}
+            {filtroPv.nada ?? (
+              <ListaEmGrade min={290}>
+                {filtroPv.lista.map(r => (
+                  <Cartao key={r.id} cor="#5856D6" titulo={r.nome}>
+                    <GradeDeDados minimo={115}>
+                      <Dado icone="📋" rotulo="Ordens"><Numero>{fmtNum(r.total_os)}</Numero></Dado>
+                      <Dado icone="✅" rotulo="Concluídas"><Numero cor="var(--color-green)">{fmtNum(r.concluidas)}</Numero></Dado>
+                      <Dado icone="💰" rotulo="Valor concluído"><Numero cor="var(--color-green)">{fmtBRL(r.valor_concluido)}</Numero></Dado>
+                    </GradeDeDados>
+                  </Cartao>
+                ))}
+              </ListaEmGrade>
+            )}
+          </>
+        )}
+      </Secao>
     </div>
   )
 }
@@ -329,6 +499,7 @@ function ClientsView({ d }) {
   const ps = (d.por_status || []).map(r => ({ ...r, total: Number(r.total ?? 0) }))
   const ti = (d.top_inadimplentes || []).map(r => ({ ...r, faturas_atrasadas: Number(r.faturas_atrasadas ?? 0), valor_total_atraso: Number(r.valor_total_atraso ?? 0) }))
   const totalClientes = ps.reduce((s, r) => s + r.total, 0)
+  const filtroTi = useFiltroDeLista(ti, ['nome', 'telefone'])
 
   return (
     <div>
@@ -342,34 +513,51 @@ function ClientsView({ d }) {
         {ps.length === 0 ? (
           <Vazio emoji="👤" titulo="Sem clientes" texto="Nenhum cliente cadastrado até agora." />
         ) : (
-          <div className="ios-card" style={{ padding: 14, display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-            {ps.map(r => (
-              <div key={r.status} style={{
-                padding: '8px 14px', borderRadius: 12, background: 'var(--color-surface-secondary)',
-                display: 'flex', alignItems: 'center', gap: 10,
-              }}>
-                <Pill status={r.status} />
-                <span style={{ fontSize: 18, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{fmtNum(r.total)}</span>
-                <span style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>
-                  {totalClientes > 0 ? `${Math.round((r.total / totalClientes) * 100)}%` : '0%'}
-                </span>
-              </div>
-            ))}
-          </div>
+          // Cada status é um cartão com rótulo em cima e número embaixo — o
+          // mesmo desenho dos indicadores da faixa de cima, para que as duas
+          // linhas de números se leiam sem reaprender nada.
+          <ListaEmGrade min={165}>
+            {ps.map(r => {
+              const cor = STATUS_COLOR[r.status] || '#5AC8FA'
+              return (
+                <div key={r.status} className="ios-card" style={{ padding: 14, borderLeft: `4px solid ${cor}` }}>
+                  <Pill status={r.status} />
+                  <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginTop: 8 }}>
+                    <span style={{ fontSize: 22, fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: cor }}>{fmtNum(r.total)}</span>
+                    <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
+                      {totalClientes > 0 ? `${Math.round((r.total / totalClientes) * 100)}% da carteira` : '0%'}
+                    </span>
+                  </div>
+                </div>
+              )
+            })}
+          </ListaEmGrade>
         )}
       </Secao>
 
       <Secao icone="⚠️" titulo="Top 20 inadimplentes">
         {ti.length === 0 ? (
           <Vazio emoji="✅" titulo="Sem inadimplências" texto="Nenhum cliente com fatura em atraso no período." />
-        ) : ti.map((r, i) => (
-          <Cartao key={i} posicao={i + 1} cor="#FF3B30" titulo={r.nome}
-            chips={[
-              r.telefone ? <Chip key="tel" cor="gray" icone="📞">{r.telefone}</Chip> : null,
-              <Chip key="f" cor="orange" icone="🧾">{fmtNum(r.faturas_atrasadas)} em atraso</Chip>,
-              <Chip key="v" cor="red" icone="💸">{fmtBRL(r.valor_total_atraso)}</Chip>,
-            ].filter(Boolean)} />
-        ))}
+        ) : (
+          <>
+            {/* A busca procura também pelo TELEFONE: quem liga cobrando tem o
+                número na tela e o nome é que falta. */}
+            {filtroTi.barra}
+            {filtroTi.nada ?? (
+              <ListaEmGrade min={300}>
+                {filtroTi.lista.map((r, i) => (
+                  <Cartao key={i} posicao={ti.indexOf(r) + 1} cor="#FF3B30" titulo={r.nome}>
+                    <GradeDeDados minimo={125}>
+                      <Dado icone="📞" rotulo="Telefone">{r.telefone || ''}</Dado>
+                      <Dado icone="🧾" rotulo="Faturas em atraso"><Numero cor="var(--color-orange)">{fmtNum(r.faturas_atrasadas)}</Numero></Dado>
+                      <Dado icone="💸" rotulo="Valor em atraso"><Numero cor="#FF3B30">{fmtBRL(r.valor_total_atraso)}</Numero></Dado>
+                    </GradeDeDados>
+                  </Cartao>
+                ))}
+              </ListaEmGrade>
+            )}
+          </>
+        )}
       </Secao>
     </div>
   )
