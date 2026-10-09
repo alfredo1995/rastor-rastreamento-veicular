@@ -116,7 +116,7 @@ function KpiBox({ label, value, sublabel, color }) {
 
 export default function Dunning() {
   const [rules, setRules] = useState([])
-  const [activeRule, setActiveRule] = useState(null)
+  const [reguaEmFoco, setReguaEmFoco] = useState(null)
   const [steps, setSteps] = useState([])
   const [stats, setStats] = useState(null)
   const [executions, setExecutions] = useState([])
@@ -144,7 +144,7 @@ export default function Dunning() {
       setStats(rStats.data.data)
       const def = rulesList.find((r) => r.is_default) || rulesList[0]
       if (def) {
-        setActiveRule(def)
+        setReguaEmFoco(def)
         const rSteps = await api.get(`/dunning/rules/${def.id}/steps`)
         setSteps(rSteps.data.data || [])
       }
@@ -220,7 +220,7 @@ export default function Dunning() {
     try {
       await api.delete(`/dunning/rules/${rule.id}`)
       flash('Régua removida.')
-      if (activeRule?.id === rule.id) { setActiveRule(null); setSteps([]) }
+      if (reguaEmFoco?.id === rule.id) { setReguaEmFoco(null); setSteps([]) }
       await loadAll()
     } catch (err) {
       setError(err.response?.data?.message || 'Não foi possível remover a régua.')
@@ -228,7 +228,7 @@ export default function Dunning() {
   }
 
   async function selectRule(rule) {
-    setActiveRule(rule)
+    setReguaEmFoco(rule)
     try {
       const r = await api.get(`/dunning/rules/${rule.id}/steps`)
       setSteps(r.data.data || [])
@@ -238,7 +238,7 @@ export default function Dunning() {
   }
 
   function openCreateStep() {
-    if (!activeRule) return
+    if (!reguaEmFoco) return
     const maxOrdem = steps.reduce((m, s) => Math.max(m, s.ordem || 0), 0)
     setEditingStep({ id: null })
     setStepForm({
@@ -266,17 +266,17 @@ export default function Dunning() {
   }
 
   async function saveStep() {
-    if (!activeRule) return
+    if (!reguaEmFoco) return
     setSaving(true)
     try {
       if (editingStep.id) {
         await api.put(`/dunning/steps/${editingStep.id}`, stepForm)
       } else {
-        await api.post('/dunning/steps', { ...stepForm, dunning_rule_id: activeRule.id })
+        await api.post('/dunning/steps', { ...stepForm, dunning_rule_id: reguaEmFoco.id })
       }
       setEditingStep(null)
       flash('Passo salvo')
-      const r = await api.get(`/dunning/rules/${activeRule.id}/steps`)
+      const r = await api.get(`/dunning/rules/${reguaEmFoco.id}/steps`)
       setSteps(r.data.data || [])
     } catch (err) {
       setError(err.response?.data?.message || 'Erro ao salvar')
@@ -288,7 +288,7 @@ export default function Dunning() {
     try {
       await api.delete(`/dunning/steps/${step.id}`)
       flash('Passo removido')
-      const r = await api.get(`/dunning/rules/${activeRule.id}/steps`)
+      const r = await api.get(`/dunning/rules/${reguaEmFoco.id}/steps`)
       setSteps(r.data.data || [])
     } catch (err) {
       setError(err.response?.data?.message || 'Erro')
@@ -354,6 +354,11 @@ export default function Dunning() {
     } catch (err) { setError(err.response?.data?.message || 'Erro') }
   }
 
+  /* Passo pode estar desligado um a um: "8 passos" e "8 passos ativos" sao
+     numeros diferentes, e quem olha a tela para saber o que vai sair precisa
+     do segundo. */
+  const passosAtivos = steps.filter((s) => s.ativo).length
+
   return (
     <div>
       <PageHeader
@@ -380,7 +385,22 @@ export default function Dunning() {
           <KpiBox label="Pendentes" value={fmtNum(stats.pendentes?.qtd)} sublabel={fmtBRL(stats.pendentes?.total)} color="#FF9500" />
           <KpiBox label="Atrasados" value={fmtNum(stats.atrasados?.qtd)} sublabel={fmtBRL(stats.atrasados?.total)} color="#FF3B30" />
           <KpiBox label="Execuções no mês" value={fmtNum(stats.execucoes_mes)} sublabel="ações disparadas" color="#5856D6" />
-          <KpiBox label="Régua ativa" value={activeRule?.nome || '-'} sublabel={`${steps.filter((s) => s.ativo).length} passos ativos`} color="#34C759" />
+          {/* ELA ESTÁ DISPARANDO? — este cartão dizia "RÉGUA ATIVA", em verde,
+              com o nome de uma régua DESLIGADA: ao lado dele a pastilha dizia
+              "(inativa)" e o botão oferecia "Ligar régua". Três lugares da
+              mesma tela, dois veredictos sobre a mesma coisa. A causa é o
+              nome da variável — `activeRule` era a régua ABERTA na tela, não
+              a ligada —, e a legenda foi escrita a partir do nome. Agora o
+              rótulo, a cor e o apoio saem todos do mesmo `.ativo`, e quem
+              está vendo a régua parada lê "desligada" em cinza. */}
+          <KpiBox
+            label={reguaEmFoco ? (reguaEmFoco.ativo ? 'Régua ligada' : 'Régua desligada') : 'Régua'}
+            value={reguaEmFoco?.nome || '—'}
+            sublabel={reguaEmFoco
+              ? `${passosAtivos} ${passosAtivos === 1 ? 'passo ativo' : 'passos ativos'} · ${reguaEmFoco.ativo ? 'disparando' : 'não dispara'}`
+              : 'nenhuma régua criada'}
+            color={reguaEmFoco?.ativo ? '#34C759' : 'var(--color-text-secondary)'}
+          />
         </div>
       )}
 
@@ -396,12 +416,12 @@ export default function Dunning() {
           {rules.map((r) => (
             <button className="ios-btn" key={r.id} type="button" onClick={() => selectRule(r)}
               style={{ borderRadius: 999, fontWeight: 600, cursor: 'pointer',
-                border: activeRule?.id === r.id ? '1px solid #007AFF' : '1px solid var(--color-separator)',
-                background: activeRule?.id === r.id ? 'rgba(0,122,255,0.1)' : 'var(--color-bg-elevated, #fff)',
-                color: activeRule?.id === r.id ? '#007AFF' : 'var(--color-text)' }}>
+                border: reguaEmFoco?.id === r.id ? '1px solid #007AFF' : '1px solid var(--color-separator)',
+                background: reguaEmFoco?.id === r.id ? 'rgba(0,122,255,0.1)' : 'var(--color-bg-elevated, #fff)',
+                color: reguaEmFoco?.id === r.id ? '#007AFF' : 'var(--color-text)' }}>
               {r.nome}
               {r.is_default ? ' ★' : ''}
-              {!r.ativo ? ' (inativa)' : ''}
+              {r.ativo ? ' (ligada)' : ' (desligada)'}
             </button>
           ))}
         </div>
@@ -414,21 +434,21 @@ export default function Dunning() {
             o mesmo defeito do cabeçalho de Modelos de Contrato, mas aqui
             dentro do cartão, onde a regra do `.app-page-title` não alcança. */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '14px 18px', borderBottom: '1px solid var(--color-separator)' }}>
-          <div style={{ ...sectionTitle, marginBottom: 0 }}>{activeRule?.nome ?? 'Sem régua'} · Passos da sequência</div>
-          {activeRule && (
+          <div style={{ ...sectionTitle, marginBottom: 0 }}>{reguaEmFoco?.nome ?? 'Sem régua'} · Passos da sequência</div>
+          {reguaEmFoco && (
             <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
               <button
                 className="ios-btn ios-btn-secondary"
                 
-                onClick={() => alternarAtiva(activeRule)}
-                title={activeRule.ativo ? 'Parar de disparar esta régua' : 'Voltar a disparar esta régua'}
+                onClick={() => alternarAtiva(reguaEmFoco)}
+                title={reguaEmFoco.ativo ? 'Parar de disparar esta régua' : 'Voltar a disparar esta régua'}
               >
-                {activeRule.ativo ? 'Desligar régua' : 'Ligar régua'}
+                {reguaEmFoco.ativo ? 'Desligar régua' : 'Ligar régua'}
               </button>
               <button
                 className="ios-btn ios-btn-secondary"
                 style={{ color: 'var(--color-red)' }}
-                onClick={() => removerRegua(activeRule)}
+                onClick={() => removerRegua(reguaEmFoco)}
               >
                 Remover régua
               </button>
@@ -442,14 +462,14 @@ export default function Dunning() {
             <div className="ios-spinner" style={{ margin: '0 auto 12px' }} />
             <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Carregando...</div>
           </div>
-        ) : !activeRule ? (
+        ) : !reguaEmFoco ? (
           /*
             SEM REGUA NENHUMA — O BECO SEM SAIDA.
 
             Ate 08/09/2026 esta tela dizia "Sem passos. Adicione um passo para
             comecar." mesmo quando a empresa nao tinha regua alguma. E nao havia
             NADA para clicar: a barra de reguas so aparece com
-            `rules.length > 0`, e os controles de passo so com `activeRule`.
+            `rules.length > 0`, e os controles de passo so com `reguaEmFoco`.
             `POST /dunning/rules` existia e nenhuma tela o chamava.
 
             O efeito, medido: das sete empresas, so as tres que vieram do seed
