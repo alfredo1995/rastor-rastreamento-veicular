@@ -7,6 +7,22 @@
 
 Atualizado em: 09/10/2026
 
+## 09/10 — o cartao de notificacao abre numa ficha (`05e413d`, SEM DEPLOY)
+
+*"quando clicar no card de notificacoes poder visualizar"*. O cartao nao tinha
+porta: a mensagem ficava cortada pela largura da grade, e o CLIENTE do aviso e
+a HORA exata nao apareciam em lugar nenhum — a hora so existia no `title` do
+relogio, que no celular ninguem alcanca. Agora o cartao recorta em tres linhas
+e ABRE um modal com a mensagem inteira (`pre-wrap`), cliente, destinatario,
+estado do envio, data completa e numero. Abrir marca lido, como no sino.
+
+Guarda nova: `scripts/roteiros/conferir-ficha-do-aviso.mjs` — mouse de
+verdade, geometria antes do clique, e a contagem de nao lidas vinda da **API**
+e nao do cracha do sino (ele reconta a cada 30 s e reprovaria por relogio).
+
+**Nao esta em producao:** a chave SSH segue recusada desde ~19h40. Medido na
+pilha local (build novo + API de producao), faixa do print em `127.0.0.1:4477`.
+
 ## 09/10 — o roteiro de teste que NAO executa (45 telas, so-leitura)
 
 *"monta um novo artefato com passo a passo contendo imagem para testar a
