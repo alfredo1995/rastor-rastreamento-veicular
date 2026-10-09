@@ -192,6 +192,28 @@ export const IconeEtiqueta = ({ tamanho = 14 }) => (
   </svg>
 )
 
+/**
+ * Relógio — um PRAZO que corre: a carência do plano, o tempo até começar a
+ * cobrar. Distinto do calendário abaixo de propósito: um conta dias até um
+ * evento, o outro marca uma duração contratada, e num cartão onde os dois
+ * aparecem lado a lado ("carência de 30 dias", "fidelidade de 12 meses") o
+ * mesmo desenho nos dois faria os números se confundirem.
+ */
+export const IconeRelogio = ({ tamanho = 14 }) => (
+  <svg {...base(tamanho)}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 7v5l3.2 1.9" />
+  </svg>
+)
+
+/** Calendário — a duração contratada: os meses de fidelidade do plano. */
+export const IconeCalendario = ({ tamanho = 14 }) => (
+  <svg {...base(tamanho)}>
+    <rect x="3" y="5" width="18" height="16" rx="2" />
+    <path d="M3 10h18M8 3v4M16 3v4" />
+  </svg>
+)
+
 /** Prancheta — as ordens de servico do tecnico. */
 export const IconeOrdem = ({ tamanho = 14 }) => (
   <svg {...base(tamanho)}>

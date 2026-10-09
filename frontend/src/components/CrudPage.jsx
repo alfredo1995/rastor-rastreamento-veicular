@@ -124,8 +124,73 @@ function aplicarCaixa(texto, caixa) {
  * PAGINA passa a rolar de lado num celular de 320px — a mesma correcao que as
  * telas do financeiro levaram em b6b7edd.
  */
-export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoint, columns, formFields, readOnly: readOnlyDaTela, statusFilters, extraFilters, facetFilters, facetsEndpoint, headerActions, avisoDeExclusao, rowActions, emptyIcon = '📭', grade = false, larguraDoCartao = 340, editarSoNaFicha = false, portaDeEdicao }) {
-  const crud = useCrud(endpoint)
+/**
+ * CHAVE ANINHADA: `'login.email'` escreve em `formData.login.email`.
+ *
+ * Serve ao padrao "ao cadastrar X, ja vincula o que nasce com ele" — o
+ * vendedor que ja vem com login, a operadora que ja vem com APN, o rastreador
+ * que ja vem com o chip. O backend recebe um OBJETO (`login`, `apn`, `chip`)
+ * no mesmo corpo e grava as duas linhas na mesma transacao.
+ *
+ * Por que aninhado e nao achatado (`login_email`): o que viaja precisa ser um
+ * objeto, senao o `z.object` do servidor DESCARTA a chave desconhecida em
+ * silencio — 200, "salvo", e nenhum login criado. Foi assim que
+ * `hora_agendada` passou meses sem conseguir ser gravado.
+ */
+function leiaCampo(form, chave) {
+  if (!chave.includes('.')) return form[chave]
+  const [pai, filho] = chave.split('.')
+  return form[pai]?.[filho]
+}
+
+function escrevaCampo(form, chave, valor) {
+  if (!chave.includes('.')) return { ...form, [chave]: valor }
+  const [pai, filho] = chave.split('.')
+  return { ...form, [pai]: { ...(form[pai] || {}), [filho]: valor } }
+}
+
+/**
+ * Tira do corpo o bloco aninhado que ninguem preencheu.
+ *
+ * Sem isto, abrir o formulario e salvar sem tocar na secao mandaria
+ * `login: { email: '', senha: '' }` — e o servidor teria de adivinhar que
+ * objeto com campos vazios quer dizer "nao quero criar acesso". Quem decide
+ * isso e a tela, que sabe o que a pessoa digitou.
+ */
+/**
+ * Os campos que ESTAO na tela agora.
+ *
+ * `visivelSe(formData, editing)` existe para o bloco "o que nasce com este
+ * cadastro": dar login a um vendedor so faz sentido enquanto ele nao tem um —
+ * com conta ligada, trocar e-mail e senha e assunto da tela de Usuarios, que
+ * registra historico e derruba as sessoes antigas.
+ *
+ * Quem nao esta na tela nao e conferido nem enviado: um `required` ou uma
+ * regra de telefone num campo escondido travaria o Salvar por causa de algo
+ * que ninguem pode preencher.
+ */
+function camposNaTela(formFields, formData, editing) {
+  return (formFields || []).filter((f) => !f.visivelSe || f.visivelSe(formData, editing))
+}
+
+function semBlocosVazios(form) {
+  const limpo = {}
+  for (const [k, v] of Object.entries(form)) {
+    if (v && typeof v === 'object' && !Array.isArray(v)) {
+      const preenchido = Object.values(v).some((x) => x !== '' && x != null)
+      if (preenchido) limpo[k] = v
+      continue
+    }
+    limpo[k] = v
+  }
+  return limpo
+}
+
+export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoint, columns, formFields, readOnly: readOnlyDaTela, statusFilters, extraFilters, facetFilters, facetsEndpoint, headerActions, avisoDeExclusao, rowActions, emptyIcon = '📭', grade = false, larguraDoCartao = 340, editarSoNaFicha = false, portaDeEdicao, corpoDoCartao, ordenacoes }) {
+  /* A primeira ordenação declarada é a que a tela nasce usando — e ela vai
+     ao servidor desde a primeira busca, senão o controle marcaria uma ordem
+     que a lista não tem. */
+  const crud = useCrud(endpoint, ordenacoes?.length ? { ordenar: ordenacoes[0].chave } : undefined)
   // "Somente visualização" (permissão por usuário, 26/09/2026): quem só VÊ
   // esta tela não recebe os botões de criar, editar e excluir. A API recusa
   // de qualquer jeito; esconder evita o clique que só daria erro.
@@ -280,7 +345,7 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
    */
   function opcoesDoCampo(field) {
     const base = field.endpoint ? (dynamicOptions[field.key] || []) : (field.options || [])
-    const atual = formData[field.key]
+    const atual = leiaCampo(formData, field.key)
     if (!atual || base.some(o => String(o.value) === String(atual))) return base
     return [{ value: atual, label: `${atual} (fora do cadastro)` }, ...base]
   }
@@ -423,6 +488,29 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
     crud.setFilters(next)
   }
 
+  /*
+   * A FAIXA DA RECUSA, para ela nao ficar fora do campo de visao.
+   *
+   * O Salvar fica no cabecalho FIXO do modal e a faixa vermelha e desenhada no
+   * topo do corpo — entao, num formulario mais alto que a tela, quem clica
+   * rolado ate o fim nao ve resposta nenhuma: o modal nao fecha, nada muda, e
+   * a leitura e que o botao nao funcionou. Clicar de novo repete a recusa.
+   *
+   * Entrou com as secoes "o que nasce com este cadastro" (login do vendedor,
+   * APN da operadora, chip do rastreador), que sao justamente o que fez esses
+   * formularios passarem da altura da tela.
+   *
+   * `scrollIntoView` na PROPRIA faixa, e nao `scrollTo(0)` num contorno: em
+   * Clientes a primeira tentativa rolou `.ios-modal-body`, que nao e o
+   * elemento que rola (quem rola e o `.ios-modal`), e o conserto ficou com
+   * cara de pronto sem fazer nada. `scrollIntoView` sobe por todos os
+   * ancestrais roladores sozinho.
+   */
+  const faixaDaRecusa = useRef(null)
+  useEffect(() => {
+    if (formError) faixaDaRecusa.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }, [formError])
+
   function openCreate() {
     setEditing(null)
     setFormData({})
@@ -450,6 +538,9 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
   function valoresComMascara(item) {
     const dados = { ...item }
     ;(formFields || []).forEach(f => {
+      // Chave aninhada (`login.email`) nao existe no registro gravado: o bloco
+      // so aparece no cadastro, e o que ele cria vive noutra tabela.
+      if (f.key.includes('.')) return
       const v = dados[f.key]
       // So texto e numero: `null`, data e objeto nao tem mascara, e passar um
       // deles por `String()` gravaria a literal "null" no campo.
@@ -499,13 +590,13 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
      * recusa so o que nenhum telefone do Brasil pode ser — ver
      * `motivoDeTelefoneInvalido` em `utils/formatting.js`.
      */
-    const comTelefoneRuim = (formFields || [])
+    const comTelefoneRuim = camposNaTela(formFields, formData, editing)
       .filter(f => f.mask === 'phone')
       // Só confere o que está MUDANDO: reenviar o número gravado não escreve
       // nada, e barrar isso travava a edição inteira do cadastro que já tinha
       // um telefone fora da regra. Ver `telefoneMudou` em `utils/formatting`.
-      .filter(f => telefoneMudou(formData[f.key], editing?.[f.key]))
-      .map(f => ({ f, motivo: motivoDeTelefoneInvalido(formData[f.key]) }))
+      .filter(f => telefoneMudou(leiaCampo(formData, f.key), editing?.[f.key]))
+      .map(f => ({ f, motivo: motivoDeTelefoneInvalido(leiaCampo(formData, f.key)) }))
       .find(x => x.motivo)
     if (comTelefoneRuim) {
       setFormError(`${comTelefoneRuim.f.label}: ${comTelefoneRuim.motivo}`)
@@ -516,9 +607,10 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
     setFormError('')
 
     try {
+      const corpo = semBlocosVazios(formData)
       const result = editing
-        ? await crud.update(editing.id, formData)
-        : await crud.create(formData)
+        ? await crud.update(editing.id, corpo)
+        : await crud.create(corpo)
 
       if (result.success) {
         setShowModal(false)
@@ -623,7 +715,7 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
         }
       }
     }
-    setFormData(prev => ({ ...prev, [key]: value }))
+    setFormData(prev => escrevaCampo(prev, key, value))
   }
 
   // A segunda linha da celula agrupada: nome de campo, ou funcao quando o
@@ -916,6 +1008,37 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
         />
       </div>
 
+      {/* EM QUE ORDEM a lista sai - opcional.
+
+          Mesmo desenho dos filtros por campo, e logo acima deles, porque é a
+          mesma ação para quem opera: arrumar a lista antes de ler. Lista
+          suspensa, e não fileira de botões, porque ordenação é escolha ÚNICA
+          — três botões lado a lado com um aceso se leem como filtros que se
+          somam.
+
+          Nasceu da tela de Planos: oito planos em ordem alfabética, com
+          "Frota Full" a R$ 39,90 entre "Frota" a R$ 54,90 e "Frota Light" a
+          R$ 49,90. Comparar preço exigia ler os oito e guardar os números de
+          cabeça, numa tela cujo nome é tabela de PREÇOS. */}
+      {ordenacoes?.length > 1 && (
+        <div className="ios-facet-filters">
+          <label className="ios-facet-filter">
+            <span>Ordenar por</span>
+            <select
+              value={crud.filters?.ordenar || ordenacoes[0].chave}
+              onChange={(e) => {
+                crud.setPage(1)
+                crud.setFilters({ ...crud.filters, ordenar: e.target.value })
+              }}
+            >
+              {ordenacoes.map((o) => (
+                <option key={o.chave} value={o.chave}>{o.rotulo}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
+
       {/* Seletores por valor de campo (fabricante, modelo...) - opcional */}
       <FacetFilters
         filters={facetFilters}
@@ -1073,6 +1196,22 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
                       {/* `minWidth: 0` na grade (e nao 200): o cartao tem ~340px
                           e um minimo de 200 num filho de flex nao deixa o texto
                           encolher — assunto comprido vazava do cartao. */}
+                      {/* O CORPO DO CARTÃO — o que a tela escreve dentro da moldura.
+
+                          Por padrão: título (1ª coluna) + linha de chips, que serve às ~21
+                          telas em que um registro é um punhado de campos de mesmo peso.
+
+                          `corpoDoCartao` troca SÓ este pedaço, e existe porque há tela onde
+                          os campos NÃO têm o mesmo peso. Em Planos, o preço é a única coisa
+                          que se procura, e saía como um chip de 12px idêntico a "mensal" e a
+                          "12 meses": três pílulas do mesmo tamanho, e comparar oito planos
+                          virava leitura linha a linha. Desenho próprio resolve isso; página
+                          inteira escrita à mão custaria reescrever filtro, paginação,
+                          formulário, exclusão com motivo e janela virtual — tudo o que já
+                          está aqui e já está testado. */}
+                      {corpoDoCartao ? (
+                        <div style={{ flex: 1, minWidth: grade ? 0 : 200 }}>{corpoDoCartao(item)}</div>
+                      ) : (
                       <div style={{ flex: 1, minWidth: grade ? 0 : 200 }}>
                         {/* Título (1ª coluna). O badge de status aparece AQUI no
                             desktop (`badge-no-titulo`); no celular ele some daqui
@@ -1241,6 +1380,7 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
                           })}
                         </div>
                       </div>
+                      )}
                       {temColunaDeAcoes && (
                         // `acoes-cartao`: no celular estes botões caem em linha
                         // própria e ficavam colados à esquerda; a classe faz a
@@ -1437,7 +1577,7 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
             </div>
             <div className="ios-modal-body">
               {formError && (
-                <div style={{
+                <div ref={faixaDaRecusa} style={{
                   padding: '10px 14px', marginBottom: 16,
                   background: 'rgba(255,59,48,0.08)', borderRadius: 8,
                   fontSize: 14, color: 'var(--color-red)',
@@ -1458,7 +1598,7 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
                     campo segue com a lista plana de antes — as ~19 outras
                     telas do CrudPage nao mudam. */}
                 {(() => {
-                  const campos = formFields || []
+                  const campos = camposNaTela(formFields, formData, editing)
                   const temSecoes = campos.some(f => f.secao)
                   const secoes = []
                   campos.forEach(f => {
@@ -1524,7 +1664,7 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
                           itens={opcoesDoCampo(field).map(o => ({
                             valor: o.value, rotulo: o.label, detalhe: o.detalhe,
                           }))}
-                          valor={formData[field.key] ?? ''}
+                          valor={leiaCampo(formData, field.key) ?? ''}
                           obrigatorio={field.required}
                           placeholder={field.placeholder || 'Digite para buscar'}
                           vazio={field.vazio || 'Nenhum resultado'}
@@ -1538,7 +1678,7 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
                         />
                       ) : field.type === 'select' ? (
                         <select
-                          value={formData[field.key] || ''}
+                          value={leiaCampo(formData, field.key) || ''}
                           onChange={e => {
                             // O item de criar nao e um valor: e uma acao. Se
                             // fosse gravado no formulario, salvar sem passar
@@ -1574,7 +1714,7 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
                       ) : field.type === 'multi-select' ? (
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, padding: '8px 0' }}>
                           {(field.endpoint ? (dynamicOptions[field.key] || []) : (field.options || [])).map(opt => {
-                            const csv = String(formData[field.key] || '')
+                            const csv = String(leiaCampo(formData, field.key) || '')
                             const selected = csv.split(',').map(s => s.trim()).filter(Boolean).includes(opt.label)
                             return (
                               <button className="ios-btn"
@@ -1599,7 +1739,7 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
                       ) : field.type === 'textarea' ? (
                         <textarea
                           placeholder={field.placeholder || field.label}
-                          value={formData[field.key] || ''}
+                          value={leiaCampo(formData, field.key) || ''}
                           onChange={e => handleField(field.key, e.target.value)}
                           rows={3}
                           style={{ width: '100%', resize: 'vertical', textTransform: lowercaseKeys.has(field.key) ? 'none' : 'uppercase' }}
@@ -1622,7 +1762,7 @@ export default function CrudPage({ title, subtitle, pageIcon, pageColor, endpoin
                              (nome, cidade, codigo...) cairia no PADRAO da
                              funcao, que e `date` — e seria cortado em 10
                              caracteres. Foi o que aconteceu em 06/10/2026. */
-                          value={paraCampoDeData(formData[field.key], field.type || 'text') || ''}
+                          value={paraCampoDeData(leiaCampo(formData, field.key), field.type || 'text') || ''}
                           onChange={e => {
                             // `soDigitos` descarta a tecla nao numerica em vez
                             // de deixar digitar e reclamar depois. `maxLength`

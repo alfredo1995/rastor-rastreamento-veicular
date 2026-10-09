@@ -2,14 +2,30 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import api from '../services/api'
 import { lerPorPaginaSalvo, salvarPorPagina } from '../components/PageSizeSelect'
 
-export default function useCrud(endpoint) {
+/**
+ * `filtrosIniciais` e o estado em que a tela NASCE filtrada ou ordenada.
+ *
+ * Sem ele a tela so conseguia pedir um recorte depois que alguem clicasse, e
+ * isso basta enquanto o default do servidor e o que a tela quer mostrar. Deixa
+ * de bastar quando os dois discordam: a tela de Planos quer a lista por PRECO
+ * (e a pergunta dela: qual vale mais), e o default de `/plans` e por nome,
+ * porque e o que os seletores de plano do resto do painel esperam. Sem um
+ * valor inicial, o controle apareceria marcando "Menor preco" enquanto a lista
+ * vinha alfabetica — a tela dizendo uma coisa e mostrando outra, que e pior do
+ * que nao ter o controle.
+ *
+ * Vale so na PRIMEIRA renderizacao, como todo valor inicial de `useState`:
+ * trocar o objeto depois nao remonta o filtro, e nem deveria — isso apagaria o
+ * recorte que a pessoa acabou de escolher.
+ */
+export default function useCrud(endpoint, filtrosIniciais) {
   const [items, setItems] = useState([])
   const [meta, setMeta] = useState(null)
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
   const [perPage, setPerPageState] = useState(lerPorPaginaSalvo)
-  const [filters, setFilters] = useState({})
+  const [filters, setFilters] = useState(() => ({ ...filtrosIniciais }))
   const filtersKey = JSON.stringify(filters)
 
   /**
