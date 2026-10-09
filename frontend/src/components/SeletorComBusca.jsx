@@ -20,7 +20,13 @@
  * formulário mandaria vazio sem avisar.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { removeAccents } from '../utils/formatting'
+import { casaTermo } from '../utils/buscaLocal'
+
+/** Quantos itens a lista mostra de uma vez.
+ *
+ *  Existe para a lista não travar a tela com 403 nós no DOM — mas o teto NÃO
+ *  pode ser mudo: ver o rodapé lá embaixo. */
+const TETO = 50
 
 export default function SeletorComBusca({
   itens,                 // [{ valor, rotulo, detalhe? }]
@@ -52,14 +58,21 @@ export default function SeletorComBusca({
     return () => document.removeEventListener('mousedown', fora)
   }, [])
 
-  const filtrados = useMemo(() => {
-    const alvo = removeAccents(busca).toUpperCase().trim()
-    if (!alvo) return itens.slice(0, 50)
-    return itens
-      .filter((i) => removeAccents(`${i.rotulo} ${i.detalhe ?? ''}`).toUpperCase().includes(alvo))
-      // O teto existe para a lista não travar a tela com 403 nós no DOM. Quem
-      // não achou nos 50 primeiros digita mais uma letra.
-      .slice(0, 50)
+  /*
+    `casaTermo` e não `includes`: a lista de clientes mistura documento com
+    máscara e sem ela (`11.333.448/0001-43` ao lado de `52000277055`), e com
+    `includes` metade dos clientes só é achada de um jeito. Ver
+    `utils/buscaLocal.js` — as regras são as mesmas que a busca do servidor
+    aprendeu em 08/10/2026.
+  */
+  const { filtrados, escondidos } = useMemo(() => {
+    const casam = busca.trim()
+      ? itens.filter((i) => casaTermo(busca, [i.rotulo, i.detalhe]))
+      : itens
+    // Conta o que ficou de fora em vez de cortar calado: lista cortada em
+    // silêncio parece completa, e o item na posição 51 some sem sinal — que é
+    // exatamente o "não existe" que a busca veio desfazer.
+    return { filtrados: casam.slice(0, TETO), escondidos: Math.max(0, casam.length - TETO) }
   }, [itens, busca])
 
   function escolher(item) {
@@ -158,6 +171,20 @@ export default function SeletorComBusca({
               )}
             </li>
           ))}
+          {/* O teto que se anuncia. Sem esta linha, quem procura um cliente
+              que caiu na posição 51 recebe uma lista com cara de resposta
+              completa e conclui que ele não está cadastrado. */}
+          {escondidos > 0 && (
+            <li
+              aria-live="polite"
+              style={{
+                padding: '8px 10px', fontSize: 12, color: 'var(--color-text-secondary)',
+                borderTop: '1px solid var(--color-separator)', marginTop: 4,
+              }}
+            >
+              Mostrando {TETO} de {TETO + escondidos} — escreva mais para estreitar a busca.
+            </li>
+          )}
         </ul>
       )}
     </div>

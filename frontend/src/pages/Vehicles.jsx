@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
+import SeletorComBusca from '../components/SeletorComBusca'
 import { rotuloDoTipo, TIPOS_CONHECIDOS } from '../utils/tipoDoVeiculo'
 import IconeDoVeiculo from '../components/IconeDoVeiculo'
 import { corDoVeiculo } from '../utils/corDoVeiculo'
@@ -252,6 +253,13 @@ export default function Vehicles() {
       if (mode) setTenantMode(mode)
     }).catch(() => {})
   }, [])
+
+  /* O documento vai em `detalhe`, separado do nome: é ele que distingue os
+     homônimos, e `SeletorComBusca` procura nos dois campos. */
+  const opcoesDeCliente = useMemo(
+    () => clients.map(c => ({ valor: String(c.id), rotulo: c.nome, detalhe: c.cpf_cnpj || '' })),
+    [clients]
+  )
 
   function openCreate() {
     setEditing(null)
@@ -1038,19 +1046,47 @@ export default function Vehicles() {
               <div className="ios-list" style={{ background: 'var(--color-surface-secondary)' }}>
                 <div className="ios-form-row">
                   <label>Cliente</label>
-                  <select value={form.client_id || ''} onChange={e => handleField('client_id', e.target.value || null)}>
-                    <option value="">
-                      {clientsErro
-                        ? 'Erro ao carregar clientes'
-                        : clients.length === 0
-                          ? 'Nenhum cliente cadastrado'
-                          : 'Sem cliente (vincular depois)'}
-                    </option>
-                    {clients.map(c => (
-                      <option key={c.id} value={c.id}>{c.nome} {c.cpf_cnpj ? `(${c.cpf_cnpj})` : ''}</option>
-                    ))}
-                  </select>
+                  {/*
+                    Busca por digitação, e não lista rolável.
+
+                    A APOLLOSAT tem 114 clientes, e o `<select>` nativo os
+                    empilhava em ordem alfabética: achar "ROSANGELA" exigia
+                    rolar uma roda gigante — no celular, literalmente — e
+                    homônimos como as três "COMERCIO DE ALIMENTOS TRES LAGOAS
+                    LTDA" só se distinguem pelo CNPJ, que ficava fora da vista.
+                    O seletor já existia, escrito para Ordens de Serviço pelo
+                    mesmo motivo; aqui ele passa a valer também no cadastro do
+                    veículo, que é onde o vínculo nasce.
+
+                    O CNPJ vai em `detalhe` (e não colado no nome) para que a
+                    busca por documento tenha onde casar e para que as três
+                    homônimas fiquem distinguíveis na lista.
+                  */}
+                  <div style={{ flex: '1 1 0', minWidth: 0 }}>
+                    <SeletorComBusca
+                      itens={opcoesDeCliente}
+                      valor={form.client_id || ''}
+                      aoEscolher={(v) => handleField('client_id', v || null)}
+                      placeholder={
+                        clientsErro
+                          ? 'Erro ao carregar clientes'
+                          : clients.length === 0
+                            ? 'Nenhum cliente cadastrado'
+                            : 'Digite o nome ou o CPF/CNPJ'
+                      }
+                      desabilitado={!!clientsErro || clients.length === 0}
+                      vazio="Nenhum cliente com esse nome ou documento"
+                    />
+                  </div>
                 </div>
+                {/* O campo é opcional de propósito: a placa pode ser cadastrada
+                    antes de se saber de quem ela é. Sem esta linha, o campo em
+                    branco parece pendência. */}
+                {!form.client_id && !clientsErro && clients.length > 0 && (
+                  <div style={{ padding: '6px 16px', fontSize: 12, color: 'var(--ios-gray)' }}>
+                    Pode ficar sem cliente agora e vincular depois.
+                  </div>
+                )}
                 <div className="ios-form-row">
                   <label>Plano</label>
                   <select
