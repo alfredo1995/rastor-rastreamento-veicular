@@ -179,32 +179,53 @@ function escreverLinha(doc: Doc, linha: string): void {
 }
 
 /**
- * Escreve respeitando `**negrito**`.
+ * Escreve respeitando `**negrito**`, `*italico*` e `` `lacuna` ``.
  *
  * O contrato usa negrito para marcar o que a lei exige em destaque — clausula
  * de multa, aviso de que NAO e seguro. Achatar tudo em texto simples apagaria
  * exatamente o que precisa saltar aos olhos de quem assina.
+ *
+ * Os outros dois entraram em 09/10/2026, por um motivo que nao e estetico: o
+ * ramo de MAIS DE UM PEDACO escrevia a parte sem negrito CRUA — sem passar por
+ * `semMarcacao`. A primeira linha do modelo padrao e
+ * `**TERMO DE ADESAO No** \`____\` **DATA:** \`____/____\``, e as crases saiam
+ * impressas no documento que o cliente guarda. Italico e crase agora tem
+ * tratamento proprio, e o que sobra passa pela limpeza.
  */
 function escreverComNegrito(doc: Doc, texto: string): void {
-  const partes = texto.split(/(\*\*[^*]+\*\*)/g).filter((p) => p !== '')
+  // `**` ANTES de `*` na alternancia: invertido, `**x**` casaria como um
+  // italico vazio e o negrito do contrato viraria asterisco impresso.
+  const partes = texto
+    .split(/(\*\*[^*\n]+\*\*|\*[^*\n]+\*|`[^`\n]+`)/g)
+    .filter((p) => p !== '')
   if (partes.length === 1) {
     doc.font('Helvetica').text(semMarcacao(texto), { width: LARGURA, align: 'justify' })
     return
   }
   partes.forEach((parte, idx) => {
-    const forte = parte.startsWith('**') && parte.endsWith('**')
-    doc.font(forte ? 'Helvetica-Bold' : 'Helvetica')
-    doc.text(forte ? parte.slice(2, -2) : parte, {
-      width: LARGURA,
-      align: 'justify',
-      continued: idx < partes.length - 1,
-    })
+    const opcoes = { width: LARGURA, align: 'justify' as const, continued: idx < partes.length - 1 }
+    if (parte.startsWith('**') && parte.endsWith('**')) {
+      doc.font('Helvetica-Bold').text(parte.slice(2, -2), opcoes)
+    } else if (parte.startsWith('*') && parte.endsWith('*') && parte.length > 2) {
+      doc.font('Helvetica-Oblique').text(parte.slice(1, -1), opcoes)
+    } else if (parte.startsWith('`') && parte.endsWith('`') && parte.length > 2) {
+      // A crase do modelo envolve LACUNA para preencher a mao (`____/____`).
+      // Em monoespacado ela continua parecendo uma lacuna, sem o caractere.
+      doc.font('Courier').text(parte.slice(1, -1), opcoes)
+    } else {
+      doc.font('Helvetica').text(semMarcacao(parte), opcoes)
+    }
   })
   doc.font('Helvetica')
 }
 
+/**
+ * Tira a marcacao de um trecho que vai para um lugar sem estilo — celula de
+ * tabela, titulo. O `*` solto entrou junto com o italico: ate 09/10/2026
+ * `*(assinalar uma unica opcao)*` chegava ao papel com os asteriscos.
+ */
 function semMarcacao(texto: string): string {
-  return texto.replace(/\*\*/g, '').replace(/`/g, '').trim()
+  return texto.replace(/\*\*/g, '').replace(/\*/g, '').replace(/`/g, '').trim()
 }
 
 /**

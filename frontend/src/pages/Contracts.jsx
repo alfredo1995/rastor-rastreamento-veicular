@@ -2,6 +2,7 @@ import { useState, useRef, useEffect, useCallback } from 'react'
 import GerarContrato from '../components/GerarContrato'
 import PageSizeSelect from '../components/PageSizeSelect'
 import PageHeader from '../components/PageHeader'
+import TextoDoContrato from '../components/TextoDoContrato'
 import useCrud from '../hooks/useCrud'
 import api from '../services/api'
 
@@ -975,12 +976,17 @@ export default function Contracts() {
             <div style={{ fontSize: 20, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 1 }}>{selectedTemplate.nome}</div>
             {selectedTemplate.referencia && <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginTop: 6 }}>Referência: {selectedTemplate.referencia}</div>}
           </div>
-          <div style={{ lineHeight: 1.9, fontSize: 14, textAlign: 'justify' }}>
-            {preview.split('\n').map((line, i) => (
-              line.trim()
-                ? <p key={i} style={{ marginBottom: 8, ...((/^(CLAUSULA|CL[AÁ]USULA|\d+[.)])/i.test(line.trim())) ? { fontWeight: 700, marginTop: 16 } : {}) }}>{line}</p>
-                : <br key={i} />
-            ))}
+          {/* A previa mostra o que o CLIENTE vai ver — entao ela desenha o
+              Markdown como a pagina de assinatura e o PDF desenham. Antes era
+              uma linha por `<p>` com negrito por heuristica ("a linha comeca
+              com CLAUSULA ou com numero"), o que acertava os titulos por sorte
+              e errava tudo o mais: as tabelas de mensalidade e vencimento
+              viravam linhas de `|`, e os 262 negritos do modelo padrao — que
+              marcam justamente o que a lei manda destacar — apareciam como
+              asteriscos. Conferir o modelo numa previa que mente e pior do que
+              nao ter previa. */}
+          <div style={{ lineHeight: 1.9, fontSize: 14 }}>
+            <TextoDoContrato texto={preview} />
           </div>
           <div style={{ textAlign: 'center', marginTop: 50, fontSize: 13, color: 'var(--color-text-secondary)' }}>
             {exemplos['{cidade}']} - {exemplos['{estado}']}, {exemplos['{data_extenso}']}

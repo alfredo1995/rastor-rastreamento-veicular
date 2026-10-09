@@ -18,6 +18,7 @@
  */
 
 import { describe, it, expect } from 'vitest'
+import { inflateSync } from 'node:zlib'
 import { gerarPdfDoContrato, impressaoDoConteudo, type DadosDoContrato } from './contrato-pdf.js'
 
 const CONTEUDO = [
@@ -49,6 +50,35 @@ const BASE: DadosDoContrato = {
 
 /** Cabecalho de arquivo PDF. Sem isto, nao e PDF — e um Buffer qualquer. */
 const ASSINATURA_PDF = '%PDF-'
+
+/**
+ * O texto que o LEITOR vai ver, extraido do PDF.
+ *
+ * pdfkit nao escreve `(texto) Tj`: escreve hexadecimal dentro de um array TJ
+ * — `[<4e4547524954> 40 <4f> 0] TJ` e a palavra "NEGRITO" com o kerning no
+ * meio. Os fluxos vem comprimidos (FlateDecode), entao primeiro se inflam.
+ *
+ * O kerning entre dois `<>` do MESMO array nao e espaco: e o ajuste fino
+ * entre duas letras. Juntar os pedacos sem separador e o que faz "Mensalidade"
+ * continuar sendo uma palavra procuravel.
+ */
+function textoDoPdf(pdf: Buffer): string {
+  const cru = pdf.toString('latin1')
+  let fluxos = ''
+  const re = /stream\r?\n/g
+  let m: RegExpExecArray | null
+  while ((m = re.exec(cru))) {
+    const inicio = m.index + m[0].length
+    const fim = cru.indexOf('endstream', inicio)
+    if (fim < 0) continue
+    const bruto = Buffer.from(cru.slice(inicio, fim), 'latin1')
+    try { fluxos += inflateSync(bruto).toString('latin1') } catch { fluxos += bruto.toString('latin1') }
+  }
+  return [...fluxos.matchAll(/\[((?:\s*<[0-9A-Fa-f]*>\s*-?\d*)+)\]\s*TJ/g)]
+    .map((trecho) => [...trecho[1]!.matchAll(/<([0-9A-Fa-f]*)>/g)]
+      .map((hex) => Buffer.from(hex[1]!, 'hex').toString('latin1')).join(''))
+    .join(' ')
+}
 
 describe('PDF do contrato', () => {
   it('gera um PDF valido, com conteudo de verdade', async () => {
@@ -190,5 +220,44 @@ describe('PDF do contrato', () => {
     expect(total).toBeGreaterThan(5)
     expect(total, `${total} paginas para 600 linhas: ha folha em branco sobrando`)
       .toBeLessThan(18)
+  })
+
+  /**
+   * A MARCACAO NAO CHEGA AO PAPEL.
+   *
+   * O modelo e Markdown, e o papel nao deve mostrar isso. Ate 09/10/2026 o
+   * ramo de mais de um pedaco de `escreverComNegrito` escrevia a parte SEM
+   * negrito crua — sem passar por `semMarcacao` —, e a primeira linha do
+   * modelo padrao (`**TERMO...** \`____\` **DATA:** \`__/__/____\``) saia com
+   * as crases impressas no documento que o cliente guarda. O `*italico*` saia
+   * com os asteriscos pelo mesmo motivo.
+   *
+   * O teste LE O TEXTO DE DENTRO DO PDF, e isso exige provar o extrator: a
+   * primeira versao dele procurava `(texto) Tj`, que pdfkit nao escreve — ela
+   * achou zero trecho e teria aprovado qualquer coisa. Por isso os controles
+   * positivos abaixo vem ANTES das negativas: se o extrator cegar de novo,
+   * quem falha e ele, e nao o contrato.
+   */
+  it('nao imprime a marcacao do Markdown no papel', async () => {
+    const comMarcacao = [
+      '**TERMO DE ADESAO No** `____________` **DATA:** `__/__/____`',
+      '',
+      '## 4. MODALIDADE *(assinalar uma unica opcao)*',
+      '',
+      '| Item | Valor |',
+      '|---|---|',
+      '| Mensalidade | R$ 59,00 |',
+    ].join('\n')
+    const texto = textoDoPdf(await gerarPdfDoContrato({ ...BASE, conteudo: comMarcacao }))
+
+    // Controles positivos: o extrator esta enxergando o documento?
+    expect(texto, 'o extrator nao achou o texto do paragrafo').toContain('TERMO DE ADESAO')
+    expect(texto, 'o extrator nao achou o texto do titulo').toContain('MODALIDADE')
+    expect(texto, 'o extrator nao achou o texto da tabela').toContain('Mensalidade')
+
+    // E agora o que importa: nada de marcacao impressa.
+    expect(texto, 'o PDF saiu com ** de negrito').not.toContain('**')
+    expect(texto, 'o PDF saiu com a crase das lacunas').not.toContain('`')
+    expect(texto, 'o PDF saiu com o * do italico').not.toContain('*')
   })
 })

@@ -49,6 +49,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useParams } from 'react-router-dom'
 import api from '../services/api'
+import TextoDoContrato from '../components/TextoDoContrato'
 
 /** Sem sessão: o cliente não tem login, e um header vazio evita mandar token de outra aba. */
 const SEM_AUTH = { headers: { Authorization: '' } }
@@ -422,12 +423,19 @@ export default function AssinarContrato() {
                 letterSpacing: 0.5, color: '#6e6e73',
               }}>O que você está assinando</span>
             </div>
+            {/* DESENHADO, e nao cru.
+                `white-space: pre-wrap` mostrava o Markdown do modelo como ele
+                esta escrito: `**TERMO DE ADESAO No**`, crases em volta das
+                lacunas, e as seis tabelas achatadas em 112 linhas de `|`. O
+                PDF que o cliente recebe depois SEMPRE desenhou tudo isso — o
+                que ele lia antes de assinar e o que ele guardava depois eram
+                dois documentos diferentes. Ver `TextoDoContrato`. */}
             <div style={{
               maxHeight: 380, overflowY: 'auto', padding: '16px 18px', marginBottom: 24,
               background: '#fafafa', border: '1px solid #ececec', borderRadius: 12,
-              fontSize: 14, lineHeight: 1.7, whiteSpace: 'pre-wrap', color: '#1d1d1f',
+              fontSize: 14, lineHeight: 1.7, color: '#1d1d1f',
             }}>
-              {info?.conteudo || 'Conteúdo do contrato indisponível.'}
+              <TextoDoContrato texto={info?.conteudo} />
             </div>
 
             {/* Os dois campos e o quadro de assinatura vinham soltos logo
