@@ -3,7 +3,7 @@ import { z } from 'zod'
 import * as svc from './installers.service.js'
 import { paginationSchema } from '../../utils/pagination.js'
 import { success, paginated, errors } from '../../core/response.js'
-import { loginDoCadastroSchema } from '../users/login-do-cadastro.js'
+import { loginDoCadastroSchema, temLogin } from '../users/login-do-cadastro.js'
 
 const listSchema = paginationSchema.extend({
   search: z.string().optional(),
@@ -30,6 +30,22 @@ const createSchema = z.object({
 const comLogin = { login: loginDoCadastroSchema.optional().nullable() }
 const cadastroSchema = createSchema.extend(comLogin)
 
+/**
+ * A mensagem DIZ que o acesso nasceu junto.
+ *
+ * "Vendedor criado com sucesso" descreve METADE do que aconteceu quando o
+ * formulario trouxe e-mail e senha — e a outra metade e justamente a que a
+ * pessoa precisa repassar a quem vai entrar. Sem isto, so abrindo a tela de
+ * Usuarios para saber se a conta existe. Mesmo tratamento do cliente que
+ * nasce com a placa e da operadora que nasce com o APN.
+ */
+function comAcesso(bruto: unknown, base: string): string {
+  if (!temLogin(bruto)) return base
+  const email = (bruto as { email: string }).email
+  return `${base.replace(/\.$/, '')}, com acesso para ${email}.`
+}
+
+
 const updateSchema = createSchema.partial().extend({
   ...comLogin, status: z.string().optional() })
 
@@ -51,13 +67,13 @@ export const show: RequestHandler = async (req, res, next) => {
 export const create: RequestHandler = async (req, res, next) => {
   try {
     const input = cadastroSchema.parse(req.body)
-    success(res, await svc.create(input as Record<string, unknown>, tid(req)), 'Instalador criado com sucesso.', 201)
+    success(res, await svc.create(input as Record<string, unknown>, tid(req)), comAcesso(input.login, 'Instalador criado com sucesso.'), 201)
   } catch (e) { next(e) }
 }
 export const update: RequestHandler = async (req, res, next) => {
   try {
     const input = updateSchema.parse(req.body ?? {})
-    success(res, await svc.update(Number(req.params.id), tid(req), input as Record<string, unknown>), 'Instalador atualizado com sucesso.')
+    success(res, await svc.update(Number(req.params.id), tid(req), input as Record<string, unknown>), comAcesso(input.login, 'Instalador atualizado com sucesso.'))
   } catch (e) { next(e) }
 }
 export const destroy: RequestHandler = async (req, res, next) => {

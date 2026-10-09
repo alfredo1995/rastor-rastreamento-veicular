@@ -62,6 +62,9 @@ describe('o acesso que nasce com o instalador', () => {
     expect(conta.perfil).toBe('instalador')
     expect(Number(conta.tenant_id)).toBe(tenantId)
     expect(conta.senha.startsWith('$2')).toBe(true)
+
+    // A resposta DIZ que o acesso nasceu junto.
+    expect(String(r.json.message)).toContain(email)
   })
 
   it('a conta criada fica ligada a UM cadastro so', async () => {

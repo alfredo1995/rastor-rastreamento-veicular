@@ -74,6 +74,11 @@ describe('o login que nasce com o vendedor', () => {
     // O percentual da COMISSAO acompanha a conta: sem ele, o vendedor nasceria
     // com 0% na tela de Usuarios e as duas telas discordariam.
     expect(Number(conta.comissao)).toBe(7)
+
+    // A resposta DIZ que o acesso nasceu junto: "Vendedor criado com sucesso"
+    // descreve metade do que aconteceu, e a outra metade e justamente a que
+    // alguem precisa repassar a quem vai entrar.
+    expect(String(r.json.message)).toContain(email)
   })
 
   it('vendedor sem login continua nascendo sozinho', async () => {
