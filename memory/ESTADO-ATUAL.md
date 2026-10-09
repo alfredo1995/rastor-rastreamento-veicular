@@ -38,6 +38,31 @@ refazer, o `index.html` dela foi escrito no disco entre o `git add` e o
 repositório. O conserto foi montar o commit por `GIT_INDEX_FILE` próprio, a
 partir do objeto de um worktree limpo.
 
+## 09/10 — Planos da Plataforma: o botão de ver passou a ser o ícone da tela
+
+*"Remover o botão de editar do plano, troca o ícone de olho pelo ícone de plano
+da plataforma no botão ver que possui a opção editar"*. A ficha do plano já
+existia com Editar desde ontem — faltava tirar o lápis do cartão e trocar o
+desenho.
+
+**Por que o olho saiu junto:** ele só fazia sentido em PAR com o lápis, como
+"ler, em oposição a escrever". Sozinho, não diz para onde leva. No lugar vai a
+pilha de camadas do item "Planos" do menu (`IconePlanoDaPlataforma`, cópia do
+caso do `Sidebar` — o `ItemIcon` de lá é interno e fixa 15px).
+
+**Conferido na tela em produção** (`scripts/roteiros/conferir-ficha-do-plano.mjs`):
+20 cartões, 0 lápis, 0 olhos, 20 pilhas, e o Editar da ficha abrindo o cadastro
+do mesmo plano. O roteiro checa o ícone pelo **`d` do `path`** — trocar só o
+`title` deixaria a tela idêntica com o roteiro verde.
+
+**A árvore compartilhada mordeu de novo, e ao contrário:** a outra sessão
+devolveu o `index.html` para o bundle anterior por uma premissa que tinha
+deixado de valer no intervalo (o bundle novo *já* estava commitado). Produção
+chegou a publicar o código novo apontando para o bundle velho. O que resolveu
+foi **reproduzir o hash**: `npm run build` sobre o código de agora devolveu
+exatamente o nome commitado, e aí não há palpite sobre qual bundle é o certo.
+O bundle órfão foi removido do repositório e da VPS.
+
 ## 09/10 — Rastreadores: o lápis virou olho, e o Editar mora na ficha
 
 Pedido do dono, com o print da tela: *"trocar o botao editar por um botao ver,
