@@ -1,10 +1,12 @@
 # Os roteiros — o mesmo dia, pelos dois lados, percorrido de verdade
 
-Nove programas que, juntos, produzem oito artefatos — o mesmo dia de
+Dez programas que, juntos, produzem nove artefatos — o mesmo dia de
 trabalho visto do celular do técnico, da mesa do escritório, do funil de quem
 vende e das contas de quem recebe e paga, **com o print de cada tela** — e um
 oitavo que, em vez de um lado do dia, percorre o **ciclo inteiro de um
-negócio**, do primeiro telefonema até o dinheiro em caixa.
+negócio**, do primeiro telefonema até o dinheiro em caixa. O décimo é de outra
+natureza, e está descrito no fim: ele não executa nada — fotografa as 45 telas
+para que **outra pessoa** execute.
 
 - `percorrer-celular.mjs` abre o Chrome em tamanho de celular (412 × 915),
   entra como técnico e **executa o fluxo**: inicia a visita, manda recado ao
@@ -92,6 +94,35 @@ a versão publicada usa os prints reduzidos a 256 cores — 2,4 MB no lugar de
 `roteiro-financeiro.json` e `roteiro-funil-e-agenda.json` são esses textos — o título,
 a abertura, os atos, o texto de cada passo e os dois blocos do fim (o que ficou
 gravado, e o que o roteiro NÃO exercitou).
+
+## O décimo: o roteiro que NÃO executa
+
+`percorrer-funcionalidades.mjs` + `montar-funcionalidades.py` +
+`roteiro-funcionalidades.json` são o par mais novo (09/10/2026), e o único que
+**só abre e fotografa**. Ele não escreve uma linha no banco.
+
+A diferença não é preguiça, é finalidade: os nove acima provam que o fluxo
+fecha, relatando o clique que já foi dado; este é o documento que uma **pessoa
+executa** — e quem vai executar precisa reconhecer a tela antes de clicar.
+Por isso cada passo tem três campos em vez de um: o que fazer, **o que tem que
+acontecer**, e o cuidado. Roteiro de teste sem resultado esperado não é teste.
+
+São 45 telas em 11 atos, na ordem do negócio, com quatro logins (administração,
+técnico no celular, vendedor, financeiro) e duas larguras de janela. Como ele
+não escreve, **pode ser refeito a qualquer hora** — inclusive depois de uma
+publicação, para conferir que as 45 telas continuam abrindo. Foi assim que se
+pegou, duas vezes, tela que o build compilava e que não abria.
+
+    SENHA='...' node scripts/roteiros/percorrer-funcionalidades.mjs
+    python scripts/roteiros/montar-funcionalidades.py saida.html
+
+O percurso escreve também `Downloads/teste-indice.json`, com a rota, a largura
+e **o texto de cada tela**. A largura manda o print para a coluna estreita (as
+cinco telas de celular, em 412 px) ou para baixo do texto, na largura inteira
+(as de computador). O texto existe para a rodada seguinte comparar: tela que
+esvaziou continua rendendo um print bonito, e só o texto denuncia.
+
+Artefato publicado: `claude.ai/code/artifact/709b33bc-52bd-436a-8767-61647fbb395f`.
 
 ## Por que percorrer em vez de montar a tela
 

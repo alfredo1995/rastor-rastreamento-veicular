@@ -7,6 +7,36 @@
 
 Atualizado em: 09/10/2026
 
+## 09/10 — o roteiro de teste que NAO executa (45 telas, so-leitura)
+
+*"monta um novo artefato com passo a passo contendo imagem para testar a
+funcionabilidade do sistema"*.
+
+Os nove roteiros de `scripts/roteiros/` relatam o clique que ja foi dado.
+Faltava o contrario: o documento que **uma pessoa executa**. Entra
+`percorrer-funcionalidades.mjs` — o unico que **so abre e fotografa**, sem
+escrever uma linha no banco —, `roteiro-funcionalidades.json` (o texto) e
+`montar-funcionalidades.py` (a pagina). Artefato:
+`claude.ai/code/artifact/709b33bc-52bd-436a-8767-61647fbb395f`.
+
+Cada passo tem tres campos, e nao um: o que fazer, **o que tem que
+acontecer**, e o cuidado. Roteiro de teste sem resultado esperado nao e teste.
+Sao 45 telas em 11 atos, quatro logins (admin, tecnico no celular, vendedor,
+financeiro) e duas larguras de janela, na empresa 66.
+
+**Por ser so-leitura, ele pode ser refeito depois de qualquer publicacao**,
+para conferir que as 45 telas continuam abrindo. O indice que ele escreve
+(`Downloads/teste-indice.json`) guarda o **texto** de cada tela junto do PNG:
+tela que esvaziar continua rendendo um print bonito, e so o texto denuncia.
+
+Tres armadilhas da rodada: `clicarDeVerdade('OS')` nao abriu a ficha no
+celular e o print saiu da LISTA com o rotulo da ficha — o endereco
+(`?abrir=<id>`, com o id perguntado a API) e o que da para repetir; a pagina
+montada saiu com **os prints de computador do tamanho de uma unha**, porque a
+figura e o terceiro filho da grade e sem `grid-column: 2` ela cai na coluna de
+56 px do numero, sem aviso nenhum; e o `naturalWidth` acusou 27 imagens
+quebradas que eram apenas `loading="lazy"` fora da tela.
+
 ## 09/10 — comissao passa a ter UMA porta de pagamento (`82a27fe`, `60fdaf3`)
 
 *"comissao tem duas portas de pagamento — esta tela e o botao de pagar dentro
