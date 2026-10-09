@@ -7,6 +7,28 @@
 
 Atualizado em: 09/10/2026
 
+## 09/10 — Clientes adotou o cartao PADRAO (o de Ordens de Servico)
+
+*"esse e o modelo de card padrao e com botoes padroes; colocar esse padrao na
+tela de clientes"*, com os dois prints lado a lado.
+
+Clientes era a unica tela com quatro botoes QUADRADOS de cor cheia (azul,
+laranja, verde, vermelho) e avatar de 40px com anel. Agora: titulo + selo na
+primeira linha, documento/fantasia/cobranca como CHIPS, cidade/telefone/e-mail
+como "Rotulo: valor", e **Ficha · Editar · Veiculos · Excluir** em botoes
+`ios-btn-sm` centralizados no pe. A figura pessoa/empresa ficou, inline em 18px.
+
+**O que o print pegou e o codigo nao:** a altura fixa de 212px cortava 3px de
+NOVE dos vinte cartoes — os de razao social comprida, que tem fantasia e por
+isso quebram os chips em duas faixas. Com `overflow: hidden` isso nao aparece,
+some. 218px, e a pilula da fantasia caiu para 120px. Medidor (`scrollHeight`
+contra `clientHeight`, e os botoes todos no mesmo `top`) no scratchpad da sessao.
+
+**Armadilha de porta:** o primeiro print saiu da tela de Montar Veiculo — a
+porta 9371 do CDP ja estava ocupada pelo Chrome de OUTRA sessao, e o script
+anexou no navegador dela em vez de abrir o proprio. Porta repetida nao da erro:
+da print da tela errada. As portas usadas vivem em `scripts/roteiros/*.mjs`.
+
 ## 09/10 — OS concluida NAO some, e o roteiro das quatro pontas
 
 *"abro a OS como tecnico teste 3, concluo, mas nao consigo ve-la depois"* —
