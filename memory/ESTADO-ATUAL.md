@@ -5,7 +5,30 @@
 > `grep`, nunca inteiro. **Mantenha este arquivo CURTO (< 100 linhas):** ao fim
 > de uma sessao, atualize as secoes abaixo no lugar em vez de acrescentar diario.
 
-Atualizado em: 08/10/2026
+Atualizado em: 09/10/2026
+
+## 09/10 — Rastreadores: o lápis virou olho, e o Editar mora na ficha
+
+Pedido do dono, com o print da tela: *"trocar o botao editar por um botao ver,
+nesse botao que abrir adicionar opção de editar"*. O cartão tinha lápis e
+lixeira — as duas **escrevem**: conferir modelo, chip ou onde o aparelho está
+obrigava a abrir o formulário e sair sem salvar.
+
+A ficha mostra o que o cartão não cabe: **onde ele está** (veículo, cliente e
+desde quando, com destaque próprio), **qual chip está dentro** (ICCID, linha,
+operadora, APN — `GET /devices/:id` passou a trazê-lo) e **se ele falou**
+(`status_plataforma` / `ultima_comunicacao`, que saíram da listagem em 25/08).
+
+Duas peças novas no `CrudPage`, que servem a próxima tela que pedir o mesmo:
+`editarSoNaFicha` tira o lápis, e `portaDeEdicao` entrega a função que abre o
+formulário. A porta nova é necessária — as fichas anteriores chegavam ao
+formulário clicando no lápis **pelo DOM** (`[data-editar]`), e aqui esse botão
+deixou de existir.
+
+Conferido na tela (`scripts/roteiros/conferir-ficha-do-rastreador.mjs`) nas
+empresas 66 e 63, nas três pontas: lápis ausente, ficha do cartão certo sem
+campo editável, e o Editar abrindo o cadastro do mesmo IMEI.
+
 
 ## 08/10 (noite) — o cartão da Agenda perdeu o "Editar"
 
