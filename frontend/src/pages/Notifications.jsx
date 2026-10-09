@@ -228,6 +228,10 @@ export default function Notifications() {
             return (
               <button
                 key={f.chave}
+                // Marca para o roteiro de tela achar o botao sem depender do
+                // rotulo: o rotulo carrega a CONTAGEM, que e justamente o que o
+                // roteiro esta la para medir.
+                data-filtro={f.chave}
                 onClick={() => setFiltro(f.chave)}
                 className={`ios-btn ios-btn-sm ${ativo ? 'ios-btn-primary' : 'ios-btn-secondary'}`}
               >

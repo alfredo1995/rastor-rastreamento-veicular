@@ -234,7 +234,39 @@ async function main() {
 
     await print('sino-3-aviso-aberto.png', '/notifications', `cracha: ${antes} -> ${depois.cracha}`)
 
-    console.log(`\nO sino mostra ${antes} nao lidos, abre o aviso do contrato assinado e desconta ao ler.`)
+    /**
+     * 4. A ABA "NAO LIDAS" TEM DE MOSTRAR TODAS ELAS.
+     *
+     * Aqui vivia o defeito irmao, medido em producao em 09/10/2026: o cracha
+     * dizia 12, a aba dizia 4 e o botao "Marcar 12 como lida(s)" marcava 4 —
+     * porque a tela baixava a primeira pagina (20 de 35) e peneirava essas 20
+     * na memoria. Contar os CARTOES desenhados e comparar com o cracha e o
+     * unico jeito de isso nao voltar em silencio.
+     */
+    const restantes = Number(depois.cracha)
+    await clicar('[data-filtro="nao_lidas"]', 'a aba "Nao lidas"')
+    await espera(2500)
+
+    const aba = await js(`(() => {
+      const b = document.querySelector('[data-filtro="nao_lidas"]')
+      const rotulo = (b?.textContent || '').match(/\((\d+)\)/)
+      return {
+        rotulo_da_aba: rotulo ? Number(rotulo[1]) : null,
+        cartoes: document.querySelectorAll('.ios-card').length,
+      }
+    })()`)
+    console.log('  aba "Nao lidas":', JSON.stringify(aba), '· cracha:', restantes)
+    if (aba.rotulo_da_aba !== restantes) {
+      throw new Error(`a aba diz ${aba.rotulo_da_aba} nao lidas e o cracha diz ${restantes}`)
+    }
+    if (aba.cartoes !== restantes) {
+      throw new Error(`a aba promete ${restantes} nao lidas e desenha ${aba.cartoes} cartoes`)
+    }
+
+    await print('sino-4-aba-nao-lidas.png', '/notifications', `${aba.cartoes} cartoes para ${restantes} nao lidas`)
+
+    console.log(`\nO sino mostra ${antes} nao lidos, abre o aviso do contrato assinado, desconta ao ler,`)
+    console.log(`e a aba "Nao lidas" desenha os ${restantes} que sobraram — sem recorte de pagina.`)
   } finally {
     try { ws?.close() } catch { /* ja fechado */ }
     try { proc.kill() } catch { /* ja morto */ }
