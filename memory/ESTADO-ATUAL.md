@@ -7,6 +7,30 @@
 
 Atualizado em: 09/10/2026
 
+## 09/10 — OS concluida NAO some, e o roteiro das quatro pontas
+
+*"abro a OS como tecnico teste 3, concluo, mas nao consigo ve-la depois"* —
+**medido e reproduzido: ela continua la.** A ordem concluida fica em Minhas
+Ordens (cartao verde + botao Abrir), o detalhe abre em leitura ("O que ficou
+registrado": assinatura, fotos, itens, os dois check-lists), e o escopo do
+tecnico nao filtra por status. Conferido na API como o proprio tecnico 3
+(48 ordens, a concluida entre elas) e na tela, do primeiro clique a conclusao.
+
+**O unico lugar onde ela some de proposito** e a visao de **Semana** da Agenda,
+que conta so ordens EM ABERTO (a de Dia mostra tudo). Quem troca de visao ve o
+numero cair e conclui que perdeu a ordem.
+
+Percurso inteiro executado na empresa 66 com 20 prints (montar conjunto →
+abrir/agendar OS → tecnico inicia, check-list, foto, item, assinatura,
+conclui → escritorio le o registro → placa ativada, comissao lancada, NPS
+enfileirado). Artefato: https://claude.ai/code/artifact/fab6514e-d1ee-4cf3-8caa-16836c19266f
+Ficou OS-000362 / placa QBO9U17 na 66 como exemplo vivo.
+
+Dois achados de passagem: o aviso da conclusao escreve **"R$ 4.49"** (ponto, nao
+virgula), e placa amarrada a cliente com status `excluido` some do seletor de
+veiculo da OS sem dizer por que ("Nenhum veiculo deste cliente" — foi o caso de
+RTS4F24 x ROTA DO SOL, que tem DOIS cadastros).
+
 ## 09/10 — Chips e Veículos seguiram Rastreadores: ver antes de mexer
 
 *"Fazer o mesmo nas telas de chips e veiculos"*, e depois *"em chip o icone pra
