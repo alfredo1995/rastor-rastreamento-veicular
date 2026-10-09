@@ -7,6 +7,34 @@
 
 Atualizado em: 09/10/2026
 
+## 09/10 — a regua dizia ATIVA em verde estando DESLIGADA (`10f9145`)
+
+*"arruma a contradicao da regua ativa/inativa"*, achado pelo roteiro de teste.
+
+Tres lugares da mesma tela, dois vereditos: cartao "RÉGUA ATIVA" em verde,
+pastilha "(inativa)", botao "Ligar regua". A causa e o NOME: `activeRule` era
+a regua ABERTA na tela, nao a ligada, e a legenda foi escrita a partir do
+nome. Renomeado para `reguaEmFoco`; rotulo, cor e apoio saem todos de
+`.ativo` (LIGADA verde "disparando" / DESLIGADA cinza "nao dispara"), e a
+pastilha passou a falar ligada/desligada nos dois casos.
+
+Guarda: `scripts/roteiros/conferir-estado-da-regua.mjs` — le os tres lugares
+na pagina e exige que concordem entre si E com a API. Reprova em producao
+hoje (3 falhas) e passa no build novo nos dois estados: 66 desligada, **63 e
+64 ligadas** (e isso e dado novo: com o worker da regua ligado, duas empresas
+de teste tem regua ativa em producao).
+
+**NAO ESTA NO AR**: a chave SSH segue recusando. Conferido no build local
+servido por um servidor estatico com `/api` em producao — o jeito de ver a
+correcao sem deploy.
+
+**A corrida da arvore compartilhada cobrou de novo, e pior:** o `git rm
+--cached` do bundle orfao ficou no indice e foi levado por um commit de
+DOCUMENTACAO de outra sessao (`9b5c2c8`), deixando o HEAD com `index.html`
+apontando para um bundle apagado — deploy dali serviria o painel sem o JS.
+Consertado no `10f9145`. Staging compartilhado nao e so risco de perder
+arquivo: e risco de COMMITAR o que a outra sessao preparou.
+
 ## 09/10 — o cartao de notificacao abre numa ficha (`05e413d`, SEM DEPLOY)
 
 *"quando clicar no card de notificacoes poder visualizar"*. O cartao nao tinha
