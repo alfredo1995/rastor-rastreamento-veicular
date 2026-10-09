@@ -508,8 +508,12 @@
       "O cadastro de instalador e a conta de acesso são coisas separadas. Instalador sem usuário vinculado recebe a ordem no papel e em celular nenhum; a tela avisa isso ao escolher."
     ],
     [
-      "O texto do contrato.",
-      "O modelo desta empresa guarda marcação crua (asteriscos e crases), e ela aparece literal na página que o cliente assina. O que está escrito no modelo é exatamente o que vai para o documento assinado — conferir o texto é parte de preparar a empresa."
+      "O texto do contrato — corrigido no mesmo dia.",
+      "O percurso pegou a página de assinatura mostrando o Markdown do modelo em cru: <code>**TERMO DE ADESÃO Nº**</code>, crases em volta das lacunas e as seis tabelas achatadas em 112 linhas de <code>|</code>. A culpa não era do modelo, que está certo: o PDF sempre desenhou tudo isso, e são as TELAS que não entendiam o formato — a de assinatura e a prévia do painel. Corrigido e no ar em 09/10/2026; <strong>os prints 21 a 24 são de antes da correção</strong>. Junto saiu um defeito que só a tela mostra: variável vazia em <code>**{encarregado_nome}**</code> vira <code>****</code>, e os quatro asteriscos iam impressos na cláusula da LGPD."
+    ],
+    [
+      "O encarregado de dados (DPO) está em branco.",
+      "Este é o que NÃO foi corrigido, porque é cadastro e não código: a cláusula 17 do modelo cita <code>{encarregado_nome}</code> e <code>{encarregado_email}</code>, e a empresa não tem nenhum dos dois preenchidos. O contrato sai dizendo “Encarregado pelo tratamento de dados: — ”. Antes de usar este modelo com cliente de verdade, preencha o encarregado no cadastro da empresa."
     ],
     [
       "Confundir a empresa.",
