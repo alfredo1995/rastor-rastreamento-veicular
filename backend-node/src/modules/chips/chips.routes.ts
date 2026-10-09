@@ -239,9 +239,10 @@ chipsRouter.post('/chips', async (req, res, next) => {
 
 chipsRouter.get('/chips/:id', async (req, res, next) => {
   try {
-    const item = await prisma.chips.findFirst({
-      where: { id: BigInt(Number(req.params.id)), tenant_id: BigInt(tid(req)) },
-    })
+    // `svc.show` traz a cadeia chip -> rastreador -> veiculo -> cliente, que e
+    // o que a ficha de leitura pergunta. Antes esta rota devolvia a linha crua
+    // da tabela — menos do que a propria listagem, que ja junta o IMEI.
+    const item = await svc.show(Number(req.params.id), tid(req))
     if (!item) throw errors.notFound('Chip não encontrado.')
     success(res, item)
   } catch (e) { next(e) }

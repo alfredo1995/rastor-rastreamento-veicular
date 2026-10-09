@@ -177,3 +177,34 @@ export const IconeOrdem = ({ tamanho = 14 }) => (
     <path d="M8.5 11h7M8.5 15h4.5" />
   </svg>
 )
+
+/**
+ * CARRO DE FRENTE — o botao de VER a ficha do veiculo.
+ *
+ * Pedido do dono em 09/10/2026: "em veiculo o icone pra ver pode ser um carro
+ * de frente". Antes era o olho generico, o mesmo de Instaladores e
+ * Indicadores; de frente, o botao diz O QUE se vai abrir, e nao so que se vai
+ * olhar alguma coisa.
+ *
+ * DE FRENTE aqui, e de PERFIL no `IconeDoVeiculo`, e isso nao e incoerencia:
+ * o perfil existe para separar carro de moto, caminhao e van pela silhueta — e
+ * de frente todos viram um retangulo com dois farois. Este botao nao separa
+ * tipo nenhum; e um so para a tela inteira, e e nessa posicao que a vista
+ * frontal e reconhecida mais depressa.
+ *
+ * Contorno em `currentColor`, como os vizinhos: o botao e branco sobre cor, e
+ * desenho vazado deixa o fundo colorido passar por dentro do para-brisa.
+ */
+export const IconeCarroDeFrente = ({ tamanho = 17 }) => (
+  <svg {...base(tamanho)}>
+    {/* Teto e para-brisa: o trapezio que faz a vista ser FRONTAL. Sem ele o
+        resto do desenho e uma caixa com dois pontos. */}
+    <path d="M6.6 10.6 7.9 6.9a2 2 0 0 1 1.9-1.4h4.4a2 2 0 0 1 1.9 1.4l1.3 3.7" />
+    {/* O corpo, com o capo a frente. */}
+    <rect x="3.4" y="10.6" width="17.2" height="6.2" rx="1.9" />
+    {/* Os farois — os dois tracos que se leem como luz acesa a 17px. */}
+    <path d="M6.2 13.6h1.9M15.9 13.6h1.9" />
+    {/* As rodas aparecendo por baixo do para-choque. */}
+    <path d="M6.8 16.8v1.7M17.2 16.8v1.7" />
+  </svg>
+)

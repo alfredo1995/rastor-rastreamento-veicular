@@ -161,3 +161,57 @@ export async function list(p: ListParams) {
 
   return { items: comRastreador, total, counts }
 }
+
+/**
+ * UM CHIP, com a CADEIA inteira: chip → rastreador → veiculo → cliente.
+ *
+ * Entrou em 09/10/2026 com a ficha de leitura do chip. Ate aqui
+ * `GET /chips/:id` devolvia a linha crua da tabela — menos do que a propria
+ * LISTAGEM, que ja junta o IMEI do rastreador. Abrir um registro e receber
+ * menos do que a lista mostra e a definicao de rota que ninguem usou.
+ *
+ * A cadeia e o que a ficha existe para responder, e ela nao cabe em lugar
+ * nenhum do cartao: quando a conta do fornecedor de chips chega com uma linha
+ * consumindo dados demais, a pergunta seguinte e "esse chip esta no carro de
+ * quem?" — e hoje ela custa tres telas (Chips → Rastreadores → Veiculos).
+ *
+ * Tudo recortado por `tenant_id` em CADA passo, e nao so no chip: a chave
+ * estrangeira diz que a linha existe, nao de quem ela e
+ * ([[fk-nao-protege-multi-empresa]]). Um `device_id` apontando para aparelho
+ * de outra empresa devolve `rastreador: null`, que e a verdade desta empresa.
+ */
+export async function show(id: number, tenantId: number) {
+  const chip = await prisma.chips.findFirst({
+    where: { id: BigInt(id), tenant_id: BigInt(tenantId) },
+  })
+  if (!chip) return null
+
+  if (chip.device_id === null) {
+    return { ...chip, rastreador: null, montagem: null }
+  }
+
+  const rastreador = await prisma.devices.findFirst({
+    where: { id: chip.device_id, tenant_id: BigInt(tenantId) },
+    select: { id: true, imei: true, modelo: true, fabricante: true, tecnologia: true, status: true },
+  })
+  if (!rastreador) return { ...chip, rastreador: null, montagem: null }
+
+  /* A montagem de HOJE, e nao a ultima criada: remover um conjunto e baixa
+     logica (`status='removido'` + `data_remocao`), entao a linha antiga fica na
+     tabela. Pegar a mais recente sem filtrar por `ativo` mostraria o carro
+     anterior de um rastreador que ja trocou de veiculo — com cara de resposta
+     certa, que e o modo de errar que ninguem percebe. */
+  const [montagem] = await prisma.$queryRaw<Array<Record<string, unknown>>>`
+    SELECT da.id, da.data_instalacao, da.ativado_em,
+           v.id AS vehicle_id, v.placa, v.marca, v.modelo AS veiculo_modelo,
+           c.id AS client_id, c.nome AS client_nome
+    FROM device_assignments da
+    LEFT JOIN vehicles v ON v.id = da.vehicle_id AND v.tenant_id = da.tenant_id
+    LEFT JOIN clients c ON c.id = v.client_id AND c.tenant_id = v.tenant_id
+    WHERE da.device_id = ${rastreador.id} AND da.tenant_id = ${BigInt(tenantId)}
+      AND da.status = 'ativo' AND da.data_remocao IS NULL
+    ORDER BY da.created_at DESC
+    LIMIT 1
+  `
+  return { ...chip, rastreador, montagem: montagem ?? null }
+}

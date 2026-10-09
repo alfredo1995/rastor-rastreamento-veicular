@@ -1,7 +1,8 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import CrudPage from '../components/CrudPage'
 import VincularChips from '../components/VincularChips'
 import IconeDoChip from '../components/IconeDoChip'
+import FichaDoChip from '../components/FichaDoChip'
 import { corDaOperadora } from '../utils/corDaOperadora'
 import { STATUS_FILTERS_CHIPS } from '../utils/statusFilters'
 import { Toast } from '../utils/ui'
@@ -74,6 +75,12 @@ const FILTROS_DE_VALOR = [
 
 export default function Chips() {
   const [vincularAberto, setVincularAberto] = useState(false)
+  /** O chip aberto na ficha de leitura. */
+  const [vendo, setVendo] = useState(null)
+  /* A porta para o formulario de edicao, que vive DENTRO da CrudPage — o lapis
+     do cartao nao existe mais (`editarSoNaFicha`), entao o caminho antigo das
+     fichas (clicar no `[data-editar]` pelo DOM) nao teria onde clicar. */
+  const abrirEdicao = useRef(null)
   const [operadoras, setOperadoras] = useState([])
   const [fornecedores, setFornecedores] = useState([])
   const [pacotes, setPacotes] = useState([])
@@ -232,6 +239,25 @@ export default function Chips() {
    */
   const acoesDeLinha = [
     {
+      chave: 'ver',
+      /* O DESENHO DO SIM, e nao o olho generico (pedido do dono, 09/10/2026:
+         "em chip o icone pra ver pode ser um chip"). O botao passa a dizer o
+         que se vai abrir, e nao so que se vai olhar alguma coisa.
+         SEM passar o `item`: o `IconeDoChip` pinta com a cor da OPERADORA, e
+         dentro de um botao azul um SIM roxo da Vivo brigaria com o fundo. Sem
+         chip, ele fica em `currentColor` — branco sobre o azul —, e o furo da
+         grade de contatos deixa o proprio fundo do botao passar. */
+      rotulo: <IconeDoChip tamanho={17} />,
+      // A ESQUERDA das outras: olhar vem antes de mexer.
+      antesDoEditar: true,
+      titulo: 'Ver a ficha do chip',
+      cor: 'var(--color-blue)',
+      // `soLeitura`: abre um quadro e nao muda nada — recarregar a lista aqui
+      // seria uma consulta a mais sem nada ter mudado.
+      soLeitura: true,
+      aoClicar: (item) => { setVendo(item) },
+    },
+    {
       chave: 'desvincular',
       rotulo: '🔌',
       titulo: 'Desvincular do rastreador',
@@ -278,6 +304,13 @@ export default function Chips() {
       // lista escrita a mao envelheceria no primeiro lote novo.
       facetsEndpoint="/chips/facets"
       facetFilters={FILTROS_DE_VALOR}
+      /* O LAPIS SAI DO CARTAO, e o Editar passa a morar na ficha (pedido do
+         dono, 09/10/2026, estendendo o que Rastreadores recebeu no mesmo dia).
+         Das acoes do cartao as duas que restavam ESCREVIAM, e conferir um
+         ICCID digito a digito contra o SIM na mao obrigava a abrir o
+         formulario e sair sem salvar. */
+      editarSoNaFicha
+      portaDeEdicao={abrirEdicao}
       headerActions={({ recarregar }) => (
         <>
           <button className="ios-btn ios-btn-secondary" onClick={() => setVincularAberto(true)}>
@@ -297,6 +330,20 @@ export default function Chips() {
         </>
       )}
     />
+    {vendo && (
+      <FichaDoChip
+        chip={vendo}
+        aoFechar={() => setVendo(null)}
+        /* Fecha a ficha e abre o formulario da CrudPage no MESMO registro. O
+           item vai guardado numa constante porque `setVendo(null)` apaga o
+           estado antes de a linha seguinte rodar. */
+        aoEditar={() => {
+          const item = vendo
+          setVendo(null)
+          abrirEdicao.current?.(item)
+        }}
+      />
+    )}
     <Toast message={aviso} />
     </>
   )

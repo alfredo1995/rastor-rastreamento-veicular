@@ -11,7 +11,7 @@ import { getStatusBadge, Toast } from '../utils/ui'
 import { erroAoSalvar } from '../utils/erroDeValidacao'
 import EstadoDoVeiculo from '../components/EstadoDoVeiculo'
 import FichaDoVeiculo from '../components/FichaDoVeiculo'
-import { IconeOlho } from '../components/IconesDeCampo'
+import { IconeCarroDeFrente } from '../components/IconesDeCampo'
 import AcaoBtn from '../components/AcaoBtn'
 
 // Helper: normaliza input de texto (remove acentos + UPPERCASE)
@@ -829,20 +829,28 @@ export default function Vehicles() {
                           conjunto montado so existiam dentro do formulario de
                           edicao. Pedido do dono em 08/10/2026.
 
-                          O olho DESENHADO, e nao um emoji: emoji nao aceita
-                          cor, e este botao e branco sobre cor. E o mesmo icone
-                          de "ver" das fichas de Indicador e de Instalador.
+                          O CARRO DE FRENTE no lugar do olho generico (pedido
+                          do dono, 09/10/2026): o botao passa a dizer o que se
+                          vai abrir, e nao so que se vai olhar alguma coisa.
+                          Desenhado, e nao emoji: emoji nao aceita cor, e este
+                          botao e branco sobre cor.
 
                           Indigo porque o azul desta tela ja e do 📡 (estado
                           ao vivo do rastreador) — dois botoes azuis lado a
                           lado, cada um abrindo um quadro diferente, e um
                           convite a clicar no errado. */}
-                      <AcaoBtn cor="#5856D6" icone={<IconeOlho tamanho={17} />}
+                      <AcaoBtn cor="#5856D6" icone={<IconeCarroDeFrente tamanho={17} />}
                         title="Ver a ficha do veículo" onClick={() => setVendo(item)} />
                       <AcaoBtn cor="var(--color-blue)" icone="📡" title="Estado do rastreador"
                         onClick={() => setEstadoDe(item)} />
-                      <AcaoBtn cor="var(--color-orange)" icone="✏️" title="Editar o veículo"
-                        onClick={() => openEdit(item)} />
+                      {/* O LAPIS SAIU DAQUI em 09/10/2026, no mesmo pedido que
+                          o tirou dos Rastreadores: "trocar o botao editar por
+                          um botao ver, nesse botao que abrir adicionar opção
+                          de editar". A ficha ja traz "Editar" na faixa do topo
+                          — e la o cadastro foi LIDO antes de ser mexido, que e
+                          a ordem que este cartao nao tinha. Um botao a menos
+                          numa fileira que ja era de quatro, e a unica acao que
+                          sobra ao lado do ver e a irreversivel. */}
                       <AcaoBtn cor="var(--color-red)" icone="🗑️" title="Excluir o veículo"
                         onClick={() => openDeleteModal(item)} />
                     </div>
