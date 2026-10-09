@@ -7,6 +7,47 @@
 
 Atualizado em: 09/10/2026
 
+## 09/10 — o sino de avisos: "o contrato foi assinado" vira visivel (`b819bae`)
+
+*"quando o contrato for assinado, o sistema tem que ser avisado de que o
+cliente assinou"*, com o print da tela de assinatura do contrato #35.
+
+**O aviso ja existia e nao se via.** Medido no banco: o contrato #35 da empresa
+66 foi assinado as 15:48:33 e 128 ms depois nasceu a notificacao #53,
+"Contrato #35 assinado", com o nome de quem assinou
+(`registrarChegadaDoContrato`, em `modules/contracts/entrega-do-contrato.ts`).
+O unico lugar que le `notifications` era a pagina `/notifications`, no fim do
+menu — a mesma queixa que aquele arquivo diz ter resolvido ("a empresa so
+descobria entrando em Contratos emitidos e olhando"), com o aviso apenas
+mudando de tela.
+
+**Agora:** `components/SinoDeAvisos.jsx` na barra superior, visivel de qualquer
+tela, com a contagem de nao lidas (recontada a cada 30 s), painel dos seis
+ultimos e o ponto na cor do canal. Fora para super_admin, que levaria 403.
+
+**O defeito que ele destampou** — o cracha dizia **12**, a tela mostrava **4**,
+e "Marcar 12 como lida(s)" marcava 4: `/unread-count` conta a TABELA e a tela
+baixava a primeira pagina (20 de 35) e peneirava essas 20 na memoria. Oito
+avisos nao lidos que nenhuma acao da tela alcancava. Agora
+`GET /notifications?nao_lidas=1` filtra no servidor, pela mesma constante
+`STATUS_NAO_LIDO` que a contagem usa — nao da para obter com `status=`, sao
+dois valores, e `status=pendente` deixaria de fora justamente o que ja saiu e
+ninguem leu. A aba "Todas" tambem mentia (dizia 9 com 35) e passou a vir do
+`meta.total`.
+
+**Provas:** `avisos-nao-lidos.test.ts` (5 testes pela rota; replantado
+`AND n.status = 'pendente'`, dois reprovam) e
+`scripts/roteiros/conferir-sino-de-avisos.mjs`, quatro passos na tela de
+producao. Ponta a ponta: contratos #36/#37/#38 gerados, assinados pela rota
+publica, OS-000373/374/375 abertas e os tres avisos no sino, "agora".
+
+**Armadilha nova, para o worktree:** `git update-ref` avanca o ramo sem tocar a
+pasta de trabalho **nem o indice dela** — o commit seguinte feito na pasta
+principal levou junto o `public/` do indice antigo e DESFEZ o bundle novo (o
+fonte foi para a frente e o bundle para tras, no mesmo commit). Depois de um
+`update-ref`, ou os commits seguintes tambem saem do worktree, ou o indice
+precisa de `git reset HEAD -- public/`.
+
 ## 09/10 — as listas em faixa viram grade (`63228e0`, `ffa2bc3`)
 
 *"transforma em card as planilhas"*, com o print do sino aberto — **quarta vez
