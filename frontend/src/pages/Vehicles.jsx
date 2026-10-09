@@ -839,7 +839,7 @@ export default function Vehicles() {
                           ao vivo do rastreador) — dois botoes azuis lado a
                           lado, cada um abrindo um quadro diferente, e um
                           convite a clicar no errado. */}
-                      <AcaoBtn cor="#5856D6" icone={<IconeCarroDeFrente tamanho={17} />}
+                      <AcaoBtn cor="#5856D6" icone={<IconeCarroDeFrente tamanho={18} />}
                         title="Ver a ficha do veículo" onClick={() => setVendo(item)} />
                       <AcaoBtn cor="var(--color-blue)" icone="📡" title="Estado do rastreador"
                         onClick={() => setEstadoDe(item)} />

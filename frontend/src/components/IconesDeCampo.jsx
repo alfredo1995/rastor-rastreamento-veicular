@@ -120,6 +120,29 @@ export const IconeOlho = ({ tamanho = 17 }) => (
 )
 
 /**
+ * CAMADAS EMPILHADAS — o PLANO DA PLATAFORMA.
+ *
+ * E o mesmo desenho do item "Planos" no menu lateral (`Sidebar.jsx`, caso
+ * `planos-plataforma`), de proposito: em 09/10/2026 o dono pediu que o botao
+ * que abre a ficha do plano deixasse de ser o olho generico e passasse a
+ * carregar o icone DAQUELA tela. Com o lapis fora do cartao (editar mora
+ * dentro da ficha), o botao azul virou a unica porta do plano — e um olho nao
+ * diz para onde leva, enquanto a pilha de camadas repete o que o menu ja
+ * ensinou.
+ *
+ * Copia e nao reuso: `ItemIcon` do Sidebar e interno dele e fixa 15px, e
+ * exporta-lo arrastaria os ~60 casos do menu para dentro de cada tela que
+ * precisasse de um icone so.
+ */
+export const IconePlanoDaPlataforma = ({ tamanho = 17 }) => (
+  <svg {...base(tamanho)}>
+    <path d="M12 3l9 4.5-9 4.5-9-4.5L12 3z" />
+    <path d="M3 12.5l9 4.5 9-4.5" />
+    <path d="M3 17l9 4.5 9-4.5" />
+  </svg>
+)
+
+/**
  * CAPACETE de obra — o TECNICO, no titulo do cartao de Instaladores.
  *
  * Nos cartoes de Indicadores o avatar carrega informacao (predio para CNPJ,
@@ -195,16 +218,24 @@ export const IconeOrdem = ({ tamanho = 14 }) => (
  * Contorno em `currentColor`, como os vizinhos: o botao e branco sobre cor, e
  * desenho vazado deixa o fundo colorido passar por dentro do para-brisa.
  */
-export const IconeCarroDeFrente = ({ tamanho = 17 }) => (
-  <svg {...base(tamanho)}>
-    {/* Teto e para-brisa: o trapezio que faz a vista ser FRONTAL. Sem ele o
-        resto do desenho e uma caixa com dois pontos. */}
-    <path d="M6.6 10.6 7.9 6.9a2 2 0 0 1 1.9-1.4h4.4a2 2 0 0 1 1.9 1.4l1.3 3.7" />
-    {/* O corpo, com o capo a frente. */}
-    <rect x="3.4" y="10.6" width="17.2" height="6.2" rx="1.9" />
-    {/* Os farois — os dois tracos que se leem como luz acesa a 17px. */}
-    <path d="M6.2 13.6h1.9M15.9 13.6h1.9" />
-    {/* As rodas aparecendo por baixo do para-choque. */}
-    <path d="M6.8 16.8v1.7M17.2 16.8v1.7" />
+export const IconeCarroDeFrente = ({ tamanho = 18 }) => (
+  /* `strokeWidth` 1.9 em vez dos 2 do `base`: a vista frontal tem mais linhas
+     dentro da mesma caixa que os outros icones (teto, capo e dois farois), e a
+     17-18px o traco de 2 fecha o vao entre o capo e os farois — o desenho vira
+     uma mancha. Medido desenhando quatro variantes lado a lado, ampliadas 6x.
+
+     As ROTULAS que o primeiro desenho tinha (dois tracinhos descendo do
+     para-choque) sairam pela mesma medicao: a essa altura elas desenhavam dois
+     pontos soltos abaixo do corpo, que nao se liam como rodas. */
+  <svg {...base(tamanho)} strokeWidth={1.9}>
+    {/* O CONTORNO INTEIRO num traco so — teto, as duas colunas inclinadas e as
+        laterais ate o para-choque. E a silhueta que faz a vista ser frontal. */}
+    <path d="M4 18v-5.1a2 2 0 0 1 .3-1.05l2.6-4A2 2 0 0 1 8.6 7h6.8a2 2 0 0 1 1.7.85l2.6 4A2 2 0 0 1 20 12.9V18" />
+    {/* A linha do capo, que fecha o para-brisa. */}
+    <path d="M6.3 12.2h11.4" />
+    {/* Os farois, redondos, e a grade entre eles. */}
+    <circle cx="7.2" cy="15" r="0.95" />
+    <circle cx="16.8" cy="15" r="0.95" />
+    <path d="M10.6 15h2.8" />
   </svg>
 )
