@@ -7,6 +7,29 @@
 
 Atualizado em: 09/10/2026
 
+## 09/10 — "Iniciar" verde na Agenda (`c9df703`, `e56cea4`)
+
+*"esse botao de iniciar ser verde"*, com o print do cartao da visita.
+
+No cartao, o tecnico via **tres pilulas azuis iguais**: "Ver", "OS" e
+"Iniciar". As duas primeiras so abrem tela; a terceira grava `em_andamento`.
+Verde existia no painel so como ESTADO (`ios-badge-green`, "concluida"), nunca
+como acao — entra `.ios-btn-success`, na mesma familia tintada de
+`-secondary`/`-destructive`: muda o matiz, nao o tamanho nem o formato, entao
+a regra de botao unico (02/10) continua de pe.
+
+Conferido na tela de producao, nao no fonte:
+`scripts/roteiros/conferir-iniciar-verde.mjs` loga como o tecnico, abre a
+agenda do dia e le o `getComputedStyle` dos quatro botoes do cartao —
+`rgb(52,199,89)` no "Iniciar", `rgb(0,122,255)` nos outros tres, todos 32px.
+Print: `~/Downloads/iniciar-verde.png`.
+
+Dois tropecos do roteiro, que valem para o proximo: a agenda abre em HOJE e a
+OS estava em 10/10 (trocar a data pede o setter nativo do input + evento
+`input`; `value =` nao chega ao React), e a OS-000380 da empresa 66 estava
+`em_andamento` — com ela assim o botao NAO EXISTE, e a falta parecia defeito
+da mudanca. Ela ficou em `aberta`.
+
 ## 09/10 — o sino de avisos: "o contrato foi assinado" vira visivel (`b819bae`)
 
 *"quando o contrato for assinado, o sistema tem que ser avisado de que o
