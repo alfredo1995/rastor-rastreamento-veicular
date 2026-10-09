@@ -7,6 +7,47 @@
 
 Atualizado em: 09/10/2026
 
+## 09/10 — busca por digitação no vínculo (`7427a23`, `a4c4a58`, `1281b97`)
+
+*"na hora de cadastrar o veículo, na opção vincular o cliente, tem que ter a
+opção de busca por digitação"* — e depois: *"confere em todos os sistemas de
+cadastro, quais mais precisam"*.
+
+**A varredura, com as contagens medidas no banco** (e não estimadas):
+clients 114 · vehicles 413 · devices 422 · chips 395 na APOLLOSAT; todo o
+resto não passa de 25 (plans 8, users 17, installers 10, device_models 25,
+operadoras/apns/fornecedores/pacotes 5). Sobraram **quatro** campos sem
+busca, e três deles na mesma tela: **Montar Veículo** (veículo, rastreador e
+chip) e o **cliente da Sincronização**. `Devices > Modelo` ficou de fora de
+propósito: `criarOpcao` (o "+ Criar modelo...") só existe no `type: 'select'`
+da CrudPage, e a troca seria perda.
+
+**Três armadilhas que só a tela mostrou**, nesta ordem:
+
+1. **`includes` não acha documento mascarado.** A mesma lista tem CPF cru
+   (`52000277055`) e CNPJ com máscara (`11.333.448/0001-43`): quem copia da
+   ficha acha um e não acha o outro. As regras de casamento foram para
+   `frontend/src/utils/buscaLocal.js`, espelhando o que `core/termo-de-busca.ts`
+   aprendeu em 08/10 — inclusive a que impede o defeito inverso (palavra com
+   LETRA não é número, senão a placa `RTS4F21` vira `421`).
+2. **`overflow: hidden` do `.ios-list` recortava a lista.** Em Montar Veículo
+   a seção tem UMA linha, e a lista `absolute` virava uma tira de 8px. Em
+   Veículos o mesmo código parecia certo só porque havia linhas abaixo. Agora
+   ela vai ao `<body>` por portal, `position: fixed`, e abre para cima quando
+   o campo está colado no rodapé.
+3. **Contar `li` no DOM não vê isso** — dizia 21 itens com a tela mostrando
+   zero. A guarda `scripts/roteiros/conferir-busca-no-vinculo.mjs` pergunta
+   `elementFromPoint` no meio do primeiro item, e mede a ALTURA do campo
+   escolhido (o `×` de limpar descia por `flex-wrap`, 89px em vez de 44).
+   Os dois defeitos foram **replantados contra produção** antes do conserto.
+
+O teto de 50 itens deixou de ser mudo: o rodapé diz "Mostrando 50 de N".
+
+**Nota para a próxima sessão:** o bundle que a outra sessão commitou em
+`2dbf6cf` carregava MINHA alteração ainda não commitada — árvore compartilhada
++ `npm run build` é isso. Construir em worktree limpa no HEAD não é zelo, é o
+que impede publicar o trabalho alheio pela metade.
+
 ## 09/10 — o mesmo padrão nas outras telas de cadastro
 
 Pedido do dono, continuando o de ontem: *"faz o mesmo nas outras telas de
