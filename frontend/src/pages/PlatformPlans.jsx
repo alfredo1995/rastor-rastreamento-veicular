@@ -7,7 +7,7 @@ import PageHeader from '../components/PageHeader'
 import PlacasDoPlano from '../components/PlacasDoPlano'
 import FichaDoPlano from '../components/FichaDoPlano'
 import IconeDoVeiculo from '../components/IconeDoVeiculo'
-import { IconeOlho } from '../components/IconesDeCampo'
+import { IconePlanoDaPlataforma } from '../components/IconesDeCampo'
 
 const up = (v) => removeAccents(v || '').toUpperCase()
 
@@ -223,22 +223,29 @@ export default function PlatformPlans() {
                   marginTop: 'auto', flexBasis: 'auto',
                   alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', paddingTop: 2,
                 }}>
-                  {/* VER antes de EDITAR, que e a ordem em que se le o cartao
-                      (mesma regra de Pontos de Instalacao).
+                  {/* O botao azul abre a FICHA do plano, e e a unica porta
+                      dele: o cartao mostra cinco pilulas, e metade do que o
+                      plano guarda (`min_veiculos`, `valor_minimo`, `setup`,
+                      `sob_consulta`, `referencia`) nao aparecia em lugar
+                      nenhum — ver tudo exigia abrir a tela que ESCREVE a
+                      tabela de precos.
 
-                      O OLHO abre a ficha do plano, e nao o formulario: o cartao
-                      mostra cinco pilulas, e metade do que o plano guarda
-                      (`min_veiculos`, `valor_minimo`, `setup`, `sob_consulta`,
-                      `referencia`) nao aparecia em lugar nenhum — ver tudo
-                      exigia abrir a tela que ESCREVE a tabela de precos. O
-                      desenho e o mesmo de Indicadores e Instaladores; o emoji
-                      👁️ foi recusado pelo dono em 07/10/2026 (a tinta dele da
-                      dois tercos da altura do ✏️ e do 🗑️ ao lado). */}
+                      O LAPIS saiu do cartao em 09/10/2026, a pedido do dono:
+                      editar mora dentro da ficha (`aoEditar`), que e onde se
+                      ve o que esta sendo mudado. Cartao que oferece "escrever"
+                      antes de "ler" convida a salvar por cima de um campo que
+                      a pessoa nem sabia que existia.
+
+                      Com o lapis fora, o icone deixou de ser o olho generico e
+                      passou a ser o DESENHO DA TELA (a pilha de camadas do
+                      item "Planos" no menu): sozinho, o olho nao diz para onde
+                      leva. O emoji 👁️ ja tinha sido recusado em 07/10/2026 (a
+                      tinta dele da dois tercos da altura dos vizinhos). */}
                   <button
                     onClick={() => setFichaDe(item)}
-                    title="Ver as informações deste plano"
+                    title="Ver a ficha deste plano (e editar)"
                     style={actionBtnStyle('var(--color-blue)')}
-                  ><IconeOlho tamanho={17} /></button>
+                  ><IconePlanoDaPlataforma tamanho={17} /></button>
                   {/* As placas sao VERDE, e nao azul: com a ficha ocupando o
                       azul (o "ver" do painel inteiro), dois botoes azuis lado a
                       lado se leem como o mesmo botao repetido. Verde + desenho
@@ -253,7 +260,6 @@ export default function PlatformPlans() {
                       style={actionBtnStyle('var(--color-green)')}
                     ><IconeDoVeiculo veiculo={{}} tamanho={16} /></button>
                   )}
-                  <button onClick={() => openEdit(item)} title="Editar" style={actionBtnStyle('var(--color-orange)')}>✏️</button>
                   <button onClick={() => openAction('delete', item)} title="Excluir" style={actionBtnStyle('var(--color-red)')}>🗑️</button>
                 </div>
               </div>
