@@ -44,7 +44,7 @@
 import { useState, useEffect, useMemo } from 'react'
 import api from '../services/api'
 import PageHeader from '../components/PageHeader'
-import { dataDoInstanteBr } from '../utils/formatting'
+import { tempoDecorrido } from '../utils/formatting'
 
 /**
  * O backend guarda `status`, não um booleano.
@@ -96,34 +96,6 @@ function Chip({ icone, children, cor, fundo, title }) {
       {children}
     </span>
   )
-}
-
-/**
- * "há 3 h" em vez de "01/10/2026 14:32:07".
- *
- * A lista vem do mais recente para o mais antigo, e a pergunta que se faz
- * olhando para ela é se o aviso é de agora. A data exata fica no `title`, para
- * quem precisar dela.
- */
-function quando(iso) {
-  if (!iso) return { curto: '—', completo: '' }
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return { curto: '—', completo: '' }
-  const completo = d.toLocaleString('pt-BR')
-  const seg = Math.floor((Date.now() - d.getTime()) / 1000)
-  if (seg < 0) return { curto: completo, completo }      // relógio adiantado: mostra o cru
-  if (seg < 60) return { curto: 'agora', completo }
-  const min = Math.floor(seg / 60)
-  if (min < 60) return { curto: `há ${min} min`, completo }
-  const h = Math.floor(min / 60)
-  if (h < 24) return { curto: `há ${h} h`, completo }
-  const dias = Math.floor(h / 24)
-  if (dias === 1) return { curto: 'ontem', completo }
-  if (dias < 30) return { curto: `há ${dias} dias`, completo }
-  // `created_at` e INSTANTE (tem hora), entao o fuso de quem le e o certo —
-  // mas quem decide isso e `dataDoInstanteBr`, nao esta tela. Formatar a mao
-  // aqui foi o que espalhou a data um dia antes por sete telas em 03/09/2026.
-  return { curto: dataDoInstanteBr(iso), completo }
 }
 
 const FILTROS = [
@@ -270,7 +242,7 @@ export default function Notifications() {
             const canal = doCanal(n)
             const nova = naoLida(n)
             const estado = ESTADO[n.status] ?? null
-            const t = quando(n.created_at)
+            const t = tempoDecorrido(n.created_at)
             return (
               /* Um cartão por aviso, com a borda na cor do CANAL — e mais
                  grossa quando não lido. Antes a borda era azul de 3px para

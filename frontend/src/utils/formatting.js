@@ -75,6 +75,38 @@ export function instanteBr(v, vazio = '—') {
 }
 
 /**
+ * "ha 3 h" — o tempo DECORRIDO, para lista ordenada do mais recente.
+ *
+ * Vivia dentro de `pages/Notifications.jsx`. Saiu de la quando o sino da barra
+ * superior passou a mostrar os mesmos avisos: duas copias da mesma regra
+ * fariam o sino e a tela discordarem sobre a idade do MESMO aviso — e a
+ * primeira a envelhecer seria a que ninguem abre.
+ *
+ * Devolve os dois: `curto` para a linha, `completo` para o `title` de quem
+ * precisa do minuto exato.
+ */
+export function tempoDecorrido(iso) {
+  if (!iso) return { curto: '—', completo: '' }
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return { curto: '—', completo: '' }
+  const completo = d.toLocaleString('pt-BR')
+  const seg = Math.floor((Date.now() - d.getTime()) / 1000)
+  if (seg < 0) return { curto: completo, completo }      // relogio adiantado: mostra o cru
+  if (seg < 60) return { curto: 'agora', completo }
+  const min = Math.floor(seg / 60)
+  if (min < 60) return { curto: `há ${min} min`, completo }
+  const h = Math.floor(min / 60)
+  if (h < 24) return { curto: `há ${h} h`, completo }
+  const dias = Math.floor(h / 24)
+  if (dias === 1) return { curto: 'ontem', completo }
+  if (dias < 30) return { curto: `há ${dias} dias`, completo }
+  // `created_at` e INSTANTE (tem hora), entao o fuso de quem le e o certo —
+  // mas quem decide isso e `dataDoInstanteBr`, nao quem chama. Formatar a mao
+  // foi o que espalhou a data um dia antes por sete telas em 03/09/2026.
+  return { curto: dataDoInstanteBr(iso), completo }
+}
+
+/**
  * O valor de um `<input type="date">` — e por que ele precisa de uma funcao.
  *
  * O input de data do HTML so aceita `YYYY-MM-DD`. A API devolve a coluna como

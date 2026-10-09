@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router-dom'
 import { useEffect, useRef, useState } from 'react'
 import { useAuth } from '../contexts/AuthContext'
+import SinoDeAvisos from './SinoDeAvisos'
 
 export default function Topbar({ onMenuClick, onToggleCompact, sidebarCompact }) {
   const { user, logout } = useAuth()
@@ -73,6 +74,10 @@ export default function Topbar({ onMenuClick, onToggleCompact, sidebarCompact })
       )}
 
       <div className="app-topbar-actions">
+        {/* Sino de avisos — contrato assinado, fatura, lembrete. Fora para
+            super_admin: `/notifications` exige tenant e responderia 403. */}
+        {user?.perfil !== 'super_admin' && <SinoDeAvisos />}
+
         {/* Botao perfil */}
         <div ref={profileRef} className="topbar-profile-wrap">
           <button
