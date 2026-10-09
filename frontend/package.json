@@ -19,7 +19,8 @@
     "conferir:campos": "node scripts/conferir-campos-com-acento.mjs --autoteste && node scripts/conferir-campos-com-acento.mjs",
     "conferir:datas": "node scripts/conferir-datas-em-formulario.mjs --autoteste && node scripts/conferir-datas-em-formulario.mjs",
     "conferir:modelo": "node scripts/conferir-modelo-de-leads.mjs --autoteste && node scripts/conferir-modelo-de-leads.mjs",
-    "conferir:placa": "node scripts/conferir-consulta-de-placa.mjs --autoteste && node scripts/conferir-consulta-de-placa.mjs"
+    "conferir:placa": "node scripts/conferir-consulta-de-placa.mjs --autoteste && node scripts/conferir-consulta-de-placa.mjs",
+    "conferir:credenciais": "node scripts/conferir-credenciais-maiusculizadas.mjs --autoteste && node scripts/conferir-credenciais-maiusculizadas.mjs"
   },
   "dependencies": {
     "axios": "^1.20.0",

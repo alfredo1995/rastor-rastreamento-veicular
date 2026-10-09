@@ -410,6 +410,13 @@ jobs:
       # preenchido, a API responde 200 e o `<select>` volta "Nao informado" na
       # proxima abertura — preenchimento que se desfaz sem erro nenhum.
       - run: npm run conferir:placa
+      # O `handleField` do CrudPage MAIUSCULIZA todo campo de texto sem marca,
+      # e isso esta certo para nome, cidade, marca e modelo. Para credencial,
+      # nao: a senha do APN gravada "VIVO" em vez de "vivo" nao autentica, o
+      # chip nao conecta, e isso aparece la na ponta como rastreador que nunca
+      # reporta posicao — sem erro, sem 422, sem log. Medido num print em
+      # 09/10/2026, com o campo ao lado saindo certo por acidente.
+      - run: npm run conferir:credenciais
       # O painel nao tem teste automatizado; o build ao menos pega erro de
       # sintaxe, import quebrado e dependencia ausente antes do deploy.
       - run: npm run build

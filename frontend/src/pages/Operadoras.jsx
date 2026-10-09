@@ -46,7 +46,13 @@ const formFields = [
     secao: 'APN', visivelSe: (_form, editando) => !editando },
   { key: 'apn.usuario', label: 'Usuário do APN', lowercase: true,
     secao: 'APN', visivelSe: (_form, editando) => !editando },
-  { key: 'apn.senha', label: 'Senha do APN',
+  // `lowercase` aqui NAO quer dizer minusculas: no CrudPage ele significa "nao
+  // passe por `caixaDoPainel`", que MAIUSCULIZA e tira acento. Sem ele, a
+  // senha "vivo" era gravada "VIVO" e o chip nao conecta — credencial de
+  // operadora diferencia caixa. Achado no print, em 09/10/2026, com o campo ao
+  // lado (Usuario) saindo certo porque ja tinha a marca. Mesma declaracao da
+  // tela de APNs. Guarda: `npm run conferir:credenciais`.
+  { key: 'apn.senha', label: 'Senha do APN', lowercase: true,
     secao: 'APN', visivelSe: (_form, editando) => !editando },
   { key: 'pacote.nome', label: 'Nome do pacote', secao: 'Pacote de dados', secaoIcone: '📦',
     placeholder: 'Ex: 50 MB mensal',
