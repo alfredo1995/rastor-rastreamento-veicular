@@ -4,7 +4,6 @@ import useJanelaVirtual from '../hooks/useJanelaVirtual'
 import useCrud from '../hooks/useCrud'
 import api from '../services/api'
 import PageHeader from '../components/PageHeader'
-import AcaoBtn from '../components/AcaoBtn'
 import { useAuth } from '../contexts/AuthContext'
 import StatusFilterCards from '../components/StatusFilterCards'
 import FacetFilters from '../components/FacetFilters'
@@ -28,10 +27,12 @@ import IconeDoCliente from '../components/IconeDoCliente'
 
 /** Altura unica do cartao de cliente, em px.
  *
- * Cabe o pior caso: nome de uma linha (corta com reticencias), a linha do
- * status/fantasia, as cinco linhas de atributo e a fileira de acoes. Mexer
- * aqui sem conferir as cinco linhas corta a de baixo. */
-const ALTURA_DO_CARTAO = 226
+ * Cabe o pior caso do cartao padrao: o titulo com o selo, DUAS faixas de chips
+ * (documento + cobranca + fantasia nao cabem numa so num cartao de 330px), as
+ * tres linhas de atributo e a fileira de acoes. Mexer aqui sem conferir a
+ * segunda faixa de chips corta a ultima linha — o cartao tem `overflow:
+ * hidden`, entao o que nao cabe some sem aviso. */
+const ALTURA_DO_CARTAO = 212
 
 const DRAFT_KEY = 'rastor_client_draft'
 
@@ -123,6 +124,28 @@ function ChipInfo({ children, cor, fundo }) {
       padding: '3px 9px', borderRadius: 'var(--radius-full)', whiteSpace: 'nowrap',
       background: fundo || 'var(--color-surface-tertiary)', color: cor || 'var(--color-text-secondary)',
     }}>{children}</span>
+  )
+}
+
+/**
+ * Uma linha "Rotulo: valor" do cartao da lista — a mesma de Ordens de Serviço.
+ *
+ * Nunca vaza da coluna (corta com reticencias) e nunca some: o valor ausente
+ * vira "—" para que todos os cartoes da faixa tenham a mesma altura.
+ *
+ * `aoCopiar` envolve o valor no mesmo clique-para-copiar que o cartao sempre
+ * teve. Telefone e e-mail sao o que se copia daqui para ligar ou escrever, e
+ * tirar isso ao trocar o desenho seria perder funcao numa mudanca de aparencia.
+ */
+function LinhaDoCartao({ rotulo, valor, aoCopiar }) {
+  return (
+    <div style={{ fontSize: 13, display: 'flex', gap: 5, minWidth: 0, marginTop: 2 }} title={valor || undefined}>
+      <span style={{ color: 'var(--color-text-tertiary)', flexShrink: 0 }}>{rotulo}:</span>
+      <span style={{
+        color: 'var(--color-text-secondary)',
+        overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0,
+      }}>{valor ? (aoCopiar ? aoCopiar(valor, '') : valor) : '—'}</span>
+    </div>
   )
 }
 
@@ -1331,103 +1354,108 @@ export default function Clients() {
               )
               const cobranca = [ROTULO_FORMA[item.forma_pagamento] || item.forma_pagamento, ROTULO_PERIODICIDADE[item.periodicidade] || item.periodicidade].filter(Boolean).join(' · ')
               const local = [item.cidade, item.estado].filter(Boolean).join(' / ')
-              /** Um atributo do cartão: nunca vaza da coluna, corta com reticências. */
-              const atributo = (icone, conteudo, titulo) => (
-                <div title={titulo} style={{ display: 'flex', gap: 5, minWidth: 0, alignItems: 'baseline' }}>
-                  <span style={{ flexShrink: 0 }}>{icone}</span>
-                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{conteudo}</span>
-                </div>
-              )
               return (
                 <div key={janela.chaveDoSlot(janela.inicio + i)} data-linha>
+                  {/* O CARTÃO PADRÃO do sistema, o mesmo de Ordens de Serviço
+                      (pedido do dono em 09/10/2026, em cima dos dois prints):
+                      borda esquerda na cor do estado, título + selo na primeira
+                      linha, os atributos curtos como CHIPS coloridos, os longos
+                      como "Rótulo: valor", e as ações no pé em botões PADRÃO
+                      (`ios-btn-sm`) centralizados.
+
+                      O que saiu daqui: o avatar de 40px (o cartão padrão não
+                      tem avatar — a figura pessoa/empresa continua, inline e em
+                      18px, que é o que de fato distinguia um cartão do outro) e
+                      a fileira de quatro botões quadrados pintados de azul,
+                      laranja, verde e vermelho, que era o único lugar do painel
+                      com botão de cor cheia. */}
                   <div className="ios-card" style={{
                     padding: 14, paddingLeft: 16, borderLeft: `4px solid ${cor}`,
-                    // ALTURA IGUAL para todos: as cinco linhas de atributo são
+                    // ALTURA IGUAL para todos: as três linhas de atributo são
                     // RESERVADAS mesmo vazias, e as ações ficam no pé com
                     // `marginTop: auto`. Sem isso, cliente sem e-mail ou sem
                     // cobrança gerava cartão mais curto e a faixa saía
                     // escalonada — e a janela virtual, que mede UM cartão para
                     // dimensionar os espaçadores, passaria a chutar.
                     height: ALTURA_DO_CARTAO, boxSizing: 'border-box',
-                    display: 'flex', flexDirection: 'column', overflow: 'hidden',
+                    display: 'flex', flexDirection: 'column', gap: 6, overflow: 'hidden',
                   }}>
-                    <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, marginBottom: 10 }}>
-                      {/* Avatar com a FIGURA do cliente e o anel na cor do status.
-                        *
-                        * Era a primeira letra do nome, e a letra nao distinguia nada:
-                        * numa lista com CARLA, CAIO, CARLA RIBEIRO e COMERCIO DE
-                        * ALIMENTOS, quatro avatares seguidos eram o mesmo "C". Agora
-                        * predio para empresa (83 dos 183, pelo CNPJ) e pessoa para
-                        * pessoa fisica (80). Ver `utils/pessoaOuEmpresa.js`. */}
-                      <div style={{
-                        width: 40, height: 40, flexShrink: 0, borderRadius: 'var(--radius-full)',
-                        display: 'flex', alignItems: 'center', justifyContent: 'center',
-                        color: cor,
-                        background: 'var(--color-surface-tertiary)', border: `2px solid ${cor}`,
-                      }}><IconeDoCliente cliente={item} tamanho={22} /></div>
-                      <div style={{ minWidth: 0, flex: 1 }}>
-                        <div style={{
-                          fontWeight: 600, fontSize: 15, cursor: 'pointer', marginBottom: 3,
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6, minWidth: 0 }}>
+                        {/* A FIGURA do cliente: prédio para empresa, pessoa para
+                            pessoa física (`utils/pessoaOuEmpresa.js`). Era a
+                            primeira letra do nome, e a letra nao distinguia
+                            nada: numa lista com CARLA, CAIO, CARLA RIBEIRO e
+                            COMERCIO DE ALIMENTOS, quatro avatares seguidos eram
+                            o mesmo "C". Perdeu o anel de 40px e ficou inline, do
+                            tamanho do texto — o estado já é dito duas vezes ao
+                            lado (borda e selo). */}
+                        <span style={{ flexShrink: 0, color: cor, display: 'inline-flex' }}>
+                          <IconeDoCliente cliente={item} tamanho={18} />
+                        </span>
+                        <span style={{
+                          fontWeight: 700, fontSize: 15, cursor: 'pointer', minWidth: 0,
                           overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
                         }} title={nome}
-                          onClick={(e) => { e.stopPropagation(); copyToClipboard(item.nome, setToastMsg) }}>{nome}</div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
-                          {getStatusBadge(item.status)}
-                          {item.nome_fantasia && (
-                            <span style={{
-                              fontSize: 12, color: 'var(--color-text-secondary)', cursor: 'pointer',
-                              overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0,
-                            }} title={item.nome_fantasia}
-                              onClick={(e) => { e.stopPropagation(); copyToClipboard(item.nome_fantasia, setToastMsg) }}>{item.nome_fantasia}</span>
-                          )}
-                        </div>
+                          onClick={(e) => { e.stopPropagation(); copyToClipboard(item.nome, setToastMsg) }}>{nome}</span>
+                        {/* `flexShrink: 0`: "INADIMPLENTE" é o selo mais longo e,
+                            apertado, quebrava dentro da própria pílula. Quem
+                            encolhe é o nome, que corta com reticências. */}
+                        <span style={{ flexShrink: 0, display: 'inline-flex' }}>{getStatusBadge(item.status)}</span>
                       </div>
+
+                      {/* Atributos curtos como CHIPS: nome fantasia (azul),
+                          documento (cinza), cobrança (verde). Quebram linha em
+                          vez de serem cortados — esconder a forma de pagamento
+                          para manter o cartão bonito seria esconder dinheiro. */}
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 6, minWidth: 0 }}>
+                        {item.nome_fantasia && (
+                          <ChipInfo cor="var(--color-blue)" fundo="rgba(0,122,255,0.12)">
+                            <span style={{
+                              maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+                            }} title={item.nome_fantasia}>🏢 {item.nome_fantasia}</span>
+                          </ChipInfo>
+                        )}
+                        <ChipInfo>📄 {copiavel(item.cpf_cnpj, 'sem documento')}</ChipInfo>
+                        {cobranca && (
+                          <ChipInfo cor="var(--color-green)" fundo="rgba(52,199,89,0.14)">💳 {cobranca}</ChipInfo>
+                        )}
+                      </div>
+
+                      {/* Cidade, telefone e e-mail em texto, uma linha cada — e
+                          sempre as três, com "—" quando não há valor, para os
+                          cartões terminarem na mesma altura. */}
+                      <LinhaDoCartao rotulo="Cidade" valor={local} />
+                      <LinhaDoCartao rotulo="Telefone" valor={item.whatsapp} aoCopiar={copiavel} />
+                      <LinhaDoCartao rotulo="E-mail" valor={item.email} aoCopiar={copiavel} />
                     </div>
 
-                    {/* Um atributo por linha, com ÍCONE em cada: documento,
-                        cidade/UF, telefone, e-mail e cobrança. */}
-                    <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', display: 'grid', gap: 3 }}>
-                      {atributo('📄', copiavel(item.cpf_cnpj, 'sem documento'), item.cpf_cnpj || '')}
-                      {atributo('📍', local ? copiavel(local, '') : '—', local)}
-                      {atributo('📱', item.whatsapp ? copiavel(item.whatsapp, '') : '—', item.whatsapp || '')}
-                      {atributo('✉️', item.email ? copiavel(item.email, '') : '—', item.email || '')}
-                      {atributo('💳', cobranca || '—', cobranca)}
-                    </div>
-
-                    <div className="acoes-cartao" style={{ display: 'flex', gap: 6, flexWrap: 'nowrap', alignItems: 'center', marginTop: 'auto' }}>
-                      {/* 📋 e nao 👁️ (pedido do dono em 07/10/2026): o olho
-                          desenha so a palpebra deitada — 18x13 de tinta a 16px,
-                          dois tercos da altura do 🗑️ e do ✏️ ao lado —, e o
-                          botao abre a FICHA do cliente, que e o que a prancheta
-                          diz. A 17px ela da 16x20, massa quase igual a do 🗑️
-                          (18x19), e com o centro da tinta no mesmo lugar dos
-                          vizinhos (0,5px abaixo do centro da caixa) — por isso
-                          nao leva `ajusteDoIcone`. */}
-                      <AcaoBtn cor="var(--color-blue)" icone="📋" tamanhoDoIcone={17}
-                        title="Ver a ficha do cliente" onClick={() => openView(item)} />
-                      <AcaoBtn cor="var(--color-orange)" icone="✏️" title="Editar o cadastro"
-                        onClick={() => openEdit(item)} />
-                      {/* 🚘 (carro de FRENTE) no lugar do 🚗 (de lado), e antes
-                          da lixeira, nao depois — os dois pedidos do dono em
-                          07/10/2026. A ordem importa: excluir e a acao
-                          irreversivel, e deixa-la na PONTA, longe das tres de
-                          leitura/edicao, e o que reduz o clique errado.
-
-                          18px, e nao os 16 dos vizinhos, pela mesma medida de
-                          tinta de antes: o 🚘 a 16px da 18x15 contra 18x19 do
-                          🗑️. A 18px ele da 21x16 — massa 336 contra 342, e o
-                          que o olho compara. Bem menos corretivo que o 🚗, que
-                          precisava de 21px por ser achatado (18x12).
-
-                          `ajusteDoIcone={-2}`: `align-items: center` centraliza
-                          a CAIXA, nao a tinta. Medido, a tinta do 🚘 a 18px fica
-                          2,5px abaixo do centro da caixa, contra 0,5px dos
-                          outros tres — os 2px de diferenca sao esses. */}
-                      <AcaoBtn cor="var(--color-green)" icone="🚘" tamanhoDoIcone={18} ajusteDoIcone={-2}
-                        title="Ver os veículos do cliente" onClick={() => openVehicles(item)} />
+                    {/* `flexBasis: 'auto'` desfaz AQUI o `flex-basis: 100%` da
+                        classe `.acoes-cartao`: o eixo principal do cartão em
+                        grade é a COLUNA, então `flex-basis` passaria a valer
+                        como ALTURA e a linha de botões esticaria até o pé.
+                        `marginTop: auto` é o que cola as ações no pé; a classe
+                        continua valendo pela centralização (regra de
+                        02/10/2026). */}
+                    <div className="acoes-cartao" style={{
+                      display: 'flex', gap: 5, flexShrink: 0,
+                      marginTop: 'auto', flexBasis: 'auto', justifyContent: 'center', alignItems: 'center',
+                    }}>
+                      <button className="ios-btn ios-btn-secondary ios-btn-sm"
+                        title="Ver a ficha do cliente" onClick={() => openView(item)}>Ficha</button>
+                      <button className="ios-btn ios-btn-secondary ios-btn-sm"
+                        title="Editar o cadastro" onClick={() => openEdit(item)}>Editar</button>
+                      <button className="ios-btn ios-btn-secondary ios-btn-sm"
+                        title="Ver os veículos do cliente" onClick={() => openVehicles(item)}>Veículos</button>
+                      {/* Excluir fica na PONTA, longe das três de leitura e
+                          edição (pedido do dono em 07/10/2026): é a ação
+                          irreversível, e a distância é o que reduz o clique
+                          errado. Em vermelho pelo mesmo motivo — é o único
+                          botão do cartão que não dá para desfazer. */}
                       {cuidaDoCadastro && (
-                        <AcaoBtn cor="var(--color-red)" icone="🗑️" title="Excluir o cliente"
-                          onClick={() => openAction('delete', item)} />
+                        <button className="ios-btn ios-btn-secondary ios-btn-sm"
+                          style={{ color: 'var(--color-red)' }}
+                          title="Excluir o cliente" onClick={() => openAction('delete', item)}>Excluir</button>
                       )}
                     </div>
                   </div>
