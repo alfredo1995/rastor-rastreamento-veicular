@@ -7,6 +7,26 @@
 
 Atualizado em: 09/10/2026
 
+## 09/10 — Relatorios: as listas viraram GRADE de cartoes
+
+*"em relatorios as partes que sao planilhas se tornarem card"*, com o print do
+Top 20 inadimplentes.
+
+As sete tabelas ja eram cartao desde 30/09 — e continuavam planilha pelos tres
+motivos de sempre ([[cartao-em-faixa-ainda-e-planilha]]): faixa de largura
+cheia (um nome e tres numeros em 1.250px), numero em CHIP (rotulo e valor com
+o mesmo peso), e nenhum jeito de achar a linha. Agora, nas quatro visoes:
+grade `auto-fill` (3 a 5 cartoes por faixa, uma coluna no celular), `DadoDeFicha`
+(rotulo pequeno em caixa alta EM CIMA do valor), busca por nome a partir de 8
+registros dizendo "mostrando X de Y", e nas comissoes o contador por status
+que FILTRA. Em Instalacoes as quatro secoes sairam das duas colunas: secao em
+meia tela espremia o cartao a 240px, e quem conta quantos cabem e a grade.
+
+**Medido na tela** (empresa 66, 1440px): Financeiro 4 por faixa, Vendedores 3,
+Instalacoes 3, Clientes 5; rotulo 11px contra valor 15–22px; zero rolagem
+lateral. Prints `Downloads/relatorios-01..09`. Script de conferencia (so
+leitura, mede antes de fotografar) no scratchpad da sessao.
+
 ## 09/10 — Clientes adotou o cartao PADRAO (o de Ordens de Servico)
 
 *"esse e o modelo de card padrao e com botoes padroes; colocar esse padrao na
