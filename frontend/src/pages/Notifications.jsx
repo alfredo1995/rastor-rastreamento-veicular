@@ -44,11 +44,32 @@
  * Os cartões eram faixas de largura cheia, uma por aviso: o conteúdo ocupava o
  * terço da esquerda de 1.200px e vinte avisos viravam vinte telas de rolagem.
  * Agora vão lado a lado, como Clientes, Indicações e o Funil.
+ *
+ * ─── O cartão ABRE, desde 09/10/2026 ──────────────────────────────────
+ * Em grade o cartão ficou estreito, e a mensagem do aviso é a primeira coisa
+ * que não cabe: "ALFREDO TESTE assinou o contrato #41. A ordem de instalacao
+ * foi aberta." ocupa três linhas num cartão de 330px, e um aviso de régua com
+ * o motivo do atraso ocupa oito — vinte desses empilhados devolvem a tela de
+ * rolagem que a grade tinha acabado de resolver. Pior: o cartão não mostrava
+ * NADA do que não cabia nos quatro chips — de qual CLIENTE é o aviso, e a
+ * hora exata, que só existia no `title` do relógio (invisível no celular,
+ * onde não há ponteiro para parar em cima).
+ *
+ * Agora o cartão recorta a mensagem em três linhas e ABRE numa ficha: a
+ * mensagem inteira, o cliente, o destinatário, o estado do envio e a data
+ * completa. Ficha em MODAL, e não um painel no topo da página — a pessoa
+ * clica num cartão da quarta faixa, e resposta desenhada acima da dobra, para
+ * quem está rolado, é botão morto (ver `resposta-fora-do-campo-de-visao`).
+ *
+ * Abrir MARCA LIDA, igual ao sino (`SinoDeAvisos.jsx`): quem abriu o aviso
+ * leu o aviso, e exigir um segundo toque em "Marcar lida" logo depois de ler
+ * é o que fazia o crachá vermelho sobreviver à leitura de tudo.
  */
 
 import { useCallback, useState, useEffect, useMemo } from 'react'
 import api from '../services/api'
 import PageHeader from '../components/PageHeader'
+import Dado, { GradeDeDados } from '../components/DadoDeFicha'
 import { tempoDecorrido } from '../utils/formatting'
 
 /**
@@ -117,6 +138,15 @@ export default function Notifications() {
   const [marcandoTodas, setMarcandoTodas] = useState(false)
   /** Quantos avisos a empresa tem ao todo — o rotulo da aba "Todas". */
   const [totalGeral, setTotalGeral] = useState(0)
+  /**
+   * Qual aviso esta aberto na ficha — o ID, e nao o objeto.
+   *
+   * Guardar o objeto congelaria a copia do instante do clique: abrir marca
+   * lida, e a ficha continuaria exibindo "na fila" ao lado de um cartao que
+   * ja mudou para "lido" atras dela. Com o id, a ficha le sempre a linha viva
+   * de `notifications`.
+   */
+  const [abertoId, setAbertoId] = useState(null)
 
   /**
    * QUEM FILTRA E O SERVIDOR — o quinto desencontro, achado em 09/10/2026.
@@ -161,6 +191,22 @@ export default function Notifications() {
     [notifications, filtro],
   )
 
+  // A linha viva do aviso aberto. Sai de `notifications`, e NAO de `visiveis`:
+  // na aba "Nao lidas" abrir marca lida, o aviso deixa de passar pela peneira
+  // e a ficha se fecharia sozinha no meio da leitura.
+  const aberto = useMemo(
+    () => notifications.find(n => n.id === abertoId) ?? null,
+    [notifications, abertoId],
+  )
+
+  // Esc fecha a ficha, como nos demais quadros do painel.
+  useEffect(() => {
+    if (!aberto) return
+    const esc = (e) => { if (e.key === 'Escape') setAbertoId(null) }
+    document.addEventListener('keydown', esc)
+    return () => document.removeEventListener('keydown', esc)
+  }, [aberto])
+
   async function markAsRead(id) {
     setErro('')
     try {
@@ -172,6 +218,18 @@ export default function Notifications() {
       // anterior ter durado tanto: o botão não fazia nada e não dizia nada.
       setErro(err.response?.data?.message || 'Não foi possível marcar como lida.')
     }
+  }
+
+  /**
+   * Abrir a ficha — e marcar lida no mesmo gesto.
+   *
+   * A marcação não espera a rede: a ficha abre na hora, e o `markAsRead` segue
+   * por fora. Travar a abertura numa chamada HTTP faria o clique parecer morto
+   * em conexão ruim, que é o mesmo cuidado de `abrirAviso` no sino.
+   */
+  function abrirFicha(n) {
+    setAbertoId(n.id)
+    if (naoLida(n)) markAsRead(n.id)
   }
 
   /**
@@ -290,10 +348,27 @@ export default function Notifications() {
                  grossa quando não lido. Antes a borda era azul de 3px para
                  "não lida" e transparente para o resto: o canal, que é a
                  pergunta seguinte ("por onde saiu?"), não tinha cor nenhuma. */
-              <div key={n.id} className="ios-card" style={{
+              <div
+                key={n.id}
+                className="ios-card"
+                /* O cartão INTEIRO é a porta da ficha. `role`/`tabIndex`/Enter
+                   e Espaço porque um `<div onClick>` não é botão para quem
+                   navega por teclado nem para o leitor de tela — e porque o
+                   roteiro de tela precisa de algo que o teclado alcance (ver
+                   `clique-sintetico-nao-abre-o-cartao`). */
+                role="button"
+                tabIndex={0}
+                data-aviso={n.id}
+                title="Ver o aviso"
+                onClick={() => abrirFicha(n)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); abrirFicha(n) }
+                }}
+                style={{
                 padding: 14, paddingLeft: 16,
                 borderLeft: `${nova ? 5 : 4}px solid ${nova ? canal.cor : 'var(--color-text-tertiary)'}`,
                 background: nova ? `${canal.cor}0D` : undefined,
+                cursor: 'pointer',
                 // `height: 100%` numa célula da grade: os cartões da mesma
                 // faixa terminam na mesma linha, senão o aviso sem mensagem
                 // fica mais curto e a faixa sai escalonada. A coluna de flex é
@@ -324,9 +399,15 @@ export default function Notifications() {
                     </div>
 
                     {n.mensagem && (
+                      /* Três linhas, e o resto fica na ficha. Sem o recorte um
+                         aviso de régua (que traz o motivo do atraso) estica o
+                         cartão a oito linhas e desalinha a faixa inteira —
+                         todos crescem junto, por causa do `height: 100%`. */
                       <div style={{
                         fontSize: 13, color: 'var(--color-text-secondary)',
                         marginTop: 4, lineHeight: 1.5, wordBreak: 'break-word',
+                        display: '-webkit-box', WebkitBoxOrient: 'vertical',
+                        WebkitLineClamp: 3, overflow: 'hidden',
                       }}>{n.mensagem}</div>
                     )}
 
@@ -352,7 +433,14 @@ export default function Notifications() {
                     display: 'flex', gap: 6, flexWrap: 'wrap',
                     marginTop: 'auto', paddingTop: 10, flexBasis: 'auto', alignItems: 'center',
                   }}>
-                    <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={() => markAsRead(n.id)}>
+                    {/* `stopPropagation`: o botão mora DENTRO da porta. Sem
+                        isso, "Marcar lida" marcaria e abriria a ficha junto —
+                        o gesto de quem quer limpar o crachá sem ler viraria
+                        vinte quadros para fechar. */}
+                    <button
+                      className="ios-btn ios-btn-secondary ios-btn-sm"
+                      onClick={(e) => { e.stopPropagation(); markAsRead(n.id) }}
+                    >
                       ✅ Marcar lida
                     </button>
                   </div>
@@ -362,6 +450,74 @@ export default function Notifications() {
           })}
         </div>
       )}
+
+      {/* A FICHA DO AVISO.
+          Em MODAL, e não num painel no topo: o clique vem de um cartão que
+          pode estar na décima faixa, e resposta desenhada acima da dobra não
+          é vista por quem está rolado (`resposta-fora-do-campo-de-visao`). */}
+      {aberto && (() => {
+        const canal = doCanal(aberto)
+        const estado = ESTADO[aberto.status] ?? null
+        const t = tempoDecorrido(aberto.created_at)
+        return (
+          <div
+            className="ios-modal-overlay"
+            onClick={(e) => { if (e.target === e.currentTarget) setAbertoId(null) }}
+          >
+            <div className="ios-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 620 }}>
+              <div className="ios-modal-header">
+                <span style={{ width: 70 }} />
+                <h2 style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                  <span aria-hidden="true">{canal.icone}</span>
+                  <span style={{ overflowWrap: 'anywhere' }}>{aberto.assunto || '(sem assunto)'}</span>
+                </h2>
+                <button className="ios-btn ios-btn-plain" onClick={() => setAbertoId(null)}>Fechar</button>
+              </div>
+
+              <div className="ios-modal-body">
+                {/* A mensagem INTEIRA, e com as quebras de linha preservadas:
+                    o aviso é escrito pelo sistema em frases, e `pre-wrap` é o
+                    que impede que um texto de três parágrafos vire um bloco
+                    corrido que ninguém lê. */}
+                <div style={{
+                  fontSize: 15, lineHeight: 1.55, whiteSpace: 'pre-wrap',
+                  overflowWrap: 'anywhere', marginBottom: 18,
+                }}>
+                  {aberto.mensagem || <span style={{ color: 'var(--color-text-tertiary)' }}>Sem mensagem.</span>}
+                </div>
+
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 18 }}>
+                  <Chip icone={canal.icone} cor={canal.cor} fundo={`${canal.cor}1A`}>{canal.rotulo}</Chip>
+                  {estado && <Chip icone={estado.icone} cor={estado.cor} fundo={estado.fundo}>{estado.rotulo}</Chip>}
+                </div>
+
+                <GradeDeDados minimo={160}>
+                  <Dado icone="📣" rotulo="Canal">{canal.rotulo}</Dado>
+                  <Dado icone={estado?.icone ?? '•'} rotulo="Estado do envio">{estado?.rotulo ?? aberto.status}</Dado>
+                  <Dado icone="👤" rotulo="Destinatário">{aberto.destinatario}</Dado>
+                  <Dado icone="🏢" rotulo="Cliente">{aberto.client_nome}</Dado>
+                  {/* A data COMPLETA, que no cartão só existia no `title` do
+                      relógio — invisível no celular, onde não há ponteiro
+                      para parar em cima de coisa nenhuma. */}
+                  <Dado icone="🕒" rotulo="Recebido em">{t.completo || '—'}</Dado>
+                  {/* Ícone de verdade, e não a letra "#": letra fazendo papel
+                      de ícone é justamente o que a vistoria de UI reprova. */}
+                  <Dado icone="🔖" rotulo="Nº do aviso">{aberto.id}</Dado>
+                </GradeDeDados>
+              </div>
+
+              <div className="ios-modal-rodape">
+                {naoLida(aberto) && (
+                  <button className="ios-btn ios-btn-secondary" onClick={() => markAsRead(aberto.id)}>
+                    ✅ Marcar lida
+                  </button>
+                )}
+                <button className="ios-btn ios-btn-primary" onClick={() => setAbertoId(null)}>Fechar</button>
+              </div>
+            </div>
+          </div>
+        )
+      })()}
     </div>
   )
 }
