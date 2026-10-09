@@ -7,6 +7,34 @@
 
 Atualizado em: 09/10/2026
 
+## 09/10 — O ciclo INTEIRO percorrido: do telefonema ao caixa
+
+*"passo a passo contendo imagem, como simular desde que um lead entra ... ate o
+fim do ciclo"*. Os seis roteiros existentes cobriam LADOS do dia (celular,
+escritorio, vendas, financeiro, importacao, funil+agenda) e nenhum fechava o
+circulo. Nasceu o oitavo programa da pasta, `scripts/roteiros/percorrer-ciclo-completo.mjs`,
+e o setimo artefato: **https://claude.ai/code/artifact/c6a198c5-90a7-44ff-8933-54b22adf2f59**
+
+Um negocio so, 56 prints, na empresa 66: lead #1525 -> cliente #228 -> placa
+CIC4A24 (Rastreamento Plus) -> contrato #30 ASSINADO no link publico ->
+OS-000370 -> montagem #572 -> conclusao no celular -> ativacao 09/10 ->
+comissao R$ 6,99 -> fatura #148 paga. Nao emite no gateway, nao liga a regua,
+nao paga comissao em Fechamentos.
+
+**Tres coisas que so apareceram percorrendo:**
+
+1. **`ativado_em` nao existe em `vehicles`** — mora em `device_assignments`, e
+   e de la que `invoices/mensalidade.ts` e o MRR de `plans.service.ts` leem.
+   Medi o campo inexistente, recebi vazio e pintei de VERMELHO uma ativacao
+   correta, com a comissao de R$ 6,99 no print ao lado provando o contrario.
+   Medir o lugar errado nao da erro: da o veredito trocado.
+2. **A agenda do tecnico abre no dia de HOJE.** Ordem marcada para amanha
+   existe, esta correta e nao aparece no celular dele — o percurso parou em
+   "nao achei Iniciar" com tudo certo.
+3. **O modelo de contrato da 66 guarda marcacao crua** (`**`, crases), e ela
+   sai literal na pagina que o cliente assina. O que esta no modelo e o que vai
+   para o documento assinado.
+
 ## 09/10 — Relatorios: as listas viraram GRADE de cartoes
 
 *"em relatorios as partes que sao planilhas se tornarem card"*, com o print do
