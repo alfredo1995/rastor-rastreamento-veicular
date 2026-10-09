@@ -77,59 +77,15 @@ export const MAXIMO_DE_BYTES = 72
  * caracteres cai em segundos num GPU moderno, e nenhuma das outras regras
  * daqui compensa isso — elas pegam senha OBVIA, nao senha CURTA.
  *
- * **O que continua de pe:** a lista de recusa, a conferencia de repeticao e
- * sequencia (que, sem minimo, ficou mais severa em senha curta: `abc` e
- * sequencia), a conferencia contra o proprio nome e e-mail, e o teto de 72
- * bytes do bcrypt — este ultimo nao e politica, e defeito de truncamento.
+ * **O que continua de pe:** so o teto de 72 bytes do bcrypt — que nao e
+ * politica, e defeito de truncamento. Lista de recusa, sequencia e nome/e-mail
+ * sairam em 09/10/2026 (ver `motivoDeSenhaFraca`).
  *
  * Voltar a exigir comprimento e trocar este zero: nada mais precisa mudar
  * aqui, e as guardas em `config/minimo-da-senha.test.ts` cobram a tela
  * sozinhas.
  */
 export const MINIMO_DE_CARACTERES = 0
-
-/**
- * Senha que nao pode existir, por mais longa que seja.
- *
- * A lista e curta de proposito. Ela nao tenta ser um dicionario — isso e
- * trabalho de biblioteca, e uma lista de 10 mil linhas dentro do repositorio
- * envelhece e ninguem revisa. Ela cobre os dois casos que ACONTECEM aqui:
- *
- *  - a senha que alguem digita para vencer um campo obrigatorio sem pensar;
- *  - **as senhas que estao escritas neste repositorio**, que e o caso concreto
- *    e o mais perigoso, porque quem le o `CLAUDE.md` as conhece. O
- *    `seed-base.mjs` ja recusava as duas dele em producao; aqui elas passam a
- *    ser recusadas em toda porta, inclusive na tela de Usuarios.
- *
- * Comparada sem diferenciar maiuscula: `admin@2025` e `Admin@2025` sao a mesma
- * senha para quem esta adivinhando.
- */
-const RECUSADAS = new Set(
-  [
-    // As que este repositorio documenta.
-    'Super@2025',
-    'Admin@2025',
-    'Teste@2026',
-    // As que aparecem em toda lista de senha vazada.
-    'senha',
-    'senha123',
-    '123456',
-    '1234567890',
-    '123456789012',
-    'password',
-    'password123',
-    'qwerty',
-    'qwerty123',
-    'admin',
-    'admin123',
-    'administrador',
-    'rastor',
-    'rastor123',
-    'mudar123',
-    'trocar123',
-    'abc123',
-  ].map((s) => s.toLowerCase()),
-)
 
 /** Quem esta cadastrando — para a senha nao poder ser o proprio dado da conta. */
 export interface ContextoDaConta {
@@ -138,53 +94,28 @@ export interface ContextoDaConta {
 }
 
 /**
- * Um unico caractere repetido, ou uma sequencia do teclado/alfabeto.
- *
- * `aaaaaaaaaaaa` e `123456789012` tem doze caracteres e resistem a nada. Sem
- * isto, o minimo de 12 seria contornado com a mesma tecla apertada doze vezes
- * — que e exatamente o que uma pessoa apressada faz quando o formulario
- * recusa a senha dela.
- */
-function ehRepeticaoOuSequencia(senha: string): boolean {
-  const s = senha.toLowerCase()
-
-  if (/^(.)\1+$/.test(s)) return true
-
-  const ALFABETO = 'abcdefghijklmnopqrstuvwxyz'
-  const DIGITOS = '01234567890123456789'
-  const TECLADO = 'qwertyuiopasdfghjklzxcvbnm'
-
-  for (const fonte of [ALFABETO, DIGITOS, TECLADO]) {
-    const invertida = [...fonte].reverse().join('')
-    if (fonte.includes(s) || invertida.includes(s)) return true
-  }
-
-  return false
-}
-
-/**
- * O trecho identificavel de um e-mail ou nome, para comparar com a senha.
- *
- * De `alfredo.gomes@empresa.com.br` sai `alfredo` e `gomes`: e a parte que
- * alguem usaria como senha. Pedacos de tres letras ou menos ficam de fora —
- * senao um nome como "Ana" recusaria toda senha que contenha "ana", inclusive
- * dentro de outra palavra.
- */
-function pedacosIdentificaveis(contexto: ContextoDaConta): string[] {
-  const bruto = [contexto.email?.split('@')[0] ?? '', contexto.nome ?? ''].join(' ')
-  return bruto
-    .toLowerCase()
-    .split(/[^a-z0-9]+/)
-    .filter((p) => p.length > 3)
-}
-
-/**
  * Por que esta senha NAO pode ser gravada — ou `null` se ela pode.
  *
  * Devolve o MOTIVO, e nao um booleano, porque a pessoa precisa saber o que
  * corrigir. "Senha invalida" faz tentar de novo no escuro.
+ *
+ * ─── Qualquer senha, por decisao do dono em 09/10/2026 ────────────────
+ *
+ * Ate esta data havia ainda tres recusas: uma lista de senhas conhecidas
+ * (`Super@2025`, `123456`...), repeticao/sequencia de teclado e senha que
+ * contivesse o proprio nome ou e-mail. A ultima barrou o dono cadastrando
+ * `@drive2k26#` para o admin da Drive (e-mail `driveseguros@...`), e a
+ * resposta foi "remove isso, pode qualquer senha". As tres sairam juntas.
+ *
+ * Isso empurra a escolha da senha inteira para quem cadastra: o sistema nao
+ * recusa mais `123456` nem o proprio e-mail. Ficaram so as duas recusas que
+ * nao sao politica: senha vazia, e o teto de 72 bytes — que e defeito do
+ * bcrypt (ver o cabecalho), e nao opiniao sobre forca de senha.
+ *
+ * `contexto` continua na assinatura porque os chamadores o enviam, e voltar a
+ * conferir nome e e-mail e so usar o parametro de novo.
  */
-export function motivoDeSenhaFraca(senha: unknown, contexto: ContextoDaConta = {}): string | null {
+export function motivoDeSenhaFraca(senha: unknown, _contexto: ContextoDaConta = {}): string | null {
   if (typeof senha !== 'string' || senha.length === 0) {
     return 'Informe uma senha.'
   }
@@ -202,21 +133,6 @@ export function motivoDeSenhaFraca(senha: unknown, contexto: ContextoDaConta = {
     return `A senha passa de ${MAXIMO_DE_BYTES} bytes (esta com ${bytes}; acento e emoji ocupam mais de um). O bcrypt ignora o que passa disso, entao o final da sua senha nao valeria nada — encurte para o que voce escrever ser o que protege a conta.`
   }
 
-  if (RECUSADAS.has(senha.toLowerCase())) {
-    return 'Esta senha e conhecida publicamente — algumas estao escritas na documentacao deste proprio sistema. Escolha outra.'
-  }
-
-  if (ehRepeticaoOuSequencia(senha)) {
-    return 'A senha e uma repeticao ou uma sequencia do teclado. Ela tem o comprimento exigido e nao resiste a nada.'
-  }
-
-  const minuscula = senha.toLowerCase()
-  for (const pedaco of pedacosIdentificaveis(contexto)) {
-    if (minuscula.includes(pedaco)) {
-      return 'A senha contem o proprio nome ou e-mail da conta. E o primeiro palpite de quem sabe quem voce e.'
-    }
-  }
-
   return null
 }
 
@@ -229,8 +145,7 @@ export function motivoDeSenhaFraca(senha: unknown, contexto: ContextoDaConta = {
  * exatamente assim que o minimo de 12 do seed nunca chegou a API.
  *
  * O `contexto` (nome e e-mail) nao entra aqui: no Zod o campo nao enxerga os
- * irmaos dele. A conferencia contra o proprio nome acontece no serviço, onde
- * o corpo inteiro esta disponivel.
+ * irmaos dele. (Desde 09/10/2026 ele nao e conferido em lugar nenhum.)
  */
 export const campoDeSenha = () =>
   z.string().superRefine((valor, ctx) => {

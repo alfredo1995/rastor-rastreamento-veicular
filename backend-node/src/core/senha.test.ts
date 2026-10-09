@@ -38,58 +38,28 @@ describe('senha: o que e recusado, e por que', () => {
     expect(motivoDeSenhaFraca('Abc@1234')).toBeNull()
   })
 
-  it('sem minimo, o resto da politica continua pegando o que pegava', () => {
-    // A exigencia que caiu foi a de COMPRIMENTO, e so ela. Sem esta
-    // afirmacao, alguem poderia "simplificar" o arquivo inteiro achando que a
-    // politica foi desligada em 01/10/2026 — ela nao foi.
-    expect(motivoDeSenhaFraca('admin'), 'lista de recusa').not.toBeNull()
-    expect(motivoDeSenhaFraca('abcdef'), 'sequencia do alfabeto').not.toBeNull()
-    expect(motivoDeSenhaFraca('aaaa'), 'repeticao').not.toBeNull()
+  it('aceita qualquer senha — decisao do dono em 09/10/2026', () => {
+    // Ate esta data este bloco afirmava o contrario: lista de recusa,
+    // sequencia e nome/e-mail continuavam recusando. O dono mandou tirar
+    // ("pode qualquer senha") depois que `@drive2k26#` foi barrada para o
+    // admin da Drive por conter "drive". A afirmacao ficou invertida, e nao
+    // apagada: quem religar uma dessas recusas tem de mudar este teste, e
+    // isso obriga a decisao a ser tomada de novo, e nao por acidente.
+    expect(motivoDeSenhaFraca('admin'), 'antiga lista de recusa').toBeNull()
+    expect(motivoDeSenhaFraca('Super@2025'), 'antiga lista de recusa').toBeNull()
+    expect(motivoDeSenhaFraca('abcdef'), 'sequencia do alfabeto').toBeNull()
+    expect(motivoDeSenhaFraca('aaaa'), 'repeticao').toBeNull()
     expect(
-      motivoDeSenhaFraca('drive123', { email: 'drive@empresa.com.br' }),
-      'senha que contem o proprio e-mail',
-    ).not.toBeNull()
+      motivoDeSenhaFraca('@drive2k26#', { email: 'driveseguros@hotmail.com', nome: 'Administrador Drive' }),
+      'a senha concreta que levou a mudanca',
+    ).toBeNull()
   })
 
   it('NAO exige maiuscula, numero nem simbolo', () => {
     // Ver o cabecalho de core/senha.ts: regra de composicao produz
-    // `Senha@2026`. O que vale e comprimento e lista de recusa.
+    // `Senha@2026`.
     expect(motivoDeSenhaFraca('cavalo bateria grampo')).toBeNull()
     expect(motivoDeSenhaFraca('todaminusculasemnumero')).toBeNull()
-  })
-
-  it('recusa as senhas escritas neste repositorio', () => {
-    // Concretas, e nao hipoteticas: as tres estao no CLAUDE.md.
-    for (const senha of ['Super@2025', 'Admin@2025', 'Teste@2026']) {
-      expect(motivoDeSenhaFraca(senha), `${senha} deveria ser recusada`).not.toBeNull()
-    }
-  })
-
-  it('recusa sem diferenciar maiuscula — quem adivinha nao se importa com o caixa', () => {
-    expect(motivoDeSenhaFraca('ADMIN@2025')).not.toBeNull()
-    expect(motivoDeSenhaFraca('super@2025')).not.toBeNull()
-  })
-
-  it('recusa repeticao e sequencia, que tem o comprimento e nao resistem a nada', () => {
-    expect(motivoDeSenhaFraca('aaaaaaaaaaaaaa')).not.toBeNull()
-    expect(motivoDeSenhaFraca('abcdefghijklmn')).not.toBeNull()
-    expect(motivoDeSenhaFraca('123456789012')).not.toBeNull()
-    expect(motivoDeSenhaFraca('qwertyuiopasd')).not.toBeNull()
-  })
-
-  it('recusa a senha que contem o proprio nome ou e-mail da conta', () => {
-    const contexto = { email: 'alfredo.gomes@empresa.com.br', nome: 'Alfredo Gomes' }
-    expect(motivoDeSenhaFraca('alfredo-do-rastor-99', contexto)).not.toBeNull()
-    expect(motivoDeSenhaFraca('meu-gomes-favorito-1', contexto)).not.toBeNull()
-    // A MESMA senha, sem o contexto, passa: a regra e sobre a relacao com a
-    // conta, e nao sobre a palavra.
-    expect(motivoDeSenhaFraca('alfredo-do-rastor-99')).toBeNull()
-  })
-
-  it('pedaco curto do nome nao recusa senha legitima', () => {
-    // "Ana" tem tres letras. Sem o piso, toda senha contendo "ana" —
-    // "banana", "manancial" — seria recusada para essa pessoa.
-    expect(motivoDeSenhaFraca('bananas-maduras-42', { nome: 'Ana Souza' })).toBeNull()
   })
 
   it('recusa vazio e nao-texto', () => {
