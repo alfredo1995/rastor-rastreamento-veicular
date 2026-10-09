@@ -120,15 +120,33 @@ export default function SinoDeAvisos() {
     setAberto(true)
     setCarregando(true)
     try {
-      // Busca mais do que cabe e filtra as nao lidas aqui: pedir
-      // `?status=pendente` deixaria de fora as `enviado`, que tambem contam
-      // como nao lidas no `unread-count`. Duas perguntas diferentes para a
-      // mesma coisa e como o cracha e a lista passam a discordar.
-      const r = await api.get('/notifications', { params: { per_page: 20 } })
-      const todos = Array.isArray(r.data?.data) ? r.data.data : []
-      const pendentes = todos.filter(naoLida)
-      setAvisos((pendentes.length ? pendentes : todos).slice(0, NO_PAINEL))
-      setNaoLidas(pendentes.length)
+      /**
+       * QUEM FILTRA E O SERVIDOR (`nao_lidas=1`).
+       *
+       * A primeira versao disto pedia as 20 mais recentes e separava as nao
+       * lidas aqui. Medido em producao em 09/10/2026: havia 35 avisos, 12 nao
+       * lidos, e entre os 20 mais recentes so 4 — o painel mostrava 4 e
+       * ENCOLHIA o cracha de 12 para 4, porque a contagem parcial sobrescrevia
+       * a de verdade. Filtrar uma pagina nao responde a pergunta "quais nao
+       * li?", responde "quais nao li ENTRE OS 20 QUE EU BAIXEI".
+       *
+       * O cracha continua vindo so de `/unread-count`, e esta lista nao o
+       * toca: sao a mesma definicao, mas uma conta a tabela e a outra traz um
+       * punhado. Deixar a segunda corrigir a primeira e como o numero mentia.
+       */
+      const r = await api.get('/notifications', {
+        params: { per_page: NO_PAINEL, nao_lidas: 1 },
+      })
+      const naoLidos = Array.isArray(r.data?.data) ? r.data.data : []
+      // Sem nenhum pendente, o painel mostra os ultimos avisos em vez de uma
+      // caixa vazia: quem abriu o sino quer saber o que o sistema andou
+      // dizendo, e nao receber "nada aqui" logo depois de marcar tudo lido.
+      if (naoLidos.length > 0) {
+        setAvisos(naoLidos)
+      } else {
+        const ultimos = await api.get('/notifications', { params: { per_page: NO_PAINEL } })
+        setAvisos(Array.isArray(ultimos.data?.data) ? ultimos.data.data : [])
+      }
     } catch {
       setAvisos([])
     } finally {

@@ -1,7 +1,7 @@
 import { Router } from 'express'
 import { z } from 'zod'
 import { Prisma } from '@prisma/client'
-import { prisma, sql, empty } from '../../config/database.js'
+import { prisma, sql, empty, join } from '../../config/database.js'
 import { requireAuth } from '../../middleware/auth.js'
 import { requireTenant } from '../../middleware/tenant.js'
 import { requireProfile } from '../../middleware/profile.js'
@@ -14,9 +14,33 @@ notificationsRouter.use('/notifications', requireAuth, requireTenant)
 
 const TIPO = z.enum(['whatsapp', 'email', 'sms', 'sistema'])
 
+/**
+ * O QUE CONTA COMO NAO LIDA — uma definicao, nao duas.
+ *
+ * `pendente` e `enviado` sao estados do ENVIO; nenhum dos dois diz que alguem
+ * leu. So `lido` diz. Esta lista estava escrita dentro de
+ * `/notifications/unread-count` e a mesma regra era reescrita no frontend, em
+ * dois lugares, de dois jeitos. Enquanto elas concordavam por acaso nao doia;
+ * medido em producao em 09/10/2026, o cracha dizia **12** e a lista mostrava
+ * **4** — porque a tela filtrava a mao a PAGINA que tinha em maos (20 linhas
+ * de 35) enquanto a contagem olhava a tabela inteira. O botao "Marcar 12 como
+ * lida(s)" marcava 4 e dizia ter terminado.
+ *
+ * Com o filtro aqui, quem pergunta "quantas nao lidas?" e quem pergunta
+ * "quais?" recebem resposta da MESMA definicao, do mesmo lado.
+ */
+const STATUS_NAO_LIDO = ['pendente', 'enviado']
+
 const listSchema = paginationSchema.extend({
   status: z.string().optional(),
   tipo: z.string().optional(),
+  /**
+   * `nao_lidas=1` — o filtro que o sino e a tela usam.
+   *
+   * Nao da para obter com `status=`: sao DOIS valores, e `status=pendente`
+   * deixaria de fora justamente os avisos que ja sairam e ninguem leu.
+   */
+  nao_lidas: z.coerce.boolean().optional(),
 })
 
 const createSchema = z.object({
@@ -37,7 +61,7 @@ notificationsRouter.get('/notifications/unread-count', async (req, res, next) =>
   try {
     const tenantId = tid(req)
     const count = await prisma.notifications.count({
-      where: { tenant_id: BigInt(tenantId), status: { in: ['pendente', 'enviado'] } },
+      where: { tenant_id: BigInt(tenantId), status: { in: STATUS_NAO_LIDO } },
     })
     success(res, { unread: count })
   } catch (e) { next(e) }
@@ -51,6 +75,7 @@ notificationsRouter.get('/notifications', async (req, res, next) => {
     const where: Prisma.notificationsWhereInput = { tenant_id: BigInt(tenantId) }
     if (params.status) where.status = params.status
     if (params.tipo) where.tipo = params.tipo
+    if (params.nao_lidas) where.status = { in: STATUS_NAO_LIDO }
 
     const [total, items] = await prisma.$transaction([
       prisma.notifications.count({ where }),
@@ -61,6 +86,7 @@ notificationsRouter.get('/notifications', async (req, res, next) => {
         WHERE n.tenant_id = ${BigInt(tenantId)}
           ${params.status ? sql`AND n.status = ${params.status}` : empty}
           ${params.tipo ? sql`AND n.tipo = ${params.tipo}` : empty}
+          ${params.nao_lidas ? sql`AND n.status IN (${join(STATUS_NAO_LIDO)})` : empty}
         ORDER BY n.created_at DESC
         LIMIT ${params.per_page} OFFSET ${(params.page - 1) * params.per_page}
       `,
