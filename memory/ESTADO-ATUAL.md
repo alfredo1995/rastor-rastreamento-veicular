@@ -260,6 +260,47 @@ nao paga comissao em Fechamentos.
    sai literal na pagina que o cliente assina. O que esta no modelo e o que vai
    para o documento assinado.
 
+## 09/10 — a ficha do lead passa a mostrar a HORA combinada
+
+Pedido do dono, logo depois do conserto do lead 76: *"mostra a hora na ficha do
+lead"*.
+
+A `proxima_acao` e o horario em que a vendedora combinou de passar no cliente,
+e o cartao e a ficha do funil mostravam so a DATA (`dataDoInstanteBr`). **A
+hora existia apenas dentro do formulario de Editar** — e e o campo que o
+defeito de fuso de 08/10 empurrava +3h a cada Salvar. Os 94 leads da empresa 65
+derivaram sem ninguem notar exatamente por isso: quem abria a ficha via
+"16/10/2026", que continuava certo, e seguia em frente.
+
+`instanteBr` entra AO LADO de `dataDoInstanteBr` em vez de mudar a que existe —
+a escolha entre mostrar hora ou nao continua visivel em quem chama, que foi o
+arranjo adotado depois de confundir `dataBr` com `dataDoInstanteBr` em 03/09.
+
+**A hora some quando e 00:00**, que significa "sem hora combinada". Medido no
+banco antes de decidir: na 65 (producao, 136 agendamentos) **nenhum** cai em
+00:00 — compromisso real sempre tem hora; na 66 (teste) 41 de 46 caem, que e o
+seed sem hora. Escrever "16/10/2026 00:00" inventaria um horario que ninguem
+marcou.
+
+Duas guardas, e as duas foram vistas vermelhas:
+
+- `config/hora-do-agendamento-na-ficha.test.ts` — o esperado sai do PROPRIO
+  runtime, nao de uma string escrita a mao: `toLocaleTimeString` usa o fuso de
+  quem roda e o CI nao roda no fuso do navegador ([[teste-vermelho-por-calendario]]).
+  Reprovou com o `dataDoInstanteBr` replantado na linha da Proxima acao.
+- `scripts/roteiros/conferir-agendamento-do-lead-76.mjs` passou a EXIGIR a hora
+  na ficha, e a hora exigida e a que a API devolve. Rodado contra producao
+  antes de publicar: reprovou, como tinha de reprovar com o bundle antigo no ar.
+
+**Conferido na tela sem publicar nada.** A arvore esta 40 commits a frente de
+producao, a maioria da sessao vizinha, que segue commitando — um deploy levaria
+tudo junto. Entao o bundle novo foi servido localmente com `/api` apontando
+para producao (`scratchpad/servir-bundle-local.mjs`), e a ficha do lead 76
+mostrou **"PRÓXIMA AÇÃO · 16/10/2026 15:00"** com o dado real.
+Print: `Downloads/agendamento-lead-76-01-ficha-em-leitura.png`.
+
+**No ar ainda NAO.** Falta publicar.
+
 ## 09/10 — o conserto do lead 76 rodou, ficou verde e NAO mexeu em nada
 
 O delta `2026-10-08-agendamento-que-a-tela-empurrou-postgres.sql` esta em
