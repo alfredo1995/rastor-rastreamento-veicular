@@ -17,6 +17,7 @@ import api from '../services/api'
 import PageHeader from '../components/PageHeader'
 import Dado, { GradeDeDados } from '../components/DadoDeFicha'
 import StatusFilterCards from '../components/StatusFilterCards'
+import ListaEmGrade from '../components/ListaEmGrade'
 import { paraCampoDeData } from '../utils/formatting'
 
 const REPORT_TYPES = [
@@ -114,26 +115,6 @@ function Indicador({ rotulo, valor, cor, sub }) {
 
 const grade = (min = 180) => ({ display: 'grid', gridTemplateColumns: `repeat(auto-fit, minmax(${min}px, 1fr))`, gap: 12 })
 
-/**
- * A GRADE das listas, e o motivo de ela existir.
- *
- * `auto-fill` e não `auto-fit`: com `auto-fit` o relatório de um instalador só
- * esticava o cartão por 1.250px de faixa para mostrar quatro números — o
- * mesmo desperdício que a faixa de largura cheia. Com `auto-fill` o cartão
- * para nos 330px e o resto da faixa fica vazio de propósito.
- *
- * `min(330px, 100%)` porque a coluna mínima não pode ser maior que a tela:
- * num celular de 360px com o padding do conteúdo, a faixa de 330 estouraria
- * e a página inteira rolaria para o lado.
- */
-function ListaEmGrade({ min = 330, children }) {
-  return (
-    <div style={{
-      display: 'grid', gap: 12,
-      gridTemplateColumns: `repeat(auto-fill, minmax(min(${min}px, 100%), 1fr))`,
-    }}>{children}</div>
-  )
-}
 
 /** Valor numérico de um `Dado`: é ele que se confere, então é ele que salta. */
 function Numero({ cor, children }) {

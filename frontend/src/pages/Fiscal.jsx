@@ -16,6 +16,8 @@
 import { useState, useEffect, useCallback } from 'react'
 import api from '../services/api'
 import PageHeader from '../components/PageHeader'
+import ListaEmGrade from '../components/ListaEmGrade'
+import StatusFilterCards from '../components/StatusFilterCards'
 import { dataBr } from '../utils/formatting'
 
 const card = { background: 'var(--color-bg-elevated, #fff)', borderRadius: 12, border: '1px solid var(--color-separator)', padding: '16px 18px' }
@@ -37,6 +39,22 @@ const STATUS = {
   CANCELLATION_DENIED:      { label: 'Cancelamento negado', cor: '#FF3B30' },
   ERROR:                    { label: 'Recusada', cor: '#FF3B30' },
 }
+
+/**
+ * A FAMILIA de cada status, que e o que o contador pergunta.
+ *
+ * Oito contadores (um por status do provedor) seriam a propria planilha de
+ * volta: ninguem procura "PROCESSING_CANCELLATION", procura "deu errado".
+ * Recusada e cancelamento negado moram juntos de proposito — nos dois casos ha
+ * trabalho humano a fazer, e e o unico grupo que precisa ser achado rapido.
+ */
+const FAMILIA = {
+  AUTHORIZED: 'emitida',
+  CANCELED: 'cancelada',
+  ERROR: 'problema',
+  CANCELLATION_DENIED: 'problema',
+}
+const familiaDa = (status) => FAMILIA[status] ?? 'andando'
 
 const CHIP = {
   blue:   { cor: 'var(--color-blue)',           fundo: 'rgba(0,122,255,0.10)' },
@@ -104,6 +122,7 @@ export default function Fiscal() {
   const [emitindo, setEmitindo] = useState(false)
   const [testando, setTestando] = useState(false)
   const [form, setForm] = useState({ invoice_id: '', client_id: '', valor: '', descricao_servico: '' })
+  const [filtroNotas, setFiltroNotas] = useState('todas')
 
   const carregar = useCallback(async () => {
     setErro('')
@@ -484,6 +503,26 @@ export default function Fiscal() {
         <span style={{ fontSize: 15 }}>🧾</span>Notas emitidas
       </div>
 
+      {/* O contador FILTRA. Numa lista com as notas do mes inteiro, as duas
+          recusadas sao as unicas que pedem acao — e achavam-se rolando. */}
+      {notas.length > 0 && (
+        <StatusFilterCards
+          filters={[
+            { key: 'todas', label: 'Todas', color: '#007AFF' },
+            { key: 'emitida', label: 'Emitidas', color: '#34C759' },
+            { key: 'andando', label: 'Em andamento', color: '#FF9500' },
+            { key: 'problema', label: 'Com problema', color: '#FF3B30' },
+            { key: 'cancelada', label: 'Canceladas', color: '#8E8E93' },
+          ]}
+          active={filtroNotas}
+          counts={notas.reduce(
+            (acc, n) => ({ ...acc, todas: acc.todas + 1, [familiaDa(n.status)]: (acc[familiaDa(n.status)] ?? 0) + 1 }),
+            { todas: 0, emitida: 0, andando: 0, problema: 0, cancelada: 0 },
+          )}
+          onChange={setFiltroNotas}
+        />
+      )}
+
       {notas.length === 0 ? (
         <div className="ios-empty">
           <div style={{ fontSize: 46, marginBottom: 10, lineHeight: 1 }}>🧾</div>
@@ -491,12 +530,12 @@ export default function Fiscal() {
           <div className="ios-empty-text">As notas aparecem aqui assim que a primeira fatura for emitida com NFS-e ligada.</div>
         </div>
       ) : (
-        <div>
-          {notas.map((n) => {
+        <ListaEmGrade min={320}>
+          {(filtroNotas === 'todas' ? notas : notas.filter((n) => familiaDa(n.status) === filtroNotas)).map((n) => {
             const s = STATUS[n.status] ?? { label: n.status, cor: '#8E8E93' }
             return (
               <div key={n.id} className="ios-card" style={{
-                padding: 14, paddingLeft: 16, marginBottom: 10, borderLeft: `4px solid ${s.cor}`,
+                padding: 14, paddingLeft: 16, borderLeft: `4px solid ${s.cor}`,
               }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
                   <span style={{ fontWeight: 700, fontSize: 15 }}>
@@ -545,7 +584,7 @@ export default function Fiscal() {
               </div>
             )
           })}
-        </div>
+        </ListaEmGrade>
       )}
     </div>
   )

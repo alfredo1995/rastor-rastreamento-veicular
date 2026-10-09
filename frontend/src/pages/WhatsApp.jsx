@@ -19,6 +19,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import api from '../services/api'
 import PageHeader from '../components/PageHeader'
+import ListaEmGrade from '../components/ListaEmGrade'
+import StatusFilterCards from '../components/StatusFilterCards'
 import { Toast } from '../utils/ui'
 
 const COR_DO_STATUS = {
@@ -69,6 +71,15 @@ export default function WhatsApp() {
   const [historico, setHistorico] = useState([])
   const [pagina, setPagina] = useState(1)
   const [totalPaginas, setTotalPaginas] = useState(1)
+  /**
+   * O contador vem do SERVIDOR, e conta a fila inteira.
+   *
+   * A tela mostra 20 por pagina. Contar as 20 e chamar de "2 falhas" seria
+   * numero com cara de resposta: a mensagem que nao chegou pode estar na
+   * pagina 4, que e justamente aonde ninguem vai.
+   */
+  const [contagem, setContagem] = useState(null)
+  const [situacao, setSituacao] = useState('todos')
 
   const avisar = useCallback((m) => { setToast(m); setTimeout(() => setToast(''), 3200) }, [])
 
@@ -79,18 +90,20 @@ export default function WhatsApp() {
       .finally(() => setCarregando(false))
   }, [])
 
-  const carregarHistorico = useCallback(async (p) => {
+  const carregarHistorico = useCallback(async (p, sit) => {
     try {
-      const { data } = await api.get('/whatsapp/history', { params: { page: p } })
+      const params = sit && sit !== 'todos' ? { page: p, situacao: sit } : { page: p }
+      const { data } = await api.get('/whatsapp/history', { params })
       setHistorico(data?.data ?? [])
       const meta = data?.meta
+      setContagem(meta?.counts ?? null)
       setTotalPaginas(meta?.total && meta?.per_page ? Math.ceil(meta.total / meta.per_page) : 1)
     } catch {
       avisar('Não foi possível carregar o histórico.')
     }
   }, [avisar])
 
-  useEffect(() => { void carregarHistorico(pagina) }, [carregarHistorico, pagina])
+  useEffect(() => { void carregarHistorico(pagina, situacao) }, [carregarHistorico, pagina, situacao])
 
   /** Lê o arquivo escolhido como base64, sem o prefixo `data:`. */
   function lerComoBase64(file) {
@@ -220,20 +233,45 @@ export default function WhatsApp() {
 
           <section className="ios-card" style={{ padding: 20 }}>
             <h3 style={{ margin: '0 0 12px', fontSize: 15 }}>📜 Histórico de envios</h3>
+
+            {/* O contador FILTRA: achar a mensagem que nao saiu era rolar as
+                paginas uma a uma, porque a falha nao tem lugar na ordem — ela
+                entra pela data de criacao, junto com todas as outras. */}
+            {contagem && contagem.todos > 0 && (
+              <StatusFilterCards
+                filters={[
+                  { key: 'todos', label: 'Todas', color: '#007AFF' },
+                  { key: 'enviado', label: 'Enviadas', color: '#34C759' },
+                  { key: 'pendente', label: 'Na fila', color: '#007AFF' },
+                  { key: 'falha', label: 'Com falha', color: '#FF3B30' },
+                  { key: 'cancelado', label: 'Desistidas', color: '#8E8E93' },
+                ]}
+                active={situacao}
+                counts={contagem}
+                onChange={(k) => { setSituacao(k); setPagina(1) }}
+              />
+            )}
+
             {historico.length === 0 ? (
               <div style={{ textAlign: 'center', padding: '28px 16px' }}>
                 <div style={{ fontSize: 40, marginBottom: 8 }}>💬</div>
-                <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 4 }}>Nada enviado ainda</div>
-                <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>As mensagens enviadas aparecem aqui.</div>
+                <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 4 }}>
+                  {situacao === 'todos' ? 'Nada enviado ainda' : 'Nenhuma mensagem nesta situação'}
+                </div>
+                <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
+                  {situacao === 'todos'
+                    ? 'As mensagens enviadas aparecem aqui.'
+                    : 'Toque em Todas para ver o histórico inteiro.'}
+                </div>
               </div>
             ) : (
               <>
                 {/* Cada envio num CARTÃO: borda na cor do status, destinatário +
                     badge no topo, texto e o motivo da falha abaixo. */}
-                <div>
+                <ListaEmGrade min={320}>
                   {historico.map((m) => (
                     <div key={m.id} className="ios-card" style={{
-                      padding: 12, paddingLeft: 14, marginBottom: 10,
+                      padding: 12, paddingLeft: 14,
                       borderLeft: `4px solid ${HEX_DO_STATUS[m.status] ?? '#8E8E93'}`,
                     }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 4 }}>
@@ -256,7 +294,7 @@ export default function WhatsApp() {
                       </div>
                     </div>
                   ))}
-                </div>
+                </ListaEmGrade>
 
                 {totalPaginas > 1 && (
                   <div className="ios-pagination" style={{ marginTop: 12 }}>

@@ -180,22 +180,66 @@ whatsappRouter.post('/whatsapp/send-media', async (req, res, next) => {
 
 const historySchema = paginationSchema.extend({
   page: z.coerce.number().int().min(1).default(1),
+  // A familia, e nao o status cru: a fila grava 'enviado' e 'enviada',
+  // 'erro' e 'falha' para a mesma coisa, e quem procura nao sabe qual das
+  // duas grafias caiu na linha dele.
+  situacao: z.enum(['enviado', 'pendente', 'falha', 'cancelado']).optional(),
 })
+
+/**
+ * As grafias de cada situacao, numa tabela so.
+ *
+ * A fila nasceu com 'enviado' e em algum momento passou a gravar 'enviada';
+ * o mesmo vale para 'erro'/'falha' e 'cancelado'/'desistida'. Filtrar por uma
+ * delas devolvia metade das linhas, sem erro nenhum — e o contador diria 3
+ * falhas numa tela com 7.
+ */
+const GRAFIAS_DA_SITUACAO: Record<string, string[]> = {
+  enviado: ['enviado', 'enviada'],
+  pendente: ['pendente'],
+  falha: ['erro', 'falha'],
+  cancelado: ['cancelado', 'desistida'],
+}
+
 whatsappRouter.get('/whatsapp/history', async (req, res, next) => {
   try {
     const tenantId = tid(req)
     const params = historySchema.parse(req.query)
     const perPage = 20
+    const where = {
+      tenant_id: BigInt(tenantId),
+      ...(params.situacao ? { status: { in: GRAFIAS_DA_SITUACAO[params.situacao] } } : {}),
+    }
 
-    const [total, items] = await prisma.$transaction([
-      prisma.whatsapp_queue.count({ where: { tenant_id: BigInt(tenantId) } }),
-      prisma.whatsapp_queue.findMany({
+    const [[total, items], porStatus] = await Promise.all([
+      prisma.$transaction([
+        prisma.whatsapp_queue.count({ where }),
+        prisma.whatsapp_queue.findMany({
+          where,
+          orderBy: { created_at: 'desc' },
+          skip: (params.page - 1) * perPage,
+          take: perPage,
+        }),
+      ]),
+      // A contagem olha a fila INTEIRA, e nao a pagina: contador que conta a
+      // pagina de 20 responde "2 falhas" numa fila com 30 e parece resposta.
+      prisma.whatsapp_queue.groupBy({
+        by: ['status'],
         where: { tenant_id: BigInt(tenantId) },
-        orderBy: { created_at: 'desc' },
-        skip: (params.page - 1) * perPage,
-        take: perPage,
+        _count: { _all: true },
+        orderBy: { status: 'asc' },
       }),
     ])
-    paginated(res, items, total, params.page, perPage)
+
+    const counts: Record<string, number> = { todos: 0, enviado: 0, pendente: 0, falha: 0, cancelado: 0 }
+    for (const linha of porStatus) {
+      const qtd = linha._count._all ?? 0
+      counts.todos = (counts.todos ?? 0) + qtd
+      const familia = Object.keys(GRAFIAS_DA_SITUACAO)
+        .find((f) => GRAFIAS_DA_SITUACAO[f]!.includes(String(linha.status ?? '')))
+      if (familia) counts[familia] = (counts[familia] ?? 0) + qtd
+    }
+
+    paginated(res, items, total, params.page, perPage, { counts })
   } catch (e) { next(e) }
 })

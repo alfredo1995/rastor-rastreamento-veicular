@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import PageHeader from '../components/PageHeader'
+import ListaEmGrade from '../components/ListaEmGrade'
 import { useAuth } from '../contexts/AuthContext'
 import { FEATURES, CATEGORIES, STATUS, STATUS_ORDER, CHANGELOG } from '../data/infoUpdates'
 
@@ -247,10 +248,10 @@ export default function InfoUpdates() {
           {showChangelog ? '▲ Ocultar changelog' : '▼ Ver changelog'}
         </button>
         {showChangelog && (
-          <div style={{ marginTop: 14 }}>
+          <ListaEmGrade min={340} style={{ marginTop: 14 }}>
             {CHANGELOG.map((v, i) => (
               <div key={i} className="ios-card" style={{
-                padding: 14, paddingLeft: 16, marginBottom: 10,
+                padding: 14, paddingLeft: 16,
                 borderLeft: `4px solid ${i === 0 ? 'var(--color-blue)' : 'var(--color-text-tertiary)'}`,
               }}>
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 8 }}>
@@ -269,7 +270,7 @@ export default function InfoUpdates() {
                 </ul>
               </div>
             ))}
-          </div>
+          </ListaEmGrade>
         )}
       </div>
     </div>

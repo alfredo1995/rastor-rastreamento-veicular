@@ -561,6 +561,82 @@ function regraDeBotaoCentralizado(css) {
   return faltas
 }
 
+/**
+ * LISTA EM FAIXA DE LARGURA CHEIA — o que o dono chama de "planilha".
+ *
+ * Esta vistoria aprovou 100% das telas enquanto ele pedia, tres vezes em
+ * 07/10/2026 e de novo em 09/10, "transforma em card as planilhas". O pedido
+ * nunca foi sobre a existencia do cartao: as telas JA tinham um cartao por
+ * registro. Era a FAIXA — uns 1.200px por registro para mostrar quatro dados
+ * curtos, com meia tela de branco a direita e oito registros que nao cabem
+ * numa tela.
+ *
+ * Mede-se sem opiniao: um `.map(` que produz cartao precisa estar dentro de um
+ * container em GRADE (`<ListaEmGrade>`, `auto-fill`, `auto-fit` ou
+ * `gridTemplateColumns`). Olha-se so o container IMEDIATO — ate seis linhas
+ * acima do `.map(` —, porque e ele que decide a largura do cartao.
+ *
+ * Cada excecao abaixo esta nomeada com o motivo: lista que ja vive dentro de
+ * uma coluna, sanfona que abre uma grade dentro de si, e bloco de pagina (um
+ * por canal, um por modulo) que nao e registro nenhum.
+ */
+const SEM_GRADE_DE_PROPOSITO = new Map([
+  ['Migration.jsx', 'lista de tabelas em sanfona; a amostra, dentro, e grade'],
+  ['Settings.jsx', 'lista de ajuste com interruptor a direita — e a forma do iOS'],
+  ['Leads.jsx', 'cartao de lead dentro da coluna do funil'],
+  ['Agenda.jsx', 'cartao por instalador, com os dias dentro'],
+  ['WhatsAppMassa.jsx', 'uma secao por canal, nao um registro por linha'],
+  ['Precos.jsx', 'um bloco por modulo, com a grade de pacotes dentro'],
+  ['BulkImport.jsx', 'linhas recusadas: texto de erro, em caixa com rolagem'],
+  ['Clients.jsx', 'listas internas do modal, ja na largura do modal'],
+  ['ApiDocs.jsx', 'documento'],
+  ['Auditoria.jsx', 'linha do tempo por dia: a ordem no tempo e o conteudo'],
+  ['Strategic.jsx', 'linhas de um indicador dentro do cartao dele'],
+  ['Contracts.jsx', 'checklist do contrato: itens de um documento, em ordem'],
+  ['Cobrancas.jsx', 'capacidades do gateway escolhido, nao uma lista'],
+  ['ServiceOrders.jsx', 'opcoes de <select>'],
+  ['Fiscal.jsx', 'opcoes de <select> de provedor'],
+  ['InfoUpdates.jsx', 'grade propria da tela (iu-grid)'],
+  ['Reports.jsx', 'cabecalho de coluna e linhas internas de um cartao'],
+])
+
+/**
+ * O ELEMENTO QUE O `.map(` PRODUZ — e os dois falsos positivos que ele evita.
+ *
+ * Nem todo `.map(` perto de um `borderLeft` e uma lista de registros. Na
+ * primeira rodada este detector acusou Observabilidade duas vezes, e as duas
+ * estavam certas: um `.map(` que produz os BOTOES de janela (7d/30d/90d) no
+ * cabecalho, e um `Math.max(...w.dias.map(...))` que nem JSX e. Por isso:
+ *
+ *  - so conta `.map(` em posicao de filho JSX (a linha abre com `{`);
+ *  - so conta quando o PRIMEIRO elemento aberto e um recipiente (`div`,
+ *    `label`, `section`...), nunca um botao, uma opcao ou um pedaco de texto.
+ */
+const NAO_E_CARTAO = new Set(['button', 'option', 'span', 'a', 'input', 'strong', 'em', 'code', 'br', 'img', 'Chip', 'ChipA', 'ChipR', 'ChipO'])
+
+function listasEmFaixa(txt, arq) {
+  if (SEM_GRADE_DE_PROPOSITO.has(arq)) return []
+  const linhas = txt.split(/\r?\n/)
+  const achados = []
+  for (let i = 0; i < linhas.length; i++) {
+    const linha = linhas[i].trim()
+    if (!linha.startsWith('{') || !/\.map\(/.test(linha)) continue
+
+    const corpo = linhas.slice(i, i + 12).join('\n')
+    const primeiraTag = corpo.match(/<([A-Za-z][\w.]*)/)
+    if (!primeiraTag || NAO_E_CARTAO.has(primeiraTag[1])) continue
+    if (!/ios-card|borderLeft/.test(corpo)) continue
+
+    // O container imediato esta em grade?
+    let j = i - 1
+    while (j >= 0 && !linhas[j].trim()) j--
+    const container = linhas.slice(Math.max(0, j - 5), j + 1).join(' ')
+    if (/ListaEmGrade|auto-fill|auto-fit|gridTemplateColumns/.test(container)) continue
+    achados.push(i + 1)
+  }
+  return achados
+}
+
 const relatorio = []
 
 for (const arq of arquivos) {
@@ -602,6 +678,7 @@ for (const arq of arquivos) {
     siglas: siglasComoIcone(txt),
     // A publica fica de fora: ver o comentario do detector.
     botoes: PUBLICAS.has(arq) ? [] : botoesComTamanhoProprio(txt),
+    faixas: listasEmFaixa(txt, arq),
   }
 
   relatorio.push({ arq, viaCrud, temLista, temForm, fora: FORA_DO_PADRAO.has(arq), m })
@@ -850,10 +927,75 @@ if (process.argv.includes('--autoteste')) {
         <button className="ios-btn" onClick={ir}>Próxima</button>`,
       botoes: [],
     },
+    {
+      nome: 'cartao por registro em FAIXA de largura cheia: ACUSA',
+      faixas: [3],
+      txt: `
+        <div>
+          {itens.map((c) => (
+            <div key={c.id} className="ios-card" style={{ padding: 14, marginBottom: 10, borderLeft: '4px solid green' }}>
+              <strong>{c.nome}</strong>
+            </div>
+          ))}
+        </div>`,
+    },
+    {
+      nome: 'o mesmo cartao dentro de <ListaEmGrade>: nao acusa',
+      faixas: [],
+      txt: `
+        <ListaEmGrade min={320}>
+          {itens.map((c) => (
+            <div key={c.id} className="ios-card" style={{ padding: 14, borderLeft: '4px solid green' }}>
+              <strong>{c.nome}</strong>
+            </div>
+          ))}
+        </ListaEmGrade>`,
+    },
+    {
+      nome: 'grade escrita a mao (auto-fill) no container: nao acusa',
+      faixas: [],
+      txt: `
+        <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))' }}>
+          {itens.map((c) => (
+            <div key={c.id} className="ios-card" style={{ borderLeft: '4px solid green' }}>{c.nome}</div>
+          ))}
+        </div>`,
+    },
+    {
+      nome: 'BOTOES do cabecalho perto de um cartao: nao acusa (falso positivo real, Observabilidade)',
+      faixas: [],
+      txt: `
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          {JANELAS.map((d) => (
+            <button key={d} className="ios-btn ios-btn-sm">{d}d</button>
+          ))}
+        </div>
+        <div className="ios-card" style={{ borderLeft: '4px solid red' }}>outra coisa</div>`,
+    },
+    {
+      nome: 'map fora do JSX (Math.max sobre os dias): nao acusa (falso positivo real, Observabilidade)',
+      faixas: [],
+      txt: `
+  const teto = Math.max(...w.dias.map((d) => d.pior), 0.001)
+  return (
+    <div className="ios-card" style={{ borderLeft: '4px solid green' }}>
+      <strong>{w.nome}</strong>
+    </div>
+  )`,
+    },
   ]
 
   let falhou = 0
   for (const c of casos) {
+    // Casos que medem SO a lista em faixa de largura cheia.
+    if (c.faixas !== undefined) {
+      const achou = listasEmFaixa(c.txt, 'CasoDeTeste.jsx')
+      const ok = JSON.stringify(achou) === JSON.stringify(c.faixas)
+      if (ok) console.log(`✅ ${c.nome}`)
+      else { falhou++; console.error(`❌ ${c.nome}
+   esperado ${JSON.stringify(c.faixas)}, achou ${JSON.stringify(achou)}`) }
+      continue
+    }
     // Casos que medem SO o tamanho proprio do botao.
     if (c.botoes !== undefined) {
       const achou = botoesComTamanhoProprio(c.txt)
@@ -932,6 +1074,7 @@ for (const r of relatorio) {
   if (r.m.secoesCruas.length) faltas.push(`seção sem ícone: ${r.m.secoesCruas.join(' · ')}`)
   if (r.m.siglas.length) faltas.push(`sigla no lugar do ícone: ${[...new Set(r.m.siglas)].join(' ')}`)
   if (r.m.botoes.length) faltas.push(`botão com tamanho próprio: ${r.m.botoes.length}x (${[...new Set(r.m.botoes)].join(' ')})`)
+  if (r.m.faixas.length) faltas.push('lista em faixa (sem grade), linha(s) ' + r.m.faixas.join(', '))
 
   if (faltas.length === 0) conformes++
   else pendencias.push({ arq: r.arq, faltas })

@@ -7,6 +7,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import api from '../services/api'
 import PageHeader from '../components/PageHeader'
+import ListaEmGrade from '../components/ListaEmGrade'
 import { dataBr, dataDoInstanteBr } from '../utils/formatting'
 
 const card = { background: 'var(--color-bg-elevated, #fff)', borderRadius: 12, border: '1px solid var(--color-separator)', padding: '16px 18px' }
@@ -227,12 +228,12 @@ export default function Asaas() {
               /* Uma fatura por CARTÃO. Era tabela de sete colunas com 820px de
                  largura mínima — no celular as AÇÕES (emitir, sincronizar,
                  PIX) ficavam na última coluna, fora da tela. */
-              <div style={{ padding: '0 4px 4px' }}>
+              <ListaEmGrade min={320} style={{ padding: '0 4px 4px' }}>
                 {faturas.map((f) => {
                   const temCobranca = f.provider === 'asaas' && f.provider_id
                   return (
                     <div key={f.id} className="ios-card" style={{
-                      padding: 14, paddingLeft: 16, marginBottom: 10,
+                      padding: 14, paddingLeft: 16,
                       borderLeft: `4px solid ${temCobranca ? 'var(--color-green)' : 'var(--color-orange)'}`,
                     }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
@@ -273,7 +274,7 @@ export default function Asaas() {
                     </div>
                   )
                 })}
-              </div>
+              </ListaEmGrade>
             )}
           </div>
 

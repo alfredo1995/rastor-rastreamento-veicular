@@ -29,6 +29,7 @@ import PageHeader from '../components/PageHeader'
 import { Toast } from '../utils/ui'
 import { dataBr, paraCampoDeData } from '../utils/formatting'
 import IconeDoVeiculo from '../components/IconeDoVeiculo'
+import ListaEmGrade from '../components/ListaEmGrade'
 
 const CHIP_R = {
   blue:   { cor: 'var(--color-blue)',           fundo: 'rgba(0,122,255,0.10)' },
@@ -222,13 +223,13 @@ export default function Reajustes() {
                  tabela de NOVE colunas: no celular, "Hoje" e "Passa a" — os
                  dois números que a pessoa compara antes de aplicar reajuste —
                  ficavam fora da tela, e é dinheiro do cliente. */
-              <div>
+              <ListaEmGrade min={300}>
                 {aReajustar.map((p) => (
                   <label
                     key={p.vehicle_id}
                     className="ios-card"
                     style={{
-                      display: 'block', padding: 14, paddingLeft: 16, marginBottom: 10, cursor: 'pointer',
+                      display: 'block', padding: 14, paddingLeft: 16, cursor: 'pointer',
                       borderLeft: `4px solid ${marcadas.has(p.vehicle_id) ? 'var(--color-green)' : 'var(--color-text-tertiary)'}`,
                     }}
                   >
@@ -267,7 +268,7 @@ export default function Reajustes() {
                     </div>
                   </label>
                 ))}
-              </div>
+              </ListaEmGrade>
             )}
           </div>
 
@@ -284,10 +285,10 @@ export default function Reajustes() {
               {/* As impedidas em cartão LARANJA: cada uma é reajuste que o
                   contrato autoriza e a empresa não está cobrando, e o MOTIVO
                   (que tem conserto) era a última coluna da tabela. */}
-              <div>
+              <ListaEmGrade min={290} gap={10}>
                 {impedidas.map((p) => (
                   <div key={p.vehicle_id} className="ios-card" style={{
-                    padding: 12, paddingLeft: 14, marginBottom: 8,
+                    padding: 12, paddingLeft: 14,
                     borderLeft: '4px solid var(--color-orange)',
                   }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
@@ -298,7 +299,7 @@ export default function Reajustes() {
                     <div style={{ fontSize: 13, color: 'var(--color-orange)' }}>⚠️ {p.motivo}</div>
                   </div>
                 ))}
-              </div>
+              </ListaEmGrade>
             </div>
           )}
 
@@ -313,10 +314,10 @@ export default function Reajustes() {
               </p>
               {/* Tabela de SETE colunas: "De" e "Para" eram as duas últimas, e
                   são exatamente o que se mostra ao cliente que contesta. */}
-              <div>
+              <ListaEmGrade min={290} gap={10}>
                 {aplicados.map((r) => (
                   <div key={r.id} className="ios-card" style={{
-                    padding: 12, paddingLeft: 14, marginBottom: 8,
+                    padding: 12, paddingLeft: 14,
                     borderLeft: '4px solid var(--color-green)',
                   }}>
                     <div style={{
@@ -341,7 +342,7 @@ export default function Reajustes() {
                     </div>
                   </div>
                 ))}
-              </div>
+              </ListaEmGrade>
             </div>
           )}
 

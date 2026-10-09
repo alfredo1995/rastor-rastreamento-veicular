@@ -21,6 +21,7 @@
 import { useEffect, useState } from 'react'
 import api from '../services/api'
 import PageHeader from '../components/PageHeader'
+import ListaEmGrade from '../components/ListaEmGrade'
 
 const JANELAS = [7, 14, 30, 90]
 
@@ -159,9 +160,14 @@ export default function Observabilidade() {
             <ChipO cor="gray" icone="⚙️">{dados.workers.length} workers</ChipO>
           </div>
 
-          {dados.workers.map((w) => (
-            <Worker key={w.nome} w={w} />
-          ))}
+          {/* Dois workers por faixa: o grafico precisa de largura, mas nao de
+              1.200px — com um por linha, os doze jobs eram meia duzia de
+              rolagens e nao se comparava nenhum com o outro. */}
+          <ListaEmGrade min={420} gap={14}>
+            {dados.workers.map((w) => (
+              <Worker key={w.nome} w={w} />
+            ))}
+          </ListaEmGrade>
         </>
       )}
     </div>
@@ -175,7 +181,12 @@ function Worker({ w }) {
   const teto = Math.max(...w.dias.map((d) => d.pior), 0.001)
 
   return (
-    <div className="ios-card" style={{ padding: 16, marginBottom: 14 }}>
+    /* A borda diz, antes de ler qualquer numero, qual job falhou: era preciso
+       procurar a palavra "falha" em cada cartao. */
+    <div className="ios-card" style={{
+      padding: 16,
+      borderLeft: `4px solid ${w.falhas > 0 ? 'var(--color-red)' : 'var(--color-green)'}`,
+    }}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, flexWrap: 'wrap' }}>
         <strong style={{ fontFamily: 'var(--font-mono, monospace)', fontSize: 15 }}>{w.nome}</strong>
         <span style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>

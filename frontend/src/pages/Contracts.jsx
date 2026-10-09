@@ -3,8 +3,10 @@ import GerarContrato from '../components/GerarContrato'
 import PageSizeSelect from '../components/PageSizeSelect'
 import PageHeader from '../components/PageHeader'
 import TextoDoContrato from '../components/TextoDoContrato'
+import ListaEmGrade from '../components/ListaEmGrade'
+import StatusFilterCards from '../components/StatusFilterCards'
 import useCrud from '../hooks/useCrud'
-import api from '../services/api'
+import api, { carregarTodos } from '../services/api'
 
 /**
  * AS VARIÁVEIS VÊM DO SERVIDOR, E NÃO DE UMA CÓPIA AQUI.
@@ -120,7 +122,17 @@ export default function Contracts() {
   const [gerandoDe, setGerandoDe] = useState(null)
   const [emitidos, setEmitidos] = useState([])
   const [carregandoEmitidos, setCarregandoEmitidos] = useState(false)
-  const [filtroEmitidos, setFiltroEmitidos] = useState('')
+  /**
+   * O filtro dos emitidos CONTA, e conta tambem o que o servidor nao sabe.
+   *
+   * Era um `<select>` de tres opcoes (Todos / Pendentes / Assinados) que ia
+   * ao servidor por `status`. Duas coisas ficavam de fora: quantos ha em cada
+   * situacao (numa lista de 80 contratos, achar os 4 parados e rolar a tela) e
+   * o LINK EXPIRADO, que nao e status gravado — e `expires_at` no passado,
+   * calculado aqui. Era justamente a situacao que precisa de acao: o cliente
+   * recebeu um link que hoje devolve 410.
+   */
+  const [filtroEmitidos, setFiltroEmitidos] = useState('todos')
 
   /**
    * REENVIO A PARTIR DA LISTA.
@@ -153,15 +165,16 @@ export default function Contracts() {
   const carregarEmitidos = useCallback(async () => {
     setCarregandoEmitidos(true)
     try {
-      const params = filtroEmitidos ? { status: filtroEmitidos } : {}
-      const r = await api.get('/contracts/signed', { params })
-      setEmitidos(r.data.data || [])
+      // Tudo de uma vez: o contador so e honesto se contar a lista inteira.
+      // Com a pagina de 20 do servidor, "2 aguardando" significaria "2 nesta
+      // pagina" — numero que parece resposta e nao e.
+      setEmitidos(await carregarTodos('/contracts/signed'))
     } catch {
       setEmitidos([])
     } finally {
       setCarregandoEmitidos(false)
     }
-  }, [filtroEmitidos])
+  }, [])
 
   useEffect(() => { if (view === 'emitidos') carregarEmitidos() }, [view, carregarEmitidos])
   const textareaRef = useRef(null)
@@ -527,7 +540,7 @@ export default function Contracts() {
             <button className="ios-btn ios-btn-primary" onClick={openCreate}>+ Criar Modelo</button>
           </div>
         ) : (
-          <div>
+          <ListaEmGrade min={340}>
             {crud.items.map(item => {
               const charCount = (item.conteudo || '').length
               const wordCount = (item.conteudo || '').split(/\s+/).filter(Boolean).length
@@ -537,7 +550,7 @@ export default function Contracts() {
               const vazio = charCount === 0
               return (
                 <div key={item.id} className="ios-card" style={{
-                  padding: 14, paddingLeft: 16, marginBottom: 10,
+                  padding: 14, paddingLeft: 16,
                   borderLeft: `4px solid ${vazio ? 'var(--color-orange)' : 'var(--color-indigo, #5856D6)'}`,
                 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
@@ -585,7 +598,7 @@ export default function Contracts() {
                 </div>
               )
             })}
-          </div>
+          </ListaEmGrade>
         )}
 
         {gerandoDe && (
@@ -616,6 +629,12 @@ export default function Contracts() {
   if (view === 'emitidos') {
     const quando = (d) => (d ? new Date(d).toLocaleDateString('pt-BR') : '—')
     const venceu = (c) => c.status !== 'assinado' && c.expires_at && new Date(c.expires_at) < new Date()
+    const situacaoDe = (c) => (c.status === 'assinado' ? 'assinado' : venceu(c) ? 'expirado' : 'aguardando')
+    const contagem = emitidos.reduce(
+      (acc, c) => ({ ...acc, todos: acc.todos + 1, [situacaoDe(c)]: (acc[situacaoDe(c)] ?? 0) + 1 }),
+      { todos: 0, aguardando: 0, assinado: 0, expirado: 0 },
+    )
+    const visiveis = filtroEmitidos === 'todos' ? emitidos : emitidos.filter((c) => situacaoDe(c) === filtroEmitidos)
 
     return (
       <div>
@@ -626,20 +645,24 @@ export default function Contracts() {
           subtitle="O que já foi gerado para um cliente, e quem assinou."
           right={
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-              <select
-                className="ios-input"
-                value={filtroEmitidos}
-                onChange={(e) => setFiltroEmitidos(e.target.value)}
-                style={{ maxWidth: 160 }}
-              >
-                <option value="">Todos</option>
-                <option value="pendente">Pendentes</option>
-                <option value="assinado">Assinados</option>
-              </select>
               <button className="ios-btn ios-btn-secondary" onClick={() => setView('list')}>Voltar</button>
             </div>
           }
         />
+
+        {emitidos.length > 0 && (
+          <StatusFilterCards
+            filters={[
+              { key: 'todos', label: 'Todos', color: '#007AFF' },
+              { key: 'aguardando', label: 'Aguardando', color: '#FF9500' },
+              { key: 'assinado', label: 'Assinados', color: '#34C759' },
+              { key: 'expirado', label: 'Link expirado', color: '#FF3B30' },
+            ]}
+            active={filtroEmitidos}
+            counts={contagem}
+            onChange={setFiltroEmitidos}
+          />
+        )}
 
         {carregandoEmitidos ? (
           <div className="ios-loading"><div className="ios-spinner" /></div>
@@ -649,9 +672,19 @@ export default function Contracts() {
             <div className="ios-empty-title">Nenhum contrato emitido</div>
             <div className="ios-empty-text">Toque em <strong>Gerar contrato</strong> num modelo para produzir o primeiro.</div>
           </div>
+        ) : visiveis.length === 0 ? (
+          /* Filtro que nao acha nada precisa dizer isso: lista vazia sem
+             explicacao parece erro de carregamento. */
+          <div className="ios-empty">
+            <div style={{ fontSize: 46, marginBottom: 10, lineHeight: 1 }}>🔍</div>
+            <div className="ios-empty-title">Nenhum contrato nesta situação</div>
+            <div className="ios-empty-text">
+              Toque em <strong>Todos</strong> para ver os {contagem.todos} contratos emitidos.
+            </div>
+          </div>
         ) : (
-          <div>
-            {emitidos.map((c) => {
+          <ListaEmGrade min={330}>
+            {visiveis.map((c) => {
               // Situação com cor: assinado (verde), link expirado (vermelho),
               // aguardando (laranja) — a mesma leitura de relance dos cartões.
               const sit = c.status === 'assinado'
@@ -661,7 +694,7 @@ export default function Contracts() {
                   : { cor: '#FF9500', rotulo: 'aguardando' }
               return (
                 <div key={c.id} className="ios-card" style={{
-                  padding: 14, paddingLeft: 16, marginBottom: 10, borderLeft: `4px solid ${sit.cor}`,
+                  padding: 14, paddingLeft: 16, borderLeft: `4px solid ${sit.cor}`,
                 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
                     <span style={{ fontWeight: 700, fontSize: 15 }}>{c.client_nome || `Cliente ${c.client_id}`}</span>
@@ -764,7 +797,7 @@ export default function Contracts() {
                 </div>
               )
             })}
-          </div>
+          </ListaEmGrade>
         )}
       </div>
     )

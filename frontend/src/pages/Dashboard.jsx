@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import api from '../services/api'
 import PageHeader from '../components/PageHeader'
+import ListaEmGrade from '../components/ListaEmGrade'
 import { useAuth } from '../contexts/AuthContext'
 import T from '../components/Term'
 import { dataBr } from '../utils/formatting'
@@ -562,12 +563,12 @@ export default function Dashboard() {
                   </div>
                 </div>
               ) : (
-                <div>
+                <ListaEmGrade min={300} gap={10}>
                   {recentes.map(item => {
                     const sb = STATUS_BADGE[item.status] ?? { fg: '#007AFF', bg: 'rgba(0,122,255,0.15)' }
                     return (
                       <div key={item.id} className="ios-card" style={{
-                        padding: 12, paddingLeft: 14, marginBottom: 8,
+                        padding: 12, paddingLeft: 14,
                         borderLeft: `4px solid ${sb.fg}`,
                         display: 'flex', alignItems: 'center', justifyContent: 'space-between',
                         gap: 10, flexWrap: 'wrap',
@@ -599,7 +600,7 @@ export default function Dashboard() {
                       </div>
                     )
                   })}
-                </div>
+                </ListaEmGrade>
               )}
             </div>
           </div>

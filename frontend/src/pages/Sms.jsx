@@ -7,6 +7,8 @@
 import { useState, useEffect, useCallback } from 'react'
 import api from '../services/api'
 import PageHeader from '../components/PageHeader'
+import ListaEmGrade from '../components/ListaEmGrade'
+import StatusFilterCards from '../components/StatusFilterCards'
 
 const card = { background: 'var(--color-bg-elevated, #fff)', borderRadius: 12, border: '1px solid var(--color-separator)', padding: '16px 18px' }
 const input = { width: '100%', padding: '10px 12px', borderRadius: 10, border: '1px solid var(--color-separator)', fontSize: 14 }
@@ -71,6 +73,12 @@ export default function Sms() {
   const [erro, setErro] = useState('')
   const [aviso, setAviso] = useState('')
 
+  /**
+   * O filtro conta a JANELA carregada (os 50 ultimos), e o titulo diz isso.
+   * Contar 50 e escrever "3 falhas" sem dizer de quantos seria o numero com
+   * cara de total que esta tela ja produziu uma vez.
+   */
+  const [situacao, setSituacao] = useState('todos')
   const [aba, setAba] = useState('individual')
   const [numero, setNumero] = useState('')
   const [mensagem, setMensagem] = useState('')
@@ -265,7 +273,7 @@ export default function Sms() {
           <div style={{ ...card, padding: 0, overflow: 'hidden' }}>
             <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--color-separator)', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', alignItems: 'center', gap: 12 }}>
               <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.5 }}>
-                Histórico ({historico.length})
+                Histórico — últimos {historico.length}
               </span>
               <button className="ios-btn ios-btn-secondary ios-btn-sm" onClick={conferirNoGateway} disabled={conferindo}>
                 {conferindo ? 'Conferindo...' : 'Conferir no gateway'}
@@ -292,6 +300,25 @@ export default function Sms() {
                 ))}
               </div>
             )}
+            {historico.length > 0 && (
+              <div style={{ padding: '12px 18px 0' }}>
+                <StatusFilterCards
+                  filters={[
+                    { key: 'todos', label: 'Todos', color: '#007AFF' },
+                    { key: 'enviado', label: 'Enviados', color: '#34C759' },
+                    { key: 'pendente', label: 'Na fila', color: '#FF9500' },
+                    { key: 'falha', label: 'Com falha', color: '#FF3B30' },
+                  ]}
+                  active={situacao}
+                  counts={historico.reduce(
+                    (acc, it) => ({ ...acc, todos: acc.todos + 1, [it.status]: (acc[it.status] ?? 0) + 1 }),
+                    { todos: 0, enviado: 0, pendente: 0, falha: 0 },
+                  )}
+                  onChange={setSituacao}
+                />
+              </div>
+            )}
+
             {historico.length === 0 ? (
               <div style={{ padding: '36px 16px', textAlign: 'center' }}>
                 <div style={{ fontSize: 40, marginBottom: 8 }}>📱</div>
@@ -301,10 +328,10 @@ export default function Sms() {
             ) : (
               // Cada SMS num CARTÃO: borda na cor do status, número + badge +
               // quando no topo, texto e o motivo da falha abaixo.
-              <div>
-                {historico.map((it) => (
+              <ListaEmGrade min={320} style={{ padding: '14px 18px' }}>
+                {(situacao === 'todos' ? historico : historico.filter((it) => it.status === situacao)).map((it) => (
                   <div key={it.id} className="ios-card" style={{
-                    padding: 12, paddingLeft: 14, marginBottom: 10,
+                    padding: 12, paddingLeft: 14,
                     borderLeft: `4px solid ${STATUS_COR[it.status] ?? '#8E8E93'}`,
                   }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 4 }}>
@@ -323,7 +350,7 @@ export default function Sms() {
                     </div>
                   </div>
                 ))}
-              </div>
+              </ListaEmGrade>
             )}
           </div>
 
