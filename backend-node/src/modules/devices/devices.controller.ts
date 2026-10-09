@@ -3,6 +3,7 @@ import { z } from 'zod'
 import * as svc from './devices.service.js'
 import { paginationSchema } from '../../utils/pagination.js'
 import { success, paginated, errors } from '../../core/response.js'
+import { chipDoRastreadorSchema, temChip } from '../chips/chip-do-rastreador.js'
 
 // `fabricante` e `modelo` chegam como CHAVE DE GRUPO (ver devices.service),
 // nao como o texto que aparece na tela: e a chave que junta TRACKMAX e
@@ -33,6 +34,19 @@ const createSchema = z.object({
   contingencia: z.string().max(100).optional().nullable(),
   lote: z.string().max(50).optional().nullable(),
   observacoes: z.string().optional().nullable(),
+})
+
+/**
+ * O corpo de `POST /devices`: o aparelho MAIS o chip que veio nele.
+ *
+ * `chip` fica FORA de `createSchema` porque `updateSchema` e
+ * `createSchema.partial()`: herdado, o PUT aceitaria `chip` e o descartaria em
+ * silencio — a tela diria "salvo" e nenhum chip nasceria. Acrescentar chip a
+ * um aparelho que ja existe e o botao "vincular" da tela de Chips, que trata
+ * tambem o caso de o chip ja estar noutro rastreador.
+ */
+const cadastroSchema = createSchema.extend({
+  chip: chipDoRastreadorSchema.optional().nullable(),
 })
 
 const updateSchema = createSchema.partial().extend({
@@ -79,9 +93,19 @@ export const show: RequestHandler = async (req, res, next) => {
 
 export const create: RequestHandler = async (req, res, next) => {
   try {
-    const input = createSchema.parse(req.body)
+    const input = cadastroSchema.parse(req.body)
     const d = await svc.create(input as Record<string, unknown>, tid(req))
-    success(res, d, 'Dispositivo criado com sucesso.', 201)
+    // A mensagem DIZ que o chip entrou junto. Sem isso, quem preencheu o ICCID
+    // no mesmo formulario teria de abrir a tela de Chips para saber se deu
+    // certo — e um chip que nao nasceu so aparece no dia da instalacao.
+    const iccid = temChip(input.chip) ? input.chip?.iccid : ''
+    success(
+      res, d,
+      iccid
+        ? `Rastreador criado com sucesso. Chip ${iccid} cadastrado e vinculado a ele.`
+        : 'Dispositivo criado com sucesso.',
+      201
+    )
   } catch (err) { next(err) }
 }
 

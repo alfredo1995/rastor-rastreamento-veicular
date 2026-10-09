@@ -40,16 +40,28 @@ const AQUI = path.dirname(fileURLToPath(import.meta.url))
 const SRC = path.resolve(AQUI, '..')
 const RAIZ = path.resolve(AQUI, '../../..')
 
-/** Os arquivos que definem o corpo aceito por uma rota. */
+/**
+ * TODO arquivo de modulo, e nao so `*.routes|controller|schema.ts`.
+ *
+ * A varredura era por sufixo de nome ate 09/10/2026, e isso abriu um buraco no
+ * dia em que o schema de senha passou a morar noutro lugar: o acesso que nasce
+ * com o vendedor e com o instalador e definido em
+ * `users/login-do-cadastro.ts`, compartilhado pelos dois controladores. Pelo
+ * nome do arquivo ele nao era lido — a politica estava ligada, por sorte, e a
+ * guarda nao tinha como saber.
+ *
+ * Varrer tudo custa um `match` por linha em algumas centenas de arquivos e
+ * tira a pergunta "este arquivo tem o sufixo certo?" do caminho. O que decide
+ * agora e o que o arquivo FAZ (declara um campo `senha` num schema Zod), que e
+ * a pergunta que importa.
+ */
 function schemasDeRota(): string[] {
   const achados: string[] = []
   const andar = (dir: string) => {
     for (const nome of fs.readdirSync(dir)) {
       const cheio = path.join(dir, nome)
       if (fs.statSync(cheio).isDirectory()) andar(cheio)
-      else if (/\.(routes|controller|schema)\.ts$/.test(nome) && !nome.endsWith('.test.ts')) {
-        achados.push(cheio)
-      }
+      else if (nome.endsWith('.ts') && !nome.endsWith('.test.ts')) achados.push(cheio)
     }
   }
   andar(path.join(SRC, 'modules'))
@@ -74,6 +86,17 @@ const NAO_E_SENHA_DE_CONTA: Record<string, string> = {
   // da operadora ou do servidor SMTP por ser curta demais — e nao ha nada a
   // fazer sobre isso a nao ser deixar de gravar a integracao.
   'modules/apns/apns.routes.ts': 'senha do APN da operadora — credencial de terceiro',
+  // O MESMO APN, pela porta do cadastro da operadora: desde 09/10/2026 a
+  // operadora nasce com o APN dela no mesmo Salvar. E a mesma credencial de
+  // terceiro da linha acima — exigir 12 caracteres recusaria o que a
+  // operadora de fato entrega (a da Vivo e "vivo"), e nao ha nada a fazer
+  // sobre isso a nao ser deixar de gravar o APN.
+  //
+  // A senha DE CONTA desta mesma onda de mudancas (o login que nasce com o
+  // vendedor e com o instalador) NAO esta aqui de proposito: ela usa
+  // `campoDeSenha()` em `users/login-do-cadastro.ts`, e e por isso que o
+  // arquivo entrou na lista de conhecidos da colheita, logo abaixo.
+  'modules/operadoras/operadoras.routes.ts': 'senha do APN da operadora — credencial de terceiro',
   'modules/integrations/integrations.routes.ts': 'credencial de gateway/WhatsApp/SMTP — de terceiro',
 
   // ─── O login ──────────────────────────────────────────────────────
@@ -121,6 +144,10 @@ describe('politica de senha ligada em toda porta que grava', () => {
     const conhecidos = [
       'backend-node/src/modules/users/users.controller.ts',
       'backend-node/src/modules/tenants/tenants.schema.ts',
+      // Fora do padrao de nome de proposito: e o que prova que a varredura
+      // deixou de depender do sufixo do arquivo. Voltando a filtrar por
+      // `*.routes|controller|schema.ts`, esta linha fica vermelha.
+      'backend-node/src/modules/users/login-do-cadastro.ts',
     ]
     for (const arquivo of conhecidos) {
       const achou = campos.some((c) => c.arquivo.split(path.sep).join('/').endsWith(arquivo.replace('backend-node/', '')))

@@ -104,6 +104,28 @@ const formFields = [
   // Sem o campo "Usuario do app" desde 26/09/2026: a conta com perfil
   // instalador, criada em Usuarios, ja nasce ligada a este cadastro (ou adota o
   // de mesmo nome). Ver `backend-node/src/modules/users/cadastro-de-campo.ts`.
+  /*
+    O ACESSO AO APLICATIVO NASCE COM O TECNICO.
+
+    O caminho de ida existe desde 26/09 (criar a conta em Usuarios liga este
+    cadastro). O de VOLTA, que e o mais usado, faltava: a empresa cadastra o
+    tecnico quando ele entra e so depois alguem pensa em dar acesso.
+
+    Medido em producao em 09/10/2026: 9 dos 21 instaladores nao tem login. Sem
+    ele, `/agenda/me` devolve `installer: null` — o tecnico abre o aplicativo e
+    nao ha visita nenhuma, sem erro em lugar nenhum.
+
+    Some quando ja HA conta ligada, e isso nao e enfeite: um login em DOIS
+    cadastros faz as ordens de um deles responderem 404 para o proprio tecnico
+    (`um-login-um-cadastro.test.ts`).
+  */
+  { key: 'login.email', label: 'E-mail de acesso', type: 'email', placeholder: 'técnico@empresa.com.br',
+    secao: 'Acesso ao aplicativo', secaoIcone: '🔑',
+    ajuda: 'Opcional. Preenchendo e-mail e senha, o login do técnico já nasce ligado a este cadastro.',
+    visivelSe: (_form, editando) => !editando || !editando.user_id },
+  { key: 'login.senha', label: 'Senha', type: 'password',
+    secao: 'Acesso ao aplicativo',
+    visivelSe: (_form, editando) => !editando || !editando.user_id },
 ]
 
 const ROTULO = {

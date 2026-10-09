@@ -1,6 +1,7 @@
 import type { Prisma } from '@prisma/client'
 import { prisma } from '../../config/database.js'
 import { errors } from '../../core/response.js'
+import { temChip, chipDoRastreadorSchema, recusarChipJaExistente, gravarChipDoRastreador } from '../chips/chip-do-rastreador.js'
 import { statusCounts } from '../../core/status-counts.js'
 import {
   agruparCampo,
@@ -278,19 +279,34 @@ export async function create(input: Record<string, unknown>, tenantId: number) {
   coerceTypes(data)
   await exigirModeloDeRastreadorVisivel(data.device_model_id as bigint | undefined, tenantId)
 
-  return prisma.devices.create({
-    data: {
-      tenant_id: BigInt(tenantId),
-      status: 'estoque',
-      ...data,
-      imei: data.imei as string,
-      comodato: ('comodato' in data ? (data.comodato as number) : 0),
-      // Nasce sem chip: quem marca e o vinculo (`chips.vinculo.ts`), nunca o
-      // formulario. Ver o comentario de FILLABLE.
-      com_chip: 0,
-      created_at: new Date(),
-      updated_at: new Date(),
-    } as Prisma.devicesUncheckedCreateInput,
+  const novo = {
+    tenant_id: BigInt(tenantId),
+    status: 'estoque',
+    ...data,
+    imei: data.imei as string,
+    comodato: ('comodato' in data ? (data.comodato as number) : 0),
+    // Nasce sem chip: quem marca e o vinculo (`chips.vinculo.ts`) ou o bloco
+    // abaixo, nunca o formulario. Ver o comentario de FILLABLE.
+    com_chip: 0,
+    created_at: new Date(),
+    updated_at: new Date(),
+  } as Prisma.devicesUncheckedCreateInput
+
+  // O CHIP QUE VEIO DENTRO DA CAIXA. Ver `chips/chip-do-rastreador.ts`: o
+  // aparelho quase sempre chega com chip (408 dos 579 em producao), e eram
+  // dois cadastros e um "vincular" para registrar uma caixa so.
+  if (!temChip(input.chip)) return prisma.devices.create({ data: novo })
+
+  const chip = chipDoRastreadorSchema.parse(input.chip)
+  // ICCID e linha repetidos sao recusados ANTES da transacao: descobrir isso
+  // depois deixaria o rastreador gravado e o operador com um 409 na tela —
+  // ele corrige e salva de novo, e nasce o segundo cadastro do mesmo aparelho.
+  await recusarChipJaExistente(tenantId, chip)
+
+  return prisma.$transaction(async (tx) => {
+    const device = await tx.devices.create({ data: novo })
+    await gravarChipDoRastreador(tx, chip, tenantId, device.id)
+    return device
   })
 }
 

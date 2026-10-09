@@ -48,6 +48,30 @@ const formFields = [
   // vendedor, criada em Usuarios, ja nasce ligada a este cadastro (ou adota o
   // de mesmo nome). Ver `backend-node/src/modules/users/cadastro-de-campo.ts`.
   // Vendedor SEM login (so recebe comissao) continua sendo cadastrado aqui.
+
+  /*
+    O ACESSO NASCE COM O CADASTRO — e nao numa segunda ida a tela de Usuarios.
+
+    O campo "Usuario do painel" saiu daqui em 26/09/2026, e com razao: ele era
+    um seletor que alguem precisava LEMBRAR de preencher. O que entrou no lugar
+    foi o caminho de ida (criar a conta em Usuarios ja cria ou adota este
+    cadastro). O caminho de VOLTA, que e o mais usado, continuou faltando: a
+    empresa cadastra o vendedor quando ele entra e so depois pensa em acesso.
+
+    Medido em producao em 09/10/2026: 8 dos 16 vendedores nao tem login. Sem
+    ele, "Minhas Comissoes" so sabe dizer que a pessoa nao tem cadastro.
+
+    Some quando ja HA conta ligada: trocar e-mail e senha de quem ja entra e
+    assunto da tela de Usuarios, que registra historico e derruba as sessoes
+    antigas. Ver `backend-node/src/modules/users/login-do-cadastro.ts`.
+  */
+  { key: 'login.email', label: 'E-mail de acesso', type: 'email', placeholder: 'vendedor@empresa.com.br',
+    secao: 'Acesso ao painel', secaoIcone: '🔑',
+    ajuda: 'Opcional. Preenchendo e-mail e senha, o login do vendedor já nasce ligado a este cadastro.',
+    visivelSe: (_form, editando) => !editando || !editando.user_id },
+  { key: 'login.senha', label: 'Senha', type: 'password',
+    secao: 'Acesso ao painel',
+    visivelSe: (_form, editando) => !editando || !editando.user_id },
 ]
 
 const acoes = [

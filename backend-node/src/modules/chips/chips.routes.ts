@@ -9,6 +9,10 @@ import { paginationSchema } from '../../utils/pagination.js'
 import { success, paginated, errors } from '../../core/response.js'
 import * as svc from './chips.service.js'
 import * as vinculo from './chips.vinculo.js'
+// A regra de formato e a de unicidade moram em `chip-do-rastreador.ts` desde
+// 09/10/2026, porque o cadastro de RASTREADOR tambem cria chip — duas copias
+// ficariam iguais so ate alguem corrigir uma delas.
+import { iccidValido, linhaValida, recusarChipJaExistente } from './chip-do-rastreador.js'
 
 export const chipsRouter = Router()
 chipsRouter.use('/chips', requireAuth, requireTenant, requireProfile('admin', 'supervisor'))
@@ -28,37 +32,6 @@ const filtrosSchema = z.object({
 })
 
 const listSchema = paginationSchema.merge(filtrosSchema)
-
-/**
- * Linha e ICCID: so digito, com teto de tamanho.
- *
- * A linha segue o padrao internacional sem separador — 5511999998877 — porque
- * e assim que ela e usada para discar e para casar com a plataforma. A mascara
- * antiga da tela gravava "(11) 98755-2412", que nao serve para nenhum dos dois
- * e ainda faz o mesmo numero parecer dois quando escrito de formas diferentes.
- *
- * Os tetos sao MAXIMO, nao tamanho exato: o parque tem 6 linhas mais curtas
- * (identificadores de rastreador que entraram nesse campo pela plataforma) e
- * rejeita-las impediria de editar qualquer outro dado desses chips.
- */
-const SO_DIGITOS = /^[0-9]+$/
-const MAX_ICCID = 20
-const MAX_LINHA = 13
-
-/**
- * As mensagens vao escritas porque a padrao do zod chega ate a tela: sem elas,
- * quem cadastra le "String must contain at most 13 character(s)".
- */
-const iccidValido = z
-  .string()
-  .min(1, 'ICCID e obrigatorio.')
-  .max(MAX_ICCID, `ICCID deve ter no maximo ${MAX_ICCID} digitos.`)
-  .regex(SO_DIGITOS, 'ICCID deve conter apenas numeros.')
-
-const linhaValida = z
-  .string()
-  .max(MAX_LINHA, `Linha deve ter no maximo ${MAX_LINHA} digitos.`)
-  .regex(SO_DIGITOS, 'Linha deve conter apenas numeros, no padrao 5511999998877.')
 
 const createSchema = z.object({
   iccid: iccidValido,
@@ -169,58 +142,11 @@ chipsRouter.delete('/chips/:id/vinculo', async (req, res, next) => {
   } catch (e) { next(e) }
 })
 
-/**
- * Recusa ICCID ou linha que ja existam na empresa.
- *
- * Validacao no SERVIDOR, e nao so na tela: a tela pode ser contornada, e um
- * dia outro cliente da API vai gravar por aqui.
- *
- * O QUE ISTO NAO COBRE, e e bom estar escrito: a sincronizacao grava chip
- * direto pelo Prisma (`sync.routes.ts`), sem passar por esta rota. Ela tem a
- * propria protecao — procura por ICCID e COMPLETA o chip existente em vez de
- * criar outro — mas nao olha a linha. Tambem nao ha indice unico no banco;
- * colocar um exigiria antes conferir o passivo das outras empresas, o que nao
- * foi feito. Esta checagem cobre o caminho por onde uma pessoa cadastra.
- *
- * `ignorarId` existe para a EDICAO: sem ele, salvar um chip sem mexer no ICCID
- * acusaria conflito com ele mesmo.
- */
-async function recusarSeJaExiste(
-  tenantId: number,
-  campos: { iccid?: unknown; linha?: unknown },
-  ignorarId?: bigint
-) {
-  const checagens: Array<{ campo: 'iccid' | 'linha'; valor: string; rotulo: string }> = []
-  if (typeof campos.iccid === 'string' && campos.iccid !== '') {
-    checagens.push({ campo: 'iccid', valor: campos.iccid, rotulo: 'ICCID' })
-  }
-  if (typeof campos.linha === 'string' && campos.linha !== '') {
-    checagens.push({ campo: 'linha', valor: campos.linha, rotulo: 'Numero' })
-  }
-
-  for (const c of checagens) {
-    const existente = await prisma.chips.findFirst({
-      where: {
-        tenant_id: BigInt(tenantId),
-        [c.campo]: c.valor,
-        ...(ignorarId ? { id: { not: ignorarId } } : {}),
-      },
-      select: { id: true },
-    })
-    if (existente) {
-      // 409 e nao 422: o dado enviado esta bem formado, o problema e que ele
-      // ja esta em uso. A mensagem diz o valor de volta para quem digitou
-      // conferir se errou um digito.
-      throw errors.conflict(`Esse ${c.rotulo} já existe: ${c.valor}.`)
-    }
-  }
-}
-
 chipsRouter.post('/chips', async (req, res, next) => {
   try {
     const tenantId = tid(req)
     const input = createSchema.parse(req.body)
-    await recusarSeJaExiste(tenantId, input)
+    await recusarChipJaExistente(tenantId, input)
     const data = pick(input as Record<string, unknown>, FILLABLE)
     if ('multioperadora' in data) data.multioperadora = toBool01(data.multioperadora)
 
@@ -267,7 +193,7 @@ chipsRouter.put('/chips/:id', async (req, res, next) => {
       linhaValida.parse(input.linha)
     }
 
-    await recusarSeJaExiste(tenantId, input, id)
+    await recusarChipJaExistente(tenantId, input, id)
     const data = pick(input as Record<string, unknown>, UPDATABLE)
     if ('multioperadora' in data) data.multioperadora = toBool01(data.multioperadora)
     const item = await prisma.chips.update({

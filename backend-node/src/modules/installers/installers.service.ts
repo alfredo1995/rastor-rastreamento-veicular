@@ -4,6 +4,7 @@ import { errors } from '../../core/response.js'
 import { statusCounts } from '../../core/status-counts.js'
 import { exigirUsuarioDoTenant } from '../../core/vinculos.js'
 import { contem } from '../../core/busca.js'
+import { temLogin, prepararLogin, gravarLogin } from '../users/login-do-cadastro.js'
 
 const FILLABLE = ['nome', 'telefone', 'cidade', 'valor_instalacao', 'codigo', 'user_id'] as const
 const UPDATABLE = [...FILLABLE, 'status'] as const
@@ -185,23 +186,69 @@ export async function create(input: Record<string, unknown>, tenantId: number) {
   await exigirUsuarioDoTenant(data.user_id as number | undefined, tenantId)
   await exigirLoginDeUmCadastroSo(data.user_id, tenantId)
   if (data.user_id && typeof data.user_id === 'number') data.user_id = BigInt(data.user_id)
-  return prisma.installers.create({
-    data: {
-      tenant_id: BigInt(tenantId), status: 'ativo',
-      ...data, nome: data.nome as string,
-      created_at: new Date(), updated_at: new Date(),
-    } as Prisma.installersUncheckedCreateInput,
+
+  const nome = data.nome as string
+  // O ACESSO AO CELULAR NASCE COM O TECNICO, quando o formulario ja trouxe
+  // e-mail e senha. Medido em 09/10/2026: 9 dos 21 instaladores de producao
+  // nao tem login, e sem ele `/agenda/me` devolve `installer: null` — o
+  // tecnico abre o aplicativo e nao ha visita nenhuma. A conta nasce no mesmo
+  // commit do cadastro; ver `users/login-do-cadastro.ts`.
+  //
+  // O login e novo, entao `exigirLoginDeUmCadastroSo` nao tem o que achar: nao
+  // existe outro cadastro apontando para uma conta que acabou de ser criada.
+  if (!temLogin(input.login)) {
+    return prisma.installers.create({
+      data: {
+        tenant_id: BigInt(tenantId), status: 'ativo',
+        ...data, nome,
+        created_at: new Date(), updated_at: new Date(),
+      } as Prisma.installersUncheckedCreateInput,
+    })
+  }
+
+  const preparado = await prepararLogin(input.login, tenantId, { nome })
+  return prisma.$transaction(async (tx) => {
+    const userId = await gravarLogin(tx, preparado, {
+      tenantId, perfil: 'instalador', nome, telefone: data.telefone,
+    })
+    return tx.installers.create({
+      data: {
+        tenant_id: BigInt(tenantId), status: 'ativo',
+        ...data, nome, user_id: userId,
+        created_at: new Date(), updated_at: new Date(),
+      } as Prisma.installersUncheckedCreateInput,
+    })
   })
 }
 
 export async function update(id: number, tenantId: number, input: Record<string, unknown>) {
-  await findOrFail(id, tenantId)
+  const atual = await findOrFail(id, tenantId)
   const data = pick(input, UPDATABLE)
   await exigirUsuarioDoTenant(data.user_id as number | undefined, tenantId)
   // `exceto: id` porque regravar o MESMO vinculo no proprio cadastro nao e
   // conflito — sem isso, salvar o instalador sem mexer no login daria 422.
   await exigirLoginDeUmCadastroSo(data.user_id, tenantId, id)
   if (data.user_id && typeof data.user_id === 'number') data.user_id = BigInt(data.user_id)
+
+  // DAR ACESSO A QUEM JA ESTAVA CADASTRADO — o caso dos nove instaladores sem
+  // login medidos em producao. So quando ainda NAO ha conta: com uma ja
+  // ligada, criar outra daria dois logins para o mesmo tecnico, e o inverso
+  // disso (um login em dois cadastros) ja custou as ordens sumirem do celular
+  // dele — ver `um-login-um-cadastro.test.ts`.
+  if (temLogin(input.login) && atual.user_id == null) {
+    const nome = (data.nome as string) ?? atual.nome
+    const preparado = await prepararLogin(input.login, tenantId, { nome })
+    return prisma.$transaction(async (tx) => {
+      const userId = await gravarLogin(tx, preparado, {
+        tenantId, perfil: 'instalador', nome, telefone: data.telefone ?? atual.telefone,
+      })
+      return tx.installers.update({
+        where: { id: BigInt(id) },
+        data: { ...data, user_id: userId, updated_at: new Date() } as Prisma.installersUncheckedUpdateInput,
+      })
+    })
+  }
+
   return prisma.installers.update({
     where: { id: BigInt(id) },
     data: { ...data, updated_at: new Date() } as Prisma.installersUncheckedUpdateInput,

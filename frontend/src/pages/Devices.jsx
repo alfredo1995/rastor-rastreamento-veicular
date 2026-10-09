@@ -232,6 +232,35 @@ export default function Devices() {
     // Para vincular ou desvincular, a tela é a de Chips.
     { key: 'contingencia', label: 'Contingência', placeholder: 'Informação de contingência', secao: 'Situação' },
     { key: 'observacoes', label: 'Observações', type: 'textarea', secao: 'Observações', secaoIcone: '📝' },
+    /*
+      O CHIP QUE VEIO DENTRO DA CAIXA.
+
+      Medido em producao em 09/10/2026: 408 dos 579 chips estao dentro de um
+      rastreador — o aparelho quase sempre chega do fornecedor ja com chip.
+      Mesmo assim eram tres passos: cadastrar o rastreador, ir a Chips,
+      cadastrar o chip, voltar e usar "vincular".
+
+      NAO e a montagem no veiculo: chip dentro de aparelho e estoque
+      (`chips.device_id`); rastreador instalado num carro e
+      `device_assignments`, nasce na ordem de servico. Sao duas perguntas
+      diferentes, e o fluxo as separa de proposito.
+
+      So no CADASTRO: acrescentar chip a um aparelho que ja existe e o botao
+      "vincular" da tela de Chips, que trata tambem o caso de o chip ja estar
+      noutro rastreador.
+    */
+    { key: 'chip.iccid', label: 'ICCID do chip', secao: 'Chip', secaoIcone: '📶',
+      placeholder: 'Só números',
+      ajuda: 'Opcional. Preenchendo o ICCID, o chip já nasce cadastrado e dentro deste rastreador.',
+      visivelSe: (_form, editando) => !editando },
+    { key: 'chip.linha', label: 'Linha', secao: 'Chip', placeholder: '5511999998877',
+      visivelSe: (_form, editando) => !editando },
+    { key: 'chip.operadora', label: 'Operadora do chip', secao: 'Chip',
+      visivelSe: (_form, editando) => !editando },
+    { key: 'chip.apn', label: 'APN', lowercase: true, secao: 'Chip',
+      visivelSe: (_form, editando) => !editando },
+    { key: 'chip.pacote_dados', label: 'Pacote de dados', secao: 'Chip',
+      visivelSe: (_form, editando) => !editando },
   ]
 
   return (

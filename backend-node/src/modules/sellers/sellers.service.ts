@@ -4,6 +4,7 @@ import { errors } from '../../core/response.js'
 import { statusCounts } from '../../core/status-counts.js'
 import { exigirUsuarioDoTenant } from '../../core/vinculos.js'
 import { contem } from '../../core/busca.js'
+import { temLogin, prepararLogin, gravarLogin } from '../users/login-do-cadastro.js'
 
 const FILLABLE = ['nome', 'telefone', 'cidade', 'comissao', 'meta_mensal', 'user_id'] as const
 const UPDATABLE = [...FILLABLE, 'status'] as const
@@ -136,20 +137,64 @@ export async function create(input: Record<string, unknown>, tenantId: number) {
   // outra empresa fazia a listagem devolver o nome e o e-mail dele pelo JOIN.
   await exigirUsuarioDoTenant(data.user_id as number | undefined, tenantId)
   if (data.user_id && typeof data.user_id === 'number') data.user_id = BigInt(data.user_id)
-  return prisma.sellers.create({
-    data: {
-      tenant_id: BigInt(tenantId), status: 'ativo',
-      ...data, nome: data.nome as string,
-      created_at: new Date(), updated_at: new Date(),
-    } as Prisma.sellersUncheckedCreateInput,
+
+  const nome = data.nome as string
+  // O ACESSO NASCE COM O VENDEDOR, quando o formulario ja trouxe e-mail e
+  // senha. Medido em 09/10/2026: 8 dos 16 vendedores de producao nao tem
+  // login, e sem ele "Minhas Comissoes" so sabe dizer que a pessoa nao tem
+  // cadastro. As conferencias vem antes da transacao de proposito — ver
+  // `users/login-do-cadastro.ts`.
+  if (!temLogin(input.login)) {
+    return prisma.sellers.create({
+      data: {
+        tenant_id: BigInt(tenantId), status: 'ativo',
+        ...data, nome,
+        created_at: new Date(), updated_at: new Date(),
+      } as Prisma.sellersUncheckedCreateInput,
+    })
+  }
+
+  const preparado = await prepararLogin(input.login, tenantId, { nome })
+  return prisma.$transaction(async (tx) => {
+    const userId = await gravarLogin(tx, preparado, {
+      tenantId, perfil: 'vendedor', nome, telefone: data.telefone, comissao: data.comissao,
+    })
+    return tx.sellers.create({
+      data: {
+        tenant_id: BigInt(tenantId), status: 'ativo',
+        ...data, nome, user_id: userId,
+        created_at: new Date(), updated_at: new Date(),
+      } as Prisma.sellersUncheckedCreateInput,
+    })
   })
 }
 
 export async function update(id: number, tenantId: number, input: Record<string, unknown>) {
-  await findOrFail(id, tenantId)
+  const atual = await findOrFail(id, tenantId)
   const data = pick(input, UPDATABLE)
   await exigirUsuarioDoTenant(data.user_id as number | undefined, tenantId)
   if (data.user_id && typeof data.user_id === 'number') data.user_id = BigInt(data.user_id)
+
+  // DAR ACESSO A QUEM JA ESTAVA CADASTRADO — o caso mais comum dos oito
+  // vendedores sem login medidos em producao. So quando ainda NAO ha conta:
+  // com uma ja ligada, trocar o e-mail e a senha e assunto da tela de
+  // Usuarios, que registra historico e derruba as sessoes antigas.
+  if (temLogin(input.login) && atual.user_id == null) {
+    const nome = (data.nome as string) ?? atual.nome
+    const preparado = await prepararLogin(input.login, tenantId, { nome })
+    return prisma.$transaction(async (tx) => {
+      const userId = await gravarLogin(tx, preparado, {
+        tenantId, perfil: 'vendedor', nome,
+        telefone: data.telefone ?? atual.telefone,
+        comissao: data.comissao ?? atual.comissao,
+      })
+      return tx.sellers.update({
+        where: { id: BigInt(id) },
+        data: { ...data, user_id: userId, updated_at: new Date() } as Prisma.sellersUncheckedUpdateInput,
+      })
+    })
+  }
+
   return prisma.sellers.update({
     where: { id: BigInt(id) },
     data: { ...data, updated_at: new Date() } as Prisma.sellersUncheckedUpdateInput,

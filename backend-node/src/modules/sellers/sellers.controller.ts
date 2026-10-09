@@ -3,6 +3,7 @@ import { z } from 'zod'
 import * as svc from './sellers.service.js'
 import { paginationSchema } from '../../utils/pagination.js'
 import { success, paginated, errors } from '../../core/response.js'
+import { loginDoCadastroSchema } from '../users/login-do-cadastro.js'
 
 const listSchema = paginationSchema.extend({
   search: z.string().optional(),
@@ -17,7 +18,20 @@ const createSchema = z.object({
   meta_mensal: z.coerce.number().nonnegative().optional().nullable(),
   user_id: z.coerce.number().int().positive().optional().nullable(),
 })
-const updateSchema = createSchema.partial().extend({ status: z.enum(['ativo', 'inativo']).optional() })
+/**
+ * O corpo aceita `login` — o acesso que nasce com o cadastro.
+ *
+ * Fica num schema a parte, e nao dentro de `createSchema`, porque
+ * `updateSchema` e `createSchema.partial()`: herdado, o PUT ganharia o campo
+ * por tabela e nao por decisao. Aqui os DOIS aceitam de proposito (dar acesso
+ * a quem ja estava cadastrado e o caso mais comum), mas essa e uma escolha
+ * escrita, e nao um efeito colateral da heranca.
+ */
+const comLogin = { login: loginDoCadastroSchema.optional().nullable() }
+const cadastroSchema = createSchema.extend(comLogin)
+
+const updateSchema = createSchema.partial().extend({
+  ...comLogin, status: z.enum(['ativo', 'inativo']).optional() })
 
 const rankingSchema = z.object({ mes: z.string().regex(/^\d{4}-\d{2}$/).optional() })
 const commissionsQuerySchema = z.object({ status: z.string().optional() })
@@ -54,7 +68,7 @@ export const show: RequestHandler = async (req, res, next) => {
 }
 export const create: RequestHandler = async (req, res, next) => {
   try {
-    const input = createSchema.parse(req.body)
+    const input = cadastroSchema.parse(req.body)
     success(res, await svc.create(input as Record<string, unknown>, tid(req)), 'Vendedor criado com sucesso.', 201)
   } catch (e) { next(e) }
 }
