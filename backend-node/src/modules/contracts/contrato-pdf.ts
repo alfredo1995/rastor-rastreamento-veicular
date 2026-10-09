@@ -195,26 +195,49 @@ function escreverLinha(doc: Doc, linha: string): void {
 function escreverComNegrito(doc: Doc, texto: string): void {
   // `**` ANTES de `*` na alternancia: invertido, `**x**` casaria como um
   // italico vazio e o negrito do contrato viraria asterisco impresso.
-  const partes = texto
-    .split(/(\*\*[^*\n]+\*\*|\*[^*\n]+\*|`[^`\n]+`)/g)
+  //
+  // E `*` (zero ou mais) dentro dos marcadores, nao `+`: a VARIAVEL PODE VIR
+  // VAZIA. `**{encarregado_nome}**` com o cadastro em branco vira `****`, que
+  // nenhum par com `[^*]+` casa — e os quatro asteriscos iam impressos na
+  // clausula da LGPD. Medido em 09/10/2026 no modelo padrao.
+  const pedacos = texto
+    .split(/(\*\*[^*\n]*\*\*|\*[^*\n]*\*|`[^`\n]*`)/g)
     .filter((p) => p !== '')
-  if (partes.length === 1) {
+    .map((parte) => {
+      if (parte.startsWith('**') && parte.endsWith('**') && parte.length >= 4) {
+        return { fonte: 'Helvetica-Bold', texto: parte.slice(2, -2) }
+      }
+      if (parte.startsWith('*') && parte.endsWith('*') && parte.length >= 2) {
+        return { fonte: 'Helvetica-Oblique', texto: parte.slice(1, -1) }
+      }
+      // A crase do modelo envolve LACUNA para preencher a mao (`____/____`).
+      // Em monoespacado ela continua parecendo uma lacuna, sem o caractere.
+      if (parte.startsWith('`') && parte.endsWith('`') && parte.length >= 2) {
+        return { fonte: 'Courier', texto: parte.slice(1, -1) }
+      }
+      return { fonte: 'Helvetica', texto: semMarcacao(parte) }
+    })
+    // O marcador vazio sai da lista ANTES de `continued` ser calculado: um
+    // pedaco em branco no meio nao desenha nada e ainda assim consumiria a
+    // vez, e um em branco no FIM deixaria o anterior com `continued: true`
+    // esperando uma continuacao que nunca vem — o paragrafo seguinte colaria
+    // nele.
+    .filter((p) => p.texto !== '')
+
+  // Zero pedacos, e nao "um": uma linha que e UM negrito so ("**17.9.
+  // Direitos do titular.**") tem um pedaco, e cair no texto simples aqui
+  // apagaria o destaque. So quando nao sobrou nada — linha feita so de
+  // marcador vazio — e que o caminho simples vale.
+  if (pedacos.length === 0) {
     doc.font('Helvetica').text(semMarcacao(texto), { width: LARGURA, align: 'justify' })
     return
   }
-  partes.forEach((parte, idx) => {
-    const opcoes = { width: LARGURA, align: 'justify' as const, continued: idx < partes.length - 1 }
-    if (parte.startsWith('**') && parte.endsWith('**')) {
-      doc.font('Helvetica-Bold').text(parte.slice(2, -2), opcoes)
-    } else if (parte.startsWith('*') && parte.endsWith('*') && parte.length > 2) {
-      doc.font('Helvetica-Oblique').text(parte.slice(1, -1), opcoes)
-    } else if (parte.startsWith('`') && parte.endsWith('`') && parte.length > 2) {
-      // A crase do modelo envolve LACUNA para preencher a mao (`____/____`).
-      // Em monoespacado ela continua parecendo uma lacuna, sem o caractere.
-      doc.font('Courier').text(parte.slice(1, -1), opcoes)
-    } else {
-      doc.font('Helvetica').text(semMarcacao(parte), opcoes)
-    }
+  pedacos.forEach((p, idx) => {
+    doc.font(p.fonte).text(p.texto, {
+      width: LARGURA,
+      align: 'justify',
+      continued: idx < pedacos.length - 1,
+    })
   })
   doc.font('Helvetica')
 }

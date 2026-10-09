@@ -226,7 +226,13 @@ async function main() {
        carrega o cartao todo. A assercao compara por PREFIXO — o titulo da
        ficha tem de ser o comeco do texto daquele cartao, que e o mesmo que
        dizer "abriu o plano certo" sem depender da estrutura. */
-    const textoDoPrimeiro = await js(`(${CARTOES}[0]?.textContent || '').replace(/\s+/g, ' ').trim()`)
+    /* `\s` com DUAS barras: a expressao viaja dentro de um template literal,
+       e `\s` ali e lido pelo proprio JavaScript como a letra "s" — a primeira
+       versao mandou ao navegador `replace(/s+/g, ' ')` e voltou com
+       "Frota Full (acima de 10 placa )", sem nenhum "s". O teste reprovou,
+       que e o que se espera de uma guarda; o susto foi achar que a ficha
+       tinha aberto o plano errado. */
+    const textoDoPrimeiro = await js(`(${CARTOES}[0]?.textContent || '').replace(/\\s+/g, ' ').trim()`)
     const abriu = await clicarNoElemento(`${CARTOES}[0].querySelector('button[title^="Ver a ficha"]')`)
     conferir('o botao azul abre a ficha', abriu)
     const ficha = await js(`(() => {
@@ -241,7 +247,7 @@ async function main() {
     })()`)
     conferir('a ficha e do plano do cartao clicado',
       !!ficha?.titulo && textoDoPrimeiro.startsWith(ficha.titulo),
-      `${ficha?.titulo}`)
+      `ficha="${ficha?.titulo}" cartao="${String(textoDoPrimeiro).slice(0, 60)}"`)
     conferir('a ficha diz quem esta no plano', (ficha?.secoes || []).some((s) => /Quem está neste plano/i.test(s)),
       (ficha?.secoes || []).join(' | '))
     conferir('a ficha tem "Copiar proposta"', !!ficha?.temProposta)
