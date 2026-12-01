@@ -1289,7 +1289,7 @@ async function entregar(assunto: string, texto: string): Promise<boolean> {
 async function avisarSePreciso(diag: Diagnostico): Promise<string> {
   // Os DOIS canais pela mesma regra. Quem decide quando avisar e o vigia; o
   // canal so entrega. Telegram alcanca quem configurou o bot; e-mail alcanca a
-  // equipe (Willian, suporte) — nao e redundancia, e gente diferente.
+  // equipe (suporte) — nao e redundancia, e gente diferente.
   if (!telegramLigado() && !emailLigado()) return 'nenhum canal configurado'
 
   // TODO o que esta quebrado, e nao so o critico — ver o comentario de

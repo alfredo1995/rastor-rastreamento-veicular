@@ -519,8 +519,7 @@ authenticationmethods     publickey          (era: any)
 ```
 
 `prohibit-password` e não `no`: **todo o acesso operacional desta VPS é root por
-chave** — `rastor-tec`, `claude-deploy@trackmax` e `s5willianmax@gmail.com` são
-as três autorizadas, e não há usuário não-root com sudo para assumir o lugar.
+chave** — `rastor-tec`, `claude-deploy@trackmax` são as duas autorizadas, e não há usuário não-root com sudo para assumir o lugar.
 `PermitRootLogin no` quebraria deploy e backup no mesmo minuto. Conferido antes
 de escrever: **nenhum dos três depende de senha.**
 

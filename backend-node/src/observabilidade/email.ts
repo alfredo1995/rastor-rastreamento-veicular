@@ -3,7 +3,7 @@
  *
  * ─── Por que existe, se ja ha Telegram ───────────────────────────────
  * Nao e redundancia. O bot do Telegram fala com UMA pessoa — quem o criou.
- * Willian e o suporte nao o tem, e nao vao ter. Sem e-mail, um incidente as 3h
+ * A equipe nao o tem, e nao vao ter. Sem e-mail, um incidente as 3h
  * da manha acorda uma pessoa so, e se ela estiver sem o celular ninguem fica
  * sabendo.
  *
