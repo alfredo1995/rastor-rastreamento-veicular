@@ -5,7 +5,7 @@ Plataforma de gestão multi-tenant para empresas de rastreamento veicular, com A
 O RASTOR centraliza os processos comerciais, financeiros e operacionais do negócio. **Não é um servidor de telemetria:** a recepção de posições GPS e a interpretação de protocolos de rastreadores são responsabilidades de plataformas externas, como Traccar e TrackMax, integradas via API.
  
 ## Stack tecnológica
-
+ 
 | Camada | Tecnologias |
 | --- | --- |
 | Backend | Node.js 22, TypeScript 5.7 (strict / ESM), Express 5 |
