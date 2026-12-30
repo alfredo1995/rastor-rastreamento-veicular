@@ -1,5 +1,5 @@
 # RASTOR — ERP SaaS para rastreamento veicular
-
+ 
 Plataforma de gestão multi-tenant para empresas de rastreamento veicular, com API REST, painel web, aplicativo móvel e integrações com serviços externos.
 
 O RASTOR centraliza os processos comerciais, financeiros e operacionais do negócio. **Não é um servidor de telemetria:** a recepção de posições GPS e a interpretação de protocolos de rastreadores são responsabilidades de plataformas externas, como Traccar e TrackMax, integradas via API.
