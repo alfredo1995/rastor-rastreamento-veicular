@@ -1,215 +1,173 @@
+# RASTOR — ERP SaaS para rastreamento veicular
 
-# RASTOR
+Plataforma de gestão multi-tenant para empresas de rastreamento veicular, com API REST, painel web, aplicativo móvel e integrações com serviços externos.
 
- 
+O RASTOR centraliza os processos comerciais, financeiros e operacionais do negócio. **Não é um servidor de telemetria:** a recepção de posições GPS e a interpretação de protocolos de rastreadores são responsabilidades de plataformas externas, como Traccar e TrackMax, integradas via API.
 
-ERP SaaS multi-tenant para empresas de rastreamento veicular: cliente, veículo,
-rastreador, chip, contrato, fatura, ordem de serviço, régua de cobrança e
-relatórios.
+## Stack tecnológica
 
-**Em produção:** https://painel.rastor.com.br
+| Camada | Tecnologias |
+| --- | --- |
+| Backend | Node.js 22, TypeScript 5.7 (strict / ESM), Express 5 |
+| Persistência | PostgreSQL 16, Prisma 5.22, migrações SQL versionadas |
+| Frontend | React 19, Vite 7, React Router 7, Axios, Leaflet |
+| Mobile | React Native 0.81, Expo SDK 54, TypeScript, React Navigation |
+| Segurança | JWT (jose), bcrypt, Helmet, CORS, validação Zod |
+| Observabilidade | Pino, Pino HTTP, Sentry, health checks e registro de execução dos jobs |
+| Qualidade | Vitest, ESLint, análise de complexidade, testes de carga e análise de consultas |
+| Infraestrutura | Docker Compose, Nginx, Linux |
 
-> O RASTOR **não recebe posição de GPS nem decodifica protocolo de rastreador.**
-> Ele conversa por API com a plataforma de rastreamento (Traccar / TrackMax) e
-> cuida de tudo que vem depois — o cadastro, o dinheiro e a operação.
+## Arquitetura
 
----
-
-## Por onde começar
-
-| Você quer | Leia |
-|---|---|
-| Mexer no código | **[`docs/ORIENTACAO.md`](docs/ORIENTACAO.md)** — as regras do projeto. Comece por aqui |
-| Rodar o projeto local | [`docs/ONBOARDING-DEV.md`](docs/ONBOARDING-DEV.md) |
-| Entender a arquitetura | [`docs/01-ARQUITETURA.md`](docs/01-ARQUITETURA.md) e o mapa verificado [`docs/arquitetura/arquitetura-rastor.json`](docs/arquitetura/arquitetura-rastor.json) (374 endpoints, 81 tabelas, integrações, jobs, infra) |
-| Saber a dívida técnica atual | [`docs/revisao-2026-08/`](docs/revisao-2026-08/) |
-| Publicar uma alteração | `docs/ORIENTACAO.md`, seção 7 |
-
----
-
-## Arquitetura em uma tela
-
-```
-Navegador ──► nginx (SSL, host) ──► nginx (container) ──► API Node ──► PostgreSQL 16
-                                          │                  │
-                                    serve o painel      plataforma de
-                                    React de public/    rastreamento (HTTP)
-```
-
-- Três containers: `rastor-api` (Node), `rastor-web` (nginx servindo o build do
-  React e fazendo proxy de `/api/`) e `rastor-pg` (PostgreSQL 16, o único banco).
-  O MariaDB legado (`rastor-db`) foi removido em 28/09/2026. O nginx do host
-  termina o SSL e faz proxy para `127.0.0.1:8080`.
-- **Não existe** Redis, fila externa (SQS/RabbitMQ), WebSocket nem
-  armazenamento de objetos. Cache externo não há (só caches em memória do
-  processo, como tokens OAuth dos gateways, e a tabela `plate_cache`); as filas
-  são tabelas; o painel faz polling; os arquivos vão para um volume Docker.
-- Rotinas de negócio rodam **dentro do processo da API**
-  (`backend-node/src/workers/agendador.ts`), não no crontab. Só backup, teste de
-  restauração e o `vigia.sh` rodam no cron do host (`scripts/cron.d-rastor`, no
-  relógio do host — `CRON_TZ` não funciona ali).
-
-## Tecnologias
-
-| Camada | O que é |
-|---|---|
-| Backend | Node 22, TypeScript strict, Express 5, Prisma 5, Vitest |
-| Frontend | React 19, Vite 7, design Cupertino. Build sai em `public/` |
-| Mobile | React Native + Expo (não publicado nas lojas) |
-| Banco | PostgreSQL 16 (único; MariaDB removido em 28/09/2026) |
-| Infra | Docker Compose, nginx, VPS Ubuntu |
-
-## Estrutura
-
-```
-backend-node/     API em produção — é aqui que se mexe
-  src/modules/    um diretório por recurso (rotas, e às vezes controller+service)
-  src/workers/    o agendador e os jobs
-  src/core/       JWT, crypto, datas, respostas, escopo de tenant
-  prisma/         schema.postgres.prisma + schema.prisma (a estrutura, nos dois) e sql/ (os deltas)
-frontend/         painel React; o build vai para ../public
-public/           saída do build, VERSIONADA (o deploy é git archive)
-mobile/           app React Native (não publicado)
-site/             site institucional rastor.com.br (hospedagem cPanel separada)
-scripts/          scripts do host: backup, teste de restauração, vigia, cron.d
-docs/             documentação técnica
-deploy/vps/       scripts e runbook de instalação
-docker/           nginx do container e init SQL do MariaDB legado
-api/              backend PHP legado — MORTO, nenhum container o serve
+```mermaid
+flowchart LR
+    WEB["Painel web<br/>React + Vite"] --> EDGE["Nginx / HTTPS"]
+    APP["Aplicativo móvel<br/>React Native + Expo"] --> EDGE
+    PORTAL["Portal do cliente"] --> EDGE
+    EDGE --> API["API REST<br/>Express + TypeScript"]
+    subgraph Backend
+        API --> MOD["Módulos de domínio"]
+        MOD --> ORM["Prisma"]
+        MOD --> INT["Serviços de integração"]
+        JOBS["Agendador e workers"] --> MOD
+    end
+    ORM --> DB[("PostgreSQL 16")]
+    INT <--> TRACK["Traccar / TrackMax"]
+    INT <--> EXT["Cobrança, fiscal e comunicação"]
 ```
 
-## Requisitos
+### Decisões de engenharia
 
-Node 22+, Docker, Git.
+- **Arquitetura modular:** organização da API por domínios de negócio, com routers, serviços e componentes compartilhados. O backend ativo está em `backend-node/`.
+- **Multi-tenancy:** dados de negócio associados ao tenant, autenticação e autorização por perfil, com testes específicos de isolamento entre empresas e controle de acesso.
+- **Contrato de API:** API REST compartilhada entre painel, aplicativo móvel e portal, validação de entrada e tratamento centralizado de erros.
+- **Persistência relacional:** PostgreSQL como banco ativo, modelagem Prisma e deltas SQL para recursos que exigem tratamento específico do banco.
+- **Processamento assíncrono:** jobs internos para sincronização, faturamento recorrente, cobranças, notificações e retenção de dados; filas persistidas no banco.
+- **Integrações externas:** clientes HTTP e serviços dedicados para plataformas de rastreamento, gateways de pagamento, emissão fiscal e mensageria.
+- **Observabilidade:** logs estruturados, monitoramento de erros, indicadores de saúde e registro de resultados das rotinas automatizadas.
 
-## Rodar local
+## Domínios de negócio
 
-Receita completa em [`docs/ONBOARDING-DEV.md`](docs/ONBOARDING-DEV.md). Resumo:
+| Domínio | Responsabilidades |
+| --- | --- |
+| Plataforma e identidade | Empresas, usuários, perfis, permissões e planos SaaS |
+| CRM e comercial | Clientes, leads, vendas, fornecedores e indicações |
+| Operação veicular | Veículos, rastreadores, chips, instalação, agenda e ordens de serviço |
+| Financeiro | Contratos, faturas recorrentes, cobranças, reajustes, despesas e fluxo de caixa |
+| Rastreamento | Sincronização de cadastros, posições, eventos e integração com plataformas externas |
+| Relacionamento | Portal do cliente, notificações, WhatsApp, suporte e NPS |
+| Gestão | Dashboards, relatórios, indicadores, auditoria e automações |
+
+As integrações são configuradas conforme a instalação; a presença de código para um provedor não implica que ele esteja habilitado em produção.
+
+## Estrutura do repositório
+
+```text
+backend-node/
+├── src/
+│   ├── modules/       # Módulos de domínio e rotas
+│   ├── config/        # Configuração e persistência
+│   ├── middleware/    # Autenticação, autorização e tratamento de erros
+│   ├── core/          # Componentes compartilhados
+│   ├── services/      # Integrações externas
+│   └── workers/       # Agendador e tarefas de negócio
+├── prisma/            # Schemas, migrações e seeds
+└── tools/             # Ferramentas de análise e testes de carga
+frontend/              # Painel web React
+mobile/                # Aplicativo React Native / Expo
+public/                # Artefatos do build web, versionados
+site/                  # Site institucional
+docker/                # Configuração de containers e Nginx
+deploy/vps/            # Scripts e documentação de implantação
+scripts/               # Utilitários operacionais
+docs/                  # Documentação técnica
+api/                   # Backend PHP legado (referência histórica)
+```
+
+## Evolução técnica
+
+- Migração do backend PHP para Node.js, TypeScript, Express e Prisma.
+- Migração da persistência de MariaDB para PostgreSQL 16. O PostgreSQL tornou-se o único banco da stack Docker em 28/09/2026.
+- Evolução da cobertura de testes, das verificações de segurança, da análise de desempenho e da observabilidade.
+- Separação do painel web, aplicativo móvel, API e integrações externas.
+- Implantação containerizada, com build do frontend e scripts versionados para atualização e manutenção.
+
+O aplicativo móvel existe no repositório, mas não foi publicado nas lojas segundo a documentação do projeto.
+
+## Desenvolvimento local
+
+**Requisitos:** Git, Node.js >= 22.19.0, npm, Docker com Compose e PostgreSQL 16.
+
+Use exclusivamente dados de desenvolvimento. Configure os arquivos de ambiente a partir dos modelos versionados, com segredos próprios e sem conectar integrações reais.
 
 ```bash
 git clone https://github.com/alfredo1995/rastor-rastreamento-veicular.git
 cd rastor-rastreamento-veicular
 
-cp .env.docker.example .env            # na RAIZ: preencha ao menos DB_ROOT_PASSWORD, DB_PASSWORD,
-                                       # PG_PASSWORD e APP_URL — o compose interpola o arquivo
-                                       # inteiro e recusa QUALQUER comando sem as obrigatórias
-docker compose up -d postgres          # o mesmo banco da produção
+cp .env.docker.example .env
+# Configure o ambiente local antes de iniciar o banco.
+docker compose up -d postgres
+
 cd backend-node
-cp .env.example .env                   # gere APP_KEY e JWT_SECRET; sem eles a API não sobe
+cp .env.example .env
+# Configure DB_PROVIDER=postgres, conexão PostgreSQL e segredos locais.
 npm install
+npx prisma generate --schema prisma/schema.prisma
 npx prisma generate --schema prisma/schema.postgres.prisma
 
-npm run db:schema                      # estrutura (prisma db push)
-npm run db:migrar                      # o que o schema não expressa + o que o push desfaz
-npm run db:semear                      # usuários e planos mínimos
-npm run db:semear:demo                 # dados de demonstração (opcional)
-
-npm run dev                            # API em :3000
-
-cd ../frontend && npm install && npm run dev   # painel em :5173
+npm run db:schema
+npm run db:migrar
+npm run db:semear
+npm run dev
 ```
 
-⚠️ **As três etapas de banco, nesta ordem, sempre.** `db push` reconcilia o
-banco com o schema e **desfaz o que não conhece** — índice sobre expressão,
-coluna gerada. `db:migrar` roda depois porque `prisma/sql/repetiveis/` existe
-para reconstruir exatamente isso.
-
-⚠️ **`DB_PROVIDER=postgres` no `.env`.** Desde 28/09/2026 o padrão do código já é
-`postgres` e `mysql` é recusado no boot (o MariaDB foi removido) — sem a variável
-os scripts `.mjs` já sobem no banco certo.
-
-⚠️ `npm run build` no `frontend/` **não cria `frontend/dist`** — ele escreve em
-`../public/`, que é versionada. Isso é intencional: o deploy usa `git archive`.
-Ver `docs/ORIENTACAO.md` §7.3.
-
-## Configuração
-
-Toda variável é validada por Zod em `backend-node/src/config/env.ts`, e a API
-**falha no boot** se faltar algo essencial. O molde de produção é
-`.env.docker.example` — as 63 variáveis, conferidas por teste contra o `env.ts`
-e o `docker-compose.yml`. Para desenvolvimento há `backend-node/.env.example`.
-
-Numa VPS nova o `.env` não se escreve a mão: `deploy/vps/gen-secrets.sh
-https://painel.suaempresa.com.br` gera tudo que a instalação exige, com
-segredos frescos.
-
-⚠️ Variável nova precisa entrar **também** no bloco `environment:` do
-`docker-compose.yml` — ele enumera uma a uma, e o que não estiver lá não chega
-ao container.
-
-## Banco de dados
-
-Produção roda **PostgreSQL** desde 19/08/2026 (`DB_PROVIDER=postgres`) e é o
-único banco desde 28/09/2026 — o MariaDB foi removido.
-
-- `prisma/schema.postgres.prisma` (produção) e `prisma/schema.prisma` (type-base MySQL legado) — a estrutura. Toda
-  mudança entra **nos dois**.
-- `prisma/sql/` — os deltas, um arquivo por mudança. A primeira linha declara o
-  dialeto (`-- dialeto: postgres|mysql|ambos`); sem ela o migrador recusa o
-  arquivo e o teste reprova o commit.
-- `prisma/sql/repetiveis/` — o que o `prisma db push` desfaz (índice sobre
-  expressão, coluna gerada). Roda depois do push, toda vez.
-- `prisma/migrar.mjs` (`npm run db:migrar`) — aplica e registra em
-  `schema_migrations`. Faz parte do `deploy.sh`.
-
-Detalhes e o porquê de cada regra: `docs/ORIENTACAO.md` §2.4.
-
-## Testes
+Em outro terminal:
 
 ```bash
-cd backend-node && npm test           # exige o PostgreSQL local populado (ver acima)
+cd frontend
+npm install
+npm run dev
 ```
 
-Os de `seguranca.*.test.ts` cobrem isolamento entre empresas, IDOR e rotas
-públicas. **São os que não podem quebrar.** Frontend e mobile não têm testes.
+O Vite encaminha as chamadas da API para o backend local. O build de produção do painel é gerado no diretório `public/`, conforme a configuração do Vite.
 
-## Deploy
+### Migrações e dados
+
+O bootstrap utiliza o schema PostgreSQL, os deltas SQL versionados e os dados mínimos de desenvolvimento. Preserve a ordem `db:schema → db:migrar → db:semear`: migrações repetíveis reconstroem os recursos que não são representados pelo schema Prisma. O seed de demonstração (`db:semear:demo`) é opcional e destinado a ambientes de teste.
+
+## Qualidade e testes
 
 ```bash
-git archive HEAD | ssh <host> "tar -x -C /opt/rastor"
-ssh <host> "cd /opt/rastor && ./deploy/vps/deploy.sh"
+cd backend-node
+
+npm run lint
+npm run build
+npm test
+npm run test:coverage
 ```
 
-`deploy.sh` é o processo oficial: build → schema → **deltas** → seed →
-verificação. Publicar só com `docker compose up -d --build api` pula a
-aplicação dos deltas, e a estrutura fica para trás sem aviso.
+A suíte de integração exige um PostgreSQL de teste preparado com schema, migrações e seed. Há testes de autenticação, isolamento de tenant, autorização e fluxos de negócio. O backend também disponibiliza ferramentas de análise de código, carga e consultas SQL. As medições de cobertura e desempenho devem ser obtidas na revisão executada, e não presumidas a partir de números históricos.
 
-Instalação do zero, backup, restauração e rollback:
-[`deploy/vps/RUNBOOK.md`](deploy/vps/RUNBOOK.md).
+## Operação e configuração
 
-`tar -x` **não apaga nada**: arquivo removido no commit tem de ser apagado à
-mão no servidor. As conferências obrigatórias estão em `ORIENTACAO.md` §7.
+- Variáveis de ambiente são validadas com Zod; configuração essencial ausente impede a inicialização.
+- A stack Docker utiliza três serviços: API Node.js, servidor web Nginx e PostgreSQL.
+- O processo oficial de implantação realiza build, atualização do schema, migrações, seed e verificações.
+- O sistema inclui documentação para backup, restauração, atualização e rollback.
+- Segredos e dados reais de clientes não devem ser versionados nem utilizados em ambientes de desenvolvimento.
 
-## Segurança
+## Documentação técnica
 
-Multi-tenant com escopo **manual** — não há filtro automático no ORM, cada
-consulta escreve `tenant_id`. É a fonte mais comum de defeito aqui.
-Ver `ORIENTACAO.md` §2.1 e `docs/revisao-2026-08/02-seguranca-e-banco.md`.
+| Referência | Conteúdo |
+| --- | --- |
+| [Orientação do projeto](docs/ORIENTACAO.md) | Convenções, padrões de implementação e manutenção |
+| [Onboarding](docs/ONBOARDING-DEV.md) | Preparação do ambiente de desenvolvimento |
+| [Arquitetura](docs/01-ARQUITETURA.md) | Componentes, decisões e evolução da arquitetura |
+| [Mapa técnico](docs/arquitetura/arquitetura-rastor.json) | Inventário de dados, endpoints, jobs e integrações |
+| [Runbook](deploy/vps/RUNBOOK.md) | Procedimentos operacionais |
 
-## Commits
-
-Conventional Commits, em português: `tipo(escopo): o que mudou`, com o corpo
-explicando **por quê**. Tipos: `feat` `fix` `refactor` `docs` `test` `perf`
-`security` `chore` `build` `ci`. Antes de commitar: `tsc --noEmit`, `eslint`,
-`vitest run`.
-
-## Branches
-
-`main` (no GitHub `alfredo1995/rastor-rastreamento-veicular`) é a branch de trabalho.
-O que está em produção é o que foi enviado por `git archive` — não há deploy
-automático nem `.git` em `/opt/rastor`; confira `codigo.commit` em `GET /api/health`.
-
-## Problemas comuns
-
-| Sintoma | Causa |
-|---|---|
-| API não sobe | `APP_KEY` ou `JWT_SECRET` ausente no `.env` — falha no boot de propósito |
-| Testes falham em massa | PostgreSQL local sem schema/deltas/seed |
-| Painel publicado ≠ código | Faltou rodar o build e commitar `public/` |
-| Alteração não aparece | Cache do navegador — `Ctrl+Shift+R`. Não há mais service worker ativo: `public/sw.js` é um kill switch que se desregistra |
-| Data errada por um dia | Coluna `DATE` comparada com data local; use `core/dates.ts` |
-| Variável de ambiente ignorada | Não foi declarada no `docker-compose.yml` |
+Alguns documentos descrevem estados históricos do projeto. Para decisões de implementação, confira sempre os arquivos-fonte e os manifests atuais.
 
 ---
 
-Software proprietário. Todos os direitos reservados.
+**Software proprietário. Todos os direitos reservados.**
